@@ -9,302 +9,70 @@ const MANIFEST_PATH = resolve(ROOT, "spec/tailwind-compat.json");
 const BUILD_URL = "https://tailwind.build/classes";
 const DOCS_URL = "https://tailwindcss.com/docs";
 const STATES_URL = "https://tailwindcss.com/docs/hover-focus-and-other-states";
-const TAILWIND_VERSION = "4.3";
-const DEFAULT_BUILD_SHA256 = "bd342fd0b3a95931e458fea8e8a35ccc2dbbcf2f136e835c2aebd59f2168ac39";
-const DEFAULT_DOCS_SHA256 = "fb8686a6f22fe460a5c02cf0d000a8163b48c6481a8967da35936556d0bcb325";
-const DEFAULT_STATES_SHA256 = "5571070406c565bd3380d10934458888190f55fafe9a068faab757bc31561747";
+const RESPONSIVE_URL = "https://tailwindcss.com/docs/responsive-design";
+const UTILITIES_URL =
+  "https://raw.githubusercontent.com/tailwindlabs/tailwindcss/v4.3.0/packages/tailwindcss/src/utilities.ts";
+const VARIANTS_URL =
+  "https://raw.githubusercontent.com/tailwindlabs/tailwindcss/v4.3.0/packages/tailwindcss/src/variants.ts";
+const THEME_URL =
+  "https://raw.githubusercontent.com/tailwindlabs/tailwindcss/v4.3.0/packages/tailwindcss/theme.css";
+const TAILWIND_VERSION = "4.3.0";
+const DEFAULT_DATE = "2026-09-07";
 
-// The sidebar is the authoritative v4 utility page set. Keep the page slug as
-// well as the short namespace: a page can document more than one prefix.
-const UTILITY_PAGES = [
-  ["aspect-ratio", ["aspect"]],
-  ["columns", ["columns"]],
-  ["break-after", ["break-after"]],
-  ["break-before", ["break-before"]],
-  ["break-inside", ["break-inside"]],
-  ["box-decoration-break", ["box-decoration"]],
-  ["box-sizing", ["box"]],
-  ["display", ["display"]],
-  ["float", ["float"]],
-  ["clear", ["clear"]],
-  ["isolation", ["isolation"]],
-  ["object-fit", ["object"]],
-  ["object-position", ["object"]],
-  ["overflow", ["overflow"]],
-  ["overscroll-behavior", ["overscroll"]],
-  ["position", ["position"]],
-  ["top-right-bottom-left", ["inset"]],
-  ["visibility", ["visibility"]],
-  ["z-index", ["z"]],
-  ["flex-basis", ["basis"]],
-  ["flex-direction", ["flex"]],
-  ["flex-wrap", ["flex"]],
-  ["flex", ["flex"]],
-  ["flex-grow", ["grow"]],
-  ["flex-shrink", ["shrink"]],
-  ["order", ["order"]],
-  ["grid-template-columns", ["grid-cols"]],
-  ["grid-column", ["col"]],
-  ["grid-template-rows", ["grid-rows"]],
-  ["grid-row", ["row"]],
-  ["grid-auto-flow", ["grid-flow"]],
-  ["grid-auto-columns", ["auto-cols"]],
-  ["grid-auto-rows", ["auto-rows"]],
-  ["gap", ["gap", "space"]],
-  ["justify-content", ["justify"]],
-  ["justify-items", ["justify-items"]],
-  ["justify-self", ["justify-self"]],
-  ["align-content", ["content"]],
-  ["align-items", ["items"]],
-  ["align-self", ["self"]],
-  ["place-content", ["place-content"]],
-  ["place-items", ["place-items"]],
-  ["place-self", ["place-self"]],
-  ["padding", ["p"]],
-  ["margin", ["m"]],
-  ["width", ["w"]],
-  ["min-width", ["min-w"]],
-  ["max-width", ["max-w"]],
-  ["height", ["h"]],
-  ["min-height", ["min-h"]],
-  ["max-height", ["max-h"]],
-  ["inline-size", ["inline-size"]],
-  ["min-inline-size", ["min-inline-size"]],
-  ["max-inline-size", ["max-inline-size"]],
-  ["block-size", ["block-size"]],
-  ["min-block-size", ["min-block-size"]],
-  ["max-block-size", ["max-block-size"]],
-  ["font-family", ["font"]],
-  ["font-size", ["text"]],
-  ["font-smoothing", ["antialiased", "subpixel-antialiased"]],
-  ["font-style", ["italic"]],
-  ["font-weight", ["font"]],
-  ["font-stretch", ["font-stretch"]],
-  ["font-variant-numeric", ["normal-nums"]],
-  ["font-feature-settings", ["font-feature-settings"]],
-  ["letter-spacing", ["tracking"]],
-  ["line-clamp", ["line-clamp"]],
-  ["line-height", ["leading"]],
-  ["list-style-image", ["list-image"]],
-  ["list-style-position", ["list"]],
-  ["list-style-type", ["list"]],
-  ["text-align", ["text"]],
-  ["color", ["text"]],
-  ["text-decoration-line", ["underline", "overline", "line-through"]],
-  ["text-decoration-color", ["decoration"]],
-  ["text-decoration-style", ["decoration"]],
-  ["text-decoration-thickness", ["decoration"]],
-  ["text-underline-offset", ["underline-offset"]],
-  ["text-transform", ["uppercase", "lowercase", "capitalize"]],
-  ["text-overflow", ["truncate"]],
-  ["text-wrap", ["text"]],
-  ["text-indent", ["indent"]],
-  ["tab-size", ["tab"]],
-  ["vertical-align", ["align"]],
-  ["white-space", ["whitespace"]],
-  ["word-break", ["break"]],
-  ["overflow-wrap", ["break"]],
-  ["hyphens", ["hyphens"]],
-  ["content", ["content"]],
-  ["background-attachment", ["bg"]],
-  ["background-clip", ["bg-clip"]],
-  ["background-color", ["bg"]],
-  ["background-image", ["bg"]],
-  ["background-origin", ["bg-origin"]],
-  ["background-position", ["bg"]],
-  ["background-repeat", ["bg"]],
-  ["background-size", ["bg"]],
-  ["border-radius", ["rounded"]],
-  ["border-width", ["border"]],
-  ["border-color", ["border"]],
-  ["border-style", ["border"]],
-  ["outline-width", ["outline"]],
-  ["outline-color", ["outline"]],
-  ["outline-style", ["outline"]],
-  ["outline-offset", ["outline-offset"]],
-  ["box-shadow", ["shadow"]],
-  ["text-shadow", ["text-shadow"]],
-  ["opacity", ["opacity"]],
-  ["mix-blend-mode", ["mix-blend"]],
-  ["background-blend-mode", ["bg-blend"]],
-  ["mask-clip", ["mask-clip"]],
-  ["mask-composite", ["mask-composite"]],
-  ["mask-image", ["mask"]],
-  ["mask-mode", ["mask-mode"]],
-  ["mask-origin", ["mask-origin"]],
-  ["mask-position", ["mask-position"]],
-  ["mask-repeat", ["mask-repeat"]],
-  ["mask-size", ["mask-size"]],
-  ["mask-type", ["mask-type"]],
-  ["filter", ["filter"]],
-  ["filter-blur", ["blur"]],
-  ["filter-brightness", ["brightness"]],
-  ["filter-contrast", ["contrast"]],
-  ["filter-drop-shadow", ["drop-shadow"]],
-  ["filter-grayscale", ["grayscale"]],
-  ["filter-hue-rotate", ["hue-rotate"]],
-  ["filter-invert", ["invert"]],
-  ["filter-saturate", ["saturate"]],
-  ["filter-sepia", ["sepia"]],
-  ["backdrop-filter", ["backdrop-filter"]],
-  ["backdrop-filter-blur", ["backdrop-blur"]],
-  ["backdrop-filter-brightness", ["backdrop-brightness"]],
-  ["backdrop-filter-contrast", ["backdrop-contrast"]],
-  ["backdrop-filter-grayscale", ["backdrop-grayscale"]],
-  ["backdrop-filter-hue-rotate", ["backdrop-hue-rotate"]],
-  ["backdrop-filter-invert", ["backdrop-invert"]],
-  ["backdrop-filter-opacity", ["backdrop-opacity"]],
-  ["backdrop-filter-saturate", ["backdrop-saturate"]],
-  ["backdrop-filter-sepia", ["backdrop-sepia"]],
-  ["border-collapse", ["border"]],
-  ["border-spacing", ["border-spacing"]],
-  ["table-layout", ["table"]],
-  ["caption-side", ["caption"]],
-  ["transition-property", ["transition"]],
-  ["transition-behavior", ["transition-behavior"]],
-  ["transition-duration", ["duration"]],
-  ["transition-timing-function", ["ease"]],
-  ["transition-delay", ["delay"]],
-  ["animation", ["animate"]],
-  ["backface-visibility", ["backface-visibility"]],
-  ["perspective", ["perspective"]],
-  ["perspective-origin", ["perspective-origin"]],
-  ["rotate", ["rotate"]],
-  ["scale", ["scale"]],
-  ["skew", ["skew"]],
-  ["transform", ["transform"]],
-  ["transform-origin", ["origin"]],
-  ["transform-style", ["transform-3d"]],
-  ["translate", ["translate"]],
-  ["zoom", ["zoom"]],
-  ["accent-color", ["accent"]],
-  ["appearance", ["appearance"]],
-  ["caret-color", ["caret"]],
-  ["color-scheme", ["scheme"]],
-  ["cursor", ["cursor"]],
-  ["field-sizing", ["field-sizing"]],
-  ["pointer-events", ["pointer-events"]],
-  ["resize", ["resize"]],
-  ["scroll-behavior", ["scroll"]],
-  ["scrollbar-color", ["scrollbar"]],
-  ["scrollbar-width", ["scrollbar"]],
-  ["scrollbar-gutter", ["scrollbar-gutter"]],
-  ["scroll-margin", ["scroll-m"]],
-  ["scroll-padding", ["scroll-p"]],
-  ["scroll-snap-align", ["snap"]],
-  ["scroll-snap-stop", ["snap"]],
-  ["scroll-snap-type", ["snap"]],
-  ["touch-action", ["touch"]],
-  ["user-select", ["select"]],
-  ["will-change", ["will-change"]],
-  ["fill", ["fill"]],
-  ["stroke", ["stroke"]],
-  ["stroke-width", ["stroke"]],
-  ["forced-color-adjust", ["forced-color-adjust"]],
-].map(([page, namespaces]) => ({ page, namespaces, url: `${DOCS_URL}/${page}` }));
+const SOURCES = {
+  "tailwind.build": {
+    url: BUILD_URL,
+    version: "legacy class inventory",
+    file: "spec/tailwind-compat-tailwind-build.html",
+  },
+  "tailwindcss.docs": {
+    url: DOCS_URL,
+    version: TAILWIND_VERSION,
+    file: "spec/tailwind-compat-tailwind-docs.html",
+  },
+  "tailwindcss.states": {
+    url: STATES_URL,
+    version: TAILWIND_VERSION,
+    file: "spec/tailwind-compat-tailwind-states.html",
+  },
+  "tailwindcss.responsive": {
+    url: RESPONSIVE_URL,
+    version: TAILWIND_VERSION,
+    file: "spec/tailwind-compat-tailwind-responsive.html",
+  },
+  "tailwindcss.utilities": {
+    url: UTILITIES_URL,
+    version: TAILWIND_VERSION,
+    file: "spec/tailwind-compat-tailwind-utilities.ts",
+  },
+  "tailwindcss.variants": {
+    url: VARIANTS_URL,
+    version: TAILWIND_VERSION,
+    file: "spec/tailwind-compat-tailwind-variants.ts",
+  },
+  "tailwindcss.theme": {
+    url: THEME_URL,
+    version: TAILWIND_VERSION,
+    file: "spec/tailwind-compat-tailwind-theme.css",
+  },
+};
 
-const VARIANTS = [
-  ["sm", "responsive"],
-  ["md", "responsive"],
-  ["lg", "responsive"],
-  ["xl", "responsive"],
-  ["2xl", "responsive"],
-  ["max-sm", "responsive"],
-  ["max-md", "responsive"],
-  ["max-lg", "responsive"],
-  ["max-xl", "responsive"],
-  ["max-2xl", "responsive"],
-  ["dark", "media"],
-  ["motion-safe", "media"],
-  ["motion-reduce", "media"],
-  ["contrast-more", "media"],
-  ["contrast-less", "media"],
-  ["forced-colors", "media"],
-  ["portrait", "media"],
-  ["landscape", "media"],
-  ["print", "media"],
-  ["noscript", "media"],
-  ["pointer-fine", "media"],
-  ["pointer-coarse", "media"],
-  ["pointer-none", "media"],
-  ["any-pointer-fine", "media"],
-  ["any-pointer-coarse", "media"],
-  ["any-pointer-none", "media"],
-  ["any-hover", "media"],
-  ["inverted-colors", "media"],
-  ["scripting", "media"],
-  ["hover", "state"],
-  ["focus", "state"],
-  ["focus-within", "state"],
-  ["focus-visible", "state"],
-  ["active", "state"],
-  ["visited", "state"],
-  ["target", "state"],
-  ["open", "state"],
-  ["default", "state"],
-  ["checked", "state"],
-  ["indeterminate", "state"],
-  ["placeholder-shown", "state"],
-  ["autofill", "state"],
-  ["optional", "state"],
-  ["required", "state"],
-  ["valid", "state"],
-  ["invalid", "state"],
-  ["in-range", "state"],
-  ["out-of-range", "state"],
-  ["read-only", "state"],
-  ["empty", "state"],
-  ["disabled", "state"],
-  ["enabled", "state"],
-  ["first", "structural"],
-  ["last", "structural"],
-  ["only", "structural"],
-  ["odd", "structural"],
-  ["even", "structural"],
-  ["first-of-type", "structural"],
-  ["last-of-type", "structural"],
-  ["only-of-type", "structural"],
-  ["first-letter", "pseudo"],
-  ["first-line", "pseudo"],
-  ["marker", "pseudo"],
-  ["selection", "pseudo"],
-  ["file", "pseudo"],
-  ["placeholder", "pseudo"],
-  ["backdrop", "pseudo"],
-  ["before", "pseudo"],
-  ["after", "pseudo"],
-  ["group-hover", "relational"],
-  ["group-focus", "relational"],
-  ["group-active", "relational"],
-  ["group-open", "relational"],
-  ["peer-checked", "relational"],
-  ["peer-focus", "relational"],
-  ["peer-invalid", "relational"],
-  ["peer-placeholder-shown", "relational"],
-  ["in", "relational"],
-  ["has", "relational"],
-  ["not", "relational"],
-  ["aria", "attribute"],
-  ["data", "attribute"],
-  ["supports", "feature"],
-  ["starting", "feature"],
-  ["rtl", "direction"],
-  ["ltr", "direction"],
-  ["inert", "state"],
-  ["nth", "structural"],
-  ["nth-last", "structural"],
-  ["nth-of-type", "structural"],
-  ["nth-last-of-type", "structural"],
-  ["min", "container"],
-  ["max", "container"],
-  ["\u005b...\u005d", "arbitrary"],
-  ["\u002a", "wildcard"],
-].map(([name, kind]) => ({
-  name,
-  kind,
-  token: `${name}:`,
-  docs: `${DOCS_URL}/hover-focus-and-other-states`,
-}));
+const UTILITY_EXCLUSIONS = new Set([
+  "installation",
+  "editor-setup",
+  "compatibility",
+  "upgrade-guide",
+  "styling-with-utility-classes",
+  "hover-focus-and-other-states",
+  "responsive-design",
+  "dark-mode",
+  "theme",
+  "colors",
+  "adding-custom-styles",
+  "detecting-classes-in-source-files",
+  "functions-and-directives",
+  "preflight",
+]);
 
 function sha256(bytes) {
   return createHash("sha256").update(bytes).digest("hex");
@@ -345,6 +113,18 @@ function classTokens(label) {
     .filter(Boolean);
 }
 
+function legacyFlags(label) {
+  const flags = [];
+  if (label.includes("doubble") || label.includes("inding")) flags.push("typo");
+  if (
+    /(?:bg|border|divide|placeholder|text|ring)-opacity|hairline|clearfix|no-wrap|shadow-outline/u.test(
+      label,
+    )
+  )
+    flags.push("legacy-alias");
+  return flags;
+}
+
 function buildEntries(rows) {
   const byLabel = new Map();
   for (const row of rows) {
@@ -368,206 +148,263 @@ function buildEntries(rows) {
   return [...byLabel.values()];
 }
 
-function legacyFlags(label) {
-  const flags = [];
-  if (label.includes("doubble") || label.includes("inding")) flags.push("typo");
-  if (/opacity|hairline|clearfix|no-wrap|shadow-outline/u.test(label)) flags.push("legacy-alias");
-  return flags;
+function parseUtilityPages(html) {
+  const seen = new Set();
+  const pages = [];
+  for (const match of html.matchAll(/href="\/docs\/([^"/]+)"/gu)) {
+    const page = match[1];
+    if (UTILITY_EXCLUSIONS.has(page) || seen.has(page)) continue;
+    seen.add(page);
+    pages.push({ page, url: `${DOCS_URL}/${page}` });
+  }
+  if (!pages.length) throw new Error("Tailwind docs snapshot contained no utility pages");
+  return pages;
 }
 
-function sourceRecord(id, url, version, bytes, fallbackSha256, retrieved) {
+function findMatchingBrace(source, open) {
+  let depth = 0;
+  let quote = null;
+  for (let index = open; index < source.length; index += 1) {
+    const character = source[index];
+    if (quote) {
+      if (character === "\\") index += 1;
+      else if (character === quote) quote = null;
+      continue;
+    }
+    if (character === "'" || character === '"' || character === "`") {
+      quote = character;
+      continue;
+    }
+    if (character === "{") depth += 1;
+    else if (character === "}" && --depth === 0) return index;
+  }
+  return source.length;
+}
+
+function loopPairNames(source) {
+  const names = [];
+  const loop = /for\s*\(\s*let\s+\[[^\]]+\]\s+of\s+\[([\s\S]*?)\]\s+as const\)\s*\{/gu;
+  for (const match of source.matchAll(loop)) {
+    const bodyStart = match.index + match[0].length - 1;
+    const body = source.slice(bodyStart, findMatchingBrace(source, bodyStart));
+    if (!body.includes("spacingUtility(")) continue;
+    for (const pair of match[1].matchAll(/\[\s*['"]([^'"]+)['"]/gu)) {
+      const name = pair[1];
+      if (!name.startsWith("--") && !name.includes(" ") && !name.includes(":")) names.push(name);
+    }
+  }
+  return names;
+}
+
+function parseUtilityNamespaces(source) {
+  const roots = new Map();
+  const add = (name, kind) => {
+    if (!name || name.includes("${") || name.startsWith("--")) return;
+    if (!roots.has(name))
+      roots.set(name, { namespace: name, kind, source: "tailwindcss.utilities" });
+  };
+  for (const match of source.matchAll(
+    /\b(spacingUtility|functionalUtility|staticUtility)\(\s*['"]([^'"]+)['"]/gu,
+  )) {
+    add(match[2], match[1].replace("Utility", "").toLowerCase());
+  }
+  for (const match of source.matchAll(/\butilities\.static\(\s*['"]([^'"]+)['"]/gu))
+    add(match[1], "static");
+  for (const name of loopPairNames(source)) add(name, "spacing");
+  return [...roots.values()].toSorted((left, right) =>
+    left.namespace.localeCompare(right.namespace),
+  );
+}
+
+function parseVariants(source, responsiveSource, statesSource, themeSource) {
+  const variants = new Map();
+  const add = (name, kind) => {
+    if (!name || variants.has(name)) return;
+    variants.set(name, { name, kind, token: `${name}:`, docs: STATES_URL });
+  };
+  for (const match of source.matchAll(
+    /\b(?:staticVariant|variants\.(?:static|functional|compound))\(\s*['"]([^'"]+)['"]/gu,
+  ))
+    add(match[1], "source");
+  for (const match of statesSource.matchAll(
+    /<a href="#[^"]+"[^>]*>([a-z*@][a-z0-9*@_-]*)<\/a>/gu,
+  )) {
+    if (match[1] !== "@supports" && match[1] !== "@starting-style") add(match[1], "docs");
+  }
+  for (const match of themeSource.matchAll(/--breakpoint-([a-z0-9-]+)\s*:/gu))
+    add(match[1], "responsive");
+  for (const match of responsiveSource.matchAll(
+    /@(?:3xs|2xs|xs|sm|md|lg|xl|2xl|3xl|4xl|5xl|6xl|7xl)(?:\/[a-z0-9_-]+)?/gu,
+  ))
+    add(match[0], "responsive");
+  for (const match of responsiveSource.matchAll(/@(?:max|min)-(?:sm|md|lg|xl|2xl|\[[^\]]+\])/gu))
+    add(match[0], "container");
+  for (const match of responsiveSource.matchAll(
+    /\b(?:max|min)-(?:sm|md|lg|xl|2xl)(?:-\[[^\]]+\])?/gu,
+  ))
+    add(match[0], "responsive");
+  if (responsiveSource.includes("@container-size")) add("@container-size", "container");
+  return [...variants.values()].toSorted((left, right) => left.name.localeCompare(right.name));
+}
+
+function sourcePaths(overrides = {}) {
+  return Object.fromEntries(
+    Object.entries(SOURCES).map(([id, source]) => {
+      const override = overrides[id] ?? (id === "tailwind.build" ? overrides.build : null);
+      return [id, override ? resolve(override) : resolve(ROOT, source.file)];
+    }),
+  );
+}
+
+export function sourceOverridesFromArgs(args = process.argv) {
+  const flags = {
+    build: "tailwind.build",
+    docs: "tailwindcss.docs",
+    states: "tailwindcss.states",
+    responsive: "tailwindcss.responsive",
+    utilities: "tailwindcss.utilities",
+    variants: "tailwindcss.variants",
+    theme: "tailwindcss.theme",
+  };
+  const overrides = {};
+  for (const [flag, id] of Object.entries(flags)) {
+    const index = args.indexOf(`--${flag}-source`);
+    if (index >= 0) overrides[id] = args[index + 1];
+  }
+  return overrides;
+}
+
+function readSources(overrides) {
+  return Object.fromEntries(
+    Object.entries(sourcePaths(overrides)).map(([id, path]) => {
+      const bytes = readFileSync(path);
+      return [id, { bytes, text: bytes.toString("utf8"), path }];
+    }),
+  );
+}
+
+function sourceRecord(id, date, loaded) {
+  const source = SOURCES[id];
   return {
     id,
-    url,
-    version,
-    retrieved,
-    sha256: bytes ? sha256(bytes) : fallbackSha256,
+    url: source.url,
+    version: source.version,
+    retrieved: date,
+    snapshotPath: source.file,
+    sha256: sha256(loaded.bytes),
     hashAlgorithm: "sha256",
   };
 }
 
-export function generate({ source, docsSource, statesSource, date = "2026-09-07" } = {}) {
-  const sourceBytes = source ? readFileSync(resolve(source)) : null;
-  const html = sourceBytes ? sourceBytes.toString("utf8") : null;
-  const rows = parseInventory(html ?? "");
+export function derive(sources) {
+  const rows = parseInventory(sources["tailwind.build"].text);
   const entries = buildEntries(rows);
-  const sourceSha = html ? sha256(html) : DEFAULT_BUILD_SHA256;
-  const docsBytes = docsSource ? readFileSync(resolve(docsSource)) : null;
-  const statesBytes = statesSource ? readFileSync(resolve(statesSource)) : null;
-  const categories = [...new Set(rows.map(({ category }) => category))];
-  const duplicateRows = rows.length - entries.length;
-  const manifest = {
-    schemaVersion: "1.0",
-    name: "sytui-tailwind-compatibility",
-    generatedAt: date,
-    sources: [
-      sourceRecord("tailwind.build", BUILD_URL, "legacy class inventory", html, sourceSha, date),
-      sourceRecord(
-        "tailwindcss.docs",
-        DOCS_URL,
-        TAILWIND_VERSION,
-        docsBytes,
-        DEFAULT_DOCS_SHA256,
-        date,
-      ),
-      sourceRecord(
-        "tailwindcss.states",
-        STATES_URL,
-        TAILWIND_VERSION,
-        statesBytes,
-        DEFAULT_STATES_SHA256,
-        date,
-      ),
-    ],
+  const utilityPages = parseUtilityPages(sources["tailwindcss.docs"].text);
+  const utilityNamespaces = parseUtilityNamespaces(sources["tailwindcss.utilities"].text);
+  const variants = parseVariants(
+    sources["tailwindcss.variants"].text,
+    sources["tailwindcss.responsive"].text,
+    sources["tailwindcss.states"].text,
+    sources["tailwindcss.theme"].text,
+  );
+  const labels = new Set(entries.map(({ label }) => label));
+  return {
+    rows,
+    entries,
+    utilityPages,
+    utilityNamespaces,
+    variants,
     coverage: {
       scrapedListings: rows.length,
-      uniqueListings: entries.length,
-      duplicateListings: duplicateRows,
-      categories: categories.length,
+      uniqueListings: labels.size,
+      duplicateListings: rows.length - labels.size,
+      categories: new Set(rows.map(({ category }) => category)).size,
+      utilityPages: utilityPages.length,
+      utilityNamespaces: utilityNamespaces.length,
+      variants: variants.length,
       missing: 0,
-      uncategorized: 0,
-      duplicateEntries: 0,
+      uncategorized: entries.filter(({ categories }) => categories.length === 0).length,
+      duplicateEntries: entries.length - labels.size,
       listedCoverage: 1,
     },
-    entries,
-    utilityNamespaces: UTILITY_PAGES,
-    variants: VARIANTS,
-    legacyAliases: entries
+  };
+}
+
+export function generate({ source, sources: overrides, date = DEFAULT_DATE } = {}) {
+  const loaded = readSources({ ...overrides, build: source ?? overrides?.build });
+  const derived = derive(loaded);
+  return {
+    schemaVersion: "1.1",
+    name: "sytui-tailwind-compatibility",
+    generatedAt: date,
+    sources: Object.keys(SOURCES).map((id) => sourceRecord(id, date, loaded[id])),
+    coverage: derived.coverage,
+    entries: derived.entries,
+    utilityPages: derived.utilityPages,
+    utilityNamespaces: derived.utilityNamespaces,
+    variants: derived.variants,
+    legacyAliases: derived.entries
       .filter(({ flags }) => flags.length)
       .map(({ label, flags }) => ({ label, flags })),
   };
-  return manifest;
 }
 
 function assert(condition, message) {
   if (!condition) throw new Error(`tailwind compatibility manifest: ${message}`);
 }
 
-export function validate(manifest, { source } = {}) {
-  assert(manifest?.schemaVersion === "1.0", "schemaVersion must be 1.0");
+function compareJson(left, right, label) {
+  assert(JSON.stringify(left) === JSON.stringify(right), `${label} differs from pinned sources`);
+}
+
+export function validate(manifest, { source, sources: overrides } = {}) {
+  assert(manifest?.schemaVersion === "1.1", "schemaVersion must be 1.1");
   assert(manifest.name === "sytui-tailwind-compatibility", "unexpected manifest name");
+  const loaded = readSources({ ...overrides, build: source ?? overrides?.build });
+  const derived = derive(loaded);
   assert(
-    Array.isArray(manifest.sources) && manifest.sources.length === 3,
-    "three primary sources are required",
+    Array.isArray(manifest.sources) && manifest.sources.length === Object.keys(SOURCES).length,
+    "all pinned sources are required",
   );
-  assert(Array.isArray(manifest.entries) && manifest.entries.length > 0, "entries are required");
-  assert(
-    Array.isArray(manifest.utilityNamespaces) && manifest.utilityNamespaces.length >= 150,
-    "current v4 utility namespaces are incomplete",
-  );
-  assert(
-    Array.isArray(manifest.variants) && manifest.variants.length >= 80,
-    "current v4 variants are incomplete",
-  );
-  const sourceIds = new Set();
-  for (const record of manifest.sources) {
-    assert(!sourceIds.has(record.id), `duplicate source ${record.id}`);
-    sourceIds.add(record.id);
-    assert(record.url.startsWith("https://"), `source ${record.id} must use an HTTPS URL`);
-    assert(
-      /^\d{4}-\d{2}-\d{2}$/u.test(record.retrieved),
-      `source ${record.id} has no retrieval date`,
-    );
-    assert(/^[a-f0-9]{64}$/u.test(record.sha256), `source ${record.id} has no SHA-256`);
-  }
-  const pages = new Set();
-  for (const page of manifest.utilityNamespaces) {
-    assert(typeof page.page === "string" && page.page.length > 0, "utility page has no slug");
-    assert(!pages.has(page.page), `duplicate utility page ${page.page}`);
-    pages.add(page.page);
-    assert(
-      Array.isArray(page.namespaces) && page.namespaces.length > 0,
-      `utility page ${page.page} has no namespace`,
-    );
-    assert(
-      page.url === `${DOCS_URL}/${page.page}`,
-      `utility page ${page.page} URL is not canonical`,
-    );
-  }
-  const variantNames = new Set();
-  for (const variant of manifest.variants) {
-    assert(typeof variant.name === "string" && variant.name.length > 0, "variant has no name");
-    assert(!variantNames.has(variant.name), `duplicate variant ${variant.name}`);
-    variantNames.add(variant.name);
-    assert(
-      variant.token === `${variant.name}:` ||
-        variant.kind === "wildcard" ||
-        variant.kind === "arbitrary",
-      `variant ${variant.name} has an unstable token`,
-    );
+  for (const [index, id] of Object.keys(SOURCES).entries()) {
+    const record = manifest.sources[index];
+    assert(record.id === id, `source order differs at ${id}`);
+    assert(record.url === SOURCES[id].url, `source ${id} URL differs`);
+    assert(record.version === SOURCES[id].version, `source ${id} version differs`);
+    assert(record.retrieved === manifest.generatedAt, `source ${id} retrieval date differs`);
+    assert(record.snapshotPath === SOURCES[id].file, `source ${id} snapshot path differs`);
+    assert(record.hashAlgorithm === "sha256", `source ${id} hash algorithm differs`);
+    assert(record.sha256 === sha256(loaded[id].bytes), `source ${id} digest differs`);
   }
   const labels = new Set();
-  let occurrenceCount = 0;
-  for (const entry of manifest.entries) {
-    assert(
-      typeof entry.label === "string" && entry.label.startsWith("."),
-      "every entry needs its exact dotted label",
-    );
-    assert(
-      Array.isArray(entry.tokens) && entry.tokens.length > 0,
-      `entry ${entry.label} has no tokens`,
-    );
-    assert(
-      Array.isArray(entry.categories) && entry.categories.length > 0,
-      `entry ${entry.label} has no category`,
-    );
-    assert(
-      entry.category === entry.categories[0],
-      `entry ${entry.label} has an unstable primary category`,
-    );
+  for (const entry of manifest.entries ?? []) {
     assert(!labels.has(entry.label), `duplicate entry ${entry.label}`);
     labels.add(entry.label);
-    occurrenceCount += entry.occurrences.length;
-    for (const occurrence of entry.occurrences)
-      assert(
-        entry.categories.includes(occurrence.category),
-        `uncategorized occurrence ${entry.label}`,
-      );
-  }
-  assert(
-    manifest.coverage.uniqueListings === manifest.entries.length,
-    "coverage uniqueListings is stale",
-  );
-  assert(
-    manifest.coverage.scrapedListings === occurrenceCount,
-    "coverage scrapedListings is stale",
-  );
-  assert(
-    manifest.coverage.duplicateListings === occurrenceCount - labels.size,
-    "coverage duplicateListings is stale",
-  );
-  assert(
-    manifest.coverage.missing === 0 &&
-      manifest.coverage.uncategorized === 0 &&
-      manifest.coverage.duplicateEntries === 0,
-    "coverage gate is not green",
-  );
-  if (source) {
-    const rows = parseInventory(readFileSync(resolve(source), "utf8"));
-    const parsed = buildEntries(rows);
     assert(
-      parsed.length === manifest.entries.length,
-      `source has ${parsed.length} unique labels; manifest has ${manifest.entries.length}`,
+      entry.category === entry.categories?.[0],
+      `entry ${entry.label} has an unstable primary category`,
     );
     assert(
-      sha256(readFileSync(resolve(source))) === manifest.sources[0].sha256,
-      "tailwind.build source hash differs",
+      entry.occurrences?.every(({ category }) => entry.categories.includes(category)),
+      `uncategorized occurrence ${entry.label}`,
     );
-    assert(rows.length === manifest.coverage.scrapedListings, "source listing count differs");
-    for (const [index, entry] of manifest.entries.entries())
-      assert(entry.label === parsed[index].label, `stable order differs at entry ${index}`);
   }
+  compareJson(manifest.coverage, derived.coverage, "coverage");
+  compareJson(manifest.entries, derived.entries, "entries");
+  compareJson(manifest.utilityPages, derived.utilityPages, "utility pages");
+  compareJson(manifest.utilityNamespaces, derived.utilityNamespaces, "utility namespaces");
+  compareJson(manifest.variants, derived.variants, "variants");
   return {
-    entries: manifest.entries.length,
-    listings: occurrenceCount,
-    namespaces: manifest.utilityNamespaces.length,
-    variants: manifest.variants.length,
+    entries: derived.entries.length,
+    listings: derived.rows.length,
+    namespaces: derived.utilityNamespaces.length,
+    variants: derived.variants.length,
   };
 }
 
 function usage() {
   console.error(
-    "usage: tailwind-compat.mjs --check [--source file] | --generate --source file [--date YYYY-MM-DD] [--write]",
+    "usage: tailwind-compat.mjs --check [--source file] | --generate [--source file] [--write]",
   );
 }
 
@@ -576,18 +413,18 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   const sourceIndex = process.argv.indexOf("--source");
   const dateIndex = process.argv.indexOf("--date");
   const source = sourceIndex >= 0 ? process.argv[sourceIndex + 1] : null;
-  const date = dateIndex >= 0 ? process.argv[dateIndex + 1] : "2026-09-07";
+  const date = dateIndex >= 0 ? process.argv[dateIndex + 1] : DEFAULT_DATE;
+  const sourceOverrides = sourceOverridesFromArgs();
+  if (source) sourceOverrides["tailwind.build"] = source;
   if (args.has("--check")) {
     const manifest = JSON.parse(readFileSync(MANIFEST_PATH, "utf8"));
-    const result = validate(manifest, source ? { source } : {});
+    const result = validate(manifest, { sources: sourceOverrides });
     console.log(
-      `tailwind compatibility: ${result.entries} unique entries, ${result.listings} listings, ${result.namespaces} v4 pages, ${result.variants} variants`,
+      `tailwind compatibility: ${result.entries} unique entries, ${result.listings} listings, ${result.namespaces} v4 namespaces, ${result.variants} variants`,
     );
   } else if (args.has("--generate")) {
-    if (!source)
-      throw new Error("--generate requires --source with a saved tailwind.build HTML response");
-    const manifest = generate({ source, date });
-    validate(manifest);
+    const manifest = generate({ sources: sourceOverrides, date });
+    validate(manifest, { sources: sourceOverrides });
     if (args.has("--write")) writeFileSync(MANIFEST_PATH, `${JSON.stringify(manifest, null, 2)}\n`);
     else process.stdout.write(`${JSON.stringify(manifest, null, 2)}\n`);
   } else usage();

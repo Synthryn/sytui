@@ -1,5 +1,5 @@
 {
-  "schemaVersion": "1.0",
+  "schemaVersion": "1.1",
   "name": "sytui-tailwind-compatibility",
   "generatedAt": "2026-09-07",
   "sources": [
@@ -8,23 +8,62 @@
       "url": "https://tailwind.build/classes",
       "version": "legacy class inventory",
       "retrieved": "2026-09-07",
+      "snapshotPath": "spec/tailwind-compat-tailwind-build.html",
       "sha256": "bd342fd0b3a95931e458fea8e8a35ccc2dbbcf2f136e835c2aebd59f2168ac39",
       "hashAlgorithm": "sha256"
     },
     {
       "id": "tailwindcss.docs",
       "url": "https://tailwindcss.com/docs",
-      "version": "4.3",
+      "version": "4.3.0",
       "retrieved": "2026-09-07",
+      "snapshotPath": "spec/tailwind-compat-tailwind-docs.html",
       "sha256": "fb8686a6f22fe460a5c02cf0d000a8163b48c6481a8967da35936556d0bcb325",
       "hashAlgorithm": "sha256"
     },
     {
       "id": "tailwindcss.states",
       "url": "https://tailwindcss.com/docs/hover-focus-and-other-states",
-      "version": "4.3",
+      "version": "4.3.0",
       "retrieved": "2026-09-07",
+      "snapshotPath": "spec/tailwind-compat-tailwind-states.html",
       "sha256": "5571070406c565bd3380d10934458888190f55fafe9a068faab757bc31561747",
+      "hashAlgorithm": "sha256"
+    },
+    {
+      "id": "tailwindcss.responsive",
+      "url": "https://tailwindcss.com/docs/responsive-design",
+      "version": "4.3.0",
+      "retrieved": "2026-09-07",
+      "snapshotPath": "spec/tailwind-compat-tailwind-responsive.html",
+      "sha256": "87e97087a488b84106518a886721cb3a3b18fe2154927348977228a8f5042b32",
+      "hashAlgorithm": "sha256"
+    },
+    {
+      "id": "tailwindcss.utilities",
+      "url": "https://raw.githubusercontent.com/tailwindlabs/tailwindcss/v4.3.0/packages/tailwindcss/src/utilities.ts",
+      "version": "4.3.0",
+      "retrieved": "2026-09-07",
+      "snapshotPath": "spec/tailwind-compat-tailwind-utilities.ts",
+      "sha256": "56bf52104747f8ce7cf3d9cb5c9c89cb6411c9c6e156ebd7b43870ce92ad22bb",
+      "hashAlgorithm": "sha256"
+    },
+    {
+      "id": "tailwindcss.variants",
+      "url": "https://raw.githubusercontent.com/tailwindlabs/tailwindcss/v4.3.0/packages/tailwindcss/src/variants.ts",
+      "version": "4.3.0",
+      "retrieved": "2026-09-07",
+      "snapshotPath": "spec/tailwind-compat-tailwind-variants.ts",
+      "sha256": "ecb4c36be2ec4ef2dde54e715cdcd92e3f5b8620a9a08ca9b4e51350db5cbf73",
+      "hashAlgorithm": "sha256"
+    },
+    {
+      "id": "tailwindcss.theme",
+      "url": "https://raw.githubusercontent.com/tailwindlabs/tailwindcss/v4.3.0/packages/tailwindcss/theme.css",
+      "version": "4.3.0",
+      "retrieved": "2026-09-07",
+      "snapshotPath": "spec/tailwind-compat-tailwind-theme.css",
+      "sha256": "ce91efc0ca2e741e56fe263662e5282dc0a16f19a8647f0c38b60fcc4e2119b1",
       "hashAlgorithm": "sha256"
     }
   ],
@@ -33,6 +72,9 @@
     "uniqueListings": 1567,
     "duplicateListings": 16,
     "categories": 41,
+    "utilityPages": 184,
+    "utilityNamespaces": 607,
+    "variants": 137,
     "missing": 0,
     "uncategorized": 0,
     "duplicateEntries": 0,
@@ -14826,9 +14868,7 @@
           "path": "https://tailwind.build/classes/opacity/opacity-10"
         }
       ],
-      "flags": [
-        "legacy-alias"
-      ]
+      "flags": []
     },
     {
       "label": ".outline-black",
@@ -26925,9 +26965,7 @@
           "path": "https://tailwind.build/classes/visibility/opacity-100"
         }
       ],
-      "flags": [
-        "legacy-alias"
-      ]
+      "flags": []
     },
     {
       "label": ".opacity-75",
@@ -26945,9 +26983,7 @@
           "path": "https://tailwind.build/classes/visibility/opacity-75"
         }
       ],
-      "flags": [
-        "legacy-alias"
-      ]
+      "flags": []
     },
     {
       "label": ".opacity-50",
@@ -26965,9 +27001,7 @@
           "path": "https://tailwind.build/classes/visibility/opacity-50"
         }
       ],
-      "flags": [
-        "legacy-alias"
-      ]
+      "flags": []
     },
     {
       "label": ".opacity-25",
@@ -26985,9 +27019,7 @@
           "path": "https://tailwind.build/classes/visibility/opacity-25"
         }
       ],
-      "flags": [
-        "legacy-alias"
-      ]
+      "flags": []
     },
     {
       "label": ".opacity-0",
@@ -27005,9 +27037,7 @@
           "path": "https://tailwind.build/classes/visibility/opacity-0"
         }
       ],
-      "flags": [
-        "legacy-alias"
-      ]
+      "flags": []
     },
     {
       "label": ".visible",
@@ -28459,1325 +28489,3990 @@
       "flags": []
     }
   ],
-  "utilityNamespaces": [
+  "utilityPages": [
     {
       "page": "aspect-ratio",
-      "namespaces": [
-        "aspect"
-      ],
       "url": "https://tailwindcss.com/docs/aspect-ratio"
     },
     {
       "page": "columns",
-      "namespaces": [
-        "columns"
-      ],
       "url": "https://tailwindcss.com/docs/columns"
     },
     {
       "page": "break-after",
-      "namespaces": [
-        "break-after"
-      ],
       "url": "https://tailwindcss.com/docs/break-after"
     },
     {
       "page": "break-before",
-      "namespaces": [
-        "break-before"
-      ],
       "url": "https://tailwindcss.com/docs/break-before"
     },
     {
       "page": "break-inside",
-      "namespaces": [
-        "break-inside"
-      ],
       "url": "https://tailwindcss.com/docs/break-inside"
     },
     {
       "page": "box-decoration-break",
-      "namespaces": [
-        "box-decoration"
-      ],
       "url": "https://tailwindcss.com/docs/box-decoration-break"
     },
     {
       "page": "box-sizing",
-      "namespaces": [
-        "box"
-      ],
       "url": "https://tailwindcss.com/docs/box-sizing"
     },
     {
       "page": "display",
-      "namespaces": [
-        "display"
-      ],
       "url": "https://tailwindcss.com/docs/display"
     },
     {
       "page": "float",
-      "namespaces": [
-        "float"
-      ],
       "url": "https://tailwindcss.com/docs/float"
     },
     {
       "page": "clear",
-      "namespaces": [
-        "clear"
-      ],
       "url": "https://tailwindcss.com/docs/clear"
     },
     {
       "page": "isolation",
-      "namespaces": [
-        "isolation"
-      ],
       "url": "https://tailwindcss.com/docs/isolation"
     },
     {
       "page": "object-fit",
-      "namespaces": [
-        "object"
-      ],
       "url": "https://tailwindcss.com/docs/object-fit"
     },
     {
       "page": "object-position",
-      "namespaces": [
-        "object"
-      ],
       "url": "https://tailwindcss.com/docs/object-position"
     },
     {
       "page": "overflow",
-      "namespaces": [
-        "overflow"
-      ],
       "url": "https://tailwindcss.com/docs/overflow"
     },
     {
       "page": "overscroll-behavior",
-      "namespaces": [
-        "overscroll"
-      ],
       "url": "https://tailwindcss.com/docs/overscroll-behavior"
     },
     {
       "page": "position",
-      "namespaces": [
-        "position"
-      ],
       "url": "https://tailwindcss.com/docs/position"
     },
     {
       "page": "top-right-bottom-left",
-      "namespaces": [
-        "inset"
-      ],
       "url": "https://tailwindcss.com/docs/top-right-bottom-left"
     },
     {
       "page": "visibility",
-      "namespaces": [
-        "visibility"
-      ],
       "url": "https://tailwindcss.com/docs/visibility"
     },
     {
       "page": "z-index",
-      "namespaces": [
-        "z"
-      ],
       "url": "https://tailwindcss.com/docs/z-index"
     },
     {
       "page": "flex-basis",
-      "namespaces": [
-        "basis"
-      ],
       "url": "https://tailwindcss.com/docs/flex-basis"
     },
     {
       "page": "flex-direction",
-      "namespaces": [
-        "flex"
-      ],
       "url": "https://tailwindcss.com/docs/flex-direction"
     },
     {
       "page": "flex-wrap",
-      "namespaces": [
-        "flex"
-      ],
       "url": "https://tailwindcss.com/docs/flex-wrap"
     },
     {
       "page": "flex",
-      "namespaces": [
-        "flex"
-      ],
       "url": "https://tailwindcss.com/docs/flex"
     },
     {
       "page": "flex-grow",
-      "namespaces": [
-        "grow"
-      ],
       "url": "https://tailwindcss.com/docs/flex-grow"
     },
     {
       "page": "flex-shrink",
-      "namespaces": [
-        "shrink"
-      ],
       "url": "https://tailwindcss.com/docs/flex-shrink"
     },
     {
       "page": "order",
-      "namespaces": [
-        "order"
-      ],
       "url": "https://tailwindcss.com/docs/order"
     },
     {
       "page": "grid-template-columns",
-      "namespaces": [
-        "grid-cols"
-      ],
       "url": "https://tailwindcss.com/docs/grid-template-columns"
     },
     {
       "page": "grid-column",
-      "namespaces": [
-        "col"
-      ],
       "url": "https://tailwindcss.com/docs/grid-column"
     },
     {
       "page": "grid-template-rows",
-      "namespaces": [
-        "grid-rows"
-      ],
       "url": "https://tailwindcss.com/docs/grid-template-rows"
     },
     {
       "page": "grid-row",
-      "namespaces": [
-        "row"
-      ],
       "url": "https://tailwindcss.com/docs/grid-row"
     },
     {
       "page": "grid-auto-flow",
-      "namespaces": [
-        "grid-flow"
-      ],
       "url": "https://tailwindcss.com/docs/grid-auto-flow"
     },
     {
       "page": "grid-auto-columns",
-      "namespaces": [
-        "auto-cols"
-      ],
       "url": "https://tailwindcss.com/docs/grid-auto-columns"
     },
     {
       "page": "grid-auto-rows",
-      "namespaces": [
-        "auto-rows"
-      ],
       "url": "https://tailwindcss.com/docs/grid-auto-rows"
     },
     {
       "page": "gap",
-      "namespaces": [
-        "gap",
-        "space"
-      ],
       "url": "https://tailwindcss.com/docs/gap"
     },
     {
       "page": "justify-content",
-      "namespaces": [
-        "justify"
-      ],
       "url": "https://tailwindcss.com/docs/justify-content"
     },
     {
       "page": "justify-items",
-      "namespaces": [
-        "justify-items"
-      ],
       "url": "https://tailwindcss.com/docs/justify-items"
     },
     {
       "page": "justify-self",
-      "namespaces": [
-        "justify-self"
-      ],
       "url": "https://tailwindcss.com/docs/justify-self"
     },
     {
       "page": "align-content",
-      "namespaces": [
-        "content"
-      ],
       "url": "https://tailwindcss.com/docs/align-content"
     },
     {
       "page": "align-items",
-      "namespaces": [
-        "items"
-      ],
       "url": "https://tailwindcss.com/docs/align-items"
     },
     {
       "page": "align-self",
-      "namespaces": [
-        "self"
-      ],
       "url": "https://tailwindcss.com/docs/align-self"
     },
     {
       "page": "place-content",
-      "namespaces": [
-        "place-content"
-      ],
       "url": "https://tailwindcss.com/docs/place-content"
     },
     {
       "page": "place-items",
-      "namespaces": [
-        "place-items"
-      ],
       "url": "https://tailwindcss.com/docs/place-items"
     },
     {
       "page": "place-self",
-      "namespaces": [
-        "place-self"
-      ],
       "url": "https://tailwindcss.com/docs/place-self"
     },
     {
       "page": "padding",
-      "namespaces": [
-        "p"
-      ],
       "url": "https://tailwindcss.com/docs/padding"
     },
     {
       "page": "margin",
-      "namespaces": [
-        "m"
-      ],
       "url": "https://tailwindcss.com/docs/margin"
     },
     {
       "page": "width",
-      "namespaces": [
-        "w"
-      ],
       "url": "https://tailwindcss.com/docs/width"
     },
     {
       "page": "min-width",
-      "namespaces": [
-        "min-w"
-      ],
       "url": "https://tailwindcss.com/docs/min-width"
     },
     {
       "page": "max-width",
-      "namespaces": [
-        "max-w"
-      ],
       "url": "https://tailwindcss.com/docs/max-width"
     },
     {
       "page": "height",
-      "namespaces": [
-        "h"
-      ],
       "url": "https://tailwindcss.com/docs/height"
     },
     {
       "page": "min-height",
-      "namespaces": [
-        "min-h"
-      ],
       "url": "https://tailwindcss.com/docs/min-height"
     },
     {
       "page": "max-height",
-      "namespaces": [
-        "max-h"
-      ],
       "url": "https://tailwindcss.com/docs/max-height"
     },
     {
       "page": "inline-size",
-      "namespaces": [
-        "inline-size"
-      ],
       "url": "https://tailwindcss.com/docs/inline-size"
     },
     {
       "page": "min-inline-size",
-      "namespaces": [
-        "min-inline-size"
-      ],
       "url": "https://tailwindcss.com/docs/min-inline-size"
     },
     {
       "page": "max-inline-size",
-      "namespaces": [
-        "max-inline-size"
-      ],
       "url": "https://tailwindcss.com/docs/max-inline-size"
     },
     {
       "page": "block-size",
-      "namespaces": [
-        "block-size"
-      ],
       "url": "https://tailwindcss.com/docs/block-size"
     },
     {
       "page": "min-block-size",
-      "namespaces": [
-        "min-block-size"
-      ],
       "url": "https://tailwindcss.com/docs/min-block-size"
     },
     {
       "page": "max-block-size",
-      "namespaces": [
-        "max-block-size"
-      ],
       "url": "https://tailwindcss.com/docs/max-block-size"
     },
     {
       "page": "font-family",
-      "namespaces": [
-        "font"
-      ],
       "url": "https://tailwindcss.com/docs/font-family"
     },
     {
       "page": "font-size",
-      "namespaces": [
-        "text"
-      ],
       "url": "https://tailwindcss.com/docs/font-size"
     },
     {
       "page": "font-smoothing",
-      "namespaces": [
-        "antialiased",
-        "subpixel-antialiased"
-      ],
       "url": "https://tailwindcss.com/docs/font-smoothing"
     },
     {
       "page": "font-style",
-      "namespaces": [
-        "italic"
-      ],
       "url": "https://tailwindcss.com/docs/font-style"
     },
     {
       "page": "font-weight",
-      "namespaces": [
-        "font"
-      ],
       "url": "https://tailwindcss.com/docs/font-weight"
     },
     {
       "page": "font-stretch",
-      "namespaces": [
-        "font-stretch"
-      ],
       "url": "https://tailwindcss.com/docs/font-stretch"
     },
     {
       "page": "font-variant-numeric",
-      "namespaces": [
-        "normal-nums"
-      ],
       "url": "https://tailwindcss.com/docs/font-variant-numeric"
     },
     {
       "page": "font-feature-settings",
-      "namespaces": [
-        "font-feature-settings"
-      ],
       "url": "https://tailwindcss.com/docs/font-feature-settings"
     },
     {
       "page": "letter-spacing",
-      "namespaces": [
-        "tracking"
-      ],
       "url": "https://tailwindcss.com/docs/letter-spacing"
     },
     {
       "page": "line-clamp",
-      "namespaces": [
-        "line-clamp"
-      ],
       "url": "https://tailwindcss.com/docs/line-clamp"
     },
     {
       "page": "line-height",
-      "namespaces": [
-        "leading"
-      ],
       "url": "https://tailwindcss.com/docs/line-height"
     },
     {
       "page": "list-style-image",
-      "namespaces": [
-        "list-image"
-      ],
       "url": "https://tailwindcss.com/docs/list-style-image"
     },
     {
       "page": "list-style-position",
-      "namespaces": [
-        "list"
-      ],
       "url": "https://tailwindcss.com/docs/list-style-position"
     },
     {
       "page": "list-style-type",
-      "namespaces": [
-        "list"
-      ],
       "url": "https://tailwindcss.com/docs/list-style-type"
     },
     {
       "page": "text-align",
-      "namespaces": [
-        "text"
-      ],
       "url": "https://tailwindcss.com/docs/text-align"
     },
     {
       "page": "color",
-      "namespaces": [
-        "text"
-      ],
       "url": "https://tailwindcss.com/docs/color"
     },
     {
       "page": "text-decoration-line",
-      "namespaces": [
-        "underline",
-        "overline",
-        "line-through"
-      ],
       "url": "https://tailwindcss.com/docs/text-decoration-line"
     },
     {
       "page": "text-decoration-color",
-      "namespaces": [
-        "decoration"
-      ],
       "url": "https://tailwindcss.com/docs/text-decoration-color"
     },
     {
       "page": "text-decoration-style",
-      "namespaces": [
-        "decoration"
-      ],
       "url": "https://tailwindcss.com/docs/text-decoration-style"
     },
     {
       "page": "text-decoration-thickness",
-      "namespaces": [
-        "decoration"
-      ],
       "url": "https://tailwindcss.com/docs/text-decoration-thickness"
     },
     {
       "page": "text-underline-offset",
-      "namespaces": [
-        "underline-offset"
-      ],
       "url": "https://tailwindcss.com/docs/text-underline-offset"
     },
     {
       "page": "text-transform",
-      "namespaces": [
-        "uppercase",
-        "lowercase",
-        "capitalize"
-      ],
       "url": "https://tailwindcss.com/docs/text-transform"
     },
     {
       "page": "text-overflow",
-      "namespaces": [
-        "truncate"
-      ],
       "url": "https://tailwindcss.com/docs/text-overflow"
     },
     {
       "page": "text-wrap",
-      "namespaces": [
-        "text"
-      ],
       "url": "https://tailwindcss.com/docs/text-wrap"
     },
     {
       "page": "text-indent",
-      "namespaces": [
-        "indent"
-      ],
       "url": "https://tailwindcss.com/docs/text-indent"
     },
     {
       "page": "tab-size",
-      "namespaces": [
-        "tab"
-      ],
       "url": "https://tailwindcss.com/docs/tab-size"
     },
     {
       "page": "vertical-align",
-      "namespaces": [
-        "align"
-      ],
       "url": "https://tailwindcss.com/docs/vertical-align"
     },
     {
       "page": "white-space",
-      "namespaces": [
-        "whitespace"
-      ],
       "url": "https://tailwindcss.com/docs/white-space"
     },
     {
       "page": "word-break",
-      "namespaces": [
-        "break"
-      ],
       "url": "https://tailwindcss.com/docs/word-break"
     },
     {
       "page": "overflow-wrap",
-      "namespaces": [
-        "break"
-      ],
       "url": "https://tailwindcss.com/docs/overflow-wrap"
     },
     {
       "page": "hyphens",
-      "namespaces": [
-        "hyphens"
-      ],
       "url": "https://tailwindcss.com/docs/hyphens"
     },
     {
       "page": "content",
-      "namespaces": [
-        "content"
-      ],
       "url": "https://tailwindcss.com/docs/content"
     },
     {
       "page": "background-attachment",
-      "namespaces": [
-        "bg"
-      ],
       "url": "https://tailwindcss.com/docs/background-attachment"
     },
     {
       "page": "background-clip",
-      "namespaces": [
-        "bg-clip"
-      ],
       "url": "https://tailwindcss.com/docs/background-clip"
     },
     {
       "page": "background-color",
-      "namespaces": [
-        "bg"
-      ],
       "url": "https://tailwindcss.com/docs/background-color"
     },
     {
       "page": "background-image",
-      "namespaces": [
-        "bg"
-      ],
       "url": "https://tailwindcss.com/docs/background-image"
     },
     {
       "page": "background-origin",
-      "namespaces": [
-        "bg-origin"
-      ],
       "url": "https://tailwindcss.com/docs/background-origin"
     },
     {
       "page": "background-position",
-      "namespaces": [
-        "bg"
-      ],
       "url": "https://tailwindcss.com/docs/background-position"
     },
     {
       "page": "background-repeat",
-      "namespaces": [
-        "bg"
-      ],
       "url": "https://tailwindcss.com/docs/background-repeat"
     },
     {
       "page": "background-size",
-      "namespaces": [
-        "bg"
-      ],
       "url": "https://tailwindcss.com/docs/background-size"
     },
     {
       "page": "border-radius",
-      "namespaces": [
-        "rounded"
-      ],
       "url": "https://tailwindcss.com/docs/border-radius"
     },
     {
       "page": "border-width",
-      "namespaces": [
-        "border"
-      ],
       "url": "https://tailwindcss.com/docs/border-width"
     },
     {
       "page": "border-color",
-      "namespaces": [
-        "border"
-      ],
       "url": "https://tailwindcss.com/docs/border-color"
     },
     {
       "page": "border-style",
-      "namespaces": [
-        "border"
-      ],
       "url": "https://tailwindcss.com/docs/border-style"
     },
     {
       "page": "outline-width",
-      "namespaces": [
-        "outline"
-      ],
       "url": "https://tailwindcss.com/docs/outline-width"
     },
     {
       "page": "outline-color",
-      "namespaces": [
-        "outline"
-      ],
       "url": "https://tailwindcss.com/docs/outline-color"
     },
     {
       "page": "outline-style",
-      "namespaces": [
-        "outline"
-      ],
       "url": "https://tailwindcss.com/docs/outline-style"
     },
     {
       "page": "outline-offset",
-      "namespaces": [
-        "outline-offset"
-      ],
       "url": "https://tailwindcss.com/docs/outline-offset"
     },
     {
       "page": "box-shadow",
-      "namespaces": [
-        "shadow"
-      ],
       "url": "https://tailwindcss.com/docs/box-shadow"
     },
     {
       "page": "text-shadow",
-      "namespaces": [
-        "text-shadow"
-      ],
       "url": "https://tailwindcss.com/docs/text-shadow"
     },
     {
       "page": "opacity",
-      "namespaces": [
-        "opacity"
-      ],
       "url": "https://tailwindcss.com/docs/opacity"
     },
     {
       "page": "mix-blend-mode",
-      "namespaces": [
-        "mix-blend"
-      ],
       "url": "https://tailwindcss.com/docs/mix-blend-mode"
     },
     {
       "page": "background-blend-mode",
-      "namespaces": [
-        "bg-blend"
-      ],
       "url": "https://tailwindcss.com/docs/background-blend-mode"
     },
     {
       "page": "mask-clip",
-      "namespaces": [
-        "mask-clip"
-      ],
       "url": "https://tailwindcss.com/docs/mask-clip"
     },
     {
       "page": "mask-composite",
-      "namespaces": [
-        "mask-composite"
-      ],
       "url": "https://tailwindcss.com/docs/mask-composite"
     },
     {
       "page": "mask-image",
-      "namespaces": [
-        "mask"
-      ],
       "url": "https://tailwindcss.com/docs/mask-image"
     },
     {
       "page": "mask-mode",
-      "namespaces": [
-        "mask-mode"
-      ],
       "url": "https://tailwindcss.com/docs/mask-mode"
     },
     {
       "page": "mask-origin",
-      "namespaces": [
-        "mask-origin"
-      ],
       "url": "https://tailwindcss.com/docs/mask-origin"
     },
     {
       "page": "mask-position",
-      "namespaces": [
-        "mask-position"
-      ],
       "url": "https://tailwindcss.com/docs/mask-position"
     },
     {
       "page": "mask-repeat",
-      "namespaces": [
-        "mask-repeat"
-      ],
       "url": "https://tailwindcss.com/docs/mask-repeat"
     },
     {
       "page": "mask-size",
-      "namespaces": [
-        "mask-size"
-      ],
       "url": "https://tailwindcss.com/docs/mask-size"
     },
     {
       "page": "mask-type",
-      "namespaces": [
-        "mask-type"
-      ],
       "url": "https://tailwindcss.com/docs/mask-type"
     },
     {
       "page": "filter",
-      "namespaces": [
-        "filter"
-      ],
       "url": "https://tailwindcss.com/docs/filter"
     },
     {
       "page": "filter-blur",
-      "namespaces": [
-        "blur"
-      ],
       "url": "https://tailwindcss.com/docs/filter-blur"
     },
     {
       "page": "filter-brightness",
-      "namespaces": [
-        "brightness"
-      ],
       "url": "https://tailwindcss.com/docs/filter-brightness"
     },
     {
       "page": "filter-contrast",
-      "namespaces": [
-        "contrast"
-      ],
       "url": "https://tailwindcss.com/docs/filter-contrast"
     },
     {
       "page": "filter-drop-shadow",
-      "namespaces": [
-        "drop-shadow"
-      ],
       "url": "https://tailwindcss.com/docs/filter-drop-shadow"
     },
     {
       "page": "filter-grayscale",
-      "namespaces": [
-        "grayscale"
-      ],
       "url": "https://tailwindcss.com/docs/filter-grayscale"
     },
     {
       "page": "filter-hue-rotate",
-      "namespaces": [
-        "hue-rotate"
-      ],
       "url": "https://tailwindcss.com/docs/filter-hue-rotate"
     },
     {
       "page": "filter-invert",
-      "namespaces": [
-        "invert"
-      ],
       "url": "https://tailwindcss.com/docs/filter-invert"
     },
     {
       "page": "filter-saturate",
-      "namespaces": [
-        "saturate"
-      ],
       "url": "https://tailwindcss.com/docs/filter-saturate"
     },
     {
       "page": "filter-sepia",
-      "namespaces": [
-        "sepia"
-      ],
       "url": "https://tailwindcss.com/docs/filter-sepia"
     },
     {
       "page": "backdrop-filter",
-      "namespaces": [
-        "backdrop-filter"
-      ],
       "url": "https://tailwindcss.com/docs/backdrop-filter"
     },
     {
       "page": "backdrop-filter-blur",
-      "namespaces": [
-        "backdrop-blur"
-      ],
       "url": "https://tailwindcss.com/docs/backdrop-filter-blur"
     },
     {
       "page": "backdrop-filter-brightness",
-      "namespaces": [
-        "backdrop-brightness"
-      ],
       "url": "https://tailwindcss.com/docs/backdrop-filter-brightness"
     },
     {
       "page": "backdrop-filter-contrast",
-      "namespaces": [
-        "backdrop-contrast"
-      ],
       "url": "https://tailwindcss.com/docs/backdrop-filter-contrast"
     },
     {
       "page": "backdrop-filter-grayscale",
-      "namespaces": [
-        "backdrop-grayscale"
-      ],
       "url": "https://tailwindcss.com/docs/backdrop-filter-grayscale"
     },
     {
       "page": "backdrop-filter-hue-rotate",
-      "namespaces": [
-        "backdrop-hue-rotate"
-      ],
       "url": "https://tailwindcss.com/docs/backdrop-filter-hue-rotate"
     },
     {
       "page": "backdrop-filter-invert",
-      "namespaces": [
-        "backdrop-invert"
-      ],
       "url": "https://tailwindcss.com/docs/backdrop-filter-invert"
     },
     {
       "page": "backdrop-filter-opacity",
-      "namespaces": [
-        "backdrop-opacity"
-      ],
       "url": "https://tailwindcss.com/docs/backdrop-filter-opacity"
     },
     {
       "page": "backdrop-filter-saturate",
-      "namespaces": [
-        "backdrop-saturate"
-      ],
       "url": "https://tailwindcss.com/docs/backdrop-filter-saturate"
     },
     {
       "page": "backdrop-filter-sepia",
-      "namespaces": [
-        "backdrop-sepia"
-      ],
       "url": "https://tailwindcss.com/docs/backdrop-filter-sepia"
     },
     {
       "page": "border-collapse",
-      "namespaces": [
-        "border"
-      ],
       "url": "https://tailwindcss.com/docs/border-collapse"
     },
     {
       "page": "border-spacing",
-      "namespaces": [
-        "border-spacing"
-      ],
       "url": "https://tailwindcss.com/docs/border-spacing"
     },
     {
       "page": "table-layout",
-      "namespaces": [
-        "table"
-      ],
       "url": "https://tailwindcss.com/docs/table-layout"
     },
     {
       "page": "caption-side",
-      "namespaces": [
-        "caption"
-      ],
       "url": "https://tailwindcss.com/docs/caption-side"
     },
     {
       "page": "transition-property",
-      "namespaces": [
-        "transition"
-      ],
       "url": "https://tailwindcss.com/docs/transition-property"
     },
     {
       "page": "transition-behavior",
-      "namespaces": [
-        "transition-behavior"
-      ],
       "url": "https://tailwindcss.com/docs/transition-behavior"
     },
     {
       "page": "transition-duration",
-      "namespaces": [
-        "duration"
-      ],
       "url": "https://tailwindcss.com/docs/transition-duration"
     },
     {
       "page": "transition-timing-function",
-      "namespaces": [
-        "ease"
-      ],
       "url": "https://tailwindcss.com/docs/transition-timing-function"
     },
     {
       "page": "transition-delay",
-      "namespaces": [
-        "delay"
-      ],
       "url": "https://tailwindcss.com/docs/transition-delay"
     },
     {
       "page": "animation",
-      "namespaces": [
-        "animate"
-      ],
       "url": "https://tailwindcss.com/docs/animation"
     },
     {
       "page": "backface-visibility",
-      "namespaces": [
-        "backface-visibility"
-      ],
       "url": "https://tailwindcss.com/docs/backface-visibility"
     },
     {
       "page": "perspective",
-      "namespaces": [
-        "perspective"
-      ],
       "url": "https://tailwindcss.com/docs/perspective"
     },
     {
       "page": "perspective-origin",
-      "namespaces": [
-        "perspective-origin"
-      ],
       "url": "https://tailwindcss.com/docs/perspective-origin"
     },
     {
       "page": "rotate",
-      "namespaces": [
-        "rotate"
-      ],
       "url": "https://tailwindcss.com/docs/rotate"
     },
     {
       "page": "scale",
-      "namespaces": [
-        "scale"
-      ],
       "url": "https://tailwindcss.com/docs/scale"
     },
     {
       "page": "skew",
-      "namespaces": [
-        "skew"
-      ],
       "url": "https://tailwindcss.com/docs/skew"
     },
     {
       "page": "transform",
-      "namespaces": [
-        "transform"
-      ],
       "url": "https://tailwindcss.com/docs/transform"
     },
     {
       "page": "transform-origin",
-      "namespaces": [
-        "origin"
-      ],
       "url": "https://tailwindcss.com/docs/transform-origin"
     },
     {
       "page": "transform-style",
-      "namespaces": [
-        "transform-3d"
-      ],
       "url": "https://tailwindcss.com/docs/transform-style"
     },
     {
       "page": "translate",
-      "namespaces": [
-        "translate"
-      ],
       "url": "https://tailwindcss.com/docs/translate"
     },
     {
       "page": "zoom",
-      "namespaces": [
-        "zoom"
-      ],
       "url": "https://tailwindcss.com/docs/zoom"
     },
     {
       "page": "accent-color",
-      "namespaces": [
-        "accent"
-      ],
       "url": "https://tailwindcss.com/docs/accent-color"
     },
     {
       "page": "appearance",
-      "namespaces": [
-        "appearance"
-      ],
       "url": "https://tailwindcss.com/docs/appearance"
     },
     {
       "page": "caret-color",
-      "namespaces": [
-        "caret"
-      ],
       "url": "https://tailwindcss.com/docs/caret-color"
     },
     {
       "page": "color-scheme",
-      "namespaces": [
-        "scheme"
-      ],
       "url": "https://tailwindcss.com/docs/color-scheme"
     },
     {
       "page": "cursor",
-      "namespaces": [
-        "cursor"
-      ],
       "url": "https://tailwindcss.com/docs/cursor"
     },
     {
       "page": "field-sizing",
-      "namespaces": [
-        "field-sizing"
-      ],
       "url": "https://tailwindcss.com/docs/field-sizing"
     },
     {
       "page": "pointer-events",
-      "namespaces": [
-        "pointer-events"
-      ],
       "url": "https://tailwindcss.com/docs/pointer-events"
     },
     {
       "page": "resize",
-      "namespaces": [
-        "resize"
-      ],
       "url": "https://tailwindcss.com/docs/resize"
     },
     {
       "page": "scroll-behavior",
-      "namespaces": [
-        "scroll"
-      ],
       "url": "https://tailwindcss.com/docs/scroll-behavior"
     },
     {
       "page": "scrollbar-color",
-      "namespaces": [
-        "scrollbar"
-      ],
       "url": "https://tailwindcss.com/docs/scrollbar-color"
     },
     {
       "page": "scrollbar-width",
-      "namespaces": [
-        "scrollbar"
-      ],
       "url": "https://tailwindcss.com/docs/scrollbar-width"
     },
     {
       "page": "scrollbar-gutter",
-      "namespaces": [
-        "scrollbar-gutter"
-      ],
       "url": "https://tailwindcss.com/docs/scrollbar-gutter"
     },
     {
       "page": "scroll-margin",
-      "namespaces": [
-        "scroll-m"
-      ],
       "url": "https://tailwindcss.com/docs/scroll-margin"
     },
     {
       "page": "scroll-padding",
-      "namespaces": [
-        "scroll-p"
-      ],
       "url": "https://tailwindcss.com/docs/scroll-padding"
     },
     {
       "page": "scroll-snap-align",
-      "namespaces": [
-        "snap"
-      ],
       "url": "https://tailwindcss.com/docs/scroll-snap-align"
     },
     {
       "page": "scroll-snap-stop",
-      "namespaces": [
-        "snap"
-      ],
       "url": "https://tailwindcss.com/docs/scroll-snap-stop"
     },
     {
       "page": "scroll-snap-type",
-      "namespaces": [
-        "snap"
-      ],
       "url": "https://tailwindcss.com/docs/scroll-snap-type"
     },
     {
       "page": "touch-action",
-      "namespaces": [
-        "touch"
-      ],
       "url": "https://tailwindcss.com/docs/touch-action"
     },
     {
       "page": "user-select",
-      "namespaces": [
-        "select"
-      ],
       "url": "https://tailwindcss.com/docs/user-select"
     },
     {
       "page": "will-change",
-      "namespaces": [
-        "will-change"
-      ],
       "url": "https://tailwindcss.com/docs/will-change"
     },
     {
       "page": "fill",
-      "namespaces": [
-        "fill"
-      ],
       "url": "https://tailwindcss.com/docs/fill"
     },
     {
       "page": "stroke",
-      "namespaces": [
-        "stroke"
-      ],
       "url": "https://tailwindcss.com/docs/stroke"
     },
     {
       "page": "stroke-width",
-      "namespaces": [
-        "stroke"
-      ],
       "url": "https://tailwindcss.com/docs/stroke-width"
     },
     {
       "page": "forced-color-adjust",
-      "namespaces": [
-        "forced-color-adjust"
-      ],
       "url": "https://tailwindcss.com/docs/forced-color-adjust"
+    }
+  ],
+  "utilityNamespaces": [
+    {
+      "namespace": "-translate-full",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "-webkit-user-select",
+      "kind": "spacing",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "0",
+      "kind": "spacing",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "50",
+      "kind": "spacing",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "absolute",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "accent-auto",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "align",
+      "kind": "functional",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "align-baseline",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "align-bottom",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "align-middle",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "align-sub",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "align-super",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "align-text-bottom",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "align-text-top",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "align-top",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "angle",
+      "kind": "spacing",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "animate",
+      "kind": "functional",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "antialiased",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "appearance-auto",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "appearance-none",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "aspect",
+      "kind": "functional",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "auto",
+      "kind": "spacing",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "auto-cols",
+      "kind": "functional",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "auto-rows",
+      "kind": "functional",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "backdrop-blur",
+      "kind": "functional",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "backdrop-brightness",
+      "kind": "functional",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "backdrop-contrast",
+      "kind": "functional",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "backdrop-grayscale",
+      "kind": "functional",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "backdrop-hue-rotate",
+      "kind": "functional",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "backdrop-invert",
+      "kind": "functional",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "backdrop-opacity",
+      "kind": "functional",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "backdrop-saturate",
+      "kind": "functional",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "backdrop-sepia",
+      "kind": "functional",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "backface-hidden",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "backface-visibility",
+      "kind": "spacing",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "backface-visible",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "basis",
+      "kind": "spacing",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "basis-auto",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "basis-full",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "bg-auto",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "bg-bottom",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "bg-bottom-left",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "bg-bottom-right",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "bg-center",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "bg-clip-border",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "bg-clip-content",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "bg-clip-padding",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "bg-clip-text",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "bg-contain",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "bg-cover",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "bg-fixed",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "bg-left",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "bg-local",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "bg-no-repeat",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "bg-none",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "bg-origin-border",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "bg-origin-content",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "bg-origin-padding",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "bg-position",
+      "kind": "functional",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "bg-repeat",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "bg-repeat-round",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "bg-repeat-space",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "bg-repeat-x",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "bg-repeat-y",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "bg-right",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "bg-scroll",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "bg-size",
+      "kind": "functional",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "bg-top",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "bg-top-left",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "bg-top-right",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "block",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "block-size",
+      "kind": "spacing",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "blur",
+      "kind": "functional",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "border-collapse",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "border-dashed",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "border-dotted",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "border-double",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "border-hidden",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "border-none",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "border-separate",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "border-solid",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "border-spacing",
+      "kind": "spacing",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "border-spacing-x",
+      "kind": "spacing",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "border-spacing-y",
+      "kind": "spacing",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "bottom",
+      "kind": "spacing",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "box-border",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "box-content",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "box-decoration-clone",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "box-decoration-slice",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "break-all",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "break-keep",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "break-normal",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "brightness",
+      "kind": "functional",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "capitalize",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "caption-bottom",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "caption-side",
+      "kind": "spacing",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "caption-top",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "clear-both",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "clear-end",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "clear-left",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "clear-none",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "clear-right",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "clear-start",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "col",
+      "kind": "functional",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "col-end",
+      "kind": "functional",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "col-span",
+      "kind": "functional",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "col-start",
+      "kind": "functional",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "collapse",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "columns",
+      "kind": "functional",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "contain",
+      "kind": "functional",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "contain-content",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "contain-inline-size",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "contain-layout",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "contain-none",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "contain-paint",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "contain-size",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "contain-strict",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "contain-style",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "container",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "content",
+      "kind": "functional",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "content-around",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "content-baseline",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "content-between",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "content-center",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "content-center-safe",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "content-end",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "content-end-safe",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "content-evenly",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "content-none",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "content-normal",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "content-start",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "content-stretch",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "contents",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "contrast",
+      "kind": "functional",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "cursor",
+      "kind": "functional",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "decoration-auto",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "decoration-dashed",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "decoration-dotted",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "decoration-double",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "decoration-from-font",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "decoration-solid",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "decoration-wavy",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "delay",
+      "kind": "functional",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "diagonal-fractions",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "divide-x",
+      "kind": "functional",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "divide-x-reverse",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "divide-y",
+      "kind": "functional",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "divide-y-reverse",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "drop-shadow-none",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "duration-initial",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "dvh",
+      "kind": "spacing",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "dvw",
+      "kind": "spacing",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "ease",
+      "kind": "functional",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "field-sizing-content",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "field-sizing-fixed",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "fill-none",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "fit",
+      "kind": "spacing",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "fixed",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "flex",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "flex-auto",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "flex-basis",
+      "kind": "spacing",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "flex-col",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "flex-col-reverse",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "flex-initial",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "flex-none",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "flex-nowrap",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "flex-row",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "flex-row-reverse",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "flex-wrap",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "flex-wrap-reverse",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "float-end",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "float-left",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "float-none",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "float-right",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "float-start",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "flow-root",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "font-features",
+      "kind": "functional",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "font-stretch",
+      "kind": "functional",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "font-stretch-condensed",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "font-stretch-expanded",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "font-stretch-extra-condensed",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "font-stretch-extra-expanded",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "font-stretch-normal",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "font-stretch-semi-condensed",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "font-stretch-semi-expanded",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "font-stretch-ultra-condensed",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "font-stretch-ultra-expanded",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "forced-color-adjust-auto",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "forced-color-adjust-none",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "full",
+      "kind": "spacing",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "gap",
+      "kind": "spacing",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "gap-x",
+      "kind": "spacing",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "gap-y",
+      "kind": "spacing",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "grayscale",
+      "kind": "functional",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "grid",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "grid-cols",
+      "kind": "functional",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "grid-flow-col",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "grid-flow-col-dense",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "grid-flow-dense",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "grid-flow-row",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "grid-flow-row-dense",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "grid-rows",
+      "kind": "functional",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "grow",
+      "kind": "functional",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "h",
+      "kind": "spacing",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "height",
+      "kind": "spacing",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "hidden",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "hue-rotate",
+      "kind": "functional",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "hyphens-auto",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "hyphens-manual",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "hyphens-none",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "indent",
+      "kind": "spacing",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "inline",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "inline-block",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "inline-flex",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "inline-grid",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "inline-size",
+      "kind": "spacing",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "inline-table",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "inset",
+      "kind": "spacing",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "inset-be",
+      "kind": "spacing",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "inset-bs",
+      "kind": "spacing",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "inset-e",
+      "kind": "spacing",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "inset-s",
+      "kind": "spacing",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "inset-shadow-initial",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "inset-x",
+      "kind": "spacing",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "inset-y",
+      "kind": "spacing",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "invert",
+      "kind": "functional",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "invisible",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "isolate",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "isolation-auto",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "italic",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "items-baseline",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "items-baseline-last",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "items-center",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "items-center-safe",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "items-end",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "items-end-safe",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "items-start",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "items-stretch",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "justify-around",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "justify-baseline",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "justify-between",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "justify-center",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "justify-center-safe",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "justify-end",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "justify-end-safe",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "justify-evenly",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "justify-items-center",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "justify-items-center-safe",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "justify-items-end",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "justify-items-end-safe",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "justify-items-normal",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "justify-items-start",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "justify-items-stretch",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "justify-normal",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "justify-self-auto",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "justify-self-center",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "justify-self-center-safe",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "justify-self-end",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "justify-self-end-safe",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "justify-self-start",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "justify-self-stretch",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "justify-start",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "justify-stretch",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "leading",
+      "kind": "spacing",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "left",
+      "kind": "spacing",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "line-clamp",
+      "kind": "functional",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "line-through",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "lining-nums",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "list",
+      "kind": "functional",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "list-image",
+      "kind": "functional",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "list-inside",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "list-item",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "list-outside",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "lowercase",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "lvh",
+      "kind": "spacing",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "lvw",
+      "kind": "spacing",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "m",
+      "kind": "spacing",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "mask-add",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "mask-alpha",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "mask-auto",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "mask-bottom",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "mask-bottom-left",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "mask-bottom-right",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "mask-center",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "mask-circle",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "mask-clip-border",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "mask-clip-content",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "mask-clip-fill",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "mask-clip-padding",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "mask-clip-stroke",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "mask-clip-view",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "mask-conic",
+      "kind": "functional",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "mask-contain",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "mask-cover",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "mask-ellipse",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "mask-exclude",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "mask-intersect",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "mask-left",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "mask-linear",
+      "kind": "functional",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "mask-luminance",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "mask-match",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "mask-no-clip",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "mask-no-repeat",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "mask-none",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "mask-origin-border",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "mask-origin-content",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "mask-origin-fill",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "mask-origin-padding",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "mask-origin-stroke",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "mask-origin-view",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "mask-position",
+      "kind": "functional",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "mask-radial",
+      "kind": "functional",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "mask-radial-at",
+      "kind": "functional",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "mask-radial-at-bottom",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "mask-radial-at-bottom-left",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "mask-radial-at-bottom-right",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "mask-radial-at-center",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "mask-radial-at-left",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "mask-radial-at-right",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "mask-radial-at-top",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "mask-radial-at-top-left",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "mask-radial-at-top-right",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "mask-radial-closest-corner",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "mask-radial-closest-side",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "mask-radial-farthest-corner",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "mask-radial-farthest-side",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "mask-repeat",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "mask-repeat-round",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "mask-repeat-space",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "mask-repeat-x",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "mask-repeat-y",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "mask-right",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "mask-size",
+      "kind": "functional",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "mask-subtract",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "mask-top",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "mask-top-left",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "mask-top-right",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "mask-type-alpha",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "mask-type-luminance",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "max",
+      "kind": "spacing",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "max-block",
+      "kind": "spacing",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "max-block-size",
+      "kind": "spacing",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "max-h",
+      "kind": "spacing",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "max-height",
+      "kind": "spacing",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "max-inline",
+      "kind": "spacing",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "max-inline-size",
+      "kind": "spacing",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "max-w",
+      "kind": "spacing",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "max-width",
+      "kind": "spacing",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "mb",
+      "kind": "spacing",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "mbe",
+      "kind": "spacing",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "mbs",
+      "kind": "spacing",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "me",
+      "kind": "spacing",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "min",
+      "kind": "spacing",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "min-block",
+      "kind": "spacing",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "min-block-size",
+      "kind": "spacing",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "min-h",
+      "kind": "spacing",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "min-height",
+      "kind": "spacing",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "min-inline",
+      "kind": "spacing",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "min-inline-size",
+      "kind": "spacing",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "min-w",
+      "kind": "spacing",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "min-width",
+      "kind": "spacing",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "mix-blend-plus-darker",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "mix-blend-plus-lighter",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "ml",
+      "kind": "spacing",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "mr",
+      "kind": "spacing",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "ms",
+      "kind": "spacing",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "mt",
+      "kind": "spacing",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "mx",
+      "kind": "spacing",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "my",
+      "kind": "spacing",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "no-underline",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "none",
+      "kind": "spacing",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "normal-case",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "normal-nums",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "not-italic",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "not-sr-only",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "object",
+      "kind": "functional",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "object-contain",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "object-cover",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "object-fill",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "object-none",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "object-scale-down",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "oldstyle-nums",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "opacity",
+      "kind": "functional",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "order",
+      "kind": "functional",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "ordinal",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "origin",
+      "kind": "functional",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "outline-dashed",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "outline-dotted",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "outline-double",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "outline-hidden",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "outline-none",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "outline-offset",
+      "kind": "functional",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "outline-solid",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "overline",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "p",
+      "kind": "spacing",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "pb",
+      "kind": "spacing",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "pbe",
+      "kind": "spacing",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "pbs",
+      "kind": "spacing",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "pe",
+      "kind": "spacing",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "perspective",
+      "kind": "functional",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "perspective-origin",
+      "kind": "functional",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "pl",
+      "kind": "spacing",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "place-content-around",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "place-content-baseline",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "place-content-between",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "place-content-center",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "place-content-center-safe",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "place-content-end",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "place-content-end-safe",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "place-content-evenly",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "place-content-start",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "place-content-stretch",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "place-items-baseline",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "place-items-center",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "place-items-center-safe",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "place-items-end",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "place-items-end-safe",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "place-items-start",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "place-items-stretch",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "place-self-auto",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "place-self-center",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "place-self-center-safe",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "place-self-end",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "place-self-end-safe",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "place-self-start",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "place-self-stretch",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "pointer-events-auto",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "pointer-events-none",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "pr",
+      "kind": "spacing",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "proportional-nums",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "ps",
+      "kind": "spacing",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "pt",
+      "kind": "spacing",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "px",
+      "kind": "spacing",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "py",
+      "kind": "spacing",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "relative",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "resize",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "resize-none",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "resize-x",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "resize-y",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "right",
+      "kind": "spacing",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "ring-inset",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "rotate",
+      "kind": "spacing",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "rotate-none",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "row",
+      "kind": "functional",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "row-end",
+      "kind": "functional",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "row-span",
+      "kind": "functional",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "row-start",
+      "kind": "functional",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "saturate",
+      "kind": "functional",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "scale",
+      "kind": "spacing",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "scale-3d",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "scale-none",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "scheme-dark",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "scheme-light",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "scheme-light-dark",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "scheme-normal",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "scheme-only-dark",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "scheme-only-light",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "scroll-auto",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "scroll-m",
+      "kind": "spacing",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "scroll-mb",
+      "kind": "spacing",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "scroll-mbe",
+      "kind": "spacing",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "scroll-mbs",
+      "kind": "spacing",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "scroll-me",
+      "kind": "spacing",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "scroll-ml",
+      "kind": "spacing",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "scroll-mr",
+      "kind": "spacing",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "scroll-ms",
+      "kind": "spacing",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "scroll-mt",
+      "kind": "spacing",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "scroll-mx",
+      "kind": "spacing",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "scroll-my",
+      "kind": "spacing",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "scroll-p",
+      "kind": "spacing",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "scroll-pb",
+      "kind": "spacing",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "scroll-pbe",
+      "kind": "spacing",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "scroll-pbs",
+      "kind": "spacing",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "scroll-pe",
+      "kind": "spacing",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "scroll-pl",
+      "kind": "spacing",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "scroll-pr",
+      "kind": "spacing",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "scroll-ps",
+      "kind": "spacing",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "scroll-pt",
+      "kind": "spacing",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "scroll-px",
+      "kind": "spacing",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "scroll-py",
+      "kind": "spacing",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "scroll-smooth",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "scroll-snap-align",
+      "kind": "spacing",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "scroll-snap-stop",
+      "kind": "spacing",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "scroll-snap-type",
+      "kind": "spacing",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "scrollbar-auto",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "scrollbar-gutter-auto",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "scrollbar-gutter-both",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "scrollbar-gutter-stable",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "scrollbar-none",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "scrollbar-thin",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "self-auto",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "self-baseline",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "self-baseline-last",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "self-center",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "self-center-safe",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "self-end",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "self-end-safe",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "self-start",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "self-stretch",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "sepia",
+      "kind": "functional",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "shadow-initial",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "shrink",
+      "kind": "functional",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "size",
+      "kind": "spacing",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "skew",
+      "kind": "functional",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "skew-x",
+      "kind": "functional",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "skew-y",
+      "kind": "functional",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "slashed-zero",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "snap-align-none",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "snap-always",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "snap-center",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "snap-end",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "snap-mandatory",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "snap-none",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "snap-normal",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "snap-proximity",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "snap-start",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "space-x",
+      "kind": "spacing",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "space-x-reverse",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "space-y",
+      "kind": "spacing",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "space-y-reverse",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "sr-only",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "stacked-fractions",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "static",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "sticky",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "stroke-none",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "subpixel-antialiased",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "svh",
+      "kind": "spacing",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "svw",
+      "kind": "spacing",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "tab",
+      "kind": "functional",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "table",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "table-auto",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "table-caption",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "table-cell",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "table-column",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "table-column-group",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "table-fixed",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "table-footer-group",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "table-header-group",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "table-layout",
+      "kind": "spacing",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "table-row",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "table-row-group",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "tabular-nums",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "text-balance",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "text-center",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "text-clip",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "text-ellipsis",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "text-end",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "text-justify",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "text-left",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "text-nowrap",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "text-pretty",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "text-right",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "text-shadow-initial",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "text-start",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "text-wrap",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "top",
+      "kind": "spacing",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "touch-action",
+      "kind": "spacing",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "touch-pinch-zoom",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "tracking",
+      "kind": "functional",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "transform",
+      "kind": "spacing",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "transform-3d",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "transform-border",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "transform-box",
+      "kind": "spacing",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "transform-content",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "transform-cpu",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "transform-fill",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "transform-flat",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "transform-gpu",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "transform-none",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "transform-stroke",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "transform-style",
+      "kind": "spacing",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "transform-view",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "transition",
+      "kind": "functional",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "transition-discrete",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "transition-normal",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "translate",
+      "kind": "spacing",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "translate-3d",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "translate-full",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "translate-none",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "truncate",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "underline",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "underline-offset",
+      "kind": "functional",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "uppercase",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "user-select",
+      "kind": "spacing",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "var(--tw-rotate-x,)",
+      "kind": "spacing",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "via-none",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "visible",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "w",
+      "kind": "spacing",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "whitespace-break-spaces",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "whitespace-normal",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "whitespace-nowrap",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "whitespace-pre",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "whitespace-pre-line",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "whitespace-pre-wrap",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "width",
+      "kind": "spacing",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "will-change",
+      "kind": "functional",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "will-change-auto",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "will-change-contents",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "will-change-scroll",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "will-change-transform",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "wrap-anywhere",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "wrap-break-word",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "wrap-normal",
+      "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "x",
+      "kind": "spacing",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "y",
+      "kind": "spacing",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "z",
+      "kind": "functional",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "zoom",
+      "kind": "functional",
+      "source": "tailwindcss.utilities"
     }
   ],
   "variants": [
     {
-      "name": "sm",
-      "kind": "responsive",
-      "token": "sm:",
+      "name": "@",
+      "kind": "source",
+      "token": "@:",
       "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states"
     },
     {
-      "name": "md",
-      "kind": "responsive",
-      "token": "md:",
+      "name": "@2xl",
+      "kind": "docs",
+      "token": "@2xl:",
       "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states"
     },
     {
-      "name": "lg",
-      "kind": "responsive",
-      "token": "lg:",
+      "name": "@2xs",
+      "kind": "docs",
+      "token": "@2xs:",
       "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states"
     },
     {
-      "name": "xl",
+      "name": "@3xl",
+      "kind": "docs",
+      "token": "@3xl:",
+      "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states"
+    },
+    {
+      "name": "@3xs",
+      "kind": "docs",
+      "token": "@3xs:",
+      "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states"
+    },
+    {
+      "name": "@4xl",
+      "kind": "docs",
+      "token": "@4xl:",
+      "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states"
+    },
+    {
+      "name": "@5xl",
+      "kind": "docs",
+      "token": "@5xl:",
+      "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states"
+    },
+    {
+      "name": "@6xl",
+      "kind": "docs",
+      "token": "@6xl:",
+      "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states"
+    },
+    {
+      "name": "@7xl",
+      "kind": "docs",
+      "token": "@7xl:",
+      "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states"
+    },
+    {
+      "name": "@container-size",
+      "kind": "container",
+      "token": "@container-size:",
+      "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states"
+    },
+    {
+      "name": "@lg",
+      "kind": "docs",
+      "token": "@lg:",
+      "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states"
+    },
+    {
+      "name": "@max",
+      "kind": "source",
+      "token": "@max:",
+      "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states"
+    },
+    {
+      "name": "@max-[960px]",
+      "kind": "container",
+      "token": "@max-[960px]:",
+      "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states"
+    },
+    {
+      "name": "@max-2xl",
+      "kind": "docs",
+      "token": "@max-2xl:",
+      "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states"
+    },
+    {
+      "name": "@max-2xs",
+      "kind": "docs",
+      "token": "@max-2xs:",
+      "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states"
+    },
+    {
+      "name": "@max-3xl",
+      "kind": "docs",
+      "token": "@max-3xl:",
+      "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states"
+    },
+    {
+      "name": "@max-3xs",
+      "kind": "docs",
+      "token": "@max-3xs:",
+      "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states"
+    },
+    {
+      "name": "@max-4xl",
+      "kind": "docs",
+      "token": "@max-4xl:",
+      "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states"
+    },
+    {
+      "name": "@max-5xl",
+      "kind": "docs",
+      "token": "@max-5xl:",
+      "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states"
+    },
+    {
+      "name": "@max-6xl",
+      "kind": "docs",
+      "token": "@max-6xl:",
+      "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states"
+    },
+    {
+      "name": "@max-7xl",
+      "kind": "docs",
+      "token": "@max-7xl:",
+      "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states"
+    },
+    {
+      "name": "@max-lg",
+      "kind": "docs",
+      "token": "@max-lg:",
+      "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states"
+    },
+    {
+      "name": "@max-md",
+      "kind": "docs",
+      "token": "@max-md:",
+      "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states"
+    },
+    {
+      "name": "@max-sm",
+      "kind": "docs",
+      "token": "@max-sm:",
+      "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states"
+    },
+    {
+      "name": "@max-xl",
+      "kind": "docs",
+      "token": "@max-xl:",
+      "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states"
+    },
+    {
+      "name": "@max-xs",
+      "kind": "docs",
+      "token": "@max-xs:",
+      "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states"
+    },
+    {
+      "name": "@md",
+      "kind": "docs",
+      "token": "@md:",
+      "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states"
+    },
+    {
+      "name": "@min",
+      "kind": "source",
+      "token": "@min:",
+      "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states"
+    },
+    {
+      "name": "@min-[475px]",
+      "kind": "container",
+      "token": "@min-[475px]:",
+      "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states"
+    },
+    {
+      "name": "@sm",
+      "kind": "docs",
+      "token": "@sm:",
+      "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states"
+    },
+    {
+      "name": "@sm/main",
       "kind": "responsive",
-      "token": "xl:",
+      "token": "@sm/main:",
+      "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states"
+    },
+    {
+      "name": "@xl",
+      "kind": "docs",
+      "token": "@xl:",
+      "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states"
+    },
+    {
+      "name": "@xs",
+      "kind": "docs",
+      "token": "@xs:",
+      "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states"
+    },
+    {
+      "name": "*",
+      "kind": "source",
+      "token": "*:",
+      "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states"
+    },
+    {
+      "name": "**",
+      "kind": "source",
+      "token": "**:",
       "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states"
     },
     {
@@ -29787,543 +32482,609 @@
       "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states"
     },
     {
-      "name": "max-sm",
-      "kind": "responsive",
-      "token": "max-sm:",
-      "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states"
-    },
-    {
-      "name": "max-md",
-      "kind": "responsive",
-      "token": "max-md:",
-      "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states"
-    },
-    {
-      "name": "max-lg",
-      "kind": "responsive",
-      "token": "max-lg:",
-      "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states"
-    },
-    {
-      "name": "max-xl",
-      "kind": "responsive",
-      "token": "max-xl:",
-      "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states"
-    },
-    {
-      "name": "max-2xl",
-      "kind": "responsive",
-      "token": "max-2xl:",
-      "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states"
-    },
-    {
-      "name": "dark",
-      "kind": "media",
-      "token": "dark:",
-      "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states"
-    },
-    {
-      "name": "motion-safe",
-      "kind": "media",
-      "token": "motion-safe:",
-      "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states"
-    },
-    {
-      "name": "motion-reduce",
-      "kind": "media",
-      "token": "motion-reduce:",
-      "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states"
-    },
-    {
-      "name": "contrast-more",
-      "kind": "media",
-      "token": "contrast-more:",
-      "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states"
-    },
-    {
-      "name": "contrast-less",
-      "kind": "media",
-      "token": "contrast-less:",
-      "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states"
-    },
-    {
-      "name": "forced-colors",
-      "kind": "media",
-      "token": "forced-colors:",
-      "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states"
-    },
-    {
-      "name": "portrait",
-      "kind": "media",
-      "token": "portrait:",
-      "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states"
-    },
-    {
-      "name": "landscape",
-      "kind": "media",
-      "token": "landscape:",
-      "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states"
-    },
-    {
-      "name": "print",
-      "kind": "media",
-      "token": "print:",
-      "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states"
-    },
-    {
-      "name": "noscript",
-      "kind": "media",
-      "token": "noscript:",
-      "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states"
-    },
-    {
-      "name": "pointer-fine",
-      "kind": "media",
-      "token": "pointer-fine:",
-      "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states"
-    },
-    {
-      "name": "pointer-coarse",
-      "kind": "media",
-      "token": "pointer-coarse:",
-      "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states"
-    },
-    {
-      "name": "pointer-none",
-      "kind": "media",
-      "token": "pointer-none:",
-      "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states"
-    },
-    {
-      "name": "any-pointer-fine",
-      "kind": "media",
-      "token": "any-pointer-fine:",
-      "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states"
-    },
-    {
-      "name": "any-pointer-coarse",
-      "kind": "media",
-      "token": "any-pointer-coarse:",
-      "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states"
-    },
-    {
-      "name": "any-pointer-none",
-      "kind": "media",
-      "token": "any-pointer-none:",
-      "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states"
-    },
-    {
-      "name": "any-hover",
-      "kind": "media",
-      "token": "any-hover:",
-      "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states"
-    },
-    {
-      "name": "inverted-colors",
-      "kind": "media",
-      "token": "inverted-colors:",
-      "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states"
-    },
-    {
-      "name": "scripting",
-      "kind": "media",
-      "token": "scripting:",
-      "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states"
-    },
-    {
-      "name": "hover",
-      "kind": "state",
-      "token": "hover:",
-      "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states"
-    },
-    {
-      "name": "focus",
-      "kind": "state",
-      "token": "focus:",
-      "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states"
-    },
-    {
-      "name": "focus-within",
-      "kind": "state",
-      "token": "focus-within:",
-      "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states"
-    },
-    {
-      "name": "focus-visible",
-      "kind": "state",
-      "token": "focus-visible:",
-      "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states"
-    },
-    {
       "name": "active",
-      "kind": "state",
+      "kind": "source",
       "token": "active:",
       "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states"
     },
     {
-      "name": "visited",
-      "kind": "state",
-      "token": "visited:",
+      "name": "after",
+      "kind": "source",
+      "token": "after:",
       "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states"
     },
     {
-      "name": "target",
-      "kind": "state",
-      "token": "target:",
+      "name": "any-pointer-coarse",
+      "kind": "source",
+      "token": "any-pointer-coarse:",
       "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states"
     },
     {
-      "name": "open",
-      "kind": "state",
-      "token": "open:",
+      "name": "any-pointer-fine",
+      "kind": "source",
+      "token": "any-pointer-fine:",
       "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states"
     },
     {
-      "name": "default",
-      "kind": "state",
-      "token": "default:",
+      "name": "any-pointer-none",
+      "kind": "source",
+      "token": "any-pointer-none:",
       "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states"
     },
     {
-      "name": "checked",
-      "kind": "state",
-      "token": "checked:",
+      "name": "aria",
+      "kind": "source",
+      "token": "aria:",
       "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states"
     },
     {
-      "name": "indeterminate",
-      "kind": "state",
-      "token": "indeterminate:",
+      "name": "aria-busy",
+      "kind": "docs",
+      "token": "aria-busy:",
       "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states"
     },
     {
-      "name": "placeholder-shown",
-      "kind": "state",
-      "token": "placeholder-shown:",
+      "name": "aria-checked",
+      "kind": "docs",
+      "token": "aria-checked:",
+      "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states"
+    },
+    {
+      "name": "aria-disabled",
+      "kind": "docs",
+      "token": "aria-disabled:",
+      "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states"
+    },
+    {
+      "name": "aria-expanded",
+      "kind": "docs",
+      "token": "aria-expanded:",
+      "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states"
+    },
+    {
+      "name": "aria-hidden",
+      "kind": "docs",
+      "token": "aria-hidden:",
+      "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states"
+    },
+    {
+      "name": "aria-pressed",
+      "kind": "docs",
+      "token": "aria-pressed:",
+      "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states"
+    },
+    {
+      "name": "aria-readonly",
+      "kind": "docs",
+      "token": "aria-readonly:",
+      "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states"
+    },
+    {
+      "name": "aria-required",
+      "kind": "docs",
+      "token": "aria-required:",
+      "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states"
+    },
+    {
+      "name": "aria-selected",
+      "kind": "docs",
+      "token": "aria-selected:",
       "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states"
     },
     {
       "name": "autofill",
-      "kind": "state",
+      "kind": "source",
       "token": "autofill:",
       "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states"
     },
     {
-      "name": "optional",
-      "kind": "state",
-      "token": "optional:",
-      "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states"
-    },
-    {
-      "name": "required",
-      "kind": "state",
-      "token": "required:",
-      "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states"
-    },
-    {
-      "name": "valid",
-      "kind": "state",
-      "token": "valid:",
-      "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states"
-    },
-    {
-      "name": "invalid",
-      "kind": "state",
-      "token": "invalid:",
-      "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states"
-    },
-    {
-      "name": "in-range",
-      "kind": "state",
-      "token": "in-range:",
-      "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states"
-    },
-    {
-      "name": "out-of-range",
-      "kind": "state",
-      "token": "out-of-range:",
-      "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states"
-    },
-    {
-      "name": "read-only",
-      "kind": "state",
-      "token": "read-only:",
-      "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states"
-    },
-    {
-      "name": "empty",
-      "kind": "state",
-      "token": "empty:",
-      "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states"
-    },
-    {
-      "name": "disabled",
-      "kind": "state",
-      "token": "disabled:",
-      "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states"
-    },
-    {
-      "name": "enabled",
-      "kind": "state",
-      "token": "enabled:",
-      "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states"
-    },
-    {
-      "name": "first",
-      "kind": "structural",
-      "token": "first:",
-      "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states"
-    },
-    {
-      "name": "last",
-      "kind": "structural",
-      "token": "last:",
-      "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states"
-    },
-    {
-      "name": "only",
-      "kind": "structural",
-      "token": "only:",
-      "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states"
-    },
-    {
-      "name": "odd",
-      "kind": "structural",
-      "token": "odd:",
-      "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states"
-    },
-    {
-      "name": "even",
-      "kind": "structural",
-      "token": "even:",
-      "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states"
-    },
-    {
-      "name": "first-of-type",
-      "kind": "structural",
-      "token": "first-of-type:",
-      "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states"
-    },
-    {
-      "name": "last-of-type",
-      "kind": "structural",
-      "token": "last-of-type:",
-      "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states"
-    },
-    {
-      "name": "only-of-type",
-      "kind": "structural",
-      "token": "only-of-type:",
-      "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states"
-    },
-    {
-      "name": "first-letter",
-      "kind": "pseudo",
-      "token": "first-letter:",
-      "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states"
-    },
-    {
-      "name": "first-line",
-      "kind": "pseudo",
-      "token": "first-line:",
-      "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states"
-    },
-    {
-      "name": "marker",
-      "kind": "pseudo",
-      "token": "marker:",
-      "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states"
-    },
-    {
-      "name": "selection",
-      "kind": "pseudo",
-      "token": "selection:",
-      "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states"
-    },
-    {
-      "name": "file",
-      "kind": "pseudo",
-      "token": "file:",
-      "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states"
-    },
-    {
-      "name": "placeholder",
-      "kind": "pseudo",
-      "token": "placeholder:",
-      "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states"
-    },
-    {
       "name": "backdrop",
-      "kind": "pseudo",
+      "kind": "source",
       "token": "backdrop:",
       "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states"
     },
     {
       "name": "before",
-      "kind": "pseudo",
+      "kind": "source",
       "token": "before:",
       "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states"
     },
     {
-      "name": "after",
-      "kind": "pseudo",
-      "token": "after:",
+      "name": "checked",
+      "kind": "source",
+      "token": "checked:",
       "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states"
     },
     {
-      "name": "group-hover",
-      "kind": "relational",
-      "token": "group-hover:",
+      "name": "contrast-less",
+      "kind": "source",
+      "token": "contrast-less:",
       "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states"
     },
     {
-      "name": "group-focus",
-      "kind": "relational",
-      "token": "group-focus:",
+      "name": "contrast-more",
+      "kind": "source",
+      "token": "contrast-more:",
       "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states"
     },
     {
-      "name": "group-active",
-      "kind": "relational",
-      "token": "group-active:",
-      "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states"
-    },
-    {
-      "name": "group-open",
-      "kind": "relational",
-      "token": "group-open:",
-      "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states"
-    },
-    {
-      "name": "peer-checked",
-      "kind": "relational",
-      "token": "peer-checked:",
-      "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states"
-    },
-    {
-      "name": "peer-focus",
-      "kind": "relational",
-      "token": "peer-focus:",
-      "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states"
-    },
-    {
-      "name": "peer-invalid",
-      "kind": "relational",
-      "token": "peer-invalid:",
-      "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states"
-    },
-    {
-      "name": "peer-placeholder-shown",
-      "kind": "relational",
-      "token": "peer-placeholder-shown:",
-      "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states"
-    },
-    {
-      "name": "in",
-      "kind": "relational",
-      "token": "in:",
-      "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states"
-    },
-    {
-      "name": "has",
-      "kind": "relational",
-      "token": "has:",
-      "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states"
-    },
-    {
-      "name": "not",
-      "kind": "relational",
-      "token": "not:",
-      "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states"
-    },
-    {
-      "name": "aria",
-      "kind": "attribute",
-      "token": "aria:",
+      "name": "dark",
+      "kind": "source",
+      "token": "dark:",
       "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states"
     },
     {
       "name": "data",
-      "kind": "attribute",
+      "kind": "source",
       "token": "data:",
       "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states"
     },
     {
-      "name": "supports",
-      "kind": "feature",
-      "token": "supports:",
+      "name": "default",
+      "kind": "source",
+      "token": "default:",
       "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states"
     },
     {
-      "name": "starting",
-      "kind": "feature",
-      "token": "starting:",
+      "name": "details-content",
+      "kind": "source",
+      "token": "details-content:",
       "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states"
     },
     {
-      "name": "rtl",
-      "kind": "direction",
-      "token": "rtl:",
+      "name": "disabled",
+      "kind": "source",
+      "token": "disabled:",
       "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states"
     },
     {
-      "name": "ltr",
-      "kind": "direction",
-      "token": "ltr:",
+      "name": "empty",
+      "kind": "source",
+      "token": "empty:",
+      "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states"
+    },
+    {
+      "name": "enabled",
+      "kind": "source",
+      "token": "enabled:",
+      "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states"
+    },
+    {
+      "name": "even",
+      "kind": "source",
+      "token": "even:",
+      "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states"
+    },
+    {
+      "name": "file",
+      "kind": "source",
+      "token": "file:",
+      "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states"
+    },
+    {
+      "name": "first",
+      "kind": "source",
+      "token": "first:",
+      "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states"
+    },
+    {
+      "name": "first-letter",
+      "kind": "source",
+      "token": "first-letter:",
+      "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states"
+    },
+    {
+      "name": "first-line",
+      "kind": "source",
+      "token": "first-line:",
+      "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states"
+    },
+    {
+      "name": "first-of-type",
+      "kind": "source",
+      "token": "first-of-type:",
+      "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states"
+    },
+    {
+      "name": "focus",
+      "kind": "source",
+      "token": "focus:",
+      "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states"
+    },
+    {
+      "name": "focus-visible",
+      "kind": "source",
+      "token": "focus-visible:",
+      "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states"
+    },
+    {
+      "name": "focus-within",
+      "kind": "source",
+      "token": "focus-within:",
+      "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states"
+    },
+    {
+      "name": "forced-colors",
+      "kind": "source",
+      "token": "forced-colors:",
+      "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states"
+    },
+    {
+      "name": "group",
+      "kind": "source",
+      "token": "group:",
+      "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states"
+    },
+    {
+      "name": "has",
+      "kind": "source",
+      "token": "has:",
+      "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states"
+    },
+    {
+      "name": "hover",
+      "kind": "source",
+      "token": "hover:",
+      "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states"
+    },
+    {
+      "name": "in",
+      "kind": "source",
+      "token": "in:",
+      "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states"
+    },
+    {
+      "name": "in-range",
+      "kind": "source",
+      "token": "in-range:",
+      "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states"
+    },
+    {
+      "name": "indeterminate",
+      "kind": "source",
+      "token": "indeterminate:",
       "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states"
     },
     {
       "name": "inert",
-      "kind": "state",
+      "kind": "source",
       "token": "inert:",
       "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states"
     },
     {
+      "name": "invalid",
+      "kind": "source",
+      "token": "invalid:",
+      "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states"
+    },
+    {
+      "name": "inverted-colors",
+      "kind": "source",
+      "token": "inverted-colors:",
+      "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states"
+    },
+    {
+      "name": "landscape",
+      "kind": "source",
+      "token": "landscape:",
+      "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states"
+    },
+    {
+      "name": "last",
+      "kind": "source",
+      "token": "last:",
+      "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states"
+    },
+    {
+      "name": "last-of-type",
+      "kind": "source",
+      "token": "last-of-type:",
+      "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states"
+    },
+    {
+      "name": "lg",
+      "kind": "docs",
+      "token": "lg:",
+      "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states"
+    },
+    {
+      "name": "ltr",
+      "kind": "source",
+      "token": "ltr:",
+      "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states"
+    },
+    {
+      "name": "marker",
+      "kind": "source",
+      "token": "marker:",
+      "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states"
+    },
+    {
+      "name": "max",
+      "kind": "source",
+      "token": "max:",
+      "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states"
+    },
+    {
+      "name": "max-2xl",
+      "kind": "docs",
+      "token": "max-2xl:",
+      "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states"
+    },
+    {
+      "name": "max-lg",
+      "kind": "docs",
+      "token": "max-lg:",
+      "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states"
+    },
+    {
+      "name": "max-md",
+      "kind": "docs",
+      "token": "max-md:",
+      "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states"
+    },
+    {
+      "name": "max-sm",
+      "kind": "docs",
+      "token": "max-sm:",
+      "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states"
+    },
+    {
+      "name": "max-xl",
+      "kind": "docs",
+      "token": "max-xl:",
+      "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states"
+    },
+    {
+      "name": "md",
+      "kind": "docs",
+      "token": "md:",
+      "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states"
+    },
+    {
+      "name": "min",
+      "kind": "source",
+      "token": "min:",
+      "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states"
+    },
+    {
+      "name": "motion-reduce",
+      "kind": "source",
+      "token": "motion-reduce:",
+      "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states"
+    },
+    {
+      "name": "motion-safe",
+      "kind": "source",
+      "token": "motion-safe:",
+      "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states"
+    },
+    {
+      "name": "noscript",
+      "kind": "source",
+      "token": "noscript:",
+      "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states"
+    },
+    {
+      "name": "not",
+      "kind": "source",
+      "token": "not:",
+      "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states"
+    },
+    {
       "name": "nth",
-      "kind": "structural",
+      "kind": "source",
       "token": "nth:",
       "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states"
     },
     {
       "name": "nth-last",
-      "kind": "structural",
+      "kind": "source",
       "token": "nth-last:",
       "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states"
     },
     {
-      "name": "nth-of-type",
-      "kind": "structural",
-      "token": "nth-of-type:",
-      "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states"
-    },
-    {
       "name": "nth-last-of-type",
-      "kind": "structural",
+      "kind": "source",
       "token": "nth-last-of-type:",
       "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states"
     },
     {
-      "name": "min",
-      "kind": "container",
-      "token": "min:",
+      "name": "nth-of-type",
+      "kind": "source",
+      "token": "nth-of-type:",
       "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states"
     },
     {
-      "name": "max",
-      "kind": "container",
-      "token": "max:",
+      "name": "odd",
+      "kind": "source",
+      "token": "odd:",
       "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states"
     },
     {
-      "name": "[...]",
-      "kind": "arbitrary",
-      "token": "[...]:",
+      "name": "only",
+      "kind": "source",
+      "token": "only:",
       "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states"
     },
     {
-      "name": "*",
-      "kind": "wildcard",
-      "token": "*:",
+      "name": "only-of-type",
+      "kind": "source",
+      "token": "only-of-type:",
+      "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states"
+    },
+    {
+      "name": "open",
+      "kind": "source",
+      "token": "open:",
+      "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states"
+    },
+    {
+      "name": "optional",
+      "kind": "source",
+      "token": "optional:",
+      "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states"
+    },
+    {
+      "name": "orientation",
+      "kind": "docs",
+      "token": "orientation:",
+      "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states"
+    },
+    {
+      "name": "out-of-range",
+      "kind": "source",
+      "token": "out-of-range:",
+      "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states"
+    },
+    {
+      "name": "peer",
+      "kind": "source",
+      "token": "peer:",
+      "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states"
+    },
+    {
+      "name": "placeholder",
+      "kind": "source",
+      "token": "placeholder:",
+      "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states"
+    },
+    {
+      "name": "placeholder-shown",
+      "kind": "source",
+      "token": "placeholder-shown:",
+      "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states"
+    },
+    {
+      "name": "pointer-coarse",
+      "kind": "source",
+      "token": "pointer-coarse:",
+      "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states"
+    },
+    {
+      "name": "pointer-fine",
+      "kind": "source",
+      "token": "pointer-fine:",
+      "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states"
+    },
+    {
+      "name": "pointer-none",
+      "kind": "source",
+      "token": "pointer-none:",
+      "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states"
+    },
+    {
+      "name": "portrait",
+      "kind": "source",
+      "token": "portrait:",
+      "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states"
+    },
+    {
+      "name": "prefers-color-scheme",
+      "kind": "docs",
+      "token": "prefers-color-scheme:",
+      "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states"
+    },
+    {
+      "name": "prefers-contrast",
+      "kind": "docs",
+      "token": "prefers-contrast:",
+      "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states"
+    },
+    {
+      "name": "prefers-reduced-motion",
+      "kind": "docs",
+      "token": "prefers-reduced-motion:",
+      "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states"
+    },
+    {
+      "name": "print",
+      "kind": "source",
+      "token": "print:",
+      "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states"
+    },
+    {
+      "name": "read-only",
+      "kind": "source",
+      "token": "read-only:",
+      "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states"
+    },
+    {
+      "name": "required",
+      "kind": "source",
+      "token": "required:",
+      "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states"
+    },
+    {
+      "name": "rtl",
+      "kind": "source",
+      "token": "rtl:",
+      "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states"
+    },
+    {
+      "name": "scripting",
+      "kind": "docs",
+      "token": "scripting:",
+      "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states"
+    },
+    {
+      "name": "selection",
+      "kind": "source",
+      "token": "selection:",
+      "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states"
+    },
+    {
+      "name": "sm",
+      "kind": "docs",
+      "token": "sm:",
+      "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states"
+    },
+    {
+      "name": "starting",
+      "kind": "source",
+      "token": "starting:",
+      "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states"
+    },
+    {
+      "name": "supports",
+      "kind": "source",
+      "token": "supports:",
+      "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states"
+    },
+    {
+      "name": "target",
+      "kind": "source",
+      "token": "target:",
+      "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states"
+    },
+    {
+      "name": "user-invalid",
+      "kind": "source",
+      "token": "user-invalid:",
+      "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states"
+    },
+    {
+      "name": "user-valid",
+      "kind": "source",
+      "token": "user-valid:",
+      "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states"
+    },
+    {
+      "name": "valid",
+      "kind": "source",
+      "token": "valid:",
+      "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states"
+    },
+    {
+      "name": "visited",
+      "kind": "source",
+      "token": "visited:",
+      "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states"
+    },
+    {
+      "name": "xl",
+      "kind": "docs",
+      "token": "xl:",
       "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states"
     }
   ],
@@ -30396,12 +33157,6 @@
     },
     {
       "label": ".flex-no-wrap",
-      "flags": [
-        "legacy-alias"
-      ]
-    },
-    {
-      "label": ".opacity-10",
       "flags": [
         "legacy-alias"
       ]
@@ -30480,36 +33235,6 @@
     },
     {
       "label": ".placeholder-opacity-10",
-      "flags": [
-        "legacy-alias"
-      ]
-    },
-    {
-      "label": ".opacity-100",
-      "flags": [
-        "legacy-alias"
-      ]
-    },
-    {
-      "label": ".opacity-75",
-      "flags": [
-        "legacy-alias"
-      ]
-    },
-    {
-      "label": ".opacity-50",
-      "flags": [
-        "legacy-alias"
-      ]
-    },
-    {
-      "label": ".opacity-25",
-      "flags": [
-        "legacy-alias"
-      ]
-    },
-    {
-      "label": ".opacity-0",
       "flags": [
         "legacy-alias"
       ]

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync, unlinkSync, writeFileSync } from "node:fs";
 import { test } from "node:test";
 
-import { generate, validate } from "./tailwind-compat.mjs";
+import { generate, sourceOverridesFromArgs, validate } from "./tailwind-compat.mjs";
 
 const manifest = JSON.parse(
   readFileSync(new URL("../spec/tailwind-compat.json", import.meta.url), "utf8"),
@@ -15,11 +15,14 @@ test("the committed inventory passes the offline coverage gate", () => {
   const result = validate(manifest);
   assert.equal(result.entries, 1567);
   assert.equal(result.listings, 1583);
-  assert.equal(result.namespaces, 184);
-  assert.equal(result.variants, 95);
+  assert.equal(result.namespaces, 607);
+  assert.equal(result.variants, 137);
   assert.equal(manifest.coverage.listedCoverage, 1);
   assert.ok(manifest.entries.some(({ label }) => label === ".divide-doubble"));
   assert.ok(manifest.entries.some(({ label }) => label === ".ring-inding-100"));
+  assert.equal(manifest.sources.length, 7);
+  assert.ok(manifest.sources.some(({ id }) => id === "tailwindcss.utilities"));
+  assert.ok(manifest.sources.some(({ id }) => id === "tailwindcss.variants"));
 });
 
 test("the schema describes the committed manifest envelope", () => {
@@ -28,6 +31,55 @@ test("the schema describes the committed manifest envelope", () => {
   assert.deepEqual(schema.properties.coverage.properties.missing.const, 0);
   assert.deepEqual(schema.properties.coverage.properties.uncategorized.const, 0);
   assert.deepEqual(schema.properties.coverage.properties.duplicateEntries.const, 0);
+});
+
+test("the pinned v4.3 source-derived surface includes current additions", () => {
+  const namespaces = new Set(manifest.utilityNamespaces.map(({ namespace }) => namespace));
+  for (const namespace of [
+    "m",
+    "mx",
+    "my",
+    "ms",
+    "me",
+    "mbs",
+    "mbe",
+    "p",
+    "px",
+    "py",
+    "ps",
+    "pe",
+    "pbs",
+    "pbe",
+    "font-features",
+    "opacity",
+    "border-spacing",
+    "gap-x",
+    "space-x",
+  ]) {
+    assert.ok(namespaces.has(namespace), `missing v4.3 namespace ${namespace}`);
+  }
+  const variants = new Set(manifest.variants.map(({ name }) => name));
+  for (const variant of ["@container-size", "@sm", "@max-md", "@min-[475px]"])
+    assert.ok(variants.has(variant), `missing v4.3 variant ${variant}`);
+  assert.deepEqual(manifest.entries.find(({ label }) => label === ".opacity-10").flags, []);
+});
+
+test("the generator exposes every pinned source override", () => {
+  const overrides = sourceOverridesFromArgs([
+    "node",
+    "generator",
+    "--build-source",
+    "build.html",
+    "--utilities-source",
+    "utilities.ts",
+    "--variants-source",
+    "variants.ts",
+  ]);
+  assert.deepEqual(overrides, {
+    "tailwind.build": "build.html",
+    "tailwindcss.utilities": "utilities.ts",
+    "tailwindcss.variants": "variants.ts",
+  });
 });
 
 test("generation preserves duplicate source occurrences without duplicate entries", () => {
@@ -49,6 +101,12 @@ test("a duplicate manifest entry fails validation", () => {
   const broken = structuredClone(manifest);
   broken.entries.push(structuredClone(broken.entries[0]));
   assert.throws(() => validate(broken), /duplicate entry/);
+});
+
+test("a changed pinned source digest fails validation", () => {
+  const broken = structuredClone(manifest);
+  broken.sources[0].sha256 = "0".repeat(64);
+  assert.throws(() => validate(broken), /source tailwind\.build digest differs/);
 });
 
 function generateFromHtmlForTest(html) {
