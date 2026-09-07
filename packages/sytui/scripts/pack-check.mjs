@@ -21,7 +21,10 @@ import {
   publicExportSubpaths,
 } from "./pack-smoke-support.mjs";
 import { assertPackedNativeProvenance } from "./pack-native-extraction.mjs";
-import { packagedClosureArchives } from "../../../scripts/packaged-closure.mjs";
+import {
+  packagedClosureArchives,
+  resolveNpmInvocation,
+} from "../../../scripts/packaged-closure.mjs";
 import { assertPackedRemoval } from "../../../scripts/check-removal.mjs";
 import {
   addPackedExternalPackage,
@@ -37,7 +40,6 @@ import {
 } from "./pack-extension-host-check.mjs";
 import { PACKED_TAKEOVER_CONTRACT } from "../test/packed-takeover-contract.mjs";
 
-const NPM_COMMAND = process.platform === "win32" ? "npm.cmd" : "npm";
 const TAR_COMMAND = process.platform === "win32" ? "tar.exe" : "tar";
 const PACKAGE_ROOT = resolve(import.meta.dirname, "..");
 const PACKAGES_ROOT = resolve(PACKAGE_ROOT, "..");
@@ -124,7 +126,7 @@ function packageClosure(target, entries) {
   return order;
 }
 
-function runCommand(command, args, options) {
+export function runCommand(command, args, options) {
   const result = spawnSync(command, args, {
     cwd: options.cwd,
     encoding: "utf8",
@@ -132,7 +134,7 @@ function runCommand(command, args, options) {
     stdio: ["ignore", "pipe", "pipe"],
     timeout: 120_000,
     windowsHide: true,
-    shell: process.platform === "win32" && command === NPM_COMMAND,
+    shell: false,
   });
   if (result.error !== undefined) {
     throw new Error(`${options.label} failed: ${result.error.message}`, { cause: result.error });
@@ -332,7 +334,7 @@ function packPackage(
   destination,
   environment,
   validateLegalAssets = true,
-  { requireAggregate = false } = {},
+  { requireAggregate = false, npm } = {},
 ) {
   if (validateLegalAssets) assertLegalAssets(entry);
   if (entry.manifest.name === "@sytui/host-node") {
@@ -342,8 +344,9 @@ function packPackage(
   try {
     records = JSON.parse(
       runCommand(
-        NPM_COMMAND,
+        npm.command,
         [
+          ...npm.args,
           "pack",
           "--ignore-scripts",
           "--pack-destination",
@@ -786,6 +789,12 @@ export function runPackCheck(
     npm_config_progress: "false",
     npm_config_update_notifier: "false",
   });
+  const npm = resolveNpmInvocation({
+    execPath:
+      process.platform === "win32" && typeof process.versions.bun === "string"
+        ? environment.npm_node_execpath
+        : process.execPath,
+  });
   const tarballs = new Map();
   const packedManifests = new Map();
   const packagedClosureDirectory = process.env.SYTUI_PACKAGED_CLOSURE_DIR;
@@ -800,7 +809,7 @@ export function runPackCheck(
       if (entry === undefined) throw new Error(`missing package metadata for ${name}`);
       const tarball =
         closureTarballs?.get(name) ??
-        packPackage(entry, packsDirectory, environment, true, { requireAggregate });
+        packPackage(entry, packsDirectory, environment, true, { requireAggregate, npm });
       if (closureTarballs !== undefined) {
         assertPackedArchive(entry.manifest.name, entry.manifest, tarball, environment, {
           requireAggregate,
@@ -830,7 +839,7 @@ export function runPackCheck(
       const registry = startLocalRegistry(temporaryDirectory, tarballs, entries);
       for (const [name, directory] of registry.externalPacks) {
         const externalEntry = readManifest(directory);
-        const tarball = packPackage(externalEntry, packsDirectory, environment, false);
+        const tarball = packPackage(externalEntry, packsDirectory, environment, false, { npm });
         addPackedExternalPackage(registry, name, tarball, externalEntry.manifest);
       }
       registryServer = launchLocalRegistry(registry);
@@ -842,7 +851,7 @@ export function runPackCheck(
       installArgs = [...installArgs, `--registry=${registryServer.url}`];
       writeConsumer(consumerDirectory, tarballs, target);
     }
-    runCommand(NPM_COMMAND, installArgs, {
+    runCommand(npm.command, [...npm.args, ...installArgs], {
       cwd: consumerDirectory,
       env: installEnvironment,
       label: `installing ${target.manifest.name} consumer`,

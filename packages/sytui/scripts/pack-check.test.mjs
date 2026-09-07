@@ -3,6 +3,8 @@ import { createHash } from "node:crypto";
 import { spawnSync } from "node:child_process";
 import { gzipSync } from "node:zlib";
 import {
+  chmodSync,
+  existsSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -14,6 +16,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
+import { pathToFileURL } from "node:url";
 import { addBunWorkerProvenance, assertLegalAssets, assertPackedArchive } from "./pack-check.mjs";
 import { assertPackagedGnuProducers } from "./gnu-producer-schema.mjs";
 import { extractPackedFile } from "./pack-native-extraction.mjs";
@@ -95,6 +98,31 @@ function assertSafeRelativePathValueForTest(value, label) {
   assert.ok(value !== undefined, label);
 }
 
+function runDirectChildTest({
+  temporaryDirectory,
+  commandDirectory,
+  scriptPath,
+  moduleUrl,
+  platform,
+}) {
+  const outputPath = join(temporaryDirectory, `${platform} output.json`);
+  const markerPath = join(temporaryDirectory, `${platform} unexpected-command`);
+  const payload = `${join(temporaryDirectory, `${platform} destination`)} & touch ${markerPath}`;
+  const command =
+    platform === "win32" && process.platform !== "win32" ? "npm.cmd" : process.execPath;
+  const args = command === "npm.cmd" ? [outputPath, payload] : [scriptPath, outputPath, payload];
+  const child = spawnSync(
+    process.execPath,
+    [
+      "--input-type=module",
+      "-e",
+      `Object.defineProperty(process, "platform", { value: ${JSON.stringify(platform)} });\nconst { runCommand } = await import(${JSON.stringify(moduleUrl)});\nrunCommand(${JSON.stringify(command)}, ${JSON.stringify(args)}, { cwd: ${JSON.stringify(temporaryDirectory)}, env: { ...process.env, PATH: ${JSON.stringify(`${commandDirectory}${process.platform === "win32" ? ";" : ":"}${process.env.PATH ?? ""}`)} }, label: "direct child test" });`,
+    ],
+    { cwd: temporaryDirectory, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] },
+  );
+  return { child, outputPath, markerPath, payload };
+}
+
 test("checks source and native package notices against their canonical files", () => {
   const sourceDirectory = join(import.meta.dirname, "..");
   const nativeDirectory = join(sourceDirectory, "..", "sytui-host-node");
@@ -104,9 +132,39 @@ test("checks source and native package notices against their canonical files", (
   }
 });
 
-test("uses the Windows shell policy for npm.cmd pack commands", () => {
-  const source = readFileSync(join(import.meta.dirname, "pack-check.mjs"), "utf8");
-  assert.match(source, /shell: process\.platform === "win32" && command === NPM_COMMAND,/u);
+test("preserves direct child arguments across platform command paths", () => {
+  const temporaryDirectory = mkdtempSync(join(tmpdir(), "sytui pack-check & args-"));
+  const commandDirectory = join(temporaryDirectory, "npm bin & path");
+  const commandPath = join(commandDirectory, "npm.cmd");
+  const scriptPath = join(temporaryDirectory, "capture args.mjs");
+  const moduleUrl = pathToFileURL(join(import.meta.dirname, "pack-check.mjs")).href;
+  mkdirSync(commandDirectory, { recursive: true });
+  writeFileSync(
+    commandPath,
+    `#!/bin/sh\nnode --input-type=module -e 'import { writeFileSync } from "node:fs"; writeFileSync(process.argv[1], JSON.stringify(process.argv.slice(1)));' "$@"\n`,
+  );
+  chmodSync(commandPath, 0o755);
+  writeFileSync(
+    scriptPath,
+    `import { writeFileSync } from "node:fs";\nwriteFileSync(process.argv[2], JSON.stringify(process.argv.slice(2)));\n`,
+  );
+  try {
+    for (const platform of new Set(["win32", process.platform])) {
+      const { child, outputPath, markerPath, payload } = runDirectChildTest({
+        temporaryDirectory,
+        commandDirectory,
+        scriptPath,
+        moduleUrl,
+        platform,
+      });
+      assert.equal(child.error, undefined, child.stderr);
+      assert.equal(child.status, 0, child.stderr);
+      assert.equal(existsSync(markerPath), false);
+      assert.deepEqual(JSON.parse(readFileSync(outputPath, "utf8")), [outputPath, payload]);
+    }
+  } finally {
+    rmSync(temporaryDirectory, { recursive: true, force: true });
+  }
 });
 
 test("rejects mutated packaged GNU dynamic dependency policies", () => {
