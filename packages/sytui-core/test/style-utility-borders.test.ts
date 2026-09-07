@@ -3,105 +3,93 @@ import { describe, expect, it } from "vitest";
 import { DEFAULT_THEME } from "../src/style.ts";
 import {
   applyBorderUtility,
+  classifyBorderUtility,
   createBorderUtilityState,
   validateBorderUtility,
 } from "../src/style-utility-borders.ts";
+import { canonicalStyleFailureCode, StyleInputError } from "../src/style-validation.ts";
 
 describe("border utility family", () => {
-  it("retains border widths, styles, colors, and rich radius", () => {
+  it("mutates only border color and the retained rich uniform radius", () => {
     const state = createBorderUtilityState();
 
-    expect(validateBorderUtility("border-x-2", DEFAULT_THEME)).toBe(true);
-    expect(validateBorderUtility("border-solid", DEFAULT_THEME)).toBe(true);
     expect(validateBorderUtility("border-accent", DEFAULT_THEME)).toBe(true);
     expect(validateBorderUtility("rounded-lg", DEFAULT_THEME)).toBe(true);
+    expect(applyBorderUtility(state, "border-accent")).toBe(true);
+    expect(applyBorderUtility(state, "rounded-lg")).toBe(true);
 
-    applyBorderUtility(state, "border-x-2");
-    applyBorderUtility(state, "border-solid");
-    applyBorderUtility(state, "border-accent");
-    applyBorderUtility(state, "rounded-lg");
-
-    expect(state.paint.borderWidths).toMatchObject({ left: 2, right: 2, top: 0, bottom: 0 });
-    expect(state.paint.borderStyle).toBe("solid");
-    expect(state.paint).toMatchObject({ border: "accent", borderColor: "accent", radius: 3 });
-    expect(state.paint.utilityRoutes).toEqual([
-      expect.objectContaining({ property: "border", tier: "cell" }),
-      expect.objectContaining({ property: "border", tier: "cell" }),
-      expect.objectContaining({ property: "border", tier: "cell" }),
-      expect.objectContaining({ property: "radius", tier: "enhanced-cell" }),
-    ]);
+    expect(state.paint).toEqual({ border: "accent", radius: 3 });
   });
 
-  it("retains divide, outline, and ring intent through explicit routes", () => {
-    const state = createBorderUtilityState();
+  it("classifies directional and corner radius forms as recognized diagnostics", () => {
+    for (const utility of ["rounded-t", "rounded-t-xl", "rounded-tr-lg", "rounded-s-2"]) {
+      expect(classifyBorderUtility(utility)).toMatchObject({
+        kind: "unsupported",
+        property: "border-radius",
+      });
+      expect(() => validateBorderUtility(utility, DEFAULT_THEME)).toThrow(
+        "SYTUI_UNSUPPORTED_PROPERTY",
+      );
+    }
+  });
 
+  it("routes mapped unsupported tokens to the compiler unsupported-property code", () => {
     for (const utility of [
+      "border",
+      "border-2",
+      "border-x-2",
+      "border-solid",
+      "divide-x",
       "divide-y-2",
-      "divide-y-reverse",
-      "divide-accent",
       "outline-2",
       "outline-offset-1",
-      "outline-accent",
-      "ring-2",
+      "ring-1",
       "ring-inset",
-      "ring-offset-1",
-      "ring-offset-accent",
     ]) {
-      expect(validateBorderUtility(utility, DEFAULT_THEME)).toBe(true);
-      expect(applyBorderUtility(state, utility)).toBe(true);
+      expect(() => validateBorderUtility(utility, DEFAULT_THEME)).toThrowError(
+        expect.objectContaining({ code: "SYTUI_UNSUPPORTED_PROPERTY" }),
+      );
+      const error = captureStyleError(() => validateBorderUtility(utility, DEFAULT_THEME));
+      expect(canonicalStyleFailureCode(error)).toBe("SYTUI_STYLE_UNSUPPORTED_PROPERTY");
     }
-
-    expect(state.paint).toMatchObject({
-      divideAxis: "y",
-      divideWidth: 2,
-      divideReverse: true,
-      divideColor: "accent",
-      outlineWidth: 2,
-      outlineOffset: 1,
-      outlineColor: "accent",
-      ringWidth: 2,
-      ringInset: true,
-      ringOffset: 1,
-      ringOffsetColor: "accent",
-    });
-    expect(state.paint.utilityRoutes).toHaveLength(10);
-    expect(state.paint.utilityRoutes.slice(0, 3)).toEqual([
-      expect.objectContaining({ property: "divide", tier: "cell" }),
-      expect.objectContaining({ property: "divide", tier: "cell" }),
-      expect.objectContaining({ property: "divide", tier: "cell" }),
-    ]);
-    expect(
-      state.paint.utilityRoutes.slice(3).every((route) => route.tier === "enhanced-cell"),
-    ).toBe(true);
   });
 
-  it("rejects unbounded numbers, unresolved colors, and lossy corner geometry", () => {
-    expect(() => validateBorderUtility("border-999999999", DEFAULT_THEME)).toThrow(
+  it("does not mutate on unsupported or unknown paths", () => {
+    const state = createBorderUtilityState();
+    applyBorderUtility(state, "border-accent");
+    applyBorderUtility(state, "rounded-lg");
+    const before = { ...state.paint };
+
+    for (const utility of ["border-2", "rounded-t-xl", "divide-x", "outline-2", "ring-1"]) {
+      expect(() => applyBorderUtility(state, utility)).toThrow("SYTUI_UNSUPPORTED_PROPERTY");
+      expect(state.paint).toEqual(before);
+    }
+    for (const utility of ["border-collapse", "border-separate", "border-spacing-1", "divide"]) {
+      expect(validateBorderUtility(utility, DEFAULT_THEME)).toBe(false);
+      expect(applyBorderUtility(state, utility)).toBe(false);
+      expect(state.paint).toEqual(before);
+    }
+  });
+
+  it("bounds arbitrary numeric values before unsupported-property diagnostics", () => {
+    expect(() => validateBorderUtility("border-[999999]", DEFAULT_THEME)).toThrow(
       "SYTUI_BOUNDARY_LIMIT_EXCEEDED",
     );
-    expect(() => validateBorderUtility("ring-unknown", DEFAULT_THEME)).toThrow(
+    expect(() => validateBorderUtility("rounded-[999999]", DEFAULT_THEME)).toThrow(
+      "SYTUI_BOUNDARY_LIMIT_EXCEEDED",
+    );
+    expect(() => validateBorderUtility("border-x-[3px]", DEFAULT_THEME)).toThrow(
       "SYTUI_BOUNDARY_MALFORMED_VALUE",
     );
-    expect(() => validateBorderUtility("rounded-t", DEFAULT_THEME)).toThrow(
-      "SYTUI_REQUIRED_FEATURE_UNAVAILABLE",
-    );
-    expect(() => validateBorderUtility("rounded-[22px]", DEFAULT_THEME)).toThrow(
-      "SYTUI_REQUIRED_FEATURE_UNAVAILABLE",
-    );
-    expect(() => validateBorderUtility("border-dashed", DEFAULT_THEME)).toThrow(
-      "SYTUI_REQUIRED_FEATURE_UNAVAILABLE",
-    );
-    expect(() => validateBorderUtility("ring-[3px]", DEFAULT_THEME)).toThrow(
-      "SYTUI_REQUIRED_FEATURE_UNAVAILABLE",
-    );
-  });
-
-  it("extends the existing scalar paint host without silently dropping border state", () => {
-    const target = { paint: { border: null, radius: 0 } };
-
-    expect(applyBorderUtility(target, "border-2")).toBe(true);
-    expect(applyBorderUtility(target, "ring-1")).toBe(true);
-    expect(target.paint).toMatchObject({ radius: 0, border: null });
-    expect(target.paint).toHaveProperty("borderWidths.top", 2);
   });
 });
+
+function captureStyleError(action: () => unknown): StyleInputError {
+  try {
+    action();
+  } catch (error: unknown) {
+    if (error instanceof StyleInputError) return error;
+    throw error;
+  }
+  throw new Error("expected style validation to fail");
+}
