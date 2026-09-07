@@ -1,6 +1,7 @@
 node_modules/
 dist/
 /site/
+.venv/
 .cache/
 coverage/
 *.log

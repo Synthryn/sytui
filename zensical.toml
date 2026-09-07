@@ -2,6 +2,11 @@
 site_name = "SyTUI"
 docs_dir = "docs/site"
 site_dir = "site"
+strict = true
+
+[project.validation]
+invalid_links = true
+invalid_link_anchors = true
 
 nav = [
   { "Home" = "index.md" },

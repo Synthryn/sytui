@@ -26,6 +26,7 @@
     "tailwind:property-order:check": "node scripts/generate-tailwind-property-order.mjs --check",
     "tailwind:property-order:validate": "node scripts/tailwind-property-order-validate.mjs",
     "clean": "node scripts/clean.mjs",
+    "docs:check": "node scripts/check-docs.mjs",
     "pack": "npm run pack:check --workspaces --if-present",
     "pack:closure": "node scripts/packaged-closure.mjs",
     "pack:aggregate-candidate": "node packages/sytui/scripts/pack-check.mjs --aggregate-candidate",
