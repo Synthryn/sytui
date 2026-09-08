@@ -1,4 +1,6 @@
-import { describe, expect, it } from "vitest";
+import { runInNewContext } from "node:vm";
+
+import { describe, expect, it, vi } from "vitest";
 
 import { NATIVE_WIRE_LIMITS } from "@sytui/spec";
 import { parseNativeGeometry } from "../src/native-geometry.ts";
@@ -34,6 +36,15 @@ describe("native geometry validation", () => {
     expect(() =>
       parseNativeGeometry(
         geometry({
+          active_conditions: ["😀".repeat(Math.floor(NATIVE_WIRE_LIMITS.maxTextBytes / 4) + 1)],
+        }),
+        "fixture",
+        fail,
+      ),
+    ).toThrow(/too many native layout condition bytes/u);
+    expect(() =>
+      parseNativeGeometry(
+        geometry({
           active_conditions: ["a".repeat(NATIVE_WIRE_LIMITS.maxTextBytes), "b"],
         }),
         "fixture",
@@ -47,6 +58,19 @@ describe("native geometry validation", () => {
       fail,
     );
     expect(parsed?.activeConditions).toEqual(["a".repeat(NATIVE_WIRE_LIMITS.maxTextBytes)]);
+  });
+
+  it("rejects an oversized dense table before enumerating own keys", () => {
+    const ownKeys = vi.spyOn(Reflect, "ownKeys");
+    const hitRegions = Array.from({ length: 65_537 }, () => null);
+    try {
+      expect(() =>
+        parseNativeGeometry(geometry({ hit_regions: hitRegions }), "fixture", fail),
+      ).toThrow(/too many native geometry hit regions/u);
+      expect(ownKeys.mock.calls.some(([value]) => value === hitRegions)).toBe(false);
+    } finally {
+      ownKeys.mockRestore();
+    }
   });
 
   it("rejects sparse and accessor-backed geometry tables without invoking getters", () => {
@@ -90,5 +114,15 @@ describe("native geometry validation", () => {
       );
       expect(reads).toBe(0);
     }
+  });
+
+  it("accepts a cross-realm geometry table", () => {
+    const activeConditions: unknown = runInNewContext('["wide"]');
+    const parsed = parseNativeGeometry(
+      geometry({ active_conditions: activeConditions }),
+      "fixture",
+      fail,
+    );
+    expect(parsed?.activeConditions).toEqual(["wide"]);
   });
 });

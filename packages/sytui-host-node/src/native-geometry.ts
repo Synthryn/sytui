@@ -128,17 +128,12 @@ function nativeGeometryArray(
   }
   if (!Array.isArray(value)) throw fail(invalidMessage, artifactPath);
 
-  let prototype: object | null;
   let lengthDescriptor: PropertyDescriptor | undefined;
-  let keys: PropertyKey[];
   try {
-    prototype = Reflect.getPrototypeOf(value);
     lengthDescriptor = Object.getOwnPropertyDescriptor(value, "length");
-    keys = Reflect.ownKeys(value);
   } catch {
-    throw fail(`the artifact returned ${label} with unreadable metadata`, artifactPath);
+    throw fail(`the artifact returned ${label} with an unreadable length`, artifactPath);
   }
-  if (prototype !== Array.prototype) throw fail(invalidMessage, artifactPath);
   const lengthValue: unknown = lengthDescriptor?.value;
   if (
     lengthDescriptor === undefined ||
@@ -150,6 +145,12 @@ function nativeGeometryArray(
     throw fail(`the artifact returned ${label} with an invalid length`, artifactPath);
   }
   if (lengthValue > maximum) throw fail(limitMessage, artifactPath);
+  let keys: PropertyKey[];
+  try {
+    keys = Reflect.ownKeys(value);
+  } catch {
+    throw fail(`the artifact returned ${label} with unreadable metadata`, artifactPath);
+  }
   if (keys.length !== lengthValue + 1) {
     throw fail(`the artifact returned ${label} that was sparse or accessor-backed`, artifactPath);
   }
@@ -183,11 +184,14 @@ function nativeGeometryStringBytes(
     if (typeof value !== "string") {
       throw fail(`the artifact returned invalid ${label}`, artifactPath);
     }
-    const encoded = encoder.encodeInto(value, scratch).written;
-    if (encoded > MAX_NATIVE_GEOMETRY_ACTIVE_CONDITION_BYTES - bytes) {
+    const encoded = encoder.encodeInto(value, scratch);
+    if (
+      encoded.read !== value.length ||
+      encoded.written > MAX_NATIVE_GEOMETRY_ACTIVE_CONDITION_BYTES - bytes
+    ) {
       throw fail(`the artifact returned too many ${label} bytes`, artifactPath);
     }
-    bytes += encoded;
+    bytes += encoded.written;
   }
   return values.map((value) => {
     if (typeof value !== "string")
