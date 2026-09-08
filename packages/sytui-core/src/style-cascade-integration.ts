@@ -5,18 +5,27 @@ import {
   type CssStylesheet,
   type CssTypedDeclaration,
   type LengthValue,
-  type CssValue,
 } from "@sytui/spec";
 
 import { adaptInlineCssDeclarationString, adaptInlineCssStyleSnapshot } from "./inline-css.ts";
 import {
   cascadeStyleDeclarations,
+  resolveStyleCascadeValue,
+  type StyleCascadeParent,
   type ResolvedStyleDeclaration,
   type StyleCascadeDeclaration,
   type StyleCascadeLayer,
   type StyleCascadeOrigin,
   type StyleCascadeResult,
 } from "./style-cascade.ts";
+import {
+  evaluateCustomProperties,
+  immutableMap,
+  isCssValue,
+  isReadonlyMap,
+  substituteCssVariables,
+  type CustomPropertyValue,
+} from "./style-cascade-variables.ts";
 import { applyArbitraryUtility } from "./style-utility-arbitrary.ts";
 import { cloneLength, invalid, validateAuthorStyle, validateBound } from "./style-validation.ts";
 import type { AuthorStyle, StyleCompileInput } from "./style.ts";
@@ -65,7 +74,7 @@ export interface StyleCascadeIntegrationInput {
   readonly inlineCss?: string;
   readonly inlineDeclarations?: string;
   readonly style?: AuthorStyle;
-  readonly parent?: ReadonlyMap<string, unknown> | Readonly<Record<string, unknown>>;
+  readonly parent?: StyleCascadeParent;
 }
 
 export const STYLE_SHEET_ORIGIN: StyleCascadeOrigin = "inline";
@@ -104,12 +113,6 @@ const CSS_PROPERTIES = new Set([
   "scrollbar-width",
   "width",
 ]);
-const CSS_VALUE_KINDS = new Set(
-  "keyword string number percentage length angle dimension color url var calc min max clamp function list group operator raw".split(
-    " ",
-  ),
-);
-
 /**
  * Resolve already-matched stylesheet rules together with optional inline CSS.
  * Selectors are only used for specificity; this function deliberately does
@@ -127,8 +130,13 @@ export function resolveStyleCascadeIntegration(
   if (declarations.length > MAX_INTEGRATED_DECLARATIONS) {
     throw new RangeError("integrated CSS declaration count exceeds its limit");
   }
-  const options = input.parent === undefined ? {} : { parent: input.parent };
-  return cascadeStyleDeclarations(declarations, options);
+  const parentValues = computedCustomProperties(input.parent);
+  const parent = parentWithComputedCustomProperties(input.parent, parentValues);
+  const options = parent === undefined ? {} : { parent };
+  return publishComputedCustomProperties(
+    cascadeStyleDeclarations(declarations, options),
+    parentValues,
+  );
 }
 
 export const integrateStyleCascade = resolveStyleCascadeIntegration;
@@ -149,7 +157,7 @@ export function applyStyleCascadeIntegration(
   const variables = cssVariables(result.declarations, input.parent);
   for (const declaration of result.declarations) {
     if (declaration.property.startsWith("--")) continue;
-    applyResolvedDeclaration(target, declaration, variables);
+    applyResolvedDeclaration(target, declaration, variables, input.parent);
   }
   return result;
 }
@@ -488,45 +496,126 @@ function mutableStyleDeclarations(target: MutableStyle): readonly StyleCascadeDe
   return output;
 }
 
-function cssVariables(
-  declarations: readonly ResolvedStyleDeclaration[],
-  parent: ReadonlyMap<string, unknown> | Readonly<Record<string, unknown>> | undefined,
-): ReadonlyMap<string, CssValue | string> {
-  const variables = new Map<string, CssValue | string>();
+function computedCustomProperties(
+  parent: StyleCascadeParent | undefined,
+): ReadonlyMap<string, string> {
+  const values = new Map<string, CustomPropertyValue>();
   for (const [property, value] of parentEntries(parent)) {
-    if (property.startsWith("--") && (isCssValue(value) || typeof value === "string")) {
-      variables.set(property, value);
+    if (!property.startsWith("--")) continue;
+    if (isCssValue(value) || typeof value === "string") values.set(property, value);
+  }
+  return evaluateCustomProperties(values);
+}
+
+function parentWithComputedCustomProperties(
+  parent: StyleCascadeParent | undefined,
+  values: ReadonlyMap<string, string>,
+): StyleCascadeParent | undefined {
+  if (parent === undefined) return undefined;
+  const output = new Map(parentEntries(parent));
+  for (const property of output.keys()) {
+    if (!property.startsWith("--")) continue;
+    const value = values.get(property);
+    if (value === undefined) output.delete(property);
+    else output.set(property, value);
+  }
+  return output;
+}
+
+function publishComputedCustomProperties(
+  result: StyleCascadeResult,
+  parent: ReadonlyMap<string, string>,
+): StyleCascadeResult {
+  const values = new Map<string, CustomPropertyValue>(parent);
+  for (const declaration of result.declarations) {
+    if (!declaration.property.startsWith("--")) continue;
+    if (isCssValue(declaration.value) || typeof declaration.value === "string") {
+      values.set(declaration.property, declaration.value);
+    } else if (declaration.value === undefined) {
+      values.delete(declaration.property);
     }
   }
+  const computed = evaluateCustomProperties(values);
+  const declarations = Object.freeze(
+    result.declarations.map((declaration) =>
+      declaration.property.startsWith("--")
+        ? Object.freeze({ ...declaration, value: computed.get(declaration.property) })
+        : declaration,
+    ),
+  );
+  const resolvedValues = new Map(result.values);
   for (const declaration of declarations) {
     if (declaration.property.startsWith("--")) {
-      if (isCssValue(declaration.value) || typeof declaration.value === "string") {
-        variables.set(declaration.property, declaration.value);
-      } else if (declaration.value === undefined) variables.delete(declaration.property);
+      resolvedValues.set(declaration.property, declaration.value);
+    }
+  }
+  const frozenValues = immutableMap([...resolvedValues.entries()]);
+  return Object.freeze({
+    declarations,
+    values: frozenValues,
+    get: (property: string) =>
+      declarations.find(
+        (declaration) => declaration.property === canonicalIntegrationProperty(property),
+      ),
+  });
+}
+
+function cssVariables(
+  declarations: readonly ResolvedStyleDeclaration[],
+  parent: StyleCascadeParent | undefined,
+): ReadonlyMap<string, CustomPropertyValue> {
+  const variables = new Map<string, CustomPropertyValue>(computedCustomProperties(parent));
+  for (const declaration of declarations) {
+    if (!declaration.property.startsWith("--")) continue;
+    if (isCssValue(declaration.value) || typeof declaration.value === "string") {
+      variables.set(declaration.property, declaration.value);
+    } else if (declaration.value === undefined) {
+      variables.delete(declaration.property);
     }
   }
   return variables;
 }
 
 function parentEntries(
-  parent: ReadonlyMap<string, unknown> | Readonly<Record<string, unknown>> | undefined,
+  parent: StyleCascadeParent | undefined,
 ): readonly (readonly [string, unknown])[] {
   if (parent === undefined) return [];
-  if (parent instanceof Map) return [...parent.entries()];
+  if (isReadonlyMap(parent)) return [...parent.entries()];
   return Object.entries(parent);
 }
 
 function applyResolvedDeclaration(
   target: MutableStyle,
   declaration: ResolvedStyleDeclaration,
-  variables: ReadonlyMap<string, CssValue | string>,
+  variables: ReadonlyMap<string, CustomPropertyValue>,
+  parent: StyleCascadeParent | undefined,
 ): void {
   if (isCssValue(declaration.value)) {
     const source = substituteCssVariables(declaration.value, variables);
-    applyCssValue(target, declaration.property, source);
+    const keyword = cssWideKeyword(source);
+    if (source === undefined || keyword !== undefined) {
+      applyTypedValue(
+        target,
+        declaration.property,
+        resolveStyleCascadeValue(declaration.property, source ?? "unset", { parent }),
+      );
+    } else {
+      applyCssValue(target, declaration.property, source);
+    }
   } else {
     applyTypedValue(target, declaration.property, declaration.value);
   }
+}
+
+function cssWideKeyword(value: unknown): "initial" | "inherit" | "unset" | "revert" | undefined {
+  if (typeof value !== "string") return undefined;
+  const normalized = value.trim().toLowerCase();
+  return normalized === "initial" ||
+    normalized === "inherit" ||
+    normalized === "unset" ||
+    normalized === "revert"
+    ? normalized
+    : undefined;
 }
 
 function applyCssValue(target: MutableStyle, property: string, value: string): void {
@@ -735,93 +824,6 @@ function validateStylesheetProperty(property: string): void {
   if (!CSS_PROPERTIES.has(property) && !CSS_PROPERTIES.has(mapped)) {
     throw new TypeError(`CSS property ${property} is not retained by StyleIR`);
   }
-}
-
-function substituteCssVariables(
-  value: CssValue,
-  variables: ReadonlyMap<string, CssValue | string>,
-  stack: Set<string> = new Set<string>(),
-): string {
-  if (value.kind === "var") return resolveVariable(value, variables, stack);
-  const replacements: Array<{
-    readonly start: number;
-    readonly end: number;
-    readonly value: string;
-  }> = [];
-  collectVariableReplacements(value, variables, stack, replacements);
-  if (replacements.length === 0) return value.raw;
-  let source = value.raw;
-  for (const replacement of replacements.toSorted((left, right) => right.start - left.start)) {
-    const start = byteToUnit(source, replacement.start - value.start);
-    const end = byteToUnit(source, replacement.end - value.start);
-    source = `${source.slice(0, start)}${replacement.value}${source.slice(end)}`;
-  }
-  return source;
-}
-
-function collectVariableReplacements(
-  value: CssValue,
-  variables: ReadonlyMap<string, CssValue | string>,
-  stack: Set<string>,
-  replacements: Array<{ readonly start: number; readonly end: number; readonly value: string }>,
-): void {
-  if (value.kind === "var") {
-    replacements.push({
-      start: value.start,
-      end: value.end,
-      value: resolveVariable(value, variables, stack),
-    });
-    return;
-  }
-  for (const child of cssValueChildren(value))
-    collectVariableReplacements(child, variables, stack, replacements);
-}
-
-function resolveVariable(
-  value: Extract<CssValue, { readonly kind: "var" }>,
-  variables: ReadonlyMap<string, CssValue | string>,
-  stack: Set<string>,
-): string {
-  const replacement = variables.get(value.name);
-  if (replacement === undefined) {
-    if (value.fallback === null)
-      throw new TypeError(`CSS variable ${value.name} has no evaluated value`);
-    return substituteCssVariables(value.fallback, variables, stack);
-  }
-  if (stack.has(value.name)) throw new TypeError(`CSS variable cycle includes ${value.name}`);
-  if (typeof replacement === "string") return replacement;
-  stack.add(value.name);
-  try {
-    return substituteCssVariables(replacement, variables, stack);
-  } finally {
-    stack.delete(value.name);
-  }
-}
-
-function cssValueChildren(value: CssValue): readonly CssValue[] {
-  if ("values" in value) return value.values;
-  if ("arguments" in value) return value.arguments;
-  if (value.kind === "group") return [value.value];
-  return value.kind === "color" && value.color.kind === "function" ? value.color.arguments : [];
-}
-
-function byteToUnit(source: string, bytes: number): number {
-  if (bytes <= 0) return 0;
-  let offset = 0;
-  for (let index = 0; index < source.length; index += 1) {
-    if (offset >= bytes) return index;
-    const point = source.codePointAt(index) ?? 0;
-    offset += point <= 0x7f ? 1 : point <= 0x7ff ? 2 : point <= 0xffff ? 3 : 4;
-    if (point > 0xffff) index += 1;
-  }
-  return source.length;
-}
-
-function isCssValue(value: unknown): value is CssValue {
-  if (value === null || typeof value !== "object") return false;
-  const kind = ownValue(value, "kind");
-  const raw = ownValue(value, "raw");
-  return typeof raw === "string" && typeof kind === "string" && CSS_VALUE_KINDS.has(kind);
 }
 
 function isLengthValue(value: unknown): value is LengthValue {

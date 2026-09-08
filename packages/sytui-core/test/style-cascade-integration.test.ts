@@ -350,6 +350,52 @@ describe("style cascade integration", () => {
     expect(reverted.paint.foreground).toBe("green");
   });
 
+  it("publishes computed parent variables before child shadowing", () => {
+    const parent = resolveStyleCascadeIntegration({
+      matchedStylesheetRules: [parsedRule(":root { --foo: red; --bar: var(--foo); }")],
+    });
+    expect(parent.values.get("--bar")).toBe("red");
+
+    const child = createMutableStyle();
+    applyStyleCascadeIntegration(child, {
+      parent: parent.values,
+      matchedStylesheetRules: [parsedRule(".card { --foo: blue; color: var(--bar); }")],
+    });
+    expect(child.paint.foreground).toBe("red");
+  });
+
+  it("marks cyclic custom properties invalid and uses consuming fallbacks", () => {
+    const cases = [
+      { declarations: "--a: var(--a);", fallback: "blue" },
+      { declarations: "--a: var(--b); --b: var(--a);", fallback: "green" },
+      { declarations: "--a: var(--b, var(--c)); --b: var(--a);", fallback: "yellow" },
+    ] as const;
+
+    for (const { declarations, fallback } of cases) {
+      const target = createMutableStyle();
+      const result = applyStyleCascadeIntegration(target, {
+        matchedStylesheetRules: [
+          parsedRule(`.card { ${declarations} color: var(--a, ${fallback}); }`),
+        ],
+      });
+      expect(result.values.get("--a")).toBeUndefined();
+      expect(target.paint.foreground).toBe(fallback);
+    }
+  });
+
+  it("applies CSS-wide keywords introduced by var fallbacks", () => {
+    const target = createMutableStyle();
+    target.paint.foreground = "green";
+    target.layout.width = { kind: "cells", value: 4 };
+    applyStyleCascadeIntegration(target, {
+      matchedStylesheetRules: [
+        parsedRule(".card { color: var(--missing, initial); width: var(--missing, initial); }"),
+      ],
+    });
+    expect(target.paint.foreground).toBe("default");
+    expect(target.layout.width).toEqual({ kind: "auto" });
+  });
+
   it("requires typed conditional evidence and rejects unexpanded nesting", () => {
     const conditional = parsedRule(".card { color: red; }");
     expect(() =>

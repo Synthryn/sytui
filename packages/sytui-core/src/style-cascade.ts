@@ -103,10 +103,12 @@ export interface StyleCascadeResult {
   readonly get: (property: string) => ResolvedStyleDeclaration | undefined;
 }
 
+export type StyleCascadeParent = ReadonlyMap<string, unknown> | Readonly<Record<string, unknown>>;
+
 export interface StyleCascadeOptions {
   readonly origin?: StyleCascadeOrigin;
   readonly layer?: StyleCascadeLayer;
-  readonly parent?: ReadonlyMap<string, unknown> | Readonly<Record<string, unknown>>;
+  readonly parent?: StyleCascadeParent;
   readonly properties?:
     | ReadonlyMap<string, StyleCascadePropertyMetadata>
     | Readonly<Record<string, StyleCascadePropertyMetadata>>;
@@ -342,7 +344,15 @@ function resolveCssWideValue(
   property: string,
   options: StyleCascadeOptions,
 ): unknown {
-  const keyword = cssWideKeyword(winner.value);
+  return resolveStyleCascadeValue(property, winner.value, options);
+}
+
+export function resolveStyleCascadeValue(
+  property: string,
+  value: unknown,
+  options: StyleCascadeOptions = {},
+): unknown {
+  const keyword = cssWideKeyword(value);
   if (keyword === "initial") {
     return initialValue(property, options);
   } else if (keyword === "inherit") {
@@ -352,7 +362,7 @@ function resolveCssWideValue(
       ? inheritedValue(property, options)
       : initialValue(property, options);
   } else if (keyword === undefined) {
-    return winner.value;
+    return value;
   }
   return metadataFor(property, options).inherited
     ? inheritedValue(property, options)
@@ -597,10 +607,7 @@ function declarationMatchedArm(
   return "matchedArm" in declaration ? declaration.matchedArm : undefined;
 }
 
-function readValue(
-  source: ReadonlyMap<string, unknown> | Readonly<Record<string, unknown>> | undefined,
-  key: string,
-): unknown {
+function readValue(source: StyleCascadeParent | undefined, key: string): unknown {
   if (source === undefined) return undefined;
   if (isReadonlyMap(source)) {
     const direct = source.get(key);
