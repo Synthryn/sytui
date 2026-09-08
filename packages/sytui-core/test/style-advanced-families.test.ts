@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { compileStyle } from "../src/style.ts";
+import { DEFAULT_THEME, compileStyle } from "../src/style.ts";
 
 function requireCompilation(result: ReturnType<typeof compileStyle>) {
   if (!result.ok) throw new Error(result.error.code);
@@ -35,6 +35,26 @@ describe("advanced utility family compiler dispatch", () => {
       ok: true,
       value: { ir: { paint: { background: "surface" } } },
     });
+  });
+
+  it("normalizes mapped background aliases before theme color resolution", () => {
+    const theme = {
+      ...DEFAULT_THEME,
+      id: "background-alias-diagnostic-route",
+      tokens: { ...DEFAULT_THEME.tokens, "opacity-0": "truecolor:112233" },
+    };
+    for (const utility of [
+      "bg-opacity-0",
+      "bg-opacity-25",
+      "bg-opacity-50",
+      "bg-opacity-75",
+      "bg-opacity-100",
+    ]) {
+      expect(compileStyle({ theme, utilities: utility }), utility).toMatchObject({
+        ok: false,
+        error: { code: "SYTUI_STYLE_UNSUPPORTED_PROPERTY" },
+      });
+    }
   });
 
   it("lowers opaque Tailwind palette and named colors through theme depth policy", () => {

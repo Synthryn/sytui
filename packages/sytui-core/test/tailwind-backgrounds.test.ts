@@ -156,6 +156,7 @@ describe("Tailwind background family", () => {
         "Replace the property with a supported terminal utility or handle the diagnostic explicitly.",
     });
     expect(diagnoseTailwindBackground("bg-[url(hero.png)]")?.property).toBe("background-image");
+    expect(diagnoseTailwindBackground("bg-opacity-50")?.property).toBe("background-image");
     expect(diagnoseTailwindBackground("bg-radial")?.property).toBe("background-gradient");
     expect(diagnoseTailwindBackground("bg-clip-text")?.property).toBe("background-clip");
     expect(diagnoseTailwindBackground("bg-origin-border")?.property).toBe("background-origin");
