@@ -1,3 +1,7 @@
+import { types as nodeTypes } from "node:util";
+
+import { NATIVE_WIRE_LIMITS } from "@sytui/spec";
+
 export interface NativeGeometryRect {
   readonly column: number;
   readonly row: number;
@@ -78,6 +82,9 @@ export interface NativeInteractionGeometry {
 }
 
 const MAX_NATIVE_GEOMETRY_PLACEMENTS = 65_536;
+const MAX_NATIVE_GEOMETRY_HIT_REGIONS = MAX_NATIVE_GEOMETRY_PLACEMENTS;
+const MAX_NATIVE_GEOMETRY_ACTIVE_CONDITIONS = NATIVE_WIRE_LIMITS.maxRecords;
+const MAX_NATIVE_GEOMETRY_ACTIVE_CONDITION_BYTES = NATIVE_WIRE_LIMITS.maxTextBytes;
 const MAX_UINT64 = (1n << 64n) - 1n;
 const MAX_UINT32 = 4_294_967_295;
 const MIN_INT32 = -2_147_483_648;
@@ -104,6 +111,89 @@ function isInt32(value: unknown): value is number {
     value >= MIN_INT32 &&
     value <= MAX_INT32
   );
+}
+
+function nativeGeometryArray(
+  value: unknown,
+  label: string,
+  maximum: number,
+  artifactPath: string,
+  fail: NativeGeometryFailure,
+  invalidMessage: string,
+  limitMessage: string,
+): readonly unknown[] {
+  const isProxy = value !== null && typeof value === "object" && nodeTypes.isProxy(value);
+  if (isProxy) {
+    throw fail(`the artifact returned ${label} as a proxy`, artifactPath);
+  }
+  if (!Array.isArray(value)) throw fail(invalidMessage, artifactPath);
+
+  let prototype: object | null;
+  let lengthDescriptor: PropertyDescriptor | undefined;
+  let keys: PropertyKey[];
+  try {
+    prototype = Reflect.getPrototypeOf(value);
+    lengthDescriptor = Object.getOwnPropertyDescriptor(value, "length");
+    keys = Reflect.ownKeys(value);
+  } catch {
+    throw fail(`the artifact returned ${label} with unreadable metadata`, artifactPath);
+  }
+  if (prototype !== Array.prototype) throw fail(invalidMessage, artifactPath);
+  const lengthValue: unknown = lengthDescriptor?.value;
+  if (
+    lengthDescriptor === undefined ||
+    !("value" in lengthDescriptor) ||
+    typeof lengthValue !== "number" ||
+    !Number.isSafeInteger(lengthValue) ||
+    lengthValue < 0
+  ) {
+    throw fail(`the artifact returned ${label} with an invalid length`, artifactPath);
+  }
+  if (lengthValue > maximum) throw fail(limitMessage, artifactPath);
+  if (keys.length !== lengthValue + 1) {
+    throw fail(`the artifact returned ${label} that was sparse or accessor-backed`, artifactPath);
+  }
+
+  const entries: unknown[] = [];
+  for (let index = 0; index < lengthValue; index += 1) {
+    let descriptor: PropertyDescriptor | undefined;
+    try {
+      descriptor = Object.getOwnPropertyDescriptor(value, String(index));
+    } catch {
+      throw fail(`the artifact returned ${label} with unreadable entries`, artifactPath);
+    }
+    if (descriptor === undefined || !("value" in descriptor) || !descriptor.enumerable) {
+      throw fail(`the artifact returned ${label} that was sparse or accessor-backed`, artifactPath);
+    }
+    entries.push(descriptor.value);
+  }
+  return entries;
+}
+
+function nativeGeometryStringBytes(
+  values: readonly unknown[],
+  label: string,
+  artifactPath: string,
+  fail: NativeGeometryFailure,
+): readonly string[] {
+  const encoder = new TextEncoder();
+  const scratch = new Uint8Array(MAX_NATIVE_GEOMETRY_ACTIVE_CONDITION_BYTES + 1);
+  let bytes = 0;
+  for (const value of values) {
+    if (typeof value !== "string") {
+      throw fail(`the artifact returned invalid ${label}`, artifactPath);
+    }
+    const encoded = encoder.encodeInto(value, scratch).written;
+    if (encoded > MAX_NATIVE_GEOMETRY_ACTIVE_CONDITION_BYTES - bytes) {
+      throw fail(`the artifact returned too many ${label} bytes`, artifactPath);
+    }
+    bytes += encoded;
+  }
+  return values.map((value) => {
+    if (typeof value !== "string")
+      throw fail(`the artifact returned invalid ${label}`, artifactPath);
+    return value;
+  });
 }
 
 function nativeUint64(
@@ -476,15 +566,21 @@ export function parseNativeGeometry(
   fail: NativeGeometryFailure,
 ): NativeInteractionGeometry | null {
   if (value === null || value === undefined) return null;
-  if (!isRecord(value) || !Array.isArray(value.placements)) {
+  if (!isRecord(value)) {
     throw fail("the artifact returned an invalid native geometry snapshot", artifactPath);
   }
-  if (value.placements.length > MAX_NATIVE_GEOMETRY_PLACEMENTS) {
-    throw fail("the artifact returned too many native geometry placements", artifactPath);
-  }
+  const placementValues = nativeGeometryArray(
+    value.placements,
+    "native geometry placements",
+    MAX_NATIVE_GEOMETRY_PLACEMENTS,
+    artifactPath,
+    fail,
+    "the artifact returned an invalid native geometry snapshot",
+    "the artifact returned too many native geometry placements",
+  );
   const hash = value.geometry_hash ?? value.geometryHash;
   const geometryHash = nativeUint64(hash, "native geometry hash", artifactPath, fail);
-  const placements = value.placements.map((placement: unknown, index: number) =>
+  const placements = placementValues.map((placement: unknown, index: number) =>
     nativeGeometryPlacement(placement, artifactPath, index, fail),
   );
   const witnessValue = value.witness;
@@ -493,20 +589,43 @@ export function parseNativeGeometry(
       ? undefined
       : nativeGeometryWitness(witnessValue, artifactPath, fail);
   const hitRegionsValue = value.hit_regions ?? value.hitRegions;
-  if (hitRegionsValue !== undefined && !Array.isArray(hitRegionsValue)) {
-    throw fail("the artifact returned invalid native hit geometry", artifactPath);
-  }
-  const hitRegions = hitRegionsValue?.map((region: unknown, index: number) =>
+  const hitRegionValues =
+    hitRegionsValue === undefined
+      ? undefined
+      : nativeGeometryArray(
+          hitRegionsValue,
+          "native hit regions",
+          MAX_NATIVE_GEOMETRY_HIT_REGIONS,
+          artifactPath,
+          fail,
+          "the artifact returned invalid native hit geometry",
+          "the artifact returned too many native geometry hit regions",
+        );
+  const hitRegions = hitRegionValues?.map((region: unknown, index: number) =>
     nativeGeometryHitRegion(region, artifactPath, index, fail),
   );
   const activeConditionsValue = value.active_conditions ?? value.activeConditions;
-  if (
-    activeConditionsValue !== undefined &&
-    (!Array.isArray(activeConditionsValue) ||
-      !activeConditionsValue.every((condition: unknown) => typeof condition === "string"))
-  ) {
-    throw fail("the artifact returned invalid native layout conditions", artifactPath);
-  }
+  const activeConditionValues =
+    activeConditionsValue === undefined
+      ? undefined
+      : nativeGeometryArray(
+          activeConditionsValue,
+          "native layout conditions",
+          MAX_NATIVE_GEOMETRY_ACTIVE_CONDITIONS,
+          artifactPath,
+          fail,
+          "the artifact returned invalid native layout conditions",
+          "the artifact returned too many native layout conditions",
+        );
+  const activeConditions =
+    activeConditionValues === undefined
+      ? undefined
+      : nativeGeometryStringBytes(
+          activeConditionValues,
+          "native layout condition",
+          artifactPath,
+          fail,
+        );
   const nodes = new Set<string>();
   const nativeNodes = new Set<string>();
   for (const placement of placements) {
@@ -528,9 +647,9 @@ export function parseNativeGeometry(
   return Object.freeze({
     geometryHash,
     ...(witness === undefined ? {} : { witness }),
-    ...(activeConditionsValue === undefined
+    ...(activeConditions === undefined
       ? {}
-      : { activeConditions: Object.freeze([...activeConditionsValue]) }),
+      : { activeConditions: Object.freeze([...activeConditions]) }),
     placements: Object.freeze(placements),
     ...(hitRegions === undefined ? {} : { hitRegions: Object.freeze(hitRegions) }),
   });

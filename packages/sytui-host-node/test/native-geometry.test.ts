@@ -1,0 +1,94 @@
+import { describe, expect, it } from "vitest";
+
+import { NATIVE_WIRE_LIMITS } from "@sytui/spec";
+import { parseNativeGeometry } from "../src/native-geometry.ts";
+
+const fail = (message: string, artifactPath: string): Error =>
+  new Error(`${message} (${artifactPath})`);
+
+function geometry(
+  extra: Readonly<Record<string, unknown>> = {},
+): Readonly<Record<string, unknown>> {
+  return { geometry_hash: "1", placements: [], ...extra };
+}
+
+describe("native geometry validation", () => {
+  it("bounds hit regions and active conditions before reading entries", () => {
+    expect(() =>
+      parseNativeGeometry(
+        geometry({ hit_regions: Array.from({ length: 65_537 }) }),
+        "fixture",
+        fail,
+      ),
+    ).toThrow(/too many native geometry hit regions/u);
+    expect(() =>
+      parseNativeGeometry(
+        geometry({ active_conditions: Array.from({ length: NATIVE_WIRE_LIMITS.maxRecords + 1 }) }),
+        "fixture",
+        fail,
+      ),
+    ).toThrow(/too many native layout conditions/u);
+  });
+
+  it("bounds aggregate active-condition UTF-8 bytes before copying", () => {
+    expect(() =>
+      parseNativeGeometry(
+        geometry({
+          active_conditions: ["a".repeat(NATIVE_WIRE_LIMITS.maxTextBytes), "b"],
+        }),
+        "fixture",
+        fail,
+      ),
+    ).toThrow(/too many native layout condition bytes/u);
+
+    const parsed = parseNativeGeometry(
+      geometry({ active_conditions: ["a".repeat(NATIVE_WIRE_LIMITS.maxTextBytes)] }),
+      "fixture",
+      fail,
+    );
+    expect(parsed?.activeConditions).toEqual(["a".repeat(NATIVE_WIRE_LIMITS.maxTextBytes)]);
+  });
+
+  it("rejects sparse and accessor-backed geometry tables without invoking getters", () => {
+    for (const field of ["placements", "hit_regions", "active_conditions"] as const) {
+      expect(() =>
+        parseNativeGeometry(
+          geometry({ [field]: Object.assign([], { length: 1 }) }),
+          "fixture",
+          fail,
+        ),
+      ).toThrow(/sparse or accessor-backed/u);
+
+      let reads = 0;
+      const accessor: unknown[] = [];
+      Object.defineProperty(accessor, "0", {
+        configurable: true,
+        enumerable: true,
+        get() {
+          reads += 1;
+          throw new Error("accessor should not run");
+        },
+      });
+      expect(() => parseNativeGeometry(geometry({ [field]: accessor }), "fixture", fail)).toThrow(
+        /sparse or accessor-backed/u,
+      );
+      expect(reads).toBe(0);
+    }
+  });
+
+  it("rejects proxied geometry tables before any bounded read", () => {
+    for (const field of ["placements", "hit_regions", "active_conditions"] as const) {
+      let reads = 0;
+      const proxy = new Proxy([], {
+        getOwnPropertyDescriptor() {
+          reads += 1;
+          throw new Error("proxy descriptor should not run");
+        },
+      });
+      expect(() => parseNativeGeometry(geometry({ [field]: proxy }), "fixture", fail)).toThrow(
+        /as a proxy/u,
+      );
+      expect(reads).toBe(0);
+    }
+  });
+});
