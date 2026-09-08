@@ -40,6 +40,24 @@ import { assertRustLegalAssets } from "./release-rust-legal.mjs";
 
 const ROOT = resolve(import.meta.dirname, "..");
 
+const NATIVE_CELL_MUTATIONS = [
+  ["addition", (cells) => [...cells, { ...cells[0], id: "rogue-cell" }]],
+  ["removal", (cells) => cells.slice(0, -1)],
+  [
+    "substitution",
+    (cells) =>
+      cells.map((cell, index) =>
+        index === 0 ? { ...cell, target: "x86_64-pc-windows-msvc" } : cell,
+      ),
+  ],
+];
+
+function changeAggregateDuringTests(fixture, _command, _args, _root, label) {
+  if (label === "tests") {
+    writeFileSync(join(fixture, "packages/sytui-host-node/dist/native/manifest.json"), "changed\n");
+  }
+}
+
 function aggregateSnapshot(fixture) {
   const outputDirectory = join(fixture, "packages/sytui-host-node/dist/native");
   return new Map(
@@ -1140,18 +1158,7 @@ void test("rejects an invalid repository Rust toolchain pin", () => {
 });
 
 void test("rejects aggregate native cell additions, removals, and substitutions", () => {
-  const mutations = [
-    ["addition", (cells) => [...cells, { ...cells[0], id: "rogue-cell" }]],
-    ["removal", (cells) => cells.slice(0, -1)],
-    [
-      "substitution",
-      (cells) =>
-        cells.map((cell, index) =>
-          index === 0 ? { ...cell, target: "x86_64-pc-windows-msvc" } : cell,
-        ),
-    ],
-  ];
-  for (const [label, mutate] of mutations) {
+  for (const [label, mutate] of NATIVE_CELL_MUTATIONS) {
     const fixture = writeMinimalReleaseFixture();
     try {
       const manifestPath = join(fixture, "packages/sytui-host-node/dist/native/manifest.json");
@@ -1170,18 +1177,7 @@ void test("rejects aggregate native cell additions, removals, and substitutions"
 });
 
 void test("rejects native cell config changes instead of deriving a new release matrix", () => {
-  const mutations = [
-    ["addition", (cells) => [...cells, { ...cells[0], id: "rogue-cell" }]],
-    ["removal", (cells) => cells.slice(0, -1)],
-    [
-      "substitution",
-      (cells) =>
-        cells.map((cell, index) =>
-          index === 0 ? { ...cell, target: "x86_64-pc-windows-msvc" } : cell,
-        ),
-    ],
-  ];
-  for (const [label, mutate] of mutations) {
+  for (const [label, mutate] of NATIVE_CELL_MUTATIONS) {
     const fixture = writeMinimalReleaseFixture();
     try {
       withRustExecution(fixture, (execution) => {
@@ -1208,14 +1204,7 @@ void test("fails when a child gate changes an aggregate file", () => {
       () =>
         runReleaseCheck({
           root: fixture,
-          execute(_command, _args, _root, label) {
-            if (label === "tests") {
-              writeFileSync(
-                join(fixture, "packages/sytui-host-node/dist/native/manifest.json"),
-                "changed\n",
-              );
-            }
-          },
+          execute: changeAggregateDuringTests.bind(null, fixture),
         }),
       /aggregate changed while the gate was running/u,
     );

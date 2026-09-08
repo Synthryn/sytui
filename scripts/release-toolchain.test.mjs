@@ -54,6 +54,30 @@ const NATIVE_PROVENANCE_SCHEMA = JSON.parse(
   readFileSync(join(ROOT, "packages/sytui-host-node/native-provenance-schema.json"), "utf8"),
 );
 
+function darwinTarget() {
+  return process.arch === "arm64" ? "aarch64-apple-darwin" : "x86_64-apple-darwin";
+}
+
+function darwinArch(target) {
+  return target.startsWith("aarch64") ? "arm64" : "x64";
+}
+
+function symlinkDirectoryType() {
+  return process.platform === "win32" ? "junction" : "dir";
+}
+
+function writeSubstitutedProducerCommand(fakeBin, command, marker) {
+  const windows = process.platform === "win32";
+  const path = join(fakeBin, `${command}${windows ? ".cmd" : ""}`);
+  writeFileSync(
+    path,
+    windows
+      ? `@echo substituted> ${JSON.stringify(marker)}\r\n`
+      : `#!/bin/sh\nprintf substituted > ${JSON.stringify(marker)}\n`,
+  );
+  if (!windows) chmodSync(path, 0o755);
+}
+
 function writeWindowsProducerFixture(root) {
   const configuration = NATIVE_PROVENANCE_SCHEMA.build.windowsMsvc;
   const target = configuration.targets["x86_64-pc-windows-msvc"];
@@ -158,7 +182,7 @@ function writeDarwinProducerFixture(root, target) {
 }
 
 void test("authenticates Apple clang, linker, Xcode, and SDK inputs before Cargo", () => {
-  const target = process.arch === "arm64" ? "aarch64-apple-darwin" : "x86_64-apple-darwin";
+  const target = darwinTarget();
   const fixture = mkdtempSync(join(tmpdir(), "sytui-darwin-producer-"));
   const producerFixture = writeDarwinProducerFixture(fixture, target);
   try {
@@ -167,7 +191,7 @@ void test("authenticates Apple clang, linker, Xcode, and SDK inputs before Cargo
       /requires a macOS host/u,
     );
     const producer = authenticateDarwinProducer(
-      { arch: target.startsWith("aarch64") ? "arm64" : "x64", target },
+      { arch: darwinArch(target), target },
       {},
       {
         commands: producerFixture.tools,
@@ -510,7 +534,7 @@ void test("Windows linker discovery rejects missing material inputs and reparse 
 
     const backing = `${toolset}-backing`;
     renameSync(toolset, backing);
-    symlinkSync(backing, toolset, process.platform === "win32" ? "junction" : "dir");
+    symlinkSync(backing, toolset, symlinkDirectoryType());
     assert.throws(() => snapshotWindowsMsvcProducer(options), /no complete MSVC toolset/u);
   } finally {
     rmSync(fixture, { force: true, recursive: true });
@@ -590,14 +614,7 @@ void test("rejects substituted native producer commands and changed pinned toolc
     assert.deepEqual(toolchain.identity, pinnedReleaseToolchainIdentity(fixture, installed.target));
     mkdirSync(fakeBin);
     for (const command of ["cargo", "rustc"]) {
-      const path = join(fakeBin, `${command}${process.platform === "win32" ? ".cmd" : ""}`);
-      writeFileSync(
-        path,
-        process.platform === "win32"
-          ? `@echo substituted> ${JSON.stringify(marker)}\r\n`
-          : `#!/bin/sh\nprintf substituted > ${JSON.stringify(marker)}\n`,
-      );
-      if (process.platform !== "win32") chmodSync(path, 0o755);
+      writeSubstitutedProducerCommand(fakeBin, command, marker);
     }
     assert.throws(
       () => assertPinnedProducerCommands(toolchain, { PATH: fakeBin, PATHEXT: ".CMD" }),

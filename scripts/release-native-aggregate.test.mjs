@@ -19,6 +19,10 @@ import {
 
 const ROOT = resolve(import.meta.dirname, "..");
 
+function tarCommand() {
+  return process.platform === "win32" ? "tar.exe" : "tar";
+}
+
 function writeAuthenticatedAggregateInputs() {
   const fixture = writeMinimalReleaseFixture();
   writeAggregateCandidate(fixture, {
@@ -237,11 +241,10 @@ void test("produces distinct build provenance and attestation revisions accepted
     mkdirSync(staging);
     cpSync(packageRoot, join(staging, "package"), { recursive: true });
     const tarball = join(fixture, "native-package.tgz");
-    const packed = spawnSync(
-      process.platform === "win32" ? "tar.exe" : "tar",
-      ["-czf", tarball, "-C", staging, "package"],
-      { encoding: "utf8", env: process.env },
-    );
+    const packed = spawnSync(tarCommand(), ["-czf", tarball, "-C", staging, "package"], {
+      encoding: "utf8",
+      env: process.env,
+    });
     assert.equal(packed.status, 0, packed.stderr);
     assert.doesNotThrow(() =>
       assertPackedNativeProvenance(tarball, process.env, { requireAggregate: true }),
@@ -259,11 +262,10 @@ void test("produces distinct build provenance and attestation revisions accepted
       const schema = JSON.parse(readFileSync(schemaPath, "utf8"));
       mutate(schema.build.darwinApple);
       writeFileSync(schemaPath, `${JSON.stringify(schema)}\n`);
-      const tampered = spawnSync(
-        process.platform === "win32" ? "tar.exe" : "tar",
-        ["-czf", tarball, "-C", staging, "package"],
-        { encoding: "utf8", env: process.env },
-      );
+      const tampered = spawnSync(tarCommand(), ["-czf", tarball, "-C", staging, "package"], {
+        encoding: "utf8",
+        env: process.env,
+      });
       assert.equal(tampered.status, 0, tampered.stderr);
       assert.throws(
         () => assertPackedNativeProvenance(tarball, process.env, { requireAggregate: true }),

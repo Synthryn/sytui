@@ -62,6 +62,10 @@ function rehashPropertyOrderArtifact(artifact) {
   };
 }
 
+function findMarginEntry(entries) {
+  return entries.find((entry) => entry.root === "m" && entry.pattern);
+}
+
 void test("accepts canonical spec and extension release contracts", () => {
   const fixture = writeMinimalReleaseFixture();
   try {
@@ -100,7 +104,7 @@ void test("rejects a rehashed Tailwind property-order revision", () => {
   try {
     const path = join(fixture, "spec/tailwind-property-order-0.1.json");
     const artifact = JSON.parse(readFileSync(path, "utf8"));
-    const margin = artifact.entries.find((entry) => entry.root === "m" && entry.pattern);
+    const margin = findMarginEntry(artifact.entries);
     assert.ok(margin);
     margin.support = "unsupported";
     const mutated = rehashPropertyOrderArtifact(artifact);

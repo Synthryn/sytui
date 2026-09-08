@@ -26,6 +26,48 @@ import {
 const IDENTITY = Object.freeze({ artifactId: "2468", runId: "1357" });
 const ROOT = resolve(import.meta.dirname, "..");
 
+function mutatePlanForTarget(targetLabel, planPath, previousPath) {
+  if (targetLabel === "tests") {
+    return (...args) => {
+      if (args[3] === targetLabel) appendFileSync(planPath, "\n");
+    };
+  }
+  return (...args) => {
+    if (args[3] !== targetLabel) return;
+    renameSync(planPath, previousPath);
+    if (targetLabel.includes("final")) symlinkSync(previousPath, planPath);
+    else writeFileSync(planPath, readFileSync(previousPath));
+  };
+}
+
+function assertPrivatePlanPermissions(metadata) {
+  if (process.platform !== "win32") assert.equal(metadata.mode & 0o777, 0o600);
+}
+
+function mutateSourceSha(fixture) {
+  fixture.sourceSha = `${fixture.sourceSha[0] === "0" ? "1" : "0"}${fixture.sourceSha.slice(1)}`;
+}
+
+function addPlatformPlanCases(cases) {
+  if (process.platform !== "win32") {
+    cases.push([
+      "plan symlink",
+      (fixture) => {
+        const target = join(fixture.root, "AGENTS.md");
+        copyFileSync(join(fixture.artifactDirectory, "PLAN.md"), target);
+        rmSync(join(fixture.artifactDirectory, "PLAN.md"));
+        symlinkSync(target, join(fixture.artifactDirectory, "PLAN.md"));
+      },
+      /not a regular file/u,
+    ]);
+  }
+  return cases;
+}
+
+function assertWorkflowJobOrder(workflow, aggregateStart, privateStart, runtimeStart) {
+  assert.ok(aggregateStart > 0 && privateStart > aggregateStart && runtimeStart > privateStart);
+}
+
 void test("revalidates PLAN after child gates", { skip: process.platform === "win32" }, (t) => {
   for (const targetLabel of ["tests", "typecheck", "native provenance (final)"]) {
     const fixture = writeMinimalReleaseFixture();
@@ -39,14 +81,7 @@ void test("revalidates PLAN after child gates", { skip: process.platform === "wi
         runReleaseCheck({
           root: fixture,
           expectedPlanDigest,
-          execute: (...args) =>
-            args[3] === targetLabel &&
-            (targetLabel === "tests"
-              ? appendFileSync(planPath, "\n")
-              : (renameSync(planPath, previousPath),
-                targetLabel.includes("final")
-                  ? symlinkSync(previousPath, planPath)
-                  : writeFileSync(planPath, readFileSync(previousPath)))),
+          execute: mutatePlanForTarget(targetLabel, planPath, previousPath),
         }),
       /plan file/u,
     );
@@ -67,7 +102,7 @@ void test("materializes a verified private plan without dirtying the clean sourc
     const metadata = lstatSync(planPath);
     assert.equal(metadata.isFile(), true);
     assert.equal(metadata.isSymbolicLink(), false);
-    if (process.platform !== "win32") assert.equal(metadata.mode & 0o777, 0o600);
+    assertPrivatePlanPermissions(metadata);
     const validated = assertPlan(fixture.root, { mode: "release" });
     assert.equal(validated.digest, fixture.planSha256);
     assert.doesNotThrow(() => assertCleanReleaseSource(fixture.root, clean));
@@ -106,13 +141,7 @@ void test("fails closed for missing, mismatched, and non-regular plan artifacts"
       (fixture) => writeFileSync(join(fixture.artifactDirectory, "PLAN.md"), "mutated\n"),
       /SHA-256 does not match/u,
     ],
-    [
-      "source mismatch",
-      (fixture) => {
-        fixture.sourceSha = `${fixture.sourceSha[0] === "0" ? "1" : "0"}${fixture.sourceSha.slice(1)}`;
-      },
-      /source SHA does not match/u,
-    ],
+    ["source mismatch", mutateSourceSha, /source SHA does not match/u],
     [
       "invalid signature",
       (fixture) => writeFileSync(join(fixture.artifactDirectory, "PLAN.md.sig"), Buffer.alloc(64)),
@@ -124,18 +153,7 @@ void test("fails closed for missing, mismatched, and non-regular plan artifacts"
       /plan public key is not provisioned/u,
     ],
   ];
-  if (process.platform !== "win32") {
-    cases.push([
-      "plan symlink",
-      (fixture) => {
-        const target = join(fixture.root, "AGENTS.md");
-        copyFileSync(join(fixture.artifactDirectory, "PLAN.md"), target);
-        rmSync(join(fixture.artifactDirectory, "PLAN.md"));
-        symlinkSync(target, join(fixture.artifactDirectory, "PLAN.md"));
-      },
-      /not a regular file/u,
-    ]);
-  }
+  addPlatformPlanCases(cases);
 
   for (const [label, prepare, expected] of cases) {
     const fixture = privatePlanFixture();
@@ -275,7 +293,7 @@ void test("routes the strict plan gate only through the protected manual release
   const aggregateStart = workflow.indexOf("  native-artifact-aggregate:");
   const privateStart = workflow.indexOf("  private-release:");
   const runtimeStart = workflow.indexOf("  cross-platform-runtime:");
-  assert.ok(aggregateStart > 0 && privateStart > aggregateStart && runtimeStart > privateStart);
+  assertWorkflowJobOrder(workflow, aggregateStart, privateStart, runtimeStart);
   const aggregateJob = workflow.slice(aggregateStart, privateStart);
   const privateJob = workflow.slice(privateStart, runtimeStart);
 
