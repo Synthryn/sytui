@@ -3,8 +3,10 @@
 ## Name terminal styling semantically
 
 Use `defineTheme` for tokens and `cx` for conditional utility composition.
-The compiler lowers this bounded vocabulary to terminal layout and paint; it
-does not load Tailwind or parse browser CSS.
+The compiler lowers this bounded vocabulary to terminal layout and paint. It is
+not a DOM or browser CSS runtime, but the separate Tailwind/CSS compatibility
+boundary can parse selected v4 theme, utility, and declaration inputs with
+explicit diagnostics.
 
 ```tsx
 /** @jsxImportSource sytui */
@@ -56,8 +58,10 @@ Terminal caveats:
   cycles fail at the public boundary instead of being silently ignored.
 - Semantic tokens let the host resolve ANSI or monochrome output. Keep focus,
   selected, loading, and disabled cues visible without colour.
-- Full Tailwind, arbitrary CSS selectors, plugins, and browser cascade support
-  are not part of this contract.
+- Full browser DOM/layout behavior, arbitrary selectors, and unregistered
+  plugins are not part of this contract. For a bounded migration, see the
+  [Tailwind/CSS guide](tailwind-css-migration.md) and the [generated support
+  reference](../reference/tailwind-compatibility.md).
 
 Next: add a theme preset only when the application needs a second palette;
 keep one semantic token vocabulary across both.

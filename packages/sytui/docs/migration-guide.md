@@ -390,14 +390,128 @@ use `DataGrid` with its `source` branch or `VirtualizedList` with a keyed
 admitted limit produces a visible empty/loading/failure or truncation state;
 it never claims that omitted content was rendered in full.
 
+## Tailwind v4 and CSS migration
+
+SyTUI supports a bounded Tailwind/CSS migration path. Keep component state and
+commands in the application, then classify each style input against the
+generated [compatibility reference](https://github.com/Synthryn/sytui/blob/dev/docs/site/reference/tailwind-compatibility.md).
+`className` and typed `style` stay on the public `sytui`/`sytui/ui` boundary;
+stylesheet-aware adapters may use the exported `@sytui/core` contract. None of
+these paths create a DOM or promise browser CSS pixels.
+
+### Class names and typed style
+
+`className` is a typed, Tailwind-like terminal vocabulary. Use `cx` for
+conditional composition and semantic theme tokens such as `bg-surface` or
+`fg-accent`. `style.utilities` is the typed array-or-string alternative. A
+typed `style` object expresses terminal layout, paint, interaction, and named
+conditions; it does not make `rem`, font, grid, animation, or browser shadow
+values executable.
+
+```tsx
+/** @jsxImportSource sytui */
+
+import { cx } from "sytui";
+import { Panel, Text } from "sytui/ui";
+
+export const status = (
+  <Panel
+    label="status"
+    className={cx("col gap-1 p-1 bg-surface border-border", "@compact:p-1")}
+    style={{ conditions: ["compact"] }}
+  >
+    <Text className="fg-accent bold" text="ready" />
+  </Panel>
+);
+```
+
+### CSS declarations, snapshots, and matched stylesheets
+
+The core style boundary accepts a CSS declaration string or a serialized JSON
+style snapshot through `inlineCss` (`inlineDeclarations` is the declaration
+alias). A snapshot is JSON text, not a live object. It rejects accessors,
+proxies, non-finite numbers, and prototype tricks before values enter the
+cascade (adapter sketch):
+
+```text
+const fromCss = compileStyle({
+  className: "p-2 bg-surface",
+  inlineCss: "color: #0af; padding: 2c !important;",
+});
+const fromSnapshot = compileStyle({ inlineCss: '{"color":"#0af","padding":"2c"}' });
+void fromCss;
+void fromSnapshot;
+```
+
+`stylesheet` accepts the bounded stylesheet AST or source string, while
+`matchedStylesheetRules` (also spelled `stylesheetRules` or `matchedRules`)
+must contain the rules already matched by the owning adapter. SyTUI does not
+inspect a UI tree to guess selector matches. Selector lists carry an explicit
+`matchedArm`; nested rules require an `expandedSelector`; conditional rules
+require typed `conditionEvidence`.
+
+The integrated order is utility declarations, matched stylesheet rules, typed
+style, then inline CSS. Every declaration can preserve its **origin**, **layer**,
+selector **specificity**, bounded **source order**, and **important** marker.
+Normal and important declarations use separate precedence matrices, so
+`!important` is not "whatever string came last"; an inline important value
+still wins over a lower origin. Equal-precedence ties use specificity and then
+source order.
+
+### `@theme`, `@utility`, variants, and arbitrary values
+
+`parseTailwindTheme` admits bounded Tailwind v4 `@theme` variables and
+`@utility` declarations. `compileTailwindUtilities` applies those values using
+the same typed cascade and variant evaluator. Custom plugins are not arbitrary
+JavaScript: an extension must be explicitly registered and bounded.
+
+Variants read committed state, capability, viewport/container, or declared
+conditions. Arbitrary values are parsed property-by-property and remain bound
+by the StyleIR registry. An exact color may be `exact-cell`; opacity or rounded
+paint may be `approximated-cell-fallback`; a responsive condition may be
+`semantic-only`; a browser shadow, transform, or selector may be `unsupported`.
+Search the generated reference rather than generalizing from the spelling.
+
+### Cell and Kitty-rich routes
+
+The portable result is cell-first `StyleIR`. `StyleCompilation.richPaint` may
+retain a typed richer intent and an explicit cell fallback for a graphics-capable
+route. A Kitty-capable host must still provide capability evidence; Kitty is not
+inferred from `$TERM` and does not turn browser-only classes into terminal
+styles. Test the cell fallback separately from a proved rich route, and keep
+labels and semantic cues useful on plain, monochrome, and remote routes.
+
+### Stable diagnostics
+
+Unsupported values fail closed with a stable code, bounded source details, and a
+remedy. Use `SYTUI_STYLE_UNKNOWN_UTILITY` for an unknown body,
+`SYTUI_STYLE_INVALID_VARIANT` for malformed variant evidence,
+`SYTUI_STYLE_UNSUPPORTED_PROPERTY` for a property with no safe route,
+`SYTUI_STYLE_MAPPING_CELL_FALLBACK` for an explicit approximation,
+`SYTUI_STYLE_INVALID_VALUE` for malformed CSS or typed data,
+`SYTUI_STYLE_INVALID_VARIABLE` for a broken `var()` chain,
+`SYTUI_STYLE_UNSUPPORTED_SYNTAX` for an unadmitted stylesheet form, and
+`SYTUI_STYLE_LIMIT_EXCEEDED` when a bounded input is too large. Preserve the
+diagnostic and remedy in tooling; never convert an unsupported row into a
+silent no-op.
+
+### Six migration fixtures
+
+The repository's real migration corpus pairs these six Tailwind documentation
+patterns while preserving class and style values: `responsive-card-profile`,
+`dashboard-grid`, `form`, `modal`, `prose-table`, and
+`arbitrary-values-and-inline-styles`. Run
+`npm --workspace=@sytui/testing run test -- test/tailwind-migration-fixtures.test.ts`
+before changing a migration adapter.
+
 ## Styling and terminal capabilities
 
 Replace browser CSS and hard-coded ANSI numbers with semantic utilities. The
-utility compiler is bounded terminal styling, not Tailwind or a CSS cascade.
-Use `cx` when composing more than two utility tokens; its result is a typed
-class value that remains on the public facade boundary. A statically
-non-whitespace first argument gives a non-optional result; compositions made
-only from conditional values remain optional.
+utility compiler is terminal styling with an explicit bounded cascade, not a
+browser DOM or CSS-pixel engine. Use `cx` when composing more than two utility
+tokens; its result is a typed class value that remains on the public facade
+boundary. A statically non-whitespace first argument gives a non-optional
+result; compositions made only from conditional values remain optional.
 
 ```tsx
 /** @jsxImportSource sytui */

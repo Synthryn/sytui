@@ -16,9 +16,11 @@ nav = [
   ] },
   { "Guides" = [
     "guides/index.md",
+    "guides/tailwind-css-migration.md",
   ] },
   { "Reference" = [
     "reference/index.md",
+    "reference/tailwind-compatibility.md",
   ] },
   { "Support" = [
     "support/index.md",

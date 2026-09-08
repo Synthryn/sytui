@@ -8,6 +8,7 @@ Use the guide that matches the task in front of you:
 - **Show data:** use [tables and virtualization](tables-virtualization.md).
 - **Render output:** use [Markdown, code, and transcripts](markdown-code-transcript.md).
 - **Keep a visual system:** use [themes and utilities](themes-utilities.md).
+- **Migrate Tailwind or CSS:** use [the bounded migration guide](tailwind-css-migration.md).
 - **Prove behavior:** use the [testing recipe](testing.md).
 
 The smallest public screen uses only the facade and catalogue:
@@ -29,8 +30,9 @@ site entry point task-first without copying those long references.
 Website-grade styling brings a useful design-system habit to terminal apps:
 shared spacing, semantic color, and state rules keep hierarchy readable across
 screens. SyTUI applies that habit to terminal cells with a bounded utility
-vocabulary. It does not create a DOM, parse browser CSS, load Tailwind, or
-support arbitrary selectors and plugins.
+vocabulary. It does not create a DOM or promise browser CSS, but its bounded
+Tailwind/CSS compatibility route can preserve selected values with explicit
+cell, rich, semantic, and diagnostic outcomes.
 
 ## Terminal truth
 

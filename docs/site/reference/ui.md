@@ -26,7 +26,7 @@ each export a separate site page.
 | --------- | ----------------------------------------------------------------------------------------------------------------------- |
 | Semantics | Give interactive and status surfaces a stable `label`, state, and action route.                                         |
 | State     | Pass a caller-owned controller when a surface needs retained selection, editing, scrolling, or streaming.               |
-| Styling   | Use bounded `className` utilities or typed `style`; this is terminal styling, not browser CSS.                          |
+| Styling   | Use bounded `className` utilities or typed `style`; selected Tailwind/CSS inputs have explicit terminal routes, not browser DOM compatibility. |
 | Width     | Render and test at terminal widths, including the 20-column form; prefer responsive components over manual clipping.    |
 | Fallbacks | Rich content and media keep a bounded text or alt-text fallback when a capability is missing.                           |
 | Overlays  | `Dialog`, `Popover`, `CommandPalette`, and `ConfirmDialog` are opaque by default; opt into `transparent` intentionally. |

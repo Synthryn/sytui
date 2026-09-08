@@ -432,10 +432,15 @@ renderer.dispose();
 ## Tailwind-like className utilities
 
 Every catalogue component accepts the common `className` prop. It is a
-terminal utility shorthand, not browser CSS or the Tailwind runtime. SyTUI
-does not create a DOM, load a stylesheet, parse arbitrary CSS, or apply a
-selector cascade. The compiler validates the bounded vocabulary and lowers it
-to terminal layout, paint, and interaction style before rendering.
+terminal utility shorthand, not browser CSS or the Tailwind runtime. The
+public facade does not create a DOM or apply a browser selector cascade. The
+compiler validates the bounded vocabulary and lowers it to terminal layout,
+paint, and interaction style before rendering. A stylesheet-aware integration
+can use the separately exported `@sytui/core` cascade and Tailwind v4 theme
+adapters; those inputs still require explicit matching, bounded values, and a
+documented cell, rich, semantic, or diagnostic route. See the
+[migration guide](./migration-guide.md#tailwind-v4-and-css-migration) for that
+boundary.
 
 ```tsx
 /** @jsxImportSource sytui */

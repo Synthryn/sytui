@@ -19,9 +19,13 @@ export function StatusPanel() {
 ```
 
 `className` is a bounded terminal utility vocabulary. SyTUI lowers it to cell
-layout and paint; it does not create a DOM, load Tailwind, parse arbitrary CSS,
-or apply a browser selector cascade. Use semantic tokens such as `surface`,
-`accent`, and `muted` so the renderer can adapt to the terminal's color depth.
+layout, paint, and state; it does not create a DOM or promise browser CSS. The
+Tailwind/CSS compatibility route accepts selected v4 values, theme variables,
+and matched declarations, with an explicit route or diagnostic for every
+mapped value. Use semantic tokens such as `surface`, `accent`, and `muted` so
+the renderer can adapt to the terminal's color depth. See the [Tailwind/CSS
+migration guide](../guides/tailwind-css-migration.md) when bringing an existing
+stylesheet across.
 
 Common utilities include `row`, `col`, `grow`, `gap-N`, `p-N`, `w-N`, `h-N`,
 `overflow-scroll`, `fg-TOKEN`, `bg-TOKEN`, `border-TOKEN`, `bold`, `dim`,

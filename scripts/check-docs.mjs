@@ -10,6 +10,7 @@ const ZENSICAL_VERSION = "0.0.59";
 const DOCS_TESTS = Object.freeze([
   "scripts/check-docs.test.mjs",
   "scripts/docs-cookbook.test.mjs",
+  "scripts/tailwind-compatibility-docs.test.mjs",
   "docs/site-contract.test.mjs",
   "packages/sytui/test/docs-contract.test.mjs",
 ]);

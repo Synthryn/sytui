@@ -50,8 +50,10 @@ Terminal caveats:
 - Layout units are cells. `columns={40}` is not 40 CSS pixels.
 - Keep labels and failure/empty states visible at 20 columns; do not rely on
   colour or horizontal clipping to communicate state.
-- This recipe does not imply browser CSS, Tailwind breakpoints, or a pixel
-  renderer.
+- This recipe does not imply a browser CSS or pixel renderer. Tailwind
+  responsive variants can be migrated only when the [compatibility
+  reference](../reference/tailwind-compatibility.md) gives them a terminal
+  route and the measured viewport/container evidence is supplied.
 
 Next: add an app-owned resize assertion around this view before wiring remote
 data.
