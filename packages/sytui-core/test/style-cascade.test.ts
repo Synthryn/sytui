@@ -218,13 +218,18 @@ describe("bounded style cascade", () => {
     expect(Reflect.get(result.values, "set")).toBeUndefined();
   });
 
-  it("does not make utility results depend on class-string order", () => {
+  it("lets authored order win same-property utility ties", () => {
     const first = compileStyle({ utilities: "bg-accent bg-surface" });
     const second = compileStyle({ utilities: "bg-surface bg-accent" });
 
-    const expected = { ok: true, value: { ir: { paint: { background: "surface" } } } };
-    expect(first).toMatchObject(expected);
-    expect(second).toMatchObject(expected);
+    expect(first).toMatchObject({
+      ok: true,
+      value: { ir: { paint: { background: "surface" } } },
+    });
+    expect(second).toMatchObject({
+      ok: true,
+      value: { ir: { paint: { background: "dark-accent" } } },
+    });
   });
 });
 

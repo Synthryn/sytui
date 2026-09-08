@@ -154,6 +154,25 @@ describe("Tailwind v4 theme and custom utility boundary", () => {
     }
   });
 
+  it("lets authored order win same-family public utility ties", () => {
+    const theme = requireTheme(`
+      @utility panel-* { color: --value([color]); }
+    `);
+    const first = requireCascade(compileTailwindUtilities(["panel-[#f00]", "panel-[#fff]"], theme));
+    const second = requireCascade(
+      compileTailwindUtilities(["panel-[#fff]", "panel-[#f00]"], theme),
+    );
+
+    expect(first.values.get("color")).toMatchObject({
+      kind: "color",
+      color: { kind: "hex", red: 255, green: 255, blue: 255, alpha: 255 },
+    });
+    expect(second.values.get("color")).toMatchObject({
+      kind: "color",
+      color: { kind: "hex", red: 255, green: 0, blue: 0, alpha: 255 },
+    });
+  });
+
   it("exposes only declarative registry metadata", () => {
     const theme = requireTheme(`@utility card { color: red; }`);
     const registry = createTailwindUtilityRegistry(theme);

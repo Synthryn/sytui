@@ -17,13 +17,14 @@ export function orderStyleUtilities(
   return utilities
     .map((utility, index) => ({ utility, index, parsed: parseStyleUtilityToken(utility, options) }))
     .toSorted((left, right) => {
-      if (isAdditiveEmphasis(left.parsed) && isAdditiveEmphasis(right.parsed)) {
-        return left.index - right.index;
-      }
-      return compareStyleUtilityCascadeKey(
+      const cascade = compareStyleUtilityCascadeKey(
         styleUtilityCascadeKey(left.parsed, context),
         styleUtilityCascadeKey(right.parsed, context),
       );
+      // Property ordering is generated for distinct families only. Equal
+      // families retain source order so authored ties (including aliases)
+      // cascade like declarations in the source.
+      return cascade || left.index - right.index;
     })
     .map(({ utility }) => utility);
 }
@@ -33,11 +34,11 @@ export function styleUtilityCascadeKey(
   context: StyleVariantContext = {},
 ): string {
   const body = parsed.utility;
-  if (isAdditiveEmphasis(parsed)) return `200:${body}`;
-  if (body === "disabled") return `220:${body}`;
+  if (isAdditiveEmphasis(parsed)) return "200";
+  if (body === "disabled") return "220";
   const sourceOrder = tailwindPropertyOrder(body);
   const family = sourceOrder === undefined ? "9999" : String(sourceOrder).padStart(4, "0");
-  return `${family}:${variantCascadeRank(parsed.variants, context)}:${body}:${parsed.canonical}`;
+  return `${family}:${variantCascadeRank(parsed.variants, context)}`;
 }
 
 export function compareStyleUtilityCascadeKey(left: string, right: string): number {

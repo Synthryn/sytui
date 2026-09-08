@@ -46,19 +46,19 @@ describe("pinned Tailwind property order", () => {
     }
   });
 
-  it("keeps overlapping width declarations deterministic across permutations", () => {
+  it("lets authored order win overlapping width declarations", () => {
     const first = requireStyle("w-1 width-2");
     const second = requireStyle("width-2 w-1");
     expect(first.ir.layout.width).toEqual({ kind: "cells", value: 2 });
-    expect(second.ir).toEqual(first.ir);
+    expect(second.ir.layout.width).toEqual({ kind: "cells", value: 1 });
   });
 
-  it("keeps mapped utility aliases on the same cascade path", () => {
+  it("lets authored order win mapped utility aliases", () => {
     const theme = { ...DEFAULT_THEME, utilityAliases: { card: "p-1 bg-surface" } };
     const first = requireStyle("card p-2", theme);
     const second = requireStyle("p-2 card", theme);
     expect(first.ir.layout.padding).toBe(2);
-    expect(second.ir).toEqual(first.ir);
+    expect(second.ir.layout.padding).toBe(1);
   });
 
   it("keeps later utility sources after alias expansion", () => {
@@ -115,10 +115,10 @@ describe("pinned Tailwind property order", () => {
     });
   });
 
-  it("uses the shared source rank for border color permutations", () => {
+  it("lets authored order win same-family border color utilities", () => {
     const first = requireStyle("border-accent border-danger");
     const second = requireStyle("border-danger border-accent");
     expect(first.ir.paint.border).toBe("danger");
-    expect(second.ir).toEqual(first.ir);
+    expect(second.ir.paint.border).toBe("dark-accent");
   });
 });
