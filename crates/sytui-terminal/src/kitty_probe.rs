@@ -256,6 +256,11 @@ pub(crate) fn release_kitty_runtime_image_id(id: KittyQueryId) {
     }
 }
 
+#[cfg(test)]
+pub(crate) fn kitty_runtime_image_reservation_count(id: KittyQueryId) -> usize {
+    process_kitty_wire_ids().image_ids.get(&id.get()).copied().unwrap_or(0)
+}
+
 fn retain_active_kitty_probe_id(id: KittyQueryId) -> bool {
     let mut namespace = process_kitty_wire_ids();
     if namespace.image_ids.contains_key(&id.get()) {
@@ -588,7 +593,7 @@ impl AsRef<ProbeEvent> for ProbeEvent {
 }
 
 /// Passive token-tracking adapter for one KGP query.
-#[derive(Clone, Debug)]
+#[derive(Debug)]
 pub struct KittyGraphicsProbe {
     route: TransferRouteEvidence,
     id: KittyQueryId,

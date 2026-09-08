@@ -866,8 +866,7 @@ impl TerminalImageResidencyLedger {
                 to: TerminalImageResidencyState::Lost,
             });
         }
-        self.entries.remove(&token.key);
-        self.by_id.remove(&token.image_id);
+        self.remove_entry(token.key);
         Ok(self.snapshot(token.key, current))
     }
 
@@ -1508,5 +1507,34 @@ mod tests {
             ledger.upload(key, KittyFormat::Rgba),
             Err(TerminalImageResidencyError::IdExhausted)
         );
+    }
+
+    #[test]
+    fn remove_clone_and_drop_release_runtime_image_reservations() {
+        let image_id = u32::MAX - 7;
+        let limits =
+            TerminalImageResidencyLimits::with_bounds(1, image_id, image_id).expect("limits");
+        let mut resources = resource_ledger();
+        let key = resource(&mut resources, 1, &[1, 2, 3, 4]);
+        let mut ledger = TerminalImageResidencyLedger::with_limits(limits).expect("ledger");
+        let image = ledger.upload(key, KittyFormat::Rgba).expect("upload");
+        assert_eq!(crate::kitty_probe::kitty_runtime_image_reservation_count(image.id()), 1);
+
+        let mut clone = ledger.clone();
+        assert_eq!(crate::kitty_probe::kitty_runtime_image_reservation_count(image.id()), 2);
+        let clone_lost = clone.mark_lost(image).expect("clone loss");
+        clone.remove(clone_lost).expect("clone remove");
+        assert_eq!(crate::kitty_probe::kitty_runtime_image_reservation_count(image.id()), 1);
+        drop(clone);
+
+        let lost = ledger.mark_lost(image).expect("loss");
+        ledger.remove(lost).expect("remove");
+        assert_eq!(crate::kitty_probe::kitty_runtime_image_reservation_count(image.id()), 0);
+
+        let mut dropped = TerminalImageResidencyLedger::with_limits(limits).expect("ledger");
+        let replacement = dropped.upload(key, KittyFormat::Rgba).expect("replacement");
+        assert_eq!(crate::kitty_probe::kitty_runtime_image_reservation_count(replacement.id()), 1);
+        drop(dropped);
+        assert_eq!(crate::kitty_probe::kitty_runtime_image_reservation_count(replacement.id()), 0);
     }
 }
