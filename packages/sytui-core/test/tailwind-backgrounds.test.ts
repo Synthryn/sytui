@@ -101,6 +101,17 @@ describe("Tailwind background family", () => {
         ],
       },
     });
+    expect(parseTailwindBackgroundUtility("bg-[linear-gradient(red,white,blue)]")).toMatchObject({
+      ok: true,
+      value: {
+        kind: "gradient",
+        stops: [
+          { position: 0, color: { kind: "named", name: "red" } },
+          { position: 5_000, color: { kind: "keyword", value: "white" } },
+          { position: 10_000, color: { kind: "named", name: "blue" } },
+        ],
+      },
+    });
     expect(
       parseTailwindBackgroundUtility("bg-[image:linear-gradient(to_right,red,blue)]"),
     ).toMatchObject({

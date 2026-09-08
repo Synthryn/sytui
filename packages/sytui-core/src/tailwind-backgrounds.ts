@@ -426,7 +426,7 @@ function parseLinearGradient(value: string): TailwindBackgroundGradient | null {
     if (color === null) return null;
     const position =
       tokens[1] === undefined
-        ? defaultPosition(index, sourceStops.length - 1)
+        ? defaultPosition(index, sourceStops.length)
         : parsePosition(tokens[1]);
     if (position === null) return null;
     stops.push({ role: "arbitrary", color, position });
