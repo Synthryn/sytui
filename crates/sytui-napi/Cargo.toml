@@ -23,5 +23,11 @@ sytui-terminal = { workspace = true }
 [build-dependencies]
 napi-build = "2"
 
+# Rust test binaries run without Node hosting their Node-API symbols. Keep
+# dynamic symbol loading on the test dependency only; production addons retain
+# the host-provided GNU/musl Node-API closure.
+[target.'cfg(target_os = "linux")'.dev-dependencies]
+napi = { version = "3", default-features = false, features = ["dyn-symbols", "napi4"] }
+
 [lints]
 workspace = true

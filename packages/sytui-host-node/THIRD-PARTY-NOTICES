@@ -4,7 +4,7 @@ SyTUI source attribution is provided separately in LICENSE; no upstream project 
 # Locked native dependency inventory
 
 - Cargo.lock SHA-256: a915e7d60d804679a8b2aee2ad97f0c6ad9596bfc6f9413c00cd03fa279f6e2b
-- Inventory SHA-256: 1c1f3a3c445ac6042cd1eb04458128f8a3430625c26cd7467538dc310aa878ef
+- Inventory SHA-256: be3002253f1c6cd64456805bc1a0442f15921f4a3773a7f257a3c8a88fa289d7
 
 ## adler2 2.0.1
 
@@ -3215,7 +3215,7 @@ Permission is granted to anyone to use this software for any purpose, including 
 - Authors: Nathan Sobo <nathan@github.com>, Yinan Long <lynweklm@gmail.com>
 - Repository: https://github.com/napi-rs/napi-rs
 - Dependencies: bitflags@2.13.1, ctor@0.6.3, napi-build@2.2.4, napi-sys@3.0.1, nohash-hasher@0.2.0, rustc-hash@2.1.3
-- Activated features: napi1, napi2, napi3, napi4
+- Activated features: dyn-symbols, napi1, napi2, napi3, napi4
 
 ### License files
 
@@ -3444,7 +3444,7 @@ SOFTWARE.
 - Authors: LongYinan <lynweklm@gmail.com>
 - Repository: https://github.com/napi-rs/napi-rs
 - Dependencies: libloading@0.8.9
-- Activated features: napi1, napi2, napi3, napi4
+- Activated features: dyn-symbols, libloading, napi1, napi2, napi3, napi4
 
 ### License files
 

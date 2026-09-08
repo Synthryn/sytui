@@ -441,7 +441,7 @@
         "nohash-hasher@0.2.0",
         "rustc-hash@2.1.3"
       ],
-      "features": ["napi1", "napi2", "napi3", "napi4"],
+      "features": ["dyn-symbols", "napi1", "napi2", "napi3", "napi4"],
       "licenseFiles": [
         {
           "path": "LICENSE",
@@ -551,7 +551,7 @@
       "authors": ["LongYinan <lynweklm@gmail.com>"],
       "repository": "https://github.com/napi-rs/napi-rs",
       "dependencies": ["libloading@0.8.9"],
-      "features": ["napi1", "napi2", "napi3", "napi4"],
+      "features": ["dyn-symbols", "libloading", "napi1", "napi2", "napi3", "napi4"],
       "licenseFiles": [
         {
           "path": "LICENSE",
@@ -940,5 +940,5 @@
       "copyrightFiles": []
     }
   ],
-  "inventorySha256": "1c1f3a3c445ac6042cd1eb04458128f8a3430625c26cd7467538dc310aa878ef"
+  "inventorySha256": "be3002253f1c6cd64456805bc1a0442f15921f4a3773a7f257a3c8a88fa289d7"
 }
