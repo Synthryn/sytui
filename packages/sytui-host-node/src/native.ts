@@ -292,6 +292,7 @@ export interface NativeSessionDiagnostics {
 export interface NativeSessionHandle {
   /** Verified identity of the artifact that created this session. */
   readonly artifactIdentity?: NativeArtifactIdentity;
+  readonly headless?: boolean;
   dispose(): void;
   close(): void;
   isDisposed(): boolean;
@@ -768,6 +769,7 @@ export function nativeSessionHandle(
   value: unknown,
   artifactPath: string,
   artifactIdentity?: NativeArtifactIdentity,
+  headless = false,
 ): NativeSessionHandle {
   assertNativeSessionValue(value, artifactPath);
   const { setWakeHandler, wakeCount } = value;
@@ -782,6 +784,7 @@ export function nativeSessionHandle(
     if (!state.disposed) state.wakeHandler?.();
   };
   const createdHandle: NativeSessionHandle = {
+    headless,
     ...nativeOptionalSessionMethods(value, artifactPath, receiverGuard),
     ...nativeRequiredSessionMethods(value, artifactPath, receiverGuard, state, () =>
       recoverNativePixelSurfaceSession(handle),
@@ -880,7 +883,12 @@ export function asNativeBinding(
     ),
     create(this: unknown, options?: NativeSessionOptions): NativeSessionHandle {
       receiverGuard(this);
-      return nativeSessionHandle(create.call(null, options), artifactPath, artifactIdentity);
+      return nativeSessionHandle(
+        create.call(null, options),
+        artifactPath,
+        artifactIdentity,
+        options?.headless,
+      );
     },
     ...styleBundleValidator(candidate, artifactPath, receiverGuard, invalidNativeArtifact),
   };

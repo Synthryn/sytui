@@ -26,7 +26,16 @@ export interface PublicNativeSessionConfiguration {
 }
 
 export function publicNativeTerminalOwnership(injection: unknown): "host" | "native" {
-  return injection === undefined ? "host" : "native";
+  if (injection === undefined) return "host";
+  if (!isNativeSessionFactory(injection)) {
+    if (isHeadlessProvenance(injection)) {
+      throw invalidNativeSession(
+        "the injected native session is headless and cannot own physical terminal output",
+      );
+    }
+    if (isLoadedNativeSession(injection)) validateNativeSession(injection);
+  }
+  return "native";
 }
 
 /** Resolve one bounded native-session boundary for a public app. */
@@ -75,6 +84,11 @@ function validateNativeSession(value: unknown): asserts value is NativeSessionHa
   if (!isLoadedNativeSession(value)) {
     throw invalidNativeSession("the injected value is not a loaded native session");
   }
+  if (value.headless !== false) {
+    throw invalidNativeSession(
+      "the injected native session is headless and cannot own physical terminal output",
+    );
+  }
   if (
     typeof value.lastAppliedCommit !== "function" ||
     typeof value.peekOutputWithProvenance !== "function" ||
@@ -118,11 +132,20 @@ function isNativeSessionFactory(value: unknown): value is () => unknown {
   return typeof value === "function";
 }
 
+function isHeadlessProvenance(value: unknown): boolean {
+  if (value === null || typeof value !== "object") return false;
+  try {
+    return Reflect.get(value, "headless") === true;
+  } catch {
+    return false;
+  }
+}
+
 function invalidNativeSession(reason: string): SytuiAppError {
   return new SytuiAppError({
     code: "SYTUI_APP_INVALID_STATE",
     message: "native session injection was rejected",
-    remedy: "provide a live native session with framed output support",
+    remedy: "provide a live physical native session with framed output support",
     cause: reason,
   });
 }

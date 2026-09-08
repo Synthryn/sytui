@@ -228,6 +228,24 @@ describe("sytui public facade", () => {
     session.dispose();
   });
 
+  it("rejects a headless native session before assembling host subscriptions", () => {
+    const events: string[] = [];
+    const source = trackedSource(events);
+    const session = new FramedFakeNativeSession(true);
+    registerLoadedNativeSession(session);
+    const base = appOptions(new TestInput(), new TestOutput());
+
+    expect(() =>
+      createApp({
+        ...base,
+        source,
+        advanced: { ...base.advanced, nativeSession: session },
+      }),
+    ).toThrow("native session injection was rejected");
+    expect(events).toEqual([]);
+    session.dispose();
+  });
+
   it("disposes a factory-created native session exactly once", async () => {
     const session = new FramedFakeNativeSession();
     registerLoadedNativeSession(session);

@@ -73,6 +73,7 @@ function requireNativeOutputWatermark(
 }
 
 class FakeNativeSession implements NativeSessionHandle {
+  readonly headless: boolean;
   readonly commits: Uint8Array[] = [];
   readonly contexts: NativeCommitContext[] = [];
   readonly fedInput: Uint8Array[] = [];
@@ -97,6 +98,10 @@ class FakeNativeSession implements NativeSessionHandle {
   #failedCommitTransaction: string | null = null;
   #failedCommitRequiresRecovery = false;
   #disposeCalls = 0;
+
+  constructor(headless = false) {
+    this.headless = headless;
+  }
 
   dispose(): void {
     this.#disposeCalls += 1;

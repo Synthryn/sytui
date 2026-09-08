@@ -11,8 +11,18 @@ describe("public native session injection", () => {
     const injection = resolvePublicNativeSession(session);
 
     expect(injection.sessionOwnership).toBe("caller");
+    expect(injection.terminalOwnership).toBe("native");
     expect(injection.sessionFactory()).toBe(session);
     expect(session.isDisposed()).toBe(false);
+  });
+
+  it("rejects a headless session before it can claim physical output", () => {
+    const session = new FramedFakeNativeSession(true);
+    registerLoadedNativeSession(session);
+
+    expect(() => resolvePublicNativeSession(session)).toThrow(
+      "native session injection was rejected",
+    );
   });
 
   it("creates and owns at most one factory session", () => {

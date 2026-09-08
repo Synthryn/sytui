@@ -168,6 +168,7 @@ export function loadedNativeSession(
     // Keep only declarations here so the class does not carry a second,
     // shadowed implementation of every session operation.
     declare readonly artifactIdentity: NativeArtifactIdentity | undefined;
+    declare readonly headless: boolean;
     declare readonly dispose: NativeSessionHandle["dispose"];
     declare readonly close: NativeSessionHandle["close"];
     declare readonly isDisposed: NativeSessionHandle["isDisposed"];
@@ -194,6 +195,7 @@ export function loadedNativeSession(
         new nativeSessionConstructor(),
         artifactPath,
         artifactIdentity,
+        false,
       );
       const receiverGuard: NativeSessionReceiverGuard = (receiver: unknown): void => {
         if (receiver !== this) {
@@ -220,6 +222,15 @@ export function loadedNativeSession(
         get(this: unknown): NativeArtifactIdentity | undefined {
           receiverGuard(this);
           return artifactIdentity;
+        },
+        set: undefined,
+      });
+      defineProperty(this, "headless", {
+        configurable: false,
+        enumerable: false,
+        get(this: unknown): boolean {
+          receiverGuard(this);
+          return false;
         },
         set: undefined,
       });
