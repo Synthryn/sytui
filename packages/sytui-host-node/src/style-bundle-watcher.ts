@@ -398,7 +398,7 @@ class StyleBundleWatcherImpl<Value> implements StyleBundleWatcher<Value> {
     try {
       await publication.rollback();
     } catch (rollbackCause: unknown) {
-      this.#recordIfCurrent(
+      this.#recordDiagnostic(
         generation,
         reloadPhase,
         new AggregateError([cause, rollbackCause], "style bundle publication rollback failed"),
