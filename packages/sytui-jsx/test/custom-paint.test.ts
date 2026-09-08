@@ -137,6 +137,86 @@ describe("JSX CustomPaint projection", () => {
     );
   });
 
+  it("keeps structural clones current while retaining prior rendered snapshots", () => {
+    const firstNode = node({ id: "charts.clone" });
+    const firstReference = createCustomPaintReference(firstNode);
+    const reconciler = new HostIdentityReconciler();
+    reconciler.reconcile(rootWith(CustomPaint({ reference: firstReference }, "paint")));
+
+    const secondNode = node({
+      id: "charts.clone",
+      clip: { x: 0, y: 0, width: 2, height: 2 },
+      damage: { x: 0, y: 0, width: 2, height: 2 },
+    });
+    const secondElement = jsx(CustomPaint, { node: secondNode }, "paint");
+    const structuralClone = structuredClone(firstReference);
+
+    expect(customPaintValueForReference(structuralClone)?.damage).toEqual(secondNode.damage);
+    const second = reconciler.reconcile(rootWith(secondElement));
+
+    expect(requiredPaintOperation(second.batch.operations).value?.damage).toEqual(
+      secondNode.damage,
+    );
+  });
+
+  it("does not let a cloned stale release remove a replacement", () => {
+    const firstReference = createCustomPaintReference(node({ id: "charts.release" }));
+    const staleClone = structuredClone(firstReference);
+    const reconciler = new HostIdentityReconciler();
+    reconciler.reconcile(rootWith(CustomPaint({ reference: firstReference }, "paint")));
+
+    const secondNode = node({
+      id: "charts.release",
+      clip: { x: 0, y: 0, width: 2, height: 2 },
+      damage: { x: 0, y: 0, width: 2, height: 2 },
+    });
+    const secondElement = jsx(CustomPaint, { node: secondNode }, "paint");
+
+    expect(releaseCustomPaintReference(staleClone)).toBe(false);
+    expect(releaseCustomPaintReference(firstReference)).toBe(true);
+    expect(customPaintValueForReference({ id: "charts.release", revision: "0.1" })).not.toBeNull();
+    const second = reconciler.reconcile(rootWith(secondElement));
+
+    expect(requiredPaintOperation(second.batch.operations).value?.damage).toEqual(
+      secondNode.damage,
+    );
+  });
+
+  it("updates every owner from the same stable custom-paint identity", () => {
+    const reconciler = new HostIdentityReconciler();
+    const firstNode = node({ id: "charts.shared" });
+    reconciler.reconcile(
+      rootWith(
+        View({
+          children: [
+            jsx(CustomPaint, { node: firstNode }, "first"),
+            jsx(CustomPaint, { node: firstNode }, "second"),
+          ],
+        }),
+      ),
+    );
+
+    const secondNode = node({
+      id: "charts.shared",
+      clip: { x: 0, y: 0, width: 2, height: 2 },
+      damage: { x: 0, y: 0, width: 2, height: 2 },
+    });
+    const second = reconciler.reconcile(
+      rootWith(
+        View({
+          children: [
+            jsx(CustomPaint, { node: secondNode }, "first"),
+            jsx(CustomPaint, { node: secondNode }, "second"),
+          ],
+        }),
+      ),
+    );
+
+    expect(second.batch.operations.filter(({ kind }) => kind === "set-custom-paint")).toHaveLength(
+      2,
+    );
+  });
+
   it("projects path geometry, clipping, damage, semantics, and fallback fields", () => {
     const commands = [
       { kind: "move-to" as const, point: { x: 0, y: 1 } },
@@ -202,7 +282,8 @@ describe("JSX CustomPaint projection", () => {
       ),
     ).toThrow(/collides/u);
     const stale = createCustomPaintReference(node({ id: "charts.stale" }));
-    expect(releaseCustomPaintReference(structuredClone(stale))).toBe(true);
+    expect(releaseCustomPaintReference(structuredClone(stale))).toBe(false);
+    expect(releaseCustomPaintReference(stale)).toBe(true);
     expect(customPaintValueForReference(stale)).toBeNull();
     expect(() => CustomPaint({ reference: structuredClone(stale) })).toThrow(/stale|retained/u);
   });

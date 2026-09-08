@@ -29,7 +29,6 @@ export const MAX_CUSTOM_PAINT_REFERENCES = 4_096;
 interface RetainedCustomPaintValue {
   readonly value: SliceCustomPaintNodeValue;
   released: boolean;
-  owners: number;
 }
 
 let referenceValues = new Map<string, RetainedCustomPaintValue>();
@@ -42,7 +41,7 @@ export function customPaintReference(node: CustomPaintNode): {
   readonly revision: string;
 } {
   const value = snapshotCustomPaintNode(node);
-  return retainReferenceValue(value, true);
+  return retainReferenceValue(value);
 }
 
 /** Create a serializable reference from an already snapshotted value. */
@@ -62,12 +61,7 @@ function retainReferenceValue(
   const key = referenceKey(reference);
   const previous = referenceValues.get(key);
   if (previous !== undefined) {
-    // A rendered owner makes a changed same-key snapshot a lifecycle update;
-    // otherwise two unowned values still constitute an identity collision.
-    if (
-      !sameCustomPaintValue(previous.value, value) &&
-      (!allowReplacement || previous.released || previous.owners === 0)
-    ) {
+    if (!sameCustomPaintValue(previous.value, value) && !allowReplacement) {
       throw new TypeError("custom paint reference identity collides with another node");
     }
   } else if (referenceValues.size >= MAX_CUSTOM_PAINT_REFERENCES) {
@@ -78,7 +72,6 @@ function retainReferenceValue(
   const entry: RetainedCustomPaintValue = {
     value,
     released: false,
-    owners: 0,
   };
   referenceValues.set(key, entry);
   referenceEntries.set(reference, entry);
@@ -98,14 +91,13 @@ export function customPaintValueFor(element: UIElement): SliceCustomPaintNodeVal
   const entry = referenceEntries.get(reference) ?? referenceValues.get(referenceKey(reference));
   if (entry === undefined || entry.released) return null;
   nodeValues.set(element, entry);
-  entry.owners += 1;
   return entry.value;
 }
 
 /** Return a retained node for a structurally matching serializable reference. */
 export function customPaintValueForReference(reference: object): SliceCustomPaintNodeValue | null {
   const key = referenceKey(reference);
-  const entry = referenceEntries.get(reference) ?? referenceValues.get(key);
+  const entry = referenceValues.get(key);
   return entry === undefined || entry.released ? null : entry.value;
 }
 
@@ -120,8 +112,6 @@ export function customPaintReferenceFor(
   }
   referenceKey(source);
   const reference = Object.freeze({ id: source.id, revision: source.revision });
-  const retained = nodeValues.get(element);
-  if (retained !== undefined && !retained.released) referenceEntries.set(reference, retained);
   return reference;
 }
 
@@ -195,7 +185,7 @@ export function appendCustomPaintMutation(
 export function releaseCustomPaintReference(reference: object): boolean {
   const key = referenceKey(reference);
   const exact = referenceEntries.get(reference);
-  const entry = exact ?? referenceValues.get(key);
+  const entry = exact;
   if (entry === undefined) return false;
   entry.released = true;
   if (referenceValues.get(key) === entry) referenceValues.delete(key);
