@@ -26,7 +26,11 @@ describe("Tailwind compatibility corpus", () => {
 
     const executable = [...corpus.entries, ...corpus.namespaces, ...corpus.variants];
     expect(new Set(executable.map((probe) => probe.id)).size).toBe(executable.length);
-    expect(executable.every((probe) => !/[<>*]/u.test(probe.token))).toBe(true);
+    expect(
+      executable
+        .filter((probe) => probe.kind !== "variant")
+        .every((probe) => !/[<>*]/u.test(probe.token)),
+    ).toBe(true);
     expect(
       executable
         .filter((probe) => probe.kind === "entry")

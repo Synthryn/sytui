@@ -276,7 +276,8 @@ function materializeNamespaceToken(namespace: string, kind: string | undefined):
 }
 
 function materializeVariantToken(value: string): string {
-  const prefix = materializeTailwindCompatibilityToken(value.replace(/:$/u, ""));
+  const raw = value.replace(/:$/u, "");
+  const prefix = raw === "*" || raw === "**" ? raw : materializeTailwindCompatibilityToken(raw);
   return `${prefix}:bg-red-500`;
 }
 
