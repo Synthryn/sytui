@@ -6,7 +6,12 @@ import {
   createTailwindCompatibilityCorpus,
   runTailwindCompatibilityCorpus,
   type TailwindCompatibilityCorpus,
+  type TailwindCompatibilitySemanticMode,
 } from "../src/index.ts";
+import {
+  colorWitnessFor,
+  TAILWIND_COLOR_WITNESSES,
+} from "../src/tailwind-compatibility-color-fixture.ts";
 import { oracleForSuccess } from "../src/tailwind-compatibility-oracles.ts";
 
 describe("Tailwind compatibility corpus", () => {
@@ -126,6 +131,21 @@ describe("Tailwind compatibility corpus", () => {
     expect(JSON.stringify(repeated.unresolvedMaterializationGroups)).toBe(
       JSON.stringify(report.unresolvedMaterializationGroups),
     );
+    expect(JSON.stringify(repeated)).toBe(JSON.stringify(report));
+    expect(report.mismatchGroups.every(hasBoundedUniqueFollowUp)).toBe(true);
+    expect(report.invalidMaterializationGroups.every(hasBoundedUniqueFollowUp)).toBe(true);
+    expect(report.unresolvedMaterializationGroups.every(hasBoundedUniqueFollowUp)).toBe(true);
+    expect(
+      new Set([
+        ...report.mismatchGroups.map((group) => group.followUp),
+        ...report.invalidMaterializationGroups.map((group) => group.followUp),
+        ...report.unresolvedMaterializationGroups.map((group) => group.followUp),
+      ]).size,
+    ).toBe(
+      report.mismatchGroups.length +
+        report.invalidMaterializationGroups.length +
+        report.unresolvedMaterializationGroups.length,
+    );
 
     const probes = new Map(
       [
@@ -136,6 +156,14 @@ describe("Tailwind compatibility corpus", () => {
       ].map((probe) => [probe.id, probe]),
     );
     expect(report.observations.every((observation) => probes.has(observation.id))).toBe(true);
+    const colorObservations = report.observations.filter(isColorObservation);
+    expect(TAILWIND_COLOR_WITNESSES).toHaveLength(100);
+    expect(colorObservations).toHaveLength(612);
+    expect(colorObservations.every((observation) => observation.passed)).toBe(true);
+    const exactColorObservations = colorObservations.filter(isExactColorObservation);
+    expect(exactColorObservations).toHaveLength(600);
+    expect(exactColorObservations.every((observation) => observation.passed)).toBe(true);
+    expect(exactColorObservations.every(hasExactColorWitness)).toBe(true);
     const diagnostics = report.observations.filter(
       (observation) => observation.observed === "diagnostic",
     );
@@ -201,6 +229,18 @@ describe("Tailwind compatibility corpus", () => {
     const layoutFallbackObservations = observationsFor(report, layoutFallback);
     expect(layoutFallbackObservations.every((observation) => observation.passed)).toBe(true);
     expect(layoutFallbackObservations[0]?.oracle.witness).toBe("layout-approximation:width");
+
+    const roundedOne = findProbe(report.corpus, "rounded-1");
+    expect(observationsFor(report, roundedOne)[0]).toEqual(
+      expect.objectContaining({
+        profile: "cell",
+        expected: "cell-fallback",
+        observed: "fallback",
+        passed: true,
+      }),
+    );
+    expect(observationsFor(report, roundedOne)[0]?.oracle.expectedValue).toBe("1");
+    expect(observationsFor(report, roundedOne)[0]?.oracle.observedValue).toBe("1");
 
     const unsupported = findProbe(report.corpus, "ease-linear");
     const unsupportedObservations = observationsFor(report, unsupported);
@@ -271,10 +311,143 @@ describe("Tailwind compatibility corpus", () => {
         .observed,
     ).toBe(false);
   });
+
+  it("rejects color role, channel, palette, default, and utility-token mutations", () => {
+    const corpus = createCorpus();
+    const color = findProbe(corpus, "bg-red-500");
+    const richValue = compileValue(inputFor("rich", color));
+    const cellValue = compileValue(inputFor("cell", color));
+    expect(colorWitnessFor(color.token, color.property)?.property).toBe("background-color");
+
+    const wrongRole = { ...color, property: "color" };
+    expect(oracleForSuccess(wrongRole, "rich", "cell", richValue, inputFor).observed).toBe(false);
+
+    const wrongTruecolor = {
+      ...richValue,
+      ir: {
+        ...richValue.ir,
+        paint: { ...richValue.ir.paint, background: "truecolor:fa2c36" },
+      },
+    };
+    expect(oracleForSuccess(color, "rich", "cell", wrongTruecolor, inputFor).observed).toBe(false);
+
+    const wrongRichPaint = {
+      ...richValue,
+      richPaint: { ...richValue.richPaint, background: "truecolor:fa2c36" },
+    };
+    expect(oracleForSuccess(color, "rich", "cell", wrongRichPaint, inputFor).observed).toBe(false);
+
+    const wrongAnsi256 = {
+      ...cellValue,
+      ir: {
+        ...cellValue.ir,
+        paint: { ...cellValue.ir.paint, background: "ansi256:196" },
+      },
+    };
+    expect(oracleForSuccess(color, "cell", "cell", wrongAnsi256, inputFor).observed).toBe(false);
+
+    const alternateQuantizer = {
+      ...cellValue,
+      ir: {
+        ...cellValue.ir,
+        paint: { ...cellValue.ir.paint, background: "ansi256:198" },
+      },
+    };
+    expect(oracleForSuccess(color, "cell", "cell", alternateQuantizer, inputFor).observed).toBe(
+      false,
+    );
+
+    const defaultColor = {
+      ...richValue,
+      ir: { ...richValue.ir, paint: { ...richValue.ir.paint, background: "default" } },
+    };
+    expect(oracleForSuccess(color, "rich", "cell", defaultColor, inputFor).observed).toBe(false);
+
+    const mutatedToken = { ...color, token: "bg-red-600" };
+    expect(oracleForSuccess(mutatedToken, "rich", "cell", richValue, inputFor).observed).toBe(
+      false,
+    );
+  });
+
+  it("fails closed for unknown and null cell properties", () => {
+    const corpus = createCorpus();
+    const color = findProbe(corpus, "bg-red-500");
+    const value = compileValue(inputFor("cell", color));
+    expect(
+      oracleForSuccess({ ...color, property: null }, "cell", "cell", value, inputFor).observed,
+    ).toBe(false);
+    expect(
+      oracleForSuccess(
+        { ...color, property: "unknown-cell-property" },
+        "cell",
+        "cell",
+        value,
+        inputFor,
+      ).observed,
+    ).toBe(false);
+  });
+
+  it("keeps hover state and mouse controls independently observable", () => {
+    const corpus = createCorpus();
+    const hover = requiredVariant(corpus, "hover");
+    const inactive = semanticInputFor("rich", hover, false, "inactive");
+    const stateOnly = semanticInputFor("rich", hover, true, "state-only");
+    const mouseOnly = semanticInputFor("rich", hover, true, "mouse-only");
+    const active = semanticInputFor("rich", hover, true, "active");
+
+    expect(inactive).toMatchObject({
+      capabilities: { mouse: false },
+      state: undefined,
+    });
+    expect(stateOnly).toMatchObject({
+      capabilities: { mouse: false },
+      state: { hover: true },
+    });
+    expect(mouseOnly).toMatchObject({
+      capabilities: { mouse: true },
+      state: undefined,
+    });
+    expect(active).toMatchObject({
+      capabilities: { mouse: true },
+      state: { hover: true },
+    });
+
+    const activeValue = compileValue(active);
+    const oracle = oracleForSuccess(hover, "rich", "semantic", activeValue, semanticInputFor);
+    expect(oracle.kind).toBe("semantic");
+    expect([
+      "semantic:hover-state-and-mouse",
+      "semantic-state-without-mouse-active",
+      "semantic-mouse-without-state-active",
+    ]).toContain(oracle.witness);
+  });
 });
 
 function createCorpus(): TailwindCompatibilityCorpus {
   return createTailwindCompatibilityCorpus(manifest);
+}
+
+type CompatibilityObservation = ReturnType<
+  typeof runTailwindCompatibilityCorpus
+>["observations"][number];
+
+function isExactColorObservation(observation: CompatibilityObservation): boolean {
+  return observation.expected !== "diagnostic";
+}
+
+function isColorObservation(observation: CompatibilityObservation): boolean {
+  return ["color", "background-color", "border-color"].includes(observation.property ?? "");
+}
+
+function hasExactColorWitness(observation: CompatibilityObservation): boolean {
+  return (
+    observation.oracle.expectedValue !== null &&
+    observation.oracle.expectedValue === observation.oracle.observedValue
+  );
+}
+
+function hasBoundedUniqueFollowUp(group: { readonly followUp: string }): boolean {
+  return group.followUp.length > 0 && group.followUp.length <= 128;
 }
 
 function inputFor(
@@ -294,18 +467,19 @@ function semanticInputFor(
   profile: "cell" | "rich",
   probe: ReturnType<typeof findProbe>,
   active = true,
+  mode: TailwindCompatibilitySemanticMode = active ? "active" : "inactive",
 ): StyleCompileInput {
   const state =
-    active && probe.namespace === "hover"
+    (mode === "active" || mode === "state-only") && probe.namespace === "hover"
       ? { hover: true }
-      : active && probe.namespace === "focus"
+      : (mode === "active" || mode === "state-only") && probe.namespace === "focus"
         ? { focus: true }
         : undefined;
   return {
     utilities: probe.token,
     capabilities: {
       colorDepth: profile === "cell" ? "ansi256" : "truecolor",
-      mouse: true,
+      mouse: mode === "active" || mode === "mouse-only",
       reducedMotion: false,
     },
     environment: {

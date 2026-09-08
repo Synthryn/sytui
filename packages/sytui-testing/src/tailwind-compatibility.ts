@@ -44,6 +44,8 @@ export type TailwindCompatibilityFailureKind =
 
 export type TailwindCompatibilityProfile = "cell" | "rich";
 
+export type TailwindCompatibilitySemanticMode = "inactive" | "state-only" | "mouse-only" | "active";
+
 export type TailwindCompatibilityPaddingEdge =
   | "top"
   | "right"
@@ -709,9 +711,10 @@ function styleInputFor(
   profile: TailwindCompatibilityProfile,
   probe: TailwindCompatibilityProbe,
   semanticActive = true,
+  semanticMode: TailwindCompatibilitySemanticMode = semanticActive ? "active" : "inactive",
 ): StyleCompileInput {
   const colorDepth = profile === "cell" ? "ansi256" : "truecolor";
-  const semantic = semanticContextFor(probe, semanticActive);
+  const semantic = semanticContextFor(probe, semanticActive, semanticMode);
   const input: StyleCompileInput = {
     utilities: probe.token,
     capabilities: {
@@ -735,7 +738,10 @@ function styleInputFor(
       mouse: semantic.mouse,
       reducedMotion: semantic.reducedMotion,
     },
-    state: semanticActive ? semanticStateFor(probe) : undefined,
+    state:
+      semanticMode === "active" || semanticMode === "state-only"
+        ? semanticStateFor(probe)
+        : undefined,
     environment: {
       ...input.environment,
       direction: "ltr",
@@ -750,6 +756,7 @@ function styleInputFor(
 function semanticContextFor(
   probe: TailwindCompatibilityProbe,
   active: boolean,
+  mode: TailwindCompatibilitySemanticMode,
 ): Readonly<{
   readonly mouse: boolean;
   readonly reducedMotion: boolean;
@@ -760,11 +767,12 @@ function semanticContextFor(
   const responsive = probe.property === "viewport-width";
   const container = probe.property === "container-width";
   const motionReduce = namespace === "motion-reduce";
+  const semanticActive = mode !== "inactive" && active;
   return {
-    mouse: active && namespace === "hover",
-    reducedMotion: motionReduce ? active : !active && namespace === "motion-safe",
-    viewportWidth: responsive ? (active ? 2_000 : 1) : 1_280,
-    containerWidth: container ? (active ? 2_000 : 1) : 1_280,
+    mouse: namespace === "hover" && semanticActive && (mode === "active" || mode === "mouse-only"),
+    reducedMotion: motionReduce ? semanticActive : !semanticActive && namespace === "motion-safe",
+    viewportWidth: responsive ? (semanticActive ? 2_000 : 1) : 1_280,
+    containerWidth: container ? (semanticActive ? 2_000 : 1) : 1_280,
   };
 }
 

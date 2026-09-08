@@ -389,6 +389,7 @@ export type {
   TailwindCompatibilityReport,
   TailwindCompatibilityRoute,
   TailwindCompatibilityRouteRecord,
+  TailwindCompatibilitySemanticMode,
 } from "./tailwind-compatibility.ts";
 export {
   assertScreenFrame,

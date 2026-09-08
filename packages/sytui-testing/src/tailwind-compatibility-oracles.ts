@@ -1,11 +1,13 @@
 import { compileStyle, type StyleCompileInput } from "@sytui/core";
 
+import { colorWitnessValue } from "./tailwind-compatibility-color-fixture.ts";
 import type {
   TailwindCompatibilityOracleEvidence,
   TailwindCompatibilityPaddingEdge,
   TailwindCompatibilityProbe,
   TailwindCompatibilityProfile,
   TailwindCompatibilityRoute,
+  TailwindCompatibilitySemanticMode,
 } from "./tailwind-compatibility.ts";
 
 type SuccessfulStyleCompilation = Extract<ReturnType<typeof compileStyle>, { readonly ok: true }>;
@@ -14,6 +16,7 @@ export type TailwindCompatibilityStyleInputFactory = (
   profile: TailwindCompatibilityProfile,
   probe: TailwindCompatibilityProbe,
   semanticActive?: boolean,
+  semanticMode?: TailwindCompatibilitySemanticMode,
 ) => StyleCompileInput;
 
 export function oracleForSuccess(
@@ -25,18 +28,38 @@ export function oracleForSuccess(
 ): TailwindCompatibilityOracleEvidence {
   if (expected === "diagnostic") return diagnosticOracle(probe, "unexpected-success", false);
   if (expected === "semantic") {
-    const inactive = compileStyle(styleInputFor(profile, probe, false));
+    const inactive = compileStyle(styleInputFor(profile, probe, false, "inactive"));
     if (!inactive.ok) return diagnosticOracle(probe, `inactive:${inactive.error.code}`, false);
-    const noOp = sameObservableOutput(value, inactive.value);
+    if (probe.namespace !== "hover") {
+      const noOp = sameObservableOutput(value, inactive.value);
+      return makeOracle({
+        kind: "semantic",
+        observed: !noOp,
+        property: probe.property,
+        noOp,
+        witness: noOp ? "semantic-activation-no-op" : `semantic:${probe.namespace ?? probe.token}`,
+      });
+    }
+    const stateOnly = compileStyle(styleInputFor(profile, probe, true, "state-only"));
+    const mouseOnly = compileStyle(styleInputFor(profile, probe, true, "mouse-only"));
+    if (!stateOnly.ok) return diagnosticOracle(probe, `state-only:${stateOnly.error.code}`, false);
+    if (!mouseOnly.ok) return diagnosticOracle(probe, `mouse-only:${mouseOnly.error.code}`, false);
+    const activeChanged = !sameObservableOutput(value, inactive.value);
+    const stateOnlyInactive = sameObservableOutput(stateOnly.value, inactive.value);
+    const mouseOnlyInactive = sameObservableOutput(mouseOnly.value, inactive.value);
+    const observed = activeChanged && stateOnlyInactive && mouseOnlyInactive;
     return makeOracle({
       kind: "semantic",
-      observed: !noOp,
+      observed,
       property: probe.property,
-      noOp,
-      witness: noOp ? "semantic-activation-no-op" : `semantic:${probe.namespace ?? probe.token}`,
+      noOp: !activeChanged,
+      witness: semanticWitness(activeChanged, stateOnlyInactive, mouseOnlyInactive),
     });
   }
-  const baseline = compileStyle({ ...styleInputFor(profile, probe, false), utilities: undefined });
+  const baseline = compileStyle({
+    ...styleInputFor(profile, probe, false, "inactive"),
+    utilities: undefined,
+  });
   const noOp = baseline.ok && sameObservableOutput(value, baseline.value);
   if (expected === "paintir") {
     const intent = hasRichPaintIntent(probe, value);
@@ -60,7 +83,7 @@ export function oracleForSuccess(
     });
   }
   if (expected === "cell-fallback") {
-    const exact = exactCellValue(probe, value);
+    const exact = exactCellValue(probe, profile, value);
     const approximation = value.layoutApproximations.some(
       (entry) => probe.property === null || entry.property === probe.property,
     );
@@ -82,7 +105,7 @@ export function oracleForSuccess(
             : "cell-fallback-missing",
     });
   }
-  const property = cellPropertyEvidence(probe, value, noOp);
+  const property = cellPropertyEvidence(probe, profile, value, noOp);
   return makeOracle({
     kind: "cell-ir",
     observed: property.observed,
@@ -135,11 +158,12 @@ function makeOracle(fields: OracleFields): TailwindCompatibilityOracleEvidence {
 
 function cellPropertyEvidence(
   probe: TailwindCompatibilityProbe,
+  profile: TailwindCompatibilityProfile,
   value: SuccessfulStyleCompilation["value"],
   noOp: boolean,
 ): CellValueEvidence {
   const accepted = value.utilities.includes(probe.token);
-  const evidence = exactCellValue(probe, value);
+  const evidence = exactCellValue(probe, profile, value);
   const observed = accepted && evidence.observed;
   if (!accepted) return { ...evidence, observed: false, witness: "utility-not-retained" };
   if (!evidence.observed) return evidence;
@@ -162,14 +186,19 @@ interface CellValueEvidence {
 
 function exactCellValue(
   probe: TailwindCompatibilityProbe,
+  profile: TailwindCompatibilityProfile,
   value: SuccessfulStyleCompilation["value"],
 ): CellValueEvidence {
-  const expected = expectedCellValue(probe);
+  const expected = expectedCellValue(probe, profile);
   const observedValue = actualCellValue(probe.property, value);
+  const richObservedValue = colorProperty(probe.property)
+    ? actualRichPaintColor(probe.property, value)
+    : observedValue;
   const visible = probe.property === null || visibleCellProperty(probe.property, value);
   const observed =
     visible &&
     (expected.expectedValue === null || expected.expectedValue === observedValue) &&
+    (expected.expectedValue === null || expected.expectedValue === richObservedValue) &&
     expected.valid;
   return {
     observed,
@@ -180,18 +209,31 @@ function exactCellValue(
       ? `wrong-property:${probe.property ?? "none"}`
       : expected.expectedValue !== null && expected.expectedValue !== observedValue
         ? `wrong-value:${probe.property ?? "none"}`
-        : `cell-ir:${probe.property ?? "utility"}`,
+        : expected.expectedValue !== null && expected.expectedValue !== richObservedValue
+          ? `wrong-rich-value:${probe.property ?? "none"}`
+          : `cell-ir:${probe.property ?? "utility"}`,
   };
 }
 
-function expectedCellValue(probe: TailwindCompatibilityProbe): {
+function expectedCellValue(
+  probe: TailwindCompatibilityProbe,
+  profile: TailwindCompatibilityProfile,
+): {
   readonly valid: boolean;
   readonly edge: TailwindCompatibilityPaddingEdge | null;
   readonly expectedValue: string | null;
 } {
   const property = probe.property;
-  if (property === null) return { valid: true, edge: null, expectedValue: null };
+  if (property === null) return { valid: false, edge: null, expectedValue: null };
   const body = probe.token.split(":").at(-1) ?? probe.token;
+  if (property === "background-color" || property === "border-color" || property === "color") {
+    const expectedValue = colorWitnessValue(probe.token, property, profile);
+    return {
+      valid: expectedValue !== null,
+      edge: null,
+      expectedValue,
+    };
+  }
   const lengthPrefixes: Readonly<Record<string, string>> = {
     width: "w-",
     height: "h-",
@@ -233,6 +275,7 @@ function expectedCellValue(probe: TailwindCompatibilityProbe): {
       rounded: 1,
       none: 0,
       sm: 1,
+      "1": 1,
       md: 2,
       lg: 3,
       xl: 4,
@@ -253,7 +296,18 @@ function expectedCellValue(probe: TailwindCompatibilityProbe): {
       ? { valid: value >= 0 && value <= 100, edge: null, expectedValue: String(value / 100) }
       : { valid: false, edge: null, expectedValue: null };
   }
-  return { valid: true, edge: null, expectedValue: null };
+  return { valid: false, edge: null, expectedValue: null };
+}
+
+function semanticWitness(
+  activeChanged: boolean,
+  stateOnlyInactive: boolean,
+  mouseOnlyInactive: boolean,
+): string {
+  if (!activeChanged) return "semantic-activation-no-op";
+  if (!stateOnlyInactive) return "semantic-state-without-mouse-active";
+  if (!mouseOnlyInactive) return "semantic-mouse-without-state-active";
+  return "semantic:hover-state-and-mouse";
 }
 
 function paddingExpectation(
@@ -368,6 +422,28 @@ function actualCellValue(
     default:
       return null;
   }
+}
+
+function actualRichPaintColor(
+  property: string | null,
+  value: SuccessfulStyleCompilation["value"],
+): string | null {
+  switch (property) {
+    case null:
+      return null;
+    case "background-color":
+      return value.richPaint.background;
+    case "border-color":
+      return value.richPaint.border;
+    case "color":
+      return value.richPaint.foreground;
+    default:
+      return null;
+  }
+}
+
+function colorProperty(property: string | null): boolean {
+  return property === "background-color" || property === "border-color" || property === "color";
 }
 
 function visibleCellProperty(
