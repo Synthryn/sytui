@@ -330,9 +330,9 @@ where
             }
             row.push(cell);
         }
-        // If the iterator did not provide an upper bound, stop at the hard
-        // limit rather than requesting (and retaining) cell 65.
-        if !exhausted && iterator.size_hint().1 != Some(0) {
+        // An unknown upper bound needs one probe to distinguish exactly the
+        // hard limit from an excess cell. The probe is never retained.
+        if !exhausted && !matches!(iterator.size_hint().1, Some(0)) && iterator.next().is_some() {
             return Err(GridPlacementError::limit(format!(
                 "grid named-area columns exceed maximum {MAX_GRID_PLACEMENT_TRACKS}"
             )));

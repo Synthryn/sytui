@@ -3,7 +3,7 @@
     reason = "Contract fixtures use immediate-failure setup assertions in actual tests."
 )]
 
-use std::error::Error;
+use std::{cell::Cell, error::Error};
 
 use sytui_engine::{
     GridAutoFlow, GridNamedAreas, GridPlacementErrorKind, GridPlacementItem, GridPlacementLimits,
@@ -213,7 +213,36 @@ fn named_areas_are_rectangular_and_empty_cells_are_allowed() -> Result<(), Box<d
 }
 
 #[test]
-fn named_area_rows_stop_before_consuming_the_first_excess_cell() {
+fn named_area_row_at_the_limit_is_accepted_for_unknown_size_iterators() {
+    struct CountingRow {
+        yielded: usize,
+        total: usize,
+    }
+
+    impl Iterator for CountingRow {
+        type Item = &'static str;
+
+        fn next(&mut self) -> Option<Self::Item> {
+            if self.yielded == self.total {
+                return None;
+            }
+            self.yielded += 1;
+            Some("cell")
+        }
+
+        fn size_hint(&self) -> (usize, Option<usize>) {
+            (0, None)
+        }
+    }
+
+    let mut row = CountingRow { yielded: 0, total: MAX_GRID_PLACEMENT_TRACKS };
+    let areas = GridNamedAreas::new([&mut row]).expect("exact-limit row");
+    assert_eq!(row.yielded, MAX_GRID_PLACEMENT_TRACKS);
+    assert_eq!(areas.rows()[0].len(), MAX_GRID_PLACEMENT_TRACKS);
+}
+
+#[test]
+fn named_area_rows_probe_one_excess_cell_without_retaining_it() {
     struct CountingRow {
         yielded: usize,
         total: usize,
@@ -238,7 +267,19 @@ fn named_area_rows_stop_before_consuming_the_first_excess_cell() {
     let mut row = CountingRow { yielded: 0, total: MAX_GRID_PLACEMENT_TRACKS + 1 };
     let error = GridNamedAreas::new([&mut row]).expect_err("excess cell");
     assert_eq!(error.kind(), GridPlacementErrorKind::LimitExceeded);
-    assert_eq!(row.yielded, MAX_GRID_PLACEMENT_TRACKS);
+    assert_eq!(row.yielded, MAX_GRID_PLACEMENT_TRACKS + 1);
+}
+
+#[test]
+fn named_area_row_probe_stays_bounded_for_infinite_unknown_size_iterators() {
+    let yielded = Cell::new(0);
+    let mut row = std::iter::from_fn(|| {
+        yielded.set(yielded.get() + 1);
+        Some("cell")
+    });
+    let error = GridNamedAreas::new([&mut row]).expect_err("infinite row");
+    assert_eq!(error.kind(), GridPlacementErrorKind::LimitExceeded);
+    assert_eq!(yielded.get(), MAX_GRID_PLACEMENT_TRACKS + 1);
 }
 
 #[test]
