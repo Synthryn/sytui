@@ -24,6 +24,12 @@ const specManifest = JSON.parse(
 const facadeManifest = JSON.parse(readFileSync(FACADE_MANIFEST, "utf8"));
 const hostManifest = JSON.parse(readFileSync(HOST_MANIFEST, "utf8"));
 const nativeArtifactManifest = JSON.parse(readFileSync(NATIVE_ARTIFACT_MANIFEST, "utf8"));
+const resolvesGettingStartedTarget = (siteRoot, target, crossTicketTargets) =>
+  [
+    existsSync(join(siteRoot, target)),
+    existsSync(join(REPOSITORY_ROOT, "docs/site", target)),
+    crossTicketTargets.has(target),
+  ].some(Boolean);
 
 test("keeps public documentation aligned with the facade contracts", () => {
   const readme = readDoc("README.md");
@@ -529,8 +535,8 @@ test("keeps the getting-started tutorial linked and compile-checked", () => {
     "styling.md",
     "testing.md",
   ].map((name) => readFileSync(join(siteRoot, name), "utf8"));
-  const index = pages[0];
-  assert.ok(index);
+  const [landingPage, ...secondaryPages] = pages;
+  assert.ok(landingPage);
   for (const heading of [
     "## Requirements",
     "## Install from this checkout",
@@ -541,25 +547,23 @@ test("keeps the getting-started tutorial linked and compile-checked", () => {
     "styling.md",
     "testing.md",
   ]) {
-    assert.equal(index.includes(heading), true, `missing getting-started entry: ${heading}`);
+    assert.equal(landingPage.includes(heading), true, `missing getting-started entry: ${heading}`);
   }
   const crossTicketTargets = new Set(["../reference/stability.md"]);
-  for (const [index, page] of pages.entries()) {
+  for (const page of pages) {
     assert.doesNotMatch(page, /from\s+["']@sytui\/(?!testing["'])/u);
-    if (index > 0) {
-      assert.doesNotMatch(page, /support status|stability and release/iu);
-    }
     for (const match of page.matchAll(/\]\(([^)#]+)(?:#[^)]+)?\)/gu)) {
       const target = match[1];
       assert.ok(target);
       assert.equal(
-        existsSync(join(siteRoot, target)) ||
-          existsSync(join(REPOSITORY_ROOT, "docs/site", target)) ||
-          crossTicketTargets.has(target),
+        resolvesGettingStartedTarget(siteRoot, target, crossTicketTargets),
         true,
         `missing getting-started link target: ${target}`,
       );
     }
+  }
+  for (const page of secondaryPages) {
+    assert.doesNotMatch(page, /support status|stability and release/iu);
   }
 
   const result = spawnSync(
