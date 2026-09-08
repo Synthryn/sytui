@@ -1,5 +1,6 @@
 import {
   compileKeymap as compileCoreKeymap,
+  formatKeySignature as formatCoreKeySignature,
   formatKeySequence as formatCoreKeySequence,
   normalizeKeyStroke,
   parseKeySequence as parseCoreKeySequence,
@@ -57,14 +58,7 @@ export function formatKeySequence(
 
 /** Format a core wire signature without exposing its internal representation. */
 export function formatKeySignature(signature: string): string {
-  if (typeof signature !== "string" || signature.length === 0 || signature.length > 256) {
-    return "?";
-  }
-  const tokens = signature.split(">");
-  if (tokens.length === 0 || tokens.length > 8 || tokens.some((token) => token.length === 0)) {
-    return "?";
-  }
-  return tokens.map(formatKeyToken).join(" ");
+  return formatCoreKeySignature(signature);
 }
 
 /** Format one conflict for a help surface while preserving redacted IDs. */
@@ -450,31 +444,6 @@ function normalizedTimeout(value: number | undefined): number {
 function normalizedTransportTimeout(value: number | undefined): number {
   // The native parser rejects zero, while the application router permits it.
   return Math.max(1, normalizedTimeout(value));
-}
-
-function formatKeyToken(token: string): string {
-  const parts = token.split("+");
-  const key = parts.pop();
-  if (key === undefined || key.length === 0 || parts.length > 4) return "?";
-  const modifiers = parts.map((modifier) => {
-    switch (modifier) {
-      case "control":
-        return "Ctrl";
-      case "alt":
-        return "Alt";
-      case "shift":
-        return "Shift";
-      case "meta":
-        return "Meta";
-      default:
-        return "?";
-    }
-  });
-  if (modifiers.includes("?")) return "?";
-  return [
-    ...modifiers,
-    key.length === 1 ? key.toUpperCase() : `${key.charAt(0).toUpperCase()}${key.slice(1)}`,
-  ].join("+");
 }
 
 function formatPointerSignature(signature: string): string {
