@@ -26,7 +26,15 @@ import type { UIElement, UIPropValue } from "./types.ts";
 import type { SliceHandle, SliceMutation } from "./mutation-slice.ts";
 
 export const MAX_CUSTOM_PAINT_REFERENCES = 4_096;
-const referenceValues = new Map<string, SliceCustomPaintNodeValue>();
+interface RetainedCustomPaintValue {
+  readonly value: SliceCustomPaintNodeValue;
+  released: boolean;
+  owners: number;
+}
+
+let referenceValues = new Map<string, RetainedCustomPaintValue>();
+let referenceEntries = new WeakMap<object, RetainedCustomPaintValue>();
+let nodeValues = new WeakMap<UIElement, RetainedCustomPaintValue>();
 
 /** Return the complete, serializable identity carried by a custom PaintIR node. */
 export function customPaintReference(node: CustomPaintNode): {
@@ -34,7 +42,7 @@ export function customPaintReference(node: CustomPaintNode): {
   readonly revision: string;
 } {
   const value = snapshotCustomPaintNode(node);
-  return retainReferenceValue(value);
+  return retainReferenceValue(value, true);
 }
 
 /** Create a serializable reference from an already snapshotted value. */
@@ -43,28 +51,37 @@ export function customPaintReferenceForValue(value: SliceCustomPaintNodeValue): 
   readonly revision: string;
 } {
   encodeCustomPaintNode(value);
-  return retainReferenceValue(value);
+  return retainReferenceValue(value, true);
 }
 
-function retainReferenceValue(value: SliceCustomPaintNodeValue): {
-  readonly id: string;
-  readonly revision: string;
-} {
+function retainReferenceValue(
+  value: SliceCustomPaintNodeValue,
+  allowReplacement = false,
+): { readonly id: string; readonly revision: string } {
   const reference = Object.freeze({ id: value.id, revision: revisionText(value.revision) });
   const key = referenceKey(reference);
   const previous = referenceValues.get(key);
   if (previous !== undefined) {
-    if (!sameCustomPaintValue(previous, value)) {
+    // A rendered owner makes a changed same-key snapshot a lifecycle update;
+    // otherwise two unowned values still constitute an identity collision.
+    if (
+      !sameCustomPaintValue(previous.value, value) &&
+      (!allowReplacement || previous.released || previous.owners === 0)
+    ) {
       throw new TypeError("custom paint reference identity collides with another node");
     }
-    return reference;
-  }
-  if (referenceValues.size >= MAX_CUSTOM_PAINT_REFERENCES) {
+  } else if (referenceValues.size >= MAX_CUSTOM_PAINT_REFERENCES) {
     throw new RangeError(
       "custom paint reference registry is full; release stale references before registering more",
     );
   }
-  referenceValues.set(key, value);
+  const entry: RetainedCustomPaintValue = {
+    value,
+    released: false,
+    owners: 0,
+  };
+  referenceValues.set(key, entry);
+  referenceEntries.set(reference, entry);
   return reference;
 }
 
@@ -74,13 +91,22 @@ export const createCustomPaintReference = customPaintReference;
 /** Return the retained wire value associated with one JSX element. */
 export function customPaintValueFor(element: UIElement): SliceCustomPaintNodeValue | null {
   if (element.kind !== "custom-paint") return null;
+  const retained = nodeValues.get(element);
+  if (retained !== undefined) return retained.released ? null : retained.value;
   const reference = customPaintReferenceFor(element);
-  return reference === null ? null : customPaintValueForReference(reference);
+  if (reference === null) return null;
+  const entry = referenceEntries.get(reference) ?? referenceValues.get(referenceKey(reference));
+  if (entry === undefined || entry.released) return null;
+  nodeValues.set(element, entry);
+  entry.owners += 1;
+  return entry.value;
 }
 
 /** Return a retained node for a structurally matching serializable reference. */
 export function customPaintValueForReference(reference: object): SliceCustomPaintNodeValue | null {
-  return referenceValues.get(referenceKey(reference)) ?? null;
+  const key = referenceKey(reference);
+  const entry = referenceEntries.get(reference) ?? referenceValues.get(key);
+  return entry === undefined || entry.released ? null : entry.value;
 }
 
 /** Read the serializable reference from one JSX element without exposing its node. */
@@ -94,6 +120,8 @@ export function customPaintReferenceFor(
   }
   referenceKey(source);
   const reference = Object.freeze({ id: source.id, revision: source.revision });
+  const retained = nodeValues.get(element);
+  if (retained !== undefined && !retained.released) referenceEntries.set(reference, retained);
   return reference;
 }
 
@@ -103,7 +131,7 @@ export function customPaintValueForProjection(
 ): SliceCustomPaintNodeValue | null {
   if (element.kind !== "custom-paint") return null;
   const reference = customPaintReferenceFor(element);
-  const value = reference === null ? null : customPaintValueForReference(reference);
+  const value = customPaintValueFor(element);
   if (reference === null) {
     return null;
   }
@@ -165,12 +193,21 @@ export function appendCustomPaintMutation(
 
 /** Release one reference when its owning render lifecycle ends. */
 export function releaseCustomPaintReference(reference: object): boolean {
-  return referenceValues.delete(referenceKey(reference));
+  const key = referenceKey(reference);
+  const exact = referenceEntries.get(reference);
+  const entry = exact ?? referenceValues.get(key);
+  if (entry === undefined) return false;
+  entry.released = true;
+  if (referenceValues.get(key) === entry) referenceValues.delete(key);
+  if (exact !== undefined) referenceEntries.delete(reference);
+  return true;
 }
 
 /** Drop all references owned by one render lifecycle. */
 export function clearCustomPaintReferences(): void {
-  referenceValues.clear();
+  referenceValues = new Map();
+  referenceEntries = new WeakMap();
+  nodeValues = new WeakMap();
 }
 
 /** Validate and clone a core registry node into the tag-19 wire value. */

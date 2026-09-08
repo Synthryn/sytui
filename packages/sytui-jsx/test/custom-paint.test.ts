@@ -118,6 +118,25 @@ describe("JSX CustomPaint projection", () => {
     expect(hasPaintDamage(second.batch.operations, secondNode.damage.width)).toBe(true);
   });
 
+  it("updates a stable reference with the next immutable snapshot", () => {
+    const reconciler = new HostIdentityReconciler();
+    const first = reconciler.reconcile(
+      rootWith(jsx(CustomPaint, { node: node({ id: "charts.dynamic" }) }, "paint")),
+    );
+    const secondNode = node({
+      id: "charts.dynamic",
+      clip: { x: 0, y: 0, width: 2, height: 2 },
+      damage: { x: 0, y: 0, width: 2, height: 2 },
+    });
+
+    const second = reconciler.reconcile(rootWith(jsx(CustomPaint, { node: secondNode }, "paint")));
+
+    expect(second.handles.get("root/key:paint")).toEqual(first.handles.get("root/key:paint"));
+    expect(requiredPaintOperation(second.batch.operations).value?.damage).toEqual(
+      secondNode.damage,
+    );
+  });
+
   it("projects path geometry, clipping, damage, semantics, and fallback fields", () => {
     const commands = [
       { kind: "move-to" as const, point: { x: 0, y: 1 } },
