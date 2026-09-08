@@ -1,4 +1,4 @@
-import type { CssDeclaration, CssTypedDeclaration, CssValue } from "@sytui/spec";
+import type { CssValue } from "@sytui/spec";
 
 import {
   MAX_STYLE_SELECTOR_TOKENS,
@@ -73,14 +73,15 @@ export interface StyleCascadeDeclaration {
   readonly matchedArm?: number;
 }
 
+/** Declarations accepted at the parsed-CSS and authoring boundary. */
+interface StyleCascadeDeclarationInput extends StyleCascadeDeclaration {
+  readonly parsed?: unknown;
+}
+
 /** A matched rule. Matching is intentionally owned by the caller. */
 export interface StyleCascadeRule {
   readonly selector?: string;
-  readonly declarations: readonly (
-    | StyleCascadeDeclaration
-    | CssDeclaration
-    | CssTypedDeclaration
-  )[];
+  readonly declarations: readonly StyleCascadeDeclaration[];
   readonly origin?: StyleCascadeOrigin;
   readonly layer?: StyleCascadeLayer;
   readonly order?: number;
@@ -216,7 +217,7 @@ export function compareSpecificity(left: StyleSpecificity, right: StyleSpecifici
 
 /** Resolve already-matched declarations by origin, layer, specificity, and order. */
 export function cascadeStyleDeclarations(
-  declarations: readonly (StyleCascadeDeclaration | CssDeclaration | CssTypedDeclaration)[],
+  declarations: readonly StyleCascadeDeclaration[],
   options: StyleCascadeOptions = {},
 ): StyleCascadeResult {
   if (declarations.length > MAX_STYLE_CASCADE_DECLARATIONS) {
@@ -432,7 +433,7 @@ function metadataFor(property: string, options: StyleCascadeOptions): StyleCasca
 }
 
 function normalizeDeclaration(
-  declaration: StyleCascadeDeclaration | CssDeclaration | CssTypedDeclaration,
+  declaration: StyleCascadeDeclarationInput,
   index: number,
   options: StyleCascadeOptions,
 ): ResolvedStyleDeclaration {
@@ -441,7 +442,11 @@ function normalizeDeclaration(
   }
   const property = canonicalPropertyKey(declaration.property);
   if (property.length === 0) throw new TypeError("CSS declaration property must not be empty");
-  if ("parsed" in declaration) validateCssGeometryValue(property, declaration.parsed);
+  if ("parsed" in declaration) {
+    const parsed = declaration.parsed;
+    if (!isCssValue(parsed)) throw new TypeError("CSS parsed value is invalid");
+    validateCssGeometryValue(property, parsed);
+  }
   const raw = declarationValue(declaration);
   const important = declaration.important === true || hasImportantSuffix(raw);
   const value = immutableValue(important && typeof raw === "string" ? stripImportant(raw) : raw);
@@ -546,11 +551,10 @@ function isSpecificityTuple(
   );
 }
 
-function declarationValue(
-  declaration: StyleCascadeDeclaration | CssDeclaration | CssTypedDeclaration,
-): unknown {
+function declarationValue(declaration: StyleCascadeDeclarationInput): unknown {
   if ("parsed" in declaration) {
     const parsed = declaration.parsed;
+    if (!isCssValue(parsed)) throw new TypeError("CSS parsed value is invalid");
     const keyword = parsed.kind === "keyword" ? parsed.value.trim().toLowerCase() : "";
     if (
       keyword === "initial" ||
@@ -566,44 +570,36 @@ function declarationValue(
 }
 
 function declarationOrigin(
-  declaration: StyleCascadeDeclaration | CssDeclaration | CssTypedDeclaration,
+  declaration: StyleCascadeDeclarationInput,
 ): StyleCascadeOrigin | undefined {
   return "origin" in declaration ? declaration.origin : undefined;
 }
 
 function declarationLayer(
-  declaration: StyleCascadeDeclaration | CssDeclaration | CssTypedDeclaration,
+  declaration: StyleCascadeDeclarationInput,
 ): StyleCascadeLayer | undefined {
   return "layer" in declaration ? declaration.layer : undefined;
 }
 
-function declarationSelector(
-  declaration: StyleCascadeDeclaration | CssDeclaration | CssTypedDeclaration,
-): string | undefined {
+function declarationSelector(declaration: StyleCascadeDeclarationInput): string | undefined {
   return "selector" in declaration ? declaration.selector : undefined;
 }
 
 function declarationSpecificity(
-  declaration: StyleCascadeDeclaration | CssDeclaration | CssTypedDeclaration,
+  declaration: StyleCascadeDeclarationInput,
 ): StyleSpecificity | readonly [number, number, number] | undefined {
   return "specificity" in declaration ? declaration.specificity : undefined;
 }
 
-function declarationOrder(
-  declaration: StyleCascadeDeclaration | CssDeclaration | CssTypedDeclaration,
-): number | undefined {
+function declarationOrder(declaration: StyleCascadeDeclarationInput): number | undefined {
   return "order" in declaration ? declaration.order : undefined;
 }
 
-function declarationSourceOrder(
-  declaration: StyleCascadeDeclaration | CssDeclaration | CssTypedDeclaration,
-): number | undefined {
+function declarationSourceOrder(declaration: StyleCascadeDeclarationInput): number | undefined {
   return "sourceOrder" in declaration ? declaration.sourceOrder : undefined;
 }
 
-function declarationMatchedArm(
-  declaration: StyleCascadeDeclaration | CssDeclaration | CssTypedDeclaration,
-): number | undefined {
+function declarationMatchedArm(declaration: StyleCascadeDeclarationInput): number | undefined {
   return "matchedArm" in declaration ? declaration.matchedArm : undefined;
 }
 
@@ -691,4 +687,21 @@ function hasImportantSuffix(value: unknown): boolean {
 
 function stripImportant(value: string): string {
   return value.replace(/\s*!important\s*$/iu, "").trim();
+}
+
+const CSS_VALUE_KINDS = new Set(
+  "keyword string number percentage length angle dimension color url var calc min max clamp function list group operator raw".split(
+    " ",
+  ),
+);
+
+function isCssValue(value: unknown): value is CssValue {
+  if (value === null || typeof value !== "object") return false;
+  const kind = ownValue(value, "kind");
+  const raw = ownValue(value, "raw");
+  return typeof kind === "string" && CSS_VALUE_KINDS.has(kind) && typeof raw === "string";
+}
+
+function ownValue(value: object, key: string): unknown {
+  return Object.getOwnPropertyDescriptor(value, key)?.value;
 }

@@ -1,9 +1,7 @@
 import {
   parseCssStylesheet,
-  type CssDeclaration,
   type CssStyleRule,
   type CssStylesheet,
-  type CssTypedDeclaration,
   type LengthValue,
 } from "@sytui/spec";
 
@@ -30,7 +28,7 @@ import {
 } from "./style-cascade-variables.ts";
 import { applyArbitraryUtility, validateArbitraryUtility } from "./style-utility-arbitrary.ts";
 import { cloneLength, invalid, validateAuthorStyle, validateBound } from "./style-validation.ts";
-import type { AuthorStyle, StyleCompileInput } from "./style.ts";
+import type { AuthorStyle } from "./style.ts";
 import type { MutableStyle } from "./style-utilities.ts";
 
 export interface StyleConditionEvidence {
@@ -48,11 +46,7 @@ export interface MatchedStylesheetRuleInput {
   readonly selector?: string;
   /** An expanded selector is required when the source rule used nesting. */
   readonly expandedSelector?: string;
-  readonly declarations?: readonly (
-    | StyleCascadeDeclaration
-    | CssDeclaration
-    | CssTypedDeclaration
-  )[];
+  readonly declarations?: readonly StyleCascadeDeclaration[];
   readonly matchedArm?: number;
   readonly order?: number;
   readonly sourceOrder?: number;
@@ -77,6 +71,18 @@ export interface StyleCascadeIntegrationInput {
   readonly inlineDeclarations?: string;
   readonly style?: AuthorStyle;
   readonly parent?: StyleCascadeParent;
+}
+
+/** CSS fields consumed when the style compiler applies the cascade. */
+export interface StyleCascadeCompileInput {
+  readonly stylesheet?: StylesheetSource;
+  readonly matchedStylesheetRules?: readonly MatchedStylesheetRuleInput[];
+  readonly stylesheetRules?: readonly MatchedStylesheetRuleInput[];
+  readonly matchedRules?: readonly MatchedStylesheetRuleInput[];
+  readonly conditionEvidence?: readonly StyleConditionEvidence[];
+  readonly inlineCss?: string;
+  readonly inlineDeclarations?: string;
+  readonly style?: AuthorStyle;
 }
 
 export const STYLE_SHEET_ORIGIN: StyleCascadeOrigin = "inline";
@@ -166,7 +172,7 @@ export function applyStyleCascadeIntegration(
 
 export function applyStyleCompileCascade(
   target: MutableStyle,
-  input: StyleCompileInput,
+  input: StyleCascadeCompileInput,
 ): StyleCascadeResult {
   return applyStyleCascadeIntegration(target, {
     stylesheet: input.stylesheet,
@@ -233,11 +239,7 @@ function matchedStylesheetDeclarations(
 interface NormalizedMatchedRule {
   readonly selector: string;
   readonly matchedArm: number | undefined;
-  readonly declarations: readonly (
-    | StyleCascadeDeclaration
-    | CssDeclaration
-    | CssTypedDeclaration
-  )[];
+  readonly declarations: readonly StyleCascadeDeclaration[];
   readonly conditions: readonly StyleConditionRequirement[];
   readonly origin: StyleCascadeOrigin;
   readonly layer: StyleCascadeLayer;
@@ -421,9 +423,7 @@ function inlineCssDeclarations(
   return result.value.map(canonicalizeDeclaration);
 }
 
-function canonicalizeDeclaration(
-  declaration: StyleCascadeDeclaration | CssDeclaration | CssTypedDeclaration,
-): StyleCascadeDeclaration {
+function canonicalizeDeclaration(declaration: StyleCascadeDeclaration): StyleCascadeDeclaration {
   return { ...declaration, property: canonicalIntegrationProperty(declaration.property) };
 }
 

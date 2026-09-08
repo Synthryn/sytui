@@ -276,7 +276,7 @@ test("generated app builds and imports in a clean temporary directory", async ()
 test(
   "generated app follows the documented offline packed-package runbook",
   packedTestOptions,
-  async () => {
+  async (context) => {
     const root = await mkdtemp(join(tmpdir(), "sytui-starter-packed-"));
     const cacheDirectory = join(root, "npm-cache");
     await mkdir(cacheDirectory);
@@ -294,38 +294,46 @@ test(
       assert.match(readme, /sytui starter/u);
       assert.doesNotMatch(readme, /^npm install$/mu);
 
-      const { archives } = await getPackedArtifacts();
-      await execFileAsync(
-        npmCommand,
-        [
-          "install",
-          "--offline",
-          "--cache",
-          cacheDirectory,
-          "--ignore-scripts",
-          "--no-audit",
-          "--no-fund",
-          "--package-lock=false",
-          "--no-save",
-          ...archives,
-        ],
-        {
-          cwd: destination,
-          maxBuffer: 1_000_000,
-        },
+      const { archives } = await runPackedPhase(context, "archive creation", () =>
+        getPackedArtifacts(),
       );
-      await execFileAsync(
-        npmCommand,
-        ["--offline", "--cache", cacheDirectory, "run", "check", "--silent"],
-        {
-          cwd: destination,
-          maxBuffer: 1_000_000,
-        },
+      await runPackedPhase(context, "offline install", () =>
+        execFileAsync(
+          npmCommand,
+          [
+            "install",
+            "--offline",
+            "--cache",
+            cacheDirectory,
+            "--ignore-scripts",
+            "--no-audit",
+            "--no-fund",
+            "--package-lock=false",
+            "--no-save",
+            ...archives,
+          ],
+          {
+            cwd: destination,
+            maxBuffer: 1_000_000,
+          },
+        ),
       );
-      const started = await runWithEof(
-        npmCommand,
-        ["--offline", "--cache", cacheDirectory, "run", "start", "--silent"],
-        { cwd: destination },
+      await runPackedPhase(context, "app check", () =>
+        execFileAsync(
+          npmCommand,
+          ["--offline", "--cache", cacheDirectory, "run", "check", "--silent"],
+          {
+            cwd: destination,
+            maxBuffer: 1_000_000,
+          },
+        ),
+      );
+      const started = await runPackedPhase(context, "start", () =>
+        runWithEof(
+          npmCommand,
+          ["--offline", "--cache", cacheDirectory, "run", "start", "--silent"],
+          { cwd: destination },
+        ),
       );
       assert.match(stripTerminalBytes(started.stdout), /sytui starter/u);
       await assertPackedNativeArtifactFailure(destination, process.execPath, "Node");
@@ -336,6 +344,15 @@ test(
     }
   },
 );
+
+async function runPackedPhase(context, name, operation) {
+  const started = performance.now();
+  try {
+    return await operation();
+  } finally {
+    context.diagnostic(`packed starter ${name}: ${Math.round(performance.now() - started)}ms`);
+  }
+}
 
 test("generated app runs under Bun from packed archives", bunTestOptions, async () => {
   const root = await mkdtemp(join(tmpdir(), "sytui-starter-bun-"));
