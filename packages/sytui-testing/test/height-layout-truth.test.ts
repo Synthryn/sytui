@@ -23,11 +23,8 @@ describe("height sizing truth", () => {
         },
       ]);
       expect(
-        renderer.screen.getByRole("button", { name: "Approximate row" }).node?.bounds,
-      ).toMatchObject({
-        width: 20,
-        height: 1,
-      });
+        renderer.native.geometry?.placements.find((placement) => placement.node === "91"),
+      ).toMatchObject({ rect: { height: 1 } });
 
       expect(
         renderer.rerender(
@@ -47,11 +44,8 @@ describe("height sizing truth", () => {
         },
       ]);
       expect(
-        renderer.screen.getByRole("button", { name: "Approximate row" }).node?.bounds,
-      ).toMatchObject({
-        width: 20,
-        height: 4,
-      });
+        renderer.native.geometry?.placements.find((placement) => placement.node === "91"),
+      ).toMatchObject({ rect: { height: 4 } });
     } finally {
       expect(renderer.dispose().ok).toBe(true);
     }

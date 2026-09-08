@@ -1098,35 +1098,6 @@ fn parse_color(value: &str) -> Option<PaintColor> {
     Some(PaintColor::rgb(color.0, color.1, color.2))
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::node::NodeKind;
-    use sytui_protocol::{HostHandle, NodeGeneration, NodeId, SessionId};
-
-    #[test]
-    fn rich_style_uses_kebab_class_padding_and_inline_native_precedence() {
-        let session = SessionId::new(1).expect("session");
-        let id = NodeId::new(1).expect("node");
-        let generation = NodeGeneration::new(1).expect("generation");
-        let mut node = crate::node::RetainedNode::new(
-            HostHandle::new(session, id, generation),
-            NodeKind::View,
-            None,
-        );
-        node.class_styles.insert(STYLE_PADDING_TOP_CLASS.to_owned(), PropertyValue::Integer(2));
-        node.class_styles.insert(STYLE_PADDING_RIGHT_CLASS.to_owned(), PropertyValue::Integer(3));
-        node.class_styles.insert(STYLE_PADDING_BOTTOM_CLASS.to_owned(), PropertyValue::Integer(4));
-        node.class_styles.insert(STYLE_PADDING_LEFT_CLASS.to_owned(), PropertyValue::Integer(5));
-        node.inline_styles.insert(STYLE_PADDING_TOP.to_owned(), PropertyValue::Integer(7));
-        node.styles.extend(node.class_styles.clone());
-        node.styles.extend(node.inline_styles.clone());
-
-        let style = computed_style(&node, &crate::LayoutPlacement::default()).expect("rich style");
-        assert_eq!(style.layout().padding(), LayoutInsets { top: 7, right: 3, bottom: 4, left: 5 });
-    }
-}
-
 fn ansi256_rgb(index: u8) -> (u8, u8, u8) {
     const ANSI16: [(u8, u8, u8); 16] = [
         (0, 0, 0),
@@ -1851,4 +1822,33 @@ fn union_damage(left: PaintRect, right: PaintRect) -> PaintRect {
         u32::try_from(right_edge.saturating_sub(x)).unwrap_or(u32::MAX),
         u32::try_from(bottom.saturating_sub(y)).unwrap_or(u32::MAX),
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::node::NodeKind;
+    use sytui_protocol::{HostHandle, NodeGeneration, NodeId, SessionId};
+
+    #[test]
+    fn rich_style_uses_kebab_class_padding_and_inline_native_precedence() {
+        let session = SessionId::new(1).expect("session");
+        let id = NodeId::new(1).expect("node");
+        let generation = NodeGeneration::new(1).expect("generation");
+        let mut node = crate::node::RetainedNode::new(
+            HostHandle::new(session, id, generation),
+            NodeKind::View,
+            None,
+        );
+        node.class_styles.insert(STYLE_PADDING_TOP_CLASS.to_owned(), PropertyValue::Integer(2));
+        node.class_styles.insert(STYLE_PADDING_RIGHT_CLASS.to_owned(), PropertyValue::Integer(3));
+        node.class_styles.insert(STYLE_PADDING_BOTTOM_CLASS.to_owned(), PropertyValue::Integer(4));
+        node.class_styles.insert(STYLE_PADDING_LEFT_CLASS.to_owned(), PropertyValue::Integer(5));
+        node.inline_styles.insert(STYLE_PADDING_TOP.to_owned(), PropertyValue::Integer(7));
+        node.styles.extend(node.class_styles.clone());
+        node.styles.extend(node.inline_styles.clone());
+
+        let style = computed_style(&node, &crate::LayoutPlacement::default()).expect("rich style");
+        assert_eq!(style.layout().padding(), LayoutInsets { top: 7, right: 3, bottom: 4, left: 5 });
+    }
 }
