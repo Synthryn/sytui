@@ -9,6 +9,16 @@ import {
 } from "./tailwind-compatibility-contract.mjs";
 import { writeMinimalReleaseFixture } from "./release-check-fixture.mjs";
 
+const OXLINT_TAILWIND_SNAPSHOT_PATHS = Object.freeze([
+  "spec/tailwind-compat-tailwind-build.html",
+  "spec/tailwind-compat-tailwind-docs.html",
+  "spec/tailwind-compat-tailwind-responsive.html",
+  "spec/tailwind-compat-tailwind-states.html",
+  "spec/tailwind-compat-tailwind-theme.css",
+  "spec/tailwind-compat-tailwind-utilities.ts",
+  "spec/tailwind-compat-tailwind-variants.ts",
+]);
+
 function json(path) {
   return JSON.parse(readFileSync(path, "utf8"));
 }
@@ -24,6 +34,14 @@ test("accepts the immutable offline Tailwind compatibility contract", () => {
   assert.equal(contract.hashAlgorithm, "sha256");
   assert.equal(contract.compatibilityAxes.package, "exact-package-set");
   assert.equal(contract.migration.unknown, "fail-closed");
+});
+
+test("excludes exactly the pinned Tailwind snapshots from oxlint", () => {
+  const config = json(new URL("../.oxlintrc.json", import.meta.url));
+  assert.deepEqual(
+    config.ignorePatterns.filter((path) => path.startsWith("spec/tailwind-compat-tailwind-")),
+    OXLINT_TAILWIND_SNAPSHOT_PATHS,
+  );
 });
 
 test("rejects a tampered canonical mapping before release", () => {
