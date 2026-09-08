@@ -57,6 +57,33 @@ fn wrapped_rows_form_bounded_lines_in_source_order() {
 }
 
 #[test]
+fn explicit_zero_axis_gaps_override_shorthand_in_wrapped_rows() {
+    let mut first = LayoutNode::new(2);
+    first.width = LayoutLength::fixed(4);
+    first.height = LayoutLength::fixed(1);
+    let mut second = LayoutNode::new(3);
+    second.width = LayoutLength::fixed(4);
+    second.height = LayoutLength::fixed(1);
+    let mut third = LayoutNode::new(4);
+    third.width = LayoutLength::fixed(4);
+    third.height = LayoutLength::fixed(1);
+
+    let mut root = row_root(8, 2, vec![first, second, third]);
+    root.wrap = true;
+    root.gap = 2;
+    root.set_row_gap(0);
+    root.set_column_gap(0);
+    root.align_content = LayoutAlign::Start;
+
+    let result = LayoutAdapter::new()
+        .solve(&LayoutRequest::new(LayoutViewport { columns: 8, rows: 2 }, root))
+        .expect("explicit zero gaps solve");
+
+    assert_eq!(placement(&result, 3).rect, LayoutRect { x: 4, y: 0, width: 4, height: 1 });
+    assert_eq!(placement(&result, 4).rect, LayoutRect { x: 0, y: 1, width: 4, height: 1 });
+}
+
+#[test]
 fn wrapped_lines_apply_cross_alignment_and_reverse() {
     let mut first = LayoutNode::new(2);
     first.width = LayoutLength::fixed(4);

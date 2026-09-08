@@ -344,11 +344,17 @@ pub struct LayoutNode {
     /// Main-axis gap between children.
     pub gap: u32,
     /// Cross-axis gap for a row container, or main-axis gap for a column.
-    /// Zero falls back to [`Self::gap`].
+    /// An unset zero falls back to [`Self::gap`]; [`Self::set_row_gap`] keeps
+    /// an explicit zero as zero.
     pub row_gap: u32,
+    /// Whether [`Self::row_gap`] was explicitly authored, including zero.
+    row_gap_explicit: bool,
     /// Main-axis gap for a row container, or cross-axis gap for a column.
-    /// Zero falls back to [`Self::gap`].
+    /// An unset zero falls back to [`Self::gap`]; [`Self::set_column_gap`]
+    /// keeps an explicit zero as zero.
     pub column_gap: u32,
+    /// Whether [`Self::column_gap`] was explicitly authored, including zero.
+    column_gap_explicit: bool,
     /// Main-axis distribution.
     pub justify: LayoutJustify,
     /// Cross-axis alignment.
@@ -408,7 +414,9 @@ impl LayoutNode {
             border: LayoutInsets::default(),
             gap: 0,
             row_gap: 0,
+            row_gap_explicit: false,
             column_gap: 0,
+            column_gap_explicit: false,
             justify: LayoutJustify::default(),
             align: LayoutAlign::default(),
             align_content: LayoutAlign::default(),
@@ -422,6 +430,30 @@ impl LayoutNode {
             intrinsic: None,
             children: Vec::new(),
         }
+    }
+
+    /// Set an explicit row gap. Zero suppresses the shorthand [`Self::gap`].
+    pub fn set_row_gap(&mut self, value: u32) {
+        self.row_gap = value;
+        self.row_gap_explicit = true;
+    }
+
+    /// Set an explicit column gap. Zero suppresses the shorthand [`Self::gap`].
+    pub fn set_column_gap(&mut self, value: u32) {
+        self.column_gap = value;
+        self.column_gap_explicit = true;
+    }
+
+    /// Return the authored row gap or the shorthand fallback when it is unset.
+    #[must_use]
+    pub const fn resolved_row_gap(&self) -> u32 {
+        if self.row_gap_explicit || self.row_gap != 0 { self.row_gap } else { self.gap }
+    }
+
+    /// Return the authored column gap or the shorthand fallback when it is unset.
+    #[must_use]
+    pub const fn resolved_column_gap(&self) -> u32 {
+        if self.column_gap_explicit || self.column_gap != 0 { self.column_gap } else { self.gap }
     }
 }
 
@@ -1014,7 +1046,9 @@ struct IntrinsicStyleKey {
     border: LayoutInsets,
     gap: u32,
     row_gap: u32,
+    row_gap_explicit: bool,
     column_gap: u32,
+    column_gap_explicit: bool,
     justify: LayoutJustify,
     align: LayoutAlign,
     align_content: LayoutAlign,
@@ -1051,7 +1085,9 @@ impl IntrinsicStyleKey {
             border: node.border,
             gap: node.gap,
             row_gap: node.row_gap,
+            row_gap_explicit: node.row_gap_explicit,
             column_gap: node.column_gap,
+            column_gap_explicit: node.column_gap_explicit,
             justify: node.justify,
             align: node.align,
             align_content: node.align_content,
@@ -2004,7 +2040,9 @@ impl<'cache, 'previous> SolveContext<'cache, 'previous> {
         fingerprint_insets(&mut hash, node.border);
         fingerprint_u64(&mut hash, u64::from(node.gap));
         fingerprint_u64(&mut hash, u64::from(node.row_gap));
+        fingerprint_bool(&mut hash, node.row_gap_explicit);
         fingerprint_u64(&mut hash, u64::from(node.column_gap));
+        fingerprint_bool(&mut hash, node.column_gap_explicit);
         fingerprint_layout_justify(&mut hash, node.justify);
         fingerprint_layout_align(&mut hash, node.align);
         fingerprint_layout_align(&mut hash, node.align_content);
@@ -3769,8 +3807,8 @@ fn main_margins_oriented(insets: LayoutInsets, axis: LayoutAxis, reverse: bool) 
 
 fn main_gap(node: &LayoutNode, axis: LayoutAxis) -> u32 {
     match axis {
-        LayoutAxis::Row => nonzero_or(node.column_gap, node.gap),
-        LayoutAxis::Column => nonzero_or(node.row_gap, node.gap),
+        LayoutAxis::Row => node.resolved_column_gap(),
+        LayoutAxis::Column => node.resolved_row_gap(),
     }
 }
 
@@ -3838,13 +3876,9 @@ fn clip_for_axes(
 
 fn cross_gap(node: &LayoutNode, axis: LayoutAxis) -> u32 {
     match axis {
-        LayoutAxis::Row => nonzero_or(node.row_gap, node.gap),
-        LayoutAxis::Column => nonzero_or(node.column_gap, node.gap),
+        LayoutAxis::Row => node.resolved_row_gap(),
+        LayoutAxis::Column => node.resolved_column_gap(),
     }
-}
-
-fn nonzero_or(value: u32, fallback: u32) -> u32 {
-    if value == 0 { fallback } else { value }
 }
 
 fn cross_margins(insets: LayoutInsets, axis: LayoutAxis) -> (u32, u32) {

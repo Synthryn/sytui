@@ -309,8 +309,10 @@ impl LayoutMapper {
                 }
                 STYLE_FLEX_BASIS | "flexBasis" => node.flex_basis = self.flex_basis(value, key)?,
                 STYLE_GAP => node.gap = self.dimension(value, key)?,
-                STYLE_ROW_GAP | "rowGap" => node.row_gap = self.dimension(value, key)?,
-                STYLE_COLUMN_GAP | "columnGap" => node.column_gap = self.dimension(value, key)?,
+                STYLE_ROW_GAP | "rowGap" => node.set_row_gap(self.dimension(value, key)?),
+                STYLE_COLUMN_GAP | "columnGap" => {
+                    node.set_column_gap(self.dimension(value, key)?);
+                }
                 STYLE_HEIGHT => {
                     node.height = self.length(value, key, parent_axis == LayoutAxis::Column)?;
                 }

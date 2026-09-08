@@ -4,7 +4,8 @@
 )]
 
 use sytui_engine::{
-    Engine, LayoutAxis, LayoutErrorKind, LayoutLength, LayoutOverflow, LayoutViewport,
+    Engine, LayoutAdapter, LayoutAxis, LayoutErrorKind, LayoutLength, LayoutOverflow, LayoutRect,
+    LayoutViewport,
 };
 use sytui_protocol::{
     BoundedText, CURRENT_PROTOCOL_REVISION, HostHandle, Limits, Mutation, MutationBatch,
@@ -62,6 +63,72 @@ fn maps_typed_styles_to_native_layout_values_and_synthetic_root() {
     assert_eq!(request.root.children[0].direction, LayoutAxis::Row);
     assert_eq!(request.root.children[0].overflow, LayoutOverflow::Clip);
     assert_eq!(request.root.children[0].children[0].width, LayoutLength::percent(10_000));
+}
+
+#[test]
+fn mapped_explicit_zero_axis_gaps_override_shorthand_in_wrapped_rows() {
+    let root = handle(1);
+    let first = handle(2);
+    let second = handle(3);
+    let third = handle(4);
+    let mut engine = Engine::new();
+    let mut operations = vec![
+        Mutation::CreateRoot { handle: root },
+        Mutation::CreateView { handle: first, parent: root },
+        Mutation::CreateView { handle: second, parent: root },
+        Mutation::CreateView { handle: third, parent: root },
+        Mutation::SetStyle {
+            handle: root,
+            name: text("direction"),
+            value: PropertyValue::Text(text("row")),
+        },
+        Mutation::SetStyle { handle: root, name: text("width"), value: PropertyValue::Integer(8) },
+        Mutation::SetStyle { handle: root, name: text("height"), value: PropertyValue::Integer(2) },
+        Mutation::SetStyle {
+            handle: root,
+            name: text("flex-wrap"),
+            value: PropertyValue::Text(text("wrap")),
+        },
+        Mutation::SetStyle { handle: root, name: text("gap"), value: PropertyValue::Integer(2) },
+        Mutation::SetStyle {
+            handle: root,
+            name: text("row-gap"),
+            value: PropertyValue::Integer(0),
+        },
+        Mutation::SetStyle {
+            handle: root,
+            name: text("column-gap"),
+            value: PropertyValue::Integer(0),
+        },
+        Mutation::SetStyle {
+            handle: root,
+            name: text("align-content"),
+            value: PropertyValue::Text(text("start")),
+        },
+    ];
+    for handle in [first, second, third] {
+        operations.extend([
+            Mutation::SetStyle { handle, name: text("width"), value: PropertyValue::Integer(4) },
+            Mutation::SetStyle { handle, name: text("height"), value: PropertyValue::Integer(1) },
+        ]);
+    }
+    operations.push(Mutation::Commit { transaction: TransactionId::new(2).expect("transaction") });
+    engine.apply_batch(&batch(operations)).expect("wrapped gap styles apply");
+
+    let request = engine
+        .layout_request(LayoutViewport { columns: 8, rows: 2 })
+        .expect("wrapped gap styles map");
+    let result = LayoutAdapter::new().solve(&request).expect("wrapped gap styles solve");
+    let placement = |id| {
+        result
+            .placements
+            .iter()
+            .find(|placement| placement.id == id)
+            .map(|placement| placement.rect)
+            .expect("mapped placement")
+    };
+    assert_eq!(placement(3), LayoutRect { x: 4, y: 0, width: 4, height: 1 });
+    assert_eq!(placement(4), LayoutRect { x: 0, y: 1, width: 4, height: 1 });
 }
 
 #[test]
