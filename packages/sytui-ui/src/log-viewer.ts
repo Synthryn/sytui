@@ -156,7 +156,7 @@ function renderLogViewer(props: LogViewerProps & { readonly columns: number }): 
   });
   const { bounded, flattened, physicalLines, overflowed, paused, followTail, window } = prepared;
   const searchSpec = prepared.search;
-  const status = resolveStatus(requestedStatus, physicalLines.length);
+  const status = resolveStatus(requestedStatus);
   const empty = boundedText(
     emptyLabel,
     MAX_LOG_VIEWER_LINE_LENGTH,
@@ -622,9 +622,8 @@ function isLogSelected(line: PhysicalLogLine, selection: LogViewerSelection | un
   return ids.some((id) => String(id) === String(line.id) || String(id) === String(line.recordId));
 }
 
-function resolveStatus(status: LogViewerStatus | undefined, count: number): LogViewerStatus {
-  if (status !== undefined) return status;
-  return count === 0 ? "ready" : "ready";
+function resolveStatus(status: LogViewerStatus | undefined): LogViewerStatus {
+  return status ?? "ready";
 }
 
 function logSemantics(
