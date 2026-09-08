@@ -63,6 +63,7 @@ export const OPACITY_MIXED_ROUTE_REASON =
   "Opacity is retained as a typed PaintIR intent with an explicit deterministic cell fallback.";
 
 const CANONICAL_OPACITY_TOKEN = /^\.opacity-(\d+)$/u;
+const CANONICAL_GAP_ENTRY = /^\.gap-0(?: \/ \.gap-\*)?$/u;
 
 function readJson(path) {
   return JSON.parse(readFileSync(path, "utf8"));
@@ -195,6 +196,7 @@ function canonicalOpacityPercent(source) {
 
 /** Normalize inventory labels whose source property differs from runtime semantics. */
 export function canonicalEntryProperty(source, property) {
+  if (CANONICAL_GAP_ENTRY.test(source?.label ?? "")) return "gap";
   if (canonicalOpacityPercent(source) !== null) return "opacity";
   const label = source?.label;
   if (typeof label === "string") {

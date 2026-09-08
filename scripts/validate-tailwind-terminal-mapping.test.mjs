@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import {
   CLASSIFICATIONS,
+  canonicalEntryProperty,
   INVENTORY_PATH,
   MANIFEST_PATH,
   STYLE_CATALOG_PATH,
@@ -315,6 +316,36 @@ test("keeps concrete height tokens aligned with their runtime sizing routes", ()
     assert.ok(entry, label);
     assert.equal(entry.property, label.startsWith(".max-h-") ? "max-height" : "min-height");
     assert.equal(entry.classification, "unsupported");
+    assert.deepEqual(entry.route, {
+      cell: "diagnostic",
+      rich: "diagnostic",
+      reason: "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic.",
+    });
+  }
+});
+
+test("maps canonical gap-zero entries to the retained gap route", () => {
+  const find = (label) => manifest.entries.find((entry) => entry.label === label);
+
+  for (const label of [".gap-0 / .gap-*", ".gap-0"]) {
+    const source = inventory.entries.find((entry) => entry.label === label);
+    const entry = find(label);
+    assert.ok(source, label);
+    assert.ok(entry, label);
+    assert.equal(canonicalEntryProperty(source, entry.property), "gap");
+    assert.equal(entry.property, "gap");
+    assert.equal(entry.classification, "exact-cell");
+    assert.deepEqual(entry.route, {
+      cell: "cell",
+      rich: "cell",
+      reason: "StyleIR lowers this namespace to deterministic terminal-cell semantics.",
+    });
+  }
+
+  for (const label of [".gap-px", ".gap-x-0", ".gap-x-px", ".gap-y-0", ".gap-y-px"]) {
+    const entry = find(label);
+    assert.ok(entry, label);
+    assert.equal(entry.classification, "unsupported", label);
     assert.deepEqual(entry.route, {
       cell: "diagnostic",
       rich: "diagnostic",

@@ -28,6 +28,24 @@ describe("pinned Tailwind property order", () => {
     expect(tailwindPropertyOrder("min-width-2")).toBe(tailwindPropertyOrder("min-w-2"));
   });
 
+  it("keeps numeric gap utilities on the retained bounded route", () => {
+    expect(tailwindPropertyOrder("gap-0")).toBe(tailwindPropertyOrder("gap-32768"));
+    expect(tailwindPropertyOrder("gap-x-0")).toBe(tailwindPropertyOrder("gap-y-1"));
+
+    expect(requireStyle("gap-0").ir.layout.gap).toBe(0);
+    expect(requireStyle("gap-32768").ir.layout.gap).toBe(32768);
+    expect(compileStyle({ utilities: "gap-32769" })).toMatchObject({
+      ok: false,
+      error: { code: "SYTUI_STYLE_LIMIT_EXCEEDED" },
+    });
+    for (const utility of ["gap-px", "gap-x-0", "gap-y-px"]) {
+      expect(compileStyle({ utilities: utility })).toMatchObject({
+        ok: false,
+        error: { code: "SYTUI_STYLE_UNSUPPORTED_PROPERTY" },
+      });
+    }
+  });
+
   it("keeps overlapping width declarations deterministic across permutations", () => {
     const first = requireStyle("w-1 width-2");
     const second = requireStyle("width-2 w-1");
