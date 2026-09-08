@@ -705,6 +705,7 @@ dependencies = [
  "miniz_oxide",
  "rustix",
  "serde_json",
+ "sha2",
  "sytui-engine",
  "sytui-protocol",
  "unicode-segmentation",
