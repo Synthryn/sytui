@@ -8,11 +8,29 @@ export function crossLanguageExitCode({ probes, report, strict, injectedDivergen
         (adapter) => adapter.status === "failed" || adapter.status === "mismatch",
       ),
   );
+  const incomplete = report.fixtures.some((fixture) => {
+    if (fixture.status === "unsupported") return true;
+    if ((fixture.unobservedRequiredFields?.length ?? 0) > 0) return true;
+    return fixture.adapters.some(
+      (adapter) =>
+        adapter.status === "passed" &&
+        fixture.requiredFields?.some((field) => adapter.hashes?.[field] === null),
+    );
+  });
+  const onlyUnavailableFixtures =
+    report.fixtures.length > 0 &&
+    report.fixtures.every((fixture) => fixture.status === "unavailable");
   if (injectedDivergence !== undefined) {
     const detected = report.fixtures.some((fixture) =>
       fixture.differences.some((difference) => difference.adapterId === injectedDivergence),
     );
     return failed || unavailable || !detected ? 1 : 0;
   }
-  return failed || observedFailure || (strict && unavailable) ? 1 : 0;
+  return failed ||
+    observedFailure ||
+    incomplete ||
+    (report.equal === false && !onlyUnavailableFixtures) ||
+    (strict && unavailable)
+    ? 1
+    : 0;
 }

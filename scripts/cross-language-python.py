@@ -2,11 +2,13 @@
 
 import json
 import os
+import struct
 from pathlib import Path
 
 import sytui
-from sytui_reconciler import Reconciler, ReconcilerError, text, view
+from sytui_reconciler import Reconciler, ReconcilerError, key_event_batch, text, view
 from sytui_reconciler.wire import (
+    NATIVE_WIRE_EVENT_MAGIC,
     NATIVE_WIRE_LIMITS,
     NATIVE_WIRE_PROTOCOL_REVISION,
     NATIVE_WIRE_REVISION,
@@ -26,6 +28,8 @@ def main():
         stimulus = {**stimulus_defaults, **fixture["stimulus"]}
         session = sytui.create_session(80, 24)
         reconciler = Reconciler(session)
+        callback_events = []
+        reconciler.bind_callback("root/key:status", lambda event: callback_events.append(event.as_dict()))
         result = reconciler.reconcile(scene(stimulus, stimulus["text"]))
         reconciliations = [result]
         mutation_hexes = [result.batch.hex()]
@@ -39,12 +43,17 @@ def main():
         handles = {identity: str(handle.node) for identity, handle in result.handles.items()}
         if os.environ.get("SYTUI_CONFORMANCE_DROP_HANDLE") == "status":
             handles.pop("root/key:status", None)
-        if stimulus["cancel"]:
-            reconciler.close()
-        if stimulus["close"]:
-            reconciler.close()
-        else:
-            session.close()
+        status_handle = result.handles["root/key:status"]
+        token = 1
+        session.dispatch_events(event_batch(status_handle, token, stimulus["input"]["commandId"]))
+        events = event_snapshot(callback_events)
+        reconciler.unbind_callback("root/key:status")
+        late = session.callbacks.enqueue_events(key_event_batch(session.session_id(), status_handle, token))
+        cancel = {"lateEvents": "ignored", "state": "cancelled" if late.ignored > 0 else "active"}
+        session.close()
+        first_closed = session.closed
+        session.close()
+        close = {"idempotent": first_closed == session.closed, "state": "closed" if session.closed else "open"}
         outputs.append(
             {
                 "fixtureId": fixture["fixtureId"],
@@ -53,12 +62,12 @@ def main():
                 "mutation": {"accepted": True, "transaction": str(commit["transaction"])},
                 "style": style_snapshot(reconciliations),
                 "unsupported": {
-                    "events": "semantic event dispatch is owned by Rust; Python exposes no event API",
                     "focus": "focus routing is owned by Rust; Python exposes no focus API",
                     "input": "input dispatch is owned by Rust; Python exposes no input API",
-                    "cancel": "cancel observation is owned by Rust; Python exposes no cancellation API",
                 },
-                "close": unsupported_artifact("Python exposes no observable closed session state"),
+                "events": events,
+                "cancel": cancel,
+                "close": close,
                 "error": error_snapshot(stimulus),
                 "semanticSnapshot": unsupported_artifact(
                     "Python reconciler exposes no accessibility snapshot API"
@@ -118,6 +127,59 @@ def required_handle(handles, identity):
 
 def unsupported_artifact(reason):
     return {"unsupported": True, "reason": reason}
+
+
+def event_batch(handle, token, command):
+    key = key_event_batch(handle.session, handle, token)
+    body = bytearray(key[10:])
+    target = struct.pack("<QQQ", handle.session, handle.node, handle.generation)
+    encoded_command = command.encode("utf-8")
+    body.extend(bytes((5,)))
+    body.extend(struct.pack("<Q", 2))
+    body.extend(bytes((1,)))
+    body.extend(target)
+    body.extend(struct.pack("<Q", token))
+    body.extend(struct.pack("<I", len(encoded_command)))
+    body.extend(encoded_command)
+    body.extend(bytes((0,)))
+    revision = NATIVE_WIRE_PROTOCOL_REVISION
+    return (
+        NATIVE_WIRE_EVENT_MAGIC
+        + int(revision["major"]).to_bytes(2, "little")
+        + int(revision["minor"]).to_bytes(2, "little")
+        + (2).to_bytes(2, "little")
+        + body
+    )
+
+
+def event_snapshot(events):
+    snapshot = []
+    for event in events:
+        target = event.get("target")
+        target_id = str(target[1]) if target is not None else "0"
+        if event["kind"] == "key":
+            snapshot.append(
+                {
+                    "kind": "keyboard",
+                    "key": event["key"],
+                    "modifiers": event["modifiers"],
+                    "sequence": str(event["sequence"]),
+                    "targetId": target_id,
+                }
+            )
+        elif event["kind"] == "command":
+            snapshot.append(
+                {
+                    "actionId": str(event["token"]),
+                    "commandId": event["command"],
+                    "inputRoute": "keyboard",
+                    "kind": "action",
+                    "outcome": "completed" if event["outcome"] == "accepted" else event["outcome"],
+                    "sequence": str(event["sequence"]),
+                    "targetId": target_id,
+                }
+            )
+    return snapshot
 
 
 def wire_version():

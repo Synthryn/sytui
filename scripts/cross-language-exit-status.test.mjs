@@ -28,6 +28,78 @@ await test("non-strict mode tolerates only unavailable adapters", () => {
   assert.equal(crossLanguageExitCode({ ...input, strict: true }), 1);
 });
 
+await test("incomplete required observations fail the non-strict gate", () => {
+  assert.equal(
+    crossLanguageExitCode({
+      probes: [passed],
+      report: {
+        equal: true,
+        fixtures: [
+          {
+            status: "unsupported",
+            equal: false,
+            unobservedRequiredFields: ["focus"],
+            requiredFields: ["focus"],
+            adapters: [],
+            differences: [],
+          },
+        ],
+      },
+      strict: false,
+      injectedDivergence: undefined,
+    }),
+    1,
+  );
+});
+
+await test("a false report equality fails even without a named difference", () => {
+  assert.equal(
+    crossLanguageExitCode({
+      probes: [passed],
+      report: {
+        equal: false,
+        fixtures: [
+          {
+            status: "passed",
+            equal: true,
+            unobservedRequiredFields: [],
+            requiredFields: [],
+            adapters: [],
+            differences: [],
+          },
+        ],
+      },
+      strict: false,
+      injectedDivergence: undefined,
+    }),
+    1,
+  );
+});
+
+await test("injected divergence keeps its dedicated negative-control policy", () => {
+  assert.equal(
+    crossLanguageExitCode({
+      probes: [passed],
+      report: {
+        equal: false,
+        fixtures: [
+          {
+            status: "unsupported",
+            equal: false,
+            unobservedRequiredFields: ["focus"],
+            requiredFields: ["focus"],
+            adapters: [],
+            differences: [{ adapterId: "node" }],
+          },
+        ],
+      },
+      strict: false,
+      injectedDivergence: "node",
+    }),
+    0,
+  );
+});
+
 function report(status, differences) {
   return {
     fixtures: [{ adapters: [{ adapterId: "node", status }], differences }],

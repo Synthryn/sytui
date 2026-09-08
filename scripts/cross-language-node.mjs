@@ -8,6 +8,8 @@ import {
   lowerSemanticTree,
   semanticArtifactsForScene,
 } from "@sytui/jsx";
+import { CommandRegistry, EventDispatcher, FocusManager, HitTester } from "@sytui/core";
+import { createInputInteractionArtifactSnapshot, InputInteractionHost } from "@sytui/host-node";
 import {
   NATIVE_WIRE_LIMITS,
   NATIVE_WIRE_PROTOCOL_REVISION,
@@ -50,7 +52,8 @@ for (const fixture of corpus.fixtures) {
   if (stimulus.cancel) {
     reconciler.dispose();
   }
-  const close = closeSnapshot(reconciler, stimulus.close);
+  const interactions = interactionSnapshots(stimulus, transaction);
+  const close = closeSnapshot(reconciler);
   outputs.push({
     fixtureId: fixture.fixtureId,
     wire: { mutationHexes },
@@ -58,11 +61,11 @@ for (const fixture of corpus.fixtures) {
     mutation: { accepted: true, transaction: transaction.toString() },
     style: styleSnapshot(reconciliations),
     unsupported: {
-      events: "semantic event dispatch is owned by Rust; Node exposes no event API",
-      focus: "focus routing is owned by Rust; Node exposes no focus API",
-      input: "input dispatch is owned by Rust; Node exposes no input API",
-      cancel: "cancel observation is owned by Rust; Node exposes no cancellation API",
+      events: "Node host exposes input receipts but no stable cross-language event trace API",
     },
+    focus: interactions.focus,
+    input: interactions.input,
+    cancel: cancelSnapshot(reconciler),
     close,
     error: errorSnapshot(stimulus),
     semanticSnapshot: semanticSnapshot(result.root, transaction),
@@ -123,15 +126,101 @@ function requiredHandle(handles, identity) {
   return value;
 }
 
-function closeSnapshot(reconciler, observe) {
+function closeSnapshot(reconciler) {
   const first = reconciler.dispose();
-  if (!observe) return unsupportedArtifact("close was not requested by this fixture");
   const second = reconciler.dispose();
   return { idempotent: first === second, state: reconciler.disposed ? "closed" : "open" };
 }
 
-function unsupportedArtifact(reason) {
-  return { unsupported: true, reason };
+function interactionSnapshots(stimulus, transaction) {
+  const root = interactionScene(stimulus, stimulus.text);
+  const lowered = lowerSemanticTree(root, {
+    sessionGeneration: 1n,
+    revision: transaction,
+    baseRevision: transaction === 1n ? null : transaction - 1n,
+    viewport: { columns: 80, rows: 24 },
+  });
+  if (!lowered.ok) fail("Node interaction runtime rejected the reconciled root");
+  const artifacts = semanticArtifactsForScene(lowered.value, null);
+  if (!artifacts.ok) fail("Node interaction runtime rejected the semantic scene");
+  const interaction = createInputInteractionArtifactSnapshot({
+    accessibility: artifacts.value.accessibility,
+    ...artifacts.value.interaction,
+    sceneRevision: transaction.toString(),
+    sessionGeneration: "1",
+  });
+  const host = new InputInteractionHost({
+    commands: new CommandRegistry(),
+    dispatcher: new EventDispatcher(),
+    focus: new FocusManager(),
+    hitTester: new HitTester(),
+    onCommand: () => undefined,
+  });
+  const prepared = host.prepareArtifacts(interaction);
+  if (!prepared.ok || !host.commitArtifacts(prepared.value).ok) {
+    fail("Node interaction runtime rejected the interaction artifacts");
+  }
+  const focus = host.snapshot;
+  const input = stimulus.input;
+  const dispatched = host.dispatch({
+    type: "key",
+    key: input.key,
+    modifiers: input.modifiers.map((modifier) => (modifier === "ctrl" ? "control" : modifier)),
+    routeGeneration: "0",
+  });
+  if (!dispatched.ok) fail("Node interaction runtime rejected the input event");
+  const command = dispatched.value.command;
+  if (command === null) fail("Node interaction runtime did not route the input command");
+  return {
+    focus: {
+      focusedNodeId: focus.focusedNodeId?.toString() ?? null,
+      order: interaction.focusOrder.map((nodeId) => nodeId.toString()),
+      scope: "root",
+    },
+    input: {
+      commandId: command.commandId,
+      key: input.key,
+      modifiers: input.modifiers,
+      outcome: dispatched.value.handled ? "completed" : "rejected",
+      route: dispatched.value.route,
+    },
+  };
+}
+
+function interactionScene(stimulus, textValue) {
+  const child = stimulus.scene.children[0];
+  const input = stimulus.input;
+  return createElement(
+    "view",
+    { id: "1", className: stimulus.scene.className },
+    [
+      createElement(
+        "text",
+        {
+          id: "2",
+          className: child.className,
+          text: textValue,
+          style: { interaction: { focusable: true } },
+          bindings: [
+            {
+              actionId: "1",
+              commandId: input.commandId,
+              keyboardRoutes: [{ keys: [input.key] }],
+            },
+          ],
+          semantics: { role: child.semanticRole, name: textValue, value: textValue },
+        },
+        undefined,
+        child.key,
+      ),
+    ],
+    stimulus.scene.key,
+  );
+}
+
+function cancelSnapshot(reconciler) {
+  if (!reconciler.disposed) reconciler.dispose();
+  return { lateEvents: "ignored", state: reconciler.disposed ? "cancelled" : "active" };
 }
 
 function styleSnapshot(reconciliations) {

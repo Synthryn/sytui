@@ -162,7 +162,7 @@ describe("cross-language conformance corpus", () => {
     );
   });
 
-  it("accepts only explicitly declared unsupported observations", () => {
+  it("keeps a required explicitly unsupported observation red", () => {
     const corpus = readCorpus();
     const unsupportedStyle: CrossLanguageAvailableAdapter = {
       adapterId: "go",
@@ -186,7 +186,10 @@ describe("cross-language conformance corpus", () => {
     );
 
     expect(requireReport(rejected)).toMatchObject({ equal: false, passedFixtureCount: 0 });
-    expect(requireReport(accepted)).toMatchObject({ equal: true, passedFixtureCount: 8 });
+    expect(requireReport(accepted)).toMatchObject({ equal: false, passedFixtureCount: 7 });
+    expect(
+      requireReport(accepted).fixtures.find((fixture) => fixture.fixtureId === "style-classes"),
+    ).toMatchObject({ status: "unsupported", unobservedRequiredFields: ["style"] });
   });
 
   it("classifies a named behavior unsupported until a required field is observed", () => {
@@ -219,6 +222,33 @@ describe("cross-language conformance corpus", () => {
     expect(report.fixtures[0]).toMatchObject({
       status: "unsupported",
       unobservedRequiredFields: ["focus"],
+    });
+  });
+
+  it("keeps a required field red when one available adapter cannot observe it", () => {
+    const corpus = readCorpus();
+    const focusFixture = requiredFixture(corpus, "focus-route");
+    const missingFocus = {
+      adapterId: "node",
+      language: "node" as const,
+      available: true as const,
+      unsupportedFields: ["focus" as const],
+      run: (fixture: typeof focusFixture) => ({
+        ...expectedOutput(fixture.expected),
+        focus: { unsupported: true, reason: "Node test adapter has no focus observation" },
+      }),
+    };
+    const result = runCrossLanguageConformance(
+      [adapter("rust", "rust"), adapter("go", "go"), missingFocus],
+      [focusFixture],
+      { authority: corpus.authority },
+    );
+
+    expect(requireReport(result)).toMatchObject({
+      equal: false,
+      observedFixtureCount: 0,
+      unsupportedFixtureCount: 1,
+      fixtures: [{ status: "unsupported", unobservedRequiredFields: ["focus"] }],
     });
   });
 

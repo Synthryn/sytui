@@ -242,8 +242,12 @@ export function runCrossLanguageConformance(
         ? result
         : Object.freeze({ ...result, status: "mismatch" as const }),
     );
+    const availableOutputs = adapters
+      .filter((adapter) => adapter.available)
+      .map((adapter) => outputs.get(adapter.adapterId))
+      .filter((output): output is CanonicalOutput => output !== undefined);
     const unobservedRequiredFields = fixture.requiredFields.filter((field) =>
-      [...outputs.values()].every((output) => output.hashes[field] === null),
+      availableOutputs.some((output) => output.hashes[field] === null),
     );
     if (unobservedRequiredFields.length === 0) observedFixtureCount += 1;
     else unsupportedFixtureCount += 1;

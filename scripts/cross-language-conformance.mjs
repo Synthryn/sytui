@@ -338,7 +338,9 @@ function adapterForProbe(probe, fixtures, artifacts, packages) {
           input: unsupportedArtifact("Rust authority exposes no input snapshot API"),
           error: unsupportedArtifact("Rust authority exposes no error snapshot API"),
           cancel: unsupportedArtifact("Rust authority exposes no cancellation snapshot API"),
-          close: unsupportedArtifact("Rust authority exposes no close snapshot API"),
+          close: unsupportedArtifact(
+            "Rust native session disposal is not idempotent through the public handle",
+          ),
           semanticSnapshot: unsupportedArtifact(
             "Rust authority exposes no accessibility snapshot API",
           ),
@@ -376,13 +378,13 @@ function completeOutput(child, native) {
     scene: child.scene,
     mutation: native.mutation,
     style: child.style,
-    focus: unsupportedArtifact(unsupported.focus),
-    input: unsupportedArtifact(unsupported.input),
+    focus: child.focus ?? unsupportedArtifact(unsupported.focus),
+    input: child.input ?? unsupportedArtifact(unsupported.input),
     error: child.error,
-    cancel: unsupportedArtifact(unsupported.cancel),
+    cancel: child.cancel ?? unsupportedArtifact(unsupported.cancel),
     close: child.close,
     semanticSnapshot: child.semanticSnapshot,
-    events: unsupportedArtifact(unsupported.events),
+    events: child.events ?? unsupportedArtifact(unsupported.events),
     cellFrame: native.cellFrame,
     version: child.version,
     limits: child.limits,
@@ -394,11 +396,20 @@ function unsupportedArtifact(reason) {
 }
 
 function unsupportedFieldsFor(language) {
-  const common = ["focus", "input", "cancel", "close", "events"];
-  if (language === "node") return common;
-  if (language === "python") return [...common, "semanticSnapshot"];
-  if (language === "go") return [...common, "semanticSnapshot"];
-  return ["scene", "style", ...common, "error", "semanticSnapshot"];
+  if (language === "node") return ["events"];
+  if (language === "python") return ["focus", "input", "semanticSnapshot"];
+  if (language === "go") return ["focus", "input", "semanticSnapshot"];
+  return [
+    "scene",
+    "style",
+    "focus",
+    "input",
+    "error",
+    "cancel",
+    "close",
+    "semanticSnapshot",
+    "events",
+  ];
 }
 
 function wireVersion(spec) {
@@ -579,19 +590,26 @@ function validateAdapterPayload(value, fixtures, adapterId, language) {
   for (const fixture of value.fixtures) {
     if (
       !isRecord(fixture) ||
-      !hasExactKeys(fixture, [
-        "close",
-        "error",
-        "fixtureId",
-        "limits",
-        "mutation",
-        "scene",
-        "semanticSnapshot",
-        "style",
-        "unsupported",
-        "version",
-        "wire",
-      ]) ||
+      Object.keys(fixture).some(
+        (key) =>
+          ![
+            "cancel",
+            "close",
+            "error",
+            "events",
+            "fixtureId",
+            "focus",
+            "input",
+            "limits",
+            "mutation",
+            "scene",
+            "semanticSnapshot",
+            "style",
+            "unsupported",
+            "version",
+            "wire",
+          ].includes(key),
+      ) ||
       typeof fixture.fixtureId !== "string" ||
       seen.has(fixture.fixtureId) ||
       !expectedIds.has(fixture.fixtureId) ||
@@ -619,17 +637,21 @@ function validateAdapterPayload(value, fixtures, adapterId, language) {
     }
     const unsupportedFields = Object.keys(fixture.unsupported);
     if (
-      unsupportedFields.length !== 4 ||
       unsupportedFields.some((field) => !["cancel", "events", "focus", "input"].includes(field))
     ) {
       throw new Error("adapter fixture unsupported observables are not explicit");
     }
     for (const field of ["cancel", "events", "focus", "input"]) {
+      const observed = field in fixture;
+      const declaredUnsupported = field in fixture.unsupported;
+      if (observed === declaredUnsupported) {
+        throw new Error("adapter fixture must observe or explicitly reject " + field);
+      }
       if (
-        typeof fixture.unsupported[field] !== "string" ||
-        fixture.unsupported[field].length === 0 ||
-        Buffer.byteLength(fixture.unsupported[field], "utf8") > 256 ||
-        field in fixture
+        declaredUnsupported &&
+        (typeof fixture.unsupported[field] !== "string" ||
+          fixture.unsupported[field].length === 0 ||
+          Buffer.byteLength(fixture.unsupported[field], "utf8") > 256)
       ) {
         throw new Error("adapter fixture unsupported observable is malformed");
       }

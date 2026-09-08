@@ -1,6 +1,8 @@
 package main
 
 import (
+	"context"
+	"encoding/binary"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
@@ -62,6 +64,12 @@ func main() {
 			_ = runtimeOwner.Close()
 			fatal("create reconciler for %s: %v", fixtureID, err)
 		}
+		callbackEvents := make([]sytui.Event, 0, 2)
+		if _, err := reconciler.RegisterCallback("root/key:status", func(event sytui.Event) {
+			callbackEvents = append(callbackEvents, event)
+		}); err != nil {
+			fatal("register callback for %s: %v", fixtureID, err)
+		}
 		submit := func(node sytui.Node) sytui.ReconcileResult {
 			prepared, prepareErr := reconciler.Reconcile(node)
 			if prepareErr != nil {
@@ -95,15 +103,33 @@ func main() {
 		for identity, handle := range result.Handles {
 			handles[identity] = fmt.Sprintf("%d", handle.Node)
 		}
-		if boolValue(stimulus["cancel"]) {
-			if err := session.Close(); err != nil {
-				fatal("cancel %s: %v", fixtureID, err)
-			}
+		statusHandle := result.Handles["root/key:status"]
+		callbacks := reconciler.Callbacks()
+		if _, err := reconciler.DispatchInput(context.Background(), eventBatch(statusHandle, 1, stringValue(stimulus["input"].(map[string]any)["commandId"]))); err != nil {
+			fatal("dispatch input for %s: %v", fixtureID, err)
 		}
-		if boolValue(stimulus["close"]) {
-			if err := session.Close(); err != nil {
-				fatal("close %s: %v", fixtureID, err)
-			}
+		events := eventSnapshot(callbackEvents)
+		if !reconciler.UnregisterCallback("root/key:status") {
+			fatal("cancel callback for %s", fixtureID)
+		}
+		late, err := callbacks.Enqueue(eventBatch(statusHandle, 1, stringValue(stimulus["input"].(map[string]any)["commandId"])))
+		if err != nil {
+			fatal("enqueue late input for %s: %v", fixtureID, err)
+		}
+		cancel := map[string]any{"lateEvents": "ignored", "state": "cancelled"}
+		if late.Ignored == 0 {
+			cancel["state"] = "active"
+		}
+		if err := session.Close(); err != nil {
+			fatal("close %s: %v", fixtureID, err)
+		}
+		firstClosed := callbacks.Closed()
+		if err := session.Close(); err != nil {
+			fatal("repeat close %s: %v", fixtureID, err)
+		}
+		close := map[string]any{"idempotent": firstClosed == callbacks.Closed(), "state": "open"}
+		if callbacks.Closed() {
+			close["state"] = "closed"
 		}
 		_ = runtimeOwner.Close()
 		outputs = append(outputs, map[string]any{
@@ -118,12 +144,12 @@ func main() {
 			},
 			"style": styleSnapshot(reconciliations),
 			"unsupported": map[string]any{
-				"events": "semantic event dispatch is owned by Rust; Go exposes no event API",
-				"focus":  "focus routing is owned by Rust; Go exposes no focus API",
-				"input":  "input dispatch is owned by Rust; Go exposes no input API",
-				"cancel": "cancel observation is owned by Rust; Go exposes no cancellation API",
+				"focus": "focus routing is owned by Rust; Go exposes no focus API",
+				"input": "input dispatch is owned by Rust; Go exposes no input API",
 			},
-			"close":            unsupportedArtifact("Go exposes no observable closed session state"),
+			"events":           events,
+			"cancel":           cancel,
+			"close":            close,
 			"error":            errorSnapshot(stimulus),
 			"semanticSnapshot": unsupportedArtifact("Go reconciler exposes no accessibility snapshot API"),
 			"version":          wireVersion(),
@@ -212,6 +238,110 @@ func sceneSnapshot(reconciliations []sytui.ReconcileResult, handles map[string]s
 
 func unsupportedArtifact(reason string) map[string]any {
 	return map[string]any{"unsupported": true, "reason": reason}
+}
+
+func eventBatch(handle sytui.Handle, token uint64, command string) []byte {
+	key := targetedKeyEvent(handle, token, 1)
+	body := append([]byte(nil), key[sytui.EventHeaderBytes:]...)
+	body = append(body, sytui.EventTagCommand)
+	body = appendU64(body, 2)
+	body = append(body, sytui.OptionPresent)
+	body = appendU64(body, handle.Session)
+	body = appendU64(body, handle.Node)
+	body = appendU64(body, handle.Generation)
+	body = appendU64(body, token)
+	body = appendText(body, command)
+	body = append(body, 0)
+	result := []byte{sytui.EventMagic[0], sytui.EventMagic[1], sytui.EventMagic[2], sytui.EventMagic[3]}
+	result = appendU16(result, sytui.NativeProtocolVersion.Major)
+	result = appendU16(result, sytui.NativeProtocolVersion.Minor)
+	result = appendU16(result, 2)
+	return append(result, body...)
+}
+
+func targetedKeyEvent(handle sytui.Handle, token, sequence uint64) []byte {
+	result := []byte{sytui.EventMagic[0], sytui.EventMagic[1], sytui.EventMagic[2], sytui.EventMagic[3]}
+	result = appendU16(result, sytui.NativeProtocolVersion.Major)
+	result = appendU16(result, sytui.NativeProtocolVersion.Minor)
+	result = appendU16(result, 1)
+	result = append(result, sytui.EventTagKey)
+	result = appendU64(result, sequence)
+	result = append(result, sytui.OptionPresent)
+	result = appendU64(result, handle.Session)
+	result = appendU64(result, handle.Node)
+	result = appendU64(result, handle.Generation)
+	result = append(result, sytui.OptionPresent)
+	result = appendU64(result, token)
+	result = appendText(result, "Enter")
+	result = append(result, sytui.OptionAbsent)
+	result = appendU16(result, 0)
+	result = append(result, 0)
+	return result
+}
+
+func appendU16(bytes []byte, value uint16) []byte {
+	var encoded [2]byte
+	binary.LittleEndian.PutUint16(encoded[:], value)
+	return append(bytes, encoded[:]...)
+}
+
+func appendU64(bytes []byte, value uint64) []byte {
+	var encoded [8]byte
+	binary.LittleEndian.PutUint64(encoded[:], value)
+	return append(bytes, encoded[:]...)
+}
+
+func appendText(bytes []byte, value string) []byte {
+	bytes = appendU32(bytes, uint32(len(value)))
+	return append(bytes, value...)
+}
+
+func appendU32(bytes []byte, value uint32) []byte {
+	var encoded [4]byte
+	binary.LittleEndian.PutUint32(encoded[:], value)
+	return append(bytes, encoded[:]...)
+}
+
+func eventSnapshot(events []sytui.Event) []map[string]any {
+	snapshot := make([]map[string]any, 0, len(events))
+	for _, event := range events {
+		targetID := "0"
+		if event.Target != nil {
+			targetID = fmt.Sprintf("%d", event.Target.Node)
+		}
+		switch event.Kind {
+		case sytui.EventKey:
+			snapshot = append(snapshot, map[string]any{
+				"kind": "keyboard", "key": event.Key, "modifiers": modifierNames(event.Modifiers),
+				"sequence": fmt.Sprintf("%d", event.Sequence), "targetId": targetID,
+			})
+		case sytui.EventCommand:
+			outcome := string(event.Outcome)
+			if outcome == "accepted" {
+				outcome = "completed"
+			}
+			snapshot = append(snapshot, map[string]any{
+				"actionId": fmt.Sprintf("%d", event.Token), "commandId": event.Command,
+				"inputRoute": "keyboard", "kind": "action", "outcome": outcome,
+				"sequence": fmt.Sprintf("%d", event.Sequence), "targetId": targetID,
+			})
+		}
+	}
+	return snapshot
+}
+
+func modifierNames(bits uint16) []string {
+	modifiers := make([]string, 0, 4)
+	for _, modifier := range []struct {
+		bit  uint16
+		name string
+	}{{1, "shift"}, {2, "alt"}, {4, "control"}, {8, "meta"}} {
+		bit, name := modifier.bit, modifier.name
+		if bits&bit != 0 {
+			modifiers = append(modifiers, name)
+		}
+	}
+	return modifiers
 }
 
 func wireVersion() map[string]any {
