@@ -23,6 +23,7 @@ export interface NativeCommitContext {
   readonly profile?: NativeOutputProfile;
   readonly unicodeProfile?: UnicodeProfileId;
   readonly capabilitySnapshot?: NativeCapabilitySnapshot;
+  readonly reducedMotion?: boolean;
   readonly modes?: NativeTerminalModes;
   readonly fullFrame?: boolean;
   readonly recoveryOfTransaction?: string;

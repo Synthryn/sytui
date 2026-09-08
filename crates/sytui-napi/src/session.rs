@@ -159,6 +159,7 @@ pub(super) struct CommitContext {
     profile: Option<ParsedOutputProfile>,
     pub(super) unicode_profile: UnicodeProfile,
     capability_snapshot: Option<ParsedCapabilitySnapshot>,
+    reduced_motion: Option<bool>,
     modes: Option<ParsedTerminalModes>,
     pub(super) full_frame: bool,
     pub(super) recovery_of_transaction: Option<u64>,
@@ -225,6 +226,7 @@ impl Default for CommitContext {
             profile: None,
             unicode_profile: default_unicode_profile(),
             capability_snapshot: None,
+            reduced_motion: None,
             modes: None,
             full_frame: false,
             recovery_of_transaction: None,
@@ -351,6 +353,7 @@ impl CommitContext {
             .unwrap_or_else(default_unicode_profile);
         let capability_snapshot =
             context.capability_snapshot.map(parse_capability_snapshot).transpose()?;
+        let reduced_motion = context.reduced_motion;
         let modes = context.modes.as_ref().map(parse_terminal_modes);
         let full_frame = context.full_frame.unwrap_or(false);
         let recovery_of_transaction = context
@@ -380,6 +383,7 @@ impl CommitContext {
             profile,
             unicode_profile,
             capability_snapshot,
+            reduced_motion,
             modes,
             full_frame,
             recovery_of_transaction,
@@ -3345,6 +3349,7 @@ impl NativeSession {
                 profile: None,
                 unicode_profile: None,
                 capability_snapshot: None,
+                reduced_motion: None,
                 modes: None,
                 full_frame: None,
                 recovery_of_transaction: None,
@@ -4526,9 +4531,13 @@ fn style_cache_context(terminal: &NativeTerminal, pending: &PendingCommit) -> St
         .and_then(style_route_kind)
         .or_else(|| (!terminal.is_headless()).then_some(StyleRouteKind::Local))
         .unwrap_or(StyleRouteKind::Unknown);
-    let motion = if capability_value(snapshot, &["reduced-motion", "motion-reduce"]) == Some(true) {
+    let motion = if context.reduced_motion == Some(true)
+        || capability_value(snapshot, &["reduced-motion", "motion-reduce"]) == Some(true)
+    {
         StyleMotionPreference::Reduced
-    } else if capability_value(snapshot, &["motion-safe", "motion-standard"]) == Some(true) {
+    } else if context.reduced_motion == Some(false)
+        || capability_value(snapshot, &["motion-safe", "motion-standard"]) == Some(true)
+    {
         StyleMotionPreference::Standard
     } else {
         StyleMotionPreference::Unknown
@@ -5020,6 +5029,7 @@ mod viewport_tests {
             profile: None,
             unicode_profile: None,
             capability_snapshot: None,
+            reduced_motion: None,
             modes: None,
             full_frame: None,
             recovery_of_transaction: None,
@@ -6122,6 +6132,7 @@ mod retained_hybrid_scene_tests {
             profile: None,
             unicode_profile: None,
             capability_snapshot: None,
+            reduced_motion: None,
             modes: None,
             full_frame: Some(full_frame),
             recovery_of_transaction: recovery_of_transaction.map(|value| value.to_string()),

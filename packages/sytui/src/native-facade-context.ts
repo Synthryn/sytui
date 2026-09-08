@@ -62,6 +62,9 @@ export function nativeCommitContext(
     ...(profile === undefined ? {} : { profile }),
     unicodeProfile: DEFAULT_UNICODE_PROFILE,
     ...(capabilitySnapshot === undefined ? {} : { capabilitySnapshot }),
+    ...(styleEnvironment.reducedMotion === undefined
+      ? {}
+      : { reducedMotion: styleEnvironment.reducedMotion }),
     ...(modes === undefined ? {} : { modes }),
   });
 }

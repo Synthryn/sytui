@@ -77,6 +77,7 @@ const CONTEXT_OPTIONAL_KEYS = [
   "profile",
   "unicodeProfile",
   "capabilitySnapshot",
+  "reducedMotion",
   "modes",
   "fullFrame",
   "recoveryOfTransaction",
@@ -635,6 +636,7 @@ function isValidContextOptionalFields(value: object): boolean {
   const profile = optionalDataProperty(value, "profile");
   const unicodeProfile = optionalDataProperty(value, "unicodeProfile");
   const capabilitySnapshot = optionalDataProperty(value, "capabilitySnapshot");
+  const reducedMotion = optionalDataProperty(value, "reducedMotion");
   const modes = optionalDataProperty(value, "modes");
   const fullFrame = optionalDataProperty(value, "fullFrame");
   const recoveryOfTransaction = optionalDataProperty(value, "recoveryOfTransaction");
@@ -653,6 +655,7 @@ function isValidContextOptionalFields(value: object): boolean {
       unicodeProfile === "sytui-unicode-17-narrow-v1" ||
       unicodeProfile === "sytui-unicode-17-cjk-wide-v1") &&
     (capabilitySnapshot === undefined || isPlainRecord(capabilitySnapshot)) &&
+    (reducedMotion === undefined || typeof reducedMotion === "boolean") &&
     (modes === undefined || isPlainRecord(modes)) &&
     (fullFrame === undefined || typeof fullFrame === "boolean") &&
     (recoveryOfTransaction === undefined ||

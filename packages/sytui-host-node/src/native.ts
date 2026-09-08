@@ -500,6 +500,7 @@ function nativeOptionalInputMethods(
                 context.profile,
                 context.unicodeProfile,
                 context.capabilitySnapshot,
+                context.reducedMotion,
                 context.modes,
                 context.fullFrame,
                 context.recoveryOfTransaction,
