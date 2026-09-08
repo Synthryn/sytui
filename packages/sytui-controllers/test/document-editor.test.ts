@@ -620,6 +620,38 @@ describe("DocumentEditorInputController", () => {
     }
   });
 
+  it("commits the requested caret for an identical replacement without history", () => {
+    const editor = new DocumentEditorController("abc");
+    const input = new DocumentEditorInputController({ editor, cursor: 3 });
+
+    expect(input.setSelection(0, 3)).toMatchObject({ ok: true });
+    const replaced = input.dispatch({
+      kind: "command",
+      commandId: "input.paste",
+      text: "abc",
+    });
+
+    expect(replaced).toMatchObject({
+      ok: true,
+      value: {
+        changed: false,
+        snapshot: {
+          revision: 0n,
+          cursor: 3,
+          selectionStart: 3,
+          selectionEnd: 3,
+          canUndo: false,
+          canRedo: false,
+        },
+      },
+    });
+    expect(editor.snapshot.revision).toBe(0n);
+    expect(input.undo()).toMatchObject({
+      ok: true,
+      value: { revision: 0n, cursor: 3, selectionStart: 3, selectionEnd: 3 },
+    });
+  });
+
   it("prepares bounded paste history before mutating the document", () => {
     const editor = new DocumentEditorController(
       DocumentSource.fromString("ab", { maxWindowLength: 2 }),

@@ -339,10 +339,13 @@ export class DocumentEditorInputController {
     const before = this.#snapshot;
     const result = this.dispatchCommand(parsed.value);
     if (!result.ok) return result;
+    const unchangedReplacement =
+      result.value.snapshot.revision === before.revision &&
+      ["insert", "paste", "composition-end"].includes(parsed.value.kind);
     return success(
       Object.freeze({
         commandId: parsed.value.commandId,
-        changed: !sameInputSnapshot(before, result.value.snapshot),
+        changed: unchangedReplacement ? false : !sameInputSnapshot(before, result.value.snapshot),
         activated: result.value.activated,
         snapshot: result.value.snapshot,
       }),
@@ -620,7 +623,8 @@ export class DocumentEditorInputController {
     }
     const result = this.replace(range, text, prepared.value.revision);
     if (!result.ok) return result;
-    if (result.value.revision === this.#snapshot.revision) return success(this.#snapshot);
+    if (result.value.revision === this.#snapshot.revision)
+      return this.setCaret(prepared.value.history.cursor);
     this.pushHistory({
       ...prepared.value.history,
       cursorBefore,
