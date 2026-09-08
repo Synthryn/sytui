@@ -100,6 +100,30 @@ await test("injected divergence keeps its dedicated negative-control policy", ()
   );
 });
 
+await test("a cancellation mutation remains a failing observable divergence", () => {
+  assert.equal(
+    crossLanguageExitCode({
+      probes: [passed],
+      report: {
+        equal: false,
+        fixtures: [
+          {
+            status: "mismatch",
+            equal: false,
+            unobservedRequiredFields: [],
+            requiredFields: ["cancel"],
+            adapters: [{ status: "mismatch" }],
+            differences: [{ adapterId: "node", field: "cancel" }],
+          },
+        ],
+      },
+      strict: false,
+      injectedDivergence: undefined,
+    }),
+    1,
+  );
+});
+
 function report(status, differences) {
   return {
     fixtures: [{ adapters: [{ adapterId: "node", status }], differences }],

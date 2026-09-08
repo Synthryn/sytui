@@ -201,6 +201,10 @@
     {
       "description": "mount a view and text node through the shared mutation wire",
       "expected": {
+        "cancel": {
+          "lateEvents": "accepted",
+          "state": "active"
+        },
         "mutation": {
           "accepted": true,
           "transaction": "1"
@@ -213,6 +217,10 @@
     {
       "description": "update a keyed text node without replacing its semantic owner",
       "expected": {
+        "cancel": {
+          "lateEvents": "accepted",
+          "state": "active"
+        },
         "scene": {
           "nodes": [
             {
@@ -362,6 +370,10 @@
     {
       "description": "retain the canonical utility class list at the style boundary",
       "expected": {
+        "cancel": {
+          "lateEvents": "accepted",
+          "state": "active"
+        },
         "mutation": {
           "accepted": true,
           "transaction": "1"
@@ -374,6 +386,10 @@
     {
       "description": "move focus through the same semantic target and action route",
       "expected": {
+        "cancel": {
+          "lateEvents": "accepted",
+          "state": "active"
+        },
         "focus": {
           "focusedNodeId": "2",
           "order": ["2"],
@@ -387,6 +403,10 @@
     {
       "description": "dispatch a keyboard activation and publish its semantic event",
       "expected": {
+        "cancel": {
+          "lateEvents": "accepted",
+          "state": "active"
+        },
         "input": {
           "commandId": "shell.activate",
           "key": "Enter",
@@ -402,6 +422,10 @@
     {
       "description": "reject a stale protocol revision before mutating retained state",
       "expected": {
+        "cancel": {
+          "lateEvents": "accepted",
+          "state": "active"
+        },
         "error": {
           "invalidVersion": {
             "rejected": true
@@ -432,6 +456,10 @@
     {
       "description": "close a frontend twice while preserving the terminal closed state",
       "expected": {
+        "cancel": {
+          "lateEvents": "accepted",
+          "state": "active"
+        },
         "close": {
           "idempotent": true,
           "state": "closed"

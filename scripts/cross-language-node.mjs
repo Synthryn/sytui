@@ -49,10 +49,8 @@ for (const fixture of corpus.fixtures) {
   if (process.env.SYTUI_CONFORMANCE_DROP_HANDLE === "status") {
     delete handles["root/key:status"];
   }
-  if (stimulus.cancel) {
-    reconciler.dispose();
-  }
   const interactions = interactionSnapshots(stimulus, transaction);
+  const cancel = await cancelSnapshot(interactions.host, stimulus.cancel);
   const close = closeSnapshot(reconciler);
   outputs.push({
     fixtureId: fixture.fixtureId,
@@ -65,7 +63,7 @@ for (const fixture of corpus.fixtures) {
     },
     focus: interactions.focus,
     input: interactions.input,
-    cancel: cancelSnapshot(reconciler),
+    cancel,
     close,
     error: errorSnapshot(stimulus),
     semanticSnapshot: semanticSnapshot(result.root, transaction),
@@ -172,6 +170,7 @@ function interactionSnapshots(stimulus, transaction) {
   const command = dispatched.value.command;
   if (command === null) fail("Node interaction runtime did not route the input command");
   return {
+    host,
     focus: {
       focusedNodeId: focus.focusedNodeId?.toString() ?? null,
       order: interaction.focusOrder.map((nodeId) => nodeId.toString()),
@@ -218,9 +217,17 @@ function interactionScene(stimulus, textValue) {
   );
 }
 
-function cancelSnapshot(reconciler) {
-  if (!reconciler.disposed) reconciler.dispose();
-  return { lateEvents: "ignored", state: reconciler.disposed ? "cancelled" : "active" };
+async function cancelSnapshot(host, requested) {
+  if (process.env.SYTUI_CONFORMANCE_OMIT_CANCEL === "1") requested = false;
+  const closing = requested ? host.close() : Promise.resolve();
+  const late = host.dispatch({ type: "key", key: "Enter", modifiers: [], routeGeneration: "0" });
+  await closing;
+  const ignored = !late.ok;
+  if (!requested) await host.close();
+  return {
+    lateEvents: ignored ? "ignored" : "accepted",
+    state: ignored ? "cancelled" : "active",
+  };
 }
 
 function styleSnapshot(reconciliations) {

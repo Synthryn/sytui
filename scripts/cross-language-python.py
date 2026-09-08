@@ -47,9 +47,15 @@ def main():
         token = 1
         session.dispatch_events(event_batch(status_handle, token, stimulus["input"]["commandId"]))
         events = event_snapshot(callback_events)
-        reconciler.unbind_callback("root/key:status")
+        if stimulus["cancel"]:
+            if not reconciler.unbind_callback("root/key:status"):
+                raise SystemExit("Python callback cancellation did not remove the registered handle")
         late = session.callbacks.enqueue_events(key_event_batch(session.session_id(), status_handle, token))
-        cancel = {"lateEvents": "ignored", "state": "cancelled" if late.ignored > 0 else "active"}
+        cancelled = late.ignored > 0
+        cancel = {
+            "lateEvents": "ignored" if cancelled else "accepted",
+            "state": "cancelled" if cancelled else "active",
+        }
         session.close()
         first_closed = session.closed
         session.close()

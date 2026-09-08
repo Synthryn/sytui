@@ -109,16 +109,19 @@ func main() {
 			fatal("dispatch input for %s: %v", fixtureID, err)
 		}
 		events := eventSnapshot(callbackEvents)
-		if !reconciler.UnregisterCallback("root/key:status") {
-			fatal("cancel callback for %s", fixtureID)
+		if boolValue(stimulus["cancel"]) {
+			if !reconciler.UnregisterCallback("root/key:status") {
+				fatal("cancel callback for %s", fixtureID)
+			}
 		}
 		late, err := callbacks.Enqueue(eventBatch(statusHandle, 1, stringValue(stimulus["input"].(map[string]any)["commandId"])))
 		if err != nil {
 			fatal("enqueue late input for %s: %v", fixtureID, err)
 		}
-		cancel := map[string]any{"lateEvents": "ignored", "state": "cancelled"}
-		if late.Ignored == 0 {
-			cancel["state"] = "active"
+		cancelled := late.Ignored > 0
+		cancel := map[string]any{
+			"lateEvents": map[bool]string{true: "ignored", false: "accepted"}[cancelled],
+			"state":      map[bool]string{true: "cancelled", false: "active"}[cancelled],
 		}
 		if err := session.Close(); err != nil {
 			fatal("close %s: %v", fixtureID, err)

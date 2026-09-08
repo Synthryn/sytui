@@ -37,6 +37,9 @@ const injectedDivergence = process.argv
 const injectedMissingHandle = process.argv
   .find((argument) => argument.startsWith("--inject-missing-handle="))
   ?.slice("--inject-missing-handle=".length);
+const injectedMissingCancel = process.argv
+  .find((argument) => argument.startsWith("--inject-missing-cancel="))
+  ?.slice("--inject-missing-cancel=".length);
 
 const corpus = readJsonBounded(CORPUS_PATH, MAX_CORPUS_BYTES);
 const testing = await loadModule(TESTING_DIST_PATH, "@sytui/testing");
@@ -147,6 +150,7 @@ function probeNode(isolatedHome, sandbox) {
       SYTUI_CONFORMANCE_CORPUS: CORPUS_PATH,
       ...(injectedDivergence === "node" ? { SYTUI_CONFORMANCE_INJECT_DIVERGENCE: "semantic" } : {}),
       ...(injectedMissingHandle === "node" ? { SYTUI_CONFORMANCE_DROP_HANDLE: "status" } : {}),
+      ...(injectedMissingCancel === "node" ? { SYTUI_CONFORMANCE_OMIT_CANCEL: "1" } : {}),
     },
     parseAdapterOutput: true,
   });
