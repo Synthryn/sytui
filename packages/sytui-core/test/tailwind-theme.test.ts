@@ -105,6 +105,24 @@ describe("Tailwind v4 theme and custom utility boundary", () => {
     expect(result.values.get("color")).toMatchObject({ kind: "color" });
   });
 
+  it("orders custom min breakpoint utilities by theme thresholds in either permutation", () => {
+    const theme = requireTheme(`
+      @theme { --breakpoint-tablet: 50rem; }
+      @utility panel-* { color: --value([color]); }
+    `);
+    const utilities = ["min-md:panel-[#f00]", "min-tablet:panel-[#fff]"] as const;
+
+    for (const permutation of [utilities, utilities.toReversed()]) {
+      const result = requireCascade(
+        compileTailwindUtilities(permutation, theme, { viewportWidth: 850 }),
+      );
+      expect(result.values.get("color")).toMatchObject({
+        kind: "color",
+        color: { kind: "hex", red: 255, green: 255, blue: 255, alpha: 255 },
+      });
+    }
+  });
+
   it("exposes only declarative registry metadata", () => {
     const theme = requireTheme(`@utility card { color: red; }`);
     const registry = createTailwindUtilityRegistry(theme);
