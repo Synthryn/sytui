@@ -5,7 +5,10 @@
 //! it does not prove other encodings, compression, placement, or composition.
 
 use core::{fmt, num::NonZeroU32};
-use std::sync::atomic::{AtomicU32, Ordering};
+use std::{
+    collections::{BTreeMap, BTreeSet, VecDeque},
+    sync::LazyLock,
+};
 
 use crate::{
     CapabilityConfidence, CapabilityEvidence, CapabilityEvidenceRecord, CapabilityEvidenceSource,
@@ -46,10 +49,35 @@ pub const MAX_KITTY_DA_FIELDS: usize = 64;
 /// Default deadline for the one-shot Kitty capability query.
 pub const DEFAULT_KITTY_PROBE_DEADLINE_MS: u64 = 5_000;
 
-// Probe ids are visible on the terminal rather than confined to one Rust
-// object. Keep their namespace process-monotonic so a delayed reply from a
-// closed physical owner cannot alias a newly opened owner.
-static NEXT_PROCESS_KITTY_QUERY_ID: AtomicU32 = AtomicU32::new(KITTY_GRAPHICS_QUERY_ID);
+// Probe and image ids share Kitty's one wire `i=` namespace. Process-unique
+// probes remain monotonic, while image ids may restart with a new terminal
+// session after active probe/image reservations are released.
+// Probe coordination retains at most 256 retired matchers, so ids older than
+// this bounded window cannot receive a correlated late reply.
+const MAX_PROCESS_KITTY_PROBE_RESERVATIONS: usize = 256;
+
+#[derive(Debug, Default)]
+struct KittyWireIdNamespace {
+    next_probe_id: u32,
+    probe_ids: BTreeSet<u32>,
+    probe_order: VecDeque<u32>,
+    active_probe_ids: BTreeMap<u32, usize>,
+    image_ids: BTreeMap<u32, usize>,
+    probe_ids_exhausted: bool,
+}
+
+impl KittyWireIdNamespace {
+    fn new() -> Self {
+        Self { next_probe_id: KITTY_GRAPHICS_QUERY_ID, ..Self::default() }
+    }
+}
+
+static PROCESS_KITTY_WIRE_IDS: LazyLock<std::sync::Mutex<KittyWireIdNamespace>> =
+    LazyLock::new(|| std::sync::Mutex::new(KittyWireIdNamespace::new()));
+
+fn process_kitty_wire_ids() -> std::sync::MutexGuard<'static, KittyWireIdNamespace> {
+    PROCESS_KITTY_WIRE_IDS.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+}
 
 /// A validated positive Kitty protocol id.
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd, Hash)]
@@ -155,10 +183,105 @@ impl KittyQueryIdAllocator {
 }
 
 fn allocate_process_kitty_query_id() -> Result<KittyQueryId, KittyProbeError> {
-    let previous = NEXT_PROCESS_KITTY_QUERY_ID
-        .fetch_update(Ordering::AcqRel, Ordering::Acquire, |current| current.checked_add(1))
-        .map_err(|_| KittyProbeError::IdExhausted)?;
-    KittyQueryId::new(previous)
+    let mut namespace = process_kitty_wire_ids();
+    if namespace.probe_ids_exhausted {
+        return Err(KittyProbeError::IdExhausted);
+    }
+    loop {
+        let candidate = namespace.next_probe_id;
+        if namespace.image_ids.contains_key(&candidate) {
+            if candidate == u32::MAX {
+                namespace.probe_ids_exhausted = true;
+                return Err(KittyProbeError::IdExhausted);
+            }
+            namespace.next_probe_id += 1;
+            continue;
+        }
+
+        let id = KittyQueryId::new(candidate)?;
+        namespace.probe_ids.insert(candidate);
+        if candidate == u32::MAX {
+            namespace.probe_ids_exhausted = true;
+        } else {
+            namespace.next_probe_id += 1;
+        }
+        namespace.probe_order.push_back(candidate);
+        if namespace.probe_order.len() > MAX_PROCESS_KITTY_PROBE_RESERVATIONS {
+            if let Some(retired) = namespace.probe_order.pop_front() {
+                if !namespace.active_probe_ids.contains_key(&retired) {
+                    namespace.probe_ids.remove(&retired);
+                }
+            }
+        }
+        return Ok(id);
+    }
+}
+
+/// Return whether a runtime image id is still available in the process-wide
+/// Kitty wire namespace.
+pub(crate) fn kitty_runtime_image_id_available(id: KittyQueryId) -> bool {
+    let namespace = process_kitty_wire_ids();
+    !namespace.probe_ids.contains(&id.get()) && !namespace.active_probe_ids.contains_key(&id.get())
+}
+
+/// Reserve a runtime image id after its local ledger checks pass.
+pub(crate) fn reserve_kitty_runtime_image_id(id: KittyQueryId) -> bool {
+    let mut namespace = process_kitty_wire_ids();
+    if namespace.probe_ids.contains(&id.get()) {
+        return false;
+    }
+    retain_runtime_image_id(&mut namespace, id);
+    true
+}
+
+pub(crate) fn retain_kitty_runtime_image_id(id: KittyQueryId) {
+    let mut namespace = process_kitty_wire_ids();
+    if !namespace.probe_ids.contains(&id.get()) {
+        retain_runtime_image_id(&mut namespace, id);
+    }
+}
+
+fn retain_runtime_image_id(namespace: &mut KittyWireIdNamespace, id: KittyQueryId) {
+    *namespace.image_ids.entry(id.get()).or_default() += 1;
+}
+
+/// Release one active runtime image reservation.
+pub(crate) fn release_kitty_runtime_image_id(id: KittyQueryId) {
+    let mut namespace = process_kitty_wire_ids();
+    let Some(count) = namespace.image_ids.get_mut(&id.get()) else { return };
+    if *count == 1 {
+        namespace.image_ids.remove(&id.get());
+    } else {
+        *count -= 1;
+    }
+}
+
+#[cfg(test)]
+pub(crate) fn kitty_runtime_image_reservation_count(id: KittyQueryId) -> usize {
+    process_kitty_wire_ids().image_ids.get(&id.get()).copied().unwrap_or(0)
+}
+
+fn retain_active_kitty_probe_id(id: KittyQueryId) -> bool {
+    let mut namespace = process_kitty_wire_ids();
+    if namespace.image_ids.contains_key(&id.get()) {
+        return false;
+    }
+    *namespace.active_probe_ids.entry(id.get()).or_default() += 1;
+    namespace.probe_ids.insert(id.get());
+    true
+}
+
+fn release_active_kitty_probe_id(id: KittyQueryId) {
+    let mut namespace = process_kitty_wire_ids();
+    let Some(count) = namespace.active_probe_ids.get_mut(&id.get()) else { return };
+    if *count == 1 {
+        namespace.active_probe_ids.remove(&id.get());
+        if !namespace.probe_order.contains(&id.get()) {
+            namespace.probe_ids.remove(&id.get());
+        }
+    } else {
+        *count -= 1;
+    }
 }
 
 /// A successful or failed response to a Kitty query action.
@@ -470,7 +593,7 @@ impl AsRef<ProbeEvent> for ProbeEvent {
 }
 
 /// Passive token-tracking adapter for one KGP query.
-#[derive(Clone, Debug)]
+#[derive(Debug)]
 pub struct KittyGraphicsProbe {
     route: TransferRouteEvidence,
     id: KittyQueryId,
@@ -490,6 +613,12 @@ pub struct KittyGraphicsProbe {
 
 /// Compatibility spelling for the stateful KGP adapter.
 pub type KittyProbe = KittyGraphicsProbe;
+
+impl Drop for KittyGraphicsProbe {
+    fn drop(&mut self) {
+        self.release_process_probe_reservation();
+    }
+}
 
 impl Default for KittyGraphicsProbe {
     fn default() -> Self {
@@ -796,11 +925,24 @@ impl KittyGraphicsProbe {
             };
             self.force_new_id = false;
         }
+        if self.process_unique_ids {
+            while !retain_active_kitty_probe_id(self.id) {
+                self.id = allocate_process_kitty_query_id()?;
+            }
+        }
         let query = self.query_bytes();
         if query.len() > MAX_KITTY_QUERY_BYTES {
+            self.release_process_probe_reservation();
             return Err(KittyProbeError::QueryTooLarge { bytes: query.len() });
         }
-        let matcher = ProbeMatcher::new(InputReplyKind::Apc, format!("Gi={}", self.id.get()))?;
+        let matcher = match ProbeMatcher::new(InputReplyKind::Apc, format!("Gi={}", self.id.get()))
+        {
+            Ok(matcher) => matcher,
+            Err(error) => {
+                self.release_process_probe_reservation();
+                return Err(error.into());
+            }
+        };
         let request = ProbeRequest {
             query_bytes: query.len(),
             deadline_ms: DEFAULT_KITTY_PROBE_DEADLINE_MS,
@@ -921,6 +1063,7 @@ impl KittyGraphicsProbe {
 
     /// Reset this adapter for a new route evidence generation.
     pub fn reset(&mut self, route: TransferRouteEvidence) {
+        self.release_process_probe_reservation();
         self.route = route;
         self.generation = None;
         self.request = None;
@@ -934,6 +1077,12 @@ impl KittyGraphicsProbe {
         self.saw_device_attributes = false;
         self.device_attributes = None;
         self.status = KittyProbeStatus::Pending;
+    }
+
+    fn release_process_probe_reservation(&mut self) {
+        if self.process_unique_ids {
+            release_active_kitty_probe_id(self.id);
+        }
     }
 
     fn is_current_generation(&self, record: &TerminalInputEvent) -> bool {
@@ -952,6 +1101,7 @@ impl KittyGraphicsProbe {
                     && name == KITTY_PROBE_NAME
                     && self.generation.as_ref() == Some(generation) =>
             {
+                self.release_process_probe_reservation();
                 self.request = None;
                 self.token = None;
                 self.status = match parse_payload(self.id, payload) {
@@ -981,6 +1131,7 @@ impl KittyGraphicsProbe {
                     && name == KITTY_PROBE_NAME
                     && self.generation.as_ref() == Some(generation) =>
             {
+                self.release_process_probe_reservation();
                 self.request = None;
                 self.token = None;
                 self.status = KittyProbeStatus::Quiet(KittyProbeCapabilities::disabled(
@@ -994,6 +1145,7 @@ impl KittyGraphicsProbe {
                     && name == KITTY_PROBE_NAME
                     && self.generation.as_ref() == Some(generation) =>
             {
+                self.release_process_probe_reservation();
                 self.request = None;
                 self.token = None;
                 self.status = KittyProbeStatus::Quiet(KittyProbeCapabilities::disabled(
@@ -1002,6 +1154,7 @@ impl KittyGraphicsProbe {
                 ));
             }
             ProbeEvent::Rejected { token, .. } if Some(*token) == self.token => {
+                self.release_process_probe_reservation();
                 self.request = None;
                 self.token = None;
                 self.status = KittyProbeStatus::Malformed(KittyProbeCapabilities::disabled(
@@ -1027,6 +1180,7 @@ impl ProbeEventSink for KittyGraphicsProbe {
         if self.generation.as_ref() == Some(generation) {
             return;
         }
+        self.release_process_probe_reservation();
         self.generation = Some(generation.clone());
         self.request = None;
         self.token = None;
@@ -1238,6 +1392,8 @@ fn validate_probe_encoding(encoding: GraphicsEncoding) -> Result<(), KittyProbeE
 
 #[cfg(test)]
 mod tests {
+    use std::sync::{Arc, Mutex};
+
     use super::*;
     use crate::testing::{FakeTerminalAction, FakeTerminalPeer};
     use crate::{
@@ -1412,6 +1568,33 @@ mod tests {
         assert_eq!(allocator.allocated(), 1);
         assert_eq!(allocator.allocate(), Err(KittyProbeError::IdExhausted));
         assert_eq!(allocator.allocated(), 1);
+    }
+
+    #[test]
+    fn concurrent_process_probe_ids_are_unique_and_bounded() {
+        let ids = Arc::new(Mutex::new(Vec::new()));
+        std::thread::scope(|scope| {
+            for _ in 0..32 {
+                let ids = Arc::clone(&ids);
+                scope.spawn(move || {
+                    let probe = KittyGraphicsProbe::with_process_unique_id_and_encoding(
+                        route(0),
+                        GraphicsEncoding::RawRgb,
+                    )
+                    .expect("process probe");
+                    ids.lock().expect("ids lock").push(probe.id().get());
+                });
+            }
+        });
+        let mut ids = ids.lock().expect("ids lock").clone();
+        ids.sort_unstable();
+        ids.dedup();
+        assert_eq!(ids.len(), 32);
+        assert!(ids.windows(2).all(|window| window[0] < window[1]));
+        assert!(
+            PROCESS_KITTY_WIRE_IDS.lock().expect("namespace lock").probe_order.len()
+                <= MAX_PROCESS_KITTY_PROBE_RESERVATIONS
+        );
     }
 
     #[test]

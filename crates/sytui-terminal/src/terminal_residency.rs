@@ -7,6 +7,10 @@
 
 use std::{collections::BTreeMap, fmt, hash::Hash};
 
+use crate::kitty_probe::{
+    kitty_runtime_image_id_available, release_kitty_runtime_image_id,
+    reserve_kitty_runtime_image_id, retain_kitty_runtime_image_id,
+};
 use crate::{
     GraphicsDimensions, GraphicsEncoding, GraphicsResourceId, GraphicsResourceKey, KittyFormat,
     KittyImageId,
@@ -522,7 +526,7 @@ struct ResidencyEntry {
 }
 
 /// Bounded terminal-side image residency for one Kitty session.
-#[derive(Clone, Debug)]
+#[derive(Debug)]
 pub struct TerminalImageResidencyLedger {
     limits: TerminalImageResidencyLimits,
     entries: BTreeMap<TerminalImageResidencyKey, ResidencyEntry>,
@@ -535,6 +539,31 @@ pub struct TerminalImageResidencyLedger {
 
 /// Compatibility spelling for the terminal graphics residency ledger.
 pub type GraphicsResidencyLedger = TerminalImageResidencyLedger;
+
+impl Clone for TerminalImageResidencyLedger {
+    fn clone(&self) -> Self {
+        for entry in self.entries.values() {
+            retain_kitty_runtime_image_id(entry.image_id);
+        }
+        Self {
+            limits: self.limits,
+            entries: self.entries.clone(),
+            by_id: self.by_id.clone(),
+            active_resources: self.active_resources.clone(),
+            session_generation: self.session_generation,
+            next_id: self.next_id,
+            id_exhausted: self.id_exhausted,
+        }
+    }
+}
+
+impl Drop for TerminalImageResidencyLedger {
+    fn drop(&mut self) {
+        for entry in self.entries.values() {
+            release_kitty_runtime_image_id(entry.image_id);
+        }
+    }
+}
 
 impl Default for TerminalImageResidencyLedger {
     fn default() -> Self {
@@ -690,15 +719,24 @@ impl TerminalImageResidencyLedger {
                 maximum: self.limits.max_residencies,
             });
         }
-        if self.id_exhausted {
-            return Err(TerminalImageResidencyError::IdExhausted);
+        let mut next_id = self.next_id;
+        loop {
+            if self.id_exhausted {
+                return Err(TerminalImageResidencyError::IdExhausted);
+            }
+            let image_id =
+                KittyImageId::new(next_id).map_err(|_| TerminalImageResidencyError::IdExhausted)?;
+            if self.by_id.contains_key(&image_id) {
+                return Err(TerminalImageResidencyError::IdCollision { image_id });
+            }
+            if kitty_runtime_image_id_available(image_id) {
+                return Ok(());
+            }
+            if next_id == self.limits.max_id {
+                return Err(TerminalImageResidencyError::IdExhausted);
+            }
+            next_id += 1;
         }
-        let image_id = KittyImageId::new(self.next_id)
-            .map_err(|_| TerminalImageResidencyError::IdExhausted)?;
-        if self.by_id.contains_key(&image_id) {
-            return Err(TerminalImageResidencyError::IdCollision { image_id });
-        }
-        Ok(())
     }
 
     /// Admit or reuse a residency from an application graphics encoding.
@@ -828,8 +866,7 @@ impl TerminalImageResidencyLedger {
                 to: TerminalImageResidencyState::Lost,
             });
         }
-        self.entries.remove(&token.key);
-        self.by_id.remove(&token.image_id);
+        self.remove_entry(token.key);
         Ok(self.snapshot(token.key, current))
     }
 
@@ -945,6 +982,9 @@ impl TerminalImageResidencyLedger {
     /// only when the session generation can advance; at `u64::MAX` it keeps
     /// its monotonic namespace rather than creating an aliasing generation.
     pub fn reset(&mut self) {
+        for entry in self.entries.values() {
+            release_kitty_runtime_image_id(entry.image_id);
+        }
         self.entries.clear();
         self.by_id.clear();
         self.active_resources.clear();
@@ -975,6 +1015,9 @@ impl TerminalImageResidencyLedger {
                 current: self.session_generation,
                 requested: session_generation,
             });
+        }
+        for entry in self.entries.values() {
+            release_kitty_runtime_image_id(entry.image_id);
         }
         self.entries.clear();
         self.by_id.clear();
@@ -1105,27 +1148,40 @@ impl TerminalImageResidencyLedger {
     }
 
     fn allocate_id(&mut self) -> Result<KittyImageId, TerminalImageResidencyError> {
-        if self.id_exhausted {
-            return Err(TerminalImageResidencyError::IdExhausted);
+        loop {
+            if self.id_exhausted {
+                return Err(TerminalImageResidencyError::IdExhausted);
+            }
+            let image_id = KittyImageId::new(self.next_id).map_err(|_| {
+                self.id_exhausted = true;
+                TerminalImageResidencyError::IdExhausted
+            })?;
+            if self.by_id.contains_key(&image_id) {
+                return Err(TerminalImageResidencyError::IdCollision { image_id });
+            }
+            // Probe ids are process-retained because delayed replies can outlive
+            // this session. Skip them while preserving session-local image ids.
+            if !reserve_kitty_runtime_image_id(image_id) {
+                if self.next_id == self.limits.max_id {
+                    self.id_exhausted = true;
+                    return Err(TerminalImageResidencyError::IdExhausted);
+                }
+                self.next_id += 1;
+                continue;
+            }
+            if self.next_id == self.limits.max_id {
+                self.id_exhausted = true;
+            } else {
+                self.next_id += 1;
+            }
+            return Ok(image_id);
         }
-        let image_id = KittyImageId::new(self.next_id).map_err(|_| {
-            self.id_exhausted = true;
-            TerminalImageResidencyError::IdExhausted
-        })?;
-        if self.by_id.contains_key(&image_id) {
-            return Err(TerminalImageResidencyError::IdCollision { image_id });
-        }
-        if self.next_id == self.limits.max_id {
-            self.id_exhausted = true;
-        } else {
-            self.next_id += 1;
-        }
-        Ok(image_id)
     }
 
     fn remove_entry(&mut self, key: TerminalImageResidencyKey) {
         if let Some(entry) = self.entries.remove(&key) {
             self.by_id.remove(&entry.image_id);
+            release_kitty_runtime_image_id(entry.image_id);
         }
     }
 }
@@ -1373,5 +1429,112 @@ mod tests {
             Err(TerminalImageResidencyError::IdExhausted)
         );
         assert_eq!(ledger.len(), 2);
+    }
+
+    #[test]
+    fn process_probe_id_is_not_reused_by_runtime_images_across_reset() {
+        let route = crate::TransferRouteEvidence::new(
+            crate::TransferRoute::Unknown,
+            crate::CapabilityEvidenceRecord::unknown(0),
+        );
+        let mut probe = crate::KittyGraphicsProbe::with_process_unique_id_and_encoding(
+            route,
+            GraphicsEncoding::RawRgb,
+        )
+        .expect("process probe");
+        probe.start(crate::ProbeGeneration::default()).expect("start probe");
+        let probe_id = probe.id().get();
+        assert!(probe_id < u32::MAX, "test requires a following wire id");
+
+        let limits =
+            TerminalImageResidencyLimits::with_bounds(1, probe_id, u32::MAX).expect("limits");
+        let mut resources = resource_ledger();
+        let key = resource(&mut resources, 1, &[1, 2, 3, 4]);
+        let mut ledger = TerminalImageResidencyLedger::with_limits(limits).expect("ledger");
+
+        let image = ledger.upload(key, KittyFormat::Rgba).expect("skip probe id");
+        assert!(image.id().get() > probe_id);
+        ledger.reset();
+        let replacement = ledger.upload(key, KittyFormat::Rgba).expect("reuse safe image id");
+        assert_eq!(replacement.id(), image.id());
+        assert_ne!(replacement.id().get(), probe_id);
+    }
+
+    #[test]
+    fn repeated_upload_delete_reset_releases_image_reservations() {
+        let limits = TerminalImageResidencyLimits::with_bounds(1, 1, 1).expect("limits");
+        let mut resources = resource_ledger();
+        let key = resource(&mut resources, 1, &[1, 2, 3, 4]);
+
+        for session in 0..512_u64 {
+            let mut ledger = TerminalImageResidencyLedger::with_limits_for_session(limits, session)
+                .expect("ledger");
+            let image = ledger.upload(key, KittyFormat::Rgba).expect("upload");
+            assert_eq!(image.id().get(), 1);
+            let lost = ledger.mark_lost(image).expect("mark lost");
+            ledger.remove(lost).expect("remove");
+            ledger.reset();
+        }
+    }
+
+    #[test]
+    fn active_probe_reservation_survives_bounded_probe_history() {
+        let route = crate::TransferRouteEvidence::new(
+            crate::TransferRoute::Unknown,
+            crate::CapabilityEvidenceRecord::unknown(0),
+        );
+        let mut probe = crate::KittyGraphicsProbe::with_process_unique_id_and_encoding(
+            route,
+            GraphicsEncoding::RawRgb,
+        )
+        .expect("process probe");
+        let probe_id = probe.id().get();
+        probe.start(crate::ProbeGeneration::default()).expect("start probe");
+        for _ in 0..256 {
+            crate::KittyGraphicsProbe::with_process_unique_id_and_encoding(
+                route,
+                GraphicsEncoding::RawRgb,
+            )
+            .expect("history probe");
+        }
+
+        let limits =
+            TerminalImageResidencyLimits::with_bounds(1, probe_id, probe_id).expect("limits");
+        let mut resources = resource_ledger();
+        let key = resource(&mut resources, 1, &[1, 2, 3, 4]);
+        let mut ledger = TerminalImageResidencyLedger::with_limits(limits).expect("ledger");
+        assert_eq!(
+            ledger.upload(key, KittyFormat::Rgba),
+            Err(TerminalImageResidencyError::IdExhausted)
+        );
+    }
+
+    #[test]
+    fn remove_clone_and_drop_release_runtime_image_reservations() {
+        let image_id = u32::MAX - 7;
+        let limits =
+            TerminalImageResidencyLimits::with_bounds(1, image_id, image_id).expect("limits");
+        let mut resources = resource_ledger();
+        let key = resource(&mut resources, 1, &[1, 2, 3, 4]);
+        let mut ledger = TerminalImageResidencyLedger::with_limits(limits).expect("ledger");
+        let image = ledger.upload(key, KittyFormat::Rgba).expect("upload");
+        assert_eq!(crate::kitty_probe::kitty_runtime_image_reservation_count(image.id()), 1);
+
+        let mut clone = ledger.clone();
+        assert_eq!(crate::kitty_probe::kitty_runtime_image_reservation_count(image.id()), 2);
+        let clone_lost = clone.mark_lost(image).expect("clone loss");
+        clone.remove(clone_lost).expect("clone remove");
+        assert_eq!(crate::kitty_probe::kitty_runtime_image_reservation_count(image.id()), 1);
+        drop(clone);
+
+        let lost = ledger.mark_lost(image).expect("loss");
+        ledger.remove(lost).expect("remove");
+        assert_eq!(crate::kitty_probe::kitty_runtime_image_reservation_count(image.id()), 0);
+
+        let mut dropped = TerminalImageResidencyLedger::with_limits(limits).expect("ledger");
+        let replacement = dropped.upload(key, KittyFormat::Rgba).expect("replacement");
+        assert_eq!(crate::kitty_probe::kitty_runtime_image_reservation_count(replacement.id()), 1);
+        drop(dropped);
+        assert_eq!(crate::kitty_probe::kitty_runtime_image_reservation_count(replacement.id()), 0);
     }
 }
