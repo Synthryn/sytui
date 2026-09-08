@@ -36,7 +36,7 @@ test("accepts the complete token, namespace, variant, and StyleIR mapping", () =
     [...CLASSIFICATIONS].toSorted(),
   );
   assert.equal(manifest.entries.length, inventory.entries.length);
-  assert.equal(manifest.utilityNamespaces.length, 562);
+  assert.equal(manifest.utilityNamespaces.length, 597);
   assert.equal(manifest.variants.length, inventory.variants.length);
   assert.equal(manifest.legacyAliases.length, inventory.legacyAliases.length);
 });
@@ -62,7 +62,7 @@ test("binds the mapping to the exact inventory digest and sha256 algorithm", () 
   assert.equal(manifest.inventory.digest, inventoryDigest);
   assert.deepEqual(manifest.inventory.counts, {
     entries: 1567,
-    namespaces: 562,
+    namespaces: 597,
     variants: 137,
     aliases: 25,
   });

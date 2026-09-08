@@ -107,17 +107,17 @@ const TRUSTED_REVISION_HISTORY = Object.freeze([
     contractId: CONTRACT_ID,
     revision: "0.6",
     manifest: CONTRACT_PATH,
-    manifestDigest: "2033525378005b946856a1002a7db20771c716e6fdd0f38ee555e63f9d443866",
+    manifestDigest: "fc4976586cc7bf116852e2b7ccaf9ea2f3b4b185869dc0ec73dce54bc251547d",
     artifacts: Object.freeze({
-      manifestSha256: "748fc95e87ec93feb036fda23ed8b1638c67f83143fcf26ef197d2bcff772322",
+      manifestSha256: "a6809f199be966af663f588a7753108c5d29cc8e1587fca6b1f4699d4d091f13",
       inventory: Object.freeze({
         path: INVENTORY_PATH,
-        sha256: "39372215d7bc41a6abb1947137e73b713c0429fdb700b029259355388358bb6b",
+        sha256: "111864d478d8e0dea98435fb50299e8fb23b1b7f22174d8257ff3a9ba6e9052f",
       }),
       mapping: Object.freeze({
         path: MAPPING_PATH,
-        sha256: "11d539a91266e2df862b2c095d3561132353455e4f2ef20f42522c214ccdead7",
-        mappingDigest: "17da3fc386ef71e9f89fe819756fe24848b1274a4006821936f412e5602bebfe",
+        sha256: "27e70dd22f64dafb28d8ce05eb445875df736cf61048a6df3be0655c94e042d6",
+        mappingDigest: "190872443245bc3ba6ab78b426a75dfc13aa01214dc65119b18e886944b91406",
       }),
     }),
   }),
