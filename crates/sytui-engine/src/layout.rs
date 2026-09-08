@@ -81,8 +81,9 @@ pub enum LayoutAlign {
     Stretch,
     /// Align measured first-line baselines of child content.
     ///
-    /// Children without safe baseline evidence, and baseline alignment on a
-    /// column's horizontal cross axis, use cross-start fallback.
+    /// Children without safe baseline evidence, reversed wrapped cross axes,
+    /// and baseline alignment on a column's horizontal cross axis use
+    /// cross-start fallback.
     Baseline,
     /// Distribute cross-axis lines with space between them.
     SpaceBetween,
@@ -2311,11 +2312,7 @@ impl<'cache, 'previous> SolveContext<'cache, 'previous> {
                 match node.direction {
                     LayoutAxis::Row => {
                         width = width.add(child_width)?;
-                        let align = if child.overlay && child.height == LayoutLength::Auto {
-                            LayoutAlign::Start
-                        } else {
-                            child.align_self.unwrap_or(node.align)
-                        };
+                        let align = effective_cross_align(node, child, child.height);
                         let baseline = if align == LayoutAlign::Baseline {
                             baseline_metric(child)?
                         } else {
@@ -2445,13 +2442,12 @@ impl<'cache, 'previous> SolveContext<'cache, 'previous> {
             } else {
                 line_main = candidate;
             }
-            let align = if child.overlay && cross_length == LayoutLength::Auto {
-                LayoutAlign::Start
+            let align = effective_cross_align(node, child, cross_length);
+            let baseline = if !node.wrap_reverse && align == LayoutAlign::Baseline {
+                baseline_metric(child)?
             } else {
-                child.align_self.unwrap_or(node.align)
+                None
             };
-            let baseline =
-                if align == LayoutAlign::Baseline { baseline_metric(child)? } else { None };
             line_cross.include(
                 node.direction,
                 cross,
@@ -2790,7 +2786,7 @@ impl<'cache, 'previous> SolveContext<'cache, 'previous> {
             Rat::zero()
         };
         distribute_flex(&mut tracks, main_available.subtract(margins)?.subtract(gaps)?)?;
-        let baseline_target = baseline_target(node.direction, &tracks)?;
+        let baseline_target = baseline_target(node.direction, &tracks, false)?;
         let used = track_sum(&tracks)?.add(margins)?.add(gaps)?;
         let free = main_available.subtract(used)?.maximum(Rat::zero());
         let (leading, between) = justify_distribution(node.justify, free, tracks.len())?;
@@ -2927,7 +2923,7 @@ impl<'cache, 'previous> SolveContext<'cache, 'previous> {
                     track.cross_before,
                     track.cross_after,
                     track.align,
-                    track.baseline,
+                    if node.wrap_reverse { None } else { track.baseline },
                 )?;
             }
             line_cross_sizes.push(cross_extent.finish(node.direction)?);
@@ -2971,7 +2967,7 @@ impl<'cache, 'previous> SolveContext<'cache, 'previous> {
                 justify_distribution(node.justify, free_main, line.len())?;
             let mut cursor = leading_main;
             let line_len = line.len();
-            let baseline_target = baseline_target(node.direction, &line)?;
+            let baseline_target = baseline_target(node.direction, &line, node.wrap_reverse)?;
             for (index, mut track) in line.into_iter().enumerate() {
                 if track.cross_auto && track.align == LayoutAlign::Stretch {
                     let stretched = line_cross
@@ -3060,10 +3056,6 @@ impl<'cache, 'previous> SolveContext<'cache, 'previous> {
         Ok(scroll_geometry)
     }
 
-    #[expect(
-        clippy::too_many_lines,
-        reason = "Track construction keeps intrinsic measurement and bounded flex inputs together."
-    )]
     fn build_tracks<'node>(
         &mut self,
         node: &'node LayoutNode,
@@ -3122,11 +3114,7 @@ impl<'cache, 'previous> SolveContext<'cache, 'previous> {
                 .subtract(Rat::integer(cross_before))?
                 .subtract(Rat::integer(cross_after))?
                 .maximum(Rat::zero());
-            let align = if child.overlay && cross_length == LayoutLength::Auto {
-                LayoutAlign::Start
-            } else {
-                child.align_self.unwrap_or(node.align)
-            };
+            let align = effective_cross_align(node, child, cross_length);
             let cross_auto = node_is_wrapped(node) && cross_length == LayoutLength::Auto;
             let cross = if cross_auto {
                 let (minimum, maximum) = match node.direction {
@@ -3928,6 +3916,18 @@ fn node_is_wrapped(node: &LayoutNode) -> bool {
     node.wrap || node.flex_wrap
 }
 
+fn effective_cross_align(
+    parent: &LayoutNode,
+    child: &LayoutNode,
+    cross_length: LayoutLength,
+) -> LayoutAlign {
+    if child.overlay && cross_length == LayoutLength::Auto {
+        LayoutAlign::Start
+    } else {
+        child.align_self.unwrap_or(parent.align)
+    }
+}
+
 fn overflow_axes(node: &LayoutNode) -> (LayoutOverflow, LayoutOverflow) {
     (node.overflow_x.unwrap_or(node.overflow), node.overflow_y.unwrap_or(node.overflow))
 }
@@ -4007,7 +4007,9 @@ fn cross_margins(insets: LayoutInsets, axis: LayoutAxis) -> (u32, u32) {
 /// non-text leaves intentionally return no evidence because this adapter does
 /// not retain enough line/font metrics to choose a later-line or mixed-font
 /// baseline without an explicit metric. Missing evidence uses the cross-start
-/// fallback in placement.
+/// fallback in placement. A nested row with an effective center/end alignment
+/// also withholds its container baseline because its physical offset is not
+/// represented by this bounded metric.
 fn baseline_metric(node: &LayoutNode) -> Result<Option<Rat>, LayoutError> {
     // ponytail: bounded recursive scans are O(n²); cache per-node metrics if
     // large-tree baseline alignment becomes a measured hot path.
@@ -4024,6 +4026,18 @@ fn baseline_metric(node: &LayoutNode) -> Result<Option<Rat>, LayoutError> {
                 node.align,
                 LayoutAlign::Start | LayoutAlign::Stretch | LayoutAlign::Baseline
             ))
+    {
+        return Ok(None);
+    }
+    if node.direction == LayoutAxis::Row
+        && node.children.iter().filter(|child| child.position != LayoutPosition::Absolute).any(
+            |child| {
+                !matches!(
+                    effective_cross_align(node, child, child.height),
+                    LayoutAlign::Start | LayoutAlign::Stretch | LayoutAlign::Baseline
+                )
+            },
+        )
     {
         return Ok(None);
     }
@@ -4080,8 +4094,12 @@ fn track_sum(tracks: &[Track<'_>]) -> Result<Rat, LayoutError> {
     tracks.iter().try_fold(Rat::zero(), |sum, track| sum.add(track.main))
 }
 
-fn baseline_target(axis: LayoutAxis, tracks: &[Track<'_>]) -> Result<Option<Rat>, LayoutError> {
-    if axis != LayoutAxis::Row {
+fn baseline_target(
+    axis: LayoutAxis,
+    tracks: &[Track<'_>],
+    cross_reverse: bool,
+) -> Result<Option<Rat>, LayoutError> {
+    if axis != LayoutAxis::Row || cross_reverse {
         return Ok(None);
     }
     tracks.iter().filter(|track| track.align == LayoutAlign::Baseline).try_fold(

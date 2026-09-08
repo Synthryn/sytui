@@ -386,6 +386,59 @@ fn wrapped_baseline_lines_reserve_each_group_cross_extent() {
 }
 
 #[test]
+fn wrap_reverse_withholds_baseline_evidence_in_the_reversed_physical_axis() {
+    let mut short = LayoutNode::new(2).with_baseline(1);
+    short.width = LayoutLength::fixed(2);
+    short.height = LayoutLength::auto();
+    short.intrinsic = Some(LayoutSize { width: 2, height: 2 });
+    let mut tall = LayoutNode::new(3).with_baseline(2);
+    tall.width = LayoutLength::fixed(2);
+    tall.height = LayoutLength::auto();
+    tall.intrinsic = Some(LayoutSize { width: 2, height: 3 });
+
+    let mut root = root(vec![short, tall], 4, 3);
+    root.wrap = true;
+    root.wrap_reverse = true;
+    root.align = LayoutAlign::Baseline;
+    root.align_content = LayoutAlign::Start;
+    let result = LayoutAdapter::new()
+        .solve(&LayoutRequest::new(LayoutViewport { columns: 4, rows: 3 }, root))
+        .expect("reversed baseline fallback should solve");
+
+    assert_eq!(placement(&result, 2).rect.y, 1);
+    assert_eq!(placement(&result, 3).rect.y, 0);
+}
+
+#[test]
+fn nested_center_or_end_align_self_withholds_unsafe_container_baseline() {
+    let mut inner = LayoutNode::new(3).with_baseline(1);
+    inner.width = LayoutLength::fixed(2);
+    inner.height = LayoutLength::fixed(1);
+    inner.align_self = Some(LayoutAlign::End);
+
+    let mut nested = LayoutNode::new(2);
+    nested.direction = LayoutAxis::Row;
+    nested.width = LayoutLength::fixed(2);
+    nested.height = LayoutLength::fixed(3);
+    nested.align = LayoutAlign::Start;
+    nested.children = vec![inner];
+
+    let mut sibling = LayoutNode::new(4).with_baseline(2);
+    sibling.width = LayoutLength::fixed(2);
+    sibling.height = LayoutLength::fixed(3);
+
+    let mut root = root(vec![nested, sibling], 4, 3);
+    root.align = LayoutAlign::Baseline;
+    let result = LayoutAdapter::new()
+        .solve(&LayoutRequest::new(LayoutViewport { columns: 4, rows: 3 }, root))
+        .expect("nested baseline fallback should solve");
+
+    assert_eq!(placement(&result, 2).rect.y, 0);
+    assert_eq!(placement(&result, 4).rect.y, 0);
+    assert_eq!(placement(&result, 3).rect.y, 2);
+}
+
+#[test]
 fn twenty_column_viewport_is_admitted_without_float_conversion() {
     let result = LayoutAdapter::new()
         .solve(&LayoutRequest::new(LayoutViewport { columns: 20, rows: 1 }, LayoutNode::new(1)))
