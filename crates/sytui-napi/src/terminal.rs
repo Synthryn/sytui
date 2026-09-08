@@ -3435,7 +3435,7 @@ mod tests {
             .expect("movement frame");
         assert_eq!(
             terminal.take_output(usize::MAX).expect("movement output"),
-            b"\x1b7\x1b[1;2H\x1b_Ga=p,i=1,p=1,x=0,y=0,w=64,h=64,c=1,r=1,C=1\x1b\\\x1b8"
+            b"\x1b7\x1b[1;2H\x1b_Ga=p,i=1,p=1,x=0,y=0,w=64,h=64,c=1,r=1,C=1,z=-1\x1b\\\x1b8"
         );
         assert_eq!(terminal.graphics.resource_count(), 1);
         assert_eq!(terminal.graphics.residency_count(), 1);
@@ -3472,7 +3472,7 @@ mod tests {
             .expect("movement frame");
         assert_eq!(
             terminal.take_output(usize::MAX).expect("movement output"),
-            b"\x1b7\x1b[1;2H\x1b_Ga=p,i=1,p=1,x=0,y=0,w=64,h=64,c=1,r=1,C=1\x1b\\\x1b8"
+            b"\x1b7\x1b[1;2H\x1b_Ga=p,i=1,p=1,x=0,y=0,w=64,h=64,c=1,r=1,C=1,z=-1\x1b\\\x1b8"
         );
     }
 
@@ -3625,8 +3625,8 @@ mod tests {
         assert_eq!(initial.resources()[0].byte_len(), 16 * 8 * 4);
         let transfer = expected_transfer();
         let placements = [
-            b"\x1b[1;1H\x1b_Ga=p,i=1,p=1,x=4,y=2,w=7,h=4,X=3,Y=2,c=2,r=1,C=1,z=1\x1b\\".as_slice(),
-            b"\x1b[2;3H\x1b_Ga=p,i=1,p=2,x=4,y=2,w=7,h=4,X=3,Y=2,c=2,r=1,C=1,z=2\x1b\\".as_slice(),
+            b"\x1b[1;1H\x1b_Ga=p,i=1,p=1,x=4,y=2,w=7,h=4,X=3,Y=2,c=2,r=1,C=1,z=-2\x1b\\".as_slice(),
+            b"\x1b[2;3H\x1b_Ga=p,i=1,p=2,x=4,y=2,w=7,h=4,X=3,Y=2,c=2,r=1,C=1,z=-1\x1b\\".as_slice(),
         ];
         terminal
             .write_committed_graphics_frame(b"cells", Some(&initial), 8, &AtomicBool::new(false))
@@ -3737,7 +3737,7 @@ mod tests {
             .expect("nested graphics frame");
         let initial = terminal.take_output(usize::MAX).expect("initial output");
         assert!(initial.ends_with(
-            b"\x1b7\x1b[1;1H\x1b_Ga=p,i=1,p=1,x=48,y=32,w=16,h=32,c=1,r=1,C=1\x1b\\\x1b8"
+            b"\x1b7\x1b[1;1H\x1b_Ga=p,i=1,p=1,x=48,y=32,w=16,h=32,c=1,r=1,C=1,z=-1\x1b\\\x1b8"
         ));
 
         let moved = committed_graphics_fixture_at(
@@ -3750,7 +3750,7 @@ mod tests {
             .expect("moved graphics frame");
         assert_eq!(
             terminal.take_output(usize::MAX).expect("movement output"),
-            b"\x1b_Ga=d,i=1,p=1,d=i\x1b\\\x1b7\x1b[1;2H\x1b_Ga=p,i=1,p=2,x=0,y=0,w=64,h=64,c=1,r=1,C=1\x1b\\\x1b8"
+            b"\x1b_Ga=d,i=1,p=1,d=i\x1b\\\x1b7\x1b[1;2H\x1b_Ga=p,i=1,p=2,x=0,y=0,w=64,h=64,c=1,r=1,C=1,z=-1\x1b\\\x1b8"
         );
 
         let retired =

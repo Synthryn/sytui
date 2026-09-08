@@ -704,7 +704,15 @@ impl KittyFrameBridge {
             desired.insert(placement.id, (*placement, image, result));
             let _ = visible;
         }
-        let stacking = crate::lower_kitty_stacking(stack_entries).map_err(|error| {
+        let stacking = if stack_entries
+            .iter()
+            .all(|entry| entry.kind.is_image() && entry.cell_background.is_absent())
+        {
+            crate::kitty_stacking::lower_kitty_image_only_stacking(stack_entries)
+        } else {
+            crate::lower_kitty_stacking(stack_entries)
+        }
+        .map_err(|error| {
             KittyFramePlanError::new(KittyFramePlanErrorKind::Geometry, error.to_string())
         })?;
 
@@ -1891,7 +1899,7 @@ mod tests {
             .expect("initial frame");
         assert!(first.as_bytes().windows(4).any(|window| window == b"a=t,"));
         assert!(first.as_bytes().windows(4).any(|window| window == b"a=p,"));
-        let placement = b"\x1b[1;1H\x1b_Ga=p,i=1,p=1,x=0,y=0,w=1,h=1,c=1,r=1,C=1\x1b\\";
+        let placement = b"\x1b[1;1H\x1b_Ga=p,i=1,p=1,x=0,y=0,w=1,h=1,c=1,r=1,C=1,z=-1\x1b\\";
         assert!(first.as_bytes().windows(placement.len()).any(|window| window == placement));
         assert!(first.as_bytes().ends_with(b"cells"));
         let mut session = crate::TerminalSession::open_headless(
@@ -1909,7 +1917,7 @@ mod tests {
         assert!(movement.as_bytes().windows(4).any(|window| window == b"a=p,"));
         assert_eq!(
             movement.as_bytes(),
-            b"\x1b_Ga=d,i=1,p=1,d=i\x1b\\\x1b7\x1b[1;2H\x1b_Ga=p,i=1,p=2,x=0,y=0,w=1,h=1,c=1,r=1,C=1\x1b\\\x1b8"
+            b"\x1b_Ga=d,i=1,p=1,d=i\x1b\\\x1b7\x1b[1;2H\x1b_Ga=p,i=1,p=2,x=0,y=0,w=1,h=1,c=1,r=1,C=1,z=-1\x1b\\\x1b8"
         );
         movement.write_to(&mut session, None).expect("movement write");
         bridge = next;
@@ -1932,11 +1940,9 @@ mod tests {
         let (_, frame) = KittyFrameBridge::new()
             .prepare(b"", &nested, Some(&text), Some(&graphics))
             .expect("negative nested placement");
-        assert!(
-            frame.as_bytes().ends_with(
-                b"\x1b7\x1b[1;1H\x1b_Ga=p,i=1,p=1,x=0,y=0,w=1,h=1,c=1,r=1,C=1\x1b\\\x1b8"
-            )
-        );
+        assert!(frame.as_bytes().ends_with(
+            b"\x1b7\x1b[1;1H\x1b_Ga=p,i=1,p=1,x=0,y=0,w=1,h=1,c=1,r=1,C=1,z=-1\x1b\\\x1b8"
+        ));
         assert!(!frame.as_bytes().windows(5).any(|window| window == b"-24"));
         assert!(!frame.as_bytes().windows(4).any(|window| window == b"-16"));
     }
@@ -1971,7 +1977,7 @@ mod tests {
             .expect("near-visible entry");
         assert_eq!(
             frame.as_bytes(),
-            b"\x1b7\x1b[1;10H\x1b_Ga=p,i=1,p=1,x=0,y=0,w=1,h=1,c=1,r=1,C=1\x1b\\\x1b8"
+            b"\x1b7\x1b[1;10H\x1b_Ga=p,i=1,p=1,x=0,y=0,w=1,h=1,c=1,r=1,C=1,z=-1\x1b\\\x1b8"
         );
     }
 
@@ -2080,7 +2086,7 @@ mod tests {
             bridge.prepare(b"", &moved, Some(&text), Some(&graphics)).expect("subcell movement");
         assert_eq!(
             frame.as_bytes(),
-            b"\x1b7\x1b[1;1H\x1b_Ga=p,i=1,p=1,x=0,y=0,w=1,h=1,X=1,c=1,r=1,C=1\x1b\\\x1b8"
+            b"\x1b7\x1b[1;1H\x1b_Ga=p,i=1,p=1,x=0,y=0,w=1,h=1,X=1,c=1,r=1,C=1,z=-1\x1b\\\x1b8"
         );
     }
 
@@ -2182,7 +2188,7 @@ mod tests {
             bridge.prepare(b"cells", &moved, Some(&text), Some(&graphics)).expect("movement frame");
         assert_eq!(
             movement.as_bytes(),
-            b"\x1b7\x1b[1;2H\x1b_Ga=p,i=1,p=1,x=0,y=0,w=1,h=1,c=1,r=1,C=1\x1b\\\x1b8"
+            b"\x1b7\x1b[1;2H\x1b_Ga=p,i=1,p=1,x=0,y=0,w=1,h=1,c=1,r=1,C=1,z=-1\x1b\\\x1b8"
         );
         assert!(!movement.as_bytes().windows(4).any(|window| window == b"a=t,"));
         assert!(!movement.as_bytes().windows(4).any(|window| window == b"a=d,"));
@@ -3142,7 +3148,7 @@ mod tests {
         .with_image_id(crate::KittyImageId::new(1).expect("initial image"))
         .expect("initial image id");
         assert_eq!(initial_frames[0], initial_transfer.as_bytes());
-        assert_eq!(initial_frames[1], b"\x1b_Ga=p,i=1,p=1,x=0,y=0,w=10,h=4,c=5,r=2,C=1\x1b\\");
+        assert_eq!(initial_frames[1], b"\x1b_Ga=p,i=1,p=1,x=0,y=0,w=10,h=4,c=5,r=2,C=1,z=-1\x1b\\");
 
         raster.apply_batch(&local_update(2, LOCAL_RASTER, "blue")).expect("raster hover");
         let raster_revision = raster.revision();
@@ -3198,7 +3204,7 @@ mod tests {
         .with_image_id(crate::KittyImageId::new(2).expect("hover image"))
         .expect("hover image id");
         assert_eq!(hover_frames[2], hover_transfer.as_bytes());
-        assert_eq!(hover_frames[3], b"\x1b_Ga=p,i=2,p=2,x=0,y=0,w=14,h=4,c=7,r=2,C=1\x1b\\");
+        assert_eq!(hover_frames[3], b"\x1b_Ga=p,i=2,p=2,x=0,y=0,w=14,h=4,c=7,r=2,C=1,z=-1\x1b\\");
         let (_, repeat_envelope) = next_bridge
             .prepare(&[], &new_kitty, Some(&text_proof), Some(&graphics_proof))
             .expect("unchanged hover envelope");

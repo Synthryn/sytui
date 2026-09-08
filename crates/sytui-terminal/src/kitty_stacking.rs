@@ -1388,6 +1388,22 @@ pub fn lower_kitty_stacking(
     lower_kitty_stacking_inner(entries, &profile)
 }
 
+/// Lower an image-only frame while preserving below-text placement intent.
+///
+/// The regular lowerer must fail closed when cell-background behavior is not
+/// proven. An image-only frame has no native stacking entries to analyze, so
+/// its below-text images can instead use bounded negative z slots. Slots are
+/// assigned in authored-key order, retaining image order while ensuring every
+/// `BelowText` image with a default/non-negative z is emitted below text.
+pub(crate) fn lower_kitty_image_only_stacking(
+    entries: impl IntoIterator<Item = KittyStackingEntry>,
+) -> Result<KittyStackingPlan, KittyStackingError> {
+    let mut ordered = collect_stacking_entries(entries)?;
+    ordered.sort_by_key(|entry| entry.key());
+    remap_image_only_below_text_z(&mut ordered);
+    build_stacking_plan(ordered, Vec::new())
+}
+
 /// Lower stacking while applying an explicit cell-background intent and
 /// behavior profile.
 ///
@@ -1435,6 +1451,13 @@ where
     ordered.sort_by_key(|entry| entry.key());
     let cell_background_promotions = lower_cell_background_entries(&mut ordered, profile)?;
 
+    build_stacking_plan(ordered, cell_background_promotions)
+}
+
+fn build_stacking_plan(
+    ordered: Vec<KittyStackingEntry>,
+    cell_background_promotions: Vec<KittyCellBackgroundPromotion>,
+) -> Result<KittyStackingPlan, KittyStackingError> {
     let safe_images = ordered
         .iter()
         .filter(|entry| entry.is_native_eligible() && entry.kind.is_image())
@@ -1458,6 +1481,31 @@ where
     // emission detail and must not replace the source stacking key.
     entries.sort_by_key(|entry| entry.key());
     Ok(KittyStackingPlan { entries, promotions, cell_background_promotions })
+}
+
+fn remap_image_only_below_text_z(ordered: &mut [KittyStackingEntry]) {
+    let needs_remap = ordered.iter().any(|entry| {
+        entry.kind.is_image()
+            && entry.text_layer == PlacementTextLayer::BelowText
+            && entry.z_index >= 0
+    });
+    if !needs_remap {
+        return;
+    }
+    let below_text_count = ordered
+        .iter()
+        .filter(|entry| entry.kind.is_image() && entry.text_layer == PlacementTextLayer::BelowText)
+        .count();
+    let mut below_text_rank = 0;
+    for entry in ordered.iter_mut() {
+        if !entry.kind.is_image() || entry.text_layer != PlacementTextLayer::BelowText {
+            continue;
+        }
+        let slot = below_text_count.saturating_sub(below_text_rank);
+        let slot = i32::try_from(slot).unwrap_or(i32::MAX);
+        entry.effective_z_index = Some(slot.saturating_neg());
+        below_text_rank = below_text_rank.saturating_add(1);
+    }
 }
 
 fn collect_stacking_entries<I>(entries: I) -> Result<Vec<KittyStackingEntry>, KittyStackingError>
@@ -1823,6 +1871,36 @@ mod tests {
         assert!(plan.promotions()[0].before_graphics.is_empty());
         assert_eq!(plan.promotions()[0].after_graphics, [2]);
         assert!(plan.native_text().next().is_none());
+        Ok(())
+    }
+
+    #[test]
+    fn image_only_below_text_remap_emits_negative_z_in_image_order()
+    -> Result<(), KittyStackingError> {
+        let plan = lower_kitty_image_only_stacking([
+            entry(2, 0, 1),
+            entry(1, 0, 0),
+            entry(3, 2, 2),
+            entry(4, -7, 3),
+        ])?;
+        assert_eq!(
+            plan.entries().iter().map(|entry| entry.identity).collect::<Vec<_>>(),
+            [4, 1, 2, 3]
+        );
+        assert_eq!(
+            plan.entries().iter().map(|entry| entry.effective_z_index()).collect::<Vec<_>>(),
+            [-4, -3, -2, -1]
+        );
+        assert_eq!(
+            plan.z_fields(),
+            vec![
+                KittyField::ZIndex(-4),
+                KittyField::ZIndex(-3),
+                KittyField::ZIndex(-2),
+                KittyField::ZIndex(-1),
+            ]
+        );
+        assert!(plan.is_representable());
         Ok(())
     }
 
