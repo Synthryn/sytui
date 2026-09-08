@@ -487,7 +487,7 @@ function normalizeRenderDescriptor(
   context: CustomSurfaceRenderContext,
   limits: Required<CustomSurfaceLimits>,
 ): CustomSurfaceRenderDescriptor {
-  const normalizedContent = normalizeCustomSurfaceContent(content);
+  const normalizedContent = normalizeCustomSurfaceContent(content, limits);
   const descriptor: CustomSurfaceRenderDescriptor = SAFE_OBJECT_FREEZE({
     alt,
     content: normalizedContent,

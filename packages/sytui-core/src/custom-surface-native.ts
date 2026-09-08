@@ -1,7 +1,8 @@
-import { invalid, unsafe } from "./custom-surface-errors.ts";
+import { invalid, limit, unsafe } from "./custom-surface-errors.ts";
 import type {
   CustomSurfaceCell,
   CustomSurfaceContent,
+  CustomSurfaceLimits,
   CustomSurfaceStyle,
   CustomSurfaceRun,
   CustomSurfaceSemanticContent,
@@ -14,6 +15,12 @@ interface NativeRecord {
 
 const I32_MIN = -2_147_483_648;
 const I32_MAX = 2_147_483_647;
+const TEXT_ENCODER = new TextEncoder();
+
+interface TextBudget {
+  textBytes: number;
+  textUnits: number;
+}
 
 /**
  * Validate only the semantic descriptor before handing it to the native
@@ -21,18 +28,26 @@ const I32_MAX = 2_147_483_647;
  */
 export function normalizeCustomSurfaceContent(
   content: CustomSurfaceContent,
+  limits: Readonly<Required<CustomSurfaceLimits>>,
 ): CustomSurfaceSemanticContent {
   const source = nativeRecord(content, "custom surface content");
-  const cells = readNativeArray(nativeProperty(source, "cells"), "custom surface cells");
-  const runs = readNativeArray(nativeProperty(source, "runs"), "custom surface runs");
-  const normalizedCells: CustomSurfaceCell[] = [];
-  const normalizedRuns: CustomSurfaceRun[] = [];
-  for (const entryValue of cells) {
-    normalizedCells.push(normalizeSemanticCell(entryValue));
-  }
-  for (const entryValue of runs) {
-    normalizedRuns.push(normalizeSemanticRun(entryValue));
-  }
+  const budget: TextBudget = { textBytes: 0, textUnits: 0 };
+  const normalizedCells = normalizeNativeEntries(
+    nativeProperty(source, "cells"),
+    "custom surface cells",
+    limits.maxCells,
+    normalizeSemanticCell,
+    budget,
+    limits,
+  );
+  const normalizedRuns = normalizeNativeEntries(
+    nativeProperty(source, "runs"),
+    "custom surface runs",
+    limits.maxRuns,
+    normalizeSemanticRun,
+    budget,
+    limits,
+  );
   return Object.freeze({
     cells: Object.freeze(normalizedCells),
     runs: Object.freeze(normalizedRuns),
@@ -113,12 +128,11 @@ function normalizeSemanticStyle(value: unknown): CustomSurfaceStyle | undefined 
 }
 
 function normalizeSemanticAttributes(value: unknown): StyleAttribute[] {
-  const values = readNativeArray(value, "style attributes");
   const attributes: StyleAttribute[] = [];
-  for (const attribute of values) {
+  forEachNativeArray(value, "style attributes", undefined, (attribute) => {
     if (!isStyleAttributeString(attribute)) invalid("string style attributes", typeof attribute);
     attributes.push(attribute);
-  }
+  });
   return attributes;
 }
 
@@ -157,8 +171,30 @@ function nativeProperty(record: NativeRecord, key: string): unknown {
   return descriptor.value;
 }
 
-function readNativeArray(value: unknown, label: string): readonly unknown[] {
-  if (value === undefined) return [];
+function normalizeNativeEntries<Value extends CustomSurfaceCell | CustomSurfaceRun>(
+  value: unknown,
+  label: string,
+  maximum: number,
+  normalize: (value: unknown) => Value,
+  budget: TextBudget,
+  limits: Readonly<Required<CustomSurfaceLimits>>,
+): Value[] {
+  const entries: Value[] = [];
+  forEachNativeArray(value, label, maximum, (entryValue) => {
+    const entry = normalize(entryValue);
+    addTextBudget(budget, entry.text, limits);
+    entries.push(entry);
+  });
+  return entries;
+}
+
+function forEachNativeArray(
+  value: unknown,
+  label: string,
+  maximum: number | undefined,
+  callback: (value: unknown) => void,
+): void {
+  if (value === undefined) return;
   if (!Array.isArray(value)) invalid(`an array for ${label}`, typeof value);
   const descriptor = Object.getOwnPropertyDescriptor(value, "length");
   if (
@@ -171,15 +207,32 @@ function readNativeArray(value: unknown, label: string): readonly unknown[] {
   if (!Number.isSafeInteger(descriptor.value) || descriptor.value < 0) {
     unsafe(`${label} length`, descriptor.value);
   }
-  const entries: unknown[] = [];
+  if (maximum !== undefined && descriptor.value > maximum) {
+    limit(label, descriptor.value);
+  }
   for (let index = 0; index < descriptor.value; index += 1) {
     const entry = Object.getOwnPropertyDescriptor(value, String(index));
     if (entry === undefined || !("value" in entry)) {
       invalid(`dense ${label}`, `missing or accessor entry ${index}`);
     }
-    entries.push(entry.value);
+    callback(entry.value);
   }
-  return entries;
+}
+
+function addTextBudget(
+  budget: TextBudget,
+  text: string,
+  limits: Readonly<Required<CustomSurfaceLimits>>,
+): void {
+  if (text.length > limits.maxTextUnits - budget.textUnits) {
+    limit("custom surface text units", budget.textUnits + text.length);
+  }
+  const bytes = TEXT_ENCODER.encode(text).byteLength;
+  if (bytes > limits.maxTextBytes - budget.textBytes) {
+    limit("custom surface text bytes", budget.textBytes + bytes);
+  }
+  budget.textUnits += text.length;
+  budget.textBytes += bytes;
 }
 
 function nativeCoordinate(value: unknown, label: string): number {

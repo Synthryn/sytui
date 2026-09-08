@@ -469,7 +469,7 @@ describe("SyTUI app-local custom surfaces", () => {
     const surface = requireSurface(
       createCustomSurface({
         alt: "bounded",
-        limits: { maxOutputSpans: 2, maxRuns: 1 },
+        limits: { maxOutputSpans: 2, maxRuns: 2 },
         protocol: "demo.limit",
         render: () => ({
           runs: [
@@ -484,8 +484,131 @@ describe("SyTUI app-local custom surfaces", () => {
       ok: true,
       value: {
         kind: "custom-surface-render",
-        limits: { maxOutputSpans: 2, maxRuns: 1 },
+        limits: { maxOutputSpans: 2, maxRuns: 2 },
       },
+    });
+  });
+
+  it("preflights oversized semantic arrays before reading their entries", () => {
+    let cellReads = 0;
+    let runReads = 0;
+    const cells = new Proxy(Array.from({ length: 2 }), {
+      getOwnPropertyDescriptor(target, property) {
+        cellReads += 1;
+        return Reflect.getOwnPropertyDescriptor(target, property);
+      },
+    });
+    const runs = new Proxy(Array.from({ length: 2 }), {
+      getOwnPropertyDescriptor(target, property) {
+        runReads += 1;
+        return Reflect.getOwnPropertyDescriptor(target, property);
+      },
+    });
+    const cellsSurface = requireSurface(
+      createCustomSurface({
+        alt: "bounded cells",
+        limits: { maxCells: 1 },
+        protocol: "demo.bounded-cells",
+        render: () => ({ cells }),
+      }),
+    );
+    const runsSurface = requireSurface(
+      createCustomSurface({
+        alt: "bounded runs",
+        limits: { maxRuns: 1 },
+        protocol: "demo.bounded-runs",
+        render: () => ({ runs }),
+      }),
+    );
+
+    expect(cellsSurface.render("slot", { columns: 1, rows: 1 })).toMatchObject({
+      error: {
+        code: "SYTUI_BOUNDARY_LIMIT_EXCEEDED",
+        received: ["custom surface cells=2"],
+      },
+      ok: false,
+    });
+    expect(runsSurface.render("slot", { columns: 1, rows: 1 })).toMatchObject({
+      error: {
+        code: "SYTUI_BOUNDARY_LIMIT_EXCEEDED",
+        received: ["custom surface runs=2"],
+      },
+      ok: false,
+    });
+    expect(cellReads).toBe(1);
+    expect(runReads).toBe(1);
+  });
+
+  it("accepts exact semantic cardinality and text budgets", () => {
+    const surface = requireSurface(
+      createCustomSurface({
+        alt: "exact limits",
+        limits: {
+          maxCells: 1,
+          maxRuns: 1,
+          maxTextBytes: 3,
+          maxTextUnits: 2,
+        },
+        protocol: "demo.exact-limits",
+        render: () => ({
+          cells: [{ column: 0, row: 0, text: "é" }],
+          runs: [{ column: 1, row: 0, text: "a" }],
+        }),
+      }),
+    );
+
+    expect(surface.render("slot", { columns: 2, rows: 1 })).toMatchObject({
+      ok: true,
+      value: {
+        content: {
+          cells: [{ text: "é" }],
+          runs: [{ text: "a" }],
+        },
+      },
+    });
+  });
+
+  it("rejects aggregate semantic text units or bytes beyond their exact limits", () => {
+    const unitsSurface = requireSurface(
+      createCustomSurface({
+        alt: "text units",
+        limits: { maxTextBytes: 4, maxTextUnits: 1 },
+        protocol: "demo.text-units",
+        render: () => ({
+          runs: [
+            { column: 0, row: 0, text: "é" },
+            { column: 1, row: 0, text: "a" },
+          ],
+        }),
+      }),
+    );
+    const bytesSurface = requireSurface(
+      createCustomSurface({
+        alt: "text bytes",
+        limits: { maxTextBytes: 2, maxTextUnits: 2 },
+        protocol: "demo.text-bytes",
+        render: () => ({
+          runs: [
+            { column: 0, row: 0, text: "é" },
+            { column: 1, row: 0, text: "a" },
+          ],
+        }),
+      }),
+    );
+
+    expect(unitsSurface.render("slot", { columns: 2, rows: 1 })).toMatchObject({
+      error: {
+        code: "SYTUI_BOUNDARY_LIMIT_EXCEEDED",
+        received: ["custom surface text units=2"],
+      },
+      ok: false,
+    });
+    expect(bytesSurface.render("slot", { columns: 2, rows: 1 })).toMatchObject({
+      error: {
+        code: "SYTUI_BOUNDARY_LIMIT_EXCEEDED",
+        received: ["custom surface text bytes=3"],
+      },
+      ok: false,
     });
   });
 
@@ -493,7 +616,7 @@ describe("SyTUI app-local custom surfaces", () => {
     const surface = requireSurface(
       createCustomSurface({
         alt: "native semantic checks",
-        limits: { maxRuns: 1 },
+        limits: { maxRuns: 2 },
         protocol: "demo.native-semantic-checks",
         render: () => ({
           runs: [
