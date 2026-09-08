@@ -8,6 +8,7 @@ import { lowerSemanticTree, type UIElement } from "@sytui/jsx";
 
 import {
   MAX_PROCESS_VIEW_OUTPUT_BYTES,
+  MAX_PROCESS_VIEW_OUTPUT_CHUNKS,
   ProcessView,
   PROCESS_VIEW_OUTPUT_TRUNCATION_MARKER,
 } from "../src/process-view.ts";
@@ -242,8 +243,9 @@ describe("ProcessView", () => {
   );
 
   it("keeps truncated UTF-8 boundaries clean across interleaved streams", () => {
-    const stdoutPrefix = new Uint8Array([0xf0, 0x9f, 0x98, 0x80]);
-    const stdoutSuffix = new Uint8Array(MAX_PROCESS_VIEW_OUTPUT_BYTES - 14).fill(0x78);
+    const stdoutPrefix = new Uint8Array([0xf0]);
+    const stdoutSuffix = new Uint8Array(MAX_PROCESS_VIEW_OUTPUT_BYTES - 11).fill(0x78);
+    stdoutSuffix.set([0x9f, 0x98, 0x80], 0);
     const view = ProcessView({
       outputChunks: [
         { generation: 1n, stream: "stdout", bytes: stdoutPrefix },
@@ -259,6 +261,56 @@ describe("ProcessView", () => {
     expect(textOf(view)).toContain(PROCESS_VIEW_OUTPUT_TRUNCATION_MARKER);
     expect(textOf(output)).toContain("interleaved");
     expect(textOf(output)).not.toContain("�");
+  });
+
+  it("drops orphaned continuation prefixes at a chunk-count boundary", () => {
+    const chunks = [
+      { generation: 1n, stream: "stdout" as const, bytes: new Uint8Array([0xf0]) },
+      {
+        generation: 1n,
+        stream: "stdout" as const,
+        bytes: new Uint8Array([0x9f, 0x98, 0x80]),
+      },
+      ...Array.from({ length: MAX_PROCESS_VIEW_OUTPUT_CHUNKS - 1 }, () => ({
+        generation: 1n,
+        stream: "stdout" as const,
+        bytes: new Uint8Array([0x78]),
+      })),
+    ];
+    const view = ProcessView({
+      outputChunks: chunks,
+      columns: 80,
+      maxMaterialized: MAX_PROCESS_VIEW_OUTPUT_CHUNKS,
+    });
+
+    expect(textOf(view)).toContain(PROCESS_VIEW_OUTPUT_TRUNCATION_MARKER);
+    expect(textOf(view)).not.toContain("�");
+  });
+
+  it("preserves a complete scalar when its lead chunk remains retained", () => {
+    const chunks = [
+      { generation: 1n, stream: "stdout" as const, bytes: new Uint8Array([0x78]) },
+      { generation: 1n, stream: "stdout" as const, bytes: new Uint8Array([0xf0]) },
+      {
+        generation: 1n,
+        stream: "stdout" as const,
+        bytes: new Uint8Array([0x9f, 0x98, 0x80]),
+      },
+      ...Array.from({ length: MAX_PROCESS_VIEW_OUTPUT_CHUNKS - 2 }, () => ({
+        generation: 1n,
+        stream: "stdout" as const,
+        bytes: new Uint8Array([0x78]),
+      })),
+    ];
+    const view = ProcessView({
+      outputChunks: chunks,
+      columns: 80,
+      followTail: false,
+      maxMaterialized: MAX_PROCESS_VIEW_OUTPUT_CHUNKS,
+    });
+
+    expect(textOf(view)).toContain("😀");
+    expect(textOf(view)).not.toContain("�");
   });
 
   it("keeps the omission receipt before retained output", () => {

@@ -245,7 +245,9 @@ function processContent(
       controlsView({
         cancelCommandId: boundedCommandId(cancelCommandId, "process.cancel"),
         cancelLabel: boundedText(sourceCancelLabel, MAX_PROCESS_VIEW_LABEL_LENGTH, "cancel"),
-        controllerActive: model.snapshot?.childActive ?? isActiveStatus(model.processStatus),
+        controllerActive:
+          model.snapshot?.childActive ??
+          ["starting", "running", "stopping"].includes(model.processStatus),
         id,
         noColor,
         partStyles,
@@ -405,7 +407,7 @@ function statusView(options: {
       semantics: {
         role: "status",
         name: `${options.label} status`,
-        value: statusName(options.processStatus),
+        value: options.processStatus,
         ...(description === undefined ? {} : { description }),
         live: liveForStatus(options.processStatus),
       },
@@ -523,7 +525,8 @@ function resolveOutputEntries(options: {
 }): NormalizedProcessOutput | undefined {
   if (options.entries !== undefined) return { entries: options.entries, omitted: false };
   if (options.output !== undefined) return normalizeOutput(options.output);
-  if (options.outputChunks !== undefined) return normalizeChunks(options.outputChunks);
+  if (options.outputChunks !== undefined)
+    return normalizeOutputItems(options.outputChunks.map((chunk, index) => ({ chunk, index })));
   if (options.lines !== undefined) return undefined;
   return undefined;
 }
@@ -551,10 +554,6 @@ function normalizeOutput(output: readonly ProcessViewOutput[]): NormalizedProces
   return normalizeOutputItems(items);
 }
 
-function normalizeChunks(chunks: readonly ProcessSessionOutputChunk[]): NormalizedProcessOutput {
-  return normalizeOutputItems(chunks.map((chunk, index) => ({ chunk, index })));
-}
-
 interface ProcessOutputItem {
   readonly chunk?: ProcessSessionOutputChunk;
   readonly entry?: LogViewerEntry;
@@ -564,10 +563,12 @@ interface ProcessOutputItem {
 interface RetainedProcessOutputItem {
   readonly bytes?: Uint8Array;
   readonly item: ProcessOutputItem;
+  omittedPrefix?: boolean;
 }
 
 function normalizeOutputItems(items: readonly ProcessOutputItem[]): NormalizedProcessOutput {
   const retained: RetainedProcessOutputItem[] = [];
+  const omittedStreams = new Set<string>();
   let bytes = 0;
   let omitted = false;
   for (let index = items.length - 1; index >= 0; index -= 1) {
@@ -595,13 +596,20 @@ function normalizeOutputItems(items: readonly ProcessOutputItem[]): NormalizedPr
       retained.length >= MAX_PROCESS_VIEW_OUTPUT_CHUNKS ||
       bytes >= MAX_PROCESS_VIEW_OUTPUT_BYTES
     ) {
+      omittedStreams.add(`${chunk.generation.toString(10)}:${chunk.stream}`);
       omitted = true;
       continue;
     }
     const remaining = MAX_PROCESS_VIEW_OUTPUT_BYTES - bytes;
-    const bounded = utf8Suffix(chunk.bytes, Math.max(0, available - remaining));
+    const bounded =
+      available > remaining ? utf8Suffix(chunk.bytes, available - remaining) : chunk.bytes;
     if (bounded.byteLength < available) omitted = true;
-    retained.push({ bytes: bounded, item });
+    const retainedItem: RetainedProcessOutputItem = {
+      bytes: bounded,
+      item,
+      omittedPrefix: available > remaining,
+    };
+    retained.push(retainedItem);
     bytes += bounded.byteLength;
   }
   retained.reverse();
@@ -609,6 +617,7 @@ function normalizeOutputItems(items: readonly ProcessOutputItem[]): NormalizedPr
   const sourceIndices: number[] = [];
   const decoders = new Map<string, TextDecoder>();
   const lastChunkByStream = new Map<string, readonly [ProcessSessionOutputChunk, number]>();
+  const seenStreams = new Set<string>();
   for (const item of retained) {
     const entry = item.item.entry;
     if (entry !== undefined) {
@@ -619,10 +628,16 @@ function normalizeOutputItems(items: readonly ProcessOutputItem[]): NormalizedPr
     const chunk = item.item.chunk;
     if (chunk === undefined || item.bytes === undefined) continue;
     const streamKey = `${chunk.generation.toString(10)}:${chunk.stream}`;
+    const omittedPrefix =
+      item.omittedPrefix || (!seenStreams.has(streamKey) && omittedStreams.has(streamKey));
+    seenStreams.add(streamKey);
+    if (omittedPrefix) decoders.delete(streamKey);
+    const decodedOutput = omittedPrefix ? utf8Suffix(item.bytes, 0) : item.bytes;
+    if (decodedOutput.byteLength === 0) continue;
     const decoder = decoders.get(streamKey) ?? new TextDecoder();
     decoders.set(streamKey, decoder);
     lastChunkByStream.set(streamKey, [chunk, item.item.index]);
-    const text = decoder.decode(item.bytes, { stream: true });
+    const text = decoder.decode(decodedOutput, { stream: true });
     if (text.length === 0) continue;
     entries.push(outputChunkEntry(chunk, item.item.index, text));
     sourceIndices.push(item.item.index);
@@ -652,7 +667,7 @@ function normalizeOutputItems(items: readonly ProcessOutputItem[]): NormalizedPr
 }
 
 function utf8Suffix(bytes: Uint8Array, start: number): Uint8Array {
-  while (start > 0 && bytes[start] >= 0x80 && bytes[start] <= 0xbf) start += 1;
+  while (bytes[start] >= 0x80 && bytes[start] <= 0xbf) start += 1;
   return bytes.slice(start);
 }
 
@@ -702,14 +717,15 @@ function resolveProcessStatus(
   return snapshot.state;
 }
 
-function resolveOutputStatus(
+const resolveOutputStatus = (
   processStatus: ProcessViewStatus,
   outputCount: number,
-): "error" | "loading" | "ready" {
-  if (processStatus === "starting" || processStatus === "restarting") return "loading";
-  if (processStatus === "failed" && outputCount === 0) return "error";
-  return "ready";
-}
+): "error" | "loading" | "ready" =>
+  processStatus === "starting" || processStatus === "restarting"
+    ? "loading"
+    : processStatus === "failed" && outputCount === 0
+      ? "error"
+      : "ready";
 
 function outputEmptyLabel(status: ProcessViewStatus, supplied: string | undefined): string {
   if (supplied !== undefined)
@@ -752,7 +768,7 @@ function processSummary(
   processStatus: ProcessViewStatus,
   snapshot: ProcessSessionSnapshot | undefined,
 ): string {
-  const parts = [`status: ${statusName(processStatus)}`];
+  const parts = [`status: ${processStatus}`];
   if (snapshot === undefined) return parts[0];
   if (snapshot.generation > 0n) parts.push(`generation ${snapshot.generation.toString(10)}`);
   if (snapshot.outputBytes > 0) parts.push(`${String(snapshot.outputBytes)} output bytes`);
@@ -777,7 +793,7 @@ function processSemantics(
     ...source,
     role: "region",
     name: source?.name ?? label,
-    value: source?.value ?? statusName(processStatus),
+    value: source?.value ?? processStatus,
     description: source?.description ?? summary,
   };
 }
@@ -794,37 +810,19 @@ function statusDescription(snapshot: ProcessSessionSnapshot | undefined): string
   return undefined;
 }
 
-function statusName(status: ProcessViewStatus): string {
-  return status;
-}
+const statusTone = (status: ProcessViewStatus, noColor: boolean): TextProps["tone"] =>
+  noColor
+    ? "default"
+    : status === "running" || status === "exited"
+      ? "success"
+      : status === "failed"
+        ? "danger"
+        : status === "starting" || status === "restarting"
+          ? "accent"
+          : "muted";
 
-function statusTone(status: ProcessViewStatus, noColor: boolean): TextProps["tone"] {
-  if (noColor) return "default";
-  switch (status) {
-    case "running":
-    case "exited":
-      return "success";
-    case "failed":
-      return "danger";
-    case "starting":
-    case "restarting":
-      return "accent";
-    case "cancelled":
-      return "muted";
-    case "closed":
-    case "idle":
-    case "stopping":
-      return "muted";
-  }
-}
-
-function liveForStatus(status: ProcessViewStatus): UISemantics["live"] {
-  return status === "failed" ? "assertive" : status === "running" ? "polite" : "off";
-}
-
-function isActiveStatus(status: ProcessViewStatus): boolean {
-  return status === "starting" || status === "running" || status === "stopping";
-}
+const liveForStatus = (status: ProcessViewStatus): UISemantics["live"] =>
+  status === "failed" ? "assertive" : status === "running" ? "polite" : "off";
 
 function controlBindings(
   commandId: string,
@@ -845,9 +843,8 @@ function controlBindings(
   ]);
 }
 
-function boundedCommandId(value: string, fallback: string): string {
-  return boundedText(value, 128, fallback).replace(/[\r\n]+/gu, "_");
-}
+const boundedCommandId = (value: string, fallback: string): string =>
+  boundedText(value, 128, fallback).replace(/[\r\n]+/gu, "_");
 
 function boundedText(value: string | undefined, maximum: number, fallback: string): string {
   const normalized = (value ?? fallback).replace(/[\r\n]+/gu, " ").trim();
