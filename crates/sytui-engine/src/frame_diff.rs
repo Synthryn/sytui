@@ -142,7 +142,19 @@ pub fn diff_frames(
     }
     collect_span_starts(next, &mut starts);
 
+    let mut shifted_wide_span = false;
     for (row, column) in starts {
+        // Clear an old span before redrawing when its head crosses a continuation.
+        let old_role = previous
+            .filter(|_| !resized)
+            .and_then(|screen| screen.cell(row, column))
+            .map(crate::ScreenCell::role);
+        let new_role = next.cell(row, column).map(crate::ScreenCell::role);
+        shifted_wide_span |= matches!(
+            (old_role, new_role),
+            (Some(CellRole::Continuation { .. }), Some(CellRole::Head))
+                | (Some(CellRole::Head), Some(CellRole::Continuation { .. }))
+        );
         let old = previous.filter(|_| !resized).and_then(|screen| span_patch(screen, row, column));
         let new = span_patch(next, row, column);
         if old.as_ref() == new.as_ref() {
@@ -164,10 +176,26 @@ pub fn diff_frames(
 
     collect_style_replacements(previous.filter(|_| !resized), next, &mut operations)?;
     let first_change = usize::from(resized);
-    operations[first_change..].sort_by_key(|operation| match operation {
-        DiffOperation::Resize { .. } => (0, 0, 0),
-        DiffOperation::ReplaceSpan(replacement) => (replacement.row, replacement.column, 0),
-        DiffOperation::ReplaceStyle(replacement) => (replacement.row, replacement.column, 1),
+    operations[first_change..].sort_by_key(|operation| {
+        if shifted_wide_span {
+            match operation {
+                DiffOperation::Resize { .. } => (0, 0, 0),
+                DiffOperation::ReplaceSpan(replacement) => {
+                    (replacement.row, usize::from(replacement.new.is_some()), replacement.column)
+                }
+                DiffOperation::ReplaceStyle(replacement) => {
+                    (replacement.row, 2, replacement.column)
+                }
+            }
+        } else {
+            match operation {
+                DiffOperation::Resize { .. } => (0, 0, 0),
+                DiffOperation::ReplaceSpan(replacement) => (replacement.row, replacement.column, 0),
+                DiffOperation::ReplaceStyle(replacement) => {
+                    (replacement.row, replacement.column, 1)
+                }
+            }
+        }
     });
 
     Ok(FrameDiff { columns, rows, operations })
@@ -248,6 +276,10 @@ fn collect_span_starts(screen: &ScreenBuffer, starts: &mut BTreeSet<(usize, usiz
 
 fn span_patch(screen: &ScreenBuffer, row: usize, column: usize) -> Option<SpanPatch> {
     let cell = screen.cell(row, column)?;
+    // Continuations belong to a head at another column and cannot anchor a patch.
+    if cell.role() != CellRole::Head {
+        return None;
+    }
     let glyph_id = cell.glyph_id()?;
     let glyph = screen.glyph(glyph_id)?;
     Some(SpanPatch {

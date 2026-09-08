@@ -19,6 +19,14 @@ fn screen(value: &str, columns: usize, style: u64, options: TextLayoutOptions) -
     ScreenBuffer::from_frame(&frame).expect("screen")
 }
 
+fn frame(value: &str, columns: usize, style: u64) -> sytui_engine::TextFrame {
+    let run = TextRun::new(value, TextStyle::new(style)).expect("bounded run");
+    TextRunBuffer::new(&[run], default_unicode_profile())
+        .expect("text buffer")
+        .layout(columns, TextLayoutOptions::default())
+        .expect("text frame")
+}
+
 #[test]
 fn full_frame_encoding_preserves_exact_control_order_and_reset() {
     let after = screen("a", 2, 1, TextLayoutOptions::default());
@@ -183,6 +191,28 @@ fn narrower_replacement_clears_the_old_span_tail() {
     let frame = encode_frame_diff_with_options(&diff, &options).expect("ANSI");
 
     assert_eq!(frame.as_str(), "\x1b[?2026h\x1b[1;1H\x1b[0;39;49ma\x1b[0m \x1b[0m\x1b[?2026l");
+}
+
+#[test]
+fn shifted_wide_composition_ansi_clears_then_redraws() {
+    let wide = frame("界", 3, 1);
+    let before = compose(
+        4,
+        1,
+        &[PaintSurface::new(wide.clone(), VisualLayer::Content, 0).with_origin(1, 0)],
+    )
+    .expect("before composition");
+    let after =
+        compose(4, 1, &[PaintSurface::new(wide, VisualLayer::Content, 0).with_origin(0, 0)])
+            .expect("after composition");
+    let diff = diff_frames(Some(before.screen()), after.screen()).expect("diff");
+
+    let frame = encode_frame_diff(&diff).expect("ANSI");
+
+    assert_eq!(
+        frame.as_str(),
+        "\x1b[?2026h\x1b[1;2H\x1b[0m  \x1b[?25l\x1b[1;1H\x1b[0;39;49m界\x1b[0m\x1b[0m\x1b[?2026l"
+    );
 }
 
 #[test]

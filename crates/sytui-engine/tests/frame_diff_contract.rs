@@ -32,6 +32,14 @@ fn screen_with_options(
     ScreenBuffer::from_frame(&frame).expect("screen")
 }
 
+fn frame(value: &str, columns: usize, style: u64) -> sytui_engine::TextFrame {
+    let run = TextRun::new(value, TextStyle::new(style)).expect("bounded run");
+    TextRunBuffer::new(&[run], default_unicode_profile())
+        .expect("text buffer")
+        .layout(columns, TextLayoutOptions::default())
+        .expect("text frame")
+}
+
 #[test]
 fn equal_screens_produce_a_noop_diff() {
     let before = screen("same", 4, 1);
@@ -64,6 +72,37 @@ fn wide_span_changes_remain_atomic() {
     };
     assert_eq!((replacement.column, replacement.old_width), (0, 2));
     assert_eq!(replacement.new.as_ref().expect("new glyph").width, 1);
+}
+
+#[test]
+fn shifted_wide_composition_emits_clear_then_redraw() {
+    let wide = frame("界", 3, 1);
+    let before = compose(
+        4,
+        1,
+        &[PaintSurface::new(wide.clone(), VisualLayer::Content, 0).with_origin(1, 0)],
+    )
+    .expect("before composition");
+    let after =
+        compose(4, 1, &[PaintSurface::new(wide, VisualLayer::Content, 0).with_origin(0, 0)])
+            .expect("after composition");
+
+    let diff = diff_frames(Some(before.screen()), after.screen()).expect("diff");
+
+    assert!(matches!(
+        diff.operations(),
+        [
+            DiffOperation::ReplaceSpan(clear),
+            DiffOperation::ReplaceSpan(redraw),
+        ] if clear.row == 0
+            && clear.column == 1
+            && clear.old_width == 2
+            && clear.new.is_none()
+            && redraw.row == 0
+            && redraw.column == 0
+            && redraw.old_width == 0
+            && redraw.new.as_ref().is_some_and(|patch| patch.text.as_ref() == "界")
+    ));
 }
 
 #[test]
