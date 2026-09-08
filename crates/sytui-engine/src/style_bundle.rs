@@ -35,6 +35,11 @@ pub const STYLE_BUNDLE_MAGIC: [u8; 4] = *b"SYTB";
 pub const CURRENT_STYLE_BUNDLE_REVISION: Revision = Revision::new(0, 3);
 /// Maximum deduplicated programs retained by one bundle.
 pub const MAX_STYLE_BUNDLE_PROGRAMS: usize = 256;
+/// Maximum raw programs or scanner candidates admitted before semantic deduplication.
+///
+/// This separate bound keeps unbounded input iterators from growing the builder
+/// without preventing ordinary source repetition from deduplicating successfully.
+const MAX_STYLE_BUNDLE_RAW_INPUTS: usize = MAX_STYLE_BUNDLE_PROGRAMS * 4;
 /// Maximum source witnesses retained by one program.
 pub const MAX_STYLE_BUNDLE_PROGRAM_PROVENANCE: usize = 1_024;
 /// Maximum source witnesses retained by one bundle.
@@ -1032,6 +1037,7 @@ pub struct StyleBundleBuilder<'catalog> {
     extensions: Option<StyleExtensionIdentity>,
     theme_input: StyleTheme,
     theme: StyleBundleTheme,
+    raw_inputs: usize,
     programs: Vec<ProgramInput>,
     diagnostics: Vec<StyleBundleDiagnostic>,
 }
@@ -1045,6 +1051,7 @@ impl<'catalog> StyleBundleBuilder<'catalog> {
             extensions: Some(StyleExtensionIdentity::empty()),
             theme_input: theme.clone(),
             theme: StyleBundleTheme::from_theme(theme),
+            raw_inputs: 0,
             programs: Vec::new(),
             diagnostics: Vec::new(),
         }
@@ -1070,6 +1077,7 @@ impl<'catalog> StyleBundleBuilder<'catalog> {
             extensions: Some(extensions.identity()),
             theme_input: theme.clone(),
             theme: StyleBundleTheme::from_theme(theme),
+            raw_inputs: 0,
             programs: Vec::new(),
             diagnostics: Vec::new(),
         })
@@ -1129,9 +1137,7 @@ impl<'catalog> StyleBundleBuilder<'catalog> {
     where
         I: IntoIterator<Item = StyleBundleSourceProvenance>,
     {
-        if self.programs.len() >= MAX_STYLE_BUNDLE_PROGRAMS {
-            return Err(StyleBundleError::limit("style bundle program limit exceeded"));
-        }
+        self.admit_raw_input()?;
         if program.catalog_identity() != StyleCatalogIdentity::from_catalog(self.catalog) {
             return Err(StyleBundleError::new(
                 StyleBundleErrorKind::CatalogMismatch,
@@ -1175,6 +1181,7 @@ impl<'catalog> StyleBundleBuilder<'catalog> {
         &mut self,
         candidate: &SourceCandidate,
     ) -> Result<(), StyleBundleError> {
+        self.admit_raw_input()?;
         let compilation = candidate
             .tokenize()
             .map_err(|error| StyleBundleError::invalid_provenance(error.to_string()))?;
@@ -1227,6 +1234,7 @@ impl<'catalog> StyleBundleBuilder<'catalog> {
         program: StyleProgram,
         map: &StyleSourceProvenanceMap,
     ) -> Result<(), StyleBundleError> {
+        self.admit_raw_input()?;
         let mut source_sites = Vec::new();
         for entry in map.entries() {
             let StyleSourceSite::File { file, span } = entry.site() else { continue };
@@ -1294,9 +1302,6 @@ impl<'catalog> StyleBundleBuilder<'catalog> {
         I: IntoIterator<Item = StyleBundleSourceProvenance>,
         J: IntoIterator<Item = StyleSourceProvenance>,
     {
-        if self.programs.len() >= MAX_STYLE_BUNDLE_PROGRAMS {
-            return Err(StyleBundleError::limit("style bundle program limit exceeded"));
-        }
         if program.catalog_identity() != StyleCatalogIdentity::from_catalog(self.catalog) {
             return Err(StyleBundleError::new(
                 StyleBundleErrorKind::CatalogMismatch,
@@ -1331,6 +1336,14 @@ impl<'catalog> StyleBundleBuilder<'catalog> {
             "style bundle program source-map limit exceeded",
         )?;
         self.programs.push(ProgramInput { program, provenance, source_map });
+        Ok(())
+    }
+
+    fn admit_raw_input(&mut self) -> Result<(), StyleBundleError> {
+        if self.raw_inputs >= MAX_STYLE_BUNDLE_RAW_INPUTS {
+            return Err(StyleBundleError::limit("style bundle raw input limit exceeded"));
+        }
+        self.raw_inputs += 1;
         Ok(())
     }
 

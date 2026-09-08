@@ -3,9 +3,12 @@
     reason = "Contract fixtures use immediate-failure setup assertions in actual tests."
 )]
 
+use std::fs;
+
 use sytui_engine::{
-    ByteSpan, StyleBundle, StyleBundleBuilder, StyleBundleErrorKind, StyleBundleSourceProvenance,
-    StyleTheme, StyleToken, StyleValue, canonical_style_catalog, compile_style_program_source,
+    ByteSpan, MAX_STYLE_BUNDLE_PROGRAMS, SourceScanner, SourceScannerOptions, StyleBundle,
+    StyleBundleBuilder, StyleBundleErrorKind, StyleBundleSourceProvenance, StyleTheme, StyleToken,
+    StyleValue, canonical_style_catalog, compile_style_program_source,
 };
 
 fn catalog() -> &'static sytui_engine::StyleCatalog {
@@ -54,6 +57,52 @@ fn equivalent_programs_are_deduplicated_and_order_independent() {
         left.canonical_bytes().expect("left bytes"),
         right.canonical_bytes().expect("right bytes")
     );
+}
+
+#[test]
+fn duplicate_program_inputs_are_deduplicated_before_the_program_limit() {
+    let bundle = StyleBundle::from_programs(
+        catalog(),
+        &StyleTheme::new(),
+        std::iter::repeat_with(|| program("p-2")).take(MAX_STYLE_BUNDLE_PROGRAMS + 1),
+    )
+    .expect("duplicate programs are deduplicated");
+
+    assert_eq!(bundle.programs().len(), 1);
+}
+
+#[test]
+fn duplicate_scanner_candidates_are_deduplicated_before_the_program_limit() {
+    let root = std::env::temp_dir().join("sytui-style-bundle-dedup");
+    let _ = fs::remove_dir_all(&root);
+    fs::create_dir_all(&root).expect("fixture directory");
+    let source = (0..=MAX_STYLE_BUNDLE_PROGRAMS)
+        .map(|index| format!("const style_{index} = \"p-2\";"))
+        .collect::<Vec<_>>()
+        .join("\n");
+    fs::write(root.join("styles.tsx"), source).expect("fixture source");
+
+    let scan = SourceScanner::new(SourceScannerOptions::default().with_source_globs(["**/*.tsx"]))
+        .scan(&root)
+        .expect("scan");
+    assert!(scan.candidates().len() > MAX_STYLE_BUNDLE_PROGRAMS);
+    let bundle = StyleBundle::from_source_scan(catalog(), &StyleTheme::new(), &scan)
+        .expect("duplicate scanner candidates are deduplicated");
+
+    assert_eq!(bundle.programs().len(), 1);
+    fs::remove_dir_all(root).expect("fixture cleanup");
+}
+
+#[test]
+fn unique_program_inputs_still_enforce_the_program_limit() {
+    let error = StyleBundle::from_programs(
+        catalog(),
+        &StyleTheme::new(),
+        (0..=MAX_STYLE_BUNDLE_PROGRAMS).map(|index| program(&format!("bg-[#00{index:04x}]"))),
+    )
+    .expect_err("unique programs exceed the deduplicated limit");
+
+    assert_eq!(error.kind(), StyleBundleErrorKind::LimitExceeded);
 }
 
 #[test]
