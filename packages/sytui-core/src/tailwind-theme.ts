@@ -457,23 +457,35 @@ function scanBlocks(tokens: readonly CssToken[]): readonly ScannedBlock[] {
 }
 
 function parseThemeDeclarations(source: string, label: string): readonly CssTypedDeclaration[] {
-  const result = parseCssDeclarationsWithValues(
-    normalizeThemeWildcardProperties(stripNestedThemeRules(source)),
-    {
-      maxBytes: MAX_THEME_SOURCE_BYTES,
-      maxTokens: MAX_THEME_TOKENS,
-    },
-  );
+  const retained = stripNestedThemeRules(source);
+  const normalized = normalizeThemeWildcardProperties(retained);
+  const result = parseCssDeclarationsWithValues(normalized.source, {
+    maxBytes: MAX_THEME_SOURCE_BYTES,
+    maxTokens: MAX_THEME_TOKENS,
+  });
   if (!result.ok) invalid(`valid CSS declarations for ${label}`, result.error.code);
   return result.value.map((declaration) => {
-    if (!declaration.property.endsWith("-__sytui_wildcard")) return declaration;
-    const property = declaration.property.replace(/-__sytui_wildcard$/u, "-*");
+    if (!normalized.wildcardStarts.has(declaration.start)) return declaration;
+    const property = `${declaration.property.slice(0, -1)}*`;
     return { ...declaration, property, rawProperty: property };
   });
 }
 
-function normalizeThemeWildcardProperties(source: string): string {
-  return source.replace(/(^\s*|[;{]\s*)(--[A-Za-z0-9_-]+)-\*/gu, "$1$2-__sytui_wildcard");
+function normalizeThemeWildcardProperties(source: string): {
+  readonly source: string;
+  readonly wildcardStarts: ReadonlySet<number>;
+} {
+  const wildcardStarts = new Set<number>();
+  const normalized = source.replace(
+    /(^\s*|[;{]\s*)(--[A-Za-z0-9_-]+)-\*/gu,
+    (match: string, _prefix: string, namespace: string, offset: number) => {
+      const property = `${namespace}-*`;
+      const propertyStart = offset + match.length - property.length;
+      wildcardStarts.add(byteLength(source.slice(0, propertyStart)));
+      return `${match.slice(0, -1)}_`;
+    },
+  );
+  return { source: normalized, wildcardStarts };
 }
 
 function stripNestedThemeRules(source: string): string {
@@ -506,6 +518,8 @@ function stripNestedThemeRules(source: string): string {
       }
       index += 1;
     }
+    const removedEnd = tokens[index - 1]?.end ?? token.end;
+    retained.push(" ".repeat(removedEnd - token.start));
   }
   return retained.join("");
 }
@@ -761,6 +775,10 @@ function tokensText(tokens: readonly CssToken[]): string {
 
 function tokensRaw(tokens: readonly CssToken[]): string {
   return tokens.map((token) => token.raw).join("");
+}
+
+function byteLength(value: string): number {
+  return new TextEncoder().encode(value).byteLength;
 }
 
 function isTrivia(token: CssToken | undefined): boolean {

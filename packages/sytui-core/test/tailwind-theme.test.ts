@@ -27,6 +27,16 @@ function requireCascade(result: ReturnType<typeof compileTailwindUtilities>) {
   return result.value;
 }
 
+function sourceSlice(source: string, start: number, end: number): string {
+  return new TextDecoder().decode(new TextEncoder().encode(source).slice(start, end));
+}
+
+function requireVariable(theme: ReturnType<typeof requireTheme>, name: string) {
+  const variable = theme.variables.find((entry) => entry.name === name);
+  if (variable === undefined) throw new Error(`missing ${name}`);
+  return variable;
+}
+
 describe("Tailwind v4 theme and custom utility boundary", () => {
   it("builds namespace scales and custom breakpoints from CSS", () => {
     const theme = requireTheme(`
@@ -67,6 +77,36 @@ describe("Tailwind v4 theme and custom utility boundary", () => {
   it("accepts a breakpoint reset without requiring a preceding value", () => {
     const theme = requireTheme("@theme { --breakpoint-*: initial; }");
     expect(theme.breakpoints).toEqual({});
+  });
+
+  it("keeps retained declaration spans on the original source after resets and nested rules", () => {
+    const source = `@theme {
+  --color-before: red;
+  --color-*: initial;
+  @media (min-width: 40rem) {
+    --color-removed: pink;
+  }
+  --color-after: blue;
+}`;
+    const theme = requireTheme(source);
+    const retained = requireVariable(theme, "--color-after");
+
+    expect(sourceSlice(source, retained.span.start, retained.span.end)).toBe("--color-after: blue");
+    expect(theme.values["--color-before"]).toBeUndefined();
+    expect(theme.values["--color-removed"]).toBeUndefined();
+  });
+
+  it("keeps quoted values and internal whitespace in retained source spans", () => {
+    const source = `@theme { --font-sans: "A  B", 'C   D'; --color-label: "é  x"; }`;
+    const theme = requireTheme(source);
+    const font = requireVariable(theme, "--font-sans");
+    const label = requireVariable(theme, "--color-label");
+
+    expect(font.rawValue).toBe(`"A  B", 'C   D'`);
+    expect(sourceSlice(source, font.span.start, font.span.end)).toBe(
+      `--font-sans: "A  B", 'C   D'`,
+    );
+    expect(sourceSlice(source, label.span.start, label.span.end)).toBe(`--color-label: "é  x"`);
   });
 
   it("rejects breakpoint resets with values", () => {
