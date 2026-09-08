@@ -1,10 +1,4 @@
-import type {
-  NativeAnsiSpan,
-  NativeAppliedCommit,
-  NativeCommitAcknowledgement,
-  NativeCommitContext,
-  NativeSessionHandle,
-} from "./native.ts";
+import type { NativeAnsiSpan, NativeAppliedCommit, NativeCommitAcknowledgement } from "./native.ts";
 import { parseNativeGeometry } from "./native-geometry.ts";
 import { nativeFrameSnapshot } from "./native-frame.ts";
 
@@ -36,45 +30,6 @@ export function nativeCommitAcknowledgement(
     );
   }
   return Object.freeze({ accepted: value.accepted, transaction, queued, woke });
-}
-
-export function nativeOptionalCommitWithContext(
-  value: Readonly<Record<string, unknown>>,
-  commitWithContext: unknown,
-  artifactPath: string,
-  invalidArtifact: NativeArtifactFailure,
-): Pick<NativeSessionHandle, "commitWithContext"> {
-  if (typeof commitWithContext !== "function") return {};
-  return {
-    commitWithContext(bytes: Uint8Array, context: NativeCommitContext) {
-      return nativeCommitAcknowledgement(
-        commitWithContext.call(
-          value,
-          bytes,
-          context.sessionGeneration,
-          context.sceneRevision,
-          context.rootEpoch,
-          context.columns,
-          context.rows,
-          context.targetBindings,
-          context.frame,
-          context.overlays,
-          context.colorDepth,
-          context.noColor,
-          context.profile,
-          context.unicodeProfile,
-          context.capabilitySnapshot,
-          context.styleStates,
-          context.reducedMotion,
-          context.modes,
-          context.fullFrame,
-          context.recoveryOfTransaction,
-        ),
-        artifactPath,
-        invalidArtifact,
-      );
-    },
-  };
 }
 
 export function nativeAppliedCommit(

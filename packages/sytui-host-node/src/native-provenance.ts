@@ -640,19 +640,6 @@ function aggregateCellsMatchDeclaredMatrix(
   });
 }
 
-function assertProvenanceCellFields(
-  value: ProvenanceRecord,
-  hasInput: boolean,
-  path: string,
-  failure: ProvenanceFailure,
-): void {
-  if (
-    !hasExactKeys(value, hasInput ? [...PROVENANCE_CELL_FIELDS, "input"] : PROVENANCE_CELL_FIELDS)
-  ) {
-    fail(failure, "native artifact build provenance cell has unexpected fields", path);
-  }
-}
-
 export function assertNativeBuildProvenanceIdentity(
   provenance: ProvenanceRecord,
   path: string,
@@ -774,19 +761,6 @@ export function isCompleteProvenanceReleaseMetadata(provenanceCell: ProvenanceRe
     buildProfileIsSupported(build.profile) &&
     (provenanceCell.input === undefined || validProvenanceInputRecords(provenanceCell.input))
   );
-}
-
-export function isValidBuildInput(value: unknown): value is ProvenanceRecord {
-  return verifyBuildInput(value) !== null;
-}
-
-export function assertProvenanceCellShape(
-  value: ProvenanceRecord,
-  hasInput: boolean,
-  path: string,
-  failure: ProvenanceFailure,
-): void {
-  assertProvenanceCellFields(value, hasInput, path, failure);
 }
 
 export { PROVENANCE_CELL_FIELDS, PROVENANCE_INPUT_FIELDS };

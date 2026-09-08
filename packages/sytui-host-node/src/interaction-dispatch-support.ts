@@ -171,22 +171,6 @@ function pointerCommandPathError(nodeKey: string): InteractionError {
   });
 }
 
-export function dispatchInteractionBatch<Value>(
-  events: readonly InputParserEvent[],
-  dispatch: (event: InputParserEvent) => Value,
-): readonly Value[] {
-  return Object.freeze(events.map((event) => dispatch(event)));
-}
-
-export async function dispatchInteractionBatchAsync<Value>(
-  events: readonly InputParserEvent[],
-  dispatch: (event: InputParserEvent) => Promise<Value>,
-): Promise<readonly Value[]> {
-  const results: Value[] = [];
-  for (const event of events) results.push(await dispatch(event));
-  return Object.freeze(results);
-}
-
 export function success<Value>(value: Value): InteractionResult<Value> {
   return Object.freeze({ ok: true as const, value });
 }
