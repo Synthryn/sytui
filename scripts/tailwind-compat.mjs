@@ -108,7 +108,7 @@ function parseInventory(html) {
 
 function classTokens(label) {
   return label
-    .split(/\s*\/\s*/u)
+    .split(/\s+\/\s+/u)
     .map((token) => token.trim())
     .filter(Boolean);
 }
@@ -199,7 +199,7 @@ function loopPairNames(source) {
 function parseUtilityNamespaces(source) {
   const roots = new Map();
   const add = (name, kind) => {
-    if (!name || name.includes("${") || name.startsWith("--")) return;
+    if (!name || name.includes("${") || name.includes("var(") || name.startsWith("--")) return;
     if (!roots.has(name))
       roots.set(name, { namespace: name, kind, source: "tailwindcss.utilities" });
   };

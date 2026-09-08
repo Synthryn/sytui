@@ -17,7 +17,7 @@ test("the committed inventory passes the offline coverage gate", () => {
   const result = validate(manifest);
   assert.equal(result.entries, 1567);
   assert.equal(result.listings, 1583);
-  assert.equal(result.namespaces, 607);
+  assert.equal(result.namespaces, 606);
   assert.equal(result.variants, 137);
   assert.equal(manifest.coverage.listedCoverage, 1);
   assert.ok(manifest.entries.some(({ label }) => label === ".divide-doubble"));
@@ -97,6 +97,26 @@ test("generation preserves duplicate source occurrences without duplicate entrie
   assert.equal(rows.coverage.uniqueListings, 2);
   assert.equal(rows.coverage.duplicateListings, 1);
   assert.equal(rows.entries[0].occurrences.length, 2);
+});
+
+test("generation preserves slash-containing utility tokens", () => {
+  const rows = generateFromHtmlForTest(
+    [
+      "<h5>Fractions</h5>",
+      '<a href="/classes/width/.w-1/2">.w-1/2</a>',
+      '<a href="/classes/transform/.translate-x-1/2">.translate-x-1/2</a>',
+      '<a href="/classes/animation/.ease-linear+%25_F+.ease-*">.ease-linear / .ease-*</a>',
+    ].join("\n"),
+  );
+
+  assert.deepEqual(
+    rows.entries.map(({ tokens }) => tokens),
+    [[".w-1/2"], [".translate-x-1/2"], [".ease-linear", ".ease-*"]],
+  );
+});
+
+test("the inventory excludes implementation values from utility namespaces", () => {
+  assert.ok(manifest.utilityNamespaces.every(({ namespace }) => !namespace.includes("var(")));
 });
 
 test("a duplicate manifest entry fails validation", () => {
