@@ -15,8 +15,8 @@ use crate::kitty_delete::{KittyDeleteError, KittyDeletePlan};
 use crate::{
     GraphicsEncoding, GraphicsResourceError, GraphicsResourceInput, GraphicsResourceKey,
     GraphicsResourceLedger, GraphicsResourceMetadata, KittyAction, KittyCommand, KittyCommandError,
-    KittyField, KittyFormat, KittyFramingError, KittyImageId, KittyPayloadError,
-    KittyTransferFrame, KittyTransferPayload, ProbeGeneration, SessionError,
+    KittyCursorMovement, KittyField, KittyFormat, KittyFramingError, KittyImageId,
+    KittyPayloadError, KittyTransferFrame, KittyTransferPayload, ProbeGeneration, SessionError,
     TerminalImageResidency, TerminalImageResidencyError, TerminalImageResidencyKey,
     TerminalImageResidencyLedger, TerminalIo, TerminalPlacement, TerminalPlacementError,
     TerminalPlacementGeometry, TerminalPlacementLedger, TerminalPlacementSpec, TerminalPlatform,
@@ -556,7 +556,7 @@ pub enum KittyRecoveryCloseOutcome {
 struct RecoveryAction {
     image: TerminalImageResidency,
     transfer: Option<EncodedTransfer>,
-    placements: Vec<(KittyRecoveryPlacementId, TerminalPlacement, KittyCommand)>,
+    placements: Vec<(KittyRecoveryPlacementId, Vec<u8>, KittyCommand)>,
 }
 
 #[derive(Clone, Debug)]
@@ -2390,7 +2390,13 @@ impl KittyRecovery {
                 let placement_commands = action
                     .placements
                     .into_iter()
-                    .map(|(id, placement)| Ok((id, placement, placement_command(placement)?)))
+                    .map(|(id, placement)| {
+                        Ok((
+                            id,
+                            absolute_cursor_position(placement.geometry())?,
+                            placement_command(placement)?,
+                        ))
+                    })
                     .collect::<Result<Vec<_>, KittyRecoveryError>>()?;
                 Ok(RecoveryAction { image: action.image, transfer, placements: placement_commands })
             })
@@ -2715,7 +2721,33 @@ fn placement_command(placement: TerminalPlacement) -> Result<KittyCommand, Kitty
     if placement.z_index() != 0 {
         fields.push(KittyField::ZIndex(i64::from(placement.z_index())));
     }
+    fields.push(KittyField::CursorMovement(KittyCursorMovement::Stay));
     Ok(KittyCommand::new(KittyAction::Put).with_fields(fields)?)
+}
+
+fn absolute_cursor_position(
+    geometry: TerminalPlacementGeometry,
+) -> Result<Vec<u8>, KittyRecoveryError> {
+    if geometry.x < 0 || geometry.y < 0 {
+        return Err(KittyRecoveryError::Placement(TerminalPlacementError::InvalidGeometry));
+    }
+    let column = u64::try_from(geometry.x)
+        .ok()
+        .and_then(|column| column.checked_add(1))
+        .ok_or(KittyRecoveryError::Placement(TerminalPlacementError::InvalidGeometry))?;
+    let row = u64::try_from(geometry.y)
+        .ok()
+        .and_then(|row| row.checked_add(1))
+        .ok_or(KittyRecoveryError::Placement(TerminalPlacementError::InvalidGeometry))?;
+    let column = column.to_string();
+    let row = row.to_string();
+    let mut bytes = Vec::with_capacity(3 + row.len() + column.len());
+    bytes.extend_from_slice(b"\x1b[");
+    bytes.extend_from_slice(row.as_bytes());
+    bytes.push(b';');
+    bytes.extend_from_slice(column.as_bytes());
+    bytes.push(b'H');
+    Ok(bytes)
 }
 
 fn validate_geometry_for_replacement(
@@ -2760,7 +2792,8 @@ where
     if let Some(transfer) = &action.transfer {
         envelope.push_graphics(&transfer.bytes);
     }
-    for (_, _, command) in &action.placements {
+    for (_, cursor, command) in &action.placements {
+        envelope.push_graphics(cursor);
         envelope.push_command(command)?;
     }
     let bytes = envelope.into_bytes();
@@ -2909,6 +2942,52 @@ mod tests {
         let transfer_end = transfer_end + crate::KITTY_APC_TERMINATOR.len();
         assert!(output[..transfer_end].windows(4).any(|window| window == b"i=1,"));
         assert!(output[transfer_end..].windows(4).any(|window| window == b"a=p,"));
+    }
+
+    #[test]
+    fn recovery_placement_frame_uses_one_based_absolute_coordinates() {
+        let (resources, key) = resource(1, false);
+        let mut recovery = KittyRecovery::new(resources);
+        recovery
+            .create_placement_local(KittyRecoveryPlacementSpec::new(
+                key,
+                KittyFormat::Rgba,
+                TerminalPlacementGeometry::new(4, 6, 1, 1),
+            ))
+            .unwrap_or_else(|_| panic!("placement"));
+        recovery.reset_for_test().unwrap_or_else(|_| panic!("reset"));
+        let mut session = session_at(FakeTerminalIo::default(), 1);
+        recovery.write_pending(&mut session).unwrap_or_else(|_| panic!("write"));
+        let output = session.io().output();
+        let transfer_end = output
+            .windows(2)
+            .position(|window| window == crate::KITTY_APC_TERMINATOR)
+            .unwrap_or_else(|| panic!("transfer"))
+            + crate::KITTY_APC_TERMINATOR.len();
+        assert_eq!(&output[transfer_end..], b"\x1b[7;5H\x1b_Ga=p,i=1,p=1,c=1,r=1,C=1\x1b\\");
+    }
+
+    #[test]
+    fn recovery_placement_frame_preserves_bottom_edge_position() {
+        let (resources, key) = resource(1, false);
+        let mut recovery = KittyRecovery::new(resources);
+        recovery
+            .create_placement_local(KittyRecoveryPlacementSpec::new(
+                key,
+                KittyFormat::Rgba,
+                TerminalPlacementGeometry::new(79, 23, 1, 1),
+            ))
+            .unwrap_or_else(|_| panic!("placement"));
+        recovery.reset_for_test().unwrap_or_else(|_| panic!("reset"));
+        let mut session = session_at(FakeTerminalIo::default(), 1);
+        recovery.write_pending(&mut session).unwrap_or_else(|_| panic!("write"));
+        let output = session.io().output();
+        let transfer_end = output
+            .windows(2)
+            .position(|window| window == crate::KITTY_APC_TERMINATOR)
+            .unwrap_or_else(|| panic!("transfer"))
+            + crate::KITTY_APC_TERMINATOR.len();
+        assert_eq!(&output[transfer_end..], b"\x1b[24;80H\x1b_Ga=p,i=1,p=1,c=1,r=1,C=1\x1b\\");
     }
 
     #[test]
