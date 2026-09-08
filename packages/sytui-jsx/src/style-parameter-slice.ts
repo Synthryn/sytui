@@ -33,6 +33,10 @@ export type SliceStyleParameterLength =
   | Readonly<{ readonly kind: "percent"; readonly value: number }>
   | Readonly<{ readonly kind: "flex"; readonly grow: number; readonly shrink: number }>;
 
+export type SliceStyleParameterSemanticColor =
+  | "terminal-default"
+  | Readonly<{ readonly kind: "token"; readonly name: string }>;
+
 export type SliceStyleParameterValue =
   | Readonly<{ readonly kind: "bool"; readonly value: boolean }>
   | Readonly<{ readonly kind: "integer"; readonly value: bigint }>
@@ -50,7 +54,10 @@ export type SliceStyleParameterValue =
       readonly blue: number;
       readonly alpha: number;
     }>
-  | Readonly<{ readonly kind: "semantic-color"; readonly value: string }>
+  | Readonly<{
+      readonly kind: "semantic-color";
+      readonly value: SliceStyleParameterSemanticColor;
+    }>
   | Readonly<{ readonly kind: "text"; readonly value: string }>
   | Readonly<{ readonly kind: "bytes"; readonly value: Uint8Array }>
   | Readonly<{ readonly kind: "enum"; readonly value: string }>;
@@ -94,7 +101,7 @@ export function validateStyleParameterValue(value: SliceStyleParameterValue): vo
       validateColor(value);
       return;
     case "semantic-color":
-      encodeStyleParameterText(value.value);
+      semanticColorToken(value.value);
       return;
     case "text":
     case "enum":
@@ -111,8 +118,10 @@ export function validateStyleParameterValue(value: SliceStyleParameterValue): vo
 export function styleParameterValueTextBytes(value: SliceStyleParameterValue): number {
   validateStyleParameterValue(value);
   switch (value.kind) {
-    case "semantic-color":
-      return value.value === "terminal-default" ? 0 : textEncoder.encode(value.value).byteLength;
+    case "semantic-color": {
+      const token = semanticColorToken(value.value);
+      return token === undefined ? 0 : textEncoder.encode(token).byteLength;
+    }
     case "text":
     case "enum":
       return textEncoder.encode(value.value).byteLength;
@@ -169,10 +178,12 @@ export function encodeStyleParameterValue(value: SliceStyleParameterValue): Uint
       return encodeLength(value.value);
     case "color":
       return Uint8Array.from([5, value.red, value.green, value.blue, value.alpha]);
-    case "semantic-color":
-      return value.value === "terminal-default"
+    case "semantic-color": {
+      const token = semanticColorToken(value.value);
+      return token === undefined
         ? Uint8Array.from([6, 0])
-        : Uint8Array.from([6, 1, ...textBytes(value.value)]);
+        : Uint8Array.from([6, 1, ...textBytes(token)]);
+    }
     case "text":
       return Uint8Array.from([7, ...textBytes(value.value)]);
     case "bytes": {
@@ -424,9 +435,27 @@ function readSemanticColorValue(
   }
   if (kind === 1) {
     const text = readStyleParameterText(view, offset + 2);
-    return { value: { kind: "semantic-color", value: text.value }, offset: text.offset };
+    return {
+      value: { kind: "semantic-color", value: { kind: "token", name: text.value } },
+      offset: text.offset,
+    };
   }
   throw new SliceMutationError("invalid-value", "style parameter semantic color kind is unknown");
+}
+
+function semanticColorToken(value: SliceStyleParameterSemanticColor): string | undefined {
+  if (value === "terminal-default") return undefined;
+  if (value === null || typeof value !== "object" || value.kind !== "token") {
+    throw new SliceMutationError("invalid-value", "style parameter semantic color is malformed");
+  }
+  if (typeof value.name !== "string") {
+    throw new SliceMutationError(
+      "invalid-value",
+      "style parameter semantic color token is malformed",
+    );
+  }
+  encodeStyleParameterText(value.name);
+  return value.name;
 }
 
 function readStyleParameterText(

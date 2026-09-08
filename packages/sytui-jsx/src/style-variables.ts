@@ -6,7 +6,11 @@ import {
   type SliceStyleParameterId,
   type SliceStyleParameterValue,
 } from "./mutation-slice.ts";
-import { validateStyleParameterId, validateStyleParameterValue } from "./style-parameter-slice.ts";
+import {
+  validateStyleParameterId,
+  validateStyleParameterValue,
+  type SliceStyleParameterSemanticColor,
+} from "./style-parameter-slice.ts";
 import { SliceMutationError } from "./mutation-slice-error.ts";
 
 const MAX_INT64 = (1n << 63n) - 1n;
@@ -436,10 +440,15 @@ function validateLengthValueValue(
 }
 
 function validateSemanticColorValue(value: SliceStyleParameterValue): void {
+  if (value.kind !== "semantic-color") return;
+  const semanticColor: SliceStyleParameterSemanticColor = value.value;
+  if (semanticColor === "terminal-default") return;
   if (
-    value.kind === "semantic-color" &&
-    value.value !== "terminal-default" &&
-    !isToken(value.value)
+    semanticColor === null ||
+    typeof semanticColor !== "object" ||
+    semanticColor.kind !== "token" ||
+    typeof semanticColor.name !== "string" ||
+    !isToken(semanticColor.name)
   ) {
     throw new SliceMutationError("invalid-value", "semantic color token is malformed");
   }
@@ -534,6 +543,12 @@ function cloneValue(value: SliceStyleParameterValue): SliceStyleParameterValue;
 function cloneValue(value: SliceStyleParameterValue): SliceStyleParameterValue {
   if (value.kind === "length") {
     return Object.freeze({ kind: "length", value: Object.freeze({ ...value.value }) });
+  }
+  if (value.kind === "semantic-color" && value.value !== "terminal-default") {
+    return Object.freeze({
+      kind: "semantic-color",
+      value: Object.freeze({ ...value.value }),
+    });
   }
   if (value.kind === "bytes") {
     return Object.freeze({ kind: "bytes", value: new Uint8Array(value.value) });

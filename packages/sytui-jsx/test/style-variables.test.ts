@@ -105,6 +105,28 @@ describe("typed style parameter updates", () => {
     expect(() => mode.set({ kind: "enum", value: "maybe" })).toThrow(SliceMutationError);
   });
 
+  it("keeps terminal-default distinct from a same-named semantic token", () => {
+    const handle = createStyleParameterHandle({
+      parameter: Object.freeze({ ...parameter, program: 3n }),
+      schema: { kind: "semantic-color" },
+    });
+    const token = { kind: "token" as const, name: "terminal-default" };
+    const tokenMutation = handle.set({ kind: "semantic-color", value: token });
+    token.name = "accent";
+
+    expect(tokenMutation.value).toEqual({
+      kind: "semantic-color",
+      value: { kind: "token", name: "terminal-default" },
+    });
+    expect(Object.isFrozen(tokenMutation.value)).toBe(true);
+    expect(Object.isFrozen(tokenMutation.value.value)).toBe(true);
+
+    expect(handle.set({ kind: "semantic-color", value: "terminal-default" }).value).toEqual({
+      kind: "semantic-color",
+      value: "terminal-default",
+    });
+  });
+
   it("keeps theme and local parameter identities ordered for native precedence", () => {
     const themeParameter = createStyleParameterHandle(colorDescriptor);
     const localParameter = createStyleParameterHandle({
