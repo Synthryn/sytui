@@ -2331,18 +2331,17 @@ fn runtime_kitty_reply_expectations(
                         reply.push_str(&format!(",p={placement}"));
                     }
                 }
-                if quiet != Some(2) {
-                    expectations.push(RuntimeKittyReplyExpectation {
-                        command: reply,
-                        operation,
-                        requires_success: !matches!(operation, RuntimeKittyOperation::Delete)
-                            && quiet != Some(1),
-                    });
-                    if expectations.len() > MAX_RUNTIME_KITTY_REPLIES {
-                        return Err(BindingError::invalid_state(
-                            "native Kitty frame reply count exceeds the correlation bound",
-                        ));
-                    }
+                expectations.push(RuntimeKittyReplyExpectation {
+                    command: reply,
+                    operation,
+                    requires_success: !matches!(operation, RuntimeKittyOperation::Delete)
+                        && quiet != Some(1)
+                        && quiet != Some(2),
+                });
+                if expectations.len() > MAX_RUNTIME_KITTY_REPLIES {
+                    return Err(BindingError::invalid_state(
+                        "native Kitty frame reply count exceeds the correlation bound",
+                    ));
                 }
             }
         }
@@ -2876,18 +2875,48 @@ mod tests {
 
     #[test]
     fn quiet_runtime_kitty_replies_expire_without_queue_growth_or_trust_loss() {
-        let mut terminal =
-            NativeTerminal::new_injected(10, 5, 4 * 1024 * 1024).expect("injected terminal");
-        terminal
-            .install_trusted_graphics_for_test(7, "kitty", 10, 5, 8, 16, 80, 80)
-            .expect("trusted test evidence");
+        for quiet in [1, 2] {
+            let mut terminal =
+                NativeTerminal::new_injected(10, 5, 4 * 1024 * 1024).expect("injected terminal");
+            terminal
+                .install_trusted_graphics_for_test(7, "kitty", 10, 5, 8, 16, 80, 80)
+                .expect("trusted test evidence");
 
-        for index in 0..MAX_RUNTIME_KITTY_REPLIES.saturating_add(64) {
-            let now = u64::try_from(index).expect("test timestamp");
-            terminal.set_runtime_kitty_time_for_test(now);
-            let id = index.saturating_add(1);
+            for index in 0..MAX_RUNTIME_KITTY_REPLIES.saturating_add(64) {
+                let now = u64::try_from(index).expect("test timestamp");
+                terminal.set_runtime_kitty_time_for_test(now);
+                let id = index.saturating_add(1);
+                let envelope = sytui_terminal::KittyFrameEnvelope::new(
+                    format!("\x1b_Ga=t,q={quiet},i={id};payload\x1b\\").into_bytes(),
+                );
+                terminal
+                    .retain_runtime_kitty_frame(
+                        &envelope,
+                        sytui_terminal::KittyFrameBridge::new(),
+                        sytui_terminal::KittyFrameBridge::new(),
+                    )
+                    .expect("quiet reply tracking");
+                terminal.set_runtime_kitty_time_for_test(
+                    now.saturating_add(RUNTIME_KITTY_REPLY_DEADLINE_MS),
+                );
+                terminal.poll_runtime_kitty_replies_now().expect("quiet reply expiry");
+                assert!(terminal.next_runtime_kitty_reply_deadline().is_none());
+            }
+            assert!(terminal.trusted_graphics.is_some());
+            assert!(terminal.runtime_kitty_frames.is_empty());
+        }
+    }
+
+    #[test]
+    fn quiet_runtime_kitty_reply_still_accepts_negative_acknowledgements() {
+        for quiet in [1, 2] {
+            let mut terminal =
+                NativeTerminal::new_injected(10, 5, 4 * 1024 * 1024).expect("injected terminal");
+            terminal
+                .install_trusted_graphics_for_test(7, "kitty", 10, 5, 8, 16, 80, 80)
+                .expect("trusted test evidence");
             let envelope = sytui_terminal::KittyFrameEnvelope::new(
-                format!("\x1b_Ga=t,q=1,i={id};payload\x1b\\").into_bytes(),
+                format!("\x1b_Ga=t,q={quiet},i=99;payload\x1b\\").into_bytes(),
             );
             terminal
                 .retain_runtime_kitty_frame(
@@ -2896,37 +2925,12 @@ mod tests {
                     sytui_terminal::KittyFrameBridge::new(),
                 )
                 .expect("quiet reply tracking");
-            terminal.set_runtime_kitty_time_for_test(
-                now.saturating_add(RUNTIME_KITTY_REPLY_DEADLINE_MS),
-            );
-            terminal.poll_runtime_kitty_replies_now().expect("quiet reply expiry");
-            assert!(terminal.next_runtime_kitty_reply_deadline().is_none());
+            let error = terminal
+                .observe_probe_record(&kitty_reply(7, "kitty", "Gi=99", "EINVAL"), 1)
+                .expect_err("quiet reply error");
+            assert!(error.message().contains("upload"));
+            assert!(terminal.trusted_graphics.is_none());
         }
-        assert!(terminal.trusted_graphics.is_some());
-        assert!(terminal.runtime_kitty_frames.is_empty());
-    }
-
-    #[test]
-    fn quiet_runtime_kitty_reply_still_accepts_negative_acknowledgements() {
-        let mut terminal =
-            NativeTerminal::new_injected(10, 5, 4 * 1024 * 1024).expect("injected terminal");
-        terminal
-            .install_trusted_graphics_for_test(7, "kitty", 10, 5, 8, 16, 80, 80)
-            .expect("trusted test evidence");
-        let envelope =
-            sytui_terminal::KittyFrameEnvelope::new("\x1b_Ga=t,q=1,i=99;payload\x1b\\".to_owned());
-        terminal
-            .retain_runtime_kitty_frame(
-                &envelope,
-                sytui_terminal::KittyFrameBridge::new(),
-                sytui_terminal::KittyFrameBridge::new(),
-            )
-            .expect("quiet reply tracking");
-        let error = terminal
-            .observe_probe_record(&kitty_reply(7, "kitty", "Gi=99", "EINVAL"), 1)
-            .expect_err("quiet reply error");
-        assert!(error.message().contains("upload"));
-        assert!(terminal.trusted_graphics.is_none());
     }
 
     #[test]
