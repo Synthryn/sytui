@@ -264,8 +264,8 @@ void test("derives effective Rust members from Cargo metadata", () => {
       writeFileSync(
         workspacePath,
         workspaceSource.replace(
-          'sytui-napi = { path = "crates/sytui-napi", version = "0.0.0", default-features = false }',
-          '$&\nsytui-implicit = { path = "crates/sytui-implicit" }',
+          "[workspace.dependencies]\n",
+          '$&sytui-implicit = { path = "crates/sytui-implicit" }\n',
         ),
       );
       const memberPath = join(fixture, "crates/sytui-napi/Cargo.toml");
