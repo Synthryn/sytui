@@ -149,6 +149,35 @@ describe("combobox and context-menu controllers", () => {
     expect(controller.snapshot).toMatchObject({ submenuOpenId: null, revision: 4n });
   });
 
+  it("publishes delay-only item updates and schedules the updated delays", () => {
+    const entries: Array<{ readonly callback: () => void; readonly delayMs: number }> = [];
+    const controller = new MenuController({
+      scheduler: {
+        schedule(callback, delayMs) {
+          entries.push({ callback, delayMs });
+          return { cancel: () => undefined };
+        },
+      },
+      items: [{ id: "file", label: "File", submenuDelay: 40, submenuCloseDelay: 60 }],
+    });
+
+    const updated = controller.setItems([
+      { id: "file", label: "File", submenuDelay: 80, submenuCloseDelay: 90 },
+    ]);
+    expect(value(updated)).toMatchObject({ revision: 1n });
+    expect(controller.snapshot).toMatchObject({
+      revision: 1n,
+      items: [{ id: "file", submenuDelay: 80, submenuCloseDelay: 90 }],
+    });
+
+    controller.dispatch({ kind: "command", commandId: "menu.submenu.open", itemId: "file" });
+    expect(entries.at(-1)?.delayMs).toBe(80);
+    entries.at(-1)?.callback();
+
+    controller.dispatch({ kind: "command", commandId: "menu.submenu.close", itemId: "file" });
+    expect(entries.at(-1)?.delayMs).toBe(90);
+  });
+
   it("publishes complete menu snapshots to listeners", () => {
     const entries: Array<{ readonly callback: () => void }> = [];
     const published: MenuSnapshot[] = [];

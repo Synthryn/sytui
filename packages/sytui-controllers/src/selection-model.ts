@@ -367,7 +367,9 @@ export function sameItems(
       item.id === right[index]?.id &&
       item.label === right[index]?.label &&
       item.disabled === right[index]?.disabled &&
-      item.selected === right[index]?.selected,
+      item.selected === right[index]?.selected &&
+      item.submenuDelay === right[index]?.submenuDelay &&
+      item.submenuCloseDelay === right[index]?.submenuCloseDelay,
   );
 }
 
