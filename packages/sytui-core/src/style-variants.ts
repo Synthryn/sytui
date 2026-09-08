@@ -402,7 +402,10 @@ function isParsedStyleUtility(
 function parseStyleVariantArray(prefixes: readonly string[]): ParsedStyleUtility {
   if (prefixes.length > MAX_STYLE_VARIANTS) limit("style variant count", prefixes.length);
   const variants: ParsedStyleVariant[] = [];
-  for (const prefix of prefixes) variants.push(parseStyleVariant(prefix));
+  for (const prefix of prefixes) {
+    validateUtilityToken(prefix);
+    variants.push(parseStyleVariant(prefix));
+  }
   const canonical = variants.map((entry) => entry.raw).join(":");
   return Object.freeze({
     raw: canonical,

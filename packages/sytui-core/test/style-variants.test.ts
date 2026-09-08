@@ -129,6 +129,9 @@ describe("Tailwind-style variant composition", () => {
 
   it("keeps variant-array validation bounded and fail-closed", () => {
     expect(() => composeStyleVariants(["unknown"], {})).toThrow(/SYTUI_BOUNDARY_MALFORMED_VALUE/u);
+    expect(() => composeStyleVariants(["x".repeat(1_048_576)], {})).toThrow(
+      /SYTUI_BOUNDARY_MALFORMED_VALUE/u,
+    );
     expect(() =>
       composeStyleVariants(
         Array.from({ length: 17 }, () => "hover"),
