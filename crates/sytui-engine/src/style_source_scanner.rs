@@ -1865,16 +1865,23 @@ fn extract_dynamic_attribute_slots(
         let expression_end = end.saturating_sub(1);
         let expression = source[marker + 1..expression_end].trim();
         let is_template_expression = expression.contains('`') || expression.contains("${");
-        if !expression.is_empty() && !is_template_expression {
-            let start =
-                marker + 1 + source[marker + 1..expression_end].find(expression).unwrap_or(0);
-            if let Some(span) = ByteSpan::new(start, start.saturating_add(expression.len())) {
+        let expression_start =
+            marker + 1 + source[marker + 1..expression_end].find(expression).unwrap_or(0);
+        let is_static_string_expression = string_opening(source, expression_start, language)
+            .and_then(|opening| scan_string(source, opening, language))
+            .is_some_and(|ending| {
+                !ending.dynamic && ending.end == expression_start.saturating_add(expression.len())
+            });
+        if !expression.is_empty() && !is_template_expression && !is_static_string_expression {
+            if let Some(span) =
+                ByteSpan::new(expression_start, expression_start.saturating_add(expression.len()))
+            {
                 if !state.dynamic_slot(identity, span, expression, options) {
                     return;
                 }
             }
         }
-        if !is_template_expression {
+        if !is_template_expression && !is_static_string_expression {
             state.diagnostic(SourceDiagnostic::new(
                 Some(identity.to_owned()),
                 ByteSpan::new(cursor, end),
@@ -3077,6 +3084,32 @@ mod tests {
             diagnostic.kind() == SourceDiagnosticKind::ConstructedFragment
                 && diagnostic.remedy().is_some()
         }));
+        cleanup(&root);
+    }
+
+    #[test]
+    fn braced_static_string_attributes_remain_exact_literal_candidates() {
+        let root = fixture_root("braced-static-strings");
+        write(
+            &root,
+            "src/view.tsx",
+            br#"export const view = <><Box className={'bg-red p-2'} /><Box className={"text-blue-500"} /></>;"#,
+        );
+        let result = SourceScanner::default().scan(&root).expect("scan");
+        let candidates = result
+            .candidates()
+            .iter()
+            .map(|candidate| (candidate.file(), candidate.source(), candidate.kind()))
+            .collect::<Vec<_>>();
+        assert_eq!(
+            candidates,
+            [
+                ("src/view.tsx", "bg-red p-2", SourceCandidateKind::String),
+                ("src/view.tsx", "text-blue-500", SourceCandidateKind::String),
+            ]
+        );
+        assert!(result.dynamic_slots().is_empty());
+        assert!(result.diagnostics().is_empty());
         cleanup(&root);
     }
 
