@@ -103,7 +103,13 @@ describe("Tailwind compatibility corpus", () => {
         fallbackEvidence: true,
         passed: true,
       }),
-      expect.objectContaining({ profile: "rich", expected: "diagnostic" }),
+      expect.objectContaining({
+        profile: "rich",
+        expected: "paintir",
+        observed: "success",
+        fallbackEvidence: true,
+        passed: true,
+      }),
     ]);
 
     const unsupported = findProbe(report.corpus, "ease-linear");

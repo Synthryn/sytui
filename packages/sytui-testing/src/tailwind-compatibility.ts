@@ -253,7 +253,7 @@ function createProbe(
     kind === "variant"
       ? materializeVariantToken(fallbackSource)
       : kind === "namespace"
-        ? materializeNamespaceToken(fallbackSource)
+        ? materializeNamespaceToken(fallbackSource, record.kind)
         : materializeTailwindCompatibilityToken(fallbackSource);
   const label = record.label ?? record.namespace ?? record.name ?? token;
   return Object.freeze({
@@ -270,9 +270,9 @@ function createProbe(
   });
 }
 
-function materializeNamespaceToken(namespace: string): string {
+function materializeNamespaceToken(namespace: string, kind: string | undefined): string {
   const value = materializeTailwindCompatibilityToken(namespace);
-  return value.includes("-") ? value : `${value}-1`;
+  return kind === "functional" || kind === "spacing" ? `${value}-1` : value;
 }
 
 function materializeVariantToken(value: string): string {
