@@ -399,13 +399,15 @@ impl TransferCapabilities {
                 .iter()
                 .all(|observation| observation.evidence.is_current(session_generation));
         capabilities.generation_consistent = generation_consistent;
-        for media in TransferMedia::ALL {
-            let Some(capability) =
-                resolve_media(route, route_evidence, session_generation, media, observations)
-            else {
-                continue;
-            };
-            capabilities.media[media.index()] = capability;
+        if generation_consistent {
+            for media in TransferMedia::ALL {
+                let Some(capability) =
+                    resolve_media(route, route_evidence, session_generation, media, observations)
+                else {
+                    continue;
+                };
+                capabilities.media[media.index()] = capability;
+            }
         }
         capabilities
     }
@@ -582,13 +584,21 @@ mod tests {
         media: TransferMedia,
         state: CapabilityEvidence,
     ) -> TransferCapabilityObservation {
+        observation_for_generation(media, state, 1)
+    }
+
+    fn observation_for_generation(
+        media: TransferMedia,
+        state: CapabilityEvidence,
+        session_generation: u64,
+    ) -> TransferCapabilityObservation {
         TransferCapabilityObservation::new(
             media,
             CapabilityEvidenceRecord::new(
                 state,
                 CapabilityEvidenceSource::RouteObservation,
                 CapabilityConfidence::Confirmed,
-                1,
+                session_generation,
                 0,
             ),
             media.default_reply(),
@@ -597,13 +607,21 @@ mod tests {
     }
 
     fn route(route: TransferRoute, state: CapabilityEvidence) -> TransferRouteEvidence {
+        route_for_generation(route, state, 1)
+    }
+
+    fn route_for_generation(
+        route: TransferRoute,
+        state: CapabilityEvidence,
+        session_generation: u64,
+    ) -> TransferRouteEvidence {
         TransferRouteEvidence::new(
             route,
             CapabilityEvidenceRecord::new(
                 state,
                 CapabilityEvidenceSource::RouteObservation,
                 CapabilityConfidence::Confirmed,
-                1,
+                session_generation,
                 0,
             ),
         )
@@ -761,6 +779,22 @@ mod tests {
         let current_medium = [observation(TransferMedia::File, CapabilityEvidence::Supported)];
         let capabilities = TransferCapabilities::from_evidence(&routes, &current_medium);
         assert!(!capabilities.supports(TransferMedia::File));
+    }
+
+    #[test]
+    fn mixed_generation_observations_disable_the_complete_set() {
+        let route_evidence =
+            route_for_generation(TransferRoute::Local, CapabilityEvidence::Supported, 2);
+        let observations = [
+            observation_for_generation(TransferMedia::File, CapabilityEvidence::Supported, 2),
+            observation_for_generation(TransferMedia::File, CapabilityEvidence::Supported, 1),
+        ];
+        let capabilities = TransferCapabilities::from_observations(route_evidence, &observations);
+
+        for media in TransferMedia::ALL {
+            assert!(!capabilities.supports(media));
+            assert!(!capabilities.get(media).is_enabled());
+        }
     }
 
     #[test]
