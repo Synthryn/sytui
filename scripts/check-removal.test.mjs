@@ -542,6 +542,84 @@ void test("allows pixel-surface cell geometry only at exact repository paths", (
   }
 });
 
+void test("allows capture provenance cell geometry only at exact source and packed paths", () => {
+  const widthName = ["cell", "Width"].join("");
+  const sourcePath = join(ROOT, "packages", "sytui-testing", "src", "capture-provenance.ts");
+  const source = readFileSync(sourcePath, "utf8");
+  const root = mkdtempSync(join(tmpdir(), "sytui-removal-capture-provenance-"));
+  const packedEntries = new Map([
+    ["package/dist/capture-provenance.js", source],
+    [
+      "package/dist/capture-provenance.d.ts",
+      `export declare function createSyntheticCaptureProvenance(base64: string, ${widthName}: number, cellHeight: number): SyntheticCaptureProvenance;\n`,
+    ],
+    [
+      "package/dist/capture-provenance.js.map",
+      JSON.stringify({
+        file: "capture-provenance.js",
+        names: [widthName],
+        sources: ["../src/capture-provenance.ts"],
+        version: 3,
+      }),
+    ],
+    [
+      "package/dist/capture-provenance.d.ts.map",
+      JSON.stringify({
+        file: "capture-provenance.d.ts",
+        names: [widthName],
+        sources: ["../src/capture-provenance.ts"],
+        version: 3,
+      }),
+    ],
+  ]);
+  try {
+    const exactPath = join(root, "packages", "sytui-testing", "src", "capture-provenance.ts");
+    mkdirSync(join(exactPath, ".."), { recursive: true });
+    writeFileSync(exactPath, source);
+    assert.doesNotThrow(() => assertRepositoryRemoval(root));
+    writeFileSync(exactPath, `${source}\nconst leaked = ${widthName};\n`);
+    assert.throws(() => assertRepositoryRemoval(root), /removed symbol/u);
+    rmSync(exactPath);
+
+    const copiedPath = join(
+      root,
+      "fixtures",
+      "packages",
+      "sytui-testing",
+      "src",
+      "capture-provenance.ts",
+    );
+    mkdirSync(join(copiedPath, ".."), { recursive: true });
+    writeFileSync(copiedPath, source);
+    assert.throws(() => assertRepositoryRemoval(root), /removed symbol/u);
+
+    assert.doesNotThrow(() =>
+      assertPackedRemoval("@sytui/testing", new Set(packedEntries.keys()), packedEntries),
+    );
+    for (const path of [
+      "package/dist/capture-provenance.json",
+      "package/dist/other.js",
+      "other/dist/capture-provenance.js",
+    ]) {
+      assert.throws(
+        () => assertPackedRemoval("@sytui/testing", new Set([path]), new Map([[path, source]])),
+        /removed symbol/u,
+      );
+    }
+    const leakedPacked = new Map(packedEntries);
+    leakedPacked.set(
+      "package/dist/capture-provenance.js",
+      `${source}\nconst leaked = ${widthName};\n`,
+    );
+    assert.throws(
+      () => assertPackedRemoval("@sytui/testing", new Set(leakedPacked.keys()), leakedPacked),
+      /removed symbol/u,
+    );
+  } finally {
+    rmSync(root, { force: true, recursive: true });
+  }
+});
+
 void test("ignores only repository-root worktree storage", () => {
   const root = mkdtempSync(join(tmpdir(), "sytui-removal-worktrees-"));
   const retiredSymbol = ["solve", "Layout"].join("");

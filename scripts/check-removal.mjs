@@ -280,6 +280,15 @@ const PIXEL_SURFACE_CELL_WIDTH_LINES = Object.freeze([
   /^\s*cellWidth(?::\s*(?:\d+|request\.cellWidth))?,?\s*$/u,
   /^\s*\[["']geometry["'],\s*\{\s*cellWidth:\s*\d+,\s*windowWidth:\s*\d+\s*\}\],?\s*$/u,
 ]);
+const CAPTURE_PROVENANCE_CELL_WIDTH_SOURCE_PATH =
+  /^packages\/sytui-testing\/src\/capture-provenance\.ts$/u;
+const CAPTURE_PROVENANCE_CELL_WIDTH_PACKED_PATH =
+  /^package\/dist\/capture-provenance\.(?:js|d\.ts|js\.map|d\.ts\.map)$/u;
+const CAPTURE_PROVENANCE_CELL_WIDTH_LINES = Object.freeze([
+  /^\s*cellWidth:\s*number,\s*$/u,
+  /^\s*const\s+width\s*=\s*readPositiveNumber\(cellWidth,\s*["']cellGeometry\.width["']\);\s*$/u,
+  /^\s*(?:export\s+)?(?:declare\s+)?function\s+createSyntheticCaptureProvenance\b[^\n]*\bcellWidth\b[^\n]*$/u,
+]);
 const MODULE_DECLARATION_KEYWORD = /\b(?:import|export)\b/u;
 const PACKED_MODULE_STEM_ALLOWLIST = new Map([
   // These names belong to retained semantic packages, not retired modules.
@@ -469,6 +478,34 @@ function isPixelSurfaceCellWidthReference(path, text, index) {
   return PIXEL_SURFACE_CELL_WIDTH_LINES.some((pattern) => pattern.test(line));
 }
 
+function isCaptureProvenanceSourceMap(text) {
+  try {
+    const value = JSON.parse(text);
+    return (
+      value !== null &&
+      typeof value === "object" &&
+      Array.isArray(value.sources) &&
+      value.sources.some(
+        (source) =>
+          typeof source === "string" &&
+          /(?:^|\/)capture-provenance\.ts$/u.test(source.replaceAll("\\", "/")),
+      )
+    );
+  } catch {
+    return false;
+  }
+}
+
+function isCaptureProvenanceCellWidthReference(path, text, index) {
+  const normalizedPath = path.replaceAll("\\", "/");
+  if (CAPTURE_PROVENANCE_CELL_WIDTH_SOURCE_PATH.test(normalizedPath)) {
+    return CAPTURE_PROVENANCE_CELL_WIDTH_LINES.some((pattern) => pattern.test(lineAt(text, index)));
+  }
+  if (!CAPTURE_PROVENANCE_CELL_WIDTH_PACKED_PATH.test(normalizedPath)) return false;
+  if (normalizedPath.endsWith(".map")) return isCaptureProvenanceSourceMap(text);
+  return CAPTURE_PROVENANCE_CELL_WIDTH_LINES.some((pattern) => pattern.test(lineAt(text, index)));
+}
+
 function packedLegacySourcePath(name, path) {
   if (PACKED_PIXEL_SURFACE_CELL_WIDTH_PATHS.get(name)?.test(path) === true) return path;
   if (name === "@sytui/core" || isPixelSurfaceCellWidthPath(path)) return name;
@@ -487,7 +524,8 @@ function hasUnallowedSymbol(path, text, symbol) {
         namedModuleClauses !== null &&
         !namedModuleClauses.some(([start, end]) => match.index > start && match.index < end) &&
         (isDiagnosticCellWidthReference(path, text, match.index) ||
-          isPixelSurfaceCellWidthReference(path, text, match.index))
+          isPixelSurfaceCellWidthReference(path, text, match.index) ||
+          isCaptureProvenanceCellWidthReference(path, text, match.index))
       ) {
         continue;
       }
