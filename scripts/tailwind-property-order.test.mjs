@@ -76,6 +76,35 @@ test("the committed artifact is bound to the pinned v4.3 utility source", () => 
   );
 });
 
+test("margin spacing registrations are unsupported while padding stays supported", () => {
+  const source = `
+function createUtilities() {
+  /**
+   * Utility matchers
+   */
+  staticUtility("m-auto", [["margin", "auto"]])
+  spacingUtility("m", [], (value) => [decl("margin", value)], { supportsNegative: true })
+  spacingUtility("p", [], (value) => [decl("padding", value)])
+  return utilities
+}
+`;
+  const derived = derive(source);
+  const support = (root, pattern) =>
+    derived.entries.find((entry) => entry.root === root && entry.pattern === pattern)?.support;
+
+  assert.equal(support("m-auto", false), "unsupported");
+  assert.equal(support("-m-px", false), "unsupported");
+  assert.equal(support("m-px", false), "unsupported");
+  assert.equal(support("-m", true), "unsupported");
+  assert.equal(support("m", true), "unsupported");
+  assert.equal(support("p-px", false), "supported");
+  assert.equal(support("p", true), "supported");
+  assert.deepEqual(
+    derived.unsupportedEntries.map(({ root, token }) => `${root}:${token}`),
+    ["m-auto:m-auto", "-m-px:-m-px", "m-px:m-px", "-m:-m-*", "m:m-*"],
+  );
+});
+
 test("generator expands registration loops and retains duplicate roots", () => {
   const source = `
 function createUtilities() {

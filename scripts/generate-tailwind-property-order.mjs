@@ -480,9 +480,15 @@ function normalizeRoot(value) {
   return root;
 }
 
+function isMarginRoot(root) {
+  const body = root.startsWith("-") ? root.slice(1) : root;
+  return body === "m" || body.startsWith("m-");
+}
+
 function runtimeSupport(root, family) {
   if (root === "text" && family === "mixed") return "supported";
   if (family === undefined || family === "mixed" || family === "unknown") return "unsupported";
+  if (isMarginRoot(root)) return "unsupported";
   const body = root.startsWith("-") ? root.slice(1) : root;
   if (family === "layout-position" && !body.startsWith("overflow")) return "unsupported";
   return "supported";
@@ -531,9 +537,11 @@ function registrationEntries(source, start, end) {
       const support = runtimeSupport(normalized, family);
       const unsupportedReason =
         support === "unsupported"
-          ? family === "layout-position"
-            ? "the current terminal-cell runtime has no display or position route"
-            : "the source registration does not expose one bounded emitted property family"
+          ? isMarginRoot(normalized)
+            ? "the current terminal-cell runtime has no margin route"
+            : family === "layout-position"
+              ? "the current terminal-cell runtime has no display or position route"
+              : "the source registration does not expose one bounded emitted property family"
           : undefined;
       const add = (entry) =>
         entries.push({
