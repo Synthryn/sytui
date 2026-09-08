@@ -541,7 +541,7 @@ describe("SyTUI app-local custom surfaces", () => {
 
   it("clamps caller limits to native ceilings before reading oversized arrays", () => {
     let cellReads = 0;
-    const cells = new Proxy(new Array(65_537), {
+    const cells = new Proxy(Array.from({ length: 65_537 }), {
       getOwnPropertyDescriptor(target, property) {
         cellReads += 1;
         return Reflect.getOwnPropertyDescriptor(target, property);

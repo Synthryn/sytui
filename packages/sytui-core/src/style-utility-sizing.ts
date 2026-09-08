@@ -210,18 +210,18 @@ export function applySizingUtility(
   }
 
   if (result.kind === "approximated") {
-    const { approximation, diagnostic, property } = result;
-    if (approximation === undefined || diagnostic === undefined || property === undefined) {
+    const { approximation, diagnostic: sizingDiagnostic, property } = result;
+    if (approximation === undefined || sizingDiagnostic === undefined || property === undefined) {
       invalid("a complete sizing approximation result", "incomplete result");
     }
     if (property === "width") target.layout.width = cloneLength(approximation);
     else if (property === "height") target.layout.height = cloneLength(approximation);
-    else throw new SizingUtilityError(diagnostic);
+    else throw new SizingUtilityError(sizingDiagnostic);
     clearLayoutApproximation(target, property);
     target.layout.layoutApproximations.push(
       Object.freeze({
         property,
-        requested: diagnostic.requested,
+        requested: sizingDiagnostic.requested,
         utility: result.utility,
         value: cloneLength(approximation),
       }),

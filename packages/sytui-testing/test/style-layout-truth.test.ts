@@ -21,11 +21,11 @@ describe("native style layout truth", () => {
       { viewport: { columns: 8, rows: 2 } },
     );
     try {
-      expect(
-        renderer.native.geometry?.placements.some(
-          (placement) => placement.rect.width === 4 && placement.rect.height === 1,
-        ),
-      ).toBe(true);
+      expect(renderer.native.geometry?.placements).toContainEqual(
+        expect.objectContaining({
+          rect: expect.objectContaining({ height: 1, width: 4 }),
+        }),
+      );
       expect(renderer.native.output.byteLength).toBeGreaterThan(0);
     } finally {
       expect(renderer.dispose().ok).toBe(true);

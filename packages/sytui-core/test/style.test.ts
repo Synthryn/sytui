@@ -33,18 +33,18 @@ function resultCode(result: ReturnType<typeof compileStyle>): string {
 
 describe("SyTUI StyleIR and utility compiler", () => {
   it.each([
-    ["w-px", { kind: "cells", value: 1 }],
-    ["w-screen", { kind: "percent", basisPoints: 10_000 }],
+    ["w-px", "1px", { kind: "cells", value: 1 }],
+    ["w-screen", "100vw", { kind: "percent", basisPoints: 10_000 }],
   ] as const)(
     "retains a layout approximation for %s without rejecting compilation",
-    (utility, width) => {
+    (utility, requested, width) => {
       const compilation = requireCompilation(compileStyle({ className: utility }));
 
       expect(compilation.ir.layout.width).toEqual(width);
       expect(compilation.layoutApproximations).toEqual([
         {
           property: "width",
-          requested: utility === "w-px" ? "1px" : "100vw",
+          requested,
           utility,
           value: width,
         },
@@ -88,9 +88,10 @@ describe("SyTUI StyleIR and utility compiler", () => {
 
   it("validates unsupported width utilities before variant evaluation", () => {
     const rejected = compileStyle({ utilities: "hover:max-w-20", state: { hover: false } });
-    expect(rejected.ok).toBe(false);
-    if (rejected.ok) return;
-    expect(rejected.error.code).toBe("SYTUI_STYLE_UNSUPPORTED_PROPERTY");
+    expect(rejected).toMatchObject({
+      ok: false,
+      error: { code: "SYTUI_STYLE_UNSUPPORTED_PROPERTY" },
+    });
   });
 
   it("validates unsupported height utilities before variant evaluation", () => {
