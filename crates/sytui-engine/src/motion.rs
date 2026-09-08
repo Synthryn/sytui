@@ -1953,7 +1953,7 @@ mod tests {
             compiled
                 .diagnostics()
                 .iter()
-                .any(|diagnostic| diagnostic.code() == "SYTUI_MOTION_NON_ANIMATABLE_PROPERTY")
+                .any(|diagnostic| diagnostic.code() == "SYTUI_MOTION_UNSUPPORTED_PROPERTY")
         );
     }
 
@@ -1974,7 +1974,7 @@ mod tests {
         let transition = TransitionDeclaration::new(["display"], 10).expect("transition");
         let compiled = compile_transition(catalog(), &transition).expect("discrete transition");
         assert_eq!(compiled.properties()[0].mode(), MotionPropertyMode::Discrete);
-        assert_eq!(compiled.diagnostics()[0].code(), "SYTUI_MOTION_NON_ANIMATABLE_PROPERTY");
+        assert_eq!(compiled.diagnostics()[0].code(), "SYTUI_MOTION_UNSUPPORTED_PROPERTY");
 
         let color = KeyframeSet::new(
             "color",

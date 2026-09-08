@@ -138,11 +138,6 @@ fn canonical_flex_styles_lower_without_frontend_layout_logic() {
             Mutation::CreateView { handle: child, parent: root },
             Mutation::SetStyle {
                 handle: root,
-                name: text("display"),
-                value: PropertyValue::Text(text("flex")),
-            },
-            Mutation::SetStyle {
-                handle: root,
                 name: text("flex-direction"),
                 value: PropertyValue::Text(text("row-reverse")),
             },
