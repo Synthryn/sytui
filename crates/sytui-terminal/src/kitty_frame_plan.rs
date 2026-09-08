@@ -17,12 +17,13 @@ use crate::kitty_delete::KittyDeletePlan;
 use crate::kitty_geometry::assemble_kitty_geometry;
 use crate::{
     GraphicsDimensions, GraphicsEncoding, GraphicsResourceId, GraphicsResourceInput,
-    GraphicsResourceKey, GraphicsResourceKind, GraphicsResourceLedger, KittyCommand, KittyFormat,
-    KittyFrameEnvelope, KittyFramingError, KittyGraphicsCapabilities, KittyStackingBounds,
-    KittyStackingEntry, KittyStackingKind, KittyTransferFrame, KittyTransferPayload,
-    TerminalImageResidency, TerminalImageResidencyKey, TerminalImageResidencyLedger,
-    TerminalPlacement, TerminalPlacementGeometry, TerminalPlacementLedger, TerminalPlacementSpec,
-    TerminalTextGeometryCapabilities, TransferLimits, TransferMedia,
+    GraphicsResourceKey, GraphicsResourceKind, GraphicsResourceLedger, KittyCommand,
+    KittyCursorMovement, KittyField, KittyFormat, KittyFrameEnvelope, KittyFramingError,
+    KittyGraphicsCapabilities, KittyStackingBounds, KittyStackingEntry, KittyStackingKind,
+    KittyTransferFrame, KittyTransferPayload, TerminalImageResidency, TerminalImageResidencyKey,
+    TerminalImageResidencyLedger, TerminalPlacement, TerminalPlacementGeometry,
+    TerminalPlacementLedger, TerminalPlacementSpec, TerminalTextGeometryCapabilities,
+    TransferLimits, TransferMedia,
 };
 
 /// Number of terminal cells retained as graphics overscan for virtualized
@@ -34,6 +35,9 @@ pub const MAX_KITTY_ENCODED_BYTES: usize = crate::MAX_GRAPHICS_RESOURCE_BYTES;
 pub const MAX_KITTY_IN_FLIGHT_UPLOADS: usize = 1;
 /// Default finite output bound used by the production convenience entrypoint.
 pub const MAX_KITTY_FRAME_OUTPUT_BYTES: usize = MAX_KITTY_ENCODED_BYTES;
+
+const KITTY_CURSOR_SAVE: &[u8] = b"\x1b7";
+const KITTY_CURSOR_RESTORE: &[u8] = b"\x1b8";
 
 /// One renderer-neutral resource supplied to the Kitty adapter.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -747,7 +751,8 @@ impl KittyFrameBridge {
                     KittyFramePlanErrorKind::StaleGeneration,
                     "Kitty geometry proof was not usable for a supported frame",
                 )
-            })?;
+            })?
+            .with_field(KittyField::CursorMovement(KittyCursorMovement::Stay));
             self.placement_geometry.insert(placement.id, result);
             if changed {
                 let cursor = absolute_cursor_position(result.footprint)?;
@@ -793,11 +798,20 @@ impl KittyFrameBridge {
             })?;
         }
         placement_commands.sort_by_key(|(key, _, _)| *key);
+        let has_placements = !placement_commands.is_empty();
+        if has_placements {
+            // Absolute CSI positioning changes the cursor.  DECSC/DECRC
+            // brackets the batch while C=1 suppresses Kitty's own movement.
+            envelope.push_graphics(KITTY_CURSOR_SAVE);
+        }
         for (_, cursor, command) in placement_commands {
             envelope.push_graphics(cursor);
             envelope.push_command(&command).map_err(|error| {
                 KittyFramePlanError::new(KittyFramePlanErrorKind::Geometry, error.to_string())
             })?;
+        }
+        if has_placements {
+            envelope.push_graphics(KITTY_CURSOR_RESTORE);
         }
         let desired_resource_keys = resource_images
             .values()
@@ -1877,7 +1891,7 @@ mod tests {
             .expect("initial frame");
         assert!(first.as_bytes().windows(4).any(|window| window == b"a=t,"));
         assert!(first.as_bytes().windows(4).any(|window| window == b"a=p,"));
-        let placement = b"\x1b[1;1H\x1b_Ga=p,i=1,p=1,x=0,y=0,w=1,h=1,c=1,r=1\x1b\\";
+        let placement = b"\x1b[1;1H\x1b_Ga=p,i=1,p=1,x=0,y=0,w=1,h=1,c=1,r=1,C=1\x1b\\";
         assert!(first.as_bytes().windows(placement.len()).any(|window| window == placement));
         assert!(first.as_bytes().ends_with(b"cells"));
         let mut session = crate::TerminalSession::open_headless(
@@ -1895,7 +1909,7 @@ mod tests {
         assert!(movement.as_bytes().windows(4).any(|window| window == b"a=p,"));
         assert_eq!(
             movement.as_bytes(),
-            b"\x1b_Ga=d,i=1,p=1,d=i\x1b\\\x1b[1;2H\x1b_Ga=p,i=1,p=2,x=0,y=0,w=1,h=1,c=1,r=1\x1b\\"
+            b"\x1b_Ga=d,i=1,p=1,d=i\x1b\\\x1b7\x1b[1;2H\x1b_Ga=p,i=1,p=2,x=0,y=0,w=1,h=1,c=1,r=1,C=1\x1b\\\x1b8"
         );
         movement.write_to(&mut session, None).expect("movement write");
         bridge = next;
@@ -1919,7 +1933,9 @@ mod tests {
             .prepare(b"", &nested, Some(&text), Some(&graphics))
             .expect("negative nested placement");
         assert!(
-            frame.as_bytes().ends_with(b"\x1b[1;1H\x1b_Ga=p,i=1,p=1,x=0,y=0,w=1,h=1,c=1,r=1\x1b\\")
+            frame.as_bytes().ends_with(
+                b"\x1b7\x1b[1;1H\x1b_Ga=p,i=1,p=1,x=0,y=0,w=1,h=1,c=1,r=1,C=1\x1b\\\x1b8"
+            )
         );
         assert!(!frame.as_bytes().windows(5).any(|window| window == b"-24"));
         assert!(!frame.as_bytes().windows(4).any(|window| window == b"-16"));
@@ -1953,7 +1969,10 @@ mod tests {
         let (_, frame) = bridge
             .prepare(b"", &visible, Some(&text), Some(&graphics))
             .expect("near-visible entry");
-        assert_eq!(frame.as_bytes(), b"\x1b[1;10H\x1b_Ga=p,i=1,p=1,x=0,y=0,w=1,h=1,c=1,r=1\x1b\\");
+        assert_eq!(
+            frame.as_bytes(),
+            b"\x1b7\x1b[1;10H\x1b_Ga=p,i=1,p=1,x=0,y=0,w=1,h=1,c=1,r=1,C=1\x1b\\\x1b8"
+        );
     }
 
     #[test]
@@ -2061,7 +2080,7 @@ mod tests {
             bridge.prepare(b"", &moved, Some(&text), Some(&graphics)).expect("subcell movement");
         assert_eq!(
             frame.as_bytes(),
-            b"\x1b[1;1H\x1b_Ga=p,i=1,p=1,x=0,y=0,w=1,h=1,X=1,c=1,r=1\x1b\\"
+            b"\x1b7\x1b[1;1H\x1b_Ga=p,i=1,p=1,x=0,y=0,w=1,h=1,X=1,c=1,r=1,C=1\x1b\\\x1b8"
         );
     }
 
@@ -2163,7 +2182,7 @@ mod tests {
             bridge.prepare(b"cells", &moved, Some(&text), Some(&graphics)).expect("movement frame");
         assert_eq!(
             movement.as_bytes(),
-            b"\x1b[1;2H\x1b_Ga=p,i=1,p=1,x=0,y=0,w=1,h=1,c=1,r=1\x1b\\"
+            b"\x1b7\x1b[1;2H\x1b_Ga=p,i=1,p=1,x=0,y=0,w=1,h=1,c=1,r=1,C=1\x1b\\\x1b8"
         );
         assert!(!movement.as_bytes().windows(4).any(|window| window == b"a=t,"));
         assert!(!movement.as_bytes().windows(4).any(|window| window == b"a=d,"));
@@ -2889,6 +2908,12 @@ mod tests {
                 offset += end;
                 continue;
             }
+            if remaining.starts_with(KITTY_CURSOR_SAVE)
+                || remaining.starts_with(KITTY_CURSOR_RESTORE)
+            {
+                offset += 2;
+                continue;
+            }
             if remaining.starts_with(b"\x1b[?2026h") || remaining.starts_with(b"\x1b[?2026l") {
                 cells.extend_from_slice(&remaining[..8]);
                 offset += 8;
@@ -3117,7 +3142,7 @@ mod tests {
         .with_image_id(crate::KittyImageId::new(1).expect("initial image"))
         .expect("initial image id");
         assert_eq!(initial_frames[0], initial_transfer.as_bytes());
-        assert_eq!(initial_frames[1], b"\x1b_Ga=p,i=1,p=1,x=0,y=0,w=10,h=4,c=5,r=2\x1b\\");
+        assert_eq!(initial_frames[1], b"\x1b_Ga=p,i=1,p=1,x=0,y=0,w=10,h=4,c=5,r=2,C=1\x1b\\");
 
         raster.apply_batch(&local_update(2, LOCAL_RASTER, "blue")).expect("raster hover");
         let raster_revision = raster.revision();
@@ -3173,7 +3198,7 @@ mod tests {
         .with_image_id(crate::KittyImageId::new(2).expect("hover image"))
         .expect("hover image id");
         assert_eq!(hover_frames[2], hover_transfer.as_bytes());
-        assert_eq!(hover_frames[3], b"\x1b_Ga=p,i=2,p=2,x=0,y=0,w=14,h=4,c=7,r=2\x1b\\");
+        assert_eq!(hover_frames[3], b"\x1b_Ga=p,i=2,p=2,x=0,y=0,w=14,h=4,c=7,r=2,C=1\x1b\\");
         let (_, repeat_envelope) = next_bridge
             .prepare(&[], &new_kitty, Some(&text_proof), Some(&graphics_proof))
             .expect("unchanged hover envelope");
