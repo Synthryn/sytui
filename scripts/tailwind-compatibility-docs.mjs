@@ -135,6 +135,72 @@ function legacyRows(values) {
     .join("\n");
 }
 
+function markdownTableRow(line) {
+  const trimmed = line.trim();
+  if (!trimmed.startsWith("|") || !trimmed.endsWith("|")) return null;
+  return trimmed
+    .slice(1, -1)
+    .split("|")
+    .map((cell) => cell.trim());
+}
+
+function markdownTableSeparator(cells) {
+  return cells.every((cell) => /^:?-{3,}:?$/u.test(cell));
+}
+
+function formatMarkdownTables(source) {
+  const lines = source.split("\n");
+  const output = [];
+  for (let index = 0; index < lines.length;) {
+    const header = markdownTableRow(lines[index] ?? "");
+    const separator = markdownTableRow(lines[index + 1] ?? "");
+    if (
+      header === null ||
+      separator === null ||
+      header.length !== separator.length ||
+      !markdownTableSeparator(separator)
+    ) {
+      output.push(lines[index] ?? "");
+      index += 1;
+      continue;
+    }
+
+    const rows = [header];
+    let end = index + 2;
+    while (end < lines.length) {
+      const row = markdownTableRow(lines[end] ?? "");
+      if (row === null || row.length !== header.length) break;
+      rows.push(row);
+      end += 1;
+    }
+    const widths = header.map((_, column) =>
+      Math.max(...rows.map((row) => (row[column] ?? "").length)),
+    );
+    const rightAligned = separator.map((cell) => cell.endsWith(":"));
+    const formatRow = (row) =>
+      `| ${row
+        .map((cell, column) => {
+          const value = cell ?? "";
+          return rightAligned[column]
+            ? value.padStart(widths[column] ?? value.length, " ")
+            : value.padEnd(widths[column] ?? value.length, " ");
+        })
+        .join(" | ")} |`;
+    output.push(formatRow(header));
+    output.push(
+      `| ${widths
+        .map((width, column) => {
+          const length = rightAligned[column] ? Math.max(2, width - 1) : width;
+          return `${"-".repeat(length)}${rightAligned[column] ? ":" : ""}`;
+        })
+        .join(" | ")} |`,
+    );
+    for (const row of rows.slice(1)) output.push(formatRow(row));
+    index = end;
+  }
+  return output.join("\n");
+}
+
 export function readCanonical(root = ROOT) {
   const contract = assertTailwindCompatibilityContract(root);
   const mapping = readJson(root, MAPPING_PATH);
@@ -328,7 +394,7 @@ export function renderCompatibilityDocument({ contract, inventory, mapping }) {
     "The generated site is intentionally not a repository artifact.",
     "",
   ];
-  return `${lines.join("\n")}\n`;
+  return `${formatMarkdownTables(lines.join("\n")).replace(/\n+$/u, "")}\n`;
 }
 
 export function generatedDocument(root = ROOT) {

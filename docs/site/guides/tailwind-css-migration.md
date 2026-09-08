@@ -13,14 +13,14 @@ semantics produce a stable diagnostic instead of disappearing.
 
 ## The short answer
 
-| Existing input | SyTUI migration route | What to expect |
-| --- | --- | --- |
-| `className="..."` on a component | Keep it when the classes are in the [compatibility reference](../reference/tailwind-compatibility.md) | Typed class names and runtime validation lower to cell layout, paint, or state. |
-| A component's `style` object | Keep the intent and express it as typed layout, paint, interaction, or conditions | The public `sytui` facade owns the application boundary; use semantic theme tokens instead of browser values. |
-| CSS declaration text | Pass a bounded declaration string through the core style adapter | This is declarations, not a browser stylesheet. Values are parsed and bounded. |
-| A serialized CSS style snapshot | Pass a JSON string, not a live object or proxy | The snapshot adapter parses data properties and preserves source order. |
-| A stylesheet | Parse it, match rules in the owning adapter, then pass matched rules | SyTUI never guesses which selector matches a node. |
-| `@theme` or `@utility` | Parse the bounded Tailwind v4 theme and custom utility forms | Registered values use the same typed compiler; plugins are not arbitrary code execution. |
+| Existing input                   | SyTUI migration route                                                                                 | What to expect                                                                                                |
+| -------------------------------- | ----------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| `className="..."` on a component | Keep it when the classes are in the [compatibility reference](../reference/tailwind-compatibility.md) | Typed class names and runtime validation lower to cell layout, paint, or state.                               |
+| A component's `style` object     | Keep the intent and express it as typed layout, paint, interaction, or conditions                     | The public `sytui` facade owns the application boundary; use semantic theme tokens instead of browser values. |
+| CSS declaration text             | Pass a bounded declaration string through the core style adapter                                      | This is declarations, not a browser stylesheet. Values are parsed and bounded.                                |
+| A serialized CSS style snapshot  | Pass a JSON string, not a live object or proxy                                                        | The snapshot adapter parses data properties and preserves source order.                                       |
+| A stylesheet                     | Parse it, match rules in the owning adapter, then pass matched rules                                  | SyTUI never guesses which selector matches a node.                                                            |
+| `@theme` or `@utility`           | Parse the bounded Tailwind v4 theme and custom utility forms                                          | Registered values use the same typed compiler; plugins are not arbitrary code execution.                      |
 
 Start with the public component path:
 
@@ -275,17 +275,17 @@ Test both outcomes when a migration uses rich paint:
 Style diagnostics are bounded, redacted, and stable. Preserve the code, source
 span/token when present, and remedy in developer tooling. Common outcomes are:
 
-| Code | Use it for | First remedy |
-| --- | --- | --- |
-| `SYTUI_STYLE_UNKNOWN_UTILITY` | A class body is not in the current utility vocabulary | Replace it with a mapped utility or a typed style field. |
-| `SYTUI_STYLE_INVALID_VARIANT` | A variant prefix or chain is malformed | Use a documented variant and provide its state/capability evidence. |
-| `SYTUI_STYLE_UNSUPPORTED_PROPERTY` | The property has no safe cell or PaintIR route | Replace it with a supported terminal property; do not ignore the row. |
-| `SYTUI_STYLE_MAPPING_CELL_FALLBACK` | Rich intent has a documented bounded cell approximation | Accept the approximation or request a rich-capable route. |
-| `SYTUI_STYLE_UNSUPPORTED_CAPABILITY` | The requested route needs unavailable terminal evidence | Test the available route and render the documented fallback. |
-| `SYTUI_STYLE_INVALID_VALUE` | A value, CSS string, snapshot, or declaration is malformed | Fix the value and preserve units/bounds accepted by the contract. |
-| `SYTUI_STYLE_INVALID_VARIABLE` | A custom property or `var()` chain cannot resolve | Define the variable, use a bounded fallback, or remove the cycle. |
-| `SYTUI_STYLE_UNSUPPORTED_SYNTAX` | A stylesheet or at-rule is outside the parser subset | Keep only supported CSS/Tailwind forms or use typed style. |
-| `SYTUI_STYLE_LIMIT_EXCEEDED` | A source, declaration, rule, or variant limit was exceeded | Split the input and keep the bounded source window. |
+| Code                                 | Use it for                                                 | First remedy                                                          |
+| ------------------------------------ | ---------------------------------------------------------- | --------------------------------------------------------------------- |
+| `SYTUI_STYLE_UNKNOWN_UTILITY`        | A class body is not in the current utility vocabulary      | Replace it with a mapped utility or a typed style field.              |
+| `SYTUI_STYLE_INVALID_VARIANT`        | A variant prefix or chain is malformed                     | Use a documented variant and provide its state/capability evidence.   |
+| `SYTUI_STYLE_UNSUPPORTED_PROPERTY`   | The property has no safe cell or PaintIR route             | Replace it with a supported terminal property; do not ignore the row. |
+| `SYTUI_STYLE_MAPPING_CELL_FALLBACK`  | Rich intent has a documented bounded cell approximation    | Accept the approximation or request a rich-capable route.             |
+| `SYTUI_STYLE_UNSUPPORTED_CAPABILITY` | The requested route needs unavailable terminal evidence    | Test the available route and render the documented fallback.          |
+| `SYTUI_STYLE_INVALID_VALUE`          | A value, CSS string, snapshot, or declaration is malformed | Fix the value and preserve units/bounds accepted by the contract.     |
+| `SYTUI_STYLE_INVALID_VARIABLE`       | A custom property or `var()` chain cannot resolve          | Define the variable, use a bounded fallback, or remove the cycle.     |
+| `SYTUI_STYLE_UNSUPPORTED_SYNTAX`     | A stylesheet or at-rule is outside the parser subset       | Keep only supported CSS/Tailwind forms or use typed style.            |
+| `SYTUI_STYLE_LIMIT_EXCEEDED`         | A source, declaration, rule, or variant limit was exceeded | Split the input and keep the bounded source window.                   |
 
 The [generated compatibility reference](../reference/tailwind-compatibility.md)
 contains the canonical reason and remedy for every mapped row. Diagnostics are
@@ -300,13 +300,13 @@ original browser tags and migrated SyTUI tags are paired byte-for-byte for
 provenance. They are intentionally representative rather than synthetic toy
 snippets:
 
-| Fixture | Migration question |
-| --- | --- |
-| `responsive-card-profile` | Responsive card composition, dark mode, focus, and truncation |
-| `dashboard-grid` | Responsive grid dashboard and utility-heavy status cards |
-| `form` | Form controls, validation, focus, and disabled states |
-| `modal` | Overlay/backdrop, z-order intent, focus, and action routes |
-| `prose-table` | Prose/table content, borders, overflow, and semantic rows |
+| Fixture                              | Migration question                                                 |
+| ------------------------------------ | ------------------------------------------------------------------ |
+| `responsive-card-profile`            | Responsive card composition, dark mode, focus, and truncation      |
+| `dashboard-grid`                     | Responsive grid dashboard and utility-heavy status cards           |
+| `form`                               | Form controls, validation, focus, and disabled states              |
+| `modal`                              | Overlay/backdrop, z-order intent, focus, and action routes         |
+| `prose-table`                        | Prose/table content, borders, overflow, and semantic rows          |
 | `arbitrary-values-and-inline-styles` | Arbitrary values, arbitrary properties, CSS strings, and snapshots |
 
 The test corpus lives under `packages/sytui-testing/fixtures/tailwind-migration/`

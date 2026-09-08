@@ -428,6 +428,12 @@ pre {
   }
 }
 
+@media screen and (max-width: 59.984375em) {
+  .md-content__inner {
+    padding-bottom: 4.5rem;
+  }
+}
+
 @media screen and (max-width: 44.984375em) {
   .md-content__inner {
     margin-inline: 0.75rem;
