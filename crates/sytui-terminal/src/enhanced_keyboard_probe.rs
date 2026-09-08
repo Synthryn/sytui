@@ -524,6 +524,7 @@ pub struct EnhancedKeyboardProbe {
     token: Option<ProbeToken>,
     stage: Option<KeyboardProbeStage>,
     pending_reply: Option<PendingKeyboardReply>,
+    write_acknowledged: bool,
     attempt: u64,
     current_flags: KeyboardFlags,
     requested_flags: KeyboardFlags,
@@ -560,6 +561,7 @@ impl EnhancedKeyboardProbe {
             token: None,
             stage: None,
             pending_reply: None,
+            write_acknowledged: false,
             attempt: 0,
             current_flags: KeyboardFlags::empty(),
             requested_flags: KeyboardFlags::empty(),
@@ -758,9 +760,7 @@ impl EnhancedKeyboardProbe {
         };
         self.token = Some(start.token);
         self.stage = stage;
-        if stage == Some(KeyboardProbeStage::Confirming) {
-            self.mode_generation = Some(start.generation.clone());
-        }
+        self.write_acknowledged = false;
         Ok(KeyboardProbeStart {
             token: start.token,
             generation: start.generation,
@@ -889,7 +889,6 @@ impl EnhancedKeyboardProbe {
         let prepared = self.request_for(KeyboardProbeStage::Confirming, query)?;
         self.requested_flags = requested;
         self.negotiated_flags = requested;
-        self.mode_generation = Some(self.generation.clone());
         self.stage = Some(KeyboardProbeStage::Confirming);
         self.request = Some(prepared.clone());
         Ok(prepared)
@@ -942,6 +941,30 @@ impl EnhancedKeyboardProbe {
             self.start(dispatcher.generation().clone())?;
         }
         self.start_pending(dispatcher, at_ms)
+    }
+
+    /// Acknowledge bytes accepted by the terminal output owner for one query.
+    ///
+    /// A non-zero confirmation write proves that the temporary keyboard mode
+    /// may have changed and therefore requires a pop. A zero-byte or failed
+    /// write leaves no restoration to emit.
+    #[must_use]
+    pub fn acknowledge_write(&mut self, token: ProbeToken, accepted_bytes: usize) -> bool {
+        if Some(token) != self.token {
+            return false;
+        }
+        let Some(request) = self.request.as_ref() else { return false };
+        if accepted_bytes > request.query.len() {
+            return false;
+        }
+        if self.write_acknowledged {
+            return accepted_bytes == request.query.len();
+        }
+        self.write_acknowledged = true;
+        if accepted_bytes > 0 && self.stage == Some(KeyboardProbeStage::Confirming) {
+            self.mode_generation = Some(self.generation.clone());
+        }
+        accepted_bytes == request.query.len()
     }
 
     /// Poll and dispatch keyboard query/observation records.
@@ -1095,6 +1118,7 @@ impl EnhancedKeyboardProbe {
         self.token = None;
         self.stage = None;
         self.pending_reply = None;
+        self.write_acknowledged = false;
         self.capabilities = KeyboardProbeCapabilities::disabled(self.generation.clone());
         self.status = KeyboardProbeStatus::Quiet(self.capabilities.clone());
         self.restore()
@@ -1113,6 +1137,7 @@ impl EnhancedKeyboardProbe {
         self.token = None;
         self.stage = None;
         self.pending_reply = None;
+        self.write_acknowledged = false;
         self.queue_restore();
     }
 
@@ -1127,6 +1152,7 @@ impl EnhancedKeyboardProbe {
         self.token = None;
         self.stage = None;
         self.pending_reply = None;
+        self.write_acknowledged = false;
         self.current_flags = KeyboardFlags::empty();
         self.requested_flags = KeyboardFlags::empty();
         self.capabilities = KeyboardProbeCapabilities::unknown(generation.clone());
@@ -1143,6 +1169,7 @@ impl EnhancedKeyboardProbe {
             {
                 self.request = None;
                 self.token = None;
+                self.write_acknowledged = false;
                 let pending = self
                     .pending_reply
                     .take()
@@ -1193,6 +1220,7 @@ impl EnhancedKeyboardProbe {
                 self.token = None;
                 self.stage = None;
                 self.pending_reply = None;
+                self.write_acknowledged = false;
                 self.capabilities = KeyboardProbeCapabilities::disabled(self.generation.clone());
                 self.status = KeyboardProbeStatus::Quiet(self.capabilities.clone());
                 self.current_flags = KeyboardFlags::empty();
@@ -1204,6 +1232,7 @@ impl EnhancedKeyboardProbe {
                 self.token = None;
                 self.stage = None;
                 self.pending_reply = None;
+                self.write_acknowledged = false;
                 self.capabilities = KeyboardProbeCapabilities::disabled(self.generation.clone());
                 self.status = KeyboardProbeStatus::Quiet(self.capabilities.clone());
                 self.current_flags = KeyboardFlags::empty();
@@ -1288,6 +1317,10 @@ impl ProbeEventSink for EnhancedKeyboardProbe {
 
     fn probe_event(&mut self, event: &ProbeEvent) {
         self.apply_one_event(event);
+    }
+
+    fn probe_write_acknowledged(&mut self, token: ProbeToken, accepted_bytes: usize) {
+        let _ = self.acknowledge_write(token, accepted_bytes);
     }
 
     fn probe_input(&mut self, record: &TerminalInputEvent) {
@@ -1644,10 +1677,18 @@ mod tests {
         dispatcher.poll([reply], 1, &mut sinks).expect("query reply");
         let request =
             probe.prepare_negotiation(KeyboardFlags::new(KeyboardFlags::SUPPORTED)).expect("push");
+        let query_len = request.query.len();
+        {
+            let mut sinks: [&mut dyn ProbeEventSink; 1] = [&mut probe];
+            dispatcher
+                .start(ProbeSubmission::new(request.spec, request.query), 2, &mut sinks)
+                .expect("push start");
+        }
+        let token = probe.token().expect("push token");
         let mut sinks: [&mut dyn ProbeEventSink; 1] = [&mut probe];
         dispatcher
-            .start(ProbeSubmission::new(request.spec, request.query), 2, &mut sinks)
-            .expect("push start");
+            .acknowledge_write(token, query_len, &mut sinks)
+            .expect("push write acknowledgement");
 
         let next = ProbeGeneration::new(1, "route-2").expect("generation");
         let mut sinks: [&mut dyn ProbeEventSink; 1] = [&mut probe];
@@ -1682,6 +1723,58 @@ mod tests {
         assert!(probe.acknowledge_restoration(KITTY_KEYBOARD_POP, true));
         assert!(!probe.has_pending_cleanup());
         assert!(probe.prepare_negotiation(KeyboardFlags::new(KeyboardFlags::SUPPORTED)).is_ok());
+    }
+
+    #[test]
+    fn failed_keyboard_push_does_not_queue_pop() {
+        let mut dispatcher = ProbeDispatcher::default();
+        let mut probe = EnhancedKeyboardProbe::new();
+        let capabilities = KeyboardProbeCapabilities::protocol_observed(
+            ProbeGeneration::default(),
+            KeyboardFlags::empty(),
+        );
+        probe.capabilities = capabilities.clone();
+        probe.status = KeyboardProbeStatus::Supported(capabilities);
+        let request =
+            probe.prepare_negotiation(KeyboardFlags::new(KeyboardFlags::SUPPORTED)).expect("push");
+        let mut sinks: [&mut dyn ProbeEventSink; 1] = [&mut probe];
+        let start = dispatcher
+            .start(ProbeSubmission::new(request.spec, request.query), 0, &mut sinks)
+            .expect("push start");
+
+        let events = dispatcher
+            .acknowledge_write(start.token, 0, &mut sinks)
+            .expect("failed push acknowledgement");
+        assert!(events.iter().any(|event| matches!(event, ProbeEvent::Cancelled { .. })));
+        assert_eq!(dispatcher.outstanding(), 0);
+        assert!(!probe.has_pending_cleanup());
+        assert!(probe.restorations().is_empty());
+    }
+
+    #[test]
+    fn partial_keyboard_push_queues_one_truthful_pop() {
+        let mut dispatcher = ProbeDispatcher::default();
+        let mut probe = EnhancedKeyboardProbe::new();
+        let capabilities = KeyboardProbeCapabilities::protocol_observed(
+            ProbeGeneration::default(),
+            KeyboardFlags::empty(),
+        );
+        probe.capabilities = capabilities.clone();
+        probe.status = KeyboardProbeStatus::Supported(capabilities);
+        let request =
+            probe.prepare_negotiation(KeyboardFlags::new(KeyboardFlags::SUPPORTED)).expect("push");
+        let mut sinks: [&mut dyn ProbeEventSink; 1] = [&mut probe];
+        let start = dispatcher
+            .start(ProbeSubmission::new(request.spec, request.query), 0, &mut sinks)
+            .expect("push start");
+
+        let events = dispatcher
+            .acknowledge_write(start.token, 1, &mut sinks)
+            .expect("partial push acknowledgement");
+        assert!(events.iter().any(|event| matches!(event, ProbeEvent::Cancelled { .. })));
+        assert_eq!(dispatcher.outstanding(), 0);
+        assert_eq!(probe.restoration_queries(), vec![KITTY_KEYBOARD_POP.to_vec()]);
+        assert!(probe.has_pending_cleanup());
     }
 
     #[test]
