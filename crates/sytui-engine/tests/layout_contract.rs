@@ -237,6 +237,85 @@ fn intrinsic_auto_and_cross_alignment_are_native_cell_values() {
 }
 
 #[test]
+fn baseline_alignment_uses_measured_first_line_metrics() {
+    let mut short = LayoutNode::new(2).with_baseline(1);
+    short.width = LayoutLength::fixed(2);
+    short.height = LayoutLength::fixed(2);
+    let mut tall = LayoutNode::new(3).with_baseline(2);
+    tall.width = LayoutLength::fixed(2);
+    tall.height = LayoutLength::fixed(3);
+
+    let mut root = root(vec![short, tall], 8, 4);
+    root.align = LayoutAlign::Baseline;
+    let result = LayoutAdapter::new()
+        .solve(&LayoutRequest::new(LayoutViewport { columns: 8, rows: 4 }, root))
+        .expect("baseline metrics should solve");
+
+    assert_eq!(placement(&result, 2).rect.y, 1);
+    assert_eq!(placement(&result, 3).rect.y, 0);
+}
+
+#[test]
+fn baseline_align_self_forms_a_baseline_group_independently() {
+    let mut short = LayoutNode::new(2).with_baseline(1);
+    short.width = LayoutLength::fixed(2);
+    short.height = LayoutLength::fixed(2);
+    short.align_self = Some(LayoutAlign::Baseline);
+    let mut tall = LayoutNode::new(3).with_baseline(2);
+    tall.width = LayoutLength::fixed(2);
+    tall.height = LayoutLength::fixed(3);
+    tall.align_self = Some(LayoutAlign::Baseline);
+
+    let result = LayoutAdapter::new()
+        .solve(&LayoutRequest::new(
+            LayoutViewport { columns: 8, rows: 4 },
+            root(vec![short, tall], 8, 4),
+        ))
+        .expect("baseline align-self metrics should solve");
+
+    assert_eq!(placement(&result, 2).rect.y, 1);
+    assert_eq!(placement(&result, 3).rect.y, 0);
+}
+
+#[test]
+fn baseline_alignment_falls_back_to_cross_start_without_evidence() {
+    let mut text = LayoutNode::new(2).with_baseline(1);
+    text.width = LayoutLength::fixed(2);
+    text.height = LayoutLength::fixed(2);
+    let mut non_text = LayoutNode::new(3);
+    non_text.width = LayoutLength::fixed(2);
+    non_text.height = LayoutLength::fixed(3);
+
+    let mut root = root(vec![text, non_text], 8, 4);
+    root.align = LayoutAlign::Baseline;
+    let result = LayoutAdapter::new()
+        .solve(&LayoutRequest::new(LayoutViewport { columns: 8, rows: 4 }, root))
+        .expect("baseline fallback should solve");
+
+    assert_eq!(placement(&result, 2).rect.y, 0);
+    assert_eq!(placement(&result, 3).rect.y, 0);
+}
+
+#[test]
+fn baseline_alignment_on_a_column_uses_cross_start_fallback() {
+    let mut child = LayoutNode::new(2).with_baseline(1);
+    child.width = LayoutLength::fixed(2);
+    child.height = LayoutLength::fixed(2);
+
+    let mut root = LayoutNode::new(1);
+    root.direction = LayoutAxis::Column;
+    root.width = LayoutLength::fixed(6);
+    root.height = LayoutLength::fixed(4);
+    root.align = LayoutAlign::Baseline;
+    root.children = vec![child];
+    let result = LayoutAdapter::new()
+        .solve(&LayoutRequest::new(LayoutViewport { columns: 6, rows: 4 }, root))
+        .expect("column baseline fallback should solve");
+
+    assert_eq!(placement(&result, 2).rect.x, 0);
+}
+
+#[test]
 fn twenty_column_viewport_is_admitted_without_float_conversion() {
     let result = LayoutAdapter::new()
         .solve(&LayoutRequest::new(LayoutViewport { columns: 20, rows: 1 }, LayoutNode::new(1)))

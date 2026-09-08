@@ -125,6 +125,12 @@ pub(crate) struct LayoutMapper {
     limits: LayoutLimits,
 }
 
+#[derive(Clone, Copy)]
+struct MeasuredIntrinsic {
+    size: LayoutSize,
+    baseline: Option<u32>,
+}
+
 impl LayoutMapper {
     pub(crate) const fn new(limits: LayoutLimits) -> Self {
         Self { limits }
@@ -237,10 +243,27 @@ impl LayoutMapper {
             PROPERTY_SCROLLBAR_WIDTH,
             node.scrollbar_width,
         )?;
-        node.intrinsic = match measurements.get(&id).copied() {
-            Some(measurement) => Some(measurement),
+        let measured = match measurements.get(&id).copied() {
+            Some(size) => Some(MeasuredIntrinsic { size, baseline: None }),
             None => self.measurement(retained)?,
         };
+        node.intrinsic = measured.map(|measurement| measurement.size);
+        let content_top = node
+            .border
+            .top
+            .checked_add(node.padding.top)
+            .ok_or_else(|| LayoutMappingError::limit("baseline metric overflows"))?;
+        node.baseline = retained
+            .children
+            .is_empty()
+            .then(|| measured.and_then(|measurement| measurement.baseline))
+            .flatten()
+            .map(|baseline| {
+                baseline
+                    .checked_add(content_top)
+                    .ok_or_else(|| LayoutMappingError::limit("baseline metric overflows"))
+            })
+            .transpose()?;
         if let Some(intrinsic) = node.intrinsic {
             self.validate_size(intrinsic, "intrinsic measurement")?;
         }
@@ -624,7 +647,10 @@ impl LayoutMapper {
         Ok(())
     }
 
-    fn measurement(&self, node: &RetainedNode) -> Result<Option<LayoutSize>, LayoutMappingError> {
+    fn measurement(
+        &self,
+        node: &RetainedNode,
+    ) -> Result<Option<MeasuredIntrinsic>, LayoutMappingError> {
         // The reconciler represents a text-element root as an empty retained
         // root with its string in a child text node. Let that child contribute
         // the root's intrinsic size instead of treating the empty root as a
@@ -643,14 +669,18 @@ impl LayoutMapper {
             .transpose()?;
         match (width, height) {
             (None, None) => Self::text_measurement(node),
-            (Some(width), Some(height)) => Ok(Some(LayoutSize { width, height })),
+            (Some(width), Some(height)) => {
+                Ok(Some(MeasuredIntrinsic { size: LayoutSize { width, height }, baseline: None }))
+            }
             _ => Err(LayoutMappingError::invalid(
                 "measurement width and height tokens must be supplied together",
             )),
         }
     }
 
-    fn text_measurement(node: &RetainedNode) -> Result<Option<LayoutSize>, LayoutMappingError> {
+    fn text_measurement(
+        node: &RetainedNode,
+    ) -> Result<Option<MeasuredIntrinsic>, LayoutMappingError> {
         let text = match node.kind {
             NodeKind::Root | NodeKind::Text => node.text.as_deref(),
             NodeKind::View => node.properties.get("text").and_then(|value| match value {
@@ -666,7 +696,7 @@ impl LayoutMapper {
                 ))
             })?;
         if text.is_empty() {
-            return Ok(Some(LayoutSize::default()));
+            return Ok(Some(MeasuredIntrinsic { size: LayoutSize::default(), baseline: None }));
         }
         let mut width = 0_usize;
         let mut line_width = 0_usize;
@@ -687,7 +717,13 @@ impl LayoutMapper {
         let height = u32::try_from(height).map_err(|_| {
             LayoutMappingError::limit("text measurement height exceeds native bounds")
         })?;
-        Ok(Some(LayoutSize { width, height }))
+        Ok(Some(MeasuredIntrinsic {
+            size: LayoutSize { width, height },
+            // Terminal text is measured in one-cell rows. The baseline is
+            // therefore the first row for both single-line and multiline
+            // text; opaque/non-text measurements intentionally omit it.
+            baseline: Some(1),
+        }))
     }
 }
 

@@ -79,7 +79,10 @@ pub enum LayoutAlign {
     /// Stretch auto-sized children across the cross axis.
     #[default]
     Stretch,
-    /// Align the baseline of child content.
+    /// Align measured first-line baselines of child content.
+    ///
+    /// Children without safe baseline evidence, and baseline alignment on a
+    /// column's horizontal cross axis, use cross-start fallback.
     Baseline,
     /// Distribute cross-axis lines with space between them.
     SpaceBetween,
@@ -377,6 +380,14 @@ pub struct LayoutNode {
     pub scroll: LayoutScroll,
     /// Optional measured intrinsic size.
     pub intrinsic: Option<LayoutSize>,
+    /// Measured first-line baseline from the border-box cross-start edge.
+    ///
+    /// A value is present only when the measurement source has an explicit,
+    /// cell-safe baseline. Text measurement uses the first terminal row as
+    /// the baseline for both single-line and multiline text. Non-text and
+    /// opaque measurements leave this unset and use cross-start fallback for
+    /// baseline alignment.
+    pub baseline: Option<u32>,
     /// Children in retained source order.
     pub children: Vec<LayoutNode>,
 }
@@ -422,8 +433,16 @@ impl LayoutNode {
             scrollbar_width: 0,
             scroll: LayoutScroll::default(),
             intrinsic: None,
+            baseline: None,
             children: Vec::new(),
         }
+    }
+
+    /// Replace the measured first-line baseline.
+    #[must_use]
+    pub const fn with_baseline(mut self, baseline: u32) -> Self {
+        self.baseline = Some(baseline);
+        self
     }
 
     /// Return the authored row gap or the shorthand fallback when it is unset.
@@ -1039,6 +1058,7 @@ struct IntrinsicStyleKey {
     scrollbar_width: u32,
     scroll: LayoutScroll,
     intrinsic: Option<LayoutSize>,
+    baseline: Option<u32>,
 }
 
 impl IntrinsicStyleKey {
@@ -1076,6 +1096,7 @@ impl IntrinsicStyleKey {
             scrollbar_width: node.scrollbar_width,
             scroll: node.scroll,
             intrinsic: node.intrinsic,
+            baseline: node.baseline,
         }
     }
 }
@@ -1966,6 +1987,9 @@ impl<'cache, 'previous> SolveContext<'cache, 'previous> {
             self.validate_dimension(intrinsic.width, "intrinsic width")?;
             self.validate_dimension(intrinsic.height, "intrinsic height")?;
         }
+        if let Some(baseline) = node.baseline {
+            self.validate_dimension(baseline, "baseline metric")?;
+        }
         for child in &node.children {
             self.validate_node(child, depth + 1)?;
         }
@@ -2038,6 +2062,7 @@ impl<'cache, 'previous> SolveContext<'cache, 'previous> {
             }
             None => fingerprint_u64(&mut hash, 0),
         }
+        fingerprint_option_u32(&mut hash, node.baseline);
         fingerprint_u64(
             &mut hash,
             u64::try_from(node.children.len()).map_err(|_| LayoutError::overflow())?,
@@ -2731,6 +2756,7 @@ impl<'cache, 'previous> SolveContext<'cache, 'previous> {
             Rat::zero()
         };
         distribute_flex(&mut tracks, main_available.subtract(margins)?.subtract(gaps)?)?;
+        let baseline_target = baseline_target(node.direction, &tracks)?;
         let used = track_sum(&tracks)?.add(margins)?.add(gaps)?;
         let free = main_available.subtract(used)?.maximum(Rat::zero());
         let (leading, between) = justify_distribution(node.justify, free, tracks.len())?;
@@ -2750,6 +2776,7 @@ impl<'cache, 'previous> SolveContext<'cache, 'previous> {
                 cross_available,
                 main_available,
                 cross_reverse: false,
+                baseline_target,
                 reverse: node.reverse,
                 cursor,
                 gap,
@@ -2907,6 +2934,7 @@ impl<'cache, 'previous> SolveContext<'cache, 'previous> {
                 justify_distribution(node.justify, free_main, line.len())?;
             let mut cursor = leading_main;
             let line_len = line.len();
+            let baseline_target = baseline_target(node.direction, &line)?;
             for (index, mut track) in line.into_iter().enumerate() {
                 if track.cross_auto && track.align == LayoutAlign::Stretch {
                     let stretched = line_cross
@@ -2927,6 +2955,7 @@ impl<'cache, 'previous> SolveContext<'cache, 'previous> {
                     cross_available: line_cross,
                     main_available,
                     cross_reverse: node.wrap_reverse,
+                    baseline_target,
                     reverse: node.reverse,
                     cursor,
                     gap: main_gap,
@@ -2994,6 +3023,10 @@ impl<'cache, 'previous> SolveContext<'cache, 'previous> {
         Ok(scroll_geometry)
     }
 
+    #[expect(
+        clippy::too_many_lines,
+        reason = "Track construction keeps intrinsic measurement and bounded flex inputs together."
+    )]
     fn build_tracks<'node>(
         &mut self,
         node: &'node LayoutNode,
@@ -3074,6 +3107,7 @@ impl<'cache, 'previous> SolveContext<'cache, 'previous> {
                     node.direction,
                 )?
             };
+            let baseline = baseline_metric(child)?;
             tracks.push(Track {
                 child,
                 main: clamp(resolved.size, Some(minimum.unwrap_or(0)), maximum),
@@ -3097,6 +3131,7 @@ impl<'cache, 'previous> SolveContext<'cache, 'previous> {
                 cross_after,
                 cross_auto,
                 align,
+                baseline,
             });
         }
         Ok(tracks)
@@ -3215,6 +3250,7 @@ impl<'cache, 'previous> SolveContext<'cache, 'previous> {
             cross_available,
             main_available,
             cross_reverse,
+            baseline_target,
             reverse,
             mut cursor,
             gap,
@@ -3229,7 +3265,15 @@ impl<'cache, 'previous> SolveContext<'cache, 'previous> {
             .maximum(Rat::zero());
         let cross_offset = match track.align {
             LayoutAlign::Center => cross_free.divide(Rat::integer(2))?,
-            LayoutAlign::End | LayoutAlign::Baseline => cross_free,
+            LayoutAlign::End => cross_free,
+            LayoutAlign::Baseline if node.direction == LayoutAxis::Row => {
+                baseline_target.zip(track.baseline).map_or(Rat::zero(), |(target, baseline)| {
+                    target
+                        .subtract(Rat::integer(track.cross_before))
+                        .and_then(|target| target.subtract(baseline))
+                        .map_or(Rat::zero(), |offset| offset.maximum(Rat::zero()))
+                })
+            }
             _ => Rat::zero(),
         };
         let cross_position = cross_offset.add(Rat::integer(track.cross_before))?;
@@ -3578,6 +3622,7 @@ struct Track<'a> {
     cross_after: u32,
     cross_auto: bool,
     align: LayoutAlign,
+    baseline: Option<Rat>,
 }
 
 #[derive(Clone, Copy)]
@@ -3589,6 +3634,7 @@ struct ChildPlacement<'a> {
     cross_available: Rat,
     main_available: Rat,
     cross_reverse: bool,
+    baseline_target: Option<Rat>,
     reverse: bool,
     cursor: Rat,
     gap: Rat,
@@ -3864,6 +3910,57 @@ fn cross_margins(insets: LayoutInsets, axis: LayoutAxis) -> (u32, u32) {
     }
 }
 
+/// Return a safe first-line baseline for one flex item.
+///
+/// Direct measurements are authoritative. A non-wrapped container can safely
+/// expose the baseline group of its in-flow children; wrapped containers and
+/// non-text leaves intentionally return no evidence because this adapter does
+/// not retain enough line/font metrics to choose a later-line or mixed-font
+/// baseline without an explicit metric. Missing evidence uses the cross-start
+/// fallback in placement.
+fn baseline_metric(node: &LayoutNode) -> Result<Option<Rat>, LayoutError> {
+    // ponytail: bounded recursive scans are O(n²); cache per-node metrics if
+    // large-tree baseline alignment becomes a measured hot path.
+    if let Some(baseline) = node.baseline {
+        return Ok(Some(Rat::integer(baseline)));
+    }
+    if node_is_wrapped(node) || node.children.is_empty() {
+        return Ok(None);
+    }
+    if node.reverse
+        || !matches!(node.justify, LayoutJustify::Start)
+        || (node.direction == LayoutAxis::Row
+            && !matches!(
+                node.align,
+                LayoutAlign::Start | LayoutAlign::Stretch | LayoutAlign::Baseline
+            ))
+    {
+        return Ok(None);
+    }
+    let content_top =
+        node.border.top.checked_add(node.padding.top).ok_or_else(LayoutError::overflow)?;
+    let mut children =
+        node.children.iter().filter(|child| child.position != LayoutPosition::Absolute);
+    let baseline = match node.direction {
+        LayoutAxis::Column => {
+            let Some(child) = children.next() else { return Ok(None) };
+            baseline_metric(child)?
+                .map(|baseline| baseline.add(Rat::integer(child.margin.top)))
+                .transpose()?
+        }
+        LayoutAxis::Row => {
+            let mut maximum = None;
+            for child in children {
+                let Some(baseline) = baseline_metric(child)? else { continue };
+                let baseline = baseline.add(Rat::integer(child.margin.top))?;
+                maximum = Some(maximum.map_or(baseline, |current: Rat| current.maximum(baseline)));
+            }
+            maximum
+        }
+    };
+    baseline.map(|baseline| baseline.add(Rat::integer(content_top))).transpose()
+}
+
 fn intersect(left: Option<LayoutRect>, right: LayoutRect) -> Option<LayoutRect> {
     let left = left?;
     let right_edge = i64::from(right.x) + i64::from(right.width);
@@ -3891,6 +3988,20 @@ fn is_visible(rect: Option<LayoutRect>) -> bool {
 
 fn track_sum(tracks: &[Track<'_>]) -> Result<Rat, LayoutError> {
     tracks.iter().try_fold(Rat::zero(), |sum, track| sum.add(track.main))
+}
+
+fn baseline_target(axis: LayoutAxis, tracks: &[Track<'_>]) -> Result<Option<Rat>, LayoutError> {
+    if axis != LayoutAxis::Row {
+        return Ok(None);
+    }
+    tracks.iter().filter(|track| track.align == LayoutAlign::Baseline).try_fold(
+        None,
+        |maximum, track| {
+            let Some(baseline) = track.baseline else { return Ok(maximum) };
+            let baseline = baseline.add(Rat::integer(track.cross_before))?;
+            Ok(Some(maximum.map_or(baseline, |current: Rat| current.maximum(baseline))))
+        },
+    )
 }
 
 fn gap_total(gap: Rat, item_count: usize) -> Result<Rat, LayoutError> {

@@ -4,8 +4,8 @@
 )]
 
 use sytui_engine::{
-    Engine, LayoutAdapter, LayoutAxis, LayoutErrorKind, LayoutLength, LayoutOverflow, LayoutRect,
-    LayoutViewport,
+    Engine, LayoutAdapter, LayoutAlign, LayoutAxis, LayoutErrorKind, LayoutLength, LayoutOverflow,
+    LayoutRect, LayoutViewport,
 };
 use sytui_protocol::{
     BoundedText, CURRENT_PROTOCOL_REVISION, HostHandle, Limits, Mutation, MutationBatch,
@@ -48,9 +48,19 @@ fn maps_typed_styles_to_native_layout_values_and_synthetic_root() {
                 value: PropertyValue::Text(text("clip")),
             },
             Mutation::SetStyle {
+                handle: root,
+                name: text("align-items"),
+                value: PropertyValue::Text(text("baseline")),
+            },
+            Mutation::SetStyle {
                 handle: child,
                 name: text("width"),
                 value: PropertyValue::Text(text("percent:10000")),
+            },
+            Mutation::SetStyle {
+                handle: child,
+                name: text("align-self"),
+                value: PropertyValue::Text(text("baseline")),
             },
             Mutation::Commit { transaction: TransactionId::new(1).expect("transaction") },
         ]))
@@ -62,6 +72,8 @@ fn maps_typed_styles_to_native_layout_values_and_synthetic_root() {
     assert_eq!(request.root.children.len(), 1);
     assert_eq!(request.root.children[0].direction, LayoutAxis::Row);
     assert_eq!(request.root.children[0].overflow, LayoutOverflow::Clip);
+    assert_eq!(request.root.children[0].align, LayoutAlign::Baseline);
+    assert_eq!(request.root.children[0].children[0].align_self, Some(LayoutAlign::Baseline));
     assert_eq!(request.root.children[0].children[0].width, LayoutLength::percent(10_000));
 }
 
@@ -252,8 +264,10 @@ fn maps_integer_measurement_tokens_and_rejects_unknown_or_invalid_styles() {
     let request = engine
         .layout_request(LayoutViewport { columns: 20, rows: 4 })
         .expect("measurement tokens map");
-    assert_eq!(request.root.children[0].children[0].intrinsic.unwrap_or_default().width, 5);
-    assert_eq!(request.root.children[0].children[0].intrinsic.unwrap_or_default().height, 2);
+    let measured = &request.root.children[0].children[0];
+    assert_eq!(measured.intrinsic.unwrap_or_default().width, 5);
+    assert_eq!(measured.intrinsic.unwrap_or_default().height, 2);
+    assert_eq!(measured.baseline, None);
 
     let invalid = batch(vec![
         Mutation::SetStyle {
@@ -280,6 +294,11 @@ fn maps_retained_text_to_intrinsic_cell_geometry() {
         .apply_batch(&batch(vec![
             Mutation::CreateRoot { handle: root },
             Mutation::CreateText { handle: text_node, parent: root, text: text("alpha\nβ") },
+            Mutation::SetStyle {
+                handle: text_node,
+                name: text("padding-top"),
+                value: PropertyValue::Integer(2),
+            },
             Mutation::CreateView { handle: lowered_text, parent: root },
             Mutation::SetProperty {
                 handle: lowered_text,
@@ -295,6 +314,8 @@ fn maps_retained_text_to_intrinsic_cell_geometry() {
     let children = &request.root.children[0].children;
     assert_eq!(children[0].intrinsic, Some(sytui_engine::LayoutSize { width: 5, height: 2 }));
     assert_eq!(children[1].intrinsic, Some(sytui_engine::LayoutSize { width: 2, height: 2 }));
+    assert_eq!(children[0].baseline, Some(3));
+    assert_eq!(children[1].baseline, Some(1));
 }
 
 #[test]
