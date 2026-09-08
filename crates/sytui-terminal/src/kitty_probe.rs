@@ -5,7 +5,7 @@
 //! it does not prove other encodings, compression, placement, or composition.
 
 use core::{fmt, num::NonZeroU32};
-use std::sync::atomic::{AtomicU32, Ordering};
+use std::{collections::BTreeSet, sync::LazyLock};
 
 use crate::{
     CapabilityConfidence, CapabilityEvidence, CapabilityEvidenceRecord, CapabilityEvidenceSource,
@@ -46,10 +46,29 @@ pub const MAX_KITTY_DA_FIELDS: usize = 64;
 /// Default deadline for the one-shot Kitty capability query.
 pub const DEFAULT_KITTY_PROBE_DEADLINE_MS: u64 = 5_000;
 
-// Probe ids are visible on the terminal rather than confined to one Rust
-// object. Keep their namespace process-monotonic so a delayed reply from a
-// closed physical owner cannot alias a newly opened owner.
-static NEXT_PROCESS_KITTY_QUERY_ID: AtomicU32 = AtomicU32::new(KITTY_GRAPHICS_QUERY_ID);
+// Probe and image ids share Kitty's one wire `i=` namespace. Process-unique
+// probes remain monotonic, while image ids may restart with a new terminal
+// session only when their number has never been reserved for a probe.
+#[derive(Debug, Default)]
+struct KittyWireIdNamespace {
+    next_probe_id: u32,
+    probe_ids: BTreeSet<u32>,
+    image_ids: BTreeSet<u32>,
+    probe_ids_exhausted: bool,
+}
+
+impl KittyWireIdNamespace {
+    fn new() -> Self {
+        Self { next_probe_id: KITTY_GRAPHICS_QUERY_ID, ..Self::default() }
+    }
+}
+
+static PROCESS_KITTY_WIRE_IDS: LazyLock<std::sync::Mutex<KittyWireIdNamespace>> =
+    LazyLock::new(|| std::sync::Mutex::new(KittyWireIdNamespace::new()));
+
+fn process_kitty_wire_ids() -> std::sync::MutexGuard<'static, KittyWireIdNamespace> {
+    PROCESS_KITTY_WIRE_IDS.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+}
 
 /// A validated positive Kitty protocol id.
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd, Hash)]
@@ -155,10 +174,46 @@ impl KittyQueryIdAllocator {
 }
 
 fn allocate_process_kitty_query_id() -> Result<KittyQueryId, KittyProbeError> {
-    let previous = NEXT_PROCESS_KITTY_QUERY_ID
-        .fetch_update(Ordering::AcqRel, Ordering::Acquire, |current| current.checked_add(1))
-        .map_err(|_| KittyProbeError::IdExhausted)?;
-    KittyQueryId::new(previous)
+    let mut namespace = process_kitty_wire_ids();
+    if namespace.probe_ids_exhausted {
+        return Err(KittyProbeError::IdExhausted);
+    }
+    loop {
+        let candidate = namespace.next_probe_id;
+        if namespace.image_ids.contains(&candidate) {
+            if candidate == u32::MAX {
+                namespace.probe_ids_exhausted = true;
+                return Err(KittyProbeError::IdExhausted);
+            }
+            namespace.next_probe_id += 1;
+            continue;
+        }
+
+        let id = KittyQueryId::new(candidate)?;
+        namespace.probe_ids.insert(candidate);
+        if candidate == u32::MAX {
+            namespace.probe_ids_exhausted = true;
+        } else {
+            namespace.next_probe_id += 1;
+        }
+        return Ok(id);
+    }
+}
+
+/// Return whether a runtime image id is still available in the process-wide
+/// Kitty wire namespace.
+pub(crate) fn kitty_runtime_image_id_available(id: KittyQueryId) -> bool {
+    !process_kitty_wire_ids().probe_ids.contains(&id.get())
+}
+
+/// Reserve a runtime image id after its local ledger checks pass.
+pub(crate) fn reserve_kitty_runtime_image_id(id: KittyQueryId) -> bool {
+    let mut namespace = process_kitty_wire_ids();
+    if namespace.probe_ids.contains(&id.get()) {
+        return false;
+    }
+    namespace.image_ids.insert(id.get());
+    true
 }
 
 /// A successful or failed response to a Kitty query action.

@@ -7,6 +7,7 @@
 
 use std::{collections::BTreeMap, fmt, hash::Hash};
 
+use crate::kitty_probe::{kitty_runtime_image_id_available, reserve_kitty_runtime_image_id};
 use crate::{
     GraphicsDimensions, GraphicsEncoding, GraphicsResourceId, GraphicsResourceKey, KittyFormat,
     KittyImageId,
@@ -690,15 +691,24 @@ impl TerminalImageResidencyLedger {
                 maximum: self.limits.max_residencies,
             });
         }
-        if self.id_exhausted {
-            return Err(TerminalImageResidencyError::IdExhausted);
+        let mut next_id = self.next_id;
+        loop {
+            if self.id_exhausted {
+                return Err(TerminalImageResidencyError::IdExhausted);
+            }
+            let image_id =
+                KittyImageId::new(next_id).map_err(|_| TerminalImageResidencyError::IdExhausted)?;
+            if self.by_id.contains_key(&image_id) {
+                return Err(TerminalImageResidencyError::IdCollision { image_id });
+            }
+            if kitty_runtime_image_id_available(image_id) {
+                return Ok(());
+            }
+            if next_id == self.limits.max_id {
+                return Err(TerminalImageResidencyError::IdExhausted);
+            }
+            next_id += 1;
         }
-        let image_id = KittyImageId::new(self.next_id)
-            .map_err(|_| TerminalImageResidencyError::IdExhausted)?;
-        if self.by_id.contains_key(&image_id) {
-            return Err(TerminalImageResidencyError::IdCollision { image_id });
-        }
-        Ok(())
     }
 
     /// Admit or reuse a residency from an application graphics encoding.
@@ -1105,22 +1115,34 @@ impl TerminalImageResidencyLedger {
     }
 
     fn allocate_id(&mut self) -> Result<KittyImageId, TerminalImageResidencyError> {
-        if self.id_exhausted {
-            return Err(TerminalImageResidencyError::IdExhausted);
+        loop {
+            if self.id_exhausted {
+                return Err(TerminalImageResidencyError::IdExhausted);
+            }
+            let image_id = KittyImageId::new(self.next_id).map_err(|_| {
+                self.id_exhausted = true;
+                TerminalImageResidencyError::IdExhausted
+            })?;
+            if self.by_id.contains_key(&image_id) {
+                return Err(TerminalImageResidencyError::IdCollision { image_id });
+            }
+            // Probe ids are process-retained because delayed replies can outlive
+            // this session. Skip them while preserving session-local image ids.
+            if !reserve_kitty_runtime_image_id(image_id) {
+                if self.next_id == self.limits.max_id {
+                    self.id_exhausted = true;
+                    return Err(TerminalImageResidencyError::IdExhausted);
+                }
+                self.next_id += 1;
+                continue;
+            }
+            if self.next_id == self.limits.max_id {
+                self.id_exhausted = true;
+            } else {
+                self.next_id += 1;
+            }
+            return Ok(image_id);
         }
-        let image_id = KittyImageId::new(self.next_id).map_err(|_| {
-            self.id_exhausted = true;
-            TerminalImageResidencyError::IdExhausted
-        })?;
-        if self.by_id.contains_key(&image_id) {
-            return Err(TerminalImageResidencyError::IdCollision { image_id });
-        }
-        if self.next_id == self.limits.max_id {
-            self.id_exhausted = true;
-        } else {
-            self.next_id += 1;
-        }
-        Ok(image_id)
     }
 
     fn remove_entry(&mut self, key: TerminalImageResidencyKey) {
@@ -1373,5 +1395,33 @@ mod tests {
             Err(TerminalImageResidencyError::IdExhausted)
         );
         assert_eq!(ledger.len(), 2);
+    }
+
+    #[test]
+    fn process_probe_id_is_not_reused_by_runtime_images_across_reset() {
+        let route = crate::TransferRouteEvidence::new(
+            crate::TransferRoute::Unknown,
+            crate::CapabilityEvidenceRecord::unknown(0),
+        );
+        let probe = crate::KittyGraphicsProbe::with_process_unique_id_and_encoding(
+            route,
+            GraphicsEncoding::RawRgb,
+        )
+        .expect("process probe");
+        let probe_id = probe.id().get();
+        assert!(probe_id < u32::MAX, "test requires a following wire id");
+
+        let limits =
+            TerminalImageResidencyLimits::with_bounds(1, probe_id, probe_id + 1).expect("limits");
+        let mut resources = resource_ledger();
+        let key = resource(&mut resources, 1, &[1, 2, 3, 4]);
+        let mut ledger = TerminalImageResidencyLedger::with_limits(limits).expect("ledger");
+
+        let image = ledger.upload(key, KittyFormat::Rgba).expect("skip probe id");
+        assert_eq!(image.id().get(), probe_id + 1);
+        ledger.reset();
+        let replacement = ledger.upload(key, KittyFormat::Rgba).expect("reuse safe image id");
+        assert_eq!(replacement.id(), image.id());
+        assert_ne!(replacement.id().get(), probe_id);
     }
 }
