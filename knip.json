@@ -1,0 +1,14 @@
+{
+  "$schema": "https://unpkg.com/knip@6/schema.json",
+  "workspaces": {
+    ".": {
+      "project": ["**/*.{ts,tsx}", "!{packages,examples}/**"]
+    },
+    "packages/*": {
+      "project": ["**/*.{ts,tsx}"]
+    },
+    "examples/*": {
+      "project": ["**/*.{ts,tsx}"]
+    }
+  }
+}
