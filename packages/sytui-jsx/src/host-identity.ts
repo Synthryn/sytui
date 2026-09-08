@@ -13,20 +13,14 @@ import {
   unmountReplacedElements,
   type ElementUnmountQueue,
 } from "./element-lifecycle.ts";
-import { hasRemovedAncestor, hasReplacedAncestor } from "./host-identity-tree.ts";
 import { childIdentityFor } from "./child-identity.ts";
-import { appendCustomPaintMutation } from "./custom-paint.ts";
 import { classNameSource, submittedClassName } from "./class-names.ts";
 import { hostPropertiesFor } from "./host-values.ts";
-import { appendHostOrder, createHostOrderState, insertHostOrderBefore } from "./host-order.ts";
-import {
-  appendStyleClassMutation,
-  boundedMutationOperations,
-  emitPropertyMap,
-} from "./mutation-batching.ts";
+import { boundedMutationOperations } from "./mutation-batching.ts";
+import { emitCreatesAndUpdates, emitOrder, emitRemovals } from "./host-identity-mutations.ts";
 import { StyleRetention, type StyleRetentionOptions } from "./style-retention.ts";
 import type { UIElement, UIElementKind } from "./types.ts";
-interface HostRecord {
+export interface HostRecord {
   readonly handle: SliceHandle;
   readonly kind: UIElementKind;
   readonly component: UIComponentIdentity | null;
@@ -36,6 +30,7 @@ interface HostRecord {
   readonly childIdentities: readonly string[];
   readonly text: string | null;
   readonly callbackToken: bigint | null;
+  readonly nativeReplacement: boolean;
   readonly properties: ReadonlyMap<string, SlicePropertyValue>;
   readonly styles: ReadonlyMap<string, SlicePropertyValue>;
   readonly className: string | null;
@@ -211,9 +206,16 @@ export class HostIdentityReconciler {
       this.#visit(root, ROOT_IDENTITY, null, true, nextRecords, callbackTokens, allocation, stats);
 
       const operations: SliceMutation[] = [];
-      this.#emitRemovals(nextRecords, operations, stats);
-      this.#emitCreatesAndUpdates(nextRecords, operations, stats);
-      this.#emitOrder(nextRecords, operations);
+      emitRemovals(this.#records, nextRecords, operations, stats);
+      emitCreatesAndUpdates(
+        this.#records,
+        nextRecords,
+        this.#styleRuntime,
+        operations,
+        stats,
+        (record) => this.#parentHandle(record, nextRecords),
+      );
+      emitOrder(this.#records, nextRecords, operations);
       operations.push({ kind: "commit", transaction: allocation.nextTransaction });
       const result = this.#finish(nextRecords, operations, allocation);
       this.#records = nextRecords;
@@ -314,7 +316,8 @@ export class HostIdentityReconciler {
     }
     const preservesChildren =
       parentSurvives && previous !== undefined && sameHostKind(previous, element.kind, component);
-    const survives = preservesChildren && !callbackWasRemoved(previous, callbackToken);
+    const nativeReplacement = preservesChildren && callbackWasRemoved(previous, callbackToken);
+    const survives = preservesChildren && !nativeReplacement;
     const record = survives
       ? {
           ...previous,
@@ -324,6 +327,7 @@ export class HostIdentityReconciler {
           childIdentities: Object.freeze([]),
           text: textValue(element),
           callbackToken,
+          nativeReplacement: false,
           properties,
           styles,
           className: nativeClassName,
@@ -337,6 +341,7 @@ export class HostIdentityReconciler {
           parentIdentity,
           previous?.handle.generation ?? null,
           callbackToken,
+          nativeReplacement,
           textValue(element),
           properties,
           styles,
@@ -393,6 +398,7 @@ export class HostIdentityReconciler {
     parentIdentity: string | null,
     previousGeneration: bigint | null,
     callbackToken: bigint | null,
+    nativeReplacement: boolean,
     text: string | null,
     properties: ReadonlyMap<string, SlicePropertyValue>,
     styles: ReadonlyMap<string, SlicePropertyValue>,
@@ -426,6 +432,7 @@ export class HostIdentityReconciler {
       childIdentities: Object.freeze([]),
       text,
       callbackToken,
+      nativeReplacement,
       properties,
       styles,
       className,
@@ -441,8 +448,8 @@ export class HostIdentityReconciler {
     const callbackToken = callbackTokens.get(previous.identity) ?? null;
     const record =
       callbackToken === previous.callbackToken
-        ? previous
-        : Object.freeze({ ...previous, callbackToken });
+        ? Object.freeze({ ...previous, nativeReplacement: false })
+        : Object.freeze({ ...previous, callbackToken, nativeReplacement: false });
     nextRecords.set(record.identity, record);
     for (const childIdentity of record.childIdentities) {
       const child = this.#records.get(childIdentity);
@@ -501,12 +508,16 @@ export class HostIdentityReconciler {
           this.#invokeLifecycle(lifecycle.onUnmount, lifecycleEvent("unmount", previous, null));
         },
         (identity, previous, cause) => this.#reportError(cause, previous.element, identity),
+        (_identity, _previous, next) => !next.nativeReplacement,
       );
       if (lifecycle === undefined) return;
       for (const [identity, next] of nextRecords) {
         if (next.component === null) continue;
         const previous = previousRecords.get(identity);
-        if (previous === undefined || previous.handle !== next.handle) {
+        if (
+          previous === undefined ||
+          (previous.handle !== next.handle && !next.nativeReplacement)
+        ) {
           this.#invokeLifecycle(
             lifecycle.onMount,
             lifecycleEvent("mount", next, previous?.handle ?? null),
@@ -597,193 +608,6 @@ export class HostIdentityReconciler {
     }
   }
 
-  #emitRemovals(
-    nextRecords: ReadonlyMap<string, HostRecord>,
-    operations: SliceMutation[],
-    stats: MutableHostIdentityStats,
-  ): void {
-    const removed = new Set(
-      [...this.#records.keys()].filter((identity) => !nextRecords.has(identity)),
-    );
-    for (const [identity, previous] of this.#records) {
-      if (
-        !removed.has(identity) ||
-        hasRemovedAncestor(previous, removed, this.#records, nextRecords)
-      )
-        continue;
-      operations.push({ kind: "delete", handle: previous.handle });
-      stats.removedNodes += 1;
-    }
-    for (const [identity, previous] of this.#records) {
-      const next = nextRecords.get(identity);
-      if (next !== undefined && next.handle !== previous.handle) {
-        this.#detachRetainedChildren(previous, nextRecords, operations);
-      }
-    }
-    for (const [identity, previous] of this.#records) {
-      const next = nextRecords.get(identity);
-      if (
-        next !== undefined &&
-        next.handle !== previous.handle &&
-        !hasReplacedAncestor(previous, this.#records, nextRecords)
-      ) {
-        operations.push({ kind: "delete", handle: previous.handle });
-        stats.removedNodes += 1;
-      }
-    }
-  }
-
-  #detachRetainedChildren(
-    previous: HostRecord,
-    nextRecords: ReadonlyMap<string, HostRecord>,
-    operations: SliceMutation[],
-  ): void {
-    for (const childIdentity of previous.childIdentities) {
-      const previousChild = this.#records.get(childIdentity);
-      const nextChild = nextRecords.get(childIdentity);
-      if (
-        previousChild === undefined ||
-        nextChild === undefined ||
-        previousChild.handle !== nextChild.handle
-      )
-        continue;
-      operations.push({
-        kind: "remove",
-        parent: previous.handle,
-        child: previousChild.handle,
-      });
-    }
-  }
-
-  #emitCreatesAndUpdates(
-    nextRecords: ReadonlyMap<string, HostRecord>,
-    operations: SliceMutation[],
-    stats: MutableHostIdentityStats,
-  ): void {
-    for (const [identity, next] of nextRecords) {
-      const previous = this.#records.get(identity);
-      if (previous === undefined || previous.handle !== next.handle) {
-        stats.createdNodes += 1;
-        if (identity === ROOT_IDENTITY) {
-          operations.push({ kind: "create-root", handle: next.handle });
-          if (next.text !== null)
-            operations.push({ kind: "set-text", handle: next.handle, text: next.text });
-        } else if (next.kind === "text" || next.kind === "input") {
-          operations.push({
-            kind: "create-text",
-            handle: next.handle,
-            parent: this.#parentHandle(next, nextRecords),
-            text: next.text ?? "",
-          });
-        } else {
-          operations.push({
-            kind: "create-view",
-            handle: next.handle,
-            parent: this.#parentHandle(next, nextRecords),
-          });
-        }
-        appendStyleClassMutation(
-          operations,
-          this.#styleRuntime,
-          next.className,
-          undefined,
-          next.handle,
-        );
-        if (next.callbackToken !== null) {
-          operations.push({
-            kind: "callback-token",
-            handle: next.handle,
-            token: next.callbackToken,
-          });
-        }
-        emitPropertyMap(next.handle, next.properties, new Map(), "property", operations);
-        emitPropertyMap(next.handle, next.styles, new Map(), "style", operations);
-        appendCustomPaintMutation(operations, next.handle, null, next.element);
-        continue;
-      }
-      stats.updatedNodes += 1;
-      if ((next.kind === "text" || next.kind === "input") && previous.text !== next.text) {
-        operations.push({ kind: "set-text", handle: next.handle, text: next.text ?? "" });
-      }
-      if (next.callbackToken !== null && next.callbackToken !== previous.callbackToken) {
-        operations.push({ kind: "callback-token", handle: next.handle, token: next.callbackToken });
-      }
-      appendStyleClassMutation(
-        operations,
-        this.#styleRuntime,
-        next.className,
-        previous.className,
-        next.handle,
-      );
-      emitPropertyMap(next.handle, next.properties, previous.properties, "property", operations);
-      emitPropertyMap(next.handle, next.styles, previous.styles, "style", operations);
-      appendCustomPaintMutation(operations, next.handle, previous.element, next.element);
-    }
-  }
-
-  #emitOrder(nextRecords: ReadonlyMap<string, HostRecord>, operations: SliceMutation[]): void {
-    for (const [identity, nextParent] of nextRecords) {
-      if (nextParent.childIdentities.length === 0) continue;
-      const previousParent = this.#records.get(identity);
-      const state = createHostOrderState(
-        this.#currentChildren(previousParent, nextParent, nextRecords),
-      );
-      for (const childIdentity of nextParent.childIdentities) {
-        const child = nextRecords.get(childIdentity);
-        if (child === undefined) continue;
-        if (state.members.has(child.handle)) continue;
-        operations.push({ kind: "append", parent: nextParent.handle, child: child.handle });
-        appendHostOrder(state, child.handle);
-      }
-      for (let index = 0; index < nextParent.childIdentities.length; index += 1) {
-        const childIdentity = nextParent.childIdentities[index];
-        const child = nextRecords.get(childIdentity);
-        if (child === undefined) continue;
-        const beforeIdentity = nextParent.childIdentities[index + 1];
-        const before = beforeIdentity === undefined ? null : nextRecords.get(beforeIdentity);
-        if (before === undefined) continue;
-        if (before === null) {
-          if (state.tail === child.handle) continue;
-          operations.push({ kind: "append", parent: nextParent.handle, child: child.handle });
-          appendHostOrder(state, child.handle);
-          continue;
-        }
-        if (state.next.get(child.handle) === before.handle) continue;
-        operations.push({
-          kind: "insert-before",
-          parent: nextParent.handle,
-          child: child.handle,
-          before: before.handle,
-        });
-        insertHostOrderBefore(state, child.handle, before.handle);
-      }
-    }
-  }
-
-  #currentChildren(
-    previousParent: HostRecord | undefined,
-    nextParent: HostRecord,
-    nextRecords: ReadonlyMap<string, HostRecord>,
-  ): SliceHandle[] {
-    if (previousParent === undefined || previousParent.handle !== nextParent.handle) return [];
-    const current: SliceHandle[] = [];
-    const seen = new Set<SliceHandle>();
-    for (const childIdentity of previousParent.childIdentities) {
-      const previousChild = this.#records.get(childIdentity);
-      const nextChild = nextRecords.get(childIdentity);
-      if (
-        previousChild !== undefined &&
-        nextChild !== undefined &&
-        previousChild.handle === nextChild.handle &&
-        !seen.has(previousChild.handle)
-      ) {
-        current.push(previousChild.handle);
-        seen.add(previousChild.handle);
-      }
-    }
-    return current;
-  }
-
   #parentHandle(record: HostRecord, nextRecords: ReadonlyMap<string, HostRecord>): SliceHandle {
     if (record.parentIdentity === null) {
       throw new HostIdentityError("host-identity-invalid", "a non-root host record has no parent");
@@ -858,7 +682,7 @@ function assertHostIdentityActive(disposed: boolean): void {
   );
 }
 
-interface MutableHostIdentityStats {
+export interface MutableHostIdentityStats {
   reconciliations: number;
   visitedElements: number;
   reusedElements: number;

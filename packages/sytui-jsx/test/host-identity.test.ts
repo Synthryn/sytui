@@ -290,6 +290,64 @@ describe("host identity reconciliation", () => {
     ]);
   });
 
+  it("retires a callback target without logical cleanup or lifecycle replacement", () => {
+    const lifecycle: string[] = [];
+    let cleanupCount = 0;
+    const Component = (): UIElement => {
+      const element = createElement("text", { text: "stable" });
+      return retainElementUnmount(element, () => {
+        cleanupCount += 1;
+      });
+    };
+    const renderRoot = (): UIElement => rootWith([jsx(Component, {}, "action")]);
+    const reconciler = new HostIdentityReconciler({
+      lifecycle: {
+        onMount: (event) => lifecycle.push(`mount:${event.identity}`),
+        onUpdate: (event) => lifecycle.push(`update:${event.identity}`),
+        onUnmount: (event) => lifecycle.push(`unmount:${event.identity}`),
+        onReplace: (event) => lifecycle.push(`replace:${event.identity}`),
+      },
+    });
+
+    const first = reconciler.reconcile(renderRoot(), new Map([["root/key:action", 7n]]));
+    const previous = first.handles.get("root/key:action");
+    const second = reconciler.reconcile(renderRoot());
+
+    expect(second.handles.get("root/key:action")).not.toEqual(previous);
+    expect(lifecycle).toEqual(["mount:root/key:action", "update:root/key:action"]);
+    expect(cleanupCount).toBe(0);
+
+    reconciler.dispose();
+    expect(lifecycle).toContain("unmount:root/key:action");
+    expect(cleanupCount).toBe(1);
+  });
+
+  it("preserves focused input projection while retiring its callback target", () => {
+    const input = createElement(
+      "input",
+      {
+        text: "focused",
+        style: { interaction: { focusable: true } },
+      },
+      undefined,
+      "field",
+    );
+    const root = rootWith([input]);
+    const reconciler = new HostIdentityReconciler({ session: 25n });
+    const first = reconciler.reconcile(root, new Map([["root/key:field", 7n]]));
+    const previous = first.handles.get("root/key:field");
+    const second = reconciler.reconcile(root);
+    const next = second.handles.get("root/key:field");
+
+    expect(next).not.toEqual(previous);
+    expect(second.batch.operations).toEqual(
+      expect.arrayContaining([expect.objectContaining({ kind: "set-style", name: "focusable" })]),
+    );
+    expect(second.batch.operations.some((operation) => operation.kind === "callback-token")).toBe(
+      false,
+    );
+  });
+
   it("emits scalar properties and flattened style deltas", () => {
     const reconciler = new HostIdentityReconciler();
     const first = reconciler.reconcile(

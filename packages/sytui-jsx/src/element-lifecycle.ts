@@ -97,10 +97,15 @@ export function unmountReplacedElements<
   pendingUnmounts: ElementUnmountQueue,
   onUnmount?: (identity: string, record: ElementRecord) => void,
   onError?: (identity: string, record: ElementRecord, cause: unknown) => void,
+  shouldUnmount?: (identity: string, previous: ElementRecord, next: ElementRecord) => boolean,
 ): void {
   for (const [identity, record] of [...previous].toReversed()) {
     const replacement = next.get(identity);
-    if (replacement === undefined || replacement.handle !== record.handle) {
+    if (
+      replacement === undefined ||
+      (replacement.handle !== record.handle &&
+        (shouldUnmount?.(identity, record, replacement) ?? true))
+    ) {
       try {
         unmountElement(record.element);
       } catch (cause: unknown) {

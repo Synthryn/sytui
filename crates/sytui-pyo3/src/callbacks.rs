@@ -1661,7 +1661,10 @@ fn event_error(error: ProtocolError) -> PyErr {
 mod tests {
     use super::*;
     use pyo3::types::{PyBytes, PyDict};
-    use sytui_protocol::{BoundedText, CURRENT_PROTOCOL_REVISION, EventBatch};
+    use sytui_protocol::{
+        BoundedText, CURRENT_PROTOCOL_REVISION, EventBatch, HostHandle, NodeGeneration, NodeId,
+        SessionId,
+    };
 
     fn event_batch(events: Vec<SemanticEvent>) -> Vec<u8> {
         EventBatch::new(CURRENT_PROTOCOL_REVISION, events)
@@ -1671,15 +1674,27 @@ mod tests {
     }
 
     fn key(sequence: u64, token: u64) -> SemanticEvent {
+        key_with_target(sequence, token, None)
+    }
+
+    fn key_with_target(sequence: u64, token: u64, target: Option<HostHandle>) -> SemanticEvent {
         SemanticEvent::Key {
             sequence: EventSequence::new(sequence).expect("sequence"),
-            target: None,
+            target,
             token: Some(sytui_protocol::CallbackToken::new(token).expect("token")),
             key: BoundedText::try_from_str("Enter", sytui_protocol::MAX_TEXT_BYTES).expect("key"),
             text: None,
             modifiers: Modifiers::empty(),
             phase: KeyPhase::Press,
         }
+    }
+
+    fn target(node: u64, generation: u64) -> HostHandle {
+        HostHandle::new(
+            SessionId::new(1).expect("session"),
+            NodeId::new(node).expect("node"),
+            NodeGeneration::new(generation).expect("generation"),
+        )
     }
 
     #[test]
@@ -1703,6 +1718,63 @@ mod tests {
             assert!(handle.cancel());
             assert_eq!(registry.pending().expect("pending"), 0);
             assert_eq!(registry.dispatch(None, py).expect("dispatch").dispatched, 0);
+        });
+    }
+
+    #[test]
+    fn retired_target_and_token_are_rejected_by_semantic_callback_dispatch() {
+        Python::initialize();
+        Python::attach(|py| {
+            let registry = CallbackRegistry::new(4, 4, 4).expect("registry");
+            let locals = PyDict::new(py);
+            py.run(c"calls = []", Some(&locals), None).expect("locals");
+            let calls = py.eval(c"calls", Some(&locals), None).expect("calls");
+            let old_callback = py
+                .eval(c"lambda event: calls.append(('old', event.sequence))", Some(&locals), None)
+                .expect("old callback");
+            let new_callback = py
+                .eval(c"lambda event: calls.append(('new', event.sequence))", Some(&locals), None)
+                .expect("new callback");
+            let old_target = target(2, 1);
+            let new_target = target(3, 1);
+            let old_handle = registry
+                .register_with_token(7, &old_callback, Some((1, 2, 1)))
+                .expect("old callback");
+            let queued = event_batch(vec![key_with_target(1, 7, Some(old_target))]);
+            assert_eq!(
+                registry.enqueue(&PyBytes::new(py, &queued).into_any()).expect("enqueue").accepted,
+                1
+            );
+            assert!(old_handle.cancel());
+            assert_eq!(registry.pending().expect("pending"), 0);
+            assert_eq!(registry.dispatch(None, py).expect("dispatch").dispatched, 0);
+            assert_eq!(
+                calls.extract::<Vec<(String, u64)>>().expect("calls"),
+                Vec::<(String, u64)>::new()
+            );
+
+            let new_handle = registry
+                .register_with_token(7, &new_callback, Some((1, 3, 1)))
+                .expect("replacement callback");
+            let stale = event_batch(vec![key_with_target(2, 7, Some(old_target))]);
+            let stale_report = registry
+                .dispatch_events(&PyBytes::new(py, &stale).into_any(), None, py)
+                .expect("stale dispatch");
+            assert_eq!(stale_report.accepted, 0);
+            assert_eq!(stale_report.dispatched, 0);
+            assert_eq!(stale_report.ignored, 1);
+
+            let fresh = event_batch(vec![key_with_target(3, 7, Some(new_target))]);
+            let fresh_report = registry
+                .dispatch_events(&PyBytes::new(py, &fresh).into_any(), None, py)
+                .expect("fresh dispatch");
+            assert_eq!(fresh_report.accepted, 1);
+            assert_eq!(fresh_report.dispatched, 1);
+            assert_eq!(
+                calls.extract::<Vec<(String, u64)>>().expect("calls"),
+                vec![(String::from("new"), 3)]
+            );
+            assert!(new_handle.cancel());
         });
     }
 
