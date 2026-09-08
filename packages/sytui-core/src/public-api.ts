@@ -528,6 +528,7 @@ export {
   parseStyleVariantChain,
   splitStyleUtilityToken,
   styleVariantCascadeOrder,
+  styleVariantCascadeValue,
   styleVariantContext,
 } from "./style-variants.ts";
 export {

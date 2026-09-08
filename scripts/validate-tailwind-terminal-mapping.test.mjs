@@ -108,11 +108,17 @@ test("classifies variants from bounded StyleIR contracts", () => {
     assert.equal(mapping.supported, true);
   }
 
-  for (const name of ["group", "peer", "@sm", "visited", "odd"]) {
+  for (const name of ["@sm"]) {
     const mapping = manifest.variants.find((entry) => entry.name === name);
     assert.ok(mapping, name);
     assert.equal(mapping.classification, "semantic-only", name);
     assert.equal(mapping.supported, true, name);
+  }
+  for (const name of ["group", "peer", "has", "aria", "supports", "visited", "odd"]) {
+    const mapping = manifest.variants.find((entry) => entry.name === name);
+    assert.ok(mapping, name);
+    assert.equal(mapping.classification, "unsupported", name);
+    assert.equal(mapping.supported, false, name);
   }
   const namedContainer = manifest.variants.find((entry) => entry.name === "@sm/main");
   assert.ok(namedContainer);
@@ -144,6 +150,11 @@ test("classifies variants from bounded StyleIR contracts", () => {
     matchVariantCatalogVariant({ name: "group-hover", kind: "source" }, catalog.variantInventory)
       ?.supported,
     true,
+  );
+  assert.equal(
+    matchVariantCatalogVariant({ name: "group", kind: "source" }, catalog.variantInventory)
+      ?.supported,
+    false,
   );
 });
 

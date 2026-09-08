@@ -1680,9 +1680,6 @@ fn utility_pattern_parts(value: &str) -> Option<(&str, &str)> {
 }
 
 fn variant_pattern_matches(pattern: &str, value: &str) -> bool {
-    if pattern == "@<viewport-condition>" && value.starts_with('@') {
-        return false;
-    }
     let Some(open) = pattern.find('<') else { return pattern == value };
     let Some(close) = pattern[open..].find('>').map(|offset| open + offset) else { return false };
     value.starts_with(&pattern[..open]) && value.ends_with(&pattern[close + 1..])

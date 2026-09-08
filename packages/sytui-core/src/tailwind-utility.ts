@@ -130,7 +130,7 @@ export function compileTailwindUtilities(
 ): ContractResult<StyleCascadeResult> {
   try {
     const values = typeof tokens === "string" ? tokens.split(/\s+/u).filter(Boolean) : [...tokens];
-    const ordered = orderStyleUtilities(values, { breakpoints: theme.breakpoints });
+    const ordered = orderStyleUtilities(values, { breakpoints: theme.breakpoints }, context);
     const declarations: StyleCascadeDeclaration[] = [];
     for (const [index, token] of ordered.entries()) {
       const compiled = compileTailwindUtilityOrThrow(token, theme, { context, order: index });

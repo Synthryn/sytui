@@ -9,6 +9,14 @@ export function hasVariantValue(
   return Array.isArray(values) ? values.includes(value) : false;
 }
 
+export function splitAttributePredicate(value: string): [string | null, string | null] {
+  const equals = value.indexOf("=");
+  if (equals < 0) return [null, null];
+  const name = value.slice(0, equals);
+  const expected = value.slice(equals + 1);
+  return name.length > 0 && expected.length > 0 ? [name, expected] : [null, null];
+}
+
 export function stateValueKey(name: string): string {
   return name.replace(/-([a-z])/gu, (_match, letter: string) => letter.toUpperCase());
 }

@@ -221,12 +221,6 @@ function variantMatchesPattern(pattern, value) {
   return valueCursor === value.length;
 }
 
-function variantPatternAllowed(contract, source) {
-  // Tailwind's `@...` forms are container variants unless the inventory
-  // explicitly identifies a non-@ source as a responsive condition.
-  return contract.prefix !== "@<viewport-condition>" || !source.name.startsWith("@");
-}
-
 export function matchVariantCatalogVariant(source, catalogVariants) {
   if (!Array.isArray(catalogVariants) || typeof source?.name !== "string") return null;
   const exact = catalogVariants.find((contract) => contract.prefix === source.name);
@@ -234,9 +228,7 @@ export function matchVariantCatalogVariant(source, catalogVariants) {
   return (
     catalogVariants.find(
       (contract) =>
-        contract.prefix.includes("<") &&
-        variantPatternAllowed(contract, source) &&
-        variantMatchesPattern(contract.prefix, source.name),
+        contract.prefix.includes("<") && variantMatchesPattern(contract.prefix, source.name),
     ) ?? null
   );
 }
@@ -458,13 +450,15 @@ function validateMappedCollections(errors, manifest, inventory, styleCatalog) {
       requireDiagnostic(errors, mapping.diagnostic, mapping.classification, `${path}.diagnostic`);
       validateRouteForClassification(errors, mapping.classification, mapping.route, path);
       if (expected.supported) {
-        if (expected.property !== null) {
-          const property = catalogEntries.get(expected.property);
-          if (!property) {
-            errors.push(`${path} references a missing StyleIR variant property`);
-          } else if (expected.catalogPrefix !== "disabled" && property.access !== "context-only") {
-            errors.push(`${path} targets an authorable StyleIR property from a supported variant`);
-          }
+        const property = catalogEntries.get(expected.property);
+        if (!property) {
+          errors.push(`${path} references a missing StyleIR variant property`);
+        } else if (
+          expected.catalogPrefix !== "disabled" &&
+          !expected.catalogPrefix.endsWith("-disabled") &&
+          property.access !== "context-only"
+        ) {
+          errors.push(`${path} targets an authorable StyleIR property from a supported variant`);
         }
       }
     }
@@ -567,7 +561,7 @@ export function validateMapping(manifest, inventory, styleCatalog, inventoryDige
   if (!isObject(styleCatalog)) return ["style catalog must be an object"];
   if (manifest.contractId !== "sytui.tailwind-terminal-mapping")
     errors.push("contractId is invalid");
-  if (manifest.revision !== "0.2") errors.push("revision must be 0.2");
+  if (manifest.revision !== "0.3") errors.push("revision must be 0.3");
   if (manifest.hashAlgorithm !== "sha256") errors.push('hashAlgorithm must be exactly "sha256"');
   if (manifest.styleCatalog !== `${styleCatalog.contractId}@${styleCatalog.revision}`)
     errors.push("style catalog revision drifted");

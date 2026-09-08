@@ -438,9 +438,6 @@ fn dependency_for_prefix(catalog: &StyleCatalog, prefix: &str, dependencies: &mu
 }
 
 fn pattern_matches(pattern: &str, value: &str) -> bool {
-    if pattern == "@<viewport-condition>" && value.starts_with('@') {
-        return false;
-    }
     let Some(open) = pattern.find('<') else { return false };
     let Some(close_offset) = pattern[open..].find('>') else { return false };
     let close = open + close_offset;

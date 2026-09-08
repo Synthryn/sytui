@@ -1252,9 +1252,6 @@ fn split_property_pair(value: &str) -> Option<(&str, &str)> {
 }
 
 fn variant_matches_pattern(pattern: &str, value: &str) -> bool {
-    if pattern == "@<viewport-condition>" && value.starts_with('@') {
-        return false;
-    }
     let mut pattern_cursor = 0;
     let mut value_cursor = 0;
     while pattern_cursor < pattern.len() {

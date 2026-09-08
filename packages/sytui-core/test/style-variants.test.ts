@@ -12,40 +12,14 @@ import {
 
 const IMPLEMENTED_STATE_VARIANTS = new Set([
   "active",
-  "autofill",
   "checked",
-  "default",
   "disabled",
-  "empty",
-  "enabled",
-  "even",
-  "first",
-  "first-of-type",
   "focus",
   "focus-visible",
   "focus-within",
   "hover",
-  "in-range",
-  "indeterminate",
-  "inert",
-  "invalid",
-  "last",
-  "last-of-type",
-  "odd",
-  "only",
-  "only-of-type",
-  "open",
-  "optional",
-  "out-of-range",
-  "placeholder-shown",
-  "read-only",
-  "required",
   "selected",
-  "target",
-  "user-invalid",
-  "user-valid",
-  "valid",
-  "visited",
+  "expanded",
 ]);
 const CANONICAL_VARIANT_NAMES = inventory.variants.map((entry) => entry.name);
 const IMPLEMENTED_CANONICAL_VARIANT_NAMES = CANONICAL_VARIANT_NAMES.filter(
@@ -57,12 +31,8 @@ const UNSUPPORTED_CANONICAL_VARIANT_NAMES = CANONICAL_VARIANT_NAMES.filter(
 
 function isImplementedCanonicalVariant(name: string): boolean {
   if (IMPLEMENTED_STATE_VARIANTS.has(name)) return true;
-  if (name === "dark" || name === "ltr" || name === "rtl") return true;
   if (name === "motion-safe" || name === "motion-reduce") return true;
   if (/^(?:sm|md|lg|xl|2xl|max-(?:sm|md|lg|xl|2xl))$/u.test(name)) return true;
-  if (name === "aria" || name.startsWith("aria-")) return true;
-  if (name === "data" || name.startsWith("data-")) return true;
-  if (name === "group" || name === "peer" || name === "has") return true;
   return name.startsWith("@") && !["@", "@max", "@min", "@container-size"].includes(name);
 }
 
@@ -80,40 +50,14 @@ function canonicalVariantContext(): StyleVariantContext {
     state: Object.fromEntries(
       [
         "active",
-        "autofill",
         "checked",
-        "default",
         "disabled",
-        "empty",
-        "enabled",
-        "even",
-        "first",
-        "first-of-type",
+        "expanded",
         "focus",
         "focus-visible",
         "focus-within",
         "hover",
-        "in-range",
-        "indeterminate",
-        "inert",
-        "invalid",
-        "last",
-        "last-of-type",
-        "odd",
-        "only",
-        "only-of-type",
-        "open",
-        "optional",
-        "out-of-range",
-        "placeholder-shown",
-        "read-only",
-        "required",
         "selected",
-        "target",
-        "user-invalid",
-        "user-valid",
-        "valid",
-        "visited",
       ].map((key) => [key, true]),
     ),
     group: {},
@@ -132,6 +76,10 @@ function canonicalVariantContext(): StyleVariantContext {
     },
     data: { state: "expanded" },
   };
+}
+
+function permutations(values: readonly string[]): readonly string[][] {
+  return [[...values], values.toReversed()];
 }
 
 describe("Tailwind-style variant composition", () => {
@@ -155,24 +103,20 @@ describe("Tailwind-style variant composition", () => {
     expect(parsed.canonical).toBe("dark:[&:nth-child(2)]:bg-accent");
   });
 
-  it("composes responsive, dark, state, direction, open, and motion predicates", () => {
+  it("composes responsive, state, and motion predicates", () => {
     const context: StyleVariantContext = {
       colorScheme: "dark",
       colorDepth: "truecolor",
       reducedMotion: false,
-      direction: "rtl",
       viewportWidth: 768,
-      state: { hover: true, open: true },
+      state: { hover: true },
     };
-    const parsed = parseStyleUtilityToken("md:dark:hover:rtl:open:motion-safe:bg-accent");
+    const parsed = parseStyleUtilityToken("md:hover:motion-safe:bg-accent");
     const composition = composeStyleVariants(parsed, context);
 
     expect(composition.status).toBe("active");
-    expect(composition.evaluations).toHaveLength(6);
+    expect(composition.evaluations).toHaveLength(3);
     expect(composition.evaluations.map((item) => item.status)).toEqual([
-      "active",
-      "active",
-      "active",
       "active",
       "active",
       "active",
@@ -219,13 +163,10 @@ describe("Tailwind-style variant composition", () => {
       "first-line",
       "backdrop",
     ]) {
-      const parsed = parseStyleUtilityToken(`dark:focus:${prefix}:bg-accent`);
-      expect(parsed.variants.map((entry) => entry.kind)).toEqual(["dark", "state", "pseudo"]);
+      const parsed = parseStyleUtilityToken(`motion-safe:focus:${prefix}:bg-accent`);
+      expect(parsed.variants.map((entry) => entry.kind)).toEqual(["motion", "state", "pseudo"]);
       expect(
         composeStyleVariants(parsed, {
-          colorScheme: "dark",
-          colorDepth: "truecolor",
-          mouse: true,
           reducedMotion: false,
           state: { focus: true },
         }).status,
@@ -310,17 +251,15 @@ describe("Tailwind-style variant composition", () => {
     });
   });
 
-  it("evaluates terminal evidence for container, aria, data, supports, and relationships", () => {
+  it("evaluates terminal evidence for container, data, and relationships", () => {
     const result = compileStyle({
       utilities:
-        "@min-md:bg-accent aria-checked:fg-accent data-[state=expanded]:border-accent supports-[display:grid]:bg-accent group-hover:p-1 peer-checked:p-2 has-[.item]:gap-1",
-      environment: { containerWidth: 768, supports: ["display:grid"] },
+        "@min-md:bg-accent data-[state=expanded]:border-accent group-hover:p-1 peer-checked:p-2",
+      environment: { containerWidth: 768 },
       state: {
-        aria: { checked: true },
         data: { state: "expanded" },
         group: { state: { hover: true } },
         peer: { state: { checked: true } },
-        has: [".item"],
       },
     });
 
@@ -328,34 +267,34 @@ describe("Tailwind-style variant composition", () => {
       ok: true,
       value: {
         ir: {
-          layout: { padding: 2, gap: 1 },
-          paint: { background: "dark-accent", foreground: "dark-accent", border: "dark-accent" },
+          layout: { padding: 2 },
+          paint: { background: "dark-accent", foreground: "default", border: "dark-accent" },
         },
       },
     });
   });
 
-  it("uses canonical ARIA booleans and data presence for local, group, and peer variants", () => {
+  it("rejects browser-only ARIA, data-presence, and relationship predicates", () => {
     const result = compileStyle({
-      utilities:
-        "bg-surface aria-checked:bg-accent data-state:fg-accent group-aria-checked:p-1 group-data-state:p-2 peer-aria-checked:gap-1 peer-data-state:gap-2",
+      utilities: "aria-checked:bg-accent",
       state: {
         aria: { checked: "true" },
-        data: { state: false },
-        group: { aria: { checked: "true" }, data: { state: false } },
-        peer: { aria: { checked: "true" }, data: { state: false } },
       },
     });
 
     expect(result).toMatchObject({
-      ok: true,
-      value: {
-        ir: {
-          layout: { padding: 2, gap: 2 },
-          paint: { background: "dark-accent", foreground: "dark-accent" },
-        },
-      },
+      ok: false,
+      error: { code: "SYTUI_STYLE_UNSUPPORTED_CAPABILITY" },
     });
+    for (const token of [
+      "data-state:bg-accent",
+      "group-aria-checked:bg-accent",
+      "peer-data-state:bg-accent",
+      "has-[.item]:bg-accent",
+      "supports-[display:grid]:bg-accent",
+    ]) {
+      expect(compileStyle({ utilities: token }).ok, token).toBe(false);
+    }
   });
 
   it("keeps same-compiler cache keys distinct and canonical for non-finite or reordered inputs", () => {
@@ -486,38 +425,38 @@ describe("Tailwind-style variant composition", () => {
     ).toMatchObject({ ok: true, value: { ir: { paint: { background: "dark-accent" } } } });
   });
 
-  it("composes arbitrary, group, peer, aria, data, supports, and container predicates", () => {
+  it("composes typed group, peer, data, and container predicates", () => {
     const context: StyleVariantContext = {
       containerWidth: 768,
       containerName: "sidebar",
-      supports: ["display:grid"],
-      group: { state: { hover: true }, selectors: [".expanded"] },
+      group: { state: { hover: true }, data: { state: "expanded" } },
       peer: { state: { checked: true } },
-      aria: { checked: true },
       data: { state: "expanded" },
-      has: [".item"],
     };
     const active = [
       "@min-md:bg-accent",
       "@sm/sidebar:bg-accent",
       "group-hover:bg-accent",
-      "group-[.expanded]:bg-accent",
+      "group-data-[state=expanded]:bg-accent",
       "peer-checked:bg-accent",
-      "aria-checked:bg-accent",
-      "aria-[checked=true]:bg-accent",
-      "data-state:bg-accent",
       "data-[state=expanded]:bg-accent",
-      "supports-[display:grid]:bg-accent",
-      "has-[.item]:bg-accent",
     ];
     for (const token of active) {
       expect(composeStyleVariants(parseStyleUtilityToken(token), context).status, token).toBe(
         "active",
       );
     }
-    expect(composeStyleVariants(parseStyleUtilityToken("[&>*]:bg-accent"), context).status).toBe(
-      "unsupported",
-    );
+    for (const token of [
+      "[&>*]:bg-accent",
+      "group-[.expanded]:bg-accent",
+      "aria-checked:bg-accent",
+      "supports-[display:grid]:bg-accent",
+      "has-[.item]:bg-accent",
+    ]) {
+      expect(composeStyleVariants(parseStyleUtilityToken(token), context).status, token).toBe(
+        "unsupported",
+      );
+    }
   });
 
   it("orders competing variants by Tailwind registration order, not class-string order", () => {
@@ -555,5 +494,51 @@ describe("Tailwind-style variant composition", () => {
       ok: true,
       value: { ir: { paint: { background: "dark-accent" } } },
     });
+  });
+
+  it("orders resolved max and min thresholds consistently for every permutation", () => {
+    const maxVariants = ["max-[900px]:bg-accent", "max-tablet:bg-surface"];
+    const minVariants = ["min-[640px]:bg-accent", "min-tablet:bg-surface"];
+    for (const utilities of permutations(maxVariants)) {
+      const result = compileStyle({
+        utilities,
+        environment: { viewportWidth: 600, breakpoints: { tablet: 700 } },
+      });
+      expect(result).toMatchObject({
+        ok: true,
+        value: { ir: { paint: { background: "surface" } } },
+      });
+    }
+    for (const utilities of permutations(minVariants)) {
+      const result = compileStyle({
+        utilities,
+        environment: { viewportWidth: 800, breakpoints: { tablet: 700 } },
+      });
+      expect(result).toMatchObject({
+        ok: true,
+        value: { ir: { paint: { background: "surface" } } },
+      });
+    }
+  });
+
+  it("orders named-container thresholds before source and property ties", () => {
+    for (const utilities of [
+      ["@sm/main:bg-accent", "@md/main:bg-surface"],
+      ["@md/main:bg-surface", "@sm/main:bg-accent"],
+      ["@min-tablet/main:bg-accent", "@min-[600px]/main:bg-surface"],
+      ["@min-[600px]/main:bg-surface", "@min-tablet/main:bg-accent"],
+    ]) {
+      const result = compileStyle({
+        utilities,
+        environment: {
+          container: { width: 700, name: "main" },
+          containerBreakpoints: { tablet: 500 },
+        },
+      });
+      expect(result).toMatchObject({
+        ok: true,
+        value: { ir: { paint: { background: "surface" } } },
+      });
+    }
   });
 });

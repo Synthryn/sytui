@@ -1,13 +1,18 @@
 import {
   parseStyleUtilityToken,
+  styleVariantCascadeOrder,
+  styleVariantCascadeValue,
   type ParsedStyleUtility,
+  type ParsedStyleVariant,
   type StyleVariantParseOptions,
+  type StyleVariantContext,
 } from "./style-variants.ts";
 import { tailwindPropertyOrder } from "./tailwind-property-order.ts";
 
 export function orderStyleUtilities(
   utilities: readonly string[],
   options: StyleVariantParseOptions = {},
+  context: StyleVariantContext = {},
 ): readonly string[] {
   return utilities
     .map((utility, index) => ({ utility, index, parsed: parseStyleUtilityToken(utility, options) }))
@@ -16,20 +21,23 @@ export function orderStyleUtilities(
         return left.index - right.index;
       }
       return compareStyleUtilityCascadeKey(
-        styleUtilityCascadeKey(left.parsed),
-        styleUtilityCascadeKey(right.parsed),
+        styleUtilityCascadeKey(left.parsed, context),
+        styleUtilityCascadeKey(right.parsed, context),
       );
     })
     .map(({ utility }) => utility);
 }
 
-export function styleUtilityCascadeKey(parsed: ParsedStyleUtility): string {
+export function styleUtilityCascadeKey(
+  parsed: ParsedStyleUtility,
+  context: StyleVariantContext = {},
+): string {
   const body = parsed.utility;
   if (isAdditiveEmphasis(parsed)) return `200:${body}`;
   if (body === "disabled") return `220:${body}`;
   const sourceOrder = tailwindPropertyOrder(body);
   const family = sourceOrder === undefined ? "9999" : String(sourceOrder).padStart(4, "0");
-  return `${family}:${variantCascadeRank(parsed.variants)}:${body}:${parsed.canonical}`;
+  return `${family}:${variantCascadeRank(parsed.variants, context)}:${body}:${parsed.canonical}`;
 }
 
 export function compareStyleUtilityCascadeKey(left: string, right: string): number {
@@ -40,10 +48,22 @@ function isAdditiveEmphasis(parsed: ParsedStyleUtility): boolean {
   return ["bold", "dim", "inverse", "italic", "underline"].includes(parsed.utility);
 }
 
-function variantCascadeRank(variants: readonly { readonly kind: string }[]): string {
-  let rank = 0;
-  for (const variant of variants) {
-    rank += variant.kind === "capability" ? 2 : variant.kind === "state" ? 1 : 3;
-  }
-  return String(rank).padStart(2, "0");
+function variantCascadeRank(
+  variants: readonly ParsedStyleVariant[],
+  context: StyleVariantContext,
+): string {
+  if (variants.length === 0) return "0000";
+  return variants.map((variant) => variantCascadeKey(variant, context)).join(".");
+}
+
+function variantCascadeKey(parsed: ParsedStyleVariant, context: StyleVariantContext): string {
+  const order = styleVariantCascadeOrder(parsed);
+  const value = styleVariantCascadeValue(parsed, context);
+  if (value === null) return String(order).padStart(4, "0");
+  const threshold = Math.max(0, Math.min(65_536, Math.round(value)));
+  const descending =
+    (parsed.kind === "responsive" && parsed.name.startsWith("max:")) ||
+    (parsed.kind === "container" && parsed.name.startsWith("max:"));
+  const resolved = descending ? 65_536 - threshold : threshold;
+  return `${String(order).padStart(4, "0")}:${String(resolved).padStart(5, "0")}`;
 }

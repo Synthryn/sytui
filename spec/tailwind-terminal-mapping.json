@@ -1,8 +1,8 @@
 {
   "contractId": "sytui.tailwind-terminal-mapping",
-  "revision": "0.2",
+  "revision": "0.3",
   "hashAlgorithm": "sha256",
-  "styleCatalog": "sytui.style-catalog@0.4",
+  "styleCatalog": "sytui.style-catalog@0.5",
   "inventory": {
     "path": "spec/tailwind-compat.json",
     "schemaVersion": "1.1",
@@ -68155,16 +68155,18 @@
       "kind": "source",
       "token": "*:",
       "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states",
-      "catalogPrefix": null,
+      "catalogPrefix": "*",
       "property": null,
-      "dependency": null,
-      "requiredCapability": null,
-      "exactTier": null,
-      "unknownPolicy": null,
-      "generation": null,
+      "dependency": "state",
+      "requiredCapability": "none",
+      "exactTier": false,
+      "unknownPolicy": "inactive",
+      "generation": "frame",
       "supported": false,
-      "supportReason": "No matching StyleIR variant contract exists.",
-      "dependencies": [],
+      "supportReason": "no executable terminal selector or media-query route exists",
+      "dependencies": [
+        "state"
+      ],
       "classification": "unsupported",
       "route": {
         "cell": "diagnostic",
@@ -68182,16 +68184,18 @@
       "kind": "source",
       "token": "**:",
       "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states",
-      "catalogPrefix": null,
+      "catalogPrefix": "**",
       "property": null,
-      "dependency": null,
-      "requiredCapability": null,
-      "exactTier": null,
-      "unknownPolicy": null,
-      "generation": null,
+      "dependency": "state",
+      "requiredCapability": "none",
+      "exactTier": false,
+      "unknownPolicy": "inactive",
+      "generation": "frame",
       "supported": false,
-      "supportReason": "No matching StyleIR variant contract exists.",
-      "dependencies": [],
+      "supportReason": "no executable terminal selector or media-query route exists",
+      "dependencies": [
+        "state"
+      ],
       "classification": "unsupported",
       "route": {
         "cell": "diagnostic",
@@ -68267,16 +68271,18 @@
       "kind": "source",
       "token": "after:",
       "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states",
-      "catalogPrefix": null,
+      "catalogPrefix": "after",
       "property": null,
-      "dependency": null,
-      "requiredCapability": null,
-      "exactTier": null,
-      "unknownPolicy": null,
-      "generation": null,
+      "dependency": "state",
+      "requiredCapability": "none",
+      "exactTier": false,
+      "unknownPolicy": "inactive",
+      "generation": "frame",
       "supported": false,
-      "supportReason": "No matching StyleIR variant contract exists.",
-      "dependencies": [],
+      "supportReason": "no executable terminal selector or media-query route exists",
+      "dependencies": [
+        "state"
+      ],
       "classification": "unsupported",
       "route": {
         "cell": "diagnostic",
@@ -68294,16 +68300,18 @@
       "kind": "source",
       "token": "any-pointer-coarse:",
       "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states",
-      "catalogPrefix": null,
+      "catalogPrefix": "any-pointer-coarse",
       "property": null,
-      "dependency": null,
-      "requiredCapability": null,
-      "exactTier": null,
-      "unknownPolicy": null,
-      "generation": null,
+      "dependency": "state",
+      "requiredCapability": "none",
+      "exactTier": false,
+      "unknownPolicy": "inactive",
+      "generation": "frame",
       "supported": false,
-      "supportReason": "No matching StyleIR variant contract exists.",
-      "dependencies": [],
+      "supportReason": "no executable terminal selector or media-query route exists",
+      "dependencies": [
+        "state"
+      ],
       "classification": "unsupported",
       "route": {
         "cell": "diagnostic",
@@ -68321,16 +68329,18 @@
       "kind": "source",
       "token": "any-pointer-fine:",
       "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states",
-      "catalogPrefix": null,
+      "catalogPrefix": "any-pointer-fine",
       "property": null,
-      "dependency": null,
-      "requiredCapability": null,
-      "exactTier": null,
-      "unknownPolicy": null,
-      "generation": null,
+      "dependency": "state",
+      "requiredCapability": "none",
+      "exactTier": false,
+      "unknownPolicy": "inactive",
+      "generation": "frame",
       "supported": false,
-      "supportReason": "No matching StyleIR variant contract exists.",
-      "dependencies": [],
+      "supportReason": "no executable terminal selector or media-query route exists",
+      "dependencies": [
+        "state"
+      ],
       "classification": "unsupported",
       "route": {
         "cell": "diagnostic",
@@ -68348,16 +68358,18 @@
       "kind": "source",
       "token": "any-pointer-none:",
       "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states",
-      "catalogPrefix": null,
+      "catalogPrefix": "any-pointer-none",
       "property": null,
-      "dependency": null,
-      "requiredCapability": null,
-      "exactTier": null,
-      "unknownPolicy": null,
-      "generation": null,
+      "dependency": "state",
+      "requiredCapability": "none",
+      "exactTier": false,
+      "unknownPolicy": "inactive",
+      "generation": "frame",
       "supported": false,
-      "supportReason": "No matching StyleIR variant contract exists.",
-      "dependencies": [],
+      "supportReason": "no executable terminal selector or media-query route exists",
+      "dependencies": [
+        "state"
+      ],
       "classification": "unsupported",
       "route": {
         "cell": "diagnostic",
@@ -68382,22 +68394,21 @@
       "exactTier": false,
       "unknownPolicy": "inactive",
       "generation": "frame",
-      "supported": true,
-      "supportReason": null,
+      "supported": false,
+      "supportReason": "variant has no executable Rust producer, evaluator, and invalidation route",
       "dependencies": [
-        "state",
-        "aria-attributes"
+        "state"
       ],
-      "classification": "semantic-only",
+      "classification": "unsupported",
       "route": {
-        "cell": "semantic",
-        "rich": "semantic",
-        "reason": "The value changes terminal state or capability evaluation, not paint geometry."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_SEMANTIC_ONLY",
-        "reason": "The namespace affects state, routing, or selection rather than terminal paint.",
-        "remedy": "Bind the value to a supported state, capability, or route condition."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -68412,22 +68423,21 @@
       "exactTier": false,
       "unknownPolicy": "inactive",
       "generation": "frame",
-      "supported": true,
-      "supportReason": null,
+      "supported": false,
+      "supportReason": "ARIA predicates are not wired to a Rust style runtime",
       "dependencies": [
-        "state",
-        "aria-attributes"
+        "state"
       ],
-      "classification": "semantic-only",
+      "classification": "unsupported",
       "route": {
-        "cell": "semantic",
-        "rich": "semantic",
-        "reason": "The value changes terminal state or capability evaluation, not paint geometry."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_SEMANTIC_ONLY",
-        "reason": "The namespace affects state, routing, or selection rather than terminal paint.",
-        "remedy": "Bind the value to a supported state, capability, or route condition."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -68442,22 +68452,21 @@
       "exactTier": false,
       "unknownPolicy": "inactive",
       "generation": "frame",
-      "supported": true,
-      "supportReason": null,
+      "supported": false,
+      "supportReason": "ARIA predicates are not wired to a Rust style runtime",
       "dependencies": [
-        "state",
-        "aria-attributes"
+        "state"
       ],
-      "classification": "semantic-only",
+      "classification": "unsupported",
       "route": {
-        "cell": "semantic",
-        "rich": "semantic",
-        "reason": "The value changes terminal state or capability evaluation, not paint geometry."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_SEMANTIC_ONLY",
-        "reason": "The namespace affects state, routing, or selection rather than terminal paint.",
-        "remedy": "Bind the value to a supported state, capability, or route condition."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -68472,22 +68481,21 @@
       "exactTier": false,
       "unknownPolicy": "inactive",
       "generation": "frame",
-      "supported": true,
-      "supportReason": null,
+      "supported": false,
+      "supportReason": "ARIA predicates are not wired to a Rust style runtime",
       "dependencies": [
-        "state",
-        "aria-attributes"
+        "state"
       ],
-      "classification": "semantic-only",
+      "classification": "unsupported",
       "route": {
-        "cell": "semantic",
-        "rich": "semantic",
-        "reason": "The value changes terminal state or capability evaluation, not paint geometry."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_SEMANTIC_ONLY",
-        "reason": "The namespace affects state, routing, or selection rather than terminal paint.",
-        "remedy": "Bind the value to a supported state, capability, or route condition."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -68502,22 +68510,21 @@
       "exactTier": false,
       "unknownPolicy": "inactive",
       "generation": "frame",
-      "supported": true,
-      "supportReason": null,
+      "supported": false,
+      "supportReason": "ARIA predicates are not wired to a Rust style runtime",
       "dependencies": [
-        "state",
-        "aria-attributes"
+        "state"
       ],
-      "classification": "semantic-only",
+      "classification": "unsupported",
       "route": {
-        "cell": "semantic",
-        "rich": "semantic",
-        "reason": "The value changes terminal state or capability evaluation, not paint geometry."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_SEMANTIC_ONLY",
-        "reason": "The namespace affects state, routing, or selection rather than terminal paint.",
-        "remedy": "Bind the value to a supported state, capability, or route condition."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -68532,22 +68539,21 @@
       "exactTier": false,
       "unknownPolicy": "inactive",
       "generation": "frame",
-      "supported": true,
-      "supportReason": null,
+      "supported": false,
+      "supportReason": "ARIA predicates are not wired to a Rust style runtime",
       "dependencies": [
-        "state",
-        "aria-attributes"
+        "state"
       ],
-      "classification": "semantic-only",
+      "classification": "unsupported",
       "route": {
-        "cell": "semantic",
-        "rich": "semantic",
-        "reason": "The value changes terminal state or capability evaluation, not paint geometry."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_SEMANTIC_ONLY",
-        "reason": "The namespace affects state, routing, or selection rather than terminal paint.",
-        "remedy": "Bind the value to a supported state, capability, or route condition."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -68562,22 +68568,21 @@
       "exactTier": false,
       "unknownPolicy": "inactive",
       "generation": "frame",
-      "supported": true,
-      "supportReason": null,
+      "supported": false,
+      "supportReason": "ARIA predicates are not wired to a Rust style runtime",
       "dependencies": [
-        "state",
-        "aria-attributes"
+        "state"
       ],
-      "classification": "semantic-only",
+      "classification": "unsupported",
       "route": {
-        "cell": "semantic",
-        "rich": "semantic",
-        "reason": "The value changes terminal state or capability evaluation, not paint geometry."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_SEMANTIC_ONLY",
-        "reason": "The namespace affects state, routing, or selection rather than terminal paint.",
-        "remedy": "Bind the value to a supported state, capability, or route condition."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -68592,22 +68597,21 @@
       "exactTier": false,
       "unknownPolicy": "inactive",
       "generation": "frame",
-      "supported": true,
-      "supportReason": null,
+      "supported": false,
+      "supportReason": "ARIA predicates are not wired to a Rust style runtime",
       "dependencies": [
-        "state",
-        "aria-attributes"
+        "state"
       ],
-      "classification": "semantic-only",
+      "classification": "unsupported",
       "route": {
-        "cell": "semantic",
-        "rich": "semantic",
-        "reason": "The value changes terminal state or capability evaluation, not paint geometry."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_SEMANTIC_ONLY",
-        "reason": "The namespace affects state, routing, or selection rather than terminal paint.",
-        "remedy": "Bind the value to a supported state, capability, or route condition."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -68622,22 +68626,21 @@
       "exactTier": false,
       "unknownPolicy": "inactive",
       "generation": "frame",
-      "supported": true,
-      "supportReason": null,
+      "supported": false,
+      "supportReason": "ARIA predicates are not wired to a Rust style runtime",
       "dependencies": [
-        "state",
-        "aria-attributes"
+        "state"
       ],
-      "classification": "semantic-only",
+      "classification": "unsupported",
       "route": {
-        "cell": "semantic",
-        "rich": "semantic",
-        "reason": "The value changes terminal state or capability evaluation, not paint geometry."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_SEMANTIC_ONLY",
-        "reason": "The namespace affects state, routing, or selection rather than terminal paint.",
-        "remedy": "Bind the value to a supported state, capability, or route condition."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -68652,22 +68655,21 @@
       "exactTier": false,
       "unknownPolicy": "inactive",
       "generation": "frame",
-      "supported": true,
-      "supportReason": null,
+      "supported": false,
+      "supportReason": "ARIA predicates are not wired to a Rust style runtime",
       "dependencies": [
-        "state",
-        "aria-attributes"
+        "state"
       ],
-      "classification": "semantic-only",
+      "classification": "unsupported",
       "route": {
-        "cell": "semantic",
-        "rich": "semantic",
-        "reason": "The value changes terminal state or capability evaluation, not paint geometry."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_SEMANTIC_ONLY",
-        "reason": "The namespace affects state, routing, or selection rather than terminal paint.",
-        "remedy": "Bind the value to a supported state, capability, or route condition."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -68682,21 +68684,21 @@
       "exactTier": false,
       "unknownPolicy": "inactive",
       "generation": "frame",
-      "supported": true,
-      "supportReason": null,
+      "supported": false,
+      "supportReason": "variant has no executable Rust producer, evaluator, and invalidation route",
       "dependencies": [
         "state"
       ],
-      "classification": "semantic-only",
+      "classification": "unsupported",
       "route": {
-        "cell": "semantic",
-        "rich": "semantic",
-        "reason": "The value changes terminal state or capability evaluation, not paint geometry."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_SEMANTIC_ONLY",
-        "reason": "The namespace affects state, routing, or selection rather than terminal paint.",
-        "remedy": "Bind the value to a supported state, capability, or route condition."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -68704,16 +68706,18 @@
       "kind": "source",
       "token": "backdrop:",
       "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states",
-      "catalogPrefix": null,
+      "catalogPrefix": "backdrop",
       "property": null,
-      "dependency": null,
-      "requiredCapability": null,
-      "exactTier": null,
-      "unknownPolicy": null,
-      "generation": null,
+      "dependency": "state",
+      "requiredCapability": "none",
+      "exactTier": false,
+      "unknownPolicy": "inactive",
+      "generation": "frame",
       "supported": false,
-      "supportReason": "No matching StyleIR variant contract exists.",
-      "dependencies": [],
+      "supportReason": "no executable terminal selector or media-query route exists",
+      "dependencies": [
+        "state"
+      ],
       "classification": "unsupported",
       "route": {
         "cell": "diagnostic",
@@ -68731,16 +68735,18 @@
       "kind": "source",
       "token": "before:",
       "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states",
-      "catalogPrefix": null,
+      "catalogPrefix": "before",
       "property": null,
-      "dependency": null,
-      "requiredCapability": null,
-      "exactTier": null,
-      "unknownPolicy": null,
-      "generation": null,
+      "dependency": "state",
+      "requiredCapability": "none",
+      "exactTier": false,
+      "unknownPolicy": "inactive",
+      "generation": "frame",
       "supported": false,
-      "supportReason": "No matching StyleIR variant contract exists.",
-      "dependencies": [],
+      "supportReason": "no executable terminal selector or media-query route exists",
+      "dependencies": [
+        "state"
+      ],
       "classification": "unsupported",
       "route": {
         "cell": "diagnostic",
@@ -68787,16 +68793,18 @@
       "kind": "source",
       "token": "contrast-less:",
       "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states",
-      "catalogPrefix": null,
+      "catalogPrefix": "contrast-less",
       "property": null,
-      "dependency": null,
-      "requiredCapability": null,
-      "exactTier": null,
-      "unknownPolicy": null,
-      "generation": null,
+      "dependency": "state",
+      "requiredCapability": "none",
+      "exactTier": false,
+      "unknownPolicy": "inactive",
+      "generation": "frame",
       "supported": false,
-      "supportReason": "No matching StyleIR variant contract exists.",
-      "dependencies": [],
+      "supportReason": "no executable terminal selector or media-query route exists",
+      "dependencies": [
+        "state"
+      ],
       "classification": "unsupported",
       "route": {
         "cell": "diagnostic",
@@ -68814,16 +68822,18 @@
       "kind": "source",
       "token": "contrast-more:",
       "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states",
-      "catalogPrefix": null,
+      "catalogPrefix": "contrast-more",
       "property": null,
-      "dependency": null,
-      "requiredCapability": null,
-      "exactTier": null,
-      "unknownPolicy": null,
-      "generation": null,
+      "dependency": "state",
+      "requiredCapability": "none",
+      "exactTier": false,
+      "unknownPolicy": "inactive",
+      "generation": "frame",
       "supported": false,
-      "supportReason": "No matching StyleIR variant contract exists.",
-      "dependencies": [],
+      "supportReason": "no executable terminal selector or media-query route exists",
+      "dependencies": [
+        "state"
+      ],
       "classification": "unsupported",
       "route": {
         "cell": "diagnostic",
@@ -68843,27 +68853,26 @@
       "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states",
       "catalogPrefix": "dark",
       "property": null,
-      "dependency": "capability",
+      "dependency": "state",
       "requiredCapability": "none",
       "exactTier": false,
       "unknownPolicy": "inactive",
-      "generation": "capability-profile",
-      "supported": true,
-      "supportReason": null,
+      "generation": "frame",
+      "supported": false,
+      "supportReason": "variant has no executable Rust producer, evaluator, and invalidation route",
       "dependencies": [
-        "capability",
-        "generation"
+        "state"
       ],
-      "classification": "semantic-only",
+      "classification": "unsupported",
       "route": {
-        "cell": "semantic",
-        "rich": "semantic",
-        "reason": "The value changes terminal state or capability evaluation, not paint geometry."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_SEMANTIC_ONLY",
-        "reason": "The namespace affects state, routing, or selection rather than terminal paint.",
-        "remedy": "Bind the value to a supported state, capability, or route condition."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -68878,21 +68887,21 @@
       "exactTier": false,
       "unknownPolicy": "inactive",
       "generation": "frame",
-      "supported": true,
-      "supportReason": null,
+      "supported": false,
+      "supportReason": "variant has no executable Rust producer, evaluator, and invalidation route",
       "dependencies": [
         "state"
       ],
-      "classification": "semantic-only",
+      "classification": "unsupported",
       "route": {
-        "cell": "semantic",
-        "rich": "semantic",
-        "reason": "The value changes terminal state or capability evaluation, not paint geometry."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_SEMANTIC_ONLY",
-        "reason": "The namespace affects state, routing, or selection rather than terminal paint.",
-        "remedy": "Bind the value to a supported state, capability, or route condition."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -68907,21 +68916,21 @@
       "exactTier": false,
       "unknownPolicy": "inactive",
       "generation": "frame",
-      "supported": true,
-      "supportReason": null,
+      "supported": false,
+      "supportReason": "variant has no executable Rust producer, evaluator, and invalidation route",
       "dependencies": [
         "state"
       ],
-      "classification": "semantic-only",
+      "classification": "unsupported",
       "route": {
-        "cell": "semantic",
-        "rich": "semantic",
-        "reason": "The value changes terminal state or capability evaluation, not paint geometry."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_SEMANTIC_ONLY",
-        "reason": "The namespace affects state, routing, or selection rather than terminal paint.",
-        "remedy": "Bind the value to a supported state, capability, or route condition."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -68929,16 +68938,18 @@
       "kind": "source",
       "token": "details-content:",
       "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states",
-      "catalogPrefix": null,
+      "catalogPrefix": "details-content",
       "property": null,
-      "dependency": null,
-      "requiredCapability": null,
-      "exactTier": null,
-      "unknownPolicy": null,
-      "generation": null,
+      "dependency": "state",
+      "requiredCapability": "none",
+      "exactTier": false,
+      "unknownPolicy": "inactive",
+      "generation": "frame",
       "supported": false,
-      "supportReason": "No matching StyleIR variant contract exists.",
-      "dependencies": [],
+      "supportReason": "no executable terminal selector or media-query route exists",
+      "dependencies": [
+        "state"
+      ],
       "classification": "unsupported",
       "route": {
         "cell": "diagnostic",
@@ -68992,21 +69003,21 @@
       "exactTier": false,
       "unknownPolicy": "inactive",
       "generation": "frame",
-      "supported": true,
-      "supportReason": null,
+      "supported": false,
+      "supportReason": "variant has no executable Rust producer, evaluator, and invalidation route",
       "dependencies": [
         "state"
       ],
-      "classification": "semantic-only",
+      "classification": "unsupported",
       "route": {
-        "cell": "semantic",
-        "rich": "semantic",
-        "reason": "The value changes terminal state or capability evaluation, not paint geometry."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_SEMANTIC_ONLY",
-        "reason": "The namespace affects state, routing, or selection rather than terminal paint.",
-        "remedy": "Bind the value to a supported state, capability, or route condition."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -69021,21 +69032,21 @@
       "exactTier": false,
       "unknownPolicy": "inactive",
       "generation": "frame",
-      "supported": true,
-      "supportReason": null,
+      "supported": false,
+      "supportReason": "variant has no executable Rust producer, evaluator, and invalidation route",
       "dependencies": [
         "state"
       ],
-      "classification": "semantic-only",
+      "classification": "unsupported",
       "route": {
-        "cell": "semantic",
-        "rich": "semantic",
-        "reason": "The value changes terminal state or capability evaluation, not paint geometry."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_SEMANTIC_ONLY",
-        "reason": "The namespace affects state, routing, or selection rather than terminal paint.",
-        "remedy": "Bind the value to a supported state, capability, or route condition."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -69050,21 +69061,21 @@
       "exactTier": false,
       "unknownPolicy": "inactive",
       "generation": "frame",
-      "supported": true,
-      "supportReason": null,
+      "supported": false,
+      "supportReason": "variant has no executable Rust producer, evaluator, and invalidation route",
       "dependencies": [
         "state"
       ],
-      "classification": "semantic-only",
+      "classification": "unsupported",
       "route": {
-        "cell": "semantic",
-        "rich": "semantic",
-        "reason": "The value changes terminal state or capability evaluation, not paint geometry."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_SEMANTIC_ONLY",
-        "reason": "The namespace affects state, routing, or selection rather than terminal paint.",
-        "remedy": "Bind the value to a supported state, capability, or route condition."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -69072,16 +69083,18 @@
       "kind": "source",
       "token": "file:",
       "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states",
-      "catalogPrefix": null,
+      "catalogPrefix": "file",
       "property": null,
-      "dependency": null,
-      "requiredCapability": null,
-      "exactTier": null,
-      "unknownPolicy": null,
-      "generation": null,
+      "dependency": "state",
+      "requiredCapability": "none",
+      "exactTier": false,
+      "unknownPolicy": "inactive",
+      "generation": "frame",
       "supported": false,
-      "supportReason": "No matching StyleIR variant contract exists.",
-      "dependencies": [],
+      "supportReason": "no executable terminal selector or media-query route exists",
+      "dependencies": [
+        "state"
+      ],
       "classification": "unsupported",
       "route": {
         "cell": "diagnostic",
@@ -69106,21 +69119,21 @@
       "exactTier": false,
       "unknownPolicy": "inactive",
       "generation": "frame",
-      "supported": true,
-      "supportReason": null,
+      "supported": false,
+      "supportReason": "variant has no executable Rust producer, evaluator, and invalidation route",
       "dependencies": [
         "state"
       ],
-      "classification": "semantic-only",
+      "classification": "unsupported",
       "route": {
-        "cell": "semantic",
-        "rich": "semantic",
-        "reason": "The value changes terminal state or capability evaluation, not paint geometry."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_SEMANTIC_ONLY",
-        "reason": "The namespace affects state, routing, or selection rather than terminal paint.",
-        "remedy": "Bind the value to a supported state, capability, or route condition."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -69189,21 +69202,21 @@
       "exactTier": false,
       "unknownPolicy": "inactive",
       "generation": "frame",
-      "supported": true,
-      "supportReason": null,
+      "supported": false,
+      "supportReason": "variant has no executable Rust producer, evaluator, and invalidation route",
       "dependencies": [
         "state"
       ],
-      "classification": "semantic-only",
+      "classification": "unsupported",
       "route": {
-        "cell": "semantic",
-        "rich": "semantic",
-        "reason": "The value changes terminal state or capability evaluation, not paint geometry."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_SEMANTIC_ONLY",
-        "reason": "The namespace affects state, routing, or selection rather than terminal paint.",
-        "remedy": "Bind the value to a supported state, capability, or route condition."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -69298,16 +69311,18 @@
       "kind": "source",
       "token": "forced-colors:",
       "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states",
-      "catalogPrefix": null,
+      "catalogPrefix": "forced-colors",
       "property": null,
-      "dependency": null,
-      "requiredCapability": null,
-      "exactTier": null,
-      "unknownPolicy": null,
-      "generation": null,
+      "dependency": "state",
+      "requiredCapability": "none",
+      "exactTier": false,
+      "unknownPolicy": "inactive",
+      "generation": "frame",
       "supported": false,
-      "supportReason": "No matching StyleIR variant contract exists.",
-      "dependencies": [],
+      "supportReason": "no executable terminal selector or media-query route exists",
+      "dependencies": [
+        "state"
+      ],
       "classification": "unsupported",
       "route": {
         "cell": "diagnostic",
@@ -69332,22 +69347,22 @@
       "exactTier": false,
       "unknownPolicy": "inactive",
       "generation": "frame",
-      "supported": true,
-      "supportReason": null,
+      "supported": false,
+      "supportReason": "group relationship requires a predicate",
       "dependencies": [
         "state",
         "ancestor-relationship"
       ],
-      "classification": "semantic-only",
+      "classification": "unsupported",
       "route": {
-        "cell": "semantic",
-        "rich": "semantic",
-        "reason": "The value changes terminal state or capability evaluation, not paint geometry."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_SEMANTIC_ONLY",
-        "reason": "The namespace affects state, routing, or selection rather than terminal paint.",
-        "remedy": "Bind the value to a supported state, capability, or route condition."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -69362,22 +69377,21 @@
       "exactTier": false,
       "unknownPolicy": "inactive",
       "generation": "frame",
-      "supported": true,
-      "supportReason": null,
+      "supported": false,
+      "supportReason": "variant has no executable Rust producer, evaluator, and invalidation route",
       "dependencies": [
-        "state",
-        "descendant-relationship"
+        "state"
       ],
-      "classification": "semantic-only",
+      "classification": "unsupported",
       "route": {
-        "cell": "semantic",
-        "rich": "semantic",
-        "reason": "The value changes terminal state or capability evaluation, not paint geometry."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_SEMANTIC_ONLY",
-        "reason": "The namespace affects state, routing, or selection rather than terminal paint.",
-        "remedy": "Bind the value to a supported state, capability, or route condition."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -69414,16 +69428,18 @@
       "kind": "source",
       "token": "in:",
       "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states",
-      "catalogPrefix": null,
+      "catalogPrefix": "in",
       "property": null,
-      "dependency": null,
-      "requiredCapability": null,
-      "exactTier": null,
-      "unknownPolicy": null,
-      "generation": null,
+      "dependency": "state",
+      "requiredCapability": "none",
+      "exactTier": false,
+      "unknownPolicy": "inactive",
+      "generation": "frame",
       "supported": false,
-      "supportReason": "No matching StyleIR variant contract exists.",
-      "dependencies": [],
+      "supportReason": "no executable terminal selector or media-query route exists",
+      "dependencies": [
+        "state"
+      ],
       "classification": "unsupported",
       "route": {
         "cell": "diagnostic",
@@ -69448,21 +69464,21 @@
       "exactTier": false,
       "unknownPolicy": "inactive",
       "generation": "frame",
-      "supported": true,
-      "supportReason": null,
+      "supported": false,
+      "supportReason": "variant has no executable Rust producer, evaluator, and invalidation route",
       "dependencies": [
         "state"
       ],
-      "classification": "semantic-only",
+      "classification": "unsupported",
       "route": {
-        "cell": "semantic",
-        "rich": "semantic",
-        "reason": "The value changes terminal state or capability evaluation, not paint geometry."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_SEMANTIC_ONLY",
-        "reason": "The namespace affects state, routing, or selection rather than terminal paint.",
-        "remedy": "Bind the value to a supported state, capability, or route condition."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -69477,21 +69493,21 @@
       "exactTier": false,
       "unknownPolicy": "inactive",
       "generation": "frame",
-      "supported": true,
-      "supportReason": null,
+      "supported": false,
+      "supportReason": "variant has no executable Rust producer, evaluator, and invalidation route",
       "dependencies": [
         "state"
       ],
-      "classification": "semantic-only",
+      "classification": "unsupported",
       "route": {
-        "cell": "semantic",
-        "rich": "semantic",
-        "reason": "The value changes terminal state or capability evaluation, not paint geometry."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_SEMANTIC_ONLY",
-        "reason": "The namespace affects state, routing, or selection rather than terminal paint.",
-        "remedy": "Bind the value to a supported state, capability, or route condition."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -69506,21 +69522,21 @@
       "exactTier": false,
       "unknownPolicy": "inactive",
       "generation": "frame",
-      "supported": true,
-      "supportReason": null,
+      "supported": false,
+      "supportReason": "variant has no executable Rust producer, evaluator, and invalidation route",
       "dependencies": [
         "state"
       ],
-      "classification": "semantic-only",
+      "classification": "unsupported",
       "route": {
-        "cell": "semantic",
-        "rich": "semantic",
-        "reason": "The value changes terminal state or capability evaluation, not paint geometry."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_SEMANTIC_ONLY",
-        "reason": "The namespace affects state, routing, or selection rather than terminal paint.",
-        "remedy": "Bind the value to a supported state, capability, or route condition."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -69535,21 +69551,21 @@
       "exactTier": false,
       "unknownPolicy": "inactive",
       "generation": "frame",
-      "supported": true,
-      "supportReason": null,
+      "supported": false,
+      "supportReason": "variant has no executable Rust producer, evaluator, and invalidation route",
       "dependencies": [
         "state"
       ],
-      "classification": "semantic-only",
+      "classification": "unsupported",
       "route": {
-        "cell": "semantic",
-        "rich": "semantic",
-        "reason": "The value changes terminal state or capability evaluation, not paint geometry."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_SEMANTIC_ONLY",
-        "reason": "The namespace affects state, routing, or selection rather than terminal paint.",
-        "remedy": "Bind the value to a supported state, capability, or route condition."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -69557,16 +69573,18 @@
       "kind": "source",
       "token": "inverted-colors:",
       "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states",
-      "catalogPrefix": null,
+      "catalogPrefix": "inverted-colors",
       "property": null,
-      "dependency": null,
-      "requiredCapability": null,
-      "exactTier": null,
-      "unknownPolicy": null,
-      "generation": null,
+      "dependency": "state",
+      "requiredCapability": "none",
+      "exactTier": false,
+      "unknownPolicy": "inactive",
+      "generation": "frame",
       "supported": false,
-      "supportReason": "No matching StyleIR variant contract exists.",
-      "dependencies": [],
+      "supportReason": "no executable terminal selector or media-query route exists",
+      "dependencies": [
+        "state"
+      ],
       "classification": "unsupported",
       "route": {
         "cell": "diagnostic",
@@ -69584,16 +69602,18 @@
       "kind": "source",
       "token": "landscape:",
       "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states",
-      "catalogPrefix": null,
+      "catalogPrefix": "landscape",
       "property": null,
-      "dependency": null,
-      "requiredCapability": null,
-      "exactTier": null,
-      "unknownPolicy": null,
-      "generation": null,
+      "dependency": "state",
+      "requiredCapability": "none",
+      "exactTier": false,
+      "unknownPolicy": "inactive",
+      "generation": "frame",
       "supported": false,
-      "supportReason": "No matching StyleIR variant contract exists.",
-      "dependencies": [],
+      "supportReason": "no executable terminal selector or media-query route exists",
+      "dependencies": [
+        "state"
+      ],
       "classification": "unsupported",
       "route": {
         "cell": "diagnostic",
@@ -69618,21 +69638,21 @@
       "exactTier": false,
       "unknownPolicy": "inactive",
       "generation": "frame",
-      "supported": true,
-      "supportReason": null,
+      "supported": false,
+      "supportReason": "variant has no executable Rust producer, evaluator, and invalidation route",
       "dependencies": [
         "state"
       ],
-      "classification": "semantic-only",
+      "classification": "unsupported",
       "route": {
-        "cell": "semantic",
-        "rich": "semantic",
-        "reason": "The value changes terminal state or capability evaluation, not paint geometry."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_SEMANTIC_ONLY",
-        "reason": "The namespace affects state, routing, or selection rather than terminal paint.",
-        "remedy": "Bind the value to a supported state, capability, or route condition."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -69647,21 +69667,21 @@
       "exactTier": false,
       "unknownPolicy": "inactive",
       "generation": "frame",
-      "supported": true,
-      "supportReason": null,
+      "supported": false,
+      "supportReason": "variant has no executable Rust producer, evaluator, and invalidation route",
       "dependencies": [
         "state"
       ],
-      "classification": "semantic-only",
+      "classification": "unsupported",
       "route": {
-        "cell": "semantic",
-        "rich": "semantic",
-        "reason": "The value changes terminal state or capability evaluation, not paint geometry."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_SEMANTIC_ONLY",
-        "reason": "The namespace affects state, routing, or selection rather than terminal paint.",
-        "remedy": "Bind the value to a supported state, capability, or route condition."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -69705,21 +69725,21 @@
       "exactTier": false,
       "unknownPolicy": "inactive",
       "generation": "frame",
-      "supported": true,
-      "supportReason": null,
+      "supported": false,
+      "supportReason": "variant has no executable Rust producer, evaluator, and invalidation route",
       "dependencies": [
         "state"
       ],
-      "classification": "semantic-only",
+      "classification": "unsupported",
       "route": {
-        "cell": "semantic",
-        "rich": "semantic",
-        "reason": "The value changes terminal state or capability evaluation, not paint geometry."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_SEMANTIC_ONLY",
-        "reason": "The namespace affects state, routing, or selection rather than terminal paint.",
-        "remedy": "Bind the value to a supported state, capability, or route condition."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -69727,16 +69747,18 @@
       "kind": "source",
       "token": "marker:",
       "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states",
-      "catalogPrefix": null,
+      "catalogPrefix": "marker",
       "property": null,
-      "dependency": null,
-      "requiredCapability": null,
-      "exactTier": null,
-      "unknownPolicy": null,
-      "generation": null,
+      "dependency": "state",
+      "requiredCapability": "none",
+      "exactTier": false,
+      "unknownPolicy": "inactive",
+      "generation": "frame",
       "supported": false,
-      "supportReason": "No matching StyleIR variant contract exists.",
-      "dependencies": [],
+      "supportReason": "no executable terminal selector or media-query route exists",
+      "dependencies": [
+        "state"
+      ],
       "classification": "unsupported",
       "route": {
         "cell": "diagnostic",
@@ -69754,16 +69776,18 @@
       "kind": "source",
       "token": "max:",
       "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states",
-      "catalogPrefix": null,
+      "catalogPrefix": "max",
       "property": null,
-      "dependency": null,
-      "requiredCapability": null,
-      "exactTier": null,
-      "unknownPolicy": null,
-      "generation": null,
+      "dependency": "state",
+      "requiredCapability": "none",
+      "exactTier": false,
+      "unknownPolicy": "inactive",
+      "generation": "frame",
       "supported": false,
-      "supportReason": "No matching StyleIR variant contract exists.",
-      "dependencies": [],
+      "supportReason": "variant has no executable Rust producer, evaluator, and invalidation route",
+      "dependencies": [
+        "state"
+      ],
       "classification": "unsupported",
       "route": {
         "cell": "diagnostic",
@@ -69955,16 +69979,18 @@
       "kind": "source",
       "token": "min:",
       "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states",
-      "catalogPrefix": null,
+      "catalogPrefix": "min",
       "property": null,
-      "dependency": null,
-      "requiredCapability": null,
-      "exactTier": null,
-      "unknownPolicy": null,
-      "generation": null,
+      "dependency": "state",
+      "requiredCapability": "none",
+      "exactTier": false,
+      "unknownPolicy": "inactive",
+      "generation": "frame",
       "supported": false,
-      "supportReason": "No matching StyleIR variant contract exists.",
-      "dependencies": [],
+      "supportReason": "variant has no executable Rust producer, evaluator, and invalidation route",
+      "dependencies": [
+        "state"
+      ],
       "classification": "unsupported",
       "route": {
         "cell": "diagnostic",
@@ -70042,16 +70068,18 @@
       "kind": "source",
       "token": "noscript:",
       "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states",
-      "catalogPrefix": null,
+      "catalogPrefix": "noscript",
       "property": null,
-      "dependency": null,
-      "requiredCapability": null,
-      "exactTier": null,
-      "unknownPolicy": null,
-      "generation": null,
+      "dependency": "state",
+      "requiredCapability": "none",
+      "exactTier": false,
+      "unknownPolicy": "inactive",
+      "generation": "frame",
       "supported": false,
-      "supportReason": "No matching StyleIR variant contract exists.",
-      "dependencies": [],
+      "supportReason": "no executable terminal selector or media-query route exists",
+      "dependencies": [
+        "state"
+      ],
       "classification": "unsupported",
       "route": {
         "cell": "diagnostic",
@@ -70096,16 +70124,18 @@
       "kind": "source",
       "token": "nth:",
       "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states",
-      "catalogPrefix": null,
+      "catalogPrefix": "nth",
       "property": null,
-      "dependency": null,
-      "requiredCapability": null,
-      "exactTier": null,
-      "unknownPolicy": null,
-      "generation": null,
+      "dependency": "state",
+      "requiredCapability": "none",
+      "exactTier": false,
+      "unknownPolicy": "inactive",
+      "generation": "frame",
       "supported": false,
-      "supportReason": "No matching StyleIR variant contract exists.",
-      "dependencies": [],
+      "supportReason": "no executable terminal selector or media-query route exists",
+      "dependencies": [
+        "state"
+      ],
       "classification": "unsupported",
       "route": {
         "cell": "diagnostic",
@@ -70123,16 +70153,18 @@
       "kind": "source",
       "token": "nth-last:",
       "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states",
-      "catalogPrefix": null,
+      "catalogPrefix": "nth-last",
       "property": null,
-      "dependency": null,
-      "requiredCapability": null,
-      "exactTier": null,
-      "unknownPolicy": null,
-      "generation": null,
+      "dependency": "state",
+      "requiredCapability": "none",
+      "exactTier": false,
+      "unknownPolicy": "inactive",
+      "generation": "frame",
       "supported": false,
-      "supportReason": "No matching StyleIR variant contract exists.",
-      "dependencies": [],
+      "supportReason": "no executable terminal selector or media-query route exists",
+      "dependencies": [
+        "state"
+      ],
       "classification": "unsupported",
       "route": {
         "cell": "diagnostic",
@@ -70150,16 +70182,18 @@
       "kind": "source",
       "token": "nth-last-of-type:",
       "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states",
-      "catalogPrefix": null,
+      "catalogPrefix": "nth-last-of-type",
       "property": null,
-      "dependency": null,
-      "requiredCapability": null,
-      "exactTier": null,
-      "unknownPolicy": null,
-      "generation": null,
+      "dependency": "state",
+      "requiredCapability": "none",
+      "exactTier": false,
+      "unknownPolicy": "inactive",
+      "generation": "frame",
       "supported": false,
-      "supportReason": "No matching StyleIR variant contract exists.",
-      "dependencies": [],
+      "supportReason": "no executable terminal selector or media-query route exists",
+      "dependencies": [
+        "state"
+      ],
       "classification": "unsupported",
       "route": {
         "cell": "diagnostic",
@@ -70177,16 +70211,18 @@
       "kind": "source",
       "token": "nth-of-type:",
       "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states",
-      "catalogPrefix": null,
+      "catalogPrefix": "nth-of-type",
       "property": null,
-      "dependency": null,
-      "requiredCapability": null,
-      "exactTier": null,
-      "unknownPolicy": null,
-      "generation": null,
+      "dependency": "state",
+      "requiredCapability": "none",
+      "exactTier": false,
+      "unknownPolicy": "inactive",
+      "generation": "frame",
       "supported": false,
-      "supportReason": "No matching StyleIR variant contract exists.",
-      "dependencies": [],
+      "supportReason": "no executable terminal selector or media-query route exists",
+      "dependencies": [
+        "state"
+      ],
       "classification": "unsupported",
       "route": {
         "cell": "diagnostic",
@@ -70211,21 +70247,21 @@
       "exactTier": false,
       "unknownPolicy": "inactive",
       "generation": "frame",
-      "supported": true,
-      "supportReason": null,
+      "supported": false,
+      "supportReason": "variant has no executable Rust producer, evaluator, and invalidation route",
       "dependencies": [
         "state"
       ],
-      "classification": "semantic-only",
+      "classification": "unsupported",
       "route": {
-        "cell": "semantic",
-        "rich": "semantic",
-        "reason": "The value changes terminal state or capability evaluation, not paint geometry."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_SEMANTIC_ONLY",
-        "reason": "The namespace affects state, routing, or selection rather than terminal paint.",
-        "remedy": "Bind the value to a supported state, capability, or route condition."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -70240,21 +70276,21 @@
       "exactTier": false,
       "unknownPolicy": "inactive",
       "generation": "frame",
-      "supported": true,
-      "supportReason": null,
+      "supported": false,
+      "supportReason": "variant has no executable Rust producer, evaluator, and invalidation route",
       "dependencies": [
         "state"
       ],
-      "classification": "semantic-only",
+      "classification": "unsupported",
       "route": {
-        "cell": "semantic",
-        "rich": "semantic",
-        "reason": "The value changes terminal state or capability evaluation, not paint geometry."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_SEMANTIC_ONLY",
-        "reason": "The namespace affects state, routing, or selection rather than terminal paint.",
-        "remedy": "Bind the value to a supported state, capability, or route condition."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -70269,21 +70305,21 @@
       "exactTier": false,
       "unknownPolicy": "inactive",
       "generation": "frame",
-      "supported": true,
-      "supportReason": null,
+      "supported": false,
+      "supportReason": "variant has no executable Rust producer, evaluator, and invalidation route",
       "dependencies": [
         "state"
       ],
-      "classification": "semantic-only",
+      "classification": "unsupported",
       "route": {
-        "cell": "semantic",
-        "rich": "semantic",
-        "reason": "The value changes terminal state or capability evaluation, not paint geometry."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_SEMANTIC_ONLY",
-        "reason": "The namespace affects state, routing, or selection rather than terminal paint.",
-        "remedy": "Bind the value to a supported state, capability, or route condition."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -70298,21 +70334,21 @@
       "exactTier": false,
       "unknownPolicy": "inactive",
       "generation": "frame",
-      "supported": true,
-      "supportReason": null,
+      "supported": false,
+      "supportReason": "variant has no executable Rust producer, evaluator, and invalidation route",
       "dependencies": [
         "state"
       ],
-      "classification": "semantic-only",
+      "classification": "unsupported",
       "route": {
-        "cell": "semantic",
-        "rich": "semantic",
-        "reason": "The value changes terminal state or capability evaluation, not paint geometry."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_SEMANTIC_ONLY",
-        "reason": "The namespace affects state, routing, or selection rather than terminal paint.",
-        "remedy": "Bind the value to a supported state, capability, or route condition."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -70327,21 +70363,21 @@
       "exactTier": false,
       "unknownPolicy": "inactive",
       "generation": "frame",
-      "supported": true,
-      "supportReason": null,
+      "supported": false,
+      "supportReason": "variant has no executable Rust producer, evaluator, and invalidation route",
       "dependencies": [
         "state"
       ],
-      "classification": "semantic-only",
+      "classification": "unsupported",
       "route": {
-        "cell": "semantic",
-        "rich": "semantic",
-        "reason": "The value changes terminal state or capability evaluation, not paint geometry."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_SEMANTIC_ONLY",
-        "reason": "The namespace affects state, routing, or selection rather than terminal paint.",
-        "remedy": "Bind the value to a supported state, capability, or route condition."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -70349,16 +70385,18 @@
       "kind": "docs",
       "token": "orientation:",
       "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states",
-      "catalogPrefix": null,
+      "catalogPrefix": "orientation",
       "property": null,
-      "dependency": null,
-      "requiredCapability": null,
-      "exactTier": null,
-      "unknownPolicy": null,
-      "generation": null,
+      "dependency": "state",
+      "requiredCapability": "none",
+      "exactTier": false,
+      "unknownPolicy": "inactive",
+      "generation": "frame",
       "supported": false,
-      "supportReason": "No matching StyleIR variant contract exists.",
-      "dependencies": [],
+      "supportReason": "no executable terminal selector or media-query route exists",
+      "dependencies": [
+        "state"
+      ],
       "classification": "unsupported",
       "route": {
         "cell": "diagnostic",
@@ -70383,21 +70421,21 @@
       "exactTier": false,
       "unknownPolicy": "inactive",
       "generation": "frame",
-      "supported": true,
-      "supportReason": null,
+      "supported": false,
+      "supportReason": "variant has no executable Rust producer, evaluator, and invalidation route",
       "dependencies": [
         "state"
       ],
-      "classification": "semantic-only",
+      "classification": "unsupported",
       "route": {
-        "cell": "semantic",
-        "rich": "semantic",
-        "reason": "The value changes terminal state or capability evaluation, not paint geometry."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_SEMANTIC_ONLY",
-        "reason": "The namespace affects state, routing, or selection rather than terminal paint.",
-        "remedy": "Bind the value to a supported state, capability, or route condition."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -70412,22 +70450,22 @@
       "exactTier": false,
       "unknownPolicy": "inactive",
       "generation": "frame",
-      "supported": true,
-      "supportReason": null,
+      "supported": false,
+      "supportReason": "peer relationship requires a predicate",
       "dependencies": [
         "state",
         "sibling-relationship"
       ],
-      "classification": "semantic-only",
+      "classification": "unsupported",
       "route": {
-        "cell": "semantic",
-        "rich": "semantic",
-        "reason": "The value changes terminal state or capability evaluation, not paint geometry."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_SEMANTIC_ONLY",
-        "reason": "The namespace affects state, routing, or selection rather than terminal paint.",
-        "remedy": "Bind the value to a supported state, capability, or route condition."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -70469,21 +70507,21 @@
       "exactTier": false,
       "unknownPolicy": "inactive",
       "generation": "frame",
-      "supported": true,
-      "supportReason": null,
+      "supported": false,
+      "supportReason": "variant has no executable Rust producer, evaluator, and invalidation route",
       "dependencies": [
         "state"
       ],
-      "classification": "semantic-only",
+      "classification": "unsupported",
       "route": {
-        "cell": "semantic",
-        "rich": "semantic",
-        "reason": "The value changes terminal state or capability evaluation, not paint geometry."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_SEMANTIC_ONLY",
-        "reason": "The namespace affects state, routing, or selection rather than terminal paint.",
-        "remedy": "Bind the value to a supported state, capability, or route condition."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -70491,16 +70529,18 @@
       "kind": "source",
       "token": "pointer-coarse:",
       "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states",
-      "catalogPrefix": null,
+      "catalogPrefix": "pointer-coarse",
       "property": null,
-      "dependency": null,
-      "requiredCapability": null,
-      "exactTier": null,
-      "unknownPolicy": null,
-      "generation": null,
+      "dependency": "state",
+      "requiredCapability": "none",
+      "exactTier": false,
+      "unknownPolicy": "inactive",
+      "generation": "frame",
       "supported": false,
-      "supportReason": "No matching StyleIR variant contract exists.",
-      "dependencies": [],
+      "supportReason": "no executable terminal selector or media-query route exists",
+      "dependencies": [
+        "state"
+      ],
       "classification": "unsupported",
       "route": {
         "cell": "diagnostic",
@@ -70518,16 +70558,18 @@
       "kind": "source",
       "token": "pointer-fine:",
       "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states",
-      "catalogPrefix": null,
+      "catalogPrefix": "pointer-fine",
       "property": null,
-      "dependency": null,
-      "requiredCapability": null,
-      "exactTier": null,
-      "unknownPolicy": null,
-      "generation": null,
+      "dependency": "state",
+      "requiredCapability": "none",
+      "exactTier": false,
+      "unknownPolicy": "inactive",
+      "generation": "frame",
       "supported": false,
-      "supportReason": "No matching StyleIR variant contract exists.",
-      "dependencies": [],
+      "supportReason": "no executable terminal selector or media-query route exists",
+      "dependencies": [
+        "state"
+      ],
       "classification": "unsupported",
       "route": {
         "cell": "diagnostic",
@@ -70545,16 +70587,18 @@
       "kind": "source",
       "token": "pointer-none:",
       "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states",
-      "catalogPrefix": null,
+      "catalogPrefix": "pointer-none",
       "property": null,
-      "dependency": null,
-      "requiredCapability": null,
-      "exactTier": null,
-      "unknownPolicy": null,
-      "generation": null,
+      "dependency": "state",
+      "requiredCapability": "none",
+      "exactTier": false,
+      "unknownPolicy": "inactive",
+      "generation": "frame",
       "supported": false,
-      "supportReason": "No matching StyleIR variant contract exists.",
-      "dependencies": [],
+      "supportReason": "no executable terminal selector or media-query route exists",
+      "dependencies": [
+        "state"
+      ],
       "classification": "unsupported",
       "route": {
         "cell": "diagnostic",
@@ -70572,16 +70616,18 @@
       "kind": "source",
       "token": "portrait:",
       "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states",
-      "catalogPrefix": null,
+      "catalogPrefix": "portrait",
       "property": null,
-      "dependency": null,
-      "requiredCapability": null,
-      "exactTier": null,
-      "unknownPolicy": null,
-      "generation": null,
+      "dependency": "state",
+      "requiredCapability": "none",
+      "exactTier": false,
+      "unknownPolicy": "inactive",
+      "generation": "frame",
       "supported": false,
-      "supportReason": "No matching StyleIR variant contract exists.",
-      "dependencies": [],
+      "supportReason": "no executable terminal selector or media-query route exists",
+      "dependencies": [
+        "state"
+      ],
       "classification": "unsupported",
       "route": {
         "cell": "diagnostic",
@@ -70599,16 +70645,18 @@
       "kind": "docs",
       "token": "prefers-color-scheme:",
       "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states",
-      "catalogPrefix": null,
+      "catalogPrefix": "prefers-color-scheme",
       "property": null,
-      "dependency": null,
-      "requiredCapability": null,
-      "exactTier": null,
-      "unknownPolicy": null,
-      "generation": null,
+      "dependency": "state",
+      "requiredCapability": "none",
+      "exactTier": false,
+      "unknownPolicy": "inactive",
+      "generation": "frame",
       "supported": false,
-      "supportReason": "No matching StyleIR variant contract exists.",
-      "dependencies": [],
+      "supportReason": "no executable terminal selector or media-query route exists",
+      "dependencies": [
+        "state"
+      ],
       "classification": "unsupported",
       "route": {
         "cell": "diagnostic",
@@ -70626,16 +70674,18 @@
       "kind": "docs",
       "token": "prefers-contrast:",
       "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states",
-      "catalogPrefix": null,
+      "catalogPrefix": "prefers-contrast",
       "property": null,
-      "dependency": null,
-      "requiredCapability": null,
-      "exactTier": null,
-      "unknownPolicy": null,
-      "generation": null,
+      "dependency": "state",
+      "requiredCapability": "none",
+      "exactTier": false,
+      "unknownPolicy": "inactive",
+      "generation": "frame",
       "supported": false,
-      "supportReason": "No matching StyleIR variant contract exists.",
-      "dependencies": [],
+      "supportReason": "no executable terminal selector or media-query route exists",
+      "dependencies": [
+        "state"
+      ],
       "classification": "unsupported",
       "route": {
         "cell": "diagnostic",
@@ -70653,16 +70703,18 @@
       "kind": "docs",
       "token": "prefers-reduced-motion:",
       "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states",
-      "catalogPrefix": null,
+      "catalogPrefix": "prefers-reduced-motion",
       "property": null,
-      "dependency": null,
-      "requiredCapability": null,
-      "exactTier": null,
-      "unknownPolicy": null,
-      "generation": null,
+      "dependency": "state",
+      "requiredCapability": "none",
+      "exactTier": false,
+      "unknownPolicy": "inactive",
+      "generation": "frame",
       "supported": false,
-      "supportReason": "No matching StyleIR variant contract exists.",
-      "dependencies": [],
+      "supportReason": "no executable terminal selector or media-query route exists",
+      "dependencies": [
+        "state"
+      ],
       "classification": "unsupported",
       "route": {
         "cell": "diagnostic",
@@ -70680,16 +70732,18 @@
       "kind": "source",
       "token": "print:",
       "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states",
-      "catalogPrefix": null,
+      "catalogPrefix": "print",
       "property": null,
-      "dependency": null,
-      "requiredCapability": null,
-      "exactTier": null,
-      "unknownPolicy": null,
-      "generation": null,
+      "dependency": "state",
+      "requiredCapability": "none",
+      "exactTier": false,
+      "unknownPolicy": "inactive",
+      "generation": "frame",
       "supported": false,
-      "supportReason": "No matching StyleIR variant contract exists.",
-      "dependencies": [],
+      "supportReason": "no executable terminal selector or media-query route exists",
+      "dependencies": [
+        "state"
+      ],
       "classification": "unsupported",
       "route": {
         "cell": "diagnostic",
@@ -70714,21 +70768,21 @@
       "exactTier": false,
       "unknownPolicy": "inactive",
       "generation": "frame",
-      "supported": true,
-      "supportReason": null,
+      "supported": false,
+      "supportReason": "variant has no executable Rust producer, evaluator, and invalidation route",
       "dependencies": [
         "state"
       ],
-      "classification": "semantic-only",
+      "classification": "unsupported",
       "route": {
-        "cell": "semantic",
-        "rich": "semantic",
-        "reason": "The value changes terminal state or capability evaluation, not paint geometry."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_SEMANTIC_ONLY",
-        "reason": "The namespace affects state, routing, or selection rather than terminal paint.",
-        "remedy": "Bind the value to a supported state, capability, or route condition."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -70743,21 +70797,21 @@
       "exactTier": false,
       "unknownPolicy": "inactive",
       "generation": "frame",
-      "supported": true,
-      "supportReason": null,
+      "supported": false,
+      "supportReason": "variant has no executable Rust producer, evaluator, and invalidation route",
       "dependencies": [
         "state"
       ],
-      "classification": "semantic-only",
+      "classification": "unsupported",
       "route": {
-        "cell": "semantic",
-        "rich": "semantic",
-        "reason": "The value changes terminal state or capability evaluation, not paint geometry."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_SEMANTIC_ONLY",
-        "reason": "The namespace affects state, routing, or selection rather than terminal paint.",
-        "remedy": "Bind the value to a supported state, capability, or route condition."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -70772,21 +70826,21 @@
       "exactTier": false,
       "unknownPolicy": "inactive",
       "generation": "frame",
-      "supported": true,
-      "supportReason": null,
+      "supported": false,
+      "supportReason": "variant has no executable Rust producer, evaluator, and invalidation route",
       "dependencies": [
         "state"
       ],
-      "classification": "semantic-only",
+      "classification": "unsupported",
       "route": {
-        "cell": "semantic",
-        "rich": "semantic",
-        "reason": "The value changes terminal state or capability evaluation, not paint geometry."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_SEMANTIC_ONLY",
-        "reason": "The namespace affects state, routing, or selection rather than terminal paint.",
-        "remedy": "Bind the value to a supported state, capability, or route condition."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -70794,16 +70848,18 @@
       "kind": "docs",
       "token": "scripting:",
       "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states",
-      "catalogPrefix": null,
+      "catalogPrefix": "scripting",
       "property": null,
-      "dependency": null,
-      "requiredCapability": null,
-      "exactTier": null,
-      "unknownPolicy": null,
-      "generation": null,
+      "dependency": "state",
+      "requiredCapability": "none",
+      "exactTier": false,
+      "unknownPolicy": "inactive",
+      "generation": "frame",
       "supported": false,
-      "supportReason": "No matching StyleIR variant contract exists.",
-      "dependencies": [],
+      "supportReason": "no executable terminal selector or media-query route exists",
+      "dependencies": [
+        "state"
+      ],
       "classification": "unsupported",
       "route": {
         "cell": "diagnostic",
@@ -70821,16 +70877,18 @@
       "kind": "source",
       "token": "selection:",
       "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states",
-      "catalogPrefix": null,
+      "catalogPrefix": "selection",
       "property": null,
-      "dependency": null,
-      "requiredCapability": null,
-      "exactTier": null,
-      "unknownPolicy": null,
-      "generation": null,
+      "dependency": "state",
+      "requiredCapability": "none",
+      "exactTier": false,
+      "unknownPolicy": "inactive",
+      "generation": "frame",
       "supported": false,
-      "supportReason": "No matching StyleIR variant contract exists.",
-      "dependencies": [],
+      "supportReason": "no executable terminal selector or media-query route exists",
+      "dependencies": [
+        "state"
+      ],
       "classification": "unsupported",
       "route": {
         "cell": "diagnostic",
@@ -70877,16 +70935,18 @@
       "kind": "source",
       "token": "starting:",
       "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states",
-      "catalogPrefix": null,
+      "catalogPrefix": "starting",
       "property": null,
-      "dependency": null,
-      "requiredCapability": null,
-      "exactTier": null,
-      "unknownPolicy": null,
-      "generation": null,
+      "dependency": "state",
+      "requiredCapability": "none",
+      "exactTier": false,
+      "unknownPolicy": "inactive",
+      "generation": "frame",
       "supported": false,
-      "supportReason": "No matching StyleIR variant contract exists.",
-      "dependencies": [],
+      "supportReason": "no executable terminal selector or media-query route exists",
+      "dependencies": [
+        "state"
+      ],
       "classification": "unsupported",
       "route": {
         "cell": "diagnostic",
@@ -70904,16 +70964,18 @@
       "kind": "source",
       "token": "supports:",
       "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states",
-      "catalogPrefix": null,
+      "catalogPrefix": "supports",
       "property": null,
-      "dependency": null,
-      "requiredCapability": null,
-      "exactTier": null,
-      "unknownPolicy": null,
-      "generation": null,
+      "dependency": "state",
+      "requiredCapability": "none",
+      "exactTier": false,
+      "unknownPolicy": "inactive",
+      "generation": "frame",
       "supported": false,
-      "supportReason": "No matching StyleIR variant contract exists.",
-      "dependencies": [],
+      "supportReason": "variant has no executable Rust producer, evaluator, and invalidation route",
+      "dependencies": [
+        "state"
+      ],
       "classification": "unsupported",
       "route": {
         "cell": "diagnostic",
@@ -70938,21 +71000,21 @@
       "exactTier": false,
       "unknownPolicy": "inactive",
       "generation": "frame",
-      "supported": true,
-      "supportReason": null,
+      "supported": false,
+      "supportReason": "variant has no executable Rust producer, evaluator, and invalidation route",
       "dependencies": [
         "state"
       ],
-      "classification": "semantic-only",
+      "classification": "unsupported",
       "route": {
-        "cell": "semantic",
-        "rich": "semantic",
-        "reason": "The value changes terminal state or capability evaluation, not paint geometry."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_SEMANTIC_ONLY",
-        "reason": "The namespace affects state, routing, or selection rather than terminal paint.",
-        "remedy": "Bind the value to a supported state, capability, or route condition."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -70967,21 +71029,21 @@
       "exactTier": false,
       "unknownPolicy": "inactive",
       "generation": "frame",
-      "supported": true,
-      "supportReason": null,
+      "supported": false,
+      "supportReason": "variant has no executable Rust producer, evaluator, and invalidation route",
       "dependencies": [
         "state"
       ],
-      "classification": "semantic-only",
+      "classification": "unsupported",
       "route": {
-        "cell": "semantic",
-        "rich": "semantic",
-        "reason": "The value changes terminal state or capability evaluation, not paint geometry."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_SEMANTIC_ONLY",
-        "reason": "The namespace affects state, routing, or selection rather than terminal paint.",
-        "remedy": "Bind the value to a supported state, capability, or route condition."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -70996,21 +71058,21 @@
       "exactTier": false,
       "unknownPolicy": "inactive",
       "generation": "frame",
-      "supported": true,
-      "supportReason": null,
+      "supported": false,
+      "supportReason": "variant has no executable Rust producer, evaluator, and invalidation route",
       "dependencies": [
         "state"
       ],
-      "classification": "semantic-only",
+      "classification": "unsupported",
       "route": {
-        "cell": "semantic",
-        "rich": "semantic",
-        "reason": "The value changes terminal state or capability evaluation, not paint geometry."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_SEMANTIC_ONLY",
-        "reason": "The namespace affects state, routing, or selection rather than terminal paint.",
-        "remedy": "Bind the value to a supported state, capability, or route condition."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -71025,21 +71087,21 @@
       "exactTier": false,
       "unknownPolicy": "inactive",
       "generation": "frame",
-      "supported": true,
-      "supportReason": null,
+      "supported": false,
+      "supportReason": "variant has no executable Rust producer, evaluator, and invalidation route",
       "dependencies": [
         "state"
       ],
-      "classification": "semantic-only",
+      "classification": "unsupported",
       "route": {
-        "cell": "semantic",
-        "rich": "semantic",
-        "reason": "The value changes terminal state or capability evaluation, not paint geometry."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_SEMANTIC_ONLY",
-        "reason": "The namespace affects state, routing, or selection rather than terminal paint.",
-        "remedy": "Bind the value to a supported state, capability, or route condition."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -71054,21 +71116,21 @@
       "exactTier": false,
       "unknownPolicy": "inactive",
       "generation": "frame",
-      "supported": true,
-      "supportReason": null,
+      "supported": false,
+      "supportReason": "variant has no executable Rust producer, evaluator, and invalidation route",
       "dependencies": [
         "state"
       ],
-      "classification": "semantic-only",
+      "classification": "unsupported",
       "route": {
-        "cell": "semantic",
-        "rich": "semantic",
-        "reason": "The value changes terminal state or capability evaluation, not paint geometry."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_SEMANTIC_ONLY",
-        "reason": "The namespace affects state, routing, or selection rather than terminal paint.",
-        "remedy": "Bind the value to a supported state, capability, or route condition."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -71528,5 +71590,5 @@
       }
     }
   ],
-  "mappingDigest": "73fbf2ad100a2725d221f7d4c215eaa4d717627d1dc51284a19ecf92e3d4d046"
+  "mappingDigest": "398025252c73848f2b25caf3042b9a3601f577ee70736cd8168631cbed19bbec"
 }

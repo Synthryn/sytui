@@ -17,6 +17,7 @@ import {
 import {
   hasVariantValue,
   invalidVariant,
+  splitAttributePredicate,
   stateValueKey,
   variant,
 } from "./style-variant-primitives.ts";
@@ -176,6 +177,21 @@ export function styleVariantCascadeOrder(
   return 290;
 }
 
+/** Resolve a built-in breakpoint value for value-aware cascade ordering. */
+export function styleVariantCascadeValue(
+  parsed: ParsedStyleVariant,
+  context: StyleVariantContext,
+): number | null {
+  if (parsed.kind === "container")
+    return breakpointValue(parsed, {
+      ...DEFAULT_STYLE_CONTAINER_BREAKPOINTS,
+      ...context.containerBreakpoints,
+    });
+  return parsed.kind === "responsive"
+    ? breakpointValue(parsed, { ...DEFAULT_STYLE_BREAKPOINTS, ...context.breakpoints })
+    : null;
+}
+
 /** Split a token for alias expansion before semantic variant admission. */
 export function splitStyleUtilityToken(token: string): SplitStyleUtility {
   validateUtilityToken(token);
@@ -206,13 +222,14 @@ export function parseStyleVariant(
 }
 
 function parseSimpleVariant(prefix: string): ParsedStyleVariant | null {
+  if (isUnsupportedVariant(prefix)) return parseUnsupportedVariant(prefix);
   const kind = SIMPLE_VARIANT_KINDS.get(prefix);
   if (kind !== undefined) {
     const name = prefix === "reduced-motion" ? "motion-reduce" : prefix;
     return variant(prefix, kind, name, null);
   }
   if (PSEUDO_VARIANTS.has(prefix)) return variant(prefix, "pseudo", prefix, null);
-  return isStateVariant(prefix) ? variant(prefix, "state", prefix, null) : null;
+  return STATE_VARIANTS.has(prefix) ? variant(prefix, "state", prefix, null) : null;
 }
 
 function parseStructuredVariant(
@@ -307,28 +324,17 @@ function evaluateStyleVariantUnchecked(
         PSEUDO_VARIANT_REASONS[parsed.name] ?? "browser pseudo-element semantics are unavailable",
       );
     case "has":
-      if (context.has === undefined) return unsupported("has relationship evidence is unavailable");
-      if (parsed.value === "*") {
-        return hasAnyVariantValue(context.has)
-          ? active()
-          : inactive("has relationship is inactive");
-      }
-      return hasVariantValue(context.has, parsed.value ?? "*")
-        ? active()
-        : inactive("has relationship is inactive");
+      return unsupported(
+        parsed.value === "*"
+          ? "has relationship requires an executable selector predicate"
+          : "has relationship evidence is unavailable",
+      );
     case "aria":
-      return evaluateAttribute(parsed, context.aria, "aria", active, inactive, unsupported);
+      return unsupported("ARIA predicates are not wired to a Rust style runtime");
     case "data":
       return evaluateAttribute(parsed, context.data, "data", active, inactive, unsupported);
     case "supports":
-      if (parsed.value === "*") {
-        return unsupported("feature-support condition is required");
-      }
-      return parsed.value !== null && hasVariantValue(context.supports, parsed.value)
-        ? active()
-        : context.supports === undefined
-          ? unsupported("feature-support evidence is unavailable")
-          : inactive("feature condition is unsupported by the active profile");
+      return unsupported("feature-support predicates are not wired to a Rust style runtime");
     case "arbitrary":
       return unsupported("arbitrary selectors are not evaluated by the cell runtime");
   }
@@ -801,10 +807,6 @@ function breakpointValue(
     : null;
 }
 
-function hasAnyVariantValue(values: ReadonlySet<string> | readonly string[]): boolean {
-  return values[Symbol.iterator]().next().done !== true;
-}
-
 function evaluateRelationship(
   parsed: ParsedStyleVariant,
   relationship: StyleVariantRelationshipContext | undefined,
@@ -815,11 +817,19 @@ function evaluateRelationship(
   if (relationship === undefined) {
     return unsupported(`${parsed.kind} relationship evidence is unavailable`);
   }
-  if (parsed.value === "*") return active();
+  if (parsed.value === "*") {
+    return unsupported(`${parsed.kind} relationship requires an executable predicate`);
+  }
   if (parsed.value?.startsWith("aria:") === true || parsed.value?.startsWith("data:") === true) {
     const separator = parsed.value.indexOf(":");
     const attributeKind = parsed.value.slice(0, separator);
     const attribute = parsed.value.slice(separator + 1);
+    if (attributeKind === "aria") {
+      return unsupported("ARIA relationship predicates are not wired to a Rust style runtime");
+    }
+    if (!attribute.includes("=")) {
+      return unsupported(`${parsed.kind} data predicates require data-[key=value]`);
+    }
     const [name, expected] = splitAttributePredicate(attribute);
     const kind = attributeKind === "aria" ? "aria" : "data";
     const values = kind === "aria" ? relationship.aria : relationship.data;
@@ -833,10 +843,8 @@ function evaluateRelationship(
     const values = relationship.aria ?? relationship.data;
     return evaluateAttributeValue(values, attribute, expected, "data", active, inactive);
   }
-  if (relationship.selectors !== undefined && isSelectorPredicate(parsed.value)) {
-    return hasVariantValue(relationship.selectors, parsed.value ?? "")
-      ? active()
-      : inactive(`${parsed.kind} selector is inactive`);
+  if (parsed.value !== null && /^[.#:[>&]/u.test(parsed.value)) {
+    return unsupported(`${parsed.kind} selector predicates are not wired to a Rust style runtime`);
   }
   if (relationship.state === undefined) {
     return unsupported(`${parsed.kind} relationship state evidence is unavailable`);
@@ -847,10 +855,6 @@ function evaluateRelationship(
     : inactive(`${parsed.kind} state is inactive`);
 }
 
-function isSelectorPredicate(value: string | null): value is string {
-  return value !== null && /^[.#:[>&]/u.test(value);
-}
-
 function evaluateAttribute(
   parsed: ParsedStyleVariant,
   attributes: StyleVariantAttributes | undefined,
@@ -859,8 +863,11 @@ function evaluateAttribute(
   inactive: (reason: string) => StyleVariantEvaluation,
   unsupported: (reason: string) => StyleVariantEvaluation,
 ): StyleVariantEvaluation {
+  if (kind === "aria") return unsupported("ARIA predicates are not wired to a Rust style runtime");
   if (attributes === undefined) return unsupported(`${kind} attribute evidence is unavailable`);
-  if (parsed.value === "*") return active();
+  if (parsed.value === "*" || parsed.value === null || !parsed.value.includes("=")) {
+    return unsupported("data presence predicates require data-[key=value]");
+  }
   const [name, expected] = splitAttributePredicate(parsed.value ?? "");
   if (name === null) {
     return evaluateAttributeValue(attributes, parsed.value ?? "", null, kind, active, inactive);
@@ -879,21 +886,11 @@ function evaluateAttributeValue(
   if (attributes === undefined) return inactive("attribute is absent");
   const value = attributes[name];
   if (value === undefined) return inactive("attribute is absent");
-  if (expected === null) {
-    if (kind === "data") return active();
-    return value === true || value === "true" ? active() : inactive("attribute is false");
-  }
-  return String(value) === expected ? active() : inactive("attribute value does not match");
-}
-
-function splitAttributePredicate(value: string): [string | null, string | null] {
-  const equals = value.indexOf("=");
-  if (equals < 0) return [null, null];
-  const name = value.slice(0, equals);
-  const expected = value.slice(equals + 1);
-  return name.length > 0 && expected.length > 0 ? [name, expected] : [null, null];
-}
-
-function isStateVariant(prefix: string): boolean {
-  return STATE_VARIANTS.has(prefix);
+  return expected === null
+    ? kind === "data" || value === true || value === "true"
+      ? active()
+      : inactive("attribute is false")
+    : String(value) === expected
+      ? active()
+      : inactive("attribute value does not match");
 }

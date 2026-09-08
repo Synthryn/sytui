@@ -647,7 +647,7 @@ function compileUncached(input: StyleCompileInput): ContractResult<StyleCompilat
   }
   applyAuthorStyle(mutable, input.componentVariant, "component variant");
   const utilities = expandUtilities(input.utilities, theme);
-  for (const utility of orderStyleUtilities(utilities)) {
+  for (const utility of orderStyleUtilities(utilities, {}, variantContext)) {
     applyUtility(mutable, utility, state, capabilities, conditions, theme, variantContext);
   }
   applyAuthorStyle(mutable, input.style, "typed style");
