@@ -8,6 +8,10 @@ import {
 } from "./style-validation.ts";
 import { boundedOpacityPercent } from "./style-rich.ts";
 import { boundedUtilityNumber, MAX_ALIAS_DEPTH, utilityValue } from "./style-utility-values.ts";
+import {
+  parseTailwindColorUtilityValue,
+  tailwindColorToTerminalLiteral,
+} from "./tailwind-colors.ts";
 
 export function validatePaintUtility(utility: string, theme: ResolvedTheme): boolean {
   const opacity = utilityValue(utility, "opacity");
@@ -22,7 +26,11 @@ export function validatePaintUtility(utility: string, theme: ResolvedTheme): boo
   }
   const foreground = utilityValue(utility, "fg") ?? utilityValue(utility, "text");
   if (foreground !== undefined) {
-    validateThemeColorToken(theme, foreground);
+    if (ownsThemeColor(theme, foreground)) {
+      validateThemeColorToken(theme, foreground);
+    } else if (!validateTailwindColorUtility(utility, foreground)) {
+      validateThemeColorToken(theme, foreground);
+    }
     return true;
   }
   const background = utilityValue(utility, "bg");
@@ -38,7 +46,11 @@ export function validatePaintUtility(utility: string, theme: ResolvedTheme): boo
   return false;
 }
 
-export function applyPaintUtility(target: MutableStyle, utility: string): boolean {
+export function applyPaintUtility(
+  target: MutableStyle,
+  utility: string,
+  theme: ResolvedTheme,
+): boolean {
   const opacity = utilityValue(utility, "opacity");
   if (opacity !== undefined) {
     target.paint.opacity = boundedOpacityPercent(opacity);
@@ -51,7 +63,9 @@ export function applyPaintUtility(target: MutableStyle, utility: string): boolea
   }
   const foreground = utilityValue(utility, "fg") ?? utilityValue(utility, "text");
   if (foreground !== undefined) {
-    target.paint.foreground = foreground;
+    target.paint.foreground = ownsThemeColor(theme, foreground)
+      ? foreground
+      : (resolveTailwindColorUtility(utility, foreground) ?? foreground);
     return true;
   }
   const background = utilityValue(utility, "bg");
@@ -65,6 +79,38 @@ export function applyPaintUtility(target: MutableStyle, utility: string): boolea
     return true;
   }
   return false;
+}
+
+function ownsThemeColor(theme: ResolvedTheme, value: string): boolean {
+  return Object.hasOwn(theme.tokens, value) || Object.hasOwn(theme.tokenAliases, value);
+}
+
+function validateTailwindColorUtility(utility: string, value: string): boolean {
+  if (!utility.startsWith("text-")) return false;
+  const color = parseTailwindColorUtilityValue(value);
+  if (color === null) return false;
+  if (tailwindColorToTerminalLiteral(color) === null) {
+    unsupportedTailwindColor(utility, value);
+  }
+  return true;
+}
+
+function resolveTailwindColorUtility(utility: string, value: string): string | null {
+  if (!utility.startsWith("text-")) return null;
+  const color = parseTailwindColorUtilityValue(value);
+  if (color === null) return null;
+  const literal = tailwindColorToTerminalLiteral(color);
+  if (literal === null) unsupportedTailwindColor(utility, value);
+  return literal;
+}
+
+function unsupportedTailwindColor(utility: string, value: string): never {
+  throw new StyleInputError(
+    "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+    "a terminal-cell text color",
+    utility,
+    `replace the unsupported Tailwind color value ${value} with an opaque terminal color`,
+  );
 }
 
 function validateThemeColorToken(theme: ResolvedTheme, token: string): void {

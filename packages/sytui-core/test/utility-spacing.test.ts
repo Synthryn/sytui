@@ -146,9 +146,30 @@ describe("Tailwind spacing utility family", () => {
     expect(target.layout.gap).toBe(3);
   });
 
+  it("retains exact physical padding edges without collapsing them to one scalar", () => {
+    const target = createMutableStyle();
+    for (const [utility, edge] of [
+      ["pt-1", "paddingTop"],
+      ["pr-2", "paddingRight"],
+      ["pb-3", "paddingBottom"],
+      ["pl-4", "paddingLeft"],
+    ] as const) {
+      expect(applySpacingUtility(target, utility, resolvedDefaultTheme())).toBe(true);
+      expect(target.layout[edge]).toBe(Number(utility.slice(3)));
+    }
+    expect(applySpacingUtility(target, "px-7", resolvedDefaultTheme())).toBe(true);
+    expect(target.layout.paddingLeft).toBe(7);
+    expect(target.layout.paddingRight).toBe(7);
+    expect(target.layout.paddingTop).toBe(1);
+    expect(target.layout.paddingBottom).toBe(3);
+    expect(target.layout.padding).toBe(0);
+    expect(parseSpacingUtility("ps-5")).toMatchObject({ support: "unsupported" });
+    expect(parseSpacingUtility("pe-6")).toMatchObject({ support: "unsupported" });
+  });
+
   it("rejects recognized unsupported properties with the compiler error code", () => {
     const theme = resolvedDefaultTheme();
-    for (const token of ["m-4", "px-2", "divide-solid"]) {
+    for (const token of ["m-4", "divide-solid"]) {
       let cause: unknown;
       try {
         validateSpacingUtility(token, theme);

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { DEFAULT_THEME, resolveTheme, type ResolvedTheme } from "../src/style.ts";
+import { compileStyle, DEFAULT_THEME, resolveTheme, type ResolvedTheme } from "../src/style.ts";
 import { cellFallbackForPaint } from "../src/style-rich.ts";
 import { createMutableStyle } from "../src/style-utilities.ts";
 import { canonicalStyleFailureCode, StyleInputError } from "../src/style-validation.ts";
@@ -33,7 +33,7 @@ describe("effects utility family", () => {
     const target = createMutableStyle();
 
     expect(validateEffectsUtility("opacity-50", theme())).toBe(true);
-    expect(applyEffectsUtility(target, "opacity-50")).toBe(true);
+    expect(applyEffectsUtility(target, "opacity-50", theme())).toBe(true);
     expect(target.paint.opacity).toBe(0.5);
     expect(
       cellFallbackForPaint({
@@ -51,7 +51,7 @@ describe("effects utility family", () => {
   it("accepts bounded arbitrary opacity values and rejects oversized input", () => {
     const target = createMutableStyle();
     expect(validateEffectsUtility("opacity-[12.5%]", theme())).toBe(true);
-    applyEffectsUtility(target, "opacity-[12.5%]");
+    applyEffectsUtility(target, "opacity-[12.5%]", theme());
     expect(target.paint.opacity).toBe(0.125);
 
     expect(() =>
@@ -59,39 +59,55 @@ describe("effects utility family", () => {
     ).toThrow("SYTUI_BOUNDARY_LIMIT_EXCEEDED");
   });
 
-  it("maps canonical and arbitrary box shadows without corrupting the cell fallback", () => {
+  it("retains non-identity opacity in rich paint and exposes its cell fallback", () => {
+    expect(compileStyle({ utilities: "opacity-50" })).toMatchObject({
+      ok: true,
+      value: {
+        richPaint: {
+          opacity: 0.5,
+          cellFallback: { opacity: { kind: "preblend", value: 128 } },
+        },
+      },
+    });
+    expect(compileStyle({ utilities: "opacity-100" })).toMatchObject({
+      ok: true,
+      value: { richPaint: { opacity: 1, cellFallback: { opacity: { kind: "opaque" } } } },
+    });
+  });
+
+  it("rejects box shadows before they can fake a rich or cell success", () => {
     const target = createMutableStyle();
-    expect(validateEffectsUtility("shadow-md", theme())).toBe(true);
-    applyEffectsUtility(target, "shadow-md");
-    expect(target.paint.shadow).toMatchObject({
-      offset: { x: 0, y: 4 },
-      blurRadius: 6,
-      spread: 0,
-      color: "black",
-    });
+    for (const utility of [
+      "shadow-xs",
+      "shadow-md",
+      "shadow-outline",
+      "shadow-inner",
+      "shadow-none",
+      "shadow-[1px_2px_0px_red]",
+    ]) {
+      expect(() => validateEffectsUtility(utility, theme())).toThrow(
+        EFFECTS_UNSUPPORTED_PROPERTY_CODE,
+      );
+      expect(() => applyEffectsUtility(target, utility, theme())).toThrow(
+        EFFECTS_UNSUPPORTED_PROPERTY_CODE,
+      );
+      expect(target.paint.shadow).toBeNull();
+      expect(effectsUtilityDiagnostic(utility)).toMatchObject({
+        family: "box-shadow",
+        utility,
+      });
+    }
+  });
 
-    expect(validateEffectsUtility("shadow-[1px_2px_0px_red]", theme())).toBe(true);
-    applyEffectsUtility(target, "shadow-[1px_2px_0px_red]");
-    expect(target.paint.shadow).toMatchObject({
-      offset: { x: 1, y: 2 },
-      blurRadius: 0,
-      spread: 0,
-      color: "red",
+  it("keeps unsupported effect diagnostics at the compiler boundary", () => {
+    expect(compileStyle({ utilities: "shadow-md" })).toMatchObject({
+      ok: false,
+      error: { code: EFFECTS_UNSUPPORTED_PROPERTY_CODE },
     });
-    expect(
-      cellFallbackForPaint({
-        foreground: "default",
-        background: "default",
-        border: null,
-        radius: 0,
-        gradient: null,
-        shadow: target.paint.shadow,
-        opacity: 1,
-      }).shadow,
-    ).toEqual({ kind: "hard", offset: { x: 1, y: 2 }, color: "red" });
-
-    applyEffectsUtility(target, "shadow-none");
-    expect(target.paint.shadow).toBeNull();
+    expect(compileStyle({ utilities: "filter" })).toMatchObject({
+      ok: false,
+      error: { code: EFFECTS_UNSUPPORTED_PROPERTY_CODE },
+    });
   });
 
   it("recognizes browser-only blend, filter, and backdrop forms and reports them stably", () => {
@@ -124,7 +140,9 @@ describe("effects utility family", () => {
       expect(styleErrorCode(validationError)).toBe(EFFECTS_UNSUPPORTED_PROPERTY_CODE);
       expect(canonicalErrorCode(validationError)).toBe(EFFECTS_UNSUPPORTED_PROPERTY_CODE);
       const before = JSON.stringify(target.paint);
-      expect(() => applyEffectsUtility(target, utility)).toThrow(EFFECTS_UNSUPPORTED_PROPERTY_CODE);
+      expect(() => applyEffectsUtility(target, utility, theme())).toThrow(
+        EFFECTS_UNSUPPORTED_PROPERTY_CODE,
+      );
       expect(target.paint).toMatchObject(JSON.parse(before));
       const diagnostic = effectsUtilityDiagnostic(utility);
       expect(diagnostic).toMatchObject({

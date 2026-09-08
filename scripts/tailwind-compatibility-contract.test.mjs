@@ -19,7 +19,7 @@ function writeJson(path, value) {
 test("accepts the immutable offline Tailwind compatibility contract", () => {
   const contract = assertTailwindCompatibilityContract();
   assert.equal(contract.contractId, "sytui.tailwind.compatibility");
-  assert.equal(contract.revision, "0.3");
+  assert.equal(contract.revision, "0.4");
   assert.equal(contract.hashAlgorithm, "sha256");
   assert.equal(contract.compatibilityAxes.package, "exact-package-set");
   assert.equal(contract.migration.unknown, "fail-closed");

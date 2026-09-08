@@ -88,6 +88,49 @@ function sourceElement(renderIndex: number, renderFailure: Error): UIElement {
 }
 
 describe("component test renderer", () => {
+  it("replays cell width approximations with retained layout evidence", () => {
+    const renderer = testRender(
+      View({
+        className: "w-px",
+        id: 90n,
+        semantics: { name: "Approximate panel", role: "button" },
+      }),
+      { viewport: { columns: 20, rows: 4 } },
+    );
+
+    expect(renderer.output.styleLayoutApproximations.get("90")).toEqual([
+      { property: "width", requested: "1px", utility: "w-px", value: { kind: "cells", value: 1 } },
+    ]);
+    expect(
+      renderer.screen.getByRole("button", { name: "Approximate panel" }).node?.bounds,
+    ).toMatchObject({
+      width: 1,
+    });
+
+    const rerendered = renderer.rerender(
+      View({
+        className: "w-screen",
+        id: 90n,
+        semantics: { name: "Approximate panel", role: "button" },
+      }),
+    );
+    expect(rerendered.ok).toBe(true);
+    expect(renderer.output.styleLayoutApproximations.get("90")).toEqual([
+      {
+        property: "width",
+        requested: "100vw",
+        utility: "w-screen",
+        value: { kind: "percent", basisPoints: 10_000 },
+      },
+    ]);
+    expect(
+      renderer.screen.getByRole("button", { name: "Approximate panel" }).node?.bounds,
+    ).toMatchObject({
+      width: 20,
+    });
+    expect(renderer.dispose().ok).toBe(true);
+  });
+
   it("uses native reconciliation and geometry while retaining semantic projections", () => {
     const renderer = testRender(nativePanel("first", 7), {
       viewport: { columns: 20, rows: 4 },

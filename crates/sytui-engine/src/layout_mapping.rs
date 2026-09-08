@@ -17,7 +17,6 @@ use crate::unicode::{UnicodeClusterKind, default_unicode_profile, try_segment_ut
 pub(crate) const SYNTHETIC_LAYOUT_ROOT_ID: u64 = u64::MAX;
 
 const STYLE_DIRECTION: &str = "direction";
-const STYLE_DISPLAY: &str = "display";
 const STYLE_POSITION: &str = "position";
 const STYLE_INSET: &str = "inset";
 const STYLE_INSET_INLINE: &str = "inset-inline";
@@ -44,6 +43,12 @@ const STYLE_OVERFLOW_X: &str = "overflow-x";
 const STYLE_OVERFLOW_Y: &str = "overflow-y";
 const STYLE_SCROLLBAR_WIDTH: &str = "scrollbarWidth";
 const STYLE_PADDING: &str = "padding";
+const STYLE_PADDING_TOP: &str = "padding-top";
+const STYLE_PADDING_RIGHT: &str = "padding-right";
+const STYLE_PADDING_BOTTOM: &str = "padding-bottom";
+const STYLE_PADDING_LEFT: &str = "padding-left";
+const STYLE_PADDING_INLINE: &str = "padding-inline";
+const STYLE_PADDING_BLOCK: &str = "padding-block";
 const STYLE_WIDTH: &str = "width";
 const STYLE_MARGIN: &str = "margin";
 const STYLE_JUSTIFY: &str = "justify";
@@ -257,7 +262,6 @@ impl LayoutMapper {
         node: &mut LayoutNode,
         parent_axis: LayoutAxis,
     ) -> Result<(), LayoutMappingError> {
-        let mut block_display = false;
         let mut inset = None;
         let mut inset_inline = None;
         let mut inset_block = None;
@@ -270,7 +274,6 @@ impl LayoutMapper {
         let mut overflow_y = None;
         for (key, value) in styles {
             match key.as_str() {
-                STYLE_DISPLAY => block_display = parse_display(value)?,
                 STYLE_POSITION => node.position = parse_position(value)?,
                 STYLE_INSET => inset = Some(self.inset(value, key)?),
                 STYLE_INSET_INLINE | "insetInline" => {
@@ -325,6 +328,28 @@ impl LayoutMapper {
                     node.scrollbar_width = self.dimension(value, key)?;
                 }
                 STYLE_PADDING => node.padding = uniform_insets(self.dimension(value, key)?),
+                STYLE_PADDING_TOP | "paddingTop" => {
+                    node.padding.top = self.dimension(value, key)?;
+                }
+                STYLE_PADDING_RIGHT | "paddingRight" => {
+                    node.padding.right = self.dimension(value, key)?;
+                }
+                STYLE_PADDING_BOTTOM | "paddingBottom" => {
+                    node.padding.bottom = self.dimension(value, key)?;
+                }
+                STYLE_PADDING_LEFT | "paddingLeft" => {
+                    node.padding.left = self.dimension(value, key)?;
+                }
+                STYLE_PADDING_INLINE | "paddingInline" => {
+                    let value = self.dimension(value, key)?;
+                    node.padding.left = value;
+                    node.padding.right = value;
+                }
+                STYLE_PADDING_BLOCK | "paddingBlock" => {
+                    let value = self.dimension(value, key)?;
+                    node.padding.top = value;
+                    node.padding.bottom = value;
+                }
                 STYLE_WIDTH => {
                     node.width = self.length(value, key, parent_axis == LayoutAxis::Row)?;
                 }
@@ -392,13 +417,6 @@ impl LayoutMapper {
         }
         node.overflow_x = overflow_x;
         node.overflow_y = overflow_y;
-        if block_display {
-            node.direction = LayoutAxis::Column;
-            node.reverse = false;
-            node.wrap = false;
-            node.flex_wrap = false;
-            node.wrap_reverse = false;
-        }
         if let (Some(minimum), Some(maximum)) = (node.min_width, node.max_width) {
             if minimum > maximum {
                 return Err(LayoutMappingError::invalid(
@@ -677,17 +695,6 @@ fn parse_direction(value: &PropertyValue) -> Result<LayoutAxis, LayoutMappingErr
     }
 }
 
-fn parse_display(value: &PropertyValue) -> Result<bool, LayoutMappingError> {
-    match value {
-        PropertyValue::Text(value) if value.as_str() == "block" => Ok(true),
-        PropertyValue::Text(value) if value.as_str() == "flex" => Ok(false),
-        PropertyValue::Text(_) => Err(LayoutMappingError::invalid(
-            "display must be block or flex in the native flex subset",
-        )),
-        _ => Err(LayoutMappingError::invalid("display must be text")),
-    }
-}
-
 fn parse_position(value: &PropertyValue) -> Result<LayoutPosition, LayoutMappingError> {
     match value {
         PropertyValue::Text(value) => match value.as_str() {
@@ -868,9 +875,27 @@ mod tests {
     }
 
     #[test]
+    fn maps_padding_edges_without_collapsing_to_uniform_padding() {
+        let styles = BTreeMap::from([
+            (String::from(STYLE_PADDING), PropertyValue::Integer(1)),
+            (String::from("paddingTop"), PropertyValue::Integer(2)),
+            (String::from(STYLE_PADDING_RIGHT), PropertyValue::Integer(3)),
+            (String::from(STYLE_PADDING_BOTTOM), PropertyValue::Integer(4)),
+            (String::from(STYLE_PADDING_LEFT), PropertyValue::Integer(5)),
+        ]);
+        let mut node = LayoutNode::new(2);
+        mapper()
+            .map_styles_for_parent(&styles, &mut node, LayoutAxis::Row)
+            .expect("padding edge styles map");
+        assert_eq!(node.padding.top, 2);
+        assert_eq!(node.padding.right, 3);
+        assert_eq!(node.padding.bottom, 4);
+        assert_eq!(node.padding.left, 5);
+    }
+
+    #[test]
     fn maps_position_and_typed_inset_values() {
         let styles = BTreeMap::from([
-            (String::from(STYLE_DISPLAY), text("block")),
             (String::from(STYLE_DIRECTION), text("row")),
             (String::from(STYLE_POSITION), text("absolute")),
             (String::from(STYLE_INSET), text("percent:2500")),
@@ -884,11 +909,21 @@ mod tests {
             .map_styles_for_parent(&styles, &mut node, LayoutAxis::Row)
             .expect("positioning styles map");
         assert_eq!(node.position, LayoutPosition::Absolute);
-        assert_eq!(node.direction, LayoutAxis::Column);
+        assert_eq!(node.direction, LayoutAxis::Row);
         assert_eq!(node.inset.left, LayoutInset::Fixed(1));
         assert_eq!(node.inset.right, LayoutInset::Percent(3_000));
         assert_eq!(node.inset.top, LayoutInset::Percent(4_000));
         assert_eq!(node.inset.bottom, LayoutInset::Fixed(2));
+    }
+
+    #[test]
+    fn rejects_display_without_a_retained_layout_field() {
+        let styles = BTreeMap::from([(String::from("display"), text("block"))]);
+        let mut node = LayoutNode::new(2);
+        assert_eq!(
+            mapper().map_styles_for_parent(&styles, &mut node, LayoutAxis::Row).unwrap_err().kind,
+            LayoutMappingErrorKind::InvalidInput
+        );
     }
 
     #[test]

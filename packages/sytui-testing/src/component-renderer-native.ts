@@ -508,6 +508,7 @@ function semanticSource(
       inputSelections: new Map(),
       interaction: source.result,
       scene: source.scene,
+      styleLayoutApproximations: new Map(),
       styleEnvironment: source.result.styleEnvironment,
       syntheticNodeIds: new Set<string>(),
       targetIdentities: new Map<string, string>(),

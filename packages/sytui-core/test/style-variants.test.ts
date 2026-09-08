@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import inventory from "../../../spec/tailwind-compat.json" with { type: "json" };
+import mapping from "../../../spec/tailwind-terminal-mapping.json" with { type: "json" };
 
 import {
   composeStyleVariants,
@@ -28,6 +29,9 @@ const IMPLEMENTED_CANONICAL_VARIANT_NAMES = CANONICAL_VARIANT_NAMES.filter(
 const UNSUPPORTED_CANONICAL_VARIANT_NAMES = CANONICAL_VARIANT_NAMES.filter(
   (name) => name !== "@" && !isImplementedCanonicalVariant(name),
 );
+const MAPPED_UNSUPPORTED_CANONICAL_VARIANT_NAMES = mapping.variants
+  .filter((entry) => entry.name !== "" && entry.supported === false)
+  .map((entry) => entry.name);
 
 function isImplementedCanonicalVariant(name: string): boolean {
   if (IMPLEMENTED_STATE_VARIANTS.has(name)) return true;
@@ -284,7 +288,7 @@ describe("Tailwind-style variant composition", () => {
 
     expect(result).toMatchObject({
       ok: false,
-      error: { code: "SYTUI_STYLE_UNSUPPORTED_CAPABILITY" },
+      error: { code: "SYTUI_STYLE_UNSUPPORTED_PROPERTY" },
     });
     for (const token of [
       "data-state:bg-accent",
@@ -360,12 +364,76 @@ describe("Tailwind-style variant composition", () => {
     },
   );
 
-  it("rejects the source-only bare @ registration as an invalid condition", () => {
-    expect(
-      () => parseStyleUtilityToken("@:bg-accent"),
-      "bare @ must not become a condition",
-    ).toThrow("SYTUI_BOUNDARY_MALFORMED_VALUE");
+  it("normalizes the source-only bare @ registration to its mapped diagnostic", () => {
+    expect(parseStyleUtilityToken("@:bg-accent").variants[0]).toMatchObject({
+      kind: "unsupported",
+      name: "@",
+    });
+    expect(compileStyle({ utilities: "@:bg-accent" })).toMatchObject({
+      ok: false,
+      error: { code: "SYTUI_STYLE_UNSUPPORTED_PROPERTY" },
+    });
   });
+
+  it.each(["1:bg-accent", "11:bg-accent", "supports-[display:grid:bg-accent"])(
+    "keeps malformed noncanonical variant syntax invalid: %s",
+    (utilities) => {
+      expect(compileStyle({ utilities })).toMatchObject({
+        ok: false,
+        error: { code: "SYTUI_STYLE_INVALID_VARIANT" },
+      });
+    },
+  );
+
+  it.each([
+    ["display", "block"],
+    ["visibility", "visible"],
+    ["position", "absolute"],
+  ] as const)("validates %s prefixes before canonical body diagnostics", (_family, body) => {
+    expect(compileStyle({ utilities: `unknown:${body}` })).toMatchObject({
+      ok: false,
+      error: { code: "SYTUI_STYLE_INVALID_VARIANT" },
+    });
+    for (const prefix of ["*", "**"]) {
+      expect(compileStyle({ utilities: `${prefix}:${body}` }), `${prefix}:${body}`).toMatchObject({
+        ok: false,
+        error: { code: "SYTUI_STYLE_UNSUPPORTED_PROPERTY" },
+      });
+    }
+    expect(compileStyle({ utilities: body })).toMatchObject({
+      ok: false,
+      error: { code: "SYTUI_STYLE_UNSUPPORTED_PROPERTY" },
+    });
+  });
+
+  it.each(MAPPED_UNSUPPORTED_CANONICAL_VARIANT_NAMES)(
+    "normalizes mapped-unsupported canonical variant %s before evidence evaluation",
+    (name) => {
+      expect(
+        compileStyle({
+          utilities: `${name}:bg-accent`,
+          capabilities: { colorDepth: "truecolor", mouse: true, reducedMotion: false },
+          environment: {
+            colorScheme: "dark",
+            direction: "ltr",
+            viewportWidth: 2_000,
+            containerWidth: 2_000,
+            container: { width: 2_000, name: "main" },
+          },
+          state: {
+            hover: true,
+            aria: { checked: true },
+            data: { state: "expanded" },
+            group: { state: { hover: true } },
+            peer: { state: { checked: true } },
+          },
+        }),
+      ).toMatchObject({
+        ok: false,
+        error: { code: "SYTUI_STYLE_UNSUPPORTED_PROPERTY" },
+      });
+    },
+  );
 
   it.each(IMPLEMENTED_CANONICAL_VARIANT_NAMES)(
     "evaluates canonical supported variant %s with typed evidence",

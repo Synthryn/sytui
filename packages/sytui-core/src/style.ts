@@ -98,6 +98,12 @@ export type StyleUtilityLeaf<TokenName extends string = string> =
   | "grow"
   | `gap-${number}`
   | `p-${number}`
+  | `px-${number}`
+  | `py-${number}`
+  | `pt-${number}`
+  | `pr-${number}`
+  | `pb-${number}`
+  | `pl-${number}`
   | `w-${number}`
   | `h-${number}`
   | `min-w-${number}`
@@ -246,6 +252,10 @@ export interface StyleLayoutPatch {
   readonly height?: LengthValue;
   readonly gap?: number;
   readonly padding?: number;
+  readonly paddingTop?: number;
+  readonly paddingRight?: number;
+  readonly paddingBottom?: number;
+  readonly paddingLeft?: number;
   readonly overflow?: OverflowValue;
   readonly overflowX?: OverflowValue;
   readonly overflowY?: OverflowValue;
@@ -420,8 +430,21 @@ export interface ResolvedTheme {
 }
 
 export interface StyleLayoutIR extends LayoutStyle {
+  /** Physical cell insets retained beside the legacy uniform padding value. */
+  readonly paddingTop: number;
+  readonly paddingRight: number;
+  readonly paddingBottom: number;
+  readonly paddingLeft: number;
   readonly minWidth: number | null;
   readonly minHeight: number | null;
+}
+
+/** Explicit evidence for a layout value approximated from a non-cell unit. */
+export interface StyleLayoutApproximationEvidence {
+  readonly property: "width" | "height";
+  readonly utility: string;
+  readonly requested: string;
+  readonly value: LengthValue;
 }
 
 export interface StylePaintIR extends PaintStyle {
@@ -441,7 +464,7 @@ export interface StyleRichPaintIR extends StylePaintIR {
 export interface DeclaredStyleIR {
   readonly spec: Readonly<{
     readonly contractId: "DeclaredStyleIR";
-    readonly revision: "0.1";
+    readonly revision: "0.2";
   }>;
   readonly layout: StyleLayoutIR;
   readonly paint: StylePaintIR;
@@ -451,7 +474,12 @@ export interface DeclaredStyleIR {
 
 export type StyleIR = DeclaredStyleIR;
 
-export function toDeclaredStyle(style: StyleIR): DeclaredStyle {
+/** Public style projection with exact physical cell padding retained. */
+export type CompiledDeclaredStyle = Omit<DeclaredStyle, "layout"> & {
+  readonly layout: StyleLayoutIR;
+};
+
+export function toDeclaredStyle(style: StyleIR): CompiledDeclaredStyle {
   return Object.freeze({
     layout: Object.freeze({
       direction: style.layout.direction,
@@ -459,10 +487,16 @@ export function toDeclaredStyle(style: StyleIR): DeclaredStyle {
       height: cloneLength(style.layout.height),
       gap: style.layout.gap,
       padding: style.layout.padding,
+      paddingTop: style.layout.paddingTop,
+      paddingRight: style.layout.paddingRight,
+      paddingBottom: style.layout.paddingBottom,
+      paddingLeft: style.layout.paddingLeft,
       overflow: style.layout.overflow,
       overflowX: style.layout.overflowX,
       overflowY: style.layout.overflowY,
       scrollbarWidth: style.layout.scrollbarWidth,
+      minWidth: style.layout.minWidth,
+      minHeight: style.layout.minHeight,
     }),
     paint: Object.freeze({
       foreground: style.paint.foreground,
@@ -514,7 +548,9 @@ export interface StyleCompilation {
   readonly ir: DeclaredStyleIR;
   /** Renderer-only rich paint; `ir` remains exact DeclaredStyleIR 0.1. */
   readonly richPaint: StyleRichPaintIR;
-  readonly style: DeclaredStyle;
+  /** Retained evidence for cell approximations applied during compilation. */
+  readonly layoutApproximations: readonly StyleLayoutApproximationEvidence[];
+  readonly style: CompiledDeclaredStyle;
   readonly glyphs: Readonly<Record<string, string>>;
   readonly utilities: readonly string[];
   readonly appliedVariants: readonly string[];

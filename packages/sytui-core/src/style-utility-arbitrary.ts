@@ -13,6 +13,7 @@ import {
 import type { ResolvedTheme } from "./style.ts";
 import type { MutableStyle } from "./style-utilities.ts";
 import { StyleInputError, invalid, limit, validateColorReference } from "./style-validation.ts";
+import { parseTailwindColorUtilityValue } from "./tailwind-colors.ts";
 
 /** Keep arbitrary utility source small enough for a deterministic style cache key. */
 export const MAX_ARBITRARY_UTILITY_BYTES = 128;
@@ -50,6 +51,12 @@ export const ARBITRARY_STYLE_PROPERTIES = Object.freeze([
   "overflow-x",
   "overflow-y",
   "padding",
+  "padding-top",
+  "padding-right",
+  "padding-bottom",
+  "padding-left",
+  "padding-inline",
+  "padding-block",
   "pointer-events",
   "width",
 ] as const);
@@ -105,6 +112,12 @@ const VALUE_PREFIXES: readonly [string, string][] = [
   ["margin-left", "margin-left"],
   ["margin-inline", "margin-inline"],
   ["margin-block", "margin-block"],
+  ["padding-top", "padding-top"],
+  ["padding-right", "padding-right"],
+  ["padding-bottom", "padding-bottom"],
+  ["padding-left", "padding-left"],
+  ["padding-inline", "padding-inline"],
+  ["padding-block", "padding-block"],
   ["min-w", "min-width"],
   ["min-h", "min-height"],
   ["max-w", "max-width"],
@@ -174,6 +187,7 @@ export function applyArbitraryUtility(
   token: string,
   _theme?: ResolvedTheme,
 ): boolean {
+  if (parseTailwindTextColor(token) !== null) return false;
   const classification = classifyArbitraryUtility(token);
   if (classification === null) return false;
   if (classification.kind === "unsupported") {
@@ -186,12 +200,20 @@ export function applyArbitraryUtility(
 
 /** Validate one arbitrary utility before a state/variant predicate can skip it. */
 export function validateArbitraryUtility(token: string, _theme?: ResolvedTheme): boolean {
+  if (parseTailwindTextColor(token) !== null) return false;
   const classification = classifyArbitraryUtility(token);
   if (classification === null) return false;
   if (classification.kind === "unsupported") {
     throw unsupportedError(classification.diagnostic);
   }
   return true;
+}
+
+function parseTailwindTextColor(token: string) {
+  const body = splitStyleUtilityToken(token).utility;
+  return body.startsWith("text-")
+    ? parseTailwindColorUtilityValue(body.slice("text-".length))
+    : null;
 }
 
 /** Parse an arbitrary utility without applying or evaluating its value. */
@@ -333,6 +355,7 @@ function hintMatchesProperty(
     property === "min-height" ||
     property === "gap" ||
     property === "padding" ||
+    property.startsWith("padding-") ||
     property === "border-radius"
   ) {
     return hint === "length" || hint === "percentage" || hint === "size";
@@ -353,6 +376,12 @@ function propertyValueAccepted(property: ArbitraryStyleProperty, value: CssValue
     case "min-height":
     case "gap":
     case "padding":
+    case "padding-top":
+    case "padding-right":
+    case "padding-bottom":
+    case "padding-left":
+    case "padding-inline":
+    case "padding-block":
       return lengthValueAccepted(value, property);
     case "border-radius":
       return value.kind === "length" || value.kind === "percentage" || value.kind === "dimension";
@@ -371,7 +400,23 @@ function propertyValueAccepted(property: ArbitraryStyleProperty, value: CssValue
 
 function lengthValueAccepted(
   value: CssValue,
-  property: "width" | "height" | "min-width" | "min-height" | "gap" | "padding",
+  property:
+    | "width"
+    | "height"
+    | "min-width"
+    | "min-height"
+    | "gap"
+    | "padding"
+    | "padding-top"
+    | "padding-right"
+    | "padding-bottom"
+    | "padding-left"
+    | "padding-inline"
+    | "padding-block"
+    | "padding-inline-start"
+    | "padding-inline-end"
+    | "padding-block-start"
+    | "padding-block-end",
 ): boolean {
   return (
     value.kind === "length" ||
@@ -411,10 +456,10 @@ function applySupported(target: MutableStyle, parsed: ParsedArbitraryUtility): v
     else target.layout.minHeight = cells;
     return;
   }
-  if (property === "gap" || property === "padding") {
+  if (property === "gap" || property.startsWith("padding")) {
     const cells = cellLength(value, property);
     if (property === "gap") target.layout.gap = cells;
-    else target.layout.padding = cells;
+    else applyPaddingCells(target, property, cells);
     return;
   }
   if (property === "border-radius") {
@@ -449,6 +494,34 @@ function applySupported(target: MutableStyle, parsed: ParsedArbitraryUtility): v
   throw unsupportedError(unsupportedDiagnostic(parsed));
 }
 
+function applyPaddingCells(target: MutableStyle, property: string, cells: number): void {
+  if (property === "padding") {
+    target.layout.padding = cells;
+    target.layout.paddingTop =
+      target.layout.paddingRight =
+      target.layout.paddingBottom =
+      target.layout.paddingLeft =
+        cells;
+    return;
+  }
+  if (property === "padding-inline") {
+    target.layout.paddingLeft = target.layout.paddingRight = cells;
+    return;
+  }
+  if (property === "padding-block") {
+    target.layout.paddingTop = target.layout.paddingBottom = cells;
+    return;
+  }
+  const edge =
+    property === "padding-top"
+      ? "paddingTop"
+      : property === "padding-right"
+        ? "paddingRight"
+        : property === "padding-bottom"
+          ? "paddingBottom"
+          : "paddingLeft";
+  target.layout[edge] = cells;
+}
 function terminalColor(value: CssValue, raw: string, property: string): string {
   if (value.kind !== "color") {
     throw unsupportedPropertyError(
@@ -460,7 +533,6 @@ function terminalColor(value: CssValue, raw: string, property: string): string {
   validateColorReference(raw, `arbitrary ${property}`);
   return raw;
 }
-
 function styleLength(value: CssValue, property: string): LengthValue {
   if (value.kind === "keyword" && value.value === "auto") return Object.freeze({ kind: "auto" });
   if (value.kind === "percentage") {
@@ -483,7 +555,6 @@ function styleLength(value: CssValue, property: string): LengthValue {
     `CSS ${value.unit} units need a layout resolver`,
   );
 }
-
 function cellLength(value: CssValue, property: string): number {
   const length = styleLength(value, property);
   if (length.kind !== "cells") {
@@ -495,7 +566,6 @@ function cellLength(value: CssValue, property: string): number {
   }
   return length.value;
 }
-
 function opacityValue(value: CssValue, property: string): number {
   if (value.kind === "number") {
     if (!Number.isFinite(value.value) || value.value < 0 || value.value > 1) {
@@ -508,7 +578,6 @@ function opacityValue(value: CssValue, property: string): number {
   }
   throw unsupportedPropertyError(property, value.raw, "deferred opacity cannot be evaluated");
 }
-
 function overflowValue(value: CssValue, property: string): MutableStyle["layout"]["overflow"] {
   if (value.kind !== "keyword") {
     invalid(`a terminal ${property} value`, value.raw);
@@ -531,21 +600,18 @@ function percentBasisPoints(value: number): number {
   }
   return basisPoints;
 }
-
 function boundedCells(value: number, property: string): number {
   if (!Number.isSafeInteger(value) || value < 0 || value > 32_768) {
     invalid(`a bounded ${property} cell length`, String(value));
   }
   return value;
 }
-
 function boundedFraction(value: number, property: string): number {
   if (!Number.isSafeInteger(value) || value < 1 || value > 1_000_000) {
     invalid(`a bounded ${property} fraction`, String(value));
   }
   return value;
 }
-
 function unsupportedPropertyError(
   property: string,
   received: string,
@@ -558,7 +624,6 @@ function unsupportedPropertyError(
     "replace the arbitrary value with a retained terminal-cell value",
   );
 }
-
 function extractBracketOrVariable(
   raw: string,
   label: string,

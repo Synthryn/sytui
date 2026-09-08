@@ -6,6 +6,7 @@ import {
   resolveThemePaint,
   type ResolvedStyleEnvironment,
   type ResolvedTheme,
+  type CompiledDeclaredStyle,
   type StyleEnvironment,
   type StyleRichPaintIR,
   type StyleTheme,
@@ -556,10 +557,29 @@ export function nativeElementForHostIdentity(
   return draft.nativeElement;
 }
 
+/** Keep renderer-only padding edges out of the public scene contract. */
+export function sceneStyleFor(style: CompiledDeclaredStyle): DeclaredStyle {
+  return Object.freeze({
+    layout: Object.freeze({
+      direction: style.layout.direction,
+      width: style.layout.width,
+      height: style.layout.height,
+      gap: style.layout.gap,
+      padding: style.layout.padding,
+      overflow: style.layout.overflow,
+      overflowX: style.layout.overflowX,
+      overflowY: style.layout.overflowY,
+      scrollbarWidth: style.layout.scrollbarWidth,
+    }),
+    paint: style.paint,
+    interaction: style.interaction,
+  });
+}
+
 export function nativeElementForDraft(
   element: UIElement,
   props: PrimitiveProps,
-  style: DeclaredStyle,
+  style: CompiledDeclaredStyle,
   drafts: ReadonlyMap<string, SemanticNativeDraft>,
   hostIdentity: string,
   focused?: boolean,
@@ -753,7 +773,7 @@ function utf8Offset(value: string, offset: number): number {
   return byteOffset;
 }
 
-function styleForNative(style: DeclaredStyle, richPaint?: StyleRichPaintIR): UIPropValue {
+function styleForNative(style: CompiledDeclaredStyle, richPaint?: StyleRichPaintIR): UIPropValue {
   const paint = {
     foreground: style.paint.foreground,
     background: style.paint.background,
@@ -778,10 +798,16 @@ function styleForNative(style: DeclaredStyle, richPaint?: StyleRichPaintIR): UIP
       height: lengthForNative(style.layout.height),
       gap: style.layout.gap,
       padding: style.layout.padding,
+      paddingTop: style.layout.paddingTop,
+      paddingRight: style.layout.paddingRight,
+      paddingBottom: style.layout.paddingBottom,
+      paddingLeft: style.layout.paddingLeft,
       overflow: style.layout.overflow,
       overflowX: style.layout.overflowX,
       overflowY: style.layout.overflowY,
       scrollbarWidth: style.layout.scrollbarWidth,
+      ...(style.layout.minWidth === null ? {} : { minWidth: style.layout.minWidth }),
+      ...(style.layout.minHeight === null ? {} : { minHeight: style.layout.minHeight }),
     }),
     paint: Object.freeze(paint),
     interaction: Object.freeze({

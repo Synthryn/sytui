@@ -27,6 +27,12 @@ describe("arbitrary utility adapter", () => {
       "overflow-x",
       "overflow-y",
       "padding",
+      "padding-top",
+      "padding-right",
+      "padding-bottom",
+      "padding-left",
+      "padding-inline",
+      "padding-block",
       "pointer-events",
       "width",
     ]);

@@ -19,9 +19,11 @@ import type {
   StyleState,
   StyleVariant,
   StyleCompoundVariant,
+  StyleLayoutApproximationEvidence,
 } from "./style.ts";
 import {
   composeStyleVariants,
+  isMappedUnsupportedStyleVariant,
   parseStyleUtilityToken,
   splitStyleUtilityToken,
   styleVariantContext,
@@ -64,6 +66,7 @@ import { applySpacingUtility, validateSpacingUtility } from "./utility-spacing.t
 import { applyFlexGridUtility, validateFlexGridUtility } from "./utility-flex-grid.ts";
 import {
   applySizingUtility,
+  clearLayoutApproximation,
   resolveSizingUtility,
   type SizingResolution,
 } from "./style-utility-sizing.ts";
@@ -117,7 +120,7 @@ const UTILITY_FAMILIES: readonly UtilityFamily[] = [
 function validateSizingUtilityAdapter(utility: string, _theme: ResolvedTheme): boolean {
   const resolution = resolveSizingUtility(utility);
   if (resolution.kind === "unrecognized") return false;
-  if (resolution.kind !== "resolved") throw sizingFailure(resolution);
+  if (resolution.kind === "diagnostic") throw sizingFailure(resolution);
   return true;
 }
 
@@ -128,7 +131,7 @@ function applySizingUtilityAdapter(
 ): boolean {
   const resolution = resolveSizingUtility(utility);
   if (resolution.kind === "unrecognized") return false;
-  if (resolution.kind !== "resolved") throw sizingFailure(resolution);
+  if (resolution.kind === "diagnostic") throw sizingFailure(resolution);
   return applySizingUtility(target, utility);
 }
 
@@ -283,12 +286,17 @@ export interface MutableStyle {
     height: LengthValue;
     gap: number;
     padding: number;
+    paddingTop: number;
+    paddingRight: number;
+    paddingBottom: number;
+    paddingLeft: number;
     overflow: OverflowValue;
     overflowX: OverflowValue | undefined;
     overflowY: OverflowValue | undefined;
     scrollbarWidth: number;
     minWidth: number | null;
     minHeight: number | null;
+    layoutApproximations: StyleLayoutApproximationEvidence[];
   };
   readonly paint: {
     foreground: string;
@@ -318,12 +326,17 @@ export function createMutableStyle(): MutableStyle {
       height: Object.freeze({ kind: "auto" }),
       gap: 0,
       padding: 0,
+      paddingTop: 0,
+      paddingRight: 0,
+      paddingBottom: 0,
+      paddingLeft: 0,
       overflow: "visible",
       overflowX: undefined,
       overflowY: undefined,
       scrollbarWidth: 0,
       minWidth: null,
       minHeight: null,
+      layoutApproximations: [],
     },
     paint: {
       foreground: "default",
@@ -356,10 +369,16 @@ export function applyAuthorStyle(
   if (patch.layout !== undefined) {
     const layout = patch.layout;
     if (layout.direction !== undefined) target.layout.direction = layout.direction;
-    if (layout.width !== undefined) target.layout.width = cloneLength(layout.width);
-    if (layout.height !== undefined) target.layout.height = cloneLength(layout.height);
+    if (layout.width !== undefined) {
+      target.layout.width = cloneLength(layout.width);
+      clearLayoutApproximation(target, "width");
+    }
+    if (layout.height !== undefined) {
+      target.layout.height = cloneLength(layout.height);
+      clearLayoutApproximation(target, "height");
+    }
     if (layout.gap !== undefined) target.layout.gap = layout.gap;
-    if (layout.padding !== undefined) target.layout.padding = layout.padding;
+    applyLayoutPadding(target, layout);
     if (layout.overflow !== undefined) {
       target.layout.overflow = layout.overflow;
       target.layout.overflowX = undefined;
@@ -399,6 +418,23 @@ export function applyAuthorStyle(
     }
   }
   if (patch.glyphProfile !== undefined) target.glyphProfile = patch.glyphProfile;
+}
+
+function applyLayoutPadding(
+  target: MutableStyle,
+  layout: NonNullable<AuthorStyle["layout"]>,
+): void {
+  if (layout.padding !== undefined) {
+    target.layout.padding = layout.padding;
+    target.layout.paddingTop = layout.padding;
+    target.layout.paddingRight = layout.padding;
+    target.layout.paddingBottom = layout.padding;
+    target.layout.paddingLeft = layout.padding;
+  }
+  if (layout.paddingTop !== undefined) target.layout.paddingTop = layout.paddingTop;
+  if (layout.paddingRight !== undefined) target.layout.paddingRight = layout.paddingRight;
+  if (layout.paddingBottom !== undefined) target.layout.paddingBottom = layout.paddingBottom;
+  if (layout.paddingLeft !== undefined) target.layout.paddingLeft = layout.paddingLeft;
 }
 
 export function applyVariants(
@@ -450,10 +486,7 @@ export function resolveRecipe(
 
 /** Validate every grouped source before it enters the compiler cache key. */
 export function validateUtilitySources(
-  input: Pick<
-    StyleCompileInput,
-    "className" | "classUtilities" | "utilities" | "utilityGroups"
-  >,
+  input: Pick<StyleCompileInput, "className" | "classUtilities" | "utilities" | "utilityGroups">,
 ): void {
   const groups =
     input.utilityGroups ??
@@ -571,21 +604,29 @@ export function applyUtility(
   // Keep direct callers on the same bounded boundary as canonical expansion.
   validateUtilityToken(token);
   const parsed = parseStyleUtilityToken(token);
-  validateUtility(parsed.utility, theme);
   const composition = composeStyleVariants(
     parsed,
     variantContext ?? styleVariantContext(state, capabilities, {}, conditions),
   );
   if (composition.status === "unsupported") {
     const evaluation = composition.evaluations.at(-1);
+    const mappedUnsupported = isMappedUnsupportedStyleVariant(evaluation?.variant);
     throw new StyleInputError(
-      "SYTUI_REQUIRED_FEATURE_UNAVAILABLE",
-      "a runtime-supported style variant",
+      mappedUnsupported ? "SYTUI_STYLE_UNSUPPORTED_PROPERTY" : "SYTUI_REQUIRED_FEATURE_UNAVAILABLE",
+      mappedUnsupported
+        ? "a terminal-supported style variant"
+        : "a runtime-supported style variant",
       `${evaluation?.variant.raw ?? token}: ${evaluation?.reason ?? "unsupported"}`,
-      "remove the unsupported variant or provide its runtime evidence",
+      mappedUnsupported
+        ? "replace the unsupported variant with a terminal-supported variant"
+        : "remove the unsupported variant or provide its runtime evidence",
     );
   }
-  if (composition.status === "inactive") return;
+  if (composition.status === "inactive") {
+    validateUtility(parsed.utility, theme);
+    return;
+  }
+  validateUtility(parsed.utility, theme);
   const utility = parsed.utility;
   for (const family of UTILITY_FAMILIES) {
     if (family.apply(target, utility, theme)) return;
@@ -635,6 +676,10 @@ export function finalizeStyle(
     height: cloneLength(mutable.layout.height),
     gap: mutable.layout.gap,
     padding: mutable.layout.padding,
+    paddingTop: mutable.layout.paddingTop,
+    paddingRight: mutable.layout.paddingRight,
+    paddingBottom: mutable.layout.paddingBottom,
+    paddingLeft: mutable.layout.paddingLeft,
     overflow: mutable.layout.overflow,
     overflowX: mutable.layout.overflowX ?? mutable.layout.overflow,
     overflowY: mutable.layout.overflowY ?? mutable.layout.overflow,
@@ -651,7 +696,7 @@ export function finalizeStyle(
   });
   const richPaint = richPaintForStyle(scalarPaint, mutable.paint, theme, capabilities, environment);
   const ir = Object.freeze({
-    spec: Object.freeze({ contractId: "DeclaredStyleIR" as const, revision: "0.1" as const }),
+    spec: Object.freeze({ contractId: "DeclaredStyleIR" as const, revision: "0.2" as const }),
     layout,
     paint: scalarPaint,
     interaction,
@@ -664,10 +709,16 @@ export function finalizeStyle(
       height: layout.height,
       gap: layout.gap,
       padding: layout.padding,
+      paddingTop: layout.paddingTop,
+      paddingRight: layout.paddingRight,
+      paddingBottom: layout.paddingBottom,
+      paddingLeft: layout.paddingLeft,
       overflow: layout.overflow,
       overflowX: layout.overflowX,
       overflowY: layout.overflowY,
       scrollbarWidth: layout.scrollbarWidth,
+      minWidth: layout.minWidth,
+      minHeight: layout.minHeight,
     }),
     paint: Object.freeze({
       foreground,
@@ -687,6 +738,11 @@ export function finalizeStyle(
   return Object.freeze({
     ir,
     richPaint,
+    layoutApproximations: Object.freeze(
+      mutable.layout.layoutApproximations.map((evidence) =>
+        Object.freeze({ ...evidence, value: cloneLength(evidence.value) }),
+      ),
+    ),
     style,
     glyphs,
     utilities: Object.freeze([...utilities]),

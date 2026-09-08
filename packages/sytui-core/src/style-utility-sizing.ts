@@ -1,7 +1,7 @@
 import type { LengthValue } from "@sytui/spec";
 
 import type { MutableStyle } from "./style-utilities.ts";
-import { cloneLength, validateLength, validateUtilityToken } from "./style-validation.ts";
+import { cloneLength, invalid, validateLength, validateUtilityToken } from "./style-validation.ts";
 
 /** Length properties understood by the sizing utility family. */
 export type SizingProperty =
@@ -206,17 +206,39 @@ export function applySizingUtility(
 ): boolean {
   const result = resolveSizingUtility(utility, theme);
   if (result.kind === "unrecognized") return false;
-  if (result.kind !== "resolved") {
+  if (result.kind === "diagnostic") {
     throw new SizingUtilityError(
       result.diagnostic ?? unsupportedDiagnostic(result.utility, "width", "unsupported sizing"),
     );
   }
 
+  if (result.kind === "approximated") {
+    const { approximation, diagnostic, property } = result;
+    if (approximation === undefined || diagnostic === undefined || property === undefined) {
+      invalid("a complete sizing approximation result", "incomplete result");
+    }
+    if (property === "width") target.layout.width = cloneLength(approximation);
+    else if (property === "height") target.layout.height = cloneLength(approximation);
+    else throw new SizingUtilityError(diagnostic);
+    clearLayoutApproximation(target, property);
+    target.layout.layoutApproximations.push(
+      Object.freeze({
+        property,
+        requested: diagnostic.requested,
+        utility: result.utility,
+        value: cloneLength(approximation),
+      }),
+    );
+    return true;
+  }
+
   for (const declaration of result.declarations) {
     if (declaration.property === "width") {
       target.layout.width = cloneLength(declaration.value);
+      clearLayoutApproximation(target, "width");
     } else if (declaration.property === "height") {
       target.layout.height = cloneLength(declaration.value);
+      clearLayoutApproximation(target, "height");
     } else if (declaration.property === "min-width") {
       if (declaration.value.kind !== "cells") {
         throw new SizingUtilityError(
@@ -238,6 +260,14 @@ export function applySizingUtility(
     }
   }
   return true;
+}
+
+export function clearLayoutApproximation(target: MutableStyle, property: "width" | "height"): void {
+  for (let index = target.layout.layoutApproximations.length - 1; index >= 0; index -= 1) {
+    if (target.layout.layoutApproximations[index]?.property === property) {
+      target.layout.layoutApproximations.splice(index, 1);
+    }
+  }
 }
 
 export class SizingUtilityError extends Error {

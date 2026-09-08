@@ -7,7 +7,6 @@ import {
   validateContractValue,
   type ActionBinding,
   type ContractResult,
-  type DeclaredStyle,
   type PrimitiveProps,
   type SceneNode,
   type SceneSnapshot,
@@ -19,9 +18,11 @@ import {
   createStyleCompiler,
   type StyleCompiler,
   type StyleEnvironment,
+  type StyleLayoutApproximationEvidence,
   type StyleState,
   type StyleStateSnapshot,
   type StyleTheme,
+  type CompiledDeclaredStyle,
 } from "@sytui/core";
 
 import type { InputSelection } from "./input-selection.ts";
@@ -35,7 +36,11 @@ import {
   type UIPropValue,
   type RenderContext,
 } from "./types.ts";
-import { nativeElementForDraft, nativeElementForHostIdentity } from "./semantic-native.ts";
+import {
+  nativeElementForDraft,
+  nativeElementForHostIdentity,
+  sceneStyleFor,
+} from "./semantic-native.ts";
 import { inputNodeIdsFor } from "./semantic-inputs.ts";
 import {
   arrayValue,
@@ -80,6 +85,11 @@ export interface SemanticProjection {
   readonly targetIdentities: ReadonlyMap<string, string>;
   /** Synthetic surface roots have no retained host identity by design. */
   readonly syntheticNodeIds: ReadonlySet<string>;
+  /** Node IDs with explicit non-cell layout approximation evidence. */
+  readonly styleLayoutApproximations: ReadonlyMap<
+    string,
+    readonly StyleLayoutApproximationEvidence[]
+  >;
 }
 
 interface NodeDraft {
@@ -107,19 +117,26 @@ interface ProjectionState {
   readonly styleState: StyleStateSnapshot | undefined;
   readonly targetIdentities: Map<string, string>;
   readonly syntheticNodeIds: Set<string>;
+  readonly styleLayoutApproximations: Map<string, readonly StyleLayoutApproximationEvidence[]>;
 }
 
 type RichPaint = NonNullable<ReturnType<typeof compileUIStyleCompilation>>["richPaint"];
-type DeclaredStyleResolution = readonly [DeclaredStyle, RichPaint | undefined];
+type DeclaredStyleResolution = readonly [
+  CompiledDeclaredStyle,
+  RichPaint | undefined,
+  readonly StyleLayoutApproximationEvidence[],
+];
 
-const DEFAULT_STYLE: DeclaredStyle = Object.freeze({
+const DEFAULT_STYLE: CompiledDeclaredStyle = Object.freeze({
   layout: Object.freeze({
     direction: "column",
     width: Object.freeze({ kind: "auto" }),
     height: Object.freeze({ kind: "auto" }),
     ...Object.freeze({ gap: 0, padding: 0 }),
+    ...Object.freeze({ paddingTop: 0, paddingRight: 0, paddingBottom: 0, paddingLeft: 0 }),
     overflow: "visible",
     ...Object.freeze({ overflowX: "visible", overflowY: "visible", scrollbarWidth: 0 }),
+    ...Object.freeze({ minWidth: null, minHeight: null }),
   }),
   paint: Object.freeze({
     foreground: "default",
@@ -166,6 +183,7 @@ export function lowerSemanticTreeWithMetadata(
       styleState: options.styleState,
       targetIdentities: new Map<string, string>(),
       syntheticNodeIds: new Set<string>(),
+      styleLayoutApproximations: new Map(),
     };
     const rootElement = resolveViewportElement(element, state.renderContext);
     const rootId = walkElement(rootElement, "0", state);
@@ -221,6 +239,7 @@ export function lowerSemanticTreeWithMetadata(
         inputNodeIds: inputNodeIdsFor(state.drafts),
         nativeRoot: nativeElementForHostIdentity("root", state.draftsByHostIdentity),
         scene,
+        styleLayoutApproximations: state.styleLayoutApproximations,
         syntheticNodeIds: state.syntheticNodeIds,
         targetIdentities: state.targetIdentities,
       }),
@@ -282,7 +301,7 @@ function walkElement(
       kind: primitiveKind(element),
       children: Object.freeze([]),
       props,
-      style: DEFAULT_STYLE,
+      style: sceneStyleFor(DEFAULT_STYLE),
       semantics,
       bindings: actionBindings(element, id, state),
       ...(anchorId === undefined ? {} : { anchorId }),
@@ -333,8 +352,10 @@ function walkElement(
   draft.node = Object.freeze({
     ...draft.node,
     children: Object.freeze(children),
-    style: resolvedStyle[0],
+    style: sceneStyleFor(resolvedStyle[0]),
   });
+  if (resolvedStyle[2].length === 0) state.styleLayoutApproximations.delete(id);
+  else state.styleLayoutApproximations.set(id, resolvedStyle[2]);
   draft.nativeElement = nativeElementForDraft(
     element,
     props,
@@ -367,7 +388,7 @@ function addSyntheticRoot(state: ProjectionState, seed: string): string {
       kind: "View",
       children: Object.freeze([]),
       props: Object.freeze({ kind: "view", label: null }),
-      style: DEFAULT_STYLE,
+      style: sceneStyleFor(DEFAULT_STYLE),
       semantics: null,
       bindings: Object.freeze([]),
       portalTarget: null,
@@ -394,7 +415,7 @@ function addPortalRoot(
       kind: "View",
       children: Object.freeze([...portalIds]),
       props: Object.freeze({ kind: "view", label: null }),
-      style: DEFAULT_STYLE,
+      style: sceneStyleFor(DEFAULT_STYLE),
       semantics: null,
       bindings: Object.freeze([]),
       portalTarget: null,
@@ -588,14 +609,14 @@ function declaredStyle(
     selected: semanticSelected ?? committed?.selected ?? false,
   });
   const resolved = hasStatefulStyle(styleState) ? compile(styleState) : baseline;
-  if (resolved === undefined) return [DEFAULT_STYLE, undefined];
+  if (resolved === undefined) return [DEFAULT_STYLE, undefined, Object.freeze([])];
   const style = styleState.disabled
     ? Object.freeze({
         ...resolved.style,
         interaction: Object.freeze({ ...resolved.style.interaction, disabled: true }),
       })
     : resolved.style;
-  return [style, resolved.richPaint];
+  return [style, resolved.richPaint, resolved.layoutApproximations];
 }
 
 const hasStatefulStyle = (state: StyleState): boolean =>
@@ -632,7 +653,6 @@ function semanticInput(element: UIElement): SemanticInput | null {
     sensitive: booleanValue(source.sensitive) ?? false,
   });
 }
-
 function semanticState(
   source: Readonly<Record<string, UIPropValue>> | null,
   policy: ReturnType<typeof semanticRoleSemantics>,
@@ -842,20 +862,12 @@ function layerValue(value: UIPropValue | undefined): "chrome" | "modal" | "popov
   return value === "chrome" || value === "modal" || value === "system" ? value : "popover";
 }
 
-function semanticRole(value: string | null): SemanticInput["role"] | null {
-  return value === null
-    ? null
-    : (SEMANTIC_ROLE_VALUES.find((candidate) => candidate === value) ?? null);
-}
-
-function triState(value: UIPropValue | undefined): boolean | null {
-  return typeof value === "boolean" ? value : null;
-}
-
-function liveValue(
+const semanticRole = (value: string | null): SemanticInput["role"] | null =>
+  value === null ? null : (SEMANTIC_ROLE_VALUES.find((candidate) => candidate === value) ?? null);
+const triState = (value: UIPropValue | undefined): boolean | null =>
+  typeof value === "boolean" ? value : null;
+const liveValue = (
   value: UIPropValue | undefined,
   fallback: "assertive" | "off" | "polite" = "off",
-): "assertive" | "off" | "polite" {
-  if (value === "assertive" || value === "polite" || value === "off") return value;
-  return fallback;
-}
+): "assertive" | "off" | "polite" =>
+  value === "assertive" || value === "polite" || value === "off" ? value : fallback;

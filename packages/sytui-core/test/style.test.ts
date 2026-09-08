@@ -32,6 +32,40 @@ function resultCode(result: ReturnType<typeof compileStyle>): string {
 }
 
 describe("SyTUI StyleIR and utility compiler", () => {
+  it.each([
+    ["w-px", { kind: "cells", value: 1 }],
+    ["w-screen", { kind: "percent", basisPoints: 10_000 }],
+  ] as const)(
+    "retains a layout approximation for %s without rejecting compilation",
+    (utility, width) => {
+      const compilation = requireCompilation(compileStyle({ className: utility }));
+
+      expect(compilation.ir.layout.width).toEqual(width);
+      expect(compilation.layoutApproximations).toEqual([
+        {
+          property: "width",
+          requested: utility === "w-px" ? "1px" : "100vw",
+          utility,
+          value: width,
+        },
+      ]);
+      expect(compilation.richPaint).toBeDefined();
+    },
+  );
+
+  it("does not retain approximation evidence for exact cell identity cases", () => {
+    const compilation = requireCompilation(compileStyle({ className: "w-20" }));
+    expect(compilation.ir.layout.width).toEqual({ kind: "cells", value: 20 });
+    expect(compilation.layoutApproximations).toEqual([]);
+  });
+
+  it("validates unsupported width utilities before variant evaluation", () => {
+    const rejected = compileStyle({ utilities: "hover:max-w-20", state: { hover: false } });
+    expect(rejected.ok).toBe(false);
+    if (rejected.ok) return;
+    expect(rejected.error.code).toBe("SYTUI_STYLE_UNSUPPORTED_PROPERTY");
+  });
+
   it("exposes a typed utility vocabulary while retaining bounded runtime checks", () => {
     const utilities: readonly StyleUtility<"accent" | "surface" | "brand", "card">[] = [
       "col",
@@ -98,13 +132,17 @@ describe("SyTUI StyleIR and utility compiler", () => {
 
     expect(JSON.stringify(compilation.ir)).toBe(
       JSON.stringify({
-        spec: { contractId: "DeclaredStyleIR", revision: "0.1" },
+        spec: { contractId: "DeclaredStyleIR", revision: "0.2" },
         layout: {
           direction: "row",
           width: { kind: "cells", value: 4 },
           height: { kind: "cells", value: 3 },
           gap: 2,
           padding: 1,
+          paddingTop: 1,
+          paddingRight: 1,
+          paddingBottom: 1,
+          paddingLeft: 1,
           overflow: "clip",
           overflowX: "clip",
           overflowY: "clip",
@@ -123,6 +161,24 @@ describe("SyTUI StyleIR and utility compiler", () => {
         glyphProfile: "unicode",
       }),
     );
+  });
+
+  it("keeps exact axis padding identical across cell and rich profiles", () => {
+    const input = { utilities: "p-1 px-2 pt-4", environment: { colorScheme: "dark" as const } };
+    const cell = requireCompilation(
+      compileStyle({ ...input, capabilities: { colorDepth: "ansi256", mouse: false, reducedMotion: false } }),
+    );
+    const rich = requireCompilation(
+      compileStyle({ ...input, capabilities: { colorDepth: "truecolor", mouse: true, reducedMotion: false } }),
+    );
+    expect(rich.ir.layout).toMatchObject({
+      padding: 1,
+      paddingTop: 4,
+      paddingRight: 2,
+      paddingBottom: 1,
+      paddingLeft: 2,
+    });
+    expect(cell.ir.layout).toEqual(rich.ir.layout);
   });
 
   it("retains hidden overflow and explicit visible axis overrides", () => {
@@ -487,7 +543,7 @@ describe("SyTUI StyleIR and utility compiler", () => {
       error: { code: "SYTUI_STYLE_INVALID_VARIANT" },
     });
     expect(malformedNamedVariants.map(resultCode)).toEqual([
-      "SYTUI_STYLE_INVALID_VARIANT",
+      "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
       "SYTUI_STYLE_INVALID_VARIANT",
       "SYTUI_STYLE_UNKNOWN_UTILITY",
       "SYTUI_THEME_UNRESOLVED",
@@ -954,7 +1010,7 @@ describe("SyTUI StyleIR and utility compiler", () => {
       }),
     );
 
-    expect(compilation.ir.spec).toEqual({ contractId: "DeclaredStyleIR", revision: "0.1" });
+    expect(compilation.ir.spec).toEqual({ contractId: "DeclaredStyleIR", revision: "0.2" });
     expect(compilation.ir.paint).toEqual({
       foreground: "default",
       background: "default",

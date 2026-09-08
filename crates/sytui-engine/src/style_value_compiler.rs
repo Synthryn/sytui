@@ -626,7 +626,6 @@ impl<'a> StyleValueCompiler<'a> {
         stack: &mut Vec<String>,
         declarations: &mut Vec<CompiledStyleDeclaration>,
     ) -> Result<(), StyleValueCompileError> {
-        self.validate_variants(token)?;
         let body = token.unescaped_body();
         if let Some(extensions) = self.extensions {
             if let Some(resolved) = extensions
@@ -699,6 +698,41 @@ impl<'a> StyleValueCompiler<'a> {
                 return Ok(());
             }
         }
+        self.validate_variants(token)?;
+        if let Some(property) = unsupported_utility_property(&body) {
+            return Err(compile_error(
+                StyleValueCompileErrorKind::UnsupportedProperty,
+                token.body_span(),
+                None,
+                property,
+                "utility has no retained terminal-cell semantics",
+            ));
+        }
+        if body.starts_with('[') && body.ends_with(']') {
+            if let Some((property, value)) = split_property_pair(&body[1..body.len() - 1]) {
+                if property == "visibility" {
+                    return Err(compile_error(
+                        StyleValueCompileErrorKind::UnsupportedProperty,
+                        token.body_span(),
+                        None,
+                        property,
+                        "visibility has no retained terminal-cell semantics",
+                    ));
+                }
+                if let Some(entry) =
+                    self.catalog.get_by_name(crate::STYLE_CORE_NAMESPACE, property).cloned()
+                {
+                    let entry = self.entry(token, entry.id())?.clone();
+                    let value = self.parse_value(&entry, value, token.body_span())?;
+                    declarations.push(CompiledStyleDeclaration {
+                        property: entry.id(),
+                        value,
+                        provenance: token.provenance(),
+                    });
+                    return Ok(());
+                }
+            }
+        }
         let spec = utility_spec(self.catalog, &body).ok_or_else(|| {
             let (kind, detail) = if body.starts_with('[') && body.ends_with(']') {
                 (
@@ -714,6 +748,7 @@ impl<'a> StyleValueCompiler<'a> {
             compile_error(kind, token.body_span(), None, &body, detail)
         })?;
         let entry = self.entry(token, spec.property)?.clone();
+        self.validate_variants(token)?;
         let value = self.parse_value(&entry, &spec.value, token.body_span())?;
         declarations.push(CompiledStyleDeclaration {
             property: entry.id(),
@@ -761,11 +796,25 @@ impl<'a> StyleValueCompiler<'a> {
     fn validate_variants(&self, token: &UtilityToken) -> Result<(), StyleValueCompileError> {
         for prefix in token.prefixes() {
             let name = prefix.unescaped();
-            let supported = self.catalog.variant_contracts().iter().any(|contract| {
-                contract.is_supported()
-                    && (contract.prefix() == name
-                        || variant_matches_pattern(contract.prefix(), &name))
-            });
+            let contracts = self.catalog.variant_contracts();
+            let contract =
+                contracts.iter().find(|contract| contract.prefix() == name).or_else(|| {
+                    contracts
+                        .iter()
+                        .find(|contract| variant_matches_pattern(contract.prefix(), &name))
+                });
+            if let Some(contract) = contract.filter(|contract| !contract.is_supported()) {
+                return Err(compile_error(
+                    StyleValueCompileErrorKind::UnsupportedProperty,
+                    prefix.span(),
+                    None,
+                    &name,
+                    contract
+                        .support_reason()
+                        .unwrap_or("style variant has no supported terminal route"),
+                ));
+            }
+            let supported = contract.is_some_and(|contract| contract.is_supported());
             let unsupported_container = name.strip_prefix('@').is_some_and(|condition| {
                 condition == "container"
                     || condition.starts_with("container-")
@@ -1249,6 +1298,16 @@ fn split_property_pair(value: &str) -> Option<(&str, &str)> {
         }
     }
     None
+}
+
+fn unsupported_utility_property(body: &str) -> Option<&'static str> {
+    match body {
+        "block" | "hidden" | "inline" | "inline-block" | "inline-flex" | "inline-grid" | "flex"
+        | "grid" | "flow-root" => Some("display"),
+        "visible" | "invisible" | "sr-only" | "not-sr-only" => Some("visibility"),
+        "static" | "relative" | "absolute" | "fixed" | "sticky" => Some("position"),
+        _ => None,
+    }
 }
 
 fn variant_matches_pattern(pattern: &str, value: &str) -> bool {

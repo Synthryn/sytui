@@ -2,6 +2,7 @@ import {
   type SceneRenderInteraction,
   type StyleStateSnapshot,
   type StyleEnvironment,
+  type StyleLayoutApproximationEvidence,
   type StyleTheme,
   type UnicodeProfileId,
 } from "@sytui/core";
@@ -53,6 +54,10 @@ export interface ComponentSemanticRender {
   readonly themeProfileHash: string | undefined;
   readonly theme: StyleTheme | undefined;
   readonly styleEnvironment: StyleEnvironment | undefined;
+  readonly styleLayoutApproximations: ReadonlyMap<
+    string,
+    readonly StyleLayoutApproximationEvidence[]
+  >;
 }
 
 export interface PreparedComponentRender {
@@ -102,6 +107,7 @@ export function prepareComponentRender(
     interaction,
     scene: projected.value.scene,
     styleEnvironment: request.styleEnvironment,
+    styleLayoutApproximations: projected.value.styleLayoutApproximations,
     syntheticNodeIds: projected.value.syntheticNodeIds,
     targetIdentities: projected.value.targetIdentities,
     theme: request.theme,

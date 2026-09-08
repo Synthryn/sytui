@@ -253,6 +253,12 @@ export function validateAuthorStyle(style: AuthorStyle, label: string): void {
     const layout = style.layout;
     if (layout.gap !== undefined) validateBound(layout.gap, `${label} gap`);
     if (layout.padding !== undefined) validateBound(layout.padding, `${label} padding`);
+    if (layout.paddingTop !== undefined) validateBound(layout.paddingTop, `${label} paddingTop`);
+    if (layout.paddingRight !== undefined)
+      validateBound(layout.paddingRight, `${label} paddingRight`);
+    if (layout.paddingBottom !== undefined)
+      validateBound(layout.paddingBottom, `${label} paddingBottom`);
+    if (layout.paddingLeft !== undefined) validateBound(layout.paddingLeft, `${label} paddingLeft`);
     if (layout.minWidth !== undefined) validateBound(layout.minWidth, `${label} minWidth`);
     if (layout.minHeight !== undefined) validateBound(layout.minHeight, `${label} minHeight`);
     if (layout.width !== undefined) validateLength(layout.width, `${label} width`);

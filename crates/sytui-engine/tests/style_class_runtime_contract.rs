@@ -154,3 +154,20 @@ fn valid_but_unrepresentable_class_declarations_are_rejected_atomically() {
     assert!(result.is_err(), "accepted unrepresentable class {source:?}");
     assert!(engine.node(root).is_err(), "partial class state published for {source:?}");
 }
+
+#[test]
+fn discarded_border_geometry_classes_are_rejected_atomically() {
+    for source in ["border-2", "divide-x-2", "ring-2", "rounded-t-xl"] {
+        let root = handle(1);
+        let mut engine = Engine::new();
+        let result = engine.apply_batch(&batch(
+            1,
+            vec![
+                Mutation::CreateRoot { handle: root },
+                Mutation::SetStyleClasses { handle: root, source: text(source) },
+            ],
+        ));
+        assert!(result.is_err(), "discarded class unexpectedly applied: {source:?}");
+        assert!(engine.node(root).is_err(), "partial state published for {source:?}");
+    }
+}

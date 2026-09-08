@@ -26,6 +26,14 @@ const STYLE_WIDTH: &str = "width";
 const STYLE_HEIGHT: &str = "height";
 const STYLE_GAP: &str = "gap";
 const STYLE_PADDING: &str = "padding";
+const STYLE_PADDING_TOP: &str = "paddingTop";
+const STYLE_PADDING_RIGHT: &str = "paddingRight";
+const STYLE_PADDING_BOTTOM: &str = "paddingBottom";
+const STYLE_PADDING_LEFT: &str = "paddingLeft";
+const STYLE_PADDING_TOP_CLASS: &str = "padding-top";
+const STYLE_PADDING_RIGHT_CLASS: &str = "padding-right";
+const STYLE_PADDING_BOTTOM_CLASS: &str = "padding-bottom";
+const STYLE_PADDING_LEFT_CLASS: &str = "padding-left";
 const STYLE_OVERFLOW: &str = "overflow";
 const STYLE_RADIUS: &str = "radius";
 const STYLE_OPACITY: &str = "opacity";
@@ -849,10 +857,10 @@ fn computed_style(
         style_length(node, STYLE_HEIGHT)?,
         style_u32(node, STYLE_GAP)?,
         LayoutInsets {
-            top: style_u32(node, STYLE_PADDING)?,
-            right: style_u32(node, STYLE_PADDING)?,
-            bottom: style_u32(node, STYLE_PADDING)?,
-            left: style_u32(node, STYLE_PADDING)?,
+            top: style_padding_edge(node, STYLE_PADDING_TOP_CLASS, STYLE_PADDING_TOP)?,
+            right: style_padding_edge(node, STYLE_PADDING_RIGHT_CLASS, STYLE_PADDING_RIGHT)?,
+            bottom: style_padding_edge(node, STYLE_PADDING_BOTTOM_CLASS, STYLE_PADDING_BOTTOM)?,
+            left: style_padding_edge(node, STYLE_PADDING_LEFT_CLASS, STYLE_PADDING_LEFT)?,
         },
     )
     .map_err(style_error)?;
@@ -1008,6 +1016,31 @@ fn style_u32(node: &crate::node::RetainedNode, key: &str) -> Result<u32, FramePi
     }
 }
 
+fn style_padding_edge(
+    node: &crate::node::RetainedNode,
+    class_key: &str,
+    native_key: &str,
+) -> Result<u32, FramePipelineError> {
+    let value = node
+        .inline_styles
+        .get(native_key)
+        .or_else(|| node.inline_styles.get(class_key))
+        .or_else(|| node.inline_styles.get(STYLE_PADDING))
+        .or_else(|| node.class_styles.get(class_key))
+        .or_else(|| node.class_styles.get(native_key))
+        .or_else(|| node.class_styles.get(STYLE_PADDING))
+        .or_else(|| node.styles.get(native_key))
+        .or_else(|| node.styles.get(class_key))
+        .or_else(|| node.styles.get(STYLE_PADDING));
+    match value {
+        None => Ok(0),
+        Some(PropertyValue::Integer(value)) => {
+            u32::try_from(*value).map_err(|_| invalid_style(class_key, "a non-negative integer"))
+        }
+        Some(_) => Err(invalid_style(class_key, "a non-negative integer")),
+    }
+}
+
 fn style_color(
     node: &crate::node::RetainedNode,
     key: &str,
@@ -1063,6 +1096,35 @@ fn parse_color(value: &str) -> Option<PaintColor> {
         _ => return parse_hex_color(&value),
     };
     Some(PaintColor::rgb(color.0, color.1, color.2))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::node::NodeKind;
+    use sytui_protocol::{HostHandle, NodeGeneration, NodeId, SessionId};
+
+    #[test]
+    fn rich_style_uses_kebab_class_padding_and_inline_native_precedence() {
+        let session = SessionId::new(1).expect("session");
+        let id = NodeId::new(1).expect("node");
+        let generation = NodeGeneration::new(1).expect("generation");
+        let mut node = crate::node::RetainedNode::new(
+            HostHandle::new(session, id, generation),
+            NodeKind::View,
+            None,
+        );
+        node.class_styles.insert(STYLE_PADDING_TOP_CLASS.to_owned(), PropertyValue::Integer(2));
+        node.class_styles.insert(STYLE_PADDING_RIGHT_CLASS.to_owned(), PropertyValue::Integer(3));
+        node.class_styles.insert(STYLE_PADDING_BOTTOM_CLASS.to_owned(), PropertyValue::Integer(4));
+        node.class_styles.insert(STYLE_PADDING_LEFT_CLASS.to_owned(), PropertyValue::Integer(5));
+        node.inline_styles.insert(STYLE_PADDING_TOP.to_owned(), PropertyValue::Integer(7));
+        node.styles.extend(node.class_styles.clone());
+        node.styles.extend(node.inline_styles.clone());
+
+        let style = computed_style(&node, &crate::LayoutPlacement::default()).expect("rich style");
+        assert_eq!(style.layout().padding(), LayoutInsets { top: 7, right: 3, bottom: 4, left: 5 });
+    }
 }
 
 fn ansi256_rgb(index: u8) -> (u8, u8, u8) {

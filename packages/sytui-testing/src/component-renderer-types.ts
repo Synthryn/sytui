@@ -20,6 +20,7 @@ import type {
   SceneRenderInteraction,
   StyleStateSnapshot,
   StyleEnvironment,
+  StyleLayoutApproximationEvidence,
   StyleTheme,
   UnicodeProfileId,
 } from "@sytui/core";
@@ -97,6 +98,11 @@ export interface ComponentTestOutput {
   readonly rendered: NativeComponentRenderEvidence;
   /** Native commit and geometry evidence used for this public projection. */
   readonly native: ComponentTestNativeOutput;
+  /** Retained evidence for any non-cell layout approximation applied to a node. */
+  readonly styleLayoutApproximations: ReadonlyMap<
+    string,
+    readonly StyleLayoutApproximationEvidence[]
+  >;
 }
 
 /** Native visual evidence retained for diagnostics and compatibility queries. */

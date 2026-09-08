@@ -54,6 +54,13 @@ describe("border utility family", () => {
     }
   });
 
+  it("fails closed for geometry that has no retained paint fields", () => {
+    for (const utility of ["border-2", "divide-x-2", "ring-1", "rounded-t-xl"]) {
+      const error = captureStyleError(() => validateBorderUtility(utility, DEFAULT_THEME));
+      expect(canonicalStyleFailureCode(error)).toBe("SYTUI_STYLE_UNSUPPORTED_PROPERTY");
+    }
+  });
+
   it("does not mutate on unsupported or unknown paths", () => {
     const state = createBorderUtilityState();
     applyBorderUtility(state, "border-accent");

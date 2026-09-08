@@ -29,6 +29,16 @@ fn inventory_sample(pattern: &str) -> String {
     pattern.to_owned()
 }
 
+fn variant_sample(pattern: &str) -> String {
+    pattern
+        .replace("<attribute>", "checked")
+        .replace("<condition>", "compact")
+        .replace("<container-condition>", "sm")
+        .replace("<key>", "state")
+        .replace("<selector>", r"\[.item\]")
+        .replace("<value>", "open")
+}
+
 #[test]
 fn static_namespaces_compile_to_catalog_typed_values() {
     let direction = compile_style_utility(catalog(), &token("row")).expect("direction");
@@ -144,6 +154,35 @@ fn variants_use_catalog_admission_for_data_viewport_and_rejected_conditions() {
 }
 
 #[test]
+fn mapped_unsupported_variants_use_the_stable_property_diagnostic() {
+    for contract in catalog().variant_contracts().iter().filter(|contract| !contract.is_supported())
+    {
+        let source = format!("{}:bg-red", variant_sample(contract.prefix()));
+        let error = match compile_style_utility(catalog(), &token(&source)) {
+            Ok(_) => panic!("mapped unsupported variant unexpectedly compiled: {source}"),
+            Err(error) => error,
+        };
+        assert_eq!(
+            error.kind(),
+            StyleValueCompileErrorKind::UnsupportedProperty,
+            "{}",
+            contract.prefix()
+        );
+        assert_eq!(error.code(), "SYTUI_STYLE_UNSUPPORTED_PROPERTY", "{source}");
+    }
+}
+
+#[test]
+fn noncanonical_variant_syntax_remains_invalid() {
+    for source in ["1:bg-red", "11:bg-red", "@container:bg-red", "unknown:bg-red"] {
+        let error = compile_style_utility(catalog(), &token(source))
+            .expect_err("noncanonical variant must remain invalid");
+        assert_eq!(error.kind(), StyleValueCompileErrorKind::InvalidVariant, "{source}");
+        assert_eq!(error.code(), "SYTUI_STYLE_INVALID_VARIANT", "{source}");
+    }
+}
+
+#[test]
 fn custom_property_names_share_one_bounded_var_grammar() {
     let direct = compile_style_utility(catalog(), &token("w-(--panel-width)"))
         .expect("direct custom property");
@@ -210,4 +249,35 @@ fn context_only_and_unsupported_properties_fail_closed() {
     assert_eq!(unsupported.kind(), StyleValueCompileErrorKind::UnsupportedProperty);
 
     let _ = CompiledStyleValue::Static(StyleValue::Boolean(true));
+}
+
+#[test]
+fn unsupported_visibility_and_display_fail_before_variant_evaluation() {
+    for source in [
+        "md:block",
+        "md:visible",
+        "md:absolute",
+        "md:[display:grid]",
+        "md:[visibility:hidden]",
+    ] {
+        let error = compile_style_utility(catalog(), &token(source)).expect_err("unsupported");
+        assert_eq!(error.kind(), StyleValueCompileErrorKind::UnsupportedProperty, "{source}");
+    }
+
+    let position = compile_style_utility(catalog(), &token("md:[position:absolute]"))
+        .expect("retained position semantics");
+    assert_eq!(position.property().get(), 31);
+}
+
+#[test]
+fn invalid_prefixes_win_before_unsupported_layout_bodies() {
+    for source in [
+        "unknown:block",
+        "unknown:visible",
+        "unknown:absolute",
+        "unknown:[display:grid]",
+    ] {
+        let error = compile_style_utility(catalog(), &token(source)).expect_err("invalid prefix");
+        assert_eq!(error.kind(), StyleValueCompileErrorKind::InvalidVariant, "{source}");
+    }
 }

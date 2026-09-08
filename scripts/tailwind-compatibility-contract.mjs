@@ -11,7 +11,7 @@ import {
 
 export const ROOT = resolve(import.meta.dirname, "..");
 export const CONTRACT_ID = "sytui.tailwind.compatibility";
-export const CONTRACT_REVISION = "0.3";
+export const CONTRACT_REVISION = "0.4";
 export const CONTRACT_PATH = "spec/tailwind-compatibility-contract.json";
 export const LEDGER_PATH = "spec/tailwind-compatibility-revision-ledger.json";
 export const METADATA_PATH = "packages/sytui/release-metadata.json";
@@ -75,6 +75,12 @@ const TRUSTED_REVISION_HISTORY = Object.freeze([
     revision: "0.3",
     manifest: CONTRACT_PATH,
     manifestDigest: "def540fd056991ac9c7cdd4057a6a07567a1f3346098f804e25016ebabb575a8",
+  }),
+  Object.freeze({
+    contractId: CONTRACT_ID,
+    revision: "0.4",
+    manifest: CONTRACT_PATH,
+    manifestDigest: "b028b8554dfb25ed604f745b2fe6d1ab5c8361381544e85a984bfdb9079a0e40",
   }),
 ]);
 

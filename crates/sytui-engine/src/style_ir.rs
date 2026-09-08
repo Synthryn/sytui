@@ -953,6 +953,12 @@ impl StyleIR {
                 )?),
                 "gap" => PropertyValue::Integer(i64::from(self.layout.gap)),
                 "padding" => PropertyValue::Integer(i64::from(self.layout.padding.top)),
+                "padding-top" => PropertyValue::Integer(i64::from(self.layout.padding.top)),
+                "padding-right" => PropertyValue::Integer(i64::from(self.layout.padding.right)),
+                "padding-bottom" => PropertyValue::Integer(i64::from(self.layout.padding.bottom)),
+                "padding-left" => PropertyValue::Integer(i64::from(self.layout.padding.left)),
+                "padding-inline" => PropertyValue::Integer(i64::from(self.layout.padding.left)),
+                "padding-block" => PropertyValue::Integer(i64::from(self.layout.padding.top)),
                 "overflow" => PropertyValue::Text(retained_text(match self.overflow {
                     LayoutOverflow::Clip => "clip",
                     LayoutOverflow::Hidden => "hidden",
@@ -1230,6 +1236,28 @@ fn apply_style_value(
             let padding = fixed_length_value(value, entry.name())?;
             style.layout.padding =
                 LayoutInsets { top: padding, right: padding, bottom: padding, left: padding };
+        }
+        "padding-top" => {
+            style.layout.padding.top = fixed_length_value(value, entry.name())?;
+        }
+        "padding-right" => {
+            style.layout.padding.right = fixed_length_value(value, entry.name())?;
+        }
+        "padding-bottom" => {
+            style.layout.padding.bottom = fixed_length_value(value, entry.name())?;
+        }
+        "padding-left" => {
+            style.layout.padding.left = fixed_length_value(value, entry.name())?;
+        }
+        "padding-inline" => {
+            let padding = fixed_length_value(value, entry.name())?;
+            style.layout.padding.left = padding;
+            style.layout.padding.right = padding;
+        }
+        "padding-block" => {
+            let padding = fixed_length_value(value, entry.name())?;
+            style.layout.padding.top = padding;
+            style.layout.padding.bottom = padding;
         }
         "overflow" => {
             style.overflow = match enum_value(value, entry.name())? {
