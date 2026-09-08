@@ -6,7 +6,7 @@ import type {
   TranscriptKey,
 } from "@sytui/controllers";
 import type { MediaProps } from "./media.ts";
-import { MAX_RICH_TEXT_RUNS, type RichTextRun } from "./rich-text.ts";
+import { MAX_RICH_TEXT_LENGTH, MAX_RICH_TEXT_RUNS, type RichTextRun } from "./rich-text.ts";
 
 export type TranscriptAuthor =
   | string
@@ -139,14 +139,14 @@ export function normalizeRecords(
     if (source === undefined || source === null || typeof source !== "object") {
       throw new TypeError(`transcript record ${String(index)} must be an object`);
     }
-    validateRecord(source, index);
-    const base = source.id === undefined ? `transcript-${String(index)}` : source.id;
+    const validated = validateRecord(source, index);
+    const base = validated.id === undefined ? `transcript-${String(index)}` : validated.id;
     const identityKey = `${typeof base}:${String(base)}`;
     const occurrence = seen.get(identityKey) ?? 0;
     seen.set(identityKey, occurrence + 1);
     const identity = occurrence === 0 ? base : `${String(base)}:${String(occurrence)}`;
     normalized.push(
-      Object.freeze({ record: Object.freeze({ ...source }), identity, sourceIndex: index }),
+      Object.freeze({ record: Object.freeze({ ...validated }), identity, sourceIndex: index }),
     );
   }
   return { records: Object.freeze(normalized), omitted: start };
@@ -156,7 +156,7 @@ function isRecordArray(value: unknown): value is readonly TranscriptRecord[] {
   return Array.isArray(value);
 }
 
-function validateRecord(record: TranscriptRecord, index: number): void {
+function validateRecord(record: TranscriptRecord, index: number): TranscriptRecord {
   for (const value of [record.content, record.text, record.message]) {
     if (value !== undefined && typeof value !== "string") {
       throw new TypeError(`transcript record ${String(index)} text must be a string`);
@@ -184,8 +184,10 @@ function validateRecord(record: TranscriptRecord, index: number): void {
       throw new TypeError(`transcript record ${String(index)} attachments must be an array`);
     }
   }
-  const runs = record.richText ?? record.spans;
-  if (runs !== undefined) validateRichTextRuns(runs, index);
+  const richText = record.richText;
+  const spans = record.spans;
+  const runs = richText ?? spans;
+  const snapshot = runs === undefined ? undefined : validateRichTextRuns(runs, index);
   const attachments = [...(record.attachments ?? []), ...(record.media ?? [])];
   for (const attachment of attachments) {
     if (
@@ -197,26 +199,61 @@ function validateRecord(record: TranscriptRecord, index: number): void {
       throw new TypeError(`transcript record ${String(index)} attachment is invalid`);
     }
   }
+  if (snapshot === undefined) return record;
+  return {
+    ...record,
+    ...(richText === undefined ? { spans: snapshot } : { richText: snapshot }),
+  };
 }
 
-function validateRichTextRuns(runs: readonly RichTextRun[], recordIndex: number): void {
+function validateRichTextRuns(
+  runs: readonly RichTextRun[],
+  recordIndex: number,
+): readonly RichTextRun[] {
   if (!Array.isArray(runs)) {
     throw new TypeError(`transcript record ${String(recordIndex)} rich text must be an array`);
   }
   if (runs.length > MAX_RICH_TEXT_RUNS) {
     throw new RangeError(`RichText accepts at most ${MAX_RICH_TEXT_RUNS} runs`);
   }
+  let textLength = 0;
+  const snapshot: RichTextRun[] = [];
   for (let index = 0; index < runs.length; index += 1) {
     const candidate: unknown = runs[index];
-    if (
-      candidate === null ||
-      typeof candidate !== "object" ||
-      Array.isArray(candidate) ||
-      typeof (candidate as { readonly text?: unknown }).text !== "string"
-    ) {
+    if (candidate === null || typeof candidate !== "object" || Array.isArray(candidate)) {
       throw new TypeError(`RichText run ${String(index)} must be an object`);
     }
+    const text: unknown = (candidate as { readonly text?: unknown }).text;
+    if (typeof text !== "string") {
+      throw new TypeError(`RichText run ${String(index)} must be an object`);
+    }
+    textLength += text.length;
+    if (textLength > MAX_RICH_TEXT_LENGTH) {
+      throw new RangeError(`RichText accepts at most ${MAX_RICH_TEXT_LENGTH} UTF-16 code units`);
+    }
+    const descriptors = Object.getOwnPropertyDescriptors(candidate);
+    descriptors.text = {
+      configurable: true,
+      enumerable: true,
+      value: text,
+      writable: true,
+    };
+    const copied: unknown = Object.defineProperties({}, descriptors);
+    if (!isRichTextRunWithText(copied)) {
+      throw new TypeError(`RichText run ${String(index)} must be an object`);
+    }
+    snapshot.push(copied);
   }
+  return Object.freeze(snapshot);
+}
+
+function isRichTextRunWithText(value: unknown): value is RichTextRun {
+  return (
+    value !== null &&
+    typeof value === "object" &&
+    !Array.isArray(value) &&
+    typeof (value as { readonly text?: unknown }).text === "string"
+  );
 }
 
 export function searchRecords(

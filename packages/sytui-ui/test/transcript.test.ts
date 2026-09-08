@@ -3,7 +3,7 @@ import type { UIElement } from "@sytui/jsx";
 
 import { Transcript, type TranscriptRecord, type TranscriptSelection } from "../src/transcript.ts";
 import { MAX_TRANSCRIPT_ENTRIES } from "@sytui/controllers";
-import { MAX_RICH_TEXT_RUNS, type RichTextRun } from "../src/rich-text.ts";
+import { MAX_RICH_TEXT_LENGTH, MAX_RICH_TEXT_RUNS, type RichTextRun } from "../src/rich-text.ts";
 import { semanticRole } from "./helpers.ts";
 
 function textOf(element: UIElement): string {
@@ -223,5 +223,35 @@ describe("Transcript", () => {
 
     expect(rows(surface)).toHaveLength(1);
     expect(textOf(surface)).toContain("x".repeat(MAX_RICH_TEXT_RUNS));
+  });
+
+  it("rejects aggregate rich text length before rereading proxied text", () => {
+    let textReads = 0;
+    const tracked = (text: string): RichTextRun =>
+      new Proxy(
+        { text },
+        {
+          get(target, property, receiver) {
+            textReads += Number(property === "text");
+            return Reflect.get(target, property, receiver) as unknown;
+          },
+        },
+      );
+    const runs = [
+      tracked("x".repeat(MAX_RICH_TEXT_LENGTH)),
+      ...Array.from({ length: MAX_RICH_TEXT_RUNS - 1 }, () => tracked("x")),
+    ];
+
+    expect(() => Transcript({ records: [{ richText: runs }] })).toThrow(
+      /RichText accepts at most 1000000 UTF-16 code units/u,
+    );
+    expect(textReads).toBe(2);
+  });
+
+  it("admits aggregate rich text length exactly at the limit", () => {
+    const runs = [{ text: "x".repeat(MAX_RICH_TEXT_LENGTH - 1) }, { text: "x" }];
+    const surface = Transcript({ records: [{ richText: runs }] });
+
+    expect(rows(surface)).toHaveLength(1);
   });
 });
