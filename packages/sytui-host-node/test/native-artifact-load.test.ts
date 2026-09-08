@@ -384,6 +384,71 @@ describe("native artifact snapshot loading", () => {
   );
 
   it.runIf(process.platform === "win32")(
+    "reclaims ownerless initialization and quarantine residues before counting capacity",
+    () => {
+      const artifactLoadUrl = new URL("../src/native-artifact-load.ts", import.meta.url).href;
+      const result = spawnSync(
+        process.execPath,
+        [
+          "--input-type=module",
+          "--eval",
+          `
+            import assert from "node:assert/strict";
+            import { mkdirSync, readdirSync, readFileSync, rmSync } from "node:fs";
+            import { dirname, join } from "node:path";
+            const artifactLoad = await import(${JSON.stringify(artifactLoadUrl)});
+            const loadedPaths = [];
+            process.dlopen = (module, filename) => {
+              loadedPaths.push(String(filename));
+              Reflect.set(module, "exports", {});
+            };
+            artifactLoad.loadVerifiedNativeArtifact("recovery-seed", new Uint8Array([1]), { platform: "win32" });
+            const root = dirname(dirname(loadedPaths[0]));
+            try {
+              for (let index = 0; index < 63; index += 1) {
+                const token = index.toString(16).padStart(32, "0");
+                mkdirSync(join(root, process.pid + "-" + token + "-" + String(index).padStart(6, "0")));
+                mkdirSync(join(root, ".reclaim-" + token));
+              }
+              assert.equal(readdirSync(root).length, 127);
+              artifactLoad.loadVerifiedNativeArtifact("recovery-result", new Uint8Array([2]), { platform: "win32" });
+              assert.equal(loadedPaths.length, 2);
+              assert.equal(readdirSync(root).length, 2);
+              assert.equal(readdirSync(root).some((name) => name.startsWith(".reclaim-")), false);
+              assert.equal(readFileSync(loadedPaths[1])[0], 2);
+            } finally {
+              rmSync(root, { force: true, recursive: true });
+            }
+            process.stdout.write("recovered");
+          `,
+        ],
+        { encoding: "utf8", timeout: 30_000, windowsHide: true },
+      );
+      expect(result.status, result.stderr).toBe(0);
+      expect(result.stdout).toBe("recovered");
+    },
+  );
+
+  it.runIf(process.platform === "win32")(
+    "authenticates and reclaims a stale quarantine residue",
+    () => {
+      const snapshot = createFakeWindowsSnapshot("windows-reclaim-residue");
+      const owner = ownerRecord(snapshot.directory);
+      const residue = join(snapshot.root, `.reclaim-${snapshotToken(owner)}`);
+      renameSync(snapshot.directory, residue);
+      Reflect.set(owner, "pid", 2_147_483_647);
+      Reflect.set(owner, "processStartedAt", "1");
+      writeFileSync(join(residue, "owner.json"), JSON.stringify(owner));
+      try {
+        reclaimStaleWindowsSnapshots();
+        expect(existsSync(residue)).toBe(false);
+      } finally {
+        rmSync(snapshot.root, { force: true, recursive: true });
+      }
+    },
+  );
+
+  it.runIf(process.platform === "win32")(
     "keeps a synchronized replacement outside the quarantined delete",
     () => {
       const snapshot = createFakeWindowsSnapshot("windows-quarantine-seed");

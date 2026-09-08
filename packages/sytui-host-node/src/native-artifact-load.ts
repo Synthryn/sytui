@@ -70,6 +70,8 @@ const SNAPSHOT_RECLAIM_LIMIT = 64;
 const SNAPSHOT_PROCESS_START_PATTERN = /^[1-9][0-9]{0,19}$/u;
 const SNAPSHOT_TOKEN_PATTERN = /^[a-f0-9]{32}$/u;
 const SNAPSHOT_SUFFIX_PATTERN = /^[A-Za-z0-9_-]{6}$/u;
+const SNAPSHOT_NAME_PATTERN = /^[1-9][0-9]{0,19}-[a-f0-9]{32}-[A-Za-z0-9_-]{6}$/u;
+const SNAPSHOT_RECLAIM_NAME_PATTERN = /^\.reclaim-[a-f0-9]{32}$/u;
 const WINDOWS_SNAPSHOT_ROOT_SCRIPT = String.raw`
 $ErrorActionPreference = "Stop"
 $base = [Environment]::GetFolderPath([Environment+SpecialFolder]::LocalApplicationData)
@@ -286,21 +288,34 @@ function snapshotOwner(path: string): NativeSnapshotOwner | null {
   };
 }
 
-function ownedSnapshot(path: string, name: string): NativeSnapshotOwner | null {
-  const owner = snapshotOwner(path);
-  if (owner === null) return null;
-  const suffix = name.slice(`${owner.pid}-${owner.token}-`.length);
-  let identity: ReturnType<typeof lstatSync>;
+function snapshotDirectory(path: string): NonNullable<ReturnType<typeof lstatSync>> | null {
+  let identity: NonNullable<ReturnType<typeof lstatSync>>;
   try {
     identity = lstatSync(path, { bigint: true });
   } catch {
     return null;
   }
-  return name.startsWith(`${owner.pid}-${owner.token}-`) &&
-    SNAPSHOT_SUFFIX_PATTERN.test(suffix) &&
-    identity.isDirectory() &&
+  return identity.isDirectory() && !identity.isSymbolicLink() ? identity : null;
+}
+
+function authenticatedSnapshotOwner(path: string): NativeSnapshotOwner | null {
+  const owner = snapshotOwner(path);
+  if (owner === null) return null;
+  const identity = snapshotDirectory(path);
+  return identity !== null &&
     identity.dev.toString() === owner.device &&
     identity.ino.toString() === owner.inode
+    ? owner
+    : null;
+}
+
+function ownedSnapshot(path: string, name: string): NativeSnapshotOwner | null {
+  const owner = authenticatedSnapshotOwner(path);
+  if (owner === null) return null;
+  const suffix = name.slice(`${owner.pid}-${owner.token}-`.length);
+  return name.startsWith(`${owner.pid}-${owner.token}-`) &&
+    SNAPSHOT_SUFFIX_PATTERN.test(suffix) &&
+    SNAPSHOT_NAME_PATTERN.test(name)
     ? owner
     : null;
 }
@@ -317,6 +332,7 @@ function sameSnapshotOwner(left: NativeSnapshotOwner, right: NativeSnapshotOwner
 }
 
 function quarantineSnapshot(root: WindowsSnapshotRoot, path: string): string | null {
+  if (snapshotDirectory(path) === null) return null;
   for (let attempt = 0; attempt < 4; attempt += 1) {
     const quarantine = join(root.directory, `.reclaim-${randomBytes(16).toString("hex")}`);
     try {
@@ -332,6 +348,14 @@ function quarantineSnapshot(root: WindowsSnapshotRoot, path: string): string | n
     }
   }
   throw new NativeArtifactLoadError("stale native snapshot could not be quarantined");
+}
+
+function removeWindowsSnapshot(root: WindowsSnapshotRoot, path: string): void {
+  if (snapshotDirectory(path) === null) return;
+  if (!removeSnapshot(path)) {
+    throw new NativeArtifactLoadError("stale native snapshot could not be reclaimed");
+  }
+  requireWindowsSnapshotRoot(root);
 }
 
 function processExists(pid: number): boolean {
@@ -360,20 +384,42 @@ function windowsSnapshotOwnerActive(
 }
 
 function reclaimStaleWindowsSnapshotRoot(root: WindowsSnapshotRoot): void {
-  const names = readWindowsSnapshotRoot(root).toSorted().slice(0, SNAPSHOT_RECLAIM_LIMIT);
+  const names = readWindowsSnapshotRoot(root).toSorted();
   for (const name of names) {
     const path = join(root.directory, name);
+    if (SNAPSHOT_RECLAIM_NAME_PATTERN.test(name)) {
+      const owner = authenticatedSnapshotOwner(path);
+      if (owner !== null && windowsSnapshotOwnerActive(owner, root.processStartedAt)) continue;
+      removeWindowsSnapshot(root, path);
+      continue;
+    }
+    if (!SNAPSHOT_NAME_PATTERN.test(name)) continue;
     const owner = ownedSnapshot(path, name);
-    if (owner === null || windowsSnapshotOwnerActive(owner, root.processStartedAt)) continue;
+    if (owner !== null) {
+      if (windowsSnapshotOwnerActive(owner, root.processStartedAt)) continue;
+      const quarantine = quarantineSnapshot(root, path);
+      if (quarantine === null) continue;
+      const confirmed = authenticatedSnapshotOwner(quarantine);
+      if (confirmed === null || !sameSnapshotOwner(confirmed, owner)) continue;
+      removeWindowsSnapshot(root, quarantine);
+      continue;
+    }
     const quarantine = quarantineSnapshot(root, path);
     if (quarantine === null) continue;
-    const confirmed = ownedSnapshot(quarantine, name);
-    if (confirmed === null || !sameSnapshotOwner(confirmed, owner)) continue;
-    if (!removeSnapshot(quarantine)) {
-      throw new NativeArtifactLoadError("stale native snapshot could not be reclaimed");
-    }
-    requireWindowsSnapshotRoot(root);
+    removeWindowsSnapshot(root, quarantine);
   }
+}
+
+function liveWindowsSnapshotCount(root: WindowsSnapshotRoot): number {
+  return readWindowsSnapshotRoot(root).reduce((count, name) => {
+    if (!SNAPSHOT_NAME_PATTERN.test(name) && !SNAPSHOT_RECLAIM_NAME_PATTERN.test(name)) {
+      return count;
+    }
+    const owner = authenticatedSnapshotOwner(join(root.directory, name));
+    return owner !== null && windowsSnapshotOwnerActive(owner, root.processStartedAt)
+      ? count + 1
+      : count;
+  }, 0);
 }
 
 export function reclaimStaleWindowsSnapshots(): void {
@@ -447,23 +493,20 @@ function createNativeArtifactSnapshot(
   try {
     if (windowsRoot !== null) {
       reclaimStaleWindowsSnapshotRoot(windowsRoot);
-      if (readWindowsSnapshotRoot(windowsRoot).length >= SNAPSHOT_RECLAIM_LIMIT) {
+      if (liveWindowsSnapshotCount(windowsRoot) >= SNAPSHOT_RECLAIM_LIMIT) {
         throw new NativeArtifactLoadError("native snapshot retention limit was reached");
       }
     }
     directory = mkdtempSync(join(root, prefix));
     if (windowsRoot !== null) requireWindowsSnapshotRoot(windowsRoot);
     const path = join(directory, "verified.node");
-    if (
-      windowsRoot !== null &&
-      readWindowsSnapshotRoot(windowsRoot).length > SNAPSHOT_RECLAIM_LIMIT
-    ) {
-      throw new NativeArtifactLoadError("native snapshot retention limit was reached");
-    }
     writeFileSync(path, bytes, { flag: "wx", mode: platform === "win32" ? 0o600 : 0o400 });
     if (windowsRoot !== null) {
       writeSnapshotOwner(directory, token, windowsRoot.processStartedAt);
       requireWindowsSnapshotRoot(windowsRoot);
+      if (liveWindowsSnapshotCount(windowsRoot) > SNAPSHOT_RECLAIM_LIMIT) {
+        throw new NativeArtifactLoadError("native snapshot retention limit was reached");
+      }
     }
     fileDescriptor = openSync(
       path,
