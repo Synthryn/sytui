@@ -6,7 +6,11 @@ import {
 } from "@sytui/controllers";
 import { lowerSemanticTree, type UIElement } from "@sytui/jsx";
 
-import { ProcessView, PROCESS_VIEW_OUTPUT_TRUNCATION_MARKER } from "../src/process-view.ts";
+import {
+  MAX_PROCESS_VIEW_OUTPUT_BYTES,
+  ProcessView,
+  PROCESS_VIEW_OUTPUT_TRUNCATION_MARKER,
+} from "../src/process-view.ts";
 import { LogViewer, LogViewerController } from "../src/log-viewer.ts";
 import { renderNative, semanticRole } from "./helpers.ts";
 
@@ -213,6 +217,48 @@ describe("ProcessView", () => {
         viewport: { columns: 80, rows: 5 },
       }),
     ).toMatchObject({ ok: true });
+  });
+
+  it.each([
+    ["2-byte", "stdout", [0xc3, 0xa9]],
+    ["3-byte", "stderr", [0xe2, 0x82, 0xac]],
+  ] as const)(
+    "does not decode a truncated %s sequence as replacement text",
+    (name, stream, sequence) => {
+      const bytes = new Uint8Array(MAX_PROCESS_VIEW_OUTPUT_BYTES + 1).fill(0x78);
+      bytes.set(sequence, 0);
+      const view = ProcessView({
+        outputChunks: [{ generation: 1n, stream, bytes }],
+        columns: 80,
+      });
+
+      const outputIndex = view.children.findIndex((child) => semanticRole(child) === "log");
+      expect(outputIndex).toBeGreaterThanOrEqual(0);
+      const output = childAt(view, outputIndex);
+      expect(textOf(view)).toContain(PROCESS_VIEW_OUTPUT_TRUNCATION_MARKER);
+      expect(textOf(output)).toContain(`[${stream}]`);
+      expect(textOf(output)).not.toContain("�");
+    },
+  );
+
+  it("keeps truncated UTF-8 boundaries clean across interleaved streams", () => {
+    const stdoutPrefix = new Uint8Array([0xf0, 0x9f, 0x98, 0x80]);
+    const stdoutSuffix = new Uint8Array(MAX_PROCESS_VIEW_OUTPUT_BYTES - 14).fill(0x78);
+    const view = ProcessView({
+      outputChunks: [
+        { generation: 1n, stream: "stdout", bytes: stdoutPrefix },
+        { generation: 1n, stream: "stderr", bytes: new TextEncoder().encode("interleaved") },
+        { generation: 1n, stream: "stdout", bytes: stdoutSuffix },
+      ],
+      columns: 80,
+    });
+
+    const outputIndex = view.children.findIndex((child) => semanticRole(child) === "log");
+    expect(outputIndex).toBeGreaterThanOrEqual(0);
+    const output = childAt(view, outputIndex);
+    expect(textOf(view)).toContain(PROCESS_VIEW_OUTPUT_TRUNCATION_MARKER);
+    expect(textOf(output)).toContain("interleaved");
+    expect(textOf(output)).not.toContain("�");
   });
 
   it("keeps the omission receipt before retained output", () => {

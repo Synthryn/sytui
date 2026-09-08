@@ -599,7 +599,7 @@ function normalizeOutputItems(items: readonly ProcessOutputItem[]): NormalizedPr
       continue;
     }
     const remaining = MAX_PROCESS_VIEW_OUTPUT_BYTES - bytes;
-    const bounded = available > remaining ? chunk.bytes.slice(available - remaining) : chunk.bytes;
+    const bounded = utf8Suffix(chunk.bytes, Math.max(0, available - remaining));
     if (bounded.byteLength < available) omitted = true;
     retained.push({ bytes: bounded, item });
     bytes += bounded.byteLength;
@@ -649,6 +649,11 @@ function normalizeOutputItems(items: readonly ProcessOutputItem[]): NormalizedPr
     sourceIndices.splice(position, 0, index);
   }
   return Object.freeze({ entries: Object.freeze(entries), omitted });
+}
+
+function utf8Suffix(bytes: Uint8Array, start: number): Uint8Array {
+  while (start > 0 && bytes[start] >= 0x80 && bytes[start] <= 0xbf) start += 1;
+  return bytes.slice(start);
 }
 
 function outputChunkEntry(
