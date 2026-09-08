@@ -53,7 +53,9 @@
         "manifestSha256": "a6809f199be966af663f588a7753108c5d29cc8e1587fca6b1f4699d4d091f13",
         "inventory": {
           "path": "spec/tailwind-compat-0.6.json",
-          "sha256": "111864d478d8e0dea98435fb50299e8fb23b1b7f22174d8257ff3a9ba6e9052f"
+          "sha256": "111864d478d8e0dea98435fb50299e8fb23b1b7f22174d8257ff3a9ba6e9052f",
+          "schemaPath": "spec/tailwind-compat.schema-0.6.json",
+          "schemaSha256": "3ee3f57e270a2f902e9c4fcf9c091d24b2bc9b73a19747d05d5984dc6e329c47"
         },
         "mapping": {
           "path": "spec/tailwind-terminal-mapping-0.6.json",

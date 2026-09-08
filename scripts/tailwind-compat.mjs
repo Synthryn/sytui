@@ -56,6 +56,7 @@ const SOURCES = {
     file: "spec/tailwind-compat-tailwind-theme.css",
   },
 };
+export const CANONICAL_SOURCE_IDS = Object.freeze(Object.keys(SOURCES));
 
 const UTILITY_EXCLUSIONS = new Set([
   "installation",
@@ -438,10 +439,10 @@ export function validate(manifest, { source, sources: overrides } = {}) {
   const loaded = readSources({ ...overrides, build: source ?? overrides?.build });
   const derived = derive(loaded);
   assert(
-    Array.isArray(manifest.sources) && manifest.sources.length === Object.keys(SOURCES).length,
+    Array.isArray(manifest.sources) && manifest.sources.length === CANONICAL_SOURCE_IDS.length,
     "all pinned sources are required",
   );
-  for (const [index, id] of Object.keys(SOURCES).entries()) {
+  for (const [index, id] of CANONICAL_SOURCE_IDS.entries()) {
     const record = manifest.sources[index];
     assert(record.id === id, `source order differs at ${id}`);
     assert(record.url === SOURCES[id].url, `source ${id} URL differs`);

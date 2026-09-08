@@ -8,6 +8,7 @@ import {
   createMappingDigest,
   validateMapping,
 } from "./validate-tailwind-terminal-mapping.mjs";
+import { CANONICAL_SOURCE_IDS } from "./tailwind-compat.mjs";
 
 export const ROOT = resolve(import.meta.dirname, "..");
 export const CONTRACT_ID = "sytui.tailwind.compatibility";
@@ -27,6 +28,7 @@ const HISTORICAL_0_5_INVENTORY_PATH = "spec/tailwind-compat-0.5.json";
 const HISTORICAL_0_5_MAPPING_PATH = "spec/tailwind-terminal-mapping-0.5.json";
 const HISTORICAL_0_5_CONTRACT_PATH = "spec/tailwind-compatibility-contract-0.5.json";
 const HISTORICAL_0_6_INVENTORY_PATH = "spec/tailwind-compat-0.6.json";
+const HISTORICAL_0_6_SCHEMA_PATH = "spec/tailwind-compat.schema-0.6.json";
 const HISTORICAL_0_6_MAPPING_PATH = "spec/tailwind-terminal-mapping-0.6.json";
 const HISTORICAL_0_6_CONTRACT_PATH = "spec/tailwind-compatibility-contract-0.6.json";
 const PACKAGE_AGREEMENT_KEYS = Object.freeze([
@@ -116,6 +118,8 @@ const TRUSTED_REVISION_HISTORY = Object.freeze([
       inventory: Object.freeze({
         path: HISTORICAL_0_6_INVENTORY_PATH,
         sha256: "111864d478d8e0dea98435fb50299e8fb23b1b7f22174d8257ff3a9ba6e9052f",
+        schemaPath: HISTORICAL_0_6_SCHEMA_PATH,
+        schemaSha256: "3ee3f57e270a2f902e9c4fcf9c091d24b2bc9b73a19747d05d5984dc6e329c47",
       }),
       mapping: Object.freeze({
         path: HISTORICAL_0_6_MAPPING_PATH,
@@ -281,11 +285,17 @@ function assertArtifactFile(root, artifact, path, label) {
 }
 
 function assertInventorySources(root, inventory) {
-  if (!Array.isArray(inventory.sources) || inventory.sources.length === 0) {
-    throw new Error("tailwind compatibility inventory sources are missing");
+  if (
+    !Array.isArray(inventory.sources) ||
+    inventory.sources.length !== CANONICAL_SOURCE_IDS.length
+  ) {
+    throw new Error("tailwind compatibility inventory sources are not canonical");
   }
-  for (const source of inventory.sources) {
-    if (!isRecord(source) || source.hashAlgorithm !== HASH_ALGORITHM) {
+  for (const [index, source] of inventory.sources.entries()) {
+    if (!isRecord(source) || source.id !== CANONICAL_SOURCE_IDS[index]) {
+      throw new Error("tailwind compatibility inventory sources are not canonical");
+    }
+    if (source.hashAlgorithm !== HASH_ALGORITHM) {
       throw new Error("tailwind compatibility inventory source hash algorithm is stale");
     }
     assertSha256(source.sha256, `inventory source ${String(source.id)}`);
@@ -318,7 +328,11 @@ function assertHistoricalArtifacts(root, expected, entry) {
     ["inventory", "manifestSha256", "mapping"],
     "historical artifacts",
   );
-  assertExactKeys(entry.artifacts.inventory, ["path", "sha256"], "historical inventory");
+  const inventoryKeys = ["path", "sha256"];
+  if (expectedArtifacts.inventory.schemaPath !== undefined) {
+    inventoryKeys.push("schemaPath", "schemaSha256");
+  }
+  assertExactKeys(entry.artifacts.inventory, inventoryKeys, "historical inventory");
   assertExactKeys(
     entry.artifacts.mapping,
     ["mappingDigest", "path", "sha256"],
@@ -349,6 +363,17 @@ function assertHistoricalArtifacts(root, expected, entry) {
   );
   if (sha256(inventoryBytes) !== expectedArtifacts.inventory.sha256) {
     throw new Error("tailwind compatibility historical inventory sha256 is stale");
+  }
+  if (expectedArtifacts.inventory.schemaPath !== undefined) {
+    assertSha256(expectedArtifacts.inventory.schemaSha256, "historical inventory schema");
+    const schemaBytes = readRegularFile(
+      root,
+      expectedArtifacts.inventory.schemaPath,
+      "historical inventory schema",
+    );
+    if (sha256(schemaBytes) !== expectedArtifacts.inventory.schemaSha256) {
+      throw new Error("tailwind compatibility historical inventory schema sha256 is stale");
+    }
   }
   const mappingBytes = readRegularFile(root, expectedArtifacts.mapping.path, "historical mapping");
   if (sha256(mappingBytes) !== expectedArtifacts.mapping.sha256) {

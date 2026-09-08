@@ -119,6 +119,20 @@ test("rejects a mutated immutable 0.6 inventory artifact", () => {
   }
 });
 
+test("rejects a mutated immutable 0.6 inventory schema artifact", () => {
+  const fixture = writeMinimalReleaseFixture();
+  try {
+    const path = join(fixture, "spec/tailwind-compat.schema-0.6.json");
+    writeFileSync(path, Buffer.concat([readFileSync(path), Buffer.from("\n")]));
+    assert.throws(
+      () => assertTailwindCompatibilityContract(fixture),
+      /historical inventory schema sha256 is stale/u,
+    );
+  } finally {
+    rmSync(fixture, { force: true, recursive: true });
+  }
+});
+
 test("rejects a same-revision rehash of the immutable 0.5 contract", () => {
   const fixture = writeMinimalReleaseFixture();
   try {
