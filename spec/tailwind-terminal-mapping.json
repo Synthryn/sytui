@@ -1,17 +1,17 @@
 {
   "contractId": "sytui.tailwind-terminal-mapping",
-  "revision": "0.5",
+  "revision": "0.6",
   "hashAlgorithm": "sha256",
   "styleCatalog": "sytui.style-catalog@0.6",
   "inventory": {
     "path": "spec/tailwind-compat.json",
     "schemaVersion": "1.1",
     "revision": "1.1",
-    "digest": "ec75aecd72abc74071f253aca174e2a1b33721f76a0ac137d3ff2f91aa3f259b",
+    "digest": "be38ba0f738d7951a6ae5e71fcf25c82e8e4952f8f0a421df9f1ac69edbd38f7",
     "hashAlgorithm": "sha256",
     "counts": {
       "entries": 1567,
-      "namespaces": 607,
+      "namespaces": 606,
       "variants": 137,
       "aliases": 25
     }
@@ -19029,17 +19029,17 @@
         }
       ],
       "flags": [],
-      "property": "border-width",
-      "classification": "exact-cell",
+      "property": "border-radius",
+      "classification": "approximated-cell-fallback",
       "route": {
-        "cell": "cell",
-        "rich": "cell",
-        "reason": "StyleIR lowers this namespace to deterministic terminal-cell semantics."
+        "cell": "cell-fallback",
+        "rich": "diagnostic",
+        "reason": "The bounded cell approximation is explicit; no unsupported rich route is claimed."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_EXACT_CELL",
-        "reason": "The namespace has a deterministic cell representation.",
-        "remedy": "Use the mapped StyleIR value; no capability upgrade is required."
+        "code": "SYTUI_STYLE_MAPPING_CELL_FALLBACK",
+        "reason": "Rich detail is retained where available and the cell fallback is explicit.",
+        "remedy": "Accept the documented cell approximation or request a rich-capable route."
       }
     },
     {
@@ -19119,7 +19119,7 @@
         }
       ],
       "flags": [],
-      "property": "border-width",
+      "property": "border-color",
       "classification": "exact-cell",
       "route": {
         "cell": "cell",
@@ -19149,7 +19149,7 @@
         }
       ],
       "flags": [],
-      "property": "border-width",
+      "property": "border-color",
       "classification": "exact-cell",
       "route": {
         "cell": "cell",
@@ -19179,7 +19179,7 @@
         }
       ],
       "flags": [],
-      "property": "border-width",
+      "property": "border-color",
       "classification": "exact-cell",
       "route": {
         "cell": "cell",
@@ -19209,7 +19209,7 @@
         }
       ],
       "flags": [],
-      "property": "border-width",
+      "property": "border-color",
       "classification": "exact-cell",
       "route": {
         "cell": "cell",
@@ -19331,7 +19331,7 @@
         }
       ],
       "flags": [],
-      "property": "border-width",
+      "property": "border-color",
       "classification": "exact-cell",
       "route": {
         "cell": "cell",
@@ -19361,7 +19361,7 @@
         }
       ],
       "flags": [],
-      "property": "border-width",
+      "property": "border-color",
       "classification": "exact-cell",
       "route": {
         "cell": "cell",
@@ -19451,7 +19451,7 @@
         }
       ],
       "flags": [],
-      "property": "border-width",
+      "property": "border-color",
       "classification": "exact-cell",
       "route": {
         "cell": "cell",
@@ -19541,7 +19541,7 @@
         }
       ],
       "flags": [],
-      "property": "border-width",
+      "property": "border-color",
       "classification": "exact-cell",
       "route": {
         "cell": "cell",
@@ -19571,17 +19571,17 @@
         }
       ],
       "flags": [],
-      "property": "border-width",
-      "classification": "exact-cell",
+      "property": "border-radius",
+      "classification": "approximated-cell-fallback",
       "route": {
-        "cell": "cell",
-        "rich": "cell",
-        "reason": "StyleIR lowers this namespace to deterministic terminal-cell semantics."
+        "cell": "cell-fallback",
+        "rich": "diagnostic",
+        "reason": "The bounded cell approximation is explicit; no unsupported rich route is claimed."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_EXACT_CELL",
-        "reason": "The namespace has a deterministic cell representation.",
-        "remedy": "Use the mapped StyleIR value; no capability upgrade is required."
+        "code": "SYTUI_STYLE_MAPPING_CELL_FALLBACK",
+        "reason": "Rich detail is retained where available and the cell fallback is explicit.",
+        "remedy": "Accept the documented cell approximation or request a rich-capable route."
       }
     },
     {
@@ -19601,17 +19601,17 @@
         }
       ],
       "flags": [],
-      "property": "border-width",
-      "classification": "exact-cell",
+      "property": "border-radius",
+      "classification": "approximated-cell-fallback",
       "route": {
-        "cell": "cell",
-        "rich": "cell",
-        "reason": "StyleIR lowers this namespace to deterministic terminal-cell semantics."
+        "cell": "cell-fallback",
+        "rich": "diagnostic",
+        "reason": "The bounded cell approximation is explicit; no unsupported rich route is claimed."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_EXACT_CELL",
-        "reason": "The namespace has a deterministic cell representation.",
-        "remedy": "Use the mapped StyleIR value; no capability upgrade is required."
+        "code": "SYTUI_STYLE_MAPPING_CELL_FALLBACK",
+        "reason": "Rich detail is retained where available and the cell fallback is explicit.",
+        "remedy": "Accept the documented cell approximation or request a rich-capable route."
       }
     },
     {
@@ -20321,17 +20321,17 @@
         }
       ],
       "flags": [],
-      "property": "border-width",
-      "classification": "exact-cell",
+      "property": "border-radius",
+      "classification": "approximated-cell-fallback",
       "route": {
-        "cell": "cell",
-        "rich": "cell",
-        "reason": "StyleIR lowers this namespace to deterministic terminal-cell semantics."
+        "cell": "cell-fallback",
+        "rich": "diagnostic",
+        "reason": "The bounded cell approximation is explicit; no unsupported rich route is claimed."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_EXACT_CELL",
-        "reason": "The namespace has a deterministic cell representation.",
-        "remedy": "Use the mapped StyleIR value; no capability upgrade is required."
+        "code": "SYTUI_STYLE_MAPPING_CELL_FALLBACK",
+        "reason": "Rich detail is retained where available and the cell fallback is explicit.",
+        "remedy": "Accept the documented cell approximation or request a rich-capable route."
       }
     },
     {
@@ -20411,7 +20411,7 @@
         }
       ],
       "flags": [],
-      "property": "color",
+      "property": "background-color",
       "classification": "exact-cell",
       "route": {
         "cell": "cell",
@@ -20441,7 +20441,7 @@
         }
       ],
       "flags": [],
-      "property": "color",
+      "property": "background-color",
       "classification": "exact-cell",
       "route": {
         "cell": "cell",
@@ -20471,7 +20471,7 @@
         }
       ],
       "flags": [],
-      "property": "color",
+      "property": "background-color",
       "classification": "exact-cell",
       "route": {
         "cell": "cell",
@@ -20501,7 +20501,7 @@
         }
       ],
       "flags": [],
-      "property": "color",
+      "property": "background-color",
       "classification": "exact-cell",
       "route": {
         "cell": "cell",
@@ -20563,7 +20563,7 @@
         }
       ],
       "flags": [],
-      "property": "color",
+      "property": "background-color",
       "classification": "exact-cell",
       "route": {
         "cell": "cell",
@@ -20593,7 +20593,7 @@
         }
       ],
       "flags": [],
-      "property": "color",
+      "property": "background-color",
       "classification": "exact-cell",
       "route": {
         "cell": "cell",
@@ -20623,7 +20623,7 @@
         }
       ],
       "flags": [],
-      "property": "color",
+      "property": "background-color",
       "classification": "exact-cell",
       "route": {
         "cell": "cell",
@@ -20653,7 +20653,7 @@
         }
       ],
       "flags": [],
-      "property": "color",
+      "property": "background-color",
       "classification": "exact-cell",
       "route": {
         "cell": "cell",
@@ -34854,7 +34854,7 @@
         }
       ],
       "flags": [],
-      "property": "padding",
+      "property": "padding-bottom",
       "classification": "exact-cell",
       "route": {
         "cell": "cell",
@@ -34884,7 +34884,7 @@
         }
       ],
       "flags": [],
-      "property": "padding",
+      "property": "padding-bottom",
       "classification": "exact-cell",
       "route": {
         "cell": "cell",
@@ -34914,7 +34914,7 @@
         }
       ],
       "flags": [],
-      "property": "padding",
+      "property": "padding-bottom",
       "classification": "exact-cell",
       "route": {
         "cell": "cell",
@@ -34944,7 +34944,7 @@
         }
       ],
       "flags": [],
-      "property": "padding",
+      "property": "padding-bottom",
       "classification": "exact-cell",
       "route": {
         "cell": "cell",
@@ -34974,7 +34974,7 @@
         }
       ],
       "flags": [],
-      "property": "padding",
+      "property": "padding-bottom",
       "classification": "exact-cell",
       "route": {
         "cell": "cell",
@@ -35004,7 +35004,7 @@
         }
       ],
       "flags": [],
-      "property": "padding",
+      "property": "padding-bottom",
       "classification": "exact-cell",
       "route": {
         "cell": "cell",
@@ -35034,7 +35034,7 @@
         }
       ],
       "flags": [],
-      "property": "padding",
+      "property": "padding-bottom",
       "classification": "exact-cell",
       "route": {
         "cell": "cell",
@@ -35064,7 +35064,7 @@
         }
       ],
       "flags": [],
-      "property": "padding",
+      "property": "padding-bottom",
       "classification": "exact-cell",
       "route": {
         "cell": "cell",
@@ -35094,7 +35094,7 @@
         }
       ],
       "flags": [],
-      "property": "padding",
+      "property": "padding-bottom",
       "classification": "exact-cell",
       "route": {
         "cell": "cell",
@@ -35124,7 +35124,7 @@
         }
       ],
       "flags": [],
-      "property": "padding",
+      "property": "padding-bottom",
       "classification": "exact-cell",
       "route": {
         "cell": "cell",
@@ -35154,7 +35154,7 @@
         }
       ],
       "flags": [],
-      "property": "padding",
+      "property": "padding-bottom",
       "classification": "exact-cell",
       "route": {
         "cell": "cell",
@@ -35184,7 +35184,7 @@
         }
       ],
       "flags": [],
-      "property": "padding",
+      "property": "padding-bottom",
       "classification": "exact-cell",
       "route": {
         "cell": "cell",
@@ -35214,7 +35214,7 @@
         }
       ],
       "flags": [],
-      "property": "padding",
+      "property": "padding-bottom",
       "classification": "exact-cell",
       "route": {
         "cell": "cell",
@@ -35244,7 +35244,7 @@
         }
       ],
       "flags": [],
-      "property": "padding",
+      "property": "padding-bottom",
       "classification": "exact-cell",
       "route": {
         "cell": "cell",
@@ -35274,7 +35274,7 @@
         }
       ],
       "flags": [],
-      "property": "padding",
+      "property": "padding-bottom",
       "classification": "exact-cell",
       "route": {
         "cell": "cell",
@@ -35304,7 +35304,7 @@
         }
       ],
       "flags": [],
-      "property": "padding",
+      "property": "padding-bottom",
       "classification": "exact-cell",
       "route": {
         "cell": "cell",
@@ -35334,7 +35334,7 @@
         }
       ],
       "flags": [],
-      "property": "padding",
+      "property": "padding-bottom",
       "classification": "exact-cell",
       "route": {
         "cell": "cell",
@@ -35364,7 +35364,7 @@
         }
       ],
       "flags": [],
-      "property": "padding",
+      "property": "padding-bottom",
       "classification": "exact-cell",
       "route": {
         "cell": "cell",
@@ -35394,7 +35394,7 @@
         }
       ],
       "flags": [],
-      "property": "padding",
+      "property": "padding-bottom",
       "classification": "exact-cell",
       "route": {
         "cell": "cell",
@@ -35424,7 +35424,7 @@
         }
       ],
       "flags": [],
-      "property": "padding",
+      "property": "padding-right",
       "classification": "exact-cell",
       "route": {
         "cell": "cell",
@@ -35454,7 +35454,7 @@
         }
       ],
       "flags": [],
-      "property": "padding",
+      "property": "padding-right",
       "classification": "exact-cell",
       "route": {
         "cell": "cell",
@@ -35484,7 +35484,7 @@
         }
       ],
       "flags": [],
-      "property": "padding",
+      "property": "padding-right",
       "classification": "exact-cell",
       "route": {
         "cell": "cell",
@@ -35514,7 +35514,7 @@
         }
       ],
       "flags": [],
-      "property": "padding",
+      "property": "padding-right",
       "classification": "exact-cell",
       "route": {
         "cell": "cell",
@@ -35544,7 +35544,7 @@
         }
       ],
       "flags": [],
-      "property": "padding",
+      "property": "padding-right",
       "classification": "exact-cell",
       "route": {
         "cell": "cell",
@@ -35574,7 +35574,7 @@
         }
       ],
       "flags": [],
-      "property": "padding",
+      "property": "padding-right",
       "classification": "exact-cell",
       "route": {
         "cell": "cell",
@@ -35604,7 +35604,7 @@
         }
       ],
       "flags": [],
-      "property": "padding",
+      "property": "padding-right",
       "classification": "exact-cell",
       "route": {
         "cell": "cell",
@@ -35634,7 +35634,7 @@
         }
       ],
       "flags": [],
-      "property": "padding",
+      "property": "padding-right",
       "classification": "exact-cell",
       "route": {
         "cell": "cell",
@@ -35664,7 +35664,7 @@
         }
       ],
       "flags": [],
-      "property": "padding",
+      "property": "padding-right",
       "classification": "exact-cell",
       "route": {
         "cell": "cell",
@@ -35694,7 +35694,7 @@
         }
       ],
       "flags": [],
-      "property": "padding",
+      "property": "padding-right",
       "classification": "exact-cell",
       "route": {
         "cell": "cell",
@@ -35724,7 +35724,7 @@
         }
       ],
       "flags": [],
-      "property": "padding",
+      "property": "padding-right",
       "classification": "exact-cell",
       "route": {
         "cell": "cell",
@@ -35754,7 +35754,7 @@
         }
       ],
       "flags": [],
-      "property": "padding",
+      "property": "padding-right",
       "classification": "exact-cell",
       "route": {
         "cell": "cell",
@@ -35784,7 +35784,7 @@
         }
       ],
       "flags": [],
-      "property": "padding",
+      "property": "padding-right",
       "classification": "exact-cell",
       "route": {
         "cell": "cell",
@@ -35814,7 +35814,7 @@
         }
       ],
       "flags": [],
-      "property": "padding",
+      "property": "padding-right",
       "classification": "exact-cell",
       "route": {
         "cell": "cell",
@@ -35844,7 +35844,7 @@
         }
       ],
       "flags": [],
-      "property": "padding",
+      "property": "padding-right",
       "classification": "exact-cell",
       "route": {
         "cell": "cell",
@@ -35874,7 +35874,7 @@
         }
       ],
       "flags": [],
-      "property": "padding",
+      "property": "padding-right",
       "classification": "exact-cell",
       "route": {
         "cell": "cell",
@@ -35904,7 +35904,7 @@
         }
       ],
       "flags": [],
-      "property": "padding",
+      "property": "padding-right",
       "classification": "exact-cell",
       "route": {
         "cell": "cell",
@@ -35934,7 +35934,7 @@
         }
       ],
       "flags": [],
-      "property": "padding",
+      "property": "padding-right",
       "classification": "exact-cell",
       "route": {
         "cell": "cell",
@@ -35964,7 +35964,7 @@
         }
       ],
       "flags": [],
-      "property": "padding",
+      "property": "padding-right",
       "classification": "exact-cell",
       "route": {
         "cell": "cell",
@@ -35994,7 +35994,7 @@
         }
       ],
       "flags": [],
-      "property": "padding",
+      "property": "padding-top",
       "classification": "exact-cell",
       "route": {
         "cell": "cell",
@@ -36024,7 +36024,7 @@
         }
       ],
       "flags": [],
-      "property": "padding",
+      "property": "padding-top",
       "classification": "exact-cell",
       "route": {
         "cell": "cell",
@@ -36054,7 +36054,7 @@
         }
       ],
       "flags": [],
-      "property": "padding",
+      "property": "padding-top",
       "classification": "exact-cell",
       "route": {
         "cell": "cell",
@@ -36084,7 +36084,7 @@
         }
       ],
       "flags": [],
-      "property": "padding",
+      "property": "padding-top",
       "classification": "exact-cell",
       "route": {
         "cell": "cell",
@@ -36114,7 +36114,7 @@
         }
       ],
       "flags": [],
-      "property": "padding",
+      "property": "padding-top",
       "classification": "exact-cell",
       "route": {
         "cell": "cell",
@@ -36144,7 +36144,7 @@
         }
       ],
       "flags": [],
-      "property": "padding",
+      "property": "padding-top",
       "classification": "exact-cell",
       "route": {
         "cell": "cell",
@@ -36174,7 +36174,7 @@
         }
       ],
       "flags": [],
-      "property": "padding",
+      "property": "padding-top",
       "classification": "exact-cell",
       "route": {
         "cell": "cell",
@@ -36204,7 +36204,7 @@
         }
       ],
       "flags": [],
-      "property": "padding",
+      "property": "padding-top",
       "classification": "exact-cell",
       "route": {
         "cell": "cell",
@@ -36234,7 +36234,7 @@
         }
       ],
       "flags": [],
-      "property": "padding",
+      "property": "padding-top",
       "classification": "exact-cell",
       "route": {
         "cell": "cell",
@@ -36264,7 +36264,7 @@
         }
       ],
       "flags": [],
-      "property": "padding",
+      "property": "padding-top",
       "classification": "exact-cell",
       "route": {
         "cell": "cell",
@@ -36294,7 +36294,7 @@
         }
       ],
       "flags": [],
-      "property": "padding",
+      "property": "padding-top",
       "classification": "exact-cell",
       "route": {
         "cell": "cell",
@@ -36324,7 +36324,7 @@
         }
       ],
       "flags": [],
-      "property": "padding",
+      "property": "padding-top",
       "classification": "exact-cell",
       "route": {
         "cell": "cell",
@@ -36354,7 +36354,7 @@
         }
       ],
       "flags": [],
-      "property": "padding",
+      "property": "padding-top",
       "classification": "exact-cell",
       "route": {
         "cell": "cell",
@@ -36384,7 +36384,7 @@
         }
       ],
       "flags": [],
-      "property": "padding",
+      "property": "padding-top",
       "classification": "exact-cell",
       "route": {
         "cell": "cell",
@@ -36414,7 +36414,7 @@
         }
       ],
       "flags": [],
-      "property": "padding",
+      "property": "padding-top",
       "classification": "exact-cell",
       "route": {
         "cell": "cell",
@@ -36444,7 +36444,7 @@
         }
       ],
       "flags": [],
-      "property": "padding",
+      "property": "padding-top",
       "classification": "exact-cell",
       "route": {
         "cell": "cell",
@@ -36474,7 +36474,7 @@
         }
       ],
       "flags": [],
-      "property": "padding",
+      "property": "padding-top",
       "classification": "exact-cell",
       "route": {
         "cell": "cell",
@@ -36504,7 +36504,7 @@
         }
       ],
       "flags": [],
-      "property": "padding",
+      "property": "padding-top",
       "classification": "exact-cell",
       "route": {
         "cell": "cell",
@@ -36534,7 +36534,7 @@
         }
       ],
       "flags": [],
-      "property": "padding",
+      "property": "padding-top",
       "classification": "exact-cell",
       "route": {
         "cell": "cell",
@@ -36564,7 +36564,7 @@
         }
       ],
       "flags": [],
-      "property": "padding",
+      "property": "padding-left",
       "classification": "exact-cell",
       "route": {
         "cell": "cell",
@@ -36594,7 +36594,7 @@
         }
       ],
       "flags": [],
-      "property": "padding",
+      "property": "padding-left",
       "classification": "exact-cell",
       "route": {
         "cell": "cell",
@@ -36624,7 +36624,7 @@
         }
       ],
       "flags": [],
-      "property": "padding",
+      "property": "padding-left",
       "classification": "exact-cell",
       "route": {
         "cell": "cell",
@@ -36654,7 +36654,7 @@
         }
       ],
       "flags": [],
-      "property": "padding",
+      "property": "padding-left",
       "classification": "exact-cell",
       "route": {
         "cell": "cell",
@@ -36684,7 +36684,7 @@
         }
       ],
       "flags": [],
-      "property": "padding",
+      "property": "padding-left",
       "classification": "exact-cell",
       "route": {
         "cell": "cell",
@@ -36714,7 +36714,7 @@
         }
       ],
       "flags": [],
-      "property": "padding",
+      "property": "padding-left",
       "classification": "exact-cell",
       "route": {
         "cell": "cell",
@@ -36744,7 +36744,7 @@
         }
       ],
       "flags": [],
-      "property": "padding",
+      "property": "padding-left",
       "classification": "exact-cell",
       "route": {
         "cell": "cell",
@@ -36774,7 +36774,7 @@
         }
       ],
       "flags": [],
-      "property": "padding",
+      "property": "padding-left",
       "classification": "exact-cell",
       "route": {
         "cell": "cell",
@@ -36804,7 +36804,7 @@
         }
       ],
       "flags": [],
-      "property": "padding",
+      "property": "padding-left",
       "classification": "exact-cell",
       "route": {
         "cell": "cell",
@@ -36834,7 +36834,7 @@
         }
       ],
       "flags": [],
-      "property": "padding",
+      "property": "padding-left",
       "classification": "exact-cell",
       "route": {
         "cell": "cell",
@@ -36864,7 +36864,7 @@
         }
       ],
       "flags": [],
-      "property": "padding",
+      "property": "padding-left",
       "classification": "exact-cell",
       "route": {
         "cell": "cell",
@@ -36894,7 +36894,7 @@
         }
       ],
       "flags": [],
-      "property": "padding",
+      "property": "padding-left",
       "classification": "exact-cell",
       "route": {
         "cell": "cell",
@@ -36924,7 +36924,7 @@
         }
       ],
       "flags": [],
-      "property": "padding",
+      "property": "padding-left",
       "classification": "exact-cell",
       "route": {
         "cell": "cell",
@@ -36954,7 +36954,7 @@
         }
       ],
       "flags": [],
-      "property": "padding",
+      "property": "padding-left",
       "classification": "exact-cell",
       "route": {
         "cell": "cell",
@@ -36984,7 +36984,7 @@
         }
       ],
       "flags": [],
-      "property": "padding",
+      "property": "padding-left",
       "classification": "exact-cell",
       "route": {
         "cell": "cell",
@@ -37014,7 +37014,7 @@
         }
       ],
       "flags": [],
-      "property": "padding",
+      "property": "padding-left",
       "classification": "exact-cell",
       "route": {
         "cell": "cell",
@@ -37044,7 +37044,7 @@
         }
       ],
       "flags": [],
-      "property": "padding",
+      "property": "padding-left",
       "classification": "exact-cell",
       "route": {
         "cell": "cell",
@@ -37074,7 +37074,7 @@
         }
       ],
       "flags": [],
-      "property": "padding",
+      "property": "padding-left",
       "classification": "exact-cell",
       "route": {
         "cell": "cell",
@@ -37104,7 +37104,7 @@
         }
       ],
       "flags": [],
-      "property": "padding",
+      "property": "padding-left",
       "classification": "exact-cell",
       "route": {
         "cell": "cell",
@@ -37134,7 +37134,7 @@
         }
       ],
       "flags": [],
-      "property": "padding",
+      "property": "padding-inline",
       "classification": "exact-cell",
       "route": {
         "cell": "cell",
@@ -37164,7 +37164,7 @@
         }
       ],
       "flags": [],
-      "property": "padding",
+      "property": "padding-inline",
       "classification": "exact-cell",
       "route": {
         "cell": "cell",
@@ -37194,7 +37194,7 @@
         }
       ],
       "flags": [],
-      "property": "padding",
+      "property": "padding-inline",
       "classification": "exact-cell",
       "route": {
         "cell": "cell",
@@ -37224,7 +37224,7 @@
         }
       ],
       "flags": [],
-      "property": "padding",
+      "property": "padding-inline",
       "classification": "exact-cell",
       "route": {
         "cell": "cell",
@@ -37254,7 +37254,7 @@
         }
       ],
       "flags": [],
-      "property": "padding",
+      "property": "padding-inline",
       "classification": "exact-cell",
       "route": {
         "cell": "cell",
@@ -37284,7 +37284,7 @@
         }
       ],
       "flags": [],
-      "property": "padding",
+      "property": "padding-inline",
       "classification": "exact-cell",
       "route": {
         "cell": "cell",
@@ -37314,7 +37314,7 @@
         }
       ],
       "flags": [],
-      "property": "padding",
+      "property": "padding-inline",
       "classification": "exact-cell",
       "route": {
         "cell": "cell",
@@ -37344,7 +37344,7 @@
         }
       ],
       "flags": [],
-      "property": "padding",
+      "property": "padding-inline",
       "classification": "exact-cell",
       "route": {
         "cell": "cell",
@@ -37374,7 +37374,7 @@
         }
       ],
       "flags": [],
-      "property": "padding",
+      "property": "padding-inline",
       "classification": "exact-cell",
       "route": {
         "cell": "cell",
@@ -37404,7 +37404,7 @@
         }
       ],
       "flags": [],
-      "property": "padding",
+      "property": "padding-inline",
       "classification": "exact-cell",
       "route": {
         "cell": "cell",
@@ -37434,7 +37434,7 @@
         }
       ],
       "flags": [],
-      "property": "padding",
+      "property": "padding-inline",
       "classification": "exact-cell",
       "route": {
         "cell": "cell",
@@ -37464,7 +37464,7 @@
         }
       ],
       "flags": [],
-      "property": "padding",
+      "property": "padding-inline",
       "classification": "exact-cell",
       "route": {
         "cell": "cell",
@@ -37494,7 +37494,7 @@
         }
       ],
       "flags": [],
-      "property": "padding",
+      "property": "padding-inline",
       "classification": "exact-cell",
       "route": {
         "cell": "cell",
@@ -37524,7 +37524,7 @@
         }
       ],
       "flags": [],
-      "property": "padding",
+      "property": "padding-inline",
       "classification": "exact-cell",
       "route": {
         "cell": "cell",
@@ -37554,7 +37554,7 @@
         }
       ],
       "flags": [],
-      "property": "padding",
+      "property": "padding-inline",
       "classification": "exact-cell",
       "route": {
         "cell": "cell",
@@ -37584,7 +37584,7 @@
         }
       ],
       "flags": [],
-      "property": "padding",
+      "property": "padding-inline",
       "classification": "exact-cell",
       "route": {
         "cell": "cell",
@@ -37614,7 +37614,7 @@
         }
       ],
       "flags": [],
-      "property": "padding",
+      "property": "padding-inline",
       "classification": "exact-cell",
       "route": {
         "cell": "cell",
@@ -37644,7 +37644,7 @@
         }
       ],
       "flags": [],
-      "property": "padding",
+      "property": "padding-inline",
       "classification": "exact-cell",
       "route": {
         "cell": "cell",
@@ -37674,7 +37674,7 @@
         }
       ],
       "flags": [],
-      "property": "padding",
+      "property": "padding-inline",
       "classification": "exact-cell",
       "route": {
         "cell": "cell",
@@ -37704,7 +37704,7 @@
         }
       ],
       "flags": [],
-      "property": "padding",
+      "property": "padding-block",
       "classification": "exact-cell",
       "route": {
         "cell": "cell",
@@ -37734,7 +37734,7 @@
         }
       ],
       "flags": [],
-      "property": "padding",
+      "property": "padding-block",
       "classification": "exact-cell",
       "route": {
         "cell": "cell",
@@ -37764,7 +37764,7 @@
         }
       ],
       "flags": [],
-      "property": "padding",
+      "property": "padding-block",
       "classification": "exact-cell",
       "route": {
         "cell": "cell",
@@ -37794,7 +37794,7 @@
         }
       ],
       "flags": [],
-      "property": "padding",
+      "property": "padding-block",
       "classification": "exact-cell",
       "route": {
         "cell": "cell",
@@ -37824,7 +37824,7 @@
         }
       ],
       "flags": [],
-      "property": "padding",
+      "property": "padding-block",
       "classification": "exact-cell",
       "route": {
         "cell": "cell",
@@ -37854,7 +37854,7 @@
         }
       ],
       "flags": [],
-      "property": "padding",
+      "property": "padding-block",
       "classification": "exact-cell",
       "route": {
         "cell": "cell",
@@ -37884,7 +37884,7 @@
         }
       ],
       "flags": [],
-      "property": "padding",
+      "property": "padding-block",
       "classification": "exact-cell",
       "route": {
         "cell": "cell",
@@ -37914,7 +37914,7 @@
         }
       ],
       "flags": [],
-      "property": "padding",
+      "property": "padding-block",
       "classification": "exact-cell",
       "route": {
         "cell": "cell",
@@ -37944,7 +37944,7 @@
         }
       ],
       "flags": [],
-      "property": "padding",
+      "property": "padding-block",
       "classification": "exact-cell",
       "route": {
         "cell": "cell",
@@ -37974,7 +37974,7 @@
         }
       ],
       "flags": [],
-      "property": "padding",
+      "property": "padding-block",
       "classification": "exact-cell",
       "route": {
         "cell": "cell",
@@ -38004,7 +38004,7 @@
         }
       ],
       "flags": [],
-      "property": "padding",
+      "property": "padding-block",
       "classification": "exact-cell",
       "route": {
         "cell": "cell",
@@ -38034,7 +38034,7 @@
         }
       ],
       "flags": [],
-      "property": "padding",
+      "property": "padding-block",
       "classification": "exact-cell",
       "route": {
         "cell": "cell",
@@ -38064,7 +38064,7 @@
         }
       ],
       "flags": [],
-      "property": "padding",
+      "property": "padding-block",
       "classification": "exact-cell",
       "route": {
         "cell": "cell",
@@ -38094,7 +38094,7 @@
         }
       ],
       "flags": [],
-      "property": "padding",
+      "property": "padding-block",
       "classification": "exact-cell",
       "route": {
         "cell": "cell",
@@ -38124,7 +38124,7 @@
         }
       ],
       "flags": [],
-      "property": "padding",
+      "property": "padding-block",
       "classification": "exact-cell",
       "route": {
         "cell": "cell",
@@ -38154,7 +38154,7 @@
         }
       ],
       "flags": [],
-      "property": "padding",
+      "property": "padding-block",
       "classification": "exact-cell",
       "route": {
         "cell": "cell",
@@ -38184,7 +38184,7 @@
         }
       ],
       "flags": [],
-      "property": "padding",
+      "property": "padding-block",
       "classification": "exact-cell",
       "route": {
         "cell": "cell",
@@ -38214,7 +38214,7 @@
         }
       ],
       "flags": [],
-      "property": "padding",
+      "property": "padding-block",
       "classification": "exact-cell",
       "route": {
         "cell": "cell",
@@ -38244,7 +38244,7 @@
         }
       ],
       "flags": [],
-      "property": "padding",
+      "property": "padding-block",
       "classification": "exact-cell",
       "route": {
         "cell": "cell",
@@ -38304,7 +38304,7 @@
         }
       ],
       "flags": [],
-      "property": "padding",
+      "property": "padding-bottom",
       "classification": "exact-cell",
       "route": {
         "cell": "cell",
@@ -38334,7 +38334,7 @@
         }
       ],
       "flags": [],
-      "property": "padding",
+      "property": "padding-left",
       "classification": "exact-cell",
       "route": {
         "cell": "cell",
@@ -38364,7 +38364,7 @@
         }
       ],
       "flags": [],
-      "property": "padding",
+      "property": "padding-right",
       "classification": "exact-cell",
       "route": {
         "cell": "cell",
@@ -38394,7 +38394,7 @@
         }
       ],
       "flags": [],
-      "property": "padding",
+      "property": "padding-top",
       "classification": "exact-cell",
       "route": {
         "cell": "cell",
@@ -38424,7 +38424,7 @@
         }
       ],
       "flags": [],
-      "property": "padding",
+      "property": "padding-inline",
       "classification": "exact-cell",
       "route": {
         "cell": "cell",
@@ -38454,7 +38454,7 @@
         }
       ],
       "flags": [],
-      "property": "padding",
+      "property": "padding-block",
       "classification": "exact-cell",
       "route": {
         "cell": "cell",
@@ -45039,17 +45039,17 @@
         }
       ],
       "flags": [],
-      "property": "text-align",
-      "classification": "unsupported",
+      "property": "font-style",
+      "classification": "exact-cell",
       "route": {
-        "cell": "diagnostic",
-        "rich": "diagnostic",
-        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
+        "cell": "cell",
+        "rich": "cell",
+        "reason": "StyleIR lowers this namespace to deterministic terminal-cell semantics."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
-        "reason": "The namespace has no safe terminal or PaintIR representation.",
-        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
+        "code": "SYTUI_STYLE_MAPPING_EXACT_CELL",
+        "reason": "The namespace has a deterministic cell representation.",
+        "remedy": "Use the mapped StyleIR value; no capability upgrade is required."
       }
     },
     {
@@ -49020,8 +49020,7 @@
     {
       "label": ".translate-x-1/2",
       "tokens": [
-        ".translate-x-1",
-        "2"
+        ".translate-x-1/2"
       ],
       "kind": "token",
       "category": "Transform",
@@ -49651,8 +49650,7 @@
     {
       "label": ".translate-y-1/2",
       "tokens": [
-        ".translate-y-1",
-        "2"
+        ".translate-y-1/2"
       ],
       "kind": "token",
       "category": "Transform",
@@ -50222,8 +50220,7 @@
     {
       "label": ".-translate-x-1/2",
       "tokens": [
-        ".-translate-x-1",
-        "2"
+        ".-translate-x-1/2"
       ],
       "kind": "token",
       "category": "Transform",
@@ -50763,8 +50760,7 @@
     {
       "label": ".-translate-y-1/2",
       "tokens": [
-        ".-translate-y-1",
-        "2"
+        ".-translate-y-1/2"
       ],
       "kind": "token",
       "category": "Transform",
@@ -55194,8 +55190,7 @@
     {
       "label": ".w-1/2",
       "tokens": [
-        ".w-1",
-        "2"
+        ".w-1/2"
       ],
       "kind": "token",
       "category": "Width",
@@ -55225,8 +55220,7 @@
     {
       "label": ".w-1/3",
       "tokens": [
-        ".w-1",
-        "3"
+        ".w-1/3"
       ],
       "kind": "token",
       "category": "Width",
@@ -55256,8 +55250,7 @@
     {
       "label": ".w-2/3",
       "tokens": [
-        ".w-2",
-        "3"
+        ".w-2/3"
       ],
       "kind": "token",
       "category": "Width",
@@ -55287,8 +55280,7 @@
     {
       "label": ".w-1/4",
       "tokens": [
-        ".w-1",
-        "4"
+        ".w-1/4"
       ],
       "kind": "token",
       "category": "Width",
@@ -55318,8 +55310,7 @@
     {
       "label": ".w-2/4",
       "tokens": [
-        ".w-2",
-        "4"
+        ".w-2/4"
       ],
       "kind": "token",
       "category": "Width",
@@ -55349,8 +55340,7 @@
     {
       "label": ".w-3/4",
       "tokens": [
-        ".w-3",
-        "4"
+        ".w-3/4"
       ],
       "kind": "token",
       "category": "Width",
@@ -55380,8 +55370,7 @@
     {
       "label": ".w-1/5",
       "tokens": [
-        ".w-1",
-        "5"
+        ".w-1/5"
       ],
       "kind": "token",
       "category": "Width",
@@ -55411,8 +55400,7 @@
     {
       "label": ".w-2/5",
       "tokens": [
-        ".w-2",
-        "5"
+        ".w-2/5"
       ],
       "kind": "token",
       "category": "Width",
@@ -55442,8 +55430,7 @@
     {
       "label": ".w-3/5",
       "tokens": [
-        ".w-3",
-        "5"
+        ".w-3/5"
       ],
       "kind": "token",
       "category": "Width",
@@ -55473,8 +55460,7 @@
     {
       "label": ".w-4/5",
       "tokens": [
-        ".w-4",
-        "5"
+        ".w-4/5"
       ],
       "kind": "token",
       "category": "Width",
@@ -55504,8 +55490,7 @@
     {
       "label": ".w-1/6",
       "tokens": [
-        ".w-1",
-        "6"
+        ".w-1/6"
       ],
       "kind": "token",
       "category": "Width",
@@ -55535,8 +55520,7 @@
     {
       "label": ".w-2/6",
       "tokens": [
-        ".w-2",
-        "6"
+        ".w-2/6"
       ],
       "kind": "token",
       "category": "Width",
@@ -55566,8 +55550,7 @@
     {
       "label": ".w-3/6",
       "tokens": [
-        ".w-3",
-        "6"
+        ".w-3/6"
       ],
       "kind": "token",
       "category": "Width",
@@ -55597,8 +55580,7 @@
     {
       "label": ".w-4/6",
       "tokens": [
-        ".w-4",
-        "6"
+        ".w-4/6"
       ],
       "kind": "token",
       "category": "Width",
@@ -55628,8 +55610,7 @@
     {
       "label": ".w-5/6",
       "tokens": [
-        ".w-5",
-        "6"
+        ".w-5/6"
       ],
       "kind": "token",
       "category": "Width",
@@ -55659,8 +55640,7 @@
     {
       "label": ".w-1/12",
       "tokens": [
-        ".w-1",
-        "12"
+        ".w-1/12"
       ],
       "kind": "token",
       "category": "Width",
@@ -55690,8 +55670,7 @@
     {
       "label": ".w-2/12",
       "tokens": [
-        ".w-2",
-        "12"
+        ".w-2/12"
       ],
       "kind": "token",
       "category": "Width",
@@ -55721,8 +55700,7 @@
     {
       "label": ".w-3/12",
       "tokens": [
-        ".w-3",
-        "12"
+        ".w-3/12"
       ],
       "kind": "token",
       "category": "Width",
@@ -55752,8 +55730,7 @@
     {
       "label": ".w-4/12",
       "tokens": [
-        ".w-4",
-        "12"
+        ".w-4/12"
       ],
       "kind": "token",
       "category": "Width",
@@ -55783,8 +55760,7 @@
     {
       "label": ".w-5/12",
       "tokens": [
-        ".w-5",
-        "12"
+        ".w-5/12"
       ],
       "kind": "token",
       "category": "Width",
@@ -55814,8 +55790,7 @@
     {
       "label": ".w-6/12",
       "tokens": [
-        ".w-6",
-        "12"
+        ".w-6/12"
       ],
       "kind": "token",
       "category": "Width",
@@ -55845,8 +55820,7 @@
     {
       "label": ".w-7/12",
       "tokens": [
-        ".w-7",
-        "12"
+        ".w-7/12"
       ],
       "kind": "token",
       "category": "Width",
@@ -55876,8 +55850,7 @@
     {
       "label": ".w-8/12",
       "tokens": [
-        ".w-8",
-        "12"
+        ".w-8/12"
       ],
       "kind": "token",
       "category": "Width",
@@ -55907,8 +55880,7 @@
     {
       "label": ".w-9/12",
       "tokens": [
-        ".w-9",
-        "12"
+        ".w-9/12"
       ],
       "kind": "token",
       "category": "Width",
@@ -55938,8 +55910,7 @@
     {
       "label": ".w-10/12",
       "tokens": [
-        ".w-10",
-        "12"
+        ".w-10/12"
       ],
       "kind": "token",
       "category": "Width",
@@ -55969,8 +55940,7 @@
     {
       "label": ".w-11/12",
       "tokens": [
-        ".w-11",
-        "12"
+        ".w-11/12"
       ],
       "kind": "token",
       "category": "Width",
@@ -60737,16 +60707,16 @@
       "kind": "static",
       "source": "tailwindcss.utilities",
       "property": "font-style",
-      "classification": "unsupported",
+      "classification": "exact-cell",
       "route": {
-        "cell": "diagnostic",
-        "rich": "diagnostic",
-        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
+        "cell": "cell",
+        "rich": "cell",
+        "reason": "StyleIR lowers this namespace to deterministic terminal-cell semantics."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
-        "reason": "The namespace has no safe terminal or PaintIR representation.",
-        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
+        "code": "SYTUI_STYLE_MAPPING_EXACT_CELL",
+        "reason": "The namespace has a deterministic cell representation.",
+        "remedy": "Use the mapped StyleIR value; no capability upgrade is required."
       }
     },
     {
@@ -63610,16 +63580,16 @@
       "kind": "spacing",
       "source": "tailwindcss.utilities",
       "property": "padding-inline",
-      "classification": "exact-cell",
+      "classification": "unsupported",
       "route": {
-        "cell": "cell",
-        "rich": "cell",
-        "reason": "StyleIR lowers this namespace to deterministic terminal-cell semantics."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_EXACT_CELL",
-        "reason": "The namespace has a deterministic cell representation.",
-        "remedy": "Use the mapped StyleIR value; no capability upgrade is required."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -64154,16 +64124,16 @@
       "kind": "spacing",
       "source": "tailwindcss.utilities",
       "property": "padding-inline",
-      "classification": "exact-cell",
+      "classification": "unsupported",
       "route": {
-        "cell": "cell",
-        "rich": "cell",
-        "reason": "StyleIR lowers this namespace to deterministic terminal-cell semantics."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_EXACT_CELL",
-        "reason": "The namespace has a deterministic cell representation.",
-        "remedy": "Use the mapped StyleIR value; no capability upgrade is required."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -66768,23 +66738,6 @@
       }
     },
     {
-      "namespace": "var(--tw-rotate-x,)",
-      "kind": "spacing",
-      "source": "tailwindcss.utilities",
-      "property": null,
-      "classification": "unsupported",
-      "route": {
-        "cell": "diagnostic",
-        "rich": "diagnostic",
-        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
-      },
-      "diagnostic": {
-        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
-        "reason": "The namespace has no safe terminal or PaintIR representation.",
-        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
-      }
-    },
-    {
       "namespace": "via-none",
       "kind": "static",
       "source": "tailwindcss.utilities",
@@ -67129,16 +67082,16 @@
       "kind": "functional",
       "source": "tailwindcss.utilities",
       "property": "z-index",
-      "classification": "exact-cell",
+      "classification": "unsupported",
       "route": {
-        "cell": "cell",
-        "rich": "cell",
-        "reason": "StyleIR lowers this namespace to deterministic terminal-cell semantics."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_EXACT_CELL",
-        "reason": "The namespace has a deterministic cell representation.",
-        "remedy": "Use the mapped StyleIR value; no capability upgrade is required."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -71590,5 +71543,5 @@
       }
     }
   ],
-  "mappingDigest": "d533242ad0acef16fd715f54bc127906d71d73570cff20310b7e800dcc2d8bc2"
+  "mappingDigest": "3b7bd49c880232076077a446000c2994a52182c41b558c9dde94bd100dde4338"
 }

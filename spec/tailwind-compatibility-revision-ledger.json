@@ -1,5 +1,5 @@
 {
-  "ledgerRevision": "0.5",
+  "ledgerRevision": "0.6",
   "hashAlgorithm": "sha256",
   "entries": [
     {
@@ -31,6 +31,12 @@
       "revision": "0.5",
       "manifest": "spec/tailwind-compatibility-contract.json",
       "manifestDigest": "b57a176308af1390ab9f7604f6b9d98fbc9d1b66db3b74a0156317522d73df1f"
+    },
+    {
+      "contractId": "sytui.tailwind.compatibility",
+      "revision": "0.6",
+      "manifest": "spec/tailwind-compatibility-contract.json",
+      "manifestDigest": "cbc6c74d80fd929ad08dffb8d5867f3dac14c36c4678327db581ae45c8980cf1"
     }
   ]
 }

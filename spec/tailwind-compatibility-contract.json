@@ -1,20 +1,20 @@
 {
   "contractId": "sytui.tailwind.compatibility",
-  "revision": "0.5",
+  "revision": "0.6",
   "hashAlgorithm": "sha256",
   "artifacts": {
     "inventory": {
       "path": "spec/tailwind-compat.json",
       "schemaPath": "spec/tailwind-compat.schema.json",
       "revision": "1.1",
-      "sha256": "ec75aecd72abc74071f253aca174e2a1b33721f76a0ac137d3ff2f91aa3f259b",
+      "sha256": "be38ba0f738d7951a6ae5e71fcf25c82e8e4952f8f0a421df9f1ac69edbd38f7",
       "schemaSha256": "3ee3f57e270a2f902e9c4fcf9c091d24b2bc9b73a19747d05d5984dc6e329c47"
     },
     "mapping": {
       "path": "spec/tailwind-terminal-mapping.json",
-      "revision": "0.5",
-      "sha256": "90af124ae1f82d8cf40effe69bc5abb630ca32900224a370510cbf693f7b890e",
-      "mappingDigest": "d533242ad0acef16fd715f54bc127906d71d73570cff20310b7e800dcc2d8bc2"
+      "revision": "0.6",
+      "sha256": "2070974288212186ee3a9b8d606369b9570b95f2281778f0acef502abf7bcfc5",
+      "mappingDigest": "3b7bd49c880232076077a446000c2994a52182c41b558c9dde94bd100dde4338"
     },
     "styleCatalog": {
       "path": "spec/sytui/styleir-layout-catalog.json",
@@ -57,5 +57,5 @@
     "key": "contract-major-minor",
     "unknown": "fail-closed"
   },
-  "manifestDigest": "b57a176308af1390ab9f7604f6b9d98fbc9d1b66db3b74a0156317522d73df1f"
+  "manifestDigest": "cbc6c74d80fd929ad08dffb8d5867f3dac14c36c4678327db581ae45c8980cf1"
 }

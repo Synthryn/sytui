@@ -36,7 +36,7 @@ test("accepts the complete token, namespace, variant, and StyleIR mapping", () =
     [...CLASSIFICATIONS].toSorted(),
   );
   assert.equal(manifest.entries.length, inventory.entries.length);
-  assert.equal(manifest.utilityNamespaces.length, 607);
+  assert.equal(manifest.utilityNamespaces.length, 606);
   assert.equal(manifest.variants.length, inventory.variants.length);
   assert.equal(manifest.legacyAliases.length, inventory.legacyAliases.length);
 });
@@ -62,7 +62,7 @@ test("binds the mapping to the exact inventory digest and sha256 algorithm", () 
   assert.equal(manifest.inventory.digest, inventoryDigest);
   assert.deepEqual(manifest.inventory.counts, {
     entries: 1567,
-    namespaces: 607,
+    namespaces: 606,
     variants: 137,
     aliases: 25,
   });
@@ -388,6 +388,7 @@ test("maps retained terminal aliases without stealing text colors", () => {
   for (const [label, property] of [
     [".truncate", "text-overflow"],
     [".underline", "text-decoration"],
+    [".italic", "font-style"],
   ]) {
     const entry = findEntry(label);
     assert.ok(entry, label);
@@ -414,6 +415,34 @@ test("maps retained terminal aliases without stealing text colors", () => {
   assert.ok(textColor, ".text-red-500");
   assert.equal(textColor.property, "color");
   assert.equal(textColor.classification, "exact-cell");
+});
+
+test("binds concrete border, background, and axis-padding entries to their utility routes", () => {
+  const find = (label) => manifest.entries.find((entry) => entry.label === label);
+  for (const [label, property, classification] of [
+    [".border-blue-50", "border-color", "exact-cell"],
+    [".bg-blue-50", "background-color", "exact-cell"],
+    [".px-2", "padding-inline", "exact-cell"],
+    [".py-2", "padding-block", "exact-cell"],
+    [".pt-2", "padding-top", "exact-cell"],
+    [".rounded-xl", "border-radius", "approximated-cell-fallback"],
+  ]) {
+    const entry = find(label);
+    assert.ok(entry, label);
+    assert.equal(entry.property, property, label);
+    assert.equal(entry.classification, classification, label);
+  }
+});
+
+test("keeps utility namespaces rejected by the public route diagnostic", () => {
+  for (const namespace of ["pe", "ps", "z"]) {
+    const entry = manifest.utilityNamespaces.find((candidate) => candidate.namespace === namespace);
+    assert.ok(entry, namespace);
+    assert.equal(entry.classification, "unsupported", namespace);
+    assert.equal(entry.route.cell, "diagnostic", namespace);
+    assert.equal(entry.route.rich, "diagnostic", namespace);
+    assert.equal(entry.diagnostic.code, "SYTUI_STYLE_UNSUPPORTED_PROPERTY", namespace);
+  }
 });
 
 test("keeps unsupported concrete color and opacity aliases diagnostic", () => {
