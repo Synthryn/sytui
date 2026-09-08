@@ -181,14 +181,27 @@ function matchedStylesheetDeclarations(
     throw new TypeError("a stylesheet requires explicitly matched rule inputs");
   }
   const output: StyleCascadeDeclaration[] = [];
+  let nextImplicitOrder = 0;
   for (const [index, entry] of rules.entries()) {
     const normalized = normalizeMatchedRule(entry, index, stylesheet);
     if (!conditionSetIsActive(normalized.conditions, input.conditionEvidence)) continue;
+    const hasExplicitRuleOrder = entry.order !== undefined || entry.sourceOrder !== undefined;
     for (const [declarationIndex, declaration] of normalized.declarations.entries()) {
       if (output.length >= MAX_INTEGRATED_DECLARATIONS) {
         throw new RangeError("integrated CSS declaration count exceeds its limit");
       }
       validateStylesheetProperty(declaration.property);
+      const explicitDeclarationOrder =
+        ("order" in declaration ? declaration.order : undefined) ??
+        ("sourceOrder" in declaration ? declaration.sourceOrder : undefined);
+      const order =
+        explicitDeclarationOrder ??
+        (hasExplicitRuleOrder
+          ? normalized.order + declarationIndex
+          : Math.max(normalized.order + declarationIndex, nextImplicitOrder));
+      if (!Number.isSafeInteger(order) || order < 0 || order >= MAX_INTEGRATED_DECLARATIONS) {
+        throw new RangeError("CSS declaration order exceeds its limit");
+      }
       output.push({
         ...declaration,
         property: canonicalIntegrationProperty(declaration.property),
@@ -196,11 +209,11 @@ function matchedStylesheetDeclarations(
         matchedArm: normalized.matchedArm,
         origin: ("origin" in declaration ? declaration.origin : undefined) ?? normalized.origin,
         layer: ("layer" in declaration ? declaration.layer : undefined) ?? normalized.layer,
-        order:
-          ("order" in declaration ? declaration.order : undefined) ??
-          ("sourceOrder" in declaration ? declaration.sourceOrder : undefined) ??
-          normalized.order + declarationIndex,
+        order,
       });
+      if (!hasExplicitRuleOrder && explicitDeclarationOrder === undefined) {
+        nextImplicitOrder = order + 1;
+      }
     }
   }
   return output;

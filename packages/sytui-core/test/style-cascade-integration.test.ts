@@ -96,7 +96,47 @@ describe("style cascade integration", () => {
         },
       ],
     });
-    expect(result.get("color")?.value).toBe("red");
+    expect(result.get("color")).toMatchObject({ value: "red", order: 20 });
+  });
+
+  it("keeps generated declaration order monotonic across matched rules", () => {
+    const result = resolveStyleCascadeIntegration({
+      matchedStylesheetRules: [
+        {
+          selector: ".card",
+          declarations: [
+            { property: "color", value: "red" },
+            { property: "background-color", value: "black" },
+            { property: "border-color", value: "gray" },
+          ],
+        },
+        {
+          selector: ".card",
+          declarations: [{ property: "color", value: "blue" }],
+        },
+      ],
+    });
+
+    expect(result.get("background-color")?.order).toBe(1);
+    expect(result.get("border-color")?.order).toBe(2);
+    expect(result.get("color")).toMatchObject({ value: "blue", order: 3 });
+  });
+
+  it("rejects a rule whose declarations exceed the source-order bound", () => {
+    expect(() =>
+      resolveStyleCascadeIntegration({
+        matchedStylesheetRules: [
+          {
+            selector: ".card",
+            sourceOrder: 511,
+            declarations: [
+              { property: "color", value: "red" },
+              { property: "background-color", value: "black" },
+            ],
+          },
+        ],
+      }),
+    ).toThrow("CSS declaration order exceeds its limit");
   });
 
   it("rejects typed geometry outside the canonical Rust bounds before lowering", () => {
