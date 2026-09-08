@@ -83,7 +83,10 @@ const defaultScheduler: ProcessSessionScheduler = Object.freeze({
  * Owns one bounded child-process lifecycle without selecting or authorizing
  * commands. Output is retained until the caller drains it; when that bounded
  * queue fills, both readers pause. Closing destroys the readers before it
- * waits for the child, so terminal restoration never waits for a consumer.
+ * settles for ordinary termination, so terminal restoration never waits for a
+ * consumer. If the child misses the cleanup deadline, close settles failed
+ * with `cleanupPending: true` and retains child ownership until a later
+ * `exit`/`close` event completes cleanup.
  */
 export class ProcessSession {
   readonly #spawn: ProcessSessionSpawner;

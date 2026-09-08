@@ -22,9 +22,11 @@ keep `maxLength` appropriate for their editor surface.
 `ProcessSession` supervises an injected direct-process boundary without
 selecting commands or invoking a shell. It retains bounded stdout/stderr
 chunks, pauses both readers at the configured watermark, escalates cancellation
-within a bounded interval, and removes child/reader ownership before close
-settles. Command authorization and the concrete process launcher remain
-application-owned.
+within a bounded interval. For ordinary termination, it removes child/reader
+ownership before close settles. If cleanup times out, close settles with a
+failed snapshot and `cleanupPending: true` while the child remains owned until
+a later exit/close event completes cleanup. Command authorization and the
+concrete process launcher remain application-owned.
 
 ## Clipboard integration
 
