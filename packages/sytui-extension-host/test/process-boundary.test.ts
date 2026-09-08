@@ -1436,13 +1436,13 @@ describe("production process boundary launchers", () => {
         `const { createPrivateRuntimeLease } = await import(${JSON.stringify(privateRuntimeUrl)});`,
         "const lease = createPrivateRuntimeLease();",
         "if (lease === null) process.exit(71);",
-        "process.once('beforeExit', () => process.stdout.write(JSON.stringify({ removed: !existsSync(lease.directory) })));",
+        "process.once('beforeExit', () => process.stdout.write(JSON.stringify({ beforeExitRemoved: !existsSync(lease.directory) }))); process.once('exit', () => process.stdout.write(JSON.stringify({ exitRemoved: !existsSync(lease.directory) })));",
       ].join("\n");
       try {
         const result = await runConcurrentWorkerProbe(source, probeEnvironment);
         expect(result.status).toBe(0);
         expect(result.stderr).toBe("");
-        expect(result.stdout).toBe(JSON.stringify({ removed: true }));
+        expect(result.stdout).toBe('{"beforeExitRemoved":false}{"exitRemoved":true}');
       } finally {
         rmSync(runtimeRoot, { recursive: true, force: true });
       }
@@ -1479,7 +1479,7 @@ describe("production process boundary launchers", () => {
         const result = await runConcurrentWorkerProbe(source, probeEnvironment);
         expect(result.status).toBe(0);
         expect(result.stderr).toBe("");
-        expect(result.stdout).toBe(JSON.stringify({ first: false, second: false, quarantines: 1 }));
+        expect(result.stdout).toBe(JSON.stringify({ first: false, second: true, quarantines: 1 }));
       } finally {
         rmSync(runtimeRoot, { recursive: true, force: true });
       }

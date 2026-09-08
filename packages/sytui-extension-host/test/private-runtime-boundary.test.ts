@@ -1,4 +1,4 @@
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -14,6 +14,13 @@ interface ChildResult {
   readonly stdout: string;
   readonly stderr: string;
 }
+
+const nodeMajorVersion = Number.parseInt(process.versions.node, 10);
+const supportedNodeWorkerRuntime =
+  typeof process.versions.bun !== "string" &&
+  (process.platform === "darwin" || process.platform === "linux") &&
+  nodeMajorVersion >= 22 &&
+  nodeMajorVersion < 25;
 
 function runProbe(source: string, environment: NodeJS.ProcessEnv): Promise<ChildResult> {
   return new Promise((resolve, reject) => {
@@ -58,6 +65,46 @@ function requireProcessStartToken(): string {
 }
 
 describe("private runtime cleanup boundary", () => {
+  it.skipIf(!supportedNodeWorkerRuntime)(
+    "keeps an attested runtime through resumed beforeExit work and launches again",
+    async () => {
+      const runtimeRoot = mkdtempSync(join(tmpdir(), "sytui-before-exit-resume-"));
+      const processPermissionUrl = pathToFileURL(
+        fileURLToPath(new URL("../src/process-permission.ts", import.meta.url)),
+      ).href;
+      const source = [
+        'import { existsSync } from "node:fs";',
+        'import { spawnSync } from "node:child_process";',
+        `const { resolveTrustedNodeWorkerRuntime } = await import(${JSON.stringify(processPermissionUrl)});`,
+        "const first = resolveTrustedNodeWorkerRuntime();",
+        "if (first === null) process.exit(71);",
+        "let result = null;",
+        "process.once('beforeExit', () => setImmediate(() => {",
+        "  const second = resolveTrustedNodeWorkerRuntime();",
+        "  const launch = second === null ? null : spawnSync(second.executable, ['--version'], { stdio: 'ignore' });",
+        "  result = { sameExecutable: second?.executable === first.executable, exists: second !== null && existsSync(second.executable), launched: launch?.status === 0 };",
+        "}));",
+        "process.once('exit', () => process.stdout.write(JSON.stringify(result)));",
+      ].join("\n");
+      try {
+        const result = await runProbe(source, {
+          ...process.env,
+          NODE_ENV: "test",
+          SYTUI_TEST_PRIVATE_RUNTIME_ROOT: runtimeRoot,
+          TMPDIR: runtimeRoot,
+        });
+        expect(result.status).toBe(0);
+        expect(result.stderr).toBe("");
+        expect(result.stdout).toBe(
+          JSON.stringify({ sameExecutable: true, exists: true, launched: true }),
+        );
+      } finally {
+        spawnSync("chmod", ["-R", "u+rwX", runtimeRoot], { stdio: "ignore" });
+        rmSync(runtimeRoot, { recursive: true, force: true });
+      }
+    },
+  );
+
   it.skipIf(process.platform !== "darwin")(
     "preserves absent trash authority across reopen without touching a replacement",
     async () => {

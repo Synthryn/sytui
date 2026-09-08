@@ -215,15 +215,6 @@ function registerPrivateRuntimeCleanup(): void {
   if (privateRuntimeCleanupRegistered) return;
   privateRuntimeCleanupRegistered = true;
   REFLECT_APPLY(PROCESS_ONCE, process, [
-    "beforeExit",
-    () => {
-      cleanupPrivateRuntimeDirectories(
-        PRIVATE_RUNTIME_CLEANUP_MAX_WORK,
-        PRIVATE_RUNTIME_CLEANUP_MAX_MS,
-      );
-    },
-  ]);
-  REFLECT_APPLY(PROCESS_ONCE, process, [
     "exit",
     () => {
       cleanupPrivateRuntimeDirectories(
