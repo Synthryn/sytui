@@ -277,6 +277,9 @@ impl LayoutMapper {
         let mut overflow = None;
         let mut overflow_x = None;
         let mut overflow_y = None;
+        let mut gap = None;
+        let mut row_gap = None;
+        let mut column_gap = None;
         for (key, value) in styles {
             match key.as_str() {
                 STYLE_POSITION => node.position = parse_position(value)?,
@@ -308,10 +311,10 @@ impl LayoutMapper {
                     node.flex_shrink = Self::flex_weight(value, key)?;
                 }
                 STYLE_FLEX_BASIS | "flexBasis" => node.flex_basis = self.flex_basis(value, key)?,
-                STYLE_GAP => node.gap = self.dimension(value, key)?,
-                STYLE_ROW_GAP | "rowGap" => node.set_row_gap(self.dimension(value, key)?),
+                STYLE_GAP => gap = Some(self.dimension(value, key)?),
+                STYLE_ROW_GAP | "rowGap" => row_gap = Some(self.dimension(value, key)?),
                 STYLE_COLUMN_GAP | "columnGap" => {
-                    node.set_column_gap(self.dimension(value, key)?);
+                    column_gap = Some(self.dimension(value, key)?);
                 }
                 STYLE_HEIGHT => {
                     node.height = self.length(value, key, parent_axis == LayoutAxis::Column)?;
@@ -418,6 +421,14 @@ impl LayoutMapper {
         }
         if let Some(value) = left {
             node.inset.left = value;
+        }
+        if row_gap.is_some() || column_gap.is_some() {
+            let shorthand = gap.unwrap_or(node.gap);
+            node.gap = 0;
+            node.row_gap = row_gap.unwrap_or(shorthand);
+            node.column_gap = column_gap.unwrap_or(shorthand);
+        } else if let Some(gap) = gap {
+            node.gap = gap;
         }
         if let Some(value) = overflow {
             node.overflow = value;
