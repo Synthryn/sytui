@@ -565,6 +565,11 @@ function isUnsupportedVariant(prefix: string): boolean {
 }
 
 function parseUnsupportedVariant(prefix: string): ParsedStyleVariant {
+  if (prefix.startsWith("not-")) {
+    const nested = prefix.slice(4);
+    if (nested.length === 0) invalidVariant(prefix);
+    parseStyleVariant(nested);
+  }
   if (UNSUPPORTED_VARIANT_NAMES.has(prefix)) return variant(prefix, "unsupported", prefix, null);
   const bracket = prefix.indexOf("[");
   if (bracket >= 0) {

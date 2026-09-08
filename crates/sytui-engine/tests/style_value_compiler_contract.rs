@@ -39,7 +39,8 @@ fn variant_sample(pattern: &str) -> String {
         .replace("<value>", "open")
 }
 
-// Generated from `spec/tailwind-terminal-mapping.json` unsupported variants.
+// Generated from `spec/tailwind-terminal-mapping.json`, excluding compound
+// registration roots that are not runtime variant inputs.
 const MAPPED_UNSUPPORTED_CANONICAL_VARIANTS: &[&str] = &[
     "@",
     "@container-size",
@@ -95,7 +96,6 @@ const MAPPED_UNSUPPORTED_CANONICAL_VARIANTS: &[&str] = &[
     "max",
     "min",
     "noscript",
-    "not",
     "nth",
     "nth-last",
     "nth-last-of-type",
@@ -284,7 +284,8 @@ fn noncanonical_variant_syntax_remains_invalid() {
         "@container:bg-red",
         "unknown:bg-red",
         "first-letter-extra:bg-red",
-        "not-extra:bg-red",
+        "not:bg-red",
+        "not-unknown:bg-red",
         "placeholder-red:bg-red",
     ] {
         let error = compile_style_utility(catalog(), &token(source))
@@ -292,6 +293,14 @@ fn noncanonical_variant_syntax_remains_invalid() {
         assert_eq!(error.kind(), StyleValueCompileErrorKind::InvalidVariant, "{source}");
         assert_eq!(error.code(), "SYTUI_STYLE_INVALID_VARIANT", "{source}");
     }
+}
+
+#[test]
+fn concrete_not_variants_are_well_formed_but_runtime_unsupported() {
+    let error = compile_style_utility(catalog(), &token("not-hover:bg-red"))
+        .expect_err("compound not variant unexpectedly compiled");
+    assert_eq!(error.kind(), StyleValueCompileErrorKind::UnsupportedProperty);
+    assert_eq!(error.code(), "SYTUI_STYLE_UNSUPPORTED_PROPERTY");
 }
 
 #[test]

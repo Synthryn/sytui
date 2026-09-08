@@ -23,14 +23,21 @@ const IMPLEMENTED_STATE_VARIANTS = new Set([
   "expanded",
 ]);
 const CANONICAL_VARIANT_NAMES = inventory.variants.map((entry) => entry.name);
+const COMPOUND_VARIANT_REGISTRATION_ROOTS = new Set(["not"]);
 const IMPLEMENTED_CANONICAL_VARIANT_NAMES = CANONICAL_VARIANT_NAMES.filter(
   (name) => name !== "@" && isImplementedCanonicalVariant(name),
 );
 const UNSUPPORTED_CANONICAL_VARIANT_NAMES = CANONICAL_VARIANT_NAMES.filter(
-  (name) => name !== "@" && !isImplementedCanonicalVariant(name),
+  (name) =>
+    name !== "@" &&
+    !COMPOUND_VARIANT_REGISTRATION_ROOTS.has(name) &&
+    !isImplementedCanonicalVariant(name),
+);
+const PARSEABLE_CANONICAL_VARIANT_NAMES = CANONICAL_VARIANT_NAMES.filter(
+  (name) => name !== "@" && !COMPOUND_VARIANT_REGISTRATION_ROOTS.has(name),
 );
 const MAPPED_UNSUPPORTED_CANONICAL_VARIANT_NAMES = mapping.variants
-  .filter((entry) => entry.name !== "" && !entry.supported)
+  .filter((entry) => entry.name !== "" && entry.name !== "not" && !entry.supported)
   .map((entry) => entry.name);
 const MALFORMED_INVENTORY_VARIANT_SPELLINGS = mapping.entries.flatMap((entry) =>
   entry.tokens
@@ -361,7 +368,7 @@ describe("Tailwind-style variant composition", () => {
     });
   });
 
-  it.each(CANONICAL_VARIANT_NAMES.filter((name) => name !== "@"))(
+  it.each(PARSEABLE_CANONICAL_VARIANT_NAMES)(
     "parses canonical Tailwind variant %s without losing its prefix",
     (name) => {
       const parsed = parseStyleUtilityToken(`${name}:bg-accent`);
@@ -389,6 +396,21 @@ describe("Tailwind-style variant composition", () => {
       });
     },
   );
+
+  it("keeps the compound not registration root separate from concrete variants", () => {
+    expect(compileStyle({ utilities: "not:bg-accent" })).toMatchObject({
+      ok: false,
+      error: { code: "SYTUI_STYLE_INVALID_VARIANT" },
+    });
+    expect(compileStyle({ utilities: "not-hover:bg-accent" })).toMatchObject({
+      ok: false,
+      error: { code: "SYTUI_STYLE_UNSUPPORTED_CAPABILITY" },
+    });
+    expect(compileStyle({ utilities: "not-unknown:bg-accent" })).toMatchObject({
+      ok: false,
+      error: { code: "SYTUI_STYLE_INVALID_VARIANT" },
+    });
+  });
 
   it.each(MALFORMED_INVENTORY_VARIANT_SPELLINGS)(
     "keeps malformed inventory variant spelling invalid: %s",
@@ -474,7 +496,10 @@ describe("Tailwind-style variant composition", () => {
 
   it("covers the complete canonical variant inventory", () => {
     expect(
-      IMPLEMENTED_CANONICAL_VARIANT_NAMES.length + UNSUPPORTED_CANONICAL_VARIANT_NAMES.length + 1,
+      IMPLEMENTED_CANONICAL_VARIANT_NAMES.length +
+        UNSUPPORTED_CANONICAL_VARIANT_NAMES.length +
+        COMPOUND_VARIANT_REGISTRATION_ROOTS.size +
+        1,
     ).toBe(inventory.variants.length);
   });
 

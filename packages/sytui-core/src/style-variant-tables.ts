@@ -128,7 +128,6 @@ export const UNSUPPORTED_VARIANT_NAMES = new Set([
   "ltr",
   "max",
   "min",
-  "not",
   "noscript",
   "nth",
   "nth-last",

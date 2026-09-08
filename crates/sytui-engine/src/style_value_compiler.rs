@@ -78,7 +78,7 @@ static NEXT_STYLE_VALUE_COMPILER_ID: AtomicU64 = AtomicU64::new(1);
 // These inventory spellings are canonical unsupported variants even though
 // the Rust catalog has no executable contract for them.
 const MAPPED_UNSUPPORTED_VARIANTS_WITHOUT_CATALOG_CONTRACT: &[&str] =
-    &["first-letter", "first-line", "not", "placeholder"];
+    &["first-letter", "first-line", "placeholder"];
 
 fn next_style_value_compiler_id() -> u64 {
     NEXT_STYLE_VALUE_COMPILER_ID.fetch_add(1, Ordering::Relaxed)
@@ -829,6 +829,23 @@ impl<'a> StyleValueCompiler<'a> {
                     &name,
                     "style variant has no supported terminal route",
                 ));
+            }
+            if contract.is_none() {
+                let nested_contract = name.strip_prefix("not-").and_then(|nested| {
+                    contracts.iter().find(|candidate| {
+                        candidate.prefix() == nested
+                            || variant_matches_pattern(candidate.prefix(), nested)
+                    })
+                });
+                if nested_contract.is_some() {
+                    return Err(compile_error(
+                        StyleValueCompileErrorKind::UnsupportedProperty,
+                        prefix.span(),
+                        None,
+                        &name,
+                        "style variant has no supported terminal route",
+                    ));
+                }
             }
             let supported = contract.is_some_and(|contract| contract.is_supported());
             let unsupported_container = name.strip_prefix('@').is_some_and(|condition| {
