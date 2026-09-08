@@ -53,4 +53,3 @@ func stateValue(state SemanticConformanceState, key SemanticStateKey) *bool {
 		return nil
 	}
 }
-
