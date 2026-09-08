@@ -13,6 +13,7 @@ import {
   TAILWIND_COLOR_WITNESSES,
 } from "../src/tailwind-compatibility-color-fixture.ts";
 import { oracleForSuccess } from "../src/tailwind-compatibility-oracles.ts";
+import { isRecord } from "../src/tailwind-compatibility-validation.ts";
 
 describe("Tailwind compatibility corpus", () => {
   it("materializes every canonical mapping deterministically", () => {
@@ -64,6 +65,67 @@ describe("Tailwind compatibility corpus", () => {
     }
 
     expect(JSON.stringify(createCorpus())).toBe(JSON.stringify(corpus));
+  });
+
+  it("rejects malformed mapped-record types and empty family discriminators", () => {
+    expect(() => createCorpusFrom("entries", { label: 42 })).toThrow(
+      "Tailwind compatibility manifest is malformed",
+    );
+    expect(() => createCorpusFrom("utilityNamespaces", { namespace: 42 })).toThrow(
+      "Tailwind compatibility manifest is malformed",
+    );
+    expect(() => createCorpusFrom("variants", { name: 42 })).toThrow(
+      "Tailwind compatibility manifest is malformed",
+    );
+    expect(() => createCorpusFrom("variants", { token: 42 })).toThrow(
+      "Tailwind compatibility manifest is malformed",
+    );
+    expect(() => createCorpusFrom("entries", { kind: 42 })).toThrow(
+      "Tailwind compatibility manifest is malformed",
+    );
+    expect(() => createCorpusFrom("utilityNamespaces", { source: 42 })).toThrow(
+      "Tailwind compatibility manifest is malformed",
+    );
+
+    expect(() => createCorpusFrom("entries", { label: "" })).toThrow(
+      "Tailwind compatibility manifest is malformed",
+    );
+    expect(() => createCorpusFrom("entries", { kind: "" })).toThrow(
+      "Tailwind compatibility manifest is malformed",
+    );
+    expect(() => createCorpusFrom("entries", { tokens: [""] })).toThrow(
+      "Tailwind compatibility manifest is malformed",
+    );
+    expect(() => createCorpusFrom("utilityNamespaces", { namespace: "" })).toThrow(
+      "Tailwind compatibility manifest is malformed",
+    );
+    expect(() => createCorpusFrom("utilityNamespaces", { kind: "" })).toThrow(
+      "Tailwind compatibility manifest is malformed",
+    );
+    expect(() => createCorpusFrom("utilityNamespaces", { source: "" })).toThrow(
+      "Tailwind compatibility manifest is malformed",
+    );
+    expect(() => createCorpusFrom("variants", { name: "" })).toThrow(
+      "Tailwind compatibility manifest is malformed",
+    );
+    expect(() => createCorpusFrom("variants", { token: "" })).toThrow(
+      "Tailwind compatibility manifest is malformed",
+    );
+    expect(() => createCorpusFrom("variants", { kind: "" })).toThrow(
+      "Tailwind compatibility manifest is malformed",
+    );
+    expect(() => createCorpusFrom("styleProperties", { namespace: "" })).toThrow(
+      "Tailwind compatibility manifest is malformed",
+    );
+    expect(() => createCorpusFrom("styleProperties", { property: "" })).toThrow(
+      "Tailwind compatibility manifest is malformed",
+    );
+    expect(() => createCorpusFrom("styleProperties", { source: "" })).toThrow(
+      "Tailwind compatibility manifest is malformed",
+    );
+    expect(() => createCorpusFrom("legacyAliases", { label: "" })).toThrow(
+      "Tailwind compatibility manifest is malformed",
+    );
   });
 
   it("runs every concrete probe through cell and rich compile profiles", () => {
@@ -425,6 +487,33 @@ describe("Tailwind compatibility corpus", () => {
 
 function createCorpus(): TailwindCompatibilityCorpus {
   return createTailwindCompatibilityCorpus(manifest);
+}
+
+type ManifestRecordSection =
+  | "entries"
+  | "utilityNamespaces"
+  | "variants"
+  | "styleProperties"
+  | "legacyAliases";
+
+function createCorpusFrom(
+  section: ManifestRecordSection,
+  changes: Readonly<Record<string, unknown>>,
+): TailwindCompatibilityCorpus {
+  const source = isRecord(manifest) ? manifest : null;
+  if (source === null) throw new Error("manifest fixture is malformed");
+  const records = source[section];
+  if (!Array.isArray(records) || records.length === 0) {
+    throw new Error(`manifest fixture section is empty: ${section}`);
+  }
+  const first = records[0];
+  if (!isRecord(first)) {
+    throw new Error(`manifest fixture record is malformed: ${section}`);
+  }
+  return createTailwindCompatibilityCorpus({
+    ...source,
+    [section]: [{ ...first, ...changes }, ...records.slice(1)],
+  });
 }
 
 type CompatibilityObservation = ReturnType<

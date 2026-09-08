@@ -15,11 +15,11 @@ export function isManifest(value: unknown): value is TailwindCompatibilityManife
   return (
     isRecord(value) &&
     (value.revision === undefined || typeof value.revision === "string") &&
-    isMappedRecordArray(value.entries) &&
-    isMappedRecordArray(value.utilityNamespaces) &&
-    isMappedRecordArray(value.variants) &&
-    isMappedRecordArray(value.styleProperties) &&
-    (value.legacyAliases === undefined || isMappedRecordArray(value.legacyAliases))
+    isMappedRecordArray(value.entries, "entry") &&
+    isMappedRecordArray(value.utilityNamespaces, "namespace") &&
+    isMappedRecordArray(value.variants, "variant") &&
+    isMappedRecordArray(value.styleProperties, "property") &&
+    (value.legacyAliases === undefined || isMappedRecordArray(value.legacyAliases, "alias"))
   );
 }
 
@@ -47,22 +47,59 @@ export function deriveCanonicalNamespaceValues(
   return values;
 }
 
+type MappedRecordFamily = "entry" | "namespace" | "variant" | "property" | "alias";
+
+const REQUIRED_RECORD_FIELDS: Readonly<Record<MappedRecordFamily, readonly string[]>> = {
+  entry: ["label", "kind", "tokens"],
+  namespace: ["namespace", "kind", "source"],
+  variant: ["name", "token", "kind"],
+  property: ["namespace", "property", "source"],
+  alias: ["label"],
+};
+
 function isMappedRecordArray(
   value: unknown,
+  family: MappedRecordFamily,
 ): value is readonly TailwindCompatibilityMappedRecord[] {
-  return Array.isArray(value) && value.every(isMappedRecord);
+  return Array.isArray(value) && value.every((record) => isMappedRecord(record, family));
 }
 
-function isMappedRecord(value: unknown): value is TailwindCompatibilityMappedRecord {
+function isMappedRecord(
+  value: unknown,
+  family: MappedRecordFamily,
+): value is TailwindCompatibilityMappedRecord {
   return (
     isRecord(value) &&
+    REQUIRED_RECORD_FIELDS[family].every((field) =>
+      field === "tokens" ? isNonEmptyTokenList(value[field]) : isNonEmptyString(value[field]),
+    ) &&
+    isOptionalNonEmptyString(value.label) &&
+    isOptionalNonEmptyString(value.namespace) &&
+    isOptionalNonEmptyString(value.name) &&
+    isOptionalNonEmptyString(value.token) &&
+    isOptionalNonEmptyString(value.kind) &&
+    isOptionalNonEmptyString(value.source) &&
     isClassification(value.classification) &&
     isRouteRecord(value.route) &&
     isDiagnosticRecord(value.diagnostic) &&
-    (value.source === undefined || typeof value.source === "string") &&
-    (value.tokens === undefined ||
-      (Array.isArray(value.tokens) && value.tokens.every((token) => typeof token === "string"))) &&
-    (value.property === undefined || value.property === null || typeof value.property === "string")
+    (value.tokens === undefined || isNonEmptyTokenList(value.tokens)) &&
+    (value.property === undefined || value.property === null || isNonEmptyString(value.property))
+  );
+}
+
+function isOptionalNonEmptyString(value: unknown): value is string | undefined {
+  return value === undefined || isNonEmptyString(value);
+}
+
+function isNonEmptyString(value: unknown): value is string {
+  return typeof value === "string" && value.length > 0;
+}
+
+function isNonEmptyTokenList(value: unknown): value is readonly string[] {
+  return (
+    Array.isArray(value) &&
+    value.length > 0 &&
+    value.every((token) => typeof token === "string" && token.length > 0)
   );
 }
 
