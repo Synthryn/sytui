@@ -1,6 +1,7 @@
 import type { SceneSnapshot } from "@sytui/spec";
 
 import type { SliceHandle } from "./mutation-slice.ts";
+import { childIdentityFor } from "./child-identity.ts";
 import type { UIElement, UIPropValue } from "./types.ts";
 
 const MAX_NATIVE_OVERLAYS = 65_536;
@@ -351,7 +352,7 @@ function collectNativeOverlayEntries(
     for (let index = 0; index < element.children.length; index += 1) {
       const child = element.children[index];
       if (child === undefined) continue;
-      visit(child, nativeChildIdentity(identity, child, index), nextOverlayRoot);
+      visit(child, childIdentityFor(identity, child, index), nextOverlayRoot);
     }
   };
   visit(root, "root", null);
@@ -489,10 +490,6 @@ function boundedCoordinate(value: number): number {
     throw new Error("native overlay coordinate exceeds the signed 32-bit range");
   }
   return value;
-}
-
-function nativeChildIdentity(parentIdentity: string, child: UIElement, index: number): string {
-  return `${parentIdentity}/${child.key === null ? `index:${index}` : `key:${encodeURIComponent(child.key)}`}`;
 }
 
 export function hideNativeOverlayRoots(root: UIElement): UIElement {

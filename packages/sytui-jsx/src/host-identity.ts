@@ -14,6 +14,7 @@ import {
   type ElementUnmountQueue,
 } from "./element-lifecycle.ts";
 import { hasRemovedAncestor, hasReplacedAncestor } from "./host-identity-tree.ts";
+import { childIdentityFor } from "./child-identity.ts";
 import { appendCustomPaintMutation } from "./custom-paint.ts";
 import { classNameSource, submittedClassName } from "./class-names.ts";
 import { hostPropertiesFor } from "./host-values.ts";
@@ -776,10 +777,6 @@ function sameHostKind(
   component: UIComponentIdentity | null,
 ): boolean {
   return previous.kind === kind && previous.component === component;
-}
-
-function childIdentityFor(parentIdentity: string, child: UIElement, index: number): string {
-  return `${parentIdentity}/${child.key === null ? `index:${index}` : `key:${encodeURIComponent(child.key)}`}`;
 }
 
 function textValue(element: UIElement): string | null {

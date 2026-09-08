@@ -15,6 +15,7 @@ import type { DeclaredStyle, PrimitiveProps } from "@sytui/spec";
 
 import { resolveViewportElement } from "./elements.ts";
 import { copyElementUnmountMetadata } from "./element-lifecycle.ts";
+import { childIdentityFor } from "./child-identity.ts";
 import type { UIElement, UIPropValue } from "./types.ts";
 
 const textEncoder = new TextEncoder();
@@ -586,7 +587,7 @@ export function nativeElementForDraft(
   richPaint?: StyleRichPaintIR,
 ): UIElement {
   const children = element.children.map((child, index) => {
-    const childIdentity = childHostIdentity(hostIdentity, child, index);
+    const childIdentity = childIdentityFor(hostIdentity, child, index);
     return nativeElementForHostIdentity(childIdentity, drafts);
   });
   const resolvedProps: { [key: string]: UIPropValue } = {};
@@ -847,8 +848,4 @@ function lengthForNative(value: DeclaredStyle["layout"]["width"]): UIPropValue {
     case "fraction":
       return Object.freeze({ kind: "fraction", weight: value.weight });
   }
-}
-
-function childHostIdentity(parentIdentity: string, child: UIElement, index: number): string {
-  return `${parentIdentity}/${child.key === null ? `index:${index}` : `key:${encodeURIComponent(child.key)}`}`;
 }

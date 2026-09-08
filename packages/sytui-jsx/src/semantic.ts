@@ -52,6 +52,7 @@ import {
 import { describeCause, SemanticInputError, semanticFailure } from "./semantic-errors.ts";
 import { actionIdForKey } from "./action-key.ts";
 import { boundedUIKey, pathScopedAnchorId } from "./semantic-anchor.ts";
+import { childIdentityFor } from "./child-identity.ts";
 
 const MAX_DIMENSION = 32_768;
 const MAX_NODES = 65_536;
@@ -286,7 +287,7 @@ function walkElement(
   const hostIdentity =
     parentHostIdentity === null
       ? "root"
-      : childHostIdentity(parentHostIdentity, element, childIndex);
+      : childIdentityFor(parentHostIdentity, element, childIndex);
   const props = primitiveProps(element, state.options.viewport.columns);
   const semantics = semanticInput(element);
   const anchorId = overlayAnchorId(element, state, parentHostIdentity);
@@ -426,10 +427,6 @@ function addPortalRoot(
 
 function emptyElement(kind: "view"): UIElement {
   return Object.freeze({ kind, key: null, props: Object.freeze({}), children: Object.freeze([]) });
-}
-
-function childHostIdentity(parentIdentity: string, child: UIElement, index: number): string {
-  return `${parentIdentity}/${child.key === null ? `index:${index}` : `key:${encodeURIComponent(child.key)}`}`;
 }
 
 function primitiveProps(element: UIElement, columns: number): PrimitiveProps {
