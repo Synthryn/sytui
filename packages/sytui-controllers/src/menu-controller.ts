@@ -178,6 +178,7 @@ export function createMenuControllerClass(
         );
         if (this.#submenuToken === token) this.#submenuTimer = timer;
         else timer.cancel();
+        if (this.#submenuToken === token) this.commitMenuSnapshot();
         return success(null);
       } catch (cause: unknown) {
         this.#submenuToken = null;
@@ -225,7 +226,7 @@ function dispatchSubmenu(
       interactionDelay(item?.submenuCloseDelay ?? closeDelay, timingPolicy),
     );
     if (!scheduled.ok) return failure(scheduled.error);
-    return menuDispatch(snapshot(), "menu.submenu.close", false);
+    return menuDispatch(snapshot(), "menu.submenu.close", false, selection.revision);
   }
   const target = menuTargetId(selection, input);
   if (target === undefined) {
@@ -246,7 +247,7 @@ function dispatchSubmenu(
   }
   const scheduled = schedule(target, interactionDelay(delay, timingPolicy));
   if (!scheduled.ok) return failure(scheduled.error);
-  return menuDispatch(snapshot(), "menu.submenu.open", false);
+  return menuDispatch(snapshot(), "menu.submenu.open", false, selection.revision);
 }
 
 function scheduleMenuTimer(
@@ -264,8 +265,16 @@ function menuDispatch(
   snapshot: MenuSnapshot,
   commandId: string,
   activated: boolean,
+  previousRevision: bigint,
 ): ControllerResult<SelectionDispatch> {
-  return success(Object.freeze({ commandId, changed: false, activated, snapshot }));
+  return success(
+    Object.freeze({
+      commandId,
+      changed: snapshot.revision !== previousRevision,
+      activated,
+      snapshot,
+    }),
+  );
 }
 
 interface MenuDispatchOwner {

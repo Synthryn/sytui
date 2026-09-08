@@ -97,6 +97,57 @@ describe("combobox and context-menu controllers", () => {
     expect(pendingTimer?.cancelled).toBe(true);
   });
 
+  it("publishes delayed transitions and reports revision changes", () => {
+    const entries: Array<{ readonly callback: () => void; cancelled: boolean }> = [];
+    const revisions: bigint[] = [];
+    const controller = new MenuController({
+      scheduler: {
+        schedule(callback) {
+          const entry = { callback, cancelled: false };
+          entries.push(entry);
+          return { cancel: () => (entry.cancelled = true) };
+        },
+      },
+      submenuDelay: 40,
+      items: [{ id: "file", label: "File" }],
+    });
+    controller.subscribe((snapshot) => revisions.push(snapshot.revision));
+
+    const opened = controller.dispatch({
+      kind: "command",
+      commandId: "menu.submenu.open",
+      itemId: "file",
+    });
+    expect(opened).toMatchObject({
+      ok: true,
+      value: {
+        changed: true,
+        snapshot: { pendingSubmenuId: "file", submenuOpenId: null, revision: 1n },
+      },
+    });
+    expect(revisions).toEqual([1n]);
+
+    entries[0]?.callback();
+    expect(controller.snapshot).toMatchObject({
+      pendingSubmenuId: null,
+      submenuOpenId: "file",
+      revision: 2n,
+    });
+    expect(revisions).toEqual([1n, 2n]);
+
+    const closed = controller.dispatch({
+      kind: "command",
+      commandId: "menu.submenu.close",
+      itemId: "file",
+    });
+    expect(closed).toMatchObject({
+      ok: true,
+      value: { changed: true, snapshot: { submenuOpenId: "file", revision: 3n } },
+    });
+    entries[1]?.callback();
+    expect(controller.snapshot).toMatchObject({ submenuOpenId: null, revision: 4n });
+  });
+
   it("collapses submenu timing for reduced-motion and remote sessions", () => {
     const delays: number[] = [];
     const scheduler: MenuScheduler = {
@@ -153,10 +204,20 @@ describe("combobox and context-menu controllers", () => {
 
     expect(
       controller.dispatch({ kind: "command", commandId: "menu.submenu.open", itemId: "file" }),
-    ).toMatchObject({ value: { snapshot: { pendingSubmenuId: null, submenuOpenId: "file" } } });
+    ).toMatchObject({
+      value: {
+        changed: true,
+        snapshot: { pendingSubmenuId: null, submenuOpenId: "file", revision: 1n },
+      },
+    });
     expect(
       controller.dispatch({ kind: "command", commandId: "menu.submenu.close", itemId: "file" }),
-    ).toMatchObject({ value: { snapshot: { pendingSubmenuId: null, submenuOpenId: null } } });
+    ).toMatchObject({
+      value: {
+        changed: true,
+        snapshot: { pendingSubmenuId: null, submenuOpenId: null, revision: 2n },
+      },
+    });
     expect(schedules).toBe(0);
   });
 
