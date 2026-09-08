@@ -416,6 +416,33 @@ test("maps retained terminal aliases without stealing text colors", () => {
   assert.equal(textColor.classification, "exact-cell");
 });
 
+test("keeps unsupported concrete color and opacity aliases diagnostic", () => {
+  const find = (label) => manifest.entries.find((entry) => entry.label === label);
+  for (const [label, property] of [
+    [".bg-transparent", "background-color"],
+    [".bg-current", "background-color"],
+    [".bg-opacity-10", "background-opacity"],
+    [".border-transparent", "border-color"],
+    [".border-current", "border-color"],
+    [".border-opacity-0", "border-opacity"],
+    [".border-opacity-25 / border-*-#", "border-opacity"],
+    [".text-transparent", "color"],
+    [".text-current", "color"],
+    [".text-opacity-10", "text-opacity"],
+    [".border-*-# / .border-t-2", "border-width"],
+  ]) {
+    const entry = find(label);
+    assert.ok(entry, label);
+    assert.equal(entry.property, property);
+    assert.equal(entry.classification, "unsupported", label);
+    assert.deepEqual(entry.route, {
+      cell: "diagnostic",
+      rich: "diagnostic",
+      reason: "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic.",
+    });
+  }
+});
+
 test("rejects unsupported StyleIR entries claiming rich or cell routes", () => {
   for (const property of ["background-gradient", "box-shadow", "transform"]) {
     const entry = manifest.styleProperties.find((candidate) => candidate.property === property);

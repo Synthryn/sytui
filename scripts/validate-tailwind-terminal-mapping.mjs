@@ -64,6 +64,20 @@ export const OPACITY_MIXED_ROUTE_REASON =
 
 const CANONICAL_OPACITY_TOKEN = /^\.opacity-(\d+)$/u;
 const CANONICAL_GAP_ENTRY = /^\.gap-0(?: \/ \.gap-\*)?$/u;
+const CANONICAL_BG_OPACITY_ENTRY = /^\.bg-opacity-\d+$/u;
+const CANONICAL_BORDER_OPACITY_ENTRY = /^\.border-opacity-\d+(?: \/ border-\*-#)?$/u;
+const CANONICAL_TEXT_OPACITY_ENTRY = /^\.text-opacity-\d+$/u;
+const CANONICAL_UNSUPPORTED_COLOR_ENTRIES = new Set([
+  ".bg-transparent",
+  ".bg-current",
+  ".border-transparent",
+  ".border-current",
+  ".text-transparent",
+  ".text-current",
+]);
+const CANONICAL_UNSUPPORTED_BORDER_ENTRIES = new Set([
+  ".border-*-# / .border-t-2",
+]);
 
 // These aliases are terminal utilities, not a claim that the complete CSS
 // properties are executable.  The shared compiler lowers them to the
@@ -210,8 +224,13 @@ export function canonicalEntryProperty(source, property) {
   const utility = utilityName(source);
   const terminalProperty = utility === null ? undefined : TERMINAL_UTILITY_PROPERTIES[utility];
   if (terminalProperty !== undefined) return terminalProperty;
-  if (canonicalOpacityPercent(source) !== null) return "opacity";
   const label = source?.label;
+  if (typeof label === "string") {
+    if (CANONICAL_BG_OPACITY_ENTRY.test(label)) return "background-opacity";
+    if (CANONICAL_BORDER_OPACITY_ENTRY.test(label)) return "border-opacity";
+    if (CANONICAL_TEXT_OPACITY_ENTRY.test(label)) return "text-opacity";
+  }
+  if (canonicalOpacityPercent(source) !== null) return "opacity";
   if (typeof label === "string") {
     if (label.startsWith(".max-h-")) return "max-height";
     if (label.startsWith(".min-h-")) return "min-height";
@@ -266,6 +285,16 @@ export function expectedCatalogMapping(entry) {
  */
 export function expectedEntryMapping(source, property, catalogEntries) {
   const mappedProperty = canonicalEntryProperty(source, property);
+  const label = source?.label;
+  if (
+    (typeof label === "string" && CANONICAL_UNSUPPORTED_COLOR_ENTRIES.has(label)) ||
+    (typeof label === "string" && CANONICAL_UNSUPPORTED_BORDER_ENTRIES.has(label)) ||
+    (mappedProperty === "background-opacity" && CANONICAL_BG_OPACITY_ENTRY.test(label ?? "")) ||
+    (mappedProperty === "border-opacity" && CANONICAL_BORDER_OPACITY_ENTRY.test(label ?? "")) ||
+    (mappedProperty === "text-opacity" && CANONICAL_TEXT_OPACITY_ENTRY.test(label ?? ""))
+  ) {
+    return { classification: "unsupported", route: routeForClassification("unsupported") };
+  }
   if (canonicalOpacityPercent(source) === 100) {
     return {
       classification: "exact-cell",

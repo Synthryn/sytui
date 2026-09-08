@@ -86,7 +86,7 @@ const TRUSTED_REVISION_HISTORY = Object.freeze([
     contractId: CONTRACT_ID,
     revision: "0.5",
     manifest: CONTRACT_PATH,
-    manifestDigest: "43c7895bc572b32548e3b284979de93a62ea2095d2bd2f1fee03b96be3b57b8c",
+    manifestDigest: "b57a176308af1390ab9f7604f6b9d98fbc9d1b66db3b74a0156317522d73df1f",
   }),
 ]);
 
