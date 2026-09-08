@@ -195,6 +195,56 @@ describe("facade input attachments", () => {
     manager.dispose();
   });
 
+  it("does not trust an inherited snapshot read-only witness without a setter", () => {
+    const snapshot = { focused: false, value: "A", cursor: 1 };
+    Object.setPrototypeOf(snapshot, { readOnly: true });
+    const controller = {
+      snapshot,
+      dispatch: () => ({ ok: true as const, value: null }),
+      subscribe: () => (): void => undefined,
+    } satisfies SytuiInputAttachmentController;
+
+    expect(() => createInputRef(controller).attach(<Input label="name" readOnly />)).toThrow(
+      "read-only input attachments require a read-only controller",
+    );
+  });
+
+  it("does not trust an accessor snapshot read-only witness without a setter", () => {
+    const snapshot = { focused: false, value: "A", cursor: 1 };
+    Object.defineProperty(snapshot, "readOnly", { configurable: true, get: () => true });
+    const controller = {
+      snapshot,
+      dispatch: () => ({ ok: true as const, value: null }),
+      subscribe: () => (): void => undefined,
+    } satisfies SytuiInputAttachmentController;
+
+    expect(() => createInputRef(controller).attach(<Input label="name" readOnly />)).toThrow(
+      "read-only input attachments require a read-only controller",
+    );
+  });
+
+  it("does not trust a proxy snapshot read-only witness without a setter", () => {
+    const snapshot = new Proxy(
+      { focused: false, value: "A", cursor: 1 },
+      {
+        get: (
+          target: { focused: boolean; value: string; cursor: number },
+          property: PropertyKey,
+          receiver: object,
+        ): unknown => Reflect.get({ ...target, readOnly: true }, property, receiver) as unknown,
+      },
+    );
+    const controller = {
+      snapshot,
+      dispatch: () => ({ ok: true as const, value: null }),
+      subscribe: () => (): void => undefined,
+    } satisfies SytuiInputAttachmentController;
+
+    expect(() => createInputRef(controller).attach(<Input label="name" readOnly />)).toThrow(
+      "read-only input attachments require a read-only controller",
+    );
+  });
+
   it("fails closed when a read-only attachment cannot update its controller", () => {
     const controller = hostileAttachmentController(() => undefined);
 

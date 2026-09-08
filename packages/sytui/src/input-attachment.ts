@@ -564,12 +564,9 @@ function synchronizeAttachedReadOnly(
 
 function controllerIsReadOnly(controller: SytuiInputAttachmentController): boolean {
   const snapshot = controller.snapshot;
-  return (
-    typeof snapshot === "object" &&
-    snapshot !== null &&
-    "readOnly" in snapshot &&
-    snapshot.readOnly === true
-  );
+  if (typeof snapshot !== "object" || snapshot === null) return false;
+  const descriptor = Object.getOwnPropertyDescriptor(snapshot, "readOnly");
+  return descriptor !== undefined && "value" in descriptor && descriptor.value === true;
 }
 
 /** Wrap a source so discovered controllers invalidate it without manual subscriptions. */
