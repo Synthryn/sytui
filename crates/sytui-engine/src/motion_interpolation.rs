@@ -197,9 +197,17 @@ impl MotionTimingSample {
         self.phase
     }
 
-    /// Return the zero-based iteration index as an unsigned 64-bit value.
-    pub const fn iteration(self) -> u64 {
-        self.iteration
+    /// Return the zero-based iteration index, saturated at `u32::MAX`.
+    ///
+    /// Infinite timelines retain their exact `u64` iteration internally so
+    /// direction parity remains correct, while this accessor preserves the
+    /// original public result representation.
+    #[expect(
+        clippy::cast_possible_truncation,
+        reason = "the explicit upper-bound check makes this narrowing cast safe"
+    )]
+    pub const fn iteration(self) -> u32 {
+        if self.iteration > u32::MAX as u64 { u32::MAX } else { self.iteration as u32 }
     }
 
     /// Return direction-adjusted progress before easing.
@@ -1212,6 +1220,8 @@ fn gcd_i128(mut left: u128, mut right: u128) -> u128 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    const _: fn(MotionTimingSample) -> u32 = MotionTimingSample::iteration;
     use crate::{KeyframeSet, MotionKeyframe, StyleValue, canonical_style_catalog};
 
     fn catalog() -> &'static crate::StyleCatalog {
@@ -1319,13 +1329,13 @@ mod tests {
         let last_u32_iteration = u64::from(u32::MAX);
 
         let odd = sample_motion_timing(timing, last_u32_iteration, false).expect("odd iteration");
-        assert_eq!(odd.iteration(), last_u32_iteration);
+        assert_eq!(odd.iteration(), u32::MAX);
         assert!(odd.is_reversed());
         assert_eq!(odd.progress(), MOTION_PROGRESS_MAX);
 
         let even = sample_motion_timing(timing, last_u32_iteration + 1, false)
             .expect("first iteration past u32");
-        assert_eq!(even.iteration(), last_u32_iteration + 1);
+        assert_eq!(even.iteration(), u32::MAX);
         assert!(!even.is_reversed());
         assert_eq!(even.progress(), 0);
     }
