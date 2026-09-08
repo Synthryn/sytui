@@ -54,6 +54,17 @@ const SAME_LINE_TYPE6_DECLARATIONS = Object.freeze([
   "| Findings | Final disposition | Owning tasks |",
   `| ${CANONICAL_FINDING_ROWS[0].join(" | ")} |`,
 ]);
+const NPM_COMMAND = process.platform === "win32" ? "npm.cmd" : "npm";
+
+function indentNestedInventoryLine(line, index) {
+  return index === 0 ? `- ${line}` : `  ${line}`;
+}
+
+function nestedFindingTableCell(cellIndex, wrapper, wrapperIndex) {
+  if (cellIndex === 0) return nestedInline(`EXTRA-00${wrapperIndex + 1}`, wrapper);
+  if (cellIndex === 1) return nestedInline("Implemented", wrapper);
+  return "release";
+}
 
 function assertPlanRejects(
   source,
@@ -532,8 +543,7 @@ void test("npm plan check forwards an explicit release mode", () => {
   const fixture = mkdtempSync(join(tmpdir(), "sytui-plan-validator-npm-"));
   try {
     writeFileSync(join(fixture, "PLAN.md"), releasePlan());
-    const npm = process.platform === "win32" ? "npm.cmd" : "npm";
-    const result = spawnSync(npm, ["run", "plan:check", "--", "--release", fixture], {
+    const result = spawnSync(NPM_COMMAND, ["run", "plan:check", "--", "--release", fixture], {
       cwd: ROOT,
       encoding: "utf8",
       env: {
@@ -681,10 +691,7 @@ void test("rejects finding declarations in extra-width tables and aliased tables
 
 void test("rejects task and finding declarations hidden by Markdown containers", () => {
   const source = releasePlan();
-  const nestedInventory = source
-    .split("\n")
-    .map((line, index) => (index === 0 ? `- ${line}` : `  ${line}`))
-    .join("\n");
+  const nestedInventory = source.split("\n").map(indentNestedInventoryLine).join("\n");
   assert.throws(
     () => validatePlan(nestedInventory, { mode: "release" }),
     /plan has no task headings|document root/u,
@@ -1151,11 +1158,9 @@ void test("normalizes more than eight nested inline wrappers in every finding ta
   }
   for (const columnCount of [2, 3, 4]) {
     for (const [index, wrapper] of wrappers.entries()) {
-      const cells = Array.from({ length: columnCount }, (_, cellIndex) => {
-        if (cellIndex === 0) return nestedInline(`EXTRA-00${index + 1}`, wrapper);
-        if (cellIndex === 1) return nestedInline("Implemented", wrapper);
-        return "release";
-      });
+      const cells = Array.from({ length: columnCount }, (_, cellIndex) =>
+        nestedFindingTableCell(cellIndex, wrapper, index),
+      );
       const table = [
         `| ${Array.from({ length: columnCount }, (_, cellIndex) => `Column ${String(cellIndex + 1)}`).join(" | ")} |`,
         `| ${Array.from({ length: columnCount }, () => "---").join(" | ")} |`,

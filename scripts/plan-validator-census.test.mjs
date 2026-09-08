@@ -23,6 +23,28 @@ const RAW_PAYLOAD_DECLARATIONS = Object.freeze([
   "| Findings | Final disposition | Owning tasks |",
   `| ${CANONICAL_FINDING_ROWS[0].join(" | ")} |`,
 ]);
+const ENTITY_DECLARATIONS = Object.freeze(["- **St&#97;tus:** Complete"]);
+const ENTITY_AND_COMMENT_DECLARATIONS = Object.freeze([
+  ...ENTITY_DECLARATIONS,
+  "- **St<!--x-->atus:** Complete",
+]);
+const CLOSING_TAIL_DECLARATIONS = Object.freeze([
+  ...ENTITY_DECLARATIONS,
+  "- **St<!--x-->atus:** Complete",
+  "- **Depends on:** None",
+  "- **Owner:** fixture",
+  "### [TASK-001] Hidden task heading",
+]);
+
+function declarationsForRawBlock(index) {
+  return index === 1 ? ENTITY_DECLARATIONS : ENTITY_AND_COMMENT_DECLARATIONS;
+}
+
+function closingTailDeclarationsForRawBlock(index) {
+  return index === 1
+    ? CLOSING_TAIL_DECLARATIONS.filter((declaration) => !declaration.includes("<!--"))
+    : CLOSING_TAIL_DECLARATIONS;
+}
 
 void test("keeps the PLAN TASK-150 parent join acyclic", () => {
   const corrected = fixturePlan([
@@ -168,11 +190,7 @@ void test("maps entities and removed comments to closing tails in every raw HTML
     (value) => `<custom-element>\n${value}</custom-element>tail\n\n`,
   ];
   for (const [index, rawBlock] of rawBlocks.entries()) {
-    const declarations =
-      index === 1
-        ? ["- **St&#97;tus:** Complete"]
-        : ["- **St&#97;tus:** Complete", "- **St<!--x-->atus:** Complete"];
-    for (const declaration of declarations) {
+    for (const declaration of declarationsForRawBlock(index)) {
       assert.throws(
         () => validatePlan(`${source}\n${rawBlock(declaration)}`, { mode: "progress" }),
         HIDDEN_DECLARATION_PATTERN,
@@ -192,16 +210,8 @@ void test("maps declaration starts after stripped raw HTML closing tags", () => 
     (value) => `<div>x</div>${value}\n\n`,
     (value) => `<custom-element>\nx</custom-element>${value}\n\n`,
   ];
-  const declarations = [
-    "- **St&#97;tus:** Complete",
-    "- **St<!--x-->atus:** Complete",
-    "- **Depends on:** None",
-    "- **Owner:** fixture",
-    "### [TASK-001] Hidden task heading",
-  ];
   for (const [index, rawBlock] of rawBlocks.entries()) {
-    for (const declaration of declarations) {
-      if (index === 1 && declaration.includes("<!--")) continue;
+    for (const declaration of closingTailDeclarationsForRawBlock(index)) {
       assert.throws(
         () => validatePlan(`${source}\n${rawBlock(declaration)}`, { mode: "progress" }),
         HIDDEN_DECLARATION_PATTERN,
