@@ -1003,7 +1003,7 @@ impl NativeTerminal {
         if !matches!(self.backend, NativeTerminalBackend::Physical { .. }) {
             return Ok(());
         }
-        let generation = self.probe_generation().clone();
+        let generation = self.probe_generation();
         let geometry = GeometryProbe::with_generation(self.session_size(), generation.clone())
             .map_err(|error| {
                 BindingError::invalid_state(format!("native geometry probe setup failed: {error}"))
