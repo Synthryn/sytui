@@ -445,7 +445,7 @@ function optionalKittyMarkers(value: unknown): CaptureKittyPayloadMarkers | unde
 
 function hasFreezeFullChrome(screenshot: CaptureScreenshot): boolean {
   const values = [screenshot.command, screenshot.chrome];
-  return values.some((value) => value !== undefined && /\bFreeze\s+-c\s+full\b/u.test(value));
+  return values.some((value) => value !== undefined && /\bFreeze\s+-c\s+full\b/iu.test(value));
 }
 
 function readText(value: unknown, field: string): string {

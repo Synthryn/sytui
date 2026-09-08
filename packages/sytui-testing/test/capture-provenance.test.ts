@@ -199,15 +199,37 @@ describe("capture provenance", () => {
     ).toBe("tmux");
   });
 
-  it("rejects Freeze full chrome as physical evidence", () => {
+  it("rejects case-insensitive Freeze full chrome with flexible whitespace", () => {
+    for (const chrome of [
+      "Freeze -c full",
+      "freeze\t-c\tfull",
+      "FREEZE  -C   FULL",
+      "fReEzE \n-C \r FuLl",
+    ]) {
+      expect(() =>
+        validateCaptureProvenance(richCapture({ screenshot: { chrome, kind: "pixel" } })),
+      ).toThrow("Freeze -c full chrome is not physical evidence");
+    }
+
     expect(() =>
       validateCaptureProvenance(
-        richCapture({ screenshot: { chrome: "Freeze -c full", kind: "pixel" } }),
+        richCapture({ screenshot: { command: "fReEzE \t-C\tFuLl", kind: "pixel" } }),
       ),
-    ).toThrow("Freeze -c full");
+    ).toThrow("Freeze -c full chrome is not physical evidence");
+
     expect(
       validateCaptureProvenance(
-        baseCapture({ screenshot: { chrome: "Freeze -c full", kind: "cell" } }),
+        richCapture({ screenshot: { command: "capture -c full", kind: "pixel" } }),
+      ).renderRoute,
+    ).toBe("kitty-rich");
+    expect(
+      validateCaptureProvenance(
+        richCapture({ screenshot: { command: "Freeze -c partial", kind: "pixel" } }),
+      ).renderRoute,
+    ).toBe("kitty-rich");
+    expect(
+      validateCaptureProvenance(
+        baseCapture({ screenshot: { chrome: "freeze\t-C\tfull", kind: "cell" } }),
       ).renderRoute,
     ).toBe("cell");
   });
