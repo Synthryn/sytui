@@ -28,6 +28,31 @@ function fakeScheduler() {
   };
 }
 
+function inlineScheduler() {
+  const entries: Array<{
+    readonly delayMs: number;
+    readonly callback: () => void;
+    cancelled: boolean;
+    cancelCalls: number;
+  }> = [];
+  return {
+    entries,
+    scheduler: {
+      schedule(callback: () => void, delayMs: number) {
+        const entry = { callback, delayMs, cancelled: false, cancelCalls: 0 };
+        entries.push(entry);
+        callback();
+        return {
+          cancel: () => {
+            entry.cancelled = true;
+            entry.cancelCalls += 1;
+          },
+        };
+      },
+    },
+  };
+}
+
 function throwingScheduler(failAt: number) {
   const clock = fakeScheduler();
   let calls = 0;
@@ -125,6 +150,42 @@ describe("ToastQueueController", () => {
     expect(clock.entries[0]?.cancelled).toBe(false);
     clock.entries[0]?.callback();
     expect(controller.snapshot).toMatchObject({ items: [], dismissed: 2 });
+  });
+
+  it("expires an inline enqueued entry exactly once without retaining its timer", () => {
+    const clock = inlineScheduler();
+    const controller = new ToastQueueController({ scheduler: clock.scheduler });
+
+    const result = controller.enqueue({ id: "inline", message: "inline", timeoutMs: 10 });
+
+    expect(result).toMatchObject({ ok: true, value: { items: [], dismissed: 1 } });
+    expect(controller.snapshot).toMatchObject({ items: [], dismissed: 1 });
+    expect(clock.entries).toHaveLength(1);
+    expect(clock.entries[0]).toMatchObject({ delayMs: 10, cancelled: true, cancelCalls: 1 });
+    const before = controller.snapshot;
+    clock.entries[0]?.callback();
+    expect(controller.snapshot).toBe(before);
+    controller.dispose();
+    expect(clock.entries[0]?.cancelCalls).toBe(1);
+  });
+
+  it("expires inline replacements exactly once without retaining their timers", () => {
+    const clock = inlineScheduler();
+    const controller = new ToastQueueController({ scheduler: clock.scheduler });
+
+    const result = controller.replace([
+      { id: "inline-a", message: "inline a", timeoutMs: 10 },
+      { id: "inline-b", message: "inline b", timeoutMs: 20 },
+    ]);
+
+    expect(result).toMatchObject({ ok: true, value: { items: [], dismissed: 2 } });
+    expect(controller.snapshot).toMatchObject({ items: [], dismissed: 2 });
+    expect(clock.entries).toHaveLength(2);
+    expect(clock.entries.map((entry) => entry.delayMs)).toEqual([10, 20]);
+    for (const entry of clock.entries) {
+      expect(entry.cancelled).toBe(true);
+      expect(entry.cancelCalls).toBe(1);
+    }
   });
 
   it("cancels timers on explicit dismissal, replacement, and disposal", () => {
