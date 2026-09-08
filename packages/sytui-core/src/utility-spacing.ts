@@ -216,17 +216,13 @@ export function parseSpacingUtility(
         "negative sibling spacing is not a valid reverse direction",
       );
     }
-    return Object.freeze({
+    return unsupported(
       token,
-      kind: "space",
-      axis,
-      property: axis === "x" ? "space-inline" : "space-block",
-      value: null,
-      negative: false,
-      support: "approximated-cell-fallback",
-      reason: "reverse spacing is preserved as an explicit direction intent",
-      fallback: axis === "x" ? "space-inline" : "space-block",
-    });
+      "space",
+      { axis, property: axis === "x" ? "space-inline" : "space-block" },
+      false,
+      "reverse sibling spacing has no current StyleIR field",
+    );
   }
   if (namespace === "space" && (payload.startsWith("x-") || payload.startsWith("y-"))) {
     const axis = payload[0] === "x" ? "x" : "y";
@@ -306,7 +302,7 @@ export function applySpacingUtility(
         return true;
     }
   }
-  if (intent.kind === "space" || intent.kind === "gap") {
+  if (intent.kind === "gap") {
     target.layout.gap = value;
     return true;
   }
@@ -459,17 +455,14 @@ function spaceIntent(
       "negative, fractional, and automatic sibling spacing need selector-aware layout",
     );
   }
-  return Object.freeze({
+  return unsupportedValue(
     token,
-    kind: "space",
-    axis,
-    property: descriptor.property,
-    value: parsed,
-    negative: false,
-    support: "approximated-cell-fallback",
-    reason: "sibling-exclusion semantics fall back to the parent terminal gap",
-    fallback: axis === "x" ? "space-inline" : "space-block",
-  });
+    "space",
+    descriptor,
+    negative,
+    parsed,
+    "sibling spacing has no current StyleIR field and cannot fall back to gap",
+  );
 }
 
 function divideIntent(
@@ -736,7 +729,7 @@ function isRepresentable(intent: SpacingUtilityIntent): boolean {
   if (intent.kind === "padding") {
     return cellValue(intent.value) !== null;
   }
-  return (intent.kind === "space" || intent.kind === "gap") && cellValue(intent.value) !== null;
+  return intent.kind === "gap" && cellValue(intent.value) !== null;
 }
 
 function cellValue(value: SpacingValue | null): number | null {

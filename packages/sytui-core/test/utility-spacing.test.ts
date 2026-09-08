@@ -82,19 +82,36 @@ describe("Tailwind spacing utility family", () => {
     });
   });
 
-  it("approximates selector spacing and classifies divide semantics", () => {
+  it("rejects selector spacing without collapsing it to the parent gap", () => {
     expect(parseSpacingUtility("space-x-2")).toMatchObject({
       kind: "space",
       property: "space-inline",
       value: { kind: "cells", value: 2 },
-      support: "approximated-cell-fallback",
-      fallback: "space-inline",
+      support: "unsupported",
+      fallback: null,
+    });
+    expect(parseSpacingUtility("space-y-2")).toMatchObject({
+      kind: "space",
+      property: "space-block",
+      support: "unsupported",
+      fallback: null,
+    });
+    expect(parseSpacingUtility("space-x-reverse")).toMatchObject({
+      support: "unsupported",
+      value: null,
+      fallback: null,
     });
     expect(parseSpacingUtility("-space-y-px")).toMatchObject({ support: "unsupported" });
-    expect(parseSpacingUtility("space-x-reverse")).toMatchObject({
-      support: "approximated-cell-fallback",
-      value: null,
-    });
+
+    const target = createMutableStyle();
+    target.layout.gap = 9;
+    expect(() => applySpacingUtility(target, "space-x-2", resolvedDefaultTheme())).toThrow(
+      "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+    );
+    expect(target.layout.gap).toBe(9);
+  });
+
+  it("classifies divide semantics", () => {
     expect(parseSpacingUtility("divide-x")).toMatchObject({
       property: "divide-inline",
       value: { kind: "cells", value: 1 },

@@ -101,6 +101,14 @@ describe("SyTUI StyleIR and utility compiler", () => {
     });
   });
 
+  it("validates sibling spacing before variant evaluation", () => {
+    for (const utility of ["space-x-2", "space-y-2", "space-x-reverse", "space-y-reverse"]) {
+      expect(
+        compileStyle({ utilities: `hover:${utility}`, state: { hover: false } }),
+      ).toMatchObject({ ok: false, error: { code: "SYTUI_STYLE_UNSUPPORTED_PROPERTY" } });
+    }
+  });
+
   it("exposes a typed utility vocabulary while retaining bounded runtime checks", () => {
     const utilities: readonly StyleUtility<"accent" | "surface" | "brand", "card">[] = [
       "col",

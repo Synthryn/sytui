@@ -193,7 +193,7 @@ function canonicalOpacityPercent(source) {
   return Number.isSafeInteger(percent) && percent >= 0 && percent <= 100 ? percent : null;
 }
 
-/** Canonical inventory labels under Visibility are opacity tokens in the runtime. */
+/** Normalize inventory labels whose source property differs from runtime semantics. */
 export function canonicalEntryProperty(source, property) {
   if (canonicalOpacityPercent(source) !== null) return "opacity";
   const label = source?.label;
@@ -201,6 +201,12 @@ export function canonicalEntryProperty(source, property) {
     if (label.startsWith(".max-h-")) return "max-height";
     if (label.startsWith(".min-h-")) return "min-height";
     if (label.startsWith(".h-")) return "height";
+  }
+  const spacingLabel = typeof label === "string" ? label : "";
+  if (source?.category === "Spacing") {
+    if (spacingLabel.includes("space-x") && spacingLabel.includes("space-y")) return null;
+    if (spacingLabel.includes("space-x")) return "margin-inline";
+    if (spacingLabel.includes("space-y")) return "margin-block";
   }
   return property;
 }
