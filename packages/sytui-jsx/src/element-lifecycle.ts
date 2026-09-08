@@ -14,25 +14,50 @@ export type ElementUnmountQueue = Map<UIElement, PendingElementUnmount>;
 
 const metadataByElement = new WeakMap<UIElement, ElementUnmountMetadata>();
 
-/** Retain one idempotent cleanup callback on an element outside serialized props. */
+/** Retain idempotent cleanup callbacks on an element outside serialized props. */
 export function retainElementUnmount(element: UIElement, cleanup: () => void): UIElement {
   if (typeof cleanup !== "function") throw new TypeError("element cleanup must be a function");
   let invoked = false;
-  metadataByElement.set(element, {
+  const metadata: ElementUnmountMetadata = {
     invoke: (): void => {
       if (invoked) return;
       cleanup();
       invoked = true;
     },
-  });
+  };
+  const previous = metadataByElement.get(element);
+  metadataByElement.set(
+    element,
+    previous === undefined ? metadata : composeElementUnmountMetadata(previous, metadata),
+  );
   return element;
 }
 
 /** Preserve cleanup metadata when a renderer clones an element. */
 export function copyElementUnmountMetadata(source: UIElement, target: UIElement): UIElement {
   const metadata = metadataByElement.get(source);
-  if (metadata !== undefined) metadataByElement.set(target, metadata);
+  const targetMetadata = metadataByElement.get(target);
+  if (metadata !== undefined && targetMetadata !== metadata) {
+    metadataByElement.set(
+      target,
+      targetMetadata === undefined
+        ? metadata
+        : composeElementUnmountMetadata(metadata, targetMetadata),
+    );
+  }
   return target;
+}
+
+function composeElementUnmountMetadata(
+  first: ElementUnmountMetadata,
+  second: ElementUnmountMetadata,
+): ElementUnmountMetadata {
+  return {
+    invoke: (): void => {
+      first.invoke();
+      second.invoke();
+    },
+  };
 }
 
 /** Invoke an element cleanup callback retained by a component adapter. */

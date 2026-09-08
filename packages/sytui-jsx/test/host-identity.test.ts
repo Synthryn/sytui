@@ -682,6 +682,43 @@ describe("host identity reconciliation", () => {
     expect(failures).toEqual(["cleanup failed"]);
   });
 
+  it("runs repeated retained cleanups once in registration order", () => {
+    const order: string[] = [];
+    const child = keyedText("child", "C");
+    retainElementUnmount(child, () => order.push("first"));
+    retainElementUnmount(child, () => order.push("second"));
+    const reconciler = new HostIdentityReconciler();
+
+    reconciler.reconcile(rootWith([child]));
+    reconciler.reconcile(rootWith([]));
+    reconciler.dispose();
+
+    expect(order).toEqual(["first", "second"]);
+  });
+
+  it("preserves target cleanup when copying retained metadata", () => {
+    const order: string[] = [];
+    const fallback = retainElementUnmount(keyedText("child", "fallback"), () =>
+      order.push("fallback"),
+    );
+    const viewport = createViewportElement(
+      () => retainElementUnmount(keyedText("child", "resolved"), () => order.push("resolved")),
+      undefined,
+      fallback.key,
+      fallback,
+    );
+    const resolved = resolveViewportElement(viewport, { viewport: { columns: 20, rows: 4 } });
+    const reconciler = new HostIdentityReconciler();
+
+    reconciler.reconcile(rootWith([resolved]));
+    reconciler.reconcile(rootWith([]));
+    const sourceReconciler = new HostIdentityReconciler();
+    sourceReconciler.reconcile(rootWith([fallback]));
+    sourceReconciler.reconcile(rootWith([]));
+
+    expect(order).toEqual(["fallback", "resolved"]);
+  });
+
   it("keeps retained cleanup retries isolated between reconcilers", () => {
     const firstAttempts = { value: 0 };
     const firstFailures: string[] = [];
