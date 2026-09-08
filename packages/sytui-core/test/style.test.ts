@@ -53,9 +53,36 @@ describe("SyTUI StyleIR and utility compiler", () => {
     },
   );
 
+  it.each([
+    ["h-px", "1px", { kind: "cells", value: 1 }],
+    ["h-screen", "100vh", { kind: "percent", basisPoints: 10_000 }],
+  ] as const)(
+    "retains a layout height approximation for %s without rejecting compilation",
+    (utility, requested, height) => {
+      const compilation = requireCompilation(compileStyle({ className: utility }));
+
+      expect(compilation.ir.layout.height).toEqual(height);
+      expect(compilation.layoutApproximations).toEqual([
+        {
+          property: "height",
+          requested,
+          utility,
+          value: height,
+        },
+      ]);
+      expect(compilation.richPaint).toBeDefined();
+    },
+  );
+
   it("does not retain approximation evidence for exact cell identity cases", () => {
     const compilation = requireCompilation(compileStyle({ className: "w-20" }));
     expect(compilation.ir.layout.width).toEqual({ kind: "cells", value: 20 });
+    expect(compilation.layoutApproximations).toEqual([]);
+  });
+
+  it("keeps exact height percentages distinct from viewport approximations", () => {
+    const compilation = requireCompilation(compileStyle({ className: "h-full" }));
+    expect(compilation.ir.layout.height).toEqual({ kind: "percent", basisPoints: 10_000 });
     expect(compilation.layoutApproximations).toEqual([]);
   });
 
@@ -64,6 +91,14 @@ describe("SyTUI StyleIR and utility compiler", () => {
     expect(rejected.ok).toBe(false);
     if (rejected.ok) return;
     expect(rejected.error.code).toBe("SYTUI_STYLE_UNSUPPORTED_PROPERTY");
+  });
+
+  it("validates unsupported height utilities before variant evaluation", () => {
+    const rejected = compileStyle({ utilities: "hover:max-h-20", state: { hover: false } });
+    expect(rejected).toMatchObject({
+      ok: false,
+      error: { code: "SYTUI_STYLE_UNSUPPORTED_PROPERTY" },
+    });
   });
 
   it("exposes a typed utility vocabulary while retaining bounded runtime checks", () => {

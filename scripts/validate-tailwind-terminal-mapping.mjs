@@ -195,7 +195,14 @@ function canonicalOpacityPercent(source) {
 
 /** Canonical inventory labels under Visibility are opacity tokens in the runtime. */
 export function canonicalEntryProperty(source, property) {
-  return canonicalOpacityPercent(source) === null ? property : "opacity";
+  if (canonicalOpacityPercent(source) !== null) return "opacity";
+  const label = source?.label;
+  if (typeof label === "string") {
+    if (label.startsWith(".max-h-")) return "max-height";
+    if (label.startsWith(".min-h-")) return "min-height";
+    if (label.startsWith(".h-")) return "height";
+  }
+  return property;
 }
 
 export function expectedCatalogMapping(entry) {
@@ -224,19 +231,21 @@ export function expectedCatalogMapping(entry) {
 
 /**
  * Return the mapping for one concrete Tailwind token. Most tokens inherit the
- * StyleIR property's route, but pixel and viewport width tokens are explicit
- * cell fallbacks rather than exact cell lengths.
+ * StyleIR property's route, but pixel and viewport width/height tokens are
+ * explicit cell fallbacks rather than exact cell lengths.
  */
 export function expectedEntryMapping(source, property, catalogEntries) {
   const mappedProperty = canonicalEntryProperty(source, property);
-  const opacityPercent = canonicalOpacityPercent(source);
-  if (mappedProperty === "opacity" && opacityPercent === 100) {
+  if (canonicalOpacityPercent(source) === 100) {
     return {
       classification: "exact-cell",
       route: routeForClassification("exact-cell"),
     };
   }
-  if (mappedProperty === "width" && (source?.label === ".w-px" || source?.label === ".w-screen")) {
+  if (
+    (mappedProperty === "width" && (source?.label === ".w-px" || source?.label === ".w-screen")) ||
+    (mappedProperty === "height" && (source?.label === ".h-px" || source?.label === ".h-screen"))
+  ) {
     return {
       classification: "approximated-cell-fallback",
       route: {
@@ -650,7 +659,7 @@ export function validateMapping(manifest, inventory, styleCatalog, inventoryDige
   if (!isObject(styleCatalog)) return ["style catalog must be an object"];
   if (manifest.contractId !== "sytui.tailwind-terminal-mapping")
     errors.push("contractId is invalid");
-  if (manifest.revision !== "0.4") errors.push("revision must be 0.4");
+  if (manifest.revision !== "0.5") errors.push("revision must be 0.5");
   if (manifest.hashAlgorithm !== "sha256") errors.push('hashAlgorithm must be exactly "sha256"');
   if (manifest.styleCatalog !== `${styleCatalog.contractId}@${styleCatalog.revision}`)
     errors.push("style catalog revision drifted");

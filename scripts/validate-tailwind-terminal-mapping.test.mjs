@@ -282,6 +282,47 @@ test("keeps concrete width tokens aligned with their runtime sizing routes", () 
   }
 });
 
+test("keeps concrete height tokens aligned with their runtime sizing routes", () => {
+  const find = (label) => manifest.entries.find((entry) => entry.label === label);
+
+  for (const label of [".h-px", ".h-screen"]) {
+    const entry = find(label);
+    assert.ok(entry, label);
+    assert.equal(entry.property, "height");
+    assert.equal(entry.classification, "approximated-cell-fallback");
+    assert.deepEqual(entry.route, {
+      cell: "cell-fallback",
+      rich: "cell",
+      reason: "The bounded cell approximation is explicit; no unsupported rich route is claimed.",
+    });
+    assert.deepEqual(entry.diagnostic, {
+      code: "SYTUI_STYLE_MAPPING_CELL_FALLBACK",
+      reason: "Rich detail is retained where available and the cell fallback is explicit.",
+      remedy: "Accept the documented cell approximation or request a rich-capable route.",
+    });
+  }
+
+  for (const label of [
+    ".max-h-0",
+    ".max-h-full",
+    ".max-h-px",
+    ".max-h-screen",
+    ".min-h-0",
+    ".min-h-full",
+    ".min-h-screen",
+  ]) {
+    const entry = find(label);
+    assert.ok(entry, label);
+    assert.equal(entry.property, label.startsWith(".max-h-") ? "max-height" : "min-height");
+    assert.equal(entry.classification, "unsupported");
+    assert.deepEqual(entry.route, {
+      cell: "diagnostic",
+      rich: "diagnostic",
+      reason: "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic.",
+    });
+  }
+});
+
 test("maps non-identity opacity tokens to retained rich paint plus explicit fallback", () => {
   for (const label of [".opacity-0", ".opacity-10", ".opacity-25", ".opacity-50", ".opacity-75"]) {
     const entry = manifest.entries.find((candidate) => candidate.label === label);
