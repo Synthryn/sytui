@@ -1,8 +1,8 @@
 {
   "contractId": "sytui.tailwind-terminal-mapping",
-  "revision": "0.3",
+  "revision": "0.5",
   "hashAlgorithm": "sha256",
-  "styleCatalog": "sytui.style-catalog@0.5",
+  "styleCatalog": "sytui.style-catalog@0.6",
   "inventory": {
     "path": "spec/tailwind-compat.json",
     "schemaVersion": "1.1",
@@ -3217,7 +3217,7 @@
         "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       },
       "namespace": "display",
-      "catalogFallback": "cell"
+      "catalogFallback": "unsupported"
     },
     {
       "property": "divide",
@@ -5623,8 +5623,8 @@
       ],
       "route": {
         "cell": "cell-fallback",
-        "rich": "diagnostic",
-        "reason": "The bounded cell approximation is explicit; no unsupported rich route is claimed."
+        "rich": "paintir",
+        "reason": "Opacity is retained as a typed PaintIR intent with an explicit deterministic cell fallback."
       },
       "diagnostic": {
         "code": "SYTUI_STYLE_MAPPING_CELL_FALLBACK",
@@ -5931,20 +5931,20 @@
     {
       "property": "padding-block",
       "family": "tailwind-spacing",
-      "classification": "unsupported",
+      "classification": "exact-cell",
       "source": "styleir-layout-catalog@0.4",
       "requiredCapabilities": [
         "none"
       ],
       "route": {
-        "cell": "diagnostic",
-        "rich": "diagnostic",
-        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
+        "cell": "cell",
+        "rich": "cell",
+        "reason": "StyleIR lowers this namespace to deterministic terminal-cell semantics."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
-        "reason": "The namespace has no safe terminal or PaintIR representation.",
-        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
+        "code": "SYTUI_STYLE_MAPPING_EXACT_CELL",
+        "reason": "The namespace has a deterministic cell representation.",
+        "remedy": "Use the mapped StyleIR value; no capability upgrade is required."
       },
       "namespace": "padding-block",
       "catalogFallback": "cell"
@@ -5952,20 +5952,20 @@
     {
       "property": "padding-bottom",
       "family": "tailwind-spacing",
-      "classification": "unsupported",
+      "classification": "exact-cell",
       "source": "styleir-layout-catalog@0.4",
       "requiredCapabilities": [
         "none"
       ],
       "route": {
-        "cell": "diagnostic",
-        "rich": "diagnostic",
-        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
+        "cell": "cell",
+        "rich": "cell",
+        "reason": "StyleIR lowers this namespace to deterministic terminal-cell semantics."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
-        "reason": "The namespace has no safe terminal or PaintIR representation.",
-        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
+        "code": "SYTUI_STYLE_MAPPING_EXACT_CELL",
+        "reason": "The namespace has a deterministic cell representation.",
+        "remedy": "Use the mapped StyleIR value; no capability upgrade is required."
       },
       "namespace": "padding-bottom",
       "catalogFallback": "cell"
@@ -5973,20 +5973,20 @@
     {
       "property": "padding-inline",
       "family": "tailwind-spacing",
-      "classification": "unsupported",
+      "classification": "exact-cell",
       "source": "styleir-layout-catalog@0.4",
       "requiredCapabilities": [
         "none"
       ],
       "route": {
-        "cell": "diagnostic",
-        "rich": "diagnostic",
-        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
+        "cell": "cell",
+        "rich": "cell",
+        "reason": "StyleIR lowers this namespace to deterministic terminal-cell semantics."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
-        "reason": "The namespace has no safe terminal or PaintIR representation.",
-        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
+        "code": "SYTUI_STYLE_MAPPING_EXACT_CELL",
+        "reason": "The namespace has a deterministic cell representation.",
+        "remedy": "Use the mapped StyleIR value; no capability upgrade is required."
       },
       "namespace": "padding-inline",
       "catalogFallback": "cell"
@@ -5994,20 +5994,20 @@
     {
       "property": "padding-left",
       "family": "tailwind-spacing",
-      "classification": "unsupported",
+      "classification": "exact-cell",
       "source": "styleir-layout-catalog@0.4",
       "requiredCapabilities": [
         "none"
       ],
       "route": {
-        "cell": "diagnostic",
-        "rich": "diagnostic",
-        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
+        "cell": "cell",
+        "rich": "cell",
+        "reason": "StyleIR lowers this namespace to deterministic terminal-cell semantics."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
-        "reason": "The namespace has no safe terminal or PaintIR representation.",
-        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
+        "code": "SYTUI_STYLE_MAPPING_EXACT_CELL",
+        "reason": "The namespace has a deterministic cell representation.",
+        "remedy": "Use the mapped StyleIR value; no capability upgrade is required."
       },
       "namespace": "padding-left",
       "catalogFallback": "cell"
@@ -6015,20 +6015,20 @@
     {
       "property": "padding-right",
       "family": "tailwind-spacing",
-      "classification": "unsupported",
+      "classification": "exact-cell",
       "source": "styleir-layout-catalog@0.4",
       "requiredCapabilities": [
         "none"
       ],
       "route": {
-        "cell": "diagnostic",
-        "rich": "diagnostic",
-        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
+        "cell": "cell",
+        "rich": "cell",
+        "reason": "StyleIR lowers this namespace to deterministic terminal-cell semantics."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
-        "reason": "The namespace has no safe terminal or PaintIR representation.",
-        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
+        "code": "SYTUI_STYLE_MAPPING_EXACT_CELL",
+        "reason": "The namespace has a deterministic cell representation.",
+        "remedy": "Use the mapped StyleIR value; no capability upgrade is required."
       },
       "namespace": "padding-right",
       "catalogFallback": "cell"
@@ -6036,20 +6036,20 @@
     {
       "property": "padding-top",
       "family": "tailwind-spacing",
-      "classification": "unsupported",
+      "classification": "exact-cell",
       "source": "styleir-layout-catalog@0.4",
       "requiredCapabilities": [
         "none"
       ],
       "route": {
-        "cell": "diagnostic",
-        "rich": "diagnostic",
-        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
+        "cell": "cell",
+        "rich": "cell",
+        "reason": "StyleIR lowers this namespace to deterministic terminal-cell semantics."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
-        "reason": "The namespace has no safe terminal or PaintIR representation.",
-        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
+        "code": "SYTUI_STYLE_MAPPING_EXACT_CELL",
+        "reason": "The namespace has a deterministic cell representation.",
+        "remedy": "Use the mapped StyleIR value; no capability upgrade is required."
       },
       "namespace": "padding-top",
       "catalogFallback": "cell"
@@ -10967,7 +10967,7 @@
       "flags": [
         "legacy-alias"
       ],
-      "property": "background-image",
+      "property": "background-opacity",
       "classification": "unsupported",
       "route": {
         "cell": "diagnostic",
@@ -10999,7 +10999,7 @@
       "flags": [
         "legacy-alias"
       ],
-      "property": "background-image",
+      "property": "background-opacity",
       "classification": "unsupported",
       "route": {
         "cell": "diagnostic",
@@ -11031,7 +11031,7 @@
       "flags": [
         "legacy-alias"
       ],
-      "property": "background-image",
+      "property": "background-opacity",
       "classification": "unsupported",
       "route": {
         "cell": "diagnostic",
@@ -11063,7 +11063,7 @@
       "flags": [
         "legacy-alias"
       ],
-      "property": "background-image",
+      "property": "background-opacity",
       "classification": "unsupported",
       "route": {
         "cell": "diagnostic",
@@ -11095,7 +11095,7 @@
       "flags": [
         "legacy-alias"
       ],
-      "property": "background-image",
+      "property": "background-opacity",
       "classification": "unsupported",
       "route": {
         "cell": "diagnostic",
@@ -11276,16 +11276,16 @@
       ],
       "flags": [],
       "property": "background-color",
-      "classification": "exact-cell",
+      "classification": "unsupported",
       "route": {
-        "cell": "cell",
-        "rich": "cell",
-        "reason": "StyleIR lowers this namespace to deterministic terminal-cell semantics."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_EXACT_CELL",
-        "reason": "The namespace has a deterministic cell representation.",
-        "remedy": "Use the mapped StyleIR value; no capability upgrade is required."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -11306,16 +11306,16 @@
       ],
       "flags": [],
       "property": "background-color",
-      "classification": "exact-cell",
+      "classification": "unsupported",
       "route": {
-        "cell": "cell",
-        "rich": "cell",
-        "reason": "StyleIR lowers this namespace to deterministic terminal-cell semantics."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_EXACT_CELL",
-        "reason": "The namespace has a deterministic cell representation.",
-        "remedy": "Use the mapped StyleIR value; no capability upgrade is required."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -15390,16 +15390,16 @@
       ],
       "flags": [],
       "property": "border-color",
-      "classification": "exact-cell",
+      "classification": "unsupported",
       "route": {
-        "cell": "cell",
-        "rich": "cell",
-        "reason": "StyleIR lowers this namespace to deterministic terminal-cell semantics."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_EXACT_CELL",
-        "reason": "The namespace has a deterministic cell representation.",
-        "remedy": "Use the mapped StyleIR value; no capability upgrade is required."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -15420,16 +15420,16 @@
       ],
       "flags": [],
       "property": "border-color",
-      "classification": "exact-cell",
+      "classification": "unsupported",
       "route": {
-        "cell": "cell",
-        "rich": "cell",
-        "reason": "StyleIR lowers this namespace to deterministic terminal-cell semantics."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_EXACT_CELL",
-        "reason": "The namespace has a deterministic cell representation.",
-        "remedy": "Use the mapped StyleIR value; no capability upgrade is required."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -18209,17 +18209,17 @@
         }
       ],
       "flags": [],
-      "property": "border-width",
-      "classification": "exact-cell",
+      "property": null,
+      "classification": "unsupported",
       "route": {
-        "cell": "cell",
-        "rich": "cell",
-        "reason": "StyleIR lowers this namespace to deterministic terminal-cell semantics."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_EXACT_CELL",
-        "reason": "The namespace has a deterministic cell representation.",
-        "remedy": "Use the mapped StyleIR value; no capability upgrade is required."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -18239,17 +18239,17 @@
         }
       ],
       "flags": [],
-      "property": "border-width",
-      "classification": "exact-cell",
+      "property": null,
+      "classification": "unsupported",
       "route": {
-        "cell": "cell",
-        "rich": "cell",
-        "reason": "StyleIR lowers this namespace to deterministic terminal-cell semantics."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_EXACT_CELL",
-        "reason": "The namespace has a deterministic cell representation.",
-        "remedy": "Use the mapped StyleIR value; no capability upgrade is required."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -18269,17 +18269,17 @@
         }
       ],
       "flags": [],
-      "property": "border-width",
-      "classification": "exact-cell",
+      "property": null,
+      "classification": "unsupported",
       "route": {
-        "cell": "cell",
-        "rich": "cell",
-        "reason": "StyleIR lowers this namespace to deterministic terminal-cell semantics."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_EXACT_CELL",
-        "reason": "The namespace has a deterministic cell representation.",
-        "remedy": "Use the mapped StyleIR value; no capability upgrade is required."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -18299,17 +18299,17 @@
         }
       ],
       "flags": [],
-      "property": "border-width",
-      "classification": "exact-cell",
+      "property": null,
+      "classification": "unsupported",
       "route": {
-        "cell": "cell",
-        "rich": "cell",
-        "reason": "StyleIR lowers this namespace to deterministic terminal-cell semantics."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_EXACT_CELL",
-        "reason": "The namespace has a deterministic cell representation.",
-        "remedy": "Use the mapped StyleIR value; no capability upgrade is required."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -18329,17 +18329,17 @@
         }
       ],
       "flags": [],
-      "property": "border-width",
-      "classification": "exact-cell",
+      "property": null,
+      "classification": "unsupported",
       "route": {
-        "cell": "cell",
-        "rich": "cell",
-        "reason": "StyleIR lowers this namespace to deterministic terminal-cell semantics."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_EXACT_CELL",
-        "reason": "The namespace has a deterministic cell representation.",
-        "remedy": "Use the mapped StyleIR value; no capability upgrade is required."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -18359,17 +18359,17 @@
         }
       ],
       "flags": [],
-      "property": "border-width",
-      "classification": "exact-cell",
+      "property": null,
+      "classification": "unsupported",
       "route": {
-        "cell": "cell",
-        "rich": "cell",
-        "reason": "StyleIR lowers this namespace to deterministic terminal-cell semantics."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_EXACT_CELL",
-        "reason": "The namespace has a deterministic cell representation.",
-        "remedy": "Use the mapped StyleIR value; no capability upgrade is required."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -18389,17 +18389,17 @@
         }
       ],
       "flags": [],
-      "property": "border-width",
-      "classification": "exact-cell",
+      "property": null,
+      "classification": "unsupported",
       "route": {
-        "cell": "cell",
-        "rich": "cell",
-        "reason": "StyleIR lowers this namespace to deterministic terminal-cell semantics."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_EXACT_CELL",
-        "reason": "The namespace has a deterministic cell representation.",
-        "remedy": "Use the mapped StyleIR value; no capability upgrade is required."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -18419,17 +18419,17 @@
         }
       ],
       "flags": [],
-      "property": "border-width",
-      "classification": "exact-cell",
+      "property": null,
+      "classification": "unsupported",
       "route": {
-        "cell": "cell",
-        "rich": "cell",
-        "reason": "StyleIR lowers this namespace to deterministic terminal-cell semantics."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_EXACT_CELL",
-        "reason": "The namespace has a deterministic cell representation.",
-        "remedy": "Use the mapped StyleIR value; no capability upgrade is required."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -18449,17 +18449,17 @@
         }
       ],
       "flags": [],
-      "property": "border-width",
-      "classification": "exact-cell",
+      "property": null,
+      "classification": "unsupported",
       "route": {
-        "cell": "cell",
-        "rich": "cell",
-        "reason": "StyleIR lowers this namespace to deterministic terminal-cell semantics."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_EXACT_CELL",
-        "reason": "The namespace has a deterministic cell representation.",
-        "remedy": "Use the mapped StyleIR value; no capability upgrade is required."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -18479,17 +18479,17 @@
         }
       ],
       "flags": [],
-      "property": "border-width",
-      "classification": "exact-cell",
+      "property": null,
+      "classification": "unsupported",
       "route": {
-        "cell": "cell",
-        "rich": "cell",
-        "reason": "StyleIR lowers this namespace to deterministic terminal-cell semantics."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_EXACT_CELL",
-        "reason": "The namespace has a deterministic cell representation.",
-        "remedy": "Use the mapped StyleIR value; no capability upgrade is required."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -18511,16 +18511,16 @@
       ],
       "flags": [],
       "property": "border-width",
-      "classification": "exact-cell",
+      "classification": "unsupported",
       "route": {
-        "cell": "cell",
-        "rich": "cell",
-        "reason": "StyleIR lowers this namespace to deterministic terminal-cell semantics."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_EXACT_CELL",
-        "reason": "The namespace has a deterministic cell representation.",
-        "remedy": "Use the mapped StyleIR value; no capability upgrade is required."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -18543,17 +18543,17 @@
       "flags": [
         "legacy-alias"
       ],
-      "property": "border-width",
-      "classification": "exact-cell",
+      "property": "border-opacity",
+      "classification": "unsupported",
       "route": {
-        "cell": "cell",
-        "rich": "cell",
-        "reason": "StyleIR lowers this namespace to deterministic terminal-cell semantics."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_EXACT_CELL",
-        "reason": "The namespace has a deterministic cell representation.",
-        "remedy": "Use the mapped StyleIR value; no capability upgrade is required."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -18573,17 +18573,17 @@
         }
       ],
       "flags": [],
-      "property": "border-width",
-      "classification": "exact-cell",
+      "property": null,
+      "classification": "unsupported",
       "route": {
-        "cell": "cell",
-        "rich": "cell",
-        "reason": "StyleIR lowers this namespace to deterministic terminal-cell semantics."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_EXACT_CELL",
-        "reason": "The namespace has a deterministic cell representation.",
-        "remedy": "Use the mapped StyleIR value; no capability upgrade is required."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -18603,17 +18603,17 @@
         }
       ],
       "flags": [],
-      "property": "border-width",
-      "classification": "exact-cell",
+      "property": null,
+      "classification": "unsupported",
       "route": {
-        "cell": "cell",
-        "rich": "cell",
-        "reason": "StyleIR lowers this namespace to deterministic terminal-cell semantics."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_EXACT_CELL",
-        "reason": "The namespace has a deterministic cell representation.",
-        "remedy": "Use the mapped StyleIR value; no capability upgrade is required."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -18633,17 +18633,17 @@
         }
       ],
       "flags": [],
-      "property": "border-width",
-      "classification": "exact-cell",
+      "property": null,
+      "classification": "unsupported",
       "route": {
-        "cell": "cell",
-        "rich": "cell",
-        "reason": "StyleIR lowers this namespace to deterministic terminal-cell semantics."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_EXACT_CELL",
-        "reason": "The namespace has a deterministic cell representation.",
-        "remedy": "Use the mapped StyleIR value; no capability upgrade is required."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -18663,17 +18663,17 @@
         }
       ],
       "flags": [],
-      "property": "border-width",
-      "classification": "exact-cell",
+      "property": null,
+      "classification": "unsupported",
       "route": {
-        "cell": "cell",
-        "rich": "cell",
-        "reason": "StyleIR lowers this namespace to deterministic terminal-cell semantics."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_EXACT_CELL",
-        "reason": "The namespace has a deterministic cell representation.",
-        "remedy": "Use the mapped StyleIR value; no capability upgrade is required."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -18693,17 +18693,17 @@
         }
       ],
       "flags": [],
-      "property": "border-width",
-      "classification": "exact-cell",
+      "property": null,
+      "classification": "unsupported",
       "route": {
-        "cell": "cell",
-        "rich": "cell",
-        "reason": "StyleIR lowers this namespace to deterministic terminal-cell semantics."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_EXACT_CELL",
-        "reason": "The namespace has a deterministic cell representation.",
-        "remedy": "Use the mapped StyleIR value; no capability upgrade is required."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -18723,17 +18723,17 @@
         }
       ],
       "flags": [],
-      "property": "border-width",
-      "classification": "exact-cell",
+      "property": null,
+      "classification": "unsupported",
       "route": {
-        "cell": "cell",
-        "rich": "cell",
-        "reason": "StyleIR lowers this namespace to deterministic terminal-cell semantics."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_EXACT_CELL",
-        "reason": "The namespace has a deterministic cell representation.",
-        "remedy": "Use the mapped StyleIR value; no capability upgrade is required."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -18753,17 +18753,17 @@
         }
       ],
       "flags": [],
-      "property": "border-width",
-      "classification": "exact-cell",
+      "property": null,
+      "classification": "unsupported",
       "route": {
-        "cell": "cell",
-        "rich": "cell",
-        "reason": "StyleIR lowers this namespace to deterministic terminal-cell semantics."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_EXACT_CELL",
-        "reason": "The namespace has a deterministic cell representation.",
-        "remedy": "Use the mapped StyleIR value; no capability upgrade is required."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -18783,17 +18783,17 @@
         }
       ],
       "flags": [],
-      "property": "border-width",
-      "classification": "exact-cell",
+      "property": null,
+      "classification": "unsupported",
       "route": {
-        "cell": "cell",
-        "rich": "cell",
-        "reason": "StyleIR lowers this namespace to deterministic terminal-cell semantics."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_EXACT_CELL",
-        "reason": "The namespace has a deterministic cell representation.",
-        "remedy": "Use the mapped StyleIR value; no capability upgrade is required."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -18813,17 +18813,17 @@
         }
       ],
       "flags": [],
-      "property": "border-width",
-      "classification": "exact-cell",
+      "property": null,
+      "classification": "unsupported",
       "route": {
-        "cell": "cell",
-        "rich": "cell",
-        "reason": "StyleIR lowers this namespace to deterministic terminal-cell semantics."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_EXACT_CELL",
-        "reason": "The namespace has a deterministic cell representation.",
-        "remedy": "Use the mapped StyleIR value; no capability upgrade is required."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -18843,17 +18843,17 @@
         }
       ],
       "flags": [],
-      "property": "border-width",
-      "classification": "exact-cell",
+      "property": null,
+      "classification": "unsupported",
       "route": {
-        "cell": "cell",
-        "rich": "cell",
-        "reason": "StyleIR lowers this namespace to deterministic terminal-cell semantics."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_EXACT_CELL",
-        "reason": "The namespace has a deterministic cell representation.",
-        "remedy": "Use the mapped StyleIR value; no capability upgrade is required."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -18874,17 +18874,17 @@
         }
       ],
       "flags": [],
-      "property": "border-width",
-      "classification": "exact-cell",
+      "property": null,
+      "classification": "unsupported",
       "route": {
-        "cell": "cell",
-        "rich": "cell",
-        "reason": "StyleIR lowers this namespace to deterministic terminal-cell semantics."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_EXACT_CELL",
-        "reason": "The namespace has a deterministic cell representation.",
-        "remedy": "Use the mapped StyleIR value; no capability upgrade is required."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -18905,17 +18905,17 @@
         }
       ],
       "flags": [],
-      "property": "border-width",
-      "classification": "exact-cell",
+      "property": null,
+      "classification": "unsupported",
       "route": {
-        "cell": "cell",
-        "rich": "cell",
-        "reason": "StyleIR lowers this namespace to deterministic terminal-cell semantics."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_EXACT_CELL",
-        "reason": "The namespace has a deterministic cell representation.",
-        "remedy": "Use the mapped StyleIR value; no capability upgrade is required."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -18938,17 +18938,17 @@
       "flags": [
         "legacy-alias"
       ],
-      "property": "border-width",
-      "classification": "exact-cell",
+      "property": null,
+      "classification": "unsupported",
       "route": {
-        "cell": "cell",
-        "rich": "cell",
-        "reason": "StyleIR lowers this namespace to deterministic terminal-cell semantics."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_EXACT_CELL",
-        "reason": "The namespace has a deterministic cell representation.",
-        "remedy": "Use the mapped StyleIR value; no capability upgrade is required."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -18968,17 +18968,17 @@
         }
       ],
       "flags": [],
-      "property": "border-width",
-      "classification": "exact-cell",
+      "property": null,
+      "classification": "unsupported",
       "route": {
-        "cell": "cell",
-        "rich": "cell",
-        "reason": "StyleIR lowers this namespace to deterministic terminal-cell semantics."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_EXACT_CELL",
-        "reason": "The namespace has a deterministic cell representation.",
-        "remedy": "Use the mapped StyleIR value; no capability upgrade is required."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -18998,17 +18998,17 @@
         }
       ],
       "flags": [],
-      "property": "border-width",
-      "classification": "exact-cell",
+      "property": null,
+      "classification": "unsupported",
       "route": {
-        "cell": "cell",
-        "rich": "cell",
-        "reason": "StyleIR lowers this namespace to deterministic terminal-cell semantics."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_EXACT_CELL",
-        "reason": "The namespace has a deterministic cell representation.",
-        "remedy": "Use the mapped StyleIR value; no capability upgrade is required."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -19059,17 +19059,17 @@
         }
       ],
       "flags": [],
-      "property": "border-width",
-      "classification": "exact-cell",
+      "property": null,
+      "classification": "unsupported",
       "route": {
-        "cell": "cell",
-        "rich": "cell",
-        "reason": "StyleIR lowers this namespace to deterministic terminal-cell semantics."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_EXACT_CELL",
-        "reason": "The namespace has a deterministic cell representation.",
-        "remedy": "Use the mapped StyleIR value; no capability upgrade is required."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -19089,17 +19089,17 @@
         }
       ],
       "flags": [],
-      "property": "border-width",
-      "classification": "exact-cell",
+      "property": null,
+      "classification": "unsupported",
       "route": {
-        "cell": "cell",
-        "rich": "cell",
-        "reason": "StyleIR lowers this namespace to deterministic terminal-cell semantics."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_EXACT_CELL",
-        "reason": "The namespace has a deterministic cell representation.",
-        "remedy": "Use the mapped StyleIR value; no capability upgrade is required."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -19239,17 +19239,17 @@
         }
       ],
       "flags": [],
-      "property": "border-width",
-      "classification": "exact-cell",
+      "property": null,
+      "classification": "unsupported",
       "route": {
-        "cell": "cell",
-        "rich": "cell",
-        "reason": "StyleIR lowers this namespace to deterministic terminal-cell semantics."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_EXACT_CELL",
-        "reason": "The namespace has a deterministic cell representation.",
-        "remedy": "Use the mapped StyleIR value; no capability upgrade is required."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -19269,17 +19269,17 @@
         }
       ],
       "flags": [],
-      "property": "border-width",
-      "classification": "exact-cell",
+      "property": null,
+      "classification": "unsupported",
       "route": {
-        "cell": "cell",
-        "rich": "cell",
-        "reason": "StyleIR lowers this namespace to deterministic terminal-cell semantics."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_EXACT_CELL",
-        "reason": "The namespace has a deterministic cell representation.",
-        "remedy": "Use the mapped StyleIR value; no capability upgrade is required."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -19301,17 +19301,17 @@
       "flags": [
         "legacy-alias"
       ],
-      "property": "border-width",
-      "classification": "exact-cell",
+      "property": "border-opacity",
+      "classification": "unsupported",
       "route": {
-        "cell": "cell",
-        "rich": "cell",
-        "reason": "StyleIR lowers this namespace to deterministic terminal-cell semantics."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_EXACT_CELL",
-        "reason": "The namespace has a deterministic cell representation.",
-        "remedy": "Use the mapped StyleIR value; no capability upgrade is required."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -19391,17 +19391,17 @@
         }
       ],
       "flags": [],
-      "property": "border-width",
-      "classification": "exact-cell",
+      "property": null,
+      "classification": "unsupported",
       "route": {
-        "cell": "cell",
-        "rich": "cell",
-        "reason": "StyleIR lowers this namespace to deterministic terminal-cell semantics."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_EXACT_CELL",
-        "reason": "The namespace has a deterministic cell representation.",
-        "remedy": "Use the mapped StyleIR value; no capability upgrade is required."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -19421,17 +19421,17 @@
         }
       ],
       "flags": [],
-      "property": "border-width",
-      "classification": "exact-cell",
+      "property": null,
+      "classification": "unsupported",
       "route": {
-        "cell": "cell",
-        "rich": "cell",
-        "reason": "StyleIR lowers this namespace to deterministic terminal-cell semantics."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_EXACT_CELL",
-        "reason": "The namespace has a deterministic cell representation.",
-        "remedy": "Use the mapped StyleIR value; no capability upgrade is required."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -19481,17 +19481,17 @@
         }
       ],
       "flags": [],
-      "property": "border-width",
-      "classification": "exact-cell",
+      "property": null,
+      "classification": "unsupported",
       "route": {
-        "cell": "cell",
-        "rich": "cell",
-        "reason": "StyleIR lowers this namespace to deterministic terminal-cell semantics."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_EXACT_CELL",
-        "reason": "The namespace has a deterministic cell representation.",
-        "remedy": "Use the mapped StyleIR value; no capability upgrade is required."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -19511,17 +19511,17 @@
         }
       ],
       "flags": [],
-      "property": "border-width",
-      "classification": "exact-cell",
+      "property": null,
+      "classification": "unsupported",
       "route": {
-        "cell": "cell",
-        "rich": "cell",
-        "reason": "StyleIR lowers this namespace to deterministic terminal-cell semantics."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_EXACT_CELL",
-        "reason": "The namespace has a deterministic cell representation.",
-        "remedy": "Use the mapped StyleIR value; no capability upgrade is required."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -19631,17 +19631,17 @@
         }
       ],
       "flags": [],
-      "property": "border-width",
-      "classification": "exact-cell",
+      "property": null,
+      "classification": "unsupported",
       "route": {
-        "cell": "cell",
-        "rich": "cell",
-        "reason": "StyleIR lowers this namespace to deterministic terminal-cell semantics."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_EXACT_CELL",
-        "reason": "The namespace has a deterministic cell representation.",
-        "remedy": "Use the mapped StyleIR value; no capability upgrade is required."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -19661,17 +19661,17 @@
         }
       ],
       "flags": [],
-      "property": "border-width",
-      "classification": "exact-cell",
+      "property": null,
+      "classification": "unsupported",
       "route": {
-        "cell": "cell",
-        "rich": "cell",
-        "reason": "StyleIR lowers this namespace to deterministic terminal-cell semantics."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_EXACT_CELL",
-        "reason": "The namespace has a deterministic cell representation.",
-        "remedy": "Use the mapped StyleIR value; no capability upgrade is required."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -19691,17 +19691,17 @@
         }
       ],
       "flags": [],
-      "property": "border-width",
-      "classification": "exact-cell",
+      "property": null,
+      "classification": "unsupported",
       "route": {
-        "cell": "cell",
-        "rich": "cell",
-        "reason": "StyleIR lowers this namespace to deterministic terminal-cell semantics."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_EXACT_CELL",
-        "reason": "The namespace has a deterministic cell representation.",
-        "remedy": "Use the mapped StyleIR value; no capability upgrade is required."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -19721,17 +19721,17 @@
         }
       ],
       "flags": [],
-      "property": "border-width",
-      "classification": "exact-cell",
+      "property": null,
+      "classification": "unsupported",
       "route": {
-        "cell": "cell",
-        "rich": "cell",
-        "reason": "StyleIR lowers this namespace to deterministic terminal-cell semantics."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_EXACT_CELL",
-        "reason": "The namespace has a deterministic cell representation.",
-        "remedy": "Use the mapped StyleIR value; no capability upgrade is required."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -19751,17 +19751,17 @@
         }
       ],
       "flags": [],
-      "property": "border-width",
-      "classification": "exact-cell",
+      "property": null,
+      "classification": "unsupported",
       "route": {
-        "cell": "cell",
-        "rich": "cell",
-        "reason": "StyleIR lowers this namespace to deterministic terminal-cell semantics."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_EXACT_CELL",
-        "reason": "The namespace has a deterministic cell representation.",
-        "remedy": "Use the mapped StyleIR value; no capability upgrade is required."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -19781,17 +19781,17 @@
         }
       ],
       "flags": [],
-      "property": "border-width",
-      "classification": "exact-cell",
+      "property": null,
+      "classification": "unsupported",
       "route": {
-        "cell": "cell",
-        "rich": "cell",
-        "reason": "StyleIR lowers this namespace to deterministic terminal-cell semantics."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_EXACT_CELL",
-        "reason": "The namespace has a deterministic cell representation.",
-        "remedy": "Use the mapped StyleIR value; no capability upgrade is required."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -19811,17 +19811,17 @@
         }
       ],
       "flags": [],
-      "property": "border-width",
-      "classification": "exact-cell",
+      "property": null,
+      "classification": "unsupported",
       "route": {
-        "cell": "cell",
-        "rich": "cell",
-        "reason": "StyleIR lowers this namespace to deterministic terminal-cell semantics."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_EXACT_CELL",
-        "reason": "The namespace has a deterministic cell representation.",
-        "remedy": "Use the mapped StyleIR value; no capability upgrade is required."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -19841,17 +19841,17 @@
         }
       ],
       "flags": [],
-      "property": "border-width",
-      "classification": "exact-cell",
+      "property": null,
+      "classification": "unsupported",
       "route": {
-        "cell": "cell",
-        "rich": "cell",
-        "reason": "StyleIR lowers this namespace to deterministic terminal-cell semantics."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_EXACT_CELL",
-        "reason": "The namespace has a deterministic cell representation.",
-        "remedy": "Use the mapped StyleIR value; no capability upgrade is required."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -19871,17 +19871,17 @@
         }
       ],
       "flags": [],
-      "property": "border-width",
-      "classification": "exact-cell",
+      "property": null,
+      "classification": "unsupported",
       "route": {
-        "cell": "cell",
-        "rich": "cell",
-        "reason": "StyleIR lowers this namespace to deterministic terminal-cell semantics."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_EXACT_CELL",
-        "reason": "The namespace has a deterministic cell representation.",
-        "remedy": "Use the mapped StyleIR value; no capability upgrade is required."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -19901,17 +19901,17 @@
         }
       ],
       "flags": [],
-      "property": "border-width",
-      "classification": "exact-cell",
+      "property": null,
+      "classification": "unsupported",
       "route": {
-        "cell": "cell",
-        "rich": "cell",
-        "reason": "StyleIR lowers this namespace to deterministic terminal-cell semantics."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_EXACT_CELL",
-        "reason": "The namespace has a deterministic cell representation.",
-        "remedy": "Use the mapped StyleIR value; no capability upgrade is required."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -19931,17 +19931,17 @@
         }
       ],
       "flags": [],
-      "property": "border-width",
-      "classification": "exact-cell",
+      "property": null,
+      "classification": "unsupported",
       "route": {
-        "cell": "cell",
-        "rich": "cell",
-        "reason": "StyleIR lowers this namespace to deterministic terminal-cell semantics."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_EXACT_CELL",
-        "reason": "The namespace has a deterministic cell representation.",
-        "remedy": "Use the mapped StyleIR value; no capability upgrade is required."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -19961,17 +19961,17 @@
         }
       ],
       "flags": [],
-      "property": "border-width",
-      "classification": "exact-cell",
+      "property": null,
+      "classification": "unsupported",
       "route": {
-        "cell": "cell",
-        "rich": "cell",
-        "reason": "StyleIR lowers this namespace to deterministic terminal-cell semantics."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_EXACT_CELL",
-        "reason": "The namespace has a deterministic cell representation.",
-        "remedy": "Use the mapped StyleIR value; no capability upgrade is required."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -19991,17 +19991,17 @@
         }
       ],
       "flags": [],
-      "property": "border-width",
-      "classification": "exact-cell",
+      "property": null,
+      "classification": "unsupported",
       "route": {
-        "cell": "cell",
-        "rich": "cell",
-        "reason": "StyleIR lowers this namespace to deterministic terminal-cell semantics."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_EXACT_CELL",
-        "reason": "The namespace has a deterministic cell representation.",
-        "remedy": "Use the mapped StyleIR value; no capability upgrade is required."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -20021,17 +20021,17 @@
         }
       ],
       "flags": [],
-      "property": "border-width",
-      "classification": "exact-cell",
+      "property": null,
+      "classification": "unsupported",
       "route": {
-        "cell": "cell",
-        "rich": "cell",
-        "reason": "StyleIR lowers this namespace to deterministic terminal-cell semantics."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_EXACT_CELL",
-        "reason": "The namespace has a deterministic cell representation.",
-        "remedy": "Use the mapped StyleIR value; no capability upgrade is required."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -20051,17 +20051,17 @@
         }
       ],
       "flags": [],
-      "property": "border-width",
-      "classification": "exact-cell",
+      "property": null,
+      "classification": "unsupported",
       "route": {
-        "cell": "cell",
-        "rich": "cell",
-        "reason": "StyleIR lowers this namespace to deterministic terminal-cell semantics."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_EXACT_CELL",
-        "reason": "The namespace has a deterministic cell representation.",
-        "remedy": "Use the mapped StyleIR value; no capability upgrade is required."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -20081,17 +20081,17 @@
         }
       ],
       "flags": [],
-      "property": "border-width",
-      "classification": "exact-cell",
+      "property": null,
+      "classification": "unsupported",
       "route": {
-        "cell": "cell",
-        "rich": "cell",
-        "reason": "StyleIR lowers this namespace to deterministic terminal-cell semantics."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_EXACT_CELL",
-        "reason": "The namespace has a deterministic cell representation.",
-        "remedy": "Use the mapped StyleIR value; no capability upgrade is required."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -20111,17 +20111,17 @@
         }
       ],
       "flags": [],
-      "property": "border-width",
-      "classification": "exact-cell",
+      "property": null,
+      "classification": "unsupported",
       "route": {
-        "cell": "cell",
-        "rich": "cell",
-        "reason": "StyleIR lowers this namespace to deterministic terminal-cell semantics."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_EXACT_CELL",
-        "reason": "The namespace has a deterministic cell representation.",
-        "remedy": "Use the mapped StyleIR value; no capability upgrade is required."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -20141,17 +20141,17 @@
         }
       ],
       "flags": [],
-      "property": "border-width",
-      "classification": "exact-cell",
+      "property": null,
+      "classification": "unsupported",
       "route": {
-        "cell": "cell",
-        "rich": "cell",
-        "reason": "StyleIR lowers this namespace to deterministic terminal-cell semantics."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_EXACT_CELL",
-        "reason": "The namespace has a deterministic cell representation.",
-        "remedy": "Use the mapped StyleIR value; no capability upgrade is required."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -20171,17 +20171,17 @@
         }
       ],
       "flags": [],
-      "property": "border-width",
-      "classification": "exact-cell",
+      "property": null,
+      "classification": "unsupported",
       "route": {
-        "cell": "cell",
-        "rich": "cell",
-        "reason": "StyleIR lowers this namespace to deterministic terminal-cell semantics."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_EXACT_CELL",
-        "reason": "The namespace has a deterministic cell representation.",
-        "remedy": "Use the mapped StyleIR value; no capability upgrade is required."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -20201,17 +20201,17 @@
         }
       ],
       "flags": [],
-      "property": "border-width",
-      "classification": "exact-cell",
+      "property": null,
+      "classification": "unsupported",
       "route": {
-        "cell": "cell",
-        "rich": "cell",
-        "reason": "StyleIR lowers this namespace to deterministic terminal-cell semantics."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_EXACT_CELL",
-        "reason": "The namespace has a deterministic cell representation.",
-        "remedy": "Use the mapped StyleIR value; no capability upgrade is required."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -20231,17 +20231,17 @@
         }
       ],
       "flags": [],
-      "property": "border-width",
-      "classification": "exact-cell",
+      "property": null,
+      "classification": "unsupported",
       "route": {
-        "cell": "cell",
-        "rich": "cell",
-        "reason": "StyleIR lowers this namespace to deterministic terminal-cell semantics."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_EXACT_CELL",
-        "reason": "The namespace has a deterministic cell representation.",
-        "remedy": "Use the mapped StyleIR value; no capability upgrade is required."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -20261,17 +20261,17 @@
         }
       ],
       "flags": [],
-      "property": "border-width",
-      "classification": "exact-cell",
+      "property": null,
+      "classification": "unsupported",
       "route": {
-        "cell": "cell",
-        "rich": "cell",
-        "reason": "StyleIR lowers this namespace to deterministic terminal-cell semantics."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_EXACT_CELL",
-        "reason": "The namespace has a deterministic cell representation.",
-        "remedy": "Use the mapped StyleIR value; no capability upgrade is required."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -20291,17 +20291,17 @@
         }
       ],
       "flags": [],
-      "property": "border-width",
-      "classification": "exact-cell",
+      "property": null,
+      "classification": "unsupported",
       "route": {
-        "cell": "cell",
-        "rich": "cell",
-        "reason": "StyleIR lowers this namespace to deterministic terminal-cell semantics."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_EXACT_CELL",
-        "reason": "The namespace has a deterministic cell representation.",
-        "remedy": "Use the mapped StyleIR value; no capability upgrade is required."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -20533,17 +20533,17 @@
       "flags": [
         "legacy-alias"
       ],
-      "property": "color",
-      "classification": "exact-cell",
+      "property": "background-opacity",
+      "classification": "unsupported",
       "route": {
-        "cell": "cell",
-        "rich": "cell",
-        "reason": "StyleIR lowers this namespace to deterministic terminal-cell semantics."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_EXACT_CELL",
-        "reason": "The namespace has a deterministic cell representation.",
-        "remedy": "Use the mapped StyleIR value; no capability upgrade is required."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -20953,17 +20953,17 @@
         }
       ],
       "flags": [],
-      "property": "border-width",
-      "classification": "exact-cell",
+      "property": null,
+      "classification": "unsupported",
       "route": {
-        "cell": "cell",
-        "rich": "cell",
-        "reason": "StyleIR lowers this namespace to deterministic terminal-cell semantics."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_EXACT_CELL",
-        "reason": "The namespace has a deterministic cell representation.",
-        "remedy": "Use the mapped StyleIR value; no capability upgrade is required."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -20983,17 +20983,17 @@
         }
       ],
       "flags": [],
-      "property": "border-width",
-      "classification": "exact-cell",
+      "property": null,
+      "classification": "unsupported",
       "route": {
-        "cell": "cell",
-        "rich": "cell",
-        "reason": "StyleIR lowers this namespace to deterministic terminal-cell semantics."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_EXACT_CELL",
-        "reason": "The namespace has a deterministic cell representation.",
-        "remedy": "Use the mapped StyleIR value; no capability upgrade is required."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -21013,17 +21013,17 @@
         }
       ],
       "flags": [],
-      "property": "border-width",
-      "classification": "exact-cell",
+      "property": null,
+      "classification": "unsupported",
       "route": {
-        "cell": "cell",
-        "rich": "cell",
-        "reason": "StyleIR lowers this namespace to deterministic terminal-cell semantics."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_EXACT_CELL",
-        "reason": "The namespace has a deterministic cell representation.",
-        "remedy": "Use the mapped StyleIR value; no capability upgrade is required."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -21043,17 +21043,17 @@
         }
       ],
       "flags": [],
-      "property": "border-width",
-      "classification": "exact-cell",
+      "property": null,
+      "classification": "unsupported",
       "route": {
-        "cell": "cell",
-        "rich": "cell",
-        "reason": "StyleIR lowers this namespace to deterministic terminal-cell semantics."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_EXACT_CELL",
-        "reason": "The namespace has a deterministic cell representation.",
-        "remedy": "Use the mapped StyleIR value; no capability upgrade is required."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -21073,17 +21073,17 @@
         }
       ],
       "flags": [],
-      "property": "border-width",
-      "classification": "exact-cell",
+      "property": null,
+      "classification": "unsupported",
       "route": {
-        "cell": "cell",
-        "rich": "cell",
-        "reason": "StyleIR lowers this namespace to deterministic terminal-cell semantics."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_EXACT_CELL",
-        "reason": "The namespace has a deterministic cell representation.",
-        "remedy": "Use the mapped StyleIR value; no capability upgrade is required."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -21105,17 +21105,17 @@
       "flags": [
         "typo"
       ],
-      "property": "border-width",
-      "classification": "exact-cell",
+      "property": null,
+      "classification": "unsupported",
       "route": {
-        "cell": "cell",
-        "rich": "cell",
-        "reason": "StyleIR lowers this namespace to deterministic terminal-cell semantics."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_EXACT_CELL",
-        "reason": "The namespace has a deterministic cell representation.",
-        "remedy": "Use the mapped StyleIR value; no capability upgrade is required."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -21135,17 +21135,17 @@
         }
       ],
       "flags": [],
-      "property": "border-width",
-      "classification": "exact-cell",
+      "property": null,
+      "classification": "unsupported",
       "route": {
-        "cell": "cell",
-        "rich": "cell",
-        "reason": "StyleIR lowers this namespace to deterministic terminal-cell semantics."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_EXACT_CELL",
-        "reason": "The namespace has a deterministic cell representation.",
-        "remedy": "Use the mapped StyleIR value; no capability upgrade is required."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -21165,17 +21165,17 @@
         }
       ],
       "flags": [],
-      "property": "border-width",
-      "classification": "exact-cell",
+      "property": null,
+      "classification": "unsupported",
       "route": {
-        "cell": "cell",
-        "rich": "cell",
-        "reason": "StyleIR lowers this namespace to deterministic terminal-cell semantics."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_EXACT_CELL",
-        "reason": "The namespace has a deterministic cell representation.",
-        "remedy": "Use the mapped StyleIR value; no capability upgrade is required."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -21195,17 +21195,17 @@
         }
       ],
       "flags": [],
-      "property": "border-width",
-      "classification": "exact-cell",
+      "property": null,
+      "classification": "unsupported",
       "route": {
-        "cell": "cell",
-        "rich": "cell",
-        "reason": "StyleIR lowers this namespace to deterministic terminal-cell semantics."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_EXACT_CELL",
-        "reason": "The namespace has a deterministic cell representation.",
-        "remedy": "Use the mapped StyleIR value; no capability upgrade is required."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -21225,17 +21225,17 @@
         }
       ],
       "flags": [],
-      "property": "border-width",
-      "classification": "exact-cell",
+      "property": null,
+      "classification": "unsupported",
       "route": {
-        "cell": "cell",
-        "rich": "cell",
-        "reason": "StyleIR lowers this namespace to deterministic terminal-cell semantics."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_EXACT_CELL",
-        "reason": "The namespace has a deterministic cell representation.",
-        "remedy": "Use the mapped StyleIR value; no capability upgrade is required."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -21257,17 +21257,17 @@
       "flags": [
         "legacy-alias"
       ],
-      "property": "border-width",
-      "classification": "exact-cell",
+      "property": null,
+      "classification": "unsupported",
       "route": {
-        "cell": "cell",
-        "rich": "cell",
-        "reason": "StyleIR lowers this namespace to deterministic terminal-cell semantics."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_EXACT_CELL",
-        "reason": "The namespace has a deterministic cell representation.",
-        "remedy": "Use the mapped StyleIR value; no capability upgrade is required."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -21287,17 +21287,17 @@
         }
       ],
       "flags": [],
-      "property": "border-width",
-      "classification": "exact-cell",
+      "property": null,
+      "classification": "unsupported",
       "route": {
-        "cell": "cell",
-        "rich": "cell",
-        "reason": "StyleIR lowers this namespace to deterministic terminal-cell semantics."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_EXACT_CELL",
-        "reason": "The namespace has a deterministic cell representation.",
-        "remedy": "Use the mapped StyleIR value; no capability upgrade is required."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -21317,17 +21317,17 @@
         }
       ],
       "flags": [],
-      "property": "border-width",
-      "classification": "exact-cell",
+      "property": null,
+      "classification": "unsupported",
       "route": {
-        "cell": "cell",
-        "rich": "cell",
-        "reason": "StyleIR lowers this namespace to deterministic terminal-cell semantics."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_EXACT_CELL",
-        "reason": "The namespace has a deterministic cell representation.",
-        "remedy": "Use the mapped StyleIR value; no capability upgrade is required."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -21347,17 +21347,17 @@
         }
       ],
       "flags": [],
-      "property": "border-width",
-      "classification": "exact-cell",
+      "property": null,
+      "classification": "unsupported",
       "route": {
-        "cell": "cell",
-        "rich": "cell",
-        "reason": "StyleIR lowers this namespace to deterministic terminal-cell semantics."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_EXACT_CELL",
-        "reason": "The namespace has a deterministic cell representation.",
-        "remedy": "Use the mapped StyleIR value; no capability upgrade is required."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -21377,17 +21377,17 @@
         }
       ],
       "flags": [],
-      "property": "border-width",
-      "classification": "exact-cell",
+      "property": null,
+      "classification": "unsupported",
       "route": {
-        "cell": "cell",
-        "rich": "cell",
-        "reason": "StyleIR lowers this namespace to deterministic terminal-cell semantics."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_EXACT_CELL",
-        "reason": "The namespace has a deterministic cell representation.",
-        "remedy": "Use the mapped StyleIR value; no capability upgrade is required."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -21407,17 +21407,17 @@
         }
       ],
       "flags": [],
-      "property": "border-width",
-      "classification": "exact-cell",
+      "property": null,
+      "classification": "unsupported",
       "route": {
-        "cell": "cell",
-        "rich": "cell",
-        "reason": "StyleIR lowers this namespace to deterministic terminal-cell semantics."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_EXACT_CELL",
-        "reason": "The namespace has a deterministic cell representation.",
-        "remedy": "Use the mapped StyleIR value; no capability upgrade is required."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -21437,17 +21437,17 @@
         }
       ],
       "flags": [],
-      "property": "border-width",
-      "classification": "exact-cell",
+      "property": null,
+      "classification": "unsupported",
       "route": {
-        "cell": "cell",
-        "rich": "cell",
-        "reason": "StyleIR lowers this namespace to deterministic terminal-cell semantics."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_EXACT_CELL",
-        "reason": "The namespace has a deterministic cell representation.",
-        "remedy": "Use the mapped StyleIR value; no capability upgrade is required."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -21467,17 +21467,17 @@
         }
       ],
       "flags": [],
-      "property": "border-width",
-      "classification": "exact-cell",
+      "property": null,
+      "classification": "unsupported",
       "route": {
-        "cell": "cell",
-        "rich": "cell",
-        "reason": "StyleIR lowers this namespace to deterministic terminal-cell semantics."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_EXACT_CELL",
-        "reason": "The namespace has a deterministic cell representation.",
-        "remedy": "Use the mapped StyleIR value; no capability upgrade is required."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -21497,17 +21497,17 @@
         }
       ],
       "flags": [],
-      "property": "border-width",
-      "classification": "exact-cell",
+      "property": null,
+      "classification": "unsupported",
       "route": {
-        "cell": "cell",
-        "rich": "cell",
-        "reason": "StyleIR lowers this namespace to deterministic terminal-cell semantics."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_EXACT_CELL",
-        "reason": "The namespace has a deterministic cell representation.",
-        "remedy": "Use the mapped StyleIR value; no capability upgrade is required."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -21527,17 +21527,17 @@
         }
       ],
       "flags": [],
-      "property": "border-width",
-      "classification": "exact-cell",
+      "property": null,
+      "classification": "unsupported",
       "route": {
-        "cell": "cell",
-        "rich": "cell",
-        "reason": "StyleIR lowers this namespace to deterministic terminal-cell semantics."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_EXACT_CELL",
-        "reason": "The namespace has a deterministic cell representation.",
-        "remedy": "Use the mapped StyleIR value; no capability upgrade is required."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -22980,17 +22980,17 @@
         }
       ],
       "flags": [],
-      "property": "grid-template-columns",
-      "classification": "unsupported",
+      "property": "gap",
+      "classification": "exact-cell",
       "route": {
-        "cell": "diagnostic",
-        "rich": "diagnostic",
-        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
+        "cell": "cell",
+        "rich": "cell",
+        "reason": "StyleIR lowers this namespace to deterministic terminal-cell semantics."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
-        "reason": "The namespace has no safe terminal or PaintIR representation.",
-        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
+        "code": "SYTUI_STYLE_MAPPING_EXACT_CELL",
+        "reason": "The namespace has a deterministic cell representation.",
+        "remedy": "Use the mapped StyleIR value; no capability upgrade is required."
       }
     },
     {
@@ -24189,17 +24189,17 @@
         }
       ],
       "flags": [],
-      "property": "grid-template-columns",
-      "classification": "unsupported",
+      "property": "gap",
+      "classification": "exact-cell",
       "route": {
-        "cell": "diagnostic",
-        "rich": "diagnostic",
-        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
+        "cell": "cell",
+        "rich": "cell",
+        "reason": "StyleIR lowers this namespace to deterministic terminal-cell semantics."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
-        "reason": "The namespace has no safe terminal or PaintIR representation.",
-        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
+        "code": "SYTUI_STYLE_MAPPING_EXACT_CELL",
+        "reason": "The namespace has a deterministic cell representation.",
+        "remedy": "Use the mapped StyleIR value; no capability upgrade is required."
       }
     },
     {
@@ -25544,16 +25544,16 @@
       ],
       "flags": [],
       "property": "height",
-      "classification": "exact-cell",
+      "classification": "approximated-cell-fallback",
       "route": {
-        "cell": "cell",
+        "cell": "cell-fallback",
         "rich": "cell",
-        "reason": "StyleIR lowers this namespace to deterministic terminal-cell semantics."
+        "reason": "The bounded cell approximation is explicit; no unsupported rich route is claimed."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_EXACT_CELL",
-        "reason": "The namespace has a deterministic cell representation.",
-        "remedy": "Use the mapped StyleIR value; no capability upgrade is required."
+        "code": "SYTUI_STYLE_MAPPING_CELL_FALLBACK",
+        "reason": "Rich detail is retained where available and the cell fallback is explicit.",
+        "remedy": "Accept the documented cell approximation or request a rich-capable route."
       }
     },
     {
@@ -25604,16 +25604,16 @@
       ],
       "flags": [],
       "property": "height",
-      "classification": "exact-cell",
+      "classification": "approximated-cell-fallback",
       "route": {
-        "cell": "cell",
+        "cell": "cell-fallback",
         "rich": "cell",
-        "reason": "StyleIR lowers this namespace to deterministic terminal-cell semantics."
+        "reason": "The bounded cell approximation is explicit; no unsupported rich route is claimed."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_EXACT_CELL",
-        "reason": "The namespace has a deterministic cell representation.",
-        "remedy": "Use the mapped StyleIR value; no capability upgrade is required."
+        "code": "SYTUI_STYLE_MAPPING_CELL_FALLBACK",
+        "reason": "Rich detail is retained where available and the cell fallback is explicit.",
+        "remedy": "Accept the documented cell approximation or request a rich-capable route."
       }
     },
     {
@@ -25633,17 +25633,17 @@
         }
       ],
       "flags": [],
-      "property": "height",
-      "classification": "exact-cell",
+      "property": "max-height",
+      "classification": "unsupported",
       "route": {
-        "cell": "cell",
-        "rich": "cell",
-        "reason": "StyleIR lowers this namespace to deterministic terminal-cell semantics."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_EXACT_CELL",
-        "reason": "The namespace has a deterministic cell representation.",
-        "remedy": "Use the mapped StyleIR value; no capability upgrade is required."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -25663,17 +25663,17 @@
         }
       ],
       "flags": [],
-      "property": "height",
-      "classification": "exact-cell",
+      "property": "max-height",
+      "classification": "unsupported",
       "route": {
-        "cell": "cell",
-        "rich": "cell",
-        "reason": "StyleIR lowers this namespace to deterministic terminal-cell semantics."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_EXACT_CELL",
-        "reason": "The namespace has a deterministic cell representation.",
-        "remedy": "Use the mapped StyleIR value; no capability upgrade is required."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -25693,17 +25693,17 @@
         }
       ],
       "flags": [],
-      "property": "height",
-      "classification": "exact-cell",
+      "property": "min-height",
+      "classification": "unsupported",
       "route": {
-        "cell": "cell",
-        "rich": "cell",
-        "reason": "StyleIR lowers this namespace to deterministic terminal-cell semantics."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_EXACT_CELL",
-        "reason": "The namespace has a deterministic cell representation.",
-        "remedy": "Use the mapped StyleIR value; no capability upgrade is required."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -25723,17 +25723,17 @@
         }
       ],
       "flags": [],
-      "property": "height",
-      "classification": "exact-cell",
+      "property": "min-height",
+      "classification": "unsupported",
       "route": {
-        "cell": "cell",
-        "rich": "cell",
-        "reason": "StyleIR lowers this namespace to deterministic terminal-cell semantics."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_EXACT_CELL",
-        "reason": "The namespace has a deterministic cell representation.",
-        "remedy": "Use the mapped StyleIR value; no capability upgrade is required."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -25753,17 +25753,17 @@
         }
       ],
       "flags": [],
-      "property": "height",
-      "classification": "exact-cell",
+      "property": "min-height",
+      "classification": "unsupported",
       "route": {
-        "cell": "cell",
-        "rich": "cell",
-        "reason": "StyleIR lowers this namespace to deterministic terminal-cell semantics."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_EXACT_CELL",
-        "reason": "The namespace has a deterministic cell representation.",
-        "remedy": "Use the mapped StyleIR value; no capability upgrade is required."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -25783,17 +25783,17 @@
         }
       ],
       "flags": [],
-      "property": "height",
-      "classification": "exact-cell",
+      "property": "max-height",
+      "classification": "unsupported",
       "route": {
-        "cell": "cell",
-        "rich": "cell",
-        "reason": "StyleIR lowers this namespace to deterministic terminal-cell semantics."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_EXACT_CELL",
-        "reason": "The namespace has a deterministic cell representation.",
-        "remedy": "Use the mapped StyleIR value; no capability upgrade is required."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -34198,8 +34198,8 @@
       "classification": "approximated-cell-fallback",
       "route": {
         "cell": "cell-fallback",
-        "rich": "diagnostic",
-        "reason": "The bounded cell approximation is explicit; no unsupported rich route is claimed."
+        "rich": "paintir",
+        "reason": "Opacity is retained as a typed PaintIR intent with an explicit deterministic cell fallback."
       },
       "diagnostic": {
         "code": "SYTUI_STYLE_MAPPING_CELL_FALLBACK",
@@ -41452,17 +41452,17 @@
         }
       ],
       "flags": [],
-      "property": "border-width",
-      "classification": "exact-cell",
+      "property": null,
+      "classification": "unsupported",
       "route": {
-        "cell": "cell",
-        "rich": "cell",
-        "reason": "StyleIR lowers this namespace to deterministic terminal-cell semantics."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_EXACT_CELL",
-        "reason": "The namespace has a deterministic cell representation.",
-        "remedy": "Use the mapped StyleIR value; no capability upgrade is required."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -41482,17 +41482,17 @@
         }
       ],
       "flags": [],
-      "property": "border-width",
-      "classification": "exact-cell",
+      "property": null,
+      "classification": "unsupported",
       "route": {
-        "cell": "cell",
-        "rich": "cell",
-        "reason": "StyleIR lowers this namespace to deterministic terminal-cell semantics."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_EXACT_CELL",
-        "reason": "The namespace has a deterministic cell representation.",
-        "remedy": "Use the mapped StyleIR value; no capability upgrade is required."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -41512,17 +41512,17 @@
         }
       ],
       "flags": [],
-      "property": "border-width",
-      "classification": "exact-cell",
+      "property": null,
+      "classification": "unsupported",
       "route": {
-        "cell": "cell",
-        "rich": "cell",
-        "reason": "StyleIR lowers this namespace to deterministic terminal-cell semantics."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_EXACT_CELL",
-        "reason": "The namespace has a deterministic cell representation.",
-        "remedy": "Use the mapped StyleIR value; no capability upgrade is required."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -41542,17 +41542,17 @@
         }
       ],
       "flags": [],
-      "property": "border-width",
-      "classification": "exact-cell",
+      "property": null,
+      "classification": "unsupported",
       "route": {
-        "cell": "cell",
-        "rich": "cell",
-        "reason": "StyleIR lowers this namespace to deterministic terminal-cell semantics."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_EXACT_CELL",
-        "reason": "The namespace has a deterministic cell representation.",
-        "remedy": "Use the mapped StyleIR value; no capability upgrade is required."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -41572,17 +41572,17 @@
         }
       ],
       "flags": [],
-      "property": "border-width",
-      "classification": "exact-cell",
+      "property": null,
+      "classification": "unsupported",
       "route": {
-        "cell": "cell",
-        "rich": "cell",
-        "reason": "StyleIR lowers this namespace to deterministic terminal-cell semantics."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_EXACT_CELL",
-        "reason": "The namespace has a deterministic cell representation.",
-        "remedy": "Use the mapped StyleIR value; no capability upgrade is required."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -41602,17 +41602,17 @@
         }
       ],
       "flags": [],
-      "property": "border-width",
-      "classification": "exact-cell",
+      "property": null,
+      "classification": "unsupported",
       "route": {
-        "cell": "cell",
-        "rich": "cell",
-        "reason": "StyleIR lowers this namespace to deterministic terminal-cell semantics."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_EXACT_CELL",
-        "reason": "The namespace has a deterministic cell representation.",
-        "remedy": "Use the mapped StyleIR value; no capability upgrade is required."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -41632,17 +41632,17 @@
         }
       ],
       "flags": [],
-      "property": "border-width",
-      "classification": "exact-cell",
+      "property": null,
+      "classification": "unsupported",
       "route": {
-        "cell": "cell",
-        "rich": "cell",
-        "reason": "StyleIR lowers this namespace to deterministic terminal-cell semantics."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_EXACT_CELL",
-        "reason": "The namespace has a deterministic cell representation.",
-        "remedy": "Use the mapped StyleIR value; no capability upgrade is required."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -41664,17 +41664,17 @@
       "flags": [
         "typo"
       ],
-      "property": "border-width",
-      "classification": "exact-cell",
+      "property": null,
+      "classification": "unsupported",
       "route": {
-        "cell": "cell",
-        "rich": "cell",
-        "reason": "StyleIR lowers this namespace to deterministic terminal-cell semantics."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_EXACT_CELL",
-        "reason": "The namespace has a deterministic cell representation.",
-        "remedy": "Use the mapped StyleIR value; no capability upgrade is required."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -41694,17 +41694,17 @@
         }
       ],
       "flags": [],
-      "property": "border-width",
-      "classification": "exact-cell",
+      "property": null,
+      "classification": "unsupported",
       "route": {
-        "cell": "cell",
-        "rich": "cell",
-        "reason": "StyleIR lowers this namespace to deterministic terminal-cell semantics."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_EXACT_CELL",
-        "reason": "The namespace has a deterministic cell representation.",
-        "remedy": "Use the mapped StyleIR value; no capability upgrade is required."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -41724,17 +41724,17 @@
         }
       ],
       "flags": [],
-      "property": "border-width",
-      "classification": "exact-cell",
+      "property": null,
+      "classification": "unsupported",
       "route": {
-        "cell": "cell",
-        "rich": "cell",
-        "reason": "StyleIR lowers this namespace to deterministic terminal-cell semantics."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_EXACT_CELL",
-        "reason": "The namespace has a deterministic cell representation.",
-        "remedy": "Use the mapped StyleIR value; no capability upgrade is required."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -41754,17 +41754,17 @@
         }
       ],
       "flags": [],
-      "property": "border-width",
-      "classification": "exact-cell",
+      "property": null,
+      "classification": "unsupported",
       "route": {
-        "cell": "cell",
-        "rich": "cell",
-        "reason": "StyleIR lowers this namespace to deterministic terminal-cell semantics."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_EXACT_CELL",
-        "reason": "The namespace has a deterministic cell representation.",
-        "remedy": "Use the mapped StyleIR value; no capability upgrade is required."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -41784,17 +41784,17 @@
         }
       ],
       "flags": [],
-      "property": "border-width",
-      "classification": "exact-cell",
+      "property": null,
+      "classification": "unsupported",
       "route": {
-        "cell": "cell",
-        "rich": "cell",
-        "reason": "StyleIR lowers this namespace to deterministic terminal-cell semantics."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_EXACT_CELL",
-        "reason": "The namespace has a deterministic cell representation.",
-        "remedy": "Use the mapped StyleIR value; no capability upgrade is required."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -41814,17 +41814,17 @@
         }
       ],
       "flags": [],
-      "property": "border-width",
-      "classification": "exact-cell",
+      "property": null,
+      "classification": "unsupported",
       "route": {
-        "cell": "cell",
-        "rich": "cell",
-        "reason": "StyleIR lowers this namespace to deterministic terminal-cell semantics."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_EXACT_CELL",
-        "reason": "The namespace has a deterministic cell representation.",
-        "remedy": "Use the mapped StyleIR value; no capability upgrade is required."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -41844,17 +41844,17 @@
         }
       ],
       "flags": [],
-      "property": "border-width",
-      "classification": "exact-cell",
+      "property": null,
+      "classification": "unsupported",
       "route": {
-        "cell": "cell",
-        "rich": "cell",
-        "reason": "StyleIR lowers this namespace to deterministic terminal-cell semantics."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_EXACT_CELL",
-        "reason": "The namespace has a deterministic cell representation.",
-        "remedy": "Use the mapped StyleIR value; no capability upgrade is required."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -41874,17 +41874,17 @@
         }
       ],
       "flags": [],
-      "property": "border-width",
-      "classification": "exact-cell",
+      "property": null,
+      "classification": "unsupported",
       "route": {
-        "cell": "cell",
-        "rich": "cell",
-        "reason": "StyleIR lowers this namespace to deterministic terminal-cell semantics."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_EXACT_CELL",
-        "reason": "The namespace has a deterministic cell representation.",
-        "remedy": "Use the mapped StyleIR value; no capability upgrade is required."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -41904,17 +41904,17 @@
         }
       ],
       "flags": [],
-      "property": "border-width",
-      "classification": "exact-cell",
+      "property": null,
+      "classification": "unsupported",
       "route": {
-        "cell": "cell",
-        "rich": "cell",
-        "reason": "StyleIR lowers this namespace to deterministic terminal-cell semantics."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_EXACT_CELL",
-        "reason": "The namespace has a deterministic cell representation.",
-        "remedy": "Use the mapped StyleIR value; no capability upgrade is required."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -41934,17 +41934,17 @@
         }
       ],
       "flags": [],
-      "property": "border-width",
-      "classification": "exact-cell",
+      "property": null,
+      "classification": "unsupported",
       "route": {
-        "cell": "cell",
-        "rich": "cell",
-        "reason": "StyleIR lowers this namespace to deterministic terminal-cell semantics."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_EXACT_CELL",
-        "reason": "The namespace has a deterministic cell representation.",
-        "remedy": "Use the mapped StyleIR value; no capability upgrade is required."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -41964,17 +41964,17 @@
         }
       ],
       "flags": [],
-      "property": "border-width",
-      "classification": "exact-cell",
+      "property": null,
+      "classification": "unsupported",
       "route": {
-        "cell": "cell",
-        "rich": "cell",
-        "reason": "StyleIR lowers this namespace to deterministic terminal-cell semantics."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_EXACT_CELL",
-        "reason": "The namespace has a deterministic cell representation.",
-        "remedy": "Use the mapped StyleIR value; no capability upgrade is required."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -41994,17 +41994,17 @@
         }
       ],
       "flags": [],
-      "property": "border-width",
-      "classification": "exact-cell",
+      "property": null,
+      "classification": "unsupported",
       "route": {
-        "cell": "cell",
-        "rich": "cell",
-        "reason": "StyleIR lowers this namespace to deterministic terminal-cell semantics."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_EXACT_CELL",
-        "reason": "The namespace has a deterministic cell representation.",
-        "remedy": "Use the mapped StyleIR value; no capability upgrade is required."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -42024,17 +42024,17 @@
         }
       ],
       "flags": [],
-      "property": "border-width",
-      "classification": "exact-cell",
+      "property": null,
+      "classification": "unsupported",
       "route": {
-        "cell": "cell",
-        "rich": "cell",
-        "reason": "StyleIR lowers this namespace to deterministic terminal-cell semantics."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_EXACT_CELL",
-        "reason": "The namespace has a deterministic cell representation.",
-        "remedy": "Use the mapped StyleIR value; no capability upgrade is required."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -42054,17 +42054,17 @@
         }
       ],
       "flags": [],
-      "property": "border-width",
-      "classification": "exact-cell",
+      "property": null,
+      "classification": "unsupported",
       "route": {
-        "cell": "cell",
-        "rich": "cell",
-        "reason": "StyleIR lowers this namespace to deterministic terminal-cell semantics."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_EXACT_CELL",
-        "reason": "The namespace has a deterministic cell representation.",
-        "remedy": "Use the mapped StyleIR value; no capability upgrade is required."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -42084,17 +42084,17 @@
         }
       ],
       "flags": [],
-      "property": "border-width",
-      "classification": "exact-cell",
+      "property": null,
+      "classification": "unsupported",
       "route": {
-        "cell": "cell",
-        "rich": "cell",
-        "reason": "StyleIR lowers this namespace to deterministic terminal-cell semantics."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_EXACT_CELL",
-        "reason": "The namespace has a deterministic cell representation.",
-        "remedy": "Use the mapped StyleIR value; no capability upgrade is required."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -42116,17 +42116,17 @@
       "flags": [
         "legacy-alias"
       ],
-      "property": "border-width",
-      "classification": "exact-cell",
+      "property": null,
+      "classification": "unsupported",
       "route": {
-        "cell": "cell",
-        "rich": "cell",
-        "reason": "StyleIR lowers this namespace to deterministic terminal-cell semantics."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_EXACT_CELL",
-        "reason": "The namespace has a deterministic cell representation.",
-        "remedy": "Use the mapped StyleIR value; no capability upgrade is required."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -42146,17 +42146,17 @@
         }
       ],
       "flags": [],
-      "property": "border-width",
-      "classification": "exact-cell",
+      "property": null,
+      "classification": "unsupported",
       "route": {
-        "cell": "cell",
-        "rich": "cell",
-        "reason": "StyleIR lowers this namespace to deterministic terminal-cell semantics."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_EXACT_CELL",
-        "reason": "The namespace has a deterministic cell representation.",
-        "remedy": "Use the mapped StyleIR value; no capability upgrade is required."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -42176,17 +42176,17 @@
         }
       ],
       "flags": [],
-      "property": "border-width",
-      "classification": "exact-cell",
+      "property": null,
+      "classification": "unsupported",
       "route": {
-        "cell": "cell",
-        "rich": "cell",
-        "reason": "StyleIR lowers this namespace to deterministic terminal-cell semantics."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_EXACT_CELL",
-        "reason": "The namespace has a deterministic cell representation.",
-        "remedy": "Use the mapped StyleIR value; no capability upgrade is required."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -42206,17 +42206,17 @@
         }
       ],
       "flags": [],
-      "property": "border-width",
-      "classification": "exact-cell",
+      "property": null,
+      "classification": "unsupported",
       "route": {
-        "cell": "cell",
-        "rich": "cell",
-        "reason": "StyleIR lowers this namespace to deterministic terminal-cell semantics."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_EXACT_CELL",
-        "reason": "The namespace has a deterministic cell representation.",
-        "remedy": "Use the mapped StyleIR value; no capability upgrade is required."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -42236,17 +42236,17 @@
         }
       ],
       "flags": [],
-      "property": "border-width",
-      "classification": "exact-cell",
+      "property": null,
+      "classification": "unsupported",
       "route": {
-        "cell": "cell",
-        "rich": "cell",
-        "reason": "StyleIR lowers this namespace to deterministic terminal-cell semantics."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_EXACT_CELL",
-        "reason": "The namespace has a deterministic cell representation.",
-        "remedy": "Use the mapped StyleIR value; no capability upgrade is required."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -42266,17 +42266,17 @@
         }
       ],
       "flags": [],
-      "property": "border-width",
-      "classification": "exact-cell",
+      "property": null,
+      "classification": "unsupported",
       "route": {
-        "cell": "cell",
-        "rich": "cell",
-        "reason": "StyleIR lowers this namespace to deterministic terminal-cell semantics."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_EXACT_CELL",
-        "reason": "The namespace has a deterministic cell representation.",
-        "remedy": "Use the mapped StyleIR value; no capability upgrade is required."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -42296,17 +42296,17 @@
         }
       ],
       "flags": [],
-      "property": "border-width",
-      "classification": "exact-cell",
+      "property": null,
+      "classification": "unsupported",
       "route": {
-        "cell": "cell",
-        "rich": "cell",
-        "reason": "StyleIR lowers this namespace to deterministic terminal-cell semantics."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_EXACT_CELL",
-        "reason": "The namespace has a deterministic cell representation.",
-        "remedy": "Use the mapped StyleIR value; no capability upgrade is required."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -42869,17 +42869,17 @@
         }
       ],
       "flags": [],
-      "property": "gap",
-      "classification": "exact-cell",
+      "property": "margin-inline",
+      "classification": "unsupported",
       "route": {
-        "cell": "cell",
-        "rich": "cell",
-        "reason": "StyleIR lowers this namespace to deterministic terminal-cell semantics."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_EXACT_CELL",
-        "reason": "The namespace has a deterministic cell representation.",
-        "remedy": "Use the mapped StyleIR value; no capability upgrade is required."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -42900,17 +42900,17 @@
         }
       ],
       "flags": [],
-      "property": "gap",
-      "classification": "exact-cell",
+      "property": "margin-block",
+      "classification": "unsupported",
       "route": {
-        "cell": "cell",
-        "rich": "cell",
-        "reason": "StyleIR lowers this namespace to deterministic terminal-cell semantics."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_EXACT_CELL",
-        "reason": "The namespace has a deterministic cell representation.",
-        "remedy": "Use the mapped StyleIR value; no capability upgrade is required."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -42931,17 +42931,17 @@
         }
       ],
       "flags": [],
-      "property": "gap",
-      "classification": "exact-cell",
+      "property": "margin-inline",
+      "classification": "unsupported",
       "route": {
-        "cell": "cell",
-        "rich": "cell",
-        "reason": "StyleIR lowers this namespace to deterministic terminal-cell semantics."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_EXACT_CELL",
-        "reason": "The namespace has a deterministic cell representation.",
-        "remedy": "Use the mapped StyleIR value; no capability upgrade is required."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -42962,17 +42962,17 @@
         }
       ],
       "flags": [],
-      "property": "gap",
-      "classification": "exact-cell",
+      "property": "margin-block",
+      "classification": "unsupported",
       "route": {
-        "cell": "cell",
-        "rich": "cell",
-        "reason": "StyleIR lowers this namespace to deterministic terminal-cell semantics."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_EXACT_CELL",
-        "reason": "The namespace has a deterministic cell representation.",
-        "remedy": "Use the mapped StyleIR value; no capability upgrade is required."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -42993,17 +42993,17 @@
         }
       ],
       "flags": [],
-      "property": "gap",
-      "classification": "exact-cell",
+      "property": null,
+      "classification": "unsupported",
       "route": {
-        "cell": "cell",
-        "rich": "cell",
-        "reason": "StyleIR lowers this namespace to deterministic terminal-cell semantics."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_EXACT_CELL",
-        "reason": "The namespace has a deterministic cell representation.",
-        "remedy": "Use the mapped StyleIR value; no capability upgrade is required."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -43597,17 +43597,17 @@
         }
       ],
       "flags": [],
-      "property": "text-align",
-      "classification": "unsupported",
+      "property": "text-overflow",
+      "classification": "exact-cell",
       "route": {
-        "cell": "diagnostic",
-        "rich": "diagnostic",
-        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
+        "cell": "cell",
+        "rich": "cell",
+        "reason": "StyleIR lowers this namespace to deterministic terminal-cell semantics."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
-        "reason": "The namespace has no safe terminal or PaintIR representation.",
-        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
+        "code": "SYTUI_STYLE_MAPPING_EXACT_CELL",
+        "reason": "The namespace has a deterministic cell representation.",
+        "remedy": "Use the mapped StyleIR value; no capability upgrade is required."
       }
     },
     {
@@ -44167,17 +44167,17 @@
         }
       ],
       "flags": [],
-      "property": "text-align",
-      "classification": "unsupported",
+      "property": "text-decoration",
+      "classification": "exact-cell",
       "route": {
-        "cell": "diagnostic",
-        "rich": "diagnostic",
-        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
+        "cell": "cell",
+        "rich": "cell",
+        "reason": "StyleIR lowers this namespace to deterministic terminal-cell semantics."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
-        "reason": "The namespace has no safe terminal or PaintIR representation.",
-        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
+        "code": "SYTUI_STYLE_MAPPING_EXACT_CELL",
+        "reason": "The namespace has a deterministic cell representation.",
+        "remedy": "Use the mapped StyleIR value; no capability upgrade is required."
       }
     },
     {
@@ -45311,16 +45311,16 @@
       ],
       "flags": [],
       "property": "color",
-      "classification": "exact-cell",
+      "classification": "unsupported",
       "route": {
-        "cell": "cell",
-        "rich": "cell",
-        "reason": "StyleIR lowers this namespace to deterministic terminal-cell semantics."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_EXACT_CELL",
-        "reason": "The namespace has a deterministic cell representation.",
-        "remedy": "Use the mapped StyleIR value; no capability upgrade is required."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -45341,16 +45341,16 @@
       ],
       "flags": [],
       "property": "color",
-      "classification": "exact-cell",
+      "classification": "unsupported",
       "route": {
-        "cell": "cell",
-        "rich": "cell",
-        "reason": "StyleIR lowers this namespace to deterministic terminal-cell semantics."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_EXACT_CELL",
-        "reason": "The namespace has a deterministic cell representation.",
-        "remedy": "Use the mapped StyleIR value; no capability upgrade is required."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -48252,17 +48252,17 @@
       "flags": [
         "legacy-alias"
       ],
-      "property": "color",
-      "classification": "exact-cell",
+      "property": "text-opacity",
+      "classification": "unsupported",
       "route": {
-        "cell": "cell",
-        "rich": "cell",
-        "reason": "StyleIR lowers this namespace to deterministic terminal-cell semantics."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_EXACT_CELL",
-        "reason": "The namespace has a deterministic cell representation.",
-        "remedy": "Use the mapped StyleIR value; no capability upgrade is required."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -54307,17 +54307,17 @@
         }
       ],
       "flags": [],
-      "property": "visibility",
-      "classification": "unsupported",
+      "property": "opacity",
+      "classification": "exact-cell",
       "route": {
-        "cell": "diagnostic",
-        "rich": "diagnostic",
-        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
+        "cell": "cell",
+        "rich": "cell",
+        "reason": "StyleIR lowers this namespace to deterministic terminal-cell semantics."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
-        "reason": "The namespace has no safe terminal or PaintIR representation.",
-        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
+        "code": "SYTUI_STYLE_MAPPING_EXACT_CELL",
+        "reason": "The namespace has a deterministic cell representation.",
+        "remedy": "Use the mapped StyleIR value; no capability upgrade is required."
       }
     },
     {
@@ -54337,17 +54337,17 @@
         }
       ],
       "flags": [],
-      "property": "visibility",
-      "classification": "unsupported",
+      "property": "opacity",
+      "classification": "approximated-cell-fallback",
       "route": {
-        "cell": "diagnostic",
-        "rich": "diagnostic",
-        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
+        "cell": "cell-fallback",
+        "rich": "paintir",
+        "reason": "Opacity is retained as a typed PaintIR intent with an explicit deterministic cell fallback."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
-        "reason": "The namespace has no safe terminal or PaintIR representation.",
-        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
+        "code": "SYTUI_STYLE_MAPPING_CELL_FALLBACK",
+        "reason": "Rich detail is retained where available and the cell fallback is explicit.",
+        "remedy": "Accept the documented cell approximation or request a rich-capable route."
       }
     },
     {
@@ -54367,17 +54367,17 @@
         }
       ],
       "flags": [],
-      "property": "visibility",
-      "classification": "unsupported",
+      "property": "opacity",
+      "classification": "approximated-cell-fallback",
       "route": {
-        "cell": "diagnostic",
-        "rich": "diagnostic",
-        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
+        "cell": "cell-fallback",
+        "rich": "paintir",
+        "reason": "Opacity is retained as a typed PaintIR intent with an explicit deterministic cell fallback."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
-        "reason": "The namespace has no safe terminal or PaintIR representation.",
-        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
+        "code": "SYTUI_STYLE_MAPPING_CELL_FALLBACK",
+        "reason": "Rich detail is retained where available and the cell fallback is explicit.",
+        "remedy": "Accept the documented cell approximation or request a rich-capable route."
       }
     },
     {
@@ -54397,17 +54397,17 @@
         }
       ],
       "flags": [],
-      "property": "visibility",
-      "classification": "unsupported",
+      "property": "opacity",
+      "classification": "approximated-cell-fallback",
       "route": {
-        "cell": "diagnostic",
-        "rich": "diagnostic",
-        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
+        "cell": "cell-fallback",
+        "rich": "paintir",
+        "reason": "Opacity is retained as a typed PaintIR intent with an explicit deterministic cell fallback."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
-        "reason": "The namespace has no safe terminal or PaintIR representation.",
-        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
+        "code": "SYTUI_STYLE_MAPPING_CELL_FALLBACK",
+        "reason": "Rich detail is retained where available and the cell fallback is explicit.",
+        "remedy": "Accept the documented cell approximation or request a rich-capable route."
       }
     },
     {
@@ -54427,17 +54427,17 @@
         }
       ],
       "flags": [],
-      "property": "visibility",
-      "classification": "unsupported",
+      "property": "opacity",
+      "classification": "approximated-cell-fallback",
       "route": {
-        "cell": "diagnostic",
-        "rich": "diagnostic",
-        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
+        "cell": "cell-fallback",
+        "rich": "paintir",
+        "reason": "Opacity is retained as a typed PaintIR intent with an explicit deterministic cell fallback."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
-        "reason": "The namespace has no safe terminal or PaintIR representation.",
-        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
+        "code": "SYTUI_STYLE_MAPPING_CELL_FALLBACK",
+        "reason": "Rich detail is retained where available and the cell fallback is explicit.",
+        "remedy": "Accept the documented cell approximation or request a rich-capable route."
       }
     },
     {
@@ -55119,16 +55119,16 @@
       ],
       "flags": [],
       "property": "width",
-      "classification": "exact-cell",
+      "classification": "approximated-cell-fallback",
       "route": {
-        "cell": "cell",
+        "cell": "cell-fallback",
         "rich": "cell",
-        "reason": "StyleIR lowers this namespace to deterministic terminal-cell semantics."
+        "reason": "The bounded cell approximation is explicit; no unsupported rich route is claimed."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_EXACT_CELL",
-        "reason": "The namespace has a deterministic cell representation.",
-        "remedy": "Use the mapped StyleIR value; no capability upgrade is required."
+        "code": "SYTUI_STYLE_MAPPING_CELL_FALLBACK",
+        "reason": "Rich detail is retained where available and the cell fallback is explicit.",
+        "remedy": "Accept the documented cell approximation or request a rich-capable route."
       }
     },
     {
@@ -55179,16 +55179,16 @@
       ],
       "flags": [],
       "property": "width",
-      "classification": "exact-cell",
+      "classification": "approximated-cell-fallback",
       "route": {
-        "cell": "cell",
+        "cell": "cell-fallback",
         "rich": "cell",
-        "reason": "StyleIR lowers this namespace to deterministic terminal-cell semantics."
+        "reason": "The bounded cell approximation is explicit; no unsupported rich route is claimed."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_EXACT_CELL",
-        "reason": "The namespace has a deterministic cell representation.",
-        "remedy": "Use the mapped StyleIR value; no capability upgrade is required."
+        "code": "SYTUI_STYLE_MAPPING_CELL_FALLBACK",
+        "reason": "Rich detail is retained where available and the cell fallback is explicit.",
+        "remedy": "Accept the documented cell approximation or request a rich-capable route."
       }
     },
     {
@@ -56014,17 +56014,17 @@
         }
       ],
       "flags": [],
-      "property": "width",
-      "classification": "exact-cell",
+      "property": "max-width",
+      "classification": "unsupported",
       "route": {
-        "cell": "cell",
-        "rich": "cell",
-        "reason": "StyleIR lowers this namespace to deterministic terminal-cell semantics."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_EXACT_CELL",
-        "reason": "The namespace has a deterministic cell representation.",
-        "remedy": "Use the mapped StyleIR value; no capability upgrade is required."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -56044,17 +56044,17 @@
         }
       ],
       "flags": [],
-      "property": "width",
-      "classification": "exact-cell",
+      "property": "max-width",
+      "classification": "unsupported",
       "route": {
-        "cell": "cell",
-        "rich": "cell",
-        "reason": "StyleIR lowers this namespace to deterministic terminal-cell semantics."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_EXACT_CELL",
-        "reason": "The namespace has a deterministic cell representation.",
-        "remedy": "Use the mapped StyleIR value; no capability upgrade is required."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -56074,17 +56074,17 @@
         }
       ],
       "flags": [],
-      "property": "width",
-      "classification": "exact-cell",
+      "property": "max-width",
+      "classification": "unsupported",
       "route": {
-        "cell": "cell",
-        "rich": "cell",
-        "reason": "StyleIR lowers this namespace to deterministic terminal-cell semantics."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_EXACT_CELL",
-        "reason": "The namespace has a deterministic cell representation.",
-        "remedy": "Use the mapped StyleIR value; no capability upgrade is required."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -56104,17 +56104,17 @@
         }
       ],
       "flags": [],
-      "property": "width",
-      "classification": "exact-cell",
+      "property": "max-width",
+      "classification": "unsupported",
       "route": {
-        "cell": "cell",
-        "rich": "cell",
-        "reason": "StyleIR lowers this namespace to deterministic terminal-cell semantics."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_EXACT_CELL",
-        "reason": "The namespace has a deterministic cell representation.",
-        "remedy": "Use the mapped StyleIR value; no capability upgrade is required."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -56134,17 +56134,17 @@
         }
       ],
       "flags": [],
-      "property": "width",
-      "classification": "exact-cell",
+      "property": "max-width",
+      "classification": "unsupported",
       "route": {
-        "cell": "cell",
-        "rich": "cell",
-        "reason": "StyleIR lowers this namespace to deterministic terminal-cell semantics."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_EXACT_CELL",
-        "reason": "The namespace has a deterministic cell representation.",
-        "remedy": "Use the mapped StyleIR value; no capability upgrade is required."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -56164,17 +56164,17 @@
         }
       ],
       "flags": [],
-      "property": "width",
-      "classification": "exact-cell",
+      "property": "max-width",
+      "classification": "unsupported",
       "route": {
-        "cell": "cell",
-        "rich": "cell",
-        "reason": "StyleIR lowers this namespace to deterministic terminal-cell semantics."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_EXACT_CELL",
-        "reason": "The namespace has a deterministic cell representation.",
-        "remedy": "Use the mapped StyleIR value; no capability upgrade is required."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -56194,17 +56194,17 @@
         }
       ],
       "flags": [],
-      "property": "width",
-      "classification": "exact-cell",
+      "property": "max-width",
+      "classification": "unsupported",
       "route": {
-        "cell": "cell",
-        "rich": "cell",
-        "reason": "StyleIR lowers this namespace to deterministic terminal-cell semantics."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_EXACT_CELL",
-        "reason": "The namespace has a deterministic cell representation.",
-        "remedy": "Use the mapped StyleIR value; no capability upgrade is required."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -56224,17 +56224,17 @@
         }
       ],
       "flags": [],
-      "property": "width",
-      "classification": "exact-cell",
+      "property": "max-width",
+      "classification": "unsupported",
       "route": {
-        "cell": "cell",
-        "rich": "cell",
-        "reason": "StyleIR lowers this namespace to deterministic terminal-cell semantics."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_EXACT_CELL",
-        "reason": "The namespace has a deterministic cell representation.",
-        "remedy": "Use the mapped StyleIR value; no capability upgrade is required."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -56254,17 +56254,17 @@
         }
       ],
       "flags": [],
-      "property": "width",
-      "classification": "exact-cell",
+      "property": "max-width",
+      "classification": "unsupported",
       "route": {
-        "cell": "cell",
-        "rich": "cell",
-        "reason": "StyleIR lowers this namespace to deterministic terminal-cell semantics."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_EXACT_CELL",
-        "reason": "The namespace has a deterministic cell representation.",
-        "remedy": "Use the mapped StyleIR value; no capability upgrade is required."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -56284,17 +56284,17 @@
         }
       ],
       "flags": [],
-      "property": "width",
-      "classification": "exact-cell",
+      "property": "max-width",
+      "classification": "unsupported",
       "route": {
-        "cell": "cell",
-        "rich": "cell",
-        "reason": "StyleIR lowers this namespace to deterministic terminal-cell semantics."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_EXACT_CELL",
-        "reason": "The namespace has a deterministic cell representation.",
-        "remedy": "Use the mapped StyleIR value; no capability upgrade is required."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -56314,17 +56314,17 @@
         }
       ],
       "flags": [],
-      "property": "width",
-      "classification": "exact-cell",
+      "property": "max-width",
+      "classification": "unsupported",
       "route": {
-        "cell": "cell",
-        "rich": "cell",
-        "reason": "StyleIR lowers this namespace to deterministic terminal-cell semantics."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_EXACT_CELL",
-        "reason": "The namespace has a deterministic cell representation.",
-        "remedy": "Use the mapped StyleIR value; no capability upgrade is required."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -56344,17 +56344,17 @@
         }
       ],
       "flags": [],
-      "property": "width",
-      "classification": "exact-cell",
+      "property": "max-width",
+      "classification": "unsupported",
       "route": {
-        "cell": "cell",
-        "rich": "cell",
-        "reason": "StyleIR lowers this namespace to deterministic terminal-cell semantics."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_EXACT_CELL",
-        "reason": "The namespace has a deterministic cell representation.",
-        "remedy": "Use the mapped StyleIR value; no capability upgrade is required."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -56374,17 +56374,17 @@
         }
       ],
       "flags": [],
-      "property": "width",
-      "classification": "exact-cell",
+      "property": "max-width",
+      "classification": "unsupported",
       "route": {
-        "cell": "cell",
-        "rich": "cell",
-        "reason": "StyleIR lowers this namespace to deterministic terminal-cell semantics."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_EXACT_CELL",
-        "reason": "The namespace has a deterministic cell representation.",
-        "remedy": "Use the mapped StyleIR value; no capability upgrade is required."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -56404,17 +56404,17 @@
         }
       ],
       "flags": [],
-      "property": "width",
-      "classification": "exact-cell",
+      "property": "max-width",
+      "classification": "unsupported",
       "route": {
-        "cell": "cell",
-        "rich": "cell",
-        "reason": "StyleIR lowers this namespace to deterministic terminal-cell semantics."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_EXACT_CELL",
-        "reason": "The namespace has a deterministic cell representation.",
-        "remedy": "Use the mapped StyleIR value; no capability upgrade is required."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -56434,17 +56434,17 @@
         }
       ],
       "flags": [],
-      "property": "width",
-      "classification": "exact-cell",
+      "property": "max-width",
+      "classification": "unsupported",
       "route": {
-        "cell": "cell",
-        "rich": "cell",
-        "reason": "StyleIR lowers this namespace to deterministic terminal-cell semantics."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_EXACT_CELL",
-        "reason": "The namespace has a deterministic cell representation.",
-        "remedy": "Use the mapped StyleIR value; no capability upgrade is required."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -56464,17 +56464,17 @@
         }
       ],
       "flags": [],
-      "property": "width",
-      "classification": "exact-cell",
+      "property": "max-width",
+      "classification": "unsupported",
       "route": {
-        "cell": "cell",
-        "rich": "cell",
-        "reason": "StyleIR lowers this namespace to deterministic terminal-cell semantics."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_EXACT_CELL",
-        "reason": "The namespace has a deterministic cell representation.",
-        "remedy": "Use the mapped StyleIR value; no capability upgrade is required."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -56494,17 +56494,17 @@
         }
       ],
       "flags": [],
-      "property": "width",
-      "classification": "exact-cell",
+      "property": "min-width",
+      "classification": "unsupported",
       "route": {
-        "cell": "cell",
-        "rich": "cell",
-        "reason": "StyleIR lowers this namespace to deterministic terminal-cell semantics."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_EXACT_CELL",
-        "reason": "The namespace has a deterministic cell representation.",
-        "remedy": "Use the mapped StyleIR value; no capability upgrade is required."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -56524,17 +56524,17 @@
         }
       ],
       "flags": [],
-      "property": "width",
-      "classification": "exact-cell",
+      "property": "min-width",
+      "classification": "unsupported",
       "route": {
-        "cell": "cell",
-        "rich": "cell",
-        "reason": "StyleIR lowers this namespace to deterministic terminal-cell semantics."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_EXACT_CELL",
-        "reason": "The namespace has a deterministic cell representation.",
-        "remedy": "Use the mapped StyleIR value; no capability upgrade is required."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -56554,17 +56554,17 @@
         }
       ],
       "flags": [],
-      "property": "width",
-      "classification": "exact-cell",
+      "property": "max-height",
+      "classification": "unsupported",
       "route": {
-        "cell": "cell",
-        "rich": "cell",
-        "reason": "StyleIR lowers this namespace to deterministic terminal-cell semantics."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_EXACT_CELL",
-        "reason": "The namespace has a deterministic cell representation.",
-        "remedy": "Use the mapped StyleIR value; no capability upgrade is required."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -56584,17 +56584,17 @@
         }
       ],
       "flags": [],
-      "property": "width",
-      "classification": "exact-cell",
+      "property": "max-width",
+      "classification": "unsupported",
       "route": {
-        "cell": "cell",
-        "rich": "cell",
-        "reason": "StyleIR lowers this namespace to deterministic terminal-cell semantics."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_EXACT_CELL",
-        "reason": "The namespace has a deterministic cell representation.",
-        "remedy": "Use the mapped StyleIR value; no capability upgrade is required."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -56614,17 +56614,17 @@
         }
       ],
       "flags": [],
-      "property": "width",
-      "classification": "exact-cell",
+      "property": "max-width",
+      "classification": "unsupported",
       "route": {
-        "cell": "cell",
-        "rich": "cell",
-        "reason": "StyleIR lowers this namespace to deterministic terminal-cell semantics."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_EXACT_CELL",
-        "reason": "The namespace has a deterministic cell representation.",
-        "remedy": "Use the mapped StyleIR value; no capability upgrade is required."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -56644,17 +56644,17 @@
         }
       ],
       "flags": [],
-      "property": "width",
-      "classification": "exact-cell",
+      "property": "max-width",
+      "classification": "unsupported",
       "route": {
-        "cell": "cell",
-        "rich": "cell",
-        "reason": "StyleIR lowers this namespace to deterministic terminal-cell semantics."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_EXACT_CELL",
-        "reason": "The namespace has a deterministic cell representation.",
-        "remedy": "Use the mapped StyleIR value; no capability upgrade is required."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -56674,17 +56674,17 @@
         }
       ],
       "flags": [],
-      "property": "width",
-      "classification": "exact-cell",
+      "property": "max-width",
+      "classification": "unsupported",
       "route": {
-        "cell": "cell",
-        "rich": "cell",
-        "reason": "StyleIR lowers this namespace to deterministic terminal-cell semantics."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_EXACT_CELL",
-        "reason": "The namespace has a deterministic cell representation.",
-        "remedy": "Use the mapped StyleIR value; no capability upgrade is required."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -56704,17 +56704,17 @@
         }
       ],
       "flags": [],
-      "property": "width",
-      "classification": "exact-cell",
+      "property": "max-width",
+      "classification": "unsupported",
       "route": {
-        "cell": "cell",
-        "rich": "cell",
-        "reason": "StyleIR lowers this namespace to deterministic terminal-cell semantics."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_EXACT_CELL",
-        "reason": "The namespace has a deterministic cell representation.",
-        "remedy": "Use the mapped StyleIR value; no capability upgrade is required."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -56734,17 +56734,17 @@
         }
       ],
       "flags": [],
-      "property": "width",
-      "classification": "exact-cell",
+      "property": "max-width",
+      "classification": "unsupported",
       "route": {
-        "cell": "cell",
-        "rich": "cell",
-        "reason": "StyleIR lowers this namespace to deterministic terminal-cell semantics."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_EXACT_CELL",
-        "reason": "The namespace has a deterministic cell representation.",
-        "remedy": "Use the mapped StyleIR value; no capability upgrade is required."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -56764,17 +56764,17 @@
         }
       ],
       "flags": [],
-      "property": "width",
-      "classification": "exact-cell",
+      "property": "min-width",
+      "classification": "unsupported",
       "route": {
-        "cell": "cell",
-        "rich": "cell",
-        "reason": "StyleIR lowers this namespace to deterministic terminal-cell semantics."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_EXACT_CELL",
-        "reason": "The namespace has a deterministic cell representation.",
-        "remedy": "Use the mapped StyleIR value; no capability upgrade is required."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -56794,17 +56794,17 @@
         }
       ],
       "flags": [],
-      "property": "width",
-      "classification": "exact-cell",
+      "property": "min-width",
+      "classification": "unsupported",
       "route": {
-        "cell": "cell",
-        "rich": "cell",
-        "reason": "StyleIR lowers this namespace to deterministic terminal-cell semantics."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_EXACT_CELL",
-        "reason": "The namespace has a deterministic cell representation.",
-        "remedy": "Use the mapped StyleIR value; no capability upgrade is required."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -63341,8 +63341,8 @@
       "classification": "approximated-cell-fallback",
       "route": {
         "cell": "cell-fallback",
-        "rich": "diagnostic",
-        "reason": "The bounded cell approximation is explicit; no unsupported rich route is claimed."
+        "rich": "paintir",
+        "reason": "Opacity is retained as a typed PaintIR intent with an explicit deterministic cell fallback."
       },
       "diagnostic": {
         "code": "SYTUI_STYLE_MAPPING_CELL_FALLBACK",
@@ -63559,16 +63559,16 @@
       "kind": "spacing",
       "source": "tailwindcss.utilities",
       "property": "padding-bottom",
-      "classification": "unsupported",
+      "classification": "exact-cell",
       "route": {
-        "cell": "diagnostic",
-        "rich": "diagnostic",
-        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
+        "cell": "cell",
+        "rich": "cell",
+        "reason": "StyleIR lowers this namespace to deterministic terminal-cell semantics."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
-        "reason": "The namespace has no safe terminal or PaintIR representation.",
-        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
+        "code": "SYTUI_STYLE_MAPPING_EXACT_CELL",
+        "reason": "The namespace has a deterministic cell representation.",
+        "remedy": "Use the mapped StyleIR value; no capability upgrade is required."
       }
     },
     {
@@ -63576,16 +63576,16 @@
       "kind": "spacing",
       "source": "tailwindcss.utilities",
       "property": "padding-block",
-      "classification": "unsupported",
+      "classification": "exact-cell",
       "route": {
-        "cell": "diagnostic",
-        "rich": "diagnostic",
-        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
+        "cell": "cell",
+        "rich": "cell",
+        "reason": "StyleIR lowers this namespace to deterministic terminal-cell semantics."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
-        "reason": "The namespace has no safe terminal or PaintIR representation.",
-        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
+        "code": "SYTUI_STYLE_MAPPING_EXACT_CELL",
+        "reason": "The namespace has a deterministic cell representation.",
+        "remedy": "Use the mapped StyleIR value; no capability upgrade is required."
       }
     },
     {
@@ -63593,16 +63593,16 @@
       "kind": "spacing",
       "source": "tailwindcss.utilities",
       "property": "padding-block",
-      "classification": "unsupported",
+      "classification": "exact-cell",
       "route": {
-        "cell": "diagnostic",
-        "rich": "diagnostic",
-        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
+        "cell": "cell",
+        "rich": "cell",
+        "reason": "StyleIR lowers this namespace to deterministic terminal-cell semantics."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
-        "reason": "The namespace has no safe terminal or PaintIR representation.",
-        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
+        "code": "SYTUI_STYLE_MAPPING_EXACT_CELL",
+        "reason": "The namespace has a deterministic cell representation.",
+        "remedy": "Use the mapped StyleIR value; no capability upgrade is required."
       }
     },
     {
@@ -63610,16 +63610,16 @@
       "kind": "spacing",
       "source": "tailwindcss.utilities",
       "property": "padding-inline",
-      "classification": "unsupported",
+      "classification": "exact-cell",
       "route": {
-        "cell": "diagnostic",
-        "rich": "diagnostic",
-        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
+        "cell": "cell",
+        "rich": "cell",
+        "reason": "StyleIR lowers this namespace to deterministic terminal-cell semantics."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
-        "reason": "The namespace has no safe terminal or PaintIR representation.",
-        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
+        "code": "SYTUI_STYLE_MAPPING_EXACT_CELL",
+        "reason": "The namespace has a deterministic cell representation.",
+        "remedy": "Use the mapped StyleIR value; no capability upgrade is required."
       }
     },
     {
@@ -63661,16 +63661,16 @@
       "kind": "spacing",
       "source": "tailwindcss.utilities",
       "property": "padding-left",
-      "classification": "unsupported",
+      "classification": "exact-cell",
       "route": {
-        "cell": "diagnostic",
-        "rich": "diagnostic",
-        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
+        "cell": "cell",
+        "rich": "cell",
+        "reason": "StyleIR lowers this namespace to deterministic terminal-cell semantics."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
-        "reason": "The namespace has no safe terminal or PaintIR representation.",
-        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
+        "code": "SYTUI_STYLE_MAPPING_EXACT_CELL",
+        "reason": "The namespace has a deterministic cell representation.",
+        "remedy": "Use the mapped StyleIR value; no capability upgrade is required."
       }
     },
     {
@@ -64120,16 +64120,16 @@
       "kind": "spacing",
       "source": "tailwindcss.utilities",
       "property": "padding-right",
-      "classification": "unsupported",
+      "classification": "exact-cell",
       "route": {
-        "cell": "diagnostic",
-        "rich": "diagnostic",
-        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
+        "cell": "cell",
+        "rich": "cell",
+        "reason": "StyleIR lowers this namespace to deterministic terminal-cell semantics."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
-        "reason": "The namespace has no safe terminal or PaintIR representation.",
-        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
+        "code": "SYTUI_STYLE_MAPPING_EXACT_CELL",
+        "reason": "The namespace has a deterministic cell representation.",
+        "remedy": "Use the mapped StyleIR value; no capability upgrade is required."
       }
     },
     {
@@ -64154,16 +64154,16 @@
       "kind": "spacing",
       "source": "tailwindcss.utilities",
       "property": "padding-inline",
-      "classification": "unsupported",
+      "classification": "exact-cell",
       "route": {
-        "cell": "diagnostic",
-        "rich": "diagnostic",
-        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
+        "cell": "cell",
+        "rich": "cell",
+        "reason": "StyleIR lowers this namespace to deterministic terminal-cell semantics."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
-        "reason": "The namespace has no safe terminal or PaintIR representation.",
-        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
+        "code": "SYTUI_STYLE_MAPPING_EXACT_CELL",
+        "reason": "The namespace has a deterministic cell representation.",
+        "remedy": "Use the mapped StyleIR value; no capability upgrade is required."
       }
     },
     {
@@ -64171,16 +64171,16 @@
       "kind": "spacing",
       "source": "tailwindcss.utilities",
       "property": "padding-top",
-      "classification": "unsupported",
+      "classification": "exact-cell",
       "route": {
-        "cell": "diagnostic",
-        "rich": "diagnostic",
-        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
+        "cell": "cell",
+        "rich": "cell",
+        "reason": "StyleIR lowers this namespace to deterministic terminal-cell semantics."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
-        "reason": "The namespace has no safe terminal or PaintIR representation.",
-        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
+        "code": "SYTUI_STYLE_MAPPING_EXACT_CELL",
+        "reason": "The namespace has a deterministic cell representation.",
+        "remedy": "Use the mapped StyleIR value; no capability upgrade is required."
       }
     },
     {
@@ -64188,16 +64188,16 @@
       "kind": "spacing",
       "source": "tailwindcss.utilities",
       "property": "padding-inline",
-      "classification": "unsupported",
+      "classification": "exact-cell",
       "route": {
-        "cell": "diagnostic",
-        "rich": "diagnostic",
-        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
+        "cell": "cell",
+        "rich": "cell",
+        "reason": "StyleIR lowers this namespace to deterministic terminal-cell semantics."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
-        "reason": "The namespace has no safe terminal or PaintIR representation.",
-        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
+        "code": "SYTUI_STYLE_MAPPING_EXACT_CELL",
+        "reason": "The namespace has a deterministic cell representation.",
+        "remedy": "Use the mapped StyleIR value; no capability upgrade is required."
       }
     },
     {
@@ -64205,16 +64205,16 @@
       "kind": "spacing",
       "source": "tailwindcss.utilities",
       "property": "padding-block",
-      "classification": "unsupported",
+      "classification": "exact-cell",
       "route": {
-        "cell": "diagnostic",
-        "rich": "diagnostic",
-        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
+        "cell": "cell",
+        "rich": "cell",
+        "reason": "StyleIR lowers this namespace to deterministic terminal-cell semantics."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
-        "reason": "The namespace has no safe terminal or PaintIR representation.",
-        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
+        "code": "SYTUI_STYLE_MAPPING_EXACT_CELL",
+        "reason": "The namespace has a deterministic cell representation.",
+        "remedy": "Use the mapped StyleIR value; no capability upgrade is required."
       }
     },
     {
@@ -66687,33 +66687,33 @@
       "kind": "static",
       "source": "tailwindcss.utilities",
       "property": "text-overflow",
-      "classification": "unsupported",
+      "classification": "exact-cell",
       "route": {
-        "cell": "diagnostic",
-        "rich": "diagnostic",
-        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
+        "cell": "cell",
+        "rich": "cell",
+        "reason": "StyleIR lowers this namespace to deterministic terminal-cell semantics."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
-        "reason": "The namespace has no safe terminal or PaintIR representation.",
-        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
+        "code": "SYTUI_STYLE_MAPPING_EXACT_CELL",
+        "reason": "The namespace has a deterministic cell representation.",
+        "remedy": "Use the mapped StyleIR value; no capability upgrade is required."
       }
     },
     {
       "namespace": "underline",
       "kind": "static",
       "source": "tailwindcss.utilities",
-      "property": null,
-      "classification": "unsupported",
+      "property": "text-decoration",
+      "classification": "exact-cell",
       "route": {
-        "cell": "diagnostic",
-        "rich": "diagnostic",
-        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
+        "cell": "cell",
+        "rich": "cell",
+        "reason": "StyleIR lowers this namespace to deterministic terminal-cell semantics."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
-        "reason": "The namespace has no safe terminal or PaintIR representation.",
-        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
+        "code": "SYTUI_STYLE_MAPPING_EXACT_CELL",
+        "reason": "The namespace has a deterministic cell representation.",
+        "remedy": "Use the mapped StyleIR value; no capability upgrade is required."
       }
     },
     {
@@ -71590,5 +71590,5 @@
       }
     }
   ],
-  "mappingDigest": "398025252c73848f2b25caf3042b9a3601f577ee70736cd8168631cbed19bbec"
+  "mappingDigest": "d533242ad0acef16fd715f54bc127906d71d73570cff20310b7e800dcc2d8bc2"
 }

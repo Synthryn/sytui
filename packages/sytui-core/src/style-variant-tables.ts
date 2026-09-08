@@ -96,6 +96,7 @@ export const PSEUDO_VARIANTS = new Set(Object.keys(PSEUDO_VARIANT_REASONS));
 
 /** Canonical variants that have no cell-runtime witness. */
 export const UNSUPPORTED_VARIANT_NAMES = new Set([
+  "@",
   "*",
   "**",
   "@container-size",
@@ -127,7 +128,6 @@ export const UNSUPPORTED_VARIANT_NAMES = new Set([
   "ltr",
   "max",
   "min",
-  "not",
   "noscript",
   "nth",
   "nth-last",
@@ -159,6 +159,27 @@ export const UNSUPPORTED_VARIANT_NAMES = new Set([
   "user-valid",
   "valid",
   "visited",
+]);
+
+/** Canonical mapped variants that have no stable terminal runtime route. */
+export const MAPPED_UNSUPPORTED_VARIANT_NAMES = new Set([
+  ...UNSUPPORTED_VARIANT_NAMES,
+  ...PSEUDO_VARIANTS,
+  "aria",
+  "aria-busy",
+  "aria-checked",
+  "aria-disabled",
+  "aria-expanded",
+  "aria-hidden",
+  "aria-pressed",
+  "aria-readonly",
+  "aria-required",
+  "aria-selected",
+  "data",
+  "group",
+  "has",
+  "peer",
+  "supports",
 ]);
 
 /** Stable reason for a parsed variant that cannot be evaluated by cells. */

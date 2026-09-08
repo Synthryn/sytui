@@ -1,5 +1,3 @@
-import type { StyleShadow } from "@sytui/spec";
-
 import type { ResolvedTheme } from "./style.ts";
 import type { MutableStyle } from "./style-utilities.ts";
 import { boundedOpacityPercent } from "./style-rich.ts";
@@ -55,16 +53,15 @@ const FILTER_FAMILIES = [
 
 const BACKDROP_FAMILIES = [...FILTER_FAMILIES, "opacity"] as const;
 
-const SHADOW_PRESETS: Readonly<Record<string, StyleShadow>> = Object.freeze({
-  "shadow-2xs": shadow(0, 1, 2, 0),
-  "shadow-xs": shadow(0, 1, 3, 0),
-  "shadow-sm": shadow(0, 1, 3, 0),
-  shadow: shadow(0, 1, 3, 0),
-  "shadow-md": shadow(0, 4, 6, 0),
-  "shadow-lg": shadow(0, 10, 15, 0),
-  "shadow-xl": shadow(0, 20, 25, 0),
-  "shadow-2xl": shadow(0, 25, 50, 0),
-});
+const SHADOW_PRESETS = new Set([
+  "shadow-2xs",
+  "shadow-xs",
+  "shadow-sm",
+  "shadow-md",
+  "shadow-lg",
+  "shadow-xl",
+  "shadow-2xl",
+]);
 
 /** Canonical effects namespaces owned by this family. */
 export const EFFECTS_UTILITY_NAMESPACES = Object.freeze([
@@ -115,15 +112,9 @@ export function validateEffectsUtility(utility: string, theme: ResolvedTheme): b
     return true;
   }
 
-  if (utility === "shadow-none") return true;
-  if (Object.hasOwn(SHADOW_PRESETS, utility)) return true;
-  if (utility.startsWith("shadow-")) {
-    validateShadowSuffix(utility.slice("shadow-".length), theme);
-    const unsupported = unsupportedFamily(utility);
-    if (unsupported !== null) throw unsupportedEffects(unsupported, utility);
-    return true;
+  if (utility === "shadow" || utility.startsWith("shadow-")) {
+    rejectShadowUtility(utility, theme);
   }
-  if (utility === "shadow") return true;
 
   if (utility.startsWith("text-shadow")) {
     validateUnsupportedValue(utility, "text-shadow");
@@ -150,45 +141,29 @@ export function validateEffectsUtility(utility: string, theme: ResolvedTheme): b
 }
 
 /** Apply the effects which have an existing rich paint representation. */
-export function applyEffectsUtility(target: MutableStyle, utility: string): boolean {
+export function applyEffectsUtility(
+  target: MutableStyle,
+  utility: string,
+  theme?: ResolvedTheme,
+): boolean {
   const opacity = utilityValue(utility, "opacity");
   if (opacity !== undefined) {
     target.paint.opacity = parseOpacityUtility(opacity);
     return true;
   }
 
-  if (utility === "shadow-none") {
-    target.paint.shadow = null;
-    return true;
-  }
-  const preset = SHADOW_PRESETS[utility];
-  if (preset !== undefined) {
-    target.paint.shadow = cloneShadowWithColor(preset, "black");
-    return true;
-  }
-  if (utility.startsWith("shadow-")) {
-    const suffix = utility.slice("shadow-".length);
-    const unsupported = unsupportedFamily(utility);
-    if (unsupported !== null) throw unsupportedEffects(unsupported, utility);
-    if (suffix.startsWith("[")) {
-      target.paint.shadow = parseArbitraryShadow(suffix);
-      return true;
-    }
-    if (isSupportedTerminalColor(suffix)) {
-      target.paint.shadow = cloneShadowWithColor(SHADOW_PRESETS.shadow, suffix);
-      return true;
-    }
-    // Theme-token validation happens before application in the canonical
-    // utility pipeline. Keep custom token names intact for rich resolution.
-    if (/^[A-Za-z0-9@._:+/-]{1,128}$/u.test(suffix)) {
-      target.paint.shadow = cloneShadowWithColor(SHADOW_PRESETS.shadow, suffix);
-      return true;
-    }
+  if (utility === "shadow" || utility.startsWith("shadow-")) {
+    rejectShadowUtility(utility, theme);
   }
 
   const family = unsupportedFamily(utility);
   if (family !== null) throw unsupportedEffects(family, utility);
   return false;
+}
+
+function rejectShadowUtility(utility: string, theme?: ResolvedTheme): never {
+  if (utility !== "shadow") validateShadowSuffix(utility.slice("shadow-".length), theme);
+  throw unsupportedEffects("box-shadow", utility);
 }
 
 function unsupportedEffects(family: EffectsUnsupportedFamily, utility: string): StyleInputError {
@@ -199,24 +174,6 @@ function unsupportedEffects(family: EffectsUnsupportedFamily, utility: string): 
     `${family}: ${utility}; ${diagnostic.reason}`,
     diagnostic.remedy,
   );
-}
-
-function shadow(x: number, y: number, blurRadius: number, spread: number): StyleShadow {
-  return Object.freeze({
-    offset: Object.freeze({ x, y }),
-    blurRadius,
-    spread,
-    color: "black",
-  });
-}
-
-function cloneShadowWithColor(value: StyleShadow, color: string): StyleShadow {
-  return Object.freeze({
-    offset: Object.freeze({ ...value.offset }),
-    blurRadius: value.blurRadius,
-    spread: value.spread,
-    color,
-  });
 }
 
 function validateOpacityUtility(value: string): void {
@@ -250,15 +207,22 @@ function parseOpacityUtility(value: string): number {
   return normalized;
 }
 
-function validateShadowSuffix(suffix: string, theme: ResolvedTheme): void {
-  if (suffix === "none" || suffix === "initial" || suffix === "inherit" || suffix === "inner") {
+function validateShadowSuffix(suffix: string, theme?: ResolvedTheme): void {
+  if (
+    suffix === "none" ||
+    suffix === "initial" ||
+    suffix === "inherit" ||
+    suffix === "inner" ||
+    suffix === "outline" ||
+    SHADOW_PRESETS.has(`shadow-${suffix}`)
+  ) {
     return;
   }
   if (suffix.startsWith("[")) {
-    parseShadowArbitrary(suffix);
+    validateShadowArbitrary(suffix);
     return;
   }
-  if (isSupportedTerminalColor(suffix) || Object.hasOwn(theme.tokens, suffix)) return;
+  if (isSupportedTerminalColor(suffix) || Object.hasOwn(theme?.tokens ?? {}, suffix)) return;
   if (suffix.startsWith("(")) {
     validateUnsupportedValue(`shadow-${suffix}`, "shadow");
     return;
@@ -266,11 +230,7 @@ function validateShadowSuffix(suffix: string, theme: ResolvedTheme): void {
   invalid("a canonical shadow preset or terminal color", suffix);
 }
 
-function parseArbitraryShadow(suffix: string): StyleShadow {
-  return parseShadowArbitrary(suffix);
-}
-
-function parseShadowArbitrary(suffix: string): StyleShadow {
+function validateShadowArbitrary(suffix: string): void {
   if (!suffix.startsWith("[") || !suffix.endsWith("]")) {
     invalid("a bounded arbitrary shadow value", suffix);
   }
@@ -290,12 +250,6 @@ function parseShadowArbitrary(suffix: string): StyleShadow {
   if (color === undefined || !isSupportedTerminalColor(color)) {
     invalid("a terminal shadow color", color ?? "missing");
   }
-  return Object.freeze({
-    offset: Object.freeze({ x: values[0] ?? 0, y: values[1] ?? 0 }),
-    blurRadius: values[2] ?? 0,
-    spread: values[3] ?? 0,
-    color,
-  });
 }
 
 function isShadowLength(value: string): boolean {
@@ -398,14 +352,12 @@ function boundedRawValue(value: string, family: string): string {
 }
 
 function unsupportedFamily(utility: string): EffectsUnsupportedFamily | null {
+  if (utility === "shadow" || utility.startsWith("shadow-")) return "box-shadow";
   if (utility.startsWith("mix-blend-")) return "blend";
   if (utility.startsWith("text-shadow") || utility.startsWith("text-shadow-")) {
     return "text-shadow";
   }
   if (utility.startsWith("inset-shadow")) return "inset-shadow";
-  if (utility === "shadow-initial" || utility === "shadow-inherit" || utility === "shadow-inner") {
-    return "box-shadow";
-  }
   if (isBackdropUtility(utility)) return "backdrop-filter";
   if (isFilterUtility(utility)) return "filter";
   return null;

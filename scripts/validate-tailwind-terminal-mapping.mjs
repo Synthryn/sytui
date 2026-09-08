@@ -59,6 +59,35 @@ const DIAGNOSTIC_TEXT = Object.freeze({
   },
 });
 export const UNMATCHED_VARIANT_REASON = "No matching StyleIR variant contract exists.";
+export const OPACITY_MIXED_ROUTE_REASON =
+  "Opacity is retained as a typed PaintIR intent with an explicit deterministic cell fallback.";
+
+const CANONICAL_OPACITY_TOKEN = /^\.opacity-(\d+)$/u;
+const CANONICAL_GAP_ENTRY = /^\.gap-0(?: \/ \.gap-\*)?$/u;
+const CANONICAL_BG_OPACITY_ENTRY = /^\.bg-opacity-\d+$/u;
+const CANONICAL_BORDER_OPACITY_ENTRY = /^\.border-opacity-\d+(?: \/ border-\*-#)?$/u;
+const CANONICAL_TEXT_OPACITY_ENTRY = /^\.text-opacity-\d+$/u;
+const CANONICAL_UNSUPPORTED_COLOR_ENTRIES = new Set([
+  ".bg-transparent",
+  ".bg-current",
+  ".border-transparent",
+  ".border-current",
+  ".text-transparent",
+  ".text-current",
+]);
+const CANONICAL_UNSUPPORTED_BORDER_ENTRIES = new Set([
+  ".border-*-# / .border-t-2",
+]);
+
+// These aliases are terminal utilities, not a claim that the complete CSS
+// properties are executable.  The shared compiler lowers them to the
+// existing retained overflow/emphasis fields, so classify only these concrete
+// tokens as exact cell routes while their broader property namespaces remain
+// unsupported.
+const TERMINAL_UTILITY_PROPERTIES = Object.freeze({
+  truncate: "text-overflow",
+  underline: "text-decoration",
+});
 
 function readJson(path) {
   return JSON.parse(readFileSync(path, "utf8"));
@@ -170,6 +199,61 @@ function routeForClassification(classification) {
   }
 }
 
+function routeForMapping(classification, property) {
+  if (classification === "approximated-cell-fallback" && property === "opacity") {
+    return {
+      cell: "cell-fallback",
+      rich: "paintir",
+      reason: OPACITY_MIXED_ROUTE_REASON,
+    };
+  }
+  return routeForClassification(classification);
+}
+
+function canonicalOpacityPercent(source) {
+  const match =
+    typeof source?.label === "string" ? CANONICAL_OPACITY_TOKEN.exec(source.label) : null;
+  if (match === null) return null;
+  const percent = Number(match[1]);
+  return Number.isSafeInteger(percent) && percent >= 0 && percent <= 100 ? percent : null;
+}
+
+/** Normalize inventory labels whose source property differs from runtime semantics. */
+export function canonicalEntryProperty(source, property) {
+  if (CANONICAL_GAP_ENTRY.test(source?.label ?? "")) return "gap";
+  const utility = utilityName(source);
+  const terminalProperty = utility === null ? undefined : TERMINAL_UTILITY_PROPERTIES[utility];
+  if (terminalProperty !== undefined) return terminalProperty;
+  const label = source?.label;
+  if (typeof label === "string") {
+    if (CANONICAL_BG_OPACITY_ENTRY.test(label)) return "background-opacity";
+    if (CANONICAL_BORDER_OPACITY_ENTRY.test(label)) return "border-opacity";
+    if (CANONICAL_TEXT_OPACITY_ENTRY.test(label)) return "text-opacity";
+  }
+  if (canonicalOpacityPercent(source) !== null) return "opacity";
+  if (typeof label === "string") {
+    if (label.startsWith(".max-h-")) return "max-height";
+    if (label.startsWith(".min-h-")) return "min-height";
+    if (label.startsWith(".h-")) return "height";
+  }
+  const spacingLabel = typeof label === "string" ? label : "";
+  if (source?.category === "Spacing") {
+    if (spacingLabel.includes("space-x") && spacingLabel.includes("space-y")) return null;
+    if (spacingLabel.includes("space-x")) return "margin-inline";
+    if (spacingLabel.includes("space-y")) return "margin-block";
+  }
+  return property;
+}
+
+function utilityName(source) {
+  if (typeof source?.label === "string") {
+    const label = source.label.startsWith(".") ? source.label.slice(1) : source.label;
+    if (!label.includes("/") && !label.includes(" ")) return label;
+  }
+  if (typeof source?.namespace === "string") return source.namespace;
+  return null;
+}
+
 export function expectedCatalogMapping(entry) {
   if (!entry)
     return { classification: "unsupported", route: routeForClassification("unsupported") };
@@ -185,13 +269,55 @@ export function expectedCatalogMapping(entry) {
   if (entry.cellOutcome === "approximation") {
     return {
       classification: "approximated-cell-fallback",
-      route: routeForClassification("approximated-cell-fallback"),
+      route: routeForMapping("approximated-cell-fallback", entry.name),
     };
   }
   if (entry.cellOutcome === "unsupported" && entry.richOutcome === "paintir") {
     return { classification: "exact-rich", route: routeForClassification("exact-rich") };
   }
   return { classification: "unsupported", route: routeForClassification("unsupported") };
+}
+
+/**
+ * Return the mapping for one concrete Tailwind token. Most tokens inherit the
+ * StyleIR property's route, but pixel and viewport width/height tokens are
+ * explicit cell fallbacks rather than exact cell lengths.
+ */
+export function expectedEntryMapping(source, property, catalogEntries) {
+  const mappedProperty = canonicalEntryProperty(source, property);
+  const label = source?.label;
+  if (
+    (typeof label === "string" && CANONICAL_UNSUPPORTED_COLOR_ENTRIES.has(label)) ||
+    (typeof label === "string" && CANONICAL_UNSUPPORTED_BORDER_ENTRIES.has(label)) ||
+    (mappedProperty === "background-opacity" && CANONICAL_BG_OPACITY_ENTRY.test(label ?? "")) ||
+    (mappedProperty === "border-opacity" && CANONICAL_BORDER_OPACITY_ENTRY.test(label ?? "")) ||
+    (mappedProperty === "text-opacity" && CANONICAL_TEXT_OPACITY_ENTRY.test(label ?? ""))
+  ) {
+    return { classification: "unsupported", route: routeForClassification("unsupported") };
+  }
+  if (canonicalOpacityPercent(source) === 100) {
+    return {
+      classification: "exact-cell",
+      route: routeForClassification("exact-cell"),
+    };
+  }
+  if (
+    (mappedProperty === "width" && (source?.label === ".w-px" || source?.label === ".w-screen")) ||
+    (mappedProperty === "height" && (source?.label === ".h-px" || source?.label === ".h-screen"))
+  ) {
+    return {
+      classification: "approximated-cell-fallback",
+      route: {
+        ...routeForClassification("approximated-cell-fallback"),
+        rich: "cell",
+      },
+    };
+  }
+  const utility = utilityName(source);
+  if (utility !== null && TERMINAL_UTILITY_PROPERTIES[utility] === mappedProperty) {
+    return { classification: "exact-cell", route: routeForClassification("exact-cell") };
+  }
+  return expectedCatalogMapping(catalogEntries.get(mappedProperty));
 }
 
 function variantMatchesPattern(pattern, value) {
@@ -268,8 +394,11 @@ export function expectedVariantMapping(source, catalogVariants) {
   };
 }
 
-function validateRouteForClassification(errors, classification, route, path) {
-  const expected = routeForClassification(classification);
+function validateRouteForClassification(errors, classification, route, path, propertyOrRoute) {
+  const expected =
+    propertyOrRoute !== null && typeof propertyOrRoute === "object"
+      ? propertyOrRoute
+      : routeForMapping(classification, propertyOrRoute);
   if (route?.cell !== expected.cell || route?.rich !== expected.rich) {
     if (classification === "unsupported") {
       errors.push(`${path} unsupported mappings must diagnose both routes`);
@@ -286,7 +415,7 @@ function validateRouteForClassification(errors, classification, route, path) {
   if (route?.reason !== expected.reason) errors.push(`${path} route reason is unstable`);
 }
 
-function validateCatalogRoute(errors, mapping, catalogEntries, path) {
+function validateCatalogRoute(errors, mapping, catalogEntries, path, source) {
   const property = mapping.property;
   requireOptionalString(errors, property, `${path}.property`);
   if (property === null || property === undefined) {
@@ -302,7 +431,9 @@ function validateCatalogRoute(errors, mapping, catalogEntries, path) {
     }
     return;
   }
-  const expected = expectedCatalogMapping(catalogEntry);
+  const expected = source
+    ? expectedEntryMapping(source, property, catalogEntries)
+    : expectedCatalogMapping(catalogEntry);
   if (mapping.classification !== expected.classification) {
     errors.push(`${path} claims unsupported StyleIR semantics`);
   }
@@ -357,8 +488,26 @@ function validateMappedCollections(errors, manifest, inventory, styleCatalog) {
       requireClassification(errors, entry.classification, `${path}.classification`);
       requireRoute(errors, entry.route, `${path}.route`);
       requireDiagnostic(errors, entry.diagnostic, entry.classification, `${path}.diagnostic`);
-      validateRouteForClassification(errors, entry.classification, entry.route, path);
-      validateCatalogRoute(errors, entry, catalogEntries, path);
+      const expectedProperty = canonicalEntryProperty(source, entry.property);
+      if (entry.property !== expectedProperty) {
+        errors.push(`${path}.property does not match the canonical runtime mapping`);
+      }
+      const expected = expectedEntryMapping(source, entry.property, catalogEntries);
+      validateRouteForClassification(
+        errors,
+        entry.classification,
+        entry.route,
+        path,
+        expected.route,
+      );
+      if (
+        entry.classification !== expected.classification ||
+        entry.route?.cell !== expected.route.cell ||
+        entry.route?.rich !== expected.route.rich
+      ) {
+        errors.push(`${path} does not match the canonical runtime mapping`);
+      }
+      validateCatalogRoute(errors, entry, catalogEntries, path, source);
     }
   }
 
@@ -394,8 +543,14 @@ function validateMappedCollections(errors, manifest, inventory, styleCatalog) {
       requireClassification(errors, mapping.classification, `${path}.classification`);
       requireRoute(errors, mapping.route, `${path}.route`);
       requireDiagnostic(errors, mapping.diagnostic, mapping.classification, `${path}.diagnostic`);
-      validateRouteForClassification(errors, mapping.classification, mapping.route, path);
-      validateCatalogRoute(errors, mapping, catalogEntries, path);
+      validateRouteForClassification(
+        errors,
+        mapping.classification,
+        mapping.route,
+        path,
+        mapping.property,
+      );
+      validateCatalogRoute(errors, mapping, catalogEntries, path, source);
     }
     for (const source of expectedNamespaces) {
       if (!actual.has(source.namespace))
@@ -448,7 +603,13 @@ function validateMappedCollections(errors, manifest, inventory, styleCatalog) {
       requireOptionalString(errors, mapping.property, `${path}.property`);
       requireRoute(errors, mapping.route, `${path}.route`);
       requireDiagnostic(errors, mapping.diagnostic, mapping.classification, `${path}.diagnostic`);
-      validateRouteForClassification(errors, mapping.classification, mapping.route, path);
+      validateRouteForClassification(
+        errors,
+        mapping.classification,
+        mapping.route,
+        path,
+        mapping.property,
+      );
       if (expected.supported) {
         const property = catalogEntries.get(expected.property);
         if (!property) {
@@ -525,7 +686,7 @@ function validateStyleProperties(errors, manifest, styleCatalog) {
     requireStringArray(errors, entry.requiredCapabilities, `${path}.requiredCapabilities`);
     requireRoute(errors, entry.route, `${path}.route`);
     requireDiagnostic(errors, entry.diagnostic, entry.classification, `${path}.diagnostic`);
-    validateRouteForClassification(errors, entry.classification, entry.route, path);
+    validateRouteForClassification(errors, entry.classification, entry.route, path, entry.property);
     const catalogEntry = catalogEntries.get(entry.property);
     if (catalogEntry) {
       if (entry.catalogFallback !== catalogEntry.fallback) {
@@ -561,7 +722,7 @@ export function validateMapping(manifest, inventory, styleCatalog, inventoryDige
   if (!isObject(styleCatalog)) return ["style catalog must be an object"];
   if (manifest.contractId !== "sytui.tailwind-terminal-mapping")
     errors.push("contractId is invalid");
-  if (manifest.revision !== "0.3") errors.push("revision must be 0.3");
+  if (manifest.revision !== "0.5") errors.push("revision must be 0.5");
   if (manifest.hashAlgorithm !== "sha256") errors.push('hashAlgorithm must be exactly "sha256"');
   if (manifest.styleCatalog !== `${styleCatalog.contractId}@${styleCatalog.revision}`)
     errors.push("style catalog revision drifted");

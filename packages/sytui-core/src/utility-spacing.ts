@@ -189,6 +189,14 @@ export function parseSpacingUtility(
         negative,
         "negative padding is not a valid CSS layout inset",
       );
+    if (namespace === "ps" || namespace === "pe")
+      return unsupported(
+        token,
+        "padding",
+        padding,
+        false,
+        "logical inline start/end padding needs effective-direction-aware lowering",
+      );
     return spacingIntent(token, "padding", padding, payload, false, options);
   }
 
@@ -208,17 +216,13 @@ export function parseSpacingUtility(
         "negative sibling spacing is not a valid reverse direction",
       );
     }
-    return Object.freeze({
+    return unsupported(
       token,
-      kind: "space",
-      axis,
-      property: axis === "x" ? "space-inline" : "space-block",
-      value: null,
-      negative: false,
-      support: "approximated-cell-fallback",
-      reason: "reverse spacing is preserved as an explicit direction intent",
-      fallback: axis === "x" ? "space-inline" : "space-block",
-    });
+      "space",
+      { axis, property: axis === "x" ? "space-inline" : "space-block" },
+      false,
+      "reverse sibling spacing has no current StyleIR field",
+    );
   }
   if (namespace === "space" && (payload.startsWith("x-") || payload.startsWith("y-"))) {
     const axis = payload[0] === "x" ? "x" : "y";
@@ -253,13 +257,62 @@ export function applySpacingUtility(
   if (value === null) throwUnsupportedProperty(intent);
   if (intent.kind === "padding" && intent.property === "padding") {
     target.layout.padding = value;
+    target.layout.paddingTop = value;
+    target.layout.paddingRight = value;
+    target.layout.paddingBottom = value;
+    target.layout.paddingLeft = value;
     return true;
   }
-  if (intent.kind === "space" || intent.kind === "gap") {
+  if (intent.kind === "padding") {
+    if (!isPaddingProperty(intent.property)) return false;
+    switch (intent.property) {
+      case "padding":
+        return false;
+      case "padding-inline":
+        target.layout.paddingLeft = value;
+        target.layout.paddingRight = value;
+        return true;
+      case "padding-block":
+        target.layout.paddingTop = value;
+        target.layout.paddingBottom = value;
+        return true;
+      case "padding-inline-start":
+        target.layout.paddingLeft = value;
+        return true;
+      case "padding-inline-end":
+        target.layout.paddingRight = value;
+        return true;
+      case "padding-block-start":
+        target.layout.paddingTop = value;
+        return true;
+      case "padding-block-end":
+        target.layout.paddingBottom = value;
+        return true;
+      case "padding-top":
+        target.layout.paddingTop = value;
+        return true;
+      case "padding-right":
+        target.layout.paddingRight = value;
+        return true;
+      case "padding-bottom":
+        target.layout.paddingBottom = value;
+        return true;
+      case "padding-left":
+        target.layout.paddingLeft = value;
+        return true;
+    }
+  }
+  if (intent.kind === "gap") {
     target.layout.gap = value;
     return true;
   }
   return false;
+}
+
+function isPaddingProperty(
+  property: SpacingProperty,
+): property is Extract<SpacingProperty, `padding${string}`> {
+  return property.startsWith("padding");
 }
 
 function spacingIntent(
@@ -402,17 +455,14 @@ function spaceIntent(
       "negative, fractional, and automatic sibling spacing need selector-aware layout",
     );
   }
-  return Object.freeze({
+  return unsupportedValue(
     token,
-    kind: "space",
-    axis,
-    property: descriptor.property,
-    value: parsed,
-    negative: false,
-    support: "approximated-cell-fallback",
-    reason: "sibling-exclusion semantics fall back to the parent terminal gap",
-    fallback: axis === "x" ? "space-inline" : "space-block",
-  });
+    "space",
+    descriptor,
+    negative,
+    parsed,
+    "sibling spacing has no current StyleIR field and cannot fall back to gap",
+  );
 }
 
 function divideIntent(
@@ -677,9 +727,9 @@ function spacingOptions(input: SpacingThemeInput): SpacingUtilityOptions {
 function isRepresentable(intent: SpacingUtilityIntent): boolean {
   if (intent.support === "unsupported") return false;
   if (intent.kind === "padding") {
-    return intent.property === "padding" && cellValue(intent.value) !== null;
+    return cellValue(intent.value) !== null;
   }
-  return (intent.kind === "space" || intent.kind === "gap") && cellValue(intent.value) !== null;
+  return intent.kind === "gap" && cellValue(intent.value) !== null;
 }
 
 function cellValue(value: SpacingValue | null): number | null {

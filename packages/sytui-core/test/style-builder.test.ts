@@ -16,7 +16,6 @@ import {
 const validTypedStyle = {
   width: { kind: "cells", value: 4 },
   opacity: 0.5,
-  display: "flex",
 } satisfies InlineStyle;
 // @ts-expect-error Context-only and unsupported catalog properties are not authorable.
 const invalidTypedStyle: InlineStyle = { hover: true, "background-gradient": "none" };
@@ -67,6 +66,9 @@ describe("typed inline style builder", () => {
   it("rejects unsupported properties and malformed values at runtime", () => {
     const unsupported: InlineStyle = {};
     Object.defineProperty(unsupported, "background-gradient", { value: "none", enumerable: true });
+    expect(() => defineInlineStyle(unsupported)).toThrow("SYTUI_BOUNDARY_MALFORMED_VALUE");
+
+    Object.defineProperty(unsupported, "display", { value: "grid", enumerable: true });
     expect(() => defineInlineStyle(unsupported)).toThrow("SYTUI_BOUNDARY_MALFORMED_VALUE");
 
     const malformed: InlineStyle = {};

@@ -90,6 +90,16 @@ const CSS_PROPERTIES = new Set([
   "overflow-x",
   "overflow-y",
   "padding",
+  "padding-top",
+  "padding-right",
+  "padding-bottom",
+  "padding-left",
+  "padding-inline",
+  "padding-block",
+  "padding-inline-start",
+  "padding-inline-end",
+  "padding-block-start",
+  "padding-block-end",
   "pointer-events",
   "width",
 ]);
@@ -409,6 +419,10 @@ function authorStyleDeclarations(
     if (layout.height !== undefined) push("height", cloneLength(layout.height));
     if (layout.gap !== undefined) push("gap", layout.gap);
     if (layout.padding !== undefined) push("padding", layout.padding);
+    if (layout.paddingTop !== undefined) push("padding-top", layout.paddingTop);
+    if (layout.paddingRight !== undefined) push("padding-right", layout.paddingRight);
+    if (layout.paddingBottom !== undefined) push("padding-bottom", layout.paddingBottom);
+    if (layout.paddingLeft !== undefined) push("padding-left", layout.paddingLeft);
     if (layout.overflow !== undefined) push("overflow", layout.overflow);
     if (layout.overflowX !== undefined) push("overflow-x", layout.overflowX);
     if (layout.overflowY !== undefined) push("overflow-y", layout.overflowY);
@@ -440,6 +454,10 @@ function mutableStyleDeclarations(target: MutableStyle): readonly StyleCascadeDe
   push("height", cloneLength(target.layout.height));
   push("gap", target.layout.gap);
   push("padding", target.layout.padding);
+  push("padding-top", target.layout.paddingTop);
+  push("padding-right", target.layout.paddingRight);
+  push("padding-bottom", target.layout.paddingBottom);
+  push("padding-left", target.layout.paddingLeft);
   push("overflow", target.layout.overflow);
   if (target.layout.overflowX !== undefined) push("overflow-x", target.layout.overflowX);
   if (target.layout.overflowY !== undefined) push("overflow-y", target.layout.overflowY);
@@ -520,7 +538,20 @@ function applyTypedValue(target: MutableStyle, property: string, value: unknown)
     target.layout.direction = value;
   } else if (mapped === "width" || mapped === "height") {
     applyTypedLengthValue(target, mapped, value);
-  } else if (mapped === "gap" || mapped === "padding") {
+  } else if (
+    mapped === "gap" ||
+    mapped === "padding" ||
+    mapped === "padding-top" ||
+    mapped === "padding-right" ||
+    mapped === "padding-bottom" ||
+    mapped === "padding-left" ||
+    mapped === "padding-inline" ||
+    mapped === "padding-block" ||
+    mapped === "padding-inline-start" ||
+    mapped === "padding-inline-end" ||
+    mapped === "padding-block-start" ||
+    mapped === "padding-block-end"
+  ) {
     applyTypedIntegerValue(target, mapped, value);
   } else if (mapped === "min-width" || mapped === "min-height") {
     applyTypedMinValue(target, mapped, value);
@@ -547,12 +578,44 @@ function applyTypedLengthValue(
 
 function applyTypedIntegerValue(
   target: MutableStyle,
-  property: "gap" | "padding",
+  property:
+    | "gap"
+    | "padding"
+    | "padding-top"
+    | "padding-right"
+    | "padding-bottom"
+    | "padding-left"
+    | "padding-inline"
+    | "padding-block"
+    | "padding-inline-start"
+    | "padding-inline-end"
+    | "padding-block-start"
+    | "padding-block-end",
   value: unknown,
 ): void {
   if (!isBoundedInteger(value)) invalid("a bounded style integer", valueText(value));
   if (property === "gap") target.layout.gap = value;
-  else target.layout.padding = value;
+  else if (property === "padding") {
+    target.layout.padding = value;
+    target.layout.paddingTop = value;
+    target.layout.paddingRight = value;
+    target.layout.paddingBottom = value;
+    target.layout.paddingLeft = value;
+  } else if (property === "padding-top" || property === "padding-block-start") {
+    target.layout.paddingTop = value;
+  } else if (property === "padding-right" || property === "padding-inline-end") {
+    target.layout.paddingRight = value;
+  } else if (property === "padding-bottom" || property === "padding-block-end") {
+    target.layout.paddingBottom = value;
+  } else if (property === "padding-left" || property === "padding-inline-start") {
+    target.layout.paddingLeft = value;
+  } else if (property === "padding-inline") {
+    target.layout.paddingLeft = value;
+    target.layout.paddingRight = value;
+  } else {
+    target.layout.paddingTop = value;
+    target.layout.paddingBottom = value;
+  }
 }
 
 function applyTypedMinValue(

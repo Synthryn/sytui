@@ -6,6 +6,7 @@ import {
   type SceneSnapshot,
 } from "@sytui/spec";
 import type { AppSource, UIElement } from "@sytui/jsx";
+import type { StyleLayoutApproximationEvidence } from "@sytui/core";
 
 import type {
   ComponentTestInput,
@@ -20,6 +21,10 @@ export function outputFor(
   focusedNodeId: bigint | null,
   native: ComponentTestNativeOutput,
   accessibility = rendered.result.accessibility,
+  styleLayoutApproximations: ReadonlyMap<
+    string,
+    readonly StyleLayoutApproximationEvidence[]
+  > = new Map(),
 ): ComponentTestOutput {
   const semantic = semanticFor(rendered.scene, trace, focusedNodeId);
   const result =
@@ -36,6 +41,7 @@ export function outputFor(
     scene: rendered.scene,
     semantic,
     semanticSnapshot: semantic,
+    styleLayoutApproximations,
   });
 }
 

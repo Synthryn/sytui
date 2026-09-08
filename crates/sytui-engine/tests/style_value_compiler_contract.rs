@@ -29,6 +29,109 @@ fn inventory_sample(pattern: &str) -> String {
     pattern.to_owned()
 }
 
+fn variant_sample(pattern: &str) -> String {
+    pattern
+        .replace("<attribute>", "checked")
+        .replace("<condition>", "compact")
+        .replace("<container-condition>", "sm")
+        .replace("<key>", "state")
+        .replace("<selector>", r"\[.item\]")
+        .replace("<value>", "open")
+}
+
+// Generated from `spec/tailwind-terminal-mapping.json`, excluding compound
+// registration roots that are not runtime variant inputs.
+const MAPPED_UNSUPPORTED_CANONICAL_VARIANTS: &[&str] = &[
+    "@",
+    "@container-size",
+    "@max",
+    "@min",
+    "*",
+    "**",
+    "after",
+    "any-pointer-coarse",
+    "any-pointer-fine",
+    "any-pointer-none",
+    "aria",
+    "aria-busy",
+    "aria-checked",
+    "aria-disabled",
+    "aria-expanded",
+    "aria-hidden",
+    "aria-pressed",
+    "aria-readonly",
+    "aria-required",
+    "aria-selected",
+    "autofill",
+    "backdrop",
+    "before",
+    "contrast-less",
+    "contrast-more",
+    "dark",
+    "data",
+    "default",
+    "details-content",
+    "empty",
+    "enabled",
+    "even",
+    "file",
+    "first",
+    "first-letter",
+    "first-line",
+    "first-of-type",
+    "forced-colors",
+    "group",
+    "has",
+    "in",
+    "in-range",
+    "indeterminate",
+    "inert",
+    "invalid",
+    "inverted-colors",
+    "landscape",
+    "last",
+    "last-of-type",
+    "ltr",
+    "marker",
+    "max",
+    "min",
+    "noscript",
+    "nth",
+    "nth-last",
+    "nth-last-of-type",
+    "nth-of-type",
+    "odd",
+    "only",
+    "only-of-type",
+    "open",
+    "optional",
+    "orientation",
+    "out-of-range",
+    "peer",
+    "placeholder",
+    "placeholder-shown",
+    "pointer-coarse",
+    "pointer-fine",
+    "pointer-none",
+    "portrait",
+    "prefers-color-scheme",
+    "prefers-contrast",
+    "prefers-reduced-motion",
+    "print",
+    "read-only",
+    "required",
+    "rtl",
+    "scripting",
+    "selection",
+    "starting",
+    "supports",
+    "target",
+    "user-invalid",
+    "user-valid",
+    "valid",
+    "visited",
+];
+
 #[test]
 fn static_namespaces_compile_to_catalog_typed_values() {
     let direction = compile_style_utility(catalog(), &token("row")).expect("direction");
@@ -144,6 +247,63 @@ fn variants_use_catalog_admission_for_data_viewport_and_rejected_conditions() {
 }
 
 #[test]
+fn mapped_unsupported_variants_use_the_stable_property_diagnostic() {
+    for contract in catalog().variant_contracts().iter().filter(|contract| !contract.is_supported())
+    {
+        let source = format!("{}:bg-red", variant_sample(contract.prefix()));
+        let error = match compile_style_utility(catalog(), &token(&source)) {
+            Ok(_) => panic!("mapped unsupported variant unexpectedly compiled: {source}"),
+            Err(error) => error,
+        };
+        assert_eq!(
+            error.kind(),
+            StyleValueCompileErrorKind::UnsupportedProperty,
+            "{}",
+            contract.prefix()
+        );
+        assert_eq!(error.code(), "SYTUI_STYLE_UNSUPPORTED_PROPERTY", "{source}");
+    }
+}
+
+#[test]
+fn final_mapping_unsupported_variants_use_the_stable_property_diagnostic() {
+    for name in MAPPED_UNSUPPORTED_CANONICAL_VARIANTS {
+        let source = format!("{name}:bg-red");
+        let error = compile_style_utility(catalog(), &token(&source))
+            .expect_err("mapped unsupported variant unexpectedly compiled");
+        assert_eq!(error.kind(), StyleValueCompileErrorKind::UnsupportedProperty, "{source}");
+        assert_eq!(error.code(), "SYTUI_STYLE_UNSUPPORTED_PROPERTY", "{source}");
+    }
+}
+
+#[test]
+fn noncanonical_variant_syntax_remains_invalid() {
+    for source in [
+        "1:bg-red",
+        "11:bg-red",
+        "@container:bg-red",
+        "unknown:bg-red",
+        "first-letter-extra:bg-red",
+        "not:bg-red",
+        "not-unknown:bg-red",
+        "placeholder-red:bg-red",
+    ] {
+        let error = compile_style_utility(catalog(), &token(source))
+            .expect_err("noncanonical variant must remain invalid");
+        assert_eq!(error.kind(), StyleValueCompileErrorKind::InvalidVariant, "{source}");
+        assert_eq!(error.code(), "SYTUI_STYLE_INVALID_VARIANT", "{source}");
+    }
+}
+
+#[test]
+fn concrete_not_variants_are_well_formed_but_runtime_unsupported() {
+    let error = compile_style_utility(catalog(), &token("not-hover:bg-red"))
+        .expect_err("compound not variant unexpectedly compiled");
+    assert_eq!(error.kind(), StyleValueCompileErrorKind::UnsupportedProperty);
+    assert_eq!(error.code(), "SYTUI_STYLE_UNSUPPORTED_PROPERTY");
+}
+
+#[test]
 fn custom_property_names_share_one_bounded_var_grammar() {
     let direct = compile_style_utility(catalog(), &token("w-(--panel-width)"))
         .expect("direct custom property");
@@ -210,4 +370,27 @@ fn context_only_and_unsupported_properties_fail_closed() {
     assert_eq!(unsupported.kind(), StyleValueCompileErrorKind::UnsupportedProperty);
 
     let _ = CompiledStyleValue::Static(StyleValue::Boolean(true));
+}
+
+#[test]
+fn unsupported_visibility_and_display_fail_before_variant_evaluation() {
+    for source in
+        ["md:block", "md:visible", "md:absolute", "md:[display:grid]", "md:[visibility:hidden]"]
+    {
+        let error = compile_style_utility(catalog(), &token(source)).expect_err("unsupported");
+        assert_eq!(error.kind(), StyleValueCompileErrorKind::UnsupportedProperty, "{source}");
+    }
+
+    let position = compile_style_utility(catalog(), &token("md:[position:absolute]"))
+        .expect("retained position semantics");
+    assert_eq!(position.property().get(), 31);
+}
+
+#[test]
+fn invalid_prefixes_win_before_unsupported_layout_bodies() {
+    for source in ["unknown:block", "unknown:visible", "unknown:absolute", "unknown:[display:grid]"]
+    {
+        let error = compile_style_utility(catalog(), &token(source)).expect_err("invalid prefix");
+        assert_eq!(error.kind(), StyleValueCompileErrorKind::InvalidVariant, "{source}");
+    }
 }

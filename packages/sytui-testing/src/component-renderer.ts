@@ -461,6 +461,7 @@ export class ComponentTestRenderer<State = unknown> {
         this.interaction().host.snapshot.focusedNodeId,
         nativeCommit,
         this.interaction().host.artifacts?.accessibility,
+        prepared.value.semantic.styleLayoutApproximations,
       );
       this.interaction().syncInputFocus();
       return success(this.#output);

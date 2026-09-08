@@ -1385,8 +1385,8 @@ mod tests {
             .expect("display");
         assert_eq!(display.value(), &StyleValue::enum_member("block"));
         assert_eq!(display.kind(), MotionSampleKind::Discrete);
-        assert!(sample.affects_layout());
-        assert!(!sample.is_paint_only());
+        assert!(!sample.affects_layout());
+        assert!(sample.is_paint_only());
     }
 
     #[test]

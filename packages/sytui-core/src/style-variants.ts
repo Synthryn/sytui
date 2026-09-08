@@ -8,6 +8,7 @@ import {
   DEFAULT_STYLE_CONTAINER_BREAKPOINTS,
   PSEUDO_VARIANT_REASONS,
   PSEUDO_VARIANTS,
+  MAPPED_UNSUPPORTED_VARIANT_NAMES,
   SIMPLE_VARIANT_KINDS,
   STATE_VARIANTS,
   TAILWIND_VARIANT_CASCADE_ORDER,
@@ -190,6 +191,13 @@ export function styleVariantCascadeValue(
   return parsed.kind === "responsive"
     ? breakpointValue(parsed, { ...DEFAULT_STYLE_BREAKPOINTS, ...context.breakpoints })
     : null;
+}
+
+/** Return whether a parsed prefix is a canonical mapping diagnostic. */
+export function isMappedUnsupportedStyleVariant(
+  parsed: Pick<ParsedStyleVariant, "name"> | undefined,
+): boolean {
+  return parsed !== undefined && MAPPED_UNSUPPORTED_VARIANT_NAMES.has(parsed.name);
 }
 
 /** Split a token for alias expansion before semantic variant admission. */
@@ -557,6 +565,11 @@ function isUnsupportedVariant(prefix: string): boolean {
 }
 
 function parseUnsupportedVariant(prefix: string): ParsedStyleVariant {
+  if (prefix.startsWith("not-")) {
+    const nested = prefix.slice(4);
+    if (nested.length === 0) invalidVariant(prefix);
+    parseStyleVariant(nested);
+  }
   if (UNSUPPORTED_VARIANT_NAMES.has(prefix)) return variant(prefix, "unsupported", prefix, null);
   const bracket = prefix.indexOf("[");
   if (bracket >= 0) {

@@ -3,11 +3,13 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import {
   CLASSIFICATIONS,
+  canonicalEntryProperty,
   INVENTORY_PATH,
   MANIFEST_PATH,
   STYLE_CATALOG_PATH,
   expectedVariantMapping,
   matchVariantCatalogVariant,
+  OPACITY_MIXED_ROUTE_REASON,
   sha256,
   validateMapping,
 } from "./validate-tailwind-terminal-mapping.mjs";
@@ -37,6 +39,21 @@ test("accepts the complete token, namespace, variant, and StyleIR mapping", () =
   assert.equal(manifest.utilityNamespaces.length, 607);
   assert.equal(manifest.variants.length, inventory.variants.length);
   assert.equal(manifest.legacyAliases.length, inventory.legacyAliases.length);
+});
+
+test("keeps discarded border geometry utilities on the canonical diagnostic route", () => {
+  const geometry = manifest.entries.filter((entry) =>
+    ["Borders", "Divide", "Ring"].includes(entry.category),
+  );
+  const unsupported = geometry.filter((entry) => entry.property === null);
+
+  assert.equal(unsupported.length, 105);
+  assert.ok(unsupported.every((entry) => entry.classification === "unsupported"));
+  assert.ok(
+    unsupported.every(
+      (entry) => entry.route.cell === "diagnostic" && entry.route.rich === "diagnostic",
+    ),
+  );
 });
 
 test("binds the mapping to the exact inventory digest and sha256 algorithm", () => {
@@ -158,6 +175,25 @@ test("classifies variants from bounded StyleIR contracts", () => {
   );
 });
 
+test("keeps every canonical unsupported variant on the stable property diagnostic", () => {
+  const unsupported = manifest.variants.filter((entry) => entry.supported === false);
+  assert.ok(unsupported.length > 0);
+  assert.ok(
+    unsupported.every(
+      (entry) =>
+        entry.classification === "unsupported" &&
+        entry.route.cell === "diagnostic" &&
+        entry.route.rich === "diagnostic" &&
+        entry.diagnostic.code === "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+    ),
+  );
+  assert.ok(
+    manifest.variants
+      .filter((entry) => entry.supported === true)
+      .every((entry) => entry.diagnostic.code !== "SYTUI_STYLE_UNSUPPORTED_PROPERTY"),
+  );
+});
+
 test("rejects variant catalog metadata or support claims that drift", () => {
   const capabilityMutated = clone(manifest);
   capabilityMutated.variants.find((entry) => entry.name === "hover").requiredCapability = "none";
@@ -205,6 +241,206 @@ test("matches effective StyleIR outcomes instead of accepted-but-unlowered prope
     rich: "cell",
     reason: "StyleIR lowers this namespace to deterministic terminal-cell semantics.",
   });
+});
+
+test("keeps concrete width tokens aligned with their runtime sizing routes", () => {
+  const find = (label) => manifest.entries.find((entry) => entry.label === label);
+
+  for (const label of [".w-px", ".w-screen"]) {
+    const entry = find(label);
+    assert.ok(entry, label);
+    assert.equal(entry.property, "width");
+    assert.equal(entry.classification, "approximated-cell-fallback");
+    assert.deepEqual(entry.route, {
+      cell: "cell-fallback",
+      rich: "cell",
+      reason: "The bounded cell approximation is explicit; no unsupported rich route is claimed.",
+    });
+    assert.deepEqual(entry.diagnostic, {
+      code: "SYTUI_STYLE_MAPPING_CELL_FALLBACK",
+      reason: "Rich detail is retained where available and the cell fallback is explicit.",
+      remedy: "Accept the documented cell approximation or request a rich-capable route.",
+    });
+  }
+
+  for (const label of [
+    ".max-w-xs",
+    ".max-w-full",
+    ".max-w-screen-2xl",
+    ".min-w-full",
+    ".min-w-max",
+    ".min-w-min",
+  ]) {
+    const entry = find(label);
+    assert.ok(entry, label);
+    assert.equal(entry.property, label.startsWith(".max-w-") ? "max-width" : "min-width");
+    assert.equal(entry.classification, "unsupported");
+    assert.deepEqual(entry.route, {
+      cell: "diagnostic",
+      rich: "diagnostic",
+      reason: "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic.",
+    });
+  }
+});
+
+test("keeps concrete height tokens aligned with their runtime sizing routes", () => {
+  const find = (label) => manifest.entries.find((entry) => entry.label === label);
+
+  for (const label of [".h-px", ".h-screen"]) {
+    const entry = find(label);
+    assert.ok(entry, label);
+    assert.equal(entry.property, "height");
+    assert.equal(entry.classification, "approximated-cell-fallback");
+    assert.deepEqual(entry.route, {
+      cell: "cell-fallback",
+      rich: "cell",
+      reason: "The bounded cell approximation is explicit; no unsupported rich route is claimed.",
+    });
+    assert.deepEqual(entry.diagnostic, {
+      code: "SYTUI_STYLE_MAPPING_CELL_FALLBACK",
+      reason: "Rich detail is retained where available and the cell fallback is explicit.",
+      remedy: "Accept the documented cell approximation or request a rich-capable route.",
+    });
+  }
+
+  for (const label of [
+    ".max-h-0",
+    ".max-h-full",
+    ".max-h-px",
+    ".max-h-screen",
+    ".min-h-0",
+    ".min-h-full",
+    ".min-h-screen",
+  ]) {
+    const entry = find(label);
+    assert.ok(entry, label);
+    assert.equal(entry.property, label.startsWith(".max-h-") ? "max-height" : "min-height");
+    assert.equal(entry.classification, "unsupported");
+    assert.deepEqual(entry.route, {
+      cell: "diagnostic",
+      rich: "diagnostic",
+      reason: "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic.",
+    });
+  }
+});
+
+test("maps canonical gap-zero entries to the retained gap route", () => {
+  const find = (label) => manifest.entries.find((entry) => entry.label === label);
+
+  for (const label of [".gap-0 / .gap-*", ".gap-0"]) {
+    const source = inventory.entries.find((entry) => entry.label === label);
+    const entry = find(label);
+    assert.ok(source, label);
+    assert.ok(entry, label);
+    assert.equal(canonicalEntryProperty(source, entry.property), "gap");
+    assert.equal(entry.property, "gap");
+    assert.equal(entry.classification, "exact-cell");
+    assert.deepEqual(entry.route, {
+      cell: "cell",
+      rich: "cell",
+      reason: "StyleIR lowers this namespace to deterministic terminal-cell semantics.",
+    });
+  }
+
+  for (const label of [".gap-px", ".gap-x-0", ".gap-x-px", ".gap-y-0", ".gap-y-px"]) {
+    const entry = find(label);
+    assert.ok(entry, label);
+    assert.equal(entry.classification, "unsupported", label);
+    assert.deepEqual(entry.route, {
+      cell: "diagnostic",
+      rich: "diagnostic",
+      reason: "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic.",
+    });
+  }
+});
+
+test("maps non-identity opacity tokens to retained rich paint plus explicit fallback", () => {
+  for (const label of [".opacity-0", ".opacity-10", ".opacity-25", ".opacity-50", ".opacity-75"]) {
+    const entry = manifest.entries.find((candidate) => candidate.label === label);
+    assert.ok(entry, label);
+    assert.equal(entry.property, "opacity", label);
+    assert.equal(entry.classification, "approximated-cell-fallback", label);
+    assert.deepEqual(entry.route, {
+      cell: "cell-fallback",
+      rich: "paintir",
+      reason: OPACITY_MIXED_ROUTE_REASON,
+    });
+  }
+});
+
+test("maps opacity-100 to an exact no-op route", () => {
+  const entry = manifest.entries.find((candidate) => candidate.label === ".opacity-100");
+  assert.ok(entry);
+  assert.equal(entry.property, "opacity");
+  assert.equal(entry.classification, "exact-cell");
+  assert.deepEqual(entry.route, {
+    cell: "cell",
+    rich: "cell",
+    reason: "StyleIR lowers this namespace to deterministic terminal-cell semantics.",
+  });
+});
+
+test("maps retained terminal aliases without stealing text colors", () => {
+  const findEntry = (label) => manifest.entries.find((entry) => entry.label === label);
+  const findNamespace = (namespace) =>
+    manifest.utilityNamespaces.find((entry) => entry.namespace === namespace);
+
+  for (const [label, property] of [
+    [".truncate", "text-overflow"],
+    [".underline", "text-decoration"],
+  ]) {
+    const entry = findEntry(label);
+    assert.ok(entry, label);
+    assert.equal(entry.property, property);
+    assert.equal(entry.classification, "exact-cell");
+    assert.deepEqual(entry.route, {
+      cell: "cell",
+      rich: "cell",
+      reason: "StyleIR lowers this namespace to deterministic terminal-cell semantics.",
+    });
+  }
+
+  for (const [namespace, property] of [
+    ["truncate", "text-overflow"],
+    ["underline", "text-decoration"],
+  ]) {
+    const entry = findNamespace(namespace);
+    assert.ok(entry, namespace);
+    assert.equal(entry.property, property);
+    assert.equal(entry.classification, "exact-cell");
+  }
+
+  const textColor = findEntry(".text-red-500");
+  assert.ok(textColor, ".text-red-500");
+  assert.equal(textColor.property, "color");
+  assert.equal(textColor.classification, "exact-cell");
+});
+
+test("keeps unsupported concrete color and opacity aliases diagnostic", () => {
+  const find = (label) => manifest.entries.find((entry) => entry.label === label);
+  for (const [label, property] of [
+    [".bg-transparent", "background-color"],
+    [".bg-current", "background-color"],
+    [".bg-opacity-10", "background-opacity"],
+    [".border-transparent", "border-color"],
+    [".border-current", "border-color"],
+    [".border-opacity-0", "border-opacity"],
+    [".border-opacity-25 / border-*-#", "border-opacity"],
+    [".text-transparent", "color"],
+    [".text-current", "color"],
+    [".text-opacity-10", "text-opacity"],
+    [".border-*-# / .border-t-2", "border-width"],
+  ]) {
+    const entry = find(label);
+    assert.ok(entry, label);
+    assert.equal(entry.property, property);
+    assert.equal(entry.classification, "unsupported", label);
+    assert.deepEqual(entry.route, {
+      cell: "diagnostic",
+      rich: "diagnostic",
+      reason: "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic.",
+    });
+  }
 });
 
 test("rejects unsupported StyleIR entries claiming rich or cell routes", () => {

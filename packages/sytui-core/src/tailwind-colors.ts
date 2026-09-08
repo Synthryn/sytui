@@ -664,6 +664,31 @@ export function parseTailwindColor(input: string): TailwindColorIntent | null {
   return typeof input === "string" ? parseColorInput(input) : null;
 }
 
+/** Parse a Tailwind arbitrary color payload after decoding its bracket syntax. */
+export function parseTailwindColorUtilityValue(input: string): TailwindColorIntent | null {
+  if (typeof input !== "string") return null;
+  const match = /^\[([\s\S]*)\]$/u.exec(input.trim());
+  if (match === null) return parseTailwindColor(input);
+  let value = "";
+  const body = match[1] ?? "";
+  for (let index = 0; index < body.length; index += 1) {
+    const character = body[index];
+    const next = body[index + 1];
+    if (character === "\\" && next !== undefined && "\\[]_".includes(next)) {
+      value += next;
+      index += 1;
+    } else {
+      value += character === "_" ? " " : character;
+    }
+  }
+  const typed = value.match(/^([a-z-]+):(.*)$/isu);
+  if (typed !== null) {
+    if (typed[1]?.toLowerCase() !== "color") return null;
+    value = typed[2] ?? "";
+  }
+  return parseTailwindColor(value.trim());
+}
+
 /** Alias kept descriptive for callers that parse a CSS value rather than a utility token. */
 export const parseTailwindColorValue = parseTailwindColor;
 

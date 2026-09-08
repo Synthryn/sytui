@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { DEFAULT_THEME } from "../src/style.ts";
+import { compileStyle, DEFAULT_THEME } from "../src/style.ts";
 import {
   applyBorderUtility,
   classifyBorderUtility,
@@ -19,6 +19,77 @@ describe("border utility family", () => {
     expect(applyBorderUtility(state, "rounded-lg")).toBe(true);
 
     expect(state.paint).toEqual({ border: "accent", radius: 3 });
+  });
+
+  it("lowers Tailwind border palette colors while preserving semantic collisions", () => {
+    expect(
+      compileStyle({
+        utilities: "border-red-500",
+        environment: { colorDepth: "truecolor" },
+      }),
+    ).toMatchObject({
+      ok: true,
+      value: { ir: { paint: { border: "truecolor:fb2c36" } } },
+    });
+
+    const theme = {
+      ...DEFAULT_THEME,
+      id: "border-color-semantic-route",
+      tokens: { ...DEFAULT_THEME.tokens, "red-500": "truecolor:00ff00" },
+      tokenAliases: { borderBrand: "red-500" },
+    };
+    expect(
+      compileStyle({
+        theme,
+        utilities: "border-red-500 border-borderBrand",
+        environment: { colorDepth: "truecolor" },
+      }),
+    ).toMatchObject({
+      ok: true,
+      value: { ir: { paint: { border: "truecolor:00ff00" } } },
+    });
+  });
+
+  it("keeps valid Tailwind colors out of theme diagnostics", () => {
+    for (const utility of ["border-blue-50", "border-gray-900", "border-[#123456]"]) {
+      expect(compileStyle({ utilities: utility })).toMatchObject({ ok: true });
+    }
+    for (const utility of ["border-transparent", "border-current", "border-red-500/50"]) {
+      expect(compileStyle({ utilities: utility })).toMatchObject({
+        ok: false,
+        error: { code: "SYTUI_STYLE_UNSUPPORTED_PROPERTY" },
+      });
+    }
+  });
+
+  it("lowers Tailwind palette targets through declared border aliases", () => {
+    const aliasTheme = {
+      ...DEFAULT_THEME,
+      id: "border-alias-palette-route",
+      tokenAliases: { brand: "red-500" },
+    };
+    expect(
+      compileStyle({
+        theme: aliasTheme,
+        utilities: "border-brand",
+        environment: { colorDepth: "truecolor" },
+      }),
+    ).toMatchObject({
+      ok: true,
+      value: { ir: { paint: { border: "truecolor:fb2c36" } } },
+    });
+
+    const cycle = compileStyle({
+      theme: { ...DEFAULT_THEME, tokenAliases: { brand: "other", other: "brand" } },
+      utilities: "border-brand",
+    });
+    expect(cycle).toMatchObject({ ok: false, error: { code: "SYTUI_STYLE_CYCLE" } });
+
+    const malformed = compileStyle({
+      theme: { ...DEFAULT_THEME, tokenAliases: { brand: "missing" } },
+      utilities: "border-brand",
+    });
+    expect(malformed).toMatchObject({ ok: false, error: { code: "SYTUI_THEME_UNRESOLVED" } });
   });
 
   it("classifies directional and corner radius forms as recognized diagnostics", () => {
@@ -54,6 +125,20 @@ describe("border utility family", () => {
     }
   });
 
+  it("fails closed for geometry that has no retained paint fields", () => {
+    for (const utility of [
+      "border-2",
+      "border-1-1",
+      "border-opacity-25",
+      "divide-x-2",
+      "ring-1",
+      "rounded-t-xl",
+    ]) {
+      const error = captureStyleError(() => validateBorderUtility(utility, DEFAULT_THEME));
+      expect(canonicalStyleFailureCode(error)).toBe("SYTUI_STYLE_UNSUPPORTED_PROPERTY");
+    }
+  });
+
   it("does not mutate on unsupported or unknown paths", () => {
     const state = createBorderUtilityState();
     applyBorderUtility(state, "border-accent");
@@ -73,6 +158,9 @@ describe("border utility family", () => {
 
   it("bounds arbitrary numeric values before unsupported-property diagnostics", () => {
     expect(() => validateBorderUtility("border-[999999]", DEFAULT_THEME)).toThrow(
+      "SYTUI_BOUNDARY_LIMIT_EXCEEDED",
+    );
+    expect(() => validateBorderUtility("border-999999-1", DEFAULT_THEME)).toThrow(
       "SYTUI_BOUNDARY_LIMIT_EXCEEDED",
     );
     expect(() => validateBorderUtility("rounded-[999999]", DEFAULT_THEME)).toThrow(

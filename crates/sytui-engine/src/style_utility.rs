@@ -722,6 +722,9 @@ fn validate_prefix(source: &str, span: ByteSpan) -> Result<(), UtilityParseError
     if value.is_empty() {
         return Err(UtilityParseError::new(UtilityParseErrorKind::EmptyVariant, span));
     }
+    if value == "@" {
+        return Ok(());
+    }
     if value.starts_with('[') || value.starts_with('(') {
         return Ok(());
     }
@@ -815,7 +818,7 @@ fn prefix_kind(value: &str) -> UtilityPrefixKind {
 
 fn is_utility_character(character: char) -> bool {
     character.is_ascii_alphanumeric()
-        || matches!(character, '@' | '.' | '_' | '/' | '+' | '-' | ':')
+        || matches!(character, '@' | '*' | '.' | '_' | '/' | '+' | '-' | ':')
 }
 
 fn is_class_whitespace(character: char) -> bool {

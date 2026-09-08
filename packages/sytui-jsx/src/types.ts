@@ -623,6 +623,10 @@ const LAYOUT_KEYS = [
   "overflowX",
   "overflowY",
   "padding",
+  "paddingTop",
+  "paddingRight",
+  "paddingBottom",
+  "paddingLeft",
   "scrollbarWidth",
   "width",
 ] as const;
@@ -734,6 +738,18 @@ function authorLayout(
     ...(source.padding === undefined
       ? {}
       : { padding: requiredNumber(source.padding, `${label} padding`) }),
+    ...(source.paddingTop === undefined
+      ? {}
+      : { paddingTop: requiredNumber(source.paddingTop, `${label} paddingTop`) }),
+    ...(source.paddingRight === undefined
+      ? {}
+      : { paddingRight: requiredNumber(source.paddingRight, `${label} paddingRight`) }),
+    ...(source.paddingBottom === undefined
+      ? {}
+      : { paddingBottom: requiredNumber(source.paddingBottom, `${label} paddingBottom`) }),
+    ...(source.paddingLeft === undefined
+      ? {}
+      : { paddingLeft: requiredNumber(source.paddingLeft, `${label} paddingLeft`) }),
     ...(overflow === undefined ? {} : { overflow }),
     ...(overflowX === undefined ? {} : { overflowX }),
     ...(overflowY === undefined ? {} : { overflowY }),

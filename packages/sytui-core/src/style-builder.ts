@@ -8,7 +8,7 @@ export const MAX_INLINE_STYLE_TOKEN_BYTES = 128;
 export const MAX_INLINE_STYLE_SOURCE_BYTES = 16_384;
 
 /**
- * Generated from `spec/sytui/styleir-layout-catalog.json` (catalog 0.5,
+ * Generated from `spec/sytui/styleir-layout-catalog.json` (catalog 0.6,
  * registry 0.3). Keep this list in lockstep with the Rust catalog: context
  * predicates and explicitly unsupported properties are intentionally absent.
  */
@@ -107,7 +107,6 @@ const FIXED_POINT_PROPERTIES = ["line-height", "opacity"] as const;
 
 const ENUM_VALUES = {
   "box-sizing": ["border-box", "content-box"],
-  display: ["block", "flex", "grid"],
   direction: ["column", "row"],
   "flex-direction": ["column", "column-reverse", "row", "row-reverse"],
   "flex-wrap": ["nowrap", "wrap", "wrap-reverse"],

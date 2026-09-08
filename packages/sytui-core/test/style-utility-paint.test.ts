@@ -1,0 +1,102 @@
+import { describe, expect, it } from "vitest";
+
+import { DEFAULT_THEME, compileStyle } from "../src/style.ts";
+
+describe("paint utility Tailwind text colors", () => {
+  it("lowers canonical palette colors through the shared color parser", () => {
+    expect(
+      compileStyle({ utilities: "text-red-500", environment: { colorDepth: "truecolor" } }),
+    ).toMatchObject({
+      ok: true,
+      value: { ir: { paint: { foreground: "truecolor:fb2c36" } } },
+    });
+    expect(
+      compileStyle({ utilities: "text-gray-500", environment: { colorDepth: "ansi16" } }),
+    ).toMatchObject({
+      ok: true,
+      value: { ir: { paint: { foreground: "bright-black" } } },
+    });
+  });
+
+  it("keeps semantic text tokens on the theme alias and color-depth route", () => {
+    const result = compileStyle({
+      theme: {
+        ...DEFAULT_THEME,
+        id: "text-color-semantic-route",
+        tokens: { ...DEFAULT_THEME.tokens, brand: "truecolor:ff0000" },
+        tokenAliases: { label: "brand" },
+      },
+      utilities: "text-label",
+      environment: { colorDepth: "ansi16" },
+    });
+
+    expect(result).toMatchObject({
+      ok: true,
+      value: { ir: { paint: { foreground: "bright-red" } } },
+    });
+  });
+
+  it("resolves declared collisions before built-in Tailwind colors", () => {
+    const theme = {
+      ...DEFAULT_THEME,
+      id: "text-color-collision-route",
+      tokens: {
+        ...DEFAULT_THEME.tokens,
+        black: "truecolor:ff0000",
+        "red-500": "truecolor:00ff00",
+      },
+      tokenAliases: { white: "black", "blue-500": "red-500" },
+    };
+    for (const [utility, foreground] of [
+      ["text-black", "truecolor:ff0000"],
+      ["text-red-500", "truecolor:00ff00"],
+      ["text-white", "truecolor:ff0000"],
+      ["text-blue-500", "truecolor:00ff00"],
+    ] as const) {
+      expect(
+        compileStyle({ theme, utilities: utility, environment: { colorDepth: "truecolor" } }),
+      ).toMatchObject({
+        ok: true,
+        value: { ir: { paint: { foreground } } },
+      });
+    }
+  });
+
+  it("rejects valid but unrepresentable alpha/keyword colors without accepting malformed input", () => {
+    for (const utility of ["text-transparent", "text-current", "text-red-500/50"]) {
+      expect(compileStyle({ utilities: utility })).toMatchObject({
+        ok: false,
+        error: { code: "SYTUI_STYLE_UNSUPPORTED_PROPERTY" },
+      });
+    }
+    expect(compileStyle({ utilities: "text-red-500/101" })).toMatchObject({
+      ok: false,
+      error: { code: "SYTUI_THEME_UNRESOLVED" },
+    });
+  });
+
+  it("routes supported arbitrary text colors through the same parser", () => {
+    expect(
+      compileStyle({
+        utilities: "text-[color:#123456]",
+        environment: { colorDepth: "truecolor" },
+      }),
+    ).toMatchObject({
+      ok: true,
+      value: { ir: { paint: { foreground: "truecolor:123456" } } },
+    });
+    expect(compileStyle({ utilities: "text-[rgb(10_20_30)]" })).toMatchObject({
+      ok: false,
+      error: { code: "SYTUI_STYLE_UNSUPPORTED_PROPERTY" },
+    });
+  });
+
+  it("does not claim typography namespaces", () => {
+    for (const utility of ["text-sm", "text-center", "text-[length:12px]"]) {
+      expect(compileStyle({ utilities: utility })).toMatchObject({
+        ok: false,
+        error: { code: "SYTUI_STYLE_UNSUPPORTED_PROPERTY" },
+      });
+    }
+  });
+});

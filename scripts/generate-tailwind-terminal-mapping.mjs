@@ -4,7 +4,9 @@ import { createHash } from "node:crypto";
 import { readFileSync, writeFileSync } from "node:fs";
 import {
   createMappingDigest,
+  canonicalEntryProperty,
   expectedCatalogMapping,
+  expectedEntryMapping,
   expectedVariantMapping,
   INVENTORY_PATH,
   MANIFEST_PATH,
@@ -19,8 +21,24 @@ function diagnostic(classifications, classification) {
   return { code: descriptor.code, reason: descriptor.reason, remedy: descriptor.remedy };
 }
 
-function decorate(base, property, catalogEntries, classifications) {
-  const expected = expectedCatalogMapping(property ? catalogEntries.get(property) : null);
+/** Utilities discarded by the retained finalizer must stay explicit diagnostics. */
+export function isDiscardedBorderGeometryEntry(entry) {
+  const category = entry?.category;
+  const label = entry?.label;
+  if (typeof category !== "string" || typeof label !== "string") return false;
+  if (category === "Ring" || category === "Divide") return true;
+  if (category !== "Borders") return false;
+  if (label.startsWith(".divide-")) return true;
+  return (
+    /^\.border(?:-(?:solid|dashed|dotted|double|none|0|2|4|8))?$/u.test(label) ||
+    /^\.border-(?:collapse|separate)$/u.test(label) ||
+    /^\.border-(?:b|l|r|t)(?:-0)?$/u.test(label) ||
+    /^\.rounded-(?:b|bl|br|l|r|t|tl|tr)-(?:xl|2xl|3xl)$/u.test(label)
+  );
+}
+
+function decorate(base, property, catalogEntries, classifications, source = base) {
+  const expected = expectedEntryMapping(source, property, catalogEntries);
   return {
     ...base,
     property: property ?? null,
@@ -53,22 +71,17 @@ export function reconcileMapping(template, inventory, styleCatalog, inventoryDig
         aliases: inventory.legacyAliases.length,
       },
     },
-    entries: inventory.entries.map((source) =>
-      decorate(
-        { ...source, property: entries.get(source.label)?.property ?? null },
-        entries.get(source.label)?.property ?? null,
-        catalogEntries,
-        classifications,
-      ),
-    ),
+    entries: inventory.entries.map((source) => {
+      const previous = entries.get(source.label);
+      const property = isDiscardedBorderGeometryEntry(source)
+        ? null
+        : canonicalEntryProperty(source, previous?.property ?? null);
+      return decorate({ ...source, property }, property, catalogEntries, classifications, source);
+    }),
     utilityNamespaces: inventory.utilityNamespaces.map((source) => {
       const previous = namespaces.get(source.namespace);
-      return decorate(
-        { ...source, property: previous?.property ?? null },
-        previous?.property ?? null,
-        catalogEntries,
-        classifications,
-      );
+      const property = canonicalEntryProperty(source, previous?.property ?? null);
+      return decorate({ ...source, property }, property, catalogEntries, classifications, source);
     }),
     variants: inventory.variants.map((source) => {
       const expected = expectedVariantMapping(source, styleCatalog.variantInventory);

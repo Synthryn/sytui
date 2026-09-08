@@ -82,19 +82,36 @@ describe("Tailwind spacing utility family", () => {
     });
   });
 
-  it("approximates selector spacing and classifies divide semantics", () => {
+  it("rejects selector spacing without collapsing it to the parent gap", () => {
     expect(parseSpacingUtility("space-x-2")).toMatchObject({
       kind: "space",
       property: "space-inline",
       value: { kind: "cells", value: 2 },
-      support: "approximated-cell-fallback",
-      fallback: "space-inline",
+      support: "unsupported",
+      fallback: null,
+    });
+    expect(parseSpacingUtility("space-y-2")).toMatchObject({
+      kind: "space",
+      property: "space-block",
+      support: "unsupported",
+      fallback: null,
+    });
+    expect(parseSpacingUtility("space-x-reverse")).toMatchObject({
+      support: "unsupported",
+      value: null,
+      fallback: null,
     });
     expect(parseSpacingUtility("-space-y-px")).toMatchObject({ support: "unsupported" });
-    expect(parseSpacingUtility("space-x-reverse")).toMatchObject({
-      support: "approximated-cell-fallback",
-      value: null,
-    });
+
+    const target = createMutableStyle();
+    target.layout.gap = 9;
+    expect(() => applySpacingUtility(target, "space-x-2", resolvedDefaultTheme())).toThrow(
+      "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+    );
+    expect(target.layout.gap).toBe(9);
+  });
+
+  it("classifies divide semantics", () => {
     expect(parseSpacingUtility("divide-x")).toMatchObject({
       property: "divide-inline",
       value: { kind: "cells", value: 1 },
@@ -146,9 +163,30 @@ describe("Tailwind spacing utility family", () => {
     expect(target.layout.gap).toBe(3);
   });
 
+  it("retains exact physical padding edges without collapsing them to one scalar", () => {
+    const target = createMutableStyle();
+    for (const [utility, edge] of [
+      ["pt-1", "paddingTop"],
+      ["pr-2", "paddingRight"],
+      ["pb-3", "paddingBottom"],
+      ["pl-4", "paddingLeft"],
+    ] as const) {
+      expect(applySpacingUtility(target, utility, resolvedDefaultTheme())).toBe(true);
+      expect(target.layout[edge]).toBe(Number(utility.slice(3)));
+    }
+    expect(applySpacingUtility(target, "px-7", resolvedDefaultTheme())).toBe(true);
+    expect(target.layout.paddingLeft).toBe(7);
+    expect(target.layout.paddingRight).toBe(7);
+    expect(target.layout.paddingTop).toBe(1);
+    expect(target.layout.paddingBottom).toBe(3);
+    expect(target.layout.padding).toBe(0);
+    expect(parseSpacingUtility("ps-5")).toMatchObject({ support: "unsupported" });
+    expect(parseSpacingUtility("pe-6")).toMatchObject({ support: "unsupported" });
+  });
+
   it("rejects recognized unsupported properties with the compiler error code", () => {
     const theme = resolvedDefaultTheme();
-    for (const token of ["m-4", "px-2", "divide-solid"]) {
+    for (const token of ["m-4", "divide-solid"]) {
       let cause: unknown;
       try {
         validateSpacingUtility(token, theme);
