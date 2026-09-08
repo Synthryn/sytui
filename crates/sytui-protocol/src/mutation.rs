@@ -835,6 +835,19 @@ fn scan_text(bytes: &[u8], cursor: &mut usize, maximum: u32) -> Result<usize, Pr
     Ok(length)
 }
 
+fn scan_nonempty_text(
+    bytes: &[u8],
+    cursor: &mut usize,
+    maximum: u32,
+    kind: crate::ValueKind,
+) -> Result<usize, ProtocolError> {
+    let length = scan_text(bytes, cursor, maximum)?;
+    if length == 0 {
+        return Err(crate::ValueError::Empty { kind }.into());
+    }
+    Ok(length)
+}
+
 fn scan_property_value(
     bytes: &[u8],
     cursor: &mut usize,
@@ -930,14 +943,18 @@ fn scan_style_parameter_value(
             let kind = take(bytes, cursor, 1)?[0];
             match kind {
                 crate::STYLE_PARAMETER_SEMANTIC_COLOR_TAG_DEFAULT => 0,
-                crate::STYLE_PARAMETER_SEMANTIC_COLOR_TAG_TOKEN => {
-                    scan_text(bytes, cursor, text_limit)?
-                }
+                crate::STYLE_PARAMETER_SEMANTIC_COLOR_TAG_TOKEN => scan_nonempty_text(
+                    bytes,
+                    cursor,
+                    text_limit,
+                    crate::ValueKind::StyleParameterToken,
+                )?,
                 _ => return Err(CodecError::InvalidOperation { tag }.into()),
             }
         }
-        crate::STYLE_PARAMETER_VALUE_TAG_TEXT | crate::STYLE_PARAMETER_VALUE_TAG_ENUM => {
-            scan_text(bytes, cursor, text_limit)?
+        crate::STYLE_PARAMETER_VALUE_TAG_TEXT => scan_text(bytes, cursor, text_limit)?,
+        crate::STYLE_PARAMETER_VALUE_TAG_ENUM => {
+            scan_nonempty_text(bytes, cursor, text_limit, crate::ValueKind::Text)?
         }
         crate::STYLE_PARAMETER_VALUE_TAG_BYTES => {
             let length = read_u32(bytes, cursor)?;
@@ -1496,6 +1513,87 @@ mod tests {
         let encoded = batch.encode().expect("encode");
         assert!(encoded.contains(&MUTATION_TAG_SET_STYLE_PARAMETER));
         assert_eq!(MutationBatch::decode(&encoded).expect("decode"), batch);
+    }
+
+    #[test]
+    fn style_parameter_empty_text_vector_rejects_empty_enum_and_token() {
+        let parameter = StyleParameterId::new(1, 2, 0, 0).expect("parameter identity");
+        let empty_text = BoundedText::try_from_str("", crate::MAX_STYLE_PARAMETER_VALUE_BYTES)
+            .expect("empty text");
+        assert!(StyleParameterValue::Text(empty_text.clone()).validate().is_ok());
+        assert_eq!(
+            StyleParameterValue::Enum(empty_text.clone()).validate(),
+            Err(ProtocolError::Value(crate::ValueError::Empty { kind: crate::ValueKind::Text }))
+        );
+        assert_eq!(
+            StyleParameterValue::SemanticColor(StyleParameterSemanticColor::Token(
+                empty_text.clone()
+            ))
+            .validate(),
+            Err(ProtocolError::Value(crate::ValueError::Empty {
+                kind: crate::ValueKind::StyleParameterToken,
+            }))
+        );
+        let batch = MutationBatch::new(
+            CURRENT_PROTOCOL_REVISION,
+            vec![
+                Mutation::SetStyleParameter {
+                    parameter,
+                    value: StyleParameterValue::Text(empty_text),
+                },
+                Mutation::Commit { transaction: TransactionId::new(1).expect("transaction") },
+            ],
+        )
+        .expect("empty text batch");
+        let text_vector = batch.encode().expect("empty text bytes");
+        assert_eq!(
+            text_vector,
+            vec![
+                0x53, 0x59, 0x54, 0x4d, 0x00, 0x00, 0x04, 0x00, 0x02, 0x00, 0x11, 0x01, 0x00, 0x00,
+                0x00, 0x00, 0x00, 0x00, 0x00, 0x02, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+                0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x07, 0x00, 0x00, 0x00, 0x00, 0x07, 0x01,
+                0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+            ]
+        );
+        assert_eq!(MutationBatch::decode(&text_vector).expect("decode empty text"), batch);
+
+        let value_offset = MUTATION_HEADER_BYTES + 1 + style_parameter_id_size();
+        let mut enum_vector = text_vector.clone();
+        enum_vector[value_offset] = crate::STYLE_PARAMETER_VALUE_TAG_ENUM;
+        assert_eq!(
+            MutationBatch::decode(&enum_vector),
+            Err(ProtocolError::Value(crate::ValueError::Empty { kind: crate::ValueKind::Text }))
+        );
+        let mut cursor = 0;
+        assert_eq!(
+            scan_style_parameter_value(
+                &enum_vector[value_offset..value_offset + 5],
+                &mut cursor,
+                crate::MAX_STYLE_PARAMETER_VALUE_BYTES,
+            ),
+            Err(ProtocolError::Value(crate::ValueError::Empty { kind: crate::ValueKind::Text }))
+        );
+
+        let mut token_vector = text_vector;
+        token_vector[value_offset] = crate::STYLE_PARAMETER_VALUE_TAG_SEMANTIC_COLOR;
+        token_vector.insert(value_offset + 1, crate::STYLE_PARAMETER_SEMANTIC_COLOR_TAG_TOKEN);
+        assert_eq!(
+            MutationBatch::decode(&token_vector),
+            Err(ProtocolError::Value(crate::ValueError::Empty {
+                kind: crate::ValueKind::StyleParameterToken,
+            }))
+        );
+        let mut cursor = 0;
+        assert_eq!(
+            scan_style_parameter_value(
+                &token_vector[value_offset..value_offset + 6],
+                &mut cursor,
+                crate::MAX_STYLE_PARAMETER_VALUE_BYTES,
+            ),
+            Err(ProtocolError::Value(crate::ValueError::Empty {
+                kind: crate::ValueKind::StyleParameterToken,
+            }))
+        );
     }
 
     #[test]

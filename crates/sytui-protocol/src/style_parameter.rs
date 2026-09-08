@@ -130,6 +130,9 @@ impl StyleParameterValue {
             Self::SemanticColor(StyleParameterSemanticColor::Token(token)) if token.is_empty() => {
                 Err(ValueError::Empty { kind: ValueKind::StyleParameterToken }.into())
             }
+            Self::Enum(value) if value.is_empty() => {
+                Err(ValueError::Empty { kind: ValueKind::Text }.into())
+            }
             Self::SemanticColor(StyleParameterSemanticColor::Token(token))
                 if token.len()
                     > usize::try_from(MAX_STYLE_PARAMETER_VALUE_BYTES).unwrap_or(usize::MAX) =>

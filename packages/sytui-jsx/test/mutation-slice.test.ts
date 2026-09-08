@@ -4,8 +4,10 @@ import {
   decodeSliceMutationBatch,
   encodeSliceMutationBatch,
   SliceMutationError,
+  SLICE_MUTATION_HEADER_BYTES,
   SLICE_MUTATION_MAGIC,
   SLICE_PROTOCOL_REVISION,
+  SLICE_STYLE_PARAMETER_VALUE_TAGS,
   type SliceHandle,
   type SliceMutationBatch,
   type SlicePropertyValue,
@@ -356,6 +358,40 @@ describe("minimal mutation protocol", () => {
       ],
     };
     expect(decodeSliceMutationBatch(encodeSliceMutationBatch(batch))).toEqual(batch);
+  });
+
+  it("matches the Rust empty-text vector and rejects empty enum or token vectors", () => {
+    const parameter = { program: 1n, slotOwner: 2n, slotGeneration: 0, slotIndex: 0 };
+    const batch: SliceMutationBatch = {
+      revision: SLICE_PROTOCOL_REVISION,
+      operations: [
+        { kind: "set-style-parameter", parameter, value: { kind: "text", value: "" } },
+        { kind: "commit", transaction: 1n },
+      ],
+    };
+    const encoded = encodeSliceMutationBatch(batch);
+    expect(Array.from(encoded, (byte) => byte.toString(16).padStart(2, "0")).join("")).toBe(
+      "5359544d000004000200110100000000000000020000000000000000000000000000000700000000070100000000000000",
+    );
+    expect(decodeSliceMutationBatch(encoded)).toEqual(batch);
+
+    const valueOffset = SLICE_MUTATION_HEADER_BYTES + 1 + 8 + 8 + 4 + 4;
+    const emptyEnum = encoded.slice();
+    emptyEnum[valueOffset] = SLICE_STYLE_PARAMETER_VALUE_TAGS.enum;
+    expect(Array.from(emptyEnum, (byte) => byte.toString(16).padStart(2, "0")).join("")).toBe(
+      "5359544d000004000200110100000000000000020000000000000000000000000000000900000000070100000000000000",
+    );
+    expect(() => decodeSliceMutationBatch(emptyEnum)).toThrow(/style parameter text/u);
+
+    const emptyToken = new Uint8Array(encoded.byteLength + 1);
+    emptyToken.set(encoded.slice(0, valueOffset + 1));
+    emptyToken[valueOffset] = SLICE_STYLE_PARAMETER_VALUE_TAGS.semanticColor;
+    emptyToken[valueOffset + 1] = 1;
+    emptyToken.set(encoded.slice(valueOffset + 1), valueOffset + 2);
+    expect(Array.from(emptyToken, (byte) => byte.toString(16).padStart(2, "0")).join("")).toBe(
+      "5359544d00000400020011010000000000000002000000000000000000000000000000060100000000070100000000000000",
+    );
+    expect(() => decodeSliceMutationBatch(emptyToken)).toThrow(/style parameter text/u);
   });
 
   it("keeps enum and semantic-color text non-empty", () => {
