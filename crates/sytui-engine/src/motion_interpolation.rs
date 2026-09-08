@@ -182,7 +182,7 @@ pub enum MotionTimelinePhase {
 #[derive(Clone, Copy, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub struct MotionTimingSample {
     phase: MotionTimelinePhase,
-    iteration: u32,
+    iteration: u64,
     progress: u16,
     eased_progress: u16,
     reversed: bool,
@@ -197,8 +197,8 @@ impl MotionTimingSample {
         self.phase
     }
 
-    /// Return the zero-based iteration index.
-    pub const fn iteration(self) -> u32 {
+    /// Return the zero-based iteration index as an unsigned 64-bit value.
+    pub const fn iteration(self) -> u64 {
         self.iteration
     }
 
@@ -361,7 +361,7 @@ pub fn sample_motion_timing(
 
     let duration = u64::from(timing.duration_ms());
     if duration == 0 {
-        let iteration = iterations - 1;
+        let iteration = u64::from(iterations - 1);
         let phase = if elapsed_ms == delay {
             MotionTimelinePhase::Active
         } else {
@@ -374,7 +374,7 @@ pub fn sample_motion_timing(
     })?;
     let active_ms = elapsed_ms - delay;
     if active_ms >= total {
-        let iteration = iterations - 1;
+        let iteration = u64::from(iterations - 1);
         return Ok(MotionTimingSample {
             phase: MotionTimelinePhase::After,
             iteration,
@@ -402,8 +402,7 @@ fn sample_running_timeline(
     if duration == 0 {
         return sample_instant(timing, 0, paused, MotionTimelinePhase::Active, false);
     }
-    let iteration = u32::try_from(active_ms / duration)
-        .map_err(|_| MotionInterpolationError::arithmetic("motion iteration overflowed"))?;
+    let iteration = active_ms / duration;
     let remainder = active_ms % duration;
     let raw = u16::try_from(
         remainder
@@ -427,7 +426,7 @@ fn sample_running_timeline(
 
 fn sample_instant(
     timing: MotionTiming,
-    iteration: u32,
+    iteration: u64,
     paused: bool,
     phase: MotionTimelinePhase,
     terminal: bool,
@@ -445,7 +444,7 @@ fn sample_instant(
     })
 }
 
-fn reverses(direction: MotionDirection, iteration: u32) -> bool {
+fn reverses(direction: MotionDirection, iteration: u64) -> bool {
     match direction {
         MotionDirection::Normal => false,
         MotionDirection::Reverse => true,
@@ -454,7 +453,7 @@ fn reverses(direction: MotionDirection, iteration: u32) -> bool {
     }
 }
 
-fn direction_progress(direction: MotionDirection, iteration: u32, progress: u16) -> u16 {
+fn direction_progress(direction: MotionDirection, iteration: u64, progress: u16) -> u16 {
     if reverses(direction, iteration) { MOTION_PROGRESS_MAX - progress } else { progress }
 }
 
@@ -1310,6 +1309,25 @@ mod tests {
         let cancelled = sample_motion_timing(timing, 50, true).expect("cancelled");
         assert_eq!(cancelled.phase(), MotionTimelinePhase::Cancelled);
         assert!(!cancelled.should_apply(timing.fill()));
+    }
+
+    #[test]
+    fn infinite_alternating_motion_preserves_iteration_parity_past_u32() {
+        let timing = MotionTiming::new(1)
+            .with_repeat(MotionRepeat::Infinite)
+            .with_direction(MotionDirection::Alternate);
+        let last_u32_iteration = u64::from(u32::MAX);
+
+        let odd = sample_motion_timing(timing, last_u32_iteration, false).expect("odd iteration");
+        assert_eq!(odd.iteration(), last_u32_iteration);
+        assert!(odd.is_reversed());
+        assert_eq!(odd.progress(), MOTION_PROGRESS_MAX);
+
+        let even = sample_motion_timing(timing, last_u32_iteration + 1, false)
+            .expect("first iteration past u32");
+        assert_eq!(even.iteration(), last_u32_iteration + 1);
+        assert!(!even.is_reversed());
+        assert_eq!(even.progress(), 0);
     }
 
     #[test]
