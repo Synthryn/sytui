@@ -103,9 +103,7 @@ pub enum KittyQuiet {
     None,
     /// Suppress successful replies but retain failures.
     SuppressSuccess,
-    /// Suppress both successful and failure replies.
-    Silent,
-    /// Compatibility spelling for the fully silent q=2 mode.
+    /// Suppress both successful and failure replies for q=2.
     SuppressFailure,
 }
 
@@ -128,7 +126,7 @@ impl KittyReplyPolicy {
         match self {
             Self::Normal => KittyQuiet::None,
             Self::Query => KittyQuiet::SuppressSuccess,
-            Self::Quiet => KittyQuiet::Silent,
+            Self::Quiet => KittyQuiet::SuppressFailure,
         }
     }
 
@@ -145,11 +143,13 @@ impl KittyQuiet {
     /// Suppress successful replies while retaining terminal errors.
     pub const QUERY: Self = Self::SuppressSuccess;
     /// Suppress successful and failure replies.
-    pub const QUIET: Self = Self::Silent;
+    pub const QUIET: Self = Self::SuppressFailure;
     /// Compatibility spelling for suppressing successful replies.
     pub const SUCCESS: Self = Self::SuppressSuccess;
     /// Compatibility spelling for fully silent replies.
-    pub const FAILURE: Self = Self::Silent;
+    pub const FAILURE: Self = Self::SuppressFailure;
+    /// Clear spelling for the fully silent q=2 mode.
+    pub const SILENT: Self = Self::SuppressFailure;
 
     /// Convert a wire quiet value to its canonical suppression mode.
     #[must_use]
@@ -157,7 +157,7 @@ impl KittyQuiet {
         match value {
             0 => Some(Self::None),
             1 => Some(Self::SuppressSuccess),
-            2 => Some(Self::Silent),
+            2 => Some(Self::SuppressFailure),
             _ => None,
         }
     }
@@ -165,13 +165,13 @@ impl KittyQuiet {
     /// Return whether successful replies are suppressed.
     #[must_use]
     pub const fn suppresses_success(self) -> bool {
-        matches!(self, Self::SuppressSuccess | Self::Silent | Self::SuppressFailure)
+        matches!(self, Self::SuppressSuccess | Self::SuppressFailure)
     }
 
     /// Return whether failure replies are suppressed.
     #[must_use]
     pub const fn suppresses_failures(self) -> bool {
-        matches!(self, Self::Silent | Self::SuppressFailure)
+        matches!(self, Self::SuppressFailure)
     }
 
     /// Return the protocol integer.
@@ -180,7 +180,7 @@ impl KittyQuiet {
         match self {
             Self::None => 0,
             Self::SuppressSuccess => 1,
-            Self::Silent | Self::SuppressFailure => 2,
+            Self::SuppressFailure => 2,
         }
     }
 
@@ -1624,10 +1624,17 @@ mod tests {
         assert_eq!(command.encode(), Ok(b"\x1b_Ga=t,q=1,f=24,o=z\x1b\\".to_vec()));
         assert!(KittyReplyPolicy::Query.preserves_errors());
         assert!(!KittyReplyPolicy::Quiet.preserves_errors());
-        assert_eq!(KittyReplyPolicy::Quiet.quiet(), KittyQuiet::Silent);
-        assert_eq!(KittyQuiet::from_wire(2), Some(KittyQuiet::Silent));
-        assert!(KittyQuiet::Silent.suppresses_success());
-        assert!(KittyQuiet::Silent.suppresses_failures());
+        assert_eq!(KittyQuiet::from_wire(0), Some(KittyQuiet::None));
+        assert_eq!(KittyQuiet::from_wire(1), Some(KittyQuiet::SuppressSuccess));
+        assert!(!KittyQuiet::None.suppresses_success());
+        assert!(!KittyQuiet::None.suppresses_failures());
+        assert!(KittyQuiet::SuppressSuccess.suppresses_success());
+        assert!(!KittyQuiet::SuppressSuccess.suppresses_failures());
+        assert_eq!(KittyReplyPolicy::Quiet.quiet(), KittyQuiet::SuppressFailure);
+        assert_eq!(KittyQuiet::SILENT, KittyQuiet::SuppressFailure);
+        assert_eq!(KittyQuiet::from_wire(2), Some(KittyQuiet::SuppressFailure));
+        assert!(KittyQuiet::SuppressFailure.suppresses_success());
+        assert!(KittyQuiet::SuppressFailure.suppresses_failures());
     }
 
     #[test]
