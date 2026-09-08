@@ -3563,4 +3563,13 @@ mod tests {
             "A   "
         );
     }
+
+    #[test]
+    fn truncation_only_marks_lines_that_overshoot_cell_width() {
+        let profile = default_unicode_profile();
+        assert_eq!(truncate_text("abcd", 4, profile).expect("exact fit"), "abcd");
+        assert_eq!(truncate_text("abc", 4, profile).expect("underfilled"), "abc");
+        assert_eq!(truncate_text("A\tB", 4, profile).expect("tab overshoot"), "A...");
+        assert_eq!(truncate_text("abc界", 4, profile).expect("wide overshoot"), "a...");
+    }
 }
