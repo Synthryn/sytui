@@ -5520,6 +5520,10 @@ mod retained_hybrid_scene_tests {
         let mut frames = Vec::new();
         let mut start = 0;
         while start < bytes.len() {
+            if bytes[start..].starts_with(b"\x1b7") || bytes[start..].starts_with(b"\x1b8") {
+                start += 2;
+                continue;
+            }
             let offset = bytes[start..]
                 .windows(sytui_terminal::KITTY_APC_TERMINATOR.len())
                 .position(|window| window == sytui_terminal::KITTY_APC_TERMINATOR)
@@ -5537,6 +5541,7 @@ mod retained_hybrid_scene_tests {
             .rposition(|window| window == b"\x1b\\")
             .map_or(output.len(), |offset| offset + 2);
         let (graphics, cells) = output.split_at(split);
+        let cells = cells.strip_prefix(b"\x1b8").unwrap_or(cells);
         (apc_frames(graphics), cells)
     }
 
@@ -5563,8 +5568,8 @@ mod retained_hybrid_scene_tests {
     fn expected_initial_graphics(plan: &GraphicsFramePlan) -> Vec<Vec<u8>> {
         let mut frames = expected_transfer_chunks(plan, &[1, 2]);
         frames.extend([
-            b"\x1b[1;1H\x1b_Ga=p,i=1,p=1,x=0,y=0,w=80,h=80,c=10,r=5\x1b\\".to_vec(),
-            b"\x1b[4;3H\x1b_Ga=p,i=2,p=2,x=0,y=0,w=32,h=32,c=4,r=2,z=2\x1b\\".to_vec(),
+            b"\x1b[1;1H\x1b_Ga=p,i=1,p=1,x=0,y=0,w=80,h=80,c=10,r=5,C=1\x1b\\".to_vec(),
+            b"\x1b[4;3H\x1b_Ga=p,i=2,p=2,x=0,y=0,w=32,h=32,c=4,r=2,C=1,z=2\x1b\\".to_vec(),
         ]);
         frames
     }
@@ -5578,8 +5583,8 @@ mod retained_hybrid_scene_tests {
         ];
         frames.extend(expected_transfer_chunks(plan, &[3, 4]));
         frames.extend([
-            b"\x1b[1;1H\x1b_Ga=p,i=3,p=3,x=0,y=0,w=80,h=80,c=10,r=5\x1b\\".to_vec(),
-            b"\x1b[4;4H\x1b_Ga=p,i=4,p=4,x=0,y=0,w=24,h=32,c=3,r=2,z=2\x1b\\".to_vec(),
+            b"\x1b[1;1H\x1b_Ga=p,i=3,p=3,x=0,y=0,w=80,h=80,c=10,r=5,C=1\x1b\\".to_vec(),
+            b"\x1b[4;4H\x1b_Ga=p,i=4,p=4,x=0,y=0,w=24,h=32,c=3,r=2,C=1,z=2\x1b\\".to_vec(),
         ]);
         frames
     }
@@ -5779,8 +5784,8 @@ mod retained_hybrid_scene_tests {
         ];
         expected_dismissed.extend(expected_transfer_chunks(&dismissed_plan, &[5, 6]));
         expected_dismissed.extend([
-            b"\x1b[1;1H\x1b_Ga=p,i=5,p=5,x=0,y=0,w=80,h=48,c=10,r=3\x1b\\".to_vec(),
-            b"\x1b[4;1H\x1b_Ga=p,i=6,p=6,x=0,y=0,w=80,h=32,c=10,r=2\x1b\\".to_vec(),
+            b"\x1b[1;1H\x1b_Ga=p,i=5,p=5,x=0,y=0,w=80,h=48,c=10,r=3,C=1\x1b\\".to_vec(),
+            b"\x1b[4;1H\x1b_Ga=p,i=6,p=6,x=0,y=0,w=80,h=32,c=10,r=2,C=1\x1b\\".to_vec(),
         ]);
         assert_eq!(dismissed_graphics, expected_dismissed);
         assert_eq!(pointer_target(&session, 1, 1), "4");
@@ -5812,8 +5817,8 @@ mod retained_hybrid_scene_tests {
         ];
         expected_reflow.extend(expected_transfer_chunks(&reflow_plan, &[1, 2]));
         expected_reflow.extend([
-            b"\x1b[1;1H\x1b_Ga=p,i=1,p=1,x=0,y=0,w=80,h=80,c=10,r=5\x1b\\".to_vec(),
-            b"\x1b[4;3H\x1b_Ga=p,i=2,p=2,x=0,y=0,w=32,h=32,c=4,r=2,z=2\x1b\\".to_vec(),
+            b"\x1b[1;1H\x1b_Ga=p,i=1,p=1,x=0,y=0,w=80,h=80,c=10,r=5,C=1\x1b\\".to_vec(),
+            b"\x1b[4;3H\x1b_Ga=p,i=2,p=2,x=0,y=0,w=32,h=32,c=4,r=2,C=1,z=2\x1b\\".to_vec(),
         ]);
         assert_eq!(reflow_graphics, expected_reflow);
 
