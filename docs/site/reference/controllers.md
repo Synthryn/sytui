@@ -6,15 +6,15 @@ advanced integration needs a controller without owning a terminal.
 
 ## Quick scan
 
-| Area | Examples | Boundary |
-| --- | --- | --- |
-| Selection and navigation | `SelectionController`, `TabsController`, `ListController`, `MenuController`, `TableController` | Immutable snapshots and semantic command IDs |
-| Forms and documents | `TextInputController`, `DocumentEditorController`, `DocumentSource` | Caller owns the controller lifetime and persistence |
-| Overlays and prompts | `DialogController`, question and approval queues | Headless state; `sytui/ui` supplies the view |
-| Streaming and transcripts | Agent stream, transcript, and structured-tool state | Bounded retained snapshots |
-| Processes | `ProcessSession` | Injected process boundary; no shell or command selection |
-| Clipboard | `ClipboardCapability` and clipboard helpers | Injected host adapter; explicit policy, gesture, deadline, and route |
-| Large lists | `VirtualizationController` | Bounded materialized windows, not a database or cache |
+| Area                      | Examples                                                                                       | Boundary                                                             |
+| ------------------------- | ---------------------------------------------------------------------------------------------- | -------------------------------------------------------------------- |
+| Selection and navigation  | `SelectionController`, `TabsController`, `ListController`, `MenuController`, `TableController` | Immutable snapshots and semantic command IDs                         |
+| Forms and documents       | `TextInputController`, `DocumentEditorController`, `DocumentSource`                            | Caller owns the controller lifetime and persistence                  |
+| Overlays and prompts      | `DialogController`, question and approval queues                                               | Headless state; `sytui/ui` supplies the view                         |
+| Streaming and transcripts | Agent stream, transcript, and structured-tool state                                            | Bounded retained snapshots                                           |
+| Processes                 | `ProcessSession`                                                                               | Injected process boundary; no shell or command selection             |
+| Clipboard                 | `ClipboardCapability` and clipboard helpers                                                    | Injected host adapter; explicit policy, gesture, deadline, and route |
+| Large lists               | `VirtualizationController`                                                                     | Bounded materialized windows, not a database or cache                |
 
 The package is **Supported (incubation)** for controlled private consumers. It
 is headless: controllers do not read terminal handles or render cells.

@@ -568,15 +568,12 @@ describe("SyTUI app-local custom surfaces", () => {
 
   it("bounds style attributes before reading or validating their entries", () => {
     let attributeReads = 0;
-    const attributes = new Proxy(
-      ["bold", "dim", "inverse", "italic", "underline", "bold"],
-      {
-        getOwnPropertyDescriptor(target, property) {
-          attributeReads += 1;
-          return Reflect.getOwnPropertyDescriptor(target, property);
-        },
+    const attributes = new Proxy(["bold", "dim", "inverse", "italic", "underline", "bold"], {
+      getOwnPropertyDescriptor(target, property) {
+        attributeReads += 1;
+        return Reflect.getOwnPropertyDescriptor(target, property);
       },
-    );
+    });
     const surface = requireSurface(
       createCustomSurface({
         alt: "style attributes",

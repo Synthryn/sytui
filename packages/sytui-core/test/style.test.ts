@@ -209,10 +209,16 @@ describe("SyTUI StyleIR and utility compiler", () => {
   it("keeps exact axis padding identical across cell and rich profiles", () => {
     const input = { utilities: "p-1 px-2 pt-4", environment: { colorScheme: "dark" as const } };
     const cell = requireCompilation(
-      compileStyle({ ...input, capabilities: { colorDepth: "ansi256", mouse: false, reducedMotion: false } }),
+      compileStyle({
+        ...input,
+        capabilities: { colorDepth: "ansi256", mouse: false, reducedMotion: false },
+      }),
     );
     const rich = requireCompilation(
-      compileStyle({ ...input, capabilities: { colorDepth: "truecolor", mouse: true, reducedMotion: false } }),
+      compileStyle({
+        ...input,
+        capabilities: { colorDepth: "truecolor", mouse: true, reducedMotion: false },
+      }),
     );
     expect(rich.ir.layout).toMatchObject({
       padding: 1,

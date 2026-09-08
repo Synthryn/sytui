@@ -7,13 +7,13 @@ lifecycle or bytes are the risk.
 
 ## Pick the smallest useful check
 
-| Risk | Check | Evidence |
-| --- | --- | --- |
-| Component semantics and actions | `testRender` or `renderComponent` with semantic queries and `renderer.user` | Screen, accessibility, frame, and interaction assertions |
-| Native lifecycle and frames | `createNativeTestHarness` | Virtual clock, injected terminal input, canonical JSON, and digest |
-| Replay and diagnostics | `loadScenario`, `replayScenario`, minimization, and diagnostic helpers | Bounded, redacted artifacts with an explicit contract revision |
-| Physical terminal behavior | A real PTY or host smoke check | Route, mode restoration, and physical output evidence |
-| Performance | `runTierABenchmarks` | Diagnostic trend only; not a release claim |
+| Risk                            | Check                                                                       | Evidence                                                           |
+| ------------------------------- | --------------------------------------------------------------------------- | ------------------------------------------------------------------ |
+| Component semantics and actions | `testRender` or `renderComponent` with semantic queries and `renderer.user` | Screen, accessibility, frame, and interaction assertions           |
+| Native lifecycle and frames     | `createNativeTestHarness`                                                   | Virtual clock, injected terminal input, canonical JSON, and digest |
+| Replay and diagnostics          | `loadScenario`, `replayScenario`, minimization, and diagnostic helpers      | Bounded, redacted artifacts with an explicit contract revision     |
+| Physical terminal behavior      | A real PTY or host smoke check                                              | Route, mode restoration, and physical output evidence              |
+| Performance                     | `runTierABenchmarks`                                                        | Diagnostic trend only; not a release claim                         |
 
 ## Test hygiene
 

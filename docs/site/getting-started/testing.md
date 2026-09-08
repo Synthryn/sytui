@@ -9,7 +9,11 @@ import { Button } from "sytui/ui";
 export async function testRunAction(): Promise<void> {
   let runs = 0;
   const renderer = renderComponent(
-    () => <Button commandId="build.run" label="run build">run build</Button>,
+    () => (
+      <Button commandId="build.run" label="run build">
+        run build
+      </Button>
+    ),
     {
       actions: {
         "build.run": (): void => {
