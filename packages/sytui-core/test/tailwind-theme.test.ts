@@ -64,6 +64,37 @@ describe("Tailwind v4 theme and custom utility boundary", () => {
     expect(theme.breakpoints).toEqual({ tablet: 800 });
   });
 
+  it("accepts a breakpoint reset without requiring a preceding value", () => {
+    const theme = requireTheme("@theme { --breakpoint-*: initial; }");
+    expect(theme.breakpoints).toEqual({});
+  });
+
+  it("rejects breakpoint resets with values", () => {
+    expect(parseTailwindTheme("@theme { --breakpoint-*: 40rem; }")).toMatchObject({
+      ok: false,
+      error: { code: "SYTUI_STYLE_INVALID_VALUE" },
+    });
+  });
+
+  it.each(["-1px", "1.5px", "1e309px", "9007199254740992px", "32769px"])(
+    "rejects unusable breakpoint %s with a stable error",
+    (value) => {
+      expect(parseTailwindTheme(`@theme { --breakpoint-bad: ${value}; }`)).toMatchObject({
+        ok: false,
+        error: { code: "SYTUI_STYLE_INVALID_VALUE" },
+      });
+    },
+  );
+
+  it("keeps explicit __proto__ theme keys as own namespace entries", () => {
+    const theme = requireTheme("@theme { --color-__proto__: #0af; }");
+    const color = theme.namespace("color");
+    expect(Object.getPrototypeOf(theme.namespaces)).toBeNull();
+    expect(Object.getPrototypeOf(color)).toBeNull();
+    expect(Object.hasOwn(color, "__proto__")).toBe(true);
+    expect(theme.resolve("color", "__proto__")).toBe("#0af");
+  });
+
   it("accepts statement and block custom-variant forms without selector rewriting", () => {
     const theme = requireTheme(`
       @custom-variant tone (&:where([data-tone="midnight"] *));

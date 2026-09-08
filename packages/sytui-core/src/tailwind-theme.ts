@@ -32,6 +32,7 @@ const MAX_THEME_UTILITY_NAME = 256;
 const MAX_THEME_SOURCE_BYTES = 65_536;
 const MAX_THEME_TOKENS = 16_384;
 const MAX_THEME_ROOT_FONT_SIZE = 4_096;
+const MAX_RUNTIME_BREAKPOINT = 32_768;
 const THEME_VARIABLE = /^--([A-Za-z0-9][A-Za-z0-9_-]*?)(?:-(.*))?$/u;
 const UTILITY_NAME = /^(?:[A-Za-z0-9@_.\u002f-])+(?:-\*)?$/u;
 const PLUGIN_ID = /^(?:[A-Za-z0-9@_.\u002f-]){1,256}$/u;
@@ -224,7 +225,7 @@ function applyThemeBlock(
     }
     const split = themeVariable(declaration.property);
     if (split.key === "*") {
-      if (value !== "initial") invalid("initial for a @theme namespace reset", value);
+      if (value !== "initial") invalid("initial for a namespace reset", value);
       for (const name of variables.keys()) {
         if (name === split.namespace || name.startsWith(`${split.namespace}-`))
           variables.delete(name);
@@ -472,7 +473,7 @@ function parseThemeDeclarations(source: string, label: string): readonly CssType
 }
 
 function normalizeThemeWildcardProperties(source: string): string {
-  return source.replace(/(^|[;{]\s*)(--[A-Za-z0-9_-]+)-\*/gu, "$1$2-__sytui_wildcard");
+  return source.replace(/(^\s*|[;{]\s*)(--[A-Za-z0-9_-]+)-\*/gu, "$1$2-__sytui_wildcard");
 }
 
 function stripNestedThemeRules(source: string): string {
@@ -601,21 +602,22 @@ function buildTheme(
   ) {
     invalid("a positive bounded root font size", String(rootFontSize));
   }
-  const values: Record<string, string> = {};
-  const namespaces: Record<string, Record<string, string>> = {};
+  const values = nullRecord<string>();
+  const namespaces = nullRecord<Record<string, string>>();
   for (const variable of variables.values()) {
     values[variable.name] = variable.value;
-    (namespaces[variable.namespace] ??= {})[variable.key] = variable.value;
+    (namespaces[variable.namespace] ??= nullRecord<string>())[variable.key] = variable.value;
   }
-  const frozenNamespaces = Object.fromEntries(
-    Object.entries(namespaces).map(([name, entries]) => [name, freeze({ ...entries })]),
-  ) as Record<string, Readonly<Record<string, string>>>;
-  const breakpoints: Record<string, number> = {};
+  const frozenNamespaces = nullRecord<Readonly<Record<string, string>>>();
+  for (const [name, entries] of Object.entries(namespaces)) {
+    frozenNamespaces[name] = freeze(entries);
+  }
+  const breakpoints = nullRecord<number>();
   for (const [name, value] of Object.entries(frozenNamespaces["--breakpoint"] ?? {})) {
     breakpoints[name] = breakpointPixels(value, rootFontSize);
   }
-  const frozenValues = freeze({ ...values });
-  const frozenBreakpoints = freeze({ ...breakpoints });
+  const frozenValues = freeze(values);
+  const frozenBreakpoints = freeze(breakpoints);
   const frozenVariables = freeze(
     [...variables.values()].toSorted((left, right) => left.sourceOrder - right.sourceOrder),
   );
@@ -624,14 +626,25 @@ function buildTheme(
   const frozenVariants = freeze([...variants]);
   const resolve = (namespace: string, key: string | null = null): string | null => {
     const normalized = namespace.startsWith("--") ? namespace : `--${namespace}`;
-    if (key === null || key === "") return frozenValues[normalized] ?? null;
-    return frozenNamespaces[normalized]?.[key] ?? frozenValues[`${normalized}-${key}`] ?? null;
+    if (key === null || key === "") {
+      return Object.hasOwn(frozenValues, normalized) ? (frozenValues[normalized] ?? null) : null;
+    }
+    const namespaceValues = frozenNamespaces[normalized];
+    if (namespaceValues !== undefined && Object.hasOwn(namespaceValues, key)) {
+      return namespaceValues[key] ?? null;
+    }
+    const variableName = `${normalized}-${key}`;
+    return Object.hasOwn(frozenValues, variableName) ? (frozenValues[variableName] ?? null) : null;
   };
   return freeze({
     breakpoints: frozenBreakpoints,
     declarations: freeze([...declarations]),
-    namespace: (name: string) =>
-      frozenNamespaces[name.startsWith("--") ? name : `--${name}`] ?? freeze({}),
+    namespace: (name: string) => {
+      const normalized = name.startsWith("--") ? name : `--${name}`;
+      return Object.hasOwn(frozenNamespaces, normalized)
+        ? frozenNamespaces[normalized]
+        : freeze(nullRecord<string>());
+    },
     namespaces: freeze(frozenNamespaces),
     plugins: frozenPlugins,
     rawSource: source,
@@ -657,12 +670,22 @@ function themeVariable(name: string): { readonly namespace: string; readonly key
 function breakpointPixels(value: string, rootFontSize: number): number {
   const parsed = parseCssValue(value);
   if (!parsed.ok) invalid("a CSS breakpoint length", value);
-  if (parsed.value.kind === "number") return parsed.value.value;
-  if (parsed.value.kind !== "length") invalid("a px, rem, em, or numeric breakpoint", value);
-  if (parsed.value.unit === "px") return parsed.value.value;
-  if (parsed.value.unit === "rem" || parsed.value.unit === "em")
-    return parsed.value.value * rootFontSize;
-  invalid("a px, rem, em, or numeric breakpoint", value);
+  let pixels: number;
+  if (parsed.value.kind === "number") {
+    pixels = parsed.value.value;
+  } else {
+    if (parsed.value.kind !== "length") invalid("a px, rem, em, or numeric breakpoint", value);
+    if (parsed.value.unit === "px") pixels = parsed.value.value;
+    else if (parsed.value.unit === "rem" || parsed.value.unit === "em") {
+      pixels = parsed.value.value * rootFontSize;
+    } else {
+      invalid("a px, rem, em, or numeric breakpoint", value);
+    }
+  }
+  if (!Number.isSafeInteger(pixels) || pixels < 0 || pixels > MAX_RUNTIME_BREAKPOINT) {
+    invalid("a non-negative safe integer breakpoint within the runtime range", value);
+  }
+  return pixels;
 }
 function flattenConfigTheme(
   value: Readonly<Record<string, unknown>>,
@@ -746,6 +769,12 @@ function isTrivia(token: CssToken | undefined): boolean {
 
 function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
   return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+
+function nullRecord<T>(): Record<string, T> {
+  const record: Record<string, T> = {};
+  Object.setPrototypeOf(record, null);
+  return record;
 }
 
 function invalid(expected: string, received: string): never {
