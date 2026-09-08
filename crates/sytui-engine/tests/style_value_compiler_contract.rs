@@ -39,6 +39,99 @@ fn variant_sample(pattern: &str) -> String {
         .replace("<value>", "open")
 }
 
+// Generated from `spec/tailwind-terminal-mapping.json` unsupported variants.
+const MAPPED_UNSUPPORTED_CANONICAL_VARIANTS: &[&str] = &[
+    "@",
+    "@container-size",
+    "@max",
+    "@min",
+    "*",
+    "**",
+    "after",
+    "any-pointer-coarse",
+    "any-pointer-fine",
+    "any-pointer-none",
+    "aria",
+    "aria-busy",
+    "aria-checked",
+    "aria-disabled",
+    "aria-expanded",
+    "aria-hidden",
+    "aria-pressed",
+    "aria-readonly",
+    "aria-required",
+    "aria-selected",
+    "autofill",
+    "backdrop",
+    "before",
+    "contrast-less",
+    "contrast-more",
+    "dark",
+    "data",
+    "default",
+    "details-content",
+    "empty",
+    "enabled",
+    "even",
+    "file",
+    "first",
+    "first-letter",
+    "first-line",
+    "first-of-type",
+    "forced-colors",
+    "group",
+    "has",
+    "in",
+    "in-range",
+    "indeterminate",
+    "inert",
+    "invalid",
+    "inverted-colors",
+    "landscape",
+    "last",
+    "last-of-type",
+    "ltr",
+    "marker",
+    "max",
+    "min",
+    "noscript",
+    "not",
+    "nth",
+    "nth-last",
+    "nth-last-of-type",
+    "nth-of-type",
+    "odd",
+    "only",
+    "only-of-type",
+    "open",
+    "optional",
+    "orientation",
+    "out-of-range",
+    "peer",
+    "placeholder",
+    "placeholder-shown",
+    "pointer-coarse",
+    "pointer-fine",
+    "pointer-none",
+    "portrait",
+    "prefers-color-scheme",
+    "prefers-contrast",
+    "prefers-reduced-motion",
+    "print",
+    "read-only",
+    "required",
+    "rtl",
+    "scripting",
+    "selection",
+    "starting",
+    "supports",
+    "target",
+    "user-invalid",
+    "user-valid",
+    "valid",
+    "visited",
+];
+
 #[test]
 fn static_namespaces_compile_to_catalog_typed_values() {
     let direction = compile_style_utility(catalog(), &token("row")).expect("direction");
@@ -173,8 +266,27 @@ fn mapped_unsupported_variants_use_the_stable_property_diagnostic() {
 }
 
 #[test]
+fn final_mapping_unsupported_variants_use_the_stable_property_diagnostic() {
+    for name in MAPPED_UNSUPPORTED_CANONICAL_VARIANTS {
+        let source = format!("{name}:bg-red");
+        let error = compile_style_utility(catalog(), &token(&source))
+            .expect_err("mapped unsupported variant unexpectedly compiled");
+        assert_eq!(error.kind(), StyleValueCompileErrorKind::UnsupportedProperty, "{source}");
+        assert_eq!(error.code(), "SYTUI_STYLE_UNSUPPORTED_PROPERTY", "{source}");
+    }
+}
+
+#[test]
 fn noncanonical_variant_syntax_remains_invalid() {
-    for source in ["1:bg-red", "11:bg-red", "@container:bg-red", "unknown:bg-red"] {
+    for source in [
+        "1:bg-red",
+        "11:bg-red",
+        "@container:bg-red",
+        "unknown:bg-red",
+        "first-letter-extra:bg-red",
+        "not-extra:bg-red",
+        "placeholder-red:bg-red",
+    ] {
         let error = compile_style_utility(catalog(), &token(source))
             .expect_err("noncanonical variant must remain invalid");
         assert_eq!(error.kind(), StyleValueCompileErrorKind::InvalidVariant, "{source}");
@@ -253,13 +365,9 @@ fn context_only_and_unsupported_properties_fail_closed() {
 
 #[test]
 fn unsupported_visibility_and_display_fail_before_variant_evaluation() {
-    for source in [
-        "md:block",
-        "md:visible",
-        "md:absolute",
-        "md:[display:grid]",
-        "md:[visibility:hidden]",
-    ] {
+    for source in
+        ["md:block", "md:visible", "md:absolute", "md:[display:grid]", "md:[visibility:hidden]"]
+    {
         let error = compile_style_utility(catalog(), &token(source)).expect_err("unsupported");
         assert_eq!(error.kind(), StyleValueCompileErrorKind::UnsupportedProperty, "{source}");
     }
@@ -271,12 +379,8 @@ fn unsupported_visibility_and_display_fail_before_variant_evaluation() {
 
 #[test]
 fn invalid_prefixes_win_before_unsupported_layout_bodies() {
-    for source in [
-        "unknown:block",
-        "unknown:visible",
-        "unknown:absolute",
-        "unknown:[display:grid]",
-    ] {
+    for source in ["unknown:block", "unknown:visible", "unknown:absolute", "unknown:[display:grid]"]
+    {
         let error = compile_style_utility(catalog(), &token(source)).expect_err("invalid prefix");
         assert_eq!(error.kind(), StyleValueCompileErrorKind::InvalidVariant, "{source}");
     }

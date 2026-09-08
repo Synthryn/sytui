@@ -30,8 +30,13 @@ const UNSUPPORTED_CANONICAL_VARIANT_NAMES = CANONICAL_VARIANT_NAMES.filter(
   (name) => name !== "@" && !isImplementedCanonicalVariant(name),
 );
 const MAPPED_UNSUPPORTED_CANONICAL_VARIANT_NAMES = mapping.variants
-  .filter((entry) => entry.name !== "" && entry.supported === false)
+  .filter((entry) => entry.name !== "" && !entry.supported)
   .map((entry) => entry.name);
+const MALFORMED_INVENTORY_VARIANT_SPELLINGS = mapping.entries.flatMap((entry) =>
+  entry.tokens
+    .filter((token) => token.endsWith(":") || token.includes("::"))
+    .map((token) => token.replace(/^\./u, "")),
+);
 
 function isImplementedCanonicalVariant(name: string): boolean {
   if (IMPLEMENTED_STATE_VARIANTS.has(name)) return true;
@@ -377,6 +382,16 @@ describe("Tailwind-style variant composition", () => {
 
   it.each(["1:bg-accent", "11:bg-accent", "supports-[display:grid:bg-accent"])(
     "keeps malformed noncanonical variant syntax invalid: %s",
+    (utilities) => {
+      expect(compileStyle({ utilities })).toMatchObject({
+        ok: false,
+        error: { code: "SYTUI_STYLE_INVALID_VARIANT" },
+      });
+    },
+  );
+
+  it.each(MALFORMED_INVENTORY_VARIANT_SPELLINGS)(
+    "keeps malformed inventory variant spelling invalid: %s",
     (utilities) => {
       expect(compileStyle({ utilities })).toMatchObject({
         ok: false,
