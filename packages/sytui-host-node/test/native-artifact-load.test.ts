@@ -413,9 +413,10 @@ describe("native artifact snapshot loading", () => {
             artifactLoad.loadVerifiedNativeArtifact("recovery-seed", new Uint8Array([1]), { platform: "win32" });
             const root = dirname(dirname(loadedPaths[0]));
             try {
+              const deadPid = 2147483647;
               for (let index = 0; index < 63; index += 1) {
                 const token = index.toString(16).padStart(32, "0");
-                mkdirSync(join(root, process.pid + "-" + token + "-" + String(index).padStart(6, "0")));
+                mkdirSync(join(root, deadPid + "-" + token + "-" + String(index).padStart(6, "0")));
                 mkdirSync(join(root, ".reclaim-" + token));
               }
               assert.equal(readdirSync(root).length, 127);
