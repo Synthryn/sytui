@@ -143,8 +143,7 @@ pub use graphics_eviction::{
     GraphicsEvictionError, GraphicsEvictionErrorKind, GraphicsEvictionManager,
     GraphicsEvictionPolicy, GraphicsEvictionResult, GraphicsEvictionStats,
     GraphicsResidencyResource, GraphicsResourceContentHash, GraphicsResourceReclaim,
-    GraphicsTerminalPlacementDeletion, MAX_GRAPHICS_CLEANUP_GENERATION,
-    MAX_GRAPHICS_EVICTION_GRACE_FRAMES,
+    GraphicsTerminalPlacementDeletion, MAX_GRAPHICS_EVICTION_GRACE_FRAMES,
 };
 pub use graphics_frame::{
     GraphicsFrameCrop, GraphicsFramePlacement, GraphicsFramePlan, GraphicsFramePlanError,

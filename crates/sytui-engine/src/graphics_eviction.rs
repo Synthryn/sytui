@@ -21,31 +21,25 @@ pub const DEFAULT_GRAPHICS_EVICTION_GRACE_FRAMES: u64 = 2;
 pub const MAX_GRAPHICS_EVICTION_GRACE_FRAMES: u64 = 1_024;
 /// Number of bytes in the canonical graphics-resource content digest.
 pub const GRAPHICS_RESOURCE_DIGEST_BYTES: usize = 32;
-/// Maximum cleanup transactions minted by one manager generation namespace.
-pub const MAX_GRAPHICS_CLEANUP_GENERATION: u64 = 1_000_000;
 
 /// Checked token for one prepared cleanup transaction.
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub struct GraphicsCleanupToken(NonZeroU64);
 
 impl GraphicsCleanupToken {
-    /// Construct a token in the bounded cleanup-generation namespace.
+    /// Construct a non-zero token generation.
     ///
     /// # Errors
     ///
-    /// Returns an error for zero or overlarge generations.
+    /// Returns an error for zero.
     pub const fn new(generation: u64) -> Result<Self, GraphicsEvictionError> {
-        if generation == 0 || generation > MAX_GRAPHICS_CLEANUP_GENERATION {
-            return Err(GraphicsEvictionError::InvalidCleanupToken { generation });
-        }
-        // The range check above proves this conversion succeeds.
         match NonZeroU64::new(generation) {
             Some(generation) => Ok(Self(generation)),
             None => Err(GraphicsEvictionError::InvalidCleanupToken { generation: 0 }),
         }
     }
 
-    /// Return the bounded transaction generation.
+    /// Return the transaction generation.
     #[must_use]
     pub const fn generation(self) -> u64 {
         self.0.get()
@@ -138,7 +132,7 @@ pub enum GraphicsEvictionErrorKind {
     StaleCleanup,
     /// An acknowledgement does not name a prepared intent.
     UnknownIntent,
-    /// A cleanup token is zero or outside its bounded namespace.
+    /// A cleanup token is zero.
     InvalidCleanupToken,
     /// A cleanup acknowledgement uses an old or different token.
     StaleCleanupToken,
@@ -181,7 +175,7 @@ pub enum GraphicsEvictionError {
     StaleCleanup,
     /// An acknowledgement does not name a prepared intent.
     UnknownIntent,
-    /// A cleanup token is zero or outside its bounded namespace.
+    /// A cleanup token is zero.
     InvalidCleanupToken { generation: u64 },
     /// A cleanup acknowledgement uses an old or different token.
     StaleCleanupToken {
@@ -738,7 +732,7 @@ impl GraphicsEvictionManager {
         let base_state = self.state_fingerprint();
         let mut candidate = self.clone_without_pending();
         let result = candidate.apply_plan(epoch, plan, token)?;
-        self.advance_cleanup_token(token)?;
+        self.advance_cleanup_token(token);
         candidate.next_cleanup_generation = self.next_cleanup_generation;
         self.pending = Some(Box::new(PendingEviction {
             base_state,
@@ -899,7 +893,7 @@ impl GraphicsEvictionManager {
         let mut result = GraphicsEvictionResult::new(token, self.epoch);
         candidate.enforce_budget(&mut result)?;
         result.resource_reclaims.sort_by_key(|reclaim| reclaim.resource);
-        self.advance_cleanup_token(token)?;
+        self.advance_cleanup_token(token);
         candidate.next_cleanup_generation = self.next_cleanup_generation;
         self.pending = Some(Box::new(PendingEviction {
             base_state,
@@ -974,7 +968,7 @@ impl GraphicsEvictionManager {
                 bytes: entry.bytes,
             });
         }
-        self.advance_cleanup_token(token)?;
+        self.advance_cleanup_token(token);
         candidate.next_cleanup_generation = self.next_cleanup_generation;
         self.pending = Some(Box::new(PendingEviction {
             base_state,
@@ -1000,23 +994,14 @@ impl GraphicsEvictionManager {
     }
 
     fn next_cleanup_token(&self) -> Result<GraphicsCleanupToken, GraphicsEvictionError> {
-        if self.next_cleanup_generation == 0
-            || self.next_cleanup_generation > MAX_GRAPHICS_CLEANUP_GENERATION
-        {
+        if self.next_cleanup_generation == 0 {
             return Err(GraphicsEvictionError::CleanupGenerationExhausted);
         }
         GraphicsCleanupToken::new(self.next_cleanup_generation)
     }
 
-    fn advance_cleanup_token(
-        &mut self,
-        token: GraphicsCleanupToken,
-    ) -> Result<(), GraphicsEvictionError> {
-        self.next_cleanup_generation = token
-            .generation()
-            .checked_add(1)
-            .ok_or(GraphicsEvictionError::CleanupGenerationExhausted)?;
-        Ok(())
+    fn advance_cleanup_token(&mut self, token: GraphicsCleanupToken) {
+        self.next_cleanup_generation = token.generation().checked_add(1).unwrap_or(0);
     }
 
     fn state_fingerprint(&self) -> u64 {
@@ -1815,18 +1800,92 @@ mod tests {
     }
 
     #[test]
-    fn cleanup_generation_is_bounded_and_checked() {
+    fn cleanup_generation_rejects_zero_and_exhausts_after_u64_max() {
         let image = resource(1, 1);
         let budget = GraphicsBudget::with_bounds(8, 64, 4, 4, 16, 1, 8, 1, 1).expect("budget");
         let mut manager = GraphicsEvictionManager::new(budget).expect("manager");
-        manager.next_cleanup_generation = MAX_GRAPHICS_CLEANUP_GENERATION + 1;
+        manager.next_cleanup_generation = 0;
         let error = manager
             .prepare_reconcile(&plan(std::slice::from_ref(&image), &[]))
             .expect_err("generation");
         assert_eq!(error.kind(), GraphicsEvictionErrorKind::CleanupGenerationExhausted);
         assert_eq!(manager.epoch, 0);
         assert!(GraphicsCleanupToken::new(0).is_err());
-        assert!(GraphicsCleanupToken::new(MAX_GRAPHICS_CLEANUP_GENERATION + 1).is_err());
+        assert!(GraphicsCleanupToken::new(u64::MAX).is_ok());
+
+        manager.next_cleanup_generation = u64::MAX;
+        let result = manager
+            .prepare_reconcile(&plan(std::slice::from_ref(&image), &[]))
+            .expect("maximum generation");
+        assert_eq!(result.token().generation(), u64::MAX);
+        manager.commit_reconcile().expect("maximum generation commit");
+        let error = manager
+            .prepare_reconcile(&plan(std::slice::from_ref(&image), &[]))
+            .expect_err("exhausted generation");
+        assert_eq!(error.kind(), GraphicsEvictionErrorKind::CleanupGenerationExhausted);
+    }
+
+    #[test]
+    fn cleanup_generation_survives_old_limit_and_rejects_stale_tokens() {
+        let image = resource(1, 1);
+        let budget = GraphicsBudget::with_bounds(8, 64, 4, 4, 16, 1, 8, 1, 1).expect("budget");
+        let mut manager = GraphicsEvictionManager::with_policy(
+            budget,
+            GraphicsEvictionPolicy::new(0).expect("policy"),
+        )
+        .expect("manager");
+        manager.next_cleanup_generation = 1_000_001;
+
+        let initial = manager
+            .prepare_reconcile(&plan(std::slice::from_ref(&image), &[visible(7, image.resource())]))
+            .expect("post-limit reconcile");
+        assert_eq!(initial.token().generation(), 1_000_001);
+        manager.commit_reconcile().expect("initial commit");
+
+        let hidden = manager
+            .prepare_reconcile(&plan(std::slice::from_ref(&image), &[]))
+            .expect("second reconcile");
+        assert_eq!(hidden.token().generation(), 1_000_002);
+        assert_eq!(
+            manager
+                .acknowledge_terminal_deletion(initial.token(), 7)
+                .expect_err("stale acknowledgement"),
+            GraphicsEvictionError::StaleCleanupToken {
+                expected: Some(hidden.token()),
+                actual: initial.token(),
+            }
+        );
+        manager.acknowledge_terminal_deletion(hidden.token(), 7).expect("deletion");
+        for reclaim in hidden.resource_reclaims() {
+            manager
+                .acknowledge_resource_reclaim(hidden.token(), reclaim.resource())
+                .expect("reclaim");
+        }
+        manager.commit_reconcile().expect("hidden commit");
+
+        let pressure = manager.prepare_eviction().expect("post-limit eviction");
+        assert_eq!(pressure.token().generation(), 1_000_003);
+        manager.commit_reconcile().expect("pressure commit");
+
+        let mut surface_manager = GraphicsEvictionManager::new(budget).expect("manager");
+        surface_manager.next_cleanup_generation = 1_000_001;
+        let initial = reconcile(
+            &mut surface_manager,
+            &plan(std::slice::from_ref(&image), &[visible(7, image.resource())]),
+        )
+        .expect("surface setup");
+        assert_eq!(initial.token().generation(), 1_000_001);
+        let cleanup = surface_manager
+            .prepare_surface_cleanup(1, image.resource(), 7)
+            .expect("post-limit surface cleanup");
+        assert_eq!(cleanup.token().generation(), 1_000_002);
+        surface_manager
+            .acknowledge_terminal_deletion(cleanup.token(), 7)
+            .expect("surface deletion");
+        surface_manager
+            .acknowledge_resource_reclaim(cleanup.token(), image.resource())
+            .expect("surface reclaim");
+        surface_manager.commit_reconcile().expect("surface commit");
     }
 
     #[test]
