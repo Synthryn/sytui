@@ -768,8 +768,7 @@ export function nativeSessionHandle(
   artifactIdentity?: NativeArtifactIdentity,
 ): NativeSessionHandle {
   assertNativeSessionValue(value, artifactPath);
-  const setWakeHandler = value.setWakeHandler;
-  const wakeCount = value.wakeCount;
+  const { setWakeHandler, wakeCount } = value;
   const state: NativeSessionState = { disposed: false, wakeHandler: null };
   let handle: NativeSessionHandle | undefined;
   const receiverGuard: NativeSessionReceiverGuard = (receiver: unknown): void => {
@@ -808,6 +807,7 @@ export function nativeSessionHandle(
     },
     setWakeHandler(this: unknown, handler: (() => void) | null): void {
       receiverGuard(this);
+      if (handler !== null && !isFunction(handler)) throw new TypeError("invalid wake handler");
       setWakeHandler.call(value, handler === null ? null : guardedWakeHandler);
       state.wakeHandler = handler;
     },
