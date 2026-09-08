@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
-import { readFileSync, unlinkSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { test } from "node:test";
 
 import { generate, sourceOverridesFromArgs, validate } from "./tailwind-compat.mjs";
@@ -110,11 +112,12 @@ test("a changed pinned source digest fails validation", () => {
 });
 
 function generateFromHtmlForTest(html) {
-  const source = "/tmp/sytui-tailwind-compat-test.html";
-  writeFileSync(source, html);
+  const root = mkdtempSync(join(tmpdir(), "sytui-tailwind-compat-"));
+  const source = join(root, "fixture.html");
   try {
+    writeFileSync(source, html);
     return generate({ source });
   } finally {
-    unlinkSync(source);
+    rmSync(root, { force: true, recursive: true });
   }
 }

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 
@@ -101,7 +102,8 @@ function createUtilities() {
 });
 
 test("validator rejects source, sequence, and digest drift", () => {
-  const sourcePath = join(mkdtempSync("sytui-property-order-"), "utilities.ts");
+  const root = mkdtempSync(join(tmpdir(), "sytui-property-order-"));
+  const sourcePath = join(root, "utilities.ts");
   try {
     const sourceBytes = readFileSync(new URL(`../${SOURCE.snapshotPath}`, import.meta.url));
     writeFileSync(sourcePath, sourceBytes);
@@ -126,7 +128,7 @@ test("validator rejects source, sequence, and digest drift", () => {
       /source hash differs from pinned source/u,
     );
   } finally {
-    rmSync(sourcePath, { force: true });
+    rmSync(root, { force: true, recursive: true });
   }
 });
 
