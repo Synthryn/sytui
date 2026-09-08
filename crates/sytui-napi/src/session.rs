@@ -24,9 +24,8 @@ use sytui_engine::{
     PixelDimensions, PixelGeometry, PixelGeometryEvidence, PixelGeometryGeneration,
     PixelGeometryWitness, PointerEvents, ScrollOffset, StyleCacheContext, StyleCapabilityEvidence,
     StyleCapabilityTier, StyleColorDepth, StyleEnvironment, StyleEnvironmentGenerations,
-    StyleLocalStateKey, StyleMotionEvidence, StyleMotionPreference, StyleRouteEvidence,
-    StyleRouteKind, UnicodeProfile, VisualLayer, default_unicode_profile, render_custom_surface,
-    unicode_profile,
+    StyleMotionEvidence, StyleMotionPreference, StyleRouteEvidence, StyleRouteKind, UnicodeProfile,
+    VisualLayer, default_unicode_profile, render_custom_surface, unicode_profile,
 };
 use sytui_protocol::{
     CURRENT_PROTOCOL_REVISION, EventBatch, HostHandle, Limits, MAX_BATCH_BYTES,
@@ -4555,24 +4554,6 @@ fn style_cache_context(terminal: &NativeTerminal, pending: &PendingCommit) -> St
     let mut style_context = StyleCacheContext::new()
         .with_environment(environment)
         .with_viewport(pending.viewport.layout(), context.scene_revision.max(1));
-    for (feature, state) in [
-        ("hover", StyleLocalStateKey::Hover),
-        ("focus", StyleLocalStateKey::Focus),
-        ("focus-visible", StyleLocalStateKey::FocusVisible),
-        ("focus-within", StyleLocalStateKey::FocusWithin),
-        ("active", StyleLocalStateKey::Active),
-        ("disabled", StyleLocalStateKey::Disabled),
-        ("selected", StyleLocalStateKey::Selected),
-        ("checked", StyleLocalStateKey::Checked),
-        ("expanded", StyleLocalStateKey::Expanded),
-    ] {
-        if capability_value(snapshot, &[feature, &format!("style.{feature}")]) == Some(true) {
-            style_context = style_context.with_local_variant_state(state, true);
-        }
-    }
-    if let Some(mouse) = mouse {
-        style_context = style_context.with_local_mouse(mouse);
-    }
     style_context
 }
 
@@ -5246,23 +5227,19 @@ mod viewport_tests {
     }
 
     #[test]
-    fn committed_capability_and_local_evidence_activate_native_classes() {
+    fn committed_capability_evidence_activates_native_classes() {
         let mut context = context(1);
         context.columns = 800;
         context.color_depth = Some(String::from("truecolor"));
         context.capability_snapshot = Some(NativeCapabilitySnapshot {
             route: Some(String::from("local")),
             route_generation: String::from("1"),
-            evidence: vec![evidence("media"), evidence("focus")],
+            evidence: vec![evidence("media")],
         });
-        let output = class_output("media:bg-red focus:text-red", context);
+        let output = class_output("media:bg-red", context);
         assert!(
             output.contains("48;2;128;0;0"),
             "media variant did not publish background: {output:?}"
-        );
-        assert!(
-            output.contains("38;2;128;0;0"),
-            "focus variant did not publish foreground: {output:?}"
         );
     }
 
@@ -5287,6 +5264,19 @@ mod viewport_tests {
         assert!(
             !output.contains("38;2;128;0;0"),
             "local hover activated without state evidence: {output:?}"
+        );
+
+        let mut global_feature = context(1);
+        global_feature.color_depth = Some(String::from("truecolor"));
+        global_feature.capability_snapshot = Some(NativeCapabilitySnapshot {
+            route: Some(String::from("local")),
+            route_generation: String::from("1"),
+            evidence: vec![evidence("focus")],
+        });
+        let output = class_output("focus:text-red", global_feature);
+        assert!(
+            !output.contains("38;2;128;0;0"),
+            "session-wide capability evidence activated node-local focus: {output:?}"
         );
     }
 

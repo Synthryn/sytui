@@ -623,7 +623,8 @@ fn responsive_range(prefix: &str) -> Option<crate::ResponsiveRange> {
             .find(|(candidate, _)| *candidate == name)
             .map(|(_, width)| *width)
             .or_else(|| name.parse::<u32>().ok())?;
-        return Some(crate::ResponsiveRange::width(None, width.checked_sub(1)));
+        let maximum = width.checked_sub(1)?;
+        return Some(crate::ResponsiveRange::width(None, Some(maximum)));
     }
     if let Some(name) = prefix.strip_prefix("min-") {
         let width = breakpoints

@@ -352,6 +352,15 @@ mod tests {
         let color =
             catalog().get_by_name(crate::STYLE_CORE_NAMESPACE, "color").expect("color").id();
         assert!(focused.value(color).is_some());
+
+        let zero_max = compiler
+            .compile(
+                "max-0:text-red",
+                &theme,
+                StyleCacheContext::new().with_viewport(LayoutViewport { columns: 1, rows: 24 }, 1),
+            )
+            .expect("zero max breakpoint remains a valid inactive variant");
+        assert!(zero_max.is_empty());
     }
 
     #[test]
