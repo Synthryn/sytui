@@ -94,13 +94,13 @@ second renderer in TypeScript.
 | -------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Capability profile         | `CapabilityLedger.snapshot` in [`@sytui/host-node`](../packages/sytui-host-node/src/capability.ts) returns `CapabilityLedgerSnapshot`; its nested `.capabilities` is the spec `CapabilitySnapshot`. [`createPublicNativeBridge`](../packages/sytui/src/native-public-bridge.ts) passes that nested snapshot as `NativeCapabilitySnapshot`; [`CommitContext::from_napi`](../crates/sytui-napi/src/session.rs) validates it and `frame_options` lowers it to engine `AnsiCapabilities`. [`TerminalCapabilityProbe` and `TerminalCapabilities`](../crates/sytui-terminal/src/capabilities.rs) are the platform evidence seam. | `CapabilityProfile` is not a shipped type. Do not introduce one by merging capability evidence, output selection, and terminal modes: those are separate inputs with separate owners.                                                                                                                           |
 | Style IR                   | `StyleIR` is the alias for `DeclaredStyleIR` in [`@sytui/core` style.ts](../packages/sytui-core/src/style.ts); `compileStyle` returns it inside `StyleCompilation`. [`StyleRetention.resolveForHost`](../packages/sytui-jsx/src/style-retention.ts) maps its layout, paint, interaction, and glyph values to bounded `SlicePropertyValue`s, and [`HostIdentity`](../packages/sytui-jsx/src/host-identity.ts) emits style mutations.                                                                                                                                                                                        | Core owns authoring and theme lowering; JSX owns retention and mutation encoding; native code receives scalar style values, never the TypeScript IR object.                                                                                                                                                     |
-| Paint IR                   | Shipped paint is `StylePaintIR` (`DeclaredStyleIR.paint`), not a standalone `PaintIR`. [`stylePropertyMap`](../packages/sytui-jsx/src/style-retention.ts) emits paint keys; native [`compact_style_for_node`](../crates/sytui-engine/src/render.rs) derives `TextStyle`; [`PaintSurface` and `compose`](../crates/sytui-engine/src/compositor.rs) place materialized frames.                                                                                                                                                                                                                                               | [`LayoutMapper::map_styles_for_parent`](../crates/sytui-engine/src/layout_mapping.rs) deliberately ignores paint keys; paint must not be inserted into the layout contract or written directly to a terminal.                                                                                                   |
+| Paint IR                   | Native [`PaintIR`/`PaintList`](../crates/sytui-engine/src/paint.rs) is the retained, bounded, renderer-neutral list of `PaintNode`s. Public [`RendererInput` and `plan_renderer_backend`](../crates/sytui-engine/src/renderer_backend.rs) borrow it to produce a cell-plus-graphics plan; [`renderer_backend_contract`](../crates/sytui-engine/tests/renderer_backend_contract.rs) verifies that boundary for external crates. TypeScript [`StylePaintIR`](../packages/sytui-core/src/style.ts) remains the separate authoring style shape; [`stylePropertyMap`](../packages/sytui-jsx/src/style-retention.ts) emits bounded style mutations rather than the native IR. | The native engine owns `PaintIR`; the TypeScript style IR does not cross the boundary as the same object. [`LayoutMapper::map_styles_for_parent`](../crates/sytui-engine/src/layout_mapping.rs) deliberately ignores paint keys, and paint is never written directly to a terminal. |
 | Separate graphics artifact | [`CustomSurfaceRenderDescriptor` and `CustomSurfaceSnapshot`](../packages/sytui-core/src/custom-surface.ts) are semantic/native visual artifacts. [`renderNativeCustomSurface`](../packages/sytui-host-node/src/custom-surface.ts) calls the N-API `render_custom_surface`, which delegates to engine `render_custom_surface` in [`custom_surface.rs`](../crates/sytui-engine/src/custom_surface.rs).                                                                                                                                                                                                                      | A custom-surface receipt/snapshot is separate from the retained mutation batch. `mountCustomSurface` may project its admitted result into ordinary semantic nodes, but the artifact itself is not a direct cell or terminal escape hatch. `NativeArtifactManifest` remains package-load identity, not graphics. |
 
-There is no standalone `CapabilityProfile` or `PaintIR` in the shipped source.
-Those names may describe a future contract, but documenting them as current
-types would hide the ownership and validation already enforced by the seams
-above.
+`CapabilityProfile` is not a shipped type. The native `PaintIR`/`PaintList`
+representation is shipped by `sytui-engine` and is separate from the
+TypeScript `StylePaintIR` authoring shape; keeping those names distinct makes
+the ownership and validation at this boundary explicit.
 
 ### Mutation-to-output path
 
@@ -141,12 +141,12 @@ the frame payload.
 
 ### Gated direction
 
-Any future standalone `CapabilityProfile`, `PaintIR`, or non-cell graphics
-artifact must first gain an explicit versioned contract, an owning package or
-crate, bounded admission, and an independent validation path. Until then,
-extend the existing capability snapshot, `DeclaredStyleIR`, or custom-surface
-artifact only at the seams above. Do not add an alternate TS renderer, a new
-layout paint input, or a direct terminal writer as a shortcut.
+New capability or graphics contracts must first gain an explicit versioned
+contract, an owning package or crate, bounded admission, and an independent
+validation path. Extend the existing capability snapshot, native `PaintIR`,
+`DeclaredStyleIR`, renderer backend, or custom-surface artifact only at the
+seams above. Do not add an alternate TS renderer, a new layout paint input, or
+a direct terminal writer as a shortcut.
 
 ## Commit, wake, and drain flow
 
