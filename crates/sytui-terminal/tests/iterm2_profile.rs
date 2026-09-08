@@ -20,7 +20,7 @@ use sytui_terminal::{
 
 const PROFILE_FIXTURE: &str = include_str!("fixtures/iterm2-3.6.11-profile.json");
 const PROFILE_FIXTURE_DIGEST: &str =
-    "95618c37f382a4b93e4e4343ffc45a5b8f2ae148e6fca1c59b2f7d215286d6ad";
+    "435a9c33af0289960c0a57c4f3e20f1bf94a162d23bc628b95e5946e0958fb8f";
 const OPERATION_NAMES: [&str; 15] = [
     "query-rgb-direct",
     "transmit-rgba-direct",
