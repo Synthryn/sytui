@@ -1,4 +1,8 @@
-import type { NativeAnsiSpan, NativeAppliedCommit, NativeCommitAcknowledgement } from "./native.ts";
+import type {
+  NativeAnsiSpan,
+  NativeAppliedCommit,
+  NativeCommitAcknowledgement,
+} from "./native-public-types.ts";
 import { parseNativeGeometry } from "./native-geometry.ts";
 import { nativeFrameSnapshot } from "./native-frame.ts";
 

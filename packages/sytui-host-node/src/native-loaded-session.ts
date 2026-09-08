@@ -1,5 +1,6 @@
 import type { InputCompositionPhase, InputParserSignal } from "./input-parser-types.ts";
-import type { NativeCommitContext, NativeSessionHandle } from "./native.ts";
+import type { NativeCommitContext } from "./native-context.ts";
+import type { NativeSessionHandle } from "./native-public-types.ts";
 
 type NativeArtifactFailure = (message: string, artifactPath: string) => Error;
 export type NativeSessionReceiverGuard = (receiver: unknown) => void;

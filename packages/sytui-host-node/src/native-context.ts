@@ -5,7 +5,7 @@ import type {
   NativeOverlay,
   NativeTargetBinding,
   NativeTerminalModes,
-} from "./native.ts";
+} from "./native-public-types.ts";
 import type { UnicodeProfileId } from "@sytui/core";
 
 /** Generation-scoped interaction evidence for one retained native node. */

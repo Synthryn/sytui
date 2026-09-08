@@ -1,4 +1,4 @@
-import type { NativeSessionHandle } from "./native.ts";
+import type { NativeSessionHandle } from "./native-public-types.ts";
 import type { NativeArtifactIdentity } from "./native-artifact-identity.ts";
 import type { NativeStyleBundleMetadata } from "./native-style-bundle.ts";
 import type { NativeCustomPaintRegistryHandle } from "./native-custom-paint-private.ts";

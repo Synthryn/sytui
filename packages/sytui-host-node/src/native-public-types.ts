@@ -1,0 +1,240 @@
+import type {
+  InputCompositionPhase,
+  InputParserEvent,
+  InputParserSignal,
+} from "./input-parser-types.ts";
+import type { NativeArtifactIdentity } from "./native-artifact-identity.ts";
+import type { NativeSelectionOptions } from "./native-artifact.ts";
+import type { NativeCommitContext } from "./native-context.ts";
+import type { NativeFrameSnapshot } from "./native-frame.ts";
+import type { NativeInteractionGeometry } from "./native-geometry.ts";
+
+export interface NativeLoaderOptions extends NativeSelectionOptions {
+  readonly artifactPath?: string | URL;
+  /** Use a mode-free boundary when another host owns process stdio. */
+  readonly headless?: boolean;
+}
+
+export interface NativeCommitAcknowledgement {
+  readonly accepted: boolean;
+  readonly transaction: string;
+  readonly queued: number;
+  readonly woke: boolean;
+}
+
+export type NativeColorDepth = "monochrome" | "ansi16" | "ansi256" | "truecolor";
+export type NativeOutputProfileKind = "plain" | "ansi" | "terminfo";
+export type NativeOutputProfile =
+  | Readonly<{ readonly kind: "plain" }>
+  | Readonly<{
+      readonly kind: "ansi";
+      readonly colorDepth?: NativeColorDepth;
+      readonly noColor?: boolean;
+      readonly osc8?: boolean;
+    }>
+  | Readonly<{
+      readonly kind: "terminfo";
+      readonly name: string;
+      readonly colorDepth?: NativeColorDepth;
+      readonly noColor?: boolean;
+      readonly osc8?: boolean;
+    }>;
+export type NativeCapabilityState = "disabled" | "observed" | "unknown" | "unsupported";
+export type NativeCapabilitySource =
+  | "configuration"
+  | "environment"
+  | "probe"
+  | "route-observation"
+  | "user";
+export type NativeCapabilityRecognition = "confirmed" | "unknown";
+
+export interface NativeCapabilityEvidence {
+  readonly feature: string;
+  readonly state: NativeCapabilityState;
+  readonly source: NativeCapabilitySource;
+  readonly routeGeneration: string;
+  readonly recognition: NativeCapabilityRecognition;
+  readonly conflict: boolean;
+}
+
+export interface NativeCapabilitySnapshot {
+  readonly route?: string;
+  readonly routeGeneration: string;
+  readonly evidence: readonly NativeCapabilityEvidence[];
+}
+
+export interface NativeTerminalModes {
+  readonly alternateScreen: boolean;
+  readonly bracketedPaste: boolean;
+  readonly cursor: boolean;
+  readonly mouse: boolean;
+}
+
+export interface NativeAnsiSpan {
+  readonly row: number;
+  readonly column: number;
+  readonly width: number;
+  readonly start: number;
+  readonly end: number;
+}
+
+export interface NativeCommitSubmission {
+  readonly bytes: Uint8Array;
+  readonly context?: NativeCommitContext;
+}
+
+export interface NativeTargetBinding {
+  readonly publicNode: string;
+  readonly nativeNode: string;
+  readonly generation: string;
+}
+
+export interface NativeOverlay {
+  readonly id: string;
+  readonly owner: string;
+  readonly x: number;
+  readonly y: number;
+  readonly width: number;
+  readonly height: number;
+  readonly zIndex: number;
+  readonly clipToOwner: boolean;
+  /** Explicit stacking evidence identifying a passive backdrop. */
+  readonly backdrop?: boolean;
+}
+
+export interface NativeAppliedCommit {
+  readonly transaction: string;
+  readonly sessionGeneration: string;
+  readonly sceneRevision: string;
+  readonly rootEpoch: string;
+  readonly columns: number;
+  readonly rows: number;
+  /** Logical frame identity from the commit context, not a host chunk counter. */
+  readonly frame?: string;
+  readonly geometry?: NativeInteractionGeometry;
+  /** Content-bound visual evidence captured by the native frame pipeline. */
+  readonly nativeFrame?: NativeFrameSnapshot;
+  /** Native display-text ranges, excluding terminal control bytes. */
+  readonly ansiSpans?: readonly NativeAnsiSpan[];
+}
+
+export interface NativeOutputChunk {
+  readonly bytes: Uint8Array;
+  readonly transaction: string;
+  readonly frame: string;
+  readonly rootEpoch: string;
+  readonly offset: number;
+  readonly total: number;
+}
+
+export interface NativeInputAdmission {
+  readonly sequence: string;
+  readonly admissionId?: string;
+  readonly transaction: string;
+  readonly sceneRevision: string;
+  readonly rootEpoch: string;
+}
+
+export interface NativeInputFeedAcknowledgement {
+  /** Number of decoded native parser records admitted by this feed. */
+  readonly count: number;
+  readonly admissionId: string | null;
+}
+
+export interface NativeInputDrain {
+  readonly bytes: Uint8Array;
+  readonly admissions: readonly NativeInputAdmission[];
+  /** Lossless parser records emitted by current native bindings. */
+  readonly events?: readonly NativeInputRecord[];
+}
+
+export interface NativeInputTarget {
+  readonly session: string;
+  readonly node: string;
+  readonly generation: string;
+}
+
+export interface NativeInputRecord {
+  readonly sequence: string;
+  readonly routeGeneration: string;
+  readonly event: InputParserEvent;
+  readonly target: NativeInputTarget | null;
+}
+
+export interface NativeSemanticEvent {
+  readonly kind: "commit";
+  readonly transaction: string;
+  readonly nodeCount: number;
+  readonly applied?: NativeAppliedCommit;
+}
+
+export interface NativeResizeAcknowledgement {
+  readonly columns: number;
+  readonly rows: number;
+  readonly sequence: string;
+  readonly woke: boolean;
+}
+
+export interface NativeSessionDiagnostics {
+  readonly disposed: boolean;
+  readonly pendingEvents: number;
+  readonly pendingInputEvents: number;
+  readonly pendingOutputBytes: number;
+  readonly wakeCount: number;
+  readonly lastFrameRevision: string | null;
+}
+
+export interface NativeSessionHandle {
+  /** Verified identity of the artifact that created this session. */
+  readonly artifactIdentity?: NativeArtifactIdentity;
+  readonly headless?: boolean;
+  dispose(): void;
+  close(): void;
+  isDisposed(): boolean;
+  commit(bytes: Uint8Array): NativeCommitAcknowledgement;
+  readonly commitWithContext?: (
+    bytes: Uint8Array,
+    context: NativeCommitContext,
+  ) => NativeCommitAcknowledgement;
+  drainEvents(maximum: number): readonly NativeSemanticEvent[];
+  pendingEvents(): number;
+  /** Number of completed commit records available without waiting on the worker. */
+  readonly pendingReadyEvents?: () => number;
+  /** One-shot transaction witness for the most recently drained commit failure. */
+  readonly failedCommitTransaction?: () => string | null;
+  /** Whether the most recently drained commit failure needs a full frame. */
+  readonly failedCommitRequiresRecovery?: () => boolean;
+  /** Live transaction barrier while native output awaits a full-frame recovery. */
+  readonly outputRecoveryTransaction?: () => string | null;
+  /** Wait for one exact commit completion at the synchronous compatibility boundary. */
+  readonly waitForCommit?: (transaction: string) => boolean;
+  feedInput(bytes: Uint8Array): number;
+  readonly feedInputWithAdmission?: (bytes: Uint8Array) => NativeInputFeedAcknowledgement;
+  /** Admit a native EOF record without handing bytes to a second parser. */
+  readonly eof?: () => NativeInputFeedAcknowledgement;
+  /** Admit a normalized native process signal. */
+  readonly signal?: (signal: InputParserSignal) => NativeInputFeedAcknowledgement;
+  /** Admit a native IME composition phase. */
+  readonly composition?: (
+    phase: InputCompositionPhase,
+    preedit: string,
+    cursor: number,
+  ) => NativeInputFeedAcknowledgement;
+  drainInputEvents(maximum: number): Uint8Array;
+  readonly drainInputEventsWithProvenance?: (maximum: number) => NativeInputDrain;
+  pendingInputEvents(): number;
+  /** Number of completed input records available without waiting on the worker. */
+  readonly pendingReadyInputEvents?: () => number;
+  resize(columns: number, rows: number): NativeResizeAcknowledgement;
+  drainOutput(maximum: number): Uint8Array;
+  /** Read the next output record witness without consuming bytes. */
+  readonly peekOutputWithProvenance?: () => NativeOutputChunk | null;
+  /** Drain bytes only from the next commit-framed output record. */
+  readonly drainOutputWithProvenance?: (maximum: number) => NativeOutputChunk | null;
+  pendingOutput(): number;
+  lastFrameRevision(): string | null;
+  readonly lastAppliedCommit?: () => NativeAppliedCommit | null;
+  diagnostics(): NativeSessionDiagnostics;
+  setWakeHandler(handler: (() => void) | null): void;
+  wakeCount(): number;
+}

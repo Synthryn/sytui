@@ -1,4 +1,4 @@
-import type { NativeSessionHandle } from "./native.ts";
+import type { NativeSessionHandle } from "./native-public-types.ts";
 
 type NativeArtifactFailure = (message: string, artifactPath: string) => Error;
 type NativeRecoveryMethod = (...args: readonly unknown[]) => unknown;

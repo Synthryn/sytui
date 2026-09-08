@@ -1,4 +1,4 @@
-import type { NativeOutputChunk, NativeSessionHandle } from "./native.ts";
+import type { NativeOutputChunk, NativeSessionHandle } from "./native-public-types.ts";
 import type { NativeSessionReceiverGuard } from "./native-loaded-session.ts";
 import { isNativeUint8Array } from "./native-safe.ts";
 

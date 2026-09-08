@@ -4,7 +4,7 @@ import type {
   NativeInputRecord,
   NativeInputTarget,
   NativeInputFeedAcknowledgement,
-} from "./native.ts";
+} from "./native-public-types.ts";
 import type {
   InputControlEvent,
   InputKeyEvent,

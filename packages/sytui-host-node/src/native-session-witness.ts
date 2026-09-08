@@ -5,7 +5,7 @@ import type {
   NativeAnsiSpan,
   NativeResizeAcknowledgement,
   NativeSemanticEvent,
-} from "./native.ts";
+} from "./native-public-types.ts";
 
 type InvalidArtifact = (message: string, artifactPath: string) => Error;
 
