@@ -34,8 +34,8 @@ export type SliceStyleParameterLength =
   | Readonly<{ readonly kind: "flex"; readonly grow: number; readonly shrink: number }>;
 
 export type SliceStyleParameterSemanticColor =
-  | "terminal-default"
-  | Readonly<{ readonly kind: "token"; readonly name: string }>;
+  | string
+  | Readonly<{ readonly kind: "token"; readonly name: "terminal-default" }>;
 
 export type SliceStyleParameterValue =
   | Readonly<{ readonly kind: "bool"; readonly value: boolean }>
@@ -436,7 +436,13 @@ function readSemanticColorValue(
   if (kind === 1) {
     const text = readStyleParameterText(view, offset + 2);
     return {
-      value: { kind: "semantic-color", value: { kind: "token", name: text.value } },
+      value: {
+        kind: "semantic-color",
+        value:
+          text.value === "terminal-default"
+            ? { kind: "token", name: "terminal-default" }
+            : text.value,
+      },
       offset: text.offset,
     };
   }
@@ -444,17 +450,19 @@ function readSemanticColorValue(
 }
 
 function semanticColorToken(value: SliceStyleParameterSemanticColor): string | undefined {
-  if (value === "terminal-default") return undefined;
-  if (value === null || typeof value !== "object" || value.kind !== "token") {
+  if (typeof value === "string") {
+    if (value === "terminal-default") return undefined;
+    encodeStyleParameterText(value);
+    return value;
+  }
+  if (
+    value === null ||
+    typeof value !== "object" ||
+    value.kind !== "token" ||
+    value.name !== "terminal-default"
+  ) {
     throw new SliceMutationError("invalid-value", "style parameter semantic color is malformed");
   }
-  if (typeof value.name !== "string") {
-    throw new SliceMutationError(
-      "invalid-value",
-      "style parameter semantic color token is malformed",
-    );
-  }
-  encodeStyleParameterText(value.name);
   return value.name;
 }
 

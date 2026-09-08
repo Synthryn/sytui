@@ -442,13 +442,15 @@ function validateLengthValueValue(
 function validateSemanticColorValue(value: SliceStyleParameterValue): void {
   if (value.kind !== "semantic-color") return;
   const semanticColor: SliceStyleParameterSemanticColor = value.value;
-  if (semanticColor === "terminal-default") return;
+  if (typeof semanticColor === "string") {
+    if (semanticColor === "terminal-default" || isToken(semanticColor)) return;
+    throw new SliceMutationError("invalid-value", "semantic color token is malformed");
+  }
   if (
     semanticColor === null ||
     typeof semanticColor !== "object" ||
     semanticColor.kind !== "token" ||
-    typeof semanticColor.name !== "string" ||
-    !isToken(semanticColor.name)
+    semanticColor.name !== "terminal-default"
   ) {
     throw new SliceMutationError("invalid-value", "semantic color token is malformed");
   }
@@ -544,7 +546,11 @@ function cloneValue(value: SliceStyleParameterValue): SliceStyleParameterValue {
   if (value.kind === "length") {
     return Object.freeze({ kind: "length", value: Object.freeze({ ...value.value }) });
   }
-  if (value.kind === "semantic-color" && value.value !== "terminal-default") {
+  if (
+    value.kind === "semantic-color" &&
+    value.value !== "terminal-default" &&
+    typeof value.value === "object"
+  ) {
     return Object.freeze({
       kind: "semantic-color",
       value: Object.freeze({ ...value.value }),

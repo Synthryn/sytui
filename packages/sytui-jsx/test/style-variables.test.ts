@@ -113,6 +113,7 @@ describe("typed style parameter updates", () => {
     const token = { kind: "token" as const, name: "terminal-default" };
     const tokenMutation = handle.set({ kind: "semantic-color", value: token });
     token.name = "accent";
+    const legacyMutation = handle.set({ kind: "semantic-color", value: "accent" });
 
     expect(tokenMutation.value).toEqual({
       kind: "semantic-color",
@@ -120,6 +121,7 @@ describe("typed style parameter updates", () => {
     });
     expect(Object.isFrozen(tokenMutation.value)).toBe(true);
     expect(Object.isFrozen(tokenMutation.value.value)).toBe(true);
+    expect(legacyMutation.value).toEqual({ kind: "semantic-color", value: "accent" });
 
     expect(handle.set({ kind: "semantic-color", value: "terminal-default" }).value).toEqual({
       kind: "semantic-color",

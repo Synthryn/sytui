@@ -339,7 +339,7 @@ describe("minimal mutation protocol", () => {
       { kind: "length", value: { kind: "flex", grow: 2, shrink: 1 } },
       { kind: "color", red: 1, green: 2, blue: 3, alpha: 4 },
       { kind: "semantic-color", value: "terminal-default" },
-      { kind: "semantic-color", value: { kind: "token", name: "accent" } },
+      { kind: "semantic-color", value: "accent" },
       { kind: "semantic-color", value: { kind: "token", name: "terminal-default" } },
       { kind: "text", value: "label" },
       { kind: "bytes", value: new Uint8Array([1, 2, 3]) },
@@ -357,11 +357,15 @@ describe("minimal mutation protocol", () => {
 
   it("keeps terminal-default distinct from a same-named semantic token", () => {
     const terminalDefault = { kind: "semantic-color", value: "terminal-default" } as const;
+    const legacyToken = { kind: "semantic-color", value: "accent" } as const;
     const terminalDefaultToken = {
       kind: "semantic-color",
       value: { kind: "token", name: "terminal-default" },
     } as const;
     expect(Array.from(encodeStyleParameterValue(terminalDefault))).toEqual([6, 0]);
+    expect(Array.from(encodeStyleParameterValue(legacyToken))).toEqual([
+      6, 1, 6, 0, 0, 0, 97, 99, 99, 101, 110, 116,
+    ]);
     expect(Array.from(encodeStyleParameterValue(terminalDefaultToken))).toEqual([
       6, 1, 16, 0, 0, 0, 116, 101, 114, 109, 105, 110, 97, 108, 45, 100, 101, 102, 97, 117, 108,
       116,
