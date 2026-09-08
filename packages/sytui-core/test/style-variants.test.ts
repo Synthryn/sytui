@@ -608,6 +608,50 @@ describe("Tailwind-style variant composition", () => {
     }
   });
 
+  it.each([
+    [
+      "local state with explicit undefined",
+      "focus-visible:bg-accent",
+      { state: { "focus-visible": undefined, focusVisible: true } },
+      "inactive",
+    ],
+    [
+      "group relationship state with explicit undefined",
+      "group-focus-visible:bg-accent",
+      { group: { state: { "focus-visible": undefined, focusVisible: true } } },
+      "inactive",
+    ],
+    [
+      "local state with absent hyphenated key",
+      "focus-visible:bg-accent",
+      { state: { focusVisible: true } },
+      "active",
+    ],
+    [
+      "group relationship state with absent hyphenated key",
+      "group-focus-visible:bg-accent",
+      { group: { state: { focusVisible: true } } },
+      "active",
+    ],
+    [
+      "local state with explicit false",
+      "focus-visible:bg-accent",
+      { state: { "focus-visible": false, focusVisible: true } },
+      "inactive",
+    ],
+    [
+      "group relationship state with explicit false",
+      "group-focus-visible:bg-accent",
+      { group: { state: { "focus-visible": false, focusVisible: true } } },
+      "inactive",
+    ],
+  ] as const)(
+    "resolves hyphenated state keys by own-key presence: %s",
+    (_label, token, context, status) => {
+      expect(composeStyleVariants(parseStyleUtilityToken(token), context).status).toBe(status);
+    },
+  );
+
   it("orders competing variants by Tailwind registration order, not class-string order", () => {
     const state = {
       hover: true,

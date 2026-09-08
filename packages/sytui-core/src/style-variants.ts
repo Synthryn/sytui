@@ -82,7 +82,7 @@ export interface SplitStyleUtility {
 }
 
 export interface StyleVariantRelationshipContext {
-  readonly state?: Readonly<Record<string, boolean>>;
+  readonly state?: Readonly<Record<string, boolean | undefined>>;
   readonly aria?: StyleVariantAttributes;
   readonly data?: StyleVariantAttributes;
   readonly selectors?: readonly string[];
@@ -742,7 +742,9 @@ function evaluateState(
 ): StyleVariantEvaluation {
   if (context.state === undefined) return unsupported("local state evidence is unavailable");
   const stateKey = stateValueKey(parsed.name);
-  const state = context.state[parsed.name] ?? context.state[stateKey];
+  const state = Object.hasOwn(context.state, parsed.name)
+    ? context.state[parsed.name]
+    : context.state[stateKey];
   return state === true ? active() : inactive("local state is inactive");
 }
 
@@ -877,9 +879,10 @@ function evaluateRelationship(
     return unsupported(`${parsed.kind} relationship state evidence is unavailable`);
   }
   const stateName = parsed.value ?? "";
-  return (relationship.state[stateName] ?? relationship.state[stateValueKey(stateName)])
-    ? active()
-    : inactive(`${parsed.kind} state is inactive`);
+  const state = Object.hasOwn(relationship.state, stateName)
+    ? relationship.state[stateName]
+    : relationship.state[stateValueKey(stateName)];
+  return state ? active() : inactive(`${parsed.kind} state is inactive`);
 }
 
 function evaluateAttribute(
