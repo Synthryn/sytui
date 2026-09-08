@@ -53,9 +53,10 @@ use crate::terminal::{
 use crate::{
     BindingError, BindingResult, CommitAck, NativeAnsiSpan, NativeAppliedCommit,
     NativeCapabilitySnapshot, NativeCommitContext, NativeEvent, NativeFrameCell,
-    NativeFrameSnapshot, NativeFrameSpan, NativeGeometryHitRegion, NativeGeometryTarget,
-    NativeInputAdmission, NativeInputEvent, NativeInputTarget, NativeInteractionGeometry,
-    NativeOutputProfile, NativeResizeAck, NativeTerminalModes, TargetBinding,
+    NativeFrameSnapshot, NativeFrameSpan, NativeGeometryHitRegion, NativeGeometryPlacement,
+    NativeGeometryTarget, NativeInputAdmission, NativeInputEvent, NativeInputTarget,
+    NativeInteractionGeometry, NativeOutputProfile, NativeResizeAck, NativeTerminalModes,
+    TargetBinding,
 };
 const WORKER_STARTUP_TIMEOUT: Duration = Duration::from_secs(5);
 const WORKER_SHUTDOWN_TIMEOUT: Duration = Duration::from_millis(100);
@@ -663,16 +664,86 @@ fn output_chunk_metadata(record: &OutputRecord) -> BindingResult<NativeOutputChu
 
 fn add_resident_bytes(total: &mut usize, additional: usize) -> BindingResult<()> {
     *total = total.checked_add(additional).ok_or_else(|| {
-        BindingError::internal("native completed frame resident-byte accounting overflowed")
+        BindingError::internal("native completed event resident-byte accounting overflowed")
     })?;
     Ok(())
 }
 
 fn add_capacity<T>(total: &mut usize, capacity: usize) -> BindingResult<()> {
     let bytes = capacity.checked_mul(size_of::<T>()).ok_or_else(|| {
-        BindingError::internal("native completed frame resident-byte accounting overflowed")
+        BindingError::internal("native completed event resident-byte accounting overflowed")
     })?;
     add_resident_bytes(total, bytes)
+}
+
+fn add_string_capacity(total: &mut usize, value: &String) -> BindingResult<()> {
+    add_resident_bytes(total, value.capacity())
+}
+
+fn add_optional_string_capacity(total: &mut usize, value: Option<&String>) -> BindingResult<()> {
+    if let Some(value) = value {
+        add_string_capacity(total, value)?;
+    }
+    Ok(())
+}
+
+fn native_geometry_target_resident_bytes(target: &NativeGeometryTarget) -> BindingResult<usize> {
+    let mut total = 0;
+    add_string_capacity(&mut total, &target.node)?;
+    add_string_capacity(&mut total, &target.generation)?;
+    add_string_capacity(&mut total, &target.native_node)?;
+    Ok(total)
+}
+
+fn native_geometry_placement_resident_bytes(
+    placement: &NativeGeometryPlacement,
+) -> BindingResult<usize> {
+    let mut total = 0;
+    add_string_capacity(&mut total, &placement.node)?;
+    add_string_capacity(&mut total, &placement.generation)?;
+    add_optional_string_capacity(&mut total, placement.owner.as_ref())?;
+    add_string_capacity(&mut total, &placement.native_node)?;
+    add_optional_string_capacity(&mut total, placement.native_owner.as_ref())?;
+    if let Some(modal_scope) = placement.modal_scope.as_ref() {
+        add_resident_bytes(&mut total, native_geometry_target_resident_bytes(modal_scope)?)?;
+    }
+    Ok(total)
+}
+
+fn native_geometry_hit_region_resident_bytes(
+    region: &NativeGeometryHitRegion,
+) -> BindingResult<usize> {
+    let mut total = 0;
+    add_resident_bytes(&mut total, native_geometry_target_resident_bytes(&region.target)?)?;
+    add_resident_bytes(&mut total, native_geometry_target_resident_bytes(&region.owner)?)?;
+    if let Some(modal_scope) = region.modal_scope.as_ref() {
+        add_resident_bytes(&mut total, native_geometry_target_resident_bytes(modal_scope)?)?;
+    }
+    Ok(total)
+}
+
+fn native_interaction_geometry_resident_bytes(
+    geometry: &NativeInteractionGeometry,
+) -> BindingResult<usize> {
+    let mut total = 0;
+    add_string_capacity(&mut total, &geometry.geometry_hash)?;
+    add_string_capacity(&mut total, &geometry.witness.transaction)?;
+    add_string_capacity(&mut total, &geometry.witness.session_generation)?;
+    add_string_capacity(&mut total, &geometry.witness.scene_revision)?;
+    add_string_capacity(&mut total, &geometry.witness.root_epoch)?;
+    add_capacity::<String>(&mut total, geometry.active_conditions.capacity())?;
+    for condition in &geometry.active_conditions {
+        add_string_capacity(&mut total, condition)?;
+    }
+    add_capacity::<NativeGeometryPlacement>(&mut total, geometry.placements.capacity())?;
+    for placement in &geometry.placements {
+        add_resident_bytes(&mut total, native_geometry_placement_resident_bytes(placement)?)?;
+    }
+    add_capacity::<NativeGeometryHitRegion>(&mut total, geometry.hit_regions.capacity())?;
+    for region in &geometry.hit_regions {
+        add_resident_bytes(&mut total, native_geometry_hit_region_resident_bytes(region)?)?;
+    }
+    Ok(total)
 }
 
 fn native_frame_snapshot_resident_bytes(frame: &NativeFrameSnapshot) -> BindingResult<usize> {
@@ -701,18 +772,24 @@ fn native_frame_snapshot_resident_bytes(frame: &NativeFrameSnapshot) -> BindingR
     Ok(total)
 }
 
-fn native_event_frame_resident_bytes(event: &NativeEvent) -> BindingResult<usize> {
+fn native_event_resident_bytes(event: &NativeEvent) -> BindingResult<usize> {
     let Some(applied) = event.applied.as_ref() else { return Ok(0) };
     let applied_metadata_bytes = size_of::<NativeAppliedCommit>()
         .checked_sub(size_of::<NativeFrameSnapshot>())
         .ok_or_else(|| {
-            BindingError::internal("native completed frame resident-byte accounting underflowed")
+            BindingError::internal("native completed event resident-byte accounting underflowed")
         })?;
     let mut total = size_of::<NativeEvent>();
     add_resident_bytes(&mut total, applied_metadata_bytes)?;
     add_resident_bytes(&mut total, native_frame_snapshot_resident_bytes(&applied.native_frame)?)?;
+    add_resident_bytes(&mut total, native_interaction_geometry_resident_bytes(&applied.geometry)?)?;
+    add_capacity::<NativeAnsiSpan>(&mut total, applied.ansi_spans.capacity())?;
     add_resident_bytes(&mut total, event.kind.capacity())?;
     add_resident_bytes(&mut total, event.transaction.capacity())?;
+    add_resident_bytes(&mut total, applied.transaction.capacity())?;
+    add_resident_bytes(&mut total, applied.session_generation.capacity())?;
+    add_resident_bytes(&mut total, applied.scene_revision.capacity())?;
+    add_resident_bytes(&mut total, applied.root_epoch.capacity())?;
     add_resident_bytes(&mut total, applied.frame.capacity())?;
     Ok(total)
 }
@@ -733,14 +810,14 @@ struct CommitFailure {
 
 #[derive(Debug)]
 enum CompletedCommit {
-    Event { event: Box<NativeEvent>, frame_bytes: usize },
+    Event { event: Box<NativeEvent>, resident_bytes: usize },
     Error(CommitFailure),
 }
 
 impl CompletedCommit {
-    fn frame_bytes(&self) -> usize {
+    fn resident_bytes(&self) -> usize {
         match self {
-            Self::Event { frame_bytes, .. } => *frame_bytes,
+            Self::Event { resident_bytes, .. } => *resident_bytes,
             Self::Error(_) => 0,
         }
     }
@@ -828,7 +905,7 @@ pub(super) struct SessionState {
     last_failed_commit_requires_recovery: bool,
     output: VecDeque<OutputRecord>,
     maximum_output: usize,
-    completed_frame_bytes: usize,
+    completed_event_bytes: usize,
 }
 
 impl Default for SessionState {
@@ -868,7 +945,7 @@ impl SessionState {
             last_failed_commit_requires_recovery: false,
             output: VecDeque::new(),
             maximum_output: DEFAULT_OUTPUT_BYTES,
-            completed_frame_bytes: 0,
+            completed_event_bytes: 0,
         }
     }
 }
@@ -906,20 +983,47 @@ impl SessionState {
 
     fn clear_completed(&mut self) {
         self.completed.clear();
-        self.completed_frame_bytes = 0;
+        self.completed_event_bytes = 0;
     }
 
     fn take_completed_front(&mut self) -> BindingResult<Option<CompletedCommit>> {
         let Some(completed) = self.completed.front() else { return Ok(None) };
-        let frame_bytes = completed.frame_bytes();
-        let remaining = self.completed_frame_bytes.checked_sub(frame_bytes).ok_or_else(|| {
-            BindingError::internal("native completed frame resident-byte accounting underflowed")
-        })?;
+        let resident_bytes = completed.resident_bytes();
+        let remaining =
+            self.completed_event_bytes.checked_sub(resident_bytes).ok_or_else(|| {
+                BindingError::internal(
+                    "native completed event resident-byte accounting underflowed",
+                )
+            })?;
         let completed = self.completed.pop_front().ok_or_else(|| {
             BindingError::internal("native completion queue changed while draining")
         })?;
-        self.completed_frame_bytes = remaining;
+        self.completed_event_bytes = remaining;
         Ok(Some(completed))
+    }
+
+    fn reserve_completed_event(&mut self, resident_bytes: usize) -> BindingResult<()> {
+        let next = self.completed_event_bytes.checked_add(resident_bytes).ok_or_else(|| {
+            BindingError::internal("native completed event resident-byte accounting overflowed")
+        })?;
+        if next > self.maximum_output {
+            return Err(BindingError::invalid_state(format!(
+                "native completed frame payload exceeds resident byte limit ({} > {})",
+                next, self.maximum_output
+            )));
+        }
+        self.completed_event_bytes = next;
+        Ok(())
+    }
+
+    fn release_completed_event(&mut self, resident_bytes: usize) -> BindingResult<()> {
+        self.completed_event_bytes =
+            self.completed_event_bytes.checked_sub(resident_bytes).ok_or_else(|| {
+                BindingError::internal(
+                    "native completed event resident-byte accounting underflowed",
+                )
+            })?;
+        Ok(())
     }
 
     fn has_pending_work(&self) -> bool {
@@ -1014,6 +1118,23 @@ fn default_applied_commit() -> AppliedCommit {
         },
         native_frame: NativeFrameSnapshot::empty(),
         ansi_spans: Vec::new(),
+    }
+}
+
+fn release_reserved_completed_event(
+    state: &Arc<Mutex<SessionState>>,
+    signal: &Arc<Condvar>,
+    resident_bytes: usize,
+) {
+    if let Ok(mut guard) = state.lock() {
+        if guard.disposed {
+            signal.notify_all();
+            return;
+        }
+        if let Err(error) = guard.release_completed_event(resident_bytes) {
+            guard.worker_failure = Some(error);
+        }
+        signal.notify_all();
     }
 }
 
@@ -1613,7 +1734,7 @@ fn execute_commit(
             return;
         }
     };
-    let completed_frame_bytes = match native_event_frame_resident_bytes(&event) {
+    let completed_event_bytes = match native_event_resident_bytes(&event) {
         Ok(bytes) => bytes,
         Err(error) => {
             publish_worker_outcome(
@@ -1626,17 +1747,16 @@ fn execute_commit(
         }
     };
     loop {
-        let Ok(guard) = state.lock() else { return };
+        let Ok(mut guard) = state.lock() else { return };
         if guard.disposed {
-            let mut guard = guard;
             finish_in_flight(&mut guard, true);
             signal.notify_all();
             return;
         }
-        if completed_frame_bytes > guard.maximum_output {
+        if completed_event_bytes > guard.maximum_output {
             let error = BindingError::invalid_state(format!(
                 "native completed frame payload exceeds resident byte limit ({} > {})",
-                completed_frame_bytes, guard.maximum_output
+                completed_event_bytes, guard.maximum_output
             ));
             drop(guard);
             publish_worker_outcome(
@@ -1647,15 +1767,27 @@ fn execute_commit(
             );
             return;
         }
-        if completed_frame_bytes <= guard.maximum_output.saturating_sub(guard.completed_frame_bytes)
+        if completed_event_bytes <= guard.maximum_output.saturating_sub(guard.completed_event_bytes)
         {
+            if let Err(error) = guard.reserve_completed_event(completed_event_bytes) {
+                drop(guard);
+                publish_worker_outcome(
+                    state,
+                    signal,
+                    notifier,
+                    WorkerOutcome::Commit { error, transaction, full_frame },
+                );
+                return;
+            }
             break;
         }
-        let Ok(guard) = signal.wait(guard) else { return };
+        let Ok(guard) = signal.wait(guard) else {
+            return;
+        };
         drop(guard);
     }
     let ansi_spans = frame.ansi().spans().to_vec();
-    let Ok(output) = write_commit_output(
+    let output = match write_commit_output(
         state,
         signal,
         notifier,
@@ -1663,8 +1795,12 @@ fn execute_commit(
         &frame,
         cancel,
         CommitOutputContext { full_frame, transaction },
-    ) else {
-        return;
+    ) {
+        Ok(output) => output,
+        Err(()) => {
+            release_reserved_completed_event(state, signal, completed_event_bytes);
+            return;
+        }
     };
     let revision = frame.revision();
     let applied_witness = event.applied.clone();
@@ -1686,14 +1822,20 @@ fn execute_commit(
     let mut output = Some(output);
     loop {
         let output_available = {
-            let Ok(mut guard) = state.lock() else { return };
+            let Ok(mut guard) = state.lock() else {
+                release_reserved_completed_event(state, signal, completed_event_bytes);
+                return;
+            };
             if guard.disposed {
                 finish_in_flight(&mut guard, true);
                 signal.notify_all();
                 return;
             }
             if output_len > guard.maximum_output.saturating_sub(guard.pending_output_bytes()) {
-                let Ok(guard) = signal.wait(guard) else { return };
+                let Ok(guard) = signal.wait(guard) else {
+                    release_reserved_completed_event(state, signal, completed_event_bytes);
+                    return;
+                };
                 drop(guard);
                 false
             } else {
@@ -1708,8 +1850,14 @@ fn execute_commit(
         // The capacity check above may release the state lock while waiting;
         // reacquiring both locks in this order prevents a replacement from
         // rearming the same completion just before its worker wake.
-        let Ok(_dispatch) = notifier.dispatch.lock() else { return };
-        let Ok(mut guard) = state.lock() else { return };
+        let Ok(_dispatch) = notifier.dispatch.lock() else {
+            release_reserved_completed_event(state, signal, completed_event_bytes);
+            return;
+        };
+        let Ok(mut guard) = state.lock() else {
+            release_reserved_completed_event(state, signal, completed_event_bytes);
+            return;
+        };
         if guard.disposed {
             finish_in_flight(&mut guard, true);
             signal.notify_all();
@@ -1727,19 +1875,9 @@ fn execute_commit(
                 });
             }
         }
-        // The capacity loop above establishes this invariant. No other worker
-        // can publish while this worker owns the dispatch lock; a concurrent
-        // drain can only decrease the resident count.
-        debug_assert!(
-            guard
-                .completed_frame_bytes
-                .checked_add(completed_frame_bytes)
-                .is_some_and(|bytes| bytes <= guard.maximum_output)
-        );
-        guard.completed_frame_bytes += completed_frame_bytes;
         guard.completed.push_back(CompletedCommit::Event {
             event: Box::new(event),
-            frame_bytes: completed_frame_bytes,
+            resident_bytes: completed_event_bytes,
         });
         guard.last_frame_revision = Some(revision);
         if let Some(applied) = applied_witness {
@@ -4588,6 +4726,32 @@ mod viewport_tests {
         .expect("encoded child batch")
     }
 
+    fn geometry_heavy_batch(transaction: u64, node_count: u64) -> Vec<u8> {
+        let text =
+            BoundedText::try_from_str("x", sytui_protocol::MAX_TEXT_BYTES).expect("geometry text");
+        let mut operations = Vec::with_capacity(
+            usize::try_from(node_count)
+                .expect("geometry node count")
+                .saturating_mul(2)
+                .saturating_add(1),
+        );
+        for node in 2..=node_count.saturating_add(1) {
+            operations.push(Mutation::CreateText {
+                handle: handle(node),
+                parent: handle(1),
+                text: text.clone(),
+            });
+            operations.push(Mutation::Append { parent: handle(1), child: handle(node) });
+        }
+        operations.push(Mutation::Commit {
+            transaction: TransactionId::new(transaction).expect("transaction"),
+        });
+        MutationBatch::new(CURRENT_PROTOCOL_REVISION, operations)
+            .expect("geometry-heavy batch")
+            .encode()
+            .expect("encoded geometry-heavy batch")
+    }
+
     fn ambiguous_root_batch(transaction: u64) -> Vec<u8> {
         MutationBatch::new(
             CURRENT_PROTOCOL_REVISION,
@@ -4722,7 +4886,7 @@ mod viewport_tests {
         assert_eq!(error.kind(), BindingErrorKind::InvalidState);
         assert!(error.message().contains("completed frame payload"));
         assert_eq!(session.pending_output_handle().expect("output query"), 0);
-        assert_eq!(session.state.lock().expect("state lock").completed_frame_bytes, 0);
+        assert_eq!(session.state.lock().expect("state lock").completed_event_bytes, 0);
         session.dispose_handle().expect("dispose");
     }
 
@@ -4733,10 +4897,10 @@ mod viewport_tests {
             .commit_with_context_handle(&root_batch(1), context(1))
             .expect("first frame admission");
         wait_for_ready_event(&session);
-        let first_frame_bytes = session.state.lock().expect("state lock").completed_frame_bytes;
-        assert!(first_frame_bytes > 0);
+        let first_event_bytes = session.state.lock().expect("state lock").completed_event_bytes;
+        assert!(first_event_bytes > 0);
         session.state.lock().expect("state lock").maximum_output =
-            first_frame_bytes.saturating_mul(2);
+            first_event_bytes.saturating_mul(2);
 
         session
             .commit_with_context_handle(&long_child_batch(2), context(2))
@@ -4752,8 +4916,8 @@ mod viewport_tests {
         assert!(first_event_only, "second frame must wait for resident capacity");
         assert_eq!(session.pending_ready_events_handle().expect("ready event query"), 1);
         assert_eq!(
-            session.state.lock().expect("state lock").completed_frame_bytes,
-            first_frame_bytes
+            session.state.lock().expect("state lock").completed_event_bytes,
+            first_event_bytes
         );
 
         let first = session.drain_events_handle(1).expect("first event drain");
@@ -4761,7 +4925,7 @@ mod viewport_tests {
         wait_for_ready_event(&session);
         let second = session.drain_events_handle(1).expect("second event drain");
         assert_eq!(second[0].transaction, "2");
-        assert_eq!(session.state.lock().expect("state lock").completed_frame_bytes, 0);
+        assert_eq!(session.state.lock().expect("state lock").completed_event_bytes, 0);
         session.dispose_handle().expect("dispose");
     }
 
@@ -4770,11 +4934,56 @@ mod viewport_tests {
         let session = NativeSession::with_event_limit(2);
         session.commit_with_context_handle(&root_batch(1), context(1)).expect("frame admission");
         wait_for_ready_event(&session);
-        assert!(session.state.lock().expect("state lock").completed_frame_bytes > 0);
+        assert!(session.state.lock().expect("state lock").completed_event_bytes > 0);
 
         session.dispose_handle().expect("dispose");
 
-        assert_eq!(session.state.lock().expect("state lock").completed_frame_bytes, 0);
+        assert_eq!(session.state.lock().expect("state lock").completed_event_bytes, 0);
+    }
+
+    #[test]
+    fn geometry_heavy_completed_event_backpressure_releases_on_event_drain() {
+        let heavy_batch = geometry_heavy_batch(2, 256);
+        let control = NativeSession::with_event_limit(4);
+        control
+            .commit_with_context_handle(&root_batch(1), context(1))
+            .expect("control root admission");
+        drain_ready_events(&control, 1);
+        control
+            .commit_with_context_handle(&heavy_batch, context(2))
+            .expect("control geometry admission");
+        wait_for_ready_event(&control);
+        let heavy_bytes = control.state.lock().expect("state lock").completed_event_bytes;
+        assert!(heavy_bytes > 0);
+        control.drain_events_handle(1).expect("control geometry drain");
+        control.dispose_handle().expect("control dispose");
+
+        let session = NativeSession::with_event_limit(4);
+        session.commit_with_context_handle(&root_batch(1), context(1)).expect("root admission");
+        wait_for_ready_event(&session);
+        let first_bytes = session.state.lock().expect("state lock").completed_event_bytes;
+        assert!(heavy_bytes > first_bytes);
+        session.state.lock().expect("state lock").maximum_output = heavy_bytes;
+        session.commit_with_context_handle(&heavy_batch, context(2)).expect("geometry admission");
+
+        let mut first_event_only = false;
+        for _ in 0..100_000 {
+            if session.pending_ready_events_handle().expect("ready event query") == 1 {
+                first_event_only = true;
+                break;
+            }
+            std::thread::yield_now();
+        }
+        assert!(first_event_only, "geometry payload must wait for resident capacity");
+        assert_eq!(session.pending_ready_events_handle().expect("ready event query"), 1);
+
+        let first = session.drain_events_handle(1).expect("root event drain");
+        assert_eq!(first[0].transaction, "1");
+        wait_for_ready_event(&session);
+        let heavy = session.drain_events_handle(1).expect("geometry event drain");
+        assert_eq!(heavy[0].transaction, "2");
+        assert_eq!(session.state.lock().expect("state lock").completed_event_bytes, 0);
+        session.dispose_handle().expect("dispose");
     }
 
     fn styled_output(color_depth: Option<&str>, no_color: Option<bool>) -> Vec<u8> {
