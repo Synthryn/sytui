@@ -6,6 +6,7 @@ import test from "node:test";
 const ROOT = resolve(import.meta.dirname);
 const SITE = resolve(ROOT, "site");
 const ZENSICAL = resolve(ROOT, "../zensical.toml");
+const PUBLISHED_HOME = resolve(ROOT, "../site/index.html");
 const REQUIRED = [
   "concepts/index.md",
   "concepts/terminal-model.md",
@@ -67,4 +68,27 @@ test("links the canonical support matrix from one status page", () => {
   assert.equal(source.split(target).length - 1, 1);
   assert.match(source, /private incubation alpha/u);
   assert.match(source, /0\.0\.0` and `private: true/u);
+});
+
+test("publishes the configured stylesheet and navigation order", () => {
+  const source = readFileSync(PUBLISHED_HOME, "utf8");
+  assert.match(source, /<link rel="stylesheet" href="\.\/assets\/stylesheets\/extra\.css">/u);
+
+  const tabs = source.match(/<nav class="md-tabs"[\s\S]*?<\/nav>/u)?.[0];
+  assert.ok(tabs, "published home page is missing configured tabs");
+  const labels = [...tabs.matchAll(/<a\b[^>]*class="md-tabs__link"[^>]*>([\s\S]*?)<\/a>/gu)].map(
+    (match) =>
+      (match[1] ?? "")
+        .replace(/<[^>]+>/gu, " ")
+        .replace(/\s+/gu, " ")
+        .trim(),
+  );
+  assert.deepEqual(labels, [
+    "Home",
+    "Getting started",
+    "Concepts",
+    "Guides",
+    "Reference",
+    "Support",
+  ]);
 });
