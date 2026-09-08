@@ -2291,6 +2291,7 @@ impl<'cache, 'previous> SolveContext<'cache, 'previous> {
         } else {
             let mut width = Rat::zero();
             let mut height = Rat::zero();
+            let mut cross_extent = CrossExtent::default();
             let main_gap = Rat::integer(main_gap(node, node.direction));
             for (index, child) in node
                 .children
@@ -2310,7 +2311,24 @@ impl<'cache, 'previous> SolveContext<'cache, 'previous> {
                 match node.direction {
                     LayoutAxis::Row => {
                         width = width.add(child_width)?;
-                        height = height.maximum(child_height);
+                        let align = if child.overlay && child.height == LayoutLength::Auto {
+                            LayoutAlign::Start
+                        } else {
+                            child.align_self.unwrap_or(node.align)
+                        };
+                        let baseline = if align == LayoutAlign::Baseline {
+                            baseline_metric(child)?
+                        } else {
+                            None
+                        };
+                        cross_extent.include(
+                            LayoutAxis::Row,
+                            child_size.height,
+                            child.margin.top,
+                            child.margin.bottom,
+                            align,
+                            baseline,
+                        )?;
                     }
                     LayoutAxis::Column => {
                         width = width.maximum(child_width);
@@ -2323,6 +2341,9 @@ impl<'cache, 'previous> SolveContext<'cache, 'previous> {
                         LayoutAxis::Column => height = height.add(main_gap)?,
                     }
                 }
+            }
+            if node.direction == LayoutAxis::Row {
+                height = cross_extent.finish(LayoutAxis::Row)?;
             }
             SizeRat { width, height }
         };
@@ -2371,7 +2392,7 @@ impl<'cache, 'previous> SolveContext<'cache, 'previous> {
         let cross_gap = Rat::integer(cross_gap(node, node.direction));
         let mut lines: Vec<(Rat, Rat)> = Vec::new();
         let mut line_main = Rat::zero();
-        let mut line_cross = Rat::zero();
+        let mut line_cross = CrossExtent::default();
         let mut line_items = 0_usize;
         for child in node.children.iter().filter(|child| child.position != LayoutPosition::Absolute)
         {
@@ -2417,19 +2438,32 @@ impl<'cache, 'previous> SolveContext<'cache, 'previous> {
                 && main_available.is_positive()
                 && candidate.compare(main_available).is_gt()
             {
-                lines.push((line_main, line_cross));
+                lines.push((line_main, line_cross.finish(node.direction)?));
                 line_main = outer_main;
-                line_cross = Rat::zero();
+                line_cross = CrossExtent::default();
                 line_items = 0;
             } else {
                 line_main = candidate;
             }
-            line_cross = line_cross
-                .maximum(cross.add(Rat::integer(cross_before))?.add(Rat::integer(cross_after))?);
+            let align = if child.overlay && cross_length == LayoutLength::Auto {
+                LayoutAlign::Start
+            } else {
+                child.align_self.unwrap_or(node.align)
+            };
+            let baseline =
+                if align == LayoutAlign::Baseline { baseline_metric(child)? } else { None };
+            line_cross.include(
+                node.direction,
+                cross,
+                cross_before,
+                cross_after,
+                align,
+                baseline,
+            )?;
             line_items = line_items.saturating_add(1);
         }
         if line_items > 0 {
-            lines.push((line_main, line_cross));
+            lines.push((line_main, line_cross.finish(node.direction)?));
         }
         let mut main_extent = Rat::zero();
         let mut cross_extent = Rat::zero();
@@ -2885,15 +2919,18 @@ impl<'cache, 'previous> SolveContext<'cache, 'previous> {
             })?;
             let gaps = gap_total(main_gap, line.len())?;
             distribute_flex(line, main_available.subtract(margins)?.subtract(gaps)?)?;
-            let mut cross = Rat::zero();
+            let mut cross_extent = CrossExtent::default();
             for track in line.iter() {
-                let extent = track
-                    .cross
-                    .add(Rat::integer(track.cross_before))?
-                    .add(Rat::integer(track.cross_after))?;
-                cross = cross.maximum(extent);
+                cross_extent.include(
+                    node.direction,
+                    track.cross,
+                    track.cross_before,
+                    track.cross_after,
+                    track.align,
+                    track.baseline,
+                )?;
             }
-            line_cross_sizes.push(cross);
+            line_cross_sizes.push(cross_extent.finish(node.direction)?);
         }
 
         let line_gaps = gap_total(cross_gap, line_cross_sizes.len())?;
@@ -3623,6 +3660,59 @@ struct Track<'a> {
     cross_auto: bool,
     align: LayoutAlign,
     baseline: Option<Rat>,
+}
+
+#[derive(Clone, Copy)]
+struct CrossExtent {
+    // Baseline rows use max ascent plus max descent rather than the largest
+    // individual border-box height.
+    ordinary: Rat,
+    max_ascent: Option<Rat>,
+    max_descent: Option<Rat>,
+}
+
+impl Default for CrossExtent {
+    fn default() -> Self {
+        Self { ordinary: Rat::zero(), max_ascent: None, max_descent: None }
+    }
+}
+
+impl CrossExtent {
+    fn include(
+        &mut self,
+        axis: LayoutAxis,
+        size: Rat,
+        before: u32,
+        after: u32,
+        align: LayoutAlign,
+        baseline: Option<Rat>,
+    ) -> Result<(), LayoutError> {
+        let before = Rat::integer(before);
+        let after = Rat::integer(after);
+        self.ordinary = self.ordinary.maximum(size.add(before)?.add(after)?);
+        if axis == LayoutAxis::Row && align == LayoutAlign::Baseline {
+            if let Some(baseline) = baseline {
+                let ascent = before.add(baseline)?;
+                let descent = size.add(after)?.subtract(baseline)?.maximum(Rat::zero());
+                self.max_ascent =
+                    Some(self.max_ascent.map_or(ascent, |current| current.maximum(ascent)));
+                self.max_descent =
+                    Some(self.max_descent.map_or(descent, |current| current.maximum(descent)));
+            }
+        }
+        Ok(())
+    }
+
+    fn finish(self, axis: LayoutAxis) -> Result<Rat, LayoutError> {
+        if axis != LayoutAxis::Row {
+            return Ok(self.ordinary);
+        }
+        let baseline_group = match self.max_ascent.zip(self.max_descent) {
+            Some((ascent, descent)) => ascent.add(descent)?,
+            None => Rat::zero(),
+        };
+        Ok(self.ordinary.maximum(baseline_group))
+    }
 }
 
 #[derive(Clone, Copy)]

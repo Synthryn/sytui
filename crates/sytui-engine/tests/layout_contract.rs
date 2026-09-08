@@ -316,6 +316,76 @@ fn baseline_alignment_on_a_column_uses_cross_start_fallback() {
 }
 
 #[test]
+fn baseline_intrinsic_extent_accounts_for_asymmetric_ascent_and_descent() {
+    let mut first = LayoutNode::new(3).with_baseline(1);
+    first.width = LayoutLength::auto();
+    first.height = LayoutLength::auto();
+    first.intrinsic = Some(LayoutSize { width: 2, height: 2 });
+    let mut second = LayoutNode::new(4).with_baseline(2);
+    second.width = LayoutLength::auto();
+    second.height = LayoutLength::auto();
+    second.intrinsic = Some(LayoutSize { width: 2, height: 2 });
+
+    let mut row = LayoutNode::new(2);
+    row.direction = LayoutAxis::Row;
+    row.width = LayoutLength::auto();
+    row.height = LayoutLength::auto();
+    row.align = LayoutAlign::Baseline;
+    row.children = vec![first, second];
+
+    let mut root = LayoutNode::new(1);
+    root.direction = LayoutAxis::Column;
+    root.width = LayoutLength::fixed(4);
+    root.height = LayoutLength::fixed(8);
+    root.children = vec![row];
+    let result = LayoutAdapter::new()
+        .solve(&LayoutRequest::new(LayoutViewport { columns: 4, rows: 8 }, root))
+        .expect("baseline intrinsic extent should solve");
+
+    assert_eq!(placement(&result, 2).rect.height, 3);
+    assert_eq!(placement(&result, 3).rect.y, 1);
+    assert_eq!(placement(&result, 4).rect.y, 0);
+}
+
+#[test]
+fn wrapped_baseline_lines_reserve_each_group_cross_extent() {
+    let children = [(3, 1), (4, 2), (5, 1), (6, 2)]
+        .into_iter()
+        .map(|(id, baseline)| {
+            let mut child = LayoutNode::new(id).with_baseline(baseline);
+            child.width = LayoutLength::fixed(2);
+            child.height = LayoutLength::auto();
+            child.intrinsic = Some(LayoutSize { width: 2, height: 2 });
+            child
+        })
+        .collect();
+
+    let mut wrapped = LayoutNode::new(2);
+    wrapped.direction = LayoutAxis::Row;
+    wrapped.width = LayoutLength::fixed(4);
+    wrapped.height = LayoutLength::auto();
+    wrapped.wrap = true;
+    wrapped.align = LayoutAlign::Baseline;
+    wrapped.children = children;
+
+    let mut root = LayoutNode::new(1);
+    root.direction = LayoutAxis::Column;
+    root.width = LayoutLength::fixed(4);
+    root.height = LayoutLength::fixed(8);
+    root.children = vec![wrapped];
+    let result = LayoutAdapter::new()
+        .solve(&LayoutRequest::new(LayoutViewport { columns: 4, rows: 8 }, root))
+        .expect("wrapped baseline extent should solve");
+
+    assert_eq!(placement(&result, 2).rect.height, 6);
+    assert_eq!(placement(&result, 3).rect.y, 1);
+    assert_eq!(placement(&result, 4).rect.y, 0);
+    assert_eq!(placement(&result, 5).rect.y, 4);
+    assert_eq!(placement(&result, 6).rect.y, 3);
+    assert!(placement(&result, 5).rect.y >= placement(&result, 3).rect.y + 2);
+}
+
+#[test]
 fn twenty_column_viewport_is_admitted_without_float_conversion() {
     let result = LayoutAdapter::new()
         .solve(&LayoutRequest::new(LayoutViewport { columns: 20, rows: 1 }, LayoutNode::new(1)))
