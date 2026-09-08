@@ -635,6 +635,16 @@ fn malformed_and_over_limit_requests_fail_before_layout() {
 }
 
 #[test]
+fn public_default_adapter_rejects_4097_ordinary_nodes() {
+    let mut root = root(Vec::new(), 4_097, 1);
+    root.children = (2_u64..=4_097).map(LayoutNode::new).collect();
+    let error = LayoutAdapter::new()
+        .solve(&LayoutRequest::new(LayoutViewport { columns: 4_097, rows: 1 }, root))
+        .expect_err("the public adapter must reserve no synthetic-root slot");
+    assert_eq!(error.kind(), LayoutErrorKind::LimitExceeded);
+}
+
+#[test]
 fn standalone_layout_maximum_identity_is_not_reserved() {
     let mut request =
         LayoutRequest::new(LayoutViewport { columns: 4, rows: 1 }, LayoutNode::new(u64::MAX));

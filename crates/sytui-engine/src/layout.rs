@@ -807,7 +807,7 @@ impl LayoutLimits {
 impl Default for LayoutLimits {
     fn default() -> Self {
         Self {
-            max_nodes: MAX_LAYOUT_TOTAL_NODES,
+            max_nodes: MAX_LAYOUT_NODES,
             max_depth: MAX_LAYOUT_DEPTH,
             max_dimension: MAX_LAYOUT_DIMENSION,
         }
@@ -1307,7 +1307,7 @@ impl LayoutAdapter {
     pub fn new() -> Self {
         Self {
             limits: LayoutLimits {
-                max_nodes: MAX_LAYOUT_TOTAL_NODES,
+                max_nodes: MAX_LAYOUT_NODES,
                 max_depth: MAX_LAYOUT_DEPTH,
                 max_dimension: MAX_LAYOUT_DIMENSION,
             },

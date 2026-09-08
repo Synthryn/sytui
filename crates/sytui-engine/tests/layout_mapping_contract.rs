@@ -326,15 +326,47 @@ fn layout_accepts_the_retained_record_limit_with_a_synthetic_root() {
         let layout = engine
             .layout(LayoutViewport { columns: 4, rows: 1 })
             .expect("retained roots lay out with the synthetic root");
+        assert_eq!(layout.placements[0].id, request.root.id);
         assert_eq!(layout.placements.len(), roots.len() + 1);
     }
+}
+
+#[test]
+fn engine_layout_accepts_the_full_retained_record_limit() {
+    let max_records = sytui_protocol::MAX_RECORDS;
+    let limits = Limits::new(1, max_records, 1, 1, 1, 1, 1).expect("record limits");
+    let mut engine = Engine::with_limits(limits);
+    let first_batch_count = usize::try_from(max_records).expect("record limit") - 1;
+    let first_batch_end = u64::try_from(first_batch_count).expect("record limit fits node ID");
+    let mut first_operations: Vec<Mutation> =
+        (1..=first_batch_end).map(|node| Mutation::CreateRoot { handle: handle(node) }).collect();
+    first_operations
+        .push(Mutation::Commit { transaction: TransactionId::new(1).expect("transaction") });
+    engine.apply_batch(&batch(first_operations)).expect("first retained batch applies");
+    engine
+        .apply_batch(&batch(vec![
+            Mutation::CreateRoot { handle: handle(u64::from(max_records)) },
+            Mutation::Commit { transaction: TransactionId::new(2).expect("transaction") },
+        ]))
+        .expect("final retained record applies");
+
+    let request = engine
+        .layout_request(LayoutViewport { columns: 1, rows: 1 })
+        .expect("full retained limit maps");
+    let layout = engine
+        .layout(LayoutViewport { columns: 1, rows: 1 })
+        .expect("full retained limit lays out");
+    let expected_placements = usize::try_from(max_records).expect("record limit") + 1;
+    assert_eq!(layout.placements.len(), expected_placements);
+    assert_eq!(layout.placements[0].id, request.root.id);
 }
 
 #[test]
 fn synthetic_layout_capacity_does_not_raise_unrelated_limits() {
     let retained = sytui_protocol::MAX_RECORDS as usize;
     assert_eq!(sytui_engine::MAX_LAYOUT_NODES, retained);
-    assert_eq!(sytui_engine::LayoutAdapter::new().limits().max_nodes, retained + 1);
+    assert_eq!(sytui_engine::LayoutLimits::default().max_nodes, retained);
+    assert_eq!(sytui_engine::LayoutAdapter::new().limits().max_nodes, retained);
     assert_eq!(sytui_engine::MAX_PAINT_NODES, retained);
     assert_eq!(sytui_engine::MAX_PAINT_CLIPS, retained);
     assert_eq!(sytui_engine::MAX_PAINT_RESOURCES, retained);
