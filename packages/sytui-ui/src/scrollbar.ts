@@ -252,8 +252,12 @@ function modelFor(options: NormalizedOptions): ScrollBarModel {
     viewportSize,
   );
   const offset = firstDefined([sourceModel?.offset, options.offset, snapshot?.offset], 0);
+  const orientationTrack =
+    orientationSize === undefined
+      ? undefined
+      : Math.max(0, orientationSize - (options.showCorner ? 1 : 0));
   const requestedTrack = firstDefined(
-    [options.trackSize, orientationSize, sourceModel?.geometry.trackSize],
+    [options.trackSize, orientationTrack, sourceModel?.geometry.trackSize],
     options.showCorner ? Math.max(0, viewportSize - 1) : viewportSize,
   );
   const trackSize = Math.max(0, requestedTrack);

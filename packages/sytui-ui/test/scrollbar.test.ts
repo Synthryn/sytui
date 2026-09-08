@@ -187,6 +187,33 @@ describe("ScrollBar presentation", () => {
     expect(childAt(bar, 1).props).toMatchObject({ id: "bar:corner" });
   });
 
+  it.each([
+    { orientation: "vertical", rows: 10, axis: "height" },
+    { orientation: "horizontal", columns: 10, axis: "width" },
+  ] as const)(
+    "reserves a corner cell in the $orientation viewport fallback",
+    ({ axis, ...props }) => {
+      const withCorner = ScrollBar({
+        ...props,
+        contentSize: 100,
+        showCorner: true,
+      });
+      expect(withCorner.props.style).toMatchObject({
+        layout: { [axis]: { kind: "cells", value: 10 } },
+      });
+      expect(withCorner.children).toHaveLength(2);
+
+      const withoutCorner = ScrollBar({
+        ...props,
+        contentSize: 100,
+      });
+      expect(withoutCorner.props.style).toMatchObject({
+        layout: { [axis]: { kind: "cells", value: 10 } },
+      });
+      expect(withoutCorner.children).toHaveLength(1);
+    },
+  );
+
   it("uses horizontal cell geometry and accepts a ScrollArea option object", () => {
     const bar = ScrollBar({
       orientation: "horizontal",
