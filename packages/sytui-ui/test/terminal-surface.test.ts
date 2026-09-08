@@ -102,6 +102,77 @@ function frame(): TerminalSurfaceFrame {
   };
 }
 
+function unicodeFrame(): TerminalSurfaceFrame {
+  return {
+    ...frame(),
+    cells: [
+      { kind: "head", spanId: "20" },
+      { kind: "continuation", spanId: "20", headOffset: 1 },
+      { kind: "head", spanId: "21" },
+      { kind: "head", spanId: "22" },
+      { kind: "continuation", spanId: "22", headOffset: 1 },
+      { kind: "head", spanId: "23" },
+    ],
+    columns: 6,
+    cursor: null,
+    rows: 1,
+    spans: [
+      {
+        id: "20",
+        linkId: null,
+        row: 0,
+        semanticOwner: "2",
+        sourceEnd: null,
+        sourceStart: null,
+        startColumn: 0,
+        styleId: "1",
+        text: "😀",
+        width: 2,
+        hitOwner: null,
+      },
+      {
+        id: "21",
+        linkId: null,
+        row: 0,
+        semanticOwner: "2",
+        sourceEnd: null,
+        sourceStart: null,
+        startColumn: 2,
+        styleId: "1",
+        text: "e\u0301",
+        width: 1,
+        hitOwner: null,
+      },
+      {
+        id: "22",
+        linkId: null,
+        row: 0,
+        semanticOwner: "2",
+        sourceEnd: null,
+        sourceStart: null,
+        startColumn: 3,
+        styleId: "1",
+        text: "界",
+        width: 2,
+        hitOwner: null,
+      },
+      {
+        id: "23",
+        linkId: null,
+        row: 0,
+        semanticOwner: "2",
+        sourceEnd: null,
+        sourceStart: null,
+        startColumn: 5,
+        styleId: "1",
+        text: "x",
+        width: 1,
+        hitOwner: null,
+      },
+    ],
+  };
+}
+
 function admittedFrame(): TerminalSurfaceFrame {
   return { ...frame(), cursor: null };
 }
@@ -179,6 +250,32 @@ function firstStyle(value: TerminalSurfaceFrame): TerminalSurfaceFrame["styles"]
 }
 
 describe("TerminalSurfaceController", () => {
+  it.each([
+    [1, "😀"],
+    [2, "e\u0301"],
+    [4, "界"],
+  ] as const)(
+    "copies the complete grapheme intersecting scrollback cell %i",
+    (column, expected) => {
+      const controller = new TerminalSurfaceController({
+        scrollback: ["😀e\u0301界x"],
+        selection: { anchor: { column, row: 0 }, extent: { column, row: 0 } },
+      });
+
+      expect(controller.copy()).toBe(expected);
+    },
+  );
+
+  it("keeps reversed selections whole across scrollback and CellFrame rows", () => {
+    const controller = new TerminalSurfaceController({
+      frame: unicodeFrame(),
+      scrollback: ["😀e\u0301界x"],
+      selection: { anchor: { column: 4, row: 1 }, extent: { column: 1, row: 0 } },
+    });
+
+    expect(controller.copy()).toBe("😀e\u0301界x\n😀e\u0301界");
+  });
+
   it("keeps viewport, scrollback, selection, copy, focus, input, resize, and cursor isolated", () => {
     const inputs: Uint8Array[] = [];
     const sizes: { readonly columns: number; readonly rows: number }[] = [];

@@ -1,3 +1,4 @@
+import { graphemeMetrics } from "@sytui/controllers";
 import { validateContractValue } from "@sytui/spec";
 import type { CellSurface } from "@sytui/core";
 import { DEFAULT_COLUMNS, DEFAULT_ROWS } from "./catalogue/shell-policy.ts";
@@ -519,7 +520,7 @@ function copySelection(
     const right = row === end.row ? end.column : MAX_TERMINAL_SURFACE_COLUMNS - 1;
     const text =
       row < activeOffset
-        ? (scrollback[row] ?? "").slice(left, right + 1)
+        ? graphemeRangeText(scrollback[row] ?? "", left, right)
         : frameRangeText(frame, row - activeOffset, left, right);
     lines.push(text.trimEnd());
   }
@@ -538,14 +539,50 @@ function frameRangeText(
   for (const span of frame.spans
     .filter((candidate) => candidate.row === row)
     .toSorted((first, second) => first.startColumn - second.startColumn)) {
-    const spanEnd = span.startColumn + span.width - 1;
-    if (spanEnd < left) continue;
+    const spanEnd = span.startColumn + span.width;
+    if (spanEnd <= left) continue;
     if (span.startColumn > right) break;
-    if (span.startColumn > column) text += " ".repeat(span.startColumn - column);
-    text += span.text;
-    column = Math.max(column, span.startColumn + span.width);
+    const metrics = graphemeMetrics(span.text);
+    let graphemeColumn = span.startColumn;
+    let selected = false;
+    for (let index = 0; index < metrics.widths.length; index += 1) {
+      const start = metrics.boundaries[index];
+      const end = metrics.boundaries[index + 1];
+      const width = Math.max(1, metrics.widths[index] ?? 1);
+      if (start === undefined || end === undefined) continue;
+      const graphemeEnd = graphemeColumn + width;
+      if (graphemeEnd > left && graphemeColumn <= right) {
+        if (graphemeColumn > column) text += " ".repeat(graphemeColumn - column);
+        text += span.text.slice(start, end);
+        column = Math.max(column, Math.min(graphemeEnd, right + 1));
+        selected = true;
+      }
+      graphemeColumn = graphemeEnd;
+    }
+    if (selected) column = Math.max(column, Math.min(spanEnd, right + 1));
   }
   return text;
+}
+
+function graphemeRangeText(value: string, left: number, right: number): string {
+  const metrics = graphemeMetrics(value);
+  let column = 0;
+  let start = -1;
+  let end = -1;
+  for (let index = 0; index < metrics.widths.length; index += 1) {
+    const graphemeStart = metrics.boundaries[index];
+    const graphemeEnd = metrics.boundaries[index + 1];
+    const width = Math.max(1, metrics.widths[index] ?? 1);
+    if (graphemeStart === undefined || graphemeEnd === undefined) continue;
+    const nextColumn = column + width;
+    if (nextColumn > left && column <= right) {
+      if (start === -1) start = graphemeStart;
+      end = graphemeEnd;
+    }
+    column = nextColumn;
+    if (column > right && end !== -1) break;
+  }
+  return start === -1 || end === -1 ? "" : value.slice(start, end);
 }
 
 function assertCopySize(value: string): void {
