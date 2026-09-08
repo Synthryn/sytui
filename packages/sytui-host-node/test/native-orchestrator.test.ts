@@ -344,6 +344,45 @@ function fakeSession(
 }
 
 describe("native orchestrator", () => {
+  it("rejects invalid raw-JS session ownership before subscription or wake-handler installation", () => {
+    const fixture = fakeSession();
+    let wakeHandlerCalls = 0;
+    const session = {
+      ...fixture.session,
+      setWakeHandler: (): void => {
+        wakeHandlerCalls += 1;
+      },
+    };
+    let subscribeCalls = 0;
+    const source: NativeOrchestratorSource = {
+      subscribe: () => {
+        subscribeCalls += 1;
+        return () => undefined;
+      },
+      whenIdle: () => Promise.resolve(),
+      dispose: () => undefined,
+    };
+    const rawOptions = {
+      session,
+      sessionOwnership: "not-a-real-owner",
+      source,
+      reconciler: {
+        reconcile: () => null,
+        dispose: () => undefined,
+      },
+    };
+
+    const construct = (): void => {
+      Reflect.apply(createNativeOrchestrator, undefined, [rawOptions]);
+    };
+    expect(construct).toThrowError(
+      new TypeError('native sessionOwnership must be "app" or "caller"'),
+    );
+    expect(wakeHandlerCalls).toBe(0);
+    expect(subscribeCalls).toBe(0);
+    expect(fixture.disposeCalls()).toBe(0);
+  });
+
   it("rolls back native ownership when source subscription fails", async () => {
     const sourceDispose = vi.fn<() => void>();
     const source: NativeOrchestratorSource = {

@@ -427,6 +427,35 @@ function transaction(runtime: NodeTerminalApp<string, string>): TerminalTransact
 }
 
 describe("terminal app factory", () => {
+  it("rejects invalid raw-JS terminal ownership before creating terminal state", () => {
+    const input = new FactoryInput();
+    const output = new FactoryOutput();
+    const rawOptions = {
+      ...factoryOptions(input, output),
+      environment: {
+        inputIsTTY: true,
+        outputIsTTY: true,
+        platform: "linux",
+        rawModeAvailable: true,
+        term: "xterm-256color",
+      },
+      terminalOwnership: "not-a-real-owner",
+    };
+
+    const construct = (): void => {
+      Reflect.apply(createNodeTerminalApp, undefined, [rawOptions]);
+    };
+    expect(construct).toThrowError(
+      expect.objectContaining({
+        code: "SYTUI_APP_INVALID_STATE",
+        expected: "terminal ownership of host or native",
+        received: "not-a-real-owner",
+      }),
+    );
+    expect(input.listenerCount("data")).toBe(0);
+    expect(output.bytes).toEqual([]);
+  });
+
   it("suspends the session before job-control stop and repaints after continue", async () => {
     const input = new FactoryInput();
     const output = new FactoryOutput();

@@ -1,6 +1,7 @@
 import type { NativeCallbackRegistry } from "./callback-registry.ts";
 import {
   NativeSliceScheduler,
+  resolveNativeSessionOwnership,
   type NativeSliceDrainReport,
   type NativeSliceInputHandler,
   type NativeSliceInputRecordHandler,
@@ -227,6 +228,7 @@ export class NativeOrchestrator implements NativeOrchestratorScheduler {
   readonly #deferredSessionDispose: boolean;
 
   constructor(options: NativeOrchestratorOptions) {
+    const sessionOwnership = resolveNativeSessionOwnership(options.sessionOwnership);
     this.#session = options.session;
     this.#source = options.source;
     this.#reconciler = options.reconciler;
@@ -276,7 +278,7 @@ export class NativeOrchestrator implements NativeOrchestratorScheduler {
     });
     this.#slice = new NativeSliceScheduler({
       session: options.session,
-      sessionOwnership: options.sessionOwnership ?? "app",
+      sessionOwnership,
       maxDrain: options.maxDrain,
       signal: options.signal,
       scheduleMacrotask: options.scheduleMacrotask,

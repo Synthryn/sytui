@@ -50,6 +50,7 @@ import {
   factoryError,
   isRecord,
   rejectLegacyAssemblyOverrides,
+  resolveNodeTerminalOwnership,
   validateAdvancedAssembly,
   resolveProfile,
 } from "./terminal-assembly-validation.ts";
@@ -212,6 +213,7 @@ export function assembleNodeTerminalApp<State, Root>(
   }
 
   rejectLegacyAssemblyOverrides(options);
+  const terminalOwnership = resolveNodeTerminalOwnership(options.terminalOwnership);
   const selection = selectNodePlatformProfile(options, environment);
   const route = createPlatformRouteEvidence(selection);
   const dimensions = terminalViewport(
@@ -220,7 +222,13 @@ export function assembleNodeTerminalApp<State, Root>(
     options.output,
     environment,
   );
-  const terminal = createStandardTerminalBoundary(options, environment, selection, dimensions);
+  const terminal = createStandardTerminalBoundary(
+    options,
+    environment,
+    selection,
+    dimensions,
+    terminalOwnership,
+  );
   const { hostModes, rawMode, sessionRef, stdio } = terminal;
   const adapter = selection.adapter ?? fallbackAdapter(selection);
   const routeConfiguration = requirePlatformRouteConfiguration(
@@ -427,8 +435,9 @@ function createStandardTerminalBoundary<State, Root>(
   environment: NodeTerminalEnvironment,
   selection: PlatformProfileSelection,
   dimensions: TerminalDimensions,
+  terminalOwnership: NodeTerminalOwnership,
 ): StandardTerminalBoundary {
-  const nativeOwnership = options.terminalOwnership === "native";
+  const nativeOwnership = terminalOwnership === "native";
   const hostModes = nativeOwnership
     ? Object.freeze({ alternateScreen: false, bracketedPaste: false, cursor: false, mouse: false })
     : selection.modes;

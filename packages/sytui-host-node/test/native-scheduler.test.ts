@@ -221,6 +221,30 @@ function queuedReconcile<T>(submissions: readonly T[]): () => T | null {
 }
 
 describe("native slice scheduler", () => {
+  it("rejects invalid raw-JS session ownership before installing a wake handler", () => {
+    const fixture = fakeSession([]);
+    let wakeHandlerCalls = 0;
+    const session = {
+      ...fixture.session,
+      setWakeHandler: (): void => {
+        wakeHandlerCalls += 1;
+      },
+    };
+    const rawOptions = {
+      session,
+      sessionOwnership: "not-a-real-owner",
+    };
+
+    const construct = (): void => {
+      Reflect.construct(NativeSliceScheduler, [rawOptions]);
+    };
+    expect(construct).toThrowError(
+      new TypeError('native sessionOwnership must be "app" or "caller"'),
+    );
+    expect(wakeHandlerCalls).toBe(0);
+    expect(fixture.disposed()).toBe(false);
+  });
+
   it("delivers a burst through one batch callback and one reconciliation", async () => {
     const fixture = fakeSession([
       { kind: "commit", transaction: "1", nodeCount: 1 },

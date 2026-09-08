@@ -123,6 +123,12 @@ const DEFAULT_MACROTASK_SCHEDULER: NativeSliceMacrotaskScheduler = (task) => {
   setTimeout(task, 0);
 };
 
+export function resolveNativeSessionOwnership(value: unknown): NativeSessionOwnership {
+  if (value === undefined || value === "app") return "app";
+  if (value === "caller") return "caller";
+  throw new TypeError('native sessionOwnership must be "app" or "caller"');
+}
+
 function boundedDrain(value: number | undefined): number {
   if (value === undefined) return DEFAULT_MAX_DRAIN;
   if (!Number.isSafeInteger(value) || value <= 0) {
@@ -184,8 +190,9 @@ export class NativeSliceScheduler {
   >();
 
   constructor(options: NativeSliceSchedulerOptions) {
+    const sessionOwnership = resolveNativeSessionOwnership(options.sessionOwnership);
     this.#session = options.session;
-    this.#sessionOwnership = options.sessionOwnership ?? "app";
+    this.#sessionOwnership = sessionOwnership;
     this.#maxDrain = boundedDrain(options.maxDrain);
     this.#signal = options.signal;
     this.#scheduleMacrotask = options.scheduleMacrotask ?? DEFAULT_MACROTASK_SCHEDULER;

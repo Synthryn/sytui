@@ -21,6 +21,7 @@ import { TerminalSession } from "./session.ts";
 import type {
   NodeTerminalAppAdvancedAssembly,
   NodeTerminalAppFactoryOptions,
+  NodeTerminalOwnership,
   TerminalAppFactoryOptions,
 } from "./terminal-assembly.ts";
 import type { PlatformEncoderProfile } from "./platform-profile.ts";
@@ -165,6 +166,15 @@ export function validateAdvancedAssembly<State, Root>(
       "stdio and session mode-manager identity mismatch",
     );
   }
+}
+
+export function resolveNodeTerminalOwnership(value: unknown): NodeTerminalOwnership {
+  if (value === undefined || value === "host") return "host";
+  if (value === "native") return "native";
+  throw factoryError(
+    "terminal ownership of host or native",
+    typeof value === "string" ? value : "invalid value",
+  );
 }
 
 function isAdvancedAssemblyShape(value: unknown): value is NodeTerminalAppAdvancedAssembly {
