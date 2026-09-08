@@ -59,8 +59,6 @@ after(async () => {
   await rm(root, { force: true, recursive: true });
 });
 
-await buildLocalRuntimePackagesOnce();
-
 async function runWithEof(command, arguments_, options) {
   const child = spawn(command, arguments_, {
     ...options,
@@ -562,12 +560,12 @@ async function buildLocalRuntimePackages(context) {
   }
 }
 
-async function ensureLocalRuntimePackages() {
+async function ensureLocalRuntimePackages(context) {
   const missing = localRuntimePackages.some(
     (packageDirectory) =>
       !existsSync(join(repositoryRoot, "packages", packageDirectory, "dist", "index.js")),
   );
-  if (missing) await buildLocalRuntimePackagesOnce();
+  if (missing) await buildLocalRuntimePackagesOnce(context);
 }
 
 async function buildLocalRuntimePackagesOnce(context) {
@@ -584,7 +582,7 @@ async function getPackedArtifacts(context) {
     await mkdir(packDirectory);
     await mkdir(cacheDirectory);
     try {
-      await buildLocalRuntimePackagesOnce(context);
+      await ensureLocalRuntimePackages(context);
       const archives = await packLocalPackages(packDirectory, cacheDirectory, context);
       return { archives };
     } catch (error) {
