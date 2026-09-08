@@ -2113,7 +2113,7 @@ fn key_from_codepoint(code: u32) -> Option<Key> {
         57363 => Some(Key::Named(String::from("menu"))),
         57376..=57398 => Some(Key::Function(u8::try_from(code - 57376 + 13).ok()?)),
         57399..=57427 => {
-            const KEYPAD_KEYS: [&str; 30] = [
+            const KEYPAD_KEYS: [&str; 29] = [
                 "kp-0",
                 "kp-1",
                 "kp-2",
@@ -2126,7 +2126,6 @@ fn key_from_codepoint(code: u32) -> Option<Key> {
                 "kp-9",
                 "kp-decimal",
                 "kp-divide",
-                "kp-multiply",
                 "kp-multiply",
                 "kp-subtract",
                 "kp-add",
@@ -2277,6 +2276,48 @@ mod tests {
         assert_eq!(parse_key(b"\x1bOB"), Ok(Key::Down));
         assert_eq!(parse_key(b"\r"), Ok(Key::Enter));
         assert_eq!(parse_key(b"\x03"), Ok(Key::Control('c')));
+    }
+
+    #[test]
+    fn maps_kitty_keypad_codepoints_exactly() {
+        let expected = [
+            "kp-0",
+            "kp-1",
+            "kp-2",
+            "kp-3",
+            "kp-4",
+            "kp-5",
+            "kp-6",
+            "kp-7",
+            "kp-8",
+            "kp-9",
+            "kp-decimal",
+            "kp-divide",
+            "kp-multiply",
+            "kp-subtract",
+            "kp-add",
+            "kp-enter",
+            "kp-equal",
+            "kp-separator",
+            "kp-left",
+            "kp-right",
+            "kp-up",
+            "kp-down",
+            "kp-pageup",
+            "kp-pagedown",
+            "kp-home",
+            "kp-end",
+            "kp-insert",
+            "kp-delete",
+            "kp-begin",
+        ];
+
+        for (offset, name) in expected.into_iter().enumerate() {
+            assert_eq!(
+                key_from_codepoint(57399 + offset as u32),
+                Some(Key::Named(String::from(name)))
+            );
+        }
     }
 
     #[test]
