@@ -57,7 +57,7 @@ impl GraphicsCleanupToken {
 pub struct GraphicsResourceContentHash([u8; GRAPHICS_RESOURCE_DIGEST_BYTES]);
 
 impl GraphicsResourceContentHash {
-    /// Hash exact RGBA bytes with the engine's deterministic digest.
+    /// Hash exact bytes with the engine's deterministic digest.
     #[must_use]
     pub fn from_bytes(bytes: &[u8]) -> Self {
         Self(stable_digest(bytes))
@@ -1422,6 +1422,40 @@ fn stable_digest(bytes: &[u8]) -> [u8; GRAPHICS_RESOURCE_DIGEST_BYTES] {
 mod tests {
     use super::*;
     use crate::GraphicsFrameResource;
+
+    const CONTENT_HASH_VECTORS: &[(&[u8], [u8; GRAPHICS_RESOURCE_DIGEST_BYTES])] = &[
+        (
+            b"",
+            [
+                0x25, 0x23, 0x22, 0x84, 0xe4, 0x9c, 0xf2, 0xcb, 0xe4, 0x9c, 0xf2, 0xcb, 0x25, 0x23,
+                0x22, 0x84, 0x87, 0xca, 0xeb, 0x85, 0xb1, 0x79, 0x37, 0x9e, 0x93, 0xfd, 0x59, 0x66,
+                0xb8, 0xfe, 0xe8, 0xd6,
+            ],
+        ),
+        (
+            b"abc",
+            [
+                0x4b, 0x57, 0x41, 0x05, 0x19, 0xa2, 0x1f, 0xe7, 0xac, 0x51, 0x42, 0x41, 0xf7, 0x84,
+                0xab, 0x7b, 0x69, 0x38, 0xf9, 0x14, 0x64, 0x4c, 0xf3, 0xba, 0xed, 0x96, 0xc7, 0x95,
+                0xe5, 0x3a, 0x86, 0xe6,
+            ],
+        ),
+        (
+            &[1, 2, 3, 4],
+            [
+                0x5d, 0x78, 0x65, 0x51, 0x77, 0x5e, 0x7a, 0xbe, 0x18, 0x5c, 0x33, 0x0f, 0x46, 0xfb,
+                0xbf, 0xa4, 0xd7, 0xd0, 0x3e, 0xeb, 0xef, 0xd7, 0x8b, 0xba, 0x0b, 0x7d, 0xa2, 0x90,
+                0xfc, 0x59, 0x10, 0x6a,
+            ],
+        ),
+    ];
+
+    #[test]
+    fn content_hash_vectors_are_stable() {
+        for (bytes, expected) in CONTENT_HASH_VECTORS {
+            assert_eq!(GraphicsResourceContentHash::from_bytes(bytes).as_bytes(), *expected);
+        }
+    }
 
     fn reconcile(
         manager: &mut GraphicsEvictionManager,

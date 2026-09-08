@@ -6,13 +6,15 @@
 
 use std::{collections::BTreeMap, fmt, num::NonZeroU64, sync::Arc};
 
+use sytui_engine::GraphicsResourceContentHash;
+
 use crate::{
     GraphicsDimensions, GraphicsEncoding, GraphicsResourceId, GraphicsResourceKind,
     MAX_COMPOSITION_RESOURCES, MAX_GRAPHICS_DIMENSION, MAX_GRAPHICS_PIXELS,
 };
 
 /// Number of bytes in the stable content digest.
-pub const GRAPHICS_CONTENT_HASH_BYTES: usize = 32;
+pub const GRAPHICS_CONTENT_HASH_BYTES: usize = sytui_engine::GRAPHICS_RESOURCE_DIGEST_BYTES;
 /// Maximum number of application identities retained by one ledger.
 pub const MAX_GRAPHICS_RESOURCE_COUNT: usize = MAX_COMPOSITION_RESOURCES;
 /// Maximum bytes in one resource payload.
@@ -312,7 +314,7 @@ impl GraphicsContentHash {
     /// Hash an arbitrary byte sequence with the ledger's deterministic digest.
     #[must_use]
     pub fn from_bytes(bytes: &[u8]) -> Self {
-        Self(stable_digest(bytes))
+        Self(GraphicsResourceContentHash::from_bytes(bytes).as_bytes())
     }
 
     /// Return the digest bytes.
@@ -1290,25 +1292,6 @@ fn entry_matches(
         })
 }
 
-fn stable_digest(bytes: &[u8]) -> [u8; GRAPHICS_CONTENT_HASH_BYTES] {
-    let mut lanes = [
-        0xcbf2_9ce4_8422_2325_u64,
-        0x8422_2325_cbf2_9ce4_u64,
-        0x9e37_79b1_85eb_ca87_u64,
-        0xd6e8_feb8_6659_fd93_u64,
-    ];
-    for byte in bytes {
-        for lane in &mut lanes {
-            *lane = (*lane ^ u64::from(*byte)).wrapping_mul(0x0100_0000_01b3);
-        }
-    }
-    let mut digest = [0_u8; GRAPHICS_CONTENT_HASH_BYTES];
-    for (index, lane) in lanes.into_iter().enumerate() {
-        digest[index * 8..(index + 1) * 8].copy_from_slice(&lane.to_le_bytes());
-    }
-    digest
-}
-
 const fn kind_code(kind: GraphicsResourceKind) -> u8 {
     match kind {
         GraphicsResourceKind::Media => 1,
@@ -1330,6 +1313,18 @@ const fn format_code(format: GraphicsEncoding) -> u8 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    const CONTENT_HASH_VECTORS: &[&[u8]] = &[b"", b"abc", &[1, 2, 3, 4]];
+
+    #[test]
+    fn content_hash_matches_engine_vectors() {
+        for bytes in CONTENT_HASH_VECTORS {
+            assert_eq!(
+                GraphicsContentHash::from_bytes(bytes).as_bytes(),
+                GraphicsResourceContentHash::from_bytes(bytes).as_bytes()
+            );
+        }
+    }
 
     fn id(value: u64) -> GraphicsResourceId {
         GraphicsResourceId::new(value).expect("id")
