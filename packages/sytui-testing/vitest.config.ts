@@ -1,4 +1,6 @@
+import { fileURLToPath } from "node:url";
 import { defineConfig } from "vitest/config";
+import { workspaceSourceAliases } from "../../vitest.base.ts";
 import { sytuiVitestTestDefaults } from "../sytui-vitest.ts";
 
 type TestProfile = "all" | "fast" | "stress";
@@ -12,6 +14,23 @@ export default defineConfig({
     ...sytuiVitestTestDefaults(include),
     exclude: profile === "fast" ? ["test/**/*.stress.test.ts"] : [],
     testTimeout: 30_000,
+  },
+  resolve: {
+    alias: [
+      {
+        find: /^@sytui\/core\/_private\/custom-surface$/u,
+        replacement: fileURLToPath(
+          new URL("../sytui-core/src/custom-surface-private.ts", import.meta.url),
+        ),
+      },
+      {
+        find: /^@sytui\/core\/_private\/pixel-surface$/u,
+        replacement: fileURLToPath(
+          new URL("../sytui-core/src/pixel-surface-private.ts", import.meta.url),
+        ),
+      },
+      ...workspaceSourceAliases(),
+    ],
   },
 });
 

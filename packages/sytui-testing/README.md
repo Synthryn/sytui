@@ -108,7 +108,11 @@ without sending labels or pattern placeholders to `compileStyle`.
 `runTailwindCompatibilityCorpus` executes every token, namespace, variant, and
 legacy alias under `cell` and `rich` profiles and records exact-cell, explicit
 cell-fallback, semantic, and unsupported diagnostic evidence. Invalid synthetic
-inventory materializations are reported separately from product mismatches.
+inventory materializations and unresolved namespace values are reported
+separately from product mismatches. Route observations include cell IR/property,
+semantic activation, layout approximation, and rich PaintIR witnesses rather
+than treating compiler success as compatibility. Every canonical entry token,
+including secondary tokens, receives its own stable probe ID.
 The rich profile checks typed intent and its cell fallback only; it is not
 physical pixel evidence.
 

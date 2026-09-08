@@ -379,6 +379,8 @@ export type {
   TailwindCompatibilityMappedRecord,
   TailwindCompatibilityMismatchGroup,
   TailwindCompatibilityObservation,
+  TailwindCompatibilityOracleEvidence,
+  TailwindCompatibilityOracleKind,
   TailwindCompatibilityProbe,
   TailwindCompatibilityProbeKind,
   TailwindCompatibilityProfile,

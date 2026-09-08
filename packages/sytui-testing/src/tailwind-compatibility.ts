@@ -1,5 +1,12 @@
 import { compileStyle, type StyleCompileInput } from "@sytui/core";
 
+import { oracleForSuccess } from "./tailwind-compatibility-oracles.ts";
+import {
+  deriveCanonicalNamespaceValues,
+  isManifest,
+  isRecord,
+} from "./tailwind-compatibility-validation.ts";
+
 export const TAILWIND_COMPATIBILITY_CORPUS_REVISION = "0.1" as const;
 
 export type TailwindCompatibilityClassification =
@@ -27,9 +34,13 @@ export type TailwindCompatibilityMaterializationStrategy =
   | "canonical"
   | "pattern-replacement"
   | "namespace-synthetic"
+  | "namespace-unresolved"
   | "variant-composition";
 
-export type TailwindCompatibilityFailureKind = "inventory-materialization" | "product-mismatch";
+export type TailwindCompatibilityFailureKind =
+  | "inventory-materialization"
+  | "inventory-unresolved"
+  | "product-mismatch";
 
 export type TailwindCompatibilityProfile = "cell" | "rich";
 
@@ -76,12 +87,15 @@ export interface TailwindCompatibilityProbe {
   readonly namespace: string | null;
   readonly property: string | null;
   readonly token: string;
+  readonly inventoryToken: string;
+  readonly tokenIndex: number;
   readonly classification: TailwindCompatibilityClassification;
   readonly route: TailwindCompatibilityRouteRecord;
   readonly diagnostic: TailwindCompatibilityDiagnosticRecord;
   readonly materialization: Readonly<{
     readonly strategy: TailwindCompatibilityMaterializationStrategy;
     readonly invalidReason: string | null;
+    readonly unresolvedReason: string | null;
   }>;
 }
 
@@ -98,6 +112,7 @@ export interface TailwindCompatibilityPropertyMapping {
 
 export interface TailwindCompatibilityCorpusCounts {
   readonly entries: number;
+  readonly entryTokens: number;
   readonly namespaces: number;
   readonly variants: number;
   readonly propertyMappings: number;
@@ -131,11 +146,13 @@ export interface TailwindCompatibilityObservation {
     | "semantic"
     | "diagnostic"
     | "invalid-materialization"
+    | "unresolved-materialization"
     | "mismatch";
   readonly code: string | null;
   readonly fallbackEvidence: boolean;
   readonly failureKind: TailwindCompatibilityFailureKind | null;
   readonly materializationReason: string | null;
+  readonly oracle: TailwindCompatibilityOracleEvidence;
   readonly passed: boolean;
 }
 
@@ -149,6 +166,7 @@ export interface TailwindCompatibilityMismatchGroup {
   readonly expectedDiagnosticCode: string;
   readonly observedCode: string;
   readonly failureKind: TailwindCompatibilityFailureKind;
+  readonly followUp: string;
   readonly count: number;
   readonly ids: readonly string[];
   readonly samples: readonly string[];
@@ -160,14 +178,34 @@ export interface TailwindCompatibilityReport {
   readonly failures: readonly TailwindCompatibilityObservation[];
   readonly mismatches: readonly TailwindCompatibilityObservation[];
   readonly invalidMaterializations: readonly TailwindCompatibilityObservation[];
+  readonly unresolvedMaterializations: readonly TailwindCompatibilityObservation[];
   readonly mismatchGroups: readonly TailwindCompatibilityMismatchGroup[];
   readonly invalidMaterializationGroups: readonly TailwindCompatibilityMismatchGroup[];
+  readonly unresolvedMaterializationGroups: readonly TailwindCompatibilityMismatchGroup[];
   readonly topRootCauses: readonly TailwindCompatibilityMismatchGroup[];
   readonly topInvalidMaterializationCauses: readonly TailwindCompatibilityMismatchGroup[];
+  readonly topUnresolvedMaterializationCauses: readonly TailwindCompatibilityMismatchGroup[];
   readonly passed: number;
   readonly failed: number;
   readonly productFailed: number;
   readonly invalid: number;
+  readonly unresolved: number;
+}
+
+export type TailwindCompatibilityOracleKind =
+  | "cell-ir"
+  | "cell-fallback"
+  | "semantic"
+  | "paintir"
+  | "diagnostic"
+  | "materialization";
+
+export interface TailwindCompatibilityOracleEvidence {
+  readonly kind: TailwindCompatibilityOracleKind;
+  readonly observed: boolean;
+  readonly property: string | null;
+  readonly noOp: boolean;
+  readonly witness: string;
 }
 
 /** Convert one inventory token or namespace into a concrete compiler probe. */
@@ -200,13 +238,23 @@ export function createTailwindCompatibilityCorpus(manifest: unknown): TailwindCo
   if (!isManifest(manifest)) {
     throw new Error("Tailwind compatibility manifest is malformed");
   }
-  const entries = manifest.entries.map((record, index) => createProbe(record, "entry", index));
-  const namespaces = manifest.utilityNamespaces.map((record, index) =>
-    createProbe(record, "namespace", index),
+  const canonicalNamespaceValues = deriveCanonicalNamespaceValues(
+    manifest.entries,
+    manifest.utilityNamespaces,
   );
-  const variants = manifest.variants.map((record, index) => createProbe(record, "variant", index));
+  const entries = manifest.entries.flatMap((record, index) =>
+    (record.tokens ?? []).map((_, tokenIndex) =>
+      createProbe(record, "entry", index, tokenIndex, canonicalNamespaceValues),
+    ),
+  );
+  const namespaces = manifest.utilityNamespaces.map((record, index) =>
+    createProbe(record, "namespace", index, 0, canonicalNamespaceValues),
+  );
+  const variants = manifest.variants.map((record, index) =>
+    createProbe(record, "variant", index, 0, canonicalNamespaceValues),
+  );
   const aliasProbes = (manifest.legacyAliases ?? []).map((record, index) =>
-    createProbe(record, "alias", index),
+    createProbe(record, "alias", index, 0, canonicalNamespaceValues),
   );
   const propertyMappings = manifest.styleProperties.map((record, index) => {
     const property = record.property;
@@ -237,7 +285,8 @@ export function createTailwindCompatibilityCorpus(manifest: unknown): TailwindCo
     revision: TAILWIND_COMPATIBILITY_CORPUS_REVISION,
     mappingRevision: manifest.revision ?? null,
     counts: Object.freeze({
-      entries: entries.length,
+      entries: manifest.entries.length,
+      entryTokens: entries.length,
       namespaces: namespaces.length,
       variants: variants.length,
       propertyMappings: propertyMappings.length,
@@ -274,8 +323,12 @@ export function runTailwindCompatibilityCorpus(
   const invalidMaterializations = failures.filter(
     (observation) => observation.failureKind === "inventory-materialization",
   );
+  const unresolvedMaterializations = failures.filter(
+    (observation) => observation.failureKind === "inventory-unresolved",
+  );
   const mismatchGroups = groupFailures(mismatches);
   const invalidMaterializationGroups = groupFailures(invalidMaterializations);
+  const unresolvedMaterializationGroups = groupFailures(unresolvedMaterializations);
   const topRootCauses = Object.freeze(
     [...mismatchGroups].toSorted(
       (left, right) => right.count - left.count || left.key.localeCompare(right.key),
@@ -286,20 +339,29 @@ export function runTailwindCompatibilityCorpus(
       (left, right) => right.count - left.count || left.key.localeCompare(right.key),
     ),
   );
+  const topUnresolvedMaterializationCauses = Object.freeze(
+    [...unresolvedMaterializationGroups].toSorted(
+      (left, right) => right.count - left.count || left.key.localeCompare(right.key),
+    ),
+  );
   return Object.freeze({
     corpus,
     observations: Object.freeze(observations),
     failures: Object.freeze(failures),
     mismatches: Object.freeze(mismatches),
     invalidMaterializations: Object.freeze(invalidMaterializations),
+    unresolvedMaterializations: Object.freeze(unresolvedMaterializations),
     mismatchGroups,
     invalidMaterializationGroups,
+    unresolvedMaterializationGroups,
     topRootCauses,
     topInvalidMaterializationCauses,
+    topUnresolvedMaterializationCauses,
     passed,
     failed: failures.length,
     productFailed: mismatches.length,
     invalid: invalidMaterializations.length,
+    unresolved: unresolvedMaterializations.length,
   });
 }
 
@@ -307,14 +369,22 @@ function createProbe(
   record: TailwindCompatibilityMappedRecord,
   kind: Exclude<TailwindCompatibilityProbeKind, "property">,
   index: number,
+  tokenIndex: number,
+  canonicalNamespaceValues: ReadonlyMap<string, string>,
 ): TailwindCompatibilityProbe {
-  const source =
+  const inventoryToken =
     kind === "entry"
-      ? record.tokens?.[0]
+      ? record.tokens?.[tokenIndex]
       : kind === "alias"
         ? record.label
         : (record.namespace ?? record.token);
-  const fallbackSource = kind === "variant" ? (record.token ?? record.name) : source;
+  const namespace = kind === "namespace" ? (record.namespace ?? record.token) : null;
+  const canonicalNamespaceValue =
+    typeof namespace === "string" ? canonicalNamespaceValues.get(namespace) : undefined;
+  const fallbackSource =
+    kind === "variant"
+      ? (record.token ?? record.name)
+      : (canonicalNamespaceValue ?? inventoryToken);
   if (typeof fallbackSource !== "string" || fallbackSource.length === 0) {
     throw new Error(`Tailwind compatibility ${kind} ${index} has no materializable source token`);
   }
@@ -322,23 +392,39 @@ function createProbe(
     kind === "variant"
       ? materializeVariantToken(fallbackSource)
       : kind === "namespace"
-        ? materializeNamespaceToken(fallbackSource, record.kind)
+        ? materializeNamespaceToken(
+            namespace ?? fallbackSource,
+            record.kind,
+            canonicalNamespaceValue,
+          )
         : materializeTailwindCompatibilityToken(fallbackSource);
   const label = record.label ?? record.namespace ?? record.name ?? token;
-  const strategy = materializationStrategy(kind, fallbackSource, record.kind);
-  const invalidReason = inventoryMaterializationReason(kind, fallbackSource, token);
+  const strategy = materializationStrategy(
+    kind,
+    fallbackSource,
+    record.kind,
+    canonicalNamespaceValue,
+  );
+  const sourceToken = typeof inventoryToken === "string" ? inventoryToken : fallbackSource;
+  const invalidReason = inventoryMaterializationReason(kind, sourceToken, token);
+  const unresolvedReason =
+    strategy === "namespace-unresolved"
+      ? `namespace ${namespace ?? fallbackSource} has no concrete canonical inventory value`
+      : null;
   return Object.freeze({
-    id: `${kind}:${index}:${label}`,
+    id: `${kind}:${index}:${tokenIndex}:${label}`,
     kind,
     source: record.source ?? kind,
     label,
     namespace: record.namespace ?? (kind === "variant" ? (record.name ?? null) : null),
     property: record.property ?? null,
     token,
+    inventoryToken: (inventoryToken ?? fallbackSource).replace(/^\./u, ""),
+    tokenIndex,
     classification: record.classification,
     route: copyRoute(record.route),
     diagnostic: copyDiagnostic(record.diagnostic),
-    materialization: Object.freeze({ strategy, invalidReason }),
+    materialization: Object.freeze({ strategy, invalidReason, unresolvedReason }),
   });
 }
 
@@ -346,9 +432,10 @@ function materializationStrategy(
   kind: Exclude<TailwindCompatibilityProbeKind, "property">,
   source: string,
   recordKind: string | undefined,
+  canonicalNamespaceValue: string | undefined,
 ): TailwindCompatibilityMaterializationStrategy {
   if (kind === "namespace" && (recordKind === "functional" || recordKind === "spacing")) {
-    return "namespace-synthetic";
+    return canonicalNamespaceValue === undefined ? "namespace-unresolved" : "canonical";
   }
   if (kind === "variant") return "variant-composition";
   if (kind === "entry" && /[*<>]/u.test(source)) return "pattern-replacement";
@@ -376,8 +463,13 @@ function isVariantOnlyEntry(token: string): boolean {
   );
 }
 
-function materializeNamespaceToken(namespace: string, kind: string | undefined): string {
+function materializeNamespaceToken(
+  namespace: string,
+  kind: string | undefined,
+  canonicalValue: string | undefined,
+): string {
   const value = materializeTailwindCompatibilityToken(namespace);
+  if (canonicalValue !== undefined) return canonicalValue;
   return kind === "functional" || kind === "spacing" ? `${value}-1` : value;
 }
 
@@ -403,8 +495,8 @@ function observeProbe(
 ): TailwindCompatibilityObservation {
   const result = compileStyle(styleInputFor(profile, probe));
   const expected = probe.route[profile];
-  const inventoryReason = invalidMaterializationReasonFor(probe, result);
-  if (inventoryReason !== null) {
+  const materializationIssue = materializationIssueFor(probe, result);
+  if (materializationIssue !== null) {
     return Object.freeze({
       id: probe.id,
       kind: probe.kind,
@@ -414,16 +506,27 @@ function observeProbe(
       token: probe.token,
       expected,
       expectedDiagnosticCode: probe.diagnostic.code,
-      observed: "invalid-materialization",
+      observed:
+        materializationIssue.kind === "inventory-unresolved"
+          ? "unresolved-materialization"
+          : "invalid-materialization",
       code: result.ok ? null : result.error.code,
       fallbackEvidence: result.ok && hasFallbackEvidence(result.value.richPaint.cellFallback),
-      failureKind: "inventory-materialization",
-      materializationReason: inventoryReason,
+      failureKind: materializationIssue.kind,
+      materializationReason: materializationIssue.reason,
+      oracle: {
+        kind: "materialization" as const,
+        observed: false,
+        property: probe.property,
+        noOp: false,
+        witness: materializationIssue.reason,
+      },
       passed: false,
     });
   }
   if (!result.ok) {
     const diagnostic = result.error.code === probe.diagnostic.code;
+    const passed = expected === "diagnostic" && diagnostic;
     return Object.freeze({
       id: probe.id,
       kind: probe.kind,
@@ -436,25 +539,33 @@ function observeProbe(
       observed: diagnostic ? "diagnostic" : "mismatch",
       code: result.error.code,
       fallbackEvidence: false,
-      failureKind: expected === "diagnostic" && diagnostic ? null : "product-mismatch",
+      failureKind: passed ? null : "product-mismatch",
       materializationReason: null,
-      passed: expected === "diagnostic" && diagnostic,
+      oracle: {
+        kind: "diagnostic" as const,
+        observed: passed,
+        property: probe.property,
+        noOp: false,
+        witness: diagnostic
+          ? `diagnostic:${result.error.code}`
+          : `expected:${probe.diagnostic.code};observed:${result.error.code}`,
+      },
+      passed,
     });
   }
+  const oracle = oracleForSuccess(probe, profile, expected, result.value, styleInputFor);
   const fallbackEvidence = hasFallbackEvidence(result.value.richPaint.cellFallback);
-  const expectsFallback = expected === "cell-fallback" && profile === "cell";
-  const observed = expectsFallback
-    ? fallbackEvidence
-      ? "fallback"
-      : "mismatch"
-    : expected === "semantic"
-      ? "semantic"
-      : "success";
-  const passed =
-    expected === "cell" ||
-    (expectsFallback && fallbackEvidence) ||
-    expected === "semantic" ||
-    (expected === "paintir" && profile === "rich");
+  const observed =
+    expected === "diagnostic"
+      ? "mismatch"
+      : oracle.observed
+        ? expected === "cell-fallback"
+          ? "fallback"
+          : expected === "semantic"
+            ? "semantic"
+            : "success"
+        : "mismatch";
+  const passed = oracle.observed;
   return Object.freeze({
     id: probe.id,
     kind: probe.kind,
@@ -464,31 +575,37 @@ function observeProbe(
     token: probe.token,
     expected,
     expectedDiagnosticCode: probe.diagnostic.code,
-    observed:
-      expected === "diagnostic" || (expected === "cell-fallback" && profile === "rich")
-        ? "mismatch"
-        : observed,
+    observed,
     code: null,
     fallbackEvidence,
     failureKind: passed ? null : "product-mismatch",
     materializationReason: null,
+    oracle,
     passed,
   });
 }
 
-function invalidMaterializationReasonFor(
+function materializationIssueFor(
   probe: TailwindCompatibilityProbe,
   result: ReturnType<typeof compileStyle>,
-): string | null {
+): {
+  readonly kind: Extract<
+    TailwindCompatibilityFailureKind,
+    "inventory-materialization" | "inventory-unresolved"
+  >;
+  readonly reason: string;
+} | null {
   if (probe.materialization.invalidReason !== null) {
-    return probe.materialization.invalidReason;
+    return { kind: "inventory-materialization", reason: probe.materialization.invalidReason };
   }
-  if (
-    probe.materialization.strategy === "namespace-synthetic" &&
-    !result.ok &&
-    result.error.code !== probe.diagnostic.code
-  ) {
-    return `namespace probe ${probe.token} has no canonical value; compiler returned ${result.error.code}`;
+  if (probe.materialization.unresolvedReason !== null) {
+    return { kind: "inventory-unresolved", reason: probe.materialization.unresolvedReason };
+  }
+  if (probe.materialization.strategy === "pattern-replacement" && !result.ok) {
+    return {
+      kind: "inventory-unresolved",
+      reason: `pattern replacement ${probe.inventoryToken} has no proven executable value; compiler returned ${result.error.code}`,
+    };
   }
   return null;
 }
@@ -506,6 +623,7 @@ function groupFailures(
       readonly expectedDiagnosticCode: string;
       readonly observedCode: string;
       readonly failureKind: TailwindCompatibilityFailureKind;
+      readonly followUp: string;
       readonly ids: string[];
       readonly samples: string[];
       readonly profiles: Set<TailwindCompatibilityProfile>;
@@ -531,6 +649,7 @@ function groupFailures(
         expectedDiagnosticCode: mismatch.expectedDiagnosticCode,
         observedCode,
         failureKind: mismatch.failureKind ?? "product-mismatch",
+        followUp: followUpFor(mismatch),
         ids: [mismatch.id],
         samples: [mismatch.token],
         profiles: new Set([mismatch.profile]),
@@ -554,6 +673,7 @@ function groupFailures(
           expectedDiagnosticCode: group.expectedDiagnosticCode,
           observedCode: group.observedCode,
           failureKind: group.failureKind,
+          followUp: group.followUp,
           count: group.ids.length,
           ids: Object.freeze([...new Set(group.ids)].toSorted()),
           samples: Object.freeze([...new Set(group.samples)].toSorted()),
@@ -563,53 +683,99 @@ function groupFailures(
   );
 }
 
+function followUpFor(observation: TailwindCompatibilityObservation): string {
+  const scope = observation.property ?? observation.namespace ?? observation.kind;
+  return `tailwind-compatibility/${observation.failureKind ?? "product-mismatch"}/${scope}/${observation.code ?? "unexpected-success"}`;
+}
+
 function styleInputFor(
   profile: TailwindCompatibilityProfile,
   probe: TailwindCompatibilityProbe,
+  semanticActive = true,
 ): StyleCompileInput {
   const colorDepth = profile === "cell" ? "ansi256" : "truecolor";
+  const semantic = semanticContextFor(probe, semanticActive);
   const input: StyleCompileInput = {
     utilities: probe.token,
-    capabilities: { colorDepth, mouse: false, reducedMotion: false },
-    environment: { colorDepth, colorScheme: "dark", viewportWidth: 1280 },
+    capabilities: {
+      colorDepth,
+      mouse: semantic.mouse,
+      reducedMotion: semantic.reducedMotion,
+    },
+    environment: {
+      colorDepth,
+      colorScheme: "dark",
+      viewportWidth: semantic.viewportWidth,
+      containerWidth: semantic.containerWidth,
+      container: { width: semantic.containerWidth, name: "main" },
+    },
   };
   if (probe.classification !== "semantic-only") return input;
   return {
     ...input,
-    capabilities: { colorDepth, mouse: true, reducedMotion: false },
-    state: {
-      active: true,
-      checked: true,
-      disabled: true,
-      focus: true,
-      focusVisible: true,
-      focusWithin: true,
-      hover: true,
-      selected: true,
-      aria: {
-        busy: true,
-        checked: true,
-        disabled: true,
-        expanded: true,
-        hidden: true,
-        pressed: true,
-        readonly: true,
-        required: true,
-        selected: true,
-      },
-      data: { state: "expanded" },
-      group: {},
-      peer: {},
-      has: [".item"],
+    capabilities: {
+      colorDepth,
+      mouse: semantic.mouse,
+      reducedMotion: semantic.reducedMotion,
     },
+    state: semanticActive ? semanticState() : undefined,
     environment: {
       ...input.environment,
       direction: "ltr",
-      viewportWidth: 2_000,
-      containerWidth: 2_000,
-      container: { width: 2_000, name: "main" },
+      viewportWidth: semantic.viewportWidth,
+      containerWidth: semantic.containerWidth,
+      container: { width: semantic.containerWidth, name: "main" },
       supports: ["display:grid"],
     },
+  };
+}
+
+function semanticContextFor(
+  probe: TailwindCompatibilityProbe,
+  active: boolean,
+): Readonly<{
+  readonly mouse: boolean;
+  readonly reducedMotion: boolean;
+  readonly viewportWidth: number;
+  readonly containerWidth: number;
+}> {
+  const namespace = probe.namespace ?? "";
+  const responsive = probe.property === "viewport-width";
+  const container = probe.property === "container-width";
+  const motionReduce = namespace === "motion-reduce";
+  return {
+    mouse: active && namespace === "hover",
+    reducedMotion: motionReduce ? active : !active && namespace === "motion-safe",
+    viewportWidth: responsive ? (active ? 2_000 : 1) : 1_280,
+    containerWidth: container ? (active ? 2_000 : 1) : 1_280,
+  };
+}
+
+function semanticState(): NonNullable<StyleCompileInput["state"]> {
+  return {
+    active: true,
+    checked: true,
+    disabled: true,
+    focus: true,
+    focusVisible: true,
+    focusWithin: true,
+    hover: true,
+    selected: true,
+    aria: {
+      busy: true,
+      checked: true,
+      disabled: true,
+      expanded: true,
+      hidden: true,
+      pressed: true,
+      readonly: true,
+      required: true,
+      selected: true,
+    },
+    data: { state: "expanded" },
+    group: {},
+    peer: {},
+    has: [".item"],
   };
 }
 
@@ -623,78 +789,5 @@ function hasFallbackEvidence(value: unknown): boolean {
     (isRecord(gradient) && gradient.kind !== "none") ||
     (isRecord(shadow) && shadow.kind !== "none") ||
     (typeof value.radius === "number" && value.radius > 0)
-  );
-}
-
-function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-function isManifest(value: unknown): value is TailwindCompatibilityManifest {
-  return (
-    isRecord(value) &&
-    (value.revision === undefined || typeof value.revision === "string") &&
-    isMappedRecordArray(value.entries) &&
-    isMappedRecordArray(value.utilityNamespaces) &&
-    isMappedRecordArray(value.variants) &&
-    isMappedRecordArray(value.styleProperties) &&
-    (value.legacyAliases === undefined || isMappedRecordArray(value.legacyAliases))
-  );
-}
-
-function isMappedRecordArray(
-  value: unknown,
-): value is readonly TailwindCompatibilityMappedRecord[] {
-  return Array.isArray(value) && value.every(isMappedRecord);
-}
-
-function isMappedRecord(value: unknown): value is TailwindCompatibilityMappedRecord {
-  return (
-    isRecord(value) &&
-    isClassification(value.classification) &&
-    isRouteRecord(value.route) &&
-    isDiagnosticRecord(value.diagnostic) &&
-    (value.source === undefined || typeof value.source === "string") &&
-    (value.tokens === undefined ||
-      (Array.isArray(value.tokens) && value.tokens.every((token) => typeof token === "string"))) &&
-    (value.property === undefined || value.property === null || typeof value.property === "string")
-  );
-}
-
-function isClassification(value: unknown): value is TailwindCompatibilityClassification {
-  return (
-    value === "exact-cell" ||
-    value === "exact-rich" ||
-    value === "approximated-cell-fallback" ||
-    value === "semantic-only" ||
-    value === "unsupported"
-  );
-}
-
-function isRouteRecord(value: unknown): value is TailwindCompatibilityRouteRecord {
-  return (
-    isRecord(value) &&
-    isRoute(value.cell) &&
-    isRoute(value.rich) &&
-    typeof value.reason === "string"
-  );
-}
-
-function isRoute(value: unknown): value is TailwindCompatibilityRoute {
-  return (
-    value === "cell" ||
-    value === "cell-fallback" ||
-    value === "paintir" ||
-    value === "semantic" ||
-    value === "diagnostic"
-  );
-}
-
-function isDiagnosticRecord(value: unknown): value is TailwindCompatibilityDiagnosticRecord {
-  return (
-    isRecord(value) &&
-    typeof value.code === "string" &&
-    typeof value.reason === "string" &&
-    typeof value.remedy === "string"
   );
 }
