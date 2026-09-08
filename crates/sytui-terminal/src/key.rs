@@ -1495,6 +1495,13 @@ impl InputParser {
                     return true;
                 }
             }
+            if parsed.private_marker.is_none()
+                && parsed.parameters == [Some(57427)]
+                && parsed.subparameters == [vec![Some(57427)]]
+            {
+                self.emit_key(events, KeyEvent::plain(Key::Named(String::from("kp-begin"))));
+                return true;
+            }
             if let Some(key) = modify_other_keys(&parsed) {
                 self.emit_key(events, key);
                 return true;
@@ -1518,6 +1525,14 @@ impl InputParser {
                     }
                 }
             }
+        }
+        if final_byte == 'E'
+            && parsed.private_marker.is_none()
+            && parsed.parameters == [Some(1)]
+            && parsed.subparameters == [vec![Some(1)]]
+        {
+            self.emit_key(events, KeyEvent::plain(Key::Named(String::from("kp-begin"))));
+            return true;
         }
         if final_byte == 'u' && parsed.private_marker.is_none() {
             if let Some(key) = kitty_key(&parsed) {
@@ -2312,12 +2327,55 @@ mod tests {
             "kp-begin",
         ];
 
-        for (offset, name) in expected.into_iter().enumerate() {
-            assert_eq!(
-                key_from_codepoint(57399 + offset as u32),
-                Some(Key::Named(String::from(name)))
-            );
+        for (code, name) in (57399..=57427).zip(expected) {
+            assert_eq!(key_from_codepoint(code), Some(Key::Named(String::from(name))));
         }
+    }
+
+    #[test]
+    fn parses_kitty_keypad_begin_classic_routes() {
+        let mut parser = InputParser::new();
+        let result = parser.feed(b"\x1b[1E\x1b[57427~", 1);
+
+        assert!(matches!(
+            result.events.as_slice(),
+            [
+                TerminalInputEvent {
+                    event: InputEvent::Key(KeyEvent {
+                        key: Key::Named(name),
+                        protocol: KeyboardProtocol::Classic,
+                        modifiers,
+                        phase: KeyPhase::Press,
+                        ..
+                    }),
+                    ..
+                },
+                TerminalInputEvent {
+                    event: InputEvent::Key(KeyEvent {
+                        key: Key::Named(second_name),
+                        protocol: KeyboardProtocol::Classic,
+                        modifiers: second_modifiers,
+                        phase: KeyPhase::Press,
+                        ..
+                    }),
+                    ..
+                }
+            ] if name == "kp-begin"
+                && second_name == "kp-begin"
+                && modifiers.bits() == 0
+                && second_modifiers.bits() == 0
+        ));
+    }
+
+    #[test]
+    fn keypad_begin_classic_routes_require_exact_parameters() {
+        let mut parser = InputParser::new();
+        let result = parser.feed(b"\x1b[1;2E\x1b[57427;2~\x1b[?57427~", 1);
+
+        assert!(result.events.iter().all(|event| matches!(
+            event.event,
+            InputEvent::Control { kind: InputControlKind::Csi, recognized: false, .. }
+        )));
     }
 
     #[test]
