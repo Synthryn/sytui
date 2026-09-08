@@ -92,6 +92,21 @@ const MAX_UTILITY_SOURCE_LENGTH = MAX_UTILITY_COUNT * MAX_UTILITY_LENGTH;
 const RECIPE_STATE_KEYS = new Set(
   Array.from(STATE_VARIANTS, (variantName) => stateValueKey(variantName)),
 );
+type ScalarStyleStateKey = {
+  [Key in keyof StyleState]-?: NonNullable<StyleState[Key]> extends boolean ? Key : never;
+}[keyof StyleState];
+
+function isScalarStyleStateKey(value: string): value is ScalarStyleStateKey {
+  return RECIPE_STATE_KEYS.has(value);
+}
+
+function readScalarStyleState(
+  state: StyleState,
+  key: string,
+  canonicalKey: ScalarStyleStateKey,
+): boolean | undefined {
+  return isScalarStyleStateKey(key) ? state[key] : state[canonicalKey];
+}
 
 interface UtilityFamily {
   readonly apply: (target: MutableStyle, utility: string, theme: ResolvedTheme) => boolean;
@@ -465,7 +480,7 @@ function predicateMatches(
 ): boolean {
   for (const [key, expected] of Object.entries(predicate.state ?? {})) {
     const canonicalKey = stateValueKey(key);
-    if (!RECIPE_STATE_KEYS.has(canonicalKey)) {
+    if (!isScalarStyleStateKey(canonicalKey)) {
       throw new StyleInputError(
         "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
         "a scalar StyleState recipe predicate",
@@ -482,9 +497,7 @@ function predicateMatches(
       );
     }
     if (expected !== undefined) {
-      const actual = Object.hasOwn(state, key)
-        ? Reflect.get(state, key)
-        : state[canonicalKey as keyof StyleState];
+      const actual = readScalarStyleState(state, key, canonicalKey);
       if (actual !== expected) return false;
     }
   }
