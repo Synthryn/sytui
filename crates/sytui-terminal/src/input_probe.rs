@@ -363,7 +363,9 @@ impl InputProbe {
     /// Construct a probe for an arbitrary subset of optional input modes.
     ///
     /// Duplicate kinds are ignored, and an empty subset is valid. Classic
-    /// keyboard and mouse paths remain available in every projection.
+    /// keyboard and mouse paths remain available in every projection. Optional
+    /// modes start with unknown prior state and require explicit disabled
+    /// evidence before activation.
     /// # Errors
     ///
     /// Returns [`InputProbeError::InvalidLimits`] when `limits` is invalid.
@@ -425,7 +427,7 @@ impl InputProbe {
                 pending,
                 active: std::array::from_fn(|_| None),
                 attempts: [0; 5],
-                prior: [InputModePriorState::Disabled; 5],
+                prior: [InputModePriorState::Unknown; 5],
                 control_refs: [0; 6],
                 deadline_ms: deadline_ms.max(1),
                 events: VecDeque::new(),
@@ -1165,10 +1167,37 @@ mod tests {
     }
 
     #[test]
-    fn observation_completion_does_not_retain_paste_text() {
+    fn unknown_prior_mode_ignores_observations_without_restoring() {
         let mut dispatcher = ProbeDispatcher::default();
         let mut probe =
-            InputProbe::new([InputProbeKind::BracketedPaste], ProbeLimits::DEFAULT).expect("probe");
+            InputProbe::new([InputProbeKind::Focus], ProbeLimits::DEFAULT).expect("probe");
+        assert_eq!(probe.prior_state(InputProbeKind::Focus), InputModePriorState::Unknown);
+        assert!(probe.start(&mut dispatcher, 0).expect("no start").is_empty());
+
+        let events =
+            probe.poll(&mut dispatcher, [record(InputEvent::Focus(true))], 1).expect("observation");
+        assert!(events.is_empty());
+        assert!(!probe.supports(InputProbeKind::Focus));
+        assert!(!probe.has_restoration_queries());
+    }
+
+    #[test]
+    fn unknown_prior_mode_ignores_failures_without_restoring() {
+        let mut dispatcher = ProbeDispatcher::default();
+        let mut probe =
+            InputProbe::new([InputProbeKind::Focus], ProbeLimits::DEFAULT).expect("probe");
+        let events = probe.poll(&mut dispatcher, [record(InputEvent::Eof)], 1).expect("failure");
+        assert!(events.is_empty());
+        assert_eq!(dispatcher.outstanding(), 0);
+        assert!(!probe.has_restoration_queries());
+    }
+
+    #[test]
+    fn observation_completion_does_not_retain_paste_text() {
+        let mut dispatcher = ProbeDispatcher::default();
+        let mut probe = InputProbe::new([InputProbeKind::BracketedPaste], ProbeLimits::DEFAULT)
+            .expect("probe")
+            .with_prior_state(InputProbeKind::BracketedPaste, InputModePriorState::Disabled);
         let starts = probe.start(&mut dispatcher, 0).expect("start");
         assert_eq!(starts.len(), 1);
         assert_eq!(starts[0].query, BRACKETED_PASTE_MODE_ENABLE);
@@ -1192,8 +1221,9 @@ mod tests {
     #[test]
     fn observation_waits_for_write_acknowledgement() {
         let mut dispatcher = ProbeDispatcher::default();
-        let mut probe =
-            InputProbe::new([InputProbeKind::Focus], ProbeLimits::DEFAULT).expect("probe");
+        let mut probe = InputProbe::new([InputProbeKind::Focus], ProbeLimits::DEFAULT)
+            .expect("probe")
+            .with_prior_state(InputProbeKind::Focus, InputModePriorState::Disabled);
         let starts = probe.start(&mut dispatcher, 0).expect("start");
         let records = [record(InputEvent::Focus(true))];
         assert!(probe.poll(&mut dispatcher, records, 1).expect("before ack").is_empty());
@@ -1223,7 +1253,9 @@ mod tests {
         let mut dispatcher = ProbeDispatcher::new(limits).expect("dispatcher");
         let mut probe =
             InputProbe::new([InputProbeKind::Focus, InputProbeKind::BracketedPaste], limits)
-                .expect("probe");
+                .expect("probe")
+                .with_prior_state(InputProbeKind::Focus, InputModePriorState::Disabled)
+                .with_prior_state(InputProbeKind::BracketedPaste, InputModePriorState::Disabled);
         let starts = probe.start(&mut dispatcher, 0).expect("starts");
         let mut sinks: [&mut dyn ProbeEventSink; 1] = [&mut probe];
         let _ = dispatcher
@@ -1239,8 +1271,9 @@ mod tests {
     #[test]
     fn zero_byte_activation_failure_releases_token_without_reset() {
         let mut dispatcher = ProbeDispatcher::default();
-        let mut probe =
-            InputProbe::new([InputProbeKind::Focus], ProbeLimits::DEFAULT).expect("probe");
+        let mut probe = InputProbe::new([InputProbeKind::Focus], ProbeLimits::DEFAULT)
+            .expect("probe")
+            .with_prior_state(InputProbeKind::Focus, InputModePriorState::Disabled);
         let starts = probe.start(&mut dispatcher, 0).expect("start");
         let mut sinks: [&mut dyn ProbeEventSink; 1] = [&mut probe];
         let events = dispatcher
@@ -1254,8 +1287,9 @@ mod tests {
     #[test]
     fn over_limit_write_acknowledgement_cancels_before_returning_error() {
         let mut dispatcher = ProbeDispatcher::default();
-        let mut probe =
-            InputProbe::new([InputProbeKind::Focus], ProbeLimits::DEFAULT).expect("probe");
+        let mut probe = InputProbe::new([InputProbeKind::Focus], ProbeLimits::DEFAULT)
+            .expect("probe")
+            .with_prior_state(InputProbeKind::Focus, InputModePriorState::Disabled);
         let starts = probe.start(&mut dispatcher, 0).expect("start");
         let mut sinks: [&mut dyn ProbeEventSink; 1] = [&mut probe];
         assert_eq!(
@@ -1269,8 +1303,9 @@ mod tests {
     #[test]
     fn dispatcher_timestamp_error_cleans_owned_mode_tokens() {
         let mut dispatcher = ProbeDispatcher::default();
-        let mut probe =
-            InputProbe::new([InputProbeKind::Focus], ProbeLimits::DEFAULT).expect("probe");
+        let mut probe = InputProbe::new([InputProbeKind::Focus], ProbeLimits::DEFAULT)
+            .expect("probe")
+            .with_prior_state(InputProbeKind::Focus, InputModePriorState::Disabled);
         let starts = probe.start(&mut dispatcher, 1).expect("start");
         acknowledge(&mut dispatcher, &mut probe, &starts);
         let result = probe.poll(&mut dispatcher, [], 0);
@@ -1285,8 +1320,9 @@ mod tests {
     #[test]
     fn cancel_active_releases_dispatcher_slot_before_probe_drop() {
         let mut dispatcher = ProbeDispatcher::default();
-        let mut probe =
-            InputProbe::new([InputProbeKind::Focus], ProbeLimits::DEFAULT).expect("probe");
+        let mut probe = InputProbe::new([InputProbeKind::Focus], ProbeLimits::DEFAULT)
+            .expect("probe")
+            .with_prior_state(InputProbeKind::Focus, InputModePriorState::Disabled);
         let starts = probe.start(&mut dispatcher, 0).expect("start");
         acknowledge(&mut dispatcher, &mut probe, &starts);
         let events = probe.cancel_active(&mut dispatcher).expect("cancel active");
@@ -1305,7 +1341,10 @@ mod tests {
             [InputProbeKind::MouseCell, InputProbeKind::MouseMotion, InputProbeKind::MousePixel],
             ProbeLimits { max_outstanding_probes: 3, ..ProbeLimits::DEFAULT },
         )
-        .expect("probe");
+        .expect("probe")
+        .with_prior_state(InputProbeKind::MouseCell, InputModePriorState::Disabled)
+        .with_prior_state(InputProbeKind::MouseMotion, InputModePriorState::Disabled)
+        .with_prior_state(InputProbeKind::MousePixel, InputModePriorState::Disabled);
         let starts = probe.start(&mut dispatcher, 0).expect("starts");
         assert_eq!(starts.len(), 1);
         acknowledge(&mut dispatcher, &mut probe, &starts);
@@ -1359,7 +1398,9 @@ mod tests {
             ProbeLimits { max_outstanding_probes: 2, max_deadline_ms: 10, ..ProbeLimits::DEFAULT };
         let mut dispatcher = ProbeDispatcher::new(limits).expect("dispatcher");
         let mut probe = InputProbe::new([InputProbeKind::Focus, InputProbeKind::MouseCell], limits)
-            .expect("probe");
+            .expect("probe")
+            .with_prior_state(InputProbeKind::Focus, InputModePriorState::Disabled)
+            .with_prior_state(InputProbeKind::MouseCell, InputModePriorState::Disabled);
         let starts = probe.start(&mut dispatcher, 0).expect("starts");
         assert_eq!(starts.len(), 2);
         acknowledge(&mut dispatcher, &mut probe, &starts);
@@ -1386,7 +1427,9 @@ mod tests {
         let mut dispatcher = ProbeDispatcher::new(limits).expect("dispatcher");
         let mut probe =
             InputProbe::new([InputProbeKind::Focus, InputProbeKind::BracketedPaste], limits)
-                .expect("probe");
+                .expect("probe")
+                .with_prior_state(InputProbeKind::Focus, InputModePriorState::Disabled)
+                .with_prior_state(InputProbeKind::BracketedPaste, InputModePriorState::Disabled);
         let starts = probe.start(&mut dispatcher, 0).expect("starts");
         acknowledge(&mut dispatcher, &mut probe, &starts);
         let events = probe
@@ -1421,8 +1464,9 @@ mod tests {
     #[test]
     fn generation_change_fences_old_records_and_resets_subset() {
         let mut dispatcher = ProbeDispatcher::default();
-        let mut probe =
-            InputProbe::new([InputProbeKind::Focus], ProbeLimits::DEFAULT).expect("probe");
+        let mut probe = InputProbe::new([InputProbeKind::Focus], ProbeLimits::DEFAULT)
+            .expect("probe")
+            .with_prior_state(InputProbeKind::Focus, InputModePriorState::Disabled);
         let starts = probe.start(&mut dispatcher, 0).expect("start");
         assert_eq!(starts.len(), 1);
         acknowledge(&mut dispatcher, &mut probe, &starts);
@@ -1468,6 +1512,7 @@ mod tests {
         let limits = ProbeLimits::DEFAULT;
         let mut dispatcher = ProbeDispatcher::default();
         let mut probe = InputProbe::new([InputProbeKind::MousePixel], limits).expect("probe");
+        probe.set_prior_state(InputProbeKind::MousePixel, InputModePriorState::Disabled);
         let starts = probe.start(&mut dispatcher, 0).expect("start");
         acknowledge(&mut dispatcher, &mut probe, &starts);
         let mut parser = InputParser::new();
