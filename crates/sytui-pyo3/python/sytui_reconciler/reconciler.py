@@ -122,6 +122,12 @@ class _Record:
     callback_token: Optional[int]
 
 
+@dataclass(frozen=True)
+class _PreparedCallback:
+    handle: Any
+    owns_handle: bool
+
+
 class Reconciler:
     """Retain keyed identities and submit coarse protocol batches to Rust."""
 
@@ -175,6 +181,7 @@ class Reconciler:
         self._pending_records = 0
         self._pending_text_bytes = 0
         next_records: Dict[str, _Record] = {}
+        prepared_callbacks: Dict[str, _PreparedCallback] = {}
         try:
             self._visit(root, "root", None, next_records)
             operations = []
@@ -210,9 +217,13 @@ class Reconciler:
                 operations.extend(_order_operations(record, next_records, current_children))
             operations.append({"kind": "commit", "transaction": self._next_transaction})
             encoded = _encode_batch(operations)
+            # Stage callbacks before native admission; failures leave both
+            # the scene and the committed Python state untouched.
+            prepared_callbacks = self._prepare_callback_state(next_records)
             if self._session is not None:
                 self._session.submit(encoded)
         except Exception:
+            _rollback_callback_state(prepared_callbacks)
             self._next_node, self._next_generation, self._next_transaction, self._next_callback = allocation
             self._pending_records = 0
             self._pending_text_bytes = 0
@@ -221,7 +232,7 @@ class Reconciler:
         self._pending_text_bytes = 0
         self._records = next_records
         self._next_transaction += 1
-        self._commit_callback_state(next_records)
+        self._commit_callback_state(next_records, prepared_callbacks)
         return Reconciliation(
             root,
             encoded,
@@ -269,7 +280,7 @@ class Reconciler:
             class_name,
             custom_paint,
             _fingerprint(custom_paint),
-            self._callback_token(identity),
+            self._callback_token(identity, previous, handle),
         )
         records[identity] = record
         children = []
@@ -299,42 +310,78 @@ class Reconciler:
         self._next_generation = generation + 1
         return handle
 
-    def _callback_token(self, identity: str) -> Optional[int]:
+    def _callback_token(self, identity: str, previous: Optional[_Record], handle: Handle) -> Optional[int]:
         callback = self._callbacks.get(identity)
         if callback is None:
             return None
         token = self._callback_tokens.get(identity)
-        if token is None:
+        # Replacements need a fresh token so the old registration can stay
+        # live until the native scene has admitted this transaction.
+        if (
+            token is None
+            or previous is None
+            or previous.callback_token != token
+            or self._callback_functions.get(identity) is not callback
+            or self._callback_targets.get(identity) != _target(handle)
+        ):
             token = self._next_callback
             self._next_callback += 1
         return token
 
-    def _commit_callback_state(self, records: Mapping[str, _Record]) -> None:
-        desired = {
+    def _desired_callback_state(
+        self, records: Mapping[str, _Record]
+    ) -> Dict[str, Tuple[int, Callable[[Any], Any], Tuple[int, int, int]]]:
+        return {
             identity: (record.callback_token, self._callbacks[identity], _target(record.handle))
             for identity, record in records.items()
             if record.callback_token is not None and identity in self._callbacks
         }
+
+    def _prepare_callback_state(self, records: Mapping[str, _Record]) -> Dict[str, _PreparedCallback]:
+        desired = self._desired_callback_state(records)
         registry = getattr(self._session, "callbacks", None) if self._session is not None else None
-        for identity in set(self._callback_tokens).difference(desired):
+        register = getattr(registry, "register_with_token", None) if registry is not None else None
+        prepared: Dict[str, _PreparedCallback] = {}
+        try:
+            for identity, (token, callback, target) in desired.items():
+                old_handle = self._callback_handles.get(identity)
+                needs_registration = (
+                    old_handle is None
+                    or self._callback_tokens.get(identity) != token
+                    or self._callback_functions.get(identity) is not callback
+                    or self._callback_targets.get(identity) != target
+                )
+                if not needs_registration or registry is None:
+                    prepared[identity] = _PreparedCallback(old_handle, False)
+                    continue
+                if not callable(register):
+                    raise ReconcilerError("callback registry does not support token registration")
+                handle = register(token, callback, target)
+                prepared[identity] = _PreparedCallback(handle, True)
+        except Exception:
+            _rollback_callback_state(prepared)
+            raise
+        return prepared
+
+    def _commit_callback_state(
+        self, records: Mapping[str, _Record], prepared: Mapping[str, _PreparedCallback]
+    ) -> None:
+        desired = self._desired_callback_state(records)
+        active = set(self._callback_tokens) | set(self._callback_handles) | set(self._callback_functions) | set(self._callback_targets)
+        for identity in active.difference(desired):
             _cancel_callback_handle(self._callback_handles.pop(identity, None))
             self._callback_tokens.pop(identity, None)
             self._callback_functions.pop(identity, None)
             self._callback_targets.pop(identity, None)
         for identity, (token, callback, target) in desired.items():
-            if token is None:
-                continue
             old_handle = self._callback_handles.get(identity)
-            needs_registration = (
-                old_handle is None
-                or self._callback_functions.get(identity) is not callback
-                or self._callback_targets.get(identity) != target
-            )
-            if registry is not None and needs_registration:
-                _cancel_callback_handle(self._callback_handles.pop(identity, None))
-                register = getattr(registry, "register_with_token", None)
-                if callable(register):
-                    self._callback_handles[identity] = register(token, callback, target)
+            state = prepared[identity]
+            if old_handle is not None and old_handle is not state.handle:
+                _cancel_callback_handle(old_handle)
+            if state.handle is None:
+                self._callback_handles.pop(identity, None)
+            else:
+                self._callback_handles[identity] = state.handle
             self._callback_tokens[identity] = token
             self._callback_functions[identity] = callback
             self._callback_targets[identity] = target
@@ -345,6 +392,12 @@ IncrementalComponentReconciler = Reconciler
 
 def create_component_reconciler(session: Optional[Any] = None, session_id: Optional[int] = None) -> Reconciler:
     return Reconciler(session, session_id)
+
+
+def _rollback_callback_state(prepared: Mapping[str, _PreparedCallback]) -> None:
+    for state in prepared.values():
+        if state.owns_handle:
+            _cancel_callback_handle(state.handle)
 
 
 def _child_identity(parent: str, child: Element, index: int) -> str:

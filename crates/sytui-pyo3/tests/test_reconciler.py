@@ -26,21 +26,30 @@ except ImportError:
 
 
 class _CallbackHandle:
-    def __init__(self, token):
+    def __init__(self, token, registry):
         self.token = token
+        self.registry = registry
         self.cancelled = False
 
     def cancel(self):
         self.cancelled = True
+        self.registry.registered[:] = [entry for entry in self.registry.registered if entry[3] is not self]
 
 
 class _Callbacks:
     def __init__(self):
         self.registered = []
+        self.handles = []
+        self.attempts = 0
+        self.fail_on_attempt = None
 
     def register_with_token(self, token, callback, target):
-        handle = _CallbackHandle(token)
+        self.attempts += 1
+        if self.attempts == self.fail_on_attempt:
+            raise RuntimeError("callback registration failed on attempt %d" % self.attempts)
+        handle = _CallbackHandle(token, self)
         self.registered.append((token, callback, target, handle))
+        self.handles.append(handle)
         return handle
 
 
@@ -115,18 +124,64 @@ class ReconcilerTests(unittest.TestCase):
 
         self.assertEqual([operation["kind"] for operation in result.operations], ["create-text", "append", "commit"])
 
-    def test_callback_registration_waits_for_a_successful_submit(self):
+    def test_callback_registration_is_rolled_back_when_submit_fails(self):
         session = _Session(fail_submit=True)
         reconciler = Reconciler(session)
         reconciler.bind_callback("root", lambda event: None)
         with self.assertRaisesRegex(RuntimeError, "submit failed"):
             reconciler.reconcile(small_scene())
         self.assertEqual(session.callbacks.registered, [])
+        self.assertEqual(len(session.callbacks.handles), 1)
+        self.assertTrue(session.callbacks.handles[0].cancelled)
 
         session.fail_submit = False
         result = reconciler.reconcile(small_scene())
         self.assertEqual(result.handles["root"].node, 1)
         self.assertEqual(len(session.callbacks.registered), 1)
+
+    def test_callback_registration_rolls_back_when_second_registration_fails(self):
+        session = _Session()
+        session.callbacks.fail_on_attempt = 2
+        reconciler = Reconciler(session)
+        reconciler.bind_callback("root", lambda event: None)
+        reconciler.bind_callback("root/key:item", lambda event: None)
+
+        with self.assertRaisesRegex(RuntimeError, "attempt 2"):
+            reconciler.reconcile(view(text("A", key="item")))
+
+        self.assertEqual(session.batches, [])
+        self.assertEqual(session.callbacks.registered, [])
+        self.assertEqual(len(session.callbacks.handles), 1)
+        self.assertTrue(session.callbacks.handles[0].cancelled)
+        self.assertEqual(reconciler._records, {})
+        self.assertEqual(reconciler._callback_tokens, {})
+        self.assertEqual(reconciler._callback_handles, {})
+        self.assertEqual(reconciler._next_node, 1)
+        self.assertEqual(reconciler._next_generation, 1)
+        self.assertEqual(reconciler._next_transaction, 1)
+        self.assertEqual(reconciler._next_callback, 1)
+
+        session.callbacks.fail_on_attempt = None
+        result = reconciler.reconcile(view(text("A", key="item")))
+        self.assertEqual(
+            [operation["token"] for operation in result.operations if operation["kind"] == "callback-token"],
+            [1, 2],
+        )
+        self.assertEqual(len(session.batches), 1)
+
+        old_handles = dict(reconciler._callback_handles)
+        old_tokens = dict(reconciler._callback_tokens)
+        old_records = dict(reconciler._records)
+        reconciler.bind_callback("root", lambda event: None)
+        reconciler.bind_callback("root/key:item", lambda event: None)
+        session.callbacks.fail_on_attempt = session.callbacks.attempts + 2
+        with self.assertRaisesRegex(RuntimeError, "attempt 6"):
+            reconciler.reconcile(view(text("B", key="item")))
+        self.assertEqual(len(session.batches), 1)
+        self.assertEqual(reconciler._callback_handles, old_handles)
+        self.assertEqual(reconciler._callback_tokens, old_tokens)
+        self.assertEqual(reconciler._records, old_records)
+        self.assertTrue(all(not handle.cancelled for handle in old_handles.values()))
 
     def test_callback_retargets_replaced_generations_and_cancels_removed_nodes(self):
         session = _Session()
