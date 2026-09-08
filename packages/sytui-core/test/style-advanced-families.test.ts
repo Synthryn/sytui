@@ -41,10 +41,15 @@ describe("advanced utility family compiler dispatch", () => {
     const theme = {
       ...DEFAULT_THEME,
       id: "background-alias-diagnostic-route",
-      tokens: { ...DEFAULT_THEME.tokens, "opacity-0": "truecolor:112233" },
+      tokens: {
+        ...DEFAULT_THEME.tokens,
+        "opacity-0": "truecolor:112233",
+        "opacity-10": "truecolor:112233",
+      },
     };
     for (const utility of [
       "bg-opacity-0",
+      "bg-opacity-10",
       "bg-opacity-25",
       "bg-opacity-50",
       "bg-opacity-75",

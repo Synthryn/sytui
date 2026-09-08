@@ -18,6 +18,7 @@ export type TailwindBackgroundUnsupportedFeature =
   | "blend"
   | "clip"
   | "image"
+  | "opacity"
   | "origin"
   | "position"
   | "repeat"
@@ -32,6 +33,7 @@ export interface TailwindBackgroundDiagnostic {
     | "background-clip"
     | "background-gradient"
     | "background-image"
+    | "background-opacity"
     | "background-origin"
     | "background-position"
     | "background-repeat"
@@ -136,11 +138,12 @@ const UNSUPPORTED_STATIC: Readonly<Record<string, TailwindBackgroundUnsupportedF
     "bg-repeat-space": "repeat",
     "bg-repeat-x": "repeat",
     "bg-repeat-y": "repeat",
-    "bg-opacity-0": "image",
-    "bg-opacity-25": "image",
-    "bg-opacity-50": "image",
-    "bg-opacity-75": "image",
-    "bg-opacity-100": "image",
+    "bg-opacity-0": "opacity",
+    "bg-opacity-10": "opacity",
+    "bg-opacity-25": "opacity",
+    "bg-opacity-50": "opacity",
+    "bg-opacity-75": "opacity",
+    "bg-opacity-100": "opacity",
     "bg-clip-border": "clip",
     "bg-clip-content": "clip",
     "bg-clip-padding": "clip",
