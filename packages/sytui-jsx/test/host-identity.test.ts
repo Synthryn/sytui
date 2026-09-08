@@ -216,6 +216,7 @@ describe("host identity reconciliation", () => {
     const reconciler = new HostIdentityReconciler();
     const element = rootWith([keyedText("action", "before")]);
     const first = reconciler.reconcile(element, new Map([["root/key:action", 11n]]));
+    const firstHandle = first.handles.get("root/key:action");
     expect(first.batch.operations.some((operation) => operation.kind === "callback-token")).toBe(
       true,
     );
@@ -224,6 +225,7 @@ describe("host identity reconciliation", () => {
       rootWith([keyedText("action", "after")]),
       new Map([["root/key:action", 12n]]),
     );
+    expect(second.handles.get("root/key:action")).toEqual(firstHandle);
     expect(second.batch.operations).toEqual(
       expect.arrayContaining([
         expect.objectContaining({ kind: "set-text", text: "after" }),
@@ -231,6 +233,61 @@ describe("host identity reconciliation", () => {
       ]),
     );
     expect(new TextDecoder().decode(second.encoded)).not.toContain("action");
+  });
+
+  it("replaces a retained native target when its callback token is removed", () => {
+    const reconciler = new HostIdentityReconciler({ session: 23n });
+    const first = reconciler.reconcile(
+      rootWith([keyedText("action", "stable")]),
+      new Map([["root/key:action", 7n]]),
+    );
+    const previous = first.handles.get("root/key:action");
+    const root = first.handles.get("root");
+    expect(previous).toBeDefined();
+    expect(root).toBeDefined();
+
+    const removed = reconciler.reconcile(rootWith([keyedText("action", "stable")]));
+    const next = removed.handles.get("root/key:action");
+
+    expect(next).toBeDefined();
+    expect(next).not.toEqual(previous);
+    expect(removed.batch.operations).toEqual([
+      { kind: "delete", handle: previous },
+      { kind: "create-text", handle: next, parent: root, text: "stable" },
+      { kind: "append", parent: root, child: next },
+      { kind: "commit", transaction: 2n },
+    ]);
+    expect(removed.batch.operations.some((operation) => operation.kind === "callback-token")).toBe(
+      false,
+    );
+  });
+
+  it("detaches retained children before replacing a callback-owning parent", () => {
+    const reconciler = new HostIdentityReconciler({ session: 24n });
+    const child = keyedText("child", "stable");
+    const rootElement = rootWith([createElement("view", {}, [child], "branch")]);
+    const first = reconciler.reconcile(rootElement, new Map([["root/key:branch", 7n]]));
+    const previousBranch = first.handles.get("root/key:branch");
+    const previousChild = first.handles.get("root/key:branch/key:child");
+    const root = first.handles.get("root");
+    expect(previousBranch).toBeDefined();
+    expect(previousChild).toBeDefined();
+    expect(root).toBeDefined();
+
+    const removed = reconciler.reconcile(rootElement);
+    const nextBranch = removed.handles.get("root/key:branch");
+
+    expect(nextBranch).toBeDefined();
+    expect(nextBranch).not.toEqual(previousBranch);
+    expect(removed.handles.get("root/key:branch/key:child")).toEqual(previousChild);
+    expect(removed.batch.operations).toEqual([
+      { kind: "remove", parent: previousBranch, child: previousChild },
+      { kind: "delete", handle: previousBranch },
+      { kind: "create-view", handle: nextBranch, parent: root },
+      { kind: "append", parent: root, child: nextBranch },
+      { kind: "append", parent: nextBranch, child: previousChild },
+      { kind: "commit", transaction: 2n },
+    ]);
   });
 
   it("emits scalar properties and flattened style deltas", () => {

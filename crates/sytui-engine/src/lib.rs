@@ -607,6 +607,53 @@ mod tests {
     }
 
     #[test]
+    fn callback_removal_replacement_retires_the_stale_native_target() {
+        let root = handle(1, 1);
+        let previous = handle(2, 1);
+        let next = handle(3, 1);
+        let mut engine = Engine::new();
+        engine
+            .apply_batch(&batch(vec![
+                Mutation::CreateRoot { handle: root },
+                Mutation::CreateText { handle: previous, parent: root, text: text("stable") },
+                Mutation::CallbackToken {
+                    handle: previous,
+                    token: CallbackToken::new(7).expect("callback"),
+                },
+                Mutation::Append { parent: root, child: previous },
+                Mutation::Commit { transaction: TransactionId::new(1).expect("transaction") },
+            ]))
+            .expect("initial callback target applies");
+        assert_eq!(
+            engine
+                .node(previous)
+                .expect("initial callback target")
+                .callback_token()
+                .map(CallbackToken::get),
+            Some(7)
+        );
+
+        engine
+            .apply_batch(&batch(vec![
+                Mutation::Delete { handle: previous },
+                Mutation::CreateText { handle: next, parent: root, text: text("stable") },
+                Mutation::Append { parent: root, child: next },
+                Mutation::Commit { transaction: TransactionId::new(2).expect("transaction") },
+            ]))
+            .expect("callback removal replacement applies");
+
+        assert!(engine.node(previous).is_err());
+        assert_eq!(engine.node(next).expect("replacement target").callback_token(), None);
+        let stale = engine
+            .apply_batch(&batch(vec![
+                Mutation::SetText { handle: previous, text: text("stale") },
+                Mutation::Commit { transaction: TransactionId::new(3).expect("transaction") },
+            ]))
+            .expect_err("stale callback target must be rejected");
+        assert!(stale.message().contains("does not exist"));
+    }
+
+    #[test]
     fn stale_and_cross_session_handles_are_rejected() {
         let root = handle(1, 1);
         let mut engine = Engine::new();

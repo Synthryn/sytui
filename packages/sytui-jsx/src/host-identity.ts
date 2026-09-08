@@ -284,13 +284,8 @@ export class HostIdentityReconciler {
     const className = classNameSource(element.props.className);
     const nativeClassName = submittedClassName(this.#styleRuntime, className, element.props.style);
     const includeClassNameInRetention = this.#styleRuntime !== "rust" || nativeClassName === null;
-    stats.draftLookups += 1;
-    if (stats.draftLookups > this.#maxDraftLookups) {
-      throw new HostIdentityError(
-        "host-identity-invalid",
-        `reconciliation draft lookup limit ${this.#maxDraftLookups} was exceeded`,
-      );
-    }
+    const callbackToken = callbackTokens.get(identity) ?? null;
+    this.#assertDraftLookup(stats);
     if (
       parentSurvives &&
       previous !== undefined &&
@@ -298,7 +293,8 @@ export class HostIdentityReconciler {
       previous.element === element &&
       sameHostKind(previous, element.kind, component) &&
       previous.styleKey === styleKey &&
-      this.#styleRetention.hasCachedResolution(element, includeClassNameInRetention)
+      this.#styleRetention.hasCachedResolution(element, includeClassNameInRetention) &&
+      !this.#hasCallbackRemoval(previous, callbackTokens, callbackToken)
     ) {
       stats.reusedElements += 1;
       stats.reusedSubtrees += 1;
@@ -316,8 +312,9 @@ export class HostIdentityReconciler {
         cause instanceof Error ? cause.message : "style authoring could not be resolved",
       );
     }
-    const survives =
+    const preservesChildren =
       parentSurvives && previous !== undefined && sameHostKind(previous, element.kind, component);
+    const survives = preservesChildren && !callbackWasRemoved(previous, callbackToken);
     const record = survives
       ? {
           ...previous,
@@ -326,7 +323,7 @@ export class HostIdentityReconciler {
           parentIdentity,
           childIdentities: Object.freeze([]),
           text: textValue(element),
-          callbackToken: callbackTokens.get(identity) ?? null,
+          callbackToken,
           properties,
           styles,
           className: nativeClassName,
@@ -339,7 +336,7 @@ export class HostIdentityReconciler {
           element,
           parentIdentity,
           previous?.handle.generation ?? null,
-          callbackTokens.get(identity) ?? null,
+          callbackToken,
           textValue(element),
           properties,
           styles,
@@ -373,7 +370,7 @@ export class HostIdentityReconciler {
         child,
         childIdentity,
         identity,
-        survives,
+        preservesChildren,
         nextRecords,
         callbackTokens,
         allocation,
@@ -457,6 +454,35 @@ export class HostIdentityReconciler {
       }
       this.#copySubtree(child, nextRecords, callbackTokens);
     }
+  }
+
+  #assertDraftLookup(stats: MutableHostIdentityStats): void {
+    stats.draftLookups += 1;
+    if (stats.draftLookups > this.#maxDraftLookups) {
+      throw new HostIdentityError(
+        "host-identity-invalid",
+        `reconciliation draft lookup limit ${this.#maxDraftLookups} was exceeded`,
+      );
+    }
+  }
+
+  #hasCallbackRemoval(
+    previous: HostRecord,
+    callbackTokens: ReadonlyMap<string, bigint>,
+    callbackToken: bigint | null = callbackTokens.get(previous.identity) ?? null,
+  ): boolean {
+    if (callbackWasRemoved(previous, callbackToken)) return true;
+    for (const childIdentity of previous.childIdentities) {
+      const child = this.#records.get(childIdentity);
+      if (child === undefined) {
+        throw new HostIdentityError(
+          "host-identity-invalid",
+          `retained child ${JSON.stringify(childIdentity)} is missing from the identity table`,
+        );
+      }
+      if (this.#hasCallbackRemoval(child, callbackTokens)) return true;
+    }
+    return false;
   }
 
   #publishLifecycle(
@@ -590,6 +616,12 @@ export class HostIdentityReconciler {
     }
     for (const [identity, previous] of this.#records) {
       const next = nextRecords.get(identity);
+      if (next !== undefined && next.handle !== previous.handle) {
+        this.#detachRetainedChildren(previous, nextRecords, operations);
+      }
+    }
+    for (const [identity, previous] of this.#records) {
+      const next = nextRecords.get(identity);
       if (
         next !== undefined &&
         next.handle !== previous.handle &&
@@ -598,6 +630,28 @@ export class HostIdentityReconciler {
         operations.push({ kind: "delete", handle: previous.handle });
         stats.removedNodes += 1;
       }
+    }
+  }
+
+  #detachRetainedChildren(
+    previous: HostRecord,
+    nextRecords: ReadonlyMap<string, HostRecord>,
+    operations: SliceMutation[],
+  ): void {
+    for (const childIdentity of previous.childIdentities) {
+      const previousChild = this.#records.get(childIdentity);
+      const nextChild = nextRecords.get(childIdentity);
+      if (
+        previousChild === undefined ||
+        nextChild === undefined ||
+        previousChild.handle !== nextChild.handle
+      )
+        continue;
+      operations.push({
+        kind: "remove",
+        parent: previous.handle,
+        child: previousChild.handle,
+      });
     }
   }
 
@@ -769,6 +823,13 @@ export class HostIdentityReconciler {
       handles: new Map([...records].map(([identity, record]) => [identity, record.handle])),
     });
   }
+}
+
+function callbackWasRemoved(
+  previous: HostRecord | undefined,
+  callbackToken: bigint | null,
+): boolean {
+  return previous !== undefined && previous.callbackToken !== null && callbackToken === null;
 }
 
 function sameHostKind(
