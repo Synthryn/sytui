@@ -545,6 +545,10 @@ func (r *CallbackRegistry) Unregister(token uint64) bool { return r.Cancel(token
 // Retarget binds an existing callback to a new generation-checked node. Any
 // queued work admitted for the previous target is discarded.
 func (r *CallbackRegistry) Retarget(token uint64, target *Target) bool {
+	return r.retarget(token, nil, target)
+}
+
+func (r *CallbackRegistry) retarget(token uint64, expected *callbackEntry, target *Target) bool {
 	if r == nil {
 		return false
 	}
@@ -555,7 +559,7 @@ func (r *CallbackRegistry) Retarget(token uint64, target *Target) bool {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	entry, ok := r.entries[token]
-	if !ok || entry.cancelled.Load() {
+	if !ok || entry.cancelled.Load() || (expected != nil && entry != expected) {
 		return false
 	}
 	entry.target = selected
@@ -701,5 +705,5 @@ func (h *CallbackHandle) Retarget(target *Target) bool {
 	if h == nil || h.registry == nil || h.entry == nil {
 		return false
 	}
-	return h.registry.Retarget(h.token, target)
+	return h.registry.retarget(h.token, h.entry, target)
 }

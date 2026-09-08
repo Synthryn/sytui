@@ -175,6 +175,35 @@ func TestCallbackHandleDoesNotCancelReplacement(t *testing.T) {
 	}
 }
 
+func TestCallbackHandleDoesNotRetargetReplacement(t *testing.T) {
+	registry, err := NewCallbackRegistry()
+	if err != nil {
+		t.Fatalf("new registry: %v", err)
+	}
+	var oldCalls, newCalls atomic.Int32
+	old, err := registry.RegisterWithToken(22, func(Event) { oldCalls.Add(1) })
+	if err != nil {
+		t.Fatalf("register old callback: %v", err)
+	}
+	if !old.Cancel() {
+		t.Fatal("cancel old callback")
+	}
+	replacementTarget := Target{Session: 1, Node: 2, Generation: 1}
+	current, err := registry.RegisterWithToken(22, func(Event) { newCalls.Add(1) }, &replacementTarget)
+	if err != nil {
+		t.Fatalf("register replacement: %v", err)
+	}
+	if old.Retarget(&Target{Session: 3, Node: 4, Generation: 1}) {
+		t.Fatal("stale handle retargeted replacement")
+	}
+	if _, err := registry.Enqueue(targetedKeyEventBatch(1, current.Token(), replacementTarget)); err != nil {
+		t.Fatalf("enqueue replacement: %v", err)
+	}
+	if report, err := registry.Dispatch(context.Background()); err != nil || report.Dispatched != 1 || oldCalls.Load() != 0 || newCalls.Load() != 1 {
+		t.Fatalf("dispatch replacement = %+v, %v, old/new calls=%d/%d", report, err, oldCalls.Load(), newCalls.Load())
+	}
+}
+
 func TestCallbackTargetFiltersOnlyWhenRegistered(t *testing.T) {
 	registry, err := NewCallbackRegistry()
 	if err != nil {
