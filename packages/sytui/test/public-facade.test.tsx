@@ -16,6 +16,7 @@ import {
   type SytuiCommandInvocation,
   type SytuiAppOptions,
   type SytuiInteractionOptions,
+  type SytuiInputBinding,
   type SytuiProcessSignal,
   type SytuiSignalPolicy,
 } from "../src/index.ts";
@@ -245,9 +246,22 @@ describe("sytui public facade", () => {
   it("cleans up the assembled source when direct native admission is rejected", async () => {
     const events: string[] = [];
     const source = trackedSource(events);
+    let controllerUnsubscribes = 0;
+    const inputBinding: SytuiInputBinding = {
+      nodeId: 101n,
+      controller: {
+        snapshot: { focused: false },
+        dispatch: () => ({ ok: true, value: undefined }),
+        subscribe: () => (): void => {
+          controllerUnsubscribes += 1;
+        },
+      },
+      clipboard: { capability: {} },
+    };
     const base = appOptions(new TestInput(), new TestOutput());
     const invalidOptions = {
       ...base,
+      inputBinding,
       source,
       advanced: { ...base.advanced, nativeSession: {} },
     };
@@ -257,6 +271,7 @@ describe("sytui public facade", () => {
 
     await new Promise<void>((resolve) => setImmediate(resolve));
     expect(events).toEqual(["subscribe", "unsubscribe", "dispose"]);
+    expect(controllerUnsubscribes).toBe(1);
   });
 
   it("cleans up the assembled source when a factory session is rejected", async () => {

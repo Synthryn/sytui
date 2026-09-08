@@ -402,6 +402,7 @@ function createSytuiAppInternal<State>(
   processBoundaryExplicit?: boolean,
 ): SytuiApp<State> {
   let assembled: NodeTerminalApp<State, PublicTypes.UIElement> | null = null;
+  let publicApp: SytuiApp<State> | null = null;
   try {
     const configuredKeymap = resolveConfiguredKeymap(options.keymap, options.keymapOptions);
     const {
@@ -471,16 +472,15 @@ function createSytuiAppInternal<State>(
       (columns, rows) => nativeResize?.(columns, rows),
     );
     currentInteraction = publicInteraction;
-    let suspendForJobControl: (() => void) | null = null,
-      resumeFromJobControl: (() => void) | null = null;
+    let callbacks: ReturnType<typeof bindJobControlCallbacks> = [() => undefined, () => undefined];
     assembled = assembleConfiguredPublicNodeApp({
       advanced,
       dimensions,
       interaction: publicInteraction,
       beforeSourceCleanup: interactionLifecycle.close,
-      jobControlResume: () => resumeFromJobControl?.(),
+      jobControlResume: () => callbacks[1](),
       jobControlOptions,
-      jobControlSuspended: () => suspendForJobControl?.(),
+      jobControlSuspended: () => callbacks[0](),
       onRead: createReadHandler(advanced?.interrupts, advanced?.onRead, lifecycle.requestClose),
       parserLimits: transportParserLimits(configuredKeymap),
       renderRoot: trackedRoot.renderRoot,
@@ -488,8 +488,8 @@ function createSytuiAppInternal<State>(
       source,
       styleEnvironment: styledMouseEnvironment,
     });
-    [suspendForJobControl, resumeFromJobControl] = bindJobControlCallbacks(assembled.app);
-    const publicApp = bindAssembledPublicApp<State>(
+    callbacks = bindJobControlCallbacks(assembled.app);
+    publicApp = bindAssembledPublicApp<State>(
       assembled,
       interactionSurface,
       configuredKeymap,
@@ -512,7 +512,7 @@ function createSytuiAppInternal<State>(
     nativeResize = resize;
     return (lifecycle.attach(() => attachedApp.close()), adaptPublicApp(attachedApp));
   } catch (cause: unknown) {
-    if (assembled !== null) void assembled.app.close().catch(() => undefined);
+    void (publicApp?.dispose() ?? assembled?.app.close())?.catch(() => undefined);
     throw adaptPublicFailure(cause);
   }
 }
