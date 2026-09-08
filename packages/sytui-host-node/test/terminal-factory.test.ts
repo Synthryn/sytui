@@ -427,6 +427,54 @@ function transaction(runtime: NodeTerminalApp<string, string>): TerminalTransact
 }
 
 describe("terminal app factory", () => {
+  it("validates raw-JS terminal ownership before unrelated throwing getters", () => {
+    const ownershipError = new Error("terminal ownership getter failed");
+    const rawOptions = {
+      get terminalOwnership(): never {
+        throw ownershipError;
+      },
+      get input(): never {
+        throw new Error("input getter should not run");
+      },
+    };
+
+    const construct = (): void => {
+      Reflect.apply(createNodeTerminalApp, undefined, [rawOptions]);
+    };
+
+    expect(construct).toThrowError(ownershipError);
+  });
+
+  it("does not reread raw-JS terminal ownership after validation", () => {
+    const input = new FactoryInput();
+    const output = new FactoryOutput();
+    const environment = {
+      inputIsTTY: true,
+      outputIsTTY: true,
+      platform: "linux",
+      rawModeAvailable: true,
+      term: "xterm-256color",
+    };
+    let ownershipReads = 0;
+    const rawOptions = {
+      ...factoryOptions(input, output),
+      get terminalOwnership(): "host" {
+        ownershipReads += 1;
+        return "host";
+      },
+      get environment() {
+        return environment;
+      },
+    };
+
+    const runtime = createNodeTerminalApp(
+      rawOptions as NodeTerminalAppFactoryOptions<string, string>,
+    );
+
+    expect(ownershipReads).toBe(1);
+    expect(runtime.session.snapshot.state).toBe("new");
+  });
+
   it("rejects invalid raw-JS terminal ownership before creating terminal state", () => {
     const input = new FactoryInput();
     const output = new FactoryOutput();

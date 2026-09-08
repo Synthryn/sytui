@@ -50,7 +50,6 @@ import {
   factoryError,
   isRecord,
   rejectLegacyAssemblyOverrides,
-  resolveNodeTerminalOwnership,
   validateAdvancedAssembly,
   resolveProfile,
 } from "./terminal-assembly-validation.ts";
@@ -206,6 +205,9 @@ export function assembleNodeTerminalApp<State, Root>(
   options: NodeTerminalAppFactoryOptions<State, Root>,
   createTerminalApp: TerminalAppCreator,
   environment: NodeTerminalEnvironment,
+  terminalOwnership: NodeTerminalOwnership,
+  input: StdioInputStream,
+  output: StdioOutputStream,
 ): NodeTerminalApp<State, Root> {
   const advanced = options.advanced;
   if (advanced !== undefined) {
@@ -213,13 +215,12 @@ export function assembleNodeTerminalApp<State, Root>(
   }
 
   rejectLegacyAssemblyOverrides(options);
-  const terminalOwnership = resolveNodeTerminalOwnership(options.terminalOwnership);
   const selection = selectNodePlatformProfile(options, environment);
   const route = createPlatformRouteEvidence(selection);
   const dimensions = terminalViewport(
     options.dimensions ?? environment.dimensions,
-    options.input,
-    options.output,
+    input,
+    output,
     environment,
   );
   const terminal = createStandardTerminalBoundary(
@@ -228,6 +229,8 @@ export function assembleNodeTerminalApp<State, Root>(
     selection,
     dimensions,
     terminalOwnership,
+    input,
+    output,
   );
   const { hostModes, rawMode, sessionRef, stdio } = terminal;
   const adapter = selection.adapter ?? fallbackAdapter(selection);
@@ -436,6 +439,8 @@ function createStandardTerminalBoundary<State, Root>(
   selection: PlatformProfileSelection,
   dimensions: TerminalDimensions,
   terminalOwnership: NodeTerminalOwnership,
+  input: StdioInputStream,
+  output: StdioOutputStream,
 ): StandardTerminalBoundary {
   const nativeOwnership = terminalOwnership === "native";
   const hostModes = nativeOwnership
@@ -448,11 +453,11 @@ function createStandardTerminalBoundary<State, Root>(
   const sessionRef = { current: null as TerminalSession | null };
   const stdio = createStdioTerminal({
     dimensions,
-    ...(options.input === undefined ? {} : { input: options.input }),
+    input,
     ...(options.inputOwnership === undefined ? {} : { inputOwnership: options.inputOwnership }),
     inputIsTTY: environment.inputIsTTY,
     modes: hostModes,
-    ...(options.output === undefined ? {} : { output: options.output }),
+    output,
     outputIsTTY: environment.outputIsTTY,
     rawMode,
     ...(resizeSource === undefined ? {} : { resizeSource }),

@@ -26,7 +26,11 @@ import {
   type PlatformModeCapabilities,
   type PlatformRouteHint,
 } from "./platform-adapter.ts";
-import { isFacadeOptions, validateFactoryOptions } from "./terminal-assembly-validation.ts";
+import {
+  isFacadeOptions,
+  resolveNodeTerminalOwnership,
+  validateFactoryOptions,
+} from "./terminal-assembly-validation.ts";
 
 export type {
   NodeTerminalApp,
@@ -73,14 +77,17 @@ export function runTerminalApp(
 export function createNodeTerminalApp<State, Root>(
   options: NodeTerminalAppFactoryOptions<State, Root>,
 ): NodeTerminalApp<State, Root> {
+  const terminalOwnership = resolveNodeTerminalOwnership(options.terminalOwnership);
   const input = options.input ?? process.stdin;
   const output = options.output ?? process.stdout;
   const environment = resolveNodeEnvironment(options, input, output);
-  const assemblyOptions = options.advanced === undefined ? { ...options, input, output } : options;
   return assembleNodeTerminalApp(
-    assemblyOptions,
+    options,
     (appOptions) => createFacadeApp(appOptions, environment),
     environment,
+    terminalOwnership,
+    input,
+    output,
   );
 }
 
