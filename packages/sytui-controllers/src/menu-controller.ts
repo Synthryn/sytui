@@ -5,6 +5,8 @@ import {
   success,
   type ControllerInput,
   type ControllerItem,
+  type ControllerDispatch,
+  type ControllerListener,
   type ControllerResult,
   MAX_TEXT_LENGTH,
 } from "./shared.ts";
@@ -81,6 +83,8 @@ export interface MenuControllerOptions extends SelectionControllerOptions {
 
 export interface MenuControllerInstance extends SelectionController {
   readonly snapshot: MenuSnapshot;
+  subscribe(listener: ControllerListener<MenuSnapshot>): () => void;
+  dispatch(input: ControllerInput): ControllerResult<ControllerDispatch<MenuSnapshot>>;
 }
 
 export function createMenuControllerClass(
@@ -104,25 +108,22 @@ export function createMenuControllerClass(
         ...options.environment,
         ...(options.reducedMotion === undefined ? {} : { reducedMotion: options.reducedMotion }),
       });
-      try {
-        this.#submenuDelay = menuDelay(options.submenuDelay, DEFAULT_MENU_SUBMENU_DELAY_MS);
-        this.#submenuCloseDelay = menuDelay(options.submenuCloseDelay, this.#submenuDelay);
-      } catch (cause: unknown) {
-        throw new ControllerInputError(
-          cause instanceof Error ? cause.message : "invalid menu delay",
-        );
-      }
+      const delays = resolveMenuDelays(options);
+      this.#submenuDelay = delays.open;
+      this.#submenuCloseDelay = delays.close;
     }
 
     override get snapshot(): MenuSnapshot {
-      return Object.freeze({
-        ...super.snapshot,
-        submenuOpenId: this.#submenuOpenId,
-        pendingSubmenuId: this.#pendingSubmenuId,
-      });
+      return menuSnapshot(super.snapshot, this.#submenuOpenId, this.#pendingSubmenuId);
     }
 
-    override dispatch(input: ControllerInput): ControllerResult<SelectionDispatch> {
+    override subscribe(listener: ControllerListener<MenuSnapshot>): () => void {
+      return super.subscribe((snapshot) =>
+        listener(menuSnapshot(snapshot, this.#submenuOpenId, this.#pendingSubmenuId)),
+      );
+    }
+
+    override dispatch(input: ControllerInput): ControllerResult<ControllerDispatch<MenuSnapshot>> {
       const submenuCommand = menuSubmenuCommand(input);
       if (submenuCommand !== undefined) {
         const active = this.active("menu.submenu.dispatch");
@@ -145,7 +146,7 @@ export function createMenuControllerClass(
         return super.dispatch(input);
       });
       this.#typeahead = dispatched.query;
-      return dispatched.result;
+      return mapMenuDispatch(dispatched.result, this.snapshot);
     }
 
     override dispose(): ControllerResult<null> {
@@ -154,51 +155,59 @@ export function createMenuControllerClass(
     }
 
     private scheduleSubmenu(id: string | null, delay: number): ControllerResult<null> {
-      this.cancelSubmenuTimer();
       if (delay === 0) {
+        if (
+          this.#submenuOpenId === id &&
+          noMenuTransitionPending(this.#submenuTimer, this.#submenuToken, this.#pendingSubmenuId)
+        ) {
+          return success(null);
+        }
+        this.cancelSubmenuTimer();
         this.#submenuOpenId = id;
         this.commitMenuSnapshot();
         return success(null);
       }
+      const previousTimer = this.#submenuTimer;
+      const previousToken = this.#submenuToken;
+      const previousPendingId = this.#pendingSubmenuId;
       this.#pendingSubmenuId = id;
       const token = {};
       this.#submenuToken = token;
-      try {
-        const timer = scheduleMenuTimer(
-          this.#scheduler,
-          () => {
-            if (this.#submenuToken !== token) return;
-            this.#submenuToken = null;
-            this.#submenuTimer = null;
-            this.#pendingSubmenuId = null;
-            this.#submenuOpenId = id;
-            this.commitMenuSnapshot();
-          },
-          delay,
-        );
-        if (this.#submenuToken === token) this.#submenuTimer = timer;
-        else timer.cancel();
-        if (this.#submenuToken === token) this.commitMenuSnapshot();
-        return success(null);
-      } catch (cause: unknown) {
-        this.#submenuToken = null;
-        this.#submenuTimer = null;
-        this.#pendingSubmenuId = null;
-        return failure(
-          invalidInput(
-            "menu.submenu.schedule",
-            cause instanceof Error ? cause.name : "error",
-            "an available scheduler",
-          ),
-        );
+      const scheduled = scheduleMenuTransition(
+        this.#scheduler,
+        token,
+        delay,
+        previousTimer,
+        (candidate) => this.#submenuToken === candidate,
+        () => {
+          this.#submenuToken = null;
+          this.#submenuTimer = null;
+          this.#pendingSubmenuId = null;
+          this.#submenuOpenId = id;
+          this.commitMenuSnapshot();
+        },
+      );
+      if (!scheduled.ok) {
+        this.#submenuToken = previousToken;
+        this.#submenuTimer = previousTimer;
+        this.#pendingSubmenuId = previousPendingId;
+        return failure(scheduled.error);
       }
+      if (this.#submenuToken === token) {
+        this.#submenuTimer = scheduled.value;
+        this.commitMenuSnapshot();
+      }
+      return success(null);
     }
 
     private cancelSubmenuTimer(): void {
       this.#submenuTimer?.cancel();
-      this.#submenuTimer = null;
-      this.#submenuToken = null;
+      this.#submenuTimer = this.#submenuToken = null;
       this.#pendingSubmenuId = null;
+    }
+
+    protected override commit(next: SelectionSnapshot): ControllerResult<SelectionSnapshot> {
+      return super.commit(menuSnapshot(next, this.#submenuOpenId, this.#pendingSubmenuId));
     }
 
     private commitMenuSnapshot(): void {
@@ -218,7 +227,7 @@ function dispatchSubmenu(
   closeDelay: number,
   timingPolicy: InteractionTimingPolicy,
   schedule: (id: string | null, delay: number) => ControllerResult<null>,
-): ControllerResult<SelectionDispatch> {
+): ControllerResult<ControllerDispatch<MenuSnapshot>> {
   if (command === "close") {
     const item = selection.items.find((candidate) => candidate.id === (openId ?? pendingId));
     const scheduled = schedule(
@@ -261,12 +270,66 @@ function scheduleMenuTimer(
   return pending;
 }
 
+function scheduleMenuTransition(
+  scheduler: MenuScheduler,
+  token: object,
+  delay: number,
+  previousTimer: MenuSchedulerTimer | null,
+  isCurrent: (token: object) => boolean,
+  finish: () => void,
+): ControllerResult<MenuSchedulerTimer> {
+  try {
+    const timer = scheduleMenuTimer(
+      scheduler,
+      () => {
+        if (isCurrent(token)) finish();
+      },
+      delay,
+    );
+    if (!isCurrent(token)) {
+      timer.cancel();
+      previousTimer?.cancel();
+    } else {
+      previousTimer?.cancel();
+    }
+    return success(timer);
+  } catch (cause: unknown) {
+    return failure(
+      invalidInput(
+        "menu.submenu.schedule",
+        cause instanceof Error ? cause.name : "error",
+        "an available scheduler",
+      ),
+    );
+  }
+}
+
+function noMenuTransitionPending(
+  timer: MenuSchedulerTimer | null,
+  token: object | null,
+  pendingId: string | null,
+): boolean {
+  return timer === null && token === null && pendingId === null;
+}
+
+function resolveMenuDelays(options: MenuControllerOptions): {
+  readonly open: number;
+  readonly close: number;
+} {
+  try {
+    const open = menuDelay(options.submenuDelay, DEFAULT_MENU_SUBMENU_DELAY_MS);
+    return { open, close: menuDelay(options.submenuCloseDelay, open) };
+  } catch (cause: unknown) {
+    throw new ControllerInputError(cause instanceof Error ? cause.message : "invalid menu delay");
+  }
+}
+
 function menuDispatch(
   snapshot: MenuSnapshot,
   commandId: string,
   activated: boolean,
   previousRevision: bigint,
-): ControllerResult<SelectionDispatch> {
+): ControllerResult<ControllerDispatch<MenuSnapshot>> {
   return success(
     Object.freeze({
       commandId,
@@ -275,6 +338,27 @@ function menuDispatch(
       snapshot,
     }),
   );
+}
+
+function mapMenuDispatch(
+  result: ControllerResult<SelectionDispatch>,
+  snapshot: MenuSnapshot,
+): ControllerResult<ControllerDispatch<MenuSnapshot>> {
+  if (!result.ok) return failure(result.error);
+  return success(
+    Object.freeze({
+      ...result.value,
+      snapshot,
+    }),
+  );
+}
+
+function menuSnapshot(
+  snapshot: SelectionSnapshot,
+  submenuOpenId: string | null,
+  pendingSubmenuId: string | null,
+): MenuSnapshot {
+  return Object.freeze({ ...snapshot, submenuOpenId, pendingSubmenuId });
 }
 
 interface MenuDispatchOwner {

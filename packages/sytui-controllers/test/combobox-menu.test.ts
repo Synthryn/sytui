@@ -5,6 +5,7 @@ import {
   ContextMenuController,
   MenuController,
   resolveInteractionTimingPolicy,
+  type MenuSnapshot,
   type ControllerResult,
 } from "../src/index.ts";
 import type { MenuScheduler } from "../src/menu-controller.ts";
@@ -146,6 +147,87 @@ describe("combobox and context-menu controllers", () => {
     });
     entries[1]?.callback();
     expect(controller.snapshot).toMatchObject({ submenuOpenId: null, revision: 4n });
+  });
+
+  it("publishes complete menu snapshots to listeners", () => {
+    const entries: Array<{ readonly callback: () => void }> = [];
+    const published: MenuSnapshot[] = [];
+    const controller = new MenuController({
+      scheduler: {
+        schedule(callback) {
+          entries.push({ callback });
+          return { cancel: () => undefined };
+        },
+      },
+      submenuDelay: 40,
+      items: [{ id: "file", label: "File" }],
+    });
+    controller.subscribe((snapshot) => published.push(snapshot));
+
+    controller.dispatch({ kind: "command", commandId: "menu.submenu.open", itemId: "file" });
+    expect(published[0]?.pendingSubmenuId).toBe("file");
+    expect(published[0]?.submenuOpenId).toBeNull();
+
+    entries[0]?.callback();
+    expect(published[1]?.pendingSubmenuId).toBeNull();
+    expect(published[1]?.submenuOpenId).toBe("file");
+  });
+
+  it("preserves an accepted transition when replacement scheduling fails", () => {
+    const entries: Array<{ readonly callback: () => void; cancelled: boolean }> = [];
+    let schedule: MenuScheduler["schedule"] = (callback) => {
+      const entry = { callback, cancelled: false };
+      entries.push(entry);
+      return { cancel: () => (entry.cancelled = true) };
+    };
+    const controller = new MenuController({
+      scheduler: {
+        schedule: (callback, delayMs) => schedule(callback, delayMs),
+      },
+      submenuDelay: 40,
+      items: [
+        { id: "file", label: "File" },
+        { id: "edit", label: "Edit" },
+      ],
+    });
+
+    controller.dispatch({ kind: "command", commandId: "menu.submenu.open", itemId: "file" });
+    const accepted = controller.snapshot;
+    schedule = () => {
+      throw new Error("scheduler unavailable");
+    };
+    expect(
+      controller.dispatch({ kind: "command", commandId: "menu.submenu.open", itemId: "edit" }),
+    ).toMatchObject({ ok: false, error: { operation: "menu.submenu.schedule" } });
+    expect(controller.snapshot).toMatchObject({
+      pendingSubmenuId: "file",
+      submenuOpenId: null,
+      revision: accepted.revision,
+    });
+    expect(entries[0]?.cancelled).toBe(false);
+
+    entries[0]?.callback();
+    expect(controller.snapshot).toMatchObject({ pendingSubmenuId: null, submenuOpenId: "file" });
+  });
+
+  it("keeps repeated immediate submenu commands as no-ops", () => {
+    const controller = new MenuController({
+      environment: { route: "bandwidth-constrained" },
+      items: [{ id: "file", label: "File" }],
+    });
+
+    expect(
+      controller.dispatch({ kind: "command", commandId: "menu.submenu.open", itemId: "file" }),
+    ).toMatchObject({ value: { changed: true, snapshot: { revision: 1n } } });
+    expect(
+      controller.dispatch({ kind: "command", commandId: "menu.submenu.open", itemId: "file" }),
+    ).toMatchObject({ value: { changed: false, snapshot: { revision: 1n } } });
+    expect(
+      controller.dispatch({ kind: "command", commandId: "menu.submenu.close", itemId: "file" }),
+    ).toMatchObject({ value: { changed: true, snapshot: { revision: 2n } } });
+    expect(
+      controller.dispatch({ kind: "command", commandId: "menu.submenu.close", itemId: "file" }),
+    ).toMatchObject({ value: { changed: false, snapshot: { revision: 2n } } });
   });
 
   it("collapses submenu timing for reduced-motion and remote sessions", () => {
