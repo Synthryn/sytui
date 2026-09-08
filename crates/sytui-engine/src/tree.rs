@@ -2044,6 +2044,8 @@ fn dirty_flags(operation: &Mutation) -> DirtyFlags {
         .union(DirtyFlags::HIT_TEST);
     const STYLE_IMPACT: DirtyFlags =
         DirtyFlags::LAYOUT.union(DirtyFlags::PAINT).union(DirtyFlags::HIT_TEST);
+    const STYLE_TEXT_IMPACT: DirtyFlags =
+        DirtyFlags::TEXT.union(DirtyFlags::LAYOUT).union(DirtyFlags::PAINT);
     match operation {
         Mutation::CreateRoot { .. }
         | Mutation::CreateView { .. }
@@ -2057,10 +2059,10 @@ fn dirty_flags(operation: &Mutation) -> DirtyFlags {
         }
         Mutation::CallbackToken { .. } => DirtyFlags::SEMANTICS | DirtyFlags::HIT_TEST,
         Mutation::SetProperty { name, .. } | Mutation::RemoveProperty { name, .. } => {
-            property_dirty_flags(name.as_str(), PROPERTY_IMPACT)
+            property_dirty_flags(name.as_str(), PROPERTY_IMPACT, TEXT_IMPACT)
         }
         Mutation::SetStyle { name, .. } | Mutation::RemoveStyle { name, .. } => {
-            property_dirty_flags(name.as_str(), STYLE_IMPACT)
+            property_dirty_flags(name.as_str(), STYLE_IMPACT, STYLE_TEXT_IMPACT)
         }
         Mutation::SetStyleParameter { .. } | Mutation::SetStyleClasses { .. } => STYLE_IMPACT,
         Mutation::SetCustomPaint { .. } => {
@@ -2070,9 +2072,9 @@ fn dirty_flags(operation: &Mutation) -> DirtyFlags {
     }
 }
 
-fn property_dirty_flags(name: &str, default: DirtyFlags) -> DirtyFlags {
+fn property_dirty_flags(name: &str, default: DirtyFlags, text_impact: DirtyFlags) -> DirtyFlags {
     if name == "text" || name.starts_with("text-") {
-        return DirtyFlags::TEXT | DirtyFlags::LAYOUT | DirtyFlags::PAINT;
+        return text_impact;
     }
     if name == "role" || name == "label" || name == "description" || name.starts_with("aria-") {
         return DirtyFlags::SEMANTICS | DirtyFlags::HIT_TEST;

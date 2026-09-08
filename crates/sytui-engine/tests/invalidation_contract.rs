@@ -6,7 +6,7 @@
 use sytui_engine::{DirtyFlags, Engine};
 use sytui_protocol::{
     BoundedText, CURRENT_PROTOCOL_REVISION, HostHandle, Mutation, MutationBatch, NodeGeneration,
-    NodeId, SessionId, TransactionId,
+    NodeId, PropertyValue, SessionId, TransactionId,
 };
 
 fn handle(node: u64) -> HostHandle {
@@ -75,6 +75,47 @@ fn text_invalidation_propagates_only_affected_categories_and_ancestors() {
     assert!(engine.dirty(root).expect("root dirty").is_dirty());
     assert!(engine.dirty(sibling).expect("sibling clean").flags().is_empty());
     assert_eq!(engine.dirty_nodes(DirtyFlags::TEXT), vec![text_node]);
+}
+
+#[test]
+fn text_properties_invalidate_rendered_text_categories_on_node_and_ancestors() {
+    const NODE_FLAGS: DirtyFlags = DirtyFlags::TEXT
+        .union(DirtyFlags::LAYOUT)
+        .union(DirtyFlags::PAINT)
+        .union(DirtyFlags::SEMANTICS)
+        .union(DirtyFlags::HIT_TEST);
+    const ANCESTOR_FLAGS: DirtyFlags = NODE_FLAGS.difference(DirtyFlags::TEXT);
+    let (mut engine, root, view, _text_node, sibling) = tree();
+    let assert_flags = |engine: &Engine| {
+        assert_eq!(engine.dirty(view).expect("view dirty").flags(), NODE_FLAGS);
+        assert_eq!(engine.dirty(root).expect("root dirty").flags(), ANCESTOR_FLAGS);
+        assert!(engine.dirty(sibling).expect("sibling clean").flags().is_empty());
+        assert_eq!(engine.dirty_nodes(DirtyFlags::TEXT), vec![view]);
+    };
+
+    for (transaction, name) in [(2, "text"), (3, "text-content")] {
+        engine.clear_all_dirty();
+        engine
+            .apply_batch(&batch(
+                transaction,
+                vec![Mutation::SetProperty {
+                    handle: view,
+                    name: text(name),
+                    value: PropertyValue::Text(text("changed")),
+                }],
+            ))
+            .expect("text property update");
+        assert_flags(&engine);
+
+        engine.clear_all_dirty();
+        engine
+            .apply_batch(&batch(
+                transaction + 10,
+                vec![Mutation::RemoveProperty { handle: view, name: text(name) }],
+            ))
+            .expect("text property removal");
+        assert_flags(&engine);
+    }
 }
 
 #[test]
