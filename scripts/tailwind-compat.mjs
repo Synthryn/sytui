@@ -238,6 +238,36 @@ function loopPairNames(source) {
   return names;
 }
 
+function loopTemplateNames(source) {
+  const names = [];
+  const loop = /for\s*\(\s*let\s+([A-Za-z_$][\w$]*)\s+of\s+\[/gu;
+  for (const match of source.matchAll(loop)) {
+    const initializerOpen = match.index + match[0].length - 1;
+    const initializerEnd = findMatchingDelimiter(source, initializerOpen, "[", "]");
+    const trailer = source.slice(initializerEnd + 1).match(/^\s*(?:as\s+[^)]*)?\)\s*\{/u);
+    if (!trailer) continue;
+    const bodyStart = initializerEnd + 1 + trailer[0].length - 1;
+    const body = source.slice(bodyStart, findMatchingBrace(source, bodyStart));
+    const values = topLevelItems(source.slice(initializerOpen + 1, initializerEnd))
+      .map((item) => item.match(/^\s*['"]([^'"]+)['"]\s*$/u)?.[1])
+      .filter((value) => value !== undefined);
+    if (!values.length) continue;
+    for (const registration of body.matchAll(/\bfunctionalUtility\(\s*`([^`]*)`/gu)) {
+      const template = registration[1];
+      const expressions = [...template.matchAll(/\$\{([^}]+)\}/gu)].map(
+        ([, expression]) => expression,
+      );
+      if (!expressions.length || expressions.some((expression) => expression !== match[1]))
+        continue;
+      for (const value of values) {
+        const name = template.replaceAll(`\${${match[1]}}`, value);
+        names.push([name, "functional"]);
+      }
+    }
+  }
+  return names;
+}
+
 function parseUtilityNamespaces(source) {
   const roots = new Map();
   const add = (name, kind) => {
@@ -250,9 +280,12 @@ function parseUtilityNamespaces(source) {
   )) {
     add(match[2], match[1].replace("Utility", "").toLowerCase());
   }
+  for (const match of source.matchAll(/\butilities\.functional\(\s*['"]([^'"]+)['"]/gu))
+    add(match[1], "functional");
   for (const match of source.matchAll(/\butilities\.static\(\s*['"]([^'"]+)['"]/gu))
     add(match[1], "static");
   for (const name of loopPairNames(source)) add(name, "spacing");
+  for (const [name, kind] of loopTemplateNames(source)) add(name, kind);
   return [...roots.values()].toSorted((left, right) =>
     left.namespace.localeCompare(right.namespace),
   );

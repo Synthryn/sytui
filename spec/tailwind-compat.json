@@ -73,7 +73,7 @@
     "duplicateListings": 16,
     "categories": 41,
     "utilityPages": 184,
-    "utilityNamespaces": 562,
+    "utilityNamespaces": 597,
     "variants": 137,
     "missing": 0,
     "uncategorized": 0,
@@ -29199,8 +29199,33 @@
   ],
   "utilityNamespaces": [
     {
+      "namespace": "-bg-conic",
+      "kind": "functional",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "-bg-linear",
+      "kind": "functional",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "-rotate",
+      "kind": "functional",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "-scale",
+      "kind": "functional",
+      "source": "tailwindcss.utilities"
+    },
+    {
       "namespace": "-translate-full",
       "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "@container",
+      "kind": "functional",
       "source": "tailwindcss.utilities"
     },
     {
@@ -29309,6 +29334,11 @@
       "source": "tailwindcss.utilities"
     },
     {
+      "namespace": "backdrop-filter",
+      "kind": "functional",
+      "source": "tailwindcss.utilities"
+    },
+    {
       "namespace": "backdrop-grayscale",
       "kind": "functional",
       "source": "tailwindcss.utilities"
@@ -29364,6 +29394,11 @@
       "source": "tailwindcss.utilities"
     },
     {
+      "namespace": "bg",
+      "kind": "functional",
+      "source": "tailwindcss.utilities"
+    },
+    {
       "namespace": "bg-auto",
       "kind": "static",
       "source": "tailwindcss.utilities"
@@ -29409,6 +29444,11 @@
       "source": "tailwindcss.utilities"
     },
     {
+      "namespace": "bg-conic",
+      "kind": "functional",
+      "source": "tailwindcss.utilities"
+    },
+    {
       "namespace": "bg-contain",
       "kind": "static",
       "source": "tailwindcss.utilities"
@@ -29426,6 +29466,11 @@
     {
       "namespace": "bg-left",
       "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "bg-linear",
+      "kind": "functional",
       "source": "tailwindcss.utilities"
     },
     {
@@ -29460,6 +29505,11 @@
     },
     {
       "namespace": "bg-position",
+      "kind": "functional",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "bg-radial",
       "kind": "functional",
       "source": "tailwindcss.utilities"
     },
@@ -29834,6 +29884,11 @@
       "source": "tailwindcss.utilities"
     },
     {
+      "namespace": "decoration",
+      "kind": "functional",
+      "source": "tailwindcss.utilities"
+    },
+    {
       "namespace": "decoration-auto",
       "kind": "static",
       "source": "tailwindcss.utilities"
@@ -29899,8 +29954,18 @@
       "source": "tailwindcss.utilities"
     },
     {
+      "namespace": "drop-shadow",
+      "kind": "functional",
+      "source": "tailwindcss.utilities"
+    },
+    {
       "namespace": "drop-shadow-none",
       "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "duration",
+      "kind": "functional",
       "source": "tailwindcss.utilities"
     },
     {
@@ -29924,8 +29989,18 @@
       "source": "tailwindcss.utilities"
     },
     {
+      "namespace": "fill",
+      "kind": "functional",
+      "source": "tailwindcss.utilities"
+    },
+    {
       "namespace": "fill-none",
       "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "filter",
+      "kind": "functional",
       "source": "tailwindcss.utilities"
     },
     {
@@ -30016,6 +30091,11 @@
     {
       "namespace": "flow-root",
       "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "font",
+      "kind": "functional",
       "source": "tailwindcss.utilities"
     },
     {
@@ -30229,8 +30309,18 @@
       "source": "tailwindcss.utilities"
     },
     {
+      "namespace": "inset-ring",
+      "kind": "functional",
+      "source": "tailwindcss.utilities"
+    },
+    {
       "namespace": "inset-s",
       "kind": "spacing",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "inset-shadow",
+      "kind": "functional",
       "source": "tailwindcss.utilities"
     },
     {
@@ -30496,6 +30586,11 @@
     {
       "namespace": "m",
       "kind": "spacing",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "mask",
+      "kind": "functional",
       "source": "tailwindcss.utilities"
     },
     {
@@ -30989,6 +31084,11 @@
       "source": "tailwindcss.utilities"
     },
     {
+      "namespace": "outline",
+      "kind": "functional",
+      "source": "tailwindcss.utilities"
+    },
+    {
       "namespace": "outline-dashed",
       "kind": "static",
       "source": "tailwindcss.utilities"
@@ -31259,13 +31359,43 @@
       "source": "tailwindcss.utilities"
     },
     {
+      "namespace": "ring",
+      "kind": "functional",
+      "source": "tailwindcss.utilities"
+    },
+    {
       "namespace": "ring-inset",
       "kind": "static",
       "source": "tailwindcss.utilities"
     },
     {
+      "namespace": "ring-offset",
+      "kind": "functional",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "rotate",
+      "kind": "functional",
+      "source": "tailwindcss.utilities"
+    },
+    {
       "namespace": "rotate-none",
       "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "rotate-x",
+      "kind": "functional",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "rotate-y",
+      "kind": "functional",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "rotate-z",
+      "kind": "functional",
       "source": "tailwindcss.utilities"
     },
     {
@@ -31294,6 +31424,11 @@
       "source": "tailwindcss.utilities"
     },
     {
+      "namespace": "scale",
+      "kind": "functional",
+      "source": "tailwindcss.utilities"
+    },
+    {
       "namespace": "scale-3d",
       "kind": "static",
       "source": "tailwindcss.utilities"
@@ -31301,6 +31436,21 @@
     {
       "namespace": "scale-none",
       "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "scale-x",
+      "kind": "functional",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "scale-y",
+      "kind": "functional",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "scale-z",
+      "kind": "functional",
       "source": "tailwindcss.utilities"
     },
     {
@@ -31534,6 +31684,11 @@
       "source": "tailwindcss.utilities"
     },
     {
+      "namespace": "shadow",
+      "kind": "functional",
+      "source": "tailwindcss.utilities"
+    },
+    {
       "namespace": "shadow-initial",
       "kind": "static",
       "source": "tailwindcss.utilities"
@@ -31654,6 +31809,11 @@
       "source": "tailwindcss.utilities"
     },
     {
+      "namespace": "stroke",
+      "kind": "functional",
+      "source": "tailwindcss.utilities"
+    },
+    {
       "namespace": "stroke-none",
       "kind": "static",
       "source": "tailwindcss.utilities"
@@ -31729,6 +31889,11 @@
       "source": "tailwindcss.utilities"
     },
     {
+      "namespace": "text",
+      "kind": "functional",
+      "source": "tailwindcss.utilities"
+    },
+    {
       "namespace": "text-balance",
       "kind": "static",
       "source": "tailwindcss.utilities"
@@ -31779,6 +31944,11 @@
       "source": "tailwindcss.utilities"
     },
     {
+      "namespace": "text-shadow",
+      "kind": "functional",
+      "source": "tailwindcss.utilities"
+    },
+    {
       "namespace": "text-shadow-initial",
       "kind": "static",
       "source": "tailwindcss.utilities"
@@ -31805,6 +31975,11 @@
     },
     {
       "namespace": "tracking",
+      "kind": "functional",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "transform",
       "kind": "functional",
       "source": "tailwindcss.utilities"
     },
