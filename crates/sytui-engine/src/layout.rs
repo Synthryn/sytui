@@ -16,9 +16,11 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use sytui_protocol::{MAX_NESTING_DEPTH, MAX_RECORDS};
 
-/// Maximum number of layout nodes admitted by the default adapter, including
-/// the synthetic root used when lowering retained roots.
-pub const MAX_LAYOUT_NODES: usize = MAX_RECORDS as usize + 1;
+/// Maximum number of retained layout nodes admitted by the default adapter.
+pub const MAX_LAYOUT_NODES: usize = MAX_RECORDS as usize;
+/// Maximum total layout nodes admitted by the default adapter, including the
+/// synthetic root used when lowering retained roots.
+pub(crate) const MAX_LAYOUT_TOTAL_NODES: usize = MAX_LAYOUT_NODES.saturating_add(1);
 /// Maximum number of nodes accepted by an explicitly sized layout adapter.
 ///
 /// The wire protocol keeps its default batch bound at [`MAX_RECORDS`], while
@@ -791,7 +793,7 @@ impl LayoutLimits {
 impl Default for LayoutLimits {
     fn default() -> Self {
         Self {
-            max_nodes: MAX_LAYOUT_NODES,
+            max_nodes: MAX_LAYOUT_TOTAL_NODES,
             max_depth: MAX_LAYOUT_DEPTH,
             max_dimension: MAX_LAYOUT_DIMENSION,
         }
@@ -1291,7 +1293,7 @@ impl LayoutAdapter {
     pub fn new() -> Self {
         Self {
             limits: LayoutLimits {
-                max_nodes: MAX_LAYOUT_NODES,
+                max_nodes: MAX_LAYOUT_TOTAL_NODES,
                 max_depth: MAX_LAYOUT_DEPTH,
                 max_dimension: MAX_LAYOUT_DIMENSION,
             },

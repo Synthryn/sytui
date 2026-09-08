@@ -262,3 +262,18 @@ fn layout_accepts_the_retained_record_limit_with_a_synthetic_root() {
         assert_eq!(layout.placements.len(), roots.len() + 1);
     }
 }
+
+#[test]
+fn synthetic_layout_capacity_does_not_raise_unrelated_limits() {
+    let retained = sytui_protocol::MAX_RECORDS as usize;
+    assert_eq!(sytui_engine::MAX_LAYOUT_NODES, retained);
+    assert_eq!(sytui_engine::LayoutAdapter::new().limits().max_nodes, retained + 1);
+    assert_eq!(sytui_engine::MAX_PAINT_NODES, retained);
+    assert_eq!(sytui_engine::MAX_PAINT_CLIPS, retained);
+    assert_eq!(sytui_engine::MAX_PAINT_RESOURCES, retained);
+    assert_eq!(sytui_engine::MAX_CONTAINER_QUERY_CONTAINERS, retained);
+    assert_eq!(sytui_engine::MAX_CONTAINER_QUERY_QUERIES, retained);
+    assert_eq!(sytui_engine::MAX_RESPONSIVE_VARIANTS, retained);
+    assert_eq!(sytui_engine::MAX_STYLE_RELATIONSHIP_NODES, retained);
+    assert_eq!(sytui_engine::MAX_PIXEL_GEOMETRY_PLACEMENTS, retained.saturating_add(1));
+}

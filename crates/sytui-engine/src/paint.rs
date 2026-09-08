@@ -5557,11 +5557,11 @@ mod tests {
         for _ in 0..accepted {
             list.push(node()).expect("clip work fits aggregate budget");
         }
-        assert_eq!(list.clip_count(), accepted * 2);
+        assert_eq!(list.clip_count(), MAX_PAINT_CLIPS);
         let error = list.push(node()).expect_err("aggregate clip work is bounded");
         assert_eq!(error.kind(), PaintErrorKind::LimitExceeded);
         assert_eq!(list.len(), accepted);
-        assert_eq!(list.clip_count(), accepted * 2);
+        assert_eq!(list.clip_count(), MAX_PAINT_CLIPS);
     }
 
     #[test]
