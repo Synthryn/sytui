@@ -83,10 +83,6 @@ import {
 } from "./style-utility-pseudo.ts";
 import { applyArbitraryUtility, validateArbitraryUtility } from "./style-utility-arbitrary.ts";
 import { MAX_ALIAS_DEPTH } from "./style-utility-values.ts";
-import {
-  applyMappedUnsupportedUtility,
-  validateMappedUnsupportedUtility,
-} from "./style-utility-mapped-unsupported.ts";
 
 const MAX_UTILITY_COUNT = 256;
 const MAX_UTILITY_LENGTH = 128;
@@ -119,7 +115,6 @@ const UTILITY_FAMILIES: readonly UtilityFamily[] = [
   { apply: applyInteractionUtility, validate: validateInteractionUtility },
   { apply: applyTailwindBackgroundUtility, validate: validateTailwindBackgroundUtility },
   { apply: applyPaintUtility, validate: validatePaintUtility },
-  { apply: applyMappedUnsupportedUtility, validate: validateMappedUnsupportedUtility },
 ];
 
 function validateSizingUtilityAdapter(utility: string, _theme: ResolvedTheme): boolean {

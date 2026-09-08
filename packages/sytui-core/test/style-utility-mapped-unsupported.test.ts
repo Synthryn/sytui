@@ -2,19 +2,26 @@ import { describe, expect, it } from "vitest";
 
 import { compileStyle } from "../src/style.ts";
 
-describe("mapped unsupported utility roots", () => {
-  it("uses the mapped diagnostic before generic unknown-utility handling", () => {
-    for (const utility of ["hover", "group-hover", "container", "contents", "focus-within"])
-      expect(compileStyle({ utilities: utility }), utility).toMatchObject({
-        ok: false,
-        error: { code: "SYTUI_STYLE_UNSUPPORTED_PROPERTY" },
-      });
-
-    expect(compileStyle({ utilities: "mask-conic-1" })).toMatchObject({
-      ok: false,
-      error: { code: "SYTUI_STYLE_UNSUPPORTED_PROPERTY" },
-    });
-    for (const utility of ["made-up-utility", "mask-unknown"]) {
+describe("utility admission boundaries", () => {
+  it("does not promote variant registrations or unknown namespace values into utilities", () => {
+    for (const utility of [
+      "hover",
+      "focus",
+      "group-hover",
+      "container",
+      "0",
+      "50",
+      "auto",
+      "full",
+      "max",
+      "min",
+      "none",
+      "x",
+      "y",
+      "auto-made-up",
+      "x-made-up",
+      "made-up-utility",
+    ]) {
       expect(compileStyle({ utilities: utility })).toMatchObject({
         ok: false,
         error: { code: "SYTUI_STYLE_UNKNOWN_UTILITY" },
@@ -22,7 +29,7 @@ describe("mapped unsupported utility roots", () => {
     }
   });
 
-  it("does not claim executable semantics for a mapped root or its variants", () => {
+  it("keeps real variant families executable without admitting their bare roots", () => {
     expect(
       compileStyle({
         utilities: "hover:bg-red-500",
