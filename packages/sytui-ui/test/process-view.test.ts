@@ -266,12 +266,10 @@ describe("ProcessView", () => {
   it("drops orphaned continuation prefixes at a chunk-count boundary", () => {
     const chunks = [
       { generation: 1n, stream: "stdout" as const, bytes: new Uint8Array([0xf0]) },
-      {
-        generation: 1n,
-        stream: "stdout" as const,
-        bytes: new Uint8Array([0x9f, 0x98, 0x80]),
-      },
-      ...Array.from({ length: MAX_PROCESS_VIEW_OUTPUT_CHUNKS - 1 }, () => ({
+      { generation: 1n, stream: "stdout" as const, bytes: new Uint8Array([0x9f]) },
+      { generation: 1n, stream: "stdout" as const, bytes: new Uint8Array([0x98]) },
+      { generation: 1n, stream: "stdout" as const, bytes: new Uint8Array([0x80]) },
+      ...Array.from({ length: MAX_PROCESS_VIEW_OUTPUT_CHUNKS - 3 }, () => ({
         generation: 1n,
         stream: "stdout" as const,
         bytes: new Uint8Array([0x78]),
@@ -282,6 +280,24 @@ describe("ProcessView", () => {
       columns: 80,
       maxMaterialized: MAX_PROCESS_VIEW_OUTPUT_CHUNKS,
     });
+
+    expect(textOf(view)).toContain(PROCESS_VIEW_OUTPUT_TRUNCATION_MARKER);
+    expect(textOf(view)).not.toContain("�");
+  });
+
+  it("drops split continuation prefixes at a byte-limit boundary", () => {
+    const chunks = [
+      { generation: 1n, stream: "stdout" as const, bytes: new Uint8Array([0xf0]) },
+      { generation: 1n, stream: "stdout" as const, bytes: new Uint8Array([0x9f]) },
+      { generation: 1n, stream: "stdout" as const, bytes: new Uint8Array([0x98]) },
+      { generation: 1n, stream: "stdout" as const, bytes: new Uint8Array([0x80]) },
+      {
+        generation: 1n,
+        stream: "stdout" as const,
+        bytes: new Uint8Array(MAX_PROCESS_VIEW_OUTPUT_BYTES - 3).fill(0x78),
+      },
+    ];
+    const view = ProcessView({ outputChunks: chunks, columns: 80 });
 
     expect(textOf(view)).toContain(PROCESS_VIEW_OUTPUT_TRUNCATION_MARKER);
     expect(textOf(view)).not.toContain("�");

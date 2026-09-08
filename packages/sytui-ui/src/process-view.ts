@@ -527,7 +527,6 @@ function resolveOutputEntries(options: {
   if (options.output !== undefined) return normalizeOutput(options.output);
   if (options.outputChunks !== undefined)
     return normalizeOutputItems(options.outputChunks.map((chunk, index) => ({ chunk, index })));
-  if (options.lines !== undefined) return undefined;
   return undefined;
 }
 
@@ -617,7 +616,7 @@ function normalizeOutputItems(items: readonly ProcessOutputItem[]): NormalizedPr
   const sourceIndices: number[] = [];
   const decoders = new Map<string, TextDecoder>();
   const lastChunkByStream = new Map<string, readonly [ProcessSessionOutputChunk, number]>();
-  const seenStreams = new Set<string>();
+  const discardingStreams = new Set<string>();
   for (const item of retained) {
     const entry = item.item.entry;
     if (entry !== undefined) {
@@ -628,12 +627,13 @@ function normalizeOutputItems(items: readonly ProcessOutputItem[]): NormalizedPr
     const chunk = item.item.chunk;
     if (chunk === undefined || item.bytes === undefined) continue;
     const streamKey = `${chunk.generation.toString(10)}:${chunk.stream}`;
-    const omittedPrefix =
-      item.omittedPrefix || (!seenStreams.has(streamKey) && omittedStreams.has(streamKey));
-    seenStreams.add(streamKey);
-    if (omittedPrefix) decoders.delete(streamKey);
-    const decodedOutput = omittedPrefix ? utf8Suffix(item.bytes, 0) : item.bytes;
+    if (item.omittedPrefix || (omittedStreams.has(streamKey) && !decoders.has(streamKey)))
+      discardingStreams.add(streamKey);
+    const discarding = discardingStreams.has(streamKey);
+    if (discarding) decoders.delete(streamKey);
+    const decodedOutput = discarding ? utf8Suffix(item.bytes, 0) : item.bytes;
     if (decodedOutput.byteLength === 0) continue;
+    discardingStreams.delete(streamKey);
     const decoder = decoders.get(streamKey) ?? new TextDecoder();
     decoders.set(streamKey, decoder);
     lastChunkByStream.set(streamKey, [chunk, item.item.index]);
