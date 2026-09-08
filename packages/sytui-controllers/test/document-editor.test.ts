@@ -652,6 +652,44 @@ describe("DocumentEditorInputController", () => {
     });
   });
 
+  it("snaps a caret to a complete grapheme after an external same-length replacement", () => {
+    for (const grapheme of ["😀", "e\u0301", "👨‍👩‍👧‍👦", "🇺🇸"]) {
+      const placeholder = "x".repeat(grapheme.length);
+      const editor = new DocumentEditorController(`a${placeholder}b`);
+      const input = new DocumentEditorInputController({
+        editor,
+        cursor: 1 + Math.floor(grapheme.length / 2),
+      });
+
+      expect(editor.replace({ start: 1, end: 1 + grapheme.length }, grapheme)).toMatchObject({
+        ok: true,
+        value: { length: `a${placeholder}b`.length },
+      });
+      expect(input.snapshot.cursor).toBe(1 + grapheme.length);
+      expect(input.snapshot.selectionStart).toBe(input.snapshot.cursor);
+      expect(input.snapshot.selectionEnd).toBe(input.snapshot.cursor);
+    }
+  });
+
+  it("expands external selections to grapheme boundaries without reversing direction", () => {
+    const end = 1 + "👨‍👩‍👧‍👦".length;
+    for (const { start, finish, expectedCursor } of [
+      { start: 2, finish: 4, expectedCursor: end },
+      { start: 4, finish: 2, expectedCursor: 1 },
+    ]) {
+      const editor = new DocumentEditorController("abXYcd");
+      const input = new DocumentEditorInputController(editor);
+      expect(input.setSelection(start, finish)).toMatchObject({ ok: true });
+
+      expect(editor.replace({ start: 1, end: 3 }, "👨‍👩‍👧‍👦")).toMatchObject({ ok: true });
+      expect(input.snapshot).toMatchObject({
+        selectionStart: 1,
+        selectionEnd: end,
+        cursor: expectedCursor,
+      });
+    }
+  });
+
   it("prepares bounded paste history before mutating the document", () => {
     const editor = new DocumentEditorController(
       DocumentSource.fromString("ab", { maxWindowLength: 2 }),

@@ -17,6 +17,8 @@ import {
 import {
   documentInputBoundary,
   prepareEditHistory,
+  documentInputCeilingBoundary,
+  documentInputFloorBoundary,
   documentInputLineBoundary,
   documentInputValidateCompositionCursor,
   documentInputValidateCompositionSelection,
@@ -230,11 +232,7 @@ export class DocumentEditorInputController {
   resizeViewport(width: number, height: number): DocumentResult<DocumentEditorInputSnapshot> {
     const active = this.active("editor-input.resize-viewport");
     if (!active.ok) return active;
-    this.#viewport = boundedViewport({
-      ...this.#viewport,
-      width,
-      height,
-    });
+    this.#viewport = boundedViewport({ ...this.#viewport, width, height });
     return this.commitInteraction();
   }
 
@@ -385,9 +383,7 @@ export class DocumentEditorInputController {
     command: TextCommand,
   ): DocumentResult<DocumentEditorInputSnapshot> {
     if (command.kind === "insert" || command.kind === "paste") return this.insert(command.text);
-    if (isCompositionCommand(command)) {
-      return this.dispatchComposition(command);
-    }
+    if (isCompositionCommand(command)) return this.dispatchComposition(command);
     if (command.kind === "undo") return this.undo();
     if (command.kind === "redo") return this.redo();
     if (command.kind === "select-all") {
@@ -680,10 +676,9 @@ export class DocumentEditorInputController {
   }
 
   private selectionRange(): DocumentRange {
-    return {
-      start: Math.min(this.#anchor, this.#cursor),
-      end: Math.max(this.#anchor, this.#cursor),
-    };
+    const anchor = this.#anchor,
+      cursor = this.#cursor;
+    return { start: Math.min(anchor, cursor), end: Math.max(anchor, cursor) };
   }
 
   private move(kind: MovementKind, extend: boolean): DocumentResult<DocumentEditorInputSnapshot> {
@@ -734,8 +729,7 @@ export class DocumentEditorInputController {
 
   private requireCompositionRevision(operation: string): DocumentResult<true> {
     const revision = this.#composition?.revision;
-    if (revision === undefined) return success(true);
-    return this.requireRevision(revision, operation);
+    return revision === undefined ? success(true) : this.requireRevision(revision, operation);
   }
 
   private pushHistory(entry: HistoryEntry): void {
@@ -821,8 +815,14 @@ export class DocumentEditorInputController {
   private onEditorSnapshot(): void {
     if (this.#disposed || this.#mutating) return;
     const length = this.#editor.snapshot.length;
-    this.#cursor = Math.min(this.#cursor, length);
-    this.#anchor = Math.min(this.#anchor, length);
+    const cursor = Math.min(this.#cursor, length),
+      anchor = Math.min(this.#anchor, length);
+    const lower = documentInputFloorBoundary(this.#editor, Math.min(anchor, cursor), "input");
+    const upper = documentInputCeilingBoundary(this.#editor, Math.max(anchor, cursor), "input");
+    const floor = lower.ok ? lower.value : Math.min(anchor, cursor);
+    const ceiling = upper.ok ? upper.value : Math.max(anchor, cursor);
+    this.#anchor = anchor >= cursor ? ceiling : floor;
+    this.#cursor = anchor <= cursor ? ceiling : floor;
     this.#historyInvalidated = true;
     if (this.#composition !== null) this.#compositionInvalidated = true;
     this.#composition = null;
