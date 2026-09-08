@@ -9,9 +9,9 @@ const (
 	// ABIMajor is the major C ABI revision.
 	ABIMajor uint16 = 0
 	// ABIMinMinor is the oldest C ABI minor revision accepted by the runtime.
-	ABIMinMinor uint16 = 1
+	ABIMinMinor uint16 = 3
 	// ABIMinor is the current C ABI minor revision.
-	ABIMinor uint16 = 2
+	ABIMinor uint16 = 3
 	// MaxBatchBytes is the maximum encoded mutation batch accepted by Rust.
 	MaxBatchBytes uint64 = NativeWireMaxBatchBytes
 )

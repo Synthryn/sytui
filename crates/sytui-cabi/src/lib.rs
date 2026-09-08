@@ -17,17 +17,17 @@ use std::{
 use std::sync::Barrier;
 
 use sytui_engine::{
-    Runtime, RuntimeError, RuntimeEvent, RuntimeSessionOptions, SessionHandle, UnicodeClusterKind,
-    default_unicode_profile, try_segment_utf8,
+    CJK_WIDE_UNICODE_PROFILE, DEFAULT_UNICODE_PROFILE, Runtime, RuntimeError, RuntimeEvent,
+    RuntimeSessionOptions, SessionHandle, UnicodeClusterKind, UnicodeProfile, try_segment_utf8,
 };
 use sytui_protocol::TransactionId;
 
 /// Current major revision of the C ABI.
 pub const SYTUI_C_ABI_MAJOR: u16 = 0;
 /// Oldest minor revision accepted by the C ABI handshake.
-pub const SYTUI_C_ABI_MIN_MINOR: u16 = 1;
+pub const SYTUI_C_ABI_MIN_MINOR: u16 = 3;
 /// Current minor revision of the C ABI.
-pub const SYTUI_C_ABI_MINOR: u16 = 2;
+pub const SYTUI_C_ABI_MINOR: u16 = 3;
 /// Current C ABI revision advertised during handshake.
 pub const SYTUI_C_ABI_VERSION: SytuiVersion =
     SytuiVersion { major: SYTUI_C_ABI_MAJOR, minor: SYTUI_C_ABI_MINOR };
@@ -35,7 +35,7 @@ pub const SYTUI_C_ABI_VERSION: SytuiVersion =
 pub const SYTUI_MAX_BATCH_BYTES: u64 = sytui_protocol::MAX_BATCH_BYTES as u64;
 /// SHA-256 digest of the canonical C ABI contract manifest.
 pub const SYTUI_C_ABI_MANIFEST_DIGEST: &str =
-    "b5e8aceed87f0b1a90fb083503df545ed64d05e910559d26017eb359afd58a06";
+    "2cdef64a2904f5213affddf0bdb8dafccbae90bfb060a38c5e9a5d34655422b2";
 
 /// Status returned by every fallible C ABI operation.
 pub type SytuiStatus = u32;
@@ -147,6 +147,7 @@ pub struct SytuiSession {
     runtime: Arc<Mutex<Runtime>>,
     handle: SessionHandle,
     close: CloseGate,
+    cell_frame_profile: Mutex<Option<UnicodeProfile>>,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -343,8 +344,9 @@ fn input_bytes(pointer: *const u8, length: u64) -> Result<&'static [u8], Failure
 
 const CELL_FRAME_MAGIC: &[u8; 4] = b"SYTC";
 const CELL_FRAME_REVISION_MAJOR: u16 = 0;
-const CELL_FRAME_REVISION_MINOR: u16 = 1;
-const CELL_FRAME_HEADER_BYTES: usize = 40;
+const CELL_FRAME_REVISION_MINOR: u16 = 2;
+const CELL_FRAME_PROFILE_HASH_BYTES: usize = 64;
+const CELL_FRAME_HEADER_BYTES: usize = 40 + CELL_FRAME_PROFILE_HASH_BYTES;
 const MAX_CELL_FRAME_CELLS: u32 = 1_000_000;
 const MAX_CELL_FRAME_TEXT_BYTES: usize = sytui_protocol::MAX_TEXT_BYTES as usize;
 
@@ -354,6 +356,7 @@ struct CellFrameHeader {
     scene_revision: u64,
     columns: u16,
     rows: u16,
+    profile: UnicodeProfile,
 }
 
 fn read_cell_frame_bytes<'a>(
@@ -385,8 +388,22 @@ fn read_cell_frame_u64(bytes: &[u8], offset: &mut usize) -> Result<u64, Failure>
     ]))
 }
 
-fn validate_cell_frame_grapheme(text: &str, width: u8) -> Result<(), Failure> {
-    let segmented = try_segment_utf8(text.as_bytes(), default_unicode_profile())
+fn cell_frame_profile(hash: &[u8]) -> Result<UnicodeProfile, Failure> {
+    if hash == DEFAULT_UNICODE_PROFILE.hash.as_bytes() {
+        Ok(DEFAULT_UNICODE_PROFILE)
+    } else if hash == CJK_WIDE_UNICODE_PROFILE.hash.as_bytes() {
+        Ok(CJK_WIDE_UNICODE_PROFILE)
+    } else {
+        Err(Failure::new(SYTUI_STATUS_PROTOCOL_ERROR))
+    }
+}
+
+fn validate_cell_frame_grapheme(
+    text: &str,
+    width: u8,
+    profile: UnicodeProfile,
+) -> Result<(), Failure> {
+    let segmented = try_segment_utf8(text.as_bytes(), profile)
         .map_err(|_| Failure::new(SYTUI_STATUS_PROTOCOL_ERROR))?;
     let Some(cluster) = segmented.clusters().first() else {
         return Err(Failure::new(SYTUI_STATUS_PROTOCOL_ERROR));
@@ -427,6 +444,7 @@ fn validate_cell_frame(bytes: &[u8]) -> Result<CellFrameHeader, Failure> {
     let cursor_visible = read_cell_frame_bytes(bytes, &mut offset, 1)?[0];
     let cursor_shape = read_cell_frame_bytes(bytes, &mut offset, 1)?[0];
     let reserved = read_cell_frame_bytes(bytes, &mut offset, 1)?[0];
+    let profile_hash = read_cell_frame_bytes(bytes, &mut offset, CELL_FRAME_PROFILE_HASH_BYTES)?;
     let cell_count = read_cell_frame_u32(bytes, &mut offset)?;
     if transaction == 0 || columns == 0 || rows == 0 || reserved != 0 {
         return Err(Failure::new(SYTUI_STATUS_PROTOCOL_ERROR));
@@ -437,6 +455,7 @@ fn validate_cell_frame(bytes: &[u8]) -> Result<CellFrameHeader, Failure> {
     if cursor == 1 && (cursor_column >= columns || cursor_row >= rows) {
         return Err(Failure::new(SYTUI_STATUS_PROTOCOL_ERROR));
     }
+    let profile = cell_frame_profile(profile_hash)?;
     let expected = u32::from(columns)
         .checked_mul(u32::from(rows))
         .ok_or_else(|| Failure::new(SYTUI_STATUS_PROTOCOL_ERROR))?;
@@ -473,7 +492,7 @@ fn validate_cell_frame(bytes: &[u8]) -> Result<CellFrameHeader, Failure> {
         match kind {
             0 if width == 1 && (text.is_empty() || text == " ") && !continuation => {}
             1 if (width == 1 || width == 2) && !text.is_empty() => {
-                validate_cell_frame_grapheme(text, width)?;
+                validate_cell_frame_grapheme(text, width, profile)?;
                 if width == 2 {
                     if column + 1 >= u32::from(columns) {
                         return Err(Failure::new(SYTUI_STATUS_PROTOCOL_ERROR));
@@ -488,7 +507,7 @@ fn validate_cell_frame(bytes: &[u8]) -> Result<CellFrameHeader, Failure> {
     if offset != bytes.len() || continuation {
         return Err(Failure::new(SYTUI_STATUS_PROTOCOL_ERROR));
     }
-    Ok(CellFrameHeader { transaction, scene_revision, columns, rows })
+    Ok(CellFrameHeader { transaction, scene_revision, columns, rows, profile })
 }
 
 fn map_runtime_error(error: &RuntimeError) -> Failure {
@@ -797,6 +816,7 @@ pub unsafe extern "C" fn sytui_runtime_open_session_with_size(
             runtime: Arc::clone(&runtime.inner),
             handle,
             close: CloseGate::default(),
+            cell_frame_profile: Mutex::new(None),
         }));
         Ok(())
     })
@@ -916,9 +936,11 @@ pub unsafe extern "C" fn sytui_session_submit(
 /// Submit one complete external cell frame as an opaque panel snapshot.
 ///
 /// The frame bytes use the `SYTC` batch format documented in the public
-/// header. Rust validates the bounded envelope and queues the complete frame;
-/// it does not interpret tcell widgets or apply native scene styles to the
-/// panel. Frames are admitted in monotonic transaction order.
+/// header, including one exact pinned Unicode profile hash negotiated by the
+/// first cell frame on this session. Rust validates the bounded envelope and
+/// queues the complete frame; it does not interpret tcell widgets or apply
+/// native scene styles to the panel. Frames are admitted in monotonic
+/// transaction order and a session cannot mix Unicode profiles.
 ///
 /// # Safety
 /// `session` must be a live pointer returned by this crate. `frame` must be
@@ -944,6 +966,13 @@ pub unsafe extern "C" fn sytui_session_submit_cell_frame(
         let header = validate_cell_frame(frame)?;
         let transaction = TransactionId::new(header.transaction)
             .map_err(|_| Failure::new(SYTUI_STATUS_PROTOCOL_ERROR))?;
+        let mut cell_frame_profile = session
+            .cell_frame_profile
+            .lock()
+            .map_err(|_| Failure::new(SYTUI_STATUS_INTERNAL_ERROR))?;
+        if cell_frame_profile.is_some_and(|profile| profile != header.profile) {
+            return Err(Failure::new(SYTUI_STATUS_PROTOCOL_ERROR));
+        }
         let mut runtime = lock_runtime(&session.runtime)?;
         let receipt = runtime
             .submit_cell_frame(
@@ -955,6 +984,9 @@ pub unsafe extern "C" fn sytui_session_submit_cell_frame(
                 frame,
             )
             .map_err(|error| map_runtime_error(&error))?;
+        if cell_frame_profile.is_none() {
+            *cell_frame_profile = Some(header.profile);
+        }
         *out = SytuiCommitReceipt {
             accepted: u8::from(receipt.accepted),
             woke: u8::from(receipt.woke),
@@ -1248,24 +1280,32 @@ mod tests {
     }
 
     fn cell_frame(transaction: u64) -> Vec<u8> {
-        cell_frame_with_cells(transaction, 1, 1, &[(0, 1, b" ")])
+        cell_frame_with_profile(
+            transaction,
+            DEFAULT_UNICODE_PROFILE.hash.as_bytes(),
+            1,
+            1,
+            &[(0, 1, b" ")],
+        )
     }
 
-    fn cell_frame_with_cells(
+    fn cell_frame_with_profile(
         transaction: u64,
+        profile_hash: &[u8],
         columns: u16,
         rows: u16,
         cells: &[(u8, u8, &[u8])],
     ) -> Vec<u8> {
-        let mut bytes = Vec::with_capacity(71);
+        let mut bytes = Vec::with_capacity(CELL_FRAME_HEADER_BYTES);
         bytes.extend_from_slice(b"SYTC");
         bytes.extend_from_slice(&0_u16.to_le_bytes());
-        bytes.extend_from_slice(&1_u16.to_le_bytes());
+        bytes.extend_from_slice(&CELL_FRAME_REVISION_MINOR.to_le_bytes());
         bytes.extend_from_slice(&transaction.to_le_bytes());
         bytes.extend_from_slice(&0_u64.to_le_bytes());
         bytes.extend_from_slice(&columns.to_le_bytes());
         bytes.extend_from_slice(&rows.to_le_bytes());
         bytes.extend_from_slice(&[0, 0, 0, 0, 0, 0, 1, 0]);
+        bytes.extend_from_slice(profile_hash);
         bytes.extend_from_slice(
             &u32::try_from(cells.len()).unwrap_or_else(|_| unreachable!()).to_le_bytes(),
         );
@@ -1315,14 +1355,48 @@ mod tests {
 
     #[test]
     fn cell_frame_width_matches_native_graphemes_before_queueing() {
-        let invalid = cell_frame_with_cells(1, 1, 1, &[(1, 1, b"ab")]);
+        let invalid = cell_frame_with_profile(
+            1,
+            DEFAULT_UNICODE_PROFILE.hash.as_bytes(),
+            1,
+            1,
+            &[(1, 1, b"ab")],
+        );
         assert_eq!(validate_cell_frame(&invalid), Err(Failure::new(SYTUI_STATUS_PROTOCOL_ERROR)));
 
-        let combining = cell_frame_with_cells(1, 1, 1, &[(1, 1, "a\u{301}".as_bytes())]);
+        let combining = cell_frame_with_profile(
+            1,
+            DEFAULT_UNICODE_PROFILE.hash.as_bytes(),
+            1,
+            1,
+            &[(1, 1, "a\u{301}".as_bytes())],
+        );
         assert_eq!(validate_cell_frame(&combining).map(|header| header.columns), Ok(1));
 
-        let wide = cell_frame_with_cells(2, 2, 1, &[(1, 2, "界".as_bytes()), (2, 0, b"")]);
+        let wide = cell_frame_with_profile(
+            2,
+            DEFAULT_UNICODE_PROFILE.hash.as_bytes(),
+            2,
+            1,
+            &[(1, 2, "界".as_bytes()), (2, 0, b"")],
+        );
         assert_eq!(validate_cell_frame(&wide).map(|header| header.columns), Ok(2));
+
+        let cjk_wide = cell_frame_with_profile(
+            1,
+            CJK_WIDE_UNICODE_PROFILE.hash.as_bytes(),
+            2,
+            1,
+            &[(1, 2, "·".as_bytes()), (2, 0, b"")],
+        );
+        assert_eq!(validate_cell_frame(&cjk_wide).map(|header| header.columns), Ok(2));
+
+        let mismatched_hash = [b'0'; CELL_FRAME_PROFILE_HASH_BYTES];
+        let table_mismatch = cell_frame_with_profile(1, &mismatched_hash, 1, 1, &[(1, 1, b"a")]);
+        assert_eq!(
+            validate_cell_frame(&table_mismatch),
+            Err(Failure::new(SYTUI_STATUS_PROTOCOL_ERROR))
+        );
 
         let mut runtime = ptr::null_mut();
         let mut session = ptr::null_mut();
@@ -1395,6 +1469,30 @@ mod tests {
             SYTUI_STATUS_OK
         );
         assert_eq!(receipt.transaction, 2);
+
+        let cjk_wide = cell_frame_with_profile(
+            3,
+            CJK_WIDE_UNICODE_PROFILE.hash.as_bytes(),
+            2,
+            1,
+            &[(1, 2, "·".as_bytes()), (2, 0, b"")],
+        );
+        let sentinel = receipt;
+        // SAFETY: The CJK-wide frame is borrowed only for this synchronous
+        // call; output/error are writable local storage and the session is live.
+        assert_eq!(
+            unsafe {
+                sytui_session_submit_cell_frame(
+                    session,
+                    cjk_wide.as_ptr(),
+                    u64::try_from(cjk_wide.len()).unwrap_or_else(|_| unreachable!()),
+                    &mut receipt,
+                    &mut error,
+                )
+            },
+            SYTUI_STATUS_PROTOCOL_ERROR
+        );
+        assert_eq!(receipt, sentinel);
 
         let mut events = SytuiEventDrain::default();
         // SAFETY: The descriptor/error pointers are writable local storage and

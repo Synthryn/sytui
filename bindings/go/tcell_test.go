@@ -40,6 +40,16 @@ func TestTcellScreenAdapterCapturesCompleteWideFrame(t *testing.T) {
 	if frame.Columns != 6 || frame.Rows != 2 || len(frame.Cells) != 12 {
 		t.Fatalf("unexpected frame shape: %+v", frame)
 	}
+	if frame.UnicodeProfileHash != DefaultUnicodeProfileHash {
+		t.Fatalf("unexpected Unicode profile hash: %q", frame.UnicodeProfileHash)
+	}
+	if err := adapter.SetUnicodeProfileHash(CJKWideUnicodeProfileHash); err != nil {
+		t.Fatalf("set CJK-wide Unicode profile: %v", err)
+	}
+	frame, err = adapter.Capture()
+	if err != nil || frame.UnicodeProfileHash != CJKWideUnicodeProfileHash {
+		t.Fatalf("capture did not retain Unicode profile: %q, %v", frame.UnicodeProfileHash, err)
+	}
 	if frame.Cells[0].Kind != TcellFrameCellHead || frame.Cells[0].Text != "H" || frame.Cells[0].Width != 1 {
 		t.Fatalf("unexpected ASCII cell: %+v", frame.Cells[0])
 	}
@@ -181,7 +191,7 @@ func TestCellFrameNativeAdmissionUsesGraphemeWidth(t *testing.T) {
 		t.Fatalf("encode invalid-width fixture: %v", err)
 	}
 	invalid = append(invalid, 'b')
-	putNativeU32(invalid[66:], 2)
+	putNativeU32(invalid[130:], 2)
 	if _, err := session.SubmitCellFrame(invalid); err == nil {
 		t.Fatal("C ABI accepted a width-one multi-grapheme cell")
 	} else {
@@ -222,6 +232,39 @@ func TestCellFrameNativeAdmissionUsesGraphemeWidth(t *testing.T) {
 	}
 	if receipt, err := session.SubmitCellFrame(wide); err != nil || !receipt.Accepted || receipt.Transaction != 2 {
 		t.Fatalf("wide cell admission: %+v, %v", receipt, err)
+	}
+
+	cjkWide, err := EncodeCellFrame(TcellFrame{
+		FrameID:            1,
+		Columns:            2,
+		Rows:               1,
+		UnicodeProfileHash: CJKWideUnicodeProfileHash,
+		Cells: []TcellFrameCell{
+			{Kind: TcellFrameCellHead, Width: 2, Text: "·"},
+			{Kind: TcellFrameCellContinuation},
+		},
+	})
+	if err != nil {
+		t.Fatalf("encode CJK-wide fixture: %v", err)
+	}
+	cjkSession, err := runtimeOwner.OpenSession(2, 1)
+	if err != nil {
+		t.Fatalf("open CJK-wide session: %v", err)
+	}
+	t.Cleanup(func() { _ = cjkSession.Close() })
+	if receipt, err := cjkSession.SubmitCellFrame(cjkWide); err != nil || !receipt.Accepted || receipt.Transaction != 1 {
+		t.Fatalf("CJK-wide cell admission: %+v, %v", receipt, err)
+	}
+
+	mismatchedProfile := append([]byte(nil), cjkWide...)
+	copy(mismatchedProfile[36:100], bytes.Repeat([]byte{'0'}, cellFrameProfileHashBytes))
+	if _, err := cjkSession.SubmitCellFrame(mismatchedProfile); err == nil {
+		t.Fatal("C ABI accepted a table-version-mismatched profile hash")
+	} else {
+		var nativeErr *Error
+		if !errors.As(err, &nativeErr) || nativeErr.Code != StatusProtocolError {
+			t.Fatalf("profile mismatch error = %v", err)
+		}
 	}
 }
 
@@ -619,7 +662,7 @@ func TestTcellScreenAdapterCommitsOneCoarseFrameThroughCABI(t *testing.T) {
 }
 
 func sameTcellFrame(left, right TcellFrame) bool {
-	if left.FrameID != right.FrameID || left.SceneRevision != right.SceneRevision || left.Columns != right.Columns || left.Rows != right.Rows || len(left.Cells) != len(right.Cells) {
+	if left.FrameID != right.FrameID || left.SceneRevision != right.SceneRevision || left.Columns != right.Columns || left.Rows != right.Rows || left.UnicodeProfileHash != right.UnicodeProfileHash || len(left.Cells) != len(right.Cells) {
 		return false
 	}
 	if (left.Cursor == nil) != (right.Cursor == nil) {

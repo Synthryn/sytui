@@ -204,7 +204,7 @@ fn manifest_digest_revision_values_and_statuses_are_canonical() {
     let manifest = manifest();
     let root = root_object(&manifest);
     assert_eq!(string_field(root, "contractId"), "sytui.c-abi");
-    assert_eq!(string_field(root, "revision"), "0.2");
+    assert_eq!(string_field(root, "revision"), "0.3");
     assert_eq!(string_field(root, "hashAlgorithm"), "sha256");
     assert_eq!(string_field(root, "digestScope"), "canonical-json-with-manifestDigest-omitted");
     assert_eq!(string_field(root, "manifestDigest"), SYTUI_C_ABI_MANIFEST_DIGEST);
@@ -222,6 +222,27 @@ fn manifest_digest_revision_values_and_statuses_are_canonical() {
     assert_eq!(header_number("SYTUI_C_ABI_MIN_MINOR"), u64::from(SYTUI_C_ABI_MIN_MINOR));
     assert_eq!(header_number("SYTUI_C_ABI_MINOR"), u64::from(SYTUI_C_ABI_MINOR));
     assert_eq!(header_number("SYTUI_MAX_BATCH_BYTES"), SYTUI_MAX_BATCH_BYTES);
+    let cell_frame = object_field(root, "cellFrame");
+    let cell_frame_revision = object_field(cell_frame, "revision");
+    assert_eq!(number_field(cell_frame_revision, "major"), 0);
+    assert_eq!(number_field(cell_frame_revision, "minor"), 2);
+    assert_eq!(number_field(cell_frame, "headerBytes"), 104);
+    assert_eq!(header_number("SYTUI_CELL_FRAME_HEADER_BYTES"), 104);
+    assert_eq!(number_field(cell_frame, "profileHashBytes"), 64);
+    assert_eq!(header_number("SYTUI_CELL_FRAME_MAJOR"), 0);
+    assert_eq!(header_number("SYTUI_CELL_FRAME_MINOR"), 2);
+    assert_eq!(header_number("SYTUI_CELL_FRAME_PROFILE_HASH_BYTES"), 64);
+    assert!(HEADER.contains("SYTUI_CELL_FRAME_DEFAULT_UNICODE_PROFILE_HASH"));
+    assert!(HEADER.contains("SYTUI_CELL_FRAME_CJK_WIDE_UNICODE_PROFILE_HASH"));
+    let profiles = object_field(cell_frame, "profiles");
+    assert_eq!(
+        string_field(profiles, "sytui-unicode-17-narrow-v1"),
+        "cd006bbe3a24d5834634e93e0dd679d8f04f050371d7aa8f07e553642d8a9a47"
+    );
+    assert_eq!(
+        string_field(profiles, "sytui-unicode-17-cjk-wide-v1"),
+        "32bc84e3c54a0541a03eb05769af803f4c2dd17a037fb062341da903aed4793f"
+    );
 
     let statuses = object_field(root, "statusCodes");
     for (name, value) in statuses {

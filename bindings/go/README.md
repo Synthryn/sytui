@@ -54,7 +54,10 @@ retains the typed custom-paint declaration's cell fallback subtree.
 `TcellScreenAdapter` captures one complete tcell `Screen` snapshot, including
 cell styles, wide-cell continuations, cursor state, and resize dimensions. A
 `Commit` serializes that snapshot into one `SYTC` buffer and submits it through
-the narrow C ABI. Input is mapped to the shared `Event` model with
+the narrow C ABI. Each frame declares the exact pinned Rust Unicode profile
+hash used for grapheme widths; captures default to `DefaultUnicodeProfileHash`
+and callers can select the CJK-wide profile only when their screen reports
+matching widths. Input is mapped to the shared `Event` model with
 `MapTcellEvent`/`MapEvent`; tcell remains responsible for widgets, layout, and
 application state. External panel cells are not native SyTUI style targets;
 only content explicitly converted into native nodes can receive native style

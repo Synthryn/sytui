@@ -1,13 +1,13 @@
 {
   "contractId": "sytui.c-abi",
-  "revision": "0.2",
+  "revision": "0.3",
   "hashAlgorithm": "sha256",
   "digestScope": "canonical-json-with-manifestDigest-omitted",
-  "manifestDigest": "b5e8aceed87f0b1a90fb083503df545ed64d05e910559d26017eb359afd58a06",
+  "manifestDigest": "2cdef64a2904f5213affddf0bdb8dafccbae90bfb060a38c5e9a5d34655422b2",
   "abi": {
     "major": 0,
-    "minimumMinor": 1,
-    "minor": 2
+    "minimumMinor": 3,
+    "minor": 3
   },
   "limits": {
     "maxBatchBytes": 1048576
@@ -82,6 +82,18 @@
         "offset": 24,
         "total": 32
       }
+    }
+  },
+  "cellFrame": {
+    "revision": {
+      "major": 0,
+      "minor": 2
+    },
+    "headerBytes": 104,
+    "profileHashBytes": 64,
+    "profiles": {
+      "sytui-unicode-17-narrow-v1": "cd006bbe3a24d5834634e93e0dd679d8f04f050371d7aa8f07e553642d8a9a47",
+      "sytui-unicode-17-cjk-wide-v1": "32bc84e3c54a0541a03eb05769af803f4c2dd17a037fb062341da903aed4793f"
     }
   },
   "ownership": {

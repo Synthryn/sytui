@@ -8,10 +8,18 @@ extern "C" {
 #endif
 
 #define SYTUI_C_ABI_MAJOR UINT16_C(0)
-#define SYTUI_C_ABI_MIN_MINOR UINT16_C(1)
-#define SYTUI_C_ABI_MINOR UINT16_C(2)
+#define SYTUI_C_ABI_MIN_MINOR UINT16_C(3)
+#define SYTUI_C_ABI_MINOR UINT16_C(3)
 #define SYTUI_MAX_BATCH_BYTES UINT64_C(1048576)
-#define SYTUI_C_ABI_MANIFEST_DIGEST "b5e8aceed87f0b1a90fb083503df545ed64d05e910559d26017eb359afd58a06"
+#define SYTUI_CELL_FRAME_MAJOR UINT16_C(0)
+#define SYTUI_CELL_FRAME_MINOR UINT16_C(2)
+#define SYTUI_CELL_FRAME_HEADER_BYTES UINT16_C(104)
+#define SYTUI_CELL_FRAME_PROFILE_HASH_BYTES UINT16_C(64)
+#define SYTUI_CELL_FRAME_DEFAULT_UNICODE_PROFILE_HASH \
+    "cd006bbe3a24d5834634e93e0dd679d8f04f050371d7aa8f07e553642d8a9a47"
+#define SYTUI_CELL_FRAME_CJK_WIDE_UNICODE_PROFILE_HASH \
+    "32bc84e3c54a0541a03eb05769af803f4c2dd17a037fb062341da903aed4793f"
+#define SYTUI_C_ABI_MANIFEST_DIGEST "2cdef64a2904f5213affddf0bdb8dafccbae90bfb060a38c5e9a5d34655422b2"
 
 typedef uint32_t SytuiStatus;
 
@@ -132,11 +140,13 @@ SytuiStatus sytui_session_submit(
  * bounded SYTC frame header is: magic[4], revision major/minor (u16 LE),
  * transaction (u64 LE), scene revision (u64 LE), columns/rows (u16 LE),
  * cursor present (u8), cursor column/row (u16 LE), cursor visible (u8),
- * cursor shape (u8), reserved (u8), and row-major cell count (u32 LE).
+ * cursor shape (u8), reserved (u8), Unicode profile hash (64 lowercase
+ * ASCII bytes), and row-major cell count (u32 LE).
  * Cell records contain kind/width (u8; empty=0, head=1, continuation=2),
  * foreground/background/attributes (u64 LE), text length (u32 LE), and UTF-8
- * text. Rust queues complete panel frames but does not interpret tcell widget
- * semantics. */
+ * text. The profile hash selects one exact pinned SyTUI Unicode profile;
+ * unknown hashes are rejected. Rust queues complete panel frames but does not
+ * interpret tcell widget semantics. */
 SytuiStatus sytui_session_submit_cell_frame(
     SytuiSession *session,
     const uint8_t *frame,

@@ -13,11 +13,21 @@ import (
 
 const (
 	// MaxCellFrameBytes is the maximum coarse frame buffer accepted by the C ABI.
-	MaxCellFrameBytes        uint64 = NativeWireMaxBatchBytes
-	maxTcellFrameCells              = 1_000_000
-	maxTcellFrameTextBytes          = NativeWireMaxTextBytes
-	cellFrameHeaderBytes            = 40
-	cellFrameCellHeaderBytes        = 30
+	MaxCellFrameBytes         uint64 = NativeWireMaxBatchBytes
+	maxTcellFrameCells               = 1_000_000
+	maxTcellFrameTextBytes           = NativeWireMaxTextBytes
+	cellFrameHeaderBytes             = 104
+	cellFrameCellHeaderBytes         = 30
+	cellFrameProfileHashBytes        = 64
+	cellFrameRevisionMajor           = 0
+	cellFrameRevisionMinor           = 2
+)
+
+const (
+	// DefaultUnicodeProfileHash identifies the pinned narrow Unicode 17 profile.
+	DefaultUnicodeProfileHash = "cd006bbe3a24d5834634e93e0dd679d8f04f050371d7aa8f07e553642d8a9a47"
+	// CJKWideUnicodeProfileHash identifies the pinned CJK-wide Unicode 17 profile.
+	CJKWideUnicodeProfileHash = "32bc84e3c54a0541a03eb05769af803f4c2dd17a037fb062341da903aed4793f"
 )
 
 // SyTUI modifier bits, shared by key and pointer events.
@@ -88,8 +98,12 @@ type TcellFrame struct {
 	SceneRevision uint64
 	Columns       uint16
 	Rows          uint16
-	Cursor        *TcellCursor
-	Cells         []TcellFrameCell
+	// UnicodeProfileHash declares the pinned Rust width profile used by cells.
+	// Empty selects DefaultUnicodeProfileHash for compatibility with callers
+	// that construct frames directly.
+	UnicodeProfileHash string
+	Cursor             *TcellCursor
+	Cells              []TcellFrameCell
 }
 
 // CellFrame is the generic spelling for the tcell-compatible wire snapshot.
@@ -106,6 +120,9 @@ type CellFrameCursor = TcellCursor
 func (frame TcellFrame) Validate() error {
 	if frame.FrameID == 0 {
 		return cellFrameError("frame ID must be positive")
+	}
+	if _, err := normalizeCellFrameProfileHash(frame.UnicodeProfileHash); err != nil {
+		return err
 	}
 	columns, rows := int(frame.Columns), int(frame.Rows)
 	if columns == 0 || rows == 0 {
@@ -204,6 +221,16 @@ func validateTcellText(value string) error {
 	return nil
 }
 
+func normalizeCellFrameProfileHash(value string) (string, error) {
+	if value == "" {
+		return DefaultUnicodeProfileHash, nil
+	}
+	if value != DefaultUnicodeProfileHash && value != CJKWideUnicodeProfileHash {
+		return "", cellFrameError("Unicode profile hash is unsupported")
+	}
+	return value, nil
+}
+
 // EncodeCellFrame serializes one complete snapshot into the bounded SYTC
 // buffer consumed by Session.SubmitCellFrame.
 func EncodeCellFrame(frame TcellFrame) ([]byte, error) {
@@ -211,6 +238,10 @@ func EncodeCellFrame(frame TcellFrame) ([]byte, error) {
 		return nil, cellFrameError("frame ID must be positive")
 	}
 	if err := frame.Validate(); err != nil {
+		return nil, err
+	}
+	profileHash, err := normalizeCellFrameProfileHash(frame.UnicodeProfileHash)
+	if err != nil {
 		return nil, err
 	}
 	var textBytes uint64
@@ -226,8 +257,8 @@ func EncodeCellFrame(frame TcellFrame) ([]byte, error) {
 	}
 	bytes := make([]byte, 0, int(capacity))
 	bytes = append(bytes, 'S', 'Y', 'T', 'C')
-	bytes = appendU16(bytes, 0)
-	bytes = appendU16(bytes, 1)
+	bytes = appendU16(bytes, cellFrameRevisionMajor)
+	bytes = appendU16(bytes, cellFrameRevisionMinor)
 	bytes = appendU64(bytes, frame.FrameID)
 	bytes = appendU64(bytes, frame.SceneRevision)
 	bytes = appendU16(bytes, frame.Columns)
@@ -243,6 +274,7 @@ func EncodeCellFrame(frame TcellFrame) ([]byte, error) {
 		bytes = appendU16(bytes, frame.Cursor.Row)
 		bytes = append(bytes, boolByte(frame.Cursor.Visible), cursorShapeTag(frame.Cursor.Shape), 0)
 	}
+	bytes = append(bytes, profileHash...)
 	bytes = appendU32(bytes, uint32(len(frame.Cells)))
 	for _, cell := range frame.Cells {
 		bytes = append(bytes, byte(cell.Kind), cell.Width)
@@ -273,7 +305,7 @@ func DecodeCellFrame(bytes []byte) (TcellFrame, error) {
 		return TcellFrame{}, err
 	}
 	minor, err := reader.u16()
-	if err != nil || major != 0 || minor != 1 {
+	if err != nil || major != cellFrameRevisionMajor || minor != cellFrameRevisionMinor {
 		return TcellFrame{}, cellFrameError("frame revision is unsupported")
 	}
 	frame := TcellFrame{}
@@ -321,6 +353,11 @@ func DecodeCellFrame(bytes []byte) (TcellFrame, error) {
 			Shape:   cursorShapeValue(cursorShape),
 		}
 	}
+	profileHash, err := reader.take(cellFrameProfileHashBytes)
+	if err != nil {
+		return TcellFrame{}, err
+	}
+	frame.UnicodeProfileHash = string(profileHash)
 	cellCount, err := reader.u32()
 	if err != nil {
 		return TcellFrame{}, err
@@ -481,14 +518,15 @@ func cursorShapeValue(tag byte) TcellCursorShape {
 // SetCursor on this adapter before Capture/Commit; direct cursor mutations on
 // the underlying screen are not observed.
 type TcellScreenAdapter struct {
-	mu            sync.Mutex
-	screen        tcell.Screen
-	session       *Session
-	frameID       uint64
-	sceneRevision uint64
-	cursor        *TcellCursor
-	cursorShape   TcellCursorShape
-	eventSequence uint64
+	mu                 sync.Mutex
+	screen             tcell.Screen
+	session            *Session
+	frameID            uint64
+	sceneRevision      uint64
+	unicodeProfileHash string
+	cursor             *TcellCursor
+	cursorShape        TcellCursorShape
+	eventSequence      uint64
 }
 
 // NewTcellScreenAdapter creates a complete-screen adapter. A nil session is
@@ -497,7 +535,12 @@ func NewTcellScreenAdapter(screen tcell.Screen, session *Session) (*TcellScreenA
 	if screen == nil {
 		return nil, cellFrameError("screen is nil")
 	}
-	return &TcellScreenAdapter{screen: screen, session: session, cursorShape: TcellCursorBlock}, nil
+	return &TcellScreenAdapter{
+		screen:             screen,
+		session:            session,
+		unicodeProfileHash: DefaultUnicodeProfileHash,
+		cursorShape:        TcellCursorBlock,
+	}, nil
 }
 
 // NewTcellAdapter is a short alias for NewTcellScreenAdapter.
@@ -560,6 +603,33 @@ func (adapter *TcellScreenAdapter) SceneRevision() uint64 {
 	adapter.mu.Lock()
 	defer adapter.mu.Unlock()
 	return adapter.sceneRevision
+}
+
+// SetUnicodeProfileHash declares the pinned Rust width profile for future
+// captures. The screen provider remains responsible for producing matching
+// cell widths; this method does not duplicate Unicode width semantics.
+func (adapter *TcellScreenAdapter) SetUnicodeProfileHash(hash string) error {
+	if adapter == nil {
+		return cellFrameError("adapter is nil")
+	}
+	normalized, err := normalizeCellFrameProfileHash(hash)
+	if err != nil {
+		return err
+	}
+	adapter.mu.Lock()
+	adapter.unicodeProfileHash = normalized
+	adapter.mu.Unlock()
+	return nil
+}
+
+// UnicodeProfileHash returns the profile declared by future captures.
+func (adapter *TcellScreenAdapter) UnicodeProfileHash() string {
+	if adapter == nil {
+		return DefaultUnicodeProfileHash
+	}
+	adapter.mu.Lock()
+	defer adapter.mu.Unlock()
+	return adapter.unicodeProfileHash
 }
 
 // SetCursorShape sets the fallback shape used when tcell does not expose one.
@@ -709,6 +779,10 @@ func (adapter *TcellScreenAdapter) Submit() (CommitReceipt, TcellFrame, error) {
 }
 
 func (adapter *TcellScreenAdapter) captureLocked(frameID uint64) (TcellFrame, error) {
+	profileHash, err := normalizeCellFrameProfileHash(adapter.unicodeProfileHash)
+	if err != nil {
+		return TcellFrame{}, err
+	}
 	columns, rows := adapter.screen.Size()
 	if columns <= 0 || rows <= 0 || columns > int(^uint16(0)) || rows > int(^uint16(0)) {
 		return TcellFrame{}, cellFrameError("screen dimensions are outside the C ABI range")
@@ -718,12 +792,13 @@ func (adapter *TcellScreenAdapter) captureLocked(frameID uint64) (TcellFrame, er
 		return TcellFrame{}, cellFrameError("screen cell count exceeds the adapter limit")
 	}
 	frame := TcellFrame{
-		FrameID:       frameID,
-		SceneRevision: adapter.sceneRevision,
-		Columns:       uint16(columns),
-		Rows:          uint16(rows),
-		Cursor:        adapter.cursorLocked(),
-		Cells:         make([]TcellFrameCell, int(cellCount)),
+		FrameID:            frameID,
+		SceneRevision:      adapter.sceneRevision,
+		Columns:            uint16(columns),
+		Rows:               uint16(rows),
+		UnicodeProfileHash: profileHash,
+		Cursor:             adapter.cursorLocked(),
+		Cells:              make([]TcellFrameCell, int(cellCount)),
 	}
 	wide := false
 	var wideStyle [3]uint64

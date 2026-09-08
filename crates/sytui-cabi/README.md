@@ -12,16 +12,16 @@ is reused. Release functions clear their descriptors and are idempotent for a
 null slot.
 
 The caller must negotiate `SytuiVersion` with `sytui_runtime_create` before
-using a runtime. The current 0.x range is `0.1` through `0.2`; `0.0`, future
-minors, and other majors are rejected. The runtime-created session ID is
-returned by `sytui_session_id` for encoding protocol handles. Batch and
-external cell-frame lengths are capped at `SYTUI_MAX_BATCH_BYTES`.
+using a runtime. The current 0.x range is `0.3` through `0.3`; `0.0` through
+`0.2`, future minors, and other majors are rejected. The runtime-created
+session ID is returned by `sytui_session_id` for encoding protocol handles.
+Batch and external cell-frame lengths are capped at `SYTUI_MAX_BATCH_BYTES`.
 
 `sytui_session_submit_cell_frame` accepts one complete `SYTC` panel snapshot
-and queues it without interpreting tcell widgets or applying native scene
-styles. `sytui_session_drain_cell_frame` returns queued snapshots in order as
-Rust-owned byte buffers. Both operations use one coarse borrowed/owned buffer
-and never retain caller pointers.
+with an exact pinned Unicode profile hash and queues it without interpreting
+tcell widgets or applying native scene styles. `sytui_session_drain_cell_frame`
+returns queued snapshots in order as Rust-owned byte buffers. Both operations
+use one coarse borrowed/owned buffer and never retain caller pointers.
 
 The ABI uses only fixed-width integer fields and explicit byte lengths. Every
 exported operation returns a status and catches Rust panics before returning to

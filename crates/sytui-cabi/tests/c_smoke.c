@@ -30,7 +30,7 @@ int main(void) {
     SytuiOutput output = {};
     uint64_t session_id = 0;
     uint8_t batch[256] = {};
-    uint8_t frame[71] = {};
+    uint8_t frame[135] = {};
     uint32_t length = 0;
 
     if (sytui_abi_version(&version, &error) != SYTUI_STATUS_OK) return 1;
@@ -71,14 +71,15 @@ int main(void) {
     if (sytui_output_release(&output, &error) != SYTUI_STATUS_OK) return 14;
 
     memcpy(frame, "SYTC", 4);
-    frame[6] = 1;
+    frame[6] = 2;
     put_u64(frame + 8, 2);
     frame[24] = 1;
     frame[26] = 1;
-    frame[36] = 1;
-    frame[41] = 1;
-    frame[66] = 1;
-    frame[70] = ' ';
+    memcpy(frame + 36, SYTUI_CELL_FRAME_DEFAULT_UNICODE_PROFILE_HASH, SYTUI_CELL_FRAME_PROFILE_HASH_BYTES);
+    frame[100] = 1;
+    frame[105] = 1;
+    frame[130] = 1;
+    frame[134] = ' ';
     if (sytui_session_submit_cell_frame(session, frame, sizeof(frame), &receipt, &error) != SYTUI_STATUS_OK) return 15;
     if (receipt.accepted != 1 || receipt.transaction != 2) return 16;
     if (sytui_session_drain_cell_frame(session, &output, &error) != SYTUI_STATUS_OK) return 17;
