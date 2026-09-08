@@ -170,6 +170,26 @@ describe("pointer capture publication invalidation", () => {
     });
   });
 
+  it("cancels an uncaptured press before unmount so a remounted target accepts the next press", () => {
+    const calls: Parameters<InputInteractionCommandHandler>[0][] = [];
+    const host = fixture(calls);
+    expect(host.dispatch(mouse("press"))).toMatchObject({
+      ok: true,
+      value: { targetId: 1n },
+    });
+
+    expect(host.replaceArtifacts(artifacts([], [], [{ id: "root", nodeIds: [] }], []))).toEqual({
+      ok: true,
+      value: true,
+    });
+    expect(host.replaceArtifacts(artifacts())).toEqual({ ok: true, value: true });
+    expect(host.dispatch(mouse("press"))).toMatchObject({
+      ok: true,
+      value: { targetId: 1n },
+    });
+    expect(calls.map((call) => call.pointer?.phase)).toEqual(["press", "cancel", "press"]);
+  });
+
   it("cancels before a modal publication makes the old target inert", () => {
     const calls: Parameters<InputInteractionCommandHandler>[0][] = [];
     const host = fixture(calls);

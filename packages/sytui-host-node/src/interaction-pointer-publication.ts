@@ -66,18 +66,20 @@ export function cancelPointerBeforePublication(
   options: PointerPublicationOptions,
 ): InteractionResult<boolean> {
   const { activePointer: active, artifacts, pointer, cancel } = options;
-  if (active === null || !pointer.isCaptured(active.pointerId)) return success(true);
+  if (active === null) return success(true);
 
-  if (isComplete(artifacts)) {
+  const complete = isComplete(artifacts);
+  if (complete) {
     const target = artifacts.targets.find((candidate) => candidate.nodeId === active.targetId);
     const owner = artifacts.targets.find((candidate) => candidate.nodeId === active.ownerId);
-    if (
-      !pointerTargetEnabled(target) ||
-      !pointerTargetEnabled(owner) ||
-      !publicationAllowsPointer(options, artifacts, active)
-    ) {
+    if (!pointerTargetEnabled(target) || !pointerTargetEnabled(owner)) {
       return finishCancellation(cancel);
     }
+  }
+
+  if (!pointer.isCaptured(active.pointerId)) return success(true);
+  if (complete && !publicationAllowsPointer(options, artifacts, active)) {
+    return finishCancellation(cancel);
   }
 
   const candidate = new HitTester({ maxRegions: options.hitTester.limits.maxRegions });
