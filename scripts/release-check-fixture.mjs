@@ -139,11 +139,14 @@ export function writeMinimalReleaseFixture() {
   mkdirSync(join(fixture, "spec/sytui"), { recursive: true });
   for (const file of [
     "tailwind-compat.json",
+    "tailwind-compat-0.5.json",
     "tailwind-compat.schema.json",
     "tailwind-compatibility-contract.json",
+    "tailwind-compatibility-contract-0.5.json",
     "tailwind-compatibility-revision-ledger.json",
     "tailwind-property-order.json",
     "tailwind-terminal-mapping.json",
+    "tailwind-terminal-mapping-0.5.json",
     "tailwind-compat-tailwind-build.html",
     "tailwind-compat-tailwind-docs.html",
     "tailwind-compat-tailwind-responsive.html",

@@ -12,12 +12,16 @@ const manifest = JSON.parse(
 const schema = JSON.parse(
   readFileSync(new URL("../spec/tailwind-compat.schema.json", import.meta.url), "utf8"),
 );
+const utilitiesSource = readFileSync(
+  new URL("../spec/tailwind-compat-tailwind-utilities.ts", import.meta.url),
+  "utf8",
+);
 
 test("the committed inventory passes the offline coverage gate", () => {
   const result = validate(manifest);
   assert.equal(result.entries, 1567);
   assert.equal(result.listings, 1583);
-  assert.equal(result.namespaces, 607);
+  assert.equal(result.namespaces, 597);
   assert.equal(result.variants, 137);
   assert.equal(manifest.coverage.listedCoverage, 1);
   assert.ok(manifest.entries.some(({ label }) => label === ".divide-doubble"));
@@ -45,6 +49,8 @@ test("the pinned v4.3 source-derived surface includes current additions", () => 
     "me",
     "mbs",
     "mbe",
+    "w",
+    "h",
     "p",
     "px",
     "py",
@@ -60,10 +66,41 @@ test("the pinned v4.3 source-derived surface includes current additions", () => 
   ]) {
     assert.ok(namespaces.has(namespace), `missing v4.3 namespace ${namespace}`);
   }
+  for (const namespace of ["width", "height", "user-select"])
+    assert.ok(!namespaces.has(namespace), `false namespace ${namespace}`);
   const variants = new Set(manifest.variants.map(({ name }) => name));
   for (const variant of ["@container-size", "@sm", "@max-md", "@min-[475px]"])
     assert.ok(variants.has(variant), `missing v4.3 variant ${variant}`);
   assert.deepEqual(manifest.entries.find(({ label }) => label === ".opacity-10").flags, []);
+});
+
+test("literal functional registrations map to actual utility roots", () => {
+  const namespaces = new Set(manifest.utilityNamespaces.map(({ namespace }) => namespace));
+  const functionalRoots = new Set(
+    [...utilitiesSource.matchAll(/\butilities\.functional\(\s*['"]([^'"]+)['"]/gu)].map(
+      ([, root]) => root,
+    ),
+  );
+
+  for (const root of [
+    "-scale",
+    "scale",
+    "-rotate",
+    "rotate",
+    "transform",
+    "bg",
+    "fill",
+    "stroke",
+    "font",
+    "filter",
+    "ring",
+    "@container",
+  ]) {
+    assert.ok(functionalRoots.has(root), `missing source registration ${root}`);
+  }
+  for (const root of functionalRoots) assert.ok(namespaces.has(root), `missing root ${root}`);
+  for (const root of ["scale-x", "scale-y", "scale-z", "rotate-x", "rotate-y", "rotate-z"])
+    assert.ok(namespaces.has(root), `missing bounded root ${root}`);
 });
 
 test("the generator exposes every pinned source override", () => {
@@ -97,6 +134,26 @@ test("generation preserves duplicate source occurrences without duplicate entrie
   assert.equal(rows.coverage.uniqueListings, 2);
   assert.equal(rows.coverage.duplicateListings, 1);
   assert.equal(rows.entries[0].occurrences.length, 2);
+});
+
+test("generation preserves slash-containing utility tokens", () => {
+  const rows = generateFromHtmlForTest(
+    [
+      "<h5>Fractions</h5>",
+      '<a href="/classes/width/.w-1/2">.w-1/2</a>',
+      '<a href="/classes/transform/.translate-x-1/2">.translate-x-1/2</a>',
+      '<a href="/classes/animation/.ease-linear+%25_F+.ease-*">.ease-linear / .ease-*</a>',
+    ].join("\n"),
+  );
+
+  assert.deepEqual(
+    rows.entries.map(({ tokens }) => tokens),
+    [[".w-1/2"], [".translate-x-1/2"], [".ease-linear", ".ease-*"]],
+  );
+});
+
+test("the inventory excludes implementation values from utility namespaces", () => {
+  assert.ok(manifest.utilityNamespaces.every(({ namespace }) => !namespace.includes("var(")));
 });
 
 test("a duplicate manifest entry fails validation", () => {

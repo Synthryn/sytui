@@ -67,6 +67,13 @@ const CANONICAL_GAP_ENTRY = /^\.gap-0(?: \/ \.gap-\*)?$/u;
 const CANONICAL_BG_OPACITY_ENTRY = /^\.bg-opacity-\d+$/u;
 const CANONICAL_BORDER_OPACITY_ENTRY = /^\.border-opacity-\d+(?: \/ border-\*-#)?$/u;
 const CANONICAL_TEXT_OPACITY_ENTRY = /^\.text-opacity-\d+$/u;
+const CANONICAL_PADDING_ENTRY = /^\.p(?:x|y|s|e|bs|be|t|r|b|l)?-/u;
+const CANONICAL_MIN_CELL_ENTRY = /^\.min-(?:h|w)-0$/u;
+const CANONICAL_RADIUS_ENTRY =
+  /^\.rounded(?: \/ \.rounded-\*|-(?:none|sm|md|lg|xl|2xl|3xl|full|\d+))$/u;
+const CANONICAL_BORDER_GEOMETRY_ENTRY =
+  /^\.border(?:-(?:solid|dashed|dotted|double|hidden|none|0|2|4|8))?$/u;
+const CANONICAL_BORDER_SIDE_ENTRY = /^\.border-(?:b|l|r|t)(?:-0)?$/u;
 const CANONICAL_UNSUPPORTED_COLOR_ENTRIES = new Set([
   ".bg-transparent",
   ".bg-current",
@@ -75,19 +82,22 @@ const CANONICAL_UNSUPPORTED_COLOR_ENTRIES = new Set([
   ".text-transparent",
   ".text-current",
 ]);
-const CANONICAL_UNSUPPORTED_BORDER_ENTRIES = new Set([
-  ".border-*-# / .border-t-2",
-]);
+const CANONICAL_UNSUPPORTED_BORDER_ENTRIES = new Set([".border-*-# / .border-t-2"]);
 
 // These aliases are terminal utilities, not a claim that the complete CSS
-// properties are executable.  The shared compiler lowers them to the
-// existing retained overflow/emphasis fields, so classify only these concrete
-// tokens as exact cell routes while their broader property namespaces remain
-// unsupported.
+// properties are executable. The shared compiler lowers them to retained
+// overflow/emphasis fields, so classify only these concrete tokens as exact
+// cell routes while their broader property namespaces remain unsupported.
 const TERMINAL_UTILITY_PROPERTIES = Object.freeze({
   truncate: "text-overflow",
   underline: "text-decoration",
+  italic: "font-style",
 });
+
+// The catalog registers these CSS properties, but the public utility route
+// deliberately rejects the corresponding Tailwind namespaces. Keep the
+// mapping diagnostic instead of materializing catalog registration as support.
+const UNSUPPORTED_UTILITY_NAMESPACES = new Set(["pe", "ps", "z"]);
 
 function readJson(path) {
   return JSON.parse(readFileSync(path, "utf8"));
@@ -220,21 +230,73 @@ function canonicalOpacityPercent(source) {
 
 /** Normalize inventory labels whose source property differs from runtime semantics. */
 export function canonicalEntryProperty(source, property) {
-  if (CANONICAL_GAP_ENTRY.test(source?.label ?? "")) return "gap";
+  const label = source?.label;
+  const namespace = source?.namespace;
+  const sourceLabel = typeof label === "string" ? label : "";
+  if (CANONICAL_GAP_ENTRY.test(sourceLabel)) return "gap";
   const utility = utilityName(source);
   const terminalProperty = utility === null ? undefined : TERMINAL_UTILITY_PROPERTIES[utility];
   if (terminalProperty !== undefined) return terminalProperty;
-  const label = source?.label;
-  if (typeof label === "string") {
-    if (CANONICAL_BG_OPACITY_ENTRY.test(label)) return "background-opacity";
-    if (CANONICAL_BORDER_OPACITY_ENTRY.test(label)) return "border-opacity";
-    if (CANONICAL_TEXT_OPACITY_ENTRY.test(label)) return "text-opacity";
-  }
+  if (CANONICAL_BG_OPACITY_ENTRY.test(sourceLabel)) return "background-opacity";
+  if (CANONICAL_BORDER_OPACITY_ENTRY.test(sourceLabel)) return "border-opacity";
+  if (CANONICAL_TEXT_OPACITY_ENTRY.test(sourceLabel)) return "text-opacity";
   if (canonicalOpacityPercent(source) !== null) return "opacity";
-  if (typeof label === "string") {
-    if (label.startsWith(".max-h-")) return "max-height";
-    if (label.startsWith(".min-h-")) return "min-height";
-    if (label.startsWith(".h-")) return "height";
+
+  if (namespace !== undefined) {
+    const namespaceProperty = {
+      gap: "gap",
+      h: "height",
+      height: "height",
+      p: "padding",
+      pb: "padding-bottom",
+      pbe: "padding-block",
+      pbs: "padding-block",
+      pe: "padding-inline",
+      pl: "padding-left",
+      pr: "padding-right",
+      ps: "padding-inline",
+      pt: "padding-top",
+      px: "padding-inline",
+      py: "padding-block",
+      w: "width",
+      width: "width",
+      z: "z-index",
+    }[namespace];
+    if (namespaceProperty !== undefined) return namespaceProperty;
+  }
+
+  if (sourceLabel.startsWith(".max-h-")) return "max-height";
+  if (sourceLabel.startsWith(".min-h-")) return "min-height";
+  if (sourceLabel.startsWith(".h-")) return "height";
+  if (sourceLabel.startsWith(".max-w-")) return "max-width";
+  if (sourceLabel.startsWith(".min-w-")) return "min-width";
+  if (sourceLabel.startsWith(".w-")) return "width";
+
+  if (CANONICAL_PADDING_ENTRY.test(sourceLabel)) {
+    const prefix = sourceLabel.slice(1).split("-", 1)[0];
+    const paddingProperty = {
+      p: "padding",
+      pb: "padding-bottom",
+      pbe: "padding-block",
+      pbs: "padding-block",
+      pl: "padding-left",
+      pr: "padding-right",
+      pt: "padding-top",
+      px: "padding-inline",
+      py: "padding-block",
+    }[prefix];
+    if (paddingProperty !== undefined) return paddingProperty;
+  }
+
+  if (CANONICAL_RADIUS_ENTRY.test(sourceLabel)) return "border-radius";
+  if (source?.category === "Borders" && isBorderGeometryLabel(sourceLabel)) return property;
+  if (CANONICAL_UNSUPPORTED_BORDER_ENTRIES.has(sourceLabel)) return property;
+
+  if (sourceLabel.startsWith(".bg-") && source?.category === "Colors") {
+    return "background-color";
+  }
+  if (sourceLabel.startsWith(".border-") && source?.category === "Borders") {
+    return "border-color";
   }
   const spacingLabel = typeof label === "string" ? label : "";
   if (source?.category === "Spacing") {
@@ -243,6 +305,14 @@ export function canonicalEntryProperty(source, property) {
     if (spacingLabel.includes("space-y")) return "margin-block";
   }
   return property;
+}
+
+function isBorderGeometryLabel(label) {
+  return (
+    CANONICAL_BORDER_GEOMETRY_ENTRY.test(label) ||
+    /^\.border-(?:collapse|separate)$/u.test(label) ||
+    CANONICAL_BORDER_SIDE_ENTRY.test(label)
+  );
 }
 
 function utilityName(source) {
@@ -286,6 +356,10 @@ export function expectedCatalogMapping(entry) {
 export function expectedEntryMapping(source, property, catalogEntries) {
   const mappedProperty = canonicalEntryProperty(source, property);
   const label = source?.label;
+  const utility = utilityName(source);
+  if (source?.namespace !== undefined && UNSUPPORTED_UTILITY_NAMESPACES.has(source.namespace)) {
+    return { classification: "unsupported", route: routeForClassification("unsupported") };
+  }
   if (
     (typeof label === "string" && CANONICAL_UNSUPPORTED_COLOR_ENTRIES.has(label)) ||
     (typeof label === "string" && CANONICAL_UNSUPPORTED_BORDER_ENTRIES.has(label)) ||
@@ -294,6 +368,13 @@ export function expectedEntryMapping(source, property, catalogEntries) {
     (mappedProperty === "text-opacity" && CANONICAL_TEXT_OPACITY_ENTRY.test(label ?? ""))
   ) {
     return { classification: "unsupported", route: routeForClassification("unsupported") };
+  }
+  const terminalProperty = utility === null ? undefined : TERMINAL_UTILITY_PROPERTIES[utility];
+  if (terminalProperty !== undefined && mappedProperty === terminalProperty) {
+    return { classification: "exact-cell", route: routeForClassification("exact-cell") };
+  }
+  if (typeof label === "string" && CANONICAL_MIN_CELL_ENTRY.test(label)) {
+    return { classification: "exact-cell", route: routeForClassification("exact-cell") };
   }
   if (canonicalOpacityPercent(source) === 100) {
     return {
@@ -312,10 +393,6 @@ export function expectedEntryMapping(source, property, catalogEntries) {
         rich: "cell",
       },
     };
-  }
-  const utility = utilityName(source);
-  if (utility !== null && TERMINAL_UTILITY_PROPERTIES[utility] === mappedProperty) {
-    return { classification: "exact-cell", route: routeForClassification("exact-cell") };
   }
   return expectedCatalogMapping(catalogEntries.get(mappedProperty));
 }
@@ -722,7 +799,7 @@ export function validateMapping(manifest, inventory, styleCatalog, inventoryDige
   if (!isObject(styleCatalog)) return ["style catalog must be an object"];
   if (manifest.contractId !== "sytui.tailwind-terminal-mapping")
     errors.push("contractId is invalid");
-  if (manifest.revision !== "0.5") errors.push("revision must be 0.5");
+  if (manifest.revision !== "0.6") errors.push("revision must be 0.6");
   if (manifest.hashAlgorithm !== "sha256") errors.push('hashAlgorithm must be exactly "sha256"');
   if (manifest.styleCatalog !== `${styleCatalog.contractId}@${styleCatalog.revision}`)
     errors.push("style catalog revision drifted");

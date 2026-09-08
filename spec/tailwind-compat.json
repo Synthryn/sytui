@@ -73,7 +73,7 @@
     "duplicateListings": 16,
     "categories": 41,
     "utilityPages": 184,
-    "utilityNamespaces": 607,
+    "utilityNamespaces": 597,
     "variants": 137,
     "missing": 0,
     "uncategorized": 0,
@@ -23779,8 +23779,7 @@
     {
       "label": ".translate-x-1/2",
       "tokens": [
-        ".translate-x-1",
-        "2"
+        ".translate-x-1/2"
       ],
       "kind": "token",
       "category": "Transform",
@@ -24158,8 +24157,7 @@
     {
       "label": ".translate-y-1/2",
       "tokens": [
-        ".translate-y-1",
-        "2"
+        ".translate-y-1/2"
       ],
       "kind": "token",
       "category": "Transform",
@@ -24501,8 +24499,7 @@
     {
       "label": ".-translate-x-1/2",
       "tokens": [
-        ".-translate-x-1",
-        "2"
+        ".-translate-x-1/2"
       ],
       "kind": "token",
       "category": "Transform",
@@ -24826,8 +24823,7 @@
     {
       "label": ".-translate-y-1/2",
       "tokens": [
-        ".-translate-y-1",
-        "2"
+        ".-translate-y-1/2"
       ],
       "kind": "token",
       "category": "Transform",
@@ -27493,8 +27489,7 @@
     {
       "label": ".w-1/2",
       "tokens": [
-        ".w-1",
-        "2"
+        ".w-1/2"
       ],
       "kind": "token",
       "category": "Width",
@@ -27512,8 +27507,7 @@
     {
       "label": ".w-1/3",
       "tokens": [
-        ".w-1",
-        "3"
+        ".w-1/3"
       ],
       "kind": "token",
       "category": "Width",
@@ -27531,8 +27525,7 @@
     {
       "label": ".w-2/3",
       "tokens": [
-        ".w-2",
-        "3"
+        ".w-2/3"
       ],
       "kind": "token",
       "category": "Width",
@@ -27550,8 +27543,7 @@
     {
       "label": ".w-1/4",
       "tokens": [
-        ".w-1",
-        "4"
+        ".w-1/4"
       ],
       "kind": "token",
       "category": "Width",
@@ -27569,8 +27561,7 @@
     {
       "label": ".w-2/4",
       "tokens": [
-        ".w-2",
-        "4"
+        ".w-2/4"
       ],
       "kind": "token",
       "category": "Width",
@@ -27588,8 +27579,7 @@
     {
       "label": ".w-3/4",
       "tokens": [
-        ".w-3",
-        "4"
+        ".w-3/4"
       ],
       "kind": "token",
       "category": "Width",
@@ -27607,8 +27597,7 @@
     {
       "label": ".w-1/5",
       "tokens": [
-        ".w-1",
-        "5"
+        ".w-1/5"
       ],
       "kind": "token",
       "category": "Width",
@@ -27626,8 +27615,7 @@
     {
       "label": ".w-2/5",
       "tokens": [
-        ".w-2",
-        "5"
+        ".w-2/5"
       ],
       "kind": "token",
       "category": "Width",
@@ -27645,8 +27633,7 @@
     {
       "label": ".w-3/5",
       "tokens": [
-        ".w-3",
-        "5"
+        ".w-3/5"
       ],
       "kind": "token",
       "category": "Width",
@@ -27664,8 +27651,7 @@
     {
       "label": ".w-4/5",
       "tokens": [
-        ".w-4",
-        "5"
+        ".w-4/5"
       ],
       "kind": "token",
       "category": "Width",
@@ -27683,8 +27669,7 @@
     {
       "label": ".w-1/6",
       "tokens": [
-        ".w-1",
-        "6"
+        ".w-1/6"
       ],
       "kind": "token",
       "category": "Width",
@@ -27702,8 +27687,7 @@
     {
       "label": ".w-2/6",
       "tokens": [
-        ".w-2",
-        "6"
+        ".w-2/6"
       ],
       "kind": "token",
       "category": "Width",
@@ -27721,8 +27705,7 @@
     {
       "label": ".w-3/6",
       "tokens": [
-        ".w-3",
-        "6"
+        ".w-3/6"
       ],
       "kind": "token",
       "category": "Width",
@@ -27740,8 +27723,7 @@
     {
       "label": ".w-4/6",
       "tokens": [
-        ".w-4",
-        "6"
+        ".w-4/6"
       ],
       "kind": "token",
       "category": "Width",
@@ -27759,8 +27741,7 @@
     {
       "label": ".w-5/6",
       "tokens": [
-        ".w-5",
-        "6"
+        ".w-5/6"
       ],
       "kind": "token",
       "category": "Width",
@@ -27778,8 +27759,7 @@
     {
       "label": ".w-1/12",
       "tokens": [
-        ".w-1",
-        "12"
+        ".w-1/12"
       ],
       "kind": "token",
       "category": "Width",
@@ -27797,8 +27777,7 @@
     {
       "label": ".w-2/12",
       "tokens": [
-        ".w-2",
-        "12"
+        ".w-2/12"
       ],
       "kind": "token",
       "category": "Width",
@@ -27816,8 +27795,7 @@
     {
       "label": ".w-3/12",
       "tokens": [
-        ".w-3",
-        "12"
+        ".w-3/12"
       ],
       "kind": "token",
       "category": "Width",
@@ -27835,8 +27813,7 @@
     {
       "label": ".w-4/12",
       "tokens": [
-        ".w-4",
-        "12"
+        ".w-4/12"
       ],
       "kind": "token",
       "category": "Width",
@@ -27854,8 +27831,7 @@
     {
       "label": ".w-5/12",
       "tokens": [
-        ".w-5",
-        "12"
+        ".w-5/12"
       ],
       "kind": "token",
       "category": "Width",
@@ -27873,8 +27849,7 @@
     {
       "label": ".w-6/12",
       "tokens": [
-        ".w-6",
-        "12"
+        ".w-6/12"
       ],
       "kind": "token",
       "category": "Width",
@@ -27892,8 +27867,7 @@
     {
       "label": ".w-7/12",
       "tokens": [
-        ".w-7",
-        "12"
+        ".w-7/12"
       ],
       "kind": "token",
       "category": "Width",
@@ -27911,8 +27885,7 @@
     {
       "label": ".w-8/12",
       "tokens": [
-        ".w-8",
-        "12"
+        ".w-8/12"
       ],
       "kind": "token",
       "category": "Width",
@@ -27930,8 +27903,7 @@
     {
       "label": ".w-9/12",
       "tokens": [
-        ".w-9",
-        "12"
+        ".w-9/12"
       ],
       "kind": "token",
       "category": "Width",
@@ -27949,8 +27921,7 @@
     {
       "label": ".w-10/12",
       "tokens": [
-        ".w-10",
-        "12"
+        ".w-10/12"
       ],
       "kind": "token",
       "category": "Width",
@@ -27968,8 +27939,7 @@
     {
       "label": ".w-11/12",
       "tokens": [
-        ".w-11",
-        "12"
+        ".w-11/12"
       ],
       "kind": "token",
       "category": "Width",
@@ -29229,23 +29199,33 @@
   ],
   "utilityNamespaces": [
     {
+      "namespace": "-bg-conic",
+      "kind": "functional",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "-bg-linear",
+      "kind": "functional",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "-rotate",
+      "kind": "functional",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "-scale",
+      "kind": "functional",
+      "source": "tailwindcss.utilities"
+    },
+    {
       "namespace": "-translate-full",
       "kind": "static",
       "source": "tailwindcss.utilities"
     },
     {
-      "namespace": "-webkit-user-select",
-      "kind": "spacing",
-      "source": "tailwindcss.utilities"
-    },
-    {
-      "namespace": "0",
-      "kind": "spacing",
-      "source": "tailwindcss.utilities"
-    },
-    {
-      "namespace": "50",
-      "kind": "spacing",
+      "namespace": "@container",
+      "kind": "functional",
       "source": "tailwindcss.utilities"
     },
     {
@@ -29304,11 +29284,6 @@
       "source": "tailwindcss.utilities"
     },
     {
-      "namespace": "angle",
-      "kind": "spacing",
-      "source": "tailwindcss.utilities"
-    },
-    {
       "namespace": "animate",
       "kind": "functional",
       "source": "tailwindcss.utilities"
@@ -29334,11 +29309,6 @@
       "source": "tailwindcss.utilities"
     },
     {
-      "namespace": "auto",
-      "kind": "spacing",
-      "source": "tailwindcss.utilities"
-    },
-    {
       "namespace": "auto-cols",
       "kind": "functional",
       "source": "tailwindcss.utilities"
@@ -29360,6 +29330,11 @@
     },
     {
       "namespace": "backdrop-contrast",
+      "kind": "functional",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "backdrop-filter",
       "kind": "functional",
       "source": "tailwindcss.utilities"
     },
@@ -29399,11 +29374,6 @@
       "source": "tailwindcss.utilities"
     },
     {
-      "namespace": "backface-visibility",
-      "kind": "spacing",
-      "source": "tailwindcss.utilities"
-    },
-    {
       "namespace": "backface-visible",
       "kind": "static",
       "source": "tailwindcss.utilities"
@@ -29421,6 +29391,11 @@
     {
       "namespace": "basis-full",
       "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "bg",
+      "kind": "functional",
       "source": "tailwindcss.utilities"
     },
     {
@@ -29469,6 +29444,11 @@
       "source": "tailwindcss.utilities"
     },
     {
+      "namespace": "bg-conic",
+      "kind": "functional",
+      "source": "tailwindcss.utilities"
+    },
+    {
       "namespace": "bg-contain",
       "kind": "static",
       "source": "tailwindcss.utilities"
@@ -29486,6 +29466,11 @@
     {
       "namespace": "bg-left",
       "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "bg-linear",
+      "kind": "functional",
       "source": "tailwindcss.utilities"
     },
     {
@@ -29520,6 +29505,11 @@
     },
     {
       "namespace": "bg-position",
+      "kind": "functional",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "bg-radial",
       "kind": "functional",
       "source": "tailwindcss.utilities"
     },
@@ -29581,11 +29571,6 @@
     {
       "namespace": "block",
       "kind": "static",
-      "source": "tailwindcss.utilities"
-    },
-    {
-      "namespace": "block-size",
-      "kind": "spacing",
       "source": "tailwindcss.utilities"
     },
     {
@@ -29701,11 +29686,6 @@
     {
       "namespace": "caption-bottom",
       "kind": "static",
-      "source": "tailwindcss.utilities"
-    },
-    {
-      "namespace": "caption-side",
-      "kind": "spacing",
       "source": "tailwindcss.utilities"
     },
     {
@@ -29904,6 +29884,11 @@
       "source": "tailwindcss.utilities"
     },
     {
+      "namespace": "decoration",
+      "kind": "functional",
+      "source": "tailwindcss.utilities"
+    },
+    {
       "namespace": "decoration-auto",
       "kind": "static",
       "source": "tailwindcss.utilities"
@@ -29969,23 +29954,23 @@
       "source": "tailwindcss.utilities"
     },
     {
+      "namespace": "drop-shadow",
+      "kind": "functional",
+      "source": "tailwindcss.utilities"
+    },
+    {
       "namespace": "drop-shadow-none",
       "kind": "static",
       "source": "tailwindcss.utilities"
     },
     {
+      "namespace": "duration",
+      "kind": "functional",
+      "source": "tailwindcss.utilities"
+    },
+    {
       "namespace": "duration-initial",
       "kind": "static",
-      "source": "tailwindcss.utilities"
-    },
-    {
-      "namespace": "dvh",
-      "kind": "spacing",
-      "source": "tailwindcss.utilities"
-    },
-    {
-      "namespace": "dvw",
-      "kind": "spacing",
       "source": "tailwindcss.utilities"
     },
     {
@@ -30004,13 +29989,18 @@
       "source": "tailwindcss.utilities"
     },
     {
+      "namespace": "fill",
+      "kind": "functional",
+      "source": "tailwindcss.utilities"
+    },
+    {
       "namespace": "fill-none",
       "kind": "static",
       "source": "tailwindcss.utilities"
     },
     {
-      "namespace": "fit",
-      "kind": "spacing",
+      "namespace": "filter",
+      "kind": "functional",
       "source": "tailwindcss.utilities"
     },
     {
@@ -30026,11 +30016,6 @@
     {
       "namespace": "flex-auto",
       "kind": "static",
-      "source": "tailwindcss.utilities"
-    },
-    {
-      "namespace": "flex-basis",
-      "kind": "spacing",
       "source": "tailwindcss.utilities"
     },
     {
@@ -30109,6 +30094,11 @@
       "source": "tailwindcss.utilities"
     },
     {
+      "namespace": "font",
+      "kind": "functional",
+      "source": "tailwindcss.utilities"
+    },
+    {
       "namespace": "font-features",
       "kind": "functional",
       "source": "tailwindcss.utilities"
@@ -30171,11 +30161,6 @@
     {
       "namespace": "forced-color-adjust-none",
       "kind": "static",
-      "source": "tailwindcss.utilities"
-    },
-    {
-      "namespace": "full",
-      "kind": "spacing",
       "source": "tailwindcss.utilities"
     },
     {
@@ -30249,11 +30234,6 @@
       "source": "tailwindcss.utilities"
     },
     {
-      "namespace": "height",
-      "kind": "spacing",
-      "source": "tailwindcss.utilities"
-    },
-    {
       "namespace": "hidden",
       "kind": "static",
       "source": "tailwindcss.utilities"
@@ -30304,11 +30284,6 @@
       "source": "tailwindcss.utilities"
     },
     {
-      "namespace": "inline-size",
-      "kind": "spacing",
-      "source": "tailwindcss.utilities"
-    },
-    {
       "namespace": "inline-table",
       "kind": "static",
       "source": "tailwindcss.utilities"
@@ -30334,8 +30309,18 @@
       "source": "tailwindcss.utilities"
     },
     {
+      "namespace": "inset-ring",
+      "kind": "functional",
+      "source": "tailwindcss.utilities"
+    },
+    {
       "namespace": "inset-s",
       "kind": "spacing",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "inset-shadow",
+      "kind": "functional",
       "source": "tailwindcss.utilities"
     },
     {
@@ -30599,18 +30584,13 @@
       "source": "tailwindcss.utilities"
     },
     {
-      "namespace": "lvh",
-      "kind": "spacing",
-      "source": "tailwindcss.utilities"
-    },
-    {
-      "namespace": "lvw",
-      "kind": "spacing",
-      "source": "tailwindcss.utilities"
-    },
-    {
       "namespace": "m",
       "kind": "spacing",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "mask",
+      "kind": "functional",
       "source": "tailwindcss.utilities"
     },
     {
@@ -30924,17 +30904,7 @@
       "source": "tailwindcss.utilities"
     },
     {
-      "namespace": "max",
-      "kind": "spacing",
-      "source": "tailwindcss.utilities"
-    },
-    {
       "namespace": "max-block",
-      "kind": "spacing",
-      "source": "tailwindcss.utilities"
-    },
-    {
-      "namespace": "max-block-size",
       "kind": "spacing",
       "source": "tailwindcss.utilities"
     },
@@ -30944,27 +30914,12 @@
       "source": "tailwindcss.utilities"
     },
     {
-      "namespace": "max-height",
-      "kind": "spacing",
-      "source": "tailwindcss.utilities"
-    },
-    {
       "namespace": "max-inline",
       "kind": "spacing",
       "source": "tailwindcss.utilities"
     },
     {
-      "namespace": "max-inline-size",
-      "kind": "spacing",
-      "source": "tailwindcss.utilities"
-    },
-    {
       "namespace": "max-w",
-      "kind": "spacing",
-      "source": "tailwindcss.utilities"
-    },
-    {
-      "namespace": "max-width",
       "kind": "spacing",
       "source": "tailwindcss.utilities"
     },
@@ -30989,17 +30944,7 @@
       "source": "tailwindcss.utilities"
     },
     {
-      "namespace": "min",
-      "kind": "spacing",
-      "source": "tailwindcss.utilities"
-    },
-    {
       "namespace": "min-block",
-      "kind": "spacing",
-      "source": "tailwindcss.utilities"
-    },
-    {
-      "namespace": "min-block-size",
       "kind": "spacing",
       "source": "tailwindcss.utilities"
     },
@@ -31009,27 +30954,12 @@
       "source": "tailwindcss.utilities"
     },
     {
-      "namespace": "min-height",
-      "kind": "spacing",
-      "source": "tailwindcss.utilities"
-    },
-    {
       "namespace": "min-inline",
       "kind": "spacing",
       "source": "tailwindcss.utilities"
     },
     {
-      "namespace": "min-inline-size",
-      "kind": "spacing",
-      "source": "tailwindcss.utilities"
-    },
-    {
       "namespace": "min-w",
-      "kind": "spacing",
-      "source": "tailwindcss.utilities"
-    },
-    {
-      "namespace": "min-width",
       "kind": "spacing",
       "source": "tailwindcss.utilities"
     },
@@ -31076,11 +31006,6 @@
     {
       "namespace": "no-underline",
       "kind": "static",
-      "source": "tailwindcss.utilities"
-    },
-    {
-      "namespace": "none",
-      "kind": "spacing",
       "source": "tailwindcss.utilities"
     },
     {
@@ -31155,6 +31080,11 @@
     },
     {
       "namespace": "origin",
+      "kind": "functional",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "outline",
       "kind": "functional",
       "source": "tailwindcss.utilities"
     },
@@ -31429,18 +31359,43 @@
       "source": "tailwindcss.utilities"
     },
     {
+      "namespace": "ring",
+      "kind": "functional",
+      "source": "tailwindcss.utilities"
+    },
+    {
       "namespace": "ring-inset",
       "kind": "static",
       "source": "tailwindcss.utilities"
     },
     {
+      "namespace": "ring-offset",
+      "kind": "functional",
+      "source": "tailwindcss.utilities"
+    },
+    {
       "namespace": "rotate",
-      "kind": "spacing",
+      "kind": "functional",
       "source": "tailwindcss.utilities"
     },
     {
       "namespace": "rotate-none",
       "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "rotate-x",
+      "kind": "functional",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "rotate-y",
+      "kind": "functional",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "rotate-z",
+      "kind": "functional",
       "source": "tailwindcss.utilities"
     },
     {
@@ -31470,7 +31425,7 @@
     },
     {
       "namespace": "scale",
-      "kind": "spacing",
+      "kind": "functional",
       "source": "tailwindcss.utilities"
     },
     {
@@ -31481,6 +31436,21 @@
     {
       "namespace": "scale-none",
       "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "scale-x",
+      "kind": "functional",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "scale-y",
+      "kind": "functional",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "scale-z",
+      "kind": "functional",
       "source": "tailwindcss.utilities"
     },
     {
@@ -31634,21 +31604,6 @@
       "source": "tailwindcss.utilities"
     },
     {
-      "namespace": "scroll-snap-align",
-      "kind": "spacing",
-      "source": "tailwindcss.utilities"
-    },
-    {
-      "namespace": "scroll-snap-stop",
-      "kind": "spacing",
-      "source": "tailwindcss.utilities"
-    },
-    {
-      "namespace": "scroll-snap-type",
-      "kind": "spacing",
-      "source": "tailwindcss.utilities"
-    },
-    {
       "namespace": "scrollbar-auto",
       "kind": "static",
       "source": "tailwindcss.utilities"
@@ -31725,6 +31680,11 @@
     },
     {
       "namespace": "sepia",
+      "kind": "functional",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "shadow",
       "kind": "functional",
       "source": "tailwindcss.utilities"
     },
@@ -31849,6 +31809,11 @@
       "source": "tailwindcss.utilities"
     },
     {
+      "namespace": "stroke",
+      "kind": "functional",
+      "source": "tailwindcss.utilities"
+    },
+    {
       "namespace": "stroke-none",
       "kind": "static",
       "source": "tailwindcss.utilities"
@@ -31856,16 +31821,6 @@
     {
       "namespace": "subpixel-antialiased",
       "kind": "static",
-      "source": "tailwindcss.utilities"
-    },
-    {
-      "namespace": "svh",
-      "kind": "spacing",
-      "source": "tailwindcss.utilities"
-    },
-    {
-      "namespace": "svw",
-      "kind": "spacing",
       "source": "tailwindcss.utilities"
     },
     {
@@ -31919,11 +31874,6 @@
       "source": "tailwindcss.utilities"
     },
     {
-      "namespace": "table-layout",
-      "kind": "spacing",
-      "source": "tailwindcss.utilities"
-    },
-    {
       "namespace": "table-row",
       "kind": "static",
       "source": "tailwindcss.utilities"
@@ -31936,6 +31886,11 @@
     {
       "namespace": "tabular-nums",
       "kind": "static",
+      "source": "tailwindcss.utilities"
+    },
+    {
+      "namespace": "text",
+      "kind": "functional",
       "source": "tailwindcss.utilities"
     },
     {
@@ -31989,6 +31944,11 @@
       "source": "tailwindcss.utilities"
     },
     {
+      "namespace": "text-shadow",
+      "kind": "functional",
+      "source": "tailwindcss.utilities"
+    },
+    {
       "namespace": "text-shadow-initial",
       "kind": "static",
       "source": "tailwindcss.utilities"
@@ -32009,11 +31969,6 @@
       "source": "tailwindcss.utilities"
     },
     {
-      "namespace": "touch-action",
-      "kind": "spacing",
-      "source": "tailwindcss.utilities"
-    },
-    {
       "namespace": "touch-pinch-zoom",
       "kind": "static",
       "source": "tailwindcss.utilities"
@@ -32025,7 +31980,7 @@
     },
     {
       "namespace": "transform",
-      "kind": "spacing",
+      "kind": "functional",
       "source": "tailwindcss.utilities"
     },
     {
@@ -32036,11 +31991,6 @@
     {
       "namespace": "transform-border",
       "kind": "static",
-      "source": "tailwindcss.utilities"
-    },
-    {
-      "namespace": "transform-box",
-      "kind": "spacing",
       "source": "tailwindcss.utilities"
     },
     {
@@ -32076,11 +32026,6 @@
     {
       "namespace": "transform-stroke",
       "kind": "static",
-      "source": "tailwindcss.utilities"
-    },
-    {
-      "namespace": "transform-style",
-      "kind": "spacing",
       "source": "tailwindcss.utilities"
     },
     {
@@ -32144,16 +32089,6 @@
       "source": "tailwindcss.utilities"
     },
     {
-      "namespace": "user-select",
-      "kind": "spacing",
-      "source": "tailwindcss.utilities"
-    },
-    {
-      "namespace": "var(--tw-rotate-x,)",
-      "kind": "spacing",
-      "source": "tailwindcss.utilities"
-    },
-    {
       "namespace": "via-none",
       "kind": "static",
       "source": "tailwindcss.utilities"
@@ -32199,11 +32134,6 @@
       "source": "tailwindcss.utilities"
     },
     {
-      "namespace": "width",
-      "kind": "spacing",
-      "source": "tailwindcss.utilities"
-    },
-    {
       "namespace": "will-change",
       "kind": "functional",
       "source": "tailwindcss.utilities"
@@ -32241,16 +32171,6 @@
     {
       "namespace": "wrap-normal",
       "kind": "static",
-      "source": "tailwindcss.utilities"
-    },
-    {
-      "namespace": "x",
-      "kind": "spacing",
-      "source": "tailwindcss.utilities"
-    },
-    {
-      "namespace": "y",
-      "kind": "spacing",
       "source": "tailwindcss.utilities"
     },
     {
