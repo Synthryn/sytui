@@ -37,6 +37,18 @@ describe("typography utility family", () => {
     expect(target.layout.overflow).toBe("clip");
   });
 
+  it("keeps retained aliases on the shared compiler path without stealing text colors", () => {
+    expect(compileStyle({ utilities: "truncate underline text-red-500" })).toMatchObject({
+      ok: true,
+      value: {
+        ir: {
+          layout: { overflow: "clip" },
+          paint: { foreground: "truecolor:fb2c36", emphasis: ["underline"], truncate: true },
+        },
+      },
+    });
+  });
+
   it("leaves color utilities and flow content utilities to neighboring families", () => {
     const theme = resolvedDefaultTheme();
 

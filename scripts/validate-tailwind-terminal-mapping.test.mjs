@@ -380,6 +380,42 @@ test("maps opacity-100 to an exact no-op route", () => {
   });
 });
 
+test("maps retained terminal aliases without stealing text colors", () => {
+  const findEntry = (label) => manifest.entries.find((entry) => entry.label === label);
+  const findNamespace = (namespace) =>
+    manifest.utilityNamespaces.find((entry) => entry.namespace === namespace);
+
+  for (const [label, property] of [
+    [".truncate", "text-overflow"],
+    [".underline", "text-decoration"],
+  ]) {
+    const entry = findEntry(label);
+    assert.ok(entry, label);
+    assert.equal(entry.property, property);
+    assert.equal(entry.classification, "exact-cell");
+    assert.deepEqual(entry.route, {
+      cell: "cell",
+      rich: "cell",
+      reason: "StyleIR lowers this namespace to deterministic terminal-cell semantics.",
+    });
+  }
+
+  for (const [namespace, property] of [
+    ["truncate", "text-overflow"],
+    ["underline", "text-decoration"],
+  ]) {
+    const entry = findNamespace(namespace);
+    assert.ok(entry, namespace);
+    assert.equal(entry.property, property);
+    assert.equal(entry.classification, "exact-cell");
+  }
+
+  const textColor = findEntry(".text-red-500");
+  assert.ok(textColor, ".text-red-500");
+  assert.equal(textColor.property, "color");
+  assert.equal(textColor.classification, "exact-cell");
+});
+
 test("rejects unsupported StyleIR entries claiming rich or cell routes", () => {
   for (const property of ["background-gradient", "box-shadow", "transform"]) {
     const entry = manifest.styleProperties.find((candidate) => candidate.property === property);

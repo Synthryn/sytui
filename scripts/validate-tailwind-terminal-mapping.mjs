@@ -65,6 +65,16 @@ export const OPACITY_MIXED_ROUTE_REASON =
 const CANONICAL_OPACITY_TOKEN = /^\.opacity-(\d+)$/u;
 const CANONICAL_GAP_ENTRY = /^\.gap-0(?: \/ \.gap-\*)?$/u;
 
+// These aliases are terminal utilities, not a claim that the complete CSS
+// properties are executable.  The shared compiler lowers them to the
+// existing retained overflow/emphasis fields, so classify only these concrete
+// tokens as exact cell routes while their broader property namespaces remain
+// unsupported.
+const TERMINAL_UTILITY_PROPERTIES = Object.freeze({
+  truncate: "text-overflow",
+  underline: "text-decoration",
+});
+
 function readJson(path) {
   return JSON.parse(readFileSync(path, "utf8"));
 }
@@ -197,6 +207,9 @@ function canonicalOpacityPercent(source) {
 /** Normalize inventory labels whose source property differs from runtime semantics. */
 export function canonicalEntryProperty(source, property) {
   if (CANONICAL_GAP_ENTRY.test(source?.label ?? "")) return "gap";
+  const utility = utilityName(source);
+  const terminalProperty = utility === null ? undefined : TERMINAL_UTILITY_PROPERTIES[utility];
+  if (terminalProperty !== undefined) return terminalProperty;
   if (canonicalOpacityPercent(source) !== null) return "opacity";
   const label = source?.label;
   if (typeof label === "string") {
@@ -211,6 +224,15 @@ export function canonicalEntryProperty(source, property) {
     if (spacingLabel.includes("space-y")) return "margin-block";
   }
   return property;
+}
+
+function utilityName(source) {
+  if (typeof source?.label === "string") {
+    const label = source.label.startsWith(".") ? source.label.slice(1) : source.label;
+    if (!label.includes("/") && !label.includes(" ")) return label;
+  }
+  if (typeof source?.namespace === "string") return source.namespace;
+  return null;
 }
 
 export function expectedCatalogMapping(entry) {
@@ -261,6 +283,10 @@ export function expectedEntryMapping(source, property, catalogEntries) {
         rich: "cell",
       },
     };
+  }
+  const utility = utilityName(source);
+  if (utility !== null && TERMINAL_UTILITY_PROPERTIES[utility] === mappedProperty) {
+    return { classification: "exact-cell", route: routeForClassification("exact-cell") };
   }
   return expectedCatalogMapping(catalogEntries.get(mappedProperty));
 }
@@ -495,7 +521,7 @@ function validateMappedCollections(errors, manifest, inventory, styleCatalog) {
         path,
         mapping.property,
       );
-      validateCatalogRoute(errors, mapping, catalogEntries, path);
+      validateCatalogRoute(errors, mapping, catalogEntries, path, source);
     }
     for (const source of expectedNamespaces) {
       if (!actual.has(source.namespace))

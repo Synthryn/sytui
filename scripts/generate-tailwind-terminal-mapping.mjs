@@ -80,12 +80,8 @@ export function reconcileMapping(template, inventory, styleCatalog, inventoryDig
     }),
     utilityNamespaces: inventory.utilityNamespaces.map((source) => {
       const previous = namespaces.get(source.namespace);
-      return decorate(
-        { ...source, property: previous?.property ?? null },
-        previous?.property ?? null,
-        catalogEntries,
-        classifications,
-      );
+      const property = canonicalEntryProperty(source, previous?.property ?? null);
+      return decorate({ ...source, property }, property, catalogEntries, classifications, source);
     }),
     variants: inventory.variants.map((source) => {
       const expected = expectedVariantMapping(source, styleCatalog.variantInventory);
