@@ -11,6 +11,7 @@ import {
 } from "@sytui/core";
 import {
   InputInteractionHost,
+  type InputInteractionArtifactPreparation,
   type InputInteractionArtifactSnapshot,
   type InputInteractionCommandHandler,
   type InputMouseEvent,
@@ -110,6 +111,13 @@ function startCapturedDrag(host: InputInteractionHost): void {
   expect(host.capturePointer(1n)).toEqual({ ok: true, value: true });
 }
 
+function preparedArtifact(
+  result: ReturnType<InputInteractionHost["prepareArtifacts"]>,
+): InputInteractionArtifactPreparation {
+  if (!result.ok) throw new Error(result.error.received[0] ?? result.error.code);
+  return result.value;
+}
+
 describe("pointer capture publication invalidation", () => {
   it.each([
     [
@@ -180,5 +188,45 @@ describe("pointer capture publication invalidation", () => {
       ),
     ).toEqual({ ok: true, value: true });
     expect(calls.map((call) => call.pointer?.phase)).toEqual(["press", "cancel"]);
+  });
+
+  it("rejects a stale unmount without cancelling a newer captured drag", () => {
+    const calls: Parameters<InputInteractionCommandHandler>[0][] = [];
+    const host = fixture(calls);
+    startCapturedDrag(host);
+
+    const staleUnmount = preparedArtifact(
+      host.prepareArtifacts(artifacts([], [], [{ id: "root", nodeIds: [] }], [])),
+    );
+
+    expect(
+      host.replaceArtifacts(
+        artifacts(
+          [target(2n)],
+          [region(2n)],
+          [{ id: "root", nodeIds: [2n] }],
+          [
+            {
+              id: "drag",
+              title: "drag",
+              source: "focused-component",
+              targetId: 2n,
+              pointerRoutes: [{ gesture: "drag", button: "primary" }],
+            },
+          ],
+        ),
+      ),
+    ).toEqual({ ok: true, value: true });
+    expect(host.dispatch(mouse("press"))).toMatchObject({
+      ok: true,
+      value: { targetId: 2n },
+    });
+    expect(host.capturePointer(2n)).toEqual({ ok: true, value: true });
+
+    expect(host.commitArtifacts(staleUnmount)).toMatchObject({
+      ok: false,
+      error: { operation: "interaction.artifacts.commit" },
+    });
+    expect(calls.map((call) => call.pointer?.phase)).toEqual(["press", "cancel", "press"]);
   });
 });

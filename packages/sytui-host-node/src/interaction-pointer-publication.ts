@@ -36,6 +36,8 @@ export function commitPointerArtifacts(
   preparation: InputInteractionArtifactPreparation,
   cancel: PointerPublicationCanceller,
 ): InteractionResult<boolean> {
+  const preparationCheck = publication.checkArtifactPreparation(preparation);
+  if (!preparationCheck.ok) return preparationCheck;
   const cancellation = cancel(preparation.artifacts);
   if (!cancellation.ok) return cancellation;
   return publication.commitArtifacts(preparation);

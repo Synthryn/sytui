@@ -87,7 +87,9 @@ export class InputInteractionPublicationState {
     return success(preparation);
   }
 
-  commitArtifacts(preparation: InputInteractionArtifactPreparation): InteractionResult<boolean> {
+  checkArtifactPreparation(
+    preparation: InputInteractionArtifactPreparation,
+  ): InteractionResult<boolean> {
     const leaseCheck = this.#leases.check(preparation.leaseToken, "commit");
     if (!leaseCheck.ok) return leaseCheck;
     if (!this.#preparations.has(preparation) || preparation.generation !== this.#generation) {
@@ -101,6 +103,12 @@ export class InputInteractionPublicationState {
         ),
       );
     }
+    return success(true);
+  }
+
+  commitArtifacts(preparation: InputInteractionArtifactPreparation): InteractionResult<boolean> {
+    const preparationCheck = this.checkArtifactPreparation(preparation);
+    if (!preparationCheck.ok) return preparationCheck;
     const previous = this.#snapshot;
     const applied = applyArtifactRegistries(this.#registries, preparation.artifacts);
     if (!applied.ok) {
