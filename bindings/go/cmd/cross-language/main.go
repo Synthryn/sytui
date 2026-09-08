@@ -367,16 +367,31 @@ func errorSnapshot(stimulus map[string]any) map[string]any {
 		},
 		Operations: []sytui.Mutation{{Kind: sytui.MutationTagCommit, Transaction: 1}},
 	})
-	reconciler, err := sytui.NewReconciler(sytui.ReconcilerOptions{SessionID: 1})
-	limitRejected := false
-	if err == nil {
-		_, err = reconciler.Reconcile(sytui.View(sytui.Text(strings.Repeat("x", sytui.MaxMutationText+1))))
-		limitRejected = err != nil
-	}
+	_, limitErr := sytui.EncodeMutationBatch(sytui.MutationBatch{
+		Revision:   sytui.NativeProtocolVersion,
+		Operations: limitOperations(numberValue(stimulus["limit"].(map[string]any)["maxRecords"])),
+	})
+	limitRejected := limitErr != nil
 	return map[string]any{
 		"invalidVersion": map[string]any{"rejected": versionErr != nil},
 		"limit":          map[string]any{"rejected": limitRejected},
 	}
+}
+
+func limitOperations(maxRecords float64) []sytui.Mutation {
+	if maxRecords < 1 || maxRecords != float64(int(maxRecords)) {
+		fatal("Go limit probe received an invalid record count")
+	}
+	count := int(maxRecords)
+	operations := make([]sytui.Mutation, 0, count)
+	for index := 0; index < count-1; index++ {
+		operations = append(operations, sytui.Mutation{
+			Kind:   sytui.MutationTagCreateRoot,
+			Handle: sytui.Handle{Session: 1, Node: uint64(index + 1), Generation: 1},
+		})
+	}
+	operations = append(operations, sytui.Mutation{Kind: sytui.MutationTagCommit, Transaction: 1})
+	return operations
 }
 
 func merge(defaults, overrides map[string]any) map[string]any {

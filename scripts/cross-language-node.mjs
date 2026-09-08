@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import {
   createElement,
   decodeSliceMutationBatch,
+  encodeSliceMutationBatch,
   IncrementalComponentReconciler,
   lowerSemanticTree,
   semanticArtifactsForScene,
@@ -270,9 +271,10 @@ function bytesToHex(bytes) {
 function errorSnapshot(stimulus) {
   let limitRejected = false;
   try {
-    new IncrementalComponentReconciler().reconcile(scene(stimulus, "x".repeat(65537)));
+    const encoded = encodeSliceMutationBatch(limitBatch(stimulus.limit.maxRecords));
+    decodeSliceMutationBatch(encoded);
   } catch (error) {
-    if (!hasCode(error, "batch-limit")) {
+    if (!hasCode(error, "commit-invalid")) {
       fail("Node limit probe raised an unexpected error");
     }
     limitRejected = true;
@@ -305,6 +307,18 @@ function errorSnapshot(stimulus) {
     invalidVersion: { rejected: versionRejected },
     limit: { rejected: limitRejected },
   };
+}
+
+function limitBatch(maxRecords) {
+  if (!Number.isSafeInteger(maxRecords) || maxRecords < 1) {
+    fail("Node limit probe received an invalid record count");
+  }
+  const operations = Array.from({ length: maxRecords - 1 }, (_, index) => ({
+    kind: "create-root",
+    handle: { session: 1n, node: BigInt(index + 1), generation: 1n },
+  }));
+  operations.push({ kind: "commit", transaction: 1n });
+  return { revision: NATIVE_WIRE_PROTOCOL_REVISION, operations };
 }
 
 function hasCode(error, code) {

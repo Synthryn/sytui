@@ -7,6 +7,7 @@ from pathlib import Path
 
 import sytui
 from sytui_reconciler import Reconciler, ReconcilerError, key_event_batch, text, view
+from sytui_reconciler.reconciler import Handle, _encode_batch
 from sytui_reconciler.wire import (
     NATIVE_WIRE_EVENT_MAGIC,
     NATIVE_WIRE_LIMITS,
@@ -228,12 +229,23 @@ def error_snapshot(stimulus):
     limit_session = sytui.create_session(80, 24)
     limit_rejected = False
     try:
-        Reconciler(limit_session).reconcile(view(text("x" * 65537, key="too-large")))
+        _encode_batch(limit_operations(stimulus["limit"]["maxRecords"]))
     except ReconcilerError:
         limit_rejected = True
     finally:
         limit_session.close()
     return {"invalidVersion": {"rejected": version_rejected}, "limit": {"rejected": limit_rejected}}
+
+
+def limit_operations(max_records):
+    if not isinstance(max_records, int) or max_records < 1:
+        raise SystemExit("Python limit probe received an invalid record count")
+    operations = [
+        {"kind": "create-root", "handle": Handle(1, index + 1, 1)}
+        for index in range(max_records - 1)
+    ]
+    operations.append({"kind": "commit", "transaction": 1})
+    return operations
 
 
 if __name__ == "__main__":

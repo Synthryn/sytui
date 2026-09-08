@@ -59,6 +59,31 @@ describe("cross-language conformance corpus", () => {
     });
   });
 
+  it("fails an adapter that ignores an in-range record-count stimulus", () => {
+    const corpus = readCorpus();
+    const source = requiredFixture(corpus, "error-version");
+    const expectedError = requireRecord(source.expected.error);
+    const inRange = {
+      ...source,
+      stimulus: { ...source.stimulus, limit: { maxRecords: 4_096 } },
+      expected: {
+        ...source.expected,
+        error: { ...expectedError, limit: { rejected: false } },
+      },
+    };
+    const result = runCrossLanguageConformance(
+      [adapter("rust", "rust"), adapter("node", "node", () => expectedOutput(source.expected))],
+      [inRange],
+      { authority: corpus.authority },
+    );
+    const report = requireReport(result);
+
+    expect(report).toMatchObject({ equal: false, passedFixtureCount: 0 });
+    expect(report.fixtures[0]?.differences).toContainEqual(
+      expect.objectContaining({ adapterId: "node", field: "error" }),
+    );
+  });
+
   it("reports a divergence with Rust as the named authority", () => {
     const corpus = readCorpus();
     const mismatch = adapter("python", "python", (fixture) => ({
