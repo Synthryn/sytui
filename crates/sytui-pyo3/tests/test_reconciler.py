@@ -54,8 +54,8 @@ class _Callbacks:
 
 
 class _Session:
-    def __init__(self, fail_submit=False):
-        self.callbacks = _Callbacks()
+    def __init__(self, fail_submit=False, callbacks=None):
+        self.callbacks = _Callbacks() if callbacks is None else callbacks
         self.batches = []
         self.fail_submit = fail_submit
 
@@ -197,6 +197,35 @@ class ReconcilerTests(unittest.TestCase):
         self.assertEqual(session.callbacks.registered[-1][2], (7, 3, 3))
         reconciler.reconcile(view())
         self.assertTrue(new_handle.cancelled)
+
+    @unittest.skipUnless(_native is not None, "build the PyO3 wheel for native smoke")
+    def test_native_registry_replaces_at_exact_capacity_transactionally(self):
+        registry = _native.CallbackRegistry(1, 4, 4)
+        session = _Session(callbacks=registry)
+        reconciler = Reconciler(session)
+        old_callback = lambda event: None
+        new_callback = lambda event: None
+        reconciler.bind_callback("root", old_callback)
+        first = reconciler.reconcile(text("old"))
+        old_handle = reconciler._callback_handles["root"]
+        self.assertEqual(registry.size, 1)
+
+        reconciler.bind_callback("root", new_callback)
+        session.fail_submit = True
+        with self.assertRaisesRegex(RuntimeError, "submit failed"):
+            reconciler.reconcile(view(text("new")))
+        self.assertEqual(registry.size, 1)
+        self.assertFalse(old_handle.disposed)
+        self.assertEqual(reconciler._callback_tokens["root"], 1)
+
+        session.fail_submit = False
+        second = reconciler.reconcile(view(text("new")))
+        new_handle = reconciler._callback_handles["root"]
+        self.assertEqual(registry.size, 1)
+        self.assertTrue(old_handle.disposed)
+        self.assertFalse(new_handle.disposed)
+        self.assertNotEqual(first.handles["root"], second.handles["root"])
+        self.assertEqual(reconciler._callback_tokens["root"], 2)
 
     def test_oversized_aggregate_text_rolls_back_allocation(self):
         session = _Session()

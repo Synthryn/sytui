@@ -376,6 +376,14 @@ struct CallbackEntry {
     registration: Arc<()>,
 }
 
+struct StagedCallbackEntry {
+    callback: Py<PyAny>,
+    target: Option<EventTarget>,
+    registration: Arc<()>,
+    replaces_token: u64,
+    replaces_registration: Arc<()>,
+}
+
 struct CallbackWork {
     token: u64,
     target: Option<EventTarget>,
@@ -404,6 +412,7 @@ impl Drop for DispatchGuard {
 pub(crate) struct CallbackState {
     owner: ThreadId,
     entries: BTreeMap<u64, CallbackEntry>,
+    staged: BTreeMap<u64, StagedCallbackEntry>,
     queue: VecDeque<CallbackWork>,
     next_token: u64,
     max_callbacks: usize,
@@ -427,6 +436,7 @@ impl CallbackState {
         Arc::new(Mutex::new(Self {
             owner: thread::current().id(),
             entries: BTreeMap::new(),
+            staged: BTreeMap::new(),
             queue: VecDeque::new(),
             next_token: 1,
             max_callbacks,
@@ -461,7 +471,7 @@ fn cancel_asyncio_handle_on_loop(py: Python<'_>, event_loop: &Py<PyAny>, handle:
 }
 
 fn clear_state_with_python(state: &SharedCallbackState, py: Python<'_>) {
-    let (entries, cancellation) = if let Ok(mut state) = state.lock() {
+    let (entries, staged, cancellation) = if let Ok(mut state) = state.lock() {
         state.closed = true;
         state.queue.clear();
         state.dispatching = false;
@@ -470,9 +480,9 @@ fn clear_state_with_python(state: &SharedCallbackState, py: Python<'_>) {
             let AsyncioScheduler { event_loop, scheduled, .. } = scheduler;
             scheduled.map(|handle| (event_loop, handle, state.owner == thread::current().id()))
         });
-        (std::mem::take(&mut state.entries), cancellation)
+        (std::mem::take(&mut state.entries), std::mem::take(&mut state.staged), cancellation)
     } else {
-        (BTreeMap::new(), None)
+        (BTreeMap::new(), BTreeMap::new(), None)
     };
     if let Some((event_loop, handle, owner)) = cancellation {
         if owner {
@@ -482,6 +492,7 @@ fn clear_state_with_python(state: &SharedCallbackState, py: Python<'_>) {
         }
     }
     drop(entries);
+    drop(staged);
 }
 
 #[expect(
@@ -496,6 +507,9 @@ pub(crate) fn traverse_state(
     for entry in state.entries.values() {
         visit.call(&entry.callback)?;
     }
+    for entry in state.staged.values() {
+        visit.call(&entry.callback)?;
+    }
     if let Some(scheduler) = &state.asyncio {
         visit.call(&scheduler.event_loop)?;
         if let Some(handle) = &scheduler.scheduled {
@@ -506,17 +520,18 @@ pub(crate) fn traverse_state(
 }
 
 pub(crate) fn clear_state(state: &SharedCallbackState) {
-    let entries = if let Ok(mut state) = state.lock() {
+    let (entries, staged) = if let Ok(mut state) = state.lock() {
         state.closed = true;
         state.queue.clear();
         state.dispatching = false;
         state.last_error = None;
         state.asyncio = None;
-        std::mem::take(&mut state.entries)
+        (std::mem::take(&mut state.entries), std::mem::take(&mut state.staged))
     } else {
-        BTreeMap::new()
+        (BTreeMap::new(), BTreeMap::new())
     };
     drop(entries);
+    drop(staged);
 }
 
 fn ensure_owner(state: &CallbackState) -> PyResult<()> {
@@ -876,6 +891,52 @@ impl CallbackRegistry {
         self.schedule_asyncio_inner(py, maximum)
     }
 
+    fn stage_replacement_inner(
+        &self,
+        replaces_token: u64,
+        token: u64,
+        callback: &Bound<'_, PyAny>,
+        target: Option<CallbackTargetTuple>,
+    ) -> PyResult<CallbackReservation> {
+        if !callback.is_callable() {
+            return Err(PyTypeError::new_err("callback handler must be callable"));
+        }
+        ensure_sync_callback(callback)?;
+        if replaces_token == 0 || token == 0 {
+            return Err(PyValueError::new_err("callback token must be positive"));
+        }
+        if replaces_token == token {
+            return Err(PyValueError::new_err("callback replacement token must differ"));
+        }
+        let target = target.map(EventTarget::from_tuple).transpose()?;
+        let mut state = lock_state(&self.state)?;
+        ensure_owner(&state)?;
+        ensure_open(&state)?;
+        let Some(old_registration) =
+            state.entries.get(&replaces_token).map(|entry| Arc::clone(&entry.registration))
+        else {
+            return Err(PyValueError::new_err("callback replacement target is not registered"));
+        };
+        if state.entries.contains_key(&token) || state.staged.contains_key(&token) {
+            return Err(PyValueError::new_err("callback token is already registered"));
+        }
+        if state.staged.values().any(|entry| entry.replaces_token == replaces_token) {
+            return Err(PyValueError::new_err("callback replacement is already staged"));
+        }
+        let registration = Arc::new(());
+        state.staged.insert(
+            token,
+            StagedCallbackEntry {
+                callback: callback.clone().unbind(),
+                target,
+                registration: Arc::clone(&registration),
+                replaces_token,
+                replaces_registration: old_registration,
+            },
+        );
+        Ok(CallbackReservation { token, state: Arc::downgrade(&self.state), registration })
+    }
+
     fn register_inner(
         &self,
         callback: &Bound<'_, PyAny>,
@@ -905,7 +966,7 @@ impl CallbackRegistry {
                 state.max_callbacks
             )));
         }
-        if state.entries.contains_key(&token) {
+        if state.entries.contains_key(&token) || state.staged.contains_key(&token) {
             return Err(PyValueError::new_err("callback token is already registered"));
         }
         let registration = Arc::new(());
@@ -1128,6 +1189,18 @@ impl CallbackRegistry {
         self.register_inner(callback, target, Some(token))
     }
 
+    /// Stage a replacement without increasing the public callback count.
+    #[pyo3(signature = (replaces_token, token, callback, target=None))]
+    fn stage_replacement(
+        &self,
+        replaces_token: u64,
+        token: u64,
+        callback: &Bound<'_, PyAny>,
+        target: Option<CallbackTargetTuple>,
+    ) -> PyResult<CallbackReservation> {
+        self.stage_replacement_inner(replaces_token, token, callback, target)
+    }
+
     #[pyo3(signature = (token, callback, target=None))]
     fn register_token(
         &self,
@@ -1346,11 +1419,82 @@ impl CallbackHandle {
     }
 }
 
+/// A callback replacement staged without increasing the public registry size.
+#[pyclass(frozen, module = "sytui")]
+pub struct CallbackReservation {
+    token: u64,
+    state: Weak<Mutex<CallbackState>>,
+    registration: Arc<()>,
+}
+
+impl CallbackReservation {
+    fn dispose_inner(&self) -> bool {
+        self.state
+            .upgrade()
+            .is_some_and(|state| unregister_staged(&state, self.token, &self.registration))
+    }
+
+    fn is_disposed(&self) -> bool {
+        self.state.upgrade().is_none_or(|state| {
+            state.lock().map_or(true, |state| {
+                state.closed
+                    || state
+                        .staged
+                        .get(&self.token)
+                        .is_none_or(|entry| !Arc::ptr_eq(&entry.registration, &self.registration))
+            })
+        })
+    }
+
+    fn commit_inner(&self) -> PyResult<CallbackHandle> {
+        let state = self
+            .state
+            .upgrade()
+            .ok_or_else(|| SytuiError::new_err("callback registry is already closed"))?;
+        commit_staged(&state, self.token, &self.registration)
+    }
+}
+
+impl Drop for CallbackReservation {
+    fn drop(&mut self) {
+        let _ = self.dispose_inner();
+    }
+}
+
+#[pymethods]
+impl CallbackReservation {
+    #[getter]
+    fn token(&self) -> u64 {
+        self.token
+    }
+
+    #[getter]
+    fn disposed(&self) -> bool {
+        self.is_disposed()
+    }
+
+    fn commit(&self) -> PyResult<CallbackHandle> {
+        self.commit_inner()
+    }
+
+    fn dispose(&self) -> bool {
+        self.dispose_inner()
+    }
+
+    fn cancel(&self) -> bool {
+        self.dispose_inner()
+    }
+
+    fn close(&self) -> bool {
+        self.dispose_inner()
+    }
+}
+
 fn allocate_token(state: &mut CallbackState) -> PyResult<u64> {
     let start = state.next_token;
     let mut token = start;
     loop {
-        if token != 0 && !state.entries.contains_key(&token) {
+        if token != 0 && !state.entries.contains_key(&token) && !state.staged.contains_key(&token) {
             state.next_token = token.checked_add(1).unwrap_or(1);
             return Ok(token);
         }
@@ -1400,6 +1544,69 @@ fn unregister_registration(
     }
     drop(removed);
     true
+}
+
+fn unregister_staged(state: &SharedCallbackState, token: u64, registration: &Arc<()>) -> bool {
+    let removed = {
+        let Ok(mut state) = state.lock() else { return false };
+        let matches = state
+            .staged
+            .get(&token)
+            .is_some_and(|entry| Arc::ptr_eq(&entry.registration, registration));
+        if !matches {
+            return false;
+        }
+        state.staged.remove(&token)
+    };
+    removed.is_some()
+}
+
+fn commit_staged(
+    state: &SharedCallbackState,
+    token: u64,
+    registration: &Arc<()>,
+) -> PyResult<CallbackHandle> {
+    let shared = Arc::clone(state);
+    let mut state = lock_state(state)?;
+    ensure_owner(&state)?;
+    ensure_open(&state)?;
+    let Some(staged) = state.staged.remove(&token) else {
+        return Err(SytuiError::new_err("callback replacement is no longer staged"));
+    };
+    if !Arc::ptr_eq(&staged.registration, registration) {
+        state.staged.insert(token, staged);
+        return Err(SytuiError::new_err("callback replacement handle is stale"));
+    }
+    let Some(old_registration) =
+        state.entries.get(&staged.replaces_token).map(|entry| Arc::clone(&entry.registration))
+    else {
+        state.staged.insert(token, staged);
+        return Err(SytuiError::new_err("callback replacement target is no longer registered"));
+    };
+    if !Arc::ptr_eq(&old_registration, &staged.replaces_registration) {
+        state.staged.insert(token, staged);
+        return Err(SytuiError::new_err("callback replacement target is stale"));
+    }
+    if state.entries.contains_key(&token) {
+        state.staged.insert(token, staged);
+        return Err(SytuiError::new_err("callback token is already registered"));
+    }
+    let old_entry = state.entries.remove(&staged.replaces_token);
+    state.queue.retain(|work| work.token != staged.replaces_token);
+    let active_registration = Arc::clone(&staged.registration);
+    state.entries.insert(
+        token,
+        CallbackEntry {
+            callback: staged.callback,
+            target: staged.target,
+            registration: Arc::clone(&active_registration),
+        },
+    );
+    let handle =
+        CallbackHandle { token, state: Arc::downgrade(&shared), registration: active_registration };
+    drop(state);
+    drop(old_entry);
+    Ok(handle)
 }
 
 fn callback_info(event: &SemanticEvent) -> Option<(u64, Option<EventTarget>)> {
@@ -1863,6 +2070,50 @@ mod tests {
             registry.dispatch(None, py).expect("dispatch");
             let calls = py
                 .eval(c"calls", Some(&locals), None)
+                .expect("calls value")
+                .extract::<Vec<String>>()
+                .expect("calls");
+            assert_eq!(calls, vec!["new"]);
+        });
+    }
+
+    #[test]
+    fn staged_replacement_keeps_exact_capacity_and_supports_rollback() {
+        Python::initialize();
+        Python::attach(|py| {
+            let registry = CallbackRegistry::new(1, 4, 4).expect("registry");
+            let locals = PyDict::new(py);
+            py.run(c"calls = []", Some(&locals), None).expect("calls");
+            let old_callback = py
+                .eval(c"lambda event: calls.append('old')", Some(&locals), None)
+                .expect("old callback");
+            let old = registry.register_with_token(1, &old_callback, None).expect("old");
+            let new_callback = py
+                .eval(c"lambda event: calls.append('new')", Some(&locals), None)
+                .expect("new callback");
+            let reservation = registry
+                .stage_replacement_inner(1, 2, &new_callback, None)
+                .expect("stage replacement");
+            assert_eq!(registry.size().expect("size"), 1);
+            assert!(!old.is_disposed());
+            assert!(reservation.dispose_inner());
+            assert!(!old.is_disposed());
+            assert_eq!(registry.size().expect("size after rollback"), 1);
+
+            let reservation = registry
+                .stage_replacement_inner(1, 2, &new_callback, None)
+                .expect("stage replacement retry");
+            let new = reservation.commit_inner().expect("commit replacement");
+            assert_eq!(registry.size().expect("size after commit"), 1);
+            assert!(old.is_disposed());
+            assert!(!old.dispose());
+            assert!(!new.is_disposed());
+            let bytes = event_batch(vec![key(1, old.token()), key(2, new.token())]);
+            registry.enqueue(&PyBytes::new(py, &bytes).into_any()).expect("enqueue");
+            registry.dispatch(None, py).expect("dispatch");
+            let calls = locals
+                .get_item("calls")
+                .expect("calls lookup")
                 .expect("calls value")
                 .extract::<Vec<String>>()
                 .expect("calls");

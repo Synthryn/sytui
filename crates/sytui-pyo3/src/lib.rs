@@ -21,7 +21,9 @@ use sytui_engine::{
 };
 
 use callbacks::SharedCallbackState;
-pub use callbacks::{CallbackEvent, CallbackHandle, CallbackRegistry, DispatchReport};
+pub use callbacks::{
+    CallbackEvent, CallbackHandle, CallbackRegistry, CallbackReservation, DispatchReport,
+};
 
 create_exception!(sytui, SytuiError, PyRuntimeError, "A SyTUI native runtime error.");
 
@@ -435,6 +437,7 @@ fn sytui(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add("SemanticEvent", m.py().get_type::<CallbackEvent>())?;
     m.add_class::<DispatchReport>()?;
     m.add_class::<CallbackHandle>()?;
+    m.add_class::<CallbackReservation>()?;
     m.add_class::<CallbackRegistry>()?;
     m.add_class::<Session>()?;
     m.add_function(wrap_pyfunction!(create_session, m)?)?;

@@ -126,6 +126,7 @@ class _Record:
 class _PreparedCallback:
     handle: Any
     owns_handle: bool
+    staged: bool
 
 
 class Reconciler:
@@ -341,6 +342,7 @@ class Reconciler:
         desired = self._desired_callback_state(records)
         registry = getattr(self._session, "callbacks", None) if self._session is not None else None
         register = getattr(registry, "register_with_token", None) if registry is not None else None
+        stage = getattr(registry, "stage_replacement", None) if registry is not None else None
         prepared: Dict[str, _PreparedCallback] = {}
         try:
             for identity, (token, callback, target) in desired.items():
@@ -352,12 +354,17 @@ class Reconciler:
                     or self._callback_targets.get(identity) != target
                 )
                 if not needs_registration or registry is None:
-                    prepared[identity] = _PreparedCallback(old_handle, False)
+                    prepared[identity] = _PreparedCallback(old_handle, False, False)
+                    continue
+                old_token = self._callback_tokens.get(identity)
+                if old_handle is not None and old_token is not None and callable(stage):
+                    handle = stage(old_token, token, callback, target)
+                    prepared[identity] = _PreparedCallback(handle, True, True)
                     continue
                 if not callable(register):
                     raise ReconcilerError("callback registry does not support token registration")
                 handle = register(token, callback, target)
-                prepared[identity] = _PreparedCallback(handle, True)
+                prepared[identity] = _PreparedCallback(handle, True, False)
         except Exception:
             _rollback_callback_state(prepared)
             raise
@@ -376,12 +383,18 @@ class Reconciler:
         for identity, (token, callback, target) in desired.items():
             old_handle = self._callback_handles.get(identity)
             state = prepared[identity]
-            if old_handle is not None and old_handle is not state.handle:
+            handle = state.handle
+            if state.staged:
+                commit = getattr(handle, "commit", None)
+                if not callable(commit):
+                    raise ReconcilerError("callback reservation does not support commit")
+                handle = commit()
+            if old_handle is not None and old_handle is not handle:
                 _cancel_callback_handle(old_handle)
-            if state.handle is None:
+            if handle is None:
                 self._callback_handles.pop(identity, None)
             else:
-                self._callback_handles[identity] = state.handle
+                self._callback_handles[identity] = handle
             self._callback_tokens[identity] = token
             self._callback_functions[identity] = callback
             self._callback_targets[identity] = target
