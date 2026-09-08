@@ -294,7 +294,7 @@ function observeProbe(
   probe: TailwindCompatibilityProbe,
   profile: TailwindCompatibilityProfile,
 ): TailwindCompatibilityObservation {
-  const result = compileStyle(styleInputFor(profile, probe.token));
+  const result = compileStyle(styleInputFor(profile, probe));
   const expected = probe.route[profile];
   if (!result.ok) {
     const diagnostic = result.error.code === probe.diagnostic.code;
@@ -413,18 +413,54 @@ function groupMismatches(
   );
 }
 
-function styleInputFor(profile: TailwindCompatibilityProfile, token: string): StyleCompileInput {
-  return profile === "cell"
-    ? {
-        utilities: token,
-        capabilities: { colorDepth: "ansi256", mouse: false, reducedMotion: false },
-        environment: { colorDepth: "ansi256", colorScheme: "dark", viewportWidth: 1280 },
-      }
-    : {
-        utilities: token,
-        capabilities: { colorDepth: "truecolor", mouse: true, reducedMotion: false },
-        environment: { colorDepth: "truecolor", colorScheme: "dark", viewportWidth: 1280 },
-      };
+function styleInputFor(
+  profile: TailwindCompatibilityProfile,
+  probe: TailwindCompatibilityProbe,
+): StyleCompileInput {
+  const colorDepth = profile === "cell" ? "ansi256" : "truecolor";
+  const input: StyleCompileInput = {
+    utilities: probe.token,
+    capabilities: { colorDepth, mouse: false, reducedMotion: false },
+    environment: { colorDepth, colorScheme: "dark", viewportWidth: 1280 },
+  };
+  if (probe.classification !== "semantic-only") return input;
+  return {
+    ...input,
+    capabilities: { colorDepth, mouse: true, reducedMotion: false },
+    state: {
+      active: true,
+      checked: true,
+      disabled: true,
+      focus: true,
+      focusVisible: true,
+      focusWithin: true,
+      hover: true,
+      selected: true,
+      aria: {
+        busy: true,
+        checked: true,
+        disabled: true,
+        expanded: true,
+        hidden: true,
+        pressed: true,
+        readonly: true,
+        required: true,
+        selected: true,
+      },
+      data: { state: "expanded" },
+      group: {},
+      peer: {},
+      has: [".item"],
+    },
+    environment: {
+      ...input.environment,
+      direction: "ltr",
+      viewportWidth: 2_000,
+      containerWidth: 2_000,
+      container: { width: 2_000, name: "main" },
+      supports: ["display:grid"],
+    },
+  };
 }
 
 function hasFallbackEvidence(value: unknown): boolean {
