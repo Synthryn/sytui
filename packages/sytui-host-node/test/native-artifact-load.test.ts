@@ -79,6 +79,14 @@ function childExitCode(child: ChildProcess): Promise<number | null> {
   });
 }
 
+async function waitForPath(path: string): Promise<void> {
+  const deadline = Date.now() + 10_000;
+  while (!existsSync(path)) {
+    if (Date.now() >= deadline) throw new Error(`timed out waiting for ${path}`);
+    await new Promise((resolve) => setTimeout(resolve, 25));
+  }
+}
+
 function grantEveryoneWindowsAccess(path: string): void {
   const result = spawnSync(
     join(process.env.SystemRoot ?? "C:\\Windows", "System32", "icacls.exe"),
@@ -426,6 +434,82 @@ describe("native artifact snapshot loading", () => {
       );
       expect(result.status, result.stderr).toBe(0);
       expect(result.stdout).toBe("recovered");
+    },
+  );
+
+  it.runIf(process.platform === "win32")(
+    "preserves a live ownerless initialization while another process reclaims",
+    async () => {
+      const artifactLoadUrl = new URL("../src/native-artifact-load.ts", import.meta.url).href;
+      const gateRoot = mkdtempSync(join(tmpdir(), "sytui-native-pause-"));
+      const markerPath = join(gateRoot, "ownerless-path");
+      const releasePath = join(gateRoot, "release");
+      const loadedPath = join(gateRoot, "loaded-path");
+      const child = spawn(
+        process.execPath,
+        [
+          "--input-type=module",
+          "--eval",
+          `
+            import fs from "node:fs";
+            import { syncBuiltinESMExports } from "node:module";
+            import { dirname } from "node:path";
+            const markerPath = ${JSON.stringify(markerPath)};
+            const releasePath = ${JSON.stringify(releasePath)};
+            const loadedPath = ${JSON.stringify(loadedPath)};
+            const originalWriteFileSync = fs.writeFileSync.bind(fs);
+            const waitBuffer = new Int32Array(new SharedArrayBuffer(4));
+            fs.writeFileSync = (path, data, options) => {
+              if (String(path).endsWith("owner.json")) {
+                originalWriteFileSync(markerPath, dirname(String(path)));
+                while (!fs.existsSync(releasePath)) Atomics.wait(waitBuffer, 0, 0, 100);
+              }
+              return originalWriteFileSync(path, data, options);
+            };
+            syncBuiltinESMExports();
+            const artifactLoad = await import(${JSON.stringify(artifactLoadUrl)});
+            process.dlopen = (module, filename) => {
+              originalWriteFileSync(loadedPath, String(filename));
+              Reflect.set(module, "exports", {});
+            };
+            artifactLoad.loadVerifiedNativeArtifact("paused-owner", new Uint8Array([3]), { platform: "win32" });
+          `,
+        ],
+        { stdio: "ignore" },
+      );
+      const childExited = childExitCode(child);
+      let snapshotRoot = "";
+      try {
+        await waitForPath(markerPath);
+        const snapshotDirectory = readFileSync(markerPath, "utf8");
+        snapshotRoot = dirname(snapshotDirectory);
+        expect(existsSync(join(snapshotDirectory, "owner.json"))).toBe(false);
+        const reclaimer = spawn(
+          process.execPath,
+          [
+            "--input-type=module",
+            "--eval",
+            `
+              const artifactLoad = await import(${JSON.stringify(artifactLoadUrl)});
+              artifactLoad.reclaimStaleWindowsSnapshots();
+            `,
+          ],
+          { stdio: "ignore" },
+        );
+        expect(await childExitCode(reclaimer)).toBe(0);
+        expect(existsSync(snapshotDirectory)).toBe(true);
+        expect(existsSync(join(snapshotDirectory, "owner.json"))).toBe(false);
+        writeFileSync(releasePath, "release");
+        await waitForPath(loadedPath);
+        expect(await childExited).toBe(0);
+        const retainedPath = readFileSync(loadedPath, "utf8");
+        expect(existsSync(retainedPath)).toBe(true);
+        expect(dirname(dirname(retainedPath))).toBe(snapshotRoot);
+      } finally {
+        child.kill();
+        removeSnapshotRoot(snapshotRoot);
+        rmSync(gateRoot, { force: true, recursive: true });
+      }
     },
   );
 

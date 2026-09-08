@@ -367,6 +367,11 @@ function processExists(pid: number): boolean {
   }
 }
 
+function ownerlessWindowsSnapshotActive(name: string): boolean {
+  const pid = Number(name.slice(0, name.indexOf("-")));
+  return Number.isSafeInteger(pid) && pid > 0 && processExists(pid);
+}
+
 function windowsSnapshotOwnerActive(
   owner: NativeSnapshotOwner,
   currentProcessStartedAt: string,
@@ -404,6 +409,7 @@ function reclaimStaleWindowsSnapshotRoot(root: WindowsSnapshotRoot): void {
       removeWindowsSnapshot(root, quarantine);
       continue;
     }
+    if (ownerlessWindowsSnapshotActive(name)) continue;
     const quarantine = quarantineSnapshot(root, path);
     if (quarantine === null) continue;
     removeWindowsSnapshot(root, quarantine);
