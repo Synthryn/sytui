@@ -185,6 +185,44 @@ describe("style cascade integration", () => {
     expect(target.layout.width).toEqual({ kind: "percent", basisPoints: 100000 });
   });
 
+  it("cascades scrollbar width across utility, stylesheet, typed, and inline sources", () => {
+    const result = resolveStyleCascadeIntegration({
+      utilityDeclarations: [{ property: "scrollbar-width", value: 1 }],
+      matchedStylesheetRules: [parsedRule(".card { scrollbar-width: 2; }")],
+      style: { layout: { scrollbarWidth: 3 } },
+      inlineCss: "scrollbar-width: 4",
+    });
+    expect(result.get("scrollbar-width")).toMatchObject({
+      value: { kind: "number", value: 4 },
+      origin: "inline",
+      layer: "inline",
+    });
+
+    const target = createMutableStyle();
+    target.layout.scrollbarWidth = 9;
+    applyStyleCascadeIntegration(target, {
+      matchedStylesheetRules: [parsedRule(".card { scrollbar-width: 5; }")],
+      style: { layout: { scrollbarWidth: 6 } },
+    });
+    expect(target.layout.scrollbarWidth).toBe(6);
+  });
+
+  it("rejects unsupported scrollbar width spellings with canonical style errors", () => {
+    const unsupported = ["auto", "thin", "none", "2px", "1.5"];
+    for (const value of unsupported) {
+      expect(() =>
+        applyStyleCascadeIntegration(createMutableStyle(), {
+          matchedStylesheetRules: [parsedRule(`.card { scrollbar-width: ${value}; }`)],
+        }),
+      ).toThrowError(expect.objectContaining({ code: "SYTUI_BOUNDARY_MALFORMED_VALUE" }));
+    }
+    expect(() =>
+      applyStyleCascadeIntegration(createMutableStyle(), {
+        inlineCss: "scrollbar-width: 32769",
+      }),
+    ).toThrowError(expect.objectContaining({ code: "SYTUI_BOUNDARY_LIMIT_EXCEEDED" }));
+  });
+
   it("canonicalizes CSS property aliases before resolving and lowering", () => {
     const target = createMutableStyle();
     applyStyleCascadeIntegration(target, {

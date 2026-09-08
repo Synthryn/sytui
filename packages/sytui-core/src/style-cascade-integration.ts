@@ -18,7 +18,7 @@ import {
   type StyleCascadeResult,
 } from "./style-cascade.ts";
 import { applyArbitraryUtility } from "./style-utility-arbitrary.ts";
-import { cloneLength, invalid, validateAuthorStyle } from "./style-validation.ts";
+import { cloneLength, invalid, validateAuthorStyle, validateBound } from "./style-validation.ts";
 import type { AuthorStyle, StyleCompileInput } from "./style.ts";
 import type { MutableStyle } from "./style-utilities.ts";
 
@@ -101,6 +101,7 @@ const CSS_PROPERTIES = new Set([
   "padding-block-start",
   "padding-block-end",
   "pointer-events",
+  "scrollbar-width",
   "width",
 ]);
 const CSS_VALUE_KINDS = new Set(
@@ -439,6 +440,7 @@ function authorStyleDeclarations(
     if (layout.overflow !== undefined) push("overflow", layout.overflow);
     if (layout.overflowX !== undefined) push("overflow-x", layout.overflowX);
     if (layout.overflowY !== undefined) push("overflow-y", layout.overflowY);
+    if (layout.scrollbarWidth !== undefined) push("scrollbar-width", layout.scrollbarWidth);
     if (layout.minWidth !== undefined) push("min-width", layout.minWidth);
     if (layout.minHeight !== undefined) push("min-height", layout.minHeight);
   }
@@ -474,6 +476,7 @@ function mutableStyleDeclarations(target: MutableStyle): readonly StyleCascadeDe
   push("overflow", target.layout.overflow);
   if (target.layout.overflowX !== undefined) push("overflow-x", target.layout.overflowX);
   if (target.layout.overflowY !== undefined) push("overflow-y", target.layout.overflowY);
+  push("scrollbar-width", target.layout.scrollbarWidth);
   if (target.layout.minWidth !== null) push("min-width", target.layout.minWidth);
   if (target.layout.minHeight !== null) push("min-height", target.layout.minHeight);
   push("color", target.paint.foreground);
@@ -538,6 +541,10 @@ function applyCssValue(target: MutableStyle, property: string, value: string): v
     applyTypedValue(target, mapped, value);
     return;
   }
+  if (mapped === "scrollbar-width") {
+    applyTypedScrollbarWidthValue(target, Number(value));
+    return;
+  }
   applyArbitraryUtility(target, `[${mapped}:${value}]`);
 }
 
@@ -570,6 +577,8 @@ function applyTypedValue(target: MutableStyle, property: string, value: unknown)
     applyTypedMinValue(target, mapped, value);
   } else if (mapped === "overflow" || mapped === "overflow-x" || mapped === "overflow-y") {
     applyTypedOverflowValue(target, mapped, value);
+  } else if (mapped === "scrollbar-width") {
+    applyTypedScrollbarWidthValue(target, value);
   } else if (mapped === "border-radius" || mapped === "opacity") {
     applyTypedNumericValue(target, mapped, value);
   } else if (mapped === "pointer-events") {
@@ -577,6 +586,12 @@ function applyTypedValue(target: MutableStyle, property: string, value: unknown)
   } else {
     throw new TypeError(`CSS property ${property} is not retained by StyleIR`);
   }
+}
+
+function applyTypedScrollbarWidthValue(target: MutableStyle, value: unknown): void {
+  if (!isBoundedInteger(value)) invalid("a bounded scrollbar width", valueText(value));
+  validateBound(value, "scrollbar width");
+  target.layout.scrollbarWidth = value;
 }
 
 function applyTypedLengthValue(
