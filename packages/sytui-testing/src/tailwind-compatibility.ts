@@ -60,6 +60,8 @@ export interface TailwindCompatibilityProbe {
   readonly kind: Exclude<TailwindCompatibilityProbeKind, "property">;
   readonly source: string;
   readonly label: string;
+  readonly namespace: string | null;
+  readonly property: string | null;
   readonly token: string;
   readonly classification: TailwindCompatibilityClassification;
   readonly route: TailwindCompatibilityRouteRecord;
@@ -99,6 +101,8 @@ export interface TailwindCompatibilityObservation {
   readonly id: string;
   readonly kind: Exclude<TailwindCompatibilityProbeKind, "property">;
   readonly profile: TailwindCompatibilityProfile;
+  readonly namespace: string | null;
+  readonly property: string | null;
   readonly token: string;
   readonly expected: TailwindCompatibilityRoute;
   readonly expectedDiagnosticCode: string;
@@ -108,9 +112,26 @@ export interface TailwindCompatibilityObservation {
   readonly passed: boolean;
 }
 
+export interface TailwindCompatibilityMismatchGroup {
+  readonly key: string;
+  readonly kind: Exclude<TailwindCompatibilityProbeKind, "property">;
+  readonly namespace: string | null;
+  readonly property: string | null;
+  readonly expected: TailwindCompatibilityRoute;
+  readonly profiles: readonly TailwindCompatibilityProfile[];
+  readonly expectedDiagnosticCode: string;
+  readonly observedCode: string;
+  readonly count: number;
+  readonly ids: readonly string[];
+  readonly samples: readonly string[];
+}
+
 export interface TailwindCompatibilityReport {
   readonly corpus: TailwindCompatibilityCorpus;
   readonly observations: readonly TailwindCompatibilityObservation[];
+  readonly mismatches: readonly TailwindCompatibilityObservation[];
+  readonly mismatchGroups: readonly TailwindCompatibilityMismatchGroup[];
+  readonly topRootCauses: readonly TailwindCompatibilityMismatchGroup[];
   readonly passed: number;
   readonly failed: number;
 }
@@ -200,9 +221,19 @@ export function runTailwindCompatibilityCorpus(
     (probe) => [observeProbe(probe, "cell"), observeProbe(probe, "rich")],
   );
   const passed = observations.filter((observation) => observation.passed).length;
+  const mismatches = observations.filter((observation) => !observation.passed);
+  const mismatchGroups = groupMismatches(mismatches);
+  const topRootCauses = Object.freeze(
+    [...mismatchGroups].toSorted(
+      (left, right) => right.count - left.count || left.key.localeCompare(right.key),
+    ),
+  );
   return Object.freeze({
     corpus,
     observations: Object.freeze(observations),
+    mismatches: Object.freeze(mismatches),
+    mismatchGroups,
+    topRootCauses,
     passed,
     failed: observations.length - passed,
   });
@@ -230,6 +261,8 @@ function createProbe(
     kind,
     source: record.source ?? kind,
     label,
+    namespace: record.namespace ?? (kind === "variant" ? (record.name ?? null) : null),
+    property: record.property ?? null,
     token,
     classification: record.classification,
     route: copyRoute(record.route),
@@ -269,6 +302,8 @@ function observeProbe(
       id: probe.id,
       kind: probe.kind,
       profile,
+      namespace: probe.namespace,
+      property: probe.property,
       token: probe.token,
       expected,
       expectedDiagnosticCode: probe.diagnostic.code,
@@ -296,6 +331,8 @@ function observeProbe(
     id: probe.id,
     kind: probe.kind,
     profile,
+    namespace: probe.namespace,
+    property: probe.property,
     token: probe.token,
     expected,
     expectedDiagnosticCode: probe.diagnostic.code,
@@ -307,6 +344,73 @@ function observeProbe(
     fallbackEvidence,
     passed,
   });
+}
+
+function groupMismatches(
+  mismatches: readonly TailwindCompatibilityObservation[],
+): readonly TailwindCompatibilityMismatchGroup[] {
+  const groups = new Map<
+    string,
+    {
+      readonly kind: Exclude<TailwindCompatibilityProbeKind, "property">;
+      readonly namespace: string | null;
+      readonly property: string | null;
+      readonly expected: TailwindCompatibilityRoute;
+      readonly expectedDiagnosticCode: string;
+      readonly observedCode: string;
+      readonly ids: string[];
+      readonly samples: string[];
+      readonly profiles: Set<TailwindCompatibilityProfile>;
+    }
+  >();
+  for (const mismatch of mismatches) {
+    const observedCode = mismatch.code ?? "SYTUI_COMPATIBILITY_UNEXPECTED_SUCCESS";
+    const key = [
+      mismatch.kind,
+      mismatch.namespace ?? "<none>",
+      mismatch.property ?? "<none>",
+      mismatch.expected,
+      mismatch.expectedDiagnosticCode,
+      observedCode,
+    ].join("|");
+    const group = groups.get(key);
+    if (group === undefined) {
+      groups.set(key, {
+        kind: mismatch.kind,
+        namespace: mismatch.namespace,
+        property: mismatch.property,
+        expected: mismatch.expected,
+        expectedDiagnosticCode: mismatch.expectedDiagnosticCode,
+        observedCode,
+        ids: [mismatch.id],
+        samples: [mismatch.token],
+        profiles: new Set([mismatch.profile]),
+      });
+    } else {
+      group.ids.push(mismatch.id);
+      if (group.samples.length < 3) group.samples.push(mismatch.token);
+      group.profiles.add(mismatch.profile);
+    }
+  }
+  return Object.freeze(
+    [...groups.entries()]
+      .map(([key, group]) =>
+        Object.freeze({
+          key,
+          kind: group.kind,
+          namespace: group.namespace,
+          property: group.property,
+          expected: group.expected,
+          profiles: Object.freeze([...group.profiles].toSorted()),
+          expectedDiagnosticCode: group.expectedDiagnosticCode,
+          observedCode: group.observedCode,
+          count: group.ids.length,
+          ids: Object.freeze([...new Set(group.ids)].toSorted()),
+          samples: Object.freeze([...new Set(group.samples)].toSorted()),
+        }),
+      )
+      .toSorted((left, right) => left.key.localeCompare(right.key)),
+  );
 }
 
 function styleInputFor(profile: TailwindCompatibilityProfile, token: string): StyleCompileInput {

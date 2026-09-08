@@ -48,6 +48,16 @@ describe("Tailwind compatibility corpus", () => {
       report.corpus.variants.length;
     expect(report.observations).toHaveLength(executableCount * 2);
     expect(report.passed + report.failed).toBe(report.observations.length);
+    expect(report.mismatches).toHaveLength(report.failed);
+    expect(report.mismatchGroups.reduce((total, group) => total + group.count, 0)).toBe(
+      report.failed,
+    );
+    expect(report.mismatchGroups.map((group) => group.key)).toEqual(
+      report.mismatchGroups
+        .map((group) => group.key)
+        .toSorted((left, right) => left.localeCompare(right)),
+    );
+    expect(isTopRootCauseOrder(report.topRootCauses)).toBe(true);
 
     const probes = new Map(
       [...report.corpus.entries, ...report.corpus.namespaces, ...report.corpus.variants].map(
@@ -140,4 +150,17 @@ function diagnosticCodes(
   probes: ReadonlyMap<string, { readonly diagnostic: { readonly code: string } }>,
 ): readonly (string | null)[] {
   return observations.map((observation) => probes.get(observation.id)?.diagnostic.code ?? null);
+}
+
+function isTopRootCauseOrder(
+  groups: readonly { readonly count: number; readonly key: string }[],
+): boolean {
+  return groups.every((group, index) => {
+    const next = groups[index + 1];
+    return (
+      next === undefined ||
+      group.count > next.count ||
+      (group.count === next.count && group.key.localeCompare(next.key) <= 0)
+    );
+  });
 }

@@ -375,6 +375,7 @@ export type {
   TailwindCompatibilityDiagnosticRecord,
   TailwindCompatibilityManifest,
   TailwindCompatibilityMappedRecord,
+  TailwindCompatibilityMismatchGroup,
   TailwindCompatibilityObservation,
   TailwindCompatibilityProbe,
   TailwindCompatibilityProbeKind,
