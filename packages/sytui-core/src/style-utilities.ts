@@ -29,6 +29,8 @@ import {
   styleVariantContext,
   type StyleVariantContext,
 } from "./style-variants.ts";
+import { stateValueKey } from "./style-variant-primitives.ts";
+import { STATE_VARIANTS } from "./style-variant-tables.ts";
 import {
   StyleInputError,
   cloneLength,
@@ -87,6 +89,9 @@ import { MAX_ALIAS_DEPTH } from "./style-utility-values.ts";
 const MAX_UTILITY_COUNT = 256;
 const MAX_UTILITY_LENGTH = 128;
 const MAX_UTILITY_SOURCE_LENGTH = MAX_UTILITY_COUNT * MAX_UTILITY_LENGTH;
+const RECIPE_STATE_KEYS = new Set(
+  Array.from(STATE_VARIANTS, (variantName) => stateValueKey(variantName)),
+);
 
 interface UtilityFamily {
   readonly apply: (target: MutableStyle, utility: string, theme: ResolvedTheme) => boolean;
@@ -458,9 +463,30 @@ function predicateMatches(
   capabilities: StyleCapabilities,
   conditions: ReadonlySet<string>,
 ): boolean {
-  for (const key of ["focus", "focusWithin", "hover", "selected", "active", "disabled"] as const) {
-    const expected = predicate.state?.[key];
-    if (expected !== undefined && state[key] !== expected) return false;
+  for (const [key, expected] of Object.entries(predicate.state ?? {})) {
+    const canonicalKey = stateValueKey(key);
+    if (!RECIPE_STATE_KEYS.has(canonicalKey)) {
+      throw new StyleInputError(
+        "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "a scalar StyleState recipe predicate",
+        key,
+        "replace relationship, ARIA, or data-shaped predicates with a supported scalar state",
+      );
+    }
+    if (expected !== undefined && typeof expected !== "boolean") {
+      throw new StyleInputError(
+        "SYTUI_BOUNDARY_MALFORMED_VALUE",
+        "a boolean scalar StyleState recipe predicate",
+        key,
+        "replace the predicate value with true or false and retry",
+      );
+    }
+    if (expected !== undefined) {
+      const actual = Object.hasOwn(state, key)
+        ? Reflect.get(state, key)
+        : state[canonicalKey as keyof StyleState];
+      if (actual !== expected) return false;
+    }
   }
   for (const key of ["colorDepth", "mouse", "reducedMotion"] as const) {
     const expected = predicate.capabilities?.[key];

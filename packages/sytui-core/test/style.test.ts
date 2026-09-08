@@ -12,6 +12,7 @@ import {
   toDeclaredStyle,
   type AuthorStyle,
   type StyleCompilation,
+  type StyleState,
   type StyleTheme,
   type StyleUtility,
 } from "../src/style.ts";
@@ -822,6 +823,110 @@ describe("SyTUI StyleIR and utility compiler", () => {
 
     expect(result).toMatchObject({ ok: true });
     expect(requireCompilation(result).appliedVariants).toEqual([]);
+  });
+
+  it("evaluates every scalar state predicate for recipes and compound recipes", () => {
+    const scalarStateKeys = [
+      "focus",
+      "focusWithin",
+      "hover",
+      "selected",
+      "active",
+      "disabled",
+      "focusVisible",
+      "visited",
+      "target",
+      "first",
+      "last",
+      "only",
+      "odd",
+      "even",
+      "firstOfType",
+      "lastOfType",
+      "onlyOfType",
+      "empty",
+      "enabled",
+      "checked",
+      "indeterminate",
+      "default",
+      "required",
+      "valid",
+      "invalid",
+      "inRange",
+      "outOfRange",
+      "placeholderShown",
+      "autofill",
+      "readOnly",
+      "open",
+      "optional",
+      "userValid",
+      "userInvalid",
+      "inert",
+    ] as const;
+
+    for (const stateKey of scalarStateKeys) {
+      const theme: StyleTheme = {
+        ...DEFAULT_THEME,
+        id: `recipe-${stateKey}`,
+        recipes: {
+          card: {
+            base: { paint: { background: "surface" } },
+            variants: [
+              {
+                name: "scalar",
+                when: { state: { [stateKey]: true } },
+                style: { paint: { background: "accent" } },
+              },
+            ],
+            compoundVariants: [
+              {
+                name: "scalar-compound",
+                when: { state: { [stateKey]: true } },
+                style: { paint: { border: "accent" } },
+              },
+            ],
+          },
+        },
+      };
+
+      const active = requireCompilation(
+        compileStyle({
+          theme,
+          recipe: "card",
+          state: { [stateKey]: true } as Partial<StyleState>,
+        }),
+      );
+      expect(active.appliedVariants, stateKey).toEqual(["scalar", "scalar-compound"]);
+      expect(active.ir.paint).toMatchObject({ background: "dark-accent", border: "dark-accent" });
+
+      const inactive = requireCompilation(
+        compileStyle({
+          theme,
+          recipe: "card",
+          state: { [stateKey]: false } as Partial<StyleState>,
+        }),
+      );
+      expect(inactive.appliedVariants, stateKey).toEqual([]);
+      expect(inactive.ir.paint).toMatchObject({ background: "surface", border: null });
+    }
+  });
+
+  it("rejects relationship-shaped recipe state predicates instead of ignoring them", () => {
+    const result = compileStyle({
+      themeRecipe: {
+        variants: [
+          {
+            when: { state: { group: { state: { hover: true } } } },
+            style: { paint: { background: "accent" } },
+          },
+        ],
+      },
+    });
+
+    expect(result).toMatchObject({
+      ok: false,
+      error: { code: "SYTUI_STYLE_UNSUPPORTED_PROPERTY" },
+    });
   });
 
   it("evaluates state predicates before unavailable capability fallbacks", () => {
