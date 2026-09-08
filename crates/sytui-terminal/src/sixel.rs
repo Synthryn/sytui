@@ -802,7 +802,12 @@ fn encode_region(region: SixelImageRegion<'_>) -> Result<Vec<u8>, SixelError> {
     output.push_byte(b';')?;
     output.push_decimal(u64::from(region.placement.column))?;
     output.push_byte(b'H')?;
-    output.push(b"\x1bPq\"1;1;")?;
+    if image.has_transparent_pixels {
+        output.push(b"\x1bP0;1q")?;
+    } else {
+        output.push(b"\x1bPq")?;
+    }
+    output.push(b"\"1;1;")?;
     output.push_decimal(u64::from(region.width))?;
     output.push_byte(b';')?;
     output.push_decimal(u64::from(region.height))?;
@@ -897,6 +902,7 @@ struct QuantizedImage {
     height: usize,
     pixels: Vec<u8>,
     bands: Vec<[u64; 4]>,
+    has_transparent_pixels: bool,
 }
 
 impl QuantizedImage {
@@ -918,6 +924,7 @@ impl QuantizedImage {
         }
 
         let mut visible = false;
+        let mut has_transparent_pixels = false;
         for (pixel_number, pixel) in region.rgba.chunks_exact(4).enumerate() {
             let index = match quantize_pixel(pixel[0], pixel[1], pixel[2], pixel[3])? {
                 Some(index) => {
@@ -929,12 +936,15 @@ impl QuantizedImage {
                 }
                 None => TRANSPARENT_INDEX,
             };
+            if index == TRANSPARENT_INDEX {
+                has_transparent_pixels = true;
+            }
             pixels.push(index);
         }
         if !visible {
             return Err(SixelError::NoVisiblePixels);
         }
-        Ok(Self { width, height, pixels, bands })
+        Ok(Self { width, height, pixels, bands, has_transparent_pixels })
     }
 }
 
@@ -1232,6 +1242,7 @@ mod tests {
         let bytes = encoder.encode_for_session(&capability(7), 7, image);
         assert!(bytes.is_ok());
         let bytes = bytes.unwrap_or_default();
+        assert!(bytes.starts_with(b"\x1b[1;1H\x1bP0;1q\"1;1;2;1"));
         assert!(!bytes.windows(3).any(|window| window == b"180"));
         assert!(bytes.windows(3).any(|window| window == b"#30"));
 
