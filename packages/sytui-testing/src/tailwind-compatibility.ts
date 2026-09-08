@@ -684,7 +684,7 @@ function groupFailures(
 }
 
 function followUpFor(observation: TailwindCompatibilityObservation): string {
-  const scope = observation.property ?? observation.namespace ?? observation.kind;
+  const scope = observation.namespace ?? observation.property ?? observation.kind;
   return `tailwind-compatibility/${observation.failureKind ?? "product-mismatch"}/${scope}/${observation.code ?? "unexpected-success"}`;
 }
 
