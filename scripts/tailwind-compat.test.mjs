@@ -17,7 +17,7 @@ test("the committed inventory passes the offline coverage gate", () => {
   const result = validate(manifest);
   assert.equal(result.entries, 1567);
   assert.equal(result.listings, 1583);
-  assert.equal(result.namespaces, 606);
+  assert.equal(result.namespaces, 562);
   assert.equal(result.variants, 137);
   assert.equal(manifest.coverage.listedCoverage, 1);
   assert.ok(manifest.entries.some(({ label }) => label === ".divide-doubble"));
@@ -45,6 +45,8 @@ test("the pinned v4.3 source-derived surface includes current additions", () => 
     "me",
     "mbs",
     "mbe",
+    "w",
+    "h",
     "p",
     "px",
     "py",
@@ -60,6 +62,8 @@ test("the pinned v4.3 source-derived surface includes current additions", () => 
   ]) {
     assert.ok(namespaces.has(namespace), `missing v4.3 namespace ${namespace}`);
   }
+  for (const namespace of ["width", "height", "user-select"])
+    assert.ok(!namespaces.has(namespace), `false namespace ${namespace}`);
   const variants = new Set(manifest.variants.map(({ name }) => name));
   for (const variant of ["@container-size", "@sm", "@max-md", "@min-[475px]"])
     assert.ok(variants.has(variant), `missing v4.3 variant ${variant}`);

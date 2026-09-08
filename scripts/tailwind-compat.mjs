@@ -161,7 +161,7 @@ function parseUtilityPages(html) {
   return pages;
 }
 
-function findMatchingBrace(source, open) {
+function findMatchingDelimiter(source, open, opening, closing) {
   let depth = 0;
   let quote = null;
   for (let index = open; index < source.length; index += 1) {
@@ -175,22 +175,64 @@ function findMatchingBrace(source, open) {
       quote = character;
       continue;
     }
-    if (character === "{") depth += 1;
-    else if (character === "}" && --depth === 0) return index;
+    if (character === opening) depth += 1;
+    else if (character === closing && --depth === 0) return index;
   }
   return source.length;
 }
 
+function findMatchingBrace(source, open) {
+  return findMatchingDelimiter(source, open, "{", "}");
+}
+
+function topLevelItems(source) {
+  const items = [];
+  let start = 0;
+  let depth = 0;
+  let quote = null;
+  for (let index = 0; index < source.length; index += 1) {
+    const character = source[index];
+    if (quote) {
+      if (character === "\\") index += 1;
+      else if (character === quote) quote = null;
+      continue;
+    }
+    if (character === "'" || character === '"' || character === "`") {
+      quote = character;
+      continue;
+    }
+    if (character === "[" || character === "(" || character === "{") depth += 1;
+    else if (character === "]" || character === ")" || character === "}") depth -= 1;
+    else if (character === "," && depth === 0) {
+      items.push(source.slice(start, index));
+      start = index + 1;
+    }
+  }
+  items.push(source.slice(start));
+  return items;
+}
+
 function loopPairNames(source) {
   const names = [];
-  const loop = /for\s*\(\s*let\s+\[[^\]]+\]\s+of\s+\[([\s\S]*?)\]\s+as const\)\s*\{/gu;
+  const loop = /for\s*\(\s*let\s+\[/gu;
   for (const match of source.matchAll(loop)) {
-    const bodyStart = match.index + match[0].length - 1;
+    const bindingStart = match.index + match[0].length - 1;
+    const bindingEnd = findMatchingDelimiter(source, bindingStart, "[", "]");
+    const header = source.slice(bindingEnd + 1).match(/^\s+of\s+\[/u);
+    if (!header) continue;
+    const initializerOpen = bindingEnd + header[0].length;
+    const initializerStart = initializerOpen + 1;
+    const initializerEnd = findMatchingDelimiter(source, initializerOpen, "[", "]");
+    const trailer = source.slice(initializerEnd + 1).match(/^\s*(?:as\s+[^)]*)?\)\s*\{/u);
+    if (!trailer) continue;
+    const bodyStart = initializerEnd + 1 + trailer[0].length - 1;
     const body = source.slice(bodyStart, findMatchingBrace(source, bodyStart));
     if (!body.includes("spacingUtility(")) continue;
-    for (const pair of match[1].matchAll(/\[\s*['"]([^'"]+)['"]/gu)) {
-      const name = pair[1];
-      if (!name.startsWith("--") && !name.includes(" ") && !name.includes(":")) names.push(name);
+    for (const item of topLevelItems(source.slice(initializerStart, initializerEnd))) {
+      const pair = item.match(/^\s*\[\s*['"]([^'"]+)['"]/u);
+      const name = pair?.[1];
+      if (name && !name.startsWith("--") && !name.includes(" ") && !name.includes(":"))
+        names.push(name);
     }
   }
   return names;

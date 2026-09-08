@@ -73,7 +73,7 @@
     "duplicateListings": 16,
     "categories": 41,
     "utilityPages": 184,
-    "utilityNamespaces": 606,
+    "utilityNamespaces": 562,
     "variants": 137,
     "missing": 0,
     "uncategorized": 0,
@@ -29204,21 +29204,6 @@
       "source": "tailwindcss.utilities"
     },
     {
-      "namespace": "-webkit-user-select",
-      "kind": "spacing",
-      "source": "tailwindcss.utilities"
-    },
-    {
-      "namespace": "0",
-      "kind": "spacing",
-      "source": "tailwindcss.utilities"
-    },
-    {
-      "namespace": "50",
-      "kind": "spacing",
-      "source": "tailwindcss.utilities"
-    },
-    {
       "namespace": "absolute",
       "kind": "static",
       "source": "tailwindcss.utilities"
@@ -29274,11 +29259,6 @@
       "source": "tailwindcss.utilities"
     },
     {
-      "namespace": "angle",
-      "kind": "spacing",
-      "source": "tailwindcss.utilities"
-    },
-    {
       "namespace": "animate",
       "kind": "functional",
       "source": "tailwindcss.utilities"
@@ -29301,11 +29281,6 @@
     {
       "namespace": "aspect",
       "kind": "functional",
-      "source": "tailwindcss.utilities"
-    },
-    {
-      "namespace": "auto",
-      "kind": "spacing",
       "source": "tailwindcss.utilities"
     },
     {
@@ -29366,11 +29341,6 @@
     {
       "namespace": "backface-hidden",
       "kind": "static",
-      "source": "tailwindcss.utilities"
-    },
-    {
-      "namespace": "backface-visibility",
-      "kind": "spacing",
       "source": "tailwindcss.utilities"
     },
     {
@@ -29554,11 +29524,6 @@
       "source": "tailwindcss.utilities"
     },
     {
-      "namespace": "block-size",
-      "kind": "spacing",
-      "source": "tailwindcss.utilities"
-    },
-    {
       "namespace": "blur",
       "kind": "functional",
       "source": "tailwindcss.utilities"
@@ -29671,11 +29636,6 @@
     {
       "namespace": "caption-bottom",
       "kind": "static",
-      "source": "tailwindcss.utilities"
-    },
-    {
-      "namespace": "caption-side",
-      "kind": "spacing",
       "source": "tailwindcss.utilities"
     },
     {
@@ -29949,16 +29909,6 @@
       "source": "tailwindcss.utilities"
     },
     {
-      "namespace": "dvh",
-      "kind": "spacing",
-      "source": "tailwindcss.utilities"
-    },
-    {
-      "namespace": "dvw",
-      "kind": "spacing",
-      "source": "tailwindcss.utilities"
-    },
-    {
       "namespace": "ease",
       "kind": "functional",
       "source": "tailwindcss.utilities"
@@ -29979,11 +29929,6 @@
       "source": "tailwindcss.utilities"
     },
     {
-      "namespace": "fit",
-      "kind": "spacing",
-      "source": "tailwindcss.utilities"
-    },
-    {
       "namespace": "fixed",
       "kind": "static",
       "source": "tailwindcss.utilities"
@@ -29996,11 +29941,6 @@
     {
       "namespace": "flex-auto",
       "kind": "static",
-      "source": "tailwindcss.utilities"
-    },
-    {
-      "namespace": "flex-basis",
-      "kind": "spacing",
       "source": "tailwindcss.utilities"
     },
     {
@@ -30144,11 +30084,6 @@
       "source": "tailwindcss.utilities"
     },
     {
-      "namespace": "full",
-      "kind": "spacing",
-      "source": "tailwindcss.utilities"
-    },
-    {
       "namespace": "gap",
       "kind": "spacing",
       "source": "tailwindcss.utilities"
@@ -30219,11 +30154,6 @@
       "source": "tailwindcss.utilities"
     },
     {
-      "namespace": "height",
-      "kind": "spacing",
-      "source": "tailwindcss.utilities"
-    },
-    {
       "namespace": "hidden",
       "kind": "static",
       "source": "tailwindcss.utilities"
@@ -30271,11 +30201,6 @@
     {
       "namespace": "inline-grid",
       "kind": "static",
-      "source": "tailwindcss.utilities"
-    },
-    {
-      "namespace": "inline-size",
-      "kind": "spacing",
       "source": "tailwindcss.utilities"
     },
     {
@@ -30566,16 +30491,6 @@
     {
       "namespace": "lowercase",
       "kind": "static",
-      "source": "tailwindcss.utilities"
-    },
-    {
-      "namespace": "lvh",
-      "kind": "spacing",
-      "source": "tailwindcss.utilities"
-    },
-    {
-      "namespace": "lvw",
-      "kind": "spacing",
       "source": "tailwindcss.utilities"
     },
     {
@@ -30894,17 +30809,7 @@
       "source": "tailwindcss.utilities"
     },
     {
-      "namespace": "max",
-      "kind": "spacing",
-      "source": "tailwindcss.utilities"
-    },
-    {
       "namespace": "max-block",
-      "kind": "spacing",
-      "source": "tailwindcss.utilities"
-    },
-    {
-      "namespace": "max-block-size",
       "kind": "spacing",
       "source": "tailwindcss.utilities"
     },
@@ -30914,27 +30819,12 @@
       "source": "tailwindcss.utilities"
     },
     {
-      "namespace": "max-height",
-      "kind": "spacing",
-      "source": "tailwindcss.utilities"
-    },
-    {
       "namespace": "max-inline",
       "kind": "spacing",
       "source": "tailwindcss.utilities"
     },
     {
-      "namespace": "max-inline-size",
-      "kind": "spacing",
-      "source": "tailwindcss.utilities"
-    },
-    {
       "namespace": "max-w",
-      "kind": "spacing",
-      "source": "tailwindcss.utilities"
-    },
-    {
-      "namespace": "max-width",
       "kind": "spacing",
       "source": "tailwindcss.utilities"
     },
@@ -30959,17 +30849,7 @@
       "source": "tailwindcss.utilities"
     },
     {
-      "namespace": "min",
-      "kind": "spacing",
-      "source": "tailwindcss.utilities"
-    },
-    {
       "namespace": "min-block",
-      "kind": "spacing",
-      "source": "tailwindcss.utilities"
-    },
-    {
-      "namespace": "min-block-size",
       "kind": "spacing",
       "source": "tailwindcss.utilities"
     },
@@ -30979,27 +30859,12 @@
       "source": "tailwindcss.utilities"
     },
     {
-      "namespace": "min-height",
-      "kind": "spacing",
-      "source": "tailwindcss.utilities"
-    },
-    {
       "namespace": "min-inline",
       "kind": "spacing",
       "source": "tailwindcss.utilities"
     },
     {
-      "namespace": "min-inline-size",
-      "kind": "spacing",
-      "source": "tailwindcss.utilities"
-    },
-    {
       "namespace": "min-w",
-      "kind": "spacing",
-      "source": "tailwindcss.utilities"
-    },
-    {
-      "namespace": "min-width",
       "kind": "spacing",
       "source": "tailwindcss.utilities"
     },
@@ -31046,11 +30911,6 @@
     {
       "namespace": "no-underline",
       "kind": "static",
-      "source": "tailwindcss.utilities"
-    },
-    {
-      "namespace": "none",
-      "kind": "spacing",
       "source": "tailwindcss.utilities"
     },
     {
@@ -31404,11 +31264,6 @@
       "source": "tailwindcss.utilities"
     },
     {
-      "namespace": "rotate",
-      "kind": "spacing",
-      "source": "tailwindcss.utilities"
-    },
-    {
       "namespace": "rotate-none",
       "kind": "static",
       "source": "tailwindcss.utilities"
@@ -31436,11 +31291,6 @@
     {
       "namespace": "saturate",
       "kind": "functional",
-      "source": "tailwindcss.utilities"
-    },
-    {
-      "namespace": "scale",
-      "kind": "spacing",
       "source": "tailwindcss.utilities"
     },
     {
@@ -31601,21 +31451,6 @@
     {
       "namespace": "scroll-smooth",
       "kind": "static",
-      "source": "tailwindcss.utilities"
-    },
-    {
-      "namespace": "scroll-snap-align",
-      "kind": "spacing",
-      "source": "tailwindcss.utilities"
-    },
-    {
-      "namespace": "scroll-snap-stop",
-      "kind": "spacing",
-      "source": "tailwindcss.utilities"
-    },
-    {
-      "namespace": "scroll-snap-type",
-      "kind": "spacing",
       "source": "tailwindcss.utilities"
     },
     {
@@ -31829,16 +31664,6 @@
       "source": "tailwindcss.utilities"
     },
     {
-      "namespace": "svh",
-      "kind": "spacing",
-      "source": "tailwindcss.utilities"
-    },
-    {
-      "namespace": "svw",
-      "kind": "spacing",
-      "source": "tailwindcss.utilities"
-    },
-    {
       "namespace": "tab",
       "kind": "functional",
       "source": "tailwindcss.utilities"
@@ -31886,11 +31711,6 @@
     {
       "namespace": "table-header-group",
       "kind": "static",
-      "source": "tailwindcss.utilities"
-    },
-    {
-      "namespace": "table-layout",
-      "kind": "spacing",
       "source": "tailwindcss.utilities"
     },
     {
@@ -31979,11 +31799,6 @@
       "source": "tailwindcss.utilities"
     },
     {
-      "namespace": "touch-action",
-      "kind": "spacing",
-      "source": "tailwindcss.utilities"
-    },
-    {
       "namespace": "touch-pinch-zoom",
       "kind": "static",
       "source": "tailwindcss.utilities"
@@ -31994,11 +31809,6 @@
       "source": "tailwindcss.utilities"
     },
     {
-      "namespace": "transform",
-      "kind": "spacing",
-      "source": "tailwindcss.utilities"
-    },
-    {
       "namespace": "transform-3d",
       "kind": "static",
       "source": "tailwindcss.utilities"
@@ -32006,11 +31816,6 @@
     {
       "namespace": "transform-border",
       "kind": "static",
-      "source": "tailwindcss.utilities"
-    },
-    {
-      "namespace": "transform-box",
-      "kind": "spacing",
       "source": "tailwindcss.utilities"
     },
     {
@@ -32046,11 +31851,6 @@
     {
       "namespace": "transform-stroke",
       "kind": "static",
-      "source": "tailwindcss.utilities"
-    },
-    {
-      "namespace": "transform-style",
-      "kind": "spacing",
       "source": "tailwindcss.utilities"
     },
     {
@@ -32114,11 +31914,6 @@
       "source": "tailwindcss.utilities"
     },
     {
-      "namespace": "user-select",
-      "kind": "spacing",
-      "source": "tailwindcss.utilities"
-    },
-    {
       "namespace": "via-none",
       "kind": "static",
       "source": "tailwindcss.utilities"
@@ -32164,11 +31959,6 @@
       "source": "tailwindcss.utilities"
     },
     {
-      "namespace": "width",
-      "kind": "spacing",
-      "source": "tailwindcss.utilities"
-    },
-    {
       "namespace": "will-change",
       "kind": "functional",
       "source": "tailwindcss.utilities"
@@ -32206,16 +31996,6 @@
     {
       "namespace": "wrap-normal",
       "kind": "static",
-      "source": "tailwindcss.utilities"
-    },
-    {
-      "namespace": "x",
-      "kind": "spacing",
-      "source": "tailwindcss.utilities"
-    },
-    {
-      "namespace": "y",
-      "kind": "spacing",
       "source": "tailwindcss.utilities"
     },
     {
