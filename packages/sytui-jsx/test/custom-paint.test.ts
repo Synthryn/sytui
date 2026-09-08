@@ -47,6 +47,12 @@ function rootWith(child: UIElement): UIElement {
   return View({ children: child });
 }
 
+function requiredCustomPaintReference(element: UIElement) {
+  const reference = customPaintReferenceFor(element);
+  if (reference === null) throw new Error("custom paint reference missing");
+  return reference;
+}
+
 function requiredProjection(element: UIElement) {
   const result = lowerSemanticTreeWithMetadata(element, {
     baseRevision: null,
@@ -180,6 +186,55 @@ describe("JSX CustomPaint projection", () => {
     expect(requiredPaintOperation(second.batch.operations).value?.damage).toEqual(
       secondNode.damage,
     );
+  });
+
+  it("pairs an element reference with its pinned generation for release", () => {
+    const reconciler = new HostIdentityReconciler();
+    const firstElement = jsx(CustomPaint, { node: node({ id: "charts.paired" }) }, "paint");
+    reconciler.reconcile(rootWith(firstElement));
+    const firstReference = requiredCustomPaintReference(firstElement);
+
+    const secondNode = node({
+      id: "charts.paired",
+      clip: { x: 0, y: 0, width: 2, height: 2 },
+      damage: { x: 0, y: 0, width: 2, height: 2 },
+    });
+    const second = reconciler.reconcile(rootWith(jsx(CustomPaint, { node: secondNode }, "paint")));
+
+    expect(releaseCustomPaintReference(firstReference)).toBe(true);
+    expect(customPaintValueForReference({ id: "charts.paired", revision: "0.1" })).not.toBeNull();
+    expect(requiredPaintOperation(second.batch.operations).value?.damage).toEqual(
+      secondNode.damage,
+    );
+  });
+
+  it("does not let references from older generations retire the latest snapshot", () => {
+    const reconciler = new HostIdentityReconciler();
+    const firstElement = jsx(CustomPaint, { node: node({ id: "charts.generations" }) }, "paint");
+    reconciler.reconcile(rootWith(firstElement));
+    const firstReference = requiredCustomPaintReference(firstElement);
+
+    const secondNode = node({
+      id: "charts.generations",
+      clip: { x: 0, y: 0, width: 2, height: 2 },
+      damage: { x: 0, y: 0, width: 2, height: 2 },
+    });
+    const secondElement = jsx(CustomPaint, { node: secondNode }, "paint");
+    reconciler.reconcile(rootWith(secondElement));
+    const secondReference = requiredCustomPaintReference(secondElement);
+
+    const thirdNode = node({
+      id: "charts.generations",
+      clip: { x: 0, y: 0, width: 3, height: 2 },
+      damage: { x: 0, y: 0, width: 3, height: 2 },
+    });
+    reconciler.reconcile(rootWith(jsx(CustomPaint, { node: thirdNode }, "paint")));
+
+    expect(releaseCustomPaintReference(firstReference)).toBe(true);
+    expect(releaseCustomPaintReference(secondReference)).toBe(true);
+    expect(
+      customPaintValueForReference({ id: "charts.generations", revision: "0.1" }),
+    ).toMatchObject({ damage: thirdNode.damage });
   });
 
   it("updates every owner from the same stable custom-paint identity", () => {

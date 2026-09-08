@@ -112,6 +112,8 @@ export function customPaintReferenceFor(
   }
   referenceKey(source);
   const reference = Object.freeze({ id: source.id, revision: source.revision });
+  const retained = nodeValues.get(element);
+  if (retained !== undefined && !retained.released) referenceEntries.set(reference, retained);
   return reference;
 }
 
@@ -186,7 +188,7 @@ export function releaseCustomPaintReference(reference: object): boolean {
   const key = referenceKey(reference);
   const exact = referenceEntries.get(reference);
   const entry = exact;
-  if (entry === undefined) return false;
+  if (entry === undefined || entry.released) return false;
   entry.released = true;
   if (referenceValues.get(key) === entry) referenceValues.delete(key);
   if (exact !== undefined) referenceEntries.delete(reference);
