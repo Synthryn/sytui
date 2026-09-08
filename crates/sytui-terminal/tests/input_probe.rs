@@ -6,8 +6,8 @@
 
 use sytui_terminal::testing::FakeTerminalPeer;
 use sytui_terminal::{
-    InputEvent, InputParser, InputProbe, InputProbeKind, MouseEncoding, ProbeDispatcher,
-    ProbeEventSink, ProbeLimits, TerminalInputEvent, TerminalIo,
+    InputEvent, InputModePriorState, InputParser, InputProbe, InputProbeKind, MouseEncoding,
+    ProbeDispatcher, ProbeEventSink, ProbeLimits, TerminalInputEvent, TerminalIo,
 };
 
 #[derive(Default)]
@@ -69,7 +69,13 @@ fn acknowledge(
 fn fake_terminal_replay_observes_selected_modes_and_writes_resets() {
     let limits = ProbeLimits { max_outstanding_probes: 5, ..ProbeLimits::DEFAULT };
     let mut dispatcher = ProbeDispatcher::new(limits).expect("dispatcher");
-    let mut probe = InputProbe::new(InputProbeKind::ALL, limits).expect("input probe");
+    let mut probe = InputProbe::new(InputProbeKind::ALL, limits)
+        .expect("input probe")
+        .with_prior_state(InputProbeKind::Focus, InputModePriorState::Disabled)
+        .with_prior_state(InputProbeKind::BracketedPaste, InputModePriorState::Disabled)
+        .with_prior_state(InputProbeKind::MouseCell, InputModePriorState::Disabled)
+        .with_prior_state(InputProbeKind::MouseMotion, InputModePriorState::Disabled)
+        .with_prior_state(InputProbeKind::MousePixel, InputModePriorState::Disabled);
     let starts = probe.start(&mut dispatcher, 0).expect("starts");
     assert_eq!(starts.len(), 3);
 
@@ -113,7 +119,9 @@ fn fake_terminal_replay_observes_selected_modes_and_writes_resets() {
 fn owned_probe_events_do_not_reach_foreign_sink() {
     let limits = ProbeLimits::DEFAULT;
     let mut dispatcher = ProbeDispatcher::default();
-    let mut probe = InputProbe::new([InputProbeKind::Focus], limits).expect("probe");
+    let mut probe = InputProbe::new([InputProbeKind::Focus], limits)
+        .expect("probe")
+        .with_prior_state(InputProbeKind::Focus, InputModePriorState::Disabled);
     let mut foreign = ForeignSink::default();
     let submission = probe.submissions().expect("submission").remove(0);
     let mut sinks: [&mut dyn ProbeEventSink; 2] = [&mut probe, &mut foreign];
@@ -138,7 +146,9 @@ fn owned_probe_events_do_not_reach_foreign_sink() {
 #[test]
 fn duplicate_probe_claims_are_rejected_without_admitting_a_foreign_owner() {
     let mut dispatcher = ProbeDispatcher::default();
-    let mut probe = InputProbe::new([InputProbeKind::Focus], ProbeLimits::DEFAULT).expect("probe");
+    let mut probe = InputProbe::new([InputProbeKind::Focus], ProbeLimits::DEFAULT)
+        .expect("probe")
+        .with_prior_state(InputProbeKind::Focus, InputModePriorState::Disabled);
     let mut foreign = ClaimingSink;
     let submission = probe.submissions().expect("submission").remove(0);
     let result = dispatcher.start(submission, 0, &mut [&mut probe, &mut foreign]);
@@ -151,7 +161,9 @@ fn duplicate_probe_claims_are_rejected_without_admitting_a_foreign_owner() {
 fn foreign_record_pressure_does_not_complete_owned_probe() {
     let limits = ProbeLimits::DEFAULT;
     let mut dispatcher = ProbeDispatcher::default();
-    let mut probe = InputProbe::new([InputProbeKind::Focus], limits).expect("probe");
+    let mut probe = InputProbe::new([InputProbeKind::Focus], limits)
+        .expect("probe")
+        .with_prior_state(InputProbeKind::Focus, InputModePriorState::Disabled);
     let starts = probe.start(&mut dispatcher, 0).expect("start");
     acknowledge(&mut dispatcher, &mut probe, &starts);
     let foreign = TerminalInputEvent {
@@ -177,7 +189,9 @@ fn foreign_record_pressure_does_not_complete_owned_probe() {
 fn pixel_replay_requires_acknowledged_parser_unit() {
     let limits = ProbeLimits::DEFAULT;
     let mut dispatcher = ProbeDispatcher::default();
-    let mut probe = InputProbe::new([InputProbeKind::MousePixel], limits).expect("probe");
+    let mut probe = InputProbe::new([InputProbeKind::MousePixel], limits)
+        .expect("probe")
+        .with_prior_state(InputProbeKind::MousePixel, InputModePriorState::Disabled);
     let starts = probe.start(&mut dispatcher, 0).expect("start");
     acknowledge(&mut dispatcher, &mut probe, &starts);
 
