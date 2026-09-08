@@ -228,6 +228,58 @@ describe("sytui public facade", () => {
     session.dispose();
   });
 
+  it("runs a native session without enabling host job control by default", async () => {
+    const session = new FramedFakeNativeSession();
+    registerLoadedNativeSession(session);
+    const input = new TestInput();
+    const output = new TestOutput();
+    const processHooks = new TestProcessHooks();
+    const running = runApp(
+      appOptions(input, output, {
+        nativeSession: session,
+        interrupts: { process: processHooks },
+      }),
+    );
+
+    await waitForInput(input);
+    expect(processHooks.listenerCount("SIGTSTP")).toBe(0);
+    processHooks.emit("SIGTERM");
+
+    await expect(running).resolves.toMatchObject({ outcome: "terminated", signal: "SIGTERM" });
+    expect(session.commits.length).toBeGreaterThan(0);
+    expect(input.rawCalls).toEqual([]);
+    expect(output.bytes).toEqual([]);
+    expect(session.isDisposed()).toBe(false);
+    session.dispose();
+  });
+
+  it("rejects explicit native job control before assembling public effects", async () => {
+    const events: string[] = [];
+    const session = new FramedFakeNativeSession();
+    registerLoadedNativeSession(session);
+    const input = new TestInput();
+    const output = new TestOutput();
+    const processHooks = new TestProcessHooks();
+    const base = appOptions(input, output, {
+      nativeSession: session,
+      interrupts: { jobControl: true, process: processHooks },
+    });
+    const source = trackedSource(events);
+
+    await expect(runApp({ ...base, source })).rejects.toMatchObject({
+      code: "SYTUI_APP_INVALID_STATE",
+      message: "native terminal ownership does not provide suspend/resume restoration",
+    });
+    expect(events).toEqual([]);
+    expect(processHooks.listenerCount("SIGINT")).toBe(0);
+    expect(processHooks.listenerCount("SIGTSTP")).toBe(0);
+    expect(input.listenerCount("data")).toBe(0);
+    expect(input.rawCalls).toEqual([]);
+    expect(output.bytes).toEqual([]);
+    expect(session.isDisposed()).toBe(false);
+    session.dispose();
+  });
+
   it("rejects a headless native session before assembling host subscriptions", () => {
     const events: string[] = [];
     const source = trackedSource(events);

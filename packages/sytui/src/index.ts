@@ -55,7 +55,6 @@ import {
   type SytuiAppSourceOptions,
   type SytuiInteractionOptions,
   type SytuiInteractionReceipt,
-  type SytuiInterruptOptions,
   type SytuiProcessSignal,
   type SytuiRenderContext,
   type SytuiRenderOptions,
@@ -64,7 +63,7 @@ import {
   type SytuiStaticSource,
 } from "./facade-types.ts";
 import { projectedHoverOwner } from "./hover-state.ts";
-import { createJobControlSignalSource, defaultJobControlStop } from "./job-control-boundary.ts";
+import { resolveJobControlOptions, type JobControlOptions } from "./job-control-boundary.ts";
 import {
   applyMouseCaptureStyle,
   mergeStyleEnvironments,
@@ -415,8 +414,8 @@ function createSytuiAppInternal<State>(
       theme,
     } = options;
     const advanced = options.advanced;
-    const jobControlOptions = resolveJobControlOptions(
-      advanced?.interrupts,
+    const jobControlOptions = resolvePublicTerminalPolicy(
+      advanced,
       runOwnedJobControl,
       processBoundaryExplicit,
     );
@@ -523,6 +522,20 @@ function configuredResourceProfile(
   return normalizeTerminalResourceProfile(advanced?.resourceProfile ?? DEFAULT_RESOURCE_PROFILE);
 }
 
+function resolvePublicTerminalPolicy(
+  advanced: SytuiAdvancedAppOptions | undefined,
+  runOwnedJobControl: boolean,
+  processBoundaryExplicit: boolean | undefined,
+): JobControlOptions {
+  const terminalOwnership = publicNativeTerminalOwnership(advanced?.nativeSession);
+  return resolveJobControlOptions(
+    advanced?.interrupts,
+    runOwnedJobControl,
+    processBoundaryExplicit,
+    terminalOwnership,
+  );
+}
+
 type ConfiguredPublicNodeAssemblyRequest<State> = PublicNodeAssemblyRequest<State> & {
   readonly advanced: SytuiAdvancedAppOptions | undefined;
   readonly jobControlOptions: JobControlOptions;
@@ -540,7 +553,7 @@ function assembleConfiguredPublicNodeApp<State>(
     jobControlSource: jobControlOptions.source,
     jobControlStop: jobControlOptions.stop,
     resourceProfile: request.resourceProfile,
-    terminalOwnership: publicNativeTerminalOwnership(advanced?.nativeSession),
+    terminalOwnership: jobControlOptions.terminalOwnership,
   });
 }
 
@@ -783,42 +796,6 @@ function splitRenderOptions(render: SytuiRenderOptions | undefined): Readonly<{
   return Object.freeze({
     options,
     ...(styleEnvironment === undefined ? {} : { styleEnvironment }),
-  });
-}
-
-interface JobControlOptions {
-  readonly enabled: boolean;
-  readonly source?: StdioJobControlSignalSource;
-  readonly stop?: () => void;
-}
-
-function resolveJobControlOptions(
-  interrupts: SytuiInterruptOptions | undefined,
-  runOwnedJobControl: boolean,
-  processBoundaryExplicit?: boolean,
-): JobControlOptions {
-  const hasExplicitProcessBoundary = processBoundaryExplicit ?? interrupts?.process !== undefined;
-  const enabled =
-    interrupts?.enabled !== false &&
-    (interrupts?.jobControl === true ||
-      (interrupts?.jobControl === undefined &&
-        runOwnedJobControl &&
-        interrupts?.signalPolicy !== "caller"));
-  if (!enabled) return Object.freeze({ enabled: false });
-  const source = createJobControlSignalSource(
-    interrupts?.jobControlSource,
-    runOwnedJobControl && !hasExplicitProcessBoundary,
-  );
-  if (source === undefined) return Object.freeze({ enabled: false });
-  const stop =
-    interrupts?.jobControlStop ??
-    (runOwnedJobControl && !hasExplicitProcessBoundary && interrupts?.jobControlSource === undefined
-      ? defaultJobControlStop
-      : undefined);
-  return Object.freeze({
-    enabled: true,
-    ...(source === undefined ? {} : { source }),
-    ...(stop === undefined ? {} : { stop }),
   });
 }
 
