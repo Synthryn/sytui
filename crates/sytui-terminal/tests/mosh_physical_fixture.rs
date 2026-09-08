@@ -1,6 +1,7 @@
 use serde_json::{Value, json};
 use sytui_terminal::{
-    GraphicsContentHash, TerminalRouteCapabilities, TerminalRouteHop, TerminalRouteStack,
+    GraphicsContentHash, TerminalCapabilities, TerminalColorDepth, TerminalRouteCapabilities,
+    TerminalRouteHop, TerminalRouteStack,
 };
 
 const PHYSICAL_MOSH_FIXTURE: &str = include_str!("fixtures/mosh-cell-physical.json");
@@ -39,7 +40,10 @@ fn physical_mosh_fixture_binds_route_and_cell_transport() {
     );
 
     let generation = fixture["route"]["generation"].as_u64().expect("route generation");
-    let capabilities = TerminalRouteCapabilities::supported_for(generation);
+    let mut physical_capabilities = TerminalCapabilities::supported();
+    physical_capabilities.color_depth = TerminalColorDepth::Ansi16;
+    let capabilities =
+        TerminalRouteCapabilities::from_terminal_for(generation, physical_capabilities);
     let route = TerminalRouteStack::new(
         generation,
         vec![
@@ -52,7 +56,7 @@ fn physical_mosh_fixture_binds_route_and_cell_transport() {
     assert_eq!(route.hops()[1].version.as_deref(), Some("1.4.0"));
     assert_eq!(
         route.effective_terminal_capabilities().color_depth,
-        sytui_terminal::TerminalColorDepth::TrueColor
+        sytui_terminal::TerminalColorDepth::Ansi16
     );
     assert!(!route.effective_graphics_capabilities().supports_kitty(generation));
     assert!(!route.effective_graphics_capabilities().supports_sixel(generation));

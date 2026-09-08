@@ -154,6 +154,7 @@ pub struct TerminalRouteCapabilities {
     pub terminal: CapabilityLedger,
     /// Typed color-depth evidence paired with the terminal ledger generation.
     pub color_depth: TerminalColorDepth,
+    color_depth_generation: u64,
     /// Generation-scoped non-cell graphics capability evidence.
     pub graphics: TerminalGraphicsCapabilities,
 }
@@ -183,6 +184,7 @@ impl TerminalRouteCapabilities {
         Self {
             terminal: CapabilityLedger::new(session_generation),
             color_depth: TerminalColorDepth::Monochrome,
+            color_depth_generation: session_generation,
             graphics: TerminalGraphicsCapabilities::unavailable_for(session_generation),
         }
     }
@@ -193,6 +195,7 @@ impl TerminalRouteCapabilities {
         Self {
             terminal: terminal_ledger(session_generation, terminal),
             color_depth: terminal.color_depth,
+            color_depth_generation: session_generation,
             graphics: TerminalGraphicsCapabilities::unavailable_for(session_generation),
         }
     }
@@ -208,6 +211,7 @@ impl TerminalRouteCapabilities {
         Self {
             terminal: intersect_ledgers(&self.terminal, &other.terminal, session_generation),
             color_depth,
+            color_depth_generation: session_generation,
             graphics: self.graphics.intersect(&other.graphics, session_generation),
         }
     }
@@ -265,7 +269,12 @@ impl TerminalRouteCapabilities {
     /// Return derived terminal capabilities for compatibility with platform APIs.
     #[must_use]
     pub fn terminal_capabilities(&self) -> TerminalCapabilities {
-        terminal_capabilities_from_ledger(&self.terminal, self.color_depth)
+        let color_depth = if self.color_depth_generation == self.terminal.session_generation() {
+            self.color_depth
+        } else {
+            TerminalColorDepth::Monochrome
+        };
+        terminal_capabilities_from_ledger(&self.terminal, color_depth)
     }
 
     fn scoped_to(&self, session_generation: u64) -> Self {
@@ -283,12 +292,19 @@ impl TerminalRouteCapabilities {
         } else {
             CapabilityEvidenceRecord::unknown(session_generation)
         };
-        let color_depth = if self.terminal.session_generation() == session_generation {
+        let color_depth = if self.terminal.session_generation() == session_generation
+            && self.color_depth_generation == session_generation
+        {
             self.color_depth
         } else {
             TerminalColorDepth::Monochrome
         };
-        Self { terminal, color_depth, graphics: TerminalGraphicsCapabilities { images } }
+        Self {
+            terminal,
+            color_depth,
+            color_depth_generation: session_generation,
+            graphics: TerminalGraphicsCapabilities { images },
+        }
     }
 }
 
@@ -1145,6 +1161,40 @@ mod tests {
                 TerminalRouteCapabilities::from_terminal_for(1, ansi256),
             ),
         ]);
+
+        assert_eq!(
+            route.effective_terminal_capabilities().color_depth,
+            TerminalColorDepth::Ansi256
+        );
+    }
+
+    #[test]
+    fn typed_color_depth_fails_closed_when_terminal_ledger_advances_generation() {
+        let mut capabilities =
+            TerminalRouteCapabilities::from_terminal_for(1, TerminalCapabilities::supported());
+        capabilities.terminal.begin_session(2);
+        let _ = capabilities.terminal.observe(
+            "color",
+            CapabilityEvidence::Supported,
+            CapabilityEvidenceSource::Platform,
+            CapabilityConfidence::Confirmed,
+        );
+
+        let route = stack(vec![TerminalRouteHop::terminal("x", capabilities)]);
+        assert_eq!(
+            route.effective_terminal_capabilities().color_depth,
+            TerminalColorDepth::Monochrome
+        );
+    }
+
+    #[test]
+    fn mosh_preserves_explicit_typed_color_depth() {
+        let mut terminal = TerminalCapabilities::supported();
+        terminal.color_depth = TerminalColorDepth::Ansi256;
+        let route = stack(vec![TerminalRouteHop::mosh(
+            None,
+            TerminalRouteCapabilities::from_terminal_for(1, terminal),
+        )]);
 
         assert_eq!(
             route.effective_terminal_capabilities().color_depth,
