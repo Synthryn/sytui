@@ -7,11 +7,11 @@
     "path": "spec/tailwind-compat.json",
     "schemaVersion": "1.1",
     "revision": "1.1",
-    "digest": "be38ba0f738d7951a6ae5e71fcf25c82e8e4952f8f0a421df9f1ac69edbd38f7",
+    "digest": "39372215d7bc41a6abb1947137e73b713c0429fdb700b029259355388358bb6b",
     "hashAlgorithm": "sha256",
     "counts": {
       "entries": 1567,
-      "namespaces": 606,
+      "namespaces": 562,
       "variants": 137,
       "aliases": 25
     }
@@ -25694,16 +25694,16 @@
       ],
       "flags": [],
       "property": "min-height",
-      "classification": "unsupported",
+      "classification": "exact-cell",
       "route": {
-        "cell": "diagnostic",
-        "rich": "diagnostic",
-        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
+        "cell": "cell",
+        "rich": "cell",
+        "reason": "StyleIR lowers this namespace to deterministic terminal-cell semantics."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
-        "reason": "The namespace has no safe terminal or PaintIR representation.",
-        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
+        "code": "SYTUI_STYLE_MAPPING_EXACT_CELL",
+        "reason": "The namespace has a deterministic cell representation.",
+        "remedy": "Use the mapped StyleIR value; no capability upgrade is required."
       }
     },
     {
@@ -56465,16 +56465,16 @@
       ],
       "flags": [],
       "property": "min-width",
-      "classification": "unsupported",
+      "classification": "exact-cell",
       "route": {
-        "cell": "diagnostic",
-        "rich": "diagnostic",
-        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
+        "cell": "cell",
+        "rich": "cell",
+        "reason": "StyleIR lowers this namespace to deterministic terminal-cell semantics."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
-        "reason": "The namespace has no safe terminal or PaintIR representation.",
-        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
+        "code": "SYTUI_STYLE_MAPPING_EXACT_CELL",
+        "reason": "The namespace has a deterministic cell representation.",
+        "remedy": "Use the mapped StyleIR value; no capability upgrade is required."
       }
     },
     {
@@ -56827,57 +56827,6 @@
       }
     },
     {
-      "namespace": "-webkit-user-select",
-      "kind": "spacing",
-      "source": "tailwindcss.utilities",
-      "property": null,
-      "classification": "unsupported",
-      "route": {
-        "cell": "diagnostic",
-        "rich": "diagnostic",
-        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
-      },
-      "diagnostic": {
-        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
-        "reason": "The namespace has no safe terminal or PaintIR representation.",
-        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
-      }
-    },
-    {
-      "namespace": "0",
-      "kind": "spacing",
-      "source": "tailwindcss.utilities",
-      "property": null,
-      "classification": "unsupported",
-      "route": {
-        "cell": "diagnostic",
-        "rich": "diagnostic",
-        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
-      },
-      "diagnostic": {
-        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
-        "reason": "The namespace has no safe terminal or PaintIR representation.",
-        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
-      }
-    },
-    {
-      "namespace": "50",
-      "kind": "spacing",
-      "source": "tailwindcss.utilities",
-      "property": null,
-      "classification": "unsupported",
-      "route": {
-        "cell": "diagnostic",
-        "rich": "diagnostic",
-        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
-      },
-      "diagnostic": {
-        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
-        "reason": "The namespace has no safe terminal or PaintIR representation.",
-        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
-      }
-    },
-    {
       "namespace": "absolute",
       "kind": "static",
       "source": "tailwindcss.utilities",
@@ -57065,23 +57014,6 @@
       }
     },
     {
-      "namespace": "angle",
-      "kind": "spacing",
-      "source": "tailwindcss.utilities",
-      "property": null,
-      "classification": "unsupported",
-      "route": {
-        "cell": "diagnostic",
-        "rich": "diagnostic",
-        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
-      },
-      "diagnostic": {
-        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
-        "reason": "The namespace has no safe terminal or PaintIR representation.",
-        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
-      }
-    },
-    {
       "namespace": "animate",
       "kind": "functional",
       "source": "tailwindcss.utilities",
@@ -57154,23 +57086,6 @@
       "kind": "functional",
       "source": "tailwindcss.utilities",
       "property": "aspect-ratio",
-      "classification": "unsupported",
-      "route": {
-        "cell": "diagnostic",
-        "rich": "diagnostic",
-        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
-      },
-      "diagnostic": {
-        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
-        "reason": "The namespace has no safe terminal or PaintIR representation.",
-        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
-      }
-    },
-    {
-      "namespace": "auto",
-      "kind": "spacing",
-      "source": "tailwindcss.utilities",
-      "property": null,
       "classification": "unsupported",
       "route": {
         "cell": "diagnostic",
@@ -57373,23 +57288,6 @@
     {
       "namespace": "backface-hidden",
       "kind": "static",
-      "source": "tailwindcss.utilities",
-      "property": null,
-      "classification": "unsupported",
-      "route": {
-        "cell": "diagnostic",
-        "rich": "diagnostic",
-        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
-      },
-      "diagnostic": {
-        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
-        "reason": "The namespace has no safe terminal or PaintIR representation.",
-        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
-      }
-    },
-    {
-      "namespace": "backface-visibility",
-      "kind": "spacing",
       "source": "tailwindcss.utilities",
       "property": null,
       "classification": "unsupported",
@@ -58017,23 +57915,6 @@
       }
     },
     {
-      "namespace": "block-size",
-      "kind": "spacing",
-      "source": "tailwindcss.utilities",
-      "property": "block-size",
-      "classification": "unsupported",
-      "route": {
-        "cell": "diagnostic",
-        "rich": "diagnostic",
-        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
-      },
-      "diagnostic": {
-        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
-        "reason": "The namespace has no safe terminal or PaintIR representation.",
-        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
-      }
-    },
-    {
       "namespace": "blur",
       "kind": "functional",
       "source": "tailwindcss.utilities",
@@ -58410,23 +58291,6 @@
     {
       "namespace": "caption-bottom",
       "kind": "static",
-      "source": "tailwindcss.utilities",
-      "property": null,
-      "classification": "unsupported",
-      "route": {
-        "cell": "diagnostic",
-        "rich": "diagnostic",
-        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
-      },
-      "diagnostic": {
-        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
-        "reason": "The namespace has no safe terminal or PaintIR representation.",
-        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
-      }
-    },
-    {
-      "namespace": "caption-side",
-      "kind": "spacing",
       "source": "tailwindcss.utilities",
       "property": null,
       "classification": "unsupported",
@@ -59360,40 +59224,6 @@
       }
     },
     {
-      "namespace": "dvh",
-      "kind": "spacing",
-      "source": "tailwindcss.utilities",
-      "property": null,
-      "classification": "unsupported",
-      "route": {
-        "cell": "diagnostic",
-        "rich": "diagnostic",
-        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
-      },
-      "diagnostic": {
-        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
-        "reason": "The namespace has no safe terminal or PaintIR representation.",
-        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
-      }
-    },
-    {
-      "namespace": "dvw",
-      "kind": "spacing",
-      "source": "tailwindcss.utilities",
-      "property": null,
-      "classification": "unsupported",
-      "route": {
-        "cell": "diagnostic",
-        "rich": "diagnostic",
-        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
-      },
-      "diagnostic": {
-        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
-        "reason": "The namespace has no safe terminal or PaintIR representation.",
-        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
-      }
-    },
-    {
       "namespace": "ease",
       "kind": "functional",
       "source": "tailwindcss.utilities",
@@ -59462,23 +59292,6 @@
       }
     },
     {
-      "namespace": "fit",
-      "kind": "spacing",
-      "source": "tailwindcss.utilities",
-      "property": null,
-      "classification": "unsupported",
-      "route": {
-        "cell": "diagnostic",
-        "rich": "diagnostic",
-        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
-      },
-      "diagnostic": {
-        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
-        "reason": "The namespace has no safe terminal or PaintIR representation.",
-        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
-      }
-    },
-    {
       "namespace": "fixed",
       "kind": "static",
       "source": "tailwindcss.utilities",
@@ -59517,23 +59330,6 @@
       "kind": "static",
       "source": "tailwindcss.utilities",
       "property": null,
-      "classification": "unsupported",
-      "route": {
-        "cell": "diagnostic",
-        "rich": "diagnostic",
-        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
-      },
-      "diagnostic": {
-        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
-        "reason": "The namespace has no safe terminal or PaintIR representation.",
-        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
-      }
-    },
-    {
-      "namespace": "flex-basis",
-      "kind": "spacing",
-      "source": "tailwindcss.utilities",
-      "property": "flex-basis",
       "classification": "unsupported",
       "route": {
         "cell": "diagnostic",
@@ -60023,23 +59819,6 @@
       }
     },
     {
-      "namespace": "full",
-      "kind": "spacing",
-      "source": "tailwindcss.utilities",
-      "property": null,
-      "classification": "unsupported",
-      "route": {
-        "cell": "diagnostic",
-        "rich": "diagnostic",
-        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
-      },
-      "diagnostic": {
-        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
-        "reason": "The namespace has no safe terminal or PaintIR representation.",
-        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
-      }
-    },
-    {
       "namespace": "gap",
       "kind": "spacing",
       "source": "tailwindcss.utilities",
@@ -60278,23 +60057,6 @@
       }
     },
     {
-      "namespace": "height",
-      "kind": "spacing",
-      "source": "tailwindcss.utilities",
-      "property": "height",
-      "classification": "exact-cell",
-      "route": {
-        "cell": "cell",
-        "rich": "cell",
-        "reason": "StyleIR lowers this namespace to deterministic terminal-cell semantics."
-      },
-      "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_EXACT_CELL",
-        "reason": "The namespace has a deterministic cell representation.",
-        "remedy": "Use the mapped StyleIR value; no capability upgrade is required."
-      }
-    },
-    {
       "namespace": "hidden",
       "kind": "static",
       "source": "tailwindcss.utilities",
@@ -60452,23 +60214,6 @@
       "kind": "static",
       "source": "tailwindcss.utilities",
       "property": "display",
-      "classification": "unsupported",
-      "route": {
-        "cell": "diagnostic",
-        "rich": "diagnostic",
-        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
-      },
-      "diagnostic": {
-        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
-        "reason": "The namespace has no safe terminal or PaintIR representation.",
-        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
-      }
-    },
-    {
-      "namespace": "inline-size",
-      "kind": "spacing",
-      "source": "tailwindcss.utilities",
-      "property": "inline-size",
       "classification": "unsupported",
       "route": {
         "cell": "diagnostic",
@@ -61455,40 +61200,6 @@
       "kind": "static",
       "source": "tailwindcss.utilities",
       "property": "text-transform",
-      "classification": "unsupported",
-      "route": {
-        "cell": "diagnostic",
-        "rich": "diagnostic",
-        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
-      },
-      "diagnostic": {
-        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
-        "reason": "The namespace has no safe terminal or PaintIR representation.",
-        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
-      }
-    },
-    {
-      "namespace": "lvh",
-      "kind": "spacing",
-      "source": "tailwindcss.utilities",
-      "property": null,
-      "classification": "unsupported",
-      "route": {
-        "cell": "diagnostic",
-        "rich": "diagnostic",
-        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
-      },
-      "diagnostic": {
-        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
-        "reason": "The namespace has no safe terminal or PaintIR representation.",
-        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
-      }
-    },
-    {
-      "namespace": "lvw",
-      "kind": "spacing",
-      "source": "tailwindcss.utilities",
-      "property": null,
       "classification": "unsupported",
       "route": {
         "cell": "diagnostic",
@@ -62573,41 +62284,7 @@
       }
     },
     {
-      "namespace": "max",
-      "kind": "spacing",
-      "source": "tailwindcss.utilities",
-      "property": null,
-      "classification": "unsupported",
-      "route": {
-        "cell": "diagnostic",
-        "rich": "diagnostic",
-        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
-      },
-      "diagnostic": {
-        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
-        "reason": "The namespace has no safe terminal or PaintIR representation.",
-        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
-      }
-    },
-    {
       "namespace": "max-block",
-      "kind": "spacing",
-      "source": "tailwindcss.utilities",
-      "property": "max-block-size",
-      "classification": "unsupported",
-      "route": {
-        "cell": "diagnostic",
-        "rich": "diagnostic",
-        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
-      },
-      "diagnostic": {
-        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
-        "reason": "The namespace has no safe terminal or PaintIR representation.",
-        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
-      }
-    },
-    {
-      "namespace": "max-block-size",
       "kind": "spacing",
       "source": "tailwindcss.utilities",
       "property": "max-block-size",
@@ -62641,23 +62318,6 @@
       }
     },
     {
-      "namespace": "max-height",
-      "kind": "spacing",
-      "source": "tailwindcss.utilities",
-      "property": "max-height",
-      "classification": "unsupported",
-      "route": {
-        "cell": "diagnostic",
-        "rich": "diagnostic",
-        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
-      },
-      "diagnostic": {
-        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
-        "reason": "The namespace has no safe terminal or PaintIR representation.",
-        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
-      }
-    },
-    {
       "namespace": "max-inline",
       "kind": "spacing",
       "source": "tailwindcss.utilities",
@@ -62675,41 +62335,7 @@
       }
     },
     {
-      "namespace": "max-inline-size",
-      "kind": "spacing",
-      "source": "tailwindcss.utilities",
-      "property": "max-inline-size",
-      "classification": "unsupported",
-      "route": {
-        "cell": "diagnostic",
-        "rich": "diagnostic",
-        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
-      },
-      "diagnostic": {
-        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
-        "reason": "The namespace has no safe terminal or PaintIR representation.",
-        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
-      }
-    },
-    {
       "namespace": "max-w",
-      "kind": "spacing",
-      "source": "tailwindcss.utilities",
-      "property": "max-width",
-      "classification": "unsupported",
-      "route": {
-        "cell": "diagnostic",
-        "rich": "diagnostic",
-        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
-      },
-      "diagnostic": {
-        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
-        "reason": "The namespace has no safe terminal or PaintIR representation.",
-        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
-      }
-    },
-    {
-      "namespace": "max-width",
       "kind": "spacing",
       "source": "tailwindcss.utilities",
       "property": "max-width",
@@ -62794,41 +62420,7 @@
       }
     },
     {
-      "namespace": "min",
-      "kind": "spacing",
-      "source": "tailwindcss.utilities",
-      "property": null,
-      "classification": "unsupported",
-      "route": {
-        "cell": "diagnostic",
-        "rich": "diagnostic",
-        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
-      },
-      "diagnostic": {
-        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
-        "reason": "The namespace has no safe terminal or PaintIR representation.",
-        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
-      }
-    },
-    {
       "namespace": "min-block",
-      "kind": "spacing",
-      "source": "tailwindcss.utilities",
-      "property": "min-block-size",
-      "classification": "unsupported",
-      "route": {
-        "cell": "diagnostic",
-        "rich": "diagnostic",
-        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
-      },
-      "diagnostic": {
-        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
-        "reason": "The namespace has no safe terminal or PaintIR representation.",
-        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
-      }
-    },
-    {
-      "namespace": "min-block-size",
       "kind": "spacing",
       "source": "tailwindcss.utilities",
       "property": "min-block-size",
@@ -62862,23 +62454,6 @@
       }
     },
     {
-      "namespace": "min-height",
-      "kind": "spacing",
-      "source": "tailwindcss.utilities",
-      "property": "min-height",
-      "classification": "unsupported",
-      "route": {
-        "cell": "diagnostic",
-        "rich": "diagnostic",
-        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
-      },
-      "diagnostic": {
-        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
-        "reason": "The namespace has no safe terminal or PaintIR representation.",
-        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
-      }
-    },
-    {
       "namespace": "min-inline",
       "kind": "spacing",
       "source": "tailwindcss.utilities",
@@ -62896,41 +62471,7 @@
       }
     },
     {
-      "namespace": "min-inline-size",
-      "kind": "spacing",
-      "source": "tailwindcss.utilities",
-      "property": "min-inline-size",
-      "classification": "unsupported",
-      "route": {
-        "cell": "diagnostic",
-        "rich": "diagnostic",
-        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
-      },
-      "diagnostic": {
-        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
-        "reason": "The namespace has no safe terminal or PaintIR representation.",
-        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
-      }
-    },
-    {
       "namespace": "min-w",
-      "kind": "spacing",
-      "source": "tailwindcss.utilities",
-      "property": "min-width",
-      "classification": "unsupported",
-      "route": {
-        "cell": "diagnostic",
-        "rich": "diagnostic",
-        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
-      },
-      "diagnostic": {
-        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
-        "reason": "The namespace has no safe terminal or PaintIR representation.",
-        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
-      }
-    },
-    {
-      "namespace": "min-width",
       "kind": "spacing",
       "source": "tailwindcss.utilities",
       "property": "min-width",
@@ -63085,23 +62626,6 @@
     {
       "namespace": "no-underline",
       "kind": "static",
-      "source": "tailwindcss.utilities",
-      "property": null,
-      "classification": "unsupported",
-      "route": {
-        "cell": "diagnostic",
-        "rich": "diagnostic",
-        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
-      },
-      "diagnostic": {
-        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
-        "reason": "The namespace has no safe terminal or PaintIR representation.",
-        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
-      }
-    },
-    {
-      "namespace": "none",
-      "kind": "spacing",
       "source": "tailwindcss.utilities",
       "property": null,
       "classification": "unsupported",
@@ -64307,23 +63831,6 @@
       }
     },
     {
-      "namespace": "rotate",
-      "kind": "spacing",
-      "source": "tailwindcss.utilities",
-      "property": null,
-      "classification": "unsupported",
-      "route": {
-        "cell": "diagnostic",
-        "rich": "diagnostic",
-        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
-      },
-      "diagnostic": {
-        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
-        "reason": "The namespace has no safe terminal or PaintIR representation.",
-        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
-      }
-    },
-    {
       "namespace": "rotate-none",
       "kind": "static",
       "source": "tailwindcss.utilities",
@@ -64411,23 +63918,6 @@
     {
       "namespace": "saturate",
       "kind": "functional",
-      "source": "tailwindcss.utilities",
-      "property": null,
-      "classification": "unsupported",
-      "route": {
-        "cell": "diagnostic",
-        "rich": "diagnostic",
-        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
-      },
-      "diagnostic": {
-        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
-        "reason": "The namespace has no safe terminal or PaintIR representation.",
-        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
-      }
-    },
-    {
-      "namespace": "scale",
-      "kind": "spacing",
       "source": "tailwindcss.utilities",
       "property": null,
       "classification": "unsupported",
@@ -64974,57 +64464,6 @@
       "kind": "static",
       "source": "tailwindcss.utilities",
       "property": "scroll-behavior",
-      "classification": "unsupported",
-      "route": {
-        "cell": "diagnostic",
-        "rich": "diagnostic",
-        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
-      },
-      "diagnostic": {
-        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
-        "reason": "The namespace has no safe terminal or PaintIR representation.",
-        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
-      }
-    },
-    {
-      "namespace": "scroll-snap-align",
-      "kind": "spacing",
-      "source": "tailwindcss.utilities",
-      "property": null,
-      "classification": "unsupported",
-      "route": {
-        "cell": "diagnostic",
-        "rich": "diagnostic",
-        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
-      },
-      "diagnostic": {
-        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
-        "reason": "The namespace has no safe terminal or PaintIR representation.",
-        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
-      }
-    },
-    {
-      "namespace": "scroll-snap-stop",
-      "kind": "spacing",
-      "source": "tailwindcss.utilities",
-      "property": null,
-      "classification": "unsupported",
-      "route": {
-        "cell": "diagnostic",
-        "rich": "diagnostic",
-        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
-      },
-      "diagnostic": {
-        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
-        "reason": "The namespace has no safe terminal or PaintIR representation.",
-        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
-      }
-    },
-    {
-      "namespace": "scroll-snap-type",
-      "kind": "spacing",
-      "source": "tailwindcss.utilities",
-      "property": "scroll-snap-type",
       "classification": "unsupported",
       "route": {
         "cell": "diagnostic",
@@ -65752,40 +65191,6 @@
       }
     },
     {
-      "namespace": "svh",
-      "kind": "spacing",
-      "source": "tailwindcss.utilities",
-      "property": null,
-      "classification": "unsupported",
-      "route": {
-        "cell": "diagnostic",
-        "rich": "diagnostic",
-        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
-      },
-      "diagnostic": {
-        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
-        "reason": "The namespace has no safe terminal or PaintIR representation.",
-        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
-      }
-    },
-    {
-      "namespace": "svw",
-      "kind": "spacing",
-      "source": "tailwindcss.utilities",
-      "property": null,
-      "classification": "unsupported",
-      "route": {
-        "cell": "diagnostic",
-        "rich": "diagnostic",
-        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
-      },
-      "diagnostic": {
-        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
-        "reason": "The namespace has no safe terminal or PaintIR representation.",
-        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
-      }
-    },
-    {
       "namespace": "tab",
       "kind": "functional",
       "source": "tailwindcss.utilities",
@@ -65943,23 +65348,6 @@
       "kind": "static",
       "source": "tailwindcss.utilities",
       "property": "display",
-      "classification": "unsupported",
-      "route": {
-        "cell": "diagnostic",
-        "rich": "diagnostic",
-        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
-      },
-      "diagnostic": {
-        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
-        "reason": "The namespace has no safe terminal or PaintIR representation.",
-        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
-      }
-    },
-    {
-      "namespace": "table-layout",
-      "kind": "spacing",
-      "source": "tailwindcss.utilities",
-      "property": null,
       "classification": "unsupported",
       "route": {
         "cell": "diagnostic",
@@ -66262,23 +65650,6 @@
       }
     },
     {
-      "namespace": "touch-action",
-      "kind": "spacing",
-      "source": "tailwindcss.utilities",
-      "property": null,
-      "classification": "unsupported",
-      "route": {
-        "cell": "diagnostic",
-        "rich": "diagnostic",
-        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
-      },
-      "diagnostic": {
-        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
-        "reason": "The namespace has no safe terminal or PaintIR representation.",
-        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
-      }
-    },
-    {
       "namespace": "touch-pinch-zoom",
       "kind": "static",
       "source": "tailwindcss.utilities",
@@ -66313,23 +65684,6 @@
       }
     },
     {
-      "namespace": "transform",
-      "kind": "spacing",
-      "source": "tailwindcss.utilities",
-      "property": "transform",
-      "classification": "unsupported",
-      "route": {
-        "cell": "diagnostic",
-        "rich": "diagnostic",
-        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
-      },
-      "diagnostic": {
-        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
-        "reason": "The namespace has no safe terminal or PaintIR representation.",
-        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
-      }
-    },
-    {
       "namespace": "transform-3d",
       "kind": "static",
       "source": "tailwindcss.utilities",
@@ -66349,23 +65703,6 @@
     {
       "namespace": "transform-border",
       "kind": "static",
-      "source": "tailwindcss.utilities",
-      "property": null,
-      "classification": "unsupported",
-      "route": {
-        "cell": "diagnostic",
-        "rich": "diagnostic",
-        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
-      },
-      "diagnostic": {
-        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
-        "reason": "The namespace has no safe terminal or PaintIR representation.",
-        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
-      }
-    },
-    {
-      "namespace": "transform-box",
-      "kind": "spacing",
       "source": "tailwindcss.utilities",
       "property": null,
       "classification": "unsupported",
@@ -66487,23 +65824,6 @@
       "kind": "static",
       "source": "tailwindcss.utilities",
       "property": null,
-      "classification": "unsupported",
-      "route": {
-        "cell": "diagnostic",
-        "rich": "diagnostic",
-        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
-      },
-      "diagnostic": {
-        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
-        "reason": "The namespace has no safe terminal or PaintIR representation.",
-        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
-      }
-    },
-    {
-      "namespace": "transform-style",
-      "kind": "spacing",
-      "source": "tailwindcss.utilities",
-      "property": "transform-style",
       "classification": "unsupported",
       "route": {
         "cell": "diagnostic",
@@ -66721,23 +66041,6 @@
       }
     },
     {
-      "namespace": "user-select",
-      "kind": "spacing",
-      "source": "tailwindcss.utilities",
-      "property": "user-select",
-      "classification": "unsupported",
-      "route": {
-        "cell": "diagnostic",
-        "rich": "diagnostic",
-        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
-      },
-      "diagnostic": {
-        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
-        "reason": "The namespace has no safe terminal or PaintIR representation.",
-        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
-      }
-    },
-    {
       "namespace": "via-none",
       "kind": "static",
       "source": "tailwindcss.utilities",
@@ -66891,23 +66194,6 @@
       }
     },
     {
-      "namespace": "width",
-      "kind": "spacing",
-      "source": "tailwindcss.utilities",
-      "property": "width",
-      "classification": "exact-cell",
-      "route": {
-        "cell": "cell",
-        "rich": "cell",
-        "reason": "StyleIR lowers this namespace to deterministic terminal-cell semantics."
-      },
-      "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_EXACT_CELL",
-        "reason": "The namespace has a deterministic cell representation.",
-        "remedy": "Use the mapped StyleIR value; no capability upgrade is required."
-      }
-    },
-    {
       "namespace": "will-change",
       "kind": "functional",
       "source": "tailwindcss.utilities",
@@ -67029,40 +66315,6 @@
     {
       "namespace": "wrap-normal",
       "kind": "static",
-      "source": "tailwindcss.utilities",
-      "property": null,
-      "classification": "unsupported",
-      "route": {
-        "cell": "diagnostic",
-        "rich": "diagnostic",
-        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
-      },
-      "diagnostic": {
-        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
-        "reason": "The namespace has no safe terminal or PaintIR representation.",
-        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
-      }
-    },
-    {
-      "namespace": "x",
-      "kind": "spacing",
-      "source": "tailwindcss.utilities",
-      "property": null,
-      "classification": "unsupported",
-      "route": {
-        "cell": "diagnostic",
-        "rich": "diagnostic",
-        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
-      },
-      "diagnostic": {
-        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
-        "reason": "The namespace has no safe terminal or PaintIR representation.",
-        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
-      }
-    },
-    {
-      "namespace": "y",
-      "kind": "spacing",
       "source": "tailwindcss.utilities",
       "property": null,
       "classification": "unsupported",
@@ -71543,5 +70795,5 @@
       }
     }
   ],
-  "mappingDigest": "3b7bd49c880232076077a446000c2994a52182c41b558c9dde94bd100dde4338"
+  "mappingDigest": "17da3fc386ef71e9f89fe819756fe24848b1274a4006821936f412e5602bebfe"
 }

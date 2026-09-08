@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import test from "node:test";
@@ -66,6 +67,41 @@ test("rejects package metadata that drifts from the exact contract set", () => {
     assert.throws(
       () => assertTailwindCompatibilityContract(fixture, metadata),
       /package agreement is not in lockstep/u,
+    );
+  } finally {
+    rmSync(fixture, { force: true, recursive: true });
+  }
+});
+
+test("rejects a mutated immutable 0.5 inventory artifact", () => {
+  const fixture = writeMinimalReleaseFixture();
+  try {
+    const path = join(fixture, "spec/tailwind-compat-0.5.json");
+    writeFileSync(path, Buffer.concat([readFileSync(path), Buffer.from("\n")]));
+    assert.throws(
+      () => assertTailwindCompatibilityContract(fixture),
+      /historical inventory sha256 is stale/u,
+    );
+  } finally {
+    rmSync(fixture, { force: true, recursive: true });
+  }
+});
+
+test("rejects a same-revision rehash of the immutable 0.5 contract", () => {
+  const fixture = writeMinimalReleaseFixture();
+  try {
+    const contractPath = join(fixture, "spec/tailwind-compatibility-contract-0.5.json");
+    const bytes = Buffer.concat([readFileSync(contractPath), Buffer.from("\n")]);
+    writeFileSync(contractPath, bytes);
+    const ledgerPath = join(fixture, "spec/tailwind-compatibility-revision-ledger.json");
+    const ledger = json(ledgerPath);
+    const historical = ledger.entries.find((entry) => entry.revision === "0.5");
+    assert.ok(historical);
+    historical.artifacts.manifestSha256 = createHash("sha256").update(bytes).digest("hex");
+    writeJson(ledgerPath, ledger);
+    assert.throws(
+      () => assertTailwindCompatibilityContract(fixture),
+      /historical artifact ledger is stale|trusted revision ledger/u,
     );
   } finally {
     rmSync(fixture, { force: true, recursive: true });

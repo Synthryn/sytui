@@ -68,6 +68,7 @@ const CANONICAL_BG_OPACITY_ENTRY = /^\.bg-opacity-\d+$/u;
 const CANONICAL_BORDER_OPACITY_ENTRY = /^\.border-opacity-\d+(?: \/ border-\*-#)?$/u;
 const CANONICAL_TEXT_OPACITY_ENTRY = /^\.text-opacity-\d+$/u;
 const CANONICAL_PADDING_ENTRY = /^\.p(?:x|y|s|e|bs|be|t|r|b|l)?-/u;
+const CANONICAL_MIN_CELL_ENTRY = /^\.min-(?:h|w)-0$/u;
 const CANONICAL_RADIUS_ENTRY =
   /^\.rounded(?: \/ \.rounded-\*|-(?:none|sm|md|lg|xl|2xl|3xl|full|\d+))$/u;
 const CANONICAL_BORDER_GEOMETRY_ENTRY =
@@ -370,6 +371,9 @@ export function expectedEntryMapping(source, property, catalogEntries) {
   }
   const terminalProperty = utility === null ? undefined : TERMINAL_UTILITY_PROPERTIES[utility];
   if (terminalProperty !== undefined && mappedProperty === terminalProperty) {
+    return { classification: "exact-cell", route: routeForClassification("exact-cell") };
+  }
+  if (typeof label === "string" && CANONICAL_MIN_CELL_ENTRY.test(label)) {
     return { classification: "exact-cell", route: routeForClassification("exact-cell") };
   }
   if (canonicalOpacityPercent(source) === 100) {

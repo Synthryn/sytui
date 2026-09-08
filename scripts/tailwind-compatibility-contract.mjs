@@ -23,6 +23,9 @@ const INVENTORY_PATH = "spec/tailwind-compat.json";
 const INVENTORY_SCHEMA_PATH = "spec/tailwind-compat.schema.json";
 const MAPPING_PATH = "spec/tailwind-terminal-mapping.json";
 const STYLE_CATALOG_PATH = "spec/sytui/styleir-layout-catalog.json";
+const HISTORICAL_0_5_INVENTORY_PATH = "spec/tailwind-compat-0.5.json";
+const HISTORICAL_0_5_MAPPING_PATH = "spec/tailwind-terminal-mapping-0.5.json";
+const HISTORICAL_0_5_CONTRACT_PATH = "spec/tailwind-compatibility-contract-0.5.json";
 const PACKAGE_AGREEMENT_KEYS = Object.freeze([
   "bunEngine",
   "internalDependencyPins",
@@ -85,14 +88,38 @@ const TRUSTED_REVISION_HISTORY = Object.freeze([
   Object.freeze({
     contractId: CONTRACT_ID,
     revision: "0.5",
-    manifest: CONTRACT_PATH,
+    manifest: HISTORICAL_0_5_CONTRACT_PATH,
     manifestDigest: "b57a176308af1390ab9f7604f6b9d98fbc9d1b66db3b74a0156317522d73df1f",
+    artifacts: Object.freeze({
+      manifestSha256: "3a4cbf754476be58d6186f107558a93cbe3e25dbc709dcf87b8b8e180a448e74",
+      inventory: Object.freeze({
+        path: HISTORICAL_0_5_INVENTORY_PATH,
+        sha256: "ec75aecd72abc74071f253aca174e2a1b33721f76a0ac137d3ff2f91aa3f259b",
+      }),
+      mapping: Object.freeze({
+        path: HISTORICAL_0_5_MAPPING_PATH,
+        sha256: "90af124ae1f82d8cf40effe69bc5abb630ca32900224a370510cbf693f7b890e",
+        mappingDigest: "d533242ad0acef16fd715f54bc127906d71d73570cff20310b7e800dcc2d8bc2",
+      }),
+    }),
   }),
   Object.freeze({
     contractId: CONTRACT_ID,
     revision: "0.6",
     manifest: CONTRACT_PATH,
-    manifestDigest: "cbc6c74d80fd929ad08dffb8d5867f3dac14c36c4678327db581ae45c8980cf1",
+    manifestDigest: "2033525378005b946856a1002a7db20771c716e6fdd0f38ee555e63f9d443866",
+    artifacts: Object.freeze({
+      manifestSha256: "748fc95e87ec93feb036fda23ed8b1638c67f83143fcf26ef197d2bcff772322",
+      inventory: Object.freeze({
+        path: INVENTORY_PATH,
+        sha256: "39372215d7bc41a6abb1947137e73b713c0429fdb700b029259355388358bb6b",
+      }),
+      mapping: Object.freeze({
+        path: MAPPING_PATH,
+        sha256: "11d539a91266e2df862b2c095d3561132353455e4f2ef20f42522c214ccdead7",
+        mappingDigest: "17da3fc386ef71e9f89fe819756fe24848b1274a4006821936f412e5602bebfe",
+      }),
+    }),
   }),
 ]);
 
@@ -262,6 +289,59 @@ function assertPackageAgreement(metadata, packageAgreement) {
   }
 }
 
+function assertHistoricalArtifacts(root, expected, entry) {
+  const expectedArtifacts = expected.artifacts;
+  if (expectedArtifacts === undefined) return;
+  assertExactKeys(
+    entry.artifacts,
+    ["inventory", "manifestSha256", "mapping"],
+    "historical artifacts",
+  );
+  assertExactKeys(entry.artifacts.inventory, ["path", "sha256"], "historical inventory");
+  assertExactKeys(
+    entry.artifacts.mapping,
+    ["mappingDigest", "path", "sha256"],
+    "historical mapping",
+  );
+  if (canonicalJson(entry.artifacts) !== canonicalJson(expectedArtifacts)) {
+    throw new Error("tailwind compatibility historical artifact ledger is stale");
+  }
+
+  const manifestBytes = readRegularFile(root, expected.manifest, "historical contract");
+  if (sha256(manifestBytes) !== expectedArtifacts.manifestSha256) {
+    throw new Error("tailwind compatibility historical contract sha256 is stale");
+  }
+  const historicalContract = JSON.parse(manifestBytes.toString("utf8"));
+  if (
+    historicalContract.contractId !== expected.contractId ||
+    historicalContract.revision !== expected.revision ||
+    historicalContract.manifestDigest !== expected.manifestDigest ||
+    manifestDigest(historicalContract) !== expected.manifestDigest
+  ) {
+    throw new Error("tailwind compatibility historical contract is not immutable");
+  }
+
+  const inventoryBytes = readRegularFile(
+    root,
+    expectedArtifacts.inventory.path,
+    "historical inventory",
+  );
+  if (sha256(inventoryBytes) !== expectedArtifacts.inventory.sha256) {
+    throw new Error("tailwind compatibility historical inventory sha256 is stale");
+  }
+  const mappingBytes = readRegularFile(root, expectedArtifacts.mapping.path, "historical mapping");
+  if (sha256(mappingBytes) !== expectedArtifacts.mapping.sha256) {
+    throw new Error("tailwind compatibility historical mapping sha256 is stale");
+  }
+  const historicalMapping = JSON.parse(mappingBytes.toString("utf8"));
+  if (
+    historicalMapping.mappingDigest !== expectedArtifacts.mapping.mappingDigest ||
+    historicalMapping.inventory?.digest !== expectedArtifacts.inventory.sha256
+  ) {
+    throw new Error("tailwind compatibility historical mapping is not immutable");
+  }
+}
+
 function assertLedger(root, contract) {
   const ledger = readJson(root, LEDGER_PATH, "revision ledger");
   assertExactKeys(ledger, ["entries", "hashAlgorithm", "ledgerRevision"], "revision ledger");
@@ -273,11 +353,9 @@ function assertLedger(root, contract) {
   }
   for (const [index, expected] of TRUSTED_REVISION_HISTORY.entries()) {
     const entry = ledger.entries[index];
-    assertExactKeys(
-      entry,
-      ["contractId", "manifest", "manifestDigest", "revision"],
-      "revision entry",
-    );
+    const entryKeys = ["contractId", "manifest", "manifestDigest", "revision"];
+    if (expected?.artifacts !== undefined) entryKeys.push("artifacts");
+    assertExactKeys(entry, entryKeys, "revision entry");
     if (
       expected === undefined ||
       entry.contractId !== expected.contractId ||
@@ -289,6 +367,7 @@ function assertLedger(root, contract) {
       throw new Error("tailwind compatibility contract is not in the trusted revision ledger");
     }
     assertSha256(entry.manifestDigest, "revision entry manifest digest");
+    assertHistoricalArtifacts(root, expected, entry);
   }
   const latest = TRUSTED_REVISION_HISTORY.at(-1);
   if (

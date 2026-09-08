@@ -36,7 +36,7 @@ test("accepts the complete token, namespace, variant, and StyleIR mapping", () =
     [...CLASSIFICATIONS].toSorted(),
   );
   assert.equal(manifest.entries.length, inventory.entries.length);
-  assert.equal(manifest.utilityNamespaces.length, 606);
+  assert.equal(manifest.utilityNamespaces.length, 562);
   assert.equal(manifest.variants.length, inventory.variants.length);
   assert.equal(manifest.legacyAliases.length, inventory.legacyAliases.length);
 });
@@ -62,7 +62,7 @@ test("binds the mapping to the exact inventory digest and sha256 algorithm", () 
   assert.equal(manifest.inventory.digest, inventoryDigest);
   assert.deepEqual(manifest.inventory.counts, {
     entries: 1567,
-    namespaces: 606,
+    namespaces: 562,
     variants: 137,
     aliases: 25,
   });
@@ -308,7 +308,6 @@ test("keeps concrete height tokens aligned with their runtime sizing routes", ()
     ".max-h-full",
     ".max-h-px",
     ".max-h-screen",
-    ".min-h-0",
     ".min-h-full",
     ".min-h-screen",
   ]) {
@@ -425,6 +424,8 @@ test("binds concrete border, background, and axis-padding entries to their utili
     [".px-2", "padding-inline", "exact-cell"],
     [".py-2", "padding-block", "exact-cell"],
     [".pt-2", "padding-top", "exact-cell"],
+    [".min-w-0", "min-width", "exact-cell"],
+    [".min-h-0", "min-height", "exact-cell"],
     [".rounded-xl", "border-radius", "approximated-cell-fallback"],
   ]) {
     const entry = find(label);
