@@ -99,6 +99,44 @@ function permutations(values: readonly string[]): readonly string[][] {
 }
 
 describe("Tailwind-style variant composition", () => {
+  it("composes an empty variant array without a synthetic utility token", () => {
+    const composition = composeStyleVariants([], {});
+
+    expect(composition.status).toBe("active");
+    expect(composition.evaluations).toEqual([]);
+    expect(composition.utility.variants).toEqual([]);
+  });
+
+  it("parses and evaluates variant arrays directly in source order", () => {
+    const composition = composeStyleVariants(["md", "hover", "motion-safe"], {
+      reducedMotion: false,
+      state: { hover: true },
+      viewportWidth: 768,
+    });
+
+    expect(composition.status).toBe("active");
+    expect(composition.utility.variants.map((variant) => variant.raw)).toEqual([
+      "md",
+      "hover",
+      "motion-safe",
+    ]);
+    expect(composition.evaluations.map(({ variant }) => variant.raw)).toEqual([
+      "md",
+      "hover",
+      "motion-safe",
+    ]);
+  });
+
+  it("keeps variant-array validation bounded and fail-closed", () => {
+    expect(() => composeStyleVariants(["unknown"], {})).toThrow(/SYTUI_BOUNDARY_MALFORMED_VALUE/u);
+    expect(() =>
+      composeStyleVariants(
+        Array.from({ length: 17 }, () => "hover"),
+        {},
+      ),
+    ).toThrow("style variant count");
+  });
+
   it("keeps nested arbitrary colons in one deterministic prefix chain", () => {
     const parsed = parseStyleUtilityToken("md:dark:[@supports(display:grid)]:bg-accent");
 

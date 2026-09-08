@@ -354,9 +354,7 @@ export function composeStyleVariants(
   context: StyleVariantContext,
 ): StyleVariantComposition {
   validateVariantContext(context);
-  const parsed = isParsedStyleUtility(utility)
-    ? utility
-    : parseStyleUtilityToken(`__variant__:${utility.join(":")}`);
+  const parsed = isParsedStyleUtility(utility) ? utility : parseStyleVariantArray(utility);
   const evaluations: StyleVariantEvaluation[] = [];
   // Local state is the outer gate. This preserves a fallback when a later
   // capability or relationship variant cannot be observed by the runtime.
@@ -399,6 +397,19 @@ function isParsedStyleUtility(
   value: ParsedStyleUtility | readonly string[],
 ): value is ParsedStyleUtility {
   return !Array.isArray(value);
+}
+
+function parseStyleVariantArray(prefixes: readonly string[]): ParsedStyleUtility {
+  if (prefixes.length > MAX_STYLE_VARIANTS) limit("style variant count", prefixes.length);
+  const variants: ParsedStyleVariant[] = [];
+  for (const prefix of prefixes) variants.push(parseStyleVariant(prefix));
+  const canonical = variants.map((entry) => entry.raw).join(":");
+  return Object.freeze({
+    raw: canonical,
+    utility: "",
+    variants: Object.freeze(variants),
+    canonical,
+  });
 }
 
 /** Build evaluator evidence from the existing style compiler inputs. */
