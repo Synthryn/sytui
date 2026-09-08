@@ -161,6 +161,36 @@ describe("minimal mutation protocol", () => {
     expect(decodeSliceMutationBatch(encoded)).toEqual(batch);
   });
 
+  it("requires protocol revision 0.2 for style parameter updates", () => {
+    const operation = {
+      kind: "set-style-parameter" as const,
+      parameter: { program: 1n, slotOwner: 2n, slotGeneration: 0, slotIndex: 0 },
+      value: { kind: "color" as const, red: 1, green: 2, blue: 3, alpha: 255 },
+    };
+    expect(() =>
+      encodeSliceMutationBatch({
+        revision: { major: 0, minor: 1 },
+        operations: [operation, { kind: "commit", transaction: 1n }],
+      }),
+    ).toThrow(/0\.2/u);
+
+    for (const revision of [{ major: 0, minor: 2 }, SLICE_PROTOCOL_REVISION]) {
+      const batch: SliceMutationBatch = {
+        revision,
+        operations: [operation, { kind: "commit", transaction: 1n }],
+      };
+      expect(decodeSliceMutationBatch(encodeSliceMutationBatch(batch))).toEqual(batch);
+    }
+
+    const encoded = encodeSliceMutationBatch({
+      revision: SLICE_PROTOCOL_REVISION,
+      operations: [operation, { kind: "commit", transaction: 1n }],
+    });
+    encoded[6] = 1;
+    encoded[7] = 0;
+    expect(() => decodeSliceMutationBatch(encoded)).toThrow(/0\.2/u);
+  });
+
   it("rejects class operations in older protocol headers", () => {
     expect(() =>
       encodeSliceMutationBatch({

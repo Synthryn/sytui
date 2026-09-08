@@ -244,6 +244,9 @@ function validateBatch(batch: SliceMutationBatch): void {
   let commits = 0;
   let aggregateTextBytes = 0;
   for (const [index, operation] of batch.operations.entries()) {
+    if (operation.kind === "set-style-parameter") {
+      validateStyleParameterRevision(batch.revision);
+    }
     validateStyleClassRevision(batch.revision, operation);
     validateCustomPaintRevision(batch.revision, operation);
     aggregateTextBytes += operationTextBytes(operation);
@@ -316,6 +319,15 @@ function validateStyleClassRevision(revision: SliceRevision, operation: SliceMut
     throw new SliceMutationError(
       "invalid-revision",
       "set-style-classes requires mutation protocol revision 0.3 or newer",
+    );
+  }
+}
+
+function validateStyleParameterRevision(revision: SliceRevision): void {
+  if (revision.minor < 2) {
+    throw new SliceMutationError(
+      "invalid-revision",
+      "set-style-parameter requires mutation protocol revision 0.2 or newer",
     );
   }
 }
@@ -584,6 +596,7 @@ function decodeOperation(
         offset: payloadOffset + U64_BYTES,
       };
     case NATIVE_WIRE_MUTATION_TAGS.setStyleParameter: {
+      validateStyleParameterRevision(revision);
       const parameter = readStyleParameterId(view, payloadOffset);
       const value = readStyleParameterValue(view, payloadOffset + U64_BYTES * 2 + 8);
       return {

@@ -264,6 +264,9 @@ fn validate_operations(
     }
     let mut commit_index = None;
     for (index, operation) in operations.iter().enumerate() {
+        if matches!(operation, Mutation::SetStyleParameter { .. }) {
+            require_style_parameter_revision(revision)?;
+        }
         if matches!(operation, Mutation::SetStyleClasses { .. }) {
             require_style_classes_revision(revision)?;
         }
@@ -661,6 +664,9 @@ fn scan_operation(
     revision: ProtocolRevision,
 ) -> Result<(u8, usize), ProtocolError> {
     let tag = take(bytes, cursor, 1)?[0];
+    if tag == MUTATION_TAG_SET_STYLE_PARAMETER {
+        require_style_parameter_revision(revision)?;
+    }
     if tag == MUTATION_TAG_SET_STYLE_CLASSES {
         require_style_classes_revision(revision)?;
     }
@@ -777,6 +783,17 @@ fn require_style_classes_revision(revision: ProtocolRevision) -> Result<(), Prot
         return Err(RevisionError::Incompatible {
             supported: revision,
             requested: Revision::new(0, 3),
+        }
+        .into());
+    }
+    Ok(())
+}
+
+fn require_style_parameter_revision(revision: ProtocolRevision) -> Result<(), ProtocolError> {
+    if revision.minor() < 2 {
+        return Err(RevisionError::Incompatible {
+            supported: revision,
+            requested: Revision::new(0, 2),
         }
         .into());
     }
@@ -1478,6 +1495,47 @@ mod tests {
         let encoded = batch.encode().expect("encode");
         assert!(encoded.contains(&MUTATION_TAG_SET_STYLE_PARAMETER));
         assert_eq!(MutationBatch::decode(&encoded).expect("decode"), batch);
+    }
+
+    #[test]
+    fn style_parameter_operations_require_protocol_revision_two() {
+        let operation = Mutation::SetStyleParameter {
+            parameter: StyleParameterId::new(9, 11, 2, 3).expect("parameter identity"),
+            value: StyleParameterValue::Bool(true),
+        };
+        let commit = Mutation::Commit { transaction: TransactionId::new(1).expect("transaction") };
+        assert!(matches!(
+            MutationBatch::new(Revision::new(0, 1), vec![operation.clone(), commit.clone()]),
+            Err(ProtocolError::Revision(_))
+        ));
+
+        for revision in [Revision::new(0, 2), CURRENT_PROTOCOL_REVISION] {
+            let batch = MutationBatch::new(revision, vec![operation.clone(), commit.clone()])
+                .expect("compatible style parameter revision");
+            assert_eq!(
+                MutationBatch::decode(&batch.encode().expect("encode")).expect("decode"),
+                batch
+            );
+        }
+
+        let mut encoded = MutationBatch::new(CURRENT_PROTOCOL_REVISION, vec![operation, commit])
+            .expect("current batch")
+            .encode()
+            .expect("current bytes");
+        encoded[6..8].copy_from_slice(&1_u16.to_le_bytes());
+        assert!(matches!(MutationBatch::decode(&encoded), Err(ProtocolError::Revision(_))));
+    }
+
+    #[test]
+    fn style_parameter_scanner_rejects_old_revision_before_payload_fields() {
+        let mut bytes = vec![MUTATION_TAG_SET_STYLE_PARAMETER];
+        bytes.extend_from_slice(&u64::MAX.to_le_bytes());
+        let mut cursor = 0;
+        assert!(matches!(
+            scan_operation(&bytes, &mut cursor, crate::MAX_TEXT_BYTES, Revision::new(0, 1)),
+            Err(ProtocolError::Revision(_))
+        ));
+        assert_eq!(cursor, 1);
     }
 
     #[test]
