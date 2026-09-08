@@ -59,6 +59,8 @@ after(async () => {
   await rm(root, { force: true, recursive: true });
 });
 
+await buildLocalRuntimePackagesOnce();
+
 async function runWithEof(command, arguments_, options) {
   const child = spawn(command, arguments_, {
     ...options,
@@ -295,7 +297,7 @@ test(
       assert.doesNotMatch(readme, /^npm install$/mu);
 
       const { archives } = await runPackedPhase(context, "archive creation", () =>
-        getPackedArtifacts(),
+        getPackedArtifacts(context),
       );
       await runPackedPhase(context, "offline install", () =>
         execFileAsync(
@@ -346,11 +348,12 @@ test(
 );
 
 async function runPackedPhase(context, name, operation) {
+  context?.diagnostic(`packed starter ${name}: started`);
   const started = performance.now();
   try {
     return await operation();
   } finally {
-    context.diagnostic(`packed starter ${name}: ${Math.round(performance.now() - started)}ms`);
+    context?.diagnostic(`packed starter ${name}: ${Math.round(performance.now() - started)}ms`);
   }
 }
 
@@ -538,15 +541,23 @@ function commandAvailable(command) {
   return result.error === undefined && result.status === 0;
 }
 
-async function buildLocalRuntimePackages() {
+async function buildLocalRuntimePackages(context) {
   for (const packageDirectory of localRuntimePackages) {
-    await execFileAsync(
-      npmCommand,
-      ["--prefix", join(repositoryRoot, "packages", packageDirectory), "run", "build", "--silent"],
-      {
-        cwd: repositoryRoot,
-        maxBuffer: 1_000_000,
-      },
+    await runPackedPhase(context, `package build ${packageDirectory}`, () =>
+      execFileAsync(
+        npmCommand,
+        [
+          "--prefix",
+          join(repositoryRoot, "packages", packageDirectory),
+          "run",
+          "build",
+          "--silent",
+        ],
+        {
+          cwd: repositoryRoot,
+          maxBuffer: 1_000_000,
+        },
+      ),
     );
   }
 }
@@ -559,12 +570,12 @@ async function ensureLocalRuntimePackages() {
   if (missing) await buildLocalRuntimePackagesOnce();
 }
 
-async function buildLocalRuntimePackagesOnce() {
-  localRuntimePackagesReady ??= buildLocalRuntimePackages();
+async function buildLocalRuntimePackagesOnce(context) {
+  localRuntimePackagesReady ??= buildLocalRuntimePackages(context);
   await localRuntimePackagesReady;
 }
 
-async function getPackedArtifacts() {
+async function getPackedArtifacts(context) {
   packedArtifactsPromise ??= (async () => {
     const root = await mkdtemp(join(tmpdir(), "sytui-starter-packed-shared-"));
     packedArtifactsRoot = root;
@@ -573,8 +584,8 @@ async function getPackedArtifacts() {
     await mkdir(packDirectory);
     await mkdir(cacheDirectory);
     try {
-      await buildLocalRuntimePackagesOnce();
-      const archives = await packLocalPackages(packDirectory, cacheDirectory);
+      await buildLocalRuntimePackagesOnce(context);
+      const archives = await packLocalPackages(packDirectory, cacheDirectory, context);
       return { archives };
     } catch (error) {
       await rm(root, { force: true, recursive: true });
@@ -585,7 +596,7 @@ async function getPackedArtifacts() {
   return packedArtifactsPromise;
 }
 
-async function packLocalPackages(destination, cacheDirectory) {
+async function packLocalPackages(destination, cacheDirectory, context) {
   const directories = [
     ...localRuntimePackages.map((name) => join("packages", name)),
     ...localToolPackages,
@@ -596,23 +607,25 @@ async function packLocalPackages(destination, cacheDirectory) {
     if (!existsSync(join(packageDirectory, "package.json"))) {
       throw new Error(`missing local package for starter smoke: ${directory}`);
     }
-    const result = await execFileAsync(
-      npmCommand,
-      [
-        "pack",
-        "--offline",
-        "--ignore-scripts",
-        "--pack-destination",
-        destination,
-        "--cache",
-        cacheDirectory,
-        "--json",
-        "--loglevel=error",
-      ],
-      {
-        cwd: packageDirectory,
-        maxBuffer: 1_000_000,
-      },
+    const result = await runPackedPhase(context, `package archive ${directory}`, () =>
+      execFileAsync(
+        npmCommand,
+        [
+          "pack",
+          "--offline",
+          "--ignore-scripts",
+          "--pack-destination",
+          destination,
+          "--cache",
+          cacheDirectory,
+          "--json",
+          "--loglevel=error",
+        ],
+        {
+          cwd: packageDirectory,
+          maxBuffer: 1_000_000,
+        },
+      ),
     );
     const records = JSON.parse(result.stdout);
     const filename = records[0]?.filename;
