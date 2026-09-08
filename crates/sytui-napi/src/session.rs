@@ -1,6 +1,7 @@
 //! Lifecycle and wake coordination for one native session.
 
 use std::collections::{BTreeSet, VecDeque};
+use std::mem::size_of;
 use std::sync::mpsc::sync_channel;
 use std::sync::{
     Arc, Condvar, Mutex,
@@ -51,10 +52,10 @@ use crate::terminal::{
 
 use crate::{
     BindingError, BindingResult, CommitAck, NativeAnsiSpan, NativeAppliedCommit,
-    NativeCapabilitySnapshot, NativeCommitContext, NativeEvent, NativeFrameSnapshot,
-    NativeGeometryHitRegion, NativeGeometryTarget, NativeInputAdmission, NativeInputEvent,
-    NativeInputTarget, NativeInteractionGeometry, NativeOutputProfile, NativeResizeAck,
-    NativeTerminalModes, TargetBinding,
+    NativeCapabilitySnapshot, NativeCommitContext, NativeEvent, NativeFrameCell,
+    NativeFrameSnapshot, NativeFrameSpan, NativeGeometryHitRegion, NativeGeometryTarget,
+    NativeInputAdmission, NativeInputEvent, NativeInputTarget, NativeInteractionGeometry,
+    NativeOutputProfile, NativeResizeAck, NativeTerminalModes, TargetBinding,
 };
 const WORKER_STARTUP_TIMEOUT: Duration = Duration::from_secs(5);
 const WORKER_SHUTDOWN_TIMEOUT: Duration = Duration::from_millis(100);
@@ -660,6 +661,62 @@ fn output_chunk_metadata(record: &OutputRecord) -> BindingResult<NativeOutputChu
     })
 }
 
+fn add_resident_bytes(total: &mut usize, additional: usize) -> BindingResult<()> {
+    *total = total.checked_add(additional).ok_or_else(|| {
+        BindingError::internal("native completed frame resident-byte accounting overflowed")
+    })?;
+    Ok(())
+}
+
+fn add_capacity<T>(total: &mut usize, capacity: usize) -> BindingResult<()> {
+    let bytes = capacity.checked_mul(size_of::<T>()).ok_or_else(|| {
+        BindingError::internal("native completed frame resident-byte accounting overflowed")
+    })?;
+    add_resident_bytes(total, bytes)
+}
+
+fn native_frame_snapshot_resident_bytes(frame: &NativeFrameSnapshot) -> BindingResult<usize> {
+    let mut total = size_of::<NativeFrameSnapshot>();
+    add_resident_bytes(&mut total, frame.frame_hash.capacity())?;
+    add_capacity::<NativeFrameSpan>(&mut total, frame.spans.capacity())?;
+    add_capacity::<NativeFrameCell>(&mut total, frame.cells.capacity())?;
+    for span in &frame.spans {
+        add_resident_bytes(&mut total, span.id.capacity())?;
+        add_resident_bytes(&mut total, span.text.capacity())?;
+        add_resident_bytes(&mut total, span.style_id.capacity())?;
+        if let Some(source_node) = span.source_node.as_ref() {
+            add_resident_bytes(&mut total, source_node.capacity())?;
+        }
+    }
+    for cell in &frame.cells {
+        add_resident_bytes(&mut total, cell.kind.capacity())?;
+        if let Some(span_id) = cell.span_id.as_ref() {
+            add_resident_bytes(&mut total, span_id.capacity())?;
+        }
+        add_resident_bytes(&mut total, cell.style_id.capacity())?;
+    }
+    if let Some(cursor) = frame.cursor.as_ref() {
+        add_resident_bytes(&mut total, cursor.shape.capacity())?;
+    }
+    Ok(total)
+}
+
+fn native_event_frame_resident_bytes(event: &NativeEvent) -> BindingResult<usize> {
+    let Some(applied) = event.applied.as_ref() else { return Ok(0) };
+    let applied_metadata_bytes = size_of::<NativeAppliedCommit>()
+        .checked_sub(size_of::<NativeFrameSnapshot>())
+        .ok_or_else(|| {
+            BindingError::internal("native completed frame resident-byte accounting underflowed")
+        })?;
+    let mut total = size_of::<NativeEvent>();
+    add_resident_bytes(&mut total, applied_metadata_bytes)?;
+    add_resident_bytes(&mut total, native_frame_snapshot_resident_bytes(&applied.native_frame)?)?;
+    add_resident_bytes(&mut total, event.kind.capacity())?;
+    add_resident_bytes(&mut total, event.transaction.capacity())?;
+    add_resident_bytes(&mut total, applied.frame.capacity())?;
+    Ok(total)
+}
+
 #[derive(Debug)]
 enum PendingWork {
     Commit(PendingCommit),
@@ -676,8 +733,17 @@ struct CommitFailure {
 
 #[derive(Debug)]
 enum CompletedCommit {
-    Event(Box<NativeEvent>),
+    Event { event: Box<NativeEvent>, frame_bytes: usize },
     Error(CommitFailure),
+}
+
+impl CompletedCommit {
+    fn frame_bytes(&self) -> usize {
+        match self {
+            Self::Event { frame_bytes, .. } => *frame_bytes,
+            Self::Error(_) => 0,
+        }
+    }
 }
 
 #[derive(Debug)]
@@ -762,6 +828,7 @@ pub(super) struct SessionState {
     last_failed_commit_requires_recovery: bool,
     output: VecDeque<OutputRecord>,
     maximum_output: usize,
+    completed_frame_bytes: usize,
 }
 
 impl Default for SessionState {
@@ -801,6 +868,7 @@ impl SessionState {
             last_failed_commit_requires_recovery: false,
             output: VecDeque::new(),
             maximum_output: DEFAULT_OUTPUT_BYTES,
+            completed_frame_bytes: 0,
         }
     }
 }
@@ -813,7 +881,7 @@ impl SessionState {
 
         self.disposed = true;
         self.work.clear();
-        self.completed.clear();
+        self.clear_completed();
         self.completed_input.clear();
         self.in_flight = 0;
         self.in_flight_commits = 0;
@@ -834,6 +902,24 @@ impl SessionState {
         self.last_failed_commit_transaction = None;
         self.last_failed_commit_requires_recovery = false;
         Ok(())
+    }
+
+    fn clear_completed(&mut self) {
+        self.completed.clear();
+        self.completed_frame_bytes = 0;
+    }
+
+    fn take_completed_front(&mut self) -> BindingResult<Option<CompletedCommit>> {
+        let Some(completed) = self.completed.front() else { return Ok(None) };
+        let frame_bytes = completed.frame_bytes();
+        let remaining = self.completed_frame_bytes.checked_sub(frame_bytes).ok_or_else(|| {
+            BindingError::internal("native completed frame resident-byte accounting underflowed")
+        })?;
+        let completed = self.completed.pop_front().ok_or_else(|| {
+            BindingError::internal("native completion queue changed while draining")
+        })?;
+        self.completed_frame_bytes = remaining;
+        Ok(Some(completed))
     }
 
     fn has_pending_work(&self) -> bool {
@@ -1316,6 +1402,7 @@ impl Drop for WorkerHandle {
         if let Ok(mut state) = self.state.lock() {
             state.disposed = true;
             state.work.clear();
+            state.clear_completed();
         }
         self.cancel.store(true, Ordering::Release);
         self.signal.notify_all();
@@ -1526,6 +1613,47 @@ fn execute_commit(
             return;
         }
     };
+    let completed_frame_bytes = match native_event_frame_resident_bytes(&event) {
+        Ok(bytes) => bytes,
+        Err(error) => {
+            publish_worker_outcome(
+                state,
+                signal,
+                notifier,
+                WorkerOutcome::Commit { error, transaction, full_frame },
+            );
+            return;
+        }
+    };
+    loop {
+        let Ok(guard) = state.lock() else { return };
+        if guard.disposed {
+            let mut guard = guard;
+            finish_in_flight(&mut guard, true);
+            signal.notify_all();
+            return;
+        }
+        if completed_frame_bytes > guard.maximum_output {
+            let error = BindingError::invalid_state(format!(
+                "native completed frame payload exceeds resident byte limit ({} > {})",
+                completed_frame_bytes, guard.maximum_output
+            ));
+            drop(guard);
+            publish_worker_outcome(
+                state,
+                signal,
+                notifier,
+                WorkerOutcome::Commit { error, transaction, full_frame },
+            );
+            return;
+        }
+        if completed_frame_bytes <= guard.maximum_output.saturating_sub(guard.completed_frame_bytes)
+        {
+            break;
+        }
+        let Ok(guard) = signal.wait(guard) else { return };
+        drop(guard);
+    }
     let ansi_spans = frame.ansi().spans().to_vec();
     let Ok(output) = write_commit_output(
         state,
@@ -1599,7 +1727,20 @@ fn execute_commit(
                 });
             }
         }
-        guard.completed.push_back(CompletedCommit::Event(Box::new(event)));
+        // The capacity loop above establishes this invariant. No other worker
+        // can publish while this worker owns the dispatch lock; a concurrent
+        // drain can only decrease the resident count.
+        debug_assert!(
+            guard
+                .completed_frame_bytes
+                .checked_add(completed_frame_bytes)
+                .is_some_and(|bytes| bytes <= guard.maximum_output)
+        );
+        guard.completed_frame_bytes += completed_frame_bytes;
+        guard.completed.push_back(CompletedCommit::Event {
+            event: Box::new(event),
+            frame_bytes: completed_frame_bytes,
+        });
         guard.last_frame_revision = Some(revision);
         if let Some(applied) = applied_witness {
             guard.last_applied_commit = Some(AppliedCommit {
@@ -3212,15 +3353,17 @@ impl NativeSession {
         }
         if let Some(CompletedCommit::Error(failure)) = state.completed.front() {
             let failure = failure.clone();
-            let _ = state.completed.pop_front();
+            state.take_completed_front()?;
             state.last_failed_commit_transaction = failure.transaction;
             state.last_failed_commit_requires_recovery = failure.recovery_required;
+            drop(state);
+            self.worker.notify();
             return Err(failure.error);
         }
         let mut events = Vec::with_capacity(count);
         while events.len() < count {
-            match state.completed.pop_front() {
-                Some(CompletedCommit::Event(event)) => events.push(*event),
+            match state.take_completed_front()? {
+                Some(CompletedCommit::Event { event, .. }) => events.push(*event),
                 Some(CompletedCommit::Error(failure)) => {
                     state.completed.push_front(CompletedCommit::Error(failure));
                     break;
@@ -3230,6 +3373,8 @@ impl NativeSession {
                 }
             }
         }
+        drop(state);
+        self.worker.notify();
         Ok(events)
     }
 
@@ -3896,7 +4041,7 @@ impl NativeSession {
                 return Err(BindingError::invalid_state("native session is already disposed"));
             }
             if state.completed.iter().any(|completion| match completion {
-                CompletedCommit::Event(event) => event.transaction == transaction,
+                CompletedCommit::Event { event, .. } => event.transaction == transaction,
                 // An error is always the next drainable completion. Let the
                 // caller drain it so the original failure remains observable.
                 CompletedCommit::Error(_) => true,
@@ -4388,7 +4533,7 @@ mod viewport_tests {
     use super::{NativeSession, OutputFailureHook, PendingWork, RenderDelayHook};
     use crate::terminal::NativeTerminalMode;
     use crate::{
-        NativeCapabilityEvidence, NativeCapabilitySnapshot, NativeCommitContext,
+        BindingErrorKind, NativeCapabilityEvidence, NativeCapabilitySnapshot, NativeCommitContext,
         NativeOutputProfile, NativeTargetBinding, NativeTerminalModes,
     };
     use sytui_protocol::{
@@ -4548,14 +4693,88 @@ mod viewport_tests {
         }
     }
 
-    fn drain_ready_events(session: &NativeSession, maximum: u32) -> Vec<crate::NativeEvent> {
+    fn wait_for_ready_event(session: &NativeSession) {
         for _ in 0..100_000 {
             if session.pending_ready_events_handle().expect("ready event query") > 0 {
-                return session.drain_events_handle(maximum).expect("ready event drain");
+                return;
             }
             std::thread::yield_now();
         }
         panic!("native worker did not publish commit completion");
+    }
+
+    fn drain_ready_events(session: &NativeSession, maximum: u32) -> Vec<crate::NativeEvent> {
+        wait_for_ready_event(session);
+        session.drain_events_handle(maximum).expect("ready event drain")
+    }
+
+    #[test]
+    fn oversized_completed_frame_fails_before_output_publication() {
+        let session = NativeSession::with_event_limit(2);
+        session.state.lock().expect("state lock").maximum_output = 1;
+
+        session
+            .commit_with_context_handle(&root_batch(1), context(1))
+            .expect("oversized frame admission");
+        wait_for_ready_event(&session);
+        let error =
+            session.drain_events_handle(1).expect_err("oversized completed frame must fail");
+        assert_eq!(error.kind(), BindingErrorKind::InvalidState);
+        assert!(error.message().contains("completed frame payload"));
+        assert_eq!(session.pending_output_handle().expect("output query"), 0);
+        assert_eq!(session.state.lock().expect("state lock").completed_frame_bytes, 0);
+        session.dispose_handle().expect("dispose");
+    }
+
+    #[test]
+    fn completed_frame_backpressure_releases_on_event_drain() {
+        let session = NativeSession::with_event_limit(3);
+        session
+            .commit_with_context_handle(&root_batch(1), context(1))
+            .expect("first frame admission");
+        wait_for_ready_event(&session);
+        let first_frame_bytes = session.state.lock().expect("state lock").completed_frame_bytes;
+        assert!(first_frame_bytes > 0);
+        session.state.lock().expect("state lock").maximum_output =
+            first_frame_bytes.saturating_mul(2);
+
+        session
+            .commit_with_context_handle(&long_child_batch(2), context(2))
+            .expect("second frame admission");
+        let mut first_event_only = false;
+        for _ in 0..100_000 {
+            if session.pending_ready_events_handle().expect("ready event query") == 1 {
+                first_event_only = true;
+                break;
+            }
+            std::thread::yield_now();
+        }
+        assert!(first_event_only, "second frame must wait for resident capacity");
+        assert_eq!(session.pending_ready_events_handle().expect("ready event query"), 1);
+        assert_eq!(
+            session.state.lock().expect("state lock").completed_frame_bytes,
+            first_frame_bytes
+        );
+
+        let first = session.drain_events_handle(1).expect("first event drain");
+        assert_eq!(first[0].transaction, "1");
+        wait_for_ready_event(&session);
+        let second = session.drain_events_handle(1).expect("second event drain");
+        assert_eq!(second[0].transaction, "2");
+        assert_eq!(session.state.lock().expect("state lock").completed_frame_bytes, 0);
+        session.dispose_handle().expect("dispose");
+    }
+
+    #[test]
+    fn completed_frame_accounting_releases_on_dispose() {
+        let session = NativeSession::with_event_limit(2);
+        session.commit_with_context_handle(&root_batch(1), context(1)).expect("frame admission");
+        wait_for_ready_event(&session);
+        assert!(session.state.lock().expect("state lock").completed_frame_bytes > 0);
+
+        session.dispose_handle().expect("dispose");
+
+        assert_eq!(session.state.lock().expect("state lock").completed_frame_bytes, 0);
     }
 
     fn styled_output(color_depth: Option<&str>, no_color: Option<bool>) -> Vec<u8> {
