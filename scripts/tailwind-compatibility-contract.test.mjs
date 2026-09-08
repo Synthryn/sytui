@@ -18,6 +18,10 @@ const OXLINT_TAILWIND_SNAPSHOT_PATHS = Object.freeze([
   "spec/tailwind-compat-tailwind-utilities.ts",
   "spec/tailwind-compat-tailwind-variants.ts",
 ]);
+const OXFMT_TAILWIND_HISTORICAL_PATHS = Object.freeze([
+  "spec/tailwind-compat-0.6.json",
+  "spec/tailwind-terminal-mapping-0.6.json",
+]);
 
 function json(path) {
   return JSON.parse(readFileSync(path, "utf8"));
@@ -41,6 +45,19 @@ test("excludes exactly the pinned Tailwind snapshots from oxlint", () => {
   assert.deepEqual(
     config.ignorePatterns.filter((path) => path.startsWith("spec/tailwind-compat-tailwind-")),
     OXLINT_TAILWIND_SNAPSHOT_PATHS,
+  );
+});
+
+test("excludes only exact immutable Tailwind 0.6 artifacts from oxfmt", () => {
+  const config = json(new URL("../.oxfmtrc.json", import.meta.url));
+  const tailwindPatterns = config.ignorePatterns.filter((path) => path.includes("tailwind"));
+  assert.ok(
+    tailwindPatterns.every((path) => !path.includes("*")),
+    "Tailwind exclusions must name exact files, not wildcard patterns",
+  );
+  assert.deepEqual(
+    tailwindPatterns.filter((path) => path.endsWith("-0.6.json")),
+    OXFMT_TAILWIND_HISTORICAL_PATHS,
   );
 });
 
@@ -113,6 +130,20 @@ test("rejects a mutated immutable 0.6 inventory artifact", () => {
     assert.throws(
       () => assertTailwindCompatibilityContract(fixture),
       /historical inventory sha256 is stale/u,
+    );
+  } finally {
+    rmSync(fixture, { force: true, recursive: true });
+  }
+});
+
+test("rejects a mutated immutable 0.6 mapping artifact", () => {
+  const fixture = writeMinimalReleaseFixture();
+  try {
+    const path = join(fixture, "spec/tailwind-terminal-mapping-0.6.json");
+    writeFileSync(path, Buffer.concat([readFileSync(path), Buffer.from("\n")]));
+    assert.throws(
+      () => assertTailwindCompatibilityContract(fixture),
+      /historical mapping sha256 is stale/u,
     );
   } finally {
     rmSync(fixture, { force: true, recursive: true });
