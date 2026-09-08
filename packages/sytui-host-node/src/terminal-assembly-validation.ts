@@ -177,6 +177,18 @@ export function resolveNodeTerminalOwnership(value: unknown): NodeTerminalOwners
   );
 }
 
+/** Native terminal owners do not expose a complete suspend/resume lifecycle. */
+export function rejectUnsupportedNodeJobControl<State, Root>(
+  options: NodeTerminalAppFactoryOptions<State, Root>,
+  terminalOwnership: NodeTerminalOwnership,
+): void {
+  if (terminalOwnership !== "native" || options.jobControl !== true) return;
+  throw factoryError(
+    "jobControl supported by the selected terminal owner",
+    "native terminal ownership does not provide suspend/resume restoration",
+  );
+}
+
 function isAdvancedAssemblyShape(value: unknown): value is NodeTerminalAppAdvancedAssembly {
   if (!isRecord(value)) return false;
   if (!isPlatformAdapter(value.adapter) || !isTerminalHandle(value.handle)) return false;

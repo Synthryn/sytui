@@ -28,6 +28,7 @@ import {
 } from "./platform-adapter.ts";
 import {
   isFacadeOptions,
+  rejectUnsupportedNodeJobControl,
   resolveNodeTerminalOwnership,
   validateFactoryOptions,
 } from "./terminal-assembly-validation.ts";
@@ -78,6 +79,7 @@ export function createNodeTerminalApp<State, Root>(
   options: NodeTerminalAppFactoryOptions<State, Root>,
 ): NodeTerminalApp<State, Root> {
   const terminalOwnership = resolveNodeTerminalOwnership(options.terminalOwnership);
+  rejectUnsupportedNodeJobControl(options, terminalOwnership);
   const input = options.input ?? process.stdin;
   const output = options.output ?? process.stdout;
   const environment = resolveNodeEnvironment(options, input, output);
