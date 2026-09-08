@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { parseCssStylesheet } from "@sytui/spec";
+import { parseCssStylesheet, type CssStyleRule, type CssStylesheet } from "@sytui/spec";
 
 import {
   applyStyleCascadeIntegration,
@@ -15,6 +15,26 @@ function parsedRule(source: string, index = 0): MatchedStylesheetRuleInput {
   const rule = parsed.value.rules[index];
   if (rule?.kind !== "style-rule") throw new Error("style rule missing");
   return { rule };
+}
+
+function conditionalRule(source: string): {
+  readonly stylesheet: CssStylesheet;
+  readonly rule: CssStyleRule;
+  readonly condition: { readonly kind: "media"; readonly prelude: string };
+} {
+  const parsed = parseCssStylesheet(source);
+  if (!parsed.ok) throw new Error(parsed.error.message);
+  const atRule = parsed.value.rules[0];
+  if (atRule?.kind !== "at-rule" || atRule.atRule !== "media" || atRule.block === null) {
+    throw new Error("conditional at-rule missing");
+  }
+  const rule = atRule.block.rules[0];
+  if (rule?.kind !== "style-rule") throw new Error("conditional style rule missing");
+  return {
+    stylesheet: parsed.value,
+    rule,
+    condition: { kind: "media", prelude: atRule.prelude.raw },
+  };
 }
 
 describe("style cascade integration", () => {
@@ -53,6 +73,68 @@ describe("style cascade integration", () => {
     expect(order.get("color")?.value).toMatchObject({ kind: "color" });
   });
 
+  it("uses explicit rule source order when matched inputs arrive reversed", () => {
+    const result = resolveStyleCascadeIntegration({
+      matchedStylesheetRules: [
+        {
+          selector: ".card",
+          sourceOrder: 20,
+          declarations: [{ property: "color", value: "red" }],
+        },
+        {
+          selector: ".card",
+          sourceOrder: 10,
+          declarations: [{ property: "color", value: "blue" }],
+        },
+      ],
+    });
+    expect(result.get("color")?.value).toBe("red");
+  });
+
+  it("canonicalizes CSS property aliases before resolving and lowering", () => {
+    const target = createMutableStyle();
+    applyStyleCascadeIntegration(target, {
+      matchedStylesheetRules: [
+        {
+          selector: ".card",
+          declarations: [
+            { property: "background", value: "red" },
+            { property: "border", value: "blue" },
+            { property: "foreground", value: "green" },
+          ],
+        },
+      ],
+    });
+    expect(target.paint.background).toBe("red");
+    expect(target.paint.border).toBe("blue");
+    expect(target.paint.foreground).toBe("green");
+
+    const aliases = resolveStyleCascadeIntegration({
+      matchedStylesheetRules: [
+        {
+          selector: ".card",
+          declarations: [
+            { property: "background", value: "red" },
+            { property: "background-color", value: "blue" },
+          ],
+        },
+      ],
+    });
+    expect(aliases.declarations.map(({ property }) => property)).toContain("background-color");
+    expect(aliases.get("background-color")?.value).toBe("blue");
+  });
+
+  it("lowers parser keyword nodes through the canonical CSS-wide resolution", () => {
+    const target = createMutableStyle();
+    target.paint.foreground = "green";
+    target.layout.width = { kind: "cells", value: 4 };
+    applyStyleCascadeIntegration(target, {
+      matchedStylesheetRules: [parsedRule(".card { color: initial; width: initial; }")],
+    });
+    expect(target.paint.foreground).toBe("default");
+    expect(target.layout.width).toEqual({ kind: "auto" });
+  });
+
   it("resolves important declarations and custom properties", () => {
     const target = createMutableStyle();
     target.paint.foreground = "green";
@@ -73,6 +155,33 @@ describe("style cascade integration", () => {
     expect(inline.paint.foreground).toBe("blue");
   });
 
+  it("inherits parent custom properties while allowing local overrides and fallbacks", () => {
+    const parent = new Map<string, unknown>([["--accent", "red"]]);
+    const inherited = createMutableStyle();
+    applyStyleCascadeIntegration(inherited, {
+      parent,
+      matchedStylesheetRules: [parsedRule(".card { color: var(--accent, blue); }")],
+    });
+    expect(inherited.paint.foreground).toBe("red");
+
+    const local = createMutableStyle();
+    applyStyleCascadeIntegration(local, {
+      parent,
+      matchedStylesheetRules: [
+        parsedRule(":root { --accent: green; }"),
+        parsedRule(".card { color: var(--accent); }"),
+      ],
+    });
+    expect(local.paint.foreground).toBe("green");
+
+    const fallback = createMutableStyle();
+    applyStyleCascadeIntegration(fallback, {
+      parent: new Map<string, unknown>(),
+      matchedStylesheetRules: [parsedRule(".card { color: var(--missing, blue); }")],
+    });
+    expect(fallback.paint.foreground).toBe("blue");
+  });
+
   it("requires typed conditional evidence and rejects unexpanded nesting", () => {
     const conditional = parsedRule(".card { color: red; }");
     expect(() =>
@@ -90,10 +199,7 @@ describe("style cascade integration", () => {
         matchedStylesheetRules: [
           {
             ...conditional,
-            conditions: [
-              // @ts-expect-error Runtime coverage for a missing typed status.
-              { kind: "media", prelude: "(min-width: 20c)" },
-            ],
+            conditions: [{ kind: "media", prelude: "(min-width: 20c)" }],
           },
         ],
       }),
@@ -114,5 +220,31 @@ describe("style cascade integration", () => {
         ],
       }).get("color")?.value,
     ).toBe("red");
+  });
+
+  it("derives enclosing conditional at-rules and requires evaluated evidence", () => {
+    const { stylesheet, rule, condition } = conditionalRule(
+      "@media (min-width: 20c) { .card { color: red; } }",
+    );
+    expect(() =>
+      resolveStyleCascadeIntegration({ stylesheet, matchedStylesheetRules: [{ rule }] }),
+    ).toThrow("typed evaluated evidence");
+
+    const active = createMutableStyle();
+    applyStyleCascadeIntegration(active, {
+      stylesheet,
+      conditionEvidence: [{ ...condition, status: "active" }],
+      matchedStylesheetRules: [{ rule }],
+    });
+    expect(active.paint.foreground).toBe("red");
+
+    const inactive = createMutableStyle();
+    inactive.paint.foreground = "green";
+    applyStyleCascadeIntegration(inactive, {
+      stylesheet,
+      conditionEvidence: [{ ...condition, status: "inactive" }],
+      matchedStylesheetRules: [{ rule }],
+    });
+    expect(inactive.paint.foreground).toBe("green");
   });
 });

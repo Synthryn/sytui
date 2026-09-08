@@ -8,11 +8,7 @@ import {
   type CssValue,
 } from "@sytui/spec";
 
-import {
-  adaptInlineCssDeclarationString,
-  adaptInlineCssStyleSnapshot,
-  type InlineCssCascadeDeclaration,
-} from "./inline-css.ts";
+import { adaptInlineCssDeclarationString, adaptInlineCssStyleSnapshot } from "./inline-css.ts";
 import {
   cascadeStyleDeclarations,
   type ResolvedStyleDeclaration,
@@ -32,6 +28,9 @@ export interface StyleConditionEvidence {
   readonly status: "active" | "inactive" | "unsupported";
 }
 
+export type StyleConditionRequirement = Omit<StyleConditionEvidence, "status"> &
+  Partial<Pick<StyleConditionEvidence, "status">>;
+
 /** One already-matched stylesheet rule. The adapter never matches selectors. */
 export interface MatchedStylesheetRuleInput {
   readonly rule?: CssStyleRule;
@@ -48,8 +47,8 @@ export interface MatchedStylesheetRuleInput {
   readonly sourceOrder?: number;
   readonly origin?: StyleCascadeOrigin;
   readonly layer?: StyleCascadeLayer;
-  readonly conditions?: readonly StyleConditionEvidence[];
-  readonly atRules?: readonly StyleConditionEvidence[];
+  readonly conditions?: readonly StyleConditionRequirement[];
+  readonly atRules?: readonly StyleConditionRequirement[];
   readonly nested?: boolean;
 }
 
@@ -82,13 +81,7 @@ const CSS_PROPERTIES = new Set([
   "border-radius",
   "color",
   "direction",
-  "disabled",
-  "emphasis",
-  "font-style",
-  "font-weight",
-  "focusable",
   "gap",
-  "glyph-profile",
   "height",
   "min-height",
   "min-width",
@@ -98,9 +91,6 @@ const CSS_PROPERTIES = new Set([
   "overflow-y",
   "padding",
   "pointer-events",
-  "scrollbar-width",
-  "text-decoration",
-  "truncate",
   "width",
 ]);
 const CSS_VALUE_KINDS = new Set(
@@ -108,7 +98,6 @@ const CSS_VALUE_KINDS = new Set(
     " ",
   ),
 );
-const STYLE_ATTRIBUTE_SET = new Set<unknown>(["bold", "dim", "inverse", "italic", "underline"]);
 
 /**
  * Resolve already-matched stylesheet rules together with optional inline CSS.
@@ -119,7 +108,7 @@ export function resolveStyleCascadeIntegration(
   input: StyleCascadeIntegrationInput = {},
 ): StyleCascadeResult {
   const declarations: StyleCascadeDeclaration[] = [
-    ...(input.utilityDeclarations ?? []),
+    ...(input.utilityDeclarations ?? []).map(canonicalizeDeclaration),
     ...matchedStylesheetDeclarations(input),
     ...authorStyleDeclarations(input.style),
     ...inlineCssDeclarations(input),
@@ -146,7 +135,7 @@ export function applyStyleCascadeIntegration(
       ...(input.utilityDeclarations ?? []),
     ],
   });
-  const variables = cssVariables(result.declarations);
+  const variables = cssVariables(result.declarations, input.parent);
   for (const declaration of result.declarations) {
     if (declaration.property.startsWith("--")) continue;
     applyResolvedDeclaration(target, declaration, variables);
@@ -182,17 +171,17 @@ function matchedStylesheetDeclarations(
     throw new TypeError("a stylesheet requires explicitly matched rule inputs");
   }
   const output: StyleCascadeDeclaration[] = [];
-  let nextOrder = 0;
   for (const [index, entry] of rules.entries()) {
     const normalized = normalizeMatchedRule(entry, index, stylesheet);
     if (!conditionSetIsActive(normalized.conditions, input.conditionEvidence)) continue;
-    for (const declaration of normalized.declarations) {
+    for (const [declarationIndex, declaration] of normalized.declarations.entries()) {
       if (output.length >= MAX_INTEGRATED_DECLARATIONS) {
         throw new RangeError("integrated CSS declaration count exceeds its limit");
       }
       validateStylesheetProperty(declaration.property);
       output.push({
         ...declaration,
+        property: canonicalIntegrationProperty(declaration.property),
         selector: normalized.selector,
         matchedArm: normalized.matchedArm,
         origin: ("origin" in declaration ? declaration.origin : undefined) ?? normalized.origin,
@@ -200,9 +189,8 @@ function matchedStylesheetDeclarations(
         order:
           ("order" in declaration ? declaration.order : undefined) ??
           ("sourceOrder" in declaration ? declaration.sourceOrder : undefined) ??
-          normalized.order + nextOrder,
+          normalized.order + declarationIndex,
       });
-      nextOrder += 1;
     }
   }
   return output;
@@ -216,7 +204,7 @@ interface NormalizedMatchedRule {
     | CssDeclaration
     | CssTypedDeclaration
   )[];
-  readonly conditions: readonly StyleConditionEvidence[];
+  readonly conditions: readonly StyleConditionRequirement[];
   readonly origin: StyleCascadeOrigin;
   readonly layer: StyleCascadeLayer;
   readonly order: number;
@@ -247,7 +235,11 @@ function normalizeMatchedRule(
   if (selector.includes("&")) {
     throw new TypeError("nested stylesheet selectors require an expanded selector");
   }
-  const conditions = [...(input.conditions ?? [])];
+  const conditions = [
+    ...(input.conditions ?? []),
+    ...(input.atRules ?? []),
+    ...enclosingConditions(stylesheet, sourceRule),
+  ];
   const order = input.order ?? input.sourceOrder ?? index;
   if (!Number.isSafeInteger(order) || order < 0 || order >= MAX_INTEGRATED_DECLARATIONS) {
     throw new RangeError("stylesheet source order exceeds its limit");
@@ -261,6 +253,39 @@ function normalizeMatchedRule(
     layer: input.layer ?? STYLE_SHEET_LAYER,
     order,
   };
+}
+
+function enclosingConditions(
+  stylesheet: CssStylesheet | undefined,
+  target: CssStyleRule | undefined,
+): readonly StyleConditionRequirement[] {
+  if (stylesheet === undefined || target === undefined) return [];
+  type Rule = CssStylesheet["rules"][number] | CssStyleRule["block"]["rules"][number];
+  const visit = (
+    rules: readonly Rule[],
+    conditions: readonly StyleConditionRequirement[],
+  ): readonly StyleConditionRequirement[] | null => {
+    for (const rule of rules) {
+      if (rule === target) return conditions;
+      if (rule.kind !== "style-rule" && rule.kind !== "at-rule") continue;
+      const block = rule.block;
+      if (block === null) continue;
+      const next =
+        rule.kind === "at-rule" && isConditionalAtRule(rule.atRule)
+          ? [...conditions, { kind: rule.atRule, prelude: rule.prelude.raw }]
+          : conditions;
+      const result = visit(block.rules, next);
+      if (result !== null) return result;
+    }
+    return null;
+  };
+  return visit(stylesheet.rules, []) ?? [];
+}
+
+function isConditionalAtRule(
+  value: "media" | "container" | "supports" | "layer" | "theme" | "utility" | "keyframes",
+): value is "media" | "container" | "supports" {
+  return value === "media" || value === "container" || value === "supports";
 }
 
 function isNestedStyleRule(stylesheet: CssStylesheet | undefined, target: CssStyleRule): boolean {
@@ -289,11 +314,11 @@ function parseStylesheetSource(source: StylesheetSource | undefined): CssStylesh
 }
 
 function conditionSetIsActive(
-  conditions: readonly StyleConditionEvidence[],
+  conditions: readonly StyleConditionRequirement[],
   global: readonly StyleConditionEvidence[] | undefined,
 ): boolean {
   for (const condition of conditions) {
-    if (!isConditionEvidence(condition)) {
+    if (!isConditionRequirement(condition)) {
       throw new TypeError("conditional stylesheet rules require typed evaluated evidence");
     }
     const evidence = conditionEvidenceFor(condition, global);
@@ -309,23 +334,28 @@ function conditionSetIsActive(
 }
 
 function conditionEvidenceFor(
-  condition: StyleConditionEvidence,
+  condition: StyleConditionRequirement,
   global: readonly StyleConditionEvidence[] | undefined,
 ): StyleConditionEvidence | undefined {
-  if (!isConditionEvidence(condition)) {
+  if (!isConditionRequirement(condition)) {
     throw new TypeError("stylesheet condition evidence is malformed");
   }
-  if (global === undefined) return condition;
+  if (global === undefined) {
+    return condition.status === undefined ? undefined : { ...condition, status: condition.status };
+  }
   const match = global.find(
     (candidate) =>
       isConditionEvidence(candidate) &&
       candidate.kind === condition.kind &&
       candidate.prelude === condition.prelude,
   );
-  return match ?? condition;
+  return (
+    match ??
+    (condition.status === undefined ? undefined : { ...condition, status: condition.status })
+  );
 }
 
-function isConditionEvidence(value: unknown): value is StyleConditionEvidence {
+function isConditionRequirement(value: unknown): value is StyleConditionRequirement {
   if (value === null || typeof value !== "object") return false;
   const kind = ownValue(value, "kind");
   const prelude = ownValue(value, "prelude");
@@ -333,13 +363,20 @@ function isConditionEvidence(value: unknown): value is StyleConditionEvidence {
   return (
     (kind === "media" || kind === "container" || kind === "supports") &&
     typeof prelude === "string" &&
-    (status === "active" || status === "inactive" || status === "unsupported")
+    (status === undefined ||
+      status === "active" ||
+      status === "inactive" ||
+      status === "unsupported")
   );
+}
+
+function isConditionEvidence(value: unknown): value is StyleConditionEvidence {
+  return isConditionRequirement(value) && value.status !== undefined;
 }
 
 function inlineCssDeclarations(
   input: StyleCascadeIntegrationInput,
-): readonly InlineCssCascadeDeclaration[] {
+): readonly StyleCascadeDeclaration[] {
   const source = input.inlineCss ?? input.inlineDeclarations;
   if (source === undefined) return [];
   const result = source.trimStart().startsWith("{")
@@ -347,7 +384,13 @@ function inlineCssDeclarations(
     : adaptInlineCssDeclarationString(source);
   if (!result.ok) throw new TypeError(result.error.message);
   for (const declaration of result.value) validateStylesheetProperty(declaration.property);
-  return result.value;
+  return result.value.map(canonicalizeDeclaration);
+}
+
+function canonicalizeDeclaration(
+  declaration: StyleCascadeDeclaration | CssDeclaration | CssTypedDeclaration,
+): StyleCascadeDeclaration {
+  return { ...declaration, property: canonicalIntegrationProperty(declaration.property) };
 }
 
 function authorStyleDeclarations(
@@ -369,7 +412,6 @@ function authorStyleDeclarations(
     if (layout.overflow !== undefined) push("overflow", layout.overflow);
     if (layout.overflowX !== undefined) push("overflow-x", layout.overflowX);
     if (layout.overflowY !== undefined) push("overflow-y", layout.overflowY);
-    if (layout.scrollbarWidth !== undefined) push("scrollbar-width", layout.scrollbarWidth);
     if (layout.minWidth !== undefined) push("min-width", layout.minWidth);
     if (layout.minHeight !== undefined) push("min-height", layout.minHeight);
   }
@@ -377,22 +419,14 @@ function authorStyleDeclarations(
   if (paint !== undefined) {
     if (paint.foreground !== undefined) push("color", paint.foreground);
     if (paint.background !== undefined) push("background-color", paint.background);
-    if (paint.emphasis !== undefined) push("emphasis", [...paint.emphasis]);
     if (paint.border !== undefined) push("border-color", paint.border);
-    if (paint.truncate !== undefined) {
-      push("truncate", paint.truncate);
-      if (paint.truncate) push("overflow", "clip");
-    }
     if (paint.radius !== undefined) push("border-radius", paint.radius);
     if (paint.opacity !== undefined) push("opacity", paint.opacity);
   }
   const interaction = style.interaction;
   if (interaction !== undefined) {
-    if (interaction.disabled !== undefined) push("disabled", interaction.disabled);
-    if (interaction.focusable !== undefined) push("focusable", interaction.focusable);
     if (interaction.pointerEvents !== undefined) push("pointer-events", interaction.pointerEvents);
   }
-  if (style.glyphProfile !== undefined) push("glyph-profile", style.glyphProfile);
   return output;
 }
 
@@ -409,27 +443,27 @@ function mutableStyleDeclarations(target: MutableStyle): readonly StyleCascadeDe
   push("overflow", target.layout.overflow);
   if (target.layout.overflowX !== undefined) push("overflow-x", target.layout.overflowX);
   if (target.layout.overflowY !== undefined) push("overflow-y", target.layout.overflowY);
-  push("scrollbar-width", target.layout.scrollbarWidth);
   if (target.layout.minWidth !== null) push("min-width", target.layout.minWidth);
   if (target.layout.minHeight !== null) push("min-height", target.layout.minHeight);
   push("color", target.paint.foreground);
   push("background-color", target.paint.background);
   push("border-color", target.paint.border);
-  push("emphasis", [...target.paint.emphasis]);
-  push("truncate", target.paint.truncate);
   push("border-radius", target.paint.radius);
   push("opacity", target.paint.opacity);
-  push("disabled", target.interaction.disabled);
-  push("focusable", target.interaction.focusable);
   push("pointer-events", target.interaction.pointerEvents);
-  push("glyph-profile", target.glyphProfile);
   return output;
 }
 
 function cssVariables(
   declarations: readonly ResolvedStyleDeclaration[],
+  parent: ReadonlyMap<string, unknown> | Readonly<Record<string, unknown>> | undefined,
 ): ReadonlyMap<string, CssValue | string> {
   const variables = new Map<string, CssValue | string>();
+  for (const [property, value] of parentEntries(parent)) {
+    if (property.startsWith("--") && (isCssValue(value) || typeof value === "string")) {
+      variables.set(property, value);
+    }
+  }
   for (const declaration of declarations) {
     if (declaration.property.startsWith("--")) {
       if (isCssValue(declaration.value) || typeof declaration.value === "string") {
@@ -438,6 +472,14 @@ function cssVariables(
     }
   }
   return variables;
+}
+
+function parentEntries(
+  parent: ReadonlyMap<string, unknown> | Readonly<Record<string, unknown>> | undefined,
+): readonly (readonly [string, unknown])[] {
+  if (parent === undefined) return [];
+  if (parent instanceof Map) return [...parent.entries()];
+  return Object.entries(parent);
 }
 
 function applyResolvedDeclaration(
@@ -458,20 +500,6 @@ function applyCssValue(target: MutableStyle, property: string, value: string): v
   if (!CSS_PROPERTIES.has(property) && !CSS_PROPERTIES.has(mapped)) {
     throw new TypeError(`CSS property ${property} is not retained by StyleIR`);
   }
-  if (mapped === "font-weight" || mapped === "font-style" || mapped === "text-decoration") {
-    applyEmphasisValue(target, mapped, value);
-    return;
-  }
-  if (mapped === "disabled" || mapped === "focusable" || mapped === "truncate") {
-    applyBooleanCssValue(target, mapped, value);
-    return;
-  }
-  if (mapped === "scrollbar-width") {
-    const parsed = Number(value);
-    if (!Number.isSafeInteger(parsed) || parsed < 0) invalid("a bounded scrollbar width", value);
-    target.layout.scrollbarWidth = parsed;
-    return;
-  }
   if (
     (mapped === "color" || mapped === "background-color" || mapped === "border-color") &&
     /^[A-Za-z][A-Za-z0-9_-]*$/u.test(value)
@@ -484,49 +512,28 @@ function applyCssValue(target: MutableStyle, property: string, value: string): v
 
 function applyTypedValue(target: MutableStyle, property: string, value: unknown): void {
   const mapped = mapCssProperty(property);
-  const handler = TYPED_VALUE_HANDLERS[mapped];
-  if (handler === undefined)
-    throw new TypeError(`CSS property ${property} is not retained by StyleIR`);
-  handler(target, value);
-}
-
-type TypedValueHandler = (target: MutableStyle, value: unknown) => void;
-
-const TYPED_VALUE_HANDLERS: Readonly<Record<string, TypedValueHandler>> = Object.freeze({
-  color: (target, value) => applyTypedColorValue(target, "color", value),
-  "background-color": (target, value) => applyTypedColorValue(target, "background-color", value),
-  "border-color": (target, value) => applyTypedColorValue(target, "border-color", value),
-  direction: (target, value) => {
+  if (mapped === "color" || mapped === "background-color" || mapped === "border-color") {
+    applyTypedColorValue(target, mapped, value);
+  } else if (mapped === "direction") {
     if (value !== "row" && value !== "column")
       invalid("a row or column direction", valueText(value));
     target.layout.direction = value;
-  },
-  width: (target, value) => applyTypedLengthValue(target, "width", value),
-  height: (target, value) => applyTypedLengthValue(target, "height", value),
-  gap: (target, value) => applyTypedIntegerValue(target, "gap", value),
-  padding: (target, value) => applyTypedIntegerValue(target, "padding", value),
-  "min-width": (target, value) => applyTypedIntegerValue(target, "min-width", value),
-  "min-height": (target, value) => applyTypedIntegerValue(target, "min-height", value),
-  overflow: (target, value) => applyTypedOverflowValue(target, "overflow", value),
-  "overflow-x": (target, value) => applyTypedOverflowValue(target, "overflow-x", value),
-  "overflow-y": (target, value) => applyTypedOverflowValue(target, "overflow-y", value),
-  "scrollbar-width": (target, value) => applyTypedNumericValue(target, "scrollbar-width", value),
-  "border-radius": (target, value) => applyTypedNumericValue(target, "border-radius", value),
-  opacity: (target, value) => applyTypedNumericValue(target, "opacity", value),
-  emphasis: (target, value) => applyTypedPaintValue(target, "emphasis", value),
-  truncate: (target, value) => applyTypedPaintValue(target, "truncate", value),
-  disabled: (target, value) => applyTypedInteractionValue(target, "disabled", value),
-  focusable: (target, value) => applyTypedInteractionValue(target, "focusable", value),
-  "pointer-events": (target, value) => applyTypedInteractionValue(target, "pointer-events", value),
-  "glyph-profile": (target, value) => {
-    if (value !== "unicode" && value !== "ascii")
-      invalid("unicode or ascii glyph profile", valueText(value));
-    target.glyphProfile = value;
-  },
-  "font-weight": (target, value) => applyTypedEmphasisValue(target, "font-weight", value),
-  "font-style": (target, value) => applyTypedEmphasisValue(target, "font-style", value),
-  "text-decoration": (target, value) => applyTypedEmphasisValue(target, "text-decoration", value),
-});
+  } else if (mapped === "width" || mapped === "height") {
+    applyTypedLengthValue(target, mapped, value);
+  } else if (mapped === "gap" || mapped === "padding") {
+    applyTypedIntegerValue(target, mapped, value);
+  } else if (mapped === "min-width" || mapped === "min-height") {
+    applyTypedMinValue(target, mapped, value);
+  } else if (mapped === "overflow" || mapped === "overflow-x" || mapped === "overflow-y") {
+    applyTypedOverflowValue(target, mapped, value);
+  } else if (mapped === "border-radius" || mapped === "opacity") {
+    applyTypedNumericValue(target, mapped, value);
+  } else if (mapped === "pointer-events") {
+    applyTypedPointerValue(target, value);
+  } else {
+    throw new TypeError(`CSS property ${property} is not retained by StyleIR`);
+  }
+}
 
 function applyTypedLengthValue(
   target: MutableStyle,
@@ -538,13 +545,46 @@ function applyTypedLengthValue(
   else target.layout.height = cloneLength(value);
 }
 
-function applyTypedEmphasisValue(
+function applyTypedIntegerValue(
   target: MutableStyle,
-  property: "font-weight" | "font-style" | "text-decoration",
+  property: "gap" | "padding",
   value: unknown,
 ): void {
-  if (typeof value !== "string") invalid("a style emphasis value", valueText(value));
-  applyEmphasisValue(target, property, value);
+  if (!isBoundedInteger(value)) invalid("a bounded style integer", valueText(value));
+  if (property === "gap") target.layout.gap = value;
+  else target.layout.padding = value;
+}
+
+function applyTypedMinValue(
+  target: MutableStyle,
+  property: "min-width" | "min-height",
+  value: unknown,
+): void {
+  if (!isBoundedInteger(value)) invalid("a bounded style integer", valueText(value));
+  if (property === "min-width") target.layout.minWidth = value;
+  else target.layout.minHeight = value;
+}
+
+function applyTypedNumericValue(
+  target: MutableStyle,
+  property: "border-radius" | "opacity",
+  value: unknown,
+): void {
+  if (typeof value !== "number" || !Number.isFinite(value) || value < 0)
+    invalid("a bounded style number", valueText(value));
+  if (property === "border-radius") {
+    if (!Number.isSafeInteger(value)) invalid("a bounded border radius", valueText(value));
+    target.paint.radius = value;
+  } else {
+    if (value > 1) invalid("an opacity number from 0 through 1", valueText(value));
+    target.paint.opacity = value;
+  }
+}
+
+function applyTypedPointerValue(target: MutableStyle, value: unknown): void {
+  if (value !== "auto" && value !== "none")
+    invalid("auto or none pointer events", valueText(value));
+  target.interaction.pointerEvents = value;
 }
 
 function applyTypedColorValue(
@@ -562,20 +602,6 @@ function applyTypedColorValue(
   }
 }
 
-function applyTypedIntegerValue(
-  target: MutableStyle,
-  property: "gap" | "padding" | "min-width" | "min-height",
-  value: unknown,
-): void {
-  if (typeof value !== "number" || !Number.isSafeInteger(value) || value < 0) {
-    invalid("a bounded style integer", valueText(value));
-  }
-  if (property === "gap") target.layout.gap = value;
-  else if (property === "padding") target.layout.padding = value;
-  else if (property === "min-width") target.layout.minWidth = value;
-  else target.layout.minHeight = value;
-}
-
 function applyTypedOverflowValue(
   target: MutableStyle,
   property: "overflow" | "overflow-x" | "overflow-y",
@@ -589,57 +615,8 @@ function applyTypedOverflowValue(
   else target.layout.overflowY = value;
 }
 
-function applyTypedNumericValue(
-  target: MutableStyle,
-  property: "scrollbar-width" | "border-radius" | "opacity",
-  value: unknown,
-): void {
-  if (typeof value !== "number" || !Number.isFinite(value) || value < 0) {
-    invalid("a bounded style number", valueText(value));
-  }
-  if (property === "scrollbar-width") {
-    if (!Number.isSafeInteger(value)) invalid("a bounded scrollbar width", valueText(value));
-    target.layout.scrollbarWidth = value;
-  } else if (property === "border-radius") {
-    if (!Number.isSafeInteger(value)) invalid("a bounded border radius", valueText(value));
-    target.paint.radius = value;
-  } else {
-    if (value > 1) invalid("an opacity number from 0 through 1", valueText(value));
-    target.paint.opacity = value;
-  }
-}
-
-function applyTypedPaintValue(
-  target: MutableStyle,
-  property: "emphasis" | "truncate",
-  value: unknown,
-): void {
-  if (property === "truncate") {
-    if (typeof value !== "boolean") invalid("a boolean truncate value", valueText(value));
-    target.paint.truncate = value;
-    if (value) target.layout.overflow = "clip";
-    return;
-  }
-  if (!Array.isArray(value) || !value.every(isStyleAttribute)) {
-    invalid("a style emphasis array", valueText(value));
-  }
-  target.paint.emphasis = [...value];
-}
-
-function applyTypedInteractionValue(
-  target: MutableStyle,
-  property: "disabled" | "focusable" | "pointer-events",
-  value: unknown,
-): void {
-  if (property === "pointer-events") {
-    if (value !== "auto" && value !== "none")
-      invalid("auto or none pointer events", valueText(value));
-    target.interaction.pointerEvents = value;
-    return;
-  }
-  if (typeof value !== "boolean") invalid("a boolean interaction value", valueText(value));
-  if (property === "disabled") target.interaction.disabled = value;
-  else target.interaction.focusable = value;
+function isBoundedInteger(value: unknown): value is number {
+  return typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
 }
 
 function valueText(value: unknown): string {
@@ -647,40 +624,18 @@ function valueText(value: unknown): string {
   return typeof value === "string" ? value : typeof value;
 }
 
-function applyBooleanCssValue(target: MutableStyle, property: string, value: string): void {
-  const normalized = value.trim().toLowerCase();
-  if (normalized !== "true" && normalized !== "false") {
-    invalid("a boolean CSS value", value);
-  }
-  applyTypedValue(target, property, normalized === "true");
-}
-
-function applyEmphasisValue(target: MutableStyle, property: string, value: string): void {
-  const normalized = value.trim().toLowerCase();
-  const attribute =
-    property === "font-weight" ? "bold" : property === "font-style" ? "italic" : "underline";
-  const active =
-    property === "font-weight"
-      ? normalized === "bold"
-      : property === "font-style"
-        ? normalized === "italic"
-        : normalized === "underline" || normalized === "overline" || normalized === "line-through";
-  if (
-    !active &&
-    normalized !== "normal" &&
-    !(property === "text-decoration" && normalized === "none")
-  ) {
-    invalid("a terminal emphasis value", value);
-  }
-  target.paint.emphasis = target.paint.emphasis.filter((entry) => entry !== attribute);
-  if (active && !target.paint.emphasis.includes(attribute)) target.paint.emphasis.push(attribute);
-}
-
 function mapCssProperty(property: string): string {
   if (property === "background") return "background-color";
   if (property === "border") return "border-color";
   if (property === "foreground") return "color";
   return property;
+}
+
+function canonicalIntegrationProperty(property: string): string {
+  const trimmed = property.trim();
+  if (trimmed.startsWith("--")) return trimmed;
+  const normalized = trimmed.replace(/([a-z0-9])([A-Z])/gu, "$1-$2").toLowerCase();
+  return mapCssProperty(normalized);
 }
 
 function validateStylesheetProperty(property: string): void {
@@ -789,10 +744,4 @@ function isLengthValue(value: unknown): value is LengthValue {
 
 function ownValue(value: object, key: string): unknown {
   return Object.getOwnPropertyDescriptor(value, key)?.value;
-}
-
-function isStyleAttribute(
-  value: unknown,
-): value is "bold" | "dim" | "inverse" | "italic" | "underline" {
-  return STYLE_ATTRIBUTE_SET.has(value);
 }

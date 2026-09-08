@@ -511,6 +511,7 @@ export type {
   MatchedStylesheetRuleInput,
   StyleCascadeIntegrationInput,
   StyleConditionEvidence,
+  StyleConditionRequirement,
   StylesheetSource,
 } from "./style-cascade-integration.ts";
 export {

@@ -473,7 +473,21 @@ function isSpecificityTuple(
 function declarationValue(
   declaration: StyleCascadeDeclaration | CssDeclaration | CssTypedDeclaration,
 ): unknown {
-  return "parsed" in declaration ? declaration.parsed : declaration.value;
+  if ("parsed" in declaration) {
+    const parsed = declaration.parsed;
+    const keyword = parsed.kind === "keyword" ? parsed.value.trim().toLowerCase() : "";
+    if (
+      !declaration.property.trim().startsWith("--") &&
+      (keyword === "initial" ||
+        keyword === "inherit" ||
+        keyword === "unset" ||
+        keyword === "revert")
+    ) {
+      return keyword;
+    }
+    return parsed;
+  }
+  return declaration.value;
 }
 
 function declarationOrigin(
@@ -566,7 +580,8 @@ function readPropertyMetadata(
 function canonicalPropertyKey(value: string): string {
   const trimmed = value.trim();
   if (trimmed.startsWith("--")) return trimmed;
-  return trimmed.replace(/([a-z0-9])([A-Z])/gu, "$1-$2").toLowerCase();
+  const normalized = trimmed.replace(/([a-z0-9])([A-Z])/gu, "$1-$2").toLowerCase();
+  return normalized;
 }
 
 function isCascadeOrigin(value: string): value is StyleCascadeOrigin {
