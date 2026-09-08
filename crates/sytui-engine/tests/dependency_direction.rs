@@ -15,12 +15,14 @@ struct DependencyMetadata {
 }
 
 fn cargo_package(name: &str) -> Option<PackageMetadata> {
-    let output = Command::new("cargo")
+    let cargo = option_env!("CARGO").unwrap_or("cargo");
+    let output = Command::new(cargo)
         .args([
             "metadata",
             "--no-deps",
             "--format-version",
             "1",
+            "--locked",
             "--manifest-path",
             concat!(env!("CARGO_MANIFEST_DIR"), "/Cargo.toml"),
         ])
@@ -34,9 +36,10 @@ fn cargo_package(name: &str) -> Option<PackageMetadata> {
         if string_field(package, "name") != Some(name) {
             continue;
         }
-        let dependencies = objects(field_slice(package, "dependencies")?)?
-            .into_iter()
-            .filter_map(|dependency| {
+        let dependency_objects = objects(field_slice(package, "dependencies")?)?;
+        let dependencies = dependency_objects
+            .iter()
+            .map(|dependency| {
                 Some(DependencyMetadata {
                     name: string_field(dependency, "name")?.to_owned(),
                     requirement: string_field(dependency, "req")?.to_owned(),
@@ -44,16 +47,15 @@ fn cargo_package(name: &str) -> Option<PackageMetadata> {
                         "null" => None,
                         _ => Some(string_field(dependency, "kind")?.to_owned()),
                     },
-                    uses_default_features: field_slice(dependency, "uses_default_features")?
-                        == "true",
-                    has_cjk_feature: field_slice(dependency, "features")?.contains("\"cjk\""),
+                    uses_default_features: bool_field(dependency, "uses_default_features")?,
+                    has_cjk_feature: has_string_feature(dependency, "features", "cjk")?,
                 })
             })
-            .collect();
-        let default_feature_is_empty = field_slice(package, "features")
-            .and_then(|features| field_slice(features, "default"))
-            .and_then(objects)
-            .is_some_and(|features| features.is_empty());
+            .collect::<Option<Vec<_>>>()?;
+        assert_eq!(dependencies.len(), dependency_objects.len());
+        let default_features = field_slice(package, "features")?;
+        let default_features = field_slice(default_features, "default")?;
+        let default_feature_is_empty = objects(default_features)?.is_empty();
         return Some(PackageMetadata { dependencies, default_feature_is_empty });
     }
     None
@@ -84,6 +86,29 @@ fn field_slice<'a>(object: &'a str, key: &str) -> Option<&'a str> {
 
 fn string_field<'a>(object: &'a str, key: &str) -> Option<&'a str> {
     let value = field_slice(object, key)?;
+    let end = string_end(value, 0)?;
+    (end == value.len()).then_some(&value[1..end - 1])
+}
+
+fn bool_field(object: &str, key: &str) -> Option<bool> {
+    match field_slice(object, key)? {
+        "true" => Some(true),
+        "false" => Some(false),
+        _ => None,
+    }
+}
+
+fn has_string_feature(object: &str, key: &str, wanted: &str) -> Option<bool> {
+    Some(
+        objects(field_slice(object, key)?)?
+            .iter()
+            .map(|feature| string_value(feature))
+            .collect::<Option<Vec<_>>>()?
+            .contains(&wanted),
+    )
+}
+
+fn string_value(value: &str) -> Option<&str> {
     let end = string_end(value, 0)?;
     (end == value.len()).then_some(&value[1..end - 1])
 }
