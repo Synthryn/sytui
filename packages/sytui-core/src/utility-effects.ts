@@ -63,18 +63,6 @@ const SHADOW_PRESETS = new Set([
   "shadow-2xl",
 ]);
 
-/** Canonical effects namespaces owned by this family. */
-export const EFFECTS_UTILITY_NAMESPACES = Object.freeze([
-  "opacity",
-  "shadow",
-  "text-shadow",
-  "mix-blend-mode",
-  "filter",
-  ...FILTER_FAMILIES,
-  "backdrop-filter",
-  ...BACKDROP_FAMILIES.map((name) => `backdrop-${name}`),
-]);
-
 export type EffectsUnsupportedFamily =
   | "blend"
   | "filter"

@@ -518,10 +518,6 @@ export function commitPixelSurfaceCleanup(
   USED_RECEIPTS.add(record.receipt);
 }
 
-export function hasActivePixelSurfaceReceipt(surface: object): boolean {
-  return ACTIVE_RECEIPTS.has(surface);
-}
-
 function isObjectLike(value: unknown): value is object {
   return value !== null && (typeof value === "object" || typeof value === "function");
 }

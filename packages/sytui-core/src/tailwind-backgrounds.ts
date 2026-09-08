@@ -198,9 +198,6 @@ export function parseTailwindBackgroundUtility(input: string): TailwindBackgroun
   return unrecognized(utility);
 }
 
-/** Compatibility spelling for callers that name the input a background token. */
-export const parseTailwindBackground = parseTailwindBackgroundUtility;
-
 /** Return a stable diagnostic for a known but unsupported background utility. */
 export function diagnoseTailwindBackground(input: string): TailwindBackgroundDiagnostic | null {
   const result = parseTailwindBackgroundUtility(input);

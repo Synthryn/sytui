@@ -80,26 +80,6 @@ export type SvgUtilityClassification = Readonly<{
   readonly diagnostic: SvgUtilityDiagnostic;
 }>;
 
-/**
- * The static tokens represented by the canonical SVG inventory. Pattern
- * values (`fill-*`, `stroke-*`, and opacity/width variants) are admitted by
- * the parser below and are intentionally bounded before classification.
- */
-export const SVG_CANONICAL_UTILITY_TOKENS = Object.freeze([
-  "fill-none",
-  "fill-current",
-  "fill-inherit",
-  "fill-transparent",
-  "stroke-none",
-  "stroke-current",
-  "stroke-inherit",
-  "stroke-transparent",
-  "stroke-0",
-  "stroke-1",
-  "stroke-2",
-  "stroke-3",
-] as const);
-
 /** Parse and validate one SVG-family utility without evaluating its variants. */
 export function parseSvgUtility(
   token: string,

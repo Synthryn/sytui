@@ -10,7 +10,6 @@ export const MAX_MOTION_PROPERTIES = 16;
 export const MAX_MOTION_REPEAT = 32_768;
 
 export const MOTION_UNSUPPORTED_PROPERTY_CODE = "SYTUI_STYLE_UNSUPPORTED_PROPERTY" as const;
-export const MOTION_UNAVAILABLE_CODE = "SYTUI_STYLE_UNSUPPORTED_CAPABILITY" as const;
 export const MOTION_UNSUPPORTED_REASON =
   "motion declarations have no current typed StyleIR or terminal scheduler route";
 export const MOTION_UNSUPPORTED_REMEDY =

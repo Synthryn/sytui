@@ -90,7 +90,6 @@ interface AdmissionState {
   textUnits: number;
 }
 
-const ADMITTED_SNAPSHOTS = new SAFE_WEAK_SET<object>();
 const USED_NATIVE_CAPABILITIES = new SAFE_WEAK_SET<object>();
 
 function isObjectLike(value: unknown): value is object {
@@ -211,31 +210,7 @@ export function admitCustomSurfaceSnapshot(
     runs: SAFE_OBJECT_FREEZE(runs),
     status: metadata.status,
   });
-  ADMITTED_SNAPSHOTS.add(admitted);
   return admitted;
-}
-
-/** Return true only for snapshots admitted by this core instance. */
-export function isAdmittedCustomSurfaceSnapshot(value: unknown): value is CustomSurfaceSnapshot {
-  return value !== null && (typeof value === "object" || typeof value === "function")
-    ? ADMITTED_SNAPSHOTS.has(value)
-    : false;
-}
-
-export function bindCustomSurfaceSnapshotDimensions(
-  snapshot: CustomSurfaceSnapshot,
-  columns: number,
-  rows: number,
-): CustomSurfaceSnapshot {
-  validateDimension(columns, "custom surface node columns", MAX_CELLS);
-  validateDimension(rows, "custom surface node rows", MAX_CELLS);
-  if (snapshot.columns !== columns || snapshot.rows !== rows) {
-    invalid(
-      "custom surface snapshot dimensions matching the scene node",
-      `${snapshot.columns}x${snapshot.rows} != ${columns}x${rows}`,
-    );
-  }
-  return snapshot;
 }
 
 function readSnapshotMetadata(

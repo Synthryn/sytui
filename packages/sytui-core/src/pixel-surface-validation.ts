@@ -779,21 +779,6 @@ export function disposedFailure(): ContractResult<never> {
   });
 }
 
-export function staleAdmissionFailure(): ContractResult<never> {
-  return contractFailure({
-    class: "stale-generation",
-    code: "SYTUI_STALE_GENERATION",
-    context: contractErrorContext({
-      contractId: PIXEL_SURFACE_CONTRACT_ID,
-      contractRevision: CURRENT_PIXEL_SURFACE_REVISION,
-    }),
-    expected: ["the current pixel-surface capability and session generation"],
-    operation: "boundary.parse",
-    received: ["stale pixel-surface admission evidence"],
-    remedy: "replace the surface with the current capability/profile evidence",
-  });
-}
-
 export function pixelSurfaceFailure(cause: unknown): ContractResult<never> {
   const message = cause instanceof Error ? cause.message : "unknown failure";
   const limit = /limit|maximum|exceed|budget/iu.test(message);

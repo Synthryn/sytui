@@ -189,9 +189,6 @@ export function resolveSizingUtility(utility: string, theme?: SizingTheme): Sizi
   };
 }
 
-/** Compatibility spelling for callers that treat a utility as a parser input. */
-export const parseSizingUtility = resolveSizingUtility;
-
 /** Validate whether a token belongs to this family, including explicit diagnostics. */
 export function validateSizingUtility(utility: string, theme?: SizingTheme): boolean {
   const result = resolveSizingUtility(utility, theme);

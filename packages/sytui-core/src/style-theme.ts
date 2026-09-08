@@ -323,44 +323,6 @@ function toHex(value: number): string {
   return value.toString(16).padStart(2, "0");
 }
 
-/** Applies the renderer's colour capability without changing authored emphasis. */
-export function resolveStylePaint(
-  paint: PaintStyle,
-  environment: ResolvedStyleEnvironment,
-  theme?: ResolvedTheme,
-  cache?: StyleColorLoweringCache,
-): PaintStyle {
-  if (theme !== undefined) return resolveThemePaint(paint, environment, theme, cache);
-  if (environment.noColor) {
-    return Object.freeze({ ...paint, foreground: "default", background: "default" });
-  }
-  return Object.freeze({
-    ...paint,
-    foreground: lowerPaintValue(paint.foreground, environment.colorDepth, cache),
-    background: lowerPaintValue(paint.background, environment.colorDepth, cache),
-  });
-}
-
-function lowerPaintValue(
-  value: string,
-  colorDepth: ColorDepth,
-  cache?: StyleColorLoweringCache,
-): string {
-  if (isSupportedTerminalColor(value)) return lowerTerminalColor(value, colorDepth, cache);
-  if (/^(?:#|ansi16[:-]|ansi256[:-]|truecolor[:-]|rgb[:-])/iu.test(value)) {
-    return lowerTerminalColor(value, colorDepth, cache);
-  }
-  return value;
-}
-
-export function styleEnvironmentProfileHash(
-  environment: ResolvedStyleEnvironment,
-  theme?: ResolvedTheme,
-): string {
-  const activeTheme = theme ?? requireResolvedTheme(DEFAULT_THEME, environment);
-  return resolvedThemeProfileHash(activeTheme, environment);
-}
-
 /** Resolve one authored paint value against the active theme. */
 export function resolveThemeColor(
   value: string,

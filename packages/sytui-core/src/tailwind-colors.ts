@@ -689,9 +689,6 @@ export function parseTailwindColorUtilityValue(input: string): TailwindColorInte
   return parseTailwindColor(value.trim());
 }
 
-/** Alias kept descriptive for callers that parse a CSS value rather than a utility token. */
-export const parseTailwindColorValue = parseTailwindColor;
-
 /** Lower the exact, opaque Tailwind colors already admitted by the parser. */
 export function tailwindColorToTerminalLiteral(color: TailwindColorIntent): string | null {
   if (color.alpha !== 1) return null;
