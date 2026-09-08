@@ -1048,6 +1048,9 @@ impl GraphicsFramePlan {
         let mut regions = Vec::new();
         for rect in damage {
             validate_rect(rect, "graphics frame damage")?;
+            if self.damage.contains(&rect) {
+                continue;
+            }
             let region_count = self
                 .damage
                 .len()
@@ -1810,6 +1813,28 @@ mod tests {
         plan.set_damage([]).expect("empty damage");
         assert_eq!(plan.resources().len(), 1);
         assert_eq!(plan.placements().len(), 1);
+    }
+
+    #[test]
+    fn duplicate_damage_is_admitted_when_the_plan_is_at_capacity() {
+        let mut plan = GraphicsFramePlan::empty();
+        let existing = PaintRect::new(0, 0, 1, 1);
+        let other = PaintRect::new(1, 1, 1, 1);
+        plan.set_damage([existing, other]).expect("full damage budget");
+
+        let image = resource();
+        let reference = image.resource();
+        let index = plan
+            .push_raster_surface(
+                image,
+                GraphicsFramePlacement::new(1, reference, PaintRect::new(0, 0, 2, 2)),
+                [existing],
+            )
+            .expect("duplicate damage is already admitted");
+
+        assert_eq!(index, 0);
+        assert_eq!(plan.damage(), &[existing, other]);
+        plan.validate().expect("complete graphics plan");
     }
 
     #[test]
