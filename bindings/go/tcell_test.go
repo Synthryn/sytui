@@ -88,6 +88,12 @@ func oneCellFrame(id uint64) TcellFrame {
 	}
 }
 
+func putNativeU32(bytes []byte, value uint32) {
+	for index := 0; index < 4; index++ {
+		bytes[index] = byte(value >> (8 * index))
+	}
+}
+
 func TestTcellScreenAdapterMapsInputAndResize(t *testing.T) {
 	screen := simulationScreen(t, 5, 2)
 	adapter, err := NewTcellScreenAdapter(screen, nil)
@@ -146,6 +152,76 @@ func TestCellFrameRejectsZeroIDBeforeAndAtCABI(t *testing.T) {
 	putNativeU64(encoded[8:], 0)
 	if _, err := session.SubmitCellFrame(encoded); err == nil {
 		t.Fatal("C ABI accepted zero frame ID")
+	}
+}
+
+func TestCellFrameNativeAdmissionUsesGraphemeWidth(t *testing.T) {
+	runtimeOwner, err := NewRuntime()
+	if err != nil {
+		t.Fatalf("new runtime: %v", err)
+	}
+	t.Cleanup(func() { _ = runtimeOwner.Close() })
+	session, err := runtimeOwner.OpenSession(2, 1)
+	if err != nil {
+		t.Fatalf("open session: %v", err)
+	}
+	t.Cleanup(func() { _ = session.Close() })
+
+	invalid, err := EncodeCellFrame(TcellFrame{
+		FrameID: 1,
+		Columns: 1,
+		Rows:    1,
+		Cells: []TcellFrameCell{{
+			Kind:  TcellFrameCellHead,
+			Width: 1,
+			Text:  "a",
+		}},
+	})
+	if err != nil {
+		t.Fatalf("encode invalid-width fixture: %v", err)
+	}
+	invalid = append(invalid, 'b')
+	putNativeU32(invalid[66:], 2)
+	if _, err := session.SubmitCellFrame(invalid); err == nil {
+		t.Fatal("C ABI accepted a width-one multi-grapheme cell")
+	} else {
+		var nativeErr *Error
+		if !errors.As(err, &nativeErr) || nativeErr.Code != StatusProtocolError {
+			t.Fatalf("invalid width error = %v", err)
+		}
+	}
+
+	combining, err := EncodeCellFrame(TcellFrame{
+		FrameID: 1,
+		Columns: 1,
+		Rows:    1,
+		Cells: []TcellFrameCell{{
+			Kind:  TcellFrameCellHead,
+			Width: 1,
+			Text:  "a\u0301",
+		}},
+	})
+	if err != nil {
+		t.Fatalf("encode combining fixture: %v", err)
+	}
+	if receipt, err := session.SubmitCellFrame(combining); err != nil || !receipt.Accepted || receipt.Transaction != 1 {
+		t.Fatalf("combining cell admission: %+v, %v", receipt, err)
+	}
+
+	wide, err := EncodeCellFrame(TcellFrame{
+		FrameID: 2,
+		Columns: 2,
+		Rows:    1,
+		Cells: []TcellFrameCell{
+			{Kind: TcellFrameCellHead, Width: 2, Text: "界"},
+			{Kind: TcellFrameCellContinuation},
+		},
+	})
+	if err != nil {
+		t.Fatalf("encode wide fixture: %v", err)
+	}
+	if receipt, err := session.SubmitCellFrame(wide); err != nil || !receipt.Accepted || receipt.Transaction != 2 {
+		t.Fatalf("wide cell admission: %+v, %v", receipt, err)
 	}
 }
 

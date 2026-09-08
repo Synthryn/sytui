@@ -16,7 +16,10 @@ use std::{
 #[cfg(test)]
 use std::sync::Barrier;
 
-use sytui_engine::{Runtime, RuntimeError, RuntimeEvent, RuntimeSessionOptions, SessionHandle};
+use sytui_engine::{
+    Runtime, RuntimeError, RuntimeEvent, RuntimeSessionOptions, SessionHandle, UnicodeClusterKind,
+    default_unicode_profile, try_segment_utf8,
+};
 use sytui_protocol::TransactionId;
 
 /// Current major revision of the C ABI.
@@ -382,6 +385,21 @@ fn read_cell_frame_u64(bytes: &[u8], offset: &mut usize) -> Result<u64, Failure>
     ]))
 }
 
+fn validate_cell_frame_grapheme(text: &str, width: u8) -> Result<(), Failure> {
+    let segmented = try_segment_utf8(text.as_bytes(), default_unicode_profile())
+        .map_err(|_| Failure::new(SYTUI_STATUS_PROTOCOL_ERROR))?;
+    let Some(cluster) = segmented.clusters().first() else {
+        return Err(Failure::new(SYTUI_STATUS_PROTOCOL_ERROR));
+    };
+    if segmented.clusters().len() != 1
+        || cluster.kind != UnicodeClusterKind::Text
+        || cluster.width != usize::from(width)
+    {
+        return Err(Failure::new(SYTUI_STATUS_PROTOCOL_ERROR));
+    }
+    Ok(())
+}
+
 fn validate_cell_frame(bytes: &[u8]) -> Result<CellFrameHeader, Failure> {
     if bytes.len() < CELL_FRAME_HEADER_BYTES {
         return Err(Failure::new(SYTUI_STATUS_PROTOCOL_ERROR));
@@ -455,6 +473,7 @@ fn validate_cell_frame(bytes: &[u8]) -> Result<CellFrameHeader, Failure> {
         match kind {
             0 if width == 1 && (text.is_empty() || text == " ") && !continuation => {}
             1 if (width == 1 || width == 2) && !text.is_empty() => {
+                validate_cell_frame_grapheme(text, width)?;
                 if width == 2 {
                     if column + 1 >= u32::from(columns) {
                         return Err(Failure::new(SYTUI_STATUS_PROTOCOL_ERROR));
@@ -1229,22 +1248,37 @@ mod tests {
     }
 
     fn cell_frame(transaction: u64) -> Vec<u8> {
+        cell_frame_with_cells(transaction, 1, 1, &[(0, 1, b" ")])
+    }
+
+    fn cell_frame_with_cells(
+        transaction: u64,
+        columns: u16,
+        rows: u16,
+        cells: &[(u8, u8, &[u8])],
+    ) -> Vec<u8> {
         let mut bytes = Vec::with_capacity(71);
         bytes.extend_from_slice(b"SYTC");
         bytes.extend_from_slice(&0_u16.to_le_bytes());
         bytes.extend_from_slice(&1_u16.to_le_bytes());
         bytes.extend_from_slice(&transaction.to_le_bytes());
         bytes.extend_from_slice(&0_u64.to_le_bytes());
-        bytes.extend_from_slice(&1_u16.to_le_bytes());
-        bytes.extend_from_slice(&1_u16.to_le_bytes());
+        bytes.extend_from_slice(&columns.to_le_bytes());
+        bytes.extend_from_slice(&rows.to_le_bytes());
         bytes.extend_from_slice(&[0, 0, 0, 0, 0, 0, 1, 0]);
-        bytes.extend_from_slice(&1_u32.to_le_bytes());
-        bytes.extend_from_slice(&[0, 1]);
-        bytes.extend_from_slice(&0_u64.to_le_bytes());
-        bytes.extend_from_slice(&0_u64.to_le_bytes());
-        bytes.extend_from_slice(&0_u64.to_le_bytes());
-        bytes.extend_from_slice(&1_u32.to_le_bytes());
-        bytes.push(b' ');
+        bytes.extend_from_slice(
+            &u32::try_from(cells.len()).unwrap_or_else(|_| unreachable!()).to_le_bytes(),
+        );
+        for &(kind, width, text) in cells {
+            bytes.extend_from_slice(&[kind, width]);
+            bytes.extend_from_slice(&0_u64.to_le_bytes());
+            bytes.extend_from_slice(&0_u64.to_le_bytes());
+            bytes.extend_from_slice(&0_u64.to_le_bytes());
+            bytes.extend_from_slice(
+                &u32::try_from(text.len()).unwrap_or_else(|_| unreachable!()).to_le_bytes(),
+            );
+            bytes.extend_from_slice(text);
+        }
         bytes
     }
 
@@ -1277,6 +1311,108 @@ mod tests {
         assert_eq!(status, SYTUI_STATUS_INCOMPATIBLE_VERSION);
         assert_eq!(error.code, SYTUI_STATUS_INCOMPATIBLE_VERSION);
         assert_eq!(version, SytuiVersion::default());
+    }
+
+    #[test]
+    fn cell_frame_width_matches_native_graphemes_before_queueing() {
+        let invalid = cell_frame_with_cells(1, 1, 1, &[(1, 1, b"ab")]);
+        assert_eq!(validate_cell_frame(&invalid), Err(Failure::new(SYTUI_STATUS_PROTOCOL_ERROR)));
+
+        let combining = cell_frame_with_cells(1, 1, 1, &[(1, 1, "a\u{301}".as_bytes())]);
+        assert_eq!(validate_cell_frame(&combining).map(|header| header.columns), Ok(1));
+
+        let wide = cell_frame_with_cells(2, 2, 1, &[(1, 2, "界".as_bytes()), (2, 0, b"")]);
+        assert_eq!(validate_cell_frame(&wide).map(|header| header.columns), Ok(2));
+
+        let mut runtime = ptr::null_mut();
+        let mut session = ptr::null_mut();
+        let mut error = SytuiError::default();
+        // SAFETY: Output and error pointers refer to local storage and owners
+        // remain live until the final release calls below.
+        unsafe {
+            assert_eq!(
+                sytui_runtime_create(SYTUI_C_ABI_VERSION, &mut runtime, &mut error),
+                SYTUI_STATUS_OK
+            );
+            assert_eq!(
+                sytui_runtime_open_session_with_size(runtime, 2, 1, &mut session, &mut error),
+                SYTUI_STATUS_OK
+            );
+        }
+
+        let sentinel = SytuiCommitReceipt {
+            accepted: 0xa5,
+            woke: 0x5a,
+            reserved: 0x1234,
+            queued: 0xfeed_beef,
+            transaction: 0x0123_4567_89ab_cdef,
+        };
+        let mut receipt = sentinel;
+        // SAFETY: The invalid frame is borrowed only for this synchronous call;
+        // output/error are writable local storage and the session is live.
+        assert_eq!(
+            unsafe {
+                sytui_session_submit_cell_frame(
+                    session,
+                    invalid.as_ptr(),
+                    u64::try_from(invalid.len()).unwrap_or_else(|_| unreachable!()),
+                    &mut receipt,
+                    &mut error,
+                )
+            },
+            SYTUI_STATUS_PROTOCOL_ERROR
+        );
+        assert_eq!(receipt, sentinel);
+
+        // SAFETY: The combining frame is borrowed only for this synchronous
+        // call; output/error are writable local storage and the session is live.
+        assert_eq!(
+            unsafe {
+                sytui_session_submit_cell_frame(
+                    session,
+                    combining.as_ptr(),
+                    u64::try_from(combining.len()).unwrap_or_else(|_| unreachable!()),
+                    &mut receipt,
+                    &mut error,
+                )
+            },
+            SYTUI_STATUS_OK
+        );
+        assert_eq!(receipt.transaction, 1);
+
+        // SAFETY: The wide frame is borrowed only for this synchronous call;
+        // output/error are writable local storage and the session is live.
+        assert_eq!(
+            unsafe {
+                sytui_session_submit_cell_frame(
+                    session,
+                    wide.as_ptr(),
+                    u64::try_from(wide.len()).unwrap_or_else(|_| unreachable!()),
+                    &mut receipt,
+                    &mut error,
+                )
+            },
+            SYTUI_STATUS_OK
+        );
+        assert_eq!(receipt.transaction, 2);
+
+        let mut events = SytuiEventDrain::default();
+        // SAFETY: The descriptor/error pointers are writable local storage and
+        // the session remains live until cleanup below.
+        assert_eq!(
+            unsafe { sytui_session_drain_events(session, 2, &mut events, &mut error) },
+            SYTUI_STATUS_OK
+        );
+        assert_eq!(events.len, 2);
+        // SAFETY: The descriptor was returned by the preceding drain and is
+        // released exactly once.
+        assert_eq!(unsafe { sytui_event_drain_release(&mut events, &mut error) }, SYTUI_STATUS_OK);
+
+        // SAFETY: Both slots contain owners returned by this crate.
+        unsafe {
+            assert_eq!(sytui_session_release(&mut session, &mut error), SYTUI_STATUS_OK);
+            assert_eq!(sytui_runtime_release(&mut runtime, &mut error), SYTUI_STATUS_OK);
+        }
     }
 
     #[test]
