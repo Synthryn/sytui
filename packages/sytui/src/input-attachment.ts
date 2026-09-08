@@ -246,37 +246,6 @@ function allocateAttachmentNodeId(): bigint {
   return allocated;
 }
 
-/** Find all facade-owned input references retained by one rendered element tree. */
-export function collectInputAttachments(root: UIElement): readonly SytuiInputBinding[] {
-  const bindings: SytuiInputBinding[] = [];
-  const visited = new Set<UIElement>();
-  const attachments = new Set<SytuiInputAttachment>();
-  visit(root, bindings, visited, attachments, 0);
-  return Object.freeze(bindings);
-}
-
-function visit(
-  element: UIElement,
-  bindings: SytuiInputBinding[],
-  visited: Set<UIElement>,
-  attachments: Set<SytuiInputAttachment>,
-  depth: number,
-): void {
-  if (depth > 256 || visited.has(element)) return;
-  visited.add(element);
-  const record = attachmentRecordFor(element);
-  if (record !== undefined) {
-    if (attachments.has(record.attachment)) {
-      throw duplicateAttachmentError();
-    }
-    attachments.add(record.attachment);
-    bindings.push(bindingForRecord(record, element));
-  }
-  for (const child of element.children) {
-    visit(child, bindings, visited, attachments, depth + 1);
-  }
-}
-
 /**
  * Tracks discovered attachments and subscribes them to facade invalidation.
  * Explicit numeric bindings remain in the same registry for advanced users.

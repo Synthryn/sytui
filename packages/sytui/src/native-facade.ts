@@ -838,6 +838,5 @@ export { attachNativeFacade };
 
 export type { NativeRootCommit, NativeRootCommitSource } from "./native-root.ts";
 
-export { attachNativeBridge } from "./native-facade-entry.ts";
 export type { NativeFacadeBridgeOptions };
 export { trackNativeRoot } from "./native-root-tracker.ts";

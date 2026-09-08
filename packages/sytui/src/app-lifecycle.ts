@@ -319,10 +319,6 @@ export function interruptSignal(
   return null;
 }
 
-export function hasInterrupt(events: readonly InternalInputParserEvent[]): boolean {
-  return interruptSignal(events) !== null;
-}
-
 export function createReadHandler(
   interrupts: SytuiInterruptOptions | undefined,
   onRead: ((receipt: NodeHostReadReceipt) => void) | undefined,
