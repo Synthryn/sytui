@@ -31,6 +31,7 @@ import {
   expandUtilityGroups,
   finalizeStyle,
   resolveRecipe,
+  validateUtilitySources,
 } from "./style-utilities.ts";
 import { styleVariantContext } from "./style-variants.ts";
 import { orderStyleUtilities } from "./style-utility-order.ts";
@@ -526,6 +527,7 @@ export class StyleCompiler {
   compile(input: StyleCompileInput): ContractResult<StyleCompilation> {
     try {
       validateCompileInput(input);
+      validateUtilitySources(input);
       // Include the configured default theme in the key.  StyleTheme is a
       // readonly authoring contract, but JavaScript callers can still mutate
       // an object passed to the constructor; a stale cached compilation would

@@ -95,6 +95,17 @@ describe("JSX style authoring integration", () => {
     expect(
       firstNode(lowerSemanticTree(aliased, { ...baseOptions, theme })).style.paint,
     ).toMatchObject({ background: "dark-accent" });
+
+    const crossFamily = jsx(Text, {
+      id: "merged-cross-family",
+      text: "merged",
+      className: "w-10",
+      style: { utilities: "w-full" },
+    });
+    expect(
+      firstNode(lowerSemanticTree(crossFamily, { ...baseOptions, theme: DARK_THEME })).style.layout
+        .width,
+    ).toEqual({ kind: "percent", basisPoints: 10_000 });
   });
 
   it("composes recipes, conditions, and variants before scene admission", () => {

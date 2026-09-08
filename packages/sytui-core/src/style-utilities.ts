@@ -82,6 +82,8 @@ import { applyArbitraryUtility, validateArbitraryUtility } from "./style-utility
 import { MAX_ALIAS_DEPTH } from "./style-utility-values.ts";
 
 const MAX_UTILITY_COUNT = 256;
+const MAX_UTILITY_LENGTH = 128;
+const MAX_UTILITY_SOURCE_LENGTH = MAX_UTILITY_COUNT * MAX_UTILITY_LENGTH;
 
 interface UtilityFamily {
   readonly apply: (target: MutableStyle, utility: string, theme: ResolvedTheme) => boolean;
@@ -444,6 +446,39 @@ export function resolveRecipe(
     return recipe;
   }
   return undefined;
+}
+
+/** Validate every grouped source before it enters the compiler cache key. */
+export function validateUtilitySources(
+  input: Pick<StyleCompileInput, "utilities" | "utilityGroups">,
+): void {
+  const groups = input.utilityGroups ?? (input.utilities === undefined ? [] : [input.utilities]);
+  if (groups.length > MAX_UTILITY_COUNT) {
+    limit("utility source group count", groups.length);
+  }
+  let sourceLength = 0;
+  let tokenCount = 0;
+  for (const group of groups) {
+    if (typeof group !== "string" && !Array.isArray(group)) {
+      invalid("a utility source", String(group));
+    }
+    if (Array.isArray(group) && group.length > MAX_UTILITY_COUNT) {
+      limit("utility count", group.length);
+    }
+    const entries = typeof group === "string" ? [group] : group;
+    for (const entry of entries) {
+      if (typeof entry !== "string") invalid("a string utility token", String(entry));
+      if (entry.trim().length === 0) invalid("a non-empty utility source", entry);
+      sourceLength += entry.length;
+      if (sourceLength > MAX_UTILITY_SOURCE_LENGTH) {
+        limit("utility source length", sourceLength);
+      }
+      const tokens = entry.split(/\s+/u).filter((token) => token !== "");
+      tokenCount += tokens.length;
+      if (tokenCount > MAX_UTILITY_COUNT) limit("utility count", tokenCount);
+      for (const token of tokens) validateUtilityToken(token);
+    }
+  }
 }
 
 export function expandUtilities(

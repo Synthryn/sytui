@@ -81,18 +81,8 @@ export function validateCompileInput(input: StyleCompileInput): void {
   if (input === null || typeof input !== "object")
     invalid("a style compile input object", "non-object");
   const utilities = input.utilities;
-  if (typeof utilities === "string" && utilities.length > MAX_UTILITY_COUNT * MAX_UTILITY_LENGTH) {
-    limit("utility source length", utilities.length);
-  }
-  if (Array.isArray(utilities) && utilities.length > MAX_UTILITY_COUNT) {
-    limit("utility count", utilities.length);
-  }
   if (input.utilityGroups !== undefined) {
     if (utilities !== undefined) invalid("one utility source", "multiple utility sources");
-    if (!Array.isArray(input.utilityGroups)) invalid("a utility source group array", "non-array");
-    if (input.utilityGroups.length > MAX_UTILITY_COUNT) {
-      limit("utility source group count", input.utilityGroups.length);
-    }
   }
   const conditions = input.conditions;
   if (conditions !== undefined && !isStringArray(conditions)) {

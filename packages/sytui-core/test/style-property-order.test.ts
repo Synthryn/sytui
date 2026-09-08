@@ -59,6 +59,44 @@ describe("pinned Tailwind property order", () => {
     });
   });
 
+  it("applies each utility source in order across generated property ranks", () => {
+    const widthThenFull = compileStyle({ utilityGroups: ["w-10", "w-full"] });
+    const fullThenWidth = compileStyle({ utilityGroups: ["w-full", "w-10"] });
+
+    expect(widthThenFull).toMatchObject({
+      ok: true,
+      value: { ir: { layout: { width: { kind: "percent", basisPoints: 10_000 } } } },
+    });
+    expect(fullThenWidth).toMatchObject({
+      ok: true,
+      value: { ir: { layout: { width: { kind: "cells", value: 10 } } } },
+    });
+  });
+
+  it("bounds nested utility sources before expansion", () => {
+    const oversizedEntries = compileStyle({
+      utilityGroups: [Array.from({ length: 257 }, () => "")],
+    });
+    const whitespace = compileStyle({ utilityGroups: [" \t\n"] });
+    const padded = `row${" ".repeat(16_383)}`;
+    const oversizedAggregate = compileStyle({
+      utilityGroups: [padded, padded],
+    });
+
+    expect(oversizedEntries).toMatchObject({
+      ok: false,
+      error: { code: "SYTUI_STYLE_LIMIT_EXCEEDED" },
+    });
+    expect(whitespace).toMatchObject({
+      ok: false,
+      error: { code: "SYTUI_STYLE_INVALID_VALUE" },
+    });
+    expect(oversizedAggregate).toMatchObject({
+      ok: false,
+      error: { code: "SYTUI_STYLE_LIMIT_EXCEEDED" },
+    });
+  });
+
   it("uses the shared source rank for border color permutations", () => {
     const first = requireStyle("border-accent border-danger");
     const second = requireStyle("border-danger border-accent");
