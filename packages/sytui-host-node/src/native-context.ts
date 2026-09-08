@@ -8,6 +8,27 @@ import type {
 } from "./native.ts";
 import type { UnicodeProfileId } from "@sytui/core";
 
+/** Generation-scoped interaction evidence for one retained native node. */
+export interface NativeStyleStateEvidence {
+  readonly node: string;
+  readonly generation: string;
+  readonly hover?: boolean;
+  readonly focus?: boolean;
+  readonly focusVisible?: boolean;
+  readonly focusWithin?: boolean;
+  readonly active?: boolean;
+  readonly selected?: boolean;
+  readonly disabled?: boolean;
+  readonly checked?: boolean;
+  readonly expanded?: boolean;
+  readonly dataStates?: readonly NativeStyleDataState[];
+}
+
+export interface NativeStyleDataState {
+  readonly key: string;
+  readonly value: string;
+}
+
 /** Public scene metadata carried with an admitted native mutation. */
 export interface NativeCommitContext {
   readonly sessionGeneration: string;
@@ -23,6 +44,7 @@ export interface NativeCommitContext {
   readonly profile?: NativeOutputProfile;
   readonly unicodeProfile?: UnicodeProfileId;
   readonly capabilitySnapshot?: NativeCapabilitySnapshot;
+  readonly styleStates?: readonly NativeStyleStateEvidence[];
   readonly reducedMotion?: boolean;
   readonly modes?: NativeTerminalModes;
   readonly fullFrame?: boolean;

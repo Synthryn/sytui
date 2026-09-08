@@ -5,8 +5,8 @@ import type {
   NativeInputRecord,
   NativeSemanticEvent,
   NativeSessionHandle,
-  NativeSessionOwnership,
 } from "./native.ts";
+import type { NativeSessionOwnership } from "./native-session-types.ts";
 import type { NativeCallbackRegistry } from "./callback-registry.ts";
 import type { SemanticEventBatch } from "./event-decoder.ts";
 import {

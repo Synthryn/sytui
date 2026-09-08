@@ -4,6 +4,8 @@ import type { NativeStyleBundleMetadata } from "./native-style-bundle.ts";
 import type { NativeCustomPaintRegistryHandle } from "./native-custom-paint-private.ts";
 import type { NativeStyleRegistryHandle } from "./native-style-registry-private.ts";
 
+export type NativeSessionOwnership = "app" | "caller";
+
 export interface NativeSessionOptions {
   readonly headless?: boolean;
 }

@@ -17,8 +17,8 @@ use crate::{
     ByteSpan, InternedUtilityList, LayoutViewport, RelationshipNode, StyleCatalog,
     StyleCatalogDependency, StyleEnvironment, StyleEnvironmentGenerations, StyleLocalStateKey,
     StyleParameterBatch, StyleParameterError, StyleParameterInvalidation, StyleProgram,
-    StyleProgramError, StyleProgramId, StyleTheme, StyleUtilityInterner, StyleValue,
-    StyleValueCompilation, StyleValueCompileError, StyleValueCompiler, UtilityInternId,
+    StyleProgramError, StyleProgramId, StyleRelationshipKind, StyleTheme, StyleUtilityInterner,
+    StyleValue, StyleValueCompilation, StyleValueCompileError, StyleValueCompiler, UtilityInternId,
     UtilityParseError,
 };
 
@@ -58,6 +58,7 @@ pub struct StyleCacheContext {
     viewport: Option<(u32, u32)>,
     local_state: [Option<bool>; 9],
     local_mouse: Option<bool>,
+    relationship_state: [Option<bool>; 18],
 }
 
 impl StyleCacheContext {
@@ -76,6 +77,7 @@ impl StyleCacheContext {
             viewport: None,
             local_state: [None; 9],
             local_mouse: None,
+            relationship_state: [None; 18],
         }
     }
 
@@ -167,6 +169,18 @@ impl StyleCacheContext {
         self
     }
 
+    /// Attach one evaluated ancestor/group or preceding-sibling/peer state.
+    #[must_use]
+    pub const fn with_relationship_variant_state(
+        mut self,
+        kind: StyleRelationshipKind,
+        state: StyleLocalStateKey,
+        value: bool,
+    ) -> Self {
+        self.relationship_state[relationship_state_index(kind, state)] = Some(value);
+        self
+    }
+
     /// Return the local state identity, when supplied.
     pub const fn state_identity(self) -> Option<StyleCacheNodeIdentity> {
         self.state_identity
@@ -207,6 +221,11 @@ impl StyleCacheContext {
         self.environment_evidence
     }
 
+    /// Return committed pointer/mouse capability evidence, when supplied.
+    pub const fn local_mouse(self) -> Option<bool> {
+        self.local_mouse
+    }
+
     /// Return the current logical viewport, when supplied.
     pub const fn viewport(self) -> Option<LayoutViewport> {
         match self.viewport {
@@ -229,6 +248,33 @@ impl StyleCacheContext {
             _ => return None,
         };
         self.local_state[local_state_index(state)]
+    }
+
+    fn relationship_state(self, prefix: &str) -> Option<bool> {
+        let (kind, suffix) = if let Some(suffix) = prefix.strip_prefix("group-") {
+            (StyleRelationshipKind::Group, suffix)
+        } else if let Some(suffix) = prefix.strip_prefix("peer-") {
+            (StyleRelationshipKind::Peer, suffix)
+        } else {
+            return None;
+        };
+        let state = match suffix {
+            "hover" => StyleLocalStateKey::Hover,
+            "focus" => StyleLocalStateKey::Focus,
+            "focus-visible" => StyleLocalStateKey::FocusVisible,
+            "focus-within" => StyleLocalStateKey::FocusWithin,
+            "active" => StyleLocalStateKey::Active,
+            "disabled" => StyleLocalStateKey::Disabled,
+            "selected" => StyleLocalStateKey::Selected,
+            "checked" => StyleLocalStateKey::Checked,
+            "expanded" => StyleLocalStateKey::Expanded,
+            _ => return None,
+        };
+        self.relationship_state[relationship_state_index(kind, state)]
+    }
+
+    fn variant_state(self, prefix: &str) -> Option<bool> {
+        self.relationship_state(prefix).or_else(|| self.local_state(prefix))
     }
 }
 
@@ -401,9 +447,8 @@ struct ContextKey {
     route_generation: Option<u64>,
     motion_generations: Option<MotionGenerations>,
     environment: Option<StyleEnvironment>,
-    viewport: Option<(u32, u32)>,
-    local_state: Option<[Option<bool>; 9]>,
-    local_mouse: Option<bool>,
+    viewport: Option<u64>,
+    runtime_state: Option<(u32, u32)>,
 }
 
 impl ContextKey {
@@ -442,9 +487,9 @@ impl ContextKey {
             environment: (dependencies.profile || dependencies.route || dependencies.motion)
                 .then_some(context.environment_evidence)
                 .flatten(),
-            viewport: dependencies.viewport.then_some(context.viewport).flatten(),
-            local_state: dependencies.state.then_some(context.local_state),
-            local_mouse: dependencies.state.then_some(context.local_mouse).flatten(),
+            viewport: dependencies.viewport.then_some(viewport_key(context)),
+            runtime_state: (dependencies.state || dependencies.relationship)
+                .then_some(runtime_state_key(context)),
         }
     }
 
@@ -472,9 +517,8 @@ impl ContextKey {
             || self
                 .environment
                 .is_some_and(|evidence| Some(evidence) != context.environment_evidence)
-            || self.viewport.is_some_and(|viewport| Some(viewport) != context.viewport)
-            || self.local_state.is_some_and(|state| Some(state) != Some(context.local_state))
-            || self.local_mouse.is_some_and(|mouse| Some(mouse) != context.local_mouse)
+            || self.viewport.is_some_and(|viewport| viewport != viewport_key(context))
+            || self.runtime_state.is_some_and(|state| state != runtime_state_key(context))
     }
 
     fn has_identity(self, identity: StyleCacheNodeIdentity) -> bool {
@@ -573,7 +617,7 @@ fn activate_token(
             | StyleCatalogDependency::ReducedMotion => context
                 .environment_evidence
                 .is_some_and(|environment| environment.evaluate(&name).is_active()),
-            StyleCatalogDependency::State => local_variant_active(&name, context),
+            StyleCatalogDependency::State => variant_active(&name, context),
             StyleCatalogDependency::Viewport => responsive_variant_active(&name, context),
             StyleCatalogDependency::Container => false,
             StyleCatalogDependency::None => true,
@@ -583,9 +627,11 @@ fn activate_token(
     Ok(active)
 }
 
-fn local_variant_active(prefix: &str, context: StyleCacheContext) -> bool {
-    let Some(value) = context.local_state(prefix) else { return false };
-    value && (!matches!(prefix, "hover") || context.local_mouse == Some(true))
+fn variant_active(prefix: &str, context: StyleCacheContext) -> bool {
+    let Some(value) = context.variant_state(prefix) else { return false };
+    value
+        && (!matches!(prefix, "hover" | "group-hover" | "peer-hover")
+            || context.local_mouse == Some(true))
 }
 
 const fn local_state_index(state: StyleLocalStateKey) -> usize {
@@ -600,6 +646,47 @@ const fn local_state_index(state: StyleLocalStateKey) -> usize {
         StyleLocalStateKey::Checked => 7,
         StyleLocalStateKey::Expanded => 8,
     }
+}
+
+const fn relationship_state_index(kind: StyleRelationshipKind, state: StyleLocalStateKey) -> usize {
+    let offset = match kind {
+        StyleRelationshipKind::Group => 0,
+        StyleRelationshipKind::Peer => 9,
+    };
+    offset + local_state_index(state)
+}
+
+fn runtime_state_key(context: StyleCacheContext) -> (u32, u32) {
+    let mut known = 0;
+    let mut active = 0;
+    for (index, state) in context.local_state.iter().enumerate() {
+        if let Some(value) = state {
+            known |= 1_u32 << index;
+            if *value {
+                active |= 1_u32 << index;
+            }
+        }
+    }
+    if let Some(value) = context.local_mouse {
+        known |= 1_u32 << 9;
+        if value {
+            active |= 1_u32 << 9;
+        }
+    }
+    for (index, state) in context.relationship_state.iter().enumerate() {
+        if let Some(value) = state {
+            let bit = index + 10;
+            known |= 1_u32 << bit;
+            if *value {
+                active |= 1_u32 << bit;
+            }
+        }
+    }
+    (known, active)
+}
+
+fn viewport_key(context: StyleCacheContext) -> u64 {
+    context.viewport.map_or(0, |(columns, rows)| (u64::from(columns) << 32) | u64::from(rows))
 }
 
 fn responsive_variant_active(prefix: &str, context: StyleCacheContext) -> bool {

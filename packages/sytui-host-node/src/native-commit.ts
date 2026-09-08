@@ -64,6 +64,7 @@ export function nativeOptionalCommitWithContext(
           context.profile,
           context.unicodeProfile,
           context.capabilitySnapshot,
+          context.styleStates,
           context.reducedMotion,
           context.modes,
           context.fullFrame,

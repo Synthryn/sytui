@@ -119,6 +119,33 @@ pub struct NativeCapabilitySnapshot {
     pub evidence: Vec<NativeCapabilityEvidence>,
 }
 
+/// One generation-scoped node-local interaction-state observation carried
+/// across a native commit boundary.
+#[derive(Debug, Clone)]
+#[napi(object)]
+pub struct NativeStyleStateEvidence {
+    pub node: String,
+    pub generation: String,
+    pub hover: Option<bool>,
+    pub focus: Option<bool>,
+    pub focus_visible: Option<bool>,
+    pub focus_within: Option<bool>,
+    pub active: Option<bool>,
+    pub selected: Option<bool>,
+    pub disabled: Option<bool>,
+    pub checked: Option<bool>,
+    pub expanded: Option<bool>,
+    pub data_states: Option<Vec<NativeStyleDataState>>,
+}
+
+/// One bounded data-state value carried with node-local style evidence.
+#[derive(Debug, Clone)]
+#[napi(object)]
+pub struct NativeStyleDataState {
+    pub key: String,
+    pub value: String,
+}
+
 /// Mode evidence selected by the owning host for one native frame.
 #[expect(
     clippy::struct_excessive_bools,
@@ -156,6 +183,9 @@ pub struct NativeCommitContext {
     pub unicode_profile: Option<String>,
     /// Route-scoped capability evidence selected by the owning host.
     pub capability_snapshot: Option<NativeCapabilitySnapshot>,
+    /// Generation-scoped node-local interaction evidence selected by the
+    /// owning host. Missing fields remain unknown and fail closed.
+    pub style_states: Option<Vec<NativeStyleStateEvidence>>,
     /// Host-committed reduced-motion preference for style predicates.
     pub reduced_motion: Option<bool>,
     /// Mode evidence selected by the owning host.
@@ -1264,6 +1294,7 @@ impl NativeSession {
         profile: Option<NativeOutputProfile>,
         unicode_profile: Option<String>,
         capability_snapshot: Option<NativeCapabilitySnapshot>,
+        style_states: Option<Vec<NativeStyleStateEvidence>>,
         reduced_motion: Option<bool>,
         modes: Option<NativeTerminalModes>,
         full_frame: Option<bool>,
@@ -1288,6 +1319,7 @@ impl NativeSession {
                 profile,
                 unicode_profile,
                 capability_snapshot,
+                style_states,
                 reduced_motion,
                 modes,
                 full_frame,
@@ -1331,6 +1363,7 @@ impl NativeSession {
         profile: Option<NativeOutputProfile>,
         unicode_profile: Option<String>,
         capability_snapshot: Option<NativeCapabilitySnapshot>,
+        style_states: Option<Vec<NativeStyleStateEvidence>>,
         reduced_motion: Option<bool>,
         modes: Option<NativeTerminalModes>,
         full_frame: Option<bool>,
@@ -1352,6 +1385,7 @@ impl NativeSession {
                 profile,
                 unicode_profile,
                 capability_snapshot,
+                style_states,
                 reduced_motion,
                 modes,
                 full_frame,
@@ -2315,6 +2349,7 @@ mod tests {
             rows,
             frame: None,
             unicode_profile: None,
+            style_states: None,
             target_bindings: None,
             overlays: None,
             color_depth: None,
@@ -2336,6 +2371,7 @@ mod tests {
             columns: 80,
             rows: 24,
             frame: None,
+            style_states: None,
             target_bindings: None,
             overlays: None,
             color_depth: None,
@@ -2769,6 +2805,7 @@ mod tests {
                     columns: 10,
                     rows: 5,
                     frame: None,
+                    style_states: None,
                     target_bindings: None,
                     overlays: None,
                     color_depth: None,
@@ -2804,6 +2841,7 @@ mod tests {
                     rows: 24,
                     frame: None,
                     unicode_profile: None,
+                    style_states: None,
                     target_bindings: Some(vec![super::NativeTargetBinding {
                         public_node: String::from("9001"),
                         native_node: String::from("1"),
@@ -2874,6 +2912,7 @@ mod tests {
                     rows: 24,
                     frame: None,
                     unicode_profile: None,
+                    style_states: None,
                     target_bindings: Some(vec![
                         super::NativeTargetBinding {
                             public_node: String::from("9001"),
@@ -3043,6 +3082,7 @@ mod tests {
                     rows: 24,
                     frame: None,
                     unicode_profile: None,
+                    style_states: None,
                     target_bindings: Some(vec![
                         super::NativeTargetBinding {
                             public_node: String::from("9001"),
@@ -3111,6 +3151,7 @@ mod tests {
             rows: 24,
             frame: None,
             unicode_profile: None,
+            style_states: None,
             target_bindings: Some(vec![super::NativeTargetBinding {
                 public_node: String::from("9001"),
                 native_node: String::from("1"),
@@ -3179,6 +3220,7 @@ mod tests {
                     rows: 30,
                     frame: None,
                     unicode_profile: None,
+                    style_states: None,
                     target_bindings: None,
                     overlays: None,
                     color_depth: None,
@@ -3516,6 +3558,7 @@ mod tests {
                     rows: 24,
                     frame: None,
                     unicode_profile: None,
+                    style_states: None,
                     target_bindings: None,
                     overlays: None,
                     color_depth: None,
@@ -3594,6 +3637,7 @@ mod tests {
                     rows: 24,
                     frame: None,
                     unicode_profile: None,
+                    style_states: None,
                     target_bindings: None,
                     overlays: None,
                     color_depth: None,
@@ -3625,6 +3669,7 @@ mod tests {
                     rows: 24,
                     frame: None,
                     unicode_profile: None,
+                    style_states: None,
                     target_bindings: None,
                     overlays: None,
                     color_depth: None,
@@ -3656,6 +3701,7 @@ mod tests {
                     rows: 24,
                     frame: None,
                     unicode_profile: None,
+                    style_states: None,
                     target_bindings: None,
                     overlays: None,
                     color_depth: None,
@@ -3989,6 +4035,7 @@ mod tests {
                     rows: 24,
                     frame: None,
                     unicode_profile: None,
+                    style_states: None,
                     target_bindings: None,
                     overlays: None,
                     color_depth: None,
@@ -4036,6 +4083,7 @@ mod tests {
                         rows: 24,
                         frame: None,
                         unicode_profile: None,
+                        style_states: None,
                         target_bindings: None,
                         overlays: None,
                         color_depth: None,
@@ -4269,6 +4317,7 @@ mod tests {
                     rows: 24,
                     frame: None,
                     unicode_profile: None,
+                    style_states: None,
                     target_bindings: None,
                     overlays: None,
                     color_depth: None,
@@ -4303,6 +4352,7 @@ mod tests {
                     rows: 24,
                     frame: None,
                     unicode_profile: None,
+                    style_states: None,
                     target_bindings: None,
                     overlays: None,
                     color_depth: None,
@@ -4345,6 +4395,7 @@ mod tests {
                     rows: 24,
                     frame: None,
                     unicode_profile: None,
+                    style_states: None,
                     target_bindings: None,
                     overlays: None,
                     color_depth: None,

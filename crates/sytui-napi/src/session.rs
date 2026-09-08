@@ -21,9 +21,10 @@ use sytui_engine::GraphicsFramePlan;
 use sytui_engine::{
     AnsiCapabilities, AnsiColorDepth, CustomSurfaceRenderInput, CustomSurfaceRenderOutput, Engine,
     FramePipelineOptions, HitRegion, InteractionRect, LayoutOverlay, LayoutResult, LayoutViewport,
-    PixelDimensions, PixelGeometry, PixelGeometryEvidence, PixelGeometryGeneration,
-    PixelGeometryWitness, PointerEvents, ScrollOffset, StyleCacheContext, StyleCapabilityEvidence,
-    StyleCapabilityTier, StyleColorDepth, StyleEnvironment, StyleEnvironmentGenerations,
+    MAX_STYLE_DATA_STATE_ENTRIES, PixelDimensions, PixelGeometry, PixelGeometryEvidence,
+    PixelGeometryGeneration, PixelGeometryWitness, PointerEvents, ScrollOffset, StyleCacheContext,
+    StyleCacheNodeIdentity, StyleCapabilityEvidence, StyleCapabilityTier, StyleColorDepth,
+    StyleEnvironment, StyleEnvironmentGenerations, StyleLocalStateKey, StyleLocalVariantContext,
     StyleMotionEvidence, StyleMotionPreference, StyleRouteEvidence, StyleRouteKind, UnicodeProfile,
     VisualLayer, default_unicode_profile, render_custom_surface, unicode_profile,
 };
@@ -57,8 +58,8 @@ use crate::{
     NativeCapabilitySnapshot, NativeCommitContext, NativeEvent, NativeFrameCell,
     NativeFrameSnapshot, NativeFrameSpan, NativeGeometryHitRegion, NativeGeometryPlacement,
     NativeGeometryTarget, NativeInputAdmission, NativeInputEvent, NativeInputTarget,
-    NativeInteractionGeometry, NativeOutputProfile, NativeResizeAck, NativeTerminalModes,
-    TargetBinding,
+    NativeInteractionGeometry, NativeOutputProfile, NativeResizeAck, NativeStyleStateEvidence,
+    NativeTerminalModes, TargetBinding,
 };
 const WORKER_STARTUP_TIMEOUT: Duration = Duration::from_secs(5);
 const WORKER_SHUTDOWN_TIMEOUT: Duration = Duration::from_millis(100);
@@ -158,6 +159,7 @@ pub(super) struct CommitContext {
     profile: Option<ParsedOutputProfile>,
     pub(super) unicode_profile: UnicodeProfile,
     capability_snapshot: Option<ParsedCapabilitySnapshot>,
+    pub(super) style_states: Vec<(StyleCacheNodeIdentity, StyleLocalVariantContext)>,
     reduced_motion: Option<bool>,
     modes: Option<ParsedTerminalModes>,
     pub(super) full_frame: bool,
@@ -225,6 +227,7 @@ impl Default for CommitContext {
             profile: None,
             unicode_profile: default_unicode_profile(),
             capability_snapshot: None,
+            style_states: Vec::new(),
             reduced_motion: None,
             modes: None,
             full_frame: false,
@@ -352,6 +355,7 @@ impl CommitContext {
             .unwrap_or_else(default_unicode_profile);
         let capability_snapshot =
             context.capability_snapshot.map(parse_capability_snapshot).transpose()?;
+        let style_states = parse_style_states(context.style_states)?;
         let reduced_motion = context.reduced_motion;
         let modes = context.modes.as_ref().map(parse_terminal_modes);
         let full_frame = context.full_frame.unwrap_or(false);
@@ -382,6 +386,7 @@ impl CommitContext {
             profile,
             unicode_profile,
             capability_snapshot,
+            style_states,
             reduced_motion,
             modes,
             full_frame,
@@ -564,6 +569,64 @@ fn parse_capability_snapshot(
         }
     }
     Ok(ParsedCapabilitySnapshot { features, route, route_generation })
+}
+
+fn parse_style_states(
+    states: Option<Vec<NativeStyleStateEvidence>>,
+) -> BindingResult<Vec<(StyleCacheNodeIdentity, StyleLocalVariantContext)>> {
+    let states = states.unwrap_or_default();
+    if states.len() > MAX_TARGET_BINDINGS {
+        return Err(BindingError::invalid_input(
+            "commit context style state evidence exceeds the bounded node limit",
+        ));
+    }
+    let mut seen = BTreeSet::new();
+    states
+        .into_iter()
+        .map(|state| {
+            let node = parse_binding_id(&state.node, "style state node", false)?;
+            let generation = parse_binding_id(&state.generation, "style state generation", false)?;
+            if !seen.insert(node) {
+                return Err(BindingError::invalid_input(
+                    "commit context style state evidence contains duplicate nodes",
+                ));
+            }
+            let mut context = StyleLocalVariantContext::new();
+            for (key, value) in [
+                (StyleLocalStateKey::Hover, state.hover),
+                (StyleLocalStateKey::Focus, state.focus),
+                (StyleLocalStateKey::FocusVisible, state.focus_visible),
+                (StyleLocalStateKey::FocusWithin, state.focus_within),
+                (StyleLocalStateKey::Active, state.active),
+                (StyleLocalStateKey::Selected, state.selected),
+                (StyleLocalStateKey::Disabled, state.disabled),
+                (StyleLocalStateKey::Checked, state.checked),
+                (StyleLocalStateKey::Expanded, state.expanded),
+            ] {
+                context.set_state(key, value);
+            }
+            let data_states = state.data_states.unwrap_or_default();
+            if data_states.len() > MAX_STYLE_DATA_STATE_ENTRIES {
+                return Err(BindingError::invalid_input(
+                    "commit context style data-state evidence exceeds its entry limit",
+                ));
+            }
+            let mut data_keys = BTreeSet::new();
+            for data_state in data_states {
+                if !data_keys.insert(data_state.key.clone()) {
+                    return Err(BindingError::invalid_input(
+                        "commit context style data-state evidence contains duplicate keys",
+                    ));
+                }
+                context.set_data_state(data_state.key, data_state.value).map_err(|error| {
+                    BindingError::invalid_input(format!(
+                        "commit context style data-state evidence is invalid: {error}"
+                    ))
+                })?;
+            }
+            Ok((StyleCacheNodeIdentity::new(node, generation), context))
+        })
+        .collect()
 }
 
 fn parse_terminal_modes(modes: &NativeTerminalModes) -> ParsedTerminalModes {
@@ -3341,6 +3404,7 @@ impl NativeSession {
                 columns: u32::from(viewport.columns),
                 rows: u32::from(viewport.rows),
                 frame: None,
+                style_states: None,
                 target_bindings: None,
                 overlays: None,
                 color_depth: None,
@@ -4551,10 +4615,10 @@ fn style_cache_context(terminal: &NativeTerminal, pending: &PendingCommit) -> St
         StyleRouteEvidence::new(route, route_generation),
         StyleMotionEvidence::new(motion, context.session_generation),
     );
-    let mut style_context = StyleCacheContext::new()
+    let style_context = StyleCacheContext::new()
         .with_environment(environment)
         .with_viewport(pending.viewport.layout(), context.scene_revision.max(1));
-    style_context
+    mouse.map_or(style_context, |value| style_context.with_local_mouse(value))
 }
 
 fn style_color_depth(depth: AnsiColorDepth) -> StyleColorDepth {
@@ -4588,6 +4652,9 @@ fn apply_pending_commit(
 ) -> BindingResult<(NativeEvent, sytui_engine::CommittedFrame)> {
     let transaction = commit_transaction(&pending.batch)?;
     candidate.set_style_cache_context(style_cache_context(terminal, pending));
+    candidate.set_style_state_evidence(&pending.context.style_states).map_err(|error| {
+        BindingError::invalid_input(format!("native style state evidence was rejected: {error}"))
+    })?;
     candidate.apply_batch(&pending.batch).map_err(|error| {
         BindingError::invalid_input(format!("mutation batch rejected during execution: {error}"))
     })?;
@@ -4804,7 +4871,8 @@ mod viewport_tests {
     use crate::terminal::NativeTerminalMode;
     use crate::{
         BindingErrorKind, NativeCapabilityEvidence, NativeCapabilitySnapshot, NativeCommitContext,
-        NativeOutputProfile, NativeTargetBinding, NativeTerminalModes,
+        NativeOutputProfile, NativeStyleDataState, NativeStyleStateEvidence, NativeTargetBinding,
+        NativeTerminalModes,
     };
     use sytui_protocol::{
         BoundedText, CURRENT_PROTOCOL_REVISION, HostHandle, Mutation, MutationBatch,
@@ -4817,6 +4885,10 @@ mod viewport_tests {
             NodeId::new(node).expect("node"),
             NodeGeneration::new(1).expect("generation"),
         )
+    }
+
+    fn text(value: &str) -> BoundedText {
+        BoundedText::try_from_str(value, sytui_protocol::MAX_TEXT_BYTES).expect("text")
     }
 
     fn root_batch(transaction: u64) -> Vec<u8> {
@@ -4973,6 +5045,35 @@ mod viewport_tests {
         .expect("encoded class root batch")
     }
 
+    fn style_state(node: u64, generation: u64, focus: Option<bool>) -> NativeStyleStateEvidence {
+        NativeStyleStateEvidence {
+            node: node.to_string(),
+            generation: generation.to_string(),
+            hover: None,
+            focus,
+            focus_visible: None,
+            focus_within: None,
+            active: None,
+            selected: None,
+            disabled: None,
+            checked: None,
+            expanded: None,
+            data_states: None,
+        }
+    }
+
+    fn empty_commit_batch(transaction: u64) -> Vec<u8> {
+        MutationBatch::new(
+            CURRENT_PROTOCOL_REVISION,
+            vec![Mutation::Commit {
+                transaction: TransactionId::new(transaction).expect("transaction"),
+            }],
+        )
+        .expect("empty commit batch")
+        .encode()
+        .expect("encoded empty commit batch")
+    }
+
     fn update_child_batch(transaction: u64) -> Vec<u8> {
         MutationBatch::new(
             CURRENT_PROTOCOL_REVISION,
@@ -5003,6 +5104,7 @@ mod viewport_tests {
             columns: 20,
             rows: 4,
             frame: None,
+            style_states: None,
             target_bindings: None,
             overlays: None,
             color_depth: None,
@@ -5278,6 +5380,191 @@ mod viewport_tests {
             !output.contains("38;2;128;0;0"),
             "session-wide capability evidence activated node-local focus: {output:?}"
         );
+    }
+
+    #[test]
+    fn node_local_style_state_re_evaluates_unchanged_classes_on_false_transition() {
+        let session = NativeSession::with_event_limit_and_mode(2, NativeTerminalMode::Headless);
+        let mut focused = context(1);
+        focused.color_depth = Some(String::from("truecolor"));
+        let mut focused_state = style_state(2, 1, Some(true));
+        focused_state.data_states = Some(vec![NativeStyleDataState {
+            key: String::from("state"),
+            value: String::from("open"),
+        }]);
+        focused.style_states = Some(vec![focused_state]);
+        session
+            .commit_with_context_handle(
+                &class_root_batch(1, r"focus:text-red data-\[state\=open\]:bg-red"),
+                focused,
+            )
+            .expect("focused class commit accepted");
+        drain_ready_events(&session, 1);
+        let focused_output =
+            String::from_utf8(session.drain_output_handle(u32::MAX).expect("focused output"))
+                .expect("focused output UTF-8");
+        assert!(focused_output.contains("38;2;128;0;0"));
+        assert!(focused_output.contains("48;2;128;0;0"));
+
+        let mut unfocused = context(2);
+        unfocused.color_depth = Some(String::from("truecolor"));
+        let mut unfocused_state = style_state(2, 1, Some(false));
+        unfocused_state.data_states = Some(vec![NativeStyleDataState {
+            key: String::from("state"),
+            value: String::from("closed"),
+        }]);
+        unfocused.style_states = Some(vec![unfocused_state]);
+        session
+            .commit_with_context_handle(&empty_commit_batch(2), unfocused)
+            .expect("unfocused class commit accepted");
+        drain_ready_events(&session, 1);
+        let unfocused_output =
+            String::from_utf8(session.drain_output_handle(u32::MAX).expect("unfocused output"))
+                .expect("unfocused output UTF-8");
+        assert!(!unfocused_output.contains("38;2;128;0;0"));
+        assert!(!unfocused_output.contains("48;2;128;0;0"));
+    }
+
+    #[test]
+    fn node_local_data_state_admission_is_bounded_and_unique() {
+        let oversized = NativeSession::with_event_limit_and_mode(2, NativeTerminalMode::Headless);
+        let mut oversized_context = context(1);
+        let mut oversized_state = style_state(2, 1, None);
+        oversized_state.data_states = Some(
+            (0..=sytui_engine::MAX_STYLE_DATA_STATE_ENTRIES)
+                .map(|index| NativeStyleDataState {
+                    key: format!("k{index}"),
+                    value: String::from("v"),
+                })
+                .collect(),
+        );
+        oversized_context.style_states = Some(vec![oversized_state]);
+        let error = oversized
+            .commit_with_context_handle(&class_root_batch(1, "bg-red"), oversized_context)
+            .expect_err("33 data-state entries must be rejected");
+        assert_eq!(error.kind(), BindingErrorKind::InvalidInput);
+
+        let duplicate = NativeSession::with_event_limit_and_mode(2, NativeTerminalMode::Headless);
+        let mut duplicate_context = context(1);
+        let mut duplicate_state = style_state(2, 1, None);
+        let mut data_states = (0..(sytui_engine::MAX_STYLE_DATA_STATE_ENTRIES - 1))
+            .map(|index| NativeStyleDataState {
+                key: format!("k{index}"),
+                value: String::from("v"),
+            })
+            .collect::<Vec<_>>();
+        data_states.push(NativeStyleDataState {
+            key: String::from("k0"),
+            value: String::from("replacement"),
+        });
+        duplicate_state.data_states = Some(data_states);
+        duplicate_context.style_states = Some(vec![duplicate_state]);
+        let error = duplicate
+            .commit_with_context_handle(&class_root_batch(1, "bg-red"), duplicate_context)
+            .expect_err("duplicate data-state keys must be rejected");
+        assert_eq!(error.kind(), BindingErrorKind::InvalidInput);
+    }
+
+    #[test]
+    fn node_local_relationship_state_is_evaluated_for_multiple_nodes() {
+        let session = NativeSession::with_event_limit_and_mode(2, NativeTerminalMode::Headless);
+        let batch = MutationBatch::new(
+            CURRENT_PROTOCOL_REVISION,
+            vec![
+                Mutation::CreateRoot { handle: handle(1) },
+                Mutation::CreateView { handle: handle(2), parent: handle(1) },
+                Mutation::CreateView { handle: handle(3), parent: handle(2) },
+                Mutation::CreateText { handle: handle(4), parent: handle(2), text: text("target") },
+                Mutation::SetStyleClasses {
+                    handle: handle(4),
+                    source: text(
+                        r"group-hover:bg-red group-data-\[state\=open\]:bg-blue peer-focus:text-blue",
+                    ),
+                },
+                Mutation::Append { parent: handle(1), child: handle(2) },
+                Mutation::Append { parent: handle(2), child: handle(3) },
+                Mutation::Append { parent: handle(2), child: handle(4) },
+                Mutation::Commit { transaction: TransactionId::new(1).expect("transaction") },
+            ],
+        )
+        .expect("relationship batch")
+        .encode()
+        .expect("encoded relationship batch");
+        let mut initial_context = context(1);
+        initial_context.color_depth = Some(String::from("truecolor"));
+        initial_context.modes = Some(NativeTerminalModes {
+            alternate_screen: false,
+            bracketed_paste: false,
+            cursor: false,
+            mouse: true,
+        });
+        initial_context.style_states = Some(vec![
+            NativeStyleStateEvidence {
+                node: String::from("2"),
+                generation: String::from("1"),
+                hover: Some(true),
+                focus: None,
+                focus_visible: None,
+                focus_within: None,
+                active: None,
+                selected: None,
+                disabled: None,
+                checked: None,
+                expanded: None,
+                data_states: Some(vec![NativeStyleDataState {
+                    key: String::from("state"),
+                    value: String::from("open"),
+                }]),
+            },
+            style_state(3, 1, Some(true)),
+        ]);
+        session
+            .commit_with_context_handle(&batch, initial_context)
+            .expect("relationship commit accepted");
+        drain_ready_events(&session, 1);
+        let output =
+            String::from_utf8(session.drain_output_handle(u32::MAX).expect("relationship output"))
+                .expect("relationship output UTF-8");
+        assert!(output.contains("48;2;0;0;128"));
+        assert!(output.contains("38;2;0;0;128"));
+
+        let mut cleared = context(2);
+        cleared.color_depth = Some(String::from("truecolor"));
+        cleared.modes = Some(NativeTerminalModes {
+            alternate_screen: false,
+            bracketed_paste: false,
+            cursor: false,
+            mouse: true,
+        });
+        cleared.style_states = Some(vec![
+            NativeStyleStateEvidence {
+                node: String::from("2"),
+                generation: String::from("1"),
+                hover: Some(false),
+                focus: None,
+                focus_visible: None,
+                focus_within: None,
+                active: None,
+                selected: None,
+                disabled: None,
+                checked: None,
+                expanded: None,
+                data_states: Some(vec![NativeStyleDataState {
+                    key: String::from("state"),
+                    value: String::from("closed"),
+                }]),
+            },
+            style_state(3, 1, Some(false)),
+        ]);
+        session
+            .commit_with_context_handle(&empty_commit_batch(2), cleared)
+            .expect("relationship false commit accepted");
+        drain_ready_events(&session, 1);
+        let cleared_output =
+            String::from_utf8(session.drain_output_handle(u32::MAX).expect("cleared output"))
+                .expect("cleared output UTF-8");
+        assert!(!cleared_output.contains("48;2;0;0;128"));
+        assert!(!cleared_output.contains("38;2;0;0;128"));
     }
 
     #[test]
@@ -6115,6 +6402,7 @@ mod retained_hybrid_scene_tests {
             columns,
             rows,
             frame: Some(format!("hybrid-{transaction}")),
+            style_states: None,
             target_bindings: Some(target_bindings()),
             overlays: overlays(dismissed, modal_x),
             color_depth: None,

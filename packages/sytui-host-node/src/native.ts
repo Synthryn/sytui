@@ -38,6 +38,7 @@ import type {
   NativeBindingCandidate,
   NativeOptionalSessionMethods,
   NativeSessionConstructor,
+  NativeSessionOptions,
   NativeSessionValue,
 } from "./native-session-types.ts";
 import type {
@@ -45,10 +46,9 @@ import type {
   InputParserEvent,
   InputParserSignal,
 } from "./input-parser-types.ts";
-export type { NativeBinding } from "./native-session-types.ts";
+export type { NativeBinding, NativeSessionOptions } from "./native-session-types.ts";
 const LOADED_NATIVE_SESSION_IDENTITIES = new WeakSet<object>();
 
-/** Return true only for handles created by this loaded native adapter. */
 export const isLoadedNativeSession = (value: unknown): value is NativeSessionHandle =>
   typeof value === "object" && value !== null && LOADED_NATIVE_SESSION_IDENTITIES.has(value);
 
@@ -96,27 +96,14 @@ export interface NativeLoaderOptions extends NativeSelectionOptions {
   /** Use a mode-free boundary when another host owns process stdio. */
   readonly headless?: boolean;
 }
-
-export interface NativeSessionOptions {
-  readonly headless?: boolean;
-}
-
-/** Identifies the boundary responsible for disposing a native session. */
-export type NativeSessionOwnership = "app" | "caller";
-
 export interface NativeCommitAcknowledgement {
   readonly accepted: boolean;
   readonly transaction: string;
   readonly queued: number;
   readonly woke: boolean;
 }
-
-/** Native ANSI color depth negotiated by the owning terminal host. */
 export type NativeColorDepth = "monochrome" | "ansi16" | "ansi256" | "truecolor";
-
-/** Output profile selected by the owning terminal host. */
 export type NativeOutputProfileKind = "plain" | "ansi" | "terminfo";
-
 export type NativeOutputProfile =
   | Readonly<{ readonly kind: "plain" }>
   | Readonly<{
@@ -132,8 +119,6 @@ export type NativeOutputProfile =
       readonly noColor?: boolean;
       readonly osc8?: boolean;
     }>;
-
-/** Route-scoped capability evidence carried into native frame encoding. */
 export type NativeCapabilityState = "disabled" | "observed" | "unknown" | "unsupported";
 export type NativeCapabilitySource =
   | "configuration"
@@ -158,7 +143,6 @@ export interface NativeCapabilitySnapshot {
   readonly evidence: readonly NativeCapabilityEvidence[];
 }
 
-/** Mode evidence selected by the owning terminal host. */
 export interface NativeTerminalModes {
   readonly alternateScreen: boolean;
   readonly bracketedPaste: boolean;
@@ -166,7 +150,6 @@ export interface NativeTerminalModes {
   readonly mouse: boolean;
 }
 
-/** One native display-text range in an applied ANSI frame. */
 export interface NativeAnsiSpan {
   readonly row: number;
   readonly column: number;
@@ -175,20 +158,17 @@ export interface NativeAnsiSpan {
   readonly end: number;
 }
 
-/** A mutation submission with the witness used to produce its frame. */
 export interface NativeCommitSubmission {
   readonly bytes: Uint8Array;
   readonly context?: NativeCommitContext;
 }
 
-/** Binds one public scene node to its native retained-node handle. */
 export interface NativeTargetBinding {
   readonly publicNode: string;
   readonly nativeNode: string;
   readonly generation: string;
 }
 
-/** A bounded overlay placement solved by the native layout engine. */
 export interface NativeOverlay {
   readonly id: string;
   readonly owner: string;
@@ -201,7 +181,6 @@ export interface NativeOverlay {
   /** Explicit stacking evidence identifying a passive backdrop. */
   readonly backdrop?: boolean;
 }
-/** Witness emitted only after a native frame was applied and output admitted. */
 export interface NativeAppliedCommit {
   readonly transaction: string;
   readonly sessionGeneration: string;
@@ -218,7 +197,6 @@ export interface NativeAppliedCommit {
   readonly ansiSpans?: readonly NativeAnsiSpan[];
 }
 
-/** One bounded byte range from a commit-framed native output record. */
 export interface NativeOutputChunk {
   readonly bytes: Uint8Array;
   readonly transaction: string;
@@ -228,17 +206,14 @@ export interface NativeOutputChunk {
   readonly total: number;
 }
 
-/** Admission provenance for one native semantic input event. */
 export interface NativeInputAdmission {
   readonly sequence: string;
-  /** Native-issued identifier for the physical feed that produced this event. */
   readonly admissionId?: string;
   readonly transaction: string;
   readonly sceneRevision: string;
   readonly rootEpoch: string;
 }
 
-/** Native acknowledgement for one physical input feed. */
 export interface NativeInputFeedAcknowledgement {
   /** Number of decoded native parser records admitted by this feed. */
   readonly count: number;
@@ -258,7 +233,6 @@ export interface NativeInputTarget {
   readonly generation: string;
 }
 
-/** One lossless native parser record plus its native identity witness. */
 export interface NativeInputRecord {
   readonly sequence: string;
   readonly routeGeneration: string;
@@ -501,6 +475,7 @@ function nativeOptionalInputMethods(
                 context.profile,
                 context.unicodeProfile,
                 context.capabilitySnapshot,
+                context.styleStates,
                 context.reducedMotion,
                 context.modes,
                 context.fullFrame,

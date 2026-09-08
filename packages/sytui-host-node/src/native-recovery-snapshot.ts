@@ -60,6 +60,9 @@ const MAX_NATIVE_RECOVERY_SNAPSHOT_NODES = 1_048_576;
 const MAX_NATIVE_RECOVERY_STRING_LENGTH = 4_194_304;
 const MAX_NATIVE_CONTEXT_COLLECTION_LENGTH = 65_536;
 const MAX_NATIVE_CONTEXT_DIMENSION = 65_535;
+const MAX_NATIVE_STYLE_DATA_STATES = 32;
+const MAX_NATIVE_STYLE_DATA_KEY_LENGTH = 64;
+const MAX_NATIVE_STYLE_DATA_VALUE_LENGTH = 128;
 
 const CONTEXT_REQUIRED_KEYS = [
   "sessionGeneration",
@@ -77,6 +80,7 @@ const CONTEXT_OPTIONAL_KEYS = [
   "profile",
   "unicodeProfile",
   "capabilitySnapshot",
+  "styleStates",
   "reducedMotion",
   "modes",
   "fullFrame",
@@ -636,6 +640,7 @@ function isValidContextOptionalFields(value: object): boolean {
   const profile = optionalDataProperty(value, "profile");
   const unicodeProfile = optionalDataProperty(value, "unicodeProfile");
   const capabilitySnapshot = optionalDataProperty(value, "capabilitySnapshot");
+  const styleStates = optionalDataProperty(value, "styleStates");
   const reducedMotion = optionalDataProperty(value, "reducedMotion");
   const modes = optionalDataProperty(value, "modes");
   const fullFrame = optionalDataProperty(value, "fullFrame");
@@ -655,12 +660,46 @@ function isValidContextOptionalFields(value: object): boolean {
       unicodeProfile === "sytui-unicode-17-narrow-v1" ||
       unicodeProfile === "sytui-unicode-17-cjk-wide-v1") &&
     (capabilitySnapshot === undefined || isPlainRecord(capabilitySnapshot)) &&
+    isValidStyleStateCollection(styleStates) &&
     (reducedMotion === undefined || typeof reducedMotion === "boolean") &&
     (modes === undefined || isPlainRecord(modes)) &&
     (fullFrame === undefined || typeof fullFrame === "boolean") &&
     (recoveryOfTransaction === undefined ||
       (isNonEmptyString(recoveryOfTransaction) && fullFrame === true))
   );
+}
+
+function isValidStyleStateCollection(value: unknown): boolean {
+  if (value === undefined) return true;
+  if (!isBoundedArray(value) || value.length > MAX_NATIVE_CONTEXT_COLLECTION_LENGTH) return false;
+  for (const state of value) {
+    if (!isPlainRecord(state)) return false;
+    if (
+      !isNonEmptyString(optionalDataProperty(state, "node")) ||
+      !isNonEmptyString(optionalDataProperty(state, "generation"))
+    ) {
+      return false;
+    }
+    const dataStates = optionalDataProperty(state, "dataStates");
+    if (dataStates === undefined) continue;
+    if (!isBoundedArray(dataStates) || dataStates.length > MAX_NATIVE_STYLE_DATA_STATES) {
+      return false;
+    }
+    for (const dataState of dataStates) {
+      if (!isPlainRecord(dataState)) return false;
+      const key = optionalDataProperty(dataState, "key");
+      const dataValue = optionalDataProperty(dataState, "value");
+      if (
+        !isNonEmptyString(key) ||
+        key.length > MAX_NATIVE_STYLE_DATA_KEY_LENGTH ||
+        !isNonEmptyString(dataValue) ||
+        dataValue.length > MAX_NATIVE_STYLE_DATA_VALUE_LENGTH
+      ) {
+        return false;
+      }
+    }
+  }
+  return true;
 }
 
 function optionalDataProperty(value: object, key: string): unknown {

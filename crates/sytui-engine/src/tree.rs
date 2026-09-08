@@ -16,6 +16,9 @@ use crate::layout_mapping::{LayoutMapper, SYNTHETIC_LAYOUT_ROOT_ID};
 use crate::node::RetainedNode;
 use crate::render;
 use crate::style_ir::StyleIR;
+
+const STYLE_CLASS_DIRTY_FLAGS: DirtyFlags =
+    DirtyFlags::LAYOUT.union(DirtyFlags::PAINT).union(DirtyFlags::HIT_TEST);
 use crate::{
     AnsiFrame, CommittedFrame, DirtyFlags, DirtyState, EngineError, EngineResult,
     FramePipelineError, FramePipelineOptions, GraphicsBudget, GraphicsFramePlan,
@@ -23,9 +26,10 @@ use crate::{
     IntrinsicMeasurementCache, IntrinsicMeasurementLimits, IntrinsicMeasurementStats,
     InvalidationRevision, InvalidationState, LayoutAdapter, LayoutCache, LayoutError, LayoutLimits,
     LayoutOverlay, LayoutRequest, LayoutResult, LayoutViewport, LayoutWorkStats, MAX_HIT_REGIONS,
-    NodeKind, NodeSnapshot, PixelGeometry, RasterPromotionProfile, RenderCache, RenderCacheKey,
-    RenderCacheStats, ScreenBuffer, StyleCacheContext, StyleCatalog, StyleDynamicClassCompiler,
-    StyleProgram, StyleProgramId, StyleTheme,
+    NodeKind, NodeSnapshot, PixelGeometry, RasterPromotionProfile, RelationshipNode, RenderCache,
+    RenderCacheKey, RenderCacheStats, ScreenBuffer, StyleCacheContext, StyleCacheNodeIdentity,
+    StyleCatalog, StyleDynamicClassCompiler, StyleLocalStateKey, StyleLocalVariantContext,
+    StyleProgram, StyleProgramId, StyleRelationshipKind, StyleRelationshipPredicate, StyleTheme,
 };
 
 /// Opaque retained engine state.
@@ -113,7 +117,30 @@ impl Engine {
     /// remain rejected or inactive; responsive and container variants belong
     /// to [`crate::ResponsiveVariantProgram`].
     pub fn set_style_cache_context(&mut self, context: StyleCacheContext) {
+        self.state.style_context_changed |= self.state.style_cache_context != context;
         self.state.style_cache_context = context;
+    }
+
+    /// Replace committed node-local style evidence for the next mutation
+    /// transaction.
+    ///
+    /// Evidence is keyed by retained node identity and generation. The
+    /// candidate tree validates those identities after the batch has applied,
+    /// so evidence for nodes created in the same transaction is admitted
+    /// without a second mutation path.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the bounded evidence collection contains duplicate
+    /// node identities.
+    pub fn set_style_state_evidence(
+        &mut self,
+        evidence: &[(StyleCacheNodeIdentity, StyleLocalVariantContext)],
+    ) -> EngineResult<()> {
+        let mut candidate = self.state.clone();
+        candidate.replace_style_state_evidence(evidence)?;
+        self.state = candidate;
+        Ok(())
     }
 
     /// Configure runtime style evidence while constructing an engine.
@@ -748,6 +775,9 @@ pub(crate) struct EngineState {
     style_programs: BTreeMap<StyleProgramId, StyleProgram>,
     style_compiler: Option<StyleDynamicClassCompiler<'static>>,
     style_cache_context: StyleCacheContext,
+    style_state_evidence: BTreeMap<u64, (u64, StyleLocalVariantContext)>,
+    style_context_changed: bool,
+    style_state_changed: bool,
     style_theme: StyleTheme,
     custom_paint_registry: crate::CustomPaintRegistry,
 }
@@ -783,6 +813,9 @@ impl EngineState {
                 .ok()
                 .map(StyleDynamicClassCompiler::new),
             style_cache_context: StyleCacheContext::new(),
+            style_state_evidence: BTreeMap::new(),
+            style_context_changed: false,
+            style_state_changed: false,
             style_theme: StyleTheme::new(),
             custom_paint_registry: crate::CustomPaintRegistry::new(),
         }
@@ -824,6 +857,16 @@ impl EngineState {
             if commit.is_some() {
                 return Err(EngineError::invalid_input("mutation occurs after commit"));
             }
+            self.style_context_changed |= matches!(
+                operation,
+                Mutation::CreateRoot { .. }
+                    | Mutation::CreateView { .. }
+                    | Mutation::CreateText { .. }
+                    | Mutation::Append { .. }
+                    | Mutation::Remove { .. }
+                    | Mutation::Delete { .. }
+                    | Mutation::InsertBefore { .. }
+            );
             let targets = self.operation_targets(operation);
             self.invalidate_intrinsic_before(operation);
             if self.apply_operation(operation)? {
@@ -839,6 +882,9 @@ impl EngineState {
         let Some(transaction) = commit else {
             return Err(EngineError::invalid_input("mutation batch is missing commit"));
         };
+        if self.style_context_changed || self.style_state_changed {
+            self.refresh_style_classes(&mut pending_dirty)?;
+        }
         if !pending_dirty.is_empty() || style_parameter_changed {
             self.render_cache.clear();
             let revision = self.next_revision()?;
@@ -853,6 +899,268 @@ impl EngineState {
         }
         self.last_transaction = Some(transaction);
         self.validate_invariants()
+    }
+
+    fn replace_style_state_evidence(
+        &mut self,
+        evidence: &[(StyleCacheNodeIdentity, StyleLocalVariantContext)],
+    ) -> EngineResult<()> {
+        let maximum = usize::try_from(self.limits.max_records()).unwrap_or(usize::MAX);
+        if evidence.len() > maximum {
+            return Err(EngineError::invalid_input(
+                "style state evidence exceeds the retained node limit",
+            ));
+        }
+        let mut next = BTreeMap::new();
+        for (identity, context) in evidence {
+            if identity.id == 0 || identity.generation == 0 {
+                return Err(EngineError::invalid_input(
+                    "style state evidence identities must be non-zero",
+                ));
+            }
+            if next.insert(identity.id, (identity.generation, context.clone())).is_some() {
+                return Err(EngineError::invalid_input(
+                    "style state evidence contains duplicate node identities",
+                ));
+            }
+        }
+        self.style_state_changed |= self.style_state_evidence != next;
+        self.style_state_evidence = next;
+        Ok(())
+    }
+
+    fn refresh_style_classes(
+        &mut self,
+        pending_dirty: &mut BTreeMap<(NodeId, NodeGeneration), DirtyFlags>,
+    ) -> EngineResult<()> {
+        self.validate_style_state_evidence()?;
+        let sources = self
+            .nodes
+            .values()
+            .filter(|node| !node.class_source.is_empty())
+            .map(|node| (node.handle, node.class_source.clone()))
+            .collect::<Vec<_>>();
+        let mut updates = Vec::with_capacity(sources.len());
+        for (handle, source) in sources {
+            let context = self.style_context_for_node(handle.node())?;
+            let source = self.style_source_for_node(handle.node(), &source)?;
+            let compiler = self.style_compiler.as_mut().ok_or_else(|| {
+                EngineError::invalid_state("canonical style catalog is unavailable")
+            })?;
+            let program =
+                compiler.compile(&source, &self.style_theme, context).map_err(|error| {
+                    EngineError::invalid_input(format!("style class compilation failed: {error}"))
+                })?;
+            let styles = style_program_values(compiler.catalog(), &program)?;
+            updates.push((handle, styles));
+        }
+
+        for (handle, styles) in updates {
+            let Some(node) = self.nodes.get_mut(&handle.node()) else {
+                return Err(EngineError::internal("validated style node disappeared"));
+            };
+            if node.class_styles == styles {
+                continue;
+            }
+            node.class_styles = styles;
+            rebuild_styles(node);
+            pending_dirty
+                .entry((handle.node(), handle.generation()))
+                .and_modify(|flags| *flags |= STYLE_CLASS_DIRTY_FLAGS)
+                .or_insert(STYLE_CLASS_DIRTY_FLAGS);
+        }
+        self.style_context_changed = false;
+        self.style_state_changed = false;
+        Ok(())
+    }
+
+    fn validate_style_state_evidence(&self) -> EngineResult<()> {
+        for (node_id, (generation, _)) in &self.style_state_evidence {
+            let Some(node) = self.nodes.get(&NodeId::new(*node_id).map_err(|_| {
+                EngineError::invalid_input("style state evidence node ID is invalid")
+            })?) else {
+                return Err(EngineError::invalid_input(
+                    "style state evidence references an absent node",
+                ));
+            };
+            if node.handle.generation().get() != *generation {
+                return Err(EngineError::invalid_input(
+                    "style state evidence references a stale node generation",
+                ));
+            }
+        }
+        Ok(())
+    }
+
+    fn style_context_for_node(&self, node_id: NodeId) -> EngineResult<StyleCacheContext> {
+        let node = self
+            .nodes
+            .get(&node_id)
+            .ok_or_else(|| EngineError::invalid_input("style state target node is absent"))?;
+        let generation = node.handle.generation().get();
+        let identity = StyleCacheNodeIdentity::new(node_id.get(), generation);
+        let relationship = RelationshipNode::new(node_id, node.handle.generation());
+        let mut context = self
+            .style_cache_context
+            .with_state(identity, generation)
+            .with_relationship(relationship, generation);
+        if let Some((evidence_generation, evidence)) = self.style_state_evidence.get(&node_id.get())
+        {
+            if *evidence_generation != generation {
+                return Err(EngineError::invalid_input(
+                    "style state evidence references a stale node generation",
+                ));
+            }
+            for state in StyleLocalStateKey::ALL {
+                if let Some(value) = evidence.state(state) {
+                    context = context.with_local_variant_state(state, value);
+                }
+            }
+        }
+
+        let ancestors = self.ancestor_ids(node.parent);
+        let peers = self
+            .nodes
+            .get(&node_id)
+            .and_then(|entry| entry.parent)
+            .and_then(|parent| self.nodes.get(&parent))
+            .and_then(|parent| {
+                parent
+                    .children
+                    .iter()
+                    .position(|child| *child == node_id)
+                    .map(|index| &parent.children[..index])
+            })
+            .unwrap_or(&[]);
+        for state in StyleLocalStateKey::ALL {
+            let group = ancestors.iter().any(|source| self.state_active(*source, state));
+            let peer = peers.iter().any(|source| self.state_active(*source, state));
+            context = context
+                .with_relationship_variant_state(StyleRelationshipKind::Group, state, group)
+                .with_relationship_variant_state(StyleRelationshipKind::Peer, state, peer);
+        }
+        Ok(context)
+    }
+
+    fn state_active(&self, node_id: NodeId, state: StyleLocalStateKey) -> bool {
+        let Some((_, evidence)) = self.style_state_evidence.get(&node_id.get()) else {
+            return false;
+        };
+        evidence.state(state) == Some(true)
+            && (!matches!(state, StyleLocalStateKey::Hover)
+                || evidence.mouse == Some(true)
+                || self.style_cache_context.local_mouse() == Some(true))
+    }
+
+    fn style_source_for_node(&self, node_id: NodeId, source: &str) -> EngineResult<String> {
+        let classes = crate::tokenize_utility_list(source).map_err(|error| {
+            EngineError::invalid_input(format!("style class compilation failed: {error}"))
+        })?;
+        let relationship_program =
+            crate::compile_style_relationship_variants(&classes).map_err(|error| {
+                EngineError::invalid_input(format!(
+                    "style relationship compilation failed: {error}"
+                ))
+            })?;
+        let mut active_tokens = Vec::with_capacity(classes.len());
+        for (index, token) in classes.iter().enumerate() {
+            let variant = relationship_program.variants().get(index).ok_or_else(|| {
+                EngineError::internal("style relationship program lost token provenance")
+            })?;
+            if !variant
+                .predicates()
+                .iter()
+                .all(|predicate| self.relationship_predicate_active(node_id, predicate))
+            {
+                continue;
+            }
+            if token
+                .prefixes()
+                .iter()
+                .filter_map(parse_local_data_prefix)
+                .any(|(key, value)| !self.local_data_predicate_active(node_id, &key, &value))
+            {
+                continue;
+            }
+            let prefixes = token
+                .prefixes()
+                .iter()
+                .filter(|prefix| {
+                    let name = prefix.unescaped();
+                    !name.starts_with("group-")
+                        && !name.starts_with("peer-")
+                        && parse_local_data_prefix(prefix).is_none()
+                })
+                .map(crate::UtilityVariantPrefix::raw)
+                .collect::<Vec<_>>();
+            if prefixes.is_empty() {
+                active_tokens.push(token.body().to_owned());
+            } else {
+                active_tokens.push(format!("{}:{}", prefixes.join(":"), token.body()));
+            }
+        }
+        Ok(active_tokens.join(" "))
+    }
+
+    fn relationship_predicate_active(
+        &self,
+        target: NodeId,
+        predicate: &StyleRelationshipPredicate,
+    ) -> bool {
+        let sources = match predicate.kind() {
+            StyleRelationshipKind::Group => {
+                self.ancestor_ids(self.nodes.get(&target).and_then(|node| node.parent))
+            }
+            StyleRelationshipKind::Peer => self.preceding_sibling_ids(target),
+        };
+        sources.iter().any(|source| self.local_predicate_active(*source, predicate.local()))
+    }
+
+    fn local_predicate_active(
+        &self,
+        node: NodeId,
+        predicate: &crate::StyleLocalVariantPredicate,
+    ) -> bool {
+        match predicate {
+            crate::StyleLocalVariantPredicate::State(state) => self.state_active(node, *state),
+            crate::StyleLocalVariantPredicate::Data { key, value } => {
+                self.style_state_evidence
+                    .get(&node.get())
+                    .and_then(|(_, evidence)| evidence.data_state(key))
+                    == Some(value.as_str())
+            }
+        }
+    }
+
+    fn local_data_predicate_active(&self, node: NodeId, key: &str, value: &str) -> bool {
+        self.style_state_evidence
+            .get(&node.get())
+            .and_then(|(_, evidence)| evidence.data_state(key))
+            == Some(value)
+    }
+
+    fn preceding_sibling_ids(&self, target: NodeId) -> Vec<NodeId> {
+        let Some(parent) = self.nodes.get(&target).and_then(|node| node.parent) else {
+            return Vec::new();
+        };
+        let Some(parent) = self.nodes.get(&parent) else { return Vec::new() };
+        let Some(position) = parent.children.iter().position(|child| *child == target) else {
+            return Vec::new();
+        };
+        parent.children[..position].to_vec()
+    }
+
+    fn ancestor_ids(&self, mut current: Option<NodeId>) -> Vec<NodeId> {
+        let mut ancestors = Vec::new();
+        let mut seen = BTreeSet::new();
+        while let Some(id) = current {
+            if !seen.insert(id) || ancestors.len() >= crate::MAX_LAYOUT_DEPTH {
+                break;
+            }
+            ancestors.push(id);
+            current = self.nodes.get(&id).and_then(|node| node.parent);
+        }
+        ancestors
     }
 
     fn register_style_program(
@@ -1358,6 +1666,13 @@ impl EngineState {
                 .as_mut()
                 .ok_or_else(|| EngineError::internal("retained handle arena disappeared"))?
                 .release(node.handle)?;
+            if self
+                .style_state_evidence
+                .get(&child.get())
+                .is_some_and(|(generation, _)| *generation == node.handle.generation().get())
+            {
+                self.style_state_evidence.remove(&child.get());
+            }
         }
         Ok(true)
     }
@@ -1515,26 +1830,31 @@ impl EngineState {
     fn set_style_classes(&mut self, handle: HostHandle, source: &str) -> EngineResult<bool> {
         let id = self.require_handle(handle)?;
         self.ensure_text_limit(source)?;
-        let styles = if source.is_empty() {
+        let context = self.style_context_for_node(id)?;
+        let compiled_source =
+            if source.is_empty() { String::new() } else { self.style_source_for_node(id, source)? };
+        let styles = if compiled_source.is_empty() {
             BTreeMap::new()
         } else {
             let compiler = self.style_compiler.as_mut().ok_or_else(|| {
                 EngineError::invalid_state("canonical style catalog is unavailable")
             })?;
-            let program = compiler
-                .compile(source, &self.style_theme, self.style_cache_context)
-                .map_err(|error| {
+            let program = compiler.compile(&compiled_source, &self.style_theme, context).map_err(
+                |error| {
                     EngineError::invalid_input(format!("style class compilation failed: {error}"))
-                })?;
+                },
+            )?;
             style_program_values(compiler.catalog(), &program)?
         };
         let node = self
             .nodes
             .get_mut(&id)
             .ok_or_else(|| EngineError::internal("validated node disappeared"))?;
-        if node.class_styles == styles {
+        let source_changed = node.class_source != source;
+        if node.class_styles == styles && !source_changed {
             return Ok(false);
         }
+        node.class_source = String::from(source);
         node.class_styles = styles;
         rebuild_styles(node);
         Ok(true)
@@ -1924,6 +2244,16 @@ impl EngineState {
         }
         Ok(())
     }
+}
+
+fn parse_local_data_prefix(prefix: &crate::UtilityVariantPrefix) -> Option<(String, String)> {
+    let name = prefix.unescaped();
+    let inner = name.strip_prefix("data-[")?.strip_suffix(']')?;
+    let (key, value) = inner.split_once('=')?;
+    if key.is_empty() || value.is_empty() || value.contains('=') {
+        return None;
+    }
+    Some((key.to_owned(), value.to_owned()))
 }
 
 fn protocol_error(error: sytui_protocol::RevisionError) -> EngineError {

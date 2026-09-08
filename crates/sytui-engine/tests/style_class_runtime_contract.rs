@@ -4,8 +4,9 @@
 )]
 
 use sytui_engine::{
-    Engine, StyleCacheContext, StyleCapabilityEvidence, StyleCapabilityTier, StyleColorDepth,
-    StyleEnvironment, StyleMotionEvidence, StyleMotionPreference, StyleRouteEvidence,
+    Engine, StyleCacheContext, StyleCacheNodeIdentity, StyleCapabilityEvidence,
+    StyleCapabilityTier, StyleColorDepth, StyleEnvironment, StyleLocalStateKey,
+    StyleLocalVariantContext, StyleMotionEvidence, StyleMotionPreference, StyleRouteEvidence,
     StyleRouteKind,
 };
 use sytui_protocol::{
@@ -14,10 +15,14 @@ use sytui_protocol::{
 };
 
 fn handle(node: u64) -> HostHandle {
+    handle_with_generation(node, 1)
+}
+
+fn handle_with_generation(node: u64, generation: u64) -> HostHandle {
     HostHandle::new(
         SessionId::new(1).expect("session"),
         NodeId::new(node).expect("node"),
-        NodeGeneration::new(1).expect("generation"),
+        NodeGeneration::new(generation).expect("generation"),
     )
 }
 
@@ -260,4 +265,219 @@ fn generic_tree_publishes_environment_variants_only_with_matching_evidence() {
         node.styles().get("background"),
         Some(&sytui_protocol::PropertyValue::Text(text("truecolor:008000"))),
     );
+}
+
+#[test]
+fn unchanged_local_class_programs_re_evaluate_false_transitions() {
+    let root = handle(1);
+    let child = handle(2);
+    let mut engine = Engine::new().with_style_cache_context(
+        StyleCacheContext::new()
+            .with_local_mouse(true)
+            .with_viewport(sytui_engine::LayoutViewport { columns: 80, rows: 4 }, 1),
+    );
+    engine
+        .set_style_state_evidence(&[(
+            StyleCacheNodeIdentity::new(2, 1),
+            StyleLocalVariantContext::new().with_focus(true),
+        )])
+        .expect("state evidence");
+    engine
+        .apply_batch(&batch(
+            1,
+            vec![
+                Mutation::CreateRoot { handle: root },
+                Mutation::CreateText { handle: child, parent: root, text: text("focused") },
+                Mutation::SetStyleClasses { handle: child, source: text("focus:bg-red") },
+                Mutation::Append { parent: root, child },
+            ],
+        ))
+        .expect("focused class applies");
+    assert!(engine.node(child).expect("focused node").styles().contains_key("background"));
+
+    engine
+        .set_style_state_evidence(&[(
+            StyleCacheNodeIdentity::new(2, 1),
+            StyleLocalVariantContext::new().with_focus(false),
+        )])
+        .expect("false state evidence");
+    engine.apply_batch(&batch(2, Vec::new())).expect("false transition commits");
+    assert!(!engine.node(child).expect("unfocused node").styles().contains_key("background"));
+}
+
+#[test]
+fn all_supported_local_keys_round_trip_true_and_false_evidence() {
+    let root = handle(1);
+    let child = handle(2);
+    let source = "hover:bg-red focus:bg-blue focus-visible:bg-green focus-within:bg-yellow active:bg-red disabled:bg-blue selected:bg-green checked:bg-yellow expanded:bg-red";
+    let mut active = StyleLocalVariantContext::new().with_mouse(true);
+    for key in StyleLocalStateKey::ALL {
+        active.set_state(key, Some(true));
+    }
+    let mut engine =
+        Engine::new().with_style_cache_context(StyleCacheContext::new().with_local_mouse(true));
+    engine
+        .set_style_state_evidence(&[(StyleCacheNodeIdentity::new(2, 1), active)])
+        .expect("all local state evidence");
+    engine
+        .apply_batch(&batch(
+            1,
+            vec![
+                Mutation::CreateRoot { handle: root },
+                Mutation::CreateText { handle: child, parent: root, text: text("states") },
+                Mutation::SetStyleClasses { handle: child, source: text(source) },
+                Mutation::Append { parent: root, child },
+            ],
+        ))
+        .expect("all local keys apply");
+    let node = engine.node(child).expect("active local node");
+    assert!(node.styles().contains_key("background"));
+
+    let mut inactive = StyleLocalVariantContext::new().with_mouse(true);
+    for key in StyleLocalStateKey::ALL {
+        inactive.set_state(key, Some(false));
+    }
+    engine
+        .set_style_state_evidence(&[(StyleCacheNodeIdentity::new(2, 1), inactive)])
+        .expect("all local false evidence");
+    engine.apply_batch(&batch(2, Vec::new())).expect("all local false transition");
+    assert!(!engine.node(child).expect("inactive local node").styles().contains_key("background"));
+}
+
+#[test]
+fn same_id_replacement_keeps_next_generation_style_evidence() {
+    let root = handle(1);
+    let old_child = handle(2);
+    let new_child = handle_with_generation(2, 2);
+    let mut engine = Engine::new();
+    engine
+        .apply_batch(&batch(
+            1,
+            vec![
+                Mutation::CreateRoot { handle: root },
+                Mutation::CreateText { handle: old_child, parent: root, text: text("old") },
+                Mutation::Append { parent: root, child: old_child },
+            ],
+        ))
+        .expect("initial node");
+    engine
+        .set_style_state_evidence(&[(
+            StyleCacheNodeIdentity::new(2, 2),
+            StyleLocalVariantContext::new().with_focus(true),
+        )])
+        .expect("next generation evidence");
+    engine
+        .apply_batch(&batch(
+            2,
+            vec![
+                Mutation::Delete { handle: old_child },
+                Mutation::CreateText { handle: new_child, parent: root, text: text("new") },
+                Mutation::SetStyleClasses { handle: new_child, source: text("focus:bg-red") },
+                Mutation::Append { parent: root, child: new_child },
+            ],
+        ))
+        .expect("same-id replacement");
+    assert!(engine.node(new_child).expect("replacement node").styles().contains_key("background"));
+}
+
+#[test]
+fn local_data_predicate_re_evaluates_true_to_false() {
+    let root = handle(1);
+    let child = handle(2);
+    let active =
+        StyleLocalVariantContext::new().with_data_state("state", "open").expect("local data state");
+    let mut engine = Engine::new();
+    engine
+        .set_style_state_evidence(&[(StyleCacheNodeIdentity::new(2, 1), active)])
+        .expect("local data evidence");
+    engine
+        .apply_batch(&batch(
+            1,
+            vec![
+                Mutation::CreateRoot { handle: root },
+                Mutation::CreateText { handle: child, parent: root, text: text("data") },
+                Mutation::SetStyleClasses {
+                    handle: child,
+                    source: text(r"data-\[state\=open\]:bg-red"),
+                },
+                Mutation::Append { parent: root, child },
+            ],
+        ))
+        .expect("local data class applies");
+    assert!(
+        engine.node(child).expect("active local data node").styles().contains_key("background")
+    );
+
+    let inactive = StyleLocalVariantContext::new()
+        .with_data_state("state", "closed")
+        .expect("local data false state");
+    engine
+        .set_style_state_evidence(&[(StyleCacheNodeIdentity::new(2, 1), inactive)])
+        .expect("local data false evidence");
+    engine.apply_batch(&batch(2, Vec::new())).expect("local data false transition");
+    assert!(
+        !engine.node(child).expect("inactive local data node").styles().contains_key("background")
+    );
+}
+
+#[test]
+fn relationship_class_programs_use_node_local_ancestor_and_peer_evidence() {
+    let root = handle(1);
+    let group = handle(2);
+    let peer = handle(3);
+    let target = handle(4);
+    let mut engine =
+        Engine::new().with_style_cache_context(StyleCacheContext::new().with_local_mouse(true));
+    engine
+        .set_style_state_evidence(&[
+            (
+                StyleCacheNodeIdentity::new(2, 1),
+                StyleLocalVariantContext::new()
+                    .with_hover(true)
+                    .with_data_state("state", "open")
+                    .expect("group data state"),
+            ),
+            (StyleCacheNodeIdentity::new(3, 1), StyleLocalVariantContext::new().with_focus(true)),
+        ])
+        .expect("relationship state evidence");
+    engine
+        .apply_batch(&batch(
+            1,
+            vec![
+                Mutation::CreateRoot { handle: root },
+                Mutation::CreateView { handle: group, parent: root },
+                Mutation::CreateView { handle: peer, parent: group },
+                Mutation::CreateText { handle: target, parent: group, text: text("target") },
+                Mutation::SetStyleClasses {
+                    handle: target,
+                    source: text(
+                        r"group-hover:bg-red group-data-\[state\=open\]:bg-blue peer-focus:text-blue",
+                    ),
+                },
+                Mutation::Append { parent: root, child: group },
+                Mutation::Append { parent: group, child: peer },
+                Mutation::Append { parent: group, child: target },
+            ],
+        ))
+        .expect("relationship classes apply");
+    let node = engine.node(target).expect("relationship target");
+    assert!(node.styles().contains_key("background"));
+    assert!(node.styles().contains_key("foreground"));
+
+    engine
+        .set_style_state_evidence(&[
+            (
+                StyleCacheNodeIdentity::new(2, 1),
+                StyleLocalVariantContext::new()
+                    .with_hover(false)
+                    .with_data_state("state", "closed")
+                    .expect("group data state"),
+            ),
+            (StyleCacheNodeIdentity::new(3, 1), StyleLocalVariantContext::new().with_focus(false)),
+        ])
+        .expect("relationship false evidence");
+    engine.apply_batch(&batch(2, Vec::new())).expect("relationship false transition commits");
+    let node = engine.node(target).expect("relationship target after transition");
+    assert!(!node.styles().contains_key("background"));
+    assert!(!node.styles().contains_key("foreground"));
 }

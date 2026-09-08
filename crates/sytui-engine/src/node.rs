@@ -100,6 +100,7 @@ pub(crate) struct RetainedNode {
     pub(crate) styles: BTreeMap<String, PropertyValue>,
     pub(crate) custom_paint: Option<crate::CustomPaintNode>,
     pub(crate) class_styles: BTreeMap<String, PropertyValue>,
+    pub(crate) class_source: String,
     pub(crate) inline_styles: BTreeMap<String, PropertyValue>,
     pub(crate) dirty: DirtyState,
 }
@@ -116,6 +117,7 @@ impl RetainedNode {
             properties: BTreeMap::new(),
             styles: BTreeMap::new(),
             class_styles: BTreeMap::new(),
+            class_source: String::new(),
             inline_styles: BTreeMap::new(),
             custom_paint: None,
             dirty: DirtyState::default(),
