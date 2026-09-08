@@ -190,8 +190,9 @@ interface InputTarget {
  */
 function findInputTarget(root: UIElement): InputTarget | undefined {
   const matches: InputTarget[] = [];
-  const visited = new Set<UIElement>();
-  visitInputTargets(root, [], matches, visited, 0);
+  // Only the current path is a cycle; shared nodes at another position still render there.
+  const active = new Set<UIElement>();
+  visitInputTargets(root, [], matches, active, 0);
   return matches.length === 1 ? matches[0] : undefined;
 }
 
@@ -199,18 +200,22 @@ function visitInputTargets(
   element: UIElement,
   path: readonly number[],
   matches: InputTarget[],
-  visited: Set<UIElement>,
+  active: Set<UIElement>,
   depth: number,
 ): void {
-  if (depth > 256 || visited.has(element) || matches.length > 1) return;
-  visited.add(element);
-  if (element.kind === "input") {
-    matches.push({ element, path });
-    return;
-  }
-  for (const [index, child] of element.children.entries()) {
-    visitInputTargets(child, [...path, index], matches, visited, depth + 1);
-    if (matches.length > 1) return;
+  if (depth > 256 || active.has(element) || matches.length > 1) return;
+  active.add(element);
+  try {
+    if (element.kind === "input") {
+      matches.push({ element, path });
+      return;
+    }
+    for (const [index, child] of element.children.entries()) {
+      visitInputTargets(child, [...path, index], matches, active, depth + 1);
+      if (matches.length > 1) return;
+    }
+  } finally {
+    active.delete(element);
   }
 }
 
@@ -365,46 +370,50 @@ function materializeRoot(
   const explicitControllers = new Set<object>(
     explicitBindings.map((binding) => binding.controller),
   );
-  const visited = new Set<UIElement>();
-  return materializeElement(root, explicitControllers, automaticAttachments, visited, 0);
+  const active = new Set<UIElement>();
+  return materializeElement(root, explicitControllers, automaticAttachments, active, 0);
 }
 
 function materializeElement(
   element: UIElement,
   explicitControllers: ReadonlySet<object>,
   automaticAttachments: WeakMap<object, SytuiInputAttachment>,
-  visited: Set<UIElement>,
+  active: Set<UIElement>,
   depth: number,
 ): UIElement {
-  if (depth > 256 || visited.has(element)) return element;
-  visited.add(element);
-  let current = element;
-  if (
-    element.kind === "input" &&
-    attachmentRecordFor(element) === undefined &&
-    element.props.id === undefined
-  ) {
-    const metadata = inputControllerMetadataFor(element);
-    if (metadata !== undefined && !explicitControllers.has(metadata.controller)) {
-      const attachment = automaticAttachmentFor(metadata, automaticAttachments);
-      current = attachment.attach(element);
+  if (depth > 256 || active.has(element)) return element;
+  active.add(element);
+  try {
+    let current = element;
+    if (
+      element.kind === "input" &&
+      attachmentRecordFor(element) === undefined &&
+      element.props.id === undefined
+    ) {
+      const metadata = inputControllerMetadataFor(element);
+      if (metadata !== undefined && !explicitControllers.has(metadata.controller)) {
+        const attachment = automaticAttachmentFor(metadata, automaticAttachments);
+        current = attachment.attach(element);
+      }
     }
+    if (element.children.length === 0) return current;
+    let changed = false;
+    const children = element.children.map((child) => {
+      const next = materializeElement(
+        child,
+        explicitControllers,
+        automaticAttachments,
+        active,
+        depth + 1,
+      );
+      changed ||= next !== child;
+      return next;
+    });
+    if (!changed) return current;
+    return Object.freeze({ ...current, children: Object.freeze(children) });
+  } finally {
+    active.delete(element);
   }
-  if (element.children.length === 0) return current;
-  let changed = false;
-  const children = element.children.map((child) => {
-    const next = materializeElement(
-      child,
-      explicitControllers,
-      automaticAttachments,
-      visited,
-      depth + 1,
-    );
-    changed ||= next !== child;
-    return next;
-  });
-  if (!changed) return current;
-  return Object.freeze({ ...current, children: Object.freeze(children) });
 }
 
 function automaticAttachmentFor(
@@ -444,27 +453,31 @@ function isInputAttachmentController(value: object): value is SytuiInputAttachme
 
 function recordsForRoot(root: UIElement): Map<SytuiInputAttachment, DiscoveredAttachment> {
   const records = new Map<SytuiInputAttachment, DiscoveredAttachment>();
-  const visited = new Set<UIElement>();
-  collectRecords(root, records, visited, 0);
+  const active = new Set<UIElement>();
+  collectRecords(root, records, active, 0);
   return records;
 }
 
 function collectRecords(
   element: UIElement,
   records: Map<SytuiInputAttachment, DiscoveredAttachment>,
-  visited: Set<UIElement>,
+  active: Set<UIElement>,
   depth: number,
 ): void {
-  if (depth > 256 || visited.has(element)) return;
-  visited.add(element);
-  const record = attachmentRecordFor(element);
-  if (record !== undefined) {
-    if (records.has(record.attachment)) {
-      throw duplicateAttachmentError();
+  if (depth > 256 || active.has(element)) return;
+  active.add(element);
+  try {
+    const record = attachmentRecordFor(element);
+    if (record !== undefined) {
+      if (records.has(record.attachment)) {
+        throw duplicateAttachmentError();
+      }
+      records.set(record.attachment, { record, element });
     }
-    records.set(record.attachment, { record, element });
+    for (const child of element.children) collectRecords(child, records, active, depth + 1);
+  } finally {
+    active.delete(element);
   }
-  for (const child of element.children) collectRecords(child, records, visited, depth + 1);
 }
 
 function attachmentRecordFor(element: UIElement): AttachmentRecord | undefined {

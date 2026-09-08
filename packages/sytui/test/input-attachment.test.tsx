@@ -447,6 +447,53 @@ describe("facade input attachments", () => {
     manager.dispose();
   });
 
+  it("rejects one attached input rendered at multiple positions", () => {
+    const controller = new TextInputController();
+    const attached = createInputRef(controller).attach(inputElement());
+    const manager = createInputAttachmentManager([]);
+
+    expect(() => manager.discover(inputTree([attached, attached]))).toThrow(
+      "an input attachment can only be used once in one rendered tree",
+    );
+    manager.dispose();
+  });
+
+  it("rejects one retained input identity rendered at multiple positions", () => {
+    const controller = new TextInputController();
+    const input = Input({ controller, label: "name" });
+    const manager = createInputAttachmentManager([]);
+
+    expect(() => manager.discover(inputTree([input, input]))).toThrow(
+      "an input attachment can only be used once in one rendered tree",
+    );
+    manager.dispose();
+  });
+
+  it("keeps shared non-input structure traversable without treating it as a duplicate", () => {
+    const shared = inputTree([]);
+    const manager = createInputAttachmentManager([]);
+
+    expect(() => manager.discover(inputTree([shared, shared]))).not.toThrow();
+    expect(manager.bindings()).toEqual([]);
+    manager.dispose();
+  });
+
+  it("keeps cyclic non-input structure bounded", () => {
+    const children: UIElement[] = [];
+    const cycle = {
+      kind: "view" as const,
+      key: null,
+      props: Object.freeze({}),
+      children,
+    } satisfies UIElement;
+    children.push(cycle);
+    const manager = createInputAttachmentManager([]);
+
+    expect(() => manager.discover(cycle)).not.toThrow();
+    expect(manager.bindings()).toEqual([]);
+    manager.dispose();
+  });
+
   it("does not recover an attachment from a copied public scene ID", () => {
     const controller = new TextInputController();
     const attached = createInputRef(controller).attach(inputElement());
