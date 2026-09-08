@@ -152,6 +152,8 @@ impl TerminalGraphicsCapabilities {
 pub struct TerminalRouteCapabilities {
     /// Generation-scoped input, control, text, and color capability evidence.
     pub terminal: CapabilityLedger,
+    /// Typed color-depth evidence paired with the terminal ledger generation.
+    pub color_depth: TerminalColorDepth,
     /// Generation-scoped non-cell graphics capability evidence.
     pub graphics: TerminalGraphicsCapabilities,
 }
@@ -180,6 +182,7 @@ impl TerminalRouteCapabilities {
     pub fn unavailable_for(session_generation: u64) -> Self {
         Self {
             terminal: CapabilityLedger::new(session_generation),
+            color_depth: TerminalColorDepth::Monochrome,
             graphics: TerminalGraphicsCapabilities::unavailable_for(session_generation),
         }
     }
@@ -189,6 +192,7 @@ impl TerminalRouteCapabilities {
     pub fn from_terminal_for(session_generation: u64, terminal: TerminalCapabilities) -> Self {
         Self {
             terminal: terminal_ledger(session_generation, terminal),
+            color_depth: terminal.color_depth,
             graphics: TerminalGraphicsCapabilities::unavailable_for(session_generation),
         }
     }
@@ -196,8 +200,14 @@ impl TerminalRouteCapabilities {
     /// Intersect route capabilities conservatively.
     #[must_use]
     pub fn intersect(&self, other: &Self, session_generation: u64) -> Self {
+        let color_depth = self
+            .scoped_to(session_generation)
+            .terminal_capabilities()
+            .intersect(other.scoped_to(session_generation).terminal_capabilities())
+            .color_depth;
         Self {
             terminal: intersect_ledgers(&self.terminal, &other.terminal, session_generation),
+            color_depth,
             graphics: self.graphics.intersect(&other.graphics, session_generation),
         }
     }
@@ -255,7 +265,7 @@ impl TerminalRouteCapabilities {
     /// Return derived terminal capabilities for compatibility with platform APIs.
     #[must_use]
     pub fn terminal_capabilities(&self) -> TerminalCapabilities {
-        terminal_capabilities_from_ledger(&self.terminal)
+        terminal_capabilities_from_ledger(&self.terminal, self.color_depth)
     }
 
     fn scoped_to(&self, session_generation: u64) -> Self {
@@ -273,7 +283,12 @@ impl TerminalRouteCapabilities {
         } else {
             CapabilityEvidenceRecord::unknown(session_generation)
         };
-        Self { terminal, graphics: TerminalGraphicsCapabilities { images } }
+        let color_depth = if self.terminal.session_generation() == session_generation {
+            self.color_depth
+        } else {
+            TerminalColorDepth::Monochrome
+        };
+        Self { terminal, color_depth, graphics: TerminalGraphicsCapabilities { images } }
     }
 }
 
@@ -334,7 +349,10 @@ fn intersect_ledgers(
     ledger
 }
 
-fn terminal_capabilities_from_ledger(ledger: &CapabilityLedger) -> TerminalCapabilities {
+fn terminal_capabilities_from_ledger(
+    ledger: &CapabilityLedger,
+    color_depth: TerminalColorDepth,
+) -> TerminalCapabilities {
     let generation = ledger.session_generation();
     let supports = |capability: &str| {
         let record = ledger.get(capability);
@@ -345,11 +363,7 @@ fn terminal_capabilities_from_ledger(ledger: &CapabilityLedger) -> TerminalCapab
         raw_mode: supports("raw-mode"),
         alternate_screen: supports("alternate-screen"),
         color,
-        color_depth: if color {
-            TerminalColorDepth::Ansi16
-        } else {
-            TerminalColorDepth::Monochrome
-        },
+        color_depth: if color { color_depth } else { TerminalColorDepth::Monochrome },
         unicode: supports("unicode"),
         keyboard: supports("keyboard"),
         cursor: supports("cursor"),
@@ -929,8 +943,7 @@ mod tests {
         .expect("valid Mosh route");
         let capabilities = route.safe_intersection();
         let terminal = capabilities.terminal_capabilities();
-        let mut expected_terminal = TerminalCapabilities::supported();
-        expected_terminal.color_depth = TerminalColorDepth::Ansi16;
+        let expected_terminal = TerminalCapabilities::supported();
         assert_eq!(terminal, expected_terminal);
         assert!(!capabilities.supports(CAPABILITY_IMAGES));
         assert!(!capabilities.graphics.supports_kitty(generation));
@@ -1101,5 +1114,41 @@ mod tests {
         ])
         .effective_capabilities();
         assert_eq!(capabilities.terminal_capabilities().color_depth, TerminalColorDepth::Ansi16);
+    }
+
+    #[test]
+    fn single_hop_route_round_trips_typed_color_depth() {
+        for color_depth in [TerminalColorDepth::TrueColor, TerminalColorDepth::Ansi256] {
+            let mut terminal = TerminalCapabilities::supported();
+            terminal.color_depth = color_depth;
+            let route = stack(vec![TerminalRouteHop::terminal(
+                "x",
+                TerminalRouteCapabilities::from_terminal_for(1, terminal),
+            )]);
+
+            assert_eq!(route.effective_terminal_capabilities().color_depth, color_depth);
+        }
+    }
+
+    #[test]
+    fn route_intersection_uses_the_lowest_typed_color_depth() {
+        let mut true_color = TerminalCapabilities::supported();
+        true_color.color_depth = TerminalColorDepth::TrueColor;
+        let mut ansi256 = TerminalCapabilities::supported();
+        ansi256.color_depth = TerminalColorDepth::Ansi256;
+        let route = stack(vec![
+            TerminalRouteHop::local_pty(TerminalRouteCapabilities::from_terminal_for(
+                1, true_color,
+            )),
+            TerminalRouteHop::terminal(
+                "x",
+                TerminalRouteCapabilities::from_terminal_for(1, ansi256),
+            ),
+        ]);
+
+        assert_eq!(
+            route.effective_terminal_capabilities().color_depth,
+            TerminalColorDepth::Ansi256
+        );
     }
 }

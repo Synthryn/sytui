@@ -52,7 +52,7 @@ fn physical_mosh_fixture_binds_route_and_cell_transport() {
     assert_eq!(route.hops()[1].version.as_deref(), Some("1.4.0"));
     assert_eq!(
         route.effective_terminal_capabilities().color_depth,
-        sytui_terminal::TerminalColorDepth::Ansi16
+        sytui_terminal::TerminalColorDepth::TrueColor
     );
     assert!(!route.effective_graphics_capabilities().supports_kitty(generation));
     assert!(!route.effective_graphics_capabilities().supports_sixel(generation));
