@@ -49,13 +49,17 @@
   },
   "runtimeEvidence": {
     "node": {
-      "versions": ["22.x"],
+      "versions": [
+        "22.x"
+      ],
       "required": true,
       "workflow": ".github/workflows/ci.yml",
       "job": "check"
     },
     "bun": {
-      "versions": ["1.3.x"],
+      "versions": [
+        "1.3.x"
+      ],
       "required": true,
       "workflow": ".github/workflows/ci.yml",
       "job": "host-runtime"
