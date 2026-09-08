@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { DEFAULT_THEME, resolveTheme } from "../src/style.ts";
+import { compileStyle, DEFAULT_THEME, resolveTheme } from "../src/style.ts";
 import { styleDiagnosticFailureFromError } from "../src/style-diagnostics.ts";
 import { createMutableStyle } from "../src/style-utilities.ts";
 import {
@@ -59,7 +59,10 @@ describe("typography utility family", () => {
       "text-decoration-dotted",
       "text-wrap-balance",
       "leading-6",
+      "leading",
+      "tab",
       "tracking-wide",
+      "tracking",
       "line-through",
       "underline-offset-2",
       "list-disc",
@@ -96,5 +99,14 @@ describe("typography utility family", () => {
     expect(capture(() => validateTypographyUtility("tab-32769", theme))).toMatchObject({
       code: "SYTUI_BOUNDARY_LIMIT_EXCEEDED",
     });
+  });
+
+  it("rejects unsupported typography roots before evaluating variants", () => {
+    for (const utility of ["hover:leading", "focus:tab", "md:tracking"]) {
+      expect(compileStyle({ utilities: utility })).toMatchObject({
+        ok: false,
+        error: { code: "SYTUI_STYLE_UNSUPPORTED_PROPERTY" },
+      });
+    }
   });
 });

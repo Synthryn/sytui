@@ -46,6 +46,7 @@ const UNSUPPORTED_EXACT_UTILITIES = new Set([
   "glyph-profile",
   "hyphens",
   "indent",
+  "leading",
   "line-clamp",
   "line-through",
   "list",
@@ -58,9 +59,11 @@ const UNSUPPORTED_EXACT_UTILITIES = new Set([
   "slashed-zero",
   "stacked-fractions",
   "subpixel-antialiased",
+  "tab",
   "tabular-nums",
   "text-opacity",
   "text-shadow-initial",
+  "tracking",
   "unicode-width",
 ]);
 
