@@ -137,6 +137,36 @@ describe("bounded CSS syntax and value parser", () => {
     expect(parseCssValue("rgb(1, 2, 3)")).toMatchObject({ ok: true, value: { kind: "color" } });
   });
 
+  it("rejects malformed color operators and incomplete color functions", () => {
+    for (const input of [
+      "rgb(1 / 2 3 4)",
+      "rgb(1 2 / 3 4)",
+      "rgb(1 + 2 3)",
+      "hsl(120 50%)",
+      "lab(50% 20)",
+      "color(srgb 1 0)",
+      "color-mix(in srgb, red)",
+      "light-dark(red)",
+    ]) {
+      expect(parseCssValue(input), input).toMatchObject({
+        ok: false,
+        error: { code: "SYTUI_STYLE_INVALID_VALUE" },
+      });
+    }
+    for (const input of [
+      "rgb(1 2 3 / 50%)",
+      "rgb(1, 2, 3)",
+      "rgba(1, 2, 3, .5)",
+      "hsl(120 50% 40% / .8)",
+      "color(srgb 1 0 0)",
+      "color-mix(in srgb, red, blue)",
+      "contrast-color(red)",
+      "light-dark(red, blue)",
+    ]) {
+      expect(parseCssValue(input), input).toMatchObject({ ok: true, value: { kind: "color" } });
+    }
+  });
+
   it("rebases nested declaration values to original UTF-8 byte offsets", () => {
     const result = success(parseCssDeclarationsWithValues("é: var(--x, red, blue);"));
     const parsed = requireVariable(result[0]?.parsed);

@@ -708,22 +708,54 @@ function isValidColorFunction(
   args: readonly CssValue[],
 ): boolean {
   if (sequence.values.length === 0) return false;
-  if (name !== "rgb" && name !== "rgba") return true;
-  if (sequence.comma) {
-    const expected = name === "rgba" ? 4 : 3;
+  if (name === "rgb" || name === "rgba") {
+    if (sequence.comma) {
+      const expected = name === "rgba" ? 4 : 3;
+      return (
+        (args.length === expected || (name === "rgb" && args.length === 4)) &&
+        args.every(isColorChannel)
+      );
+    }
+    return isValidColorFunctionShape(sequence, args, 3, false, true);
+  }
+  if (name === "color") return isValidColorFunctionShape(sequence, args, 4, false);
+  if (name === "color-mix")
     return (
-      (args.length === expected || (name === "rgb" && args.length === 4)) &&
-      args.every(isColorChannel)
+      sequence.comma &&
+      args.length >= 4 &&
+      args[0]?.kind === "keyword" &&
+      args[0].value.toLowerCase() === "in"
+    );
+  if (name === "contrast-color")
+    return !sequence.comma && args.length === 1 && args[0]?.kind !== "list";
+  if (name === "light-dark") return sequence.comma && args.length === 2;
+  return isValidColorFunctionShape(sequence, args, 3, name === "hsl" || name === "hsla");
+}
+
+function isValidColorFunctionShape(
+  sequence: Sequence,
+  args: readonly CssValue[],
+  required: number,
+  allowComma: boolean,
+  requireChannels = false,
+): boolean {
+  if (sequence.comma) {
+    return (
+      allowComma &&
+      (args.length === required || args.length === required + 1) &&
+      (!requireChannels || args.every(isColorChannel))
     );
   }
   const value = args[0];
   if (value?.kind !== "list") return false;
-  const slash = value.values.filter((item) => item.kind === "operator" && item.value === "/");
-  const channels = value.values.filter((item) => item.kind !== "operator");
+  const values = value.values;
+  if (values.length === required) return !requireChannels || values.every(isColorChannel);
   return (
-    (channels.length === 3 || channels.length === 4) &&
-    slash.length === (channels.length === 4 ? 1 : 0) &&
-    channels.every(isColorChannel)
+    values.length === required + 2 &&
+    values[required]?.kind === "operator" &&
+    values[required].value === "/" &&
+    (!requireChannels ||
+      (values.slice(0, required).every(isColorChannel) && isColorChannel(values[required + 1])))
   );
 }
 
