@@ -3477,6 +3477,13 @@ mod tests {
     }
 
     fn reference_graphics_plan(session_generation: u64) -> sytui_engine::GraphicsFramePlan {
+        reference_graphics_plan_with_z(session_generation, [1, 2])
+    }
+
+    fn reference_graphics_plan_with_z(
+        session_generation: u64,
+        z_indices: [i32; 2],
+    ) -> sytui_engine::GraphicsFramePlan {
         let layout = sytui_engine::LayoutResult {
             viewport: sytui_engine::LayoutViewport { columns: 10, rows: 5 },
             placements: Vec::new(),
@@ -3552,7 +3559,7 @@ mod tests {
             )
             .with_visible_destination(Some(sytui_engine::PaintRect::new(3, 2, 6, 5)))
             .with_crop(sytui_engine::GraphicsFrameCrop::new(2, 1, 12, 6))
-            .with_z_index(1)
+            .with_z_index(z_indices[0])
             .with_source_order(0),
         )
         .expect("first placement");
@@ -3564,7 +3571,7 @@ mod tests {
             )
             .with_visible_destination(Some(sytui_engine::PaintRect::new(19, 18, 6, 5)))
             .with_crop(sytui_engine::GraphicsFrameCrop::new(2, 1, 12, 6))
-            .with_z_index(2)
+            .with_z_index(z_indices[1])
             .with_source_order(1),
         )
         .expect("second placement");
@@ -3684,6 +3691,36 @@ mod tests {
             .write_committed_graphics_frame(b"forced-cells", None, 8, &AtomicBool::new(false))
             .expect("forced-cell frame");
         assert_eq!(terminal.take_output(usize::MAX).expect("forced-cell output"), b"forced-cells");
+    }
+
+    #[test]
+    fn committed_below_text_threshold_z_values_emit_safe_ordered_bytes() {
+        let mut terminal =
+            NativeTerminal::new_injected(10, 5, 4 * 1024 * 1024).expect("injected terminal");
+        terminal
+            .install_trusted_graphics_for_test(7, "kitty", 10, 5, 8, 16, 80, 80)
+            .expect("trusted test evidence");
+        allow_static_composition(&mut terminal, 7);
+        let initial = reference_graphics_plan_with_z(
+            7,
+            [i32::MIN, sytui_terminal::KITTY_Z_INDEX_CELL_BACKGROUND_THRESHOLD],
+        );
+        terminal
+            .write_committed_graphics_frame(b"cells", Some(&initial), 8, &AtomicBool::new(false))
+            .expect("initial graphics frame");
+        let output = terminal.take_output(usize::MAX).expect("initial output");
+        let transfer = expected_transfer();
+        assert!(output.ends_with(b"cells"));
+        assert_eq!(
+            apc_frames(&output[..output.len() - 5]),
+            vec![
+                transfer.as_slice(),
+                b"\x1b[1;1H\x1b_Ga=p,i=1,p=1,x=4,y=2,w=7,h=4,X=3,Y=2,c=2,r=1,C=1,z=-2\x1b\\"
+                    .as_slice(),
+                b"\x1b[2;3H\x1b_Ga=p,i=1,p=2,x=4,y=2,w=7,h=4,X=3,Y=2,c=2,r=1,C=1,z=-1\x1b\\"
+                    .as_slice(),
+            ]
+        );
     }
 
     #[test]

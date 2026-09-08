@@ -1394,7 +1394,8 @@ pub fn lower_kitty_stacking(
 /// proven. An image-only frame has no native stacking entries to analyze, so
 /// its below-text images can instead use bounded negative z slots. Slots are
 /// assigned in authored-key order, retaining image order while ensuring every
-/// `BelowText` image with a default/non-negative z is emitted below text.
+/// `BelowText` image is emitted below text and above Kitty's cell-background
+/// threshold.
 pub(crate) fn lower_kitty_image_only_stacking(
     entries: impl IntoIterator<Item = KittyStackingEntry>,
 ) -> Result<KittyStackingPlan, KittyStackingError> {
@@ -1484,14 +1485,6 @@ fn build_stacking_plan(
 }
 
 fn remap_image_only_below_text_z(ordered: &mut [KittyStackingEntry]) {
-    let needs_remap = ordered.iter().any(|entry| {
-        entry.kind.is_image()
-            && entry.text_layer == PlacementTextLayer::BelowText
-            && entry.z_index >= 0
-    });
-    if !needs_remap {
-        return;
-    }
     let below_text_count = ordered
         .iter()
         .filter(|entry| entry.kind.is_image() && entry.text_layer == PlacementTextLayer::BelowText)
@@ -1901,6 +1894,25 @@ mod tests {
             ]
         );
         assert!(plan.is_representable());
+        Ok(())
+    }
+
+    #[test]
+    fn image_only_below_text_remap_normalizes_cell_threshold_and_minimum_z()
+    -> Result<(), KittyStackingError> {
+        let plan = lower_kitty_image_only_stacking([
+            entry(1, i32::MIN, 0),
+            entry(2, KITTY_Z_INDEX_CELL_BACKGROUND_THRESHOLD, 1),
+        ])?;
+        let images = plan.images().collect::<Vec<_>>();
+        assert_eq!(images.len(), 2);
+        assert_eq!(images[0].effective_z_index(), -2);
+        assert_eq!(images[1].effective_z_index(), -1);
+        assert!(images.iter().all(|image| {
+            image.effective_z_index() < 0
+                && image.effective_z_index() > KITTY_Z_INDEX_CELL_BACKGROUND_THRESHOLD
+        }));
+        assert_ne!(images[0].effective_z_index(), images[1].effective_z_index());
         Ok(())
     }
 
