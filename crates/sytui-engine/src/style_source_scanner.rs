@@ -2935,8 +2935,8 @@ mod tests {
     use std::{fs, path::PathBuf};
 
     use super::{
-        DEFAULT_MAX_CANDIDATES, SourceCandidateKind, SourceDiagnosticKind, SourceScanner,
-        SourceScannerOptions,
+        DEFAULT_MAX_CANDIDATES, SourceCandidate, SourceCandidateKind, SourceDiagnosticKind,
+        SourceScanner, SourceScannerOptions,
     };
 
     fn fixture_root(name: &str) -> PathBuf {
@@ -3119,8 +3119,7 @@ mod tests {
         let options =
             SourceScannerOptions::default().with_safelist(["bg-red-{50,{100..900..100},950}"]);
         let result = SourceScanner::new(options).scan(&root).expect("scan");
-        let values =
-            result.candidates().iter().map(|candidate| candidate.source()).collect::<Vec<_>>();
+        let values = result.candidates().iter().map(SourceCandidate::source).collect::<Vec<_>>();
         assert_eq!(values.len(), 11);
         assert_eq!(values.first(), Some(&"bg-red-50"));
         assert_eq!(values.last(), Some(&"bg-red-950"));

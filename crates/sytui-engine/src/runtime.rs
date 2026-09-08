@@ -1306,7 +1306,7 @@ mod tests {
             )
             .expect("second external transaction");
         assert_eq!(
-            runtime.last_transaction(session).expect("last transaction").map(|id| id.get()),
+            runtime.last_transaction(session).expect("last transaction").map(TransactionId::get),
             Some(4)
         );
 
