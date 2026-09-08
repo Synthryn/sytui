@@ -68,6 +68,9 @@ interface ExtractedStyles {
 const fixtureManifest: TailwindManifest = manifest;
 const fixtureRoot = new URL("../fixtures/tailwind-migration/", import.meta.url);
 const repositoryRoot = fileURLToPath(new URL("../../../", import.meta.url));
+const RUST_SCANNER_COMMAND_TIMEOUT_MS = 120_000;
+const RUST_SCANNER_TEST_TIMEOUT_MS = RUST_SCANNER_COMMAND_TIMEOUT_MS + 5_000;
+const EXPECTED_SCANNER_CANDIDATES = 306;
 
 const EXPECTED_SOURCE_DIGESTS: Readonly<Record<string, string>> = Object.freeze({
   "original/arbitrary-values-and-inline-styles.tsx":
@@ -127,48 +130,59 @@ describe("Tailwind migration fixture corpus", () => {
     expect(seenFiles.size).toBe(12);
   });
 
-  it("runs the actual Rust source scanner and style tokenizer boundary", () => {
-    const scan = runRustFixtureScan();
-    expect(scan.format).toBe("sytui.style-scan");
-    expect(scan.version).toBe(1);
-    expect(scan.diagnostics).toBe(0);
-    expect(scan.candidates).toBeGreaterThan(0);
-    expect(scan.files.map((file) => file.path)).toEqual(expectedScannerFiles());
-    expect(scan.files.map((file) => file.bytes)).toEqual(expectedScannerBytes());
-  });
+  it(
+    "runs the actual Rust source scanner and style tokenizer boundary",
+    { timeout: RUST_SCANNER_TEST_TIMEOUT_MS },
+    () => {
+      const scan = runRustFixtureScan();
+      expect(scan.format).toBe("sytui.style-scan");
+      expect(scan.version).toBe(1);
+      expect(scan.diagnostics).toBe(0);
+      expect(scan.candidates).toBe(EXPECTED_SCANNER_CANDIDATES);
+      expect(scan.candidateRecords).toHaveLength(EXPECTED_SCANNER_CANDIDATES);
+      expect(scan.files.map((file) => file.path)).toEqual(expectedScannerFiles());
+      expect(scan.files.map((file) => file.bytes)).toEqual(expectedScannerBytes());
+    },
+  );
 
-  it("feeds scanner class candidates through the public cell and rich compiler profiles", () => {
-    const scan = runRustFixtureScan();
-    const expectedClassValues = fixtureManifest.fixtures.flatMap(
-      (fixture) => fixture.classNameValues,
-    );
-    const classCandidates = scan.candidateRecords.filter(
-      (candidate) => candidate.kind === "string",
-    );
-    const scannedClassValues = new Set(classCandidates.map((candidate) => candidate.source));
-    expect(expectedClassValues.every((value) => scannedClassValues.has(value))).toBe(true);
+  it(
+    "feeds scanner class candidates through the public cell and rich compiler profiles",
+    { timeout: RUST_SCANNER_TEST_TIMEOUT_MS },
+    () => {
+      const scan = runRustFixtureScan();
+      const expectedClassValues = fixtureManifest.fixtures.flatMap(
+        (fixture) => fixture.classNameValues,
+      );
+      const classCandidates = scan.candidateRecords.filter(
+        (candidate) => candidate.kind === "string",
+      );
+      const scannedClassValues = new Set(classCandidates.map((candidate) => candidate.source));
+      expect(scan.candidates).toBe(EXPECTED_SCANNER_CANDIDATES);
+      expect(scan.candidateRecords).toHaveLength(EXPECTED_SCANNER_CANDIDATES);
+      expect(expectedClassValues.every((value) => scannedClassValues.has(value))).toBe(true);
 
-    const cellResults = classCandidates.map((candidate) =>
-      compileStyle({
-        utilities: candidate.source,
-        capabilities: { colorDepth: "ansi256", mouse: false, reducedMotion: false },
-        environment: { colorDepth: "ansi256", colorScheme: "dark", viewportWidth: 1280 },
-      }),
-    );
-    const richResults = classCandidates.map((candidate) =>
-      compileStyle({
-        utilities: candidate.source,
-        capabilities: { colorDepth: "truecolor", mouse: true, reducedMotion: false },
-        environment: { colorDepth: "truecolor", colorScheme: "dark", viewportWidth: 1280 },
-      }),
-    );
-    expect(cellResults.length).toBeGreaterThan(0);
-    expect(richResults.length).toBe(cellResults.length);
-    expect(cellResults.some((result) => result.ok)).toBe(true);
-    expect(cellResults.some((result) => !result.ok)).toBe(true);
-    expect(richResults.some((result) => result.ok)).toBe(true);
-    expect(richResults.some((result) => !result.ok)).toBe(true);
-  });
+      const cellResults = classCandidates.map((candidate) =>
+        compileStyle({
+          utilities: candidate.source,
+          capabilities: { colorDepth: "ansi256", mouse: false, reducedMotion: false },
+          environment: { colorDepth: "ansi256", colorScheme: "dark", viewportWidth: 1280 },
+        }),
+      );
+      const richResults = classCandidates.map((candidate) =>
+        compileStyle({
+          utilities: candidate.source,
+          capabilities: { colorDepth: "truecolor", mouse: true, reducedMotion: false },
+          environment: { colorDepth: "truecolor", colorScheme: "dark", viewportWidth: 1280 },
+        }),
+      );
+      expect(cellResults.length).toBeGreaterThan(0);
+      expect(richResults.length).toBe(cellResults.length);
+      expect(cellResults.some((result) => result.ok)).toBe(true);
+      expect(cellResults.some((result) => !result.ok)).toBe(true);
+      expect(richResults.some((result) => result.ok)).toBe(true);
+      expect(richResults.some((result) => !result.ok)).toBe(true);
+    },
+  );
 
   it("keeps browser source tags separate from SyTUI component tags", () => {
     for (const fixture of fixtureManifest.fixtures) {
@@ -234,7 +248,12 @@ function runRustFixtureScan(): ScanManifest {
         "--scan-manifest",
         scanManifest,
       ],
-      { cwd: repositoryRoot, encoding: "utf8", stdio: "pipe", timeout: 120_000 },
+      {
+        cwd: repositoryRoot,
+        encoding: "utf8",
+        stdio: "pipe",
+        timeout: RUST_SCANNER_COMMAND_TIMEOUT_MS,
+      },
     );
     if (readFileSync(bundle).byteLength === 0) throw new Error("Rust style bundle is empty");
     const parsed: unknown = JSON.parse(readFileSync(scanManifest, "utf8")) as unknown;

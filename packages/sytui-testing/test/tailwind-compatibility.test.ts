@@ -13,18 +13,25 @@ describe("Tailwind compatibility corpus", () => {
 
     expect(corpus.counts).toEqual({
       entries: 1_567,
-      namespaces: 607,
+      namespaces: 597,
       variants: 137,
       propertyMappings: 427,
       legacyAliases: 25,
     });
     expect(corpus.entries).toHaveLength(1_567);
-    expect(corpus.namespaces).toHaveLength(607);
+    expect(corpus.namespaces).toHaveLength(597);
     expect(corpus.variants).toHaveLength(137);
+    expect(corpus.aliasProbes).toHaveLength(25);
     expect(corpus.propertyMappings).toHaveLength(427);
     expect(corpus.legacyAliases).toHaveLength(25);
+    expect(corpus.mappingRevision).toBe("0.6");
 
-    const executable = [...corpus.entries, ...corpus.namespaces, ...corpus.variants];
+    const executable = [
+      ...corpus.entries,
+      ...corpus.namespaces,
+      ...corpus.variants,
+      ...corpus.aliasProbes,
+    ];
     expect(new Set(executable.map((probe) => probe.id)).size).toBe(executable.length);
     expect(
       executable
@@ -49,24 +56,54 @@ describe("Tailwind compatibility corpus", () => {
     const executableCount =
       report.corpus.entries.length +
       report.corpus.namespaces.length +
-      report.corpus.variants.length;
+      report.corpus.variants.length +
+      report.corpus.aliasProbes.length;
     expect(report.observations).toHaveLength(executableCount * 2);
     expect(report.passed + report.failed).toBe(report.observations.length);
-    expect(report.mismatches).toHaveLength(report.failed);
+    expect(report.failed).toBe(report.productFailed + report.invalid);
+    expect(report.failures).toHaveLength(report.failed);
+    expect(report.failures.every((observation) => observation.failureKind !== null)).toBe(true);
+    expect(report.mismatches).toHaveLength(report.productFailed);
+    expect(report.invalidMaterializations).toHaveLength(report.invalid);
+    expect(
+      report.mismatches.every((observation) => observation.failureKind === "product-mismatch"),
+    ).toBe(true);
+    expect(
+      report.invalidMaterializations.every(
+        (observation) => observation.failureKind === "inventory-materialization",
+      ),
+    ).toBe(true);
     expect(report.mismatchGroups.reduce((total, group) => total + group.count, 0)).toBe(
-      report.failed,
+      report.productFailed,
     );
     expect(report.mismatchGroups.map((group) => group.key)).toEqual(
       report.mismatchGroups
         .map((group) => group.key)
         .toSorted((left, right) => left.localeCompare(right)),
     );
+    expect(
+      report.invalidMaterializationGroups.reduce((total, group) => total + group.count, 0),
+    ).toBe(report.invalid);
+    expect(report.invalidMaterializationGroups.map((group) => group.key)).toEqual(
+      report.invalidMaterializationGroups
+        .map((group) => group.key)
+        .toSorted((left, right) => left.localeCompare(right)),
+    );
     expect(isTopRootCauseOrder(report.topRootCauses)).toBe(true);
+    expect(isTopRootCauseOrder(report.topInvalidMaterializationCauses)).toBe(true);
+    const repeated = runTailwindCompatibilityCorpus(createCorpus());
+    expect(JSON.stringify(repeated.mismatchGroups)).toBe(JSON.stringify(report.mismatchGroups));
+    expect(JSON.stringify(repeated.invalidMaterializationGroups)).toBe(
+      JSON.stringify(report.invalidMaterializationGroups),
+    );
 
     const probes = new Map(
-      [...report.corpus.entries, ...report.corpus.namespaces, ...report.corpus.variants].map(
-        (probe) => [probe.id, probe],
-      ),
+      [
+        ...report.corpus.entries,
+        ...report.corpus.namespaces,
+        ...report.corpus.variants,
+        ...report.corpus.aliasProbes,
+      ].map((probe) => [probe.id, probe]),
     );
     expect(report.observations.every((observation) => probes.has(observation.id))).toBe(true);
     const diagnostics = report.observations.filter(
@@ -141,9 +178,12 @@ function createCorpus(): TailwindCompatibilityCorpus {
 }
 
 function findProbe(corpus: TailwindCompatibilityCorpus, token: string) {
-  const probe = [...corpus.entries, ...corpus.namespaces, ...corpus.variants].find(
-    (candidate) => candidate.token === token,
-  );
+  const probe = [
+    ...corpus.entries,
+    ...corpus.namespaces,
+    ...corpus.variants,
+    ...corpus.aliasProbes,
+  ].find((candidate) => candidate.token === token);
   if (probe === undefined) throw new Error(`missing Tailwind compatibility probe: ${token}`);
   return probe;
 }

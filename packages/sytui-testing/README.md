@@ -105,10 +105,12 @@ measurements are diagnostic; they are not release claims.
 
 `createTailwindCompatibilityCorpus` materializes a checked-in Tailwind mapping
 without sending labels or pattern placeholders to `compileStyle`.
-`runTailwindCompatibilityCorpus` executes each concrete probe under `cell` and
-`rich` profiles and records exact-cell, explicit cell-fallback, semantic, and
-unsupported diagnostic evidence. The rich profile checks typed intent and its
-cell fallback only; it is not physical pixel evidence.
+`runTailwindCompatibilityCorpus` executes every token, namespace, variant, and
+legacy alias under `cell` and `rich` profiles and records exact-cell, explicit
+cell-fallback, semantic, and unsupported diagnostic evidence. Invalid synthetic
+inventory materializations are reported separately from product mismatches.
+The rich profile checks typed intent and its cell fallback only; it is not
+physical pixel evidence.
 
 The `test:fast` command runs a correctness smoke suite for quick feedback. The
 full `test` command runs both the smoke and larger stress lanes:
