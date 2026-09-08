@@ -401,6 +401,7 @@ function createSytuiAppInternal<State>(
   runOwnedJobControl: boolean,
   processBoundaryExplicit?: boolean,
 ): SytuiApp<State> {
+  let assembled: NodeTerminalApp<State, PublicTypes.UIElement> | null = null;
   try {
     const configuredKeymap = resolveConfiguredKeymap(options.keymap, options.keymapOptions);
     const {
@@ -430,10 +431,9 @@ function createSytuiAppInternal<State>(
     );
     const styledMouseEnvironment = applyMouseCaptureStyle(requestedStyleEnvironment, advanced);
     const canonicalRenderOptions = resolveCanonicalRenderOptions(renderParts.options, theme);
-    let resolvedStyleEnvironment: Readonly<PublicTypes.StyleEnvironment> | undefined;
     const canonicalRenderRoot = createSytuiRenderRootWithProvider(
       canonicalRenderOptions,
-      () => resolvedStyleEnvironment,
+      () => assembled?.app.styleEnvironment,
     );
     const trackedRoot = trackNativeRoot(
       createApplicationRenderRoot(
@@ -473,7 +473,7 @@ function createSytuiAppInternal<State>(
     currentInteraction = publicInteraction;
     let suspendForJobControl: (() => void) | null = null,
       resumeFromJobControl: (() => void) | null = null;
-    const assembled = assembleConfiguredPublicNodeApp({
+    assembled = assembleConfiguredPublicNodeApp({
       advanced,
       dimensions,
       interaction: publicInteraction,
@@ -489,7 +489,6 @@ function createSytuiAppInternal<State>(
       styleEnvironment: styledMouseEnvironment,
     });
     [suspendForJobControl, resumeFromJobControl] = bindJobControlCallbacks(assembled.app);
-    resolvedStyleEnvironment = assembled.app.styleEnvironment;
     const publicApp = bindAssembledPublicApp<State>(
       assembled,
       interactionSurface,
@@ -498,21 +497,22 @@ function createSytuiAppInternal<State>(
       interactionOptions,
       interactionLifecycle,
     );
-    const { app: nativeApp, resize } = attachPublicNativeApp({
+    const { app: attachedApp, resize } = attachPublicNativeApp({
       assembled,
       consumeInterrupts: advanced?.interrupts?.enabled !== false,
       dimensions,
       interaction: publicApp,
       nativeSession: advanced?.nativeSession,
-      styleEnvironment: resolvedStyleEnvironment,
+      styleEnvironment: assembled.app.styleEnvironment,
       source,
       suppressNativeResize,
       theme: canonicalRenderOptions.theme,
       trackedRoot,
     });
     nativeResize = resize;
-    return (lifecycle.attach(() => nativeApp.close()), adaptPublicApp(nativeApp));
+    return (lifecycle.attach(() => attachedApp.close()), adaptPublicApp(attachedApp));
   } catch (cause: unknown) {
+    if (assembled !== null) void assembled.app.close().catch(() => undefined);
     throw adaptPublicFailure(cause);
   }
 }

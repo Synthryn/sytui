@@ -74,6 +74,25 @@ function requireCustomSurface(result: ReturnType<typeof createCustomSurface>) {
   return result.value;
 }
 
+function trackedSource(events: string[]): AppSource<Readonly<{ readonly label: string }>> {
+  const configuredSource = createSource();
+  return {
+    ...configuredSource,
+    subscribe: (listener) => {
+      events.push("subscribe");
+      const unsubscribe = configuredSource.subscribe(listener);
+      return (): void => {
+        events.push("unsubscribe");
+        unsubscribe();
+      };
+    },
+    dispose: (): void => {
+      events.push("dispose");
+      configuredSource.dispose?.();
+    },
+  };
+}
+
 describe("sytui public facade", () => {
   it("accepts ordinary void command observers without exposing host callback contracts", () => {
     const calls: SytuiCommandInvocation[] = [];
@@ -219,6 +238,43 @@ describe("sytui public facade", () => {
     await app.start();
     await app.close();
 
+    expect(factory).toHaveBeenCalledOnce();
+    expect(session.disposeCalls()).toBe(1);
+  });
+
+  it("cleans up the assembled source when direct native admission is rejected", async () => {
+    const events: string[] = [];
+    const source = trackedSource(events);
+    const base = appOptions(new TestInput(), new TestOutput());
+    const invalidOptions = {
+      ...base,
+      source,
+      advanced: { ...base.advanced, nativeSession: {} },
+    };
+
+    // @ts-expect-error invalid native session is the admission failure under test.
+    expect(() => createApp(invalidOptions)).toThrow("native session injection was rejected");
+
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    expect(events).toEqual(["subscribe", "unsubscribe", "dispose"]);
+  });
+
+  it("cleans up the assembled source when a factory session is rejected", async () => {
+    const events: string[] = [];
+    const source = trackedSource(events);
+    const session = new FramedFakeNativeSession();
+    registerLoadedNativeSession(session);
+    Object.defineProperty(session, "peekOutputWithProvenance", { value: undefined });
+    const factory = vi.fn<() => FramedFakeNativeSession>(() => session);
+    const base = appOptions(new TestInput(), new TestOutput());
+    const app = createApp({
+      ...base,
+      source,
+      advanced: { ...base.advanced, nativeSession: factory },
+    });
+
+    await expect(app.start()).rejects.toThrow("native session injection was rejected");
+    expect(events).toEqual(["subscribe", "unsubscribe", "dispose"]);
     expect(factory).toHaveBeenCalledOnce();
     expect(session.disposeCalls()).toBe(1);
   });

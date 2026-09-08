@@ -52,35 +52,35 @@ export function attachNativeFacade<State>(
       return bridge.lastError ?? app.lastError;
     },
     start: async () => {
-      let appStarted = false;
       try {
         bridge.prepare();
         const snapshot = await app.start();
-        appStarted = true;
         await bridge.start();
         return snapshot;
       } catch (cause: unknown) {
-        return observeNativeFailure(closeAfterFailure(app, bridge, cause, undefined, appStarted));
+        return observeNativeFailure(closeAfterFailure(app, bridge, cause));
       }
     },
     step: async () => {
-      let appStarted = false;
       try {
         bridge.prepare();
         await app.start();
-        appStarted = true;
         await bridge.start();
         const receipt = await app.step();
         await bridge.flush();
         return receipt;
       } catch (cause: unknown) {
-        return observeNativeFailure(closeAfterFailure(app, bridge, cause, undefined, appStarted));
+        return observeNativeFailure(closeAfterFailure(app, bridge, cause));
       }
     },
     run: async () => {
       beginRun();
       try {
-        bridge.prepare();
+        try {
+          bridge.prepare();
+        } catch (cause: unknown) {
+          return observeNativeFailure(closeAfterFailure(app, bridge, cause));
+        }
         return await observeNativeFailure(runNativeFacade(app, bridge, completeRunStart));
       } finally {
         activeRuns -= 1;
@@ -93,15 +93,13 @@ export function attachNativeFacade<State>(
     close: async () =>
       closeWithBridge(app, bridge, "close", activeRuns > 0, runStartBarrier, reportedNativeFailure),
     invalidate: async () => {
-      let appStarted = false;
       try {
         bridge.prepare();
         const receipt = await app.invalidate();
-        appStarted = true;
         await bridge.flush();
         return receipt;
       } catch (cause: unknown) {
-        return observeNativeFailure(closeAfterFailure(app, bridge, cause, undefined, appStarted));
+        return observeNativeFailure(closeAfterFailure(app, bridge, cause));
       }
     },
     whenIdle: async () => {
@@ -109,7 +107,7 @@ export function attachNativeFacade<State>(
         await app.whenIdle();
         await bridge.whenIdle();
       } catch (cause: unknown) {
-        return observeNativeFailure(closeAfterFailure(app, bridge, cause, undefined, true));
+        return observeNativeFailure(closeAfterFailure(app, bridge, cause));
       }
     },
     dispose: async () =>
@@ -158,12 +156,10 @@ async function runNativeFacade<State>(
 ): Promise<Awaited<ReturnType<SytuiApp<State>["run"]>>> {
   let receipt: Awaited<ReturnType<SytuiApp<State>["run"]>> | null = null;
   let failure: unknown = null;
-  let appStarted = false;
   let closingNativeFailure = false;
   let runStarted = false;
   try {
     await app.start();
-    appStarted = true;
     await bridge.start();
     const appRun = app.run();
     // Let the delegated run consume its active start before a close waiting on
@@ -199,7 +195,7 @@ async function runNativeFacade<State>(
     disposeFailure = cause;
   }
   if (failure !== null) {
-    return closeAfterFailure(app, bridge, failure, disposeFailure, appStarted);
+    return closeAfterFailure(app, bridge, failure, disposeFailure);
   }
   if (receipt === null) throw new Error("native facade run completed without a receipt");
   return reconcileNativeRunReceipt(receipt, bridge, disposeFailure);
@@ -362,7 +358,6 @@ async function closeAfterFailure<State>(
   bridge: NativeFacadeBridge<State>,
   primary: unknown,
   priorCleanupFailure?: unknown,
-  cleanupApp = false,
 ): Promise<never> {
   const failures: unknown[] = [primary];
   if (priorCleanupFailure !== undefined && priorCleanupFailure !== null) {
@@ -382,12 +377,10 @@ async function closeAfterFailure<State>(
     }
   }
   let appOperation: Promise<Awaited<ReturnType<SytuiApp<State>["dispose"]>>> | undefined;
-  if (cleanupApp) {
-    try {
-      if (app.snapshot.state !== "closed") appOperation = app.dispose();
-    } catch (cause: unknown) {
-      failures.push(cause);
-    }
+  try {
+    if (app.snapshot.state !== "closed") appOperation = app.dispose();
+  } catch (cause: unknown) {
+    failures.push(cause);
   }
   if (appOperation !== undefined) {
     try {
