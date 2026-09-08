@@ -7,6 +7,10 @@ import {
   validateUtilityToken,
 } from "./style-validation.ts";
 import { boundedUtilityNumber } from "./style-utility-values.ts";
+import {
+  parseTailwindColorUtilityValue,
+  tailwindColorToTerminalLiteral,
+} from "./tailwind-colors.ts";
 
 /** Both authoring and resolved themes expose these color maps. */
 export interface BorderUtilityTheme {
@@ -92,19 +96,24 @@ export function validateBorderUtility(utility: string, theme: BorderUtilityTheme
     unsupportedProperty(classification.property, classification.received);
   }
   if (typeof classification.value === "number") return true;
-  validateColor(theme, classification.value, classification.property);
+  validateColor(theme, classification.value, classification.property, utility);
   return true;
 }
 
 /** Apply only values represented by the current public IR. */
-export function applyBorderUtility(target: BorderUtilityHost, utility: string): boolean {
+export function applyBorderUtility(
+  target: BorderUtilityHost,
+  utility: string,
+  theme?: BorderUtilityTheme,
+): boolean {
   const classification = classifyBorderUtility(utility);
   if (classification.kind === "unknown") return false;
   if (classification.kind === "unsupported") {
     unsupportedProperty(classification.property, classification.received);
   }
-  if (typeof classification.value === "string") target.paint.border = classification.value;
-  else target.paint.radius = classification.value;
+  if (typeof classification.value === "string") {
+    target.paint.border = resolveColor(theme, classification.value, utility);
+  } else target.paint.radius = classification.value;
   return true;
 }
 
@@ -114,6 +123,7 @@ function classifyBorder(value: string, utility: string): BorderUtilityClassifica
     return { kind: "unknown" };
   }
   if (isBorderStyle(value)) return unsupported("border-style", utility);
+  if (value.startsWith("opacity-")) return unsupported("border-opacity", utility);
   const side = /^([xysertbl])(?:-(.*))?$/u.exec(value);
   if (side !== null) {
     const suffix = side[2] ?? "";
@@ -125,6 +135,12 @@ function classifyBorder(value: string, utility: string): BorderUtilityClassifica
     return unsupported("border-width", utility);
   }
   if (isBoundedNumber(value, "border width")) return unsupported("border-width", utility);
+  const widthPair = /^(\d+)-(\d+)$/u.exec(value);
+  if (widthPair !== null) {
+    boundedUtilityNumber(widthPair[1], "border width");
+    boundedUtilityNumber(widthPair[2], "border width");
+    return unsupported("border-width", utility);
+  }
   return { kind: "supported", property: "border-color", value: colorValue(value) };
 }
 
@@ -189,9 +205,57 @@ function colorValue(value: string): string {
   return value.startsWith("[") && value.endsWith("]") ? value.slice(1, -1) : value;
 }
 
-function validateColor(theme: BorderUtilityTheme, value: string, property: string): void {
+function validateColor(
+  theme: BorderUtilityTheme,
+  value: string,
+  property: string,
+  utility: string,
+): void {
   const color = colorValue(value);
+  if (ownsSemanticColor(theme, color)) {
+    validateSemanticColor(theme, color, property, utility);
+    return;
+  }
+  const parsed = parseTailwindColor(color);
+  const literal = parsed === null ? null : tailwindColorToTerminalLiteral(parsed);
+  if (literal !== null) return;
+  if (parsed !== null) {
+    unsupportedProperty(property, utility);
+  }
   if (isSupportedTerminalColor(color)) return;
+  invalid(`a declared theme ${property} token`, color);
+}
+
+function resolveColor(
+  theme: BorderUtilityTheme | undefined,
+  value: string,
+  utility: string,
+): string {
+  const color = colorValue(value);
+  if (theme !== undefined && ownsSemanticColor(theme, color)) return color;
+  const parsed = parseTailwindColor(value);
+  const literal = parsed === null ? null : tailwindColorToTerminalLiteral(parsed);
+  if (literal !== null) return literal;
+  if (parsed !== null) unsupportedProperty("border-color", utility);
+  return color;
+}
+
+function parseTailwindColor(value: string) {
+  const parsed = parseTailwindColorUtilityValue(value);
+  if (parsed !== null || value.startsWith("[") || value.endsWith("]")) return parsed;
+  return parseTailwindColorUtilityValue(`[${value}]`);
+}
+
+function ownsSemanticColor(theme: BorderUtilityTheme, color: string): boolean {
+  return Object.hasOwn(theme.tokens, color) || Object.hasOwn(theme.tokenAliases ?? {}, color);
+}
+
+function validateSemanticColor(
+  theme: BorderUtilityTheme,
+  color: string,
+  property: string,
+  utility: string,
+): void {
   const aliases = theme.tokenAliases ?? {};
   const visited = new Set<string>();
   let current = color;
@@ -208,11 +272,15 @@ function validateColor(theme: BorderUtilityTheme, value: string, property: strin
     const alias = Object.hasOwn(aliases, current) ? aliases[current] : undefined;
     if (alias !== undefined) {
       validateThemeTokenReference(alias, "theme token alias target");
-      if (isSupportedTerminalColor(alias)) return;
       current = alias;
       continue;
     }
     if (Object.hasOwn(theme.tokens, current)) return;
+    const parsed = parseTailwindColor(current);
+    const literal = parsed === null ? null : tailwindColorToTerminalLiteral(parsed);
+    if (literal !== null) return;
+    if (parsed !== null) unsupportedProperty(property, utility);
+    if (isSupportedTerminalColor(current)) return;
     invalid(`a declared theme ${property} token`, color);
   }
   throw new StyleInputError(
