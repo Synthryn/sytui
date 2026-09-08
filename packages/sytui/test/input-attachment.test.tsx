@@ -115,6 +115,22 @@ function hostileAttachmentController(unsubscribe: () => void): SytuiInputAttachm
   };
 }
 
+function transientCleanup(
+  failure: Error,
+  onAttempt: () => void,
+  onSuccess: () => void = (): void => undefined,
+): () => void {
+  let pending = true;
+  return () => {
+    onAttempt();
+    if (pending) {
+      pending = false;
+      throw failure;
+    }
+    onSuccess();
+  };
+}
+
 describe("facade input attachments", () => {
   it("retains the attachment controller when the input already has metadata", () => {
     const inputController = new TextInputController();
@@ -466,12 +482,10 @@ describe("facade input attachments", () => {
     const source: AppSource<null> = {
       getSnapshot: (): null => null,
       render: (): UIElement => inputElement(),
-      subscribe: (): (() => void) => {
-        return () => {
+      subscribe: (): (() => void) =>
+        transientCleanup(new Error("source unsubscribe failed"), () => {
           cleanupCalls.push("source unsubscribe");
-          throw new Error("source unsubscribe failed");
-        };
-      },
+        }),
       dispose: (): void => {
         cleanupCalls.push("source dispose");
         throw new Error("source dispose failed");
@@ -483,6 +497,7 @@ describe("facade input attachments", () => {
     expect(() => aware.dispose()).toThrow(AggregateError);
     expect(cleanupCalls).toEqual(["source unsubscribe", "source dispose"]);
     expect(() => aware.dispose()).not.toThrow();
+    expect(cleanupCalls).toEqual(["source unsubscribe", "source dispose", "source unsubscribe"]);
   });
 
   it("fans out one upstream source subscription to every facade listener", () => {
@@ -514,6 +529,43 @@ describe("facade input attachments", () => {
     expect(unsubscribeCalls).toBe(0);
     removeSecond();
     expect(unsubscribeCalls).toBe(1);
+    aware.dispose();
+  });
+
+  it("retains a failed source cleanup without duplicating the upstream subscription", () => {
+    let activeSubscriptions = 0;
+    let subscribeCalls = 0;
+    let unsubscribeCalls = 0;
+    const source: AppSource<null> = {
+      getSnapshot: (): null => null,
+      render: (): UIElement => inputElement(),
+      subscribe: (): (() => void) => {
+        subscribeCalls += 1;
+        activeSubscriptions += 1;
+        return transientCleanup(
+          new Error("source unsubscribe failed"),
+          () => {
+            unsubscribeCalls += 1;
+          },
+          () => {
+            activeSubscriptions -= 1;
+          },
+        );
+      },
+      dispose: (): void => undefined,
+    };
+    const aware = createInputAwareSource(source, createInputAttachmentManager([]));
+    const removeFirst = aware.subscribe(() => undefined);
+
+    expect(() => removeFirst()).toThrow(AggregateError);
+    expect(activeSubscriptions).toBe(1);
+
+    const removeSecond = aware.subscribe(() => undefined);
+    expect(subscribeCalls).toBe(1);
+    removeSecond();
+
+    expect(unsubscribeCalls).toBe(2);
+    expect(activeSubscriptions).toBe(0);
     aware.dispose();
   });
 

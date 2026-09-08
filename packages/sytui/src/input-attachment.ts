@@ -594,8 +594,8 @@ export function createInputAwareSource<State>(
   const unsubscribeSource = (): void => {
     if (listeners.size > 0 || sourceUnsubscribe === undefined) return;
     const unsubscribe = sourceUnsubscribe;
-    sourceUnsubscribe = undefined;
     unsubscribe();
+    sourceUnsubscribe = undefined;
   };
   return Object.freeze({
     getSnapshot: (): State => source.getSnapshot(),
@@ -614,27 +614,23 @@ export function createInputAwareSource<State>(
       let active = true;
       return (): void => {
         if (!active) return;
-        active = false;
         listeners.delete(listener);
         const cleanupFailure = runCleanup([unsubscribeSource], ATTACHMENT_CLEANUP_FAILURE_MESSAGE);
         if (cleanupFailure !== undefined) throw cleanupFailure;
+        active = false;
       };
     },
     dispose: (): void => {
-      if (disposed) return;
+      if (disposed) {
+        if (sourceUnsubscribe === undefined) return;
+        const cleanupFailure = runCleanup([unsubscribeSource], ATTACHMENT_CLEANUP_FAILURE_MESSAGE);
+        if (cleanupFailure !== undefined) throw cleanupFailure;
+        return;
+      }
       disposed = true;
       listeners.clear();
       const failures: unknown[] = [];
-      runCleanup(
-        [
-          ...(sourceUnsubscribe === undefined ? [] : [sourceUnsubscribe]),
-          () => {
-            sourceUnsubscribe = undefined;
-          },
-        ],
-        ATTACHMENT_CLEANUP_FAILURE_MESSAGE,
-        failures,
-      );
+      runCleanup([unsubscribeSource], ATTACHMENT_CLEANUP_FAILURE_MESSAGE, failures);
       runCleanup([unsubscribeManager], ATTACHMENT_CLEANUP_FAILURE_MESSAGE, failures);
       runCleanup([() => manager.dispose()], ATTACHMENT_CLEANUP_FAILURE_MESSAGE, failures);
       runCleanup([() => source.dispose()], ATTACHMENT_CLEANUP_FAILURE_MESSAGE, failures);
