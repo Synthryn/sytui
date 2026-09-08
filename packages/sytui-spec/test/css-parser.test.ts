@@ -147,6 +147,10 @@ describe("bounded CSS syntax and value parser", () => {
       "color(srgb 1 0)",
       "color-mix(in srgb, red)",
       "light-dark(red)",
+      "oklab(from red l a b + .5)",
+      "oklab(from red l + a)",
+      "color(--swop5c 0% + 70% 20% 0%)",
+      "color(--x 1 / +)",
     ]) {
       expect(parseCssValue(input), input).toMatchObject({
         ok: false,
@@ -159,6 +163,9 @@ describe("bounded CSS syntax and value parser", () => {
       "rgba(1, 2, 3, .5)",
       "hsl(120 50% 40% / .8)",
       "color(srgb 1 0 0)",
+      "oklab(from red l a b / .5)",
+      "color(--swop5c 0% 70% 20% 0%)",
+      "color(--x 1 / .5)",
       "color-mix(in srgb, red, blue)",
       "contrast-color(red)",
       "light-dark(red, blue)",

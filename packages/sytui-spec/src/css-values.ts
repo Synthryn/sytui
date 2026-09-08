@@ -707,7 +707,6 @@ function isValidColorFunction(
   sequence: Sequence,
   args: readonly CssValue[],
 ): boolean {
-  if (sequence.values.length === 0) return false;
   if (name === "rgb" || name === "rgba") {
     if (sequence.comma) {
       const expected = name === "rgba" ? 4 : 3;
@@ -718,7 +717,7 @@ function isValidColorFunction(
     }
     return isValidColorFunctionShape(sequence, args, 3, false, true);
   }
-  if (name === "color") return isValidColorFunctionShape(sequence, args, 4, false);
+  if (name === "color") return isValidColorFunctionShape(sequence, args, 4, false, false, true);
   if (name === "color-mix")
     return (
       sequence.comma &&
@@ -726,8 +725,7 @@ function isValidColorFunction(
       args[0]?.kind === "keyword" &&
       args[0].value.toLowerCase() === "in"
     );
-  if (name === "contrast-color")
-    return !sequence.comma && args.length === 1 && args[0]?.kind !== "list";
+  if (name === "contrast-color") return args.length === 1 && args[0]?.kind !== "list";
   if (name === "light-dark") return sequence.comma && args.length === 2;
   return isValidColorFunctionShape(sequence, args, 3, name === "hsl" || name === "hsla");
 }
@@ -738,30 +736,36 @@ function isValidColorFunctionShape(
   required: number,
   allowComma: boolean,
   requireChannels = false,
+  allowCustomProfile = false,
 ): boolean {
-  if (sequence.comma) {
+  if (sequence.comma)
     return (
       allowComma &&
       (args.length === required || args.length === required + 1) &&
       (!requireChannels || args.every(isColorChannel))
     );
-  }
   const value = args[0];
   if (value?.kind !== "list") return false;
-  const values = value.values;
-  if (values.length === required) return !requireChannels || values.every(isColorChannel);
+  const relative = value.values[0]?.raw.toLowerCase() === "from";
+  const values = relative ? value.values.slice(2) : value.values;
+  if (allowCustomProfile && !relative && values[0]?.raw.startsWith("--")) {
+    const slash = values.findIndex((item) => item.kind === "operator" && item.value === "/");
+    return (
+      values.length > 1 &&
+      (!values.some((item) => item.kind === "operator") ||
+        (slash === values.length - 2 && slash > 1 && values[slash + 1]?.kind !== "operator"))
+    );
+  }
+  const alpha = values.length === required + 2;
   return (
-    values.length === required + 2 &&
-    values[required]?.kind === "operator" &&
-    values[required].value === "/" &&
-    (!requireChannels ||
-      (values.slice(0, required).every(isColorChannel) && isColorChannel(values[required + 1])))
+    (values.length === required || alpha) &&
+    values.slice(0, required).every((item) => item.kind !== "operator") &&
+    (!requireChannels || relative || values.slice(0, required).every(isColorChannel)) &&
+    (!alpha || (values[required]?.kind === "operator" && values[required].value === "/"))
   );
 }
 
-function isColorChannel(value: CssValue): boolean {
-  return value.kind === "number" || value.kind === "percentage";
-}
+const isColorChannel = (value: CssValue) => value.kind === "number" || value.kind === "percentage";
 
 function groupValue(parser: Parser, token: CssToken): CssResult<CssValue> {
   if (++parser.depth > parser.maxDepth)
