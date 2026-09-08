@@ -14,7 +14,13 @@ import { type ResolvedStyleDeclaration, type StyleCascadeDeclaration } from "./s
 import { StyleInputError, styleFailure } from "./style-validation.ts";
 import type { StyleVariantContext, StyleVariantEvaluation } from "./style-variants.ts";
 import type { StyleUtilityRegistration } from "./style-registry.ts";
-import type { TailwindConfig, TailwindPluginDeclaration } from "./tailwind-config.ts";
+import {
+  isVerifiedTailwindConfig,
+  parseTailwindConfig,
+  type TailwindConfig,
+  type TailwindConfigParseOptions,
+  type TailwindPluginDeclaration,
+} from "./tailwind-config.ts";
 
 const MAX_THEME_VARIABLES = 1_024;
 const MAX_THEME_UTILITIES = 256;
@@ -38,6 +44,8 @@ export interface TailwindThemeVariable {
   readonly namespace: string;
   readonly key: string;
   readonly value: string;
+  readonly rawValue: string;
+  readonly span: Readonly<{ readonly start: number; readonly end: number }>;
   readonly mode: TailwindThemeMode;
   readonly sourceOrder: number;
 }
@@ -45,6 +53,7 @@ export interface TailwindThemeVariable {
 export interface TailwindThemeVariant {
   readonly name: string;
   readonly selector: string;
+  readonly rawSelector: string;
   readonly sourceOrder: number;
 }
 
@@ -53,11 +62,14 @@ export interface TailwindCustomUtility {
   readonly pattern: string;
   readonly functional: boolean;
   readonly declarations: readonly CssDeclaration[];
+  readonly rawBody: string;
   readonly variants: readonly string[];
   readonly sourceOrder: number;
 }
 
 export interface TailwindTheme {
+  readonly source: string;
+  readonly rawSource: string;
   readonly variables: readonly TailwindThemeVariable[];
   readonly values: Readonly<Record<string, string>>;
   readonly namespaces: Readonly<Record<string, Readonly<Record<string, string>>>>;
@@ -68,6 +80,8 @@ export interface TailwindTheme {
   readonly plugins: readonly TailwindPluginDeclaration[];
   readonly namespace: (name: string) => Readonly<Record<string, string>>;
   readonly resolve: (namespace: string, key?: string | null) => string | null;
+  readonly serialize: () => string;
+  readonly toCss: () => string;
 }
 
 export interface TailwindThemeParseOptions {
@@ -144,6 +158,7 @@ export function normalizeTailwindTheme(
           functional: block.name.endsWith("-*") || block.name.includes("*"),
           name: block.name.endsWith("-*") ? block.name.slice(0, -2) : block.name,
           pattern: block.name,
+          rawBody: block.body,
           sourceOrder,
           variants: freeze([]),
         }),
@@ -153,7 +168,14 @@ export function normalizeTailwindTheme(
     }
     if (block.kind === "variant") {
       if (variants.length >= MAX_THEME_VARIANTS) limit("custom variant count", variants.length + 1);
-      variants.push(freeze({ name: block.name, selector: block.selector, sourceOrder }));
+      variants.push(
+        freeze({
+          name: block.name,
+          rawSelector: block.rawSelector,
+          selector: block.selector,
+          sourceOrder,
+        }),
+      );
       sourceOrder += 1;
       continue;
     }
@@ -175,7 +197,15 @@ export function normalizeTailwindTheme(
     }
   }
 
-  return buildTheme(variables, declarations, utilities, variants, plugins, options.rootFontSize);
+  return buildTheme(
+    variables,
+    declarations,
+    utilities,
+    variants,
+    plugins,
+    options.rootFontSize,
+    source,
+  );
 }
 
 function applyThemeBlock(
@@ -217,7 +247,12 @@ function applyThemeBlock(
         mode: block.mode,
         name: declaration.property,
         namespace: split.namespace,
+        rawValue: declaration.rawValue,
         sourceOrder,
+        span: freeze({
+          start: block.start + declaration.start,
+          end: block.start + declaration.end,
+        }),
         value,
       }),
     );
@@ -228,14 +263,36 @@ function applyThemeBlock(
   }
   return sourceOrder;
 }
-export function createTailwindThemeFromConfig(config: TailwindConfig): TailwindTheme {
-  if (config === null || typeof config !== "object")
-    invalid("a normalized Tailwind config", typeof config);
+export function createTailwindThemeFromConfig(
+  config: unknown,
+  options: TailwindConfigParseOptions = {},
+): TailwindTheme {
+  let normalized: TailwindConfig;
+  if (typeof config === "string") {
+    const parsed = parseTailwindConfig(config, options);
+    if (!parsed.ok) {
+      const code =
+        parsed.error.code === "SYTUI_BOUNDARY_LIMIT_EXCEEDED"
+          ? "SYTUI_BOUNDARY_LIMIT_EXCEEDED"
+          : "SYTUI_BOUNDARY_MALFORMED_VALUE";
+      throw new StyleInputError(
+        code,
+        "a verified normalized Tailwind config snapshot",
+        parsed.error.code,
+        "repair the Tailwind config snapshot and retry",
+      );
+    }
+    normalized = parsed.value;
+  } else {
+    if (!isVerifiedTailwindConfig(config))
+      invalid("a verified normalized Tailwind config snapshot", "unverified");
+    normalized = config;
+  }
   const variables = new Map<string, TailwindThemeVariable>();
-  flattenConfigTheme(config.theme, variables, 0);
+  flattenConfigTheme(normalized.theme, variables, 0);
   const utilities = [
-    ...config.utilities,
-    ...config.plugins.flatMap((plugin) => plugin.utilities),
+    ...normalized.utilities,
+    ...normalized.plugins.flatMap((plugin) => plugin.utilities),
   ].map((utility, index) => {
     const declarations = Object.entries(utility.declarations).map((entry) =>
       parseRawDeclaration(entry[0], String(entry[1])),
@@ -246,16 +303,24 @@ export function createTailwindThemeFromConfig(config: TailwindConfig): TailwindT
       functional: pattern.endsWith("-*"),
       name: pattern.endsWith("-*") ? pattern.slice(0, -2) : pattern,
       pattern,
+      rawBody: "",
       sourceOrder: index,
       variants: freeze([...utility.variants]),
     });
   });
-  const variants = config.plugins.flatMap((plugin) =>
+  if (utilities.length > MAX_THEME_UTILITIES) limit("custom utility count", utilities.length);
+  const variants = normalized.plugins.flatMap((plugin) =>
     plugin.variants.map((variant, index) =>
-      freeze({ name: variant.name, selector: variant.selector, sourceOrder: index }),
+      freeze({
+        name: variant.name,
+        rawSelector: variant.selector,
+        selector: variant.selector,
+        sourceOrder: index,
+      }),
     ),
   );
-  return buildTheme(variables, [], utilities, variants, config.plugins, undefined);
+  if (variants.length > MAX_THEME_VARIANTS) limit("custom variant count", variants.length);
+  return buildTheme(variables, [], utilities, variants, normalized.plugins, undefined, "");
 }
 export const tailwindThemeFromConfig = createTailwindThemeFromConfig;
 export {
@@ -268,6 +333,8 @@ export {
 } from "./tailwind-utility.ts";
 interface ScannedBlockBase {
   readonly body: string;
+  readonly end: number;
+  readonly start: number;
 }
 type ScannedBlock =
   | (ScannedBlockBase & { readonly kind: "theme"; readonly mode: TailwindThemeMode })
@@ -276,6 +343,7 @@ type ScannedBlock =
       readonly kind: "variant";
       readonly name: string;
       readonly selector: string;
+      readonly rawSelector: string;
     })
   | (ScannedBlockBase & { readonly kind: "plugin"; readonly id: string });
 function tokenizeThemeSource(source: string, maxBytes: number): ReturnType<typeof tokenizeCss> {
@@ -296,7 +364,6 @@ function scanBlocks(tokens: readonly CssToken[]): readonly ScannedBlock[] {
       let delimiter: "block" | "statement" | null = null;
       for (; index < tokens.length; index += 1) {
         const current = tokens[index];
-        if (isTrivia(current)) continue;
         if (current.kind === "open-brace") {
           delimiter = "block";
           break;
@@ -311,15 +378,39 @@ function scanBlocks(tokens: readonly CssToken[]): readonly ScannedBlock[] {
         if (delimiter !== "statement") invalid("a semicolon-terminated @plugin id", name);
         const id = tokensText(header).replace(/^['"]|['"]$/gu, "");
         validatePlugin(id);
-        blocks.push({ body: "", id, kind: "plugin" });
+        blocks.push({ body: "", end: 0, id, kind: "plugin", start: 0 });
         index += 1;
         continue;
       }
       if (name === "custom-variant") {
-        if (delimiter !== "statement") invalid("a semicolon-terminated @custom-variant", name);
-        const parsed = parseCustomVariantHeader(header);
-        blocks.push({ body: "", kind: "variant", name: parsed.name, selector: parsed.selector });
-        index += 1;
+        if (delimiter === "statement") {
+          const parsed = parseCustomVariantHeader(header);
+          blocks.push({
+            body: "",
+            end: 0,
+            kind: "variant",
+            name: parsed.name,
+            rawSelector: parsed.rawSelector,
+            selector: parsed.selector,
+            start: 0,
+          });
+          index += 1;
+          continue;
+        }
+        if (delimiter !== "block") invalid("a statement or block @custom-variant", name);
+        const end = blockEnd(tokens, index);
+        const body = tokensRaw(tokens.slice(index + 1, end));
+        const parsed = parseCustomVariantBlock(header, body);
+        blocks.push({
+          body,
+          end: tokens[end].start,
+          kind: "variant",
+          name: parsed.name,
+          rawSelector: parsed.rawSelector,
+          selector: parsed.selector,
+          start: tokens[index].end,
+        });
+        index = end + 1;
         continue;
       }
       if (name !== "theme" && name !== "utility") {
@@ -330,13 +421,20 @@ function scanBlocks(tokens: readonly CssToken[]): readonly ScannedBlock[] {
       }
       if (delimiter !== "block") invalid(`a block @${name} rule`, `@${name}`);
       const end = blockEnd(tokens, index);
-      const body = tokensText(tokens.slice(index + 1, end));
+      const body = tokensRaw(tokens.slice(index + 1, end));
+      const start = tokens[index].end;
       if (name === "theme") {
-        blocks.push({ body, kind: "theme", mode: parseThemeMode(header) });
+        blocks.push({
+          body,
+          end: tokens[end].start,
+          kind: "theme",
+          mode: parseThemeMode(header),
+          start,
+        });
       } else {
         const utility = tokensText(header);
         validateUtilityPattern(utility);
-        blocks.push({ body, kind: "utility", name: utility });
+        blocks.push({ body, end: tokens[end].start, kind: "utility", name: utility, start });
       }
       index = end + 1;
       continue;
@@ -436,19 +534,42 @@ function parseThemeMode(header: readonly CssToken[]): TailwindThemeMode {
 
 function parseCustomVariantHeader(header: readonly CssToken[]): {
   readonly name: string;
+  readonly rawSelector: string;
   readonly selector: string;
 } {
-  const values = header.map(tokenText).filter(Boolean);
-  const name = values[0];
+  const name = header.map(tokenText).find(Boolean);
   if (name === undefined || !/^[A-Za-z0-9_.-]{1,128}$/u.test(name))
     invalid("a custom variant name", name ?? "missing");
-  const selector = values
-    .slice(1)
-    .join("")
-    .replace(/^\(|\)$/gu, "");
+  const nameIndex = header.findIndex((token) => tokenText(token) === name);
+  const rawSelector = tokensRaw(header.slice(nameIndex + 1)).trim();
+  const selector =
+    rawSelector.startsWith("(") && rawSelector.endsWith(")")
+      ? rawSelector.slice(1, -1)
+      : rawSelector;
   if (selector.length === 0 || selector.length > MAX_THEME_VALUE_LENGTH)
     invalid("a custom variant selector", selector);
-  return { name, selector };
+  return { name, rawSelector, selector };
+}
+
+function parseCustomVariantBlock(
+  header: readonly CssToken[],
+  body: string,
+): { readonly name: string; readonly rawSelector: string; readonly selector: string } {
+  const name = header.map(tokenText).find(Boolean);
+  if (name === undefined || !/^[A-Za-z0-9_.-]{1,128}$/u.test(name))
+    invalid("a custom variant name", name ?? "missing");
+  const open = body.indexOf("{");
+  const close = body.lastIndexOf("}");
+  if (open <= 0 || close <= open) invalid("a block custom variant selector", body);
+  const rawSelector = body.slice(0, open).trim();
+  const slot = body
+    .slice(open + 1, close)
+    .replace(/\/\*[\s\S]*?\*\//gu, "")
+    .trim();
+  if (!/^@slot\s*;?$/u.test(slot)) invalid("@slot in a block custom variant", slot);
+  if (rawSelector.length === 0 || rawSelector.length > MAX_THEME_VALUE_LENGTH)
+    invalid("a bounded custom variant selector", rawSelector);
+  return { name, rawSelector, selector: rawSelector };
 }
 
 function blockEnd(tokens: readonly CssToken[], open: number): number {
@@ -471,6 +592,7 @@ function buildTheme(
   variants: readonly TailwindThemeVariant[],
   plugins: readonly TailwindPluginDeclaration[],
   rootFontSize = 16,
+  source = "",
 ): TailwindTheme {
   if (
     !Number.isFinite(rootFontSize) ||
@@ -512,7 +634,11 @@ function buildTheme(
       frozenNamespaces[name.startsWith("--") ? name : `--${name}`] ?? freeze({}),
     namespaces: freeze(frozenNamespaces),
     plugins: frozenPlugins,
+    rawSource: source,
     resolve,
+    serialize: () => source,
+    source,
+    toCss: () => source,
     utilities: frozenUtilities,
     values: frozenValues,
     variables: frozenVariables,
@@ -557,6 +683,9 @@ function flattenConfigTheme(
       ? namespacePart
       : `--${CONFIG_NAMESPACE_ALIASES[namespacePart ?? ""] ?? namespacePart}`;
     const variableName = rest.length === 0 ? namespace : `${namespace}-${rest.join("-")}`;
+    if (!variables.has(variableName) && variables.size >= MAX_THEME_VARIABLES) {
+      limit("theme variable count", variables.size + 1);
+    }
     variables.set(
       variableName,
       freeze({
@@ -564,7 +693,9 @@ function flattenConfigTheme(
         mode: "default",
         name: variableName,
         namespace,
+        rawValue: String(entry),
         sourceOrder: order,
+        span: freeze({ start: 0, end: 0 }),
         value: String(entry),
       }),
     );
@@ -603,6 +734,10 @@ function tokenText(token: CssToken): string {
 }
 function tokensText(tokens: readonly CssToken[]): string {
   return tokens.map(tokenText).join("");
+}
+
+function tokensRaw(tokens: readonly CssToken[]): string {
+  return tokens.map((token) => token.raw).join("");
 }
 
 function isTrivia(token: CssToken | undefined): boolean {

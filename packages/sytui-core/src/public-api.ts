@@ -528,6 +528,11 @@ export {
   splitStyleUtilityToken,
   styleVariantContext,
 } from "./style-variants.ts";
+export {
+  compareStyleUtilityCascadeKey,
+  orderStyleUtilities,
+  styleUtilityCascadeKey,
+} from "./style-utility-order.ts";
 export type {
   ParsedStyleUtility,
   ParsedStyleVariant,
@@ -566,6 +571,7 @@ export type {
   TailwindUtilityRegistry,
 } from "./tailwind-theme.ts";
 export {
+  isVerifiedTailwindConfig,
   normalizeTailwindConfig,
   parseTailwindConfig,
   TailwindConfigInputError,

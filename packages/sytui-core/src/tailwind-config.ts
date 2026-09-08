@@ -40,6 +40,7 @@ const CONFIG_KEYS = new Set([
 ]);
 
 const PLUGIN_KEYS = new Set(["id", "name", "handler", "options", "utilities", "variants"]);
+const VERIFIED_TAILWIND_CONFIGS = new WeakSet<object>();
 
 /** JSON-like values accepted in themes, preset options, and plugin options. */
 export type TailwindConfigValue =
@@ -189,7 +190,7 @@ export function normalizeTailwindConfig(
     if (parsed.utilities !== undefined) utilities = mergeUtilities(utilities, parsed.utilities);
   }
 
-  return freeze({
+  const normalized = freeze({
     blocklist,
     content,
     darkMode,
@@ -201,6 +202,12 @@ export function normalizeTailwindConfig(
     theme,
     utilities,
   });
+  VERIFIED_TAILWIND_CONFIGS.add(normalized);
+  return normalized;
+}
+
+export function isVerifiedTailwindConfig(value: unknown): value is TailwindConfig {
+  return value !== null && typeof value === "object" && VERIFIED_TAILWIND_CONFIGS.has(value);
 }
 
 function decodeSnapshot(input: unknown): unknown {

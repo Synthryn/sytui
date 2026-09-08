@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+
 import { describe, expect, it } from "vitest";
 
 import {
@@ -40,11 +42,42 @@ describe("Tailwind v4 theme and custom utility boundary", () => {
     expect(theme.breakpoints).toEqual({ tablet: 640 });
   });
 
+  it("retains lossless source spelling and representative compatibility values", () => {
+    const source = readFileSync(
+      new URL("../../../spec/tailwind-compat-tailwind-theme.css", import.meta.url),
+      "utf8",
+    );
+    const theme = requireTheme(source);
+    expect(theme.source).toBe(source);
+    expect(theme.serialize()).toBe(source);
+    expect(theme.values["--font-sans"]).toBe(
+      "ui-sans-serif, system-ui, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji', 'Segoe UI Symbol',\n    'Noto Color Emoji'",
+    );
+    expect(theme.values["--color-red-500"]).toBe("oklch(63.7% 0.237 25.331)");
+    expect(theme.values["--breakpoint-2xl"]).toBe("96rem");
+  });
+
   it("supports bounded namespace resets before adding custom scales", () => {
     const theme = requireTheme(`
       @theme { --breakpoint-sm: 40rem; --breakpoint-* : initial; --breakpoint-tablet: 50rem; }
     `);
     expect(theme.breakpoints).toEqual({ tablet: 800 });
+  });
+
+  it("accepts statement and block custom-variant forms without selector rewriting", () => {
+    const theme = requireTheme(`
+      @custom-variant tone (&:where([data-tone="midnight"] *));
+      @custom-variant state {
+        &:where([data-state="open"] *) {
+          @slot;
+        }
+      }
+    `);
+    expect(theme.variants).toMatchObject([
+      { name: "tone", selector: '&:where([data-tone="midnight"] *)' },
+      { name: "state", selector: '&:where([data-state="open"] *)' },
+    ]);
+    expect(theme.variants[0]?.rawSelector).toBe('(&:where([data-tone="midnight"] *))');
   });
 
   it("supports functional values, modifiers, negative values, and ratios", () => {
@@ -99,6 +132,14 @@ describe("Tailwind v4 theme and custom utility boundary", () => {
     const theme = createTailwindThemeFromConfig(config);
     const result = requireCascade(compileTailwindUtilities("text-brand", theme));
     expect(result.values.get("color")).toMatchObject({ kind: "color" });
+  });
+
+  it("requires a verified config snapshot before reading config-owned data", () => {
+    expect(() => createTailwindThemeFromConfig({ theme: {}, utilities: [] })).toThrow("unverified");
+    const theme = createTailwindThemeFromConfig(
+      JSON.stringify({ theme: { spacing: { 4: "1rem" } } }),
+    );
+    expect(theme.resolve("spacing", "4")).toBe("1rem");
   });
 
   it("fails closed for malformed CSS and oversized utility corpora", () => {

@@ -32,13 +32,9 @@ import {
   finalizeStyle,
   resolveRecipe,
 } from "./style-utilities.ts";
-import {
-  parseStyleUtilityToken,
-  styleVariantContext,
-  type ParsedStyleUtility,
-} from "./style-variants.ts";
+import { styleVariantContext } from "./style-variants.ts";
+import { orderStyleUtilities } from "./style-utility-order.ts";
 import { cellFallbackForPaint } from "./style-rich.ts";
-import { tailwindPropertyOrder } from "./tailwind-property-order.ts";
 
 const MAX_CACHE_ENTRIES = 1024;
 const STYLE_ATTRIBUTES = ["bold", "dim", "inverse", "italic", "underline"] as const;
@@ -612,7 +608,7 @@ function compileUncached(input: StyleCompileInput): ContractResult<StyleCompilat
   }
   applyAuthorStyle(mutable, input.componentVariant, "component variant");
   const utilities = expandUtilities(input.utilities, theme);
-  for (const utility of orderUtilityCascade(utilities)) {
+  for (const utility of orderStyleUtilities(utilities)) {
     applyUtility(mutable, utility, state, capabilities, conditions, theme, variantContext);
   }
   applyAuthorStyle(mutable, input.style, "typed style");
@@ -632,57 +628,6 @@ function compileUncached(input: StyleCompileInput): ContractResult<StyleCompilat
       style: toDeclaredStyle(lowered.ir),
     }),
   );
-}
-
-/**
- * Utility source order is a generated stylesheet concern, not class-string
- * insertion order. Keep equal-property candidates stable across equivalent
- * class lists while preserving the authored order of additive emphasis.
- */
-function orderUtilityCascade(utilities: readonly string[]): readonly string[] {
-  return utilities
-    .map((utility, index) => ({ utility, index, parsed: parseStyleUtilityToken(utility) }))
-    .toSorted((left, right) => {
-      if (isAdditiveEmphasis(left.parsed) && isAdditiveEmphasis(right.parsed)) {
-        return left.index - right.index;
-      }
-      return compareCascadeText(utilityCascadeKey(left.parsed), utilityCascadeKey(right.parsed));
-    })
-    .map(({ utility }) => utility);
-}
-
-function utilityCascadeKey(parsed: ParsedStyleUtility): string {
-  const body = parsed.utility;
-  if (isAdditiveEmphasis(parsed)) {
-    return `200:${body}`;
-  }
-  if (body === "disabled") return `220:${body}`;
-  const sourceOrder = tailwindPropertyOrder(body);
-  const family = sourceOrder === undefined ? "9999" : String(sourceOrder).padStart(4, "0");
-  return `${family}:${variantCascadeRank(parsed.variants)}:${body}:${parsed.canonical}`;
-}
-
-function isAdditiveEmphasis(parsed: ParsedStyleUtility): boolean {
-  const body = parsed.utility;
-  return (
-    body === "bold" ||
-    body === "dim" ||
-    body === "inverse" ||
-    body === "italic" ||
-    body === "underline"
-  );
-}
-
-function variantCascadeRank(variants: readonly { readonly kind: string }[]): string {
-  let rank = 0;
-  for (const variant of variants) {
-    rank += variant.kind === "capability" ? 2 : variant.kind === "state" ? 1 : 3;
-  }
-  return String(rank).padStart(2, "0");
-}
-
-function compareCascadeText(left: string, right: string): number {
-  return left < right ? -1 : left > right ? 1 : 0;
 }
 
 function createStyleState(input: Partial<StyleState> | undefined): StyleState {

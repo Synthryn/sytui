@@ -18,6 +18,7 @@ import {
   splitStyleUtilityToken,
   type StyleVariantContext,
 } from "./style-variants.ts";
+import { orderStyleUtilities } from "./style-utility-order.ts";
 import type {
   TailwindCustomUtility,
   TailwindTheme,
@@ -129,8 +130,9 @@ export function compileTailwindUtilities(
 ): ContractResult<StyleCascadeResult> {
   try {
     const values = typeof tokens === "string" ? tokens.split(/\s+/u).filter(Boolean) : [...tokens];
+    const ordered = orderStyleUtilities(values, { breakpoints: theme.breakpoints });
     const declarations: StyleCascadeDeclaration[] = [];
-    for (const [index, token] of values.entries()) {
+    for (const [index, token] of ordered.entries()) {
       const compiled = compileTailwindUtilityOrThrow(token, theme, { context, order: index });
       declarations.push(...compiled.declarations);
     }
