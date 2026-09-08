@@ -696,6 +696,31 @@ describe("host identity reconciliation", () => {
     expect(order).toEqual(["first", "second"]);
   });
 
+  it("runs later retained cleanup when an earlier callback fails and retries only the failure", () => {
+    const firstAttempts = { value: 0 };
+    const secondAttempts = { value: 0 };
+    const failures: string[] = [];
+    const child = keyedText("child", "C");
+    retainElementUnmount(child, () => cleanupAttempt(firstAttempts));
+    retainElementUnmount(child, () => {
+      secondAttempts.value += 1;
+    });
+    const reconciler = new HostIdentityReconciler({
+      lifecycle: { onError: (event) => failures.push(errorMessage(event.error)) },
+    });
+
+    reconciler.reconcile(rootWith([child]));
+    reconciler.reconcile(rootWith([]));
+    expect(firstAttempts.value).toBe(1);
+    expect(secondAttempts.value).toBe(1);
+    expect(failures).toEqual(["cleanup failed"]);
+
+    reconciler.reconcile(rootWith([]));
+    expect(firstAttempts.value).toBe(2);
+    expect(secondAttempts.value).toBe(1);
+    expect(failures).toEqual(["cleanup failed"]);
+  });
+
   it("preserves target cleanup when copying retained metadata", () => {
     const order: string[] = [];
     const fallback = retainElementUnmount(keyedText("child", "fallback"), () =>

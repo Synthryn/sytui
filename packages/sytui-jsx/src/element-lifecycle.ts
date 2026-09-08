@@ -54,8 +54,19 @@ function composeElementUnmountMetadata(
 ): ElementUnmountMetadata {
   return {
     invoke: (): void => {
-      first.invoke();
-      second.invoke();
+      const failures: unknown[] = [];
+      try {
+        first.invoke();
+      } catch (cause: unknown) {
+        failures.push(cause);
+      }
+      try {
+        second.invoke();
+      } catch (cause: unknown) {
+        failures.push(cause);
+      }
+      if (failures.length === 1) throw failures[0];
+      if (failures.length > 1) throw new AggregateError(failures, "element cleanup failed");
     },
   };
 }
