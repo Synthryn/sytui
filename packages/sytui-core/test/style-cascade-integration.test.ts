@@ -17,6 +17,14 @@ function parsedRule(source: string, index = 0): MatchedStylesheetRuleInput {
   return { rule };
 }
 
+function typedWidthDeclaration() {
+  const declaration = parsedRule(".card { width: 4c; }").rule?.block.declarations[0];
+  if (declaration === undefined || declaration.parsed.kind !== "length") {
+    throw new Error("typed width declaration missing");
+  }
+  return declaration;
+}
+
 function conditionalRule(source: string): {
   readonly stylesheet: CssStylesheet;
   readonly rule: CssStyleRule;
@@ -89,6 +97,52 @@ describe("style cascade integration", () => {
       ],
     });
     expect(result.get("color")?.value).toBe("red");
+  });
+
+  it("rejects typed geometry outside the canonical Rust bounds before lowering", () => {
+    const target = createMutableStyle();
+    for (const value of ["-1c", "32769c", "1000.01%", "1000001fr"]) {
+      expect(() =>
+        applyStyleCascadeIntegration(target, {
+          matchedStylesheetRules: [parsedRule(`.card { width: ${value}; }`)],
+        }),
+      ).toThrow("geometry bound");
+      expect(target.layout.width).toEqual({ kind: "auto" });
+    }
+
+    const declaration = typedWidthDeclaration();
+    for (const value of [Number.NaN, Number.POSITIVE_INFINITY]) {
+      const malformed = {
+        ...declaration,
+        parsed: { ...declaration.parsed, value },
+      };
+      expect(() =>
+        resolveStyleCascadeIntegration({
+          matchedStylesheetRules: [{ selector: ".card", declarations: [malformed] }],
+        }),
+      ).toThrow("finite");
+    }
+  });
+
+  it("keeps valid canonical geometry values and typed source order", () => {
+    const result = resolveStyleCascadeIntegration({
+      matchedStylesheetRules: [parsedRule(".card { width: 4c; width: 8c; }")],
+    });
+    expect(result.get("width")).toMatchObject({
+      value: { kind: "length", value: 8, unit: "c" },
+      order: 1,
+    });
+
+    const target = createMutableStyle();
+    applyStyleCascadeIntegration(target, {
+      matchedStylesheetRules: [parsedRule(".card { width: 32768c; }")],
+    });
+    expect(target.layout.width).toEqual({ kind: "cells", value: 32768 });
+
+    applyStyleCascadeIntegration(target, {
+      matchedStylesheetRules: [parsedRule(".card { width: 1000%; }")],
+    });
+    expect(target.layout.width).toEqual({ kind: "percent", basisPoints: 100000 });
   });
 
   it("canonicalizes CSS property aliases before resolving and lowering", () => {

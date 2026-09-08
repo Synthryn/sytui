@@ -1,4 +1,4 @@
-import type { CssDeclaration, CssTypedDeclaration } from "@sytui/spec";
+import type { CssDeclaration, CssTypedDeclaration, CssValue } from "@sytui/spec";
 
 import {
   MAX_STYLE_SELECTOR_TOKENS,
@@ -15,6 +15,27 @@ export const MAX_STYLE_CASCADE_DECLARATIONS = 512;
 export const MAX_STYLE_CASCADE_RULES = 256;
 /** Hard bound for one selector used for specificity. */
 export const MAX_STYLE_CASCADE_SELECTOR_BYTES = 4_096;
+
+const CSS_GEOMETRY_PROPERTIES = new Set([
+  "border-radius",
+  "gap",
+  "height",
+  "min-height",
+  "min-width",
+  "padding",
+  "padding-block",
+  "padding-block-end",
+  "padding-block-start",
+  "padding-bottom",
+  "padding-inline",
+  "padding-inline-end",
+  "padding-inline-start",
+  "padding-left",
+  "padding-right",
+  "padding-top",
+  "width",
+]);
+// Keep these admission bounds aligned with the Rust StyleIR geometry schema.
 
 export const STYLE_CASCADE_ORIGINS = ["ua", "theme", "component", "utility", "inline"] as const;
 export type StyleCascadeOrigin = (typeof STYLE_CASCADE_ORIGINS)[number];
@@ -409,6 +430,7 @@ function normalizeDeclaration(
   }
   const property = canonicalPropertyKey(declaration.property);
   if (property.length === 0) throw new TypeError("CSS declaration property must not be empty");
+  if ("parsed" in declaration) validateCssGeometryValue(property, declaration.parsed);
   const raw = declarationValue(declaration);
   const important = declaration.important === true || hasImportantSuffix(raw);
   const value = immutableValue(important && typeof raw === "string" ? stripImportant(raw) : raw);
@@ -438,6 +460,39 @@ function normalizeDeclaration(
     order,
     ...(matchedArm === undefined ? {} : { matchedArm }),
   });
+}
+
+function validateCssGeometryValue(property: string, value: CssValue): void {
+  if (!CSS_GEOMETRY_PROPERTIES.has(property)) return;
+  if (
+    (value.kind === "number" ||
+      value.kind === "percentage" ||
+      value.kind === "length" ||
+      value.kind === "dimension" ||
+      value.kind === "angle") &&
+    !Number.isFinite(value.value)
+  ) {
+    throw new TypeError(`CSS ${property} geometry value must be finite: ${value.raw}`);
+  }
+  if (value.kind === "percentage") {
+    const basisPoints = value.value * 100;
+    if (!Number.isSafeInteger(basisPoints) || basisPoints < 0 || basisPoints > 100_000) {
+      throw new RangeError(`CSS ${property} percentage exceeds its geometry bound: ${value.raw}`);
+    }
+  } else if (value.kind === "length" || value.kind === "dimension") {
+    if (value.unit === "c") {
+      if (!Number.isSafeInteger(value.value) || value.value < 0 || value.value > 32_768) {
+        throw new RangeError(
+          `CSS ${property} cell length exceeds its geometry bound: ${value.raw}`,
+        );
+      }
+    } else if (
+      value.unit === "fr" &&
+      (!Number.isSafeInteger(value.value) || value.value < 1 || value.value > 1_000_000)
+    ) {
+      throw new RangeError(`CSS ${property} fraction exceeds its geometry bound: ${value.raw}`);
+    }
+  }
 }
 
 function normalizeSpecificity(
