@@ -6,7 +6,7 @@ import type {
   TranscriptKey,
 } from "@sytui/controllers";
 import type { MediaProps } from "./media.ts";
-import type { RichTextRun } from "./rich-text.ts";
+import { MAX_RICH_TEXT_RUNS, type RichTextRun } from "./rich-text.ts";
 
 export type TranscriptAuthor =
   | string
@@ -184,6 +184,8 @@ function validateRecord(record: TranscriptRecord, index: number): void {
       throw new TypeError(`transcript record ${String(index)} attachments must be an array`);
     }
   }
+  const runs = record.richText ?? record.spans;
+  if (runs !== undefined) validateRichTextRuns(runs, index);
   const attachments = [...(record.attachments ?? []), ...(record.media ?? [])];
   for (const attachment of attachments) {
     if (
@@ -193,6 +195,26 @@ function validateRecord(record: TranscriptRecord, index: number): void {
       attachment.bounds === undefined
     ) {
       throw new TypeError(`transcript record ${String(index)} attachment is invalid`);
+    }
+  }
+}
+
+function validateRichTextRuns(runs: readonly RichTextRun[], recordIndex: number): void {
+  if (!Array.isArray(runs)) {
+    throw new TypeError(`transcript record ${String(recordIndex)} rich text must be an array`);
+  }
+  if (runs.length > MAX_RICH_TEXT_RUNS) {
+    throw new RangeError(`RichText accepts at most ${MAX_RICH_TEXT_RUNS} runs`);
+  }
+  for (let index = 0; index < runs.length; index += 1) {
+    const candidate: unknown = runs[index];
+    if (
+      candidate === null ||
+      typeof candidate !== "object" ||
+      Array.isArray(candidate) ||
+      typeof (candidate as { readonly text?: unknown }).text !== "string"
+    ) {
+      throw new TypeError(`RichText run ${String(index)} must be an object`);
     }
   }
 }

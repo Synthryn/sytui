@@ -3,6 +3,7 @@ import type { UIElement } from "@sytui/jsx";
 
 import { Transcript, type TranscriptRecord, type TranscriptSelection } from "../src/transcript.ts";
 import { MAX_TRANSCRIPT_ENTRIES } from "@sytui/controllers";
+import { MAX_RICH_TEXT_RUNS, type RichTextRun } from "../src/rich-text.ts";
 import { semanticRole } from "./helpers.ts";
 
 function textOf(element: UIElement): string {
@@ -187,5 +188,40 @@ describe("Transcript", () => {
       { commandId: "selection.previous", keyboardRoutes: [{ keys: ["ArrowUp"] }, { keys: ["k"] }] },
       { commandId: "selection.next", keyboardRoutes: [{ keys: ["ArrowDown"] }, { keys: ["j"] }] },
     ]);
+  });
+
+  it.each(["richText", "spans"] as const)(
+    "rejects oversized %s before reading proxied runs",
+    (field) => {
+      let runReads = 0;
+      const runs = new Proxy<RichTextRun[]>(
+        Array.from({ length: MAX_RICH_TEXT_RUNS + 1 }, () => ({ text: "x" })),
+        {
+          get(target, property, receiver) {
+            runReads += Number(Number.isSafeInteger(Number(String(property))));
+            return Reflect.get(target, property, receiver) as unknown;
+          },
+        },
+      );
+
+      const record: TranscriptRecord = { [field]: runs };
+      expect(() => Transcript({ records: [record] })).toThrow(/RichText accepts at most 512 runs/u);
+      expect(runReads).toBe(0);
+    },
+  );
+
+  it.each(["richText", "spans"] as const)("rejects malformed %s runs", (field) => {
+    const malformedRun: RichTextRun = { text: "valid" };
+    Object.defineProperty(malformedRun, "text", { value: 42 });
+    const record: TranscriptRecord = { [field]: [malformedRun] };
+    expect(() => Transcript({ records: [record] })).toThrow(/RichText run 0 must be an object/u);
+  });
+
+  it.each(["richText", "spans"] as const)("admits exactly %s runs", (field) => {
+    const runs = Array.from({ length: MAX_RICH_TEXT_RUNS }, () => ({ text: "x" }));
+    const surface = Transcript({ records: [{ [field]: runs }] });
+
+    expect(rows(surface)).toHaveLength(1);
+    expect(textOf(surface)).toContain("x".repeat(MAX_RICH_TEXT_RUNS));
   });
 });
