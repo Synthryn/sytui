@@ -17,6 +17,7 @@ import {
 } from "../src/catalogue/chart-interaction.ts";
 import { normalizeChart } from "../src/catalogue/chart-model.ts";
 import { chartTooltipForMode } from "../src/catalogue/chart-interaction-render.ts";
+import { TooltipTimingController, type TooltipTimingListener } from "../src/tooltip.ts";
 import {
   lowerSemanticTree,
   CustomPaint,
@@ -64,6 +65,22 @@ function datumAt(
   const datum = modelValue.datums.find((candidate) => candidate.id === id);
   if (datum === undefined) throw new Error(`missing datum ${id}`);
   return datum;
+}
+
+class TrackingTooltipTimingController extends TooltipTimingController {
+  notifications = 0;
+  unsubscriptions = 0;
+
+  override subscribe(listener: TooltipTimingListener): () => void {
+    const unsubscribe = super.subscribe((snapshot) => {
+      this.notifications += 1;
+      listener(snapshot);
+    });
+    return () => {
+      this.unsubscriptions += 1;
+      unsubscribe();
+    };
+  }
 }
 
 describe("chart interaction", () => {
@@ -515,6 +532,21 @@ describe("chart interaction", () => {
     disposable.setModel(middle);
     expect(disposedSnapshots).toEqual(["middle"]);
     expect(disposable.selectionController.snapshot.items[0]?.id).toBe("middle");
+  });
+
+  it("releases caller-owned tooltip timing subscriptions without disposing timing", () => {
+    const timing = new TrackingTooltipTimingController();
+    const controller = new ChartInteractionController(model(), {
+      tooltipController: timing,
+    });
+
+    expect(controller.dispose()).toEqual({ ok: true, value: null });
+    expect(controller.dispose()).toEqual({ ok: true, value: null });
+    expect(timing.unsubscriptions).toBe(1);
+
+    timing.open();
+    expect(timing.snapshot.open).toBe(true);
+    expect(timing.notifications).toBe(0);
   });
 
   it("does not requeue a subscriber's same-model replacement", () => {

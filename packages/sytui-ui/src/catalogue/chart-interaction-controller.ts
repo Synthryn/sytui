@@ -94,6 +94,8 @@ export class ChartInteractionController implements Controller<ChartInteractionSn
   readonly #selectionView: ChartInteractionSelectionView;
   readonly #timing: TooltipTimingController;
   readonly #ownsTiming: boolean;
+  readonly #unsubscribeSelection: () => void;
+  readonly #unsubscribeTiming: () => void;
   readonly #listeners = new Set<ControllerListener<ChartInteractionSnapshot>>();
   #tooltipOptions: ChartTooltipOptions;
   #base: ChartInteractionModel;
@@ -138,8 +140,8 @@ export class ChartInteractionController implements Controller<ChartInteractionSn
     });
     if (tooltipOptions.open === true && !this.#timing.snapshot.open) this.#timing.open();
     this.#snapshot = this.snapshotFromState(0n);
-    this.#selection.subscribe(() => this.publish());
-    this.#timing.subscribe(() => this.publish());
+    this.#unsubscribeSelection = this.#selection.subscribe(() => this.publish());
+    this.#unsubscribeTiming = this.#timing.subscribe(() => this.publish());
   }
 
   get snapshot(): ChartInteractionSnapshot {
@@ -498,6 +500,8 @@ export class ChartInteractionController implements Controller<ChartInteractionSn
   dispose(): ControllerResult<null> {
     if (this.#disposed) return { ok: true, value: null };
     this.#disposed = true;
+    this.#unsubscribeSelection();
+    this.#unsubscribeTiming();
     this.#listeners.clear();
     this.#selection.dispose();
     if (this.#ownsTiming) this.#timing.dispose();
