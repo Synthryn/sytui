@@ -62,6 +62,36 @@ describe("border utility family", () => {
     }
   });
 
+  it("lowers Tailwind palette targets through declared border aliases", () => {
+    const aliasTheme = {
+      ...DEFAULT_THEME,
+      id: "border-alias-palette-route",
+      tokenAliases: { brand: "red-500" },
+    };
+    expect(
+      compileStyle({
+        theme: aliasTheme,
+        utilities: "border-brand",
+        environment: { colorDepth: "truecolor" },
+      }),
+    ).toMatchObject({
+      ok: true,
+      value: { ir: { paint: { border: "truecolor:fb2c36" } } },
+    });
+
+    const cycle = compileStyle({
+      theme: { ...DEFAULT_THEME, tokenAliases: { brand: "other", other: "brand" } },
+      utilities: "border-brand",
+    });
+    expect(cycle).toMatchObject({ ok: false, error: { code: "SYTUI_STYLE_CYCLE" } });
+
+    const malformed = compileStyle({
+      theme: { ...DEFAULT_THEME, tokenAliases: { brand: "missing" } },
+      utilities: "border-brand",
+    });
+    expect(malformed).toMatchObject({ ok: false, error: { code: "SYTUI_THEME_UNRESOLVED" } });
+  });
+
   it("classifies directional and corner radius forms as recognized diagnostics", () => {
     for (const utility of ["rounded-t", "rounded-t-xl", "rounded-tr-lg", "rounded-s-2"]) {
       expect(classifyBorderUtility(utility)).toMatchObject({

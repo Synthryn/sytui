@@ -216,13 +216,13 @@ function validateColor(
     validateSemanticColor(theme, color, property, utility);
     return;
   }
+  if (isSupportedTerminalColor(color)) return;
   const parsed = parseTailwindColor(color);
   const literal = parsed === null ? null : tailwindColorToTerminalLiteral(parsed);
   if (literal !== null) return;
   if (parsed !== null) {
     unsupportedProperty(property, utility);
   }
-  if (isSupportedTerminalColor(color)) return;
   invalid(`a declared theme ${property} token`, color);
 }
 
@@ -232,7 +232,10 @@ function resolveColor(
   utility: string,
 ): string {
   const color = colorValue(value);
-  if (theme !== undefined && ownsSemanticColor(theme, color)) return color;
+  if (theme !== undefined && ownsSemanticColor(theme, color)) {
+    return resolveSemanticColor(theme, color, "border-color", utility) ?? color;
+  }
+  if (isSupportedTerminalColor(color)) return color;
   const parsed = parseTailwindColor(value);
   const literal = parsed === null ? null : tailwindColorToTerminalLiteral(parsed);
   if (literal !== null) return literal;
@@ -256,6 +259,15 @@ function validateSemanticColor(
   property: string,
   utility: string,
 ): void {
+  resolveSemanticColor(theme, color, property, utility);
+}
+
+function resolveSemanticColor(
+  theme: BorderUtilityTheme,
+  color: string,
+  property: string,
+  utility: string,
+): string | null {
   const aliases = theme.tokenAliases ?? {};
   const visited = new Set<string>();
   let current = color;
@@ -275,12 +287,12 @@ function validateSemanticColor(
       current = alias;
       continue;
     }
-    if (Object.hasOwn(theme.tokens, current)) return;
+    if (Object.hasOwn(theme.tokens, current)) return null;
+    if (isSupportedTerminalColor(current)) return current;
     const parsed = parseTailwindColor(current);
     const literal = parsed === null ? null : tailwindColorToTerminalLiteral(parsed);
-    if (literal !== null) return;
+    if (literal !== null) return literal;
     if (parsed !== null) unsupportedProperty(property, utility);
-    if (isSupportedTerminalColor(current)) return;
     invalid(`a declared theme ${property} token`, color);
   }
   throw new StyleInputError(
