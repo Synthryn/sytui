@@ -449,6 +449,12 @@ impl KittyProbeCapabilities {
         state: CapabilityEvidence,
         encoding_kind: GraphicsEncoding,
     ) -> Self {
+        // This query only carries raw RGB/RGBA bytes. Keep the infallible
+        // compatibility helpers fail-closed for unrelated encodings instead
+        // of manufacturing evidence for a different graphics protocol.
+        if !matches!(encoding_kind, GraphicsEncoding::RawRgb | GraphicsEncoding::RawRgba) {
+            return Self::disabled(generation, route);
+        }
         let session_generation = generation.session();
         let source = CapabilityEvidenceSource::ProbeReply;
         let record = CapabilityEvidenceRecord::new(
@@ -1614,6 +1620,31 @@ mod tests {
         );
         assert!(!capabilities.composition.supports(crate::CompositionFeature::AnimationFrames));
         assert!(!capabilities.route.supports(CAPABILITY_IMAGES));
+    }
+
+    #[test]
+    fn direct_encoding_helpers_fail_closed_for_unrelated_encodings() {
+        let generation = ProbeGeneration::new(7, "kitty").expect("generation");
+        let route = route(7);
+        let expected = KittyProbeCapabilities::disabled(generation.clone(), route);
+
+        for encoding in [
+            GraphicsEncoding::Png,
+            GraphicsEncoding::Sixel,
+            GraphicsEncoding::Iterm2Image,
+            GraphicsEncoding::Unknown,
+        ] {
+            assert_eq!(
+                KittyProbeCapabilities::supported_for_encoding(generation.clone(), route, encoding,),
+                expected,
+                "supported helper admitted {encoding:?}",
+            );
+            assert_eq!(
+                KittyProbeCapabilities::rejected_for_encoding(generation.clone(), route, encoding,),
+                expected,
+                "rejected helper manufactured evidence for {encoding:?}",
+            );
+        }
     }
 
     #[test]
