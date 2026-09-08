@@ -542,24 +542,9 @@ function frameRangeText(
     const spanEnd = span.startColumn + span.width;
     if (spanEnd <= left) continue;
     if (span.startColumn > right) break;
-    const metrics = graphemeMetrics(span.text);
-    let graphemeColumn = span.startColumn;
-    let selected = false;
-    for (let index = 0; index < metrics.widths.length; index += 1) {
-      const start = metrics.boundaries[index];
-      const end = metrics.boundaries[index + 1];
-      const width = Math.max(1, metrics.widths[index] ?? 1);
-      if (start === undefined || end === undefined) continue;
-      const graphemeEnd = graphemeColumn + width;
-      if (graphemeEnd > left && graphemeColumn <= right) {
-        if (graphemeColumn > column) text += " ".repeat(graphemeColumn - column);
-        text += span.text.slice(start, end);
-        column = Math.max(column, Math.min(graphemeEnd, right + 1));
-        selected = true;
-      }
-      graphemeColumn = graphemeEnd;
-    }
-    if (selected) column = Math.max(column, Math.min(spanEnd, right + 1));
+    if (span.startColumn > column) text += " ".repeat(span.startColumn - column);
+    text += span.text;
+    column = Math.max(column, spanEnd);
   }
   return text;
 }

@@ -112,8 +112,9 @@ function unicodeFrame(): TerminalSurfaceFrame {
       { kind: "head", spanId: "22" },
       { kind: "continuation", spanId: "22", headOffset: 1 },
       { kind: "head", spanId: "23" },
+      { kind: "continuation", spanId: "23", headOffset: 1 },
     ],
-    columns: 6,
+    columns: 7,
     cursor: null,
     rows: 1,
     spans: [
@@ -165,8 +166,8 @@ function unicodeFrame(): TerminalSurfaceFrame {
         sourceStart: null,
         startColumn: 5,
         styleId: "1",
-        text: "x",
-        width: 1,
+        text: "·",
+        width: 2,
         hitOwner: null,
       },
     ],
@@ -274,6 +275,17 @@ describe("TerminalSurfaceController", () => {
     });
 
     expect(controller.copy()).toBe("😀e\u0301界x\n😀e\u0301界");
+  });
+
+  it("uses CellFrame span width for an ambiguous wide grapheme continuation cell", () => {
+    const controller = new TerminalSurfaceController({
+      frame: unicodeFrame(),
+      selection: { anchor: { column: 6, row: 0 }, extent: { column: 6, row: 0 } },
+    });
+
+    expect(controller.copy()).toBe("·");
+    controller.setSelection({ anchor: { column: 6, row: 0 }, extent: { column: 5, row: 0 } });
+    expect(controller.copy()).toBe("·");
   });
 
   it("keeps viewport, scrollback, selection, copy, focus, input, resize, and cursor isolated", () => {
