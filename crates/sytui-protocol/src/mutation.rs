@@ -1479,6 +1479,7 @@ mod tests {
             StyleParameterValue::Color { red: 1, green: 2, blue: 3, alpha: 4 },
             StyleParameterValue::SemanticColor(StyleParameterSemanticColor::TerminalDefault),
             StyleParameterValue::SemanticColor(StyleParameterSemanticColor::Token(text("accent"))),
+            StyleParameterValue::Text(text("")),
             StyleParameterValue::Text(text("label")),
             StyleParameterValue::Bytes(bytes(&[1, 2, 3])),
             StyleParameterValue::Enum(text("center")),

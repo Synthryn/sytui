@@ -10,7 +10,10 @@ import {
   type SliceMutationBatch,
   type SlicePropertyValue,
 } from "../src/index.ts";
-import { encodeStyleParameterValue } from "../src/style-parameter-slice.ts";
+import {
+  encodeStyleParameterValue,
+  readStyleParameterValue,
+} from "../src/style-parameter-slice.ts";
 
 const root: SliceHandle = { session: 1n, node: 1n, generation: 1n };
 const view: SliceHandle = { session: 1n, node: 2n, generation: 1n };
@@ -341,7 +344,7 @@ describe("minimal mutation protocol", () => {
       { kind: "semantic-color", value: "terminal-default" },
       { kind: "semantic-color", value: "accent" },
       { kind: "semantic-color", value: { kind: "token", name: "terminal-default" } },
-      { kind: "text", value: "label" },
+      { kind: "text", value: "" },
       { kind: "bytes", value: new Uint8Array([1, 2, 3]) },
       { kind: "enum", value: "center" },
     ] as const;
@@ -353,6 +356,30 @@ describe("minimal mutation protocol", () => {
       ],
     };
     expect(decodeSliceMutationBatch(encodeSliceMutationBatch(batch))).toEqual(batch);
+  });
+
+  it("keeps enum and semantic-color text non-empty", () => {
+    const parameter = { program: 1n, slotOwner: 2n, slotGeneration: 0, slotIndex: 0 };
+    for (const value of [
+      { kind: "enum", value: "" } as const,
+      { kind: "semantic-color", value: "" } as const,
+    ]) {
+      expect(() => encodeStyleParameterValue(value)).toThrow(/style parameter text/u);
+      expect(() =>
+        encodeSliceMutationBatch({
+          revision: SLICE_PROTOCOL_REVISION,
+          operations: [
+            { kind: "set-style-parameter", parameter, value },
+            { kind: "commit", transaction: 1n },
+          ],
+        }),
+      ).toThrow(/style parameter text/u);
+    }
+    for (const bytes of [new Uint8Array([9, 0, 0, 0, 0]), new Uint8Array([6, 1, 0, 0, 0, 0])]) {
+      expect(() => readStyleParameterValue(new DataView(bytes.buffer), 0)).toThrow(
+        /style parameter text/u,
+      );
+    }
   });
 
   it("keeps terminal-default distinct from a same-named semantic token", () => {

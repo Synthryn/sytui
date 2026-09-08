@@ -104,6 +104,8 @@ export function validateStyleParameterValue(value: SliceStyleParameterValue): vo
       semanticColorToken(value.value);
       return;
     case "text":
+      encodeStyleParameterText(value.value, true);
+      return;
     case "enum":
       encodeStyleParameterText(value.value);
       return;
@@ -185,7 +187,7 @@ export function encodeStyleParameterValue(value: SliceStyleParameterValue): Uint
         : Uint8Array.from([6, 1, ...textBytes(token)]);
     }
     case "text":
-      return Uint8Array.from([7, ...textBytes(value.value)]);
+      return Uint8Array.from([7, ...textBytes(value.value, true)]);
     case "bytes": {
       const bytes = new Uint8Array(1 + 4 + value.value.byteLength);
       bytes[0] = 8;
@@ -245,7 +247,7 @@ export function readStyleParameterValue(
   if (tag === 5) return readColorValue(view, offset);
   if (tag === 6) return readSemanticColorValue(view, offset);
   if (tag === 7 || tag === 9) {
-    const text = readStyleParameterText(view, offset + 1);
+    const text = readStyleParameterText(view, offset + 1, tag === 7);
     return {
       value: { kind: tag === 7 ? "text" : "enum", value: text.value },
       offset: text.offset,
@@ -321,16 +323,19 @@ function assertStyleParameterLength(value: number, maximum: number, label: strin
   }
 }
 
-function encodeStyleParameterText(value: string): Uint8Array {
+function encodeStyleParameterText(value: string, allowEmpty = false): Uint8Array {
   const text = textEncoder.encode(value);
-  if (text.byteLength === 0 || text.byteLength > SLICE_MAX_STYLE_PARAMETER_VALUE_BYTES) {
+  if (
+    (!allowEmpty && text.byteLength === 0) ||
+    text.byteLength > SLICE_MAX_STYLE_PARAMETER_VALUE_BYTES
+  ) {
     throw new SliceMutationError("batch-limit", "style parameter text exceeds its bound");
   }
   return text;
 }
 
-function textBytes(value: string): Uint8Array {
-  const bytes = encodeStyleParameterText(value);
+function textBytes(value: string, allowEmpty = false): Uint8Array {
+  const bytes = encodeStyleParameterText(value, allowEmpty);
   const output = new Uint8Array(4 + bytes.byteLength);
   new DataView(output.buffer).setUint32(0, bytes.byteLength, true);
   output.set(bytes, 4);
@@ -469,9 +474,10 @@ function semanticColorToken(value: SliceStyleParameterSemanticColor): string | u
 function readStyleParameterText(
   view: DataView,
   offset: number,
+  allowEmpty = false,
 ): { readonly value: string; readonly offset: number } {
   const length = readU32(view, offset);
-  if (length === 0 || length > SLICE_MAX_STYLE_PARAMETER_VALUE_BYTES) {
+  if ((!allowEmpty && length === 0) || length > SLICE_MAX_STYLE_PARAMETER_VALUE_BYTES) {
     throw new SliceMutationError("batch-limit", "style parameter text exceeds its bound");
   }
   const payloadOffset = offset + 4;
