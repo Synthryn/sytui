@@ -2,6 +2,7 @@ import { compileStyle, type StyleCompileInput } from "@sytui/core";
 
 import type {
   TailwindCompatibilityOracleEvidence,
+  TailwindCompatibilityPaddingEdge,
   TailwindCompatibilityProbe,
   TailwindCompatibilityProfile,
   TailwindCompatibilityRoute,
@@ -27,55 +28,71 @@ export function oracleForSuccess(
     const inactive = compileStyle(styleInputFor(profile, probe, false));
     if (!inactive.ok) return diagnosticOracle(probe, `inactive:${inactive.error.code}`, false);
     const noOp = sameObservableOutput(value, inactive.value);
-    return {
+    return makeOracle({
       kind: "semantic",
       observed: !noOp,
       property: probe.property,
       noOp,
       witness: noOp ? "semantic-activation-no-op" : `semantic:${probe.namespace ?? probe.token}`,
-    };
+    });
   }
   const baseline = compileStyle({ ...styleInputFor(profile, probe, false), utilities: undefined });
   const noOp = baseline.ok && sameObservableOutput(value, baseline.value);
   if (expected === "paintir") {
     const intent = hasRichPaintIntent(probe, value);
-    return {
+    const expectedValue = expectedRichValue(probe);
+    const observedValue = actualRichValue(probe, value);
+    const exactValue = expectedValue === null || expectedValue === observedValue;
+    return makeOracle({
       kind: "paintir",
-      observed: intent && !noOp,
+      observed: intent && exactValue && !noOp,
       property: probe.property,
       noOp,
+      expectedValue,
+      observedValue,
       witness: intent
         ? noOp
           ? "paintir-no-op"
-          : `paintir:${probe.property ?? "rich"}`
+          : exactValue
+            ? `paintir:${probe.property ?? "rich"}`
+            : "paintir-wrong-field-value"
         : "paintir-intent-missing",
-    };
+    });
   }
   if (expected === "cell-fallback") {
+    const exact = exactCellValue(probe, value);
     const approximation = value.layoutApproximations.some(
       (entry) => probe.property === null || entry.property === probe.property,
     );
-    const fallback = hasFallbackEvidence(value.richPaint.cellFallback);
-    return {
+    const fallback = hasCellFallbackEvidence(probe, value);
+    return makeOracle({
       kind: "cell-fallback",
-      observed: (approximation || fallback) && !noOp,
+      observed: (approximation || fallback) && exact.observed,
       property: probe.property,
       noOp,
-      witness: approximation
-        ? `layout-approximation:${probe.property ?? "unknown"}`
-        : fallback
-          ? "paint-cell-fallback"
-          : "cell-fallback-missing",
-    };
+      edge: exact.edge,
+      expectedValue: exact.expectedValue,
+      observedValue: exact.observedValue,
+      witness: !exact.observed
+        ? exact.witness
+        : approximation
+          ? `layout-approximation:${probe.property ?? "unknown"}`
+          : fallback
+            ? "paint-cell-fallback"
+            : "cell-fallback-missing",
+    });
   }
   const property = cellPropertyEvidence(probe, value, noOp);
-  return {
+  return makeOracle({
     kind: "cell-ir",
     observed: property.observed,
     property: probe.property,
     noOp,
+    edge: property.edge,
+    expectedValue: property.expectedValue,
+    observedValue: property.observedValue,
     witness: property.witness,
-  };
+  });
 }
 
 function diagnosticOracle(
@@ -83,26 +100,274 @@ function diagnosticOracle(
   witness: string,
   observed: boolean,
 ): TailwindCompatibilityOracleEvidence {
-  return { kind: "diagnostic", observed, property: probe.property, noOp: false, witness };
+  return makeOracle({
+    kind: "diagnostic",
+    observed,
+    property: probe.property,
+    noOp: false,
+    witness,
+  });
+}
+
+interface OracleFields {
+  readonly kind: TailwindCompatibilityOracleEvidence["kind"];
+  readonly observed: boolean;
+  readonly property: string | null;
+  readonly edge?: TailwindCompatibilityPaddingEdge | null;
+  readonly expectedValue?: string | null;
+  readonly observedValue?: string | null;
+  readonly noOp: boolean;
+  readonly witness: string;
+}
+
+function makeOracle(fields: OracleFields): TailwindCompatibilityOracleEvidence {
+  return {
+    kind: fields.kind,
+    observed: fields.observed,
+    property: fields.property,
+    edge: fields.edge ?? null,
+    expectedValue: fields.expectedValue ?? null,
+    observedValue: fields.observedValue ?? null,
+    noOp: fields.noOp,
+    witness: fields.witness,
+  };
 }
 
 function cellPropertyEvidence(
   probe: TailwindCompatibilityProbe,
   value: SuccessfulStyleCompilation["value"],
   noOp: boolean,
-): { readonly observed: boolean; readonly witness: string } {
+): CellValueEvidence {
   const accepted = value.utilities.includes(probe.token);
-  const property = probe.property;
-  const visible = property === null || visibleCellProperty(property, value);
-  const explicitDefault = property !== null && isExplicitDefaultToken(property, probe.token);
-  const observed = accepted && visible && (!noOp || explicitDefault);
-  if (!accepted) return { observed: false, witness: "utility-not-retained" };
-  if (!visible) return { observed: false, witness: `wrong-property:${property ?? "none"}` };
-  if (noOp && !explicitDefault) return { observed: false, witness: "cell-ir-no-op" };
+  const evidence = exactCellValue(probe, value);
+  const observed = accepted && evidence.observed;
+  if (!accepted) return { ...evidence, observed: false, witness: "utility-not-retained" };
+  if (!evidence.observed) return evidence;
   return {
     observed,
-    witness: noOp ? `explicit-default:${property}` : `cell-ir:${property ?? "utility"}`,
+    edge: evidence.edge,
+    expectedValue: evidence.expectedValue,
+    observedValue: evidence.observedValue,
+    witness: noOp ? `explicit-default:${probe.property}` : evidence.witness,
   };
+}
+
+interface CellValueEvidence {
+  readonly observed: boolean;
+  readonly edge: TailwindCompatibilityPaddingEdge | null;
+  readonly expectedValue: string | null;
+  readonly observedValue: string | null;
+  readonly witness: string;
+}
+
+function exactCellValue(
+  probe: TailwindCompatibilityProbe,
+  value: SuccessfulStyleCompilation["value"],
+): CellValueEvidence {
+  const expected = expectedCellValue(probe);
+  const observedValue = actualCellValue(probe.property, value);
+  const visible = probe.property === null || visibleCellProperty(probe.property, value);
+  const observed =
+    visible &&
+    (expected.expectedValue === null || expected.expectedValue === observedValue) &&
+    expected.valid;
+  return {
+    observed,
+    edge: expected.edge,
+    expectedValue: expected.expectedValue,
+    observedValue,
+    witness: !expected.valid
+      ? `wrong-property:${probe.property ?? "none"}`
+      : expected.expectedValue !== null && expected.expectedValue !== observedValue
+        ? `wrong-value:${probe.property ?? "none"}`
+        : `cell-ir:${probe.property ?? "utility"}`,
+  };
+}
+
+function expectedCellValue(probe: TailwindCompatibilityProbe): {
+  readonly valid: boolean;
+  readonly edge: TailwindCompatibilityPaddingEdge | null;
+  readonly expectedValue: string | null;
+} {
+  const property = probe.property;
+  if (property === null) return { valid: true, edge: null, expectedValue: null };
+  const body = probe.token.split(":").at(-1) ?? probe.token;
+  const lengthPrefixes: Readonly<Record<string, string>> = {
+    width: "w-",
+    height: "h-",
+    "min-width": "min-w-",
+    "min-height": "min-h-",
+  };
+  const lengthPrefix = lengthPrefixes[property];
+  if (lengthPrefix !== undefined) {
+    if (!body.startsWith(lengthPrefix)) return { valid: false, edge: null, expectedValue: null };
+    if (property.startsWith("min-") && /^\d+$/u.test(body.slice(lengthPrefix.length))) {
+      return {
+        valid: true,
+        edge: null,
+        expectedValue: String(Number(body.slice(lengthPrefix.length))),
+      };
+    }
+    const value = parseLength(body.slice(lengthPrefix.length));
+    return { valid: value !== null, edge: null, expectedValue: value };
+  }
+  const padding = paddingExpectation(property, body);
+  if (padding !== null) return padding;
+  if (property === "gap") {
+    const value = body.startsWith("gap-") ? parseSpacing(body.slice(4)) : null;
+    return { valid: value !== null, edge: null, expectedValue: value };
+  }
+  if (property === "overflow") {
+    const value = body.startsWith("overflow-") ? body.slice(9) : null;
+    return { valid: value !== null, edge: null, expectedValue: value };
+  }
+  if (property === "text-overflow") {
+    return { valid: body === "truncate", edge: null, expectedValue: "true" };
+  }
+  if (property === "font-style" || property === "text-decoration") {
+    const value = property === "font-style" ? ["italic"] : ["underline"];
+    return { valid: body === value[0], edge: null, expectedValue: JSON.stringify(value) };
+  }
+  if (property === "border-radius") {
+    const values: Readonly<Record<string, number>> = {
+      rounded: 1,
+      none: 0,
+      sm: 1,
+      md: 2,
+      lg: 3,
+      xl: 4,
+      "2xl": 6,
+      "3xl": 8,
+      full: 8,
+    };
+    const suffix =
+      body === "rounded" ? "rounded" : body.startsWith("rounded-") ? body.slice(8) : null;
+    const value = suffix === null ? undefined : values[suffix];
+    return value === undefined
+      ? { valid: false, edge: null, expectedValue: null }
+      : { valid: true, edge: null, expectedValue: String(value) };
+  }
+  if (property === "opacity" && body.startsWith("opacity-")) {
+    const value = Number(body.slice(8));
+    return Number.isFinite(value)
+      ? { valid: value >= 0 && value <= 100, edge: null, expectedValue: String(value / 100) }
+      : { valid: false, edge: null, expectedValue: null };
+  }
+  return { valid: true, edge: null, expectedValue: null };
+}
+
+function paddingExpectation(
+  property: string,
+  body: string,
+): {
+  readonly valid: boolean;
+  readonly edge: TailwindCompatibilityPaddingEdge | null;
+  readonly expectedValue: string | null;
+} | null {
+  const prefixes: Readonly<
+    Record<
+      string,
+      { readonly prefix: string; readonly edge: TailwindCompatibilityPaddingEdge | null }
+    >
+  > = {
+    padding: { prefix: "p-", edge: null },
+    "padding-inline": { prefix: "px-", edge: "inline" },
+    "padding-block": { prefix: "py-", edge: "block" },
+    "padding-top": { prefix: "pt-", edge: "top" },
+    "padding-right": { prefix: "pr-", edge: "right" },
+    "padding-bottom": { prefix: "pb-", edge: "bottom" },
+    "padding-left": { prefix: "pl-", edge: "left" },
+  };
+  const expected = prefixes[property];
+  if (expected === undefined) return null;
+  if (!body.startsWith(expected.prefix)) {
+    return { valid: false, edge: expected.edge, expectedValue: null };
+  }
+  const value = parseSpacing(body.slice(expected.prefix.length));
+  const expectedValue =
+    value === null
+      ? null
+      : expected.edge === "inline" || expected.edge === "block"
+        ? JSON.stringify([Number(value), Number(value)])
+        : value;
+  return { valid: value !== null, edge: expected.edge, expectedValue };
+}
+
+function parseSpacing(value: string): string | null {
+  if (value === "px") return "1";
+  if (/^\d+$/u.test(value)) return value;
+  return null;
+}
+
+function parseLength(value: string): string | null {
+  if (value === "auto") return JSON.stringify({ kind: "auto" });
+  if (value === "full" || value === "screen") {
+    return JSON.stringify({ kind: "percent", basisPoints: 10_000 });
+  }
+  if (value === "px") return JSON.stringify({ kind: "cells", value: 1 });
+  if (/^\d+$/u.test(value)) return JSON.stringify({ kind: "cells", value: Number(value) });
+  const fraction = /^(\d+)\/(\d+)$/u.exec(value);
+  if (fraction?.[1] !== undefined && fraction[2] !== undefined) {
+    return JSON.stringify({
+      kind: "percent",
+      basisPoints: Math.round((Number(fraction[1]) / Number(fraction[2])) * 10_000),
+    });
+  }
+  return null;
+}
+
+function actualCellValue(
+  property: string | null,
+  value: SuccessfulStyleCompilation["value"],
+): string | null {
+  const layout = value.ir.layout;
+  switch (property) {
+    case null:
+      return null;
+    case "width":
+      return JSON.stringify(layout.width);
+    case "height":
+      return JSON.stringify(layout.height);
+    case "min-width":
+      return JSON.stringify(layout.minWidth);
+    case "min-height":
+      return JSON.stringify(layout.minHeight);
+    case "padding":
+      return String(layout.padding);
+    case "padding-top":
+      return String(layout.paddingTop);
+    case "padding-right":
+      return String(layout.paddingRight);
+    case "padding-bottom":
+      return String(layout.paddingBottom);
+    case "padding-left":
+      return String(layout.paddingLeft);
+    case "padding-inline":
+      return JSON.stringify([layout.paddingLeft, layout.paddingRight]);
+    case "padding-block":
+      return JSON.stringify([layout.paddingTop, layout.paddingBottom]);
+    case "gap":
+      return String(layout.gap);
+    case "overflow":
+      return layout.overflow;
+    case "text-overflow":
+      return String(value.ir.paint.truncate);
+    case "font-style":
+    case "text-decoration":
+      return JSON.stringify(value.ir.paint.emphasis);
+    case "opacity":
+      return String(value.richPaint.opacity);
+    case "border-radius":
+      return String(value.richPaint.radius);
+    case "background-color":
+      return value.ir.paint.background;
+    case "border-color":
+      return value.ir.paint.border;
+    case "color":
+      return value.ir.paint.foreground;
+    default:
+      return null;
+  }
 }
 
 function visibleCellProperty(
@@ -124,6 +389,8 @@ function visibleCellProperty(
       return value.ir.paint.truncate;
     case "overflow":
       return layout.overflow !== "visible";
+    case "border-radius":
+      return typeof value.richPaint.radius === "number";
     case "gap":
       return typeof layout.gap === "number";
     case "height":
@@ -147,37 +414,59 @@ function visibleCellProperty(
   }
 }
 
-function isExplicitDefaultToken(property: string, token: string): boolean {
-  const body = token.split(":").at(-1) ?? token;
-  return (
-    (property === "gap" && body === "gap-0") ||
-    (property === "height" && body === "h-auto") ||
-    (property === "width" && body === "w-auto") ||
-    (property === "opacity" && body === "opacity-100") ||
-    (property === "min-height" && body === "min-h-0") ||
-    (property === "min-width" && body === "min-w-0") ||
-    (property === "padding" && body === "p-0") ||
-    (property === "padding-top" && body === "pt-0") ||
-    (property === "padding-right" && body === "pr-0") ||
-    (property === "padding-bottom" && body === "pb-0") ||
-    (property === "padding-left" && body === "pl-0") ||
-    (property === "padding-inline" && body === "px-0") ||
-    (property === "padding-block" && body === "py-0") ||
-    (property === "overflow" && body === "overflow-visible")
-  );
-}
-
 function hasRichPaintIntent(
   probe: TailwindCompatibilityProbe,
   value: SuccessfulStyleCompilation["value"],
 ): boolean {
-  if (probe.property === "opacity") return value.richPaint.opacity !== 1;
-  return (
-    value.richPaint.gradient !== null ||
-    value.richPaint.shadow !== null ||
-    value.richPaint.radius > 0 ||
-    value.richPaint.opacity !== 1
-  );
+  const field = richField(probe.property);
+  if (field === "opacity") return value.richPaint.opacity !== 1;
+  if (field === "gradient") return value.richPaint.gradient !== null;
+  if (field === "shadow") return value.richPaint.shadow !== null;
+  if (field === "radius") return value.richPaint.radius > 0;
+  return false;
+}
+
+function richField(property: string | null): "gradient" | "shadow" | "radius" | "opacity" | null {
+  if (property === "opacity") return "opacity";
+  if (property === "border-radius") return "radius";
+  if (property?.includes("gradient") || property === "background-image") return "gradient";
+  if (property?.includes("shadow")) return "shadow";
+  return null;
+}
+
+function expectedRichValue(probe: TailwindCompatibilityProbe): string | null {
+  if (probe.property === "opacity") {
+    const body = probe.token.split(":").at(-1) ?? "";
+    const value = Number(body.slice("opacity-".length));
+    return Number.isFinite(value) ? String(value / 100) : null;
+  }
+  if (probe.property === "border-radius") {
+    const body = probe.token.split(":").at(-1) ?? "";
+    const values: Readonly<Record<string, number>> = {
+      rounded: 1,
+      lg: 3,
+      xl: 4,
+      "2xl": 6,
+      "3xl": 8,
+    };
+    const suffix = body === "rounded" ? "rounded" : body.slice("rounded-".length);
+    return values[suffix] === undefined ? null : String(values[suffix]);
+  }
+  return null;
+}
+
+function actualRichValue(
+  probe: TailwindCompatibilityProbe,
+  value: SuccessfulStyleCompilation["value"],
+): string | null {
+  const field = richField(probe.property);
+  if (field === "opacity") return String(value.richPaint.opacity);
+  if (field === "radius") return String(value.richPaint.radius);
+  if (field === "gradient")
+    return value.richPaint.gradient === null ? null : JSON.stringify(value.richPaint.gradient);
+  if (field === "shadow")
+    return value.richPaint.shadow === null ? null : JSON.stringify(value.richPaint.shadow);
+  return null;
 }
 
 function hasFallbackEvidence(value: unknown): boolean {
@@ -193,6 +482,25 @@ function hasFallbackEvidence(value: unknown): boolean {
   );
 }
 
+function hasCellFallbackEvidence(
+  probe: TailwindCompatibilityProbe,
+  value: SuccessfulStyleCompilation["value"],
+): boolean {
+  if (
+    (probe.property === "width" || probe.property === "height") &&
+    value.layoutApproximations.some((entry) => entry.property === probe.property)
+  ) {
+    return true;
+  }
+  if (probe.property === "opacity") {
+    return value.richPaint.cellFallback.opacity.kind === "preblend";
+  }
+  if (probe.property === "border-radius") {
+    return value.richPaint.cellFallback.radius > 0;
+  }
+  return hasFallbackEvidence(value.richPaint.cellFallback);
+}
+
 function sameObservableOutput(
   left: SuccessfulStyleCompilation["value"],
   right: SuccessfulStyleCompilation["value"],
@@ -203,14 +511,12 @@ function sameObservableOutput(
       richPaint: left.richPaint,
       style: left.style,
       layoutApproximations: left.layoutApproximations,
-      appliedVariants: left.appliedVariants,
     }) ===
     JSON.stringify({
       ir: right.ir,
       richPaint: right.richPaint,
       style: right.style,
       layoutApproximations: right.layoutApproximations,
-      appliedVariants: right.appliedVariants,
     })
   );
 }

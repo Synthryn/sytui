@@ -44,6 +44,14 @@ export type TailwindCompatibilityFailureKind =
 
 export type TailwindCompatibilityProfile = "cell" | "rich";
 
+export type TailwindCompatibilityPaddingEdge =
+  | "top"
+  | "right"
+  | "bottom"
+  | "left"
+  | "inline"
+  | "block";
+
 export interface TailwindCompatibilityRouteRecord {
   readonly cell: TailwindCompatibilityRoute;
   readonly rich: TailwindCompatibilityRoute;
@@ -204,6 +212,9 @@ export interface TailwindCompatibilityOracleEvidence {
   readonly kind: TailwindCompatibilityOracleKind;
   readonly observed: boolean;
   readonly property: string | null;
+  readonly edge: TailwindCompatibilityPaddingEdge | null;
+  readonly expectedValue: string | null;
+  readonly observedValue: string | null;
   readonly noOp: boolean;
   readonly witness: string;
 }
@@ -518,6 +529,9 @@ function observeProbe(
         kind: "materialization" as const,
         observed: false,
         property: probe.property,
+        edge: null,
+        expectedValue: null,
+        observedValue: null,
         noOp: false,
         witness: materializationIssue.reason,
       },
@@ -545,6 +559,9 @@ function observeProbe(
         kind: "diagnostic" as const,
         observed: passed,
         property: probe.property,
+        edge: null,
+        expectedValue: null,
+        observedValue: null,
         noOp: false,
         witness: diagnostic
           ? `diagnostic:${result.error.code}`
@@ -718,7 +735,7 @@ function styleInputFor(
       mouse: semantic.mouse,
       reducedMotion: semantic.reducedMotion,
     },
-    state: semanticActive ? semanticState() : undefined,
+    state: semanticActive ? semanticStateFor(probe) : undefined,
     environment: {
       ...input.environment,
       direction: "ltr",
@@ -751,31 +768,19 @@ function semanticContextFor(
   };
 }
 
-function semanticState(): NonNullable<StyleCompileInput["state"]> {
+function semanticStateFor(
+  probe: TailwindCompatibilityProbe,
+): NonNullable<StyleCompileInput["state"]> {
+  const state = probe.namespace;
   return {
-    active: true,
-    checked: true,
-    disabled: true,
-    focus: true,
-    focusVisible: true,
-    focusWithin: true,
-    hover: true,
-    selected: true,
-    aria: {
-      busy: true,
-      checked: true,
-      disabled: true,
-      expanded: true,
-      hidden: true,
-      pressed: true,
-      readonly: true,
-      required: true,
-      selected: true,
-    },
-    data: { state: "expanded" },
-    group: {},
-    peer: {},
-    has: [".item"],
+    ...(state === "active" ? { active: true } : {}),
+    ...(state === "checked" ? { checked: true } : {}),
+    ...(state === "disabled" ? { disabled: true } : {}),
+    ...(state === "focus" ? { focus: true } : {}),
+    ...(state === "focus-visible" ? { focusVisible: true } : {}),
+    ...(state === "focus-within" ? { focusWithin: true } : {}),
+    ...(state === "hover" ? { hover: true } : {}),
+    ...(state === "selected" ? { selected: true } : {}),
   };
 }
 

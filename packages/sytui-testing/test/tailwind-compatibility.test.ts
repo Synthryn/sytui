@@ -1,11 +1,13 @@
 import { describe, expect, it } from "vitest";
 
 import manifest from "../../../spec/tailwind-terminal-mapping.json" with { type: "json" };
+import { compileStyle, type StyleCompileInput } from "@sytui/core";
 import {
   createTailwindCompatibilityCorpus,
   runTailwindCompatibilityCorpus,
   type TailwindCompatibilityCorpus,
 } from "../src/index.ts";
+import { oracleForSuccess } from "../src/tailwind-compatibility-oracles.ts";
 
 describe("Tailwind compatibility corpus", () => {
   it("materializes every canonical mapping deterministically", () => {
@@ -192,6 +194,8 @@ describe("Tailwind compatibility corpus", () => {
       "paintir",
     ]);
     expect(fallbackObservations.every((observation) => observation.oracle.observed)).toBe(true);
+    expect(fallbackObservations[1]?.oracle.expectedValue).toBe("0.1");
+    expect(fallbackObservations[1]?.oracle.observedValue).toBe("0.1");
 
     const layoutFallback = findProbe(report.corpus, "w-px");
     const layoutFallbackObservations = observationsFor(report, layoutFallback);
@@ -222,16 +226,113 @@ describe("Tailwind compatibility corpus", () => {
     ]);
     expect(unsupportedObservations.every((observation) => observation.oracle.observed)).toBe(true);
   });
+
+  it("rejects wrong property, value, edge, rich field, and semantic condition witnesses", () => {
+    const corpus = createCorpus();
+    const width = findProbe(corpus, "w-4");
+    const widthInput = inputFor("cell", width);
+    const widthValue = compileValue(widthInput);
+    const widthOracle = oracleForSuccess(width, "cell", "cell", widthValue, inputFor);
+    expect(widthOracle.observed).toBe(true);
+    expect(widthOracle.expectedValue).toBe(JSON.stringify({ kind: "cells", value: 4 }));
+    expect(widthOracle.observedValue).toBe(widthOracle.expectedValue);
+
+    const wrongProperty = { ...width, property: "padding-top" };
+    expect(oracleForSuccess(wrongProperty, "cell", "cell", widthValue, inputFor).observed).toBe(
+      false,
+    );
+
+    const wrongValue = { ...width, token: "w-5" };
+    expect(oracleForSuccess(wrongValue, "cell", "cell", widthValue, inputFor).observed).toBe(false);
+
+    const padding = findProbe(corpus, "px-1");
+    const paddingValue = compileValue(inputFor("cell", padding));
+    const paddingOracle = oracleForSuccess(padding, "cell", "cell", paddingValue, inputFor);
+    expect(paddingOracle.observed).toBe(true);
+    expect(paddingOracle.edge).toBe("inline");
+    expect(paddingOracle.expectedValue).toBe(JSON.stringify([1, 1]));
+    const wrongEdge = { ...padding, property: "padding-top" };
+    expect(oracleForSuccess(wrongEdge, "cell", "cell", paddingValue, inputFor).observed).toBe(
+      false,
+    );
+
+    const opacity = findProbe(corpus, "opacity-10");
+    const richOpacity = compileValue(inputFor("rich", opacity));
+    const wrongRichField = { ...opacity, property: "border-radius" };
+    expect(
+      oracleForSuccess(wrongRichField, "rich", "paintir", richOpacity, inputFor).observed,
+    ).toBe(false);
+
+    const hover = requiredVariant(corpus, "hover");
+    const wrongCondition = { ...hover, namespace: "focus", property: "focus" };
+    const wrongConditionValue = compileValue(semanticInputFor("rich", wrongCondition, true));
+    expect(
+      oracleForSuccess(wrongCondition, "rich", "semantic", wrongConditionValue, semanticInputFor)
+        .observed,
+    ).toBe(false);
+  });
 });
 
 function createCorpus(): TailwindCompatibilityCorpus {
   return createTailwindCompatibilityCorpus(manifest);
 }
 
+function inputFor(
+  profile: "cell" | "rich",
+  probe: ReturnType<typeof findProbe>,
+  _semanticActive = true,
+): StyleCompileInput {
+  const colorDepth = profile === "cell" ? "ansi256" : "truecolor";
+  return {
+    utilities: probe.token,
+    capabilities: { colorDepth, mouse: true, reducedMotion: false },
+    environment: { colorDepth, colorScheme: "dark", viewportWidth: 2_000 },
+  };
+}
+
+function semanticInputFor(
+  profile: "cell" | "rich",
+  probe: ReturnType<typeof findProbe>,
+  active = true,
+): StyleCompileInput {
+  const state =
+    active && probe.namespace === "hover"
+      ? { hover: true }
+      : active && probe.namespace === "focus"
+        ? { focus: true }
+        : undefined;
+  return {
+    utilities: probe.token,
+    capabilities: {
+      colorDepth: profile === "cell" ? "ansi256" : "truecolor",
+      mouse: true,
+      reducedMotion: false,
+    },
+    environment: {
+      colorDepth: profile === "cell" ? "ansi256" : "truecolor",
+      colorScheme: "dark",
+      viewportWidth: 2_000,
+    },
+    state,
+  };
+}
+
+function compileValue(input: StyleCompileInput) {
+  const result = compileStyle(input);
+  if (!result.ok) throw new Error(`oracle mutation fixture did not compile: ${result.error.code}`);
+  return result.value;
+}
+
 function expectedInventoryTokens(): string[] {
   return manifest.entries
     .flatMap((entry) => (entry.tokens === undefined ? [] : entry.tokens))
     .map((token) => token.replace(/^\./u, ""));
+}
+
+function requiredVariant(corpus: TailwindCompatibilityCorpus, namespace: string) {
+  const probe = corpus.variants.find((candidate) => candidate.namespace === namespace);
+  if (probe === undefined) throw new Error(`missing semantic probe: ${namespace}`);
+  return probe;
 }
 
 function findProbe(corpus: TailwindCompatibilityCorpus, token: string) {

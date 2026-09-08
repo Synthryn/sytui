@@ -381,6 +381,7 @@ export type {
   TailwindCompatibilityObservation,
   TailwindCompatibilityOracleEvidence,
   TailwindCompatibilityOracleKind,
+  TailwindCompatibilityPaddingEdge,
   TailwindCompatibilityProbe,
   TailwindCompatibilityProbeKind,
   TailwindCompatibilityProfile,
