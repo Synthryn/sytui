@@ -138,12 +138,17 @@ pub use graphics_budget::{
     MAX_GRAPHICS_IN_FLIGHT_UPLOADS, MAX_GRAPHICS_INFLIGHT_UPLOADS, MAX_GRAPHICS_PIXELS,
     MAX_GRAPHICS_PLACEMENTS, MAX_GRAPHICS_RESOURCES, MAX_GRAPHICS_SURFACES, MAX_GRAPHICS_WIDTH,
 };
+#[expect(
+    deprecated,
+    reason = "re-export the deprecated cleanup-generation compatibility alias"
+)]
 pub use graphics_eviction::{
     DEFAULT_GRAPHICS_EVICTION_GRACE_FRAMES, GRAPHICS_RESOURCE_DIGEST_BYTES, GraphicsCleanupToken,
     GraphicsEvictionError, GraphicsEvictionErrorKind, GraphicsEvictionManager,
     GraphicsEvictionPolicy, GraphicsEvictionResult, GraphicsEvictionStats,
     GraphicsResidencyResource, GraphicsResourceContentHash, GraphicsResourceReclaim,
-    GraphicsTerminalPlacementDeletion, MAX_GRAPHICS_EVICTION_GRACE_FRAMES,
+    GraphicsTerminalPlacementDeletion, MAX_GRAPHICS_CLEANUP_GENERATION,
+    MAX_GRAPHICS_EVICTION_GRACE_FRAMES,
 };
 pub use graphics_frame::{
     GraphicsFrameCrop, GraphicsFramePlacement, GraphicsFramePlan, GraphicsFramePlanError,

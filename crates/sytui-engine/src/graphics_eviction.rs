@@ -21,6 +21,12 @@ pub const DEFAULT_GRAPHICS_EVICTION_GRACE_FRAMES: u64 = 2;
 pub const MAX_GRAPHICS_EVICTION_GRACE_FRAMES: u64 = 1_024;
 /// Number of bytes in the canonical graphics-resource content digest.
 pub const GRAPHICS_RESOURCE_DIGEST_BYTES: usize = 32;
+/// Deprecated compatibility alias for the maximum representable cleanup generation.
+///
+/// Cleanup tokens use the full non-zero `u64` namespace. This alias remains
+/// for source compatibility and will be removed in a future breaking release.
+#[deprecated(note = "cleanup generations use the full non-zero u64 namespace; use u64::MAX")]
+pub const MAX_GRAPHICS_CLEANUP_GENERATION: u64 = u64::MAX;
 
 /// Checked token for one prepared cleanup transaction.
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
