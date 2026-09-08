@@ -338,42 +338,42 @@
       "protocol_session_id": "rio-0.5.27-macos-arm64-pty-7",
       "requests": [
         {
-          "control": "a=d,i=101,p=201,d=p",
+          "control": "a=d,i=101,p=201,d=i",
           "payload_bytes": 0,
           "payload_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
           "response": "",
           "state": "not-applicable"
         },
         {
-          "control": "a=d,i=101,p=202,d=p",
+          "control": "a=d,i=101,p=202,d=i",
           "payload_bytes": 0,
           "payload_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
           "response": "",
           "state": "not-applicable"
         },
         {
-          "control": "a=d,i=101,p=203,d=p",
+          "control": "a=d,i=101,p=203,d=i",
           "payload_bytes": 0,
           "payload_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
           "response": "",
           "state": "not-applicable"
         },
         {
-          "control": "a=d,i=101,p=204,d=p",
+          "control": "a=d,i=101,p=204,d=i",
           "payload_bytes": 0,
           "payload_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
           "response": "",
           "state": "not-applicable"
         },
         {
-          "control": "a=d,i=101,p=205,d=p",
+          "control": "a=d,i=101,p=205,d=i",
           "payload_bytes": 0,
           "payload_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
           "response": "",
           "state": "not-applicable"
         },
         {
-          "control": "a=d,i=101,p=206,d=p",
+          "control": "a=d,i=101,p=206,d=i",
           "payload_bytes": 0,
           "payload_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
           "response": "",
@@ -387,7 +387,7 @@
           "state": "supported"
         },
         {
-          "control": "a=d,i=101,p=206,d=p",
+          "control": "a=d,i=101,p=206,d=i",
           "payload_bytes": 0,
           "payload_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
           "response": "",
@@ -408,11 +408,11 @@
           "state": "unsupported"
         }
       ],
-      "state": "supported",
+      "state": "unknown",
       "visual": {
         "capture_sha256": "9f70f375bdd22dc65691a3e502279a845251738fec7e757ef556341213eb40c3",
         "conclusive": false,
-        "observation": "Placement deletion retained the image for a subsequent placement; uppercase image deletion made the final placement return ENOENT."
+        "observation": "Rio acknowledges the silent d=i placement deletes, but the subsequent placement update is not a deletion witness and the final ENOENT follows d=I; no correlated post-delete observable proves placement removal."
       },
       "visual_session_id": "rio-0.5.27-macos-arm64-visual-general-66057"
     },

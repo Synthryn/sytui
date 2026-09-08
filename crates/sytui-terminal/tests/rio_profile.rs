@@ -683,6 +683,9 @@ fn assert_rio_feature_fixture(fixture: &Value) {
                 assert!(source.get("observation").and_then(Value::as_str).is_some());
             }
         }
+        if feature == RioFeature::Deletion {
+            assert_rio_deletion_fixture(entry);
+        }
     }
 }
 
@@ -698,6 +701,31 @@ fn assert_rio_cleanup_fixture(fixture: &Value) {
     assert_eq!(cleanup["post_state"]["marker"].as_str(), Some("RIO-CLEANUP-COMPLETE"));
     assert_eq!(cleanup["post_state"]["stale_graphics"].as_bool(), Some(false));
     assert_eq!(cleanup["requests"][0]["control"].as_str(), Some("ESC[2J ESC[H"));
+}
+
+fn assert_rio_deletion_fixture(feature: &Map<String, Value>) {
+    assert_eq!(feature.get("state").and_then(Value::as_str), Some("unknown"));
+    let requests = feature["requests"].as_array().expect("Rio deletion requests are missing");
+    let mut saw_image_free = false;
+    let mut saw_placement_delete = false;
+    for request in requests {
+        let control = request["control"].as_str().expect("Rio deletion control is missing");
+        if control.contains(",d=I") {
+            saw_image_free = true;
+            continue;
+        }
+        if control.starts_with("a=d,") {
+            saw_placement_delete = true;
+            assert!(control.contains("i=101"));
+            assert!(control.contains("p="));
+            assert!(control.ends_with(",d=i"));
+            assert_eq!(request["state"].as_str(), Some("not-applicable"));
+        }
+    }
+    assert!(saw_placement_delete);
+    assert!(saw_image_free);
+    let visual = feature["visual"].as_object().expect("Rio deletion visual witness is missing");
+    assert_eq!(visual.get("conclusive").and_then(Value::as_bool), Some(false));
 }
 
 #[test]
@@ -735,7 +763,7 @@ fn rio_physical_pty_probe_classifies_each_pinned_subfeature() {
     assert_eq!(fixture.state(RioFeature::Resize), FixtureState::Unknown);
     assert_eq!(fixture.state(RioFeature::Scroll), FixtureState::Unknown);
     assert_eq!(fixture.state(RioFeature::Replacement), FixtureState::Unknown);
-    assert_eq!(fixture.state(RioFeature::Deletion), FixtureState::Supported);
+    assert_eq!(fixture.state(RioFeature::Deletion), FixtureState::Unknown);
     assert_eq!(fixture.state(RioFeature::Animation), FixtureState::Unsupported);
 }
 
