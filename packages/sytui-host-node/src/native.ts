@@ -153,6 +153,7 @@ export interface NativeCapabilityEvidence {
 }
 
 export interface NativeCapabilitySnapshot {
+  readonly route?: string;
   readonly routeGeneration: string;
   readonly evidence: readonly NativeCapabilityEvidence[];
 }

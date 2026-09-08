@@ -119,10 +119,11 @@ impl<'catalog> StyleDynamicClassCompiler<'catalog> {
 mod tests {
     use super::*;
     use crate::{
-        LayoutLength, MAX_CLASS_NAME_LENGTH, MAX_CLASS_NAME_TOKENS, PaintColor,
+        LayoutLength, LayoutViewport, MAX_CLASS_NAME_LENGTH, MAX_CLASS_NAME_TOKENS, PaintColor,
         StyleCacheErrorKind, StyleCapabilityEvidence, StyleCapabilityTier, StyleColorDepth,
-        StyleEnvironment, StyleMotionEvidence, StyleMotionPreference, StyleRouteEvidence,
-        StyleRouteKind, StyleThemeDiagnosticCode, StyleToken, StyleValue, UtilityParseErrorKind,
+        StyleEnvironment, StyleLocalStateKey, StyleMotionEvidence, StyleMotionPreference,
+        StyleRouteEvidence, StyleRouteKind, StyleThemeDiagnosticCode, StyleToken, StyleValue,
+        UtilityParseErrorKind,
     };
 
     fn catalog() -> &'static StyleCatalog {
@@ -319,11 +320,38 @@ mod tests {
     }
 
     #[test]
-    fn generic_compiler_rejects_responsive_variants() {
-        let error = StyleDynamicClassCompiler::new(catalog())
+    fn generic_compiler_keeps_responsive_variants_inactive_without_viewport() {
+        let program = StyleDynamicClassCompiler::new(catalog())
             .compile("sm:bg-red", &theme(), StyleCacheContext::new())
-            .expect_err("responsive variants use ResponsiveVariantProgram");
-        assert_eq!(error.kind(), StyleCacheErrorKind::UnsupportedVariant);
+            .expect("responsive variants remain inactive without viewport evidence");
+        assert!(program.is_empty());
+    }
+
+    #[test]
+    fn responsive_and_local_variants_use_their_evaluator_evidence() {
+        let theme = theme();
+        let mut compiler = StyleDynamicClassCompiler::new(catalog());
+        let wide = compiler
+            .compile(
+                "sm:bg-red",
+                &theme,
+                StyleCacheContext::new()
+                    .with_viewport(LayoutViewport { columns: 800, rows: 24 }, 1),
+            )
+            .expect("responsive viewport evidence");
+        assert_eq!(wide.len(), 1);
+
+        let focused = compiler
+            .compile(
+                "focus:bg-red",
+                &theme,
+                StyleCacheContext::new().with_local_variant_state(StyleLocalStateKey::Focus, true),
+            )
+            .expect("local focus evidence");
+        assert_eq!(focused.len(), 1);
+        let color =
+            catalog().get_by_name(crate::STYLE_CORE_NAMESPACE, "color").expect("color").id();
+        assert!(focused.value(color).is_some());
     }
 
     #[test]

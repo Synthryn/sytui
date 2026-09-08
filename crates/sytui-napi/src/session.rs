@@ -22,8 +22,11 @@ use sytui_engine::{
     AnsiCapabilities, AnsiColorDepth, CustomSurfaceRenderInput, CustomSurfaceRenderOutput, Engine,
     FramePipelineOptions, HitRegion, InteractionRect, LayoutOverlay, LayoutResult, LayoutViewport,
     PixelDimensions, PixelGeometry, PixelGeometryEvidence, PixelGeometryGeneration,
-    PixelGeometryWitness, PointerEvents, ScrollOffset, UnicodeProfile, VisualLayer,
-    default_unicode_profile, render_custom_surface, unicode_profile,
+    PixelGeometryWitness, PointerEvents, ScrollOffset, StyleCacheContext, StyleCapabilityEvidence,
+    StyleCapabilityTier, StyleColorDepth, StyleEnvironment, StyleEnvironmentGenerations,
+    StyleLocalStateKey, StyleMotionEvidence, StyleMotionPreference, StyleRouteEvidence,
+    StyleRouteKind, UnicodeProfile, VisualLayer, default_unicode_profile, render_custom_surface,
+    unicode_profile,
 };
 use sytui_protocol::{
     CURRENT_PROTOCOL_REVISION, EventBatch, HostHandle, Limits, MAX_BATCH_BYTES,
@@ -180,11 +183,14 @@ struct ParsedOutputProfile {
 #[derive(Debug, Clone)]
 struct ParsedCapabilitySnapshot {
     features: std::collections::BTreeMap<String, bool>,
+    route: Option<String>,
+    route_generation: String,
 }
 
 #[derive(Debug, Clone, Copy)]
 struct ParsedTerminalModes {
     cursor: bool,
+    mouse: bool,
 }
 
 /// Dimensions captured when a commit is admitted. The native layout and
@@ -489,6 +495,18 @@ fn parse_capability_snapshot(
             "commit context capability evidence exceeds the bounded evidence limit",
         ));
     }
+    if let Some(route) = snapshot.route.as_ref() {
+        if route.is_empty()
+            || route.len() > MAX_CAPABILITY_FIELD_BYTES
+            || route.chars().any(char::is_control)
+        {
+            return Err(BindingError::invalid_input(
+                "capability snapshot route must be a bounded non-control string",
+            ));
+        }
+    }
+    let route = snapshot.route;
+    let route_generation = snapshot.route_generation.clone();
     let mut features = std::collections::BTreeMap::new();
     for evidence in snapshot.evidence {
         if evidence.feature.is_empty()
@@ -542,11 +560,11 @@ fn parse_capability_snapshot(
             ));
         }
     }
-    Ok(ParsedCapabilitySnapshot { features })
+    Ok(ParsedCapabilitySnapshot { features, route, route_generation })
 }
 
 fn parse_terminal_modes(modes: &NativeTerminalModes) -> ParsedTerminalModes {
-    ParsedTerminalModes { cursor: modes.cursor }
+    ParsedTerminalModes { cursor: modes.cursor, mouse: modes.mouse }
 }
 
 fn capability_value(snapshot: Option<&ParsedCapabilitySnapshot>, names: &[&str]) -> Option<bool> {
@@ -4450,12 +4468,136 @@ fn pixel_geometry_from_trusted(
     })
 }
 
+fn style_cache_context(terminal: &NativeTerminal, pending: &PendingCommit) -> StyleCacheContext {
+    let context = &pending.context;
+    let terminal_capabilities = terminal.capabilities();
+    let snapshot = context.capability_snapshot.as_ref();
+    let route_generation = snapshot
+        .and_then(|snapshot| snapshot.route_generation.parse::<u64>().ok())
+        .unwrap_or(context.session_generation);
+    let color_depth = context
+        .color_depth
+        .or_else(|| context.profile.as_ref().and_then(|profile| profile.color_depth))
+        .or_else(|| {
+            (!terminal.is_headless()).then_some(match terminal_capabilities.color_depth {
+                sytui_terminal::TerminalColorDepth::Monochrome => AnsiColorDepth::Monochrome,
+                sytui_terminal::TerminalColorDepth::Ansi16 => AnsiColorDepth::Ansi16,
+                sytui_terminal::TerminalColorDepth::Ansi256 => AnsiColorDepth::Ansi256,
+                sytui_terminal::TerminalColorDepth::TrueColor => AnsiColorDepth::TrueColor,
+            })
+        });
+    let color_depth = color_depth.map_or(StyleColorDepth::Unknown, style_color_depth);
+    let mouse = capability_value(snapshot, &["mouse", "mouse.cell"])
+        .or_else(|| context.modes.map(|modes| modes.mouse))
+        .or_else(|| (!terminal.is_headless()).then_some(terminal_capabilities.mouse));
+    let synchronized_output =
+        capability_value(snapshot, &["synchronized-output", "sync-output", "synchronized_output"])
+            .or_else(|| {
+                (!terminal.is_headless()).then_some(terminal_capabilities.synchronized_output)
+            });
+    let pixel_geometry = capability_value(snapshot, &["pixel-geometry", "mouse.pixel"])
+        .or_else(|| terminal.trusted_graphics_geometry().map(|_| true));
+    let media = capability_value(snapshot, &["media", "graphics", "kitty"]);
+    let tier = if media == Some(true) || pixel_geometry == Some(true) {
+        StyleCapabilityTier::Media
+    } else if color_depth != StyleColorDepth::Unknown
+        || mouse.is_some()
+        || synchronized_output.is_some()
+    {
+        StyleCapabilityTier::EnhancedCell
+    } else if !terminal.is_headless() {
+        StyleCapabilityTier::Cell
+    } else {
+        StyleCapabilityTier::Unknown
+    };
+    let mut capabilities =
+        StyleCapabilityEvidence::new(tier, route_generation).with_color_depth(color_depth);
+    if let Some(mouse) = mouse {
+        capabilities = capabilities.with_mouse(mouse);
+    }
+    if let Some(pixel_geometry) = pixel_geometry {
+        capabilities = capabilities.with_pixel_geometry(pixel_geometry);
+    }
+    if let Some(synchronized_output) = synchronized_output {
+        capabilities = capabilities.with_synchronized_output(synchronized_output);
+    }
+    let route = snapshot
+        .and_then(|snapshot| snapshot.route.as_deref())
+        .and_then(style_route_kind)
+        .or_else(|| (!terminal.is_headless()).then_some(StyleRouteKind::Local))
+        .unwrap_or(StyleRouteKind::Unknown);
+    let motion = if capability_value(snapshot, &["reduced-motion", "motion-reduce"]) == Some(true) {
+        StyleMotionPreference::Reduced
+    } else if capability_value(snapshot, &["motion-safe", "motion-standard"]) == Some(true) {
+        StyleMotionPreference::Standard
+    } else {
+        StyleMotionPreference::Unknown
+    };
+    let environment = StyleEnvironment::with_generations(
+        StyleEnvironmentGenerations::new(
+            route_generation,
+            route_generation,
+            context.session_generation,
+        ),
+        capabilities,
+        StyleRouteEvidence::new(route, route_generation),
+        StyleMotionEvidence::new(motion, context.session_generation),
+    );
+    let mut style_context = StyleCacheContext::new()
+        .with_environment(environment)
+        .with_viewport(pending.viewport.layout(), context.scene_revision.max(1));
+    for (feature, state) in [
+        ("hover", StyleLocalStateKey::Hover),
+        ("focus", StyleLocalStateKey::Focus),
+        ("focus-visible", StyleLocalStateKey::FocusVisible),
+        ("focus-within", StyleLocalStateKey::FocusWithin),
+        ("active", StyleLocalStateKey::Active),
+        ("disabled", StyleLocalStateKey::Disabled),
+        ("selected", StyleLocalStateKey::Selected),
+        ("checked", StyleLocalStateKey::Checked),
+        ("expanded", StyleLocalStateKey::Expanded),
+    ] {
+        if capability_value(snapshot, &[feature, &format!("style.{feature}")]) == Some(true) {
+            style_context = style_context.with_local_variant_state(state, true);
+        }
+    }
+    if let Some(mouse) = mouse {
+        style_context = style_context.with_local_mouse(mouse);
+    }
+    style_context
+}
+
+fn style_color_depth(depth: AnsiColorDepth) -> StyleColorDepth {
+    match depth {
+        AnsiColorDepth::Monochrome => StyleColorDepth::Monochrome,
+        AnsiColorDepth::Ansi16 => StyleColorDepth::Ansi16,
+        AnsiColorDepth::Ansi256 => StyleColorDepth::Ansi256,
+        AnsiColorDepth::TrueColor => StyleColorDepth::TrueColor,
+    }
+}
+
+fn style_route_kind(route: &str) -> Option<StyleRouteKind> {
+    match route {
+        "local" => Some(StyleRouteKind::Local),
+        "remote" => Some(StyleRouteKind::Remote),
+        "ssh" => Some(StyleRouteKind::Ssh),
+        "tmux" => Some(StyleRouteKind::Tmux),
+        "zellij" => Some(StyleRouteKind::Zellij),
+        "mosh" => Some(StyleRouteKind::Mosh),
+        "conpty" => Some(StyleRouteKind::Conpty),
+        "nested" => Some(StyleRouteKind::Nested),
+        "bandwidth-constrained" => Some(StyleRouteKind::BandwidthConstrained),
+        _ => None,
+    }
+}
+
 fn apply_pending_commit(
     candidate: &mut Engine,
     pending: &PendingCommit,
     terminal: &NativeTerminal,
 ) -> BindingResult<(NativeEvent, sytui_engine::CommittedFrame)> {
     let transaction = commit_transaction(&pending.batch)?;
+    candidate.set_style_cache_context(style_cache_context(terminal, pending));
     candidate.apply_batch(&pending.batch).map_err(|error| {
         BindingError::invalid_input(format!("mutation batch rejected during execution: {error}"))
     })?;
@@ -4814,6 +4956,33 @@ mod viewport_tests {
         .expect("encoded styled root batch")
     }
 
+    fn class_root_batch(transaction: u64, source: &str) -> Vec<u8> {
+        MutationBatch::new(
+            CURRENT_PROTOCOL_REVISION,
+            vec![
+                Mutation::CreateRoot { handle: handle(1) },
+                Mutation::CreateText {
+                    handle: handle(2),
+                    parent: handle(1),
+                    text: BoundedText::try_from_str("styled", sytui_protocol::MAX_TEXT_BYTES)
+                        .expect("text"),
+                },
+                Mutation::SetStyleClasses {
+                    handle: handle(2),
+                    source: BoundedText::try_from_str(source, sytui_protocol::MAX_TEXT_BYTES)
+                        .expect("class source"),
+                },
+                Mutation::Append { parent: handle(1), child: handle(2) },
+                Mutation::Commit {
+                    transaction: TransactionId::new(transaction).expect("transaction"),
+                },
+            ],
+        )
+        .expect("class root batch")
+        .encode()
+        .expect("encoded class root batch")
+    }
+
     fn update_child_batch(transaction: u64) -> Vec<u8> {
         MutationBatch::new(
             CURRENT_PROTOCOL_REVISION,
@@ -5007,6 +5176,28 @@ mod viewport_tests {
         session.drain_output_handle(u32::MAX).expect("headless styled output")
     }
 
+    fn class_output(source: &str, mut context: NativeCommitContext) -> String {
+        context.columns = context.columns.max(20);
+        let session = NativeSession::with_event_limit_and_mode(2, NativeTerminalMode::Headless);
+        session
+            .commit_with_context_handle(&class_root_batch(1, source), context)
+            .expect("headless class commit accepted");
+        drain_ready_events(&session, 1);
+        String::from_utf8(session.drain_output_handle(u32::MAX).expect("class output"))
+            .expect("class output UTF-8")
+    }
+
+    fn evidence(feature: &str) -> NativeCapabilityEvidence {
+        NativeCapabilityEvidence {
+            feature: feature.to_owned(),
+            state: String::from("observed"),
+            source: String::from("probe"),
+            route_generation: String::from("1"),
+            recognition: String::from("confirmed"),
+            conflict: false,
+        }
+    }
+
     #[test]
     fn pixel_surface_capability_comes_from_the_live_terminal_route() {
         let headless = NativeSession::new_headless_handle();
@@ -5042,6 +5233,51 @@ mod viewport_tests {
             .commit_with_context_handle(&root_batch(1), context)
             .expect_err("unknown color depth must be rejected");
         assert_eq!(error.kind(), crate::BindingErrorKind::InvalidInput);
+    }
+
+    #[test]
+    fn committed_capability_and_local_evidence_activate_native_classes() {
+        let mut context = context(1);
+        context.columns = 800;
+        context.color_depth = Some(String::from("truecolor"));
+        context.capability_snapshot = Some(NativeCapabilitySnapshot {
+            route: Some(String::from("local")),
+            route_generation: String::from("1"),
+            evidence: vec![evidence("media"), evidence("focus")],
+        });
+        let output = class_output("media:bg-red focus:text-red", context);
+        assert!(
+            output.contains("48;2;128;0;0"),
+            "media variant did not publish background: {output:?}"
+        );
+        assert!(
+            output.contains("38;2;128;0;0"),
+            "focus variant did not publish foreground: {output:?}"
+        );
+    }
+
+    #[test]
+    fn native_responsive_classes_use_the_committed_viewport_and_fail_closed_without_state() {
+        let output = class_output("sm:text-red", context(1));
+        assert!(
+            !output.contains("38;2;128;0;0"),
+            "responsive class activated without viewport: {output:?}"
+        );
+
+        let mut wide = context(1);
+        wide.columns = 800;
+        wide.color_depth = Some(String::from("truecolor"));
+        let output = class_output("sm:text-red", wide);
+        assert!(
+            output.contains("38;2;128;0;0"),
+            "responsive class ignored committed viewport: {output:?}"
+        );
+
+        let output = class_output("hover:text-red", context(1));
+        assert!(
+            !output.contains("38;2;128;0;0"),
+            "local hover activated without state evidence: {output:?}"
+        );
     }
 
     #[test]
@@ -5285,6 +5521,7 @@ mod viewport_tests {
             osc8: Some(false),
         });
         commit.capability_snapshot = Some(NativeCapabilitySnapshot {
+            route: None,
             route_generation: String::from("1"),
             evidence: vec![NativeCapabilityEvidence {
                 feature: String::from("sync-output"),

@@ -113,6 +113,8 @@ pub struct NativeCapabilityEvidence {
 #[derive(Debug, Clone)]
 #[napi(object)]
 pub struct NativeCapabilitySnapshot {
+    /// Route kind selected by the owning host, when known.
+    pub route: Option<String>,
     pub route_generation: String,
     pub evidence: Vec<NativeCapabilityEvidence>,
 }

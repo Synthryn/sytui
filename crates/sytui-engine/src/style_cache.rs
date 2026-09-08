@@ -14,11 +14,12 @@ use std::{
 
 use crate::style_ir::StyleIR;
 use crate::{
-    ByteSpan, InternedUtilityList, RelationshipNode, StyleCatalog, StyleCatalogDependency,
-    StyleEnvironment, StyleEnvironmentGenerations, StyleParameterBatch, StyleParameterError,
-    StyleParameterInvalidation, StyleProgram, StyleProgramError, StyleProgramId, StyleTheme,
-    StyleUtilityInterner, StyleValue, StyleValueCompilation, StyleValueCompileError,
-    StyleValueCompiler, UtilityInternId, UtilityParseError,
+    ByteSpan, InternedUtilityList, LayoutViewport, RelationshipNode, StyleCatalog,
+    StyleCatalogDependency, StyleEnvironment, StyleEnvironmentGenerations, StyleLocalStateKey,
+    StyleParameterBatch, StyleParameterError, StyleParameterInvalidation, StyleProgram,
+    StyleProgramError, StyleProgramId, StyleTheme, StyleUtilityInterner, StyleValue,
+    StyleValueCompilation, StyleValueCompileError, StyleValueCompiler, UtilityInternId,
+    UtilityParseError,
 };
 
 /// Default number of computed style entries retained by one cache.
@@ -54,6 +55,9 @@ pub struct StyleCacheContext {
     container_generation: u64,
     environment: StyleEnvironmentGenerations,
     environment_evidence: Option<StyleEnvironment>,
+    viewport: Option<(u32, u32)>,
+    local_state: [Option<bool>; 9],
+    local_mouse: Option<bool>,
 }
 
 impl StyleCacheContext {
@@ -69,6 +73,9 @@ impl StyleCacheContext {
             container_generation: 0,
             environment: StyleEnvironmentGenerations::new(0, 0, 0),
             environment_evidence: None,
+            viewport: None,
+            local_state: [None; 9],
+            local_mouse: None,
         }
     }
 
@@ -134,6 +141,32 @@ impl StyleCacheContext {
         self
     }
 
+    /// Attach the current logical viewport and its layout generation.
+    #[must_use]
+    pub const fn with_viewport(mut self, viewport: LayoutViewport, generation: u64) -> Self {
+        self.viewport = Some((viewport.columns, viewport.rows));
+        self.viewport_generation = generation;
+        self
+    }
+
+    /// Attach one committed local interaction-state observation.
+    #[must_use]
+    pub const fn with_local_variant_state(
+        mut self,
+        state: StyleLocalStateKey,
+        value: bool,
+    ) -> Self {
+        self.local_state[local_state_index(state)] = Some(value);
+        self
+    }
+
+    /// Attach committed pointer/mouse capability evidence for local hover.
+    #[must_use]
+    pub const fn with_local_mouse(mut self, value: bool) -> Self {
+        self.local_mouse = Some(value);
+        self
+    }
+
     /// Return the local state identity, when supplied.
     pub const fn state_identity(self) -> Option<StyleCacheNodeIdentity> {
         self.state_identity
@@ -172,6 +205,30 @@ impl StyleCacheContext {
     /// Return current capability, route, and motion evidence, when supplied.
     pub const fn environment_evidence(self) -> Option<StyleEnvironment> {
         self.environment_evidence
+    }
+
+    /// Return the current logical viewport, when supplied.
+    pub const fn viewport(self) -> Option<LayoutViewport> {
+        match self.viewport {
+            Some((columns, rows)) => Some(LayoutViewport { columns, rows }),
+            None => None,
+        }
+    }
+
+    fn local_state(self, prefix: &str) -> Option<bool> {
+        let state = match prefix {
+            "hover" => StyleLocalStateKey::Hover,
+            "focus" => StyleLocalStateKey::Focus,
+            "focus-visible" => StyleLocalStateKey::FocusVisible,
+            "focus-within" => StyleLocalStateKey::FocusWithin,
+            "active" => StyleLocalStateKey::Active,
+            "disabled" => StyleLocalStateKey::Disabled,
+            "selected" => StyleLocalStateKey::Selected,
+            "checked" => StyleLocalStateKey::Checked,
+            "expanded" => StyleLocalStateKey::Expanded,
+            _ => return None,
+        };
+        self.local_state[local_state_index(state)]
     }
 }
 
@@ -344,6 +401,9 @@ struct ContextKey {
     route_generation: Option<u64>,
     motion_generations: Option<MotionGenerations>,
     environment: Option<StyleEnvironment>,
+    viewport: Option<(u32, u32)>,
+    local_state: Option<[Option<bool>; 9]>,
+    local_mouse: Option<bool>,
 }
 
 impl ContextKey {
@@ -382,6 +442,9 @@ impl ContextKey {
             environment: (dependencies.profile || dependencies.route || dependencies.motion)
                 .then_some(context.environment_evidence)
                 .flatten(),
+            viewport: dependencies.viewport.then_some(context.viewport).flatten(),
+            local_state: dependencies.state.then_some(context.local_state),
+            local_mouse: dependencies.state.then_some(context.local_mouse).flatten(),
         }
     }
 
@@ -409,6 +472,9 @@ impl ContextKey {
             || self
                 .environment
                 .is_some_and(|evidence| Some(evidence) != context.environment_evidence)
+            || self.viewport.is_some_and(|viewport| Some(viewport) != context.viewport)
+            || self.local_state.is_some_and(|state| Some(state) != Some(context.local_state))
+            || self.local_mouse.is_some_and(|mouse| Some(mouse) != context.local_mouse)
     }
 
     fn has_identity(self, identity: StyleCacheNodeIdentity) -> bool {
@@ -507,19 +573,67 @@ fn activate_token(
             | StyleCatalogDependency::ReducedMotion => context
                 .environment_evidence
                 .is_some_and(|environment| environment.evaluate(&name).is_active()),
-            StyleCatalogDependency::State
-            | StyleCatalogDependency::Viewport
-            | StyleCatalogDependency::Container => {
-                return Err(StyleCacheError::UnsupportedVariant {
-                    span: prefix.span(),
-                    prefix: name,
-                });
-            }
+            StyleCatalogDependency::State => local_variant_active(&name, context),
+            StyleCatalogDependency::Viewport => responsive_variant_active(&name, context),
+            StyleCatalogDependency::Container => false,
             StyleCatalogDependency::None => true,
         };
         active &= predicate_active;
     }
     Ok(active)
+}
+
+fn local_variant_active(prefix: &str, context: StyleCacheContext) -> bool {
+    let Some(value) = context.local_state(prefix) else { return false };
+    value && (!matches!(prefix, "hover") || context.local_mouse == Some(true))
+}
+
+const fn local_state_index(state: StyleLocalStateKey) -> usize {
+    match state {
+        StyleLocalStateKey::Hover => 0,
+        StyleLocalStateKey::Focus => 1,
+        StyleLocalStateKey::FocusVisible => 2,
+        StyleLocalStateKey::FocusWithin => 3,
+        StyleLocalStateKey::Active => 4,
+        StyleLocalStateKey::Disabled => 5,
+        StyleLocalStateKey::Selected => 6,
+        StyleLocalStateKey::Checked => 7,
+        StyleLocalStateKey::Expanded => 8,
+    }
+}
+
+fn responsive_variant_active(prefix: &str, context: StyleCacheContext) -> bool {
+    let Some(viewport) = context.viewport() else { return false };
+    let Some(range) = responsive_range(prefix) else { return false };
+    let variant = crate::ResponsiveVariant::viewport(1, prefix, range);
+    let Ok(program) = crate::ResponsiveVariantProgram::compile(&[variant]) else { return false };
+    program
+        .evaluate(crate::ResponsiveVariantContext::new(viewport, context.viewport_generation))
+        .is_active(1)
+}
+
+fn responsive_range(prefix: &str) -> Option<crate::ResponsiveRange> {
+    let breakpoints = [("sm", 640), ("md", 768), ("lg", 1024), ("xl", 1280), ("2xl", 1536)];
+    if let Some((_, width)) = breakpoints.iter().find(|(name, _)| *name == prefix) {
+        return Some(crate::ResponsiveRange::width(Some(*width), None));
+    }
+    if let Some(name) = prefix.strip_prefix("max-") {
+        let width = breakpoints
+            .iter()
+            .find(|(candidate, _)| *candidate == name)
+            .map(|(_, width)| *width)
+            .or_else(|| name.parse::<u32>().ok())?;
+        return Some(crate::ResponsiveRange::width(None, width.checked_sub(1)));
+    }
+    if let Some(name) = prefix.strip_prefix("min-") {
+        let width = breakpoints
+            .iter()
+            .find(|(candidate, _)| *candidate == name)
+            .map(|(_, width)| *width)
+            .or_else(|| name.parse::<u32>().ok())?;
+        return Some(crate::ResponsiveRange::width(Some(width), None));
+    }
+    None
 }
 
 fn pattern_matches(pattern: &str, value: &str) -> bool {
@@ -1424,10 +1538,10 @@ mod tests {
         cache.program("text-red", &theme, static_again).expect("static again");
         assert_eq!(cache.stats().hits, 1);
 
-        let error = cache
+        let program = cache
             .program("sm:text-red", &theme, StyleCacheContext::new())
-            .expect_err("responsive variants use ResponsiveVariantProgram");
-        assert_eq!(error.kind(), StyleCacheErrorKind::UnsupportedVariant);
+            .expect("responsive variants remain inactive without viewport evidence");
+        assert!(program.is_empty());
     }
 
     #[test]
@@ -1438,11 +1552,11 @@ mod tests {
         let first = StyleCacheContext::new()
             .with_state(StyleCacheNodeIdentity::new(4, 1), 1)
             .with_relationship(target, 1);
-        let error = cache
+        let program = cache
             .program("group-hover:text-red", &theme, first)
-            .expect_err("relationship variants use their dedicated compiler boundary");
-        assert_eq!(error.kind(), StyleCacheErrorKind::UnsupportedVariant);
-        assert_eq!(cache.invalidate_context(first.with_relationship(target, 2)), 0);
+            .expect("relationship variants remain inactive without relationship evidence");
+        assert!(program.is_empty());
+        assert_eq!(cache.invalidate_context(first.with_relationship(target, 2)), 1);
     }
 
     #[test]
@@ -1518,12 +1632,12 @@ mod tests {
     }
 
     #[test]
-    fn generic_cache_rejects_variants_owned_by_other_boundaries() {
+    fn generic_cache_keeps_responsive_variants_inactive_without_viewport() {
         let mut cache = StyleCache::new(catalog());
-        let error = cache
+        let program = cache
             .program("sm:text-red", &theme(PaintColor::rgb(1, 2, 3)), StyleCacheContext::new())
-            .expect_err("responsive variants require the responsive program boundary");
-        assert_eq!(error.kind(), StyleCacheErrorKind::UnsupportedVariant);
+            .expect("responsive variants remain inactive without viewport evidence");
+        assert!(program.is_empty());
     }
 
     #[test]

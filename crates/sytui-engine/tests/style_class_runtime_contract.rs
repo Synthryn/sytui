@@ -178,7 +178,7 @@ fn discarded_border_geometry_classes_are_rejected_atomically() {
 
 #[test]
 fn generic_tree_rejects_responsive_and_unsupported_dark_variants() {
-    for source in ["sm:bg-red", "dark:bg-red"] {
+    for source in ["dark:bg-red"] {
         let root = handle(1);
         let mut engine = Engine::new();
         let result = engine.apply_batch(&batch(
@@ -191,6 +191,21 @@ fn generic_tree_rejects_responsive_and_unsupported_dark_variants() {
         assert!(result.is_err(), "generic tree accepted unsupported variant {source:?}");
         assert!(engine.node(root).is_err(), "unsupported variant published {source:?}");
     }
+
+    let root = handle(1);
+    let mut engine = Engine::new();
+    engine
+        .apply_batch(&batch(
+            1,
+            vec![
+                Mutation::CreateRoot { handle: root },
+                Mutation::SetStyleClasses { handle: root, source: text("sm:bg-red") },
+            ],
+        ))
+        .expect("responsive variant remains inactive without viewport evidence");
+    assert!(
+        !engine.node(root).expect("responsive root snapshot").styles().contains_key("background")
+    );
 }
 
 #[test]
