@@ -33,5 +33,5 @@
     "scripts/**/*.ts",
     "benchmarks/**/*.ts"
   ],
-  "exclude": ["**/dist/**", "**/node_modules/**"]
+  "exclude": ["**/dist/**", "**/node_modules/**", "packages/sytui-testing/fixtures/**/*.tsx"]
 }
