@@ -9,6 +9,7 @@ import {
   type DataGridQuery,
   type DataGridQueryRequest,
   type DataGridRow,
+  type DataGridSource,
 } from "../src/index.ts";
 
 interface Deferred<Value> {
@@ -49,6 +50,11 @@ function result(
 function required<Value>(value: Value | undefined): Value {
   if (value === undefined) throw new Error("missing test value");
   return value;
+}
+
+function aggregateFailure(value: unknown): AggregateError {
+  if (value instanceof AggregateError) return value;
+  throw new Error("expected aggregate cleanup failure");
 }
 
 function firstCell(dataGridRow: DataGridRow | undefined): DataGridCell {
@@ -181,6 +187,60 @@ describe("DataGridQueryResource", () => {
     await expect(resource.request()).resolves.toMatchObject({ kind: "loading" });
     expect(calls).toBe(0);
     expect(resource.disposed).toBe(true);
+  });
+
+  it("runs caller cleanup when source cleanup throws and remains idempotent", () => {
+    const sourceFailure = new Error("source cleanup failed");
+    let sourceDisposals = 0;
+    let callerDisposals = 0;
+    const source: DataGridSource = {
+      count: 0,
+      disposed: false,
+      query: () => result(0, []),
+      dispose: () => {
+        sourceDisposals += 1;
+        throw sourceFailure;
+      },
+    };
+    const resource = createDataGridQueryResource({
+      source,
+      onDispose: () => {
+        callerDisposals += 1;
+      },
+    });
+
+    expect(() => resource.dispose()).toThrow(sourceFailure);
+    resource.dispose();
+    expect(sourceDisposals).toBe(1);
+    expect(callerDisposals).toBe(1);
+    expect(resource.disposed).toBe(true);
+  });
+
+  it("aggregates independent source and caller cleanup failures", () => {
+    const sourceFailure = new Error("source cleanup failed");
+    const callerFailure = new Error("caller cleanup failed");
+    const source: DataGridSource = {
+      count: 0,
+      disposed: false,
+      query: () => result(0, []),
+      dispose: () => {
+        throw sourceFailure;
+      },
+    };
+    const resource = createDataGridQueryResource({
+      source,
+      onDispose: () => {
+        throw callerFailure;
+      },
+    });
+
+    let failure: unknown;
+    try {
+      resource.dispose();
+    } catch (cause: unknown) {
+      failure = cause;
+    }
+    expect(aggregateFailure(failure).errors).toEqual([sourceFailure, callerFailure]);
   });
 
   it("aborts superseded requests and discards completions that ignore abort", async () => {

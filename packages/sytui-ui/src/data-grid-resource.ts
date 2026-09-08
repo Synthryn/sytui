@@ -323,8 +323,25 @@ export class DataGridQueryResource {
     this.#generation += 1n;
     this.#listeners = [];
     this.#snapshot = withDiagnostics(this.#snapshot, this.diagnostics);
-    this.#source?.dispose();
-    this.#onDispose?.();
+    const failures: unknown[] = [];
+    try {
+      this.#source?.dispose();
+    } catch (cause: unknown) {
+      failures.push(cause);
+    }
+    try {
+      this.#onDispose?.();
+    } catch (cause: unknown) {
+      failures.push(cause);
+    }
+    if (failures.length === 1) {
+      const [failure] = failures;
+      if (failure instanceof Error) throw failure;
+      throw new Error("data grid query resource cleanup failed", { cause: failure });
+    }
+    if (failures.length > 1) {
+      throw new AggregateError(failures, "data grid query resource cleanup failed");
+    }
   }
 
   private resolve(
