@@ -774,6 +774,7 @@ impl EngineState {
         LayoutLimits {
             max_nodes: usize::try_from(self.limits.max_records())
                 .unwrap_or(usize::MAX)
+                .saturating_add(1)
                 .min(crate::layout::MAX_LAYOUT_NODE_CAPACITY),
             max_depth: crate::layout::MAX_LAYOUT_DEPTH,
             max_dimension: crate::layout::MAX_LAYOUT_DIMENSION,

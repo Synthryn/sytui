@@ -168,7 +168,9 @@ impl LayoutMapper {
                 &mut node_count,
             )?);
         }
-        let mapped_nodes = node_count.saturating_add(1);
+        let mapped_nodes = node_count
+            .checked_add(1)
+            .ok_or_else(|| LayoutMappingError::limit("layout node count overflows"))?;
         Ok((root, mapped_nodes))
     }
 
@@ -191,10 +193,13 @@ impl LayoutMapper {
         *node_count = (*node_count)
             .checked_add(1)
             .ok_or_else(|| LayoutMappingError::limit("layout node count overflows"))?;
-        if *node_count >= self.limits.max_nodes {
+        let layout_node_count = (*node_count)
+            .checked_add(1)
+            .ok_or_else(|| LayoutMappingError::limit("layout node count overflows"))?;
+        if layout_node_count > self.limits.max_nodes {
             return Err(LayoutMappingError::limit(format!(
-                "layout node count including synthetic root exceeds maximum {}",
-                self.limits.max_nodes
+                "layout node count including synthetic root {} exceeds maximum {}",
+                layout_node_count, self.limits.max_nodes
             )));
         }
         let retained = state.nodes.get(&id).ok_or_else(|| {

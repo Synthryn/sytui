@@ -7,8 +7,8 @@ use sytui_engine::{
     Engine, LayoutAxis, LayoutErrorKind, LayoutLength, LayoutOverflow, LayoutViewport,
 };
 use sytui_protocol::{
-    BoundedText, CURRENT_PROTOCOL_REVISION, HostHandle, Mutation, MutationBatch, NodeGeneration,
-    NodeId, PropertyValue, SessionId, TransactionId,
+    BoundedText, CURRENT_PROTOCOL_REVISION, HostHandle, Limits, Mutation, MutationBatch,
+    NodeGeneration, NodeId, PropertyValue, SessionId, TransactionId,
 };
 
 fn handle(node: u64) -> HostHandle {
@@ -228,4 +228,37 @@ fn maps_retained_text_to_intrinsic_cell_geometry() {
     let children = &request.root.children[0].children;
     assert_eq!(children[0].intrinsic, Some(sytui_engine::LayoutSize { width: 5, height: 2 }));
     assert_eq!(children[1].intrinsic, Some(sytui_engine::LayoutSize { width: 2, height: 2 }));
+}
+
+#[test]
+fn layout_accepts_the_retained_record_limit_with_a_synthetic_root() {
+    for (max_records, roots) in [(1_u32, [1_u64].as_slice()), (2, [1, 2].as_slice())] {
+        let limits = Limits::new(1, max_records, 1, 1, 1, 1, 1).expect("record limits");
+        let mut engine = Engine::with_limits(limits);
+        let operations: Vec<Mutation> = roots
+            .iter()
+            .copied()
+            .map(|node| Mutation::CreateRoot { handle: handle(node) })
+            .collect();
+        engine
+            .apply_batch(&batch(
+                operations
+                    .into_iter()
+                    .chain([Mutation::Commit {
+                        transaction: TransactionId::new(1).expect("transaction"),
+                    }])
+                    .collect(),
+            ))
+            .expect("retained roots apply");
+
+        let request = engine
+            .layout_request(LayoutViewport { columns: 4, rows: 1 })
+            .expect("retained roots map within the record limit");
+        assert_eq!(request.root.children.len(), roots.len());
+
+        let layout = engine
+            .layout(LayoutViewport { columns: 4, rows: 1 })
+            .expect("retained roots lay out with the synthetic root");
+        assert_eq!(layout.placements.len(), roots.len() + 1);
+    }
 }

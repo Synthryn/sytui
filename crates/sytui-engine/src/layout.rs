@@ -16,15 +16,17 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use sytui_protocol::{MAX_NESTING_DEPTH, MAX_RECORDS};
 
-/// Maximum number of nodes admitted by the default layout adapter.
-pub const MAX_LAYOUT_NODES: usize = MAX_RECORDS as usize;
+/// Maximum number of layout nodes admitted by the default adapter, including
+/// the synthetic root used when lowering retained roots.
+pub const MAX_LAYOUT_NODES: usize = MAX_RECORDS as usize + 1;
 /// Maximum number of nodes accepted by an explicitly sized layout adapter.
 ///
 /// The wire protocol keeps its default batch bound at [`MAX_RECORDS`], while
 /// native sessions may submit several bounded batches for one larger retained
-/// tree. Keeping this ceiling separate preserves the default contract without
-/// requiring a single oversized wire record.
-pub(crate) const MAX_LAYOUT_NODE_CAPACITY: usize = 65_536;
+/// tree. This total includes one synthetic root, so the retained capacity is
+/// one lower. Keeping this ceiling separate preserves the default contract
+/// without requiring a single oversized wire record.
+pub(crate) const MAX_LAYOUT_NODE_CAPACITY: usize = 65_536 + 1;
 /// Maximum nesting depth admitted by the default layout adapter.
 pub const MAX_LAYOUT_DEPTH: usize = MAX_NESTING_DEPTH as usize;
 /// Maximum viewport or intrinsic dimension admitted by the default adapter.
