@@ -252,6 +252,47 @@ describe("style bundle watcher", () => {
     vi.useRealTimers();
   });
 
+  it("retains disposed rollback failures without calling diagnostics after stop", async () => {
+    vi.useFakeTimers();
+    const commitStarted = Promise.withResolvers<void>();
+    const commitGate = Promise.withResolvers<void>();
+    const rollbackFailure = new Error("disposed rollback failed");
+    const publisher = vi
+      .fn<StyleBundlePublisher<string>>()
+      .mockReturnValueOnce(publication())
+      .mockReturnValueOnce({
+        commit: async () => {
+          commitStarted.resolve();
+          await commitGate.promise;
+        },
+        rollback: () => {
+          throw rollbackFailure;
+        },
+      });
+    const state = watcherFixture({ publisher });
+    await state.watcher.ready;
+
+    state.setBytes(2);
+    state.fixture.emit();
+    await vi.advanceTimersByTimeAsync(10);
+    await commitStarted.promise;
+
+    state.watcher.dispose();
+    commitGate.resolve();
+    await state.watcher.whenIdle();
+
+    const diagnostic = state.watcher.lastDiagnostic;
+    expect(state.watcher.snapshot.accepted).toBe("1");
+    expect(state.watcher.snapshot.acceptedGeneration).toBe(1);
+    expect(diagnostic?.generation).toBe(2);
+    expect(diagnostic?.reloadPhase).toBe("publish");
+    expect(diagnostic?.message).toBe("style bundle publication rollback failed");
+    expect(diagnostic?.error.generation).toBe("2");
+    expect(diagnostic?.error.received).toEqual(["AggregateError"]);
+    expect(state.diagnostics).toEqual([]);
+    vi.useRealTimers();
+  });
+
   it("rolls back external publication when invalidation fails", async () => {
     vi.useFakeTimers();
     let external = "old";

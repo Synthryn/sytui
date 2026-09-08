@@ -381,6 +381,7 @@ class StyleBundleWatcherImpl<Value> implements StyleBundleWatcher<Value> {
     });
     this.#diagnostics.push(diagnostic);
     if (this.#diagnostics.length > MAX_DIAGNOSTICS) this.#diagnostics.shift();
+    if (this.#stopped) return;
     try {
       const report = this.#onDiagnostic?.(diagnostic);
       if (report !== undefined) void Promise.resolve(report).catch(() => undefined);
