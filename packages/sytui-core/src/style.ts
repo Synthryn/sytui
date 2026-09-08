@@ -36,6 +36,11 @@ import {
 import { styleVariantContext } from "./style-variants.ts";
 import { orderStyleUtilities } from "./style-utility-order.ts";
 import { cellFallbackForPaint } from "./style-rich.ts";
+import {
+  applyStyleCompileCascade,
+  type MatchedStylesheetRuleInput,
+  type StylesheetSource,
+} from "./style-cascade-integration.ts";
 
 const MAX_CACHE_ENTRIES = 1024;
 const STYLE_ATTRIBUTES = ["bold", "dim", "inverse", "italic", "underline"] as const;
@@ -478,6 +483,10 @@ export interface StyleCompileInput {
   readonly themeRecipe?: StyleRecipe;
   readonly recipe?: string;
   readonly componentVariant?: AuthorStyle;
+  /** JSX className utilities are a distinct source layer from style.utilities. */
+  readonly classUtilities?: string | readonly string[];
+  /** Compatibility spelling for callers compiling a complete JSX-like input. */
+  readonly className?: string;
   readonly utilities?: string | readonly string[];
   /** Ordered utility sources; later groups win equal-property ties. */
   readonly utilityGroups?: readonly (string | readonly string[])[];
@@ -486,6 +495,19 @@ export interface StyleCompileInput {
   readonly capabilities?: Partial<StyleCapabilities>;
   readonly conditions?: readonly string[];
   readonly environment?: StyleEnvironment;
+  /** Parsed or source CSS; selectors must be supplied as matched rule inputs. */
+  readonly stylesheet?: StylesheetSource;
+  readonly matchedStylesheetRules?: readonly MatchedStylesheetRuleInput[];
+  readonly stylesheetRules?: readonly MatchedStylesheetRuleInput[];
+  readonly matchedRules?: readonly MatchedStylesheetRuleInput[];
+  readonly conditionEvidence?: readonly {
+    readonly kind: "media" | "container" | "supports";
+    readonly prelude: string;
+    readonly status: "active" | "inactive" | "unsupported";
+  }[];
+  /** CSS declaration text or a serialized JSON style snapshot. */
+  readonly inlineCss?: string;
+  readonly inlineDeclarations?: string;
 }
 
 export interface StyleCompilation {
@@ -588,12 +610,21 @@ function serializeStyleCacheValue(value: unknown, ancestors: WeakSet<object>): s
       invalid("a serializable style input", typeof value);
   }
   if (ancestors.has(value)) invalid("an acyclic style input", "cycle");
+  if (
+    Reflect.get(value, "kind") === "stylesheet" &&
+    typeof Reflect.get(value, "source") === "string"
+  ) {
+    return `stylesheet:${JSON.stringify(Reflect.get(value, "source"))}`;
+  }
   ancestors.add(value);
   let result: string;
   if (Array.isArray(value)) {
     result = `array:${value.length}[${Array.from({ length: value.length }, (_, index) =>
       Object.hasOwn(value, index) ? serializeStyleCacheValue(value[index], ancestors) : "<hole>",
     ).join(",")}]`;
+  } else if (ArrayBuffer.isView(value)) {
+    const bytes = new Uint8Array(value.buffer, value.byteOffset, value.byteLength);
+    result = `view:${value.constructor.name}:${Array.from(bytes).join(",")}`;
   } else {
     const prototype = Reflect.getPrototypeOf(value);
     if (prototype !== Object.prototype && prototype !== null) {
@@ -650,10 +681,12 @@ function compileUncached(input: StyleCompileInput): ContractResult<StyleCompilat
     );
   }
   applyAuthorStyle(mutable, input.componentVariant, "component variant");
-  const expandedUtilities = expandUtilityGroups(
-    input.utilityGroups ?? (input.utilities === undefined ? [] : [input.utilities]),
-    theme,
-  );
+  const utilitySources =
+    input.utilityGroups ??
+    [input.classUtilities ?? input.className, input.utilities].filter(
+      (source): source is string | readonly string[] => source !== undefined,
+    );
+  const expandedUtilities = expandUtilityGroups(utilitySources, theme);
   const utilities = expandedUtilities.map(({ utility }) => utility);
   const utilityGroups = new Map<number, string[]>();
   for (const { utility, group } of expandedUtilities) {
@@ -666,7 +699,11 @@ function compileUncached(input: StyleCompileInput): ContractResult<StyleCompilat
       applyUtility(mutable, utility, state, capabilities, conditions, theme, variantContext);
     }
   }
+  // Keep rich and legacy structured style fields on their existing path. The
+  // integration pass below adds their scalar declarations to the cascade so
+  // external CSS cannot accidentally bypass inline precedence.
   applyAuthorStyle(mutable, input.style, "typed style");
+  applyStyleCompileCascade(mutable, input);
   const compilation = finalizeStyle(
     mutable,
     theme,

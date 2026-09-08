@@ -655,10 +655,6 @@ export function compileUIStyleCompilation(
   const variant =
     source === undefined ? undefined : optionalRecord(source.variant, "style variant");
   const styleUtilities = source === undefined ? undefined : utilityInput(source.utilities);
-  const utilityGroups =
-    className !== undefined && styleUtilities !== undefined
-      ? Object.freeze([className, styleUtilities])
-      : undefined;
   const utilityPath =
     className !== undefined && styleUtilities === undefined ? "className" : "style.utilities";
   const conditions =
@@ -668,11 +664,8 @@ export function compileUIStyleCompilation(
     ...(variant === undefined
       ? {}
       : { componentVariant: authorStylePatch(variant, "style variant") }),
-    ...(utilityGroups === undefined
-      ? className === undefined && styleUtilities === undefined
-        ? {}
-        : { utilities: className ?? styleUtilities }
-      : { utilityGroups }),
+    ...(className === undefined ? {} : { classUtilities: className }),
+    ...(styleUtilities === undefined ? {} : { utilities: styleUtilities }),
     ...(conditions === undefined ? {} : { conditions }),
     ...(source === undefined ? {} : { style: authorStylePatch(source, "style", true) }),
     ...(state === undefined ? {} : { state }),

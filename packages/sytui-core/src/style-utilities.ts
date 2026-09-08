@@ -450,9 +450,16 @@ export function resolveRecipe(
 
 /** Validate every grouped source before it enters the compiler cache key. */
 export function validateUtilitySources(
-  input: Pick<StyleCompileInput, "utilities" | "utilityGroups">,
+  input: Pick<
+    StyleCompileInput,
+    "className" | "classUtilities" | "utilities" | "utilityGroups"
+  >,
 ): void {
-  const groups = input.utilityGroups ?? (input.utilities === undefined ? [] : [input.utilities]);
+  const groups =
+    input.utilityGroups ??
+    [input.classUtilities ?? input.className, input.utilities].filter(
+      (source): source is string | readonly string[] => source !== undefined,
+    );
   if (groups.length > MAX_UTILITY_COUNT) {
     limit("utility source group count", groups.length);
   }

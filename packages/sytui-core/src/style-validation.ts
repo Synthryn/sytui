@@ -80,9 +80,17 @@ export type ParsedTerminalColor =
 export function validateCompileInput(input: StyleCompileInput): void {
   if (input === null || typeof input !== "object")
     invalid("a style compile input object", "non-object");
-  const utilities = input.utilities;
   if (input.utilityGroups !== undefined) {
-    if (utilities !== undefined) invalid("one utility source", "multiple utility sources");
+    if (
+      input.utilities !== undefined ||
+      input.classUtilities !== undefined ||
+      input.className !== undefined
+    ) {
+      invalid("one utility source model", "multiple utility source models");
+    }
+  }
+  if (input.classUtilities !== undefined && input.className !== undefined) {
+    invalid("one class utility source", "classUtilities and className");
   }
   const conditions = input.conditions;
   if (conditions !== undefined && !isStringArray(conditions)) {

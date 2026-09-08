@@ -564,10 +564,9 @@ function readPropertyMetadata(
 }
 
 function canonicalPropertyKey(value: string): string {
-  return value
-    .trim()
-    .replace(/([a-z0-9])([A-Z])/gu, "$1-$2")
-    .toLowerCase();
+  const trimmed = value.trim();
+  if (trimmed.startsWith("--")) return trimmed;
+  return trimmed.replace(/([a-z0-9])([A-Z])/gu, "$1-$2").toLowerCase();
 }
 
 function isCascadeOrigin(value: string): value is StyleCascadeOrigin {

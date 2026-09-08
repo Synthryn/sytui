@@ -499,6 +499,21 @@ export type {
   StyleSelectorAst,
 } from "./style-cascade.ts";
 export {
+  applyStyleCascadeIntegration,
+  applyStyleCompileCascade,
+  compileStyleCascade,
+  integrateStyleCascade,
+  resolveStyleCascadeIntegration,
+  STYLE_SHEET_LAYER,
+  STYLE_SHEET_ORIGIN,
+} from "./style-cascade-integration.ts";
+export type {
+  MatchedStylesheetRuleInput,
+  StyleCascadeIntegrationInput,
+  StyleConditionEvidence,
+  StylesheetSource,
+} from "./style-cascade-integration.ts";
+export {
   adaptInlineCss,
   adaptInlineCssDeclarationString,
   adaptInlineCssDeclarations,
