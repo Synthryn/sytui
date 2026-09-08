@@ -41,7 +41,8 @@ import {
   nativeElementForHostIdentity,
   sceneStyleFor,
 } from "./semantic-native.ts";
-import { inputNodeIdsFor } from "./semantic-inputs.ts";
+import { inputNodeIdsFor, inputSelectionFor } from "./semantic-inputs.ts";
+import { identifierValue, nodeIdFor, nodeIdFromSeed, UINT64_MAX } from "./semantic-identifiers.ts";
 import {
   arrayValue,
   booleanValue,
@@ -58,8 +59,6 @@ const MAX_DIMENSION = 32_768;
 const MAX_NODES = 65_536;
 const MAX_BINDINGS = 4_096;
 const MAX_TEXT = 1_000_000;
-const UINT64_MAX = 18_446_744_073_709_551_615n;
-const DECIMAL_PATTERN = /^(?:0|[1-9][0-9]*)$/u;
 const IDENTIFIER_PATTERN = /^[A-Za-z0-9@][A-Za-z0-9@._:+/-]{0,127}$/u;
 
 export interface SemanticProjectionOptions {
@@ -283,7 +282,7 @@ function walkElement(
   if (element.kind === "text" && element.children.length > 0) {
     throw new SemanticInputError("text elements cannot contain children");
   }
-  const id = nodeId(element, path, parentScope, state.usedNodeIds);
+  const id = nodeIdFor(element, path, parentScope, state.usedNodeIds);
   const hostIdentity =
     parentHostIdentity === null
       ? "root"
@@ -316,7 +315,7 @@ function walkElement(
   state.draftsByHostIdentity.set(hostIdentity, draft);
   state.targetIdentities.set(id, hostIdentity);
   if (props.kind === "input") {
-    const selection = inputSelectionForElement(element, props.value);
+    const selection = inputSelectionFor(element.props, props.value);
     if (selection !== null) state.inputSelections.set(id, selection);
   }
   const children: string[] = [];
@@ -480,67 +479,6 @@ function overlayAnchorId(
   const requestedKey = element.props.anchorKey;
   if (requestedKey === undefined || requestedKey === null) return undefined;
   return pathScopedAnchorId(requestedKey, parentHostIdentity, state.drafts);
-}
-
-function inputSelectionForElement(element: UIElement, value: string): InputSelection | null {
-  const props = element.props;
-  const cursor = inputOffset(props.cursor, "cursor", value.length);
-  const selectionStart = inputOffset(props.selectionStart, "selectionStart", value.length);
-  const selectionEnd = inputOffset(props.selectionEnd, "selectionEnd", value.length);
-  const viewport = inputViewportForElement(element);
-  const nested = recordValue(props.selection);
-  if (props.selection !== undefined && nested === null) {
-    throw new SemanticInputError("input selection must be a bounded object");
-  }
-  const nestedStart = inputOffset(nested?.start, "selection.start", value.length);
-  const nestedEnd = inputOffset(nested?.end, "selection.end", value.length);
-  const start = selectionStart ?? nestedStart;
-  const end = selectionEnd ?? nestedEnd;
-  if (start !== undefined && end !== undefined && start > end) {
-    throw new SemanticInputError("input selection start must not exceed selection end");
-  }
-  if (cursor === undefined && start === undefined && end === undefined && viewport === undefined)
-    return null;
-  if (cursor !== undefined && start !== undefined && cursor < start) {
-    throw new SemanticInputError("input cursor must be inside its selection range");
-  }
-  if (cursor !== undefined && end !== undefined && cursor > end) {
-    throw new SemanticInputError("input cursor must be inside its selection range");
-  }
-  return Object.freeze({
-    ...(cursor === undefined ? {} : { cursor }),
-    ...(start === undefined ? {} : { selectionStart: start }),
-    ...(end === undefined ? {} : { selectionEnd: end }),
-    ...(viewport === undefined ? {} : { viewport }),
-  });
-}
-
-function inputViewportForElement(element: UIElement): InputSelection["viewport"] {
-  const raw = element.props.viewport;
-  if (raw === undefined) return undefined;
-  const viewport = recordValue(raw);
-  if (viewport === null) throw new SemanticInputError("input viewport must be a bounded object");
-  const topLine = nonNegativeInteger(viewport.topLine);
-  const leftColumn = nonNegativeInteger(viewport.leftColumn);
-  if (topLine === null || leftColumn === null) {
-    throw new SemanticInputError("input viewport offsets must be non-negative safe integers");
-  }
-  return Object.freeze({ leftColumn, topLine });
-}
-
-function inputOffset(
-  value: UIPropValue | undefined,
-  label: string,
-  valueLength: number,
-): number | undefined {
-  if (value === undefined) return undefined;
-  if (typeof value !== "number" || !Number.isSafeInteger(value) || value < 0) {
-    throw new SemanticInputError(`${label} must be a non-negative safe integer`);
-  }
-  if (value > valueLength) {
-    throw new SemanticInputError(`${label} must not exceed the input value length`);
-  }
-  return value;
 }
 
 function textProps(
@@ -779,61 +717,10 @@ function pointerRoutesValue(value: UIPropValue | undefined): readonly {
   );
 }
 
-function nodeId(element: UIElement, path: string, parentScope: string, used: Set<string>): string {
-  const supplied = element.props.id;
-  return supplied === undefined
-    ? nodeIdFromSeed(
-        element.key === null ? `node:path:${path}` : `node:key:${parentScope}:${element.key}`,
-        used,
-      )
-    : identifierValue(supplied, "node ID", used);
-}
-
 function nodeScope(element: UIElement, id: string, path: string, parentScope: string): string {
   if (element.props.id !== undefined) return `id:${id}`;
   if (element.key !== null) return `key:${parentScope}:${element.key}`;
   return `path:${parentScope}:${path}`;
-}
-
-function identifierValue(value: UIPropValue, label: string, used?: Set<string>): string {
-  const raw =
-    typeof value === "bigint"
-      ? String(value)
-      : typeof value === "number"
-        ? String(value)
-        : stringValue(value);
-  if (raw === null || raw.length === 0 || raw.length > 128)
-    throw new SemanticInputError(`${label} must be bounded`);
-  const normalized = DECIMAL_PATTERN.test(raw) ? String(BigInt(raw)) : hashIdentifier(raw);
-  if (BigInt(normalized) > UINT64_MAX)
-    throw new SemanticInputError(`${label} exceeds unsigned 64-bit range`);
-  if (used !== undefined) {
-    if (used.has(normalized)) throw new SemanticInputError(`duplicate ${label} ${normalized}`);
-    used.add(normalized);
-  }
-  return normalized;
-}
-
-function nodeIdFromSeed(seed: string, used: Set<string>): string {
-  let value = hashIdentifier(seed);
-  for (let attempt = 0; attempt < 32; attempt += 1) {
-    if (!used.has(value)) {
-      used.add(value);
-      return value;
-    }
-    value = String(BigInt(value) === UINT64_MAX ? 2n : BigInt(value) + 1n);
-  }
-  throw new SemanticInputError("stable node ID collision exceeds the retry bound");
-}
-
-function hashIdentifier(value: string): string {
-  let hash = 14_695_981_039_346_656_037n;
-  for (let index = 0; index < value.length; index += 1) {
-    hash ^= BigInt(value.charCodeAt(index));
-    hash = (hash * 1_099_511_628_211n) & UINT64_MAX;
-  }
-  const normalized = hash === 0n || hash === 1n ? 2n : hash;
-  return String(normalized);
 }
 
 function portalSurfaceId(target: string, state: ProjectionState): string {
