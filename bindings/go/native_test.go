@@ -90,4 +90,9 @@ func TestNativeVersionHandshakeFailsClosed(t *testing.T) {
 	if _, err := NewRuntime(Version{Major: ABIMajor + 1, Minor: ABIMinor}); err == nil {
 		t.Fatal("incompatible ABI version was accepted")
 	}
+	for _, minor := range []uint16{0, 1, 2} {
+		if _, err := NewRuntime(Version{Major: ABIMajor, Minor: minor}); err == nil {
+			t.Fatalf("retired ABI minor %d was accepted", minor)
+		}
+	}
 }

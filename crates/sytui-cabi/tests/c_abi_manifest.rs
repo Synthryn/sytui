@@ -325,6 +325,8 @@ fn minimum_range_is_enforced_by_negotiate_and_create_contract() {
     }
     for requested in [
         SytuiVersion { major: SYTUI_C_ABI_MAJOR, minor: 0 },
+        SytuiVersion { major: SYTUI_C_ABI_MAJOR, minor: 1 },
+        SytuiVersion { major: SYTUI_C_ABI_MAJOR, minor: 2 },
         SytuiVersion { major: SYTUI_C_ABI_MAJOR, minor: SYTUI_C_ABI_MINOR + 1 },
         SytuiVersion { major: SYTUI_C_ABI_MAJOR + 1, minor: SYTUI_C_ABI_MINOR },
     ] {
@@ -340,6 +342,8 @@ fn minimum_range_is_enforced_by_negotiate_and_create_contract() {
 
     for requested in [
         SytuiVersion { major: SYTUI_C_ABI_MAJOR, minor: 0 },
+        SytuiVersion { major: SYTUI_C_ABI_MAJOR, minor: 1 },
+        SytuiVersion { major: SYTUI_C_ABI_MAJOR, minor: 2 },
         SytuiVersion { major: SYTUI_C_ABI_MAJOR, minor: SYTUI_C_ABI_MINOR + 1 },
         SytuiVersion { major: SYTUI_C_ABI_MAJOR + 1, minor: SYTUI_C_ABI_MINOR },
     ] {

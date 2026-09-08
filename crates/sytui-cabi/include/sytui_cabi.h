@@ -35,6 +35,8 @@ typedef uint32_t SytuiStatus;
 #define SYTUI_STATUS_INTERNAL_ERROR UINT32_C(9)
 #define SYTUI_STATUS_PANIC UINT32_C(10)
 
+/* This pre-1.0 contract may retire incompatible historical minor revisions;
+ * callers must negotiate the explicitly supported range. */
 typedef struct SytuiVersion {
     uint16_t major;
     uint16_t minor;

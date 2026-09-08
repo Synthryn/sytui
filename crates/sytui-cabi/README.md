@@ -13,8 +13,11 @@ null slot.
 
 The caller must negotiate `SytuiVersion` with `sytui_runtime_create` before
 using a runtime. The current 0.x range is `0.3` through `0.3`; `0.0` through
-`0.2`, future minors, and other majors are rejected. The runtime-created
-session ID is returned by `sytui_session_id` for encoding protocol handles.
+`0.2`, future minors, and other majors are rejected. Because this is a 0.x
+contract, minor revisions may intentionally retire incompatible historical
+wire contracts; callers must negotiate rather than assume minor compatibility.
+The runtime-created session ID is returned by `sytui_session_id` for encoding
+protocol handles.
 Batch and external cell-frame lengths are capped at `SYTUI_MAX_BATCH_BYTES`.
 
 `sytui_session_submit_cell_frame` accepts one complete `SYTC` panel snapshot

@@ -52,7 +52,8 @@ pub const SYTUI_STATUS_ALLOCATION_FAILED: SytuiStatus = 8;
 pub const SYTUI_STATUS_INTERNAL_ERROR: SytuiStatus = 9;
 pub const SYTUI_STATUS_PANIC: SytuiStatus = 10;
 
-/// Fixed-width ABI version. Minor revisions are backward-compatible.
+/// Fixed-width ABI version. Stable major releases keep minor compatibility;
+/// this pre-1.0 contract may retire incompatible historical minor revisions.
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub struct SytuiVersion {
