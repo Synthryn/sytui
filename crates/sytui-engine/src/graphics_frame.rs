@@ -1048,7 +1048,7 @@ impl GraphicsFramePlan {
         let mut regions = Vec::new();
         for rect in damage {
             validate_rect(rect, "graphics frame damage")?;
-            if self.damage.contains(&rect) {
+            if self.damage.contains(&rect) || regions.contains(&rect) {
                 continue;
             }
             let region_count = self
@@ -1834,6 +1834,26 @@ mod tests {
 
         assert_eq!(index, 0);
         assert_eq!(plan.damage(), &[existing, other]);
+        plan.validate().expect("complete graphics plan");
+    }
+
+    #[test]
+    fn duplicate_pending_damage_fills_capacity_once() {
+        let mut plan = GraphicsFramePlan::empty();
+        let existing = PaintRect::new(0, 0, 1, 1);
+        let new = PaintRect::new(1, 1, 1, 1);
+        plan.set_damage([existing]).expect("existing damage");
+
+        let image = resource();
+        let reference = image.resource();
+        plan.push_raster_surface(
+            image,
+            GraphicsFramePlacement::new(1, reference, PaintRect::new(0, 0, 2, 2)),
+            [new, new],
+        )
+        .expect("duplicate pending damage uses one budget slot");
+
+        assert_eq!(plan.damage(), &[existing, new]);
         plan.validate().expect("complete graphics plan");
     }
 

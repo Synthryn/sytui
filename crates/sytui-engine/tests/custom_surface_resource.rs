@@ -507,7 +507,7 @@ fn ledger_enforces_authority_generation_frame_and_normalized_rate() -> Result<()
     )?;
     let replacement = replacement.raster().expect("replacement raster");
     assert_eq!(replacement.damage_regions().len(), 2);
-    assert_eq!(replacement_plan.damage().len(), 2);
+    assert_eq!(replacement_plan.damage().len(), 1);
     let damage = replacement_plan.damage_plan().expect("replacement damage");
     assert!(!damage.raster().is_noop());
     assert!(!damage.placement().is_noop());
