@@ -3,7 +3,11 @@
     reason = "Contract fixtures use immediate-failure setup assertions in actual tests."
 )]
 
-use sytui_engine::Engine;
+use sytui_engine::{
+    Engine, StyleCacheContext, StyleCapabilityEvidence, StyleCapabilityTier, StyleColorDepth,
+    StyleEnvironment, StyleMotionEvidence, StyleMotionPreference, StyleRouteEvidence,
+    StyleRouteKind,
+};
 use sytui_protocol::{
     BoundedText, CURRENT_PROTOCOL_REVISION, HostHandle, Mutation, MutationBatch, NodeGeneration,
     NodeId, SessionId, TransactionId,
@@ -170,4 +174,75 @@ fn discarded_border_geometry_classes_are_rejected_atomically() {
         assert!(result.is_err(), "discarded class unexpectedly applied: {source:?}");
         assert!(engine.node(root).is_err(), "partial state published for {source:?}");
     }
+}
+
+#[test]
+fn generic_tree_rejects_responsive_and_unsupported_dark_variants() {
+    for source in ["sm:bg-red", "dark:bg-red"] {
+        let root = handle(1);
+        let mut engine = Engine::new();
+        let result = engine.apply_batch(&batch(
+            1,
+            vec![
+                Mutation::CreateRoot { handle: root },
+                Mutation::SetStyleClasses { handle: root, source: text(source) },
+            ],
+        ));
+        assert!(result.is_err(), "generic tree accepted unsupported variant {source:?}");
+        assert!(engine.node(root).is_err(), "unsupported variant published {source:?}");
+    }
+}
+
+#[test]
+fn generic_tree_keeps_environment_variants_inactive_without_evidence() {
+    let root = handle(1);
+    let mut engine = Engine::new();
+    engine
+        .apply_batch(&batch(
+            1,
+            vec![
+                Mutation::CreateRoot { handle: root },
+                Mutation::SetStyleClasses {
+                    handle: root,
+                    source: text("bg-blue motion-reduce:bg-red media:bg-green"),
+                },
+            ],
+        ))
+        .expect("unknown environment variants remain inactive");
+    let node = engine.node(root).expect("root snapshot");
+    assert_eq!(
+        node.styles().get("background"),
+        Some(&sytui_protocol::PropertyValue::Text(text("truecolor:000080"))),
+    );
+}
+
+#[test]
+fn generic_tree_publishes_environment_variants_only_with_matching_evidence() {
+    let root = handle(1);
+    let environment = StyleEnvironment::for_generation(
+        1,
+        StyleCapabilityEvidence::new(StyleCapabilityTier::Media, 1)
+            .with_color_depth(StyleColorDepth::TrueColor),
+        StyleRouteEvidence::new(StyleRouteKind::Local, 1),
+        StyleMotionEvidence::new(StyleMotionPreference::Reduced, 1),
+    );
+    let mut engine = Engine::new()
+        .with_style_cache_context(StyleCacheContext::new().with_environment(environment));
+    engine
+        .apply_batch(&batch(
+            1,
+            vec![
+                Mutation::CreateRoot { handle: root },
+                Mutation::SetStyleClasses {
+                    handle: root,
+                    source: text("motion-reduce:bg-red media:bg-green"),
+                },
+            ],
+        ))
+        .expect("matching environment variants apply");
+    let node = engine.node(root).expect("root snapshot");
+    assert_eq!(
+        node.styles().get("background"),
+        Some(&sytui_protocol::PropertyValue::Text(text("truecolor:008000"))),
+    );
 }

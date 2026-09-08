@@ -567,13 +567,31 @@ impl<'a> StyleValueCompiler<'a> {
         &mut self,
         parsed: &ParsedUtilityList,
     ) -> Result<StyleValueCompilation, StyleValueCompileError> {
+        let active = vec![true; parsed.len()];
+        self.compile_list_with_activation(parsed, &active)
+    }
+
+    /// Compile an already-tokenized utility list while omitting declarations
+    /// whose source tokens are inactive for a runtime variant context.
+    ///
+    /// Every token is still validated before it is omitted. This keeps the
+    /// generic class boundary transactional while preserving source spans for
+    /// declarations that are actually activated.
+    pub(crate) fn compile_list_with_activation(
+        &mut self,
+        parsed: &ParsedUtilityList,
+        active: &[bool],
+    ) -> Result<StyleValueCompilation, StyleValueCompileError> {
+        debug_assert_eq!(parsed.len(), active.len());
         let slot_start = self.slots.len();
         let mut declarations = Vec::with_capacity(parsed.len());
-        for token in parsed.iter() {
+        for (token, is_active) in parsed.iter().zip(active.iter().copied()) {
             if let Err(error) = self.validate_extensions(token.body_span()) {
                 self.slots.truncate(slot_start);
                 return Err(error);
             }
+            let declaration_start = declarations.len();
+            let token_slot_start = self.slots.len();
             match self.compile_token_expanded(token, &mut Vec::new(), &mut declarations) {
                 Ok(()) => {}
                 Err(error) => {
@@ -590,6 +608,10 @@ impl<'a> StyleValueCompiler<'a> {
                     token.unescaped_body(),
                     "custom utility expansion exceeds the declaration limit",
                 ));
+            }
+            if !is_active {
+                declarations.truncate(declaration_start);
+                self.slots.truncate(token_slot_start);
             }
         }
         Ok(StyleValueCompilation {

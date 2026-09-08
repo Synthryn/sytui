@@ -74,8 +74,11 @@ impl<'catalog> StyleDynamicClassCompiler<'catalog> {
     ///
     /// Class-list whitespace is handled by the canonical tokenizer while the
     /// original source remains attached to every declaration, slot, and typed
-    /// diagnostic. Fragment construction is not represented by this API;
-    /// callers must provide one complete class-list string.
+    /// diagnostic. Environment variants are inactive until matching evidence
+    /// is supplied through `context`; local, responsive, and container
+    /// variants belong to their dedicated runtime boundaries. Fragment
+    /// construction is not represented by this API; callers must provide one
+    /// complete class-list string.
     ///
     /// # Errors
     ///
@@ -117,8 +120,9 @@ mod tests {
     use super::*;
     use crate::{
         LayoutLength, MAX_CLASS_NAME_LENGTH, MAX_CLASS_NAME_TOKENS, PaintColor,
-        StyleCacheErrorKind, StyleThemeDiagnosticCode, StyleToken, StyleValue,
-        UtilityParseErrorKind,
+        StyleCacheErrorKind, StyleCapabilityEvidence, StyleCapabilityTier, StyleColorDepth,
+        StyleEnvironment, StyleMotionEvidence, StyleMotionPreference, StyleRouteEvidence,
+        StyleRouteKind, StyleThemeDiagnosticCode, StyleToken, StyleValue, UtilityParseErrorKind,
     };
 
     fn catalog() -> &'static StyleCatalog {
@@ -133,6 +137,20 @@ mod tests {
                 .expect("accent token"),
         ])
         .expect("theme")
+    }
+
+    fn environment(
+        tier: StyleCapabilityTier,
+        motion: StyleMotionPreference,
+        generation: u64,
+    ) -> StyleEnvironment {
+        StyleEnvironment::for_generation(
+            generation,
+            StyleCapabilityEvidence::new(tier, generation)
+                .with_color_depth(StyleColorDepth::TrueColor),
+            StyleRouteEvidence::new(StyleRouteKind::Local, generation),
+            StyleMotionEvidence::new(motion, generation),
+        )
     }
 
     #[test]
@@ -249,6 +267,63 @@ mod tests {
             StyleCacheError::Compiler(error)
                 if error.kind() == crate::StyleValueCompileErrorKind::UnknownUtility
         ));
+    }
+
+    #[test]
+    fn environment_variants_are_inactive_without_evidence_and_active_with_evidence() {
+        let theme = theme();
+        let mut compiler = StyleDynamicClassCompiler::new(catalog());
+        let inactive = compiler
+            .compile("motion-reduce:bg-red", &theme, StyleCacheContext::new())
+            .expect("unknown environment is a valid inactive variant");
+        assert!(inactive.is_empty());
+
+        let active = compiler
+            .compile(
+                "motion-reduce:bg-red",
+                &theme,
+                StyleCacheContext::new().with_environment(environment(
+                    StyleCapabilityTier::Cell,
+                    StyleMotionPreference::Reduced,
+                    1,
+                )),
+            )
+            .expect("reduced-motion evidence activates the variant");
+        assert_eq!(active.len(), 1);
+
+        let inactive_capability = compiler
+            .compile(
+                "media:bg-red",
+                &theme,
+                StyleCacheContext::new().with_environment(environment(
+                    StyleCapabilityTier::Cell,
+                    StyleMotionPreference::Standard,
+                    2,
+                )),
+            )
+            .expect("cell evidence keeps media inactive");
+        assert!(inactive_capability.is_empty());
+
+        let active_capability = compiler
+            .compile(
+                "media:bg-red",
+                &theme,
+                StyleCacheContext::new().with_environment(environment(
+                    StyleCapabilityTier::Media,
+                    StyleMotionPreference::Standard,
+                    3,
+                )),
+            )
+            .expect("media evidence activates the variant");
+        assert_eq!(active_capability.len(), 1);
+    }
+
+    #[test]
+    fn generic_compiler_rejects_responsive_variants() {
+        let error = StyleDynamicClassCompiler::new(catalog())
+            .compile("sm:bg-red", &theme(), StyleCacheContext::new())
+            .expect_err("responsive variants use ResponsiveVariantProgram");
+        assert_eq!(error.kind(), StyleCacheErrorKind::UnsupportedVariant);
     }
 
     #[test]

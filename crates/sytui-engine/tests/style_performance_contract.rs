@@ -98,7 +98,7 @@ fn utility_parser_workloads_have_structural_bounds_and_fail_closed_admission() {
 
 #[test]
 fn interner_and_style_cache_counts_distinguish_hits_from_distinct_sources() {
-    let repeated_source = "hover:bg-blue-500 p-4";
+    let repeated_source = "bg-blue-500 p-4";
     let mut repeated = StyleUtilityInterner::with_max_entries(128);
     for _ in 0..32 {
         repeated.intern(repeated_source).expect("repeated utility source");

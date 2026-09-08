@@ -164,7 +164,7 @@ impl StyleCapabilityReasonCode {
 }
 
 /// One generation-scoped capability profile.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub struct StyleCapabilityEvidence {
     tier: StyleCapabilityTier,
     color_depth: StyleColorDepth,
@@ -457,7 +457,7 @@ impl StyleRouteReasonCode {
 }
 
 /// One generation-scoped observed route.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub struct StyleRouteEvidence {
     kind: StyleRouteKind,
     generation: u64,
@@ -547,7 +547,7 @@ impl StyleMotionReasonCode {
 }
 
 /// One generation-scoped reduced-motion observation.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub struct StyleMotionEvidence {
     preference: StyleMotionPreference,
     generation: u64,
@@ -784,7 +784,7 @@ impl StyleEnvironmentInvalidation {
 }
 
 /// Runtime capability, route, and reduced-motion variant evaluator.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub struct StyleEnvironment {
     capabilities: StyleCapabilityEvidence,
     route: StyleRouteEvidence,

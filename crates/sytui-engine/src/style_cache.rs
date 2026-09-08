@@ -2,7 +2,8 @@
 //!
 //! Parsing is owned by [`StyleUtilityInterner`].  This cache only retains the
 //! typed compilation and its computed [`StyleProgram`]; context generations
-//! are part of the key only when a class list actually names that context.
+//! and supplied environment evidence are part of the key only when a class
+//! list actually names that context.
 //! Theme tokens use the dependency set already recorded by `StyleProgram`, so
 //! an unrelated theme mutation does not evict an otherwise reusable result.
 
@@ -13,8 +14,8 @@ use std::{
 
 use crate::style_ir::StyleIR;
 use crate::{
-    InternedUtilityList, RelationshipNode, StyleCatalog, StyleCatalogDependency,
-    StyleEnvironmentGenerations, StyleParameterBatch, StyleParameterError,
+    ByteSpan, InternedUtilityList, RelationshipNode, StyleCatalog, StyleCatalogDependency,
+    StyleEnvironment, StyleEnvironmentGenerations, StyleParameterBatch, StyleParameterError,
     StyleParameterInvalidation, StyleProgram, StyleProgramError, StyleProgramId, StyleTheme,
     StyleUtilityInterner, StyleValue, StyleValueCompilation, StyleValueCompileError,
     StyleValueCompiler, UtilityInternId, UtilityParseError,
@@ -52,6 +53,7 @@ pub struct StyleCacheContext {
     viewport_generation: u64,
     container_generation: u64,
     environment: StyleEnvironmentGenerations,
+    environment_evidence: Option<StyleEnvironment>,
 }
 
 impl StyleCacheContext {
@@ -66,6 +68,7 @@ impl StyleCacheContext {
             viewport_generation: 0,
             container_generation: 0,
             environment: StyleEnvironmentGenerations::new(0, 0, 0),
+            environment_evidence: None,
         }
     }
 
@@ -112,6 +115,22 @@ impl StyleCacheContext {
         generations: StyleEnvironmentGenerations,
     ) -> Self {
         self.environment = generations;
+        if let Some(evidence) = self.environment_evidence {
+            self.environment_evidence = Some(StyleEnvironment::with_generations(
+                generations,
+                evidence.capabilities(),
+                evidence.route(),
+                evidence.motion(),
+            ));
+        }
+        self
+    }
+
+    /// Attach current capability, route, and motion evidence.
+    #[must_use]
+    pub const fn with_environment(mut self, evidence: StyleEnvironment) -> Self {
+        self.environment = evidence.generations();
+        self.environment_evidence = Some(evidence);
         self
     }
 
@@ -148,6 +167,11 @@ impl StyleCacheContext {
     /// Return capability, route, and motion generations.
     pub const fn environment_generations(self) -> StyleEnvironmentGenerations {
         self.environment
+    }
+
+    /// Return current capability, route, and motion evidence, when supplied.
+    pub const fn environment_evidence(self) -> Option<StyleEnvironment> {
+        self.environment_evidence
     }
 }
 
@@ -201,6 +225,8 @@ pub enum StyleCacheErrorKind {
     Parameter,
     /// A style program could not be bound to the cache catalog.
     Program,
+    /// A context-dependent variant belongs to another runtime boundary.
+    UnsupportedVariant,
 }
 
 /// Error returned by bounded style-cache operations.
@@ -218,6 +244,9 @@ pub enum StyleCacheError {
     Parameter(StyleParameterError),
     /// A style program could not be bound to the cache catalog.
     Program(StyleProgramError),
+    /// A context-dependent variant cannot be activated by the generic class
+    /// compiler without its owning runtime evidence.
+    UnsupportedVariant { span: ByteSpan, prefix: String },
 }
 
 impl StyleCacheError {
@@ -230,6 +259,7 @@ impl StyleCacheError {
             Self::Style(_) => StyleCacheErrorKind::Style,
             Self::Parameter(_) => StyleCacheErrorKind::Parameter,
             Self::Program(_) => StyleCacheErrorKind::Program,
+            Self::UnsupportedVariant { .. } => StyleCacheErrorKind::UnsupportedVariant,
         }
     }
 }
@@ -248,6 +278,9 @@ impl fmt::Display for StyleCacheError {
             Self::Style(message) => formatter.write_str(message),
             Self::Parameter(error) => error.fmt(formatter),
             Self::Program(error) => error.fmt(formatter),
+            Self::UnsupportedVariant { prefix, .. } => {
+                write!(formatter, "style variant {prefix:?} belongs to another runtime boundary")
+            }
         }
     }
 }
@@ -310,6 +343,7 @@ struct ContextKey {
     capability_generations: Option<CapabilityGenerations>,
     route_generation: Option<u64>,
     motion_generations: Option<MotionGenerations>,
+    environment: Option<StyleEnvironment>,
 }
 
 impl ContextKey {
@@ -345,6 +379,9 @@ impl ContextKey {
                 profile: environment.profile(),
                 motion: environment.motion(),
             }),
+            environment: (dependencies.profile || dependencies.route || dependencies.motion)
+                .then_some(context.environment_evidence)
+                .flatten(),
         }
     }
 
@@ -369,6 +406,9 @@ impl ContextKey {
                 generations.profile != environment.profile()
                     || generations.motion != environment.motion()
             })
+            || self
+                .environment
+                .is_some_and(|evidence| Some(evidence) != context.environment_evidence)
     }
 
     fn has_identity(self, identity: StyleCacheNodeIdentity) -> bool {
@@ -435,6 +475,51 @@ fn dependency_for_prefix(catalog: &StyleCatalog, prefix: &str, dependencies: &mu
     ) {
         dependencies.profile = true;
     }
+}
+
+fn variant_contract(catalog: &StyleCatalog, prefix: &str) -> Option<crate::StyleVariantContract> {
+    catalog
+        .variant_contracts()
+        .iter()
+        .copied()
+        .find(|contract| contract.prefix() == prefix || pattern_matches(contract.prefix(), prefix))
+}
+
+fn activate_token(
+    catalog: &StyleCatalog,
+    token: &crate::UtilityToken,
+    context: StyleCacheContext,
+) -> Result<bool, StyleCacheError> {
+    let mut active = true;
+    for prefix in token.prefixes() {
+        let name = prefix.unescaped();
+        let Some(contract) = variant_contract(catalog, &name) else {
+            // The canonical typed compiler owns unknown-variant diagnostics.
+            continue;
+        };
+        if !contract.is_supported() {
+            // Preserve the compiler's stable unsupported-variant diagnostic.
+            continue;
+        }
+        let predicate_active = match contract.dependency() {
+            StyleCatalogDependency::Capability
+            | StyleCatalogDependency::Route
+            | StyleCatalogDependency::ReducedMotion => context
+                .environment_evidence
+                .is_some_and(|environment| environment.evaluate(&name).is_active()),
+            StyleCatalogDependency::State
+            | StyleCatalogDependency::Viewport
+            | StyleCatalogDependency::Container => {
+                return Err(StyleCacheError::UnsupportedVariant {
+                    span: prefix.span(),
+                    prefix: name,
+                });
+            }
+            StyleCatalogDependency::None => true,
+        };
+        active &= predicate_active;
+    }
+    Ok(active)
 }
 
 fn pattern_matches(pattern: &str, value: &str) -> bool {
@@ -719,7 +804,8 @@ impl<'catalog> StyleCache<'catalog> {
             }
         }
         self.stats.misses = self.stats.misses.saturating_add(1);
-        let (compilation, compilation_cacheable) = self.compilation_for(&interned, cacheable)?;
+        let (compilation, compilation_cacheable) =
+            self.compilation_for_context(&interned, context, cacheable)?;
         cacheable = cacheable && compilation_cacheable;
         let program = StyleProgram::compile(self.catalog, theme, &compilation)?;
         if cacheable {
@@ -747,7 +833,8 @@ impl<'catalog> StyleCache<'catalog> {
         }
         self.stats.misses = self.stats.misses.saturating_add(1);
         let cacheable = self.interned.contains_key(&interned.id());
-        let (compilation, compilation_cacheable) = self.compilation_for(interned, cacheable)?;
+        let (compilation, compilation_cacheable) =
+            self.compilation_for_context(interned, context, cacheable)?;
         let cacheable = cacheable && compilation_cacheable;
         let program = StyleProgram::compile(self.catalog, theme, &compilation)?;
         if cacheable {
@@ -930,6 +1017,30 @@ impl<'catalog> StyleCache<'catalog> {
         context: StyleCacheContext,
     ) -> (UtilityInternId, ContextKey) {
         (interned.id(), ContextKey::from_classes(interned.parsed(), self.catalog, context))
+    }
+
+    fn compilation_for_context(
+        &mut self,
+        interned: &InternedUtilityList,
+        context: StyleCacheContext,
+        cacheable: bool,
+    ) -> Result<(StyleValueCompilation, bool), StyleCacheError> {
+        if interned.parsed().iter().all(crate::UtilityToken::has_no_variants) {
+            return self.compilation_for(interned, cacheable);
+        }
+
+        let active = interned
+            .parsed()
+            .iter()
+            .map(|token| activate_token(self.catalog, token, context))
+            .collect::<Result<Vec<_>, _>>()?;
+        if active.iter().all(|active| *active) {
+            return self.compilation_for(interned, cacheable);
+        }
+
+        let compilation = StyleValueCompiler::new(self.catalog)
+            .compile_list_with_activation(interned.parsed(), &active)?;
+        Ok((compilation, cacheable))
     }
 
     fn compilation_for(
@@ -1205,7 +1316,11 @@ pub type StyleCacheGenerations = StyleCacheContext;
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{PaintColor, STYLE_CORE_NAMESPACE, StyleTokenValue};
+    use crate::{
+        PaintColor, STYLE_CORE_NAMESPACE, StyleCapabilityEvidence, StyleCapabilityTier,
+        StyleColorDepth, StyleMotionEvidence, StyleMotionPreference, StyleRouteEvidence,
+        StyleRouteKind, StyleTokenValue,
+    };
     use sytui_protocol::{NodeGeneration, NodeId};
 
     fn catalog() -> &'static StyleCatalog {
@@ -1228,6 +1343,21 @@ mod tests {
         RelationshipNode::new(
             NodeId::new(id).expect("node"),
             NodeGeneration::new(generation).expect("generation"),
+        )
+    }
+
+    fn environment(
+        tier: StyleCapabilityTier,
+        route: StyleRouteKind,
+        motion: StyleMotionPreference,
+        generation: u64,
+    ) -> StyleEnvironment {
+        StyleEnvironment::for_generation(
+            generation,
+            StyleCapabilityEvidence::new(tier, generation)
+                .with_color_depth(StyleColorDepth::TrueColor),
+            StyleRouteEvidence::new(route, generation),
+            StyleMotionEvidence::new(motion, generation),
         )
     }
 
@@ -1285,7 +1415,7 @@ mod tests {
     }
 
     #[test]
-    fn context_generations_are_projected_only_for_named_dependencies() {
+    fn static_context_generations_do_not_change_static_cache_keys() {
         let mut cache = StyleCache::new(catalog());
         let theme = theme(PaintColor::rgb(1, 2, 3));
         let static_context = StyleCacheContext::new().with_viewport_generation(1);
@@ -1294,11 +1424,10 @@ mod tests {
         cache.program("text-red", &theme, static_again).expect("static again");
         assert_eq!(cache.stats().hits, 1);
 
-        let responsive = StyleCacheContext::new().with_viewport_generation(1);
-        cache.program("sm:text-red", &theme, responsive).expect("responsive");
-        let changed = responsive.with_viewport_generation(2);
-        cache.program("sm:text-red", &theme, changed).expect("changed");
-        assert_eq!(cache.stats().misses, 3);
+        let error = cache
+            .program("sm:text-red", &theme, StyleCacheContext::new())
+            .expect_err("responsive variants use ResponsiveVariantProgram");
+        assert_eq!(error.kind(), StyleCacheErrorKind::UnsupportedVariant);
     }
 
     #[test]
@@ -1309,20 +1438,11 @@ mod tests {
         let first = StyleCacheContext::new()
             .with_state(StyleCacheNodeIdentity::new(4, 1), 1)
             .with_relationship(target, 1);
-        cache
+        let error = cache
             .program("group-hover:text-red", &theme, first)
-            .expect("group relation remains tied to its relationship context");
-        let relation_source = "hover:text-red";
-        cache.program(relation_source, &theme, first).expect("state");
-        let other_target = StyleCacheContext::new().with_relationship(relationship_target(5, 1), 2);
-        cache.program(relation_source, &theme, other_target).expect("other");
-        assert_eq!(cache.invalidate_context(first.with_relationship(target, 2)), 1);
-        assert_eq!(
-            cache.invalidate_context(
-                first.with_state(StyleCacheNodeIdentity::new(4, 1), 2).with_relationship(target, 1),
-            ),
-            1
-        );
+            .expect_err("relationship variants use their dedicated compiler boundary");
+        assert_eq!(error.kind(), StyleCacheErrorKind::UnsupportedVariant);
+        assert_eq!(cache.invalidate_context(first.with_relationship(target, 2)), 0);
     }
 
     #[test]
@@ -1342,6 +1462,68 @@ mod tests {
             profile_changed.with_environment_generations(StyleEnvironmentGenerations::new(2, 2, 1));
         assert_eq!(cache.invalidate_context(route_changed), 1);
         assert_eq!(cache.stats().entries, 0);
+    }
+
+    #[test]
+    fn environment_variants_publish_only_with_matching_evidence() {
+        let mut cache = StyleCache::new(catalog());
+        let theme = theme(PaintColor::rgb(1, 2, 3));
+        let unknown = cache
+            .program("motion-reduce:text-red", &theme, StyleCacheContext::new())
+            .expect("unknown environment remains valid");
+        assert!(unknown.is_empty(), "unknown motion evidence activated a variant");
+
+        let reduced = environment(
+            StyleCapabilityTier::Cell,
+            StyleRouteKind::Local,
+            StyleMotionPreference::Reduced,
+            1,
+        );
+        let active = cache
+            .program(
+                "motion-reduce:text-red",
+                &theme,
+                StyleCacheContext::new().with_environment(reduced),
+            )
+            .expect("reduced motion evidence");
+        assert_eq!(active.len(), 1);
+
+        let inactive = cache
+            .program(
+                "media:text-red",
+                &theme,
+                StyleCacheContext::new().with_environment(environment(
+                    StyleCapabilityTier::Cell,
+                    StyleRouteKind::Local,
+                    StyleMotionPreference::Standard,
+                    1,
+                )),
+            )
+            .expect("cell evidence");
+        assert!(inactive.is_empty(), "cell evidence activated a media variant");
+
+        let media = cache
+            .program(
+                "media:text-red",
+                &theme,
+                StyleCacheContext::new().with_environment(environment(
+                    StyleCapabilityTier::Media,
+                    StyleRouteKind::Local,
+                    StyleMotionPreference::Standard,
+                    2,
+                )),
+            )
+            .expect("media evidence");
+        assert_eq!(media.len(), 1);
+    }
+
+    #[test]
+    fn generic_cache_rejects_variants_owned_by_other_boundaries() {
+        let mut cache = StyleCache::new(catalog());
+        let error = cache
+            .program("sm:text-red", &theme(PaintColor::rgb(1, 2, 3)), StyleCacheContext::new())
+            .expect_err("responsive variants require the responsive program boundary");
+        assert_eq!(error.kind(), StyleCacheErrorKind::UnsupportedVariant);
     }
 
     #[test]
@@ -1368,12 +1550,7 @@ mod tests {
             cache.program("text-[brand]", &theme, StyleCacheContext::new()).expect("program");
         assert!(program.property_dependencies(property).is_some());
         let identity = StyleCacheNodeIdentity::new(8, 1);
-        let _ = cache.program(
-            "hover:text-red",
-            &theme,
-            StyleCacheContext::new().with_state(identity, 1),
-        );
-        assert_eq!(cache.invalidate_identity(identity), 1);
+        assert_eq!(cache.invalidate_identity(identity), 0);
     }
 
     #[test]

@@ -107,6 +107,22 @@ impl Engine {
         self.state.style_programs.remove(&program)
     }
 
+    /// Configure runtime evidence used by subsequent dynamic class mutations.
+    ///
+    /// Context-dependent class prefixes without an owning runtime boundary
+    /// remain rejected or inactive; responsive and container variants belong
+    /// to [`crate::ResponsiveVariantProgram`].
+    pub fn set_style_cache_context(&mut self, context: StyleCacheContext) {
+        self.state.style_cache_context = context;
+    }
+
+    /// Configure runtime style evidence while constructing an engine.
+    #[must_use]
+    pub fn with_style_cache_context(mut self, context: StyleCacheContext) -> Self {
+        self.set_style_cache_context(context);
+        self
+    }
+
     /// Returns whether the engine has no retained nodes.
     pub fn is_empty(&self) -> bool {
         self.state.nodes.is_empty()
@@ -731,6 +747,7 @@ pub(crate) struct EngineState {
     revision: InvalidationRevision,
     style_programs: BTreeMap<StyleProgramId, StyleProgram>,
     style_compiler: Option<StyleDynamicClassCompiler<'static>>,
+    style_cache_context: StyleCacheContext,
     style_theme: StyleTheme,
     custom_paint_registry: crate::CustomPaintRegistry,
 }
@@ -765,6 +782,7 @@ impl EngineState {
             style_compiler: crate::canonical_style_catalog()
                 .ok()
                 .map(StyleDynamicClassCompiler::new),
+            style_cache_context: StyleCacheContext::new(),
             style_theme: StyleTheme::new(),
             custom_paint_registry: crate::CustomPaintRegistry::new(),
         }
@@ -1504,7 +1522,7 @@ impl EngineState {
                 EngineError::invalid_state("canonical style catalog is unavailable")
             })?;
             let program = compiler
-                .compile(source, &self.style_theme, StyleCacheContext::new())
+                .compile(source, &self.style_theme, self.style_cache_context)
                 .map_err(|error| {
                     EngineError::invalid_input(format!("style class compilation failed: {error}"))
                 })?;
