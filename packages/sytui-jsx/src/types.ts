@@ -655,7 +655,10 @@ export function compileUIStyleCompilation(
   const variant =
     source === undefined ? undefined : optionalRecord(source.variant, "style variant");
   const styleUtilities = source === undefined ? undefined : utilityInput(source.utilities);
-  const utilities = mergeUtilityInputs(className, styleUtilities);
+  const utilityGroups =
+    className !== undefined && styleUtilities !== undefined
+      ? Object.freeze([className, styleUtilities])
+      : undefined;
   const utilityPath =
     className !== undefined && styleUtilities === undefined ? "className" : "style.utilities";
   const conditions =
@@ -665,7 +668,11 @@ export function compileUIStyleCompilation(
     ...(variant === undefined
       ? {}
       : { componentVariant: authorStylePatch(variant, "style variant") }),
-    ...(utilities === undefined ? {} : { utilities }),
+    ...(utilityGroups === undefined
+      ? className === undefined && styleUtilities === undefined
+        ? {}
+        : { utilities: className ?? styleUtilities }
+      : { utilityGroups }),
     ...(conditions === undefined ? {} : { conditions }),
     ...(source === undefined ? {} : { style: authorStylePatch(source, "style", true) }),
     ...(state === undefined ? {} : { state }),
@@ -806,21 +813,6 @@ function utilityInput(value: UIPropValue | undefined): string | readonly string[
   const values = arrayValue(value);
   if (values === null) throw styleValueError("style.utilities", value, "text or a text array");
   return Object.freeze(values.map((item, index) => requiredString(item, `style utility ${index}`)));
-}
-
-function mergeUtilityInputs(
-  className: string | undefined,
-  utilities: string | readonly string[] | undefined,
-): string | readonly string[] | undefined {
-  if (className === undefined) return utilities;
-  if (utilities === undefined) return className;
-  return Object.freeze([...utilityTokens(className), ...utilityTokens(utilities)]);
-}
-
-function utilityTokens(value: string | readonly string[]): readonly string[] {
-  return typeof value === "string"
-    ? value.split(/\s+/u).filter((token) => token.length > 0)
-    : value;
 }
 
 function stringArray(value: UIPropValue | undefined, label: string): readonly string[] | undefined {

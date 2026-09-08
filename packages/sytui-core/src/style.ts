@@ -28,7 +28,7 @@ import {
   applyUtility,
   applyVariants,
   createMutableStyle,
-  expandUtilities,
+  expandUtilityGroups,
   finalizeStyle,
   resolveRecipe,
 } from "./style-utilities.ts";
@@ -478,6 +478,8 @@ export interface StyleCompileInput {
   readonly recipe?: string;
   readonly componentVariant?: AuthorStyle;
   readonly utilities?: string | readonly string[];
+  /** Ordered utility sources; later groups win equal-property ties. */
+  readonly utilityGroups?: readonly (string | readonly string[])[];
   readonly style?: AuthorStyle;
   readonly state?: Partial<StyleState>;
   readonly capabilities?: Partial<StyleCapabilities>;
@@ -646,9 +648,21 @@ function compileUncached(input: StyleCompileInput): ContractResult<StyleCompilat
     );
   }
   applyAuthorStyle(mutable, input.componentVariant, "component variant");
-  const utilities = expandUtilities(input.utilities, theme);
-  for (const utility of orderStyleUtilities(utilities, {}, variantContext)) {
-    applyUtility(mutable, utility, state, capabilities, conditions, theme, variantContext);
+  const expandedUtilities = expandUtilityGroups(
+    input.utilityGroups ?? (input.utilities === undefined ? [] : [input.utilities]),
+    theme,
+  );
+  const utilities = expandedUtilities.map(({ utility }) => utility);
+  const utilityGroups = new Map<number, string[]>();
+  for (const { utility, group } of expandedUtilities) {
+    const values = utilityGroups.get(group) ?? [];
+    values.push(utility);
+    utilityGroups.set(group, values);
+  }
+  for (const group of utilityGroups.values()) {
+    for (const utility of orderStyleUtilities(group, {}, variantContext)) {
+      applyUtility(mutable, utility, state, capabilities, conditions, theme, variantContext);
+    }
   }
   applyAuthorStyle(mutable, input.style, "typed style");
   const compilation = finalizeStyle(

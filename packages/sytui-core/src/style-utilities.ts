@@ -451,20 +451,32 @@ export function expandUtilities(
   theme: ResolvedTheme,
 ): readonly string[] {
   if (utilities === undefined) return Object.freeze([]);
-  const values = typeof utilities === "string" ? utilities.split(/\s+/u) : [...utilities];
-  const expanded: string[] = [];
-  for (const value of values) {
-    if (typeof value !== "string") invalid("a string utility token", String(value));
-    for (const token of value.split(/\s+/u)) {
-      if (token === "") continue;
-      expandUtility(token, theme.utilityAliases, [], expanded);
-      if (expanded.length > MAX_UTILITY_COUNT) limit("utility count", expanded.length);
+  return Object.freeze(expandUtilityGroups([utilities], theme).map(({ utility }) => utility));
+}
+
+export function expandUtilityGroups(
+  groups: readonly (string | readonly string[])[],
+  theme: ResolvedTheme,
+): readonly { readonly utility: string; readonly group: number }[] {
+  const expanded: { utility: string; group: number }[] = [];
+  for (const [group, source] of groups.entries()) {
+    if (typeof source !== "string" && !Array.isArray(source)) {
+      invalid("a utility source", String(source));
+    }
+    const values = typeof source === "string" ? [source] : source;
+    for (const value of values) {
+      if (typeof value !== "string") invalid("a string utility token", String(value));
+      for (const token of value.split(/\s+/u)) {
+        if (token === "") continue;
+        expandUtility(token, theme.utilityAliases, [], expanded, group);
+        if (expanded.length > MAX_UTILITY_COUNT) limit("utility count", expanded.length);
+      }
     }
   }
   // Expansion is a canonical admission boundary. Validate every leaf before
   // any state or capability predicate can skip its application.
-  for (const token of expanded) validateExpandedUtility(token, theme);
-  return Object.freeze(expanded);
+  for (const { utility } of expanded) validateExpandedUtility(utility, theme);
+  return Object.freeze(expanded.map((entry) => Object.freeze(entry)));
 }
 
 function validateExpandedUtility(token: string, theme: ResolvedTheme): void {
@@ -476,13 +488,14 @@ function expandUtility(
   token: string,
   aliases: Readonly<Record<string, string>>,
   stack: readonly string[],
-  output: string[],
+  output: { utility: string; group: number }[],
+  group: number,
 ): void {
   validateUtilityToken(token);
   const parsed = splitStyleUtilityToken(token);
   const alias = Object.hasOwn(aliases, parsed.utility) ? aliases[parsed.utility] : undefined;
   if (alias === undefined) {
-    output.push(token);
+    output.push({ utility: token, group });
     if (output.length > MAX_UTILITY_COUNT) limit("utility alias expansion", output.length);
     return;
   }
@@ -500,7 +513,7 @@ function expandUtility(
   for (const aliasPart of aliasParts) {
     const prefixed =
       parsed.prefixes.length === 0 ? aliasPart : `${parsed.prefixes.join(":")}:${aliasPart}`;
-    expandUtility(prefixed, aliases, [...stack, parsed.utility], output);
+    expandUtility(prefixed, aliases, [...stack, parsed.utility], output, group);
   }
 }
 

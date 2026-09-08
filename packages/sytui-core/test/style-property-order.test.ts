@@ -43,6 +43,22 @@ describe("pinned Tailwind property order", () => {
     expect(second.ir).toEqual(first.ir);
   });
 
+  it("keeps later utility sources after alias expansion", () => {
+    const theme = { ...DEFAULT_THEME, utilityAliases: { card: "bg-surface" } };
+    const result = compileStyle({
+      theme,
+      utilityGroups: ["card", "bg-accent"],
+    });
+
+    expect(result).toMatchObject({
+      ok: true,
+      value: {
+        utilities: ["bg-surface", "bg-accent"],
+        ir: { paint: { background: "dark-accent" } },
+      },
+    });
+  });
+
   it("uses the shared source rank for border color permutations", () => {
     const first = requireStyle("border-accent border-danger");
     const second = requireStyle("border-danger border-accent");

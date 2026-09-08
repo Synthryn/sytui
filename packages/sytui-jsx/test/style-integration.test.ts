@@ -84,6 +84,17 @@ describe("JSX style authoring integration", () => {
     expect(
       firstNode(lowerSemanticTree(merged, { ...baseOptions, theme: DARK_THEME })).style.paint,
     ).toMatchObject({ background: "dark-accent" });
+
+    const aliased = jsx(Text, {
+      id: "merged-theme-alias",
+      text: "merged",
+      className: cx("card"),
+      style: { utilities: "bg-accent" },
+    });
+    const theme = { ...DARK_THEME, utilityAliases: { card: "bg-surface" } };
+    expect(
+      firstNode(lowerSemanticTree(aliased, { ...baseOptions, theme })).style.paint,
+    ).toMatchObject({ background: "dark-accent" });
   });
 
   it("composes recipes, conditions, and variants before scene admission", () => {
