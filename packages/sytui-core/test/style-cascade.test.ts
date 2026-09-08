@@ -154,6 +154,34 @@ describe("bounded style cascade", () => {
     expect(resultValue(unset, "color")).toBe("parent-color");
   });
 
+  it("uses custom-property inheritance semantics for CSS-wide keywords", () => {
+    const parent = { "--accent": "parent-accent" };
+    const inherited = cascadeStyleDeclarations(
+      [{ property: "--accent", value: "inherit", origin: "inline" }],
+      { parent },
+    );
+    const unset = cascadeStyleDeclarations(
+      [{ property: "--accent", value: "unset", origin: "inline" }],
+      { parent },
+    );
+    const initial = cascadeStyleDeclarations(
+      [{ property: "--accent", value: "initial", origin: "inline" }],
+      { parent },
+    );
+    const reverted = cascadeStyleDeclarations(
+      [
+        { property: "--accent", value: "theme", origin: "theme" },
+        { property: "--accent", value: "revert", origin: "inline" },
+      ],
+      { parent },
+    );
+
+    expect(resultValue(inherited, "--accent")).toBe("parent-accent");
+    expect(resultValue(unset, "--accent")).toBe("parent-accent");
+    expect(resultValue(initial, "--accent")).toBeUndefined();
+    expect(resultValue(reverted, "--accent")).toBe("theme");
+  });
+
   it("consumes bounded CSS declarations without parsing a stylesheet", () => {
     const declarations = parseCssDeclarationsOrThrow("color: red; background: blue !important;");
     const result = cascadeStyleRules([{ selector: ".card", origin: "theme", declarations }]);

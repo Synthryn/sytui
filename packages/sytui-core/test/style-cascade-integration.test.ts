@@ -314,6 +314,42 @@ describe("style cascade integration", () => {
     expect(fallback.paint.foreground).toBe("blue");
   });
 
+  it("resolves custom-property CSS-wide keywords before var substitution", () => {
+    for (const keyword of ["inherit", "unset"]) {
+      const target = createMutableStyle();
+      applyStyleCascadeIntegration(target, {
+        parent: { "--accent": "red" },
+        matchedStylesheetRules: [
+          parsedRule(`.card { --accent: ${keyword}; color: var(--accent, blue); }`),
+        ],
+      });
+      expect(target.paint.foreground).toBe("red");
+    }
+
+    const initial = createMutableStyle();
+    applyStyleCascadeIntegration(initial, {
+      parent: { "--accent": "red" },
+      matchedStylesheetRules: [
+        parsedRule(".card { --accent: initial; color: var(--accent, blue); }"),
+      ],
+    });
+    expect(initial.paint.foreground).toBe("blue");
+
+    const reverted = createMutableStyle();
+    applyStyleCascadeIntegration(reverted, {
+      parent: { "--accent": "red" },
+      matchedStylesheetRules: [
+        {
+          ...parsedRule(":root { --accent: green; }"),
+          origin: "theme",
+          layer: "theme",
+        },
+        parsedRule(".card { --accent: revert; color: var(--accent, blue); }"),
+      ],
+    });
+    expect(reverted.paint.foreground).toBe("green");
+  });
+
   it("requires typed conditional evidence and rejects unexpanded nesting", () => {
     const conditional = parsedRule(".card { color: red; }");
     expect(() =>

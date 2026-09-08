@@ -411,6 +411,7 @@ function immutableMap(
 
 function metadataFor(property: string, options: StyleCascadeOptions): StyleCascadePropertyMetadata {
   const key = canonicalPropertyKey(property);
+  if (key.startsWith("--")) return { initial: undefined, inherited: true };
   const metadata = readPropertyMetadata(options.properties, key);
   const source = metadata ?? DEFAULT_STYLE_CASCADE_PROPERTIES[key];
   if (source === undefined) return { initial: undefined, inherited: false };
@@ -542,11 +543,10 @@ function declarationValue(
     const parsed = declaration.parsed;
     const keyword = parsed.kind === "keyword" ? parsed.value.trim().toLowerCase() : "";
     if (
-      !declaration.property.trim().startsWith("--") &&
-      (keyword === "initial" ||
-        keyword === "inherit" ||
-        keyword === "unset" ||
-        keyword === "revert")
+      keyword === "initial" ||
+      keyword === "inherit" ||
+      keyword === "unset" ||
+      keyword === "revert"
     ) {
       return keyword;
     }

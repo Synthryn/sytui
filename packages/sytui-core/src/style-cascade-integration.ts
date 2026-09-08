@@ -502,7 +502,7 @@ function cssVariables(
     if (declaration.property.startsWith("--")) {
       if (isCssValue(declaration.value) || typeof declaration.value === "string") {
         variables.set(declaration.property, declaration.value);
-      }
+      } else if (declaration.value === undefined) variables.delete(declaration.property);
     }
   }
   return variables;
