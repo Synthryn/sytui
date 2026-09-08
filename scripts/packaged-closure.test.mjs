@@ -138,6 +138,10 @@ function windowsInvocation(options = {}) {
   });
 }
 
+function staleRevision(revision) {
+  return `${revision[0] === "0" ? "1" : "0"}${revision.slice(1)}`;
+}
+
 void test("resolves a trusted Windows npm CLI with path spaces on non-Windows hosts", () => {
   const seen = [];
   const invocation = windowsInvocation({
@@ -265,15 +269,16 @@ void test("binds producer Git HEAD and verifies a source-free closure with an ex
       /packaged closure expected source revision is missing or invalid/u,
     );
 
-    const staleRevision = `${revision[0] === "0" ? "1" : "0"}${revision.slice(1)}`;
+    const staleRevisionValue = staleRevision(revision);
     assert.throws(
-      () => assertPackagedClosure(closure.directory, { expectedSourceRevision: staleRevision }),
+      () =>
+        assertPackagedClosure(closure.directory, { expectedSourceRevision: staleRevisionValue }),
       /packaged closure source revision is stale/u,
     );
 
     const manifestPath = join(closure.directory, "manifest.json");
     const manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
-    manifest.sourceRevision = staleRevision;
+    manifest.sourceRevision = staleRevisionValue;
     const manifestBytes = Buffer.from(`${JSON.stringify(manifest, null, 2)}\n`);
     writeFileSync(manifestPath, manifestBytes);
     writeFileSync(

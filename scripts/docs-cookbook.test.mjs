@@ -44,95 +44,109 @@ function snippets(document) {
   );
 }
 
-void test("compiles every cookbook TypeScript recipe against public packages", () => {
-  const scratch = mkdtempSync(resolve(REPOSITORY_ROOT, ".cache/sytui-cookbook-"));
+function withScratchDirectory(prefix, callback) {
+  const scratch = mkdtempSync(resolve(REPOSITORY_ROOT, `.cache/${prefix}-`));
   try {
-    for (const guideFile of MARKDOWN_FILES) {
-      const document = readFileSync(resolve(GUIDE_ROOT, guideFile), "utf8");
-      const guideSnippets = snippets(document);
-      assert.ok(guideSnippets.length > 0, `${guideFile} has no TypeScript recipe`);
-      guideSnippets.forEach(({ language, source, index }) => {
-        const extension = language === "tsx" ? "tsx" : "ts";
-        const fixture = resolve(scratch, `${guideFile}-${index}.${extension}`);
-        writeFileSync(fixture, source, "utf8");
-        const result = spawnSync(
-          process.execPath,
-          [
-            TYPESCRIPT_CLI,
-            "--ignoreConfig",
-            "--noEmit",
-            "--strict",
-            "--target",
-            "ES2022",
-            "--module",
-            "ESNext",
-            "--moduleResolution",
-            "Bundler",
-            "--jsx",
-            "react-jsx",
-            "--jsxImportSource",
-            "sytui",
-            "--types",
-            "node",
-            "--skipLibCheck",
-            "--allowImportingTsExtensions",
-            "--exactOptionalPropertyTypes",
-            "--noUncheckedIndexedAccess",
-            "--verbatimModuleSyntax",
-            "--isolatedModules",
-            fixture,
-          ],
-          { cwd: REPOSITORY_ROOT, encoding: "utf8" },
-        );
-        assert.equal(
-          result.status,
-          0,
-          `${guideFile} recipe ${index + 1} failed:\n${result.stdout}${result.stderr}`,
-        );
-      });
-    }
+    return callback(scratch);
   } finally {
     rmSync(scratch, { recursive: true, force: true });
   }
-});
+}
 
-void test("keeps cookbook links inside the rendered guide", () => {
+function recipeExtension(language) {
+  return language === "tsx" ? "tsx" : "ts";
+}
+
+function compileCookbookRecipes(scratch) {
+  for (const guideFile of MARKDOWN_FILES) {
+    const document = readFileSync(resolve(GUIDE_ROOT, guideFile), "utf8");
+    const guideSnippets = snippets(document);
+    assert.ok(guideSnippets.length > 0, `${guideFile} has no TypeScript recipe`);
+    guideSnippets.forEach(({ language, source, index }) => {
+      const fixture = resolve(scratch, `${guideFile}-${index}.${recipeExtension(language)}`);
+      writeFileSync(fixture, source, "utf8");
+      const result = spawnSync(
+        process.execPath,
+        [
+          TYPESCRIPT_CLI,
+          "--ignoreConfig",
+          "--noEmit",
+          "--strict",
+          "--target",
+          "ES2022",
+          "--module",
+          "ESNext",
+          "--moduleResolution",
+          "Bundler",
+          "--jsx",
+          "react-jsx",
+          "--jsxImportSource",
+          "sytui",
+          "--types",
+          "node",
+          "--skipLibCheck",
+          "--allowImportingTsExtensions",
+          "--exactOptionalPropertyTypes",
+          "--noUncheckedIndexedAccess",
+          "--verbatimModuleSyntax",
+          "--isolatedModules",
+          fixture,
+        ],
+        { cwd: REPOSITORY_ROOT, encoding: "utf8" },
+      );
+      assert.equal(
+        result.status,
+        0,
+        `${guideFile} recipe ${index + 1} failed:\n${result.stdout}${result.stderr}`,
+      );
+    });
+  }
+}
+
+function assertCookbookLink(guideFile, target) {
+  const path = (target ?? "").trim().split(/[?#]/u, 1)[0];
+  if (path.length === 0 || isExternalLink(path)) return;
+  const targetPath = resolve(dirname(resolve(GUIDE_ROOT, guideFile)), path);
+  assert.ok(
+    APPROVED_REPOSITORY_LINKS.has(path) || isWithin(SITE_ROOT, targetPath),
+    `${guideFile} links outside docs/site: ${target}`,
+  );
+  assert.ok(
+    APPROVED_REPOSITORY_LINKS.has(path) || existsSync(targetPath),
+    `${guideFile} links to missing ${target}`,
+  );
+}
+
+function assertCookbookLinks() {
   for (const guideFile of MARKDOWN_FILES) {
     const document = readFileSync(resolve(GUIDE_ROOT, guideFile), "utf8");
     for (const [, target] of document.matchAll(/\[[^\]]+\]\(([^)]+)\)/gu)) {
-      const path = (target ?? "").trim().split(/[?#]/u, 1)[0];
-      if (path.length === 0 || isExternalLink(path)) continue;
-      const targetPath = resolve(dirname(resolve(GUIDE_ROOT, guideFile)), path);
-      assert.ok(
-        APPROVED_REPOSITORY_LINKS.has(path) || isWithin(SITE_ROOT, targetPath),
-        `${guideFile} links outside docs/site: ${target}`,
-      );
-      assert.ok(
-        APPROVED_REPOSITORY_LINKS.has(path) || existsSync(targetPath),
-        `${guideFile} links to missing ${target}`,
-      );
+      assertCookbookLink(guideFile, target);
     }
   }
-});
+}
 
-void test("executes the featured testing recipe", () => {
-  const scratch = mkdtempSync(resolve(REPOSITORY_ROOT, ".cache/sytui-cookbook-run-"));
-  try {
-    const document = readFileSync(resolve(GUIDE_ROOT, "testing.md"), "utf8");
-    const recipe = snippets(document)[0];
-    assert.ok(recipe !== undefined, "testing.md has no executable recipe");
-    const fixture = resolve(scratch, "testing-recipe.tsx");
-    writeFileSync(fixture, recipe.source, "utf8");
-    const result = spawnSync(process.execPath, [TSX_CLI, fixture], {
-      cwd: REPOSITORY_ROOT,
-      encoding: "utf8",
-    });
-    assert.equal(
-      result.status,
-      0,
-      `testing recipe execution failed:\n${result.stdout}${result.stderr}`,
-    );
-  } finally {
-    rmSync(scratch, { recursive: true, force: true });
-  }
-});
+function executeFeaturedTestingRecipe(scratch) {
+  const document = readFileSync(resolve(GUIDE_ROOT, "testing.md"), "utf8");
+  const recipe = snippets(document)[0];
+  assert.ok(recipe !== undefined, "testing.md has no executable recipe");
+  const fixture = resolve(scratch, "testing-recipe.tsx");
+  writeFileSync(fixture, recipe.source, "utf8");
+  const result = spawnSync(process.execPath, [TSX_CLI, fixture], {
+    cwd: REPOSITORY_ROOT,
+    encoding: "utf8",
+  });
+  assert.equal(
+    result.status,
+    0,
+    `testing recipe execution failed:\n${result.stdout}${result.stderr}`,
+  );
+}
+
+void test("compiles every cookbook TypeScript recipe against public packages", () =>
+  withScratchDirectory("sytui-cookbook", compileCookbookRecipes));
+
+void test("keeps cookbook links inside the rendered guide", assertCookbookLinks);
+
+void test("executes the featured testing recipe", () =>
+  withScratchDirectory("sytui-cookbook-run", executeFeaturedTestingRecipe));

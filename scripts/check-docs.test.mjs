@@ -21,6 +21,18 @@ function fixture() {
   return { root, docsDir };
 }
 
+function pinnedDocsSpawn(root, calls) {
+  return (command, args) => {
+    calls.push([command, args]);
+    if (args[0] === "--version") return { status: 0, stdout: "0.0.59\n" };
+    if (args[0] === "build") {
+      mkdirSync(join(root, "site"));
+      writeFileSync(join(root, "site/index.html"), "ok");
+    }
+    return { status: 0 };
+  };
+}
+
 test("reports missing local markdown targets with source locations", () => {
   const { root, docsDir } = fixture();
   try {
@@ -68,15 +80,7 @@ test("runs the pinned clean strict build and existing docs contract", () => {
       root,
       environment: {},
       zensical: "zensical",
-      spawn: (command, args) => {
-        calls.push([command, args]);
-        if (args[0] === "--version") return { status: 0, stdout: "0.0.59\n" };
-        if (args[0] === "build") {
-          mkdirSync(join(root, "site"));
-          writeFileSync(join(root, "site/index.html"), "ok");
-        }
-        return { status: 0 };
-      },
+      spawn: pinnedDocsSpawn(root, calls),
     });
     assert.equal(status, 0);
     assert.deepEqual(calls, [
