@@ -50,13 +50,20 @@ pub const MAX_CHILD_PTY_DIAGNOSTICS: usize = 256;
 
 const CHILD_PTY_POLL_INTERVAL: Duration = Duration::from_millis(10);
 const CHILD_PTY_CLEANUP_CHECKS: usize = 8;
+const MAX_PENDING_CONSTRUCTION_CLEANUP: usize = 8;
 static NEXT_CHILD_PTY_IDENTITY: AtomicU64 = AtomicU64::new(1);
+static CONSTRUCTION_GATE: OnceLock<Mutex<()>> = OnceLock::new();
 static PENDING_CONSTRUCTION_CLEANUP: OnceLock<Mutex<Vec<PendingConstructionCleanup>>> =
     OnceLock::new();
 
 #[cfg(test)]
+static TEST_CONSTRUCTION_SERIAL: Mutex<()> = Mutex::new(());
+
+#[cfg(test)]
 thread_local! {
     static TASK_SPAWN_FAILURES_REMAINING: Cell<usize> = const { Cell::new(0) };
+    static CLEANUP_TASK_SPAWN_FAILURES_REMAINING: Cell<usize> = const { Cell::new(0) };
+    static TEST_CONSTRUCTION_SERIAL_HELD: Cell<bool> = const { Cell::new(false) };
 }
 
 #[cfg(test)]
@@ -64,19 +71,66 @@ fn fail_task_spawns_after(count: usize) {
     TASK_SPAWN_FAILURES_REMAINING.with(|remaining| remaining.set(count));
 }
 
-enum PendingConstructionCleanup {
-    Task(JoinHandle<()>),
-    Process(Box<dyn ChildPtyProcess>),
+#[cfg(test)]
+fn fail_cleanup_task_spawns_after(count: usize) {
+    CLEANUP_TASK_SPAWN_FAILURES_REMAINING.with(|remaining| remaining.set(count));
 }
 
-impl PendingConstructionCleanup {
-    fn is_active(&self) -> bool {
-        match self {
-            Self::Task(task) => !task.is_finished(),
-            Self::Process(process) => {
-                let _ = process;
-                true
-            }
+#[cfg(test)]
+struct TestConstructionSerialGuard {
+    _guard: std::sync::MutexGuard<'static, ()>,
+}
+
+#[cfg(test)]
+impl Drop for TestConstructionSerialGuard {
+    fn drop(&mut self) {
+        TEST_CONSTRUCTION_SERIAL_HELD.with(|held| held.set(false));
+    }
+}
+
+#[cfg(test)]
+fn hold_test_construction_serial() -> TestConstructionSerialGuard {
+    let guard = match TEST_CONSTRUCTION_SERIAL.lock() {
+        Ok(guard) => guard,
+        Err(poisoned) => poisoned.into_inner(),
+    };
+    TEST_CONSTRUCTION_SERIAL_HELD.with(|held| held.set(true));
+    TestConstructionSerialGuard { _guard: guard }
+}
+
+enum PendingConstructionCleanup {
+    // A constructor owns one slot before spawning any child resources.
+    Reserved,
+    Task(JoinHandle<()>),
+    // Keep the process slot when a reaper thread cannot be started; pruning
+    // retries the kill/reaper handoff before admitting another construction.
+    Process(ConstructionProcessSlot),
+}
+
+type ConstructionProcessSlot = Arc<Mutex<Option<Box<dyn ChildPtyProcess>>>>;
+
+struct ConstructionPermit {
+    _gate: std::sync::MutexGuard<'static, ()>,
+    reserved_slot: Option<usize>,
+}
+
+impl Drop for ConstructionPermit {
+    fn drop(&mut self) {
+        let Some(index) = self.reserved_slot.take() else {
+            return;
+        };
+        let Some(pending) = PENDING_CONSTRUCTION_CLEANUP.get() else {
+            return;
+        };
+        let mut pending = match pending.lock() {
+            Ok(pending) => pending,
+            Err(poisoned) => poisoned.into_inner(),
+        };
+        if pending
+            .get(index)
+            .is_some_and(|cleanup| matches!(cleanup, PendingConstructionCleanup::Reserved))
+        {
+            pending.remove(index);
         }
     }
 }
@@ -597,19 +651,130 @@ where
     thread::Builder::new().name(name.into()).spawn(task)
 }
 
-fn remember_construction_cleanup(cleanup: PendingConstructionCleanup) {
-    let pending = PENDING_CONSTRUCTION_CLEANUP.get_or_init(|| Mutex::new(Vec::new()));
-    let mut pending = match pending.lock() {
+fn spawn_construction_cleanup_task<F>(task: F) -> io::Result<JoinHandle<()>>
+where
+    F: FnOnce() + Send + 'static,
+{
+    #[cfg(test)]
+    if CLEANUP_TASK_SPAWN_FAILURES_REMAINING.with(|remaining| {
+        let count = remaining.get();
+        if count == 0 {
+            false
+        } else {
+            remaining.set(count - 1);
+            count == 1
+        }
+    }) {
+        return Err(io::Error::from(io::ErrorKind::WouldBlock));
+    }
+    thread::Builder::new().name("sytui-child-pty-construction-cleanup".into()).spawn(task)
+}
+
+fn prune_pending_construction_cleanup() {
+    let Some(registry) = PENDING_CONSTRUCTION_CLEANUP.get() else {
+        return;
+    };
+    let pending = {
+        let mut pending = match registry.lock() {
+            Ok(pending) => pending,
+            Err(poisoned) => poisoned.into_inner(),
+        };
+        std::mem::take(&mut *pending)
+    };
+    let mut retained = Vec::with_capacity(pending.len());
+    for cleanup in pending {
+        match cleanup {
+            PendingConstructionCleanup::Reserved => {
+                retained.push(PendingConstructionCleanup::Reserved);
+            }
+            PendingConstructionCleanup::Task(task) => {
+                if task.is_finished() {
+                    let _ = task.join();
+                } else {
+                    retained.push(PendingConstructionCleanup::Task(task));
+                }
+            }
+            PendingConstructionCleanup::Process(process_slot) => {
+                let killer = match process_slot.lock() {
+                    Ok(slot) => slot.as_ref().map(|process| process.killer()),
+                    Err(poisoned) => poisoned.into_inner().as_ref().map(|process| process.killer()),
+                };
+                if let Some(killer) = killer {
+                    let _ = killer.kill();
+                }
+                match spawn_process_cleanup_task(process_slot) {
+                    Ok(task) if task.is_finished() => {
+                        let _ = task.join();
+                    }
+                    Ok(task) => retained.push(PendingConstructionCleanup::Task(task)),
+                    Err(process_slot) => {
+                        retained.push(PendingConstructionCleanup::Process(process_slot));
+                    }
+                }
+            }
+        }
+    }
+    let mut pending = match registry.lock() {
         Ok(pending) => pending,
         Err(poisoned) => poisoned.into_inner(),
     };
-    pending.retain(PendingConstructionCleanup::is_active);
-    pending.push(cleanup);
+    pending.extend(retained);
+}
+
+fn pending_construction_cleanup_len() -> usize {
+    let Some(registry) = PENDING_CONSTRUCTION_CLEANUP.get() else {
+        return 0;
+    };
+    let pending = match registry.lock() {
+        Ok(pending) => pending,
+        Err(poisoned) => poisoned.into_inner(),
+    };
+    pending.len()
+}
+
+fn acquire_construction_permit() -> Result<ConstructionPermit, ChildPtyError> {
+    let gate = CONSTRUCTION_GATE.get_or_init(|| Mutex::new(()));
+    let gate = match gate.lock() {
+        Ok(gate) => gate,
+        Err(poisoned) => poisoned.into_inner(),
+    };
+    prune_pending_construction_cleanup();
+    if pending_construction_cleanup_len() >= MAX_PENDING_CONSTRUCTION_CLEANUP {
+        return Err(ChildPtyError::Cleanup("construction-cleanup-capacity"));
+    }
+    let registry = PENDING_CONSTRUCTION_CLEANUP.get_or_init(|| Mutex::new(Vec::new()));
+    let mut pending = match registry.lock() {
+        Ok(pending) => pending,
+        Err(poisoned) => poisoned.into_inner(),
+    };
+    let reserved_slot = pending.len();
+    pending.push(PendingConstructionCleanup::Reserved);
+    Ok(ConstructionPermit { _gate: gate, reserved_slot: Some(reserved_slot) })
+}
+
+fn remember_construction_cleanup(
+    permit: &mut ConstructionPermit,
+    cleanup: PendingConstructionCleanup,
+) {
+    let Some(index) = permit.reserved_slot.take() else {
+        debug_assert!(false, "construction cleanup slot already consumed");
+        return;
+    };
+    let registry = PENDING_CONSTRUCTION_CLEANUP.get_or_init(|| Mutex::new(Vec::new()));
+    let mut pending = match registry.lock() {
+        Ok(pending) => pending,
+        Err(poisoned) => poisoned.into_inner(),
+    };
+    if let Some(slot) = pending.get_mut(index) {
+        debug_assert!(matches!(slot, PendingConstructionCleanup::Reserved));
+        *slot = cleanup;
+    }
 }
 
 fn finish_construction_cleanup(
     task: JoinHandle<()>,
     operation: &'static str,
+    permit: &mut ConstructionPermit,
 ) -> Result<(), ChildPtyError> {
     for _ in 0..CHILD_PTY_CLEANUP_CHECKS {
         if task.is_finished() {
@@ -618,40 +783,48 @@ fn finish_construction_cleanup(
         thread::park_timeout(CHILD_PTY_POLL_INTERVAL);
     }
     if !task.is_finished() {
-        remember_construction_cleanup(PendingConstructionCleanup::Task(task));
+        remember_construction_cleanup(permit, PendingConstructionCleanup::Task(task));
         return Err(ChildPtyError::Cleanup(operation));
     }
     task.join().map_err(|_| ChildPtyError::Cleanup(operation))
 }
 
-fn spawn_process_cleanup(
-    process: Box<dyn ChildPtyProcess>,
-    operation: &'static str,
-) -> Result<(), ChildPtyError> {
-    let process_slot = Arc::new(Mutex::new(Some(process)));
+fn spawn_process_cleanup_task(
+    process_slot: ConstructionProcessSlot,
+) -> Result<JoinHandle<()>, ConstructionProcessSlot> {
     let cleanup_slot = Arc::clone(&process_slot);
-    let task = thread::Builder::new().name("sytui-child-pty-construction-cleanup".into()).spawn(
-        move || {
-            let process = match cleanup_slot.lock() {
-                Ok(mut slot) => slot.take(),
-                Err(poisoned) => poisoned.into_inner().take(),
-            };
-            if let Some(mut process) = process {
-                let _ = process.wait();
-            }
-        },
-    );
-    let Ok(task) = task else {
-        let process = match process_slot.lock() {
+    let task = spawn_construction_cleanup_task(move || {
+        let process = match cleanup_slot.lock() {
             Ok(mut slot) => slot.take(),
             Err(poisoned) => poisoned.into_inner().take(),
         };
-        if let Some(process) = process {
-            remember_construction_cleanup(PendingConstructionCleanup::Process(process));
+        if let Some(mut process) = process {
+            let _ = process.wait();
         }
-        return Err(ChildPtyError::Cleanup(operation));
+    });
+    match task {
+        Ok(task) => Ok(task),
+        Err(_) => Err(process_slot),
+    }
+}
+
+fn spawn_process_cleanup(
+    process: Box<dyn ChildPtyProcess>,
+    operation: &'static str,
+    permit: &mut ConstructionPermit,
+) -> Result<(), ChildPtyError> {
+    let process_slot = Arc::new(Mutex::new(Some(process)));
+    let task = match spawn_process_cleanup_task(Arc::clone(&process_slot)) {
+        Ok(task) => task,
+        Err(process_slot) => {
+            remember_construction_cleanup(
+                permit,
+                PendingConstructionCleanup::Process(process_slot),
+            );
+            return Err(ChildPtyError::Cleanup(operation));
+        }
     };
-    finish_construction_cleanup(task, operation)
+    finish_construction_cleanup(task, operation, permit)
 }
 
 enum ChildPtyEvent {
@@ -739,6 +912,9 @@ impl ChildPty {
         options: ChildPtyOptions,
         spawner: &S,
     ) -> Result<Self, ChildPtyError> {
+        #[cfg(test)]
+        let _test_serial = TEST_CONSTRUCTION_SERIAL_HELD
+            .with(|held| if held.get() { None } else { Some(hold_test_construction_serial()) });
         options.validate()?;
         let parser = ChildVtParser::with_limits(options.parser_limits)
             .map_err(ChildPtyError::ParserConfiguration)?;
@@ -748,8 +924,9 @@ impl ChildPty {
             options.model_limits,
         )
         .map_err(ChildPtyError::ModelConfiguration)?;
+        let mut permit = acquire_construction_permit()?;
         let parts = spawner.spawn(&options.command, options.size)?;
-        Self::from_parts(options, parser, model, parts)
+        Self::from_parts(options, parser, model, parts, &mut permit)
     }
 
     #[expect(
@@ -761,6 +938,7 @@ impl ChildPty {
         parser: ChildVtParser,
         model: ChildVtModel,
         parts: ChildPtyParts,
+        permit: &mut ConstructionPermit,
     ) -> Result<Self, ChildPtyError> {
         let ChildPtyParts { reader, writer, process } = parts;
         let reader_interrupt = reader.control();
@@ -810,7 +988,7 @@ impl ChildPty {
             }
             .ok_or(ChildPtyError::Cleanup("process-slot"))?;
             let _ = process.killer().kill();
-            let _ = spawn_process_cleanup(process, "waiter-task");
+            let _ = spawn_process_cleanup(process, "waiter-task", permit);
             return Err(ChildPtyError::Cleanup("waiter-task"));
         };
 
@@ -830,7 +1008,7 @@ impl ChildPty {
             let _ = killer.kill();
             drop(receiver);
             drop(writer);
-            let _ = finish_construction_cleanup(waiter_task, "reader-task");
+            let _ = finish_construction_cleanup(waiter_task, "reader-task", permit);
             return Err(ChildPtyError::Cleanup("reader-task"));
         };
         let reader_wake = Some(reader_task.thread().clone());
@@ -2004,6 +2182,7 @@ mod tests {
 
     #[test]
     fn first_task_spawn_failure_keeps_ineffectively_killed_process_owned() {
+        let _serial = hold_test_construction_serial();
         let options = ChildPtyOptions::new("fake", TerminalSize::new(12, 3));
         let process = FakeProcess::waiting_without_release(
             ChildPtyExit { code: None, signal: Some(9) },
@@ -2027,6 +2206,7 @@ mod tests {
 
     #[test]
     fn second_task_spawn_failure_bounds_cleanup_without_dropping_the_waiter() {
+        let _serial = hold_test_construction_serial();
         let options = ChildPtyOptions::new("fake", TerminalSize::new(12, 3));
         let process = FakeProcess::waiting_without_release(
             ChildPtyExit { code: None, signal: Some(9) },
@@ -2046,6 +2226,84 @@ mod tests {
             thread::park_timeout(CHILD_PTY_POLL_INTERVAL);
         }
         assert!(process.reaped());
+    }
+
+    #[test]
+    fn cleanup_thread_spawn_failure_is_retried_and_reaped() {
+        let _serial = hold_test_construction_serial();
+        prune_pending_construction_cleanup();
+        let options = ChildPtyOptions::new("fake", TerminalSize::new(12, 3));
+        let process = FakeProcess::waiting_without_release(
+            ChildPtyExit { code: None, signal: Some(9) },
+            true,
+        );
+        let spawner = WouldBlockSpawner { process: process.clone() };
+        let error = spawn_with_injected_task_failures_current(options, spawner, 1, 1);
+        assert_eq!(error, ChildPtyError::Cleanup("waiter-task"));
+        assert_eq!(pending_construction_cleanup_len(), 1);
+        assert!(!process.reaped());
+
+        prune_pending_construction_cleanup();
+        assert_eq!(pending_construction_cleanup_len(), 1);
+        assert_eq!(process.kill_count(), 2);
+        process.release.store(true, Ordering::Release);
+        wait_for_pending_construction_cleanup(std::slice::from_ref(&process));
+    }
+
+    #[test]
+    fn successful_kill_reaps_construction_cleanup_without_registry_residue() {
+        let _serial = hold_test_construction_serial();
+        prune_pending_construction_cleanup();
+        let options = ChildPtyOptions::new("fake", TerminalSize::new(12, 3));
+        let process = FakeProcess::waiting(ChildPtyExit { code: None, signal: Some(9) }, false);
+        let spawner = WouldBlockSpawner { process: process.clone() };
+        let error = spawn_with_injected_task_failures_current(options, spawner, 1, 0);
+        assert_eq!(error, ChildPtyError::Cleanup("waiter-task"));
+        assert!(process.reaped());
+        assert_eq!(pending_construction_cleanup_len(), 0);
+    }
+
+    #[test]
+    fn construction_cleanup_registry_is_bounded_and_recovers_after_release() {
+        let _serial = hold_test_construction_serial();
+        prune_pending_construction_cleanup();
+        let mut processes = Vec::new();
+        for _ in 0..MAX_PENDING_CONSTRUCTION_CLEANUP {
+            let process = FakeProcess::waiting_without_release(
+                ChildPtyExit { code: None, signal: Some(9) },
+                true,
+            );
+            let spawner = WouldBlockSpawner { process: process.clone() };
+            let error = spawn_with_injected_task_failures_current(
+                ChildPtyOptions::new("fake", TerminalSize::new(12, 3)),
+                spawner,
+                1,
+                0,
+            );
+            assert_eq!(error, ChildPtyError::Cleanup("waiter-task"));
+            processes.push(process);
+        }
+        assert_eq!(pending_construction_cleanup_len(), MAX_PENDING_CONSTRUCTION_CLEANUP);
+
+        let probe = FakeProcess::new(ChildPtyExit { code: Some(0), signal: None });
+        let rejected = ChildPty::spawn_with(
+            ChildPtyOptions::new("fake", TerminalSize::new(12, 3)),
+            &WouldBlockSpawner { process: probe.clone() },
+        );
+        assert!(matches!(rejected, Err(ChildPtyError::Cleanup("construction-cleanup-capacity"))));
+        assert_eq!(probe.kill_count(), 0);
+
+        for process in &processes {
+            process.release.store(true, Ordering::Release);
+        }
+        wait_for_pending_construction_cleanup(&processes);
+
+        let process = FakeProcess::new(ChildPtyExit { code: Some(0), signal: None });
+        let spawner = FakeSpawner::new(Vec::new(), process);
+        let mut child =
+            ChildPty::spawn_with(ChildPtyOptions::new("fake", TerminalSize::new(12, 3)), &spawner)
+                .expect("construction cleanup capacity should recover");
+        assert_eq!(child.wait().expect("recovered child").state, ChildPtyState::Exited);
     }
 
     #[cfg(unix)]
@@ -2925,10 +3183,54 @@ mod tests {
         failures: usize,
         process: &FakeProcess,
     ) -> ChildPtyError {
+        spawn_with_injected_task_failures(options, spawner, failures, 0, process)
+    }
+
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "The injected spawner is borrowed by the construction call."
+    )]
+    fn spawn_with_injected_task_failures_current(
+        options: ChildPtyOptions,
+        spawner: WouldBlockSpawner,
+        failures: usize,
+        cleanup_failures: usize,
+    ) -> ChildPtyError {
+        fail_task_spawns_after(failures);
+        fail_cleanup_task_spawns_after(cleanup_failures);
+        match ChildPty::spawn_with(options, &spawner) {
+            Ok(_) => panic!("injected task spawn must fail"),
+            Err(error) => error,
+        }
+    }
+
+    fn wait_for_pending_construction_cleanup(processes: &[FakeProcess]) {
+        for _ in 0..128 {
+            prune_pending_construction_cleanup();
+            if pending_construction_cleanup_len() == 0 && processes.iter().all(FakeProcess::reaped)
+            {
+                return;
+            }
+            thread::park_timeout(CHILD_PTY_POLL_INTERVAL);
+        }
+        assert_eq!(pending_construction_cleanup_len(), 0);
+        assert!(processes.iter().all(FakeProcess::reaped));
+    }
+
+    fn spawn_with_injected_task_failures(
+        options: ChildPtyOptions,
+        spawner: WouldBlockSpawner,
+        failures: usize,
+        cleanup_failures: usize,
+        process: &FakeProcess,
+    ) -> ChildPtyError {
         let (sender, receiver) = mpsc::channel();
         let task = thread::spawn(move || {
+            TEST_CONSTRUCTION_SERIAL_HELD.with(|held| held.set(true));
             fail_task_spawns_after(failures);
+            fail_cleanup_task_spawns_after(cleanup_failures);
             let result = ChildPty::spawn_with(options, &spawner).map(|_| ());
+            TEST_CONSTRUCTION_SERIAL_HELD.with(|held| held.set(false));
             let _ = sender.send(result);
         });
         let result = receiver.recv_timeout(Duration::from_secs(1));
