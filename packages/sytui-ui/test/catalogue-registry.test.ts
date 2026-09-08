@@ -34,7 +34,7 @@ describe("versioned component catalogue", () => {
     expect(catalogueHash(CATALOGUE, CATALOGUE_REVISION)).toBe(CATALOGUE_HASH);
     expect(verifyCatalogueHash()).toBe(true);
     expect(verifyCatalogueHash({ ...CATALOGUE_MANIFEST, hash: "0".repeat(64) })).toBe(false);
-    expect(verifyCatalogueHash({ ...CATALOGUE_MANIFEST, revision: "0.19" })).toBe(false);
+    expect(verifyCatalogueHash({ ...CATALOGUE_MANIFEST, revision: "0.20" })).toBe(false);
     expect(
       verifyCatalogueHash({
         ...CATALOGUE_MANIFEST,
@@ -282,6 +282,10 @@ describe("versioned component catalogue", () => {
         "legend",
         "summary",
         "fallback",
+        "target",
+        "focus",
+        "selection",
+        "tooltip",
       ],
       semantics: ["chart", "listitem", "status"],
     });
@@ -315,5 +319,33 @@ describe("versioned component catalogue", () => {
       semantics: ["region", "separator"],
     });
     expect(getCatalogueContract("DocumentEditorView")).toBe(getCatalogueContract("DocumentEditor"));
+  });
+
+  it("publishes emitted roles and chart interaction style parts", () => {
+    expect(getCatalogueContract("Table")?.semantics).toEqual(
+      expect.arrayContaining([
+        "grid",
+        "region",
+        "row",
+        "columnheader",
+        "cell",
+        "separator",
+        "status",
+      ]),
+    );
+    expect(getCatalogueContract("DataGrid")?.semantics).toEqual(
+      expect.arrayContaining([
+        "grid",
+        "region",
+        "row",
+        "columnheader",
+        "cell",
+        "separator",
+        "status",
+      ]),
+    );
+    expect(getCatalogueContract("Chart")?.parts).toEqual(
+      expect.arrayContaining(["target", "focus", "selection", "tooltip"]),
+    );
   });
 });

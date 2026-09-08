@@ -53,7 +53,7 @@ const SEMANTICS: Readonly<
   Tabs: ["region", "tablist", "tab", "tabpanel"],
   List: ["list", "listitem"],
   Tree: ["tree", "treeitem"],
-  Table: ["grid", "row", "cell"],
+  Table: ["grid", "region", "row", "columnheader", "cell", "separator", "status"],
   FormField: ["region", "status"],
   Dialog: ["dialog"],
   Popover: ["dialog", "region"],
@@ -86,6 +86,7 @@ const SEMANTICS: Readonly<
   RichTextBlocks: ["document", "list", "listitem", "region"],
   Sparkline: ["chart"],
   Chart: ["chart", "listitem", "status"],
+  DataGrid: ["grid", "region", "row", "columnheader", "cell", "separator", "status"],
 });
 
 const PARTS: Readonly<Partial<Record<string, readonly string[]>>> = Object.freeze({
@@ -172,6 +173,10 @@ const PARTS: Readonly<Partial<Record<string, readonly string[]>>> = Object.freez
     "legend",
     "summary",
     "fallback",
+    "target",
+    "focus",
+    "selection",
+    "tooltip",
   ],
 });
 
