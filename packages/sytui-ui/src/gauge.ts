@@ -195,11 +195,28 @@ function gaugeTrack(options: {
     options.noColor && !options.compact && options.tone !== "default" ? ` [${options.tone}]` : "";
   if (options.orientation === "vertical") {
     const output = lines.toReversed();
-    return marker.length === 0 ? output : [...output, marker];
+    const cue = options.noColor ? gaugeToneCue(options.tone) : "";
+    return cue.length === 0 ? output : [...output.slice(0, -1), cue];
   }
   return [
     `${lines.join("")}${options.showValue && !options.compact ? ` ${options.valueLabel}` : ""}${marker}`,
   ];
+}
+
+function gaugeToneCue(tone: GaugeTone): string {
+  switch (tone) {
+    case "accent":
+    case "info":
+      return "i";
+    case "success":
+      return "+";
+    case "warning":
+      return "!";
+    case "danger":
+      return "x";
+    case "default":
+      return "";
+  }
 }
 
 function gaugeDescription(

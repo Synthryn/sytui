@@ -110,4 +110,35 @@ describe("Progress and Gauge primitives", () => {
       },
     });
   });
+
+  it.each([80, 20])("keeps a vertical no-color tone cue in the %s-column track", (columns) => {
+    const gauge = Gauge({
+      value: 50,
+      max: 100,
+      orientation: "vertical",
+      width: 4,
+      columns,
+      noColor: true,
+      tone: "danger",
+      label: "memory",
+    });
+
+    expect(gauge.children.map((child) => child.props.text)).toEqual([".", ".", "#", "x"]);
+    expect(gauge.children).toHaveLength(4);
+    expect(gauge.children.every((child) => child.props.text?.length === 1)).toBe(true);
+    expect(gauge.props).toMatchObject({
+      style: {
+        layout: {
+          width: { kind: "cells", value: 1 },
+          height: { kind: "cells", value: 4 },
+        },
+      },
+      semantics: {
+        role: "progressbar",
+        name: "memory",
+        value: "50",
+        description: "50 of 0–100",
+      },
+    });
+  });
 });
