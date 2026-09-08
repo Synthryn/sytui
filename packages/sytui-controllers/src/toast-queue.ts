@@ -86,6 +86,7 @@ type ToastQueueCommand =
   | Readonly<{ readonly kind: "clear"; readonly commandId: string }>;
 
 interface ToastQueueTimerPlanEntry {
+  readonly id: string;
   readonly timer: ToastQueueTimer;
   fired: boolean;
   installed: boolean;
@@ -329,7 +330,7 @@ export class ToastQueueController extends ControllerBase<ToastQueueSnapshot> {
         if (timeoutMs === undefined) continue;
         const existing = reset ? undefined : this.#timers.get(item.id);
         if (existing !== undefined) {
-          timers.set(item.id, { timer: existing, fired: false, installed: true });
+          timers.set(item.id, { id: item.id, timer: existing, fired: false, installed: true });
           continue;
         }
         let scheduled: ToastQueueTimer | undefined;
@@ -337,6 +338,7 @@ export class ToastQueueController extends ControllerBase<ToastQueueSnapshot> {
           cancel: () => scheduled?.cancel(),
         };
         const entry: ToastQueueTimerPlanEntry = {
+          id: item.id,
           timer: token,
           fired: false,
           installed: false,
@@ -365,20 +367,20 @@ export class ToastQueueController extends ControllerBase<ToastQueueSnapshot> {
       if (next === undefined || next.timer !== timer) timer.cancel();
     }
     this.#timers.clear();
-    const expired: string[] = [];
+    const expired: ToastQueueTimerPlanEntry[] = [];
     for (const [id, entry] of timers) {
       entry.installed = true;
       this.#timers.set(id, entry.timer);
-      if (entry.fired) expired.push(id);
+      if (entry.fired) expired.push(entry);
     }
-    for (const id of expired) {
+    for (const entry of expired) {
+      if (this.#timers.get(entry.id) !== entry.timer) continue;
       const before = this.snapshot.revision;
-      this.expire(id);
+      this.expire(entry.id);
       changed ||= this.snapshot.revision !== before;
-      const entry = timers.get(id);
-      if (entry !== undefined && this.#timers.get(id) === entry.timer) {
+      if (this.#timers.get(entry.id) === entry.timer) {
         entry.timer.cancel();
-        this.#timers.delete(id);
+        this.#timers.delete(entry.id);
       }
     }
     return changed;

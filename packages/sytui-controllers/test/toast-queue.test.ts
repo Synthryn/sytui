@@ -188,6 +188,37 @@ describe("ToastQueueController", () => {
     }
   });
 
+  it("does not expire a replacement from a stale deferred inline timer", () => {
+    const clock = inlineScheduler();
+    const controller = new ToastQueueController({ scheduler: clock.scheduler });
+    let replaced = false;
+    const replacements = new Map<number, () => void>();
+    replacements.set(1, () => {
+      replacements.delete(1);
+      replaced = true;
+      controller.replace([{ id: "inline-b", message: "fresh" }]);
+    });
+    controller.subscribe((snapshot) => {
+      replacements.get(snapshot.dismissed)?.();
+    });
+
+    expect(
+      controller.replace([
+        { id: "inline-a", message: "inline a", timeoutMs: 10 },
+        { id: "inline-b", message: "inline b", timeoutMs: 20 },
+      ]),
+    ).toMatchObject({ ok: true });
+    expect(replaced).toBe(true);
+    expect(controller.snapshot).toMatchObject({
+      items: [{ id: "inline-b", message: "fresh" }],
+      dismissed: 1,
+    });
+    expect(controller.listenerFailure).toBeNull();
+    for (const entry of clock.entries) {
+      expect(entry.cancelCalls).toBe(1);
+    }
+  });
+
   it("cancels timers on explicit dismissal, replacement, and disposal", () => {
     const clock = fakeScheduler();
     const controller = new ToastQueueController({
