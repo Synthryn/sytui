@@ -225,6 +225,11 @@ export function isCssValue(value: unknown): value is CssValue {
   return typeof raw === "string" && typeof kind === "string" && CSS_VALUE_KINDS.has(kind);
 }
 
+export function containsCssVariable(value: CssValue): boolean {
+  if (value.kind === "var") return true;
+  return cssValueChildren(value).some(containsCssVariable);
+}
+
 function ownValue(value: object, key: string): unknown {
   return Object.getOwnPropertyDescriptor(value, key)?.value;
 }

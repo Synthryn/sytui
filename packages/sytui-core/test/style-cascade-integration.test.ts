@@ -396,6 +396,23 @@ describe("style cascade integration", () => {
     expect(target.layout.width).toEqual({ kind: "auto" });
   });
 
+  it("defaults invalid substituted values before mutating the target", () => {
+    const target = createMutableStyle();
+    target.layout.width = { kind: "cells", value: 4 };
+    applyStyleCascadeIntegration(target, {
+      matchedStylesheetRules: [parsedRule(".card { width: var(--bad, red); }")],
+    });
+    expect(target.layout.width).toEqual({ kind: "auto" });
+
+    const inherited = createMutableStyle();
+    inherited.paint.foreground = "local";
+    applyStyleCascadeIntegration(inherited, {
+      parent: { color: "parent" },
+      matchedStylesheetRules: [parsedRule(".card { color: var(--missing); }")],
+    });
+    expect(inherited.paint.foreground).toBe("parent");
+  });
+
   it("requires typed conditional evidence and rejects unexpanded nesting", () => {
     const conditional = parsedRule(".card { color: red; }");
     expect(() =>

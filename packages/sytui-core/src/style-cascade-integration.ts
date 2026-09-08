@@ -10,6 +10,7 @@ import {
 import { adaptInlineCssDeclarationString, adaptInlineCssStyleSnapshot } from "./inline-css.ts";
 import {
   cascadeStyleDeclarations,
+  cssWideKeyword,
   resolveStyleCascadeValue,
   type StyleCascadeParent,
   type ResolvedStyleDeclaration,
@@ -19,6 +20,7 @@ import {
   type StyleCascadeResult,
 } from "./style-cascade.ts";
 import {
+  containsCssVariable,
   evaluateCustomProperties,
   immutableMap,
   isCssValue,
@@ -26,7 +28,7 @@ import {
   substituteCssVariables,
   type CustomPropertyValue,
 } from "./style-cascade-variables.ts";
-import { applyArbitraryUtility } from "./style-utility-arbitrary.ts";
+import { applyArbitraryUtility, validateArbitraryUtility } from "./style-utility-arbitrary.ts";
 import { cloneLength, invalid, validateAuthorStyle, validateBound } from "./style-validation.ts";
 import type { AuthorStyle, StyleCompileInput } from "./style.ts";
 import type { MutableStyle } from "./style-utilities.ts";
@@ -599,6 +601,8 @@ function applyResolvedDeclaration(
         declaration.property,
         resolveStyleCascadeValue(declaration.property, source ?? "unset", { parent }),
       );
+    } else if (containsCssVariable(declaration.value)) {
+      applySubstitutedCssValue(target, declaration.property, source, parent);
     } else {
       applyCssValue(target, declaration.property, source);
     }
@@ -607,15 +611,25 @@ function applyResolvedDeclaration(
   }
 }
 
-function cssWideKeyword(value: unknown): "initial" | "inherit" | "unset" | "revert" | undefined {
-  if (typeof value !== "string") return undefined;
-  const normalized = value.trim().toLowerCase();
-  return normalized === "initial" ||
-    normalized === "inherit" ||
-    normalized === "unset" ||
-    normalized === "revert"
-    ? normalized
-    : undefined;
+function applySubstitutedCssValue(
+  target: MutableStyle,
+  property: string,
+  value: string,
+  parent: StyleCascadeParent | undefined,
+): void {
+  try {
+    const mapped = mapCssProperty(property);
+    if (mapped === "scrollbar-width") {
+      const numeric = Number(value);
+      if (!isBoundedInteger(numeric)) invalid("a bounded scrollbar width", value);
+      validateBound(numeric, "scrollbar width");
+    } else {
+      validateArbitraryUtility(`[${mapped}:${value}]`);
+    }
+    applyCssValue(target, property, value);
+  } catch {
+    applyTypedValue(target, property, resolveStyleCascadeValue(property, "unset", { parent }));
+  }
 }
 
 function applyCssValue(target: MutableStyle, property: string, value: string): void {

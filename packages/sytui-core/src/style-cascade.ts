@@ -672,7 +672,9 @@ function isReadonlyMap<Value>(
   return typeof value.get === "function";
 }
 
-function cssWideKeyword(value: unknown): "initial" | "inherit" | "unset" | "revert" | undefined {
+export function cssWideKeyword(
+  value: unknown,
+): "initial" | "inherit" | "unset" | "revert" | undefined {
   if (typeof value !== "string") return undefined;
   const normalized = value.trim().toLowerCase();
   return normalized === "initial" ||
