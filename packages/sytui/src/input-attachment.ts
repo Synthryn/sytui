@@ -548,8 +548,8 @@ function synchronizeAttachedReadOnly(
   controller: SytuiInputAttachmentController,
   element: UIElement,
 ): void {
-  const readOnly = controllerIsReadOnly(controller) || element.props.readOnly === true;
-  if (!readOnly) return;
+  if (controllerIsReadOnly(controller)) return;
+  if (element.props.readOnly !== true) return;
   const setter = controller.setReadOnly;
   if (setter === undefined) {
     throw new TypeError("read-only input attachments require a read-only controller");

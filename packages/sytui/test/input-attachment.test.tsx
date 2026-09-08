@@ -180,6 +180,21 @@ describe("facade input attachments", () => {
     manager.dispose();
   });
 
+  it("accepts an already read-only structural controller without editing it", () => {
+    const controller: SytuiInputAttachmentController = {
+      snapshot: Object.freeze({ focused: false, value: "A", cursor: 1, readOnly: true }),
+      dispatch: () => ({ ok: true, value: null }),
+      subscribe: () => (): void => undefined,
+    };
+    const attached = createInputRef(controller).attach(<Input label="name" readOnly />);
+    const manager = createInputAttachmentManager([]);
+
+    expect(attached.props.readOnly).toBe(true);
+    expect(() => manager.discover(attached)).not.toThrow();
+    expect(manager.bindings()).toHaveLength(1);
+    manager.dispose();
+  });
+
   it("fails closed when a read-only attachment cannot update its controller", () => {
     const controller = hostileAttachmentController(() => undefined);
 
