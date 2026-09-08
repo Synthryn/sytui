@@ -34,9 +34,18 @@ test("the committed inventory passes the offline coverage gate", () => {
 test("the schema describes the committed manifest envelope", () => {
   assert.deepEqual(schema.properties.schemaVersion.const, manifest.schemaVersion);
   assert.deepEqual(schema.properties.name.const, manifest.name);
+  assert.equal(schema.properties.sources.minItems, manifest.sources.length);
+  assert.equal(schema.properties.sources.maxItems, manifest.sources.length);
   assert.deepEqual(schema.properties.coverage.properties.missing.const, 0);
   assert.deepEqual(schema.properties.coverage.properties.uncategorized.const, 0);
   assert.deepEqual(schema.properties.coverage.properties.duplicateEntries.const, 0);
+});
+
+test("rejects an extra source at both the schema and validator cardinality boundary", () => {
+  const broken = structuredClone(manifest);
+  broken.sources.push(structuredClone(broken.sources[0]));
+  assert.equal(broken.sources.length, schema.properties.sources.maxItems + 1);
+  assert.throws(() => validate(broken), /all pinned sources are required/u);
 });
 
 test("the pinned v4.3 source-derived surface includes current additions", () => {

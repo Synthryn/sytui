@@ -11,7 +11,7 @@ import {
 
 export const ROOT = resolve(import.meta.dirname, "..");
 export const CONTRACT_ID = "sytui.tailwind.compatibility";
-export const CONTRACT_REVISION = "0.6";
+export const CONTRACT_REVISION = "0.7";
 export const CONTRACT_PATH = "spec/tailwind-compatibility-contract.json";
 export const LEDGER_PATH = "spec/tailwind-compatibility-revision-ledger.json";
 export const METADATA_PATH = "packages/sytui/release-metadata.json";
@@ -26,6 +26,9 @@ const STYLE_CATALOG_PATH = "spec/sytui/styleir-layout-catalog.json";
 const HISTORICAL_0_5_INVENTORY_PATH = "spec/tailwind-compat-0.5.json";
 const HISTORICAL_0_5_MAPPING_PATH = "spec/tailwind-terminal-mapping-0.5.json";
 const HISTORICAL_0_5_CONTRACT_PATH = "spec/tailwind-compatibility-contract-0.5.json";
+const HISTORICAL_0_6_INVENTORY_PATH = "spec/tailwind-compat-0.6.json";
+const HISTORICAL_0_6_MAPPING_PATH = "spec/tailwind-terminal-mapping-0.6.json";
+const HISTORICAL_0_6_CONTRACT_PATH = "spec/tailwind-compatibility-contract-0.6.json";
 const PACKAGE_AGREEMENT_KEYS = Object.freeze([
   "bunEngine",
   "internalDependencyPins",
@@ -106,10 +109,28 @@ const TRUSTED_REVISION_HISTORY = Object.freeze([
   Object.freeze({
     contractId: CONTRACT_ID,
     revision: "0.6",
-    manifest: CONTRACT_PATH,
+    manifest: HISTORICAL_0_6_CONTRACT_PATH,
     manifestDigest: "fc4976586cc7bf116852e2b7ccaf9ea2f3b4b185869dc0ec73dce54bc251547d",
     artifacts: Object.freeze({
       manifestSha256: "a6809f199be966af663f588a7753108c5d29cc8e1587fca6b1f4699d4d091f13",
+      inventory: Object.freeze({
+        path: HISTORICAL_0_6_INVENTORY_PATH,
+        sha256: "111864d478d8e0dea98435fb50299e8fb23b1b7f22174d8257ff3a9ba6e9052f",
+      }),
+      mapping: Object.freeze({
+        path: HISTORICAL_0_6_MAPPING_PATH,
+        sha256: "27e70dd22f64dafb28d8ce05eb445875df736cf61048a6df3be0655c94e042d6",
+        mappingDigest: "190872443245bc3ba6ab78b426a75dfc13aa01214dc65119b18e886944b91406",
+      }),
+    }),
+  }),
+  Object.freeze({
+    contractId: CONTRACT_ID,
+    revision: "0.7",
+    manifest: CONTRACT_PATH,
+    manifestDigest: "eb57727d44292e88678fb0fedac7c9915a1896f6274cd504493511544979017a",
+    artifacts: Object.freeze({
+      manifestSha256: "fee0cfcf9e3c66513bb1d3aca41ec6ce31dba43cc54cf348cfd93b3df26b1a96",
       inventory: Object.freeze({
         path: INVENTORY_PATH,
         sha256: "111864d478d8e0dea98435fb50299e8fb23b1b7f22174d8257ff3a9ba6e9052f",

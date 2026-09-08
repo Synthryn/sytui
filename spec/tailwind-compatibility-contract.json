@@ -1,6 +1,6 @@
 {
   "contractId": "sytui.tailwind.compatibility",
-  "revision": "0.6",
+  "revision": "0.7",
   "hashAlgorithm": "sha256",
   "artifacts": {
     "inventory": {
@@ -8,7 +8,7 @@
       "schemaPath": "spec/tailwind-compat.schema.json",
       "revision": "1.1",
       "sha256": "111864d478d8e0dea98435fb50299e8fb23b1b7f22174d8257ff3a9ba6e9052f",
-      "schemaSha256": "3ee3f57e270a2f902e9c4fcf9c091d24b2bc9b73a19747d05d5984dc6e329c47"
+      "schemaSha256": "05c06568d6c6ef3f844fc0e2009bf7a8ff6c5de37cb166ee9e8bb43cf078bdba"
     },
     "mapping": {
       "path": "spec/tailwind-terminal-mapping.json",
@@ -57,5 +57,5 @@
     "key": "contract-major-minor",
     "unknown": "fail-closed"
   },
-  "manifestDigest": "fc4976586cc7bf116852e2b7ccaf9ea2f3b4b185869dc0ec73dce54bc251547d"
+  "manifestDigest": "eb57727d44292e88678fb0fedac7c9915a1896f6274cd504493511544979017a"
 }

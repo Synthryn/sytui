@@ -30,7 +30,7 @@ function writeJson(path, value) {
 test("accepts the immutable offline Tailwind compatibility contract", () => {
   const contract = assertTailwindCompatibilityContract();
   assert.equal(contract.contractId, "sytui.tailwind.compatibility");
-  assert.equal(contract.revision, "0.6");
+  assert.equal(contract.revision, "0.7");
   assert.equal(contract.hashAlgorithm, "sha256");
   assert.equal(contract.compatibilityAxes.package, "exact-package-set");
   assert.equal(contract.migration.unknown, "fail-closed");
@@ -95,6 +95,20 @@ test("rejects a mutated immutable 0.5 inventory artifact", () => {
   const fixture = writeMinimalReleaseFixture();
   try {
     const path = join(fixture, "spec/tailwind-compat-0.5.json");
+    writeFileSync(path, Buffer.concat([readFileSync(path), Buffer.from("\n")]));
+    assert.throws(
+      () => assertTailwindCompatibilityContract(fixture),
+      /historical inventory sha256 is stale/u,
+    );
+  } finally {
+    rmSync(fixture, { force: true, recursive: true });
+  }
+});
+
+test("rejects a mutated immutable 0.6 inventory artifact", () => {
+  const fixture = writeMinimalReleaseFixture();
+  try {
+    const path = join(fixture, "spec/tailwind-compat-0.6.json");
     writeFileSync(path, Buffer.concat([readFileSync(path), Buffer.from("\n")]));
     assert.throws(
       () => assertTailwindCompatibilityContract(fixture),
