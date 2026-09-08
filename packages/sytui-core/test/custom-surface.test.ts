@@ -539,6 +539,95 @@ describe("SyTUI app-local custom surfaces", () => {
     expect(runReads).toBe(1);
   });
 
+  it("clamps caller limits to native ceilings before reading oversized arrays", () => {
+    let cellReads = 0;
+    const cells = new Proxy(new Array(65_537), {
+      getOwnPropertyDescriptor(target, property) {
+        cellReads += 1;
+        return Reflect.getOwnPropertyDescriptor(target, property);
+      },
+    });
+    const surface = requireSurface(
+      createCustomSurface({
+        alt: "native ceiling",
+        limits: { maxCells: 65_537 },
+        protocol: "demo.native-ceiling",
+        render: () => ({ cells }),
+      }),
+    );
+
+    expect(surface.render("slot", { columns: 1, rows: 1 })).toMatchObject({
+      error: {
+        code: "SYTUI_BOUNDARY_LIMIT_EXCEEDED",
+        received: ["custom surface cells=65537"],
+      },
+      ok: false,
+    });
+    expect(cellReads).toBe(1);
+  });
+
+  it("bounds style attributes before reading or validating their entries", () => {
+    let attributeReads = 0;
+    const attributes = new Proxy(
+      ["bold", "dim", "inverse", "italic", "underline", "bold"],
+      {
+        getOwnPropertyDescriptor(target, property) {
+          attributeReads += 1;
+          return Reflect.getOwnPropertyDescriptor(target, property);
+        },
+      },
+    );
+    const surface = requireSurface(
+      createCustomSurface({
+        alt: "style attributes",
+        protocol: "demo.style-attributes",
+        render: () => ({
+          runs: [{ column: 0, row: 0, style: { attributes }, text: "x" }],
+        }),
+      }),
+    );
+
+    expect(surface.render("slot", { columns: 1, rows: 1 })).toMatchObject({
+      error: {
+        code: "SYTUI_BOUNDARY_LIMIT_EXCEEDED",
+        received: ["style attributes=6"],
+      },
+      ok: false,
+    });
+    expect(attributeReads).toBe(1);
+  });
+
+  it("rejects duplicate and unsupported style attributes at the semantic boundary", () => {
+    const unsupportedAttributes = ["strike"] as unknown as NativeSurfaceStyle["attributes"];
+    const duplicate = requireSurface(
+      createCustomSurface({
+        alt: "duplicate style attributes",
+        protocol: "demo.duplicate-style-attributes",
+        render: () => ({
+          runs: [{ column: 0, row: 0, style: { attributes: ["bold", "bold"] }, text: "x" }],
+        }),
+      }),
+    );
+    const unsupported = requireSurface(
+      createCustomSurface({
+        alt: "unsupported style attribute",
+        protocol: "demo.unsupported-style-attribute",
+        render: () => ({
+          runs: [{ column: 0, row: 0, style: { attributes: unsupportedAttributes }, text: "x" }],
+        }),
+      }),
+    );
+
+    expect(duplicate.render("slot", { columns: 1, rows: 1 })).toMatchObject({
+      error: { code: "SYTUI_BOUNDARY_MALFORMED_VALUE" },
+      ok: false,
+    });
+    expect(unsupported.render("slot", { columns: 1, rows: 1 })).toMatchObject({
+      error: { code: "SYTUI_BOUNDARY_MALFORMED_VALUE" },
+      ok: false,
+    });
+  });
+
   it("accepts exact semantic cardinality and text budgets", () => {
     const surface = requireSurface(
       createCustomSurface({
@@ -624,7 +713,7 @@ describe("SyTUI app-local custom surfaces", () => {
               column: 0,
               row: 0,
               semanticOwner: "not a native owner",
-              style: { attributes: ["bold", "bold"] },
+              style: { attributes: ["bold"] },
               text: "a",
             },
             { column: 1, row: 0, text: "b" },

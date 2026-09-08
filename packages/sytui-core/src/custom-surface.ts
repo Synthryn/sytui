@@ -409,6 +409,7 @@ function normalizeLimits(input: unknown): Readonly<Required<CustomSurfaceLimits>
     if (!SAFE_NUMBER_IS_SAFE_INTEGER(value) || value < 0 || value > U32_MAX) {
       unsafe(label, value);
     }
+    limits[label] = Math.min(value, CUSTOM_SURFACE_DEFAULT_LIMITS[label]);
   }
   return SAFE_OBJECT_FREEZE(limits);
 }

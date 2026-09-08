@@ -7,6 +7,7 @@ import type {
   CustomSurfaceRun,
   CustomSurfaceSemanticContent,
 } from "./custom-surface.ts";
+import { STYLE_ATTRIBUTES } from "./style-validation.ts";
 import type { StyleAttribute } from "./style.ts";
 
 interface NativeRecord {
@@ -16,6 +17,7 @@ interface NativeRecord {
 const I32_MIN = -2_147_483_648;
 const I32_MAX = 2_147_483_647;
 const TEXT_ENCODER = new TextEncoder();
+const MAX_STYLE_ATTRIBUTES = STYLE_ATTRIBUTES.length;
 
 interface TextBudget {
   textBytes: number;
@@ -129,9 +131,15 @@ function normalizeSemanticStyle(value: unknown): CustomSurfaceStyle | undefined 
 
 function normalizeSemanticAttributes(value: unknown): StyleAttribute[] {
   const attributes: StyleAttribute[] = [];
-  forEachNativeArray(value, "style attributes", undefined, (attribute) => {
-    if (!isStyleAttributeString(attribute)) invalid("string style attributes", typeof attribute);
-    attributes.push(attribute);
+  forEachNativeArray(value, "style attributes", MAX_STYLE_ATTRIBUTES, (attribute) => {
+    if (typeof attribute !== "string") invalid("string style attributes", typeof attribute);
+    if (!STYLE_ATTRIBUTES.includes(attribute as StyleAttribute)) {
+      invalid("bold, dim, inverse, italic, or underline style attributes", attribute);
+    }
+    if (attributes.includes(attribute as StyleAttribute)) {
+      invalid("unique style attributes", attribute);
+    }
+    attributes.push(attribute as StyleAttribute);
   });
   return attributes;
 }
@@ -245,8 +253,4 @@ function nativeCoordinate(value: unknown, label: string): number {
     unsafe(label, typeof value === "number" ? value : Number.NaN);
   }
   return value;
-}
-
-function isStyleAttributeString(value: unknown): value is StyleAttribute {
-  return typeof value === "string";
 }
