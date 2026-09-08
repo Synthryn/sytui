@@ -2,7 +2,7 @@
 
 export const TAILWIND_PROPERTY_ORDER_SCHEMA_VERSION = "0.1" as const;
 export const TAILWIND_PROPERTY_ORDER_CONTRACT_ID = "sytui.tailwind.property-order" as const;
-export const TAILWIND_PROPERTY_ORDER_REVISION = "0.1" as const;
+export const TAILWIND_PROPERTY_ORDER_REVISION = "0.2" as const;
 export const TAILWIND_PROPERTY_ORDER_SOURCE_SHA256 =
   "56bf52104747f8ce7cf3d9cb5c9c89cb6411c9c6e156ebd7b43870ce92ad22bb" as const;
 

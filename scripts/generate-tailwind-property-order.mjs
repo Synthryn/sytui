@@ -6,6 +6,7 @@ import { resolve } from "node:path";
 
 export const ROOT = resolve(new URL("..", import.meta.url).pathname);
 export const PROPERTY_ORDER_PATH = "spec/tailwind-property-order.json";
+export const PROPERTY_ORDER_LEDGER_PATH = "spec/tailwind-property-order-revision-ledger.json";
 export const RUNTIME_ORDER_PATH = "packages/sytui-core/src/tailwind-property-order.ts";
 export const SOURCE = Object.freeze({
   id: "tailwindcss.utilities",
@@ -15,9 +16,24 @@ export const SOURCE = Object.freeze({
   hashAlgorithm: "sha256",
 });
 export const CONTRACT_ID = "sytui.tailwind.property-order";
-export const REVISION = "0.1";
+export const REVISION = "0.2";
 export const SCHEMA_VERSION = "0.1";
 export const DEFAULT_DATE = "2026-09-07";
+
+const TRUSTED_REVISION_HISTORY = Object.freeze([
+  Object.freeze({
+    contractId: CONTRACT_ID,
+    revision: "0.1",
+    artifact: "spec/tailwind-property-order-0.1.json",
+    digest: "600d8d158a26d5769e729840fb5165c8f1ed6903743ff8455732091c670ca750",
+  }),
+  Object.freeze({
+    contractId: CONTRACT_ID,
+    revision: REVISION,
+    artifact: PROPERTY_ORDER_PATH,
+    digest: "0b091b2f107049b30d85bb79be99c581950f35bff4248ecb19c14bca7037bbb1",
+  }),
+]);
 
 const RUNTIME_ALIASES = Object.freeze({
   fg: "text",
@@ -168,6 +184,72 @@ function canonicalJson(value) {
 function artifactDigest(artifact) {
   const { digest: _digest, ...payload } = artifact;
   return sha256(Buffer.from(canonicalJson(payload), "utf8"));
+}
+
+function revisionArtifact(root, path, revision) {
+  let artifact;
+  try {
+    artifact = JSON.parse(readFileSync(resolve(root, path), "utf8"));
+  } catch (error) {
+    throw new Error(`tailwind property order: revision ${revision} artifact is invalid`, {
+      cause: error,
+    });
+  }
+  if (artifact?.contractId !== CONTRACT_ID || artifact.revision !== revision) {
+    throw new Error(`tailwind property order: revision ${revision} artifact identity is stale`);
+  }
+  return artifact;
+}
+
+function assertRevisionHistory(root, current) {
+  let ledger;
+  try {
+    ledger = JSON.parse(readFileSync(resolve(root, PROPERTY_ORDER_LEDGER_PATH), "utf8"));
+  } catch (error) {
+    throw new Error("tailwind property order: revision ledger is invalid", { cause: error });
+  }
+  assert(
+    ledger !== null &&
+      typeof ledger === "object" &&
+      !Array.isArray(ledger) &&
+      canonicalJson(Object.keys(ledger).toSorted()) ===
+        canonicalJson(["entries", "hashAlgorithm", "ledgerRevision"]),
+    "revision ledger has unexpected fields",
+  );
+  assert(ledger?.ledgerRevision === REVISION, "revision ledger is stale");
+  assert(ledger?.hashAlgorithm === "sha256", "revision ledger hash algorithm is stale");
+  assert(
+    Array.isArray(ledger.entries) && ledger.entries.length === TRUSTED_REVISION_HISTORY.length,
+    "revision ledger is stale",
+  );
+  for (const [index, expected] of TRUSTED_REVISION_HISTORY.entries()) {
+    const entry = ledger.entries[index];
+    assert(
+      entry !== null &&
+        typeof entry === "object" &&
+        !Array.isArray(entry) &&
+        canonicalJson(Object.keys(entry).toSorted()) ===
+          canonicalJson(["contractId", "digest", "revision"]) &&
+        entry.contractId === expected.contractId &&
+        entry.revision === expected.revision &&
+        entry.digest === expected.digest &&
+        SHA256_PATTERN.test(entry.digest),
+      "revision artifact is not in the trusted revision ledger",
+    );
+    const artifact = revisionArtifact(root, expected.artifact, expected.revision);
+    assert(
+      artifact.digest === expected.digest,
+      "revision artifact is not in the trusted revision ledger",
+    );
+    assert(artifactDigest(artifact) === expected.digest, "revision artifact digest is invalid");
+  }
+  const latest = TRUSTED_REVISION_HISTORY.at(-1);
+  assert(
+    latest !== undefined &&
+      current.revision === latest.revision &&
+      current.digest === latest.digest,
+    "current artifact is not in the trusted revision ledger",
+  );
 }
 
 function sourceLine(source, offset) {
@@ -640,6 +722,7 @@ export function assertTailwindPropertyOrderContract(root = ROOT) {
     source: resolve(root, SOURCE.snapshotPath),
     date: artifact.generatedAt,
   });
+  assertRevisionHistory(root, artifact);
   return artifact;
 }
 

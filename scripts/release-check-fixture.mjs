@@ -151,6 +151,8 @@ export function writeMinimalReleaseFixture() {
     "tailwind-compat-tailwind-theme.css",
     "tailwind-compat-tailwind-utilities.ts",
     "tailwind-compat-tailwind-variants.ts",
+    "tailwind-property-order-0.1.json",
+    "tailwind-property-order-revision-ledger.json",
   ]) {
     const target = join(fixture, "spec", file);
     mkdirSync(join(target, ".."), { recursive: true });

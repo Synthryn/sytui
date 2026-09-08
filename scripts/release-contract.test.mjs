@@ -54,6 +54,14 @@ function rehashManifest(manifest) {
   };
 }
 
+function rehashPropertyOrderArtifact(artifact) {
+  const payload = Object.fromEntries(Object.entries(artifact).filter(([key]) => key !== "digest"));
+  return {
+    ...artifact,
+    digest: createHash("sha256").update(canonicalJson(payload), "utf8").digest("hex"),
+  };
+}
+
 void test("accepts canonical spec and extension release contracts", () => {
   const fixture = writeMinimalReleaseFixture();
   try {
@@ -81,6 +89,27 @@ void test("rejects a stale Tailwind property-order source hash", () => {
     assert.throws(
       () => assertReleaseSpecContracts(fixture, metadata(fixture)),
       /source hash differs from pinned source/u,
+    );
+  } finally {
+    rmSync(fixture, { force: true, recursive: true });
+  }
+});
+
+void test("rejects a rehashed Tailwind property-order revision", () => {
+  const fixture = writeMinimalReleaseFixture();
+  try {
+    const path = join(fixture, "spec/tailwind-property-order-0.1.json");
+    const artifact = JSON.parse(readFileSync(path, "utf8"));
+    const margin = artifact.entries.find((entry) => entry.root === "m" && entry.pattern);
+    assert.ok(margin);
+    margin.support = "unsupported";
+    const mutated = rehashPropertyOrderArtifact(artifact);
+    assert.equal(mutated.revision, "0.1");
+    assert.notEqual(mutated.digest, artifact.digest);
+    writeFileSync(path, `${JSON.stringify(mutated)}\n`);
+    assert.throws(
+      () => assertReleaseSpecContracts(fixture, metadata(fixture)),
+      /revision artifact is not in the trusted revision ledger/u,
     );
   } finally {
     rmSync(fixture, { force: true, recursive: true });

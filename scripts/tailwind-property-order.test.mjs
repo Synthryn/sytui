@@ -8,6 +8,7 @@ import test from "node:test";
 import {
   derive,
   generate,
+  assertTailwindPropertyOrderContract,
   renderRuntime,
   runtimeEntries,
   RUNTIME_ORDER_PATH,
@@ -29,9 +30,10 @@ function rank(root, pattern = true) {
 
 test("the committed artifact is bound to the pinned v4.3 utility source", () => {
   const result = validate(artifact);
+  assertTailwindPropertyOrderContract(ROOT);
   assert.equal(result.registrations, artifact.entries.length);
   assert.equal(artifact.contractId, "sytui.tailwind.property-order");
-  assert.equal(artifact.revision, "0.1");
+  assert.equal(artifact.revision, "0.2");
   assert.equal(artifact.sources[0].id, SOURCE.id);
   assert.equal(artifact.sources[0].version, "4.3.0");
   assert.equal(artifact.sources[0].hashAlgorithm, "sha256");

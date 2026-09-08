@@ -1,6 +1,6 @@
 {
   "contractId": "sytui.tailwind.property-order",
-  "revision": "0.1",
+  "revision": "0.2",
   "schemaVersion": "0.1",
   "name": "sytui-tailwind-property-order",
   "generatedAt": "2026-09-07",
@@ -1477,7 +1477,8 @@
       "token": "m-auto",
       "propertyFamily": "spacing",
       "emittedProperties": [],
-      "support": "supported"
+      "support": "unsupported",
+      "unsupportedReason": "the current terminal-cell runtime has no margin route"
     },
     {
       "index": 122,
@@ -1608,7 +1609,8 @@
       "token": "-m-px",
       "propertyFamily": "spacing",
       "emittedProperties": [],
-      "support": "supported"
+      "support": "unsupported",
+      "unsupportedReason": "the current terminal-cell runtime has no margin route"
     },
     {
       "index": 133,
@@ -1619,7 +1621,8 @@
       "token": "m-px",
       "propertyFamily": "spacing",
       "emittedProperties": [],
-      "support": "supported"
+      "support": "unsupported",
+      "unsupportedReason": "the current terminal-cell runtime has no margin route"
     },
     {
       "index": 134,
@@ -1630,7 +1633,8 @@
       "token": "-m-*",
       "propertyFamily": "spacing",
       "emittedProperties": [],
-      "support": "supported"
+      "support": "unsupported",
+      "unsupportedReason": "the current terminal-cell runtime has no margin route"
     },
     {
       "index": 135,
@@ -1641,7 +1645,8 @@
       "token": "m-*",
       "propertyFamily": "spacing",
       "emittedProperties": [],
-      "support": "supported"
+      "support": "unsupported",
+      "unsupportedReason": "the current terminal-cell runtime has no margin route"
     },
     {
       "index": 136,
@@ -13997,6 +14002,12 @@
       "reason": "the current terminal-cell runtime has no display or position route"
     },
     {
+      "index": 121,
+      "root": "m-auto",
+      "token": "m-auto",
+      "reason": "the current terminal-cell runtime has no margin route"
+    },
+    {
       "index": 122,
       "root": "mx-auto",
       "token": "mx-auto",
@@ -14055,6 +14066,30 @@
       "root": "ml-auto",
       "token": "ml-auto",
       "reason": "the source registration does not expose one bounded emitted property family"
+    },
+    {
+      "index": 132,
+      "root": "-m-px",
+      "token": "-m-px",
+      "reason": "the current terminal-cell runtime has no margin route"
+    },
+    {
+      "index": 133,
+      "root": "m-px",
+      "token": "m-px",
+      "reason": "the current terminal-cell runtime has no margin route"
+    },
+    {
+      "index": 134,
+      "root": "-m",
+      "token": "-m-*",
+      "reason": "the current terminal-cell runtime has no margin route"
+    },
+    {
+      "index": 135,
+      "root": "m",
+      "token": "m-*",
+      "reason": "the current terminal-cell runtime has no margin route"
     },
     {
       "index": 136,
@@ -16059,7 +16094,7 @@
     "registrations": 1167,
     "uniqueRoots": 1167,
     "duplicateRoots": 0,
-    "unsupported": 447
+    "unsupported": 452
   },
-  "digest": "600d8d158a26d5769e729840fb5165c8f1ed6903743ff8455732091c670ca750"
+  "digest": "0b091b2f107049b30d85bb79be99c581950f35bff4248ecb19c14bca7037bbb1"
 }
