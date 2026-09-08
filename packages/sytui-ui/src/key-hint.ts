@@ -124,10 +124,8 @@ export const KeyHint: CatalogueComponent<KeyHintProps> = (props: KeyHintProps): 
   });
   const available = hintAvailability({
     disabled,
-    hints,
-    routeSource,
+    hints: rendered.hints,
     sourceAvailable,
-    routeLimit,
   });
   const safeDescription = boundedOptional(sourceDescription);
   const safeColumns = boundedKeyHintColumns(columns);
@@ -157,10 +155,12 @@ export const KeyHint: CatalogueComponent<KeyHintProps> = (props: KeyHintProps): 
 
 function displayValues(
   available: boolean,
-  hints: readonly string[],
+  hints: readonly PresentedHint[],
   unavailableLabel: string,
 ): readonly string[] {
-  return available && hints.length > 0 ? hints : [unavailableLabel];
+  return available
+    ? hints.filter((hint) => hint.available).map((hint) => hint.display)
+    : [unavailableLabel];
 }
 
 function hintDisplay(
@@ -228,45 +228,50 @@ interface HintPresentationOptions {
 }
 
 interface HintPresentation {
-  readonly hints: readonly string[];
+  readonly hints: readonly PresentedHint[];
   readonly truncated: boolean;
+}
+
+interface PresentedHint {
+  readonly display: string;
+  readonly available: boolean;
 }
 
 function hintPresentation(options: HintPresentationOptions): HintPresentation {
   if (options.hints !== undefined) {
     return {
-      hints: options.hints
-        .slice(0, options.routeLimit)
-        .map((hint) => boundedText(hint.display, MAX_KEY_HINT_TEXT_LENGTH, "unbound")),
+      hints: options.hints.slice(0, options.routeLimit).map((hint) => ({
+        display: boundedText(hint.display, MAX_KEY_HINT_TEXT_LENGTH, "unbound"),
+        available: hint.available && usableHintText(hint.display),
+      })),
       truncated: options.hints.length > options.routeLimit,
     };
   }
   const validRoutes = options.routeSource.filter(isKeyHintRoute);
   const canonicalHints = createKeymapKeyHints(validRoutes, options.protocol);
-  const hints = options.routeSource.map((candidate) => {
-    if (!isKeyHintRoute(candidate)) return "unbound";
+  const hints = options.routeSource.map((candidate): PresentedHint => {
+    if (!isKeyHintRoute(candidate)) return { display: "unbound", available: false };
     if (options.platform === "generic") {
-      return canonicalHints[validRoutes.indexOf(candidate)]?.display ?? "unbound";
+      return {
+        display: canonicalHints[validRoutes.indexOf(candidate)]?.display ?? "unbound",
+        available: true,
+      };
     }
-    return formatRoute(candidate, options.protocol, options.platform, MAX_KEY_HINT_TEXT_LENGTH);
+    return {
+      display: formatRoute(candidate, options.protocol, options.platform, MAX_KEY_HINT_TEXT_LENGTH),
+      available: true,
+    };
   });
   return { hints, truncated: options.routeTruncated };
 }
 
 function hintAvailability(options: {
   readonly disabled: boolean;
-  readonly hints: readonly KeymapKeyHint[] | undefined;
-  readonly routeSource: readonly KeyHintRoute[];
+  readonly hints: readonly PresentedHint[];
   readonly sourceAvailable: boolean | undefined;
-  readonly routeLimit: number;
 }): boolean {
   if (options.disabled || options.sourceAvailable === false) return false;
-  if (options.hints !== undefined) {
-    return options.hints
-      .slice(0, options.routeLimit)
-      .some((hint) => hint.available && usableHintText(hint.display));
-  }
-  return options.routeSource.some(isKeyHintRoute);
+  return options.hints.some((hint) => hint.available);
 }
 
 function hintChildren(options: {

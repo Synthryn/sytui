@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import type { UIElement } from "@sytui/jsx";
 import { formatKeyHintForPlatform, KeyHint, type KeyHintRoute } from "../src/key-hint.ts";
+import type { KeymapKeyHint } from "../src/keymap.ts";
 import { projectUi } from "./helpers.ts";
 
 const route: KeyHintRoute = {
@@ -12,6 +13,11 @@ const route: KeyHintRoute = {
   ],
   multiStroke: true,
 };
+
+const mixedHints: readonly KeymapKeyHint[] = [
+  { display: "Ctrl+S", protocol: "enhanced", multiStroke: false, available: true },
+  { display: "Ctrl+P", protocol: "enhanced", multiStroke: false, available: false },
+];
 
 function textContent(element: UIElement): string {
   const ownText = typeof element.props.text === "string" ? element.props.text : "";
@@ -103,6 +109,58 @@ describe("@sytui/ui KeyHint", () => {
         semantics: { state: { disabled: true } },
       });
     }
+  });
+
+  it("omits unavailable alternatives without disabling available hints", () => {
+    const hint = KeyHint({
+      columns: 20,
+      hints: mixedHints,
+      partStyles: {
+        key: { className: "available-key" },
+        unavailable: { className: "unavailable-key" },
+      },
+    });
+
+    expect(textContent(hint)).toBe("Ctrl+S");
+    expect(hint.props).toMatchObject({
+      semantics: { value: "Ctrl+S", state: { disabled: false } },
+      style: { interaction: { disabled: false, focusable: false } },
+    });
+    expect(hint.children).toHaveLength(1);
+    expect(hint.children[0]?.props).toMatchObject({
+      className: "available-key",
+      text: "Ctrl+S",
+    });
+  });
+
+  it("disables the surface when every supplied hint is unavailable", () => {
+    const hint = KeyHint({
+      columns: 20,
+      hints: mixedHints.map((entry) => ({ ...entry, available: false })),
+    });
+
+    expect(textContent(hint)).toBe("unavailable");
+    expect(hint.props).toMatchObject({
+      semantics: { value: "unavailable", state: { disabled: true } },
+      style: { interaction: { disabled: true, focusable: false } },
+    });
+  });
+
+  it("applies maxRoutes before omitting unavailable hints", () => {
+    const hint = KeyHint({
+      columns: 20,
+      maxRoutes: 2,
+      hints: [
+        ...mixedHints,
+        { display: "Ctrl+O", protocol: "enhanced", multiStroke: false, available: true },
+      ],
+    });
+
+    expect(textContent(hint)).toBe("Ctrl+S …");
+    expect(hint.props.semantics).toMatchObject({
+      value: "Ctrl+S …",
+      state: { disabled: false },
+    });
   });
 
   it("bounds alternatives, preserves part styling, and remains cell-safe", () => {
