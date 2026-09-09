@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import type { CellFrame } from "@sytui/spec";
 
 import {
   CAPTURE_PROVENANCE_SCHEMA,
@@ -242,14 +243,7 @@ describe("capture provenance", () => {
   });
 
   it("admits real diagnostic PNG output only as synthetic evidence", () => {
-    const capture = requirePngCapture(
-      captureDiagnosticPng({
-        columns: 2,
-        rows: 1,
-        spans: [],
-        styles: [],
-      }),
-    );
+    const capture = requirePngCapture(captureDiagnosticPng(syntheticCellFrame()));
     expect(capture.renderRoute).toBe("synthetic");
     expect(capture.provenance.schema).toBe(CAPTURE_PROVENANCE_SCHEMA);
     expect(validateCaptureEvidence(capture)).toMatchObject({ renderRoute: "synthetic" });
@@ -296,4 +290,22 @@ function requirePngCapture(
 ): NonNullable<Extract<typeof result, { readonly ok: true }>["value"]> {
   if (!result.ok) throw new Error(`unexpected PNG capture failure: ${result.error.code}`);
   return result.value;
+}
+
+function syntheticCellFrame(): CellFrame {
+  return {
+    cells: [],
+    columns: 2,
+    cursor: null,
+    frameHash: "0".repeat(64),
+    frameId: "0",
+    links: [],
+    rows: 1,
+    sceneRevision: "0",
+    spans: [],
+    spec: { contractId: "CellFrame", revision: "0.2" },
+    styles: [],
+    themeProfileHash: "0".repeat(64),
+    unicodeProfileHash: "0".repeat(64),
+  };
 }
