@@ -467,7 +467,9 @@ jobs:
           done
       - name: Build native artifact and package closure
         env:
+          CARGO_INCREMENTAL: ""
           CARGO_BUILD_TARGET: ${{ matrix.target }}
+          CARGO_TERM_COLOR: ""
           SOURCE_DATE_EPOCH: 0
           SYTUI_NATIVE_CELL: ${{ matrix.cell }}
           SYTUI_NATIVE_VERIFY_REPRODUCIBLE: "1"
