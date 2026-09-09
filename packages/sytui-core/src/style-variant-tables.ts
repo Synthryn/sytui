@@ -229,6 +229,7 @@ export const TAILWIND_VARIANT_CASCADE_ORDER: Readonly<Record<string, number>> = 
   "out-of-range": 92,
   "read-only": 93,
   empty: 100,
+  selected: 109,
   "focus-within": 110,
   hover: 111,
   focus: 112,
