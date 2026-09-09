@@ -2,11 +2,15 @@ import { describe, expect, it } from "vitest";
 
 import { Gauge } from "../src/gauge.ts";
 import { Progress, normalizeValueRange } from "../src/progress.ts";
-import type { UIElement } from "@sytui/jsx";
+import type { UIElement, UIPropValue } from "@sytui/jsx";
 
 function textContent(element: UIElement): string {
   const ownText = typeof element.props.text === "string" ? element.props.text : "";
   return `${ownText}${element.children.map(textContent).join("")}`;
+}
+
+function isSingleCellText(value: UIPropValue): value is string {
+  return typeof value === "string" && value.length === 1;
 }
 
 describe("Progress and Gauge primitives", () => {
@@ -125,7 +129,7 @@ describe("Progress and Gauge primitives", () => {
 
     expect(gauge.children.map((child) => child.props.text)).toEqual([".", ".", "#", "x"]);
     expect(gauge.children).toHaveLength(4);
-    expect(gauge.children.every((child) => child.props.text?.length === 1)).toBe(true);
+    expect(gauge.children.every((child) => isSingleCellText(child.props.text))).toBe(true);
     expect(gauge.props).toMatchObject({
       style: {
         layout: {
