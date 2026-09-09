@@ -21,9 +21,10 @@ describe("native style layout truth", () => {
       { viewport: { columns: 8, rows: 2 } },
     );
     try {
+      const rectMatcher: unknown = expect.objectContaining({ height: 1, width: 4 });
       expect(renderer.native.geometry?.placements).toContainEqual(
         expect.objectContaining({
-          rect: expect.objectContaining({ height: 1, width: 4 }),
+          rect: rectMatcher,
         }),
       );
       expect(renderer.native.output.byteLength).toBeGreaterThan(0);
