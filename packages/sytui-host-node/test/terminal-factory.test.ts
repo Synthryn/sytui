@@ -28,6 +28,7 @@ import {
   type NodeTerminalApp,
   type NodeTerminalAppAdvancedAssembly,
   type NodeTerminalAppFactoryOptions,
+  type NodeTerminalOwnership,
   TerminalAppFacade,
   TerminalSession,
   normalizeTerminalResourceProfile,
@@ -508,6 +509,7 @@ describe("terminal app factory", () => {
     const input = new FactoryInput();
     const output = new FactoryOutput();
     const signals = new FactoryJobControlSource();
+    const terminalOwnership: NodeTerminalOwnership = "native";
     const rawOptions = {
       ...factoryOptions(input, output),
       environment: {
@@ -519,7 +521,7 @@ describe("terminal app factory", () => {
       },
       jobControl: true,
       jobControlSource: signals,
-      terminalOwnership: "native",
+      terminalOwnership,
     };
 
     expect(() => createNodeTerminalApp(rawOptions)).toThrowError(
