@@ -1552,7 +1552,7 @@ mod tests {
     fn raw_rgba_probe_preserves_rgb_bytes_and_admits_only_rgba_on_success() {
         let generation = ProbeGeneration::default();
         let mut probe = KittyGraphicsProbe::raw_rgba(route(0)).expect("raw RGBA probe");
-        let request = probe.start(generation.clone()).expect("raw RGBA request");
+        let request = probe.start(generation).expect("raw RGBA request");
         assert_eq!(request.encoding, GraphicsEncoding::RawRgba);
         assert_eq!(request.query, KITTY_RGBA_PROBE_QUERY);
         assert_eq!(request.spec.request.image_query_bytes, KITTY_RGBA_GRAPHICS_QUERY_PAYLOAD.len());
@@ -1571,7 +1571,7 @@ mod tests {
         let mut coordinator = AsyncProbeCoordinator::default();
         let query_id = request.id;
         let start = coordinator.start(request.spec, &request.query, 0).expect("admit query");
-        probe.bind(start.clone()).expect("bind query");
+        probe.bind(start).expect("bind query");
         let events =
             coordinator.receive(apc(0, "0", query_id.get(), "OK"), 1).expect("receive reply");
         probe.apply_events(&events);
@@ -1896,10 +1896,10 @@ mod tests {
             GraphicsEncoding::RawRgba,
         )
         .expect("old RGBA probe");
-        let old_request = old.start(old_generation.clone()).expect("old request");
+        let old_request = old.start(old_generation).expect("old request");
         let old_start =
             coordinator.start(old_request.spec, &old_request.query, 0).expect("admit old request");
-        old.bind(old_start.clone()).expect("bind old request");
+        old.bind(old_start).expect("bind old request");
 
         let replacement_generation = ProbeGeneration::new(1, "route-1").expect("generation");
         let cancelled =
@@ -1962,7 +1962,7 @@ mod tests {
             coordinator.receive(apc(1, "kitty-old", 32, "OK"), 1).expect("complete old probe");
         old.apply_events(&completed);
 
-        let old_second_request = old.start(old_generation.clone()).expect("old reprobe");
+        let old_second_request = old.start(old_generation).expect("old reprobe");
         assert_eq!(old_second_request.id.get(), 33);
         let old_second = coordinator
             .start(old_second_request.spec, &old_second_request.query, 1)
@@ -1986,7 +1986,7 @@ mod tests {
             )
             .expect("replacement RGBA probe");
         }
-        let current_start = dispatch(&mut current, &mut coordinator, new_generation.clone(), 2);
+        let current_start = dispatch(&mut current, &mut coordinator, new_generation, 2);
         assert!(current_start.id.get() > 33);
 
         for old_id in [32, 33] {
