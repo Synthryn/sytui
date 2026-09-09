@@ -459,7 +459,7 @@ jobs:
           SHADOW_DIR="${RUNNER_TEMP}/sytui-gnu-shadow"
           mkdir -p "$SHADOW_DIR"
           for TOOL in gcc ld ld.bfd readelf objcopy; do
-            printf '#!/bin/sh\n: > "$0.invoked"\nexit 97\n' > "$SHADOW_DIR/$TOOL"
+            printf "#!/bin/sh\n: > \"\$0.invoked\"\nexit 97\n" > "$SHADOW_DIR/$TOOL"
             chmod 755 "$SHADOW_DIR/$TOOL"
           done
           PATH="$SHADOW_DIR:$PATH" npm --prefix packages/sytui-host-node run build:native
