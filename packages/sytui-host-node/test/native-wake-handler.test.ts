@@ -44,7 +44,7 @@ describe("native wake-handler boundary", () => {
     expect(failure).toBeInstanceOf(TypeError);
     expect(failure).toMatchObject({ message: "invalid wake handler" });
     expect(nativeCalls).toBe(1);
-    nativeHandler?.();
+    (nativeHandler as (() => void) | null)?.();
     expect(wakeCalls).toBe(1);
 
     session.setWakeHandler(null);
