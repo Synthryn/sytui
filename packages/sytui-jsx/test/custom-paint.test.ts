@@ -147,7 +147,7 @@ describe("JSX CustomPaint projection", () => {
     const firstNode = node({ id: "charts.clone" });
     const firstReference = createCustomPaintReference(firstNode);
     const reconciler = new HostIdentityReconciler();
-    reconciler.reconcile(rootWith(CustomPaint({ reference: firstReference }, "paint")));
+    reconciler.reconcile(rootWith(CustomPaint({ reference: firstReference })));
 
     const secondNode = node({
       id: "charts.clone",
@@ -169,7 +169,7 @@ describe("JSX CustomPaint projection", () => {
     const firstReference = createCustomPaintReference(node({ id: "charts.release" }));
     const staleClone = structuredClone(firstReference);
     const reconciler = new HostIdentityReconciler();
-    reconciler.reconcile(rootWith(CustomPaint({ reference: firstReference }, "paint")));
+    reconciler.reconcile(rootWith(CustomPaint({ reference: firstReference })));
 
     const secondNode = node({
       id: "charts.release",
