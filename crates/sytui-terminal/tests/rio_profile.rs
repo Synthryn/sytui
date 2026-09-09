@@ -713,11 +713,15 @@ fn assert_rio_cleanup_fixture(fixture: &Value) {
 
 fn assert_rio_deletion_fixture(feature: &Map<String, Value>) {
     assert_eq!(feature.get("state").and_then(Value::as_str), Some("unknown"));
-    let requests = feature["requests"].as_array().expect("Rio deletion requests are missing");
+    let requests = feature["requests"].as_array();
+    assert!(requests.is_some(), "Rio deletion requests are missing");
+    let Some(requests) = requests else { return };
     let mut saw_image_free = false;
     let mut saw_placement_delete = false;
     for request in requests {
-        let control = request["control"].as_str().expect("Rio deletion control is missing");
+        let control = request["control"].as_str();
+        assert!(control.is_some(), "Rio deletion control is missing");
+        let Some(control) = control else { return };
         if control.contains(",d=I") {
             saw_image_free = true;
             continue;
@@ -732,7 +736,9 @@ fn assert_rio_deletion_fixture(feature: &Map<String, Value>) {
     }
     assert!(saw_placement_delete);
     assert!(saw_image_free);
-    let visual = feature["visual"].as_object().expect("Rio deletion visual witness is missing");
+    let visual = feature["visual"].as_object();
+    assert!(visual.is_some(), "Rio deletion visual witness is missing");
+    let Some(visual) = visual else { return };
     assert_eq!(visual.get("conclusive").and_then(Value::as_bool), Some(false));
 }
 
