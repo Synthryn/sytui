@@ -299,6 +299,69 @@ fn unresolved_auto_parent_does_not_inherit_parent_content_for_minmax() {
 }
 
 #[test]
+fn unresolved_flex_parent_does_not_use_parent_fallback_for_contextual_descendant() {
+    let root = handle(1);
+    let first = handle(2);
+    let second = handle(3);
+    let descendant = handle(4);
+    let mut engine = Engine::new();
+    engine
+        .apply_batch(&batch(vec![
+            Mutation::CreateRoot { handle: root },
+            Mutation::CreateView { handle: first, parent: root },
+            Mutation::CreateView { handle: second, parent: root },
+            Mutation::CreateView { handle: descendant, parent: first },
+            Mutation::SetStyle {
+                handle: root,
+                name: text("direction"),
+                value: PropertyValue::Text(text("row")),
+            },
+            Mutation::SetStyle {
+                handle: root,
+                name: text("width"),
+                value: PropertyValue::Integer(20),
+            },
+            Mutation::SetStyle {
+                handle: root,
+                name: text("height"),
+                value: PropertyValue::Integer(4),
+            },
+            Mutation::SetStyle {
+                handle: first,
+                name: text("width"),
+                value: PropertyValue::Text(text("fraction:1")),
+            },
+            Mutation::SetStyle {
+                handle: first,
+                name: text("height"),
+                value: PropertyValue::Integer(4),
+            },
+            Mutation::SetStyle {
+                handle: second,
+                name: text("width"),
+                value: PropertyValue::Text(text("fraction:1")),
+            },
+            Mutation::SetStyle {
+                handle: second,
+                name: text("height"),
+                value: PropertyValue::Integer(4),
+            },
+            Mutation::SetStyle {
+                handle: descendant,
+                name: text("width"),
+                value: PropertyValue::Text(text("minmax(cells:1,percent:5000)")),
+            },
+            Mutation::Commit { transaction: TransactionId::new(1).expect("transaction") },
+        ]))
+        .expect("flex sibling styles apply");
+
+    let error = engine
+        .layout_request(LayoutViewport { columns: 40, rows: 8 })
+        .expect_err("flex allocation must be unavailable during mapping");
+    assert_eq!(error.kind(), LayoutErrorKind::InvalidInput);
+}
+
+#[test]
 fn retained_minmax_rejects_nesting_beyond_the_style_unit_limit() {
     let root = handle(1);
     let child = handle(2);

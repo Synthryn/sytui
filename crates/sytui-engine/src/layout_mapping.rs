@@ -1146,7 +1146,9 @@ fn containing_dimension(
             )))
         }
         LayoutLength::Auto => Ok(intrinsic.map(ContainingDimension::ContentBox)),
-        LayoutLength::Flex { .. } => Ok(fallback.map(ContainingDimension::BorderBox)),
+        // Flex allocation depends on sibling tracks, gaps, and shrinkage; the
+        // mapping pass has no actual allocated dimension to expose yet.
+        LayoutLength::Flex { .. } => Ok(None),
     }
 }
 
