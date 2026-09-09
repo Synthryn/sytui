@@ -138,7 +138,7 @@ struct MeasuredIntrinsic {
 struct MappingContext {
     depth: usize,
     parent_axis: LayoutAxis,
-    containing: LayoutSize,
+    containing: Option<LayoutSize>,
     container: Option<LayoutSize>,
     viewport: LayoutViewport,
 }
@@ -186,7 +186,7 @@ impl LayoutMapper {
                 MappingContext {
                     depth: 0,
                     parent_axis: root.direction,
-                    containing: LayoutSize { width: viewport.columns, height: viewport.rows },
+                    containing: Some(LayoutSize { width: viewport.columns, height: viewport.rows }),
                     container: None,
                     viewport,
                 },
@@ -240,8 +240,10 @@ impl LayoutMapper {
             retained.dirty.layout_revision().max(retained.dirty.text_revision());
         let measured = self.measured_intrinsic(id, measurements, retained)?;
         node.intrinsic = measured.map(|measurement| measurement.size);
-        let mut style_context =
-            StyleResolutionContext::with_sizes(context.containing, context.viewport);
+        let mut style_context = StyleResolutionContext::with_sizes(
+            context.containing.unwrap_or_default(),
+            context.viewport,
+        );
         if let Some(intrinsic) = node.intrinsic {
             style_context = style_context.with_intrinsic(intrinsic);
         }
@@ -253,6 +255,7 @@ impl LayoutMapper {
             &mut node,
             context.parent_axis,
             &style_context,
+            context.containing.is_some(),
         )?;
         if retained
             .properties
@@ -310,6 +313,7 @@ impl LayoutMapper {
             node,
             parent_axis,
             &StyleResolutionContext::default(),
+            true,
         )
     }
 
@@ -323,6 +327,7 @@ impl LayoutMapper {
         node: &mut LayoutNode,
         parent_axis: LayoutAxis,
         context: &StyleResolutionContext,
+        containing_available: bool,
     ) -> Result<(), LayoutMappingError> {
         let mut inset = None;
         let mut inset_inline = None;
@@ -372,6 +377,7 @@ impl LayoutMapper {
                         value,
                         key,
                         context,
+                        containing_available,
                         if parent_axis == LayoutAxis::Row {
                             StyleUnitAxis::Width
                         } else {
@@ -390,6 +396,7 @@ impl LayoutMapper {
                         key,
                         parent_axis == LayoutAxis::Column,
                         context,
+                        containing_available,
                         StyleUnitAxis::Height,
                     )?;
                 }
@@ -440,6 +447,7 @@ impl LayoutMapper {
                         key,
                         parent_axis == LayoutAxis::Row,
                         context,
+                        containing_available,
                         StyleUnitAxis::Width,
                     )?;
                 }
@@ -538,6 +546,7 @@ impl LayoutMapper {
         key: &str,
         main_axis: bool,
         context: &StyleResolutionContext,
+        containing_available: bool,
         axis: StyleUnitAxis,
     ) -> Result<LayoutLength, LayoutMappingError> {
         match value {
@@ -548,7 +557,7 @@ impl LayoutMapper {
                     return Ok(LayoutLength::auto());
                 }
                 if value.starts_with("minmax(") {
-                    return self.contextual_length(value, key, context, axis);
+                    return self.contextual_length(value, key, context, containing_available, axis);
                 }
                 let (kind, encoded) = value.split_once(':').ok_or_else(|| {
                     LayoutMappingError::invalid(format!(
@@ -563,7 +572,7 @@ impl LayoutMapper {
                         | "container-width"
                         | "container-height"
                 ) {
-                    return self.contextual_length(value, key, context, axis);
+                    return self.contextual_length(value, key, context, containing_available, axis);
                 }
                 let number = Self::token_integer(encoded, key)?;
                 match kind {
@@ -659,9 +668,10 @@ impl LayoutMapper {
         value: &PropertyValue,
         key: &str,
         context: &StyleResolutionContext,
+        containing_available: bool,
         axis: StyleUnitAxis,
     ) -> Result<LayoutLength, LayoutMappingError> {
-        let length = self.length(value, key, true, context, axis)?;
+        let length = self.length(value, key, true, context, containing_available, axis)?;
         if matches!(length, LayoutLength::Flex { .. }) {
             return Err(LayoutMappingError::invalid(format!(
                 "style {key:?} cannot use a fraction token"
@@ -675,9 +685,15 @@ impl LayoutMapper {
         value: &str,
         key: &str,
         context: &StyleResolutionContext,
+        containing_available: bool,
         axis: StyleUnitAxis,
     ) -> Result<LayoutLength, LayoutMappingError> {
         let length = parse_retained_style_length(value, key)?;
+        if !containing_available && style_length_requires_containing(&length) {
+            return Err(LayoutMappingError::invalid(format!(
+                "style {key:?} containing content-box context is unavailable"
+            )));
+        }
         let resolved = length
             .resolve_cells(context, axis)
             .map_err(|error| style_unit_error(error.kind(), error.message(), key))?;
@@ -873,6 +889,20 @@ fn measurement_token<'a>(
 }
 
 fn parse_retained_style_length(value: &str, key: &str) -> Result<StyleLength, LayoutMappingError> {
+    parse_retained_style_length_at_depth(value, key, 0)
+}
+
+fn parse_retained_style_length_at_depth(
+    value: &str,
+    key: &str,
+    depth: usize,
+) -> Result<StyleLength, LayoutMappingError> {
+    if depth > crate::MAX_STYLE_UNIT_DEPTH {
+        return Err(LayoutMappingError::limit(format!(
+            "style {key:?} length nesting exceeds maximum {}",
+            crate::MAX_STYLE_UNIT_DEPTH
+        )));
+    }
     if value == "auto" {
         return Ok(StyleLength::auto());
     }
@@ -881,8 +911,11 @@ fn parse_retained_style_length(value: &str, key: &str) -> Result<StyleLength, La
         let (minimum, maximum) = split_minmax_arguments(arguments).ok_or_else(|| {
             LayoutMappingError::invalid(format!("style {key:?} minmax token requires two bounds"))
         })?;
-        let minimum = parse_retained_style_length(minimum, key)?;
-        let maximum = parse_retained_style_length(maximum, key)?;
+        let nested_depth = depth
+            .checked_add(1)
+            .ok_or_else(|| LayoutMappingError::limit("style length nesting overflows"))?;
+        let minimum = parse_retained_style_length_at_depth(minimum, key, nested_depth)?;
+        let maximum = parse_retained_style_length_at_depth(maximum, key, nested_depth)?;
         return StyleLength::try_minmax(minimum, maximum)
             .map_err(|error| style_unit_error(error.kind(), error.message(), key));
     }
@@ -941,35 +974,51 @@ fn style_unit_error(kind: StyleUnitErrorKind, message: &str, key: &str) -> Layou
     }
 }
 
+fn style_length_requires_containing(length: &StyleLength) -> bool {
+    matches!(length, StyleLength::MinMax { .. })
+}
+
+#[derive(Clone, Copy)]
+enum ContainingDimension {
+    BorderBox(u32),
+    ContentBox(u32),
+}
+
 fn node_containing_size(
     node: &LayoutNode,
-    fallback: LayoutSize,
-) -> Result<LayoutSize, LayoutMappingError> {
-    content_box_size(
-        node,
-        LayoutSize {
-            width: containing_dimension(
-                node.width,
-                fallback.width,
-                node.intrinsic.map(|size| size.width),
-            )?,
-            height: containing_dimension(
-                node.height,
-                fallback.height,
-                node.intrinsic.map(|size| size.height),
-            )?,
-        },
-    )
+    fallback: Option<LayoutSize>,
+) -> Result<Option<LayoutSize>, LayoutMappingError> {
+    let Some(width) = containing_dimension(
+        node.width,
+        fallback.map(|size| size.width),
+        node.intrinsic.map(|size| size.width),
+    )?
+    else {
+        return Ok(None);
+    };
+    let Some(height) = containing_dimension(
+        node.height,
+        fallback.map(|size| size.height),
+        node.intrinsic.map(|size| size.height),
+    )?
+    else {
+        return Ok(None);
+    };
+    let (horizontal, vertical) = content_box_insets(node)?;
+    Ok(Some(LayoutSize {
+        width: containing_content_dimension(width, horizontal),
+        height: containing_content_dimension(height, vertical),
+    }))
 }
 
 fn declared_content_size(
     node: &LayoutNode,
-    containing: LayoutSize,
+    containing: Option<LayoutSize>,
 ) -> Result<Option<LayoutSize>, LayoutMappingError> {
-    let Some(width) = declared_dimension(node.width, containing.width)? else {
+    let Some(width) = declared_dimension(node.width, containing.map(|size| size.width))? else {
         return Ok(None);
     };
-    let Some(height) = declared_dimension(node.height, containing.height)? else {
+    let Some(height) = declared_dimension(node.height, containing.map(|size| size.height))? else {
         return Ok(None);
     };
     content_box_size(node, LayoutSize { width, height }).map(Some)
@@ -979,6 +1028,20 @@ fn content_box_size(
     node: &LayoutNode,
     border_box: LayoutSize,
 ) -> Result<LayoutSize, LayoutMappingError> {
+    let (horizontal, vertical) = content_box_insets(node)?;
+    Ok(LayoutSize {
+        width: containing_content_dimension(
+            ContainingDimension::BorderBox(border_box.width),
+            horizontal,
+        ),
+        height: containing_content_dimension(
+            ContainingDimension::BorderBox(border_box.height),
+            vertical,
+        ),
+    })
+}
+
+fn content_box_insets(node: &LayoutNode) -> Result<(u32, u32), LayoutMappingError> {
     let horizontal = node
         .border
         .left
@@ -995,19 +1058,24 @@ fn content_box_size(
         .and_then(|value| value.checked_add(node.padding.bottom))
         .and_then(|value| value.checked_add(declared_scrollbar_rows(node)))
         .ok_or_else(|| LayoutMappingError::limit("vertical content-box extent overflows"))?;
-    Ok(LayoutSize {
-        width: border_box.width.saturating_sub(horizontal),
-        height: border_box.height.saturating_sub(vertical),
-    })
+    Ok((horizontal, vertical))
+}
+
+fn containing_content_dimension(dimension: ContainingDimension, inset: u32) -> u32 {
+    match dimension {
+        ContainingDimension::BorderBox(value) => value.saturating_sub(inset),
+        ContainingDimension::ContentBox(value) => value,
+    }
 }
 
 fn declared_dimension(
     length: LayoutLength,
-    containing: u32,
+    containing: Option<u32>,
 ) -> Result<Option<u32>, LayoutMappingError> {
     match length {
         LayoutLength::Fixed(value) => Ok(Some(value)),
         LayoutLength::Percent(basis_points) => {
+            let Some(containing) = containing else { return Ok(None) };
             let numerator = u128::from(containing)
                 .checked_mul(u128::from(basis_points))
                 .ok_or_else(|| LayoutMappingError::limit("declared percentage overflows"))?;
@@ -1049,12 +1117,13 @@ fn declared_scrollbar_rows(node: &LayoutNode) -> u32 {
 
 fn containing_dimension(
     length: LayoutLength,
-    fallback: u32,
+    fallback: Option<u32>,
     intrinsic: Option<u32>,
-) -> Result<u32, LayoutMappingError> {
+) -> Result<Option<ContainingDimension>, LayoutMappingError> {
     match length {
-        LayoutLength::Fixed(value) => Ok(value),
+        LayoutLength::Fixed(value) => Ok(Some(ContainingDimension::BorderBox(value))),
         LayoutLength::Percent(basis_points) => {
+            let Some(fallback) = fallback else { return Ok(None) };
             let numerator = u128::from(fallback)
                 .checked_mul(u128::from(basis_points))
                 .ok_or_else(|| LayoutMappingError::limit("containing percentage overflows"))?;
@@ -1070,11 +1139,14 @@ fn containing_dimension(
                     .checked_add(1)
                     .ok_or_else(|| LayoutMappingError::limit("containing percentage overflows"))?
             };
-            u32::try_from(rounded)
-                .map_err(|_| LayoutMappingError::limit("containing percentage exceeds bounds"))
+            Ok(Some(ContainingDimension::BorderBox(
+                u32::try_from(rounded).map_err(|_| {
+                    LayoutMappingError::limit("containing percentage exceeds bounds")
+                })?,
+            )))
         }
-        LayoutLength::Auto => Ok(intrinsic.unwrap_or(fallback)),
-        LayoutLength::Flex { .. } => Ok(fallback),
+        LayoutLength::Auto => Ok(intrinsic.map(ContainingDimension::ContentBox)),
+        LayoutLength::Flex { .. } => Ok(fallback.map(ContainingDimension::BorderBox)),
     }
 }
 

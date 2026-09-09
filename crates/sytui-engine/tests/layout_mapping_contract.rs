@@ -5,7 +5,7 @@
 
 use sytui_engine::{
     Engine, LayoutAdapter, LayoutAlign, LayoutAxis, LayoutErrorKind, LayoutLength, LayoutOverflow,
-    LayoutRect, LayoutViewport,
+    LayoutRect, LayoutViewport, MAX_STYLE_UNIT_DEPTH,
 };
 use sytui_protocol::{
     BoundedText, CURRENT_PROTOCOL_REVISION, HostHandle, Limits, Mutation, MutationBatch,
@@ -218,6 +218,112 @@ fn container_units_keep_the_nearest_declared_ancestor_through_intrinsic_intermed
         .layout_request(LayoutViewport { columns: 40, rows: 8 })
         .expect("nearest declared container evidence resolves");
     assert_eq!(request.root.children[0].children[0].children[0].width, LayoutLength::fixed(10));
+}
+
+#[test]
+fn intrinsic_parent_content_box_is_not_reduced_by_padding() {
+    let root = handle(1);
+    let parent = handle(2);
+    let child = handle(3);
+    let mut engine = Engine::new();
+    engine
+        .apply_batch(&batch(vec![
+            Mutation::CreateRoot { handle: root },
+            Mutation::CreateView { handle: parent, parent: root },
+            Mutation::CreateView { handle: child, parent },
+            Mutation::SetStyle {
+                handle: parent,
+                name: text("padding"),
+                value: PropertyValue::Integer(2),
+            },
+            Mutation::SetProperty {
+                handle: parent,
+                name: text("measureWidth"),
+                value: PropertyValue::Integer(5),
+            },
+            Mutation::SetProperty {
+                handle: parent,
+                name: text("measureHeight"),
+                value: PropertyValue::Integer(2),
+            },
+            Mutation::SetStyle {
+                handle: child,
+                name: text("width"),
+                value: PropertyValue::Text(text("minmax(cells:1,percent:10000)")),
+            },
+            Mutation::Commit { transaction: TransactionId::new(1).expect("transaction") },
+        ]))
+        .expect("intrinsic parent styles apply");
+
+    let request = engine
+        .layout_request(LayoutViewport { columns: 40, rows: 8 })
+        .expect("intrinsic parent content box resolves");
+    assert_eq!(request.root.children[0].children[0].intrinsic.unwrap().width, 5);
+    assert_eq!(request.root.children[0].children[0].children[0].width, LayoutLength::fixed(5));
+}
+
+#[test]
+fn unresolved_auto_parent_does_not_inherit_parent_content_for_minmax() {
+    let root = handle(1);
+    let parent = handle(2);
+    let child = handle(3);
+    let mut engine = Engine::new();
+    engine
+        .apply_batch(&batch(vec![
+            Mutation::CreateRoot { handle: root },
+            Mutation::CreateView { handle: parent, parent: root },
+            Mutation::CreateView { handle: child, parent },
+            Mutation::SetStyle {
+                handle: root,
+                name: text("width"),
+                value: PropertyValue::Integer(20),
+            },
+            Mutation::SetStyle {
+                handle: root,
+                name: text("height"),
+                value: PropertyValue::Integer(4),
+            },
+            Mutation::SetStyle {
+                handle: child,
+                name: text("width"),
+                value: PropertyValue::Text(text("minmax(cells:1,percent:5000)")),
+            },
+            Mutation::Commit { transaction: TransactionId::new(1).expect("transaction") },
+        ]))
+        .expect("unresolved auto parent styles apply");
+
+    let error = engine
+        .layout_request(LayoutViewport { columns: 40, rows: 8 })
+        .expect_err("missing auto parent context must fail closed");
+    assert_eq!(error.kind(), LayoutErrorKind::InvalidInput);
+}
+
+#[test]
+fn retained_minmax_rejects_nesting_beyond_the_style_unit_limit() {
+    let root = handle(1);
+    let child = handle(2);
+    let mut value = String::from("cells:1");
+    for _ in 0..=MAX_STYLE_UNIT_DEPTH {
+        value = format!("minmax({value},cells:2)");
+    }
+    let mut engine = Engine::new();
+    engine
+        .apply_batch(&batch(vec![
+            Mutation::CreateRoot { handle: root },
+            Mutation::CreateView { handle: child, parent: root },
+            Mutation::SetStyle {
+                handle: child,
+                name: text("width"),
+                value: PropertyValue::Text(text(&value)),
+            },
+            Mutation::Commit { transaction: TransactionId::new(1).expect("transaction") },
+        ]))
+        .expect("deep minmax style remains retained");
+
+    let error = engine
+        .layout_request(LayoutViewport { columns: 40, rows: 8 })
+        .expect_err("deep minmax style must fail at the retained boundary");
+    assert_eq!(error.kind(), LayoutErrorKind::LimitExceeded);
 }
 
 #[test]
