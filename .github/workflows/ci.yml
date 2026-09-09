@@ -76,7 +76,6 @@ jobs:
     timeout-minutes: 10
     env:
       CARGO_NET_OFFLINE: "false"
-      ZENSICAL_BIN: ${{ runner.temp }}/sytui-docs-venv/bin/zensical
     steps:
       - name: Check out source
         uses: actions/checkout@v4
@@ -111,6 +110,8 @@ jobs:
       - name: Build public packages and native behavior example
         run: npm run build
       - name: Build and validate documentation
+        env:
+          ZENSICAL_BIN: ${{ runner.temp }}/sytui-docs-venv/bin/zensical
         run: npm run docs:check
 
   rust:
