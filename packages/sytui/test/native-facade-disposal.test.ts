@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import {
   awaitNativeFacadeRoute,
@@ -7,12 +7,22 @@ import {
   disposeNativeFacadeSession,
   type NativeFacadeRouteScheduler,
 } from "../src/native-facade-disposal.ts";
+import { attachNativeFacade, createNativeFacadeBridge } from "../src/native-facade.ts";
+import {
+  acquireNativeSessionLease,
+  deferNativeSessionLeaseUntilDisposed,
+  markNativeSessionHostClosed,
+  registerNativeSessionLease,
+} from "../src/native-session-lease.ts";
+import { appFixture, FakeNativeSession, sourceFixture } from "./native-facade-fixtures.ts";
 
 interface ScheduledRouteTimer {
   readonly cancel: () => void;
   readonly expire: () => void;
   readonly timeoutMs: number;
 }
+
+const noop = (): void => undefined;
 
 function deterministicScheduler(): {
   readonly cancellations: () => number;
@@ -225,5 +235,106 @@ describe("native facade disposal", () => {
       "final",
       "started:false",
     ]);
+  });
+
+  it("retains a detached session lease while disposal is still live", async () => {
+    vi.useFakeTimers();
+    try {
+      const callback = Promise.withResolvers<void>();
+      let disposeCalls = 0;
+      const session = new FakeNativeSession();
+      const disposeSession = session.dispose.bind(session);
+      let disposeAction = noop;
+      session.dispose = (): void => {
+        disposeCalls += 1;
+        disposeAction();
+      };
+      const owner = {};
+      let leaseReleaseCalls = 0;
+      const leaseRelease = acquireNativeSessionLease(session);
+      registerNativeSessionLease(
+        owner,
+        () => {
+          leaseReleaseCalls += 1;
+          leaseRelease();
+        },
+        true,
+      );
+      deferNativeSessionLeaseUntilDisposed(owner, session);
+      const errors: unknown[] = [];
+      const cleanup = detachNativeFacadeResources({
+        routeBridge: {
+          whenClosed: () => Promise.resolve(),
+          whenSettled: () => callback.promise,
+        },
+        disposeSource: (): void => undefined,
+        disposeReconciler: (): void => undefined,
+        disposeSession: (): void => {
+          expect(disposeNativeFacadeSession(session, (error: unknown) => errors.push(error))).toBe(
+            false,
+          );
+        },
+        onError: (error: unknown): void => errors.push(error),
+        release: (): void => undefined,
+      });
+
+      await expect(cleanup).resolves.toBeUndefined();
+      expect(disposeCalls).toBe(1);
+      expect(session.isDisposed()).toBe(false);
+      markNativeSessionHostClosed(owner);
+      expect(leaseReleaseCalls).toBe(0);
+      expect(() => acquireNativeSessionLease(session)).toThrow(/already attached/u);
+      expect(errors).toHaveLength(1);
+      expect(String(errors[0])).toContain("remained active after disposal");
+
+      disposeAction = disposeSession;
+      session.dispose();
+      expect(session.isDisposed()).toBe(true);
+      await vi.runOnlyPendingTimersAsync();
+      expect(leaseReleaseCalls).toBe(1);
+      const replacementRelease = acquireNativeSessionLease(session);
+      replacementRelease();
+      callback.resolve();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("retains a run-owned session lease when host closure precedes disposal", async () => {
+    vi.useFakeTimers();
+    try {
+      const session = new FakeNativeSession();
+      const disposeSession = session.dispose.bind(session);
+      const disposalFailure = new Error("native disposal failed");
+      let disposeAction: () => void = () => {
+        throw disposalFailure;
+      };
+      session.dispose = (): void => {
+        disposeAction();
+      };
+      const fixture = appFixture("closed");
+      const bridge = createNativeFacadeBridge({
+        source: sourceFixture({ current: null }),
+        viewport: { columns: 80, rows: 24 },
+        sessionFactory: () => session,
+        nativeOutputOwnership: "native",
+      });
+      const app = attachNativeFacade(fixture.app, bridge);
+
+      const receipt = await app.run();
+      expect(receipt.close.outcome).toBe("failed");
+      expect(session.isDisposed()).toBe(false);
+      expect(() => acquireNativeSessionLease(session)).toThrow(/already attached/u);
+
+      disposeAction = disposeSession;
+      session.dispose();
+      await vi.runOnlyPendingTimersAsync();
+
+      const replacementRelease = acquireNativeSessionLease(session);
+      replacementRelease();
+      expect(session.isDisposed()).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

@@ -73,7 +73,6 @@ import {
   releaseNativeSessionLease,
 } from "./native-session-lease.ts";
 
-type NativeFacadeSource = NativeOrchestratorSource;
 interface SourceWithIdle<State> extends AppSource<State> {
   readonly whenIdle?: () => Promise<void>;
 }
@@ -83,10 +82,9 @@ interface SourceWithIdle<State> extends AppSource<State> {
  * the host package or mutation protocol in the public facade types. The
  * terminal host remains the physical stream and lifecycle authority while
  * the native session owns admitted input parsing and frame output. Public
- * source invalidations, committed roots, and explicit viewport changes are
- * mirrored into the native projection. Native semantic input is routed back
- * through the TypeScript interaction host, while applied native output is
- * delivered to the host's sole physical writer.
+ * source invalidations, committed roots, and viewport changes mirror into the
+ * native projection. Semantic input routes through the interaction host while
+ * native output reaches the host's sole physical writer.
  */
 export class NativeFacadeBridge<State> {
   readonly #source: SourceWithIdle<State>;
@@ -118,7 +116,7 @@ export class NativeFacadeBridge<State> {
   readonly #onNativeOutputComplete: ((watermark: NativeOutputWatermark) => void) | undefined;
   readonly #onError: ((error: unknown) => void | Promise<void>) | undefined;
   readonly #nativeInputCallbacks: NativeFacadeInputCallbacks;
-  readonly #sourceBoundary: NativeFacadeSource;
+  readonly #sourceBoundary: NativeOrchestratorSource;
   #session: NativeSessionHandle | null = null;
   #reconciler: ReturnType<typeof createComponentReconciler> | null = null;
   #nativeReconciler: ReturnType<typeof createNativeFacadeReconciler> | null = null;
@@ -304,24 +302,26 @@ export class NativeFacadeBridge<State> {
     return this.#session;
   }
 
-  /** Reserve an injected native session before the host emits its first frame. */
   prepare(): void {
     if (this.#nativeOutputOwnership !== "native" || this.#session !== null) return;
     const session = this.#sessionFactory();
-    registerNativeSessionLease(
-      this,
-      acquireNativeSessionLease(session),
-      this.#nativeOutputOwnership === "native",
-    );
-    this.#session = session;
+    this.#setSessionLease(acquireNativeSessionLease(session), session);
   }
 
-  /** Mark the physical host detached so a native-owned lease may be released. */
+  #setSessionLease(release: () => void, session: NativeSessionHandle): void {
+    this.#session = session;
+    registerNativeSessionLease(
+      this,
+      release,
+      this.#nativeOutputOwnership === "native",
+      this.#sessionOwnership === "app" ? session : null,
+    );
+  }
+
   hostClosed(): void {
     markNativeSessionHostClosed(this);
   }
 
-  /** Rejects when an asynchronous native operation makes the bridge unusable. */
   waitForFailure(): Promise<never> {
     return this.#failureSignal;
   }
@@ -489,9 +489,7 @@ export class NativeFacadeBridge<State> {
         this.#recoverableOutputFailure = null;
       },
       setLastNativeCommit: (commit) => (this.#lastNativeCommit = commit),
-      setSession: (session) => (this.#session = session),
-      setSessionLease: (release) =>
-        registerNativeSessionLease(this, release, this.#nativeOutputOwnership === "native"),
+      setSessionLease: this.#setSessionLease.bind(this),
       hasSessionLease: () => hasNativeSessionLease(this),
       setReconciler: (reconciler) => (this.#reconciler = reconciler),
       setNativeRouteBridge: (bridge) => (this.#nativeRouteBridge = bridge),
@@ -663,6 +661,7 @@ export class NativeFacadeBridge<State> {
       },
       clearSessionIfCurrent: (current) => {
         if (this.#session === current) this.#session = null;
+        releaseNativeSessionLease(this);
       },
       release: () => {
         if (this.#nativeRouteBridge === nativeRouteBridge) this.#nativeRouteBridge = null;

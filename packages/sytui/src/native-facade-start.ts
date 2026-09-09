@@ -98,8 +98,7 @@ interface NativeFacadeStartContext<State> {
   readonly recoverableOutputFailure: () => unknown;
   readonly clearRecoverableOutputFailure: () => void;
   readonly setLastNativeCommit: (commit: NativeCommitEvidence) => void;
-  readonly setSession: (session: NativeSessionHandle) => void;
-  readonly setSessionLease: (release: () => void) => void;
+  readonly setSessionLease: (release: () => void, session: NativeSessionHandle) => void;
   readonly hasSessionLease: () => boolean;
   readonly setReconciler: (reconciler: ReturnType<typeof createComponentReconciler>) => void;
   readonly setNativeRouteBridge: (bridge: NativeInteractionRouteBridge | null) => void;
@@ -123,8 +122,8 @@ export async function startNativeFacade<State>(
 ): Promise<void> {
   try {
     const session = context.sessionFactory();
-    if (!context.hasSessionLease()) context.setSessionLease(acquireNativeSessionLease(session));
-    context.setSession(session);
+    if (!context.hasSessionLease())
+      context.setSessionLease(acquireNativeSessionLease(session), session);
     if (context.nativeOutputAuthority)
       assertNativeOutputAuthority(session, context.onOutput, context.nativeOutputOwnership);
     const componentReconciler = createComponentReconciler({
