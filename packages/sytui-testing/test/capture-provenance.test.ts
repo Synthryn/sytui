@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { CellFrame } from "@sytui/spec";
+import { validateContractValue, type CellFrame } from "@sytui/spec";
 
 import {
   CAPTURE_PROVENANCE_SCHEMA,
@@ -243,7 +243,9 @@ describe("capture provenance", () => {
   });
 
   it("admits real diagnostic PNG output only as synthetic evidence", () => {
-    const capture = requirePngCapture(captureDiagnosticPng(syntheticCellFrame()));
+    const frame = syntheticCellFrame();
+    expect(validateContractValue("CellFrame", frame).ok).toBe(true);
+    const capture = requirePngCapture(captureDiagnosticPng(frame));
     expect(capture.renderRoute).toBe("synthetic");
     expect(capture.provenance.schema).toBe(CAPTURE_PROVENANCE_SCHEMA);
     expect(validateCaptureEvidence(capture)).toMatchObject({ renderRoute: "synthetic" });
@@ -294,7 +296,10 @@ function requirePngCapture(
 
 function syntheticCellFrame(): CellFrame {
   return {
-    cells: [],
+    cells: [
+      { kind: "empty", linkId: null, styleId: "0" },
+      { kind: "empty", linkId: null, styleId: "0" },
+    ],
     columns: 2,
     cursor: null,
     frameHash: "0".repeat(64),
@@ -304,7 +309,7 @@ function syntheticCellFrame(): CellFrame {
     sceneRevision: "0",
     spans: [],
     spec: { contractId: "CellFrame", revision: "0.2" },
-    styles: [],
+    styles: [{ attributes: [], background: "default", foreground: "default", id: "0" }],
     themeProfileHash: "0".repeat(64),
     unicodeProfileHash: "0".repeat(64),
   };
