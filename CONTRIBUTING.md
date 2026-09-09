@@ -14,6 +14,18 @@ npm run check
 During iteration, run the narrowest package or example check that exercises
 the change, then run `npm run check` before opening a change for review.
 
+## Run the Linux CI check locally
+
+With Docker and [act](https://nektosact.com) installed, run the workflow's
+Linux `check` job locally:
+
+```sh
+npm run ci:local
+```
+
+The pinned runner image runs as uid/gid 1000 without the host Docker socket;
+the default container architecture is the host's native architecture.
+
 ## Ownership before implementation
 
 Read the [architecture guide](docs/architecture.md) before choosing a write

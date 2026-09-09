@@ -1,0 +1,7 @@
+# Local Linux CI defaults for `npm run ci:local`.
+-P ubuntu-latest=sytui-local-ci
+--pull=false
+--container-options --user 1000:1000
+--action-offline-mode
+--container-daemon-socket -
+# Leave architecture unset so Docker uses the host's native architecture.
