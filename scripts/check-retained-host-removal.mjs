@@ -4,20 +4,7 @@ import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { basename, dirname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
-import { API as TypeScriptAPI } from "typescript/unstable/sync";
-import {
-  isCallExpression,
-  isExportDeclaration,
-  isExternalModuleReference,
-  isIdentifier,
-  isImportDeclaration,
-  isImportEqualsDeclaration,
-  isImportExpression,
-  isImportTypeNode,
-  isLiteralTypeNode,
-  isPropertyAccessExpression,
-  isStringLiteralLikeNode,
-} from "typescript/unstable/ast";
+import { parseSync, Visitor } from "oxc-parser";
 
 const RETIRED_MODULE_PATHS = Object.freeze([
   "packages/sytui-core/src/faulting-writer.ts",
@@ -117,7 +104,6 @@ const ARTIFACT_ROOTS = Object.freeze(["benchmarks", "examples", "packages"]);
 const SOURCE_FILE_PATTERN = /\.(?:[cm]?(?:js|ts|jsx|tsx))$/u;
 const IGNORED_DIRECTORY_NAMES = new Set(["node_modules"]);
 const NPM_COMMAND = process.platform === "win32" ? "npm.cmd" : "npm";
-const AST_FILE_BATCH_SIZE = 256;
 
 function compareStrings(left, right) {
   if (left < right) return -1;
@@ -278,115 +264,139 @@ function retiredModuleSpecifier(value, filePath, relativeModules) {
   return relativeModules.get(moduleStem(resolvedPath)) ?? null;
 }
 
-function stringLiteralValue(node) {
-  return node !== undefined && isStringLiteralLikeNode(node) ? node.text : null;
-}
-
-function importTypeModule(node) {
-  if (!isImportTypeNode(node) || !isLiteralTypeNode(node.argument)) return null;
-  return stringLiteralValue(node.argument.literal);
-}
-
-function importEqualsModule(node) {
-  if (!isImportEqualsDeclaration(node) || !isExternalModuleReference(node.moduleReference)) {
-    return null;
+function parserLanguage(filePath) {
+  const fileName = basename(filePath).toLowerCase();
+  if (fileName.endsWith(".d.ts") || fileName.endsWith(".d.mts") || fileName.endsWith(".d.cts")) {
+    return "dts";
   }
-  return stringLiteralValue(node.moduleReference.expression);
+  if (fileName.endsWith(".tsx")) return "tsx";
+  if (fileName.endsWith(".jsx")) return "jsx";
+  if (fileName.endsWith(".ts") || fileName.endsWith(".mts") || fileName.endsWith(".cts")) {
+    return "ts";
+  }
+  return "js";
+}
+
+function stringLiteralValue(node) {
+  if (node?.type === "Literal" && typeof node.value === "string") return node.value;
+  if (node?.type !== "TemplateLiteral" || node.expressions.length !== 0) return null;
+  const quasi = node.quasis[0];
+  return quasi?.value.cooked ?? quasi?.value.raw ?? null;
 }
 
 function requireCallModule(node) {
-  if (!isCallExpression(node)) return null;
-  const expression = node.expression;
-  const directRequire = isIdentifier(expression) && expression.text === "require";
+  if (node.type !== "CallExpression") return null;
+  const expression = node.callee;
+  const directRequire = expression.type === "Identifier" && expression.name === "require";
   const moduleRequire =
-    isPropertyAccessExpression(expression) &&
-    isIdentifier(expression.expression) &&
-    expression.expression.text === "module" &&
-    isIdentifier(expression.name) &&
-    expression.name.text === "require";
+    expression.type === "MemberExpression" &&
+    expression.object.type === "Identifier" &&
+    expression.object.name === "module" &&
+    expression.computed === false &&
+    expression.property.type === "Identifier" &&
+    expression.property.name === "require";
   const requireResolve =
-    isPropertyAccessExpression(expression) &&
-    isIdentifier(expression.expression) &&
-    expression.expression.text === "require" &&
-    isIdentifier(expression.name) &&
-    expression.name.text === "resolve";
+    expression.type === "MemberExpression" &&
+    expression.object.type === "Identifier" &&
+    expression.object.name === "require" &&
+    expression.computed === false &&
+    expression.property.type === "Identifier" &&
+    expression.property.name === "resolve";
   if (!directRequire && !moduleRequire && !requireResolve) return null;
-  return stringLiteralValue(node.arguments?.[0]);
+  return stringLiteralValue(node.arguments[0]);
 }
 
-function importExpressionModule(node) {
-  if (!isCallExpression(node) || !isImportExpression(node.expression)) return null;
-  return stringLiteralValue(node.arguments?.[0]);
-}
-
-function declarationModule(node) {
-  if (!isImportDeclaration(node) && !isExportDeclaration(node)) return null;
-  return stringLiteralValue(node.moduleSpecifier);
-}
-
-function nodeModuleSpecifier(node) {
-  return (
-    declarationModule(node) ??
-    importEqualsModule(node) ??
-    importTypeModule(node) ??
-    importExpressionModule(node) ??
-    requireCallModule(node)
-  );
-}
-
-function inspectSourceFile(sourceFile, filePath, relativeModules) {
+function inspectSourceFile(parsed, filePath, relativeModules) {
   let retiredModule = null;
   let retiredIdentifier = null;
-  function visit(node) {
-    if (retiredIdentifier === null && isIdentifier(node) && RETIRED_IDENTIFIER_SET.has(node.text)) {
-      retiredIdentifier = node.text;
+  const inspectModule = (specifier) => {
+    if (retiredModule === null && specifier !== null) {
+      retiredModule = retiredModuleSpecifier(specifier, filePath, relativeModules);
     }
-    if (retiredModule === null) {
-      const specifier = nodeModuleSpecifier(node);
-      if (specifier !== null) {
-        retiredModule = retiredModuleSpecifier(specifier, filePath, relativeModules);
-      }
+  };
+  for (const entry of parsed.module.staticImports) inspectModule(entry.moduleRequest.value);
+  for (const declaration of parsed.module.staticExports) {
+    for (const entry of declaration.entries) {
+      inspectModule(entry.moduleRequest?.value ?? null);
     }
-    node.forEachChild(visit);
   }
-  sourceFile.forEachChild(visit);
+  const dynamicImportSpans = new Set(
+    parsed.module.dynamicImports.map(
+      ({ moduleRequest }) => `${moduleRequest.start}:${moduleRequest.end}`,
+    ),
+  );
+  const visitor = new Visitor({
+    CallExpression(node) {
+      inspectModule(requireCallModule(node));
+    },
+    Identifier(node) {
+      if (retiredIdentifier === null && RETIRED_IDENTIFIER_SET.has(node.name)) {
+        retiredIdentifier = node.name;
+      }
+    },
+    ImportExpression(node) {
+      const span = `${node.source.start}:${node.source.end}`;
+      if (dynamicImportSpans.has(span)) inspectModule(stringLiteralValue(node.source));
+    },
+    JSXIdentifier(node) {
+      if (retiredIdentifier === null && RETIRED_IDENTIFIER_SET.has(node.name)) {
+        retiredIdentifier = node.name;
+      }
+    },
+    TSExternalModuleReference(node) {
+      inspectModule(stringLiteralValue(node.expression));
+    },
+    TSImportType(node) {
+      inspectModule(stringLiteralValue(node.source));
+    },
+  });
+  visitor.visit(parsed.program);
   return { retiredModule, retiredIdentifier };
 }
 
-function assertNoRetiredImportsOrIdentifiersInBatch(root, paths, relativeModules) {
-  const api = new TypeScriptAPI({
-    cwd: root,
-    fs: {
-      readFile: (path) => (existsSync(path) ? readFileSync(path, "utf8") : undefined),
-    },
-  });
-  const snapshot = api.updateSnapshot({ openFiles: paths });
+function parseSourceFile(root, filePath) {
+  const relativePath = relative(root, filePath).split(sep).join("/");
+  const sourceText = readFileSync(filePath, "utf8");
+  let parsed;
   try {
-    for (const path of paths) {
-      const project = snapshot.getDefaultProjectForFile(path);
-      const sourceFile = project?.program.getSourceFile(path);
-      if (sourceFile === undefined) {
-        throw new Error(`could not parse source file for retained host removal check: ${path}`);
-      }
-      const inspected = inspectSourceFile(sourceFile, path, relativeModules);
-      const retiredModule = inspected.retiredModule;
-      if (retiredModule !== null) {
-        const relativePath = relative(root, path).split(sep).join("/");
-        throw new Error(
-          `retired retained-host module import remains in ${relativePath}: ${String(retiredModule)}`,
-        );
-      }
-      const retiredIdentifier = inspected.retiredIdentifier;
-      if (retiredIdentifier !== null) {
-        const relativePath = relative(root, path).split(sep).join("/");
-        throw new Error(
-          `retired retained-host identifier remains in ${relativePath}: ${String(retiredIdentifier)}`,
-        );
-      }
+    parsed = parseSync(filePath, sourceText, {
+      lang: parserLanguage(filePath),
+      sourceType: "unambiguous",
+    });
+  } catch (cause) {
+    const message = cause instanceof Error ? cause.message : String(cause);
+    throw new Error(
+      `could not parse source file for retained host removal check: ${relativePath}: ${message}`,
+      { cause },
+    );
+  }
+  if (parsed.errors.length > 0) {
+    const message = parsed.errors.map(({ message: error }) => error).join("; ");
+    throw new Error(
+      `could not parse source file for retained host removal check: ${relativePath}: ${message}`,
+    );
+  }
+  return parsed;
+}
+
+function assertNoRetiredImportsOrIdentifiers(root) {
+  const relativeModules = retiredRelativeModules(root);
+  for (const path of sourceFiles(root)) {
+    const parsed = parseSourceFile(root, path);
+    const inspected = inspectSourceFile(parsed, path, relativeModules);
+    const relativePath = relative(root, path).split(sep).join("/");
+    const retiredModule = inspected.retiredModule;
+    if (retiredModule !== null) {
+      throw new Error(
+        `retired retained-host module import remains in ${relativePath}: ${String(retiredModule)}`,
+      );
     }
-  } finally {
-    snapshot.dispose();
-    api.close();
+    const retiredIdentifier = inspected.retiredIdentifier;
+    if (retiredIdentifier !== null) {
+      throw new Error(
+        `retired retained-host identifier remains in ${relativePath}: ${String(retiredIdentifier)}`,
+      );
+    }
   }
 }
 
@@ -394,19 +404,6 @@ function assertRetiredPathsAbsent(root) {
   for (const path of [...RETIRED_MODULE_PATHS, ...RETIRED_ARTIFACT_PATHS]) {
     if (existsSync(join(root, path)))
       throw new Error(`retired retained-host module exists: ${path}`);
-  }
-}
-
-function assertNoRetiredImportsOrIdentifiers(root) {
-  const relativeModules = retiredRelativeModules(root);
-  const paths = sourceFiles(root);
-  if (paths.length === 0) return;
-  for (let start = 0; start < paths.length; start += AST_FILE_BATCH_SIZE) {
-    assertNoRetiredImportsOrIdentifiersInBatch(
-      root,
-      paths.slice(start, start + AST_FILE_BATCH_SIZE),
-      relativeModules,
-    );
   }
 }
 

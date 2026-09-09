@@ -91,6 +91,21 @@ test("retained host guard scans live identifiers inside template interpolations"
   }
 });
 
+test("retained host guard reports parser errors instead of scanning partial trees", () => {
+  const root = mkdtempSync(join(tmpdir(), "sytui-retained-host-"));
+  try {
+    const sourceDirectory = join(root, "packages", "sytui-core", "src");
+    mkdirSync(sourceDirectory, { recursive: true });
+    writeFileSync(join(sourceDirectory, "invalid.ts"), "const =;\n");
+    assert.throws(
+      () => assertRetainedHostRemoval(root),
+      /could not parse source file.*invalid\.ts.*Unexpected token/u,
+    );
+  } finally {
+    rmSync(root, { force: true, recursive: true });
+  }
+});
+
 test("retained host guard parses module forms and generated declarations without string false positives", () => {
   const root = mkdtempSync(join(tmpdir(), "sytui-retained-host-"));
   try {
