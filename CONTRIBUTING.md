@@ -23,8 +23,8 @@ Linux `check` job locally:
 npm run ci:local
 ```
 
-The pinned runner image runs as uid/gid 1000 without the host Docker socket;
-the default container architecture is the host's native architecture.
+The pinned runner image runs as uid/gid 1000 without the host Docker socket.
+It uses Linux AMD64; ARM hosts need emulation, which is slower.
 
 ## Ownership before implementation
 

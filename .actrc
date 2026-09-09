@@ -4,4 +4,4 @@
 --container-options --user 1000:1000
 --action-offline-mode
 --container-daemon-socket -
-# Leave architecture unset so Docker uses the host's native architecture.
+--container-architecture linux/amd64
