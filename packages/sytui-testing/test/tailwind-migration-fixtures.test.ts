@@ -59,6 +59,10 @@ interface ScanCandidate {
   readonly kind: string;
 }
 
+interface ExpectedStringCandidate extends ScanCandidate {
+  readonly isClassName: boolean;
+}
+
 interface ExtractedStyles {
   readonly classNameValues: readonly string[];
   readonly inlineStyleObjects: readonly string[];
@@ -71,6 +75,48 @@ const repositoryRoot = fileURLToPath(new URL("../../../", import.meta.url));
 const RUST_SCANNER_COMMAND_TIMEOUT_MS = 120_000;
 const RUST_SCANNER_TEST_TIMEOUT_MS = RUST_SCANNER_COMMAND_TIMEOUT_MS + 5_000;
 const EXPECTED_SCANNER_CANDIDATES = 306;
+const EXPECTED_SCANNER_FILES: readonly ScanFile[] = [
+  {
+    path: "migrated/arbitrary-values-and-inline-styles.tsx",
+    bytes: 2315,
+    digest: "14e0e01a3b70cc34",
+  },
+  { path: "migrated/dashboard-grid.tsx", bytes: 5200, digest: "37e17d0a37cf5b1e" },
+  { path: "migrated/form.tsx", bytes: 3991, digest: "c0cdc8d08494dac9" },
+  { path: "migrated/modal.tsx", bytes: 2264, digest: "7f92981e4d36a90f" },
+  { path: "migrated/prose-table.tsx", bytes: 3328, digest: "360b3af5215eb815" },
+  { path: "migrated/responsive-card-profile.tsx", bytes: 2717, digest: "f057e8288b51b87a" },
+  {
+    path: "original/arbitrary-values-and-inline-styles.tsx",
+    bytes: 2303,
+    digest: "8a5a16bb87a4adb6",
+  },
+  { path: "original/dashboard-grid.tsx", bytes: 5164, digest: "f46c796570c9222e" },
+  { path: "original/form.tsx", bytes: 3969, digest: "288418af407e489d" },
+  { path: "original/modal.tsx", bytes: 2240, digest: "a815de0f1a85a115" },
+  { path: "original/prose-table.tsx", bytes: 3310, digest: "e09b24a97234c3c9" },
+  { path: "original/responsive-card-profile.tsx", bytes: 2700, digest: "d9f35e95d35d689e" },
+] as const;
+const SCANNER_TOKEN_WITNESSES = [
+  "sm:flex-row",
+  "hover:bg-gray-50",
+  "w-[calc(100%-2rem)]",
+  "hover:[&>svg]:stroke-white",
+] as const;
+const EXPECTED_SCANNER_TEXT_COUNTS: Readonly<Record<string, number>> = Object.freeze({
+  "migrated/arbitrary-values-and-inline-styles.tsx": 5,
+  "migrated/dashboard-grid.tsx": 3,
+  "migrated/form.tsx": 3,
+  "migrated/modal.tsx": 3,
+  "migrated/prose-table.tsx": 4,
+  "migrated/responsive-card-profile.tsx": 3,
+  "original/arbitrary-values-and-inline-styles.tsx": 5,
+  "original/dashboard-grid.tsx": 3,
+  "original/form.tsx": 3,
+  "original/modal.tsx": 3,
+  "original/prose-table.tsx": 4,
+  "original/responsive-card-profile.tsx": 3,
+});
 
 const EXPECTED_SOURCE_DIGESTS: Readonly<Record<string, string>> = Object.freeze({
   "original/arbitrary-values-and-inline-styles.tsx":
@@ -140,8 +186,30 @@ describe("Tailwind migration fixture corpus", () => {
       expect(scan.diagnostics).toBe(0);
       expect(scan.candidates).toBe(EXPECTED_SCANNER_CANDIDATES);
       expect(scan.candidateRecords).toHaveLength(EXPECTED_SCANNER_CANDIDATES);
-      expect(scan.files.map((file) => file.path)).toEqual(expectedScannerFiles());
-      expect(scan.files.map((file) => file.bytes)).toEqual(expectedScannerBytes());
+      expect(scan.files).toEqual(EXPECTED_SCANNER_FILES);
+      assertCompleteScannerCorpus(scan);
+    },
+  );
+
+  it(
+    "fails when a scanner class candidate is deleted from the corpus despite a stable count",
+    { timeout: RUST_SCANNER_TEST_TIMEOUT_MS },
+    () => {
+      const scan = runRustFixtureScan();
+      const deletedIndex = scan.candidateRecords.findIndex((candidate) =>
+        candidate.source.includes("sm:flex-row"),
+      );
+      expect(deletedIndex).toBeGreaterThanOrEqual(0);
+
+      const deletedCandidateRecords = scan.candidateRecords.toSpliced(deletedIndex, 1);
+      const deletedAndRebalancedRecords = deletedCandidateRecords.toSpliced(
+        deletedIndex,
+        0,
+        ...scan.candidateRecords.slice(0, 1),
+      );
+      expect(() =>
+        assertCompleteScannerCorpus({ ...scan, candidateRecords: deletedAndRebalancedRecords }),
+      ).toThrow(/expected/iu);
     },
   );
 
@@ -217,12 +285,110 @@ function sha256(source: string): string {
   return createHash("sha256").update(source, "utf8").digest("hex");
 }
 
-function expectedScannerFiles(): string[] {
-  return Object.keys(EXPECTED_SOURCE_DIGESTS).toSorted();
+function assertCompleteScannerCorpus(scan: ScanManifest): void {
+  expect(scan.candidates).toBe(EXPECTED_SCANNER_CANDIDATES);
+  expect(scan.candidateRecords).toHaveLength(EXPECTED_SCANNER_CANDIDATES);
+  expect(scan.files).toEqual(EXPECTED_SCANNER_FILES);
+
+  const expectedStrings = expectedScannerStringCandidates();
+  const actualStrings = scan.candidateRecords.filter((candidate) => candidate.kind === "string");
+  expect(actualStrings).toEqual(
+    expectedStrings.map((candidate) => ({
+      file: candidate.file,
+      span: candidate.span,
+      source: candidate.source,
+      kind: candidate.kind,
+    })),
+  );
+
+  const expectedClassValues = expectedStrings
+    .filter((candidate) => candidate.isClassName)
+    .map((candidate) => candidate.source);
+  const actualClassValues = expectedStrings.flatMap((candidate, index) =>
+    candidate.isClassName ? [actualStrings[index].source] : [],
+  );
+  expect(actualClassValues).toEqual(expectedClassValues);
+
+  const expectedTokenCounts = countTokens(expectedClassValues);
+  const actualTokenCounts = countTokens(actualClassValues);
+  expect(actualTokenCounts).toEqual(expectedTokenCounts);
+  expect([...actualTokenCounts.keys()].toSorted()).toEqual(
+    fixtureManifest.fixtures
+      .flatMap((fixture) => fixture.classTokens)
+      .filter((token, index, tokens) => tokens.indexOf(token) === index)
+      .toSorted(),
+  );
+  for (const token of SCANNER_TOKEN_WITNESSES) {
+    expect(actualTokenCounts.get(token)).toBeGreaterThan(0);
+  }
+
+  for (const file of EXPECTED_SCANNER_FILES) {
+    const textCandidates = scan.candidateRecords.filter(
+      (candidate) => candidate.file === file.path && candidate.kind === "text",
+    );
+    expect(textCandidates).toHaveLength(EXPECTED_SCANNER_TEXT_COUNTS[file.path]);
+  }
+
+  for (const candidate of scan.candidateRecords) {
+    const source = readFixture(candidate.file);
+    expect(
+      Buffer.from(source).subarray(candidate.span[0], candidate.span[1]).toString("utf8"),
+    ).toBe(candidate.source);
+  }
 }
 
-function expectedScannerBytes(): number[] {
-  return expectedScannerFiles().map((file) => Buffer.byteLength(readFixture(file), "utf8"));
+function expectedScannerStringCandidates(): ExpectedStringCandidate[] {
+  return EXPECTED_SCANNER_FILES.flatMap(({ path }) => {
+    const source = readFixture(path);
+    const candidates: ExpectedStringCandidate[] = [];
+    const classNameSpans = [...source.matchAll(/className="([^"]*)"/gu)].flatMap((match) => {
+      const value = match[1];
+      if (value === undefined || match.index === undefined) return [];
+      const characterStart = match.index + match[0].indexOf(value);
+      const start = Buffer.byteLength(source.slice(0, characterStart), "utf8");
+      return [[start, start + Buffer.byteLength(value, "utf8")] as const];
+    });
+
+    for (const match of source.matchAll(/"([^"]*)"/gu)) {
+      addExpectedStringCandidate(candidates, path, source, match, classNameSpans);
+    }
+
+    return candidates.toSorted((left, right) => left.span[0] - right.span[0]);
+  });
+}
+
+function addExpectedStringCandidate(
+  candidates: ExpectedStringCandidate[],
+  file: string,
+  sourceText: string,
+  match: RegExpMatchArray,
+  classNameSpans: readonly (readonly [number, number])[],
+): void {
+  const source = match[1];
+  if (source === undefined || match.index === undefined) return;
+  const sourceOffset = match[0].indexOf(source);
+  const characterStart = match.index + sourceOffset;
+  const start = Buffer.byteLength(sourceText.slice(0, characterStart), "utf8");
+  const end = start + Buffer.byteLength(source, "utf8");
+  candidates.push({
+    file,
+    span: [start, end],
+    source,
+    kind: "string",
+    isClassName: classNameSpans.some(
+      ([classStart, classEnd]) => classStart === start && classEnd === end,
+    ),
+  });
+}
+
+function countTokens(values: readonly string[]): Map<string, number> {
+  const counts = new Map<string, number>();
+  for (const value of values) {
+    for (const token of value.split(/\s+/u)) {
+      counts.set(token, (counts.get(token) ?? 0) + 1);
+    }
+  }
+  return counts;
 }
 
 function runRustFixtureScan(): ScanManifest {
