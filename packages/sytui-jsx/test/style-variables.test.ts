@@ -115,9 +115,10 @@ describe("typed style parameter updates", () => {
       parameter: Object.freeze({ ...parameter, program: 3n }),
       schema: { kind: "semantic-color" },
     });
-    const token = { kind: "token" as const, name: "terminal-default" };
+    const token = { kind: "token" as const, name: "terminal-default" as const };
     const tokenMutation = handle.set({ kind: "semantic-color", value: token });
-    token.name = "accent";
+    const mutableToken: { kind: "token"; name: string } = token;
+    mutableToken.name = "accent";
     const legacyMutation = handle.set({ kind: "semantic-color", value: "accent" });
 
     const tokenValue = semanticColorValue(tokenMutation.value);
