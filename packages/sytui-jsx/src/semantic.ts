@@ -113,6 +113,7 @@ interface ProjectionState {
   readonly drafts: NodeDraft[];
   readonly draftsByHostIdentity: Map<string, NodeDraft>;
   readonly identity: SceneIdentityLedger;
+  readonly activeElements: Set<UIElement>;
   readonly usedActionIds: Set<string>;
   readonly inputSelections: Map<string, InputSelection>;
   readonly focusedSubtrees: Map<string, boolean>;
@@ -176,6 +177,7 @@ export function lowerSemanticTreeWithMetadata(
       drafts: [],
       draftsByHostIdentity: new Map<string, NodeDraft>(),
       identity: createSceneIdentityLedger(),
+      activeElements: new Set<UIElement>(),
       usedActionIds: new Set<string>(),
       inputSelections: new Map(),
       focusedSubtrees: new Map<string, boolean>(),
@@ -279,6 +281,25 @@ function walkElement(
   childIndex = 0,
 ): string {
   const element = resolveViewportElement(sourceElement, state.renderContext);
+  if (state.activeElements.has(element)) {
+    throw new SemanticInputError("semantic element tree contains a cycle");
+  }
+  state.activeElements.add(element);
+  try {
+    return walkResolvedElement(element, path, state, parentScope, parentHostIdentity, childIndex);
+  } finally {
+    state.activeElements.delete(element);
+  }
+}
+
+function walkResolvedElement(
+  element: UIElement,
+  path: string,
+  state: ProjectionState,
+  parentScope = "root",
+  parentHostIdentity: string | null = null,
+  childIndex = 0,
+): string {
   if (element.kind === "text" && element.children.length > 0) {
     throw new SemanticInputError("text elements cannot contain children");
   }

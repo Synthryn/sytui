@@ -643,6 +643,32 @@ describe("facade input attachments", () => {
     manager.dispose();
   });
 
+  it("preserves authored occupancy outside a cycle for automatic input IDs", () => {
+    const preview = createInputRef(new TextInputController());
+    const previewId = requireBigInt(preview.attach(inputElement()).props.id);
+    const controller = new TextInputController();
+    const input = Input({ controller, label: "name" });
+    const outside = Object.freeze({
+      kind: "view" as const,
+      key: null,
+      props: Object.freeze({ id: previewId + 1n }),
+      children: Object.freeze([input]),
+    });
+    const children: UIElement[] = [outside];
+    const root = {
+      kind: "view" as const,
+      key: null,
+      props: Object.freeze({}),
+      children,
+    } satisfies UIElement;
+    children.push(root);
+    const manager = createInputAttachmentManager([]);
+
+    manager.discover(root);
+    expect(manager.bindings()[0]?.nodeId).toBe(previewId + 2n);
+    manager.dispose();
+  });
+
   it("does not recover an attachment from a copied public scene ID", () => {
     const controller = new TextInputController();
     const attached = createInputRef(controller).attach(inputElement());

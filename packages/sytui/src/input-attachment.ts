@@ -15,7 +15,7 @@ import { cancelInputCompositions } from "./input-binding-composition.ts";
 
 // Keep attachment IDs in the signed range used by host identity properties.
 const ATTACHMENT_NODE_ID_START = 4_611_686_018_427_387_904n;
-const MAX_SCENE_NODE_ID = 18_446_744_073_709_551_615n;
+const MAX_ATTACHMENT_NODE_ID = 9_223_372_036_854_775_807n;
 const MAX_ATTACHMENT_FAILURES = 16;
 const ATTACHMENT_CLEANUP_FAILURE_MESSAGE = "SyTUI input attachment cleanup failed";
 const ATTACHMENT_NOTIFICATION_FAILURE_MESSAGE = "SyTUI input attachment notification failed";
@@ -252,7 +252,7 @@ function replaceInputTarget(
 }
 
 function allocateAttachmentNodeId(occupiedNodeIds?: ReadonlySet<string>): bigint {
-  while (nextAttachmentNodeId <= MAX_SCENE_NODE_ID) {
+  while (nextAttachmentNodeId <= MAX_ATTACHMENT_NODE_ID) {
     const allocated = nextAttachmentNodeId;
     nextAttachmentNodeId += 1n;
     if (occupiedNodeIds === undefined || !occupiedNodeIds.has(allocated.toString(10))) {
@@ -384,7 +384,7 @@ function materializeRoot(
   const explicitControllers = new Set<object>(
     explicitBindings.map((binding) => binding.controller),
   );
-  const occupiedNodeIds = new Set<string>(sceneNodeIdsForOccupancy(root));
+  const occupiedNodeIds = new Set<string>(collectSceneNodeIds(root));
   const materializedAttachments = new Set<SytuiInputAttachment>();
   for (const binding of explicitBindings) occupiedNodeIds.add(binding.nodeId.toString(10));
   const active = new Set<UIElement>();
@@ -397,17 +397,6 @@ function materializeRoot(
     active,
     0,
   );
-}
-
-function sceneNodeIdsForOccupancy(root: UIElement): ReadonlySet<string> {
-  try {
-    return collectSceneNodeIds(root);
-  } catch (cause: unknown) {
-    if (cause instanceof Error && cause.message === "semantic element tree contains a cycle") {
-      return new Set<string>();
-    }
-    throw cause;
-  }
 }
 
 function materializeElement(

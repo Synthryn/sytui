@@ -259,6 +259,30 @@ describe("SyTUI native JSX runtime", () => {
     expect(collectSceneNodeIds(element)).toHaveProperty("size", 301);
   });
 
+  it("skips cyclic back-edges while preserving authored IDs outside the cycle", () => {
+    const children: UIElement[] = [];
+    const root = {
+      kind: "view" as const,
+      key: null,
+      props: Object.freeze({}),
+      children,
+    } satisfies UIElement;
+    const authored = View({ id: "outside-cycle" });
+    children.push(root, authored);
+
+    const ids = collectSceneNodeIds(root);
+    expect(ids).toHaveProperty("size", 2);
+    for (const id of collectSceneNodeIds(authored)) expect(ids).toContain(id);
+
+    const projected = lowerSemanticTreeWithMetadata(root, {
+      baseRevision: null,
+      revision: 1n,
+      sessionGeneration: 1n,
+      viewport: { columns: 20, rows: 4 },
+    });
+    expect(projected.ok).toBe(false);
+  });
+
   it("retains viewport factories when a component result receives a key", () => {
     const responsive = jsx(
       (_props: Readonly<object>) =>

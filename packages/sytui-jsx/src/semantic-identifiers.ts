@@ -120,8 +120,8 @@ function collectSceneNodeIdsAt(
   parentScope: string,
   ledger: SceneIdentityLedger,
   active: Set<UIElement>,
-): string {
-  if (active.has(element)) throw new SemanticInputError("semantic element tree contains a cycle");
+): void {
+  if (active.has(element)) return;
   active.add(element);
   try {
     const id = ledger.nodeIdFor(element, path, parentScope);
@@ -138,7 +138,6 @@ function collectSceneNodeIdsAt(
     if (element.kind === "portal") {
       ledger.registerPortal(stringValue(element.props.target) ?? "main", id);
     }
-    return id;
   } finally {
     active.delete(element);
   }
