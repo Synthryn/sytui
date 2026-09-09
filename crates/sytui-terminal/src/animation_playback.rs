@@ -1191,7 +1191,7 @@ mod tests {
             cache.loop_mode(),
         );
         let bridge = KittyAnimationPlaybackBridge::for_generation(generation);
-        let options = options(TransferRoute::Ssh).with_cache_evidence(cache.clone());
+        let options = options(TransferRoute::Ssh).with_cache_evidence(cache);
         let (bridge, first) = bridge
             .prepare(
                 &capabilities,
