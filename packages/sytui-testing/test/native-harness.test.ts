@@ -4,6 +4,7 @@ import {
   createNativeTestHarness,
   NativeTestHarnessError,
   NATIVE_TEST_CAPTURE_SCHEMA,
+  DEFAULT_NATIVE_TEST_MAX_CAPTURE_BYTES,
   type NativeTestHarness,
 } from "../src/index.ts";
 import { captureDiagnosticAnsi } from "../src/diagnostics-capture.ts";
@@ -34,6 +35,20 @@ function requireAnsiSpans(
   const spans = value.ansiSpans;
   if (spans === undefined) throw new Error("dense native commit omitted ANSI evidence");
   return spans;
+}
+
+type DenseSensitiveEvidence = Readonly<{
+  readonly outputOffset: number;
+  readonly spans: NonNullable<NativeAppliedCommit["ansiSpans"]>;
+}>;
+
+function requireDenseSensitiveEvidence(
+  values: readonly DenseSensitiveEvidence[],
+  index: number,
+): DenseSensitiveEvidence {
+  const value = values[index];
+  if (value === undefined) throw new Error("dense native sensitive evidence is missing");
+  return value;
 }
 
 function denseContext(sceneRevision: string, rows: number): NativeCommitContext {
@@ -228,7 +243,9 @@ describe("SyTUI native testing harness", () => {
       await flushDense(harness);
       const ansiSpans: Array<NonNullable<NativeAppliedCommit["ansiSpans"]>[number]> = [];
       const output: number[] = [];
-      const redactedRanges: { start: number; end: number }[] = [];
+      const denseRanges: { start: number; end: number }[] = [];
+      const sensitiveRanges: { start: number; end: number }[] = [];
+      const sensitiveEvidence: DenseSensitiveEvidence[] = [];
       const firstCount = Math.min(segmentRows, rows);
       const firstAcknowledgement = harness.commit({
         bytes: denseChildBatch(2, firstCount, true),
@@ -258,19 +275,19 @@ describe("SyTUI native testing harness", () => {
       });
       const firstSegmentSpans = requireAnsiSpans(firstApplied);
       ansiSpans.push(...firstSegmentSpans);
-      redactedRanges.push(
-        ...firstSegmentSpans.map((span) => ({ start: span.start, end: span.end })),
-      );
+      denseRanges.push(...firstSegmentSpans.map((span) => ({ start: span.start, end: span.end })));
       output.push(...firstDrain.output);
       const firstSegmentOutput = firstDrain.output;
       const firstRowSpans = firstSegmentSpans.filter((span) => span.row === 0);
+      sensitiveEvidence.push({ outputOffset: 0, spans: firstRowSpans });
+      sensitiveRanges.push(...firstRowSpans.map((span) => ({ start: span.start, end: span.end })));
 
       let segmentCount = 1;
       for (let start = segmentRows; start < rows; start += segmentRows) {
         const transaction = segmentCount + 2;
         const count = Math.min(segmentRows, rows - start);
         const acknowledgement = harness.commit({
-          bytes: denseChildBatch(transaction, count, false, true),
+          bytes: denseChildBatch(transaction, count, true, true),
           context: denseContext(String(transaction), count),
         });
         expect(acknowledgement).toMatchObject({
@@ -301,8 +318,16 @@ describe("SyTUI native testing harness", () => {
         const segmentSpans = requireAnsiSpans(applied);
         const outputOffset = output.length;
         ansiSpans.push(...segmentSpans);
-        redactedRanges.push(
+        denseRanges.push(
           ...segmentSpans.map((span) => ({
+            start: outputOffset + span.start,
+            end: outputOffset + span.end,
+          })),
+        );
+        const segmentSensitiveSpans = segmentSpans.filter((span) => span.row === 0);
+        sensitiveEvidence.push({ outputOffset, spans: segmentSensitiveSpans });
+        sensitiveRanges.push(
+          ...segmentSensitiveSpans.map((span) => ({
             start: outputOffset + span.start,
             end: outputOffset + span.end,
           })),
@@ -325,12 +350,27 @@ describe("SyTUI native testing harness", () => {
       });
       expect(redacted).not.toContain("secret");
       expect(redacted).toContain("<redacted>");
-      expect(
-        captureDiagnosticAnsi({
-          output: Uint8Array.from(output),
-          redactedRanges,
-        }),
-      ).toBe("capture unavailable");
+      const combinedOutput = Uint8Array.from(output);
+      expect(combinedOutput.byteLength).toBeLessThanOrEqual(DEFAULT_NATIVE_TEST_MAX_CAPTURE_BYTES);
+      const laterSensitive = requireDenseSensitiveEvidence(sensitiveEvidence, 1);
+      const laterRanges = laterSensitive.spans.map((span) => ({
+        start: laterSensitive.outputOffset + span.start,
+        end: laterSensitive.outputOffset + span.end,
+      }));
+      const combinedText = new TextDecoder().decode(combinedOutput);
+      expect(laterRanges.map(({ start, end }) => combinedText.slice(start, end)).join("")).toBe(
+        "secret",
+      );
+      const boundedRedacted = captureDiagnosticAnsi({
+        output: combinedOutput,
+        redactedRanges: sensitiveRanges,
+      });
+      expect(boundedRedacted).not.toContain("secret");
+      expect(boundedRedacted).toContain("<redacted>");
+      expect(denseRanges.length).toBeGreaterThan(16_384);
+      expect(captureDiagnosticAnsi({ output: combinedOutput, redactedRanges: denseRanges })).toBe(
+        "capture unavailable",
+      );
     } finally {
       harness.dispose();
     }
