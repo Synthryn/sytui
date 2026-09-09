@@ -339,7 +339,9 @@ function matchesVariableValue(
 
 function matchesArgumentsValue(value: CssArgumentsValue, parsed: CssValue): boolean {
   if (parsed.kind !== value.kind) return false;
-  if (value.kind === "function" && value.name !== parsed.name) return false;
+  if (value.kind === "function") {
+    if (parsed.kind !== "function" || value.name !== parsed.name) return false;
+  }
   return cssValueArrayMatches(value.arguments, parsed.arguments);
 }
 

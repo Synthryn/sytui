@@ -48,9 +48,9 @@ const bunTestOptions = bunAvailable
       skip: "Bun is not installed in this runtime cell",
     });
 const ANSI_CSI = new RegExp(`${String.fromCodePoint(0x1b)}\\[[0-?]*[ -/]*[@-~]`, "gu");
-let localRuntimePackagesReady;
 let packedArtifactsPromise;
 let packedArtifactsRoot;
+const buildLocalRuntimePackagesOnce = createFreshBuildPromise(buildLocalRuntimePackages);
 
 after(async () => {
   const root = packedArtifactsRoot;
@@ -279,6 +279,21 @@ test("generated app builds and imports in a clean temporary directory", async ()
   } finally {
     await rm(root, { force: true, recursive: true });
   }
+});
+
+test("packed setup replaces stale output once regardless of call order", async () => {
+  const state = { builds: 0, dist: "stale" };
+  const build = createFreshBuildPromise(async () => {
+    state.builds += 1;
+    state.dist = "fresh";
+  });
+  const first = build();
+  const second = build();
+
+  assert.equal(first, second);
+  await Promise.all([first, second]);
+  assert.equal(state.dist, "fresh");
+  assert.equal(state.builds, 1);
 });
 
 test(
@@ -568,9 +583,12 @@ async function buildLocalRuntimePackages(context) {
   }
 }
 
-async function buildLocalRuntimePackagesOnce(context) {
-  localRuntimePackagesReady ??= buildLocalRuntimePackages(context);
-  await localRuntimePackagesReady;
+function createFreshBuildPromise(build) {
+  let promise;
+  return (context) => {
+    promise ??= build(context);
+    return promise;
+  };
 }
 
 async function getPackedArtifacts(context) {
