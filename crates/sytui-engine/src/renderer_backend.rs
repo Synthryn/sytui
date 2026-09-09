@@ -131,6 +131,138 @@ impl RendererCapabilityEvidence {
     }
 }
 
+/// Independent static operations understood by the renderer-neutral Kitty
+/// boundary.  A positive backend bit never infers any of these operations.
+#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd, Hash)]
+pub enum RendererCapabilityFeature {
+    /// The backend accepts the RGBA resource format emitted by the engine.
+    RgbaFormat,
+    /// A bounded transfer can carry resource bytes to the route.
+    Transfer,
+    /// A resource identity can be transferred to the route.
+    Resource,
+    /// A resource can be placed on the route.
+    Placement,
+    /// Multiple ordered placements can coexist in one frame.
+    StaticComposition,
+    /// A source crop can be represented.
+    Crop,
+    /// A sub-cell destination offset can be represented.
+    Offset,
+    /// Signed placement z-order can be represented.
+    ZOrder,
+    /// Graphics can coexist with the retained native text layer.
+    TextCoexistence,
+    /// Placement/resource cleanup is supported.
+    Cleanup,
+}
+
+impl RendererCapabilityFeature {
+    /// Every feature in stable declaration order.
+    pub const ALL: [Self; 10] = [
+        Self::RgbaFormat,
+        Self::Transfer,
+        Self::Resource,
+        Self::Placement,
+        Self::StaticComposition,
+        Self::Crop,
+        Self::Offset,
+        Self::ZOrder,
+        Self::TextCoexistence,
+        Self::Cleanup,
+    ];
+
+    /// Return the bounded diagnostic spelling.
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::RgbaFormat => "rgba-format",
+            Self::Transfer => "transfer",
+            Self::Resource => "resource",
+            Self::Placement => "placement",
+            Self::StaticComposition => "static-composition",
+            Self::Crop => "crop",
+            Self::Offset => "offset",
+            Self::ZOrder => "z-order",
+            Self::TextCoexistence => "text-coexistence",
+            Self::Cleanup => "cleanup",
+        }
+    }
+
+    const fn index(self) -> usize {
+        match self {
+            Self::RgbaFormat => 0,
+            Self::Transfer => 1,
+            Self::Resource => 2,
+            Self::Placement => 3,
+            Self::StaticComposition => 4,
+            Self::Crop => 5,
+            Self::Offset => 6,
+            Self::ZOrder => 7,
+            Self::TextCoexistence => 8,
+            Self::Cleanup => 9,
+        }
+    }
+}
+
+/// Generation-scoped renderer capability vector for static graphics.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct RendererCapabilityVector {
+    features: [RendererCapabilityEvidence; RendererCapabilityFeature::ALL.len()],
+}
+
+impl RendererCapabilityVector {
+    /// Construct an all-unknown vector for one session generation.
+    #[must_use]
+    pub const fn unknown(session_generation: u64) -> Self {
+        let unknown = RendererCapabilityEvidence::unknown(session_generation);
+        Self { features: [unknown; RendererCapabilityFeature::ALL.len()] }
+    }
+
+    /// Construct an explicit all-supported static fixture.
+    #[must_use]
+    pub const fn supported(session_generation: u64) -> Self {
+        let supported = RendererCapabilityEvidence::supported(session_generation);
+        Self { features: [supported; RendererCapabilityFeature::ALL.len()] }
+    }
+
+    /// Return evidence for one independent feature.
+    #[must_use]
+    pub const fn evidence(self, feature: RendererCapabilityFeature) -> RendererCapabilityEvidence {
+        self.features[feature.index()]
+    }
+
+    /// Return whether one feature is proven for the owning generation.
+    #[must_use]
+    pub const fn supports(
+        self,
+        feature: RendererCapabilityFeature,
+        session_generation: u64,
+    ) -> bool {
+        self.evidence(feature).enables_for(session_generation)
+    }
+
+    /// Return a copy with one feature's evidence replaced.
+    #[must_use]
+    pub const fn with(
+        mut self,
+        feature: RendererCapabilityFeature,
+        evidence: RendererCapabilityEvidence,
+    ) -> Self {
+        self.features[feature.index()] = evidence;
+        self
+    }
+
+    /// Return whether the complete base static placement path is proven.
+    #[must_use]
+    pub const fn supports_base(self, session_generation: u64) -> bool {
+        self.supports(RendererCapabilityFeature::RgbaFormat, session_generation)
+            && self.supports(RendererCapabilityFeature::Transfer, session_generation)
+            && self.supports(RendererCapabilityFeature::Resource, session_generation)
+            && self.supports(RendererCapabilityFeature::Placement, session_generation)
+    }
+}
+
 /// Renderer capabilities relevant to this engine-side backend boundary.
 ///
 /// Cell output is always available. Kitty and media output require positive,
@@ -141,6 +273,7 @@ impl RendererCapabilityEvidence {
 pub struct RendererCapabilities {
     session_generation: u64,
     kitty: RendererCapabilityEvidence,
+    kitty_profile: RendererCapabilityVector,
     media: RendererCapabilityEvidence,
     geometry: Option<PixelGeometryIdentity>,
 }
@@ -152,6 +285,7 @@ impl RendererCapabilities {
         Self {
             session_generation,
             kitty: RendererCapabilityEvidence::unknown(session_generation),
+            kitty_profile: RendererCapabilityVector::unknown(session_generation),
             media: RendererCapabilityEvidence::unknown(session_generation),
             geometry: None,
         }
@@ -168,6 +302,7 @@ impl RendererCapabilities {
     pub const fn kitty_only(session_generation: u64) -> Self {
         Self::new(session_generation)
             .with_kitty(RendererCapabilityEvidence::supported(session_generation))
+            .with_kitty_profile(RendererCapabilityVector::supported(session_generation))
     }
 
     /// Construct Kitty-only capabilities bound to one projected geometry.
@@ -181,6 +316,13 @@ impl RendererCapabilities {
     #[must_use]
     pub const fn with_kitty(mut self, evidence: RendererCapabilityEvidence) -> Self {
         self.kitty = evidence;
+        self
+    }
+
+    /// Attach the independent static Kitty feature vector.
+    #[must_use]
+    pub const fn with_kitty_profile(mut self, profile: RendererCapabilityVector) -> Self {
+        self.kitty_profile = profile;
         self
     }
 
@@ -214,6 +356,12 @@ impl RendererCapabilities {
     #[must_use]
     pub const fn kitty(&self) -> RendererCapabilityEvidence {
         self.kitty
+    }
+
+    /// Return the independent static Kitty feature vector.
+    #[must_use]
+    pub const fn kitty_profile(&self) -> RendererCapabilityVector {
+        self.kitty_profile
     }
 
     /// Return media evidence.
@@ -1741,6 +1889,15 @@ fn select_backend(
         };
     }
     if capabilities.supports(requested) {
+        if requested == RendererBackendKind::KittyGraphics {
+            if let Some(reason) = kitty_profile_failure(capabilities) {
+                return RendererSelection::Fallback {
+                    requested,
+                    selected: RendererBackendKind::Cell,
+                    reason,
+                };
+            }
+        }
         return RendererSelection::Native(requested);
     }
     let reason = match capabilities.evidence(requested) {
@@ -1753,6 +1910,28 @@ fn select_backend(
         Some(_) | None => RendererFallbackReason::CapabilityUnsupported,
     };
     RendererSelection::Fallback { requested, selected: RendererBackendKind::Cell, reason }
+}
+
+fn kitty_profile_failure(capabilities: &RendererCapabilities) -> Option<RendererFallbackReason> {
+    for feature in [
+        RendererCapabilityFeature::RgbaFormat,
+        RendererCapabilityFeature::Transfer,
+        RendererCapabilityFeature::Resource,
+        RendererCapabilityFeature::Placement,
+    ] {
+        let evidence = capabilities.kitty_profile().evidence(feature);
+        if evidence.enables_for(capabilities.session_generation()) {
+            continue;
+        }
+        return Some(if !evidence.is_current(capabilities.session_generation()) {
+            RendererFallbackReason::StaleCapability
+        } else if evidence.state().is_unknown() {
+            RendererFallbackReason::CapabilityUnknown
+        } else {
+            RendererFallbackReason::CapabilityUnsupported
+        });
+    }
+    None
 }
 
 fn geometry_identity_failure(
@@ -1828,6 +2007,10 @@ fn cell_node_artifact(node: &CellLoweredNode) -> CellNodeArtifact {
     }
 }
 
+#[expect(
+    clippy::too_many_lines,
+    reason = "One pass keeps feature-gated placement and cleanup decisions atomic."
+)]
 fn lower_graphics(
     input: &RendererInput<'_>,
     selected: RendererBackendKind,
@@ -1836,6 +2019,15 @@ fn lower_graphics(
     node_results: &mut [RendererNodeResult],
     fallbacks: &mut Vec<RendererFallback>,
 ) -> Result<(), RendererBackendError> {
+    let profile = if selected == RendererBackendKind::KittyGraphics {
+        input.capabilities.kitty_profile()
+    } else {
+        RendererCapabilityVector::supported(input.capabilities.session_generation())
+    };
+    let session_generation = input.capabilities.session_generation();
+    let visible_placements =
+        input.graphics.placements().iter().filter(|placement| placement.is_visible()).count();
+    let mut admitted_visible = 0_usize;
     for placement in input.graphics.placements() {
         let source_order = placement.source_order();
         let Some(node) = node_results.iter_mut().find(|node| node.source_order == source_order)
@@ -1844,11 +2036,13 @@ fn lower_graphics(
         };
         let admitted = input.graphics.admits_placement_source_order(source_order);
         if !admitted {
-            placement_commands.push(RendererPlacementCommand::Retire {
-                id: placement.id(),
-                resource: placement.resource(),
-                source_order,
-            });
+            if profile.supports(RendererCapabilityFeature::Cleanup, session_generation) {
+                placement_commands.push(RendererPlacementCommand::Retire {
+                    id: placement.id(),
+                    resource: placement.resource(),
+                    source_order,
+                });
+            }
             if !matches!(node.outcome, RendererNodeOutcome::Unsupported { .. }) {
                 node.outcome = RendererNodeOutcome::Fallback {
                     target: RendererBackendKind::Cell,
@@ -1865,10 +2059,43 @@ fn lower_graphics(
             continue;
         }
         if !placement.is_visible() {
-            placement_commands.push(RendererPlacementCommand::Retire {
-                id: placement.id(),
-                resource: placement.resource(),
-                source_order,
+            if profile.supports(RendererCapabilityFeature::Cleanup, session_generation) {
+                placement_commands.push(RendererPlacementCommand::Retire {
+                    id: placement.id(),
+                    resource: placement.resource(),
+                    source_order,
+                });
+            }
+            continue;
+        }
+        let geometry = input.graphics.geometry();
+        let offset_required = geometry.is_none_or(|identity| {
+            let cell = identity.cell_dimensions();
+            let destination = placement.visible_destination().unwrap_or(placement.destination());
+            destination.x.rem_euclid(i32::try_from(cell.width()).unwrap_or(i32::MAX)) != 0
+                || destination.y.rem_euclid(i32::try_from(cell.height()).unwrap_or(i32::MAX)) != 0
+        });
+        let feature_missing = (visible_placements > 1
+            && admitted_visible > 0
+            && !profile.supports(RendererCapabilityFeature::StaticComposition, session_generation))
+            || (placement.crop().is_some()
+                && !profile.supports(RendererCapabilityFeature::Crop, session_generation))
+            || (offset_required
+                && !profile.supports(RendererCapabilityFeature::Offset, session_generation))
+            || (placement.z_index() != 0
+                && !profile.supports(RendererCapabilityFeature::ZOrder, session_generation))
+            || !profile.supports(RendererCapabilityFeature::TextCoexistence, session_generation);
+        if feature_missing {
+            node.outcome = RendererNodeOutcome::Fallback {
+                target: RendererBackendKind::Cell,
+                reason: RendererFallbackReason::PromotionFallback,
+            };
+            fallbacks.push(RendererFallback {
+                source_order: Some(source_order),
+                node_kind: Some(node.kind),
+                from: selected,
+                target: RendererBackendKind::Cell,
+                reason: RendererFallbackReason::PromotionFallback,
             });
             continue;
         }
@@ -1892,6 +2119,7 @@ fn lower_graphics(
         )?;
         placement_commands.push(RendererPlacementCommand::Place { placement: *placement });
         node.outcome = RendererNodeOutcome::Graphics;
+        admitted_visible = admitted_visible.saturating_add(1);
     }
     Ok(())
 }
@@ -2091,6 +2319,136 @@ mod tests {
             plan.node_result(0).map(RendererNodeResult::outcome),
             Some(RendererNodeOutcome::Unsupported { reason: RendererUnsupportedReason::Image })
         ));
+        Ok(())
+    }
+
+    #[test]
+    fn kitty_profile_requires_independent_base_features() -> Result<(), RendererBackendError> {
+        let (reference, _) = image_resource()?;
+        let paint = image_paint(reference)?;
+        let geometry = geometry(7, "kitty", 1, 10)?;
+        let capabilities = RendererCapabilities::for_geometry(&geometry)
+            .with_kitty_profile(RendererCapabilityVector::unknown(7));
+        let graphics = GraphicsFramePlan::for_geometry(&geometry);
+        let input = RendererInput::new(&paint, &graphics, &capabilities);
+        let plan = KittyGraphicsBackend.plan(&input)?;
+
+        assert_eq!(plan.selected_backend(), RendererBackendKind::Cell);
+        assert_eq!(
+            plan.selection().fallback_reason(),
+            Some(RendererFallbackReason::CapabilityUnknown)
+        );
+        assert!(plan.cell().validate().is_ok());
+        Ok(())
+    }
+
+    #[test]
+    fn kitty_profile_base_features_fail_closed_independently() -> Result<(), RendererBackendError> {
+        let geometry = geometry(7, "kitty", 1, 10)?;
+        for feature in [
+            RendererCapabilityFeature::RgbaFormat,
+            RendererCapabilityFeature::Transfer,
+            RendererCapabilityFeature::Resource,
+            RendererCapabilityFeature::Placement,
+        ] {
+            let profile = RendererCapabilityVector::supported(7)
+                .with(feature, RendererCapabilityEvidence::unknown(7));
+            let capabilities =
+                RendererCapabilities::for_geometry(&geometry).with_kitty_profile(profile);
+            let selection = selection_for_geometry(&geometry, &capabilities)?;
+            assert_eq!(selection.selected(), RendererBackendKind::Cell, "{}", feature.as_str());
+            assert_eq!(
+                selection.fallback_reason(),
+                Some(RendererFallbackReason::CapabilityUnknown),
+                "{}",
+                feature.as_str()
+            );
+        }
+
+        let stale = RendererCapabilityVector::supported(7)
+            .with(RendererCapabilityFeature::Transfer, RendererCapabilityEvidence::supported(6));
+        let stale_selection = selection_for_geometry(
+            &geometry,
+            &RendererCapabilities::for_geometry(&geometry).with_kitty_profile(stale),
+        )?;
+        assert_eq!(
+            stale_selection.fallback_reason(),
+            Some(RendererFallbackReason::StaleCapability)
+        );
+
+        let unsupported = RendererCapabilityVector::supported(7)
+            .with(RendererCapabilityFeature::Transfer, RendererCapabilityEvidence::unsupported(7));
+        let unsupported_selection = selection_for_geometry(
+            &geometry,
+            &RendererCapabilities::for_geometry(&geometry).with_kitty_profile(unsupported),
+        )?;
+        assert_eq!(
+            unsupported_selection.fallback_reason(),
+            Some(RendererFallbackReason::CapabilityUnsupported)
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn kitty_profile_does_not_infer_from_an_unknown_route_name() -> Result<(), RendererBackendError>
+    {
+        let (reference, _) = image_resource()?;
+        let paint = image_paint(reference)?;
+        let geometry = geometry(7, "ghostty", 1, 10)?;
+        let graphics = GraphicsFramePlan::for_geometry(&geometry);
+        let capabilities =
+            RendererCapabilities::cell_only(7).with_geometry_identity(geometry.identity());
+        let plan =
+            KittyGraphicsBackend.plan(&RendererInput::new(&paint, &graphics, &capabilities))?;
+
+        assert_eq!(plan.selected_backend(), RendererBackendKind::Cell);
+        assert_eq!(
+            plan.selection().fallback_reason(),
+            Some(RendererFallbackReason::CapabilityUnknown)
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn missing_crop_only_drops_the_crop_dependent_placement() -> Result<(), RendererBackendError> {
+        let (reference, resource) = image_resource()?;
+        let paint = PaintIR::from_nodes(vec![
+            PaintNode::image(reference, PaintRect::new(0, 0, 2, 2)),
+            PaintNode::image(reference, PaintRect::new(4, 0, 2, 2)),
+        ])
+        .map_err(|error| RendererBackendError::invalid(error.to_string()))?;
+        let geometry = geometry(7, "kitty", 1, 10)?;
+        let mut graphics = GraphicsFramePlan::for_geometry(&geometry);
+        graphics.push_resource(resource)?;
+        graphics.push_placement(
+            GraphicsFramePlacement::new(9, reference, PaintRect::new(0, 0, 2, 2))
+                .with_crop(crate::GraphicsFrameCrop::new(0, 0, 1, 1))
+                .with_source_order(0),
+        )?;
+        graphics.push_placement(
+            GraphicsFramePlacement::new(10, reference, PaintRect::new(4, 0, 2, 2))
+                .with_source_order(1),
+        )?;
+        let profile = RendererCapabilityVector::supported(7)
+            .with(RendererCapabilityFeature::Crop, RendererCapabilityEvidence::unknown(7));
+        let capabilities =
+            RendererCapabilities::for_geometry(&geometry).with_kitty_profile(profile);
+        let plan =
+            KittyGraphicsBackend.plan(&RendererInput::new(&paint, &graphics, &capabilities))?;
+
+        assert_eq!(plan.selected_backend(), RendererBackendKind::KittyGraphics);
+        assert_eq!(plan.placement_commands().len(), 1);
+        assert!(matches!(
+            plan.placement_commands()[0],
+            RendererPlacementCommand::Place { placement } if placement.source_order() == 1
+        ));
+        assert_eq!(
+            plan.node_result(0).map(RendererNodeResult::outcome),
+            Some(RendererNodeOutcome::Fallback {
+                target: RendererBackendKind::Cell,
+                reason: RendererFallbackReason::PromotionFallback,
+            })
+        );
         Ok(())
     }
 

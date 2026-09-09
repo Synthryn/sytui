@@ -298,11 +298,11 @@ pub use renderer_backend::{
     MAX_RENDERER_FALLBACKS, MAX_RENDERER_NODE_RESULTS, MAX_RENDERER_PLACEMENT_COMMANDS,
     MAX_RENDERER_RESOURCE_REQUESTS, MediaBackend, RendererBackend, RendererBackendError,
     RendererBackendErrorKind, RendererBackendKind, RendererBackendPlan, RendererByteEncoder,
-    RendererCapabilities, RendererCapabilityEvidence, RendererCapabilityState,
-    RendererEncodedFrame, RendererEncodingError, RendererEncodingErrorKind, RendererFallback,
-    RendererFallbackReason, RendererInput, RendererNodeOutcome, RendererNodeResult,
-    RendererPlacementCommand, RendererResourceClass, RendererResourceRequest, RendererSelection,
-    RendererUnsupportedReason, plan_renderer_backend,
+    RendererCapabilities, RendererCapabilityEvidence, RendererCapabilityFeature,
+    RendererCapabilityState, RendererCapabilityVector, RendererEncodedFrame, RendererEncodingError,
+    RendererEncodingErrorKind, RendererFallback, RendererFallbackReason, RendererInput,
+    RendererNodeOutcome, RendererNodeResult, RendererPlacementCommand, RendererResourceClass,
+    RendererResourceRequest, RendererSelection, RendererUnsupportedReason, plan_renderer_backend,
 };
 pub use responsive_variant::{
     ContainerVariant, MAX_RESPONSIVE_VARIANT_NAME_BYTES, MAX_RESPONSIVE_VARIANTS, ResponsiveRange,
