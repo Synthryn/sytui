@@ -9,7 +9,7 @@ describe("component test renderer", () => {
   it("replays cell width approximations with retained layout evidence", () => {
     const renderer = testRender(
       View({
-        className: "w-px",
+        style: { utilities: "w-px" },
         id: 90n,
         semantics: { name: "Approximate panel", role: "button" },
       }),
@@ -27,7 +27,7 @@ describe("component test renderer", () => {
 
     const rerendered = renderer.rerender(
       View({
-        className: "w-screen",
+        style: { utilities: "w-screen" },
         id: 90n,
         semantics: { name: "Approximate panel", role: "button" },
       }),

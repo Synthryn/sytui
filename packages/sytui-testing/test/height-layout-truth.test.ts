@@ -7,7 +7,7 @@ describe("height sizing truth", () => {
   it("retains cell fallback evidence within the viewport row bounds", () => {
     const renderer = testRender(
       View({
-        className: "h-px",
+        style: { utilities: "h-px" },
         id: 91n,
         semantics: { name: "Approximate row", role: "button" },
       }),
@@ -29,7 +29,7 @@ describe("height sizing truth", () => {
       expect(
         renderer.rerender(
           View({
-            className: "h-screen",
+            style: { utilities: "h-screen" },
             id: 91n,
             semantics: { name: "Approximate row", role: "button" },
           }),
