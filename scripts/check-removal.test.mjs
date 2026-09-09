@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
@@ -22,6 +23,14 @@ function packedFixture(contents = "export {};") {
     files: new Set(["package/dist/index.js"]),
     contents: new Map([["package/dist/index.js", contents]]),
   };
+}
+
+function runGit(root, args) {
+  return execFileSync("git", args, {
+    cwd: root,
+    encoding: "utf8",
+    stdio: ["ignore", "pipe", "pipe"],
+  });
 }
 
 function assertDynamicParity(source, rejected) {
@@ -645,6 +654,26 @@ void test("ignores only repository-root worktree storage", () => {
       () => assertPackedRemoval("fixture", packed.files, packed.contents),
       /removed symbol/u,
     );
+  } finally {
+    rmSync(root, { force: true, recursive: true });
+  }
+});
+
+void test("uses Git ownership to ignore private state without hiding tracked references", () => {
+  const root = mkdtempSync(join(tmpdir(), "sytui-removal-git-inventory-"));
+  const ignoredPath = join(root, ".sytui-plan", "history.md");
+  const trackedPath = join(root, ".sytui-plan", "reference.md");
+  const retiredSymbol = ["cell", "Width"].join("");
+  try {
+    writeFileSync(join(root, ".gitignore"), ".sytui-plan/\n");
+    mkdirSync(join(ignoredPath, ".."), { recursive: true });
+    writeFileSync(ignoredPath, `historical ${retiredSymbol} reference\n`);
+    runGit(root, ["init", "--quiet"]);
+    assert.doesNotThrow(() => assertRepositoryRemoval(root));
+
+    writeFileSync(trackedPath, `tracked ${retiredSymbol} reference\n`);
+    runGit(root, ["add", "-f", ".sytui-plan/reference.md"]);
+    assert.throws(() => assertRepositoryRemoval(root), /removed symbol/u);
   } finally {
     rmSync(root, { force: true, recursive: true });
   }

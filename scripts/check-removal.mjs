@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 
-import { existsSync, readFileSync, readdirSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { existsSync, lstatSync, readFileSync, readdirSync, realpathSync } from "node:fs";
 import { basename, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
@@ -328,7 +329,52 @@ function uniqueStrings(values) {
   return [...new Set(values.filter((value) => typeof value === "string" && value.length > 0))];
 }
 
-function sourceFiles(root) {
+function gitOutput(root, args) {
+  try {
+    return execFileSync("git", ["-C", root, ...args], {
+      encoding: "utf8",
+      maxBuffer: 16 * 1024 * 1024,
+      stdio: ["ignore", "pipe", "pipe"],
+    });
+  } catch (cause) {
+    const stderr = cause?.stderr?.toString() ?? "";
+    if (cause?.code === "ENOENT" || /not a git repository/iu.test(stderr)) return null;
+    throw new Error(`cannot inspect removal inventory Git state: ${stderr.trim()}`, { cause });
+  }
+}
+
+function gitSourceFiles(root) {
+  const repositoryRoot = gitOutput(root, ["rev-parse", "--show-toplevel"]);
+  if (repositoryRoot === null) return null;
+  const normalizedRoot = realpathSync(root);
+  if (realpathSync(repositoryRoot.trim()) !== normalizedRoot) return null;
+  const output = gitOutput(root, [
+    "ls-files",
+    "-z",
+    "--cached",
+    "--others",
+    "--exclude-standard",
+    "--",
+  ]);
+  if (output === null) return null;
+  return output
+    .split("\0")
+    .filter((path) => path.length > 0)
+    .map((path) => join(root, path));
+}
+
+function isSourceFilePath(root, path) {
+  const relativeValue = relativePath(root, path);
+  const segments = relativeValue.split("/");
+  return (
+    TEXT_FILE.test(basename(path)) &&
+    !PRIVATE_PROCESS_FILES.has(basename(path)) &&
+    !segments.some((segment) => GENERATED_OR_EXTERNAL_DIRECTORIES.has(segment)) &&
+    !(segments[0] === ".worktrees")
+  );
+}
+
+function recursiveSourceFiles(root) {
   const files = [];
   const visit = (directory) => {
     let entries;
@@ -343,21 +389,38 @@ function sourceFiles(root) {
       if (entry.isSymbolicLink()) {
         throw new Error(`cannot inspect removal inventory symlink: ${relativePath(root, path)}`);
       }
-      if (
-        GENERATED_OR_EXTERNAL_DIRECTORIES.has(entry.name) ||
-        (directory === root && entry.name === ".worktrees" && entry.isDirectory())
-      ) {
-        continue;
-      }
+      if (GENERATED_OR_EXTERNAL_DIRECTORIES.has(entry.name)) continue;
+      if (directory === root && entry.name === ".worktrees" && entry.isDirectory()) continue;
       if (entry.isDirectory()) {
         visit(path);
-      } else if (TEXT_FILE.test(entry.name) && !PRIVATE_PROCESS_FILES.has(entry.name)) {
+      } else if (isSourceFilePath(root, path)) {
         files.push(path);
       }
     }
   };
   visit(root);
   return files;
+}
+
+function sourceFiles(root) {
+  const files = gitSourceFiles(root);
+  if (files !== null) {
+    for (const path of files) {
+      let metadata;
+      try {
+        metadata = lstatSync(path);
+      } catch (cause) {
+        throw new Error(`cannot inspect removal inventory path: ${relativePath(root, path)}`, {
+          cause,
+        });
+      }
+      if (metadata.isSymbolicLink()) {
+        throw new Error(`cannot inspect removal inventory symlink: ${relativePath(root, path)}`);
+      }
+    }
+    return files.filter((path) => isSourceFilePath(root, path));
+  }
+  return recursiveSourceFiles(root);
 }
 
 function readText(path) {
