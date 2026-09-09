@@ -29,7 +29,7 @@ function errorsFor(value) {
   return validateMapping(value, inventory, catalog, inventoryDigest);
 }
 
-test("accepts the complete token, namespace, variant, and StyleIR mapping", () => {
+void test("accepts the complete token, namespace, variant, and StyleIR mapping", () => {
   assert.deepEqual(errorsFor(manifest), []);
   assert.deepEqual(
     Object.keys(manifest.classifications).toSorted(),
@@ -41,7 +41,7 @@ test("accepts the complete token, namespace, variant, and StyleIR mapping", () =
   assert.equal(manifest.legacyAliases.length, inventory.legacyAliases.length);
 });
 
-test("keeps discarded border geometry utilities on the canonical diagnostic route", () => {
+void test("keeps discarded border geometry utilities on the canonical diagnostic route", () => {
   const geometry = manifest.entries.filter((entry) =>
     ["Borders", "Divide", "Ring"].includes(entry.category),
   );
@@ -56,7 +56,7 @@ test("keeps discarded border geometry utilities on the canonical diagnostic rout
   );
 });
 
-test("binds the mapping to the exact inventory digest and sha256 algorithm", () => {
+void test("binds the mapping to the exact inventory digest and sha256 algorithm", () => {
   assert.equal(manifest.hashAlgorithm, "sha256");
   assert.equal(manifest.inventory.hashAlgorithm, "sha256");
   assert.equal(manifest.inventory.digest, inventoryDigest);
@@ -72,11 +72,11 @@ test("binds the mapping to the exact inventory digest and sha256 algorithm", () 
   assert.ok(errorsFor(mutated).some((error) => /hashAlgorithm must be exactly/u.test(error)));
 });
 
-test("reconciles the committed mapping from the current inventory without drift", () => {
+void test("reconciles the committed mapping from the current inventory without drift", () => {
   assert.deepEqual(reconcileMapping(manifest, inventory, catalog, inventoryDigest), manifest);
 });
 
-test("rejects a missing canonical token mapping", () => {
+void test("rejects a missing canonical token mapping", () => {
   const mutated = clone(manifest);
   mutated.entries.pop();
   assert.ok(
@@ -84,7 +84,7 @@ test("rejects a missing canonical token mapping", () => {
   );
 });
 
-test("rejects a missing namespace or variant mapping", () => {
+void test("rejects a missing namespace or variant mapping", () => {
   const namespaceMutated = clone(manifest);
   namespaceMutated.utilityNamespaces.pop();
   assert.ok(errorsFor(namespaceMutated).some((error) => /unique canonical namespace/u.test(error)));
@@ -94,7 +94,7 @@ test("rejects a missing namespace or variant mapping", () => {
   assert.ok(errorsFor(variantMutated).some((error) => /every canonical variant/u.test(error)));
 });
 
-test("rejects source metadata drift in a canonical namespace or variant", () => {
+void test("rejects source metadata drift in a canonical namespace or variant", () => {
   const namespaceMutated = clone(manifest);
   namespaceMutated.utilityNamespaces[0].kind = "mutated";
   assert.ok(
@@ -108,7 +108,7 @@ test("rejects source metadata drift in a canonical namespace or variant", () => 
   assert.ok(errorsFor(variantMutated).some((error) => /variants\[0\] does not match/u.test(error)));
 });
 
-test("classifies variants from bounded StyleIR contracts", () => {
+void test("classifies variants from bounded StyleIR contracts", () => {
   for (const [name, property, dependency, capability] of [
     ["hover", "hover", "state", "mouse"],
     ["focus", "focus", "state", "none"],
@@ -175,7 +175,7 @@ test("classifies variants from bounded StyleIR contracts", () => {
   );
 });
 
-test("keeps every canonical unsupported variant on the stable property diagnostic", () => {
+void test("keeps every canonical unsupported variant on the stable property diagnostic", () => {
   const unsupported = manifest.variants.filter((entry) => entry.supported === false);
   assert.ok(unsupported.length > 0);
   assert.ok(
@@ -194,7 +194,7 @@ test("keeps every canonical unsupported variant on the stable property diagnosti
   );
 });
 
-test("rejects variant catalog metadata or support claims that drift", () => {
+void test("rejects variant catalog metadata or support claims that drift", () => {
   const capabilityMutated = clone(manifest);
   capabilityMutated.variants.find((entry) => entry.name === "hover").requiredCapability = "none";
   assert.ok(
@@ -222,7 +222,7 @@ test("rejects variant catalog metadata or support claims that drift", () => {
   );
 });
 
-test("matches effective StyleIR outcomes instead of accepted-but-unlowered properties", () => {
+void test("matches effective StyleIR outcomes instead of accepted-but-unlowered properties", () => {
   for (const property of ["min-width", "display", "font-style", "outline-width"]) {
     const entry = manifest.styleProperties.find((candidate) => candidate.property === property);
     assert.ok(entry, property);
@@ -243,7 +243,7 @@ test("matches effective StyleIR outcomes instead of accepted-but-unlowered prope
   });
 });
 
-test("keeps concrete width tokens aligned with their runtime sizing routes", () => {
+void test("keeps concrete width tokens aligned with their runtime sizing routes", () => {
   const find = (label) => manifest.entries.find((entry) => entry.label === label);
 
   for (const label of [".w-px", ".w-screen"]) {
@@ -283,7 +283,7 @@ test("keeps concrete width tokens aligned with their runtime sizing routes", () 
   }
 });
 
-test("keeps concrete height tokens aligned with their runtime sizing routes", () => {
+void test("keeps concrete height tokens aligned with their runtime sizing routes", () => {
   const find = (label) => manifest.entries.find((entry) => entry.label === label);
 
   for (const label of [".h-px", ".h-screen"]) {
@@ -323,7 +323,7 @@ test("keeps concrete height tokens aligned with their runtime sizing routes", ()
   }
 });
 
-test("maps canonical gap-zero entries to the retained gap route", () => {
+void test("maps canonical gap-zero entries to the retained gap route", () => {
   const find = (label) => manifest.entries.find((entry) => entry.label === label);
 
   for (const label of [".gap-0 / .gap-*", ".gap-0"]) {
@@ -353,7 +353,7 @@ test("maps canonical gap-zero entries to the retained gap route", () => {
   }
 });
 
-test("maps non-identity opacity tokens to retained rich paint plus explicit fallback", () => {
+void test("maps non-identity opacity tokens to retained rich paint plus explicit fallback", () => {
   for (const label of [".opacity-0", ".opacity-10", ".opacity-25", ".opacity-50", ".opacity-75"]) {
     const entry = manifest.entries.find((candidate) => candidate.label === label);
     assert.ok(entry, label);
@@ -367,7 +367,7 @@ test("maps non-identity opacity tokens to retained rich paint plus explicit fall
   }
 });
 
-test("maps opacity-100 to an exact no-op route", () => {
+void test("maps opacity-100 to an exact no-op route", () => {
   const entry = manifest.entries.find((candidate) => candidate.label === ".opacity-100");
   assert.ok(entry);
   assert.equal(entry.property, "opacity");
@@ -379,7 +379,7 @@ test("maps opacity-100 to an exact no-op route", () => {
   });
 });
 
-test("maps retained terminal aliases without stealing text colors", () => {
+void test("maps retained terminal aliases without stealing text colors", () => {
   const findEntry = (label) => manifest.entries.find((entry) => entry.label === label);
   const findNamespace = (namespace) =>
     manifest.utilityNamespaces.find((entry) => entry.namespace === namespace);
@@ -416,7 +416,7 @@ test("maps retained terminal aliases without stealing text colors", () => {
   assert.equal(textColor.classification, "exact-cell");
 });
 
-test("binds concrete border, background, and axis-padding entries to their utility routes", () => {
+void test("binds concrete border, background, and axis-padding entries to their utility routes", () => {
   const find = (label) => manifest.entries.find((entry) => entry.label === label);
   for (const [label, property, classification] of [
     [".border-blue-50", "border-color", "exact-cell"],
@@ -435,7 +435,7 @@ test("binds concrete border, background, and axis-padding entries to their utili
   }
 });
 
-test("keeps utility namespaces rejected by the public route diagnostic", () => {
+void test("keeps utility namespaces rejected by the public route diagnostic", () => {
   for (const namespace of ["pe", "ps", "z"]) {
     const entry = manifest.utilityNamespaces.find((candidate) => candidate.namespace === namespace);
     assert.ok(entry, namespace);
@@ -446,7 +446,7 @@ test("keeps utility namespaces rejected by the public route diagnostic", () => {
   }
 });
 
-test("keeps unsupported concrete color and opacity aliases diagnostic", () => {
+void test("keeps unsupported concrete color and opacity aliases diagnostic", () => {
   const find = (label) => manifest.entries.find((entry) => entry.label === label);
   for (const [label, property] of [
     [".bg-transparent", "background-color"],
@@ -473,7 +473,7 @@ test("keeps unsupported concrete color and opacity aliases diagnostic", () => {
   }
 });
 
-test("rejects unsupported StyleIR entries claiming rich or cell routes", () => {
+void test("rejects unsupported StyleIR entries claiming rich or cell routes", () => {
   for (const property of ["background-gradient", "box-shadow", "transform"]) {
     const entry = manifest.styleProperties.find((candidate) => candidate.property === property);
     assert.ok(entry, property);
@@ -506,13 +506,13 @@ test("rejects unsupported StyleIR entries claiming rich or cell routes", () => {
   );
 });
 
-test("rejects a stale canonical mapping digest", () => {
+void test("rejects a stale canonical mapping digest", () => {
   const mutated = clone(manifest);
   mutated.styleProperties[0].diagnostic.reason = "changed";
   assert.ok(errorsFor(mutated).some((error) => /mappingDigest is stale/u.test(error)));
 });
 
-test("rejects duplicated canonical labels and silent diagnostics", () => {
+void test("rejects duplicated canonical labels and silent diagnostics", () => {
   const mutated = clone(manifest);
   mutated.entries[1].label = mutated.entries[0].label;
   assert.ok(errorsFor(mutated).some((error) => /label is duplicated/u.test(error)));
