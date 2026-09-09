@@ -12,7 +12,6 @@
     "packages/sytui/release-metadata.json",
     "spec/sytui/styleir-layout-catalog.json",
     "spec/tailwind-compat-0.5.json",
-    "spec/tailwind-compat-0.6.json",
     "spec/tailwind-compat-tailwind-build.html",
     "spec/tailwind-compat-tailwind-docs.html",
     "spec/tailwind-compat-tailwind-responsive.html",
@@ -29,7 +28,6 @@
     "spec/tailwind-property-order-0.1.json",
     "spec/tailwind-property-order-revision-ledger.json",
     "spec/tailwind-property-order.json",
-    "spec/tailwind-terminal-mapping-0.6.json",
     "spec/tailwind-terminal-mapping-0.5.json",
     "spec/tailwind-terminal-mapping-0.6.json",
     "spec/tailwind-terminal-mapping.json"
