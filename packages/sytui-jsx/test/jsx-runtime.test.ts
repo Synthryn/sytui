@@ -74,6 +74,11 @@ function requireRenderContext(context: RenderContext | undefined): RenderContext
   return context;
 }
 
+function requireElement(element: UIElement | undefined): UIElement {
+  if (element === undefined) throw new Error("viewport source was not initialized");
+  return element;
+}
+
 function requireInputNode(nodes: readonly SceneNode[]): SceneNode {
   const input = nodes.find((node) => node.props.kind === "input");
   if (input === undefined) throw new Error("input node missing");
@@ -281,6 +286,22 @@ describe("SyTUI native JSX runtime", () => {
       viewport: { columns: 20, rows: 4 },
     });
     expect(projected.ok).toBe(false);
+  });
+
+  it("rejects a viewport factory that recreates its own source", () => {
+    const sourceRef: { current: UIElement | undefined } = { current: undefined };
+    const source = createViewportElement(() =>
+      View({ children: requireElement(sourceRef.current) }),
+    );
+    sourceRef.current = source;
+
+    const result = lowerSemanticTreeWithMetadata(source, {
+      baseRevision: null,
+      revision: 1n,
+      sessionGeneration: 1n,
+      viewport: { columns: 20, rows: 4 },
+    });
+    expect(result.ok).toBe(false);
   });
 
   it("retains viewport factories when a component result receives a key", () => {

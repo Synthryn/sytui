@@ -113,6 +113,7 @@ interface ProjectionState {
   readonly drafts: NodeDraft[];
   readonly draftsByHostIdentity: Map<string, NodeDraft>;
   readonly identity: SceneIdentityLedger;
+  readonly activeSourceElements: Set<UIElement>;
   readonly activeElements: Set<UIElement>;
   readonly usedActionIds: Set<string>;
   readonly inputSelections: Map<string, InputSelection>;
@@ -177,6 +178,7 @@ export function lowerSemanticTreeWithMetadata(
       drafts: [],
       draftsByHostIdentity: new Map<string, NodeDraft>(),
       identity: createSceneIdentityLedger(),
+      activeSourceElements: new Set<UIElement>(),
       activeElements: new Set<UIElement>(),
       usedActionIds: new Set<string>(),
       inputSelections: new Map(),
@@ -273,6 +275,32 @@ function validateDimension(value: number, label: string): void {
 }
 
 function walkElement(
+  sourceElement: UIElement,
+  path: string,
+  state: ProjectionState,
+  parentScope = "root",
+  parentHostIdentity: string | null = null,
+  childIndex = 0,
+): string {
+  if (state.activeSourceElements.has(sourceElement)) {
+    throw new SemanticInputError("semantic element tree contains a cycle");
+  }
+  state.activeSourceElements.add(sourceElement);
+  try {
+    return walkResolvedViewportElement(
+      sourceElement,
+      path,
+      state,
+      parentScope,
+      parentHostIdentity,
+      childIndex,
+    );
+  } finally {
+    state.activeSourceElements.delete(sourceElement);
+  }
+}
+
+function walkResolvedViewportElement(
   sourceElement: UIElement,
   path: string,
   state: ProjectionState,
