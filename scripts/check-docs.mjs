@@ -157,7 +157,7 @@ export function runDocsChecks({
     process.stderr.write(`docs: unable to run ${zensical}: ${version.error.message}\n`);
     return 1;
   }
-  const actualVersion = String(version.stdout ?? "").trim();
+  const actualVersion = (version.stdout ?? "").trim();
   if (version.status !== 0 || actualVersion !== ZENSICAL_VERSION) {
     process.stderr.write(
       `docs: expected Zensical ${ZENSICAL_VERSION}, found ${actualVersion || "unavailable"}\n`,
