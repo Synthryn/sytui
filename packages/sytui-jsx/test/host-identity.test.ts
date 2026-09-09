@@ -299,7 +299,7 @@ describe("host identity reconciliation", () => {
         cleanupCount += 1;
       });
     };
-    const renderRoot = (): UIElement => rootWith([jsx(Component, {}, "action")]);
+    const renderRoot = (): UIElement => rootWith([jsx(Component, undefined, "action")]);
     const reconciler = new HostIdentityReconciler({
       lifecycle: {
         onMount: (event) => lifecycle.push(`mount:${event.identity}`),
