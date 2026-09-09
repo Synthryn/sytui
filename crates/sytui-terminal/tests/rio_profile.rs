@@ -492,7 +492,7 @@ fn admitted_graphics() -> (TerminalTextGeometryCapabilities, KittyGraphicsCapabi
     let geometry = full_geometry(7);
     let generation = ProbeGeneration::new(7, RIO_ROUTE)
         .unwrap_or_else(|_| unreachable!("pinned route generation"));
-    let graphics = KittyGraphicsCapabilities::supported(
+    let graphics = KittyGraphicsCapabilities::static_supported(
         generation,
         TransferRouteEvidence::new(TransferRoute::Local, observed(7)),
     );

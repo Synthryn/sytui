@@ -12,12 +12,12 @@ use std::{
 
 use crate::{
     CapabilityConfidence, CapabilityEvidence, CapabilityEvidenceRecord, CapabilityEvidenceSource,
-    CompositionCapabilities, GraphicsCapabilityProfile, GraphicsEncoding, InputEvent,
-    InputReplyKind, KittyReplyPolicy, ProbeCoordinationError, ProbeEvent, ProbeEventSink,
-    ProbeGeneration, ProbeMatcher, ProbeRequest, ProbeSpec, ProbeStart, ProbeToken,
-    TerminalInputEvent, TerminalRouteCapabilities, TransferCapabilities,
-    TransferCapabilityObservation, TransferLimits, TransferMedia, TransferReplyExpectation,
-    TransferRouteEvidence,
+    CapabilityState, CompositionCapabilities, GraphicsCapabilityProfile, GraphicsEncoding,
+    InputEvent, InputReplyKind, KittyReplyPolicy, KittyStaticFeature, KittyStaticProfile,
+    ProbeCoordinationError, ProbeEvent, ProbeEventSink, ProbeGeneration, ProbeMatcher,
+    ProbeRequest, ProbeSpec, ProbeStart, ProbeToken, TerminalInputEvent, TerminalRouteCapabilities,
+    TransferCapabilities, TransferCapabilityObservation, TransferLimits, TransferMedia,
+    TransferReplyExpectation, TransferRouteEvidence,
 };
 
 /// The image id used by the fixed Kitty probe fixture.
@@ -354,6 +354,8 @@ pub struct KittyProbeCapabilities {
     pub composition: CompositionCapabilities,
     /// Route-scoped image evidence, when the supplied route is usable.
     pub route: TerminalRouteCapabilities,
+    /// Independent static-operation evidence for the frame bridge.
+    pub static_profile: KittyStaticProfile,
     /// Full generation that produced this projection.
     pub generation: ProbeGeneration,
 }
@@ -377,6 +379,7 @@ impl KittyProbeCapabilities {
             transfer: TransferCapabilities::from_observations(route, &[]),
             composition: CompositionCapabilities::unknown(session_generation),
             route: TerminalRouteCapabilities::unavailable_for(session_generation),
+            static_profile: KittyStaticProfile::unknown(generation.clone()),
             generation,
         }
     }
@@ -395,6 +398,57 @@ impl KittyProbeCapabilities {
         encoding: GraphicsEncoding,
     ) -> Self {
         Self::from_state(generation, route, CapabilityEvidence::Supported, encoding)
+    }
+
+    /// Build an explicit static-profile fixture for one route.
+    ///
+    /// This constructor is intended for a caller that already owns positive
+    /// operation-level evidence, such as the pinned physical Kitty capture.
+    /// A generic KGP query continues to use [`Self::supported`] and does not
+    /// gain these optional claims.
+    #[must_use]
+    pub fn static_supported(generation: ProbeGeneration, route: TransferRouteEvidence) -> Self {
+        let mut capabilities = Self::supported(generation.clone(), route);
+        let session_generation = generation.session();
+        let record = CapabilityEvidenceRecord::new(
+            CapabilityState::Supported,
+            CapabilityEvidenceSource::LiveBehavior,
+            CapabilityConfidence::Confirmed,
+            session_generation,
+            1,
+        );
+        let _ = capabilities.encoding.merge_encoding(GraphicsEncoding::RawRgba, record);
+        let observations = [
+            TransferCapabilityObservation::new(
+                TransferMedia::Direct,
+                record,
+                TransferReplyExpectation::None,
+                TransferLimits::default_for(TransferMedia::Direct),
+            ),
+            TransferCapabilityObservation::new(
+                TransferMedia::Chunked,
+                record,
+                TransferReplyExpectation::Ack,
+                TransferLimits::default_for(TransferMedia::Chunked),
+            ),
+        ];
+        capabilities.transfer = TransferCapabilities::from_observations(
+            TransferRouteEvidence::new(
+                capabilities.transfer.route,
+                capabilities.transfer.route_evidence,
+            ),
+            &observations,
+        );
+        capabilities.static_profile = KittyStaticProfile::supported(generation);
+        capabilities
+    }
+
+    /// Replace the independent static-operation profile without changing the
+    /// query, transfer, or route evidence.
+    #[must_use]
+    pub fn with_static_profile(mut self, profile: KittyStaticProfile) -> Self {
+        self.static_profile = profile;
+        self
     }
 
     /// Build a negative projection for an explicit KGP error response.
@@ -441,6 +495,12 @@ impl KittyProbeCapabilities {
     #[must_use]
     pub const fn supports_direct_transfer(&self) -> bool {
         self.transfer.supports(TransferMedia::Direct)
+    }
+
+    /// Return whether one independent static operation is currently proven.
+    #[must_use]
+    pub fn supports_static_feature(&self, feature: KittyStaticFeature) -> bool {
+        self.static_profile.supports(feature, &self.generation)
     }
 
     fn from_state(
@@ -491,7 +551,14 @@ impl KittyProbeCapabilities {
         // Keep generic route graphics evidence untouched: this query proves
         // Kitty only, not Sixel or another graphics protocol.
         let route_capabilities = TerminalRouteCapabilities::unavailable_for(session_generation);
-        Self { encoding, transfer, composition, route: route_capabilities, generation }
+        Self {
+            encoding,
+            transfer,
+            composition,
+            route: route_capabilities,
+            static_profile: KittyStaticProfile::unknown(generation.clone()),
+            generation,
+        }
     }
 }
 

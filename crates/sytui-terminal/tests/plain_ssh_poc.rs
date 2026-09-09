@@ -277,7 +277,7 @@ fn ssh_graphics_capabilities(
 ) -> Result<KittyGraphicsCapabilities, Box<dyn Error>> {
     let generation = ProbeGeneration::new(session_generation, ROUTE_GENERATION)?;
     let route = TransferRouteEvidence::new(TransferRoute::Ssh, evidence(session_generation, 1));
-    let mut capabilities = KittyGraphicsCapabilities::supported(generation, route);
+    let mut capabilities = KittyGraphicsCapabilities::static_supported(generation, route);
     capabilities.transfer = ssh_transfer_capabilities(session_generation);
     capabilities.composition = CompositionCapabilities::supported(session_generation);
     Ok(capabilities)

@@ -37,6 +37,7 @@ mod kitty_framing;
 mod kitty_geometry;
 mod kitty_payload;
 mod kitty_probe;
+mod kitty_profile;
 mod kitty_recovery;
 mod kitty_stacking;
 mod lifecycle;
@@ -253,6 +254,7 @@ pub use kitty_probe::{
     kitty_probe_query_for_encoding, kitty_probe_query_with_reply_policy, parse_device_attributes,
     parse_kitty_graphics_reply, parse_kitty_reply, parse_kitty_reply_payload,
 };
+pub use kitty_profile::{KittyStaticFeature, KittyStaticProfile};
 pub use kitty_recovery::{
     DEFAULT_KITTY_RECOVERY_ACTIONS, DEFAULT_KITTY_RECOVERY_RESETS, KittyRecovery,
     KittyRecoveryCloseOutcome, KittyRecoveryCoordinator, KittyRecoveryError,

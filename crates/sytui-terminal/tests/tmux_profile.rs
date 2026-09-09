@@ -190,7 +190,7 @@ fn admitted_graphics(generation: &ProbeGeneration) -> KittyGraphicsCapabilities 
         generation.session(),
         1,
     );
-    KittyGraphicsCapabilities::supported(
+    KittyGraphicsCapabilities::static_supported(
         generation.clone(),
         TransferRouteEvidence::new(TransferRoute::Local, evidence),
     )

@@ -6,12 +6,12 @@ use sytui_terminal::{
     InputCapabilities, InputEvent, InputParser, KittyFormat, KittyFrameBridge, KittyFrameGeometry,
     KittyFramePlacement, KittyFramePlan, KittyFrameResource, KittyGraphicsCapabilities,
     KittyGraphicsProbe, KittyProbeIdAllocator, KittyProbeReply, KittyQueryId, KittyStackingBounds,
-    KittyStackingEntry, KittyStackingKind, KittyTransferFramer, KittyTransferPayload,
-    ProbeGeneration, TerminalColorDepth, TerminalRouteCapabilities, TerminalSize,
-    TerminalTextGeometryCapabilities, TierEvidence, TierFailureCode, TierPolicy,
-    TransferCapabilityObservation, TransferLimits, TransferMedia, TransferReplyExpectation,
-    TransferRoute, TransferRouteEvidence, WindowPixels, lower_kitty_stacking, parse_kitty_reply,
-    parse_kitty_reply_payload,
+    KittyStackingEntry, KittyStackingKind, KittyStaticFeature, KittyStaticProfile,
+    KittyTransferFramer, KittyTransferPayload, ProbeGeneration, TerminalColorDepth,
+    TerminalRouteCapabilities, TerminalSize, TerminalTextGeometryCapabilities, TierEvidence,
+    TierFailureCode, TierPolicy, TransferCapabilityObservation, TransferLimits, TransferMedia,
+    TransferReplyExpectation, TransferRoute, TransferRouteEvidence, WindowPixels,
+    lower_kitty_stacking, parse_kitty_reply, parse_kitty_reply_payload,
 };
 
 const KITTY_VERSION: &str = "0.48.1";
@@ -685,7 +685,7 @@ fn graphics_capabilities(
     let generation = ProbeGeneration::new(generation, KITTY_ROUTE)
         .unwrap_or_else(|_| unreachable!("the pinned Kitty route is bounded"));
     let evidence = observed(generation.session());
-    let mut graphics = KittyGraphicsCapabilities::supported(
+    let mut graphics = KittyGraphicsCapabilities::static_supported(
         generation,
         TransferRouteEvidence::new(TransferRoute::Local, evidence),
     );
@@ -926,6 +926,90 @@ fn kitty_fixture_pins_build_platform_and_records_physical_capture() {
     assert_eq!(KittyFeature::ALL.len(), KITTY_FEATURE_COUNT);
     for feature in KittyFeature::ALL {
         assert_eq!(fixture.state(feature), FixtureState::Supported);
+    }
+}
+
+#[test]
+fn static_kitty_profile_is_independent_and_generation_scoped() {
+    let generation = ProbeGeneration::new(KITTY_SESSION, KITTY_ROUTE).expect("generation");
+    let profile = KittyStaticProfile::supported(generation.clone());
+    for feature in KittyStaticFeature::ALL {
+        assert!(profile.supports(feature, &generation), "{}", feature.as_str());
+        let unknown = profile
+            .clone()
+            .with_evidence(feature, CapabilityEvidenceRecord::unknown(KITTY_SESSION));
+        assert!(!unknown.supports(feature, &generation), "{}", feature.as_str());
+        let rejected = profile.clone().with_evidence(
+            feature,
+            CapabilityEvidenceRecord::new(
+                CapabilityEvidence::Unsupported,
+                CapabilityEvidenceSource::LiveBehavior,
+                CapabilityConfidence::Observed,
+                KITTY_SESSION,
+                2,
+            ),
+        );
+        assert!(!rejected.supports(feature, &generation), "{}", feature.as_str());
+    }
+
+    let stale = KittyStaticProfile::supported(
+        ProbeGeneration::new(KITTY_SESSION + 1, KITTY_ROUTE).expect("stale generation"),
+    );
+    assert!(!stale.supports(KittyStaticFeature::Placement, &generation));
+    let foreign_route = KittyStaticProfile::supported(
+        ProbeGeneration::new(KITTY_SESSION, "other-route").expect("foreign route"),
+    );
+    assert!(!foreign_route.supports(KittyStaticFeature::Placement, &generation));
+}
+
+#[test]
+fn static_kitty_lowering_falls_back_when_any_required_feature_is_missing() {
+    let geometry = geometry_capabilities(7, TerminalSize::new(10, 5), WindowPixels::new(80, 80));
+    let plan = frame_plan(1, 10, 5, 80, 80, ClipRect::new(3, 2, 13, 9));
+    let complete = graphics_capabilities(7, true, true);
+
+    for feature in KittyStaticFeature::ALL {
+        let capabilities = complete.clone().with_static_profile(
+            complete
+                .static_profile
+                .clone()
+                .with_evidence(feature, CapabilityEvidenceRecord::unknown(7)),
+        );
+        let (bridge, frame) = KittyFrameBridge::new()
+            .prepare(b"cells", &plan, Some(&geometry), Some(&capabilities))
+            .expect("missing static evidence must be a safe cell fallback");
+        assert_eq!(frame.as_bytes(), b"cells", "{}", feature.as_str());
+        assert!(!frame.has_graphics(), "{}", feature.as_str());
+        assert!(!bridge.has_state(), "{}", feature.as_str());
+    }
+
+    let generation = ProbeGeneration::new(7, KITTY_ROUTE).expect("generation");
+    let generic_query = KittyGraphicsCapabilities::supported(
+        generation,
+        TransferRouteEvidence::new(TransferRoute::Local, observed(7)),
+    );
+    let (bridge, frame) = KittyFrameBridge::new()
+        .prepare(b"cells", &plan, Some(&geometry), Some(&generic_query))
+        .expect("generic KGP evidence must remain fail-closed");
+    assert_eq!(frame.as_bytes(), b"cells");
+    assert!(!frame.has_graphics());
+    assert!(!bridge.has_state());
+
+    for profile in [
+        KittyStaticProfile::supported(
+            ProbeGeneration::new(8, KITTY_ROUTE).expect("stale profile generation"),
+        ),
+        KittyStaticProfile::supported(
+            ProbeGeneration::new(7, "foreign-route").expect("foreign profile route"),
+        ),
+    ] {
+        let capabilities = complete.clone().with_static_profile(profile);
+        let (bridge, frame) = KittyFrameBridge::new()
+            .prepare(b"cells", &plan, Some(&geometry), Some(&capabilities))
+            .expect("stale profile must be a safe cell fallback");
+        assert_eq!(frame.as_bytes(), b"cells");
+        assert!(!frame.has_graphics());
+        assert!(!bridge.has_state());
     }
 }
 
@@ -1335,4 +1419,48 @@ fn kitty_tier_predicate_removal_downgrades_without_guessing() {
         decision.reason.map(sytui_terminal::DowngradeReason::code),
         Some(TierFailureCode::GraphicsStaticMedia)
     );
+}
+
+#[test]
+fn static_profile_keeps_generic_kgp_and_optional_operations_independent() {
+    let generation = ProbeGeneration::new(7, KITTY_ROUTE).expect("generation");
+    let route = TransferRouteEvidence::new(TransferRoute::Local, observed(7));
+    let generic = KittyGraphicsCapabilities::supported(generation.clone(), route);
+    assert!(generic.supports_media());
+    assert!(
+        KittyStaticFeature::ALL
+            .into_iter()
+            .all(|feature| !generic.supports_static_feature(feature))
+    );
+
+    let static_graphics = KittyGraphicsCapabilities::static_supported(generation.clone(), route);
+    assert!(
+        KittyStaticFeature::ALL
+            .into_iter()
+            .all(|feature| static_graphics.supports_static_feature(feature))
+    );
+
+    let missing_crop = KittyStaticProfile::supported(generation.clone())
+        .with_evidence(KittyStaticFeature::Crop, CapabilityEvidenceRecord::unknown(7));
+    let partial = static_graphics.with_static_profile(missing_crop);
+    assert!(!partial.supports_static_feature(KittyStaticFeature::Crop));
+    assert!(partial.supports_static_feature(KittyStaticFeature::Placement));
+    assert_eq!(partial.generation, generation);
+}
+
+#[test]
+fn missing_crop_proof_keeps_the_complete_cell_fallback() {
+    let plan = frame_plan(1, 10, 5, 80, 80, ClipRect::new(3, 2, 13, 9));
+    let geometry = geometry_capabilities(7, TerminalSize::new(10, 5), WindowPixels::new(80, 80));
+    let mut graphics = graphics_capabilities(7, true, false);
+    graphics.static_profile = graphics
+        .static_profile
+        .clone()
+        .with_evidence(KittyStaticFeature::Crop, CapabilityEvidenceRecord::unknown(7));
+    let (_, frame) = KittyFrameBridge::new()
+        .prepare(b"cells", &plan, Some(&geometry), Some(&graphics))
+        .expect("missing crop proof must fall back to cells");
+
+    assert_eq!(frame.as_bytes(), b"cells");
+    assert!(!frame.has_graphics());
 }

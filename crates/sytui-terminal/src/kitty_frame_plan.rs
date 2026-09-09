@@ -20,10 +20,10 @@ use crate::{
     GraphicsResourceKey, GraphicsResourceKind, GraphicsResourceLedger, KittyCommand,
     KittyCursorMovement, KittyField, KittyFormat, KittyFrameEnvelope, KittyFramingError,
     KittyGraphicsCapabilities, KittyStackingBounds, KittyStackingEntry, KittyStackingKind,
-    KittyTransferFrame, KittyTransferPayload, TerminalImageResidency, TerminalImageResidencyKey,
-    TerminalImageResidencyLedger, TerminalPlacement, TerminalPlacementGeometry,
-    TerminalPlacementLedger, TerminalPlacementSpec, TerminalTextGeometryCapabilities,
-    TransferLimits, TransferMedia,
+    KittyStaticFeature, KittyTransferFrame, KittyTransferPayload, TerminalImageResidency,
+    TerminalImageResidencyKey, TerminalImageResidencyLedger, TerminalPlacement,
+    TerminalPlacementGeometry, TerminalPlacementLedger, TerminalPlacementSpec,
+    TerminalTextGeometryCapabilities, TransferLimits, TransferMedia,
 };
 
 /// Number of terminal cells retained as graphics overscan for virtualized
@@ -1682,14 +1682,62 @@ fn proof_matches(
 ) -> bool {
     let Some(geometry) = geometry else { return false };
     let Some(graphics) = graphics else { return false };
-    let visible_placements =
-        plan.placements.iter().filter(|placement| placement.visible_destination.is_some()).count();
     geometry_matches(plan, geometry)
         && graphics_matches(plan, graphics)
         && geometry.supports_compositing()
         && graphics.supports_media()
-        && (visible_placements <= 1
-            || graphics.composition.supports(crate::CompositionFeature::StaticComposition))
+        && graphics.encoding.supports_encoding(crate::GraphicsEncoding::RawRgba)
+        && static_profile_matches(plan, geometry, graphics)
+}
+
+fn static_profile_matches(
+    plan: &KittyFramePlan,
+    geometry: &TerminalTextGeometryCapabilities,
+    graphics: &KittyGraphicsCapabilities,
+) -> bool {
+    let profile = &graphics.static_profile;
+    let generation = &graphics.generation;
+    if !profile.supports_base(generation)
+        || !profile.supports(KittyStaticFeature::Cleanup, generation)
+    {
+        return false;
+    }
+    let visible = plan
+        .placements
+        .iter()
+        .filter(|placement| placement.visible_destination.is_some())
+        .collect::<Vec<_>>();
+    if visible.is_empty() {
+        return true;
+    }
+    if !profile.supports(KittyStaticFeature::TextCoexistence, generation) {
+        return false;
+    }
+    if visible.len() > 1 && !profile.supports(KittyStaticFeature::StaticComposition, generation) {
+        return false;
+    }
+    visible.iter().all(|placement| {
+        (!placement_requires_crop(placement)
+            || profile.supports(KittyStaticFeature::Crop, generation))
+            && (!placement_requires_offset(placement, geometry)
+                || profile.supports(KittyStaticFeature::Offset, generation))
+            && (placement.z_index == 0 || profile.supports(KittyStaticFeature::ZOrder, generation))
+    })
+}
+
+fn placement_requires_crop(placement: &KittyFramePlacement) -> bool {
+    placement.crop.is_some()
+        || placement.visible_destination.is_some_and(|visible| visible != placement.destination)
+}
+
+fn placement_requires_offset(
+    placement: &KittyFramePlacement,
+    geometry: &TerminalTextGeometryCapabilities,
+) -> bool {
+    let Some(cell) = geometry.cell_dimensions() else { return true };
+    let Some(visible) = placement.visible_destination else { return false };
+    visible.x.rem_euclid(i32::try_from(cell.width).unwrap_or(i32::MAX)) != 0
+        || visible.y.rem_euclid(i32::try_from(cell.height).unwrap_or(i32::MAX)) != 0
 }
 
 fn lower_plan_placement(
@@ -1812,7 +1860,7 @@ mod tests {
             session,
             1,
         );
-        let graphics = KittyGraphicsCapabilities::supported(
+        let graphics = KittyGraphicsCapabilities::static_supported(
             generation,
             TransferRouteEvidence::new(TransferRoute::Local, evidence),
         );
@@ -2891,7 +2939,7 @@ mod tests {
             geometry.session_generation,
             1,
         );
-        let graphics = KittyGraphicsCapabilities::supported(
+        let graphics = KittyGraphicsCapabilities::static_supported(
             generation,
             TransferRouteEvidence::new(TransferRoute::Local, evidence),
         );
