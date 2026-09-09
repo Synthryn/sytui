@@ -226,7 +226,7 @@ describe("bounded style cascade", () => {
         { property: "border", value: "revert", origin: "inline" },
       ],
       {
-        parent: new Map([
+        parent: new Map<string, unknown>([
           ["color", "parent-color"],
           ["background", "parent-background"],
           ["padding", 4],
