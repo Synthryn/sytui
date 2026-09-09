@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { DEFAULT_THEME } from "../src/style-theme.ts";
+import { DEFAULT_THEME, resolveTheme, type ResolvedTheme } from "../src/style.ts";
 import {
   applyLayoutPositionUtility,
   validateLayoutPositionUtility,
@@ -9,8 +9,14 @@ import { createMutableStyle } from "../src/style-utilities.ts";
 import { styleDiagnosticFailureFromError } from "../src/style-diagnostics.ts";
 import { StyleInputError } from "../src/style-validation.ts";
 
+function resolvedDefaultTheme(): ResolvedTheme {
+  const result = resolveTheme(DEFAULT_THEME, {});
+  if (!result.ok) throw new Error(result.error.code);
+  return result.value;
+}
+
 function expectUnsupported(utility: string): void {
-  expect(() => validateLayoutPositionUtility(utility, DEFAULT_THEME)).toThrowError(
+  expect(() => validateLayoutPositionUtility(utility, resolvedDefaultTheme())).toThrowError(
     expect.objectContaining({
       code: "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
       received: ["unsupported"],
@@ -79,10 +85,10 @@ describe("display and position utility family", () => {
       expectUnsupported(utility);
     }
 
-    expect(() => validateLayoutPositionUtility("inset-999999999", DEFAULT_THEME)).toThrowError(
-      expect.objectContaining({ code: "SYTUI_BOUNDARY_LIMIT_EXCEEDED" }),
-    );
-    expect(() => validateLayoutPositionUtility("z-999999999", DEFAULT_THEME)).toThrowError(
+    expect(() =>
+      validateLayoutPositionUtility("inset-999999999", resolvedDefaultTheme()),
+    ).toThrowError(expect.objectContaining({ code: "SYTUI_BOUNDARY_LIMIT_EXCEEDED" }));
+    expect(() => validateLayoutPositionUtility("z-999999999", resolvedDefaultTheme())).toThrowError(
       expect.objectContaining({ code: "SYTUI_BOUNDARY_LIMIT_EXCEEDED" }),
     );
   });
@@ -90,7 +96,7 @@ describe("display and position utility family", () => {
   it("lowers supported overflow values to the existing cell layout fields", () => {
     for (const value of ["clip", "hidden", "scroll", "visible"] as const) {
       const target = createMutableStyle();
-      expect(validateLayoutPositionUtility(`overflow-${value}`, DEFAULT_THEME)).toBe(true);
+      expect(validateLayoutPositionUtility(`overflow-${value}`, resolvedDefaultTheme())).toBe(true);
       expect(applyLayoutPositionUtility(target, `overflow-${value}`)).toBe(true);
       expect(target.layout).toMatchObject({
         overflow: value,
@@ -110,12 +116,12 @@ describe("display and position utility family", () => {
   });
 
   it("leaves unrelated utility families for their own handlers", () => {
-    expect(validateLayoutPositionUtility("gap-2", DEFAULT_THEME)).toBe(false);
+    expect(validateLayoutPositionUtility("gap-2", resolvedDefaultTheme())).toBe(false);
     expect(() => applyLayoutPositionUtility(createMutableStyle(), "gap-2")).not.toThrow();
   });
 
   it("keeps malformed values distinct from unsupported canonical utilities", () => {
-    expect(() => validateLayoutPositionUtility("inset-[2px]", DEFAULT_THEME)).toThrowError(
+    expect(() => validateLayoutPositionUtility("inset-[2px]", resolvedDefaultTheme())).toThrowError(
       new StyleInputError(
         "SYTUI_BOUNDARY_MALFORMED_VALUE",
         "auto, full, px, or a bounded inset value",
@@ -131,7 +137,7 @@ describe("display and position utility family", () => {
 
     let failure: unknown;
     try {
-      validateLayoutPositionUtility("z-10", DEFAULT_THEME);
+      validateLayoutPositionUtility("z-10", resolvedDefaultTheme());
     } catch (cause: unknown) {
       failure = cause;
     }

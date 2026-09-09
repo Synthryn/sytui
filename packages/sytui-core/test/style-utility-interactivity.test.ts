@@ -6,8 +6,14 @@ import {
 } from "../src/style-utility-interactivity.ts";
 import { diagnoseStyleFailure } from "../src/style-diagnostics.ts";
 import { createMutableStyle } from "../src/style-utilities.ts";
-import { DEFAULT_THEME } from "../src/style-theme.ts";
+import { DEFAULT_THEME, resolveTheme, type ResolvedTheme } from "../src/style.ts";
 import type { StyleInputError } from "../src/style-validation.ts";
+
+function resolvedDefaultTheme(): ResolvedTheme {
+  const result = resolveTheme(DEFAULT_THEME, {});
+  if (!result.ok) throw new Error(result.error.code);
+  return result.value;
+}
 
 describe("interactivity utility family", () => {
   it("maps focus and axis overflow utilities to existing terminal semantics", () => {
@@ -46,7 +52,7 @@ describe("interactivity utility family", () => {
     ];
 
     for (const utility of unsupported) {
-      expect(() => validateInteractivityUtility(utility, DEFAULT_THEME)).toThrowError(
+      expect(() => validateInteractivityUtility(utility, resolvedDefaultTheme())).toThrowError(
         expect.objectContaining<Partial<StyleInputError>>({
           code: "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
         }),
@@ -62,7 +68,7 @@ describe("interactivity utility family", () => {
   it("normalizes mapped unsupported validation to the shared property diagnostic", () => {
     let failure: unknown;
     try {
-      validateInteractivityUtility("appearance-none", DEFAULT_THEME);
+      validateInteractivityUtility("appearance-none", resolvedDefaultTheme());
     } catch (cause: unknown) {
       failure = cause;
     }
@@ -75,13 +81,13 @@ describe("interactivity utility family", () => {
 
   it("does not classify incomplete or over-broad prefixes as canonical utilities", () => {
     for (const utility of ["accent-", "touch-", "snap-", "will-change-", "field-sizing-"]) {
-      expect(validateInteractivityUtility(utility, DEFAULT_THEME)).toBe(false);
+      expect(validateInteractivityUtility(utility, resolvedDefaultTheme())).toBe(false);
       expect(applyInteractivityUtility(createMutableStyle(), utility)).toBe(false);
     }
   });
 
   it("keeps unrelated utilities outside this family", () => {
-    expect(validateInteractivityUtility("bg-surface", DEFAULT_THEME)).toBe(false);
+    expect(validateInteractivityUtility("bg-surface", resolvedDefaultTheme())).toBe(false);
     expect(applyInteractivityUtility(createMutableStyle(), "bg-surface")).toBe(false);
   });
 });

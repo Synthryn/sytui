@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { DEFAULT_THEME } from "../src/style-theme.ts";
+import { DEFAULT_THEME, resolveTheme, type ResolvedTheme } from "../src/style.ts";
 import { diagnoseStyleFailure } from "../src/style-diagnostics.ts";
 import {
   applyTransformUtility,
@@ -11,6 +11,12 @@ import {
 } from "../src/style-utility-transform.ts";
 import { createMutableStyle } from "../src/style-utilities.ts";
 import { StyleInputError } from "../src/style-validation.ts";
+
+function resolvedDefaultTheme(): ResolvedTheme {
+  const result = resolveTheme(DEFAULT_THEME, {});
+  if (!result.ok) throw new Error(result.error.code);
+  return result.value;
+}
 
 const CANONICAL_TRANSFORM_UTILITIES = [
   "origin-center",
@@ -71,19 +77,21 @@ const CANONICAL_TRANSFORM_UTILITIES = [
 
 describe("transform utility family", () => {
   it.each(CANONICAL_TRANSFORM_UTILITIES)("recognizes canonical token %s", (utility) => {
-    expect(() => validateTransformUtility(utility, DEFAULT_THEME)).toThrow(StyleInputError);
+    expect(() => validateTransformUtility(utility, resolvedDefaultTheme())).toThrow(
+      StyleInputError,
+    );
   });
 
   it("does not claim unrelated utilities", () => {
-    expect(validateTransformUtility("gap-2", DEFAULT_THEME)).toBe(false);
-    expect(validateTransformUtility("transforming", DEFAULT_THEME)).toBe(false);
-    expect(validateTransformUtility("-transform-none", DEFAULT_THEME)).toBe(false);
+    expect(validateTransformUtility("gap-2", resolvedDefaultTheme())).toBe(false);
+    expect(validateTransformUtility("transforming", resolvedDefaultTheme())).toBe(false);
+    expect(validateTransformUtility("-transform-none", resolvedDefaultTheme())).toBe(false);
   });
 
   it("reports supported-but-unlowerable tokens as unsupported properties", () => {
     let thrown: unknown;
     try {
-      validateTransformUtility("rotate-45", DEFAULT_THEME);
+      validateTransformUtility("rotate-45", resolvedDefaultTheme());
     } catch (error: unknown) {
       thrown = error;
     }
@@ -98,12 +106,17 @@ describe("transform utility family", () => {
   });
 
   it("bounds malformed and oversized arbitrary values", () => {
-    expect(() => validateTransformUtility("translate-[unclosed", DEFAULT_THEME)).toThrow(
+    expect(() => validateTransformUtility("translate-[unclosed", resolvedDefaultTheme())).toThrow(
       StyleInputError,
     );
-    expect(() => validateTransformUtility("scale-[]", DEFAULT_THEME)).toThrow(StyleInputError);
+    expect(() => validateTransformUtility("scale-[]", resolvedDefaultTheme())).toThrow(
+      StyleInputError,
+    );
     expect(() =>
-      validateTransformUtility(`rotate-[${"x".repeat(MAX_TRANSFORM_VALUE_BYTES)}]`, DEFAULT_THEME),
+      validateTransformUtility(
+        `rotate-[${"x".repeat(MAX_TRANSFORM_VALUE_BYTES)}]`,
+        resolvedDefaultTheme(),
+      ),
     ).toThrow(StyleInputError);
   });
 

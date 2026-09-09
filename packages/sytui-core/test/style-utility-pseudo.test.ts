@@ -7,11 +7,17 @@ import {
   validatePseudoUtility,
 } from "../src/style-utility-pseudo.ts";
 import { createMutableStyle } from "../src/style-utilities.ts";
-import { DEFAULT_THEME } from "../src/style-theme.ts";
+import { DEFAULT_THEME, resolveTheme, type ResolvedTheme } from "../src/style.ts";
 import type { StyleInputError } from "../src/style-validation.ts";
 
+function resolvedDefaultTheme(): ResolvedTheme {
+  const result = resolveTheme(DEFAULT_THEME, {});
+  if (!result.ok) throw new Error(result.error.code);
+  return result.value;
+}
+
 function expectUnsupported(utility: string): void {
-  expect(() => validatePseudoUtility(utility, DEFAULT_THEME)).toThrowError(
+  expect(() => validatePseudoUtility(utility, resolvedDefaultTheme())).toThrowError(
     expect.objectContaining<Partial<StyleInputError>>({
       code: "SYTUI_REQUIRED_FEATURE_UNAVAILABLE",
       received: "unsupported",
@@ -75,15 +81,15 @@ describe("pseudo/content utility family", () => {
   });
 
   it("bounds arbitrary content and opacity values before reporting unsupported", () => {
-    expect(() => validatePseudoUtility("content-[]", DEFAULT_THEME)).toThrowError(
+    expect(() => validatePseudoUtility("content-[]", resolvedDefaultTheme())).toThrowError(
       expect.objectContaining({ code: "SYTUI_BOUNDARY_MALFORMED_VALUE" }),
     );
-    expect(() => validatePseudoUtility("content-[x", DEFAULT_THEME)).toThrowError(
+    expect(() => validatePseudoUtility("content-[x", resolvedDefaultTheme())).toThrowError(
       expect.objectContaining({ code: "SYTUI_BOUNDARY_MALFORMED_VALUE" }),
     );
-    expect(() => validatePseudoUtility("placeholder-opacity-101", DEFAULT_THEME)).toThrowError(
-      expect.objectContaining({ code: "SYTUI_BOUNDARY_MALFORMED_VALUE" }),
-    );
+    expect(() =>
+      validatePseudoUtility("placeholder-opacity-101", resolvedDefaultTheme()),
+    ).toThrowError(expect.objectContaining({ code: "SYTUI_BOUNDARY_MALFORMED_VALUE" }));
     expectUnsupported("placeholder-opacity-[.5]");
     expectUnsupported("placeholder-opacity-100");
   });
@@ -101,7 +107,7 @@ describe("pseudo/content utility family", () => {
   });
 
   it("leaves unrelated utility families for their own handlers", () => {
-    expect(validatePseudoUtility("bg-surface", DEFAULT_THEME)).toBe(false);
+    expect(validatePseudoUtility("bg-surface", resolvedDefaultTheme())).toBe(false);
     expect(applyPseudoUtility(createMutableStyle(), "gap-2")).toBe(false);
   });
 
@@ -120,7 +126,7 @@ describe("pseudo/content utility family", () => {
       "content-stretch",
     ]) {
       expect(parsePseudoUtility(utility)).toBeUndefined();
-      expect(validatePseudoUtility(utility, DEFAULT_THEME)).toBe(false);
+      expect(validatePseudoUtility(utility, resolvedDefaultTheme())).toBe(false);
     }
   });
 });

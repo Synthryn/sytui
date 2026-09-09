@@ -5,8 +5,14 @@ import {
   applyTableReplacedUtility,
   validateTableReplacedUtility,
 } from "../src/style-utility-table-replaced.ts";
-import { DEFAULT_THEME } from "../src/style-theme.ts";
+import { DEFAULT_THEME, resolveTheme, type ResolvedTheme } from "../src/style.ts";
 import { StyleInputError } from "../src/style-validation.ts";
+
+function resolvedDefaultTheme(): ResolvedTheme {
+  const result = resolveTheme(DEFAULT_THEME, {});
+  if (!result.ok) throw new Error(result.error.code);
+  return result.value;
+}
 
 describe("table, list, box, column, and replaced-content utilities", () => {
   it("recognizes canonical static tokens and bounded functional patterns", () => {
@@ -38,7 +44,10 @@ describe("table, list, box, column, and replaced-content utilities", () => {
     ];
 
     for (const utility of utilities) {
-      expect(() => validateTableReplacedUtility(utility, DEFAULT_THEME), utility).toThrowError(
+      expect(
+        () => validateTableReplacedUtility(utility, resolvedDefaultTheme()),
+        utility,
+      ).toThrowError(
         expect.objectContaining({
           code: "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
           received: utility,
@@ -48,16 +57,20 @@ describe("table, list, box, column, and replaced-content utilities", () => {
   });
 
   it("does not claim unknown or malformed patterns", () => {
-    expect(validateTableReplacedUtility("not-a-table-utility", DEFAULT_THEME)).toBe(false);
-    expect(() => validateTableReplacedUtility("columns-0", DEFAULT_THEME)).toThrow(StyleInputError);
-    expect(() => validateTableReplacedUtility("border-spacing-999999", DEFAULT_THEME)).toThrow(
+    expect(validateTableReplacedUtility("not-a-table-utility", resolvedDefaultTheme())).toBe(false);
+    expect(() => validateTableReplacedUtility("columns-0", resolvedDefaultTheme())).toThrow(
       StyleInputError,
     );
-    expect(() => validateTableReplacedUtility("list-[]", DEFAULT_THEME)).toThrow(StyleInputError);
-    expect(() => validateTableReplacedUtility("contain-[]", DEFAULT_THEME)).toThrow(
+    expect(() =>
+      validateTableReplacedUtility("border-spacing-999999", resolvedDefaultTheme()),
+    ).toThrow(StyleInputError);
+    expect(() => validateTableReplacedUtility("list-[]", resolvedDefaultTheme())).toThrow(
       StyleInputError,
     );
-    expect(() => validateTableReplacedUtility("object-unknown", DEFAULT_THEME)).toThrow(
+    expect(() => validateTableReplacedUtility("contain-[]", resolvedDefaultTheme())).toThrow(
+      StyleInputError,
+    );
+    expect(() => validateTableReplacedUtility("object-unknown", resolvedDefaultTheme())).toThrow(
       StyleInputError,
     );
   });
