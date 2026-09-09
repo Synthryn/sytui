@@ -767,7 +767,16 @@ void test("installs authenticated Rust and GNU producer trees in every native-bu
       workflow,
     )?.[1];
     assert.ok(block, job);
-    assert.equal(block.includes(`toolchain: ${toolchain}`), true, job);
+    if (job === "check") {
+      assert.match(block, /^[ \t]*toolchain: 1\.85\.0[ \t]*$/mu, job);
+      assert.doesNotMatch(
+        block,
+        /^[ \t]*toolchain: 1\.85\.0-x86_64-unknown-linux-gnu[ \t]*$/mu,
+        job,
+      );
+    } else {
+      assert.equal(block.includes(`toolchain: ${toolchain}`), true, job);
+    }
     assert.match(block, /components: rustfmt, clippy/u, job);
   }
   assert.match(
