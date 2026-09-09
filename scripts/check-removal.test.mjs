@@ -1,6 +1,14 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import test from "node:test";
@@ -662,17 +670,65 @@ void test("ignores only repository-root worktree storage", () => {
 void test("uses Git ownership to ignore private state without hiding tracked references", () => {
   const root = mkdtempSync(join(tmpdir(), "sytui-removal-git-inventory-"));
   const ignoredPath = join(root, ".sytui-plan", "history.md");
-  const trackedPath = join(root, ".sytui-plan", "reference.md");
   const retiredSymbol = ["cell", "Width"].join("");
+  const trackedPaths = [
+    "AGENTS.md",
+    "PLAN.md",
+    ".agents/tracked.md",
+    ".cache/tracked.md",
+    ".codegraph/tracked.md",
+    ".sytui-plan/reference.md",
+    ".worktrees/tracked.md",
+    "coverage/tracked.md",
+    "dist/tracked.md",
+    "node_modules/tracked.md",
+    "target/tracked.md",
+  ];
   try {
-    writeFileSync(join(root, ".gitignore"), ".sytui-plan/\n");
+    writeFileSync(
+      join(root, ".gitignore"),
+      [
+        "AGENTS.md",
+        "PLAN.md",
+        ".agents/",
+        ".cache/",
+        ".codegraph/",
+        ".sytui-plan/",
+        ".worktrees/",
+        "coverage/",
+        "dist/",
+        "node_modules/",
+        "target/",
+      ].join("\n") + "\n",
+    );
     mkdirSync(join(ignoredPath, ".."), { recursive: true });
     writeFileSync(ignoredPath, `historical ${retiredSymbol} reference\n`);
     runGit(root, ["init", "--quiet"]);
     assert.doesNotThrow(() => assertRepositoryRemoval(root));
 
-    writeFileSync(trackedPath, `tracked ${retiredSymbol} reference\n`);
-    runGit(root, ["add", "-f", ".sytui-plan/reference.md"]);
+    for (const path of trackedPaths) {
+      const absolutePath = join(root, path);
+      mkdirSync(join(absolutePath, ".."), { recursive: true });
+      writeFileSync(absolutePath, `tracked ${retiredSymbol} reference\n`);
+      runGit(root, ["add", "-f", path]);
+    }
+    const failure = assert.throws(() => assertRepositoryRemoval(root), /removed symbol/u);
+    for (const path of trackedPaths) assert.match(failure.message, new RegExp(path, "u"));
+  } finally {
+    rmSync(root, { force: true, recursive: true });
+  }
+});
+
+void test("keeps Git inventory detection stable for whitespace and newline roots", () => {
+  const temporaryRoot = mkdtempSync(join(tmpdir(), "sytui-removal-git-root-"));
+  const root = `${temporaryRoot} \n`;
+  renameSync(temporaryRoot, root);
+  try {
+    writeFileSync(join(root, ".gitignore"), ".sytui-plan/\n");
+    runGit(root, ["init", "--quiet"]);
+    const trackedPath = join(root, "tracked.md");
+    writeFileSync(trackedPath, `tracked ${["cell", "Width"].join("")} reference\n`);
+    runGit(root, ["add", "tracked.md"]);
     assert.throws(() => assertRepositoryRemoval(root), /removed symbol/u);
   } finally {
     rmSync(root, { force: true, recursive: true });

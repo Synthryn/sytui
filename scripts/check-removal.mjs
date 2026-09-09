@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 
 import { execFileSync } from "node:child_process";
-import { existsSync, lstatSync, readFileSync, readdirSync, realpathSync } from "node:fs";
+import { existsSync, lstatSync, readFileSync, readdirSync } from "node:fs";
 import { basename, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
@@ -344,10 +344,8 @@ function gitOutput(root, args) {
 }
 
 function gitSourceFiles(root) {
-  const repositoryRoot = gitOutput(root, ["rev-parse", "--show-toplevel"]);
-  if (repositoryRoot === null) return null;
-  const normalizedRoot = realpathSync(root);
-  if (realpathSync(repositoryRoot.trim()) !== normalizedRoot) return null;
+  const repositoryPrefix = gitOutput(root, ["rev-parse", "--show-prefix"]);
+  if (repositoryPrefix === null || repositoryPrefix !== "\n") return null;
   const output = gitOutput(root, [
     "ls-files",
     "-z",
@@ -418,7 +416,7 @@ function sourceFiles(root) {
         throw new Error(`cannot inspect removal inventory symlink: ${relativePath(root, path)}`);
       }
     }
-    return files.filter((path) => isSourceFilePath(root, path));
+    return files.filter((path) => TEXT_FILE.test(basename(path)));
   }
   return recursiveSourceFiles(root);
 }
