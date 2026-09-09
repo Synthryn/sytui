@@ -712,7 +712,15 @@ void test("uses Git ownership to ignore private state without hiding tracked ref
       writeFileSync(absolutePath, `tracked ${retiredSymbol} reference\n`);
       runGit(root, ["add", "-f", path]);
     }
-    const failure = assert.throws(() => assertRepositoryRemoval(root), /removed symbol/u);
+    let failure;
+    assert.throws(
+      () => assertRepositoryRemoval(root),
+      (error) => {
+        failure = error;
+        return /removed symbol/u.test(error.message);
+      },
+    );
+    assert.ok(failure);
     for (const path of trackedPaths) assert.match(failure.message, new RegExp(path, "u"));
   } finally {
     rmSync(root, { force: true, recursive: true });
