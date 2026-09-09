@@ -323,15 +323,11 @@ fn layout_accepts_the_retained_record_limit_with_a_synthetic_root() {
     for (max_records, roots) in [(1_u32, [1_u64].as_slice()), (2, [1, 2].as_slice())] {
         let limits = Limits::new(1, max_records, 1, 1, 1, 1, 1).expect("record limits");
         let mut engine = Engine::with_limits(limits);
-        let operations: Vec<Mutation> = roots
-            .iter()
-            .copied()
-            .map(|node| Mutation::CreateRoot { handle: handle(node) })
-            .collect();
+        let operations =
+            roots.iter().copied().map(|node| Mutation::CreateRoot { handle: handle(node) });
         engine
             .apply_batch(&batch(
                 operations
-                    .into_iter()
                     .chain([Mutation::Commit {
                         transaction: TransactionId::new(1).expect("transaction"),
                     }])
