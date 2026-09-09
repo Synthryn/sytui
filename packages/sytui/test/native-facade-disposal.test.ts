@@ -274,7 +274,9 @@ describe("native facade disposal", () => {
             false,
           );
         },
-        onError: (error: unknown): void => errors.push(error),
+        onError: (error: unknown): void => {
+          errors.push(error);
+        },
         release: (): void => undefined,
       });
 
