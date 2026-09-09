@@ -127,10 +127,39 @@ function childBatch(transaction: number): Uint8Array {
   ]);
 }
 
-function denseChildBatch(transaction: number, rows: number): Uint8Array {
-  const text = new TextEncoder().encode(
-    Array.from({ length: rows }, (_, index) => (index === 0 ? "secret" : "x")).join("\n"),
+function denseText(rows: number, secret: boolean): Uint8Array {
+  return new TextEncoder().encode(
+    Array.from({ length: rows }, (_, index) => (secret && index === 0 ? "secret" : "x")).join("\n"),
   );
+}
+
+function denseChildBatch(
+  transaction: number,
+  rows: number,
+  secret: boolean,
+  update = false,
+): Uint8Array {
+  const text = denseText(rows, secret);
+  const operations = update
+    ? [4, ...u64(1), ...u64(2), ...u64(1), ...u32(text.byteLength), ...text]
+    : [
+        3,
+        ...u64(1),
+        ...u64(2),
+        ...u64(1),
+        ...u64(1),
+        ...u64(1),
+        ...u64(1),
+        ...u32(text.byteLength),
+        ...text,
+        5,
+        ...u64(1),
+        ...u64(1),
+        ...u64(1),
+        ...u64(1),
+        ...u64(2),
+        ...u64(1),
+      ];
   return Uint8Array.from([
     0x53,
     0x59,
@@ -140,24 +169,9 @@ function denseChildBatch(transaction: number, rows: number): Uint8Array {
     0,
     1,
     0,
-    3,
+    update ? 2 : 3,
     0,
-    3,
-    ...u64(1),
-    ...u64(2),
-    ...u64(1),
-    ...u64(1),
-    ...u64(1),
-    ...u64(1),
-    ...u32(text.byteLength),
-    ...text,
-    5,
-    ...u64(1),
-    ...u64(1),
-    ...u64(1),
-    ...u64(1),
-    ...u64(2),
-    ...u64(1),
+    ...operations,
     7,
     ...u64(transaction),
   ]);
@@ -206,20 +220,30 @@ describe("SyTUI native testing harness", () => {
 
   it("keeps dense native ANSI evidence and redaction bounded", async () => {
     const rows = 16_385;
+    // Keep each frame witness below the native resident limit while retaining dense aggregate evidence.
+    const segmentRows = 1_024;
     const harness = createNativeTestHarness();
     try {
       harness.commit({ bytes: rootBatch(1), context: denseContext("1", 24) });
       await flushDense(harness);
-      harness.commit({ bytes: denseChildBatch(2, rows), context: denseContext("2", rows) });
-      const drain = await flushDense(harness);
-      const applied = requireAppliedCommit(drain.commits[0]?.applied);
-      expect(applied).toMatchObject({
+      const ansiSpans: Array<NonNullable<NativeAppliedCommit["ansiSpans"]>[number]> = [];
+      const output: number[] = [];
+      const redactedRanges: { start: number; end: number }[] = [];
+      const firstCount = Math.min(segmentRows, rows);
+      const firstAcknowledgement = harness.commit({
+        bytes: denseChildBatch(2, firstCount, true),
+        context: denseContext("2", firstCount),
+      });
+      expect(firstAcknowledgement).toMatchObject({ accepted: true, transaction: "2" });
+      const firstDrain = await flushDense(harness);
+      const firstApplied = requireAppliedCommit(firstDrain.commits[0]?.applied);
+      expect(firstApplied).toMatchObject({
         transaction: "2",
         sessionGeneration: "7",
         sceneRevision: "2",
         rootEpoch: "5",
         columns: 20,
-        rows,
+        rows: firstCount,
         frame: "dense-2",
         geometry: {
           witness: {
@@ -228,30 +252,83 @@ describe("SyTUI native testing harness", () => {
             sceneRevision: "2",
             rootEpoch: "5",
             columns: 20,
-            rows,
+            rows: firstCount,
           },
         },
       });
-      const ansiSpans = requireAnsiSpans(applied);
-      expect(ansiSpans.length).toBeGreaterThan(16_384);
-      expect(drain.output.byteLength).toBeGreaterThan(0);
+      const firstSegmentSpans = requireAnsiSpans(firstApplied);
+      ansiSpans.push(...firstSegmentSpans);
+      redactedRanges.push(
+        ...firstSegmentSpans.map((span) => ({ start: span.start, end: span.end })),
+      );
+      output.push(...firstDrain.output);
+      const firstSegmentOutput = firstDrain.output;
+      const firstRowSpans = firstSegmentSpans.filter((span) => span.row === 0);
 
-      const firstRowSpans = ansiSpans.filter((span) => span.row === 0);
+      let segmentCount = 1;
+      for (let start = segmentRows; start < rows; start += segmentRows) {
+        const transaction = segmentCount + 2;
+        const count = Math.min(segmentRows, rows - start);
+        const acknowledgement = harness.commit({
+          bytes: denseChildBatch(transaction, count, false, true),
+          context: denseContext(String(transaction), count),
+        });
+        expect(acknowledgement).toMatchObject({
+          accepted: true,
+          transaction: String(transaction),
+        });
+        const drain = await flushDense(harness);
+        const applied = requireAppliedCommit(drain.commits[0]?.applied);
+        expect(applied).toMatchObject({
+          transaction: String(transaction),
+          sessionGeneration: "7",
+          sceneRevision: String(transaction),
+          rootEpoch: "5",
+          columns: 20,
+          rows: count,
+          frame: `dense-${transaction}`,
+          geometry: {
+            witness: {
+              transaction: String(transaction),
+              sessionGeneration: "7",
+              sceneRevision: String(transaction),
+              rootEpoch: "5",
+              columns: 20,
+              rows: count,
+            },
+          },
+        });
+        const segmentSpans = requireAnsiSpans(applied);
+        const outputOffset = output.length;
+        ansiSpans.push(...segmentSpans);
+        redactedRanges.push(
+          ...segmentSpans.map((span) => ({
+            start: outputOffset + span.start,
+            end: outputOffset + span.end,
+          })),
+        );
+        output.push(...drain.output);
+        segmentCount += 1;
+      }
+
+      expect(segmentCount).toBe(Math.ceil(rows / segmentRows));
+      expect(ansiSpans.length).toBeGreaterThan(16_384);
+      expect(output.length).toBeGreaterThan(0);
       expect(firstRowSpans.length).toBe(6);
-      const outputText = new TextDecoder().decode(drain.output);
+      const outputText = new TextDecoder().decode(firstSegmentOutput);
       expect(firstRowSpans.map((span) => outputText.slice(span.start, span.end)).join("")).toBe(
         "secret",
       );
       const redacted = captureDiagnosticAnsi({
-        output: drain.output,
+        output: firstSegmentOutput,
         redactedRanges: firstRowSpans.map((span) => ({ start: span.start, end: span.end })),
       });
       expect(redacted).not.toContain("secret");
       expect(redacted).toContain("<redacted>");
       expect(
         captureDiagnosticAnsi({
-          output: drain.output,
-          redactedRanges: ansiSpans.map((span) => ({ start: span.start, end: span.end })),
+          output: Uint8Array.from(output),
+          redactedRanges,
         }),
       ).toBe("capture unavailable");
     } finally {
