@@ -28,7 +28,7 @@ function rank(root, pattern = true) {
   return entry.index;
 }
 
-test("the committed artifact is bound to the pinned v4.3 utility source", () => {
+void test("the committed artifact is bound to the pinned v4.3 utility source", () => {
   const result = validate(artifact);
   assertTailwindPropertyOrderContract(ROOT);
   assert.equal(result.registrations, artifact.entries.length);
@@ -76,7 +76,7 @@ test("the committed artifact is bound to the pinned v4.3 utility source", () => 
   );
 });
 
-test("margin spacing registrations are unsupported while padding stays supported", () => {
+void test("margin spacing registrations are unsupported while padding stays supported", () => {
   const source = `
 function createUtilities() {
   /**
@@ -105,7 +105,7 @@ function createUtilities() {
   );
 });
 
-test("generator expands registration loops and retains duplicate roots", () => {
+void test("generator expands registration loops and retains duplicate roots", () => {
   const source = `
 function createUtilities() {
   /**
@@ -132,7 +132,7 @@ function createUtilities() {
   assert.ok(derived.unsupportedEntries.some(({ root }) => root === "unknown"));
 });
 
-test("validator rejects source, sequence, and digest drift", () => {
+void test("validator rejects source, sequence, and digest drift", () => {
   const root = mkdtempSync(join(tmpdir(), "sytui-property-order-"));
   const sourcePath = join(root, "utilities.ts");
   try {
@@ -163,7 +163,7 @@ test("validator rejects source, sequence, and digest drift", () => {
   }
 });
 
-test("runtime selection fails closed when an executable root is marked unsupported", () => {
+void test("runtime selection fails closed when an executable root is marked unsupported", () => {
   const mutated = structuredClone(artifact);
   mutated.unsupportedEntries.push({
     index: 1_000_000,
@@ -174,7 +174,7 @@ test("runtime selection fails closed when an executable root is marked unsupport
   assert.throws(() => runtimeEntries(mutated), /intersects unsupported entries/u);
 });
 
-test("artifact source digest is reproducible with sha256", () => {
+void test("artifact source digest is reproducible with sha256", () => {
   const source = readFileSync(new URL(`../${SOURCE.snapshotPath}`, import.meta.url));
   assert.equal(artifact.sources[0].sha256, createHash("sha256").update(source).digest("hex"));
 });
