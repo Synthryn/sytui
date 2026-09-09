@@ -12,7 +12,6 @@ import {
   toDeclaredStyle,
   type AuthorStyle,
   type StyleCompilation,
-  type StyleState,
   type StyleTheme,
   type StyleUtility,
 } from "../src/style.ts";
@@ -893,7 +892,7 @@ describe("SyTUI StyleIR and utility compiler", () => {
         compileStyle({
           theme,
           recipe: "card",
-          state: { [stateKey]: true } as Partial<StyleState>,
+          state: { [stateKey]: true },
         }),
       );
       expect(active.appliedVariants, stateKey).toEqual(["scalar", "scalar-compound"]);
@@ -903,7 +902,7 @@ describe("SyTUI StyleIR and utility compiler", () => {
         compileStyle({
           theme,
           recipe: "card",
-          state: { [stateKey]: false } as Partial<StyleState>,
+          state: { [stateKey]: false },
         }),
       );
       expect(inactive.appliedVariants, stateKey).toEqual([]);
