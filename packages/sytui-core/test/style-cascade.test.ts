@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { parseCssDeclarationsOrThrow } from "@sytui/spec";
+import { parseCssDeclarationsOrThrow, parseCssValueOrThrow } from "@sytui/spec";
 
 import {
   MAX_STYLE_CASCADE_RULES,
@@ -15,6 +15,120 @@ import {
 
 function resultValue(result: StyleCascadeResult, property: string): unknown {
   return result.get(property)?.value;
+}
+
+function expectInvalidParsedValue(raw: string, parsed: unknown): void {
+  const declaration = { property: "color", value: raw, parsed };
+  expect(() => cascadeStyleDeclarations([declaration])).toThrow("CSS parsed value is invalid");
+}
+
+function runMalformedParsedValueChecks(): void {
+  const keyword = parseCssValueOrThrow("unset");
+  if (keyword.kind !== "keyword") throw new Error("keyword value missing");
+  expectInvalidParsedValue("unset", { ...keyword, value: "inherit" });
+
+  const string = parseCssValueOrThrow('"text"');
+  if (string.kind !== "string") throw new Error("string value missing");
+  expectInvalidParsedValue('"text"', { ...string, value: "other" });
+
+  const number = parseCssValueOrThrow("1");
+  if (number.kind !== "number") throw new Error("number value missing");
+  expectInvalidParsedValue("1", { ...number, value: Number.NaN });
+
+  const percentage = parseCssValueOrThrow("10%");
+  if (percentage.kind !== "percentage") throw new Error("percentage value missing");
+  expectInvalidParsedValue("10%", { ...percentage, representation: "bogus" });
+
+  const length = parseCssValueOrThrow("4c");
+  if (length.kind !== "length") throw new Error("length value missing");
+  expectInvalidParsedValue("4c", { ...length, unit: "px" });
+
+  const angle = parseCssValueOrThrow("1turn");
+  if (angle.kind !== "angle") throw new Error("angle value missing");
+  expectInvalidParsedValue("1turn", { ...angle, unit: "deg" });
+
+  const dimension = parseCssValueOrThrow("2foo");
+  if (dimension.kind !== "dimension") throw new Error("dimension value missing");
+  expectInvalidParsedValue("2foo", { ...dimension, unit: "" });
+
+  const namedColor = parseCssValueOrThrow("red");
+  if (namedColor.kind !== "color" || namedColor.color.kind !== "named") {
+    throw new Error("named color value missing");
+  }
+  expectInvalidParsedValue("red", {
+    ...namedColor,
+    color: { ...namedColor.color, name: "blue" },
+  });
+
+  const hexColor = parseCssValueOrThrow("#fff");
+  if (hexColor.kind !== "color" || hexColor.color.kind !== "hex") {
+    throw new Error("hex color value missing");
+  }
+  expectInvalidParsedValue("#fff", {
+    ...hexColor,
+    color: { ...hexColor.color, red: 256 },
+  });
+
+  const colorFunction = parseCssValueOrThrow("rgb(1 2 3)");
+  if (colorFunction.kind !== "color" || colorFunction.color.kind !== "function") {
+    throw new Error("color function value missing");
+  }
+  const colorArgument = colorFunction.color.arguments[0];
+  if (colorArgument?.kind !== "list") throw new Error("color argument missing");
+  expectInvalidParsedValue("rgb(1 2 3)", {
+    ...colorFunction,
+    color: {
+      ...colorFunction.color,
+      arguments: [{ ...colorArgument, values: [] }],
+    },
+  });
+
+  const url = parseCssValueOrThrow("url(https://example.com)");
+  if (url.kind !== "url") throw new Error("url value missing");
+  expectInvalidParsedValue("url(https://example.com)", { ...url, value: "other" });
+
+  const variable = parseCssValueOrThrow("var(--accent, red)");
+  if (variable.kind !== "var") throw new Error("variable value missing");
+  expectInvalidParsedValue("var(--accent, red)", { ...variable, name: "accent" });
+
+  const calculation = parseCssValueOrThrow("calc(1 + 2)");
+  if (calculation.kind !== "calc") throw new Error("calculation value missing");
+  expectInvalidParsedValue("calc(1 + 2)", { ...calculation, arguments: [] });
+  const calculationArgument = calculation.arguments[0];
+  if (calculationArgument?.kind !== "list") throw new Error("calculation list missing");
+  const calculationOperator = calculationArgument.values.find((value) => value.kind === "operator");
+  if (calculationOperator?.kind !== "operator") {
+    throw new Error("calculation operator missing");
+  }
+  expectInvalidParsedValue("calc(1 + 2)", {
+    ...calculation,
+    arguments: [
+      {
+        ...calculationArgument,
+        values: calculationArgument.values.map((value) =>
+          value === calculationOperator ? { ...value, value: "*" } : value,
+        ),
+      },
+    ],
+  });
+
+  const functionValue = parseCssValueOrThrow("foo(1)");
+  if (functionValue.kind !== "function") throw new Error("function value missing");
+  expectInvalidParsedValue("foo(1)", { ...functionValue, name: "bar" });
+
+  const list = parseCssValueOrThrow("a b");
+  if (list.kind !== "list") throw new Error("list value missing");
+  expectInvalidParsedValue("a b", { ...list, separator: "comma" });
+
+  const group = parseCssValueOrThrow("(a)");
+  if (group.kind !== "group" || group.value.kind !== "keyword") {
+    throw new Error("group value missing");
+  }
+  expectInvalidParsedValue("(a)", { ...group, value: { ...group.value, value: "b" } });
+
+  const raw = parseCssValueOrThrow("@");
+  if (raw.kind !== "raw") throw new Error("raw value missing");
+  expectInvalidParsedValue("@", { ...raw, value: "#" });
 }
 
 describe("bounded style cascade", () => {
@@ -189,6 +303,11 @@ describe("bounded style cascade", () => {
     expect(resultValue(result, "color")).toBe("red");
     expect(resultValue(result, "background")).toBe("blue");
     expect(result.get("background")?.important).toBe(true);
+  });
+
+  it("rejects malformed parsed values at the public declaration boundary", () => {
+    runMalformedParsedValueChecks();
+    expect(true).toBe(true);
   });
 
   it("retains declaration order inside one rule", () => {

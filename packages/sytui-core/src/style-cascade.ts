@@ -6,6 +6,7 @@ import {
   specificityForSelector,
   type StyleSelectorAst,
 } from "./style-selector.ts";
+import { isValidatedCssValue } from "./style-cascade-values.ts";
 
 const freeze = Object.freeze;
 
@@ -444,7 +445,12 @@ function normalizeDeclaration(
   if (property.length === 0) throw new TypeError("CSS declaration property must not be empty");
   if ("parsed" in declaration) {
     const parsed = declaration.parsed;
-    if (!isCssValue(parsed)) throw new TypeError("CSS parsed value is invalid");
+    if (!isValidatedCssValue(parsed)) {
+      if (CSS_GEOMETRY_PROPERTIES.has(property) && isCssGeometryCandidate(parsed)) {
+        validateCssGeometryValue(property, parsed);
+      }
+      throw new TypeError("CSS parsed value is invalid");
+    }
     validateCssGeometryValue(property, parsed);
   }
   const raw = declarationValue(declaration);
@@ -554,7 +560,7 @@ function isSpecificityTuple(
 function declarationValue(declaration: StyleCascadeDeclarationInput): unknown {
   if ("parsed" in declaration) {
     const parsed = declaration.parsed;
-    if (!isCssValue(parsed)) throw new TypeError("CSS parsed value is invalid");
+    if (!isValidatedCssValue(parsed)) throw new TypeError("CSS parsed value is invalid");
     const keyword = parsed.kind === "keyword" ? parsed.value.trim().toLowerCase() : "";
     if (
       keyword === "initial" ||
@@ -689,17 +695,18 @@ function stripImportant(value: string): string {
   return value.replace(/\s*!important\s*$/iu, "").trim();
 }
 
-const CSS_VALUE_KINDS = new Set(
-  "keyword string number percentage length angle dimension color url var calc min max clamp function list group operator raw".split(
-    " ",
-  ),
-);
-
-function isCssValue(value: unknown): value is CssValue {
+function isCssGeometryCandidate(value: unknown): value is CssValue {
   if (value === null || typeof value !== "object") return false;
   const kind = ownValue(value, "kind");
-  const raw = ownValue(value, "raw");
-  return typeof kind === "string" && CSS_VALUE_KINDS.has(kind) && typeof raw === "string";
+  return (
+    (kind === "number" ||
+      kind === "percentage" ||
+      kind === "length" ||
+      kind === "dimension" ||
+      kind === "angle") &&
+    typeof ownValue(value, "value") === "number" &&
+    typeof ownValue(value, "raw") === "string"
+  );
 }
 
 function ownValue(value: object, key: string): unknown {

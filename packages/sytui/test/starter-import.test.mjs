@@ -59,6 +59,15 @@ after(async () => {
   await rm(root, { force: true, recursive: true });
 });
 
+const setupDiagnostics = Object.freeze({
+  diagnostic(message) {
+    process.stderr.write(`# ${message}\n`);
+  },
+});
+await runPackedPhase(setupDiagnostics, "package build setup", () =>
+  buildLocalRuntimePackagesOnce(setupDiagnostics),
+);
+
 async function runWithEof(command, arguments_, options) {
   const child = spawn(command, arguments_, {
     ...options,
@@ -251,7 +260,6 @@ test("generated app builds and imports in a clean temporary directory", async ()
     const destination = join(root, "generated-app");
     const starter = await import("sytui/starter");
     starter.generateSytuiStarter({ directory: destination, name: "generated-app" });
-    await ensureLocalRuntimePackages();
     await linkLocalRuntimePackages(destination);
 
     await execFileAsync(
@@ -560,14 +568,6 @@ async function buildLocalRuntimePackages(context) {
   }
 }
 
-async function ensureLocalRuntimePackages(context) {
-  const missing = localRuntimePackages.some(
-    (packageDirectory) =>
-      !existsSync(join(repositoryRoot, "packages", packageDirectory, "dist", "index.js")),
-  );
-  if (missing) await buildLocalRuntimePackagesOnce(context);
-}
-
 async function buildLocalRuntimePackagesOnce(context) {
   localRuntimePackagesReady ??= buildLocalRuntimePackages(context);
   await localRuntimePackagesReady;
@@ -582,7 +582,7 @@ async function getPackedArtifacts(context) {
     await mkdir(packDirectory);
     await mkdir(cacheDirectory);
     try {
-      await ensureLocalRuntimePackages(context);
+      await buildLocalRuntimePackagesOnce(context);
       const archives = await packLocalPackages(packDirectory, cacheDirectory, context);
       return { archives };
     } catch (error) {
