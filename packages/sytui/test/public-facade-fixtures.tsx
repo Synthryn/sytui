@@ -10,6 +10,7 @@ import {
   type SytuiAppOptions,
   type SytuiCloseReport,
   type SytuiError,
+  type SytuiJobControlSignal,
   type SytuiProcessHooks,
   type SytuiProcessSignal,
   type SytuiRenderOptions,
@@ -211,7 +212,7 @@ class DeferredOutput extends TestOutput {
 }
 
 class TestProcessHooks implements SytuiProcessHooks {
-  readonly #listeners = new Map<SytuiProcessSignal, Set<() => void>>();
+  readonly #listeners = new Map<SytuiProcessSignal | SytuiJobControlSignal, Set<() => void>>();
   readonly #failureSignal: SytuiProcessSignal | undefined;
   readonly #failure: Error;
   readonly removeAttempts: SytuiProcessSignal[] = [];
@@ -244,7 +245,7 @@ class TestProcessHooks implements SytuiProcessHooks {
     for (const listener of this.#listeners.get(signal) ?? []) listener();
   }
 
-  listenerCount(signal: SytuiProcessSignal): number {
+  listenerCount(signal: SytuiProcessSignal | SytuiJobControlSignal): number {
     return this.#listeners.get(signal)?.size ?? 0;
   }
 }
