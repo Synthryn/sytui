@@ -3,6 +3,7 @@ import { SYTUI_CORE_CONTRACT_ID, SYTUI_CORE_REVISION, type SceneNode } from "@sy
 
 import {
   CustomSurface,
+  collectSceneNodeIds,
   createViewportElement,
   Input,
   Overlay,
@@ -230,6 +231,32 @@ describe("SyTUI native JSX runtime", () => {
         expect.objectContaining({ props: { kind: "text", text: "20x4", selectable: false } }),
       ]),
     );
+  });
+
+  it("enumerates the same portal and synthetic IDs as semantic projection", () => {
+    const element = Portal({
+      target: "popup",
+      children: View({ id: "anchor", children: Text({ text: "menu" }) }),
+    });
+    const projected = requireResult(
+      lowerSemanticTreeWithMetadata(element, {
+        baseRevision: null,
+        revision: 1n,
+        sessionGeneration: 1n,
+        viewport: { columns: 20, rows: 4 },
+      }),
+    );
+
+    expect(new Set(projected.scene.nodes.map((node) => node.id))).toEqual(
+      collectSceneNodeIds(element),
+    );
+  });
+
+  it("does not silently truncate deep identity enumeration", () => {
+    let element: UIElement = Text({ text: "leaf" });
+    for (let depth = 0; depth < 300; depth += 1) element = View({ children: element });
+
+    expect(collectSceneNodeIds(element)).toHaveProperty("size", 301);
   });
 
   it("retains viewport factories when a component result receives a key", () => {

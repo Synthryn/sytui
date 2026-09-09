@@ -42,7 +42,13 @@ import {
   sceneStyleFor,
 } from "./semantic-native.ts";
 import { inputNodeIdsFor, inputSelectionFor } from "./semantic-inputs.ts";
-import { identifierValue, nodeIdFor, nodeIdFromSeed, UINT64_MAX } from "./semantic-identifiers.ts";
+import {
+  createSceneIdentityLedger,
+  identifierValue,
+  nodeScope,
+  type SceneIdentityLedger,
+  UINT64_MAX,
+} from "./semantic-identifiers.ts";
 import {
   arrayValue,
   booleanValue,
@@ -106,11 +112,8 @@ interface ProjectionState {
   readonly styleCompiler: StyleCompiler;
   readonly drafts: NodeDraft[];
   readonly draftsByHostIdentity: Map<string, NodeDraft>;
-  readonly usedNodeIds: Set<string>;
+  readonly identity: SceneIdentityLedger;
   readonly usedActionIds: Set<string>;
-  readonly portalGroups: Map<string, string[]>;
-  readonly portalSurfaceIds: Map<string, string>;
-  readonly usedSurfaceIds: Set<string>;
   readonly inputSelections: Map<string, InputSelection>;
   readonly focusedSubtrees: Map<string, boolean>;
   readonly focusedNodeId: string | null;
@@ -172,11 +175,8 @@ export function lowerSemanticTreeWithMetadata(
           : createStyleCompiler({ theme: options.theme }),
       drafts: [],
       draftsByHostIdentity: new Map<string, NodeDraft>(),
-      usedNodeIds: new Set<string>(),
+      identity: createSceneIdentityLedger(),
       usedActionIds: new Set<string>(),
-      portalGroups: new Map<string, string[]>(),
-      portalSurfaceIds: new Map<string, string>(),
-      usedSurfaceIds: new Set<string>(["1"]),
       inputSelections: new Map(),
       focusedSubtrees: new Map<string, boolean>(),
       focusedNodeId: focusedNodeKey(options.focusedNodeId),
@@ -202,8 +202,8 @@ export function lowerSemanticTreeWithMetadata(
       }),
     ];
     const roots: SurfaceRoot[] = [Object.freeze({ surfaceId: "1", nodeId: mainRootId })];
-    for (const [target, portalIds] of state.portalGroups) {
-      const surfaceId = portalSurfaceId(target, state);
+    for (const [target, portalIds] of state.identity.portalGroups) {
+      const surfaceId = state.identity.portalSurfaceId(target);
       const wrapper = addPortalRoot(state, target, surfaceId, portalIds);
       surfaces.push(
         Object.freeze({
@@ -282,7 +282,7 @@ function walkElement(
   if (element.kind === "text" && element.children.length > 0) {
     throw new SemanticInputError("text elements cannot contain children");
   }
-  const id = nodeIdFor(element, path, parentScope, state.usedNodeIds);
+  const id = state.identity.nodeIdFor(element, path, parentScope);
   const hostIdentity =
     parentHostIdentity === null
       ? "root"
@@ -307,7 +307,7 @@ function walkElement(
       ...(anchorId === undefined ? {} : { anchorId }),
       portalTarget:
         element.kind === "portal"
-          ? portalSurfaceId(stringValue(element.props.target) ?? "main", state)
+          ? state.identity.portalSurfaceId(stringValue(element.props.target) ?? "main")
           : null,
     }),
   };
@@ -370,13 +370,11 @@ function walkElement(
 
 function registerPortal(element: UIElement, id: string, state: ProjectionState): void {
   const target = stringValue(element.props.target) ?? "main";
-  const ids = state.portalGroups.get(target) ?? [];
-  if (!ids.includes(id)) ids.push(id);
-  state.portalGroups.set(target, ids);
+  state.identity.registerPortal(target, id);
 }
 
 function addSyntheticRoot(state: ProjectionState, seed: string): string {
-  const id = nodeIdFromSeed(`synthetic:${seed}`, state.usedNodeIds);
+  const id = state.identity.syntheticRootId(seed);
   state.syntheticNodeIds.add(id);
   state.drafts.unshift({
     element: emptyElement("view"),
@@ -403,7 +401,7 @@ function addPortalRoot(
   surfaceId: string,
   portalIds: readonly string[],
 ): string {
-  const id = nodeIdFromSeed(`portal-root:${target}:${surfaceId}`, state.usedNodeIds);
+  const id = state.identity.portalRootId(target, surfaceId);
   state.syntheticNodeIds.add(id);
   state.drafts.push({
     element: emptyElement("view"),
@@ -715,20 +713,6 @@ function pointerRoutesValue(value: UIPropValue | undefined): readonly {
       });
     }),
   );
-}
-
-function nodeScope(element: UIElement, id: string, path: string, parentScope: string): string {
-  if (element.props.id !== undefined) return `id:${id}`;
-  if (element.key !== null) return `key:${parentScope}:${element.key}`;
-  return `path:${parentScope}:${path}`;
-}
-
-function portalSurfaceId(target: string, state: ProjectionState): string {
-  const existing = state.portalSurfaceIds.get(target);
-  if (existing !== undefined) return existing;
-  const id = nodeIdFromSeed(`surface:${target}`, state.usedSurfaceIds);
-  state.portalSurfaceIds.set(target, id);
-  return id;
 }
 
 function labelForElement(element: UIElement): string {

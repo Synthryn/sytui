@@ -80,6 +80,7 @@ export type {
   CustomSurfaceStyle,
 } from "@sytui/core";
 export { lowerSemanticTree, lowerSemanticTreeWithMetadata } from "./semantic.ts";
+export { collectSceneNodeIds } from "./semantic-identifiers.ts";
 export { projectNativeTree } from "./semantic-native.ts";
 export {
   buildNativeOverlayPlan,

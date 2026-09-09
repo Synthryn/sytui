@@ -1,6 +1,7 @@
 import {
   inputControllerMetadataFor,
   retainInputControllerMetadata,
+  collectSceneNodeIds,
   type UIElement,
 } from "@sytui/jsx";
 import type { AppSource } from "./public-types.ts";
@@ -11,7 +12,6 @@ import {
   type SytuiTextInputController,
 } from "./input-binding.ts";
 import { cancelInputCompositions } from "./input-binding-composition.ts";
-import { collectSceneNodeIds } from "./scene-id-occupancy.ts";
 
 const ATTACHMENT_NODE_ID_START = 9_223_372_036_854_775_808n;
 const MAX_SCENE_NODE_ID = 18_446_744_073_709_551_615n;
