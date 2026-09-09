@@ -1,28 +1,26 @@
-//! Capability-gated lowering of scheduled animation frames to Kitty.
+//! Capability-gated Kitty animation lowering with unpublished candidates.
 //!
-//! This adapter deliberately knows nothing about timelines or interpolation.
-//! The scheduler supplies an [`AnimationFrameRequest`], while the caller
-//! supplies the already-rasterized surface and optional changed rectangle.
-//! When the complete typed Kitty proof is not current, the adapter returns the
-//! original cell bytes without emitting an animation command.
+//! The scheduler owns animation time. This module owns only the terminal
+//! representation: frame residency, bounded payload admission, protocol
+//! serialization, and two-phase publication after a successful terminal write.
 
-use std::{collections::BTreeSet, fmt};
+use std::{collections::BTreeMap, fmt};
 
 use crate::{
     AnimationFrame, AnimationFrameCapabilityReason, AnimationFrameRequest, CompositionCapabilities,
-    GraphicsEncoding, GraphicsResourceError, GraphicsResourceInput, GraphicsResourceKey,
-    GraphicsResourceKind, GraphicsResourceLedger, GraphicsResourceLimits, KittyAction,
-    KittyAnimationCapabilityContext, KittyCommand, KittyCommandError, KittyCursorMovement,
-    KittyDeleteTarget, KittyField, KittyFormat, KittyFrameEnvelope, KittyFrameResource,
-    KittyFramingError, KittyImageId, KittyTransferFrame, KittyTransferPayload,
-    MAX_COMPOSITION_ANIMATION_FRAMES, MAX_GRAPHICS_RESOURCE_PAYLOAD_BYTES, TerminalImageResidency,
-    TerminalImageResidencyError, TerminalImageResidencyLedger, TerminalImageResidencyLimits,
-    TransferLimits,
+    GraphicsContentHash, GraphicsResourceError, GraphicsResourceKey, GraphicsResourceLedger,
+    GraphicsResourceLimits, KittyAnimationCapabilityContext, KittyCommandError, KittyFrameEnvelope,
+    KittyFrameResource, KittyFramingError, KittyImageId, MAX_COMPOSITION_ANIMATION_FRAMES,
+    MAX_GRAPHICS_RESOURCE_PAYLOAD_BYTES, TerminalImageResidency, TerminalImageResidencyError,
+    TerminalImageResidencyLedger, TerminalImageResidencyLimits, TransferLimits,
 };
 
-/// Maximum bytes accepted for one animation surface or delta.
+use crate::kitty_animation_lifecycle as lifecycle;
+use crate::kitty_animation_protocol as protocol;
+
+/// Maximum raw RGBA bytes admitted by one animation frame.
 pub const MAX_KITTY_ANIMATION_FRAME_BYTES: usize = MAX_GRAPHICS_RESOURCE_PAYLOAD_BYTES;
-/// Maximum encoded output accepted for one lowered animation frame.
+/// Maximum serialized bytes admitted by one cell-plus-animation envelope.
 pub const MAX_KITTY_ANIMATION_OUTPUT_BYTES: usize = crate::MAX_KITTY_ENVELOPE_BYTES;
 
 /// A non-empty, non-negative pixel rectangle used by frame deltas and crops.
@@ -32,21 +30,24 @@ pub struct KittyAnimationRect {
     pub x: u32,
     /// Top edge in pixels.
     pub y: u32,
-    /// Rectangle width in pixels.
+    /// Width in pixels.
     pub width: u32,
-    /// Rectangle height in pixels.
+    /// Height in pixels.
     pub height: u32,
 }
 
 impl KittyAnimationRect {
-    /// Construct a rectangle. Zero extents are rejected by lowering because
-    /// Kitty treats the corresponding fields as omitted rather than empty.
+    /// Construct a rectangle. Bounds are checked when it is lowered.
     #[must_use]
     pub const fn new(x: u32, y: u32, width: u32, height: u32) -> Self {
         Self { x, y, width, height }
     }
 
-    fn validate(self, image_width: u32, image_height: u32) -> Result<(), KittyAnimationError> {
+    pub(crate) fn validate(
+        self,
+        image_width: u32,
+        image_height: u32,
+    ) -> Result<(), KittyAnimationError> {
         if self.width == 0 || self.height == 0 {
             return Err(KittyAnimationError::InvalidRectangle);
         }
@@ -60,7 +61,7 @@ impl KittyAnimationRect {
         Ok(())
     }
 
-    fn byte_len(self) -> Result<usize, KittyAnimationError> {
+    pub(crate) fn byte_len(self) -> Result<usize, KittyAnimationError> {
         usize::try_from(self.width)
             .ok()
             .and_then(|width| usize::try_from(self.height).ok().map(|height| (width, height)))
@@ -73,20 +74,20 @@ impl KittyAnimationRect {
 /// A rectangular composition from one existing animation frame to another.
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd, Hash)]
 pub struct KittyAnimationComposition {
-    /// Source frame, represented as a zero-based scheduler frame.
+    /// Source scheduler frame index.
     pub source_frame: AnimationFrame,
-    /// Destination frame, represented as a zero-based scheduler frame.
+    /// Destination scheduler frame index.
     pub destination_frame: AnimationFrame,
-    /// Source rectangle in the source frame.
+    /// Source rectangle.
     pub source: KittyAnimationRect,
-    /// Destination rectangle in the destination frame.
+    /// Destination rectangle.
     pub destination: KittyAnimationRect,
-    /// Whether to replace destination pixels instead of alpha blending.
+    /// Replace destination pixels instead of alpha blending.
     pub replace: bool,
 }
 
 impl KittyAnimationComposition {
-    /// Construct a rectangular composition operation.
+    /// Construct a checked-at-lowering composition request.
     #[must_use]
     pub const fn new(
         source_frame: AnimationFrame,
@@ -97,7 +98,7 @@ impl KittyAnimationComposition {
         Self { source_frame, destination_frame, source, destination, replace: true }
     }
 
-    /// Select alpha blending instead of simple pixel replacement.
+    /// Use Kitty's alpha-blend composition mode.
     #[must_use]
     pub const fn with_alpha_blend(mut self) -> Self {
         self.replace = false;
@@ -108,18 +109,17 @@ impl KittyAnimationComposition {
 /// Rasterized pixels for one scheduler request.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct KittyAnimationFrameInput {
-    /// Full row-major RGBA surface bytes. A delta is extracted from this data.
+    /// Full row-major RGBA surface bytes.
     pub rgba: Vec<u8>,
-    /// Optional changed rectangle. Only this rectangle is transmitted.
+    /// Optional changed rectangle extracted from `rgba`.
     pub delta: Option<KittyAnimationRect>,
-    /// Existing frame used as the background canvas. When absent, the prior
-    /// frame is used for non-root frames.
+    /// Scheduler frame used as the new frame's background canvas.
     pub base_frame: Option<AnimationFrame>,
-    /// Replace pixels in the selected base canvas rather than alpha blending.
+    /// Replace pixels instead of alpha blending.
     pub replace: bool,
-    /// Optional gap for the transmitted frame in milliseconds.
+    /// Optional gap in milliseconds.
     pub gap_millis: Option<i32>,
-    /// Optional rectangular frame composition after the frame is loaded.
+    /// Optional rectangular composition after frame loading.
     pub composition: Option<KittyAnimationComposition>,
 }
 
@@ -137,28 +137,28 @@ impl KittyAnimationFrameInput {
         }
     }
 
-    /// Set a changed rectangle for localized transmission.
+    /// Set a changed rectangle.
     #[must_use]
     pub const fn with_delta(mut self, delta: KittyAnimationRect) -> Self {
         self.delta = Some(delta);
         self
     }
 
-    /// Set the base frame used for a new frame.
+    /// Set the background scheduler frame.
     #[must_use]
     pub const fn with_base_frame(mut self, frame: AnimationFrame) -> Self {
         self.base_frame = Some(frame);
         self
     }
 
-    /// Set the frame gap.
+    /// Set a frame gap.
     #[must_use]
     pub const fn with_gap_millis(mut self, gap_millis: i32) -> Self {
         self.gap_millis = Some(gap_millis);
         self
     }
 
-    /// Attach a rectangular composition operation.
+    /// Attach a rectangular composition.
     #[must_use]
     pub const fn with_composition(mut self, composition: KittyAnimationComposition) -> Self {
         self.composition = Some(composition);
@@ -166,44 +166,47 @@ impl KittyAnimationFrameInput {
     }
 }
 
-/// Why an animation request used the complete cell fallback.
+/// Why a request was lowered to cells.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum KittyAnimationFallback {
-    /// The typed capability context was absent, stale, or unsupported.
+    /// The typed Kitty capability proof was absent, stale, or unsupported.
     Capability(AnimationFrameCapabilityReason),
 }
 
-/// One successful or fallback lowering result.
+/// Serialized result for one prepared request.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct KittyAnimationFrameResult {
     envelope: KittyFrameEnvelope,
     image_id: Option<KittyImageId>,
-    frame_id: Option<u32>,
+    terminal_frame: Option<u32>,
     used_delta: bool,
     fallback: Option<KittyAnimationFallback>,
 }
 
 impl KittyAnimationFrameResult {
-    fn animated(
+    pub(crate) fn animated(
         envelope: KittyFrameEnvelope,
         image_id: KittyImageId,
-        frame_id: u32,
+        terminal_frame: u32,
         used_delta: bool,
     ) -> Self {
         Self {
             envelope,
             image_id: Some(image_id),
-            frame_id: Some(frame_id),
+            terminal_frame: Some(terminal_frame),
             used_delta,
             fallback: None,
         }
     }
 
-    fn cell_fallback(cell_bytes: &[u8], reason: AnimationFrameCapabilityReason) -> Self {
+    pub(crate) fn fallback_result(
+        envelope: KittyFrameEnvelope,
+        reason: AnimationFrameCapabilityReason,
+    ) -> Self {
         Self {
-            envelope: KittyFrameEnvelope::new(cell_bytes.to_vec()),
+            envelope,
             image_id: None,
-            frame_id: None,
+            terminal_frame: None,
             used_delta: false,
             fallback: Some(KittyAnimationFallback::Capability(reason)),
         }
@@ -215,50 +218,50 @@ impl KittyAnimationFrameResult {
         &self.envelope
     }
 
-    /// Return the terminal image id when animation lowering was selected.
+    /// Return the retained Kitty image id, if animation was selected.
     #[must_use]
     pub const fn image_id(&self) -> Option<KittyImageId> {
         self.image_id
     }
 
-    /// Return the 1-based Kitty frame id when animation lowering was selected.
+    /// Return the 1-based terminal frame id, if animation was selected.
     #[must_use]
     pub const fn frame_id(&self) -> Option<u32> {
-        self.frame_id
+        self.terminal_frame
     }
 
-    /// Return whether only a changed rectangle was transmitted.
+    /// Return whether a changed rectangle was transmitted.
     #[must_use]
     pub const fn used_delta(&self) -> bool {
         self.used_delta
     }
 
-    /// Return the capability fallback reason, if cells were selected.
+    /// Return the fallback reason, if cells were selected.
     #[must_use]
     pub const fn fallback(&self) -> Option<KittyAnimationFallback> {
         self.fallback
     }
 
-    /// Return whether this result contains Kitty animation operations.
+    /// Return whether animation commands are present.
     #[must_use]
     pub const fn is_animated(&self) -> bool {
         self.fallback.is_none()
     }
 }
 
-/// Terminal-side errors that invalidate a retained animation image.
+/// Terminal replies that invalidate a retained animation image.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum KittyAnimationTerminalError {
-    /// Kitty could not find the image or frame identity.
+    /// Image or frame was not found.
     EnOent,
-    /// Kitty could not allocate storage for the frame.
+    /// Terminal animation storage is full.
     EnSpc,
     /// Kitty rejected a command argument.
     EInval,
 }
 
 impl KittyAnimationTerminalError {
-    /// Parse the bounded error token from a Kitty reply message.
+    /// Parse a bounded Kitty error token.
     #[must_use]
     pub fn parse(message: &str) -> Option<Self> {
         if message.starts_with("ENOENT") {
@@ -273,85 +276,89 @@ impl KittyAnimationTerminalError {
     }
 }
 
-/// Stable classification of animation-lowering failures.
+/// Stable animation lowering failure class.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum KittyAnimationErrorKind {
-    /// A lowerer was closed.
+    /// Lowerer is closed.
     Closed,
-    /// A supplied input or identity was malformed.
+    /// Input or identity is malformed.
     InvalidInput,
-    /// A rectangle or checked arithmetic operation was invalid.
+    /// Rectangle or checked arithmetic failed.
     Geometry,
-    /// A bounded resource, frame, id, or output limit was exceeded.
+    /// A configured or protocol bound was exceeded.
     LimitExceeded,
-    /// A request or resource belongs to an old animation generation.
+    /// Request/resource/session generation is stale.
     StaleGeneration,
-    /// A terminal error invalidated the retained image.
+    /// A prepared candidate is no longer publishable.
+    StaleCandidate,
+    /// Kitty reported a terminal-side failure.
     Terminal,
-    /// The production resource ledger rejected the surface.
+    /// Resource ledger rejected the input.
     Resource,
-    /// The production residency ledger rejected the terminal image.
+    /// Residency ledger rejected the terminal image.
     Residency,
-    /// Kitty transfer framing rejected the payload.
+    /// Transfer framing failed.
     Framing,
-    /// The typed Kitty command rejected an operation.
+    /// Command encoding failed.
     Command,
 }
 
 /// Errors returned by typed Kitty animation lowering.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum KittyAnimationError {
-    /// The lowerer has been closed.
+    /// Lowerer is closed.
     Closed,
-    /// A required input is malformed.
+    /// Input is malformed.
     InvalidInput,
-    /// A non-empty rectangle or checked arithmetic operation is invalid.
+    /// Rectangle is empty or out of bounds.
     InvalidRectangle,
     /// Checked arithmetic overflowed.
     ArithmeticOverflow,
-    /// The frame namespace or output bound was exceeded.
+    /// A frame, resource, output, or encoded bound was exceeded.
     LimitExceeded,
-    /// A request uses a stale scheduler handle.
+    /// Scheduler handle is stale.
     StaleHandle,
-    /// A request or capability context uses an old session generation.
+    /// Request/resource/session generation is stale.
     StaleGeneration,
-    /// The resource generation was reused for different bytes.
+    /// A prepared candidate is no longer publishable.
+    StaleCandidate,
+    /// Resource bytes changed without a new generation.
     StaleResource,
-    /// A Kitty terminal reply invalidated the retained image.
+    /// Kitty image/frame was missing.
     TerminalMissing,
-    /// Kitty reported insufficient animation storage.
+    /// Kitty animation storage was full.
     TerminalStorageFull,
-    /// Kitty rejected a command argument.
+    /// Kitty rejected an argument.
     TerminalInvalidArgument,
-    /// An image id was not retained by this lowerer.
+    /// No retained image matches the reply.
     UnknownImage,
-    /// The resource ledger rejected the surface.
+    /// Resource ledger failure.
     Resource(KittyAnimationResourceErrorKind),
-    /// The residency ledger rejected the terminal image.
+    /// Residency ledger failure.
     Residency(KittyAnimationResidencyErrorKind),
-    /// Transfer framing rejected the payload.
+    /// Transfer framing failure.
     Framing,
-    /// Command encoding rejected the operation.
+    /// Command encoding failure.
     Command,
 }
 
-/// Compact resource error classification used by [`KittyAnimationError`].
+/// Compact resource error classification.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum KittyAnimationResourceErrorKind {
-    /// A resource bound or payload was invalid.
+    /// Invalid metadata or bytes.
     Invalid,
-    /// Resource memory or count was exhausted.
+    /// Resource count or memory bound.
     Limit,
-    /// A resource identity was missing or stale.
+    /// Missing or stale resource.
     Missing,
 }
 
-/// Compact residency error classification used by [`KittyAnimationError`].
+/// Compact terminal residency error classification.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum KittyAnimationResidencyErrorKind {
-    /// A terminal id or residency bound was exhausted.
+    /// Image id or residency bound.
     Limit,
-    /// A residency token was missing or stale.
+    /// Missing or stale residency.
     Missing,
 }
 
@@ -374,6 +381,7 @@ impl KittyAnimationError {
             | Self::Resource(KittyAnimationResourceErrorKind::Missing) => {
                 KittyAnimationErrorKind::StaleGeneration
             }
+            Self::StaleCandidate => KittyAnimationErrorKind::StaleCandidate,
             Self::TerminalMissing | Self::TerminalStorageFull | Self::TerminalInvalidArgument => {
                 KittyAnimationErrorKind::Terminal
             }
@@ -399,6 +407,7 @@ impl fmt::Display for KittyAnimationError {
             Self::LimitExceeded => "Kitty animation bound was exceeded",
             Self::StaleHandle => "Kitty animation request handle is stale",
             Self::StaleGeneration => "Kitty animation generation is stale",
+            Self::StaleCandidate => "Kitty animation candidate is stale",
             Self::StaleResource => "Kitty animation resource generation was reused",
             Self::TerminalMissing => "Kitty terminal image or frame is missing",
             Self::TerminalStorageFull => "Kitty terminal animation storage is full",
@@ -414,29 +423,46 @@ impl fmt::Display for KittyAnimationError {
 
 impl std::error::Error for KittyAnimationError {}
 
-/// Bounded Kitty animation lowerer with production resource and residency
-/// ledgers.
-#[derive(Clone, Debug)]
-pub struct KittyAnimationLowerer {
-    session_generation: u64,
-    resources: GraphicsResourceLedger,
-    images: TerminalImageResidencyLedger,
-    image: Option<AnimationImageState>,
-    handle: Option<crate::AnimationHandle>,
-    frames: BTreeSet<u32>,
-    closed: bool,
-    maximum_output: usize,
-    transfer_limits: TransferLimits,
+/// One application resource retained behind one terminal image id.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct AnimationImageState {
+    pub(crate) application_id: u64,
+    pub(crate) application_generation: u64,
+    pub(crate) key: GraphicsResourceKey,
+    pub(crate) residency: TerminalImageResidency,
+    pub(crate) width: u32,
+    pub(crate) height: u32,
 }
 
+/// Mapping from a scheduler frame index to a terminal frame residency.
 #[derive(Clone, Copy, Debug)]
-struct AnimationImageState {
-    application_id: u64,
-    application_generation: u64,
-    key: GraphicsResourceKey,
-    residency: TerminalImageResidency,
-    width: u32,
-    height: u32,
+pub(crate) struct AnimationFrameResidency {
+    pub(crate) terminal_frame: u32,
+    pub(crate) digest: GraphicsContentHash,
+}
+
+#[derive(Clone, Copy)]
+struct FrameResidencyRequest {
+    scheduler_frame: u32,
+    digest: GraphicsContentHash,
+    is_root: bool,
+    image_id: KittyImageId,
+}
+
+/// Bounded Kitty animation lowerer with unpublished candidates.
+#[derive(Clone, Debug)]
+pub struct KittyAnimationLowerer {
+    pub(crate) session_generation: u64,
+    pub(crate) resources: GraphicsResourceLedger,
+    pub(crate) images: TerminalImageResidencyLedger,
+    pub(crate) image: Option<AnimationImageState>,
+    pub(crate) handle: Option<crate::AnimationHandle>,
+    pub(crate) frames: BTreeMap<u32, AnimationFrameResidency>,
+    pub(crate) next_terminal_frame: u32,
+    pub(crate) closed: bool,
+    pub(crate) revision: u64,
+    pub(crate) maximum_output: usize,
+    pub(crate) transfer_limits: TransferLimits,
 }
 
 impl KittyAnimationLowerer {
@@ -449,8 +475,10 @@ impl KittyAnimationLowerer {
             images: TerminalImageResidencyLedger::for_session(session_generation),
             image: None,
             handle: None,
-            frames: BTreeSet::new(),
+            frames: BTreeMap::new(),
+            next_terminal_frame: 1,
             closed: false,
+            revision: 0,
             maximum_output: MAX_KITTY_ANIMATION_OUTPUT_BYTES,
             transfer_limits: TransferLimits::default_for(crate::TransferMedia::Chunked),
         }
@@ -460,8 +488,8 @@ impl KittyAnimationLowerer {
     ///
     /// # Errors
     ///
-    /// Returns an error when either ledger limit or the transfer limit is
-    /// outside the existing bounded protocol contract.
+    /// Returns an error when a supplied bound is outside the existing protocol
+    /// contract.
     pub fn with_limits(
         session_generation: u64,
         resource_limits: GraphicsResourceLimits,
@@ -488,8 +516,10 @@ impl KittyAnimationLowerer {
             images,
             image: None,
             handle: None,
-            frames: BTreeSet::new(),
+            frames: BTreeMap::new(),
+            next_terminal_frame: 1,
             closed: false,
+            revision: 0,
             maximum_output,
             transfer_limits,
         })
@@ -513,7 +543,7 @@ impl KittyAnimationLowerer {
         self.images.len()
     }
 
-    /// Return the number of animation frames acknowledged by this lowerer.
+    /// Return the number of scheduler-to-terminal frame mappings.
     #[must_use]
     pub fn frame_count(&self) -> usize {
         self.frames.len()
@@ -528,43 +558,318 @@ impl KittyAnimationLowerer {
         }
     }
 
-    /// Close the lowerer. Future lowering is rejected without touching state.
-    pub fn close(&mut self) {
-        self.closed = true;
-    }
-
-    /// Reset the terminal endpoint to a strictly newer session generation.
+    /// Publish a prepared candidate after its envelope was delivered.
     ///
     /// # Errors
     ///
-    /// Returns a stale-generation error for same or older generations and a
-    /// closed error after shutdown.
-    pub fn reset(&mut self, session_generation: u64) -> Result<(), KittyAnimationError> {
+    /// Returns [`KittyAnimationError::StaleCandidate`] when a candidate was
+    /// prepared from an older state or a different session.
+    pub fn commit(&mut self, candidate: Self) -> Result<(), KittyAnimationError> {
+        let expected = self.revision.checked_add(1).ok_or(KittyAnimationError::StaleCandidate)?;
+        if candidate.revision != expected || candidate.session_generation < self.session_generation
+        {
+            return Err(KittyAnimationError::StaleCandidate);
+        }
+        *self = candidate;
+        Ok(())
+    }
+
+    /// Prepare one frame without mutating this lowerer.
+    ///
+    /// The returned candidate must be committed only after the caller has
+    /// successfully delivered its envelope. Dropping it preserves the prior
+    /// terminal/resource state for retry or failure cleanup.
+    ///
+    /// # Errors
+    ///
+    /// Returns a bounded input, resource, framing, or terminal-state error.
+    pub fn lower(
+        &self,
+        capabilities: &CompositionCapabilities,
+        context: Option<&KittyAnimationCapabilityContext>,
+        request: &AnimationFrameRequest,
+        image: &KittyFrameResource,
+        frame: &KittyAnimationFrameInput,
+        cell_bytes: &[u8],
+    ) -> Result<(Self, KittyAnimationFrameResult), KittyAnimationError> {
+        if self.closed {
+            return Err(KittyAnimationError::Closed);
+        }
+        let Some(context) = context else {
+            return self.prepare_fallback(
+                cell_bytes,
+                AnimationFrameCapabilityReason::PhysicalEvidenceUnavailable,
+            );
+        };
+        if let Err(reason) = capabilities.animation_frame_decision(context) {
+            return self.prepare_fallback(cell_bytes, reason);
+        }
+        if context.generation().session() != self.session_generation {
+            return self
+                .prepare_fallback(cell_bytes, AnimationFrameCapabilityReason::GenerationMismatch);
+        }
+        let transfer_limits = context.animation_transfer_limits().unwrap_or(self.transfer_limits);
+        protocol::preflight(self, request, image, frame, cell_bytes, transfer_limits)?;
+        self.prepare_supported(request, image, frame, cell_bytes, transfer_limits)
+    }
+
+    fn prepare_supported(
+        &self,
+        request: &AnimationFrameRequest,
+        image: &KittyFrameResource,
+        frame: &KittyAnimationFrameInput,
+        cell_bytes: &[u8],
+        transfer_limits: TransferLimits,
+    ) -> Result<(Self, KittyAnimationFrameResult), KittyAnimationError> {
+        if let Some(handle) = self.handle {
+            if handle != request.handle {
+                return Err(KittyAnimationError::StaleHandle);
+            }
+        }
+        let mut candidate = self.clone();
+        candidate.revision = self.next_revision()?;
+        candidate.transfer_limits = transfer_limits;
+        if candidate.handle.is_none() {
+            candidate.handle = Some(request.handle);
+        }
+        let mut envelope = KittyFrameEnvelope::new(cell_bytes.to_vec());
+        let image_state = lifecycle::ensure_image(&mut candidate, image, &mut envelope)?;
+        if let std::collections::btree_map::Entry::Vacant(entry) = candidate.frames.entry(0) {
+            entry.insert(AnimationFrameResidency {
+                terminal_frame: 1,
+                digest: protocol::frame_digest(&image.rgba),
+            });
+            candidate.next_terminal_frame = candidate.next_terminal_frame.max(2);
+        }
+        let scheduler_frame = request.frame.index();
+        let digest = protocol::frame_digest(&frame.rgba);
+        let is_root = scheduler_frame == 0;
+        if is_root && frame.rgba != image.rgba {
+            return Err(KittyAnimationError::InvalidInput);
+        }
+        if is_root && frame.delta.is_some() {
+            return Err(KittyAnimationError::InvalidInput);
+        }
+        let residency = candidate.prepare_residency(
+            &mut envelope,
+            image,
+            frame,
+            FrameResidencyRequest {
+                scheduler_frame,
+                digest,
+                is_root,
+                image_id: image_state.residency.image_id(),
+            },
+        )?;
+        if let Some(composition) = frame.composition {
+            protocol::append_composition(
+                &mut envelope,
+                &candidate,
+                composition,
+                image_state.residency.image_id(),
+                image.width,
+                image.height,
+            )?;
+        }
+        protocol::append_animation_selection(
+            &mut envelope,
+            image_state.residency.image_id(),
+            residency.terminal_frame,
+            request.final_frame,
+            frame.gap_millis,
+        )?;
+        if envelope.len() > candidate.maximum_output {
+            return Err(KittyAnimationError::LimitExceeded);
+        }
+        Ok((
+            candidate,
+            KittyAnimationFrameResult::animated(
+                envelope,
+                image_state.residency.image_id(),
+                residency.terminal_frame,
+                frame.delta.is_some(),
+            ),
+        ))
+    }
+
+    fn prepare_residency(
+        &mut self,
+        envelope: &mut KittyFrameEnvelope,
+        image: &KittyFrameResource,
+        frame: &KittyAnimationFrameInput,
+        request: FrameResidencyRequest,
+    ) -> Result<AnimationFrameResidency, KittyAnimationError> {
+        if let Some(existing) = self.frames.get(&request.scheduler_frame).copied() {
+            if existing.digest != request.digest {
+                let payload = protocol::frame_payload(image, frame)?;
+                protocol::append_frame_transfer(
+                    envelope,
+                    protocol::FrameTransferSpec {
+                        image_id: request.image_id,
+                        terminal_frame: existing.terminal_frame,
+                        edit: true,
+                        base_terminal_frame: None,
+                    },
+                    payload,
+                    frame,
+                    self.transfer_limits,
+                )?;
+                self.frames.insert(
+                    request.scheduler_frame,
+                    AnimationFrameResidency { digest: request.digest, ..existing },
+                );
+            }
+            return Ok(existing);
+        }
+        if request.is_root {
+            let root = AnimationFrameResidency { terminal_frame: 1, digest: request.digest };
+            self.frames.insert(0, root);
+            self.next_terminal_frame = self.next_terminal_frame.max(2);
+            return Ok(root);
+        }
+        let terminal_frame = self.allocate_terminal_frame()?;
+        let base_terminal = protocol::resolve_base_frame(self, frame.base_frame)?;
+        let payload = protocol::frame_payload(image, frame)?;
+        protocol::append_frame_transfer(
+            envelope,
+            protocol::FrameTransferSpec {
+                image_id: request.image_id,
+                terminal_frame,
+                edit: false,
+                base_terminal_frame: base_terminal,
+            },
+            payload,
+            frame,
+            self.transfer_limits,
+        )?;
+        let residency = AnimationFrameResidency { terminal_frame, digest: request.digest };
+        self.frames.insert(request.scheduler_frame, residency);
+        Ok(residency)
+    }
+
+    fn prepare_fallback(
+        &self,
+        cell_bytes: &[u8],
+        reason: AnimationFrameCapabilityReason,
+    ) -> Result<(Self, KittyAnimationFrameResult), KittyAnimationError> {
+        let mut candidate = self.clone();
+        candidate.revision = self.next_revision()?;
+        let envelope = lifecycle::retire_for_fallback(&mut candidate, cell_bytes)?;
+        Ok((candidate, KittyAnimationFrameResult::fallback_result(envelope, reason)))
+    }
+
+    /// Prepare a finish, cancel, or unmount retirement.
+    ///
+    /// # Errors
+    ///
+    /// Returns a bounded command or candidate-publication error.
+    pub fn prepare_finish(
+        &self,
+        cell_bytes: &[u8],
+    ) -> Result<(Self, KittyFrameEnvelope), KittyAnimationError> {
+        self.prepare_retirement(cell_bytes, false)
+    }
+
+    /// Prepare cancellation retirement without publishing state yet.
+    ///
+    /// # Errors
+    ///
+    /// Returns a bounded command or candidate-publication error.
+    pub fn prepare_cancel(
+        &self,
+        cell_bytes: &[u8],
+    ) -> Result<(Self, KittyFrameEnvelope), KittyAnimationError> {
+        self.prepare_retirement(cell_bytes, false)
+    }
+
+    /// Prepare unmount retirement without publishing state yet.
+    ///
+    /// # Errors
+    ///
+    /// Returns a bounded command or candidate-publication error.
+    pub fn prepare_unmount(
+        &self,
+        cell_bytes: &[u8],
+    ) -> Result<(Self, KittyFrameEnvelope), KittyAnimationError> {
+        self.prepare_retirement(cell_bytes, false)
+    }
+
+    /// Prepare close retirement. The returned candidate is closed only after
+    /// the caller commits it following successful delivery.
+    ///
+    /// # Errors
+    ///
+    /// Returns a bounded command or candidate-publication error.
+    pub fn prepare_close(
+        &self,
+        cell_bytes: &[u8],
+    ) -> Result<(Self, KittyFrameEnvelope), KittyAnimationError> {
+        self.prepare_retirement(cell_bytes, true)
+    }
+
+    /// Prepare generation-qualified reset and cleanup.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`KittyAnimationError::StaleGeneration`] for a non-newer
+    /// session and a bounded command error when cleanup cannot be serialized.
+    pub fn prepare_reset(
+        &self,
+        session_generation: u64,
+        cell_bytes: &[u8],
+    ) -> Result<(Self, KittyFrameEnvelope), KittyAnimationError> {
         if self.closed {
             return Err(KittyAnimationError::Closed);
         }
         if session_generation <= self.session_generation {
             return Err(KittyAnimationError::StaleGeneration);
         }
-        self.images
+        let (mut candidate, envelope) = self.prepare_retirement(cell_bytes, false)?;
+        candidate
+            .images
             .reset_for(session_generation)
             .map_err(|_| KittyAnimationError::StaleGeneration)?;
-        self.resources.clear();
-        self.session_generation = session_generation;
-        self.image = None;
-        self.handle = None;
-        self.frames.clear();
-        Ok(())
+        candidate.resources.clear();
+        candidate.session_generation = session_generation;
+        Ok((candidate, envelope))
     }
 
-    /// Report a terminal error for the retained image and make the next frame
-    /// retry from a fresh residency.
+    fn prepare_retirement(
+        &self,
+        cell_bytes: &[u8],
+        closed: bool,
+    ) -> Result<(Self, KittyFrameEnvelope), KittyAnimationError> {
+        let mut candidate = self.clone();
+        candidate.revision = self.next_revision()?;
+        candidate.closed = closed;
+        let envelope = lifecycle::retire(&mut candidate, cell_bytes)?;
+        Ok((candidate, envelope))
+    }
+
+    fn next_revision(&self) -> Result<u64, KittyAnimationError> {
+        self.revision.checked_add(1).ok_or(KittyAnimationError::StaleCandidate)
+    }
+
+    fn allocate_terminal_frame(&mut self) -> Result<u32, KittyAnimationError> {
+        if self.frames.len()
+            >= usize::try_from(MAX_COMPOSITION_ANIMATION_FRAMES).unwrap_or(usize::MAX)
+        {
+            return Err(KittyAnimationError::LimitExceeded);
+        }
+        let frame = self.next_terminal_frame;
+        if frame == 0 || frame > MAX_COMPOSITION_ANIMATION_FRAMES {
+            return Err(KittyAnimationError::LimitExceeded);
+        }
+        self.next_terminal_frame =
+            frame.checked_add(1).ok_or(KittyAnimationError::LimitExceeded)?;
+        Ok(frame)
+    }
+
+    /// Report a terminal-side image failure after a delivered command.
     ///
     /// # Errors
     ///
-    /// Returns [`KittyAnimationError::UnknownImage`] for an unretained or
-    /// mismatched image id, [`KittyAnimationError::Closed`] after shutdown,
-    /// or the corresponding terminal error after marking the image lost.
+    /// Returns a deterministic terminal, closed, or unknown-image error.
     pub fn report_terminal_error(
         &mut self,
         image_id: KittyImageId,
@@ -601,416 +906,12 @@ impl KittyAnimationLowerer {
             }
         }
     }
-
-    /// Lower one scheduler request. Unsupported or stale capability evidence
-    /// produces a cell-only result instead of an animation error.
-    ///
-    /// # Errors
-    ///
-    /// Returns a bounded input, resource, framing, or terminal-state error
-    /// after positive Kitty capability evidence has selected animation.
-    pub fn lower(
-        &mut self,
-        capabilities: &CompositionCapabilities,
-        context: Option<&KittyAnimationCapabilityContext>,
-        request: &AnimationFrameRequest,
-        image: &KittyFrameResource,
-        frame: &KittyAnimationFrameInput,
-        cell_bytes: &[u8],
-    ) -> Result<KittyAnimationFrameResult, KittyAnimationError> {
-        if self.closed {
-            return Err(KittyAnimationError::Closed);
-        }
-        let Some(context) = context else {
-            return Ok(KittyAnimationFrameResult::cell_fallback(
-                cell_bytes,
-                AnimationFrameCapabilityReason::PhysicalEvidenceUnavailable,
-            ));
-        };
-        if let Err(reason) = capabilities.animation_frame_decision(context) {
-            return Ok(KittyAnimationFrameResult::cell_fallback(cell_bytes, reason));
-        }
-        if context.generation().session() != self.session_generation {
-            return Ok(KittyAnimationFrameResult::cell_fallback(
-                cell_bytes,
-                AnimationFrameCapabilityReason::GenerationMismatch,
-            ));
-        }
-        let transfer_limits = context.animation_transfer_limits().unwrap_or(self.transfer_limits);
-        self.lower_supported(request, image, frame, cell_bytes, transfer_limits)
-    }
-
-    #[expect(
-        clippy::too_many_lines,
-        reason = "The bounded animation lowering path keeps admission, transfer, composition, and commit atomic."
-    )]
-    fn lower_supported(
-        &mut self,
-        request: &AnimationFrameRequest,
-        image: &KittyFrameResource,
-        frame: &KittyAnimationFrameInput,
-        cell_bytes: &[u8],
-        transfer_limits: TransferLimits,
-    ) -> Result<KittyAnimationFrameResult, KittyAnimationError> {
-        if self.closed {
-            return Err(KittyAnimationError::Closed);
-        }
-        if let Some(handle) = self.handle {
-            if handle != request.handle {
-                return Err(KittyAnimationError::StaleHandle);
-            }
-        }
-        let frame_id = request
-            .frame
-            .index()
-            .checked_add(1)
-            .filter(|frame_id| *frame_id <= MAX_COMPOSITION_ANIMATION_FRAMES)
-            .ok_or(KittyAnimationError::LimitExceeded)?;
-        validate_image_input(image)?;
-        if frame.rgba.len() > MAX_KITTY_ANIMATION_FRAME_BYTES {
-            return Err(KittyAnimationError::LimitExceeded);
-        }
-        let mut candidate = self.clone();
-        if candidate.handle.is_none() {
-            candidate.handle = Some(request.handle);
-        }
-        candidate.transfer_limits = transfer_limits;
-        let mut envelope = KittyFrameEnvelope::new(cell_bytes.to_vec());
-        let image_state = candidate.ensure_image(image, &mut envelope)?;
-        let is_root = frame_id == 1;
-        if is_root {
-            if frame.delta.is_some() || frame.composition.is_some() {
-                return Err(KittyAnimationError::InvalidInput);
-            }
-            if frame.rgba != image.rgba {
-                return Err(KittyAnimationError::InvalidInput);
-            }
-        } else {
-            let (payload, delta) = frame_payload(image, frame)?;
-            let base_frame =
-                frame.base_frame.or_else(|| Some(AnimationFrame::new(frame_id.saturating_sub(2))));
-            if let Some(base_frame) = base_frame {
-                let base_id = frame_id_for(base_frame)?;
-                if base_id != frame_id && !candidate.frames.contains(&base_id) {
-                    return Err(KittyAnimationError::InvalidInput);
-                }
-            }
-            let mut fields = vec![KittyField::ImageId(image_state.residency.image_id())];
-            if let Some(delta) = delta {
-                fields.extend([
-                    KittyField::SourceX(u64::from(delta.x)),
-                    KittyField::SourceY(u64::from(delta.y)),
-                ]);
-            }
-            if let Some(base_frame) = base_frame {
-                let base_id = frame_id_for(base_frame)?;
-                fields.push(KittyField::Columns(u64::from(base_id)));
-            }
-            if frame.replace {
-                fields.push(KittyField::OffsetX(1));
-            }
-            if let Some(gap) = frame.gap_millis {
-                fields.push(KittyField::ZIndex(i64::from(gap)));
-            }
-            let transfer = KittyTransferFrame::new_with_action(
-                &payload,
-                candidate.transfer_limits,
-                KittyAction::TransmitFrame,
-                fields,
-            )
-            .map_err(KittyAnimationError::from)?;
-            envelope = envelope.with_transfer(&transfer);
-        }
-        if let Some(composition) = frame.composition {
-            let source_id = frame_id_for(composition.source_frame)?;
-            let destination_id = frame_id_for(composition.destination_frame)?;
-            if (source_id != frame_id && !candidate.frames.contains(&source_id))
-                || (destination_id != frame_id && !candidate.frames.contains(&destination_id))
-            {
-                return Err(KittyAnimationError::InvalidInput);
-            }
-            append_composition(
-                &mut envelope,
-                composition,
-                image_state.residency.image_id(),
-                image.width,
-                image.height,
-            )?;
-        }
-        let mut animate_fields = vec![
-            KittyField::ImageId(image_state.residency.image_id()),
-            KittyField::Columns(u64::from(frame_id)),
-        ];
-        if request.final_frame {
-            animate_fields.push(KittyField::Width(1));
-        }
-        let animate = KittyCommand::new(KittyAction::Animate).with_fields(animate_fields)?;
-        envelope.push_command(&animate).map_err(KittyAnimationError::from)?;
-        if envelope.len() > candidate.maximum_output {
-            return Err(KittyAnimationError::LimitExceeded);
-        }
-        candidate.frames.insert(frame_id);
-        *self = candidate;
-        Ok(KittyAnimationFrameResult::animated(
-            envelope,
-            image_state.residency.image_id(),
-            frame_id,
-            frame.delta.is_some(),
-        ))
-    }
-
-    fn ensure_image(
-        &mut self,
-        image: &KittyFrameResource,
-        envelope: &mut KittyFrameEnvelope,
-    ) -> Result<AnimationImageState, KittyAnimationError> {
-        if let Some(current) = self.image {
-            if current.application_id != image.id {
-                return Err(KittyAnimationError::InvalidInput);
-            }
-            if image.generation < current.application_generation {
-                return Err(KittyAnimationError::StaleGeneration);
-            }
-            if image.generation == current.application_generation {
-                if current.width != image.width
-                    || current.height != image.height
-                    || self
-                        .resources
-                        .bytes(current.key)
-                        .map_err(|_| KittyAnimationError::StaleResource)?
-                        != image.rgba.as_slice()
-                {
-                    return Err(KittyAnimationError::StaleResource);
-                }
-                if current.residency.is_lost() {
-                    let residency = self
-                        .images
-                        .upload(current.key, KittyFormat::Rgba)
-                        .map_err(KittyAnimationError::from)?;
-                    let state = AnimationImageState { residency, ..current };
-                    let transfer = root_transfer(image, residency, self.transfer_limits)?;
-                    append_transfer(envelope, &transfer);
-                    self.image = Some(state);
-                    self.frames.clear();
-                    return Ok(state);
-                }
-                return Ok(current);
-            }
-            let old_residency = current.residency;
-            append_delete_image(envelope, old_residency.image_id())?;
-            self.images.mark_lost(old_residency).map_err(KittyAnimationError::from)?;
-            let id = crate::GraphicsResourceId::new(image.id)
-                .map_err(|_| KittyAnimationError::InvalidInput)?;
-            let input = GraphicsResourceInput::new(
-                id,
-                GraphicsResourceKind::Media,
-                GraphicsEncoding::RawRgba,
-                image.width,
-                image.height,
-                &image.rgba,
-            );
-            let key = self.resources.replace(input).map_err(KittyAnimationError::from)?;
-            let residency =
-                self.images.upload(key, KittyFormat::Rgba).map_err(KittyAnimationError::from)?;
-            let state = AnimationImageState {
-                application_id: image.id,
-                application_generation: image.generation,
-                key,
-                residency,
-                width: image.width,
-                height: image.height,
-            };
-            let transfer = root_transfer(image, residency, self.transfer_limits)?;
-            append_transfer(envelope, &transfer);
-            self.image = Some(state);
-            self.frames.clear();
-            return Ok(state);
-        }
-        let id = crate::GraphicsResourceId::new(image.id)
-            .map_err(|_| KittyAnimationError::InvalidInput)?;
-        let input = GraphicsResourceInput::new(
-            id,
-            GraphicsResourceKind::Media,
-            GraphicsEncoding::RawRgba,
-            image.width,
-            image.height,
-            &image.rgba,
-        );
-        let key = self.resources.insert(input).map_err(KittyAnimationError::from)?;
-        let residency =
-            self.images.upload(key, KittyFormat::Rgba).map_err(KittyAnimationError::from)?;
-        let state = AnimationImageState {
-            application_id: image.id,
-            application_generation: image.generation,
-            key,
-            residency,
-            width: image.width,
-            height: image.height,
-        };
-        let transfer = root_transfer(image, residency, self.transfer_limits)?;
-        append_transfer(envelope, &transfer);
-        self.image = Some(state);
-        Ok(state)
-    }
 }
 
-/// Compatibility spelling for callers that model this as a retained bridge.
+/// Compatibility spelling for retained terminal animation state.
 pub type KittyAnimationBridge = KittyAnimationLowerer;
-/// Compatibility spelling for callers that model one frame as a plan.
+/// Compatibility spelling for one prepared animation input.
 pub type KittyAnimationFramePlan = KittyAnimationFrameInput;
-
-fn validate_image_input(image: &KittyFrameResource) -> Result<(), KittyAnimationError> {
-    if image.id == 0 || image.generation == 0 || image.width == 0 || image.height == 0 {
-        return Err(KittyAnimationError::InvalidInput);
-    }
-    let expected = u64::from(image.width)
-        .checked_mul(u64::from(image.height))
-        .and_then(|pixels| pixels.checked_mul(4))
-        .ok_or(KittyAnimationError::ArithmeticOverflow)?;
-    if expected != u64::try_from(image.rgba.len()).unwrap_or(u64::MAX)
-        || expected > u64::try_from(MAX_KITTY_ANIMATION_FRAME_BYTES).unwrap_or(u64::MAX)
-    {
-        return Err(KittyAnimationError::InvalidInput);
-    }
-    Ok(())
-}
-
-fn frame_id_for(frame: AnimationFrame) -> Result<u32, KittyAnimationError> {
-    let id = frame.index().checked_add(1).ok_or(KittyAnimationError::LimitExceeded)?;
-    if id == 0 || id > MAX_COMPOSITION_ANIMATION_FRAMES {
-        return Err(KittyAnimationError::LimitExceeded);
-    }
-    Ok(id)
-}
-
-fn frame_payload(
-    image: &KittyFrameResource,
-    frame: &KittyAnimationFrameInput,
-) -> Result<(KittyTransferPayload, Option<KittyAnimationRect>), KittyAnimationError> {
-    let expected = u64::from(image.width)
-        .checked_mul(u64::from(image.height))
-        .and_then(|pixels| pixels.checked_mul(4))
-        .ok_or(KittyAnimationError::ArithmeticOverflow)?;
-    if frame.rgba.len() != usize::try_from(expected).unwrap_or(usize::MAX) {
-        return Err(KittyAnimationError::InvalidInput);
-    }
-    let Some(delta) = frame.delta else {
-        let payload = KittyTransferPayload::rgba(image.width, image.height, &frame.rgba)
-            .map_err(|_| KittyAnimationError::Framing)?;
-        return Ok((payload, None));
-    };
-    delta.validate(image.width, image.height)?;
-    let row_bytes = usize::try_from(image.width)
-        .ok()
-        .and_then(|width| width.checked_mul(4))
-        .ok_or(KittyAnimationError::ArithmeticOverflow)?;
-    let delta_row_bytes = usize::try_from(delta.width)
-        .ok()
-        .and_then(|width| width.checked_mul(4))
-        .ok_or(KittyAnimationError::ArithmeticOverflow)?;
-    let delta_bytes = delta.byte_len()?;
-    let mut pixels = Vec::with_capacity(delta_bytes);
-    for row in 0..delta.height {
-        let source_row = u64::from(delta.y)
-            .checked_add(u64::from(row))
-            .ok_or(KittyAnimationError::ArithmeticOverflow)?;
-        let source_start = usize::try_from(source_row)
-            .ok()
-            .and_then(|row| row.checked_mul(row_bytes))
-            .and_then(|offset| offset.checked_add(usize::try_from(delta.x).ok()?.checked_mul(4)?))
-            .ok_or(KittyAnimationError::ArithmeticOverflow)?;
-        let source_end = source_start
-            .checked_add(delta_row_bytes)
-            .ok_or(KittyAnimationError::ArithmeticOverflow)?;
-        pixels.extend_from_slice(
-            frame.rgba.get(source_start..source_end).ok_or(KittyAnimationError::InvalidInput)?,
-        );
-    }
-    let payload = KittyTransferPayload::rgba(delta.width, delta.height, pixels)
-        .map_err(|_| KittyAnimationError::Framing)?;
-    Ok((payload, Some(delta)))
-}
-
-fn root_transfer(
-    image: &KittyFrameResource,
-    residency: TerminalImageResidency,
-    limits: TransferLimits,
-) -> Result<KittyTransferFrame, KittyAnimationError> {
-    let payload = KittyTransferPayload::rgba(image.width, image.height, &image.rgba)
-        .map_err(|_| KittyAnimationError::Framing)?;
-    KittyTransferFrame::new_with_action(
-        &payload,
-        limits,
-        KittyAction::TransmitAndDisplay,
-        [
-            KittyField::ImageId(residency.image_id()),
-            KittyField::CursorMovement(KittyCursorMovement::Stay),
-        ],
-    )
-    .map_err(KittyAnimationError::from)
-}
-
-fn append_transfer(envelope: &mut KittyFrameEnvelope, transfer: &KittyTransferFrame) {
-    let current = std::mem::replace(envelope, KittyFrameEnvelope::new(Vec::new()));
-    *envelope = current.with_transfer(transfer);
-}
-
-fn append_delete_image(
-    envelope: &mut KittyFrameEnvelope,
-    image_id: KittyImageId,
-) -> Result<(), KittyAnimationError> {
-    let command = KittyCommand::new(KittyAction::Delete).with_fields([
-        KittyField::Delete(KittyDeleteTarget::FreeImage),
-        KittyField::ImageId(image_id),
-    ])?;
-    envelope.push_command(&command).map_err(KittyAnimationError::from)
-}
-
-fn append_composition(
-    envelope: &mut KittyFrameEnvelope,
-    composition: KittyAnimationComposition,
-    image_id: KittyImageId,
-    image_width: u32,
-    image_height: u32,
-) -> Result<(), KittyAnimationError> {
-    composition.source.validate(image_width, image_height)?;
-    composition.destination.validate(image_width, image_height)?;
-    let source_frame = frame_id_for(composition.source_frame)?;
-    let destination_frame = frame_id_for(composition.destination_frame)?;
-    if source_frame == destination_frame
-        && rectangles_overlap(composition.source, composition.destination)
-    {
-        return Err(KittyAnimationError::InvalidRectangle);
-    }
-    let command = KittyCommand::new(KittyAction::Compose).with_fields([
-        KittyField::ImageId(image_id),
-        KittyField::Rows(u64::from(destination_frame)),
-        KittyField::Columns(u64::from(source_frame)),
-        KittyField::SourceX(u64::from(composition.destination.x)),
-        KittyField::SourceY(u64::from(composition.destination.y)),
-        KittyField::SourceWidth(u64::from(composition.destination.width)),
-        KittyField::SourceHeight(u64::from(composition.destination.height)),
-        KittyField::OffsetX(u64::from(composition.source.x)),
-        KittyField::OffsetY(u64::from(composition.source.y)),
-        KittyField::CursorMovement(if composition.replace {
-            KittyCursorMovement::Stay
-        } else {
-            KittyCursorMovement::Move
-        }),
-    ])?;
-    envelope.push_command(&command).map_err(KittyAnimationError::from)
-}
-
-fn rectangles_overlap(first: KittyAnimationRect, second: KittyAnimationRect) -> bool {
-    let first_right = first.x.saturating_add(first.width);
-    let first_bottom = first.y.saturating_add(first.height);
-    let second_right = second.x.saturating_add(second.width);
-    let second_bottom = second.y.saturating_add(second.height);
-    first.x < second_right
-        && second.x < first_right
-        && first.y < second_bottom
-        && second.y < first_bottom
-}
 
 impl From<GraphicsResourceError> for KittyAnimationError {
     fn from(error: GraphicsResourceError) -> Self {
@@ -1056,241 +957,5 @@ impl From<KittyCommandError> for KittyAnimationError {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::{
-        CapabilityConfidence, CapabilityEvidence, CapabilityEvidenceRecord,
-        CapabilityEvidenceSource, GraphicsCapabilityProfile, KittyAnimationPhysicalCapture,
-        KittyAnimationProfileIdentity, ProbeGeneration, TerminalRouteCapabilities,
-        TransferCapabilities, TransferCapabilityObservation, TransferMedia,
-        TransferReplyExpectation, TransferRoute, TransferRouteEvidence,
-    };
-
-    fn image() -> KittyFrameResource {
-        KittyFrameResource { id: 9, generation: 1, width: 4, height: 4, rgba: vec![0; 64] }
-    }
-
-    fn request(frame: u32, final_frame: bool) -> Option<AnimationFrameRequest> {
-        let handle = crate::AnimationHandle::new_for_test(1, 1, 7)?;
-        Some(AnimationFrameRequest {
-            handle,
-            frame: AnimationFrame::new(frame),
-            time: crate::AnimationTime::from_micros(1),
-            final_frame,
-        })
-    }
-
-    fn context() -> (CompositionCapabilities, KittyAnimationCapabilityContext) {
-        let capture = KittyAnimationPhysicalCapture::from_transcript(include_bytes!(
-            "../tests/fixtures/kitty-animation-physical.transcript"
-        ))
-        .unwrap_or_else(|_| panic!("capture"));
-        let generation =
-            ProbeGeneration::new(7, "kitty-reference").unwrap_or_else(|_| panic!("generation"));
-        let profile = KittyAnimationProfileIdentity::new(capture.profile().as_str())
-            .unwrap_or_else(|_| panic!("profile"));
-        let record = CapabilityEvidenceRecord::new(
-            CapabilityEvidence::Supported,
-            CapabilityEvidenceSource::ProbeReply,
-            CapabilityConfidence::Confirmed,
-            7,
-            1,
-        );
-        let mut route = TerminalRouteCapabilities::unavailable_for(7);
-        route.graphics.images = record;
-        let transfer = TransferCapabilities::from_observations(
-            TransferRouteEvidence::new(TransferRoute::Local, record),
-            &[TransferCapabilityObservation::new(
-                TransferMedia::Direct,
-                record,
-                TransferReplyExpectation::None,
-                TransferLimits::default_for(TransferMedia::Direct),
-            )],
-        );
-        let context = KittyAnimationCapabilityContext::new(
-            generation,
-            profile,
-            GraphicsCapabilityProfile::partial(7),
-            route,
-            transfer,
-            Some(capture),
-        )
-        .unwrap_or_else(|_| panic!("context"));
-        (CompositionCapabilities::media_only(7), context)
-    }
-
-    #[test]
-    fn missing_capability_is_complete_cell_fallback() {
-        let mut lowerer = KittyAnimationLowerer::new(7);
-        let Some(request) = request(1, false) else { return };
-        let result = lowerer
-            .lower(
-                &CompositionCapabilities::media_only(7),
-                None,
-                &request,
-                &image(),
-                &KittyAnimationFrameInput::full(vec![0; 64]),
-                b"cells",
-            )
-            .unwrap_or_else(|_| panic!("fallback"));
-        assert_eq!(result.envelope().as_bytes(), b"cells");
-        assert!(!result.is_animated());
-        assert_eq!(lowerer.resource_count(), 0);
-    }
-
-    #[test]
-    fn small_delta_uses_frame_transfer_without_full_retransmit() {
-        let (capabilities, context) = context();
-        let mut lowerer = KittyAnimationLowerer::new(7);
-        let base = image();
-        let Some(root_request) = request(0, false) else { return };
-        let _ = lowerer
-            .lower(
-                &capabilities,
-                Some(&context),
-                &root_request,
-                &base,
-                &KittyAnimationFrameInput::full(base.rgba.clone()),
-                b"cells",
-            )
-            .unwrap_or_else(|_| panic!("root"));
-        let mut changed = base.rgba.clone();
-        changed[0..4].copy_from_slice(&[1, 2, 3, 4]);
-        let Some(frame_request) = request(1, true) else { return };
-        let result = lowerer
-            .lower(
-                &capabilities,
-                Some(&context),
-                &frame_request,
-                &base,
-                &KittyAnimationFrameInput::full(changed)
-                    .with_delta(KittyAnimationRect::new(0, 0, 1, 1)),
-                b"cells",
-            )
-            .unwrap_or_else(|_| panic!("delta"));
-        assert!(result.used_delta());
-        let bytes = result.envelope().as_bytes();
-        assert!(bytes.windows(4).any(|window| window == b"a=f,"));
-        assert!(bytes.windows(4).any(|window| window == b"a=a,"));
-        assert!(bytes.len() < 160);
-        assert_eq!(lowerer.frame_count(), 2);
-    }
-
-    #[test]
-    fn compose_rejects_out_of_bounds_and_overlap() {
-        let mut envelope = KittyFrameEnvelope::new(Vec::new());
-        let composition = KittyAnimationComposition::new(
-            AnimationFrame::new(1),
-            AnimationFrame::new(1),
-            KittyAnimationRect::new(0, 0, 2, 2),
-            KittyAnimationRect::new(1, 1, 2, 2),
-        );
-        assert_eq!(
-            append_composition(
-                &mut envelope,
-                composition,
-                KittyImageId::new(1).unwrap_or_else(|_| panic!("id")),
-                4,
-                4
-            ),
-            Err(KittyAnimationError::InvalidRectangle)
-        );
-    }
-
-    #[test]
-    fn terminal_loss_reallocates_image_and_reset_drops_residency() {
-        let (capabilities, context) = context();
-        let mut lowerer = KittyAnimationLowerer::new(7);
-        let base = image();
-        let Some(root_request) = request(0, false) else { return };
-        let result = lowerer
-            .lower(
-                &capabilities,
-                Some(&context),
-                &root_request,
-                &base,
-                &KittyAnimationFrameInput::full(base.rgba.clone()),
-                b"cells",
-            )
-            .unwrap_or_else(|_| panic!("root"));
-        let old_id = result.image_id().unwrap_or_else(|| panic!("image"));
-        assert_eq!(
-            lowerer.report_terminal_error(old_id, KittyAnimationTerminalError::EnOent),
-            Err(KittyAnimationError::TerminalMissing)
-        );
-        let replacement = lowerer
-            .lower(
-                &capabilities,
-                Some(&context),
-                &root_request,
-                &base,
-                &KittyAnimationFrameInput::full(base.rgba.clone()),
-                b"cells",
-            )
-            .unwrap_or_else(|_| panic!("replacement"));
-        assert_ne!(replacement.image_id(), Some(old_id));
-        assert_eq!(lowerer.resource_count(), 1);
-        assert_eq!(lowerer.residency_count(), 1);
-        lowerer.reset(8).unwrap_or_else(|_| panic!("reset"));
-        assert_eq!(lowerer.resource_count(), 0);
-        assert_eq!(lowerer.residency_count(), 0);
-        lowerer.close();
-        assert_eq!(
-            lowerer.lower(
-                &capabilities,
-                Some(&context),
-                &root_request,
-                &base,
-                &KittyAnimationFrameInput::full(base.rgba.clone()),
-                b"cells",
-            ),
-            Err(KittyAnimationError::Closed)
-        );
-    }
-
-    #[test]
-    fn invalid_frame_and_surface_ids_are_deterministic() {
-        let (capabilities, context) = context();
-        let mut lowerer = KittyAnimationLowerer::new(7);
-        let Some(oversized_request) = request(MAX_COMPOSITION_ANIMATION_FRAMES, false) else {
-            return;
-        };
-        let result = lowerer.lower(
-            &capabilities,
-            Some(&context),
-            &oversized_request,
-            &image(),
-            &KittyAnimationFrameInput::full(vec![0; 64]),
-            b"cells",
-        );
-        assert_eq!(result, Err(KittyAnimationError::LimitExceeded));
-        let mut invalid = image();
-        invalid.id = 0;
-        let Some(request) = request(0, false) else { return };
-        let result = lowerer.lower(
-            &capabilities,
-            Some(&context),
-            &request,
-            &invalid,
-            &KittyAnimationFrameInput::full(vec![0; 64]),
-            b"cells",
-        );
-        assert_eq!(result, Err(KittyAnimationError::InvalidInput));
-    }
-
-    #[test]
-    fn animation_transfer_repeats_frame_action_on_continuation_chunks() {
-        let payload = KittyTransferPayload::rgba(1, 2, [0, 1, 2, 3, 4, 5, 6, 7])
-            .unwrap_or_else(|_| panic!("payload"));
-        let limits = TransferLimits::new(4, 8);
-        let transfer = KittyTransferFrame::new_with_action(
-            &payload,
-            limits,
-            KittyAction::TransmitFrame,
-            [KittyField::ImageId(KittyImageId::new(1).unwrap_or_else(|_| panic!("id")))],
-        )
-        .unwrap_or_else(|_| panic!("transfer"));
-        assert!(transfer.chunk_count() > 1);
-        assert!(transfer.chunks().skip(1).all(|chunk| chunk.starts_with(b"\x1b_Ga=f,m=")));
-    }
-}
+#[path = "kitty_animation_tests.rs"]
+mod tests;

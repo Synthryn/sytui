@@ -29,6 +29,8 @@ mod io;
 mod iterm2_media;
 mod key;
 mod kitty_animation;
+mod kitty_animation_lifecycle;
+mod kitty_animation_protocol;
 mod kitty_command;
 mod kitty_crop;
 mod kitty_delete;
