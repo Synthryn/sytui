@@ -834,6 +834,43 @@ impl KittyAnimationLowerer {
         Ok((candidate, envelope))
     }
 
+    /// Prepare cleanup after a write failed part-way through a candidate.
+    ///
+    /// The source lowerer remains unchanged. The returned replacement retires
+    /// both source and candidate image identities so a partially delivered
+    /// continuation cannot remain orphaned in Kitty.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`KittyAnimationError::StaleCandidate`] for a different
+    /// session or a bounded command error when cleanup cannot be serialized.
+    pub fn prepare_cleanup_after_failure(
+        &self,
+        candidate: &Self,
+        cell_bytes: &[u8],
+    ) -> Result<(Self, KittyFrameEnvelope), KittyAnimationError> {
+        if candidate.session_generation != self.session_generation {
+            return Err(KittyAnimationError::StaleCandidate);
+        }
+        let mut envelope = KittyFrameEnvelope::new(Vec::new());
+        let mut image_ids = std::collections::BTreeSet::new();
+        if let Some(image) = self.image {
+            image_ids.insert(image.residency.image_id());
+        }
+        if let Some(image) = candidate.image {
+            image_ids.insert(image.residency.image_id());
+        }
+        for image_id in image_ids {
+            protocol::append_delete_frames(&mut envelope, image_id)?;
+            protocol::append_delete_image(&mut envelope, image_id)?;
+        }
+        envelope.push_cells_after_graphics(cell_bytes);
+        let mut replacement = self.clone();
+        replacement.revision = self.next_revision()?;
+        lifecycle::retire(&mut replacement, &[])?;
+        Ok((replacement, envelope))
+    }
+
     fn prepare_retirement(
         &self,
         cell_bytes: &[u8],

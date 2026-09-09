@@ -90,6 +90,13 @@ fn candidate_is_unpublished_until_commit_and_retry_is_identical() {
     assert_eq!(lowerer.residency_count(), 0);
     let (_, retry) = prepare_root(&lowerer, &capabilities, &context);
     assert_eq!(first.envelope().as_bytes(), retry.envelope().as_bytes());
+    let (cleanup_candidate, cleanup) =
+        lowerer.prepare_cleanup_after_failure(&candidate, b"cells").expect("failure cleanup");
+    assert!(cleanup.has_graphics());
+    assert_eq!(lowerer.residency_count(), 0);
+    let mut recovered = lowerer.clone();
+    recovered.commit(cleanup_candidate).expect("cleanup commit");
+    assert_eq!(recovered.residency_count(), 0);
     let mut published = lowerer;
     published.commit(candidate).expect("commit");
     assert_eq!(published.resource_count(), 1);
