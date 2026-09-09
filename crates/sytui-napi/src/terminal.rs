@@ -19,12 +19,11 @@ use sytui_terminal::{
     CompositionFeature, GeometryProbe, GeometryProbeKind, GraphicsEncoding, InputEvent,
     InputReplyKind, KittyFrameBridge, KittyFrameEnvelope, KittyFrameGeometry, KittyFramePlacement,
     KittyFramePlan, KittyFrameResource, KittyGraphicsCapabilities, KittyGraphicsProbe, KittyQuiet,
-    KittyStaticFeature, MAX_KITTY_IN_FLIGHT_UPLOADS, PhysicalTerminal,
-    PhysicalTerminalPlatform, PlatformError, ProbeEventSink, ProbeGeneration, ProbeStart,
-    ProbeSubmission, SessionError, TerminalCapabilities, TerminalInputEvent, TerminalIo,
-    TerminalIoError, TerminalPlatform, TerminalSession, TerminalSize,
-    TerminalTextGeometryCapabilities, TransferMedia, TransferRoute, TransferRouteEvidence,
-    WritePolicy, WriteReceipt,
+    KittyStaticFeature, MAX_KITTY_IN_FLIGHT_UPLOADS, PhysicalTerminal, PhysicalTerminalPlatform,
+    PlatformError, ProbeEventSink, ProbeGeneration, ProbeStart, ProbeSubmission, SessionError,
+    TerminalCapabilities, TerminalInputEvent, TerminalIo, TerminalIoError, TerminalPlatform,
+    TerminalSession, TerminalSize, TerminalTextGeometryCapabilities, TransferMedia, TransferRoute,
+    TransferRouteEvidence, WritePolicy, WriteReceipt,
 };
 
 use crate::{BindingError, BindingResult};
@@ -1411,11 +1410,10 @@ impl NativeTerminal {
         let mut graphics = graphics;
         graphics.encoding =
             sytui_terminal::GraphicsCapabilityProfile::partial(generation.session());
-        graphics.static_profile = KittyStaticFeature::ALL
-            .into_iter()
-            .fold(sytui_terminal::KittyStaticProfile::unknown(generation.clone()), |profile, feature| {
-                profile.with_evidence(feature, static_evidence)
-            });
+        graphics.static_profile = KittyStaticFeature::ALL.into_iter().fold(
+            sytui_terminal::KittyStaticProfile::unknown(generation.clone()),
+            |profile, feature| profile.with_evidence(feature, static_evidence),
+        );
         // Test plans use resize generation one; keep the injected fixture
         // aligned with that explicit geometry witness.
         self.resize_generation = 1;
@@ -1471,11 +1469,10 @@ impl NativeTerminal {
         );
         let static_evidence = evidence;
         let mut graphics = graphics;
-        graphics.static_profile = KittyStaticFeature::ALL
-            .into_iter()
-            .fold(sytui_terminal::KittyStaticProfile::unknown(generation.clone()), |profile, feature| {
-                profile.with_evidence(feature, static_evidence)
-            });
+        graphics.static_profile = KittyStaticFeature::ALL.into_iter().fold(
+            sytui_terminal::KittyStaticProfile::unknown(generation.clone()),
+            |profile, feature| profile.with_evidence(feature, static_evidence),
+        );
         match &mut self.backend {
             NativeTerminalBackend::Physical { session, .. } => {
                 session.reconnect_probes(generation.clone(), 0).map_err(|error| {
