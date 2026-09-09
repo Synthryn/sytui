@@ -7,12 +7,13 @@
 use std::{collections::BTreeMap, fmt};
 
 use crate::{
-    AnimationFrame, AnimationFrameCapabilityReason, AnimationFrameRequest, CompositionCapabilities,
-    GraphicsContentHash, GraphicsResourceError, GraphicsResourceKey, GraphicsResourceLedger,
-    GraphicsResourceLimits, KittyAnimationCapabilityContext, KittyCommandError, KittyFrameEnvelope,
-    KittyFrameResource, KittyFramingError, KittyImageId, MAX_COMPOSITION_ANIMATION_FRAMES,
-    MAX_GRAPHICS_RESOURCE_PAYLOAD_BYTES, TerminalImageResidency, TerminalImageResidencyError,
-    TerminalImageResidencyLedger, TerminalImageResidencyLimits, TransferLimits,
+    AnimationFrame, AnimationFrameCapabilityReason, AnimationFrameRequest, AnimationLoop,
+    CompositionCapabilities, GraphicsContentHash, GraphicsResourceError, GraphicsResourceKey,
+    GraphicsResourceLedger, GraphicsResourceLimits, KittyAnimationCapabilityContext,
+    KittyCommandError, KittyFrameEnvelope, KittyFrameResource, KittyFramingError, KittyImageId,
+    MAX_COMPOSITION_ANIMATION_FRAMES, MAX_GRAPHICS_RESOURCE_PAYLOAD_BYTES, TerminalImageResidency,
+    TerminalImageResidencyError, TerminalImageResidencyLedger, TerminalImageResidencyLimits,
+    TransferLimits,
 };
 
 use crate::kitty_animation_lifecycle as lifecycle;
@@ -592,46 +593,6 @@ impl KittyAnimationLowerer {
         frame: &KittyAnimationFrameInput,
         cell_bytes: &[u8],
     ) -> Result<(Self, KittyAnimationFrameResult), KittyAnimationError> {
-        self.lower_with_control(capabilities, context, request, image, frame, cell_bytes, false)
-    }
-
-    /// Prepare one frame and ask Kitty to run the retained animation.
-    ///
-    /// The caller must use this only after its policy has established that the
-    /// complete frame cache is resident.  The scheduler remains responsible
-    /// for deciding whether it should stop issuing frame requests after this
-    /// command is committed.
-    ///
-    /// # Errors
-    ///
-    /// Returns the same bounded input, capability, resource, framing, or
-    /// terminal-state errors as [`Self::lower`].
-    pub fn lower_with_terminal_playback(
-        &self,
-        capabilities: &CompositionCapabilities,
-        context: Option<&KittyAnimationCapabilityContext>,
-        request: &AnimationFrameRequest,
-        image: &KittyFrameResource,
-        frame: &KittyAnimationFrameInput,
-        cell_bytes: &[u8],
-    ) -> Result<(Self, KittyAnimationFrameResult), KittyAnimationError> {
-        self.lower_with_control(capabilities, context, request, image, frame, cell_bytes, true)
-    }
-
-    #[expect(
-        clippy::too_many_arguments,
-        reason = "the private helper keeps ordinary and terminal-controlled lowering identical"
-    )]
-    fn lower_with_control(
-        &self,
-        capabilities: &CompositionCapabilities,
-        context: Option<&KittyAnimationCapabilityContext>,
-        request: &AnimationFrameRequest,
-        image: &KittyFrameResource,
-        frame: &KittyAnimationFrameInput,
-        cell_bytes: &[u8],
-        terminal_controlled: bool,
-    ) -> Result<(Self, KittyAnimationFrameResult), KittyAnimationError> {
         if self.closed {
             return Err(KittyAnimationError::Closed);
         }
@@ -650,14 +611,46 @@ impl KittyAnimationLowerer {
         }
         let transfer_limits = context.animation_transfer_limits().unwrap_or(self.transfer_limits);
         protocol::preflight(self, request, image, frame, cell_bytes, transfer_limits)?;
-        self.prepare_supported(
-            request,
-            image,
-            frame,
-            cell_bytes,
-            transfer_limits,
-            terminal_controlled,
-        )
+        self.prepare_supported(request, image, frame, cell_bytes, transfer_limits)
+    }
+
+    /// Prepare one frame and ask Kitty to run the retained animation.
+    ///
+    /// The caller must use this only after its policy has established that the
+    /// complete frame cache is resident.  The scheduler remains responsible
+    /// for deciding whether it should stop issuing frame requests after this
+    /// command is committed.
+    ///
+    /// # Errors
+    ///
+    /// Returns the same bounded input, capability, resource, framing, or
+    /// terminal-state errors as [`Self::lower`].
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "the private terminal path binds the complete cache proof to the lowering request"
+    )]
+    pub(crate) fn lower_with_terminal_playback(
+        &self,
+        capabilities: &CompositionCapabilities,
+        context: Option<&KittyAnimationCapabilityContext>,
+        request: &AnimationFrameRequest,
+        image: &KittyFrameResource,
+        frame: &KittyAnimationFrameInput,
+        cell_bytes: &[u8],
+        cache: &crate::AnimationPlaybackCacheEvidence,
+    ) -> Result<(Self, KittyAnimationFrameResult), KittyAnimationError> {
+        if cache.loop_mode() != AnimationLoop::Repeat
+            || context.is_none_or(|context| context.generation() != cache.generation())
+        {
+            return Err(KittyAnimationError::StaleCandidate);
+        }
+        let (candidate, result) =
+            self.lower(capabilities, context, request, image, frame, cell_bytes)?;
+        if !candidate.cache_matches(request, image, cache) {
+            return Err(KittyAnimationError::StaleCandidate);
+        }
+        let result = candidate.append_terminal_playback(result)?;
+        Ok((candidate, result))
     }
 
     fn prepare_supported(
@@ -667,7 +660,6 @@ impl KittyAnimationLowerer {
         frame: &KittyAnimationFrameInput,
         cell_bytes: &[u8],
         transfer_limits: TransferLimits,
-        terminal_controlled: bool,
     ) -> Result<(Self, KittyAnimationFrameResult), KittyAnimationError> {
         if let Some(handle) = self.handle {
             if handle != request.handle {
@@ -719,24 +711,13 @@ impl KittyAnimationLowerer {
                 image.height,
             )?;
         }
-        if terminal_controlled && !request.final_frame {
-            protocol::append_animation_selection(
-                &mut envelope,
-                image_state.residency.image_id(),
-                residency.terminal_frame,
-                false,
-                frame.gap_millis,
-            )?;
-            protocol::append_animation_start(&mut envelope, image_state.residency.image_id())?;
-        } else {
-            protocol::append_animation_selection(
-                &mut envelope,
-                image_state.residency.image_id(),
-                residency.terminal_frame,
-                request.final_frame,
-                frame.gap_millis,
-            )?;
-        }
+        protocol::append_animation_selection(
+            &mut envelope,
+            image_state.residency.image_id(),
+            residency.terminal_frame,
+            request.final_frame,
+            frame.gap_millis,
+        )?;
         if envelope.len() > candidate.maximum_output {
             return Err(KittyAnimationError::LimitExceeded);
         }
@@ -749,6 +730,58 @@ impl KittyAnimationLowerer {
                 frame.delta.is_some(),
             ),
         ))
+    }
+
+    fn cache_matches(
+        &self,
+        request: &AnimationFrameRequest,
+        image: &KittyFrameResource,
+        cache: &crate::AnimationPlaybackCacheEvidence,
+    ) -> bool {
+        if cache.handle() != request.handle
+            || cache.generation().session() != self.session_generation
+            || cache.image_id() != image.id
+            || cache.image_generation() != image.generation
+            || cache.image_dimensions() != Some((image.width, image.height))
+            || cache.image_hash() != Some(GraphicsContentHash::from_bytes(&image.rgba))
+            || cache.expected_frame_count() == 0
+            || cache.loop_mode() != AnimationLoop::Repeat
+        {
+            return false;
+        }
+        let Some(current) = self.image else { return false };
+        if current.application_id != image.id
+            || current.application_generation != image.generation
+            || current.residency.is_lost()
+            || self.images.lookup(current.residency.key()).is_err()
+        {
+            return false;
+        }
+        let Ok(expected) = usize::try_from(cache.expected_frame_count()) else { return false };
+        expected <= usize::try_from(MAX_COMPOSITION_ANIMATION_FRAMES).unwrap_or(usize::MAX)
+            && self.frames.len() == expected
+            && (0..cache.expected_frame_count()).all(|frame| self.frames.contains_key(&frame))
+    }
+
+    fn append_terminal_playback(
+        &self,
+        mut result: KittyAnimationFrameResult,
+    ) -> Result<KittyAnimationFrameResult, KittyAnimationError> {
+        let Some(image_id) = result.image_id else {
+            return Err(KittyAnimationError::StaleCandidate);
+        };
+        let Some(image) = self.image else { return Err(KittyAnimationError::StaleCandidate) };
+        if image.residency.is_lost()
+            || self.images.lookup(image.residency.key()).is_err()
+            || image.residency.image_id() != image_id
+        {
+            return Err(KittyAnimationError::StaleCandidate);
+        }
+        protocol::append_animation_start(&mut result.envelope, image_id)?;
+        if result.envelope.len() > self.maximum_output {
+            return Err(KittyAnimationError::LimitExceeded);
+        }
+        Ok(result)
     }
 
     fn prepare_residency(

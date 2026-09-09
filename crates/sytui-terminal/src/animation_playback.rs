@@ -10,10 +10,10 @@ use core::fmt;
 use sytui_engine::{MotionPolicy, StyleMotionKind, StyleRouteKind};
 
 use crate::{
-    AnimationFrameCapabilityReason, AnimationFrameRequest, CompositionCapabilities,
-    KittyAnimationCapabilityContext, KittyAnimationError, KittyAnimationFrameInput,
-    KittyAnimationFrameResult, KittyAnimationLowerer, KittyFrameEnvelope, KittyFrameResource,
-    ProbeGeneration, TransferRoute,
+    AnimationFrameCapabilityReason, AnimationFrameRequest, AnimationLoop, CompositionCapabilities,
+    GraphicsContentHash, KittyAnimationCapabilityContext, KittyAnimationError,
+    KittyAnimationFrameInput, KittyAnimationFrameResult, KittyAnimationLowerer, KittyFrameEnvelope,
+    KittyFrameResource, ProbeGeneration, TransferRoute,
 };
 
 /// The selected owner for animation progress and output.
@@ -88,6 +88,8 @@ pub enum AnimationPlaybackReason {
     ContradictoryRoute,
     /// A route is valid, but its frame cache is not complete yet.
     CacheNotReady,
+    /// The cache loop semantics cannot be represented by Kitty's normal loop.
+    LoopIncompatible,
     /// The complete typed Kitty proof is absent, stale, or unsupported.
     Capability(AnimationFrameCapabilityReason),
     /// A current local route uses scheduler-owned playback.
@@ -113,6 +115,7 @@ impl AnimationPlaybackReason {
             Self::UnsupportedRoute => "unsupported-route",
             Self::ContradictoryRoute => "contradictory-route",
             Self::CacheNotReady => "cache-not-ready",
+            Self::LoopIncompatible => "loop-incompatible",
             Self::Capability(_) => "capability",
             Self::LocalClientPlayback => "local-client-playback",
             Self::RemoteClientPlayback => "remote-client-playback",
@@ -131,13 +134,128 @@ impl fmt::Display for AnimationPlaybackReason {
     }
 }
 
+/// Evidence that a complete animation cache is bound to one current request.
+///
+/// Terminal-controlled playback is only eligible when the cache belongs to
+/// the exact scheduler handle, full probe generation, image generation,
+/// expected frame count, and loop mode that will be rendered.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct AnimationPlaybackCacheEvidence {
+    handle: crate::AnimationHandle,
+    generation: ProbeGeneration,
+    image_id: u64,
+    image_generation: u64,
+    image_width: u32,
+    image_height: u32,
+    image_hash: Option<GraphicsContentHash>,
+    expected_frame_count: u32,
+    loop_mode: AnimationLoop,
+}
+
+impl AnimationPlaybackCacheEvidence {
+    /// Construct cache evidence for one complete animation request.
+    #[must_use]
+    pub const fn new(
+        handle: crate::AnimationHandle,
+        generation: ProbeGeneration,
+        image_id: u64,
+        image_generation: u64,
+        expected_frame_count: u32,
+        loop_mode: AnimationLoop,
+    ) -> Self {
+        Self {
+            handle,
+            generation,
+            image_id,
+            image_generation,
+            image_width: 0,
+            image_height: 0,
+            image_hash: None,
+            expected_frame_count,
+            loop_mode,
+        }
+    }
+
+    /// Construct cache evidence bound to the complete immutable image input.
+    #[must_use]
+    pub fn for_image(
+        handle: crate::AnimationHandle,
+        generation: ProbeGeneration,
+        image: &KittyFrameResource,
+        expected_frame_count: u32,
+        loop_mode: AnimationLoop,
+    ) -> Self {
+        Self {
+            handle,
+            generation,
+            image_id: image.id,
+            image_generation: image.generation,
+            image_width: image.width,
+            image_height: image.height,
+            image_hash: Some(GraphicsContentHash::from_bytes(&image.rgba)),
+            expected_frame_count,
+            loop_mode,
+        }
+    }
+
+    /// Return the scheduler handle bound to this cache.
+    #[must_use]
+    pub const fn handle(&self) -> crate::AnimationHandle {
+        self.handle
+    }
+
+    /// Return the complete session/route generation bound to this cache.
+    #[must_use]
+    pub const fn generation(&self) -> &ProbeGeneration {
+        &self.generation
+    }
+
+    /// Return the application image identity.
+    #[must_use]
+    pub const fn image_id(&self) -> u64 {
+        self.image_id
+    }
+
+    /// Return the application image generation.
+    #[must_use]
+    pub const fn image_generation(&self) -> u64 {
+        self.image_generation
+    }
+
+    /// Return the bound image dimensions, when complete image evidence exists.
+    #[must_use]
+    pub const fn image_dimensions(&self) -> Option<(u32, u32)> {
+        match self.image_hash {
+            Some(_) => Some((self.image_width, self.image_height)),
+            None => None,
+        }
+    }
+
+    /// Return the bound complete-image digest, when present.
+    #[must_use]
+    pub const fn image_hash(&self) -> Option<GraphicsContentHash> {
+        self.image_hash
+    }
+
+    /// Return the expected complete frame count.
+    #[must_use]
+    pub const fn expected_frame_count(&self) -> u32 {
+        self.expected_frame_count
+    }
+
+    /// Return the loop mode proven by the cache.
+    #[must_use]
+    pub const fn loop_mode(&self) -> AnimationLoop {
+        self.loop_mode
+    }
+}
+
+/// Compatibility spelling for cache evidence at the animation boundary.
+pub type AnimationCacheEvidence = AnimationPlaybackCacheEvidence;
+
 /// Inputs to the playback policy.  All fields are explicit so an omitted or
 /// contradictory observation cannot accidentally enable terminal output.
-#[expect(
-    clippy::struct_excessive_bools,
-    reason = "these independent booleans are explicit policy evidence, not one state enum"
-)]
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Debug, Eq, PartialEq)]
 pub struct AnimationPlaybackOptions {
     /// Route carrying the Kitty byte stream.
     pub route: TransferRoute,
@@ -153,8 +271,8 @@ pub struct AnimationPlaybackOptions {
     pub forced_cell: bool,
     /// Whether the caller's bounded resource/output admission passed.
     pub resource_budget_ok: bool,
-    /// Whether all frames needed by terminal playback are already resident.
-    pub frames_cached: bool,
+    /// Explicit cache evidence bound to the current scheduler/image request.
+    pub cache: Option<AnimationPlaybackCacheEvidence>,
 }
 
 impl Default for AnimationPlaybackOptions {
@@ -167,7 +285,7 @@ impl Default for AnimationPlaybackOptions {
             visible: true,
             forced_cell: false,
             resource_budget_ok: true,
-            frames_cached: false,
+            cache: None,
         }
     }
 }
@@ -184,7 +302,7 @@ impl AnimationPlaybackOptions {
             visible: true,
             forced_cell: false,
             resource_budget_ok: true,
-            frames_cached: false,
+            cache: None,
         }
     }
 
@@ -223,10 +341,10 @@ impl AnimationPlaybackOptions {
         self
     }
 
-    /// Mark all terminal-playback frames as resident.
+    /// Attach explicit cache evidence for terminal playback.
     #[must_use]
-    pub const fn with_cached_frames(mut self) -> Self {
-        self.frames_cached = true;
+    pub fn with_cache_evidence(mut self, cache: AnimationPlaybackCacheEvidence) -> Self {
+        self.cache = Some(cache);
         self
     }
 }
@@ -340,18 +458,21 @@ impl AnimationPlaybackPolicy {
                 AnimationPlaybackReason::Capability(reason),
             );
         }
-        if route_is_constrained && !options.frames_cached {
+        let cache_ready = terminal_cache_requested(&options);
+        if route_is_constrained && !cache_ready {
             return decision(
                 AnimationPlaybackMode::Cell,
                 AnimationPlaybackReason::ConstrainedRoute,
             );
         }
         if route_is_remote {
-            if options.frames_cached {
+            if cache_ready {
                 decision(
                     AnimationPlaybackMode::Terminal,
                     AnimationPlaybackReason::RemoteTerminalPlayback,
                 )
+            } else if cache_loop_is_incompatible(&options) {
+                decision(AnimationPlaybackMode::Client, AnimationPlaybackReason::LoopIncompatible)
             } else {
                 decision(
                     AnimationPlaybackMode::Client,
@@ -413,18 +534,20 @@ impl AnimationPlaybackPolicy {
         }
         let Err(reason) = capability else {
             let remote = options.route == TransferRoute::Ssh || options.route_kind.is_remote();
-            if options.route_kind == StyleRouteKind::BandwidthConstrained && !options.frames_cached
-            {
+            let cache_ready = terminal_cache_requested(&options);
+            if options.route_kind == StyleRouteKind::BandwidthConstrained && !cache_ready {
                 return decision(
                     AnimationPlaybackMode::Cell,
                     AnimationPlaybackReason::ConstrainedRoute,
                 );
             }
-            return if remote && options.frames_cached {
+            return if remote && cache_ready {
                 decision(
                     AnimationPlaybackMode::Terminal,
                     AnimationPlaybackReason::RemoteTerminalPlayback,
                 )
+            } else if remote && cache_loop_is_incompatible(&options) {
+                decision(AnimationPlaybackMode::Client, AnimationPlaybackReason::LoopIncompatible)
             } else if remote {
                 decision(
                     AnimationPlaybackMode::Client,
@@ -460,6 +583,19 @@ const fn route_kind_contradicts(route: TransferRoute, route_kind: StyleRouteKind
         | StyleRouteKind::Conpty
         | StyleRouteKind::Nested => matches!(route, TransferRoute::Local),
     }
+}
+
+fn terminal_cache_requested(options: &AnimationPlaybackOptions) -> bool {
+    options.cache.as_ref().is_some_and(|cache| {
+        cache.expected_frame_count() > 0
+            && cache.loop_mode() == AnimationLoop::Repeat
+            && cache.image_dimensions().is_some()
+            && cache.image_hash().is_some()
+    })
+}
+
+fn cache_loop_is_incompatible(options: &AnimationPlaybackOptions) -> bool {
+    options.cache.as_ref().is_some_and(|cache| cache.loop_mode() != AnimationLoop::Repeat)
 }
 
 /// Result of preparing one scheduler request for terminal output.
@@ -587,35 +723,65 @@ impl KittyAnimationPlaybackBridge {
         cell_bytes: &[u8],
         options: AnimationPlaybackOptions,
     ) -> Result<(Self, KittyAnimationPlaybackFrame), KittyAnimationError> {
-        let decision = AnimationPlaybackPolicy::evaluate(capabilities, context, options);
-        if decision.is_idle() {
+        let mut playback_decision =
+            if context.is_some_and(|context| context.generation() != &self.generation) {
+                decision(
+                    AnimationPlaybackMode::Cell,
+                    AnimationPlaybackReason::Capability(
+                        AnimationFrameCapabilityReason::GenerationMismatch,
+                    ),
+                )
+            } else {
+                AnimationPlaybackPolicy::evaluate(capabilities, context, options.clone())
+            };
+        if playback_decision.is_idle() {
             return Ok((
                 self.clone(),
                 KittyAnimationPlaybackFrame::new(
                     KittyFrameEnvelope::new(Vec::new()),
-                    decision,
+                    playback_decision,
                     None,
                 ),
             ));
         }
-        let (lowerer, animation) = if decision.is_cell_fallback() {
+        if request.final_frame && playback_decision.is_terminal_controlled() {
+            playback_decision = decision(
+                AnimationPlaybackMode::Client,
+                AnimationPlaybackReason::RemoteClientPlayback,
+            );
+        }
+        let (lowerer, animation) = if playback_decision.is_cell_fallback() {
             self.lowerer.lower(capabilities, None, request, image, frame, cell_bytes)?
-        } else if decision.is_terminal_controlled() {
-            self.lowerer.lower_with_terminal_playback(
+        } else if playback_decision.is_terminal_controlled() {
+            let Some(cache) = options.cache.as_ref() else {
+                return Err(KittyAnimationError::StaleCandidate);
+            };
+            match self.lowerer.lower_with_terminal_playback(
                 capabilities,
                 context,
                 request,
                 image,
                 frame,
                 cell_bytes,
-            )?
+                cache,
+            ) {
+                Ok(result) => result,
+                Err(KittyAnimationError::StaleCandidate) => {
+                    playback_decision = decision(
+                        AnimationPlaybackMode::Client,
+                        AnimationPlaybackReason::RemoteClientPlayback,
+                    );
+                    self.lowerer.lower(capabilities, context, request, image, frame, cell_bytes)?
+                }
+                Err(error) => return Err(error),
+            }
         } else {
             self.lowerer.lower(capabilities, context, request, image, frame, cell_bytes)?
         };
         let envelope = animation.envelope().clone();
         Ok((
             Self { lowerer, generation: self.generation.clone() },
-            KittyAnimationPlaybackFrame::new(envelope, decision, Some(animation)),
+            KittyAnimationPlaybackFrame::new(envelope, playback_decision, Some(animation)),
         ))
     }
 
@@ -851,6 +1017,33 @@ mod tests {
         (CompositionCapabilities::media_only(7), context)
     }
 
+    fn stale_route_context() -> KittyAnimationCapabilityContext {
+        let generation =
+            ProbeGeneration::new(7, "old-route").unwrap_or_else(|_| panic!("stale generation"));
+        let profile = crate::KittyAnimationProfileIdentity::new("kitty-stale")
+            .unwrap_or_else(|_| panic!("stale profile"));
+        let mut route = crate::TerminalRouteCapabilities::unavailable_for(7);
+        route.graphics.images = evidence();
+        let transfer = crate::TransferCapabilities::from_observations(
+            crate::TransferRouteEvidence::new(TransferRoute::Local, evidence()),
+            &[crate::TransferCapabilityObservation::new(
+                crate::TransferMedia::Direct,
+                evidence(),
+                crate::TransferReplyExpectation::None,
+                crate::TransferLimits::default_for(crate::TransferMedia::Direct),
+            )],
+        );
+        KittyAnimationCapabilityContext::new(
+            generation,
+            profile,
+            crate::GraphicsCapabilityProfile::partial(7),
+            route,
+            transfer,
+            None,
+        )
+        .unwrap_or_else(|_| panic!("stale context"))
+    }
+
     fn request(frame: u32, final_frame: bool) -> AnimationFrameRequest {
         let handle = crate::AnimationHandle::new_for_test(1, 1, 7)
             .unwrap_or_else(|| panic!("animation handle"));
@@ -868,6 +1061,18 @@ mod tests {
 
     fn options(route: TransferRoute) -> AnimationPlaybackOptions {
         AnimationPlaybackOptions::new(route, StyleMotionKind::Functional)
+    }
+
+    fn cache(loop_mode: AnimationLoop) -> AnimationPlaybackCacheEvidence {
+        let handle = crate::AnimationHandle::new_for_test(1, 1, 7)
+            .unwrap_or_else(|| panic!("animation handle"));
+        AnimationPlaybackCacheEvidence::for_image(
+            handle,
+            ProbeGeneration::new(7, "kitty-reference").unwrap_or_else(|_| panic!("generation")),
+            &image(),
+            1,
+            loop_mode,
+        )
     }
 
     #[test]
@@ -909,7 +1114,7 @@ mod tests {
     fn remote_cache_is_the_only_terminal_controlled_path() {
         let cached = AnimationPlaybackPolicy::from_capability(
             Ok(()),
-            options(TransferRoute::Ssh).with_cached_frames(),
+            options(TransferRoute::Ssh).with_cache_evidence(cache(AnimationLoop::Repeat)),
         );
         assert_eq!(cached.mode, AnimationPlaybackMode::Terminal);
         let uncached =
@@ -917,16 +1122,28 @@ mod tests {
         assert_eq!(uncached.mode, AnimationPlaybackMode::Client);
         let local = AnimationPlaybackPolicy::from_capability(
             Ok(()),
-            options(TransferRoute::Local).with_cached_frames(),
+            options(TransferRoute::Local).with_cache_evidence(cache(AnimationLoop::Repeat)),
         );
         assert_eq!(local.mode, AnimationPlaybackMode::Client);
+    }
+
+    #[test]
+    fn one_shot_and_ping_pong_cache_evidence_stay_client_driven() {
+        for loop_mode in [AnimationLoop::Once, AnimationLoop::PingPong] {
+            let decision = AnimationPlaybackPolicy::from_capability(
+                Ok(()),
+                options(TransferRoute::Ssh).with_cache_evidence(cache(loop_mode)),
+            );
+            assert_eq!(decision.mode, AnimationPlaybackMode::Client);
+            assert_eq!(decision.reason, AnimationPlaybackReason::LoopIncompatible);
+        }
     }
 
     #[test]
     fn stale_and_contradictory_routes_are_cell_only() {
         let stale = AnimationPlaybackPolicy::from_capability(
             Err(AnimationFrameCapabilityReason::GenerationMismatch),
-            options(TransferRoute::Ssh).with_cached_frames(),
+            options(TransferRoute::Ssh).with_cache_evidence(cache(AnimationLoop::Repeat)),
         );
         assert!(stale.is_cell_fallback());
         let contradictory =
@@ -948,7 +1165,7 @@ mod tests {
                 &image(),
                 &KittyAnimationFrameInput::full(vec![0; 64]),
                 b"cells",
-                options(TransferRoute::Ssh).with_cached_frames(),
+                options(TransferRoute::Ssh).with_cache_evidence(cache(AnimationLoop::Repeat)),
             )
             .unwrap_or_else(|_| panic!("terminal playback"));
         assert!(frame.decision().is_terminal_controlled());
@@ -958,6 +1175,148 @@ mod tests {
         let mut published = bridge;
         published.commit(candidate).unwrap_or_else(|_| panic!("commit"));
         assert_eq!(published.lowerer().residency_count(), 1);
+    }
+
+    #[test]
+    fn incomplete_cache_stays_client_driven_until_the_final_frame_is_resident() {
+        let (capabilities, context) = capability_context(TransferRoute::Ssh);
+        let generation =
+            ProbeGeneration::new(7, "kitty-reference").unwrap_or_else(|_| panic!("generation"));
+        let cache = cache(AnimationLoop::Repeat);
+        let cache = AnimationPlaybackCacheEvidence::for_image(
+            cache.handle(),
+            cache.generation().clone(),
+            &image(),
+            2,
+            cache.loop_mode(),
+        );
+        let bridge = KittyAnimationPlaybackBridge::for_generation(generation);
+        let options = options(TransferRoute::Ssh).with_cache_evidence(cache.clone());
+        let (bridge, first) = bridge
+            .prepare(
+                &capabilities,
+                Some(&context),
+                &request(0, false),
+                &image(),
+                &KittyAnimationFrameInput::full(vec![0; 64]),
+                b"cells",
+                options.clone(),
+            )
+            .unwrap_or_else(|_| panic!("first frame"));
+        assert_eq!(first.decision().mode, AnimationPlaybackMode::Client);
+        assert!(!first.envelope().as_bytes().windows(3).any(|window| window == b"s=3"));
+
+        let (candidate, second) = bridge
+            .prepare(
+                &capabilities,
+                Some(&context),
+                &request(1, false),
+                &image(),
+                &KittyAnimationFrameInput::full(vec![1; 64])
+                    .with_base_frame(crate::AnimationFrame::new(0)),
+                b"cells",
+                options,
+            )
+            .unwrap_or_else(|_| panic!("second frame"));
+        assert_eq!(second.decision().mode, AnimationPlaybackMode::Terminal);
+        assert!(second.envelope().as_bytes().windows(3).any(|window| window == b"s=3"));
+        let mut published = bridge;
+        published.commit(candidate).unwrap_or_else(|_| panic!("second commit"));
+    }
+
+    #[test]
+    fn same_session_route_context_mismatch_falls_back_and_retires_graphics() {
+        let (capabilities, context) = capability_context(TransferRoute::Local);
+        let generation =
+            ProbeGeneration::new(7, "kitty-reference").unwrap_or_else(|_| panic!("generation"));
+        let bridge = KittyAnimationPlaybackBridge::for_generation(generation);
+        let (bridge, _) = bridge
+            .prepare(
+                &capabilities,
+                Some(&context),
+                &request(0, false),
+                &image(),
+                &KittyAnimationFrameInput::full(vec![0; 64]),
+                b"cells",
+                options(TransferRoute::Local),
+            )
+            .unwrap_or_else(|_| panic!("initial animation"));
+        assert!(bridge.has_state());
+
+        let stale = stale_route_context();
+        let (candidate, fallback) = bridge
+            .prepare(
+                &capabilities,
+                Some(&stale),
+                &request(0, false),
+                &image(),
+                &KittyAnimationFrameInput::full(vec![0; 64]),
+                b"route-cells",
+                options(TransferRoute::Local),
+            )
+            .unwrap_or_else(|_| panic!("stale route fallback"));
+        assert!(fallback.is_cell_fallback());
+        assert!(fallback.envelope().has_graphics());
+        assert!(!candidate.has_state());
+    }
+
+    #[test]
+    fn same_session_route_transition_drops_old_namespace_before_new_cells() {
+        let (capabilities, context) = capability_context(TransferRoute::Local);
+        let bridge = KittyAnimationPlaybackBridge::for_generation(
+            ProbeGeneration::new(7, "kitty-reference").unwrap_or_else(|_| panic!("generation")),
+        );
+        let (bridge, _) = bridge
+            .prepare(
+                &capabilities,
+                Some(&context),
+                &request(0, false),
+                &image(),
+                &KittyAnimationFrameInput::full(vec![0; 64]),
+                b"cells",
+                options(TransferRoute::Local),
+            )
+            .unwrap_or_else(|_| panic!("initial animation"));
+        let (candidate, transition) = bridge
+            .prepare_route_transition(
+                ProbeGeneration::new(7, "replacement-route")
+                    .unwrap_or_else(|_| panic!("replacement route")),
+                b"replacement-cells",
+            )
+            .unwrap_or_else(|_| panic!("same-session transition"));
+        assert_eq!(transition.as_bytes(), b"replacement-cells");
+        assert!(!transition.has_graphics());
+        assert!(!candidate.has_state());
+    }
+
+    #[test]
+    fn generation_reset_retires_same_route_ids_before_accepting_new_cells() {
+        let (capabilities, context) = capability_context(TransferRoute::Local);
+        let bridge = KittyAnimationPlaybackBridge::for_generation(
+            ProbeGeneration::new(7, "kitty-reference").unwrap_or_else(|_| panic!("generation")),
+        );
+        let (bridge, _) = bridge
+            .prepare(
+                &capabilities,
+                Some(&context),
+                &request(0, false),
+                &image(),
+                &KittyAnimationFrameInput::full(vec![0; 64]),
+                b"cells",
+                options(TransferRoute::Local),
+            )
+            .unwrap_or_else(|_| panic!("initial animation"));
+        let (candidate, reset) = bridge
+            .prepare_route_transition(
+                ProbeGeneration::new(8, "kitty-reference")
+                    .unwrap_or_else(|_| panic!("reset generation")),
+                b"reset-cells",
+            )
+            .unwrap_or_else(|_| panic!("generation reset"));
+        assert!(reset.has_graphics());
+        assert!(reset.as_bytes().ends_with(b"reset-cells"));
+        assert!(!candidate.has_state());
+        assert_eq!(candidate.generation().session(), 8);
     }
 
     #[test]

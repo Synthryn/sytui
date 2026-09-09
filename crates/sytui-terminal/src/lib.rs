@@ -59,9 +59,10 @@ mod terminal_placement;
 mod terminal_residency;
 
 pub use animation_playback::{
-    AnimationPlaybackBridge, AnimationPlaybackDecision, AnimationPlaybackMode,
-    AnimationPlaybackOptions, AnimationPlaybackPolicy, AnimationPlaybackReason,
-    KittyAnimationPlaybackBridge, KittyAnimationPlaybackFrame, TerminalAnimationPolicy,
+    AnimationCacheEvidence, AnimationPlaybackBridge, AnimationPlaybackCacheEvidence,
+    AnimationPlaybackDecision, AnimationPlaybackMode, AnimationPlaybackOptions,
+    AnimationPlaybackPolicy, AnimationPlaybackReason, KittyAnimationPlaybackBridge,
+    KittyAnimationPlaybackFrame, TerminalAnimationPolicy,
 };
 pub use capabilities::{
     CapabilityConfidence, CapabilityEvidence, CapabilityEvidenceRecord, CapabilityEvidenceSource,
