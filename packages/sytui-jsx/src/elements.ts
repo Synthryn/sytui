@@ -1,5 +1,6 @@
 import { UIInputError, MAX_CHILDREN, MAX_PROP_DEPTH, MAX_PROPS } from "./shared.ts";
 import { copyElementUnmountMetadata } from "./element-lifecycle.ts";
+import { copyInputControllerMetadata } from "./input-controller.ts";
 import {
   customPaintReferenceForValue,
   customPaintValueForReference,
@@ -80,10 +81,43 @@ export function resolveViewportElement(element: UIElement, context: RenderContex
   throw new UIInputError("viewport element nesting exceeds the supported limit");
 }
 
+/** Resolve every viewport factory once so discovery and projection share one live tree. */
+export function resolveViewportTree(element: UIElement, context: RenderContext): UIElement {
+  return resolveViewportTreeAt(element, context, new Set<UIElement>(), 0);
+}
+
+function resolveViewportTreeAt(
+  source: UIElement,
+  context: RenderContext,
+  active: Set<UIElement>,
+  depth: number,
+): UIElement {
+  if (depth > 256 || active.has(source)) return source;
+  active.add(source);
+  try {
+    const resolved = resolveViewportElement(source, context);
+    let childrenChanged = false;
+    const children = resolved.children.map((child) => {
+      const next = resolveViewportTreeAt(child, context, active, depth + 1);
+      childrenChanged ||= next !== child;
+      return next;
+    });
+    if (!childrenChanged) return resolved;
+    const projected = Object.freeze({ ...resolved, children: Object.freeze(children) });
+    const component = componentIdentities.get(resolved);
+    if (component !== undefined) componentIdentities.set(projected, component);
+    copyInputControllerMetadata(resolved, projected);
+    return copyElementUnmountMetadata(resolved, projected);
+  } finally {
+    active.delete(source);
+  }
+}
+
 function resolveViewportResult(source: UIElement, result: UIElement): UIElement {
   const resolved = withKey(result, source.key);
   const component = componentIdentities.get(source);
   if (component !== undefined) componentIdentities.set(resolved, component);
+  copyInputControllerMetadata(source, resolved);
   return copyElementUnmountMetadata(source, resolved);
 }
 

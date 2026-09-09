@@ -6,7 +6,11 @@ import {
   TextInputController,
   type ControllerItem,
 } from "@sytui/controllers";
-import type { UIActionContext, UIPointerActionMetadata } from "@sytui/jsx";
+import {
+  inputControllerMetadataFor,
+  type UIActionContext,
+  type UIPointerActionMetadata,
+} from "@sytui/jsx";
 import { describe, expect, it } from "vitest";
 
 import { Combobox, type ComboboxProps } from "../src/combobox.ts";
@@ -302,6 +306,49 @@ describe("navigation catalogue", () => {
       withEnhancement({ id: "command", items, query: "custom value" }, "freeForm", false),
     );
     expect(childAt(constrained, 0).props.value).toBe("");
+  });
+
+  it("keeps a query controller attached while inline completion overrides its textbox value", () => {
+    const queryController = new TextInputController({ value: "re" });
+    const selectionController = new ComboboxController({
+      items: controllerItems(),
+      query: "re",
+      open: true,
+      selectedIndex: 1,
+    });
+    const combobox = Combobox(
+      withEnhancement(
+        {
+          id: "command",
+          items,
+          controller: selectionController,
+          autocomplete: "inline",
+        },
+        "queryController",
+        queryController,
+      ),
+    );
+    const input = childAt(combobox, 0);
+    const panel = childAt(childAt(combobox, 1), 0);
+
+    expect(input.props).toMatchObject({
+      value: "Rename",
+      selectionStart: 2,
+      selectionEnd: 6,
+      semantics: { role: "textbox", value: "Rename" },
+    });
+    expect(input.props.id).toBeUndefined();
+    expect(panel.props).toMatchObject({
+      anchorId: "command",
+      semantics: { relationships: ["command"] },
+    });
+    expect(inputControllerMetadataFor(input)?.controller).toBe(queryController);
+    expect(
+      queryController.dispatch({ kind: "command", commandId: "input.insert", text: "!" }),
+    ).toMatchObject({
+      ok: true,
+      value: { snapshot: { value: "re!" } },
+    });
   });
 
   it("projects a context trigger and secondary-click close surface safely", () => {

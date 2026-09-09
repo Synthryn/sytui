@@ -8,9 +8,14 @@ import {
   createViewportElement,
   jsx,
   resolveViewportElement,
+  resolveViewportTree,
 } from "../src/elements.ts";
 import { retainElementUnmount } from "../src/element-lifecycle.ts";
 import { HostIdentityReconciler, type HostIdentityError } from "../src/host-identity.ts";
+import {
+  inputControllerMetadataFor,
+  retainInputControllerMetadata,
+} from "../src/input-controller.ts";
 import { SLICE_MAX_RECORDS } from "../src/mutation-slice.ts";
 import type { UIElement } from "../src/types.ts";
 
@@ -857,6 +862,23 @@ describe("host identity reconciliation", () => {
     sourceReconciler.reconcile(rootWith([]));
 
     expect(order).toEqual(["fallback", "resolved"]);
+  });
+
+  it("resolves one live viewport tree while retaining input controller metadata", () => {
+    const controller = {};
+    const fallback = createElement("input", {});
+    retainInputControllerMetadata(fallback, controller);
+    const viewport = createViewportElement(
+      () => createElement("input", {}),
+      undefined,
+      fallback.key,
+      fallback,
+    );
+
+    const resolved = resolveViewportTree(viewport, { viewport: { columns: 20, rows: 4 } });
+
+    expect(resolved.kind).toBe("input");
+    expect(inputControllerMetadataFor(resolved)?.controller).toBe(controller);
   });
 
   it("keeps retained cleanup retries isolated between reconcilers", () => {

@@ -4,8 +4,12 @@ import { EventEmitter } from "node:events";
 
 import { describe, expect, it } from "vitest";
 import { TextInputController } from "@sytui/controllers";
-import { Editor, FormField, Input, SecretInput } from "@sytui/ui";
-import { inputControllerMetadataFor, retainInputControllerMetadata } from "@sytui/jsx";
+import { Combobox, Editor, FormField, Input, SecretInput } from "@sytui/ui";
+import {
+  inputControllerMetadataFor,
+  resolveViewportTree,
+  retainInputControllerMetadata,
+} from "@sytui/jsx";
 
 import {
   attachInput,
@@ -88,6 +92,11 @@ function inputElement(): UIElement {
     props: Object.freeze({}),
     children: Object.freeze([]),
   });
+}
+
+function requireBigInt(value: unknown): bigint {
+  if (typeof value !== "bigint") throw new Error("attachment preview did not allocate an ID");
+  return value;
 }
 
 function inputTree(children: readonly UIElement[]): UIElement {
@@ -429,6 +438,146 @@ describe("facade input attachments", () => {
         type: "key",
       }),
     ).resolves.toMatchObject({ ok: true, value: { handled: true } });
+    await app.close();
+  });
+
+  it("auto-attaches a combobox query controller when its composite ID is authored", async () => {
+    const controller = new TextInputController({ value: "re" });
+    const source: AppSource<null> = {
+      getSnapshot: (): null => null,
+      render: (): ReturnType<typeof Combobox> =>
+        Combobox({
+          id: "command",
+          items: [
+            { id: "open", label: "Open" },
+            { id: "rename", label: "Rename" },
+          ],
+          autocomplete: "inline",
+          open: true,
+          queryController: controller,
+        }),
+      subscribe: (): (() => void) => (): void => undefined,
+      dispose: (): void => undefined,
+    };
+    const app = createApp({
+      source,
+      advanced: {
+        environment: {
+          inputIsTTY: true,
+          outputIsTTY: true,
+          platform: "linux",
+          rawModeAvailable: true,
+          term: "xterm-256color",
+        },
+        input: new TestInput(),
+        output: new TestOutput(),
+      },
+    });
+
+    await app.start();
+    const inputNode = app.interaction.artifacts?.accessibility.nodes.find(
+      (node) => node.role === "textbox",
+    );
+    expect(inputNode?.id).toMatch(/^\d+$/);
+    expect(controller.snapshot.focused).toBe(true);
+
+    await expect(
+      app.interaction.dispatchAsync({ routeGeneration: "1", text: "!", type: "text" }),
+    ).resolves.toMatchObject({ ok: true, value: { handled: true } });
+    await app.whenIdle();
+    expect(controller.snapshot.value).toBe("re!");
+    await app.close();
+  });
+
+  it("discovers a responsive combobox from the live tree at each viewport width", () => {
+    const controller = new TextInputController({ value: "re" });
+    const root = Combobox({
+      id: "command",
+      items: [
+        { id: "open", label: "Open" },
+        { id: "rename", label: "Rename" },
+      ],
+      autocomplete: "inline",
+      open: true,
+      queryController: controller,
+    });
+    const manager = createInputAttachmentManager([]);
+
+    const narrow = manager.discover(
+      resolveViewportTree(root, { viewport: { columns: 20, rows: 4 } }),
+    );
+    const narrowBinding = manager.bindings()[0];
+    const wide = manager.discover(
+      resolveViewportTree(root, { viewport: { columns: 80, rows: 4 } }),
+    );
+    const wideBinding = manager.bindings()[0];
+
+    expect(narrowBinding?.controller).toBe(controller);
+    expect(wideBinding?.controller).toBe(controller);
+    expect(wideBinding?.nodeId).toBe(narrowBinding?.nodeId);
+    expect(inputControllerMetadataFor(narrow.children[0])?.controller).toBe(controller);
+    expect(inputControllerMetadataFor(wide.children[0])?.controller).toBe(controller);
+    manager.dispose();
+  });
+
+  it("skips an authored ID that collides with the next generated attachment ID", async () => {
+    const preview = createInputRef(new TextInputController());
+    const previewId = requireBigInt(preview.attach(inputElement()).props.id);
+    const controller = new TextInputController({ value: "re" });
+    const renderCombobox = (): UIElement =>
+      Combobox({
+        id: previewId + 1n,
+        items: [{ id: "rename", label: "Rename" }],
+        autocomplete: "inline",
+        open: true,
+        queryController: controller,
+      });
+    const manager = createInputAttachmentManager([]);
+
+    manager.discover(renderCombobox());
+    const attachedNodeId = manager.bindings()[0]?.nodeId;
+    expect(attachedNodeId).not.toBe(previewId + 1n);
+    manager.discover(renderCombobox());
+    expect(manager.bindings()[0]?.nodeId).toBe(attachedNodeId);
+    manager.dispose();
+
+    const source: AppSource<null> = {
+      getSnapshot: (): null => null,
+      render: renderCombobox,
+      subscribe: (): (() => void) => (): void => undefined,
+      dispose: (): void => undefined,
+    };
+    const app = createApp({
+      source,
+      advanced: {
+        environment: {
+          inputIsTTY: true,
+          outputIsTTY: true,
+          platform: "linux",
+          rawModeAvailable: true,
+          term: "xterm-256color",
+        },
+        input: new TestInput(),
+        output: new TestOutput(),
+      },
+    });
+
+    await app.start();
+    const initialInputNode = app.interaction.artifacts?.accessibility.nodes.find(
+      (node) => node.role === "textbox",
+    );
+    expect(initialInputNode?.id).not.toBe((previewId + 1n).toString(10));
+    expect(controller.snapshot.focused).toBe(true);
+
+    await expect(
+      app.interaction.dispatchAsync({ routeGeneration: "1", text: "!", type: "text" }),
+    ).resolves.toMatchObject({ ok: true, value: { handled: true } });
+    await app.whenIdle();
+    const rerenderedInputNode = app.interaction.artifacts?.accessibility.nodes.find(
+      (node) => node.role === "textbox",
+    );
+    expect(rerenderedInputNode?.id).toBe(initialInputNode?.id);
+    expect(controller.snapshot.value).toBe("re!");
     await app.close();
   });
 

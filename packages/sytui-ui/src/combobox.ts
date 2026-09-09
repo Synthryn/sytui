@@ -13,6 +13,7 @@ import {
   type UIKey,
   type StyleClassName,
   type UISemantics,
+  retainInputControllerMetadata,
 } from "@sytui/jsx";
 
 import { createActionBinding } from "./actions.ts";
@@ -79,6 +80,7 @@ interface ComboboxModel {
 
 function renderCombobox(props: ComboboxProps): UIElement {
   const model = comboboxModel(props);
+  const inputAnchorId = suffixedId(model.id, "input");
   const input = renderInput({
     className: model.className,
     id: model.id,
@@ -89,9 +91,8 @@ function renderCombobox(props: ComboboxProps): UIElement {
     expanded: model.expanded,
     bindings: model.inputBindings,
     controller:
-      model.queryControllerValue === undefined || model.queryControllerValue === model.query
-        ? model.queryController
-        : undefined,
+      model.queryControllerValue === model.displayValue ? model.queryController : undefined,
+    controllerAttachment: model.queryController,
     semantics: model.semantics,
     style: model.style,
     error: model.error,
@@ -119,6 +120,7 @@ function renderCombobox(props: ComboboxProps): UIElement {
   );
   const popover = renderPopover({
     id: model.id,
+    anchorId: model.queryController === undefined ? inputAnchorId : model.id,
     label: model.label,
     menu,
     expanded: model.expanded,
@@ -260,15 +262,16 @@ function renderInput(options: {
   readonly expanded: boolean;
   readonly bindings: readonly UIActionBinding[];
   readonly controller: TextInputController | undefined;
+  readonly controllerAttachment: TextInputController | undefined;
   readonly semantics: ComboboxProps["semantics"];
   readonly style: ComboboxProps["style"];
   readonly error: string | undefined;
   readonly partStyles: ComboboxPartStyles | undefined;
   readonly selection: Readonly<{ readonly start: number; readonly end: number }> | undefined;
 }): UIElement {
-  return Input({
+  const input = Input({
     className: options.className,
-    id: suffixedId(options.id, "input"),
+    id: options.controllerAttachment === undefined ? suffixedId(options.id, "input") : undefined,
     label: options.label,
     value: options.value,
     placeholder: options.placeholder,
@@ -284,6 +287,9 @@ function renderInput(options: {
     semantics: inputSemantics(options),
     style: mergeLayout(options.style, { width: fraction(1), overflow: "clip" }),
   });
+  return options.controllerAttachment === undefined
+    ? input
+    : retainInputControllerMetadata(input, options.controllerAttachment);
 }
 
 function comboboxChildren(options: {
@@ -363,6 +369,7 @@ function isDisabled(
 
 function renderPopover(options: {
   readonly id: UIKey | undefined;
+  readonly anchorId: UIKey | undefined;
   readonly label: string;
   readonly menu: UIElement;
   readonly expanded: boolean;
@@ -371,7 +378,7 @@ function renderPopover(options: {
   readonly columns?: number;
   readonly partStyles: ComboboxPartStyles | undefined;
 }): UIElement {
-  const anchorId = suffixedId(options.id, "input");
+  const anchorId = options.anchorId;
   const panel = NativeOverlay(
     cleanProps({
       id: suffixedId(options.id, "panel"),

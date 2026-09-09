@@ -28,6 +28,7 @@ export {
   jsxDEV,
   jsxs,
   resolveViewportElement,
+  resolveViewportTree,
   mountCustomPaint,
 } from "./elements.ts";
 export {

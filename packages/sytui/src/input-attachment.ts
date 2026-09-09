@@ -11,6 +11,7 @@ import {
   type SytuiTextInputController,
 } from "./input-binding.ts";
 import { cancelInputCompositions } from "./input-binding-composition.ts";
+import { collectSceneNodeIds } from "./scene-id-occupancy.ts";
 
 const ATTACHMENT_NODE_ID_START = 9_223_372_036_854_775_808n;
 const MAX_SCENE_NODE_ID = 18_446_744_073_709_551_615n;
@@ -64,7 +65,14 @@ export function createInputAttachment(
   controller: SytuiInputAttachmentController,
   options: SytuiInputAttachmentOptions = {},
 ): SytuiInputAttachment {
-  const nodeId = allocateAttachmentNodeId();
+  return createInputAttachmentWithNodeId(controller, options, allocateAttachmentNodeId());
+}
+
+function createInputAttachmentWithNodeId(
+  controller: SytuiInputAttachmentController,
+  options: SytuiInputAttachmentOptions,
+  nodeId: bigint,
+): SytuiInputAttachment {
   const provenance = Object.freeze({});
   let attachment: SytuiInputAttachment;
   const record: AttachmentRecord = {
@@ -242,13 +250,15 @@ function replaceInputTarget(
   });
 }
 
-function allocateAttachmentNodeId(): bigint {
-  if (nextAttachmentNodeId > MAX_SCENE_NODE_ID) {
-    throw new RangeError("the facade input attachment ID budget is exhausted");
+function allocateAttachmentNodeId(occupiedNodeIds?: ReadonlySet<string>): bigint {
+  while (nextAttachmentNodeId <= MAX_SCENE_NODE_ID) {
+    const allocated = nextAttachmentNodeId;
+    nextAttachmentNodeId += 1n;
+    if (occupiedNodeIds === undefined || !occupiedNodeIds.has(allocated.toString(10))) {
+      return allocated;
+    }
   }
-  const allocated = nextAttachmentNodeId;
-  nextAttachmentNodeId += 1n;
-  return allocated;
+  throw new RangeError("the facade input attachment ID budget is exhausted");
 }
 
 /**
@@ -370,14 +380,24 @@ function materializeRoot(
   const explicitControllers = new Set<object>(
     explicitBindings.map((binding) => binding.controller),
   );
+  const occupiedNodeIds = new Set<string>(collectSceneNodeIds(root));
+  for (const binding of explicitBindings) occupiedNodeIds.add(binding.nodeId.toString(10));
   const active = new Set<UIElement>();
-  return materializeElement(root, explicitControllers, automaticAttachments, active, 0);
+  return materializeElement(
+    root,
+    explicitControllers,
+    automaticAttachments,
+    occupiedNodeIds,
+    active,
+    0,
+  );
 }
 
 function materializeElement(
   element: UIElement,
   explicitControllers: ReadonlySet<object>,
   automaticAttachments: WeakMap<object, SytuiInputAttachment>,
+  occupiedNodeIds: Set<string>,
   active: Set<UIElement>,
   depth: number,
 ): UIElement {
@@ -392,7 +412,7 @@ function materializeElement(
     ) {
       const metadata = inputControllerMetadataFor(element);
       if (metadata !== undefined && !explicitControllers.has(metadata.controller)) {
-        const attachment = automaticAttachmentFor(metadata, automaticAttachments);
+        const attachment = automaticAttachmentFor(metadata, automaticAttachments, occupiedNodeIds);
         current = attachment.attach(element);
       }
     }
@@ -403,6 +423,7 @@ function materializeElement(
         child,
         explicitControllers,
         automaticAttachments,
+        occupiedNodeIds,
         active,
         depth + 1,
       );
@@ -419,14 +440,25 @@ function materializeElement(
 function automaticAttachmentFor(
   metadata: { readonly controller: object; readonly multiline?: boolean },
   automaticAttachments: WeakMap<object, SytuiInputAttachment>,
+  occupiedNodeIds: Set<string>,
 ): SytuiInputAttachment {
   const existing = automaticAttachments.get(metadata.controller);
-  if (existing !== undefined) return existing;
+  if (existing !== undefined) {
+    const record = recordByAttachment.get(existing);
+    if (record !== undefined && !occupiedNodeIds.has(record.nodeId.toString(10))) {
+      occupiedNodeIds.add(record.nodeId.toString(10));
+      return existing;
+    }
+  }
   const controller = asInputAttachmentController(metadata.controller);
-  const attachment = createInputAttachment(
+  const attachment = createInputAttachmentWithNodeId(
     controller,
     metadata.multiline === undefined ? {} : { multiline: metadata.multiline },
+    allocateAttachmentNodeId(occupiedNodeIds),
   );
+  const record = recordByAttachment.get(attachment);
+  if (record === undefined) throw new TypeError("input attachment record was not created");
+  occupiedNodeIds.add(record.nodeId.toString(10));
   automaticAttachments.set(metadata.controller, attachment);
   return attachment;
 }

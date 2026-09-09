@@ -1,4 +1,8 @@
-import type { InputInteractionArtifactSnapshot } from "@sytui/host-node";
+import {
+  DEFAULT_TERMINAL_DIMENSIONS,
+  type InputInteractionArtifactSnapshot,
+} from "@sytui/host-node";
+import { resolveViewportTree } from "@sytui/jsx";
 import type * as PublicTypes from "./public-types.ts";
 import { synchronizeBoundInputFocus, validateInputBindings } from "./input-binding.ts";
 import type { SytuiInputAttachmentManager } from "./input-attachment.ts";
@@ -13,7 +17,10 @@ export function createApplicationRenderRoot(
   recordArtifacts: (artifacts: InputInteractionArtifactSnapshot | null) => void,
 ): SytuiRenderRoot {
   return (root, context) => {
-    const attachedRoot = inputAttachmentManager.discover(root);
+    const liveRoot = resolveViewportTree(root, {
+      viewport: context.interaction.viewport ?? DEFAULT_TERMINAL_DIMENSIONS,
+    });
+    const attachedRoot = inputAttachmentManager.discover(liveRoot);
     const renderedOutput = canonicalRenderRoot(attachedRoot, context);
     const artifacts = retainNativeHitRegions(
       mergeApplicationKeymap(renderedOutput.artifacts ?? null, configuredKeymap),
