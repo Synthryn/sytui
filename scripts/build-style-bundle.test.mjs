@@ -75,6 +75,70 @@ void test("style bundle reuses a stable Rust scan and invalidates custom globs",
   }
 });
 
+void test("canonical inputs ignore generated compatibility data but scan authored Markdown", () => {
+  const root = mkdtempSync(join(tmpdir(), "sytui-style-generated-doc-"));
+  const output = join(root, "dist", "style-bundle.bin");
+  const metadata = join(root, "dist", "style-bundle.json");
+  const manifest = join(root, "dist", "style-bundle.manifest.json");
+  const sourceMap = join(root, "dist", "style-bundle.map.json");
+  const generatedPath = "docs/site/reference/tailwind-compatibility.md";
+  const authoredPath = "docs/site/reference/tailwind-compatibility-authored.md";
+  mkdirSync(join(root, "docs/site/reference"), { recursive: true });
+  writeFileSync(join(root, generatedPath), 'const classes = "p-generated";\n');
+  writeFileSync(join(root, authoredPath), 'const classes = "p-authored";\n');
+  const scanned = [];
+  const scan = ({ ignoreGlobs }) => {
+    const files = [generatedPath, authoredPath]
+      .filter((path) => !ignoreGlobs.includes(path))
+      .map((path) => {
+        const bytes = readFileSync(join(root, path));
+        return {
+          path,
+          bytes: bytes.byteLength,
+          digest: createHash("sha256").update(bytes).digest("hex").slice(0, 16),
+        };
+      });
+    scanned.push({ ignoreGlobs, files });
+    return {
+      format: "sytui.style-scan",
+      version: 1,
+      inputIdentity: createHash("sha256").update(JSON.stringify(files)).digest("hex").slice(0, 16),
+      dependencyIdentity: "1112131415161718",
+      files,
+      candidates: files.length,
+      diagnostics: 0,
+    };
+  };
+  try {
+    buildStyleBundle({
+      root,
+      output,
+      metadata,
+      manifest,
+      sourceMap,
+      cacheDirectory: join(root, "cache"),
+      scan,
+      run: ({ output: path, scanManifest, metadata: metadataPath, ignoreGlobs }) => {
+        writeJson(scanManifest, scan({ ignoreGlobs }));
+        writeJson(metadataPath, fakeBundleMetadata());
+        writeFileSync(path, validBundle());
+      },
+      validate: () => fakeBundleMetadata(),
+    });
+    assert.ok(scanned.length > 0);
+    for (const snapshot of scanned) {
+      assert.deepEqual(snapshot.ignoreGlobs, [generatedPath]);
+      assert.deepEqual(
+        snapshot.files.map((file) => file.path),
+        [authoredPath],
+      );
+    }
+    assert.deepEqual(JSON.parse(readFileSync(manifest, "utf8")).files, scanned.at(-1).files);
+  } finally {
+    rmSync(root, { force: true, recursive: true });
+  }
+});
+
 void test("serialized config forwards source, safelist, and blocklist inputs", () => {
   const root = mkdtempSync(join(tmpdir(), "sytui-style-config-"));
   const configPath = join(root, "style-config.json");

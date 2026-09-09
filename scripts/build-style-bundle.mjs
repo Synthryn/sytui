@@ -34,6 +34,10 @@ const SCAN_IDENTITY_PATTERN = /^[a-f0-9]{16}$/u;
 const BUNDLE_REVISION_PATTERN = /^\d+\.\d+$/u;
 const MAX_CONFIG_ENTRIES = 256;
 const MAX_CONFIG_ENTRY_BYTES = 512;
+const DEFAULT_IGNORE_GLOBS = Object.freeze([
+  // This generated compatibility table is documentation data, not authored style source.
+  "docs/site/reference/tailwind-compatibility.md",
+]);
 const IGNORED_DIRECTORIES = new Set([
   ".cache",
   ".git",
@@ -310,9 +314,13 @@ function resolveStyleInputs({
     ignoreGlobs ?? configValue(snapshot, "ignoreGlobs") ?? configValue(snapshot, "ignore");
   const safelistValue = safelist ?? configValue(snapshot, "safelist");
   const blocklistValue = blocklist ?? configValue(snapshot, "blocklist");
+  const configuredIgnoreGlobs = normalizePatternList(ignoreValue, "ignore globs");
   return Object.freeze({
     sourceGlobs: normalizePatternList(sourceValue, "source globs"),
-    ignoreGlobs: normalizePatternList(ignoreValue, "ignore globs"),
+    ignoreGlobs: normalizePatternList(
+      [...DEFAULT_IGNORE_GLOBS, ...configuredIgnoreGlobs],
+      "ignore globs",
+    ),
     safelist: normalizeSafelist(safelistValue),
     blocklist: normalizePatternList(blocklistValue, "blocklist"),
   });
