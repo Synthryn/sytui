@@ -3,7 +3,7 @@
     reason = "Contract fixtures use immediate-failure setup assertions in actual tests."
 )]
 
-use std::fs;
+use std::{fmt::Write as _, fs};
 
 use sytui_engine::{
     ByteSpan, MAX_STYLE_BUNDLE_PROGRAMS, SourceScanner, SourceScannerOptions, StyleBundle,
@@ -90,6 +90,54 @@ fn duplicate_scanner_candidates_are_deduplicated_before_the_program_limit() {
         .expect("duplicate scanner candidates are deduplicated");
 
     assert_eq!(bundle.programs().len(), 1);
+    fs::remove_dir_all(root).expect("fixture cleanup");
+}
+
+#[test]
+fn non_style_scanner_candidates_do_not_consume_raw_input_budget() {
+    let root = std::env::temp_dir().join("sytui-style-bundle-non-style-raw-inputs");
+    let _ = fs::remove_dir_all(&root);
+    fs::create_dir_all(&root).expect("fixture directory");
+    let raw_input_limit = MAX_STYLE_BUNDLE_PROGRAMS * 4;
+    let mut source = String::new();
+    for index in 0..=raw_input_limit {
+        let value = if index % 2 == 0 {
+            "hover::bg-red".to_owned()
+        } else {
+            format!("not-a-style-{index}")
+        };
+        writeln!(source, "const value_{index} = \"{value}\";").expect("fixture source");
+    }
+    fs::write(root.join("strings.tsx"), source).expect("fixture source");
+
+    let scan = SourceScanner::new(SourceScannerOptions::default().with_source_globs(["**/*.tsx"]))
+        .scan(&root)
+        .expect("scan");
+    assert_eq!(scan.candidates().len(), raw_input_limit + 1);
+    StyleBundle::from_source_scan(catalog(), &StyleTheme::new(), &scan)
+        .expect("non-style candidates are ignored without exhausting raw input budget");
+    fs::remove_dir_all(root).expect("fixture cleanup");
+}
+
+#[test]
+fn valid_scanner_candidates_still_enforce_raw_input_budget() {
+    let root = std::env::temp_dir().join("sytui-style-bundle-valid-raw-inputs");
+    let _ = fs::remove_dir_all(&root);
+    fs::create_dir_all(&root).expect("fixture directory");
+    let raw_input_limit = MAX_STYLE_BUNDLE_PROGRAMS * 4;
+    let mut source = String::new();
+    for index in 0..=raw_input_limit {
+        writeln!(source, "const style_{index} = \"p-1\";").expect("fixture source");
+    }
+    fs::write(root.join("styles.tsx"), source).expect("fixture source");
+
+    let scan = SourceScanner::new(SourceScannerOptions::default().with_source_globs(["**/*.tsx"]))
+        .scan(&root)
+        .expect("scan");
+    assert_eq!(scan.candidates().len(), raw_input_limit + 1);
+    let error = StyleBundle::from_source_scan(catalog(), &StyleTheme::new(), &scan)
+        .expect_err("valid candidates beyond the raw input bound are rejected");
+    assert_eq!(error.kind(), StyleBundleErrorKind::LimitExceeded);
     fs::remove_dir_all(root).expect("fixture cleanup");
 }
 

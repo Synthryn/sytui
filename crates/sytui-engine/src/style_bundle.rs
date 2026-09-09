@@ -35,7 +35,8 @@ pub const STYLE_BUNDLE_MAGIC: [u8; 4] = *b"SYTB";
 pub const CURRENT_STYLE_BUNDLE_REVISION: Revision = Revision::new(0, 3);
 /// Maximum deduplicated programs retained by one bundle.
 pub const MAX_STYLE_BUNDLE_PROGRAMS: usize = 256;
-/// Maximum raw programs or scanner candidates admitted before semantic deduplication.
+/// Maximum raw programs or semantically valid scanner candidates admitted before
+/// semantic deduplication.
 ///
 /// This separate bound keeps unbounded input iterators from growing the builder
 /// without preventing ordinary source repetition from deduplicating successfully.
@@ -1181,7 +1182,6 @@ impl<'catalog> StyleBundleBuilder<'catalog> {
         &mut self,
         candidate: &SourceCandidate,
     ) -> Result<(), StyleBundleError> {
-        self.admit_raw_input()?;
         let compilation = candidate
             .tokenize()
             .map_err(|error| StyleBundleError::invalid_provenance(error.to_string()))?;
@@ -1208,6 +1208,7 @@ impl<'catalog> StyleBundleBuilder<'catalog> {
             crate::compile_style_program(self.catalog, &self.theme_input, &compilation)
         }
         .map_err(|error| StyleBundleError::invalid_provenance(error.to_string()))?;
+        self.admit_raw_input()?;
         let temporary_id = StyleBundleProgramId::new(1)
             .ok_or_else(|| StyleBundleError::overflow("temporary provenance ID is invalid"))?;
         let source_map = crate::map_candidate(temporary_id, &program, candidate)
