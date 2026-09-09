@@ -592,6 +592,46 @@ impl KittyAnimationLowerer {
         frame: &KittyAnimationFrameInput,
         cell_bytes: &[u8],
     ) -> Result<(Self, KittyAnimationFrameResult), KittyAnimationError> {
+        self.lower_with_control(capabilities, context, request, image, frame, cell_bytes, false)
+    }
+
+    /// Prepare one frame and ask Kitty to run the retained animation.
+    ///
+    /// The caller must use this only after its policy has established that the
+    /// complete frame cache is resident.  The scheduler remains responsible
+    /// for deciding whether it should stop issuing frame requests after this
+    /// command is committed.
+    ///
+    /// # Errors
+    ///
+    /// Returns the same bounded input, capability, resource, framing, or
+    /// terminal-state errors as [`Self::lower`].
+    pub fn lower_with_terminal_playback(
+        &self,
+        capabilities: &CompositionCapabilities,
+        context: Option<&KittyAnimationCapabilityContext>,
+        request: &AnimationFrameRequest,
+        image: &KittyFrameResource,
+        frame: &KittyAnimationFrameInput,
+        cell_bytes: &[u8],
+    ) -> Result<(Self, KittyAnimationFrameResult), KittyAnimationError> {
+        self.lower_with_control(capabilities, context, request, image, frame, cell_bytes, true)
+    }
+
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "the private helper keeps ordinary and terminal-controlled lowering identical"
+    )]
+    fn lower_with_control(
+        &self,
+        capabilities: &CompositionCapabilities,
+        context: Option<&KittyAnimationCapabilityContext>,
+        request: &AnimationFrameRequest,
+        image: &KittyFrameResource,
+        frame: &KittyAnimationFrameInput,
+        cell_bytes: &[u8],
+        terminal_controlled: bool,
+    ) -> Result<(Self, KittyAnimationFrameResult), KittyAnimationError> {
         if self.closed {
             return Err(KittyAnimationError::Closed);
         }
@@ -610,7 +650,14 @@ impl KittyAnimationLowerer {
         }
         let transfer_limits = context.animation_transfer_limits().unwrap_or(self.transfer_limits);
         protocol::preflight(self, request, image, frame, cell_bytes, transfer_limits)?;
-        self.prepare_supported(request, image, frame, cell_bytes, transfer_limits)
+        self.prepare_supported(
+            request,
+            image,
+            frame,
+            cell_bytes,
+            transfer_limits,
+            terminal_controlled,
+        )
     }
 
     fn prepare_supported(
@@ -620,6 +667,7 @@ impl KittyAnimationLowerer {
         frame: &KittyAnimationFrameInput,
         cell_bytes: &[u8],
         transfer_limits: TransferLimits,
+        terminal_controlled: bool,
     ) -> Result<(Self, KittyAnimationFrameResult), KittyAnimationError> {
         if let Some(handle) = self.handle {
             if handle != request.handle {
@@ -671,13 +719,24 @@ impl KittyAnimationLowerer {
                 image.height,
             )?;
         }
-        protocol::append_animation_selection(
-            &mut envelope,
-            image_state.residency.image_id(),
-            residency.terminal_frame,
-            request.final_frame,
-            frame.gap_millis,
-        )?;
+        if terminal_controlled && !request.final_frame {
+            protocol::append_animation_selection(
+                &mut envelope,
+                image_state.residency.image_id(),
+                residency.terminal_frame,
+                false,
+                frame.gap_millis,
+            )?;
+            protocol::append_animation_start(&mut envelope, image_state.residency.image_id())?;
+        } else {
+            protocol::append_animation_selection(
+                &mut envelope,
+                image_state.residency.image_id(),
+                residency.terminal_frame,
+                request.final_frame,
+                frame.gap_millis,
+            )?;
+        }
         if envelope.len() > candidate.maximum_output {
             return Err(KittyAnimationError::LimitExceeded);
         }
@@ -832,6 +891,39 @@ impl KittyAnimationLowerer {
         candidate.resources.clear();
         candidate.session_generation = session_generation;
         Ok((candidate, envelope))
+    }
+
+    /// Prepare cleanup for a replacement route that cannot address the old
+    /// terminal image namespace.
+    ///
+    /// Unlike [`Self::prepare_reset`], this emits cells only.  A route change
+    /// may point at a different terminal process, so sending deletes for image
+    /// ids allocated by the old route would be both ineffective and unsafe.
+    /// The candidate still advances the transactional revision so callers can
+    /// publish it only after the complete cell frame is delivered.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`KittyAnimationError::Closed`] when the lowerer is closed,
+    /// [`KittyAnimationError::StaleGeneration`] for an older session, or a
+    /// bounded candidate error.
+    pub fn prepare_route_transition(
+        &self,
+        session_generation: u64,
+        cell_bytes: &[u8],
+    ) -> Result<(Self, KittyFrameEnvelope), KittyAnimationError> {
+        if self.closed {
+            return Err(KittyAnimationError::Closed);
+        }
+        if session_generation < self.session_generation {
+            return Err(KittyAnimationError::StaleGeneration);
+        }
+        let mut candidate = self.clone();
+        candidate.revision = self.next_revision()?;
+        candidate.session_generation = session_generation;
+        lifecycle::clear_state(&mut candidate);
+        candidate.images = crate::TerminalImageResidencyLedger::for_session(session_generation);
+        Ok((candidate, KittyFrameEnvelope::new(cell_bytes.to_vec())))
     }
 
     /// Prepare cleanup after a write failed part-way through a candidate.

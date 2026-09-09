@@ -125,7 +125,7 @@ pub(crate) fn retire_for_fallback(
     retire(lowerer, cell_bytes)
 }
 
-fn clear_state(lowerer: &mut KittyAnimationLowerer) {
+pub(crate) fn clear_state(lowerer: &mut KittyAnimationLowerer) {
     lowerer.image = None;
     lowerer.handle = None;
     lowerer.frames.clear();

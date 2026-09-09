@@ -735,6 +735,12 @@ impl KittyAnimationCapabilityContext {
             .find(|capability| capability.is_enabled())
             .map(|capability| capability.limits)
     }
+
+    /// Return the route carrying the Kitty command stream.
+    #[must_use]
+    pub const fn transfer_route(&self) -> TransferRoute {
+        self.transfer.route
+    }
 }
 
 /// Capability evidence for the independently modelled composition features.
@@ -931,7 +937,11 @@ impl CompositionCapabilities {
         {
             return Err(AnimationFrameCapabilityReason::RouteUnavailable);
         }
-        if context.transfer.route != TransferRoute::Local {
+        // Direct and SSH routes both preserve the in-band Kitty command
+        // stream.  Local-only media is rejected by `TransferCapability`, but
+        // animation frames are deliberately direct/chunked payloads and can
+        // be played by the terminal after the cache is populated.
+        if !matches!(context.transfer.route, TransferRoute::Local | TransferRoute::Ssh) {
             return Err(AnimationFrameCapabilityReason::UnsupportedRoute);
         }
         if !animation_transfer_is_trusted(&context.transfer) {

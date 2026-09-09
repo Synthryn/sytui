@@ -7,6 +7,7 @@
 //! this crate. The optional [`ChildPty`] owner is the explicit POSIX child
 //! process boundary and remains isolated from the parent terminal stream.
 
+mod animation_playback;
 mod capabilities;
 mod capability_composition;
 mod capability_encoding;
@@ -57,6 +58,11 @@ mod synchronized_output_probe;
 mod terminal_placement;
 mod terminal_residency;
 
+pub use animation_playback::{
+    AnimationPlaybackBridge, AnimationPlaybackDecision, AnimationPlaybackMode,
+    AnimationPlaybackOptions, AnimationPlaybackPolicy, AnimationPlaybackReason,
+    KittyAnimationPlaybackBridge, KittyAnimationPlaybackFrame, TerminalAnimationPolicy,
+};
 pub use capabilities::{
     CapabilityConfidence, CapabilityEvidence, CapabilityEvidenceRecord, CapabilityEvidenceSource,
     CapabilityLedger, CapabilitySource, CapabilityState, TerminalCapabilities,

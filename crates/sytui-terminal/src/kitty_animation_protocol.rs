@@ -294,6 +294,19 @@ pub(crate) fn append_animation_selection(
     envelope.push_command(&command).map_err(KittyAnimationError::from)
 }
 
+/// Start terminal-controlled playback after cached frame data is available.
+pub(crate) fn append_animation_start(
+    envelope: &mut KittyFrameEnvelope,
+    image_id: KittyImageId,
+) -> Result<(), KittyAnimationError> {
+    let command = KittyCommand::new(KittyAction::Animate).with_fields([
+        KittyField::ImageId(image_id),
+        // Kitty's `s=3` mode runs the cached animation and loops normally.
+        KittyField::Custom { key: b's', value: b"3".to_vec() },
+    ])?;
+    envelope.push_command(&command).map_err(KittyAnimationError::from)
+}
+
 pub(crate) fn append_delete_frames(
     envelope: &mut KittyFrameEnvelope,
     image_id: KittyImageId,
