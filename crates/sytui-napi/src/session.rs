@@ -1347,7 +1347,7 @@ impl WorkerRuntime {
     fn refresh_pixel_surface_authority(&mut self, epoch: u64) -> BindingResult<()> {
         let _ = self
             .pixel_surfaces
-            .complete_authority_operation(epoch, self.terminal.trusted_pixel_surface_geometry())?;
+            .complete_authority_operation(epoch, self.terminal.trusted_pixel_surface_authority())?;
         Ok(())
     }
 

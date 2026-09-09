@@ -5,7 +5,7 @@
 //! independent evidence.  This small vector is deliberately route-scoped and
 //! never derives support from a terminal name.
 
-use crate::{CapabilityEvidenceRecord, CapabilityState, ProbeGeneration};
+use crate::{CapabilityEvidenceRecord, ProbeGeneration};
 
 /// Independent static Kitty operations that may be admitted by a profile.
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd, Hash)]
@@ -78,23 +78,6 @@ impl KittyStaticProfile {
     pub fn unknown(generation: ProbeGeneration) -> Self {
         let unknown = CapabilityEvidenceRecord::unknown(generation.session());
         Self { generation, features: [unknown; KittyStaticFeature::ALL.len()] }
-    }
-
-    /// Construct an explicit all-supported static fixture.
-    ///
-    /// This constructor is for a caller that already owns positive
-    /// operation-level evidence (for example the pinned physical Kitty
-    /// capture). It is not a terminal-name shortcut.
-    #[must_use]
-    pub fn supported(generation: ProbeGeneration) -> Self {
-        let record = CapabilityEvidenceRecord::new(
-            CapabilityState::Supported,
-            crate::CapabilityEvidenceSource::LiveBehavior,
-            crate::CapabilityConfidence::Confirmed,
-            generation.session(),
-            1,
-        );
-        Self { generation, features: [record; KittyStaticFeature::ALL.len()] }
     }
 
     /// Return the complete session and route generation.

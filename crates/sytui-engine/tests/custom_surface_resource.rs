@@ -11,8 +11,23 @@ use sytui_engine::{
     PaintNode, PaintRect, PaintResourceRef, PixelDimensions, PixelGeometry,
     PixelGeometryConfidence, PixelGeometryEvidence, PixelGeometryEvidenceSource,
     PixelGeometryGeneration, PixelGeometryIdentity, PixelGeometryWitness, RasterPromotionProfile,
-    RendererCapabilities, RendererCapabilityEvidence, RendererCapabilityState,
+    RendererCapabilities, RendererCapabilityEvidence, RendererCapabilityFeature,
+    RendererCapabilityState, RendererCapabilityVector,
 };
+
+fn kitty_capabilities(identity: &PixelGeometryIdentity) -> RendererCapabilities {
+    let session = identity.generation().session();
+    let evidence = RendererCapabilityEvidence::supported(session);
+    let profile = RendererCapabilityFeature::ALL
+        .into_iter()
+        .fold(RendererCapabilityVector::unknown(session), |profile, feature| {
+            profile.with(feature, evidence)
+        });
+    RendererCapabilities::new(session)
+        .with_kitty(evidence)
+        .with_kitty_profile(profile)
+        .with_geometry_identity(identity.clone())
+}
 
 fn registry(fallback: CustomPaintFallback) -> Result<CustomPaintRegistry, Box<dyn Error>> {
     let registration = CustomPaintRegistration::new(
@@ -127,8 +142,8 @@ fn scoped_plan(
         RasterPromotionProfile::conservative(),
         budget,
     )?;
-    let capabilities = RendererCapabilities::for_geometry(&geometry);
     let identity = geometry.identity();
+    let capabilities = kitty_capabilities(&identity);
     Ok((plan, capabilities, identity))
 }
 
@@ -394,7 +409,7 @@ fn raster_admission_requires_scoped_current_geometry_and_preserves_cell_fallback
     assert!(damage.cleanup().is_noop());
 
     let stale_geometry = geometry_with_resize(2)?;
-    let stale_capabilities = RendererCapabilities::for_geometry(&stale_geometry);
+    let stale_capabilities = kitty_capabilities(&stale_geometry.identity());
     let (mut stale_plan, _, _) = scoped_plan(&node, budget)?;
     let error = ledger
         .admit_raster_surface(

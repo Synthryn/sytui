@@ -5,11 +5,12 @@ use sytui_terminal::{
     CapabilityTier, CellDimensions, CompositionCapabilities, CompositionFeature,
     GraphicsCapabilityProfile, GraphicsEncoding, InputCapabilities, InputEvent, InputParser,
     KeyboardCapabilities, KittyFrameBridge, KittyFrameGeometry, KittyFramePlacement,
-    KittyFramePlan, KittyFrameResource, KittyGraphicsCapabilities, MouseCapabilities,
-    ProbeGeneration, TerminalCapabilities, TerminalColorDepth, TerminalRouteCapabilities,
-    TerminalTextGeometryCapabilities, TierEvidence, TierPolicy, TransferCapabilities,
-    TransferCapabilityObservation, TransferLimits, TransferMedia, TransferReplyExpectation,
-    TransferRoute, TransferRouteEvidence, WindowPixels, parse_kitty_reply,
+    KittyFramePlan, KittyFrameResource, KittyGraphicsCapabilities, KittyStaticFeature,
+    KittyStaticProfile, MouseCapabilities, ProbeGeneration, TerminalCapabilities,
+    TerminalColorDepth, TerminalRouteCapabilities, TerminalTextGeometryCapabilities, TierEvidence,
+    TierPolicy, TransferCapabilities, TransferCapabilityObservation, TransferLimits, TransferMedia,
+    TransferReplyExpectation, TransferRoute, TransferRouteEvidence, WindowPixels,
+    parse_kitty_reply,
 };
 
 const RIO_VERSION: &str = "0.5.27";
@@ -492,10 +493,17 @@ fn admitted_graphics() -> (TerminalTextGeometryCapabilities, KittyGraphicsCapabi
     let geometry = full_geometry(7);
     let generation = ProbeGeneration::new(7, RIO_ROUTE)
         .unwrap_or_else(|_| unreachable!("pinned route generation"));
-    let graphics = KittyGraphicsCapabilities::static_supported(
-        generation,
-        TransferRouteEvidence::new(TransferRoute::Local, observed(7)),
+    let evidence = observed(7);
+    let mut graphics = KittyGraphicsCapabilities::supported(
+        generation.clone(),
+        TransferRouteEvidence::new(TransferRoute::Local, evidence),
     );
+    graphics.encoding = GraphicsCapabilityProfile::partial(7);
+    graphics.static_profile = KittyStaticFeature::ALL
+        .into_iter()
+        .fold(KittyStaticProfile::unknown(generation), |profile, feature| {
+            profile.with_evidence(feature, evidence)
+        });
     (geometry, graphics)
 }
 

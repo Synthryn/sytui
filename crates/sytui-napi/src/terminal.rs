@@ -19,11 +19,12 @@ use sytui_terminal::{
     CompositionFeature, GeometryProbe, GeometryProbeKind, GraphicsEncoding, InputEvent,
     InputReplyKind, KittyFrameBridge, KittyFrameEnvelope, KittyFrameGeometry, KittyFramePlacement,
     KittyFramePlan, KittyFrameResource, KittyGraphicsCapabilities, KittyGraphicsProbe, KittyQuiet,
-    MAX_KITTY_IN_FLIGHT_UPLOADS, PhysicalTerminal, PhysicalTerminalPlatform, PlatformError,
-    ProbeEventSink, ProbeGeneration, ProbeStart, ProbeSubmission, SessionError,
-    TerminalCapabilities, TerminalInputEvent, TerminalIo, TerminalIoError, TerminalPlatform,
-    TerminalSession, TerminalSize, TerminalTextGeometryCapabilities, TransferMedia, TransferRoute,
-    TransferRouteEvidence, WritePolicy, WriteReceipt,
+    KittyStaticFeature, MAX_KITTY_IN_FLIGHT_UPLOADS, PhysicalTerminal,
+    PhysicalTerminalPlatform, PlatformError, ProbeEventSink, ProbeGeneration, ProbeStart,
+    ProbeSubmission, SessionError, TerminalCapabilities, TerminalInputEvent, TerminalIo,
+    TerminalIoError, TerminalPlatform, TerminalSession, TerminalSize,
+    TerminalTextGeometryCapabilities, TransferMedia, TransferRoute, TransferRouteEvidence,
+    WritePolicy, WriteReceipt,
 };
 
 use crate::{BindingError, BindingResult};
@@ -1328,6 +1329,9 @@ impl NativeTerminal {
         if !evidence.graphics.encoding.supports_encoding(GraphicsEncoding::RawRgba)
             || !evidence.graphics.transfer.supports(TransferMedia::Direct)
             || !evidence.graphics.composition.supports(CompositionFeature::StaticComposition)
+            || !KittyStaticFeature::ALL
+                .into_iter()
+                .all(|feature| evidence.graphics.supports_static_feature(feature))
         {
             return None;
         }
@@ -1340,6 +1344,16 @@ impl NativeTerminal {
             return None;
         }
         self.trusted_graphics_geometry()
+    }
+
+    /// Return the current geometry together with the independently observed
+    /// static Kitty evidence required by the pixel-surface authority.
+    pub(super) fn trusted_pixel_surface_authority(
+        &self,
+    ) -> Option<(KittyFrameGeometry, KittyGraphicsCapabilities)> {
+        let evidence = self.trusted_graphics_evidence()?;
+        let geometry = self.trusted_pixel_surface_geometry()?;
+        Some((geometry, evidence.graphics.clone()))
     }
 
     #[cfg(test)]
@@ -1387,12 +1401,21 @@ impl NativeTerminal {
             1,
         );
         let graphics = KittyGraphicsCapabilities::supported(
-            generation,
+            generation.clone(),
             sytui_terminal::TransferRouteEvidence::new(
                 sytui_terminal::TransferRoute::Local,
                 evidence,
             ),
         );
+        let static_evidence = evidence;
+        let mut graphics = graphics;
+        graphics.encoding =
+            sytui_terminal::GraphicsCapabilityProfile::partial(generation.session());
+        graphics.static_profile = KittyStaticFeature::ALL
+            .into_iter()
+            .fold(sytui_terminal::KittyStaticProfile::unknown(generation.clone()), |profile, feature| {
+                profile.with_evidence(feature, static_evidence)
+            });
         // Test plans use resize generation one; keep the injected fixture
         // aligned with that explicit geometry witness.
         self.resize_generation = 1;
@@ -1446,6 +1469,13 @@ impl NativeTerminal {
                 evidence,
             ),
         );
+        let static_evidence = evidence;
+        let mut graphics = graphics;
+        graphics.static_profile = KittyStaticFeature::ALL
+            .into_iter()
+            .fold(sytui_terminal::KittyStaticProfile::unknown(generation.clone()), |profile, feature| {
+                profile.with_evidence(feature, static_evidence)
+            });
         match &mut self.backend {
             NativeTerminalBackend::Physical { session, .. } => {
                 session.reconnect_probes(generation.clone(), 0).map_err(|error| {
@@ -2803,7 +2833,7 @@ mod tests {
             ledger
                 .complete_authority_operation(
                     commit_epoch,
-                    terminal.trusted_pixel_surface_geometry(),
+                    terminal.trusted_pixel_surface_authority(),
                 )
                 .expect("commit publication")
         );
@@ -2816,7 +2846,7 @@ mod tests {
             ledger
                 .complete_authority_operation(
                     timeout_epoch,
-                    terminal.trusted_pixel_surface_geometry(),
+                    terminal.trusted_pixel_surface_authority(),
                 )
                 .expect("timeout publication")
         );

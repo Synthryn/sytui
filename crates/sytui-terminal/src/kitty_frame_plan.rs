@@ -1860,7 +1860,7 @@ mod tests {
             session,
             1,
         );
-        let graphics = KittyGraphicsCapabilities::static_supported(
+        let graphics = KittyGraphicsCapabilities::complete_static_for_test(
             generation,
             TransferRouteEvidence::new(TransferRoute::Local, evidence),
         );
@@ -2939,7 +2939,7 @@ mod tests {
             geometry.session_generation,
             1,
         );
-        let graphics = KittyGraphicsCapabilities::static_supported(
+        let graphics = KittyGraphicsCapabilities::complete_static_for_test(
             generation,
             TransferRouteEvidence::new(TransferRoute::Local, evidence),
         );

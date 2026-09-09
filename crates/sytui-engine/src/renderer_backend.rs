@@ -219,9 +219,9 @@ impl RendererCapabilityVector {
         Self { features: [unknown; RendererCapabilityFeature::ALL.len()] }
     }
 
-    /// Construct an explicit all-supported static fixture.
+    /// Construct an explicit all-supported static fixture for internal adapters.
     #[must_use]
-    pub const fn supported(session_generation: u64) -> Self {
+    pub(crate) const fn supported(session_generation: u64) -> Self {
         let supported = RendererCapabilityEvidence::supported(session_generation);
         Self { features: [supported; RendererCapabilityFeature::ALL.len()] }
     }
@@ -302,13 +302,12 @@ impl RendererCapabilities {
     pub const fn kitty_only(session_generation: u64) -> Self {
         Self::new(session_generation)
             .with_kitty(RendererCapabilityEvidence::supported(session_generation))
-            .with_kitty_profile(RendererCapabilityVector::supported(session_generation))
     }
 
     /// Construct Kitty-only capabilities bound to one projected geometry.
     #[must_use]
     pub fn for_geometry(geometry: &PixelGeometry) -> Self {
-        Self::kitty_only(geometry.identity().generation().session())
+        Self::new(geometry.identity().generation().session())
             .with_geometry_identity(geometry.identity())
     }
 
@@ -2078,7 +2077,10 @@ fn lower_graphics(
         let feature_missing = (visible_placements > 1
             && admitted_visible > 0
             && !profile.supports(RendererCapabilityFeature::StaticComposition, session_generation))
-            || (placement.crop().is_some()
+            || !profile.supports(RendererCapabilityFeature::Cleanup, session_generation)
+            || (placement
+                .visible_destination()
+                .is_some_and(|visible| visible != placement.destination())
                 && !profile.supports(RendererCapabilityFeature::Crop, session_generation))
             || (offset_required
                 && !profile.supports(RendererCapabilityFeature::Offset, session_generation))
@@ -2297,6 +2299,20 @@ mod tests {
             .ok_or_else(|| RendererBackendError::invalid("geometry observation was unavailable"))
     }
 
+    fn kitty_capabilities(geometry: &PixelGeometry) -> RendererCapabilities {
+        let session = geometry.identity().generation().session();
+        let evidence = RendererCapabilityEvidence::supported(session);
+        let profile = RendererCapabilityFeature::ALL
+            .into_iter()
+            .fold(RendererCapabilityVector::unknown(session), |profile, feature| {
+                profile.with(feature, evidence)
+            });
+        RendererCapabilities::new(session)
+            .with_kitty(evidence)
+            .with_kitty_profile(profile)
+            .with_geometry_identity(geometry.identity())
+    }
+
     #[test]
     fn unknown_kitty_evidence_is_an_explicit_cell_fallback() -> Result<(), RendererBackendError> {
         let (reference, _) = image_resource()?;
@@ -2327,8 +2343,8 @@ mod tests {
         let (reference, _) = image_resource()?;
         let paint = image_paint(reference)?;
         let geometry = geometry(7, "kitty", 1, 10)?;
-        let capabilities = RendererCapabilities::for_geometry(&geometry)
-            .with_kitty_profile(RendererCapabilityVector::unknown(7));
+        let capabilities =
+            kitty_capabilities(&geometry).with_kitty_profile(RendererCapabilityVector::unknown(7));
         let graphics = GraphicsFramePlan::for_geometry(&geometry);
         let input = RendererInput::new(&paint, &graphics, &capabilities);
         let plan = KittyGraphicsBackend.plan(&input)?;
@@ -2353,8 +2369,7 @@ mod tests {
         ] {
             let profile = RendererCapabilityVector::supported(7)
                 .with(feature, RendererCapabilityEvidence::unknown(7));
-            let capabilities =
-                RendererCapabilities::for_geometry(&geometry).with_kitty_profile(profile);
+            let capabilities = kitty_capabilities(&geometry).with_kitty_profile(profile);
             let selection = selection_for_geometry(&geometry, &capabilities)?;
             assert_eq!(selection.selected(), RendererBackendKind::Cell, "{}", feature.as_str());
             assert_eq!(
@@ -2369,7 +2384,7 @@ mod tests {
             .with(RendererCapabilityFeature::Transfer, RendererCapabilityEvidence::supported(6));
         let stale_selection = selection_for_geometry(
             &geometry,
-            &RendererCapabilities::for_geometry(&geometry).with_kitty_profile(stale),
+            &kitty_capabilities(&geometry).with_kitty_profile(stale),
         )?;
         assert_eq!(
             stale_selection.fallback_reason(),
@@ -2380,7 +2395,7 @@ mod tests {
             .with(RendererCapabilityFeature::Transfer, RendererCapabilityEvidence::unsupported(7));
         let unsupported_selection = selection_for_geometry(
             &geometry,
-            &RendererCapabilities::for_geometry(&geometry).with_kitty_profile(unsupported),
+            &kitty_capabilities(&geometry).with_kitty_profile(unsupported),
         )?;
         assert_eq!(
             unsupported_selection.fallback_reason(),
@@ -2422,7 +2437,7 @@ mod tests {
         graphics.push_resource(resource)?;
         graphics.push_placement(
             GraphicsFramePlacement::new(9, reference, PaintRect::new(0, 0, 2, 2))
-                .with_crop(crate::GraphicsFrameCrop::new(0, 0, 1, 1))
+                .with_visible_destination(Some(PaintRect::new(1, 0, 1, 2)))
                 .with_source_order(0),
         )?;
         graphics.push_placement(
@@ -2431,8 +2446,7 @@ mod tests {
         )?;
         let profile = RendererCapabilityVector::supported(7)
             .with(RendererCapabilityFeature::Crop, RendererCapabilityEvidence::unknown(7));
-        let capabilities =
-            RendererCapabilities::for_geometry(&geometry).with_kitty_profile(profile);
+        let capabilities = kitty_capabilities(&geometry).with_kitty_profile(profile);
         let plan =
             KittyGraphicsBackend.plan(&RendererInput::new(&paint, &graphics, &capabilities))?;
 
@@ -2465,7 +2479,7 @@ mod tests {
             reference,
             PaintRect::new(3, 4, 2, 2),
         ))?;
-        let capabilities = RendererCapabilities::for_geometry(&geometry);
+        let capabilities = kitty_capabilities(&geometry);
         let input = RendererInput::new(&paint, &graphics, &capabilities);
         let plan = FakeRendererBackend::new(RendererBackendKind::KittyGraphics).plan(&input)?;
 
@@ -2495,7 +2509,7 @@ mod tests {
             reference,
             PaintRect::new(3, 4, 2, 2),
         ))?;
-        let kitty_only = RendererCapabilities::for_geometry(&geometry);
+        let kitty_only = kitty_capabilities(&geometry);
         let input = RendererInput::new(&paint, &graphics, &kitty_only);
         let kitty_only_plan = MediaBackend.plan(&input)?;
         assert_eq!(kitty_only_plan.selected_backend(), RendererBackendKind::Cell);
@@ -2503,8 +2517,8 @@ mod tests {
             kitty_only_plan.selection().fallback_reason(),
             Some(RendererFallbackReason::CapabilityUnknown)
         );
-        let unsupported_media = RendererCapabilities::for_geometry(&geometry)
-            .with_media(RendererCapabilityEvidence::unsupported(7));
+        let unsupported_media =
+            kitty_capabilities(&geometry).with_media(RendererCapabilityEvidence::unsupported(7));
         let unsupported_plan =
             MediaBackend.plan(&RendererInput::new(&paint, &graphics, &unsupported_media))?;
         assert_eq!(unsupported_plan.selected_backend(), RendererBackendKind::Cell);
@@ -2539,7 +2553,7 @@ mod tests {
         graphics.push_placement(
             GraphicsFramePlacement::new(9, image, PaintRect::new(3, 0, 2, 2)).with_source_order(1),
         )?;
-        let capabilities = RendererCapabilities::for_geometry(&geometry);
+        let capabilities = kitty_capabilities(&geometry);
         let input = RendererInput::new(&paint, &graphics, &capabilities);
         let plan = KittyGraphicsBackend.plan(&input)?;
 
@@ -2572,7 +2586,7 @@ mod tests {
             reference,
             PaintRect::new(3, 4, 2, 2),
         ))?;
-        let capabilities = RendererCapabilities::for_geometry(&geometry);
+        let capabilities = kitty_capabilities(&geometry);
         let input = RendererInput::new(&paint, &graphics, &capabilities);
         let plan = FakeRendererBackend::new(RendererBackendKind::KittyGraphics).plan(&input)?;
         let encoder = DeterministicRendererEncoder;
@@ -2602,8 +2616,8 @@ mod tests {
             reference,
             PaintRect::new(3, 4, 2, 2),
         ))?;
-        let capabilities = RendererCapabilities::for_geometry(&geometry)
-            .with_kitty(RendererCapabilityEvidence::supported(6));
+        let capabilities =
+            kitty_capabilities(&geometry).with_kitty(RendererCapabilityEvidence::supported(6));
         let input = RendererInput::new(&paint, &graphics, &capabilities);
         let plan = KittyGraphicsBackend.plan(&input)?;
 
@@ -2637,28 +2651,28 @@ mod tests {
     fn optional_backends_require_a_matching_full_geometry_identity()
     -> Result<(), RendererBackendError> {
         let frame = geometry(7, "kitty", 1, 10)?;
-        let same = RendererCapabilities::for_geometry(&frame);
+        let same = kitty_capabilities(&frame);
         assert_eq!(
             selection_for_geometry(&frame, &same)?.selected(),
             RendererBackendKind::KittyGraphics
         );
 
-        let stale_session = RendererCapabilities::for_geometry(&geometry(6, "kitty", 1, 10)?);
+        let stale_session = kitty_capabilities(&geometry(6, "kitty", 1, 10)?);
         assert_eq!(
             selection_for_geometry(&frame, &stale_session)?.fallback_reason(),
             Some(RendererFallbackReason::StaleSession)
         );
-        let stale_route = RendererCapabilities::for_geometry(&geometry(7, "other", 1, 10)?);
+        let stale_route = kitty_capabilities(&geometry(7, "other", 1, 10)?);
         assert_eq!(
             selection_for_geometry(&frame, &stale_route)?.fallback_reason(),
             Some(RendererFallbackReason::StaleRoute)
         );
-        let stale_resize = RendererCapabilities::for_geometry(&geometry(7, "kitty", 2, 10)?);
+        let stale_resize = kitty_capabilities(&geometry(7, "kitty", 2, 10)?);
         assert_eq!(
             selection_for_geometry(&frame, &stale_resize)?.fallback_reason(),
             Some(RendererFallbackReason::StaleResize)
         );
-        let stale_geometry = RendererCapabilities::for_geometry(&geometry(7, "kitty", 1, 11)?);
+        let stale_geometry = kitty_capabilities(&geometry(7, "kitty", 1, 11)?);
         assert_eq!(
             selection_for_geometry(&frame, &stale_geometry)?.fallback_reason(),
             Some(RendererFallbackReason::StaleGeometry)
@@ -2710,7 +2724,7 @@ mod tests {
             GraphicsFramePlanError::from(budget_error),
             budget,
         );
-        let capabilities = RendererCapabilities::for_geometry(&geometry);
+        let capabilities = kitty_capabilities(&geometry);
         let input = RendererInput::new(&paint, &graphics, &capabilities);
         let plan = KittyGraphicsBackend.plan(&input)?;
 
@@ -2745,7 +2759,7 @@ mod tests {
             reference,
             PaintRect::new(3, 4, 2, 2),
         ))?;
-        let capabilities = RendererCapabilities::for_geometry(&geometry);
+        let capabilities = kitty_capabilities(&geometry);
         let input = RendererInput::new(&paint, &graphics, &capabilities);
         let plan = KittyGraphicsBackend.plan(&input)?;
 
@@ -2811,7 +2825,7 @@ mod tests {
             reference,
             PaintRect::new(3, 4, 2, 2),
         ))?;
-        let capabilities = RendererCapabilities::for_geometry(&geometry);
+        let capabilities = kitty_capabilities(&geometry);
         let input = RendererInput::new(&paint, &graphics, &capabilities);
         let plan = KittyGraphicsBackend.plan(&input)?;
         let error = match plan.encode(&OversizedEncoder) {
@@ -2863,7 +2877,7 @@ mod tests {
             reference,
             PaintRect::new(3, 4, 2, 2),
         ))?;
-        let capabilities = RendererCapabilities::for_geometry(&geometry);
+        let capabilities = kitty_capabilities(&geometry);
         let plan =
             KittyGraphicsBackend.plan(&RendererInput::new(&paint, &graphics, &capabilities))?;
         let encoder = OverBudgetBoundEncoder { called: std::cell::Cell::new(false) };

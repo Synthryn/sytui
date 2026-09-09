@@ -12,8 +12,8 @@ use std::{
 
 use crate::{
     CapabilityConfidence, CapabilityEvidence, CapabilityEvidenceRecord, CapabilityEvidenceSource,
-    CapabilityState, CompositionCapabilities, GraphicsCapabilityProfile, GraphicsEncoding,
-    InputEvent, InputReplyKind, KittyReplyPolicy, KittyStaticFeature, KittyStaticProfile,
+    CompositionCapabilities, GraphicsCapabilityProfile, GraphicsEncoding, InputEvent,
+    InputReplyKind, KittyReplyPolicy, KittyStaticFeature, KittyStaticProfile,
     ProbeCoordinationError, ProbeEvent, ProbeEventSink, ProbeGeneration, ProbeMatcher,
     ProbeRequest, ProbeSpec, ProbeStart, ProbeToken, TerminalInputEvent, TerminalRouteCapabilities,
     TransferCapabilities, TransferCapabilityObservation, TransferLimits, TransferMedia,
@@ -400,55 +400,55 @@ impl KittyProbeCapabilities {
         Self::from_state(generation, route, CapabilityEvidence::Supported, encoding)
     }
 
-    /// Build an explicit static-profile fixture for one route.
-    ///
-    /// This constructor is intended for a caller that already owns positive
-    /// operation-level evidence, such as the pinned physical Kitty capture.
-    /// A generic KGP query continues to use [`Self::supported`] and does not
-    /// gain these optional claims.
-    #[must_use]
-    pub fn static_supported(generation: ProbeGeneration, route: TransferRouteEvidence) -> Self {
-        let mut capabilities = Self::supported(generation.clone(), route);
-        let session_generation = generation.session();
-        let record = CapabilityEvidenceRecord::new(
-            CapabilityState::Supported,
-            CapabilityEvidenceSource::LiveBehavior,
-            CapabilityConfidence::Confirmed,
-            session_generation,
-            1,
-        );
-        let _ = capabilities.encoding.merge_encoding(GraphicsEncoding::RawRgba, record);
-        let observations = [
-            TransferCapabilityObservation::new(
-                TransferMedia::Direct,
-                record,
-                TransferReplyExpectation::None,
-                TransferLimits::default_for(TransferMedia::Direct),
-            ),
-            TransferCapabilityObservation::new(
-                TransferMedia::Chunked,
-                record,
-                TransferReplyExpectation::Ack,
-                TransferLimits::default_for(TransferMedia::Chunked),
-            ),
-        ];
-        capabilities.transfer = TransferCapabilities::from_observations(
-            TransferRouteEvidence::new(
-                capabilities.transfer.route,
-                capabilities.transfer.route_evidence,
-            ),
-            &observations,
-        );
-        capabilities.static_profile = KittyStaticProfile::supported(generation);
-        capabilities
-    }
-
     /// Replace the independent static-operation profile without changing the
     /// query, transfer, or route evidence.
     #[must_use]
     pub fn with_static_profile(mut self, profile: KittyStaticProfile) -> Self {
         self.static_profile = profile;
         self
+    }
+
+    #[cfg(test)]
+    pub(crate) fn complete_static_for_test(
+        generation: ProbeGeneration,
+        route: TransferRouteEvidence,
+    ) -> Self {
+        let mut capabilities = Self::supported(generation.clone(), route);
+        let session_generation = generation.session();
+        let record = CapabilityEvidenceRecord::new(
+            CapabilityEvidence::Supported,
+            CapabilityEvidenceSource::LiveBehavior,
+            CapabilityConfidence::Confirmed,
+            session_generation,
+            1,
+        );
+        let _ = capabilities.encoding.merge_encoding(GraphicsEncoding::RawRgba, record);
+        capabilities.transfer = TransferCapabilities::from_observations(
+            TransferRouteEvidence::new(
+                capabilities.transfer.route,
+                capabilities.transfer.route_evidence,
+            ),
+            &[
+                TransferCapabilityObservation::new(
+                    TransferMedia::Direct,
+                    record,
+                    TransferReplyExpectation::None,
+                    TransferLimits::default_for(TransferMedia::Direct),
+                ),
+                TransferCapabilityObservation::new(
+                    TransferMedia::Chunked,
+                    record,
+                    TransferReplyExpectation::Ack,
+                    TransferLimits::default_for(TransferMedia::Chunked),
+                ),
+            ],
+        );
+        capabilities.static_profile = KittyStaticFeature::ALL
+            .into_iter()
+            .fold(KittyStaticProfile::unknown(generation), |profile, feature| {
+                profile.with_evidence(feature, record)
+            });
+        capabilities
     }
 
     /// Build a negative projection for an explicit KGP error response.

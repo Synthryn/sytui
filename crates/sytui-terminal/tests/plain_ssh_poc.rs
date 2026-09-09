@@ -12,10 +12,11 @@ use sha2::{Digest, Sha256};
 use sytui_protocol::ClipRect;
 use sytui_terminal::{
     CapabilityConfidence, CapabilityEvidence, CapabilityEvidenceRecord, CapabilityEvidenceSource,
-    CompositionCapabilities, GeometryConfidence, KittyFrameBridge, KittyFrameGeometry,
-    KittyFramePlacement, KittyFramePlan, KittyFrameResource, KittyGraphicsCapabilities,
-    KittyTransferFrame, KittyTransferPayload, PlatformError, ProbeGeneration, TerminalCapabilities,
-    TerminalIo, TerminalIoError, TerminalPlatform, TerminalSession, TerminalSize,
+    CompositionCapabilities, GeometryConfidence, GraphicsCapabilityProfile, KittyFrameBridge,
+    KittyFrameGeometry, KittyFramePlacement, KittyFramePlan, KittyFrameResource,
+    KittyGraphicsCapabilities, KittyStaticFeature, KittyStaticProfile, KittyTransferFrame,
+    KittyTransferPayload, PlatformError, ProbeGeneration, TerminalCapabilities, TerminalIo,
+    TerminalIoError, TerminalPlatform, TerminalSession, TerminalSize,
     TerminalTextGeometryCapabilities, TransferCapabilities, TransferLimits, TransferMedia,
     TransferRoute, TransferRouteEvidence,
 };
@@ -277,7 +278,14 @@ fn ssh_graphics_capabilities(
 ) -> Result<KittyGraphicsCapabilities, Box<dyn Error>> {
     let generation = ProbeGeneration::new(session_generation, ROUTE_GENERATION)?;
     let route = TransferRouteEvidence::new(TransferRoute::Ssh, evidence(session_generation, 1));
-    let mut capabilities = KittyGraphicsCapabilities::static_supported(generation, route);
+    let mut capabilities = KittyGraphicsCapabilities::supported(generation.clone(), route);
+    let evidence = evidence(session_generation, 1);
+    capabilities.encoding = GraphicsCapabilityProfile::partial(session_generation);
+    capabilities.static_profile = KittyStaticFeature::ALL
+        .into_iter()
+        .fold(KittyStaticProfile::unknown(generation), |profile, feature| {
+            profile.with_evidence(feature, evidence)
+        });
     capabilities.transfer = ssh_transfer_capabilities(session_generation);
     capabilities.composition = CompositionCapabilities::supported(session_generation);
     Ok(capabilities)

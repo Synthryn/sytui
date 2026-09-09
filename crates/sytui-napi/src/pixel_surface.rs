@@ -9,9 +9,10 @@ use sytui_engine::{
     GraphicsBudget, GraphicsFrameResource, LayoutResult, LayoutViewport, MAX_RGBA_SURFACE_BYTES,
     MAX_RGBA_SURFACE_DIMENSION, PaintResourceRef, PixelDimensions, PixelGeometry,
     PixelGeometryEvidence, PixelGeometryGeneration, PixelGeometryIdentity, PixelGeometryWitness,
-    RendererBackendKind, RendererCapabilities,
+    RendererBackendKind, RendererCapabilities, RendererCapabilityEvidence,
+    RendererCapabilityVector,
 };
-use sytui_terminal::KittyFrameGeometry;
+use sytui_terminal::{KittyFrameGeometry, KittyGraphicsCapabilities, KittyStaticFeature};
 
 use crate::{BindingError, BindingResult};
 
@@ -257,11 +258,12 @@ impl PixelSurfaceLedger {
     pub(crate) fn complete_authority_operation(
         &self,
         epoch: u64,
-        geometry: Option<KittyFrameGeometry>,
+        authority: Option<(KittyFrameGeometry, KittyGraphicsCapabilities)>,
     ) -> BindingResult<bool> {
         // Optional graphics evidence must fail closed without taking down the cell session.
-        let authority =
-            geometry.and_then(|geometry| PixelSurfaceAuthority::try_from(geometry).ok());
+        let authority = authority.and_then(|(geometry, graphics)| {
+            PixelSurfaceAuthority::try_from(geometry, graphics).ok()
+        });
         let mut state = self.lock_state()?;
         if !state.outstanding_authority_operations.remove(&epoch) {
             return Err(BindingError::invalid_state(
@@ -281,7 +283,35 @@ impl PixelSurfaceLedger {
         geometry: Option<KittyFrameGeometry>,
     ) -> BindingResult<()> {
         let epoch = self.invalidate_authority(1)?;
-        let _ = self.complete_authority_operation(epoch, geometry)?;
+        let authority = geometry.map(|geometry| {
+            let generation = sytui_terminal::ProbeGeneration::new(
+                geometry.session_generation,
+                geometry.route_generation.clone(),
+            )
+            .unwrap_or_else(|_| unreachable!("test geometry generation"));
+            let evidence = sytui_terminal::CapabilityEvidenceRecord::new(
+                sytui_terminal::CapabilityEvidence::Supported,
+                sytui_terminal::CapabilityEvidenceSource::ProbeReply,
+                sytui_terminal::CapabilityConfidence::Confirmed,
+                generation.session(),
+                1,
+            );
+            let mut graphics = KittyGraphicsCapabilities::supported(
+                generation.clone(),
+                sytui_terminal::TransferRouteEvidence::new(
+                    sytui_terminal::TransferRoute::Local,
+                    evidence,
+                ),
+            );
+            graphics.encoding =
+                sytui_terminal::GraphicsCapabilityProfile::partial(generation.session());
+            graphics.static_profile = KittyStaticFeature::ALL.into_iter().fold(
+                sytui_terminal::KittyStaticProfile::unknown(generation),
+                |profile, feature| profile.with_evidence(feature, evidence),
+            );
+            (geometry, graphics)
+        });
+        let _ = self.complete_authority_operation(epoch, authority)?;
         Ok(())
     }
 
@@ -544,10 +574,33 @@ impl PixelSurfaceLedger {
 }
 
 impl PixelSurfaceAuthority {
-    fn try_from(geometry: KittyFrameGeometry) -> BindingResult<Self> {
+    fn try_from(
+        geometry: KittyFrameGeometry,
+        graphics: KittyGraphicsCapabilities,
+    ) -> BindingResult<Self> {
+        let generation = sytui_terminal::ProbeGeneration::new(
+            geometry.session_generation,
+            geometry.route_generation.clone(),
+        )
+        .map_err(|error| {
+            BindingError::invalid_state(format!(
+                "pixel surface capability generation was invalid: {error}"
+            ))
+        })?;
+        if graphics.generation != generation
+            || !graphics.supports_rgba()
+            || !graphics.supports_direct_transfer()
+            || !KittyStaticFeature::ALL
+                .into_iter()
+                .all(|feature| graphics.supports_static_feature(feature))
+        {
+            return Err(BindingError::unsupported(
+                "pixel surface requires current per-feature Kitty evidence",
+            ));
+        }
         let viewport =
             LayoutViewport { columns: u32::from(geometry.columns), rows: u32::from(geometry.rows) };
-        let generation = PixelGeometryGeneration::new(
+        let pixel_generation = PixelGeometryGeneration::new(
             geometry.session_generation,
             geometry.route_generation.clone(),
             geometry.resize_generation,
@@ -572,9 +625,9 @@ impl PixelSurfaceAuthority {
             })?;
         let witness = PixelGeometryWitness::try_new(
             viewport,
-            generation.clone(),
-            PixelGeometryEvidence::observed(cell, generation.clone()),
-            PixelGeometryEvidence::observed(window, generation.clone()),
+            pixel_generation.clone(),
+            PixelGeometryEvidence::observed(cell, pixel_generation.clone()),
+            PixelGeometryEvidence::observed(window, pixel_generation.clone()),
         )
         .map_err(|error| {
             BindingError::invalid_state(format!(
@@ -583,16 +636,27 @@ impl PixelSurfaceAuthority {
         })?;
         let layout =
             LayoutResult { viewport, placements: Vec::new(), active_conditions: Vec::new() };
-        let pixel_geometry = PixelGeometry::from_observed(&layout, Some(&witness), &generation)
-            .map_err(|error| {
-                BindingError::invalid_state(format!(
-                    "pixel surface capability projection was invalid: {error}"
-                ))
-            })?
-            .ok_or_else(|| {
-                BindingError::unsupported("pixel surface geometry evidence was not current")
-            })?;
-        let capabilities = RendererCapabilities::for_geometry(&pixel_geometry);
+        let pixel_geometry =
+            PixelGeometry::from_observed(&layout, Some(&witness), &pixel_generation)
+                .map_err(|error| {
+                    BindingError::invalid_state(format!(
+                        "pixel surface capability projection was invalid: {error}"
+                    ))
+                })?
+                .ok_or_else(|| {
+                    BindingError::unsupported("pixel surface geometry evidence was not current")
+                })?;
+        let session = geometry.session_generation;
+        let evidence = RendererCapabilityEvidence::supported(session);
+        let profile = sytui_engine::RendererCapabilityFeature::ALL
+            .into_iter()
+            .fold(RendererCapabilityVector::unknown(session), |profile, feature| {
+                profile.with(feature, evidence)
+            });
+        let capabilities = RendererCapabilities::new(session)
+            .with_kitty(evidence)
+            .with_kitty_profile(profile)
+            .with_geometry_identity(pixel_geometry.identity());
         if !capabilities.supports(RendererBackendKind::KittyGraphics) {
             return Err(BindingError::unsupported(
                 "pixel surface requires current Kitty capability evidence",
@@ -841,6 +905,48 @@ mod tests {
         }
     }
 
+    fn authority() -> (KittyFrameGeometry, KittyGraphicsCapabilities) {
+        let geometry = geometry();
+        let generation = sytui_terminal::ProbeGeneration::new(
+            geometry.session_generation,
+            geometry.route_generation.clone(),
+        )
+        .expect("generation");
+        let evidence = sytui_terminal::CapabilityEvidenceRecord::new(
+            sytui_terminal::CapabilityEvidence::Supported,
+            sytui_terminal::CapabilityEvidenceSource::ProbeReply,
+            sytui_terminal::CapabilityConfidence::Confirmed,
+            generation.session(),
+            1,
+        );
+        let mut graphics = KittyGraphicsCapabilities::supported(
+            generation.clone(),
+            sytui_terminal::TransferRouteEvidence::new(
+                sytui_terminal::TransferRoute::Local,
+                evidence,
+            ),
+        );
+        graphics.encoding =
+            sytui_terminal::GraphicsCapabilityProfile::partial(generation.session());
+        graphics.static_profile = KittyStaticFeature::ALL
+            .into_iter()
+            .fold(sytui_terminal::KittyStaticProfile::unknown(generation), |profile, feature| {
+                profile.with_evidence(feature, evidence)
+            });
+        (geometry, graphics)
+    }
+
+    fn authority_without(
+        feature: KittyStaticFeature,
+    ) -> (KittyFrameGeometry, KittyGraphicsCapabilities) {
+        let (geometry, mut graphics) = authority();
+        graphics.static_profile = graphics
+            .static_profile
+            .clone()
+            .with_evidence(feature, sytui_terminal::CapabilityEvidenceRecord::unknown(7));
+        (geometry, graphics)
+    }
+
     fn request(session_generation: &str, generation: f64) -> NativePixelSurfaceRequest {
         NativePixelSurfaceRequest {
             contract_id: String::from(CONTRACT_ID),
@@ -940,6 +1046,24 @@ mod tests {
     }
 
     #[test]
+    fn missing_cleanup_evidence_keeps_pixel_surface_cell_only() {
+        let ledger = PixelSurfaceLedger::new(7);
+        let epoch = ledger.invalidate_authority(1).expect("authority epoch");
+        assert!(
+            ledger
+                .complete_authority_operation(
+                    epoch,
+                    Some(authority_without(KittyStaticFeature::Cleanup))
+                )
+                .expect("authority publication")
+        );
+        assert!(ledger.capability().is_err());
+        assert!(ledger.admit(request("7", 1.0)).is_err());
+        assert_eq!(ledger.lock_state().expect("state").resident_bytes, 0);
+        assert!(ledger.lock_state().expect("state").entries.is_empty());
+    }
+
+    #[test]
     fn prepared_replacement_is_bound_to_its_exact_owner() {
         let ledger = PixelSurfaceLedger::new(7);
         ledger.update_authority(Some(geometry())).expect("authority");
@@ -1017,30 +1141,31 @@ mod tests {
     #[test]
     fn authority_publishes_only_after_all_operations_execute() {
         let ledger = PixelSurfaceLedger::new(7);
+        let current_authority = || Some(authority());
         let commit = ledger.invalidate_authority(1).expect("commit epoch");
         let queued = ledger.invalidate_authority(3).expect("queued epochs");
         assert!(
             !ledger
-                .complete_authority_operation(commit, Some(geometry()))
+                .complete_authority_operation(commit, current_authority())
                 .expect("commit publication")
         );
         assert!(
             !ledger
-                .complete_authority_operation(queued + 2, Some(geometry()))
+                .complete_authority_operation(queued + 2, current_authority())
                 .expect("out-of-order recovery publication")
         );
         assert!(
             !ledger
-                .complete_authority_operation(queued, Some(geometry()))
+                .complete_authority_operation(queued, current_authority())
                 .expect("first queued publication")
         );
         assert!(
             ledger
-                .complete_authority_operation(queued + 1, Some(geometry()))
+                .complete_authority_operation(queued + 1, current_authority())
                 .expect("last executed publication")
         );
         assert!(ledger.capability().is_ok());
-        assert!(ledger.complete_authority_operation(queued + 1, Some(geometry())).is_err());
+        assert!(ledger.complete_authority_operation(queued + 1, current_authority()).is_err());
     }
 
     #[test]

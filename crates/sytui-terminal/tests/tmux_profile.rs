@@ -10,10 +10,10 @@ use sytui_terminal::{
     CapabilityTier, CellDimensions, CompositionCapabilities, GraphicsCapabilityProfile,
     GraphicsContentHash, GraphicsEncoding, InputCapabilities, KittyFrameBridge, KittyFrameGeometry,
     KittyFramePlacement, KittyFramePlan, KittyFrameResource, KittyGraphicsCapabilities,
-    ProbeGeneration, TerminalRouteCapabilities, TerminalRouteHop, TerminalRouteStack, TerminalSize,
-    TerminalTextGeometryCapabilities, TierEvidence, TierPolicy, TransferCapabilities,
-    TransferCapabilityObservation, TransferLimits, TransferMedia, TransferReplyExpectation,
-    TransferRoute, TransferRouteEvidence, WindowPixels,
+    KittyStaticFeature, KittyStaticProfile, ProbeGeneration, TerminalRouteCapabilities,
+    TerminalRouteHop, TerminalRouteStack, TerminalSize, TerminalTextGeometryCapabilities,
+    TierEvidence, TierPolicy, TransferCapabilities, TransferCapabilityObservation, TransferLimits,
+    TransferMedia, TransferReplyExpectation, TransferRoute, TransferRouteEvidence, WindowPixels,
 };
 
 const PHYSICAL_FIXTURE: &str = include_str!("fixtures/tmux-3.7c-kitty-macos-arm64.json");
@@ -190,10 +190,17 @@ fn admitted_graphics(generation: &ProbeGeneration) -> KittyGraphicsCapabilities 
         generation.session(),
         1,
     );
-    KittyGraphicsCapabilities::static_supported(
+    let mut graphics = KittyGraphicsCapabilities::supported(
         generation.clone(),
         TransferRouteEvidence::new(TransferRoute::Local, evidence),
-    )
+    );
+    graphics.encoding = GraphicsCapabilityProfile::partial(generation.session());
+    graphics.static_profile = KittyStaticFeature::ALL
+        .into_iter()
+        .fold(KittyStaticProfile::unknown(generation.clone()), |profile, feature| {
+            profile.with_evidence(feature, evidence)
+        });
+    graphics
 }
 
 #[test]

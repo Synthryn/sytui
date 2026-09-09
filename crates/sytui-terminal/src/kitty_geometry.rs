@@ -210,7 +210,7 @@ mod tests {
             session,
             1,
         );
-        KittyGraphicsCapabilities::static_supported(
+        KittyGraphicsCapabilities::complete_static_for_test(
             generation,
             TransferRouteEvidence::new(TransferRoute::Local, record),
         )

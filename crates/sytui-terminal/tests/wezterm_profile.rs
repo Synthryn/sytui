@@ -3,10 +3,11 @@ use std::{collections::BTreeMap, fmt::Write};
 use sytui_protocol::ClipRect;
 use sytui_terminal::{
     CapabilityConfidence, CapabilityEvidence, CapabilityEvidenceRecord, CapabilityEvidenceSource,
-    CellDimensions, CompositionFeature, GeometryConfidence, InputEvent, InputParser,
-    KITTY_DEVICE_ATTRIBUTES_QUERY, KITTY_GRAPHICS_QUERY, KittyFrameBridge, KittyFrameGeometry,
-    KittyFramePlacement, KittyFramePlan, KittyFrameResource, KittyGraphicsCapabilities,
-    KittyStackingBounds, KittyStackingEntry, KittyStackingKind, ProbeGeneration, TerminalSize,
+    CellDimensions, CompositionFeature, GeometryConfidence, GraphicsCapabilityProfile, InputEvent,
+    InputParser, KITTY_DEVICE_ATTRIBUTES_QUERY, KITTY_GRAPHICS_QUERY, KittyFrameBridge,
+    KittyFrameGeometry, KittyFramePlacement, KittyFramePlan, KittyFrameResource,
+    KittyGraphicsCapabilities, KittyStackingBounds, KittyStackingEntry, KittyStackingKind,
+    KittyStaticFeature, KittyStaticProfile, ProbeGeneration, TerminalSize,
     TerminalTextGeometryCapabilities, TransferRoute, TransferRouteEvidence, WindowPixels,
     lower_kitty_stacking, parse_kitty_reply,
 };
@@ -427,10 +428,17 @@ fn admitted_graphics(generation: &ProbeGeneration) -> KittyGraphicsCapabilities 
         generation.session(),
         1,
     );
-    KittyGraphicsCapabilities::static_supported(
+    let mut graphics = KittyGraphicsCapabilities::supported(
         generation.clone(),
         TransferRouteEvidence::new(TransferRoute::Local, evidence),
-    )
+    );
+    graphics.encoding = GraphicsCapabilityProfile::partial(generation.session());
+    graphics.static_profile = KittyStaticFeature::ALL
+        .into_iter()
+        .fold(KittyStaticProfile::unknown(generation.clone()), |profile, feature| {
+            profile.with_evidence(feature, evidence)
+        });
+    graphics
 }
 
 #[test]

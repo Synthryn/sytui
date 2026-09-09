@@ -621,6 +621,15 @@ fn observed(generation: u64) -> CapabilityEvidenceRecord {
     )
 }
 
+fn complete_static_profile(generation: ProbeGeneration) -> KittyStaticProfile {
+    let evidence = observed(generation.session());
+    KittyStaticFeature::ALL
+        .into_iter()
+        .fold(KittyStaticProfile::unknown(generation), |profile, feature| {
+            profile.with_evidence(feature, evidence)
+        })
+}
+
 fn parse_state(bytes: &[u8]) -> FixtureState {
     let mut parser = InputParser::default();
     let mut reply = None;
@@ -685,11 +694,16 @@ fn graphics_capabilities(
     let generation = ProbeGeneration::new(generation, KITTY_ROUTE)
         .unwrap_or_else(|_| unreachable!("the pinned Kitty route is bounded"));
     let evidence = observed(generation.session());
-    let mut graphics = KittyGraphicsCapabilities::static_supported(
-        generation,
+    let mut graphics = KittyGraphicsCapabilities::supported(
+        generation.clone(),
         TransferRouteEvidence::new(TransferRoute::Local, evidence),
     );
     graphics.encoding = GraphicsCapabilityProfile::partial(evidence.session_generation);
+    graphics.static_profile = KittyStaticFeature::ALL
+        .into_iter()
+        .fold(KittyStaticProfile::unknown(generation), |profile, feature| {
+            profile.with_evidence(feature, evidence)
+        });
     if static_composition {
         graphics.composition.static_composition = evidence;
     }
@@ -932,7 +946,7 @@ fn kitty_fixture_pins_build_platform_and_records_physical_capture() {
 #[test]
 fn static_kitty_profile_is_independent_and_generation_scoped() {
     let generation = ProbeGeneration::new(KITTY_SESSION, KITTY_ROUTE).expect("generation");
-    let profile = KittyStaticProfile::supported(generation.clone());
+    let profile = complete_static_profile(generation.clone());
     for feature in KittyStaticFeature::ALL {
         assert!(profile.supports(feature, &generation), "{}", feature.as_str());
         let unknown = profile
@@ -952,11 +966,11 @@ fn static_kitty_profile_is_independent_and_generation_scoped() {
         assert!(!rejected.supports(feature, &generation), "{}", feature.as_str());
     }
 
-    let stale = KittyStaticProfile::supported(
+    let stale = complete_static_profile(
         ProbeGeneration::new(KITTY_SESSION + 1, KITTY_ROUTE).expect("stale generation"),
     );
     assert!(!stale.supports(KittyStaticFeature::Placement, &generation));
-    let foreign_route = KittyStaticProfile::supported(
+    let foreign_route = complete_static_profile(
         ProbeGeneration::new(KITTY_SESSION, "other-route").expect("foreign route"),
     );
     assert!(!foreign_route.supports(KittyStaticFeature::Placement, &generation));
@@ -996,10 +1010,10 @@ fn static_kitty_lowering_falls_back_when_any_required_feature_is_missing() {
     assert!(!bridge.has_state());
 
     for profile in [
-        KittyStaticProfile::supported(
+        complete_static_profile(
             ProbeGeneration::new(8, KITTY_ROUTE).expect("stale profile generation"),
         ),
-        KittyStaticProfile::supported(
+        complete_static_profile(
             ProbeGeneration::new(7, "foreign-route").expect("foreign profile route"),
         ),
     ] {
@@ -1433,14 +1447,15 @@ fn static_profile_keeps_generic_kgp_and_optional_operations_independent() {
             .all(|feature| !generic.supports_static_feature(feature))
     );
 
-    let static_graphics = KittyGraphicsCapabilities::static_supported(generation.clone(), route);
+    let static_graphics = KittyGraphicsCapabilities::supported(generation.clone(), route)
+        .with_static_profile(complete_static_profile(generation.clone()));
     assert!(
         KittyStaticFeature::ALL
             .into_iter()
             .all(|feature| static_graphics.supports_static_feature(feature))
     );
 
-    let missing_crop = KittyStaticProfile::supported(generation.clone())
+    let missing_crop = complete_static_profile(generation.clone())
         .with_evidence(KittyStaticFeature::Crop, CapabilityEvidenceRecord::unknown(7));
     let partial = static_graphics.with_static_profile(missing_crop);
     assert!(!partial.supports_static_feature(KittyStaticFeature::Crop));
