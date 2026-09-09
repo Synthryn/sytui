@@ -17,7 +17,7 @@ const utilitiesSource = readFileSync(
   "utf8",
 );
 
-test("the committed inventory passes the offline coverage gate", () => {
+void test("the committed inventory passes the offline coverage gate", () => {
   const result = validate(manifest);
   assert.equal(result.entries, 1567);
   assert.equal(result.listings, 1583);
@@ -31,7 +31,7 @@ test("the committed inventory passes the offline coverage gate", () => {
   assert.ok(manifest.sources.some(({ id }) => id === "tailwindcss.variants"));
 });
 
-test("the schema describes the committed manifest envelope", () => {
+void test("the schema describes the committed manifest envelope", () => {
   assert.deepEqual(schema.properties.schemaVersion.const, manifest.schemaVersion);
   assert.deepEqual(schema.properties.name.const, manifest.name);
   assert.equal(schema.properties.sources.minItems, manifest.sources.length);
@@ -41,14 +41,14 @@ test("the schema describes the committed manifest envelope", () => {
   assert.deepEqual(schema.properties.coverage.properties.duplicateEntries.const, 0);
 });
 
-test("rejects an extra source at both the schema and validator cardinality boundary", () => {
+void test("rejects an extra source at both the schema and validator cardinality boundary", () => {
   const broken = structuredClone(manifest);
   broken.sources.push(structuredClone(broken.sources[0]));
   assert.equal(broken.sources.length, schema.properties.sources.maxItems + 1);
   assert.throws(() => validate(broken), /all pinned sources are required/u);
 });
 
-test("the pinned v4.3 source-derived surface includes current additions", () => {
+void test("the pinned v4.3 source-derived surface includes current additions", () => {
   const namespaces = new Set(manifest.utilityNamespaces.map(({ namespace }) => namespace));
   for (const namespace of [
     "m",
@@ -83,7 +83,7 @@ test("the pinned v4.3 source-derived surface includes current additions", () => 
   assert.deepEqual(manifest.entries.find(({ label }) => label === ".opacity-10").flags, []);
 });
 
-test("literal functional registrations map to actual utility roots", () => {
+void test("literal functional registrations map to actual utility roots", () => {
   const namespaces = new Set(manifest.utilityNamespaces.map(({ namespace }) => namespace));
   const functionalRoots = new Set(
     [...utilitiesSource.matchAll(/\butilities\.functional\(\s*['"]([^'"]+)['"]/gu)].map(
@@ -112,7 +112,7 @@ test("literal functional registrations map to actual utility roots", () => {
     assert.ok(namespaces.has(root), `missing bounded root ${root}`);
 });
 
-test("the generator exposes every pinned source override", () => {
+void test("the generator exposes every pinned source override", () => {
   const overrides = sourceOverridesFromArgs([
     "node",
     "generator",
@@ -130,7 +130,7 @@ test("the generator exposes every pinned source override", () => {
   });
 });
 
-test("generation preserves duplicate source occurrences without duplicate entries", () => {
+void test("generation preserves duplicate source occurrences without duplicate entries", () => {
   const html = [
     "<h5>One</h5>",
     '<a href="/classes/one/.one">.one</a>',
@@ -145,7 +145,7 @@ test("generation preserves duplicate source occurrences without duplicate entrie
   assert.equal(rows.entries[0].occurrences.length, 2);
 });
 
-test("generation preserves slash-containing utility tokens", () => {
+void test("generation preserves slash-containing utility tokens", () => {
   const rows = generateFromHtmlForTest(
     [
       "<h5>Fractions</h5>",
@@ -161,17 +161,17 @@ test("generation preserves slash-containing utility tokens", () => {
   );
 });
 
-test("the inventory excludes implementation values from utility namespaces", () => {
+void test("the inventory excludes implementation values from utility namespaces", () => {
   assert.ok(manifest.utilityNamespaces.every(({ namespace }) => !namespace.includes("var(")));
 });
 
-test("a duplicate manifest entry fails validation", () => {
+void test("a duplicate manifest entry fails validation", () => {
   const broken = structuredClone(manifest);
   broken.entries.push(structuredClone(broken.entries[0]));
   assert.throws(() => validate(broken), /duplicate entry/);
 });
 
-test("a changed pinned source digest fails validation", () => {
+void test("a changed pinned source digest fails validation", () => {
   const broken = structuredClone(manifest);
   broken.sources[0].sha256 = "0".repeat(64);
   assert.throws(() => validate(broken), /source tailwind\.build digest differs/);
