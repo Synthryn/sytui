@@ -6,6 +6,9 @@ import {
   type CustomSurfaceRenderContext,
   type CustomSurfaceRenderDescriptor,
   type CustomSurfaceSnapshot,
+  type CustomSurfaceCell,
+  type CustomSurfaceRun,
+  type StyleAttribute,
   type UnicodeProfileId,
 } from "../src/index.ts";
 import {
@@ -492,13 +495,13 @@ describe("SyTUI app-local custom surfaces", () => {
   it("preflights oversized semantic arrays before reading their entries", () => {
     let cellReads = 0;
     let runReads = 0;
-    const cells = new Proxy(Array.from({ length: 2 }), {
+    const cells = new Proxy(Array.from<CustomSurfaceCell>({ length: 2 }), {
       getOwnPropertyDescriptor(target, property) {
         cellReads += 1;
         return Reflect.getOwnPropertyDescriptor(target, property);
       },
     });
-    const runs = new Proxy(Array.from({ length: 2 }), {
+    const runs = new Proxy(Array.from<CustomSurfaceRun>({ length: 2 }), {
       getOwnPropertyDescriptor(target, property) {
         runReads += 1;
         return Reflect.getOwnPropertyDescriptor(target, property);
@@ -541,7 +544,7 @@ describe("SyTUI app-local custom surfaces", () => {
 
   it("clamps caller limits to native ceilings before reading oversized arrays", () => {
     let cellReads = 0;
-    const cells = new Proxy(Array.from({ length: 65_537 }), {
+    const cells = new Proxy(Array.from<CustomSurfaceCell>({ length: 65_537 }), {
       getOwnPropertyDescriptor(target, property) {
         cellReads += 1;
         return Reflect.getOwnPropertyDescriptor(target, property);
@@ -568,12 +571,15 @@ describe("SyTUI app-local custom surfaces", () => {
 
   it("bounds style attributes before reading or validating their entries", () => {
     let attributeReads = 0;
-    const attributes = new Proxy(["bold", "dim", "inverse", "italic", "underline", "bold"], {
-      getOwnPropertyDescriptor(target, property) {
-        attributeReads += 1;
-        return Reflect.getOwnPropertyDescriptor(target, property);
+    const attributes = new Proxy(
+      ["bold", "dim", "inverse", "italic", "underline", "bold"] satisfies StyleAttribute[],
+      {
+        getOwnPropertyDescriptor(target, property) {
+          attributeReads += 1;
+          return Reflect.getOwnPropertyDescriptor(target, property);
+        },
       },
-    });
+    );
     const surface = requireSurface(
       createCustomSurface({
         alt: "style attributes",
