@@ -4,4 +4,4 @@
 --container-options --user 1000:1000
 --action-offline-mode
 --container-daemon-socket -
---container-architecture linux/amd64
+--container-architecture linux/arm64

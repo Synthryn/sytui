@@ -26,7 +26,7 @@ npm run ci:local
 On a fresh checkout, run `npm run ci:local -- --action-offline-mode=false`
 once to prime act's action cache; subsequent runs use the offline default.
 The pinned runner image runs as uid/gid 1000 without the host Docker socket.
-It uses Linux AMD64; ARM hosts need emulation, which is slower.
+It uses Linux ARM64, so Apple Silicon runs natively; x86_64 hosts need emulation.
 
 ## Ownership before implementation
 
