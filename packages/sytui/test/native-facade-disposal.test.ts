@@ -283,6 +283,7 @@ describe("native facade disposal", () => {
       expect(session.isDisposed()).toBe(false);
       markNativeSessionHostClosed(owner);
       expect(leaseReleaseCalls).toBe(0);
+      expect(vi.getTimerCount()).toBe(0);
       expect(() => acquireNativeSessionLease(session)).toThrow(/already attached/u);
       expect(errors).toHaveLength(1);
       expect(String(errors[0])).toContain("remained active after disposal");
@@ -290,9 +291,8 @@ describe("native facade disposal", () => {
       disposeAction = disposeSession;
       session.dispose();
       expect(session.isDisposed()).toBe(true);
-      await vi.runOnlyPendingTimersAsync();
-      expect(leaseReleaseCalls).toBe(1);
       const replacementRelease = acquireNativeSessionLease(session);
+      expect(leaseReleaseCalls).toBe(1);
       replacementRelease();
       callback.resolve();
     } finally {
@@ -328,7 +328,6 @@ describe("native facade disposal", () => {
 
       disposeAction = disposeSession;
       session.dispose();
-      await vi.runOnlyPendingTimersAsync();
 
       const replacementRelease = acquireNativeSessionLease(session);
       replacementRelease();
