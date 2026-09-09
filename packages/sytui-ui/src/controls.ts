@@ -58,7 +58,10 @@ export const Button: CatalogueComponent<ButtonProps> = (props: ButtonProps): UIE
     ...rest
   } = props;
   const safeLabel = boundedText(label, MAX_CONTROL_LABEL_LENGTH, "button");
-  const rootStyle = mergeUIStyle(rest.style, partStyles?.root?.style);
+  const rootStyle = appendPartUtilities(
+    mergeUIStyle(rest.style, partStyles?.root?.style),
+    partStyles?.root?.className,
+  );
   const unavailable = disabledByAuthoring(disabled, rootStyle, rest.semantics);
   const visualClassName = mergeUIClassName(
     rootStyle?.recipe === undefined ? UI_THEME_CLASS_NAMES["ui-button"] : undefined,
@@ -114,6 +117,21 @@ export const Text: CatalogueComponent<TextProps> = (props: TextProps): UIElement
         })();
   return NativeText(cleanProps({ ...rest, selectable, style }));
 };
+
+function appendPartUtilities(
+  style: UICommonProps["style"] | undefined,
+  className: UICommonProps["className"] | undefined,
+): UICommonProps["style"] | undefined {
+  if (typeof className !== "string" || className.trim().length === 0) return style;
+  const utilities = style?.utilities;
+  return {
+    ...style,
+    utilities: [
+      ...(utilities === undefined ? [] : typeof utilities === "string" ? [utilities] : utilities),
+      className,
+    ],
+  };
+}
 
 export const Input: CatalogueComponent<InputProps> = (props: InputProps): UIElement => {
   const {
