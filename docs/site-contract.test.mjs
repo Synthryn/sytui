@@ -27,13 +27,13 @@ function isWithin(root, path) {
   return relativePath === "" || (relativePath !== ".." && !relativePath.startsWith(`..${sep}`));
 }
 
-test("ships the concepts and support pages", () => {
+void test("ships the concepts and support pages", () => {
   for (const relativePath of REQUIRED) {
     assert.equal(existsSync(resolve(SITE, relativePath)), true, relativePath);
   }
 });
 
-test("keeps site-relative Markdown links resolvable", () => {
+void test("keeps site-relative Markdown links resolvable", () => {
   const markdownLink = /\[[^\]]+\]\(([^)]+)\)/gu;
   const broken = markdownFiles(SITE).flatMap((documentPath) => {
     const source = readFileSync(documentPath, "utf8");
@@ -52,17 +52,14 @@ test("keeps site-relative Markdown links resolvable", () => {
   assert.deepEqual(broken, []);
 });
 
-test("keeps concepts and support pages reachable from navigation", () => {
+void test("keeps concepts and support pages reachable from navigation", () => {
   const source = readFileSync(ZENSICAL, "utf8");
   for (const relativePath of REQUIRED) {
-    assert.match(
-      source,
-      new RegExp(`(?:[\"'])${relativePath.replaceAll("/", "\\/")}(?:[\"'])`, "u"),
-    );
+    assert.match(source, new RegExp(`(?:["'])${relativePath.replaceAll("/", "\\/")}(?:["'])`, "u"));
   }
 });
 
-test("links the canonical support matrix from one status page", () => {
+void test("links the canonical support matrix from one status page", () => {
   const source = readFileSync(resolve(SITE, "support/index.md"), "utf8");
   const target = "../reference/stability.md";
   assert.equal(source.split(target).length - 1, 1);
@@ -70,7 +67,7 @@ test("links the canonical support matrix from one status page", () => {
   assert.match(source, /0\.0\.0` and `private: true/u);
 });
 
-test("publishes the configured stylesheet and navigation order", () => {
+void test("publishes the configured stylesheet and navigation order", () => {
   const source = readFileSync(PUBLISHED_HOME, "utf8");
   assert.match(source, /<link rel="stylesheet" href="\.\/assets\/stylesheets\/extra\.css">/u);
 
