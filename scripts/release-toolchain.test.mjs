@@ -758,7 +758,7 @@ void test("authenticates a clean runner toolchain independently of process local
 void test("installs authenticated Rust and GNU producer trees in every native-building CI job", () => {
   const workflow = readFileSync(join(ROOT, ".github/workflows/ci.yml"), "utf8");
   for (const [job, toolchain] of [
-    ["check", "1.85.0-x86_64-unknown-linux-gnu"],
+    ["check", "1.85.0"],
     ["cross-language-conformance", "1.85.0-x86_64-unknown-linux-gnu"],
     ["native-artifacts", "1.85.0-${{ matrix.target }}"],
     ["native-artifact-aggregate", "1.85.0-x86_64-unknown-linux-gnu"],
