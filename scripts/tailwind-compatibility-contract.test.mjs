@@ -31,7 +31,7 @@ function writeJson(path, value) {
   writeFileSync(path, `${JSON.stringify(value, null, 2)}\n`);
 }
 
-test("accepts the immutable offline Tailwind compatibility contract", () => {
+void test("accepts the immutable offline Tailwind compatibility contract", () => {
   const contract = assertTailwindCompatibilityContract();
   assert.equal(contract.contractId, "sytui.tailwind.compatibility");
   assert.equal(contract.revision, "0.7");
@@ -40,7 +40,7 @@ test("accepts the immutable offline Tailwind compatibility contract", () => {
   assert.equal(contract.migration.unknown, "fail-closed");
 });
 
-test("excludes exactly the pinned Tailwind snapshots from oxlint", () => {
+void test("excludes exactly the pinned Tailwind snapshots from oxlint", () => {
   const config = json(new URL("../.oxlintrc.json", import.meta.url));
   assert.deepEqual(
     config.ignorePatterns.filter((path) => path.startsWith("spec/tailwind-compat-tailwind-")),
@@ -48,7 +48,7 @@ test("excludes exactly the pinned Tailwind snapshots from oxlint", () => {
   );
 });
 
-test("excludes only exact immutable Tailwind 0.6 artifacts from oxfmt", () => {
+void test("excludes only exact immutable Tailwind 0.6 artifacts from oxfmt", () => {
   const config = json(new URL("../.oxfmtrc.json", import.meta.url));
   const tailwindPatterns = config.ignorePatterns.filter((path) => path.includes("tailwind"));
   assert.ok(
@@ -61,7 +61,7 @@ test("excludes only exact immutable Tailwind 0.6 artifacts from oxfmt", () => {
   );
 });
 
-test("rejects a tampered canonical mapping before release", () => {
+void test("rejects a tampered canonical mapping before release", () => {
   const fixture = writeMinimalReleaseFixture();
   try {
     const path = join(fixture, "spec/tailwind-terminal-mapping.json");
@@ -76,7 +76,7 @@ test("rejects a tampered canonical mapping before release", () => {
   }
 });
 
-test("rejects a contract whose manifest digest is stale", () => {
+void test("rejects a contract whose manifest digest is stale", () => {
   const fixture = writeMinimalReleaseFixture();
   try {
     const path = join(fixture, CONTRACT_PATH);
@@ -92,7 +92,7 @@ test("rejects a contract whose manifest digest is stale", () => {
   }
 });
 
-test("rejects package metadata that drifts from the exact contract set", () => {
+void test("rejects package metadata that drifts from the exact contract set", () => {
   const fixture = writeMinimalReleaseFixture();
   try {
     const path = join(fixture, "packages/sytui/release-metadata.json");
@@ -108,7 +108,7 @@ test("rejects package metadata that drifts from the exact contract set", () => {
   }
 });
 
-test("rejects a mutated immutable 0.5 inventory artifact", () => {
+void test("rejects a mutated immutable 0.5 inventory artifact", () => {
   const fixture = writeMinimalReleaseFixture();
   try {
     const path = join(fixture, "spec/tailwind-compat-0.5.json");
@@ -122,7 +122,7 @@ test("rejects a mutated immutable 0.5 inventory artifact", () => {
   }
 });
 
-test("rejects a mutated immutable 0.6 inventory artifact", () => {
+void test("rejects a mutated immutable 0.6 inventory artifact", () => {
   const fixture = writeMinimalReleaseFixture();
   try {
     const path = join(fixture, "spec/tailwind-compat-0.6.json");
@@ -136,7 +136,7 @@ test("rejects a mutated immutable 0.6 inventory artifact", () => {
   }
 });
 
-test("rejects a mutated immutable 0.6 mapping artifact", () => {
+void test("rejects a mutated immutable 0.6 mapping artifact", () => {
   const fixture = writeMinimalReleaseFixture();
   try {
     const path = join(fixture, "spec/tailwind-terminal-mapping-0.6.json");
@@ -150,7 +150,7 @@ test("rejects a mutated immutable 0.6 mapping artifact", () => {
   }
 });
 
-test("rejects a mutated immutable 0.6 inventory schema artifact", () => {
+void test("rejects a mutated immutable 0.6 inventory schema artifact", () => {
   const fixture = writeMinimalReleaseFixture();
   try {
     const path = join(fixture, "spec/tailwind-compat.schema-0.6.json");
@@ -164,7 +164,7 @@ test("rejects a mutated immutable 0.6 inventory schema artifact", () => {
   }
 });
 
-test("rejects a same-revision rehash of the immutable 0.5 contract", () => {
+void test("rejects a same-revision rehash of the immutable 0.5 contract", () => {
   const fixture = writeMinimalReleaseFixture();
   try {
     const contractPath = join(fixture, "spec/tailwind-compatibility-contract-0.5.json");
