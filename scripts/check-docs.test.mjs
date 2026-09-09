@@ -33,7 +33,7 @@ function pinnedDocsSpawn(root, calls) {
   };
 }
 
-test("reports missing local markdown targets with source locations", () => {
+void test("reports missing local markdown targets with source locations", () => {
   const { root, docsDir } = fixture();
   try {
     writeFileSync(join(docsDir, "guide.md"), "# Guide\n\n[Missing](absent.md)\n");
@@ -45,7 +45,7 @@ test("reports missing local markdown targets with source locations", () => {
   }
 });
 
-test("rejects local links that escape the publishable docs root", () => {
+void test("rejects local links that escape the publishable docs root", () => {
   const { root, docsDir } = fixture();
   try {
     writeFileSync(join(docsDir, "guide.md"), "# Guide\n\n[Outside](../README.md)\n");
@@ -57,7 +57,7 @@ test("rejects local links that escape the publishable docs root", () => {
   }
 });
 
-test("reports missing navigation pages", () => {
+void test("reports missing navigation pages", () => {
   const { root, docsDir } = fixture();
   try {
     writeFileSync(
@@ -72,7 +72,7 @@ test("reports missing navigation pages", () => {
   }
 });
 
-test("runs the pinned clean strict build and existing docs contract", () => {
+void test("runs the pinned clean strict build and existing docs contract", () => {
   const { root, docsDir } = fixture();
   try {
     const calls = [];
