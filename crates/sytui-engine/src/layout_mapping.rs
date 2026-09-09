@@ -7,11 +7,14 @@ use sytui_protocol::{NodeId, PropertyValue};
 use crate::layout::{
     LayoutAlign, LayoutAxis, LayoutError, LayoutErrorKind, LayoutInset, LayoutInsets,
     LayoutJustify, LayoutLength, LayoutLimits, LayoutNode, LayoutOverflow, LayoutPosition,
-    LayoutPositionInsets, LayoutSize, PERCENT_BASIS_POINTS_PER_HUNDRED,
+    LayoutPositionInsets, LayoutSize, LayoutViewport, PERCENT_BASIS_POINTS_PER_HUNDRED,
 };
 use crate::node::{NodeKind, RetainedNode};
 use crate::tree::EngineState;
 use crate::unicode::{UnicodeClusterKind, default_unicode_profile, try_segment_utf8};
+use crate::{
+    ResolvedStyleLength, StyleLength, StyleResolutionContext, StyleUnitAxis, StyleUnitErrorKind,
+};
 
 /// The reserved identity used when several retained roots share one viewport.
 pub(crate) const SYNTHETIC_LAYOUT_ROOT_ID: u64 = u64::MAX;
@@ -131,6 +134,15 @@ struct MeasuredIntrinsic {
     baseline: Option<u32>,
 }
 
+#[derive(Clone, Copy, Debug)]
+struct MappingContext {
+    depth: usize,
+    parent_axis: LayoutAxis,
+    containing: LayoutSize,
+    container: Option<LayoutSize>,
+    viewport: LayoutViewport,
+}
+
 impl LayoutMapper {
     pub(crate) const fn new(limits: LayoutLimits) -> Self {
         Self { limits }
@@ -141,14 +153,16 @@ impl LayoutMapper {
         self,
         state: &EngineState,
         measurements: &BTreeMap<NodeId, LayoutSize>,
+        viewport: LayoutViewport,
     ) -> Result<LayoutNode, LayoutMappingError> {
-        self.map_state_with_count(state, measurements).map(|(root, _)| root)
+        self.map_state_with_count(state, measurements, viewport).map(|(root, _)| root)
     }
 
     pub(crate) fn map_state_with_count(
         self,
         state: &EngineState,
         measurements: &BTreeMap<NodeId, LayoutSize>,
+        viewport: LayoutViewport,
     ) -> Result<(LayoutNode, usize), LayoutMappingError> {
         self.limits.validate().map_err(|error| {
             LayoutMappingError::invalid(format!("invalid layout limits: {error}"))
@@ -169,8 +183,13 @@ impl LayoutMapper {
                 state,
                 *id,
                 measurements,
-                0,
-                root.direction,
+                MappingContext {
+                    depth: 0,
+                    parent_axis: root.direction,
+                    containing: LayoutSize { width: viewport.columns, height: viewport.rows },
+                    container: None,
+                    viewport,
+                },
                 &mut node_count,
             )?);
         }
@@ -185,14 +204,13 @@ impl LayoutMapper {
         state: &EngineState,
         id: NodeId,
         measurements: &BTreeMap<NodeId, LayoutSize>,
-        depth: usize,
-        parent_axis: LayoutAxis,
+        context: MappingContext,
         node_count: &mut usize,
     ) -> Result<LayoutNode, LayoutMappingError> {
-        if depth >= self.limits.max_depth {
+        if context.depth >= self.limits.max_depth {
             return Err(LayoutMappingError::limit(format!(
                 "layout depth {} exceeds maximum {}",
-                depth + 1,
+                context.depth + 1,
                 self.limits.max_depth
             )));
         }
@@ -220,7 +238,22 @@ impl LayoutMapper {
         node.generation = retained.handle.generation().get();
         node.content_revision =
             retained.dirty.layout_revision().max(retained.dirty.text_revision());
-        self.map_styles_for_parent(&retained.styles, &mut node, parent_axis)?;
+        let measured = self.measured_intrinsic(id, measurements, retained)?;
+        node.intrinsic = measured.map(|measurement| measurement.size);
+        let mut style_context =
+            StyleResolutionContext::with_sizes(context.containing, context.viewport);
+        if let Some(intrinsic) = node.intrinsic {
+            style_context = style_context.with_intrinsic(intrinsic);
+        }
+        if let Some(container) = context.container {
+            style_context = style_context.with_container(container);
+        }
+        self.map_styles_for_parent_with_context(
+            &retained.styles,
+            &mut node,
+            context.parent_axis,
+            &style_context,
+        )?;
         if retained
             .properties
             .get(PROPERTY_OVERLAY)
@@ -243,52 +276,53 @@ impl LayoutMapper {
             PROPERTY_SCROLLBAR_WIDTH,
             node.scrollbar_width,
         )?;
-        let measured = match measurements.get(&id).copied() {
-            Some(size) => Some(MeasuredIntrinsic { size, baseline: None }),
-            None => self.measurement(retained)?,
-        };
-        node.intrinsic = measured.map(|measurement| measurement.size);
-        let content_top = node
-            .border
-            .top
-            .checked_add(node.padding.top)
-            .ok_or_else(|| LayoutMappingError::limit("baseline metric overflows"))?;
-        node.baseline = retained
-            .children
-            .is_empty()
-            .then(|| measured.and_then(|measurement| measurement.baseline))
-            .flatten()
-            .map(|baseline| {
-                baseline
-                    .checked_add(content_top)
-                    .ok_or_else(|| LayoutMappingError::limit("baseline metric overflows"))
-            })
-            .transpose()?;
-        if let Some(intrinsic) = node.intrinsic {
-            self.validate_size(intrinsic, "intrinsic measurement")?;
-        }
+        Self::map_baseline(retained, &mut node, measured)?;
+        let child_containing = node_containing_size(&node, context.containing)?;
+        let child_container =
+            declared_content_size(&node, context.containing)?.or(context.container);
         for child in &retained.children {
             node.children.push(self.map_node(
                 state,
                 *child,
                 measurements,
-                depth + 1,
-                node.direction,
+                MappingContext {
+                    depth: context.depth + 1,
+                    parent_axis: node.direction,
+                    containing: child_containing,
+                    container: child_container,
+                    viewport: context.viewport,
+                },
                 node_count,
             )?);
         }
         Ok(node)
     }
 
-    #[expect(
-        clippy::too_many_lines,
-        reason = "The retained style vocabulary stays in one deterministic lowering match."
-    )]
+    #[cfg(test)]
     fn map_styles_for_parent(
         self,
         styles: &BTreeMap<String, PropertyValue>,
         node: &mut LayoutNode,
         parent_axis: LayoutAxis,
+    ) -> Result<(), LayoutMappingError> {
+        self.map_styles_for_parent_with_context(
+            styles,
+            node,
+            parent_axis,
+            &StyleResolutionContext::default(),
+        )
+    }
+
+    #[expect(
+        clippy::too_many_lines,
+        reason = "The retained style vocabulary stays in one deterministic lowering match."
+    )]
+    fn map_styles_for_parent_with_context(
+        self,
+        styles: &BTreeMap<String, PropertyValue>,
+        node: &mut LayoutNode,
+        parent_axis: LayoutAxis,
+        context: &StyleResolutionContext,
     ) -> Result<(), LayoutMappingError> {
         let mut inset = None;
         let mut inset_inline = None;
@@ -333,14 +367,31 @@ impl LayoutMapper {
                 STYLE_FLEX_SHRINK | "flexShrink" => {
                     node.flex_shrink = Self::flex_weight(value, key)?;
                 }
-                STYLE_FLEX_BASIS | "flexBasis" => node.flex_basis = self.flex_basis(value, key)?,
+                STYLE_FLEX_BASIS | "flexBasis" => {
+                    node.flex_basis = self.flex_basis(
+                        value,
+                        key,
+                        context,
+                        if parent_axis == LayoutAxis::Row {
+                            StyleUnitAxis::Width
+                        } else {
+                            StyleUnitAxis::Height
+                        },
+                    )?;
+                }
                 STYLE_GAP => gap = Some(self.dimension(value, key)?),
                 STYLE_ROW_GAP | "rowGap" => row_gap = Some(self.dimension(value, key)?),
                 STYLE_COLUMN_GAP | "columnGap" => {
                     column_gap = Some(self.dimension(value, key)?);
                 }
                 STYLE_HEIGHT => {
-                    node.height = self.length(value, key, parent_axis == LayoutAxis::Column)?;
+                    node.height = self.length(
+                        value,
+                        key,
+                        parent_axis == LayoutAxis::Column,
+                        context,
+                        StyleUnitAxis::Height,
+                    )?;
                 }
                 STYLE_MIN_HEIGHT | "min-height" => {
                     node.min_height = Some(self.dimension(value, key)?);
@@ -384,7 +435,13 @@ impl LayoutMapper {
                     node.padding.bottom = value;
                 }
                 STYLE_WIDTH => {
-                    node.width = self.length(value, key, parent_axis == LayoutAxis::Row)?;
+                    node.width = self.length(
+                        value,
+                        key,
+                        parent_axis == LayoutAxis::Row,
+                        context,
+                        StyleUnitAxis::Width,
+                    )?;
                 }
                 STYLE_MARGIN => node.margin = uniform_insets(self.dimension(value, key)?),
                 STYLE_JUSTIFY | STYLE_JUSTIFY_CONTENT | "justifyContent" => {
@@ -480,6 +537,8 @@ impl LayoutMapper {
         value: &PropertyValue,
         key: &str,
         main_axis: bool,
+        context: &StyleResolutionContext,
+        axis: StyleUnitAxis,
     ) -> Result<LayoutLength, LayoutMappingError> {
         match value {
             PropertyValue::Integer(value) => Ok(LayoutLength::fixed(self.integer(*value, key)?)),
@@ -488,11 +547,24 @@ impl LayoutMapper {
                 if value == "auto" {
                     return Ok(LayoutLength::auto());
                 }
+                if value.starts_with("minmax(") {
+                    return self.contextual_length(value, key, context, axis);
+                }
                 let (kind, encoded) = value.split_once(':').ok_or_else(|| {
                     LayoutMappingError::invalid(format!(
                         "style {key:?} expects an integer or auto/percent/fraction token"
                     ))
                 })?;
+                if matches!(
+                    kind,
+                    "pixels"
+                        | "viewport-width"
+                        | "viewport-height"
+                        | "container-width"
+                        | "container-height"
+                ) {
+                    return self.contextual_length(value, key, context, axis);
+                }
                 let number = Self::token_integer(encoded, key)?;
                 match kind {
                     "cells" => Ok(LayoutLength::fixed(self.bound_dimension(number, key)?)),
@@ -586,14 +658,40 @@ impl LayoutMapper {
         &self,
         value: &PropertyValue,
         key: &str,
+        context: &StyleResolutionContext,
+        axis: StyleUnitAxis,
     ) -> Result<LayoutLength, LayoutMappingError> {
-        let length = self.length(value, key, true)?;
+        let length = self.length(value, key, true, context, axis)?;
         if matches!(length, LayoutLength::Flex { .. }) {
             return Err(LayoutMappingError::invalid(format!(
                 "style {key:?} cannot use a fraction token"
             )));
         }
         Ok(length)
+    }
+
+    fn contextual_length(
+        &self,
+        value: &str,
+        key: &str,
+        context: &StyleResolutionContext,
+        axis: StyleUnitAxis,
+    ) -> Result<LayoutLength, LayoutMappingError> {
+        let length = parse_retained_style_length(value, key)?;
+        let resolved = length
+            .resolve_cells(context, axis)
+            .map_err(|error| style_unit_error(error.kind(), error.message(), key))?;
+        match resolved {
+            ResolvedStyleLength::Cells(value) => {
+                Ok(LayoutLength::fixed(self.bound_dimension(value, key)?))
+            }
+            ResolvedStyleLength::Pixels(_) => Err(LayoutMappingError::invalid(format!(
+                "style {key:?} resolved to native pixels at a cell layout boundary"
+            ))),
+            ResolvedStyleLength::Unresolved(reason) => Err(LayoutMappingError::invalid(format!(
+                "style {key:?} length cannot be resolved: {reason:?}"
+            ))),
+        }
     }
 
     fn property_dimension(
@@ -644,6 +742,46 @@ impl LayoutMapper {
                 self.limits.max_dimension
             )));
         }
+        Ok(())
+    }
+
+    fn measured_intrinsic(
+        &self,
+        id: NodeId,
+        measurements: &BTreeMap<NodeId, LayoutSize>,
+        retained: &RetainedNode,
+    ) -> Result<Option<MeasuredIntrinsic>, LayoutMappingError> {
+        let measured = match measurements.get(&id).copied() {
+            Some(size) => Some(MeasuredIntrinsic { size, baseline: None }),
+            None => self.measurement(retained)?,
+        };
+        if let Some(measured) = measured {
+            self.validate_size(measured.size, "intrinsic measurement")?;
+        }
+        Ok(measured)
+    }
+
+    fn map_baseline(
+        retained: &RetainedNode,
+        node: &mut LayoutNode,
+        measured: Option<MeasuredIntrinsic>,
+    ) -> Result<(), LayoutMappingError> {
+        let content_top = node
+            .border
+            .top
+            .checked_add(node.padding.top)
+            .ok_or_else(|| LayoutMappingError::limit("baseline metric overflows"))?;
+        node.baseline = retained
+            .children
+            .is_empty()
+            .then(|| measured.and_then(|measurement| measurement.baseline))
+            .flatten()
+            .map(|baseline| {
+                baseline
+                    .checked_add(content_top)
+                    .ok_or_else(|| LayoutMappingError::limit("baseline metric overflows"))
+            })
+            .transpose()?;
         Ok(())
     }
 
@@ -732,6 +870,212 @@ fn measurement_token<'a>(
     keys: &[&str],
 ) -> Option<&'a PropertyValue> {
     keys.iter().find_map(|key| properties.get(*key))
+}
+
+fn parse_retained_style_length(value: &str, key: &str) -> Result<StyleLength, LayoutMappingError> {
+    if value == "auto" {
+        return Ok(StyleLength::auto());
+    }
+    if let Some(arguments) = value.strip_prefix("minmax(").and_then(|value| value.strip_suffix(')'))
+    {
+        let (minimum, maximum) = split_minmax_arguments(arguments).ok_or_else(|| {
+            LayoutMappingError::invalid(format!("style {key:?} minmax token requires two bounds"))
+        })?;
+        let minimum = parse_retained_style_length(minimum, key)?;
+        let maximum = parse_retained_style_length(maximum, key)?;
+        return StyleLength::try_minmax(minimum, maximum)
+            .map_err(|error| style_unit_error(error.kind(), error.message(), key));
+    }
+    let (kind, encoded) = value.split_once(':').ok_or_else(|| {
+        LayoutMappingError::invalid(format!("style {key:?} has an invalid typed length token"))
+    })?;
+    let number = encoded.parse::<u32>().map_err(|_| {
+        LayoutMappingError::invalid(format!("style {key:?} typed length must contain an integer"))
+    })?;
+    let length = match kind {
+        "cells" => StyleLength::try_cells(i64::from(number)),
+        "percent" => StyleLength::try_percent(i64::from(number)),
+        "fraction" => StyleLength::try_fraction(i64::from(number)),
+        "pixels" => StyleLength::try_pixel_logical(i64::from(number)),
+        "viewport-width" => StyleLength::try_viewport(StyleUnitAxis::Width, i64::from(number)),
+        "viewport-height" => StyleLength::try_viewport(StyleUnitAxis::Height, i64::from(number)),
+        "container-width" => StyleLength::try_container(StyleUnitAxis::Width, i64::from(number)),
+        "container-height" => StyleLength::try_container(StyleUnitAxis::Height, i64::from(number)),
+        _ => {
+            return Err(LayoutMappingError::invalid(format!(
+                "style {key:?} has unknown typed length token {kind:?}"
+            )));
+        }
+    };
+    length.map_err(|error| style_unit_error(error.kind(), error.message(), key))
+}
+
+fn split_minmax_arguments(value: &str) -> Option<(&str, &str)> {
+    let mut depth = 0_usize;
+    for (index, character) in value.char_indices() {
+        match character {
+            '(' => depth = depth.saturating_add(1),
+            ')' => depth = depth.checked_sub(1)?,
+            ',' if depth == 0 => {
+                let minimum = value[..index].trim();
+                let maximum = value[index + character.len_utf8()..].trim();
+                return (!minimum.is_empty() && !maximum.is_empty()).then_some((minimum, maximum));
+            }
+            _ => {}
+        }
+    }
+    None
+}
+
+fn style_unit_error(kind: StyleUnitErrorKind, message: &str, key: &str) -> LayoutMappingError {
+    match kind {
+        StyleUnitErrorKind::LimitExceeded => {
+            LayoutMappingError::limit(format!("style {key:?} {message}"))
+        }
+        StyleUnitErrorKind::InvalidValue
+        | StyleUnitErrorKind::ArithmeticOverflow
+        | StyleUnitErrorKind::InvalidContext
+        | StyleUnitErrorKind::UnsupportedUnit => {
+            LayoutMappingError::invalid(format!("style {key:?} {message}"))
+        }
+    }
+}
+
+fn node_containing_size(
+    node: &LayoutNode,
+    fallback: LayoutSize,
+) -> Result<LayoutSize, LayoutMappingError> {
+    content_box_size(
+        node,
+        LayoutSize {
+            width: containing_dimension(
+                node.width,
+                fallback.width,
+                node.intrinsic.map(|size| size.width),
+            )?,
+            height: containing_dimension(
+                node.height,
+                fallback.height,
+                node.intrinsic.map(|size| size.height),
+            )?,
+        },
+    )
+}
+
+fn declared_content_size(
+    node: &LayoutNode,
+    containing: LayoutSize,
+) -> Result<Option<LayoutSize>, LayoutMappingError> {
+    let Some(width) = declared_dimension(node.width, containing.width)? else {
+        return Ok(None);
+    };
+    let Some(height) = declared_dimension(node.height, containing.height)? else {
+        return Ok(None);
+    };
+    content_box_size(node, LayoutSize { width, height }).map(Some)
+}
+
+fn content_box_size(
+    node: &LayoutNode,
+    border_box: LayoutSize,
+) -> Result<LayoutSize, LayoutMappingError> {
+    let horizontal = node
+        .border
+        .left
+        .checked_add(node.padding.left)
+        .and_then(|value| value.checked_add(node.border.right))
+        .and_then(|value| value.checked_add(node.padding.right))
+        .and_then(|value| value.checked_add(declared_scrollbar_columns(node)))
+        .ok_or_else(|| LayoutMappingError::limit("horizontal content-box extent overflows"))?;
+    let vertical = node
+        .border
+        .top
+        .checked_add(node.padding.top)
+        .and_then(|value| value.checked_add(node.border.bottom))
+        .and_then(|value| value.checked_add(node.padding.bottom))
+        .and_then(|value| value.checked_add(declared_scrollbar_rows(node)))
+        .ok_or_else(|| LayoutMappingError::limit("vertical content-box extent overflows"))?;
+    Ok(LayoutSize {
+        width: border_box.width.saturating_sub(horizontal),
+        height: border_box.height.saturating_sub(vertical),
+    })
+}
+
+fn declared_dimension(
+    length: LayoutLength,
+    containing: u32,
+) -> Result<Option<u32>, LayoutMappingError> {
+    match length {
+        LayoutLength::Fixed(value) => Ok(Some(value)),
+        LayoutLength::Percent(basis_points) => {
+            let numerator = u128::from(containing)
+                .checked_mul(u128::from(basis_points))
+                .ok_or_else(|| LayoutMappingError::limit("declared percentage overflows"))?;
+            let denominator = u128::from(PERCENT_BASIS_POINTS_PER_HUNDRED);
+            let quotient = numerator / denominator;
+            let remainder = numerator % denominator;
+            let doubled = remainder.saturating_mul(2);
+            let rounded = if doubled < denominator || (doubled == denominator && quotient % 2 == 0)
+            {
+                quotient
+            } else {
+                quotient
+                    .checked_add(1)
+                    .ok_or_else(|| LayoutMappingError::limit("declared percentage overflows"))?
+            };
+            Ok(Some(u32::try_from(rounded).map_err(|_| {
+                LayoutMappingError::limit("declared percentage exceeds layout bounds")
+            })?))
+        }
+        LayoutLength::Auto | LayoutLength::Flex { .. } => Ok(None),
+    }
+}
+
+fn declared_scrollbar_columns(node: &LayoutNode) -> u32 {
+    if node.overflow_y.unwrap_or(node.overflow) == LayoutOverflow::Scroll {
+        node.scrollbar_width
+    } else {
+        0
+    }
+}
+
+fn declared_scrollbar_rows(node: &LayoutNode) -> u32 {
+    if node.overflow_x.unwrap_or(node.overflow) == LayoutOverflow::Scroll {
+        node.scrollbar_width
+    } else {
+        0
+    }
+}
+
+fn containing_dimension(
+    length: LayoutLength,
+    fallback: u32,
+    intrinsic: Option<u32>,
+) -> Result<u32, LayoutMappingError> {
+    match length {
+        LayoutLength::Fixed(value) => Ok(value),
+        LayoutLength::Percent(basis_points) => {
+            let numerator = u128::from(fallback)
+                .checked_mul(u128::from(basis_points))
+                .ok_or_else(|| LayoutMappingError::limit("containing percentage overflows"))?;
+            let denominator = u128::from(PERCENT_BASIS_POINTS_PER_HUNDRED);
+            let quotient = numerator / denominator;
+            let remainder = numerator % denominator;
+            let doubled = remainder.saturating_mul(2);
+            let rounded = if doubled < denominator || (doubled == denominator && quotient % 2 == 0)
+            {
+                quotient
+            } else {
+                quotient
+                    .checked_add(1)
+                    .ok_or_else(|| LayoutMappingError::limit("containing percentage overflows"))?
+            };
+            u32::try_from(rounded)
+                .map_err(|_| LayoutMappingError::limit("containing percentage exceeds bounds"))
+        }
+        LayoutLength::Auto => Ok(intrinsic.unwrap_or(fallback)),
+        LayoutLength::Flex { .. } => Ok(fallback),
+    }
 }
 
 fn uniform_insets(value: u32) -> LayoutInsets {
@@ -1048,7 +1392,9 @@ mod tests {
         let mut state = EngineState::default();
         state.nodes.insert(root_id, root);
         state.roots.push(root_id);
-        let mapped = mapper().map_state(&state, &BTreeMap::new()).expect("root maps");
+        let mapped = mapper()
+            .map_state(&state, &BTreeMap::new(), LayoutViewport { columns: 20, rows: 8 })
+            .expect("root maps");
         assert_eq!(mapped.id, SYNTHETIC_LAYOUT_ROOT_ID);
         assert_eq!(mapped.direction, LayoutAxis::Row);
         assert_eq!(mapped.children.len(), 1);

@@ -78,6 +78,205 @@ fn maps_typed_styles_to_native_layout_values_and_synthetic_root() {
 }
 
 #[test]
+fn resolves_contextual_class_widths_before_building_the_layout_request() {
+    let root = handle(1);
+    let mut engine = Engine::new();
+    engine
+        .apply_batch(&batch(vec![
+            Mutation::CreateRoot { handle: root },
+            Mutation::SetStyleClasses { handle: root, source: text("w-[12vw]") },
+            Mutation::Commit { transaction: TransactionId::new(1).expect("transaction") },
+        ]))
+        .expect("contextual class applies");
+
+    let request = engine
+        .layout_request(LayoutViewport { columns: 100, rows: 4 })
+        .expect("viewport-relative class resolves");
+    assert_eq!(request.root.children[0].width, LayoutLength::fixed(12));
+    let result = engine
+        .layout(LayoutViewport { columns: 100, rows: 4 })
+        .expect("viewport-relative class lays out");
+    assert_eq!(
+        result
+            .placements
+            .iter()
+            .find(|placement| placement.id == 1)
+            .expect("root placement")
+            .rect
+            .width,
+        12
+    );
+}
+
+#[test]
+fn contextual_class_lengths_fail_closed_without_runtime_evidence() {
+    for source in ["w-[1px]", "w-[50cqw]"] {
+        let root = handle(1);
+        let mut engine = Engine::new();
+        engine
+            .apply_batch(&batch(vec![
+                Mutation::CreateRoot { handle: root },
+                Mutation::SetStyleClasses { handle: root, source: text(source) },
+                Mutation::Commit { transaction: TransactionId::new(1).expect("transaction") },
+            ]))
+            .expect("contextual class applies");
+
+        let error = engine
+            .layout_request(LayoutViewport { columns: 100, rows: 4 })
+            .expect_err("missing contextual evidence must not become auto");
+        assert_eq!(error.kind(), LayoutErrorKind::InvalidInput, "source {source:?}");
+    }
+}
+
+#[test]
+fn container_units_use_a_fixed_ancestor_content_box_not_intrinsic_measurement() {
+    let root = handle(1);
+    let child = handle(2);
+    let mut engine = Engine::new();
+    engine
+        .apply_batch(&batch(vec![
+            Mutation::CreateRoot { handle: root },
+            Mutation::CreateView { handle: child, parent: root },
+            Mutation::SetStyle {
+                handle: root,
+                name: text("width"),
+                value: PropertyValue::Integer(20),
+            },
+            Mutation::SetStyle {
+                handle: root,
+                name: text("height"),
+                value: PropertyValue::Integer(4),
+            },
+            Mutation::SetProperty {
+                handle: root,
+                name: text("measureWidth"),
+                value: PropertyValue::Integer(3),
+            },
+            Mutation::SetProperty {
+                handle: root,
+                name: text("measureHeight"),
+                value: PropertyValue::Integer(2),
+            },
+            Mutation::SetStyleClasses { handle: child, source: text("w-[50cqw]") },
+            Mutation::Commit { transaction: TransactionId::new(1).expect("transaction") },
+        ]))
+        .expect("fixed container styles apply");
+
+    let request = engine
+        .layout_request(LayoutViewport { columns: 40, rows: 8 })
+        .expect("fixed container evidence resolves");
+    assert_eq!(request.root.children[0].children[0].width, LayoutLength::fixed(10));
+}
+
+#[test]
+fn container_units_keep_the_nearest_declared_ancestor_through_intrinsic_intermediates() {
+    let root = handle(1);
+    let intermediate = handle(2);
+    let child = handle(3);
+    let mut engine = Engine::new();
+    engine
+        .apply_batch(&batch(vec![
+            Mutation::CreateRoot { handle: root },
+            Mutation::CreateView { handle: intermediate, parent: root },
+            Mutation::CreateView { handle: child, parent: intermediate },
+            Mutation::SetStyle {
+                handle: root,
+                name: text("width"),
+                value: PropertyValue::Integer(20),
+            },
+            Mutation::SetStyle {
+                handle: root,
+                name: text("height"),
+                value: PropertyValue::Integer(4),
+            },
+            Mutation::SetProperty {
+                handle: root,
+                name: text("measureWidth"),
+                value: PropertyValue::Integer(3),
+            },
+            Mutation::SetProperty {
+                handle: root,
+                name: text("measureHeight"),
+                value: PropertyValue::Integer(2),
+            },
+            Mutation::SetProperty {
+                handle: intermediate,
+                name: text("measureWidth"),
+                value: PropertyValue::Integer(5),
+            },
+            Mutation::SetProperty {
+                handle: intermediate,
+                name: text("measureHeight"),
+                value: PropertyValue::Integer(2),
+            },
+            Mutation::SetStyleClasses { handle: child, source: text("w-[50cqw]") },
+            Mutation::Commit { transaction: TransactionId::new(1).expect("transaction") },
+        ]))
+        .expect("nested container styles apply");
+
+    let request = engine
+        .layout_request(LayoutViewport { columns: 40, rows: 8 })
+        .expect("nearest declared container evidence resolves");
+    assert_eq!(request.root.children[0].children[0].children[0].width, LayoutLength::fixed(10));
+}
+
+#[test]
+fn retained_minmax_and_nested_percent_use_parent_content_boxes_under_padding() {
+    let root = handle(1);
+    let intermediate = handle(2);
+    let child = handle(3);
+    let mut engine = Engine::new();
+    engine
+        .apply_batch(&batch(vec![
+            Mutation::CreateRoot { handle: root },
+            Mutation::CreateView { handle: intermediate, parent: root },
+            Mutation::CreateView { handle: child, parent: intermediate },
+            Mutation::SetStyle {
+                handle: root,
+                name: text("width"),
+                value: PropertyValue::Integer(20),
+            },
+            Mutation::SetStyle {
+                handle: root,
+                name: text("height"),
+                value: PropertyValue::Integer(4),
+            },
+            Mutation::SetStyle {
+                handle: root,
+                name: text("padding"),
+                value: PropertyValue::Integer(2),
+            },
+            Mutation::SetStyle {
+                handle: intermediate,
+                name: text("width"),
+                value: PropertyValue::Text(text("percent:10000")),
+            },
+            Mutation::SetStyle {
+                handle: intermediate,
+                name: text("height"),
+                value: PropertyValue::Integer(2),
+            },
+            Mutation::SetStyle {
+                handle: child,
+                name: text("width"),
+                value: PropertyValue::Text(text("minmax(cells:1,percent:5000)")),
+            },
+            Mutation::SetStyle {
+                handle: child,
+                name: text("height"),
+                value: PropertyValue::Integer(1),
+            },
+            Mutation::Commit { transaction: TransactionId::new(1).expect("transaction") },
+        ]))
+        .expect("nested percent styles apply");
+
+    let request = engine
+        .layout_request(LayoutViewport { columns: 40, rows: 8 })
+        .expect("nested percent resolves");
+    assert_eq!(request.root.children[0].children[0].children[0].width, LayoutLength::fixed(8));
+}
+
+#[test]
 fn mapped_explicit_zero_axis_gaps_override_shorthand_in_wrapped_rows() {
     let root = handle(1);
     let first = handle(2);

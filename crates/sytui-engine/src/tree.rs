@@ -275,7 +275,7 @@ impl Engine {
     pub fn layout_request(&self, viewport: LayoutViewport) -> Result<LayoutRequest, LayoutError> {
         let limits = self.state.layout_limits();
         let root = LayoutMapper::new(limits)
-            .map_state(&self.state, &BTreeMap::new())
+            .map_state(&self.state, &BTreeMap::new(), viewport)
             .map_err(LayoutError::from)?;
         Ok(LayoutRequest { viewport, root, conditions: Vec::new(), overlays: Vec::new() })
     }
@@ -297,7 +297,7 @@ impl Engine {
             }
         }
         let (root, mapped_nodes) = LayoutMapper::new(limits)
-            .map_state_with_count(&self.state, &BTreeMap::new())
+            .map_state_with_count(&self.state, &BTreeMap::new(), viewport)
             .map_err(LayoutError::from)?;
         let request =
             LayoutRequest { viewport, root, conditions: Vec::new(), overlays: Vec::new() };
@@ -337,7 +337,7 @@ impl Engine {
         self.state.validate_overlay_owners(&overlays)?;
         let dirty_ids = self.state.layout_dirty_ids();
         let (root, mapped_nodes) = LayoutMapper::new(limits)
-            .map_state_with_count(&self.state, &BTreeMap::new())
+            .map_state_with_count(&self.state, &BTreeMap::new(), viewport)
             .map_err(LayoutError::from)?;
         let request = LayoutRequest { viewport, root, conditions: Vec::new(), overlays };
         let result = LayoutAdapter::with_limits_and_measurement_limits(
@@ -2458,7 +2458,59 @@ fn style_program_values(
     let style = StyleIR::try_from_theme(catalog, program.computed()).map_err(|error| {
         EngineError::invalid_input(format!("style class lowering failed: {error}"))
     })?;
-    style.retained_styles(catalog, program.computed(), &properties).map_err(|error| {
-        EngineError::invalid_input(format!("style class lowering failed: {error}"))
-    })
+    let mut styles =
+        style.retained_styles(catalog, program.computed(), &properties).map_err(|error| {
+            EngineError::invalid_input(format!("style class lowering failed: {error}"))
+        })?;
+    for name in ["width", "height"] {
+        let Some(property) = catalog.get_by_name(crate::STYLE_CORE_NAMESPACE, name) else {
+            continue;
+        };
+        let Some(length) = program.contextual_length(property.id()) else {
+            continue;
+        };
+        styles.insert(name.to_owned(), PropertyValue::Text(retained_style_length(length)?));
+    }
+    Ok(styles)
+}
+
+fn retained_style_length(value: &crate::StyleLength) -> EngineResult<sytui_protocol::BoundedText> {
+    let value = retained_style_length_string(value)?;
+    sytui_protocol::BoundedText::try_from_str(&value, sytui_protocol::MAX_TEXT_BYTES)
+        .map_err(|_| EngineError::invalid_input("style length exceeds its text limit"))
+}
+
+fn retained_style_length_string(value: &crate::StyleLength) -> EngineResult<String> {
+    let value = match value {
+        crate::StyleLength::Layout(value) => return Ok(retained_layout_length(*value)),
+        crate::StyleLength::PixelLogical(value) => format!("pixels:{value}"),
+        crate::StyleLength::Viewport { axis, basis_points } => {
+            format!("viewport-{}:{basis_points}", retained_style_axis(*axis))
+        }
+        crate::StyleLength::Container { axis, basis_points } => {
+            format!("container-{}:{basis_points}", retained_style_axis(*axis))
+        }
+        crate::StyleLength::MinMax { minimum, maximum } => {
+            let minimum = retained_style_length_string(minimum)?;
+            let maximum = retained_style_length_string(maximum)?;
+            format!("minmax({minimum},{maximum})")
+        }
+    };
+    Ok(value)
+}
+
+fn retained_style_axis(axis: crate::StyleUnitAxis) -> &'static str {
+    match axis {
+        crate::StyleUnitAxis::Width => "width",
+        crate::StyleUnitAxis::Height => "height",
+    }
+}
+
+fn retained_layout_length(value: crate::LayoutLength) -> String {
+    match value {
+        crate::LayoutLength::Auto => "auto".to_owned(),
+        crate::LayoutLength::Fixed(value) => format!("cells:{value}"),
+        crate::LayoutLength::Percent(value) => format!("percent:{value}"),
+        crate::LayoutLength::Flex { grow, .. } => format!("fraction:{grow}"),
+    }
 }

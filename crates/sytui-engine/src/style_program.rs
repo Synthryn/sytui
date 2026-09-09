@@ -151,6 +151,24 @@ impl StyleProgram {
         self.compilation.declarations()
     }
 
+    /// Return the last typed length declaration for one property.
+    ///
+    /// Context-bearing lengths are intentionally absent from the
+    /// theme-resolved scalar map. Looking at the last declaration here keeps
+    /// ordinary class ordering intact: a later static value or slot suppresses
+    /// an earlier contextual value instead of allowing it to leak through as
+    /// a fallback.
+    pub(crate) fn contextual_length(
+        &self,
+        property: StylePropertyId,
+    ) -> Option<&crate::StyleLength> {
+        self.declarations()
+            .iter()
+            .rev()
+            .find(|declaration| declaration.property() == property)
+            .and_then(|declaration| declaration.value().style_length())
+    }
+
     /// Return runtime slots in stable allocation order.
     pub fn slots(&self) -> &[StyleValueSlot] {
         self.compilation.slots()
@@ -588,6 +606,22 @@ mod tests {
             program.declarations()[0].value().style_length(),
             Some(&crate::StyleLength::viewport_width(1_200))
         );
+    }
+
+    #[test]
+    fn contextual_length_lookup_preserves_last_class_declaration() {
+        let catalog = catalog();
+        let width = catalog.get_by_name(STYLE_CORE_NAMESPACE, "width").expect("width").id();
+        let contextual = compile_style_program_source(catalog, &StyleTheme::new(), "w-[12vw]")
+            .expect("contextual program");
+        assert_eq!(
+            contextual.contextual_length(width),
+            Some(&crate::StyleLength::viewport_width(1_200))
+        );
+
+        let overridden = compile_style_program_source(catalog, &StyleTheme::new(), "w-[12vw] w-4")
+            .expect("overridden program");
+        assert_eq!(overridden.contextual_length(width), None);
     }
 
     #[test]
