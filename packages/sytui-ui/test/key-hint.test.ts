@@ -116,8 +116,8 @@ describe("@sytui/ui KeyHint", () => {
       columns: 20,
       hints: mixedHints,
       partStyles: {
-        key: { className: "available-key" },
-        unavailable: { className: "unavailable-key" },
+        key: { className: "fg-accent" },
+        unavailable: { className: "fg-muted" },
       },
     });
 
@@ -128,7 +128,7 @@ describe("@sytui/ui KeyHint", () => {
     });
     expect(hint.children).toHaveLength(1);
     expect(hint.children[0]?.props).toMatchObject({
-      className: "available-key",
+      className: "fg-accent",
       text: "Ctrl+S",
     });
   });
