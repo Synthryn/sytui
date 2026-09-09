@@ -601,7 +601,9 @@ describe("SyTUI app-local custom surfaces", () => {
   });
 
   it("rejects duplicate and unsupported style attributes at the semantic boundary", () => {
-    const unsupportedAttributes = ["strike"] as unknown as NativeSurfaceStyle["attributes"];
+    const unsupportedAttributes = Object.defineProperty(["bold"] satisfies StyleAttribute[], "0", {
+      value: "strike",
+    });
     const duplicate = requireSurface(
       createCustomSurface({
         alt: "duplicate style attributes",

@@ -18,6 +18,7 @@ const I32_MIN = -2_147_483_648;
 const I32_MAX = 2_147_483_647;
 const TEXT_ENCODER = new TextEncoder();
 const MAX_STYLE_ATTRIBUTES = STYLE_ATTRIBUTES.length;
+const STYLE_ATTRIBUTE_SET = new Set<string>(STYLE_ATTRIBUTES);
 
 interface TextBudget {
   textBytes: number;
@@ -133,15 +134,19 @@ function normalizeSemanticAttributes(value: unknown): StyleAttribute[] {
   const attributes: StyleAttribute[] = [];
   forEachNativeArray(value, "style attributes", MAX_STYLE_ATTRIBUTES, (attribute) => {
     if (typeof attribute !== "string") invalid("string style attributes", typeof attribute);
-    if (!STYLE_ATTRIBUTES.includes(attribute as StyleAttribute)) {
+    if (!isStyleAttribute(attribute)) {
       invalid("bold, dim, inverse, italic, or underline style attributes", attribute);
     }
-    if (attributes.includes(attribute as StyleAttribute)) {
+    if (attributes.includes(attribute)) {
       invalid("unique style attributes", attribute);
     }
-    attributes.push(attribute as StyleAttribute);
+    attributes.push(attribute);
   });
   return attributes;
+}
+
+function isStyleAttribute(value: unknown): value is StyleAttribute {
+  return typeof value === "string" && STYLE_ATTRIBUTE_SET.has(value);
 }
 
 function normalizeSemanticOwner(value: unknown, label: string): string | undefined {
