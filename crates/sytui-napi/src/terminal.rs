@@ -1410,10 +1410,11 @@ impl NativeTerminal {
         let mut graphics = graphics;
         graphics.encoding =
             sytui_terminal::GraphicsCapabilityProfile::partial(generation.session());
-        graphics.static_profile = KittyStaticFeature::ALL.into_iter().fold(
-            sytui_terminal::KittyStaticProfile::unknown(generation),
-            |profile, feature| profile.with_evidence(feature, static_evidence),
-        );
+        graphics.static_profile = KittyStaticFeature::ALL
+            .into_iter()
+            .fold(sytui_terminal::KittyStaticProfile::unknown(generation), |profile, feature| {
+                profile.with_evidence(feature, static_evidence)
+            });
         // Test plans use resize generation one; keep the injected fixture
         // aligned with that explicit geometry witness.
         self.resize_generation = 1;
