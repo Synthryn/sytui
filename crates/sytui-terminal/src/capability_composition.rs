@@ -721,6 +721,20 @@ impl KittyAnimationCapabilityContext {
     pub fn profile(&self) -> &KittyAnimationProfileIdentity {
         &self.profile
     }
+
+    /// Return the first proven in-band transfer bound usable by animation.
+    ///
+    /// Chunked transfer is preferred because Kitty requires animation-frame
+    /// continuations to repeat `a=f`; direct transfer remains valid when only
+    /// that medium was proven.
+    #[must_use]
+    pub fn animation_transfer_limits(&self) -> Option<crate::TransferLimits> {
+        [TransferMedia::Chunked, TransferMedia::Direct]
+            .into_iter()
+            .map(|media| self.transfer.get(media))
+            .find(|capability| capability.is_enabled())
+            .map(|capability| capability.limits)
+    }
 }
 
 /// Capability evidence for the independently modelled composition features.

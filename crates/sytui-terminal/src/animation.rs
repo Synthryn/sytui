@@ -87,6 +87,11 @@ impl AnimationHandle {
     pub const fn session_epoch(self) -> u64 {
         self.session_epoch
     }
+
+    #[cfg(test)]
+    pub(crate) fn new_for_test(id: u64, generation: u64, session_epoch: u64) -> Option<Self> {
+        AnimationId::new(id).ok().map(|id| Self { id, generation, session_epoch })
+    }
 }
 
 /// Typed request emitted when a scheduled animation frame becomes due.

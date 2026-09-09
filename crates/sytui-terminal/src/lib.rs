@@ -28,6 +28,7 @@ mod input_probe;
 mod io;
 mod iterm2_media;
 mod key;
+mod kitty_animation;
 mod kitty_command;
 mod kitty_crop;
 mod kitty_delete;
@@ -212,6 +213,13 @@ pub use key::{
     InputFeedResult, InputParser, InputParserError, InputParserLimits, InputParserState,
     InputReplyKind, InputStringKind, Key, KeyEvent, KeyParseError, MAX_INPUT_BUFFER_BYTES,
     TerminalInputEvent, parse_key,
+};
+pub use kitty_animation::{
+    KittyAnimationBridge, KittyAnimationComposition, KittyAnimationError, KittyAnimationErrorKind,
+    KittyAnimationFallback, KittyAnimationFrameInput, KittyAnimationFramePlan,
+    KittyAnimationFrameResult, KittyAnimationLowerer, KittyAnimationRect,
+    KittyAnimationResidencyErrorKind, KittyAnimationResourceErrorKind, KittyAnimationTerminalError,
+    MAX_KITTY_ANIMATION_FRAME_BYTES, MAX_KITTY_ANIMATION_OUTPUT_BYTES,
 };
 pub use kitty_command::{
     KITTY_APC_PREFIX, KITTY_APC_TERMINATOR, KittyAction, KittyCommand, KittyCommandAction,
