@@ -93,6 +93,8 @@ Yes, when its values fit `SytuiAuthorStyle`. The public facade keeps the useful
 shape explicit:
 
 ```tsx
+import { Panel } from "sytui/ui";
+
 <Panel
   label="queue"
   style={{
@@ -102,7 +104,7 @@ shape explicit:
   }}
 >
   queue
-</Panel>
+</Panel>;
 ```
 
 Typed style values are terminal values. A CSS `rem`, viewport unit, font stack,
