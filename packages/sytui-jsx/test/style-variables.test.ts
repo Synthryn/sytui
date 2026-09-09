@@ -41,6 +41,11 @@ function parameterOperation(
   return operation;
 }
 
+function semanticColorValue(value: StyleParameterValue): StyleParameterValue<"semantic-color"> {
+  if (value.kind !== "semantic-color") throw new Error("semantic color value missing");
+  return value;
+}
+
 describe("typed style parameter updates", () => {
   it("batches typed updates without rebuilding a class string", () => {
     const reconciler = new HostIdentityReconciler({ styleRuntime: "rust" });
@@ -115,15 +120,19 @@ describe("typed style parameter updates", () => {
     token.name = "accent";
     const legacyMutation = handle.set({ kind: "semantic-color", value: "accent" });
 
-    expect(tokenMutation.value).toEqual({
+    const tokenValue = semanticColorValue(tokenMutation.value);
+    expect(tokenValue).toEqual({
       kind: "semantic-color",
       value: { kind: "token", name: "terminal-default" },
     });
-    expect(Object.isFrozen(tokenMutation.value)).toBe(true);
-    expect(Object.isFrozen(tokenMutation.value.value)).toBe(true);
+    expect(Object.isFrozen(tokenValue)).toBe(true);
+    expect(Object.isFrozen(tokenValue.value)).toBe(true);
     expect(legacyMutation.value).toEqual({ kind: "semantic-color", value: "accent" });
 
-    expect(handle.set({ kind: "semantic-color", value: "terminal-default" }).value).toEqual({
+    const terminalDefaultValue = semanticColorValue(
+      handle.set({ kind: "semantic-color", value: "terminal-default" }).value,
+    );
+    expect(terminalDefaultValue).toEqual({
       kind: "semantic-color",
       value: "terminal-default",
     });
