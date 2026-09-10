@@ -274,7 +274,12 @@ export function assembleNodeTerminalApp<State, Root>(
   const interaction =
     options.interaction ??
     createInteraction(options.interactionOptions, dimensions, route.routeGeneration);
+  const beforeInitialRender =
+    terminalOwnership === "host"
+      ? () => refreshStandardViewport(stdio.handle, interaction, route.routeGeneration)
+      : undefined;
   const app = createTerminalApp({
+    ...(beforeInitialRender === undefined ? {} : { beforeInitialRender }),
     environment,
     host,
     interaction,
@@ -544,6 +549,34 @@ function createInteraction(
     }
   }
   return interaction;
+}
+
+function refreshStandardViewport(
+  handle: StdioTerminal["handle"],
+  interaction: InputInteractionHost,
+  routeGeneration: string,
+): void {
+  if (!handle.refreshDimensions()) return;
+  const dimensions = handle.dimensions;
+  const current = interaction.snapshot.viewport;
+  if (
+    current !== null &&
+    current.columns === dimensions.columns &&
+    current.rows === dimensions.rows
+  ) {
+    return;
+  }
+  const resized = interaction.dispatch({
+    type: "resize",
+    columns: dimensions.columns,
+    rows: dimensions.rows,
+    routeGeneration,
+  });
+  if (resized.ok) return;
+  throw factoryError(
+    "an interaction host accepting the refreshed terminal viewport",
+    resized.error.code,
+  );
 }
 
 function requireJobControlSession(session: TerminalSession | null): TerminalSession {

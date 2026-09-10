@@ -294,6 +294,20 @@ describe("SyTUI stdio terminal boundary", () => {
     expect(output.listenerCount("resize")).toBe(0);
   });
 
+  it("refreshes live dimensions without requiring a resize signal", () => {
+    const input = new FakeInput();
+    const output = new FakeOutput();
+    const handle = createStdioTerminalHandle({ input, output });
+
+    expect(handle.dimensions).toEqual({ columns: 100, rows: 40 });
+    output.columns = 40;
+    output.rows = 16;
+
+    expect(handle.refreshDimensions()).toBe(true);
+    expect(handle.dimensions).toEqual({ columns: 40, rows: 16 });
+    expect(handle.refreshDimensions()).toBe(false);
+  });
+
   it("admits one large stream chunk as bounded, lossless reads", async () => {
     const input = new FakeInput();
     const output = new FakeOutput();

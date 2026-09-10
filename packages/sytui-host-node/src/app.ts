@@ -80,6 +80,8 @@ export interface TerminalAppOptions {
     context: TerminalAppRenderContext,
   ) => TerminalAppRenderResult | Promise<TerminalAppRenderResult>;
   readonly resourceProfile: TerminalResourceProfile;
+  /** @internal Standard-assembly hook before the first frame is composed. */
+  readonly beforeInitialRender?: () => void | Promise<void>;
   readonly beforeHostClose?: () => void | Promise<void>;
 }
 
@@ -156,6 +158,7 @@ export class TerminalApp {
   readonly #interaction: InputInteractionHost;
   readonly #render: TerminalAppOptions["render"];
   readonly #resourceProfile: ResourceProfile;
+  readonly #beforeInitialRender: TerminalAppOptions["beforeInitialRender"];
   #beforeHostClose: TerminalAppOptions["beforeHostClose"];
   #closeOperation: Promise<NodeHostCloseReport> | null = null;
   #closeReason: "automatic" | "requested" | null = null;
@@ -185,6 +188,7 @@ export class TerminalApp {
     this.#interaction = options.interaction;
     this.#render = options.render;
     this.#resourceProfile = normalizeTerminalResourceProfile(options.resourceProfile);
+    this.#beforeInitialRender = options.beforeInitialRender;
     this.#beforeHostClose = options.beforeHostClose;
   }
 
@@ -259,6 +263,7 @@ export class TerminalApp {
           "open the host from one validated terminal route",
         );
       }
+      await this.#beforeInitialRender?.();
       await this.enqueueRender(() => {
         this.assertLifecycle(lifecycleGeneration, "start");
         return this.renderFrame("initial", [], lifecycleGeneration);

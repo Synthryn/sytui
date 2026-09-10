@@ -12,6 +12,7 @@ import {
   type PlatformTeardownPlan,
   type TerminalDimensions,
 } from "./platform-adapter.ts";
+import { resizeDimensions, sameDimensions } from "./stdio-dimensions.ts";
 import {
   isInputRemainderEmpty,
   takeInputBytes,
@@ -352,6 +353,22 @@ export class StdioTerminalHandle implements NodeTerminalHandle {
 
   get dimensions(): TerminalDimensions {
     return this.#dimensions;
+  }
+
+  /** Refresh the trusted viewport from the owning stream boundary. */
+  refreshDimensions(): boolean {
+    const dimensions = resizeDimensions(
+      [],
+      this.#output,
+      this.#input,
+      this.#resizeSource,
+      this.#outputIsTTY,
+      this.#inputIsTTY,
+      this.#dimensions,
+    );
+    if (dimensions === null || sameDimensions(this.#dimensions, dimensions)) return false;
+    this.#dimensions = dimensions;
+    return true;
   }
 
   open(plan: PlatformOpenPlan): NodeTerminalHandleOpenResult {
@@ -804,31 +821,6 @@ function admittedInput(
     remainder: taken.remainder,
     retainedBytes,
   });
-}
-
-function resizeDimensions(
-  arguments_: readonly unknown[],
-  output: StdioOutputStream,
-  input: StdioInputStream,
-  resizeSource: StdioResizeSource | null,
-  outputIsTTY: boolean,
-  inputIsTTY: boolean,
-  lastValid: TerminalDimensions,
-): TerminalDimensions | null {
-  if (arguments_.length > 0) {
-    const eventDimensions = parseTerminalDimensions(arguments_[0]);
-    if (eventDimensions !== null) return eventDimensions;
-  }
-  return (
-    (outputIsTTY ? readStreamDimensions(output) : null) ??
-    (inputIsTTY ? readStreamDimensions(input) : null) ??
-    (resizeSource === null ? null : readStreamDimensions(resizeSource)) ??
-    lastValid
-  );
-}
-
-function sameDimensions(first: TerminalDimensions, second: TerminalDimensions): boolean {
-  return first.columns === second.columns && first.rows === second.rows;
 }
 
 function providedBoolean(value: unknown, fallback: boolean): boolean {

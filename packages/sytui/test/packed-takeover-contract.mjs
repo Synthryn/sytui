@@ -540,6 +540,51 @@ assert.equal(takeoverApp.snapshot.state, "active");
 const takeoverClose = await takeoverApp.close();
 assert.equal(takeoverClose.outcome, "closed");
 assert.equal(takeoverApp.snapshot.state, "closed");
+
+for (const viewport of [
+  { columns: 120, rows: 32 },
+  { columns: 80, rows: 24 },
+  { columns: 40, rows: 16 },
+  { columns: 20, rows: 16 },
+]) {
+  const input = new PackedInput();
+  const output = new PackedOutput();
+  let renders = 0;
+  let firstViewport;
+  const source = takeoverFacade.createAppSource({
+    initialState: "viewport",
+    render: (_state, context) => {
+      renders += 1;
+      firstViewport = context?.viewport;
+      return takeoverUi.Text({ text: String(firstViewport?.columns) });
+    },
+  });
+  const app = takeoverFacade.createApp({
+    advanced: {
+      environment: {
+        inputIsTTY: true,
+        noColor: false,
+        outputIsTTY: true,
+        platform: "linux",
+        rawModeAvailable: true,
+        term: "xterm-256color",
+      },
+      input,
+      interrupts: { enabled: false },
+      output,
+      rawMode: true,
+    },
+    render: { defaultViewport: { columns: 80, rows: 24 } },
+    source,
+  });
+  output.columns = viewport.columns;
+  output.rows = viewport.rows;
+  assert.equal((await app.start()).state, "active");
+  assert.deepEqual(firstViewport, viewport);
+  assert.equal(renders, 1);
+  assert.equal((await app.close()).outcome, "closed");
+}
+
 assert.deepEqual(packedInput.rawModes, [true, false]);
 renderMediaLease.release();
 assert.equal(mediaReleaseCount, 2);

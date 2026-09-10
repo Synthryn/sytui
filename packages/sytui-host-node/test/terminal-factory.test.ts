@@ -14,6 +14,7 @@ import {
   CapabilityLedger,
   CONPTY_ADAPTER,
   createTerminalApp,
+  createFacadeInteractionHost,
   createNodeTerminalApp,
   InputInteractionHost,
   InputParser,
@@ -1115,6 +1116,111 @@ describe("terminal app factory", () => {
 
     expect(runtime.interaction.snapshot.viewport).toEqual({ columns: 132, rows: 44 });
     runtime.app.dispose();
+  });
+
+  it("refreshes live TTY dimensions before composing the first frame", async () => {
+    const input = new FactoryInput();
+    const output = new FactoryOutput();
+    let renders = 0;
+    let viewport: Readonly<{ readonly columns: number; readonly rows: number }> | undefined;
+    const base = factoryOptions(input, output);
+    const runtime = createNodeTerminalApp({
+      ...base,
+      environment: {
+        inputIsTTY: true,
+        noColor: false,
+        outputIsTTY: true,
+        platform: "linux",
+        rawModeAvailable: true,
+        term: "xterm-256color",
+      },
+      source: {
+        ...base.source,
+        render: (_state: string, context?: TerminalAppSourceRenderContext): string => {
+          renders += 1;
+          viewport = context?.viewport;
+          return "root";
+        },
+      },
+    });
+
+    output.columns = 40;
+    output.rows = 16;
+    try {
+      await runtime.app.start();
+      expect(viewport).toEqual({ columns: 40, rows: 16 });
+      expect(runtime.interaction.snapshot.viewport).toEqual({ columns: 40, rows: 16 });
+      expect(renders).toBe(1);
+    } finally {
+      await runtime.app.close();
+    }
+  });
+
+  it("closes the host when the initial viewport dispatch fails", async () => {
+    const input = new FactoryInput();
+    const output = new FactoryOutput();
+    const runtime = createNodeTerminalApp({
+      ...factoryOptions(input, output),
+      environment: {
+        inputIsTTY: true,
+        noColor: false,
+        outputIsTTY: true,
+        platform: "linux",
+        rawModeAvailable: true,
+        term: "xterm-256color",
+      },
+      interaction: createFacadeInteractionHost({
+        onResize: (event) => {
+          if (event.columns === 40) throw new Error("initial viewport dispatch failed");
+        },
+      }),
+    });
+
+    output.columns = 40;
+    output.rows = 16;
+    await expect(runtime.app.start()).rejects.toMatchObject({ code: "SYTUI_APP_INVALID_STATE" });
+    expect(runtime.host.snapshot.state).toBe("closed");
+  });
+
+  it("refreshes dimensions from TTY stdin behind a proxied SSH stdout", async () => {
+    await withSshTty(async () => {
+      const input = new FactoryInput();
+      const target = new FactoryOutput();
+      target.isTTY = false;
+      const output = new Proxy(target, {
+        get: (value, property, receiver): unknown =>
+          Reflect.get(value, property, receiver) as unknown,
+      });
+      let viewport: Readonly<{ readonly columns: number; readonly rows: number }> | undefined;
+      const base = factoryOptions(input, output);
+      const runtime = createNodeTerminalApp({
+        ...base,
+        environment: {
+          inputIsTTY: true,
+          noColor: false,
+          outputIsTTY: false,
+          platform: "linux",
+          rawModeAvailable: true,
+          term: "xterm-256color",
+        },
+        source: {
+          ...base.source,
+          render: (_state: string, context?: TerminalAppSourceRenderContext): string => {
+            viewport = context?.viewport;
+            return "root";
+          },
+        },
+      });
+
+      input.columns = 40;
+      input.rows = 16;
+      try {
+        await runtime.app.start();
+        expect(viewport).toEqual({ columns: 40, rows: 16 });
+      } finally {
+        await runtime.app.close();
+      }
+    });
   });
 
   it("prefers an explicit trusted viewport over proxied output dimensions", () => {
