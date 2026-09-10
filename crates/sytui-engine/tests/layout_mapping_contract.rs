@@ -687,6 +687,85 @@ fn maps_retained_text_to_intrinsic_cell_geometry() {
 }
 
 #[test]
+fn empty_input_measures_one_row_before_padding() {
+    let root = handle(1);
+    let input = handle(2);
+    let mut engine = Engine::new();
+    engine
+        .apply_batch(&batch(vec![
+            Mutation::CreateRoot { handle: root },
+            Mutation::CreateText { handle: input, parent: root, text: text("") },
+            Mutation::SetProperty {
+                handle: input,
+                name: text("value"),
+                value: PropertyValue::Text(text("")),
+            },
+            Mutation::SetStyle {
+                handle: input,
+                name: text("width"),
+                value: PropertyValue::Integer(8),
+            },
+            Mutation::SetStyle {
+                handle: input,
+                name: text("padding"),
+                value: PropertyValue::Integer(1),
+            },
+            Mutation::Commit { transaction: TransactionId::new(1).expect("transaction") },
+        ]))
+        .expect("empty input applies");
+
+    let viewport = LayoutViewport { columns: 20, rows: 4 };
+    let request = engine.layout_request(viewport).expect("empty input maps");
+    let mapped = &request.root.children[0].children[0];
+    assert_eq!(mapped.intrinsic, Some(sytui_engine::LayoutSize { width: 0, height: 1 }));
+    assert_eq!(mapped.baseline, Some(2));
+
+    let layout = engine.layout(viewport).expect("empty input lays out");
+    let placement = layout
+        .placements
+        .iter()
+        .find(|placement| placement.id == input.node().get())
+        .copied()
+        .expect("empty input placement");
+    assert_eq!(placement.rect.height, 3);
+    assert_eq!(placement.content_rect.height, 1);
+}
+
+#[test]
+fn empty_editor_without_styles_keeps_one_intrinsic_row() {
+    let root = handle(1);
+    let editor = handle(2);
+    let mut engine = Engine::new();
+    engine
+        .apply_batch(&batch(vec![
+            Mutation::CreateRoot { handle: root },
+            Mutation::CreateText { handle: editor, parent: root, text: text("") },
+            Mutation::SetProperty {
+                handle: editor,
+                name: text("value"),
+                value: PropertyValue::Text(text("")),
+            },
+            Mutation::SetProperty {
+                handle: editor,
+                name: text("multiline"),
+                value: PropertyValue::Bool(true),
+            },
+            Mutation::Commit { transaction: TransactionId::new(1).expect("transaction") },
+        ]))
+        .expect("empty editor applies");
+
+    let layout =
+        engine.layout(LayoutViewport { columns: 20, rows: 4 }).expect("empty editor lays out");
+    let placement = layout
+        .placements
+        .iter()
+        .find(|placement| placement.id == editor.node().get())
+        .copied()
+        .expect("empty editor placement");
+    assert_eq!(placement.rect.height, 1);
+}
+
+#[test]
 fn layout_accepts_the_retained_record_limit_with_a_synthetic_root() {
     for (max_records, roots) in [(1_u32, [1_u64].as_slice()), (2, [1, 2].as_slice())] {
         let limits = Limits::new(1, max_records, 1, 1, 1, 1, 1).expect("record limits");

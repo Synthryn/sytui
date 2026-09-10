@@ -988,6 +988,95 @@ fn native_pipeline_handles_text_root_with_child_text() {
 }
 
 #[test]
+fn focused_empty_input_materializes_a_caret_at_content_origin() {
+    let root = handle(1);
+    let input = handle(2);
+    let batch = MutationBatch::new(
+        CURRENT_PROTOCOL_REVISION,
+        vec![
+            Mutation::CreateRoot { handle: root },
+            Mutation::CreateText { handle: input, parent: root, text: text("") },
+            property(input, "value", PropertyValue::Text(text(""))),
+            property(input, "inputFocused", PropertyValue::Bool(true)),
+            property(input, "inputCursor", PropertyValue::Integer(0)),
+            style(input, "width", PropertyValue::Integer(8)),
+            style(input, "padding", PropertyValue::Integer(1)),
+            Mutation::Commit { transaction: TransactionId::new(1).expect("transaction") },
+        ],
+    )
+    .expect("focused empty input batch");
+    let mut engine = Engine::new();
+    engine.apply_batch(&batch).expect("focused empty input applies");
+
+    engine.layout(LayoutViewport { columns: 20, rows: 4 }).expect("focused layout");
+    let frame = engine.commit_frame(20).expect("focused empty input frame");
+    let cursor = frame.composite().cursor().expect("focused empty input caret");
+    assert_eq!(cursor.row(), 1);
+    assert_eq!(cursor.column(), 1);
+    assert!(cursor.visible());
+}
+
+#[test]
+fn blurred_empty_input_has_no_caret_and_nonempty_input_keeps_one_row() {
+    let root = handle(1);
+    let input = handle(2);
+    let batch = MutationBatch::new(
+        CURRENT_PROTOCOL_REVISION,
+        vec![
+            Mutation::CreateRoot { handle: root },
+            Mutation::CreateText { handle: input, parent: root, text: text("") },
+            property(input, "value", PropertyValue::Text(text(""))),
+            property(input, "inputFocused", PropertyValue::Bool(false)),
+            style(input, "width", PropertyValue::Integer(8)),
+            style(input, "padding", PropertyValue::Integer(1)),
+            Mutation::Commit { transaction: TransactionId::new(1).expect("transaction") },
+        ],
+    )
+    .expect("blurred empty input batch");
+    let mut engine = Engine::new();
+    engine.apply_batch(&batch).expect("blurred empty input applies");
+    let empty_layout =
+        engine.layout(LayoutViewport { columns: 20, rows: 4 }).expect("blurred empty input layout");
+    let empty_height = empty_layout
+        .placements
+        .iter()
+        .find(|placement| placement.id == input.node().get())
+        .expect("blurred empty input placement")
+        .rect
+        .height;
+    let empty_frame = engine.commit_frame(20).expect("blurred empty input frame");
+    assert_eq!(empty_frame.composite().cursor(), None);
+
+    engine
+        .apply_batch(
+            &MutationBatch::new(
+                CURRENT_PROTOCOL_REVISION,
+                vec![
+                    Mutation::SetText { handle: input, text: text("a") },
+                    Mutation::SetProperty {
+                        handle: input,
+                        name: text("value"),
+                        value: PropertyValue::Text(text("a")),
+                    },
+                    Mutation::Commit { transaction: TransactionId::new(2).expect("transaction") },
+                ],
+            )
+            .expect("nonempty input update"),
+        )
+        .expect("nonempty input applies");
+    let nonempty_layout =
+        engine.layout(LayoutViewport { columns: 20, rows: 4 }).expect("nonempty input layout");
+    let nonempty_height = nonempty_layout
+        .placements
+        .iter()
+        .find(|placement| placement.id == input.node().get())
+        .expect("nonempty input placement")
+        .rect
+        .height;
+    assert_eq!(empty_height, nonempty_height);
+}
+
+#[test]
 fn fixed_height_padded_border_clips_text_and_matches_retained_paint() {
     let root = handle(1);
     let card = handle(2);

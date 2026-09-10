@@ -613,8 +613,17 @@ fn materialize_surface_for_node(
     profile: UnicodeProfile,
 ) -> Result<Option<PaintSurface>, FramePipelineError> {
     let background = crate::render::compact_background_style_for_node(node);
-    let Some(text) = visibility.and_then(|_| text_for_node(node).filter(|text| !text.is_empty()))
-    else {
+    let Some(text) = visibility.and_then(|_| {
+        text_for_node(node).filter(|text| {
+            // A focused empty input needs a frame so its caret can be materialized.
+            !text.is_empty()
+                || (node.kind == NodeKind::Text
+                    && matches!(
+                        node.properties.get("inputFocused"),
+                        Some(PropertyValue::Bool(true))
+                    ))
+        })
+    }) else {
         return background.map_or(Ok(None), |background| {
             Ok(Some(surface_for_frame(
                 empty_surface_frame(profile)?,

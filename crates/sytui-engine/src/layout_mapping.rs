@@ -850,7 +850,13 @@ impl LayoutMapper {
                 ))
             })?;
         if text.is_empty() {
-            return Ok(Some(MeasuredIntrinsic { size: LayoutSize::default(), baseline: None }));
+            // Input leaves still need one terminal row for their caret and padding.
+            let is_input = node.kind == NodeKind::Text
+                && matches!(node.properties.get("value"), Some(PropertyValue::Text(_)));
+            return Ok(Some(MeasuredIntrinsic {
+                size: LayoutSize { width: 0, height: u32::from(is_input) },
+                baseline: is_input.then_some(1),
+            }));
         }
         let mut width = 0_usize;
         let mut line_width = 0_usize;
