@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { createViewportElement, Overlay, Portal, Text, View } from "@sytui/jsx";
+import { createViewportElement, Portal, Text, View } from "@sytui/jsx";
 import type { NativeFrameSnapshot, NativeAnsiSpan } from "@sytui/host-node";
+import { Editor, Overlay, Panel } from "@sytui/ui";
 
 import { testRender } from "../src/component-renderer.ts";
 
@@ -41,7 +42,85 @@ describe("component renderer native overlay output", () => {
       expect(renderer.dispose().ok).toBe(true);
     }
   });
+
+  it("keeps monochrome focus cues local in composed native output", () => {
+    const renderer = testRender(focusWithinScene(), {
+      focusedNodeId: 20n,
+      styleEnvironment: { noColor: true },
+      viewport: { columns: 48, rows: 5 },
+    });
+    try {
+      const frame = requiredNativeFrame(renderer.native.applied.nativeFrame);
+      const ansiSpans = requiredAnsiSpans(renderer.native.applied.ansiSpans);
+
+      expect(renderer.semantic.focusedNodeId).toBe("20");
+      expect(
+        ansiStyleForText(frame, ansiSpans, renderer.native.output, "ancestor text"),
+      ).not.toContain(";7m");
+      expect(
+        ansiStyleForText(frame, ansiSpans, renderer.native.output, "sibling text"),
+      ).not.toContain(";7m");
+      expect(
+        ansiStyleForText(frame, ansiSpans, renderer.native.output, "overlay text"),
+      ).not.toContain(";7m");
+      expect(ansiStyleForText(frame, ansiSpans, renderer.native.output, "direct focus")).toContain(
+        ";7m",
+      );
+    } finally {
+      expect(renderer.dispose().ok).toBe(true);
+    }
+  });
 });
+
+function focusWithinScene() {
+  return createViewportElement(() =>
+    Panel({
+      id: 1n,
+      style: {
+        layout: {
+          height: { kind: "cells", value: 5 },
+          width: { kind: "cells", value: 48 },
+        },
+      },
+      children: [
+        Text({
+          id: 10n,
+          text: "ancestor text",
+          style: { layout: { height: { kind: "cells", value: 1 } } },
+        }),
+        Editor({
+          id: 20n,
+          label: "direct editor",
+          value: "direct focus",
+          height: 1,
+          style: { layout: { width: { kind: "cells", value: 20 } } },
+        }),
+        Text({
+          id: 30n,
+          text: "sibling text",
+          style: { layout: { height: { kind: "cells", value: 1 } } },
+        }),
+        Overlay({
+          id: 40n,
+          layer: "chrome",
+          placementColumn: 24,
+          placementRow: 3,
+          style: {
+            layout: {
+              height: { kind: "cells", value: 1 },
+              width: { kind: "cells", value: 20 },
+            },
+          },
+          children: Text({
+            id: 41n,
+            text: "overlay text",
+            style: { layout: { height: { kind: "cells", value: 1 } } },
+          }),
+        }),
+      ],
+    }),
+  );
+}
 
 function overlayScene(baseText: string, overlayText: string) {
   return createViewportElement(
@@ -137,6 +216,37 @@ function nativeOutputText(output: Uint8Array): string {
     index += 1;
   }
   return plain;
+}
+
+function ansiStyleForText(
+  frame: NativeFrameSnapshot,
+  ansiSpans: readonly NativeAnsiSpan[],
+  output: Uint8Array,
+  text: string,
+): string {
+  const characters = Array.from(text);
+  const firstIndex = frame.spans.findIndex((span, index) =>
+    characters.every((character, offset) => {
+      const candidate = frame.spans[index + offset];
+      return (
+        candidate?.text === character &&
+        candidate.row === span.row &&
+        candidate.column === span.column + offset
+      );
+    }),
+  );
+  const frameSpan = frame.spans[firstIndex];
+  if (frameSpan === undefined) throw new Error(`native output text is missing: ${text}`);
+  const ansiSpan = ansiSpans.find(
+    (span) =>
+      span.row === frameSpan.row &&
+      span.column === frameSpan.column &&
+      span.width === frameSpan.width,
+  );
+  if (ansiSpan === undefined) throw new Error(`native ANSI span is missing: ${text}`);
+  let styleStart = ansiSpan.start;
+  while (styleStart > 0 && output[styleStart - 1] !== 0x1b) styleStart -= 1;
+  return new TextDecoder().decode(output.subarray(styleStart, ansiSpan.end));
 }
 
 function skipEscape(text: string, index: number): number {
