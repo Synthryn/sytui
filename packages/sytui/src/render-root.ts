@@ -131,18 +131,14 @@ function compatibleCommandIdentity(
     (keymap.contextDomain === undefined ||
       scene.contextDomain === undefined ||
       keymap.contextDomain === scene.contextDomain) &&
-    (keymap.focusScopeId === undefined ||
-      scene.focusScopeId === undefined ||
-      keymap.focusScopeId === scene.focusScopeId) &&
+    (keymap.focusScopeId === undefined || keymap.focusScopeId === scene.focusScopeId) &&
     (keymap.argumentSchema === undefined ||
-      scene.argumentSchema === undefined ||
-      commandArgumentSchemasEqual(scene.argumentSchema, keymap.argumentSchema)) &&
+      (scene.argumentSchema !== undefined &&
+        commandArgumentSchemasEqual(scene.argumentSchema, keymap.argumentSchema))) &&
     (keymap.contextPredicate === undefined ||
-      scene.contextPredicate === undefined ||
-      keymap.contextPredicate === scene.contextPredicate) &&
-    (keymap.disabled === undefined ||
-      scene.disabled === undefined ||
-      keymap.disabled === scene.disabled)
+      (scene.contextPredicate !== undefined &&
+        keymap.contextPredicate === scene.contextPredicate)) &&
+    (keymap.disabled !== true || scene.disabled === true)
   );
 }
 

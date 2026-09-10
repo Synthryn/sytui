@@ -708,7 +708,7 @@ describe("sytui public facade", () => {
     const calls: UIActionContext[] = [];
     const key = {
       key: "n",
-      modifiers: ["control"] as const,
+      modifiers: ["ctrl"] as const,
       routeGeneration: "1",
       type: "key" as const,
     };
