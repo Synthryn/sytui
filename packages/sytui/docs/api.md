@@ -291,6 +291,12 @@ and responsive contracts:
 - Forms and editing: `Input`, `Editor`, `DocumentEditor`, `Composer`, `Form`,
   `FormField`, `Button`, `Checkbox`, `Radio`, `RadioGroup`, `Switch`,
   `SecretInput`, `Select`, `Combobox`, and `SegmentedControl`.
+
+`Composer` is the compact prompt surface: its editor and one-row action rail
+remain together at 20, 40, and 80 columns. Use `attachments` for a bounded
+caller-owned attachment/tool-adjacent slot; loading disables submit while
+keeping the editor and stop action enabled, and pointer actions return focus to
+the editor.
 - Navigation and commands: `Breadcrumb`, `List`, `Table`, `Tabs`, `Tree`, `Menu`,
   `ContextMenu`, and `CommandPalette`.
 - Overlays and feedback: `Dialog`, `Drawer`, `Popover`, `Alert`, `ConfirmDialog`,

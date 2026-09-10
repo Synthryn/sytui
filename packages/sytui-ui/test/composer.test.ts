@@ -7,9 +7,10 @@ import {
 } from "./helpers.ts";
 import { describe, expect, it } from "vitest";
 
-import { graphemeSegments } from "@sytui/controllers";
+import { graphemeSegments, TextInputController } from "@sytui/controllers";
 import { createActionRegistry, type UIElement } from "@sytui/jsx";
-import { Composer, type ComposerTool, type ComposerStatus } from "../src/index.ts";
+import { createComponentTestRenderer } from "@sytui/testing";
+import { Composer, Text, type ComposerTool, type ComposerStatus } from "../src/index.ts";
 
 const VIEWPORTS = [20, 40, 80, 120] as const;
 const ROWS = 20;
@@ -58,6 +59,23 @@ function buttonNodeForCommand(scene: ReturnType<typeof projectUi>, commandId: st
   return node;
 }
 
+function compactHeight(rendered: NativeRendered, rootName = "composer"): number {
+  const rootId = rendered.scene.nodes.find(
+    (node) => node.semantics?.role === "region" && node.semantics.name === rootName,
+  )?.id;
+  const placements = rendered.result.layout.placements.filter((placement) => {
+    if (placement.id === "18446744073709551615" || placement.id === rootId) return false;
+    return placement.clippedRect !== null;
+  });
+  return Math.max(
+    0,
+    ...placements.map((placement) => {
+      const rect = placement.clippedRect;
+      return rect === null || rect === undefined ? 0 : rect.y + rect.height;
+    }),
+  );
+}
+
 function editorNodeForComposer(scene: ReturnType<typeof projectUi>) {
   const node = scene.nodes.find((candidate) => candidate.semantics?.role === "textbox");
   if (node === undefined) throw new Error("missing composer editor");
@@ -89,7 +107,6 @@ describe("@sytui/ui composer", () => {
     });
 
     const submit = buttonNodeForCommand(scene, "message.send");
-    const cancel = buttonNodeForCommand(scene, "message.cancel");
     await expect(
       registry.dispatch(scene, submit.id, { kind: "keyboard", key: "Enter" }),
     ).resolves.toMatchObject({ ok: true, value: { commandId: "message.send" } });
@@ -100,17 +117,7 @@ describe("@sytui/ui composer", () => {
         button: "primary",
       }),
     ).resolves.toMatchObject({ ok: true, value: { commandId: "message.send" } });
-    await expect(
-      registry.dispatch(scene, cancel.id, { kind: "keyboard", key: "Escape" }),
-    ).resolves.toMatchObject({ ok: true, value: { commandId: "message.cancel" } });
-    await expect(
-      registry.dispatch(scene, cancel.id, {
-        kind: "pointer",
-        gesture: "activate",
-        button: "primary",
-      }),
-    ).resolves.toMatchObject({ ok: true, value: { commandId: "message.cancel" } });
-    expect(seen).toEqual(["send", "send", "cancel", "cancel"]);
+    expect(seen).toEqual(["send", "send"]);
     expect(nodeForCommand(scene, "message.send").semantics).toMatchObject({
       role: "textbox",
     });
@@ -172,7 +179,7 @@ describe("@sytui/ui composer", () => {
       semantics: {
         role: "region",
         name: "assistant",
-        state: { disabled: true, expanded: true },
+        state: { disabled: false, expanded: true },
         description: "loading; 3 tools",
       },
     });
@@ -302,6 +309,92 @@ describe("@sytui/ui composer", () => {
       }
     },
   );
+
+  it.each([20, 40, 80])(
+    "keeps compact lifecycle surfaces to exact rows at %i columns",
+    (columns) => {
+      const renderComposer = (props: Parameters<typeof Composer>[0] = {}): number =>
+        compactHeight(
+          renderAt(
+            Composer({
+              columns,
+              ...props,
+            }),
+            columns,
+          ),
+        );
+
+      expect(renderComposer()).toBe(2);
+      expect(renderComposer({ value: "first line\nsecond line" })).toBe(3);
+      expect(renderComposer({ loading: true })).toBe(3);
+      expect(renderComposer({ status: "success", statusMessage: "sent" })).toBe(3);
+      expect(renderComposer({ attachments: Text({ text: "file.txt" }) })).toBe(3);
+    },
+  );
+
+  it("keeps a root ID while automatically attaching a controller", async () => {
+    const controller = new TextInputController({ value: "draft" });
+    const renderer = createComponentTestRenderer(
+      Composer({ id: "composer", columns: 40, controller }),
+      { viewport: { columns: 40, rows: ROWS } },
+    );
+    try {
+      const editor = renderer.screen.getByRole("textbox");
+      await expect(renderer.user.clickTarget(editor)).resolves.toMatchObject({ ok: true });
+      await expect(renderer.user.type("!")).resolves.toMatchObject({ ok: true });
+      expect(controller.snapshot.value).toBe("draft!");
+    } finally {
+      expect(renderer.dispose().ok).toBe(true);
+    }
+  });
+
+  it("restores editor focus after pointer submit and cancel", async () => {
+    const submitController = new TextInputController({ value: "draft" });
+    const submitRenderer = createComponentTestRenderer(
+      Composer({ id: "submit-composer", columns: 40, controller: submitController }),
+      {
+        viewport: { columns: 40, rows: ROWS },
+        actions: { "composer.submit": () => undefined },
+      },
+    );
+    try {
+      const editor = submitRenderer.screen.getByRole("textbox");
+      await expect(submitRenderer.user.clickTarget(editor)).resolves.toMatchObject({ ok: true });
+      const editorId = submitRenderer.output.semantic.focusedNodeId;
+      await expect(
+        submitRenderer.user.clickTarget(
+          submitRenderer.screen.getByRole("button", { name: "send" }),
+        ),
+      ).resolves.toMatchObject({ ok: true });
+      expect(submitRenderer.output.semantic.focusedNodeId).toBe(editorId);
+      expect(submitController.snapshot.focused).toBe(true);
+    } finally {
+      expect(submitRenderer.dispose().ok).toBe(true);
+    }
+
+    const cancelController = new TextInputController({ value: "draft" });
+    const cancelRenderer = createComponentTestRenderer(
+      Composer({ id: "cancel-composer", columns: 40, controller: cancelController, loading: true }),
+      {
+        viewport: { columns: 40, rows: ROWS },
+        actions: { "composer.cancel": () => undefined },
+      },
+    );
+    try {
+      const editor = cancelRenderer.screen.getByRole("textbox");
+      await expect(cancelRenderer.user.clickTarget(editor)).resolves.toMatchObject({ ok: true });
+      const editorId = cancelRenderer.output.semantic.focusedNodeId;
+      await expect(
+        cancelRenderer.user.clickTarget(
+          cancelRenderer.screen.getByRole("button", { name: "stop" }),
+        ),
+      ).resolves.toMatchObject({ ok: true });
+      expect(cancelRenderer.output.semantic.focusedNodeId).toBe(editorId);
+      expect(cancelController.snapshot.focused).toBe(true);
+    } finally {
+      expect(cancelRenderer.dispose().ok).toBe(true);
+    }
+  });
 
   it.each(VIEWPORTS)("keeps the composer bounded at %i columns", (columns) => {
     const rendered = renderAt(

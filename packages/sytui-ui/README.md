@@ -73,6 +73,28 @@ remain caller-owned. Register the emitted toggle, action, scroll, and close
 commands in the same action boundary used by the rest of the application;
 Escape and outside secondary-click dismissal are included by default.
 
+`Composer` is the compact, unified prompt surface. It keeps the editor and
+one-row action rail together at narrow and wide widths, derives a one- or
+two-row editor from the current draft unless `height` is supplied, and only
+shows the stop action during loading. Put caller-owned chips, file previews,
+or other bounded content in the named `attachments` slot:
+
+```ts
+import { Composer, Text } from "@sytui/ui";
+
+const composer = Composer({
+  controller,
+  columns: 40,
+  attachments: Text({ text: "report.pdf" }),
+  loading: false,
+});
+```
+
+Submission and cancellation expose the same command through keyboard and
+primary-pointer routes. A pointer action leaves the attached editor focused so
+the next draft can continue without an extra focus step; loading keeps the
+editor and stop action available while disabling submission.
+
 `Markdown` accepts a bounded source or append-only stream and projects headings,
 paragraphs, links, fenced code, lists, quotes, and tables onto the same native
 surfaces. Links are admitted only after URI and display validation; unsupported

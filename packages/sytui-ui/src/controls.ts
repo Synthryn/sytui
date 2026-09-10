@@ -82,7 +82,7 @@ export const Button: CatalogueComponent<ButtonProps> = (props: ButtonProps): UIE
           width: rootStyle?.layout?.width ?? fraction(1),
           overflow: rootStyle?.layout?.overflow ?? "clip",
         }),
-        { disabled: unavailable, focusable: true },
+        { disabled: unavailable, focusable: rootStyle?.interaction?.focusable ?? true },
       ),
       semantics: withRole(withDisabled(rest.semantics, unavailable), role, safeLabel),
       bindings:

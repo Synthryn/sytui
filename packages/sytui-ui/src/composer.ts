@@ -1,6 +1,7 @@
 import type { CatalogueComponent } from "./component-types.ts";
 import {
   createElement,
+  retainInputControllerMetadata,
   View as NativeView,
   type UIActionBinding,
   type UIChild,
@@ -25,12 +26,11 @@ import {
 import { actionBindings, boundedComponentId, cleanProps } from "./component-utils.ts";
 import { Button, Text } from "./controls.ts";
 import { Editor } from "./overlays.ts";
-import { boundedColumns, responsiveMode } from "./catalogue/shell-policy.ts";
-import { FailureState, LoadingState } from "./states.ts";
+import { boundedColumns } from "./catalogue/shell-policy.ts";
 import { withResponsiveColumns } from "./responsive.ts";
 
 export const DEFAULT_COMPOSER_COLUMNS = 80;
-export const DEFAULT_COMPOSER_HEIGHT = 4;
+export const DEFAULT_COMPOSER_HEIGHT = 1;
 export const MAX_COMPOSER_LABEL_LENGTH = 4_096;
 export const MAX_COMPOSER_MESSAGE_LENGTH = 16_384;
 export const MAX_COMPOSER_TOOL_DETAIL_LENGTH = 4_096;
@@ -75,6 +75,8 @@ export interface ComposerProps extends UICommonProps {
   /** Alias for tools for callers that model tool rows as state records. */
   readonly toolStates?: readonly ComposerToolState[];
   readonly toolLabel?: string;
+  /** Optional one-row content slot adjacent to the editor and action rail. */
+  readonly attachments?: UIChild;
 }
 
 /**
@@ -100,21 +102,24 @@ export const Composer: CatalogueComponent<ComposerProps> = (props: ComposerProps
     error: sourceError,
     columns,
     unicodeProfile,
-    height = DEFAULT_COMPOSER_HEIGHT,
+    height: sourceHeight,
     submitLabel = "send",
-    cancelLabel = "cancel",
+    cancelLabel: sourceCancelLabel,
     submitCommandId = "composer.submit",
     cancelCommandId = "composer.cancel",
     showCancel = true,
     tools: sourceTools,
     toolStates,
     toolLabel = "tools",
+    attachments,
     bindings,
     ...rest
   } = props;
   const label = boundedText(sourceLabel, MAX_COMPOSER_LABEL_LENGTH, "composer");
   const safeColumns = boundedColumns(columns ?? DEFAULT_COMPOSER_COLUMNS);
-  const safeHeight = boundedHeight(height);
+  const safeHeight = boundedHeight(
+    sourceHeight ?? compactHeight(value, controller?.snapshot.value),
+  );
   const safeStatus =
     sourceError === undefined || sourceError.trim().length === 0 ? status : "error";
   const statusMessage = boundedOptional(
@@ -123,8 +128,8 @@ export const Composer: CatalogueComponent<ComposerProps> = (props: ComposerProps
   );
   const error = boundedOptional(sourceError, MAX_COMPOSER_MESSAGE_LENGTH);
   const isLoading = loading || safeStatus === "loading";
+  const effectiveStatus = isLoading ? "loading" : safeStatus;
   const editorDisabled = disabled;
-  const composerDisabled = disabled || isLoading;
   const submitDisabled = disabled || isLoading;
   const safeTools = boundedTools(sourceTools ?? toolStates);
   const editor = composerEditor({
@@ -132,7 +137,7 @@ export const Composer: CatalogueComponent<ComposerProps> = (props: ComposerProps
     cancelCommandId,
     controller,
     disabled: editorDisabled,
-    id: suffixedId(props.id, "editor"),
+    id: controller === undefined ? suffixedId(props.id, "editor") : undefined,
     label: `${label} input`,
     placeholder: boundedText(placeholder, MAX_COMPOSER_MESSAGE_LENGTH, "write a message"),
     restStyle: rest.style,
@@ -144,21 +149,23 @@ export const Composer: CatalogueComponent<ComposerProps> = (props: ComposerProps
   });
   const controls = controlsSurface({
     cancelCommandId,
-    cancelLabel,
+    cancelLabel: sourceCancelLabel,
     disabled,
     isLoading,
     label,
-    safeColumns,
-    showCancel,
+    showCancel: showCancel && isLoading,
     submitCommandId,
     submitLabel,
   });
-  const statusSurface = renderStatus(safeStatus, statusMessage, error, label);
+  const statusSurface = renderStatus(effectiveStatus, statusMessage, error, label);
+  const attachmentSurface = renderAttachments(attachments, label);
   const toolSurface =
     safeTools.length === 0
       ? undefined
       : renderTools(safeTools, toolLabel, safeColumns, unicodeProfile);
-  const content: UIChild[] = [editor, controls];
+  const content: UIChild[] = [];
+  if (attachmentSurface !== undefined) content.push(attachmentSurface);
+  content.push(editor, controls);
   if (statusSurface !== undefined) content.push(statusSurface);
   if (toolSurface !== undefined) content.push(toolSurface);
   if (children !== undefined) content.push(...flattenChildren(children));
@@ -173,9 +180,9 @@ export const Composer: CatalogueComponent<ComposerProps> = (props: ComposerProps
       semantics: composerSemantics(
         rest.semantics,
         label,
-        composerDisabled,
+        disabled,
         isLoading,
-        safeStatus,
+        effectiveStatus,
         safeTools.length,
       ),
       bindings,
@@ -206,7 +213,7 @@ function composerEditor(options: ComposerEditorOptions): UIElement {
     options.submitDisabled,
     options.cancelDisabled,
   );
-  const editor = Editor({
+  const sourceEditor = Editor({
     id: options.id,
     label: options.label,
     value: options.value,
@@ -219,47 +226,53 @@ function composerEditor(options: ComposerEditorOptions): UIElement {
     bindings,
     style: editorStyle(options.restStyle),
   });
-  if (!options.disabled) return editor;
-
-  return createElement(
-    "input",
-    {
-      ...editor.props,
-      style: mergeInteraction(
-        mergeLayout(options.restStyle, {
-          width: fraction(1),
-          overflow: "clip",
-        }),
-        { disabled: true, focusable: true },
-      ),
-      semantics: withRole(
-        withValue(
-          withDisabled(options.semantics, true),
-          options.controller?.snapshot.value ?? options.value,
-        ),
-        "textbox",
-        options.label,
-      ),
-      bindings,
-    },
-    editor.children,
-    editor.key,
-  );
+  const editor = options.disabled
+    ? createElement(
+        "input",
+        {
+          ...sourceEditor.props,
+          style: mergeInteraction(
+            mergeLayout(options.restStyle, {
+              width: fraction(1),
+              overflow: "clip",
+            }),
+            { disabled: true, focusable: true },
+          ),
+          semantics: withRole(
+            withValue(
+              withDisabled(options.semantics, true),
+              options.controller?.snapshot.value ?? options.value,
+            ),
+            "textbox",
+            options.label,
+          ),
+          bindings,
+        },
+        sourceEditor.children,
+        sourceEditor.key,
+      )
+    : sourceEditor;
+  return options.controller === undefined
+    ? editor
+    : retainInputControllerMetadata(editor, options.controller, true);
 }
 
 function controlsSurface(options: {
   readonly cancelCommandId: string;
-  readonly cancelLabel: string;
+  readonly cancelLabel: string | undefined;
   readonly disabled: boolean;
   readonly isLoading: boolean;
   readonly label: string;
-  readonly safeColumns: number;
   readonly showCancel: boolean;
   readonly submitCommandId: string;
   readonly submitLabel: string;
 }): UIElement {
   const submitLabel = boundedText(options.submitLabel, MAX_COMPOSER_LABEL_LENGTH, "send");
-  const cancelLabel = boundedText(options.cancelLabel, MAX_COMPOSER_LABEL_LENGTH, "cancel");
+  const cancelLabel = boundedText(
+    options.cancelLabel,
+    MAX_COMPOSER_LABEL_LENGTH,
+    options.isLoading ? "stop" : "cancel",
+  );
   const submitDisabled = options.disabled || options.isLoading;
   const submit = Button({
     label: submitLabel,
@@ -271,11 +284,11 @@ function controlsSurface(options: {
       submitDisabled,
       ["Enter", " "],
     ),
-    style: controlStyle(),
+    style: controlStyle(fraction(2)),
     children: Text({ text: submitLabel }),
   });
   const controls: UIElement[] = [submit];
-  if (options.showCancel) {
+  if (options.showCancel && options.isLoading) {
     const cancel = Button({
       label: cancelLabel,
       commandId: options.cancelCommandId,
@@ -286,7 +299,7 @@ function controlsSurface(options: {
         options.disabled,
         ["Escape"],
       ),
-      style: controlStyle(),
+      style: controlStyle(fraction(1)),
       children: Text({ text: cancelLabel }),
     });
     controls.push(cancel);
@@ -296,9 +309,11 @@ function controlsSurface(options: {
     label: `${options.label} actions`,
     style: {
       layout: {
-        direction: responsiveMode(options.safeColumns) === "wide" ? "row" : "column",
+        direction: "row",
         width: fraction(1),
+        height: cells(1),
         gap: 1,
+        padding: 0,
         overflow: "clip",
       },
     },
@@ -316,30 +331,51 @@ function renderStatus(
   error: string | undefined,
   label: string,
 ): UIElement | undefined {
-  if (error !== undefined || status === "error") {
-    return FailureState({
-      label: `${label} error`,
-      message: error ?? statusMessage ?? "unable to submit",
-      description: "review the message and try again",
-    });
+  const effectiveError =
+    error ?? (status === "error" ? (statusMessage ?? "unable to submit") : undefined);
+  if (effectiveError === undefined && status !== "loading" && statusMessage === undefined) {
+    return undefined;
   }
-  if (status === "loading") {
-    return LoadingState({
-      label: `${label} status`,
-      message: statusMessage ?? "working...",
-    });
-  }
-  if (statusMessage === undefined) return undefined;
-  const tone = status === "success" ? "success" : "muted";
+  const message =
+    effectiveError ?? (status === "loading" ? (statusMessage ?? "working...") : statusMessage);
+  if (message === undefined) return undefined;
+  const tone =
+    effectiveError === undefined ? (status === "success" ? "success" : "muted") : "danger";
   return NativeView({
-    children: Text({ text: statusMessage, tone }),
-    label: `${label} status`,
+    children: Text({ text: message, tone }),
+    label: effectiveError === undefined ? `${label} status` : `${label} error`,
     style: statusStyle(),
     semantics: {
       role: "status",
-      name: `${label} status`,
-      value: statusMessage,
-      live: "polite",
+      name: effectiveError === undefined ? `${label} status` : `${label} error`,
+      value: message,
+      ...(effectiveError === undefined ? {} : { description: "review the message and try again" }),
+      live: effectiveError === undefined ? "polite" : "assertive",
+    },
+  });
+}
+
+function renderAttachments(attachments: UIChild | undefined, label: string): UIElement | undefined {
+  if (attachments === undefined) return undefined;
+  const children = flattenChildren(attachments);
+  if (children.length === 0) return undefined;
+  return NativeView({
+    children,
+    label: `${label} attachments`,
+    style: {
+      layout: {
+        direction: "row",
+        width: fraction(1),
+        height: cells(1),
+        gap: 1,
+        padding: 0,
+        overflow: "clip",
+      },
+    },
+    semantics: {
+      role: "region",
+      name: `${label} attachments`,
+      value: "attachments",
     },
   });
 }
@@ -426,7 +462,7 @@ function composerStyle(style: UIStyle | undefined): UIStyle {
   return mergeLayout(style, {
     direction: "column",
     width: fraction(1),
-    gap: style?.layout?.gap ?? 1,
+    gap: style?.layout?.gap ?? 0,
     overflow: style?.layout?.overflow ?? "clip",
   });
 }
@@ -435,21 +471,35 @@ function editorStyle(style: UIStyle | undefined): UIStyle {
   return {
     layout: {
       width: fraction(1),
+      padding: 0,
       overflow: "clip",
     },
     ...(style?.paint === undefined ? {} : { paint: style.paint }),
   };
 }
 
-function controlStyle(): UIStyle {
+function controlStyle(width: ReturnType<typeof fraction>): UIStyle {
   return {
-    layout: { width: fraction(1), overflow: "clip" },
+    layout: {
+      direction: "row",
+      width,
+      height: cells(1),
+      padding: 0,
+      overflow: "clip",
+    },
+    interaction: { focusable: false },
   };
 }
 
 function statusStyle(): UIStyle {
   return {
-    layout: { direction: "row", width: fraction(1), height: cells(1), overflow: "clip" },
+    layout: {
+      direction: "row",
+      width: fraction(1),
+      height: cells(1),
+      padding: 0,
+      overflow: "clip",
+    },
   };
 }
 
@@ -488,6 +538,12 @@ function boundedTools(tools: readonly ComposerTool[] | undefined): readonly Comp
 function boundedHeight(value: number): number {
   if (!Number.isSafeInteger(value)) return DEFAULT_COMPOSER_HEIGHT;
   return Math.max(1, Math.min(128, value));
+}
+
+function compactHeight(value: string | undefined, controllerValue: string | undefined): number {
+  const source = controllerValue ?? value;
+  if (source === undefined || source.length === 0) return DEFAULT_COMPOSER_HEIGHT;
+  return Math.max(1, Math.min(2, source.split(/\r?\n/gu).length));
 }
 
 function boundedOptional(value: string | undefined, maximum: number): string | undefined {
