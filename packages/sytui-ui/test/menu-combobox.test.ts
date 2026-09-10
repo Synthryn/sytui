@@ -430,7 +430,7 @@ describe("navigation catalogue", () => {
 
     expect(menu.props).toMatchObject({
       className:
-        "col p-1 bg-surface fg-text border-border focus:border-focus focus:inverse hover:border-focus hover:inverse disabled:dim disabled:fg-muted fg-accent",
+        "col p-1 bg-surface fg-text border-border focus:border-focus focus:inverse hover:border-focus hover:inverse active:bg-selection active:border-focus active:inverse disabled:dim disabled:fg-muted fg-accent",
       semantics: {
         role: "menu",
         name: "Actions",

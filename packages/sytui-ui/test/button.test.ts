@@ -134,6 +134,29 @@ describe("@sytui/ui Button", () => {
     expect(focusedStyle?.attributes).toContain("underline");
   });
 
+  it("projects a visible active press cue with selection and focus tokens", () => {
+    const button = Button({ id: "run", label: "Run", children: Text({ text: "Run" }) });
+    const baseline = renderButton(button, 20, 3);
+    const buttonNode = nodeForCommand(baseline.scene, "button.activate");
+    const activeState = createStyleStateSnapshot({
+      interaction: baseline.interaction,
+      activeNodeIds: [BigInt(buttonNode.id)],
+    });
+    const activeRender = requireRender(
+      renderNative(button, {
+        baseRevision: null,
+        revision: 2n,
+        sessionGeneration: 1n,
+        viewport: { columns: 20, rows: 3 },
+        styleState: activeState,
+      }),
+    );
+
+    expect(activeRender.cellFrame.styles).toContainEqual(
+      expect.objectContaining({ background: "blue", attributes: ["inverse"] }),
+    );
+  });
+
   it.each([1, 8, 20])("stays bounded in a %i-column forced-cell viewport", (columns) => {
     const button = Button({
       label: "A very long button label",

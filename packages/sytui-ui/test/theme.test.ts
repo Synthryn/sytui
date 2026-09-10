@@ -152,7 +152,7 @@ describe("@sytui/ui semantic theme glyphs", () => {
       );
       const base = requireInspection(inspectUIThemeRecipe(theme, "ui-button"));
       expect(base.contrast.ratio).toBeGreaterThanOrEqual(4.5);
-      for (const state of [{ focus: true }, { selected: true }]) {
+      for (const state of [{ focus: true }, { selected: true }, { active: true }]) {
         const stateInspection = requireInspection(
           inspectUIThemeRecipe(theme, "ui-button", { state }),
         );
@@ -303,6 +303,24 @@ describe("@sytui/ui semantic theme glyphs", () => {
       emphasis: ["inverse"],
     });
     expect(UI_THEME_CLASS_NAMES["ui-checkbox"]).toContain("hover:inverse");
+  });
+
+  it("keeps active presses distinct from hover, focus, and selection in color mode", () => {
+    const theme = withUIThemeGlyphs(DEFAULT_THEME);
+    const compile = (state: Partial<StyleState>) =>
+      requireCompilation(compileStyle({ theme, recipe: "ui-button", state })).ir.paint;
+    const hover = compile({ hover: true });
+    const focus = compile({ focus: true });
+    const selected = compile({ selected: true });
+    const active = compile({ active: true });
+
+    expect(active).toMatchObject({
+      background: selected.background,
+      border: hover.border,
+      emphasis: ["inverse"],
+    });
+    expect(active.background).not.toBe(focus.background);
+    expect(active.border).not.toBe(selected.border);
   });
 
   it("keeps caller aliases when composing catalogue utilities", () => {
