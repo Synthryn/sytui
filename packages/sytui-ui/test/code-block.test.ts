@@ -1,3 +1,4 @@
+import { captureFrameText } from "@sytui/testing";
 import { renderNative, type NativeRendered } from "./helpers.ts";
 import { type UIElement } from "@sytui/jsx";
 import { describe, expect, it } from "vitest";
@@ -109,6 +110,8 @@ describe("SyTUI CodeBlock surface", () => {
     expect(calls).toEqual([{ line: "let value", lineIndex: 0, language: "ts" }]);
     expect(textOf(surface)).toContain("let value");
     expect(surface.children[0]?.children[0]?.props.className).toBe("fg-accent bold");
+    expect(surface.children[0]?.props.style).toMatchObject({ layout: { direction: "row" } });
+    expect(captureFrameText(renderAt(surface, 20).cellFrame)).toContain("let value");
   });
 
   it("rejects providers that emit multiline, partial, or unbounded tokens", () => {

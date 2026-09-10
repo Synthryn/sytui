@@ -334,9 +334,8 @@ function materializeCodeLines(
   let remainingTokens = MAX_CODE_BLOCK_TOKENS;
   for (let lineIndex = 0; lineIndex < lines.length; lineIndex += 1) {
     const line = lines[lineIndex];
-    if (line === undefined || remainingTokens === 0) {
+    if (line === undefined || remainingTokens === 0)
       return { children: Object.freeze(lineChildren), truncated: true };
-    }
     try {
       const tokens = highlightCodeLine(line, language, highlighter, lineIndex, remainingTokens);
       remainingTokens -= tokens.length;
@@ -889,6 +888,7 @@ function mergeCodeBindings(
 function codeLineStyle(wrap: boolean) {
   return {
     layout: {
+      direction: "row" as const,
       width: fraction(1),
       height: cells(1),
       overflow: wrap ? ("clip" as const) : ("scroll" as const),
