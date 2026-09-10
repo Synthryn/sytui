@@ -600,6 +600,58 @@ describe("native public facade bridge", () => {
     await bridge.dispose();
   });
 
+  it("reuses a stable admitted overlay plan for an incremental background update", async () => {
+    const renderRoot = createSytuiRenderRoot({ defaultViewport: { columns: 20, rows: 4 } });
+    const tracked = trackNativeRoot(renderRoot);
+    const context = {
+      ...renderContext,
+      interaction: {
+        ...renderContext.interaction,
+        viewport: { columns: 20, rows: 4 },
+      },
+    };
+    const session = new FakeNativeSession();
+    const writes: Uint8Array[] = [];
+    const bridge = createNativeFacadeBridge({
+      source: sourceFixture({ current: null }),
+      viewport: { columns: 20, rows: 4 },
+      rootProvider: tracked.rootProvider,
+      rootCommitSource: tracked,
+      sessionFactory: () => session,
+      onOutput: (bytes) => {
+        writes.push(new Uint8Array(bytes));
+        return nativeOutputReceipt(bytes, writes.length);
+      },
+    });
+    const render = (background: string): void => {
+      const output = tracked.renderRoot(
+        View({
+          children: [
+            Text({ text: background }),
+            Overlay({ layer: "modal", children: Text({ text: "overlay" }) }),
+          ],
+        }),
+        context,
+      );
+      output.onPrepare?.();
+      output.onCommit?.();
+    };
+
+    render("background");
+    await bridge.start();
+    render("background updated");
+    await bridge.whenIdle();
+
+    expect(session.contexts).toHaveLength(3);
+    expect(session.contexts[0]?.fullFrame).not.toBe(true);
+    expect(session.contexts[1]?.fullFrame).toBe(true);
+    expect(session.contexts[2]?.fullFrame).not.toBe(true);
+    expect(session.contexts[2]?.overlays).toEqual(session.contexts[1]?.overlays);
+    expect(session.commits[2]).not.toEqual(session.commits[1]);
+    expect(writes).toHaveLength(2);
+    await bridge.dispose();
+  });
+
   it("repaints from an empty baseline when a scene removes retained nodes", async () => {
     const renderRoot = createSytuiRenderRoot({ defaultViewport: { columns: 20, rows: 8 } });
     const tracked = trackNativeRoot(renderRoot);

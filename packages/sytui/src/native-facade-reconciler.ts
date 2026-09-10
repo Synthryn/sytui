@@ -12,6 +12,7 @@ import {
   buildNativeOverlayPlan,
   hideNativeOverlayRoots,
   type IncrementalComponentReconciler,
+  type NativeOverlayPlan,
   type NativeOverlayRequest,
 } from "@sytui/jsx";
 import type { StyleEnvironment, StyleTheme } from "@sytui/core";
@@ -59,11 +60,24 @@ export interface NativeFacadeReconciler extends NativeOrchestratorReconciler {
   readonly queueNativeOverlayFollowup: (pending: NativeFacadePendingCommit) => void;
 }
 
+interface NativeOverlayReuse {
+  readonly key: string;
+  readonly plan: NativeOverlayPlan;
+  readonly rootEpoch: string;
+}
+
+interface NativeOverlaySelection {
+  readonly fullFrame: boolean;
+  readonly plan: NativeOverlayPlan | null;
+  readonly root: UIElement;
+}
+
 export function createNativeFacadeReconciler<State>(
   options: NativeFacadeReconcilerOptions<State>,
 ): NativeFacadeReconciler {
   const overlayFollowups: NativeFacadePendingCommit[] = [];
   let fullFramePending = false;
+  let reusableOverlay: NativeOverlayReuse | null = null;
   return Object.freeze({
     reconcile: () =>
       reconcileNativeFacade(
@@ -76,11 +90,17 @@ export function createNativeFacadeReconciler<State>(
         },
         () => {
           fullFramePending = true;
+          reusableOverlay = null;
+        },
+        () => reusableOverlay,
+        (next) => {
+          reusableOverlay = next;
         },
       ),
     dispose: () => {
       overlayFollowups.length = 0;
       fullFramePending = false;
+      reusableOverlay = null;
       options.componentReconciler.dispose();
     },
     discardNativeOverlayFollowups: (rootEpoch: string | bigint) => {
@@ -88,9 +108,11 @@ export function createNativeFacadeReconciler<State>(
       for (let index = overlayFollowups.length - 1; index >= 0; index -= 1) {
         if (overlayFollowups[index]?.context.rootEpoch === value) overlayFollowups.splice(index, 1);
       }
+      if (reusableOverlay?.rootEpoch === value) reusableOverlay = null;
     },
     forceNativeFullFrame: () => {
       overlayFollowups.length = 0;
+      reusableOverlay = null;
       for (let index = options.pendingCommitQueue.length - 1; index >= 0; index -= 1) {
         if (options.pendingCommitQueue[index]?.nativeOverlayFollowup !== undefined)
           options.pendingCommitQueue.splice(index, 1);
@@ -107,6 +129,7 @@ export function createNativeFacadeReconciler<State>(
       if (authority !== undefined && !isNativeFacadeCommitCurrent(pending, authority)) {
         overlayFollowups.length = 0;
         fullFramePending = true;
+        reusableOverlay = null;
         options.setNativeRootEpoch(-1n);
         options.requestReconcile?.("native-overlay-superseded");
         return;
@@ -123,6 +146,8 @@ function reconcileNativeFacade<State>(
   overlayFollowups: NativeFacadePendingCommit[],
   consumeFullFrame: () => boolean,
   markFullFrame: () => void,
+  getReusableOverlay: () => NativeOverlayReuse | null,
+  setReusableOverlay: (reuse: NativeOverlayReuse | null) => void,
 ): ReturnType<NativeOrchestratorReconciler["reconcile"]> {
   const followup = takeNativeOverlayFollowup(options, overlayFollowups, markFullFrame);
   if (followup !== undefined) return followup;
@@ -138,10 +163,20 @@ function reconcileNativeFacade<State>(
       viewport: Object.freeze({ ...viewport }),
     });
   const nativeRoot = preparedRoot?.nativeRoot ?? root;
-  const result = options.componentReconciler.reconcile(
-    projectNativeRoot(nativeRoot, options.theme, options.styleEnvironment, viewport),
-    new Map(),
+  const selection = selectNativeOverlayReconciliation(
+    options,
+    nativeRoot,
+    preparedRoot,
+    viewport,
+    consumeFullFrame,
+    getReusableOverlay,
+    setReusableOverlay,
   );
+  const result = options.componentReconciler.reconcile(selection.root, new Map());
+  const nativeOverlayRequest = nativeOverlayRequestFor(preparedRoot, result.root, viewport);
+  const reusedPlan =
+    selection.plan === null || nativeOverlayRequest === null ? null : selection.plan;
+  if (reusedPlan === null && selection.plan !== null) setReusableOverlay(null);
   const artifacts = preparedRoot?.artifacts ?? options.interaction?.artifacts;
   const targetBindings =
     artifacts === undefined || artifacts === null
@@ -163,33 +198,134 @@ function reconcileNativeFacade<State>(
   // terminal clears the old cells before painting the shorter scene.
   const contextWithBaseline = nativeContextWithBaseline(
     context,
-    consumeFullFrame() || hasRemovedNativeNodes(result.batch),
+    selection.fullFrame || hasRemovedNativeNodes(result.batch),
   );
-  const nativeOverlayRequest = nativeOverlayRequestFor(preparedRoot, result.root, viewport);
+  const contextWithOverlay =
+    reusedPlan === null
+      ? contextWithBaseline
+      : nativeContextWithOverlay(contextWithBaseline, reusedPlan);
+  const nativeOverlayFollowup = createNativeOverlayFollowupIfNeeded({
+    artifacts,
+    componentReconciler: options.componentReconciler,
+    context: contextWithBaseline,
+    nativeOverlayPlan: reusedPlan,
+    nativeOverlayRequest,
+    setReusableOverlay,
+    styleEnvironment: options.styleEnvironment,
+    targetIdentities: preparedRoot?.targetIdentities,
+    theme: options.theme,
+    viewport,
+  });
   options.pendingCommitQueue.push(
-    Object.freeze({
-      bytes: new Uint8Array(result.encoded),
-      context: contextWithBaseline,
-      ...(artifacts === undefined || artifacts === null ? {} : { artifacts }),
-      ...(nativeOverlayRequest === null
-        ? {}
-        : {
-            nativeOverlayFollowup: createNativeOverlayFollowup({
-              artifacts,
-              componentReconciler: options.componentReconciler,
-              context: contextWithBaseline,
-              nativeOverlayRequest,
-              styleEnvironment: options.styleEnvironment,
-              theme: options.theme,
-              targetIdentities: preparedRoot?.targetIdentities,
-              viewport,
-            }),
-          }),
-    }),
+    nativeFacadePendingCommit(
+      result.encoded,
+      contextWithOverlay,
+      artifacts,
+      nativeOverlayFollowup,
+      reusedPlan,
+    ),
   );
   options.setNativeRootEpoch(preparedRoot?.epoch ?? options.rootEpoch());
   options.setNativeViewportEpoch(options.committedViewportEpoch());
-  return Object.freeze({ bytes: result.encoded, context: contextWithBaseline });
+  return Object.freeze({ bytes: result.encoded, context: contextWithOverlay });
+}
+
+function nativeFacadePendingCommit(
+  bytes: Uint8Array,
+  context: NativeFacadePendingCommit["context"],
+  artifacts: InputInteractionArtifactSnapshot | null | undefined,
+  nativeOverlayFollowup:
+    | ((applied: NativeAppliedCommit) => NativeFacadePendingCommit | null)
+    | undefined,
+  nativeOverlayPlan: NativeOverlayPlan | null,
+): NativeFacadePendingCommit {
+  return Object.freeze({
+    bytes: new Uint8Array(bytes),
+    context,
+    ...(artifacts === undefined || artifacts === null ? {} : { artifacts }),
+    ...(nativeOverlayFollowup === undefined ? {} : { nativeOverlayFollowup }),
+    ...(nativeOverlayPlan === null ? {} : { nativeOverlayPlan }),
+  });
+}
+
+function createNativeOverlayFollowupIfNeeded(options: {
+  readonly artifacts: InputInteractionArtifactSnapshot | null | undefined;
+  readonly componentReconciler: IncrementalComponentReconciler;
+  readonly context: NativeFacadePendingCommit["context"];
+  readonly nativeOverlayPlan: NativeOverlayPlan | null;
+  readonly nativeOverlayRequest: NativeOverlayRequest | null;
+  readonly setReusableOverlay: (reuse: NativeOverlayReuse | null) => void;
+  readonly styleEnvironment: StyleEnvironment;
+  readonly targetIdentities: ReadonlyMap<string, string> | undefined;
+  readonly theme: StyleTheme;
+  readonly viewport: { readonly columns: number; readonly rows: number };
+}): ((applied: NativeAppliedCommit) => NativeFacadePendingCommit | null) | undefined {
+  if (options.nativeOverlayPlan !== null || options.nativeOverlayRequest === null) {
+    return undefined;
+  }
+  const nativeOverlayRequest = options.nativeOverlayRequest;
+  return createNativeOverlayFollowup({
+    artifacts: options.artifacts,
+    componentReconciler: options.componentReconciler,
+    context: options.context,
+    nativeOverlayRequest,
+    onPlan: (plan) => {
+      const key = nativeOverlayReuseKey(nativeOverlayRequest);
+      if (key !== null) {
+        options.setReusableOverlay({
+          key,
+          plan,
+          rootEpoch: options.context.rootEpoch,
+        });
+      }
+    },
+    styleEnvironment: options.styleEnvironment,
+    targetIdentities: options.targetIdentities,
+    theme: options.theme,
+    viewport: options.viewport,
+  });
+}
+
+function selectNativeOverlayReconciliation<State>(
+  options: NativeFacadeReconcilerOptions<State>,
+  nativeRoot: UIElement,
+  preparedRoot: NativeRootCommit | null,
+  viewport: { readonly columns: number; readonly rows: number },
+  consumeFullFrame: () => boolean,
+  getReusableOverlay: () => NativeOverlayReuse | null,
+  setReusableOverlay: (reuse: NativeOverlayReuse | null) => void,
+): NativeOverlaySelection {
+  const projectedRoot = projectNativeRoot(
+    nativeRoot,
+    options.theme,
+    options.styleEnvironment,
+    viewport,
+  );
+  const candidateOverlayRequest = nativeOverlayRequestFor(preparedRoot, projectedRoot, viewport);
+  const reusable = getReusableOverlay();
+  const reuseKey =
+    candidateOverlayRequest === null ? null : nativeOverlayReuseKey(candidateOverlayRequest);
+  const fullFrame = consumeFullFrame();
+  const plan =
+    fullFrame || reusable === null || reuseKey === null || reusable.key !== reuseKey
+      ? null
+      : canReuseNativeOverlayPlan(reusable.plan, preparedRoot, options.componentReconciler)
+        ? reusable.plan
+        : null;
+  if (plan === null) setReusableOverlay(null);
+  return Object.freeze({
+    fullFrame,
+    plan,
+    root:
+      plan === null
+        ? projectedRoot
+        : projectNativeRoot(
+            hideNativeOverlayRoots(projectedRoot),
+            options.theme,
+            options.styleEnvironment,
+            viewport,
+          ),
+  });
 }
 
 function hasRemovedNativeNodes(batch: {
@@ -235,6 +371,106 @@ function nativeContextWithBaseline(
   });
 }
 
+function nativeContextWithOverlay(
+  context: NativeFacadePendingCommit["context"],
+  plan: NativeOverlayPlan,
+): NativeFacadePendingCommit["context"] {
+  return Object.freeze({ ...context, overlays: plan.overlays });
+}
+
+function canReuseNativeOverlayPlan(
+  plan: NativeOverlayPlan,
+  preparedRoot: NativeRootCommit | null,
+  componentReconciler: IncrementalComponentReconciler,
+): boolean {
+  const targetIdentities = preparedRoot?.targetIdentities;
+  if (targetIdentities === undefined) return false;
+  for (const binding of plan.bindings.values()) {
+    const hostIdentity = targetIdentities.get(binding.semanticNode);
+    if (hostIdentity === undefined) return false;
+    const handle = componentReconciler.handleFor(hostIdentity);
+    if (
+      handle === null ||
+      handle.node.toString(10) !== binding.nativeNode ||
+      handle.generation.toString(10) !== binding.generation
+    ) {
+      return false;
+    }
+  }
+  return true;
+}
+
+function nativeOverlayReuseKey(request: NativeOverlayRequest): string | null {
+  const scene = request.scene;
+  const nativeRoot = request.nativeRoot;
+  if (scene === undefined || nativeRoot === undefined) return null;
+  const overlayNodeIds = new Set<string>();
+  const nodesById = new Map(scene.nodes.map((node) => [node.id, node] as const));
+  const collect = (id: string): void => {
+    if (overlayNodeIds.has(id)) return;
+    const node = nodesById.get(id);
+    if (node === undefined) return;
+    overlayNodeIds.add(id);
+    for (const child of node.children) collect(child);
+  };
+  for (const node of scene.nodes) {
+    if (node.kind === "Overlay") collect(node.id);
+  }
+  if (overlayNodeIds.size === 0) return null;
+  if (scene.nodes.some((node) => overlayNodeIds.has(node.id) && node.anchorId !== undefined)) {
+    return null;
+  }
+  if (
+    scene.nodes.some(
+      (node) =>
+        overlayNodeIds.has(node.id) &&
+        (node.style.layout.width.kind === "percent" ||
+          node.style.layout.width.kind === "fraction" ||
+          node.style.layout.height.kind === "percent" ||
+          node.style.layout.height.kind === "fraction"),
+    )
+  ) {
+    return null;
+  }
+  const overlayTrees: unknown[] = [];
+  let hasRelativePlacement = false;
+  const collectElements = (element: UIElement): void => {
+    if (element.kind === "overlay") {
+      if (element.props.placementColumn !== undefined || element.props.placementRow !== undefined) {
+        hasRelativePlacement = true;
+      }
+      overlayTrees.push(nativeOverlayElementKey(element));
+    } else {
+      for (const child of element.children) collectElements(child);
+    }
+  };
+  collectElements(nativeRoot);
+  if (overlayTrees.length === 0 || hasRelativePlacement) return null;
+  return stringifyNativeOverlayKey({
+    columns: request.viewport.columns,
+    rows: request.viewport.rows,
+    nodes: scene.nodes.filter((node) => overlayNodeIds.has(node.id)),
+    trees: overlayTrees,
+  });
+}
+
+function nativeOverlayElementKey(element: UIElement): unknown {
+  return {
+    kind: element.kind,
+    key: element.key,
+    props: element.props,
+    children: element.children.map(nativeOverlayElementKey),
+  };
+}
+
+function stringifyNativeOverlayKey(value: unknown): string {
+  return (
+    JSON.stringify(value, (_key, nested: unknown) =>
+      typeof nested === "bigint" ? `${nested.toString(10)}n` : nested,
+    ) ?? ""
+  );
+}
+
 function nativeOverlayRequestFor(
   preparedRoot: NativeRootCommit | null,
   nativeRoot: UIElement,
@@ -257,6 +493,7 @@ function createNativeOverlayFollowup(options: {
   readonly componentReconciler: IncrementalComponentReconciler;
   readonly context: NativeFacadePendingCommit["context"];
   readonly nativeOverlayRequest: NativeOverlayRequest;
+  readonly onPlan: (plan: NativeOverlayPlan) => void;
   readonly styleEnvironment: StyleEnvironment;
   readonly targetIdentities: ReadonlyMap<string, string> | undefined;
   readonly theme: StyleTheme;
@@ -286,6 +523,7 @@ function createNativeOverlayFollowup(options: {
       options.artifacts === undefined || options.artifacts === null
         ? undefined
         : nativeTargetBindings(result.handles, options.artifacts, options.targetIdentities);
+    options.onPlan(plan);
     return Object.freeze({
       bytes: new Uint8Array(result.encoded),
       context: Object.freeze({
