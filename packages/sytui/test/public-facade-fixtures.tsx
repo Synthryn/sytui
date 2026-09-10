@@ -28,9 +28,14 @@ import {
   type StdioOutputStream,
   type TerminalAppRenderContext,
 } from "@sytui/host-node";
-import type { AppSource, RenderContext, UIElement } from "@sytui/jsx";
+import {
+  createViewportElement,
+  type AppSource,
+  type RenderContext,
+  type UIElement,
+} from "@sytui/jsx";
 import { completeOwnedProcessHooks } from "./process-hook-fixtures.ts";
-import { Button, Input } from "@sytui/ui";
+import { Button, Input, Text } from "@sytui/ui";
 import type { HitRegion } from "@sytui/core";
 
 const resourceProfile = {
@@ -150,6 +155,18 @@ function pointerReceipt(
     terminalFocused: true,
     viewport: { columns: 20, rows: 4 },
   });
+}
+
+function pointerEventAt(region: HitRegion): Omit<InputMouseEvent, "action"> {
+  return {
+    button: "primary",
+    column: region.rect.column,
+    delta: 0,
+    modifiers: [],
+    routeGeneration: "1",
+    row: region.rect.row,
+    type: "mouse",
+  };
 }
 
 function required<Value>(value: Value | undefined): Value {
@@ -282,6 +299,26 @@ function createGlyphSource(text: string): AppSource<null> {
     subscribe: () => () => undefined,
     dispose: () => undefined,
   };
+}
+
+function responsiveSessionAction(): UIElement {
+  return createViewportElement(({ viewport }) =>
+    viewport.columns < 40 ? (
+      <Text
+        id={2n}
+        text="New"
+        style={{
+          interaction: { focusable: true },
+          layout: { height: { kind: "cells", value: 1 }, width: { kind: "cells", value: 8 } },
+        }}
+        bindings={[
+          { commandId: "session.new", pointerRoutes: [{ gesture: "activate", button: "primary" }] },
+        ]}
+      />
+    ) : (
+      <text text="wide" />
+    ),
+  );
 }
 
 function renderFailureSource(failed: boolean): UIElement {
@@ -451,11 +488,13 @@ export {
   DeferredOutput,
   EXPECTED_OWNED_SIGNAL_CLEANUP,
   pointerReceipt,
+  pointerEventAt,
   renderConditionalInput,
   renderContext,
   renderFailureSource,
   renderModalInput,
   renderTwoInputs,
+  responsiveSessionAction,
   required,
   requireAggregateFailure,
   requireArtifacts,
