@@ -5,6 +5,7 @@ import {
   Text,
   type SliceHandle,
   type UIElement,
+  type OverlayProps,
   View,
 } from "@sytui/jsx";
 import { SYTUI_CORE_CONTRACT_ID, SYTUI_CORE_REVISION, type SceneSnapshot } from "@sytui/spec";
@@ -58,7 +59,105 @@ describe("native overlay planning", () => {
       ),
     ).toThrow("native overlay count exceeds the bounded overlay limit");
   });
+
+  it("uses solved owner and overlay sizes for trailing placement, then clamps to the viewport", () => {
+    const plan = relativeOverlayPlan(
+      { placementRight: 2, placementBottom: 1 },
+      { columns: 30, rows: 10 },
+      { column: 10, row: 4, width: 20, height: 12 },
+      { column: 0, row: 0, width: 8, height: 4 },
+    );
+
+    expect(plan.overlays).toHaveLength(1);
+    expect(plan.overlays[0]).toMatchObject({
+      x: 20,
+      y: 6,
+      width: 8,
+      height: 4,
+      clipToOwner: false,
+    });
+  });
+
+  it("allows either axis to omit a leading or trailing placement", () => {
+    const leading = relativeOverlayPlan(
+      { placementColumn: 3 },
+      { columns: 30, rows: 20 },
+      { column: 10, row: 4, width: 20, height: 12 },
+      { column: 0, row: 0, width: 8, height: 4 },
+    );
+    const trailing = relativeOverlayPlan(
+      { placementBottom: 1 },
+      { columns: 30, rows: 20 },
+      { column: 10, row: 4, width: 20, height: 12 },
+      { column: 0, row: 0, width: 8, height: 4 },
+    );
+
+    expect(leading.overlays[0]).toMatchObject({ x: 13, y: 4 });
+    expect(trailing.overlays[0]).toMatchObject({ x: 10, y: 11 });
+  });
+
+  it.each([
+    ["horizontal", { placementColumn: 1, placementRight: 1 }, "placementColumn and placementRight"],
+    ["vertical", { placementRow: 1, placementBottom: 1 }, "placementRow and placementBottom"],
+  ] as const)("rejects conflicting %s leading and trailing placement", (_, props, names) => {
+    expect(() =>
+      relativeOverlayPlan(
+        props,
+        { columns: 30, rows: 20 },
+        { column: 10, row: 4, width: 20, height: 12 },
+        { column: 0, row: 0, width: 8, height: 4 },
+      ),
+    ).toThrow(names);
+  });
 });
+
+function relativeOverlayPlan(
+  props: Readonly<
+    Pick<OverlayProps, "placementColumn" | "placementRow" | "placementRight" | "placementBottom">
+  >,
+  viewport: Readonly<{ readonly columns: number; readonly rows: number }>,
+  ownerRect: Readonly<{
+    readonly column: number;
+    readonly row: number;
+    readonly width: number;
+    readonly height: number;
+  }>,
+  overlayRect: Readonly<{
+    readonly column: number;
+    readonly row: number;
+    readonly width: number;
+    readonly height: number;
+  }>,
+): NativeOverlayPlan {
+  const element = View({ children: Overlay(props) });
+  const projected = lowerSemanticTree(element, {
+    baseRevision: null,
+    revision: 1n,
+    sessionGeneration: 1n,
+    viewport,
+  });
+  if (!projected.ok) throw new Error("relative overlay scene projection failed");
+  const ownerNode = projected.value.nodes[0];
+  const overlayNode = projected.value.nodes[1];
+  if (ownerNode === undefined || overlayNode === undefined) {
+    throw new Error("relative overlay scene nodes are missing");
+  }
+  const handles = new Map<string, SliceHandle>([
+    ["root", handle(1n)],
+    ["root/index:0", handle(2n)],
+  ]);
+  const placements = [
+    placement(ownerNode.id, "1", 0, ownerRect),
+    placement(overlayNode.id, "2", 1, overlayRect),
+  ];
+  const plan = buildNativeOverlayPlan(
+    { nativeRoot: element, scene: projected.value, viewport },
+    { handles },
+    { applied: { geometry: { geometryHash: "relative-overlay-test", placements } } },
+  );
+  if (plan === null) throw new Error("relative overlay plan is missing");
+  return plan;
+}
 
 function modalOverlayPlan(withBackdropEvidence = true): NativeOverlayPlan {
   const element = View({
@@ -203,8 +302,18 @@ function siblingOverlayNaturalCommit(count: number): NativeOverlayNaturalCommit 
   return { applied };
 }
 
-function placement(node: string, nativeNode: string, sourceOrder: number): NativeGeometryPlacement {
-  const rect = Object.freeze({ column: 0, row: 0, width: 1, height: 1 });
+function placement(
+  node: string,
+  nativeNode: string,
+  sourceOrder: number,
+  sourceRect: Readonly<{
+    readonly column: number;
+    readonly row: number;
+    readonly width: number;
+    readonly height: number;
+  }> = { column: 0, row: 0, width: 1, height: 1 },
+): NativeGeometryPlacement {
+  const rect = Object.freeze(sourceRect);
   return Object.freeze({
     node,
     generation: "1",
@@ -214,7 +323,7 @@ function placement(node: string, nativeNode: string, sourceOrder: number): Nativ
     rect,
     contentRect: rect,
     clippedRect: rect,
-    scrollExtent: Object.freeze({ width: 1, height: 1 }),
+    scrollExtent: Object.freeze({ width: rect.width, height: rect.height }),
     scrollOffset: Object.freeze({ columns: 0, rows: 0 }),
     visible: true,
     isOverlay: node !== "0",

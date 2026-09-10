@@ -63,6 +63,14 @@ export interface ToastProps extends AlertProps {
   /** Toasts are visible by default; callers can keep them mounted while closed. */
   readonly open?: boolean;
   readonly layer?: "chrome" | "popover" | "modal" | "system";
+  /** Owner-relative leading placement in cells. */
+  readonly placementColumn?: number;
+  /** Owner-relative leading placement in cells. */
+  readonly placementRow?: number;
+  /** Owner-relative trailing placement in cells. */
+  readonly placementRight?: number;
+  /** Owner-relative trailing placement in cells. */
+  readonly placementBottom?: number;
 }
 
 export type ConfirmDialogAction = "confirm" | "cancel";

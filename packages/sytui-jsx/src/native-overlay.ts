@@ -157,6 +157,8 @@ export function buildNativeOverlayPlan(
   if (geometry === undefined) {
     throw new Error("native overlay planning requires natural geometry evidence");
   }
+  const columns = geometry.witness?.columns ?? request.viewport.columns;
+  const rows = geometry.witness?.rows ?? request.viewport.rows;
   const syntheticNodeIds = request.syntheticNodeIds ?? new Set<string>();
   const entries = collectNativeOverlayEntries(element, scene, syntheticNodeIds, admitted.handles);
   const roots = entries.filter((entry) => entry.element.kind === "overlay");
@@ -183,14 +185,16 @@ export function buildNativeOverlayPlan(
     const anchorPlacement = overlayAnchorPlacement(root, entriesBySemantic, placementsByNative);
     const rootSize = rootPlacement.rect;
     const rootOrigin =
-      relativeOverlayOrigin(root, parentBySemantic, entriesBySemantic, placementsByNative) ??
-      overlayOrigin(
-        anchorPlacement,
+      relativeOverlayOrigin(
+        root,
+        parentBySemantic,
+        entriesBySemantic,
+        placementsByNative,
         rootSize.width,
         rootSize.height,
-        geometry.witness?.columns ?? request.viewport.columns,
-        geometry.witness?.rows ?? request.viewport.rows,
-      );
+        columns,
+        rows,
+      ) ?? overlayOrigin(anchorPlacement, rootSize.width, rootSize.height, columns, rows);
     const layer = overlayLayer(
       root.node.props.kind === "overlay" ? root.node.props.layer : "popover",
     );
@@ -424,32 +428,72 @@ function relativeOverlayOrigin(
   parentBySemantic: ReadonlyMap<string, string | null>,
   entriesBySemantic: ReadonlyMap<string, NativeOverlayEntry>,
   placementsByNative: ReadonlyMap<string, NativeOverlayGeometryPlacement>,
+  width: number,
+  height: number,
+  columns: number,
+  rows: number,
 ): Readonly<{ readonly x: number; readonly y: number }> | undefined {
-  const column = root.element.props.placementColumn;
-  const row = root.element.props.placementRow;
-  if (column === undefined && row === undefined) return undefined;
-  if (
-    typeof column !== "number" ||
-    typeof row !== "number" ||
-    !Number.isSafeInteger(column) ||
-    !Number.isSafeInteger(row) ||
-    column < 0 ||
-    row < 0
-  ) {
-    throw new Error("native overlay relative placement must use non-negative integer cells");
+  const column = relativePlacementOffset(root.element.props.placementColumn);
+  const row = relativePlacementOffset(root.element.props.placementRow);
+  const right = relativePlacementOffset(root.element.props.placementRight);
+  const bottom = relativePlacementOffset(root.element.props.placementBottom);
+  if (column !== undefined && right !== undefined) {
+    throw new Error(
+      "native overlay relative placement cannot combine placementColumn and placementRight",
+    );
+  }
+  if (row !== undefined && bottom !== undefined) {
+    throw new Error(
+      "native overlay relative placement cannot combine placementRow and placementBottom",
+    );
+  }
+  if (column === undefined && row === undefined && right === undefined && bottom === undefined) {
+    return undefined;
   }
   const ownerId = parentBySemantic.get(root.node.id);
   const owner =
     ownerId === undefined || ownerId === null ? undefined : entriesBySemantic.get(ownerId);
   const placement =
-    owner === undefined ? undefined : placementsByNative.get(owner.handle.node.toString(10));
+    ownerId === null
+      ? { rect: { column: 0, row: 0, width: columns, height: rows } }
+      : owner === undefined
+        ? undefined
+        : placementsByNative.get(owner.handle.node.toString(10));
   if (placement === undefined) {
     throw new Error("native overlay relative placement requires retained owner geometry");
   }
   return Object.freeze({
-    x: boundedCoordinate(placement.rect.column + column),
-    y: boundedCoordinate(placement.rect.row + row),
+    x: clampOverlayCoordinate(
+      trailingOverlayOrigin(placement.rect.column, placement.rect.width, width, column, right),
+      width,
+      columns,
+    ),
+    y: clampOverlayCoordinate(
+      trailingOverlayOrigin(placement.rect.row, placement.rect.height, height, row, bottom),
+      height,
+      rows,
+    ),
   });
+}
+
+function relativePlacementOffset(value: UIPropValue | undefined): number | undefined {
+  if (value === undefined) return undefined;
+  if (typeof value !== "number" || !Number.isSafeInteger(value) || value < 0) {
+    throw new Error("native overlay relative placement must use non-negative integer cells");
+  }
+  return value;
+}
+
+function trailingOverlayOrigin(
+  ownerOrigin: number,
+  ownerSize: number,
+  overlaySize: number,
+  leading: number | undefined,
+  trailing: number | undefined,
+): number {
+  return trailing === undefined
+    ? ownerOrigin + (leading ?? 0)
+    : ownerOrigin + ownerSize - overlaySize - trailing;
 }
 
 /** Prefer the side below the anchor, then flip above before clamping. */

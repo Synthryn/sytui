@@ -6,6 +6,7 @@ import { createComponentTestRenderer, type ComponentTestResult } from "@sytui/te
 import {
   Button,
   Stack,
+  Toast,
   ToastStack,
   dispatchControllerAction,
   MAX_TOAST_STACK_ITEMS,
@@ -106,8 +107,35 @@ describe("ToastStack", () => {
     expect(findCommand(childAt(stack, 1), "toast-queue.dismiss")).toBeUndefined();
   });
 
-  it("renders each queued body at a distinct native position", () => {
-    for (const columns of [20, 80]) {
+  it("uses a wide top-right inset and keeps narrow stacks full width", () => {
+    const wide = ToastStack({ id: "notices", columns: 80, items });
+    const narrow = ToastStack({ id: "notices", columns: 20, items });
+
+    expect(wide.props).toMatchObject({ placementRight: 1, placementRow: 1 });
+    expect(narrow.props).not.toHaveProperty("placementRight");
+    expect(narrow.props).not.toHaveProperty("placementRow");
+    expect(narrow.props.style).toMatchObject({
+      layout: { width: { kind: "percent", basisPoints: 10_000 } },
+    });
+  });
+
+  it("forwards explicit trailing placement through Toast", () => {
+    const toast = Toast({
+      columns: 80,
+      message: "saved",
+      placementRight: 2,
+      placementBottom: 3,
+    });
+
+    expect(toast.props).toMatchObject({ placementRight: 2, placementBottom: 3 });
+  });
+
+  it.each([
+    [20, [0, 10]],
+    [80, [1, 11]],
+  ] as const)(
+    "renders each queued body at distinct positions on %d columns",
+    (columns, expectedPositions) => {
       const rendered = renderNative(ToastStack({ id: "notices", items, columns }), {
         viewport: { columns, rows: 24 },
       }).value;
@@ -123,9 +151,9 @@ describe("ToastStack", () => {
         expect(placement?.visible).toBe(true);
         return placement?.rect.y;
       });
-      expect(bodyPositions).toEqual([0, 10]);
-    }
-  });
+      expect(bodyPositions).toEqual(expectedPositions);
+    },
+  );
 
   it("keeps four compact notices distinct and bounds overflow", () => {
     const compactItems = Array.from({ length: 4 }, (_, index) => ({
@@ -258,7 +286,7 @@ describe("ToastStack", () => {
         (binding) => binding.commandId === "underlay.activate",
       )?.actionId;
       expect(underlayAction).toBeDefined();
-      const gap = await renderer.user.click(0, 9);
+      const gap = await renderer.user.click(0, 20);
       const command = requireReceiptCommand(gap);
       expect(command).toMatchObject({
         actionId: underlayAction,

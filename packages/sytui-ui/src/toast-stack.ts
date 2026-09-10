@@ -50,6 +50,14 @@ export interface ToastStackProps extends UICommonProps {
   readonly dismissLabel?: string;
   readonly partStyles?: ToastStackPartStyles;
   readonly reducedMotion?: boolean;
+  /** Owner-relative leading placement in cells. */
+  readonly placementColumn?: number;
+  /** Owner-relative leading placement in cells. */
+  readonly placementRow?: number;
+  /** Owner-relative trailing placement in cells. */
+  readonly placementRight?: number;
+  /** Owner-relative trailing placement in cells. */
+  readonly placementBottom?: number;
 }
 
 /**
@@ -76,6 +84,10 @@ export const ToastStack: CatalogueComponent<ToastStackProps> = (
     reducedMotion = false,
     bindings,
     id,
+    placementColumn,
+    placementRow,
+    placementRight,
+    placementBottom,
     ...rest
   } = props;
   const items = uniqueItems(
@@ -106,6 +118,7 @@ export const ToastStack: CatalogueComponent<ToastStackProps> = (
   const surface = cleanProps({
     ...rest,
     ...(id === undefined ? {} : { id }),
+    ...toastStackPlacement(narrow, placementColumn, placementRow, placementRight, placementBottom),
     children: customChildren === undefined ? content : [...content, customChildren],
     label,
     className: mergeUIClassName(rest.className, partStyles?.root?.className),
@@ -117,6 +130,36 @@ export const ToastStack: CatalogueComponent<ToastStackProps> = (
     ? NativeView(surface)
     : NativeOverlay({ ...surface, layer: "system" as const });
 };
+
+function toastStackPlacement(
+  narrow: boolean,
+  placementColumn: number | undefined,
+  placementRow: number | undefined,
+  placementRight: number | undefined,
+  placementBottom: number | undefined,
+): Readonly<Record<string, number>> {
+  const placement: Record<string, number> = {};
+  if (narrow) {
+    if (placementColumn !== undefined) placement.placementColumn = placementColumn;
+    if (placementRow !== undefined) placement.placementRow = placementRow;
+    if (placementRight !== undefined) placement.placementRight = placementRight;
+    if (placementBottom !== undefined) placement.placementBottom = placementBottom;
+    return placement;
+  }
+  if (placementColumn === undefined && placementRight === undefined) {
+    placement.placementRight = 1;
+  } else {
+    if (placementColumn !== undefined) placement.placementColumn = placementColumn;
+    if (placementRight !== undefined) placement.placementRight = placementRight;
+  }
+  if (placementRow === undefined && placementBottom === undefined) {
+    placement.placementRow = 1;
+  } else {
+    if (placementRow !== undefined) placement.placementRow = placementRow;
+    if (placementBottom !== undefined) placement.placementBottom = placementBottom;
+  }
+  return placement;
+}
 
 function renderToast(options: {
   readonly item: ToastQueueItem;

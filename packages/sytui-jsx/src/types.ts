@@ -462,8 +462,14 @@ export interface OverlayProps extends UICommonProps {
   /** Explicit visual anchor admitted only for nested popover surfaces. */
   readonly anchorId?: UIKey;
   readonly anchorKey?: UIKey;
+  /** Owner-relative leading placement in cells. */
   readonly placementColumn?: number;
+  /** Owner-relative leading placement in cells. */
   readonly placementRow?: number;
+  /** Owner-relative trailing placement in cells. */
+  readonly placementRight?: number;
+  /** Owner-relative trailing placement in cells. */
+  readonly placementBottom?: number;
 }
 
 export interface CustomSurfaceProps extends UICommonProps {

@@ -30,6 +30,7 @@ each export a separate site page.
 | Width     | Render and test at terminal widths, including the 20-column form; prefer responsive components over manual clipping.                           |
 | Fallbacks | Rich content and media keep a bounded text or alt-text fallback when a capability is missing.                                                  |
 | Overlays  | `Dialog`, `Popover`, `CommandPalette`, and `ConfirmDialog` are opaque by default; opt into `transparent` intentionally.                        |
+| Placement | `Overlay`, `Toast`, and `ToastStack` accept owner-relative leading (`placementColumn`/`placementRow`) or trailing (`placementRight`/`placementBottom`) cell offsets; omit unused axes. |
 
 ## Choose the next document
 
