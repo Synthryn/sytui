@@ -714,7 +714,7 @@ describe("sytui public facade", () => {
     };
     const app = createApp({
       ...appOptions(input, output),
-      actions: { "session.new": (context) => calls.push(context) },
+      actions: { "session.new": (context): void => calls.push(context) },
       keymap: [{ id: "session.new", title: "new session", source: "application", keys: "ctrl+n" }],
       source: staticSource(responsiveSessionAction()),
     });
