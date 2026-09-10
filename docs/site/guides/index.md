@@ -3,6 +3,7 @@
 Use the guide that matches the task in front of you:
 
 - **Make a screen:** start with the [responsive layout recipe](responsive-layout.md).
+- **Build a chat screen:** use the [website-style chat layout](website-chat.md).
 - **Collect input:** use the [forms and editor recipe](forms-editor.md).
 - **Move through a product:** use [navigation and overlays](navigation-overlays.md).
 - **Show data:** use [tables and virtualization](tables-virtualization.md).

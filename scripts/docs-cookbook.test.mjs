@@ -19,6 +19,7 @@ const TYPESCRIPT_CLI = resolve(
 const TSX_CLI = resolve(REPOSITORY_ROOT, "node_modules/tsx/dist/cli.mjs");
 const GUIDE_FILES = [
   "responsive-layout.md",
+  "website-chat.md",
   "forms-editor.md",
   "navigation-overlays.md",
   "tables-virtualization.md",
@@ -151,3 +152,41 @@ void test("keeps cookbook links inside the rendered guide", assertCookbookLinks)
 
 void test("executes the featured testing recipe", () =>
   withScratchDirectory("sytui-cookbook-run", executeFeaturedTestingRecipe));
+
+function executeWebsiteChatRecipe(scratch) {
+  const document = readFileSync(resolve(GUIDE_ROOT, "website-chat.md"), "utf8");
+  const recipe = snippets(document)[0];
+  assert.ok(recipe !== undefined, "website-chat.md has no layout recipe");
+  const fixture = resolve(scratch, "website-chat-recipe.tsx");
+  const tsconfig = resolve(scratch, "tsconfig.json");
+  writeFileSync(
+    tsconfig,
+    JSON.stringify({
+      compilerOptions: {
+        target: "ES2022",
+        module: "NodeNext",
+        moduleResolution: "NodeNext",
+        jsx: "react-jsx",
+        jsxImportSource: "sytui",
+      },
+    }),
+    "utf8",
+  );
+  writeFileSync(
+    fixture,
+    `${recipe.source}\n\nimport assert from "node:assert/strict";\nimport { createComponentTestRenderer } from "@sytui/testing";\n\nfor (const columns of [120, 80, 40, 20]) {\n  const renderer = createComponentTestRenderer(WebsiteChat({ columns }), {\n    actionPolicy: "allow-unmanaged",\n    viewport: { columns, rows: 24 },\n  });\n  try {\n    assert.equal(renderer.output.frame.columns, columns);\n    assert.equal(renderer.output.frame.rows, 24);\n    assert.equal(\n      renderer.output.accessibility.nodes.some((node) => node.name === "messages"),\n      true,\n    );\n    assert.equal(\n      renderer.output.accessibility.nodes.some((node) => node.name === "message composer"),\n      true,\n    );\n  } finally {\n    const disposed = renderer.dispose();\n    assert.equal(disposed.ok, true);\n  }\n}\n`,
+    "utf8",
+  );
+  const result = spawnSync(process.execPath, [TSX_CLI, "--tsconfig", tsconfig, fixture], {
+    cwd: REPOSITORY_ROOT,
+    encoding: "utf8",
+  });
+  assert.equal(
+    result.status,
+    0,
+    `website chat render recipe failed:\n${result.stdout}${result.stderr}`,
+  );
+}
+
+void test("renders the website chat recipe at supported terminal widths", () =>
+  withScratchDirectory("sytui-website-chat-run", executeWebsiteChatRecipe));

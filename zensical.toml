@@ -16,6 +16,7 @@ nav = [
   ] },
   { "Guides" = [
     "guides/index.md",
+    "guides/website-chat.md",
     "guides/tailwind-css-migration.md",
   ] },
   { "Reference" = [
