@@ -69,6 +69,44 @@ enable Kitty graphics. SyTUI does not promise emulator-specific graphics,
 Kitty keyboard extensions, `modifyOtherKeys`, or every OSC feature without a
 physical compatibility matrix.
 
+## Style environment and no-color negotiation
+
+The host resolves one `styleEnvironment` for the app and supplies the same
+snapshot to the source render context and `app.styleEnvironment`. Inspect that
+property when an application needs to explain why a screen is monochrome or
+using ASCII glyphs; do not infer capabilities from a terminal brand.
+
+Ambient `NO_COLOR` follows its presence contract:
+
+- Missing `NO_COLOR` means no no-color request.
+- An empty `NO_COLOR` value is also treated as unset.
+- Any non-empty value, including `0` or `false`, requests no color.
+
+On an otherwise interactive TTY, a non-empty `NO_COLOR` keeps the validated
+interactive route but resolves `noColor: true` and
+`ascii: true`, with `colorDepth: "monochrome"`. It does not grant or remove
+mouse, raw-mode, or other terminal capabilities. `COLORTERM` and `TERM`
+negotiate color depth only when the route can prove color output:
+`COLORTERM=truecolor` or `24bit`, or a `TERM` containing `truecolor` or `24bit`,
+selects `truecolor`; a `TERM` containing `256color` selects `ansi256`; and
+other validated color TTYs use `ansi16`.
+
+Non-TTY output and `TERM=dumb` fail closed to the plain profile, even when
+other hints look optimistic. The route does not enter raw mode or interactive
+terminal modes, and its style environment reports `ascii: true`,
+`noColor: true`, and `colorDepth: "monochrome"`. Unknown or malformed route
+evidence uses the same safe fallback. A theme or explicit color token cannot
+upgrade a no-color environment; it is lowered to the default terminal color.
+Conflicting style-environment overrides are rejected rather than used. For
+token and alias authoring, see [themes and utilities](../guides/themes-utilities.md).
+
+`className` utilities still provide layout, spacing, state, and emphasis in a
+no-color environment. Semantic `fg-*`, `bg-*`, and `border-*` utilities are
+compiled normally, then lower their color paint to the terminal default.
+Focus, hover, selected, and active state cues retain `inverse`, while disabled
+content retains `dim`, so state remains observable without color. See [style
+authoring](../getting-started/styling.md) for the utility surface.
+
 ## Native artifact selection
 
 The host package uses one packaged Node-API artifact for the selected OS,

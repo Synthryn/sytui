@@ -46,6 +46,13 @@ The returned app exposes:
   dispatch;
 - `styleEnvironment` for resolved terminal style capabilities.
 
+`app.styleEnvironment` is the host-resolved, read-only snapshot used by the
+source render context. It exposes the route's observable style decisions,
+including `noColor`, `colorDepth`, and `ascii`; it is the right place to report
+why a screen is using a plain or monochrome presentation. See [style
+environment and no-color negotiation](terminal-model.md#style-environment-and-no-color-negotiation)
+for the `NO_COLOR`, `COLORTERM`, `TERM`, and non-TTY rules.
+
 ## State and actions
 
 `staticSource(element)` adapts a fixed element or a render function. For a

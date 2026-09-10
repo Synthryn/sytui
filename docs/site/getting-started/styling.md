@@ -27,6 +27,19 @@ the renderer can adapt to the terminal's color depth. See the [Tailwind/CSS
 migration guide](../guides/tailwind-css-migration.md) when bringing an existing
 stylesheet across.
 
+For theme token and alias authoring, use the [themes and utilities
+guide](../guides/themes-utilities.md); this page covers utility behavior and
+terminal fallbacks.
+
+`className` does not bypass terminal capability negotiation. In a no-color
+environment, layout, spacing, state, and emphasis utilities still apply, while
+semantic `fg-*`, `bg-*`, and `border-*` paint lowers to the terminal default.
+Focus, hover, selected, and active cues use `inverse`, and disabled content
+uses `dim`, so the state remains visible without color. Read the resolved
+decision from [`app.styleEnvironment`](../concepts/lifecycle.md)
+and see the [terminal no-color rules](../concepts/terminal-model.md#style-environment-and-no-color-negotiation)
+before adding a fallback class.
+
 Common utilities include `row`, `col`, `grow`, `gap-N`, `p-N`, `w-N`, `h-N`,
 `overflow-scroll`, `fg-TOKEN`, `bg-TOKEN`, `border-TOKEN`, `bold`, `dim`,
 `inverse`, `italic`, `underline`, `truncate`, and `disabled`. Use `cx` when a

@@ -39,6 +39,8 @@ These checks use clean packed artifacts. A workspace link or repository
    ConPTY, pipe, multiplexer, SSH, or another non-transparent route.
 2. Confirm `$TERM` and stream flags. `TERM=dumb`, redirected output, and
    unknown or malformed evidence intentionally select the plain profile.
+   See [style environment and no-color negotiation](../concepts/terminal-model.md#style-environment-and-no-color-negotiation)
+   for `NO_COLOR`, `COLORTERM`, and `app.styleEnvironment` behavior.
 3. Test the actual `tmux`, `zellij`, `screen`, SSH, proxy, or emulator route
    before enabling optional mouse, bracketed paste, hyperlink, graphics, or
    keyboard controls.

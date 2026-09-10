@@ -67,6 +67,39 @@ void test("links the canonical support matrix from one status page", () => {
   assert.match(source, /0\.0\.0` and `private: true/u);
 });
 
+void test("documents explicit NO_COLOR and terminal color negotiation", () => {
+  const source = readFileSync(resolve(SITE, "concepts/terminal-model.md"), "utf8");
+  const lifecycle = readFileSync(resolve(SITE, "concepts/lifecycle.md"), "utf8");
+  assert.match(source, /Missing `NO_COLOR`/u);
+  assert.match(source, /empty `NO_COLOR` value is also treated as unset/u);
+  assert.match(source, /Any non-empty value, including `0` or `false`/u);
+  assert.match(source, /`COLORTERM` and `TERM`\s+negotiate color depth/u);
+  assert.match(source, /`COLORTERM=truecolor` or `24bit`/u);
+  assert.match(source, /a `TERM` containing `truecolor` or `24bit`/u);
+  assert.match(source, /`TERM` containing `256color` selects `ansi256`/u);
+  assert.match(source, /Non-TTY output and `TERM=dumb` fail closed/u);
+  assert.match(source, /`app\.styleEnvironment`/u);
+  assert.match(source, /cannot\s+upgrade a no-color environment/u);
+  assert.match(source, /Conflicting style-environment overrides are rejected/u);
+  assert.match(source, /\.\.\/guides\/themes-utilities\.md/u);
+  assert.match(lifecycle, /`app\.styleEnvironment` is the host-resolved/u);
+  assert.match(lifecycle, /terminal-model\.md#style-environment-and-no-color-negotiation/u);
+});
+
+void test("documents className monochrome cues and links the environment contract", () => {
+  const source = readFileSync(resolve(SITE, "getting-started/styling.md"), "utf8");
+  assert.match(source, /`className` does not bypass terminal capability negotiation/u);
+  assert.match(source, /semantic `fg-\*`, `bg-\*`, and `border-\*` paint lowers/u);
+  assert.match(source, /Focus, hover, selected, and active cues use `inverse`/u);
+  assert.match(source, /disabled content\s+uses `dim`/u);
+  assert.match(source, /\.\.\/concepts\/lifecycle\.md\)/u);
+  assert.match(
+    source,
+    /\.\.\/concepts\/terminal-model\.md#style-environment-and-no-color-negotiation/u,
+  );
+  assert.match(source, /\.\.\/guides\/themes-utilities\.md/u);
+});
+
 void test("publishes the configured stylesheet and navigation order", () => {
   const source = readFileSync(PUBLISHED_HOME, "utf8");
   assert.match(source, /<link rel="stylesheet" href="\.\/assets\/stylesheets\/extra\.css">/u);
