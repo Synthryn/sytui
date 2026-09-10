@@ -2,6 +2,7 @@ import {
   DEFAULT_TERMINAL_DIMENSIONS,
   type InputInteractionArtifactSnapshot,
 } from "@sytui/host-node";
+import { normalizeKeyStroke } from "@sytui/core";
 import { resolveViewportTree } from "@sytui/jsx";
 import type * as PublicTypes from "./public-types.ts";
 import { synchronizeBoundInputFocus, validateInputBindings } from "./input-binding.ts";
@@ -74,8 +75,124 @@ function mergeApplicationKeymap(
   keymap: PublicTypes.SytuiCompiledKeymap | null,
 ): InputInteractionArtifactSnapshot | null {
   if (artifacts === null || keymap === null || keymap.commands.length === 0) return artifacts;
+
+  const semanticBindings = artifacts.bindings.map((binding, index) => ({
+    binding,
+    index,
+    semanticCommandId:
+      artifacts.commandTargets?.find((target) => target.commandId === binding.id)
+        ?.semanticCommandId ?? binding.contextDomain,
+  }));
+  const bindings = [...artifacts.bindings];
+  const keymapOnly: PublicTypes.SytuiCommandDefinition[] = [];
+
+  for (const command of keymap.commands) {
+    const matches = semanticBindings.filter(
+      (candidate) =>
+        candidate.binding.id === command.id || candidate.semanticCommandId === command.id,
+    );
+    if (matches.length === 0) {
+      keymapOnly.push(command);
+      continue;
+    }
+
+    let merged = false;
+    let incompatible = false;
+    for (const match of matches) {
+      const scene = bindings[match.index];
+      if (scene === undefined) continue;
+      if (!compatibleCommandIdentity(scene, command)) {
+        incompatible = true;
+        continue;
+      }
+      bindings[match.index] = mergeCommandKeyboardRoutes(scene, command);
+      merged = true;
+    }
+    if (!merged || incompatible) keymapOnly.push(command);
+  }
+
   return Object.freeze({
     ...artifacts,
-    bindings: Object.freeze([...keymap.commands, ...artifacts.bindings]),
+    bindings: Object.freeze([...bindings, ...keymapOnly]),
+  });
+}
+
+function compatibleCommandIdentity(
+  scene: PublicTypes.SytuiCommandDefinition,
+  keymap: PublicTypes.SytuiCommandDefinition,
+): boolean {
+  return (
+    (keymap.actionId === undefined ||
+      scene.actionId === undefined ||
+      keymap.actionId === scene.actionId) &&
+    (keymap.targetId === undefined ||
+      scene.targetId === undefined ||
+      keymap.targetId === scene.targetId) &&
+    (keymap.contextDomain === undefined ||
+      scene.contextDomain === undefined ||
+      keymap.contextDomain === scene.contextDomain) &&
+    (keymap.focusScopeId === undefined ||
+      scene.focusScopeId === undefined ||
+      keymap.focusScopeId === scene.focusScopeId) &&
+    (keymap.argumentSchema === undefined ||
+      scene.argumentSchema === undefined ||
+      commandArgumentSchemasEqual(scene.argumentSchema, keymap.argumentSchema))
+  );
+}
+
+function mergeCommandKeyboardRoutes(
+  scene: PublicTypes.SytuiCommandDefinition,
+  keymap: PublicTypes.SytuiCommandDefinition,
+): PublicTypes.SytuiCommandDefinition {
+  const routes = [...(scene.keyboardRoutes ?? []), ...(keymap.keyboardRoutes ?? [])];
+  const seen = new Set<string>();
+  const keyboardRoutes = routes.filter((route) => {
+    const signature = keyboardRouteSignature(route);
+    if (seen.has(signature)) return false;
+    seen.add(signature);
+    return true;
+  });
+  return Object.freeze({
+    ...scene,
+    keyboardRoutes: Object.freeze(keyboardRoutes),
+  });
+}
+
+function keyboardRouteSignature(
+  route: NonNullable<PublicTypes.SytuiCommandDefinition["keyboardRoutes"]>[number],
+): string {
+  const sequence = route.sequence ?? route.keys ?? [];
+  return sequence
+    .map((stroke) => {
+      const normalized = normalizeKeyStroke(stroke);
+      if (!normalized.ok) return `${stroke.modifiers?.join("+") ?? ""}:${stroke.key}`;
+      const modifiers = normalized.value.modifiers ?? [];
+      return `${modifiers.join("+")}${modifiers.length > 0 ? "+" : ""}${normalized.value.key}`;
+    })
+    .join(">");
+}
+
+function commandArgumentSchemasEqual(
+  left: NonNullable<PublicTypes.SytuiCommandDefinition["argumentSchema"]>,
+  right: NonNullable<PublicTypes.SytuiCommandDefinition["argumentSchema"]>,
+): boolean {
+  if (left.fields.length !== right.fields.length) return false;
+  return left.fields.every((field, index) => {
+    const other = right.fields[index];
+    if (
+      other === undefined ||
+      field.name !== other.name ||
+      field.kind !== other.kind ||
+      field.required !== other.required
+    ) {
+      return false;
+    }
+    if (field.enumValues === undefined || other.enumValues === undefined) {
+      return field.enumValues === other.enumValues;
+    }
+    return (
+      field.enumValues.length === other.enumValues.length &&
+      field.enumValues.every((value, enumIndex) => value === other.enumValues?.[enumIndex])
+    );
   });
 }
