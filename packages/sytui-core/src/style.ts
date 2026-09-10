@@ -783,7 +783,7 @@ function addMonochromeStateCue(
   }
   const cue = state.disabled
     ? "dim"
-    : state.focus || state.focusWithin || state.hover || state.selected || state.active
+    : state.focus || state.hover || state.selected || state.active
       ? "inverse"
       : undefined;
   if (cue === undefined) return compilation;

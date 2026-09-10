@@ -1010,6 +1010,18 @@ describe("SyTUI StyleIR and utility compiler", () => {
     expect(alreadyCued.ir.paint.emphasis).toEqual(["bold", "inverse"]);
   });
 
+  it("keeps direct focus cues local instead of promoting focusWithin", () => {
+    const focused = requireCompilation(
+      compileStyle({ state: { focus: true }, environment: { colorDepth: "monochrome" } }),
+    );
+    const ancestor = requireCompilation(
+      compileStyle({ state: { focusWithin: true }, environment: { colorDepth: "monochrome" } }),
+    );
+
+    expect(focused.ir.paint.emphasis).toEqual(["inverse"]);
+    expect(ancestor.ir.paint.emphasis).toEqual([]);
+  });
+
   it("reports deterministic contrast for explicit terminal colors", () => {
     const readable = assessStyleContrast("white", "black");
     const unreadable = assessStyleContrast("red", "blue");
