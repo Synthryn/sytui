@@ -103,8 +103,9 @@ caller-managed lifecycle and does not install process handlers:
 
 For a five-minute stateful dashboard using the same public contract, see
 [`docs/quickstart.md`](./docs/quickstart.md). The example uses a semantic
-action and a responsive `DataGrid`; the generated starter adds controlled
-input, tabs, resize coverage, and a packed deterministic test.
+action and a responsive `DataGrid`; the generated starter adds an inline theme,
+compact Composer, overview/activity tabs, responsive split cards, resize
+coverage, and a packed deterministic test.
 
 For an existing terminal application, follow the
 [`docs/migration-guide.md`](./docs/migration-guide.md). It maps former
@@ -200,12 +201,14 @@ sytui starter ./my-terminal-app
 ```
 
 The generated project contains a strict `tsconfig.json`, a responsive
-`AppShell` with navbar/content/status regions, and a caller-owned `runApp`
-entrypoint. It uses the public `sytui` facade and replaceable `sytui/ui`
-components; generated application sources do not import `@sytui/*` packages.
-Its starter add-task action dispatches through a public `Button` binding and
-its controlled input is attached through the public `createInputRef` API, so
-the generated `runApp` call needs no numeric scene ID or input binding.
+`AppShell` with filled navbar/content/status regions, an inline semantic theme
+extended with `withUIThemeGlyphs`, and a caller-owned `runApp` entrypoint. It
+uses the public `sytui` facade and replaceable `sytui/ui` components; generated
+application sources do not import `@sytui/*` packages. Its starter add-task
+action dispatches through one shared keyboard/pointer command on the compact
+`Composer`, whose controlled input is attached through the public
+`createInputRef` API, so the generated `runApp` call needs no numeric scene ID
+or input binding.
 The generated application sources contain no scene-ID literals or manual
 subscriptions; the companion test discovers the input by its accessible role
 and drives it through the isolated `@sytui/testing` user-event API.

@@ -46,14 +46,17 @@ node "$SYTUI_ROOT/packages/sytui/dist/cli.js" starter "$APP_ROOT"
 ```
 
 The generated app contains `src/app.tsx`, `src/main.tsx`, a strict
-`tsconfig.json`, and a caller-owned `runApp` entrypoint. Its add-task action
-uses a public button binding and its text input uses the public
-`createInputRef` API; application sources do not import `@sytui/*` packages or
-author numeric scene IDs or manual controller subscriptions. The generated
-`runApp` call discovers the attached input automatically. The generated test
-queries the input by its accessible role, focuses it, fills it, and activates
-the action through semantic user events, so it does not duplicate facade
-attachment bookkeeping or hard-code scene coordinates.
+`tsconfig.json`, and a caller-owned `runApp` entrypoint. Its inline semantic
+theme is extended with `withUIThemeGlyphs`, and its filled `AppShell` includes
+overview/activity tabs, responsive split cards, and the compact public
+`Composer`. The add-task action uses one command for keyboard and pointer
+routes; the Composer input uses the public `createInputRef` API, so application
+sources do not import `@sytui/*` packages or author numeric scene IDs or manual
+controller subscriptions. The generated `runApp` call discovers the attached
+input automatically. The generated test queries roles and names, exercises
+keyboard tab/submit/Escape and pointer tab/submit routes at 80x24, 40x18, and
+20x18, and covers the empty-task error without duplicating facade attachment
+bookkeeping or hard-coding scene coordinates.
 Because SyTUI is private, install the local package archives in an offline
 consumer rather than running a normal registry install:
 
@@ -159,10 +162,11 @@ try {
 ```
 
 Use `runApp({ source, actions })` when the application does not need to own
-the lifecycle. The generated starter is the next step up: it adds controlled
-text input, tabs, resize coverage, an actionable empty-state error, and a
-deterministic `@sytui/testing` test while keeping application imports on the
-same two public entry points.
+the lifecycle. The generated starter is the next step up: it adds a semantic
+theme, compact Composer, tabs, responsive split cards, resize coverage,
+keyboard/pointer parity, Escape cancellation, an actionable empty-state error,
+and a deterministic `@sytui/testing` test while keeping application imports on
+the same two public entry points.
 
 ## Smallest app
 
