@@ -862,13 +862,21 @@ export function runPackCheck(
       buildOrder,
       packedManifests,
     );
+    const consumerEnvironment = {
+      ...installEnvironment,
+      // The packed consumer must not inherit the coordinator's terminal hints:
+      // COLORTERM adds an unsupported field to the closed platform witness and
+      // NO_COLOR changes the style witness used by this explicit TTY fixture.
+      COLORTERM: "",
+      NO_COLOR: "",
+    };
     const output = runCommand(process.execPath, ["verify.mjs"], {
       cwd: consumerDirectory,
-      env: installEnvironment,
+      env: consumerEnvironment,
       label: `running ${target.manifest.name} consumer`,
     });
     process.stdout.write(output);
-    runTypeConsumer(consumerDirectory, installEnvironment, target.manifest.name);
+    runTypeConsumer(consumerDirectory, consumerEnvironment, target.manifest.name);
   } finally {
     registryServer?.stop();
     rmSync(temporaryDirectory, { recursive: true, force: true });

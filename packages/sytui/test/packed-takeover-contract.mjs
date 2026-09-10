@@ -488,6 +488,7 @@ const takeoverApp = takeoverFacade.createApp({
   advanced: {
     environment: {
       inputIsTTY: true,
+      noColor: false,
       outputIsTTY: true,
       platform: "linux",
       rawModeAvailable: true,
@@ -554,7 +555,14 @@ const recoverySource = takeoverFacade.createAppSource({
 });
 const recoveryApp = takeoverFacade.createApp({
   advanced: {
-    environment: { inputIsTTY: true, outputIsTTY: true, platform: "linux", rawModeAvailable: true, term: "xterm-256color" },
+    environment: {
+      inputIsTTY: true,
+      noColor: false,
+      outputIsTTY: true,
+      platform: "linux",
+      rawModeAvailable: true,
+      term: "xterm-256color",
+    },
     input: recoveryInput,
     interrupts: { enabled: false },
     output: recoveryOutput,
