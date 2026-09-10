@@ -8,9 +8,9 @@ with context, and a compact composer at the bottom. Use semantic theme tokens
 and `className` utilities instead of terminal escape sequences or hand-written
 cell geometry.
 
-Pass `CHAT_THEME` to `runApp` or `createApp` so the host resolves these tokens
-for its color depth; the view itself remains independent of terminal escape
-sequences.
+Pass `CHAT_THEME` and `CHAT_ACTIONS` to `runApp` or `createApp` so the host
+resolves these tokens and commands; the view itself remains independent of
+terminal escape sequences.
 
 ```tsx
 /** @jsxImportSource sytui */
@@ -61,6 +61,11 @@ const contextBinding = createActionBinding({
   title: "toggle context",
   keyboardRoutes: [{ keys: ["Control+K"] }],
   pointerRoutes: [{ gesture: "activate", button: "primary" }],
+});
+
+export const CHAT_ACTIONS = Object.freeze({
+  "chat.context.toggle": (): void => undefined,
+  "chat.send": (): void => undefined,
 });
 
 export function WebsiteChat({ columns }: { columns: number }): UIElement {
@@ -134,11 +139,12 @@ the application state. `AppShell` owns the full measured canvas, and the
 
 ## Share commands across keyboard and pointer input
 
-`Composer` publishes `chat.send` and its editor routes submission through the
-same command whether the user presses Enter or activates the send control.
+`Composer` publishes `chat.send` and its editor routes `Control+Enter` through
+the same command as pointer activation on the send control.
 The context button uses one `chat.context.toggle` binding with both keyboard
 and primary-pointer routes. Register those command IDs once in the app's
-`actions` map; do not put callbacks in view code. See the
+public `actions` map (the recipe exports `CHAT_ACTIONS` as a starting point);
+do not put callbacks in view code. See the
 [navigation and overlays recipe](navigation-overlays.md) and the
 [facade reference](../reference/facade.md) for command registration.
 

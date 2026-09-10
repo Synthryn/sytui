@@ -172,11 +172,67 @@ function executeWebsiteChatRecipe(scratch) {
     }),
     "utf8",
   );
-  writeFileSync(
-    fixture,
-    `${recipe.source}\n\nimport assert from "node:assert/strict";\nimport { createComponentTestRenderer } from "@sytui/testing";\n\nfor (const columns of [120, 80, 40, 20]) {\n  const renderer = createComponentTestRenderer(WebsiteChat({ columns }), {\n    actionPolicy: "allow-unmanaged",\n    viewport: { columns, rows: 24 },\n  });\n  try {\n    assert.equal(renderer.output.frame.columns, columns);\n    assert.equal(renderer.output.frame.rows, 24);\n    assert.equal(\n      renderer.output.accessibility.nodes.some((node) => node.name === "messages"),\n      true,\n    );\n    assert.equal(\n      renderer.output.accessibility.nodes.some((node) => node.name === "message composer"),\n      true,\n    );\n  } finally {\n    const disposed = renderer.dispose();\n    assert.equal(disposed.ok, true);\n  }\n}\n`,
-    "utf8",
-  );
+  const renderCheck = String.raw`
+import assert from "node:assert/strict";
+import { createComponentTestRenderer } from "@sytui/testing";
+
+function requireCommand(result, commandId) {
+  assert.equal(result.ok, true);
+  if (!result.ok) throw new Error("input route failed for " + commandId);
+  assert.equal(result.value.command?.commandId, commandId);
+}
+
+for (const columns of [120, 40]) {
+  const seen = [];
+  const renderer = createComponentTestRenderer(WebsiteChat({ columns }), {
+    actions: {
+      "chat.context.toggle": () => seen.push("chat.context.toggle"),
+      "chat.send": () => seen.push("chat.send"),
+    },
+    viewport: { columns, rows: 24 },
+  });
+  try {
+    assert.equal(renderer.output.frame.columns, columns);
+    assert.equal(renderer.output.frame.rows, 24);
+    assert.equal(
+      renderer.output.accessibility.nodes.some((node) => node.name === "messages"),
+      true,
+    );
+    assert.equal(
+      renderer.output.accessibility.nodes.some((node) => node.name === "message composer"),
+      true,
+    );
+
+    const contextButton = renderer.screen.getByRole("button", { name: "toggle context" });
+    const contextPointer = await renderer.user.clickTarget(contextButton);
+    requireCommand(contextPointer, "chat.context.toggle");
+    const contextKeyboard = await renderer.user.keyboard("Control+K");
+    requireCommand(contextKeyboard, "chat.context.toggle");
+
+    const composerInput = renderer.screen.getByRole("textbox", {
+      name: "message composer input",
+    });
+    const focused = await renderer.user.clickTarget(composerInput);
+    assert.equal(focused.ok, true);
+    const sendKeyboard = await renderer.user.keyboard("Control+Enter");
+    requireCommand(sendKeyboard, "chat.send");
+
+    const sendButton = renderer.screen.getByRole("button", { name: "send" });
+    const sendPointer = await renderer.user.clickTarget(sendButton);
+    requireCommand(sendPointer, "chat.send");
+    assert.deepEqual(seen, [
+      "chat.context.toggle",
+      "chat.context.toggle",
+      "chat.send",
+      "chat.send",
+    ]);
+  } finally {
+    const disposed = renderer.dispose();
+    assert.equal(disposed.ok, true);
+  }
+}
+`;
+  writeFileSync(fixture, `${recipe.source}\n${renderCheck}`, "utf8");
   const result = spawnSync(process.execPath, [TSX_CLI, "--tsconfig", tsconfig, fixture], {
     cwd: REPOSITORY_ROOT,
     encoding: "utf8",
