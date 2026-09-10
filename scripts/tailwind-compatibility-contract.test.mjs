@@ -21,8 +21,10 @@ const OXLINT_TAILWIND_SNAPSHOT_PATHS = Object.freeze([
 const OXFMT_TAILWIND_HISTORICAL_PATHS = Object.freeze([
   "spec/tailwind-compat-0.6.json",
   "spec/tailwind-compatibility-contract-0.7.json",
+  "spec/tailwind-compatibility-contract-0.8.json",
   "spec/tailwind-terminal-mapping-0.6.json",
   "spec/tailwind-terminal-mapping-0.7.json",
+  "spec/tailwind-terminal-mapping-0.8.json",
 ]);
 
 function json(path) {
@@ -36,7 +38,7 @@ function writeJson(path, value) {
 void test("accepts the immutable offline Tailwind compatibility contract", () => {
   const contract = assertTailwindCompatibilityContract();
   assert.equal(contract.contractId, "sytui.tailwind.compatibility");
-  assert.equal(contract.revision, "0.8");
+  assert.equal(contract.revision, "0.9");
   assert.equal(contract.hashAlgorithm, "sha256");
   assert.equal(contract.compatibilityAxes.package, "exact-package-set");
   assert.equal(contract.migration.unknown, "fail-closed");
@@ -58,7 +60,10 @@ void test("excludes only exact immutable Tailwind artifacts from oxfmt", () => {
     "Tailwind exclusions must name exact files, not wildcard patterns",
   );
   assert.deepEqual(
-    tailwindPatterns.filter((path) => path.endsWith("-0.6.json") || path.endsWith("-0.7.json")),
+    tailwindPatterns.filter(
+      (path) =>
+        path.endsWith("-0.6.json") || path.endsWith("-0.7.json") || path.endsWith("-0.8.json"),
+    ),
     OXFMT_TAILWIND_HISTORICAL_PATHS,
   );
 });

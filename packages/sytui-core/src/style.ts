@@ -478,7 +478,7 @@ export interface StyleRichPaintIR extends StylePaintIR {
 export interface DeclaredStyleIR {
   readonly spec: Readonly<{
     readonly contractId: "DeclaredStyleIR";
-    readonly revision: "0.2";
+    readonly revision: "0.3";
   }>;
   readonly layout: StyleLayoutIR;
   readonly paint: StylePaintIR;
@@ -562,7 +562,7 @@ export interface StyleCompileInput {
 
 export interface StyleCompilation {
   readonly ir: DeclaredStyleIR;
-  /** Renderer-only rich paint; `ir` remains exact DeclaredStyleIR 0.1. */
+  /** Renderer-only rich paint; `ir` remains exact DeclaredStyleIR 0.3. */
   readonly richPaint: StyleRichPaintIR;
   /** Retained evidence for cell approximations applied during compilation. */
   readonly layoutApproximations: readonly StyleLayoutApproximationEvidence[];

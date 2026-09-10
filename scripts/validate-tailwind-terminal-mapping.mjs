@@ -94,6 +94,23 @@ const TERMINAL_UTILITY_PROPERTIES = Object.freeze({
   italic: "font-style",
 });
 
+// Property registration is broader than the executable Tailwind utility
+// surface. Keep alignment namespaces exact only for the concrete terminal
+// utilities implemented by the runtime; safe, baseline, justify-items, and
+// other browser-only variants remain diagnostics.
+const EXECUTABLE_ALIGNMENT_UTILITIES = new Set([
+  "items-center",
+  "items-end",
+  "items-start",
+  "items-stretch",
+  "justify-around",
+  "justify-between",
+  "justify-center",
+  "justify-end",
+  "justify-evenly",
+  "justify-start",
+]);
+
 // The catalog registers these CSS properties, but the public utility route
 // deliberately rejects the corresponding Tailwind namespaces. Keep the
 // mapping diagnostic instead of materializing catalog registration as support.
@@ -233,6 +250,9 @@ export function canonicalEntryProperty(source, property) {
   const label = source?.label;
   const namespace = source?.namespace;
   const sourceLabel = typeof label === "string" ? label : "";
+  if (sourceLabel.startsWith(".justify-items-") || namespace?.startsWith("justify-items-")) {
+    return "justify-items";
+  }
   if (CANONICAL_GAP_ENTRY.test(sourceLabel)) return "gap";
   const utility = utilityName(source);
   const terminalProperty = utility === null ? undefined : TERMINAL_UTILITY_PROPERTIES[utility];
@@ -357,6 +377,13 @@ export function expectedEntryMapping(source, property, catalogEntries) {
   const mappedProperty = canonicalEntryProperty(source, property);
   const label = source?.label;
   const utility = utilityName(source);
+  if (
+    utility !== null &&
+    (utility.startsWith("items-") || utility.startsWith("justify-")) &&
+    !EXECUTABLE_ALIGNMENT_UTILITIES.has(utility)
+  ) {
+    return { classification: "unsupported", route: routeForClassification("unsupported") };
+  }
   if (source?.namespace !== undefined && UNSUPPORTED_UTILITY_NAMESPACES.has(source.namespace)) {
     return { classification: "unsupported", route: routeForClassification("unsupported") };
   }
@@ -799,7 +826,7 @@ export function validateMapping(manifest, inventory, styleCatalog, inventoryDige
   if (!isObject(styleCatalog)) return ["style catalog must be an object"];
   if (manifest.contractId !== "sytui.tailwind-terminal-mapping")
     errors.push("contractId is invalid");
-  if (manifest.revision !== "0.7") errors.push("revision must be 0.7");
+  if (manifest.revision !== "0.8") errors.push("revision must be 0.8");
   if (manifest.hashAlgorithm !== "sha256") errors.push('hashAlgorithm must be exactly "sha256"');
   if (manifest.styleCatalog !== `${styleCatalog.contractId}@${styleCatalog.revision}`)
     errors.push("style catalog revision drifted");

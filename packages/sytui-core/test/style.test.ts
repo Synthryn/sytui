@@ -205,7 +205,7 @@ describe("SyTUI StyleIR and utility compiler", () => {
 
     expect(JSON.stringify(compilation.ir)).toBe(
       JSON.stringify({
-        spec: { contractId: "DeclaredStyleIR", revision: "0.2" },
+        spec: { contractId: "DeclaredStyleIR", revision: "0.3" },
         layout: {
           direction: "row",
           width: { kind: "cells", value: 4 },
@@ -1188,7 +1188,7 @@ describe("SyTUI StyleIR and utility compiler", () => {
     });
   });
 
-  it("keeps the DeclaredStyleIR 0.1 payload scalar-only", () => {
+  it("keeps the DeclaredStyleIR 0.3 payload scalar-only", () => {
     const compilation = requireCompilation(
       compileStyle({
         style: {
@@ -1207,7 +1207,7 @@ describe("SyTUI StyleIR and utility compiler", () => {
       }),
     );
 
-    expect(compilation.ir.spec).toEqual({ contractId: "DeclaredStyleIR", revision: "0.2" });
+    expect(compilation.ir.spec).toEqual({ contractId: "DeclaredStyleIR", revision: "0.3" });
     expect(compilation.ir.paint).toEqual({
       foreground: "default",
       background: "default",

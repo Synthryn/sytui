@@ -743,7 +743,7 @@ export function finalizeStyle(
   });
   const richPaint = richPaintForStyle(scalarPaint, mutable.paint, theme, capabilities, environment);
   const ir = Object.freeze({
-    spec: Object.freeze({ contractId: "DeclaredStyleIR" as const, revision: "0.2" as const }),
+    spec: Object.freeze({ contractId: "DeclaredStyleIR" as const, revision: "0.3" as const }),
     layout,
     paint: scalarPaint,
     interaction,
