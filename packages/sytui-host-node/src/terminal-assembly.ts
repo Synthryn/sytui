@@ -219,12 +219,9 @@ export function assembleNodeTerminalApp<State, Root>(
   rejectLegacyAssemblyOverrides(options);
   const selection = selectNodePlatformProfile(options, environment);
   const route = createPlatformRouteEvidence(selection);
-  const dimensions = terminalViewport(
-    options.dimensions ?? environment.dimensions,
-    input,
-    output,
-    environment,
-  );
+  const explicitDimensions =
+    parseTerminalDimensions(options.dimensions) ?? parseTerminalDimensions(environment.dimensions);
+  const dimensions = terminalViewport(explicitDimensions ?? undefined, input, output, environment);
   const terminal = createStandardTerminalBoundary(
     options,
     environment,
@@ -275,7 +272,7 @@ export function assembleNodeTerminalApp<State, Root>(
     options.interaction ??
     createInteraction(options.interactionOptions, dimensions, route.routeGeneration);
   const beforeInitialRender =
-    terminalOwnership === "host"
+    terminalOwnership === "host" && explicitDimensions === null
       ? () => refreshStandardViewport(stdio.handle, interaction, route.routeGeneration)
       : undefined;
   const app = createTerminalApp({

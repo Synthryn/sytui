@@ -1159,6 +1159,8 @@ describe("terminal app factory", () => {
   it("closes the host when the initial viewport dispatch fails", async () => {
     const input = new FactoryInput();
     const output = new FactoryOutput();
+    const closedInteraction = createFacadeInteractionHost();
+    void closedInteraction.close();
     const runtime = createNodeTerminalApp({
       ...factoryOptions(input, output),
       environment: {
@@ -1169,11 +1171,7 @@ describe("terminal app factory", () => {
         rawModeAvailable: true,
         term: "xterm-256color",
       },
-      interaction: createFacadeInteractionHost({
-        onResize: (event) => {
-          if (event.columns === 40) throw new Error("initial viewport dispatch failed");
-        },
-      }),
+      interaction: closedInteraction,
     });
 
     output.columns = 40;
@@ -1223,31 +1221,67 @@ describe("terminal app factory", () => {
     });
   });
 
-  it("prefers an explicit trusted viewport over proxied output dimensions", () => {
-    const target = new FactoryOutput();
-    target.columns = 132;
-    target.rows = 44;
-    const output = new Proxy(target, {
-      get: (value, property, receiver): unknown =>
-        Reflect.get(value, property, receiver) as unknown,
-    });
-    const runtime = createNodeTerminalApp({
-      ...factoryOptions(new FactoryInput(), output),
-      dimensions: { columns: 96, rows: 28 },
-      environment: {
-        inputIsTTY: true,
-        noColor: false,
-        outputIsTTY: true,
-        platform: "linux",
-        rawModeAvailable: true,
-        term: "xterm-256color",
+  it.each([
+    {
+      options: {
+        dimensions: { columns: 96, rows: 28 },
+        environment: {
+          inputIsTTY: true,
+          noColor: false,
+          outputIsTTY: true,
+          platform: "linux",
+          rawModeAvailable: true,
+          term: "xterm-256color",
+        },
       },
-    });
+    },
+    {
+      options: {
+        environment: {
+          dimensions: { columns: 96, rows: 28 },
+          inputIsTTY: true,
+          noColor: false,
+          outputIsTTY: true,
+          platform: "linux",
+          rawModeAvailable: true,
+          term: "xterm-256color",
+        },
+      },
+    },
+  ] as const)(
+    "preserves an explicit trusted viewport through the first frame",
+    async ({ options }) => {
+      const target = new FactoryOutput();
+      target.columns = 132;
+      target.rows = 44;
+      const output = new Proxy(target, {
+        get: (value, property, receiver): unknown =>
+          Reflect.get(value, property, receiver) as unknown,
+      });
+      const base = factoryOptions(new FactoryInput(), output);
+      let firstViewport: Readonly<{ readonly columns: number; readonly rows: number }> | undefined;
+      const runtime = createNodeTerminalApp({
+        ...base,
+        ...options,
+        source: {
+          ...base.source,
+          render: (_state: string, context?: TerminalAppSourceRenderContext): string => {
+            firstViewport = context?.viewport;
+            return "root";
+          },
+        },
+      });
 
-    expect(runtime.interaction.snapshot.viewport).toEqual({ columns: 96, rows: 28 });
-    expect(runtime.stdio?.handle).toMatchObject({ dimensions: { columns: 96, rows: 28 } });
-    runtime.app.dispose();
-  });
+      expect(runtime.interaction.snapshot.viewport).toEqual({ columns: 96, rows: 28 });
+      expect(runtime.stdio?.handle).toMatchObject({ dimensions: { columns: 96, rows: 28 } });
+      try {
+        await runtime.app.start();
+        expect(firstViewport).toEqual({ columns: 96, rows: 28 });
+      } finally {
+        await runtime.app.close();
+      }
+    },
+  );
 
   it("opens, reads, writes, and closes with injected stdio streams", async () => {
     const input = new FactoryInput();

@@ -20,9 +20,7 @@ import {
 } from "./terminal-assembly.ts";
 import type { StdioInputStream, StdioOutputStream } from "./stdio.ts";
 import {
-  DEFAULT_TERMINAL_DIMENSIONS,
   parseTerminalDimensions,
-  readStreamDimensions,
   type PlatformModeCapabilities,
   type PlatformRouteHint,
 } from "./platform-adapter.ts";
@@ -133,15 +131,12 @@ function resolveNodeEnvironment<State, Root>(
   const resizeSource = options.resizeSource ?? options.environment?.resizeSource;
   const dimensions =
     parseTerminalDimensions(options.dimensions) ??
-    parseTerminalDimensions(options.environment?.dimensions) ??
-    (outputIsTTY ? readStreamDimensions(output) : null) ??
-    (inputIsTTY ? readStreamDimensions(input) : null) ??
-    DEFAULT_TERMINAL_DIMENSIONS;
+    parseTerminalDimensions(options.environment?.dimensions);
   return Object.freeze({
     ...(options.environment?.conptyBuild === undefined
       ? {}
       : { conptyBuild: options.environment.conptyBuild }),
-    dimensions,
+    ...(dimensions === null ? {} : { dimensions }),
     ...(hostEnvironment.colorTerm === undefined ? {} : { colorTerm: hostEnvironment.colorTerm }),
     inputIsTTY,
     noColor: hostEnvironment.noColor,
