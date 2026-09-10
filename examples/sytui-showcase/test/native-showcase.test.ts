@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { EventEmitter } from "node:events";
-import { describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import type { SytuiInputStream, SytuiOutputStream, UIActionContext } from "sytui";
 import {
@@ -22,6 +22,21 @@ const NATIVE_ENVIRONMENT = Object.freeze({
 });
 
 describe("SyTUI showcase native facade", () => {
+  const ambientNoColor = process.env.NO_COLOR;
+  const ambientColorTerm = process.env.COLORTERM;
+
+  beforeAll(() => {
+    delete process.env.NO_COLOR;
+    delete process.env.COLORTERM;
+  });
+
+  afterAll(() => {
+    if (ambientNoColor === undefined) delete process.env.NO_COLOR;
+    else process.env.NO_COLOR = ambientNoColor;
+    if (ambientColorTerm === undefined) delete process.env.COLORTERM;
+    else process.env.COLORTERM = ambientColorTerm;
+  });
+
   it("runs the catalogue, Unicode editor, diagnostics, narrow route, and error preview natively", async () => {
     const output = new CaptureOutput();
     const showcase = createShowcaseApp({
