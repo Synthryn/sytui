@@ -226,8 +226,51 @@ fn resize_remains_the_first_wire_operation() {
 }
 
 #[test]
+fn compact_truecolor_preserves_arbitrary_rgb_and_lowers_for_ansi256() {
+    // Compact native styles reserve one tag bit in each 25-bit color field;
+    // the production decoder owns the exact layout.
+    let compact_truecolor = |red: u8, green: u8, blue: u8| {
+        (1_u64 << 24) | (u64::from(red) << 16) | (u64::from(green) << 8) | u64::from(blue)
+    };
+    let style = (1_u64 << 63)
+        | (compact_truecolor(0x12, 0xab, 0xef) << 8)
+        | (compact_truecolor(0x34, 0x56, 0x78) << 33);
+    let after = screen("x", 1, style, TextLayoutOptions::default());
+    let diff = diff_frames(None, &after).expect("diff");
+
+    let truecolor = encode_frame_diff_with_options(
+        &diff,
+        &AnsiEncodeOptions {
+            capabilities: AnsiCapabilities::supported(),
+            ..AnsiEncodeOptions::default()
+        },
+    )
+    .expect("truecolor ANSI");
+    assert!(truecolor.as_str().contains("38;2;18;171;239"));
+    assert!(truecolor.as_str().contains("48;2;52;86;120"));
+
+    let ansi256 = encode_frame_diff_with_options(
+        &diff,
+        &AnsiEncodeOptions {
+            capabilities: AnsiCapabilities {
+                color_depth: AnsiColorDepth::Ansi256,
+                synchronized_output: false,
+                cursor: true,
+                osc8: false,
+            },
+            ..AnsiEncodeOptions::default()
+        },
+    )
+    .expect("ANSI256");
+    assert!(ansi256.as_str().contains("38;5;"));
+    assert!(ansi256.as_str().contains("48;5;"));
+    assert!(!ansi256.as_str().contains("38;2;"));
+    assert!(!ansi256.as_str().contains("48;2;"));
+}
+
+#[test]
 fn styled_empty_cells_emit_background_colored_terminal_spaces() {
-    let style = TextStyle::new((1_u64 << 63) | (272 << 17));
+    let style = TextStyle::new((1_u64 << 63) | (272 << 33));
     let text = TextRun::new("", TextStyle::default()).expect("empty run");
     let empty = TextRunBuffer::new(&[text], default_unicode_profile())
         .expect("buffer")
@@ -260,7 +303,7 @@ fn styled_empty_cells_emit_background_colored_terminal_spaces() {
 
 #[test]
 fn opaque_fill_restores_background_after_clearing_underlying_text() {
-    let style = TextStyle::new((1_u64 << 63) | (272 << 17));
+    let style = TextStyle::new((1_u64 << 63) | (272 << 33));
     let glyph = TextRun::new("x", TextStyle::default()).expect("glyph run");
     let glyph_frame = TextRunBuffer::new(&[glyph], default_unicode_profile())
         .expect("glyph buffer")

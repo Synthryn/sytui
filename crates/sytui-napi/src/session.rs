@@ -4988,34 +4988,51 @@ mod viewport_tests {
     }
 
     fn styled_root_batch(transaction: u64) -> Vec<u8> {
-        MutationBatch::new(
-            CURRENT_PROTOCOL_REVISION,
-            vec![
-                Mutation::CreateRoot { handle: handle(1) },
-                Mutation::CreateText {
-                    handle: handle(2),
-                    parent: handle(1),
-                    text: BoundedText::try_from_str("styled", sytui_protocol::MAX_TEXT_BYTES)
-                        .expect("text"),
-                },
-                Mutation::SetStyle {
-                    handle: handle(2),
-                    name: BoundedText::try_from_str("foreground", sytui_protocol::MAX_TEXT_BYTES)
-                        .expect("foreground style"),
-                    value: PropertyValue::Text(
-                        BoundedText::try_from_str("red", sytui_protocol::MAX_TEXT_BYTES)
-                            .expect("foreground value"),
-                    ),
-                },
-                Mutation::Append { parent: handle(1), child: handle(2) },
-                Mutation::Commit {
-                    transaction: TransactionId::new(transaction).expect("transaction"),
-                },
-            ],
-        )
-        .expect("styled root batch")
-        .encode()
-        .expect("encoded styled root batch")
+        styled_root_batch_with_colors(transaction, "red", None)
+    }
+
+    fn styled_root_batch_with_colors(
+        transaction: u64,
+        foreground: &str,
+        background: Option<&str>,
+    ) -> Vec<u8> {
+        let mut operations = vec![
+            Mutation::CreateRoot { handle: handle(1) },
+            Mutation::CreateText {
+                handle: handle(2),
+                parent: handle(1),
+                text: BoundedText::try_from_str("styled", sytui_protocol::MAX_TEXT_BYTES)
+                    .expect("text"),
+            },
+            Mutation::SetStyle {
+                handle: handle(2),
+                name: BoundedText::try_from_str("foreground", sytui_protocol::MAX_TEXT_BYTES)
+                    .expect("foreground style"),
+                value: PropertyValue::Text(
+                    BoundedText::try_from_str(foreground, sytui_protocol::MAX_TEXT_BYTES)
+                        .expect("foreground value"),
+                ),
+            },
+        ];
+        if let Some(background) = background {
+            operations.push(Mutation::SetStyle {
+                handle: handle(2),
+                name: BoundedText::try_from_str("background", sytui_protocol::MAX_TEXT_BYTES)
+                    .expect("background style"),
+                value: PropertyValue::Text(
+                    BoundedText::try_from_str(background, sytui_protocol::MAX_TEXT_BYTES)
+                        .expect("background value"),
+                ),
+            });
+        }
+        operations.extend([
+            Mutation::Append { parent: handle(1), child: handle(2) },
+            Mutation::Commit { transaction: TransactionId::new(transaction).expect("transaction") },
+        ]);
+        MutationBatch::new(CURRENT_PROTOCOL_REVISION, operations)
+            .expect("styled root batch")
+            .encode()
+            .expect("encoded styled root batch")
     }
 
     fn class_root_batch(transaction: u64, source: &str) -> Vec<u8> {
@@ -5260,6 +5277,21 @@ mod viewport_tests {
         session.drain_output_handle(u32::MAX).expect("styled output")
     }
 
+    fn arbitrary_rgb_output(color_depth: &str) -> String {
+        let session = NativeSession::with_event_limit_and_mode(2, NativeTerminalMode::Headless);
+        let mut context = context(1);
+        context.color_depth = Some(String::from(color_depth));
+        session
+            .commit_with_context_handle(
+                &styled_root_batch_with_colors(1, "truecolor:12abef", Some("truecolor:345678")),
+                context,
+            )
+            .expect("arbitrary RGB commit accepted");
+        drain_ready_events(&session, 1);
+        String::from_utf8(session.drain_output_handle(u32::MAX).expect("arbitrary RGB output"))
+            .expect("arbitrary RGB output UTF-8")
+    }
+
     fn headless_output(context: NativeCommitContext) -> Vec<u8> {
         let session = NativeSession::with_event_limit_and_mode(2, NativeTerminalMode::Headless);
         session
@@ -5315,6 +5347,19 @@ mod viewport_tests {
             .expect("native monochrome output");
         assert!(monochrome.contains("\x1b[0m"));
         assert!(!monochrome.contains(";31;"));
+    }
+
+    #[test]
+    fn arbitrary_rgb_style_values_preserve_truecolor_and_lower_to_ansi256() {
+        let truecolor = arbitrary_rgb_output("truecolor");
+        assert!(truecolor.contains("38;2;18;171;239"));
+        assert!(truecolor.contains("48;2;52;86;120"));
+
+        let ansi256 = arbitrary_rgb_output("ansi256");
+        assert!(ansi256.contains("38;5;"));
+        assert!(ansi256.contains("48;5;"));
+        assert!(!ansi256.contains("38;2;"));
+        assert!(!ansi256.contains("48;2;"));
     }
 
     #[test]

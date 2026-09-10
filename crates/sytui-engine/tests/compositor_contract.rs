@@ -182,7 +182,7 @@ fn equal_z_index_uses_source_order_as_a_stable_tie_breaker() {
 #[test]
 fn clipped_background_fills_empty_cells_and_stays_behind_foreground_text() {
     let marker = 1_u64 << 63;
-    let background = TextStyle::new(marker | (5 << 17));
+    let background = TextStyle::new(marker | (5 << 33));
     let foreground = TextStyle::new(marker | (8 << 8));
     let base = PaintSurface::new(frame("card", 4, foreground.id(), None), VisualLayer::Content, 0)
         .with_origin(0, 0)
@@ -196,7 +196,7 @@ fn clipped_background_fills_empty_cells_and_stays_behind_foreground_text() {
 
     assert_eq!(
         composed.screen().cell(0, 0).expect("text").style().id(),
-        marker | (8 << 8) | (5 << 17)
+        marker | (8 << 8) | (5 << 33)
     );
     assert_eq!(composed.screen().text_at(0, 1), Some("a"));
     assert_eq!(composed.screen().text_at(0, 2), None);
@@ -206,8 +206,8 @@ fn clipped_background_fills_empty_cells_and_stays_behind_foreground_text() {
 #[test]
 fn opaque_surface_replaces_underlay_before_clipped_child_content() {
     let marker = 1_u64 << 63;
-    let base = TextStyle::new(marker | 1 | (2 << 8) | (5 << 17));
-    let background = TextStyle::new(marker | (13 << 17));
+    let base = TextStyle::new(marker | 1 | (2 << 8) | (5 << 33));
+    let background = TextStyle::new(marker | (13 << 33));
     let child = TextStyle::new(marker | (8 << 8));
     let composed = compose(
         6,
@@ -229,7 +229,7 @@ fn opaque_surface_replaces_underlay_before_clipped_child_content() {
     assert_eq!(composed.screen().text_at(0, 1), None);
     assert_eq!(composed.screen().cell(0, 1).expect("fill").style(), background);
     assert_eq!(composed.screen().text_at(0, 3), Some("C"));
-    assert_eq!(composed.screen().cell(0, 3).expect("child").style().id(), child.id() | (13 << 17));
+    assert_eq!(composed.screen().cell(0, 3).expect("child").style().id(), child.id() | (13 << 33));
     assert_eq!(composed.screen().text_at(0, 5), Some("f"));
     assert_eq!(composed.screen().cell(0, 5).expect("base").style(), base);
 }
@@ -237,7 +237,7 @@ fn opaque_surface_replaces_underlay_before_clipped_child_content() {
 #[test]
 fn transparent_surface_preserves_uncovered_underlay() {
     let marker = 1_u64 << 63;
-    let base = TextStyle::new(marker | 1 | (2 << 8) | (5 << 17));
+    let base = TextStyle::new(marker | 1 | (2 << 8) | (5 << 33));
     let child = TextStyle::new(marker | (8 << 8));
     let composed = compose(
         4,
@@ -253,14 +253,14 @@ fn transparent_surface_preserves_uncovered_underlay() {
     assert_eq!(composed.screen().text_at(0, 0), Some("b"));
     assert_eq!(composed.screen().cell(0, 0).expect("base").style(), base);
     assert_eq!(composed.screen().text_at(0, 1), Some("O"));
-    assert_eq!(composed.screen().cell(0, 1).expect("child").style().id(), child.id() | (5 << 17));
+    assert_eq!(composed.screen().cell(0, 1).expect("child").style().id(), child.id() | (5 << 33));
     assert_eq!(composed.screen().text_at(0, 3), Some("e"));
     assert_eq!(composed.screen().cell(0, 3).expect("base").style(), base);
 }
 
 #[test]
 fn maximum_overlapping_background_placements_fail_before_cell_writes() {
-    let background = TextStyle::new((1_u64 << 63) | (5 << 17));
+    let background = TextStyle::new((1_u64 << 63) | (5 << 33));
     let empty = frame("", 1, 0, None);
     let surfaces = (0..MAX_LAYOUT_NODES)
         .map(|order| {

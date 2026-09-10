@@ -390,7 +390,7 @@ fn native_pipeline_fills_styled_container_padding_without_losing_text_color() {
     engine.layout(LayoutViewport { columns: 8, rows: 4 }).expect("layout");
 
     let frame = engine.commit_frame(8).expect("frame");
-    let background = 272_u64 << 17;
+    let background = 272_u64 << 33;
     let foreground = 24_u64 << 8;
     for (index, cell) in frame.screen().cells().iter().enumerate() {
         assert_eq!(cell.style().id() & background, background, "cell {index}");
@@ -428,7 +428,7 @@ fn native_pipeline_leaves_nonopaque_backgrounds_on_the_graphics_path() {
 
     let frame = engine.commit_frame(4).expect("frame");
     for cell in frame.screen().cells() {
-        assert_eq!(cell.style().id() & (0x1ff << 17), 5 << 17);
+        assert_eq!(cell.style().id() & (0x1ff << 33), 5 << 33);
     }
 }
 
@@ -602,8 +602,8 @@ fn native_pipeline_clips_scrolled_nested_backgrounds_to_the_viewport() {
     engine.layout(LayoutViewport { columns: 4, rows: 2 }).expect("layout");
 
     let frame = engine.commit_frame(4).expect("frame");
-    let blue = 5_u64 << 17;
-    let red = 2_u64 << 17;
+    let blue = 5_u64 << 33;
+    let red = 2_u64 << 33;
     for column in 0..4 {
         assert_eq!(frame.screen().cell(0, column).expect("child").style().id() & red, red);
         assert_eq!(frame.screen().cell(1, column).expect("root").style().id() & blue, blue);
@@ -1019,8 +1019,8 @@ fn fixed_height_padded_border_clips_text_and_matches_retained_paint() {
     assert_eq!(cells.screen().text_at(3, 1), None);
     assert_eq!(cells.screen().cell(3, 1).expect("bottom padding").role(), CellRole::Empty);
     assert_eq!(
-        cells.screen().cell(3, 1).expect("bottom padding").style().id() & (5 << 17),
-        5 << 17
+        cells.screen().cell(3, 1).expect("bottom padding").style().id() & (5 << 33),
+        5 << 33
     );
     let generation = PixelGeometryGeneration::new(1, "test", 1).expect("generation");
     let witness = PixelGeometryWitness::try_new(
