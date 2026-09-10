@@ -78,6 +78,121 @@ fn maps_typed_styles_to_native_layout_values_and_synthetic_root() {
 }
 
 #[test]
+fn alignment_classes_parse_lower_and_render_at_supported_viewports() {
+    let cases = [
+        ("justify-center", [55, 15, 5], [0, 0, 0]),
+        ("justify-end", [110, 30, 10], [0, 0, 0]),
+        ("items-center", [0, 0, 0], [4, 4, 4]),
+        ("items-end", [0, 0, 0], [8, 8, 8]),
+    ];
+    let viewports = [120_u32, 40, 20];
+
+    for (utility, expected_x, expected_y) in cases {
+        for (index, columns) in viewports.into_iter().enumerate() {
+            let root = handle(1);
+            let first = handle(2);
+            let second = handle(3);
+            let mut engine = Engine::new();
+            engine
+                .apply_batch(&batch(vec![
+                    Mutation::CreateRoot { handle: root },
+                    Mutation::CreateView { handle: first, parent: root },
+                    Mutation::CreateView { handle: second, parent: root },
+                    Mutation::SetStyleClasses {
+                        handle: root,
+                        source: text(&format!("row {utility}")),
+                    },
+                    Mutation::SetStyle {
+                        handle: root,
+                        name: text("width"),
+                        value: PropertyValue::Text(text("percent:10000")),
+                    },
+                    Mutation::SetStyle {
+                        handle: root,
+                        name: text("height"),
+                        value: PropertyValue::Integer(10),
+                    },
+                    Mutation::SetStyle {
+                        handle: first,
+                        name: text("width"),
+                        value: PropertyValue::Integer(5),
+                    },
+                    Mutation::SetStyle {
+                        handle: first,
+                        name: text("height"),
+                        value: PropertyValue::Integer(2),
+                    },
+                    Mutation::SetStyle {
+                        handle: second,
+                        name: text("width"),
+                        value: PropertyValue::Integer(5),
+                    },
+                    Mutation::SetStyle {
+                        handle: second,
+                        name: text("height"),
+                        value: PropertyValue::Integer(2),
+                    },
+                    Mutation::Commit { transaction: TransactionId::new(1).expect("transaction") },
+                ]))
+                .expect("alignment classes apply");
+
+            let result = engine
+                .layout(LayoutViewport { columns, rows: 10 })
+                .expect("alignment classes render");
+            let first_rect = result
+                .placements
+                .iter()
+                .find(|placement| placement.id == 2)
+                .expect("first child placement")
+                .rect;
+            let second_rect = result
+                .placements
+                .iter()
+                .find(|placement| placement.id == 3)
+                .expect("second child placement")
+                .rect;
+            assert_eq!(first_rect.x, expected_x[index], "{utility} at {columns} columns");
+            assert_eq!(second_rect.x, expected_x[index] + 5, "{utility} at {columns} columns");
+            assert_eq!(first_rect.y, expected_y[index], "{utility} at {columns} columns");
+            assert_eq!(second_rect.y, expected_y[index], "{utility} at {columns} columns");
+        }
+    }
+}
+
+#[test]
+fn inline_alignment_declarations_override_class_utilities() {
+    let root = handle(1);
+    let mut engine = Engine::new();
+    engine
+        .apply_batch(&batch(vec![
+            Mutation::CreateRoot { handle: root },
+            Mutation::SetStyleClasses {
+                handle: root,
+                source: text("row justify-center items-center"),
+            },
+            Mutation::SetStyle {
+                handle: root,
+                name: text("justify-content"),
+                value: PropertyValue::Text(text("end")),
+            },
+            Mutation::SetStyle {
+                handle: root,
+                name: text("align-items"),
+                value: PropertyValue::Text(text("end")),
+            },
+            Mutation::Commit { transaction: TransactionId::new(1).expect("transaction") },
+        ]))
+        .expect("alignment override applies");
+
+    let request = engine
+        .layout_request(LayoutViewport { columns: 40, rows: 10 })
+        .expect("alignment override lowers");
+    let node = &request.root.children[0];
+    assert_eq!(node.justify, sytui_engine::LayoutJustify::End);
+    assert_eq!(node.align, LayoutAlign::End);
+}
+
+#[test]
 fn resolves_contextual_class_widths_before_building_the_layout_request() {
     let root = handle(1);
     let mut engine = Engine::new();

@@ -1,0 +1,61 @@
+{
+  "contractId": "sytui.tailwind.compatibility",
+  "revision": "0.7",
+  "hashAlgorithm": "sha256",
+  "artifacts": {
+    "inventory": {
+      "path": "spec/tailwind-compat.json",
+      "schemaPath": "spec/tailwind-compat.schema.json",
+      "revision": "1.1",
+      "sha256": "111864d478d8e0dea98435fb50299e8fb23b1b7f22174d8257ff3a9ba6e9052f",
+      "schemaSha256": "05c06568d6c6ef3f844fc0e2009bf7a8ff6c5de37cb166ee9e8bb43cf078bdba"
+    },
+    "mapping": {
+      "path": "spec/tailwind-terminal-mapping.json",
+      "revision": "0.6",
+      "sha256": "27e70dd22f64dafb28d8ce05eb445875df736cf61048a6df3be0655c94e042d6",
+      "mappingDigest": "190872443245bc3ba6ab78b426a75dfc13aa01214dc65119b18e886944b91406"
+    },
+    "styleCatalog": {
+      "path": "spec/sytui/styleir-layout-catalog.json",
+      "contractId": "sytui.style-catalog",
+      "revision": "0.6",
+      "sha256": "03a02171e782679dfcbeb7c28d7ef2539ee89aa28e538b6f828f481babf11247",
+      "manifestDigest": "d6f7a51c79a4cbbb9ce9f970d7586ecfd49989b6c7b2eeff620c0e46e2764b20"
+    }
+  },
+  "packageAgreement": {
+    "bunEngine": ">=1.3 <2",
+    "internalDependencyPins": "exact",
+    "nodeEngine": ">=22 <25",
+    "packageNames": [
+      "sytui",
+      "@sytui/controllers",
+      "@sytui/core",
+      "@sytui/extension-host",
+      "@sytui/extension-sdk",
+      "@sytui/host-node",
+      "@sytui/jsx",
+      "@sytui/primitives",
+      "@sytui/spec",
+      "@sytui/testing",
+      "@sytui/ui"
+    ],
+    "private": true,
+    "version": "0.0.0"
+  },
+  "compatibilityAxes": {
+    "contract": "exact-major-minor",
+    "inventory": "exact-sha256",
+    "mapping": "exact-sha256",
+    "package": "exact-package-set",
+    "styleCatalog": "exact-revision-and-sha256"
+  },
+  "migration": {
+    "breaking": "new-major-minor",
+    "compatible": "same-major-minor",
+    "key": "contract-major-minor",
+    "unknown": "fail-closed"
+  },
+  "manifestDigest": "eb57727d44292e88678fb0fedac7c9915a1896f6274cd504493511544979017a"
+}

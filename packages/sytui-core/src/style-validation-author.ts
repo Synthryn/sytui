@@ -207,6 +207,20 @@ export function validateAuthorStyle(style: AuthorStyle, label: string): void {
     if (layout.paddingBottom !== undefined)
       validateBound(layout.paddingBottom, `${label} paddingBottom`);
     if (layout.paddingLeft !== undefined) validateBound(layout.paddingLeft, `${label} paddingLeft`);
+    if (
+      layout.justify !== undefined &&
+      !["start", "center", "end", "space-between", "space-around", "space-evenly"].includes(
+        layout.justify,
+      )
+    ) {
+      invalid("a terminal justify value", layout.justify);
+    }
+    if (
+      layout.align !== undefined &&
+      !["start", "center", "end", "stretch"].includes(layout.align)
+    ) {
+      invalid("a terminal align value", layout.align);
+    }
     if (layout.minWidth !== undefined) validateBound(layout.minWidth, `${label} minWidth`);
     if (layout.minHeight !== undefined) validateBound(layout.minHeight, `${label} minHeight`);
     if (layout.width !== undefined) validateLength(layout.width, `${label} width`);

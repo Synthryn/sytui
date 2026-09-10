@@ -799,6 +799,8 @@ function styleForNative(style: CompiledDeclaredStyle, richPaint?: StyleRichPaint
       height: lengthForNative(style.layout.height),
       gap: style.layout.gap,
       padding: style.layout.padding,
+      justify: style.layout.justify,
+      align: style.layout.align,
       paddingTop: style.layout.paddingTop,
       paddingRight: style.layout.paddingRight,
       paddingBottom: style.layout.paddingBottom,

@@ -16,7 +16,22 @@ describe("flex/grid utility family", () => {
   it("leaves existing layout-family ownership to the layout utility", () => {
     const target = { unchanged: true };
 
-    for (const utility of ["row", "col", "grow", "gap-2"]) {
+    for (const utility of [
+      "row",
+      "col",
+      "grow",
+      "gap-2",
+      "justify-start",
+      "justify-center",
+      "justify-end",
+      "justify-between",
+      "justify-around",
+      "justify-evenly",
+      "items-start",
+      "items-center",
+      "items-end",
+      "items-stretch",
+    ]) {
       expect(validateFlexGridUtility(utility)).toBe(false);
       expect(applyFlexGridUtility(target, utility)).toBe(false);
     }
@@ -36,8 +51,6 @@ describe("flex/grid utility family", () => {
       "grow-0",
       "shrink-0",
       "order-1",
-      "justify-center",
-      "items-center",
       "content-around",
       "self-end",
       "place-items-center",

@@ -23,14 +23,14 @@ pub use crate::style_registry::{
 
 /// The catalog contract revision. This is independent from the registry wire
 /// revision so catalog metadata can evolve without changing value encoding.
-pub const CURRENT_STYLE_CATALOG_REVISION: Revision = Revision::new(0, 6);
+pub const CURRENT_STYLE_CATALOG_REVISION: Revision = Revision::new(0, 7);
 
 /// Number of rows in the checked-in `StyleIR` catalog.
 pub const STYLE_CATALOG_ENTRY_COUNT: usize = 194;
 
 /// SHA-256 digest of the checked-in `StyleIR` catalog manifest.
 pub const STYLE_CATALOG_MANIFEST_DIGEST: &str =
-    "d6f7a51c79a4cbbb9ce9f970d7586ecfd49989b6c7b2eeff620c0e46e2764b20";
+    "f87f61db8d74a603e90993caa6066b38d00d0cd9f151b0489cd917e883454411";
 
 /// Immutable compatibility lock for canonical catalog IDs and names.
 pub const STYLE_CATALOG_ID_NAME_LOCK: &[(u32, &str)] = &[
@@ -2084,9 +2084,38 @@ pub const STYLE_UTILITY_INVENTORY: &[StyleUtilityContract] = &[
         values: &["visible"],
     },
     StyleUtilityContract {
+        utility: "justify-start",
+        property: "justify-content",
+        values: &["start"],
+    },
+    StyleUtilityContract {
         utility: "justify-center",
         property: "justify-content",
         values: &["center"],
+    },
+    StyleUtilityContract { utility: "justify-end", property: "justify-content", values: &["end"] },
+    StyleUtilityContract {
+        utility: "justify-between",
+        property: "justify-content",
+        values: &["space-between"],
+    },
+    StyleUtilityContract {
+        utility: "justify-around",
+        property: "justify-content",
+        values: &["space-around"],
+    },
+    StyleUtilityContract {
+        utility: "justify-evenly",
+        property: "justify-content",
+        values: &["space-evenly"],
+    },
+    StyleUtilityContract { utility: "items-start", property: "align-items", values: &["start"] },
+    StyleUtilityContract { utility: "items-center", property: "align-items", values: &["center"] },
+    StyleUtilityContract { utility: "items-end", property: "align-items", values: &["end"] },
+    StyleUtilityContract {
+        utility: "items-stretch",
+        property: "align-items",
+        values: &["stretch"],
     },
     StyleUtilityContract { utility: "bold", property: "font-weight", values: &["bold"] },
     StyleUtilityContract { utility: "italic", property: "font-style", values: &["italic"] },
@@ -5043,6 +5072,8 @@ const STYLE_IR_LOWERED_PROPERTIES: &[&str] = &[
     "height",
     "gap",
     "padding",
+    "justify-content",
+    "align-items",
     "padding-top",
     "padding-right",
     "padding-bottom",
@@ -7415,7 +7446,7 @@ mod tests {
             "catalog manifest",
         );
         assert_eq!(manifest_string(root, "contractId"), "sytui.style-catalog");
-        assert_eq!(manifest_string(root, "revision"), "0.6");
+        assert_eq!(manifest_string(root, "revision"), "0.7");
         assert_eq!(manifest_string(root, "registryRevision"), "0.3");
         assert_eq!(manifest_string(root, "hashAlgorithm"), "sha256");
         assert_eq!(
@@ -7633,7 +7664,7 @@ mod tests {
             "catalog golden vector",
         );
         assert_eq!(manifest_string(vector, "id"), "layout-text-cell-catalog");
-        assert_eq!(manifest_string(vector, "catalogRevision"), "0.6");
+        assert_eq!(manifest_string(vector, "catalogRevision"), "0.7");
         assert_eq!(manifest_string(vector, "registryRevision"), "0.3");
         assert_eq!(manifest_field(vector, "entryCount").as_u64(), catalog.len() as u64);
         let binary = decode_hex(manifest_string(vector, "canonicalBytesHex"));

@@ -8,7 +8,7 @@ export const MAX_INLINE_STYLE_TOKEN_BYTES = 128;
 export const MAX_INLINE_STYLE_SOURCE_BYTES = 16_384;
 
 /**
- * Generated from `spec/sytui/styleir-layout-catalog.json` (catalog 0.6,
+ * Generated from `spec/sytui/styleir-layout-catalog.json` (catalog 0.7,
  * registry 0.3). Keep this list in lockstep with the Rust catalog: context
  * predicates and explicitly unsupported properties are intentionally absent.
  */

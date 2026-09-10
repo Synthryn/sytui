@@ -29,6 +29,8 @@ export const ARBITRARY_STYLE_PROPERTIES = Object.freeze([
   "border-radius",
   "color",
   "direction",
+  "justify-content",
+  "align-items",
   "gap",
   "height",
   "min-height",

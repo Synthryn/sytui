@@ -138,6 +138,8 @@ const DEFAULT_STYLE: CompiledDeclaredStyle = Object.freeze({
     width: Object.freeze({ kind: "auto" }),
     height: Object.freeze({ kind: "auto" }),
     ...Object.freeze({ gap: 0, padding: 0 }),
+    justify: "start",
+    align: "stretch",
     ...Object.freeze({ paddingTop: 0, paddingRight: 0, paddingBottom: 0, paddingLeft: 0 }),
     overflow: "visible",
     ...Object.freeze({ overflowX: "visible", overflowY: "visible", scrollbarWidth: 0 }),

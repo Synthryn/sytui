@@ -55,6 +55,34 @@ export function applySupported(target: MutableStyle, parsed: ParsedArbitraryUtil
     target.layout.direction = value.value;
     return;
   }
+  if (property === "justify-content") {
+    if (
+      value.kind !== "keyword" ||
+      (value.value !== "start" &&
+        value.value !== "center" &&
+        value.value !== "end" &&
+        value.value !== "space-between" &&
+        value.value !== "space-around" &&
+        value.value !== "space-evenly")
+    ) {
+      invalid("a terminal justify-content value", parsed.rawValue);
+    }
+    target.layout.justify = value.value;
+    return;
+  }
+  if (property === "align-items") {
+    if (
+      value.kind !== "keyword" ||
+      (value.value !== "start" &&
+        value.value !== "center" &&
+        value.value !== "end" &&
+        value.value !== "stretch")
+    ) {
+      invalid("a terminal align-items value", parsed.rawValue);
+    }
+    target.layout.align = value.value;
+    return;
+  }
   if (property === "overflow" || property === "overflow-x" || property === "overflow-y") {
     const overflow = overflowValue(value, property);
     if (property === "overflow") target.layout.overflow = overflow;

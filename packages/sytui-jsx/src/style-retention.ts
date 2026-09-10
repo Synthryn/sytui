@@ -178,6 +178,8 @@ function stylePropertyMap(compilation: StyleCompilation): ReadonlyMap<string, Sl
   styles.set("height", lengthValue(layout.height));
   styles.set("gap", integerValue(layout.gap));
   styles.set("padding", integerValue(layout.padding));
+  styles.set("justify", textValue(layout.justify));
+  styles.set("align", textValue(layout.align));
   styles.set("overflow", textValue(layout.overflow));
   styles.set("overflowX", textValue(layout.overflowX));
   styles.set("overflowY", textValue(layout.overflowY));

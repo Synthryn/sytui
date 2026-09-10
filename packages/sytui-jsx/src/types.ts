@@ -223,6 +223,8 @@ export interface UILayoutStyle {
   readonly height?: UILength;
   readonly gap?: number;
   readonly padding?: number;
+  readonly justify?: "start" | "center" | "end" | "space-between" | "space-around" | "space-evenly";
+  readonly align?: "start" | "center" | "end" | "stretch";
   readonly overflow?: OverflowValue;
   readonly overflowX?: OverflowValue;
   readonly overflowY?: OverflowValue;

@@ -140,6 +140,12 @@ function propertyValueAccepted(property: ArbitraryStyleProperty, value: CssValue
       return opacityValueAccepted(value);
     case "direction":
       return keywordIs(value, "row") || keywordIs(value, "column");
+    case "justify-content":
+      return ["start", "center", "end", "space-between", "space-around", "space-evenly"].some(
+        (item) => keywordIs(value, item),
+      );
+    case "align-items":
+      return ["start", "center", "end", "stretch"].some((item) => keywordIs(value, item));
     case "overflow":
     case "overflow-x":
     case "overflow-y":

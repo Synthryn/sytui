@@ -49,7 +49,7 @@ fn complete_class_lists_compile_in_rust_and_preserve_inline_precedence() {
                 Mutation::SetStyleClasses {
                     handle: root,
                     source: text(
-                        "row gap-2 bg-red bold grow justify-center [pointer-events:none] [glyph-profile:ascii]",
+                        "row gap-2 bg-red bold grow justify-center items-center [pointer-events:none] [glyph-profile:ascii]",
                     ),
                 },
                 Mutation::SetStyle {
@@ -70,6 +70,10 @@ fn complete_class_lists_compile_in_rust_and_preserve_inline_precedence() {
     assert_eq!(node.styles().get("flex-grow"), Some(&sytui_protocol::PropertyValue::Integer(1)));
     assert_eq!(
         node.styles().get("justify"),
+        Some(&sytui_protocol::PropertyValue::Text(text("center"))),
+    );
+    assert_eq!(
+        node.styles().get("align"),
         Some(&sytui_protocol::PropertyValue::Text(text("center"))),
     );
     assert_eq!(

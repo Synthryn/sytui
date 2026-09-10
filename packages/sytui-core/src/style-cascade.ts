@@ -169,6 +169,8 @@ export const DEFAULT_STYLE_CASCADE_PROPERTIES: Readonly<
   height: freeze({ initial: freeze({ kind: "auto" }), inherited: false }),
   gap: freeze({ initial: 0, inherited: false }),
   padding: freeze({ initial: 0, inherited: false }),
+  "justify-content": freeze({ initial: "start", inherited: false }),
+  "align-items": freeze({ initial: "stretch", inherited: false }),
   "padding-top": freeze({ initial: 0, inherited: false }),
   "padding-right": freeze({ initial: 0, inherited: false }),
   "padding-bottom": freeze({ initial: 0, inherited: false }),

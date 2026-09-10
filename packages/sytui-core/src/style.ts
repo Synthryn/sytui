@@ -108,6 +108,16 @@ export type StyleUtilityLeaf<TokenName extends string = string> =
   | `h-${number}`
   | `min-w-${number}`
   | `min-h-${number}`
+  | "justify-start"
+  | "justify-center"
+  | "justify-end"
+  | "justify-between"
+  | "justify-around"
+  | "justify-evenly"
+  | "items-start"
+  | "items-center"
+  | "items-end"
+  | "items-stretch"
   | `opacity-${number}`
   | `rounded-${number}`
   | "overflow-clip"
@@ -256,6 +266,8 @@ export interface StyleLayoutPatch {
   readonly paddingRight?: number;
   readonly paddingBottom?: number;
   readonly paddingLeft?: number;
+  readonly justify?: "start" | "center" | "end" | "space-between" | "space-around" | "space-evenly";
+  readonly align?: "start" | "center" | "end" | "stretch";
   readonly overflow?: OverflowValue;
   readonly overflowX?: OverflowValue;
   readonly overflowY?: OverflowValue;
@@ -430,6 +442,8 @@ export interface ResolvedTheme {
 }
 
 export interface StyleLayoutIR extends LayoutStyle {
+  readonly justify: "start" | "center" | "end" | "space-between" | "space-around" | "space-evenly";
+  readonly align: "start" | "center" | "end" | "stretch";
   /** Physical cell insets retained beside the legacy uniform padding value. */
   readonly paddingTop: number;
   readonly paddingRight: number;
@@ -487,6 +501,8 @@ export function toDeclaredStyle(style: StyleIR): CompiledDeclaredStyle {
       height: cloneLength(style.layout.height),
       gap: style.layout.gap,
       padding: style.layout.padding,
+      justify: style.layout.justify,
+      align: style.layout.align,
       paddingTop: style.layout.paddingTop,
       paddingRight: style.layout.paddingRight,
       paddingBottom: style.layout.paddingBottom,

@@ -3,7 +3,21 @@ import { SYTUI_CORE_REVISION, contractErrorContext, contractFailure } from "@syt
 import { validateUtilityToken } from "./style-validation.ts";
 
 /** Utilities already implemented by `style-utility-layout.ts`. */
-const LAYOUT_OWNED = new Set(["row", "col", "grow"]);
+const LAYOUT_OWNED = new Set([
+  "row",
+  "col",
+  "grow",
+  "justify-start",
+  "justify-center",
+  "justify-end",
+  "justify-between",
+  "justify-around",
+  "justify-evenly",
+  "items-start",
+  "items-center",
+  "items-end",
+  "items-stretch",
+]);
 
 /**
  * This family is intentionally an admission boundary, not a browser layout

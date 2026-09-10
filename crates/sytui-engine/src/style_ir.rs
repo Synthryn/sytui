@@ -13,11 +13,11 @@ use std::{
 use sytui_protocol::{BoundedText, MAX_TEXT_BYTES, PropertyValue};
 
 use crate::{
-    LayoutAxis, LayoutInsets, LayoutLength, LayoutOverflow, MAX_GRADIENT_POSITION,
-    MAX_PAINT_DIMENSION, MAX_PAINT_GRADIENT_STOPS, NativeTextPolicy, PaintColor, PaintPoint,
-    ResolvedStyleLength, StackingMetadata, StyleCascadeProvenance, StyleCascadeResult,
-    StyleCatalog, StyleComputedStyle, StyleLength, StylePropertyId, StyleResolutionContext,
-    StyleResolutionTarget, StyleValue,
+    LayoutAlign, LayoutAxis, LayoutInsets, LayoutJustify, LayoutLength, LayoutOverflow,
+    MAX_GRADIENT_POSITION, MAX_PAINT_DIMENSION, MAX_PAINT_GRADIENT_STOPS, NativeTextPolicy,
+    PaintColor, PaintPoint, ResolvedStyleLength, StackingMetadata, StyleCascadeProvenance,
+    StyleCascadeResult, StyleCatalog, StyleComputedStyle, StyleLength, StylePropertyId,
+    StyleResolutionContext, StyleResolutionTarget, StyleValue,
 };
 
 /// Maximum coordinate, dimension, inset, radius, or paint effect extent.
@@ -89,6 +89,8 @@ pub(crate) struct StyleLayout {
     height: LayoutLength,
     gap: u32,
     padding: LayoutInsets,
+    justify: LayoutJustify,
+    align: LayoutAlign,
 }
 
 /// Resolved length values at the layout or native-paint boundary.
@@ -134,7 +136,15 @@ impl StyleLayout {
         gap: u32,
         padding: LayoutInsets,
     ) -> Result<Self, StyleError> {
-        let value = Self { direction, width, height, gap, padding };
+        let value = Self {
+            direction,
+            width,
+            height,
+            gap,
+            padding,
+            justify: LayoutJustify::Start,
+            align: LayoutAlign::Stretch,
+        };
         value.validate()?;
         Ok(value)
     }
@@ -959,6 +969,10 @@ impl StyleIR {
                 "padding-left" => PropertyValue::Integer(i64::from(self.layout.padding.left)),
                 "padding-inline" => PropertyValue::Integer(i64::from(self.layout.padding.left)),
                 "padding-block" => PropertyValue::Integer(i64::from(self.layout.padding.top)),
+                "justify-content" => {
+                    PropertyValue::Text(retained_text(justify_text(self.layout.justify))?)
+                }
+                "align-items" => PropertyValue::Text(retained_text(align_text(self.layout.align))?),
                 "overflow" => PropertyValue::Text(retained_text(match self.overflow {
                     LayoutOverflow::Clip => "clip",
                     LayoutOverflow::Hidden => "hidden",
@@ -970,10 +984,9 @@ impl StyleIR {
                 "border-color" => PropertyValue::Text(retained_color(self.paint.border.color)?),
                 "border-radius" => PropertyValue::Integer(i64::from(self.paint.radius)),
                 "opacity" => PropertyValue::Integer(i64::from(self.paint.opacity.value())),
-                "flex-grow" | "justify-content" | "overflow-x" | "overflow-y"
-                | "scrollbar-width" | "min-width" | "min-height" | "pointer-events"
-                | "glyph-profile" | "font-weight" | "font-style" | "text-decoration"
-                | "text-overflow" => {
+                "flex-grow" | "overflow-x" | "overflow-y" | "scrollbar-width" | "min-width"
+                | "min-height" | "pointer-events" | "glyph-profile" | "font-weight"
+                | "font-style" | "text-decoration" | "text-overflow" => {
                     let value = computed.value(*property).ok_or_else(|| {
                         StyleError::invalid(format!(
                             "style property {} has no computed value",
@@ -1022,6 +1035,7 @@ impl StyleIR {
                 "glyph-profile" => "glyphProfile",
                 "flex-grow" => "flex-grow",
                 "justify-content" => "justify",
+                "align-items" => "align",
                 "text-overflow" => "truncate",
                 _ => entry.name(),
             };
@@ -1259,6 +1273,12 @@ fn apply_style_value(
             style.layout.padding.top = padding;
             style.layout.padding.bottom = padding;
         }
+        "justify-content" => {
+            style.layout.justify = parse_justify_value(value, entry.name())?;
+        }
+        "align-items" => {
+            style.layout.align = parse_align_value(value, entry.name())?;
+        }
         "overflow" => {
             style.overflow = match enum_value(value, entry.name())? {
                 "clip" => LayoutOverflow::Clip,
@@ -1322,7 +1342,6 @@ pub(crate) fn is_retained_property(name: &str) -> bool {
         || matches!(
             name,
             "flex-grow"
-                | "justify-content"
                 | "overflow-x"
                 | "overflow-y"
                 | "scrollbar-width"
@@ -1347,14 +1366,12 @@ fn retained_extra_value(name: &str, value: &StyleValue) -> Result<PropertyValue,
             StyleValue::Length(value) => Ok(PropertyValue::Text(retained_length(*value)?)),
             _ => Err(StyleError::invalid(format!("style property {name} expects a length"))),
         },
-        "justify-content" | "overflow-x" | "overflow-y" | "pointer-events" | "glyph-profile" => {
-            match value {
-                StyleValue::Enum(value) | StyleValue::Text(value) => {
-                    Ok(PropertyValue::Text(retained_text(value)?))
-                }
-                _ => Err(StyleError::invalid(format!("style property {name} expects text"))),
+        "overflow-x" | "overflow-y" | "pointer-events" | "glyph-profile" => match value {
+            StyleValue::Enum(value) | StyleValue::Text(value) => {
+                Ok(PropertyValue::Text(retained_text(value)?))
             }
-        }
+            _ => Err(StyleError::invalid(format!("style property {name} expects text"))),
+        },
         "text-overflow" => match value {
             StyleValue::Enum(value) if value == "ellipsis" => Ok(PropertyValue::Bool(true)),
             StyleValue::Enum(value) if value == "clip" => Ok(PropertyValue::Bool(false)),
@@ -1394,6 +1411,53 @@ fn enum_value<'a>(value: &'a StyleValue, name: &str) -> Result<&'a str, StyleErr
     match value {
         StyleValue::Enum(value) => Ok(value),
         _ => Err(StyleError::invalid(format!("style {name} expects an enum value"))),
+    }
+}
+
+fn parse_justify_value(value: &StyleValue, name: &str) -> Result<LayoutJustify, StyleError> {
+    match enum_value(value, name)? {
+        "start" => Ok(LayoutJustify::Start),
+        "center" => Ok(LayoutJustify::Center),
+        "end" => Ok(LayoutJustify::End),
+        "space-between" => Ok(LayoutJustify::SpaceBetween),
+        "space-around" => Ok(LayoutJustify::SpaceAround),
+        "space-evenly" => Ok(LayoutJustify::SpaceEvenly),
+        _ => Err(StyleError::invalid("justify-content has an unknown value")),
+    }
+}
+
+fn parse_align_value(value: &StyleValue, name: &str) -> Result<LayoutAlign, StyleError> {
+    match enum_value(value, name)? {
+        "start" => Ok(LayoutAlign::Start),
+        "center" => Ok(LayoutAlign::Center),
+        "end" => Ok(LayoutAlign::End),
+        "stretch" => Ok(LayoutAlign::Stretch),
+        "baseline" => Ok(LayoutAlign::Baseline),
+        _ => Err(StyleError::invalid("align-items has an unknown value")),
+    }
+}
+
+fn justify_text(value: LayoutJustify) -> &'static str {
+    match value {
+        LayoutJustify::Start => "start",
+        LayoutJustify::Center => "center",
+        LayoutJustify::End => "end",
+        LayoutJustify::SpaceBetween => "space-between",
+        LayoutJustify::SpaceAround => "space-around",
+        LayoutJustify::SpaceEvenly => "space-evenly",
+    }
+}
+
+fn align_text(value: LayoutAlign) -> &'static str {
+    match value {
+        LayoutAlign::Start => "start",
+        LayoutAlign::Center => "center",
+        LayoutAlign::End => "end",
+        LayoutAlign::Stretch => "stretch",
+        LayoutAlign::Baseline => "baseline",
+        LayoutAlign::SpaceBetween => "space-between",
+        LayoutAlign::SpaceAround => "space-around",
+        LayoutAlign::SpaceEvenly => "space-evenly",
     }
 }
 
@@ -1568,6 +1632,24 @@ fn write_layout(writer: &mut CanonicalWriter, value: StyleLayout) {
     write_length(writer, value.height);
     writer.u32(value.gap);
     writer.insets(value.padding);
+    writer.u8(match value.justify {
+        LayoutJustify::Start => 0,
+        LayoutJustify::Center => 1,
+        LayoutJustify::End => 2,
+        LayoutJustify::SpaceBetween => 3,
+        LayoutJustify::SpaceAround => 4,
+        LayoutJustify::SpaceEvenly => 5,
+    });
+    writer.u8(match value.align {
+        LayoutAlign::Start => 0,
+        LayoutAlign::Center => 1,
+        LayoutAlign::End => 2,
+        LayoutAlign::Stretch => 3,
+        LayoutAlign::Baseline => 4,
+        LayoutAlign::SpaceBetween => 5,
+        LayoutAlign::SpaceAround => 6,
+        LayoutAlign::SpaceEvenly => 7,
+    });
 }
 
 fn write_length(writer: &mut CanonicalWriter, value: LayoutLength) {
@@ -2008,10 +2090,10 @@ mod tests {
         let style = valid_style();
         let bytes = style.canonical_bytes();
         assert_eq!(&bytes[..4], b"SIR\x01");
-        assert_eq!(bytes.len(), 116);
+        assert_eq!(bytes.len(), 118);
         assert_eq!(bytes[4], 0); // row
         assert_eq!(bytes[5], 0); // fixed-length tag
         assert_eq!(&bytes[6..10], 12_u32.to_le_bytes());
-        assert_eq!(style.stable_hash(), 10_231_655_875_688_491_898);
+        assert_eq!(style.stable_hash(), 10_487_732_687_899_112_253);
     }
 }

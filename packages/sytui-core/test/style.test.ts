@@ -80,6 +80,35 @@ describe("SyTUI StyleIR and utility compiler", () => {
     expect(compilation.layoutApproximations).toEqual([]);
   });
 
+  it.each([
+    ["justify-start", "start"],
+    ["justify-center", "center"],
+    ["justify-end", "end"],
+    ["justify-between", "space-between"],
+    ["justify-around", "space-around"],
+    ["justify-evenly", "space-evenly"],
+    ["items-start", "start"],
+    ["items-center", "center"],
+    ["items-end", "end"],
+    ["items-stretch", "stretch"],
+  ] as const)("lowers %s to terminal alignment", (utility, value) => {
+    const compilation = requireCompilation(compileStyle({ className: utility }));
+    if (utility.startsWith("justify-")) expect(compilation.ir.layout.justify).toBe(value);
+    else expect(compilation.ir.layout.align).toBe(value);
+  });
+
+  it("keeps typed alignment overrides above class utilities", () => {
+    const compilation = requireCompilation(
+      compileStyle({
+        className: "justify-center items-center",
+        style: { layout: { justify: "end", align: "end" } },
+      }),
+    );
+
+    expect(compilation.ir.layout.justify).toBe("end");
+    expect(compilation.ir.layout.align).toBe("end");
+  });
+
   it("keeps exact height percentages distinct from viewport approximations", () => {
     const compilation = requireCompilation(compileStyle({ className: "h-full" }));
     expect(compilation.ir.layout.height).toEqual({ kind: "percent", basisPoints: 10_000 });
@@ -183,6 +212,8 @@ describe("SyTUI StyleIR and utility compiler", () => {
           height: { kind: "cells", value: 3 },
           gap: 2,
           padding: 1,
+          justify: "start",
+          align: "stretch",
           paddingTop: 1,
           paddingRight: 1,
           paddingBottom: 1,

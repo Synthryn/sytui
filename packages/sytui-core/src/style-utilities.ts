@@ -306,6 +306,8 @@ export interface MutableStyle {
     height: LengthValue;
     gap: number;
     padding: number;
+    justify: "start" | "center" | "end" | "space-between" | "space-around" | "space-evenly";
+    align: "start" | "center" | "end" | "stretch";
     paddingTop: number;
     paddingRight: number;
     paddingBottom: number;
@@ -346,6 +348,8 @@ export function createMutableStyle(): MutableStyle {
       height: Object.freeze({ kind: "auto" }),
       gap: 0,
       padding: 0,
+      justify: "start",
+      align: "stretch",
       paddingTop: 0,
       paddingRight: 0,
       paddingBottom: 0,
@@ -398,6 +402,8 @@ export function applyAuthorStyle(
       clearLayoutApproximation(target, "height");
     }
     if (layout.gap !== undefined) target.layout.gap = layout.gap;
+    if (layout.justify !== undefined) target.layout.justify = layout.justify;
+    if (layout.align !== undefined) target.layout.align = layout.align;
     applyLayoutPadding(target, layout);
     if (layout.overflow !== undefined) {
       target.layout.overflow = layout.overflow;
@@ -715,6 +721,8 @@ export function finalizeStyle(
     height: cloneLength(mutable.layout.height),
     gap: mutable.layout.gap,
     padding: mutable.layout.padding,
+    justify: mutable.layout.justify,
+    align: mutable.layout.align,
     paddingTop: mutable.layout.paddingTop,
     paddingRight: mutable.layout.paddingRight,
     paddingBottom: mutable.layout.paddingBottom,
@@ -748,6 +756,8 @@ export function finalizeStyle(
       height: layout.height,
       gap: layout.gap,
       padding: layout.padding,
+      justify: layout.justify,
+      align: layout.align,
       paddingTop: layout.paddingTop,
       paddingRight: layout.paddingRight,
       paddingBottom: layout.paddingBottom,

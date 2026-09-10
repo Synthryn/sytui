@@ -99,6 +99,8 @@ const CSS_PROPERTIES = new Set([
   "color",
   "direction",
   "gap",
+  "justify-content",
+  "align-items",
   "height",
   "min-height",
   "min-width",
@@ -442,6 +444,8 @@ function authorStyleDeclarations(
     if (layout.width !== undefined) push("width", cloneLength(layout.width));
     if (layout.height !== undefined) push("height", cloneLength(layout.height));
     if (layout.gap !== undefined) push("gap", layout.gap);
+    if (layout.justify !== undefined) push("justify-content", layout.justify);
+    if (layout.align !== undefined) push("align-items", layout.align);
     if (layout.padding !== undefined) push("padding", layout.padding);
     if (layout.paddingTop !== undefined) push("padding-top", layout.paddingTop);
     if (layout.paddingRight !== undefined) push("padding-right", layout.paddingRight);
@@ -478,6 +482,8 @@ function mutableStyleDeclarations(target: MutableStyle): readonly StyleCascadeDe
   push("width", cloneLength(target.layout.width));
   push("height", cloneLength(target.layout.height));
   push("gap", target.layout.gap);
+  push("justify-content", target.layout.justify);
+  push("align-items", target.layout.align);
   push("padding", target.layout.padding);
   push("padding-top", target.layout.paddingTop);
   push("padding-right", target.layout.paddingRight);
@@ -659,6 +665,23 @@ function applyTypedValue(target: MutableStyle, property: string, value: unknown)
     if (value !== "row" && value !== "column")
       invalid("a row or column direction", valueText(value));
     target.layout.direction = value;
+  } else if (mapped === "justify-content") {
+    if (
+      value !== "start" &&
+      value !== "center" &&
+      value !== "end" &&
+      value !== "space-between" &&
+      value !== "space-around" &&
+      value !== "space-evenly"
+    ) {
+      invalid("a terminal justify-content value", valueText(value));
+    }
+    target.layout.justify = value;
+  } else if (mapped === "align-items") {
+    if (value !== "start" && value !== "center" && value !== "end" && value !== "stretch") {
+      invalid("a terminal align-items value", valueText(value));
+    }
+    target.layout.align = value;
   } else if (mapped === "width" || mapped === "height") {
     applyTypedLengthValue(target, mapped, value);
   } else if (
