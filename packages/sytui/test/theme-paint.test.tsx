@@ -2,7 +2,7 @@
 
 import { EventEmitter } from "node:events";
 
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DEFAULT_THEME, type StyleTheme } from "@sytui/core";
 import type {
   StdioInputStream,
@@ -103,6 +103,7 @@ function appOptions(
       resourceProfile: DEFAULT_RESOURCE_PROFILE,
     },
     source: source(),
+    styleEnvironment: { colorDepth: "ansi256", noColor: false },
     theme,
   };
 }
@@ -117,6 +118,16 @@ async function encoded(theme: StyleTheme): Promise<string> {
 }
 
 describe("facade theme paint output", () => {
+  beforeEach(() => {
+    vi.stubEnv("COLORTERM", "");
+    vi.stubEnv("NO_COLOR", "");
+    vi.stubEnv("TERM", "xterm-256color");
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
   it("keeps the public resource profile scoped to enforced terminal output budgets", () => {
     expect(Object.keys(DEFAULT_RESOURCE_PROFILE).toSorted()).toEqual([
       "outputBytes",

@@ -1,6 +1,6 @@
 /** @jsxImportSource @sytui/jsx */
 
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createCustomSurface, DEFAULT_THEME, type StyleTheme } from "@sytui/core";
 import { TextInputController } from "@sytui/controllers";
 import { Button, Input, mountCustomSurface, Text } from "@sytui/ui";
@@ -95,6 +95,16 @@ function trackedSource(events: string[]): AppSource<Readonly<{ readonly label: s
 }
 
 describe("sytui public facade", () => {
+  beforeEach(() => {
+    vi.stubEnv("COLORTERM", "");
+    vi.stubEnv("NO_COLOR", "");
+    vi.stubEnv("TERM", "xterm-256color");
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
   it("accepts ordinary void command observers without exposing host callback contracts", () => {
     const calls: SytuiCommandInvocation[] = [];
     const onCommand = (invocation: SytuiCommandInvocation): void => {
@@ -1550,6 +1560,7 @@ describe("sytui public facade", () => {
       advanced: {
         environment: {
           inputIsTTY: true,
+          noColor: false,
           outputIsTTY: true,
           platform: "linux",
           rawModeAvailable: true,
@@ -1707,6 +1718,7 @@ describe("sytui public facade", () => {
         ...appOptions(input, output).advanced,
         environment: {
           inputIsTTY: true,
+          noColor: false,
           outputIsTTY: true,
           platform: "linux",
           rawModeAvailable: true,
@@ -1744,6 +1756,7 @@ describe("sytui public facade", () => {
         ...appOptions(input, output).advanced,
         environment: {
           inputIsTTY: false,
+          noColor: false,
           outputIsTTY: false,
           platform: "linux",
           rawModeAvailable: false,
@@ -1774,6 +1787,7 @@ describe("sytui public facade", () => {
           ...appOptions(firstInput, firstOutput).advanced,
           environment: {
             inputIsTTY: true,
+            noColor: false,
             outputIsTTY: true,
             platform: "linux",
             rawModeAvailable: true,
@@ -1794,6 +1808,7 @@ describe("sytui public facade", () => {
           ...appOptions(secondInput, secondOutput).advanced,
           environment: {
             inputIsTTY: false,
+            noColor: false,
             outputIsTTY: false,
             platform: "linux",
             rawModeAvailable: false,
@@ -2101,6 +2116,7 @@ describe("sytui public facade", () => {
         environment: {
           dimensions: { columns: 132, rows: 44 },
           inputIsTTY: true,
+          noColor: false,
           outputIsTTY: true,
           platform: "linux",
           rawModeAvailable: true,

@@ -391,6 +391,7 @@ function appOptions(
     advanced: {
       environment: {
         inputIsTTY: true,
+        noColor: false,
         outputIsTTY: true,
         platform: "linux",
         rawModeAvailable: true,
