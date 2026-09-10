@@ -230,7 +230,7 @@ function runPackedNodePty(temporaryDirectory, installedProgram, runtimeCommand) 
     const terminal = nodePty.spawn("sh", ["-c", command], {
       cols: 80,
       cwd: temporaryDirectory,
-      env: { ...process.env, TERM: "xterm-256color" },
+      env: { ...process.env, COLORTERM: "", NO_COLOR: "", TERM: "xterm-256color" },
       name: "xterm-256color",
       rows: 24,
     });
@@ -304,7 +304,7 @@ function runPackedExpect(temporaryDirectory, installedProgram, runtimeCommand) {
   const result = spawnSync("expect", ["-c", packedExpectScript(installedProgram, runtimeCommand)], {
     cwd: temporaryDirectory,
     encoding: "utf8",
-    env: { ...process.env, TERM: "xterm-256color" },
+    env: { ...process.env, COLORTERM: "", NO_COLOR: "", TERM: "xterm-256color" },
     maxBuffer: 256 * 1024,
     timeout: TIMEOUT_MS,
     killSignal: "SIGKILL",
@@ -327,7 +327,7 @@ function runPackedScript(temporaryDirectory, installedProgram, runtimeCommand) {
   return new Promise((resolvePromise, reject) => {
     const child = spawn("script", argumentsForScript, {
       cwd: temporaryDirectory,
-      env: { ...process.env, TERM: "xterm-256color" },
+      env: { ...process.env, COLORTERM: "", NO_COLOR: "", TERM: "xterm-256color" },
       stdio: ["pipe", "pipe", "pipe"],
     });
     let output = "";
@@ -696,7 +696,7 @@ async function loadNodePty() {
       ["-e", `process.stdout.write(${JSON.stringify(NODE_PTY_PROBE_OUTPUT)})`],
       {
         cols: 1,
-        env: { ...process.env, TERM: "xterm-256color" },
+        env: { ...process.env, COLORTERM: "", NO_COLOR: "", TERM: "xterm-256color" },
         name: "xterm-256color",
         rows: 1,
       },

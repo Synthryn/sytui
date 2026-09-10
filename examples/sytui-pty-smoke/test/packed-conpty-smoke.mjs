@@ -172,6 +172,8 @@ async function runConpty(installedProgram, temporaryDirectory, conptyBuild) {
       cwd: temporaryDirectory,
       env: {
         ...process.env,
+        COLORTERM: "",
+        NO_COLOR: "",
         TERM: "xterm-256color",
         [CONPTY_BUILD_ENVIRONMENT_VARIABLE]: formatConptyBuild(conptyBuild),
       },
