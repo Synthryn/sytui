@@ -105,7 +105,7 @@ function mergeApplicationKeymap(
         incompatible = true;
         continue;
       }
-      bindings[match.index] = mergeCommandKeyboardRoutes(scene, command);
+      bindings[match.index] = mergeCommandDefinitions(scene, command);
       merged = true;
     }
     if (!merged || incompatible) keymapOnly.push(command);
@@ -136,26 +136,84 @@ function compatibleCommandIdentity(
       keymap.focusScopeId === scene.focusScopeId) &&
     (keymap.argumentSchema === undefined ||
       scene.argumentSchema === undefined ||
-      commandArgumentSchemasEqual(scene.argumentSchema, keymap.argumentSchema))
+      commandArgumentSchemasEqual(scene.argumentSchema, keymap.argumentSchema)) &&
+    (keymap.contextPredicate === undefined ||
+      scene.contextPredicate === undefined ||
+      keymap.contextPredicate === scene.contextPredicate) &&
+    (keymap.disabled === undefined ||
+      scene.disabled === undefined ||
+      keymap.disabled === scene.disabled)
   );
 }
 
-function mergeCommandKeyboardRoutes(
+function mergeCommandDefinitions(
   scene: PublicTypes.SytuiCommandDefinition,
   keymap: PublicTypes.SytuiCommandDefinition,
 ): PublicTypes.SytuiCommandDefinition {
-  const routes = [...(scene.keyboardRoutes ?? []), ...(keymap.keyboardRoutes ?? [])];
-  const seen = new Set<string>();
-  const keyboardRoutes = routes.filter((route) => {
-    const signature = keyboardRouteSignature(route);
-    if (seen.has(signature)) return false;
-    seen.add(signature);
-    return true;
-  });
+  const keyboardRoutes = mergeKeyboardRoutes(scene.keyboardRoutes, keymap.keyboardRoutes);
+  const pointerRoutes = mergePointerRoutes(scene.pointerRoutes, keymap.pointerRoutes);
   return Object.freeze({
     ...scene,
-    keyboardRoutes: Object.freeze(keyboardRoutes),
+    // Scene metadata wins; copy omitted keymap guards so the merge cannot widen access.
+    ...(scene.actionId === undefined && keymap.actionId !== undefined
+      ? { actionId: keymap.actionId }
+      : {}),
+    ...(scene.argumentSchema === undefined && keymap.argumentSchema !== undefined
+      ? { argumentSchema: keymap.argumentSchema }
+      : {}),
+    ...(scene.contextDomain === undefined && keymap.contextDomain !== undefined
+      ? { contextDomain: keymap.contextDomain }
+      : {}),
+    ...(scene.contextPredicate === undefined && keymap.contextPredicate !== undefined
+      ? { contextPredicate: keymap.contextPredicate }
+      : {}),
+    ...(scene.disabled === undefined && keymap.disabled !== undefined
+      ? { disabled: keymap.disabled }
+      : {}),
+    ...(scene.focusScopeId === undefined && keymap.focusScopeId !== undefined
+      ? { focusScopeId: keymap.focusScopeId }
+      : {}),
+    ...(scene.layer === undefined && keymap.layer !== undefined ? { layer: keymap.layer } : {}),
+    ...(scene.targetId === undefined && keymap.targetId !== undefined
+      ? { targetId: keymap.targetId }
+      : {}),
+    ...(keyboardRoutes === undefined ? {} : { keyboardRoutes }),
+    ...(pointerRoutes === undefined ? {} : { pointerRoutes }),
   });
+}
+
+function mergeKeyboardRoutes(
+  scene: PublicTypes.SytuiCommandDefinition["keyboardRoutes"],
+  keymap: PublicTypes.SytuiCommandDefinition["keyboardRoutes"],
+): PublicTypes.SytuiCommandDefinition["keyboardRoutes"] {
+  if (scene === undefined && keymap === undefined) return undefined;
+  const routes = [...(scene ?? []), ...(keymap ?? [])];
+  const seen = new Set<string>();
+  return Object.freeze(
+    routes.filter((route) => {
+      const signature = keyboardRouteSignature(route);
+      if (seen.has(signature)) return false;
+      seen.add(signature);
+      return true;
+    }),
+  );
+}
+
+function mergePointerRoutes(
+  scene: PublicTypes.SytuiCommandDefinition["pointerRoutes"],
+  keymap: PublicTypes.SytuiCommandDefinition["pointerRoutes"],
+): PublicTypes.SytuiCommandDefinition["pointerRoutes"] {
+  if (scene === undefined && keymap === undefined) return undefined;
+  const routes = [...(scene ?? []), ...(keymap ?? [])];
+  const seen = new Set<string>();
+  return Object.freeze(
+    routes.filter((route) => {
+      const signature = `${route.gesture}:${route.button ?? "all"}`;
+      if (seen.has(signature)) return false;
+      seen.add(signature);
+      return true;
+    }),
+  );
 }
 
 function keyboardRouteSignature(
