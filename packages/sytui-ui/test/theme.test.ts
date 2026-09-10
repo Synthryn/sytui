@@ -317,10 +317,29 @@ describe("@sytui/ui semantic theme glyphs", () => {
     expect(active).toMatchObject({
       background: selected.background,
       border: hover.border,
-      emphasis: ["inverse"],
+      emphasis: ["inverse", "underline"],
     });
     expect(active.background).not.toBe(focus.background);
     expect(active.border).not.toBe(selected.border);
+  });
+
+  it("keeps active presses distinct in monochrome recipe and utility paths", () => {
+    const theme = withUIThemeGlyphs(DEFAULT_THEME);
+    const environment = { ascii: true, noColor: true } as const;
+    const recipePaint = (state: Partial<StyleState>) =>
+      requireCompilation(compileStyle({ theme, recipe: "ui-button", state, environment })).ir.paint;
+    const classPaint = (state: Partial<StyleState>) =>
+      requireCompilation(
+        compileStyle({ theme, utilities: UI_THEME_CLASS_NAMES["ui-button"], state, environment }),
+      ).ir.paint;
+
+    for (const paint of [recipePaint, classPaint]) {
+      const active = paint({ active: true });
+      expect(active.emphasis).toEqual(["inverse", "underline"]);
+      expect(active).not.toEqual(paint({ focus: true }));
+      expect(active).not.toEqual(paint({ hover: true }));
+      expect(active).not.toEqual(paint({ selected: true }));
+    }
   });
 
   it("keeps caller aliases when composing catalogue utilities", () => {

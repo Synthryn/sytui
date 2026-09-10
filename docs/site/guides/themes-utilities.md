@@ -59,7 +59,8 @@ Terminal caveats:
 - Semantic tokens let the host resolve ANSI or monochrome output. Keep focus,
   selected, loading, and disabled cues visible without colour.
 - Interactive catalogue recipes combine the selection background with the focus
-  border while pressed; hover, focus, and selected remain separate cues.
+  border while pressed and add an underline in monochrome; hover, focus, and
+  selected remain separate cues.
 - Full browser DOM/layout behavior, arbitrary selectors, and unregistered
   plugins are not part of this contract. For a bounded migration, see the
   [Tailwind/CSS guide](tailwind-css-migration.md) and the [generated support

@@ -153,7 +153,7 @@ describe("@sytui/ui Button", () => {
     );
 
     expect(activeRender.cellFrame.styles).toContainEqual(
-      expect.objectContaining({ background: "blue", attributes: ["inverse"] }),
+      expect.objectContaining({ background: "blue", attributes: ["underline", "inverse"] }),
     );
   });
 

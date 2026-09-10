@@ -138,7 +138,7 @@ export const UI_THEME_CLASS_NAMES: Readonly<Record<UIThemeRecipeName, string>> =
   "ui-dialog":
     "col gap-1 p-1 bg-raised fg-text border-accent focus:border-focus focus:inverse disabled:dim disabled:fg-muted",
   "ui-menu":
-    "col p-1 bg-surface fg-text border-border focus:border-focus focus:inverse hover:border-focus hover:inverse active:bg-selection active:border-focus active:inverse disabled:dim disabled:fg-muted",
+    "col p-1 bg-surface fg-text border-border focus:border-focus focus:inverse hover:border-focus hover:inverse active:bg-selection active:border-focus active:inverse active:underline disabled:dim disabled:fg-muted",
   "ui-table": "col bg-surface fg-text border-border selected:bg-selection selected:inverse",
   "ui-status": "row gap-1 p-1 bg-surface fg-text border-border",
   "ui-error":
@@ -147,15 +147,15 @@ export const UI_THEME_CLASS_NAMES: Readonly<Record<UIThemeRecipeName, string>> =
     "col gap-1 p-1 bg-surface fg-accent border-accent dim disabled:dim disabled:inverse disabled:fg-muted",
   "ui-disabled": "dim fg-muted",
   "ui-button":
-    "row p-1 fg-text bg-surface border-border focus:bg-focus focus:inverse focus:fg-text selected:bg-selection selected:inverse hover:border-focus hover:inverse active:bg-selection active:border-focus active:inverse disabled:dim disabled:fg-muted",
+    "row p-1 fg-text bg-surface border-border focus:bg-focus focus:inverse focus:fg-text selected:bg-selection selected:inverse hover:border-focus hover:inverse active:bg-selection active:border-focus active:inverse active:underline disabled:dim disabled:fg-muted",
   "ui-input":
-    "p-1 fg-text bg-surface border-border focus:border-focus focus:inverse hover:border-focus hover:inverse active:bg-selection active:border-focus active:inverse disabled:dim disabled:fg-muted",
+    "p-1 fg-text bg-surface border-border focus:border-focus focus:inverse hover:border-focus hover:inverse active:bg-selection active:border-focus active:inverse active:underline disabled:dim disabled:fg-muted",
   "ui-radio":
-    "row p-1 fg-text bg-surface border-border focus:bg-focus focus:inverse selected:bg-selection selected:inverse hover:border-focus hover:inverse active:bg-selection active:border-focus active:inverse disabled:dim disabled:fg-muted",
+    "row p-1 fg-text bg-surface border-border focus:bg-focus focus:inverse selected:bg-selection selected:inverse hover:border-focus hover:inverse active:bg-selection active:border-focus active:inverse active:underline disabled:dim disabled:fg-muted",
   "ui-checkbox":
-    "row p-1 fg-text bg-surface border-border focus:bg-focus focus:inverse selected:bg-selection selected:inverse hover:border-focus hover:inverse active:bg-selection active:border-focus active:inverse disabled:dim disabled:fg-muted",
+    "row p-1 fg-text bg-surface border-border focus:bg-focus focus:inverse selected:bg-selection selected:inverse hover:border-focus hover:inverse active:bg-selection active:border-focus active:inverse active:underline disabled:dim disabled:fg-muted",
   "ui-switch":
-    "row p-1 fg-text bg-surface border-border focus:bg-focus focus:inverse selected:bg-selection selected:inverse hover:border-focus hover:inverse active:bg-selection active:border-focus active:inverse disabled:dim disabled:fg-muted",
+    "row p-1 fg-text bg-surface border-border focus:bg-focus focus:inverse selected:bg-selection selected:inverse hover:border-focus hover:inverse active:bg-selection active:border-focus active:inverse active:underline disabled:dim disabled:fg-muted",
   "ui-status-empty": "col gap-1 p-1 fg-text bg-surface border-border",
   "ui-status-loading": "col gap-1 p-1 fg-text bg-surface border-accent",
   "ui-status-failure": "col gap-1 p-1 fg-text bg-surface border-danger",
@@ -230,7 +230,7 @@ export const UI_THEME_RECIPES: Readonly<Record<UIThemeRecipeName, StyleRecipe>> 
         name: "active",
         when: { state: { active: true } },
         style: {
-          paint: { background: "selection", border: "focus", emphasis: ["inverse"] },
+          paint: { background: "selection", border: "focus", emphasis: ["inverse", "underline"] },
         },
       },
       {
@@ -323,7 +323,7 @@ export const UI_THEME_RECIPES: Readonly<Record<UIThemeRecipeName, StyleRecipe>> 
         name: "active",
         when: { state: { active: true } },
         style: {
-          paint: { background: "selection", border: "focus", emphasis: ["inverse"] },
+          paint: { background: "selection", border: "focus", emphasis: ["inverse", "underline"] },
         },
       },
       {
@@ -353,7 +353,7 @@ export const UI_THEME_RECIPES: Readonly<Record<UIThemeRecipeName, StyleRecipe>> 
         name: "active",
         when: { state: { active: true } },
         style: {
-          paint: { background: "selection", border: "focus", emphasis: ["inverse"] },
+          paint: { background: "selection", border: "focus", emphasis: ["inverse", "underline"] },
         },
       },
       {
@@ -388,7 +388,7 @@ export const UI_THEME_RECIPES: Readonly<Record<UIThemeRecipeName, StyleRecipe>> 
         name: "active",
         when: { state: { active: true } },
         style: {
-          paint: { background: "selection", border: "focus", emphasis: ["inverse"] },
+          paint: { background: "selection", border: "focus", emphasis: ["inverse", "underline"] },
         },
       },
       {
@@ -423,7 +423,7 @@ export const UI_THEME_RECIPES: Readonly<Record<UIThemeRecipeName, StyleRecipe>> 
         name: "active",
         when: { state: { active: true } },
         style: {
-          paint: { background: "selection", border: "focus", emphasis: ["inverse"] },
+          paint: { background: "selection", border: "focus", emphasis: ["inverse", "underline"] },
         },
       },
       {
@@ -458,7 +458,7 @@ export const UI_THEME_RECIPES: Readonly<Record<UIThemeRecipeName, StyleRecipe>> 
         name: "active",
         when: { state: { active: true } },
         style: {
-          paint: { background: "selection", border: "focus", emphasis: ["inverse"] },
+          paint: { background: "selection", border: "focus", emphasis: ["inverse", "underline"] },
         },
       },
       {
