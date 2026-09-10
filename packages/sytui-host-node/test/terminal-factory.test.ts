@@ -247,6 +247,7 @@ class FactoryInput extends EventEmitter implements StdioInputStream {
   columns = 80;
   isTTY = true;
   isRaw = false;
+  onResume: (() => void) | undefined;
   rows = 24;
 
   pause(): this {
@@ -254,6 +255,7 @@ class FactoryInput extends EventEmitter implements StdioInputStream {
   }
 
   resume(): this {
+    this.onResume?.();
     return this;
   }
 
@@ -1146,6 +1148,47 @@ describe("terminal app factory", () => {
 
     output.columns = 40;
     output.rows = 16;
+    try {
+      await runtime.app.start();
+      expect(viewport).toEqual({ columns: 40, rows: 16 });
+      expect(runtime.interaction.snapshot.viewport).toEqual({ columns: 40, rows: 16 });
+      expect(renders).toBe(1);
+    } finally {
+      await runtime.app.close();
+    }
+  });
+
+  it("syncs a resize observed while opening before composing the first frame", async () => {
+    const input = new FactoryInput();
+    const output = new FactoryOutput();
+    input.onResume = () => {
+      output.columns = 40;
+      output.rows = 16;
+      output.emit("resize");
+    };
+    let renders = 0;
+    let viewport: Readonly<{ readonly columns: number; readonly rows: number }> | undefined;
+    const base = factoryOptions(input, output);
+    const runtime = createNodeTerminalApp({
+      ...base,
+      environment: {
+        inputIsTTY: true,
+        noColor: false,
+        outputIsTTY: true,
+        platform: "linux",
+        rawModeAvailable: true,
+        term: "xterm-256color",
+      },
+      source: {
+        ...base.source,
+        render: (_state: string, context?: TerminalAppSourceRenderContext): string => {
+          renders += 1;
+          viewport = context?.viewport;
+          return "root";
+        },
+      },
+    });
+
     try {
       await runtime.app.start();
       expect(viewport).toEqual({ columns: 40, rows: 16 });

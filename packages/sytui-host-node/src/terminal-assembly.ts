@@ -553,7 +553,7 @@ function refreshStandardViewport(
   interaction: InputInteractionHost,
   routeGeneration: string,
 ): void {
-  if (!handle.refreshDimensions()) return;
+  handle.refreshDimensions();
   const dimensions = handle.dimensions;
   const current = interaction.snapshot.viewport;
   if (
