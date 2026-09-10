@@ -394,9 +394,8 @@ export function expectedEntryMapping(source, property, catalogEntries) {
     return { classification: "unsupported", route: routeForClassification("unsupported") };
   }
   if (
-    utility !== null &&
     mappedProperty === "text-align" &&
-    !EXECUTABLE_TEXT_ALIGNMENT_UTILITIES.has(utility)
+    (utility === null || !EXECUTABLE_TEXT_ALIGNMENT_UTILITIES.has(utility))
   ) {
     return { classification: "unsupported", route: routeForClassification("unsupported") };
   }
@@ -842,7 +841,7 @@ export function validateMapping(manifest, inventory, styleCatalog, inventoryDige
   if (!isObject(styleCatalog)) return ["style catalog must be an object"];
   if (manifest.contractId !== "sytui.tailwind-terminal-mapping")
     errors.push("contractId is invalid");
-  if (manifest.revision !== "0.9") errors.push("revision must be 0.9");
+  if (manifest.revision !== "0.10") errors.push("revision must be 0.10");
   if (manifest.hashAlgorithm !== "sha256") errors.push('hashAlgorithm must be exactly "sha256"');
   if (manifest.styleCatalog !== `${styleCatalog.contractId}@${styleCatalog.revision}`)
     errors.push("style catalog revision drifted");

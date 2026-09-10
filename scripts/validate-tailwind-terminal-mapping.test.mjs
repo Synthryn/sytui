@@ -416,6 +416,19 @@ void test("maps retained terminal aliases without stealing text colors", () => {
   assert.equal(textColor.classification, "exact-cell");
 });
 
+void test("keeps grouped whitespace inventory entries on the diagnostic route", () => {
+  const entry = manifest.entries.find(
+    (candidate) => candidate.label === ".whitespace-normal / .whitespace-*",
+  );
+  assert.ok(entry);
+  assert.equal(entry.classification, "unsupported");
+  assert.deepEqual(entry.route, {
+    cell: "diagnostic",
+    rich: "diagnostic",
+    reason: "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic.",
+  });
+});
+
 void test("binds concrete border, background, and axis-padding entries to their utility routes", () => {
   const find = (label) => manifest.entries.find((entry) => entry.label === label);
   for (const [label, property, classification] of [
