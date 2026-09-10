@@ -200,14 +200,14 @@ function resolveHostEnvironment(
     const configuredColorTerm = environment?.colorTerm;
     const configuredTerm = environment?.term;
     if (
-      !isOptionalBoolean(configuredInputIsTTY) ||
-      !isOptionalBoolean(configuredNoColor) ||
-      !isOptionalBoolean(configuredOutputIsTTY) ||
-      (configuredRoute !== undefined && !isPlatformRouteHint(configuredRoute)) ||
-      (configuredColorTerm !== undefined &&
-        (typeof configuredColorTerm !== "string" || configuredColorTerm.length === 0)) ||
-      (configuredTerm !== undefined &&
-        (typeof configuredTerm !== "string" || configuredTerm.length === 0))
+      !isValidHostEnvironmentConfiguration(
+        configuredInputIsTTY,
+        configuredNoColor,
+        configuredOutputIsTTY,
+        configuredRoute,
+        configuredColorTerm,
+        configuredTerm,
+      )
     ) {
       return conservativeHostEnvironment(ambient);
     }
@@ -231,6 +231,24 @@ function resolveHostEnvironment(
   } catch {
     return conservativeHostEnvironment(ambient);
   }
+}
+
+function isValidHostEnvironmentConfiguration(
+  inputIsTTY: unknown,
+  noColor: unknown,
+  outputIsTTY: unknown,
+  route: unknown,
+  colorTerm: unknown,
+  term: unknown,
+): boolean {
+  return (
+    isOptionalBoolean(inputIsTTY) &&
+    isOptionalBoolean(noColor) &&
+    isOptionalBoolean(outputIsTTY) &&
+    (route === undefined || isPlatformRouteHint(route)) &&
+    (colorTerm === undefined || (typeof colorTerm === "string" && colorTerm.length > 0)) &&
+    (term === undefined || (typeof term === "string" && term.length > 0))
+  );
 }
 
 function conservativeHostEnvironment(
