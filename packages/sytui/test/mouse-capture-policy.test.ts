@@ -1,6 +1,6 @@
 import { EventEmitter } from "node:events";
 
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { Text } from "@sytui/ui";
 import {
@@ -41,6 +41,16 @@ class TestOutput extends EventEmitter implements SytuiOutputStream {
 }
 
 describe("SyTUI public mouse capture policy", () => {
+  beforeEach(() => {
+    vi.stubEnv("COLORTERM", "");
+    vi.stubEnv("NO_COLOR", "");
+    vi.stubEnv("TERM", "xterm-256color");
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
   it("keeps render mouse capability separate from no-color styling", async () => {
     const app = createSytuiApp({
       source: createAppSource({

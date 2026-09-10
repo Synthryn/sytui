@@ -2,7 +2,7 @@
 
 import { EventEmitter } from "node:events";
 
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
   isSytuiError,
@@ -168,6 +168,16 @@ async function waitForInput(input: TestInput): Promise<void> {
 }
 
 describe("sytui process boundary", () => {
+  beforeEach(() => {
+    vi.stubEnv("COLORTERM", "");
+    vi.stubEnv("NO_COLOR", "");
+    vi.stubEnv("TERM", "xterm-256color");
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
   it("restores before re-raising a supported fatal signal", async () => {
     const input = new TestInput();
     const process = new ProcessBoundary();

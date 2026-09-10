@@ -2,7 +2,7 @@
 
 import { EventEmitter } from "node:events";
 
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
   createApp,
@@ -58,6 +58,16 @@ class TestOutput extends EventEmitter implements SytuiOutputStream {
 }
 
 describe("public stdin ownership", () => {
+  beforeEach(() => {
+    vi.stubEnv("COLORTERM", "");
+    vi.stubEnv("NO_COLOR", "");
+    vi.stubEnv("TERM", "xterm-256color");
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
   it("preserves caller-owned flow through createApp", async () => {
     const input = new BorrowedInput();
     const output = new TestOutput();

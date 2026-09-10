@@ -1,6 +1,6 @@
 import { EventEmitter } from "node:events";
 
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Text } from "@sytui/ui";
 
 import {
@@ -125,6 +125,16 @@ async function waitForInput(input: TestInput): Promise<void> {
 }
 
 describe("sytui job-control lifecycle", () => {
+  beforeEach(() => {
+    vi.stubEnv("COLORTERM", "");
+    vi.stubEnv("NO_COLOR", "");
+    vi.stubEnv("TERM", "xterm-256color");
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
   it("restores modes and repaints after a continue in runApp", async () => {
     const input = new TestInput();
     const output = new TestOutput();
