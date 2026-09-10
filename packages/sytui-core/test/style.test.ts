@@ -253,8 +253,13 @@ describe("SyTUI StyleIR and utility compiler", () => {
 
   it("preserves and validates the immutable DeclaredStyleIR 0.3 shape", () => {
     const compilation = requireCompilation(compileStyle({ utilities: "row text-center" }));
-    const legacy = toDeclaredStyleIR03(compilation.ir);
+    const futureStyle = {
+      ...compilation.ir,
+      layout: { ...compilation.ir.layout, futureSentinel: "future" },
+    };
+    const legacy = toDeclaredStyleIR03(futureStyle);
 
+    expect(compilation.ir.layout.textAlign).toBe("center");
     expect(legacy.spec).toEqual({ contractId: "DeclaredStyleIR", revision: "0.3" });
     expect(legacy.layout).toEqual({
       direction: "row",
@@ -276,6 +281,7 @@ describe("SyTUI StyleIR and utility compiler", () => {
       minHeight: null,
     });
     expect(legacy.layout).not.toHaveProperty("textAlign");
+    expect(legacy.layout).not.toHaveProperty("futureSentinel");
     expect(Object.isFrozen(legacy)).toBe(true);
     expect(Object.isFrozen(legacy.spec)).toBe(true);
     expect(Object.isFrozen(legacy.layout)).toBe(true);

@@ -494,13 +494,34 @@ export interface DeclaredStyleIR {
   readonly glyphProfile: StyleGlyphProfile;
 }
 
+/** Explicit immutable layout shape retained for DeclaredStyleIR revision 0.3. */
+export interface StyleLayoutIR03 {
+  readonly direction: "column" | "row";
+  readonly width: LengthValue;
+  readonly height: LengthValue;
+  readonly gap: number;
+  readonly padding: number;
+  readonly justify: "start" | "center" | "end" | "space-between" | "space-around" | "space-evenly";
+  readonly align: "start" | "center" | "end" | "stretch";
+  readonly paddingTop: number;
+  readonly paddingRight: number;
+  readonly paddingBottom: number;
+  readonly paddingLeft: number;
+  readonly overflow: OverflowValue;
+  readonly overflowX: OverflowValue;
+  readonly overflowY: OverflowValue;
+  readonly scrollbarWidth: number;
+  readonly minWidth: number | null;
+  readonly minHeight: number | null;
+}
+
 /** Immutable historical shape retained for DeclaredStyleIR revision 0.3. */
 export interface DeclaredStyleIR03 {
   readonly spec: Readonly<{
     readonly contractId: "DeclaredStyleIR";
     readonly revision: "0.3";
   }>;
-  readonly layout: Omit<StyleLayoutIR, "textAlign">;
+  readonly layout: StyleLayoutIR03;
   readonly paint: StylePaintIR;
   readonly interaction: InteractionStyle;
   readonly glyphProfile: StyleGlyphProfile;
@@ -550,13 +571,26 @@ export function toDeclaredStyle(style: StyleIR): CompiledDeclaredStyle {
 
 /** Project the current IR into the immutable historical 0.3 shape. */
 export function toDeclaredStyleIR03(style: StyleIR): DeclaredStyleIR03 {
-  const { textAlign: _textAlign, ...layout } = style.layout;
   return Object.freeze({
     spec: Object.freeze({ contractId: "DeclaredStyleIR", revision: "0.3" }),
     layout: Object.freeze({
-      ...layout,
-      width: cloneLength(layout.width),
-      height: cloneLength(layout.height),
+      direction: style.layout.direction,
+      width: cloneLength(style.layout.width),
+      height: cloneLength(style.layout.height),
+      gap: style.layout.gap,
+      padding: style.layout.padding,
+      justify: style.layout.justify,
+      align: style.layout.align,
+      paddingTop: style.layout.paddingTop,
+      paddingRight: style.layout.paddingRight,
+      paddingBottom: style.layout.paddingBottom,
+      paddingLeft: style.layout.paddingLeft,
+      overflow: style.layout.overflow,
+      overflowX: style.layout.overflowX,
+      overflowY: style.layout.overflowY,
+      scrollbarWidth: style.layout.scrollbarWidth,
+      minWidth: style.layout.minWidth,
+      minHeight: style.layout.minHeight,
     }),
     paint: Object.freeze({
       foreground: style.paint.foreground,

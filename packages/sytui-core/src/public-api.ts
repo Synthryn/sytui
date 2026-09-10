@@ -449,6 +449,7 @@ export type {
   StyleGlyphProfile,
   StyleIR,
   StyleLayoutIR,
+  StyleLayoutIR03,
   StyleLayoutPatch,
   StylePaintIR,
   StylePaintPatch,
