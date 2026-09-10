@@ -110,41 +110,19 @@ export function createTerminalModel(columns, rows) {
     }
     const screen = currentScreen();
     const currentRow = screen[row];
-    if (currentRow !== undefined) currentRow[column] = character;
-    column += 1;
+    const widthInCells = characterCellWidth(character);
+    if (currentRow !== undefined) {
+      currentRow[column] = character;
+      if (widthInCells === 2 && column + 1 < width) currentRow[column + 1] = " ";
+    }
+    column += widthInCells;
   }
 
-  function writeAt(targetRow, targetColumn, text) {
-    const screenRow = currentScreen()[targetRow];
-    if (screenRow === undefined) return;
-    for (const [offset, character] of Array.from(text).entries()) {
-      const position = targetColumn + offset;
-      if (position < width) screenRow[position] = character;
-    }
-  }
-
-  function replayPublication(value, spans, frame) {
-    const output = typeof value === "string" ? new TextEncoder().encode(value) : value;
-    const expectedRows = frameRows(frame);
-    if (frame.columns !== width || frame.rows !== height) {
-      throw new RangeError("native frame dimensions do not match the terminal model");
-    }
-    for (const [targetRow, expected] of expectedRows.entries()) {
-      const screenRow = currentScreen()[targetRow];
-      if (screenRow === undefined) continue;
-      for (let targetColumn = 0; targetColumn < expected.length; targetColumn += 1) {
-        if (expected[targetColumn] === " ") screenRow[targetColumn] = " ";
-      }
-    }
-    recordBlankScreen();
-    for (const span of spans) {
-      if (span.start < 0 || span.end > output.byteLength || span.start >= span.end) {
-        throw new RangeError("native ANSI span is outside the publication");
-      }
-      const text = stripAnsi(TEXT_DECODER.decode(output.subarray(span.start, span.end)));
-      writeAt(span.row, span.column, text);
-      recordBlankScreen();
-    }
+  function replayPublication(value) {
+    column = 0;
+    row = 0;
+    pendingEscape = "";
+    replay(value);
   }
 
   function applyCsi(sequence) {
@@ -304,20 +282,6 @@ export function countScreenErases(value) {
   return [...text.matchAll(new RegExp(`${escape}\\[(?:\\?[^m]*?)?[23]J`, "gu"))].length;
 }
 
-function stripAnsi(value) {
-  const escape = String.fromCodePoint(0x1b);
-  const bell = String.fromCodePoint(0x7);
-  const controls = new RegExp(
-    `[${String.fromCodePoint(0)}-${String.fromCodePoint(8)}${String.fromCodePoint(11)}${String.fromCodePoint(12)}${String.fromCodePoint(14)}-${String.fromCodePoint(31)}${String.fromCodePoint(127)}]`,
-    "gu",
-  );
-  return value
-    .replace(new RegExp(`${escape}\\][^${bell}]*(?:${bell}|${escape}\\\\)`, "gu"), "")
-    .replace(new RegExp(`${escape}\\[[0-?]*[ -/]*[@-~]`, "gu"), "")
-    .replace(new RegExp(`${escape}[()][0-2A-Z]`, "gu"), "")
-    .replace(controls, "");
-}
-
 function consumeEscape(text, index) {
   const next = text[index];
   if (next === "[") {
@@ -371,4 +335,21 @@ function copyScreen(screen) {
 
 function clamp(value, minimum, maximum) {
   return Math.max(minimum, Math.min(maximum, value));
+}
+
+function characterCellWidth(character) {
+  const codePoint = character.codePointAt(0) ?? 0;
+  return codePoint >= 0x1100 &&
+    (codePoint <= 0x115f ||
+      codePoint === 0x2329 ||
+      codePoint === 0x232a ||
+      (codePoint >= 0x2e80 && codePoint <= 0xa4cf) ||
+      (codePoint >= 0xac00 && codePoint <= 0xd7a3) ||
+      (codePoint >= 0xf900 && codePoint <= 0xfaff) ||
+      (codePoint >= 0xfe10 && codePoint <= 0xfe19) ||
+      (codePoint >= 0xfe30 && codePoint <= 0xfe6f) ||
+      (codePoint >= 0xff01 && codePoint <= 0xff60) ||
+      (codePoint >= 0xffe0 && codePoint <= 0xffe6))
+    ? 2
+    : 1;
 }

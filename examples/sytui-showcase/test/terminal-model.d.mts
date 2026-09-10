@@ -3,17 +3,7 @@ export interface TerminalModel {
   readonly screenEraseCount: number;
   readonly blankScreenCount: number;
   replay(value: string | Uint8Array): void;
-  replayPublication(
-    value: string | Uint8Array,
-    spans: readonly Readonly<{
-      readonly row: number;
-      readonly column: number;
-      readonly width: number;
-      readonly start: number;
-      readonly end: number;
-    }>[],
-    frame: TerminalFrame,
-  ): void;
+  replayPublication(value: string | Uint8Array): void;
   resize(columns: number, rows: number): void;
   resetBlankScreenCount(): void;
   snapshot(): readonly string[];

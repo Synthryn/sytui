@@ -129,19 +129,16 @@ describe("SyTUI showcase consumer", () => {
       terminal.resetBlankScreenCount();
 
       for (const commandId of [
-        "showcase.sample-dialog.open",
-        "showcase.sample-dialog.close",
-        "showcase.toast.open",
-        "showcase.toast.close",
+        "showcase.editor.ime.start",
+        "showcase.editor.ime.update",
+        "showcase.editor.ime.end",
       ]) {
         await invokeShowcaseAction(model, commandId);
         expect((await renderer.user.idle()).ok).toBe(true);
         const output = renderer.native.output;
         expect(countScreenErases(output)).toBe(0);
         const frame = requireNativeFrame(renderer);
-        const spans = renderer.native.applied.ansiSpans;
-        if (spans === undefined) throw new Error("showcase native ANSI spans are missing");
-        terminal.replayPublication(output, spans, frame);
+        terminal.replayPublication(output);
         expect(terminal.snapshot()).toEqual(frameRows(frame));
         expect(terminal.snapshot().some((row) => row.trim().length > 0)).toBe(true);
         expect(terminal.blankScreenCount).toBe(0);
@@ -176,16 +173,16 @@ describe("SyTUI showcase consumer", () => {
     }
   });
 
-  it("observes a whole-screen blank caused by a line erase", () => {
+  it("rejects a blank-then-redraw publication with the same final frame", () => {
     const terminal = createTerminalModel(4, 1);
     terminal.replay("text");
     terminal.resetBlankScreenCount();
-    const lineErase = "\u001b[1;1H\u001b[2Kx";
+    const lineErase = "\u001b[1;1H\u001b[2Ktext";
 
     expect(countScreenErases(lineErase)).toBe(0);
-    terminal.replay(lineErase);
+    terminal.replayPublication(lineErase);
     expect(terminal.blankScreenCount).toBe(1);
-    expect(terminal.snapshot()).toEqual(["x   "]);
+    expect(terminal.snapshot()).toEqual(["text"]);
   });
 
   it("shares command actions between pointer and keyboard routes", async () => {
