@@ -220,7 +220,7 @@ pub(crate) fn capabilities_from_environment(
     let terminal_type = std::env::var("TERM").ok();
     let vt_output = output_is_terminal
         && terminal_type.as_deref().is_some_and(|term| !term.is_empty() && term != "dumb");
-    let no_color = std::env::var_os("NO_COLOR").is_some();
+    let no_color = std::env::var_os("NO_COLOR").is_some_and(|value| !value.is_empty());
     let color_depth = if !vt_output || no_color {
         None
     } else if std::env::var("COLORTERM").ok().is_some_and(|term| {

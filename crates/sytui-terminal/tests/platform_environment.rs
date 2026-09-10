@@ -32,9 +32,10 @@ fn shell_quote(path: &Path) -> String {
     format!("'{}'", path.to_string_lossy().replace('\'', "'\\''"))
 }
 
-fn run_color_probe(expected: &str, no_color: bool) {
+fn run_color_probe(expected: &str, no_color: Option<&str>) {
     let executable = shell_quote(&env::current_exe().expect("current test executable"));
-    let no_color = if no_color { "NO_COLOR=1" } else { "-u NO_COLOR" };
+    let no_color =
+        no_color.map_or_else(|| String::from("-u NO_COLOR"), |value| format!("NO_COLOR={value}"));
     let script = format!(
         "exec env {no_color} TERM=xterm-256color COLORTERM=truecolor {PROBE_ENVIRONMENT}={expected} {executable} --exact physical_terminal_probe_child --nocapture"
     );
@@ -49,11 +50,16 @@ fn run_color_probe(expected: &str, no_color: bool) {
 }
 
 #[test]
-fn xterm256_with_truecolor_host_evidence_resolves_truecolor() {
-    run_color_probe("truecolor", false);
+fn missing_no_color_preserves_truecolor_host_evidence() {
+    run_color_probe("truecolor", None);
 }
 
 #[test]
-fn no_color_overrides_truecolor_host_evidence() {
-    run_color_probe("monochrome", true);
+fn nonempty_no_color_overrides_truecolor_host_evidence() {
+    run_color_probe("monochrome", Some("1"));
+}
+
+#[test]
+fn empty_no_color_does_not_override_truecolor_host_evidence() {
+    run_color_probe("truecolor", Some(""));
 }
