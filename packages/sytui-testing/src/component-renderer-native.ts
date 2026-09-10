@@ -577,6 +577,7 @@ export function projectNativeComponentRender(
   const layout = nativeLayoutEvidence(geometry, native.applied.columns, native.applied.rows);
   const renderedInteraction = Object.freeze({
     ...interaction,
+    bindings: projectedArtifacts.bindings,
     hitRegions: projectedArtifacts.hitRegions,
   });
   const result: NativeComponentRenderEvidence = Object.freeze({
@@ -605,7 +606,6 @@ export function projectNativeComponentRender(
     rendered,
   });
 }
-
 function nativeUnicodeProfileHash(profile: UnicodeProfileId | undefined): string {
   switch (profile ?? DEFAULT_UNICODE_PROFILE) {
     case "sytui-unicode-17-narrow-v1":
@@ -620,7 +620,7 @@ function projectNativeAccessibility(
   geometry: NativeInteractionGeometry,
 ): AccessibilitySnapshot {
   const placements = new Map(geometry.placements.map((placement) => [placement.node, placement]));
-  const accessibility = Object.freeze({
+  return Object.freeze({
     ...source,
     nodes: Object.freeze(
       source.nodes.map((node) => {
@@ -644,5 +644,4 @@ function projectNativeAccessibility(
       }),
     ),
   });
-  return accessibility;
 }

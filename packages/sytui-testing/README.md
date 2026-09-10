@@ -58,6 +58,32 @@ expect(renderer.screen.captureText()).toContain("draft");
 renderer.dispose();
 ```
 
+### Authored keymaps
+
+`testRender` accepts the same bounded command definitions used by the core
+interaction registry. Authored keyboard and pointer routes are merged with
+scene bindings before publication, so a focused control exercises the same
+action through either input path:
+
+```ts
+const renderer = testRender(MyComponent, {
+  actions: { "session.new": () => undefined },
+  keymap: [
+    {
+      id: "session.new",
+      title: "new session",
+      source: "application",
+      keys: ["Ctrl+K Ctrl+N", "Ctrl+N"],
+      pointerRoutes: [{ gesture: "activate", button: "primary" }],
+    },
+  ],
+  keymapOptions: { timeoutMs: 1_000 },
+});
+```
+
+Invalid authored routes fail closed during renderer construction with the
+existing redacted component-test diagnostic boundary.
+
 ### Keyboard routes
 
 `renderer.user.keyboard` accepts a named key or an object with a key and

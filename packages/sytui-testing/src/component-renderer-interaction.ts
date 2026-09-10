@@ -96,6 +96,13 @@ export class ComponentTestInteraction {
         onPasteAsync: (event) => this.#dispatchPaste(event),
         onResize: (event) => this.#handleResize(event),
         onTextAsync: (event) => this.#dispatchText(event),
+        ...(callbacks.options.keymapOptions?.timeoutMs === undefined
+          ? {}
+          : {
+              compositeKeyRouterOptions: {
+                timeoutMs: callbacks.options.keymapOptions.timeoutMs,
+              },
+            }),
       },
       callbacks.viewport,
       callbacks.routeGeneration,

@@ -15,6 +15,9 @@ import type {
 } from "@sytui/host-node";
 import type {
   CommandInvocation,
+  CompiledKeymap,
+  KeymapCompileOptions,
+  KeymapInput,
   ResolvedStyleEnvironment,
   ResolvedTheme,
   SceneRenderInteraction,
@@ -61,6 +64,14 @@ export type ComponentTestInputHandler<Event> = (
 /** Controls whether semantic commands must have an executable test handler. */
 export type ComponentTestActionPolicy = "strict" | "allow-unmanaged";
 
+/** Authored keymap input accepted by the component-test facade. */
+export type ComponentTestKeymapInput = KeymapInput | CompiledKeymap;
+
+/** Bounded keymap compiler controls; timeout also configures pending chords. */
+export interface ComponentTestKeymapCompileOptions extends KeymapCompileOptions {
+  readonly timeoutMs?: number;
+}
+
 export interface ComponentTestRendererOptions {
   readonly viewport?: ComponentTestViewport;
   readonly sessionGeneration?: bigint;
@@ -75,6 +86,10 @@ export interface ComponentTestRendererOptions {
   readonly props?: Readonly<Record<string, unknown>>;
   readonly actions?: Readonly<Record<string, UIActionHandler>>;
   readonly actionRegistry?: UIActionRegistry;
+  /** Application commands merged with the rendered scene bindings. */
+  readonly keymap?: ComponentTestKeymapInput;
+  /** Bounded keymap compiler and pending-chord controls. */
+  readonly keymapOptions?: ComponentTestKeymapCompileOptions;
   /** Strict by default; allow-unmanaged is intended for render-only tests. */
   readonly actionPolicy?: ComponentTestActionPolicy;
   readonly inputBindings?: readonly ComponentTestInputBinding[];

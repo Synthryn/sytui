@@ -10,12 +10,8 @@ import type {
   SemanticSnapshot,
   SceneSnapshot,
 } from "@sytui/spec";
-import {
-  lowerSemanticTreeWithMetadata,
-  type AppSource,
-  type UIComponent,
-  type UIElement,
-} from "@sytui/jsx";
+import { type AppSource, type UIComponent, type UIElement } from "@sytui/jsx";
+import type { CompiledKeymap } from "@sytui/core";
 
 import type {
   ComponentTestError,
@@ -32,6 +28,10 @@ import type {
   ComponentTestUserEvent,
   ComponentTestViewport,
 } from "./component-renderer-types.ts";
+import {
+  checkedComponentTestKeymap,
+  mergeComponentTestKeymap,
+} from "./component-renderer-keymap.ts";
 import { createScreen } from "./component-renderer-screen.ts";
 import {
   causeCode,
@@ -48,7 +48,7 @@ import {
   createComponentTestInputBindingManager,
   type ComponentTestInputBindingManager,
 } from "./component-renderer-input-attachments.ts";
-import { prepareComponentRender } from "./component-renderer-commit.ts";
+import { canonicalInputNodeIdsFor, prepareComponentRender } from "./component-renderer-commit.ts";
 import {
   NativeComponentRenderer,
   projectNativeComponentRender,
@@ -81,6 +81,7 @@ export class ComponentTestRenderer<State = unknown> {
   #native: NativeComponentRenderer | null = null;
   readonly #inputBindingManager: ComponentTestInputBindingManager;
   #inputBindings: readonly ComponentTestInputBinding[];
+  #keymap: CompiledKeymap | null = null;
 
   constructor(input: ComponentTestInput<State>, options: ComponentTestRendererOptions = {}) {
     this.#options = Object.freeze({
@@ -92,6 +93,7 @@ export class ComponentTestRenderer<State = unknown> {
     const source = isAppSource<State>(input) ? input : null;
     this.#source = source;
     try {
+      this.#keymap = checkedComponentTestKeymap(options.keymap, options.keymapOptions);
       this.#viewport = checkedViewport(options.viewport ?? DEFAULT_COMPONENT_TEST_VIEWPORT);
       if (
         options.focusedNodeId !== undefined &&
@@ -425,8 +427,9 @@ export class ComponentTestRenderer<State = unknown> {
         return this.captureError(operation, "component-test-render-failed", prepared.error);
       const native = this.#native;
       if (native === null) throw new Error("native component renderer is not initialized");
+      const artifacts = mergeComponentTestKeymap(prepared.value.artifacts, this.#keymap);
       const nativeCommit = native.commit({
-        artifacts: prepared.value.artifacts,
+        artifacts,
         element: prepared.value.semantic.element,
         nativeRoot: prepared.value.semantic.nativeRoot,
         scene: prepared.value.semantic.scene,
@@ -440,7 +443,7 @@ export class ComponentTestRenderer<State = unknown> {
       });
       const projected = projectNativeComponentRender(
         prepared.value.semantic,
-        prepared.value.artifacts,
+        artifacts,
         nativeCommit,
       );
       const published = this.interaction().host.replaceArtifacts(projected.artifacts);
@@ -614,15 +617,6 @@ export class ComponentTestRenderer<State = unknown> {
     if (interaction === null) throw new Error("component test interaction is not initialized");
     return interaction;
   }
-}
-
-function canonicalInputNodeIdsFor(
-  element: UIElement,
-  options: Parameters<typeof lowerSemanticTreeWithMetadata>[1],
-): ReadonlyMap<UIElement, string> {
-  if (options.focusedNodeId === undefined || options.focusedNodeId === null) return new Map();
-  const projected = lowerSemanticTreeWithMetadata(element, options);
-  return projected.ok ? projected.value.inputNodeIds : new Map();
 }
 
 export { ComponentTestRendererException } from "./component-renderer-errors.ts";

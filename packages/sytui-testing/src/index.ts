@@ -346,6 +346,8 @@ export type {
   ComponentTestInput,
   ComponentTestInputBinding,
   ComponentTestInputHandler,
+  ComponentTestKeymapCompileOptions,
+  ComponentTestKeymapInput,
   ComponentTestNativeOutput,
   ComponentTestOutput,
   ComponentTestPointerInput,

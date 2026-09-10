@@ -65,6 +65,15 @@ export interface PreparedComponentRender {
   readonly semantic: ComponentSemanticRender;
 }
 
+export function canonicalInputNodeIdsFor(
+  element: UIElement,
+  options: Parameters<typeof lowerSemanticTreeWithMetadata>[1],
+): ReadonlyMap<UIElement, string> {
+  if (options.focusedNodeId === undefined || options.focusedNodeId === null) return new Map();
+  const projected = lowerSemanticTreeWithMetadata(element, options);
+  return projected.ok ? projected.value.inputNodeIds : new Map();
+}
+
 /** Lower component semantics before native reconciliation and frame admission. */
 export function prepareComponentRender(
   request: ComponentRenderRequest,
