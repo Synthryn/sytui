@@ -268,6 +268,33 @@ describe("SyTUI bounded input parser", () => {
     ]);
   });
 
+  it("normalizes Ctrl+N and its split or coalesced Alt prefix", () => {
+    const split = new InputParser({ limits: { sequenceTimeoutMs: 10 } });
+
+    expect(split.feed(Uint8Array.of(0x0e), { atMs: 1 })).toEqual([
+      { type: "key", key: "n", modifiers: ["ctrl"], routeGeneration: "0" },
+    ]);
+    expect(split.feed(Uint8Array.of(escape.charCodeAt(0)), { atMs: 2 })).toEqual([]);
+    expect(split.feed(Uint8Array.of(0x0e), { atMs: 3 })).toEqual([
+      { type: "key", key: "n", modifiers: ["alt", "ctrl"], routeGeneration: "0" },
+    ]);
+    expect(split.advance(14)).toEqual([]);
+
+    const coalesced = new InputParser();
+    expect(coalesced.feed(Uint8Array.of(0x1b, 0x0e), { atMs: 1 })).toEqual([
+      { type: "key", key: "n", modifiers: ["alt", "ctrl"], routeGeneration: "0" },
+    ]);
+    expect(coalesced.feed(Uint8Array.of(0x1b, 0x1c), { atMs: 2 })).toEqual([
+      {
+        type: "control",
+        kind: "c0",
+        command: "escape-1c",
+        recognized: false,
+        routeGeneration: "0",
+      },
+    ]);
+  });
+
   it("normalizes CSI Shift+Tab as a previous-navigation key", () => {
     const parser = new InputParser();
 
@@ -745,6 +772,9 @@ describe("SyTUI bounded input parser", () => {
     expect(parser.feed(escape, { atMs: 1 })).toEqual([]);
     expect(parser.advance(12)).toEqual([
       { type: "key", key: "escape", modifiers: [], routeGeneration: "0" },
+    ]);
+    expect(parser.feed(Uint8Array.of(0x0e), { atMs: 13 })).toEqual([
+      { type: "key", key: "n", modifiers: ["ctrl"], routeGeneration: "0" },
     ]);
   });
 

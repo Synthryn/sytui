@@ -175,14 +175,14 @@ export class InputParser extends InputParserBase {
     return this.emitControl("c0", `c1-${byte.toString(16)}`, false);
   }
 
-  private processC0Byte(byte: number): boolean {
+  private processC0Byte(byte: number, prefixModifiers: readonly InputModifier[] = []): boolean {
     if (byte === 0x00) return this.emitControl("c0", "nul", true);
-    if (byte === 0x03) return this.emitKey("c", ["ctrl"]);
-    if (byte === 0x08 || byte === 0x7f) return this.emitKey("backspace", []);
-    if (byte === 0x09) return this.emitKey("tab", []);
-    if (byte === 0x0a || byte === 0x0d) return this.emitKey("enter", []);
+    if (byte === 0x03) return this.emitKey("c", [...prefixModifiers, "ctrl"]);
+    if (byte === 0x08 || byte === 0x7f) return this.emitKey("backspace", prefixModifiers);
+    if (byte === 0x09) return this.emitKey("tab", prefixModifiers);
+    if (byte === 0x0a || byte === 0x0d) return this.emitKey("enter", prefixModifiers);
     if (byte >= 0x01 && byte <= 0x1a) {
-      return this.emitKey(String.fromCharCode(0x60 + byte), ["ctrl"]);
+      return this.emitKey(String.fromCharCode(0x60 + byte), [...prefixModifiers, "ctrl"]);
     }
     return this.emitControl("c0", `control-${byte.toString(16)}`, false);
   }
@@ -218,6 +218,12 @@ export class InputParser extends InputParserBase {
       const key = String.fromCharCode(byte);
       this.abortPending();
       return this.emitKey(key, ["alt"]);
+    }
+    // Known C0 key bytes keep the ESC prefix as Alt; unknown bytes retain the
+    // opaque control path below instead of being guessed into a key.
+    if ((byte >= 0x01 && byte <= 0x1a) || byte === 0x7f) {
+      this.abortPending();
+      return this.processC0Byte(byte, ["alt"]);
     }
     this.emitControl("c0", `escape-${byte.toString(16)}`, false);
     this.abortPending();
