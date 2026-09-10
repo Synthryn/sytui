@@ -142,6 +142,7 @@ function resolveNodeEnvironment<State, Root>(
       ? {}
       : { conptyBuild: options.environment.conptyBuild }),
     dimensions,
+    ...(hostEnvironment.colorTerm === undefined ? {} : { colorTerm: hostEnvironment.colorTerm }),
     inputIsTTY,
     noColor: hostEnvironment.noColor,
     outputIsTTY,
@@ -196,12 +197,15 @@ function resolveHostEnvironment(
     const configuredNoColor = environment?.noColor;
     const configuredOutputIsTTY = environment?.outputIsTTY;
     const configuredRoute = environment?.route;
+    const configuredColorTerm = environment?.colorTerm;
     const configuredTerm = environment?.term;
     if (
       !isOptionalBoolean(configuredInputIsTTY) ||
       !isOptionalBoolean(configuredNoColor) ||
       !isOptionalBoolean(configuredOutputIsTTY) ||
       (configuredRoute !== undefined && !isPlatformRouteHint(configuredRoute)) ||
+      (configuredColorTerm !== undefined &&
+        (typeof configuredColorTerm !== "string" || configuredColorTerm.length === 0)) ||
       (configuredTerm !== undefined &&
         (typeof configuredTerm !== "string" || configuredTerm.length === 0))
     ) {
@@ -211,6 +215,9 @@ function resolveHostEnvironment(
       inputIsTTY: configuredInputIsTTY ?? streamIsTTY(input),
       noColor: configuredNoColor ?? ambient.noColor,
       outputIsTTY: configuredOutputIsTTY ?? streamIsTTY(output),
+      ...(configuredColorTerm === undefined && ambient.colorTerm === undefined
+        ? {}
+        : { colorTerm: configuredColorTerm ?? ambient.colorTerm }),
       ...((configuredRoute ?? ambient.route) === undefined
         ? {}
         : { route: configuredRoute ?? ambient.route }),
@@ -229,6 +236,7 @@ function resolveHostEnvironment(
 function conservativeHostEnvironment(
   ambient: Readonly<{
     readonly noColor: boolean;
+    readonly colorTerm?: string;
     readonly route?: PlatformRouteHint;
     readonly term?: string;
   }>,
@@ -237,6 +245,7 @@ function conservativeHostEnvironment(
     inputIsTTY: false,
     noColor: ambient.noColor,
     outputIsTTY: false,
+    ...(ambient.colorTerm === undefined ? {} : { colorTerm: ambient.colorTerm }),
     ...(ambient.route === undefined ? {} : { route: ambient.route }),
     ...(ambient.term === undefined ? {} : { term: ambient.term }),
   });
@@ -256,14 +265,17 @@ function isOptionalBoolean(value: unknown): value is boolean | undefined {
 
 function readAmbientEnvironment(): Readonly<{
   readonly noColor: boolean;
+  readonly colorTerm?: string;
   readonly route?: PlatformRouteHint;
   readonly term?: string;
 }> {
   const noColorValue = readEnvironmentValue("NO_COLOR");
+  const colorTerm = readEnvironmentValue("COLORTERM");
   const term = readEnvironmentValue("TERM");
   const route = readAmbientRoute();
   return Object.freeze({
     noColor: typeof noColorValue === "string" && noColorValue.length > 0,
+    ...(typeof colorTerm === "string" && colorTerm.length > 0 ? { colorTerm } : {}),
     ...(route === undefined ? {} : { route }),
     ...(typeof term === "string" ? { term } : {}),
   });
@@ -308,7 +320,7 @@ function isPlatformRouteHint(value: unknown): value is PlatformRouteHint {
 }
 
 function readEnvironmentValue(
-  key: "NO_COLOR" | "SSH_TTY" | "STY" | "TERM" | "TMUX" | "ZELLIJ",
+  key: "COLORTERM" | "NO_COLOR" | "SSH_TTY" | "STY" | "TERM" | "TMUX" | "ZELLIJ",
 ): unknown {
   try {
     const descriptor = Object.getOwnPropertyDescriptor(process.env, key);

@@ -69,6 +69,8 @@ export interface TerminalAppFacadeOptions<State, Root> extends Omit<TerminalAppO
 
 export interface TerminalAppHostEnvironment {
   readonly capabilities?: PlatformModeCapabilities;
+  /** Optional color capability declaration from COLORTERM. */
+  readonly colorTerm?: string;
   readonly conptyBuild?: ConptyBuildConfiguration;
   readonly inputIsTTY?: boolean;
   readonly platform?: string;
@@ -426,6 +428,7 @@ function resolveStyleEnvironment<State, Root>(
 ): Readonly<StyleEnvironment> {
   const hostEnvironment = options.environment ?? {};
   const outputIsTTY = hostEnvironment.outputIsTTY ?? false;
+  const colorTerm = hostEnvironment.colorTerm;
   const term = hostEnvironment.term;
   const ambientNoColor = hostEnvironment.noColor ?? false;
   const selection = selectPlatformProfile({
@@ -435,7 +438,9 @@ function resolveStyleEnvironment<State, Root>(
   const defaults: StyleEnvironment = Object.freeze({
     ascii: ambientNoColor || !outputIsTTY || term === "dumb",
     colorDepth:
-      ambientNoColor || !outputIsTTY || term === "dumb" ? "monochrome" : termColorDepth(term),
+      ambientNoColor || !outputIsTTY || term === "dumb"
+        ? "monochrome"
+        : termColorDepth(colorTerm, term),
     mouse: selection.modes.mouse,
     noColor: ambientNoColor || !outputIsTTY || term === "dumb",
   });
@@ -449,10 +454,17 @@ function resolveStyleEnvironment<State, Root>(
   return Object.freeze(merged);
 }
 
-function termColorDepth(term: string | undefined): "ansi16" | "ansi256" | "truecolor" {
-  const normalized = term?.toLowerCase() ?? "";
-  if (normalized.includes("truecolor") || normalized.includes("24bit")) return "truecolor";
-  if (normalized.includes("256color")) return "ansi256";
+function termColorDepth(
+  colorTerm: string | undefined,
+  term: string | undefined,
+): "ansi16" | "ansi256" | "truecolor" {
+  const normalizedColorTerm = colorTerm?.toLowerCase() ?? "";
+  if (normalizedColorTerm === "truecolor" || normalizedColorTerm === "24bit") {
+    return "truecolor";
+  }
+  const normalizedTerm = term?.toLowerCase() ?? "";
+  if (normalizedTerm.includes("truecolor") || normalizedTerm.includes("24bit")) return "truecolor";
+  if (normalizedTerm.includes("256color")) return "ansi256";
   return "ansi16";
 }
 

@@ -473,12 +473,26 @@ function nativeStyle(styleId: string): NativeStyleInput | null {
     ...(id & (1n << 3n) ? ["underline" as const] : []),
     ...(id & (1n << 4n) ? ["inverse" as const] : []),
   ];
+  const colorFieldMask = 0x01ff_ffffn;
+  const truecolorTag = 1n << 24n;
+  const foregroundField = (id >> 8n) & colorFieldMask;
+  const newLayout =
+    ((id >> 33n) & colorFieldMask) !== 0n || (foregroundField & truecolorTag) !== 0n;
   return {
     id: styleId,
-    foreground: compactColor(Number((id >> 8n) & 0x1ffn)),
-    background: compactColor(Number((id >> 17n) & 0x1ffn)),
+    foreground: compactColorField(foregroundField, truecolorTag),
+    background: newLayout
+      ? compactColorField((id >> 33n) & colorFieldMask, truecolorTag)
+      : compactColor(Number((id >> 17n) & 0x1ffn)),
     attributes: Object.freeze(attributes),
   };
+}
+
+function compactColorField(field: bigint, truecolorTag: bigint): string {
+  if ((field & truecolorTag) !== 0n) {
+    return `truecolor:${(field & 0x00ff_ffffn).toString(16).padStart(6, "0")}`;
+  }
+  return compactColor(Number(field & 0x1ffn));
 }
 
 function compactColor(code: number): string {

@@ -74,6 +74,8 @@ export interface NodeTerminalEnvironment {
   readonly conptyBuild?: ConptyBuildConfiguration;
   /** Trusted initial viewport used by both interaction and stdio boundaries. */
   readonly dimensions?: TerminalDimensions;
+  /** Optional color capability declaration from COLORTERM. */
+  readonly colorTerm?: string;
   readonly inputIsTTY?: boolean;
   readonly noColor?: boolean;
   readonly outputIsTTY?: boolean;
