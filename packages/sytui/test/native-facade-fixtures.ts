@@ -82,6 +82,9 @@ class FakeNativeSession implements NativeSessionHandle {
   throwOnCommit = false;
   recoveryAdmission: "accept" | "throw" | "reject" = "accept";
   emitAppliedCommit = true;
+  appliedCommitFactory:
+    | ((transaction: string, context: NativeCommitContext) => NativeAppliedCommit)
+    | null = null;
   reuseCommitTransactions = false;
   delayNextCommit = false;
   failNextDrainWithRecovery = false;
@@ -145,17 +148,16 @@ class FakeNativeSession implements NativeSessionHandle {
     if (context !== undefined) this.contexts.push(context);
     this.#revision += 1;
     const transaction = this.reuseCommitTransactions ? "1" : String(this.#revision);
+    const appliedContext = context ?? {
+      sessionGeneration: "1",
+      sceneRevision: "0",
+      rootEpoch: "0",
+      columns: 80,
+      rows: 24,
+    };
     const applied = this.emitAppliedCommit
-      ? this.#appliedCommit(
-          transaction,
-          context ?? {
-            sessionGeneration: "1",
-            sceneRevision: "0",
-            rootEpoch: "0",
-            columns: 80,
-            rows: 24,
-          },
-        )
+      ? (this.appliedCommitFactory?.(transaction, appliedContext) ??
+        this.#appliedCommit(transaction, appliedContext))
       : undefined;
     if (applied !== undefined) this.#lastApplied = applied;
     const event: NativeSemanticEvent = {

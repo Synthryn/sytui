@@ -436,7 +436,12 @@ function nativeOverlayReuseKey(request: NativeOverlayRequest): string | null {
   let hasRelativePlacement = false;
   const collectElements = (element: UIElement): void => {
     if (element.kind === "overlay") {
-      if (element.props.placementColumn !== undefined || element.props.placementRow !== undefined) {
+      if (
+        element.props.placementColumn !== undefined ||
+        element.props.placementRow !== undefined ||
+        element.props.placementRight !== undefined ||
+        element.props.placementBottom !== undefined
+      ) {
         hasRelativePlacement = true;
       }
       overlayTrees.push(nativeOverlayElementKey(element));
