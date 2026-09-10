@@ -719,17 +719,17 @@ function applyTypedAlignmentValue(
   property: "align-items" | "text-align",
   value: unknown,
 ): void {
-  const isTextAlign = property === "text-align";
-  const valid = isTextAlign
-    ? value === "start" || value === "center" || value === "end"
-    : value === "start" || value === "center" || value === "end" || value === "stretch";
-  if (!valid)
-    invalid(
-      isTextAlign ? "a terminal text-align value" : "a terminal align-items value",
-      valueText(value),
-    );
-  if (isTextAlign) target.layout.textAlign = value;
-  else target.layout.align = value;
+  if (property === "text-align") {
+    if (value !== "start" && value !== "center" && value !== "end") {
+      invalid("a terminal text-align value", valueText(value));
+    }
+    target.layout.textAlign = value;
+    return;
+  }
+  if (value !== "start" && value !== "center" && value !== "end" && value !== "stretch") {
+    invalid("a terminal align-items value", valueText(value));
+  }
+  target.layout.align = value;
 }
 
 function applyTypedScrollbarWidthValue(target: MutableStyle, value: unknown): void {
