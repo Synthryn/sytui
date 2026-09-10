@@ -11,9 +11,9 @@ import type {
   SceneSnapshot,
 } from "@sytui/spec";
 import { type AppSource, type UIComponent, type UIElement } from "@sytui/jsx";
-import type { CompiledKeymap } from "@sytui/core";
 
 import type {
+  ComponentTestCompiledKeymap,
   ComponentTestError,
   ComponentTestErrorCode,
   ComponentTestInput,
@@ -81,7 +81,8 @@ export class ComponentTestRenderer<State = unknown> {
   #native: NativeComponentRenderer | null = null;
   readonly #inputBindingManager: ComponentTestInputBindingManager;
   #inputBindings: readonly ComponentTestInputBinding[];
-  #keymap: CompiledKeymap | null = null;
+  #keymap: ComponentTestCompiledKeymap | null = null;
+  #keymapTimeoutMs: number | undefined;
 
   constructor(input: ComponentTestInput<State>, options: ComponentTestRendererOptions = {}) {
     this.#options = Object.freeze({
@@ -93,7 +94,9 @@ export class ComponentTestRenderer<State = unknown> {
     const source = isAppSource<State>(input) ? input : null;
     this.#source = source;
     try {
-      this.#keymap = checkedComponentTestKeymap(options.keymap, options.keymapOptions);
+      const configuredKeymap = checkedComponentTestKeymap(options.keymap, options.keymapOptions);
+      this.#keymap = configuredKeymap.keymap;
+      this.#keymapTimeoutMs = configuredKeymap.timeoutMs;
       this.#viewport = checkedViewport(options.viewport ?? DEFAULT_COMPONENT_TEST_VIEWPORT);
       if (
         options.focusedNodeId !== undefined &&
@@ -134,6 +137,7 @@ export class ComponentTestRenderer<State = unknown> {
         getOutput: () => this.#output,
         getScene: () => this.scene,
         isConstructing: () => this.#constructing,
+        keymapTimeoutMs: this.#keymapTimeoutMs,
         markDirty: () => this.#markDirty(),
         markDirtyIfDynamic: () => this.#markDirtyIfDynamic(),
         onReceipt: (receipt) => this.#recordReceipt(receipt),

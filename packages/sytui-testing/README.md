@@ -81,6 +81,9 @@ const renderer = testRender(MyComponent, {
 });
 ```
 
+Compiled keymaps retain their bounded timeout metadata; `keymapOptions` is
+only needed when compiling raw definitions.
+
 Invalid authored routes fail closed during renderer construction with the
 existing redacted component-test diagnostic boundary.
 

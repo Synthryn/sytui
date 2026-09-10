@@ -341,6 +341,7 @@ export {
 } from "./component-renderer-screen.ts";
 export type {
   ComponentTestActionPolicy,
+  ComponentTestCompiledKeymap,
   ComponentTestError,
   ComponentTestErrorCode,
   ComponentTestInput,

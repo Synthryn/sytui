@@ -2,19 +2,23 @@ import {
   compileKeymap,
   normalizeKeyStroke,
   type CommandDefinition,
-  type CompiledKeymap,
   type InteractionError,
 } from "@sytui/core";
 import type { InputInteractionArtifactSnapshot } from "@sytui/host-node";
 
 import type {
+  ComponentTestCompiledKeymap,
   ComponentTestKeymapCompileOptions,
   ComponentTestKeymapInput,
 } from "./component-renderer-types.ts";
 import { ComponentTestRendererException, inputError } from "./component-renderer-errors.ts";
 
 type KeymapResolution =
-  | Readonly<{ readonly ok: true; readonly value: CompiledKeymap | null }>
+  | Readonly<{
+      readonly ok: true;
+      readonly value: ComponentTestCompiledKeymap | null;
+      readonly timeoutMs?: number;
+    }>
   | Readonly<{ readonly ok: false; readonly error: InteractionError }>;
 
 export function resolveComponentTestKeymap(
@@ -22,19 +26,41 @@ export function resolveComponentTestKeymap(
   options: ComponentTestKeymapCompileOptions | undefined,
 ): KeymapResolution {
   if (input === undefined) return Object.freeze({ ok: true as const, value: null });
-  if (isCompiledKeymap(input)) return Object.freeze({ ok: true as const, value: input });
+  if (isCompiledKeymap(input)) {
+    return Object.freeze({
+      ok: true as const,
+      value: input,
+      ...(input.timeoutMs === undefined
+        ? options?.timeoutMs === undefined
+          ? {}
+          : { timeoutMs: options.timeoutMs }
+        : { timeoutMs: input.timeoutMs }),
+    });
+  }
   const compiled = compileKeymap(input, options);
   return compiled.ok
-    ? Object.freeze({ ok: true as const, value: compiled.value })
+    ? Object.freeze({
+        ok: true as const,
+        value: compiled.value,
+        ...(options?.timeoutMs === undefined ? {} : { timeoutMs: options.timeoutMs }),
+      })
     : Object.freeze({ ok: false as const, error: compiled.error });
 }
 
 export function checkedComponentTestKeymap(
   input: ComponentTestKeymapInput | undefined,
   options: ComponentTestKeymapCompileOptions | undefined,
-): CompiledKeymap | null {
+): Readonly<{
+  readonly keymap: ComponentTestCompiledKeymap | null;
+  readonly timeoutMs?: number;
+}> {
   const keymap = resolveComponentTestKeymap(input, options);
-  if (keymap.ok) return keymap.value;
+  if (keymap.ok) {
+    return Object.freeze({
+      keymap: keymap.value,
+      ...(keymap.timeoutMs === undefined ? {} : { timeoutMs: keymap.timeoutMs }),
+    });
+  }
   throw new ComponentTestRendererException(
     inputError(
       "render.keymap",
@@ -48,7 +74,7 @@ export function checkedComponentTestKeymap(
 /** Merge authored routes exactly as the public facade merges them at publication. */
 export function mergeComponentTestKeymap(
   artifacts: InputInteractionArtifactSnapshot,
-  keymap: CompiledKeymap | null,
+  keymap: ComponentTestCompiledKeymap | null,
 ): InputInteractionArtifactSnapshot {
   if (keymap === null || keymap.commands.length === 0) return artifacts;
 
@@ -93,7 +119,7 @@ export function mergeComponentTestKeymap(
   });
 }
 
-function isCompiledKeymap(value: ComponentTestKeymapInput): value is CompiledKeymap {
+function isCompiledKeymap(value: ComponentTestKeymapInput): value is ComponentTestCompiledKeymap {
   return (
     !Array.isArray(value) &&
     typeof value === "object" &&

@@ -1,8 +1,27 @@
 import { describe, expect, it } from "vitest";
 import { TextInputController } from "@sytui/controllers";
+import { compileKeymap, type CompiledKeymap } from "@sytui/core";
 import { Input, type UIElement } from "@sytui/jsx";
 
-import { ComponentTestRendererException, testRender } from "../src/index.ts";
+import {
+  ComponentTestRendererException,
+  testRender,
+  type ComponentTestCompiledKeymap,
+} from "../src/index.ts";
+
+function compiledKeymap(value: ReturnType<typeof compileKeymap>): CompiledKeymap {
+  if (!value.ok) throw new Error(value.error.code);
+  return value.value;
+}
+
+function keymapWithTimeout(keymap: CompiledKeymap, timeoutMs: number): ComponentTestCompiledKeymap {
+  return Object.freeze({
+    commands: keymap.commands,
+    inspection: keymap.inspection,
+    inspect: keymap.inspect,
+    timeoutMs,
+  });
+}
 
 function inputSurface(controller: TextInputController): UIElement {
   const snapshot = controller.snapshot;
@@ -99,5 +118,48 @@ describe("component-test authored keymaps", () => {
         ],
       }),
     ).toThrowError(ComponentTestRendererException);
+  });
+
+  it("uses a compiled keymap timeout without repeating keymapOptions", async () => {
+    const compiled = compiledKeymap(
+      compileKeymap([
+        {
+          id: "input.focus",
+          keys: "Ctrl+K Ctrl+N",
+          source: "application",
+          title: "focus input",
+        },
+      ]),
+    );
+    const controller = new TextInputController();
+    const calls: string[] = [];
+    const renderer = testRender(() => inputSurface(controller), {
+      actions: {
+        "input.focus": ({ inputRoute }) => {
+          calls.push(inputRoute);
+        },
+      },
+      focusedNodeId: 1n,
+      inputBindings: [{ controller, nodeId: 1n }],
+      keymap: keymapWithTimeout(compiled, 0),
+    });
+
+    try {
+      await expect(
+        renderer.user.keyboard({ key: "k", modifiers: ["ctrl"] }),
+      ).resolves.toMatchObject({
+        ok: true,
+        value: { handled: true },
+      });
+      await expect(
+        renderer.user.keyboard({ key: "n", modifiers: ["ctrl"] }),
+      ).resolves.toMatchObject({
+        ok: true,
+        value: { handled: false },
+      });
+      expect(calls).toEqual([]);
+    } finally {
+      expect(renderer.dispose().ok).toBe(true);
+    }
   });
 });

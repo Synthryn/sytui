@@ -15,7 +15,7 @@ import type {
 } from "@sytui/host-node";
 import type {
   CommandInvocation,
-  CompiledKeymap,
+  CommandDefinition,
   KeymapCompileOptions,
   KeymapInput,
   ResolvedStyleEnvironment,
@@ -65,7 +65,14 @@ export type ComponentTestInputHandler<Event> = (
 export type ComponentTestActionPolicy = "strict" | "allow-unmanaged";
 
 /** Authored keymap input accepted by the component-test facade. */
-export type ComponentTestKeymapInput = KeymapInput | CompiledKeymap;
+export interface ComponentTestCompiledKeymap {
+  readonly commands: readonly CommandDefinition[];
+  readonly inspection: unknown;
+  readonly inspect: (...args: never[]) => unknown;
+  readonly timeoutMs?: number;
+}
+
+export type ComponentTestKeymapInput = KeymapInput | ComponentTestCompiledKeymap;
 
 /** Bounded keymap compiler controls; timeout also configures pending chords. */
 export interface ComponentTestKeymapCompileOptions extends KeymapCompileOptions {

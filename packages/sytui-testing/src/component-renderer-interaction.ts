@@ -58,6 +58,7 @@ export interface ComponentTestInteractionCallbacks {
   readonly routeGeneration: string;
   readonly getOutput: () => ComponentTestOutput | null;
   readonly getScene: () => SceneSnapshot;
+  readonly keymapTimeoutMs: number | undefined;
   readonly setViewport: (viewport: ComponentTestViewport) => void;
   readonly isConstructing: () => boolean;
   readonly requireActive: (operation: string) => ComponentTestResult<null>;
@@ -96,11 +97,11 @@ export class ComponentTestInteraction {
         onPasteAsync: (event) => this.#dispatchPaste(event),
         onResize: (event) => this.#handleResize(event),
         onTextAsync: (event) => this.#dispatchText(event),
-        ...(callbacks.options.keymapOptions?.timeoutMs === undefined
+        ...(callbacks.keymapTimeoutMs === undefined
           ? {}
           : {
               compositeKeyRouterOptions: {
-                timeoutMs: callbacks.options.keymapOptions.timeoutMs,
+                timeoutMs: callbacks.keymapTimeoutMs,
               },
             }),
       },
