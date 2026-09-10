@@ -101,6 +101,7 @@ const CSS_PROPERTIES = new Set([
   "gap",
   "justify-content",
   "align-items",
+  "text-align",
   "height",
   "min-height",
   "min-width",
@@ -446,6 +447,7 @@ function authorStyleDeclarations(
     if (layout.gap !== undefined) push("gap", layout.gap);
     if (layout.justify !== undefined) push("justify-content", layout.justify);
     if (layout.align !== undefined) push("align-items", layout.align);
+    if (layout.textAlign !== undefined) push("text-align", layout.textAlign);
     if (layout.padding !== undefined) push("padding", layout.padding);
     if (layout.paddingTop !== undefined) push("padding-top", layout.paddingTop);
     if (layout.paddingRight !== undefined) push("padding-right", layout.paddingRight);
@@ -484,6 +486,7 @@ function mutableStyleDeclarations(target: MutableStyle): readonly StyleCascadeDe
   push("gap", target.layout.gap);
   push("justify-content", target.layout.justify);
   push("align-items", target.layout.align);
+  push("text-align", target.layout.textAlign);
   push("padding", target.layout.padding);
   push("padding-top", target.layout.paddingTop);
   push("padding-right", target.layout.paddingRight);
@@ -677,11 +680,8 @@ function applyTypedValue(target: MutableStyle, property: string, value: unknown)
       invalid("a terminal justify-content value", valueText(value));
     }
     target.layout.justify = value;
-  } else if (mapped === "align-items") {
-    if (value !== "start" && value !== "center" && value !== "end" && value !== "stretch") {
-      invalid("a terminal align-items value", valueText(value));
-    }
-    target.layout.align = value;
+  } else if (mapped === "align-items" || mapped === "text-align") {
+    applyTypedAlignmentValue(target, mapped, value);
   } else if (mapped === "width" || mapped === "height") {
     applyTypedLengthValue(target, mapped, value);
   } else if (
@@ -712,6 +712,24 @@ function applyTypedValue(target: MutableStyle, property: string, value: unknown)
   } else {
     throw new TypeError(`CSS property ${property} is not retained by StyleIR`);
   }
+}
+
+function applyTypedAlignmentValue(
+  target: MutableStyle,
+  property: "align-items" | "text-align",
+  value: unknown,
+): void {
+  const isTextAlign = property === "text-align";
+  const valid = isTextAlign
+    ? value === "start" || value === "center" || value === "end"
+    : value === "start" || value === "center" || value === "end" || value === "stretch";
+  if (!valid)
+    invalid(
+      isTextAlign ? "a terminal text-align value" : "a terminal align-items value",
+      valueText(value),
+    );
+  if (isTextAlign) target.layout.textAlign = value;
+  else target.layout.align = value;
 }
 
 function applyTypedScrollbarWidthValue(target: MutableStyle, value: unknown): void {

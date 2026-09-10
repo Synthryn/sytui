@@ -308,6 +308,7 @@ export interface MutableStyle {
     padding: number;
     justify: "start" | "center" | "end" | "space-between" | "space-around" | "space-evenly";
     align: "start" | "center" | "end" | "stretch";
+    textAlign: "start" | "center" | "end";
     paddingTop: number;
     paddingRight: number;
     paddingBottom: number;
@@ -350,6 +351,7 @@ export function createMutableStyle(): MutableStyle {
       padding: 0,
       justify: "start",
       align: "stretch",
+      textAlign: "start",
       paddingTop: 0,
       paddingRight: 0,
       paddingBottom: 0,
@@ -404,6 +406,7 @@ export function applyAuthorStyle(
     if (layout.gap !== undefined) target.layout.gap = layout.gap;
     if (layout.justify !== undefined) target.layout.justify = layout.justify;
     if (layout.align !== undefined) target.layout.align = layout.align;
+    applyTextAlignment(target, layout.textAlign);
     applyLayoutPadding(target, layout);
     if (layout.overflow !== undefined) {
       target.layout.overflow = layout.overflow;
@@ -444,6 +447,13 @@ export function applyAuthorStyle(
     }
   }
   if (patch.glyphProfile !== undefined) target.glyphProfile = patch.glyphProfile;
+}
+
+function applyTextAlignment(
+  target: MutableStyle,
+  value: MutableStyle["layout"]["textAlign"] | undefined,
+): void {
+  if (value !== undefined) target.layout.textAlign = value;
 }
 
 function applyLayoutPadding(
@@ -723,6 +733,7 @@ export function finalizeStyle(
     padding: mutable.layout.padding,
     justify: mutable.layout.justify,
     align: mutable.layout.align,
+    textAlign: mutable.layout.textAlign,
     paddingTop: mutable.layout.paddingTop,
     paddingRight: mutable.layout.paddingRight,
     paddingBottom: mutable.layout.paddingBottom,
@@ -758,6 +769,7 @@ export function finalizeStyle(
       padding: layout.padding,
       justify: layout.justify,
       align: layout.align,
+      textAlign: layout.textAlign,
       paddingTop: layout.paddingTop,
       paddingRight: layout.paddingRight,
       paddingBottom: layout.paddingBottom,

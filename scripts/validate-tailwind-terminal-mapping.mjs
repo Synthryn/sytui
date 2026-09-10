@@ -89,10 +89,19 @@ const CANONICAL_UNSUPPORTED_BORDER_ENTRIES = new Set([".border-*-# / .border-t-2
 // overflow/emphasis fields, so classify only these concrete tokens as exact
 // cell routes while their broader property namespaces remain unsupported.
 const TERMINAL_UTILITY_PROPERTIES = Object.freeze({
+  "font-bold": "font-weight",
   truncate: "text-overflow",
   underline: "text-decoration",
   italic: "font-style",
 });
+
+const EXECUTABLE_TEXT_ALIGNMENT_UTILITIES = new Set([
+  "text-center",
+  "text-end",
+  "text-left",
+  "text-right",
+  "text-start",
+]);
 
 // Property registration is broader than the executable Tailwind utility
 // surface. Keep alignment namespaces exact only for the concrete terminal
@@ -381,6 +390,13 @@ export function expectedEntryMapping(source, property, catalogEntries) {
     utility !== null &&
     (utility.startsWith("items-") || utility.startsWith("justify-")) &&
     !EXECUTABLE_ALIGNMENT_UTILITIES.has(utility)
+  ) {
+    return { classification: "unsupported", route: routeForClassification("unsupported") };
+  }
+  if (
+    utility !== null &&
+    mappedProperty === "text-align" &&
+    !EXECUTABLE_TEXT_ALIGNMENT_UTILITIES.has(utility)
   ) {
     return { classification: "unsupported", route: routeForClassification("unsupported") };
   }
@@ -826,7 +842,7 @@ export function validateMapping(manifest, inventory, styleCatalog, inventoryDige
   if (!isObject(styleCatalog)) return ["style catalog must be an object"];
   if (manifest.contractId !== "sytui.tailwind-terminal-mapping")
     errors.push("contractId is invalid");
-  if (manifest.revision !== "0.8") errors.push("revision must be 0.8");
+  if (manifest.revision !== "0.9") errors.push("revision must be 0.9");
   if (manifest.hashAlgorithm !== "sha256") errors.push('hashAlgorithm must be exactly "sha256"');
   if (manifest.styleCatalog !== `${styleCatalog.contractId}@${styleCatalog.revision}`)
     errors.push("style catalog revision drifted");

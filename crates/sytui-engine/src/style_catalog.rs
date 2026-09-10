@@ -23,14 +23,14 @@ pub use crate::style_registry::{
 
 /// The catalog contract revision. This is independent from the registry wire
 /// revision so catalog metadata can evolve without changing value encoding.
-pub const CURRENT_STYLE_CATALOG_REVISION: Revision = Revision::new(0, 7);
+pub const CURRENT_STYLE_CATALOG_REVISION: Revision = Revision::new(0, 8);
 
 /// Number of rows in the checked-in `StyleIR` catalog.
 pub const STYLE_CATALOG_ENTRY_COUNT: usize = 194;
 
 /// SHA-256 digest of the checked-in `StyleIR` catalog manifest.
 pub const STYLE_CATALOG_MANIFEST_DIGEST: &str =
-    "f87f61db8d74a603e90993caa6066b38d00d0cd9f151b0489cd917e883454411";
+    "5fdcdb5d1b57aefbf4f55871b4f901e9c04eabdc8c084adffc9767ad847a49d4";
 
 /// Immutable compatibility lock for canonical catalog IDs and names.
 pub const STYLE_CATALOG_ID_NAME_LOCK: &[(u32, &str)] = &[
@@ -2118,6 +2118,7 @@ pub const STYLE_UTILITY_INVENTORY: &[StyleUtilityContract] = &[
         values: &["stretch"],
     },
     StyleUtilityContract { utility: "bold", property: "font-weight", values: &["bold"] },
+    StyleUtilityContract { utility: "font-bold", property: "font-weight", values: &["bold"] },
     StyleUtilityContract { utility: "italic", property: "font-style", values: &["italic"] },
     StyleUtilityContract {
         utility: "underline",
@@ -2125,6 +2126,11 @@ pub const STYLE_UTILITY_INVENTORY: &[StyleUtilityContract] = &[
         values: &["underline"],
     },
     StyleUtilityContract { utility: "truncate", property: "text-overflow", values: &["ellipsis"] },
+    StyleUtilityContract { utility: "text-left", property: "text-align", values: &["start"] },
+    StyleUtilityContract { utility: "text-center", property: "text-align", values: &["center"] },
+    StyleUtilityContract { utility: "text-right", property: "text-align", values: &["end"] },
+    StyleUtilityContract { utility: "text-start", property: "text-align", values: &["start"] },
+    StyleUtilityContract { utility: "text-end", property: "text-align", values: &["end"] },
     StyleUtilityContract { utility: "selectable", property: "selectable", values: &["true"] },
     StyleUtilityContract { utility: "fg-<color>", property: "color", values: &[] },
     StyleUtilityContract { utility: "text-<color>", property: "color", values: &[] },
@@ -4061,7 +4067,7 @@ impl StyleCatalog {
             "text-align",
             StylePropertyFamily::Typography,
             StyleInvalidation::LayoutText,
-            &["center", "end", "justify", "start"],
+            &["center", "end", "start"],
             "start",
             StyleInheritance::Inherited,
             StyleFallbackCategory::Cell,
@@ -5074,6 +5080,7 @@ const STYLE_IR_LOWERED_PROPERTIES: &[&str] = &[
     "padding",
     "justify-content",
     "align-items",
+    "text-align",
     "padding-top",
     "padding-right",
     "padding-bottom",
@@ -7446,7 +7453,7 @@ mod tests {
             "catalog manifest",
         );
         assert_eq!(manifest_string(root, "contractId"), "sytui.style-catalog");
-        assert_eq!(manifest_string(root, "revision"), "0.7");
+        assert_eq!(manifest_string(root, "revision"), "0.8");
         assert_eq!(manifest_string(root, "registryRevision"), "0.3");
         assert_eq!(manifest_string(root, "hashAlgorithm"), "sha256");
         assert_eq!(
@@ -7664,7 +7671,7 @@ mod tests {
             "catalog golden vector",
         );
         assert_eq!(manifest_string(vector, "id"), "layout-text-cell-catalog");
-        assert_eq!(manifest_string(vector, "catalogRevision"), "0.7");
+        assert_eq!(manifest_string(vector, "catalogRevision"), "0.8");
         assert_eq!(manifest_string(vector, "registryRevision"), "0.3");
         assert_eq!(manifest_field(vector, "entryCount").as_u64(), catalog.len() as u64);
         let binary = decode_hex(manifest_string(vector, "canonicalBytesHex"));

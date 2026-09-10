@@ -8,7 +8,7 @@ export const MAX_INLINE_STYLE_TOKEN_BYTES = 128;
 export const MAX_INLINE_STYLE_SOURCE_BYTES = 16_384;
 
 /**
- * Generated from `spec/sytui/styleir-layout-catalog.json` (catalog 0.7,
+ * Generated from `spec/sytui/styleir-layout-catalog.json` (catalog 0.8,
  * registry 0.3). Keep this list in lockstep with the Rust catalog: context
  * predicates and explicitly unsupported properties are intentionally absent.
  */
@@ -141,7 +141,7 @@ const ENUM_VALUES = {
   "overflow-y": ["clip", "hidden", "scroll", "visible"],
   "font-weight": ["bold", "normal"],
   "font-style": ["italic", "normal"],
-  "text-align": ["center", "end", "justify", "start"],
+  "text-align": ["center", "end", "start"],
   "text-wrap": ["nowrap", "wrap"],
   "white-space": ["normal", "nowrap", "pre", "pre-wrap"],
   "text-overflow": ["clip", "ellipsis"],

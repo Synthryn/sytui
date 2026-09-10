@@ -801,6 +801,7 @@ function styleForNative(style: CompiledDeclaredStyle, richPaint?: StyleRichPaint
       padding: style.layout.padding,
       justify: style.layout.justify,
       align: style.layout.align,
+      textAlign: style.layout.textAlign,
       paddingTop: style.layout.paddingTop,
       paddingRight: style.layout.paddingRight,
       paddingBottom: style.layout.paddingBottom,

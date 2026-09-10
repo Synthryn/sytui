@@ -63,6 +63,8 @@ export function isNativeDefaultStyle(name: string, value: SlicePropertyValue): b
       return value.kind === "text" && value.value === "start";
     case "align":
       return value.kind === "text" && value.value === "stretch";
+    case "textAlign":
+      return value.kind === "text" && value.value === "start";
     case "truncate":
     case "disabled":
     case "focusable":

@@ -221,6 +221,9 @@ export function validateAuthorStyle(style: AuthorStyle, label: string): void {
     ) {
       invalid("a terminal align value", layout.align);
     }
+    if (layout.textAlign !== undefined && !["start", "center", "end"].includes(layout.textAlign)) {
+      invalid("a terminal text alignment value", layout.textAlign);
+    }
     if (layout.minWidth !== undefined) validateBound(layout.minWidth, `${label} minWidth`);
     if (layout.minHeight !== undefined) validateBound(layout.minHeight, `${label} minHeight`);
     if (layout.width !== undefined) validateLength(layout.width, `${label} width`);

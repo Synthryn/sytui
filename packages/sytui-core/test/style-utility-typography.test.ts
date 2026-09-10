@@ -27,7 +27,7 @@ describe("typography utility family", () => {
   it("reuses terminal emphasis and truncation semantics", () => {
     const target = createMutableStyle();
 
-    for (const utility of ["bold", "italic", "underline"]) {
+    for (const utility of ["bold", "font-bold", "italic", "underline"]) {
       expect(applyTypographyUtility(target, utility)).toBe(true);
     }
     expect(target.paint.emphasis).toEqual(["bold", "italic", "underline"]);
@@ -49,6 +49,20 @@ describe("typography utility family", () => {
     });
   });
 
+  it.each([
+    ["text-left", "start"],
+    ["text-center", "center"],
+    ["text-right", "end"],
+    ["text-start", "start"],
+    ["text-end", "end"],
+  ] as const)("lowers %s to terminal text alignment", (utility, value) => {
+    const compilation = compileStyle({ className: utility });
+    expect(compilation).toMatchObject({
+      ok: true,
+      value: { ir: { layout: { textAlign: value } } },
+    });
+  });
+
   it("leaves color utilities and flow content utilities to neighboring families", () => {
     const theme = resolvedDefaultTheme();
 
@@ -66,8 +80,7 @@ describe("typography utility family", () => {
     const theme = resolvedDefaultTheme();
     const utilities = [
       "font-sans",
-      "font-bold",
-      "text-center",
+      "text-justify",
       "text-decoration-dotted",
       "text-wrap-balance",
       "leading-6",

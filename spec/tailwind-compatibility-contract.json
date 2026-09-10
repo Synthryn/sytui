@@ -1,6 +1,6 @@
 {
   "contractId": "sytui.tailwind.compatibility",
-  "revision": "0.9",
+  "revision": "0.10",
   "hashAlgorithm": "sha256",
   "artifacts": {
     "inventory": {
@@ -12,16 +12,16 @@
     },
     "mapping": {
       "path": "spec/tailwind-terminal-mapping.json",
-      "revision": "0.8",
-      "sha256": "33dcca66a9f056479491cbff30af655298fd12cf833c41d5f817420716f5e2b5",
-      "mappingDigest": "fbbd04a8f80f82b483b38b6b46347c11b4ebac8b8de02b8508ff3df061b7548b"
+      "revision": "0.9",
+      "sha256": "e5452884233262ad70c0955e3abefd5eabc19074924f6bb5a383a7714b57dd7c",
+      "mappingDigest": "3f1b455f32f2d7959ba01c9ffa820d4db07833efdc3c89e2011560599c834211"
     },
     "styleCatalog": {
       "path": "spec/sytui/styleir-layout-catalog.json",
       "contractId": "sytui.style-catalog",
-      "revision": "0.7",
-      "sha256": "e0ff9c868b0f44bf9c42b97b87694465903ad5331b06764a61afe41bcfa15777",
-      "manifestDigest": "f87f61db8d74a603e90993caa6066b38d00d0cd9f151b0489cd917e883454411"
+      "revision": "0.8",
+      "sha256": "48ce7e5fb5bef8583a6aa2c6c9293093e1f36265b72673f26909244ddae16da6",
+      "manifestDigest": "5fdcdb5d1b57aefbf4f55871b4f901e9c04eabdc8c084adffc9767ad847a49d4"
     }
   },
   "packageAgreement": {
@@ -57,5 +57,5 @@
     "key": "contract-major-minor",
     "unknown": "fail-closed"
   },
-  "manifestDigest": "0c1c884096c0557d15526ffdf98d016c3c7ef8973f172d5e8f34405a32f1d0fa"
+  "manifestDigest": "9dcab30a4370756342719de8aa6b5bb21895fff91537fe6109894a5d73c91e3b"
 }

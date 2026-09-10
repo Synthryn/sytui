@@ -10,7 +10,7 @@ use crate::{
     EngineState, FrameDiff, FrameDiffError, GraphicsFramePlan, GraphicsFramePlanError, LayoutRect,
     LayoutResult, NodeKind, PaintSurface, ScreenBuffer, TextCell, TextCursor, TextFrame,
     TextLayoutOptions, TextRun, TextRunBuffer, TextRunError, TextSelection, TextStyle,
-    UnicodeProfile, VisualLayer, compose, diff_frames,
+    UnicodeProfile, VisualLayer, compose, diff_frames, style_ir::TextAlign,
 };
 
 const NATIVE_SOURCE_TEXT: &str = "nativeSourceText";
@@ -281,10 +281,11 @@ fn build_layout_composite(
                 } else {
                     let run = text_run_for_node(node, text)?;
                     let buffer = TextRunBuffer::new(&[run], options.profile)?;
-                    let frame = buffer.layout_with_row_limit(
+                    let frame = buffer.layout_with_row_limit_and_alignment(
                         plan.width,
                         TextLayoutOptions::default(),
                         plan.max_rows,
+                        key.alignment,
                     )?;
                     materialized_frame_bytes = materialized_frame_bytes
                         .checked_add(frame.memory_bytes())
@@ -332,6 +333,7 @@ struct OverlayPaintKey {
     generation: u64,
     width: usize,
     profile_id: &'static str,
+    alignment: TextAlign,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -385,6 +387,7 @@ fn plan_overlay_paint(
             generation: node.handle.generation().get(),
             width,
             profile_id: profile.id,
+            alignment: text_alignment(node)?,
         };
         let entry = plans.entry(key).or_insert(OverlayPaintPlan {
             width,
@@ -574,6 +577,7 @@ fn overlay_paint_key(
         generation: node.handle.generation().get(),
         width,
         profile_id: profile.id,
+        alignment: text_alignment(node)?,
     })
 }
 
@@ -652,6 +656,7 @@ fn materialize_surface_for_node(
     })?;
     let run = text_run_for_node(node, text)?;
     let buffer = TextRunBuffer::new(&[run], profile)?;
+    let alignment = text_alignment(node)?;
     let layout_options = input_layout_options(node, text, buffer.source_length())?;
     let frame = if let Some((top_line, left_column, wrap)) = input_viewport(node)? {
         let height = usize::try_from(placement.content_rect.height).map_err(|_| {
@@ -668,7 +673,7 @@ fn materialize_surface_for_node(
             layout_options,
         )?
     } else {
-        buffer.layout(width, layout_options)?
+        buffer.layout_with_alignment(width, layout_options, alignment)?
     };
     Ok(Some(surface_for_frame(frame, placement, visibility, layer, background)))
 }
@@ -677,6 +682,23 @@ fn empty_surface_frame(profile: UnicodeProfile) -> Result<TextFrame, FramePipeli
     let run = TextRun::new(String::new(), TextStyle::default())?;
     let buffer = TextRunBuffer::new(&[run], profile)?;
     Ok(buffer.layout(1, TextLayoutOptions::default())?)
+}
+
+fn text_alignment(node: &crate::node::RetainedNode) -> Result<TextAlign, FramePipelineError> {
+    match node.styles.get("text-align").or_else(|| node.styles.get("textAlign")) {
+        None => Ok(TextAlign::Start),
+        Some(PropertyValue::Text(value)) => match value.as_str() {
+            "start" => Ok(TextAlign::Start),
+            "center" => Ok(TextAlign::Center),
+            "end" => Ok(TextAlign::End),
+            _ => Err(FramePipelineError::Engine(EngineError::invalid_input(
+                "textAlign must be start, center, or end",
+            ))),
+        },
+        Some(_) => {
+            Err(FramePipelineError::Engine(EngineError::invalid_input("textAlign must be text")))
+        }
+    }
 }
 
 pub(crate) fn text_run_for_node(

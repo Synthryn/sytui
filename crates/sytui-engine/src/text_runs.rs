@@ -8,7 +8,7 @@
 
 use std::{fmt, sync::Arc};
 
-use crate::{UnicodeClusterKind, UnicodeProfile};
+use crate::{UnicodeClusterKind, UnicodeProfile, style_ir::TextAlign};
 
 /// Maximum number of runs admitted by one text buffer.
 pub const MAX_TEXT_RUNS: usize = 65_536;
@@ -853,7 +853,17 @@ impl TextRunBuffer {
         columns: usize,
         options: TextLayoutOptions,
     ) -> Result<TextFrame, TextRunError> {
-        self.layout_inner(columns, options, None)
+        self.layout_inner(columns, options, None, TextAlign::Start)
+    }
+
+    /// Materialize runs with bounded inline text alignment.
+    pub(crate) fn layout_with_alignment(
+        &self,
+        columns: usize,
+        options: TextLayoutOptions,
+        alignment: TextAlign,
+    ) -> Result<TextFrame, TextRunError> {
+        self.layout_inner(columns, options, None, alignment)
     }
 
     /// Materialize an input's explicit logical line and grapheme viewport.
@@ -958,7 +968,21 @@ impl TextRunBuffer {
         if max_rows == 0 || max_rows > MAX_TEXT_ROWS {
             return Err(TextRunError::InvalidDimensions { columns, rows: max_rows });
         }
-        self.layout_inner(columns, options, Some(max_rows))
+        self.layout_inner(columns, options, Some(max_rows), TextAlign::Start)
+    }
+
+    /// Materialize aligned runs while retaining only a bounded row prefix.
+    pub(crate) fn layout_with_row_limit_and_alignment(
+        &self,
+        columns: usize,
+        options: TextLayoutOptions,
+        max_rows: usize,
+        alignment: TextAlign,
+    ) -> Result<TextFrame, TextRunError> {
+        if max_rows == 0 || max_rows > MAX_TEXT_ROWS {
+            return Err(TextRunError::InvalidDimensions { columns, rows: max_rows });
+        }
+        self.layout_inner(columns, options, Some(max_rows), alignment)
     }
 
     fn layout_inner(
@@ -966,6 +990,7 @@ impl TextRunBuffer {
         columns: usize,
         options: TextLayoutOptions,
         row_limit: Option<usize>,
+        alignment: TextAlign,
     ) -> Result<TextFrame, TextRunError> {
         validate_layout_options(columns, options, self.source_length)?;
         let mut state = LayoutState::default();
@@ -978,17 +1003,19 @@ impl TextRunBuffer {
             state.cursor_location =
                 cursor_after_atoms(options.cursor, &self.atoms, state.row, state.column);
         }
+        let mut spans = state.spans;
+        align_spans(&mut spans, &mut state.cursor_location, columns, alignment);
         let rows = state.row.saturating_add(1);
         let rows = row_limit.map_or(rows, |limit| rows.min(limit));
         validate_dimensions(columns, rows)?;
         let mut grid = CellGrid::new(columns, rows)?;
-        for span in &state.spans {
+        for span in &spans {
             grid.write_span(span)?;
         }
         Ok(TextFrame {
             columns,
             rows,
-            spans: Arc::new(state.spans),
+            spans: Arc::new(spans),
             grid: Arc::new(grid),
             cursor: state.cursor_location,
         })
@@ -1174,6 +1201,41 @@ struct LayoutState {
     cell_count: usize,
     spans: Vec<CellSpan>,
     cursor_location: Option<CursorLocation>,
+}
+
+fn align_spans(
+    spans: &mut [CellSpan],
+    cursor: &mut Option<CursorLocation>,
+    columns: usize,
+    alignment: TextAlign,
+) {
+    if alignment == TextAlign::Start || spans.is_empty() {
+        return;
+    }
+    let rows = spans.iter().map(|span| span.row).max().unwrap_or(0).saturating_add(1);
+    let mut widths = vec![0_usize; rows];
+    for span in spans.iter() {
+        let end = span.column.saturating_add(span.width);
+        widths[span.row] = widths[span.row].max(end);
+    }
+    for span in spans.iter_mut() {
+        let free = columns.saturating_sub(widths[span.row]);
+        let offset = match alignment {
+            TextAlign::Center => free / 2,
+            TextAlign::End => free,
+            TextAlign::Start => 0,
+        };
+        span.column = span.column.saturating_add(offset);
+    }
+    if let Some(cursor) = cursor {
+        let free = columns.saturating_sub(widths.get(cursor.row).copied().unwrap_or(0));
+        let offset = match alignment {
+            TextAlign::Center => free / 2,
+            TextAlign::End => free,
+            TextAlign::Start => 0,
+        };
+        cursor.column = cursor.column.saturating_add(offset);
+    }
 }
 
 impl LayoutState {

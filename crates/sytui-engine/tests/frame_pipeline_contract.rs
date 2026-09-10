@@ -80,6 +80,58 @@ fn one_revision_publishes_cells_diff_and_ansi_together() {
 }
 
 #[test]
+fn terminal_typography_aligns_text_at_bounded_viewports_and_honors_inline_override() {
+    for (columns, centered, right) in [(120_u16, 58_usize, 117_usize), (40, 18, 37), (20, 8, 17)] {
+        let root = handle(1);
+        let view = handle(2);
+        let text_node = handle(3);
+        let mut engine = Engine::new();
+        let batch = MutationBatch::new(
+            CURRENT_PROTOCOL_REVISION,
+            vec![
+                Mutation::CreateRoot { handle: root },
+                Mutation::CreateView { handle: view, parent: root },
+                Mutation::CreateText { handle: text_node, parent: view, text: text("abc") },
+                Mutation::Append { parent: view, child: text_node },
+                style(root, "width", PropertyValue::Text(text("percent:10000"))),
+                style(root, "height", PropertyValue::Integer(1)),
+                style(view, "width", PropertyValue::Text(text("percent:10000"))),
+                style(view, "height", PropertyValue::Integer(1)),
+                Mutation::SetStyleClasses {
+                    handle: text_node,
+                    source: text("text-center font-bold"),
+                },
+                Mutation::Commit { transaction: TransactionId::new(1).expect("transaction") },
+            ],
+        )
+        .expect("typography batch");
+        engine.apply_batch(&batch).expect("typography batch applies");
+        engine
+            .layout(LayoutViewport { columns: u32::from(columns), rows: 1 })
+            .expect("typography layout");
+
+        let centered_frame = engine.commit_frame(columns).expect("centered frame");
+        assert_eq!(centered_frame.screen().text_at(0, centered), Some("a"));
+        assert_ne!(centered_frame.screen().cell(0, centered).expect("bold cell").style().id(), 0);
+
+        let override_batch = MutationBatch::new(
+            CURRENT_PROTOCOL_REVISION,
+            vec![
+                style(text_node, "text-align", PropertyValue::Text(text("end"))),
+                Mutation::Commit { transaction: TransactionId::new(2).expect("transaction") },
+            ],
+        )
+        .expect("inline typography override");
+        engine.apply_batch(&override_batch).expect("inline typography override applies");
+        engine
+            .layout(LayoutViewport { columns: u32::from(columns), rows: 1 })
+            .expect("right typography layout");
+        let right_frame = engine.commit_frame(columns).expect("right aligned frame");
+        assert_eq!(right_frame.screen().text_at(0, right), Some("a"));
+    }
+}
+
+#[test]
 fn repeated_commit_without_new_revision_is_a_noop() {
     let mut engine = Engine::new();
     engine.apply_batch(&first_frame("ready")).expect("batch");

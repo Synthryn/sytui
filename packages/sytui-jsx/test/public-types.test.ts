@@ -47,6 +47,7 @@ describe("JSX style authoring types", () => {
     const longClassName = cx("row gap-1", "p-1", "bg-surface", "fg-text", "border-border");
     const compoundClassName: StyleClassName = "focus:selected:bg-accent";
     const hoverClassName: StyleClassName = "hover:bg-accent";
+    const typographyClassName: StyleClassName = "text-center font-bold";
     const customThemeUtility: StyleUtilityToken<"brand"> = "fg-brand";
     const element = Text({ text: "ready" });
 
@@ -56,6 +57,7 @@ describe("JSX style authoring types", () => {
     expect(longClassName).toBe("row gap-1 p-1 bg-surface fg-text border-border");
     expect(compoundClassName).toBe("focus:selected:bg-accent");
     expect(hoverClassName).toBe("hover:bg-accent");
+    expect(typographyClassName).toBe("text-center font-bold");
     expect(customThemeUtility).toBe("fg-brand");
   });
 

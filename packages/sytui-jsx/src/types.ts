@@ -225,6 +225,7 @@ export interface UILayoutStyle {
   readonly padding?: number;
   readonly justify?: "start" | "center" | "end" | "space-between" | "space-around" | "space-evenly";
   readonly align?: "start" | "center" | "end" | "stretch";
+  readonly textAlign?: "start" | "center" | "end";
   readonly overflow?: OverflowValue;
   readonly overflowX?: OverflowValue;
   readonly overflowY?: OverflowValue;

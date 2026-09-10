@@ -6,12 +6,23 @@ import { boundedUtilityNumber } from "./style-utility-values.ts";
 
 const EMPHASIS_UTILITIES: Readonly<Record<string, StyleAttribute>> = Object.freeze({
   bold: "bold",
+  "font-bold": "bold",
   italic: "italic",
   underline: "underline",
 });
 
+const TEXT_ALIGNMENT_UTILITIES: Readonly<Record<string, "start" | "center" | "end">> =
+  Object.freeze({
+    "text-left": "start",
+    "text-start": "start",
+    "text-center": "center",
+    "text-right": "end",
+    "text-end": "end",
+  });
+
 const SUPPORTED_UTILITIES = new Set([
   "bold",
+  "font-bold",
   "glyph-profile-ascii",
   "glyph-profile-unicode",
   "italic",
@@ -24,16 +35,11 @@ const UNSUPPORTED_TEXT_UTILITIES = new Set([
   "lowercase",
   "normal-case",
   "text-balance",
-  "text-center",
   "text-clip",
   "text-ellipsis",
-  "text-end",
   "text-justify",
-  "text-left",
   "text-nowrap",
   "text-pretty",
-  "text-right",
-  "text-start",
   "text-wrap",
   "uppercase",
 ]);
@@ -101,6 +107,7 @@ const UNSUPPORTED_PREFIXES = [
  */
 export function validateTypographyUtility(utility: string, _theme: ResolvedTheme): boolean {
   if (SUPPORTED_UTILITIES.has(utility)) return true;
+  if (Object.hasOwn(TEXT_ALIGNMENT_UTILITIES, utility)) return true;
   if (utility.startsWith("text-")) {
     if (isUnsupportedTypographyUtility(utility)) unsupportedTypography(utility);
     return false;
@@ -125,6 +132,11 @@ export function applyTypographyUtility(target: MutableStyle, utility: string): b
     target.layout.overflow = "clip";
     target.layout.overflowX = undefined;
     target.layout.overflowY = undefined;
+    return true;
+  }
+  const textAlignment = TEXT_ALIGNMENT_UTILITIES[utility];
+  if (textAlignment !== undefined) {
+    target.layout.textAlign = textAlignment;
     return true;
   }
   if (utility === "glyph-profile-ascii" || utility === "glyph-profile-unicode") {

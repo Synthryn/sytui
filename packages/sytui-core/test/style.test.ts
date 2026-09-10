@@ -109,6 +109,17 @@ describe("SyTUI StyleIR and utility compiler", () => {
     expect(compilation.ir.layout.align).toBe("end");
   });
 
+  it("keeps typed text alignment above class utilities", () => {
+    const compilation = requireCompilation(
+      compileStyle({
+        className: "text-center",
+        style: { layout: { textAlign: "end" } },
+      }),
+    );
+
+    expect(compilation.ir.layout.textAlign).toBe("end");
+  });
+
   it("keeps exact height percentages distinct from viewport approximations", () => {
     const compilation = requireCompilation(compileStyle({ className: "h-full" }));
     expect(compilation.ir.layout.height).toEqual({ kind: "percent", basisPoints: 10_000 });
@@ -214,6 +225,7 @@ describe("SyTUI StyleIR and utility compiler", () => {
           padding: 1,
           justify: "start",
           align: "stretch",
+          textAlign: "start",
           paddingTop: 1,
           paddingRight: 1,
           paddingBottom: 1,

@@ -46,7 +46,7 @@ export function compareStyleUtilityCascadeKey(left: string, right: string): numb
 }
 
 function isAdditiveEmphasis(parsed: ParsedStyleUtility): boolean {
-  return ["bold", "dim", "inverse", "italic", "underline"].includes(parsed.utility);
+  return ["bold", "font-bold", "dim", "inverse", "italic", "underline"].includes(parsed.utility);
 }
 
 function variantCascadeRank(

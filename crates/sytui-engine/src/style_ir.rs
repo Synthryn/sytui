@@ -93,6 +93,25 @@ pub(crate) struct StyleLayout {
     align: LayoutAlign,
 }
 
+/// Inline text alignment retained by the terminal text lowerer.
+#[derive(Clone, Copy, Debug, Default, Eq, Ord, PartialEq, PartialOrd, Hash)]
+pub(crate) enum TextAlign {
+    #[default]
+    Start,
+    Center,
+    End,
+}
+
+impl TextAlign {
+    const fn text(self) -> &'static str {
+        match self {
+            Self::Start => "start",
+            Self::Center => "center",
+            Self::End => "end",
+        }
+    }
+}
+
 /// Resolved length values at the layout or native-paint boundary.
 ///
 /// The existing [`StyleLayout`] keeps its canonical `LayoutLength` fields for
@@ -768,6 +787,7 @@ pub(crate) struct StyleIR {
     overflow: LayoutOverflow,
     stacking: StackingMetadata,
     text: NativeTextPolicy,
+    text_align: TextAlign,
     typed_width: Option<StyleLength>,
     typed_height: Option<StyleLength>,
     cascade_provenance: Option<BTreeMap<StylePropertyId, StyleCascadeProvenance>>,
@@ -801,6 +821,7 @@ impl StyleIR {
             overflow,
             stacking,
             text,
+            text_align: TextAlign::Start,
             typed_width: None,
             typed_height: None,
             cascade_provenance: None,
@@ -973,6 +994,7 @@ impl StyleIR {
                     PropertyValue::Text(retained_text(justify_text(self.layout.justify))?)
                 }
                 "align-items" => PropertyValue::Text(retained_text(align_text(self.layout.align))?),
+                "text-align" => PropertyValue::Text(retained_text(self.text_align.text())?),
                 "overflow" => PropertyValue::Text(retained_text(match self.overflow {
                     LayoutOverflow::Clip => "clip",
                     LayoutOverflow::Hidden => "hidden",
@@ -1036,6 +1058,7 @@ impl StyleIR {
                 "flex-grow" => "flex-grow",
                 "justify-content" => "justify",
                 "align-items" => "align",
+                "text-align" => "textAlign",
                 "text-overflow" => "truncate",
                 _ => entry.name(),
             };
@@ -1172,6 +1195,11 @@ impl StyleIR {
         writer.u8(b'R');
         writer.u8(1);
         write_layout(&mut writer, self.layout);
+        writer.u8(match self.text_align {
+            TextAlign::Start => 0,
+            TextAlign::Center => 1,
+            TextAlign::End => 2,
+        });
         write_paint(&mut writer, &self.paint);
         write_overflow(&mut writer, self.overflow);
         write_stacking(&mut writer, self.stacking);
@@ -1211,6 +1239,10 @@ fn validate_length(value: LayoutLength, label: &str) -> Result<(), StyleError> {
     }
 }
 
+#[expect(
+    clippy::too_many_lines,
+    reason = "The canonical StyleIR lowering keeps accepted property mappings together."
+)]
 fn apply_style_value(
     style: &mut StyleIR,
     catalog: &StyleCatalog,
@@ -1278,6 +1310,9 @@ fn apply_style_value(
         }
         "align-items" => {
             style.layout.align = parse_align_value(value, entry.name())?;
+        }
+        "text-align" => {
+            style.text_align = parse_text_align_value(value, entry.name())?;
         }
         "overflow" => {
             style.overflow = match enum_value(value, entry.name())? {
@@ -1434,6 +1469,15 @@ fn parse_align_value(value: &StyleValue, name: &str) -> Result<LayoutAlign, Styl
         "stretch" => Ok(LayoutAlign::Stretch),
         "baseline" => Ok(LayoutAlign::Baseline),
         _ => Err(StyleError::invalid("align-items has an unknown value")),
+    }
+}
+
+fn parse_text_align_value(value: &StyleValue, name: &str) -> Result<TextAlign, StyleError> {
+    match enum_value(value, name)? {
+        "start" => Ok(TextAlign::Start),
+        "center" => Ok(TextAlign::Center),
+        "end" => Ok(TextAlign::End),
+        _ => Err(StyleError::invalid("text-align has an unknown value")),
     }
 }
 
@@ -2090,10 +2134,10 @@ mod tests {
         let style = valid_style();
         let bytes = style.canonical_bytes();
         assert_eq!(&bytes[..4], b"SIR\x01");
-        assert_eq!(bytes.len(), 118);
+        assert_eq!(bytes.len(), 119);
         assert_eq!(bytes[4], 0); // row
         assert_eq!(bytes[5], 0); // fixed-length tag
         assert_eq!(&bytes[6..10], 12_u32.to_le_bytes());
-        assert_eq!(style.stable_hash(), 10_487_732_687_899_112_253);
+        assert_eq!(style.stable_hash(), 15_884_300_637_214_960_457);
     }
 }

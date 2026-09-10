@@ -118,6 +118,11 @@ export type StyleUtilityLeaf<TokenName extends string = string> =
   | "items-center"
   | "items-end"
   | "items-stretch"
+  | "text-left"
+  | "text-center"
+  | "text-right"
+  | "text-start"
+  | "text-end"
   | `opacity-${number}`
   | `rounded-${number}`
   | "overflow-clip"
@@ -268,6 +273,7 @@ export interface StyleLayoutPatch {
   readonly paddingLeft?: number;
   readonly justify?: "start" | "center" | "end" | "space-between" | "space-around" | "space-evenly";
   readonly align?: "start" | "center" | "end" | "stretch";
+  readonly textAlign?: "start" | "center" | "end";
   readonly overflow?: OverflowValue;
   readonly overflowX?: OverflowValue;
   readonly overflowY?: OverflowValue;
@@ -444,6 +450,8 @@ export interface ResolvedTheme {
 export interface StyleLayoutIR extends LayoutStyle {
   readonly justify: "start" | "center" | "end" | "space-between" | "space-around" | "space-evenly";
   readonly align: "start" | "center" | "end" | "stretch";
+  /** Inline text alignment retained by the terminal text lowerer. */
+  readonly textAlign: "start" | "center" | "end";
   /** Physical cell insets retained beside the legacy uniform padding value. */
   readonly paddingTop: number;
   readonly paddingRight: number;
@@ -503,6 +511,7 @@ export function toDeclaredStyle(style: StyleIR): CompiledDeclaredStyle {
       padding: style.layout.padding,
       justify: style.layout.justify,
       align: style.layout.align,
+      textAlign: style.layout.textAlign,
       paddingTop: style.layout.paddingTop,
       paddingRight: style.layout.paddingRight,
       paddingBottom: style.layout.paddingBottom,

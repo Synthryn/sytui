@@ -462,6 +462,9 @@ impl LayoutMapper {
                     node.align_content = parse_align_content(value)?;
                 }
                 STYLE_ALIGN_SELF | "alignSelf" => node.align_self = parse_align_self(value)?,
+                "textAlign" | "text-align" => {
+                    parse_text_align(value)?;
+                }
                 STYLE_REVERSE => node.reverse = parse_bool(value, key)?,
                 "background"
                 | "border"
@@ -1259,6 +1262,18 @@ fn parse_align(value: &PropertyValue) -> Result<LayoutAlign, LayoutMappingError>
             )),
         },
         _ => Err(LayoutMappingError::invalid("align must be text")),
+    }
+}
+
+fn parse_text_align(value: &PropertyValue) -> Result<(), LayoutMappingError> {
+    match value {
+        PropertyValue::Text(value) if matches!(value.as_str(), "start" | "center" | "end") => {
+            Ok(())
+        }
+        PropertyValue::Text(_) => {
+            Err(LayoutMappingError::invalid("textAlign must be start, center, or end"))
+        }
+        _ => Err(LayoutMappingError::invalid("textAlign must be text")),
     }
 }
 
