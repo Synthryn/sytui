@@ -1,6 +1,6 @@
 import { EventEmitter } from "node:events";
 
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import {
   CommandRegistry,
@@ -427,7 +427,29 @@ function transaction(runtime: NodeTerminalApp<string, string>): TerminalTransact
   });
 }
 
+const ambientTerminalEnvironment = {
+  COLORTERM: process.env.COLORTERM,
+  NO_COLOR: process.env.NO_COLOR,
+  SSH_TTY: process.env.SSH_TTY,
+  STY: process.env.STY,
+  TERM: process.env.TERM,
+  TMUX: process.env.TMUX,
+  ZELLIJ: process.env.ZELLIJ,
+} as const;
+
 describe("terminal app factory", () => {
+  beforeEach(() => {
+    for (const key of Object.keys(ambientTerminalEnvironment))
+      Reflect.deleteProperty(process.env, key);
+  });
+
+  afterEach(() => {
+    for (const [key, value] of Object.entries(ambientTerminalEnvironment)) {
+      if (value === undefined) Reflect.deleteProperty(process.env, key);
+      else process.env[key] = value;
+    }
+  });
+
   it("validates raw-JS terminal ownership before unrelated throwing getters", () => {
     const ownershipError = new Error("terminal ownership getter failed");
     const rawOptions = {
