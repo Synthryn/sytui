@@ -118,6 +118,7 @@ export type StyleUtilityLeaf<TokenName extends string = string> =
   | "items-center"
   | "items-end"
   | "items-stretch"
+  | "font-bold"
   | "text-left"
   | "text-center"
   | "text-right"
