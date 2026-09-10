@@ -1,13 +1,7 @@
 import { EventEmitter } from "node:events";
 import { describe, expect, it } from "vitest";
 import { captureFrameText, testRender } from "@sytui/testing";
-import {
-  countScreenErases,
-  createTerminalModel,
-  frameRows,
-  frameText,
-  hasVisibleText,
-} from "./terminal-model.mjs";
+import { countScreenErases, createTerminalModel, frameRows, frameText } from "./terminal-model.mjs";
 import {
   createShowcaseApp,
   createShowcaseModel,
@@ -127,6 +121,13 @@ describe("SyTUI showcase consumer", () => {
       theme: SHOWCASE_THEME,
     });
     try {
+      const initialFrame = requireNativeFrame(renderer);
+      const terminal = createTerminalModel(initialFrame.columns, initialFrame.rows);
+      terminal.replay(renderer.native.output);
+      expect(terminal.snapshot()).toEqual(frameRows(initialFrame));
+      expect(terminal.snapshot().some((row) => row.trim().length > 0)).toBe(true);
+      terminal.resetBlankScreenCount();
+
       for (const commandId of [
         "showcase.sample-dialog.open",
         "showcase.sample-dialog.close",
@@ -137,7 +138,13 @@ describe("SyTUI showcase consumer", () => {
         expect((await renderer.user.idle()).ok).toBe(true);
         const output = renderer.native.output;
         expect(countScreenErases(output)).toBe(0);
-        expect(hasVisibleText(output)).toBe(true);
+        const frame = requireNativeFrame(renderer);
+        const spans = renderer.native.applied.ansiSpans;
+        if (spans === undefined) throw new Error("showcase native ANSI spans are missing");
+        terminal.replayPublication(output, spans, frame);
+        expect(terminal.snapshot()).toEqual(frameRows(frame));
+        expect(terminal.snapshot().some((row) => row.trim().length > 0)).toBe(true);
+        expect(terminal.blankScreenCount).toBe(0);
       }
     } finally {
       expect(renderer.dispose().ok).toBe(true);
@@ -157,16 +164,28 @@ describe("SyTUI showcase consumer", () => {
         expect((await renderer.user.resize(viewport)).ok).toBe(true);
         const output = renderer.native.output;
         expect(countScreenErases(output)).toBeLessThanOrEqual(1);
-        expect(hasVisibleText(output)).toBe(true);
         const frame = requireNativeFrame(renderer);
         const terminal = createTerminalModel(viewport.columns, viewport.rows);
         terminal.replay(output);
         expect(terminal.snapshot()).toEqual(frameRows(frame));
+        expect(terminal.snapshot().some((row) => row.trim().length > 0)).toBe(true);
       }
     } finally {
       expect(renderer.dispose().ok).toBe(true);
       model.dispose();
     }
+  });
+
+  it("observes a whole-screen blank caused by a line erase", () => {
+    const terminal = createTerminalModel(4, 1);
+    terminal.replay("text");
+    terminal.resetBlankScreenCount();
+    const lineErase = "\u001b[1;1H\u001b[2Kx";
+
+    expect(countScreenErases(lineErase)).toBe(0);
+    terminal.replay(lineErase);
+    expect(terminal.blankScreenCount).toBe(1);
+    expect(terminal.snapshot()).toEqual(["x   "]);
   });
 
   it("shares command actions between pointer and keyboard routes", async () => {

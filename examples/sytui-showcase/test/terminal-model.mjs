@@ -16,6 +16,7 @@ export function createTerminalModel(columns, rows) {
   let row = 0;
   let savedCursor = { column: 0, row: 0 };
   let screenEraseCount = 0;
+  let blankScreenCount = 0;
   let pendingEscape = "";
   const decoder = new TextDecoder();
 
@@ -113,6 +114,39 @@ export function createTerminalModel(columns, rows) {
     column += 1;
   }
 
+  function writeAt(targetRow, targetColumn, text) {
+    const screenRow = currentScreen()[targetRow];
+    if (screenRow === undefined) return;
+    for (const [offset, character] of Array.from(text).entries()) {
+      const position = targetColumn + offset;
+      if (position < width) screenRow[position] = character;
+    }
+  }
+
+  function replayPublication(value, spans, frame) {
+    const output = typeof value === "string" ? new TextEncoder().encode(value) : value;
+    const expectedRows = frameRows(frame);
+    if (frame.columns !== width || frame.rows !== height) {
+      throw new RangeError("native frame dimensions do not match the terminal model");
+    }
+    for (const [targetRow, expected] of expectedRows.entries()) {
+      const screenRow = currentScreen()[targetRow];
+      if (screenRow === undefined) continue;
+      for (let targetColumn = 0; targetColumn < expected.length; targetColumn += 1) {
+        if (expected[targetColumn] === " ") screenRow[targetColumn] = " ";
+      }
+    }
+    recordBlankScreen();
+    for (const span of spans) {
+      if (span.start < 0 || span.end > output.byteLength || span.start >= span.end) {
+        throw new RangeError("native ANSI span is outside the publication");
+      }
+      const text = stripAnsi(TEXT_DECODER.decode(output.subarray(span.start, span.end)));
+      writeAt(span.row, span.column, text);
+      recordBlankScreen();
+    }
+  }
+
   function applyCsi(sequence) {
     const final = sequence.at(-1);
     if (final === undefined) return;
@@ -188,6 +222,7 @@ export function createTerminalModel(columns, rows) {
     const screen = currentScreen();
     if (mode === 2 || mode === 3) {
       for (const screenRow of screen) screenRow.fill(" ");
+      recordBlankScreen();
       return;
     }
     if (mode === 0) {
@@ -195,6 +230,7 @@ export function createTerminalModel(columns, rows) {
         const start = currentRow === row ? column : 0;
         screen[currentRow]?.fill(" ", start);
       }
+      recordBlankScreen();
       return;
     }
     if (mode === 1) {
@@ -202,6 +238,7 @@ export function createTerminalModel(columns, rows) {
         const end = currentRow === row ? column + 1 : width;
         screen[currentRow]?.fill(" ", 0, end);
       }
+      recordBlankScreen();
     }
   }
 
@@ -211,6 +248,12 @@ export function createTerminalModel(columns, rows) {
     if (mode === 0) screenRow.fill(" ", column);
     else if (mode === 1) screenRow.fill(" ", 0, column + 1);
     else if (mode === 2) screenRow.fill(" ");
+    recordBlankScreen();
+  }
+
+  function recordBlankScreen() {
+    if (currentScreen().every((screenRow) => screenRow.every((character) => character === " ")))
+      blankScreenCount += 1;
   }
 
   return {
@@ -220,8 +263,15 @@ export function createTerminalModel(columns, rows) {
     get screenEraseCount() {
       return screenEraseCount;
     },
+    get blankScreenCount() {
+      return blankScreenCount;
+    },
     replay,
+    replayPublication,
     resize,
+    resetBlankScreenCount() {
+      blankScreenCount = 0;
+    },
     snapshot() {
       return copyScreen(currentScreen());
     },
@@ -246,11 +296,6 @@ export function frameRows(frame) {
 
 export function frameText(frame) {
   return frameRows(frame).join("\n");
-}
-
-export function hasVisibleText(value) {
-  const text = typeof value === "string" ? value : TEXT_DECODER.decode(value);
-  return stripAnsi(text).trim().length > 0;
 }
 
 export function countScreenErases(value) {
