@@ -474,7 +474,7 @@ export interface StylePaintIR extends PaintStyle {
   readonly truncate: boolean;
 }
 
-/** Rich paint extension kept beside, not inside, the legacy 0.1 IR. */
+/** Rich paint extension kept beside, not inside, the versioned scalar IR. */
 export interface StyleRichPaintIR extends StylePaintIR {
   readonly radius: number;
   readonly gradient: StyleGradient | null;
@@ -486,9 +486,21 @@ export interface StyleRichPaintIR extends StylePaintIR {
 export interface DeclaredStyleIR {
   readonly spec: Readonly<{
     readonly contractId: "DeclaredStyleIR";
-    readonly revision: "0.3";
+    readonly revision: "0.4";
   }>;
   readonly layout: StyleLayoutIR;
+  readonly paint: StylePaintIR;
+  readonly interaction: InteractionStyle;
+  readonly glyphProfile: StyleGlyphProfile;
+}
+
+/** Immutable historical shape retained for DeclaredStyleIR revision 0.3. */
+export interface DeclaredStyleIR03 {
+  readonly spec: Readonly<{
+    readonly contractId: "DeclaredStyleIR";
+    readonly revision: "0.3";
+  }>;
+  readonly layout: Omit<StyleLayoutIR, "textAlign">;
   readonly paint: StylePaintIR;
   readonly interaction: InteractionStyle;
   readonly glyphProfile: StyleGlyphProfile;
@@ -536,6 +548,32 @@ export function toDeclaredStyle(style: StyleIR): CompiledDeclaredStyle {
   });
 }
 
+/** Project the current IR into the immutable historical 0.3 shape. */
+export function toDeclaredStyleIR03(style: StyleIR): DeclaredStyleIR03 {
+  const { textAlign: _textAlign, ...layout } = style.layout;
+  return Object.freeze({
+    spec: Object.freeze({ contractId: "DeclaredStyleIR", revision: "0.3" }),
+    layout: Object.freeze({
+      ...layout,
+      width: cloneLength(layout.width),
+      height: cloneLength(layout.height),
+    }),
+    paint: Object.freeze({
+      foreground: style.paint.foreground,
+      background: style.paint.background,
+      emphasis: Object.freeze([...style.paint.emphasis]),
+      border: style.paint.border,
+      truncate: style.paint.truncate,
+    }),
+    interaction: Object.freeze({
+      disabled: style.interaction.disabled,
+      focusable: style.interaction.focusable,
+      pointerEvents: style.interaction.pointerEvents,
+    }),
+    glyphProfile: style.glyphProfile,
+  });
+}
+
 export interface StyleCompileInput {
   readonly defaults?: AuthorStyle;
   readonly theme?: StyleTheme;
@@ -571,7 +609,7 @@ export interface StyleCompileInput {
 
 export interface StyleCompilation {
   readonly ir: DeclaredStyleIR;
-  /** Renderer-only rich paint; `ir` remains exact DeclaredStyleIR 0.3. */
+  /** Renderer-only rich paint; `ir` remains exact DeclaredStyleIR 0.4. */
   readonly richPaint: StyleRichPaintIR;
   /** Retained evidence for cell approximations applied during compilation. */
   readonly layoutApproximations: readonly StyleLayoutApproximationEvidence[];

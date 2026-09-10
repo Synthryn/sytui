@@ -10,6 +10,7 @@ import {
   resolveTheme,
   StyleCompiler,
   toDeclaredStyle,
+  toDeclaredStyleIR03,
   type AuthorStyle,
   type StyleCompilation,
   type StyleTheme,
@@ -216,7 +217,7 @@ describe("SyTUI StyleIR and utility compiler", () => {
 
     expect(JSON.stringify(compilation.ir)).toBe(
       JSON.stringify({
-        spec: { contractId: "DeclaredStyleIR", revision: "0.3" },
+        spec: { contractId: "DeclaredStyleIR", revision: "0.4" },
         layout: {
           direction: "row",
           width: { kind: "cells", value: 4 },
@@ -248,6 +249,41 @@ describe("SyTUI StyleIR and utility compiler", () => {
         glyphProfile: "unicode",
       }),
     );
+  });
+
+  it("preserves and validates the immutable DeclaredStyleIR 0.3 shape", () => {
+    const compilation = requireCompilation(compileStyle({ utilities: "row text-center" }));
+    const legacy = toDeclaredStyleIR03(compilation.ir);
+
+    expect(legacy.spec).toEqual({ contractId: "DeclaredStyleIR", revision: "0.3" });
+    expect(legacy.layout).toEqual({
+      direction: "row",
+      width: { kind: "auto" },
+      height: { kind: "auto" },
+      gap: 0,
+      padding: 0,
+      justify: "start",
+      align: "stretch",
+      paddingTop: 0,
+      paddingRight: 0,
+      paddingBottom: 0,
+      paddingLeft: 0,
+      overflow: "visible",
+      overflowX: "visible",
+      overflowY: "visible",
+      scrollbarWidth: 0,
+      minWidth: null,
+      minHeight: null,
+    });
+    expect(legacy.layout).not.toHaveProperty("textAlign");
+    expect(Object.isFrozen(legacy)).toBe(true);
+    expect(Object.isFrozen(legacy.spec)).toBe(true);
+    expect(Object.isFrozen(legacy.layout)).toBe(true);
+    expect(Object.isFrozen(legacy.layout.width)).toBe(true);
+    expect(Object.isFrozen(legacy.layout.height)).toBe(true);
+    expect(Object.isFrozen(legacy.paint)).toBe(true);
+    expect(Object.isFrozen(legacy.paint.emphasis)).toBe(true);
+    expect(Object.isFrozen(legacy.interaction)).toBe(true);
   });
 
   it("keeps exact axis padding identical across cell and rich profiles", () => {
@@ -1200,7 +1236,7 @@ describe("SyTUI StyleIR and utility compiler", () => {
     });
   });
 
-  it("keeps the DeclaredStyleIR 0.3 payload scalar-only", () => {
+  it("keeps the DeclaredStyleIR 0.4 payload scalar-only", () => {
     const compilation = requireCompilation(
       compileStyle({
         style: {
@@ -1219,7 +1255,7 @@ describe("SyTUI StyleIR and utility compiler", () => {
       }),
     );
 
-    expect(compilation.ir.spec).toEqual({ contractId: "DeclaredStyleIR", revision: "0.3" });
+    expect(compilation.ir.spec).toEqual({ contractId: "DeclaredStyleIR", revision: "0.4" });
     expect(compilation.ir.paint).toEqual({
       foreground: "default",
       background: "default",

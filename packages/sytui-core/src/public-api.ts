@@ -325,6 +325,7 @@ export {
   styleContrastRatio,
   StyleCompiler,
   toDeclaredStyle,
+  toDeclaredStyleIR03,
 } from "./style.ts";
 export {
   createStyleRegistry,
@@ -433,6 +434,7 @@ export type {
   ColorDepth,
   CompiledDeclaredStyle,
   DeclaredStyleIR,
+  DeclaredStyleIR03,
   ResolvedTheme,
   ResolvedStyleEnvironment,
   StyleAttribute,
