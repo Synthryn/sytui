@@ -3,6 +3,7 @@ import process from "node:process";
 import { fileURLToPath } from "node:url";
 import { join } from "node:path";
 import { test } from "node:test";
+import { createTerminalModel } from "./terminal-model.mjs";
 
 const PACKAGE_ROOT = fileURLToPath(new URL("../", import.meta.url));
 const VIEWPORT = Object.freeze({ columns: 80, rows: 32 });
@@ -21,12 +22,17 @@ if (!ptyAvailable) {
     "renders the catalogue in a PTY, responds to resize, and exits cleanly",
     testOptions,
     async () => {
-      const output = await collectTerminalOutput(spawnShowcase());
-      const visible = stripTerminalBytes(output);
+      const { output, screen } = await collectTerminalOutput(spawnShowcase());
+      const visible = screen.join("\n");
       assert.match(visible, /SyTUI showcase/u);
       assert.match(visible, /80 columns/u);
       assert.match(visible, /40 columns/u);
       assert.match(visible, /themes/u);
+      assert.equal(screen.length, 16);
+      assert.ok(
+        screen.every((row) => row.length === 40),
+        "final PTY screen has the wrong geometry",
+      );
       assert.ok(output.includes("\u001b[?1049h"), "missing alternate-screen setup");
       assert.ok(output.includes("\u001b[?1049l"), "missing alternate-screen teardown");
     },
@@ -72,18 +78,23 @@ function spawnShowcase() {
 function collectTerminalOutput(terminal) {
   return new Promise((resolve, reject) => {
     let output = "";
+    const model = createTerminalModel(VIEWPORT.columns, VIEWPORT.rows);
     let resized = false;
     let sentExit = false;
+    let resizeEraseCount = 0;
     const timeout = setTimeout(() => {
       terminal.kill();
       reject(new Error(`showcase PTY exceeded ${TIMEOUT_MS}ms`));
     }, TIMEOUT_MS);
     terminal.onData((chunk) => {
       output += chunk;
-      const visible = stripTerminalBytes(output);
+      model.replay(chunk);
+      const visible = model.snapshot().join("\n");
       if (!resized && visible.includes("80 columns")) {
         resized = true;
         terminal.resize(40, 16);
+        model.resize(40, 16);
+        resizeEraseCount = model.screenEraseCount;
       } else if (resized && !sentExit && visible.includes("40 columns")) {
         sentExit = true;
         // Ctrl-C is the terminal-native interrupt route. A printable `q`
@@ -99,20 +110,11 @@ function collectTerminalOutput(terminal) {
         );
         return;
       }
-      resolve(output);
+      assert.ok(
+        model.screenEraseCount - resizeEraseCount <= 1,
+        "PTY resize emitted more than one full-screen clear",
+      );
+      resolve({ output, screen: model.finalSnapshot() });
     });
   });
-}
-
-function stripTerminalBytes(value) {
-  const escape = String.fromCodePoint(0x1b);
-  const bell = String.fromCodePoint(0x7);
-  const osc = new RegExp(`${escape}\\][^${bell}]*(?:${bell}|${escape}\\\\)`, "gu");
-  const csi = new RegExp(`${escape}\\[[0-?]*[ -/]*[@-~]`, "gu");
-  const charset = new RegExp(`${escape}[()][0-2A-Z]`, "gu");
-  const controls = new RegExp(
-    `[${String.fromCodePoint(0)}-${String.fromCodePoint(8)}${String.fromCodePoint(11)}${String.fromCodePoint(12)}${String.fromCodePoint(14)}-${String.fromCodePoint(31)}${String.fromCodePoint(127)}]`,
-    "gu",
-  );
-  return value.replace(osc, "").replace(csi, "").replace(charset, "").replace(controls, "");
 }

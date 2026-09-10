@@ -2,6 +2,13 @@ import { EventEmitter } from "node:events";
 import { describe, expect, it } from "vitest";
 import { captureFrameText, testRender } from "@sytui/testing";
 import {
+  countScreenErases,
+  createTerminalModel,
+  frameRows,
+  frameText,
+  hasVisibleText,
+} from "./terminal-model.mjs";
+import {
   createShowcaseApp,
   createShowcaseModel,
   SHOWCASE_LIGHT_THEME,
@@ -23,6 +30,12 @@ const VIEWPORTS = Object.freeze([
   Object.freeze({ columns: 40, rows: 16 }),
   Object.freeze({ columns: 80, rows: 24 }),
   Object.freeze({ columns: 120, rows: 32 }),
+]);
+const VISUAL_VIEWPORTS = Object.freeze([
+  Object.freeze({ columns: 120, rows: 32 }),
+  Object.freeze({ columns: 80, rows: 24 }),
+  Object.freeze({ columns: 40, rows: 16 }),
+  Object.freeze({ columns: 20, rows: 16 }),
 ]);
 
 describe("SyTUI showcase consumer", () => {
@@ -55,6 +68,101 @@ describe("SyTUI showcase consumer", () => {
       expect(
         renderer.native.applied.nativeFrame?.spans.map((span) => span.text).join(""),
       ).toContain("surfaces");
+    } finally {
+      expect(renderer.dispose().ok).toBe(true);
+      model.dispose();
+    }
+  });
+
+  it("matches the final visible native frame at every responsive width", () => {
+    for (const viewport of VISUAL_VIEWPORTS) {
+      const model = createShowcaseModel();
+      const renderer = testRender(model.source, {
+        viewport,
+        actions: model.actions,
+        theme: SHOWCASE_THEME,
+      });
+      try {
+        const frame = requireNativeFrame(renderer);
+        const terminal = createTerminalModel(viewport.columns, viewport.rows);
+        terminal.replay(renderer.native.output);
+
+        expect(frame.columns).toBe(viewport.columns);
+        expect(frame.rows).toBe(viewport.rows);
+        expect(terminal.snapshot()).toEqual(frameRows(frame));
+        expect(frameText(frame)).toContain("SyTUI showcase");
+        expect(anchor(frame, "SyTUI showcase")).toMatchObject({ row: 0, column: 0 });
+        for (const span of frame.spans) {
+          expect(span.row).toBeGreaterThanOrEqual(0);
+          expect(span.column + span.width).toBeLessThanOrEqual(viewport.columns);
+          expect(span.row).toBeLessThan(viewport.rows);
+        }
+        const responsiveAnchors =
+          viewport.columns >= 40
+            ? ["surfaces", "themes", `${String(viewport.columns)} columns`]
+            : ["palette"];
+        for (const responsiveAnchor of responsiveAnchors) {
+          expect(frameText(frame)).toContain(responsiveAnchor);
+        }
+        const titleStyle = ansiStyleForText(
+          frame,
+          renderer.native.applied.ansiSpans,
+          renderer.native.output,
+          "SyTUI showcase",
+        );
+        expect(titleStyle).toContain("38;5;6");
+        expect(titleStyle).toContain("48;5;8");
+      } finally {
+        expect(renderer.dispose().ok).toBe(true);
+        model.dispose();
+      }
+    }
+  });
+
+  it("keeps same-size publications incremental and non-blank", async () => {
+    const model = createShowcaseModel();
+    const renderer = testRender(model.source, {
+      viewport: { columns: 80, rows: 24 },
+      actions: model.actions,
+      theme: SHOWCASE_THEME,
+    });
+    try {
+      for (const commandId of [
+        "showcase.sample-dialog.open",
+        "showcase.sample-dialog.close",
+        "showcase.toast.open",
+        "showcase.toast.close",
+      ]) {
+        await invokeShowcaseAction(model, commandId);
+        expect((await renderer.user.idle()).ok).toBe(true);
+        const output = renderer.native.output;
+        expect(countScreenErases(output)).toBe(0);
+        expect(hasVisibleText(output)).toBe(true);
+      }
+    } finally {
+      expect(renderer.dispose().ok).toBe(true);
+      model.dispose();
+    }
+  });
+
+  it("allows at most one screen clear while resizing", async () => {
+    const model = createShowcaseModel();
+    const renderer = testRender(model.source, {
+      viewport: VISUAL_VIEWPORTS[0],
+      actions: model.actions,
+      theme: SHOWCASE_THEME,
+    });
+    try {
+      for (const viewport of VISUAL_VIEWPORTS.slice(1)) {
+        expect((await renderer.user.resize(viewport)).ok).toBe(true);
+        const output = renderer.native.output;
+        expect(countScreenErases(output)).toBeLessThanOrEqual(1);
+        expect(hasVisibleText(output)).toBe(true);
+        const frame = requireNativeFrame(renderer);
+        const terminal = createTerminalModel(viewport.columns, viewport.rows);
+        terminal.replay(output);
+        expect(terminal.snapshot()).toEqual(frameRows(frame));
+      }
     } finally {
       expect(renderer.dispose().ok).toBe(true);
       model.dispose();
@@ -367,4 +475,53 @@ function rootBackground(renderer: ReturnType<typeof testRender>): string {
   const root = scene.nodes.find((node) => node.id === rootId);
   if (root === undefined) throw new Error("showcase scene root is missing");
   return root.style.paint.background;
+}
+
+type ShowcaseRenderer = ReturnType<typeof testRender>;
+type NativeFrame = NonNullable<ShowcaseRenderer["native"]["applied"]["nativeFrame"]>;
+type NativeAnsiSpans = NonNullable<ShowcaseRenderer["native"]["applied"]["ansiSpans"]>;
+
+function requireNativeFrame(renderer: ShowcaseRenderer): NativeFrame {
+  const frame = renderer.native.applied.nativeFrame;
+  if (frame === undefined) throw new Error("showcase native frame is missing");
+  return frame;
+}
+
+function anchor(
+  frame: NativeFrame,
+  text: string,
+): Readonly<{ readonly row: number; readonly column: number }> {
+  const rows = frameRows(frame);
+  const row = rows.findIndex((candidate) => candidate.includes(text));
+  if (row < 0) throw new Error(`showcase frame anchor is missing: ${text}`);
+  const column = rows[row]?.indexOf(text) ?? -1;
+  if (column < 0) throw new Error(`showcase frame anchor is missing: ${text}`);
+  return { row, column };
+}
+
+function ansiStyleForText(
+  frame: NativeFrame,
+  ansiSpans: NativeAnsiSpans | undefined,
+  output: Uint8Array,
+  text: string,
+): string {
+  if (ansiSpans === undefined) throw new Error("showcase native ANSI spans are missing");
+  const frameAnchor = anchor(frame, text);
+  const frameSpan = frame.spans.find(
+    (span) =>
+      span.row === frameAnchor.row &&
+      span.column <= frameAnchor.column &&
+      frameAnchor.column < span.column + span.width,
+  );
+  if (frameSpan === undefined) throw new Error(`showcase frame style anchor is missing: ${text}`);
+  const ansiSpan = ansiSpans.find(
+    (span) =>
+      span.row === frameSpan.row &&
+      span.column === frameSpan.column &&
+      span.width === frameSpan.width,
+  );
+  if (ansiSpan === undefined) throw new Error(`showcase ANSI style anchor is missing: ${text}`);
+  let styleStart = ansiSpan.start;
+  while (styleStart > 0 && output[styleStart - 1] !== 0x1b) styleStart -= 1;
+  return new TextDecoder().decode(output.subarray(styleStart, ansiSpan.end));
 }
