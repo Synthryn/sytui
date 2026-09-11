@@ -197,57 +197,56 @@ export function validateAuthorStyle(style: AuthorStyle, label: string): void {
   if (style === null || typeof style !== "object" || Array.isArray(style)) {
     invalid("an author style object", label);
   }
-  if (style.layout !== undefined) {
-    const layout = style.layout;
-    if (layout.gap !== undefined) validateBound(layout.gap, `${label} gap`);
-    if (layout.padding !== undefined) validateBound(layout.padding, `${label} padding`);
-    if (layout.paddingTop !== undefined) validateBound(layout.paddingTop, `${label} paddingTop`);
-    if (layout.paddingRight !== undefined)
-      validateBound(layout.paddingRight, `${label} paddingRight`);
-    if (layout.paddingBottom !== undefined)
-      validateBound(layout.paddingBottom, `${label} paddingBottom`);
-    if (layout.paddingLeft !== undefined) validateBound(layout.paddingLeft, `${label} paddingLeft`);
-    if (
-      layout.justify !== undefined &&
-      !["start", "center", "end", "space-between", "space-around", "space-evenly"].includes(
-        layout.justify,
-      )
-    ) {
-      invalid("a terminal justify value", layout.justify);
-    }
-    if (
-      layout.align !== undefined &&
-      !["start", "center", "end", "stretch"].includes(layout.align)
-    ) {
-      invalid("a terminal align value", layout.align);
-    }
-    if (layout.textAlign !== undefined && !["start", "center", "end"].includes(layout.textAlign)) {
-      invalid("a terminal text alignment value", layout.textAlign);
-    }
-    if (layout.minWidth !== undefined) validateBound(layout.minWidth, `${label} minWidth`);
-    if (layout.minHeight !== undefined) validateBound(layout.minHeight, `${label} minHeight`);
-    if (layout.width !== undefined) validateLength(layout.width, `${label} width`);
-    if (layout.height !== undefined) validateLength(layout.height, `${label} height`);
-    if (layout.scrollbarWidth !== undefined) {
-      validateBound(layout.scrollbarWidth, `${label} scrollbarWidth`);
-    }
-    if (layout.overflow !== undefined) validateOverflow(layout.overflow, `${label} overflow`);
-    if (layout.overflowX !== undefined) validateOverflow(layout.overflowX, `${label} overflowX`);
-    if (layout.overflowY !== undefined) validateOverflow(layout.overflowY, `${label} overflowY`);
+  if (style.layout !== undefined) validateLayout(style.layout, label);
+  if (style.paint !== undefined) validatePaint(style.paint, label);
+}
+
+function validateLayout(layout: NonNullable<AuthorStyle["layout"]>, label: string): void {
+  if (layout.gap !== undefined) validateBound(layout.gap, `${label} gap`);
+  if (layout.padding !== undefined) validateBound(layout.padding, `${label} padding`);
+  if (layout.paddingTop !== undefined) validateBound(layout.paddingTop, `${label} paddingTop`);
+  if (layout.paddingRight !== undefined)
+    validateBound(layout.paddingRight, `${label} paddingRight`);
+  if (layout.paddingBottom !== undefined)
+    validateBound(layout.paddingBottom, `${label} paddingBottom`);
+  if (layout.paddingLeft !== undefined) validateBound(layout.paddingLeft, `${label} paddingLeft`);
+  if (
+    layout.justify !== undefined &&
+    !["start", "center", "end", "space-between", "space-around", "space-evenly"].includes(
+      layout.justify,
+    )
+  ) {
+    invalid("a terminal justify value", layout.justify);
   }
-  if (style.paint !== undefined) {
-    const paint = style.paint;
-    if (paint.foreground !== undefined)
-      validateColorReference(paint.foreground, `${label} foreground`);
-    if (paint.background !== undefined)
-      validateColorReference(paint.background, `${label} background`);
-    if (paint.border !== undefined) validateColorReference(paint.border, `${label} border`);
-    if (paint.emphasis !== undefined) validateAttributes(paint.emphasis, label);
-    if (paint.radius !== undefined) validateBound(paint.radius, `${label} radius`);
-    if (paint.gradient !== undefined) validateGradient(paint.gradient, `${label} gradient`);
-    if (paint.shadow !== undefined) validateShadow(paint.shadow, `${label} shadow`);
-    if (paint.opacity !== undefined) validateOpacity(paint.opacity, `${label} opacity`);
+  if (layout.align !== undefined && !["start", "center", "end", "stretch"].includes(layout.align)) {
+    invalid("a terminal align value", layout.align);
   }
+  if (layout.textAlign !== undefined && !["start", "center", "end"].includes(layout.textAlign)) {
+    invalid("a terminal text alignment value", layout.textAlign);
+  }
+  if (layout.minWidth !== undefined) validateBound(layout.minWidth, `${label} minWidth`);
+  if (layout.minHeight !== undefined) validateBound(layout.minHeight, `${label} minHeight`);
+  if (layout.width !== undefined) validateLength(layout.width, `${label} width`);
+  if (layout.height !== undefined) validateLength(layout.height, `${label} height`);
+  if (layout.scrollbarWidth !== undefined) {
+    validateBound(layout.scrollbarWidth, `${label} scrollbarWidth`);
+  }
+  if (layout.overflow !== undefined) validateOverflow(layout.overflow, `${label} overflow`);
+  if (layout.overflowX !== undefined) validateOverflow(layout.overflowX, `${label} overflowX`);
+  if (layout.overflowY !== undefined) validateOverflow(layout.overflowY, `${label} overflowY`);
+}
+
+function validatePaint(paint: NonNullable<AuthorStyle["paint"]>, label: string): void {
+  if (paint.foreground !== undefined)
+    validateColorReference(paint.foreground, `${label} foreground`);
+  if (paint.background !== undefined)
+    validateColorReference(paint.background, `${label} background`);
+  if (paint.border !== undefined) validateColorReference(paint.border, `${label} border`);
+  if (paint.emphasis !== undefined) validateAttributes(paint.emphasis, label);
+  if (paint.radius !== undefined) validateBound(paint.radius, `${label} radius`);
+  if (paint.gradient !== undefined) validateGradient(paint.gradient, `${label} gradient`);
+  if (paint.shadow !== undefined) validateShadow(paint.shadow, `${label} shadow`);
+  if (paint.opacity !== undefined) validateOpacity(paint.opacity, `${label} opacity`);
 }
 
 function validateGradient(value: StyleGradient, label: string): void {
