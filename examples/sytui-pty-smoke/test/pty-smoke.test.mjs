@@ -50,6 +50,26 @@ const MOUSE_TEARDOWN = "\u001b[?1002l";
 const MOUSE_EXTENDED_TEARDOWN = "\u001b[?1006l";
 const BRACKETED_PASTE_SETUP = "\u001b[?2004h";
 const BRACKETED_PASTE_TEARDOWN = "\u001b[?2004l";
+const FRAME_MODEL_FIXTURES = Object.freeze([
+  Object.freeze({
+    name: "write overflow",
+    viewport: Object.freeze({ columns: 52, rows: 14 }),
+    value: `${"A".repeat(52)}B`,
+    reason: "write",
+  }),
+  Object.freeze({
+    name: "default dimensions are not substituted",
+    viewport: Object.freeze({ columns: 52, rows: 14 }),
+    value: "\u001b[24;80H",
+    reason: "cursor",
+  }),
+  Object.freeze({
+    name: "stale frame dimensions after resize",
+    viewport: Object.freeze({ columns: 44, rows: 10 }),
+    value: "\u001b[12;1H",
+    reason: "cursor",
+  }),
+]);
 
 const CONPTY_EXIT_FIXTURES = Object.freeze([
   Object.freeze({ name: "absent signal", exitCode: 0, expected: true }),
@@ -69,6 +89,34 @@ for (const fixture of CONPTY_EXIT_FIXTURES) {
     assert.equal(isSuccessfulConptyExit(fixture.exitCode, fixture.signal), fixture.expected);
   });
 }
+
+for (const fixture of FRAME_MODEL_FIXTURES) {
+  void test(`frame model rejects ${fixture.name}`, () => {
+    assert.throws(
+      () => renderTerminalFrame(fixture.value, fixture.viewport),
+      new RegExp(`terminal ${fixture.reason} is outside active viewport`, "u"),
+    );
+  });
+}
+
+void test("frame model records cursor and write extents separately from viewport storage", () => {
+  const frame = renderTerminalFrame("\u001b[3;5Hok", { columns: 52, rows: 14 });
+  assert.deepEqual(frame.observed.cursor, {
+    count: 2,
+    minRow: 0,
+    minColumn: 0,
+    maxRow: 2,
+    maxColumn: 4,
+  });
+  assert.deepEqual(frame.observed.writes, {
+    count: 2,
+    minRow: 2,
+    minColumn: 4,
+    maxRow: 2,
+    maxColumn: 5,
+  });
+  assert.equal(frame.screen[2].slice(4, 6), "ok");
+});
 
 const runtime = runtimeName();
 const supportedRuntime = runtimeSupported();
@@ -194,20 +242,12 @@ void test(
     assert.match(firstText, /keyboard waiting/u);
     assert.match(firstText, /resize waiting/u);
     assert.match(firstText, /viewport 52x14/u);
-    assert.equal(result.firstFrame.length, FIRST_FRAME_VIEWPORT.rows);
-    assert.ok(
-      result.firstFrame.every((row) => row.length === FIRST_FRAME_VIEWPORT.columns),
-      "first PTY frame has the wrong row width",
-    );
+    assertFrameDimensions(result.firstFrameModel, FIRST_FRAME_VIEWPORT, "first");
 
     const resizedText = result.resizedFrame.join("\n");
     assert.match(resizedText, /resize 44x10/u);
     assert.match(resizedText, /viewport 44x10/u);
-    assert.equal(result.resizedFrame.length, RESIZED_VIEWPORT.rows);
-    assert.ok(
-      result.resizedFrame.every((row) => row.length === RESIZED_VIEWPORT.columns),
-      "resized PTY frame has the wrong row width",
-    );
+    assertFrameDimensions(result.resizedFrameModel, RESIZED_VIEWPORT, "resized");
 
     assertBalancedTerminalModes(result.stdout);
     assert.match(result.stdout, /SYTUI_PTY_MODES_RESTORED:yes(?:\r?\n|$)/u);
@@ -240,7 +280,9 @@ function runInitialDimensionSmoke(module) {
     let output = "";
     let phase = "first-frame";
     let firstFrame;
+    let firstFrameModel;
     let resizedFrame;
+    let resizedFrameModel;
     const completedFrames = [];
     let frameStart = 0;
     let frameSearch = 0;
@@ -268,7 +310,9 @@ function runInitialDimensionSmoke(module) {
       resolve({
         ...result,
         firstFrame: firstFrame ?? [],
+        firstFrameModel,
         resizedFrame: resizedFrame ?? [],
+        resizedFrameModel,
         stderr: "",
         stdout: output,
       });
@@ -286,7 +330,7 @@ function runInitialDimensionSmoke(module) {
           const segment = output.slice(frameStart, end + FRAME_END.length);
           completedFrames.push({
             start: frameStart,
-            screen: renderTerminalFrame(segment, frameViewport),
+            frame: renderTerminalFrame(segment, frameViewport),
           });
           frameStart = end + FRAME_END.length;
           frameSearch = frameStart;
@@ -295,10 +339,12 @@ function runInitialDimensionSmoke(module) {
         while (processedFrames < completedFrames.length) {
           const completed = completedFrames[processedFrames];
           processedFrames += 1;
-          const screen = completed.screen;
+          const { frame } = completed;
+          const screen = frame.screen;
           if (phase === "first-frame") {
+            firstFrameModel = frame;
             firstFrame = screen;
-            assertFrameDimensions(screen, FIRST_FRAME_VIEWPORT, "first");
+            assertFrameDimensions(frame, FIRST_FRAME_VIEWPORT, "first");
             const firstText = screen.join("\n");
             assert.match(firstText, /viewport 52x14/u);
             assert.doesNotMatch(firstText, /viewport 80x24/u);
@@ -329,8 +375,9 @@ function runInitialDimensionSmoke(module) {
               throw new Error("stale startup dimensions were replayed after the resize boundary");
             }
             if (!frameText.includes("viewport 44x10")) continue;
+            resizedFrameModel = frame;
             resizedFrame = screen;
-            assertFrameDimensions(screen, RESIZED_VIEWPORT, "resized");
+            assertFrameDimensions(frame, RESIZED_VIEWPORT, "resized");
             phase = "closing";
             terminal.write("q");
           }
@@ -358,10 +405,20 @@ function runInitialDimensionSmoke(module) {
 }
 
 function assertFrameDimensions(frame, expected, label) {
-  assert.equal(frame.length, expected.rows, `${label} PTY frame has the wrong row count`);
+  assert.notEqual(frame, undefined, `${label} PTY frame was not observed`);
+  assert.deepEqual(frame.viewport, expected, `${label} PTY frame has the wrong viewport`);
+  assertObservedExtent(frame.observed.cursor, expected, `${label} cursor`);
+  assertObservedExtent(frame.observed.writes, expected, `${label} writes`);
+}
+
+function assertObservedExtent(extent, expected, label) {
+  if (extent.count === 0) return;
+  assert.ok(extent.minRow >= 0, `${label} extent starts above the active viewport`);
+  assert.ok(extent.minColumn >= 0, `${label} extent starts before the active viewport`);
+  assert.ok(extent.maxRow < expected.rows, `${label} extent exceeds the active viewport rows`);
   assert.ok(
-    frame.every((row) => row.length === expected.columns),
-    `${label} PTY frame has the wrong row width`,
+    extent.maxColumn < expected.columns,
+    `${label} extent exceeds the active viewport columns`,
   );
 }
 
@@ -448,15 +505,67 @@ function renderTerminalOutput(value, columns = 80, rows = 24) {
 }
 
 function renderTerminalFrame(value, viewport) {
-  return renderTerminalScreen(value, viewport.columns, viewport.rows);
+  return parseTerminalFrame(value, viewport, true);
 }
 
 function renderTerminalScreen(value, columns, rows) {
-  const screen = Array.from({ length: rows }, () => Array(columns).fill(" "));
+  return parseTerminalFrame(value, { columns, rows }, false).screen;
+}
+
+function parseTerminalFrame(value, viewport, enforceBounds) {
+  const { columns, rows } = viewport;
+  if (!Number.isSafeInteger(columns) || columns <= 0) {
+    throw new Error("terminal viewport columns must be a positive integer");
+  }
+  if (!Number.isSafeInteger(rows) || rows <= 0) {
+    throw new Error("terminal viewport rows must be a positive integer");
+  }
+  const cells = new Map();
+  const cursorExtent = createObservedExtent();
+  const writeExtent = createObservedExtent();
   let row = 0;
   let column = 0;
+  observeExtent(cursorExtent, row, column);
   let state = "ground";
   let sequence = "";
+
+  const moveCursor = (nextRow, nextColumn, operation = "cursor") => {
+    if (enforceBounds) {
+      assertViewportCoordinate(operation, nextRow, nextColumn, viewport);
+    } else {
+      nextRow = Math.max(0, Math.min(rows - 1, nextRow));
+      nextColumn = Math.max(0, Math.min(columns - 1, nextColumn));
+    }
+    row = nextRow;
+    column = nextColumn;
+    observeExtent(cursorExtent, row, column);
+  };
+
+  const writeCharacter = (character) => {
+    if (enforceBounds) {
+      assertViewportCoordinate("write", row, column, viewport);
+    } else if (row < 0 || row >= rows || column < 0 || column >= columns) {
+      return;
+    }
+    let line = cells.get(row);
+    if (line === undefined) {
+      line = new Map();
+      cells.set(row, line);
+    }
+    line.set(column, character);
+    observeExtent(writeExtent, row, column);
+    column += 1;
+    if (!enforceBounds) column = Math.min(columns - 1, column);
+  };
+
+  const clearScreen = () => cells.clear();
+  const clearLine = () => {
+    if (row < 0 || row >= rows || column >= columns) return;
+    const line = cells.get(row);
+    if (line === undefined) return;
+    for (let index = column; index < columns; index += 1) line.delete(index);
+  };
+
   for (const character of value) {
     const code = character.codePointAt(0);
     if (code === undefined) continue;
@@ -464,14 +573,13 @@ function renderTerminalScreen(value, columns, rows) {
       if (code === 0x1b) {
         state = "escape";
       } else if (code === 0x0d) {
-        column = 0;
+        moveCursor(row, 0);
       } else if (code === 0x0a) {
-        row = Math.min(rows - 1, row + 1);
+        moveCursor(row + 1, Math.min(column, columns - 1));
       } else if (code === 0x08) {
-        column = Math.max(0, column - 1);
+        moveCursor(row, Math.max(0, column - 1));
       } else if (code >= 0x20 && code !== 0x7f) {
-        if (column < columns && row < rows) screen[row][column] = character;
-        column = Math.min(columns - 1, column + 1);
+        writeCharacter(character);
       }
       continue;
     }
@@ -496,27 +604,32 @@ function renderTerminalScreen(value, columns, rows) {
       continue;
     }
     if (code >= 0x40 && code <= 0x7e) {
-      applyCsi(
-        screen,
-        sequence,
-        character,
-        (nextRow, nextColumn) => {
-          row = nextRow;
-          column = nextColumn;
-        },
-        row,
-        column,
-      );
+      applyCsi(sequence, character, row, column, moveCursor, clearScreen, clearLine);
       state = "ground";
       sequence = "";
     } else {
       sequence += character;
     }
   }
-  return screen.map((line) => line.join(""));
+  return {
+    viewport: Object.freeze({ columns, rows }),
+    screen: renderSparseScreen(cells, columns, rows),
+    observed: Object.freeze({
+      cursor: finalizeObservedExtent(cursorExtent),
+      writes: finalizeObservedExtent(writeExtent),
+    }),
+  };
 }
 
-function applyCsi(screen, sequence, final, setCursor, row, column) {
+function renderSparseScreen(cells, columns, rows) {
+  return Array.from({ length: rows }, (_, row) => {
+    const line = Array(columns).fill(" ");
+    for (const [column, character] of cells.get(row) ?? []) line[column] = character;
+    return line.join("");
+  });
+}
+
+function applyCsi(sequence, final, row, column, moveCursor, clearScreen, clearLine) {
   const privateMarker = sequence.startsWith("?") ? "?" : "";
   const parameters = sequence.slice(privateMarker.length).split(";");
   const value = (index, fallback) => {
@@ -524,19 +637,52 @@ function applyCsi(screen, sequence, final, setCursor, row, column) {
     return Number.isSafeInteger(parsed) && parsed > 0 ? parsed : fallback;
   };
   if (final === "H" || final === "f") {
-    setCursor(value(0, 1) - 1, value(1, 1) - 1);
+    moveCursor(value(0, 1) - 1, value(1, 1) - 1);
   } else if (final === "G" || final === "`") {
-    setCursor(row, value(0, 1) - 1);
+    moveCursor(row, value(0, 1) - 1);
   } else if (final === "d") {
-    setCursor(value(0, 1) - 1, column);
+    moveCursor(value(0, 1) - 1, column);
   } else if (final === "C" || final === "a") {
-    setCursor(row, Math.min(screen[0].length - 1, column + value(0, 1)));
+    moveCursor(row, column + value(0, 1));
   } else if (final === "D") {
-    setCursor(row, Math.max(0, column - value(0, 1)));
+    moveCursor(row, Math.max(0, column - value(0, 1)));
   } else if (final === "J" && (sequence === "2" || sequence === "3" || sequence === "?2")) {
-    for (const line of screen) line.fill(" ");
+    clearScreen();
   } else if (final === "K") {
-    for (let index = column; index < screen[0].length; index += 1) screen[row][index] = " ";
+    clearLine();
+  }
+}
+
+function createObservedExtent() {
+  return { count: 0, minRow: null, minColumn: null, maxRow: null, maxColumn: null };
+}
+
+function observeExtent(extent, row, column) {
+  extent.count += 1;
+  extent.minRow = extent.minRow === null ? row : Math.min(extent.minRow, row);
+  extent.minColumn = extent.minColumn === null ? column : Math.min(extent.minColumn, column);
+  extent.maxRow = extent.maxRow === null ? row : Math.max(extent.maxRow, row);
+  extent.maxColumn = extent.maxColumn === null ? column : Math.max(extent.maxColumn, column);
+}
+
+function finalizeObservedExtent(extent) {
+  return Object.freeze({ ...extent });
+}
+
+function assertViewportCoordinate(operation, row, column, viewport) {
+  if (
+    !Number.isSafeInteger(row) ||
+    !Number.isSafeInteger(column) ||
+    row < 0 ||
+    row >= viewport.rows ||
+    column < 0 ||
+    column >= viewport.columns
+  ) {
+    throw new Error(
+      `terminal ${operation} is outside active viewport ${viewport.columns}x${viewport.rows}: ${
+        row + 1
+      };${column + 1}`,
+    );
   }
 }
 
