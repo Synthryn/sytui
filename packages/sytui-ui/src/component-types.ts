@@ -70,6 +70,13 @@ export interface StackProps extends UICommonProps {
   readonly partStyles?: LayoutPartStyles;
 }
 
+export interface CenteredStageProps extends UICommonProps {
+  /** Accessible name for the centered stage boundary. */
+  readonly label?: string;
+  /** Maximum content width in terminal cells; narrow viewports use their full width. */
+  readonly maxWidth?: number;
+}
+
 export interface SidebarProps extends UICommonProps {
   readonly label?: string;
   readonly width?: number;

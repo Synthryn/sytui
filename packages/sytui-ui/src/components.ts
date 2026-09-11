@@ -1,4 +1,5 @@
 export { Stack, Sidebar, Navbar, Panel, Focusable } from "./layout.ts";
+export { CenteredStage } from "./centered-stage.ts";
 export { ResizableRegion } from "./resizable-region.ts";
 export type {
   ResizableRegionAxis,
@@ -111,6 +112,7 @@ export type {
 export type { FormFieldPartStyles, FormFieldProps, FormProps } from "./forms.ts";
 
 export type {
+  CenteredStageProps,
   ButtonPartStyles,
   ButtonProps,
   DialogPartStyles,

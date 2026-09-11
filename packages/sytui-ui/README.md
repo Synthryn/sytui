@@ -190,6 +190,25 @@ importing implementation subpaths is not part of the consumer contract. See
 the [support and handoff matrix](../sytui/STABILITY.md) for component status,
 route limitations, and SyTUI integration rules.
 
+Use `CenteredStage` for content that should stay readable on wide terminals
+without doing viewport math at each callsite. It defaults to an 80-cell stage,
+centers it when space allows, and uses the full terminal width below that
+bound:
+
+```ts
+import { CenteredStage, Text } from "@sytui/ui";
+
+const content = CenteredStage({
+  id: "main-content",
+  label: "main content",
+  maxWidth: 80,
+  children: Text({ text: "Ready" }),
+});
+```
+
+The stage preserves its semantic label and ID and accepts the normal
+`className` override.
+
 Wrapper libraries can preserve the same variable-level typo checks with the
 exported `CatalogueComponent<Props>` contract:
 
