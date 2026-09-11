@@ -371,6 +371,20 @@ mod tests {
     }
 
     #[test]
+    fn border_class_expansion_reuses_one_authored_order_per_utility() {
+        let compiler = StyleClassCascadeCompiler::new(catalog());
+        let result = compiler.compile_class_source("border-2 border-t-8").expect("classes");
+        assert_eq!(
+            result.provenance(property("border-top-width")).expect("top provenance").order(),
+            2
+        );
+        assert_eq!(
+            result.provenance(property("border-right-width")).expect("right provenance").order(),
+            1
+        );
+    }
+
+    #[test]
     fn typed_length_and_runtime_slot_survive_composition() {
         let compiler = StyleClassCascadeCompiler::new(catalog());
         let result =

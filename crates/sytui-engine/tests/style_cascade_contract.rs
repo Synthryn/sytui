@@ -94,10 +94,41 @@ fn uniform_border_width_resolves_as_four_physical_candidates() {
     for property in [top, right, bottom, left] {
         assert_eq!(result.value(property), Some(&StyleValue::Length(LayoutLength::fixed(2))));
     }
+    assert_eq!(result.provenance(top).expect("top provenance").order(), 2);
+    assert_eq!(result.provenance(right).expect("right provenance").order(), 2);
     assert_eq!(
         result.value(uniform),
         Some(catalog.get(uniform).expect("uniform entry").initial_value())
     );
+}
+
+#[test]
+fn border_shorthand_order_uses_source_declarations_at_the_cascade_limit() {
+    let catalog = canonical_style_catalog().expect("canonical catalog");
+    let top = property("border-top-width");
+    let right = property("border-right-width");
+    let uniform = property("border-width");
+    let mut input = StyleCascadeInput::new();
+    for _ in 0..511 {
+        input
+            .push(StyleCascadeLayer::Class, uniform, StyleValue::Length(LayoutLength::fixed(1)))
+            .expect("uniform declaration");
+    }
+    input
+        .push(StyleCascadeLayer::Class, top, StyleValue::Length(LayoutLength::fixed(2)))
+        .expect("top declaration");
+
+    let result = StyleCascade::new(catalog).resolve(&input).expect("cascade at source limit");
+    assert_eq!(result.value(top), Some(&StyleValue::Length(LayoutLength::fixed(2))));
+    assert_eq!(result.value(right), Some(&StyleValue::Length(LayoutLength::fixed(1))));
+    assert_eq!(result.provenance(top).expect("top provenance").order(), 512);
+    assert_eq!(result.provenance(right).expect("right provenance").order(), 511);
+
+    let mut over = input;
+    let error = over
+        .push(StyleCascadeLayer::Class, uniform, StyleValue::Length(LayoutLength::fixed(1)))
+        .expect_err("source declaration limit");
+    assert_eq!(error.kind(), StyleCascadeErrorKind::LimitExceeded);
 }
 
 #[test]

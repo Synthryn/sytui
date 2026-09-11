@@ -600,6 +600,7 @@ struct CascadeCandidate<T, M> {
     value: T,
     active: bool,
     metadata: M,
+    authored_order: usize,
 }
 
 struct CascadeWinner<T, M> {
@@ -632,23 +633,19 @@ where
             )
         })
         .collect::<BTreeMap<_, _>>();
-    let mut layer_orders = [0_usize; StyleCascadeLayer::ALL.len()];
     for layer in StyleCascadeLayer::ALL {
         for candidate in candidates.iter().filter(|candidate| candidate.layer == layer) {
-            let layer_index = usize::from(layer.precedence());
-            let order = layer_orders[layer_index]
-                .checked_add(1)
-                .ok_or_else(|| StyleCascadeError::limit("style declaration order overflow"))?;
-            if order > MAX_STYLE_CASCADE_DECLARATIONS {
+            if candidate.authored_order == 0
+                || candidate.authored_order > MAX_STYLE_CASCADE_DECLARATIONS
+            {
                 return Err(StyleCascadeError::limit("style declaration order exceeds its bound"));
             }
-            layer_orders[layer_index] = order;
             if candidate.active {
                 values.insert(
                     candidate.property,
                     CascadeWinner {
                         value: candidate.value.clone(),
-                        provenance: StyleCascadeProvenance::new(layer, order)?,
+                        provenance: StyleCascadeProvenance::new(layer, candidate.authored_order)?,
                         metadata: candidate.metadata.clone(),
                     },
                 );
@@ -758,7 +755,9 @@ impl<'a> StyleCascade<'a> {
     /// context-only property, supplies a value outside its catalog schema, or
     /// exceeds the bounded source order.
     pub fn resolve(&self, input: &StyleCascadeInput) -> Result<ComputedStyle, StyleCascadeError> {
+        ensure_source_declaration_bound(input.len())?;
         let mut candidates = Vec::with_capacity(input.len());
+        let mut layer_orders = [0_usize; StyleCascadeLayer::ALL.len()];
         for declaration in input.declarations() {
             let entry = self
                 .catalog
@@ -779,6 +778,7 @@ impl<'a> StyleCascade<'a> {
             } else {
                 vec![declaration.property()]
             };
+            let authored_order = next_authored_order(&mut layer_orders, declaration.layer())?;
             for property in properties {
                 let entry = self
                     .catalog
@@ -800,6 +800,7 @@ impl<'a> StyleCascade<'a> {
                     value: declaration.value().clone(),
                     active: declaration.is_active(),
                     metadata: (),
+                    authored_order,
                 });
             }
         }
@@ -830,7 +831,14 @@ impl<'a> StyleCascade<'a> {
         &self,
         input: &StyleCascadeTypedInput,
     ) -> Result<TypedComputedStyle, StyleCascadeError> {
+        ensure_source_declaration_bound(input.len())?;
         let mut candidates = Vec::with_capacity(input.len());
+        let mut layer_orders = [0_usize; StyleCascadeLayer::ALL.len()];
+        let mut previous_compiler_group: Option<(
+            StyleCascadeLayer,
+            UtilityTokenProvenance,
+            usize,
+        )> = None;
         for declaration in input.declarations() {
             let entry = self
                 .catalog
@@ -843,8 +851,32 @@ impl<'a> StyleCascade<'a> {
                 return Err(StyleCascadeError::context_only_property(entry.name()));
             }
             validate_compiled_value(entry, declaration.value(), input.slots())?;
+            let authored_order = if let Some(provenance) = declaration.token_provenance() {
+                match previous_compiler_group.as_ref() {
+                    Some((layer, previous, order))
+                        if *layer == declaration.layer() && previous == provenance =>
+                    {
+                        *order
+                    }
+                    _ => next_authored_order(&mut layer_orders, declaration.layer())?,
+                }
+            } else {
+                next_authored_order(&mut layer_orders, declaration.layer())?
+            };
+            previous_compiler_group = declaration
+                .token_provenance()
+                .cloned()
+                .map(|provenance| (declaration.layer(), provenance, authored_order));
+            // ponytail: bounded 512-entry scan; precompute groups only if this boundary grows.
+            let compiler_emitted_edges = declaration.token_provenance().is_some()
+                && input.declarations().iter().any(|candidate| {
+                    candidate.layer() == declaration.layer()
+                        && candidate.token_provenance() == declaration.token_provenance()
+                        && is_border_width_longhand(self.catalog, candidate.property())
+                });
             let properties = if entry.name() == "border-width"
                 && !matches!(declaration.value(), CompiledStyleValue::Slot(_))
+                && !compiler_emitted_edges
             {
                 border_width_longhands(self.catalog, declaration.property())?
             } else {
@@ -868,6 +900,7 @@ impl<'a> StyleCascade<'a> {
                     value: declaration.value().clone(),
                     active: declaration.is_active(),
                     metadata: declaration.token_provenance().cloned(),
+                    authored_order,
                 });
             }
         }
@@ -1048,6 +1081,33 @@ fn border_width_longhands(
                 .map(StyleCatalogEntry::id)
         })
         .collect()
+}
+
+fn is_border_width_longhand(catalog: &StyleCatalog, property: StylePropertyId) -> bool {
+    catalog.get(property).is_some_and(|entry| BORDER_WIDTH_LONGHANDS.contains(&entry.name()))
+}
+
+fn ensure_source_declaration_bound(len: usize) -> Result<(), StyleCascadeError> {
+    if len > MAX_STYLE_CASCADE_DECLARATIONS {
+        Err(StyleCascadeError::limit("style cascade declaration limit exceeded"))
+    } else {
+        Ok(())
+    }
+}
+
+fn next_authored_order(
+    layer_orders: &mut [usize; StyleCascadeLayer::ALL.len()],
+    layer: StyleCascadeLayer,
+) -> Result<usize, StyleCascadeError> {
+    let index = usize::from(layer.precedence());
+    let order = layer_orders[index]
+        .checked_add(1)
+        .ok_or_else(|| StyleCascadeError::limit("style declaration order overflow"))?;
+    if order > MAX_STYLE_CASCADE_DECLARATIONS {
+        return Err(StyleCascadeError::limit("style declaration order exceeds its bound"));
+    }
+    layer_orders[index] = order;
+    Ok(order)
 }
 
 /// Stable classification for cascade admission failures.
