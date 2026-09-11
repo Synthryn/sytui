@@ -1,50 +1,24 @@
 import type { MotionPolicy } from "./utility-motion.ts";
+import type {
+  StyleInitialValue,
+  StyleLengthValue,
+  StylePropertyReference,
+  StyleSemanticColor,
+} from "./style-registry.ts";
 
 export type { MotionPolicy } from "./utility-motion.ts";
 
-/** A canonical property name or stable StyleIR property identifier. */
-export type MotionPropertyReference =
-  | string
-  | number
-  | Readonly<{ readonly name?: string; readonly id?: number }>;
+/** The canonical StyleIR property reference accepted by native admission. */
+export type MotionPropertyReference = StylePropertyReference;
 
-/** The complete bounded StyleValue shape accepted by native motion admission. */
-export type MotionStyleValue =
-  | Readonly<{ readonly kind: "boolean"; readonly value: boolean }>
-  | Readonly<{ readonly kind: "integer"; readonly value: string | number }>
-  | Readonly<{
-      readonly kind: "fixed-point";
-      readonly raw: string | number;
-      readonly scale: number;
-    }>
-  | Readonly<{
-      readonly kind: "fraction";
-      readonly numerator: string | number;
-      readonly denominator: string | number;
-    }>
-  | Readonly<{ readonly kind: "length"; readonly value: MotionLengthValue }>
-  | Readonly<{ readonly kind: "color"; readonly value: MotionColorValue }>
-  | Readonly<{ readonly kind: "semantic-color"; readonly value: MotionSemanticColor }>
-  | Readonly<{ readonly kind: "text"; readonly value: string }>
-  | Readonly<{ readonly kind: "bytes"; readonly value: readonly number[] | Uint8Array }>
-  | Readonly<{ readonly kind: "enum"; readonly value: string }>;
+/** The canonical StyleIR value shape accepted by native motion admission. */
+export type MotionStyleValue = StyleInitialValue;
 
-export type MotionLengthValue =
-  | Readonly<{ readonly kind: "fixed" | "percent"; readonly value: number }>
-  | Readonly<{ readonly kind: "auto" }>
-  | Readonly<{ readonly kind: "flex"; readonly grow: number; readonly shrink: number }>;
+export type MotionLengthValue = StyleLengthValue;
 
-export type MotionColorValue = Readonly<{
-  readonly red: number;
-  readonly green: number;
-  readonly blue: number;
-  readonly alpha?: number;
-}>;
+export type MotionColorValue = Extract<StyleInitialValue, { readonly kind: "color" }>["value"];
 
-export type MotionSemanticColor =
-  | "terminal-default"
-  | Readonly<{ readonly kind: "token"; readonly name: string }>
-  | Readonly<{ readonly kind: "rgba" } & MotionColorValue>;
+export type MotionSemanticColor = StyleSemanticColor;
 
 export type MotionEasing =
   | "linear"
