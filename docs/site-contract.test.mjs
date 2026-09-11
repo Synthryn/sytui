@@ -100,6 +100,25 @@ void test("documents className monochrome cues and links the environment contrac
   assert.match(source, /\.\.\/guides\/themes-utilities\.md/u);
 });
 
+void test("documents semantic truecolor tokens and negotiated Tailwind overrides", () => {
+  const source = readFileSync(resolve(SITE, "guides/themes-utilities.md"), "utf8");
+  assert.match(source, /truecolor `#RRGGBB` value/u);
+  assert.match(source, /surface: "#101827"/u);
+  assert.match(source, /`truecolor`[\s\S]*`ansi256`[\s\S]*`ansi16`[\s\S]*`monochrome`/u);
+  assert.match(source, /nearest xterm-256 palette entry/u);
+  assert.match(source, /nearest ANSI16 color name/u);
+  assert.match(source, /terminal default color/u);
+  assert.match(source, /`truecolor → ansi256 → ansi16 → monochrome`/u);
+  assert.match(source, /`styleEnvironment\.colorDepth`/u);
+  assert.match(source, /`NO_COLOR` has precedence over color hints/u);
+  assert.match(source, /any non-empty value—including `0` and `false`/u);
+  assert.match(source, /--color-console-accent: #22d3ee/u);
+  assert.match(source, /--color-console-accent: #fbbf24/u);
+  assert.match(source, /const accent = tailwind\.value\.resolve\("color", "console-accent"\)/u);
+  assert.match(source, /compileTailwindUtilities\("text-console-accent"/u);
+  assert.match(source, /second `@theme` declaration wins by source order/u);
+});
+
 void test("publishes the configured stylesheet and navigation order", () => {
   const source = readFileSync(PUBLISHED_HOME, "utf8");
   assert.match(source, /<link rel="stylesheet" href="\.\/assets\/stylesheets\/extra\.css">/u);
