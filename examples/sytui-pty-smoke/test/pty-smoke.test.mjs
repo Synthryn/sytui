@@ -21,6 +21,7 @@ const ALT_SCREEN_SETUP = "\u001b[?1049h";
 const ALT_SCREEN_TEARDOWN = "\u001b[?1049l";
 const CURSOR_HIDE = "\u001b[?25l";
 const CURSOR_SHOW = "\u001b[?25h";
+const FRAME_END = "\u001b[?2026l";
 const TIMEOUT_MS = 8_000;
 const NODE_PTY_PROBE_TIMEOUT_MS = 1_000;
 const NODE_PTY_PROBE_OUTPUT = "sytui-pty-probe";
@@ -186,25 +187,25 @@ void test(
   async () => {
     const result = await runInitialDimensionSmoke(nodePty);
     assert.equal(result.error, undefined, errorMessage(result));
-    assert.equal(result.status, 0, terminalVisible(result.stdout));
+    assert.equal(result.status, 0, result.stdout);
 
-    const firstText = result.firstScreen.join("\n");
+    const firstText = result.firstFrame.join("\n");
     assert.match(firstText, /sytui pty smoke/u);
     assert.match(firstText, /keyboard waiting/u);
     assert.match(firstText, /resize waiting/u);
     assert.match(firstText, /viewport 52x14/u);
-    assert.equal(result.firstScreen.length, FIRST_FRAME_VIEWPORT.rows);
+    assert.equal(result.firstFrame.length, FIRST_FRAME_VIEWPORT.rows);
     assert.ok(
-      result.firstScreen.every((row) => row.length === FIRST_FRAME_VIEWPORT.columns),
+      result.firstFrame.every((row) => row.length === FIRST_FRAME_VIEWPORT.columns),
       "first PTY frame has the wrong row width",
     );
 
-    const resizedText = result.resizedScreen.join("\n");
+    const resizedText = result.resizedFrame.join("\n");
     assert.match(resizedText, /resize 44x10/u);
     assert.match(resizedText, /viewport 44x10/u);
-    assert.equal(result.resizedScreen.length, RESIZED_VIEWPORT.rows);
+    assert.equal(result.resizedFrame.length, RESIZED_VIEWPORT.rows);
     assert.ok(
-      result.resizedScreen.every((row) => row.length === RESIZED_VIEWPORT.columns),
+      result.resizedFrame.every((row) => row.length === RESIZED_VIEWPORT.columns),
       "resized PTY frame has the wrong row width",
     );
 
@@ -238,8 +239,19 @@ function runInitialDimensionSmoke(module) {
     });
     let output = "";
     let phase = "first-frame";
-    let firstScreen;
-    let resizedScreen;
+    let firstFrame;
+    let resizedFrame;
+    const completedFrames = [];
+    let frameStart = 0;
+    let frameSearch = 0;
+    let processedFrames = 0;
+    let resizeBoundary = -1;
+    let frameViewport;
+    let renderViewport;
+    const actualInitialViewport = Object.freeze({ columns: terminal.cols, rows: terminal.rows });
+    assert.deepEqual(actualInitialViewport, FIRST_FRAME_VIEWPORT);
+    frameViewport = actualInitialViewport;
+    renderViewport = actualInitialViewport;
     let settled = false;
     let resizeTimer;
     const timeout = setTimeout(() => {
@@ -255,8 +267,8 @@ function runInitialDimensionSmoke(module) {
       if (resizeTimer !== undefined) clearImmediate(resizeTimer);
       resolve({
         ...result,
-        firstScreen: firstScreen ?? [],
-        resizedScreen: resizedScreen ?? [],
+        firstFrame: firstFrame ?? [],
+        resizedFrame: resizedFrame ?? [],
         stderr: "",
         stdout: output,
       });
@@ -268,40 +280,57 @@ function runInitialDimensionSmoke(module) {
     terminal.onData((chunk) => {
       output += chunk;
       try {
-        if (phase === "first-frame") {
-          const screen = renderTerminalScreen(
-            output,
-            FIRST_FRAME_VIEWPORT.columns,
-            FIRST_FRAME_VIEWPORT.rows,
-          );
-          if (screen.join("\n").includes("viewport 52x14")) {
-            firstScreen = screen;
+        while (true) {
+          const end = output.indexOf(FRAME_END, frameSearch);
+          if (end < 0) break;
+          const segment = output.slice(frameStart, end + FRAME_END.length);
+          completedFrames.push({
+            start: frameStart,
+            screen: renderTerminalFrame(segment, frameViewport),
+          });
+          frameStart = end + FRAME_END.length;
+          frameSearch = frameStart;
+          frameViewport = renderViewport;
+        }
+        while (processedFrames < completedFrames.length) {
+          const completed = completedFrames[processedFrames];
+          processedFrames += 1;
+          const screen = completed.screen;
+          if (phase === "first-frame") {
+            firstFrame = screen;
+            assertFrameDimensions(screen, FIRST_FRAME_VIEWPORT, "first");
+            const firstText = screen.join("\n");
+            assert.match(firstText, /viewport 52x14/u);
+            assert.doesNotMatch(firstText, /viewport 80x24/u);
             phase = "checking-startup";
             resizeTimer = setImmediate(() => {
               resizeTimer = undefined;
               if (phase !== "checking-startup") return;
-              const startupScreen = renderTerminalScreen(
-                output,
-                FIRST_FRAME_VIEWPORT.columns,
-                FIRST_FRAME_VIEWPORT.rows,
+              assert.equal(
+                completedFrames.length,
+                1,
+                "startup emitted an additional frame before the explicit resize",
               );
-              assert.doesNotMatch(
-                startupScreen.join("\n"),
-                /resize 52x14/u,
-                "startup resize was replayed after the first frame",
-              );
+              assert.doesNotMatch(firstText, /resize 52x14/u);
+              resizeBoundary = output.length;
               phase = "resized";
               terminal.resize(RESIZED_VIEWPORT.columns, RESIZED_VIEWPORT.rows);
+              renderViewport = Object.freeze({ columns: terminal.cols, rows: terminal.rows });
+              if (frameStart === output.length) frameViewport = renderViewport;
             });
-          }
-        } else if (phase === "resized") {
-          const screen = renderTerminalScreen(
-            output,
-            RESIZED_VIEWPORT.columns,
-            RESIZED_VIEWPORT.rows,
-          );
-          if (screen.join("\n").includes("viewport 44x10")) {
-            resizedScreen = screen;
+          } else if (phase === "checking-startup") {
+            throw new Error("startup emitted an additional frame before the explicit resize");
+          } else if (phase === "resized") {
+            if (completed.start < resizeBoundary) {
+              throw new Error("startup frame completed after the explicit resize boundary");
+            }
+            const frameText = screen.join("\n");
+            if (frameText.includes("viewport 52x14") || frameText.includes("resize 52x14")) {
+              throw new Error("stale startup dimensions were replayed after the resize boundary");
+            }
+            if (!frameText.includes("viewport 44x10")) continue;
+            resizedFrame = screen;
+            assertFrameDimensions(screen, RESIZED_VIEWPORT, "resized");
             phase = "closing";
             terminal.write("q");
           }
@@ -326,6 +355,14 @@ function runInitialDimensionSmoke(module) {
       settle({ signal, status: exitCode });
     });
   });
+}
+
+function assertFrameDimensions(frame, expected, label) {
+  assert.equal(frame.length, expected.rows, `${label} PTY frame has the wrong row count`);
+  assert.ok(
+    frame.every((row) => row.length === expected.columns),
+    `${label} PTY frame has the wrong row width`,
+  );
 }
 
 function assertBalancedTerminalModes(output) {
@@ -408,6 +445,10 @@ function renderTerminalOutput(value, columns = 80, rows = 24) {
   return renderTerminalScreen(value, columns, rows)
     .map((line) => line.trimEnd())
     .join("\n");
+}
+
+function renderTerminalFrame(value, viewport) {
+  return renderTerminalScreen(value, viewport.columns, viewport.rows);
 }
 
 function renderTerminalScreen(value, columns, rows) {
