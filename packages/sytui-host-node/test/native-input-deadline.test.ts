@@ -538,4 +538,84 @@ describe("native PTY input deadline", () => {
     nextRelease();
     await host.close();
   });
+
+  it("quarantines a deadline read replaced before its timer settles", async () => {
+    const expiration = deferred<void>();
+    const pendingRead = deferred<NodeTerminalHandleReadResult>();
+    const calls: string[] = [];
+    let oldDeadline = { pending: false, generation: "old-0" };
+    let oldFeedCalls = 0;
+    let newFeedCalls = 0;
+    const reads: Array<NodeTerminalHandleReadResult | Promise<NodeTerminalHandleReadResult>> = [
+      { outcome: "input", input: Uint8Array.of(0x1b) },
+      pendingRead.promise,
+      { outcome: "eof" },
+    ];
+    const host = publicHost(
+      {
+        open: () => ({ outcome: "opened" }),
+        read: () => {
+          calls.push("read");
+          return required(reads.shift());
+        },
+        close: () => ({ outcome: "closed" }),
+      },
+      {
+        schedule(timeoutMs) {
+          expect(timeoutMs).toBe(10);
+          return { expired: expiration.promise, cancel: () => undefined };
+        },
+      },
+    );
+    await host.open();
+
+    const release = host.attachNativeInputIngress({
+      feedInput: () => {
+        oldFeedCalls += 1;
+        oldDeadline = { pending: true, generation: "old-1" };
+      },
+      pendingDeadline: () => oldDeadline,
+      advanceInput: () => undefined,
+      resize: () => undefined,
+    });
+    await expect(host.read()).resolves.toMatchObject({ outcome: "events", events: [] });
+
+    const first = host.read();
+    for (let index = 0; index < 8; index += 1) await Promise.resolve();
+    expect(calls).toEqual(["read", "read"]);
+
+    release();
+    const nextRelease = host.attachNativeInputIngress({
+      feedInput: () => {
+        newFeedCalls += 1;
+      },
+      pendingDeadline: () => ({ pending: false, generation: "new-0" }),
+      eof: () => undefined,
+      resize: () => undefined,
+    });
+    expiration.resolve(undefined);
+    await expect(first).resolves.toMatchObject({
+      outcome: "unavailable",
+      error: { code: "SYTUI_HOST_INVALID_STATE" },
+    });
+
+    const second = host.read();
+    let secondSettled = false;
+    void second.then(() => {
+      secondSettled = true;
+      return undefined;
+    });
+    for (let index = 0; index < 8; index += 1) await Promise.resolve();
+    expect(secondSettled).toBe(false);
+    expect(calls).toEqual(["read", "read"]);
+
+    pendingRead.resolve({ outcome: "input", input: "late" });
+    await expect(second).resolves.toMatchObject({ outcome: "eof" });
+    expect(calls).toEqual(["read", "read", "read"]);
+    expect(oldFeedCalls).toBe(1);
+    expect(newFeedCalls).toBe(0);
+
+    nextRelease();
+    await host.close();
+  });
 });

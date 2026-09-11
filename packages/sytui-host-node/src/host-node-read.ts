@@ -295,15 +295,15 @@ export class NodeHostReader {
     deadlineAtMs: number | null,
   ): Promise<NodeHostReadReceipt> {
     if (observed.kind === "deadline") {
-      if (this.handleReadFenceChanged(context)) {
-        return this.inactiveHandleRead(context);
-      }
       this.rememberHandleRead(
         context.operation,
         context.nativeInputIngress,
         context.nativeInputIngressEpoch,
         context.nativeInputIngressToken,
       );
+      if (this.handleReadFenceChanged(context)) {
+        return this.inactiveHandleRead(context);
+      }
       try {
         const timestamp = deadlineAtMs ?? this.#readClock();
         const nativeInputIngress = context.nativeInputIngress;
