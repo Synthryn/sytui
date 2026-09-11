@@ -92,7 +92,7 @@ try {
 At narrow widths, `ResponsiveShell` stacks content or opens a controlled
 drawer, `DataGrid` switches to labeled records, and content surfaces preserve
 labels rather than relying on color or horizontal clipping. Test the same
-recipe at 20, 40, 80, and 120 columns. `createApp` is caller-managed;
+recipe at 120, 80, 40, and 20 columns. `createApp` is caller-managed;
 `runApp` owns the high-level run and its default process interrupt policy.
 
 ## Controlled forms

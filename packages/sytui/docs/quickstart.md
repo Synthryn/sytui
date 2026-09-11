@@ -54,9 +54,10 @@ routes; the Composer input uses the public `createInputRef` API, so application
 sources do not import `@sytui/*` packages or author numeric scene IDs or manual
 controller subscriptions. The generated `runApp` call discovers the attached
 input automatically. The generated test queries roles and names, exercises
-keyboard tab/submit/Escape and pointer tab/submit routes at 80x24, 40x18, and
-20x18, and covers the empty-task error without duplicating facade attachment
-bookkeeping or hard-coding scene coordinates.
+keyboard tab/submit/Escape and pointer tab/submit routes at 120x24, 80x24,
+40x18, and 20x18, and covers the empty-task error without duplicating facade
+attachment bookkeeping or hard-coding scene coordinates. At 20 columns, its
+compact hint stays bounded while retaining left/right tab discoverability.
 Because SyTUI is private, install the local package archives in an offline
 consumer rather than running a normal registry install:
 

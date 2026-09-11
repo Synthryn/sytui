@@ -147,6 +147,8 @@ describe("sytui starter", () => {
       expect(source).toContain("queueMicrotask");
       expect(source).toContain("disposeStarter");
       expect(source).toContain("columns < 40");
+      expect(source).toContain('"left/right tabs"');
+      expect(source).toContain('"left/right tabs · ctrl+enter add · esc"');
       expect(source).toContain('className={classes("col", "gap-1", "bg-canvas")}');
       expect(source).toContain(
         'className={classes("col", "gap-1", "p-1", "bg-surface", "border-border")}',
@@ -177,8 +179,11 @@ describe("sytui starter", () => {
       expect(generatedTest).not.toMatch(/\.subscribe\(/u);
       expect(generatedTest).not.toMatch(/\b(?:nodeId|focusedNodeId|inputBindings?)\b/u);
       expect(generatedTest).toContain("80, rows: 24");
+      expect(generatedTest).toContain("120, rows: 24");
       expect(generatedTest).toContain("40, rows: 18");
       expect(generatedTest).toContain("20, rows: 18");
+      expect(generatedTest).toContain('renderer.user.keyboard("ArrowRight")');
+      expect(generatedTest).toContain("left\\/right tabs");
       expect(generatedTest).toContain('getByRole("textbox", { name: "task name input" })');
       expect(generatedTest).toContain("renderer.user.clickTarget(input)");
       expect(generatedTest).toContain('renderer.user.fill("Ada")');
@@ -216,6 +221,8 @@ describe("sytui starter", () => {
       expect(readme).toMatch(/accessible\s+role/u);
       expect(readme).toContain("user-event API");
       expect(readme).toContain("npm test");
+      expect(readme).toContain("compact hint stays bounded");
+      expect(readme).toContain("left/right tab");
       expect(readme).not.toMatch(/@sytui\/(?!testing\b)/u);
       expect(readme).not.toMatch(/^npm install$/mu);
     } finally {

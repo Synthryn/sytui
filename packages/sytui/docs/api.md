@@ -717,9 +717,10 @@ source, actions, and theme to `runApp`. The generated app does not author
 numeric scene IDs or manual controller subscriptions; the running app
 discovers the attached input automatically. The generated test uses the local
 deterministic `@sytui/testing` package and exercises accessible role/name
-queries, keyboard tab/submit/Escape, pointer tab/submit, 80x24/40x18/20x18
+queries, keyboard tab/submit/Escape, pointer tab/submit, and 120x24/80x24/40x18/20x18
 resizes, and the empty-task error without reproducing the facade attachment
-registry or hard-coding scene coordinates.
+registry or hard-coding scene coordinates. At 20 columns, its compact hint is
+bounded while retaining left/right tab discoverability.
 The template composes multi-token class names through the typed `cx` helper
 and keeps visible Composer loading and failure states. Preserve both branches
 when adapting the starter to asynchronous work so a packed consumer has a

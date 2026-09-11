@@ -112,7 +112,7 @@ For a five-minute stateful dashboard using the same public contract, see
 [`docs/quickstart.md`](./docs/quickstart.md). The example uses a semantic
 action and a responsive `DataGrid`; the generated starter adds an inline theme,
 compact Composer, overview/activity tabs, responsive split cards, resize
-coverage, and a packed deterministic test.
+coverage at 120/80/40/20 columns, and a packed deterministic test.
 
 For an existing terminal application, follow the
 [`docs/migration-guide.md`](./docs/migration-guide.md). It maps former
