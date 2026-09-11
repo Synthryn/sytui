@@ -19,6 +19,8 @@ const PACKED_CONPTY_SMOKE = join(EXAMPLE_ROOT, "test", "packed-conpty-smoke.mjs"
 const ANSI_CSI = new RegExp(`${String.fromCodePoint(0x1b)}\\[[0-?]*[ -/]*[@-~]`, "gu");
 const ALT_SCREEN_SETUP = "\u001b[?1049h";
 const ALT_SCREEN_TEARDOWN = "\u001b[?1049l";
+const CURSOR_HIDE = "\u001b[?25l";
+const CURSOR_SHOW = "\u001b[?25h";
 const TIMEOUT_MS = 8_000;
 const NODE_PTY_PROBE_TIMEOUT_MS = 1_000;
 const NODE_PTY_PROBE_OUTPUT = "sytui-pty-probe";
@@ -81,6 +83,8 @@ const physicalPtyGuardSkipReason =
 const nodePtySkipReason =
   physicalPtyGuardSkipReason ??
   (nodePty === null ? "skipped: node-pty cannot allocate a local PTY" : undefined);
+const FIRST_FRAME_VIEWPORT = Object.freeze({ columns: 52, rows: 14 });
+const RESIZED_VIEWPORT = Object.freeze({ columns: 44, rows: 10 });
 
 void test("keeps the PTY consumer on the supported facade boundary", () => {
   const manifest = JSON.parse(readFileSync(PACKAGE_MANIFEST, "utf8"));
@@ -176,10 +180,168 @@ for (const scenario of SCENARIOS) {
   );
 }
 
+void test(
+  "renders the first public PTY frame at its non-default dimensions",
+  { skip: nodePtySkipReason, timeout: TIMEOUT_MS + 2_000 },
+  async () => {
+    const result = await runInitialDimensionSmoke(nodePty);
+    assert.equal(result.error, undefined, errorMessage(result));
+    assert.equal(result.status, 0, terminalVisible(result.stdout));
+
+    const firstText = result.firstScreen.join("\n");
+    assert.match(firstText, /sytui pty smoke/u);
+    assert.match(firstText, /keyboard waiting/u);
+    assert.match(firstText, /resize waiting/u);
+    assert.match(firstText, /viewport 52x14/u);
+    assert.equal(result.firstScreen.length, FIRST_FRAME_VIEWPORT.rows);
+    assert.ok(
+      result.firstScreen.every((row) => row.length === FIRST_FRAME_VIEWPORT.columns),
+      "first PTY frame has the wrong row width",
+    );
+
+    const resizedText = result.resizedScreen.join("\n");
+    assert.match(resizedText, /resize 44x10/u);
+    assert.match(resizedText, /viewport 44x10/u);
+    assert.equal(result.resizedScreen.length, RESIZED_VIEWPORT.rows);
+    assert.ok(
+      result.resizedScreen.every((row) => row.length === RESIZED_VIEWPORT.columns),
+      "resized PTY frame has the wrong row width",
+    );
+
+    assertBalancedTerminalModes(result.stdout);
+    assert.match(result.stdout, /SYTUI_PTY_MODES_RESTORED:yes(?:\r?\n|$)/u);
+  },
+);
+
 function runSelectedPrimitive(scenario) {
   if (primitive === "node-pty") return runWithNodePty(nodePty, scenario);
   if (primitive === "expect") return Promise.resolve(runWithExpect(scenario));
   return runWithScript(scenario);
+}
+
+function runInitialDimensionSmoke(module) {
+  return new Promise((resolve) => {
+    const command = [
+      "before=$(stty -g)",
+      `${shellWord(process.execPath)} ${shellWord(DEMO)}`,
+      "status=$?",
+      "after=$(stty -g)",
+      "if [ \"$before\" = \"$after\" ]; then printf 'SYTUI_PTY_MODES_RESTORED:yes\\n'; else printf 'SYTUI_PTY_MODES_RESTORED:no\\n'; fi",
+      'exit "$status"',
+    ].join("; ");
+    const terminal = module.spawn("sh", ["-c", command], {
+      cols: FIRST_FRAME_VIEWPORT.columns,
+      cwd: EXAMPLE_ROOT,
+      env: { ...process.env, COLORTERM: "", NO_COLOR: "", TERM: "xterm-256color" },
+      name: "xterm-256color",
+      rows: FIRST_FRAME_VIEWPORT.rows,
+    });
+    let output = "";
+    let phase = "first-frame";
+    let firstScreen;
+    let resizedScreen;
+    let settled = false;
+    let resizeTimer;
+    const timeout = setTimeout(() => {
+      terminal.kill();
+      settle({
+        error: new Error(`initial-dimension PTY exceeded ${TIMEOUT_MS}ms during ${phase}`),
+      });
+    }, TIMEOUT_MS);
+    const settle = (result) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timeout);
+      if (resizeTimer !== undefined) clearImmediate(resizeTimer);
+      resolve({
+        ...result,
+        firstScreen: firstScreen ?? [],
+        resizedScreen: resizedScreen ?? [],
+        stderr: "",
+        stdout: output,
+      });
+    };
+    const fail = (cause) => {
+      terminal.kill();
+      settle({ error: cause instanceof Error ? cause : new Error(String(cause)) });
+    };
+    terminal.onData((chunk) => {
+      output += chunk;
+      try {
+        if (phase === "first-frame") {
+          const screen = renderTerminalScreen(
+            output,
+            FIRST_FRAME_VIEWPORT.columns,
+            FIRST_FRAME_VIEWPORT.rows,
+          );
+          if (screen.join("\n").includes("viewport 52x14")) {
+            firstScreen = screen;
+            phase = "checking-startup";
+            resizeTimer = setImmediate(() => {
+              resizeTimer = undefined;
+              if (phase !== "checking-startup") return;
+              const startupScreen = renderTerminalScreen(
+                output,
+                FIRST_FRAME_VIEWPORT.columns,
+                FIRST_FRAME_VIEWPORT.rows,
+              );
+              assert.doesNotMatch(
+                startupScreen.join("\n"),
+                /resize 52x14/u,
+                "startup resize was replayed after the first frame",
+              );
+              phase = "resized";
+              terminal.resize(RESIZED_VIEWPORT.columns, RESIZED_VIEWPORT.rows);
+            });
+          }
+        } else if (phase === "resized") {
+          const screen = renderTerminalScreen(
+            output,
+            RESIZED_VIEWPORT.columns,
+            RESIZED_VIEWPORT.rows,
+          );
+          if (screen.join("\n").includes("viewport 44x10")) {
+            resizedScreen = screen;
+            phase = "closing";
+            terminal.write("q");
+          }
+        }
+      } catch (cause) {
+        fail(cause);
+      }
+    });
+    terminal.onExit(({ exitCode, signal }) => {
+      if (exitCode !== 0 || signal !== 0) {
+        settle({
+          error: new Error(
+            `initial-dimension PTY exited with code ${String(exitCode)} signal ${String(signal)}`,
+          ),
+        });
+        return;
+      }
+      if (phase !== "closing") {
+        settle({ error: new Error(`initial-dimension PTY stopped during ${phase}`) });
+        return;
+      }
+      settle({ signal, status: exitCode });
+    });
+  });
+}
+
+function assertBalancedTerminalModes(output) {
+  for (const [setup, teardown] of [
+    [ALT_SCREEN_SETUP, ALT_SCREEN_TEARDOWN],
+    [CURSOR_HIDE, CURSOR_SHOW],
+    [MOUSE_SETUP, MOUSE_TEARDOWN],
+    [MOUSE_EXTENDED_SETUP, MOUSE_EXTENDED_TEARDOWN],
+    [BRACKETED_PASTE_SETUP, BRACKETED_PASTE_TEARDOWN],
+  ]) {
+    assert.equal(
+      countOccurrences(output, setup),
+      countOccurrences(output, teardown),
+      `unbalanced terminal mode ${JSON.stringify(setup)}`,
+    );
+  }
 }
 
 function scenarioSkipReason(scenario) {
@@ -202,8 +364,8 @@ function assertPtyResult(scenario, result) {
   assert.ok((visible.match(/enter/gu)?.length ?? 0) >= 2, "input action did not reach the app");
   assert.ok(output.includes("\u001b[0;39;48;5;4m  "), "card padding was not background-filled");
   assert.ok(output.includes(ALT_SCREEN_SETUP), "missing alternate-screen setup");
-  const setupSequences = ["\u001b[?25l"];
-  const teardownSequences = ["\u001b[?25h", "\u001b[?1049l"];
+  const setupSequences = [CURSOR_HIDE];
+  const teardownSequences = [CURSOR_SHOW, ALT_SCREEN_TEARDOWN];
   if (AMBIENT_ROUTE === null) {
     setupSequences.push(MOUSE_SETUP, MOUSE_EXTENDED_SETUP, BRACKETED_PASTE_SETUP);
     teardownSequences.push(BRACKETED_PASTE_TEARDOWN, MOUSE_EXTENDED_TEARDOWN, MOUSE_TEARDOWN);
@@ -242,9 +404,13 @@ function assertPtyResult(scenario, result) {
   }
 }
 
-function renderTerminalOutput(value) {
-  const columns = 80;
-  const rows = 24;
+function renderTerminalOutput(value, columns = 80, rows = 24) {
+  return renderTerminalScreen(value, columns, rows)
+    .map((line) => line.trimEnd())
+    .join("\n");
+}
+
+function renderTerminalScreen(value, columns, rows) {
   const screen = Array.from({ length: rows }, () => Array(columns).fill(" "));
   let row = 0;
   let column = 0;
@@ -306,7 +472,7 @@ function renderTerminalOutput(value) {
       sequence += character;
     }
   }
-  return screen.map((line) => line.join("").trimEnd()).join("\n");
+  return screen.map((line) => line.join(""));
 }
 
 function applyCsi(screen, sequence, final, setCursor, row, column) {
