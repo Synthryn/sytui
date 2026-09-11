@@ -1,10 +1,19 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import test from "node:test";
+import { parseSync, Visitor } from "oxc-parser";
 import {
   assertPackageInventory,
   assertRuntimeDependencyGraph,
@@ -233,25 +242,48 @@ function sourceFiles(directory) {
   });
 }
 
+function parserLanguage(path) {
+  return path.endsWith(".tsx") ? "tsx" : path.endsWith(".ts") ? "ts" : "js";
+}
+
+function stringLiteralValue(node) {
+  if (node?.type === "Literal" && typeof node.value === "string") return node.value;
+  if (node?.type !== "TemplateLiteral" || node.expressions.length !== 0) return null;
+  const quasi = node.quasis[0];
+  return quasi?.value.cooked ?? quasi?.value.raw ?? null;
+}
+
 function sourcePackageImports(directory, packageNames, ignoredName) {
   const imports = new Set();
   const names = packageNames.toSorted((left, right) => right.length - left.length);
-  const patterns = [
-    /\bfrom\s*["']([^"']+)["']/gu,
-    /\bimport\s*["']([^"']+)["']/gu,
-    /\bimport\s*\(\s*["']([^"']+)["']/gu,
-  ];
+  const addImport = (specifier) => {
+    if (typeof specifier !== "string") return;
+    const packageName = names.find(
+      (name) => specifier === name || specifier.startsWith(`${name}/`),
+    );
+    if (packageName !== undefined && packageName !== ignoredName) imports.add(packageName);
+  };
   for (const path of sourceFiles(join(directory, "src"))) {
     const source = readFileSync(path, "utf8");
-    for (const pattern of patterns) {
-      for (const match of source.matchAll(pattern)) {
-        const specifier = match[1];
-        const packageName = names.find(
-          (name) => specifier === name || specifier.startsWith(`${name}/`),
-        );
-        if (packageName !== undefined && packageName !== ignoredName) imports.add(packageName);
+    const parsed = parseSync(path, source, {
+      lang: parserLanguage(path),
+      sourceType: "unambiguous",
+    });
+    for (const declaration of parsed.module.staticImports) {
+      addImport(declaration.moduleRequest.value);
+    }
+    for (const declaration of parsed.module.staticExports) {
+      for (const entry of declaration.entries) {
+        const specifier = entry.moduleRequest?.value;
+        if (specifier !== undefined) addImport(specifier);
       }
     }
+    const visitor = new Visitor({
+      ImportExpression(node) {
+        addImport(stringLiteralValue(node.source));
+      },
+    });
+    visitor.visit(parsed.program);
   }
   return imports;
 }
@@ -857,6 +889,47 @@ test("disables persisted checkout credentials for the aggregate release gate", (
     aggregateJob,
     /- name: Check out source\s+uses: actions\/checkout@v4\s+with:\s+persist-credentials: false/u,
   );
+});
+test("scans executable imports without matching generated source text", () => {
+  const directory = mkdtempSync(join(tmpdir(), "sytui-import-scan-"));
+  try {
+    const sourceDirectory = join(directory, "src");
+    mkdirSync(sourceDirectory);
+    writeFileSync(
+      join(sourceDirectory, "fixture.ts"),
+      [
+        'const generatedStatic = `import { ignored } from "@sytui/testing"`;',
+        'const generatedDynamic = "import(\\"@sytui/testing\\")";',
+        'import { runtime } from "@sytui/core";',
+        'const lazy = import("@sytui/controllers");',
+        "void generatedStatic; void generatedDynamic; void runtime; void lazy;",
+      ].join("\n"),
+    );
+
+    assert.deepEqual(
+      sourcePackageImports(
+        directory,
+        ["@sytui/testing", "@sytui/core", "@sytui/controllers"],
+        "fixture",
+      ),
+      new Set(["@sytui/core", "@sytui/controllers"]),
+    );
+    assert.throws(
+      () =>
+        assertRuntimeDependencyDeclarations(
+          new Map([
+            ["fixture", { directory, manifest: { name: "fixture", dependencies: {} } }],
+            [
+              "@sytui/controllers",
+              { directory, manifest: { name: "@sytui/controllers", dependencies: {} } },
+            ],
+          ]),
+        ),
+      /fixture imports @sytui\/controllers without a runtime dependency/u,
+    );
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
 });
 test("keeps runtime dependency declarations aligned with package source", () =>
   assertRuntimeDependencyDeclarations(packageEntries()));
