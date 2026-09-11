@@ -298,6 +298,8 @@ test("keeps public documentation aligned with the facade contracts", () => {
     assert.equal(productGuide.includes(`\x60${name}\x60`), true, `missing UI surface: ${name}`);
   }
   assert.match(api, /className=\{cx\("card"\)\}/u);
+  assert.match(api, /`N` is a non-negative terminal-cell count for layout and radius utilities\./u);
+  assert.match(api, /`opacity-N` uses an integer percentage from 0 through 100\./u);
   for (const name of ["defineTheme", "createThemeProvider", "token", "glyph"]) {
     assert.equal(readme.includes(`\x60${name}\x60`), true, `missing theme helper: ${name}`);
   }

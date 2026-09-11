@@ -297,6 +297,7 @@ remain together at 20, 40, and 80 columns. Use `attachments` for a bounded
 caller-owned attachment/tool-adjacent slot; loading disables submit while
 keeping the editor and stop action enabled, and pointer actions return focus to
 the editor.
+
 - Navigation and commands: `Breadcrumb`, `List`, `Table`, `Tabs`, `Tree`, `Menu`,
   `ContextMenu`, and `CommandPalette`.
 - Overlays and feedback: `Dialog`, `Drawer`, `Popover`, `Alert`, `ConfirmDialog`,
@@ -467,16 +468,17 @@ export function Card() {
 
 The built-in vocabulary is:
 
-| Group    | Utilities                                                                                                                        |
-| -------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| Group    | Utilities                                                                                                                                                                                                                                                       |
+| -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Layout   | `row`, `col`, `grow`, `gap-N`, directional padding (`p-N`, `px-N`, `py-N`, `pt-N`, `pr-N`, `pb-N`, `pl-N`, `pbs-N`, `pbe-N`), `w-N`, `h-N`, `w-full`, `h-full`, `min-w-N`, `min-h-N`, `overflow-clip`, `overflow-hidden`, `overflow-scroll`, `overflow-visible` |
-| Align    | `justify-start`, `justify-center`, `justify-end`, `justify-between`, `justify-around`, `justify-evenly`, `items-start`, `items-center`, `items-end`, `items-stretch` |
-| Paint    | `opacity-N`, `rounded`, `rounded-N`, named `rounded-sm` through `rounded-full`, `fg-TOKEN`, `bg-TOKEN`, `border-TOKEN`         |
-| Text     | `bold`, `font-bold`, `dim`, `inverse`, `italic`, `underline`, `text-left`, `text-center`, `text-right`, `text-start`, `text-end` |
-| Behavior | `truncate`, `disabled`                                                                                                           |
+| Align    | `justify-start`, `justify-center`, `justify-end`, `justify-between`, `justify-around`, `justify-evenly`, `items-start`, `items-center`, `items-end`, `items-stretch`                                                                                            |
+| Paint    | `opacity-N`, `rounded`, `rounded-N`, named `rounded-sm` through `rounded-full`, `fg-TOKEN`, `bg-TOKEN`, `border-TOKEN`                                                                                                                                          |
+| Text     | `bold`, `font-bold`, `dim`, `inverse`, `italic`, `underline`, `text-left`, `text-center`, `text-right`, `text-start`, `text-end`                                                                                                                                |
+| Behavior | `truncate`, `disabled`                                                                                                                                                                                                                                          |
 
-`N` is a non-negative terminal-cell count. `TOKEN` must be a declared theme
-token or token alias. Supported variant prefixes are `focus:`,
+`N` is a non-negative terminal-cell count for layout and radius utilities.
+`opacity-N` uses an integer percentage from 0 through 100. `TOKEN` must be a
+declared theme token or token alias. Supported variant prefixes are `focus:`,
 `focus-within:`, `selected:`, `active:`, and `disabled:` for component state;
 `mono:`, `ansi16:`, `ansi256:`, and `truecolor:` for color capability;
 `mouse:` and `reduced-motion:` for host capability; and `@name:` for a named
