@@ -242,4 +242,161 @@ describe("native PTY input deadline", () => {
     });
     expect(actions).toEqual(["feed:27", "advance:1", "feed:14"]);
   });
+
+  it("does not continue a deferred native advance after ingress close", async () => {
+    const deadline = deferred<void>();
+    const continuation = deferred<NodeTerminalHandleReadResult>();
+    const advanceStarted = deferred<void>();
+    const advanceRelease = deferred<NodeTerminalNativeInputResult>();
+    let now = 1;
+    let deadlineState = { pending: false, generation: "0" };
+    let feedCalls = 0;
+    const reads: Array<NodeTerminalHandleReadResult | Promise<NodeTerminalHandleReadResult>> = [
+      { outcome: "input", input: Uint8Array.of(0x1b) },
+      continuation.promise,
+    ];
+    const session = new TerminalSession({
+      parser: new InputParser({ limits: { sequenceTimeoutMs: 10 }, routeGeneration: "1" }),
+      routeGeneration: "1",
+      writer: new SerializedWriter(sink()),
+    });
+    const host = new NodeHostReader({
+      handle: {
+        open: () => ({ outcome: "opened" }),
+        read: () => required(reads.shift()),
+        close: () => ({ outcome: "closed" }),
+      },
+      onLateIssue: () => undefined,
+      readCancellation: NEVER,
+      readClock: () => now,
+      scheduler: { schedule: () => ({ expired: deadline.promise, cancel: () => undefined }) },
+      session,
+      state: () => "active",
+      teardownTimeoutMs: 100,
+    });
+    host.attachNativeInputIngress({
+      feedInput: () => {
+        feedCalls += 1;
+        deadlineState = { pending: true, generation: "old" };
+      },
+      pendingDeadline: () => deadlineState,
+      advanceInput: () => {
+        advanceStarted.resolve(undefined);
+        return advanceRelease.promise;
+      },
+      resize: () => undefined,
+    });
+    await session.open();
+
+    await expect(host.read()).resolves.toMatchObject({ outcome: "events", events: [] });
+    const read = host.read();
+    for (let index = 0; index < 8; index += 1) await Promise.resolve();
+    now = 12;
+    continuation.resolve({ outcome: "input", input: Uint8Array.of(0x0e) });
+    deadline.resolve(undefined);
+    await advanceStarted.promise;
+
+    host.beginClose();
+    advanceRelease.resolve({ events: [], receipts: [] });
+
+    await expect(read).resolves.toMatchObject({
+      outcome: "unavailable",
+      error: { code: "SYTUI_HOST_INVALID_STATE" },
+    });
+    expect(feedCalls).toBe(1);
+    await session.close();
+  });
+
+  it("does not let a stale native advance replace a new ingress deadline", async () => {
+    const deadline = deferred<void>();
+    const continuation = deferred<NodeTerminalHandleReadResult>();
+    const advanceStarted = deferred<void>();
+    const advanceRelease = deferred<NodeTerminalNativeInputResult>();
+    const scheduled: number[] = [];
+    let now = 1;
+    let oldDeadlineState = { pending: false, generation: "old-0" };
+    let newDeadlineState = { pending: false, generation: "new-0" };
+    let oldFeedCalls = 0;
+    let newFeedCalls = 0;
+    const reads: Array<NodeTerminalHandleReadResult | Promise<NodeTerminalHandleReadResult>> = [
+      { outcome: "input", input: Uint8Array.of(0x1b) },
+      continuation.promise,
+      { outcome: "input", input: Uint8Array.of(0x0e) },
+      { outcome: "input", input: Uint8Array.of(0x0f) },
+    ];
+    const expirations = [deadline.promise, NEVER];
+    const session = new TerminalSession({
+      parser: new InputParser({ limits: { sequenceTimeoutMs: 10 }, routeGeneration: "1" }),
+      routeGeneration: "1",
+      writer: new SerializedWriter(sink()),
+    });
+    const host = new NodeHostReader({
+      handle: {
+        open: () => ({ outcome: "opened" }),
+        read: () => required(reads.shift()),
+        close: () => ({ outcome: "closed" }),
+      },
+      onLateIssue: () => undefined,
+      readCancellation: NEVER,
+      readClock: () => now,
+      scheduler: {
+        schedule(timeoutMs) {
+          scheduled.push(timeoutMs);
+          const expired = required(expirations.shift());
+          return { expired, cancel: () => undefined };
+        },
+      },
+      session,
+      state: () => "active",
+      teardownTimeoutMs: 100,
+    });
+    const oldIngress = {
+      feedInput: () => {
+        oldFeedCalls += 1;
+        oldDeadlineState = { pending: true, generation: "old-1" };
+      },
+      pendingDeadline: () => oldDeadlineState,
+      advanceInput: () => {
+        oldDeadlineState = { pending: false, generation: "old-2" };
+        advanceStarted.resolve(undefined);
+        return advanceRelease.promise;
+      },
+      resize: () => undefined,
+    };
+    const newIngress = {
+      feedInput: () => {
+        newFeedCalls += 1;
+        newDeadlineState = { pending: true, generation: "new-1" };
+      },
+      pendingDeadline: () => newDeadlineState,
+      advanceInput: () => undefined,
+      resize: () => undefined,
+    };
+    host.attachNativeInputIngress(oldIngress);
+    await session.open();
+
+    await expect(host.read()).resolves.toMatchObject({ outcome: "events", events: [] });
+    const staleRead = host.read();
+    for (let index = 0; index < 8; index += 1) await Promise.resolve();
+    now = 12;
+    continuation.resolve({ outcome: "input", input: Uint8Array.of(0x0e) });
+    deadline.resolve(undefined);
+    await advanceStarted.promise;
+
+    host.attachNativeInputIngress(newIngress);
+    await expect(host.read()).resolves.toMatchObject({ outcome: "events", events: [] });
+    expect(newFeedCalls).toBe(1);
+
+    advanceRelease.resolve({ events: [], receipts: [] });
+    await expect(staleRead).resolves.toMatchObject({
+      outcome: "unavailable",
+      error: { code: "SYTUI_HOST_INVALID_STATE" },
+    });
+    expect(oldFeedCalls).toBe(1);
+
+    await expect(host.read()).resolves.toMatchObject({ outcome: "events", events: [] });
+    expect(scheduled).toEqual([10, 10]);
+    host.beginClose();
+    await session.close();
+  });
 });
