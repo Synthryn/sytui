@@ -4,7 +4,15 @@ import { invalid } from "./style-validation.ts";
 import { boundedUtilityNumber, utilityValue } from "./style-utility-values.ts";
 
 export function validateLayoutUtility(utility: string, _theme: ResolvedTheme): boolean {
-  if (utility === "row" || utility === "col" || utility === "grow") return true;
+  if (
+    utility === "row" ||
+    utility === "col" ||
+    utility === "flex-row" ||
+    utility === "flex-col" ||
+    utility === "grow"
+  ) {
+    return true;
+  }
   if (parseAlignmentUtility(utility) !== undefined) return true;
   const gap = utilityValue(utility, "gap");
   if (gap !== undefined) {
@@ -52,8 +60,8 @@ export function validateLayoutUtility(utility: string, _theme: ResolvedTheme): b
 }
 
 export function applyLayoutUtility(target: MutableStyle, utility: string): boolean {
-  if (utility === "row" || utility === "col") {
-    target.layout.direction = utility === "row" ? "row" : "column";
+  if (utility === "row" || utility === "col" || utility === "flex-row" || utility === "flex-col") {
+    target.layout.direction = utility === "row" || utility === "flex-row" ? "row" : "column";
     return true;
   }
   if (utility === "grow") {

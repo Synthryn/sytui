@@ -44,6 +44,8 @@ describe("JSX style authoring types", () => {
   it("accepts bounded utility lists used by the starter", () => {
     const className: StyleClassName = "row gap-1";
     const longerClassName: StyleClassName = "col gap-1 bg-canvas";
+    const flexRowClassName: StyleClassName = "flex-row gap-1";
+    const flexColClassName: StyleClassName = "flex-col gap-1 p-1";
     const longClassName = cx("row gap-1", "p-1", "bg-surface", "fg-text", "border-border");
     const compoundClassName: StyleClassName = "focus:selected:bg-accent";
     const hoverClassName: StyleClassName = "hover:bg-accent";
@@ -54,6 +56,8 @@ describe("JSX style authoring types", () => {
     expect(element.props.text).toBe("ready");
     expect(className).toBe("row gap-1");
     expect(longerClassName).toBe("col gap-1 bg-canvas");
+    expect(flexRowClassName).toBe("flex-row gap-1");
+    expect(flexColClassName).toBe("flex-col gap-1 p-1");
     expect(longClassName).toBe("row gap-1 p-1 bg-surface fg-text border-border");
     expect(compoundClassName).toBe("focus:selected:bg-accent");
     expect(hoverClassName).toBe("hover:bg-accent");
@@ -64,6 +68,8 @@ describe("JSX style authoring types", () => {
   it("accepts runtime-supported layout and paint utility compositions", () => {
     const utilityClassNames: readonly StyleClassName[] = [
       "col gap-1 px-1",
+      "flex-row gap-1",
+      "flex-col gap-1 p-1",
       "col gap-1 py-1",
       "col gap-1 pt-1",
       "col gap-1 pr-1",
@@ -94,7 +100,7 @@ describe("JSX style authoring types", () => {
     // @ts-expect-error Corner-specific radius has no retained terminal route.
     const unsupportedCornerRadius: StyleClassName = "rounded-t-xl";
 
-    expect(utilityClassNames).toHaveLength(21);
+    expect(utilityClassNames).toHaveLength(23);
     expect(unsupportedLogicalPadding).toBe("ps-1");
     expect(unsupportedLogicalPaddingEnd).toBe("pe-1");
     expect(unsupportedCornerRadius).toBe("rounded-t-xl");

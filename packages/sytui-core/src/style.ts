@@ -109,6 +109,8 @@ export interface StyleVariantRelationship {
 export type StyleUtilityLeaf<TokenName extends string = string> =
   | "row"
   | "col"
+  | "flex-row"
+  | "flex-col"
   | "grow"
   | `gap-${number}`
   | `p-${number}`

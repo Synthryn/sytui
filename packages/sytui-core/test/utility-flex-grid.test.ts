@@ -19,6 +19,8 @@ describe("flex/grid utility family", () => {
     for (const utility of [
       "row",
       "col",
+      "flex-row",
+      "flex-col",
       "grow",
       "gap-2",
       "justify-start",
@@ -44,7 +46,6 @@ describe("flex/grid utility family", () => {
       "flex",
       "inline-flex",
       "grid",
-      "flex-row",
       "flex-wrap",
       "flex-1",
       "basis-4",

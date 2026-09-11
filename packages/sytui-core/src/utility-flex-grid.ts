@@ -6,6 +6,8 @@ import { validateUtilityToken } from "./style-validation.ts";
 const LAYOUT_OWNED = new Set([
   "row",
   "col",
+  "flex-row",
+  "flex-col",
   "grow",
   "justify-start",
   "justify-center",
@@ -52,9 +54,7 @@ function isFlexGridUtility(utility: string): boolean {
     utility === "inline-flex" ||
     utility === "grid" ||
     utility === "inline-grid" ||
-    utility === "flex-row" ||
     utility === "flex-row-reverse" ||
-    utility === "flex-col" ||
     utility === "flex-col-reverse" ||
     utility === "flex-wrap" ||
     utility === "flex-nowrap" ||

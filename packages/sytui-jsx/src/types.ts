@@ -93,7 +93,7 @@ type StyleClassBody<TokenName extends string, AliasName extends string> =
   | StyleUtilityLeaf<TokenName>
   | StyleUtilityAliasName<AliasName>;
 
-type StyleClassLayout = "row" | "col" | "grow";
+type StyleClassLayout = "row" | "col" | "flex-row" | "flex-col" | "grow";
 type StyleClassSpacing =
   | `gap-${number}`
   | `p-${number}`

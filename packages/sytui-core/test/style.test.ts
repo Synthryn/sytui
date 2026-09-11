@@ -97,6 +97,48 @@ describe("SyTUI StyleIR and utility compiler", () => {
     expect(compilation.ir.layout).toMatchObject(expected);
   });
 
+  it.each([
+    ["flex-row", "row"],
+    ["flex-col", "column"],
+  ] as const)("lowers %s to the existing terminal direction", (utility, direction) => {
+    const compilation = requireCompilation(compileStyle({ className: utility }));
+    expect(compilation.ir.layout.direction).toBe(direction);
+  });
+
+  it("keeps direction aliases in authored source precedence", () => {
+    const compilation = requireCompilation(
+      compileStyle({ utilityGroups: ["flex-row", "flex-col"] }),
+    );
+
+    expect(compilation.ir.layout.direction).toBe("column");
+  });
+
+  it("keeps typed direction overrides above class aliases", () => {
+    const compilation = requireCompilation(
+      compileStyle({ className: "flex-row", style: { layout: { direction: "column" } } }),
+    );
+
+    expect(compilation.ir.layout.direction).toBe("column");
+  });
+
+  it("applies direction aliases through active variants without admitting nearby flex utilities", () => {
+    const inactive = compileStyle({
+      className: "flex-row hover:flex-col",
+      state: { hover: false },
+    });
+    const active = compileStyle({
+      className: "flex-row hover:flex-col",
+      state: { hover: true },
+    });
+
+    expect(inactive).toMatchObject({ ok: true, value: { ir: { layout: { direction: "row" } } } });
+    expect(active).toMatchObject({ ok: true, value: { ir: { layout: { direction: "column" } } } });
+    expect(compileStyle({ className: "flex-row-reverse" })).toMatchObject({
+      ok: false,
+      error: { code: "SYTUI_STYLE_UNSUPPORTED_PROPERTY" },
+    });
+  });
+
   it("keeps typed alignment overrides above class utilities", () => {
     const compilation = requireCompilation(
       compileStyle({
