@@ -10,6 +10,7 @@ import {
 } from "./native-artifact-identity.ts";
 import {
   loadedNativeCustomPaintRegistry,
+  loadedNativeMotionAuthoring,
   loadedNativeSession,
   loadedNativeStyleRegistryBinding,
 } from "./native-binding.ts";
@@ -227,6 +228,8 @@ export function asNativeBinding(
   const nativeSessionConstructor = candidate.NativeSession;
   const nativeCustomPaintRegistryConstructor =
     candidate.NativeCustomPaintRegistry ?? candidate.CustomPaintRegistry;
+  const nativeMotionAuthoringConstructor =
+    candidate.NativeMotionAuthoring ?? candidate.MotionAuthoring;
   let binding: NativeBinding | undefined;
   const receiverGuard: NativeSessionReceiverGuard = (receiver: unknown): void => {
     if (receiver !== binding) {
@@ -247,6 +250,14 @@ export function asNativeBinding(
       candidate.NativeStyleRegistry ?? candidate.StyleRegistry,
       artifactPath,
     ),
+    ...(typeof nativeMotionAuthoringConstructor === "function"
+      ? {
+          NativeMotionAuthoring: loadedNativeMotionAuthoring(
+            nativeMotionAuthoringConstructor,
+            artifactPath,
+          ),
+        }
+      : {}),
     create(this: unknown, options?: NativeSessionOptions): NativeSessionHandle {
       receiverGuard(this);
       return nativeSessionHandle(

@@ -307,6 +307,8 @@ export type {
 } from "./native-custom-paint-private.ts";
 export { createNativeStyleRegistry, nativeStyleRegistry } from "./style-registry.ts";
 export type { NativeStyleRegistryOptions } from "./style-registry.ts";
+export { createNativeMotionAuthoring, nativeMotionAuthoring } from "./motion.ts";
+export type { NativeMotionAuthoringOptions } from "./motion.ts";
 export type {
   NativeStyleRegistryConstructor,
   NativeStyleRegistryHandle,

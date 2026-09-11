@@ -7,6 +7,7 @@
 mod custom_paint;
 mod custom_surface;
 mod error;
+mod motion;
 mod pixel_surface;
 mod session;
 mod style_registry;
@@ -37,6 +38,12 @@ pub use custom_surface::{
     NativeCustomSurfaceSpan, NativeCustomSurfaceStyle,
 };
 pub use error::{BindingError, BindingErrorKind, BindingResult};
+pub use motion::{
+    NativeMotionAnimation, NativeMotionAuthoring, NativeMotionColor, NativeMotionCubicBezier,
+    NativeMotionDiagnostic, NativeMotionKeyframe, NativeMotionKeyframes, NativeMotionLength,
+    NativeMotionProperty, NativeMotionSemanticColor, NativeMotionSteps, NativeMotionTimeline,
+    NativeMotionTiming, NativeMotionTransition, NativeMotionValue,
+};
 use pixel_surface::{
     NativePixelSurfaceAdmission, NativePixelSurfaceAdmissionOutput, NativePixelSurfaceCapability,
     NativePixelSurfaceReceipt, NativePixelSurfaceRequest, NativePixelSurfaceSwapAcknowledgement,

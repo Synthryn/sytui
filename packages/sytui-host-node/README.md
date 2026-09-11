@@ -109,3 +109,16 @@ and smoke result. A missing or unloadable artifact fails closed with
 `SYTUI_NATIVE_ARTIFACT_MISSING` or `SYTUI_NATIVE_LOAD_FAILED`; use Node
 `22.x` or Bun `1.3.x`, rebuild the package, and rerun the smoke command rather
 than selecting a TypeScript rendering fallback.
+
+`createNativeMotionAuthoring()` exposes the bounded Rust motion compiler. Its
+typed input admits transition, keyframe, and animation records plus `full`,
+`reduced`, or `disabled` policy; the host forwards the result and owns no
+motion parsing, clock, scheduling, or interpolation.
+
+```ts
+const motion = createNativeMotionAuthoring();
+const compiled = motion.compile({
+  policy: "reduced",
+  transitions: [{ properties: ["opacity"], timing: { durationMs: 300 } }],
+});
+```

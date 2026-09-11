@@ -29,6 +29,10 @@ import type {
   NativeStyleRegistryHandle,
   NativeStyleRegistryRegistrationInput,
 } from "./native-style-registry-private.ts";
+import {
+  isNativeMotionAuthoring,
+  type NativeMotionAuthoringHandle,
+} from "./native-motion-private.ts";
 type NativeSessionConstructor = new () => unknown;
 
 const defineProperty = Object.defineProperty;
@@ -352,6 +356,48 @@ export function loadedNativeStyleRegistryBinding(
   return typeof nativeRegistryConstructor === "function"
     ? { NativeStyleRegistry: loadedNativeStyleRegistry(nativeRegistryConstructor, artifactPath) }
     : {};
+}
+
+/** Guard and isolate the stateless native motion authoring handle. */
+export function loadedNativeMotionAuthoring(
+  nativeConstructor: new () => unknown,
+  artifactPath: string,
+): new () => NativeMotionAuthoringHandle {
+  const LoadedNativeMotionAuthoring = class LoadedNativeMotionAuthoring implements NativeMotionAuthoringHandle {
+    readonly #handle: NativeMotionAuthoringHandle;
+    readonly compile: NativeMotionAuthoringHandle["compile"];
+
+    constructor() {
+      const value: unknown = new nativeConstructor();
+      if (!isNativeMotionAuthoring(value)) {
+        throw new NativeLoaderError(
+          "SYTUI_NATIVE_ARTIFACT_INVALID",
+          "the native motion authoring handle has an invalid shape",
+          artifactPath,
+        );
+      }
+      const receiverGuard = (receiver: unknown): void => {
+        if (receiver !== this) {
+          throw new TypeError("native motion authoring method called with an invalid receiver");
+        }
+      };
+      const compile = value.compile;
+      this.#handle = Object.freeze({
+        compile: (...args: readonly unknown[]): unknown => {
+          receiverGuard(this);
+          return Reflect.apply(compile, value, args);
+        },
+      });
+      this.compile = (...args: readonly unknown[]): unknown => {
+        receiverGuard(this);
+        return this.#handle.compile(...args);
+      };
+      Object.freeze(this);
+    }
+  };
+  Object.freeze(LoadedNativeMotionAuthoring.prototype);
+  Object.freeze(LoadedNativeMotionAuthoring);
+  return LoadedNativeMotionAuthoring;
 }
 
 function isNativeCustomPaintRegistry(value: unknown): value is NativeCustomPaintRegistryHandle {

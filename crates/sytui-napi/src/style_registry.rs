@@ -1515,7 +1515,7 @@ fn parse_value_type(object: &Object<'_>) -> BindingResult<StyleValueType> {
     }
 }
 
-fn parse_style_value(object: &Object<'_>) -> BindingResult<StyleValue> {
+pub(crate) fn parse_style_value(object: &Object<'_>) -> BindingResult<StyleValue> {
     ensure_record(object, "style initial value")?;
     let kind =
         string_value(object, &["kind"], MAX_STYLE_PROPERTY_NAME_BYTES, "style initial value kind")?;

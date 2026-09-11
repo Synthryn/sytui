@@ -134,3 +134,11 @@ text without exposing the internal wire spelling.
 The compiler is deliberately not a programmable parser plug-in surface: route
 syntax, precedence, conflict diagnostics, and resource limits remain owned by
 the interaction kernel so keyboard, pointer, and adapter behavior cannot drift.
+
+## Bounded motion authoring
+
+`createMotionAuthoring` is a typed forwarder for the native Rust motion
+compiler. Pass bounded `transitions`, `keyframes`, `animations`, and an
+optional `policy` record; it does not parse utilities, read a clock, schedule
+frames, or interpolate values. Node hosts provide the adapter through
+`createNativeMotionAuthoring`.

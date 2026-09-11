@@ -3,6 +3,7 @@ import type { NativeArtifactIdentity } from "./native-artifact-identity.ts";
 import type { NativeStyleBundleMetadata } from "./native-style-bundle.ts";
 import type { NativeCustomPaintRegistryHandle } from "./native-custom-paint-private.ts";
 import type { NativeStyleRegistryHandle } from "./native-style-registry-private.ts";
+import type { NativeMotionAuthoringHandle } from "./native-motion-private.ts";
 
 export type NativeSessionOwnership = "app" | "caller";
 
@@ -23,6 +24,8 @@ export interface NativeBindingCandidate extends Readonly<Record<string, unknown>
   readonly CustomPaintRegistry?: new () => unknown;
   readonly NativeStyleRegistry?: new () => unknown;
   readonly StyleRegistry?: new () => unknown;
+  readonly NativeMotionAuthoring?: new () => unknown;
+  readonly MotionAuthoring?: new () => unknown;
 }
 
 export interface NativeSessionValue extends Readonly<Record<string, unknown>> {
@@ -100,6 +103,7 @@ export interface NativeBinding {
   readonly validateStyleBundle?: (bytes: Uint8Array) => NativeStyleBundleMetadata;
   readonly NativeCustomPaintRegistry?: new () => NativeCustomPaintRegistryHandle;
   readonly NativeStyleRegistry?: new () => NativeStyleRegistryHandle;
+  readonly NativeMotionAuthoring?: new () => NativeMotionAuthoringHandle;
 }
 
 export type NativeOptionalSessionMethods = Pick<
