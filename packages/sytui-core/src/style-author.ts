@@ -68,6 +68,30 @@ function applyPaintPatch(target: MutableStyle, paint: AuthorStyle["paint"] | und
   if (paint.background !== undefined) target.paint.background = paint.background;
   if (paint.emphasis !== undefined) target.paint.emphasis = [...paint.emphasis];
   if (paint.border !== undefined) target.paint.border = paint.border;
+  if (paint.borderWidth !== undefined) {
+    target.paint.borderWidthsExplicit = true;
+    target.paint.borderWidth = paint.borderWidth;
+    target.paint.borderTopWidth = paint.borderWidth;
+    target.paint.borderRightWidth = paint.borderWidth;
+    target.paint.borderBottomWidth = paint.borderWidth;
+    target.paint.borderLeftWidth = paint.borderWidth;
+  }
+  if (paint.borderTopWidth !== undefined) {
+    target.paint.borderWidthsExplicit = true;
+    target.paint.borderTopWidth = paint.borderTopWidth;
+  }
+  if (paint.borderRightWidth !== undefined) {
+    target.paint.borderWidthsExplicit = true;
+    target.paint.borderRightWidth = paint.borderRightWidth;
+  }
+  if (paint.borderBottomWidth !== undefined) {
+    target.paint.borderWidthsExplicit = true;
+    target.paint.borderBottomWidth = paint.borderBottomWidth;
+  }
+  if (paint.borderLeftWidth !== undefined) {
+    target.paint.borderWidthsExplicit = true;
+    target.paint.borderLeftWidth = paint.borderLeftWidth;
+  }
   if (paint.truncate !== undefined) {
     target.paint.truncate = paint.truncate;
     if (paint.truncate) {

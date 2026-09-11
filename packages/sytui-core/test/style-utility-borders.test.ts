@@ -10,7 +10,7 @@ import {
 import { canonicalStyleFailureCode, StyleInputError } from "../src/style-validation.ts";
 
 describe("border utility family", () => {
-  it("mutates only border color and the retained rich uniform radius", () => {
+  it("retains canonical per-edge widths alongside border color and radius", () => {
     const state = createBorderUtilityState();
 
     expect(validateBorderUtility("border-accent", DEFAULT_THEME)).toBe(true);
@@ -18,7 +18,61 @@ describe("border utility family", () => {
     expect(applyBorderUtility(state, "border-accent")).toBe(true);
     expect(applyBorderUtility(state, "rounded-lg")).toBe(true);
 
-    expect(state.paint).toEqual({ border: "accent", radius: 3 });
+    expect(state.paint).toMatchObject({
+      border: "accent",
+      radius: 3,
+      borderWidth: 0,
+      borderTopWidth: 0,
+      borderRightWidth: 0,
+      borderBottomWidth: 0,
+      borderLeftWidth: 0,
+    });
+  });
+
+  it("maps canonical widths to physical edges with authored precedence", () => {
+    const state = createBorderUtilityState();
+    for (const utility of ["border", "border-x-4", "border-t-8", "border-0"]) {
+      expect(validateBorderUtility(utility, DEFAULT_THEME)).toBe(true);
+      expect(applyBorderUtility(state, utility)).toBe(true);
+    }
+    expect(state.paint).toMatchObject({
+      borderWidth: 0,
+      borderTopWidth: 0,
+      borderRightWidth: 0,
+      borderBottomWidth: 0,
+      borderLeftWidth: 0,
+    });
+
+    const overridden = createBorderUtilityState();
+    applyBorderUtility(overridden, "border-2");
+    applyBorderUtility(overridden, "border-x-4");
+    applyBorderUtility(overridden, "border-t-8");
+    expect(overridden.paint).toMatchObject({
+      borderWidth: 2,
+      borderTopWidth: 8,
+      borderRightWidth: 4,
+      borderBottomWidth: 2,
+      borderLeftWidth: 4,
+    });
+
+    expect(compileStyle({ utilities: "border-2 border-x-4 border-t-8" })).toMatchObject({
+      ok: true,
+      value: {
+        richPaint: {
+          borderWidth: 2,
+          borderTopWidth: 8,
+          borderRightWidth: 4,
+          borderBottomWidth: 2,
+          borderLeftWidth: 4,
+        },
+      },
+    });
+    expect(compileStyle({ style: { paint: { borderWidth: 2, borderTopWidth: 4 } } })).toMatchObject(
+      {
+        ok: true,
+        value: { richPaint: { borderWidth: 2, borderTopWidth: 4, borderRightWidth: 2 } },
+      },
+    );
   });
 
   it("lowers Tailwind border palette colors while preserving semantic collisions", () => {
@@ -106,10 +160,9 @@ describe("border utility family", () => {
 
   it("routes mapped unsupported tokens to the compiler unsupported-property code", () => {
     for (const utility of [
-      "border",
-      "border-2",
-      "border-x-2",
       "border-solid",
+      "border-3",
+      "border-x-3",
       "divide-x",
       "divide-y-2",
       "outline-2",
@@ -127,7 +180,7 @@ describe("border utility family", () => {
 
   it("fails closed for geometry that has no retained paint fields", () => {
     for (const utility of [
-      "border-2",
+      "border-3",
       "border-1-1",
       "border-opacity-25",
       "divide-x-2",
@@ -145,7 +198,7 @@ describe("border utility family", () => {
     applyBorderUtility(state, "rounded-lg");
     const before = { ...state.paint };
 
-    for (const utility of ["border-2", "rounded-t-xl", "divide-x", "outline-2", "ring-1"]) {
+    for (const utility of ["border-3", "rounded-t-xl", "divide-x", "outline-2", "ring-1"]) {
       expect(() => applyBorderUtility(state, utility)).toThrow("SYTUI_STYLE_UNSUPPORTED_PROPERTY");
       expect(state.paint).toEqual(before);
     }
@@ -169,6 +222,19 @@ describe("border utility family", () => {
     expect(() => validateBorderUtility("border-x-[3px]", DEFAULT_THEME)).toThrow(
       "SYTUI_BOUNDARY_MALFORMED_VALUE",
     );
+  });
+
+  it("rejects logical sides and arbitrary border lengths without mutation", () => {
+    const state = createBorderUtilityState();
+    for (const [utility, code] of [
+      ["border-s-2", "SYTUI_STYLE_UNSUPPORTED_PROPERTY"],
+      ["border-e-2", "SYTUI_STYLE_UNSUPPORTED_PROPERTY"],
+      ["border-[3px]", "SYTUI_BOUNDARY_MALFORMED_VALUE"],
+    ] as const) {
+      expect(() => validateBorderUtility(utility, DEFAULT_THEME)).toThrow(code);
+      expect(() => applyBorderUtility(state, utility)).toThrow(/SYTUI_/u);
+    }
+    expect(state.paint.borderWidth).toBe(0);
   });
 });
 

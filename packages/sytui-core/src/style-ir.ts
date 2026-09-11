@@ -44,6 +44,14 @@ export interface StylePaintIR extends PaintStyle {
 
 /** Rich paint extension kept beside, not inside, the versioned scalar IR. */
 export interface StyleRichPaintIR extends StylePaintIR {
+  /** Uniform terminal-cell border width. */
+  readonly borderWidth: number;
+  /** Physical terminal-cell border widths after utility cascade. */
+  readonly borderTopWidth: number;
+  readonly borderRightWidth: number;
+  readonly borderBottomWidth: number;
+  readonly borderLeftWidth: number;
+  readonly borderWidthsExplicit: boolean;
   readonly radius: number;
   readonly gradient: StyleGradient | null;
   readonly shadow: StyleShadow | null;

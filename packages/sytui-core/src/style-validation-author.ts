@@ -242,6 +242,15 @@ function validatePaint(paint: NonNullable<AuthorStyle["paint"]>, label: string):
   if (paint.background !== undefined)
     validateColorReference(paint.background, `${label} background`);
   if (paint.border !== undefined) validateColorReference(paint.border, `${label} border`);
+  if (paint.borderWidth !== undefined) validateBound(paint.borderWidth, `${label} borderWidth`);
+  if (paint.borderTopWidth !== undefined)
+    validateBound(paint.borderTopWidth, `${label} borderTopWidth`);
+  if (paint.borderRightWidth !== undefined)
+    validateBound(paint.borderRightWidth, `${label} borderRightWidth`);
+  if (paint.borderBottomWidth !== undefined)
+    validateBound(paint.borderBottomWidth, `${label} borderBottomWidth`);
+  if (paint.borderLeftWidth !== undefined)
+    validateBound(paint.borderLeftWidth, `${label} borderLeftWidth`);
   if (paint.emphasis !== undefined) validateAttributes(paint.emphasis, label);
   if (paint.radius !== undefined) validateBound(paint.radius, `${label} radius`);
   if (paint.gradient !== undefined) validateGradient(paint.gradient, `${label} gradient`);

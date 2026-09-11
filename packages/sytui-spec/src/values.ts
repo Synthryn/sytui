@@ -95,6 +95,13 @@ export interface StylePaintCellFallback {
   readonly foreground: string;
   readonly background: string;
   readonly border: string | null;
+  /** Uniform terminal-cell border width, when retained by the rich paint bridge. */
+  readonly borderWidth?: number;
+  /** Physical terminal-cell border widths, when retained by the rich paint bridge. */
+  readonly borderTopWidth?: number;
+  readonly borderRightWidth?: number;
+  readonly borderBottomWidth?: number;
+  readonly borderLeftWidth?: number;
   readonly radius: number;
   readonly gradient: StyleGradientCellFallback;
   readonly shadow: StyleShadowCellFallback;

@@ -64,6 +64,11 @@ const nativeDefaultStyles: ReadonlyMap<string, SlicePropertyValue> = new Map([
   ["foreground", { kind: "text", value: "default" }],
   ["background", { kind: "text", value: "default" }],
   ["emphasis", { kind: "text", value: "" }],
+  ["borderWidth", { kind: "integer", value: 0n }],
+  ["borderTopWidth", { kind: "integer", value: 0n }],
+  ["borderRightWidth", { kind: "integer", value: 0n }],
+  ["borderBottomWidth", { kind: "integer", value: 0n }],
+  ["borderLeftWidth", { kind: "integer", value: 0n }],
 ]);
 
 export function appendStyleClassMutation(

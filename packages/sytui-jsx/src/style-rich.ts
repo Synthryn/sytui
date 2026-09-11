@@ -1,6 +1,23 @@
-import type { AuthorStyle, StyleAttribute, StyleGradient, StyleShadow } from "@sytui/core";
+import type {
+  AuthorStyle,
+  StyleAttribute,
+  StyleGradient,
+  StyleRichPaintIR,
+  StyleShadow,
+} from "@sytui/core";
 
 import { UIStyleInputError, type UIPropValue } from "./types.ts";
+
+export function borderWidthsForNative(paint: StyleRichPaintIR): Readonly<Record<string, number>> {
+  if (!paint.borderWidthsExplicit) return {};
+  return {
+    borderWidth: paint.borderWidth,
+    borderTopWidth: paint.borderTopWidth,
+    borderRightWidth: paint.borderRightWidth,
+    borderBottomWidth: paint.borderBottomWidth,
+    borderLeftWidth: paint.borderLeftWidth,
+  };
+}
 
 export function authorPaint(
   source: Readonly<Record<string, UIPropValue>>,
@@ -11,6 +28,11 @@ export function authorPaint(
     [
       "background",
       "border",
+      "borderBottomWidth",
+      "borderLeftWidth",
+      "borderRightWidth",
+      "borderTopWidth",
+      "borderWidth",
       "emphasis",
       "foreground",
       "gradient",
@@ -34,6 +56,23 @@ export function authorPaint(
     ...(source.border === undefined
       ? {}
       : { border: requiredString(source.border, `${label} border`) }),
+    ...(source.borderWidth === undefined
+      ? {}
+      : { borderWidth: requiredNumber(source.borderWidth, `${label} borderWidth`) }),
+    ...(source.borderTopWidth === undefined
+      ? {}
+      : { borderTopWidth: requiredNumber(source.borderTopWidth, `${label} borderTopWidth`) }),
+    ...(source.borderRightWidth === undefined
+      ? {}
+      : { borderRightWidth: requiredNumber(source.borderRightWidth, `${label} borderRightWidth`) }),
+    ...(source.borderBottomWidth === undefined
+      ? {}
+      : {
+          borderBottomWidth: requiredNumber(source.borderBottomWidth, `${label} borderBottomWidth`),
+        }),
+    ...(source.borderLeftWidth === undefined
+      ? {}
+      : { borderLeftWidth: requiredNumber(source.borderLeftWidth, `${label} borderLeftWidth`) }),
     ...(source.truncate === undefined
       ? {}
       : { truncate: requiredBoolean(source.truncate, `${label} truncate`) }),

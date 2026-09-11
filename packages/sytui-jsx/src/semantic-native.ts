@@ -14,6 +14,7 @@ import {
 import type { DeclaredStyle, PrimitiveProps } from "@sytui/spec";
 
 import { resolveViewportElement } from "./elements.ts";
+import { borderWidthsForNative } from "./style-rich.ts";
 import { copyElementUnmountMetadata } from "./element-lifecycle.ts";
 import { childIdentityFor } from "./child-identity.ts";
 import type { UIElement, UIPropValue } from "./types.ts";
@@ -783,6 +784,7 @@ function styleForNative(style: CompiledDeclaredStyle, richPaint?: StyleRichPaint
       ? {}
       : {
           ...(richPaint.border === null ? {} : { border: richPaint.border }),
+          ...borderWidthsForNative(richPaint),
           truncate: richPaint.truncate,
           radius: richPaint.radius,
           opacity: richPaint.opacity,

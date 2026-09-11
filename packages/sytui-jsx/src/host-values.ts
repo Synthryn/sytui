@@ -35,7 +35,18 @@ const STYLE_LAYOUT_KEYS = new Set([
   "textAlign",
   "width",
 ]);
-const STYLE_PAINT_KEYS = new Set(["background", "border", "emphasis", "foreground", "truncate"]);
+const STYLE_PAINT_KEYS = new Set([
+  "background",
+  "border",
+  "borderBottomWidth",
+  "borderLeftWidth",
+  "borderRightWidth",
+  "borderTopWidth",
+  "borderWidth",
+  "emphasis",
+  "foreground",
+  "truncate",
+]);
 const STYLE_INTERACTION_KEYS = new Set(["disabled", "focusable", "pointerEvents"]);
 
 export function hostPropertiesFor(element: UIElement): ReadonlyMap<string, SlicePropertyValue> {
@@ -175,6 +186,16 @@ function appendPaintStyle(
       );
     }
     styles.set(name, { kind: "text", value: value.join(" ") });
+    return;
+  }
+  if (
+    name === "borderWidth" ||
+    name === "borderTopWidth" ||
+    name === "borderRightWidth" ||
+    name === "borderBottomWidth" ||
+    name === "borderLeftWidth"
+  ) {
+    styles.set(name, integerStyleValue(value, `style.paint.${name}`));
     return;
   }
   styles.set(name, textStyleValue(value, `style.paint.${name}`));

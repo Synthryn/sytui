@@ -34,6 +34,16 @@ const STYLE_PADDING_TOP_CLASS: &str = "padding-top";
 const STYLE_PADDING_RIGHT_CLASS: &str = "padding-right";
 const STYLE_PADDING_BOTTOM_CLASS: &str = "padding-bottom";
 const STYLE_PADDING_LEFT_CLASS: &str = "padding-left";
+const STYLE_BORDER_WIDTH: &str = "borderWidth";
+const STYLE_BORDER_TOP_WIDTH: &str = "borderTopWidth";
+const STYLE_BORDER_RIGHT_WIDTH: &str = "borderRightWidth";
+const STYLE_BORDER_BOTTOM_WIDTH: &str = "borderBottomWidth";
+const STYLE_BORDER_LEFT_WIDTH: &str = "borderLeftWidth";
+const STYLE_BORDER_WIDTH_CLASS: &str = "border-width";
+const STYLE_BORDER_TOP_WIDTH_CLASS: &str = "border-top-width";
+const STYLE_BORDER_RIGHT_WIDTH_CLASS: &str = "border-right-width";
+const STYLE_BORDER_BOTTOM_WIDTH_CLASS: &str = "border-bottom-width";
+const STYLE_BORDER_LEFT_WIDTH_CLASS: &str = "border-left-width";
 const STYLE_OVERFLOW: &str = "overflow";
 const STYLE_RADIUS: &str = "radius";
 const STYLE_OPACITY: &str = "opacity";
@@ -866,10 +876,15 @@ fn computed_style(
     .map_err(style_error)?;
     let background = style_color(node, "background")?;
     let foreground = style_color(node, "foreground")?;
-    let border_widths = if node.styles.contains_key("border") {
-        LayoutInsets { top: 1, right: 1, bottom: 1, left: 1 }
-    } else {
-        LayoutInsets::default()
+    let border_widths = LayoutInsets {
+        top: style_border_edge(node, STYLE_BORDER_TOP_WIDTH_CLASS, STYLE_BORDER_TOP_WIDTH)?,
+        right: style_border_edge(node, STYLE_BORDER_RIGHT_WIDTH_CLASS, STYLE_BORDER_RIGHT_WIDTH)?,
+        bottom: style_border_edge(
+            node,
+            STYLE_BORDER_BOTTOM_WIDTH_CLASS,
+            STYLE_BORDER_BOTTOM_WIDTH,
+        )?,
+        left: style_border_edge(node, STYLE_BORDER_LEFT_WIDTH_CLASS, STYLE_BORDER_LEFT_WIDTH)?,
     };
     let border =
         StyleBorder::try_new(border_widths, style_color(node, "border")?).map_err(style_error)?;
@@ -1033,6 +1048,35 @@ fn style_padding_edge(
         .or_else(|| node.styles.get(class_key))
         .or_else(|| node.styles.get(STYLE_PADDING));
     match value {
+        None => Ok(0),
+        Some(PropertyValue::Integer(value)) => {
+            u32::try_from(*value).map_err(|_| invalid_style(class_key, "a non-negative integer"))
+        }
+        Some(_) => Err(invalid_style(class_key, "a non-negative integer")),
+    }
+}
+
+fn style_border_edge(
+    node: &crate::node::RetainedNode,
+    class_key: &str,
+    native_key: &str,
+) -> Result<u32, FramePipelineError> {
+    let value = node
+        .inline_styles
+        .get(native_key)
+        .or_else(|| node.inline_styles.get(class_key))
+        .or_else(|| node.inline_styles.get(STYLE_BORDER_WIDTH))
+        .or_else(|| node.inline_styles.get(STYLE_BORDER_WIDTH_CLASS))
+        .or_else(|| node.class_styles.get(class_key))
+        .or_else(|| node.class_styles.get(native_key))
+        .or_else(|| node.class_styles.get(STYLE_BORDER_WIDTH))
+        .or_else(|| node.class_styles.get(STYLE_BORDER_WIDTH_CLASS))
+        .or_else(|| node.styles.get(native_key))
+        .or_else(|| node.styles.get(class_key))
+        .or_else(|| node.styles.get(STYLE_BORDER_WIDTH))
+        .or_else(|| node.styles.get(STYLE_BORDER_WIDTH_CLASS));
+    match value {
+        None if node.styles.contains_key("border") => Ok(1),
         None => Ok(0),
         Some(PropertyValue::Integer(value)) => {
             u32::try_from(*value).map_err(|_| invalid_style(class_key, "a non-negative integer"))
@@ -1828,7 +1872,7 @@ fn union_damage(left: PaintRect, right: PaintRect) -> PaintRect {
 mod tests {
     use super::*;
     use crate::node::NodeKind;
-    use sytui_protocol::{HostHandle, NodeGeneration, NodeId, SessionId};
+    use sytui_protocol::{BoundedText, HostHandle, NodeGeneration, NodeId, SessionId};
 
     #[test]
     fn rich_style_uses_kebab_class_padding_and_inline_native_precedence() {
@@ -1850,5 +1894,49 @@ mod tests {
 
         let style = computed_style(&node, &crate::LayoutPlacement::default()).expect("rich style");
         assert_eq!(style.layout().padding(), LayoutInsets { top: 7, right: 3, bottom: 4, left: 5 });
+    }
+
+    #[test]
+    fn rich_style_retains_physical_border_widths_and_inline_precedence() {
+        let session = SessionId::new(1).expect("session");
+        let id = NodeId::new(1).expect("node");
+        let generation = NodeGeneration::new(1).expect("generation");
+        let mut node = crate::node::RetainedNode::new(
+            HostHandle::new(session, id, generation),
+            NodeKind::View,
+            None,
+        );
+        node.class_styles.insert(STYLE_BORDER_WIDTH_CLASS.to_owned(), PropertyValue::Integer(1));
+        node.class_styles
+            .insert(STYLE_BORDER_RIGHT_WIDTH_CLASS.to_owned(), PropertyValue::Integer(2));
+        node.class_styles
+            .insert(STYLE_BORDER_BOTTOM_WIDTH_CLASS.to_owned(), PropertyValue::Integer(3));
+        node.class_styles
+            .insert(STYLE_BORDER_LEFT_WIDTH_CLASS.to_owned(), PropertyValue::Integer(4));
+        node.inline_styles.insert(STYLE_BORDER_TOP_WIDTH.to_owned(), PropertyValue::Integer(5));
+        node.styles.insert(
+            "border".to_owned(),
+            PropertyValue::Text(
+                BoundedText::try_from_str("white", sytui_protocol::MAX_TEXT_BYTES)
+                    .expect("border color"),
+            ),
+        );
+        node.styles.extend(node.class_styles.clone());
+        node.styles.extend(node.inline_styles.clone());
+
+        let style = computed_style(&node, &crate::LayoutPlacement::default()).expect("rich style");
+        assert_eq!(
+            style.paint().border().widths(),
+            LayoutInsets { top: 5, right: 2, bottom: 3, left: 4 }
+        );
+        assert_eq!(
+            border_rects(&style, PaintRect::new(0, 0, 10, 6)),
+            vec![
+                PaintRect::new(0, 0, 10, 5),
+                PaintRect::new(0, 3, 10, 3),
+                PaintRect::new(0, 0, 4, 6),
+                PaintRect::new(8, 0, 2, 6),
+            ]
+        );
     }
 }

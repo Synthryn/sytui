@@ -493,6 +493,7 @@ export type {
   StylePredicate,
   StyleRecipe,
   StyleState,
+  StyleBorderUtility,
   StyleTheme,
   StyleUtility,
   StyleUtilityLeaf,

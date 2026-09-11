@@ -326,6 +326,12 @@ export interface MutableStyle {
     background: string;
     emphasis: StyleAttribute[];
     border: string | null;
+    borderWidth: number;
+    borderTopWidth: number;
+    borderRightWidth: number;
+    borderBottomWidth: number;
+    borderLeftWidth: number;
+    borderWidthsExplicit: boolean;
     truncate: boolean;
     radius: number;
     gradient: StyleGradient | null;
@@ -369,6 +375,12 @@ export function createMutableStyle(): MutableStyle {
       background: "default",
       emphasis: [],
       border: null,
+      borderWidth: 0,
+      borderTopWidth: 0,
+      borderRightWidth: 0,
+      borderBottomWidth: 0,
+      borderLeftWidth: 0,
+      borderWidthsExplicit: false,
       truncate: false,
       radius: 0,
       gradient: null,

@@ -100,7 +100,7 @@ export class StyleRetention {
     if (compilation === undefined) {
       throw new StyleRetentionError("style compilation returned no resolved state");
     }
-    const resolved = stylePropertyMap(compilation);
+    const resolved = stylePropertyMap(compilation, style);
     if (this.#cache.size >= this.#maxCacheEntries) {
       const oldest = this.#cache.keys().next().value;
       if (oldest !== undefined) this.#cache.delete(oldest);
@@ -169,7 +169,10 @@ function styleCacheKey(
   ].join("\u0000");
 }
 
-function stylePropertyMap(compilation: StyleCompilation): ReadonlyMap<string, SlicePropertyValue> {
+function stylePropertyMap(
+  compilation: StyleCompilation,
+  sourceStyle: UIPropValue | undefined,
+): ReadonlyMap<string, SlicePropertyValue> {
   const styles = new Map<string, SlicePropertyValue>();
   const { layout, interaction, glyphProfile } = compilation.ir;
   const paint = compilation.richPaint;
@@ -190,6 +193,13 @@ function stylePropertyMap(compilation: StyleCompilation): ReadonlyMap<string, Sl
   styles.set("foreground", textValue(paint.foreground));
   styles.set("background", textValue(paint.background));
   if (paint.border !== null) styles.set("border", textValue(paint.border));
+  if (paint.borderWidthsExplicit || authoredBorderWidth(sourceStyle)) {
+    styles.set("borderWidth", integerValue(paint.borderWidth));
+    styles.set("borderTopWidth", integerValue(paint.borderTopWidth));
+    styles.set("borderRightWidth", integerValue(paint.borderRightWidth));
+    styles.set("borderBottomWidth", integerValue(paint.borderBottomWidth));
+    styles.set("borderLeftWidth", integerValue(paint.borderLeftWidth));
+  }
   styles.set("radius", integerValue(paint.radius));
   styles.set("opacity", integerValue(Math.round(paint.opacity * 255)));
   if (paint.gradient !== null) styles.set("gradient", textValue(gradientValue(paint.gradient)));
@@ -201,6 +211,21 @@ function stylePropertyMap(compilation: StyleCompilation): ReadonlyMap<string, Sl
   styles.set("pointerEvents", textValue(interaction.pointerEvents));
   styles.set("glyphProfile", textValue(glyphProfile));
   return styles;
+}
+
+function authoredBorderWidth(sourceStyle: UIPropValue | undefined): boolean {
+  const source = propertyRecord(sourceStyle);
+  const paint = propertyRecord(source?.paint);
+  return (
+    paint !== null &&
+    [
+      "borderWidth",
+      "borderTopWidth",
+      "borderRightWidth",
+      "borderBottomWidth",
+      "borderLeftWidth",
+    ].some((name) => paint[name] !== undefined)
+  );
 }
 
 function gradientValue(value: StyleCompilation["richPaint"]["gradient"]): string {

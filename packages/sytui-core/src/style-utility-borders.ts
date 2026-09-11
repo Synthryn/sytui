@@ -28,16 +28,47 @@ export const BORDER_LINE_STYLES = [
 ] as const;
 export type BorderLineStyle = (typeof BORDER_LINE_STYLES)[number];
 
-/** Current public IR only retains a scalar border color and a rich radius. */
-export interface BorderUtilityHost {
-  readonly paint: { border: string | null; radius: number };
+/** Border geometry retained in terminal-cell units. */
+export interface BorderUtilityWidths {
+  borderWidth: number;
+  borderTopWidth: number;
+  borderRightWidth: number;
+  borderBottomWidth: number;
+  borderLeftWidth: number;
+  borderWidthsExplicit: boolean;
 }
+
+/** Public style state owned by the border utility family. */
+export interface BorderUtilityHost {
+  readonly paint: { border: string | null; radius: number } & BorderUtilityWidths;
+}
+
+type BorderWidthProperty =
+  | "border-width"
+  | "border-top-width"
+  | "border-right-width"
+  | "border-bottom-width"
+  | "border-left-width";
+type BorderEdge = "top" | "right" | "bottom" | "left";
+
+const CANONICAL_WIDTHS = new Set([0, 1, 2, 4, 8]);
 
 export type BorderUtilityClassification =
   | Readonly<{
       readonly kind: "supported";
-      readonly property: "border-color" | "border-radius";
-      readonly value: string | number;
+      readonly property: "border-color";
+      readonly value: string;
+    }>
+  | Readonly<{
+      readonly kind: "supported";
+      readonly property: "border-radius";
+      readonly value: number;
+    }>
+  | Readonly<{
+      readonly kind: "supported";
+      readonly property: BorderWidthProperty;
+      readonly value: number;
+      readonly edges: readonly BorderEdge[];
     }>
   | Readonly<{ readonly kind: "unsupported"; readonly property: string; readonly received: string }>
   | Readonly<{ readonly kind: "unknown" }>;
@@ -69,14 +100,25 @@ const RADIUS_SIDES = new Set([
 ]);
 
 export function createBorderUtilityState(): BorderUtilityHost {
-  return { paint: { border: null, radius: 0 } };
+  return {
+    paint: {
+      border: null,
+      radius: 0,
+      borderWidth: 0,
+      borderTopWidth: 0,
+      borderRightWidth: 0,
+      borderBottomWidth: 0,
+      borderLeftWidth: 0,
+      borderWidthsExplicit: false,
+    },
+  };
 }
 
 /** Classify before validation or mutation so unsupported paths stay pure. */
 export function classifyBorderUtility(utility: string): BorderUtilityClassification {
   validateUtilityToken(utility);
 
-  if (utility === "border") return unsupported("border-width", utility);
+  if (utility === "border") return width(1, "border-width", ["top", "right", "bottom", "left"]);
   if (utility.startsWith("border-")) return classifyBorder(utility.slice(7), utility);
   if (utility === "rounded") return { kind: "supported", property: "border-radius", value: 1 };
   if (utility.startsWith("rounded-")) return classifyRadius(utility.slice(8), utility);
@@ -111,9 +153,17 @@ export function applyBorderUtility(
   if (classification.kind === "unsupported") {
     unsupportedProperty(classification.property, classification.received);
   }
-  if (typeof classification.value === "string") {
+  if (classification.property === "border-color") {
     target.paint.border = resolveColor(theme, classification.value, utility);
-  } else target.paint.radius = classification.value;
+  } else if (classification.property === "border-radius") {
+    target.paint.radius = classification.value;
+  } else {
+    target.paint.borderWidthsExplicit = true;
+    for (const edge of classification.edges) {
+      target.paint[borderPaintProperty(edge)] = classification.value;
+    }
+    if (classification.edges.length === 4) target.paint.borderWidth = classification.value;
+  }
   return true;
 }
 
@@ -127,21 +177,104 @@ function classifyBorder(value: string, utility: string): BorderUtilityClassifica
   const side = /^([xysertbl])(?:-(.*))?$/u.exec(value);
   if (side !== null) {
     const suffix = side[2] ?? "";
+    const name = side[1];
+    if (name === "s" || name === "e") return unsupported("border-width", utility);
+    const edges = borderEdges(name);
+    const property = borderProperty(edges);
+    if (suffix === "") return width(1, property, edges);
     if (suffix !== "") {
-      if (isBoundedNumber(suffix, "border width")) return unsupported("border-width", utility);
+      if (isBoundedNumber(suffix, "border width")) {
+        const numeric = numericValue(suffix);
+        if (numeric !== undefined && CANONICAL_WIDTHS.has(numeric)) {
+          return width(numeric, property, edges);
+        }
+        return unsupported("border-width", utility);
+      }
       if (suffix.startsWith("[")) invalid("a bounded non-negative integer border width", suffix);
       return unsupported("border-color", utility);
     }
+  }
+  if (isBoundedNumber(value, "border width")) {
+    const numeric = numericValue(value);
+    if (numeric !== undefined && CANONICAL_WIDTHS.has(numeric)) {
+      return width(numeric, "border-width", ["top", "right", "bottom", "left"]);
+    }
     return unsupported("border-width", utility);
   }
-  if (isBoundedNumber(value, "border width")) return unsupported("border-width", utility);
   const widthPair = /^(\d+)-(\d+)$/u.exec(value);
   if (widthPair !== null) {
     boundedUtilityNumber(widthPair[1], "border width");
     boundedUtilityNumber(widthPair[2], "border width");
     return unsupported("border-width", utility);
   }
+  if (
+    value.startsWith("[") &&
+    !/^\[(?:#|ansi16[:-]|ansi256[:-]|truecolor[:-]|rgb[:-])/u.test(value)
+  ) {
+    invalid("a terminal border color or canonical width", value);
+  }
   return { kind: "supported", property: "border-color", value: colorValue(value) };
+}
+
+function width(
+  value: number,
+  property: BorderWidthProperty,
+  edges: readonly BorderEdge[],
+): BorderUtilityClassification {
+  return { kind: "supported", property, value, edges };
+}
+
+function borderEdges(side: string): readonly BorderEdge[] {
+  switch (side) {
+    case "x":
+      return ["left", "right"];
+    case "y":
+      return ["top", "bottom"];
+    case "t":
+      return ["top"];
+    case "r":
+      return ["right"];
+    case "b":
+      return ["bottom"];
+    case "l":
+      return ["left"];
+    default:
+      return [];
+  }
+}
+
+function borderProperty(edges: readonly BorderEdge[]): BorderWidthProperty {
+  if (edges.length !== 1) return "border-width";
+  const edge = edges[0];
+  if (edge === undefined) return "border-width";
+  switch (edge) {
+    case "top":
+      return "border-top-width";
+    case "right":
+      return "border-right-width";
+    case "bottom":
+      return "border-bottom-width";
+    case "left":
+      return "border-left-width";
+  }
+}
+
+function borderPaintProperty(edge: BorderEdge): keyof BorderUtilityWidths {
+  switch (edge) {
+    case "top":
+      return "borderTopWidth";
+    case "right":
+      return "borderRightWidth";
+    case "bottom":
+      return "borderBottomWidth";
+    case "left":
+      return "borderLeftWidth";
+  }
+}
+
+function numericValue(value: string): number | undefined {
+  const arbitrary = /^\[(\d+)\]$/u.exec(value);
+  return Number(arbitrary?.[1] ?? value);
 }
 
 function classifyRadius(value: string, utility: string): BorderUtilityClassification {

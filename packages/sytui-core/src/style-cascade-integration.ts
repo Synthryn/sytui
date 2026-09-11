@@ -91,6 +91,11 @@ const CSS_PROPERTIES = new Set([
   "background-color",
   "border",
   "border-color",
+  "border-width",
+  "border-top-width",
+  "border-right-width",
+  "border-bottom-width",
+  "border-left-width",
   "border-radius",
   "color",
   "direction",
@@ -162,7 +167,12 @@ export function applyStyleCascadeIntegration(
     ],
   });
   const variables = cssVariables(result.declarations, input.parent);
-  for (const declaration of result.declarations) {
+  // The public result is property-sorted for deterministic inspection. Apply
+  // winners in authored order so shorthand declarations cannot overwrite a
+  // later physical edge (or vice versa).
+  for (const declaration of result.declarations.toSorted(
+    (left, right) => left.order - right.order,
+  )) {
     if (declaration.property.startsWith("--")) continue;
     applyResolvedDeclaration(target, declaration, variables, input.parent);
   }
@@ -456,19 +466,28 @@ function authorStyleDeclarations(
     if (layout.minWidth !== undefined) push("min-width", layout.minWidth);
     if (layout.minHeight !== undefined) push("min-height", layout.minHeight);
   }
-  const paint = style.paint;
-  if (paint !== undefined) {
-    if (paint.foreground !== undefined) push("color", paint.foreground);
-    if (paint.background !== undefined) push("background-color", paint.background);
-    if (paint.border !== undefined) push("border-color", paint.border);
-    if (paint.radius !== undefined) push("border-radius", paint.radius);
-    if (paint.opacity !== undefined) push("opacity", paint.opacity);
-  }
+  if (style.paint !== undefined) appendAuthorPaintDeclarations(style.paint, push);
   const interaction = style.interaction;
   if (interaction !== undefined) {
     if (interaction.pointerEvents !== undefined) push("pointer-events", interaction.pointerEvents);
   }
   return output;
+}
+
+function appendAuthorPaintDeclarations(
+  paint: NonNullable<AuthorStyle["paint"]>,
+  push: (property: string, value: unknown) => void,
+): void {
+  if (paint.foreground !== undefined) push("color", paint.foreground);
+  if (paint.background !== undefined) push("background-color", paint.background);
+  if (paint.border !== undefined) push("border-color", paint.border);
+  if (paint.borderWidth !== undefined) push("border-width", paint.borderWidth);
+  if (paint.borderTopWidth !== undefined) push("border-top-width", paint.borderTopWidth);
+  if (paint.borderRightWidth !== undefined) push("border-right-width", paint.borderRightWidth);
+  if (paint.borderBottomWidth !== undefined) push("border-bottom-width", paint.borderBottomWidth);
+  if (paint.borderLeftWidth !== undefined) push("border-left-width", paint.borderLeftWidth);
+  if (paint.radius !== undefined) push("border-radius", paint.radius);
+  if (paint.opacity !== undefined) push("opacity", paint.opacity);
 }
 
 function mutableStyleDeclarations(target: MutableStyle): readonly StyleCascadeDeclaration[] {
@@ -497,6 +516,11 @@ function mutableStyleDeclarations(target: MutableStyle): readonly StyleCascadeDe
   push("color", target.paint.foreground);
   push("background-color", target.paint.background);
   push("border-color", target.paint.border);
+  push("border-width", target.paint.borderWidth);
+  push("border-top-width", target.paint.borderTopWidth);
+  push("border-right-width", target.paint.borderRightWidth);
+  push("border-bottom-width", target.paint.borderBottomWidth);
+  push("border-left-width", target.paint.borderLeftWidth);
   push("border-radius", target.paint.radius);
   push("opacity", target.paint.opacity);
   push("pointer-events", target.interaction.pointerEvents);

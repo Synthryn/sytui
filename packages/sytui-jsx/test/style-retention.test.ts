@@ -154,6 +154,50 @@ describe("resolved JSX style retention", () => {
     expect(styleValue(ansi16.resolve(element), "gradient")).toBe("0:black;10000:cyan");
   });
 
+  it("retains canonical border widths as physical native style edges", () => {
+    const retention = new StyleRetention();
+    const element = createElement("text", {
+      className: "border-2 border-x-4 border-t-8 border-accent",
+      text: "border",
+    });
+
+    const resolved = retention.resolveForHost(element);
+    expect(styleValue(resolved, "border")).toBe("dark-accent");
+    expect(styleValue(resolved, "borderWidth")).toBe(2n);
+    expect(styleValue(resolved, "borderTopWidth")).toBe(8n);
+    expect(styleValue(resolved, "borderRightWidth")).toBe(4n);
+    expect(styleValue(resolved, "borderBottomWidth")).toBe(2n);
+    expect(styleValue(resolved, "borderLeftWidth")).toBe(4n);
+  });
+
+  it("bridges authored numeric border widths without arbitrary CSS lengths", () => {
+    const retention = new StyleRetention();
+    const element = createElement("text", {
+      text: "border",
+      style: {
+        paint: { borderWidth: 0, borderTopWidth: 2, borderRightWidth: 4 },
+      },
+    });
+
+    const resolved = retention.resolveForHost(element);
+    expect(styleValue(resolved, "borderWidth")).toBe(0n);
+    expect(styleValue(resolved, "borderTopWidth")).toBe(2n);
+    expect(styleValue(resolved, "borderRightWidth")).toBe(4n);
+  });
+
+  it("preserves an explicit zero width instead of falling back to color defaults", () => {
+    const retention = new StyleRetention();
+    const element = createElement("text", {
+      className: "border-accent border-0",
+      text: "border",
+    });
+
+    const resolved = retention.resolveForHost(element);
+    expect(styleValue(resolved, "border")).toBe("dark-accent");
+    expect(styleValue(resolved, "borderWidth")).toBe(0n);
+    expect(styleValue(resolved, "borderTopWidth")).toBe(0n);
+  });
+
   it("fails closed for malformed rich JSX paint values", () => {
     const retention = new StyleRetention();
     const element = createElement("text", {

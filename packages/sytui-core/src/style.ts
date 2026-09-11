@@ -106,6 +106,12 @@ export interface StyleVariantRelationship {
  * Keeping the shape here gives editor completion without pretending that a
  * type can validate a caller's custom theme or numeric range.
  */
+export type StyleBorderUtility =
+  | "border"
+  | `border-${0 | 1 | 2 | 4 | 8}`
+  | `border-${"x" | "y" | "t" | "r" | "b" | "l"}`
+  | `border-${"x" | "y" | "t" | "r" | "b" | "l"}-${0 | 1 | 2 | 4 | 8}`;
+
 export type StyleUtilityLeaf<TokenName extends string = string> =
   | "row"
   | "col"
@@ -162,6 +168,7 @@ export type StyleUtilityLeaf<TokenName extends string = string> =
   | StyleAttribute
   | "truncate"
   | "disabled"
+  | StyleBorderUtility
   | `fg-${StyleUtilityName<TokenName>}`
   /** Tailwind-compatible semantic text colour alias. */
   | `text-${StyleUtilityName<TokenName>}`
@@ -317,6 +324,13 @@ export interface StylePaintPatch {
   readonly background?: string;
   readonly emphasis?: readonly StyleAttribute[];
   readonly border?: string;
+  /** Uniform terminal-cell border width. */
+  readonly borderWidth?: number;
+  /** Physical terminal-cell border widths. */
+  readonly borderTopWidth?: number;
+  readonly borderRightWidth?: number;
+  readonly borderBottomWidth?: number;
+  readonly borderLeftWidth?: number;
   readonly truncate?: boolean;
   /** Uniform rounded-corner radius in terminal-cell units. */
   readonly radius?: number;

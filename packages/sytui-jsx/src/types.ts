@@ -15,6 +15,7 @@ import type {
   StyleCompilation,
   StyleEnvironment,
   StyleState,
+  StyleBorderUtility,
   StyleUtilityLeaf,
   StyleUtilityVariantPrefix,
   StyleTheme,
@@ -115,7 +116,8 @@ type StyleClassPaint<TokenName extends string> =
   | `fg-${StyleUtilityAliasName<TokenName>}`
   | `text-${StyleUtilityAliasName<TokenName>}`
   | `bg-${StyleUtilityAliasName<TokenName>}`
-  | `border-${StyleUtilityAliasName<TokenName>}`;
+  | `border-${StyleUtilityAliasName<TokenName>}`
+  | StyleBorderUtility;
 type StyleClassNamedToken<TokenName extends string, Name extends string> =
   Name extends StyleUtilityAliasName<TokenName> ? Name : never;
 type StyleClassPaintTriple<TokenName extends string> =

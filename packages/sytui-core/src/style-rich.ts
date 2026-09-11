@@ -29,6 +29,12 @@ export function richPaintForStyle(
     readonly gradient: StyleGradient | null;
     readonly shadow: StyleShadow | null;
     readonly opacity: number;
+    readonly borderWidth: number;
+    readonly borderTopWidth: number;
+    readonly borderRightWidth: number;
+    readonly borderBottomWidth: number;
+    readonly borderLeftWidth: number;
+    readonly borderWidthsExplicit: boolean;
   }>,
   theme: ResolvedTheme,
   capabilities: StyleCapabilities,
@@ -39,6 +45,12 @@ export function richPaintForStyle(
     noColor ? "default" : resolveThemeColor(value, theme, capabilities.colorDepth);
   const richPaint = Object.freeze({
     ...scalarPaint,
+    borderWidth: paint.borderWidth,
+    borderTopWidth: paint.borderTopWidth,
+    borderRightWidth: paint.borderRightWidth,
+    borderBottomWidth: paint.borderBottomWidth,
+    borderLeftWidth: paint.borderLeftWidth,
+    borderWidthsExplicit: paint.borderWidthsExplicit,
     radius: paint.radius,
     gradient:
       paint.gradient === null
@@ -69,6 +81,11 @@ export function cellFallbackForPaint(
     readonly foreground: string;
     readonly background: string;
     readonly border: string | null;
+    readonly borderWidth?: number;
+    readonly borderTopWidth?: number;
+    readonly borderRightWidth?: number;
+    readonly borderBottomWidth?: number;
+    readonly borderLeftWidth?: number;
     readonly radius: number;
     readonly gradient: StyleGradient | null;
     readonly shadow: StyleShadow | null;
@@ -98,6 +115,11 @@ export function cellFallbackForPaint(
     foreground: paint.foreground,
     background: paint.background,
     border: paint.border,
+    borderWidth: paint.borderWidth ?? 0,
+    borderTopWidth: paint.borderTopWidth ?? paint.borderWidth ?? 0,
+    borderRightWidth: paint.borderRightWidth ?? paint.borderWidth ?? 0,
+    borderBottomWidth: paint.borderBottomWidth ?? paint.borderWidth ?? 0,
+    borderLeftWidth: paint.borderLeftWidth ?? paint.borderWidth ?? 0,
     radius: paint.radius,
     gradient,
     shadow,

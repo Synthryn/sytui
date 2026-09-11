@@ -9,6 +9,23 @@ const TYPED_VALUE_HANDLERS: ReadonlyMap<string, TypedValueHandler> = new Map([
   ["color", (target, value) => applyTypedColorValue(target, "color", value)],
   ["background-color", (target, value) => applyTypedColorValue(target, "background-color", value)],
   ["border-color", (target, value) => applyTypedColorValue(target, "border-color", value)],
+  ["border-width", (target, value) => applyTypedBorderWidthValue(target, "border-width", value)],
+  [
+    "border-top-width",
+    (target, value) => applyTypedBorderWidthValue(target, "border-top-width", value),
+  ],
+  [
+    "border-right-width",
+    (target, value) => applyTypedBorderWidthValue(target, "border-right-width", value),
+  ],
+  [
+    "border-bottom-width",
+    (target, value) => applyTypedBorderWidthValue(target, "border-bottom-width", value),
+  ],
+  [
+    "border-left-width",
+    (target, value) => applyTypedBorderWidthValue(target, "border-left-width", value),
+  ],
   ["direction", (target, value) => applyTypedDirectionValue(target, value)],
   ["justify-content", (target, value) => applyTypedJustifyValue(target, value)],
   ["align-items", (target, value) => applyTypedAlignmentValue(target, "align-items", value)],
@@ -192,6 +209,31 @@ function applyTypedNumericValue(
     if (value > 1) invalid("an opacity number from 0 through 1", valueText(value));
     target.paint.opacity = value;
   }
+}
+
+function applyTypedBorderWidthValue(
+  target: MutableStyle,
+  property:
+    | "border-width"
+    | "border-top-width"
+    | "border-right-width"
+    | "border-bottom-width"
+    | "border-left-width",
+  value: unknown,
+): void {
+  if (!isBoundedInteger(value)) invalid("a bounded border width", valueText(value));
+  validateBound(value, "border width");
+  target.paint.borderWidthsExplicit = true;
+  if (property === "border-width") {
+    target.paint.borderWidth = value;
+    target.paint.borderTopWidth = value;
+    target.paint.borderRightWidth = value;
+    target.paint.borderBottomWidth = value;
+    target.paint.borderLeftWidth = value;
+  } else if (property === "border-top-width") target.paint.borderTopWidth = value;
+  else if (property === "border-right-width") target.paint.borderRightWidth = value;
+  else if (property === "border-bottom-width") target.paint.borderBottomWidth = value;
+  else target.paint.borderLeftWidth = value;
 }
 
 function applyTypedPointerValue(target: MutableStyle, value: unknown): void {
