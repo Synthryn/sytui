@@ -37,58 +37,34 @@ function handleKey(handle: SliceHandle): string {
 }
 
 export function isNativeDefaultStyle(name: string, value: SlicePropertyValue): boolean {
-  const paintDefault = nativePaintDefault(name, value);
-  if (paintDefault !== undefined) return paintDefault;
-  switch (name) {
-    case "direction":
-      return value.kind === "text" && value.value === "column";
-    case "overflow":
-      return value.kind === "text" && value.value === "visible";
-    case "overflowX":
-    case "overflowY":
-      return value.kind === "text" && value.value === "visible";
-    case "scrollbarWidth":
-      return value.kind === "integer" && value.value === 0n;
-    case "pointerEvents":
-      return value.kind === "text" && value.value === "auto";
-    case "glyphProfile":
-      return value.kind === "text" && value.value === "unicode";
-    case "width":
-    case "height":
-      return value.kind === "text" && value.value === "auto";
-    case "gap":
-    case "padding":
-      return value.kind === "integer" && value.value === 0n;
-    case "justify":
-      return value.kind === "text" && value.value === "start";
-    case "align":
-      return value.kind === "text" && value.value === "stretch";
-    case "textAlign":
-      return value.kind === "text" && value.value === "start";
-    case "truncate":
-    case "disabled":
-    case "focusable":
-      return value.kind === "bool" && !value.value;
-    default:
-      return false;
-  }
+  const expected = nativeDefaultStyles.get(name);
+  return expected !== undefined && samePropertyValue(expected, value);
 }
 
-function nativePaintDefault(name: string, value: SlicePropertyValue): boolean | undefined {
-  switch (name) {
-    case "radius":
-      return value.kind === "integer" && value.value === 0n;
-    case "opacity":
-      return value.kind === "integer" && value.value === 255n;
-    case "foreground":
-    case "background":
-      return value.kind === "text" && value.value === "default";
-    case "emphasis":
-      return value.kind === "text" && value.value.length === 0;
-    default:
-      return undefined;
-  }
-}
+const nativeDefaultStyles: ReadonlyMap<string, SlicePropertyValue> = new Map([
+  ["direction", { kind: "text", value: "column" }],
+  ["overflow", { kind: "text", value: "visible" }],
+  ["overflowX", { kind: "text", value: "visible" }],
+  ["overflowY", { kind: "text", value: "visible" }],
+  ["scrollbarWidth", { kind: "integer", value: 0n }],
+  ["pointerEvents", { kind: "text", value: "auto" }],
+  ["glyphProfile", { kind: "text", value: "unicode" }],
+  ["width", { kind: "text", value: "auto" }],
+  ["height", { kind: "text", value: "auto" }],
+  ["gap", { kind: "integer", value: 0n }],
+  ["padding", { kind: "integer", value: 0n }],
+  ["justify", { kind: "text", value: "start" }],
+  ["align", { kind: "text", value: "stretch" }],
+  ["textAlign", { kind: "text", value: "start" }],
+  ["truncate", { kind: "bool", value: false }],
+  ["disabled", { kind: "bool", value: false }],
+  ["focusable", { kind: "bool", value: false }],
+  ["radius", { kind: "integer", value: 0n }],
+  ["opacity", { kind: "integer", value: 255n }],
+  ["foreground", { kind: "text", value: "default" }],
+  ["background", { kind: "text", value: "default" }],
+  ["emphasis", { kind: "text", value: "" }],
+]);
 
 export function appendStyleClassMutation(
   operations: SliceMutation[],

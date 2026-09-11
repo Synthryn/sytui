@@ -6,8 +6,9 @@ import {
   SLICE_PROTOCOL_REVISION,
   type SliceHandle,
   type SliceMutation,
+  type SlicePropertyValue,
 } from "../src/mutation-slice.ts";
-import { boundedMutationOperations } from "../src/mutation-batching.ts";
+import { boundedMutationOperations, isNativeDefaultStyle } from "../src/mutation-batching.ts";
 
 const root: SliceHandle = Object.freeze({ session: 1n, node: 1n, generation: 1n });
 const child: SliceHandle = Object.freeze({ session: 1n, node: 2n, generation: 1n });
@@ -68,5 +69,40 @@ describe("bounded mutation operations", () => {
       expect.arrayContaining([expect.objectContaining({ kind: "set-style", name: "direction" })]),
     );
     expect(batch(compacted).byteLength).toBeGreaterThan(0);
+  });
+});
+
+describe("native default styles", () => {
+  it("recognizes the complete native default value table", () => {
+    const defaults: ReadonlyArray<readonly [string, SlicePropertyValue]> = [
+      ["direction", { kind: "text", value: "column" }],
+      ["overflow", { kind: "text", value: "visible" }],
+      ["overflowX", { kind: "text", value: "visible" }],
+      ["overflowY", { kind: "text", value: "visible" }],
+      ["scrollbarWidth", { kind: "integer", value: 0n }],
+      ["pointerEvents", { kind: "text", value: "auto" }],
+      ["glyphProfile", { kind: "text", value: "unicode" }],
+      ["width", { kind: "text", value: "auto" }],
+      ["height", { kind: "text", value: "auto" }],
+      ["gap", { kind: "integer", value: 0n }],
+      ["padding", { kind: "integer", value: 0n }],
+      ["justify", { kind: "text", value: "start" }],
+      ["align", { kind: "text", value: "stretch" }],
+      ["textAlign", { kind: "text", value: "start" }],
+      ["truncate", { kind: "bool", value: false }],
+      ["disabled", { kind: "bool", value: false }],
+      ["focusable", { kind: "bool", value: false }],
+      ["radius", { kind: "integer", value: 0n }],
+      ["opacity", { kind: "integer", value: 255n }],
+      ["foreground", { kind: "text", value: "default" }],
+      ["background", { kind: "text", value: "default" }],
+      ["emphasis", { kind: "text", value: "" }],
+    ];
+
+    for (const [name, value] of defaults) {
+      expect(isNativeDefaultStyle(name, value)).toBe(true);
+    }
+    expect(isNativeDefaultStyle("direction", { kind: "text", value: "row" })).toBe(false);
+    expect(isNativeDefaultStyle("unknown", { kind: "text", value: "anything" })).toBe(false);
   });
 });
