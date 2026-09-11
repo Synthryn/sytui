@@ -8,7 +8,7 @@ import {
 import { describe, expect, it } from "vitest";
 
 import { graphemeSegments, TextInputController } from "@sytui/controllers";
-import { createActionRegistry, type UIElement } from "@sytui/jsx";
+import { createActionRegistry, cx, type UIElement } from "@sytui/jsx";
 import { createComponentTestRenderer } from "@sytui/testing";
 import { Composer, Text, type ComposerTool, type ComposerStatus } from "../src/index.ts";
 
@@ -333,6 +333,30 @@ describe("@sytui/ui composer", () => {
 
     const compact = Composer({ columns: 20, className: "col gap-1 p-1 bg-surface" });
     expect(compact.children[0]?.props.className).toBe("bg-surface");
+  });
+
+  it("keeps root part propagation property-safe", () => {
+    const composer = Composer({
+      columns: 80,
+      className: cx("text-accent text-center flex-row flex-col bg-surface"),
+      style: {
+        glyphProfile: "ascii",
+        paint: { background: "canvas" },
+        utilities: "row",
+        recipe: "ui-surface",
+        variant: { layout: { direction: "row" } },
+        conditions: ["narrow"],
+      },
+    });
+    const editor = composer.children[0];
+    expect(editor?.props.className).toBe("text-accent bg-surface");
+    expect(editor?.props.style).toMatchObject({
+      glyphProfile: "ascii",
+      paint: { background: "canvas" },
+    });
+    for (const property of ["utilities", "recipe", "variant", "conditions"]) {
+      expect(editor?.props.style).not.toHaveProperty(property);
+    }
   });
 
   it.each(["界", "a\u0301", "👩‍💻", "क्ष", "กำ"])(

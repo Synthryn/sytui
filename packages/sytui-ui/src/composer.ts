@@ -548,9 +548,10 @@ function surfacePartStyle(
 
 function surfaceVisualStyle(style: UIStyle | undefined): UIStyle | undefined {
   if (style === undefined) return undefined;
-  const { interaction, layout, ...visual } = style;
-  void interaction;
-  void layout;
+  const visual: UIStyle = {
+    ...(style.paint === undefined ? {} : { paint: style.paint }),
+    ...(style.glyphProfile === undefined ? {} : { glyphProfile: style.glyphProfile }),
+  };
   return Object.keys(visual).length === 0 ? undefined : visual;
 }
 
@@ -567,15 +568,32 @@ function surfaceVisualClassName(
 
 function isLayoutClassName(token: string): boolean {
   const name = token.slice(token.lastIndexOf(":") + 1);
+  if (TEXT_ALIGNMENT_CLASS_NAMES.has(name) || FLEX_LAYOUT_CLASS_NAMES.has(name)) return true;
   return (
     name === "row" ||
     name === "col" ||
     name === "grow" ||
-    /^(?:gap|p|px|py|pt|pr|pb|pl|pbs|pbe|w|h|min-w|min-h|max-w|max-h|overflow|scrollbar|justify|items|text)-/u.test(
+    /^(?:gap|p|px|py|pt|pr|pb|pl|pbs|pbe|w|h|min-w|min-h|max-w|max-h|overflow|scrollbar|justify|items|content|self|place|space|divide|flex|basis|grow|shrink|order|grid|auto-cols|auto-rows|col|row)-/u.test(
       name,
     )
   );
 }
+
+const TEXT_ALIGNMENT_CLASS_NAMES = new Set([
+  "text-left",
+  "text-center",
+  "text-right",
+  "text-start",
+  "text-end",
+  "text-ellipsis",
+  "text-justify",
+  "text-nowrap",
+  "text-wrap",
+  "text-balance",
+  "text-pretty",
+]);
+
+const FLEX_LAYOUT_CLASS_NAMES = new Set(["flex", "inline-flex", "grid", "inline-grid"]);
 
 function mergeSurfacePartStyle(
   base: UIPartStyle | undefined,
