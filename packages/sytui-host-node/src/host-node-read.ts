@@ -687,13 +687,13 @@ export class NodeHostReader {
     }
     const result = await this.trackNativeInputAdmission(() => ingress.advanceInput?.(generation));
     clearNativeInputDeadline(this.#nativeDeadline);
-    if (result === undefined) return undefined;
     refreshNativeInputDeadline(
       this.#nativeDeadline,
       ingress,
       timestamp,
       this.#session.limits?.sequenceTimeoutMs ?? DEFAULT_INPUT_TIMEOUT_MS,
     );
+    if (result === undefined) return undefined;
     return result;
   }
 
