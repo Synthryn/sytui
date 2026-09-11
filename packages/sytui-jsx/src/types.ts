@@ -97,8 +97,18 @@ type StyleClassLayout = "row" | "col" | "grow";
 type StyleClassSpacing =
   | `gap-${number}`
   | `p-${number}`
+  | `px-${number}`
+  | `py-${number}`
+  | `pt-${number}`
+  | `pr-${number}`
+  | `pb-${number}`
+  | `pl-${number}`
+  | `pbs-${number}`
+  | `pbe-${number}`
   | `w-${number}`
   | `h-${number}`
+  | "w-full"
+  | "h-full"
   | `min-w-${number}`
   | `min-h-${number}`;
 type StyleClassPaint<TokenName extends string> =
@@ -114,8 +124,20 @@ type StyleClassPaintTriple<TokenName extends string> =
   | `fg-${StyleClassNamedToken<TokenName, "text">} bg-${StyleClassNamedToken<TokenName, "canvas">} border-${StyleUtilityAliasName<TokenName>}`;
 type StyleClassOther<AliasName extends string> =
   | "overflow-clip"
+  | "overflow-hidden"
   | "overflow-scroll"
   | "overflow-visible"
+  | `opacity-${number}`
+  | "rounded"
+  | "rounded-none"
+  | "rounded-sm"
+  | "rounded-md"
+  | "rounded-lg"
+  | "rounded-xl"
+  | "rounded-2xl"
+  | "rounded-3xl"
+  | "rounded-full"
+  | `rounded-${number}`
   | StyleAttribute
   | "truncate"
   | "disabled"

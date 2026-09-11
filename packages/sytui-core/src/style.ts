@@ -118,8 +118,12 @@ export type StyleUtilityLeaf<TokenName extends string = string> =
   | `pr-${number}`
   | `pb-${number}`
   | `pl-${number}`
+  | `pbs-${number}`
+  | `pbe-${number}`
   | `w-${number}`
   | `h-${number}`
+  | "w-full"
+  | "h-full"
   | `min-w-${number}`
   | `min-h-${number}`
   | "justify-start"
@@ -139,6 +143,15 @@ export type StyleUtilityLeaf<TokenName extends string = string> =
   | "text-start"
   | "text-end"
   | `opacity-${number}`
+  | "rounded"
+  | "rounded-none"
+  | "rounded-sm"
+  | "rounded-md"
+  | "rounded-lg"
+  | "rounded-xl"
+  | "rounded-2xl"
+  | "rounded-3xl"
+  | "rounded-full"
   | `rounded-${number}`
   | "overflow-clip"
   | "overflow-hidden"

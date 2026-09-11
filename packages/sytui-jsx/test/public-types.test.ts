@@ -61,6 +61,38 @@ describe("JSX style authoring types", () => {
     expect(customThemeUtility).toBe("fg-brand");
   });
 
+  it("accepts runtime-supported layout and paint utility compositions", () => {
+    const utilityClassNames: readonly StyleClassName[] = [
+      "col gap-1 px-1",
+      "col gap-1 py-1",
+      "col gap-1 pt-1",
+      "col gap-1 pr-1",
+      "col gap-1 pb-1",
+      "col gap-1 pl-1",
+      "col gap-1 pbs-1",
+      "col gap-1 pbe-1",
+      "col gap-1 w-full",
+      "col gap-1 h-full",
+      "col gap-1 overflow-hidden",
+      "col gap-1 opacity-50",
+      "col gap-1 rounded-md",
+      "col gap-1 rounded-2",
+    ];
+
+    // Logical inline-start/end padding still requires effective-direction-aware lowering.
+    // @ts-expect-error Runtime support is intentionally fail-closed for logical padding.
+    const unsupportedLogicalPadding: StyleClassName = "ps-1";
+    // @ts-expect-error Runtime support is intentionally fail-closed for logical padding.
+    const unsupportedLogicalPaddingEnd: StyleClassName = "pe-1";
+    // @ts-expect-error Corner-specific radius has no retained terminal route.
+    const unsupportedCornerRadius: StyleClassName = "rounded-t-xl";
+
+    expect(utilityClassNames).toHaveLength(14);
+    expect(unsupportedLogicalPadding).toBe("ps-1");
+    expect(unsupportedLogicalPaddingEnd).toBe("pe-1");
+    expect(unsupportedCornerRadius).toBe("rounded-t-xl");
+  });
+
   it("marks compositions with a present first value as non-optional", () => {
     const composed: ComposedClassName = cx("row", false, [undefined, "gap-1"]);
     const maybeComposed: ComposedClassName | undefined = cx(false, undefined);

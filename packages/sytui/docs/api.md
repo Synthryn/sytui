@@ -469,8 +469,8 @@ The built-in vocabulary is:
 
 | Group    | Utilities                                                                                                                        |
 | -------- | -------------------------------------------------------------------------------------------------------------------------------- |
-| Layout   | `row`, `col`, `grow`, `gap-N`, `p-N`, `w-N`, `h-N`, `min-w-N`, `min-h-N`, `overflow-clip`, `overflow-scroll`, `overflow-visible` |
-| Paint    | `fg-TOKEN`, `bg-TOKEN`, `border-TOKEN`                                                                                           |
+| Layout   | `row`, `col`, `grow`, `gap-N`, directional padding (`p-N`, `px-N`, `py-N`, `pt-N`, `pr-N`, `pb-N`, `pl-N`, `pbs-N`, `pbe-N`), `w-N`, `h-N`, `w-full`, `h-full`, `min-w-N`, `min-h-N`, `overflow-clip`, `overflow-hidden`, `overflow-scroll`, `overflow-visible` |
+| Paint    | `opacity-N`, `rounded`, `rounded-N`, named `rounded-sm` through `rounded-full`, `fg-TOKEN`, `bg-TOKEN`, `border-TOKEN`         |
 | Emphasis | `bold`, `dim`, `inverse`, `italic`, `underline`                                                                                  |
 | Behavior | `truncate`, `disabled`                                                                                                           |
 

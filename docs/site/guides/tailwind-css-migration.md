@@ -76,11 +76,15 @@ utilities are compiled first and `style.utilities` second.
 ### 1. Does `className` still mean what it meant in Tailwind?
 
 Only for the bounded route. Layout utilities such as `row`, `col`, `gap-N`,
-`p-N`, `w-N`, and `h-N`, semantic colors such as `bg-surface`, and terminal
-emphasis such as `bold` have direct cell-oriented contracts. Tailwind classes
-that describe browser layout or paint - `grid`, `shadow-lg`, `backdrop-blur`,
-and most typography scale utilities - are listed as unsupported unless the
-reference gives a different route.
+directional padding (`p-N`, `px-N`, `py-N`, `pt-N`, `pr-N`, `pb-N`, `pl-N`,
+`pbs-N`, and `pbe-N`), `w-N`, `h-N`, `w-full`, `h-full`, and terminal overflow
+have direct cell-oriented contracts. Bounded paint utilities such as `opacity-N`,
+`rounded`, `rounded-N`, and named `rounded-sm` through `rounded-full` forms,
+semantic colors such as `bg-surface`, and terminal emphasis such as `bold` have
+documented routes. Tailwind classes that describe browser
+layout or paint - `grid`, `shadow-lg`, `backdrop-blur`, and most typography
+scale utilities - are listed as unsupported unless the reference gives a
+different route.
 
 Do not infer support from a familiar spelling. Search the concrete listing,
 then check its cell and rich routes. The reference is generated from the

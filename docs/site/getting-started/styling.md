@@ -40,11 +40,16 @@ decision from [`app.styleEnvironment`](../concepts/lifecycle.md)
 and see the [terminal no-color rules](../concepts/terminal-model.md#style-environment-and-no-color-negotiation)
 before adding a fallback class.
 
-Common utilities include `row`, `col`, `grow`, `gap-N`, `p-N`, `w-N`, `h-N`,
-`overflow-scroll`, `fg-TOKEN`, `bg-TOKEN`, `border-TOKEN`, `bold`, `dim`,
-`inverse`, `italic`, `underline`, `truncate`, and `disabled`. Use `cx` when a
-component combines multiple or conditional utility strings. Unknown utilities
-are input errors, not silently ignored styles.
+Common utilities include `row`, `col`, `grow`, `gap-N`, directional padding such
+as `p-N`, `px-N`, `py-N`, `pt-N`, `pr-N`, `pb-N`, `pl-N`, `pbs-N`, and `pbe-N`,
+`w-N`, `h-N`, `w-full`, `h-full`, `overflow-clip`, `overflow-hidden`,
+`overflow-scroll`, and `overflow-visible`. Paint utilities include `opacity-N`,
+`rounded`, `rounded-N`,
+and the named `rounded-sm` through `rounded-full` forms, plus `fg-TOKEN`,
+`bg-TOKEN`, and `border-TOKEN`; emphasis and behavior include `bold`, `dim`,
+`inverse`, `italic`, `underline`, `truncate`, and `disabled`.
+Use `cx` when a component combines multiple or conditional utility strings.
+Unknown utilities are input errors, not silently ignored styles.
 
 State and capability variants are available when the component needs them:
 `focus:`, `focus-within:`, `selected:`, `active:`, `mono:`, `ansi256:`,

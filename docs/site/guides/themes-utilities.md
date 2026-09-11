@@ -45,12 +45,16 @@ npm run build:styles
 npm run format:check
 ```
 
-Use `row`, `col`, `gap-N`, `p-N`, `w-N`, `h-N`, `overflow-*`, `fg-TOKEN`,
-`bg-TOKEN`, `border-TOKEN`, and emphasis utilities such as `bold` or `dim`.
-State prefixes include `focus:`, `focus-within:`, `selected:`, `active:`, and
-`disabled:`; capability prefixes include `mono:`, `ansi256:`, `truecolor:`,
-`mouse:`, and `reduced-motion:`. A named `@condition:` requires that condition
-on the style object.
+Use `row`, `col`, `gap-N`, directional padding (`p-N`, `px-N`, `py-N`,
+`pt-N`, `pr-N`, `pb-N`, `pl-N`, `pbs-N`, and `pbe-N`), `w-N`, `h-N`,
+`w-full`, `h-full`, and `overflow-clip`, `overflow-hidden`, `overflow-scroll`,
+or `overflow-visible`. Bounded paint utilities include `opacity-N`, `rounded`,
+`rounded-N`, and named `rounded-sm` through `rounded-full` forms, plus
+`fg-TOKEN`, `bg-TOKEN`, and `border-TOKEN`; emphasis utilities include `bold`
+or `dim`. State prefixes include `focus:`,
+`focus-within:`, `selected:`, `active:`, and `disabled:`; capability prefixes
+include `mono:`, `ansi256:`, `truecolor:`, `mouse:`, and `reduced-motion:`. A
+named `@condition:` requires that condition on the style object.
 
 Terminal caveats:
 

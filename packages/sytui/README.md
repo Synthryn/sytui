@@ -46,14 +46,17 @@ export const screen = (
 );
 ```
 
-The built-in utilities cover layout (`row`, `col`, `grow`, `gap-N`, `p-N`,
-`w-N`, `h-N`, `min-w-N`, `min-h-N`, `overflow-clip`, `overflow-scroll`,
-`overflow-visible`), paint (`fg-TOKEN`, `bg-TOKEN`, `border-TOKEN`), emphasis
-(`bold`, `dim`, `inverse`, `italic`, `underline`), and behavior (`truncate`,
-`disabled`). State, capability, and named-condition variants are available as
-prefixes such as `focus:`, `focus-within:`, `selected:`, `ansi256:`,
-`mouse:`, `reduced-motion:`, and `@compact:`. The corresponding condition
-name is supplied through `style.conditions`.
+The built-in utilities cover layout (`row`, `col`, `grow`, `gap-N`, directional
+padding such as `p-N`, `px-N`, `py-N`, `pt-N`, `pr-N`, `pb-N`, `pl-N`, `pbs-N`,
+and `pbe-N`, `w-N`, `h-N`, `w-full`, `h-full`, `min-w-N`, `min-h-N`, and
+`overflow-clip`, `overflow-hidden`, `overflow-scroll`, `overflow-visible`),
+paint (`opacity-N`, `rounded`, `rounded-N`, named `rounded-sm` through
+`rounded-full`, `fg-TOKEN`, `bg-TOKEN`, `border-TOKEN`),
+emphasis (`bold`, `dim`, `inverse`, `italic`, `underline`), and behavior
+(`truncate`, `disabled`). State, capability, and named-condition variants are
+available as prefixes such as `focus:`, `focus-within:`, `selected:`,
+`ansi256:`, `mouse:`, `reduced-motion:`, and `@compact:`. The corresponding
+condition name is supplied through `style.conditions`.
 
 `style.utilities` remains available for typed style objects. If both forms are
 present, `className` utilities are applied first and `style.utilities` second.
