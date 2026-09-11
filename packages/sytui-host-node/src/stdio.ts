@@ -203,9 +203,9 @@ export class StdioTerminalHandle implements NodeTerminalHandle {
   #openedRaw = false;
   #openRawMode = false;
   #queuedLosslessReads = 0;
-  #queuedOpenResize = false;
   #queuedResizeIndex = -1;
   #queuedInputBytes = 0;
+  #resizeGeneration = 0;
   #dimensions: TerminalDimensions;
   #outputResizeAttached = false;
   #resizeSourceAttached = false;
@@ -305,7 +305,7 @@ export class StdioTerminalHandle implements NodeTerminalHandle {
     );
     if (dimensions === null || sameDimensions(this.#dimensions, dimensions)) return;
     this.#dimensions = dimensions;
-    this.#queuedOpenResize = this.#state === "new";
+    if (this.#resizeGeneration >= 0) this.#resizeGeneration += 1;
     this.enqueue({ outcome: "resize", ...dimensions });
   };
 
@@ -370,7 +370,7 @@ export class StdioTerminalHandle implements NodeTerminalHandle {
     );
     if (dimensions === null) return false;
     const changed = !sameDimensions(this.#dimensions, dimensions);
-    this.#consumeQueuedOpenResize((this.#dimensions = dimensions));
+    this.#consumeStartupResizeEvidence((this.#dimensions = dimensions));
     return changed;
   }
 
@@ -704,11 +704,11 @@ export class StdioTerminalHandle implements NodeTerminalHandle {
     this.#queuedReads.push(normalized);
   }
 
-  #consumeQueuedOpenResize(dimensions: TerminalDimensions): void {
-    if (!this.#queuedOpenResize) return;
-    this.#queuedOpenResize = false;
+  #consumeStartupResizeEvidence(_dimensions: TerminalDimensions): void {
+    if (this.#state !== "open" || this.#resizeGeneration < 0) return;
+    this.#resizeGeneration = -this.#resizeGeneration - 1;
     const queued = this.#queuedReads[this.#queuedResizeIndex];
-    if (queued?.outcome !== "resize" || !sameDimensions(queued, dimensions)) return;
+    if (queued?.outcome !== "resize") return;
     this.#queuedReads.splice(this.#queuedResizeIndex, 1);
     this.#queuedResizeIndex = -1;
   }

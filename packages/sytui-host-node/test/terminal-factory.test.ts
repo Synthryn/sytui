@@ -1219,6 +1219,57 @@ describe("terminal app factory", () => {
     }
   });
 
+  it("drops stale opening resize evidence when dimensions change silently", async () => {
+    const input = new FactoryInput();
+    const output = new FactoryOutput();
+    input.onResume = () => {
+      output.columns = 40;
+      output.rows = 16;
+      output.emit("resize");
+      output.columns = 50;
+      output.rows = 20;
+    };
+    let renders = 0;
+    let viewport: Readonly<{ readonly columns: number; readonly rows: number }> | undefined;
+    const base = factoryOptions(input, output);
+    const runtime = createNodeTerminalApp({
+      ...base,
+      environment: {
+        inputIsTTY: true,
+        noColor: false,
+        outputIsTTY: true,
+        platform: "linux",
+        rawModeAvailable: true,
+        term: "xterm-256color",
+      },
+      source: {
+        ...base.source,
+        render: (_state: string, context?: TerminalAppSourceRenderContext): string => {
+          renders += 1;
+          viewport = context?.viewport;
+          return "root";
+        },
+      },
+    });
+
+    try {
+      await runtime.app.start();
+      expect(viewport).toEqual({ columns: 50, rows: 20 });
+      expect(renders).toBe(1);
+      const nextResize = requireStdioHandle(runtime).read();
+      output.columns = 60;
+      output.rows = 24;
+      output.emit("resize");
+      await expect(nextResize).resolves.toEqual({
+        outcome: "resize",
+        columns: 60,
+        rows: 24,
+      });
+    } finally {
+      await runtime.app.close();
+    }
+  });
+
   it("closes the host when the initial viewport dispatch fails", async () => {
     const input = new FactoryInput();
     const output = new FactoryOutput();
