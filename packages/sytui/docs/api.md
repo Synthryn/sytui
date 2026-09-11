@@ -470,8 +470,9 @@ The built-in vocabulary is:
 | Group    | Utilities                                                                                                                        |
 | -------- | -------------------------------------------------------------------------------------------------------------------------------- |
 | Layout   | `row`, `col`, `grow`, `gap-N`, directional padding (`p-N`, `px-N`, `py-N`, `pt-N`, `pr-N`, `pb-N`, `pl-N`, `pbs-N`, `pbe-N`), `w-N`, `h-N`, `w-full`, `h-full`, `min-w-N`, `min-h-N`, `overflow-clip`, `overflow-hidden`, `overflow-scroll`, `overflow-visible` |
+| Align    | `justify-start`, `justify-center`, `justify-end`, `justify-between`, `justify-around`, `justify-evenly`, `items-start`, `items-center`, `items-end`, `items-stretch` |
 | Paint    | `opacity-N`, `rounded`, `rounded-N`, named `rounded-sm` through `rounded-full`, `fg-TOKEN`, `bg-TOKEN`, `border-TOKEN`         |
-| Emphasis | `bold`, `dim`, `inverse`, `italic`, `underline`                                                                                  |
+| Text     | `bold`, `font-bold`, `dim`, `inverse`, `italic`, `underline`, `text-left`, `text-center`, `text-right`, `text-start`, `text-end` |
 | Behavior | `truncate`, `disabled`                                                                                                           |
 
 `N` is a non-negative terminal-cell count. `TOKEN` must be a declared theme

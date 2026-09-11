@@ -122,11 +122,17 @@ type StyleClassPaintTriple<TokenName extends string> =
   | `fg-${StyleUtilityAliasName<TokenName>} bg-${StyleClassNamedToken<TokenName, "canvas">} border-${StyleClassNamedToken<TokenName, "border">}`
   | `fg-${StyleClassNamedToken<TokenName, "text">} bg-${StyleUtilityAliasName<TokenName>} border-${StyleClassNamedToken<TokenName, "border">}`
   | `fg-${StyleClassNamedToken<TokenName, "text">} bg-${StyleClassNamedToken<TokenName, "canvas">} border-${StyleUtilityAliasName<TokenName>}`;
+type StyleClassAlignment =
+  | `justify-${"start" | "center" | "end" | "between" | "around" | "evenly"}`
+  | `items-${"start" | "center" | "end" | "stretch"}`;
+type StyleClassTypography = "font-bold" | `text-${"left" | "center" | "right" | "start" | "end"}`;
 type StyleClassOther<AliasName extends string> =
   | "overflow-clip"
   | "overflow-hidden"
   | "overflow-scroll"
   | "overflow-visible"
+  | StyleClassAlignment
+  | StyleClassTypography
   | `opacity-${number}`
   | "rounded"
   | "rounded-none"

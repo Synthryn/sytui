@@ -77,6 +77,13 @@ describe("JSX style authoring types", () => {
       "col gap-1 opacity-50",
       "col gap-1 rounded-md",
       "col gap-1 rounded-2",
+      "col gap-1 justify-start",
+      "col gap-1 justify-between",
+      "col gap-1 items-center",
+      "col gap-1 items-stretch",
+      "col gap-1 font-bold",
+      "col gap-1 text-left",
+      "col gap-1 text-end",
     ];
 
     // Logical inline-start/end padding still requires effective-direction-aware lowering.
@@ -87,7 +94,7 @@ describe("JSX style authoring types", () => {
     // @ts-expect-error Corner-specific radius has no retained terminal route.
     const unsupportedCornerRadius: StyleClassName = "rounded-t-xl";
 
-    expect(utilityClassNames).toHaveLength(14);
+    expect(utilityClassNames).toHaveLength(21);
     expect(unsupportedLogicalPadding).toBe("ps-1");
     expect(unsupportedLogicalPaddingEnd).toBe("pe-1");
     expect(unsupportedCornerRadius).toBe("rounded-t-xl");

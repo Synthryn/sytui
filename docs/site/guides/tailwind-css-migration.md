@@ -78,7 +78,10 @@ utilities are compiled first and `style.utilities` second.
 Only for the bounded route. Layout utilities such as `row`, `col`, `gap-N`,
 directional padding (`p-N`, `px-N`, `py-N`, `pt-N`, `pr-N`, `pb-N`, `pl-N`,
 `pbs-N`, and `pbe-N`), `w-N`, `h-N`, `w-full`, `h-full`, and terminal overflow
-have direct cell-oriented contracts. Bounded paint utilities such as `opacity-N`,
+have direct cell-oriented contracts. Terminal alignment (`justify-*` and
+`items-*`), `font-bold`, and text alignment (`text-left`, `text-center`,
+`text-right`, `text-start`, and `text-end`) also have direct cell-oriented
+contracts. Bounded paint utilities such as `opacity-N`,
 `rounded`, `rounded-N`, and named `rounded-sm` through `rounded-full` forms,
 semantic colors such as `bg-surface`, and terminal emphasis such as `bold` have
 documented routes. Tailwind classes that describe browser

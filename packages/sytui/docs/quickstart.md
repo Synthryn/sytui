@@ -272,7 +272,9 @@ as `p-N`, `px-N`, `py-N`, `pt-N`, `pr-N`, `pb-N`, `pl-N`, `pbs-N`, and `pbe-N`,
 `overflow-hidden`, `overflow-scroll`, `overflow-visible`, `opacity-N`,
 `rounded`, `rounded-N`, named `rounded-sm` through `rounded-full`, `fg-TOKEN`,
 `bg-TOKEN`, `border-TOKEN`, `bold`, `dim`, `inverse`, `italic`, `underline`,
-`truncate`, and `disabled`. Variants include state
+`font-bold`, `text-left`, `text-center`, `text-right`, `text-start`, `text-end`,
+`truncate`, and `disabled`. Alignment utilities include `justify-*` and
+`items-*`. Variants include state
 prefixes such as `focus:`, `focus-within:`, `selected:`, and `active:`,
 capability prefixes such as `mono:`, `ansi256:`, `truecolor:`, `mouse:`, and
 `reduced-motion:`, and named conditions such as `@compact:`. Add a named

@@ -50,10 +50,14 @@ The built-in utilities cover layout (`row`, `col`, `grow`, `gap-N`, directional
 padding such as `p-N`, `px-N`, `py-N`, `pt-N`, `pr-N`, `pb-N`, `pl-N`, `pbs-N`,
 and `pbe-N`, `w-N`, `h-N`, `w-full`, `h-full`, `min-w-N`, `min-h-N`, and
 `overflow-clip`, `overflow-hidden`, `overflow-scroll`, `overflow-visible`),
+alignment (`justify-start`, `justify-center`, `justify-end`, `justify-between`,
+`justify-around`, `justify-evenly`, `items-start`, `items-center`, `items-end`,
+`items-stretch`),
 paint (`opacity-N`, `rounded`, `rounded-N`, named `rounded-sm` through
 `rounded-full`, `fg-TOKEN`, `bg-TOKEN`, `border-TOKEN`),
-emphasis (`bold`, `dim`, `inverse`, `italic`, `underline`), and behavior
-(`truncate`, `disabled`). State, capability, and named-condition variants are
+emphasis (`bold`, `font-bold`, `dim`, `inverse`, `italic`, `underline`), text
+alignment (`text-left`, `text-center`, `text-right`, `text-start`, `text-end`),
+and behavior (`truncate`, `disabled`). State, capability, and named-condition variants are
 available as prefixes such as `focus:`, `focus-within:`, `selected:`,
 `ansi256:`, `mouse:`, `reduced-motion:`, and `@compact:`. The corresponding
 condition name is supplied through `style.conditions`.
