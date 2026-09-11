@@ -76,6 +76,7 @@ export function installNativeLoadedSessionMethods(
       },
     });
   }
+  installNativeLoadedInputDeadlineMethods(target, handle, receiverGuard);
   if (handle.eof !== undefined) {
     defineProperty(target, "eof", {
       value: function (this: unknown) {
@@ -151,6 +152,29 @@ export function installNativeLoadedSessionMethods(
       value: function (this: unknown) {
         receiverGuard(this);
         return handle.pendingReadyInputEvents?.() ?? 0;
+      },
+    });
+  }
+}
+
+function installNativeLoadedInputDeadlineMethods(
+  target: NativeSessionHandle,
+  handle: NativeSessionHandle,
+  receiverGuard: NativeSessionReceiverGuard,
+): void {
+  if (handle.pendingInputDeadline !== undefined) {
+    defineProperty(target, "pendingInputDeadline", {
+      value: function (this: unknown) {
+        receiverGuard(this);
+        return handle.pendingInputDeadline?.();
+      },
+    });
+  }
+  if (handle.advanceInput !== undefined) {
+    defineProperty(target, "advanceInput", {
+      value: function (this: unknown, generation: string) {
+        receiverGuard(this);
+        return handle.advanceInput?.(generation);
       },
     });
   }

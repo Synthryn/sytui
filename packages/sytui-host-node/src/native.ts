@@ -41,6 +41,7 @@ export type {
   NativeInputAdmission,
   NativeInputDrain,
   NativeInputFeedAcknowledgement,
+  NativeInputDeadlineMetadata,
   NativeInputRecord,
   NativeInputTarget,
   NativeLoaderOptions,

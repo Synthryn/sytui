@@ -88,6 +88,7 @@ export type {
   NodeHostTeardownStep,
   NodeHostTeardownTimer,
   NodeHostWriteReceipt,
+  NativeInputDeadline,
   NodeTerminalHandle,
   NodeTerminalHandleCloseResult,
   NodeTerminalHandleOpenResult,

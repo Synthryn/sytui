@@ -143,6 +143,12 @@ pub(super) struct SemanticEvent {
     pub(super) node_count: usize,
 }
 
+#[derive(Debug, Clone, Copy)]
+pub(super) struct InputDeadlineMetadata {
+    pub(super) pending: bool,
+    pub(super) generation: u64,
+}
+
 #[derive(Debug, Clone)]
 pub(super) struct CommitContext {
     pub(super) session_generation: u64,
@@ -980,6 +986,7 @@ pub(super) struct SessionState {
     frame_columns: u16,
     frame_rows: u16,
     next_input_timestamp: u64,
+    input_deadline_generation: u64,
     next_input_admission: u64,
     last_frame_revision: Option<u64>,
     last_applied_commit: Option<AppliedCommit>,
@@ -1020,6 +1027,7 @@ impl SessionState {
             frame_columns: DEFAULT_COLUMNS,
             frame_rows: DEFAULT_ROWS,
             next_input_timestamp: 1,
+            input_deadline_generation: 0,
             next_input_admission: 1,
             last_frame_revision: None,
             last_applied_commit: None,
@@ -1056,6 +1064,7 @@ impl SessionState {
             self.last_graphics = None;
         }
         self.next_input_timestamp = 1;
+        self.input_deadline_generation = 0;
         self.next_input_admission = 1;
         self.output.clear();
         self.full_frame_pending = false;
@@ -3661,7 +3670,8 @@ impl NativeSession {
         bytes: &[u8],
     ) -> BindingResult<InputFeedAck> {
         if bytes.is_empty() {
-            return self.advance_input_handle();
+            self.ensure_input_admission_available()?;
+            return Ok(InputFeedAck { count: 0, admission_id: None });
         }
         let _dispatch = self
             .wake_dispatch
@@ -3696,6 +3706,10 @@ impl NativeSession {
                 ));
             }
             let events = assemble_input(parsed.events, &mut assembler)?;
+            let next_deadline_generation =
+                state.input_deadline_generation.checked_add(1).ok_or_else(|| {
+                    BindingError::internal("native input deadline generation exhausted")
+                })?;
             let event_count = events.len();
             if state.pending_work_len().saturating_add(events.len()) > state.event_limit {
                 return Err(BindingError::invalid_state("native session event queue is full"));
@@ -3718,6 +3732,7 @@ impl NativeSession {
             state.input_parser = parser;
             state.assembler = Some(assembler);
             state.next_input_timestamp = next_timestamp;
+            state.input_deadline_generation = next_deadline_generation;
             let applied = state.applied_commit();
             if let Some(admission_id) = admission_id {
                 let first_epoch = first_pixel_authority_epoch.ok_or_else(|| {
@@ -3752,21 +3767,25 @@ impl NativeSession {
         })
     }
 
-    /// Advance an incomplete physical input sequence to its bounded deadline.
-    /// Empty feeds are reserved for this host-owned timeout wake so the native
-    /// parser can emit a lone Escape without fabricating terminal bytes.
-    pub(super) fn advance_input_handle(&self) -> BindingResult<InputFeedAck> {
-        self.ensure_input_admission_available()?;
-        let pending = self
+    pub(super) fn pending_input_deadline_handle(&self) -> BindingResult<InputDeadlineMetadata> {
+        let state = self
             .state
             .lock()
-            .map_err(|_| BindingError::internal("native session state lock is poisoned"))?
-            .input_parser
-            .pending_deadline_at_ms();
-        if pending.is_none() {
-            return Ok(InputFeedAck { count: 0, admission_id: None });
+            .map_err(|_| BindingError::internal("native session state lock is poisoned"))?;
+        if state.disposed {
+            return Err(BindingError::invalid_state("native session is already disposed"));
         }
-        self.admit_parser_operation(|parser, timestamp| {
+        state.ensure_worker_available()?;
+        state.ensure_output_synchronized()?;
+        Ok(InputDeadlineMetadata {
+            pending: state.input_parser.pending_deadline_at_ms().is_some(),
+            generation: state.input_deadline_generation,
+        })
+    }
+
+    pub(super) fn advance_input_handle(&self, generation: &str) -> BindingResult<InputFeedAck> {
+        let expected = parse_binding_id(generation, "input deadline generation", true)?;
+        self.admit_parser_operation_for_generation(Some(expected), |parser, timestamp| {
             let deadline = parser.pending_deadline_at_ms().unwrap_or(timestamp);
             parser.advance(deadline)
         })
@@ -3805,6 +3824,10 @@ impl NativeSession {
             let mut assembler = state.assembler()?.clone();
             let mut events =
                 assemble_input(parser.resize(columns, rows, timestamp), &mut assembler)?;
+            let next_deadline_generation =
+                state.input_deadline_generation.checked_add(1).ok_or_else(|| {
+                    BindingError::internal("native input deadline generation exhausted")
+                })?;
             let Some(event) = events.pop() else {
                 return Err(BindingError::internal(
                     "native resize parser did not produce one protocol event",
@@ -3830,6 +3853,7 @@ impl NativeSession {
             state.input_parser = parser;
             state.assembler = Some(assembler);
             state.next_input_timestamp = next_timestamp;
+            state.input_deadline_generation = next_deadline_generation;
             let applied = state.applied_commit();
             let admission_id = state.next_input_admission;
             state.next_input_admission = admission_id.checked_add(1).ok_or_else(|| {
@@ -3916,6 +3940,17 @@ impl NativeSession {
     where
         Operation: FnOnce(&mut InputParser, u64) -> Vec<TerminalInputEvent>,
     {
+        self.admit_parser_operation_for_generation(None, operation)
+    }
+
+    fn admit_parser_operation_for_generation<Operation>(
+        &self,
+        expected_generation: Option<u64>,
+        operation: Operation,
+    ) -> BindingResult<InputFeedAck>
+    where
+        Operation: FnOnce(&mut InputParser, u64) -> Vec<TerminalInputEvent>,
+    {
         let _dispatch = self
             .wake_dispatch
             .lock()
@@ -3930,6 +3965,11 @@ impl NativeSession {
             }
             state.ensure_worker_available()?;
             state.ensure_output_synchronized()?;
+            if expected_generation
+                .is_some_and(|expected| expected != state.input_deadline_generation)
+            {
+                return Ok(InputFeedAck { count: 0, admission_id: None });
+            }
             let timestamp = state.next_input_timestamp;
             let mut parser = state.input_parser.clone();
             let mut assembler = state.assembler()?.clone();
@@ -3937,6 +3977,10 @@ impl NativeSession {
             let next_timestamp = parser.last_timestamp().checked_add(1).ok_or_else(|| {
                 BindingError::internal("native input timestamp sequence exhausted")
             })?;
+            let next_deadline_generation =
+                state.input_deadline_generation.checked_add(1).ok_or_else(|| {
+                    BindingError::internal("native input deadline generation exhausted")
+                })?;
             let events = assemble_input(records, &mut assembler)?;
             let event_count = events.len();
             if state.pending_work_len().saturating_add(event_count) > state.event_limit {
@@ -3960,6 +4004,7 @@ impl NativeSession {
             state.input_parser = parser;
             state.assembler = Some(assembler);
             state.next_input_timestamp = next_timestamp;
+            state.input_deadline_generation = next_deadline_generation;
             let applied = state.applied_commit();
             if let Some(admission_id) = admission_id {
                 let first_epoch = first_pixel_authority_epoch.ok_or_else(|| {

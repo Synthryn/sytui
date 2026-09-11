@@ -129,6 +129,16 @@ function installLoadedSessionDelegates(
   defineLoadedSessionMethod(target, "feedInput", receiverGuard, (bytes: Uint8Array) =>
     handle.feedInput(bytes),
   );
+  if (handle.pendingInputDeadline !== undefined) {
+    defineLoadedSessionMethod(target, "pendingInputDeadline", receiverGuard, () =>
+      handle.pendingInputDeadline?.(),
+    );
+  }
+  if (handle.advanceInput !== undefined) {
+    defineLoadedSessionMethod(target, "advanceInput", receiverGuard, (generation: string) =>
+      handle.advanceInput?.(generation),
+    );
+  }
   defineLoadedSessionMethod(target, "drainInputEvents", receiverGuard, (maximum: number) =>
     handle.drainInputEvents(maximum),
   );
@@ -181,6 +191,8 @@ export function loadedNativeSession(
     declare readonly pendingEvents: NativeSessionHandle["pendingEvents"];
     declare readonly pendingReadyEvents: NonNullable<NativeSessionHandle["pendingReadyEvents"]>;
     declare readonly feedInput: NativeSessionHandle["feedInput"];
+    declare readonly pendingInputDeadline?: NativeSessionHandle["pendingInputDeadline"];
+    declare readonly advanceInput?: NativeSessionHandle["advanceInput"];
     declare readonly drainInputEvents: NativeSessionHandle["drainInputEvents"];
     declare readonly pendingInputEvents: NativeSessionHandle["pendingInputEvents"];
     declare readonly pendingReadyInputEvents: NonNullable<

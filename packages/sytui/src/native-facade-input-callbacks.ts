@@ -3,6 +3,7 @@ import type {
   InputParserSignal,
   NativeCommitEvidence,
   NativeInputAdmission,
+  NativeInputDeadline,
   NativeInputRecord,
   NativeInteractionRouteBridge,
   NativeSessionHandle,
@@ -44,6 +45,10 @@ export interface NativeFacadeInputCallbacks {
     admissions?: readonly NativeInputAdmission[],
   ) => Promise<void>;
   readonly feedNativeInput: (bytes: Uint8Array) => void | Promise<NodeTerminalNativeInputResult>;
+  readonly pendingDeadlineNativeInput: () => NativeInputDeadline;
+  readonly advanceNativeInput: (
+    generation: string,
+  ) => void | Promise<NodeTerminalNativeInputResult>;
   readonly eofNativeInput: () => void | Promise<NodeTerminalNativeInputResult>;
   readonly signalNativeInput: (
     signal: InputParserSignal,
@@ -77,6 +82,24 @@ export function createNativeFacadeInputCallbacks(
     const session = state.session();
     if (session === null) throw new Error("native input arrived before the native session started");
     return feedNativeInputOperation(nativeInputFeedState(state, session), bytes);
+  };
+  const pendingDeadlineNativeInput = (): NativeInputDeadline => {
+    const session = state.session();
+    if (session === null) throw new Error("native input deadline requested before the native session started");
+    const pendingDeadline = session.pendingInputDeadline;
+    if (pendingDeadline === undefined) {
+      throw new Error("native session does not expose input deadline ownership");
+    }
+    return pendingDeadline.call(session);
+  };
+  const advanceNativeInput = (
+    generation: string,
+  ): void | Promise<NodeTerminalNativeInputResult> => {
+    const session = state.session();
+    if (session === null) throw new Error("native input advance requested before the native session started");
+    const advance = session.advanceInput;
+    if (advance === undefined) throw new Error("native session does not expose input deadline advance");
+    return admitNativeInput(nativeInputFeedState(state, session), () => advance.call(session, generation));
   };
   const eofNativeInput = (): void | Promise<NodeTerminalNativeInputResult> => {
     const session = state.session();
@@ -115,6 +138,8 @@ export function createNativeFacadeInputCallbacks(
     routeNativeInput,
     routeNativeInputRecords,
     feedNativeInput,
+    pendingDeadlineNativeInput,
+    advanceNativeInput,
     eofNativeInput,
     signalNativeInput,
     compositionNativeInput,

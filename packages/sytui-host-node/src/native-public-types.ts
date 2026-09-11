@@ -141,6 +141,11 @@ export interface NativeInputFeedAcknowledgement {
   readonly admissionId: string | null;
 }
 
+export interface NativeInputDeadlineMetadata {
+  readonly pending: boolean;
+  readonly generation: string;
+}
+
 export interface NativeInputDrain {
   readonly bytes: Uint8Array;
   readonly admissions: readonly NativeInputAdmission[];
@@ -210,6 +215,8 @@ export interface NativeSessionHandle {
   readonly waitForCommit?: (transaction: string) => boolean;
   feedInput(bytes: Uint8Array): number;
   readonly feedInputWithAdmission?: (bytes: Uint8Array) => NativeInputFeedAcknowledgement;
+  readonly pendingInputDeadline?: () => NativeInputDeadlineMetadata;
+  readonly advanceInput?: (generation: string) => NativeInputFeedAcknowledgement;
   /** Admit a native EOF record without handing bytes to a second parser. */
   readonly eof?: () => NativeInputFeedAcknowledgement;
   /** Admit a normalized native process signal. */

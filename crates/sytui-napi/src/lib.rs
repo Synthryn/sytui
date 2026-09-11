@@ -49,7 +49,7 @@ use pixel_surface::{
     NativePixelSurfaceReceipt, NativePixelSurfaceRequest, NativePixelSurfaceSwapAcknowledgement,
 };
 pub use session::NativeSession;
-use session::{CommitContext, NativeOutputChunkData, SemanticEvent};
+use session::{CommitContext, InputDeadlineMetadata, NativeOutputChunkData, SemanticEvent};
 #[cfg(test)]
 pub(crate) use session::{OutputFailureHook, RenderDelayHook, WakeDispatchHook};
 pub use style_registry::{
@@ -1126,6 +1126,10 @@ fn native_output_chunk(chunk: NativeOutputChunkData) -> NativeOutputChunk {
     }
 }
 
+fn native_input_deadline(metadata: InputDeadlineMetadata) -> NativeInputDeadline {
+    NativeInputDeadline { pending: metadata.pending, generation: metadata.generation.to_string() }
+}
+
 /// A semantic native event awaiting host-side callback routing.
 #[derive(Debug)]
 #[napi(object)]
@@ -1208,6 +1212,13 @@ pub struct NativeInputEvent {
 pub struct NativeInputFeedAck {
     pub count: u32,
     pub admission_id: Option<String>,
+}
+
+#[derive(Debug)]
+#[napi(object)]
+pub struct NativeInputDeadline {
+    pub pending: bool,
+    pub generation: String,
 }
 
 #[napi(object)]
@@ -1590,6 +1601,23 @@ impl NativeSession {
     #[napi]
     pub fn feed_input_with_admission(&self, bytes: Buffer) -> napi::Result<NativeInputFeedAck> {
         self.feed_input_with_admission_handle(bytes.as_ref())
+            .map(|acknowledgement| NativeInputFeedAck {
+                count: acknowledgement.count,
+                admission_id: acknowledgement.admission_id,
+            })
+            .map_err(Into::into)
+    }
+
+    /// Returns the Rust-owned pending parser deadline generation.
+    #[napi]
+    pub fn pending_input_deadline(&self) -> napi::Result<NativeInputDeadline> {
+        self.pending_input_deadline_handle().map(native_input_deadline).map_err(Into::into)
+    }
+
+    /// Advances one still-current pending parser deadline generation.
+    #[napi]
+    pub fn advance_input(&self, generation: String) -> napi::Result<NativeInputFeedAck> {
+        self.advance_input_handle(&generation)
             .map(|acknowledgement| NativeInputFeedAck {
                 count: acknowledgement.count,
                 admission_id: acknowledgement.admission_id,
@@ -3237,11 +3265,21 @@ mod tests {
     }
 
     #[test]
-    fn empty_input_feed_advances_a_lone_escape_at_its_deadline() {
+    fn explicit_deadline_advance_flushes_a_lone_escape_without_fabricating_bytes() {
         let session = NativeSession::with_event_limit(4);
 
         assert_eq!(session.feed_input_handle(b"\x1b").expect("escape input"), 0);
-        assert_eq!(session.feed_input_handle(b"").expect("escape timeout"), 1);
+        let deadline = session.pending_input_deadline_handle().expect("escape deadline");
+        assert!(deadline.pending);
+        assert_eq!(session.feed_input_handle(b"").expect("empty input"), 0);
+        assert_eq!(session.advance_input_handle("0").expect("stale timeout").count, 0);
+        assert_eq!(
+            session
+                .advance_input_handle(&deadline.generation.to_string())
+                .expect("escape timeout")
+                .count,
+            1
+        );
 
         let drain = drain_ready_input(&session, 1);
         let batch = EventBatch::decode(&drain.bytes).expect("escape event batch");

@@ -172,6 +172,8 @@ export async function startNativeFacade<State>(
     context.setRemoveInputIngress(
       context.inputIngressHost?.attachNativeInputIngress({
         feedInput: context.nativeInputCallbacks.feedNativeInput,
+        pendingDeadline: context.nativeInputCallbacks.pendingDeadlineNativeInput,
+        advanceInput: context.nativeInputCallbacks.advanceNativeInput,
         resize: context.resizeNativeInput,
         eof: context.nativeInputCallbacks.eofNativeInput,
         signal: context.nativeInputCallbacks.signalNativeInput,

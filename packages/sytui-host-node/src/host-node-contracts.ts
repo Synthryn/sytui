@@ -67,6 +67,12 @@ export interface NodeTerminalHandle {
  */
 export interface NodeTerminalNativeInputIngress {
   readonly feedInput: (bytes: Uint8Array) => void | Promise<NodeTerminalNativeInputResult | void>;
+  /** Rust-owned parser deadline generation used to fence timeout races. */
+  readonly pendingDeadline?: () => NativeInputDeadline;
+  /** Advance one still-current Rust parser deadline generation. */
+  readonly advanceInput?: (
+    generation: string,
+  ) => void | Promise<NodeTerminalNativeInputResult | void>;
   readonly resize: (
     columns: number,
     rows: number,
@@ -83,6 +89,11 @@ export interface NodeTerminalNativeInputIngress {
     preedit: string,
     cursor?: number,
   ) => void | Promise<NodeTerminalNativeInputResult | void>;
+}
+
+export interface NativeInputDeadline {
+  readonly generation: string;
+  readonly pending: boolean;
 }
 
 /** Events already routed by the native bridge for one physical read. */

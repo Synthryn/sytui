@@ -73,6 +73,10 @@ export interface NativeSessionValue extends Readonly<Record<string, unknown>> {
   readonly feedInput: (...args: readonly unknown[]) => unknown;
   readonly feed_input_with_admission?: (...args: readonly unknown[]) => unknown;
   readonly feedInputWithAdmission?: (...args: readonly unknown[]) => unknown;
+  readonly pending_input_deadline?: (...args: readonly unknown[]) => unknown;
+  readonly pendingInputDeadline?: (...args: readonly unknown[]) => unknown;
+  readonly advance_input?: (...args: readonly unknown[]) => unknown;
+  readonly advanceInput?: (...args: readonly unknown[]) => unknown;
   readonly eof?: (...args: readonly unknown[]) => unknown;
   readonly signal?: (...args: readonly unknown[]) => unknown;
   readonly composition?: (...args: readonly unknown[]) => unknown;
@@ -117,6 +121,8 @@ export type NativeOptionalSessionMethods = Pick<
   | "commitWithContext"
   | "drainInputEventsWithProvenance"
   | "feedInputWithAdmission"
+  | "pendingInputDeadline"
+  | "advanceInput"
   | "eof"
   | "signal"
   | "composition"

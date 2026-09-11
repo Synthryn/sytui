@@ -4,6 +4,7 @@ import type {
   NativeAppliedCommit,
   NativeCommitAcknowledgement,
   NativeInputDrain,
+  NativeInputDeadlineMetadata,
   NativeInputFeedAcknowledgement,
   NativeResizeAcknowledgement,
   NativeSemanticEvent,
@@ -43,6 +44,22 @@ function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
 
 function isSafeCount(value: unknown): value is number {
   return typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
+}
+
+function nativeInputDeadline(
+  value: unknown,
+  artifactPath: string,
+  invalidArtifact: NativeArtifactFailure,
+): NativeInputDeadlineMetadata {
+  if (
+    !isRecord(value) ||
+    typeof value.pending !== "boolean" ||
+    typeof value.generation !== "string" ||
+    value.generation.length === 0
+  ) {
+    throw invalidArtifact("the artifact returned an invalid input deadline", artifactPath);
+  }
+  return Object.freeze({ pending: value.pending, generation: value.generation });
 }
 
 function nativeBytes(
@@ -204,6 +221,14 @@ function nativeOptionalInputMethods(
           ),
         }
       : {}),
+    ...nativeOptionalInputDeadlineMethods(
+      value.pending_input_deadline ?? value.pendingInputDeadline,
+      value.advance_input ?? value.advanceInput,
+      value,
+      artifactPath,
+      receiverGuard,
+      invalidArtifact,
+    ),
     ...(isFunction(eof)
       ? {
           eof: guardedNativeMethod<[], NativeInputFeedAcknowledgement>(receiverGuard, () =>
@@ -235,6 +260,40 @@ function nativeOptionalInputMethods(
               artifactPath,
               invalidArtifact,
             ),
+          ),
+        }
+      : {}),
+  };
+}
+
+function nativeOptionalInputDeadlineMethods(
+  pendingInputDeadline: unknown,
+  advanceInput: unknown,
+  value: NativeSessionValue,
+  artifactPath: string,
+  receiverGuard: NativeSessionReceiverGuard,
+  invalidArtifact: NativeArtifactFailure,
+): Pick<NativeSessionHandle, "pendingInputDeadline" | "advanceInput"> {
+  return {
+    ...(isFunction(pendingInputDeadline)
+      ? {
+          pendingInputDeadline: guardedNativeMethod<[], NativeInputDeadlineMetadata>(
+            receiverGuard,
+            () =>
+              nativeInputDeadline(pendingInputDeadline.call(value), artifactPath, invalidArtifact),
+          ),
+        }
+      : {}),
+    ...(isFunction(advanceInput)
+      ? {
+          advanceInput: guardedNativeMethod<[string], NativeInputFeedAcknowledgement>(
+            receiverGuard,
+            (generation) =>
+              nativeInputFeedAcknowledgement(
+                advanceInput.call(value, generation),
+                artifactPath,
+                invalidArtifact,
+              ),
           ),
         }
       : {}),
