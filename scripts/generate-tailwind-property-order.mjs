@@ -88,6 +88,43 @@ const RUNTIME_EXECUTABLE_EXACT = Object.freeze([
 const RUNTIME_EXECUTABLE_PATTERN_SET = new Set(RUNTIME_EXECUTABLE_PATTERNS);
 const RUNTIME_EXECUTABLE_EXACT_SET = new Set(RUNTIME_EXECUTABLE_EXACT);
 
+// These namespaces have a source registration rank even when the current
+// terminal-cell runtime cannot lower their declaration. Keeping them in the
+// order table avoids routing known utilities through the unknown-root fallback
+// without claiming rendering support.
+const PROPERTY_ORDER_NAMESPACES = Object.freeze([
+  "gap",
+  "gap-x",
+  "gap-y",
+  "space-x",
+  "space-y",
+  "divide",
+  "divide-x",
+  "divide-y",
+  "p",
+  "px",
+  "py",
+  "ps",
+  "pe",
+  "pbs",
+  "pbe",
+  "pt",
+  "pr",
+  "pb",
+  "pl",
+  "m",
+  "mx",
+  "my",
+  "ms",
+  "me",
+  "mbs",
+  "mbe",
+  "mt",
+  "mr",
+  "mb",
+  "ml",
+]);
+
 const ROOT_FAMILY_HINTS = Object.freeze([
   ["border", "border"],
   ["rounded", "border"],
@@ -758,8 +795,22 @@ export function runtimeEntries(artifact) {
   return entries;
 }
 
+function isPropertyOrderNamespace(root) {
+  const body = root.startsWith("-") ? root.slice(1) : root;
+  return PROPERTY_ORDER_NAMESPACES.some(
+    (namespace) => body === namespace || body.startsWith(`${namespace}-`),
+  );
+}
+
+function propertyOrderEntries(artifact) {
+  const executable = new Set(runtimeEntries(artifact).map(runtimeEntryKey));
+  return artifact.entries.filter(
+    (entry) => executable.has(runtimeEntryKey(entry)) || isPropertyOrderNamespace(entry.root),
+  );
+}
+
 export function renderRuntime(artifact) {
-  const entries = runtimeEntries(artifact).map(({ index, root, pattern }) => ({
+  const entries = propertyOrderEntries(artifact).map(({ index, root, pattern }) => ({
     index,
     root,
     pattern,
@@ -808,15 +859,29 @@ function canonicalRoot(value: string): string {
 /** Return the pinned Tailwind source registration rank for one utility body. */
 export function tailwindPropertyOrder(utility: string): number | undefined {
   const body = canonicalRoot(utility);
-  let winner: number | undefined;
+  let winner: { index: number; pattern: boolean; rootLength: number } | undefined;
   for (const entry of TAILWIND_PROPERTY_ORDER_ENTRIES) {
     if (
       entry.pattern ? body === entry.root || body.startsWith(entry.root + "-") : body === entry.root
     ) {
-      if (winner === undefined || entry.index < winner) winner = entry.index;
+      const candidate = {
+        index: entry.index,
+        pattern: entry.pattern,
+        rootLength: entry.root.length,
+      };
+      if (
+        winner === undefined ||
+        (winner.pattern && !candidate.pattern) ||
+        (winner.pattern === candidate.pattern && candidate.rootLength > winner.rootLength) ||
+        (winner.pattern === candidate.pattern &&
+          candidate.rootLength === winner.rootLength &&
+          candidate.index < winner.index)
+      ) {
+        winner = candidate;
+      }
     }
   }
-  return winner;
+  return winner?.index;
 }
 `;
 }

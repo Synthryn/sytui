@@ -30,7 +30,7 @@ describe("pinned Tailwind property order", () => {
 
   it("keeps numeric gap utilities on the retained bounded route", () => {
     expect(tailwindPropertyOrder("gap-0")).toBe(tailwindPropertyOrder("gap-32768"));
-    expect(tailwindPropertyOrder("gap-x-0")).toBe(tailwindPropertyOrder("gap-y-1"));
+    expect(requiredOrder("gap-x-0")).toBeLessThan(requiredOrder("gap-y-1"));
 
     expect(requireStyle("gap-0").ir.layout.gap).toBe(0);
     expect(requireStyle("gap-32768").ir.layout.gap).toBe(32768);
@@ -75,6 +75,26 @@ describe("pinned Tailwind property order", () => {
         ir: { paint: { background: "dark-accent" } },
       },
     });
+  });
+
+  it("uses the owning Tailwind namespace for spacing cascade ranks", () => {
+    expect(requiredOrder("gap-px")).toBeLessThan(requiredOrder("gap-1"));
+    expect(requiredOrder("gap-1")).toBeLessThan(requiredOrder("gap-x-1"));
+    expect(requiredOrder("gap-x-1")).toBeLessThan(requiredOrder("gap-y-1"));
+
+    expect(requiredOrder("space-x-1")).toBeLessThan(requiredOrder("space-y-1"));
+    expect(requiredOrder("space-y-1")).toBeLessThan(requiredOrder("space-y-reverse"));
+    expect(requiredOrder("divide-1")).toBeLessThan(requiredOrder("divide-x-1"));
+    expect(requiredOrder("divide-x-1")).toBeLessThan(requiredOrder("divide-y-1"));
+
+    expect(requiredOrder("p-1")).toBeLessThan(requiredOrder("px-1"));
+    expect(requiredOrder("px-1")).toBeLessThan(requiredOrder("py-1"));
+    expect(requiredOrder("py-1")).toBeLessThan(requiredOrder("ps-1"));
+    expect(requiredOrder("ps-1")).toBeLessThan(requiredOrder("pt-1"));
+
+    expect(requiredOrder("-m-1")).toBeLessThan(requiredOrder("m-1"));
+    expect(requiredOrder("m-1")).toBeLessThan(requiredOrder("mx-1"));
+    expect(requiredOrder("mx-1")).toBeLessThan(requiredOrder("my-1"));
   });
 
   it("applies each utility source in order across generated property ranks", () => {
