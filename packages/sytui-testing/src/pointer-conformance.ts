@@ -1,4 +1,8 @@
-import type { CommandDefinition, KeymapCommandSpec } from "@sytui/core";
+import {
+  MAX_INTERACTION_BINDINGS,
+  type CommandDefinition,
+  type KeymapCommandSpec,
+} from "@sytui/core";
 
 /** Semantic reasons that justify intentionally omitting a pointer route. */
 export const KEYBOARD_ONLY_SEMANTIC_CASES = Object.freeze([
@@ -77,6 +81,9 @@ export function checkKeyboardPointerParity(
       [],
     );
   }
+
+  const pointerRouteError = validatePointerRoutes(commands);
+  if (pointerRouteError !== null) return pointerRouteError;
 
   const decisions = options.keyboardOnly ?? [];
   const byId = new Map<string, KeyboardOnlyDecision>();
@@ -195,6 +202,70 @@ function keyboardRouteCount(command: KeyboardPointerParityCommand): number {
   if ("keyboardRoutes" in command) return command.keyboardRoutes?.length ?? 0;
   const keys: unknown = command.keys;
   return typeof keys === "string" ? 1 : Array.isArray(keys) ? keys.length : 0;
+}
+
+function validatePointerRoutes(
+  commands: readonly KeyboardPointerParityCommand[],
+): KeyboardPointerParityResult | null {
+  for (const command of commands) {
+    const routes: unknown = command.pointerRoutes;
+    if (routes === undefined) continue;
+    if (!Array.isArray(routes) || routes.length > MAX_INTERACTION_BINDINGS) {
+      return failure(
+        "SYTUI_POINTER_PARITY_INVALID_INPUT",
+        ["bounded pointerRoutes arrays"],
+        [command.id],
+        `remove malformed pointer routes from ${command.id}`,
+        `pointerRoutes for ${command.id} must be a bounded array`,
+        [
+          Object.freeze({
+            commandId: command.id,
+            title: command.title,
+            diagnostic: `Pointer routes for ${command.id} are not a bounded array.`,
+            remedy: `Use pointerRoutes with valid route records on ${command.id}.`,
+          }),
+        ],
+      );
+    }
+    for (const [index, route] of routes.entries()) {
+      if (isPointerRoute(route)) continue;
+      return failure(
+        "SYTUI_POINTER_PARITY_INVALID_INPUT",
+        ["pointer route records with gesture activate/context/drag/scroll and a valid button"],
+        [`${command.id}[${index}]`],
+        `repair pointerRoutes[${index}] on ${command.id} before checking parity`,
+        `pointerRoutes[${index}] on ${command.id} is malformed`,
+        [
+          Object.freeze({
+            commandId: command.id,
+            title: command.title,
+            diagnostic: `Pointer route ${command.id}[${index}] is malformed.`,
+            remedy: `Use { gesture: "activate", button: "primary" } or another valid pointer route on ${command.id}.`,
+          }),
+        ],
+      );
+    }
+  }
+  return null;
+}
+
+function isPointerRoute(value: unknown): boolean {
+  if (value === null || typeof value !== "object" || !("gesture" in value)) return false;
+  if (
+    value.gesture !== "activate" &&
+    value.gesture !== "context" &&
+    value.gesture !== "drag" &&
+    value.gesture !== "scroll"
+  ) {
+    return false;
+  }
+  if (!("button" in value) || value.button === undefined) return true;
+  return (
+    value.button === null ||
+    value.button === "auxiliary" ||
+    value.button === "primary" ||
+    value.button === "secondary"
+  );
 }
 
 function isKeyboardOnlyDecision(value: unknown): value is KeyboardOnlyDecision {

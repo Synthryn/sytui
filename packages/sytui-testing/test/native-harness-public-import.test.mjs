@@ -31,5 +31,29 @@ describe("packed @sytui/testing native harness import", () => {
       "text-editing",
       "keyboard-chord",
     ]);
+
+    const malformed = testing.checkKeyboardPointerParity([
+      {
+        id: "app.malformed",
+        title: "malformed",
+        source: "application",
+        keys: "Enter",
+        pointerRoutes: [{}],
+      },
+    ]);
+    assert.equal(malformed.ok, false);
+    assert.equal(malformed.error?.code, "SYTUI_POINTER_PARITY_INVALID_INPUT");
+
+    const empty = testing.checkKeyboardPointerParity([
+      {
+        id: "app.empty",
+        title: "empty",
+        source: "application",
+        keys: "Enter",
+        pointerRoutes: [],
+      },
+    ]);
+    assert.equal(empty.ok, false);
+    assert.equal(empty.error?.code, "SYTUI_POINTER_PARITY_MISSING_DECISION");
   });
 });
