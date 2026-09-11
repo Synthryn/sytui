@@ -246,3 +246,86 @@ for (const columns of [120, 40]) {
 
 void test("renders the website chat recipe at supported terminal widths", () =>
   withScratchDirectory("sytui-website-chat-run", executeWebsiteChatRecipe));
+
+function executeComposerLifecycleRecipe(scratch) {
+  const document = readFileSync(resolve(GUIDE_ROOT, "website-chat.md"), "utf8");
+  const recipe = snippets(document)[1];
+  assert.ok(recipe !== undefined, "website-chat.md has no Composer lifecycle recipe");
+  const fixture = resolve(scratch, "composer-lifecycle-recipe.tsx");
+  const tsconfig = resolve(scratch, "tsconfig.json");
+  writeFileSync(
+    tsconfig,
+    JSON.stringify({
+      compilerOptions: {
+        target: "ES2022",
+        module: "NodeNext",
+        moduleResolution: "NodeNext",
+        jsx: "react-jsx",
+        jsxImportSource: "sytui",
+      },
+    }),
+    "utf8",
+  );
+  const renderCheck = String.raw`
+import assert from "node:assert/strict";
+import { createComponentTestRenderer } from "@sytui/testing";
+
+function requireCommand(result, commandId) {
+  assert.equal(result.ok, true);
+  if (!result.ok) throw new Error("input route failed for " + commandId);
+  assert.equal(result.value.command?.commandId, commandId);
+}
+
+const example = createComposerExample();
+example.controller.setValue("hello");
+const renderer = createComponentTestRenderer(example.view(), {
+  actions: example.actions,
+  viewport: { columns: 80, rows: 12 },
+});
+try {
+  const input = renderer.screen.getByRole("textbox", { name: "composer input" });
+  assert.equal((await renderer.user.clickTarget(input)).ok, true);
+  requireCommand(await renderer.user.keyboard("Control+Enter"), "chat.send");
+  assert.equal(example.state.status, "loading");
+} finally {
+  assert.equal(renderer.dispose().ok, true);
+}
+
+const pending = createComposerExample(true);
+pending.controller.setValue("draft");
+const pendingRenderer = createComponentTestRenderer(pending.view(), {
+  actions: pending.actions,
+  viewport: { columns: 80, rows: 12 },
+});
+try {
+  const input = pendingRenderer.screen.getByRole("textbox", { name: "composer input" });
+  assert.equal((await pendingRenderer.user.clickTarget(input)).ok, true);
+  requireCommand(await pendingRenderer.user.keyboard("Escape"), "chat.cancel");
+  assert.equal(pending.state.status, "idle");
+  assert.equal(pending.controller.snapshot.value, "");
+
+  const stop = pendingRenderer.screen.getByRole("button", { name: "stop" });
+  requireCommand(await pendingRenderer.user.clickTarget(stop), "chat.cancel");
+} finally {
+  assert.equal(pendingRenderer.dispose().ok, true);
+}
+
+example.complete();
+assert.equal(example.state.status, "success");
+example.fail("request failed");
+assert.equal(example.state.status, "error");
+`;
+  writeFileSync(fixture, `${recipe.source}\n${renderCheck}`, "utf8");
+  const result = spawnSync(process.execPath, [TSX_CLI, "--tsconfig", tsconfig, fixture], {
+    cwd: REPOSITORY_ROOT,
+    encoding: "utf8",
+  });
+  assert.equal(
+    result.status,
+    0,
+    `Composer lifecycle recipe failed:\n${result.stdout}${result.stderr}`,
+  );
+}
+
+void test("executes the Composer lifecycle recipe with keyboard and pointer routes", () =>
+  withScratchDirectory("sytui-composer-lifecycle-run", executeComposerLifecycleRecipe));

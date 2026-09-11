@@ -298,6 +298,71 @@ caller-owned attachment/tool-adjacent slot; loading disables submit while
 keeping the editor and stop action enabled, and pointer actions return focus to
 the editor.
 
+### Composer ownership and lifecycle
+
+`Composer` is controlled by its caller. Pass `value` when the caller owns the
+draft and rerenders it after edits; pass a `TextInputController` when the
+caller wants retained draft, caret, selection, focus, and undo state. When both
+are supplied, the controller snapshot supplies the editor value. Read the
+current draft with `controller.snapshot.value` and clear it with
+`controller.setValue("")`.
+
+The default command IDs are `composer.submit` and `composer.cancel`. Override
+them for the application's action map. `Control+Enter` and the send button
+share the submit command. While `loading` is true, submit is disabled and the
+stop button and `Escape` route to the cancel command. `Composer` does not run
+the work or change lifecycle state; the action handler owns loading, error,
+success, and cancel transitions:
+
+```ts
+import { Composer, TextInputController, type ComposerStatus } from "sytui/ui";
+
+const controller = new TextInputController({ multiline: true, maxLength: 4_096 });
+let status: ComposerStatus = "idle";
+let statusMessage: string | undefined;
+let error: string | undefined;
+
+export const CHAT_ACTIONS = {
+  "chat.send": (): void => {
+    const draft = controller.snapshot.value;
+    if (draft.trim().length === 0) {
+      status = "error";
+      statusMessage = "write a message before sending";
+      error = statusMessage;
+      return;
+    }
+    status = "loading";
+    statusMessage = "sending...";
+    error = undefined;
+  },
+  "chat.cancel": (): void => {
+    status = "idle";
+    statusMessage = "cancelled";
+    error = undefined;
+    controller.setValue("");
+  },
+};
+
+export function renderComposer() {
+  return Composer({
+    controller,
+    showCancel: true,
+    submitCommandId: "chat.send",
+    cancelCommandId: "chat.cancel",
+    status,
+    ...(statusMessage === undefined ? {} : { statusMessage }),
+    ...(error === undefined ? {} : { error }),
+  });
+}
+
+// The async caller sets status = "success" and statusMessage = "sent" on
+// completion, or status = "error" with error text, then rerenders the view.
+```
+
+Keep the controller alive for the workflow and dispose it when the workflow
+closes. The [website chat guide](../../../docs/site/guides/website-chat.md) has a
+complete copyable example and deterministic keyboard/pointer checks.
+
 - Navigation and commands: `Breadcrumb`, `List`, `Table`, `Tabs`, `Tree`, `Menu`,
   `ContextMenu`, and `CommandPalette`.
 - Overlays and feedback: `Dialog`, `Drawer`, `Popover`, `Alert`, `ConfirmDialog`,

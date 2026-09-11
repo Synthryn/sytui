@@ -90,10 +90,18 @@ const composer = Composer({
 });
 ```
 
-Submission and cancellation expose the same command through keyboard and
-primary-pointer routes. A pointer action leaves the attached editor focused so
-the next draft can continue without an extra focus step; loading keeps the
-editor and stop action available while disabling submission.
+Use `value` for a caller-controlled draft. Use `controller` when the caller
+owns retained draft, caret, selection, focus, and undo state; if both are
+provided, the controller snapshot supplies the editor value. Read a retained
+draft with `controller.snapshot.value` and clear it with
+`controller.setValue("")`. The default command IDs are `composer.submit` and
+`composer.cancel`; set `submitCommandId` and `cancelCommandId` for custom
+action IDs. Submission and cancellation expose the same command through
+keyboard and primary-pointer routes. A pointer action leaves the attached
+editor focused so the next draft can continue without an extra focus step;
+loading keeps the editor and stop action available while disabling submission.
+`Composer` only emits commands: the caller's action handlers set loading,
+error, success, and idle/cancelled state and rerender the surface.
 
 `Markdown` accepts a bounded source or append-only stream and projects headings,
 paragraphs, links, fenced code, lists, quotes, and tables onto the same native

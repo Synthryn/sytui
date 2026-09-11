@@ -66,6 +66,7 @@ const contextBinding = createActionBinding({
 export const CHAT_ACTIONS = Object.freeze({
   "chat.context.toggle": (): void => undefined,
   "chat.send": (): void => undefined,
+  "chat.cancel": (): void => undefined,
 });
 
 export function WebsiteChat({ columns }: { columns: number }): UIElement {
@@ -117,6 +118,7 @@ export function WebsiteChat({ columns }: { columns: number }): UIElement {
               placeholder="Ask a question"
               showCancel={false}
               submitCommandId="chat.send"
+              cancelCommandId="chat.cancel"
             />
           </Panel>
         </Panel>
@@ -147,6 +149,86 @@ public `actions` map (the recipe exports `CHAT_ACTIONS` as a starting point);
 do not put callbacks in view code. See the
 [navigation and overlays recipe](navigation-overlays.md) and the
 [facade reference](../reference/facade.md) for command registration.
+
+## Own the draft and its lifecycle
+
+Use `value` when the application owns the draft and will render a new value
+after each edit. Use a `TextInputController` when the composer should retain
+the draft, caret, selection, focus, and undo state. If both are supplied, the
+controller snapshot is the editor value. `Composer` only emits commands; the
+application reads and updates the draft and owns loading, error, success, and
+cancel transitions:
+
+```tsx
+/** @jsxImportSource sytui */
+
+import { Composer, TextInputController, type ComposerStatus } from "sytui/ui";
+
+export function createComposerExample(initialLoading = false) {
+  const controller = new TextInputController({ multiline: true, maxLength: 4_096 });
+  const state: {
+    status: ComposerStatus;
+    statusMessage: string | undefined;
+    error: string | undefined;
+  } = {
+    status: initialLoading ? "loading" : "idle",
+    statusMessage: initialLoading ? "sending..." : undefined,
+    error: undefined,
+  };
+
+  const complete = (): void => {
+    state.status = "success";
+    state.statusMessage = "sent";
+    state.error = undefined;
+    controller.setValue("");
+  };
+  const fail = (message: string): void => {
+    state.status = "error";
+    state.statusMessage = message;
+    state.error = message;
+  };
+  const actions = {
+    "chat.send": (): void => {
+      const draft = controller.snapshot.value;
+      if (draft.trim().length === 0) {
+        fail("write a message before sending");
+        return;
+      }
+      state.status = "loading";
+      state.statusMessage = "sending...";
+      state.error = undefined;
+    },
+    "chat.cancel": (): void => {
+      state.status = "idle";
+      state.statusMessage = "cancelled";
+      state.error = undefined;
+      controller.setValue("");
+    },
+  };
+  const view = () =>
+    Composer({
+      columns: 80,
+      controller,
+      showCancel: true,
+      submitCommandId: "chat.send",
+      cancelCommandId: "chat.cancel",
+      status: state.status,
+      ...(state.statusMessage === undefined ? {} : { statusMessage: state.statusMessage }),
+      ...(state.error === undefined ? {} : { error: state.error }),
+    });
+
+  return { controller, state, actions, view, complete, fail };
+}
+```
+
+The defaults are `composer.submit` and `composer.cancel`; set
+`submitCommandId` and `cancelCommandId` when the host uses custom IDs, as in
+the example. `Control+Enter` and the send button share the submit ID. While
+loading, submit is disabled and the stop button plus `Escape` use the cancel
+ID; the cancel handler must set loading back to idle and may keep or clear the
+draft. `complete()` and `fail()` show the corresponding success and error
+updates; call them from the application-owned async work and rerender `view()`.
+Dispose the controller when the chat workflow closes.
 
 ## Check the four terminal widths
 
