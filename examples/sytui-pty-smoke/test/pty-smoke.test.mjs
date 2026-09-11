@@ -5,6 +5,7 @@ import process from "node:process";
 import { fileURLToPath } from "node:url";
 import { join } from "node:path";
 import { test } from "node:test";
+import { graphemeMetrics, graphemeSegments } from "@sytui/controllers";
 import { isSuccessfulConptyExit } from "./packed-conpty-exit.mjs";
 
 const EXAMPLE_ROOT = fileURLToPath(new URL("..", import.meta.url));
@@ -58,6 +59,12 @@ const FRAME_MODEL_FIXTURES = Object.freeze([
     reason: "write",
   }),
   Object.freeze({
+    name: "wide grapheme overflow",
+    viewport: Object.freeze({ columns: 52, rows: 14 }),
+    value: "\u001b[1;52H界",
+    reason: "write",
+  }),
+  Object.freeze({
     name: "default dimensions are not substituted",
     viewport: Object.freeze({ columns: 52, rows: 14 }),
     value: "\u001b[24;80H",
@@ -68,6 +75,14 @@ const FRAME_MODEL_FIXTURES = Object.freeze([
     viewport: Object.freeze({ columns: 44, rows: 10 }),
     value: "\u001b[12;1H",
     reason: "cursor",
+  }),
+]);
+const FRAME_MODEL_VALID_FIXTURES = Object.freeze([
+  Object.freeze({
+    name: "combining grapheme fits the final cell",
+    viewport: Object.freeze({ columns: 52, rows: 14 }),
+    value: "\u001b[1;52He\u0301",
+    expectedWidth: 1,
   }),
 ]);
 
@@ -95,6 +110,18 @@ for (const fixture of FRAME_MODEL_FIXTURES) {
     assert.throws(
       () => renderTerminalFrame(fixture.value, fixture.viewport),
       new RegExp(`terminal ${fixture.reason} is outside active viewport`, "u"),
+    );
+  });
+}
+
+for (const fixture of FRAME_MODEL_VALID_FIXTURES) {
+  void test(`frame model accepts ${fixture.name}`, () => {
+    const frame = renderTerminalFrame(fixture.value, fixture.viewport);
+    assert.equal(frame.observed.writes.count, 1);
+    assert.equal(frame.observed.writes.minColumn, fixture.viewport.columns - 1);
+    assert.equal(
+      frame.observed.writes.maxColumn,
+      fixture.viewport.columns - 1 + fixture.expectedWidth - 1,
     );
   });
 }
@@ -541,10 +568,10 @@ function parseTerminalFrame(value, viewport, enforceBounds) {
     observeExtent(cursorExtent, row, column);
   };
 
-  const writeCharacter = (character) => {
+  const writeCharacter = (character, width) => {
     if (enforceBounds) {
-      assertViewportCoordinate("write", row, column, viewport);
-    } else if (row < 0 || row >= rows || column < 0 || column >= columns) {
+      assertViewportSpan("write", row, column, width, viewport);
+    } else if (row < 0 || row >= rows || column < 0 || column + width > columns) {
       return;
     }
     let line = cells.get(row);
@@ -553,8 +580,9 @@ function parseTerminalFrame(value, viewport, enforceBounds) {
       cells.set(row, line);
     }
     line.set(column, character);
-    observeExtent(writeExtent, row, column);
-    column += 1;
+    for (let offset = 1; offset < width; offset += 1) line.set(column + offset, "");
+    observeExtent(writeExtent, row, column, width);
+    column += width;
     if (!enforceBounds) column = Math.min(columns - 1, column);
   };
 
@@ -566,7 +594,7 @@ function parseTerminalFrame(value, viewport, enforceBounds) {
     for (let index = column; index < columns; index += 1) line.delete(index);
   };
 
-  for (const character of value) {
+  for (const { text: character } of graphemeSegments(value)) {
     const code = character.codePointAt(0);
     if (code === undefined) continue;
     if (state === "ground") {
@@ -579,7 +607,7 @@ function parseTerminalFrame(value, viewport, enforceBounds) {
       } else if (code === 0x08) {
         moveCursor(row, Math.max(0, column - 1));
       } else if (code >= 0x20 && code !== 0x7f) {
-        writeCharacter(character);
+        writeCharacter(character, terminalGraphemeWidth(character));
       }
       continue;
     }
@@ -657,12 +685,14 @@ function createObservedExtent() {
   return { count: 0, minRow: null, minColumn: null, maxRow: null, maxColumn: null };
 }
 
-function observeExtent(extent, row, column) {
+function observeExtent(extent, row, column, width = 1) {
   extent.count += 1;
   extent.minRow = extent.minRow === null ? row : Math.min(extent.minRow, row);
   extent.minColumn = extent.minColumn === null ? column : Math.min(extent.minColumn, column);
   extent.maxRow = extent.maxRow === null ? row : Math.max(extent.maxRow, row);
-  extent.maxColumn = extent.maxColumn === null ? column : Math.max(extent.maxColumn, column);
+  const lastColumn = column + width - 1;
+  extent.maxColumn =
+    extent.maxColumn === null ? lastColumn : Math.max(extent.maxColumn, lastColumn);
 }
 
 function finalizeObservedExtent(extent) {
@@ -670,13 +700,19 @@ function finalizeObservedExtent(extent) {
 }
 
 function assertViewportCoordinate(operation, row, column, viewport) {
+  assertViewportSpan(operation, row, column, 1, viewport);
+}
+
+function assertViewportSpan(operation, row, column, width, viewport) {
   if (
     !Number.isSafeInteger(row) ||
     !Number.isSafeInteger(column) ||
+    !Number.isSafeInteger(width) ||
+    width <= 0 ||
     row < 0 ||
     row >= viewport.rows ||
     column < 0 ||
-    column >= viewport.columns
+    column + width > viewport.columns
   ) {
     throw new Error(
       `terminal ${operation} is outside active viewport ${viewport.columns}x${viewport.rows}: ${
@@ -684,6 +720,10 @@ function assertViewportCoordinate(operation, row, column, viewport) {
       };${column + 1}`,
     );
   }
+}
+
+function terminalGraphemeWidth(value) {
+  return graphemeMetrics(value).widths[0] ?? 1;
 }
 
 function errorMessage(result) {
