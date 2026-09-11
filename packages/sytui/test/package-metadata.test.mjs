@@ -495,9 +495,13 @@ test("documents the current incubation-alpha contract", () => {
 
 test("requires the declared Node evidence cell in standalone CI", () => {
   const workflow = readFileSync(CI_WORKFLOW, "utf8");
-  assert.match(workflow, /\n  check:\n/u);
-  assert.match(workflow, /node-version: 22\s*$/mu);
-  assert.match(workflow, /run: npm run check/u);
+  const checkJob = workflowSection(workflow, "check", "docs");
+  assert.match(checkJob, /node-version: 22\s*$/mu);
+  assert.match(
+    checkJob,
+    /- name: Run checks\n        run: \|\n          unset CARGO_INCREMENTAL CARGO_TERM_COLOR\n          npm run check/u,
+  );
+  assert.doesNotMatch(checkJob, /CARGO_(?:INCREMENTAL|TERM_COLOR):/u);
 });
 
 test("requires the aggregate gate to consume packed Node and Bun candidates", () => {

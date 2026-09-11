@@ -68,10 +68,9 @@ jobs:
       - name: Install dependencies
         run: npm ci
       - name: Run checks
-        env:
-          CARGO_INCREMENTAL: ""
-          CARGO_TERM_COLOR: ""
-        run: npm run check
+        run: |
+          unset CARGO_INCREMENTAL CARGO_TERM_COLOR
+          npm run check
 
   docs:
     name: Documentation
