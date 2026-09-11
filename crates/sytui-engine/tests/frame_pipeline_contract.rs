@@ -442,14 +442,18 @@ fn native_pipeline_fills_styled_container_padding_without_losing_text_color() {
     engine.layout(LayoutViewport { columns: 8, rows: 4 }).expect("layout");
 
     let frame = engine.commit_frame(8).expect("frame");
+    let background_mask = 0x1ff_ffff_u64 << 33;
     let background = ((1_u64 << 24) | 0x00ee_eeee) << 33;
+    let wrong_background = ((1_u64 << 24) | 0x00ff_ffff) << 33;
     let foreground = 24_u64 << 8;
     for (index, cell) in frame.screen().cells().iter().enumerate() {
-        assert_eq!(cell.style().id() & background, background, "cell {index}");
+        assert_eq!(cell.style().id() & background_mask, background, "cell {index}");
     }
     let text_cell = frame.screen().cell(1, 1).expect("card text cell");
     assert_eq!(text_cell.style().id() & foreground, foreground);
-    assert_eq!(frame.screen().cell(0, 0).expect("top padding").role(), CellRole::Empty);
+    let top_padding = frame.screen().cell(0, 0).expect("top padding");
+    assert_eq!(top_padding.role(), CellRole::Empty);
+    assert_ne!(top_padding.style().id() & background_mask, wrong_background);
     assert_eq!(frame.screen().cell(3, 7).expect("bottom padding").role(), CellRole::Empty);
 }
 
