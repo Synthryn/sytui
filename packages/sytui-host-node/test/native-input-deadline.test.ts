@@ -1,8 +1,13 @@
 import { describe, expect, it } from "vitest";
 
+import type { RouteEvidence } from "@sytui/spec";
 import { NodeHostReader } from "../src/host-node-read.ts";
 import {
+  CapabilityLedger,
   InputParser,
+  NodeTerminalHost,
+  PLAIN_ADAPTER,
+  ProbeBroker,
   SerializedWriter,
   TerminalSession,
   type NodeHostReadReceipt,
@@ -10,6 +15,7 @@ import {
   type NodeTerminalHandle,
   type NodeTerminalHandleReadResult,
   type NodeTerminalNativeInputResult,
+  type PlainRouteConfiguration,
   type WriterSink,
 } from "../src/index.ts";
 
@@ -44,6 +50,59 @@ function sink(): WriterSink {
 function required<Value>(value: Value | undefined): Value {
   if (value === undefined) throw new Error("test fixture value unavailable");
   return value;
+}
+
+const ROUTE: RouteEvidence = {
+  routeId: "route-1",
+  routeGeneration: "1",
+  observedAt: "1",
+  topology: [
+    {
+      kind: "terminal",
+      name: "declared-terminal",
+      version: "0.1",
+      configurationHash: "a".repeat(64),
+    },
+  ],
+};
+
+const PLAIN_ROUTE: PlainRouteConfiguration = {
+  kind: "plain",
+  adapterVersion: "0.1",
+  configurationRevision: "0.1",
+  route: ROUTE,
+  profile: { kind: "plain", revision: "0.1" },
+};
+
+function publicHost(
+  handle: NodeTerminalHandle,
+  scheduler: NodeHostTeardownScheduler,
+): NodeTerminalHost {
+  const capabilities = new CapabilityLedger({ route: "route-1", routeGeneration: "1" });
+  const probes = new ProbeBroker({
+    ledger: capabilities,
+    parserLeases: {
+      acquire(context) {
+        return { ...context, release: () => undefined };
+      },
+    },
+    querySink: { send: () => undefined },
+  });
+  const session = new TerminalSession({
+    parser: new InputParser({ limits: { sequenceTimeoutMs: 10 }, routeGeneration: "1" }),
+    routeGeneration: "1",
+    writer: new SerializedWriter(sink()),
+  });
+  return new NodeTerminalHost({
+    adapter: PLAIN_ADAPTER,
+    capabilities,
+    clock: { now: () => 10 },
+    handle,
+    probes,
+    route: PLAIN_ROUTE,
+    session,
+    teardown: { scheduler, timeoutMs: 100 },
+  });
 }
 
 function inputReads(followup: Promise<NodeTerminalHandleReadResult>): NodeTerminalHandle["read"] {
@@ -398,5 +457,85 @@ describe("native PTY input deadline", () => {
     expect(scheduled).toEqual([10, 10]);
     host.beginClose();
     await session.close();
+  });
+
+  it("quarantines a pending physical read across native ingress replacement", async () => {
+    const expiration = deferred<void>();
+    const pendingRead = deferred<NodeTerminalHandleReadResult>();
+    const calls: string[] = [];
+    let oldDeadline = { pending: false, generation: "old-0" };
+    let oldFeedCalls = 0;
+    let newFeedCalls = 0;
+    const expirations = [expiration.promise, NEVER];
+    const reads: Array<NodeTerminalHandleReadResult | Promise<NodeTerminalHandleReadResult>> = [
+      { outcome: "input", input: Uint8Array.of(0x1b) },
+      pendingRead.promise,
+      { outcome: "eof" },
+    ];
+    const host = publicHost(
+      {
+        open: () => ({ outcome: "opened" }),
+        read: () => {
+          calls.push("read");
+          return required(reads.shift());
+        },
+        close: () => ({ outcome: "closed" }),
+      },
+      {
+        schedule(timeoutMs) {
+          expect(timeoutMs).toBe(10);
+          const expired = required(expirations.shift());
+          return { expired, cancel: () => undefined };
+        },
+      },
+    );
+    await host.open();
+
+    const release = host.attachNativeInputIngress({
+      feedInput: () => {
+        oldFeedCalls += 1;
+        oldDeadline = { pending: true, generation: "old-1" };
+      },
+      pendingDeadline: () => oldDeadline,
+      advanceInput: () => undefined,
+      resize: () => undefined,
+    });
+    await expect(host.read()).resolves.toMatchObject({ outcome: "events", events: [] });
+
+    const first = host.read();
+    for (let index = 0; index < 8; index += 1) await Promise.resolve();
+    expect(calls).toEqual(["read", "read"]);
+    expiration.resolve(undefined);
+    await expect(first).resolves.toMatchObject({ outcome: "events", events: [] });
+
+    release();
+    let newDeadline = { pending: false, generation: "new-0" };
+    const nextRelease = host.attachNativeInputIngress({
+      feedInput: () => {
+        newFeedCalls += 1;
+        newDeadline = { pending: true, generation: "new-1" };
+      },
+      pendingDeadline: () => newDeadline,
+      eof: () => undefined,
+      resize: () => undefined,
+    });
+    const second = host.read();
+    let secondSettled = false;
+    void second.then(() => {
+      secondSettled = true;
+      return undefined;
+    });
+    for (let index = 0; index < 8; index += 1) await Promise.resolve();
+    expect(secondSettled).toBe(false);
+    expect(calls).toEqual(["read", "read"]);
+
+    pendingRead.resolve({ outcome: "input", input: "late" });
+    await expect(second).resolves.toMatchObject({ outcome: "eof" });
+    expect(calls).toEqual(["read", "read", "read"]);
+    expect(oldFeedCalls).toBe(1);
+    expect(newFeedCalls).toBe(0);
+
+    nextRelease();
+    await host.close();
   });
 });

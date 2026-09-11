@@ -199,7 +199,7 @@ export class NodeHostReader {
   }
 
   private async readFromHandle(): Promise<NodeHostReadReceipt> {
-    const context = this.beginHandleRead();
+    const context = await this.beginHandleRead();
     if (context === null) return this.inactiveInputReceipt();
     const deadlineAtMs =
       this.#nativeInputIngress === null
@@ -224,7 +224,7 @@ export class NodeHostReader {
     return this.consumeHandleRead(context, observed, deadlineAtMs);
   }
 
-  private beginHandleRead(): HandleReadContext | null {
+  private async beginHandleRead(): Promise<HandleReadContext | null> {
     const fenceChanged = this.nativeInputFenceChanged.bind(this);
     if (
       fenceChanged(
@@ -236,6 +236,12 @@ export class NodeHostReader {
       return null;
     }
     const pending = this.#pendingHandleRead;
+    if (pending !== null && this.handleReadFenceChanged(pending)) {
+      const settled = await Promise.race([pending.operation, this.#readCancellation]);
+      if (settled === undefined) return null;
+      if (this.#pendingHandleRead?.operation === pending.operation) this.#pendingHandleRead = null;
+      return this.beginHandleRead();
+    }
     this.#pendingHandleRead = null;
     const nativeInputIngress =
       pending === null ? this.#nativeInputIngress : pending.nativeInputIngress;
@@ -289,13 +295,7 @@ export class NodeHostReader {
     deadlineAtMs: number | null,
   ): Promise<NodeHostReadReceipt> {
     if (observed.kind === "deadline") {
-      if (
-        this.nativeInputFenceChanged(
-          context.nativeInputIngress,
-          context.nativeInputIngressEpoch,
-          context.nativeInputIngressToken,
-        )
-      ) {
+      if (this.handleReadFenceChanged(context)) {
         return this.inactiveHandleRead(context);
       }
       this.rememberHandleRead(
@@ -348,13 +348,7 @@ export class NodeHostReader {
       if (this.#closing) this.trackLateRead(context.operation);
       return unavailableReceipt(toHostError("read terminal input", observed.result.cause));
     }
-    if (
-      this.nativeInputFenceChanged(
-        context.nativeInputIngress,
-        context.nativeInputIngressEpoch,
-        context.nativeInputIngressToken,
-      )
-    ) {
+    if (this.handleReadFenceChanged(context)) {
       if (this.#closing) this.trackLateRead(context.operation);
       return this.inactiveInputReceipt();
     }
@@ -429,6 +423,14 @@ export class NodeHostReader {
       this.#nativeInputIngress !== ingress ||
       this.#nativeInputIngressEpoch !== epoch ||
       this.#nativeInputIngressToken !== token
+    );
+  }
+
+  private handleReadFenceChanged(context: HandleReadContext): boolean {
+    return this.nativeInputFenceChanged(
+      context.nativeInputIngress,
+      context.nativeInputIngressEpoch,
+      context.nativeInputIngressToken,
     );
   }
 
