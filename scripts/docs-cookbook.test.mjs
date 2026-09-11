@@ -18,6 +18,7 @@ const TYPESCRIPT_CLI = resolve(
 );
 const TSX_CLI = resolve(REPOSITORY_ROOT, "node_modules/tsx/dist/cli.mjs");
 const GUIDE_FILES = [
+  "common-workflows.md",
   "responsive-layout.md",
   "website-chat.md",
   "forms-editor.md",

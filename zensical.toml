@@ -16,6 +16,7 @@ nav = [
   ] },
   { "Guides" = [
     "guides/index.md",
+    "guides/common-workflows.md",
     "guides/website-chat.md",
     "guides/tailwind-css-migration.md",
   ] },
