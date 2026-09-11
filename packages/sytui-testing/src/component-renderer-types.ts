@@ -279,6 +279,8 @@ export interface ComponentTestScreen {
   /** Current visible text projection, without trailing blank rows or columns. */
   readonly text: string;
   captureText(): string;
+  /** Return the currently focused semantic node ID, or null when focus is absent. */
+  queryFocused(): string | null;
   getByText(
     text: ComponentTestTextMatcher,
     options?: ComponentTestTextQueryOptions,
@@ -295,6 +297,8 @@ export interface ComponentTestScreen {
     role: AccessibilityNode["role"],
     options?: ComponentTestRoleQueryOptions,
   ): ComponentTestScreenMatch;
+  /** Assert the focused semantic node ID, including an explicit no-focus state. */
+  assertFocus(expected: string | null): void;
   waitFor<Value>(
     assertion: () => Value | Promise<Value>,
     options?: ComponentTestWaitOptions,

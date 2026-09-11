@@ -25,6 +25,45 @@ function fixture() {
   });
 }
 
+function focusFixture() {
+  return View({
+    children: [
+      View({
+        bindings: [
+          {
+            actionId: 3n,
+            commandId: "focus.first",
+            pointerRoutes: [{ button: "primary", gesture: "activate" }],
+            title: "First",
+          },
+        ],
+        id: 3n,
+        semantics: { name: "First", role: "button" },
+        style: {
+          interaction: { focusable: true, pointerEvents: "auto" },
+          layout: { height: { kind: "cells", value: 1 }, width: { kind: "cells", value: 8 } },
+        },
+      }),
+      View({
+        bindings: [
+          {
+            actionId: 4n,
+            commandId: "focus.second",
+            pointerRoutes: [{ button: "primary", gesture: "activate" }],
+            title: "Second",
+          },
+        ],
+        id: 4n,
+        semantics: { name: "Second", role: "button" },
+        style: {
+          interaction: { focusable: true, pointerEvents: "auto" },
+          layout: { height: { kind: "cells", value: 1 }, width: { kind: "cells", value: 8 } },
+        },
+      }),
+    ],
+  });
+}
+
 describe("screen queries", () => {
   it("queries labels, roles, and visible text without a host handle", () => {
     const renderer = renderComponent(fixture, { viewport: { columns: 30, rows: 4 } });
@@ -95,5 +134,35 @@ describe("screen queries", () => {
     );
 
     expect(renderer.dispose().ok).toBe(true);
+  });
+
+  it("asserts focus transitions through keyboard and pointer routes", async () => {
+    const renderer = renderComponent(focusFixture, {
+      actionPolicy: "allow-unmanaged",
+      viewport: { columns: 16, rows: 2 },
+    });
+    const queries = createScreenQueries(renderer);
+    try {
+      expect(queries.queryFocused()).toBeNull();
+      queries.assertFocus(null);
+
+      await expect(renderer.user.keyboard("Tab")).resolves.toMatchObject({ ok: true });
+      expect(queries.queryFocused()).toBe("3");
+      queries.assertFocus("3");
+
+      await expect(
+        renderer.user.clickTarget(queries.getByRole("button", { name: "Second" })),
+      ).resolves.toMatchObject({ ok: true });
+      expect(queries.queryFocused()).toBe("4");
+      queries.assertFocus("4");
+      expect(renderer.screen.queryFocused()).toBe("4");
+      renderer.screen.assertFocus("4");
+      expect(screen(renderer).queryFocused()).toBe("4");
+      expect(() => queries.assertFocus("3")).toThrow(
+        'screen: focused node ID expected "3" but received "4"',
+      );
+    } finally {
+      expect(renderer.dispose().ok).toBe(true);
+    }
   });
 });

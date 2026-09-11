@@ -396,9 +396,11 @@ export type {
 } from "./tailwind-compatibility.ts";
 export {
   assertScreenFrame,
+  assertScreenFocus,
   assertScreenSemantic,
   createScreenQueries,
   getByLabel,
+  queryFocused,
   queryByLabel,
   screen,
   SCREEN_QUERY_LIMITS,
@@ -407,6 +409,7 @@ export type {
   ScreenCursorAssertion,
   ScreenFrameAssertion,
   ScreenQueries,
+  ScreenFocusAssertion,
   ScreenQueryLabelOptions,
   ScreenQueryMatch,
   ScreenQueryRoleOptions,

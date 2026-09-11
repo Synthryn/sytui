@@ -18,4 +18,9 @@ describe("packed @sytui/testing native harness import", () => {
     assert.equal(testing.materializeTailwindCompatibilityToken(".bg-*"), "bg-1");
     assert.equal(testing.materializeTailwindCompatibilityToken("bg-[#0a141e]"), "bg-[#0a141e]");
   });
+
+  it("exposes focus assertions from the public package entrypoint", () => {
+    assert.equal(typeof testing.assertScreenFocus, "function");
+    assert.equal(typeof testing.queryFocused, "function");
+  });
 });

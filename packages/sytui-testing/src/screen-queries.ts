@@ -51,6 +51,8 @@ export interface ScreenQueryRoleOptions extends ScreenQueryTextOptions {
 
 export type ScreenQueryLabelOptions = ScreenQueryTextOptions;
 
+export type ScreenFocusAssertion = string | null;
+
 export interface ScreenFrameAssertion {
   readonly columns?: number;
   readonly cursor?: ScreenCursorAssertion;
@@ -83,6 +85,8 @@ export interface ScreenSemanticAssertion {
 export interface ScreenQueries {
   readonly text: string;
   captureText(): string;
+  /** Return the currently focused semantic node ID, or null when focus is absent. */
+  queryFocused(): string | null;
   getByLabel(label: ComponentTestTextMatcher, options?: ScreenQueryLabelOptions): ScreenQueryMatch;
   getByRole(role: AccessibilityNode["role"], options?: ScreenQueryRoleOptions): ScreenQueryMatch;
   getByText(text: ComponentTestTextMatcher, options?: ScreenQueryTextOptions): ScreenQueryMatch;
@@ -98,6 +102,8 @@ export interface ScreenQueries {
     text: ComponentTestTextMatcher,
     options?: ScreenQueryTextOptions,
   ): ScreenQueryMatch | null;
+  /** Assert the focused semantic node ID, including an explicit no-focus state. */
+  assertFocus(expected: ScreenFocusAssertion): void;
   assertFrame(expected: ScreenFrameAssertion): void;
   assertSemantic(expected: ScreenSemanticAssertion): void;
 }
@@ -111,12 +117,14 @@ export function createScreenQueries(source: ScreenQuerySource): ScreenQueries {
       return captureText(source);
     },
     captureText: () => captureText(source),
+    queryFocused: () => queryFocused(source),
     getByLabel: (label, options) => getByLabel(source, label, options),
     getByRole: (role, options) => getByRole(source, role, options),
     getByText: (text, options) => getByText(source, text, options),
     queryByLabel: (label, options) => queryByLabel(source, label, options),
     queryByRole: (role, options) => queryByRole(source, role, options),
     queryByText: (text, options) => queryByText(source, text, options),
+    assertFocus: (expected) => assertScreenFocus(source, expected),
     assertFrame: (expected) => assertScreenFrame(source, expected),
     assertSemantic: (expected) => assertScreenSemantic(source, expected),
   };
@@ -126,6 +134,18 @@ export function createScreenQueries(source: ScreenQuerySource): ScreenQueries {
 /** Alias with test-library-style call syntax: `screen(renderer).getByRole(...)`. */
 export function screen(source: ScreenQuerySource): ScreenQueries {
   return createScreenQueries(source);
+}
+
+/** Return the focused semantic node ID, or null when the render has no focus. */
+export function queryFocused(source: ScreenQuerySource): string | null {
+  return checkedSemantic(source.semantic).focusedNodeId;
+}
+
+/** Assert a focused semantic node ID without traversing the private scene. */
+export function assertScreenFocus(source: ScreenQuerySource, expected: ScreenFocusAssertion): void {
+  if (expected !== null) checkedText("focused node ID", expected);
+  const actual = queryFocused(source);
+  if (actual !== expected) throw assertionMismatch("focused node ID", expected, actual);
 }
 
 export function getByText(

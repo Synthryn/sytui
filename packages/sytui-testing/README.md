@@ -58,6 +58,21 @@ expect(renderer.screen.captureText()).toContain("draft");
 renderer.dispose();
 ```
 
+### Focus assertions
+
+Use the public focus projection instead of walking scene or interaction
+artifacts. `queryFocused()` returns the focused semantic node ID or `null` when
+no node is focused; `assertFocus` accepts the same explicit absence value:
+
+```ts
+renderer.screen.assertFocus(null);
+await renderer.user.keyboard("Tab");
+renderer.screen.assertFocus("1");
+```
+
+The projection is updated by both keyboard and pointer routes, so the same
+assertion can cover a focus transition through either input path.
+
 ### Authored keymaps
 
 `testRender` accepts the same bounded command definitions used by the core

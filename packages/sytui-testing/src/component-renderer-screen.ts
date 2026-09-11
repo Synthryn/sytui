@@ -107,6 +107,7 @@ export function createScreen(renderer: ComponentTestRenderer): ComponentTestScre
       return captureFrameText(renderer.frame);
     },
     captureText: () => captureFrameText(renderer.frame),
+    queryFocused: () => renderer.semantic.focusedNodeId,
     getByText: (text: ComponentTestTextMatcher, options?: ComponentTestTextQueryOptions) =>
       getByText(renderer, text, options),
     queryByText: (text: ComponentTestTextMatcher, options?: ComponentTestTextQueryOptions) =>
@@ -115,6 +116,7 @@ export function createScreen(renderer: ComponentTestRenderer): ComponentTestScre
       queryByRole(renderer, role, options),
     getByRole: (role: AccessibilityNode["role"], options?: ComponentTestRoleQueryOptions) =>
       getByRole(renderer, role, options),
+    assertFocus: (expected) => assertFocus(renderer, expected),
     waitFor<Value>(
       assertion: () => Value | Promise<Value>,
       options?: ComponentTestWaitOptions,
@@ -125,6 +127,22 @@ export function createScreen(renderer: ComponentTestRenderer): ComponentTestScre
       waitForText(renderer, text, options),
   };
   return Object.freeze(screen);
+}
+
+export function assertFocus(renderer: ComponentTestRenderer, expected: string | null): void {
+  if (expected !== null && expected.length > 4_194_304) {
+    throw new RangeError("screen: focused node ID exceeds 4194304 characters");
+  }
+  const actual = renderer.semantic.focusedNodeId;
+  if (actual !== expected) {
+    throw new Error(
+      `screen: focused node ID expected ${describeFocus(expected)} but received ${describeFocus(actual)}`,
+    );
+  }
+}
+
+function describeFocus(value: string | null): string {
+  return value === null ? "null" : JSON.stringify(value);
 }
 
 export function getByText(
