@@ -330,6 +330,7 @@ export type {
   CommandPaletteProps,
   ButtonPartStyles,
   ButtonProps,
+  ComposerPartStyles,
   BoxProps,
   ColumnProps,
   CenteredStageProps,

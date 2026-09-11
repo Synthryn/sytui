@@ -1,4 +1,4 @@
-import type { CatalogueComponent } from "./component-types.ts";
+import type { CatalogueComponent, ComposerPartStyles, UIPartStyle } from "./component-types.ts";
 import {
   createElement,
   retainInputControllerMetadata,
@@ -19,15 +19,22 @@ import {
   fraction,
   mergeInteraction,
   mergeLayout,
+  mergeUIStyle,
   withDisabled,
   withRole,
   withValue,
 } from "./component-helpers.ts";
-import { actionBindings, boundedComponentId, cleanProps } from "./component-utils.ts";
+import {
+  actionBindings,
+  applyPartStyle,
+  boundedComponentId,
+  cleanProps,
+} from "./component-utils.ts";
 import { Button, Text } from "./controls.ts";
 import { Editor } from "./overlays.ts";
 import { boundedColumns } from "./catalogue/shell-policy.ts";
 import { withResponsiveColumns } from "./responsive.ts";
+import { mergeUIClassName } from "./theme.ts";
 
 export const DEFAULT_COMPOSER_COLUMNS = 80;
 export const DEFAULT_COMPOSER_HEIGHT = 1;
@@ -77,6 +84,8 @@ export interface ComposerProps extends UICommonProps {
   readonly toolLabel?: string;
   /** Optional one-row content slot adjacent to the editor and action rail. */
   readonly attachments?: UIChild;
+  /** Caller-owned visual styles for the bounded Composer surfaces. */
+  readonly partStyles?: ComposerPartStyles;
 }
 
 /**
@@ -112,7 +121,9 @@ export const Composer: CatalogueComponent<ComposerProps> = (props: ComposerProps
     toolStates,
     toolLabel = "tools",
     attachments,
+    className: sourceClassName,
     bindings,
+    partStyles,
     ...rest
   } = props;
   const label = boundedText(sourceLabel, MAX_COMPOSER_LABEL_LENGTH, "composer");
@@ -132,6 +143,7 @@ export const Composer: CatalogueComponent<ComposerProps> = (props: ComposerProps
   const editorDisabled = disabled;
   const submitDisabled = disabled || isLoading;
   const safeTools = boundedTools(sourceTools ?? toolStates);
+  const surfaces = composerSurfaceStyles(sourceClassName, rest.style, partStyles);
   const editor = composerEditor({
     cancelDisabled: disabled,
     cancelCommandId,
@@ -140,7 +152,8 @@ export const Composer: CatalogueComponent<ComposerProps> = (props: ComposerProps
     id: controller === undefined ? suffixedId(props.id, "editor") : undefined,
     label: `${label} input`,
     placeholder: boundedText(placeholder, MAX_COMPOSER_MESSAGE_LENGTH, "write a message"),
-    restStyle: rest.style,
+    className: composerPartClassName(surfaces.editor),
+    restStyle: composerPartStyle(surfaces.editor),
     semantics: rest.semantics,
     submitCommandId,
     submitDisabled,
@@ -156,13 +169,21 @@ export const Composer: CatalogueComponent<ComposerProps> = (props: ComposerProps
     showCancel: showCancel && isLoading,
     submitCommandId,
     submitLabel,
+    partStyle: surfaces.actions,
   });
-  const statusSurface = renderStatus(effectiveStatus, statusMessage, error, label);
-  const attachmentSurface = renderAttachments(attachments, label);
+  const statusSurface = renderStatus(effectiveStatus, statusMessage, error, label, surfaces.status);
+  const attachmentSurface = renderAttachments(attachments, label, surfaces.attachments);
   const toolSurface =
     safeTools.length === 0
       ? undefined
-      : renderTools(safeTools, toolLabel, safeColumns, unicodeProfile);
+      : renderTools(
+          safeTools,
+          toolLabel,
+          safeColumns,
+          unicodeProfile,
+          surfaces.tools,
+          surfaces.tool,
+        );
   const content: UIChild[] = [];
   if (attachmentSurface !== undefined) content.push(attachmentSurface);
   content.push(editor, controls);
@@ -173,10 +194,11 @@ export const Composer: CatalogueComponent<ComposerProps> = (props: ComposerProps
   return NativeView(
     cleanProps({
       ...rest,
+      className: surfaces.rootClassName,
       id: props.id,
       children: content,
       label,
-      style: composerStyle(rest.style),
+      style: composerStyle(surfaces.rootStyle),
       semantics: composerSemantics(
         rest.semantics,
         label,
@@ -198,6 +220,7 @@ interface ComposerEditorOptions {
   readonly id: UIKey | undefined;
   readonly label: string;
   readonly placeholder: string;
+  readonly className: UICommonProps["className"] | undefined;
   readonly restStyle: UIStyle | undefined;
   readonly semantics: UISemantics | undefined;
   readonly submitCommandId: string;
@@ -213,9 +236,11 @@ function composerEditor(options: ComposerEditorOptions): UIElement {
     options.submitDisabled,
     options.cancelDisabled,
   );
+  const surfaceStyle = editorSurfaceStyle(options.restStyle);
   const sourceEditor = Editor({
     id: options.id,
     label: options.label,
+    className: options.className,
     value: options.value,
     placeholder: options.placeholder,
     height: options.height,
@@ -224,7 +249,7 @@ function composerEditor(options: ComposerEditorOptions): UIElement {
     // selective submit/cancel contract in the explicit bindings instead.
     disabled: false,
     bindings,
-    style: editorStyle(options.restStyle),
+    style: surfaceStyle,
   });
   const editor = options.disabled
     ? createElement(
@@ -232,7 +257,7 @@ function composerEditor(options: ComposerEditorOptions): UIElement {
         {
           ...sourceEditor.props,
           style: mergeInteraction(
-            mergeLayout(options.restStyle, {
+            mergeLayout(surfaceStyle, {
               width: fraction(1),
               overflow: "clip",
             }),
@@ -266,6 +291,7 @@ function controlsSurface(options: {
   readonly showCancel: boolean;
   readonly submitCommandId: string;
   readonly submitLabel: string;
+  readonly partStyle: UIPartStyle | undefined;
 }): UIElement {
   const submitLabel = boundedText(options.submitLabel, MAX_COMPOSER_LABEL_LENGTH, "send");
   const cancelLabel = boundedText(
@@ -304,7 +330,7 @@ function controlsSurface(options: {
     });
     controls.push(cancel);
   }
-  return NativeView({
+  const surface = NativeView({
     children: controls,
     label: `${options.label} actions`,
     style: {
@@ -323,6 +349,7 @@ function controlsSurface(options: {
       value: options.isLoading ? "loading" : "ready",
     },
   });
+  return applyPartStyle(surface, options.partStyle);
 }
 
 function renderStatus(
@@ -330,6 +357,7 @@ function renderStatus(
   statusMessage: string | undefined,
   error: string | undefined,
   label: string,
+  partStyle: UIPartStyle | undefined,
 ): UIElement | undefined {
   const effectiveError =
     error ?? (status === "error" ? (statusMessage ?? "unable to submit") : undefined);
@@ -341,7 +369,7 @@ function renderStatus(
   if (message === undefined) return undefined;
   const tone =
     effectiveError === undefined ? (status === "success" ? "success" : "muted") : "danger";
-  return NativeView({
+  const surface = NativeView({
     children: Text({ text: message, tone }),
     label: effectiveError === undefined ? `${label} status` : `${label} error`,
     style: statusStyle(),
@@ -353,13 +381,18 @@ function renderStatus(
       live: effectiveError === undefined ? "polite" : "assertive",
     },
   });
+  return applyPartStyle(surface, partStyle);
 }
 
-function renderAttachments(attachments: UIChild | undefined, label: string): UIElement | undefined {
+function renderAttachments(
+  attachments: UIChild | undefined,
+  label: string,
+  partStyle: UIPartStyle | undefined,
+): UIElement | undefined {
   if (attachments === undefined) return undefined;
   const children = flattenChildren(attachments);
   if (children.length === 0) return undefined;
-  return NativeView({
+  const surface = NativeView({
     children,
     label: `${label} attachments`,
     style: {
@@ -378,6 +411,7 @@ function renderAttachments(attachments: UIChild | undefined, label: string): UIE
       value: "attachments",
     },
   });
+  return applyPartStyle(surface, partStyle);
 }
 
 function renderTools(
@@ -385,10 +419,12 @@ function renderTools(
   label: string,
   columns: number,
   profile: UnicodeProfileId | undefined,
+  partStyle: UIPartStyle | undefined,
+  toolPartStyle: UIPartStyle | undefined,
 ): UIElement {
   const safeLabel = boundedText(label, MAX_COMPOSER_LABEL_LENGTH, "tools");
-  return NativeView({
-    children: tools.map((tool) => renderTool(tool, columns, profile)),
+  const surface = NativeView({
+    children: tools.map((tool) => renderTool(tool, columns, profile, toolPartStyle)),
     label: safeLabel,
     style: {
       layout: {
@@ -403,19 +439,21 @@ function renderTools(
       value: `${String(tools.length)} tool${tools.length === 1 ? "" : "s"}`,
     },
   });
+  return applyPartStyle(surface, partStyle);
 }
 
 function renderTool(
   tool: ComposerTool,
   columns: number,
   profile: UnicodeProfileId | undefined,
+  partStyle: UIPartStyle | undefined,
 ): UIElement {
   const label = boundedText(tool.label, MAX_COMPOSER_LABEL_LENGTH, "tool");
   const detail = boundedOptional(tool.detail, MAX_COMPOSER_TOOL_DETAIL_LENGTH);
   const state = toolStatusLabel(tool.status);
   const suffix = detail === undefined ? ` ${state}` : ` ${state}: ${detail}`;
   const text = fitColumns(`${toolMarker(tool.status)} ${label}${suffix}`, columns, profile);
-  return NativeView({
+  const surface = NativeView({
     id: tool.id,
     children: Text({ text }),
     label,
@@ -428,6 +466,7 @@ function renderTool(
       value: detail === undefined ? state : `${state}: ${detail}`,
     },
   });
+  return applyPartStyle(surface, partStyle);
 }
 
 function editorBindings(
@@ -458,6 +497,110 @@ function actionBinding(
   });
 }
 
+interface ComposerSurfaceStyles {
+  readonly rootClassName: UICommonProps["className"] | undefined;
+  readonly rootStyle: UIStyle | undefined;
+  readonly editor: UIPartStyle | undefined;
+  readonly actions: UIPartStyle | undefined;
+  readonly status: UIPartStyle | undefined;
+  readonly tools: UIPartStyle | undefined;
+  readonly tool: UIPartStyle | undefined;
+  readonly attachments: UIPartStyle | undefined;
+}
+
+function composerSurfaceStyles(
+  sourceClassName: UICommonProps["className"] | undefined,
+  sourceStyle: UIStyle | undefined,
+  partStyles: ComposerPartStyles | undefined,
+): ComposerSurfaceStyles {
+  const rootStyle = mergeUIStyle(sourceStyle, partStyles?.root?.style);
+  const rootClassName = mergeUIClassName(sourceClassName, partStyles?.root?.className);
+  const inherited = surfacePartStyle(
+    mergeUIClassName(
+      surfaceVisualClassName(sourceClassName),
+      surfaceVisualClassName(partStyles?.root?.className),
+    ),
+    rootStyle,
+  );
+  return {
+    rootClassName,
+    rootStyle,
+    editor: mergeSurfacePartStyle(inherited, partStyles?.editor),
+    actions: mergeSurfacePartStyle(inherited, partStyles?.actions),
+    status: mergeSurfacePartStyle(inherited, partStyles?.status),
+    tools: mergeSurfacePartStyle(inherited, partStyles?.tools),
+    tool: mergeSurfacePartStyle(inherited, partStyles?.tool),
+    attachments: mergeSurfacePartStyle(inherited, partStyles?.attachments),
+  };
+}
+
+function surfacePartStyle(
+  className: UICommonProps["className"] | undefined,
+  style: UIStyle | undefined,
+): UIPartStyle | undefined {
+  const visualStyle = surfaceVisualStyle(style);
+  if (className === undefined && visualStyle === undefined) return undefined;
+  return {
+    ...(className === undefined ? {} : { className }),
+    ...(visualStyle === undefined ? {} : { style: visualStyle }),
+  };
+}
+
+function surfaceVisualStyle(style: UIStyle | undefined): UIStyle | undefined {
+  if (style === undefined) return undefined;
+  const { interaction, layout, ...visual } = style;
+  void interaction;
+  void layout;
+  return Object.keys(visual).length === 0 ? undefined : visual;
+}
+
+function surfaceVisualClassName(
+  className: UICommonProps["className"] | undefined,
+): UICommonProps["className"] | undefined {
+  if (typeof className !== "string") return className;
+  const visual = className
+    .split(/\s+/u)
+    .filter((token) => !isLayoutClassName(token))
+    .join(" ");
+  return visual.length === 0 ? undefined : mergeUIClassName(visual, undefined);
+}
+
+function isLayoutClassName(token: string): boolean {
+  const name = token.slice(token.lastIndexOf(":") + 1);
+  return (
+    name === "row" ||
+    name === "col" ||
+    name === "grow" ||
+    /^(?:gap|p|px|py|pt|pr|pb|pl|pbs|pbe|w|h|min-w|min-h|max-w|max-h|overflow|scrollbar|justify|items|text)-/u.test(
+      name,
+    )
+  );
+}
+
+function mergeSurfacePartStyle(
+  base: UIPartStyle | undefined,
+  override: UIPartStyle | undefined,
+): UIPartStyle | undefined {
+  if (base === undefined) return override;
+  if (override === undefined) return base;
+  const className = mergeUIClassName(base.className, override.className);
+  const style = mergeUIStyle(base.style, override.style);
+  return {
+    ...(className === undefined ? {} : { className }),
+    ...(style === undefined ? {} : { style }),
+  };
+}
+
+function composerPartClassName(
+  part: UIPartStyle | undefined,
+): UICommonProps["className"] | undefined {
+  return part?.className;
+}
+
+function composerPartStyle(part: UIPartStyle | undefined): UIStyle | undefined {
+  return part?.style;
+}
+
 function composerStyle(style: UIStyle | undefined): UIStyle {
   return mergeLayout(style, {
     direction: "column",
@@ -467,15 +610,12 @@ function composerStyle(style: UIStyle | undefined): UIStyle {
   });
 }
 
-function editorStyle(style: UIStyle | undefined): UIStyle {
-  return {
-    layout: {
-      width: fraction(1),
-      padding: 0,
-      overflow: "clip",
-    },
-    ...(style?.paint === undefined ? {} : { paint: style.paint }),
-  };
+function editorSurfaceStyle(style: UIStyle | undefined): UIStyle {
+  return mergeLayout(style, {
+    width: fraction(1),
+    padding: 0,
+    overflow: "clip",
+  });
 }
 
 function controlStyle(width: ReturnType<typeof fraction>): UIStyle {

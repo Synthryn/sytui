@@ -139,6 +139,7 @@ const contentStates = ["default", "empty", "truncated"];
 const interactiveStates = ["default", "focused", "disabled"];
 const collectionStates = ["default", "selected", "empty"];
 const feedbackStates = ["default", "loading", "failure"];
+const composerProps = ["value", "status", "loading", "partStyles"];
 
 export const DEFINITIONS: readonly CatalogueDefinition[] = Object.freeze([
   component(
@@ -346,9 +347,7 @@ export const DEFINITIONS: readonly CatalogueDefinition[] = Object.freeze([
     value: "Example",
     columns: 80,
   }),
-  component(Composer, "Composer", "forms", ["value", "status", "loading"], interactiveStates, {
-    columns: 80,
-  }),
+  component(Composer, "Composer", "forms", composerProps, interactiveStates, { columns: 80 }),
   component(Form, "Form", "forms", ["children", "label"], interactiveStates, {
     children: sampleText,
   }),

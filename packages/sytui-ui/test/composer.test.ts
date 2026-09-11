@@ -283,6 +283,58 @@ describe("@sytui/ui composer", () => {
     expect(success.children[2]?.children[0]?.props).toMatchObject({ text: "sent" });
   });
 
+  it("applies root visual styles to owned surfaces without touching caller content", () => {
+    const attachment = Text({
+      text: "report.pdf",
+      className: "underline",
+      style: { paint: { foreground: "success" } },
+    });
+    const nested = Text({ text: "nested", className: "italic" });
+    const composer = Composer({
+      className: "bg-surface fg-text",
+      columns: 80,
+      style: { layout: { gap: 2 }, paint: { background: "canvas", foreground: "muted" } },
+      attachments: attachment,
+      children: nested,
+      status: "success",
+      statusMessage: "sent",
+      tools: [{ id: "search", label: "search", status: "running" }],
+      partStyles: {
+        root: { style: { paint: { background: "panel" } } },
+        editor: { className: "bg-raised", style: { paint: { foreground: "accent" } } },
+        actions: { className: "border-border" },
+        status: { className: "italic" },
+        tools: { className: "bg-raised" },
+        tool: { className: "underline" },
+        attachments: { className: "p-1" },
+      },
+    });
+
+    const [attachmentSurface, editor, actions, status, tools, content] = composer.children;
+    expect(composer.props).toMatchObject({
+      className: "bg-surface fg-text",
+      style: { layout: { direction: "column", gap: 2 }, paint: { background: "panel" } },
+    });
+    expect(editor?.props).toMatchObject({
+      className: "bg-surface fg-text bg-raised",
+      style: { paint: { background: "panel", foreground: "accent" } },
+    });
+    expect(actions?.props.className).toBe("bg-surface fg-text border-border");
+    expect(status?.props.className).toBe("bg-surface fg-text italic");
+    expect(tools?.props.className).toBe("bg-surface fg-text bg-raised");
+    expect(tools?.children[0]?.props.className).toBe("bg-surface fg-text underline");
+    expect(attachmentSurface?.props.className).toBe("bg-surface fg-text p-1");
+    expect(attachmentSurface?.children[0]).toBe(attachment);
+    expect(content).toBe(nested);
+    expect(attachment.props).toMatchObject({
+      className: "underline",
+      style: { paint: { foreground: "success" } },
+    });
+
+    const compact = Composer({ columns: 20, className: "col gap-1 p-1 bg-surface" });
+    expect(compact.children[0]?.props.className).toBe("bg-surface");
+  });
+
   it.each(["界", "a\u0301", "👩‍💻", "क्ष", "กำ"])(
     "keeps %s tool rows cell-safe from 1 to 20 columns",
     (sample) => {

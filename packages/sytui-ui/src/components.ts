@@ -115,6 +115,7 @@ export type {
   CenteredStageProps,
   ButtonPartStyles,
   ButtonProps,
+  ComposerPartStyles,
   DialogPartStyles,
   EditorProps,
   FocusableProps,

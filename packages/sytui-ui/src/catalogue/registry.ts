@@ -9,7 +9,7 @@ import type {
 } from "./registry-types.ts";
 
 /** The immutable revision of the public SyTUI component catalogue. */
-export const CATALOGUE_REVISION = "0.19" as const;
+export const CATALOGUE_REVISION = "0.20" as const;
 /** Alias that makes the versioned contract explicit at call sites. */
 export const COMPONENT_CATALOGUE_REVISION = CATALOGUE_REVISION;
 export { CATALOGUE_TRUSTED_HASHES } from "./trusted.ts";

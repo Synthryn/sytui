@@ -90,6 +90,10 @@ const composer = Composer({
 });
 ```
 
+Use `partStyles.root` for a shared visual surface and override the owned
+`editor`, `actions`, `status`, `tools`, `tool`, or `attachments` parts when
+needed. Styles do not leak into caller children.
+
 Use `value` for a caller-controlled draft. Use `controller` when the caller
 owns retained draft, caret, selection, focus, and undo state; if both are
 provided, the controller snapshot supplies the editor value. Read a retained

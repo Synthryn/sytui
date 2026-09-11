@@ -5,6 +5,7 @@ import {
   Box,
   Breadcrumb,
   Button,
+  Composer,
   Popover,
   Chart,
   CommandPalette,
@@ -22,6 +23,7 @@ import {
   type ApprovalRequest,
   type CatalogueComponent,
   type BoxProps,
+  type ComposerPartStyles,
   type BreadcrumbItem,
   type BreadcrumbProps,
   type ChartProps,
@@ -95,6 +97,20 @@ describe("@sytui/ui public authoring types", () => {
       role: "toolbar",
       state: { expanded: false },
     });
+  });
+
+  it("exposes the bounded Composer surface style contract", () => {
+    const partStyles: ComposerPartStyles = {
+      root: { className: "bg-surface" },
+      editor: { className: "bg-raised" },
+      actions: { className: "border-border" },
+      status: { className: "fg-muted" },
+      tools: { className: "bg-surface" },
+      tool: { className: "underline" },
+      attachments: { className: "p-1" },
+    };
+
+    expect(Composer({ columns: 20, partStyles }).props.className).toBe("bg-surface");
   });
 
   it("exposes a typed breadcrumb path surface", () => {

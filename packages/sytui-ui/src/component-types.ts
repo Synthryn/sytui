@@ -47,6 +47,9 @@ export type UIPartStyles<Part extends string> = Readonly<Partial<Record<Part, UI
 export type ButtonPartStyles = UIPartStyles<"root" | "content">;
 export type InputPartStyles = UIPartStyles<"root" | "input">;
 export type LayoutPartStyles = UIPartStyles<"root" | "content">;
+export type ComposerPartStyles = UIPartStyles<
+  "root" | "editor" | "actions" | "status" | "tools" | "tool" | "attachments"
+>;
 export type TabsPartStyles = UIPartStyles<"root" | "tablist" | "tab" | "tabpanel">;
 export type ListPartStyles = UIPartStyles<"root" | "item">;
 export type MenuPartStyles = UIPartStyles<

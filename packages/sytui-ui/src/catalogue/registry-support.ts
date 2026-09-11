@@ -91,6 +91,7 @@ const SEMANTICS: Readonly<
 
 const PARTS: Readonly<Partial<Record<string, readonly string[]>>> = Object.freeze({
   Button: ["root", "content"],
+  Composer: ["root", "editor", "actions", "status", "tools", "tool", "attachments"],
   Input: ["root", "input"],
   Checkbox: ["root", "content"],
   Avatar: ["root", "image", "fallback", "status", "badge"],
