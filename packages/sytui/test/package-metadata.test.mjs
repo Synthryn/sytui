@@ -568,7 +568,10 @@ test("covers every configured native cell with the immutable runtime matrix", ()
   assert.match(nativeJob, /CARGO_BUILD_TARGET: \$\{\{ matrix\.target \}\}/u);
   assert.match(nativeJob, /SYTUI_NATIVE_CELL: \$\{\{ matrix\.cell \}\}/u);
   assert.match(nativeJob, /SYTUI_NATIVE_VERIFY_REPRODUCIBLE: "1"/u);
-  assert.match(nativeJob, /run: npm run build/u);
+  assert.match(
+    nativeJob,
+    /run: \|\n          unset CARGO_INCREMENTAL CARGO_TERM_COLOR\n          npm run build/u,
+  );
   assert.doesNotMatch(nativeJob, /apt-get install/u);
   assert.match(nativeJob, /docker pull "\$PRODUCER_IMAGE"/u);
   assert.match(
@@ -583,6 +586,54 @@ test("covers every configured native cell with the immutable runtime matrix", ()
     );
   }
   assert.doesNotMatch(nativeJob, /run: npm run pack:closure/u);
+});
+
+test("unsets Cargo variables before the native reproducible build", () => {
+  const workflow = readFileSync(CI_WORKFLOW, "utf8");
+  const nativeJob = workflowSection(workflow, "native-artifacts", "native-artifact-aggregate");
+  const buildStart = nativeJob.indexOf(
+    "\n      - name: Build native artifact and package closure\n",
+  );
+  assert.notEqual(buildStart, -1);
+  const buildEnd = nativeJob.indexOf(
+    "\n      - name: Run GNU producer and GLIBC regressions\n",
+    buildStart,
+  );
+  assert.notEqual(buildEnd, -1);
+  const buildStep = nativeJob.slice(buildStart, buildEnd);
+  assert.match(buildStep, /\n        shell: bash\n/u);
+  const runStart = buildStep.indexOf("\n        run: |\n");
+  assert.notEqual(runStart, -1);
+  const runScript = buildStep
+    .slice(runStart + "\n        run: |\n".length)
+    .split("\n")
+    .map((line) => {
+      assert.match(line, /^ {10}/u);
+      return line.slice(10);
+    })
+    .join("\n");
+
+  assert.match(runScript, /^unset CARGO_INCREMENTAL CARGO_TERM_COLOR\nnpm run build$/u);
+  assert.doesNotMatch(buildStep, /^\s+CARGO_(?:INCREMENTAL|TERM_COLOR):/mu);
+
+  const emptyEnvironment = {
+    ...process.env,
+    CARGO_INCREMENTAL: "",
+    CARGO_TERM_COLOR: "",
+  };
+  const presenceProbe = 'printf \'%s\\n\' "${CARGO_INCREMENTAL+x}" "${CARGO_TERM_COLOR+x}"';
+  const beforeUnset = execFileSync("sh", ["-eu", "-c", presenceProbe], {
+    env: emptyEnvironment,
+    encoding: "utf8",
+  });
+  assert.equal(beforeUnset, "x\nx\n");
+
+  const afterUnset = execFileSync(
+    "sh",
+    ["-eu", "-c", runScript.replace("npm run build", presenceProbe)],
+    { env: emptyEnvironment, encoding: "utf8" },
+  );
+  assert.equal(afterUnset, "\n\n");
 });
 
 test("runs Node and Bun against the same aggregate closure on every non-musl cell", () => {

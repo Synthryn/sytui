@@ -470,15 +470,16 @@ jobs:
           done
       - name: Build native artifact and package closure
         env:
-          CARGO_INCREMENTAL: ""
           CARGO_BUILD_TARGET: ${{ matrix.target }}
-          CARGO_TERM_COLOR: ""
           SOURCE_DATE_EPOCH: 0
           SYTUI_NATIVE_CELL: ${{ matrix.cell }}
           SYTUI_NATIVE_VERIFY_REPRODUCIBLE: "1"
           SYTUI_MUSL_TOOLCHAIN_ROOT: ${{ matrix.libc == 'musl' && format('{0}/sytui-musl-toolchain', runner.temp) || '' }}
           SYTUI_GNU_TOOLCHAIN_ROOT: ${{ matrix.libc == 'gnu' && format('{0}/sytui-gnu-toolchain', runner.temp) || '' }}
-        run: npm run build
+        shell: bash
+        run: |
+          unset CARGO_INCREMENTAL CARGO_TERM_COLOR
+          npm run build
       - name: Run GNU producer and GLIBC regressions
         if: matrix.libc == 'gnu'
         run: |
