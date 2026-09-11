@@ -101,7 +101,8 @@ keyboard and primary-pointer routes. A pointer action leaves the attached
 editor focused so the next draft can continue without an extra focus step;
 loading keeps the editor and stop action available while disabling submission.
 `Composer` only emits commands: the caller's action handlers set loading,
-error, success, and idle/cancelled state and rerender the surface.
+error, success, and idle/cancelled state, abort or invalidate active work on
+cancel, and rerender the surface.
 
 `Markdown` accepts a bounded source or append-only stream and projects headings,
 paragraphs, links, fenced code, lists, quotes, and tables onto the same native

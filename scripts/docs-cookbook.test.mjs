@@ -276,7 +276,11 @@ function requireCommand(result, commandId) {
   assert.equal(result.value.command?.commandId, commandId);
 }
 
-const example = createComposerExample();
+let resolveSend;
+const sendWork = new Promise((resolve) => {
+  resolveSend = resolve;
+});
+const example = createComposerExample(() => sendWork);
 example.controller.setValue("hello");
 const renderer = createComponentTestRenderer(example.view(), {
   actions: example.actions,
@@ -287,12 +291,29 @@ try {
   assert.equal((await renderer.user.clickTarget(input)).ok, true);
   requireCommand(await renderer.user.keyboard("Control+Enter"), "chat.send");
   assert.equal(example.state.status, "loading");
+  resolveSend();
+  await sendWork;
+  await Promise.resolve();
+  await Promise.resolve();
+  assert.equal(example.state.status, "success");
+  assert.equal(example.controller.snapshot.value, "");
 } finally {
   assert.equal(renderer.dispose().ok, true);
 }
+example.dispose();
+assert.equal(example.controller.disposed, true);
 
-const pending = createComposerExample(true);
+let resolvePending;
+let observedSignal;
+const pendingWork = new Promise((resolve) => {
+  resolvePending = resolve;
+});
+const pending = createComposerExample((_draft, signal) => {
+  observedSignal = signal;
+  return pendingWork;
+});
 pending.controller.setValue("draft");
+pending.actions["chat.send"]();
 const pendingRenderer = createComponentTestRenderer(pending.view(), {
   actions: pending.actions,
   viewport: { columns: 80, rows: 12 },
@@ -303,17 +324,21 @@ try {
   requireCommand(await pendingRenderer.user.keyboard("Escape"), "chat.cancel");
   assert.equal(pending.state.status, "idle");
   assert.equal(pending.controller.snapshot.value, "");
+  assert.equal(observedSignal.aborted, true);
+
+  resolvePending();
+  await pendingWork;
+  await Promise.resolve();
+  await Promise.resolve();
+  assert.equal(pending.state.status, "idle");
 
   const stop = pendingRenderer.screen.getByRole("button", { name: "stop" });
   requireCommand(await pendingRenderer.user.clickTarget(stop), "chat.cancel");
 } finally {
   assert.equal(pendingRenderer.dispose().ok, true);
 }
-
-example.complete();
-assert.equal(example.state.status, "success");
-example.fail("request failed");
-assert.equal(example.state.status, "error");
+pending.dispose();
+assert.equal(pending.controller.disposed, true);
 `;
   writeFileSync(fixture, `${recipe.source}\n${renderCheck}`, "utf8");
   const result = spawnSync(process.execPath, [TSX_CLI, "--tsconfig", tsconfig, fixture], {

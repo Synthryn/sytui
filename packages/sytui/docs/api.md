@@ -312,15 +312,25 @@ them for the application's action map. `Control+Enter` and the send button
 share the submit command. While `loading` is true, submit is disabled and the
 stop button and `Escape` route to the cancel command. `Composer` does not run
 the work or change lifecycle state; the action handler owns loading, error,
-success, and cancel transitions:
+success, and cancel transitions. Pass asynchronous work an `AbortSignal`,
+abort it on cancel, and ignore late completions with a request generation:
 
 ```ts
 import { Composer, TextInputController, type ComposerStatus } from "sytui/ui";
+
+type ComposerWork = (draft: string, signal: AbortSignal) => Promise<void>;
 
 const controller = new TextInputController({ multiline: true, maxLength: 4_096 });
 let status: ComposerStatus = "idle";
 let statusMessage: string | undefined;
 let error: string | undefined;
+let generation = 0;
+let activeRequest: AbortController | undefined;
+
+const sendMessage: ComposerWork = async (draft, signal) => {
+  const response = await fetch("/chat", { method: "POST", body: draft, signal });
+  if (!response.ok) throw new Error(`chat request failed (${response.status})`);
+};
 
 export const CHAT_ACTIONS = {
   "chat.send": (): void => {
@@ -331,11 +341,35 @@ export const CHAT_ACTIONS = {
       error = statusMessage;
       return;
     }
+    activeRequest?.abort();
+    const request = new AbortController();
+    activeRequest = request;
+    const requestGeneration = ++generation;
     status = "loading";
     statusMessage = "sending...";
     error = undefined;
+    void sendMessage(draft, request.signal).then(
+      () => {
+        if (request.signal.aborted || requestGeneration !== generation) return;
+        activeRequest = undefined;
+        status = "success";
+        statusMessage = "sent";
+        error = undefined;
+        controller.setValue("");
+      },
+      (cause: unknown) => {
+        if (request.signal.aborted || requestGeneration !== generation) return;
+        activeRequest = undefined;
+        status = "error";
+        statusMessage = cause instanceof Error ? cause.message : "request failed";
+        error = statusMessage;
+      },
+    );
   },
   "chat.cancel": (): void => {
+    generation += 1;
+    activeRequest?.abort();
+    activeRequest = undefined;
     status = "idle";
     statusMessage = "cancelled";
     error = undefined;
@@ -355,8 +389,7 @@ export function renderComposer() {
   });
 }
 
-// The async caller sets status = "success" and statusMessage = "sent" on
-// completion, or status = "error" with error text, then rerenders the view.
+// Pass CHAT_ACTIONS to createApp/runApp and call controller.dispose() on close.
 ```
 
 Keep the controller alive for the workflow and dispose it when the workflow

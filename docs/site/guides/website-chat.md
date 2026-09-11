@@ -164,24 +164,20 @@ cancel transitions:
 
 import { Composer, TextInputController, type ComposerStatus } from "sytui/ui";
 
-export function createComposerExample(initialLoading = false) {
+type ComposerWork = (draft: string, signal: AbortSignal) => Promise<void>;
+
+export function createComposerExample(
+  sendMessage: ComposerWork = async (_draft, _signal): Promise<void> => undefined,
+) {
   const controller = new TextInputController({ multiline: true, maxLength: 4_096 });
   const state: {
     status: ComposerStatus;
     statusMessage: string | undefined;
     error: string | undefined;
-  } = {
-    status: initialLoading ? "loading" : "idle",
-    statusMessage: initialLoading ? "sending..." : undefined,
-    error: undefined,
-  };
+  } = { status: "idle", statusMessage: undefined, error: undefined };
+  let generation = 0;
+  let activeRequest: AbortController | undefined;
 
-  const complete = (): void => {
-    state.status = "success";
-    state.statusMessage = "sent";
-    state.error = undefined;
-    controller.setValue("");
-  };
   const fail = (message: string): void => {
     state.status = "error";
     state.statusMessage = message;
@@ -194,11 +190,39 @@ export function createComposerExample(initialLoading = false) {
         fail("write a message before sending");
         return;
       }
+      activeRequest?.abort();
+      const request = new AbortController();
+      activeRequest = request;
+      const requestGeneration = ++generation;
       state.status = "loading";
       state.statusMessage = "sending...";
       state.error = undefined;
+      let work: Promise<void>;
+      try {
+        work = sendMessage(draft, request.signal);
+      } catch (cause: unknown) {
+        work = Promise.reject(cause);
+      }
+      void work.then(
+        () => {
+          if (request.signal.aborted || requestGeneration !== generation) return;
+          activeRequest = undefined;
+          state.status = "success";
+          state.statusMessage = "sent";
+          state.error = undefined;
+          controller.setValue("");
+        },
+        (cause: unknown) => {
+          if (request.signal.aborted || requestGeneration !== generation) return;
+          activeRequest = undefined;
+          fail(cause instanceof Error ? cause.message : "request failed");
+        },
+      );
     },
     "chat.cancel": (): void => {
+      generation += 1;
+      activeRequest?.abort();
+      activeRequest = undefined;
       state.status = "idle";
       state.statusMessage = "cancelled";
       state.error = undefined;
@@ -216,8 +240,14 @@ export function createComposerExample(initialLoading = false) {
       ...(state.statusMessage === undefined ? {} : { statusMessage: state.statusMessage }),
       ...(state.error === undefined ? {} : { error: state.error }),
     });
+  const dispose = (): void => {
+    generation += 1;
+    activeRequest?.abort();
+    activeRequest = undefined;
+    controller.dispose();
+  };
 
-  return { controller, state, actions, view, complete, fail };
+  return { controller, state, actions, view, dispose };
 }
 ```
 
@@ -226,9 +256,11 @@ The defaults are `composer.submit` and `composer.cancel`; set
 the example. `Control+Enter` and the send button share the submit ID. While
 loading, submit is disabled and the stop button plus `Escape` use the cancel
 ID; the cancel handler must set loading back to idle and may keep or clear the
-draft. `complete()` and `fail()` show the corresponding success and error
-updates; call them from the application-owned async work and rerender `view()`.
-Dispose the controller when the chat workflow closes.
+draft. The injected `sendMessage` receives the draft and an `AbortSignal`; it
+should pass that signal to its request. The generation guard also ignores a
+late completion from work that does not honor abort. A resolved request shows
+success and clears the draft; a rejected request shows an error. Call
+`dispose()` when the chat workflow closes.
 
 ## Check the four terminal widths
 
