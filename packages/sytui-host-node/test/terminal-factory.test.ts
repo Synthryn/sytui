@@ -419,6 +419,12 @@ function acceptedRoute(runtime: NodeTerminalApp<string, string>): RouteEvidence 
   return accepted.route;
 }
 
+function requireStdioHandle(runtime: NodeTerminalApp<string, string>): NodeTerminalHandle {
+  const handle = runtime.stdio?.handle;
+  if (handle === undefined) throw new Error("expected the standard stdio handle");
+  return handle;
+}
+
 function transaction(runtime: NodeTerminalApp<string, string>): TerminalTransaction {
   return createNativeFrameTransaction({
     transactionId: "2",
@@ -1152,6 +1158,17 @@ describe("terminal app factory", () => {
       await runtime.app.start();
       expect(viewport).toEqual({ columns: 40, rows: 16 });
       expect(runtime.interaction.snapshot.viewport).toEqual({ columns: 40, rows: 16 });
+      expect(renders).toBe(1);
+
+      const resizeRead = requireStdioHandle(runtime).read();
+      output.columns = 50;
+      output.rows = 20;
+      output.emit("resize");
+      await expect(resizeRead).resolves.toEqual({
+        outcome: "resize",
+        columns: 50,
+        rows: 20,
+      });
       expect(renders).toBe(1);
     } finally {
       await runtime.app.close();

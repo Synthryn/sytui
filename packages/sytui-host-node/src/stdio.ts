@@ -203,6 +203,7 @@ export class StdioTerminalHandle implements NodeTerminalHandle {
   #openedRaw = false;
   #openRawMode = false;
   #queuedLosslessReads = 0;
+  #queuedOpenResize = false;
   #queuedResizeIndex = -1;
   #queuedInputBytes = 0;
   #dimensions: TerminalDimensions;
@@ -304,6 +305,7 @@ export class StdioTerminalHandle implements NodeTerminalHandle {
     );
     if (dimensions === null || sameDimensions(this.#dimensions, dimensions)) return;
     this.#dimensions = dimensions;
+    this.#queuedOpenResize = this.#state === "new";
     this.enqueue({ outcome: "resize", ...dimensions });
   };
 
@@ -366,9 +368,10 @@ export class StdioTerminalHandle implements NodeTerminalHandle {
       this.#inputIsTTY,
       this.#dimensions,
     );
-    if (dimensions === null || sameDimensions(this.#dimensions, dimensions)) return false;
-    this.#dimensions = dimensions;
-    return true;
+    if (dimensions === null) return false;
+    const changed = !sameDimensions(this.#dimensions, dimensions);
+    this.#consumeQueuedOpenResize((this.#dimensions = dimensions));
+    return changed;
   }
 
   open(plan: PlatformOpenPlan): NodeTerminalHandleOpenResult {
@@ -504,8 +507,7 @@ export class StdioTerminalHandle implements NodeTerminalHandle {
     if (result.outcome === "closed") this.#closeResult = result;
     this.resolvePending({ outcome: "unavailable", reason: "stdio terminal handle is closed" });
     this.#queuedReads.length = 0;
-    this.#queuedInputBytes = 0;
-    this.#queuedLosslessReads = 0;
+    this.#queuedInputBytes = this.#queuedLosslessReads = 0;
     this.#queuedResizeIndex = -1;
     return result;
   }
@@ -676,8 +678,7 @@ export class StdioTerminalHandle implements NodeTerminalHandle {
     }
     if (this.#queuedLosslessReads >= MAX_QUEUED_READS) {
       this.#queuedReads.length = 0;
-      this.#queuedInputBytes = 0;
-      this.#queuedLosslessReads = 0;
+      this.#queuedInputBytes = this.#queuedLosslessReads = 0;
       this.#queuedResizeIndex = -1;
       this.#queueFailure = INPUT_QUEUE_OVERFLOW_REASON;
       return;
@@ -701,6 +702,13 @@ export class StdioTerminalHandle implements NodeTerminalHandle {
     }
     this.#queuedResizeIndex = this.#queuedReads.length;
     this.#queuedReads.push(normalized);
+  }
+
+  #consumeQueuedOpenResize(dimensions: TerminalDimensions): void {
+    const queued = this.#queuedReads[this.#queuedResizeIndex];
+    const matches = queued?.outcome === "resize" && sameDimensions(queued, dimensions);
+    if (!this.#queuedOpenResize || !matches) return;
+    this.#queuedResizeIndex = -this.#queuedReads.splice(this.#queuedResizeIndex, 1).length;
   }
 
   #enqueueQueuedInput(input: QueuedInput): void {
@@ -752,8 +760,7 @@ export class StdioTerminalHandle implements NodeTerminalHandle {
     this.#queueFailure = reason;
     this.#queuedReads.length = 0;
     this.resolvePending({ outcome: "unavailable", reason });
-    this.#queuedInputBytes = 0;
-    this.#queuedLosslessReads = 0;
+    this.#queuedInputBytes = this.#queuedLosslessReads = 0;
     this.#queuedResizeIndex = -1;
   }
 
