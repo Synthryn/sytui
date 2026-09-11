@@ -8,96 +8,82 @@ import {
 } from "./style-utility-arbitrary-css.ts";
 import {
   ARBITRARY_UNSUPPORTED_PROPERTY_CODE,
+  type ArbitraryStyleProperty,
   type ArbitraryUtilityDiagnostic,
   type ParsedArbitraryUtility,
+  isSupportedProperty,
 } from "./style-utility-arbitrary-types.ts";
 import { StyleInputError, invalid } from "./style-validation.ts";
 
+type ArbitraryPropertyApplier = (target: MutableStyle, parsed: ParsedArbitraryUtility) => void;
+
+const PROPERTY_APPLIERS = Object.freeze({
+  color: (target, parsed) => applyColor(target, parsed, "foreground"),
+  "background-color": (target, parsed) => applyColor(target, parsed, "background"),
+  "border-color": (target, parsed) => applyColor(target, parsed, "border"),
+  width: (target, parsed) => applyLength(target, parsed, "width"),
+  height: (target, parsed) => applyLength(target, parsed, "height"),
+  "min-width": (target, parsed) => applyCells(target, parsed, "minWidth"),
+  "min-height": (target, parsed) => applyCells(target, parsed, "minHeight"),
+  gap: (target, parsed) => {
+    target.layout.gap = cellLength(parsed.value, parsed.property);
+  },
+  padding: (target, parsed) => applyPadding(target, parsed),
+  "padding-top": (target, parsed) => applyPadding(target, parsed),
+  "padding-right": (target, parsed) => applyPadding(target, parsed),
+  "padding-bottom": (target, parsed) => applyPadding(target, parsed),
+  "padding-left": (target, parsed) => applyPadding(target, parsed),
+  "padding-inline": (target, parsed) => applyPadding(target, parsed),
+  "padding-block": (target, parsed) => applyPadding(target, parsed),
+  "border-radius": (target, parsed) => {
+    target.paint.radius = cellLength(parsed.value, parsed.property);
+  },
+  opacity: (target, parsed) => {
+    target.paint.opacity = opacityValue(parsed.value, parsed.property);
+  },
+  direction: (target, parsed) => applyDirection(target, parsed),
+  "justify-content": (target, parsed) => applyJustify(target, parsed),
+  "align-items": (target, parsed) => applyAlign(target, parsed),
+  overflow: (target, parsed) => applyOverflow(target, parsed, "overflow"),
+  "overflow-x": (target, parsed) => applyOverflow(target, parsed, "overflowX"),
+  "overflow-y": (target, parsed) => applyOverflow(target, parsed, "overflowY"),
+  "pointer-events": (target, parsed) => applyPointerEvents(target, parsed),
+} satisfies Readonly<Record<ArbitraryStyleProperty, ArbitraryPropertyApplier>>);
+
 export function applySupported(target: MutableStyle, parsed: ParsedArbitraryUtility): void {
-  const { property, value } = parsed;
-  if (property === "color" || property === "background-color" || property === "border-color") {
-    const color = terminalColor(value, parsed.rawValue, property);
-    if (property === "color") target.paint.foreground = color;
-    else if (property === "background-color") target.paint.background = color;
-    else target.paint.border = color;
-    return;
-  }
-  if (property === "width" || property === "height") {
-    const length = styleLength(value, property);
-    if (property === "width") target.layout.width = length;
-    else target.layout.height = length;
-    return;
-  }
-  if (property === "min-width" || property === "min-height") {
-    const cells = cellLength(value, property);
-    if (property === "min-width") target.layout.minWidth = cells;
-    else target.layout.minHeight = cells;
-    return;
-  }
-  if (property === "gap" || property.startsWith("padding")) {
-    const cells = cellLength(value, property);
-    if (property === "gap") target.layout.gap = cells;
-    else applyPaddingCells(target, property, cells);
-    return;
-  }
-  if (property === "border-radius") {
-    target.paint.radius = cellLength(value, property);
-    return;
-  }
-  if (property === "opacity") {
-    target.paint.opacity = opacityValue(value, property);
-    return;
-  }
-  if (property === "direction") {
-    if (value.kind !== "keyword" || (value.value !== "row" && value.value !== "column")) {
-      invalid("a row or column direction", value.raw);
-    }
-    target.layout.direction = value.value;
-    return;
-  }
-  if (property === "justify-content") {
-    if (
-      value.kind !== "keyword" ||
-      (value.value !== "start" &&
-        value.value !== "center" &&
-        value.value !== "end" &&
-        value.value !== "space-between" &&
-        value.value !== "space-around" &&
-        value.value !== "space-evenly")
-    ) {
-      invalid("a terminal justify-content value", parsed.rawValue);
-    }
-    target.layout.justify = value.value;
-    return;
-  }
-  if (property === "align-items") {
-    if (
-      value.kind !== "keyword" ||
-      (value.value !== "start" &&
-        value.value !== "center" &&
-        value.value !== "end" &&
-        value.value !== "stretch")
-    ) {
-      invalid("a terminal align-items value", parsed.rawValue);
-    }
-    target.layout.align = value.value;
-    return;
-  }
-  if (property === "overflow" || property === "overflow-x" || property === "overflow-y") {
-    const overflow = overflowValue(value, property);
-    if (property === "overflow") target.layout.overflow = overflow;
-    else if (property === "overflow-x") target.layout.overflowX = overflow;
-    else target.layout.overflowY = overflow;
-    return;
-  }
-  if (property === "pointer-events") {
-    if (value.kind !== "keyword" || (value.value !== "auto" && value.value !== "none")) {
-      invalid("auto or none pointer events", value.raw);
-    }
-    target.interaction.pointerEvents = value.value;
-    return;
-  }
-  throw unsupportedError(unsupportedDiagnostic(parsed));
+  const apply = isSupportedProperty(parsed.property)
+    ? PROPERTY_APPLIERS[parsed.property]
+    : undefined;
+  if (apply === undefined) throw unsupportedError(unsupportedDiagnostic(parsed));
+  apply(target, parsed);
+}
+
+function applyColor(
+  target: MutableStyle,
+  parsed: ParsedArbitraryUtility,
+  destination: "foreground" | "background" | "border",
+): void {
+  target.paint[destination] = terminalColor(parsed.value, parsed.rawValue, parsed.property);
+}
+
+function applyLength(
+  target: MutableStyle,
+  parsed: ParsedArbitraryUtility,
+  destination: "width" | "height",
+): void {
+  target.layout[destination] = styleLength(parsed.value, parsed.property);
+}
+
+function applyCells(
+  target: MutableStyle,
+  parsed: ParsedArbitraryUtility,
+  destination: "minWidth" | "minHeight",
+): void {
+  target.layout[destination] = cellLength(parsed.value, parsed.property);
+}
+
+function applyPadding(target: MutableStyle, parsed: ParsedArbitraryUtility): void {
+  applyPaddingCells(target, parsed.property, cellLength(parsed.value, parsed.property));
 }
 
 function applyPaddingCells(target: MutableStyle, property: string, cells: number): void {
@@ -127,6 +113,60 @@ function applyPaddingCells(target: MutableStyle, property: string, cells: number
           ? "paddingBottom"
           : "paddingLeft";
   target.layout[edge] = cells;
+}
+
+function applyDirection(target: MutableStyle, parsed: ParsedArbitraryUtility): void {
+  const { value } = parsed;
+  if (value.kind !== "keyword" || (value.value !== "row" && value.value !== "column")) {
+    invalid("a row or column direction", value.raw);
+  }
+  target.layout.direction = value.value;
+}
+
+function applyJustify(target: MutableStyle, parsed: ParsedArbitraryUtility): void {
+  const { value } = parsed;
+  if (
+    value.kind !== "keyword" ||
+    (value.value !== "start" &&
+      value.value !== "center" &&
+      value.value !== "end" &&
+      value.value !== "space-between" &&
+      value.value !== "space-around" &&
+      value.value !== "space-evenly")
+  ) {
+    invalid("a terminal justify-content value", parsed.rawValue);
+  }
+  target.layout.justify = value.value;
+}
+
+function applyAlign(target: MutableStyle, parsed: ParsedArbitraryUtility): void {
+  const { value } = parsed;
+  if (
+    value.kind !== "keyword" ||
+    (value.value !== "start" &&
+      value.value !== "center" &&
+      value.value !== "end" &&
+      value.value !== "stretch")
+  ) {
+    invalid("a terminal align-items value", parsed.rawValue);
+  }
+  target.layout.align = value.value;
+}
+
+function applyOverflow(
+  target: MutableStyle,
+  parsed: ParsedArbitraryUtility,
+  destination: "overflow" | "overflowX" | "overflowY",
+): void {
+  target.layout[destination] = overflowValue(parsed.value, parsed.property);
+}
+
+function applyPointerEvents(target: MutableStyle, parsed: ParsedArbitraryUtility): void {
+  const { value } = parsed;
+  if (value.kind !== "keyword" || (value.value !== "auto" && value.value !== "none")) {
+    invalid("auto or none pointer events", value.raw);
+  }
+  target.interaction.pointerEvents = value.value;
 }
 
 export function unsupportedDiagnostic(parsed: ParsedArbitraryUtility): ArbitraryUtilityDiagnostic {
