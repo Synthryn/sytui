@@ -542,6 +542,12 @@ impl InputParser {
             .map(|started| started.saturating_add(self.limits.sequence_timeout_ms))
     }
 
+    /// Return the parser timestamp after the last admitted operation.
+    #[must_use]
+    pub const fn last_timestamp(&self) -> u64 {
+        self.last_timestamp
+    }
+
     /// Return whether no split record is waiting for more bytes.
     #[must_use]
     pub fn is_empty(&self) -> bool {

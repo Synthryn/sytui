@@ -159,6 +159,26 @@ describe("SyTUI live composite-key timeout", () => {
     });
   });
 
+  it("routes a raw Ctrl+X then N chord through split PTY input", () => {
+    const host = chordHost(() => 10, 25, {
+      route: [{ key: "x", modifiers: ["control"] }, { key: "n" }],
+    });
+    const parser = new InputParser();
+    const first = parser.feed(Uint8Array.of(0x18), { atMs: 10 });
+    const second = parser.feed(Uint8Array.of(0x6e), { atMs: 11 });
+
+    expect(first).toEqual([{ type: "key", key: "x", modifiers: ["ctrl"], routeGeneration: "0" }]);
+    expect(second).toEqual([{ type: "text", text: "n", routeGeneration: "0" }]);
+    expect(host.dispatch(firstEvent(first))).toMatchObject({
+      ok: true,
+      value: { route: "keyboard", handled: true, command: null },
+    });
+    expect(host.dispatch(firstEvent(second))).toMatchObject({
+      ok: true,
+      value: { route: "keyboard", handled: true, command: { commandId: "palette.open" } },
+    });
+  });
+
   it.each([
     ["modified", { route: [{ key: "g", modifiers: ["control"] }, { key: "g" }] }],
     [

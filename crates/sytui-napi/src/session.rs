@@ -3661,8 +3661,7 @@ impl NativeSession {
         bytes: &[u8],
     ) -> BindingResult<InputFeedAck> {
         if bytes.is_empty() {
-            self.ensure_input_admission_available()?;
-            return Ok(InputFeedAck { count: 0, admission_id: None });
+            return self.advance_input_handle();
         }
         let _dispatch = self
             .wake_dispatch
@@ -3750,6 +3749,26 @@ impl NativeSession {
         Ok(InputFeedAck {
             count,
             admission_id: admission_id.map(|admission_id| admission_id.to_string()),
+        })
+    }
+
+    /// Advance an incomplete physical input sequence to its bounded deadline.
+    /// Empty feeds are reserved for this host-owned timeout wake so the native
+    /// parser can emit a lone Escape without fabricating terminal bytes.
+    pub(super) fn advance_input_handle(&self) -> BindingResult<InputFeedAck> {
+        self.ensure_input_admission_available()?;
+        let pending = self
+            .state
+            .lock()
+            .map_err(|_| BindingError::internal("native session state lock is poisoned"))?
+            .input_parser
+            .pending_deadline_at_ms();
+        if pending.is_none() {
+            return Ok(InputFeedAck { count: 0, admission_id: None });
+        }
+        self.admit_parser_operation(|parser, timestamp| {
+            let deadline = parser.pending_deadline_at_ms().unwrap_or(timestamp);
+            parser.advance(deadline)
         })
     }
 
@@ -3912,12 +3931,12 @@ impl NativeSession {
             state.ensure_worker_available()?;
             state.ensure_output_synchronized()?;
             let timestamp = state.next_input_timestamp;
-            let next_timestamp = timestamp.checked_add(1).ok_or_else(|| {
-                BindingError::internal("native input timestamp sequence exhausted")
-            })?;
             let mut parser = state.input_parser.clone();
             let mut assembler = state.assembler()?.clone();
             let records = operation(&mut parser, timestamp);
+            let next_timestamp = parser.last_timestamp().checked_add(1).ok_or_else(|| {
+                BindingError::internal("native input timestamp sequence exhausted")
+            })?;
             let events = assemble_input(records, &mut assembler)?;
             let event_count = events.len();
             if state.pending_work_len().saturating_add(event_count) > state.event_limit {

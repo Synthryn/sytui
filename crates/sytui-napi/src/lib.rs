@@ -3237,6 +3237,19 @@ mod tests {
     }
 
     #[test]
+    fn empty_input_feed_advances_a_lone_escape_at_its_deadline() {
+        let session = NativeSession::with_event_limit(4);
+
+        assert_eq!(session.feed_input_handle(b"\x1b").expect("escape input"), 0);
+        assert_eq!(session.feed_input_handle(b"").expect("escape timeout"), 1);
+
+        let drain = drain_ready_input(&session, 1);
+        let batch = EventBatch::decode(&drain.bytes).expect("escape event batch");
+        assert_eq!(batch.events().len(), 1);
+        assert!(matches!(batch.events()[0], SemanticEvent::Key { .. }));
+    }
+
+    #[test]
     fn mixed_input_provenance_tracks_native_event_sequences_across_bounded_drains() {
         let session = NativeSession::with_event_limit(8);
         session

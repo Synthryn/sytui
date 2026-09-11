@@ -15,6 +15,7 @@ import type {
   InputParserFeedResult,
   InputParserRemainderContinuation,
 } from "./input-parser-types.ts";
+import { InputParser } from "./input-parser.ts";
 import {
   requireHandleReadResult,
   requireTeardownTimer,
@@ -90,6 +91,7 @@ export class NodeHostReader {
   #nativeInputIngressEpoch = 0;
   #nativeInputIngressToken: object | null = null;
   #nativeInputIngressStopping = false;
+  #nativeDeadlineParser: InputParser | null = null;
   readonly #nativeInputAdmissions = new Set<Promise<void>>();
   readonly #trackedLateReads = new Set<Promise<ObservedOperation<NodeTerminalHandleReadResult>>>();
   #closing = false;
@@ -124,6 +126,10 @@ export class NodeHostReader {
     if (this.#closing) return;
     this.#nativeInputIngress = ingress;
     this.#nativeInputIngressToken = token ?? ingress;
+    const sequenceTimeoutMs = this.#session.limits?.sequenceTimeoutMs;
+    this.#nativeDeadlineParser = new InputParser(
+      sequenceTimeoutMs === undefined ? {} : { limits: { sequenceTimeoutMs } },
+    );
     this.#nativeInputIngressEpoch += 1;
     this.#nativeInputIngressStopping = false;
     this.clearPendingInput();
@@ -191,7 +197,9 @@ export class NodeHostReader {
     const context = this.beginHandleRead();
     if (context === null) return this.inactiveInputReceipt();
     const deadlineAtMs =
-      this.#nativeInputIngress === null ? this.#session.pendingInputDeadlineAtMs : null;
+      this.#nativeInputIngress === null
+        ? this.#session.pendingInputDeadlineAtMs
+        : (this.#nativeDeadlineParser?.pendingDeadlineAtMs ?? null);
     let deadline: InputDeadline | null = null;
     if (deadlineAtMs !== null) {
       try {
@@ -302,7 +310,17 @@ export class NodeHostReader {
         context.nativeInputIngressToken,
       );
       try {
-        return eventsReceipt(this.#session.advanceInput(deadlineAtMs ?? this.#readClock()));
+        const timestamp = deadlineAtMs ?? this.#readClock();
+        const shadowEvents =
+          this.#nativeInputIngress === null
+            ? this.#session.advanceInput(timestamp)
+            : (this.#nativeDeadlineParser?.advance(timestamp) ?? []);
+        const nativeInputIngress = context.nativeInputIngress;
+        if (nativeInputIngress === null) return eventsReceipt(shadowEvents);
+        const nativeResult = await this.trackNativeInputAdmission(() =>
+          nativeInputIngress.feedInput(new Uint8Array()),
+        );
+        return nativeResult === undefined ? eventsReceipt([]) : nativeEventsReceipt(nativeResult);
       } catch (cause: unknown) {
         return unavailableReceipt(toHostError("advance terminal input parser", cause));
       }
@@ -426,6 +444,10 @@ export class NodeHostReader {
         }
         const prepared = this.prepareNativeInput(result.input);
         try {
+          // Keep the host parser's deadline as a shadow of the native parser.
+          // Native input remains the sole event producer; this only gives the
+          // host lifecycle a bounded wake-up for an ambiguous ESC prefix.
+          this.#nativeDeadlineParser?.feed(prepared.input, { atMs: timestamp });
           const nativeResult = await this.trackNativeInputAdmission(() =>
             nativeInputIngress.feedInput(prepared.input),
           );
@@ -631,17 +653,20 @@ export class NodeHostReader {
     const token = this.#nativeInputIngressToken;
     if (ingress === null) {
       this.#nativeInputIngressToken = null;
+      this.#nativeDeadlineParser = null;
       return;
     }
     if (this.#nativeInputAdmissions.size === 0) {
       this.#nativeInputIngress = null;
       this.#nativeInputIngressToken = null;
+      this.#nativeDeadlineParser = null;
       return;
     }
     void this.whenNativeInputSettled().then(() => {
       if (this.#nativeInputIngress === ingress && this.#nativeInputIngressToken === token) {
         this.#nativeInputIngress = null;
         this.#nativeInputIngressToken = null;
+        this.#nativeDeadlineParser = null;
       }
       return undefined;
     });

@@ -63,7 +63,7 @@ export class TerminalSessionError extends Error {
 }
 
 export interface SessionParser {
-  readonly limits?: Readonly<Pick<InputParserLimits, "maxInputBytes">>;
+  readonly limits?: Readonly<Pick<InputParserLimits, "maxInputBytes" | "sequenceTimeoutMs">>;
   readonly pendingDeadlineAtMs?: number | null;
   advance?(atMs: number): readonly InputParserEvent[];
   compositionStart?(preedit?: string, cursor?: number, atMs?: number): readonly InputParserEvent[];
@@ -197,6 +197,10 @@ export class TerminalSession {
 
   get pendingInputDeadlineAtMs(): number | null {
     return this.#parser.pendingDeadlineAtMs ?? null;
+  }
+
+  get limits(): Readonly<Partial<Pick<InputParserLimits, "maxInputBytes" | "sequenceTimeoutMs">>> {
+    return this.#parser.limits ?? {};
   }
 
   /**
