@@ -442,7 +442,7 @@ fn native_pipeline_fills_styled_container_padding_without_losing_text_color() {
     engine.layout(LayoutViewport { columns: 8, rows: 4 }).expect("layout");
 
     let frame = engine.commit_frame(8).expect("frame");
-    let background = 272_u64 << 33;
+    let background = ((1_u64 << 24) | 0x00ee_eeee) << 33;
     let foreground = 24_u64 << 8;
     for (index, cell) in frame.screen().cells().iter().enumerate() {
         assert_eq!(cell.style().id() & background, background, "cell {index}");
