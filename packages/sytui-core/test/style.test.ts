@@ -82,20 +82,19 @@ describe("SyTUI StyleIR and utility compiler", () => {
   });
 
   it.each([
-    ["justify-start", "start"],
-    ["justify-center", "center"],
-    ["justify-end", "end"],
-    ["justify-between", "space-between"],
-    ["justify-around", "space-around"],
-    ["justify-evenly", "space-evenly"],
-    ["items-start", "start"],
-    ["items-center", "center"],
-    ["items-end", "end"],
-    ["items-stretch", "stretch"],
-  ] as const)("lowers %s to terminal alignment", (utility, value) => {
+    ["justify-start", { justify: "start" }],
+    ["justify-center", { justify: "center" }],
+    ["justify-end", { justify: "end" }],
+    ["justify-between", { justify: "space-between" }],
+    ["justify-around", { justify: "space-around" }],
+    ["justify-evenly", { justify: "space-evenly" }],
+    ["items-start", { align: "start" }],
+    ["items-center", { align: "center" }],
+    ["items-end", { align: "end" }],
+    ["items-stretch", { align: "stretch" }],
+  ] as const)("lowers %s to terminal alignment", (utility, expected) => {
     const compilation = requireCompilation(compileStyle({ className: utility }));
-    if (utility.startsWith("justify-")) expect(compilation.ir.layout.justify).toBe(value);
-    else expect(compilation.ir.layout.align).toBe(value);
+    expect(compilation.ir.layout).toMatchObject(expected);
   });
 
   it("keeps typed alignment overrides above class utilities", () => {
