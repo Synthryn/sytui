@@ -129,16 +129,6 @@ function installLoadedSessionDelegates(
   defineLoadedSessionMethod(target, "feedInput", receiverGuard, (bytes: Uint8Array) =>
     handle.feedInput(bytes),
   );
-  if (handle.pendingInputDeadline !== undefined) {
-    defineLoadedSessionMethod(target, "pendingInputDeadline", receiverGuard, () =>
-      handle.pendingInputDeadline?.(),
-    );
-  }
-  if (handle.advanceInput !== undefined) {
-    defineLoadedSessionMethod(target, "advanceInput", receiverGuard, (generation: string) =>
-      handle.advanceInput?.(generation),
-    );
-  }
   defineLoadedSessionMethod(target, "drainInputEvents", receiverGuard, (maximum: number) =>
     handle.drainInputEvents(maximum),
   );
