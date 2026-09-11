@@ -194,6 +194,13 @@ export interface StyleExtensionRange {
   readonly end: number;
 }
 
+/**
+ * A property identity accepted by native admission.
+ *
+ * The object forms reject two defined identities while preserving JavaScript's
+ * optional-field semantics: an explicit `undefined` field is absent at the
+ * native boundary, just like an omitted field.
+ */
 export type StylePropertyReference =
   | number
   | string
@@ -271,6 +278,7 @@ export type StyleRegistryPropertyMetadata = StylePropertyMetadata;
 
 export type StylePropertyMetadataRecord = StylePropertyMetadata;
 
+/** Normalized property metadata retains the same one-defined-identity shape. */
 export type StylePropertyReferenceMetadata =
   | Readonly<{ readonly id: number; readonly name?: never }>
   | Readonly<{ readonly id?: never; readonly name: string }>;

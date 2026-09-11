@@ -20,19 +20,43 @@ const validPropertyReferences: readonly StylePropertyReference[] = [
   "opacity",
   { id: 1 },
   { name: "opacity" },
+  { id: 1, name: undefined },
+  { id: undefined, name: "opacity" },
+];
+const validNestedUtilityReferences: StyleRegistryRegistrationInput = {
+  utilities: [
+    { name: "opacity-by-id", property: { id: 1, name: undefined } },
+    { name: "opacity-by-name", property: { id: undefined, name: "opacity" } },
+  ],
+};
+const validPropertyMetadata: readonly StylePropertyReferenceMetadata[] = [
+  { id: 1, name: undefined },
+  { id: undefined, name: "opacity" },
 ];
 // @ts-expect-error a property reference must contain an id or name.
 const invalidEmptyPropertyReference: StylePropertyReference = {};
 // @ts-expect-error a property reference cannot contain both id and name.
 const invalidAmbiguousPropertyReference: StylePropertyReference = { id: 1, name: "opacity" };
+const invalidNestedUtilityReference: StyleRegistryRegistrationInput = {
+  utilities: [
+    {
+      name: "ambiguous-opacity",
+      // @ts-expect-error a nested property reference cannot contain both identities.
+      property: { id: 1, name: "opacity" },
+    },
+  ],
+};
 // @ts-expect-error normalized metadata cannot contain both id and name.
 const invalidAmbiguousPropertyMetadata: StylePropertyReferenceMetadata = {
   id: 1,
   name: "opacity",
 };
 void validPropertyReferences;
+void validNestedUtilityReferences;
+void validPropertyMetadata;
 void invalidEmptyPropertyReference;
 void invalidAmbiguousPropertyReference;
+void invalidNestedUtilityReference;
 void invalidAmbiguousPropertyMetadata;
 
 const property = {
