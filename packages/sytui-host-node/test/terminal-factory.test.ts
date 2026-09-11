@@ -24,6 +24,7 @@ import {
   POSIX_TTY_ADAPTER,
   ProbeBroker,
   SerializedWriter,
+  StdioTerminalHandle,
   type StdioInputStream,
   type StdioOutputStream,
   type NodeTerminalApp,
@@ -419,9 +420,10 @@ function acceptedRoute(runtime: NodeTerminalApp<string, string>): RouteEvidence 
   return accepted.route;
 }
 
-function requireStdioHandle(runtime: NodeTerminalApp<string, string>): NodeTerminalHandle {
+function requireStdioHandle(runtime: NodeTerminalApp<string, string>): StdioTerminalHandle {
   const handle = runtime.stdio?.handle;
-  if (handle === undefined) throw new Error("expected the standard stdio handle");
+  if (!(handle instanceof StdioTerminalHandle))
+    throw new Error("expected the standard stdio handle");
   return handle;
 }
 
@@ -1160,10 +1162,11 @@ describe("terminal app factory", () => {
       expect(runtime.interaction.snapshot.viewport).toEqual({ columns: 40, rows: 16 });
       expect(renders).toBe(1);
 
-      const resizeRead = requireStdioHandle(runtime).read();
       output.columns = 50;
       output.rows = 20;
       output.emit("resize");
+      expect(requireStdioHandle(runtime).refreshDimensions()).toBe(false);
+      const resizeRead = requireStdioHandle(runtime).read();
       await expect(resizeRead).resolves.toEqual({
         outcome: "resize",
         columns: 50,

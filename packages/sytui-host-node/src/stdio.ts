@@ -705,10 +705,12 @@ export class StdioTerminalHandle implements NodeTerminalHandle {
   }
 
   #consumeQueuedOpenResize(dimensions: TerminalDimensions): void {
+    if (!this.#queuedOpenResize) return;
+    this.#queuedOpenResize = false;
     const queued = this.#queuedReads[this.#queuedResizeIndex];
-    const matches = queued?.outcome === "resize" && sameDimensions(queued, dimensions);
-    if (!this.#queuedOpenResize || !matches) return;
-    this.#queuedResizeIndex = -this.#queuedReads.splice(this.#queuedResizeIndex, 1).length;
+    if (queued?.outcome !== "resize" || !sameDimensions(queued, dimensions)) return;
+    this.#queuedReads.splice(this.#queuedResizeIndex, 1);
+    this.#queuedResizeIndex = -1;
   }
 
   #enqueueQueuedInput(input: QueuedInput): void {
