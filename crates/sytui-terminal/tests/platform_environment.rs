@@ -11,19 +11,18 @@ use sytui_terminal::{
 };
 
 #[test]
+#[ignore = "launched in an isolated child PTY by the outer probe tests"]
 fn physical_terminal_probe_child_truecolor() {
     physical_terminal_probe_child_for(TerminalColorDepth::TrueColor);
 }
 
 #[test]
+#[ignore = "launched in an isolated child PTY by the outer probe tests"]
 fn physical_terminal_probe_child_monochrome() {
     physical_terminal_probe_child_for(TerminalColorDepth::Monochrome);
 }
 
 fn physical_terminal_probe_child_for(expected: TerminalColorDepth) {
-    if !env::args().any(|argument| argument.starts_with("physical_terminal_probe_child_")) {
-        return;
-    }
     let terminal = PhysicalTerminal::open().expect("physical PTY terminal");
     assert_eq!(terminal.observation().capabilities.color_depth, expected);
 }
@@ -37,7 +36,7 @@ fn run_color_probe(expected: &str, no_color: Option<&str>) {
     let no_color =
         no_color.map_or_else(|| String::from("-u NO_COLOR"), |value| format!("NO_COLOR={value}"));
     let script = format!(
-        "exec env {no_color} TERM=xterm-256color COLORTERM=truecolor {executable} --exact physical_terminal_probe_child_{expected} --nocapture"
+        "exec env {no_color} TERM=xterm-256color COLORTERM=truecolor {executable} --ignored --exact physical_terminal_probe_child_{expected} --nocapture"
     );
     let mut options = ChildPtyOptions::new("sh", TerminalSize::new(80, 8));
     options.command.args = vec![String::from("-c"), script];
