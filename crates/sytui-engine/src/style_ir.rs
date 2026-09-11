@@ -17,7 +17,7 @@ use crate::{
     MAX_GRADIENT_POSITION, MAX_PAINT_DIMENSION, MAX_PAINT_GRADIENT_STOPS, NativeTextPolicy,
     PaintColor, PaintPoint, ResolvedStyleLength, StackingMetadata, StyleCascadeProvenance,
     StyleCascadeResult, StyleCatalog, StyleComputedStyle, StyleLength, StylePropertyId,
-    StyleResolutionContext, StyleResolutionTarget, StyleValue, StyleValueOrigin,
+    StyleResolutionContext, StyleResolutionTarget, StyleValue,
 };
 
 /// Maximum coordinate, dimension, inset, radius, or paint effect extent.
@@ -905,7 +905,6 @@ impl StyleIR {
             }
             apply_style_value(&mut style, catalog, *property, winner.value())?;
         }
-        Self::apply_uniform_border_width_fallback_from_cascade(&mut style, catalog, cascade)?;
         style.cascade_provenance = Some(
             cascade
                 .values()
@@ -941,78 +940,8 @@ impl StyleIR {
             }
             apply_style_value(&mut style, catalog, *property, value)?;
         }
-        Self::apply_uniform_border_width_fallback_from_theme(&mut style, catalog, computed)?;
         style.validate()?;
         Ok(style)
-    }
-
-    fn apply_uniform_border_width_fallback_from_cascade(
-        style: &mut Self,
-        catalog: &StyleCatalog,
-        cascade: &StyleCascadeResult,
-    ) -> Result<(), StyleError> {
-        let uniform = catalog
-            .get_by_name(crate::STYLE_CORE_NAMESPACE, "border-width")
-            .ok_or_else(|| StyleError::invalid("border-width is not registered"))?;
-        let Some(StyleValue::Length(LayoutLength::Fixed(width))) = cascade.value(uniform.id())
-        else {
-            return Ok(());
-        };
-        if *width == 0 {
-            return Ok(());
-        }
-        for name in
-            ["border-top-width", "border-right-width", "border-bottom-width", "border-left-width"]
-        {
-            let property = catalog
-                .get_by_name(crate::STYLE_CORE_NAMESPACE, name)
-                .ok_or_else(|| StyleError::invalid(format!("{name} is not registered")))?;
-            if cascade.provenance(property.id()).is_none_or(|provenance| provenance.is_default()) {
-                apply_style_value(
-                    style,
-                    catalog,
-                    property.id(),
-                    &StyleValue::Length(LayoutLength::Fixed(*width)),
-                )?;
-            }
-        }
-        Ok(())
-    }
-
-    fn apply_uniform_border_width_fallback_from_theme(
-        style: &mut Self,
-        catalog: &StyleCatalog,
-        computed: &StyleComputedStyle,
-    ) -> Result<(), StyleError> {
-        let uniform = catalog
-            .get_by_name(crate::STYLE_CORE_NAMESPACE, "border-width")
-            .ok_or_else(|| StyleError::invalid("border-width is not registered"))?;
-        let Some(StyleValue::Length(LayoutLength::Fixed(width))) = computed.value(uniform.id())
-        else {
-            return Ok(());
-        };
-        if *width == 0 {
-            return Ok(());
-        }
-        for name in
-            ["border-top-width", "border-right-width", "border-bottom-width", "border-left-width"]
-        {
-            let property = catalog
-                .get_by_name(crate::STYLE_CORE_NAMESPACE, name)
-                .ok_or_else(|| StyleError::invalid(format!("{name} is not registered")))?;
-            if computed
-                .provenance(property.id())
-                .is_none_or(|provenance| provenance.origin() == StyleValueOrigin::Initial)
-            {
-                apply_style_value(
-                    style,
-                    catalog,
-                    property.id(),
-                    &StyleValue::Length(LayoutLength::Fixed(*width)),
-                )?;
-            }
-        }
-        Ok(())
     }
 
     /// Lower selected canonical `StyleIR` properties to the retained host keys.

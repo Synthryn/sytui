@@ -80,6 +80,9 @@ static NEXT_STYLE_VALUE_COMPILER_ID: AtomicU64 = AtomicU64::new(1);
 const MAPPED_UNSUPPORTED_VARIANTS_WITHOUT_CATALOG_CONTRACT: &[&str] =
     &["first-letter", "first-line", "placeholder"];
 
+const BORDER_WIDTH_LONGHANDS: [&str; 4] =
+    ["border-top-width", "border-right-width", "border-bottom-width", "border-left-width"];
+
 fn next_style_value_compiler_id() -> u64 {
     NEXT_STYLE_VALUE_COMPILER_ID.fetch_add(1, Ordering::Relaxed)
 }
@@ -537,7 +540,7 @@ impl<'a> StyleValueCompiler<'a> {
         self.validate_extensions(token.body_span())?;
         let slot_start = self.slots.len();
         let mut declarations = Vec::new();
-        let result = self.compile_token_expanded(token, &mut Vec::new(), &mut declarations);
+        let result = self.compile_token_expanded(token, &mut Vec::new(), &mut declarations, false);
         let result = result.and_then(|()| {
             if declarations.len() == 1 {
                 Ok(declarations.remove(0))
@@ -592,7 +595,7 @@ impl<'a> StyleValueCompiler<'a> {
             }
             let declaration_start = declarations.len();
             let token_slot_start = self.slots.len();
-            match self.compile_token_expanded(token, &mut Vec::new(), &mut declarations) {
+            match self.compile_token_expanded(token, &mut Vec::new(), &mut declarations, true) {
                 Ok(()) => {}
                 Err(error) => {
                     self.slots.truncate(slot_start);
@@ -647,11 +650,18 @@ impl<'a> StyleValueCompiler<'a> {
         Ok(())
     }
 
+    #[expect(
+        clippy::too_many_lines,
+        reason = "Utility aliases, arbitrary properties, and canonical border expansion share one admission path."
+    )]
     fn compile_token_expanded(
         &mut self,
         token: &UtilityToken,
         stack: &mut Vec<String>,
         declarations: &mut Vec<CompiledStyleDeclaration>,
+        // Single-token callers retain their one-declaration API; list
+        // compilation expands uniform borders for cascade consumers.
+        expand_uniform_border_width: bool,
     ) -> Result<(), StyleValueCompileError> {
         let body = token.unescaped_body();
         if let Some(extensions) = self.extensions {
@@ -692,7 +702,12 @@ impl<'a> StyleValueCompiler<'a> {
                                 error.to_string(),
                             )
                         })?;
-                        self.compile_token_expanded(&child, stack, declarations)?;
+                        self.compile_token_expanded(
+                            &child,
+                            stack,
+                            declarations,
+                            expand_uniform_border_width,
+                        )?;
                     }
                     stack.pop();
                     return Ok(());
@@ -706,7 +721,6 @@ impl<'a> StyleValueCompiler<'a> {
                         "custom utility property mapping is missing",
                     )
                 })?;
-                let entry = self.entry(token, property)?.clone();
                 let value = resolved.value.ok_or_else(|| {
                     compile_error(
                         StyleValueCompileErrorKind::InvalidValue,
@@ -716,12 +730,13 @@ impl<'a> StyleValueCompiler<'a> {
                         "custom utility value is missing",
                     )
                 })?;
-                let value = self.parse_value(&entry, &value, token.body_span())?;
-                declarations.push(CompiledStyleDeclaration {
-                    property: entry.id(),
-                    value,
-                    provenance: token.provenance(),
-                });
+                self.push_property_declarations(
+                    token,
+                    property,
+                    &value,
+                    expand_uniform_border_width,
+                    declarations,
+                )?;
                 return Ok(());
             }
         }
@@ -749,13 +764,13 @@ impl<'a> StyleValueCompiler<'a> {
                 if let Some(entry) =
                     self.catalog.get_by_name(crate::STYLE_CORE_NAMESPACE, property).cloned()
                 {
-                    let entry = self.entry(token, entry.id())?.clone();
-                    let value = self.parse_value(&entry, value, token.body_span())?;
-                    declarations.push(CompiledStyleDeclaration {
-                        property: entry.id(),
+                    self.push_property_declarations(
+                        token,
+                        entry.id(),
                         value,
-                        provenance: token.provenance(),
-                    });
+                        expand_uniform_border_width,
+                        declarations,
+                    )?;
                     return Ok(());
                 }
             }
@@ -791,9 +806,57 @@ impl<'a> StyleValueCompiler<'a> {
             };
             compile_error(kind, token.body_span(), None, &body, detail)
         })?;
-        let entry = self.entry(token, spec.property)?.clone();
         self.validate_variants(token)?;
-        let value = self.parse_value(&entry, &spec.value, token.body_span())?;
+        self.push_property_declarations(
+            token,
+            spec.property,
+            &spec.value,
+            expand_uniform_border_width,
+            declarations,
+        )?;
+        Ok(())
+    }
+
+    fn push_property_declarations(
+        &mut self,
+        token: &UtilityToken,
+        property: StylePropertyId,
+        raw: &str,
+        expand_uniform_border_width: bool,
+        declarations: &mut Vec<CompiledStyleDeclaration>,
+    ) -> Result<(), StyleValueCompileError> {
+        let entry = self.entry(token, property)?.clone();
+        self.push_compiled_declaration(&entry, raw, token, declarations)?;
+        if expand_uniform_border_width && entry.name() == "border-width" {
+            for name in BORDER_WIDTH_LONGHANDS {
+                let property = self
+                    .catalog
+                    .get_by_name(crate::STYLE_CORE_NAMESPACE, name)
+                    .ok_or_else(|| {
+                        compile_error(
+                            StyleValueCompileErrorKind::UnknownProperty,
+                            token.body_span(),
+                            None,
+                            name,
+                            "uniform border width longhand is absent from the style catalog",
+                        )
+                    })?
+                    .id();
+                let entry = self.entry(token, property)?.clone();
+                self.push_compiled_declaration(&entry, raw, token, declarations)?;
+            }
+        }
+        Ok(())
+    }
+
+    fn push_compiled_declaration(
+        &mut self,
+        entry: &StyleCatalogEntry,
+        raw: &str,
+        token: &UtilityToken,
+        declarations: &mut Vec<CompiledStyleDeclaration>,
+    ) -> Result<(), StyleValueCompileError> {
+        let value = self.parse_value(entry, raw, token.body_span())?;
         declarations.push(CompiledStyleDeclaration {
             property: entry.id(),
             value,

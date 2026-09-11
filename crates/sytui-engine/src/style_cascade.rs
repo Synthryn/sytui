@@ -14,6 +14,9 @@ use crate::{
     StyleValue, StyleValueSlot, UtilityTokenProvenance,
 };
 
+const BORDER_WIDTH_LONGHANDS: [&str; 4] =
+    ["border-top-width", "border-right-width", "border-bottom-width", "border-left-width"];
+
 /// Maximum number of authored declarations accepted by one cascade input.
 pub const MAX_STYLE_CASCADE_DECLARATIONS: usize = 512;
 
@@ -746,7 +749,8 @@ impl<'a> StyleCascade<'a> {
     /// default.  It then processes explicit layers from [`StyleCascadeLayer::Defaults`]
     /// through [`StyleCascadeLayer::User`].  Declarations in one layer are
     /// applied left-to-right, so the last active declaration for a property
-    /// wins and carries that declaration's layer and order.
+    /// wins and carries that declaration's layer and order. Uniform border
+    /// widths become four physical candidates before that ordering is applied.
     ///
     /// # Errors
     ///
@@ -770,13 +774,34 @@ impl<'a> StyleCascade<'a> {
                 let detail = error.to_string();
                 StyleCascadeError::invalid_value(entry.name(), &detail)
             })?;
-            candidates.push(CascadeCandidate {
-                layer: declaration.layer(),
-                property: declaration.property(),
-                value: declaration.value().clone(),
-                active: declaration.is_active(),
-                metadata: (),
-            });
+            let properties = if entry.name() == "border-width" {
+                border_width_longhands(self.catalog, declaration.property())?
+            } else {
+                vec![declaration.property()]
+            };
+            for property in properties {
+                let entry = self
+                    .catalog
+                    .get(property)
+                    .ok_or_else(|| StyleCascadeError::unknown_property(property))?;
+                if !entry.is_supported() {
+                    return Err(StyleCascadeError::unsupported_property(entry.name()));
+                }
+                if declaration.layer() != StyleCascadeLayer::State && !entry.is_authorable() {
+                    return Err(StyleCascadeError::context_only_property(entry.name()));
+                }
+                entry.validate_value(declaration.value()).map_err(|error| {
+                    let detail = error.to_string();
+                    StyleCascadeError::invalid_value(entry.name(), &detail)
+                })?;
+                candidates.push(CascadeCandidate {
+                    layer: declaration.layer(),
+                    property,
+                    value: declaration.value().clone(),
+                    active: declaration.is_active(),
+                    metadata: (),
+                });
+            }
         }
         let values =
             resolve_candidates(self.catalog, &candidates, |entry| entry.initial_value().clone())?;
@@ -818,13 +843,33 @@ impl<'a> StyleCascade<'a> {
                 return Err(StyleCascadeError::context_only_property(entry.name()));
             }
             validate_compiled_value(entry, declaration.value(), input.slots())?;
-            candidates.push(CascadeCandidate {
-                layer: declaration.layer(),
-                property: declaration.property(),
-                value: declaration.value().clone(),
-                active: declaration.is_active(),
-                metadata: declaration.token_provenance().cloned(),
-            });
+            let properties = if entry.name() == "border-width"
+                && !matches!(declaration.value(), CompiledStyleValue::Slot(_))
+            {
+                border_width_longhands(self.catalog, declaration.property())?
+            } else {
+                vec![declaration.property()]
+            };
+            for property in properties {
+                let entry = self
+                    .catalog
+                    .get(property)
+                    .ok_or_else(|| StyleCascadeError::unknown_property(property))?;
+                if !entry.is_supported() {
+                    return Err(StyleCascadeError::unsupported_property(entry.name()));
+                }
+                if declaration.layer() != StyleCascadeLayer::State && !entry.is_authorable() {
+                    return Err(StyleCascadeError::context_only_property(entry.name()));
+                }
+                validate_compiled_value(entry, declaration.value(), input.slots())?;
+                candidates.push(CascadeCandidate {
+                    layer: declaration.layer(),
+                    property,
+                    value: declaration.value().clone(),
+                    active: declaration.is_active(),
+                    metadata: declaration.token_provenance().cloned(),
+                });
+            }
         }
         let values = resolve_candidates(self.catalog, &candidates, |entry| {
             CompiledStyleValue::Static(entry.initial_value().clone())
@@ -988,6 +1033,21 @@ pub fn resolve_style_cascade(
     input: &StyleCascadeInput,
 ) -> Result<ComputedStyle, StyleCascadeError> {
     StyleCascade::new(catalog).resolve(input)
+}
+
+fn border_width_longhands(
+    catalog: &StyleCatalog,
+    property: StylePropertyId,
+) -> Result<Vec<StylePropertyId>, StyleCascadeError> {
+    BORDER_WIDTH_LONGHANDS
+        .iter()
+        .map(|name| {
+            catalog
+                .get_by_name(crate::STYLE_CORE_NAMESPACE, name)
+                .ok_or_else(|| StyleCascadeError::unknown_property(property))
+                .map(StyleCatalogEntry::id)
+        })
+        .collect()
 }
 
 /// Stable classification for cascade admission failures.

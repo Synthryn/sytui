@@ -227,6 +227,66 @@ fn canonical_border_width_classes_lower_to_retained_physical_edges() {
 }
 
 #[test]
+fn uniform_border_width_classes_follow_per_edge_authored_order() {
+    for (source, expected) in [
+        ("border-t-8 border-2", [2, 2, 2, 2]),
+        ("border-2 border-t-8", [8, 2, 2, 2]),
+        ("border-t-8 border-0", [0, 0, 0, 0]),
+        ("border-0 border-t-8", [8, 0, 0, 0]),
+        ("border-x-4 border-2", [2, 2, 2, 2]),
+        ("border-2 border-x-4", [2, 4, 2, 4]),
+    ] {
+        let root = handle(1);
+        let mut engine = Engine::new();
+        engine
+            .apply_batch(&batch(
+                1,
+                vec![
+                    Mutation::CreateRoot { handle: root },
+                    Mutation::SetStyleClasses { handle: root, source: text(source) },
+                ],
+            ))
+            .expect("border classes apply");
+        let node = engine.node(root).expect("border root snapshot");
+        let actual = ["borderTopWidth", "borderRightWidth", "borderBottomWidth", "borderLeftWidth"]
+            .map(|name| match node.styles().get(name) {
+                Some(sytui_protocol::PropertyValue::Integer(value)) => *value,
+                value => panic!("{name} must be an integer, got {value:?}"),
+            });
+        assert_eq!(actual, expected, "{source}");
+    }
+}
+
+#[test]
+fn inline_border_width_overrides_class_edges_without_reintroducing_uniform_fallback() {
+    let root = handle(1);
+    let mut engine = Engine::new();
+    engine
+        .apply_batch(&batch(
+            1,
+            vec![
+                Mutation::CreateRoot { handle: root },
+                Mutation::SetStyleClasses { handle: root, source: text("border-2") },
+                Mutation::SetStyle {
+                    handle: root,
+                    name: text("borderTopWidth"),
+                    value: sytui_protocol::PropertyValue::Integer(8),
+                },
+            ],
+        ))
+        .expect("class and inline border styles apply");
+    let node = engine.node(root).expect("border root snapshot");
+    assert_eq!(
+        node.styles().get("borderTopWidth"),
+        Some(&sytui_protocol::PropertyValue::Integer(8))
+    );
+    assert_eq!(
+        node.styles().get("borderRightWidth"),
+        Some(&sytui_protocol::PropertyValue::Integer(2))
+    );
+}
+
+#[test]
 fn generic_tree_rejects_responsive_and_unsupported_dark_variants() {
     let source = "dark:bg-red";
     let root = handle(1);

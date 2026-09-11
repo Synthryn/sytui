@@ -75,6 +75,32 @@ fn repeated_class_values_are_last_wins_and_reproducible() {
 }
 
 #[test]
+fn uniform_border_width_resolves_as_four_physical_candidates() {
+    let catalog = canonical_style_catalog().expect("canonical catalog");
+    let top = property("border-top-width");
+    let right = property("border-right-width");
+    let bottom = property("border-bottom-width");
+    let left = property("border-left-width");
+    let uniform = property("border-width");
+    let mut input = StyleCascadeInput::new();
+    input
+        .push(StyleCascadeLayer::Class, top, StyleValue::Length(LayoutLength::fixed(8)))
+        .expect("top");
+    input
+        .push(StyleCascadeLayer::Class, uniform, StyleValue::Length(LayoutLength::fixed(2)))
+        .expect("uniform");
+
+    let result = StyleCascade::new(catalog).resolve(&input).expect("cascade");
+    for property in [top, right, bottom, left] {
+        assert_eq!(result.value(property), Some(&StyleValue::Length(LayoutLength::fixed(2))));
+    }
+    assert_eq!(
+        result.value(uniform),
+        Some(catalog.get(uniform).expect("uniform entry").initial_value())
+    );
+}
+
+#[test]
 fn inactive_candidates_are_validated_but_do_not_change_the_winner() {
     let catalog = canonical_style_catalog().expect("canonical catalog");
     let direction = property("direction");
