@@ -102,6 +102,36 @@ only needed when compiling raw definitions.
 Invalid authored routes fail closed during renderer construction with the
 existing redacted component-test diagnostic boundary.
 
+### Keyboard/pointer parity decisions
+
+Application-authored keyboard commands must either publish a real pointer route
+or record why the command is intentionally keyboard-only. The conformance rule
+checks raw or compiled application keymaps; it never invents pointer routes:
+
+```ts
+import { checkKeyboardPointerParity } from "@sytui/testing";
+
+const parity = checkKeyboardPointerParity(
+  [
+    {
+      id: "palette.open",
+      title: "open palette",
+      source: "application",
+      keys: "Ctrl+P",
+    },
+  ],
+  {
+    keyboardOnly: [{ commandId: "palette.open", semanticCase: "keyboard-chord" }],
+  },
+);
+if (!parity.ok) throw new Error(parity.error.remedy);
+```
+
+Use one of the allowlisted semantic cases (`navigation`, `text-editing`, or
+`keyboard-chord`) for an intentional keyboard-only command. A missing decision
+fails with the command ID and a repair suggestion. Catalogue bindings remain
+outside this application-authored rule.
+
 ### Keyboard routes
 
 `renderer.user.keyboard` accepts a named key or an object with a key and

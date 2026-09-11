@@ -417,3 +417,14 @@ export type {
   ScreenQueryTextOptions,
   ScreenSemanticAssertion,
 } from "./screen-queries.ts";
+export { checkKeyboardPointerParity, KEYBOARD_ONLY_SEMANTIC_CASES } from "./pointer-conformance.ts";
+export type {
+  KeyboardOnlyDecision,
+  KeyboardOnlySemanticCase,
+  KeyboardPointerParityError,
+  KeyboardPointerParityErrorCode,
+  KeyboardPointerParityOptions,
+  KeyboardPointerParityReport,
+  KeyboardPointerParityResult,
+  KeyboardPointerParityViolation,
+} from "./pointer-conformance.ts";

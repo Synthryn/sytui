@@ -23,4 +23,13 @@ describe("packed @sytui/testing native harness import", () => {
     assert.equal(typeof testing.assertScreenFocus, "function");
     assert.equal(typeof testing.queryFocused, "function");
   });
+
+  it("exposes keyboard/pointer parity conformance from the public package entrypoint", () => {
+    assert.equal(typeof testing.checkKeyboardPointerParity, "function");
+    assert.deepEqual(testing.KEYBOARD_ONLY_SEMANTIC_CASES, [
+      "navigation",
+      "text-editing",
+      "keyboard-chord",
+    ]);
+  });
 });

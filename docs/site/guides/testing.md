@@ -62,6 +62,31 @@ keyboard and pointer parity, empty/loading/failure states, Unicode and ASCII
 fallbacks, and 20-column layout. Keep clocks, routes, capabilities, and
 observations injected and deterministic.
 
+For application keymaps, make pointer parity an explicit test decision rather
+than silently assuming a route. `checkKeyboardPointerParity` accepts a raw or
+compiled application keymap and fails with an actionable command ID when a
+keyboard command has neither `pointerRoutes` nor a declared keyboard-only
+semantic case:
+
+```ts
+import { checkKeyboardPointerParity } from "@sytui/testing";
+
+const parity = checkKeyboardPointerParity(
+  [
+    {
+      id: "palette.open",
+      title: "open palette",
+      source: "application",
+      keys: "Ctrl+P",
+    },
+  ],
+  {
+    keyboardOnly: [{ commandId: "palette.open", semanticCase: "keyboard-chord" }],
+  },
+);
+if (!parity.ok) throw new Error(parity.error.remedy);
+```
+
 When physical terminal ownership, resize delivery, escape parsing, or terminal
 restoration is the risk, add the POSIX PTY smoke separately:
 
