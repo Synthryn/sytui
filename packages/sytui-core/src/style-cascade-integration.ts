@@ -167,12 +167,7 @@ export function applyStyleCascadeIntegration(
     ],
   });
   const variables = cssVariables(result.declarations, input.parent);
-  // The public result is property-sorted for deterministic inspection. Apply
-  // winners in authored order so shorthand declarations cannot overwrite a
-  // later physical edge (or vice versa).
-  for (const declaration of result.declarations.toSorted(
-    (left, right) => left.order - right.order,
-  )) {
+  for (const declaration of result.declarations) {
     if (declaration.property.startsWith("--")) continue;
     applyResolvedDeclaration(target, declaration, variables, input.parent);
   }
@@ -516,11 +511,13 @@ function mutableStyleDeclarations(target: MutableStyle): readonly StyleCascadeDe
   push("color", target.paint.foreground);
   push("background-color", target.paint.background);
   push("border-color", target.paint.border);
-  push("border-width", target.paint.borderWidth);
-  push("border-top-width", target.paint.borderTopWidth);
-  push("border-right-width", target.paint.borderRightWidth);
-  push("border-bottom-width", target.paint.borderBottomWidth);
-  push("border-left-width", target.paint.borderLeftWidth);
+  if (target.paint.borderWidthsExplicit) {
+    push("border-width", target.paint.borderWidth);
+    push("border-top-width", target.paint.borderTopWidth);
+    push("border-right-width", target.paint.borderRightWidth);
+    push("border-bottom-width", target.paint.borderBottomWidth);
+    push("border-left-width", target.paint.borderLeftWidth);
+  }
   push("border-radius", target.paint.radius);
   push("opacity", target.paint.opacity);
   push("pointer-events", target.interaction.pointerEvents);

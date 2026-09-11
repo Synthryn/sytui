@@ -153,7 +153,7 @@ fn unknown_theme_color_publishes_the_canonical_styleir_fallback() {
 
 #[test]
 fn valid_but_unrepresentable_class_declarations_are_rejected_atomically() {
-    let source = "[border-width:1]";
+    let source = "[border-style:solid]";
     sytui_engine::compile_style_program_source(
         sytui_engine::canonical_style_catalog().expect("catalog"),
         &sytui_engine::StyleTheme::new(),
@@ -175,7 +175,7 @@ fn valid_but_unrepresentable_class_declarations_are_rejected_atomically() {
 
 #[test]
 fn discarded_border_geometry_classes_are_rejected_atomically() {
-    for source in ["border-2", "divide-x-2", "ring-2", "rounded-t-xl"] {
+    for source in ["divide-x-2", "ring-2", "rounded-t-xl"] {
         let root = handle(1);
         let mut engine = Engine::new();
         let result = engine.apply_batch(&batch(
@@ -188,6 +188,42 @@ fn discarded_border_geometry_classes_are_rejected_atomically() {
         assert!(result.is_err(), "discarded class unexpectedly applied: {source:?}");
         assert!(engine.node(root).is_err(), "partial state published for {source:?}");
     }
+}
+
+#[test]
+fn canonical_border_width_classes_lower_to_retained_physical_edges() {
+    let root = handle(1);
+    let mut engine = Engine::new();
+    engine
+        .apply_batch(&batch(
+            1,
+            vec![
+                Mutation::CreateRoot { handle: root },
+                Mutation::SetStyleClasses {
+                    handle: root,
+                    source: text("border-2 border-x-4 border-t-8"),
+                },
+            ],
+        ))
+        .expect("border classes apply");
+    let node = engine.node(root).expect("border root snapshot");
+    assert_eq!(node.styles().get("borderWidth"), Some(&sytui_protocol::PropertyValue::Integer(2)));
+    assert_eq!(
+        node.styles().get("borderTopWidth"),
+        Some(&sytui_protocol::PropertyValue::Integer(8))
+    );
+    assert_eq!(
+        node.styles().get("borderRightWidth"),
+        Some(&sytui_protocol::PropertyValue::Integer(4))
+    );
+    assert_eq!(
+        node.styles().get("borderBottomWidth"),
+        Some(&sytui_protocol::PropertyValue::Integer(2))
+    );
+    assert_eq!(
+        node.styles().get("borderLeftWidth"),
+        Some(&sytui_protocol::PropertyValue::Integer(4))
+    );
 }
 
 #[test]

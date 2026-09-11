@@ -2462,6 +2462,20 @@ fn style_program_values(
         style.retained_styles(catalog, program.computed(), &properties).map_err(|error| {
             EngineError::invalid_input(format!("style class lowering failed: {error}"))
         })?;
+    let has_border_width = properties.iter().any(|property| {
+        catalog.get(*property).is_some_and(|entry| entry.name().ends_with("border-width"))
+    });
+    if has_border_width {
+        let widths = style.paint().border().widths();
+        for (name, value) in [
+            ("borderTopWidth", widths.top),
+            ("borderRightWidth", widths.right),
+            ("borderBottomWidth", widths.bottom),
+            ("borderLeftWidth", widths.left),
+        ] {
+            styles.insert(name.to_owned(), PropertyValue::Integer(i64::from(value)));
+        }
+    }
     for name in ["width", "height"] {
         let Some(property) = catalog.get_by_name(crate::STYLE_CORE_NAMESPACE, name) else {
             continue;

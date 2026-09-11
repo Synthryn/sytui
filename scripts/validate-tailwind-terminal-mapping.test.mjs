@@ -47,7 +47,7 @@ void test("keeps discarded border geometry utilities on the canonical diagnostic
   );
   const unsupported = geometry.filter((entry) => entry.property === null);
 
-  assert.equal(unsupported.length, 105);
+  assert.equal(unsupported.length, 92);
   assert.ok(unsupported.every((entry) => entry.classification === "unsupported"));
   assert.ok(
     unsupported.every(

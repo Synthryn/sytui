@@ -19,7 +19,7 @@ export const STYLE_EXTENSION_CONTRACT_ID = "sytui.style-extensions" as const;
 /** Current canonical `StyleRegistry` wire revision consumed by the engine. */
 export const CURRENT_STYLE_REGISTRY_REVISION = "0.3" as const;
 /** Current canonical StyleIR catalog revision used for admission metadata. */
-export const CURRENT_STYLE_CATALOG_REVISION = "0.8" as const;
+export const CURRENT_STYLE_CATALOG_REVISION = "0.9" as const;
 /** Current declarative utility/variant revision consumed by the engine. */
 export const CURRENT_STYLE_EXTENSION_REVISION = "0.1" as const;
 export const CURRENT_STYLE_EXTENSIONS_REVISION = CURRENT_STYLE_EXTENSION_REVISION;

@@ -232,10 +232,39 @@ export function cascadeStyleDeclarations(
   if (declarations.length > MAX_STYLE_CASCADE_DECLARATIONS) {
     throw new RangeError("CSS declaration count exceeds its limit");
   }
-  const candidates = declarations.map((declaration, index) =>
+  const expanded = expandBorderWidthDeclarations(declarations);
+  if (expanded.length > MAX_STYLE_CASCADE_DECLARATIONS) {
+    throw new RangeError("CSS declaration count exceeds its limit");
+  }
+  const candidates = expanded.map((declaration, index) =>
     normalizeDeclaration(declaration, index, options),
   );
   return resolveCandidates(candidates, options);
+}
+
+function expandBorderWidthDeclarations(
+  declarations: readonly StyleCascadeDeclaration[],
+): readonly StyleCascadeDeclaration[] {
+  const expanded: StyleCascadeDeclaration[] = [];
+  for (const [index, declaration] of declarations.entries()) {
+    const base =
+      declaration.order === undefined && declaration.sourceOrder === undefined
+        ? { ...declaration, order: index }
+        : declaration;
+    if (canonicalPropertyKey(declaration.property) !== "border-width") {
+      expanded.push(base);
+      continue;
+    }
+    for (const property of [
+      "border-top-width",
+      "border-right-width",
+      "border-bottom-width",
+      "border-left-width",
+    ]) {
+      expanded.push({ ...base, property });
+    }
+  }
+  return expanded;
 }
 
 /** Flatten matched rules before resolving their declarations. */

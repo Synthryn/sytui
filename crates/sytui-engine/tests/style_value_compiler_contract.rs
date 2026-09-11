@@ -182,13 +182,26 @@ fn ambiguous_ring_namespace_uses_the_value_type() {
 fn every_canonical_utility_contract_has_a_matching_compiler_property() {
     for contract in STYLE_UTILITY_INVENTORY {
         let source = inventory_sample(contract.utility());
-        let result = compile_style_utility(catalog(), &token(&source));
-        assert!(result.is_ok(), "{} rejected", contract.utility());
-        let declaration = result.expect("canonical utility");
         let property = catalog()
             .get_by_name(sytui_engine::STYLE_CORE_NAMESPACE, contract.property())
             .expect("catalog property");
-        assert_eq!(declaration.property(), property.id(), "{}", contract.utility());
+        if contract.utility().starts_with("border-x") || contract.utility().starts_with("border-y")
+        {
+            let result = compile_style_source(catalog(), &source).expect("compound utility");
+            assert!(
+                result
+                    .declarations()
+                    .iter()
+                    .any(|declaration| declaration.property() == property.id()),
+                "{} rejected",
+                contract.utility()
+            );
+        } else {
+            let result = compile_style_utility(catalog(), &token(&source));
+            assert!(result.is_ok(), "{} rejected", contract.utility());
+            let declaration = result.expect("canonical utility");
+            assert_eq!(declaration.property(), property.id(), "{}", contract.utility());
+        }
     }
 }
 

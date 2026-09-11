@@ -25,6 +25,7 @@
     "spec/tailwind-compatibility-contract-0.8.json",
     "spec/tailwind-compatibility-contract-0.9.json",
     "spec/tailwind-compatibility-contract-0.10.json",
+    "spec/tailwind-compatibility-contract-0.11.json",
     "spec/tailwind-compat.schema.json",
     "spec/tailwind-compatibility-contract-0.5.json",
     "spec/tailwind-compatibility-contract.json",
@@ -38,6 +39,7 @@
     "spec/tailwind-terminal-mapping-0.8.json",
     "spec/tailwind-terminal-mapping-0.9.json",
     "spec/tailwind-terminal-mapping-0.10.json",
+    "spec/tailwind-terminal-mapping-0.11.json",
     "spec/tailwind-terminal-mapping.json"
   ]
 }

@@ -71,9 +71,8 @@ const CANONICAL_PADDING_ENTRY = /^\.p(?:x|y|s|e|bs|be|t|r|b|l)?-/u;
 const CANONICAL_MIN_CELL_ENTRY = /^\.min-(?:h|w)-0$/u;
 const CANONICAL_RADIUS_ENTRY =
   /^\.rounded(?: \/ \.rounded-\*|-(?:none|sm|md|lg|xl|2xl|3xl|full|\d+))$/u;
-const CANONICAL_BORDER_GEOMETRY_ENTRY =
-  /^\.border(?:-(?:solid|dashed|dotted|double|hidden|none|0|2|4|8))?$/u;
-const CANONICAL_BORDER_SIDE_ENTRY = /^\.border-(?:b|l|r|t)(?:-0)?$/u;
+const CANONICAL_BORDER_GEOMETRY_ENTRY = /^\.border(?:-(?:0|1|2|4|8))?$/u;
+const CANONICAL_BORDER_SIDE_ENTRY = /^\.border-(?:x|y|b|l|r|t)(?:-(?:0|1|2|4|8))?$/u;
 const CANONICAL_UNSUPPORTED_COLOR_ENTRIES = new Set([
   ".bg-transparent",
   ".bg-current",
@@ -318,7 +317,21 @@ export function canonicalEntryProperty(source, property) {
   }
 
   if (CANONICAL_RADIUS_ENTRY.test(sourceLabel)) return "border-radius";
-  if (source?.category === "Borders" && isBorderGeometryLabel(sourceLabel)) return property;
+  if (
+    source?.category === "Borders" &&
+    /^\.border-(?:solid|dashed|dotted|double|hidden|none|collapse|separate)$/u.test(sourceLabel)
+  ) {
+    return null;
+  }
+  if (source?.category === "Borders" && isBorderGeometryLabel(sourceLabel)) {
+    return borderGeometryProperty(sourceLabel);
+  }
+  if (
+    source?.category === "Borders" &&
+    /^\.border-(?:solid|dashed|dotted|double|hidden|none|collapse|separate)$/u.test(sourceLabel)
+  ) {
+    return null;
+  }
   if (CANONICAL_UNSUPPORTED_BORDER_ENTRIES.has(sourceLabel)) return property;
 
   if (sourceLabel.startsWith(".bg-") && source?.category === "Colors") {
@@ -341,6 +354,20 @@ function isBorderGeometryLabel(label) {
     CANONICAL_BORDER_GEOMETRY_ENTRY.test(label) ||
     /^\.border-(?:collapse|separate)$/u.test(label) ||
     CANONICAL_BORDER_SIDE_ENTRY.test(label)
+  );
+}
+
+function borderGeometryProperty(label) {
+  if (/^\.border(?:-(?:0|1|2|4|8))?$/u.test(label)) return "border-width";
+  const side = /^\.border-(x|y|b|l|r|t)(?:-(?:0|1|2|4|8))?$/u.exec(label)?.[1];
+  if (side === "x" || side === "y") return "border-width";
+  return (
+    {
+      b: "border-bottom-width",
+      l: "border-left-width",
+      r: "border-right-width",
+      t: "border-top-width",
+    }[side] ?? "border-width"
   );
 }
 

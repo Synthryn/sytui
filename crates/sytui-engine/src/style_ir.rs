@@ -17,7 +17,7 @@ use crate::{
     MAX_GRADIENT_POSITION, MAX_PAINT_DIMENSION, MAX_PAINT_GRADIENT_STOPS, NativeTextPolicy,
     PaintColor, PaintPoint, ResolvedStyleLength, StackingMetadata, StyleCascadeProvenance,
     StyleCascadeResult, StyleCatalog, StyleComputedStyle, StyleLength, StylePropertyId,
-    StyleResolutionContext, StyleResolutionTarget, StyleValue,
+    StyleResolutionContext, StyleResolutionTarget, StyleValue, StyleValueOrigin,
 };
 
 /// Maximum coordinate, dimension, inset, radius, or paint effect extent.
@@ -905,6 +905,7 @@ impl StyleIR {
             }
             apply_style_value(&mut style, catalog, *property, winner.value())?;
         }
+        Self::apply_uniform_border_width_fallback_from_cascade(&mut style, catalog, cascade)?;
         style.cascade_provenance = Some(
             cascade
                 .values()
@@ -940,8 +941,78 @@ impl StyleIR {
             }
             apply_style_value(&mut style, catalog, *property, value)?;
         }
+        Self::apply_uniform_border_width_fallback_from_theme(&mut style, catalog, computed)?;
         style.validate()?;
         Ok(style)
+    }
+
+    fn apply_uniform_border_width_fallback_from_cascade(
+        style: &mut Self,
+        catalog: &StyleCatalog,
+        cascade: &StyleCascadeResult,
+    ) -> Result<(), StyleError> {
+        let uniform = catalog
+            .get_by_name(crate::STYLE_CORE_NAMESPACE, "border-width")
+            .ok_or_else(|| StyleError::invalid("border-width is not registered"))?;
+        let Some(StyleValue::Length(LayoutLength::Fixed(width))) = cascade.value(uniform.id())
+        else {
+            return Ok(());
+        };
+        if *width == 0 {
+            return Ok(());
+        }
+        for name in
+            ["border-top-width", "border-right-width", "border-bottom-width", "border-left-width"]
+        {
+            let property = catalog
+                .get_by_name(crate::STYLE_CORE_NAMESPACE, name)
+                .ok_or_else(|| StyleError::invalid(format!("{name} is not registered")))?;
+            if cascade.provenance(property.id()).is_none_or(|provenance| provenance.is_default()) {
+                apply_style_value(
+                    style,
+                    catalog,
+                    property.id(),
+                    &StyleValue::Length(LayoutLength::Fixed(*width)),
+                )?;
+            }
+        }
+        Ok(())
+    }
+
+    fn apply_uniform_border_width_fallback_from_theme(
+        style: &mut Self,
+        catalog: &StyleCatalog,
+        computed: &StyleComputedStyle,
+    ) -> Result<(), StyleError> {
+        let uniform = catalog
+            .get_by_name(crate::STYLE_CORE_NAMESPACE, "border-width")
+            .ok_or_else(|| StyleError::invalid("border-width is not registered"))?;
+        let Some(StyleValue::Length(LayoutLength::Fixed(width))) = computed.value(uniform.id())
+        else {
+            return Ok(());
+        };
+        if *width == 0 {
+            return Ok(());
+        }
+        for name in
+            ["border-top-width", "border-right-width", "border-bottom-width", "border-left-width"]
+        {
+            let property = catalog
+                .get_by_name(crate::STYLE_CORE_NAMESPACE, name)
+                .ok_or_else(|| StyleError::invalid(format!("{name} is not registered")))?;
+            if computed
+                .provenance(property.id())
+                .is_none_or(|provenance| provenance.origin() == StyleValueOrigin::Initial)
+            {
+                apply_style_value(
+                    style,
+                    catalog,
+                    property.id(),
+                    &StyleValue::Length(LayoutLength::Fixed(*width)),
+                )?;
+            }
+        }
+        Ok(())
     }
 
     /// Lower selected canonical `StyleIR` properties to the retained host keys.
@@ -1004,6 +1075,19 @@ impl StyleIR {
                 "color" => PropertyValue::Text(retained_color(self.paint.foreground)?),
                 "background-color" => PropertyValue::Text(retained_color(self.paint.background)?),
                 "border-color" => PropertyValue::Text(retained_color(self.paint.border.color)?),
+                "border-width" => retained_border_width(computed.value(*property), entry.name())?,
+                "border-top-width" => {
+                    PropertyValue::Integer(i64::from(self.paint.border.widths.top))
+                }
+                "border-right-width" => {
+                    PropertyValue::Integer(i64::from(self.paint.border.widths.right))
+                }
+                "border-bottom-width" => {
+                    PropertyValue::Integer(i64::from(self.paint.border.widths.bottom))
+                }
+                "border-left-width" => {
+                    PropertyValue::Integer(i64::from(self.paint.border.widths.left))
+                }
                 "border-radius" => PropertyValue::Integer(i64::from(self.paint.radius)),
                 "opacity" => PropertyValue::Integer(i64::from(self.paint.opacity.value())),
                 "flex-grow" | "overflow-x" | "overflow-y" | "scrollbar-width" | "min-width"
@@ -1047,6 +1131,11 @@ impl StyleIR {
                 "color" => "foreground",
                 "background-color" => "background",
                 "border-color" => "border",
+                "border-width" => "borderWidth",
+                "border-top-width" => "borderTopWidth",
+                "border-right-width" => "borderRightWidth",
+                "border-bottom-width" => "borderBottomWidth",
+                "border-left-width" => "borderLeftWidth",
                 "border-radius" => "radius",
                 "overflow-x" => "overflowX",
                 "overflow-y" => "overflowY",
@@ -1345,6 +1434,30 @@ fn apply_style_value(
                 style.paint.border.color,
             )?;
         }
+        "border-top-width" => {
+            let width = fixed_length_value(value, entry.name())?;
+            let mut widths = style.paint.border.widths;
+            widths.top = width;
+            style.paint.border = StyleBorder::try_new(widths, style.paint.border.color)?;
+        }
+        "border-right-width" => {
+            let width = fixed_length_value(value, entry.name())?;
+            let mut widths = style.paint.border.widths;
+            widths.right = width;
+            style.paint.border = StyleBorder::try_new(widths, style.paint.border.color)?;
+        }
+        "border-bottom-width" => {
+            let width = fixed_length_value(value, entry.name())?;
+            let mut widths = style.paint.border.widths;
+            widths.bottom = width;
+            style.paint.border = StyleBorder::try_new(widths, style.paint.border.color)?;
+        }
+        "border-left-width" => {
+            let width = fixed_length_value(value, entry.name())?;
+            let mut widths = style.paint.border.widths;
+            widths.left = width;
+            style.paint.border = StyleBorder::try_new(widths, style.paint.border.color)?;
+        }
         "border-radius" => {
             style.paint.radius = integer_u32_value(value, entry.name())?;
         }
@@ -1369,6 +1482,18 @@ fn style_length_value(value: &StyleValue, name: &str) -> Result<StyleLength, Sty
     match value {
         StyleValue::Length(length) => Ok(StyleLength::from_layout(*length)),
         _ => Err(StyleError::invalid(format!("style {name} expects a length value"))),
+    }
+}
+
+fn retained_border_width(
+    value: Option<&StyleValue>,
+    name: &str,
+) -> Result<PropertyValue, StyleError> {
+    match value {
+        Some(StyleValue::Length(LayoutLength::Fixed(value))) => {
+            Ok(PropertyValue::Integer(i64::from(*value)))
+        }
+        _ => Err(StyleError::invalid(format!("style property {name} expects a fixed length"))),
     }
 }
 

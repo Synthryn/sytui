@@ -207,6 +207,108 @@ describe("style cascade integration", () => {
     expect(target.layout.scrollbarWidth).toBe(6);
   });
 
+  it("expands uniform border widths before cross-source resolution", () => {
+    const result = resolveStyleCascadeIntegration({
+      utilityDeclarations: [{ property: "border-top-width", value: 4 }],
+      matchedStylesheetRules: [
+        {
+          selector: ".card",
+          origin: "component",
+          layer: "component",
+          declarations: [{ property: "border-width", value: 2 }],
+        },
+      ],
+    });
+    expect({
+      top: result.get("border-top-width")?.value,
+      right: result.get("border-right-width")?.value,
+      bottom: result.get("border-bottom-width")?.value,
+      left: result.get("border-left-width")?.value,
+    }).toEqual({ top: 4, right: 2, bottom: 2, left: 2 });
+
+    const inverse = resolveStyleCascadeIntegration({
+      utilityDeclarations: [{ property: "border-width", value: 2 }],
+      matchedStylesheetRules: [
+        {
+          selector: ".card",
+          origin: "component",
+          layer: "component",
+          declarations: [{ property: "border-top-width", value: 4 }],
+        },
+      ],
+    });
+    expect({
+      top: inverse.get("border-top-width")?.value,
+      right: inverse.get("border-right-width")?.value,
+      bottom: inverse.get("border-bottom-width")?.value,
+      left: inverse.get("border-left-width")?.value,
+    }).toEqual({ top: 2, right: 2, bottom: 2, left: 2 });
+  });
+
+  it("keeps zero and important border shorthand candidates independent per edge", () => {
+    const zero = resolveStyleCascadeIntegration({
+      utilityDeclarations: [{ property: "border-top-width", value: 4 }],
+      matchedStylesheetRules: [
+        {
+          selector: ".card",
+          origin: "component",
+          layer: "component",
+          declarations: [{ property: "border-width", value: 0 }],
+        },
+      ],
+    });
+    expect({
+      top: zero.get("border-top-width")?.value,
+      right: zero.get("border-right-width")?.value,
+    }).toEqual({
+      top: 4,
+      right: 0,
+    });
+
+    const important = resolveStyleCascadeIntegration({
+      utilityDeclarations: [{ property: "border-top-width", value: 8 }],
+      matchedStylesheetRules: [
+        {
+          selector: ".card",
+          origin: "component",
+          layer: "component",
+          declarations: [{ property: "border-width", value: 2, important: true }],
+        },
+      ],
+      style: { paint: { borderTopWidth: 6 } },
+    });
+    expect({
+      top: important.get("border-top-width")?.value,
+      right: important.get("border-right-width")?.value,
+      bottom: important.get("border-bottom-width")?.value,
+      left: important.get("border-left-width")?.value,
+    }).toEqual({ top: 2, right: 2, bottom: 2, left: 2 });
+
+    const inlineImportant = resolveStyleCascadeIntegration({
+      matchedStylesheetRules: [
+        {
+          selector: ".card",
+          origin: "component",
+          layer: "component",
+          declarations: [{ property: "border-width", value: 2, important: true }],
+        },
+      ],
+      utilityDeclarations: [
+        {
+          property: "border-top-width",
+          value: 8,
+          important: true,
+          origin: "inline",
+          layer: "inline",
+        },
+      ],
+    });
+    expect({
+      top: inlineImportant.get("border-top-width")?.value,
+      right: inlineImportant.get("border-right-width")?.value,
+    }).toEqual({ top: 8, right: 2 });
+  });
+
   it("rejects unsupported scrollbar width spellings with canonical style errors", () => {
     const unsupported = ["auto", "thin", "none", "2px", "1.5"];
     for (const value of unsupported) {

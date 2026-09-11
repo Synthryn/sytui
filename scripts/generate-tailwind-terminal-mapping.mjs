@@ -30,9 +30,9 @@ export function isDiscardedBorderGeometryEntry(entry) {
   if (category !== "Borders") return false;
   if (label.startsWith(".divide-")) return true;
   return (
-    /^\.border(?:-(?:solid|dashed|dotted|double|hidden|none|0|2|4|8))?$/u.test(label) ||
+    /^\.border-(?:solid|dashed|dotted|double|hidden|none)$/u.test(label) ||
     /^\.border-(?:collapse|separate)$/u.test(label) ||
-    /^\.border-(?:b|l|r|t)(?:-0)?$/u.test(label) ||
+    /^\.border-(?:b|l|r|t)-(?:solid|dashed|dotted|double|hidden|none)$/u.test(label) ||
     /^\.rounded-(?:b|bl|br|l|r|t|tl|tr)-(?:xl|2xl|3xl)$/u.test(label)
   );
 }

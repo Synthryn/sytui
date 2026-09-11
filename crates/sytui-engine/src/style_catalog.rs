@@ -23,14 +23,14 @@ pub use crate::style_registry::{
 
 /// The catalog contract revision. This is independent from the registry wire
 /// revision so catalog metadata can evolve without changing value encoding.
-pub const CURRENT_STYLE_CATALOG_REVISION: Revision = Revision::new(0, 8);
+pub const CURRENT_STYLE_CATALOG_REVISION: Revision = Revision::new(0, 9);
 
 /// Number of rows in the checked-in `StyleIR` catalog.
 pub const STYLE_CATALOG_ENTRY_COUNT: usize = 194;
 
 /// SHA-256 digest of the checked-in `StyleIR` catalog manifest.
 pub const STYLE_CATALOG_MANIFEST_DIGEST: &str =
-    "5fdcdb5d1b57aefbf4f55871b4f901e9c04eabdc8c084adffc9767ad847a49d4";
+    "87a240bb8eb0cb95084d07f24421538234025810ca7dc10fdcba168632ae679b";
 
 /// Immutable compatibility lock for canonical catalog IDs and names.
 pub const STYLE_CATALOG_ID_NAME_LOCK: &[(u32, &str)] = &[
@@ -2136,6 +2136,48 @@ pub const STYLE_UTILITY_INVENTORY: &[StyleUtilityContract] = &[
     StyleUtilityContract { utility: "text-<color>", property: "color", values: &[] },
     StyleUtilityContract { utility: "bg-<color>", property: "background-color", values: &[] },
     StyleUtilityContract { utility: "border-<color>", property: "border-color", values: &[] },
+    StyleUtilityContract { utility: "border", property: "border-width", values: &["1"] },
+    StyleUtilityContract { utility: "border-0", property: "border-width", values: &["0"] },
+    StyleUtilityContract { utility: "border-1", property: "border-width", values: &["1"] },
+    StyleUtilityContract { utility: "border-2", property: "border-width", values: &["2"] },
+    StyleUtilityContract { utility: "border-4", property: "border-width", values: &["4"] },
+    StyleUtilityContract { utility: "border-8", property: "border-width", values: &["8"] },
+    StyleUtilityContract { utility: "border-x", property: "border-left-width", values: &["1"] },
+    StyleUtilityContract { utility: "border-x-0", property: "border-left-width", values: &["0"] },
+    StyleUtilityContract { utility: "border-x-1", property: "border-left-width", values: &["1"] },
+    StyleUtilityContract { utility: "border-x-2", property: "border-left-width", values: &["2"] },
+    StyleUtilityContract { utility: "border-x-4", property: "border-left-width", values: &["4"] },
+    StyleUtilityContract { utility: "border-x-8", property: "border-left-width", values: &["8"] },
+    StyleUtilityContract { utility: "border-y", property: "border-top-width", values: &["1"] },
+    StyleUtilityContract { utility: "border-y-0", property: "border-top-width", values: &["0"] },
+    StyleUtilityContract { utility: "border-y-1", property: "border-top-width", values: &["1"] },
+    StyleUtilityContract { utility: "border-y-2", property: "border-top-width", values: &["2"] },
+    StyleUtilityContract { utility: "border-y-4", property: "border-top-width", values: &["4"] },
+    StyleUtilityContract { utility: "border-y-8", property: "border-top-width", values: &["8"] },
+    StyleUtilityContract { utility: "border-t", property: "border-top-width", values: &["1"] },
+    StyleUtilityContract { utility: "border-t-0", property: "border-top-width", values: &["0"] },
+    StyleUtilityContract { utility: "border-t-1", property: "border-top-width", values: &["1"] },
+    StyleUtilityContract { utility: "border-t-2", property: "border-top-width", values: &["2"] },
+    StyleUtilityContract { utility: "border-t-4", property: "border-top-width", values: &["4"] },
+    StyleUtilityContract { utility: "border-t-8", property: "border-top-width", values: &["8"] },
+    StyleUtilityContract { utility: "border-r", property: "border-right-width", values: &["1"] },
+    StyleUtilityContract { utility: "border-r-0", property: "border-right-width", values: &["0"] },
+    StyleUtilityContract { utility: "border-r-1", property: "border-right-width", values: &["1"] },
+    StyleUtilityContract { utility: "border-r-2", property: "border-right-width", values: &["2"] },
+    StyleUtilityContract { utility: "border-r-4", property: "border-right-width", values: &["4"] },
+    StyleUtilityContract { utility: "border-r-8", property: "border-right-width", values: &["8"] },
+    StyleUtilityContract { utility: "border-b", property: "border-bottom-width", values: &["1"] },
+    StyleUtilityContract { utility: "border-b-0", property: "border-bottom-width", values: &["0"] },
+    StyleUtilityContract { utility: "border-b-1", property: "border-bottom-width", values: &["1"] },
+    StyleUtilityContract { utility: "border-b-2", property: "border-bottom-width", values: &["2"] },
+    StyleUtilityContract { utility: "border-b-4", property: "border-bottom-width", values: &["4"] },
+    StyleUtilityContract { utility: "border-b-8", property: "border-bottom-width", values: &["8"] },
+    StyleUtilityContract { utility: "border-l", property: "border-left-width", values: &["1"] },
+    StyleUtilityContract { utility: "border-l-0", property: "border-left-width", values: &["0"] },
+    StyleUtilityContract { utility: "border-l-1", property: "border-left-width", values: &["1"] },
+    StyleUtilityContract { utility: "border-l-2", property: "border-left-width", values: &["2"] },
+    StyleUtilityContract { utility: "border-l-4", property: "border-left-width", values: &["4"] },
+    StyleUtilityContract { utility: "border-l-8", property: "border-left-width", values: &["8"] },
     StyleUtilityContract { utility: "opacity-<percent>", property: "opacity", values: &[] },
     StyleUtilityContract { utility: "rounded-<cells>", property: "border-radius", values: &[] },
     StyleUtilityContract { utility: "disabled", property: "disabled", values: &["true"] },
@@ -5092,6 +5134,10 @@ const STYLE_IR_LOWERED_PROPERTIES: &[&str] = &[
     "background-color",
     "border-color",
     "border-width",
+    "border-top-width",
+    "border-right-width",
+    "border-bottom-width",
+    "border-left-width",
     "border-radius",
     "opacity",
     "z-index",
@@ -7453,7 +7499,7 @@ mod tests {
             "catalog manifest",
         );
         assert_eq!(manifest_string(root, "contractId"), "sytui.style-catalog");
-        assert_eq!(manifest_string(root, "revision"), "0.8");
+        assert_eq!(manifest_string(root, "revision"), "0.9");
         assert_eq!(manifest_string(root, "registryRevision"), "0.3");
         assert_eq!(manifest_string(root, "hashAlgorithm"), "sha256");
         assert_eq!(
@@ -7671,7 +7717,7 @@ mod tests {
             "catalog golden vector",
         );
         assert_eq!(manifest_string(vector, "id"), "layout-text-cell-catalog");
-        assert_eq!(manifest_string(vector, "catalogRevision"), "0.8");
+        assert_eq!(manifest_string(vector, "catalogRevision"), "0.9");
         assert_eq!(manifest_string(vector, "registryRevision"), "0.3");
         assert_eq!(manifest_field(vector, "entryCount").as_u64(), catalog.len() as u64);
         let binary = decode_hex(manifest_string(vector, "canonicalBytesHex"));

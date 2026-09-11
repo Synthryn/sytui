@@ -760,6 +760,23 @@ impl<'a> StyleValueCompiler<'a> {
                 }
             }
         }
+        if let Some((first, second, value)) = border_compound_spec(self.catalog, &body) {
+            let first = self.entry(token, first)?.clone();
+            let second = self.entry(token, second)?.clone();
+            let first_value = self.parse_value(&first, &value, token.body_span())?;
+            let second_value = self.parse_value(&second, &value, token.body_span())?;
+            declarations.push(CompiledStyleDeclaration {
+                property: first.id(),
+                value: first_value,
+                provenance: token.provenance(),
+            });
+            declarations.push(CompiledStyleDeclaration {
+                property: second.id(),
+                value: second_value,
+                provenance: token.provenance(),
+            });
+            return Ok(());
+        }
         let spec = utility_spec(self.catalog, &body).ok_or_else(|| {
             let (kind, detail) = if body.starts_with('[') && body.ends_with(']') {
                 (
@@ -1313,6 +1330,30 @@ fn utility_spec(catalog: &StyleCatalog, body: &str) -> Option<UtilitySpec> {
     let (_, property, value) =
         candidates.into_iter().find(|(candidate, _, _)| *candidate == kind)?;
     Some(UtilitySpec { property, value })
+}
+
+fn border_compound_spec(
+    catalog: &StyleCatalog,
+    body: &str,
+) -> Option<(StylePropertyId, StylePropertyId, String)> {
+    let remainder = body.strip_prefix("border-")?;
+    let (axis, suffix) =
+        remainder.split_once('-').map_or((remainder, None), |(axis, suffix)| (axis, Some(suffix)));
+    if axis != "x" && axis != "y" {
+        return None;
+    }
+    let value = suffix.unwrap_or("1");
+    if !matches!(value, "0" | "1" | "2" | "4" | "8") {
+        return None;
+    }
+    let (first_name, second_name) = if axis == "x" {
+        ("border-left-width", "border-right-width")
+    } else {
+        ("border-top-width", "border-bottom-width")
+    };
+    let first = catalog.get_by_name(crate::STYLE_CORE_NAMESPACE, first_name)?.id();
+    let second = catalog.get_by_name(crate::STYLE_CORE_NAMESPACE, second_name)?.id();
+    Some((first, second, value.to_owned()))
 }
 
 fn utility_pattern_value<'a>(pattern: &'a str, body: &'a str) -> Option<(&'a str, &'a str)> {
