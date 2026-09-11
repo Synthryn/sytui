@@ -10,20 +10,20 @@ use sytui_terminal::{
     ChildPty, ChildPtyOptions, ChildPtyState, PhysicalTerminal, TerminalColorDepth, TerminalSize,
 };
 
-const PROBE_ENVIRONMENT: &str = "SYTUI_PLATFORM_COLOR_PROBE";
+#[test]
+fn physical_terminal_probe_child_truecolor() {
+    physical_terminal_probe_child_for(TerminalColorDepth::TrueColor);
+}
 
 #[test]
-fn physical_terminal_probe_child() {
-    let Some(expected) = env::var_os(PROBE_ENVIRONMENT) else {
+fn physical_terminal_probe_child_monochrome() {
+    physical_terminal_probe_child_for(TerminalColorDepth::Monochrome);
+}
+
+fn physical_terminal_probe_child_for(expected: TerminalColorDepth) {
+    if !env::args().any(|argument| argument.starts_with("physical_terminal_probe_child_")) {
         return;
-    };
-    let expected = expected.to_str().expect("UTF-8 platform color probe expectation");
-    assert!(matches!(expected, "truecolor" | "monochrome"));
-    let expected = if expected == "truecolor" {
-        TerminalColorDepth::TrueColor
-    } else {
-        TerminalColorDepth::Monochrome
-    };
+    }
     let terminal = PhysicalTerminal::open().expect("physical PTY terminal");
     assert_eq!(terminal.observation().capabilities.color_depth, expected);
 }
@@ -37,7 +37,7 @@ fn run_color_probe(expected: &str, no_color: Option<&str>) {
     let no_color =
         no_color.map_or_else(|| String::from("-u NO_COLOR"), |value| format!("NO_COLOR={value}"));
     let script = format!(
-        "exec env {no_color} TERM=xterm-256color COLORTERM=truecolor {PROBE_ENVIRONMENT}={expected} {executable} --exact physical_terminal_probe_child --nocapture"
+        "exec env {no_color} TERM=xterm-256color COLORTERM=truecolor {executable} --exact physical_terminal_probe_child_{expected} --nocapture"
     );
     let mut options = ChildPtyOptions::new("sh", TerminalSize::new(80, 8));
     options.command.args = vec![String::from("-c"), script];
