@@ -197,8 +197,8 @@ export interface StyleExtensionRange {
 export type StylePropertyReference =
   | number
   | string
-  | Readonly<{ readonly id: number }>
-  | Readonly<{ readonly name: string }>;
+  | Readonly<{ readonly id: number; readonly name?: never }>
+  | Readonly<{ readonly id?: never; readonly name: string }>;
 
 /** One utility name/pattern admitted by the native extension registry. */
 export interface StyleUtilityRegistration {
@@ -272,8 +272,8 @@ export type StyleRegistryPropertyMetadata = StylePropertyMetadata;
 export type StylePropertyMetadataRecord = StylePropertyMetadata;
 
 export type StylePropertyReferenceMetadata =
-  | Readonly<{ readonly id: number }>
-  | Readonly<{ readonly name: string }>;
+  | Readonly<{ readonly id: number; readonly name?: never }>
+  | Readonly<{ readonly id?: never; readonly name: string }>;
 
 export interface StyleUtilityMetadata {
   readonly name: string;

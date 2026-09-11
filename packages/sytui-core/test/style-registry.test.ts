@@ -10,8 +10,30 @@ import {
   STYLE_REGISTRY_CONTRACT_ID,
   type StyleRegistryNativeRegistryAdapter,
   type StyleRegistryRegistrationInput,
+  type StylePropertyReference,
+  type StylePropertyReferenceMetadata,
 } from "../src/index.ts";
 import type { ContractResult } from "@sytui/spec";
+
+const validPropertyReferences: readonly StylePropertyReference[] = [
+  1,
+  "opacity",
+  { id: 1 },
+  { name: "opacity" },
+];
+// @ts-expect-error a property reference must contain an id or name.
+const invalidEmptyPropertyReference: StylePropertyReference = {};
+// @ts-expect-error a property reference cannot contain both id and name.
+const invalidAmbiguousPropertyReference: StylePropertyReference = { id: 1, name: "opacity" };
+// @ts-expect-error normalized metadata cannot contain both id and name.
+const invalidAmbiguousPropertyMetadata: StylePropertyReferenceMetadata = {
+  id: 1,
+  name: "opacity",
+};
+void validPropertyReferences;
+void invalidEmptyPropertyReference;
+void invalidAmbiguousPropertyReference;
+void invalidAmbiguousPropertyMetadata;
 
 const property = {
   id: 2_147_483_649,
