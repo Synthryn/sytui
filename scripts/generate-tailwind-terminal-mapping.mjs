@@ -58,6 +58,7 @@ export function reconcileMapping(template, inventory, styleCatalog, inventoryDig
 
   const manifest = {
     ...template,
+    styleCatalog: `${styleCatalog.contractId}@${styleCatalog.revision}`,
     inventory: {
       path: "spec/tailwind-compat.json",
       schemaVersion: inventory.schemaVersion,

@@ -775,21 +775,65 @@ impl<'a> StyleValueCompiler<'a> {
                 }
             }
         }
-        if let Some((first, second, value)) = border_compound_spec(self.catalog, &body) {
-            let first = self.entry(token, first)?.clone();
-            let second = self.entry(token, second)?.clone();
-            let first_value = self.parse_value(&first, &value, token.body_span())?;
-            let second_value = self.parse_value(&second, &value, token.body_span())?;
-            declarations.push(CompiledStyleDeclaration {
-                property: first.id(),
-                value: first_value,
-                provenance: token.provenance(),
-            });
-            declarations.push(CompiledStyleDeclaration {
-                property: second.id(),
-                value: second_value,
-                provenance: token.provenance(),
-            });
+        if let Some(contract) = self
+            .catalog
+            .utility_contracts()
+            .iter()
+            .copied()
+            .find(|contract| contract.utility() == body && contract.properties().len() > 1)
+        {
+            let value = contract.values().first().copied().ok_or_else(|| {
+                compile_error(
+                    StyleValueCompileErrorKind::InvalidValue,
+                    token.body_span(),
+                    None,
+                    body.clone(),
+                    "compound utility contract must include one fixed value",
+                )
+            })?;
+            let expected_properties = contract
+                .properties()
+                .iter()
+                .map(|property| {
+                    self.catalog
+                        .get_by_name(crate::STYLE_CORE_NAMESPACE, property)
+                        .map(StyleCatalogEntry::id)
+                })
+                .collect::<Option<Vec<_>>>()
+                .ok_or_else(|| {
+                    compile_error(
+                        StyleValueCompileErrorKind::UnknownProperty,
+                        token.body_span(),
+                        None,
+                        body.clone(),
+                        "compound utility property is absent from the style catalog",
+                    )
+                })?;
+            let mut compound = Vec::with_capacity(contract.properties().len());
+            for property in expected_properties.iter().copied() {
+                let entry = self.entry(token, property)?.clone();
+                let value = self.parse_value(&entry, value, token.body_span())?;
+                compound.push(CompiledStyleDeclaration {
+                    property: entry.id(),
+                    value,
+                    provenance: token.provenance(),
+                });
+            }
+            if compound.len() != expected_properties.len()
+                || compound
+                    .iter()
+                    .map(CompiledStyleDeclaration::property)
+                    .ne(expected_properties.iter().copied())
+            {
+                return Err(compile_error(
+                    StyleValueCompileErrorKind::InvalidValue,
+                    token.body_span(),
+                    None,
+                    body,
+                    "compound utility emitted properties outside its catalog contract",
+                ));
+            }
+            declarations.extend(compound);
             return Ok(());
         }
         let spec = utility_spec(self.catalog, &body).ok_or_else(|| {
@@ -1346,6 +1390,9 @@ fn utility_spec(catalog: &StyleCatalog, body: &str) -> Option<UtilitySpec> {
     let mut candidates = Vec::new();
     for contract in catalog.utility_contracts() {
         if contract.utility() == body {
+            if contract.properties().len() != 1 {
+                continue;
+            }
             let value = contract
                 .values()
                 .first()
@@ -1353,7 +1400,7 @@ fn utility_spec(catalog: &StyleCatalog, body: &str) -> Option<UtilitySpec> {
                 // grow is the only closed utility whose value is implicit.
                 .or_else(|| (contract.property() == "flex-grow").then_some("1"))?;
             let Some(property) = catalog
-                .get_by_name(crate::STYLE_CORE_NAMESPACE, contract.property())
+                .get_by_name(crate::STYLE_CORE_NAMESPACE, contract.properties()[0])
                 .filter(|entry| entry.is_supported() && entry.is_authorable())
                 .map(StyleCatalogEntry::id)
             else {
@@ -1369,8 +1416,11 @@ fn utility_spec(catalog: &StyleCatalog, body: &str) -> Option<UtilitySpec> {
         if value.is_empty() || (kind == "color" && !looks_like_color(value_without_hint)) {
             continue;
         }
+        if contract.properties().len() != 1 {
+            continue;
+        }
         let Some(property) = catalog
-            .get_by_name(crate::STYLE_CORE_NAMESPACE, contract.property())
+            .get_by_name(crate::STYLE_CORE_NAMESPACE, contract.properties()[0])
             .filter(|entry| entry.is_supported() && entry.is_authorable())
             .map(StyleCatalogEntry::id)
         else {
@@ -1393,30 +1443,6 @@ fn utility_spec(catalog: &StyleCatalog, body: &str) -> Option<UtilitySpec> {
     let (_, property, value) =
         candidates.into_iter().find(|(candidate, _, _)| *candidate == kind)?;
     Some(UtilitySpec { property, value })
-}
-
-fn border_compound_spec(
-    catalog: &StyleCatalog,
-    body: &str,
-) -> Option<(StylePropertyId, StylePropertyId, String)> {
-    let remainder = body.strip_prefix("border-")?;
-    let (axis, suffix) =
-        remainder.split_once('-').map_or((remainder, None), |(axis, suffix)| (axis, Some(suffix)));
-    if axis != "x" && axis != "y" {
-        return None;
-    }
-    let value = suffix.unwrap_or("1");
-    if !matches!(value, "0" | "1" | "2" | "4" | "8") {
-        return None;
-    }
-    let (first_name, second_name) = if axis == "x" {
-        ("border-left-width", "border-right-width")
-    } else {
-        ("border-top-width", "border-bottom-width")
-    };
-    let first = catalog.get_by_name(crate::STYLE_CORE_NAMESPACE, first_name)?.id();
-    let second = catalog.get_by_name(crate::STYLE_CORE_NAMESPACE, second_name)?.id();
-    Some((first, second, value.to_owned()))
 }
 
 fn utility_pattern_value<'a>(pattern: &'a str, body: &'a str) -> Option<(&'a str, &'a str)> {

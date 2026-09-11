@@ -23,14 +23,14 @@ pub use crate::style_registry::{
 
 /// The catalog contract revision. This is independent from the registry wire
 /// revision so catalog metadata can evolve without changing value encoding.
-pub const CURRENT_STYLE_CATALOG_REVISION: Revision = Revision::new(0, 9);
+pub const CURRENT_STYLE_CATALOG_REVISION: Revision = Revision::new(0, 10);
 
 /// Number of rows in the checked-in `StyleIR` catalog.
 pub const STYLE_CATALOG_ENTRY_COUNT: usize = 194;
 
 /// SHA-256 digest of the checked-in `StyleIR` catalog manifest.
 pub const STYLE_CATALOG_MANIFEST_DIGEST: &str =
-    "87a240bb8eb0cb95084d07f24421538234025810ca7dc10fdcba168632ae679b";
+    "2fa31814e5da620441811bb2cd33f88f11cc94da5531abf45d3ea59c63310942";
 
 /// Immutable compatibility lock for canonical catalog IDs and names.
 pub const STYLE_CATALOG_ID_NAME_LOCK: &[(u32, &str)] = &[
@@ -234,7 +234,7 @@ pub const STYLE_CATALOG_ID_NAME_LOCK: &[(u32, &str)] = &[
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct StyleUtilityContract {
     utility: &'static str,
-    property: &'static str,
+    properties: &'static [&'static str],
     values: &'static [&'static str],
 }
 
@@ -244,9 +244,18 @@ impl StyleUtilityContract {
         self.utility
     }
 
-    /// Return the canonical property name receiving this utility.
+    /// Return every canonical property receiving this utility.
+    pub const fn properties(self) -> &'static [&'static str] {
+        self.properties
+    }
+
+    /// Return the first canonical property receiving this utility.
+    ///
+    /// Compound utilities expose their complete emitted set through
+    /// [`Self::properties`]. This compatibility accessor is retained for
+    /// callers that only need a representative property.
     pub const fn property(self) -> &'static str {
-        self.property
+        if self.properties.is_empty() { "" } else { self.properties[0] }
     }
 
     /// Return fixed accepted values; an empty list denotes a typed value.
@@ -2066,132 +2075,304 @@ pub const STYLE_VARIANT_INVENTORY: &[StyleVariantContract] = &[
 
 /// Exact accepted `StyleIR` utility inventory.
 pub const STYLE_UTILITY_INVENTORY: &[StyleUtilityContract] = &[
-    StyleUtilityContract { utility: "row", property: "direction", values: &["row"] },
-    StyleUtilityContract { utility: "col", property: "direction", values: &["column"] },
-    StyleUtilityContract { utility: "grow", property: "flex-grow", values: &[] },
-    StyleUtilityContract { utility: "gap-<length>", property: "gap", values: &[] },
-    StyleUtilityContract { utility: "p-<length>", property: "padding", values: &[] },
-    StyleUtilityContract { utility: "w-<length>", property: "width", values: &[] },
-    StyleUtilityContract { utility: "h-<length>", property: "height", values: &[] },
-    StyleUtilityContract { utility: "min-w-<length>", property: "min-width", values: &[] },
-    StyleUtilityContract { utility: "min-h-<length>", property: "min-height", values: &[] },
-    StyleUtilityContract { utility: "overflow-clip", property: "overflow", values: &["clip"] },
-    StyleUtilityContract { utility: "overflow-hidden", property: "overflow", values: &["hidden"] },
-    StyleUtilityContract { utility: "overflow-scroll", property: "overflow", values: &["scroll"] },
+    StyleUtilityContract { utility: "row", properties: &["direction"], values: &["row"] },
+    StyleUtilityContract { utility: "col", properties: &["direction"], values: &["column"] },
+    StyleUtilityContract { utility: "grow", properties: &["flex-grow"], values: &[] },
+    StyleUtilityContract { utility: "gap-<length>", properties: &["gap"], values: &[] },
+    StyleUtilityContract { utility: "p-<length>", properties: &["padding"], values: &[] },
+    StyleUtilityContract { utility: "w-<length>", properties: &["width"], values: &[] },
+    StyleUtilityContract { utility: "h-<length>", properties: &["height"], values: &[] },
+    StyleUtilityContract { utility: "min-w-<length>", properties: &["min-width"], values: &[] },
+    StyleUtilityContract { utility: "min-h-<length>", properties: &["min-height"], values: &[] },
+    StyleUtilityContract { utility: "overflow-clip", properties: &["overflow"], values: &["clip"] },
+    StyleUtilityContract {
+        utility: "overflow-hidden",
+        properties: &["overflow"],
+        values: &["hidden"],
+    },
+    StyleUtilityContract {
+        utility: "overflow-scroll",
+        properties: &["overflow"],
+        values: &["scroll"],
+    },
     StyleUtilityContract {
         utility: "overflow-visible",
-        property: "overflow",
+        properties: &["overflow"],
         values: &["visible"],
     },
     StyleUtilityContract {
         utility: "justify-start",
-        property: "justify-content",
+        properties: &["justify-content"],
         values: &["start"],
     },
     StyleUtilityContract {
         utility: "justify-center",
-        property: "justify-content",
+        properties: &["justify-content"],
         values: &["center"],
     },
-    StyleUtilityContract { utility: "justify-end", property: "justify-content", values: &["end"] },
+    StyleUtilityContract {
+        utility: "justify-end",
+        properties: &["justify-content"],
+        values: &["end"],
+    },
     StyleUtilityContract {
         utility: "justify-between",
-        property: "justify-content",
+        properties: &["justify-content"],
         values: &["space-between"],
     },
     StyleUtilityContract {
         utility: "justify-around",
-        property: "justify-content",
+        properties: &["justify-content"],
         values: &["space-around"],
     },
     StyleUtilityContract {
         utility: "justify-evenly",
-        property: "justify-content",
+        properties: &["justify-content"],
         values: &["space-evenly"],
     },
-    StyleUtilityContract { utility: "items-start", property: "align-items", values: &["start"] },
-    StyleUtilityContract { utility: "items-center", property: "align-items", values: &["center"] },
-    StyleUtilityContract { utility: "items-end", property: "align-items", values: &["end"] },
+    StyleUtilityContract {
+        utility: "items-start",
+        properties: &["align-items"],
+        values: &["start"],
+    },
+    StyleUtilityContract {
+        utility: "items-center",
+        properties: &["align-items"],
+        values: &["center"],
+    },
+    StyleUtilityContract { utility: "items-end", properties: &["align-items"], values: &["end"] },
     StyleUtilityContract {
         utility: "items-stretch",
-        property: "align-items",
+        properties: &["align-items"],
         values: &["stretch"],
     },
-    StyleUtilityContract { utility: "bold", property: "font-weight", values: &["bold"] },
-    StyleUtilityContract { utility: "font-bold", property: "font-weight", values: &["bold"] },
-    StyleUtilityContract { utility: "italic", property: "font-style", values: &["italic"] },
+    StyleUtilityContract { utility: "bold", properties: &["font-weight"], values: &["bold"] },
+    StyleUtilityContract { utility: "font-bold", properties: &["font-weight"], values: &["bold"] },
+    StyleUtilityContract { utility: "italic", properties: &["font-style"], values: &["italic"] },
     StyleUtilityContract {
         utility: "underline",
-        property: "text-decoration",
+        properties: &["text-decoration"],
         values: &["underline"],
     },
-    StyleUtilityContract { utility: "truncate", property: "text-overflow", values: &["ellipsis"] },
-    StyleUtilityContract { utility: "text-left", property: "text-align", values: &["start"] },
-    StyleUtilityContract { utility: "text-center", property: "text-align", values: &["center"] },
-    StyleUtilityContract { utility: "text-right", property: "text-align", values: &["end"] },
-    StyleUtilityContract { utility: "text-start", property: "text-align", values: &["start"] },
-    StyleUtilityContract { utility: "text-end", property: "text-align", values: &["end"] },
-    StyleUtilityContract { utility: "selectable", property: "selectable", values: &["true"] },
-    StyleUtilityContract { utility: "fg-<color>", property: "color", values: &[] },
-    StyleUtilityContract { utility: "text-<color>", property: "color", values: &[] },
-    StyleUtilityContract { utility: "bg-<color>", property: "background-color", values: &[] },
-    StyleUtilityContract { utility: "border-<color>", property: "border-color", values: &[] },
-    StyleUtilityContract { utility: "border", property: "border-width", values: &["1"] },
-    StyleUtilityContract { utility: "border-0", property: "border-width", values: &["0"] },
-    StyleUtilityContract { utility: "border-1", property: "border-width", values: &["1"] },
-    StyleUtilityContract { utility: "border-2", property: "border-width", values: &["2"] },
-    StyleUtilityContract { utility: "border-4", property: "border-width", values: &["4"] },
-    StyleUtilityContract { utility: "border-8", property: "border-width", values: &["8"] },
-    StyleUtilityContract { utility: "border-x", property: "border-left-width", values: &["1"] },
-    StyleUtilityContract { utility: "border-x-0", property: "border-left-width", values: &["0"] },
-    StyleUtilityContract { utility: "border-x-1", property: "border-left-width", values: &["1"] },
-    StyleUtilityContract { utility: "border-x-2", property: "border-left-width", values: &["2"] },
-    StyleUtilityContract { utility: "border-x-4", property: "border-left-width", values: &["4"] },
-    StyleUtilityContract { utility: "border-x-8", property: "border-left-width", values: &["8"] },
-    StyleUtilityContract { utility: "border-y", property: "border-top-width", values: &["1"] },
-    StyleUtilityContract { utility: "border-y-0", property: "border-top-width", values: &["0"] },
-    StyleUtilityContract { utility: "border-y-1", property: "border-top-width", values: &["1"] },
-    StyleUtilityContract { utility: "border-y-2", property: "border-top-width", values: &["2"] },
-    StyleUtilityContract { utility: "border-y-4", property: "border-top-width", values: &["4"] },
-    StyleUtilityContract { utility: "border-y-8", property: "border-top-width", values: &["8"] },
-    StyleUtilityContract { utility: "border-t", property: "border-top-width", values: &["1"] },
-    StyleUtilityContract { utility: "border-t-0", property: "border-top-width", values: &["0"] },
-    StyleUtilityContract { utility: "border-t-1", property: "border-top-width", values: &["1"] },
-    StyleUtilityContract { utility: "border-t-2", property: "border-top-width", values: &["2"] },
-    StyleUtilityContract { utility: "border-t-4", property: "border-top-width", values: &["4"] },
-    StyleUtilityContract { utility: "border-t-8", property: "border-top-width", values: &["8"] },
-    StyleUtilityContract { utility: "border-r", property: "border-right-width", values: &["1"] },
-    StyleUtilityContract { utility: "border-r-0", property: "border-right-width", values: &["0"] },
-    StyleUtilityContract { utility: "border-r-1", property: "border-right-width", values: &["1"] },
-    StyleUtilityContract { utility: "border-r-2", property: "border-right-width", values: &["2"] },
-    StyleUtilityContract { utility: "border-r-4", property: "border-right-width", values: &["4"] },
-    StyleUtilityContract { utility: "border-r-8", property: "border-right-width", values: &["8"] },
-    StyleUtilityContract { utility: "border-b", property: "border-bottom-width", values: &["1"] },
-    StyleUtilityContract { utility: "border-b-0", property: "border-bottom-width", values: &["0"] },
-    StyleUtilityContract { utility: "border-b-1", property: "border-bottom-width", values: &["1"] },
-    StyleUtilityContract { utility: "border-b-2", property: "border-bottom-width", values: &["2"] },
-    StyleUtilityContract { utility: "border-b-4", property: "border-bottom-width", values: &["4"] },
-    StyleUtilityContract { utility: "border-b-8", property: "border-bottom-width", values: &["8"] },
-    StyleUtilityContract { utility: "border-l", property: "border-left-width", values: &["1"] },
-    StyleUtilityContract { utility: "border-l-0", property: "border-left-width", values: &["0"] },
-    StyleUtilityContract { utility: "border-l-1", property: "border-left-width", values: &["1"] },
-    StyleUtilityContract { utility: "border-l-2", property: "border-left-width", values: &["2"] },
-    StyleUtilityContract { utility: "border-l-4", property: "border-left-width", values: &["4"] },
-    StyleUtilityContract { utility: "border-l-8", property: "border-left-width", values: &["8"] },
-    StyleUtilityContract { utility: "opacity-<percent>", property: "opacity", values: &[] },
-    StyleUtilityContract { utility: "rounded-<cells>", property: "border-radius", values: &[] },
-    StyleUtilityContract { utility: "disabled", property: "disabled", values: &["true"] },
-    StyleUtilityContract { utility: "ring-<cells>", property: "outline-width", values: &[] },
-    StyleUtilityContract { utility: "ring-<color>", property: "outline-color", values: &[] },
-    StyleUtilityContract { utility: "focusable", property: "focusable", values: &["true"] },
+    StyleUtilityContract {
+        utility: "truncate",
+        properties: &["text-overflow"],
+        values: &["ellipsis"],
+    },
+    StyleUtilityContract { utility: "text-left", properties: &["text-align"], values: &["start"] },
+    StyleUtilityContract {
+        utility: "text-center",
+        properties: &["text-align"],
+        values: &["center"],
+    },
+    StyleUtilityContract { utility: "text-right", properties: &["text-align"], values: &["end"] },
+    StyleUtilityContract { utility: "text-start", properties: &["text-align"], values: &["start"] },
+    StyleUtilityContract { utility: "text-end", properties: &["text-align"], values: &["end"] },
+    StyleUtilityContract { utility: "selectable", properties: &["selectable"], values: &["true"] },
+    StyleUtilityContract { utility: "fg-<color>", properties: &["color"], values: &[] },
+    StyleUtilityContract { utility: "text-<color>", properties: &["color"], values: &[] },
+    StyleUtilityContract { utility: "bg-<color>", properties: &["background-color"], values: &[] },
+    StyleUtilityContract { utility: "border-<color>", properties: &["border-color"], values: &[] },
+    StyleUtilityContract { utility: "border", properties: &["border-width"], values: &["1"] },
+    StyleUtilityContract { utility: "border-0", properties: &["border-width"], values: &["0"] },
+    StyleUtilityContract { utility: "border-1", properties: &["border-width"], values: &["1"] },
+    StyleUtilityContract { utility: "border-2", properties: &["border-width"], values: &["2"] },
+    StyleUtilityContract { utility: "border-4", properties: &["border-width"], values: &["4"] },
+    StyleUtilityContract { utility: "border-8", properties: &["border-width"], values: &["8"] },
+    StyleUtilityContract {
+        utility: "border-x",
+        properties: &["border-left-width", "border-right-width"],
+        values: &["1"],
+    },
+    StyleUtilityContract {
+        utility: "border-x-0",
+        properties: &["border-left-width", "border-right-width"],
+        values: &["0"],
+    },
+    StyleUtilityContract {
+        utility: "border-x-1",
+        properties: &["border-left-width", "border-right-width"],
+        values: &["1"],
+    },
+    StyleUtilityContract {
+        utility: "border-x-2",
+        properties: &["border-left-width", "border-right-width"],
+        values: &["2"],
+    },
+    StyleUtilityContract {
+        utility: "border-x-4",
+        properties: &["border-left-width", "border-right-width"],
+        values: &["4"],
+    },
+    StyleUtilityContract {
+        utility: "border-x-8",
+        properties: &["border-left-width", "border-right-width"],
+        values: &["8"],
+    },
+    StyleUtilityContract {
+        utility: "border-y",
+        properties: &["border-top-width", "border-bottom-width"],
+        values: &["1"],
+    },
+    StyleUtilityContract {
+        utility: "border-y-0",
+        properties: &["border-top-width", "border-bottom-width"],
+        values: &["0"],
+    },
+    StyleUtilityContract {
+        utility: "border-y-1",
+        properties: &["border-top-width", "border-bottom-width"],
+        values: &["1"],
+    },
+    StyleUtilityContract {
+        utility: "border-y-2",
+        properties: &["border-top-width", "border-bottom-width"],
+        values: &["2"],
+    },
+    StyleUtilityContract {
+        utility: "border-y-4",
+        properties: &["border-top-width", "border-bottom-width"],
+        values: &["4"],
+    },
+    StyleUtilityContract {
+        utility: "border-y-8",
+        properties: &["border-top-width", "border-bottom-width"],
+        values: &["8"],
+    },
+    StyleUtilityContract { utility: "border-t", properties: &["border-top-width"], values: &["1"] },
+    StyleUtilityContract {
+        utility: "border-t-0",
+        properties: &["border-top-width"],
+        values: &["0"],
+    },
+    StyleUtilityContract {
+        utility: "border-t-1",
+        properties: &["border-top-width"],
+        values: &["1"],
+    },
+    StyleUtilityContract {
+        utility: "border-t-2",
+        properties: &["border-top-width"],
+        values: &["2"],
+    },
+    StyleUtilityContract {
+        utility: "border-t-4",
+        properties: &["border-top-width"],
+        values: &["4"],
+    },
+    StyleUtilityContract {
+        utility: "border-t-8",
+        properties: &["border-top-width"],
+        values: &["8"],
+    },
+    StyleUtilityContract {
+        utility: "border-r",
+        properties: &["border-right-width"],
+        values: &["1"],
+    },
+    StyleUtilityContract {
+        utility: "border-r-0",
+        properties: &["border-right-width"],
+        values: &["0"],
+    },
+    StyleUtilityContract {
+        utility: "border-r-1",
+        properties: &["border-right-width"],
+        values: &["1"],
+    },
+    StyleUtilityContract {
+        utility: "border-r-2",
+        properties: &["border-right-width"],
+        values: &["2"],
+    },
+    StyleUtilityContract {
+        utility: "border-r-4",
+        properties: &["border-right-width"],
+        values: &["4"],
+    },
+    StyleUtilityContract {
+        utility: "border-r-8",
+        properties: &["border-right-width"],
+        values: &["8"],
+    },
+    StyleUtilityContract {
+        utility: "border-b",
+        properties: &["border-bottom-width"],
+        values: &["1"],
+    },
+    StyleUtilityContract {
+        utility: "border-b-0",
+        properties: &["border-bottom-width"],
+        values: &["0"],
+    },
+    StyleUtilityContract {
+        utility: "border-b-1",
+        properties: &["border-bottom-width"],
+        values: &["1"],
+    },
+    StyleUtilityContract {
+        utility: "border-b-2",
+        properties: &["border-bottom-width"],
+        values: &["2"],
+    },
+    StyleUtilityContract {
+        utility: "border-b-4",
+        properties: &["border-bottom-width"],
+        values: &["4"],
+    },
+    StyleUtilityContract {
+        utility: "border-b-8",
+        properties: &["border-bottom-width"],
+        values: &["8"],
+    },
+    StyleUtilityContract {
+        utility: "border-l",
+        properties: &["border-left-width"],
+        values: &["1"],
+    },
+    StyleUtilityContract {
+        utility: "border-l-0",
+        properties: &["border-left-width"],
+        values: &["0"],
+    },
+    StyleUtilityContract {
+        utility: "border-l-1",
+        properties: &["border-left-width"],
+        values: &["1"],
+    },
+    StyleUtilityContract {
+        utility: "border-l-2",
+        properties: &["border-left-width"],
+        values: &["2"],
+    },
+    StyleUtilityContract {
+        utility: "border-l-4",
+        properties: &["border-left-width"],
+        values: &["4"],
+    },
+    StyleUtilityContract {
+        utility: "border-l-8",
+        properties: &["border-left-width"],
+        values: &["8"],
+    },
+    StyleUtilityContract { utility: "opacity-<percent>", properties: &["opacity"], values: &[] },
+    StyleUtilityContract {
+        utility: "rounded-<cells>",
+        properties: &["border-radius"],
+        values: &[],
+    },
+    StyleUtilityContract { utility: "disabled", properties: &["disabled"], values: &["true"] },
+    StyleUtilityContract { utility: "ring-<cells>", properties: &["outline-width"], values: &[] },
+    StyleUtilityContract { utility: "ring-<color>", properties: &["outline-color"], values: &[] },
+    StyleUtilityContract { utility: "focusable", properties: &["focusable"], values: &["true"] },
     StyleUtilityContract {
         utility: "pointer-events-auto",
-        property: "pointer-events",
+        properties: &["pointer-events"],
         values: &["auto"],
     },
     StyleUtilityContract {
         utility: "pointer-events-none",
-        property: "pointer-events",
+        properties: &["pointer-events"],
         values: &["none"],
     },
 ];
@@ -3256,6 +3437,7 @@ impl StyleCatalog {
         }
         let content_digest = catalog_content_digest(&registry, &entries)?;
         let catalog = Self { revision, registry_revision, content_digest, registry, entries };
+        validate_utility_inventory(&catalog)?;
         validate_variant_inventory(&catalog)?;
         Ok(catalog)
     }
@@ -3378,7 +3560,7 @@ impl StyleCatalog {
         let contract = STYLE_UTILITY_INVENTORY.iter().find(|contract| {
             contract.utility == utility || utility_matches_pattern(contract.utility, utility)
         })?;
-        self.get_by_name(STYLE_CORE_NAMESPACE, contract.property)
+        self.get_by_name(STYLE_CORE_NAMESPACE, contract.property())
             .filter(|entry| entry.is_supported() && entry.is_authorable())
     }
 
@@ -3427,6 +3609,7 @@ impl StyleCatalog {
                 "catalog content digest does not match its canonical metadata",
             ));
         }
+        validate_utility_inventory(self)?;
         validate_variant_inventory(self)?;
         Ok(())
     }
@@ -3482,7 +3665,7 @@ impl StyleCatalog {
         );
         output.push_str("export type StyleCatalogSupport = { readonly support: \"accepted\"; readonly unsupportedReason?: never } | { readonly support: \"unsupported\"; readonly unsupportedReason: string };\n");
         output.push_str("export type StyleCatalogPropertyMetadata = { readonly id: number; readonly name: string; readonly family: StyleCatalogFamily; readonly invalidation: StyleCatalogInvalidation; readonly invalidationFlags: readonly StyleCatalogInvalidationFlag[]; readonly valuePolicy: StyleCatalogValuePolicy; readonly capability: StyleCatalogCapability; readonly degradation: StyleCatalogDegradation; readonly degradationReason: string; readonly richOutcome: StyleCatalogRichOutcome; readonly cellOutcome: StyleCatalogCellOutcome; readonly degradationCode: StyleCatalogDegradationCode; readonly access: StyleCatalogAccess; readonly dependency: StyleCatalogDependency; readonly unknownPolicy: StyleCatalogUnknownPolicy; readonly generation: StyleCatalogGeneration; readonly semanticColor?: StyleCatalogSemanticColor } & StyleCatalogSupport;\n");
-        output.push_str("export interface StyleUtilityContract { readonly utility: string; readonly property: string; readonly values: readonly string[] }\n");
+        output.push_str("export interface StyleUtilityContract { readonly utility: string; readonly properties: readonly string[]; readonly values: readonly string[] }\n");
         output.push_str("export interface StyleVariantContract { readonly prefix: string; readonly property: string; readonly dependency: StyleCatalogDependency; readonly requiredCapability: StyleCatalogCapability; readonly exactTier: boolean; readonly unknownPolicy: StyleCatalogUnknownPolicy; readonly generation: StyleCatalogGeneration; readonly supported: boolean; readonly supportReason?: string; readonly dependencies: readonly string[] }\n");
         output.push_str("export const STYLE_CATALOG_PROPERTIES = [\n");
         for entry in &self.entries {
@@ -3547,8 +3730,15 @@ impl StyleCatalog {
         for contract in STYLE_UTILITY_INVENTORY {
             output.push_str("  { utility: ");
             output.push_str(&json_string(contract.utility()));
-            output.push_str(", property: ");
-            output.push_str(&json_string(contract.property()));
+            output.push_str(", properties: [");
+            output.push_str(
+                &contract
+                    .properties()
+                    .iter()
+                    .map(|property| json_string(property))
+                    .collect::<Vec<_>>()
+                    .join(", "),
+            );
             output.push_str(", values: [");
             output.push_str(
                 &contract
@@ -5025,6 +5215,46 @@ fn validate_variant_inventory(catalog: &StyleCatalog) -> Result<(), StyleRegistr
             return Err(StyleRegistryError::new_for_catalog(
                 "unsupported style variant must carry only an explicit reason",
             ));
+        }
+    }
+    Ok(())
+}
+
+fn validate_utility_inventory(catalog: &StyleCatalog) -> Result<(), StyleRegistryError> {
+    for (index, contract) in STYLE_UTILITY_INVENTORY.iter().enumerate() {
+        if contract.utility().is_empty() || contract.properties().is_empty() {
+            return Err(StyleRegistryError::new_for_catalog(
+                "style utility contract must include a utility and emitted property set",
+            ));
+        }
+        if STYLE_UTILITY_INVENTORY[..index]
+            .iter()
+            .any(|candidate| candidate.utility() == contract.utility())
+        {
+            return Err(StyleRegistryError::new_for_catalog(
+                "style utility inventory contains a duplicate utility",
+            ));
+        }
+        for (property_index, property) in contract.properties().iter().enumerate() {
+            if property.is_empty()
+                || contract.properties()[..property_index]
+                    .iter()
+                    .any(|candidate| candidate == property)
+            {
+                return Err(StyleRegistryError::new_for_catalog(
+                    "style utility contract contains a duplicate or empty property",
+                ));
+            }
+            let Some(entry) = catalog.get_by_name(STYLE_CORE_NAMESPACE, property) else {
+                return Err(StyleRegistryError::new_for_catalog(
+                    "style utility contract property is absent from the catalog",
+                ));
+            };
+            if !entry.is_supported() || !entry.is_authorable() {
+                return Err(StyleRegistryError::new_for_catalog(
+                    "style utility contract property must be supported and authorable",
+                ));
+            }
         }
     }
     Ok(())
@@ -7499,7 +7729,7 @@ mod tests {
             "catalog manifest",
         );
         assert_eq!(manifest_string(root, "contractId"), "sytui.style-catalog");
-        assert_eq!(manifest_string(root, "revision"), "0.9");
+        assert_eq!(manifest_string(root, "revision"), "0.10");
         assert_eq!(manifest_string(root, "registryRevision"), "0.3");
         assert_eq!(manifest_string(root, "hashAlgorithm"), "sha256");
         assert_eq!(
@@ -7661,10 +7891,10 @@ mod tests {
             .iter()
             .map(|entry| {
                 let entry = manifest_object(entry, "utility inventory row");
-                exact_keys(entry, &["utility", "property", "values"], "utility inventory row");
+                exact_keys(entry, &["utility", "properties", "values"], "utility inventory row");
                 manifest_object_value([
                     ("utility", manifest_field(entry, "utility").clone()),
-                    ("property", manifest_field(entry, "property").clone()),
+                    ("properties", manifest_field(entry, "properties").clone()),
                     ("values", manifest_field(entry, "values").clone()),
                 ])
             })
@@ -7674,7 +7904,15 @@ mod tests {
             .map(|contract| {
                 manifest_object_value([
                     ("utility", manifest_string_value(contract.utility())),
-                    ("property", manifest_string_value(contract.property())),
+                    (
+                        "properties",
+                        manifest_array(
+                            contract
+                                .properties()
+                                .iter()
+                                .map(|property| manifest_string_value(*property)),
+                        ),
+                    ),
                     (
                         "values",
                         manifest_array(
@@ -7717,7 +7955,7 @@ mod tests {
             "catalog golden vector",
         );
         assert_eq!(manifest_string(vector, "id"), "layout-text-cell-catalog");
-        assert_eq!(manifest_string(vector, "catalogRevision"), "0.9");
+        assert_eq!(manifest_string(vector, "catalogRevision"), "0.10");
         assert_eq!(manifest_string(vector, "registryRevision"), "0.3");
         assert_eq!(manifest_field(vector, "entryCount").as_u64(), catalog.len() as u64);
         let binary = decode_hex(manifest_string(vector, "canonicalBytesHex"));

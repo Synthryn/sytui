@@ -182,26 +182,59 @@ fn ambiguous_ring_namespace_uses_the_value_type() {
 fn every_canonical_utility_contract_has_a_matching_compiler_property() {
     for contract in STYLE_UTILITY_INVENTORY {
         let source = inventory_sample(contract.utility());
-        let property = catalog()
-            .get_by_name(sytui_engine::STYLE_CORE_NAMESPACE, contract.property())
-            .expect("catalog property");
-        if contract.utility().starts_with("border-x") || contract.utility().starts_with("border-y")
-        {
+        let expected_properties = contract
+            .properties()
+            .iter()
+            .map(|property| {
+                catalog()
+                    .get_by_name(sytui_engine::STYLE_CORE_NAMESPACE, property)
+                    .expect("catalog property")
+                    .id()
+            })
+            .collect::<Vec<_>>();
+        if expected_properties.len() > 1 {
             let result = compile_style_source(catalog(), &source).expect("compound utility");
-            assert!(
+            assert_eq!(
                 result
                     .declarations()
                     .iter()
-                    .any(|declaration| declaration.property() == property.id()),
-                "{} rejected",
+                    .map(|declaration| declaration.property())
+                    .collect::<Vec<_>>(),
+                expected_properties,
+                "{} emitted the wrong property set",
                 contract.utility()
             );
         } else {
             let result = compile_style_utility(catalog(), &token(&source));
             assert!(result.is_ok(), "{} rejected", contract.utility());
             let declaration = result.expect("canonical utility");
-            assert_eq!(declaration.property(), property.id(), "{}", contract.utility());
+            assert_eq!(declaration.property(), expected_properties[0], "{}", contract.utility());
         }
+    }
+}
+
+#[test]
+fn compound_border_contracts_encode_both_physical_edges() {
+    for (utility, expected) in [
+        ("border-x-4", ["border-left-width", "border-right-width"].as_slice()),
+        ("border-y-8", ["border-top-width", "border-bottom-width"].as_slice()),
+    ] {
+        let contract = catalog()
+            .utility_contracts()
+            .iter()
+            .find(|contract| contract.utility() == utility)
+            .expect("compound utility contract");
+        assert_eq!(contract.properties(), expected, "{utility}");
+        let source = compile_style_source(catalog(), utility).expect("compound utility source");
+        assert_eq!(
+            source
+                .declarations()
+                .iter()
+                .map(|declaration| catalog().get(declaration.property()).expect("property").name())
+                .collect::<Vec<_>>(),
+            expected,
+            "{utility} emitted the wrong property set"
+        );
     }
 }
 
