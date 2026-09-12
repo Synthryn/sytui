@@ -372,7 +372,10 @@ function sliderTrack(options: {
   return NativeView(
     cleanProps({
       id: options.trackId,
-      className: mergeUIClassName("fg-muted", options.partStyles?.track?.className),
+      className: mergeUIClassName(
+        options.noColor ? undefined : "fg-muted",
+        options.partStyles?.track?.className,
+      ),
       label: `${options.label} track`,
       children: [fill, thumb, empty].filter((child): child is UIElement => child !== undefined),
       style: trackStyle,
@@ -397,7 +400,8 @@ function sliderFill(options: {
   readonly geometry: SliderGeometry;
   readonly noColor: boolean;
   readonly partStyles: SliderPartStyles | undefined;
-}): UIElement {
+}): UIElement | undefined {
+  if (options.geometry.fillWidth === 0) return undefined;
   const style = mergeInteraction(
     mergeUIStyle(
       {
@@ -451,7 +455,7 @@ function sliderThumb(options: {
   return NativeView(
     cleanProps({
       id: options.thumbId,
-      className: mergeUIClassName("fg-accent", partStyle?.className),
+      className: mergeUIClassName(options.noColor ? undefined : "fg-accent", partStyle?.className),
       children: Text({ text: "|" }),
       label: `${options.label} thumb`,
       style,
@@ -578,9 +582,10 @@ interface SliderGeometry {
 function sliderGeometry(ratio: number, width: number): SliderGeometry {
   const safeWidth = Math.max(1, width);
   const thumb =
-    safeWidth === 1 ? 0 : Math.min(safeWidth - 1, Math.max(1, Math.round(ratio * (safeWidth - 1))));
-  const fillWidth = Math.max(1, thumb);
-  return { empty: safeWidth - fillWidth - 1, filled: thumb, fillWidth, width: safeWidth };
+    safeWidth === 1 ? 0 : Math.min(safeWidth - 1, Math.max(0, Math.round(ratio * (safeWidth - 1))));
+  const fillWidth = thumb;
+  const empty = Math.max(0, safeWidth - fillWidth - 1);
+  return { empty, filled: fillWidth, fillWidth, width: safeWidth };
 }
 
 function sliderTrackWidth(
@@ -610,7 +615,10 @@ function sliderClassName(
         ? "row p-0 bold focus:inverse hover:inverse disabled:dim"
         : UI_THEME_CLASS_NAMES["ui-status"];
   return mergeUIClassName(
-    mergeUIClassName(mergeUIClassName(defaults, disabled ? "dim fg-muted" : undefined), source),
+    mergeUIClassName(
+      mergeUIClassName(defaults, disabled ? (noColor ? "dim" : "dim fg-muted") : undefined),
+      source,
+    ),
     partStyles?.root?.className,
   );
 }
@@ -656,8 +664,9 @@ function finite(value: number | undefined, fallback: number): number {
 }
 
 function normalizedStep(value: number, span: number): number {
-  if (!Number.isFinite(value) || value <= 0) return 1;
-  return Math.min(value, Math.max(1, span));
+  const safeSpan = span > 0 && Number.isFinite(span) ? span : 1;
+  if (!Number.isFinite(value) || value <= 0) return Math.min(1, safeSpan);
+  return Math.min(value, safeSpan);
 }
 
 function cleanNumber(value: number): number {

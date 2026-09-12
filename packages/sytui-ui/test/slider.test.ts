@@ -9,6 +9,73 @@ describe("@sytui/ui slider", () => {
     expect(normalizeSliderValue(13, 10, 20, 2)).toBe(14);
     expect(normalizeSliderValue(99, 10, 20, 2)).toBe(20);
     expect(normalizeSliderValue(0.3, 0, 1, 0.1)).toBe(0.3);
+    expect(normalizeSliderValue(0.4, 0, 0.5, 1)).toBe(0.5);
+  });
+
+  it("keeps the thumb and segments inside the track at both ends", () => {
+    const minimum = Slider({ value: 0, min: 0, max: 100, columns: 20, width: 6 });
+    const minimumTrack = minimum.children[0];
+    expect(minimumTrack?.children).toHaveLength(2);
+    expect(minimumTrack?.children[0]?.props.style).toMatchObject({
+      layout: { width: { kind: "cells", value: 1 } },
+    });
+    expect(minimumTrack?.children[1]?.props.style).toMatchObject({
+      layout: { width: { kind: "cells", value: 5 } },
+    });
+
+    const maximum = Slider({ value: 100, min: 0, max: 100, columns: 20, width: 6 });
+    const maximumTrack = maximum.children[0];
+    expect(maximumTrack?.children).toHaveLength(2);
+    expect(maximumTrack?.children[0]?.props.style).toMatchObject({
+      layout: { width: { kind: "cells", value: 5 } },
+    });
+    expect(maximumTrack?.children[1]?.props.style).toMatchObject({
+      layout: { width: { kind: "cells", value: 1 } },
+    });
+  });
+
+  it("keeps a one-cell track safe with long status text", () => {
+    const slider = Slider({
+      columns: 20,
+      width: 1,
+      error: "x".repeat(4_096),
+    });
+    const track = slider.children[0];
+    expect(track?.props.style).toMatchObject({ layout: { width: { kind: "cells", value: 1 } } });
+    expect(track?.children).toHaveLength(1);
+    expect(track?.children[0]?.props.style).toMatchObject({
+      layout: { width: { kind: "cells", value: 1 } },
+    });
+  });
+
+  it("omits default colour classes and paints without dropping caller classes", () => {
+    const slider = Slider({
+      columns: 20,
+      value: 50,
+      noColor: true,
+      className: "caller-root",
+      partStyles: {
+        root: { className: "caller-root-part" },
+        track: { className: "caller-track" },
+        thumb: { className: "caller-thumb" },
+      },
+    });
+    const track = slider.children[0];
+    const fill = track?.children[0];
+    const thumb = track?.children[1];
+    expect(slider.props.className).toContain("caller-root");
+    expect(slider.props.className).toContain("caller-root-part");
+    expect(slider.props.className).not.toContain("bg-surface");
+    expect(slider.props.className).not.toContain("fg-text");
+    expect(slider.props.style).not.toHaveProperty("paint");
+    expect(track?.props.className).toBe("caller-track");
+    expect(track?.props.style).not.toHaveProperty("paint");
+    expect(fill?.props.style).not.toHaveProperty("paint");
+    expect(thumb?.props.className).toBe("caller-thumb");
+    expect(thumb?.props.style).not.toHaveProperty("paint");
+
+    const disabled = Slider({ columns: 20, noColor: true, disabled: true });
+    expect(disabled.props.className).not.toContain("fg-muted");
   });
 
   it("publishes keyboard and pointer commands with accessible value", async () => {
