@@ -61,6 +61,12 @@ function focusFixture() {
         },
       }),
     ],
+    style: {
+      layout: {
+        height: { kind: "cells", value: 2 },
+        width: { kind: "cells", value: 16 },
+      },
+    },
   });
 }
 
@@ -139,6 +145,7 @@ describe("screen queries", () => {
   it("asserts focus transitions through keyboard and pointer routes", async () => {
     const renderer = renderComponent(focusFixture, {
       actionPolicy: "allow-unmanaged",
+      focusedNodeId: null,
       viewport: { columns: 16, rows: 2 },
     });
     const queries = createScreenQueries(renderer);
