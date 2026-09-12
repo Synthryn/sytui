@@ -31,6 +31,36 @@ export function Dashboard({ columns }: { columns: number }): UIElement {
 }
 ```
 
+## Add live responsive conditions to custom styles
+
+`responsiveConditions` derives the bounded conditions owned by the UI package
+from a measured viewport. `withResponsiveStyle` preserves caller conditions and
+adds the current `narrow`, `wide`, and (when the viewport is short) `compact`
+conditions without duplicates:
+
+```ts
+import type { UIElement } from "sytui";
+import { Panel, Text, responsiveConditions, withResponsiveStyle } from "sytui/ui";
+
+export function ResponsiveStatus({ columns, rows }: { columns: number; rows: number }): UIElement {
+  const viewport = { columns, rows };
+  const conditions = responsiveConditions(viewport);
+  const style = withResponsiveStyle({ conditions: ["dashboard"] }, viewport);
+  return Panel({
+    className: "@narrow:underline",
+    label: "status",
+    style,
+    children: Text({ text: `conditions: ${conditions.join(", ")}` }),
+  });
+}
+```
+
+At 20 columns the conditions include `narrow`; at 40 columns the wide branch
+is active. A 20-column viewport with four rows also includes `compact`. These
+are terminal-cell conditions, not browser pixels. A component that omits
+`columns` can use the same live viewport through the catalogue's responsive
+boundary; do not cache a width-derived style across resize events.
+
 Validate the same view at representative cell widths. A headless render keeps
 this check deterministic:
 

@@ -51,6 +51,74 @@ The keyboard, fill, and resize calls return input receipts. Checking `ok` and
 passing test. `renderer.rerender(makeView)` is deliberate: the component is
 authored again from the controller snapshot after the semantic event.
 
+## Test host-owned motion without sleeps
+
+Motion is deterministic when the test supplies the frame rather than waiting
+for a wall clock. Render two frames to observe the marker move, then render the
+reduced-motion form and assert its stable cell and semantic policy:
+
+```ts
+import assert from "node:assert/strict";
+import type { UIElement } from "sytui";
+import { testRender } from "@sytui/testing";
+import { Progress } from "sytui/ui";
+
+const progress = (frame: number, reducedMotion: boolean): UIElement =>
+  Progress({
+    columns: 20,
+    frame,
+    indeterminate: true,
+    animated: true,
+    reducedMotion,
+    label: "syncing",
+  });
+
+const renderer = testRender(progress(0, false), {
+  viewport: { columns: 20, rows: 4 },
+});
+try {
+  const first = renderer.screen.captureText();
+  renderer.rerender(progress(1, false));
+  assert.notEqual(renderer.screen.captureText(), first);
+
+  renderer.rerender(progress(1, true));
+  assert.match(renderer.screen.captureText(), /\?/u);
+} finally {
+  renderer.dispose();
+}
+```
+
+For a remote overlay, inspect the public semantic result instead of asserting
+an imagined transition:
+
+```ts
+import assert from "node:assert/strict";
+import { testRender } from "@sytui/testing";
+import { Drawer, Text } from "sytui/ui";
+
+const remoteDrawer = Drawer({
+  columns: 20,
+  open: true,
+  label: "navigation",
+  remoteSession: true,
+  children: Text({ text: "links" }),
+});
+const remoteRenderer = testRender(remoteDrawer, {
+  viewport: { columns: 20, rows: 8 },
+});
+try {
+  const menu = remoteRenderer.screen.getByRole("menu", { name: "navigation" });
+  assert.equal(menu.node?.description, "static presentation");
+} finally {
+  remoteRenderer.dispose();
+}
+```
+
+No timer, retry loop, or screenshot is needed for these component contracts.
+If the host scheduler itself is under test, inject a deterministic scheduler
+and assert the frame updates it requests; keep PTY checks for terminal
+lifecycle, resize delivery, and physical output.
+
 Run the focused cookbook behavior test under the supported Node line:
 
 ```sh

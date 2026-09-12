@@ -95,6 +95,53 @@ labels rather than relying on color or horizontal clipping. Test the same
 recipe at 120, 80, 40, and 20 columns. `createApp` is caller-managed;
 `runApp` owns the high-level run and its default process interrupt policy.
 
+## Component motion and responsive customization
+
+Motion is a component contract, not browser CSS. The host owns the cadence and
+re-renders an indeterminate `Progress` with an integer `frame`; it can disable
+the marker and live announcements for reduced-motion or no-motion preferences:
+
+```ts
+import type { UIElement } from "sytui";
+import { Drawer, Progress, Text } from "sytui/ui";
+
+export function progress(frame: number, reducedMotion: boolean): UIElement {
+  return Progress({
+    columns: 20,
+    frame,
+    indeterminate: true,
+    animated: !reducedMotion,
+    reducedMotion,
+    noMotion: reducedMotion,
+    label: "syncing",
+  });
+}
+
+export function navigation(columns: number, open: boolean, remoteSession: boolean): UIElement {
+  return Drawer({
+    columns,
+    open,
+    label: "navigation",
+    motion: remoteSession ? "none" : "decorative",
+    remoteSession,
+    children: Text({ text: "navigation links" }),
+  });
+}
+```
+
+`Drawer` keeps Dialog focus and dismissal semantics. `motion: "decorative"`
+does not promise a terminal timeline; `motion: "none"`, `reducedMotion`, and
+`remoteSession` select a static presentation. Tailwind/CSS transitions,
+durations, animations, and keyframes remain unsupported by the current typed
+terminal motion route. Use the [animation and motion cookbook](../../../docs/site/guides/animation-and-motion.md)
+for the full boundary and deterministic test recipe.
+
+For custom responsive styles, call `responsiveConditions(viewport)` and merge
+them with `withResponsiveStyle(style, viewport)`. The helpers provide
+cell-based `narrow`, `wide`, and `compact` evidence; they do not emulate
+browser pixels. The [responsive layout recipe](../../../docs/site/guides/responsive-layout.md)
+shows the strict TypeScript form and resize boundaries.
+
 ## Controlled forms
 
 Keep text editing in a headless `TextInputController` and attach it to the
