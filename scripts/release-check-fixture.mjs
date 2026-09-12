@@ -225,6 +225,7 @@ export function writeMinimalReleaseFixture() {
     "packages/sytui-host-node/scripts/native-producer.mjs",
     "packages/sytui-host-node/scripts/native-aggregate.mjs",
     "packages/sytui/scripts/native-provenance.mjs",
+    "packages/sytui/scripts/native-provenance-inventory.mjs",
     "packages/sytui/scripts/native-provenance-schema.mjs",
     "packages/sytui/scripts/native-provenance-format.mjs",
     "scripts/release-toolchain.mjs",
