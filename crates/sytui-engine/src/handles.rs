@@ -125,6 +125,10 @@ impl HandleArena {
         if slot.state != SlotState::Reserved {
             return Err(EngineError::invalid_state("node handle is not reserved"));
         }
+        if slot.generation.get() == u64::MAX {
+            slot.state = SlotState::Retired;
+            return Ok(());
+        }
         slot.state = SlotState::Released;
         self.free.insert(handle.node());
         Ok(())
@@ -346,6 +350,24 @@ mod tests {
         assert!(arena.validate(abandoned).is_err());
         arena.register(reused).expect("commit reservation");
         assert_eq!(arena.validate(reused), Ok(()));
+    }
+
+    #[test]
+    fn abandoned_max_generation_reservation_retires_slot() {
+        let mut arena = HandleArena::new(session_id(1));
+        let before_maximum = handle(1, 1, u64::MAX - 1);
+        arena.register(before_maximum).expect("maximum-minus-one handle");
+        arena.release(before_maximum).expect("release maximum-minus-one handle");
+
+        let maximum = arena.reserve().expect("maximum-generation reservation");
+        assert_eq!(maximum.node(), before_maximum.node());
+        assert_eq!(maximum.generation().get(), u64::MAX);
+        arena.abandon_reservation(maximum).expect("abandon maximum-generation reservation");
+
+        let replacement = arena.allocate().expect("another slot remains allocatable");
+        assert_eq!(replacement.node().get(), 2);
+        assert_eq!(replacement.generation().get(), 1);
+        assert!(arena.validate(maximum).is_err());
     }
 
     #[test]
