@@ -57,6 +57,25 @@ function countText(values, key) {
     .join(", ");
 }
 
+function classificationSummaryRows(indexes) {
+  const columns = CLASSIFICATION_ORDER;
+  const counts = indexes.map(({ label, values }) => {
+    const row = columns.map(
+      (classification) => values.filter((entry) => entry.classification === classification).length,
+    );
+    return { label, counts: row, total: values.length };
+  });
+  const totals = columns.map((_, column) =>
+    counts.reduce((total, row) => total + (row.counts[column] ?? 0), 0),
+  );
+  return [
+    ...counts.map(
+      ({ label, counts: row, total }) => `| ${label} | ${row.join(" | ")} | ${total} |`,
+    ),
+    `| Total | ${totals.join(" | ")} | ${totals.reduce((total, count) => total + count, 0)} |`,
+  ].join("\n");
+}
+
 function diagnosticRows(classifications) {
   return CLASSIFICATION_ORDER.map((classification) => {
     const value = classifications[classification];
@@ -294,12 +313,14 @@ export function renderCompatibilityDocument({ contract, inventory, mapping }) {
     "| --- | --- | --- | --- | --- |",
     diagnosticRows(mapping.classifications),
     "",
-    "| Index | Exact-cell | Approximated/fallback | Semantic-only | Unsupported |",
-    "| --- | ---: | ---: | ---: | ---: |",
-    `| Concrete class listings | ${mapping.entries.filter((entry) => entry.classification === "exact-cell").length} | ${mapping.entries.filter((entry) => entry.classification === "approximated-cell-fallback").length} | ${mapping.entries.filter((entry) => entry.classification === "semantic-only").length} | ${mapping.entries.filter((entry) => entry.classification === "unsupported").length} |`,
-    `| Utility namespaces | ${mapping.utilityNamespaces.filter((entry) => entry.classification === "exact-cell").length} | ${mapping.utilityNamespaces.filter((entry) => entry.classification === "approximated-cell-fallback").length} | ${mapping.utilityNamespaces.filter((entry) => entry.classification === "semantic-only").length} | ${mapping.utilityNamespaces.filter((entry) => entry.classification === "unsupported").length} |`,
-    `| CSS properties | ${mapping.styleProperties.filter((entry) => entry.classification === "exact-cell").length} | ${mapping.styleProperties.filter((entry) => entry.classification === "approximated-cell-fallback").length} | ${mapping.styleProperties.filter((entry) => entry.classification === "semantic-only").length} | ${mapping.styleProperties.filter((entry) => entry.classification === "unsupported").length} |`,
-    `| Variants | ${mapping.variants.filter((entry) => entry.classification === "exact-cell").length} | ${mapping.variants.filter((entry) => entry.classification === "approximated-cell-fallback").length} | ${mapping.variants.filter((entry) => entry.classification === "semantic-only").length} | ${mapping.variants.filter((entry) => entry.classification === "unsupported").length} |`,
+    "| Index | Exact-cell | Exact-rich | Approximated/fallback | Semantic-only | Conditional-native | Unsupported | Total |",
+    "| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |",
+    classificationSummaryRows([
+      { label: "Concrete class listings", values: mapping.entries },
+      { label: "Utility namespaces", values: mapping.utilityNamespaces },
+      { label: "CSS properties", values: mapping.styleProperties },
+      { label: "Variants", values: mapping.variants },
+    ]),
     "",
     `The concrete listing distributions are ${classificationCounts}; namespace distributions are ${namespaceCounts}; property distributions are ${propertyCounts}; variant distributions are ${variantCounts}.`,
     "",

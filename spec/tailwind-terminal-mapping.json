@@ -1,6 +1,6 @@
 {
   "contractId": "sytui.tailwind-terminal-mapping",
-  "revision": "0.12",
+  "revision": "0.13",
   "hashAlgorithm": "sha256",
   "styleCatalog": "sytui.style-catalog@0.10",
   "inventory": {
@@ -99,7 +99,8 @@
     "media",
     "composited-media",
     "interactive-graphics",
-    "remote-session"
+    "remote-session",
+    "native-motion-authoring"
   ],
   "families": [
     {
@@ -7978,7 +7979,7 @@
       "classification": "conditional-native",
       "source": "styleir-layout-catalog@0.4",
       "requiredCapabilities": [
-        "none"
+        "native-motion-authoring"
       ],
       "route": {
         "cell": "diagnostic",
@@ -7999,7 +8000,7 @@
       "classification": "conditional-native",
       "source": "styleir-layout-catalog@0.4",
       "requiredCapabilities": [
-        "none"
+        "native-motion-authoring"
       ],
       "route": {
         "cell": "diagnostic",
@@ -8020,7 +8021,7 @@
       "classification": "conditional-native",
       "source": "styleir-layout-catalog@0.4",
       "requiredCapabilities": [
-        "none"
+        "native-motion-authoring"
       ],
       "route": {
         "cell": "diagnostic",
@@ -8041,7 +8042,7 @@
       "classification": "conditional-native",
       "source": "styleir-layout-catalog@0.4",
       "requiredCapabilities": [
-        "none"
+        "native-motion-authoring"
       ],
       "route": {
         "cell": "diagnostic",
@@ -71397,5 +71398,5 @@
       }
     }
   ],
-  "mappingDigest": "72240d6db582e7f456a12b4e1fd594fdb94ad2b5c180e6d4fdaf93630f9a0ac2"
+  "mappingDigest": "09cf831c515d9bc06fbc5502adc4bb891d867b14fabe599bb327412180ea1cef"
 }

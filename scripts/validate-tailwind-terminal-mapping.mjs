@@ -19,6 +19,19 @@ export const CLASSIFICATIONS = Object.freeze([
   "unsupported",
 ]);
 export const ROUTES = Object.freeze(["cell", "cell-fallback", "paintir", "semantic", "diagnostic"]);
+export const MAPPING_CAPABILITIES = Object.freeze([
+  "none",
+  "truecolor",
+  "mouse",
+  "pixel-geometry",
+  "synchronized-output",
+  "media",
+  "composited-media",
+  "interactive-graphics",
+  "remote-session",
+  "native-motion-authoring",
+]);
+export const NATIVE_MOTION_AUTHORING_CAPABILITY = "native-motion-authoring";
 export const DIAGNOSTIC_CODES = Object.freeze({
   "exact-cell": "SYTUI_STYLE_MAPPING_EXACT_CELL",
   "exact-rich": "SYTUI_STYLE_MAPPING_EXACT_RICH",
@@ -892,6 +905,20 @@ function validateStyleProperties(errors, manifest, styleCatalog) {
     requireClassification(errors, entry.classification, `${path}.classification`);
     requireString(errors, entry.catalogFallback, `${path}.catalogFallback`);
     requireStringArray(errors, entry.requiredCapabilities, `${path}.requiredCapabilities`);
+    for (const capability of Array.isArray(entry.requiredCapabilities)
+      ? entry.requiredCapabilities
+      : []) {
+      if (!manifest.capabilities?.includes(capability)) {
+        errors.push(`${path}.requiredCapabilities references an undeclared capability`);
+      }
+    }
+    if (
+      entry.classification === "conditional-native" &&
+      JSON.stringify(entry.requiredCapabilities) !==
+        JSON.stringify([NATIVE_MOTION_AUTHORING_CAPABILITY])
+    ) {
+      errors.push(`${path}.conditional-native requires native-motion-authoring`);
+    }
     requireRoute(errors, entry.route, `${path}.route`);
     requireDiagnostic(errors, entry.diagnostic, entry.classification, `${path}.diagnostic`);
     validateRouteForClassification(errors, entry.classification, entry.route, path, entry.property);
@@ -930,8 +957,21 @@ export function validateMapping(manifest, inventory, styleCatalog, inventoryDige
   if (!isObject(styleCatalog)) return ["style catalog must be an object"];
   if (manifest.contractId !== "sytui.tailwind-terminal-mapping")
     errors.push("contractId is invalid");
-  if (manifest.revision !== "0.12") errors.push("revision must be 0.12");
+  if (manifest.revision !== "0.13") errors.push("revision must be 0.13");
   if (manifest.hashAlgorithm !== "sha256") errors.push('hashAlgorithm must be exactly "sha256"');
+  if (!Array.isArray(manifest.capabilities) || manifest.capabilities.length === 0) {
+    errors.push("capabilities must be a non-empty array");
+  } else {
+    const capabilities = new Set();
+    for (const [index, capability] of manifest.capabilities.entries()) {
+      requireString(errors, capability, `capabilities[${index}]`);
+      if (!MAPPING_CAPABILITIES.includes(capability)) {
+        errors.push(`capabilities[${index}] is not canonical`);
+      }
+      if (capabilities.has(capability)) errors.push(`capabilities[${index}] is duplicated`);
+      capabilities.add(capability);
+    }
+  }
   if (manifest.styleCatalog !== `${styleCatalog.contractId}@${styleCatalog.revision}`)
     errors.push("style catalog revision drifted");
   if (manifest.inventory?.path !== "spec/tailwind-compat.json")

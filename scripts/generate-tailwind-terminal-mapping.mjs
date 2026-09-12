@@ -10,6 +10,7 @@ import {
   expectedVariantMapping,
   INVENTORY_PATH,
   MANIFEST_PATH,
+  NATIVE_MOTION_AUTHORING_CAPABILITY,
   STYLE_CATALOG_PATH,
 } from "./validate-tailwind-terminal-mapping.mjs";
 
@@ -70,7 +71,10 @@ export function reconcileMapping(template, inventory, styleCatalog, inventoryDig
   const manifest = {
     ...template,
     classifications,
-    revision: "0.12",
+    capabilities: [
+      ...new Set([...(template.capabilities ?? []), NATIVE_MOTION_AUTHORING_CAPABILITY]),
+    ],
+    revision: "0.13",
     styleCatalog: `${styleCatalog.contractId}@${styleCatalog.revision}`,
     inventory: {
       path: "spec/tailwind-compat.json",
@@ -118,6 +122,10 @@ export function reconcileMapping(template, inventory, styleCatalog, inventoryDig
       const expected = expectedCatalogMapping(catalogEntries.get(entry.property) ?? null);
       return {
         ...entry,
+        requiredCapabilities:
+          expected.classification === "conditional-native"
+            ? [NATIVE_MOTION_AUTHORING_CAPABILITY]
+            : entry.requiredCapabilities,
         classification: expected.classification,
         route: expected.route,
         diagnostic: diagnostic(classifications, expected.classification),

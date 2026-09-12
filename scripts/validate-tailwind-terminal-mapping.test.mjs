@@ -6,6 +6,7 @@ import {
   canonicalEntryProperty,
   INVENTORY_PATH,
   MANIFEST_PATH,
+  NATIVE_MOTION_AUTHORING_CAPABILITY,
   STYLE_CATALOG_PATH,
   expectedVariantMapping,
   matchVariantCatalogVariant,
@@ -23,6 +24,15 @@ const inventoryDigest = sha256(inventoryBytes);
 
 function clone(value) {
   return structuredClone(value);
+}
+
+function classificationCounts(values) {
+  return Object.fromEntries(
+    CLASSIFICATIONS.map((classification) => [
+      classification,
+      values.filter((entry) => entry.classification === classification).length,
+    ]),
+  );
 }
 
 function errorsFor(value) {
@@ -72,8 +82,72 @@ void test("binds the mapping to the exact inventory digest and sha256 algorithm"
   assert.ok(errorsFor(mutated).some((error) => /hashAlgorithm must be exactly/u.test(error)));
 });
 
+void test("publishes the native motion authoring requirement for conditional properties", () => {
+  assert.ok(manifest.capabilities.includes(NATIVE_MOTION_AUTHORING_CAPABILITY));
+  const conditional = manifest.styleProperties.filter(
+    (entry) => entry.classification === "conditional-native",
+  );
+  assert.deepEqual(conditional.map((entry) => entry.property).toSorted(), [
+    "transition-delay",
+    "transition-duration",
+    "transition-property",
+    "transition-timing-function",
+  ]);
+  assert.ok(
+    conditional.every(
+      (entry) =>
+        JSON.stringify(entry.requiredCapabilities) ===
+        JSON.stringify([NATIVE_MOTION_AUTHORING_CAPABILITY]),
+    ),
+  );
+  const missing = clone(manifest);
+  missing.styleProperties.find(
+    (entry) => entry.property === "transition-duration",
+  ).requiredCapabilities = ["none"];
+  assert.ok(
+    errorsFor(missing).some((error) =>
+      /conditional-native requires native-motion-authoring/u.test(error),
+    ),
+  );
+});
+
 void test("reconciles the committed mapping from the current inventory without drift", () => {
   assert.deepEqual(reconcileMapping(manifest, inventory, catalog, inventoryDigest), manifest);
+});
+
+void test("keeps generated classification totals exact", () => {
+  assert.deepEqual(classificationCounts(manifest.entries), {
+    "exact-cell": 534,
+    "exact-rich": 0,
+    "approximated-cell-fallback": 13,
+    "semantic-only": 0,
+    "conditional-native": 18,
+    unsupported: 1002,
+  });
+  assert.deepEqual(classificationCounts(manifest.utilityNamespaces), {
+    "exact-cell": 30,
+    "exact-rich": 0,
+    "approximated-cell-fallback": 1,
+    "semantic-only": 0,
+    "conditional-native": 4,
+    unsupported: 562,
+  });
+  assert.deepEqual(classificationCounts(manifest.styleProperties), {
+    "exact-cell": 24,
+    "exact-rich": 0,
+    "approximated-cell-fallback": 2,
+    "semantic-only": 33,
+    "conditional-native": 4,
+    unsupported: 364,
+  });
+  assert.deepEqual(classificationCounts(manifest.variants), {
+    "exact-cell": 0,
+    "exact-rich": 0,
+    "approximated-cell-fallback": 0,
+    "semantic-only": 48,
+    "conditional-native": 0,
+    unsupported: 89,
+  });
 });
 
 void test("rejects a missing canonical token mapping", () => {
