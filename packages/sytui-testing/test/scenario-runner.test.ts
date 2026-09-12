@@ -363,6 +363,15 @@ describe("SyTUI deterministic scenario runner", () => {
     expect(requireError(invalidRandom).operation).toBe("scenario.replay");
   });
 
+  it("advances virtual time by bounded values without losing monotonicity", () => {
+    const clock = requireSuccess(VirtualClock.create("18446744073709551614"));
+
+    expect(clock.advanceBy(1)).toMatchObject({ ok: true, value: "18446744073709551615" });
+    expect(requireError(clock.advanceBy(1)).operation).toBe("scenario.clock");
+    expect(requireError(clock.advanceBy(Number.NaN)).operation).toBe("scenario.clock");
+    expect(requireError(clock.advanceTo("0")).code).toBe("SYTUI_SCENARIO_ORDER_INVALID");
+  });
+
   it("records explicit unsupported and unavailable evidence outcomes", () => {
     const scenarioWithExternalResult = {
       ...scenarioFixture,

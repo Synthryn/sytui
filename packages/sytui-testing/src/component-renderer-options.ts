@@ -1,8 +1,10 @@
 import { ComponentTestRendererException, inputError } from "./component-renderer-errors.ts";
 import type {
   ComponentTestActionPolicy,
+  ComponentTestRendererOptions,
   ComponentTestViewport,
 } from "./component-renderer-types.ts";
+import { VirtualClock } from "./scenario.ts";
 
 export const DEFAULT_COMPONENT_TEST_VIEWPORT: ComponentTestViewport = Object.freeze({
   columns: 80,
@@ -11,6 +13,20 @@ export const DEFAULT_COMPONENT_TEST_VIEWPORT: ComponentTestViewport = Object.fre
 
 export const DEFAULT_COMPONENT_TEST_ROUTE_GENERATION = "1";
 export const DEFAULT_COMPONENT_TEST_ACTION_POLICY: ComponentTestActionPolicy = "strict";
+
+export function createComponentTestClock(options: ComponentTestRendererOptions): VirtualClock {
+  if (options.clock !== undefined) return options.clock;
+  const result = VirtualClock.create(options.initialMicros ?? "0");
+  if (result.ok) return result.value;
+  throw new ComponentTestRendererException(
+    inputError(
+      "render.clock",
+      ["a finite non-negative virtual time within the uint64 range"],
+      result.error.received,
+      result.error.remedy,
+    ),
+  );
+}
 
 export function checkedActionPolicy(value: unknown): ComponentTestActionPolicy {
   if (value === undefined) return DEFAULT_COMPONENT_TEST_ACTION_POLICY;

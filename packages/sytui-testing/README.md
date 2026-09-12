@@ -58,6 +58,24 @@ expect(renderer.screen.captureText()).toContain("draft");
 renderer.dispose();
 ```
 
+### Deterministic animation time
+
+Component renderers expose a shared `VirtualClock` at `renderer.clock`. It
+starts at zero unless `initialMicros` or an existing clock is supplied. Advance
+it explicitly and then await `renderer.user.idle()`; no wall-clock sleep is
+needed, and native motion policy (including reduced motion) remains the source
+of animation behavior:
+
+```ts
+const renderer = testRender(MyComponent, { initialMicros: "0" });
+expect(renderer.clock.advanceBy("16000")).toMatchObject({ ok: true, value: "16000" });
+await renderer.user.idle();
+```
+
+`advanceBy` and `advanceTo` accept non-negative decimal microseconds and reject
+backwards, overflowing, or non-finite values. Reuse one clock when several
+component renderers must share the same deterministic timeline.
+
 ### Focus assertions
 
 Use the public focus projection instead of walking scene or interaction

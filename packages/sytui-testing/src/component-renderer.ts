@@ -56,14 +56,17 @@ import {
 import {
   checkedActionPolicy,
   checkedViewport,
+  createComponentTestClock,
   DEFAULT_COMPONENT_TEST_ROUTE_GENERATION,
   DEFAULT_COMPONENT_TEST_VIEWPORT,
 } from "./component-renderer-options.ts";
 import { ComponentTestSemanticTrace } from "./component-renderer-semantic.ts";
 import { createUserEvent, userEvent } from "./component-renderer-user-event.ts";
+import type { VirtualClock } from "./scenario.ts";
 
 export class ComponentTestRenderer<State = unknown> {
   readonly #options: ComponentTestRendererOptions;
+  readonly clock: VirtualClock;
   readonly #source: AppSource<State> | null;
   #interaction: ComponentTestInteraction | null = null;
   #element: UIElement | null;
@@ -89,11 +92,13 @@ export class ComponentTestRenderer<State = unknown> {
       ...options,
       actionPolicy: checkedActionPolicy(options.actionPolicy),
     });
+    this.clock = createComponentTestClock(options);
     this.#inputBindingManager = createComponentTestInputBindingManager(options.inputBindings ?? []);
     this.#inputBindings = this.#inputBindingManager.bindings();
     const source = isAppSource<State>(input) ? input : null;
     this.#source = source;
     try {
+      this.#sourceUnsubscribers.push(this.clock.subscribe(() => this.#markDirty()));
       const configuredKeymap = checkedComponentTestKeymap(options.keymap, options.keymapOptions);
       this.#keymap = configuredKeymap.keymap;
       this.#keymapTimeoutMs = configuredKeymap.timeoutMs;
@@ -150,9 +155,8 @@ export class ComponentTestRenderer<State = unknown> {
         viewport: this.#viewport,
       });
       this.#interaction = interaction;
-      if (source !== null) {
+      if (source !== null)
         this.#sourceUnsubscribers.push(source.subscribe(() => this.#markDirty()));
-      }
       const rendered = this.#commitRender("render.create");
       if (!rendered.ok) throw new ComponentTestRendererException(rendered.error);
       this.#constructing = false;

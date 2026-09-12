@@ -167,12 +167,13 @@ export class SeededRandom {
 
 export class VirtualClock {
   #micros: bigint;
+  readonly #listeners = new Set<() => void>();
 
   private constructor(initialMicros: bigint) {
     this.#micros = initialMicros;
   }
 
-  static create(initialMicros = "0"): ScenarioRunnerResult<VirtualClock> {
+  static create(initialMicros: string | number = "0"): ScenarioRunnerResult<VirtualClock> {
     const parsed = parseUint64(initialMicros, "initial virtual time", "scenario.clock");
     if (!parsed.ok) return parsed;
     return scenarioSuccess(new VirtualClock(parsed.value));
@@ -182,7 +183,34 @@ export class VirtualClock {
     return this.#micros.toString();
   }
 
-  advanceTo(nextMicros: string): ScenarioRunnerResult<string> {
+  subscribe(listener: () => void): () => void {
+    if (typeof listener !== "function")
+      throw new TypeError("virtual clock listener must be a function");
+    this.#listeners.add(listener);
+    return () => {
+      this.#listeners.delete(listener);
+    };
+  }
+
+  advanceBy(deltaMicros: string | number): ScenarioRunnerResult<string> {
+    const parsed = parseUint64(deltaMicros, "virtual time delta", "scenario.clock");
+    if (!parsed.ok) return parsed;
+    const next = this.#micros + parsed.value;
+    if (next > UINT64_MASK) {
+      return scenarioFailure(
+        "SYTUI_SCENARIO_INVALID",
+        "invalid-input",
+        [`virtual time at most ${UINT64_MASK.toString()}`],
+        [String(deltaMicros)],
+        "advance virtual time without exceeding the uint64 range",
+        null,
+        { operation: "scenario.clock" },
+      );
+    }
+    return this.commit(next);
+  }
+
+  advanceTo(nextMicros: string | number): ScenarioRunnerResult<string> {
     const parsed = parseUint64(nextMicros, "virtual time", "scenario.clock");
     if (!parsed.ok) return parsed;
     const next = parsed.value;
@@ -195,7 +223,13 @@ export class VirtualClock {
         "order scenario events by nondecreasing virtual time",
       );
     }
+    return this.commit(next);
+  }
+
+  private commit(next: bigint): ScenarioRunnerResult<string> {
+    if (next === this.#micros) return scenarioSuccess(this.nowMicros);
     this.#micros = next;
+    for (const listener of this.#listeners) listener();
     return scenarioSuccess(this.nowMicros);
   }
 }
@@ -203,29 +237,30 @@ export class VirtualClock {
 const UINT64_PATTERN = /^(0|[1-9][0-9]{0,19})$/u;
 
 function parseUint64(
-  input: string,
+  input: unknown,
   label: string,
   operation: "scenario.clock" | "scenario.replay",
 ): ScenarioRunnerResult<bigint> {
-  if (typeof input !== "string" || !UINT64_PATTERN.test(input)) {
+  const candidate = decimalInput(input);
+  if (candidate === null || !UINT64_PATTERN.test(candidate)) {
     return scenarioFailure(
       "SYTUI_SCENARIO_INVALID",
       "invalid-input",
       [`${label} as a non-negative uint64 string`],
-      [typeof input === "string" ? input : "non-string value"],
+      [typeof input === "string" || typeof input === "number" ? String(input) : "non-string value"],
       `provide ${label} as a decimal uint64 string`,
       null,
       { operation },
     );
   }
   try {
-    const value = BigInt(input);
+    const value = BigInt(candidate);
     if (value > UINT64_MASK) {
       return scenarioFailure(
         "SYTUI_SCENARIO_INVALID",
         "invalid-input",
         [`${label} at most ${UINT64_MASK.toString()}`],
-        [input],
+        [candidate],
         `provide ${label} within the uint64 range`,
         null,
         { operation },
@@ -243,6 +278,14 @@ function parseUint64(
       { operation, cause: redactedCauseMetadata(error) },
     );
   }
+}
+
+function decimalInput(input: unknown): string | null {
+  if (typeof input === "string") return input;
+  if (typeof input === "number" && Number.isSafeInteger(input) && input >= 0) {
+    return String(input);
+  }
+  return null;
 }
 
 export function replayScenario(

@@ -220,6 +220,7 @@ export class NativeComponentRenderer {
       rows: request.viewport.rows,
       colorDepth: environmentResult.value.colorDepth,
       noColor: environmentResult.value.noColor,
+      reducedMotion: environmentResult.value.reducedMotion,
       targetBindings: Object.freeze(targetBindings),
       ...(request.unicodeProfile === undefined ? {} : { unicodeProfile: request.unicodeProfile }),
       ...(overlayPlan === null ? {} : { overlays: overlayPlan.overlays }),
@@ -629,18 +630,16 @@ function projectNativeAccessibility(
           return node;
         }
         const bounds = placement.clippedRect;
-        return bounds === null
-          ? node
-          : Object.freeze({
-              ...node,
-              bounds: Object.freeze({
-                column: bounds.column,
-                row: bounds.row,
-                width: bounds.width,
-                height: bounds.height,
-                coordinateSpace: "surface-cells" as const,
-              }),
-            });
+        return Object.freeze({
+          ...node,
+          bounds: Object.freeze({
+            column: bounds.column,
+            row: bounds.row,
+            width: bounds.width,
+            height: bounds.height,
+            coordinateSpace: "surface-cells" as const,
+          }),
+        });
       }),
     ),
   });

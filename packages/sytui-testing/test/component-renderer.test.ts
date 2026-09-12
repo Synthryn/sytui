@@ -1,11 +1,41 @@
 import { describe, expect, it, vi } from "vitest";
 import { createElement, Text, View, type AppSource } from "@sytui/jsx";
 
-import { ComponentTestRendererException, renderComponent } from "../src/index.ts";
+import { ComponentTestRendererException, renderComponent, VirtualClock } from "../src/index.ts";
 import { testRender } from "../src/component-renderer.ts";
 import { button, focusableButton, nativePanel } from "./support/component-renderer-fixtures.ts";
 
+function requireClock(result: ReturnType<typeof VirtualClock.create>): VirtualClock {
+  if (!result.ok) throw new Error(result.error.code);
+  return result.value;
+}
+
 describe("component test renderer", () => {
+  it("advances source animation state only through the deterministic virtual clock", async () => {
+    const clock = requireClock(VirtualClock.create());
+    let disposed = 0;
+    const source: AppSource<null> = {
+      dispose: () => {
+        disposed += 1;
+      },
+      getSnapshot: () => null,
+      render: () => Text({ text: clock.nowMicros }),
+      subscribe: () => () => undefined,
+    };
+    const renderer = testRender(source, { clock });
+
+    expect(renderer.screen.captureText()).toBe("0");
+    expect(clock.advanceBy(16)).toMatchObject({ ok: true, value: "16" });
+    expect(renderer.screen.captureText()).toBe("0");
+    expect((await renderer.user.idle()).ok).toBe(true);
+    expect(renderer.screen.captureText()).toBe("16");
+    expect(clock.advanceTo(32)).toMatchObject({ ok: true, value: "32" });
+    await renderer.user.idle();
+    expect(renderer.screen.captureText()).toBe("32");
+    expect(renderer.dispose().ok).toBe(true);
+    expect(disposed).toBe(1);
+  });
+
   it("replays cell width approximations with retained layout evidence", () => {
     const renderer = testRender(
       View({

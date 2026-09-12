@@ -45,6 +45,7 @@ import type {
 import type { TextInputController } from "@sytui/controllers";
 
 import type { NativeLayoutEvidence } from "./component-renderer-native-frame.ts";
+import type { VirtualClock } from "./scenario.ts";
 
 export interface ComponentTestViewport {
   readonly columns: number;
@@ -81,6 +82,10 @@ export interface ComponentTestKeymapCompileOptions extends KeymapCompileOptions 
 
 export interface ComponentTestRendererOptions {
   readonly viewport?: ComponentTestViewport;
+  /** Shared monotonic time used to drive deterministic component animation. */
+  readonly clock?: VirtualClock;
+  /** Initial virtual animation time when no clock is supplied. */
+  readonly initialMicros?: string | number;
   readonly sessionGeneration?: bigint;
   readonly routeGeneration?: string;
   readonly unicodeProfile?: UnicodeProfileId;
