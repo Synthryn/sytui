@@ -51,12 +51,12 @@ Theme colors are authored once at their strongest useful representation. At
 render time, the host's resolved `styleEnvironment.colorDepth` selects the
 strongest representation the terminal can emit:
 
-| Resolved color depth | Lowering of `#22d3ee` |
-| --- | --- |
-| `truecolor` | Preserve the truecolor value. |
-| `ansi256` | Use the nearest xterm-256 palette entry. |
-| `ansi16` | Use the nearest ANSI16 color name. |
-| `monochrome` | Use the terminal default color; state emphasis still applies. |
+| Resolved color depth | Lowering of `#22d3ee`                                         |
+| -------------------- | ------------------------------------------------------------- |
+| `truecolor`          | Preserve the truecolor value.                                 |
+| `ansi256`            | Use the nearest xterm-256 palette entry.                      |
+| `ansi16`             | Use the nearest ANSI16 color name.                            |
+| `monochrome`         | Use the terminal default color; state emphasis still applies. |
 
 The negotiated ladder is `truecolor → ansi256 → ansi16 → monochrome`; the
 renderer lowers directly to the active route rather than emitting intermediate

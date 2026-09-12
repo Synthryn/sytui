@@ -85,7 +85,8 @@ export function createNativeFacadeInputCallbacks(
   };
   const pendingDeadlineNativeInput = (): NativeInputDeadline => {
     const session = state.session();
-    if (session === null) throw new Error("native input deadline requested before the native session started");
+    if (session === null)
+      throw new Error("native input deadline requested before the native session started");
     const pendingDeadline = session.pendingInputDeadline;
     if (pendingDeadline === undefined) {
       throw new Error("native session does not expose input deadline ownership");
@@ -96,10 +97,14 @@ export function createNativeFacadeInputCallbacks(
     generation: string,
   ): void | Promise<NodeTerminalNativeInputResult> => {
     const session = state.session();
-    if (session === null) throw new Error("native input advance requested before the native session started");
+    if (session === null)
+      throw new Error("native input advance requested before the native session started");
     const advance = session.advanceInput;
-    if (advance === undefined) throw new Error("native session does not expose input deadline advance");
-    return admitNativeInput(nativeInputFeedState(state, session), () => advance.call(session, generation));
+    if (advance === undefined)
+      throw new Error("native session does not expose input deadline advance");
+    return admitNativeInput(nativeInputFeedState(state, session), () =>
+      advance.call(session, generation),
+    );
   };
   const eofNativeInput = (): void | Promise<NodeTerminalNativeInputResult> => {
     const session = state.session();
