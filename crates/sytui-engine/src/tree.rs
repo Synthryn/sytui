@@ -263,38 +263,19 @@ impl Engine {
         self.state.snapshot(id)
     }
 
-    /// Preview the next generation-checked handles without changing the
-    /// retained tree or its allocator.
-    ///
-    /// The preview clones the authoritative handle arena, so detached nodes,
-    /// released slots, and the allocator high-water mark are all reflected in
-    /// the returned sequence. Runtime authoring facades use this to reserve
-    /// identities before their mutation batch is committed.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when `session` does not own this tree, `count` exceeds
-    /// the retained record bound, or the handle allocator is exhausted.
-    pub(crate) fn preview_host_handles(
-        &self,
+    /// Reserve one generation-checked handle for an owner-thread mutation
+    /// transaction.
+    pub(crate) fn reserve_host_handle(&mut self, session: SessionId) -> EngineResult<HostHandle> {
+        self.state.reserve_host_handle(session)
+    }
+
+    /// Abandon handles reserved by an owner-thread transaction.
+    pub(crate) fn abandon_host_handles(
+        &mut self,
         session: SessionId,
-        count: usize,
-    ) -> EngineResult<Vec<HostHandle>> {
-        if self.state.session.is_some_and(|current| current != session) {
-            return Err(EngineError::invalid_state("mutation belongs to another session"));
-        }
-        let maximum = usize::try_from(self.state.limits.max_records()).unwrap_or(usize::MAX);
-        if count > maximum {
-            return Err(EngineError::invalid_input(
-                "handle preview exceeds the retained node limit",
-            ));
-        }
-        let mut handles = self.state.handles.clone().unwrap_or_else(|| HandleArena::new(session));
-        let mut preview = Vec::with_capacity(count);
-        for _ in 0..count {
-            preview.push(handles.allocate()?);
-        }
-        Ok(preview)
+        handles: &[HostHandle],
+    ) -> EngineResult<()> {
+        self.state.abandon_host_handles(session, handles)
     }
 
     /// Builds a bounded engine-owned layout request from visible retained roots.
@@ -2111,6 +2092,37 @@ impl EngineState {
             .as_mut()
             .ok_or_else(|| EngineError::internal("retained handle arena disappeared"))?
             .register(handle)
+    }
+
+    fn reserve_host_handle(&mut self, session: SessionId) -> EngineResult<HostHandle> {
+        self.check_or_set_session(session)?;
+        self.handles
+            .as_mut()
+            .ok_or_else(|| EngineError::internal("retained handle arena disappeared"))?
+            .reserve()
+    }
+
+    fn abandon_host_handles(
+        &mut self,
+        session: SessionId,
+        handles: &[HostHandle],
+    ) -> EngineResult<()> {
+        if self.session != Some(session) {
+            return Err(EngineError::invalid_state("mutation belongs to another session"));
+        }
+        let arena = self
+            .handles
+            .as_mut()
+            .ok_or_else(|| EngineError::internal("retained handle arena disappeared"))?;
+        let mut first_error = None;
+        for handle in handles {
+            if let Err(error) = arena.abandon_reservation(*handle) {
+                if first_error.is_none() {
+                    first_error = Some(error);
+                }
+            }
+        }
+        first_error.map_or(Ok(()), Err)
     }
 
     fn ensure_container(&self, id: NodeId) -> EngineResult<()> {

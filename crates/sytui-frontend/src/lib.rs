@@ -340,9 +340,10 @@ impl fmt::Debug for Ui<'_> {
 impl<'runtime> Ui<'runtime> {
     /// Attach an authoring owner to an already-open runtime session.
     ///
-    /// Existing retained nodes are left untouched. New identities start after
-    /// the highest node visible from the session's retained roots, and the
-    /// first transaction follows the runtime's last acknowledged transaction.
+    /// Existing retained nodes are left untouched. New identities are
+    /// reserved by each transaction from the session's authoritative handle
+    /// arena, and the first transaction follows the runtime's last
+    /// acknowledged transaction.
     ///
     /// # Errors
     ///
@@ -427,6 +428,8 @@ impl<'runtime> Ui<'runtime> {
             transaction,
             operations: Vec::new(),
             pending: BTreeSet::new(),
+            reserved: Vec::new(),
+            reservation_finalized: false,
         })
     }
 
@@ -450,6 +453,8 @@ pub struct UiTransaction<'ui, 'runtime> {
     transaction: TransactionId,
     operations: Vec<Mutation>,
     pending: BTreeSet<ViewId>,
+    reserved: Vec<HostHandle>,
+    reservation_finalized: bool,
 }
 
 impl fmt::Debug for UiTransaction<'_, '_> {
@@ -459,6 +464,7 @@ impl fmt::Debug for UiTransaction<'_, '_> {
             .field("transaction", &self.transaction)
             .field("operations", &self.operations.len())
             .field("pending", &self.pending.len())
+            .field("reserved", &self.reserved.len())
             .finish_non_exhaustive()
     }
 }
@@ -500,7 +506,10 @@ impl UiTransaction<'_, '_> {
     /// Returns [`UiError`] when the node or transaction bounds are exhausted.
     pub fn root(&mut self) -> Result<ViewId, UiError> {
         let view = self.allocate_view()?;
-        self.push(Mutation::CreateRoot { handle: view.handle })?;
+        if let Err(error) = self.push(Mutation::CreateRoot { handle: view.handle }) {
+            self.abandon_view(view);
+            return Err(error);
+        }
         Ok(view)
     }
 
@@ -522,7 +531,10 @@ impl UiTransaction<'_, '_> {
     pub fn view(&mut self, parent: ViewId) -> Result<ViewId, UiError> {
         let parent = self.validate_view(parent)?;
         let view = self.allocate_view()?;
-        self.push(Mutation::CreateView { handle: view.handle, parent })?;
+        if let Err(error) = self.push(Mutation::CreateView { handle: view.handle, parent }) {
+            self.abandon_view(view);
+            return Err(error);
+        }
         Ok(view)
     }
 
@@ -545,7 +557,10 @@ impl UiTransaction<'_, '_> {
         let parent = self.validate_view(parent)?;
         let text = bounded_text(text.as_ref())?;
         let view = self.allocate_view()?;
-        self.push(Mutation::CreateText { handle: view.handle, parent, text })?;
+        if let Err(error) = self.push(Mutation::CreateText { handle: view.handle, parent, text }) {
+            self.abandon_view(view);
+            return Err(error);
+        }
         Ok(view)
     }
 
@@ -699,23 +714,46 @@ impl UiTransaction<'_, '_> {
     /// # Errors
     ///
     /// Returns [`UiError`] when protocol validation or runtime admission fails.
-    pub fn commit(self) -> Result<RuntimeCommitReceipt, UiError> {
+    pub fn commit(mut self) -> Result<RuntimeCommitReceipt, UiError> {
         let batch = self.batch()?;
-        let Self { ui, .. } = self;
-        ui.runtime.submit_batch(ui.session, &batch).map_err(UiError::Runtime)
+        let created = self
+            .operations
+            .iter()
+            .filter(|operation| {
+                matches!(
+                    operation,
+                    Mutation::CreateRoot { .. }
+                        | Mutation::CreateView { .. }
+                        | Mutation::CreateText { .. }
+                )
+            })
+            .count();
+        if created != self.reserved.len() {
+            return Err(UiError::InvalidInput("transaction handle reservation is incomplete"));
+        }
+        let receipt =
+            self.ui.runtime.submit_batch(self.ui.session, &batch).map_err(UiError::Runtime)?;
+        self.reservation_finalized = true;
+        Ok(receipt)
     }
 
     fn allocate_view(&mut self) -> Result<ViewId, UiError> {
-        let count = self.pending.len().checked_add(1).ok_or(UiError::NodeExhausted)?;
-        let handle = self
-            .ui
-            .runtime
-            .preview_host_handles(self.ui.session, count)?
-            .pop()
-            .ok_or(UiError::NodeExhausted)?;
+        let handle = self.ui.runtime.reserve_host_handle(self.ui.session)?;
         let view = ViewId::from_handle(handle);
         self.pending.insert(view);
+        self.reserved.push(handle);
         Ok(view)
+    }
+
+    fn abandon_view(&mut self, view: ViewId) {
+        self.pending.remove(&view);
+        let Some(index) = self.reserved.iter().position(|handle| *handle == view.handle) else {
+            return;
+        };
+        let handle = self.reserved.swap_remove(index);
+        if self.ui.runtime.abandon_host_handles(self.ui.session, &[handle]).is_err() {
+            self.reserved.push(handle);
+        }
     }
 
     fn validate_view(&self, view: ViewId) -> Result<HostHandle, UiError> {
@@ -748,6 +786,14 @@ impl UiTransaction<'_, '_> {
         }
         self.operations.push(operation);
         Ok(())
+    }
+}
+
+impl Drop for UiTransaction<'_, '_> {
+    fn drop(&mut self) {
+        if !self.reservation_finalized && !self.reserved.is_empty() {
+            let _ = self.ui.runtime.abandon_host_handles(self.ui.session, &self.reserved);
+        }
     }
 }
 
@@ -851,7 +897,86 @@ mod tests {
             transaction.set_property(missing, "role", true),
             Err(UiError::StaleHandle(_))
         ));
+        drop(transaction);
         assert_eq!(ui.runtime().pending_events(session)?, 0);
+        Ok(())
+    }
+
+    #[test]
+    fn dropped_transaction_reservations_are_stale_after_later_commit() -> Result<(), UiError> {
+        let (mut runtime, domain, session) = runtime_session()?;
+        let abandoned = {
+            let mut ui = Ui::new(&mut runtime, session)?;
+            let mut transaction = ui.transaction()?;
+            transaction.root()?
+        };
+        let committed = {
+            let mut ui = Ui::new(&mut runtime, session)?;
+            let mut transaction = ui.transaction()?;
+            let root = transaction.root()?;
+            transaction.commit()?;
+            root
+        };
+
+        assert_eq!(abandoned.node_id(), committed.node_id());
+        assert_ne!(abandoned.generation(), committed.generation());
+        assert!(runtime.engine(session)?.node(abandoned.handle()).is_err());
+        assert!(runtime.engine(session)?.node(committed.handle()).is_ok());
+        runtime.close_session(session)?;
+        runtime.close_domain(domain)?;
+        Ok(())
+    }
+
+    #[test]
+    fn rejected_transaction_reservations_are_stale_after_later_commit() -> Result<(), UiError> {
+        let (mut runtime, domain, session) = runtime_session()?;
+        let rejected = {
+            let mut ui = Ui::new(&mut runtime, session)?;
+            let mut transaction = ui.transaction()?;
+            let root = transaction.root()?;
+            transaction.append(root, root)?;
+            assert!(transaction.commit().is_err());
+            root
+        };
+        let committed = {
+            let mut ui = Ui::new(&mut runtime, session)?;
+            let mut transaction = ui.transaction()?;
+            let root = transaction.root()?;
+            transaction.commit()?;
+            root
+        };
+
+        assert_eq!(rejected.node_id(), committed.node_id());
+        assert_ne!(rejected.generation(), committed.generation());
+        assert!(runtime.engine(session)?.node(rejected.handle()).is_err());
+        assert!(runtime.engine(session)?.node(committed.handle()).is_ok());
+        runtime.close_session(session)?;
+        runtime.close_domain(domain)?;
+        Ok(())
+    }
+
+    #[test]
+    fn maximum_transaction_reservations_are_unique_with_one_allocation_per_create()
+    -> Result<(), UiError> {
+        let (mut runtime, domain, session) = runtime_session()?;
+        let count = MAX_RECORDS as usize - 1;
+        let handles = {
+            let mut ui = Ui::new(&mut runtime, session)?;
+            let mut transaction = ui.transaction()?;
+            let mut handles = BTreeSet::new();
+            for _ in 0..count {
+                assert!(handles.insert(transaction.root()?));
+            }
+            assert_eq!(transaction.operations().len(), count);
+            assert_eq!(transaction.reserved.len(), count);
+            handles
+        };
+
+        assert_eq!(handles.len(), count);
+        let first = handles.iter().next().copied().ok_or(UiError::NodeExhausted)?;
+        assert!(runtime.engine(session)?.node(first.handle()).is_err());
+        runtime.close_session(session)?;
+        runtime.close_domain(domain)?;
         Ok(())
     }
 

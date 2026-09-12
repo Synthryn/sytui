@@ -1041,24 +1041,35 @@ impl Runtime {
         Ok(&self.session(session)?.engine)
     }
 
-    /// Preview the next generation-checked handles owned by one session.
+    /// Reserve one generation-checked handle for an owner-thread transaction.
     ///
-    /// This is read-only: the authoritative handle arena is cloned for the
-    /// preview and remains unchanged until a mutation batch is submitted.
-    /// Detached nodes, released slots, and the allocator high-water mark are
-    /// therefore preserved across facade reattachment.
+    /// The reservation is authoritative immediately, but remains invalid to
+    /// ordinary engine lookups until the transaction commits it. Dropping or
+    /// rejecting the transaction advances the slot generation before it can
+    /// be allocated again.
     ///
     /// # Errors
     ///
-    /// Returns a runtime error when the session is stale or the engine cannot
-    /// preview the requested bounded sequence.
-    pub fn preview_host_handles(
-        &self,
+    /// Returns a runtime error when the session is stale or the handle space
+    /// is exhausted.
+    pub fn reserve_host_handle(&mut self, session: SessionHandle) -> RuntimeResult<HostHandle> {
+        let state = self.session_mut(session)?;
+        state.engine.reserve_host_handle(state.session_id).map_err(RuntimeError::Engine)
+    }
+
+    /// Abandon handles reserved by an owner-thread transaction.
+    ///
+    /// # Errors
+    ///
+    /// Returns a runtime error when the session is stale or a reservation is
+    /// no longer pending.
+    pub fn abandon_host_handles(
+        &mut self,
         session: SessionHandle,
-        count: usize,
-    ) -> RuntimeResult<Vec<HostHandle>> {
-        let state = self.session(session)?;
-        state.engine.preview_host_handles(state.session_id, count).map_err(RuntimeError::Engine)
+        handles: &[HostHandle],
+    ) -> RuntimeResult<()> {
+        let state = self.session_mut(session)?;
+        state.engine.abandon_host_handles(state.session_id, handles).map_err(RuntimeError::Engine)
     }
 
     fn session(&self, handle: SessionHandle) -> RuntimeResult<&SessionState> {

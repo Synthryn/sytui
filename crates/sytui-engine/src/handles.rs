@@ -62,15 +62,34 @@ impl HandleArena {
     ///
     /// Returns an error when the arena is disposed or its identifier space is exhausted.
     pub fn allocate(&mut self) -> EngineResult<HostHandle> {
+        self.allocate_with_state(SlotState::Live)
+    }
+
+    /// Reserves a fresh handle for an owner-thread transaction.
+    ///
+    /// Reservations occupy their slot immediately, but are not valid for
+    /// ordinary handle validation until the transaction promotes them. This
+    /// keeps abandoned identities from being reused with the same generation.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the arena is disposed or its identifier space is
+    /// exhausted.
+    pub fn reserve(&mut self) -> EngineResult<HostHandle> {
+        self.allocate_with_state(SlotState::Reserved)
+    }
+
+    fn allocate_with_state(&mut self, state: SlotState) -> EngineResult<HostHandle> {
         self.ensure_open()?;
-        if let Some(node) = self.free.pop_first() {
+        if let Some(&node) = self.free.first() {
             let slot = self
                 .slots
                 .get_mut(&node)
                 .ok_or_else(|| EngineError::internal("handle arena free slot disappeared"))?;
             let generation = next_generation(slot.generation)?;
+            self.free.remove(&node);
             slot.generation = generation;
-            slot.state = SlotState::Live;
+            slot.state = state;
             return Ok(HostHandle::new(self.session, node, generation));
         }
 
@@ -83,8 +102,32 @@ impl HandleArena {
         }
         let generation = NodeGeneration::new(1)
             .map_err(|_| EngineError::internal("initial node generation is invalid"))?;
-        self.slots.insert(node, HandleSlot::new(generation));
+        self.slots.insert(node, HandleSlot::with_state(generation, state));
         Ok(HostHandle::new(self.session, node, generation))
+    }
+
+    /// Abandons one transaction reservation without reusing its generation.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the handle is foreign, stale, or not reserved by
+    /// this arena.
+    pub fn abandon_reservation(&mut self, handle: HostHandle) -> EngineResult<()> {
+        self.ensure_open()?;
+        self.check_session(handle.session())?;
+        let slot = self
+            .slots
+            .get_mut(&handle.node())
+            .ok_or_else(|| EngineError::invalid_state("node handle does not exist"))?;
+        if slot.generation != handle.generation() {
+            return Err(EngineError::invalid_state("node handle generation is stale"));
+        }
+        if slot.state != SlotState::Reserved {
+            return Err(EngineError::invalid_state("node handle is not reserved"));
+        }
+        slot.state = SlotState::Released;
+        self.free.insert(handle.node());
+        Ok(())
     }
 
     /// Registers a handle received from the protocol mutation boundary.
@@ -109,6 +152,14 @@ impl HandleArena {
                     self.next_node = 0;
                 }
                 Ok(())
+            }
+            Some(slot) if slot.state == SlotState::Reserved => {
+                if slot.generation == handle.generation() {
+                    slot.state = SlotState::Live;
+                    Ok(())
+                } else {
+                    Err(EngineError::invalid_state("node handle generation is stale"))
+                }
             }
             Some(slot) if slot.state == SlotState::Live => {
                 if slot.generation == handle.generation() {
@@ -218,6 +269,7 @@ impl HandleArena {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 enum SlotState {
     Live,
+    Reserved,
     Released,
     Retired,
 }
@@ -230,7 +282,11 @@ struct HandleSlot {
 
 impl HandleSlot {
     const fn new(generation: NodeGeneration) -> Self {
-        Self { generation, state: SlotState::Live }
+        Self::with_state(generation, SlotState::Live)
+    }
+
+    const fn with_state(generation: NodeGeneration, state: SlotState) -> Self {
+        Self { generation, state }
     }
 }
 
@@ -275,6 +331,21 @@ mod tests {
         let stale = arena.validate(first).expect_err("old generation must be stale");
         assert_eq!(stale.kind(), EngineErrorKind::InvalidState);
         assert!(stale.message().contains("stale"));
+    }
+
+    #[test]
+    fn abandoned_reservations_cannot_validate_after_reuse() {
+        let mut arena = HandleArena::new(session_id(1));
+        let abandoned = arena.reserve().expect("reserved handle");
+        assert!(arena.validate(abandoned).is_err());
+        arena.abandon_reservation(abandoned).expect("abandon reservation");
+        let reused = arena.reserve().expect("reused reservation");
+
+        assert_eq!(reused.node(), abandoned.node());
+        assert_eq!(reused.generation().get(), abandoned.generation().get() + 1);
+        assert!(arena.validate(abandoned).is_err());
+        arena.register(reused).expect("commit reservation");
+        assert_eq!(arena.validate(reused), Ok(()));
     }
 
     #[test]
