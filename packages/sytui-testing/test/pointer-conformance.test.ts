@@ -74,6 +74,22 @@ describe("keyboard/pointer parity conformance", () => {
       value: { checked: 0, pointerRouted: [], keyboardOnly: [] },
     });
   });
+
+  it("accepts a pointer-only CommandDefinition without keymap keys", () => {
+    const result = checkKeyboardPointerParity([
+      {
+        id: "app.pointer",
+        title: "pointer",
+        source: "application",
+        pointerRoutes: [{ gesture: "activate", button: "primary" }],
+      },
+    ]);
+
+    expect(result).toEqual({
+      ok: true,
+      value: { checked: 0, pointerRouted: [], keyboardOnly: [] },
+    });
+  });
 });
 
 function parityError(

@@ -200,6 +200,7 @@ function isCommandArray(value: unknown): value is readonly KeyboardPointerParity
 
 function keyboardRouteCount(command: KeyboardPointerParityCommand): number {
   if ("keyboardRoutes" in command) return command.keyboardRoutes?.length ?? 0;
+  if (!("keys" in command)) return 0;
   const keys: unknown = command.keys;
   return typeof keys === "string" ? 1 : Array.isArray(keys) ? keys.length : 0;
 }
