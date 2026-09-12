@@ -16,6 +16,7 @@ const CLASSIFICATION_ORDER = Object.freeze([
   "exact-rich",
   "approximated-cell-fallback",
   "semantic-only",
+  "conditional-native",
   "unsupported",
 ]);
 
@@ -268,8 +269,8 @@ export function renderCompatibilityDocument({ contract, inventory, mapping }) {
     "accepted: `exact-cell` is deterministic in terminal cells, `exact-rich`",
     "retains a typed PaintIR intent, `approximated-cell-fallback` records an",
     "explicit cell approximation, `semantic-only` changes state or capability",
-    "evaluation, and `unsupported` returns a diagnostic instead of a silent",
-    "no-op.",
+    "evaluation, `conditional-native` requires a native motion authoring adapter,",
+    "and `unsupported` returns a diagnostic instead of a silent no-op.",
     "",
     "| Artifact | Revision or digest |",
     "| --- | --- |",

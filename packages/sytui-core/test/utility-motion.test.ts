@@ -9,6 +9,7 @@ import {
   MAX_MOTION_DURATION_MS,
   MOTION_CANONICAL_TOKENS,
   MOTION_UNSUPPORTED_PROPERTY_CODE,
+  motionAuthoringInput,
   motionPolicy,
   motionUtilityDiagnostic,
   validateMotionUtility,
@@ -117,6 +118,17 @@ describe("motion utility family", () => {
       ok: false,
       error: { code: "SYTUI_STYLE_UNSUPPORTED_PROPERTY" },
     });
+  });
+
+  it("keeps transition behavior utilities fail-closed", () => {
+    for (const utility of ["transition-discrete", "transition-normal"]) {
+      expect(() => validateMotionUtility(utility), utility).toThrow(
+        "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+      );
+      expect(() => motionAuthoringInput([utility]), utility).toThrow(
+        "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+      );
+    }
   });
 
   it("recognizes every canonical token but fails closed with stable diagnostics", () => {

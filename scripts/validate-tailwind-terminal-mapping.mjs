@@ -15,6 +15,7 @@ export const CLASSIFICATIONS = Object.freeze([
   "exact-rich",
   "approximated-cell-fallback",
   "semantic-only",
+  "conditional-native",
   "unsupported",
 ]);
 export const ROUTES = Object.freeze(["cell", "cell-fallback", "paintir", "semantic", "diagnostic"]);
@@ -23,6 +24,7 @@ export const DIAGNOSTIC_CODES = Object.freeze({
   "exact-rich": "SYTUI_STYLE_MAPPING_EXACT_RICH",
   "approximated-cell-fallback": "SYTUI_STYLE_MAPPING_CELL_FALLBACK",
   "semantic-only": "SYTUI_STYLE_MAPPING_SEMANTIC_ONLY",
+  "conditional-native": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
   unsupported: "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
 });
 
@@ -32,6 +34,8 @@ const ROUTE_REASONS = Object.freeze({
   "approximated-cell-fallback":
     "The bounded cell approximation is explicit; no unsupported rich route is claimed.",
   "semantic-only": "The value changes terminal state or capability evaluation, not paint geometry.",
+  "conditional-native":
+    "The typed motion artifact is available when a native motion authoring adapter is supplied.",
   unsupported: "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic.",
 });
 const DIAGNOSTIC_TEXT = Object.freeze({
@@ -51,6 +55,10 @@ const DIAGNOSTIC_TEXT = Object.freeze({
   "semantic-only": {
     reason: "The namespace affects state, routing, or selection rather than terminal paint.",
     remedy: "Bind the value to a supported state, capability, or route condition.",
+  },
+  "conditional-native": {
+    reason: "The typed motion artifact requires a native motion authoring adapter.",
+    remedy: "Provide a native motion authoring adapter or handle the stable diagnostic explicitly.",
   },
   unsupported: {
     reason: "The namespace has no safe terminal or PaintIR representation.",
@@ -123,6 +131,35 @@ const EXECUTABLE_ALIGNMENT_UTILITIES = new Set([
 // deliberately rejects the corresponding Tailwind namespaces. Keep the
 // mapping diagnostic instead of materializing catalog registration as support.
 const UNSUPPORTED_UTILITY_NAMESPACES = new Set(["pe", "ps", "z"]);
+const CONDITIONAL_MOTION_PROPERTIES = new Set([
+  "transition-property",
+  "transition-duration",
+  "transition-delay",
+  "transition-timing-function",
+]);
+
+function isConditionalMotionProperty(property) {
+  return CONDITIONAL_MOTION_PROPERTIES.has(property);
+}
+
+function isConditionalMotionSource(source) {
+  const namespace = source?.namespace;
+  if (["transition", "duration", "delay", "ease"].includes(namespace)) return true;
+  const label = typeof source?.label === "string" ? source.label : "";
+  return (
+    (/^\.(?:transition|duration|delay|ease)-/u.test(label) &&
+      !label.includes("transition-discrete") &&
+      !label.includes("transition-normal")) ||
+    /^\.transition(?:\s|$)/u.test(label)
+  );
+}
+
+function conditionalMotionMapping() {
+  return {
+    classification: "conditional-native",
+    route: routeForClassification("conditional-native"),
+  };
+}
 
 function readJson(path) {
   return JSON.parse(readFileSync(path, "utf8"));
@@ -225,6 +262,8 @@ function routeForClassification(classification) {
       };
     case "semantic-only":
       return { cell: "semantic", rich: "semantic", reason: ROUTE_REASONS[classification] };
+    case "conditional-native":
+      return { cell: "diagnostic", rich: "diagnostic", reason: ROUTE_REASONS[classification] };
     default:
       return {
         cell: "diagnostic",
@@ -258,6 +297,23 @@ export function canonicalEntryProperty(source, property) {
   const label = source?.label;
   const namespace = source?.namespace;
   const sourceLabel = typeof label === "string" ? label : "";
+  if (
+    namespace === "transition" ||
+    (sourceLabel.startsWith(".transition") &&
+      !sourceLabel.includes("transition-discrete") &&
+      !sourceLabel.includes("transition-normal"))
+  ) {
+    return "transition-property";
+  }
+  if (namespace === "duration" || sourceLabel.startsWith(".duration-")) {
+    return "transition-duration";
+  }
+  if (namespace === "delay" || sourceLabel.startsWith(".delay-")) {
+    return "transition-delay";
+  }
+  if (namespace === "ease" || sourceLabel.startsWith(".ease-")) {
+    return "transition-timing-function";
+  }
   if (sourceLabel.startsWith(".justify-items-") || namespace?.startsWith("justify-items-")) {
     return "justify-items";
   }
@@ -383,6 +439,7 @@ function utilityName(source) {
 export function expectedCatalogMapping(entry) {
   if (!entry)
     return { classification: "unsupported", route: routeForClassification("unsupported") };
+  if (isConditionalMotionProperty(entry.name)) return conditionalMotionMapping();
   if (entry.support === "unsupported") {
     return { classification: "unsupported", route: routeForClassification("unsupported") };
   }
@@ -413,6 +470,11 @@ export function expectedEntryMapping(source, property, catalogEntries) {
   const mappedProperty = canonicalEntryProperty(source, property);
   const label = source?.label;
   const utility = utilityName(source);
+  if (isConditionalMotionProperty(mappedProperty)) {
+    return isConditionalMotionSource(source)
+      ? conditionalMotionMapping()
+      : { classification: "unsupported", route: routeForClassification("unsupported") };
+  }
   if (
     utility !== null &&
     (utility.startsWith("items-") || utility.startsWith("justify-")) &&
@@ -868,7 +930,7 @@ export function validateMapping(manifest, inventory, styleCatalog, inventoryDige
   if (!isObject(styleCatalog)) return ["style catalog must be an object"];
   if (manifest.contractId !== "sytui.tailwind-terminal-mapping")
     errors.push("contractId is invalid");
-  if (manifest.revision !== "0.11") errors.push("revision must be 0.11");
+  if (manifest.revision !== "0.12") errors.push("revision must be 0.12");
   if (manifest.hashAlgorithm !== "sha256") errors.push('hashAlgorithm must be exactly "sha256"');
   if (manifest.styleCatalog !== `${styleCatalog.contractId}@${styleCatalog.revision}`)
     errors.push("style catalog revision drifted");

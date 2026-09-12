@@ -14,6 +14,7 @@ export type TailwindCompatibilityClassification =
   | "exact-rich"
   | "approximated-cell-fallback"
   | "semantic-only"
+  | "conditional-native"
   | "unsupported";
 
 export type TailwindCompatibilityRoute =

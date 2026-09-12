@@ -33,7 +33,7 @@ describe("Tailwind compatibility corpus", () => {
     expect(corpus.aliasProbes).toHaveLength(25);
     expect(corpus.propertyMappings).toHaveLength(427);
     expect(corpus.legacyAliases).toHaveLength(25);
-    expect(corpus.mappingRevision).toBe("0.6");
+    expect(corpus.mappingRevision).toBe("0.12");
     expect(corpus.entries.filter((probe) => probe.tokenIndex > 0)).toHaveLength(47);
     expect(corpus.entries.map((probe) => probe.inventoryToken)).toEqual(expectedInventoryTokens());
     expect(

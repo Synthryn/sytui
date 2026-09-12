@@ -1,6 +1,6 @@
 {
   "contractId": "sytui.tailwind-terminal-mapping",
-  "revision": "0.11",
+  "revision": "0.12",
   "hashAlgorithm": "sha256",
   "styleCatalog": "sytui.style-catalog@0.10",
   "inventory": {
@@ -59,6 +59,13 @@
       "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
       "reason": "The namespace has no safe terminal or PaintIR representation.",
       "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
+    },
+    "conditional-native": {
+      "label": "conditional native",
+      "description": "The typed motion artifact requires a native motion authoring adapter.",
+      "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+      "reason": "The typed motion artifact requires a native motion authoring adapter.",
+      "remedy": "Provide a native motion authoring adapter or handle the stable diagnostic explicitly."
     }
   },
   "routes": {
@@ -7968,7 +7975,7 @@
     {
       "property": "transition-delay",
       "family": "tailwind-motion",
-      "classification": "unsupported",
+      "classification": "conditional-native",
       "source": "styleir-layout-catalog@0.4",
       "requiredCapabilities": [
         "none"
@@ -7976,12 +7983,12 @@
       "route": {
         "cell": "diagnostic",
         "rich": "diagnostic",
-        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
+        "reason": "The typed motion artifact is available when a native motion authoring adapter is supplied."
       },
       "diagnostic": {
         "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
-        "reason": "The namespace has no safe terminal or PaintIR representation.",
-        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
+        "reason": "The typed motion artifact requires a native motion authoring adapter.",
+        "remedy": "Provide a native motion authoring adapter or handle the stable diagnostic explicitly."
       },
       "namespace": "transition-delay",
       "catalogFallback": "unsupported"
@@ -7989,7 +7996,7 @@
     {
       "property": "transition-duration",
       "family": "tailwind-motion",
-      "classification": "unsupported",
+      "classification": "conditional-native",
       "source": "styleir-layout-catalog@0.4",
       "requiredCapabilities": [
         "none"
@@ -7997,12 +8004,12 @@
       "route": {
         "cell": "diagnostic",
         "rich": "diagnostic",
-        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
+        "reason": "The typed motion artifact is available when a native motion authoring adapter is supplied."
       },
       "diagnostic": {
         "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
-        "reason": "The namespace has no safe terminal or PaintIR representation.",
-        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
+        "reason": "The typed motion artifact requires a native motion authoring adapter.",
+        "remedy": "Provide a native motion authoring adapter or handle the stable diagnostic explicitly."
       },
       "namespace": "transition-duration",
       "catalogFallback": "unsupported"
@@ -8010,7 +8017,7 @@
     {
       "property": "transition-property",
       "family": "tailwind-motion",
-      "classification": "unsupported",
+      "classification": "conditional-native",
       "source": "styleir-layout-catalog@0.4",
       "requiredCapabilities": [
         "none"
@@ -8018,12 +8025,12 @@
       "route": {
         "cell": "diagnostic",
         "rich": "diagnostic",
-        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
+        "reason": "The typed motion artifact is available when a native motion authoring adapter is supplied."
       },
       "diagnostic": {
         "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
-        "reason": "The namespace has no safe terminal or PaintIR representation.",
-        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
+        "reason": "The typed motion artifact requires a native motion authoring adapter.",
+        "remedy": "Provide a native motion authoring adapter or handle the stable diagnostic explicitly."
       },
       "namespace": "transition-property",
       "catalogFallback": "unsupported"
@@ -8031,7 +8038,7 @@
     {
       "property": "transition-timing-function",
       "family": "tailwind-motion",
-      "classification": "unsupported",
+      "classification": "conditional-native",
       "source": "styleir-layout-catalog@0.4",
       "requiredCapabilities": [
         "none"
@@ -8039,12 +8046,12 @@
       "route": {
         "cell": "diagnostic",
         "rich": "diagnostic",
-        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
+        "reason": "The typed motion artifact is available when a native motion authoring adapter is supplied."
       },
       "diagnostic": {
         "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
-        "reason": "The namespace has no safe terminal or PaintIR representation.",
-        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
+        "reason": "The typed motion artifact requires a native motion authoring adapter.",
+        "remedy": "Provide a native motion authoring adapter or handle the stable diagnostic explicitly."
       },
       "namespace": "transition-timing-function",
       "catalogFallback": "unsupported"
@@ -9644,17 +9651,17 @@
         }
       ],
       "flags": [],
-      "property": "animation-name",
-      "classification": "unsupported",
+      "property": "transition-timing-function",
+      "classification": "conditional-native",
       "route": {
         "cell": "diagnostic",
         "rich": "diagnostic",
-        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
+        "reason": "The typed motion artifact is available when a native motion authoring adapter is supplied."
       },
       "diagnostic": {
         "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
-        "reason": "The namespace has no safe terminal or PaintIR representation.",
-        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
+        "reason": "The typed motion artifact requires a native motion authoring adapter.",
+        "remedy": "Provide a native motion authoring adapter or handle the stable diagnostic explicitly."
       }
     },
     {
@@ -9674,17 +9681,17 @@
         }
       ],
       "flags": [],
-      "property": "animation-name",
-      "classification": "unsupported",
+      "property": "transition-duration",
+      "classification": "conditional-native",
       "route": {
         "cell": "diagnostic",
         "rich": "diagnostic",
-        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
+        "reason": "The typed motion artifact is available when a native motion authoring adapter is supplied."
       },
       "diagnostic": {
         "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
-        "reason": "The namespace has no safe terminal or PaintIR representation.",
-        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
+        "reason": "The typed motion artifact requires a native motion authoring adapter.",
+        "remedy": "Provide a native motion authoring adapter or handle the stable diagnostic explicitly."
       }
     },
     {
@@ -9704,17 +9711,17 @@
         }
       ],
       "flags": [],
-      "property": "animation-name",
-      "classification": "unsupported",
+      "property": "transition-duration",
+      "classification": "conditional-native",
       "route": {
         "cell": "diagnostic",
         "rich": "diagnostic",
-        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
+        "reason": "The typed motion artifact is available when a native motion authoring adapter is supplied."
       },
       "diagnostic": {
         "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
-        "reason": "The namespace has no safe terminal or PaintIR representation.",
-        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
+        "reason": "The typed motion artifact requires a native motion authoring adapter.",
+        "remedy": "Provide a native motion authoring adapter or handle the stable diagnostic explicitly."
       }
     },
     {
@@ -9734,17 +9741,17 @@
         }
       ],
       "flags": [],
-      "property": "animation-name",
-      "classification": "unsupported",
+      "property": "transition-duration",
+      "classification": "conditional-native",
       "route": {
         "cell": "diagnostic",
         "rich": "diagnostic",
-        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
+        "reason": "The typed motion artifact is available when a native motion authoring adapter is supplied."
       },
       "diagnostic": {
         "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
-        "reason": "The namespace has no safe terminal or PaintIR representation.",
-        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
+        "reason": "The typed motion artifact requires a native motion authoring adapter.",
+        "remedy": "Provide a native motion authoring adapter or handle the stable diagnostic explicitly."
       }
     },
     {
@@ -9764,17 +9771,17 @@
         }
       ],
       "flags": [],
-      "property": "animation-name",
-      "classification": "unsupported",
+      "property": "transition-duration",
+      "classification": "conditional-native",
       "route": {
         "cell": "diagnostic",
         "rich": "diagnostic",
-        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
+        "reason": "The typed motion artifact is available when a native motion authoring adapter is supplied."
       },
       "diagnostic": {
         "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
-        "reason": "The namespace has no safe terminal or PaintIR representation.",
-        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
+        "reason": "The typed motion artifact requires a native motion authoring adapter.",
+        "remedy": "Provide a native motion authoring adapter or handle the stable diagnostic explicitly."
       }
     },
     {
@@ -9794,17 +9801,17 @@
         }
       ],
       "flags": [],
-      "property": "animation-name",
-      "classification": "unsupported",
+      "property": "transition-duration",
+      "classification": "conditional-native",
       "route": {
         "cell": "diagnostic",
         "rich": "diagnostic",
-        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
+        "reason": "The typed motion artifact is available when a native motion authoring adapter is supplied."
       },
       "diagnostic": {
         "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
-        "reason": "The namespace has no safe terminal or PaintIR representation.",
-        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
+        "reason": "The typed motion artifact requires a native motion authoring adapter.",
+        "remedy": "Provide a native motion authoring adapter or handle the stable diagnostic explicitly."
       }
     },
     {
@@ -9824,17 +9831,17 @@
         }
       ],
       "flags": [],
-      "property": "animation-name",
-      "classification": "unsupported",
+      "property": "transition-duration",
+      "classification": "conditional-native",
       "route": {
         "cell": "diagnostic",
         "rich": "diagnostic",
-        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
+        "reason": "The typed motion artifact is available when a native motion authoring adapter is supplied."
       },
       "diagnostic": {
         "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
-        "reason": "The namespace has no safe terminal or PaintIR representation.",
-        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
+        "reason": "The typed motion artifact requires a native motion authoring adapter.",
+        "remedy": "Provide a native motion authoring adapter or handle the stable diagnostic explicitly."
       }
     },
     {
@@ -9854,17 +9861,17 @@
         }
       ],
       "flags": [],
-      "property": "animation-name",
-      "classification": "unsupported",
+      "property": "transition-duration",
+      "classification": "conditional-native",
       "route": {
         "cell": "diagnostic",
         "rich": "diagnostic",
-        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
+        "reason": "The typed motion artifact is available when a native motion authoring adapter is supplied."
       },
       "diagnostic": {
         "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
-        "reason": "The namespace has no safe terminal or PaintIR representation.",
-        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
+        "reason": "The typed motion artifact requires a native motion authoring adapter.",
+        "remedy": "Provide a native motion authoring adapter or handle the stable diagnostic explicitly."
       }
     },
     {
@@ -9884,17 +9891,17 @@
         }
       ],
       "flags": [],
-      "property": "animation-name",
-      "classification": "unsupported",
+      "property": "transition-duration",
+      "classification": "conditional-native",
       "route": {
         "cell": "diagnostic",
         "rich": "diagnostic",
-        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
+        "reason": "The typed motion artifact is available when a native motion authoring adapter is supplied."
       },
       "diagnostic": {
         "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
-        "reason": "The namespace has no safe terminal or PaintIR representation.",
-        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
+        "reason": "The typed motion artifact requires a native motion authoring adapter.",
+        "remedy": "Provide a native motion authoring adapter or handle the stable diagnostic explicitly."
       }
     },
     {
@@ -9914,17 +9921,17 @@
         }
       ],
       "flags": [],
-      "property": "animation-name",
-      "classification": "unsupported",
+      "property": "transition-delay",
+      "classification": "conditional-native",
       "route": {
         "cell": "diagnostic",
         "rich": "diagnostic",
-        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
+        "reason": "The typed motion artifact is available when a native motion authoring adapter is supplied."
       },
       "diagnostic": {
         "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
-        "reason": "The namespace has no safe terminal or PaintIR representation.",
-        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
+        "reason": "The typed motion artifact requires a native motion authoring adapter.",
+        "remedy": "Provide a native motion authoring adapter or handle the stable diagnostic explicitly."
       }
     },
     {
@@ -9944,17 +9951,17 @@
         }
       ],
       "flags": [],
-      "property": "animation-name",
-      "classification": "unsupported",
+      "property": "transition-delay",
+      "classification": "conditional-native",
       "route": {
         "cell": "diagnostic",
         "rich": "diagnostic",
-        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
+        "reason": "The typed motion artifact is available when a native motion authoring adapter is supplied."
       },
       "diagnostic": {
         "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
-        "reason": "The namespace has no safe terminal or PaintIR representation.",
-        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
+        "reason": "The typed motion artifact requires a native motion authoring adapter.",
+        "remedy": "Provide a native motion authoring adapter or handle the stable diagnostic explicitly."
       }
     },
     {
@@ -9974,17 +9981,17 @@
         }
       ],
       "flags": [],
-      "property": "animation-name",
-      "classification": "unsupported",
+      "property": "transition-delay",
+      "classification": "conditional-native",
       "route": {
         "cell": "diagnostic",
         "rich": "diagnostic",
-        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
+        "reason": "The typed motion artifact is available when a native motion authoring adapter is supplied."
       },
       "diagnostic": {
         "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
-        "reason": "The namespace has no safe terminal or PaintIR representation.",
-        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
+        "reason": "The typed motion artifact requires a native motion authoring adapter.",
+        "remedy": "Provide a native motion authoring adapter or handle the stable diagnostic explicitly."
       }
     },
     {
@@ -10004,17 +10011,17 @@
         }
       ],
       "flags": [],
-      "property": "animation-name",
-      "classification": "unsupported",
+      "property": "transition-delay",
+      "classification": "conditional-native",
       "route": {
         "cell": "diagnostic",
         "rich": "diagnostic",
-        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
+        "reason": "The typed motion artifact is available when a native motion authoring adapter is supplied."
       },
       "diagnostic": {
         "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
-        "reason": "The namespace has no safe terminal or PaintIR representation.",
-        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
+        "reason": "The typed motion artifact requires a native motion authoring adapter.",
+        "remedy": "Provide a native motion authoring adapter or handle the stable diagnostic explicitly."
       }
     },
     {
@@ -10034,17 +10041,17 @@
         }
       ],
       "flags": [],
-      "property": "animation-name",
-      "classification": "unsupported",
+      "property": "transition-delay",
+      "classification": "conditional-native",
       "route": {
         "cell": "diagnostic",
         "rich": "diagnostic",
-        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
+        "reason": "The typed motion artifact is available when a native motion authoring adapter is supplied."
       },
       "diagnostic": {
         "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
-        "reason": "The namespace has no safe terminal or PaintIR representation.",
-        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
+        "reason": "The typed motion artifact requires a native motion authoring adapter.",
+        "remedy": "Provide a native motion authoring adapter or handle the stable diagnostic explicitly."
       }
     },
     {
@@ -10064,17 +10071,17 @@
         }
       ],
       "flags": [],
-      "property": "animation-name",
-      "classification": "unsupported",
+      "property": "transition-delay",
+      "classification": "conditional-native",
       "route": {
         "cell": "diagnostic",
         "rich": "diagnostic",
-        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
+        "reason": "The typed motion artifact is available when a native motion authoring adapter is supplied."
       },
       "diagnostic": {
         "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
-        "reason": "The namespace has no safe terminal or PaintIR representation.",
-        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
+        "reason": "The typed motion artifact requires a native motion authoring adapter.",
+        "remedy": "Provide a native motion authoring adapter or handle the stable diagnostic explicitly."
       }
     },
     {
@@ -10094,17 +10101,17 @@
         }
       ],
       "flags": [],
-      "property": "animation-name",
-      "classification": "unsupported",
+      "property": "transition-delay",
+      "classification": "conditional-native",
       "route": {
         "cell": "diagnostic",
         "rich": "diagnostic",
-        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
+        "reason": "The typed motion artifact is available when a native motion authoring adapter is supplied."
       },
       "diagnostic": {
         "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
-        "reason": "The namespace has no safe terminal or PaintIR representation.",
-        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
+        "reason": "The typed motion artifact requires a native motion authoring adapter.",
+        "remedy": "Provide a native motion authoring adapter or handle the stable diagnostic explicitly."
       }
     },
     {
@@ -10124,17 +10131,17 @@
         }
       ],
       "flags": [],
-      "property": "animation-name",
-      "classification": "unsupported",
+      "property": "transition-delay",
+      "classification": "conditional-native",
       "route": {
         "cell": "diagnostic",
         "rich": "diagnostic",
-        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
+        "reason": "The typed motion artifact is available when a native motion authoring adapter is supplied."
       },
       "diagnostic": {
         "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
-        "reason": "The namespace has no safe terminal or PaintIR representation.",
-        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
+        "reason": "The typed motion artifact requires a native motion authoring adapter.",
+        "remedy": "Provide a native motion authoring adapter or handle the stable diagnostic explicitly."
       }
     },
     {
@@ -10155,17 +10162,17 @@
         }
       ],
       "flags": [],
-      "property": "animation-name",
-      "classification": "unsupported",
+      "property": "transition-property",
+      "classification": "conditional-native",
       "route": {
         "cell": "diagnostic",
         "rich": "diagnostic",
-        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
+        "reason": "The typed motion artifact is available when a native motion authoring adapter is supplied."
       },
       "diagnostic": {
         "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
-        "reason": "The namespace has no safe terminal or PaintIR representation.",
-        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
+        "reason": "The typed motion artifact requires a native motion authoring adapter.",
+        "remedy": "Provide a native motion authoring adapter or handle the stable diagnostic explicitly."
       }
     },
     {
@@ -59279,16 +59286,16 @@
       "kind": "functional",
       "source": "tailwindcss.utilities",
       "property": "transition-delay",
-      "classification": "unsupported",
+      "classification": "conditional-native",
       "route": {
         "cell": "diagnostic",
         "rich": "diagnostic",
-        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
+        "reason": "The typed motion artifact is available when a native motion authoring adapter is supplied."
       },
       "diagnostic": {
         "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
-        "reason": "The namespace has no safe terminal or PaintIR representation.",
-        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
+        "reason": "The typed motion artifact requires a native motion authoring adapter.",
+        "remedy": "Provide a native motion authoring adapter or handle the stable diagnostic explicitly."
       }
     },
     {
@@ -59414,17 +59421,17 @@
       "namespace": "duration",
       "kind": "functional",
       "source": "tailwindcss.utilities",
-      "property": null,
-      "classification": "unsupported",
+      "property": "transition-duration",
+      "classification": "conditional-native",
       "route": {
         "cell": "diagnostic",
         "rich": "diagnostic",
-        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
+        "reason": "The typed motion artifact is available when a native motion authoring adapter is supplied."
       },
       "diagnostic": {
         "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
-        "reason": "The namespace has no safe terminal or PaintIR representation.",
-        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
+        "reason": "The typed motion artifact requires a native motion authoring adapter.",
+        "remedy": "Provide a native motion authoring adapter or handle the stable diagnostic explicitly."
       }
     },
     {
@@ -59449,16 +59456,16 @@
       "kind": "functional",
       "source": "tailwindcss.utilities",
       "property": "transition-timing-function",
-      "classification": "unsupported",
+      "classification": "conditional-native",
       "route": {
         "cell": "diagnostic",
         "rich": "diagnostic",
-        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
+        "reason": "The typed motion artifact is available when a native motion authoring adapter is supplied."
       },
       "diagnostic": {
         "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
-        "reason": "The namespace has no safe terminal or PaintIR representation.",
-        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
+        "reason": "The typed motion artifact requires a native motion authoring adapter.",
+        "remedy": "Provide a native motion authoring adapter or handle the stable diagnostic explicitly."
       }
     },
     {
@@ -66453,16 +66460,16 @@
       "kind": "functional",
       "source": "tailwindcss.utilities",
       "property": "transition-property",
-      "classification": "unsupported",
+      "classification": "conditional-native",
       "route": {
         "cell": "diagnostic",
         "rich": "diagnostic",
-        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
+        "reason": "The typed motion artifact is available when a native motion authoring adapter is supplied."
       },
       "diagnostic": {
         "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
-        "reason": "The namespace has no safe terminal or PaintIR representation.",
-        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
+        "reason": "The typed motion artifact requires a native motion authoring adapter.",
+        "remedy": "Provide a native motion authoring adapter or handle the stable diagnostic explicitly."
       }
     },
     {
@@ -71390,5 +71397,5 @@
       }
     }
   ],
-  "mappingDigest": "215ba81f5e9cae6cfa52c16e368dbcaafe34665ed0f3864bdef0e399a7b6986f"
+  "mappingDigest": "72240d6db582e7f456a12b4e1fd594fdb94ad2b5c180e6d4fdaf93630f9a0ac2"
 }

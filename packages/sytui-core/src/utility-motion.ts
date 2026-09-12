@@ -114,6 +114,11 @@ type ParsedMotionUtility =
       readonly property: "animation";
       readonly utility: string;
       readonly name: string;
+    }>
+  | Readonly<{
+      readonly kind: "unsupported";
+      readonly property: "transition-behavior";
+      readonly utility: string;
     }>;
 
 /** Build the Rust-owned declaration record for active motion utility tokens. */
@@ -133,6 +138,9 @@ export function motionAuthoringInput(
   for (const utility of utilities) {
     const parsed = parseMotionUtility(utility);
     if (parsed === null) continue;
+    if (parsed.kind === "unsupported") {
+      throw unsupportedMotionUtility(parsed.utility, "SYTUI_STYLE_UNSUPPORTED_PROPERTY");
+    }
     switch (parsed.kind) {
       case "transition":
         properties = parsed.properties;
@@ -206,13 +214,11 @@ export function validateMotionUtility(
   validateUtilityToken(utility);
   const parsed = parseMotionUtility(utility, theme);
   if (parsed === null) return false;
+  if (parsed.kind === "unsupported") {
+    throw unsupportedMotionUtility(parsed.utility, "SYTUI_STYLE_UNSUPPORTED_PROPERTY");
+  }
   if (!authoring) {
-    throw new StyleInputError(
-      "SYTUI_REQUIRED_FEATURE_UNAVAILABLE",
-      "the explicit native motion authoring handoff",
-      utility,
-      MOTION_UNSUPPORTED_REMEDY,
-    );
+    throw unsupportedMotionUtility(utility);
   }
   return true;
 }
@@ -250,11 +256,9 @@ function parseMotionUtility(utility: string, _theme?: ResolvedTheme): ParsedMoti
   }
   if (utility === "transition-discrete" || utility === "transition-normal") {
     return {
-      kind: "transition",
-      property: "transition-property",
+      kind: "unsupported",
+      property: "transition-behavior",
       utility,
-      properties: [],
-      disabled: false,
     };
   }
   if (utility.startsWith("transition-")) {
@@ -421,4 +425,18 @@ function decodeArbitrary(value: string, utility: string): string {
 
 function utf8Bytes(value: string): number {
   return new TextEncoder().encode(value).byteLength;
+}
+
+function unsupportedMotionUtility(
+  utility: string,
+  code:
+    | "SYTUI_REQUIRED_FEATURE_UNAVAILABLE"
+    | "SYTUI_STYLE_UNSUPPORTED_PROPERTY" = "SYTUI_REQUIRED_FEATURE_UNAVAILABLE",
+): StyleInputError {
+  return new StyleInputError(
+    code,
+    "the explicit native motion authoring handoff",
+    utility,
+    MOTION_UNSUPPORTED_REMEDY,
+  );
 }

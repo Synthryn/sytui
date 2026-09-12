@@ -175,6 +175,22 @@ void test("classifies variants from bounded StyleIR contracts", () => {
   );
 });
 
+void test("classifies adapter-backed timing utilities without admitting discrete behavior", () => {
+  for (const namespace of ["transition", "duration", "delay", "ease"]) {
+    const mapping = manifest.utilityNamespaces.find((entry) => entry.namespace === namespace);
+    assert.ok(mapping, namespace);
+    assert.equal(mapping.classification, "conditional-native", namespace);
+    assert.equal(mapping.route.cell, "diagnostic", namespace);
+    assert.equal(mapping.route.rich, "diagnostic", namespace);
+  }
+  for (const namespace of ["transition-discrete", "transition-normal"]) {
+    const mapping = manifest.utilityNamespaces.find((entry) => entry.namespace === namespace);
+    assert.ok(mapping, namespace);
+    assert.equal(mapping.classification, "unsupported", namespace);
+    assert.equal(mapping.diagnostic.code, "SYTUI_STYLE_UNSUPPORTED_PROPERTY", namespace);
+  }
+});
+
 void test("keeps every canonical unsupported variant on the stable property diagnostic", () => {
   const unsupported = manifest.variants.filter((entry) => entry.supported === false);
   assert.ok(unsupported.length > 0);

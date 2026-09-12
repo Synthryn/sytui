@@ -22,6 +22,7 @@ void test("renders the compatibility page from the current contract and mapping"
     "exact-rich",
     "approximated-cell-fallback",
     "semantic-only",
+    "conditional-native",
     "unsupported",
   ]) {
     assert.ok(document.includes(`\`${classification}\``));

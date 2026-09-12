@@ -21,6 +21,14 @@ function diagnostic(classifications, classification) {
   return { code: descriptor.code, reason: descriptor.reason, remedy: descriptor.remedy };
 }
 
+const CONDITIONAL_NATIVE_CLASSIFICATION = Object.freeze({
+  label: "conditional native",
+  description: "The typed motion artifact requires a native motion authoring adapter.",
+  code: "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+  reason: "The typed motion artifact requires a native motion authoring adapter.",
+  remedy: "Provide a native motion authoring adapter or handle the stable diagnostic explicitly.",
+});
+
 /** Utilities discarded by the retained finalizer must stay explicit diagnostics. */
 export function isDiscardedBorderGeometryEntry(entry) {
   const category = entry?.category;
@@ -54,10 +62,15 @@ export function reconcileMapping(template, inventory, styleCatalog, inventoryDig
   const namespaces = new Map(
     (template.utilityNamespaces ?? []).map((entry) => [entry.namespace, entry]),
   );
-  const classifications = template.classifications;
+  const classifications = {
+    ...template.classifications,
+    "conditional-native": CONDITIONAL_NATIVE_CLASSIFICATION,
+  };
 
   const manifest = {
     ...template,
+    classifications,
+    revision: "0.12",
     styleCatalog: `${styleCatalog.contractId}@${styleCatalog.revision}`,
     inventory: {
       path: "spec/tailwind-compat.json",

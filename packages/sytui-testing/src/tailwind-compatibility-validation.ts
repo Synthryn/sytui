@@ -109,6 +109,7 @@ function isClassification(value: unknown): value is TailwindCompatibilityClassif
     value === "exact-rich" ||
     value === "approximated-cell-fallback" ||
     value === "semantic-only" ||
+    value === "conditional-native" ||
     value === "unsupported"
   );
 }
