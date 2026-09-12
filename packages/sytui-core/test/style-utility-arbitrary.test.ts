@@ -18,6 +18,8 @@ describe("arbitrary utility adapter", () => {
       "border-radius",
       "color",
       "direction",
+      "justify-content",
+      "align-items",
       "gap",
       "height",
       "min-height",
