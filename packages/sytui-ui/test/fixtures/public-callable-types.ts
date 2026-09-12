@@ -3,6 +3,8 @@ import {
   Chart,
   CommandPalette,
   DataGrid,
+  Grid,
+  GridItem,
   Editor,
   Panel,
   ProcessView,
@@ -45,6 +47,13 @@ DataGrid({
   columns: gridColumns,
   rows: [{ id: "build", cells: ["build", "ready"] }],
   columnState: gridState,
+});
+Grid({
+  label: "dashboard",
+  columns: [{ kind: "fraction", weight: 1 }],
+  rows: [1],
+  viewportColumns: 20,
+  items: [GridItem({ row: 1, column: 1, children: Text({ text: "ready" }) })],
 });
 dataGridColumnIdForAction(
   {
