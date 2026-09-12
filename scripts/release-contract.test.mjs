@@ -323,7 +323,17 @@ void test("rejects no-op and partial critical release scripts", () => {
   try {
     withRustExecution(fixture, (execution) => {
       const rootManifest = JSON.parse(readFileSync(rootManifestPath, "utf8"));
-      for (const name of ["build", "test", "lint", "pack", "check:rust", "check:removal"]) {
+      for (const name of [
+        "build",
+        "test",
+        "lint",
+        "pack",
+        "check:rust",
+        "check:removal",
+        "catalogue:check",
+        "python:style-schema:check",
+        "check",
+      ]) {
         const original = rootManifest.scripts[name];
         rootManifest.scripts[name] = "true";
         writeFileSync(rootManifestPath, `${JSON.stringify(rootManifest)}\n`);
@@ -334,6 +344,26 @@ void test("rejects no-op and partial critical release scripts", () => {
         );
         rootManifest.scripts[name] = original;
       }
+
+      const canonicalCheck = rootManifest.scripts.check;
+      const reorderedCheck = canonicalCheck.replace(
+        "npm run catalogue:check && npm run protocol:check --workspace=@sytui/spec",
+        "npm run protocol:check --workspace=@sytui/spec && npm run catalogue:check",
+      );
+      const missingCheck = canonicalCheck.replace("npm run catalogue:check && ", "");
+      const alteredCheck = canonicalCheck.replace(
+        "npm run python:style-schema:check",
+        "npm run python:style-schema:check --write",
+      );
+      for (const check of [reorderedCheck, missingCheck, alteredCheck]) {
+        rootManifest.scripts.check = check;
+        writeFileSync(rootManifestPath, `${JSON.stringify(rootManifest)}\n`);
+        assert.throws(
+          () => assertReleaseContract(fixture, { rustExecution: execution }),
+          /canonical validator/u,
+        );
+      }
+      rootManifest.scripts.check = canonicalCheck;
       writeFileSync(rootManifestPath, `${JSON.stringify(rootManifest)}\n`);
 
       const packageManifest = JSON.parse(readFileSync(packageManifestPath, "utf8"));
