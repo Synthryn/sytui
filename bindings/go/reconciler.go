@@ -228,17 +228,145 @@ type Component struct {
 // MutationKind identifies one coarse mutation operation in the native wire.
 type MutationKind uint8
 
-// Mutation is the subset of the native mutation contract needed by this proof.
-// Typed properties and style values remain outside Go's scope; style-class
-// sources are passed through to Rust unchanged.
+const (
+	maxStyleParameterSlots      = 64
+	maxStyleParameterValueBytes = 4_096
+	maxStyleParameterDimension  = 32_768
+	maxStyleParameterPercent    = 100_000
+	maxStyleParameterFlexWeight = 1_000_000
+)
+
+// PropertyValueKind identifies the wire representation of a host property or
+// style value.
+type PropertyValueKind uint8
+
+const (
+	PropertyValueBool PropertyValueKind = iota
+	PropertyValueInteger
+	PropertyValueText
+	PropertyValueBytes
+)
+
+// PropertyValue is the bounded typed value carried by property and style
+// mutations. Only the field selected by Kind is encoded.
+type PropertyValue struct {
+	Kind    PropertyValueKind
+	Bool    bool
+	Integer int64
+	Text    string
+	Bytes   []byte
+}
+
+// MutationValue is one of the protocol-native values accepted by Mutation.
+// PropertyValue is used by property/style operations and StyleParameterValue
+// is used by set-style-parameter.
+type MutationValue interface{ mutationValue() }
+
+func (PropertyValue) mutationValue()       {}
+func (StyleParameterValue) mutationValue() {}
+
+// StyleParameterID identifies a program-owned style parameter slot.
+type StyleParameterID struct {
+	Program        uint64
+	SlotOwner      uint64
+	SlotGeneration uint32
+	SlotIndex      uint32
+}
+
+// StyleParameterId is kept as a spelling alias for callers that do not use Go
+// initialism conventions.
+type StyleParameterId = StyleParameterID
+
+// StyleParameterValueKind identifies the wire representation of a style
+// parameter value.
+type StyleParameterValueKind uint8
+
+const (
+	StyleParameterValueBool StyleParameterValueKind = iota
+	StyleParameterValueInteger
+	StyleParameterValueFixedPoint
+	StyleParameterValueFraction
+	StyleParameterValueLength
+	StyleParameterValueColor
+	StyleParameterValueSemanticColor
+	StyleParameterValueText
+	StyleParameterValueBytes
+	StyleParameterValueEnum
+)
+
+// StyleParameterLengthKind identifies one canonical layout length form.
+type StyleParameterLengthKind uint8
+
+const (
+	StyleParameterLengthAuto StyleParameterLengthKind = iota
+	StyleParameterLengthFixed
+	StyleParameterLengthPercent
+	StyleParameterLengthFlex
+)
+
+// StyleParameterLength is the length payload of a style parameter value.
+type StyleParameterLength struct {
+	Kind   StyleParameterLengthKind
+	Value  uint32
+	Grow   uint32
+	Shrink uint32
+}
+
+// StyleParameterSemanticColorKind identifies a terminal default or theme
+// token semantic color.
+type StyleParameterSemanticColorKind uint8
+
+const (
+	StyleParameterSemanticColorDefault StyleParameterSemanticColorKind = iota
+	StyleParameterSemanticColorToken
+)
+
+// StyleParameterSemanticColor is the semantic-color payload of a style
+// parameter value.
+type StyleParameterSemanticColor struct {
+	Kind  StyleParameterSemanticColorKind
+	Token string
+}
+
+// StyleParameterValue is the complete typed value accepted by tag 17. Only
+// the fields selected by Kind are encoded.
+type StyleParameterValue struct {
+	Kind StyleParameterValueKind
+
+	Bool        bool
+	Integer     int64
+	Raw         int64
+	Scale       uint8
+	Numerator   int64
+	Denominator uint64
+
+	Length StyleParameterLength
+
+	Red, Green, Blue, Alpha uint8
+
+	SemanticColor StyleParameterSemanticColor
+	Text          string
+	Bytes         []byte
+	Enum          string
+}
+
+// Mutation is the bounded public mutation contract. Property and style
+// operations use Name and a PropertyValue in Value; text edits use Offset,
+// Length, and Text; style-parameter updates use Parameter and a
+// StyleParameterValue in Value.
 type Mutation struct {
 	Kind         MutationKind
 	Handle       Handle
 	Parent       Handle
 	Child        Handle
 	Before       Handle
+	Name         string
+	Value        MutationValue
 	Text         string
+	Offset       uint32
+	Length       uint32
 	StyleClasses string
+	Parameter    StyleParameterID
 	Token        uint64
 	Transaction  uint64
 	CustomPaint  *CustomPaintNode
@@ -272,6 +400,20 @@ func EncodeMutationBatch(batch MutationBatch) ([]byte, error) {
 			return nil, err
 		}
 		textBytes += len(operation.Text)
+		switch operation.Kind {
+		case MutationTagSetProperty, MutationTagSetStyle:
+			value, ok := operation.Value.(PropertyValue)
+			if ok {
+				textBytes += len(operation.Name) + propertyValueTextBytes(value)
+			}
+		case MutationTagRemoveProperty, MutationTagRemoveStyle:
+			textBytes += len(operation.Name)
+		case MutationTagSetStyleParameter:
+			value, ok := operation.Value.(StyleParameterValue)
+			if ok {
+				textBytes += styleParameterValueTextBytes(value)
+			}
+		}
 		if operation.Kind == MutationTagSetStyleClasses {
 			textBytes += len(operation.StyleClasses)
 		}
@@ -357,6 +499,51 @@ func validateMutation(revision Version, operation Mutation) error {
 			return err
 		}
 		return validateHandle(operation.Before)
+	case MutationTagSetProperty, MutationTagSetStyle:
+		if err := validateHandle(operation.Handle); err != nil {
+			return err
+		}
+		if err := validateMutationName(operation.Name); err != nil {
+			return err
+		}
+		value, ok := operation.Value.(PropertyValue)
+		if !ok {
+			return fmt.Errorf("%w: property and style values must use PropertyValue", ErrInvalidNode)
+		}
+		return validatePropertyValue(value)
+	case MutationTagRemoveProperty, MutationTagRemoveStyle:
+		if err := validateHandle(operation.Handle); err != nil {
+			return err
+		}
+		return validateMutationName(operation.Name)
+	case MutationTagInsertText:
+		if err := validateHandle(operation.Handle); err != nil {
+			return err
+		}
+		if operation.Text == "" {
+			return fmt.Errorf("%w: inserted text must not be empty", ErrInvalidNode)
+		}
+		return validateText(operation.Text)
+	case MutationTagDeleteText:
+		if err := validateHandle(operation.Handle); err != nil {
+			return err
+		}
+		if operation.Length == 0 {
+			return fmt.Errorf("%w: deleted text length must be non-zero", ErrInvalidNode)
+		}
+		return nil
+	case MutationTagSetStyleParameter:
+		if revision.Minor < 2 {
+			return fmt.Errorf("%w: set-style-parameter requires mutation protocol revision 0.2 or newer", ErrInvalidNode)
+		}
+		if err := validateStyleParameterID(operation.Parameter); err != nil {
+			return err
+		}
+		value, ok := operation.Value.(StyleParameterValue)
+		if !ok {
+			return fmt.Errorf("%w: style parameter values must use StyleParameterValue", ErrInvalidNode)
+		}
+		return validateStyleParameterValue(value)
 	case MutationTagSetCustomPaint:
 		if err := validateHandle(operation.Handle); err != nil {
 			return err
@@ -368,6 +555,138 @@ func validateMutation(revision Version, operation Mutation) error {
 	default:
 		return fmt.Errorf("%w: unknown mutation tag %d", ErrInvalidNode, operation.Kind)
 	}
+}
+
+func validateMutationName(value string) error {
+	if value == "" {
+		return fmt.Errorf("%w: mutation name must not be empty", ErrInvalidNode)
+	}
+	return validateText(value)
+}
+
+func validatePropertyValue(value PropertyValue) error {
+	switch value.Kind {
+	case PropertyValueBool, PropertyValueInteger:
+		return nil
+	case PropertyValueText:
+		return validateText(value.Text)
+	case PropertyValueBytes:
+		if len(value.Bytes) > NativeWireMaxTextBytes {
+			return fmt.Errorf("%w: property bytes exceed %d bytes", ErrInvalidNode, NativeWireMaxTextBytes)
+		}
+		return nil
+	default:
+		return fmt.Errorf("%w: property value kind %d is invalid", ErrInvalidNode, value.Kind)
+	}
+}
+
+func propertyValueTextBytes(value PropertyValue) int {
+	switch value.Kind {
+	case PropertyValueText:
+		return len(value.Text)
+	case PropertyValueBytes:
+		return len(value.Bytes)
+	default:
+		return 0
+	}
+}
+
+func validateStyleParameterID(parameter StyleParameterID) error {
+	if parameter.Program == 0 || parameter.SlotOwner == 0 {
+		return fmt.Errorf("%w: style parameter program and slot owner must be non-zero", ErrInvalidNode)
+	}
+	if parameter.SlotIndex >= maxStyleParameterSlots {
+		return fmt.Errorf("%w: style parameter slot index must be less than %d", ErrInvalidNode, maxStyleParameterSlots)
+	}
+	return nil
+}
+
+func validateStyleParameterValue(value StyleParameterValue) error {
+	switch value.Kind {
+	case StyleParameterValueBool, StyleParameterValueInteger:
+		return nil
+	case StyleParameterValueFixedPoint:
+		return nil
+	case StyleParameterValueFraction:
+		if value.Denominator == 0 {
+			return fmt.Errorf("%w: style parameter fraction denominator must be non-zero", ErrInvalidNode)
+		}
+		return nil
+	case StyleParameterValueLength:
+		switch value.Length.Kind {
+		case StyleParameterLengthAuto:
+			return nil
+		case StyleParameterLengthFixed:
+			if value.Length.Value > maxStyleParameterDimension {
+				return fmt.Errorf("%w: style parameter fixed length exceeds %d", ErrInvalidNode, maxStyleParameterDimension)
+			}
+		case StyleParameterLengthPercent:
+			if value.Length.Value > maxStyleParameterPercent {
+				return fmt.Errorf("%w: style parameter percentage exceeds %d", ErrInvalidNode, maxStyleParameterPercent)
+			}
+		case StyleParameterLengthFlex:
+			if value.Length.Grow > maxStyleParameterFlexWeight || value.Length.Shrink > maxStyleParameterFlexWeight {
+				return fmt.Errorf("%w: style parameter flex weight exceeds %d", ErrInvalidNode, maxStyleParameterFlexWeight)
+			}
+		default:
+			return fmt.Errorf("%w: style parameter length kind %d is invalid", ErrInvalidNode, value.Length.Kind)
+		}
+		return nil
+	case StyleParameterValueColor:
+		return nil
+	case StyleParameterValueSemanticColor:
+		switch value.SemanticColor.Kind {
+		case StyleParameterSemanticColorDefault:
+			return nil
+		case StyleParameterSemanticColorToken:
+			if value.SemanticColor.Token == "" {
+				return fmt.Errorf("%w: style parameter semantic-color token must not be empty", ErrInvalidNode)
+			}
+			return validateStyleParameterText(value.SemanticColor.Token)
+		default:
+			return fmt.Errorf("%w: style parameter semantic-color kind %d is invalid", ErrInvalidNode, value.SemanticColor.Kind)
+		}
+	case StyleParameterValueText:
+		return validateStyleParameterText(value.Text)
+	case StyleParameterValueBytes:
+		if len(value.Bytes) > maxStyleParameterValueBytes {
+			return fmt.Errorf("%w: style parameter bytes exceed %d bytes", ErrInvalidNode, maxStyleParameterValueBytes)
+		}
+		return nil
+	case StyleParameterValueEnum:
+		if value.Enum == "" {
+			return fmt.Errorf("%w: style parameter enum must not be empty", ErrInvalidNode)
+		}
+		return validateStyleParameterText(value.Enum)
+	default:
+		return fmt.Errorf("%w: style parameter value kind %d is invalid", ErrInvalidNode, value.Kind)
+	}
+}
+
+func validateStyleParameterText(value string) error {
+	if len(value) > maxStyleParameterValueBytes {
+		return fmt.Errorf("%w: style parameter text exceeds %d bytes", ErrInvalidNode, maxStyleParameterValueBytes)
+	}
+	if !utf8.ValidString(value) {
+		return fmt.Errorf("%w: style parameter text must be valid UTF-8", ErrInvalidNode)
+	}
+	return nil
+}
+
+func styleParameterValueTextBytes(value StyleParameterValue) int {
+	switch value.Kind {
+	case StyleParameterValueSemanticColor:
+		if value.SemanticColor.Kind == StyleParameterSemanticColorToken {
+			return len(value.SemanticColor.Token)
+		}
+	case StyleParameterValueText:
+		return len(value.Text)
+	case StyleParameterValueBytes:
+		return len(value.Bytes)
+	case StyleParameterValueEnum:
+		return len(value.Enum)
+	}
+	return 0
 }
 
 func validateHandle(handle Handle) error {
@@ -802,6 +1121,24 @@ func encodeMutation(buffer *bytes.Buffer, operation Mutation) {
 		putHandle(buffer, operation.Parent)
 		putHandle(buffer, operation.Child)
 		putHandle(buffer, operation.Before)
+	case MutationTagSetProperty, MutationTagSetStyle:
+		putHandle(buffer, operation.Handle)
+		putText(buffer, operation.Name)
+		putPropertyValue(buffer, operation.Value.(PropertyValue))
+	case MutationTagRemoveProperty, MutationTagRemoveStyle:
+		putHandle(buffer, operation.Handle)
+		putText(buffer, operation.Name)
+	case MutationTagInsertText:
+		putHandle(buffer, operation.Handle)
+		putU32(buffer, operation.Offset)
+		putText(buffer, operation.Text)
+	case MutationTagDeleteText:
+		putHandle(buffer, operation.Handle)
+		putU32(buffer, operation.Offset)
+		putU32(buffer, operation.Length)
+	case MutationTagSetStyleParameter:
+		putStyleParameterID(buffer, operation.Parameter)
+		putStyleParameterValue(buffer, operation.Value.(StyleParameterValue))
 	case MutationTagSetStyleClasses:
 		putHandle(buffer, operation.Handle)
 		putText(buffer, operation.StyleClasses)
@@ -815,6 +1152,78 @@ func encodeMutation(buffer *bytes.Buffer, operation Mutation) {
 		encodeCustomPaint(buffer, *operation.CustomPaint)
 	case MutationTagCommit:
 		putU64(buffer, operation.Transaction)
+	}
+}
+
+func putPropertyValue(buffer *bytes.Buffer, value PropertyValue) {
+	_ = buffer.WriteByte(byte(value.Kind))
+	switch value.Kind {
+	case PropertyValueBool:
+		if value.Bool {
+			_ = buffer.WriteByte(1)
+		} else {
+			_ = buffer.WriteByte(0)
+		}
+	case PropertyValueInteger:
+		putU64(buffer, uint64(value.Integer))
+	case PropertyValueText:
+		putText(buffer, value.Text)
+	case PropertyValueBytes:
+		putU32(buffer, uint32(len(value.Bytes)))
+		_, _ = buffer.Write(value.Bytes)
+	}
+}
+
+func putStyleParameterID(buffer *bytes.Buffer, parameter StyleParameterID) {
+	putU64(buffer, parameter.Program)
+	putU64(buffer, parameter.SlotOwner)
+	putU32(buffer, parameter.SlotGeneration)
+	putU32(buffer, parameter.SlotIndex)
+}
+
+func putStyleParameterValue(buffer *bytes.Buffer, value StyleParameterValue) {
+	_ = buffer.WriteByte(byte(value.Kind))
+	switch value.Kind {
+	case StyleParameterValueBool:
+		if value.Bool {
+			_ = buffer.WriteByte(1)
+		} else {
+			_ = buffer.WriteByte(0)
+		}
+	case StyleParameterValueInteger:
+		putU64(buffer, uint64(value.Integer))
+	case StyleParameterValueFixedPoint:
+		putU64(buffer, uint64(value.Raw))
+		_ = buffer.WriteByte(value.Scale)
+	case StyleParameterValueFraction:
+		putU64(buffer, uint64(value.Numerator))
+		putU64(buffer, value.Denominator)
+	case StyleParameterValueLength:
+		_ = buffer.WriteByte(byte(value.Length.Kind))
+		switch value.Length.Kind {
+		case StyleParameterLengthFixed, StyleParameterLengthPercent:
+			putU32(buffer, value.Length.Value)
+		case StyleParameterLengthFlex:
+			putU32(buffer, value.Length.Grow)
+			putU32(buffer, value.Length.Shrink)
+		}
+	case StyleParameterValueColor:
+		_ = buffer.WriteByte(value.Red)
+		_ = buffer.WriteByte(value.Green)
+		_ = buffer.WriteByte(value.Blue)
+		_ = buffer.WriteByte(value.Alpha)
+	case StyleParameterValueSemanticColor:
+		_ = buffer.WriteByte(byte(value.SemanticColor.Kind))
+		if value.SemanticColor.Kind == StyleParameterSemanticColorToken {
+			putText(buffer, value.SemanticColor.Token)
+		}
+	case StyleParameterValueText:
+		putText(buffer, value.Text)
+	case StyleParameterValueBytes:
+		putU32(buffer, uint32(len(value.Bytes)))
+		_, _ = buffer.Write(value.Bytes)
+	case StyleParameterValueEnum:
+		putText(buffer, value.Enum)
 	}
 }
 

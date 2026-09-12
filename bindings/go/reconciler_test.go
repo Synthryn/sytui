@@ -22,6 +22,7 @@ func TestReconcilerMatchesSharedMutationFixture(t *testing.T) {
 	foundMutation := false
 	foundEvent := false
 	foundCustomPaint := false
+	foundStyleParameter := false
 	foundStyleClasses := false
 	for _, vector := range fixture.Compatibility.Vectors {
 		if vector.ID == "mutation-commit" {
@@ -62,6 +63,20 @@ func TestReconcilerMatchesSharedMutationFixture(t *testing.T) {
 			}
 			foundStyleClasses = true
 		}
+		if vector.ID == "mutation-style-parameter" {
+			want, err := hex.DecodeString(vector.Hex)
+			if err != nil {
+				t.Fatalf("decode style-parameter fixture: %v", err)
+			}
+			got, err := EncodeMutations([]Mutation{
+				{Kind: MutationTagSetStyleParameter, Parameter: StyleParameterID{Program: 1, SlotOwner: 2}, Value: StyleParameterValue{Kind: StyleParameterValueColor, Red: 1, Green: 2, Blue: 3, Alpha: 255}},
+				{Kind: MutationTagCommit, Transaction: 1},
+			})
+			if err != nil || string(got) != string(want) {
+				t.Fatalf("style-parameter fixture mismatch: got %x err=%v want %x", got, err, want)
+			}
+			foundStyleParameter = true
+		}
 		if vector.ID == "event-resize" {
 			encodedEvent, err := hex.DecodeString(vector.Hex)
 			if err != nil {
@@ -74,8 +89,8 @@ func TestReconcilerMatchesSharedMutationFixture(t *testing.T) {
 			foundEvent = true
 		}
 	}
-	if !foundMutation || !foundEvent || !foundCustomPaint || !foundStyleClasses {
-		t.Fatalf("shared native wire fixture missing vectors: mutation=%t event=%t custom-paint=%t style-classes=%t", foundMutation, foundEvent, foundCustomPaint, foundStyleClasses)
+	if !foundMutation || !foundEvent || !foundCustomPaint || !foundStyleClasses || !foundStyleParameter {
+		t.Fatalf("shared native wire fixture missing vectors: mutation=%t event=%t custom-paint=%t style-classes=%t style-parameter=%t", foundMutation, foundEvent, foundCustomPaint, foundStyleClasses, foundStyleParameter)
 	}
 }
 
@@ -125,6 +140,73 @@ func TestEncodeMutationBatchGatesStyleClassesByProtocolRevision(t *testing.T) {
 	})
 	if !errors.Is(err, ErrInvalidNode) {
 		t.Fatalf("oversized style classes error = %v", err)
+	}
+}
+
+func TestEncodeMutationOperationsElevenThroughSeventeen(t *testing.T) {
+	got, err := EncodeMutationBatch(MutationBatch{
+		Revision: Version{Major: ProtocolMajor, Minor: ProtocolMinor},
+		Operations: []Mutation{
+			{Kind: MutationTagSetProperty, Handle: Handle{Session: 1, Node: 2, Generation: 3}, Name: "enabled", Value: PropertyValue{Kind: PropertyValueBool, Bool: true}},
+			{Kind: MutationTagRemoveProperty, Handle: Handle{Session: 1, Node: 2, Generation: 3}, Name: "hidden"},
+			{Kind: MutationTagSetStyle, Handle: Handle{Session: 1, Node: 2, Generation: 3}, Name: "width", Value: PropertyValue{Kind: PropertyValueInteger, Integer: -4}},
+			{Kind: MutationTagRemoveStyle, Handle: Handle{Session: 1, Node: 2, Generation: 3}, Name: "color"},
+			{Kind: MutationTagInsertText, Handle: Handle{Session: 1, Node: 2, Generation: 3}, Offset: 2, Text: "é"},
+			{Kind: MutationTagDeleteText, Handle: Handle{Session: 1, Node: 2, Generation: 3}, Offset: 3, Length: 2},
+			{Kind: MutationTagSetStyleParameter, Parameter: StyleParameterID{Program: 1, SlotOwner: 2, SlotGeneration: 3, SlotIndex: 4}, Value: StyleParameterValue{Kind: StyleParameterValueColor, Red: 1, Green: 2, Blue: 3, Alpha: 255}},
+			{Kind: MutationTagCommit, Transaction: 1},
+		},
+	})
+	if err != nil {
+		t.Fatalf("encode operations 11-17: %v", err)
+	}
+	want := "5359544d0000040008000b01000000000000000200000000000000030000000000000007000000656e61626c656400010c0100000000000000020000000000000003000000000000000600000068696464656e0d01000000000000000200000000000000030000000000000005000000776964746801fcffffffffffffff0e01000000000000000200000000000000030000000000000005000000636f6c6f720f0100000000000000020000000000000003000000000000000200000002000000c3a91001000000000000000200000000000000030000000000000003000000020000001101000000000000000200000000000000030000000400000005010203ff070100000000000000"
+	if encoded := hex.EncodeToString(got); encoded != want {
+		t.Fatalf("operations 11-17 bytes = %s, want %s", encoded, want)
+	}
+}
+
+func TestMutationOperationsRejectInvalidValuesAndLimits(t *testing.T) {
+	handle := Handle{Session: 1, Node: 2, Generation: 3}
+	tests := []struct {
+		name string
+		op   Mutation
+		rev  uint16
+	}{
+		{name: "empty property name", op: Mutation{Kind: MutationTagSetProperty, Handle: handle, Value: PropertyValue{Kind: PropertyValueBool}}},
+		{name: "unknown property value", op: Mutation{Kind: MutationTagSetStyle, Handle: handle, Name: "width", Value: PropertyValue{Kind: 99}}},
+		{name: "empty insert", op: Mutation{Kind: MutationTagInsertText, Handle: handle}},
+		{name: "zero delete length", op: Mutation{Kind: MutationTagDeleteText, Handle: handle, Offset: 1}},
+		{name: "zero style parameter", op: Mutation{Kind: MutationTagSetStyleParameter, Value: StyleParameterValue{Kind: StyleParameterValueBool}}},
+		{name: "slot out of range", op: Mutation{Kind: MutationTagSetStyleParameter, Parameter: StyleParameterID{Program: 1, SlotOwner: 2, SlotIndex: maxStyleParameterSlots}, Value: StyleParameterValue{Kind: StyleParameterValueBool}}},
+		{name: "zero fraction denominator", op: Mutation{Kind: MutationTagSetStyleParameter, Parameter: StyleParameterID{Program: 1, SlotOwner: 2}, Value: StyleParameterValue{Kind: StyleParameterValueFraction}}},
+		{name: "empty enum", op: Mutation{Kind: MutationTagSetStyleParameter, Parameter: StyleParameterID{Program: 1, SlotOwner: 2}, Value: StyleParameterValue{Kind: StyleParameterValueEnum}}},
+		{name: "style parameter before revision", rev: 1, op: Mutation{Kind: MutationTagSetStyleParameter, Parameter: StyleParameterID{Program: 1, SlotOwner: 2}, Value: StyleParameterValue{Kind: StyleParameterValueBool}}},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			revision := uint16(ProtocolMinor)
+			if test.rev != 0 {
+				revision = test.rev
+			}
+			_, err := EncodeMutationBatch(MutationBatch{
+				Revision:   Version{Major: ProtocolMajor, Minor: revision},
+				Operations: []Mutation{test.op, {Kind: MutationTagCommit, Transaction: 1}},
+			})
+			if !errors.Is(err, ErrInvalidNode) {
+				t.Fatalf("error = %v", err)
+			}
+		})
+	}
+}
+
+func TestMutationTextBudgetIncludesTypedValues(t *testing.T) {
+	_, err := EncodeMutations([]Mutation{
+		{Kind: MutationTagSetProperty, Handle: Handle{Session: 1, Node: 2, Generation: 3}, Name: "x", Value: PropertyValue{Kind: PropertyValueBytes, Bytes: make([]byte, MaxMutationText)}},
+		{Kind: MutationTagCommit, Transaction: 1},
+	})
+	if !errors.Is(err, ErrInvalidNode) {
+		t.Fatalf("typed value text budget error = %v", err)
 	}
 }
 
