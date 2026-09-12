@@ -8,10 +8,28 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
+import { validateRevisionUpdate } from "./component-catalogue-revision.mjs";
+
 const repositoryRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const outputPath = resolve(repositoryRoot, "spec/sytui/component-catalogue.json");
 const mode = process.argv[2] ?? "--write";
 const requestedRevision = process.argv[3];
+const COMPONENT_KEYS = [
+  "aliases",
+  "dataAttributes",
+  "description",
+  "events",
+  "examples",
+  "group",
+  "name",
+  "parts",
+  "props",
+  "recipes",
+  "semantics",
+  "states",
+];
+const EXAMPLE_KEYS = ["id", "props", "source", "title"];
+const RECIPE_KEYS = ["default", "precedence"];
 
 if (mode !== "--write" && mode !== "--check") {
   throw new Error("use --write or --check");
@@ -34,14 +52,10 @@ if (mode === "--check") {
     );
   }
 } else {
-  if (
-    existing !== undefined &&
-    existing.hash !== manifest.hash &&
-    requestedRevision === undefined
-  ) {
-    throw new Error(
-      `component catalogue metadata changed from revision ${existing.revision}; pass --write ${nextRevision(existing.revision)}`,
-    );
+  if (existing !== undefined) {
+    const contentChanged =
+      JSON.stringify(existing.components) !== JSON.stringify(manifest.components);
+    validateRevisionUpdate(existing.revision, requestedRevision, contentChanged);
   }
   writeFileSync(outputPath, renderManifest(manifest), "utf8");
 }
@@ -54,10 +68,11 @@ function exportDefinitions() {
   ).href;
   const source = `
     import { DEFINITIONS } from ${JSON.stringify(modulePath)};
-    const value = DEFINITIONS.map(({ name, aliases, group, props, states, contract }) => ({
+    const value = DEFINITIONS.map(({ name, aliases, description, examples, group, props, states, contract }) => ({
       name,
       aliases: [...(aliases ?? [])],
       group,
+      description,
       props: [...props],
       states: [...states],
       parts: [...contract.parts],
@@ -68,6 +83,7 @@ function exportDefinitions() {
         default: contract.defaultRecipe,
         precedence: [...contract.recipePrecedence],
       },
+      examples: examples.map(({ id, props, source, title }) => ({ id, props, source, title })),
     }));
     process.stdout.write(JSON.stringify(value));
   `;
@@ -87,14 +103,21 @@ function buildManifest(components, manifestRevision) {
   const canonicalComponents = [...components].toSorted((left, right) =>
     compare(left.name, right.name),
   );
-  const canonical = JSON.stringify({ components: canonicalComponents, revision: manifestRevision });
-  return {
+  const artifact = {
     contractId: "sytui.component-catalogue",
     revision: manifestRevision,
     hashAlgorithm: "sha256",
     digestScope: "canonical-json-with-hash-omitted",
-    hash: sha256(canonical),
     components: canonicalComponents,
+  };
+  const hash = sha256(JSON.stringify(artifact));
+  return {
+    contractId: artifact.contractId,
+    revision: artifact.revision,
+    hashAlgorithm: artifact.hashAlgorithm,
+    digestScope: artifact.digestScope,
+    hash,
+    components: artifact.components,
   };
 }
 
@@ -126,6 +149,7 @@ function validateComponents(components) {
   const names = new Set();
   const aliases = new Set();
   for (const component of components) {
+    assertExactKeys(component, COMPONENT_KEYS, "component");
     if (
       !isRecord(component) ||
       typeof component.name !== "string" ||
@@ -138,7 +162,17 @@ function validateComponents(components) {
       !Array.isArray(component.dataAttributes) ||
       !Array.isArray(component.events) ||
       !Array.isArray(component.semantics) ||
-      !isRecord(component.recipes)
+      !isRecord(component.recipes) ||
+      typeof component.description !== "string" ||
+      !Array.isArray(component.examples) ||
+      !isStringArray(component.props) ||
+      !isStringArray(component.states) ||
+      !isStringArray(component.parts) ||
+      !isStringArray(component.dataAttributes) ||
+      !isStringArray(component.events) ||
+      !isStringArray(component.semantics) ||
+      !isRecipe(component.recipes) ||
+      !component.examples.every(isExample)
     ) {
       throw new Error("component catalogue metadata is malformed or duplicated");
     }
@@ -159,6 +193,26 @@ function validateComponents(components) {
   }
 }
 
+function isExample(value) {
+  return (
+    isRecord(value) &&
+    hasExactKeys(value, EXAMPLE_KEYS) &&
+    typeof value.id === "string" &&
+    typeof value.title === "string" &&
+    typeof value.source === "string" &&
+    isJsonRecord(value.props)
+  );
+}
+
+function isRecipe(value) {
+  return (
+    isRecord(value) &&
+    hasExactKeys(value, RECIPE_KEYS) &&
+    (value.default === null || typeof value.default === "string") &&
+    isStringArray(value.precedence)
+  );
+}
+
 function readJson(path) {
   try {
     return JSON.parse(readFileSync(path, "utf8"));
@@ -171,15 +225,45 @@ function sha256(value) {
   return createHash("sha256").update(value).digest("hex");
 }
 
-function nextRevision(currentRevision) {
-  const [, minor] = currentRevision.match(/^(\d+)\.(\d+)$/u) ?? [];
-  return `${currentRevision.split(".")[0]}.${Number(minor) + 1}`;
-}
-
 function compare(left, right) {
   return left < right ? -1 : left > right ? 1 : 0;
 }
 
 function isRecord(value) {
   return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function isStringArray(value) {
+  return (
+    Array.isArray(value) && value.every((entry) => typeof entry === "string" && entry.length > 0)
+  );
+}
+
+function isJsonRecord(value) {
+  return isRecord(value) && isJsonValue(value, 0, { count: 0 });
+}
+
+function isJsonValue(value, depth, budget) {
+  if (depth > 8 || budget.count++ > 4096) return false;
+  if (value === null || typeof value === "string" || typeof value === "boolean") return true;
+  if (typeof value === "number") return Number.isFinite(value);
+  if (Array.isArray(value)) {
+    return value.length <= 256 && value.every((entry) => isJsonValue(entry, depth + 1, budget));
+  }
+  if (!isRecord(value)) return false;
+  const keys = Object.keys(value);
+  return keys.length <= 256 && keys.every((key) => isJsonValue(value[key], depth + 1, budget));
+}
+
+function assertExactKeys(value, expected, label) {
+  if (!hasExactKeys(value, expected)) throw new Error(`${label} contains unknown fields`);
+}
+
+function hasExactKeys(value, expected) {
+  if (!isRecord(value)) return false;
+  const actual = Object.keys(value).toSorted(compare);
+  return (
+    actual.length === expected.length &&
+    actual.every((key, index) => key === [...expected].toSorted(compare)[index])
+  );
 }

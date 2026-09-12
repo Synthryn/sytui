@@ -1,5 +1,8 @@
 import { DEFINITIONS } from "./definitions.ts";
 import {
+  COMPONENT_CATALOGUE_METADATA_CONTRACT_ID,
+  COMPONENT_CATALOGUE_METADATA_DIGEST_SCOPE,
+  COMPONENT_CATALOGUE_METADATA_HASH_ALGORITHM,
   COMPONENT_CATALOGUE_METADATA,
   COMPONENT_CATALOGUE_METADATA_HASH,
   COMPONENT_CATALOGUE_METADATA_REVISION,
@@ -12,6 +15,112 @@ import type {
   CatalogueDefinition,
   CatalogueManifest,
 } from "./registry-types.ts";
+
+const RUNTIME_MANIFEST_KEYS = ["components", "hash", "revision"] as const;
+const RUNTIME_COMPONENT_KEYS = [
+  "aliases",
+  "component",
+  "contract",
+  "description",
+  "examples",
+  "group",
+  "name",
+  "props",
+  "states",
+] as const;
+const RUNTIME_CONTRACT_KEYS = [
+  "dataAttributes",
+  "defaultRecipe",
+  "events",
+  "parts",
+  "recipePrecedence",
+  "semantics",
+  "states",
+] as const;
+const RUNTIME_EXAMPLE_KEYS = ["id", "props", "render", "source", "title"] as const;
+const SPEC_MANIFEST_KEYS = [
+  "components",
+  "contractId",
+  "digestScope",
+  "hash",
+  "hashAlgorithm",
+  "revision",
+] as const;
+const SPEC_COMPONENT_KEYS = [
+  "aliases",
+  "dataAttributes",
+  "description",
+  "events",
+  "examples",
+  "group",
+  "name",
+  "parts",
+  "props",
+  "recipes",
+  "semantics",
+  "states",
+] as const;
+const SPEC_EXAMPLE_KEYS = ["id", "props", "source", "title"] as const;
+const SPEC_RECIPE_KEYS = ["default", "precedence"] as const;
+const CATALOGUE_GROUPS = new Set([
+  "layout",
+  "content",
+  "forms",
+  "navigation",
+  "overlays",
+  "feedback",
+  "data",
+  "agent",
+]);
+const CATALOGUE_EVENTS = new Set([
+  "activate",
+  "blur",
+  "change",
+  "close",
+  "focus",
+  "input",
+  "open",
+  "scroll",
+  "select",
+  "submit",
+  "update",
+]);
+
+interface SpecManifestValue {
+  readonly contractId: string;
+  readonly revision: string;
+  readonly hashAlgorithm: string;
+  readonly digestScope: string;
+  readonly hash: string;
+  readonly components: readonly SpecComponentValue[];
+}
+
+interface SpecComponentValue {
+  readonly name: string;
+  readonly aliases: readonly string[];
+  readonly group: string;
+  readonly description: string;
+  readonly props: readonly string[];
+  readonly states: readonly string[];
+  readonly parts: readonly string[];
+  readonly dataAttributes: readonly string[];
+  readonly events: readonly string[];
+  readonly semantics: readonly string[];
+  readonly recipes: SpecRecipeValue;
+  readonly examples: readonly SpecExampleValue[];
+}
+
+interface SpecRecipeValue {
+  readonly default: string | null;
+  readonly precedence: readonly string[];
+}
+
+interface SpecExampleValue {
+  readonly id: string;
+  readonly title: string;
+  readonly source: string;
+  readonly props: Readonly<Record<string, unknown>>;
+}
 
 /** The immutable revision of the public SyTUI component catalogue. */
 export const CATALOGUE_REVISION = COMPONENT_CATALOGUE_METADATA_REVISION;
@@ -43,6 +152,7 @@ function canonicalDefinition(definition: CatalogueDefinition): Readonly<Record<s
     name: definition.name,
     aliases: [...(definition.aliases ?? [])],
     group: definition.group,
+    description: definition.description,
     props: [...definition.props],
     states: [...definition.states],
     parts: [...contract.parts],
@@ -53,6 +163,12 @@ function canonicalDefinition(definition: CatalogueDefinition): Readonly<Record<s
       default: contract.defaultRecipe,
       precedence: [...contract.recipePrecedence],
     },
+    examples: definition.examples.map(({ id, props, source, title }) => ({
+      id,
+      props,
+      source,
+      title,
+    })),
   };
 }
 
@@ -63,8 +179,11 @@ export function catalogueCanonicalJson(
 ): string {
   const sorted = [...definitions].toSorted(compareDefinitions);
   return JSON.stringify({
-    components: sorted.map(canonicalDefinition),
+    contractId: COMPONENT_CATALOGUE_METADATA_CONTRACT_ID,
     revision,
+    hashAlgorithm: COMPONENT_CATALOGUE_METADATA_HASH_ALGORITHM,
+    digestScope: COMPONENT_CATALOGUE_METADATA_DIGEST_SCOPE,
+    components: sorted.map(canonicalDefinition),
   });
 }
 
@@ -114,7 +233,7 @@ export function buildCatalogue(
       contract: freezeContract(contract),
       examples: Object.freeze(
         entry.examples.map((example) =>
-          Object.freeze({ ...example, props: Object.freeze({ ...example.props }) }),
+          deepFreeze({ ...example, props: deepFreeze({ ...example.props }) }),
         ),
       ),
       props: Object.freeze([...entry.props]),
@@ -136,6 +255,7 @@ function validateGeneratedMetadata(
   if (metadata === undefined) return;
   if (
     metadata.group !== definition.group ||
+    metadata.description !== definition.description ||
     !sameStrings(metadata.aliases, definition.aliases ?? []) ||
     !sameStrings(metadata.props, definition.props) ||
     !sameStrings(metadata.states, definition.states) ||
@@ -144,7 +264,8 @@ function validateGeneratedMetadata(
     !sameStrings(metadata.events, contract.events) ||
     !sameStrings(metadata.semantics, contract.semantics) ||
     metadata.recipes.default !== contract.defaultRecipe ||
-    !sameStrings(metadata.recipes.precedence, contract.recipePrecedence)
+    !sameStrings(metadata.recipes.precedence, contract.recipePrecedence) ||
+    !sameExamples(metadata.examples, definition.examples)
   ) {
     throw new Error(`catalogue metadata is stale for ${definition.name}`);
   }
@@ -152,6 +273,35 @@ function validateGeneratedMetadata(
 
 function sameStrings(left: readonly string[], right: readonly string[]): boolean {
   return left.length === right.length && left.every((value, index) => value === right[index]);
+}
+
+function sameExamples(
+  left: readonly {
+    id: string;
+    title: string;
+    source: string;
+    props: Readonly<Record<string, unknown>>;
+  }[],
+  right: readonly {
+    id: string;
+    title: string;
+    source: string;
+    props: Readonly<Record<string, unknown>>;
+  }[],
+): boolean {
+  return (
+    left.length === right.length &&
+    left.every((example, index) => {
+      const candidate = right[index];
+      return (
+        candidate !== undefined &&
+        example.id === candidate.id &&
+        example.title === candidate.title &&
+        example.source === candidate.source &&
+        JSON.stringify(example.props) === JSON.stringify(candidate.props)
+      );
+    })
+  );
 }
 
 function validateContract(name: string, contract: CatalogueContract): void {
@@ -201,6 +351,12 @@ function freezeContract(contract: CatalogueContract): CatalogueContract {
     semantics: Object.freeze([...contract.semantics]),
     states: Object.freeze([...contract.states]),
   });
+}
+
+function deepFreeze<T>(value: T): T {
+  if (!isRecord(value) || Object.isFrozen(value)) return value;
+  for (const nested of Object.values(value)) deepFreeze(nested);
+  return Object.freeze(value);
 }
 
 function compareDefinitions(left: CatalogueDefinition, right: CatalogueDefinition): number {
@@ -291,12 +447,231 @@ export function getCatalogueContract(name: string): CatalogueContract | undefine
   return getCatalogueComponent(name)?.contract;
 }
 
-/** Verify that a manifest still agrees with its canonical component data. */
-export function verifyCatalogueHash(manifest: CatalogueManifest = CATALOGUE_MANIFEST): boolean {
-  const trustedHash = CATALOGUE_TRUSTED_HASHES[manifest.revision];
+/** Verify a runtime or persisted catalogue manifest without trusting unknown input. */
+export function verifyCatalogueHash(value: unknown = CATALOGUE_MANIFEST): boolean {
+  try {
+    if (isSpecManifest(value)) {
+      const trustedHash = CATALOGUE_TRUSTED_HASHES[value.revision];
+      return (
+        trustedHash !== undefined &&
+        value.hash === trustedHash &&
+        value.hash === sha256Hex(canonicalSpecJson(value))
+      );
+    }
+    if (!isRuntimeManifest(value)) return false;
+    const trustedHash = CATALOGUE_TRUSTED_HASHES[value.revision];
+    return (
+      trustedHash !== undefined &&
+      value.hash === trustedHash &&
+      value.hash === catalogueHash(value.components, value.revision)
+    );
+  } catch {
+    return false;
+  }
+}
+
+function canonicalSpecJson(value: SpecManifestValue): string {
+  return JSON.stringify({
+    contractId: value.contractId,
+    revision: value.revision,
+    hashAlgorithm: value.hashAlgorithm,
+    digestScope: value.digestScope,
+    components: value.components,
+  });
+}
+
+function isRuntimeManifest(value: unknown): value is CatalogueManifest {
+  if (!isRecord(value) || !hasExactKeys(value, RUNTIME_MANIFEST_KEYS)) return false;
+  if (!isRevision(value.revision) || !isHash(value.hash) || !isUnknownArray(value.components)) {
+    return false;
+  }
+  if (value.components.length === 0 || value.components.length > 256) return false;
+  const names = new Set<string>();
+  const aliases = new Set<string>();
+  const components: CatalogueComponentEntry[] = [];
+  for (const component of value.components) {
+    if (!isRuntimeComponent(component)) return false;
+    if (names.has(component.name)) return false;
+    names.add(component.name);
+    components.push(component);
+  }
+  for (const component of components) {
+    for (const alias of component.aliases) {
+      if (names.has(alias) || aliases.has(alias)) return false;
+      aliases.add(alias);
+    }
+  }
+  return true;
+}
+
+function isRuntimeComponent(value: unknown): value is CatalogueComponentEntry {
+  if (!isRecord(value) || !hasExactKeys(value, RUNTIME_COMPONENT_KEYS)) return false;
   return (
-    trustedHash !== undefined &&
-    manifest.hash === trustedHash &&
-    manifest.hash === catalogueHash(manifest.components, manifest.revision)
+    typeof value.name === "string" &&
+    value.name.length > 0 &&
+    isStringArray(value.aliases, true) &&
+    typeof value.component === "function" &&
+    typeof value.description === "string" &&
+    isStringArray(value.props, false) &&
+    isStringArray(value.states, false) &&
+    Array.isArray(value.examples) &&
+    value.examples.length > 0 &&
+    value.examples.length <= 256 &&
+    value.examples.every(isRuntimeExample) &&
+    isRuntimeContract(value.contract)
   );
+}
+
+function isRuntimeContract(value: unknown): value is CatalogueContract {
+  if (!isRecord(value) || !hasExactKeys(value, RUNTIME_CONTRACT_KEYS)) return false;
+  return (
+    isStringArray(value.parts, false) &&
+    isStringArray(value.states, false) &&
+    isStringArray(value.dataAttributes, false) &&
+    isStringArray(value.events, true) &&
+    isStringArray(value.semantics, false) &&
+    (value.defaultRecipe === null || typeof value.defaultRecipe === "string") &&
+    isStringArray(value.recipePrecedence, false) &&
+    sameStrings(value.recipePrecedence, CATALOGUE_RECIPE_PRECEDENCE)
+  );
+}
+
+function isRuntimeExample(value: unknown): boolean {
+  if (!isRecord(value) || !hasExactKeys(value, RUNTIME_EXAMPLE_KEYS)) return false;
+  return (
+    typeof value.id === "string" &&
+    typeof value.title === "string" &&
+    typeof value.source === "string" &&
+    typeof value.render === "function" &&
+    isJsonRecord(value.props)
+  );
+}
+
+function isSpecManifest(value: unknown): value is SpecManifestValue {
+  if (!isRecord(value) || !hasExactKeys(value, SPEC_MANIFEST_KEYS)) return false;
+  if (
+    value.contractId !== COMPONENT_CATALOGUE_METADATA_CONTRACT_ID ||
+    value.hashAlgorithm !== COMPONENT_CATALOGUE_METADATA_HASH_ALGORITHM ||
+    value.digestScope !== COMPONENT_CATALOGUE_METADATA_DIGEST_SCOPE ||
+    !isRevision(value.revision) ||
+    !isHash(value.hash) ||
+    !isUnknownArray(value.components) ||
+    value.components.length === 0 ||
+    value.components.length > 256
+  ) {
+    return false;
+  }
+  const names = new Set<string>();
+  const aliases = new Set<string>();
+  const components: SpecComponentValue[] = [];
+  for (const component of value.components) {
+    if (!isSpecComponent(component)) return false;
+    if (names.has(component.name)) return false;
+    names.add(component.name);
+    components.push(component);
+  }
+  for (const component of components) {
+    for (const alias of component.aliases) {
+      if (names.has(alias) || aliases.has(alias)) return false;
+      aliases.add(alias);
+    }
+  }
+  return true;
+}
+
+function isSpecComponent(value: unknown): value is SpecComponentValue {
+  if (!isRecord(value) || !hasExactKeys(value, SPEC_COMPONENT_KEYS)) return false;
+  return (
+    typeof value.name === "string" &&
+    value.name.length > 0 &&
+    isStringArray(value.aliases, true) &&
+    typeof value.group === "string" &&
+    CATALOGUE_GROUPS.has(value.group) &&
+    typeof value.description === "string" &&
+    isStringArray(value.props, false) &&
+    isStringArray(value.states, false) &&
+    isStringArray(value.parts, false) &&
+    isStringArray(value.dataAttributes, false) &&
+    isStringArray(value.events, true) &&
+    value.events.every((event) => CATALOGUE_EVENTS.has(event)) &&
+    isStringArray(value.semantics, false) &&
+    isSpecRecipe(value.recipes) &&
+    Array.isArray(value.examples) &&
+    value.examples.length > 0 &&
+    value.examples.length <= 256 &&
+    value.examples.every(isSpecExample)
+  );
+}
+
+function isSpecRecipe(value: unknown): value is SpecRecipeValue {
+  if (!isRecord(value) || !hasExactKeys(value, SPEC_RECIPE_KEYS)) return false;
+  return (
+    (value.default === null || typeof value.default === "string") &&
+    isStringArray(value.precedence, false) &&
+    sameStrings(value.precedence, CATALOGUE_RECIPE_PRECEDENCE)
+  );
+}
+
+function isSpecExample(value: unknown): value is SpecExampleValue {
+  if (!isRecord(value) || !hasExactKeys(value, SPEC_EXAMPLE_KEYS)) return false;
+  return (
+    typeof value.id === "string" &&
+    typeof value.title === "string" &&
+    typeof value.source === "string" &&
+    isJsonRecord(value.props)
+  );
+}
+
+function isStringArray(value: unknown, allowEmpty: boolean): value is readonly string[] {
+  return (
+    Array.isArray(value) &&
+    (allowEmpty || value.length > 0) &&
+    value.length <= 256 &&
+    value.every((entry) => typeof entry === "string" && entry.length > 0)
+  );
+}
+
+function isRevision(value: unknown): value is string {
+  return typeof value === "string" && /^\d+\.\d+$/u.test(value);
+}
+
+function isHash(value: unknown): value is string {
+  return typeof value === "string" && /^[0-9a-f]{64}$/u.test(value);
+}
+
+function isJsonRecord(value: unknown): value is Readonly<Record<string, unknown>> {
+  return isRecord(value) && isJsonValue(value, 0, { count: 0 });
+}
+
+function isUnknownArray(value: unknown): value is readonly unknown[] {
+  return Array.isArray(value);
+}
+
+function isJsonValue(value: unknown, depth: number, budget: { count: number }): boolean {
+  if (depth > 8 || budget.count++ > 4096) return false;
+  if (value === null || typeof value === "string" || typeof value === "boolean") return true;
+  if (typeof value === "number") return Number.isFinite(value);
+  if (Array.isArray(value)) {
+    return value.length <= 256 && value.every((entry) => isJsonValue(entry, depth + 1, budget));
+  }
+  if (!isRecord(value)) return false;
+  const keys = Object.keys(value);
+  return keys.length <= 256 && keys.every((key) => isJsonValue(value[key], depth + 1, budget));
+}
+
+function hasExactKeys(
+  value: Readonly<Record<string, unknown>>,
+  expected: readonly string[],
+): boolean {
+  const actual = Object.keys(value).toSorted(compareDefinitionsByName);
+  const allowed = [...expected].toSorted(compareDefinitionsByName);
+  return actual.length === allowed.length && actual.every((key, index) => key === allowed[index]);
+}
+
+function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function compareDefinitionsByName(left: string, right: string): number {
+  return left < right ? -1 : left > right ? 1 : 0;
 }

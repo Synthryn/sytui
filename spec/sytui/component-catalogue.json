@@ -1,14 +1,15 @@
 {
   "contractId": "sytui.component-catalogue",
-  "revision": "0.24",
+  "revision": "0.25",
   "hashAlgorithm": "sha256",
   "digestScope": "canonical-json-with-hash-omitted",
-  "hash": "42a403018395f1296af2de5ca9524ae05f75b5052f6a79c4c4b96af24197629c",
+  "hash": "9d586f4e2ff79c9bdc71d9da70d9d3650c5fd2f62c1f14169bc394db0558409e",
   "components": [
     {
       "name": "Accordion",
       "aliases": [],
       "group": "feedback",
+      "description": "Accordion component.",
       "props": ["items", "expandedIds"],
       "states": ["default", "selected", "empty"],
       "parts": ["root", "item"],
@@ -18,12 +19,21 @@
       "recipes": {
         "default": null,
         "precedence": ["defaultRecipe", "className", "style", "partStyles"]
-      }
+      },
+      "examples": [
+        {
+          "id": "default",
+          "props": {},
+          "source": "<Accordion />",
+          "title": "Accordion"
+        }
+      ]
     },
     {
       "name": "AgentStream",
       "aliases": [],
       "group": "agent",
+      "description": "AgentStream component.",
       "props": ["entries", "status", "followTail"],
       "states": ["default", "loading", "failure"],
       "parts": ["root", "item"],
@@ -33,12 +43,21 @@
       "recipes": {
         "default": null,
         "precedence": ["defaultRecipe", "className", "style", "partStyles"]
-      }
+      },
+      "examples": [
+        {
+          "id": "default",
+          "props": {},
+          "source": "<AgentStream />",
+          "title": "AgentStream"
+        }
+      ]
     },
     {
       "name": "Alert",
       "aliases": [],
       "group": "feedback",
+      "description": "Alert component.",
       "props": ["message", "tone", "label"],
       "states": ["default", "loading", "failure"],
       "parts": ["root"],
@@ -48,12 +67,21 @@
       "recipes": {
         "default": null,
         "precedence": ["defaultRecipe", "className", "style", "partStyles"]
-      }
+      },
+      "examples": [
+        {
+          "id": "default",
+          "props": {},
+          "source": "<Alert />",
+          "title": "Alert"
+        }
+      ]
     },
     {
       "name": "AppShell",
       "aliases": [],
       "group": "layout",
+      "description": "AppShell component.",
       "props": ["columns", "rows", "navbar", "sidebar", "children"],
       "states": ["default", "focused", "narrow"],
       "parts": ["root", "content", "item"],
@@ -63,12 +91,21 @@
       "recipes": {
         "default": null,
         "precedence": ["defaultRecipe", "className", "style", "partStyles"]
-      }
+      },
+      "examples": [
+        {
+          "id": "default",
+          "props": {},
+          "source": "<AppShell />",
+          "title": "AppShell"
+        }
+      ]
     },
     {
       "name": "ApprovalQueue",
       "aliases": [],
       "group": "agent",
+      "description": "ApprovalQueue component.",
       "props": ["requests", "maxVisible", "emptyLabel"],
       "states": ["default", "loading", "failure"],
       "parts": ["root"],
@@ -78,12 +115,21 @@
       "recipes": {
         "default": null,
         "precedence": ["defaultRecipe", "className", "style", "partStyles"]
-      }
+      },
+      "examples": [
+        {
+          "id": "default",
+          "props": {},
+          "source": "<ApprovalQueue />",
+          "title": "ApprovalQueue"
+        }
+      ]
     },
     {
       "name": "Avatar",
       "aliases": [],
       "group": "content",
+      "description": "Avatar component.",
       "props": [
         "source",
         "alt",
@@ -110,12 +156,21 @@
       "recipes": {
         "default": null,
         "precedence": ["defaultRecipe", "className", "style", "partStyles"]
-      }
+      },
+      "examples": [
+        {
+          "id": "default",
+          "props": {},
+          "source": "<Avatar />",
+          "title": "Avatar"
+        }
+      ]
     },
     {
       "name": "Badge",
       "aliases": [],
       "group": "feedback",
+      "description": "Badge component.",
       "props": [
         "children",
         "label",
@@ -138,12 +193,21 @@
       "recipes": {
         "default": null,
         "precedence": ["defaultRecipe", "className", "style", "partStyles"]
-      }
+      },
+      "examples": [
+        {
+          "id": "default",
+          "props": {},
+          "source": "<Badge />",
+          "title": "Badge"
+        }
+      ]
     },
     {
       "name": "Box",
       "aliases": [],
       "group": "layout",
+      "description": "Box component.",
       "props": ["children", "label", "partStyles"],
       "states": ["default", "focused", "narrow"],
       "parts": ["root", "content"],
@@ -153,12 +217,21 @@
       "recipes": {
         "default": null,
         "precedence": ["defaultRecipe", "className", "style", "partStyles"]
-      }
+      },
+      "examples": [
+        {
+          "id": "default",
+          "props": {},
+          "source": "<Box />",
+          "title": "Box"
+        }
+      ]
     },
     {
       "name": "Button",
       "aliases": [],
       "group": "forms",
+      "description": "Button component.",
       "props": ["children", "label", "disabled", "partStyles"],
       "states": ["default", "focused", "disabled"],
       "parts": ["root", "content"],
@@ -168,12 +241,21 @@
       "recipes": {
         "default": "ui-button",
         "precedence": ["defaultRecipe", "className", "style", "partStyles"]
-      }
+      },
+      "examples": [
+        {
+          "id": "default",
+          "props": {},
+          "source": "<Button />",
+          "title": "Button"
+        }
+      ]
     },
     {
       "name": "Chart",
       "aliases": [],
       "group": "content",
+      "description": "Chart component.",
       "props": [
         "points",
         "series",
@@ -226,12 +308,21 @@
       "recipes": {
         "default": null,
         "precedence": ["defaultRecipe", "className", "style", "partStyles"]
-      }
+      },
+      "examples": [
+        {
+          "id": "default",
+          "props": {},
+          "source": "<Chart />",
+          "title": "Chart"
+        }
+      ]
     },
     {
       "name": "Checkbox",
       "aliases": [],
       "group": "forms",
+      "description": "Checkbox component.",
       "props": [
         "label",
         "checked",
@@ -254,12 +345,21 @@
       "recipes": {
         "default": "ui-checkbox",
         "precedence": ["defaultRecipe", "className", "style", "partStyles"]
-      }
+      },
+      "examples": [
+        {
+          "id": "default",
+          "props": {},
+          "source": "<Checkbox />",
+          "title": "Checkbox"
+        }
+      ]
     },
     {
       "name": "CodeBlock",
       "aliases": [],
       "group": "content",
+      "description": "CodeBlock component.",
       "props": [
         "code",
         "language",
@@ -287,12 +387,21 @@
       "recipes": {
         "default": null,
         "precedence": ["defaultRecipe", "className", "style", "partStyles"]
-      }
+      },
+      "examples": [
+        {
+          "id": "default",
+          "props": {},
+          "source": "<CodeBlock />",
+          "title": "CodeBlock"
+        }
+      ]
     },
     {
       "name": "Column",
       "aliases": [],
       "group": "layout",
+      "description": "Column component.",
       "props": ["children", "gap", "partStyles"],
       "states": ["default", "focused", "narrow"],
       "parts": ["root", "content"],
@@ -302,12 +411,21 @@
       "recipes": {
         "default": null,
         "precedence": ["defaultRecipe", "className", "style", "partStyles"]
-      }
+      },
+      "examples": [
+        {
+          "id": "default",
+          "props": {},
+          "source": "<Column />",
+          "title": "Column"
+        }
+      ]
     },
     {
       "name": "Combobox",
       "aliases": [],
       "group": "forms",
+      "description": "Combobox component.",
       "props": [
         "items",
         "selectedId",
@@ -343,12 +461,21 @@
       "recipes": {
         "default": null,
         "precedence": ["defaultRecipe", "className", "style", "partStyles"]
-      }
+      },
+      "examples": [
+        {
+          "id": "default",
+          "props": {},
+          "source": "<Combobox />",
+          "title": "Combobox"
+        }
+      ]
     },
     {
       "name": "CommandPalette",
       "aliases": [],
       "group": "navigation",
+      "description": "CommandPalette component.",
       "props": [
         "items",
         "inspection",
@@ -390,12 +517,21 @@
       "recipes": {
         "default": null,
         "precedence": ["defaultRecipe", "className", "style", "partStyles"]
-      }
+      },
+      "examples": [
+        {
+          "id": "default",
+          "props": {},
+          "source": "<CommandPalette />",
+          "title": "CommandPalette"
+        }
+      ]
     },
     {
       "name": "CompactActions",
       "aliases": [],
       "group": "navigation",
+      "description": "CompactActions component.",
       "props": ["items", "columns", "rows", "expanded", "open"],
       "states": ["default", "focused", "narrow"],
       "parts": ["root", "item"],
@@ -405,12 +541,21 @@
       "recipes": {
         "default": null,
         "precedence": ["defaultRecipe", "className", "style", "partStyles"]
-      }
+      },
+      "examples": [
+        {
+          "id": "default",
+          "props": {},
+          "source": "<CompactActions />",
+          "title": "CompactActions"
+        }
+      ]
     },
     {
       "name": "Composer",
       "aliases": [],
       "group": "forms",
+      "description": "Composer component.",
       "props": ["value", "status", "loading", "partStyles"],
       "states": ["default", "focused", "disabled"],
       "parts": ["root", "editor", "actions", "status", "tools", "tool", "attachments"],
@@ -420,12 +565,21 @@
       "recipes": {
         "default": null,
         "precedence": ["defaultRecipe", "className", "style", "partStyles"]
-      }
+      },
+      "examples": [
+        {
+          "id": "default",
+          "props": {},
+          "source": "<Composer />",
+          "title": "Composer"
+        }
+      ]
     },
     {
       "name": "ConfirmDialog",
       "aliases": [],
       "group": "feedback",
+      "description": "ConfirmDialog component.",
       "props": ["message", "open", "severity"],
       "states": ["default", "loading", "failure"],
       "parts": ["root"],
@@ -435,12 +589,21 @@
       "recipes": {
         "default": null,
         "precedence": ["defaultRecipe", "className", "style", "partStyles"]
-      }
+      },
+      "examples": [
+        {
+          "id": "default",
+          "props": {},
+          "source": "<ConfirmDialog />",
+          "title": "ConfirmDialog"
+        }
+      ]
     },
     {
       "name": "ContextMenu",
       "aliases": [],
       "group": "navigation",
+      "description": "ContextMenu component.",
       "props": [
         "label",
         "items",
@@ -462,12 +625,21 @@
       "recipes": {
         "default": null,
         "precedence": ["defaultRecipe", "className", "style", "partStyles"]
-      }
+      },
+      "examples": [
+        {
+          "id": "default",
+          "props": {},
+          "source": "<ContextMenu />",
+          "title": "ContextMenu"
+        }
+      ]
     },
     {
       "name": "DataGrid",
       "aliases": [],
       "group": "data",
+      "description": "DataGrid component.",
       "props": ["columns", "rows", "viewportColumns"],
       "states": ["default", "selected", "empty"],
       "parts": ["root", "item"],
@@ -477,12 +649,21 @@
       "recipes": {
         "default": null,
         "precedence": ["defaultRecipe", "className", "style", "partStyles"]
-      }
+      },
+      "examples": [
+        {
+          "id": "default",
+          "props": {},
+          "source": "<DataGrid />",
+          "title": "DataGrid"
+        }
+      ]
     },
     {
       "name": "Dialog",
       "aliases": [],
       "group": "overlays",
+      "description": "Dialog component.",
       "props": [
         "children",
         "open",
@@ -503,12 +684,21 @@
       "recipes": {
         "default": null,
         "precedence": ["defaultRecipe", "className", "style", "partStyles"]
-      }
+      },
+      "examples": [
+        {
+          "id": "default",
+          "props": {},
+          "source": "<Dialog />",
+          "title": "Dialog"
+        }
+      ]
     },
     {
       "name": "Diff",
       "aliases": [],
       "group": "content",
+      "description": "Diff component.",
       "props": ["source", "label", "maxLines"],
       "states": ["default", "empty", "truncated"],
       "parts": ["root"],
@@ -518,12 +708,21 @@
       "recipes": {
         "default": null,
         "precedence": ["defaultRecipe", "className", "style", "partStyles"]
-      }
+      },
+      "examples": [
+        {
+          "id": "default",
+          "props": {},
+          "source": "<Diff />",
+          "title": "Diff"
+        }
+      ]
     },
     {
       "name": "Divider",
       "aliases": [],
       "group": "feedback",
+      "description": "Divider component.",
       "props": ["orientation", "length", "columns"],
       "states": ["default", "loading", "failure"],
       "parts": ["root"],
@@ -533,12 +732,21 @@
       "recipes": {
         "default": null,
         "precedence": ["defaultRecipe", "className", "style", "partStyles"]
-      }
+      },
+      "examples": [
+        {
+          "id": "default",
+          "props": {},
+          "source": "<Divider />",
+          "title": "Divider"
+        }
+      ]
     },
     {
       "name": "DocumentEditor",
       "aliases": ["DocumentEditorView"],
       "group": "data",
+      "description": "DocumentEditor component.",
       "props": ["controller", "viewport", "selection"],
       "states": ["default", "focused", "disabled"],
       "parts": ["root"],
@@ -548,12 +756,23 @@
       "recipes": {
         "default": null,
         "precedence": ["defaultRecipe", "className", "style", "partStyles"]
-      }
+      },
+      "examples": [
+        {
+          "id": "default",
+          "props": {
+            "controller": "DocumentEditorController"
+          },
+          "source": "<DocumentEditor />",
+          "title": "DocumentEditor"
+        }
+      ]
     },
     {
       "name": "Drawer",
       "aliases": [],
       "group": "overlays",
+      "description": "Drawer component.",
       "props": [
         "children",
         "open",
@@ -574,12 +793,21 @@
       "recipes": {
         "default": null,
         "precedence": ["defaultRecipe", "className", "style", "partStyles"]
-      }
+      },
+      "examples": [
+        {
+          "id": "default",
+          "props": {},
+          "source": "<Drawer />",
+          "title": "Drawer"
+        }
+      ]
     },
     {
       "name": "Editor",
       "aliases": [],
       "group": "forms",
+      "description": "Editor component.",
       "props": ["value", "columns", "height"],
       "states": ["default", "focused", "disabled"],
       "parts": ["root"],
@@ -589,12 +817,21 @@
       "recipes": {
         "default": null,
         "precedence": ["defaultRecipe", "className", "style", "partStyles"]
-      }
+      },
+      "examples": [
+        {
+          "id": "default",
+          "props": {},
+          "source": "<Editor />",
+          "title": "Editor"
+        }
+      ]
     },
     {
       "name": "EmptyState",
       "aliases": [],
       "group": "feedback",
+      "description": "EmptyState component.",
       "props": ["message", "label", "partStyles"],
       "states": ["default", "loading", "failure"],
       "parts": ["root"],
@@ -604,12 +841,21 @@
       "recipes": {
         "default": "ui-status-empty",
         "precedence": ["defaultRecipe", "className", "style", "partStyles"]
-      }
+      },
+      "examples": [
+        {
+          "id": "default",
+          "props": {},
+          "source": "<EmptyState />",
+          "title": "EmptyState"
+        }
+      ]
     },
     {
       "name": "FailureState",
       "aliases": [],
       "group": "feedback",
+      "description": "FailureState component.",
       "props": ["message", "description", "partStyles"],
       "states": ["default", "loading", "failure"],
       "parts": ["root"],
@@ -619,12 +865,21 @@
       "recipes": {
         "default": "ui-status-failure",
         "precedence": ["defaultRecipe", "className", "style", "partStyles"]
-      }
+      },
+      "examples": [
+        {
+          "id": "default",
+          "props": {},
+          "source": "<FailureState />",
+          "title": "FailureState"
+        }
+      ]
     },
     {
       "name": "Focusable",
       "aliases": [],
       "group": "layout",
+      "description": "Focusable component.",
       "props": ["children", "role", "disabled"],
       "states": ["default", "focused", "disabled"],
       "parts": ["root", "content"],
@@ -634,12 +889,21 @@
       "recipes": {
         "default": null,
         "precedence": ["defaultRecipe", "className", "style", "partStyles"]
-      }
+      },
+      "examples": [
+        {
+          "id": "default",
+          "props": {},
+          "source": "<Focusable />",
+          "title": "Focusable"
+        }
+      ]
     },
     {
       "name": "Form",
       "aliases": [],
       "group": "forms",
+      "description": "Form component.",
       "props": ["children", "label"],
       "states": ["default", "focused", "disabled"],
       "parts": ["root", "content"],
@@ -649,12 +913,21 @@
       "recipes": {
         "default": null,
         "precedence": ["defaultRecipe", "className", "style", "partStyles"]
-      }
+      },
+      "examples": [
+        {
+          "id": "default",
+          "props": {},
+          "source": "<Form />",
+          "title": "Form"
+        }
+      ]
     },
     {
       "name": "FormField",
       "aliases": [],
       "group": "forms",
+      "description": "FormField component.",
       "props": [
         "children",
         "label",
@@ -687,12 +960,21 @@
       "recipes": {
         "default": null,
         "precedence": ["defaultRecipe", "className", "style", "partStyles"]
-      }
+      },
+      "examples": [
+        {
+          "id": "default",
+          "props": {},
+          "source": "<FormField />",
+          "title": "FormField"
+        }
+      ]
     },
     {
       "name": "Gauge",
       "aliases": [],
       "group": "feedback",
+      "description": "Gauge component.",
       "props": [
         "value",
         "min",
@@ -719,12 +1001,21 @@
       "recipes": {
         "default": null,
         "precedence": ["defaultRecipe", "className", "style", "partStyles"]
-      }
+      },
+      "examples": [
+        {
+          "id": "default",
+          "props": {},
+          "source": "<Gauge />",
+          "title": "Gauge"
+        }
+      ]
     },
     {
       "name": "Grid",
       "aliases": [],
       "group": "layout",
+      "description": "Grid component.",
       "props": [
         "children",
         "label",
@@ -748,12 +1039,46 @@
       "recipes": {
         "default": null,
         "precedence": ["defaultRecipe", "className", "style", "partStyles"]
-      }
+      },
+      "examples": [
+        {
+          "id": "default",
+          "props": {
+            "label": "grid",
+            "columns": [8, 8],
+            "rows": [1],
+            "viewportColumns": 20,
+            "children": [
+              {
+                "kind": "text",
+                "key": null,
+                "props": {
+                  "text": "Grid",
+                  "selectable": true
+                },
+                "children": []
+              },
+              {
+                "kind": "text",
+                "key": null,
+                "props": {
+                  "text": "Grid",
+                  "selectable": true
+                },
+                "children": []
+              }
+            ]
+          },
+          "source": "<Grid />",
+          "title": "Grid"
+        }
+      ]
     },
     {
       "name": "Image",
       "aliases": [],
       "group": "content",
+      "description": "Image component.",
       "props": [
         "source",
         "alt",
@@ -780,12 +1105,21 @@
       "recipes": {
         "default": null,
         "precedence": ["defaultRecipe", "className", "style", "partStyles"]
-      }
+      },
+      "examples": [
+        {
+          "id": "default",
+          "props": {},
+          "source": "<Image />",
+          "title": "Image"
+        }
+      ]
     },
     {
       "name": "Input",
       "aliases": [],
       "group": "forms",
+      "description": "Input component.",
       "props": ["value", "placeholder", "disabled", "partStyles"],
       "states": ["default", "focused", "disabled"],
       "parts": ["root", "input"],
@@ -795,12 +1129,21 @@
       "recipes": {
         "default": "ui-input",
         "precedence": ["defaultRecipe", "className", "style", "partStyles"]
-      }
+      },
+      "examples": [
+        {
+          "id": "default",
+          "props": {},
+          "source": "<Input />",
+          "title": "Input"
+        }
+      ]
     },
     {
       "name": "Inspector",
       "aliases": [],
       "group": "content",
+      "description": "Inspector component.",
       "props": ["items", "sections", "columns"],
       "states": ["default", "empty", "truncated"],
       "parts": ["root", "item"],
@@ -810,12 +1153,21 @@
       "recipes": {
         "default": null,
         "precedence": ["defaultRecipe", "className", "style", "partStyles"]
-      }
+      },
+      "examples": [
+        {
+          "id": "default",
+          "props": {},
+          "source": "<Inspector />",
+          "title": "Inspector"
+        }
+      ]
     },
     {
       "name": "KeyHint",
       "aliases": [],
       "group": "navigation",
+      "description": "KeyHint component.",
       "props": [
         "route",
         "routes",
@@ -843,12 +1195,21 @@
       "recipes": {
         "default": null,
         "precedence": ["defaultRecipe", "className", "style", "partStyles"]
-      }
+      },
+      "examples": [
+        {
+          "id": "default",
+          "props": {},
+          "source": "<KeyHint />",
+          "title": "KeyHint"
+        }
+      ]
     },
     {
       "name": "KeyboardLegend",
       "aliases": [],
       "group": "content",
+      "description": "KeyboardLegend component.",
       "props": ["items", "inspection", "columns"],
       "states": ["default", "empty", "truncated"],
       "parts": ["root", "item"],
@@ -858,12 +1219,21 @@
       "recipes": {
         "default": null,
         "precedence": ["defaultRecipe", "className", "style", "partStyles"]
-      }
+      },
+      "examples": [
+        {
+          "id": "default",
+          "props": {},
+          "source": "<KeyboardLegend />",
+          "title": "KeyboardLegend"
+        }
+      ]
     },
     {
       "name": "Keymap",
       "aliases": [],
       "group": "navigation",
+      "description": "Keymap component.",
       "props": [
         "inspection",
         "commandRegistry",
@@ -890,12 +1260,21 @@
       "recipes": {
         "default": null,
         "precedence": ["defaultRecipe", "className", "style", "partStyles"]
-      }
+      },
+      "examples": [
+        {
+          "id": "default",
+          "props": {},
+          "source": "<Keymap />",
+          "title": "Keymap"
+        }
+      ]
     },
     {
       "name": "List",
       "aliases": [],
       "group": "navigation",
+      "description": "List component.",
       "props": ["items", "selectedId", "navigation", "partStyles"],
       "states": ["default", "selected", "empty"],
       "parts": ["root", "item"],
@@ -905,12 +1284,21 @@
       "recipes": {
         "default": null,
         "precedence": ["defaultRecipe", "className", "style", "partStyles"]
-      }
+      },
+      "examples": [
+        {
+          "id": "default",
+          "props": {},
+          "source": "<List />",
+          "title": "List"
+        }
+      ]
     },
     {
       "name": "LoadingState",
       "aliases": [],
       "group": "feedback",
+      "description": "LoadingState component.",
       "props": ["message", "label", "partStyles"],
       "states": ["default", "loading", "failure"],
       "parts": ["root"],
@@ -920,12 +1308,21 @@
       "recipes": {
         "default": "ui-status-loading",
         "precedence": ["defaultRecipe", "className", "style", "partStyles"]
-      }
+      },
+      "examples": [
+        {
+          "id": "default",
+          "props": {},
+          "source": "<LoadingState />",
+          "title": "LoadingState"
+        }
+      ]
     },
     {
       "name": "LogViewer",
       "aliases": [],
       "group": "content",
+      "description": "LogViewer component.",
       "props": [
         "entries",
         "lines",
@@ -960,12 +1357,21 @@
       "recipes": {
         "default": null,
         "precedence": ["defaultRecipe", "className", "style", "partStyles"]
-      }
+      },
+      "examples": [
+        {
+          "id": "default",
+          "props": {},
+          "source": "<LogViewer />",
+          "title": "LogViewer"
+        }
+      ]
     },
     {
       "name": "Markdown",
       "aliases": [],
       "group": "content",
+      "description": "Markdown component.",
       "props": ["source", "chunks", "streaming"],
       "states": ["default", "empty", "truncated"],
       "parts": ["root"],
@@ -975,12 +1381,21 @@
       "recipes": {
         "default": null,
         "precedence": ["defaultRecipe", "className", "style", "partStyles"]
-      }
+      },
+      "examples": [
+        {
+          "id": "default",
+          "props": {},
+          "source": "<Markdown />",
+          "title": "Markdown"
+        }
+      ]
     },
     {
       "name": "Media",
       "aliases": [],
       "group": "content",
+      "description": "Media component.",
       "props": [
         "source",
         "alt",
@@ -1007,12 +1422,21 @@
       "recipes": {
         "default": null,
         "precedence": ["defaultRecipe", "className", "style", "partStyles"]
-      }
+      },
+      "examples": [
+        {
+          "id": "default",
+          "props": {},
+          "source": "<Media />",
+          "title": "Media"
+        }
+      ]
     },
     {
       "name": "Menu",
       "aliases": [],
       "group": "navigation",
+      "description": "Menu component.",
       "props": ["items", "selectedId", "role", "maxVisibleItems"],
       "states": ["default", "selected", "empty"],
       "parts": ["root", "item"],
@@ -1022,12 +1446,21 @@
       "recipes": {
         "default": "ui-menu",
         "precedence": ["defaultRecipe", "className", "style", "partStyles"]
-      }
+      },
+      "examples": [
+        {
+          "id": "default",
+          "props": {},
+          "source": "<Menu />",
+          "title": "Menu"
+        }
+      ]
     },
     {
       "name": "Meter",
       "aliases": [],
       "group": "feedback",
+      "description": "Meter component.",
       "props": ["value", "max", "columns"],
       "states": ["default", "loading", "failure"],
       "parts": ["root"],
@@ -1037,12 +1470,21 @@
       "recipes": {
         "default": null,
         "precedence": ["defaultRecipe", "className", "style", "partStyles"]
-      }
+      },
+      "examples": [
+        {
+          "id": "default",
+          "props": {},
+          "source": "<Meter />",
+          "title": "Meter"
+        }
+      ]
     },
     {
       "name": "Navbar",
       "aliases": [],
       "group": "layout",
+      "description": "Navbar component.",
       "props": ["children", "columns", "label"],
       "states": ["default", "focused", "narrow"],
       "parts": ["root", "content"],
@@ -1052,12 +1494,21 @@
       "recipes": {
         "default": null,
         "precedence": ["defaultRecipe", "className", "style", "partStyles"]
-      }
+      },
+      "examples": [
+        {
+          "id": "default",
+          "props": {},
+          "source": "<Navbar />",
+          "title": "Navbar"
+        }
+      ]
     },
     {
       "name": "Overlay",
       "aliases": [],
       "group": "layout",
+      "description": "Overlay component.",
       "props": ["children", "layer"],
       "states": ["default", "focused", "narrow"],
       "parts": ["root", "content"],
@@ -1067,12 +1518,21 @@
       "recipes": {
         "default": null,
         "precedence": ["defaultRecipe", "className", "style", "partStyles"]
-      }
+      },
+      "examples": [
+        {
+          "id": "default",
+          "props": {},
+          "source": "<Overlay />",
+          "title": "Overlay"
+        }
+      ]
     },
     {
       "name": "Pagination",
       "aliases": [],
       "group": "feedback",
+      "description": "Pagination component.",
       "props": ["page", "pageCount", "columns"],
       "states": ["default", "selected", "empty"],
       "parts": ["root"],
@@ -1082,12 +1542,21 @@
       "recipes": {
         "default": null,
         "precedence": ["defaultRecipe", "className", "style", "partStyles"]
-      }
+      },
+      "examples": [
+        {
+          "id": "default",
+          "props": {},
+          "source": "<Pagination />",
+          "title": "Pagination"
+        }
+      ]
     },
     {
       "name": "Panel",
       "aliases": [],
       "group": "layout",
+      "description": "Panel component.",
       "props": ["children", "label"],
       "states": ["default", "focused", "narrow"],
       "parts": ["root", "content"],
@@ -1097,12 +1566,21 @@
       "recipes": {
         "default": null,
         "precedence": ["defaultRecipe", "className", "style", "partStyles"]
-      }
+      },
+      "examples": [
+        {
+          "id": "default",
+          "props": {},
+          "source": "<Panel />",
+          "title": "Panel"
+        }
+      ]
     },
     {
       "name": "Popover",
       "aliases": [],
       "group": "overlays",
+      "description": "Popover component.",
       "props": ["children", "open", "role", "partStyles"],
       "states": ["default", "focused", "disabled"],
       "parts": ["root", "content", "backdrop"],
@@ -1112,12 +1590,21 @@
       "recipes": {
         "default": null,
         "precedence": ["defaultRecipe", "className", "style", "partStyles"]
-      }
+      },
+      "examples": [
+        {
+          "id": "default",
+          "props": {},
+          "source": "<Popover />",
+          "title": "Popover"
+        }
+      ]
     },
     {
       "name": "ProcessView",
       "aliases": [],
       "group": "content",
+      "description": "ProcessView component.",
       "props": [
         "controller",
         "snapshot",
@@ -1177,12 +1664,24 @@
       "recipes": {
         "default": null,
         "precedence": ["defaultRecipe", "className", "style", "partStyles"]
-      }
+      },
+      "examples": [
+        {
+          "id": "default",
+          "props": {
+            "status": "idle",
+            "columns": 80
+          },
+          "source": "<ProcessView />",
+          "title": "ProcessView"
+        }
+      ]
     },
     {
       "name": "Progress",
       "aliases": [],
       "group": "feedback",
+      "description": "Progress component.",
       "props": [
         "value",
         "min",
@@ -1208,12 +1707,21 @@
       "recipes": {
         "default": "ui-status",
         "precedence": ["defaultRecipe", "className", "style", "partStyles"]
-      }
+      },
+      "examples": [
+        {
+          "id": "default",
+          "props": {},
+          "source": "<Progress />",
+          "title": "Progress"
+        }
+      ]
     },
     {
       "name": "PromptCompletion",
       "aliases": [],
       "group": "agent",
+      "description": "PromptCompletion component.",
       "props": ["items", "open", "columns"],
       "states": ["default", "selected", "empty"],
       "parts": ["root", "item"],
@@ -1223,12 +1731,21 @@
       "recipes": {
         "default": null,
         "precedence": ["defaultRecipe", "className", "style", "partStyles"]
-      }
+      },
+      "examples": [
+        {
+          "id": "default",
+          "props": {},
+          "source": "<PromptCompletion />",
+          "title": "PromptCompletion"
+        }
+      ]
     },
     {
       "name": "PromptHistory",
       "aliases": [],
       "group": "agent",
+      "description": "PromptHistory component.",
       "props": ["entries", "open", "columns"],
       "states": ["default", "selected", "empty"],
       "parts": ["root", "item"],
@@ -1238,12 +1755,21 @@
       "recipes": {
         "default": null,
         "precedence": ["defaultRecipe", "className", "style", "partStyles"]
-      }
+      },
+      "examples": [
+        {
+          "id": "default",
+          "props": {},
+          "source": "<PromptHistory />",
+          "title": "PromptHistory"
+        }
+      ]
     },
     {
       "name": "PromptTools",
       "aliases": [],
       "group": "agent",
+      "description": "PromptTools component.",
       "props": ["completion", "history"],
       "states": ["default", "loading", "failure"],
       "parts": ["root"],
@@ -1253,12 +1779,21 @@
       "recipes": {
         "default": null,
         "precedence": ["defaultRecipe", "className", "style", "partStyles"]
-      }
+      },
+      "examples": [
+        {
+          "id": "default",
+          "props": {},
+          "source": "<PromptTools />",
+          "title": "PromptTools"
+        }
+      ]
     },
     {
       "name": "QuestionQueue",
       "aliases": [],
       "group": "agent",
+      "description": "QuestionQueue component.",
       "props": ["pending", "history", "columns"],
       "states": ["default", "loading", "failure"],
       "parts": ["root"],
@@ -1268,12 +1803,21 @@
       "recipes": {
         "default": null,
         "precedence": ["defaultRecipe", "className", "style", "partStyles"]
-      }
+      },
+      "examples": [
+        {
+          "id": "default",
+          "props": {},
+          "source": "<QuestionQueue />",
+          "title": "QuestionQueue"
+        }
+      ]
     },
     {
       "name": "Radio",
       "aliases": [],
       "group": "forms",
+      "description": "Radio component.",
       "props": ["label", "checked", "disabled"],
       "states": ["default", "focused", "disabled"],
       "parts": ["root"],
@@ -1283,12 +1827,21 @@
       "recipes": {
         "default": "ui-radio",
         "precedence": ["defaultRecipe", "className", "style", "partStyles"]
-      }
+      },
+      "examples": [
+        {
+          "id": "default",
+          "props": {},
+          "source": "<Radio />",
+          "title": "Radio"
+        }
+      ]
     },
     {
       "name": "RadioGroup",
       "aliases": [],
       "group": "forms",
+      "description": "RadioGroup component.",
       "props": [
         "items",
         "selectedId",
@@ -1308,12 +1861,21 @@
       "recipes": {
         "default": null,
         "precedence": ["defaultRecipe", "className", "style", "partStyles"]
-      }
+      },
+      "examples": [
+        {
+          "id": "default",
+          "props": {},
+          "source": "<RadioGroup />",
+          "title": "RadioGroup"
+        }
+      ]
     },
     {
       "name": "ResizableRegion",
       "aliases": [],
       "group": "layout",
+      "description": "ResizableRegion component.",
       "props": [
         "children",
         "axis",
@@ -1338,12 +1900,21 @@
       "recipes": {
         "default": null,
         "precedence": ["defaultRecipe", "className", "style", "partStyles"]
-      }
+      },
+      "examples": [
+        {
+          "id": "default",
+          "props": {},
+          "source": "<ResizableRegion />",
+          "title": "ResizableRegion"
+        }
+      ]
     },
     {
       "name": "ResponsiveShell",
       "aliases": [],
       "group": "layout",
+      "description": "ResponsiveShell component.",
       "props": ["columns", "sidebar", "children", "narrowMode"],
       "states": ["default", "focused", "narrow"],
       "parts": ["root", "content"],
@@ -1353,12 +1924,21 @@
       "recipes": {
         "default": null,
         "precedence": ["defaultRecipe", "className", "style", "partStyles"]
-      }
+      },
+      "examples": [
+        {
+          "id": "default",
+          "props": {},
+          "source": "<ResponsiveShell />",
+          "title": "ResponsiveShell"
+        }
+      ]
     },
     {
       "name": "RichText",
       "aliases": [],
       "group": "content",
+      "description": "RichText component.",
       "props": ["runs", "spans", "label", "children", "selectable", "selection", "search"],
       "states": ["default", "empty", "truncated"],
       "parts": ["root", "content"],
@@ -1368,12 +1948,21 @@
       "recipes": {
         "default": null,
         "precedence": ["defaultRecipe", "className", "style", "partStyles"]
-      }
+      },
+      "examples": [
+        {
+          "id": "default",
+          "props": {},
+          "source": "<RichText />",
+          "title": "RichText"
+        }
+      ]
     },
     {
       "name": "RichTextBlocks",
       "aliases": [],
       "group": "content",
+      "description": "RichTextBlocks component.",
       "props": [
         "blocks",
         "label",
@@ -1394,12 +1983,21 @@
       "recipes": {
         "default": null,
         "precedence": ["defaultRecipe", "className", "style", "partStyles"]
-      }
+      },
+      "examples": [
+        {
+          "id": "default",
+          "props": {},
+          "source": "<RichTextBlocks />",
+          "title": "RichTextBlocks"
+        }
+      ]
     },
     {
       "name": "Row",
       "aliases": [],
       "group": "layout",
+      "description": "Row component.",
       "props": ["children", "gap", "partStyles"],
       "states": ["default", "focused", "narrow"],
       "parts": ["root", "content"],
@@ -1409,12 +2007,21 @@
       "recipes": {
         "default": null,
         "precedence": ["defaultRecipe", "className", "style", "partStyles"]
-      }
+      },
+      "examples": [
+        {
+          "id": "default",
+          "props": {},
+          "source": "<Row />",
+          "title": "Row"
+        }
+      ]
     },
     {
       "name": "ScrollArea",
       "aliases": [],
       "group": "layout",
+      "description": "ScrollArea component.",
       "props": ["children", "offsetRow", "offsetColumn"],
       "states": ["default", "focused", "narrow"],
       "parts": ["root", "content"],
@@ -1424,12 +2031,21 @@
       "recipes": {
         "default": null,
         "precedence": ["defaultRecipe", "className", "style", "partStyles"]
-      }
+      },
+      "examples": [
+        {
+          "id": "default",
+          "props": {},
+          "source": "<ScrollArea />",
+          "title": "ScrollArea"
+        }
+      ]
     },
     {
       "name": "ScrollBar",
       "aliases": [],
       "group": "layout",
+      "description": "ScrollBar component.",
       "props": [
         "label",
         "model",
@@ -1464,12 +2080,21 @@
       "recipes": {
         "default": null,
         "precedence": ["defaultRecipe", "className", "style", "partStyles"]
-      }
+      },
+      "examples": [
+        {
+          "id": "default",
+          "props": {},
+          "source": "<ScrollBar />",
+          "title": "ScrollBar"
+        }
+      ]
     },
     {
       "name": "SecretInput",
       "aliases": [],
       "group": "forms",
+      "description": "SecretInput component.",
       "props": ["label", "value", "reveal"],
       "states": ["default", "focused", "disabled"],
       "parts": ["root"],
@@ -1479,12 +2104,21 @@
       "recipes": {
         "default": "ui-input",
         "precedence": ["defaultRecipe", "className", "style", "partStyles"]
-      }
+      },
+      "examples": [
+        {
+          "id": "default",
+          "props": {},
+          "source": "<SecretInput />",
+          "title": "SecretInput"
+        }
+      ]
     },
     {
       "name": "SegmentedControl",
       "aliases": [],
       "group": "forms",
+      "description": "SegmentedControl component.",
       "props": ["items", "activeId", "orientation"],
       "states": ["default", "selected", "empty"],
       "parts": ["root", "item"],
@@ -1494,12 +2128,21 @@
       "recipes": {
         "default": null,
         "precedence": ["defaultRecipe", "className", "style", "partStyles"]
-      }
+      },
+      "examples": [
+        {
+          "id": "default",
+          "props": {},
+          "source": "<SegmentedControl />",
+          "title": "SegmentedControl"
+        }
+      ]
     },
     {
       "name": "Select",
       "aliases": [],
       "group": "forms",
+      "description": "Select component.",
       "props": [
         "label",
         "items",
@@ -1543,12 +2186,21 @@
       "recipes": {
         "default": null,
         "precedence": ["defaultRecipe", "className", "style", "partStyles"]
-      }
+      },
+      "examples": [
+        {
+          "id": "default",
+          "props": {},
+          "source": "<Select />",
+          "title": "Select"
+        }
+      ]
     },
     {
       "name": "Sheet",
       "aliases": [],
       "group": "overlays",
+      "description": "Sheet component.",
       "props": [
         "children",
         "open",
@@ -1568,12 +2220,21 @@
       "recipes": {
         "default": null,
         "precedence": ["defaultRecipe", "className", "style", "partStyles"]
-      }
+      },
+      "examples": [
+        {
+          "id": "default",
+          "props": {},
+          "source": "<Sheet />",
+          "title": "Sheet"
+        }
+      ]
     },
     {
       "name": "Sidebar",
       "aliases": [],
       "group": "layout",
+      "description": "Sidebar component.",
       "props": ["children", "width", "expanded"],
       "states": ["default", "focused", "narrow"],
       "parts": ["root", "content"],
@@ -1583,12 +2244,21 @@
       "recipes": {
         "default": null,
         "precedence": ["defaultRecipe", "className", "style", "partStyles"]
-      }
+      },
+      "examples": [
+        {
+          "id": "default",
+          "props": {},
+          "source": "<Sidebar />",
+          "title": "Sidebar"
+        }
+      ]
     },
     {
       "name": "Slider",
       "aliases": [],
       "group": "forms",
+      "description": "Slider component.",
       "props": [
         "value",
         "defaultValue",
@@ -1621,12 +2291,21 @@
       "recipes": {
         "default": "ui-status",
         "precedence": ["defaultRecipe", "className", "style", "partStyles"]
-      }
+      },
+      "examples": [
+        {
+          "id": "default",
+          "props": {},
+          "source": "<Slider />",
+          "title": "Slider"
+        }
+      ]
     },
     {
       "name": "Sparkline",
       "aliases": [],
       "group": "content",
+      "description": "Sparkline component.",
       "props": [
         "series",
         "values",
@@ -1652,12 +2331,21 @@
       "recipes": {
         "default": null,
         "precedence": ["defaultRecipe", "className", "style", "partStyles"]
-      }
+      },
+      "examples": [
+        {
+          "id": "default",
+          "props": {},
+          "source": "<Sparkline />",
+          "title": "Sparkline"
+        }
+      ]
     },
     {
       "name": "Spinner",
       "aliases": [],
       "group": "feedback",
+      "description": "Spinner component.",
       "props": ["label", "columns"],
       "states": ["default", "loading", "failure"],
       "parts": ["root"],
@@ -1667,12 +2355,21 @@
       "recipes": {
         "default": null,
         "precedence": ["defaultRecipe", "className", "style", "partStyles"]
-      }
+      },
+      "examples": [
+        {
+          "id": "default",
+          "props": {},
+          "source": "<Spinner />",
+          "title": "Spinner"
+        }
+      ]
     },
     {
       "name": "SplitPane",
       "aliases": [],
       "group": "layout",
+      "description": "SplitPane component.",
       "props": ["panes", "orientation", "split", "splitCells", "initialSplitCells", "partStyles"],
       "states": ["default", "focused", "narrow"],
       "parts": ["root", "primary", "divider", "secondary"],
@@ -1682,12 +2379,21 @@
       "recipes": {
         "default": null,
         "precedence": ["defaultRecipe", "className", "style", "partStyles"]
-      }
+      },
+      "examples": [
+        {
+          "id": "default",
+          "props": {},
+          "source": "<SplitPane />",
+          "title": "SplitPane"
+        }
+      ]
     },
     {
       "name": "Stack",
       "aliases": [],
       "group": "layout",
+      "description": "Stack component.",
       "props": ["children", "direction", "gap", "partStyles"],
       "states": ["default", "focused", "narrow"],
       "parts": ["root", "content"],
@@ -1697,12 +2403,21 @@
       "recipes": {
         "default": null,
         "precedence": ["defaultRecipe", "className", "style", "partStyles"]
-      }
+      },
+      "examples": [
+        {
+          "id": "default",
+          "props": {},
+          "source": "<Stack />",
+          "title": "Stack"
+        }
+      ]
     },
     {
       "name": "StatusBar",
       "aliases": [],
       "group": "feedback",
+      "description": "StatusBar component.",
       "props": [
         "items",
         "label",
@@ -1724,12 +2439,21 @@
       "recipes": {
         "default": null,
         "precedence": ["defaultRecipe", "className", "style", "partStyles"]
-      }
+      },
+      "examples": [
+        {
+          "id": "default",
+          "props": {},
+          "source": "<StatusBar />",
+          "title": "StatusBar"
+        }
+      ]
     },
     {
       "name": "StatusState",
       "aliases": [],
       "group": "feedback",
+      "description": "StatusState component.",
       "props": ["kind", "message", "description", "partStyles"],
       "states": ["default", "loading", "failure"],
       "parts": ["root", "message", "description"],
@@ -1739,12 +2463,21 @@
       "recipes": {
         "default": null,
         "precedence": ["defaultRecipe", "className", "style", "partStyles"]
-      }
+      },
+      "examples": [
+        {
+          "id": "default",
+          "props": {},
+          "source": "<StatusState />",
+          "title": "StatusState"
+        }
+      ]
     },
     {
       "name": "StructuredToolParts",
       "aliases": [],
       "group": "agent",
+      "description": "StructuredToolParts component.",
       "props": ["parts", "entries", "followTail"],
       "states": ["default", "loading", "failure"],
       "parts": ["root", "item"],
@@ -1754,12 +2487,21 @@
       "recipes": {
         "default": null,
         "precedence": ["defaultRecipe", "className", "style", "partStyles"]
-      }
+      },
+      "examples": [
+        {
+          "id": "default",
+          "props": {},
+          "source": "<StructuredToolParts />",
+          "title": "StructuredToolParts"
+        }
+      ]
     },
     {
       "name": "Switch",
       "aliases": [],
       "group": "forms",
+      "description": "Switch component.",
       "props": ["label", "checked", "disabled"],
       "states": ["default", "focused", "disabled"],
       "parts": ["root", "track", "thumb", "label"],
@@ -1769,12 +2511,21 @@
       "recipes": {
         "default": "ui-switch",
         "precedence": ["defaultRecipe", "className", "style", "partStyles"]
-      }
+      },
+      "examples": [
+        {
+          "id": "default",
+          "props": {},
+          "source": "<Switch />",
+          "title": "Switch"
+        }
+      ]
     },
     {
       "name": "Table",
       "aliases": [],
       "group": "navigation",
+      "description": "Table component.",
       "props": [
         "columns",
         "rows",
@@ -1800,12 +2551,26 @@
       "recipes": {
         "default": null,
         "precedence": ["defaultRecipe", "className", "style", "partStyles"]
-      }
+      },
+      "examples": [
+        {
+          "id": "default",
+          "props": {
+            "columns": [],
+            "rows": [],
+            "viewportColumns": 80,
+            "viewportRows": 24
+          },
+          "source": "<Table />",
+          "title": "Table"
+        }
+      ]
     },
     {
       "name": "Tabs",
       "aliases": [],
       "group": "navigation",
+      "description": "Tabs component.",
       "props": ["items", "activeId", "columns", "controller", "partStyles"],
       "states": ["default", "selected", "empty"],
       "parts": ["root", "tablist", "tab", "tabpanel"],
@@ -1815,12 +2580,24 @@
       "recipes": {
         "default": null,
         "precedence": ["defaultRecipe", "className", "style", "partStyles"]
-      }
+      },
+      "examples": [
+        {
+          "id": "default",
+          "props": {
+            "items": [],
+            "columns": 80
+          },
+          "source": "<Tabs />",
+          "title": "Tabs"
+        }
+      ]
     },
     {
       "name": "TerminalSurface",
       "aliases": [],
       "group": "content",
+      "description": "TerminalSurface component.",
       "props": [
         "frame",
         "surface",
@@ -1858,12 +2635,25 @@
       "recipes": {
         "default": null,
         "precedence": ["defaultRecipe", "className", "style", "partStyles"]
-      }
+      },
+      "examples": [
+        {
+          "id": "default",
+          "props": {
+            "state": "closed",
+            "columns": 80,
+            "rows": 24
+          },
+          "source": "<TerminalSurface />",
+          "title": "TerminalSurface"
+        }
+      ]
     },
     {
       "name": "Text",
       "aliases": [],
       "group": "content",
+      "description": "Text component.",
       "props": ["text", "tone", "style"],
       "states": ["default", "empty", "truncated"],
       "parts": ["root"],
@@ -1873,12 +2663,21 @@
       "recipes": {
         "default": null,
         "precedence": ["defaultRecipe", "className", "style", "partStyles"]
-      }
+      },
+      "examples": [
+        {
+          "id": "default",
+          "props": {},
+          "source": "<Text />",
+          "title": "Text"
+        }
+      ]
     },
     {
       "name": "ThemePicker",
       "aliases": [],
       "group": "content",
+      "description": "ThemePicker component.",
       "props": ["themes", "selectedId", "columns"],
       "states": ["default", "selected", "empty"],
       "parts": ["root"],
@@ -1888,12 +2687,21 @@
       "recipes": {
         "default": null,
         "precedence": ["defaultRecipe", "className", "style", "partStyles"]
-      }
+      },
+      "examples": [
+        {
+          "id": "default",
+          "props": {},
+          "source": "<ThemePicker />",
+          "title": "ThemePicker"
+        }
+      ]
     },
     {
       "name": "ThemePreview",
       "aliases": [],
       "group": "content",
+      "description": "ThemePreview component.",
       "props": ["theme", "environment"],
       "states": ["default", "empty", "truncated"],
       "parts": ["root"],
@@ -1903,12 +2711,21 @@
       "recipes": {
         "default": null,
         "precedence": ["defaultRecipe", "className", "style", "partStyles"]
-      }
+      },
+      "examples": [
+        {
+          "id": "default",
+          "props": {},
+          "source": "<ThemePreview />",
+          "title": "ThemePreview"
+        }
+      ]
     },
     {
       "name": "Toast",
       "aliases": [],
       "group": "feedback",
+      "description": "Toast component.",
       "props": ["message", "tone", "label", "open", "dismissible", "reducedMotion", "partStyles"],
       "states": ["default", "loading", "failure"],
       "parts": ["root", "content", "title", "message", "description", "dismiss"],
@@ -1918,12 +2735,21 @@
       "recipes": {
         "default": null,
         "precedence": ["defaultRecipe", "className", "style", "partStyles"]
-      }
+      },
+      "examples": [
+        {
+          "id": "default",
+          "props": {},
+          "source": "<Toast />",
+          "title": "Toast"
+        }
+      ]
     },
     {
       "name": "ToastStack",
       "aliases": [],
       "group": "feedback",
+      "description": "ToastStack component.",
       "props": ["items", "columns", "emptyLabel", "reducedMotion", "partStyles"],
       "states": ["default", "loading", "failure"],
       "parts": ["root", "item", "toast", "content", "dismiss"],
@@ -1933,12 +2759,21 @@
       "recipes": {
         "default": null,
         "precedence": ["defaultRecipe", "className", "style", "partStyles"]
-      }
+      },
+      "examples": [
+        {
+          "id": "default",
+          "props": {},
+          "source": "<ToastStack />",
+          "title": "ToastStack"
+        }
+      ]
     },
     {
       "name": "Tooltip",
       "aliases": [],
       "group": "feedback",
+      "description": "Tooltip component.",
       "props": ["content", "label", "open", "controller", "reducedMotion", "children"],
       "states": ["default", "focused", "disabled"],
       "parts": ["root", "content"],
@@ -1948,12 +2783,21 @@
       "recipes": {
         "default": null,
         "precedence": ["defaultRecipe", "className", "style", "partStyles"]
-      }
+      },
+      "examples": [
+        {
+          "id": "default",
+          "props": {},
+          "source": "<Tooltip />",
+          "title": "Tooltip"
+        }
+      ]
     },
     {
       "name": "Transcript",
       "aliases": [],
       "group": "content",
+      "description": "Transcript component.",
       "props": [
         "entries",
         "records",
@@ -1991,12 +2835,21 @@
       "recipes": {
         "default": null,
         "precedence": ["defaultRecipe", "className", "style", "partStyles"]
-      }
+      },
+      "examples": [
+        {
+          "id": "default",
+          "props": {},
+          "source": "<Transcript />",
+          "title": "Transcript"
+        }
+      ]
     },
     {
       "name": "Tree",
       "aliases": [],
       "group": "navigation",
+      "description": "Tree component.",
       "props": [
         "items",
         "selectedId",
@@ -2013,12 +2866,21 @@
       "recipes": {
         "default": null,
         "precedence": ["defaultRecipe", "className", "style", "partStyles"]
-      }
+      },
+      "examples": [
+        {
+          "id": "default",
+          "props": {},
+          "source": "<Tree />",
+          "title": "Tree"
+        }
+      ]
     },
     {
       "name": "VirtualizedList",
       "aliases": [],
       "group": "data",
+      "description": "VirtualizedList component.",
       "props": [
         "source",
         "viewport",
@@ -2039,12 +2901,27 @@
       "recipes": {
         "default": null,
         "precedence": ["defaultRecipe", "className", "style", "partStyles"]
-      }
+      },
+      "examples": [
+        {
+          "id": "default",
+          "props": {
+            "source": "virtual source",
+            "viewport": {
+              "columns": 80,
+              "rows": 8
+            }
+          },
+          "source": "<VirtualizedList />",
+          "title": "VirtualizedList"
+        }
+      ]
     },
     {
       "name": "WhichKey",
       "aliases": [],
       "group": "agent",
+      "description": "WhichKey component.",
       "props": ["inspection", "prefix", "columns"],
       "states": ["default", "selected", "empty"],
       "parts": ["root"],
@@ -2054,7 +2931,15 @@
       "recipes": {
         "default": null,
         "precedence": ["defaultRecipe", "className", "style", "partStyles"]
-      }
+      },
+      "examples": [
+        {
+          "id": "default",
+          "props": {},
+          "source": "<WhichKey />",
+          "title": "WhichKey"
+        }
+      ]
     }
   ]
 }

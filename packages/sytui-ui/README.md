@@ -136,6 +136,8 @@ the native semantic runtime. Use `verifyCatalogueHash()` before consuming a
 persisted manifest.
 `CATALOGUE_TRUSTED_HASHES` is the checked-in trust ledger used by
 `verifyCatalogueHash()`; unsupported revisions and hashes fail closed.
+`verifyCatalogueHash` accepts an unknown runtime or persisted manifest and
+returns `false` for malformed data or unknown fields.
 
 The representative controls and surfaces accept typed `partStyles` maps for
 root, content, item, tab, panel, value, and backdrop overrides. The contract's

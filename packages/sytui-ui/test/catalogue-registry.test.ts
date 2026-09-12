@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
+  COMPONENT_CATALOGUE_METADATA_CONTRACT_ID,
+  COMPONENT_CATALOGUE_METADATA_DIGEST_SCOPE,
   COMPONENT_CATALOGUE_METADATA,
+  COMPONENT_CATALOGUE_METADATA_HASH_ALGORITHM,
   COMPONENT_CATALOGUE_METADATA_HASH,
   COMPONENT_CATALOGUE_METADATA_REVISION,
 } from "@sytui/spec";
@@ -39,7 +42,7 @@ describe("versioned component catalogue", () => {
     expect(catalogueHash(CATALOGUE, CATALOGUE_REVISION)).toBe(CATALOGUE_HASH);
     expect(verifyCatalogueHash()).toBe(true);
     expect(verifyCatalogueHash({ ...CATALOGUE_MANIFEST, hash: "0".repeat(64) })).toBe(false);
-    expect(verifyCatalogueHash({ ...CATALOGUE_MANIFEST, revision: "0.25" })).toBe(false);
+    expect(verifyCatalogueHash({ ...CATALOGUE_MANIFEST, revision: "0.26" })).toBe(false);
     expect(
       verifyCatalogueHash({
         ...CATALOGUE_MANIFEST,
@@ -66,6 +69,7 @@ describe("versioned component catalogue", () => {
       expect(Object.isFrozen(entry.examples)).toBe(true);
       for (const example of entry.examples) {
         expect(example.source).toContain(`<${entry.name}`);
+        expect(Object.isFrozen(example.props)).toBe(true);
         expect(typeof example.render().kind).toBe("string");
       }
     }
@@ -93,6 +97,7 @@ describe("versioned component catalogue", () => {
         name: entry.name,
         aliases: entry.aliases,
         group: entry.group,
+        description: entry.description,
         props: entry.props,
         states: entry.states,
         parts: entry.contract.parts,
@@ -103,8 +108,61 @@ describe("versioned component catalogue", () => {
           default: entry.contract.defaultRecipe,
           precedence: entry.contract.recipePrecedence,
         },
+        examples: entry.examples.map(({ id, props, source, title }) => ({
+          id,
+          props,
+          source,
+          title,
+        })),
       }).toEqual(metadata);
+      expect(Object.isFrozen(metadata)).toBe(true);
+      expect(Object.isFrozen(metadata.aliases)).toBe(true);
+      expect(Object.isFrozen(metadata.props)).toBe(true);
+      expect(Object.isFrozen(metadata.states)).toBe(true);
+      expect(Object.isFrozen(metadata.parts)).toBe(true);
+      expect(Object.isFrozen(metadata.dataAttributes)).toBe(true);
+      expect(Object.isFrozen(metadata.events)).toBe(true);
+      expect(Object.isFrozen(metadata.semantics)).toBe(true);
+      expect(Object.isFrozen(metadata.recipes)).toBe(true);
+      expect(Object.isFrozen(metadata.recipes.precedence)).toBe(true);
+      expect(Object.isFrozen(metadata.examples)).toBe(true);
+      for (const example of metadata.examples) expect(Object.isFrozen(example.props)).toBe(true);
     }
+  });
+
+  it("includes descriptions and examples in the canonical digest", () => {
+    const first = CATALOGUE[0];
+    const changedDescription = [{ ...first, description: "changed" }, ...CATALOGUE.slice(1)];
+    const changedExample = [
+      { ...first, examples: [{ ...first.examples[0], title: "changed" }] },
+      ...CATALOGUE.slice(1),
+    ];
+    expect(catalogueHash(changedDescription, CATALOGUE_REVISION)).not.toBe(CATALOGUE_HASH);
+    expect(catalogueHash(changedExample, CATALOGUE_REVISION)).not.toBe(CATALOGUE_HASH);
+  });
+
+  it("validates unknown and persisted manifest input without throwing", () => {
+    expect(verifyCatalogueHash(null)).toBe(false);
+    expect(verifyCatalogueHash({ ...CATALOGUE_MANIFEST, unknown: true })).toBe(false);
+    expect(
+      verifyCatalogueHash({
+        ...CATALOGUE_MANIFEST,
+        components: CATALOGUE_MANIFEST.components.map((entry) => ({
+          ...entry,
+          contract: { ...entry.contract, unknown: true },
+        })),
+      }),
+    ).toBe(false);
+    expect(
+      verifyCatalogueHash({
+        contractId: COMPONENT_CATALOGUE_METADATA_CONTRACT_ID,
+        revision: COMPONENT_CATALOGUE_METADATA_REVISION,
+        hashAlgorithm: COMPONENT_CATALOGUE_METADATA_HASH_ALGORITHM,
+        digestScope: COMPONENT_CATALOGUE_METADATA_DIGEST_SCOPE,
+        hash: COMPONENT_CATALOGUE_METADATA_HASH,
+        components: COMPONENT_CATALOGUE_METADATA,
+      }),
+    ).toBe(true);
   });
 
   it("rejects duplicate component names and aliases", () => {

@@ -1,7 +1,7 @@
 use serde_json::Value;
 use sytui_protocol::{
-    COMPONENT_CATALOGUE, COMPONENT_CATALOGUE_CONTRACT_ID, COMPONENT_CATALOGUE_HASH,
-    COMPONENT_CATALOGUE_REVISION,
+    COMPONENT_CATALOGUE, COMPONENT_CATALOGUE_CONTRACT_ID, COMPONENT_CATALOGUE_DIGEST_SCOPE,
+    COMPONENT_CATALOGUE_HASH, COMPONENT_CATALOGUE_HASH_ALGORITHM, COMPONENT_CATALOGUE_REVISION,
 };
 
 const ARTIFACT: &str = include_str!("../../../spec/sytui/component-catalogue.json");
@@ -11,6 +11,8 @@ fn generated_metadata_matches_the_canonical_manifest() {
     let artifact: Value = serde_json::from_str(ARTIFACT).expect("component catalogue JSON");
     assert_eq!(artifact["contractId"], COMPONENT_CATALOGUE_CONTRACT_ID);
     assert_eq!(artifact["revision"], COMPONENT_CATALOGUE_REVISION);
+    assert_eq!(artifact["hashAlgorithm"], COMPONENT_CATALOGUE_HASH_ALGORITHM);
+    assert_eq!(artifact["digestScope"], COMPONENT_CATALOGUE_DIGEST_SCOPE);
     assert_eq!(artifact["hash"], COMPONENT_CATALOGUE_HASH);
 
     let components = artifact["components"].as_array().expect("component metadata");
@@ -19,6 +21,7 @@ fn generated_metadata_matches_the_canonical_manifest() {
         assert_eq!(value["name"], generated.name);
         assert_eq!(value["aliases"], json_strings(generated.aliases));
         assert_eq!(value["group"], generated.group);
+        assert_eq!(value["description"], generated.description);
         assert_eq!(value["props"], json_strings(generated.props));
         assert_eq!(value["states"], json_strings(generated.states));
         assert_eq!(value["parts"], json_strings(generated.parts));
@@ -30,6 +33,16 @@ fn generated_metadata_matches_the_canonical_manifest() {
             serde_json::to_value(generated.recipes.default).expect("recipe is JSON-compatible")
         );
         assert_eq!(value["recipes"]["precedence"], json_strings(generated.recipes.precedence));
+        let examples = value["examples"].as_array().expect("component examples");
+        assert_eq!(examples.len(), generated.examples.len());
+        for (example, generated_example) in examples.iter().zip(generated.examples) {
+            assert_eq!(example["id"], generated_example.id);
+            assert_eq!(example["title"], generated_example.title);
+            assert_eq!(example["source"], generated_example.source);
+            let generated_props: Value =
+                serde_json::from_str(generated_example.props).expect("example props JSON");
+            assert_eq!(example["props"], generated_props);
+        }
     }
 }
 

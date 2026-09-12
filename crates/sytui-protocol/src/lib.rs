@@ -28,8 +28,9 @@ pub use bounds::{
     MAX_TEXT_BYTES,
 };
 pub use component_catalogue::{
-    COMPONENT_CATALOGUE, COMPONENT_CATALOGUE_CONTRACT_ID, COMPONENT_CATALOGUE_HASH,
-    COMPONENT_CATALOGUE_REVISION, ComponentCatalogueMetadata, ComponentCatalogueRecipes,
+    COMPONENT_CATALOGUE, COMPONENT_CATALOGUE_CONTRACT_ID, COMPONENT_CATALOGUE_DIGEST_SCOPE,
+    COMPONENT_CATALOGUE_HASH, COMPONENT_CATALOGUE_HASH_ALGORITHM, COMPONENT_CATALOGUE_REVISION,
+    ComponentCatalogueExample, ComponentCatalogueMetadata, ComponentCatalogueRecipes,
     component_catalogue_entry,
 };
 pub use custom_paint::{
