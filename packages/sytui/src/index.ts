@@ -474,7 +474,7 @@ function createSytuiAppInternal<State>(
     let callbacks: ReturnType<typeof bindJobControlCallbacks> = [() => undefined, () => undefined];
     assembled = assembleConfiguredPublicNodeApp({
       advanced,
-      dimensions,
+      ...(hasExplicitViewport(advanced, render) ? { dimensions } : {}),
       interaction: publicInteraction,
       beforeSourceCleanup: interactionLifecycle.close,
       jobControlResume: () => callbacks[1](),
@@ -558,7 +558,7 @@ function assembleConfiguredPublicNodeApp<State>(
 }
 
 interface PublicNodeAssemblyRequest<State> {
-  readonly dimensions: TerminalDimensions;
+  readonly dimensions?: TerminalDimensions;
   readonly environment?: SytuiAdvancedAppOptions["environment"];
   readonly input?: StdioInputStream;
   readonly inputOwnership?: SytuiAdvancedAppOptions["inputOwnership"];
@@ -587,7 +587,7 @@ function assemblePublicNodeApp<State>(
 ): NodeTerminalApp<State, PublicTypes.UIElement> {
   return createNodeTerminalApp({
     ...(request.environment === undefined ? {} : { environment: request.environment }),
-    dimensions: request.dimensions,
+    ...(request.dimensions === undefined ? {} : { dimensions: request.dimensions }),
     ...(request.input === undefined ? {} : { input: request.input }),
     ...(request.inputOwnership === undefined ? {} : { inputOwnership: request.inputOwnership }),
     ...(request.mouseCapture === undefined ? {} : { mouseCapture: request.mouseCapture }),
@@ -814,6 +814,16 @@ function initialViewport<State>(
     (outputIsTTY ? readStreamDimensions(output) : null) ??
     (inputIsTTY ? readStreamDimensions(input) : null) ??
     DEFAULT_TERMINAL_DIMENSIONS
+  );
+}
+
+function hasExplicitViewport(
+  advanced: SytuiAdvancedAppOptions | undefined,
+  render: SytuiRenderOptions | undefined,
+): boolean {
+  return (
+    parseTerminalDimensions(render?.defaultViewport) !== null ||
+    parseTerminalDimensions(advanced?.environment?.dimensions) !== null
   );
 }
 

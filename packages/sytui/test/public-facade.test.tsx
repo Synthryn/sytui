@@ -2092,6 +2092,32 @@ describe("sytui public facade", () => {
     await app.close();
   });
 
+  it("refreshes stream dimensions that change before the first facade frame", async () => {
+    const input = new TestInput();
+    const output = new TestOutput();
+    output.columns = 80;
+    output.rows = 24;
+    let firstViewport: Readonly<{ readonly columns: number; readonly rows: number }> | undefined;
+    const base = appOptions(input, output);
+    const app = createApp({
+      ...base,
+      source: {
+        ...base.source,
+        render: (_state, context) => {
+          firstViewport = requireRenderContext(context).viewport;
+          return <text>viewport</text>;
+        },
+      },
+    });
+
+    output.columns = 120;
+    output.rows = 32;
+    await app.start();
+    expect(firstViewport).toEqual({ columns: 120, rows: 32 });
+    expect(app.interaction.snapshot.viewport).toEqual({ columns: 120, rows: 32 });
+    await app.close();
+  });
+
   it("passes one explicit viewport to public interaction and the Node host", async () => {
     const input = new TestInput();
     const output = new TestOutput();

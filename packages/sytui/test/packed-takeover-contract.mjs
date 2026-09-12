@@ -574,7 +574,6 @@ for (const viewport of [
       output,
       rawMode: true,
     },
-    render: { defaultViewport: { columns: 80, rows: 24 } },
     source,
   });
   output.columns = viewport.columns;
