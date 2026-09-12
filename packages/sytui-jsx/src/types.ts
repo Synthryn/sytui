@@ -140,6 +140,10 @@ export interface UILayoutStyle {
   readonly height?: UILength;
   readonly gap?: number;
   readonly padding?: number;
+  readonly paddingTop?: number;
+  readonly paddingRight?: number;
+  readonly paddingBottom?: number;
+  readonly paddingLeft?: number;
   readonly justify?: "start" | "center" | "end" | "space-between" | "space-around" | "space-evenly";
   readonly align?: "start" | "center" | "end" | "stretch";
   readonly textAlign?: "start" | "center" | "end";
@@ -540,6 +544,7 @@ const STYLE_KEYS = [
 ] as const;
 const STYLE_PATCH_KEYS = ["glyphProfile", "interaction", "layout", "paint"] as const;
 const LAYOUT_KEYS = [
+  "align",
   "direction",
   "gap",
   "height",
@@ -555,9 +560,21 @@ const LAYOUT_KEYS = [
   "paddingBottom",
   "paddingLeft",
   "scrollbarWidth",
+  "textAlign",
   "width",
 ] as const;
 const INTERACTION_KEYS = ["disabled", "focusable", "pointerEvents"] as const;
+const DIRECTION_VALUES = ["column", "row"] as const;
+const JUSTIFY_VALUES = [
+  "start",
+  "center",
+  "end",
+  "space-between",
+  "space-around",
+  "space-evenly",
+] as const;
+const ALIGN_VALUES = ["start", "center", "end", "stretch"] as const;
+const TEXT_ALIGN_VALUES = ["start", "center", "end"] as const;
 
 /** Lower a closed JSX style object through the core compiler. */
 export function compileUIStyle(
@@ -649,24 +666,30 @@ function authorLayout(
   label: string,
 ): NonNullable<AuthorStyle["layout"]> {
   assertKeys(source, LAYOUT_KEYS, `${label} layout`);
-  const direction = optionalString(source.direction, `${label} direction`);
-  if (direction !== undefined && direction !== "column" && direction !== "row")
-    throw styleValueError(`${label}.direction`, direction, "column or row");
-  const justify = optionalString(source.justify, `${label} justify`);
-  if (
-    justify !== undefined &&
-    justify !== "start" &&
-    justify !== "center" &&
-    justify !== "end" &&
-    justify !== "space-between" &&
-    justify !== "space-around" &&
-    justify !== "space-evenly"
-  )
-    throw styleValueError(
-      `${label}.justify`,
-      justify,
-      "start, center, end, space-between, space-around, or space-evenly",
-    );
+  const direction = optionalEnum(
+    source.direction,
+    `${label}.direction`,
+    DIRECTION_VALUES,
+    "column or row",
+  );
+  const justify = optionalEnum(
+    source.justify,
+    `${label}.justify`,
+    JUSTIFY_VALUES,
+    "start, center, end, space-between, space-around, or space-evenly",
+  );
+  const align = optionalEnum(
+    source.align,
+    `${label}.align`,
+    ALIGN_VALUES,
+    "start, center, end, or stretch",
+  );
+  const textAlign = optionalEnum(
+    source.textAlign,
+    `${label}.textAlign`,
+    TEXT_ALIGN_VALUES,
+    "start, center, or end",
+  );
   const overflow = optionalOverflow(source.overflow, `${label}.overflow`);
   const overflowX = optionalOverflow(source.overflowX, `${label}.overflowX`);
   const overflowY = optionalOverflow(source.overflowY, `${label}.overflowY`);
@@ -678,6 +701,8 @@ function authorLayout(
       : { height: authorLength(source.height, `${label} height`) }),
     ...(source.gap === undefined ? {} : { gap: requiredNumber(source.gap, `${label} gap`) }),
     ...(justify === undefined ? {} : { justify }),
+    ...(align === undefined ? {} : { align }),
+    ...(textAlign === undefined ? {} : { textAlign }),
     ...(source.padding === undefined
       ? {}
       : { padding: requiredNumber(source.padding, `${label} padding`) }),
@@ -713,6 +738,19 @@ function optionalOverflow(value: UIPropValue | undefined, label: string): Option
   if (valueText !== undefined && !isOverflowValue(valueText))
     throw styleValueError(label, valueText, "clip, hidden, scroll, or visible");
   return valueText;
+}
+
+function optionalEnum<Value extends string>(
+  value: UIPropValue | undefined,
+  label: string,
+  allowed: readonly Value[],
+  expected: string,
+): Value | undefined {
+  const valueText = optionalString(value, label);
+  if (valueText === undefined) return undefined;
+  const matched = allowed.find((candidate) => candidate === valueText);
+  if (matched === undefined) throw styleValueError(label, valueText, expected);
+  return matched;
 }
 
 const isOverflowValue = (value: string): value is OverflowValue =>

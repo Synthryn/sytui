@@ -22,6 +22,7 @@ const RESERVED_PROP_NAMES = new Set([
   "viewport",
 ]);
 const STYLE_LAYOUT_KEYS = new Set([
+  "align",
   "direction",
   "gap",
   "height",
@@ -32,10 +33,23 @@ const STYLE_LAYOUT_KEYS = new Set([
   "overflowX",
   "overflowY",
   "padding",
+  "paddingBottom",
+  "paddingLeft",
+  "paddingRight",
+  "paddingTop",
   "scrollbarWidth",
   "textAlign",
   "width",
 ]);
+const LAYOUT_ENUM_VALUES: Readonly<Record<string, readonly string[]>> = {
+  align: ["start", "center", "end", "stretch"],
+  direction: ["column", "row"],
+  justify: ["start", "center", "end", "space-between", "space-around", "space-evenly"],
+  overflow: ["clip", "hidden", "scroll", "visible"],
+  overflowX: ["clip", "hidden", "scroll", "visible"],
+  overflowY: ["clip", "hidden", "scroll", "visible"],
+  textAlign: ["start", "center", "end"],
+};
 const STYLE_PAINT_KEYS = new Set([
   "background",
   "border",
@@ -153,15 +167,9 @@ function appendLayoutStyle(
     if (length !== null) styles.set(name, length);
     return;
   }
-  if (
-    name === "direction" ||
-    name === "justify" ||
-    name === "textAlign" ||
-    name === "overflow" ||
-    name === "overflowX" ||
-    name === "overflowY"
-  ) {
-    styles.set(name, textStyleValue(value, `style.layout.${name}`));
+  const enumValues = LAYOUT_ENUM_VALUES[name];
+  if (enumValues !== undefined) {
+    styles.set(name, enumStyleValue(value, `style.layout.${name}`, enumValues));
     return;
   }
   styles.set(name, integerStyleValue(value, `style.layout.${name}`));
@@ -275,6 +283,18 @@ function textStyleValue(value: UIPropValue, label: string): SlicePropertyValue {
     throw new HostIdentityError("host-identity-invalid", `${label} must be text`);
   }
   return { kind: "text", value };
+}
+
+function enumStyleValue(
+  value: UIPropValue,
+  label: string,
+  allowed: readonly string[],
+): SlicePropertyValue {
+  const text = textStyleValue(value, label);
+  if (text.kind !== "text" || !allowed.includes(text.value)) {
+    throw new HostIdentityError("host-identity-invalid", `${label} has an unknown value`);
+  }
+  return text;
 }
 
 function optionalRecord(
