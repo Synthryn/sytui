@@ -129,6 +129,12 @@ pub struct RestoreIntent {
     pub cursor_hidden: bool,
 }
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+struct SuspendSnapshot {
+    intent: RestoreIntent,
+    output_fenced: bool,
+}
+
 impl RestoreIntent {
     const fn is_empty(self) -> bool {
         !self.raw_mode && !self.alternate_screen && !self.synchronized_output && !self.cursor_hidden
@@ -340,6 +346,7 @@ pub struct TerminalSession<IO: TerminalIo, PLATFORM: TerminalPlatform> {
     control_retry: u8,
     output: OutputState,
     output_fenced: bool,
+    suspend_snapshot: Option<SuspendSnapshot>,
     probes: Box<AsyncProbeCoordinator>,
     probe_input: VecDeque<crate::TerminalInputEvent>,
     probe_input_bytes: usize,
@@ -420,6 +427,7 @@ where
             control_retry: 0,
             output: OutputState::default(),
             output_fenced: false,
+            suspend_snapshot: None,
             probes,
             probe_input: VecDeque::new(),
             probe_input_bytes: 0,
@@ -469,6 +477,7 @@ where
             control_retry: 0,
             output: OutputState::default(),
             output_fenced: false,
+            suspend_snapshot: None,
             probes,
             probe_input: VecDeque::new(),
             probe_input_bytes: 0,
@@ -906,6 +915,11 @@ where
         &mut self.io
     }
 
+    #[cfg(test)]
+    pub(crate) fn platform_mut_for_test(&mut self) -> &mut PLATFORM {
+        &mut self.platform
+    }
+
     /// Reads bytes from the injected input stream.
     ///
     /// # Errors
@@ -1200,20 +1214,43 @@ where
         Ok(size)
     }
 
-    /// Restores modes owned by this session. A partial failure is retryable.
+    /// Restores modes owned by this session and permanently closes probes.
+    /// A partial failure is retryable and does not destroy probe state.
     ///
     /// # Errors
     ///
     /// Returns [`RestoreError`] when one or more owned modes remain unrestored;
     /// retrying the operation attempts only those modes.
     pub fn restore(&mut self) -> Result<RestoreOutcome, RestoreError> {
+        self.restore_modes(false)
+    }
+
+    /// Temporarily restores owned terminal modes while preserving probes and
+    /// queued input for a later [`Self::reacquire`].
+    ///
+    /// # Errors
+    ///
+    /// Returns [`RestoreError`] when one or more owned modes remain unrestored;
+    /// retrying the operation attempts only those modes.
+    pub fn suspend(&mut self) -> Result<RestoreOutcome, RestoreError> {
+        if self.suspend_snapshot.is_none() && self.state != LifecycleState::Restored {
+            self.suspend_snapshot = Some(SuspendSnapshot {
+                intent: self.pending_restore_intent(),
+                output_fenced: self.output_fenced,
+            });
+        }
+        self.restore_modes(true)
+    }
+
+    fn restore_modes(&mut self, preserve_probes: bool) -> Result<RestoreOutcome, RestoreError> {
         if self.state == LifecycleState::Restored {
+            if !preserve_probes {
+                self.close_probes();
+                self.suspend_snapshot = None;
+            }
             return Ok(RestoreOutcome::AlreadyRestored);
         }
 
-        self.probes.close();
-        self.probe_input.clear();
-        self.probe_input_bytes = 0;
         self.state = LifecycleState::Restoring;
         let mut alternate_screen = None;
         let mut raw_mode = None;
@@ -1237,8 +1274,12 @@ where
         }
 
         let remaining = self.pending_restore_intent();
-        if remaining.is_empty() && !self.output.needs_cleanup() {
+        if remaining.is_empty() && !self.output.needs_cleanup() && self.control_retry == 0 {
             self.state = LifecycleState::Restored;
+            if !preserve_probes {
+                self.close_probes();
+                self.suspend_snapshot = None;
+            }
             Ok(RestoreOutcome::Restored)
         } else {
             self.state = LifecycleState::RestorePending;
@@ -1246,38 +1287,129 @@ where
         }
     }
 
-    /// Reacquire raw and alternate-screen modes after a suspend restore.
+    fn close_probes(&mut self) {
+        self.probes.close();
+        self.probe_input.clear();
+        self.probe_input_bytes = 0;
+    }
+
+    /// Reacquires exactly the modes owned before the last [`Self::suspend`].
+    /// Headless sessions resume without acquiring platform modes.
     ///
     /// # Errors
     ///
     /// Returns [`SessionError::InvalidState`] unless the session is restored,
-    /// or [`SessionError::Platform`] when a mode cannot be reacquired.
+    /// or a platform/IO error when a mode cannot be reacquired.
     pub fn reacquire(&mut self) -> Result<(), SessionError> {
+        if self.state == LifecycleState::RestorePending && self.suspend_snapshot.is_some() {
+            self.restore_modes(true).map_err(|error| {
+                SessionError::Platform(error.raw_mode().unwrap_or(PlatformError::Failed))
+            })?;
+        }
         if self.state != LifecycleState::Restored {
             return Err(SessionError::InvalidState {
                 operation: Operation::Reacquire,
                 state: self.state,
             });
         }
-        if !self.capabilities.raw_mode {
-            return Err(SessionError::Platform(PlatformError::Unsupported));
+        let Some(snapshot) = self.suspend_snapshot else {
+            return Err(SessionError::InvalidState {
+                operation: Operation::Reacquire,
+                state: self.state,
+            });
+        };
+        let raw_attempted = snapshot.intent.raw_mode;
+        let mut raw_acquired = false;
+        if raw_attempted {
+            if !self.capabilities.raw_mode {
+                return Err(SessionError::Platform(PlatformError::Unsupported));
+            }
+            self.intent.raw_mode = true;
+            if let Err(error) = self.platform.enable_raw_mode() {
+                return self.rollback_reacquire(
+                    SessionError::Platform(error),
+                    raw_attempted,
+                    false,
+                    false,
+                );
+            }
+            raw_acquired = true;
         }
-        self.platform.enable_raw_mode().map_err(SessionError::Platform)?;
-        self.intent.raw_mode = true;
-        if self.capabilities.alternate_screen {
-            if let Err(error) = self.platform.enter_alternate_screen() {
-                if self.platform.disable_raw_mode().is_ok() {
-                    self.intent.raw_mode = false;
-                    self.state = LifecycleState::Restored;
-                } else {
-                    self.state = LifecycleState::RestorePending;
-                }
-                return Err(SessionError::Platform(error));
+
+        let alternate_attempted = snapshot.intent.alternate_screen;
+        if alternate_attempted {
+            if !self.capabilities.alternate_screen {
+                return self.rollback_reacquire(
+                    SessionError::Platform(PlatformError::Unsupported),
+                    raw_attempted,
+                    raw_acquired,
+                    false,
+                );
             }
             self.intent.alternate_screen = true;
+            if let Err(error) = self.platform.enter_alternate_screen() {
+                return self.rollback_reacquire(
+                    SessionError::Platform(error),
+                    raw_attempted,
+                    raw_acquired,
+                    true,
+                );
+            }
         }
+
         self.state = LifecycleState::Active;
+        self.output_fenced = snapshot.output_fenced;
+        if snapshot.intent.synchronized_output {
+            if let Err(error) = self.set_synchronized_output(true) {
+                return self.rollback_reacquire(
+                    error,
+                    raw_attempted,
+                    raw_acquired,
+                    alternate_attempted,
+                );
+            }
+        }
+        if snapshot.intent.cursor_hidden {
+            if let Err(error) = self.set_cursor_visible(false) {
+                return self.rollback_reacquire(
+                    error,
+                    raw_attempted,
+                    raw_acquired,
+                    alternate_attempted,
+                );
+            }
+        }
+        self.suspend_snapshot = None;
         Ok(())
+    }
+
+    fn rollback_reacquire(
+        &mut self,
+        error: SessionError,
+        raw_attempted: bool,
+        raw_acquired: bool,
+        alternate_attempted: bool,
+    ) -> Result<(), SessionError> {
+        let cleanup_error =
+            if self.state == LifecycleState::Active { self.cleanup_output().err() } else { None };
+        let alternate_error = if alternate_attempted || self.intent.alternate_screen {
+            self.platform.leave_alternate_screen().err()
+        } else {
+            None
+        };
+        let raw_error = if raw_attempted || raw_acquired {
+            self.platform.disable_raw_mode().err()
+        } else {
+            None
+        };
+        if cleanup_error.is_some() || alternate_error.is_some() || raw_error.is_some() {
+            self.state = LifecycleState::RestorePending;
+        } else {
+            self.intent.raw_mode = false;
+            self.intent.alternate_screen = false;
+            self.state = LifecycleState::Restored;
+        }
+        Err(error)
     }
 
     /// Closes the session by applying [`Self::restore`].

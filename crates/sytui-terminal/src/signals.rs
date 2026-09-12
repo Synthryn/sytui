@@ -49,6 +49,27 @@ pub enum SignalState {
     Closed,
 }
 
+/// A signal transition prepared without mutating the owner state.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct SignalPlan {
+    transition: SignalTransition,
+    next_state: SignalState,
+}
+
+impl SignalPlan {
+    /// Return the lifecycle work required by this plan.
+    #[must_use]
+    pub const fn transition(self) -> SignalTransition {
+        self.transition
+    }
+
+    /// Return the owner state committed by this plan.
+    #[must_use]
+    pub const fn next_state(self) -> SignalState {
+        self.next_state
+    }
+}
+
 /// Errors from invalid process-boundary transitions.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum SignalError {
@@ -94,46 +115,58 @@ impl SignalController {
         self.state
     }
 
+    /// Prepare one injected signal without changing owner state.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when a signal arrives after close or continuation lacks suspension.
+    pub fn plan(&self, signal: TerminalSignal) -> Result<SignalPlan, SignalError> {
+        let (transition, next_state) = match (self.state, signal) {
+            (SignalState::Closed, _) => return Err(SignalError::Closed),
+            (SignalState::Active, TerminalSignal::Interrupt) => {
+                (SignalTransition::Close, SignalState::InterruptPending)
+            }
+            (SignalState::InterruptPending | SignalState::Suspended, TerminalSignal::Interrupt) => {
+                (SignalTransition::ForceClose, SignalState::Closed)
+            }
+            (
+                SignalState::Active | SignalState::InterruptPending | SignalState::Suspended,
+                TerminalSignal::Terminate | TerminalSignal::Quit | TerminalSignal::Hangup,
+            ) => (SignalTransition::Close, SignalState::Closed),
+            (
+                SignalState::Active | SignalState::InterruptPending | SignalState::Suspended,
+                TerminalSignal::WindowChange,
+            )
+            | (SignalState::Suspended, TerminalSignal::Suspend) => {
+                (SignalTransition::None, self.state)
+            }
+            (SignalState::Active | SignalState::InterruptPending, TerminalSignal::Suspend) => {
+                (SignalTransition::Restore, SignalState::Suspended)
+            }
+            (SignalState::Suspended, TerminalSignal::Continue) => {
+                (SignalTransition::Reacquire, SignalState::Active)
+            }
+            (SignalState::Active | SignalState::InterruptPending, TerminalSignal::Continue) => {
+                return Err(SignalError::NotSuspended);
+            }
+        };
+        Ok(SignalPlan { transition, next_state })
+    }
+
+    /// Commit a previously prepared signal transition.
+    pub fn commit(&mut self, plan: SignalPlan) {
+        self.state = plan.next_state;
+    }
+
     /// Apply one injected signal and return the lifecycle work it requires.
     ///
     /// # Errors
     ///
     /// Returns an error when a signal arrives after close or continuation lacks suspension.
     pub fn handle(&mut self, signal: TerminalSignal) -> Result<SignalTransition, SignalError> {
-        match (self.state, signal) {
-            (SignalState::Closed, _) => Err(SignalError::Closed),
-            (SignalState::Active, TerminalSignal::Interrupt) => {
-                self.state = SignalState::InterruptPending;
-                Ok(SignalTransition::Close)
-            }
-            (SignalState::InterruptPending | SignalState::Suspended, TerminalSignal::Interrupt) => {
-                self.state = SignalState::Closed;
-                Ok(SignalTransition::ForceClose)
-            }
-            (
-                SignalState::Active | SignalState::InterruptPending | SignalState::Suspended,
-                TerminalSignal::Terminate | TerminalSignal::Quit | TerminalSignal::Hangup,
-            ) => {
-                self.state = SignalState::Closed;
-                Ok(SignalTransition::Close)
-            }
-            (
-                SignalState::Active | SignalState::InterruptPending | SignalState::Suspended,
-                TerminalSignal::WindowChange,
-            )
-            | (SignalState::Suspended, TerminalSignal::Suspend) => Ok(SignalTransition::None),
-            (SignalState::Active | SignalState::InterruptPending, TerminalSignal::Suspend) => {
-                self.state = SignalState::Suspended;
-                Ok(SignalTransition::Restore)
-            }
-            (SignalState::Suspended, TerminalSignal::Continue) => {
-                self.state = SignalState::Active;
-                Ok(SignalTransition::Reacquire)
-            }
-            (SignalState::Active | SignalState::InterruptPending, TerminalSignal::Continue) => {
-                Err(SignalError::NotSuspended)
-            }
-        }
+        let plan = self.plan(signal)?;
+        self.commit(plan);
+        Ok(plan.transition)
     }
 
     /// Mark a graceful close as completed after the terminal owner restores modes.

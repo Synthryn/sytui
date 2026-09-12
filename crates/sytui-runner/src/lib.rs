@@ -740,35 +740,53 @@ where
         at_ms: u64,
     ) -> Result<RunnerStep, RunnerError> {
         self.ensure_open()?;
-        let transition = self.signals.handle(signal)?;
-        let records = self.parser.signal(signal, at_ms);
-        let mut step = RunnerStep::default();
-        let mut semantic = Vec::new();
-        self.collect_records(records, &mut step, &mut semantic)?;
+        let plan = self.signals.plan(signal)?;
+        let transition = plan.transition();
+        let previous_exit_requested = self.exit_requested;
+        let result = (|| {
+            let records = self.parser.signal(signal, at_ms);
+            let mut step = RunnerStep::default();
+            let mut semantic = Vec::new();
+            self.collect_records(records, &mut step, &mut semantic)?;
 
-        let drains_output = match transition {
-            SignalTransition::Restore | SignalTransition::Close | SignalTransition::ForceClose => {
-                self.terminal.close()?;
-                false
-            }
-            SignalTransition::Reacquire => {
-                self.terminal.reacquire()?;
-                true
-            }
-            SignalTransition::None => {
-                if signal == TerminalSignal::WindowChange && self.terminal.is_active() {
-                    self.terminal.resize()?;
+            let drains_output = match transition {
+                SignalTransition::Restore => {
+                    self.terminal.suspend()?;
+                    false
                 }
-                true
+                SignalTransition::Close | SignalTransition::ForceClose => {
+                    self.terminal.close()?;
+                    false
+                }
+                SignalTransition::Reacquire => {
+                    self.terminal.reacquire()?;
+                    true
+                }
+                SignalTransition::None => {
+                    if signal == TerminalSignal::WindowChange && self.terminal.is_active() {
+                        self.terminal.resize()?;
+                    }
+                    true
+                }
+            };
+            let step = self.finish_step(step, semantic, drains_output)?;
+            if matches!(transition, SignalTransition::Close | SignalTransition::ForceClose)
+                && plan.next_state() == SignalState::Closed
+            {
+                self.close_runtime()?;
             }
-        };
-        let step = self.finish_step(step, semantic, drains_output)?;
-        if matches!(transition, SignalTransition::Close | SignalTransition::ForceClose)
-            && self.signals.state() == SignalState::Closed
-        {
-            self.close_runtime()?;
+            Ok(step)
+        })();
+        match result {
+            Ok(step) => {
+                self.signals.commit(plan);
+                Ok(step)
+            }
+            Err(error) => {
+                self.exit_requested = previous_exit_requested;
+                Err(error)
+            }
         }
-        Ok(step)
     }
 
     /// Execute one bounded owner-thread turn at an injected monotonic timestamp.
@@ -801,6 +819,7 @@ where
         }
         let outcome = self.terminal.close()?;
         self.close_runtime()?;
+        self.signals.mark_closed();
         Ok(outcome)
     }
 
@@ -808,7 +827,6 @@ where
         self.runtime.close_session(self.session)?;
         self.runtime.close_domain(self.domain)?;
         self.closed = true;
-        self.signals.mark_closed();
         Ok(())
     }
 
@@ -1039,11 +1057,19 @@ mod tests {
         calls: Vec<PlatformCall>,
         size: TerminalSize,
         fail_disable: bool,
+        fail_enable_on_call: Option<usize>,
+        enable_calls: usize,
     }
 
     impl Default for TestPlatform {
         fn default() -> Self {
-            Self { calls: Vec::new(), size: TerminalSize::new(80, 24), fail_disable: false }
+            Self {
+                calls: Vec::new(),
+                size: TerminalSize::new(80, 24),
+                fail_disable: false,
+                fail_enable_on_call: None,
+                enable_calls: 0,
+            }
         }
     }
 
@@ -1058,6 +1084,10 @@ mod tests {
 
         fn enable_raw_mode(&mut self) -> Result<(), PlatformError> {
             self.calls.push(PlatformCall::EnableRawMode);
+            self.enable_calls += 1;
+            if self.fail_enable_on_call == Some(self.enable_calls) {
+                return Err(PlatformError::Failed);
+            }
             Ok(())
         }
 
@@ -1189,6 +1219,49 @@ mod tests {
         assert_eq!(runner.signal_state(), SignalState::Closed);
         assert!(runner.is_closed());
         assert_eq!(runner.terminal().state(), LifecycleState::Restored);
+        Ok(())
+    }
+
+    #[test]
+    fn failed_suspend_and_continue_keep_signal_state_retryable() -> Result<(), RunnerError> {
+        let mut platform = TestPlatform::default();
+        platform.fail_disable = true;
+        platform.fail_enable_on_call = Some(2);
+        let mut runner = Runner::open(TestIo::default(), platform, config())?;
+
+        assert!(matches!(runner.signal(TerminalSignal::Suspend, 0), Err(RunnerError::Restore(_))));
+        assert_eq!(runner.signal_state(), SignalState::Active);
+        runner.signal(TerminalSignal::Suspend, 1)?;
+        assert_eq!(runner.signal_state(), SignalState::Suspended);
+
+        assert!(matches!(
+            runner.signal(TerminalSignal::Continue, 2),
+            Err(RunnerError::Terminal(SessionError::Platform(PlatformError::Failed)))
+        ));
+        assert_eq!(runner.signal_state(), SignalState::Suspended);
+        runner.signal(TerminalSignal::Continue, 3)?;
+        assert_eq!(runner.signal_state(), SignalState::Active);
+        runner.close()?;
+        Ok(())
+    }
+
+    #[test]
+    fn failed_termination_restores_and_retries_without_committing_closed_state()
+    -> Result<(), RunnerError> {
+        let mut platform = TestPlatform::default();
+        platform.fail_disable = true;
+        let mut runner = Runner::open(TestIo::default(), platform, config())?;
+
+        assert!(matches!(
+            runner.signal(TerminalSignal::Terminate, 0),
+            Err(RunnerError::Restore(_))
+        ));
+        assert_eq!(runner.signal_state(), SignalState::Active);
+        assert!(!runner.exit_requested());
+        assert!(!runner.is_closed());
+        runner.signal(TerminalSignal::Terminate, 1)?;
+        assert_eq!(runner.signal_state(), SignalState::Closed);
+        assert!(runner.is_closed());
         Ok(())
     }
 

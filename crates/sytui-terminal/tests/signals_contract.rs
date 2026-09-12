@@ -21,3 +21,14 @@ fn suspend_restores_and_continue_reacquires_modes() {
     assert_eq!(controller.state(), SignalState::Active);
     assert_eq!(controller.handle(TerminalSignal::Continue), Err(SignalError::NotSuspended));
 }
+
+#[test]
+fn planned_signal_does_not_mutate_until_commit() {
+    let mut controller = SignalController::new();
+    let plan = controller.plan(TerminalSignal::Suspend).expect("suspend plan");
+    assert_eq!(controller.state(), SignalState::Active);
+    assert_eq!(plan.transition(), SignalTransition::Restore);
+    assert_eq!(plan.next_state(), SignalState::Suspended);
+    controller.commit(plan);
+    assert_eq!(controller.state(), SignalState::Suspended);
+}

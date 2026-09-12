@@ -328,7 +328,9 @@ pub use route::{
     TerminalRouteCapabilities, TerminalRouteError, TerminalRouteHop, TerminalRouteHopKind,
     TerminalRouteMetadata, TerminalRouteSession, TerminalRouteStack,
 };
-pub use signals::{SignalController, SignalError, SignalState, SignalTransition, TerminalSignal};
+pub use signals::{
+    SignalController, SignalError, SignalPlan, SignalState, SignalTransition, TerminalSignal,
+};
 pub use sixel::{
     MAX_SIXEL_DIMENSION, MAX_SIXEL_ENCODED_BYTES, MAX_SIXEL_FALLBACK_BYTES,
     MAX_SIXEL_PALETTE_ENTRIES, MAX_SIXEL_PIXELS, MAX_SIXEL_WORK, SixelCapabilities,
@@ -663,11 +665,24 @@ mod tests {
         platform.fail_next(FakePlatformOperation::LeaveAlternateScreen, PlatformError::Failed);
 
         let mut session = TerminalSession::open(io, platform).expect("fake platform opens");
+        session
+            .start_probe(
+                ProbeRequest {
+                    query_bytes: 1,
+                    deadline_ms: 10,
+                    max_retries: 0,
+                    image_query_bytes: 0,
+                },
+                0,
+            )
+            .expect("probe starts");
         let error = session.restore().expect_err("restore failure is visible");
         assert!(error.remaining().alternate_screen);
         assert_eq!(session.state(), LifecycleState::RestorePending);
+        assert_eq!(session.outstanding_probes(), 1);
         assert_eq!(session.restore(), Ok(RestoreOutcome::Restored));
         assert_eq!(session.state(), LifecycleState::Restored);
+        assert_eq!(session.outstanding_probes(), 0);
     }
 
     #[test]
@@ -866,6 +881,92 @@ mod tests {
         session.restore().expect("restore succeeds");
         assert_eq!(session.io().output(), b"\x1b[?2026h\x1b[?25l\x1b[?2026l\x1b[?25h");
         assert_eq!(session.restore_intent(), super::RestoreIntent::default());
+    }
+
+    #[test]
+    fn suspend_resume_preserves_probe_and_output_ownership() {
+        let mut session =
+            TerminalSession::open(FakeTerminalIo::default(), FakeTerminalPlatform::default())
+                .expect("fake platform opens");
+        let token = session
+            .start_probe(
+                ProbeRequest {
+                    query_bytes: 1,
+                    deadline_ms: 10,
+                    max_retries: 0,
+                    image_query_bytes: 0,
+                },
+                0,
+            )
+            .expect("probe starts");
+        session.mark_probe_enhanced();
+        session.set_synchronized_output(true).expect("sync output");
+        session.set_cursor_visible(false).expect("hide cursor");
+
+        session.suspend().expect("suspend succeeds");
+        assert_eq!(session.state(), LifecycleState::Restored);
+        assert_eq!(session.outstanding_probes(), 1);
+        assert_eq!(session.probe_mode(), ProbeMode::Enhanced);
+        assert!(!session.restore_intent().synchronized_output);
+        assert!(!session.restore_intent().cursor_hidden);
+
+        session.reacquire().expect("resume succeeds");
+        assert_eq!(session.state(), LifecycleState::Active);
+        assert_eq!(session.outstanding_probes(), 1);
+        assert_eq!(session.probe_mode(), ProbeMode::Enhanced);
+        assert!(session.restore_intent().synchronized_output);
+        assert!(session.restore_intent().cursor_hidden);
+        session.cancel_probe(token).expect("probe remains cancellable");
+        session.close().expect("close succeeds");
+    }
+
+    #[test]
+    fn headless_suspend_resume_acquires_no_platform_modes() {
+        let calls = Arc::new(Mutex::new(Vec::new()));
+        let mut session = TerminalSession::open_headless(
+            FakeTerminalIo::default(),
+            RecordingPlatform::new(Arc::clone(&calls)),
+        )
+        .expect("headless session");
+        session.suspend().expect("headless suspend");
+        session.reacquire().expect("headless resume");
+        assert_eq!(session.state(), LifecycleState::Active);
+        assert!(calls.lock().map_or_else(|_| false, |calls| calls.is_empty()));
+        session.close().expect("headless close");
+    }
+
+    #[test]
+    fn suspend_and_resume_failures_are_retryable_without_losing_probe_state() {
+        let mut session =
+            TerminalSession::open(FakeTerminalIo::default(), FakeTerminalPlatform::default())
+                .expect("fake platform opens");
+        let _token = session
+            .start_probe(
+                ProbeRequest {
+                    query_bytes: 1,
+                    deadline_ms: 10,
+                    max_retries: 0,
+                    image_query_bytes: 0,
+                },
+                0,
+            )
+            .expect("probe starts");
+        session
+            .platform_mut_for_test()
+            .fail_next(FakePlatformOperation::DisableRawMode, PlatformError::Failed);
+        assert!(session.suspend().is_err());
+        assert_eq!(session.state(), LifecycleState::RestorePending);
+        assert_eq!(session.outstanding_probes(), 1);
+        session.suspend().expect("suspend retry");
+        session
+            .platform_mut_for_test()
+            .fail_next(FakePlatformOperation::EnableRawMode, PlatformError::Failed);
+        assert!(session.reacquire().is_err());
+        assert_eq!(session.state(), LifecycleState::Restored);
+        assert_eq!(session.outstanding_probes(), 1);
+        session.reacquire().expect("resume retry");
+        assert_eq!(session.state(), LifecycleState::Active);
+        session.close().expect("close succeeds");
     }
 
     #[test]
