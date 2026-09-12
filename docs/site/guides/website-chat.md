@@ -111,7 +111,7 @@ export function WebsiteChat({ columns }: { columns: number }): UIElement {
               </Panel>
             </Stack>
             <Composer
-              className={cx("w-full bg-surface border-border")}
+              className={cx("w-full h-3 bg-surface border-border")}
               columns={columns}
               height={2}
               label="message composer"

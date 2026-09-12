@@ -177,10 +177,19 @@ function executeWebsiteChatRecipe(scratch) {
 import assert from "node:assert/strict";
 import { createComponentTestRenderer } from "@sytui/testing";
 
-function requireCommand(result, commandId) {
+function requireCommand(result, commandId, commandTargets, inputRoute) {
   assert.equal(result.ok, true);
   if (!result.ok) throw new Error("input route failed for " + commandId);
-  assert.equal(result.value.command?.commandId, commandId);
+  const command = result.value.command;
+  assert.ok(command !== null, "input route did not produce a command");
+  assert.equal(command.inputRoute, inputRoute);
+  assert.notEqual(command.actionId, null);
+  assert.notEqual(command.targetId, null);
+  const target = commandTargets.find((candidate) => candidate.commandId === command.commandId);
+  assert.ok(target !== undefined, "command target was not published");
+  assert.equal(target.semanticCommandId, commandId);
+  assert.equal(target.actionId.toString(), command.actionId);
+  assert.equal(target.nodeId.toString(), command.targetId.toString());
 }
 
 for (const columns of [120, 40]) {
@@ -206,9 +215,19 @@ for (const columns of [120, 40]) {
 
     const contextButton = renderer.screen.getByRole("button", { name: "toggle context" });
     const contextPointer = await renderer.user.clickTarget(contextButton);
-    requireCommand(contextPointer, "chat.context.toggle");
+    requireCommand(
+      contextPointer,
+      "chat.context.toggle",
+      renderer.output.interaction.commandTargets,
+      "pointer",
+    );
     const contextKeyboard = await renderer.user.keyboard("Control+K");
-    requireCommand(contextKeyboard, "chat.context.toggle");
+    requireCommand(
+      contextKeyboard,
+      "chat.context.toggle",
+      renderer.output.interaction.commandTargets,
+      "keyboard",
+    );
 
     const composerInput = renderer.screen.getByRole("textbox", {
       name: "message composer input",
@@ -216,11 +235,21 @@ for (const columns of [120, 40]) {
     const focused = await renderer.user.clickTarget(composerInput);
     assert.equal(focused.ok, true);
     const sendKeyboard = await renderer.user.keyboard("Control+Enter");
-    requireCommand(sendKeyboard, "chat.send");
+    requireCommand(
+      sendKeyboard,
+      "chat.send",
+      renderer.output.interaction.commandTargets,
+      "keyboard",
+    );
 
     const sendButton = renderer.screen.getByRole("button", { name: "send" });
     const sendPointer = await renderer.user.clickTarget(sendButton);
-    requireCommand(sendPointer, "chat.send");
+    requireCommand(
+      sendPointer,
+      "chat.send",
+      renderer.output.interaction.commandTargets,
+      "pointer",
+    );
     assert.deepEqual(seen, [
       "chat.context.toggle",
       "chat.context.toggle",
@@ -271,10 +300,19 @@ function executeComposerLifecycleRecipe(scratch) {
 import assert from "node:assert/strict";
 import { createComponentTestRenderer } from "@sytui/testing";
 
-function requireCommand(result, commandId) {
+function requireCommand(result, commandId, commandTargets, inputRoute) {
   assert.equal(result.ok, true);
   if (!result.ok) throw new Error("input route failed for " + commandId);
-  assert.equal(result.value.command?.commandId, commandId);
+  const command = result.value.command;
+  assert.ok(command !== null, "input route did not produce a command");
+  assert.equal(command.inputRoute, inputRoute);
+  assert.notEqual(command.actionId, null);
+  assert.notEqual(command.targetId, null);
+  const target = commandTargets.find((candidate) => candidate.commandId === command.commandId);
+  assert.ok(target !== undefined, "command target was not published");
+  assert.equal(target.semanticCommandId, commandId);
+  assert.equal(target.actionId.toString(), command.actionId);
+  assert.equal(target.nodeId.toString(), command.targetId.toString());
 }
 
 let resolveSend;
@@ -290,7 +328,12 @@ const renderer = createComponentTestRenderer(example.view(), {
 try {
   const input = renderer.screen.getByRole("textbox", { name: "composer input" });
   assert.equal((await renderer.user.clickTarget(input)).ok, true);
-  requireCommand(await renderer.user.keyboard("Control+Enter"), "chat.send");
+  requireCommand(
+    await renderer.user.keyboard("Control+Enter"),
+    "chat.send",
+    renderer.output.interaction.commandTargets,
+    "keyboard",
+  );
   assert.equal(example.state.status, "loading");
   resolveSend();
   await sendWork;
@@ -322,7 +365,12 @@ const pendingRenderer = createComponentTestRenderer(pending.view(), {
 try {
   const input = pendingRenderer.screen.getByRole("textbox", { name: "composer input" });
   assert.equal((await pendingRenderer.user.clickTarget(input)).ok, true);
-  requireCommand(await pendingRenderer.user.keyboard("Escape"), "chat.cancel");
+  requireCommand(
+    await pendingRenderer.user.keyboard("Escape"),
+    "chat.cancel",
+    pendingRenderer.output.interaction.commandTargets,
+    "keyboard",
+  );
   assert.equal(pending.state.status, "idle");
   assert.equal(pending.controller.snapshot.value, "");
   assert.equal(observedSignal.aborted, true);
@@ -334,7 +382,12 @@ try {
   assert.equal(pending.state.status, "idle");
 
   const stop = pendingRenderer.screen.getByRole("button", { name: "stop" });
-  requireCommand(await pendingRenderer.user.clickTarget(stop), "chat.cancel");
+  requireCommand(
+    await pendingRenderer.user.clickTarget(stop),
+    "chat.cancel",
+    pendingRenderer.output.interaction.commandTargets,
+    "pointer",
+  );
 } finally {
   assert.equal(pendingRenderer.dispose().ok, true);
 }
