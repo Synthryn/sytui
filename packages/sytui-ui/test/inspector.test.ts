@@ -15,6 +15,14 @@ import {
 
 describe("@sytui/ui Inspector", () => {
   it("derives the empty semantic from admitted items and sections", () => {
+    const empty = Inspector({ emptyLabel: "waiting for data" });
+    expect(empty.props).toMatchObject({
+      semantics: { role: "list", value: "waiting for data" },
+    });
+    expect(empty.children[0]?.props).toMatchObject({ text: "waiting for data" });
+    expect(
+      Inspector({ emptyLabel: "waiting for data", semantics: { value: "custom status" } }).props,
+    ).toMatchObject({ semantics: { value: "custom status" } });
     expect(Inspector({}).props).toMatchObject({
       semantics: { role: "list", value: "no properties" },
     });

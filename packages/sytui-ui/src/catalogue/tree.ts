@@ -172,7 +172,14 @@ export const Tree: CatalogueComponent<TreeProps> = (props: TreeProps): UIElement
         ),
         { disabled: surfaceDisabled, focusable: false },
       ),
-      semantics: treeSemantics(rest.semantics, rest.id, label, visible, surfaceDisabled),
+      semantics: treeSemantics(
+        rest.semantics,
+        rest.id,
+        label,
+        emptyLabel,
+        visible,
+        surfaceDisabled,
+      ),
     }),
   );
 };
@@ -590,6 +597,7 @@ function treeSemantics(
   source: UISemantics | undefined,
   treeId: UIKey | undefined,
   label: string,
+  emptyLabel: string,
   visible: readonly VisibleTreeItem[],
   disabled: boolean,
 ): UISemantics {
@@ -603,7 +611,8 @@ function treeSemantics(
     ),
     role: "tree",
     name: source?.name ?? label,
-    value: source?.value ?? `${String(visibleCount)} visible items`,
+    value:
+      source?.value ?? (visibleCount === 0 ? emptyLabel : `${String(visibleCount)} visible items`),
     ...(disabled ? { state: { ...source?.state, disabled: true } } : {}),
   };
 }

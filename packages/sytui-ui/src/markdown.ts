@@ -91,6 +91,7 @@ export const Markdown: CatalogueComponent<MarkdownProps> = (props: MarkdownProps
     ...rest
   } = props;
   const label = boundedLabel(sourceLabel ?? "markdown");
+  const boundedEmptyLabel = boundedText(emptyLabel);
   const snapshot =
     controller === undefined ? undefined : updateController(controller, source, chunks);
   const input =
@@ -103,7 +104,7 @@ export const Markdown: CatalogueComponent<MarkdownProps> = (props: MarkdownProps
   const blocks = snapshot?.blocks ?? parseBlocks(text ?? "", input?.truncated ?? false);
   const content =
     blocks.length === 0
-      ? [Text({ text: boundedText(emptyLabel), tone: "muted" })]
+      ? [Text({ text: boundedEmptyLabel, tone: "muted" })]
       : blocks.map((block, index) => renderCachedBlock(block, index, highlighter));
   return NativeView(
     cleanProps({
@@ -121,11 +122,7 @@ export const Markdown: CatalogueComponent<MarkdownProps> = (props: MarkdownProps
         name: rest.semantics?.name ?? label,
         value:
           rest.semantics?.value ??
-          (snapshot === undefined
-            ? input?.truncated
-              ? MARKDOWN_TRUNCATION_MARKER
-              : boundedSemanticValue(text ?? "")
-            : semanticValueForSnapshot(snapshot)),
+          markdownSemanticValue(blocks, snapshot, input, text, boundedEmptyLabel),
         live: rest.semantics?.live ?? (streaming ? "polite" : "off"),
       },
     }),
@@ -170,6 +167,19 @@ function updateController(
 
 function parseBlocks(source: string, sourceTruncated = false): readonly MarkdownBlock[] {
   return parseMarkdown(source, sourceTruncated).blocks;
+}
+
+function markdownSemanticValue(
+  blocks: readonly MarkdownBlock[],
+  snapshot: MarkdownControllerSnapshot | undefined,
+  input: BoundedSource | undefined,
+  text: string | undefined,
+  emptyLabel: string,
+): string {
+  if (blocks.length === 0) return emptyLabel;
+  if (snapshot !== undefined) return semanticValueForSnapshot(snapshot);
+  if (input?.truncated) return MARKDOWN_TRUNCATION_MARKER;
+  return boundedSemanticValue(text ?? "");
 }
 
 function renderBlock(

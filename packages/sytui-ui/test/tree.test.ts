@@ -58,6 +58,35 @@ function projectTree(
 }
 
 describe("@sytui/ui tree", () => {
+  it("uses the caller empty label in the root semantic without overriding explicit values", () => {
+    const empty = Tree({
+      emptyLabel: "waiting for data",
+      items: [],
+    });
+    expect(empty.props).toMatchObject({
+      semantics: { role: "tree", value: "waiting for data" },
+    });
+    expect(childAt(empty, 0).props).toMatchObject({ text: "waiting for data" });
+    expect(
+      Tree({
+        emptyLabel: "waiting for data",
+        items: [],
+        semantics: { value: "custom status" },
+      }).props,
+    ).toMatchObject({ semantics: { value: "custom status" } });
+
+    const rendered = requireRender(
+      renderNative(empty, {
+        sessionGeneration: 1n,
+        revision: 1n,
+        baseRevision: null,
+        viewport: { columns: 20, rows: 8 },
+      }),
+    );
+    expect(rendered.cellFrame.columns).toBe(20);
+    expect(rendered.cellFrame.cells).toHaveLength(20 * 8);
+  });
+
   it("projects controller focus as one roving treeitem and routes structural keys", () => {
     const controller = new TreeController({
       items: [

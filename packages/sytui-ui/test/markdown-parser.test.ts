@@ -35,6 +35,23 @@ function isRecord(value: UIPropValue | undefined): value is Readonly<Record<stri
 }
 
 describe("bounded Markdown parser and projector", () => {
+  it("exposes the caller empty label in the root semantic and keeps explicit values", () => {
+    const empty = Markdown({ emptyLabel: "waiting for data" });
+    expect(empty.props).toMatchObject({
+      semantics: { role: "document", value: "waiting for data" },
+    });
+    expect(empty.children[0]?.props).toMatchObject({ text: "waiting for data" });
+    expect(
+      Markdown({
+        emptyLabel: "waiting for data",
+        semantics: { value: "custom status" },
+      }).props,
+    ).toMatchObject({ semantics: { value: "custom status" } });
+
+    const rendered = renderAt(empty, 20);
+    expect(rendered.result.frame.spans.every((span) => span.text.length <= 20)).toBe(true);
+  });
+
   it("projects headings, lists, quotes, tables, thematic breaks, and inline code", () => {
     const parsed = parseMarkdown(
       "# Summary\n\n- one\n- two\n\n> quoted **text**\n\n| Name | Value |\n| :--- | ---: |\n| alpha | `1` |\n\n---\n\ninline ~~old~~ and [docs](https://example.test/docs)",

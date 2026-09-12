@@ -125,6 +125,7 @@ export const Inspector: CatalogueComponent<InspectorProps> = (props: InspectorPr
       semantics: inspectorSemantics(
         rest.semantics,
         safeLabel,
+        safeEmptyLabel,
         budget.items,
         budget.sections,
         budget.hiddenValues,
@@ -365,6 +366,7 @@ function displayValue(item: InspectorItem, options: RenderOptions): string {
 function inspectorSemantics(
   source: UISemantics | undefined,
   label: string,
+  emptyLabel: string,
   itemCount: number,
   sectionCount: number,
   hiddenValues: number,
@@ -378,7 +380,7 @@ function inspectorSemantics(
   const sourceValue = safeSemanticText(
     source?.value,
     MAX_VALUE_LENGTH,
-    empty ? "no properties" : `${String(itemCount)} properties`,
+    empty ? emptyLabel : `${String(itemCount)} properties`,
   );
   const description = boundedDescription(source?.description, disclosure);
   return {
