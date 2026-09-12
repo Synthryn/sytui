@@ -13,6 +13,39 @@ function styleValue(
 }
 
 describe("resolved JSX style retention", () => {
+  it("retains the native motion artifact beside scalar host styles", () => {
+    const artifact = {
+      policy: "full" as const,
+      transitions: [],
+      keyframes: [],
+      animations: [],
+      diagnostics: [],
+    };
+    const retention = new StyleRetention({
+      motionAuthoring: {
+        compile(input) {
+          expect(input).toMatchObject({
+            policy: "full",
+            transitions: [
+              {
+                properties: ["opacity"],
+                timing: { durationMs: 200, delayMs: 0, easing: "ease-out" },
+              },
+            ],
+          });
+          return artifact;
+        },
+      },
+    });
+    const element = createElement("text", {
+      className: "transition-opacity duration-200 ease-out",
+      text: "motion",
+    });
+
+    retention.resolve(element);
+    expect(retention.resolveMotion(element)).toBe(artifact);
+  });
+
   it("retains the complete default style before compacting host values", () => {
     const retention = new StyleRetention();
     const element = createElement("text", { text: "default" });

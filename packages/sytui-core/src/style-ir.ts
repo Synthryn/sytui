@@ -11,6 +11,7 @@ import {
 } from "@sytui/spec";
 
 import { cloneLength } from "./style-validation.ts";
+import type { MotionAuthoringNativeAdapter, MotionCompilation } from "./motion-authoring.ts";
 import type { StyleTheme } from "./style.ts";
 
 export type StyleGlyphProfile = "unicode" | "ascii";
@@ -194,9 +195,13 @@ export interface StyleCompilation {
   readonly glyphs: Readonly<Record<string, string>>;
   readonly utilities: readonly string[];
   readonly appliedVariants: readonly string[];
+  /** Rust-owned motion artifact, when a native motion adapter was supplied. */
+  readonly motion: MotionCompilation | null;
 }
 
 export interface StyleCompilerOptions {
   readonly maxCacheEntries?: number;
   readonly theme?: StyleTheme;
+  /** Rust-owned motion admission for transition and bounded animation classes. */
+  readonly motionAuthoring?: MotionAuthoringNativeAdapter;
 }

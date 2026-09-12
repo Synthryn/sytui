@@ -142,3 +142,9 @@ compiler. Pass bounded `transitions`, `keyframes`, `animations`, and an
 optional `policy` record; it does not parse utilities, read a clock, schedule
 frames, or interpolate values. Node hosts provide the adapter through
 `createNativeMotionAuthoring`.
+
+To route class utilities through the same boundary, create a style compiler
+with `motionAuthoring: createNativeMotionAuthoring()` (or another native
+adapter). `transition-opacity duration-200 ease-out` is retained as a typed
+artifact; without an adapter, motion utilities fail closed with a stable
+diagnostic rather than pretending to be browser CSS.

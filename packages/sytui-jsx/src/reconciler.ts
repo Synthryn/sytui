@@ -9,6 +9,7 @@ import {
 import { renderComponent, type UIComponentIdentity } from "./elements.ts";
 import type { SliceHandle } from "./mutation-slice.ts";
 import type { UIElement } from "./types.ts";
+import type { MotionCompilation } from "@sytui/core";
 
 export interface ComponentErrorContext {
   readonly phase: "render" | "reconcile";
@@ -92,6 +93,10 @@ export class IncrementalComponentReconciler {
 
   handleFor(identity: string): SliceHandle | null {
     return this.#host.handleFor(identity);
+  }
+
+  motionFor(identity: string): MotionCompilation | null {
+    return this.#host.motionFor(identity);
   }
 
   private commit(

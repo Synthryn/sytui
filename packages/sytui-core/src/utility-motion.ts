@@ -1,20 +1,30 @@
 import type { ResolvedTheme } from "./style.ts";
 import type { MutableStyle } from "./style-utilities.ts";
+import type {
+  MotionAuthoringInput,
+  MotionEasing,
+  MotionPropertyReference,
+} from "./motion-authoring.ts";
 import { invalid, limit, StyleInputError, validateUtilityToken } from "./style-validation.ts";
 
-/** Bounds shared with the current terminal-safe style scalar contract. */
+/** Maximum duration admitted by the Rust motion timeline contract. */
 export const MAX_MOTION_DURATION_MS = 32_768;
+/** Maximum delay admitted by the Rust motion timeline contract. */
 export const MAX_MOTION_DELAY_MS = 32_768;
-export const MAX_MOTION_NAME_BYTES = 128;
-export const MAX_MOTION_PROPERTIES = 16;
+/** Maximum finite repeat count admitted by the Rust motion timeline contract. */
 export const MAX_MOTION_REPEAT = 32_768;
+/** Maximum UTF-8 bytes in a motion or keyframe name. */
+export const MAX_MOTION_NAME_BYTES = 128;
+/** Maximum properties in one bounded transition declaration. */
+export const MAX_MOTION_PROPERTIES = 16;
 
 export const MOTION_UNSUPPORTED_PROPERTY_CODE = "SYTUI_STYLE_UNSUPPORTED_PROPERTY" as const;
 export const MOTION_UNSUPPORTED_REASON =
-  "motion declarations have no current typed StyleIR or terminal scheduler route";
+  "motion declarations require the explicit native motion authoring handoff";
 export const MOTION_UNSUPPORTED_REMEDY =
-  "remove the motion utility or use a StyleIR revision with a typed terminal motion route";
+  "compile the motion utilities with a native motion authoring adapter";
 
+/** Canonical motion spellings retained for compatibility inventory tooling. */
 export const MOTION_CANONICAL_TOKENS = Object.freeze([
   "ease-linear",
   "ease-*",
@@ -66,154 +76,255 @@ export interface MotionUtilityDiagnostic {
   readonly remedy: string;
 }
 
+const DEFAULT_TRANSITION_PROPERTIES = Object.freeze([
+  "color",
+  "background-color",
+  "border-color",
+  "opacity",
+] as const);
+
 const TRANSITION_GROUPS: Readonly<Record<string, readonly string[]>> = Object.freeze({
-  all: Object.freeze(["all"]),
-  colors: Object.freeze([
-    "color",
-    "background-color",
-    "border-color",
-    "outline-color",
-    "text-decoration-color",
-    "fill",
-    "stroke",
-  ]),
+  all: DEFAULT_TRANSITION_PROPERTIES,
+  colors: Object.freeze(["color", "background-color", "border-color"]),
   opacity: Object.freeze(["opacity"]),
-  shadow: Object.freeze(["box-shadow"]),
-  transform: Object.freeze(["transform", "translate", "scale", "rotate"]),
 });
 
-/** Convert reduced-motion evidence to the policy understood by later phases. */
+type ParsedMotionUtility =
+  | Readonly<{
+      readonly kind: "transition";
+      readonly property: "transition-property";
+      readonly utility: string;
+      readonly properties: readonly MotionPropertyReference[];
+      readonly disabled: boolean;
+    }>
+  | Readonly<{
+      readonly kind: "duration" | "delay";
+      readonly property: "transition-duration" | "transition-delay";
+      readonly utility: string;
+      readonly value: number;
+    }>
+  | Readonly<{
+      readonly kind: "easing";
+      readonly property: "transition-timing-function";
+      readonly utility: string;
+      readonly value: MotionEasing;
+    }>
+  | Readonly<{
+      readonly kind: "animation";
+      readonly property: "animation";
+      readonly utility: string;
+      readonly name: string;
+    }>;
+
+/** Build the Rust-owned declaration record for active motion utility tokens. */
+export function motionAuthoringInput(
+  utilities: readonly string[],
+  policy: MotionPolicy = "full",
+): MotionAuthoringInput {
+  let properties: readonly MotionPropertyReference[] = [];
+  let durationMs = 0;
+  let delayMs = 0;
+  let easing: MotionEasing = "ease";
+  let hasTiming = false;
+  let disabled = false;
+  const animations: { readonly name: string; readonly timing: { readonly durationMs: number } }[] =
+    [];
+
+  for (const utility of utilities) {
+    const parsed = parseMotionUtility(utility);
+    if (parsed === null) continue;
+    switch (parsed.kind) {
+      case "transition":
+        properties = parsed.properties;
+        disabled = parsed.disabled;
+        break;
+      case "duration":
+        durationMs = parsed.value;
+        hasTiming = true;
+        break;
+      case "delay":
+        delayMs = parsed.value;
+        hasTiming = true;
+        break;
+      case "easing":
+        easing = parsed.value;
+        hasTiming = true;
+        break;
+      case "animation":
+        if (parsed.name !== "none") animations.push({ name: parsed.name, timing: { durationMs } });
+        break;
+    }
+  }
+
+  const transitions =
+    !disabled && (properties.length > 0 || hasTiming)
+      ? [
+          {
+            properties: properties.length > 0 ? properties : DEFAULT_TRANSITION_PROPERTIES,
+            timing: { durationMs, delayMs, easing },
+          },
+        ]
+      : [];
+  return {
+    policy,
+    transitions,
+    ...(animations.length === 0 ? {} : { animations }),
+  };
+}
+
+/** Convert reduced-motion evidence to the policy understood by Rust. */
 export function motionPolicy(reducedMotion: boolean, disabled = false): MotionPolicy {
   if (disabled) return "disabled";
   return reducedMotion ? "reduced" : "full";
 }
 
-/**
- * Return a stable unsupported diagnostic without mutating a style.
- *
- * Parsing still happens first, so malformed values report their boundary error
- * rather than being hidden behind the unavailable-runtime diagnostic.
- */
+/** Return a stable unsupported diagnostic without mutating a style. */
 export function motionUtilityDiagnostic(
   utility: string,
   theme?: ResolvedTheme,
 ): MotionUtilityDiagnostic {
   const parsed = parseMotionUtility(utility, theme);
-  if (parsed === null) invalid("a recognized unsupported motion utility", utility);
+  if (parsed === null) invalid("a recognized motion utility", utility);
   return Object.freeze({
     code: MOTION_UNSUPPORTED_PROPERTY_CODE,
-    property: parsed.property,
+    property:
+      parsed.property === "transition-property" && utility.startsWith("transition-")
+        ? "transition-property"
+        : parsed.property,
     utility,
     reason: MOTION_UNSUPPORTED_REASON,
     remedy: MOTION_UNSUPPORTED_REMEDY,
   });
 }
 
-/** Validate a motion utility and report its absent terminal route explicitly. */
-export function validateMotionUtility(utility: string, theme?: ResolvedTheme): boolean {
-  validateUtilityToken(utility);
-  const diagnostic = motionUtilityDiagnosticOrNull(utility, theme);
-  if (diagnostic === null) return false;
-  throw unsupportedMotion(diagnostic);
-}
-
-/**
- * Apply one motion utility through the family boundary.
- *
- * The current StyleIR has no motion field, so recognized values must fail
- * closed. Unknown utility bodies return false and do not touch the target.
- */
-export function applyMotionUtility(target: MutableStyle, utility: string): boolean {
-  void target;
-  return validateMotionUtility(utility);
-}
-
-function motionUtilityDiagnosticOrNull(
+/** Validate one motion utility without claiming that a host will schedule it. */
+export function validateMotionUtility(
   utility: string,
   theme?: ResolvedTheme,
-): MotionUtilityDiagnostic | null {
-  const parsed = parseMotionUtility(utility, theme);
-  if (parsed === null) return null;
-  return Object.freeze({
-    code: MOTION_UNSUPPORTED_PROPERTY_CODE,
-    property: parsed.property,
-    utility,
-    reason: MOTION_UNSUPPORTED_REASON,
-    remedy: MOTION_UNSUPPORTED_REMEDY,
-  });
-}
-
-function unsupportedMotion(diagnostic: MotionUtilityDiagnostic): StyleInputError {
-  return new StyleInputError(
-    "SYTUI_REQUIRED_FEATURE_UNAVAILABLE",
-    `a typed StyleIR motion property (${diagnostic.property})`,
-    `${diagnostic.property}: ${diagnostic.utility}; ${diagnostic.reason}`,
-    diagnostic.remedy,
-  );
-}
-
-function parseMotionUtility(utility: string, _theme?: ResolvedTheme): MotionUtilityIntent | null {
+  authoring = false,
+): boolean {
   validateUtilityToken(utility);
-  if (utility === "transition") return intent("transition-property", utility, "default");
-  if (utility === "transition-none") return intent("transition-property", utility, "none");
-  if (utility === "transition-discrete") {
-    return intent("transition-behavior", utility, "allow-discrete");
+  const parsed = parseMotionUtility(utility, theme);
+  if (parsed === null) return false;
+  if (!authoring) {
+    throw new StyleInputError(
+      "SYTUI_REQUIRED_FEATURE_UNAVAILABLE",
+      "the explicit native motion authoring handoff",
+      utility,
+      MOTION_UNSUPPORTED_REMEDY,
+    );
   }
-  if (utility === "transition-normal") return intent("transition-behavior", utility, "normal");
-  if (utility.startsWith("transition-")) {
-    const value = utility.slice("transition-".length);
-    parseTransitionValue(value, utility);
-    return intent("transition-property", utility, value);
-  }
+  return true;
+}
 
+/** Retain one motion utility for the compiler's native authoring handoff. */
+export function applyMotionUtility(
+  target: MutableStyle,
+  utility: string,
+  authoring = false,
+): boolean {
+  if (!validateMotionUtility(utility, undefined, authoring)) return false;
+  target.motionUtilities.push(utility);
+  return true;
+}
+
+function parseMotionUtility(utility: string, _theme?: ResolvedTheme): ParsedMotionUtility | null {
+  validateUtilityToken(utility);
+  if (utility === "transition") {
+    return {
+      kind: "transition",
+      property: "transition-property",
+      utility,
+      properties: DEFAULT_TRANSITION_PROPERTIES,
+      disabled: false,
+    };
+  }
+  if (utility === "transition-none") {
+    return {
+      kind: "transition",
+      property: "transition-property",
+      utility,
+      properties: [],
+      disabled: true,
+    };
+  }
+  if (utility === "transition-discrete" || utility === "transition-normal") {
+    return {
+      kind: "transition",
+      property: "transition-property",
+      utility,
+      properties: [],
+      disabled: false,
+    };
+  }
+  if (utility.startsWith("transition-")) {
+    return {
+      kind: "transition",
+      property: "transition-property",
+      utility,
+      properties: parseTransitionValue(utility.slice("transition-".length), utility),
+      disabled: false,
+    };
+  }
   if (utility.startsWith("duration-")) {
-    const value = utility.slice("duration-".length);
-    parseTime(value, "duration", utility);
-    return intent("transition-duration", utility, value);
+    return {
+      kind: "duration",
+      property: "transition-duration",
+      utility,
+      value: parseTime(utility.slice("duration-".length), "duration", utility),
+    };
   }
   if (utility.startsWith("delay-")) {
-    const value = utility.slice("delay-".length);
-    parseTime(value, "delay", utility);
-    return intent("transition-delay", utility, value);
+    return {
+      kind: "delay",
+      property: "transition-delay",
+      utility,
+      value: parseTime(utility.slice("delay-".length), "delay", utility),
+    };
   }
   if (utility.startsWith("ease-")) {
-    const value = utility.slice("ease-".length);
-    parseEasing(value, utility);
-    return intent("transition-timing-function", utility, value);
+    return {
+      kind: "easing",
+      property: "transition-timing-function",
+      utility,
+      value: parseEasing(utility.slice("ease-".length), utility),
+    };
   }
-
-  if (utility === "animate-none") return intent("animation", utility, "none");
+  if (utility === "animate-none") {
+    return { kind: "animation", property: "animation", utility, name: "none" };
+  }
   if (utility.startsWith("animate-")) {
-    const value = utility.slice("animate-".length);
-    parseAnimationName(value, utility);
-    return intent("animation", utility, value);
+    return {
+      kind: "animation",
+      property: "animation",
+      utility,
+      name: parseAnimationName(utility.slice("animate-".length), utility),
+    };
   }
   return null;
 }
 
-function intent(property: MotionProperty, utility: string, value: string): MotionUtilityIntent {
-  return Object.freeze({ property, utility, value });
-}
-
-function parseTransitionValue(value: string, utility: string): void {
-  if (TRANSITION_GROUPS[value] !== undefined || value === "initial") return;
-  if (value.startsWith("[") && value.endsWith("]")) {
-    const raw = decodeArbitrary(value.slice(1, -1), utility);
-    const properties = raw.split(",").flatMap((part) => part.trim().split(/\s+/u));
-    if (
-      properties.length === 0 ||
-      properties.length > MAX_MOTION_PROPERTIES ||
-      properties.some((part) => part.length === 0)
-    ) {
-      invalid("a bounded transition property list", utility);
-    }
-    for (const property of properties) validatePropertyName(property, utility);
-    return;
+function parseTransitionValue(value: string, utility: string): readonly MotionPropertyReference[] {
+  const group = TRANSITION_GROUPS[value];
+  if (group !== undefined) return group;
+  if (value === "initial") return DEFAULT_TRANSITION_PROPERTIES;
+  const raw =
+    value.startsWith("[") && value.endsWith("]")
+      ? decodeArbitrary(value.slice(1, -1), utility)
+      : value;
+  const properties = raw.split(",").flatMap((part) => part.trim().split(/\s+/u));
+  if (
+    properties.length === 0 ||
+    properties.length > MAX_MOTION_PROPERTIES ||
+    properties.some((part) => part.length === 0)
+  ) {
+    invalid("a bounded transition property list", utility);
   }
-  validatePropertyName(value, utility);
+  for (const property of properties) validatePropertyName(property, utility);
+  return properties;
 }
 
-function parseAnimationName(value: string, utility: string): void {
+function parseAnimationName(value: string, utility: string): string {
   const decoded =
     value.startsWith("[") && value.endsWith("]")
       ? decodeArbitrary(value.slice(1, -1), utility)
@@ -222,10 +333,11 @@ function parseAnimationName(value: string, utility: string): void {
   if (!/^[A-Za-z_][A-Za-z0-9_-]*$/u.test(name) || utf8Bytes(name) > MAX_MOTION_NAME_BYTES) {
     invalid("a bounded animation or keyframe name", utility);
   }
+  return name;
 }
 
-function parseTime(value: string, label: string, utility: string): void {
-  if (value === "initial") return;
+function parseTime(value: string, label: string, utility: string): number {
+  if (value === "initial") return 0;
   const decoded =
     value.startsWith("[") && value.endsWith("]")
       ? decodeArbitrary(value.slice(1, -1), utility)
@@ -241,19 +353,51 @@ function parseTime(value: string, label: string, utility: string): void {
   if (!Number.isSafeInteger(milliseconds) || milliseconds < 0 || milliseconds > bound) {
     limit(`${label} milliseconds`, milliseconds);
   }
+  return milliseconds;
 }
 
-function parseEasing(value: string, utility: string): void {
-  if (value === "linear" || value === "in" || value === "out" || value === "in-out") return;
-  if (value === "initial") return;
+function parseEasing(value: string, utility: string): MotionEasing {
+  if (value === "initial") return "ease";
+  if (value === "linear" || value === "ease") return value;
+  if (value === "in") return "ease-in";
+  if (value === "out") return "ease-out";
+  if (value === "in-out") return "ease-in-out";
+  if (value === "start") return "step-start";
+  if (value === "end") return "step-end";
   const decoded =
     value.startsWith("[") && value.endsWith("]")
       ? decodeArbitrary(value.slice(1, -1), utility)
       : value;
-  if (/^cubic-bezier\(([^,]+),([^,]+),([^,]+),([^)]+)\)$/u.test(decoded)) return;
-  if (/^steps\(\d+(?:,(?:start|end))?\)$/u.test(decoded)) return;
-  if (/^[A-Za-z_][A-Za-z0-9_-]*$/u.test(decoded) && utf8Bytes(decoded) <= MAX_MOTION_NAME_BYTES) {
-    return;
+  const cubic = /^cubic-bezier\(([^,]+),([^,]+),([^,]+),([^)]+)\)$/u.exec(decoded);
+  if (cubic !== null) {
+    const points = cubic.slice(1).map(Number);
+    if (
+      points.every(Number.isFinite) &&
+      points[0] >= 0 &&
+      points[0] <= 1 &&
+      points[2] >= 0 &&
+      points[2] <= 1 &&
+      points[1] >= -1 &&
+      points[1] <= 2 &&
+      points[3] >= -1 &&
+      points[3] <= 2
+    ) {
+      return {
+        kind: "cubic-bezier",
+        x1: points[0] ?? 0,
+        y1: points[1] ?? 0,
+        x2: points[2] ?? 0,
+        y2: points[3] ?? 0,
+      };
+    }
+  }
+  const steps = /^steps\((\d+)(?:,(start|end))?\)$/u.exec(decoded);
+  if (steps !== null) {
+    const count = Number(steps[1]);
+    if (!Number.isSafeInteger(count) || count < 1 || count > MAX_MOTION_REPEAT) {
+      limit("motion steps count", count);
+    }
+    return { kind: "steps", count, start: steps[2] === "start" };
   }
   invalid("a bounded timing function", utility);
 }

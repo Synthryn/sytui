@@ -75,6 +75,8 @@ import {
   richPaintForTailwindBackground,
 } from "./tailwind-backgrounds.ts";
 import { applyMotionUtility, validateMotionUtility } from "./utility-motion.ts";
+import { compileMotionArtifact } from "./style-motion.ts";
+import type { MotionAuthoringNativeAdapter } from "./motion-authoring.ts";
 import { classifySvgUtility } from "./utility-svg.ts";
 import {
   applyPseudoUtility,
@@ -221,11 +223,7 @@ function applyTailwindBackgroundUtility(
 }
 
 function validateMotionUtilityAdapter(utility: string, theme: ResolvedTheme): boolean {
-  try {
-    return validateMotionUtility(utility, theme);
-  } catch (cause: unknown) {
-    throw normalizeUnavailableUtility(cause, "motion", utility);
-  }
+  return validateMotionUtility(utility, theme, true);
 }
 
 function applyMotionUtilityAdapter(
@@ -233,11 +231,7 @@ function applyMotionUtilityAdapter(
   utility: string,
   _theme: ResolvedTheme,
 ): boolean {
-  try {
-    return applyMotionUtility(target, utility);
-  } catch (cause: unknown) {
-    throw normalizeUnavailableUtility(cause, "motion", utility);
-  }
+  return applyMotionUtility(target, utility, true);
 }
 
 function validateSvgUtility(utility: string, theme: ResolvedTheme): boolean {
@@ -300,6 +294,8 @@ function normalizeUnavailableUtility(cause: unknown, property: string, utility: 
 }
 
 export interface MutableStyle {
+  /** Active motion utilities are lowered once through the native adapter. */
+  readonly motionUtilities: string[];
   readonly layout: {
     direction: "column" | "row";
     width: LengthValue;
@@ -349,6 +345,7 @@ export interface MutableStyle {
 
 export function createMutableStyle(): MutableStyle {
   return {
+    motionUtilities: [],
     layout: {
       direction: "column",
       width: Object.freeze({ kind: "auto" }),
@@ -511,6 +508,7 @@ export function expandUtilities(
 export function expandUtilityGroups(
   groups: readonly (string | readonly string[])[],
   theme: ResolvedTheme,
+  allowMotion = false,
 ): readonly { readonly utility: string; readonly group: number }[] {
   const expanded: { utility: string; group: number }[] = [];
   for (const [group, source] of groups.entries()) {
@@ -529,13 +527,13 @@ export function expandUtilityGroups(
   }
   // Expansion is a canonical admission boundary. Validate every leaf before
   // any state or capability predicate can skip its application.
-  for (const { utility } of expanded) validateExpandedUtility(utility, theme);
+  for (const { utility } of expanded) validateExpandedUtility(utility, theme, allowMotion);
   return Object.freeze(expanded.map((entry) => Object.freeze(entry)));
 }
 
-function validateExpandedUtility(token: string, theme: ResolvedTheme): void {
+function validateExpandedUtility(token: string, theme: ResolvedTheme, allowMotion: boolean): void {
   const parsed = parseStyleUtilityToken(token);
-  validateUtility(parsed.utility, theme);
+  validateUtility(parsed.utility, theme, allowMotion);
 }
 
 function expandUtility(
@@ -579,6 +577,7 @@ export function applyUtility(
   conditions: ReadonlySet<string>,
   theme: ResolvedTheme,
   variantContext?: StyleVariantContext,
+  allowMotion = false,
 ): void {
   // Keep direct callers on the same bounded boundary as canonical expansion.
   validateUtilityToken(token);
@@ -588,6 +587,14 @@ export function applyUtility(
     variantContext ?? styleVariantContext(state, capabilities, {}, conditions),
   );
   if (composition.status === "unsupported") {
+    if (validateMotionUtility(parsed.utility, theme, true) && !allowMotion) {
+      throw new StyleInputError(
+        "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "the explicit native motion authoring handoff",
+        parsed.utility,
+        "compile the style with a native motion authoring adapter",
+      );
+    }
     const evaluation = composition.evaluations.at(-1);
     const mappedUnsupported = isMappedUnsupportedStyleVariant(evaluation?.variant);
     throw new StyleInputError(
@@ -602,10 +609,10 @@ export function applyUtility(
     );
   }
   if (composition.status === "inactive") {
-    validateUtility(parsed.utility, theme);
+    validateUtility(parsed.utility, theme, allowMotion);
     return;
   }
-  validateUtility(parsed.utility, theme);
+  validateUtility(parsed.utility, theme, allowMotion);
   const utility = parsed.utility;
   for (const family of UTILITY_FAMILIES) {
     if (family.apply(target, utility, theme)) return;
@@ -614,7 +621,18 @@ export function applyUtility(
 }
 
 /** Validate the utility body before state predicates can skip its application. */
-function validateUtility(utility: string, theme: ResolvedTheme): void {
+function validateUtility(utility: string, theme: ResolvedTheme, allowMotion = false): void {
+  if (validateMotionUtility(utility, theme, true)) {
+    if (!allowMotion) {
+      throw new StyleInputError(
+        "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "the explicit native motion authoring handoff",
+        utility,
+        "compile the style with a native motion authoring adapter",
+      );
+    }
+    return;
+  }
   if (UTILITY_FAMILIES.some((family) => family.validate(utility, theme))) return;
   invalid("a recognized SyTUI utility", utility);
 }
@@ -626,6 +644,7 @@ export function finalizeStyle(
   environment: StyleEnvironment,
   utilities: readonly string[],
   appliedVariants: readonly string[],
+  motionAuthoring?: MotionAuthoringNativeAdapter,
 ): StyleCompilation {
   if (mutable.grow) {
     if (mutable.layout.direction === "row" && mutable.layout.width.kind === "auto") {
@@ -712,13 +731,11 @@ export function finalizeStyle(
     }),
     interaction,
   });
-  const glyphs = Object.freeze(
-    Object.fromEntries(
-      Object.entries(theme.glyphs).map(([name, glyph]) => [
-        name,
-        environment.ascii === true || theme.ascii ? glyph.ascii : glyph.unicode,
-      ]),
-    ) as Record<string, string>,
+  const glyphs = resolvedGlyphs(theme, environment);
+  const motion = compileMotionArtifact(
+    mutable.motionUtilities,
+    capabilities.reducedMotion,
+    motionAuthoring,
   );
   return Object.freeze({
     ir,
@@ -732,7 +749,22 @@ export function finalizeStyle(
     glyphs,
     utilities: Object.freeze([...utilities]),
     appliedVariants: Object.freeze([...appliedVariants]),
+    motion,
   });
+}
+
+function resolvedGlyphs(
+  theme: ResolvedTheme,
+  environment: StyleEnvironment,
+): Readonly<Record<string, string>> {
+  return Object.freeze(
+    Object.fromEntries(
+      Object.entries(theme.glyphs).map(([name, glyph]) => [
+        name,
+        environment.ascii === true || theme.ascii ? glyph.ascii : glyph.unicode,
+      ]),
+    ) as Record<string, string>,
+  );
 }
 
 export function resolveColorName(

@@ -5,6 +5,8 @@ import {
   type StyleEnvironment,
   type StyleState,
   type StyleTheme,
+  type MotionAuthoringNativeAdapter,
+  type MotionCompilation,
 } from "@sytui/core";
 import type { LengthValue } from "@sytui/spec";
 
@@ -20,6 +22,8 @@ export interface StyleRetentionOptions {
   readonly theme?: StyleTheme;
   readonly styleEnvironment?: StyleEnvironment;
   readonly maxCacheEntries?: number;
+  /** Rust-owned motion admission for transition and bounded animation classes. */
+  readonly motionAuthoring?: MotionAuthoringNativeAdapter;
 }
 
 /**
@@ -33,6 +37,7 @@ export class StyleRetention {
   readonly #styleEnvironment: StyleEnvironment | undefined;
   readonly #maxCacheEntries: number;
   readonly #cache = new Map<string, ReadonlyMap<string, SlicePropertyValue>>();
+  readonly #motion = new Map<string, MotionCompilation | null>();
 
   constructor(options: StyleRetentionOptions = {}) {
     const maxCacheEntries = options.maxCacheEntries ?? DEFAULT_CACHE_ENTRIES;
@@ -49,6 +54,9 @@ export class StyleRetention {
     this.#compiler = createStyleCompiler({
       maxCacheEntries,
       ...(options.theme === undefined ? {} : { theme: options.theme }),
+      ...(options.motionAuthoring === undefined
+        ? {}
+        : { motionAuthoring: options.motionAuthoring }),
     });
   }
 
@@ -103,10 +111,25 @@ export class StyleRetention {
     const resolved = stylePropertyMap(compilation, style);
     if (this.#cache.size >= this.#maxCacheEntries) {
       const oldest = this.#cache.keys().next().value;
-      if (oldest !== undefined) this.#cache.delete(oldest);
+      if (oldest !== undefined) {
+        this.#cache.delete(oldest);
+        this.#motion.delete(oldest);
+      }
     }
     this.#cache.set(key, resolved);
+    this.#motion.set(key, motionArtifact(compilation));
     return resolved;
+  }
+
+  /** Return the native motion artifact retained for one resolved style. */
+  resolveMotion(
+    element: UIElement,
+    state?: StyleState,
+    includeClassName = true,
+  ): MotionCompilation | null {
+    const key = this.cacheKey(element, state, includeClassName);
+    if (!this.#cache.has(key)) this.resolve(element, state, includeClassName);
+    return this.#motion.get(key) ?? null;
   }
 
   /** Return only values that differ from the native retained-style defaults. */
@@ -128,6 +151,7 @@ export class StyleRetention {
 
   clear(): void {
     this.#cache.clear();
+    this.#motion.clear();
     this.#compiler.clear();
   }
 
@@ -353,4 +377,25 @@ function stableStringify(value: unknown, active = new Set<object>()): string {
 
 function describeCause(cause: unknown): string {
   return cause instanceof Error ? cause.message : "style compiler rejected the authoring value";
+}
+
+function motionArtifact(compilation: StyleCompilation): MotionCompilation | null {
+  const value: unknown = Reflect.get(compilation, "motion");
+  return isMotionCompilation(value) ? value : null;
+}
+
+function isMotionCompilation(value: unknown): value is MotionCompilation {
+  if (value === null || typeof value !== "object") return false;
+  return (
+    "policy" in value &&
+    (value.policy === "full" || value.policy === "reduced" || value.policy === "disabled") &&
+    "transitions" in value &&
+    Array.isArray(value.transitions) &&
+    "keyframes" in value &&
+    Array.isArray(value.keyframes) &&
+    "animations" in value &&
+    Array.isArray(value.animations) &&
+    "diagnostics" in value &&
+    Array.isArray(value.diagnostics)
+  );
 }

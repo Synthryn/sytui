@@ -420,6 +420,22 @@ export type {
   MotionValueInput,
 } from "./motion-authoring.ts";
 export {
+  MAX_MOTION_DELAY_MS,
+  MAX_MOTION_DURATION_MS,
+  MAX_MOTION_NAME_BYTES,
+  MAX_MOTION_PROPERTIES,
+  MAX_MOTION_REPEAT,
+  MOTION_CANONICAL_TOKENS,
+  MOTION_UNSUPPORTED_PROPERTY_CODE,
+  MOTION_UNSUPPORTED_REASON,
+  MOTION_UNSUPPORTED_REMEDY,
+  applyMotionUtility,
+  motionAuthoringInput,
+  motionPolicy,
+  motionUtilityDiagnostic,
+  validateMotionUtility,
+} from "./utility-motion.ts";
+export {
   applyArbitraryUtility,
   ARBITRARY_STYLE_PROPERTIES,
   ARBITRARY_UNSUPPORTED_PROPERTY_CODE,

@@ -82,15 +82,31 @@ presentation. This prop does not schedule a transition; the surface retains
 Dialog lifecycle, focus, and dismissal behavior in all cases. None of these
 props changes the terminal route.
 
-## Component motion is not CSS animation
+## Typed motion utilities stay host-owned
 
-Tailwind/CSS `transition-*`, `duration-*`, `delay-*`, `animate-*`, and
-`@keyframes` declarations do not currently have a typed StyleIR or terminal
-scheduler route. Do not claim that a CSS class animates a SyTUI surface. The
-compatibility layer can identify these motion declarations, but the current
-runtime fails closed instead of pretending to run browser CSS. Use component
-props such as `Progress`'s `frame`/`animated` or `Drawer`'s motion policy, then
-let the host own state updates. See the [Tailwind compatibility reference](../reference/tailwind-compatibility.md)
+Tailwind/CSS `transition-*`, `duration-*`, `delay-*`, `ease-*`, and bounded
+`animate-*` classes are admitted only through the Rust-backed motion authoring
+adapter. The adapter returns a clock-free typed artifact; it does not add a
+browser animation loop or JavaScript interpolation. Pass the adapter through
+the JSX reconciler when a host wants to retain these artifacts:
+
+```ts
+import { createNativeMotionAuthoring } from "@sytui/host-node";
+import { createComponentReconciler } from "@sytui/jsx";
+
+const reconciler = createComponentReconciler({
+  motionAuthoring: createNativeMotionAuthoring(),
+});
+```
+
+For example, `transition-opacity duration-200 ease-out` is retained as one
+bounded transition with typed opacity, duration, and easing fields. Reduced
+motion is forwarded to Rust and collapses duration and delay deterministically.
+The host still owns state changes and frame cadence, so `Progress`'s
+`frame`/`animated` and `Drawer`'s motion policy remain useful for components
+that need explicit application state. Arbitrary filters and transforms, and
+browser-only keyframe compatibility, remain unsupported and fail with stable
+diagnostics. See the [Tailwind compatibility reference](../reference/tailwind-compatibility.md)
 for the current support classification.
 
 For a deterministic check without sleeps, render successive `Progress` frames

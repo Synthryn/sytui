@@ -504,6 +504,43 @@ describe("host identity reconciliation", () => {
     ).toHaveLength(1);
   });
 
+  it("replaces retained motion artifacts without carrying stale state", () => {
+    const artifact = {
+      policy: "full" as const,
+      transitions: [],
+      keyframes: [],
+      animations: [],
+      diagnostics: [],
+    };
+    const reconciler = new HostIdentityReconciler({
+      styleRuntime: "rust",
+      motionAuthoring: {
+        compile: () => artifact,
+      },
+    });
+    const first = reconciler.reconcile(
+      rootWith([
+        createElement(
+          "text",
+          { className: "transition-opacity duration-200 ease-out", text: "motion" },
+          undefined,
+          "motion",
+        ),
+      ]),
+    );
+    expect(reconciler.motionFor("root/key:motion")).toBe(artifact);
+    expect(first.batch.operations.some((operation) => operation.kind === "set-style-classes")).toBe(
+      false,
+    );
+
+    reconciler.reconcile(
+      rootWith([
+        createElement("text", { className: "bg-red", text: "static" }, undefined, "motion"),
+      ]),
+    );
+    expect(reconciler.motionFor("root/key:motion")).toBeNull();
+  });
+
   it("keeps predicate-prefixed classes on the compatibility path", () => {
     const reconciler = new HostIdentityReconciler({ styleRuntime: "rust" });
     const result = reconciler.reconcile(

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { createMutableStyle } from "../src/style-utilities.ts";
+import { createStyleCompiler } from "../src/style.ts";
 import { StyleInputError } from "../src/style-validation.ts";
 import {
   applyMotionUtility,
@@ -42,6 +43,82 @@ const CANONICAL_SAMPLES: Readonly<Record<(typeof MOTION_CANONICAL_TOKENS)[number
 };
 
 describe("motion utility family", () => {
+  it("hands active utilities to the Rust-owned motion adapter", () => {
+    const calls: unknown[] = [];
+    const compilation = {
+      policy: "full" as const,
+      transitions: [],
+      keyframes: [],
+      animations: [],
+      diagnostics: [],
+    };
+    const compiler = createStyleCompiler({
+      motionAuthoring: {
+        compile(input) {
+          calls.push(input);
+          return compilation;
+        },
+      },
+    });
+    const result = compiler.compile({
+      utilities: "transition-opacity duration-200 ease-out",
+    });
+
+    expect(result).toMatchObject({ ok: true, value: { motion: compilation } });
+    expect(calls).toEqual([
+      {
+        policy: "full",
+        transitions: [
+          {
+            properties: ["opacity"],
+            timing: { durationMs: 200, delayMs: 0, easing: "ease-out" },
+          },
+        ],
+      },
+    ]);
+  });
+
+  it("passes reduced-motion policy to the native adapter", () => {
+    let policy: string | undefined;
+    const compiler = createStyleCompiler({
+      motionAuthoring: {
+        compile(input) {
+          policy = input.policy;
+          return {
+            policy: "reduced",
+            transitions: [],
+            keyframes: [],
+            animations: [],
+            diagnostics: [],
+          };
+        },
+      },
+    });
+
+    expect(
+      compiler.compile({
+        utilities: "transition-opacity duration-200",
+        environment: { reducedMotion: true },
+      }),
+    ).toMatchObject({ ok: true });
+    expect(policy).toBe("reduced");
+  });
+
+  it("normalizes native unsupported-property failures", () => {
+    const compiler = createStyleCompiler({
+      motionAuthoring: {
+        compile() {
+          throw new Error("SYTUI_MOTION_UNKNOWN_PROPERTY: filter");
+        },
+      },
+    });
+
+    expect(compiler.compile({ utilities: "transition-filter duration-200" })).toMatchObject({
+      ok: false,
+      error: { code: "SYTUI_STYLE_UNSUPPORTED_PROPERTY" },
+    });
+  });
+
   it("recognizes every canonical token but fails closed with stable diagnostics", () => {
     for (const token of MOTION_CANONICAL_TOKENS) {
       const utility = CANONICAL_SAMPLES[token];

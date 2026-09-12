@@ -19,6 +19,7 @@ import { hostPropertiesFor } from "./host-values.ts";
 import { boundedMutationOperations } from "./mutation-batching.ts";
 import { emitCreatesAndUpdates, emitOrder, emitRemovals } from "./host-identity-mutations.ts";
 import { StyleRetention, type StyleRetentionOptions } from "./style-retention.ts";
+import type { MotionCompilation } from "@sytui/core";
 import type { UIElement, UIElementKind } from "./types.ts";
 export interface HostRecord {
   readonly handle: SliceHandle;
@@ -33,6 +34,7 @@ export interface HostRecord {
   readonly nativeReplacement: boolean;
   readonly properties: ReadonlyMap<string, SlicePropertyValue>;
   readonly styles: ReadonlyMap<string, SlicePropertyValue>;
+  readonly motion: MotionCompilation | null;
   readonly className: string | null;
   readonly styleKey: string;
 }
@@ -141,7 +143,8 @@ export class HostIdentityReconciler {
     this.#styleRuntime =
       options.styleRuntime === "rust" &&
       options.theme === undefined &&
-      options.styleEnvironment === undefined
+      options.styleEnvironment === undefined &&
+      options.motionAuthoring === undefined
         ? "rust"
         : "typescript";
     this.#maxDraftLookups = options.maxDraftLookups ?? MAX_DRAFT_LOOKUPS;
@@ -269,6 +272,11 @@ export class HostIdentityReconciler {
     return this.#records.get(identity)?.handle ?? null;
   }
 
+  /** Return the retained native motion artifact for one host identity. */
+  motionFor(identity: string): MotionCompilation | null {
+    return this.#records.get(identity)?.motion ?? null;
+  }
+
   #visit(
     element: UIElement,
     identity: string,
@@ -305,15 +313,7 @@ export class HostIdentityReconciler {
     }
     stats.visitedElements += 1;
     const properties = hostPropertiesFor(element);
-    let styles: ReadonlyMap<string, SlicePropertyValue>;
-    try {
-      styles = this.#styleRetention.resolveForHost(element, undefined, includeClassNameInRetention);
-    } catch (cause: unknown) {
-      throw new HostIdentityError(
-        "host-identity-invalid",
-        cause instanceof Error ? cause.message : "style authoring could not be resolved",
-      );
-    }
+    const { styles, motion } = this.#resolveStyle(element, includeClassNameInRetention);
     const preservesChildren =
       parentSurvives && previous !== undefined && sameHostKind(previous, element.kind, component);
     const nativeReplacement = preservesChildren && callbackWasRemoved(previous, callbackToken);
@@ -330,6 +330,7 @@ export class HostIdentityReconciler {
           nativeReplacement: false,
           properties,
           styles,
+          motion,
           className: nativeClassName,
           styleKey,
         }
@@ -345,6 +346,7 @@ export class HostIdentityReconciler {
           textValue(element),
           properties,
           styles,
+          motion,
           nativeClassName,
           styleKey,
           allocation,
@@ -390,6 +392,26 @@ export class HostIdentityReconciler {
     return finalized;
   }
 
+  #resolveStyle(
+    element: UIElement,
+    includeClassName: boolean,
+  ): {
+    readonly styles: ReadonlyMap<string, SlicePropertyValue>;
+    readonly motion: MotionCompilation | null;
+  } {
+    try {
+      return {
+        styles: this.#styleRetention.resolveForHost(element, undefined, includeClassName),
+        motion: this.#styleRetention.resolveMotion(element, undefined, includeClassName),
+      };
+    } catch (cause: unknown) {
+      throw new HostIdentityError(
+        "host-identity-invalid",
+        cause instanceof Error ? cause.message : "style authoring could not be resolved",
+      );
+    }
+  }
+
   #newRecord(
     identity: string,
     kind: UIElementKind,
@@ -402,6 +424,7 @@ export class HostIdentityReconciler {
     text: string | null,
     properties: ReadonlyMap<string, SlicePropertyValue>,
     styles: ReadonlyMap<string, SlicePropertyValue>,
+    motion: MotionCompilation | null,
     className: string | null,
     styleKey: string,
     allocation: AllocationState,
@@ -435,6 +458,7 @@ export class HostIdentityReconciler {
       nativeReplacement,
       properties,
       styles,
+      motion,
       className,
       styleKey,
     };

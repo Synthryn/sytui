@@ -535,6 +535,7 @@ export function createStyleCompiler(options: StyleCompilerOptions = {}): StyleCo
 export class StyleCompiler {
   readonly #maxCacheEntries: number;
   readonly #defaultTheme: StyleTheme;
+  readonly #motionAuthoring: StyleCompilerOptions["motionAuthoring"];
   readonly #cache = new Map<string, StyleCompilation>();
 
   constructor(options: StyleCompilerOptions = {}) {
@@ -543,6 +544,7 @@ export class StyleCompiler {
     if (maxCacheEntries < 1) invalid("at least one style cache entry", String(maxCacheEntries));
     this.#maxCacheEntries = maxCacheEntries;
     this.#defaultTheme = options.theme ?? DEFAULT_THEME;
+    this.#motionAuthoring = options.motionAuthoring;
   }
 
   compile(input: StyleCompileInput): ContractResult<StyleCompilation> {
@@ -558,7 +560,10 @@ export class StyleCompiler {
       const key = styleCacheKey(cacheInput);
       const cached = this.#cache.get(key);
       if (cached !== undefined) return contractSuccess(cached);
-      const result = compileUncached({ ...input, theme: input.theme ?? this.#defaultTheme });
+      const result = compileUncached(
+        { ...input, theme: input.theme ?? this.#defaultTheme },
+        this.#motionAuthoring,
+      );
       if (!result.ok) return result;
       if (this.#cache.size >= this.#maxCacheEntries) {
         const first = this.#cache.keys().next().value;
@@ -641,7 +646,10 @@ function serializeStyleCacheValue(value: unknown, ancestors: WeakSet<object>): s
   return result;
 }
 
-function compileUncached(input: StyleCompileInput): ContractResult<StyleCompilation> {
+function compileUncached(
+  input: StyleCompileInput,
+  motionAuthoring: StyleCompilerOptions["motionAuthoring"],
+): ContractResult<StyleCompilation> {
   const environment = input.environment ?? {};
   const resolvedThemeResult = resolveTheme(input.theme ?? DEFAULT_THEME, environment);
   if (!resolvedThemeResult.ok) return styleDiagnosticFailureFromError(resolvedThemeResult.error);
@@ -685,7 +693,11 @@ function compileUncached(input: StyleCompileInput): ContractResult<StyleCompilat
     [input.classUtilities ?? input.className, input.utilities].filter(
       (source): source is string | readonly string[] => source !== undefined,
     );
-  const expandedUtilities = expandUtilityGroups(utilitySources, theme);
+  const expandedUtilities = expandUtilityGroups(
+    utilitySources,
+    theme,
+    motionAuthoring !== undefined,
+  );
   const utilities = expandedUtilities.map(({ utility }) => utility);
   const utilityGroups = new Map<number, string[]>();
   for (const { utility, group } of expandedUtilities) {
@@ -695,7 +707,16 @@ function compileUncached(input: StyleCompileInput): ContractResult<StyleCompilat
   }
   for (const group of utilityGroups.values()) {
     for (const utility of orderStyleUtilities(group, {}, variantContext)) {
-      applyUtility(mutable, utility, state, capabilities, conditions, theme, variantContext);
+      applyUtility(
+        mutable,
+        utility,
+        state,
+        capabilities,
+        conditions,
+        theme,
+        variantContext,
+        motionAuthoring !== undefined,
+      );
     }
   }
   // Keep rich and legacy structured style fields on their existing path. The
@@ -710,6 +731,7 @@ function compileUncached(input: StyleCompileInput): ContractResult<StyleCompilat
     environment,
     utilities,
     appliedVariants,
+    motionAuthoring,
   );
   const cued = addMonochromeStateCue(compilation, state, capabilities, environment);
   const lowered = lowerCompilationColors(cued, capabilities, environment);
