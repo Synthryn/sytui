@@ -8,22 +8,23 @@ import {
 
 // These declarations must stay aligned with the canonical StyleIR records;
 // the Rust boundary rejects them before any motion compilation occurs.
-// @ts-expect-error property references must contain exactly `id` or `name`.
 const invalidEmptyPropertyReference: MotionAuthoringInput = {
+  // @ts-expect-error property references must contain exactly `id` or `name`.
   transitions: [{ properties: [{}] }],
 };
-// @ts-expect-error property references cannot contain both identities.
 const invalidAmbiguousPropertyReference: MotionAuthoringInput = {
+  // @ts-expect-error property references cannot contain both identities.
   transitions: [{ properties: [{ id: 1, name: "opacity" }] }],
 };
 // @ts-expect-error canonical integer values retain exact decimal strings.
 const invalidNumericInteger: MotionStyleValue = { kind: "integer", value: 1 };
 // @ts-expect-error canonical fixed-point values retain exact decimal strings.
 const invalidNumericFixedPoint: MotionStyleValue = { kind: "fixed-point", raw: 1, scale: 3 };
-// @ts-expect-error canonical fractions retain exact decimal strings.
 const invalidNumericFraction: MotionStyleValue = {
   kind: "fraction",
+  // @ts-expect-error canonical fractions retain exact decimal strings.
   numerator: 1,
+  // @ts-expect-error canonical fractions retain exact decimal strings.
   denominator: 2,
 };
 void invalidEmptyPropertyReference;
