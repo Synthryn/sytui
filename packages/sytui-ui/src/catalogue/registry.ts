@@ -1,4 +1,9 @@
 import { DEFINITIONS } from "./definitions.ts";
+import {
+  COMPONENT_CATALOGUE_METADATA,
+  COMPONENT_CATALOGUE_METADATA_HASH,
+  COMPONENT_CATALOGUE_METADATA_REVISION,
+} from "@sytui/spec";
 import { CATALOGUE_RECIPE_PRECEDENCE, createCatalogueContract } from "./registry-support.ts";
 import { CATALOGUE_TRUSTED_HASHES } from "./trusted.ts";
 import type {
@@ -9,7 +14,7 @@ import type {
 } from "./registry-types.ts";
 
 /** The immutable revision of the public SyTUI component catalogue. */
-export const CATALOGUE_REVISION = "0.23" as const;
+export const CATALOGUE_REVISION = COMPONENT_CATALOGUE_METADATA_REVISION;
 /** Alias that makes the versioned contract explicit at call sites. */
 export const COMPONENT_CATALOGUE_REVISION = CATALOGUE_REVISION;
 export { CATALOGUE_TRUSTED_HASHES } from "./trusted.ts";
@@ -35,26 +40,18 @@ function canonicalDefinition(definition: CatalogueDefinition): Readonly<Record<s
     definition.contract ??
     createCatalogueContract(definition.name, definition.group, definition.props, definition.states);
   return {
-    aliases: [...(definition.aliases ?? [])],
-    description: definition.description,
-    examples: definition.examples.map(({ id, props, source, title }) => ({
-      id,
-      props,
-      source,
-      title,
-    })),
-    group: definition.group,
     name: definition.name,
+    aliases: [...(definition.aliases ?? [])],
+    group: definition.group,
     props: [...definition.props],
     states: [...definition.states],
-    contract: {
-      dataAttributes: [...contract.dataAttributes],
-      defaultRecipe: contract.defaultRecipe,
-      events: [...contract.events],
-      parts: [...contract.parts],
-      recipePrecedence: [...contract.recipePrecedence],
-      semantics: [...contract.semantics],
-      states: [...contract.states],
+    parts: [...contract.parts],
+    dataAttributes: [...contract.dataAttributes],
+    events: [...contract.events],
+    semantics: [...contract.semantics],
+    recipes: {
+      default: contract.defaultRecipe,
+      precedence: [...contract.recipePrecedence],
     },
   };
 }
@@ -110,6 +107,7 @@ export function buildCatalogue(
     const contract =
       entry.contract ?? createCatalogueContract(entry.name, entry.group, entry.props, entry.states);
     validateContract(entry.name, contract);
+    validateGeneratedMetadata(entry, contract);
     return Object.freeze({
       ...entry,
       aliases: Object.freeze(entryAliases),
@@ -128,6 +126,32 @@ export function buildCatalogue(
     hash: catalogueHash(definitions, revision),
     revision,
   });
+}
+
+function validateGeneratedMetadata(
+  definition: CatalogueDefinition,
+  contract: CatalogueContract,
+): void {
+  const metadata = COMPONENT_CATALOGUE_METADATA.find((entry) => entry.name === definition.name);
+  if (metadata === undefined) return;
+  if (
+    metadata.group !== definition.group ||
+    !sameStrings(metadata.aliases, definition.aliases ?? []) ||
+    !sameStrings(metadata.props, definition.props) ||
+    !sameStrings(metadata.states, definition.states) ||
+    !sameStrings(metadata.parts, contract.parts) ||
+    !sameStrings(metadata.dataAttributes, contract.dataAttributes) ||
+    !sameStrings(metadata.events, contract.events) ||
+    !sameStrings(metadata.semantics, contract.semantics) ||
+    metadata.recipes.default !== contract.defaultRecipe ||
+    !sameStrings(metadata.recipes.precedence, contract.recipePrecedence)
+  ) {
+    throw new Error(`catalogue metadata is stale for ${definition.name}`);
+  }
+}
+
+function sameStrings(left: readonly string[], right: readonly string[]): boolean {
+  return left.length === right.length && left.every((value, index) => value === right[index]);
 }
 
 function validateContract(name: string, contract: CatalogueContract): void {
@@ -249,6 +273,9 @@ function wordAt(words: readonly number[] | Uint32Array, index: number): number {
 }
 
 export const CATALOGUE_MANIFEST = buildCatalogue(DEFINITIONS);
+if (CATALOGUE_MANIFEST.hash !== COMPONENT_CATALOGUE_METADATA_HASH) {
+  throw new Error("component catalogue metadata projection is stale");
+}
 export const CATALOGUE = CATALOGUE_MANIFEST.components;
 export const COMPONENT_CATALOGUE = CATALOGUE;
 export const CATALOGUE_HASH = CATALOGUE_MANIFEST.hash;

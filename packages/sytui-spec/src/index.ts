@@ -235,6 +235,16 @@ export {
   type SemanticStateKey,
   type SemanticStateSupport,
 } from "./semantic-roles.ts";
+export {
+  COMPONENT_CATALOGUE_METADATA,
+  COMPONENT_CATALOGUE_METADATA_HASH,
+  COMPONENT_CATALOGUE_METADATA_REVISION,
+  type ComponentCatalogueEventName,
+  type ComponentCatalogueGroup,
+  type ComponentCatalogueMetadata,
+  type ComponentCatalogueRecipeName,
+  type ComponentCatalogueRecipes,
+} from "./generated/component-catalogue.ts";
 export { validateContractValue, validateSceneNode } from "./validation.ts";
 export type {
   AccessibilityNode,

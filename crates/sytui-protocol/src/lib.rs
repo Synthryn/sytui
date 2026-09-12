@@ -12,6 +12,7 @@
 extern crate alloc;
 
 mod bounds;
+mod component_catalogue;
 mod custom_paint;
 mod error;
 mod event;
@@ -25,6 +26,11 @@ pub use bounds::{
     BoundedBytes, BoundedText, ClipRect, ClipRectError, Limits, MAX_BATCH_BYTES,
     MAX_DIAGNOSTIC_BYTES, MAX_EVENT_BYTES, MAX_NESTING_DEPTH, MAX_PENDING_COMMITS, MAX_RECORDS,
     MAX_TEXT_BYTES,
+};
+pub use component_catalogue::{
+    COMPONENT_CATALOGUE, COMPONENT_CATALOGUE_CONTRACT_ID, COMPONENT_CATALOGUE_HASH,
+    COMPONENT_CATALOGUE_REVISION, ComponentCatalogueMetadata, ComponentCatalogueRecipes,
+    component_catalogue_entry,
 };
 pub use custom_paint::{
     CURRENT_CUSTOM_PAINT_REVISION, CustomPaintCapability, CustomPaintCellFallback,

@@ -1,4 +1,9 @@
 import { describe, expect, it } from "vitest";
+import {
+  COMPONENT_CATALOGUE_METADATA,
+  COMPONENT_CATALOGUE_METADATA_HASH,
+  COMPONENT_CATALOGUE_METADATA_REVISION,
+} from "@sytui/spec";
 
 import {
   buildCatalogue,
@@ -34,7 +39,7 @@ describe("versioned component catalogue", () => {
     expect(catalogueHash(CATALOGUE, CATALOGUE_REVISION)).toBe(CATALOGUE_HASH);
     expect(verifyCatalogueHash()).toBe(true);
     expect(verifyCatalogueHash({ ...CATALOGUE_MANIFEST, hash: "0".repeat(64) })).toBe(false);
-    expect(verifyCatalogueHash({ ...CATALOGUE_MANIFEST, revision: "0.24" })).toBe(false);
+    expect(verifyCatalogueHash({ ...CATALOGUE_MANIFEST, revision: "0.25" })).toBe(false);
     expect(
       verifyCatalogueHash({
         ...CATALOGUE_MANIFEST,
@@ -75,6 +80,39 @@ describe("versioned component catalogue", () => {
     expect(getCatalogueComponent("Image")?.name).toBe("Image");
     expect(getCatalogueComponent("DocumentEditorView")?.name).toBe("DocumentEditor");
     expect(getCatalogueComponent("does-not-exist")).toBeUndefined();
+  });
+
+  it("keeps the executable TypeScript catalogue aligned with the portable metadata projection", () => {
+    expect(CATALOGUE_REVISION).toBe(COMPONENT_CATALOGUE_METADATA_REVISION);
+    expect(CATALOGUE_HASH).toBe(COMPONENT_CATALOGUE_METADATA_HASH);
+    expect(CATALOGUE).toHaveLength(COMPONENT_CATALOGUE_METADATA.length);
+    for (const [index, entry] of CATALOGUE.entries()) {
+      const metadata = COMPONENT_CATALOGUE_METADATA[index];
+      expect(metadata).toBeDefined();
+      expect({
+        name: entry.name,
+        aliases: entry.aliases,
+        group: entry.group,
+        props: entry.props,
+        states: entry.states,
+        parts: entry.contract.parts,
+        dataAttributes: entry.contract.dataAttributes,
+        events: entry.contract.events,
+        semantics: entry.contract.semantics,
+        recipes: {
+          default: entry.contract.defaultRecipe,
+          precedence: entry.contract.recipePrecedence,
+        },
+      }).toEqual(metadata);
+    }
+  });
+
+  it("rejects duplicate component names and aliases", () => {
+    const first = CATALOGUE[0];
+    expect(() => buildCatalogue([first, { ...first }])).toThrow(/names must be unique/u);
+    expect(() =>
+      buildCatalogue([first, { ...first, name: "AliasDuplicate", aliases: [first.name] }]),
+    ).toThrow(/aliases must be unique/u);
   });
 
   it("publishes the complete S16 follow-up contracts", () => {
