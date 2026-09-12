@@ -1,0 +1,20 @@
+[package]
+name = "sytui-runner"
+description = "Single-owner Rust runner joining the SyTUI frontend and terminal lifecycle"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[features]
+default = []
+
+[dependencies]
+sytui-engine = { workspace = true }
+sytui-frontend = { workspace = true }
+sytui-protocol = { workspace = true }
+sytui-terminal = { workspace = true }
+
+[lints]
+workspace = true
