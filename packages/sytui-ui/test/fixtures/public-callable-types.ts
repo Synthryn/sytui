@@ -1,16 +1,29 @@
 import {
   Button,
+  CodeBlock,
   Chart,
   CommandPalette,
   DataGrid,
+  Diff,
+  DocumentEditor,
+  DocumentEditorView,
   Grid,
   GridItem,
   Editor,
+  Markdown,
   Panel,
   ProcessView,
+  Sheet,
   Slider,
   TerminalSurface,
+  TerminalSurfaceController,
   Text,
+  Tooltip,
+  Transcript,
+  DocumentEditorController,
+  MarkdownController,
+  TranscriptController,
+  TooltipTimingController,
   createActionRegistry,
   dataGridColumnIdForAction,
   type DataGridColumnDefinition,
@@ -18,7 +31,9 @@ import {
 } from "../../dist/index.js";
 
 Button({ label: "Open", commandId: "open" });
+CodeBlock({ code: "const ready = true;", language: "ts", columns: 80 });
 Chart({ points: [], maxValue: 10 });
+Diff({ source: "@@ -1 +1 @@\n-old\n+new", columns: 80 });
 CommandPalette({ items: [], query: "" });
 const recipeActions = createActionRegistry();
 recipeActions.register("project.build", () => undefined);
@@ -28,9 +43,28 @@ CommandPalette({
 });
 Panel({ label: "status", children: Text({ text: "ready" }) });
 Editor({ label: "message", value: "draft" });
+const documentEditorController = new DocumentEditorController("draft");
+DocumentEditor({ controller: documentEditorController });
+DocumentEditorView({ controller: documentEditorController });
+Markdown({ source: "# ready" });
+Sheet({ label: "details", open: true, columns: 80 });
 Slider({ label: "volume", value: 50, min: 0, max: 100 });
 ProcessView({ status: "idle", columns: 80 });
 TerminalSurface({ state: "closed", columns: 80, rows: 24 });
+const terminalSurfaceController = new TerminalSurfaceController({
+  state: "closed",
+  columns: 80,
+  rows: 24,
+});
+TerminalSurface({ controller: terminalSurfaceController });
+const tooltipTimingController = new TooltipTimingController();
+Tooltip({ id: "tip", content: "details", columns: 80, controller: tooltipTimingController });
+const markdownController = new MarkdownController();
+Markdown({ controller: markdownController, chunks: ["ready"] });
+const transcriptController = new TranscriptController({
+  entries: [{ id: "turn-1", content: "ready", kind: "plain" }],
+});
+Transcript({ controller: transcriptController, columns: 80 });
 
 const gridColumns: readonly DataGridColumnDefinition[] = [
   { id: "name", label: "Name", width: "content", resizable: true },
@@ -76,6 +110,14 @@ const typoChart = { points: [], maxVlaue: 10 };
 // @ts-expect-error Every catalogue callable shares the closed public boundary.
 Chart(typoChart);
 
+const typoCodeBlock = { cod: "const ready = true;" };
+// @ts-expect-error Public component callables reject unknown variable keys.
+CodeBlock(typoCodeBlock);
+
+const typoDiff = { sourc: "@@ -1 +1 @@" };
+// @ts-expect-error Public component callables reject unknown variable keys.
+Diff(typoDiff);
+
 const typoPalette = { items: [], query: "", selecctedId: "first" };
 // @ts-expect-error Catalogue callables reject unknown keys on variables too.
 CommandPalette(typoPalette);
@@ -83,6 +125,18 @@ CommandPalette(typoPalette);
 const typoEditor = { label: "message", valu: "draft" };
 // @ts-expect-error Every public component callable rejects unknown variable keys.
 Editor(typoEditor);
+
+const typoDocumentEditor = { controller: documentEditorController, labell: "draft" };
+// @ts-expect-error Public component callables reject unknown variable keys.
+DocumentEditor(typoDocumentEditor);
+
+const typoMarkdown = { sourc: "# ready" };
+// @ts-expect-error Public component callables reject unknown variable keys.
+Markdown(typoMarkdown);
+
+const typoSheet = { label: "details", open: true, columnz: 80 };
+// @ts-expect-error Public component callables reject unknown variable keys.
+Sheet(typoSheet);
 
 const typoSlider = { label: "volume", valu: 50 };
 // @ts-expect-error Every public component callable rejects unknown variable keys.
@@ -95,3 +149,15 @@ ProcessView(typoProcess);
 const typoTerminal = { statuz: "closed" };
 // @ts-expect-error Every public component callable rejects unknown variable keys.
 TerminalSurface(typoTerminal);
+
+const typoTooltip = { id: "tip", content: "details", colums: 80 };
+// @ts-expect-error Public component callables reject unknown variable keys.
+Tooltip(typoTooltip);
+
+const typoTranscript = { entrie: [], columns: 80 };
+// @ts-expect-error Public component callables reject unknown variable keys.
+Transcript(typoTranscript);
+
+const typoGrid = { label: "dashboard", columnz: [{ kind: "fraction", weight: 1 }] };
+// @ts-expect-error Public component callables reject unknown variable keys.
+Grid(typoGrid);
