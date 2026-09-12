@@ -242,6 +242,7 @@ export function assembleNodeTerminalApp<State, Root>(
     route: route.routeId,
     routeGeneration: route.routeGeneration,
   });
+  seedEnvironmentCapabilities(capabilities, route, selection, environment);
   const parser = createAssemblyParser(route.routeGeneration, options.parserLimits);
   const writer = new SerializedWriter(stdio.sink);
   const session = new TerminalSession({
@@ -518,6 +519,32 @@ function createProbeBroker(capabilities: CapabilityLedger): ProbeBroker {
       },
     },
     querySink: { send: () => undefined },
+  });
+}
+
+function seedEnvironmentCapabilities(
+  capabilities: CapabilityLedger,
+  route: RouteEvidence,
+  selection: PlatformProfileSelection,
+  environment: NodeTerminalEnvironment,
+): void {
+  if (
+    selection.kind === "plain" ||
+    (selection.route !== undefined && selection.route !== "direct") ||
+    environment.inputIsTTY !== true ||
+    environment.outputIsTTY !== true
+  ) {
+    return;
+  }
+  const term = environment.term?.toLowerCase();
+  if (term === undefined || term.length === 0 || term === "dumb") return;
+  capabilities.observe({
+    feature: "sync-output",
+    state: "observed",
+    route: route.routeId,
+    routeGeneration: route.routeGeneration,
+    source: "environment",
+    observedAt: "0",
   });
 }
 

@@ -1128,6 +1128,26 @@ describe("terminal app factory", () => {
     runtime.app.dispose();
   });
 
+  it("seeds synchronized output evidence for a direct VT terminal", () => {
+    const runtime = createNodeTerminalApp({
+      ...factoryOptions(new FactoryInput(), new FactoryOutput()),
+      environment: {
+        inputIsTTY: true,
+        noColor: false,
+        outputIsTTY: true,
+        platform: "linux",
+        rawModeAvailable: true,
+        term: "xterm-256color",
+      },
+    });
+
+    expect(runtime.capabilities.get("sync-output")).toMatchObject({
+      source: "environment",
+      state: "observed",
+    });
+    runtime.app.dispose();
+  });
+
   it("refreshes live TTY dimensions before composing the first frame", async () => {
     const input = new FactoryInput();
     const output = new FactoryOutput();

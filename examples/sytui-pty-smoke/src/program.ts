@@ -232,15 +232,12 @@ export async function runSmokeApp(mode: SmokeExitMode = readExitMode()): Promise
     },
     interactionOptions: {
       onKey: (event: { readonly key: string }): boolean => {
-        source.recordKeyboard(event.key);
+        if (event.key !== "q") source.recordKeyboard(event.key);
         return true;
       },
       onResize: (event: { readonly columns: number; readonly rows: number }): void => {
         source.recordResize(event.columns, event.rows);
       },
-    },
-    render: {
-      defaultViewport: INITIAL_VIEWPORT,
     },
   } satisfies SytuiAppOptions<SmokeState>;
   app = createApp(appOptions);

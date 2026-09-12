@@ -25,11 +25,13 @@ export function createPublicInteraction(
   (operation: () => Promise<void>) => Promise<void>,
 ] {
   let nativeResizeSuppressed = 0;
+  let seedingViewport = true;
   const interaction = createFacadeInteractionHost(
     {
       ...existingInteractionOptions,
       ...interactionOptions,
       onResize: (event): void => {
+        if (seedingViewport) return;
         existingInteractionOptions?.onResize?.(event);
         if (nativeResizeSuppressed === 0) onNativeResize(event.columns, event.rows);
       },
@@ -44,6 +46,7 @@ export function createPublicInteraction(
     },
     dimensions,
   );
+  seedingViewport = false;
   return Object.freeze([
     interaction,
     createSytuiInteractionSurface(interaction, onInterrupt, interactionLifecycle),
