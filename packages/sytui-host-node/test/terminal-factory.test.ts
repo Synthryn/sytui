@@ -1132,7 +1132,7 @@ describe("terminal app factory", () => {
     const runtime = createNodeTerminalApp({
       ...factoryOptions(new FactoryInput(), new FactoryOutput()),
       environment: {
-        capabilities: { synchronizedOutput: true },
+        capabilities: { route: "direct", synchronizedOutput: true },
         inputIsTTY: true,
         noColor: false,
         outputIsTTY: true,
@@ -1145,6 +1145,52 @@ describe("terminal app factory", () => {
     expect(runtime.capabilities.get("sync-output")).toMatchObject({
       source: "environment",
       state: "observed",
+    });
+    runtime.app.dispose();
+  });
+
+  it.each(["ssh", "tmux", "zellij", "screen"] as const)(
+    "seeds synchronized output evidence for an explicit %s capability route",
+    (routeHint) => {
+      const runtime = createNodeTerminalApp({
+        ...factoryOptions(new FactoryInput(), new FactoryOutput()),
+        environment: {
+          capabilities: { route: routeHint, synchronizedOutput: true },
+          inputIsTTY: true,
+          noColor: false,
+          outputIsTTY: true,
+          platform: "linux",
+          rawModeAvailable: true,
+          route: routeHint,
+          term: "xterm-256color",
+        },
+      });
+
+      expect(runtime.capabilities.get("sync-output")).toMatchObject({
+        source: "environment",
+        state: "observed",
+      });
+      runtime.app.dispose();
+    },
+  );
+
+  it("does not seed synchronized output evidence from an unscoped direct capability", () => {
+    const runtime = createNodeTerminalApp({
+      ...factoryOptions(new FactoryInput(), new FactoryOutput()),
+      environment: {
+        capabilities: { synchronizedOutput: true },
+        inputIsTTY: true,
+        noColor: false,
+        outputIsTTY: true,
+        platform: "linux",
+        rawModeAvailable: true,
+        term: "xterm-256color",
+      },
+    });
+
+    expect(runtime.capabilities.get("sync-output")).toMatchObject({
+      source: "fallback",
+      state: "unknown",
     });
     runtime.app.dispose();
   });
@@ -1173,11 +1219,12 @@ describe("terminal app factory", () => {
   );
 
   it.each(["ssh", "tmux", "zellij", "screen"] as const)(
-    "keeps synchronized output unknown on the %s route without route evidence",
+    "keeps synchronized output unknown on the %s route without a route witness",
     (routeHint) => {
       const runtime = createNodeTerminalApp({
         ...factoryOptions(new FactoryInput(), new FactoryOutput()),
         environment: {
+          capabilities: { synchronizedOutput: true },
           inputIsTTY: true,
           noColor: false,
           outputIsTTY: true,

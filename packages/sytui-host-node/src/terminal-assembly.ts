@@ -550,10 +550,7 @@ function capabilityRouteMatches(
   capabilityRoute: PlatformRouteHint | undefined,
   route: PlatformRouteHint | undefined,
 ): boolean {
-  if (route === undefined || route === "direct") {
-    return capabilityRoute === undefined || capabilityRoute === "direct";
-  }
-  return capabilityRoute === route;
+  return capabilityRoute !== undefined && capabilityRoute === (route ?? "direct");
 }
 
 function createInteraction(
