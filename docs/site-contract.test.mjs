@@ -7,6 +7,7 @@ const ROOT = resolve(import.meta.dirname);
 const SITE = resolve(ROOT, "site");
 const ZENSICAL = resolve(ROOT, "../zensical.toml");
 const PUBLISHED_HOME = resolve(ROOT, "../site/index.html");
+const CATALOGUE_SPEC = resolve(ROOT, "../spec/sytui/component-catalogue.json");
 const REQUIRED = [
   "concepts/index.md",
   "concepts/terminal-model.md",
@@ -140,4 +141,19 @@ void test("publishes the configured stylesheet and navigation order", () => {
     "Reference",
     "Support",
   ]);
+});
+
+void test("keeps the local catalogue identity aligned with the canonical spec", () => {
+  const source = readFileSync(resolve(SITE, "reference/ui.md"), "utf8");
+  const manifest = JSON.parse(readFileSync(CATALOGUE_SPEC, "utf8"));
+  assert.equal(source.includes(`revision \`${manifest.revision}\``), true);
+  assert.equal(source.includes(`\`${manifest.hash}\``), true);
+  assert.equal(source.includes(`\`${manifest.digestScope}\``), true);
+  assert.match(source, /descriptions and\s+examples as well as the contract fields/u);
+  assert.match(
+    source,
+    /Executable `component` and `render`\s+functions are deliberately excluded/u,
+  );
+  assert.match(source, /value\?: unknown\): boolean/u);
+  assert.match(source, /malformed values return `false`/u);
 });

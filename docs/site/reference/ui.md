@@ -7,16 +7,20 @@ implementation import paths.
 
 ## Catalogue identity and integrity
 
-The checked-in catalogue currently has revision `0.23` and hash
-`619cb451a2aa790cb0ddb062c8eaa2ba05a14367553c136204075359c49b933b`. The hash
-covers the canonical revision, component names, groups, props, states, aliases,
-examples, and contract metadata. `CATALOGUE_TRUSTED_HASHES` is the trust ledger;
-`verifyCatalogueHash` rejects an unknown revision, an untrusted hash, or changed
-component metadata.
+The checked-in catalogue currently has revision `0.25` and hash
+`9d586f4e2ff79c9bdc71d9da70d9d3650c5fd2f62c1f14169bc394db0558409e`. The
+digest uses `sha256` with the `canonical-json-with-hash-omitted` scope. It
+covers the contract ID, revision, hash algorithm and digest scope, plus every
+component's aliases, group, description, props, states, parts, data attributes,
+events, semantics, recipes, and examples. Executable `component` and `render`
+functions are deliberately excluded from the digest. `CATALOGUE_TRUSTED_HASHES`
+is the trust ledger.
 
 Use the manifest when a tool or documentation viewer needs the complete
-catalogue. Persist the data fields below, not executable `component` or `render`
-functions:
+catalogue. The canonical persisted projection is
+`spec/sytui/component-catalogue.json`; `CATALOGUE_MANIFEST` is the frozen
+runtime projection. Persist its metadata fields, not executable `component` or
+`render` functions:
 
 ```ts
 import { CATALOGUE_MANIFEST, getCatalogueContract, verifyCatalogueHash } from "sytui/ui";
@@ -50,21 +54,29 @@ with these fields:
 | `defaultRecipe`    | First-party theme recipe, or `null` when the component has none.                |
 | `recipePrecedence` | Always `defaultRecipe`, `className`, `style`, then `partStyles`.                |
 
+`verifyCatalogueHash(value?: unknown): boolean` accepts the shipped runtime
+manifest or the persisted spec-shaped manifest. It validates the input shape,
+trust anchor, and full canonical digest. Unknown revisions, untrusted hashes,
+changed metadata, and malformed values return `false`; malformed input is never
+allowed to throw through this boundary.
+
 Check an untrusted persisted manifest before using it:
 
 ```ts
-import { CATALOGUE_MANIFEST, verifyCatalogueHash } from "sytui/ui";
+import { verifyCatalogueHash } from "sytui/ui";
 
-declare const persisted: typeof CATALOGUE_MANIFEST;
+declare const persisted: unknown;
 if (!verifyCatalogueHash(persisted)) {
-  // Refuse the manifest and load the catalogue shipped with this package.
-  throw new Error(`catalogue ${persisted.revision} failed integrity verification`);
+  // Refuse malformed or untrusted data and load the shipped catalogue instead.
+  throw new Error("catalogue failed integrity verification");
 }
 ```
 
 A revision is `major.minor`; a changed public contract requires a new revision
-and trusted hash. The executable examples in the manifest are the smoke path for
-all listed components. For behavior and interaction recipes, use the local
+and trusted hash. The non-executable metadata digest includes descriptions and
+examples as well as the contract fields, so either can invalidate verification.
+The executable examples in the manifest are the smoke path for all listed
+components. For behavior and interaction recipes, use the local
 [forms and editor guide](../guides/forms-editor.md),
 [navigation and overlays guide](../guides/navigation-overlays.md),
 [rich-content guide](../guides/markdown-code-transcript.md),
