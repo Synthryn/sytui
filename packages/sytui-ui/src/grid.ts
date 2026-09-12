@@ -241,6 +241,19 @@ function renderGridRow(grid: NormalizedGrid, rowIndex: number, rowHeight: number
       columnIndex += item.columnSpan;
       continue;
     }
+    if (
+      grid.items.some(
+        (candidate) =>
+          rowIndex >= candidate.rowIndex &&
+          rowIndex < candidate.rowIndex + candidate.rowSpan &&
+          columnIndex >= candidate.columnIndex &&
+          columnIndex < candidate.columnIndex + candidate.columnSpan,
+      )
+    ) {
+      children.push(renderGridSpacer(grid.columns[columnIndex]?.size ?? 1, rowHeight));
+      columnIndex += 1;
+      continue;
+    }
     children.push(
       renderGridCell(grid, rowIndex, columnIndex, grid.columns[columnIndex]?.size ?? 1, rowHeight),
     );
@@ -263,6 +276,18 @@ function renderGridRow(grid: NormalizedGrid, rowIndex: number, rowHeight: number
       children,
       className: mergeUIClassName(undefined, grid.partStyles?.row?.className),
       style: rowStyle,
+    }),
+  );
+}
+
+function renderGridSpacer(width: number, height: number): UIElement {
+  return NativeView(
+    cleanProps({
+      style: mergeLayout(undefined, {
+        width: cells(width),
+        height: cells(height),
+        overflow: "clip",
+      }),
     }),
   );
 }
@@ -381,7 +406,7 @@ function placeItems(
     const span = placementSpan(item);
     let candidate = explicitPosition(item, span, maxRow, columnCount);
     if (candidate === undefined || !fits(occupancy, candidate.row, candidate.column, span)) {
-      candidate = firstFree(occupancy, span, maxRow, columnCount);
+      candidate = firstFree(occupancy, span, columnCount);
     }
     if (candidate === undefined) break;
     while (occupancy.length < candidate.row + span.rowSpan) {
@@ -419,10 +444,10 @@ function explicitPosition(
 function firstFree(
   occupancy: readonly boolean[][],
   span: { readonly rowSpan: number; readonly columnSpan: number },
-  rowCount: number,
   columnCount: number,
 ): { readonly row: number; readonly column: number } | undefined {
-  for (let row = 0; row < rowCount + MAX_GRID_TRACKS; row += 1) {
+  // Overflow is dropped at the same 64-track boundary used by rendering.
+  for (let row = 0; row < MAX_GRID_TRACKS; row += 1) {
     for (let column = 0; column < columnCount; column += 1) {
       if (fits(occupancy, row, column, span)) return { row, column };
     }
@@ -436,6 +461,7 @@ function fits(
   column: number,
   span: { readonly rowSpan: number; readonly columnSpan: number },
 ): boolean {
+  if (row < 0 || row + span.rowSpan > MAX_GRID_TRACKS) return false;
   if (column + span.columnSpan > (occupancy[0]?.length ?? 0)) return false;
   for (let y = row; y < row + span.rowSpan; y += 1) {
     for (let x = column; x < column + span.columnSpan; x += 1) {

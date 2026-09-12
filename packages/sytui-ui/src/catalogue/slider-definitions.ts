@@ -42,8 +42,11 @@ export function gridDefinitions(states: readonly string[]): readonly CatalogueDe
   const sample = Text({ text: "Grid" });
   const props = [
     "children",
+    "label",
     "columns",
     "rows",
+    "columnTracks",
+    "rowTracks",
     "gap",
     "rowGap",
     "columnGap",
@@ -53,6 +56,7 @@ export function gridDefinitions(states: readonly string[]): readonly CatalogueDe
     "partStyles",
   ];
   const sampleProps = {
+    label: "grid",
     columns: [8, 8],
     rows: [1],
     viewportColumns: 20,

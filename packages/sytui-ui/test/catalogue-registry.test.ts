@@ -243,8 +243,11 @@ describe("versioned component catalogue", () => {
   it("publishes the generic Grid contract separately from DataGrid", () => {
     expect(catalogueProps("Grid")).toEqual([
       "children",
+      "label",
       "columns",
       "rows",
+      "columnTracks",
+      "rowTracks",
       "gap",
       "rowGap",
       "columnGap",
@@ -257,6 +260,7 @@ describe("versioned component catalogue", () => {
       parts: ["root", "row", "cell", "item"],
       semantics: ["region"],
     });
+    expect(getCatalogueComponent("Grid")?.examples[0]?.props).toMatchObject({ label: "grid" });
     expect(catalogueProps("Grid")).not.toContain("source");
   });
 
