@@ -9,13 +9,11 @@ import type {
 import type {
   AuthorStyle,
   StyleGradient,
-  StyleAttribute,
   StyleCompiler,
   StyleCompileInput,
   StyleCompilation,
   StyleEnvironment,
   StyleState,
-  StyleBorderUtility,
   StyleUtilityLeaf,
   StyleUtilityVariantPrefix,
   StyleTheme,
@@ -50,7 +48,7 @@ export type ComposedClassName = string & {
   readonly __sytuiComposedClassName: true;
 };
 
-/** Keep the public class contract finite; longer/dynamic chains use {@link cx}. */
+/** Keep the optional strict utility-token contract finite. */
 type StyleStateVariantPrefix =
   | "focus"
   | "focus-within"
@@ -77,137 +75,26 @@ export type StyleUtilityToken<TokenName extends string = UIStyleTokenName> =
   | `${StyleUtilityVariantPair}:${StyleUtilityLeaf<TokenName>}`
   | `${StyleNamedVariantPrefix}:${StyleUtilityLeaf<TokenName>}`;
 
-type StyleUtilityAliasToken<AliasName extends string> =
-  | StyleUtilityAliasName<AliasName>
-  | `${StyleUtilityVariantPrefix}:${StyleUtilityAliasName<AliasName>}`
-  | `${StyleUtilityVariantPair}:${StyleUtilityAliasName<AliasName>}`
-  | `${StyleNamedVariantPrefix}:${StyleUtilityAliasName<AliasName>}`;
-
-/** Alias names occupy the utility body and cannot contain a variant separator. */
-type StyleUtilityAliasName<Name extends string> = Name extends `${string}:${string}` ? never : Name;
-
-type StyleClassToken<TokenName extends string, AliasName extends string> =
-  | StyleUtilityToken<TokenName>
-  | StyleUtilityAliasToken<AliasName>;
-
-type StyleClassBody<TokenName extends string, AliasName extends string> =
-  | StyleUtilityLeaf<TokenName>
-  | StyleUtilityAliasName<AliasName>;
-
-type StyleClassLayout = "row" | "col" | "flex-row" | "flex-col" | "grow";
-type StyleClassSpacing =
-  | `gap-${number}`
-  | `p-${number}`
-  | `px-${number}`
-  | `py-${number}`
-  | `pt-${number}`
-  | `pr-${number}`
-  | `pb-${number}`
-  | `pl-${number}`
-  | `pbs-${number}`
-  | `pbe-${number}`
-  | `w-${number}`
-  | `h-${number}`
-  | "w-full"
-  | "h-full"
-  | `min-w-${number}`
-  | `min-h-${number}`;
-type StyleClassPaint<TokenName extends string> =
-  | `fg-${StyleUtilityAliasName<TokenName>}`
-  | `text-${StyleUtilityAliasName<TokenName>}`
-  | `bg-${StyleUtilityAliasName<TokenName>}`
-  | `border-${StyleUtilityAliasName<TokenName>}`
-  | StyleBorderUtility;
-type StyleClassNamedToken<TokenName extends string, Name extends string> =
-  Name extends StyleUtilityAliasName<TokenName> ? Name : never;
-type StyleClassPaintTriple<TokenName extends string> =
-  | `fg-${StyleUtilityAliasName<TokenName>} bg-${StyleClassNamedToken<TokenName, "canvas">} border-${StyleClassNamedToken<TokenName, "border">}`
-  | `fg-${StyleClassNamedToken<TokenName, "text">} bg-${StyleUtilityAliasName<TokenName>} border-${StyleClassNamedToken<TokenName, "border">}`
-  | `fg-${StyleClassNamedToken<TokenName, "text">} bg-${StyleClassNamedToken<TokenName, "canvas">} border-${StyleUtilityAliasName<TokenName>}`;
-type StyleClassAlignment =
-  | `justify-${"start" | "center" | "end" | "between" | "around" | "evenly"}`
-  | `items-${"start" | "center" | "end" | "stretch"}`;
-type StyleClassTypography = "font-bold" | `text-${"left" | "center" | "right" | "start" | "end"}`;
-type StyleClassOther<AliasName extends string> =
-  | "overflow-clip"
-  | "overflow-hidden"
-  | "overflow-scroll"
-  | "overflow-visible"
-  | StyleClassAlignment
-  | StyleClassTypography
-  | `opacity-${number}`
-  | "rounded"
-  | "rounded-none"
-  | "rounded-sm"
-  | "rounded-md"
-  | "rounded-lg"
-  | "rounded-xl"
-  | "rounded-2xl"
-  | "rounded-3xl"
-  | "rounded-full"
-  | `rounded-${number}`
-  | StyleAttribute
-  | "truncate"
-  | "disabled"
-  | StyleUtilityAliasName<AliasName>;
-
-type StyleClassCanonicalTriple<TokenName extends string, AliasName extends string> =
-  | `${StyleClassLayout} ${StyleClassSpacing} ${StyleClassSpacing}`
-  | `${StyleClassLayout} ${StyleClassSpacing} ${StyleClassPaint<TokenName>}`
-  | `${StyleClassLayout} ${StyleClassSpacing} ${StyleClassOther<AliasName>}`
-  | StyleClassPaintTriple<TokenName>;
-
-type StyleClassPair<
-  TokenName extends string,
-  AliasName extends string,
-> = `${StyleClassBody<TokenName, AliasName>} ${StyleClassBody<TokenName, AliasName>}`;
-
-/**
- * A bounded, space-separated Tailwind-like class list for JSX props.
- *
- * The default token set catches misspelled built-in color names while the
- * generic form lets a component library opt in to its theme's token names.
- * Two static utility bodies and low-expansion layout/paint triples are
- * admitted without expanding the template union across every possible
- * class-list length. Longer or dynamic class lists use the branded result of
- * {@link cx}; runtime compilation remains authoritative for aliases, numeric
- * bounds, and those dynamic values.
- */
+/** Compatibility alias for complete class-name strings. */
 export type StyleClassName<
-  TokenName extends string = UIStyleTokenName,
-  AliasName extends string = never,
-> =
-  | StyleClassToken<TokenName, AliasName>
-  | StyleClassPair<TokenName, AliasName>
-  | StyleClassCanonicalTriple<TokenName, AliasName>
-  | ComposedClassName;
+  _TokenName extends string = UIStyleTokenName,
+  _AliasName extends string = never,
+> = string;
 
-type ThemeTokenNames<Theme extends StyleTheme> =
-  | (keyof Theme["tokens"] & string)
-  | (keyof NonNullable<Theme["tokenAliases"]> & string);
-type ThemeUtilityAliasNames<Theme extends StyleTheme> = keyof NonNullable<Theme["utilityAliases"]> &
-  string;
 type ThemeRecipeNames<Theme extends StyleTheme> = keyof NonNullable<Theme["recipes"]> & string;
 
 /**
- * Class list type derived from a literal theme definition. Alias names are
- * optional so default component props keep misspelling checks without
- * widening every class list to `string`. A theme represented by broad record
- * keys intentionally falls back to the open compiler boundary; there is no
- * literal vocabulary for TypeScript to complete in that case.
+ * Compatibility alias for class-name strings on a literal theme.
+ * Runtime compilation remains authoritative for utility and alias validation.
  */
-export type StyleClassNameForTheme<Theme extends StyleTheme> = string extends
-  | ThemeTokenNames<Theme>
-  | ThemeUtilityAliasNames<Theme>
-  ? StyleClassName<string, string>
-  : StyleClassName<ThemeTokenNames<Theme>, ThemeUtilityAliasNames<Theme>>;
+export type StyleClassNameForTheme<_Theme extends StyleTheme> = string;
 
 /**
  * Style metadata specialized to a literal theme's vocabulary.
  *
- * This keeps theme aliases, custom tokens, and recipe names checked at the
- * authoring boundary while dynamic callers can continue using `UIStyle`.
- * Runtime compilation remains authoritative for values assembled at runtime.
+ * Recipe names remain checked at the authoring boundary while utility values
+ * stay open for dynamic callers. Runtime compilation remains authoritative for
+ * values assembled at runtime.
  */
 export type UIStyleForTheme<Theme extends StyleTheme> = Omit<UIStyle, "recipe" | "utilities"> & {
   readonly recipe?: ThemeRecipeNames<Theme>;
@@ -417,7 +304,7 @@ export interface UIElement {
 export interface UICommonProps {
   readonly children?: UIChild;
   /** Tailwind-like utility shorthand lowered by the canonical style compiler. */
-  readonly className?: StyleClassName;
+  readonly className?: string;
   readonly id?: UIKey;
   /** Explicit native overlay stacking evidence for a passive backdrop. */
   readonly stacking?: "content" | "backdrop";
@@ -426,12 +313,12 @@ export interface UICommonProps {
   readonly bindings?: readonly UIActionBinding[];
 }
 
-/** Common props specialized for a literal theme's tokens and utility aliases. */
+/** Common props specialized for a literal theme's style metadata. */
 export type UICommonPropsForTheme<Theme extends StyleTheme> = Omit<
   UICommonProps,
   "className" | "style"
 > & {
-  readonly className?: StyleClassNameForTheme<Theme>;
+  readonly className?: string;
   readonly style?: UIStyleForTheme<Theme>;
 };
 

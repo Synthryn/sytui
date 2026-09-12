@@ -63,11 +63,13 @@ const title = jsx(Text, {
 ## Tailwind-like styles
 
 SyTUI accepts a bounded utility vocabulary inspired by Tailwind, without a
-Tailwind or CSS runtime. `className` is the short form for utility tokens;
-`style.utilities` remains available when a style object is more convenient.
-Use `cx` when a component needs conditional or nested utility groups; it only
-joins bounded text and leaves validation and theme alias expansion to the
-canonical compiler:
+Tailwind or CSS runtime. `className` is the short form for utility tokens and
+uses a plain `string` boundary so arbitrary, long, dynamic, and theme-authored
+values stay fast to typecheck; runtime compilation remains authoritative for
+the supported utility vocabulary. `style.utilities` remains available when a
+style object is more convenient. Use `cx` when a component needs conditional
+or nested utility groups; it joins bounded text and preserves a branded
+composition for the canonical compiler:
 
 ```ts
 import { cx, Text } from "@sytui/jsx";
@@ -78,19 +80,13 @@ const status = Text({
 });
 ```
 
-Literal `className` values admit one or two utility bodies and a few
-low-expansion three-body forms (layout plus spacing, or the documented
-foreground/background/border sequence), so editor feedback can reject a
-misspelled later token without expanding every possible class combination. Use
-`cx` for other three-or-more utility chains or dynamic values; its branded
-result keeps the value on the canonical runtime validation path. A call with a
-statically non-whitespace literal first value returns a non-optional branded
-class name; calls made only from conditional values remain optional.
-
-The direct paint forms keep declaration checking expansion-safe: one form uses
-`fg-TOKEN bg-canvas border-border`, one uses `fg-text bg-TOKEN border-border`,
-and one uses `fg-text bg-canvas border-TOKEN`. Use `cx` for other paint
-combinations.
+`StyleClassName` and `StyleClassNameForTheme` remain exported as string aliases
+for source compatibility with existing wrappers. They do not expand a closed
+utility union at the direct prop boundary; runtime compilation remains the
+source of truth for utility, token, and alias validation. Use `cx` when a
+component needs conditional or nested utility groups. A call with a statically
+non-whitespace literal first value returns a non-optional branded class name;
+calls made only from conditional values remain optional.
 
 When both are present, `className` utilities are applied first and
 `style.utilities` utilities second. Both forms are lowered by the same core
@@ -147,10 +143,11 @@ const card = jsx(Text, {
 });
 ```
 
-Library wrappers can specialize the same contract to a literal theme. This
-checks custom utility aliases, token aliases, and recipe names without
-expanding the default public union; dynamic values should use `cx` and still
-cross the canonical runtime compiler boundary:
+Library wrappers can specialize style metadata to a literal theme. Direct
+`className` props remain plain strings through `UICommonPropsForTheme`, and the
+exported `StyleClassNameForTheme` alias remains available for compatibility.
+`UIStyleForTheme` keeps recipe metadata specialized while utility arrays remain
+runtime-validated strings:
 
 ```ts
 import { Text, type TextProps } from "@sytui/jsx";
@@ -158,10 +155,13 @@ import type {
   UICommonPropsForTheme,
   UIComponentForTheme,
   UIPropsForTheme,
+  StyleClassNameForTheme,
   UIStyleForTheme,
 } from "@sytui/jsx";
 
 type AppProps = UICommonPropsForTheme<typeof theme>;
+const dynamicClassName: AppProps["className"] = `card theme-${theme.id}`;
+const className: StyleClassNameForTheme<typeof theme> = `card theme-${theme.id}`;
 const cardStyle: UIStyleForTheme<typeof theme> = {
   recipe: "button",
   utilities: ["card", "hover:card"],
@@ -177,8 +177,10 @@ const AppText: UIComponentForTheme<typeof Text, typeof theme> = (props: AppTextP
 The style object is a closed contract. Unknown style keys, malformed values,
 and unknown utility tokens are rejected at the JSX boundary instead of silently
 becoming CSS or being ignored. Capability-dependent utilities only apply when
-the renderer supports them; unmatched recipe variants are skipped. `className`
-only accepts utility text; it does not create an arbitrary CSS cascade.
+the renderer supports them; unmatched recipe variants are skipped. Direct
+`className` values accept strings at the TypeScript boundary, while runtime
+compilation still validates utility text and never creates an arbitrary CSS
+cascade.
 
 Component calls keep their declared prop shape when values come from a
 variable as well as an object literal. Custom components can opt into the
