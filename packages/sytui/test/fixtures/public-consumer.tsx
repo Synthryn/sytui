@@ -25,23 +25,23 @@ const theme = defineTheme({
 });
 const provider = createThemeProvider(theme);
 const strictClassName: SytuiStyleClassName = "col gap-1";
-// @ts-expect-error Public class lists reject unknown trailing utility tokens.
-const unknownClassName: SytuiStyleClassName = "col gap-1 not-a-utility";
+const arbitraryClassName: SytuiStyleClassName = "col gap-1 not-a-utility";
+const dynamicClassName = ["col", "gap-1", "not-a-utility"].join(" ");
 const strictThemeInput: ThemeProviderCompileInput<typeof theme> = {
   recipe: "card",
   utilities: "card fg-text",
 };
 // @ts-expect-error Public theme recipes reject names absent from the literal theme.
 const unknownRecipeInput: ThemeProviderCompileInput<typeof theme> = { recipe: "missing" };
-const unknownUtilityInput: ThemeProviderCompileInput<typeof theme> = {
-  // @ts-expect-error Public theme utilities reject unknown literal tokens.
-  utilities: "card not-a-utility",
+const arbitraryUtilityInput: ThemeProviderCompileInput<typeof theme> = {
+  utilities: dynamicClassName,
 };
 provider.compile(strictThemeInput);
 void strictClassName;
-void unknownClassName;
+void arbitraryClassName;
+void dynamicClassName;
 void unknownRecipeInput;
-void unknownUtilityInput;
+void arbitraryUtilityInput;
 
 interface ArrowInputProps {
   readonly value: string;
@@ -59,9 +59,8 @@ const ArrowInput = ({ value }: ArrowInputProps): UIElement => (
   </Panel>
 );
 
-// @ts-expect-error Public components reject unknown utility tokens in literals.
-const InvalidPanel = () => <Panel className="col gap-1 not-a-utility" />;
-void InvalidPanel;
+const ArbitraryPanel = () => <Panel className={dynamicClassName} />;
+void ArbitraryPanel;
 
 export interface PublicConsumerApp {
   readonly app: SytuiApp<Readonly<{ readonly value: string }>>;
