@@ -25,6 +25,7 @@ const STYLE_LAYOUT_KEYS = new Set([
   "direction",
   "gap",
   "height",
+  "justify",
   "minHeight",
   "minWidth",
   "overflow",
@@ -154,6 +155,7 @@ function appendLayoutStyle(
   }
   if (
     name === "direction" ||
+    name === "justify" ||
     name === "textAlign" ||
     name === "overflow" ||
     name === "overflowX" ||

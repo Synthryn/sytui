@@ -12,6 +12,7 @@ import {
 } from "../src/elements.ts";
 import { retainElementUnmount } from "../src/element-lifecycle.ts";
 import { HostIdentityReconciler, type HostIdentityError } from "../src/host-identity.ts";
+import { hostStylesFor } from "../src/host-values.ts";
 import {
   inputControllerMetadataFor,
   retainInputControllerMetadata,
@@ -421,6 +422,18 @@ describe("host identity reconciliation", () => {
         expect.objectContaining({ kind: "remove-style", name: "gap" }),
         expect.objectContaining({ kind: "remove-style", name: "foreground" }),
       ]),
+    );
+  });
+
+  it("admits canonical justify layout values at the host boundary", () => {
+    const element = createElement("view", { style: { layout: { justify: "center" } } });
+
+    expect(hostStylesFor(element)).toEqual(
+      new Map([["justify", { kind: "text", value: "center" }]]),
+    );
+    const invalid = createElement("view", { style: { layout: { unknown: "center" } } });
+    expect(() => hostStylesFor(invalid)).toThrowError(
+      expect.objectContaining<Partial<HostIdentityError>>({ code: "host-identity-invalid" }),
     );
   });
 

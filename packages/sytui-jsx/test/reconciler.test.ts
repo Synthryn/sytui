@@ -20,6 +20,25 @@ const FailingComponent = (_props: Readonly<object>): UIElement => {
 };
 
 describe("incremental component reconciliation", () => {
+  it("commits canonical justify from a component renderer", () => {
+    const reconciler = new IncrementalComponentReconciler();
+    const result = reconciler.render(
+      () =>
+        View({ style: { layout: { justify: "center" } }, children: Text({ text: "centered" }) }),
+      {},
+    );
+
+    expect(result.batch.operations).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          kind: "set-style",
+          name: "justify",
+          value: { kind: "text", value: "center" },
+        }),
+      ]),
+    );
+  });
+
   it("retains component lifecycle boundaries while keyed siblings reorder", () => {
     const lifecycle: string[] = [];
     const reconciler = new IncrementalComponentReconciler({

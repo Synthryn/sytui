@@ -543,6 +543,7 @@ const LAYOUT_KEYS = [
   "direction",
   "gap",
   "height",
+  "justify",
   "minHeight",
   "minWidth",
   "overflow",
@@ -651,6 +652,21 @@ function authorLayout(
   const direction = optionalString(source.direction, `${label} direction`);
   if (direction !== undefined && direction !== "column" && direction !== "row")
     throw styleValueError(`${label}.direction`, direction, "column or row");
+  const justify = optionalString(source.justify, `${label} justify`);
+  if (
+    justify !== undefined &&
+    justify !== "start" &&
+    justify !== "center" &&
+    justify !== "end" &&
+    justify !== "space-between" &&
+    justify !== "space-around" &&
+    justify !== "space-evenly"
+  )
+    throw styleValueError(
+      `${label}.justify`,
+      justify,
+      "start, center, end, space-between, space-around, or space-evenly",
+    );
   const overflow = optionalOverflow(source.overflow, `${label}.overflow`);
   const overflowX = optionalOverflow(source.overflowX, `${label}.overflowX`);
   const overflowY = optionalOverflow(source.overflowY, `${label}.overflowY`);
@@ -661,6 +677,7 @@ function authorLayout(
       ? {}
       : { height: authorLength(source.height, `${label} height`) }),
     ...(source.gap === undefined ? {} : { gap: requiredNumber(source.gap, `${label} gap`) }),
+    ...(justify === undefined ? {} : { justify }),
     ...(source.padding === undefined
       ? {}
       : { padding: requiredNumber(source.padding, `${label} padding`) }),
