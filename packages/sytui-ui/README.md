@@ -231,7 +231,10 @@ import { Grid, GridItem, Text } from "@sytui/ui";
 
 const dashboard = Grid({
   label: "dashboard",
-  columns: [{ kind: "fraction", weight: 1 }, { kind: "fraction", weight: 2 }],
+  columns: [
+    { kind: "fraction", weight: 1 },
+    { kind: "fraction", weight: 2 },
+  ],
   rows: [3, 3],
   gap: 1,
   viewportColumns: 20,
