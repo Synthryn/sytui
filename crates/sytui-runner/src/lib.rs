@@ -223,6 +223,9 @@ pub enum RunnerError {
     /// Startup failed after terminal modes were acquired; restoration is
     /// retried by the caller when `restore` is present.
     Startup { error: RuntimeError, restore: Option<RestoreError> },
+    /// Continuation work failed and restoring the suspended terminal snapshot
+    /// also failed; both errors remain observable for the caller.
+    Continuation { error: Box<Self>, restore: RestoreError },
     /// The event sequence space is exhausted while routing an application event.
     EventSequenceExhausted,
     /// A terminal parser remainder exceeded the runner's resident bound.
@@ -252,6 +255,12 @@ impl fmt::Display for RunnerError {
                 }
                 Ok(())
             }
+            Self::Continuation { error, restore } => {
+                write!(
+                    formatter,
+                    "runner continuation failed: {error}; terminal rollback failed: {restore}"
+                )
+            }
             Self::EventSequenceExhausted => formatter.write_str("runner event sequence exhausted"),
             Self::InputRemainderTooLarge { bytes, maximum } => {
                 write!(formatter, "runner input remainder is too large: {bytes} > {maximum}")
@@ -276,6 +285,7 @@ impl std::error::Error for RunnerError {
             Self::Physical(error) => Some(error),
             Self::Signal(error) => Some(error),
             Self::Startup { error, .. } => Some(error),
+            Self::Continuation { error, .. } => Some(error.as_ref()),
             Self::EventSequenceExhausted | Self::InputRemainderTooLarge { .. } | Self::Closed => {
                 None
             }
@@ -776,8 +786,12 @@ where
                     // turn succeeds. If dispatch or output fails after modes
                     // were reacquired, restore the suspended snapshot so the
                     // next Continue can retry from the same lifecycle stage.
-                    self.terminal.suspend().map_err(RunnerError::Restore)?;
-                    return Err(error);
+                    return match self.terminal.suspend() {
+                        Ok(_) => Err(error),
+                        Err(restore) => {
+                            Err(RunnerError::Continuation { error: Box::new(error), restore })
+                        }
+                    };
                 }
                 Err(error) => return Err(error),
             };
@@ -1073,6 +1087,8 @@ mod tests {
         calls: Vec<PlatformCall>,
         size: TerminalSize,
         fail_disable: bool,
+        fail_disable_on_call: Option<usize>,
+        disable_calls: usize,
         fail_enable_on_call: Option<usize>,
         enable_calls: usize,
     }
@@ -1083,6 +1099,8 @@ mod tests {
                 calls: Vec::new(),
                 size: TerminalSize::new(80, 24),
                 fail_disable: false,
+                fail_disable_on_call: None,
+                disable_calls: 0,
                 fail_enable_on_call: None,
                 enable_calls: 0,
             }
@@ -1109,8 +1127,10 @@ mod tests {
 
         fn disable_raw_mode(&mut self) -> Result<(), PlatformError> {
             self.calls.push(PlatformCall::DisableRawMode);
-            if self.fail_disable {
+            self.disable_calls += 1;
+            if self.fail_disable || self.fail_disable_on_call == Some(self.disable_calls) {
                 self.fail_disable = false;
+                self.fail_disable_on_call = None;
                 return Err(PlatformError::Failed);
             }
             Ok(())
@@ -1306,7 +1326,9 @@ mod tests {
     {
         let mut io = TestIo::default();
         io.fail_next_write();
-        let mut runner = Runner::open(io, TestPlatform::default(), config())?;
+        let mut platform = TestPlatform::default();
+        platform.fail_disable_on_call = Some(2);
+        let mut runner = Runner::open(io, platform, config())?;
         runner.signal(TerminalSignal::Suspend, 0)?;
         {
             let mut ui = runner.ui()?;
@@ -1316,12 +1338,25 @@ mod tests {
             transaction.commit()?;
         }
 
-        assert!(matches!(
-            runner.signal(TerminalSignal::Continue, 1),
-            Err(RunnerError::Terminal(SessionError::Io(TerminalIoError::Failed)))
-        ));
+        let error = runner
+            .signal(TerminalSignal::Continue, 1)
+            .expect_err("output and rollback failures remain visible");
+        let rendered = error.to_string();
+        assert!(rendered.contains("terminal IO failed"));
+        assert!(rendered.contains("raw=Some(Failed)"));
+        match error {
+            RunnerError::Continuation { error, restore } => {
+                assert!(matches!(
+                    *error,
+                    RunnerError::Terminal(SessionError::Io(TerminalIoError::Failed))
+                ));
+                assert_eq!(restore.raw_mode(), Some(PlatformError::Failed));
+                assert!(restore.remaining().raw_mode);
+            }
+            error => panic!("expected continuation error, got {error:?}"),
+        }
         assert_eq!(runner.signal_state(), SignalState::Suspended);
-        assert_eq!(runner.terminal().state(), LifecycleState::Restored);
+        assert_eq!(runner.terminal().state(), LifecycleState::RestorePending);
 
         let step = runner.signal(TerminalSignal::Continue, 2)?;
         assert_eq!(runner.signal_state(), SignalState::Active);
@@ -1334,7 +1369,9 @@ mod tests {
     #[test]
     fn failed_continue_dispatch_restores_the_suspended_snapshot_for_retry()
     -> Result<(), RunnerError> {
-        let mut runner = Runner::open(TestIo::default(), TestPlatform::default(), config())?;
+        let mut platform = TestPlatform::default();
+        platform.fail_disable_on_call = Some(2);
+        let mut runner = Runner::open(TestIo::default(), platform, config())?;
         let token = CallbackToken::new(9).map_err(ProtocolError::from)?;
         let should_panic = Rc::new(RefCell::new(true));
         let panic_once = Rc::clone(&should_panic);
@@ -1355,12 +1392,25 @@ mod tests {
         runner.signal(TerminalSignal::Suspend, 0)?;
         runner.dispatcher().enqueue(event)?;
 
-        assert!(matches!(
-            runner.signal(TerminalSignal::Continue, 1),
-            Err(RunnerError::Dispatch(sytui_frontend::DispatchError::CallbackPanicked))
-        ));
+        let error = runner
+            .signal(TerminalSignal::Continue, 1)
+            .expect_err("dispatch and rollback failures remain visible");
+        let rendered = error.to_string();
+        assert!(rendered.contains("semantic callback panicked"));
+        assert!(rendered.contains("raw=Some(Failed)"));
+        match error {
+            RunnerError::Continuation { error, restore } => {
+                assert!(matches!(
+                    *error,
+                    RunnerError::Dispatch(sytui_frontend::DispatchError::CallbackPanicked)
+                ));
+                assert_eq!(restore.raw_mode(), Some(PlatformError::Failed));
+                assert!(restore.remaining().raw_mode);
+            }
+            error => panic!("expected continuation error, got {error:?}"),
+        }
         assert_eq!(runner.signal_state(), SignalState::Suspended);
-        assert_eq!(runner.terminal().state(), LifecycleState::Restored);
+        assert_eq!(runner.terminal().state(), LifecycleState::RestorePending);
 
         runner.signal(TerminalSignal::Continue, 2)?;
         assert_eq!(runner.signal_state(), SignalState::Active);
