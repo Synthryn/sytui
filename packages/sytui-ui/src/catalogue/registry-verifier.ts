@@ -58,7 +58,7 @@ function verifyRuntimeManifest(
   budget: SnapshotBudget,
 ): boolean {
   const revision = readString(value.revision, budget, false);
-  if (revision === undefined || !isSupportedRevision(revision)) return false;
+  if (revision !== CURRENT_CATALOGUE_REVISION) return false;
   const hash = readString(value.hash, budget, false);
   if (hash === undefined || !isHash(hash)) return false;
   const rawComponents = readArray(value.components, budget);
@@ -66,10 +66,7 @@ function verifyRuntimeManifest(
 
   const components: SpecComponentValue[] = [];
   if (!readRuntimeComponents(rawComponents, components, budget)) return false;
-  const canonical =
-    revision === LEGACY_CATALOGUE_REVISION
-      ? canonicalLegacyJson(revision, components)
-      : canonicalCurrentJson(revision, components);
+  const canonical = canonicalCurrentJson(revision, components);
   return verifyTrustedDigest(revision, hash, canonical, budget);
 }
 

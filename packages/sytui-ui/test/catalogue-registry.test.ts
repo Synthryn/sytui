@@ -62,6 +62,16 @@ function wideObject(depth: number, width: number): Record<string, unknown> {
   return value;
 }
 
+function expectArray(value: unknown): asserts value is readonly unknown[] {
+  expect(Array.isArray(value)).toBe(true);
+}
+
+function expectRecord(value: unknown): asserts value is Record<string, unknown> {
+  expect(typeof value).toBe("object");
+  expect(value).not.toBeNull();
+  expect(Array.isArray(value)).toBe(false);
+}
+
 describe("versioned component catalogue", () => {
   it("keeps a deterministic revision and canonical integrity hash", () => {
     expect(CATALOGUE_REVISION).toMatch(/^\d+\.\d+$/u);
@@ -96,7 +106,7 @@ describe("versioned component catalogue", () => {
         revision: "0.24",
         hash: CATALOGUE_TRUSTED_HASHES["0.24"],
       }),
-    ).toBe(true);
+    ).toBe(false);
   });
 
   it("freezes complete metadata and executes every component example", () => {
@@ -118,6 +128,40 @@ describe("versioned component catalogue", () => {
         expect(typeof example.render().kind).toBe("string");
       }
     }
+  });
+
+  it("deep-freezes nested example arrays and objects", () => {
+    const first = CATALOGUE[0];
+    const nestedProps = { nested: [Object.freeze({ value: { label: "nested" } })] };
+    const manifest = buildCatalogue(
+      [
+        {
+          ...first,
+          name: "NestedFreeze",
+          examples: [
+            {
+              ...first.examples[0],
+              id: "nested",
+              title: "NestedFreeze",
+              source: "<NestedFreeze />",
+              props: nestedProps,
+            },
+          ],
+        },
+      ],
+      "0.25",
+    );
+    const props = manifest.components[0]?.examples[0]?.props;
+    expect(props).toBeDefined();
+    expect(Object.isFrozen(props)).toBe(true);
+    const nested = props?.nested;
+    expectArray(nested);
+    expect(Object.isFrozen(nested)).toBe(true);
+    const item = nested[0];
+    expect(item).toBeDefined();
+    expect(Object.isFrozen(item)).toBe(true);
+    expectRecord(item);
+    expect(Object.isFrozen(item.value)).toBe(true);
   });
 
   it("builds the same sorted public manifest and resolves aliases", () => {

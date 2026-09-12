@@ -281,7 +281,7 @@ function freezeContract(contract: CatalogueContract): CatalogueContract {
 }
 
 function deepFreeze<T>(value: T): T {
-  if (!isRecord(value) || Object.isFrozen(value)) return value;
+  if (typeof value !== "object" || value === null) return value;
   for (const nested of Object.values(value)) deepFreeze(nested);
   return Object.freeze(value);
 }
@@ -312,8 +312,4 @@ export function getCatalogueContract(name: string): CatalogueContract | undefine
 /** Verify a runtime or persisted catalogue manifest without trusting unknown input. */
 export function verifyCatalogueHash(value: unknown = CATALOGUE_MANIFEST): boolean {
   return verifyCatalogueHashValue(value);
-}
-
-function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
