@@ -22,6 +22,13 @@ nav = [
   ] },
   { "Reference" = [
     "reference/index.md",
+    "reference/facade.md",
+    "reference/ui.md",
+    "reference/controllers.md",
+    "reference/testing.md",
+    "reference/adapters.md",
+    "reference/glossary.md",
+    "reference/stability.md",
     "reference/tailwind-compatibility.md",
   ] },
   { "Support" = [

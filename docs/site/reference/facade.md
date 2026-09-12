@@ -26,22 +26,22 @@ idempotent; use one terminal lifecycle owner and close it in `finally`.
 
 ## Public groups
 
-| Group                       | Start with                                                  | Canonical detail                                                                                                                                                                                                               |
-| --------------------------- | ----------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| App lifecycle and sources   | `createApp`, `runApp`, `staticSource`, `createAppSource`    | [API: lifecycle](https://github.com/Synthryn/sytui/blob/dev/packages/sytui/docs/api.md#application-lifecycle) and [sources](https://github.com/Synthryn/sytui/blob/dev/packages/sytui/docs/api.md#sources-and-state)           |
-| Keymaps and interaction     | `compileKeymap`, `defineKeymap`, `app.interaction`          | [API: keymaps](https://github.com/Synthryn/sytui/blob/dev/packages/sytui/docs/api.md#application-keymaps)                                                                                                                      |
-| Themes and terminal styling | `defineTheme`, `createThemeProvider`, `cx`                  | [API: themes](https://github.com/Synthryn/sytui/blob/dev/packages/sytui/docs/api.md#themes) and [className utilities](https://github.com/Synthryn/sytui/blob/dev/packages/sytui/docs/api.md#tailwind-like-classname-utilities) |
-| Caller-owned integrations   | Auth, settings, extension, editor, and transaction adapters | [Adapter contracts](adapters.md)                                                                                                                                                                                               |
+| Group                       | Start with                                                  | Canonical detail                                                                                                  |
+| --------------------------- | ----------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| App lifecycle and sources   | `createApp`, `runApp`, `staticSource`, `createAppSource`    | [Lifecycle and ownership](../concepts/lifecycle.md) and [getting started](../getting-started/index.md)            |
+| Keymaps and interaction     | `compileKeymap`, `defineKeymap`, `app.interaction`          | [Common workflows](../guides/common-workflows.md) and [navigation and overlays](../guides/navigation-overlays.md) |
+| Themes and terminal styling | `defineTheme`, `createThemeProvider`, `cx`                  | [Themes and utilities](../guides/themes-utilities.md) and [terminal model](../concepts/terminal-model.md)         |
+| Caller-owned integrations   | Auth, settings, extension, editor, and transaction adapters | [Adapter contracts](adapters.md)                                                                                  |
 
 ## Canonical documents
 
-- [`sytui` API guide](https://github.com/Synthryn/sytui/blob/dev/packages/sytui/docs/api.md)
-  is the detailed function and option reference.
-- [`sytui` quickstart](https://github.com/Synthryn/sytui/blob/dev/packages/sytui/docs/quickstart.md)
-  is the offline packed-consumer runbook.
-- [`sytui` product guide](https://github.com/Synthryn/sytui/blob/dev/packages/sytui/docs/product-guide.md)
-  contains component recipes, limits, accessibility, diagnostics, and media.
-- [`sytui` migration guide](https://github.com/Synthryn/sytui/blob/dev/packages/sytui/docs/migration-guide.md)
-  maps an existing terminal application to the public boundary.
-- [`sytui` README](https://github.com/Synthryn/sytui/blob/dev/packages/sytui/README.md)
-  is the package overview and starter reference.
+- [Getting started](../getting-started/index.md) is the offline packed-consumer
+  runbook.
+- [`sytui/ui` catalogue](ui.md) contains the complete component inventory,
+  versioned manifest, and headless contracts.
+- [Common workflows](../guides/common-workflows.md) contains task-oriented
+  lifecycle, action, and state recipes.
+- [Tailwind and CSS migration](../guides/tailwind-css-migration.md) maps an
+  existing terminal application to the public boundary.
+- [Stability and release terminology](stability.md) defines the current
+  support and package status.

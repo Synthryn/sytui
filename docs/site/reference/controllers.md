@@ -33,14 +33,11 @@ does not create a second controller lifecycle.
 
 ## Canonical documents
 
-- [`@sytui/controllers` README](https://github.com/Synthryn/sytui/blob/dev/packages/sytui-controllers/README.md)
-  covers controller families, process sessions, clipboard policy, and the
-  packed-consumer check.
-- [Public API: controllers, actions, and tests](https://github.com/Synthryn/sytui/blob/dev/packages/sytui/docs/api.md#controllers-actions-and-tests)
-  shows the facade bridge and catalogue usage.
-- [Product guide: controlled forms](https://github.com/Synthryn/sytui/blob/dev/packages/sytui/docs/product-guide.md#controlled-forms)
-  and [editor and document editing](https://github.com/Synthryn/sytui/blob/dev/packages/sytui/docs/product-guide.md#editor-and-document-editing)
-  provide application recipes.
+- [Forms and editor](../guides/forms-editor.md) provides application recipes
+  for text and document controllers.
+- [`sytui/ui` catalogue](ui.md) lists the controller-aware component props and
+  stable parts.
+- [Testing](testing.md) shows deterministic controller and interaction checks.
 
 Do not import implementation files under a package's `src/` directory. The
 root export is the only documented package boundary.

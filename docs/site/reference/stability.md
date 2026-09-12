@@ -1,8 +1,8 @@
 # Stability and release terminology
 
-This page is a reader-friendly index of the current support language. The
-[canonical support and stability matrix](https://github.com/Synthryn/sytui/blob/dev/packages/sytui/STABILITY.md)
-is authoritative for package, runtime, terminal-route, and release claims.
+This page is a reader-friendly index of the current support language. It is the
+local reference for package, runtime, terminal-route, and release claims used
+by the site.
 
 ## Current posture
 
@@ -51,10 +51,6 @@ is authoritative for package, runtime, terminal-route, and release claims.
 
 ## Canonical detail
 
-- [`STABILITY.md`](https://github.com/Synthryn/sytui/blob/dev/packages/sytui/STABILITY.md)
-  contains the full package, runtime, route, lifecycle, compatibility, release,
-  and known-gap sections.
-- [`release-metadata.json`](https://github.com/Synthryn/sytui/blob/dev/packages/sytui/release-metadata.json)
-  is the machine-readable release baseline.
-- [Package metadata for `sytui`](https://github.com/Synthryn/sytui/blob/dev/packages/sytui/package.json)
-  shows the private flag, exports, files, engines, and exact internal pins.
+The package manifests and release metadata are validated by the repository
+release checks. Use this page for the stable reader-facing terminology rather
+than a mutable branch URL.

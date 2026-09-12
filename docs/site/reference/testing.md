@@ -27,15 +27,12 @@ lifecycle or bytes are the risk.
 
 ## Canonical documents
 
-- [`@sytui/testing` README](https://github.com/Synthryn/sytui/blob/dev/packages/sytui-testing/README.md)
-  contains the public harness examples, keyboard names, scenario commands,
-  diagnostics, and benchmark entry point.
-- [Product guide: diagnostics and visual inspection](https://github.com/Synthryn/sytui/blob/dev/packages/sytui/docs/product-guide.md#diagnostics-and-visual-inspection)
-  explains the read-only inspection boundary.
-- [Product guide: deterministic tests](https://github.com/Synthryn/sytui/blob/dev/packages/sytui/docs/product-guide.md#recipes-and-test-expectations)
-  places headless checks before PTY checks in application recipes.
-- [Public API: controllers, actions, and tests](https://github.com/Synthryn/sytui/blob/dev/packages/sytui/docs/api.md#controllers-actions-and-tests)
-  shows a minimal component test.
+- [Testing guide](../guides/testing.md) places headless checks before PTY
+  checks in application recipes.
+- [Controllers](controllers.md) lists the retained state boundaries that need
+  deterministic interaction coverage.
+- [`sytui/ui` catalogue](ui.md) documents the stable parts, states, and
+  semantics to inspect in component tests.
 
 The package is **Supported (incubation)** for controlled development use, not
 a promise of stable public package versions.

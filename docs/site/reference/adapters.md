@@ -32,14 +32,11 @@ install process handlers for these bridges.
 
 ## Canonical documents
 
-- [Public API: application takeover adapters](https://github.com/Synthryn/sytui/blob/dev/packages/sytui/docs/api.md#application-takeover-adapters)
-  is the facade contract and callback boundary.
-- [`@sytui/extension-sdk` README](https://github.com/Synthryn/sytui/blob/dev/packages/sytui-extension-sdk/README.md)
-  is the declarative manifest and capability recipe.
-- [`@sytui/extension-host` README](https://github.com/Synthryn/sytui/blob/dev/packages/sytui-extension-host/README.md)
-  is the supervised component admission and process-boundary reference.
-- [`@sytui/host-node` README](https://github.com/Synthryn/sytui/blob/dev/packages/sytui-host-node/README.md)
-  documents the low-level Node terminal, route, and restoration boundary.
+- [Facade reference](facade.md) is the public lifecycle and callback boundary.
+- [Stability and release terminology](stability.md) defines support labels and
+  compatibility claims.
+- [Terminal model](../concepts/terminal-model.md) documents capability and
+  restoration boundaries.
 
 For app lifecycle ownership around an adapter, see the [facade reference](facade.md)
-and the [migration guide](https://github.com/Synthryn/sytui/blob/dev/packages/sytui/docs/migration-guide.md).
+and [common workflows](../guides/common-workflows.md).
