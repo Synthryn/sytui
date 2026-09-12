@@ -7,6 +7,7 @@ import {
   Button,
   Composer,
   Popover,
+  ProcessView,
   Chart,
   CommandPalette,
   CompactActions,
@@ -18,6 +19,7 @@ import {
   Select,
   Switch,
   Slider,
+  TerminalSurface,
   Text,
   type ButtonProps,
   type AgentStreamEntry,
@@ -49,6 +51,8 @@ import {
   type SwitchProps,
   type SliderPartStyles,
   type SliderProps,
+  type ProcessViewProps,
+  type TerminalSurfaceProps,
   type TreeControllerItem,
   type TreeControllerOptions,
 } from "../src/index.ts";
@@ -167,6 +171,14 @@ describe("@sytui/ui public authoring types", () => {
     };
     const sliderControl: SliderProps = { label: "Volume", value: 50, partStyles };
     expect(Slider(sliderControl).props.semantics).toMatchObject({ role: "region" });
+  });
+
+  it("exposes caller-owned process and terminal surface props", () => {
+    const processProps: ProcessViewProps = { status: "running", columns: 80 };
+    const terminalProps: TerminalSurfaceProps = { state: "closed", columns: 80, rows: 24 };
+
+    expect(ProcessView(processProps).props.semantics).toMatchObject({ role: "region" });
+    expect(TerminalSurface(terminalProps).props.semantics).toMatchObject({ role: "region" });
   });
 
   it("rejects misspelled public props without closing raw runtime records", () => {

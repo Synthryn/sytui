@@ -5,7 +5,9 @@ import {
   DataGrid,
   Editor,
   Panel,
+  ProcessView,
   Slider,
+  TerminalSurface,
   Text,
   createActionRegistry,
   dataGridColumnIdForAction,
@@ -25,6 +27,8 @@ CommandPalette({
 Panel({ label: "status", children: Text({ text: "ready" }) });
 Editor({ label: "message", value: "draft" });
 Slider({ label: "volume", value: 50, min: 0, max: 100 });
+ProcessView({ status: "idle", columns: 80 });
+TerminalSurface({ state: "closed", columns: 80, rows: 24 });
 
 const gridColumns: readonly DataGridColumnDefinition[] = [
   { id: "name", label: "Name", width: "content", resizable: true },
@@ -74,3 +78,11 @@ Editor(typoEditor);
 const typoSlider = { label: "volume", valu: 50 };
 // @ts-expect-error Every public component callable rejects unknown variable keys.
 Slider(typoSlider);
+
+const typoProcess = { statuz: "idle" };
+// @ts-expect-error Every public component callable rejects unknown variable keys.
+ProcessView(typoProcess);
+
+const typoTerminal = { statuz: "closed" };
+// @ts-expect-error Every public component callable rejects unknown variable keys.
+TerminalSurface(typoTerminal);

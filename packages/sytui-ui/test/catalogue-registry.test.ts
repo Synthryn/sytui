@@ -34,7 +34,7 @@ describe("versioned component catalogue", () => {
     expect(catalogueHash(CATALOGUE, CATALOGUE_REVISION)).toBe(CATALOGUE_HASH);
     expect(verifyCatalogueHash()).toBe(true);
     expect(verifyCatalogueHash({ ...CATALOGUE_MANIFEST, hash: "0".repeat(64) })).toBe(false);
-    expect(verifyCatalogueHash({ ...CATALOGUE_MANIFEST, revision: "0.22" })).toBe(false);
+    expect(verifyCatalogueHash({ ...CATALOGUE_MANIFEST, revision: "0.23" })).toBe(false);
     expect(
       verifyCatalogueHash({
         ...CATALOGUE_MANIFEST,
@@ -237,6 +237,108 @@ describe("versioned component catalogue", () => {
       parts: ["root", "track", "fill", "thumb", "value"],
       semantics: ["region"],
       events: ["activate", "focus", "blur", "change"],
+    });
+  });
+
+  it("publishes the caller-owned process and terminal surfaces", () => {
+    expect(catalogueProps("ProcessView")).toEqual([
+      "controller",
+      "snapshot",
+      "status",
+      "state",
+      "output",
+      "outputChunks",
+      "entries",
+      "lines",
+      "logController",
+      "label",
+      "outputLabel",
+      "maxMaterialized",
+      "offset",
+      "followTail",
+      "paused",
+      "filter",
+      "selection",
+      "activeId",
+      "focusedId",
+      "selectedId",
+      "selectedIds",
+      "selectionAnchorId",
+      "search",
+      "query",
+      "caseSensitive",
+      "selectable",
+      "noColor",
+      "navigation",
+      "showControls",
+      "cancelCommandId",
+      "restartCommandId",
+      "cancelLabel",
+      "restartLabel",
+      "emptyLabel",
+      "loadingLabel",
+      "errorLabel",
+      "message",
+      "partStyles",
+      "columns",
+    ]);
+    expect(catalogueProps("TerminalSurface")).toEqual([
+      "frame",
+      "surface",
+      "scrollback",
+      "controller",
+      "state",
+      "status",
+      "error",
+      "label",
+      "loadingLabel",
+      "exitedLabel",
+      "errorLabel",
+      "unsupportedLabel",
+      "closedLabel",
+      "disclosure",
+      "columns",
+      "rows",
+      "offsetColumn",
+      "offsetRow",
+      "selection",
+      "focused",
+      "profile",
+      "nativeAdmission",
+      "forceCell",
+      "focusCommandId",
+      "copyCommandId",
+      "captureCommandId",
+      "scrollCommandId",
+    ]);
+    expect(getCatalogueComponent("ProcessView")?.examples[0]?.props).toMatchObject({
+      status: "idle",
+      columns: 80,
+    });
+    expect(getCatalogueComponent("TerminalSurface")?.examples[0]?.props).toMatchObject({
+      state: "closed",
+      columns: 80,
+      rows: 24,
+    });
+    expect(getCatalogueContract("ProcessView")).toMatchObject({
+      parts: [
+        "root",
+        "status",
+        "controls",
+        "control",
+        "cancel",
+        "restart",
+        "output",
+        "empty",
+        "error",
+      ],
+      semantics: ["region", "status", "toolbar", "log", "listitem"],
+      events: ["update", "activate", "focus", "blur"],
+    });
+    expect(getCatalogueContract("TerminalSurface")).toMatchObject({
+      parts: ["root"],
+      semantics: ["region", "row", "cell", "status"],
+      events: ["focus", "blur", "input", "change", "scroll"],
     });
   });
 

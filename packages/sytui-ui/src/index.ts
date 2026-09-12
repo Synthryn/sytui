@@ -589,6 +589,10 @@ export * from "./which-key.ts";
 export * from "./tooltip.ts";
 export * from "./keymap.ts";
 export * from "./key-hint.ts";
+export * from "./process-view.ts";
+export * from "./terminal-surface.ts";
+export * from "./terminal-surface-controller.ts";
+export * from "./terminal-surface-types.ts";
 
 export type { DrawerProps, SheetMotion, SheetProps, SheetSide } from "./drawer.ts";
 

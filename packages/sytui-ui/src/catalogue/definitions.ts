@@ -79,6 +79,7 @@ import {
 import { CHECKBOX_PROPS, SELECT_PROPS, STATUS_BAR_PROPS, TRANSCRIPT_PROPS } from "./s16-props.ts";
 import { s16FollowupDefinitions } from "./s16-followup-definitions.ts";
 import { sliderDefinitions } from "./slider-definitions.ts";
+import { surfaceDefinitions } from "./surface-definitions.ts";
 import type { CatalogueDefinition } from "./registry-types.ts";
 
 const sampleText = Text({ text: "Example" });
@@ -284,6 +285,7 @@ export const DEFINITIONS: readonly CatalogueDefinition[] = Object.freeze([
   }),
   component(Transcript, "Transcript", "content", TRANSCRIPT_PROPS, contentStates, { entries: [] }),
   ...richContentDefinitions(contentStates),
+  ...surfaceDefinitions(contentStates),
   component(Inspector, "Inspector", "content", ["items", "sections", "columns"], contentStates, {
     items: [],
     columns: 80,

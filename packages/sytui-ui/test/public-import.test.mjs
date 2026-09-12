@@ -41,6 +41,7 @@ const WIDGET_EXPORTS = Object.freeze([
   "Panel",
   "Popover",
   "Progress",
+  "ProcessView",
   "Radio",
   "RadioGroup",
   "RichText",
@@ -59,6 +60,8 @@ const WIDGET_EXPORTS = Object.freeze([
   "Slider",
   "Table",
   "Tabs",
+  "TerminalSurface",
+  "TerminalSurfaceController",
   "ThemePicker",
   "Text",
   "Tree",
@@ -137,6 +140,10 @@ test("compiled ui entrypoint exposes operational widgets and controllers", () =>
   assert.equal(ui.MAX_CLIPBOARD_BYTES, 4_194_304);
   assert.equal(ui.DEFAULT_CLIPBOARD_TIMEOUT_MS, 5_000);
   assert.equal(ui.MAX_CLIPBOARD_TIMEOUT_MS, 30_000);
+  assert.equal(ui.MAX_PROCESS_VIEW_OUTPUT_BYTES, 4 * 1024 * 1024);
+  assert.equal(ui.PROCESS_VIEW_OUTPUT_TRUNCATION_MARKER, "process: older output omitted");
+  assert.equal(ui.TERMINAL_SURFACE_DISCLOSURE.startsWith("embedded child terminal;"), true);
+  assert.equal(ui.TERMINAL_SURFACE_PROTOCOL, "sytui.child-vt/0.1");
   assert.deepEqual(ui.UI_THEME_PRESET_NAMES, ["dark", "light", "high-contrast", "distinctive"]);
   for (const name of ui.UI_THEME_PRESET_NAMES) {
     assert.equal(ui.UI_THEME_PRESETS[name].id, `sytui-${name}`);

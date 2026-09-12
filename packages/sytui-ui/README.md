@@ -151,6 +151,38 @@ false` when an application owns those routes. Loading, failure, and empty logs
 retain visible lifecycle states and disable scrolling until records are
 available.
 
+`ProcessView` presents a caller-owned `ProcessSessionController` snapshot and
+already-drained output. It renders lifecycle status, bounded output, and
+cancel/restart commands, but it never starts, stops, drains, or supervises a
+process. Keep the session controller, command handlers, and cancellation policy
+in the application and rerender from its immutable snapshot:
+
+```ts
+import { ProcessView } from "@sytui/ui";
+
+const process = ProcessView({
+  controller,
+  columns: 80,
+  showControls: true,
+});
+```
+
+`TerminalSurface` presents a caller-owned bounded child `CellFrame`/`CellSurface`
+and optional scrollback. It does not parse a PTY, own a child process, emit
+terminal protocol bytes, or take over parent-terminal lifecycle. Input, resize,
+copy, cleanup, and native admission remain explicit callbacks or host-owned
+controller boundaries; unsupported admission keeps the bounded fallback visible.
+
+```ts
+import { TerminalSurface } from "@sytui/ui";
+
+const terminal = TerminalSurface({
+  controller: childTerminalController,
+  columns: 80,
+  rows: 24,
+});
+```
+
 `DataGrid` accepts a synchronous `source` for indexed data and a retained
 `DataGridQueryResource` for database, worker, or server queries. Create the
 resource with `createDataGridQueryResource`, call `request({ offset, limit,

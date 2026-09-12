@@ -19,7 +19,7 @@ for implementation modules.
 | Group                 | Components                                                                                                                                                                                                                                         |
 | --------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Layout                | `AppShell`, `ResponsiveShell`, `Stack`, `Sidebar`, `Navbar`, `Panel`, `Focusable`, `Box`, `Column`, `Row`, `Overlay`, `ScrollArea`, `SplitPane`                                                                                                    |
-| Content               | `Text`, `RichText`, `Markdown`, `CodeBlock`, `Diff`, `Transcript`, `LogViewer`, `Inspector`, `Chart`, `KeyboardLegend`, `Media`, `Image`, `ThemePreview`                                                                                           |
+| Content               | `Text`, `RichText`, `Markdown`, `CodeBlock`, `Diff`, `Transcript`, `LogViewer`, `ProcessView`, `TerminalSurface`, `Inspector`, `Chart`, `KeyboardLegend`, `Media`, `Image`, `ThemePreview`                                                         |
 | Forms                 | `Button`, `Input`, `Editor`, `Composer`, `Form`, `FormField`, `Checkbox`, `Radio`, `RadioGroup`, `Switch`, `SecretInput`, `Select`, `Combobox`, `SegmentedControl`                                                                                 |
 | Navigation            | `List`, `Table`, `Tabs`, `Tree`, `Menu`, `ContextMenu`, `CommandPalette`                                                                                                                                                                           |
 | Overlays and feedback | `Dialog`, `Drawer`, `Popover`, `Alert`, `ConfirmDialog`, `Toast`, `ToastStack`, `Progress`, `StatusBar`, `StatusState`, `EmptyState`, `LoadingState`, `FailureState`, `Badge`, `Divider`, `Spinner`, `Meter`, `Pagination`, `Accordion`, `Tooltip` |
@@ -189,6 +189,45 @@ try {
 `Form` supplies a semantic submit button; replace the example action with the
 application's validation and submit path. `FormField` keeps the input's label
 and validation surface together, while the controller remains caller-owned.
+
+## Process and terminal surfaces
+
+`ProcessView` is an observational presentation for a caller-owned
+`ProcessSessionController`. Pass its immutable snapshot or already-drained
+output to render status, bounded logs, and cancel/restart commands. The view
+does not start, stop, drain, or supervise a process; the application owns the
+session lifecycle and rerenders after controller updates.
+
+```ts
+import { ProcessView } from "sytui/ui";
+
+const processView = ProcessView({
+  controller: processSession,
+  columns: 80,
+  showControls: true,
+});
+```
+
+`TerminalSurface` is a bounded child-cell presentation. It accepts a
+caller-owned `CellFrame`/`CellSurface` or controller snapshot and keeps input,
+resize, copy, cleanup, and native admission at explicit host-owned boundaries.
+It never owns a PTY or child process, parses terminal ownership, emits parent
+terminal protocol bytes, or replaces the host lifecycle. Unsupported or
+unavailable admission remains a labeled fallback.
+
+```ts
+import { TerminalSurface } from "sytui/ui";
+
+const terminalView = TerminalSurface({
+  controller: childTerminalController,
+  columns: 80,
+  rows: 24,
+});
+```
+
+Keep process supervision and PTY ownership in the application or host adapter;
+these components only project caller-owned state through the public UI
+boundary.
 
 ## DataGrid and large data
 
