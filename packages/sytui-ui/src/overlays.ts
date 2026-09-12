@@ -99,14 +99,7 @@ export const Popover: CatalogueComponent<PopoverProps> = (props: PopoverProps): 
       style: popoverStyle(rest.style, rootStyle, partStyles, narrow),
       semantics: sourceSemantics,
       bindings:
-        bindings ??
-        dialogBindings(
-          closeCommandId,
-          dismissible,
-          dismissible,
-          controller !== undefined && layer === "modal",
-          `close ${label}`,
-        ),
+        bindings ?? dialogBindings(closeCommandId, dismissible, dismissible, `close ${label}`),
     }),
   );
 };

@@ -126,7 +126,6 @@ export const Dialog: CatalogueComponent<DialogProps> = (props: DialogProps): UIE
     closeCommandId,
     closeOnEscape ?? dismissible,
     closeOnOutsideClick ?? dismissible,
-    controller !== undefined && resolvedLayer === "modal",
   );
   return NativeOverlay(
     cleanProps({
@@ -160,7 +159,6 @@ export function dialogBindings(
   commandId: string,
   closeOnEscape: boolean,
   closeOnOutsideClick: boolean,
-  focusTrap: boolean,
   closeTitle = "close dialog",
 ): readonly ReturnType<typeof createActionBinding>[] | undefined {
   const bindings: ReturnType<typeof createActionBinding>[] = [];
@@ -175,19 +173,6 @@ export function dialogBindings(
             ? [{ gesture: "context" as const, button: "secondary" as const }]
             : [],
         ),
-      }),
-    );
-  }
-  if (focusTrap) {
-    bindings.push(
-      createActionBinding({
-        commandId: "dialog.focus",
-        title: "focus dialog",
-        keyboardRoutes: Object.freeze([
-          { keys: Object.freeze(["Tab"]) },
-          { keys: Object.freeze(["Shift+Tab"]) },
-        ]),
-        pointerRoutes: Object.freeze([]),
       }),
     );
   }
