@@ -2,6 +2,7 @@
 members = [
     "crates/sytui-protocol",
     "crates/sytui-engine",
+    "crates/sytui-frontend",
     "crates/sytui-ratatui",
     "crates/sytui-terminal",
     "crates/sytui-napi",

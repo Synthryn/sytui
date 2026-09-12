@@ -658,6 +658,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "sytui-frontend"
+version = "0.0.0"
+dependencies = [
+ "sytui-engine",
+ "sytui-protocol",
+]
+
+[[package]]
 name = "sytui-napi"
 version = "0.0.0"
 dependencies = [
