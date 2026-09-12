@@ -77,6 +77,11 @@ reconciler.reconcile(
 )
 ```
 
+The reconciler's style key and enum admission is generated from the canonical
+StyleIR catalog and core scene schema. Run
+`node scripts/generate-python-style-schema.mjs --check` to verify the checked-in
+Python projection is fresh; Rust remains responsible for style resolution.
+
 `sytui_reconciler.SEMANTIC_CONFORMANCE_FIXTURES` is the generated Python
 projection of the Rust-owned `accessibility:0.4` role/name/state contract. It
 describes framework metadata and retained text channels; it is not a claim that

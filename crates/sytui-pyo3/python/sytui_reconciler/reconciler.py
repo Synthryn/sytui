@@ -15,6 +15,17 @@ from .wire import (
     NATIVE_WIRE_MUTATION_TAGS,
     NATIVE_WIRE_PROTOCOL_REVISION,
 )
+from .style_schema import (
+    STYLE_GLYPH_KEYS,
+    STYLE_GLYPH_SCHEMA,
+    STYLE_INTERACTION_KEYS,
+    STYLE_INTERACTION_SCHEMA,
+    STYLE_LAYOUT_KEYS,
+    STYLE_LAYOUT_SCHEMA,
+    STYLE_PAINT_KEYS,
+    STYLE_PAINT_SCHEMA,
+    STYLE_ROOT_KEYS,
+)
 
 MAX_U64 = (1 << 64) - 1
 MAX_TEXT_BYTES = NATIVE_WIRE_LIMITS["maxTextBytes"]
@@ -41,50 +52,6 @@ _RESERVED_PROP_NAMES = frozenset(
         "viewport",
     }
 )
-_STYLE_LAYOUT_KEYS = frozenset(
-    {
-        "align",
-        "direction",
-        "gap",
-        "height",
-        "justify",
-        "minHeight",
-        "minWidth",
-        "overflow",
-        "overflowX",
-        "overflowY",
-        "padding",
-        "paddingBottom",
-        "paddingLeft",
-        "paddingRight",
-        "paddingTop",
-        "scrollbarWidth",
-        "textAlign",
-        "width",
-    }
-)
-_STYLE_PAINT_KEYS = frozenset(
-    {
-        "background",
-        "border",
-        "borderBottomWidth",
-        "borderLeftWidth",
-        "borderRightWidth",
-        "borderTopWidth",
-        "borderWidth",
-        "emphasis",
-        "foreground",
-        "gradient",
-        "opacity",
-        "radius",
-        "shadow",
-        "truncate",
-    }
-)
-_STYLE_INTERACTION_KEYS = frozenset({"disabled", "focusable", "pointerEvents"})
-_STYLE_ROOT_KEYS = frozenset({"glyphProfile", "interaction", "layout", "paint"})
-
-
 class ReconcilerError(ValueError):
     """Raised when a Python tree cannot cross the native semantic boundary."""
 
@@ -522,13 +489,14 @@ def _style_map(value: Any) -> Dict[str, Mapping[str, Any]]:
         return {}
     source = _mapping(value, "style")
     for name in source:
-        _require_style_key(name, _STYLE_ROOT_KEYS, "style")
+        _require_style_key(name, STYLE_ROOT_KEYS, "style")
 
     styles: Dict[str, Mapping[str, Any]] = {}
     layout = _optional_mapping(source.get("layout"), "style.layout")
     if layout is not None:
         for name, item in layout.items():
-            _require_style_key(name, _STYLE_LAYOUT_KEYS, "style.layout")
+            _require_style_key(name, STYLE_LAYOUT_KEYS, "style.layout")
+            _validate_style_metadata(name, item, STYLE_LAYOUT_SCHEMA, "style.layout.%s" % name)
             normalized = _layout_style_value(name, item)
             if normalized is not None:
                 styles[name] = normalized
@@ -536,7 +504,8 @@ def _style_map(value: Any) -> Dict[str, Mapping[str, Any]]:
     paint = _optional_mapping(source.get("paint"), "style.paint")
     if paint is not None:
         for name, item in paint.items():
-            _require_style_key(name, _STYLE_PAINT_KEYS, "style.paint")
+            _require_style_key(name, STYLE_PAINT_KEYS, "style.paint")
+            _validate_style_metadata(name, item, STYLE_PAINT_SCHEMA, "style.paint.%s" % name)
             normalized = _paint_style_value(name, item)
             if normalized is not None:
                 styles[name] = normalized
@@ -544,13 +513,19 @@ def _style_map(value: Any) -> Dict[str, Mapping[str, Any]]:
     interaction = _optional_mapping(source.get("interaction"), "style.interaction")
     if interaction is not None:
         for name, item in interaction.items():
-            _require_style_key(name, _STYLE_INTERACTION_KEYS, "style.interaction")
+            _require_style_key(name, STYLE_INTERACTION_KEYS, "style.interaction")
+            _validate_style_metadata(
+                name, item, STYLE_INTERACTION_SCHEMA, "style.interaction.%s" % name
+            )
             normalized = _interaction_style_value(name, item)
             if normalized is not None:
                 styles[name] = normalized
 
     glyph_profile = source.get("glyphProfile")
     if glyph_profile is not None:
+        _validate_style_metadata(
+            "glyphProfile", glyph_profile, STYLE_GLYPH_SCHEMA, "style.glyphProfile"
+        )
         styles["glyphProfile"] = _text_value(glyph_profile, "style.glyphProfile")
     return styles
 
@@ -584,6 +559,37 @@ def _require_style_key(name: Any, allowed: frozenset, label: str) -> None:
         raise ReconcilerError("%s keys must be non-empty text" % label)
     if name not in allowed:
         raise ReconcilerError("%s key %s is unknown" % (label, name))
+
+
+def _validate_style_metadata(
+    name: str, value: Any, schema: Mapping[str, Mapping[str, Any]], label: str
+) -> None:
+    if value is None:
+        return
+    metadata = schema[name]
+    enum_values = metadata.get("enumValues")
+    if name == "emphasis":
+        if not isinstance(value, (list, tuple)) or not all(
+            isinstance(item, str) and item in enum_values for item in value
+        ):
+            raise ReconcilerError("%s must contain only canonical emphasis values" % label)
+        return
+    if name == "truncate":
+        if not isinstance(value, bool):
+            raise ReconcilerError("%s must be boolean" % label)
+        return
+    if enum_values is not None and (not isinstance(value, str) or value not in enum_values):
+        raise ReconcilerError("%s must be one of %s" % (label, ", ".join(enum_values)))
+    bounds = metadata.get("bounds")
+    if metadata.get("valueKind") == "integer" and bounds is not None:
+        if (
+            not isinstance(value, int)
+            or isinstance(value, bool)
+            or not bounds[0] <= value <= bounds[1]
+        ):
+            raise ReconcilerError(
+                "%s must be an integer from %d through %d" % (label, bounds[0], bounds[1])
+            )
 
 
 def _layout_style_value(name: str, value: Any) -> Optional[Mapping[str, Any]]:

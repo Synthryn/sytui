@@ -189,6 +189,9 @@ class ReconcilerTests(unittest.TestCase):
             (view(value=[]), "property value"),
             (view(style={"layout": {"unknown": 1}}), "style.layout key unknown"),
             (view(style={"layout": {"width": {"kind": "pixels", "value": 1}}}), "kind is unknown"),
+            (view(style={"layout": {"direction": "diagonal"}}), "must be one of"),
+            (view(style={"interaction": {"pointerEvents": "capture"}}), "must be one of"),
+            (view(style={"paint": {"gradient": {}}}), "style.paint key gradient is unknown"),
             (view(style={"paint": {"truncate": "yes"}}), "truncate must be boolean"),
         )
         for element, message in cases:
