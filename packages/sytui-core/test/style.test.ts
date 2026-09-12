@@ -229,6 +229,16 @@ describe("SyTUI StyleIR and utility compiler", () => {
     expect(compilation.ir.paint.background).toBe("dark-accent");
   });
 
+  it("bounds only the second prefix while retaining typed first prefixes and bodies", () => {
+    const utility: StyleUtility<"accent" | "surface" | "brand", "card"> = "focus:future:bg-accent";
+
+    expect(utility).toBe("focus:future:bg-accent");
+    expect(compileStyle({ utilities: utility })).toMatchObject({
+      ok: false,
+      error: { code: "SYTUI_STYLE_INVALID_VARIANT" },
+    });
+  });
+
   it("lowers typed styles and utilities to identical IR", () => {
     const typed: AuthorStyle = {
       layout: {

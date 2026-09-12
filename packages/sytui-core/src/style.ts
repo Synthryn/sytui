@@ -281,7 +281,7 @@ type StyleUtilityBody<TokenName extends string, AliasName extends string> =
 type StyleUtilityWithVariants<Body extends string> =
   | Body
   | `${StyleUtilityVariantPrefix}:${Body}`
-  | `${StyleUtilityVariantPrefix}:${StyleUtilityVariantPrefix}:${Body}`;
+  | `${StyleUtilityVariantPrefix}:${string}:${Body}`;
 
 /**
  * A bounded type-level approximation of composable utility prefixes.
