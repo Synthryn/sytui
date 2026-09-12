@@ -263,6 +263,40 @@ impl Engine {
         self.state.snapshot(id)
     }
 
+    /// Preview the next generation-checked handles without changing the
+    /// retained tree or its allocator.
+    ///
+    /// The preview clones the authoritative handle arena, so detached nodes,
+    /// released slots, and the allocator high-water mark are all reflected in
+    /// the returned sequence. Runtime authoring facades use this to reserve
+    /// identities before their mutation batch is committed.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when `session` does not own this tree, `count` exceeds
+    /// the retained record bound, or the handle allocator is exhausted.
+    pub(crate) fn preview_host_handles(
+        &self,
+        session: SessionId,
+        count: usize,
+    ) -> EngineResult<Vec<HostHandle>> {
+        if self.state.session.is_some_and(|current| current != session) {
+            return Err(EngineError::invalid_state("mutation belongs to another session"));
+        }
+        let maximum = usize::try_from(self.state.limits.max_records()).unwrap_or(usize::MAX);
+        if count > maximum {
+            return Err(EngineError::invalid_input(
+                "handle preview exceeds the retained node limit",
+            ));
+        }
+        let mut handles = self.state.handles.clone().unwrap_or_else(|| HandleArena::new(session));
+        let mut preview = Vec::with_capacity(count);
+        for _ in 0..count {
+            preview.push(handles.allocate()?);
+        }
+        Ok(preview)
+    }
+
     /// Builds a bounded engine-owned layout request from visible retained roots.
     ///
     /// Measurement tokens attached to retained properties are consumed by the
@@ -1199,11 +1233,19 @@ impl EngineState {
 
     fn layout_dirty_ids(&self) -> Vec<u64> {
         if !self.layout_cache.has_result() {
-            return self.nodes.keys().map(|id| id.get()).collect();
+            return self
+                .nodes
+                .values()
+                .filter(|node| !self.is_detached_node(node.handle.node()))
+                .map(|node| node.handle.node().get())
+                .collect();
         }
         self.nodes
             .values()
             .filter(|node| {
+                if self.is_detached_node(node.handle.node()) {
+                    return false;
+                }
                 let revision = node
                     .dirty
                     .structural_revision()
@@ -1213,6 +1255,17 @@ impl EngineState {
             })
             .map(|node| node.handle.node().get())
             .collect()
+    }
+
+    fn is_detached_node(&self, id: NodeId) -> bool {
+        let mut current = Some(id);
+        while let Some(current_id) = current {
+            if self.detached.contains(&current_id) {
+                return true;
+            }
+            current = self.nodes.get(&current_id).and_then(|node| node.parent);
+        }
+        false
     }
 
     fn validate_overlay_owners(&self, overlays: &[LayoutOverlay]) -> Result<(), LayoutError> {

@@ -322,7 +322,6 @@ pub struct Ui<'runtime> {
     runtime: &'runtime mut Runtime,
     session: SessionHandle,
     session_id: SessionId,
-    next_node: u64,
     next_transaction: u64,
     _owner_thread: PhantomData<Rc<()>>,
 }
@@ -333,7 +332,6 @@ impl fmt::Debug for Ui<'_> {
             .debug_struct("Ui")
             .field("session", &self.session)
             .field("session_id", &self.session_id)
-            .field("next_node", &self.next_node)
             .field("next_transaction", &self.next_transaction)
             .finish_non_exhaustive()
     }
@@ -352,24 +350,13 @@ impl<'runtime> Ui<'runtime> {
     /// exhausted.
     pub fn new(runtime: &'runtime mut Runtime, session: SessionHandle) -> Result<Self, UiError> {
         let session_id = runtime.session_id(session)?;
-        let next_node = {
-            let engine = runtime.engine(session)?;
-            next_node_after(engine)?
-        };
         let next_transaction = match runtime.last_transaction(session)? {
             None => 1,
             Some(transaction) => {
                 transaction.get().checked_add(1).ok_or(UiError::TransactionExhausted)?
             }
         };
-        Ok(Self {
-            runtime,
-            session,
-            session_id,
-            next_node,
-            next_transaction,
-            _owner_thread: PhantomData,
-        })
+        Ok(Self { runtime, session, session_id, next_transaction, _owner_thread: PhantomData })
     }
 
     /// Alias for [`Self::new`] emphasizing that the runtime session is reused.
@@ -719,14 +706,14 @@ impl UiTransaction<'_, '_> {
     }
 
     fn allocate_view(&mut self) -> Result<ViewId, UiError> {
-        let value = self.ui.next_node;
-        let node = NodeId::new(value).map_err(|_| UiError::NodeExhausted)?;
-        self.ui.next_node = value.checked_add(1).unwrap_or(0);
-        let view = ViewId::from_handle(HostHandle::new(
-            self.ui.session_id,
-            node,
-            NodeGeneration::new(1).map_err(|_| UiError::NodeExhausted)?,
-        ));
+        let count = self.pending.len().checked_add(1).ok_or(UiError::NodeExhausted)?;
+        let handle = self
+            .ui
+            .runtime
+            .preview_host_handles(self.ui.session, count)?
+            .pop()
+            .ok_or(UiError::NodeExhausted)?;
+        let view = ViewId::from_handle(handle);
         self.pending.insert(view);
         Ok(view)
     }
@@ -776,21 +763,6 @@ fn bounded_name(value: &str) -> Result<BoundedText, UiError> {
         return Err(UiError::InvalidInput("property and style names must not be empty"));
     }
     Ok(value)
-}
-
-fn next_node_after(engine: &Engine) -> Result<u64, UiError> {
-    let mut next = 1_u64;
-    let mut pending = engine.roots();
-    while let Some(handle) = pending.pop() {
-        let value = handle.node().get();
-        if value == u64::MAX {
-            return Err(UiError::NodeExhausted);
-        }
-        next = next.max(value + 1);
-        let node = engine.node(handle).map_err(UiError::Engine)?;
-        pending.extend(node.children().iter().copied());
-    }
-    Ok(next)
 }
 
 /// Transaction-facing exports for hosts that keep authoring code in a
@@ -880,6 +852,74 @@ mod tests {
             Err(UiError::StaleHandle(_))
         ));
         assert_eq!(ui.runtime().pending_events(session)?, 0);
+        Ok(())
+    }
+
+    #[test]
+    fn reattach_preserves_detached_handles_and_high_water_allocation() -> Result<(), UiError> {
+        let (mut runtime, domain, session) = runtime_session()?;
+        let (root, detached) = {
+            let mut ui = Ui::new(&mut runtime, session)?;
+            let mut create = ui.transaction()?;
+            let root = create.root()?;
+            let detached = create.view(root)?;
+            create.commit()?;
+
+            let mut remove = ui.transaction()?;
+            remove.remove(root, detached)?;
+            remove.commit()?;
+            (root, detached)
+        };
+
+        let (new_view, receipt) = {
+            let mut reattached = Ui::new(&mut runtime, session)?;
+            let mut transaction = reattached.transaction()?;
+            let new_view = transaction.view(root)?;
+            let receipt = transaction.commit()?;
+            (new_view, receipt)
+        };
+
+        assert!(receipt.accepted);
+        assert_eq!(detached.generation(), new_view.generation());
+        assert!(new_view.node_id().get() > detached.node_id().get());
+        assert!(runtime.engine(session)?.node(detached.handle()).is_ok());
+        assert!(runtime.engine(session)?.node(new_view.handle()).is_ok());
+        runtime.close_session(session)?;
+        runtime.close_domain(domain)?;
+        Ok(())
+    }
+
+    #[test]
+    fn reattach_reuses_deleted_slot_with_next_generation() -> Result<(), UiError> {
+        let (mut runtime, domain, session) = runtime_session()?;
+        let (root, deleted) = {
+            let mut ui = Ui::new(&mut runtime, session)?;
+            let mut create = ui.transaction()?;
+            let root = create.root()?;
+            let deleted = create.view(root)?;
+            create.commit()?;
+
+            let mut delete = ui.transaction()?;
+            delete.delete(deleted)?;
+            delete.commit()?;
+            (root, deleted)
+        };
+
+        let (reused, receipt) = {
+            let mut reattached = Ui::new(&mut runtime, session)?;
+            let mut transaction = reattached.transaction()?;
+            let reused = transaction.view(root)?;
+            let receipt = transaction.commit()?;
+            (reused, receipt)
+        };
+
+        assert!(receipt.accepted);
+        assert_eq!(reused.node_id(), deleted.node_id());
+        assert_eq!(reused.generation().get(), deleted.generation().get() + 1);
+        assert!(runtime.engine(session)?.node(reused.handle()).is_ok());
+        assert!(runtime.engine(session)?.node(deleted.handle()).is_err());
+        runtime.close_session(session)?;
+        runtime.close_domain(domain)?;
         Ok(())
     }
 }

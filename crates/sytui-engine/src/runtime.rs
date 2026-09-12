@@ -1041,6 +1041,26 @@ impl Runtime {
         Ok(&self.session(session)?.engine)
     }
 
+    /// Preview the next generation-checked handles owned by one session.
+    ///
+    /// This is read-only: the authoritative handle arena is cloned for the
+    /// preview and remains unchanged until a mutation batch is submitted.
+    /// Detached nodes, released slots, and the allocator high-water mark are
+    /// therefore preserved across facade reattachment.
+    ///
+    /// # Errors
+    ///
+    /// Returns a runtime error when the session is stale or the engine cannot
+    /// preview the requested bounded sequence.
+    pub fn preview_host_handles(
+        &self,
+        session: SessionHandle,
+        count: usize,
+    ) -> RuntimeResult<Vec<HostHandle>> {
+        let state = self.session(session)?;
+        state.engine.preview_host_handles(state.session_id, count).map_err(RuntimeError::Engine)
+    }
+
     fn session(&self, handle: SessionHandle) -> RuntimeResult<&SessionState> {
         self.domains
             .get(&handle.domain)
