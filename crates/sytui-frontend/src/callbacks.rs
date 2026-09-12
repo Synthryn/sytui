@@ -264,6 +264,12 @@ struct StagedCallback {
     replaces_registration: u64,
 }
 
+#[derive(Clone, Copy)]
+struct InFlightCallback {
+    registration: u64,
+    target: Option<HostHandle>,
+}
+
 #[derive(Clone)]
 pub(crate) struct QueuedCallback {
     pub(crate) event: SemanticEvent,
@@ -277,7 +283,7 @@ struct CallbackState {
     targets: HashMap<HostHandle, CallbackToken>,
     queue: VecDeque<QueuedCallback>,
     cancelled: BTreeSet<(CallbackToken, u64)>,
-    in_flight: BTreeMap<CallbackToken, u64>,
+    in_flight: BTreeMap<CallbackToken, InFlightCallback>,
     owner_session: Option<SessionId>,
     limits: CallbackLimits,
     next_token: u64,
@@ -864,8 +870,8 @@ impl CallbackRegistry {
             return None;
         }
         let entry = state.entries.remove(&token);
-        if entry.is_some() {
-            state.in_flight.insert(token, registration);
+        if let Some(entry) = entry.as_ref() {
+            state.in_flight.insert(token, InFlightCallback { registration, target: entry.target });
         }
         entry
     }
@@ -1097,7 +1103,10 @@ impl CallbackHandle {
                     .entries
                     .get(&self.token)
                     .is_some_and(|entry| entry.registration == self.registration)
-                    || state.in_flight.get(&self.token).copied() == Some(self.registration)
+                    || state
+                        .in_flight
+                        .get(&self.token)
+                        .is_some_and(|entry| entry.registration == self.registration)
             })
         })
     }
@@ -1211,26 +1220,34 @@ fn remove_token(
         }
     }
     let Some(entry) = state.entries.remove(&token) else {
-        if let Some(registration) = expected_registration {
-            if state.in_flight.get(&token).copied() == Some(registration) {
-                state.cancelled.insert((token, registration));
-                return true;
-            }
+        let Some(in_flight) = state.in_flight.get(&token).copied() else {
+            return false;
+        };
+        if expected_registration.is_some_and(|expected| expected != in_flight.registration) {
+            return false;
         }
-        if expected_registration.is_none() {
-            if let Some(registration) = state.in_flight.get(&token).copied() {
-                state.cancelled.insert((token, registration));
-                return true;
-            }
-        }
-        return false;
+        remove_target_if_owned(state, token, in_flight.target);
+        state.staged.retain(|_, replacement| replacement.replaces_token != token);
+        remove_queued(state, token);
+        state.cancelled.insert((token, in_flight.registration));
+        return true;
     };
-    if let Some(target) = entry.target {
-        state.targets.remove(&target);
-    }
+    remove_target_if_owned(state, token, entry.target);
     state.staged.retain(|_, replacement| replacement.replaces_token != token);
     remove_queued(state, token);
     true
+}
+
+fn remove_target_if_owned(
+    state: &mut CallbackState,
+    token: CallbackToken,
+    target: Option<HostHandle>,
+) {
+    if let Some(target) = target {
+        if state.targets.get(&target) == Some(&token) {
+            state.targets.remove(&target);
+        }
+    }
 }
 
 fn route(

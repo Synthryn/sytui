@@ -596,6 +596,22 @@ mod tests {
         })
     }
 
+    fn pointer(seq: u64, target: HostHandle) -> Result<SemanticEvent, CallbackRegistryError> {
+        Ok(SemanticEvent::Pointer {
+            sequence: sequence(seq)?,
+            target: Some(target),
+            pointer: PointerId::new(2)
+                .map_err(|_| CallbackRegistryError::InvalidInput("test pointer"))?,
+            phase: PointerPhase::Release,
+            button: PointerButton::Primary,
+            column: 1,
+            row: 1,
+            delta_column: 0,
+            delta_row: 0,
+            modifiers: Modifiers::empty(),
+        })
+    }
+
     #[test]
     fn key_and_command_tokens_share_one_owner_callback() -> Result<(), CallbackRegistryError> {
         let dispatcher = SemanticDispatcher::new();
@@ -800,6 +816,95 @@ mod tests {
         })?;
         assert!(dispatcher.dispatch_event(key(2, None, Some(callback_token))?)?.is_dispatched());
         assert_eq!(*calls.borrow(), 1);
+        Ok(())
+    }
+
+    #[test]
+    fn in_flight_self_removal_clears_target_replacement_and_queued_work()
+    -> Result<(), CallbackRegistryError> {
+        let dispatcher = SemanticDispatcher::new();
+        let registry = dispatcher.callbacks().clone();
+        let target = target(1, 28)?;
+        let callback_token = token(28)?;
+        let replacement_token = token(29)?;
+        let new_calls = Rc::new(RefCell::new(0_u8));
+        let observed = Rc::clone(&new_calls);
+        let new_handle = Rc::new(RefCell::new(None));
+        let retained = Rc::clone(&new_handle);
+        let old_handle = dispatcher.register_binding(
+            crate::CallbackBinding::new(crate::ViewId::from_handle(target), callback_token),
+            move |_| {
+                assert!(registry.remove(callback_token));
+                let observed = Rc::clone(&observed);
+                let registered = registry.register_for_target(target, move |_| {
+                    *observed.borrow_mut() += 1;
+                });
+                assert!(registered.is_ok(), "self-removing target can be registered again");
+                *retained.borrow_mut() = registered.ok();
+            },
+        )?;
+        let reservation = dispatcher.callbacks().stage_replacement_binding(
+            callback_token,
+            crate::CallbackBinding::new(crate::ViewId::from_handle(target), replacement_token),
+            |_| {},
+        )?;
+        dispatcher
+            .enqueue_events([key(1, Some(target), Some(callback_token))?, pointer(2, target)?])?;
+
+        let report = dispatcher.dispatch()?;
+        assert_eq!(report.dispatched, 1);
+        assert_eq!(report.stale, 0);
+        assert_eq!(report.pending, 0);
+        assert!(!old_handle.is_active());
+        assert!(!reservation.is_active());
+        assert!(new_handle.borrow().is_some());
+        assert!(matches!(
+            dispatcher.enqueue(pointer(3, target)?),
+            Ok(DispatchOutcome::Queued { .. })
+        ));
+        assert_eq!(dispatcher.dispatch()?.dispatched, 1);
+        assert_eq!(*new_calls.borrow(), 1);
+        Ok(())
+    }
+
+    #[test]
+    fn in_flight_self_removal_before_panic_keeps_target_state_consistent()
+    -> Result<(), CallbackRegistryError> {
+        let dispatcher = SemanticDispatcher::new();
+        let registry = dispatcher.callbacks().clone();
+        let target = target(1, 30)?;
+        let callback_token = token(30)?;
+        let new_calls = Rc::new(RefCell::new(0_u8));
+        let observed = Rc::clone(&new_calls);
+        let new_handle = Rc::new(RefCell::new(None));
+        let retained = Rc::clone(&new_handle);
+        let old_handle = dispatcher.register_binding(
+            crate::CallbackBinding::new(crate::ViewId::from_handle(target), callback_token),
+            move |_| {
+                assert!(registry.remove(callback_token));
+                let observed = Rc::clone(&observed);
+                let registered = registry.register_for_target(target, move |_| {
+                    *observed.borrow_mut() += 1;
+                });
+                assert!(registered.is_ok(), "self-removing target can be registered again");
+                *retained.borrow_mut() = registered.ok();
+                std::panic::panic_any("self-removing callback panic");
+            },
+        )?;
+        dispatcher
+            .enqueue_events([key(1, Some(target), Some(callback_token))?, pointer(2, target)?])?;
+
+        assert_eq!(dispatcher.dispatch(), Err(CallbackRegistryError::CallbackPanicked));
+        assert_eq!(dispatcher.callbacks().pending(), 0);
+        assert!(!old_handle.is_active());
+        assert!(new_handle.borrow().is_some());
+        assert_eq!(dispatcher.dispatch()?.dispatched, 0);
+        assert!(matches!(
+            dispatcher.enqueue(pointer(3, target)?),
+            Ok(DispatchOutcome::Queued { .. })
+        ));
+        assert_eq!(dispatcher.dispatch()?.dispatched, 1);
+        assert_eq!(*new_calls.borrow(), 1);
         Ok(())
     }
 
