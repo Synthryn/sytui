@@ -3,18 +3,33 @@
 //! [`Ui`] is deliberately a thin owner-thread facade. It allocates typed
 //! [`ViewId`] values, records protocol mutations in [`UiTransaction`], and
 //! submits one [`sytui_protocol::MutationBatch`] through
-//! [`sytui_engine::Runtime`]. Scene, layout, style, focus, and callback
-//! execution semantics remain owned by the engine and host layers.
+//! [`sytui_engine::Runtime`]. Scene, layout, style, and focus semantics remain
+//! engine-owned; [`SemanticDispatcher`] keeps callback execution in the
+//! frontend owner.
 
 use std::{collections::BTreeSet, fmt, marker::PhantomData, rc::Rc};
+
+mod callbacks;
+mod dispatch;
+
+pub use callbacks::{
+    CallbackHandle, CallbackLimits, CallbackRegistration, CallbackRegistry, CallbackRegistryError,
+    CallbackReservation, DEFAULT_MAX_DISPATCH, EventCallback, MAX_CALLBACKS, MAX_PENDING_CALLBACKS,
+};
+pub use dispatch::{
+    DispatchError, DispatchOutcome, DispatchReport, EventDispatcher, SemanticDispatcher,
+    SemanticEventDispatcher,
+};
 
 pub use sytui_engine::{
     DomainHandle, Engine, EngineError, EngineErrorKind, Runtime, RuntimeCommitReceipt,
     RuntimeError, RuntimeSessionOptions, SessionHandle,
 };
 pub use sytui_protocol::{
-    BoundedBytes, BoundedText, CallbackToken, HostHandle, Mutation, MutationBatch, NodeGeneration,
-    NodeId, PropertyValue, ProtocolError, SessionId, TransactionId, ValueError,
+    BoundedBytes, BoundedText, CallbackToken, CommandOutcome, EventBatch, EventKind, EventSequence,
+    HostHandle, KeyPhase, Modifiers, Mutation, MutationBatch, NodeGeneration, NodeId,
+    PointerButton, PointerId, PointerPhase, PropertyValue, ProtocolError, SemanticEvent, SessionId,
+    TransactionId, ValueError,
 };
 use sytui_protocol::{
     CURRENT_PROTOCOL_REVISION, LimitError, LimitKind, MAX_BATCH_BYTES, MAX_RECORDS, MAX_TEXT_BYTES,
