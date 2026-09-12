@@ -44,7 +44,7 @@ describe("bounded Markdown parser and projector", () => {
     expect(
       Markdown({
         emptyLabel: "waiting for data",
-        semantics: { value: "custom status" },
+        semantics: { role: "document", value: "custom status" },
       }).props,
     ).toMatchObject({ semantics: { value: "custom status" } });
 

@@ -71,7 +71,7 @@ describe("@sytui/ui tree", () => {
       Tree({
         emptyLabel: "waiting for data",
         items: [],
-        semantics: { value: "custom status" },
+        semantics: { role: "tree", value: "custom status" },
       }).props,
     ).toMatchObject({ semantics: { value: "custom status" } });
 
