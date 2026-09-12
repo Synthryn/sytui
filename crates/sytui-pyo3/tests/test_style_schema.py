@@ -4,12 +4,15 @@ import unittest
 from pathlib import Path
 
 from sytui_reconciler import (
+    Reconciler,
+    ReconcilerError,
     STYLE_CANONICAL_SCHEMA,
     STYLE_GLYPH_SCHEMA,
     STYLE_INTERACTION_SCHEMA,
     STYLE_LAYOUT_SCHEMA,
     STYLE_PAINT_SCHEMA,
     STYLE_SCHEMA_SOURCE,
+    view,
 )
 
 
@@ -73,6 +76,29 @@ class StyleSchemaTests(unittest.TestCase):
             }:
                 continue
             self.assertIn('(%d, "%s")' % (entry["id"], entry["name"]), rust_source)
+
+    def test_public_projection_mutation_cannot_change_admission(self):
+        metadata = STYLE_LAYOUT_SCHEMA["direction"]
+        original_property = metadata["property"]
+        original_kind = metadata["valueKind"]
+        original_values = list(metadata["enumValues"])
+        try:
+            metadata["property"] = "missing"
+            metadata["valueKind"] = "text"
+            metadata["enumValues"] = ["diagonal"]
+
+            with self.assertRaisesRegex(ReconcilerError, "must be one of"):
+                Reconciler(session_id=7).reconcile(
+                    view(style={"layout": {"direction": "diagonal"}})
+                )
+            result = Reconciler(session_id=7).reconcile(
+                view(style={"layout": {"direction": "row"}})
+            )
+            self.assertEqual(result.operations[1]["name"], "direction")
+        finally:
+            metadata["property"] = original_property
+            metadata["valueKind"] = original_kind
+            metadata["enumValues"] = original_values
 
 
 def compact_entry(entry):

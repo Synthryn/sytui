@@ -16,15 +16,15 @@ from .wire import (
     NATIVE_WIRE_PROTOCOL_REVISION,
 )
 from .style_schema import (
-    STYLE_GLYPH_KEYS,
-    STYLE_GLYPH_SCHEMA,
-    STYLE_INTERACTION_KEYS,
-    STYLE_INTERACTION_SCHEMA,
-    STYLE_LAYOUT_KEYS,
-    STYLE_LAYOUT_SCHEMA,
-    STYLE_PAINT_KEYS,
-    STYLE_PAINT_SCHEMA,
-    STYLE_ROOT_KEYS,
+    STYLE_GLYPH_KEYS as _PUBLIC_STYLE_GLYPH_KEYS,
+    STYLE_GLYPH_SCHEMA as _PUBLIC_STYLE_GLYPH_SCHEMA,
+    STYLE_INTERACTION_KEYS as _PUBLIC_STYLE_INTERACTION_KEYS,
+    STYLE_INTERACTION_SCHEMA as _PUBLIC_STYLE_INTERACTION_SCHEMA,
+    STYLE_LAYOUT_KEYS as _PUBLIC_STYLE_LAYOUT_KEYS,
+    STYLE_LAYOUT_SCHEMA as _PUBLIC_STYLE_LAYOUT_SCHEMA,
+    STYLE_PAINT_KEYS as _PUBLIC_STYLE_PAINT_KEYS,
+    STYLE_PAINT_SCHEMA as _PUBLIC_STYLE_PAINT_SCHEMA,
+    STYLE_ROOT_KEYS as _PUBLIC_STYLE_ROOT_KEYS,
 )
 
 MAX_U64 = (1 << 64) - 1
@@ -489,14 +489,14 @@ def _style_map(value: Any) -> Dict[str, Mapping[str, Any]]:
         return {}
     source = _mapping(value, "style")
     for name in source:
-        _require_style_key(name, STYLE_ROOT_KEYS, "style")
+        _require_style_key(name, _STYLE_ROOT_KEYS, "style")
 
     styles: Dict[str, Mapping[str, Any]] = {}
     layout = _optional_mapping(source.get("layout"), "style.layout")
     if layout is not None:
         for name, item in layout.items():
-            _require_style_key(name, STYLE_LAYOUT_KEYS, "style.layout")
-            _validate_style_metadata(name, item, STYLE_LAYOUT_SCHEMA, "style.layout.%s" % name)
+            _require_style_key(name, _STYLE_LAYOUT_KEYS, "style.layout")
+            _validate_style_metadata(name, item, _STYLE_LAYOUT_SCHEMA, "style.layout.%s" % name)
             normalized = _layout_style_value(name, item)
             if normalized is not None:
                 styles[name] = normalized
@@ -504,8 +504,8 @@ def _style_map(value: Any) -> Dict[str, Mapping[str, Any]]:
     paint = _optional_mapping(source.get("paint"), "style.paint")
     if paint is not None:
         for name, item in paint.items():
-            _require_style_key(name, STYLE_PAINT_KEYS, "style.paint")
-            _validate_style_metadata(name, item, STYLE_PAINT_SCHEMA, "style.paint.%s" % name)
+            _require_style_key(name, _STYLE_PAINT_KEYS, "style.paint")
+            _validate_style_metadata(name, item, _STYLE_PAINT_SCHEMA, "style.paint.%s" % name)
             normalized = _paint_style_value(name, item)
             if normalized is not None:
                 styles[name] = normalized
@@ -513,9 +513,9 @@ def _style_map(value: Any) -> Dict[str, Mapping[str, Any]]:
     interaction = _optional_mapping(source.get("interaction"), "style.interaction")
     if interaction is not None:
         for name, item in interaction.items():
-            _require_style_key(name, STYLE_INTERACTION_KEYS, "style.interaction")
+            _require_style_key(name, _STYLE_INTERACTION_KEYS, "style.interaction")
             _validate_style_metadata(
-                name, item, STYLE_INTERACTION_SCHEMA, "style.interaction.%s" % name
+                name, item, _STYLE_INTERACTION_SCHEMA, "style.interaction.%s" % name
             )
             normalized = _interaction_style_value(name, item)
             if normalized is not None:
@@ -524,7 +524,7 @@ def _style_map(value: Any) -> Dict[str, Mapping[str, Any]]:
     glyph_profile = source.get("glyphProfile")
     if glyph_profile is not None:
         _validate_style_metadata(
-            "glyphProfile", glyph_profile, STYLE_GLYPH_SCHEMA, "style.glyphProfile"
+            "glyphProfile", glyph_profile, _STYLE_GLYPH_SCHEMA, "style.glyphProfile"
         )
         styles["glyphProfile"] = _text_value(glyph_profile, "style.glyphProfile")
     return styles
@@ -843,6 +843,19 @@ def _freeze(value: Any, seen: Optional[set] = None) -> Any:
         seen.remove(marker)
         return frozen
     return value
+
+
+# Keep the exported generated projections inspectable while admission uses a
+# detached immutable copy that public mutation cannot alter.
+_STYLE_GLYPH_SCHEMA = _freeze(_PUBLIC_STYLE_GLYPH_SCHEMA)
+_STYLE_INTERACTION_SCHEMA = _freeze(_PUBLIC_STYLE_INTERACTION_SCHEMA)
+_STYLE_LAYOUT_SCHEMA = _freeze(_PUBLIC_STYLE_LAYOUT_SCHEMA)
+_STYLE_PAINT_SCHEMA = _freeze(_PUBLIC_STYLE_PAINT_SCHEMA)
+_STYLE_GLYPH_KEYS = frozenset(_PUBLIC_STYLE_GLYPH_KEYS)
+_STYLE_INTERACTION_KEYS = frozenset(_PUBLIC_STYLE_INTERACTION_KEYS)
+_STYLE_LAYOUT_KEYS = frozenset(_PUBLIC_STYLE_LAYOUT_KEYS)
+_STYLE_PAINT_KEYS = frozenset(_PUBLIC_STYLE_PAINT_KEYS)
+_STYLE_ROOT_KEYS = frozenset(_PUBLIC_STYLE_ROOT_KEYS)
 
 
 def _fingerprint(value: Any) -> Any:
