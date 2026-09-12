@@ -238,6 +238,23 @@ void test("rejects publishable or unlicensed Rust workspace members", () => {
   }
 });
 
+void test("rejects a fixture missing the frontend or runner workspace member", () => {
+  for (const directoryName of ["sytui-frontend", "sytui-runner"]) {
+    const fixture = writeMinimalReleaseFixture();
+    try {
+      rmSync(join(fixture, `crates/${directoryName}/Cargo.toml`));
+      withRustExecution(fixture, (execution) => {
+        assert.throws(
+          () => assertRustLegalAssets(fixture, execution),
+          new RegExp(directoryName, "u"),
+        );
+      });
+    } finally {
+      rmSync(fixture, { force: true, recursive: true });
+    }
+  }
+});
+
 void test("derives effective Rust members from Cargo metadata", () => {
   const fixture = writeMinimalReleaseFixture();
   const temporaryRoot = mkdtempSync(join(tmpdir(), "sytui-release-rust-legal-"));

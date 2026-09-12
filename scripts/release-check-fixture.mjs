@@ -112,6 +112,8 @@ export function writeMinimalReleaseFixture() {
   for (const directoryName of [
     "sytui-protocol",
     "sytui-engine",
+    "sytui-frontend",
+    "sytui-runner",
     "sytui-ratatui",
     "sytui-terminal",
     "sytui-napi",
