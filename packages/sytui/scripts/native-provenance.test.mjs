@@ -773,6 +773,17 @@ test("native notices enumerate the locked closure with exact per-crate files", (
   assert.doesNotThrow(() => assertNativeDependencyInventory());
 });
 
+test("native inventory excludes workspace and producer dev-only feature activation", () => {
+  const inventory = JSON.parse(readFileSync(INVENTORY_PATH, "utf8"));
+  assert.equal(inventory.packages.length, 32);
+  const rustix = inventory.packages.find((candidate) => candidate.name === "rustix");
+  assert.ok(rustix);
+  assert.deepEqual(rustix.features, ["alloc", "fs", "process", "pty", "std", "termios"]);
+  const napi = inventory.packages.find((candidate) => candidate.name === "napi");
+  assert.ok(napi);
+  assert.deepEqual(napi.features, ["napi1", "napi2", "napi3", "napi4"]);
+});
+
 test("native inventory rejects dependencies outside the crates.io source", () => {
   const fixture = mkdtempSync(join(tmpdir(), "sytui-provenance-source-inventory-"));
   const inventoryPath = join(fixture, "native-dependency-inventory.json");

@@ -282,7 +282,7 @@
       "authors": [],
       "repository": "https://github.com/rust-lang/libc",
       "dependencies": [],
-      "features": ["default", "std"],
+      "features": ["std"],
       "licenseFiles": [
         {
           "path": "LICENSE-APACHE",
@@ -366,7 +366,7 @@
       "authors": ["Andrew Gallant <jamslam@gmail.com>", "bluss"],
       "repository": "https://github.com/BurntSushi/memchr",
       "dependencies": [],
-      "features": ["alloc", "std"],
+      "features": [],
       "licenseFiles": [
         {
           "path": "LICENSE-MIT",
@@ -441,7 +441,7 @@
         "nohash-hasher@0.2.0",
         "rustc-hash@2.1.3"
       ],
-      "features": ["dyn-symbols", "napi1", "napi2", "napi3", "napi4"],
+      "features": ["napi1", "napi2", "napi3", "napi4"],
       "licenseFiles": [
         {
           "path": "LICENSE",
@@ -551,7 +551,7 @@
       "authors": ["LongYinan <lynweklm@gmail.com>"],
       "repository": "https://github.com/napi-rs/napi-rs",
       "dependencies": ["libloading@0.8.9"],
-      "features": ["dyn-symbols", "libloading", "napi1", "napi2", "napi3", "napi4"],
+      "features": ["napi1", "napi2", "napi3", "napi4"],
       "licenseFiles": [
         {
           "path": "LICENSE",
@@ -687,7 +687,7 @@
         "linux-raw-sys@0.12.1",
         "windows-sys@0.61.2"
       ],
-      "features": ["alloc", "fs", "process", "pty", "std", "stdio", "termios"],
+      "features": ["alloc", "fs", "process", "pty", "std", "termios"],
       "licenseFiles": [
         {
           "path": "LICENSE-APACHE",
@@ -734,8 +734,7 @@
         "full",
         "parsing",
         "printing",
-        "proc-macro",
-        "visit-mut"
+        "proc-macro"
       ],
       "licenseFiles": [
         {
@@ -940,5 +939,5 @@
       "copyrightFiles": []
     }
   ],
-  "inventorySha256": "283e5eddd56c4d88aabf4f0223d9fcac9de15919a79ff18cafcd348f14734ec7"
+  "inventorySha256": "7158bd0c6840cb20e151450b85390d896279c713ea92b76c69e82e3b4bacb7bc"
 }

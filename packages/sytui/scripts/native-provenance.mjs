@@ -195,10 +195,90 @@ function cargoMetadata(callback, cargo = "cargo", inherited = process.env) {
       encoding: "utf8",
       stdio: ["ignore", "pipe", "pipe"],
     });
-    return callback(JSON.parse(output));
+    const metadata = JSON.parse(output);
+    return callback(metadata, cargoTreeFeatures(metadata, cargo, environment));
   } finally {
     rmSync(cargoHome, { recursive: true, force: true });
   }
+}
+
+function nativeProducerTargets() {
+  const config = nativeArtifactConfig();
+  const targets = config.cells.map((cell, index) => {
+    if (
+      cell === null ||
+      typeof cell !== "object" ||
+      Array.isArray(cell) ||
+      typeof cell.target !== "string" ||
+      cell.target.length === 0
+    ) {
+      throw new Error(`native provenance artifact cell ${index} has no target`);
+    }
+    return cell.target;
+  });
+  if (new Set(targets).size !== targets.length) {
+    throw new Error("native provenance artifact cells have duplicate targets");
+  }
+  return targets;
+}
+
+function cargoTreePackageFeatures(output, label) {
+  const features = new Map();
+  for (const rawLine of output.split("\n")) {
+    const line = rawLine.trim();
+    const match = /^([^\s|]+) v([^\s|]+)(?: \([^)]*\))?\|([^|]*)$/u.exec(line);
+    if (match === null) continue;
+    const key = `${match[1]}@${match[2]}`;
+    const value = match[3].replace(/\s+\(\*\)$/u, "");
+    const activated = value === "" ? [] : activatedFeatures(value.split(","), key);
+    const previous = features.get(key) ?? [];
+    features.set(key, activatedFeatures([...new Set([...previous, ...activated])], key));
+  }
+  if (!output.split("\n").some((line) => line.trim().startsWith(`${LOCKED_DEPENDENCY_ROOT} v`))) {
+    throw new Error(
+      `native provenance producer tree is missing ${LOCKED_DEPENDENCY_ROOT}: ${label}`,
+    );
+  }
+  return features;
+}
+
+function cargoTreeFeatures(metadata, cargo, environment) {
+  const registryPackages = new Set(
+    metadata.packages
+      .filter((entry) => entry.source !== null)
+      .map((entry) => `${entry.name}@${entry.version}`),
+  );
+  const targets = nativeProducerTargets();
+  const output = execFileSync(
+    cargo,
+    [
+      "tree",
+      "--locked",
+      "--package",
+      LOCKED_DEPENDENCY_ROOT,
+      "--target",
+      "all",
+      "--edges",
+      "normal,build,features",
+      "--prefix",
+      "none",
+      "--format",
+      "{p}|{f}",
+    ],
+    {
+      cwd: REPOSITORY_ROOT,
+      env: environment,
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "pipe"],
+    },
+  );
+  const features = new Map();
+  for (const [key, activated] of cargoTreePackageFeatures(output, targets.join(","))) {
+    if (!registryPackages.has(key)) continue;
+    const previous = features.get(key) ?? [];
+    features.set(key, activatedFeatures([...new Set([...previous, ...activated])], key));
+  }
+  return features;
 }
 
 function lockedChecksums() {
@@ -214,7 +294,7 @@ function lockedChecksums() {
   return checksums;
 }
 
-function packageDependencyEdges(metadata) {
+function packageDependencyEdges(metadata, producerFeatures) {
   const packages = new Map(metadata.packages.map((entry) => [entry.id, entry]));
   const nodes = new Map(metadata.resolve.nodes.map((entry) => [entry.id, entry]));
   const root = metadata.packages.find((entry) => entry.name === LOCKED_DEPENDENCY_ROOT);
@@ -236,7 +316,13 @@ function packageDependencyEdges(metadata) {
     const registry = packageEntry.source !== null;
     const sourceKey = `${packageEntry.name}@${packageEntry.version}`;
     if (registry) {
-      const activated = activatedFeatures(node.features, sourceKey);
+      const activated =
+        producerFeatures === undefined
+          ? activatedFeatures(node.features, sourceKey)
+          : producerFeatures.get(sourceKey);
+      if (activated === undefined) {
+        throw new Error(`native provenance producer tree is missing ${sourceKey}`);
+      }
       selected.set(sourceKey, packageEntry);
       features.set(sourceKey, activated);
     }
@@ -418,8 +504,8 @@ function packageRecord(entry, dependencies, features, checksums) {
   };
 }
 
-function generateNativeDependencyInventoryFromMetadata(metadata) {
-  const closure = packageDependencyEdges(metadata);
+function generateNativeDependencyInventoryFromMetadata(metadata, producerFeatures) {
+  const closure = packageDependencyEdges(metadata, producerFeatures);
   const checksums = lockedChecksums();
   const records = [...closure.packages.values()]
     .map((entry) => packageRecord(entry, closure.dependencies, closure.features, checksums))
@@ -449,9 +535,11 @@ function generateNativeDependencyInventoryFromMetadata(metadata) {
 }
 
 export function generateNativeDependencyInventory(metadata, options = {}) {
-  if (metadata !== undefined) return generateNativeDependencyInventoryFromMetadata(metadata);
+  if (metadata !== undefined)
+    return generateNativeDependencyInventoryFromMetadata(metadata, options.producerFeatures);
   return cargoMetadata(
-    generateNativeDependencyInventoryFromMetadata,
+    (resolvedMetadata, producerFeatures) =>
+      generateNativeDependencyInventoryFromMetadata(resolvedMetadata, producerFeatures),
     options.cargo,
     options.environment,
   );
