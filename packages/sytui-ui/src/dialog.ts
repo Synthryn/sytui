@@ -126,6 +126,7 @@ export const Dialog: CatalogueComponent<DialogProps> = (props: DialogProps): UIE
     closeCommandId,
     closeOnEscape ?? dismissible,
     closeOnOutsideClick ?? dismissible,
+    controller !== undefined && resolvedLayer === "modal",
   );
   return NativeOverlay(
     cleanProps({
@@ -155,22 +156,42 @@ function resolveDialogLayer(
   return layer === "modal" ? "popover" : layer;
 }
 
-function dialogBindings(
+export function dialogBindings(
   commandId: string,
   closeOnEscape: boolean,
   closeOnOutsideClick: boolean,
+  focusTrap: boolean,
+  closeTitle = "close dialog",
 ): readonly ReturnType<typeof createActionBinding>[] | undefined {
-  if (!closeOnEscape && !closeOnOutsideClick) return undefined;
-  return Object.freeze([
-    createActionBinding({
-      commandId,
-      title: "close dialog",
-      keyboardRoutes: Object.freeze(closeOnEscape ? [{ keys: Object.freeze(["Escape"]) }] : []),
-      pointerRoutes: Object.freeze(
-        closeOnOutsideClick ? [{ gesture: "context" as const, button: "secondary" as const }] : [],
-      ),
-    }),
-  ]);
+  const bindings: ReturnType<typeof createActionBinding>[] = [];
+  if (closeOnEscape || closeOnOutsideClick) {
+    bindings.push(
+      createActionBinding({
+        commandId,
+        title: closeTitle,
+        keyboardRoutes: Object.freeze(closeOnEscape ? [{ keys: Object.freeze(["Escape"]) }] : []),
+        pointerRoutes: Object.freeze(
+          closeOnOutsideClick
+            ? [{ gesture: "context" as const, button: "secondary" as const }]
+            : [],
+        ),
+      }),
+    );
+  }
+  if (focusTrap) {
+    bindings.push(
+      createActionBinding({
+        commandId: "dialog.focus",
+        title: "focus dialog",
+        keyboardRoutes: Object.freeze([
+          { keys: Object.freeze(["Tab"]) },
+          { keys: Object.freeze(["Shift+Tab"]) },
+        ]),
+        pointerRoutes: Object.freeze([]),
+      }),
+    );
+  }
+  return bindings.length === 0 ? undefined : Object.freeze(bindings);
 }
 
 interface DialogBodyOptions {

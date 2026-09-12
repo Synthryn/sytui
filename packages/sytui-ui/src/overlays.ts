@@ -24,14 +24,10 @@ import {
   withRole,
   withValue,
 } from "./component-helpers.ts";
-import {
-  applyPartStyleToChild,
-  cleanProps,
-  dismissBindings,
-  editorBindings,
-} from "./component-utils.ts";
+import { applyPartStyleToChild, cleanProps, editorBindings } from "./component-utils.ts";
 import type { CatalogueComponent, EditorProps, PopoverProps } from "./component-types.ts";
 import { boundedColumns, responsiveMode } from "./catalogue/shell-policy.ts";
+import { dialogBindings } from "./dialog.ts";
 import { withResponsiveColumns } from "./responsive.ts";
 import { withModalBackdrop } from "./shell-render-helpers.ts";
 import { mergeUIClassName } from "./theme.ts";
@@ -57,6 +53,7 @@ export const Popover: CatalogueComponent<PopoverProps> = (props: PopoverProps): 
     layer = "popover",
     anchorId,
     anchorKey,
+    invokerId,
     closeCommandId = "popover.close",
     controller,
     className: sourceClassName,
@@ -82,10 +79,13 @@ export const Popover: CatalogueComponent<PopoverProps> = (props: PopoverProps): 
       }),
     );
   }
-  const sourceSemantics = {
-    ...rest.semantics,
-    ...(description === undefined ? {} : { description }),
-  };
+  const sourceSemantics = popoverSemantics(
+    rest.semantics,
+    description,
+    role,
+    label,
+    controller?.snapshot.invokerId ?? invokerId,
+  );
   const rootStyle = mergeUIStyle(rest.style, partStyles?.root?.style);
   const narrow = responsiveMode(boundedColumns(columns)) === "narrow";
   return NativeOverlay(
@@ -97,12 +97,47 @@ export const Popover: CatalogueComponent<PopoverProps> = (props: PopoverProps): 
       anchorKey: rootAnchorId === undefined ? anchorKey : undefined,
       className: popoverClassName(rootStyle, sourceClassName, transparent, partStyles),
       style: popoverStyle(rest.style, rootStyle, partStyles, narrow),
-      semantics: withRole(sourceSemantics, role, label),
+      semantics: sourceSemantics,
       bindings:
-        bindings ?? (dismissible ? dismissBindings(closeCommandId, `close ${label}`) : undefined),
+        bindings ??
+        dialogBindings(
+          closeCommandId,
+          dismissible,
+          dismissible,
+          controller !== undefined && layer === "modal",
+          `close ${label}`,
+        ),
     }),
   );
 };
+
+function popoverSemantics(
+  source: PopoverProps["semantics"],
+  description: string | undefined,
+  role: NonNullable<PopoverProps["role"]>,
+  label: string,
+  invokerId: UIKey | null | undefined,
+): PopoverProps["semantics"] {
+  const relationships = [...(source?.relationships ?? [])];
+  if (
+    invokerId !== undefined &&
+    invokerId !== null &&
+    !relationships.some((relationship) => String(relationship) === String(invokerId))
+  ) {
+    relationships.push(invokerId);
+  }
+  return withRole(
+    {
+      ...source,
+      ...(description === undefined ? {} : { description }),
+      ...(source?.relationships === undefined && relationships.length === 0
+        ? {}
+        : { relationships: Object.freeze(relationships) }),
+    },
+    role,
+    label,
+  );
+}
 
 function popoverAnchorId(value: UIPropValue | undefined): UIKey | undefined {
   if (value === undefined || !isUIKeyValue(value)) return undefined;

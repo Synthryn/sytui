@@ -15,7 +15,7 @@ import {
   type UIPropValue,
 } from "@sytui/jsx";
 import type { CatalogueComponent, UIPartStyles } from "../component-types.ts";
-import type { ListController, TextInputController } from "@sytui/controllers";
+import type { DialogController, ListController, TextInputController } from "@sytui/controllers";
 import { Input } from "../controls.ts";
 import { EmptyState, FailureState, LoadingState } from "../states.ts";
 import { Stack } from "../layout.ts";
@@ -91,6 +91,10 @@ export interface CommandPaletteProps extends UICommonProps {
   readonly queryLabel?: string;
   readonly selectedId?: UIKey;
   readonly controller?: ListController;
+  /** Optional modal lifecycle state for focus trapping and invoker restoration. */
+  readonly dialogController?: DialogController;
+  /** Node restored by a host after the modal palette closes. */
+  readonly invokerId?: UIKey;
   readonly queryController?: TextInputController;
   readonly emptyLabel?: string;
   readonly loadingLabel?: string;
@@ -329,6 +333,7 @@ export const CommandPalette: CatalogueComponent<CommandPaletteProps> = (
     ? withResponsiveColumns(props, (resolvedProps) => CommandPalette(resolvedProps))
     : renderCommandPalette({ ...props, columns: props.columns ?? DEFAULT_COLUMNS });
 
+// Resolve exactly one immutable source snapshot per render so predicates and revisions agree.
 function renderCommandPalette(
   props: CommandPaletteProps & { readonly columns: number },
 ): UIElement {
@@ -341,12 +346,13 @@ function renderCommandPalette(
     label = "command palette",
     description = "search and run commands",
     open = false,
-    transparent = false,
     query = "",
     placeholder = "type a command",
     queryLabel = "command search",
     selectedId,
     controller,
+    dialogController,
+    invokerId,
     queryController,
     emptyLabel = "no matching commands",
     loadingLabel = "loading commands",
@@ -360,15 +366,10 @@ function renderCommandPalette(
     id,
     ...rest
   } = props;
-  // Resolve exactly one immutable source snapshot. In particular, do not call
-  // inspect() separately for items, labels, or conflicts: predicates and
-  // revisions must describe one render.
-  const commandInspection = inspection ?? commandRegistry?.inspect(commandContext);
-  const sourceItems = inspectedPaletteItems(commandInspection);
+  const sourceItems = inspectedPaletteItems(inspection ?? commandRegistry?.inspect(commandContext));
   const paletteItems = mergeCommandPaletteItems(items, sourceItems);
   const queryControllerValue = queryController?.snapshot.value;
-  const effectiveQuery = queryControllerValue ?? query;
-  const boundedQuery = normalizeQuery(effectiveQuery);
+  const boundedQuery = normalizeQuery(queryControllerValue ?? query);
   const visibleItems = filterCommandPaletteItems(paletteItems, boundedQuery, maxResults);
   const listItems: ListProps["items"] = visibleItems.map((item) => ({
     id: item.id,
@@ -435,7 +436,9 @@ function renderCommandPalette(
     label,
     description,
     open,
-    transparent,
+    controller: dialogController,
+    invokerId,
+    transparent: props.transparent,
     dismissible,
     closeCommandId,
     columns: props.columns,
