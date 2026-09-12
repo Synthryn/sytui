@@ -8,10 +8,16 @@ import {
 } from "./style-validation.ts";
 import { boundedOpacityPercent } from "./style-rich.ts";
 import { boundedUtilityNumber, MAX_ALIAS_DEPTH, utilityValue } from "./style-utility-values.ts";
+import { isTypographyTextUtility } from "./style-utility-typography.ts";
 import {
   parseTailwindColorUtilityValue,
   tailwindColorToTerminalLiteral,
 } from "./tailwind-colors.ts";
+
+type TextPaintClassification =
+  | { readonly kind: "none" }
+  | { readonly kind: "theme" | "tailwind"; readonly value: string }
+  | { readonly kind: "unresolved"; readonly value: string };
 
 export function validatePaintUtility(utility: string, theme: ResolvedTheme): boolean {
   const opacity = utilityValue(utility, "opacity");
@@ -24,13 +30,20 @@ export function validatePaintUtility(utility: string, theme: ResolvedTheme): boo
     boundedUtilityNumber(radius, "radius");
     return true;
   }
-  const foreground = utilityValue(utility, "fg") ?? utilityValue(utility, "text");
+  const foreground = utilityValue(utility, "fg");
   if (foreground !== undefined) {
-    if (ownsThemeColor(theme, foreground)) {
-      validateThemeColorToken(theme, foreground);
-    } else if (!validateTailwindColorUtility(utility, foreground)) {
-      validateThemeColorToken(theme, foreground);
+    validateThemeColorToken(theme, foreground);
+    return true;
+  }
+  const text = classifyTextPaintUtility(utility, theme);
+  if (text.kind === "theme" || text.kind === "tailwind") {
+    if (text.kind === "theme" || !validateTailwindColorUtility(utility, text.value)) {
+      validateThemeColorToken(theme, text.value);
     }
+    return true;
+  }
+  if (text.kind === "unresolved") {
+    validateThemeColorToken(theme, text.value);
     return true;
   }
   const background = utilityValue(utility, "bg");
@@ -61,11 +74,17 @@ export function applyPaintUtility(
     target.paint.radius = boundedUtilityNumber(radius, "radius");
     return true;
   }
-  const foreground = utilityValue(utility, "fg") ?? utilityValue(utility, "text");
+  const foreground = utilityValue(utility, "fg");
   if (foreground !== undefined) {
-    target.paint.foreground = ownsThemeColor(theme, foreground)
-      ? foreground
-      : (resolveTailwindColorUtility(utility, foreground) ?? foreground);
+    target.paint.foreground = foreground;
+    return true;
+  }
+  const text = classifyTextPaintUtility(utility, theme);
+  if (text.kind === "theme" || text.kind === "tailwind") {
+    target.paint.foreground =
+      text.kind === "theme"
+        ? text.value
+        : (resolveTailwindColorUtility(utility, text.value) ?? text.value);
     return true;
   }
   const background = utilityValue(utility, "bg");
@@ -79,6 +98,15 @@ export function applyPaintUtility(
     return true;
   }
   return false;
+}
+
+function classifyTextPaintUtility(utility: string, theme: ResolvedTheme): TextPaintClassification {
+  const value = utilityValue(utility, "text");
+  if (value === undefined || isTypographyTextUtility(utility)) return { kind: "none" };
+  if (ownsThemeColor(theme, value)) return { kind: "theme", value };
+  if (parseTailwindColorUtilityValue(value) !== null) return { kind: "tailwind", value };
+  if (value.startsWith("[")) return { kind: "none" };
+  return { kind: "unresolved", value };
 }
 
 function ownsThemeColor(theme: ResolvedTheme, value: string): boolean {

@@ -1,6 +1,14 @@
 import { describe, expect, it } from "vitest";
 
-import { DEFAULT_THEME, compileStyle } from "../src/style.ts";
+import { DEFAULT_THEME, compileStyle, resolveTheme } from "../src/style.ts";
+import { createMutableStyle } from "../src/style-utilities.ts";
+import { applyPaintUtility, validatePaintUtility } from "../src/style-utility-paint.ts";
+
+function resolvedDefaultTheme() {
+  const result = resolveTheme(DEFAULT_THEME);
+  if (!result.ok) throw new Error(result.error.code);
+  return result.value;
+}
 
 describe("paint utility Tailwind text colors", () => {
   it("lowers canonical palette colors through the shared color parser", () => {
@@ -92,11 +100,21 @@ describe("paint utility Tailwind text colors", () => {
   });
 
   it("does not claim typography namespaces", () => {
+    const theme = resolvedDefaultTheme();
+
     for (const utility of ["text-sm", "text-center", "text-[length:12px]"]) {
+      expect(validatePaintUtility(utility, theme)).toBe(false);
+      expect(applyPaintUtility(createMutableStyle(), utility, theme)).toBe(false);
+    }
+    for (const utility of ["text-sm", "text-[length:12px]"]) {
       expect(compileStyle({ utilities: utility })).toMatchObject({
         ok: false,
         error: { code: "SYTUI_STYLE_UNSUPPORTED_PROPERTY" },
       });
     }
+    expect(compileStyle({ utilities: "text-center" })).toMatchObject({
+      ok: true,
+      value: { ir: { layout: { textAlign: "center" } } },
+    });
   });
 });

@@ -105,6 +105,13 @@ const UNSUPPORTED_PREFIXES = [
  * Return whether a utility belongs to typography rather than another family.
  * Color-bearing `text-*` utilities deliberately remain with the paint family.
  */
+export function isTypographyTextUtility(utility: string): boolean {
+  return (
+    utility.startsWith("text-") &&
+    (Object.hasOwn(TEXT_ALIGNMENT_UTILITIES, utility) || isUnsupportedTypographyUtility(utility))
+  );
+}
+
 export function validateTypographyUtility(utility: string, _theme: ResolvedTheme): boolean {
   if (SUPPORTED_UTILITIES.has(utility)) return true;
   if (Object.hasOwn(TEXT_ALIGNMENT_UTILITIES, utility)) return true;
