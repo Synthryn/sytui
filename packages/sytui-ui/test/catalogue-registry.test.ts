@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
   COMPONENT_CATALOGUE_METADATA_CONTRACT_ID,
@@ -29,6 +30,38 @@ function catalogueProps(name: string): readonly string[] {
   return entry.props;
 }
 
+const HISTORICAL_CATALOGUE = JSON.parse(
+  readFileSync(
+    new URL("../../../spec/sytui/component-catalogue-0.24.json", import.meta.url),
+    "utf8",
+  ),
+) as unknown;
+
+function runtimeWithExampleProps(props: Readonly<Record<string, unknown>>): unknown {
+  return {
+    ...CATALOGUE_MANIFEST,
+    components: CATALOGUE_MANIFEST.components.map((entry, index) =>
+      index === 0
+        ? {
+            ...entry,
+            examples: entry.examples.map((example, exampleIndex) =>
+              exampleIndex === 0 ? { ...example, props } : example,
+            ),
+          }
+        : entry,
+    ),
+  };
+}
+
+function wideObject(depth: number, width: number): Record<string, unknown> {
+  if (depth === 0) return {};
+  const value: Record<string, unknown> = {};
+  for (let index = 0; index < width; index += 1) {
+    value[`child${index}`] = wideObject(depth - 1, width);
+  }
+  return value;
+}
+
 describe("versioned component catalogue", () => {
   it("keeps a deterministic revision and canonical integrity hash", () => {
     expect(CATALOGUE_REVISION).toMatch(/^\d+\.\d+$/u);
@@ -52,6 +85,18 @@ describe("versioned component catalogue", () => {
         })),
       }),
     ).toBe(false);
+  });
+
+  it("verifies the frozen 0.24 schema and preserves its original digest", () => {
+    expect(verifyCatalogueHash(HISTORICAL_CATALOGUE)).toBe(true);
+    expect(catalogueHash(CATALOGUE, "0.24")).toBe(CATALOGUE_TRUSTED_HASHES["0.24"]);
+    expect(
+      verifyCatalogueHash({
+        ...CATALOGUE_MANIFEST,
+        revision: "0.24",
+        hash: CATALOGUE_TRUSTED_HASHES["0.24"],
+      }),
+    ).toBe(true);
   });
 
   it("freezes complete metadata and executes every component example", () => {
@@ -163,6 +208,73 @@ describe("versioned component catalogue", () => {
         components: COMPONENT_CATALOGUE_METADATA,
       }),
     ).toBe(true);
+  });
+
+  it.each([
+    ["toJSON function", { toJSON: () => ({}) }],
+    [
+      "toJSON getter",
+      (() => {
+        const value: Record<string, unknown> = {};
+        Object.defineProperty(value, "toJSON", {
+          configurable: true,
+          enumerable: true,
+          get: () => {
+            throw new Error("toJSON getter must not run");
+          },
+        });
+        return value;
+      })(),
+    ],
+  ])("rejects %s without invoking it", (_label, props) => {
+    expect(() => verifyCatalogueHash(runtimeWithExampleProps(props))).not.toThrow();
+    expect(verifyCatalogueHash(runtimeWithExampleProps(props))).toBe(false);
+  });
+
+  it("rejects hidden, symbol, accessor, and proxy-like own properties", () => {
+    const hidden = { ...CATALOGUE_MANIFEST };
+    Object.defineProperty(hidden, "hidden", { configurable: true, value: true });
+    expect(verifyCatalogueHash(hidden)).toBe(false);
+
+    const symbol = { ...CATALOGUE_MANIFEST };
+    Object.defineProperty(symbol, Symbol("hidden"), { configurable: true, value: true });
+    expect(verifyCatalogueHash(symbol)).toBe(false);
+
+    const accessor = { ...CATALOGUE_MANIFEST };
+    Object.defineProperty(accessor, "revision", {
+      configurable: true,
+      enumerable: true,
+      get: () => {
+        throw new Error("revision getter must not run");
+      },
+    });
+    expect(() => verifyCatalogueHash(accessor)).not.toThrow();
+    expect(verifyCatalogueHash(accessor)).toBe(false);
+
+    const proxy = new Proxy(CATALOGUE_MANIFEST, {
+      get: () => {
+        throw new Error("proxy getter must not run");
+      },
+    });
+    expect(() => verifyCatalogueHash(proxy)).not.toThrow();
+    expect(verifyCatalogueHash(proxy)).toBe(false);
+  });
+
+  it("enforces one aggregate budget and rejects shared JSON graphs", () => {
+    expect(verifyCatalogueHash(runtimeWithExampleProps(wideObject(5, 8)))).toBe(false);
+    expect(
+      verifyCatalogueHash(runtimeWithExampleProps({ payload: "x".repeat(2 * 1024 * 1024) })),
+    ).toBe(false);
+
+    const shared = { value: "shared" };
+    expect(
+      verifyCatalogueHash(
+        runtimeWithExampleProps({
+          left: shared,
+          right: shared,
+        }),
+      ),
+    ).toBe(false);
   });
 
   it("rejects duplicate component names and aliases", () => {
