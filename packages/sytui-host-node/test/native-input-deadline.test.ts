@@ -159,7 +159,7 @@ describe("native PTY input deadline", () => {
       pendingDeadline: () => deadlineState,
       advanceInput: () => {
         deadlineState = { pending: false, generation: "2" };
-        return escapeResult;
+        return Promise.resolve(escapeResult);
       },
       resize: () => undefined,
     });
@@ -279,10 +279,10 @@ describe("native PTY input deadline", () => {
       advanceInput: (generation) => {
         actions.push(`advance:${generation}`);
         current.value = { pending: false, generation: "2" };
-        return {
+        return Promise.resolve({
           events: [{ type: "key", key: "escape", modifiers: [], routeGeneration: "1" }],
           receipts: [],
-        };
+        });
       },
       resize: () => undefined,
     });
