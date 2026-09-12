@@ -190,7 +190,7 @@ function normalizeGrid(props: GridProps & { readonly viewportColumns: number }):
     ...flattenChildren(children)
       .slice(0, MAX_GRID_ITEMS)
       .map((child) => ({ children: child })),
-  ];
+  ].slice(0, MAX_GRID_ITEMS);
   const requestedColumns = sourceColumns ?? columnTracks;
   const requestedRows = sourceRows ?? rowTracks;
   const columnCount = boundedTrackCount(requestedColumns?.length ?? 0, rawItems);
