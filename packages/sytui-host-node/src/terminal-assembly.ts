@@ -242,7 +242,7 @@ export function assembleNodeTerminalApp<State, Root>(
     route: route.routeId,
     routeGeneration: route.routeGeneration,
   });
-  seedEnvironmentCapabilities(capabilities, route, selection, environment);
+  seedExplicitCapabilities(capabilities, route, selection, environment);
   const parser = createAssemblyParser(route.routeGeneration, options.parserLimits);
   const writer = new SerializedWriter(stdio.sink);
   const session = new TerminalSession({
@@ -522,22 +522,20 @@ function createProbeBroker(capabilities: CapabilityLedger): ProbeBroker {
   });
 }
 
-function seedEnvironmentCapabilities(
+function seedExplicitCapabilities(
   capabilities: CapabilityLedger,
   route: RouteEvidence,
   selection: PlatformProfileSelection,
   environment: NodeTerminalEnvironment,
 ): void {
+  const declared = environment.capabilities;
   if (
     selection.kind === "plain" ||
-    (selection.route !== undefined && selection.route !== "direct") ||
-    environment.inputIsTTY !== true ||
-    environment.outputIsTTY !== true
+    declared?.synchronizedOutput !== true ||
+    !capabilityRouteMatches(declared.route, selection.route)
   ) {
     return;
   }
-  const term = environment.term?.toLowerCase();
-  if (term === undefined || term.length === 0 || term === "dumb") return;
   capabilities.observe({
     feature: "sync-output",
     state: "observed",
@@ -546,6 +544,16 @@ function seedEnvironmentCapabilities(
     source: "environment",
     observedAt: "0",
   });
+}
+
+function capabilityRouteMatches(
+  capabilityRoute: PlatformRouteHint | undefined,
+  route: PlatformRouteHint | undefined,
+): boolean {
+  if (route === undefined || route === "direct") {
+    return capabilityRoute === undefined || capabilityRoute === "direct";
+  }
+  return capabilityRoute === route;
 }
 
 function createInteraction(

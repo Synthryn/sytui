@@ -405,6 +405,7 @@ function parseModeCapabilities(value: unknown): PlatformModeCapabilities | null 
     "cursor",
     "mouse",
     "route",
+    "synchronizedOutput",
   ]);
   try {
     const prototype = Object.getPrototypeOf(value) as unknown;

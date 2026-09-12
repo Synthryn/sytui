@@ -194,6 +194,7 @@ export async function runSmokeApp(mode: SmokeExitMode = readExitMode()): Promise
         platform: process.platform,
         rawModeAvailable: typeof process.stdin.setRawMode === "function",
         term: process.env.TERM,
+        capabilities: { synchronizedOutput: true },
         noColor: typeof process.env.NO_COLOR === "string" && process.env.NO_COLOR.length > 0,
         ...(OBSERVED_CONPTY_BUILD === undefined ? {} : { conptyBuild: OBSERVED_CONPTY_BUILD }),
       },

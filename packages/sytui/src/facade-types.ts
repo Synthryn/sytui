@@ -296,6 +296,7 @@ export interface SytuiTerminalEnvironment {
     readonly bracketedPaste?: boolean;
     readonly cursor?: boolean;
     readonly mouse?: boolean;
+    readonly synchronizedOutput?: boolean;
   }>;
   /** Optional environment-level physical mouse policy for host integrations. */
   readonly mouseCapture?: SytuiMouseCapturePolicy;

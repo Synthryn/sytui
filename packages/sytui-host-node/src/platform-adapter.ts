@@ -61,6 +61,8 @@ export interface PlatformModeCapabilities {
   readonly bracketedPaste?: boolean;
   readonly cursor?: boolean;
   readonly mouse?: boolean;
+  /** Explicit affirmative evidence for DEC synchronized output. */
+  readonly synchronizedOutput?: boolean;
 }
 
 export interface PlatformProfileSelectionInput {

@@ -1128,10 +1128,11 @@ describe("terminal app factory", () => {
     runtime.app.dispose();
   });
 
-  it("seeds synchronized output evidence for a direct VT terminal", () => {
+  it("seeds synchronized output evidence only from explicit direct capability evidence", () => {
     const runtime = createNodeTerminalApp({
       ...factoryOptions(new FactoryInput(), new FactoryOutput()),
       environment: {
+        capabilities: { synchronizedOutput: true },
         inputIsTTY: true,
         noColor: false,
         outputIsTTY: true,
@@ -1147,6 +1148,53 @@ describe("terminal app factory", () => {
     });
     runtime.app.dispose();
   });
+
+  it.each(["ansi", "vt100", "linux", "xterm", "unknown"])(
+    "does not infer synchronized output from TERM=%s",
+    (term) => {
+      const runtime = createNodeTerminalApp({
+        ...factoryOptions(new FactoryInput(), new FactoryOutput()),
+        environment: {
+          inputIsTTY: true,
+          noColor: false,
+          outputIsTTY: true,
+          platform: "linux",
+          rawModeAvailable: true,
+          term,
+        },
+      });
+
+      expect(runtime.capabilities.get("sync-output")).toMatchObject({
+        source: "fallback",
+        state: "unknown",
+      });
+      runtime.app.dispose();
+    },
+  );
+
+  it.each(["ssh", "tmux", "zellij", "screen"] as const)(
+    "keeps synchronized output unknown on the %s route without route evidence",
+    (routeHint) => {
+      const runtime = createNodeTerminalApp({
+        ...factoryOptions(new FactoryInput(), new FactoryOutput()),
+        environment: {
+          inputIsTTY: true,
+          noColor: false,
+          outputIsTTY: true,
+          platform: "linux",
+          rawModeAvailable: true,
+          route: routeHint,
+          term: "xterm-256color",
+        },
+      });
+
+      expect(runtime.capabilities.get("sync-output")).toMatchObject({
+        source: "fallback",
+        state: "unknown",
+      });
+      runtime.app.dispose();
+    },
+  );
 
   it("refreshes live TTY dimensions before composing the first frame", async () => {
     const input = new FactoryInput();
