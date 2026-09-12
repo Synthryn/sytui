@@ -231,6 +231,9 @@ function normalizeGrid(props: GridProps & { readonly viewportColumns: number }):
 
 function renderGridRow(grid: NormalizedGrid, rowIndex: number, rowHeight: number): UIElement {
   const children: UIElement[] = [];
+  const ownsRowSpan = grid.items.some(
+    (candidate) => candidate.rowIndex === rowIndex && candidate.rowSpan > 1,
+  );
   let columnIndex = 0;
   while (columnIndex < grid.columns.length) {
     const item = grid.items.find(
@@ -264,7 +267,9 @@ function renderGridRow(grid: NormalizedGrid, rowIndex: number, rowHeight: number
     direction: rowSourceStyle?.layout?.direction ?? "row",
     height: rowSourceStyle?.layout?.height ?? cells(rowHeight),
     gap: rowSourceStyle?.layout?.gap ?? grid.columnGap,
-    overflow: rowSourceStyle?.layout?.overflow ?? "clip",
+    // A spanning item is owned by its first row, so that row must not clip
+    // the item's full footprint. The grid root remains the safety boundary.
+    overflow: rowSourceStyle?.layout?.overflow ?? (ownsRowSpan ? "visible" : "clip"),
   });
   const id =
     grid.source.id === undefined

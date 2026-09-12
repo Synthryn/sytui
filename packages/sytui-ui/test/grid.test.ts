@@ -1,11 +1,25 @@
 import { describe, expect, it } from "vitest";
 
-import { renderNative } from "./helpers.ts";
+import { renderNative, type NativeRendered } from "./helpers.ts";
 import { Grid, GridItem, Text } from "../src/index.ts";
 
 function required<Value>(value: Value | undefined): Value {
   if (value === undefined) throw new Error("expected a rendered grid node");
   return value;
+}
+
+function frameCellStyleId(frame: NativeRendered["cellFrame"], index: number): string {
+  const cell = required(frame.cells[index]);
+  if (cell.kind === "empty") return cell.styleId;
+  return required(frame.spans.find((span) => span.id === cell.spanId)).styleId;
+}
+
+function clippedRects(
+  rendered: NativeRendered,
+): readonly NonNullable<NativeRendered["result"]["layout"]["placements"][number]["clippedRect"]>[] {
+  return rendered.result.layout.placements.flatMap((placement) =>
+    placement.clippedRect === null ? [] : [placement.clippedRect],
+  );
 }
 
 function makeCapacityGrid(count: number) {
@@ -115,12 +129,14 @@ describe("@sytui/ui Grid", () => {
       rowGap: 1,
       columnGap: 1,
       viewportColumns: 20,
+      style: { layout: { height: { kind: "cells", value: 8 } } },
       items: [
         GridItem({
           id: "hero",
           row: 1,
           column: 1,
           rowSpan: 3,
+          style: { paint: { background: "surface" } },
           children: Text({ text: "hero", semantics: { role: "status", name: "hero" } }),
         }),
         GridItem({
@@ -137,6 +153,8 @@ describe("@sytui/ui Grid", () => {
     expect(grid.children[2]?.children).toHaveLength(2);
     expect(grid.children[1]?.children[0]?.props.id).toBeUndefined();
     expect(grid.children[2]?.children[0]?.props.id).toBeUndefined();
+    expect(grid.props.style).toMatchObject({ layout: { overflow: "clip" } });
+    expect(grid.children[0]?.props.style).toMatchObject({ layout: { overflow: "visible" } });
     expect(grid.children[0]?.children[0]?.props).toMatchObject({
       id: "hero",
       style: { layout: { height: { kind: "cells", value: 8 } } },
@@ -152,9 +170,38 @@ describe("@sytui/ui Grid", () => {
       rendered.semantic.nodes.find((node) => node.semantics.name === "hero"),
     );
     const heroItemNode = rendered.scene.nodes.find((node) => node.children.includes(heroNode.id));
-    expect(
+    const heroPlacement = required(
       rendered.result.layout.placements.find((placement) => placement.id === heroItemNode?.id),
-    ).toMatchObject({ rect: { height: 8 } });
+    );
+    expect(heroPlacement).toMatchObject({
+      rect: { x: 0, y: 0, width: 3, height: 8 },
+      clippedRect: { x: 0, y: 0, width: 3, height: 8 },
+      visible: true,
+    });
+
+    const heroText = required(rendered.cellFrame.spans.find((span) => span.text === "h"));
+    for (let row = 0; row < 8; row += 1) {
+      for (let column = 0; column < 3; column += 1) {
+        expect(frameCellStyleId(rendered.cellFrame, row * 20 + column)).toBe(heroText.styleId);
+      }
+    }
+
+    const narrow = renderNative(grid, {
+      baseRevision: null,
+      revision: 1n,
+      sessionGeneration: 1n,
+      viewport: { columns: 20, rows: 4 },
+    }).value;
+    const narrowHero = required(
+      narrow.result.layout.placements.find((placement) => placement.id === heroItemNode?.id),
+    );
+    expect(narrowHero.clippedRect).toMatchObject({ x: 0, y: 0, width: 3, height: 4 });
+    for (const clipped of clippedRects(narrow)) {
+      expect(clipped.x).toBeGreaterThanOrEqual(0);
+      expect(clipped.y).toBeGreaterThanOrEqual(0);
+      expect(clipped.x + clipped.width).toBeLessThanOrEqual(20);
+      expect(clipped.y + clipped.height).toBeLessThanOrEqual(4);
+    }
   });
 
   it("drops one-column overflow at the shared 64-row capacity", () => {
