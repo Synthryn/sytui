@@ -8,7 +8,7 @@ contracts. Component names below are exports, not implementation import paths.
 
 | Job                     | Representative exports                                                                                      | Canonical detail                                                                                                                                      |
 | ----------------------- | ----------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Layout and shell        | `AppShell`, `ResponsiveShell`, `Stack`, `Panel`, `ScrollArea`, `SplitPane`                                  | [Product guide: catalogue](https://github.com/Synthryn/sytui/blob/dev/packages/sytui/docs/product-guide.md#catalogue)                                 |
+| Layout and shell        | `AppShell`, `ResponsiveShell`, `Stack`, `Panel`, `Grid`, `ScrollArea`, `SplitPane`                         | [Product guide: catalogue](https://github.com/Synthryn/sytui/blob/dev/packages/sytui/docs/product-guide.md#catalogue)                                 |
 | Text and rich content   | `Text`, `RichText`, `Markdown`, `CodeBlock`, `Diff`, `Transcript`, `Chart`, `Media`                         | [Product guide: Markdown and rich content](https://github.com/Synthryn/sytui/blob/dev/packages/sytui/docs/product-guide.md#markdown-and-rich-content) |
 | Process and terminal surfaces | `ProcessView`, `TerminalSurface`                                                                            | Caller-owned process/session and bounded child-cell presentation; no PTY or process supervision |
 | Forms and editing       | `Button`, `Input`, `Editor`, `DocumentEditor`, `Form`, `Checkbox`, `Slider`, `Select`, `Combobox`           | [Product guide: controlled forms](https://github.com/Synthryn/sytui/blob/dev/packages/sytui/docs/product-guide.md#controlled-forms)                   |
@@ -32,6 +32,32 @@ each export a separate site page.
 | Fallbacks | Rich content and media keep a bounded text or alt-text fallback when a capability is missing.                                                  |
 | Overlays  | `Dialog`, `Popover`, `CommandPalette`, and `ConfirmDialog` are opaque by default; opt into `transparent` intentionally.                        |
 | Placement | `Overlay`, `Toast`, and `ToastStack` accept owner-relative leading (`placementColumn`/`placementRow`) or trailing (`placementRight`/`placementBottom`) cell offsets; omit unused axes. |
+
+## Generic cell layout
+
+Use `Grid` for a visual arrangement rather than tabular data. Its `columns`
+and `rows` are bounded terminal-cell tracks; numeric tracks are fixed cells,
+while `{ kind: "fraction", weight }` tracks share the available viewport.
+`gap`, `rowGap`, and `columnGap` are cell gaps. Children use deterministic
+row-major placement. For explicit one-based placement or spans, pass
+`GridItem` descriptors through `items`:
+
+```ts
+Grid({
+  columns: [8, 8],
+  rows: [3, 3],
+  gap: 1,
+  viewportColumns: 20,
+  items: [
+    GridItem({ row: 1, column: 1, children: Text({ text: "left" }) }),
+    GridItem({ row: 2, column: 1, columnSpan: 2, children: Text({ text: "wide" }) }),
+  ],
+});
+```
+
+`Grid` lowers to the existing row/column layout semantics and exposes a
+labelled `region`; it does not claim table or data-grid semantics and does not
+implement browser CSS Grid.
 
 ## Choose the next document
 

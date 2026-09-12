@@ -219,6 +219,33 @@ retains entry styles and semantic/hit owners, and supplies paired keyboard and
 primary-pointer routes. A `fallback` child and the surface's accessible summary
 remain available when no entries render or the surface is disposed.
 
+`Grid` is the generic cell-layout primitive for dashboards and other visual
+arrangements that are not tables. Give it explicit terminal-cell `columns` and
+`rows`, an optional `gap` (or `rowGap`/`columnGap`), and either ordinary
+`children` for row-major placement or `items` made with `GridItem` for
+one-based placement and bounded spans. It lowers to ordinary row and column
+views, so the Rust layout adapter remains the only geometry solver:
+
+```ts
+import { Grid, GridItem, Text } from "@sytui/ui";
+
+const dashboard = Grid({
+  label: "dashboard",
+  columns: [{ kind: "fraction", weight: 1 }, { kind: "fraction", weight: 2 }],
+  rows: [3, 3],
+  gap: 1,
+  viewportColumns: 20,
+  items: [
+    GridItem({ row: 1, column: 1, children: Text({ text: "Jobs" }) }),
+    GridItem({ row: 1, column: 2, children: Text({ text: "Activity" }) }),
+  ],
+});
+```
+
+`Grid` is intentionally not a `DataGrid`: it has no rows, columns, sorting,
+selection, or data-source semantics. Tracks, placements, spans, and dimensions
+are bounded before lowering, and the root remains a labelled `region`.
+
 The public primitives return immutable authoring values and need no framework
 or terminal handle:
 

@@ -34,7 +34,7 @@ describe("versioned component catalogue", () => {
     expect(catalogueHash(CATALOGUE, CATALOGUE_REVISION)).toBe(CATALOGUE_HASH);
     expect(verifyCatalogueHash()).toBe(true);
     expect(verifyCatalogueHash({ ...CATALOGUE_MANIFEST, hash: "0".repeat(64) })).toBe(false);
-    expect(verifyCatalogueHash({ ...CATALOGUE_MANIFEST, revision: "0.23" })).toBe(false);
+    expect(verifyCatalogueHash({ ...CATALOGUE_MANIFEST, revision: "0.24" })).toBe(false);
     expect(
       verifyCatalogueHash({
         ...CATALOGUE_MANIFEST,
@@ -238,6 +238,26 @@ describe("versioned component catalogue", () => {
       semantics: ["region"],
       events: ["activate", "focus", "blur", "change"],
     });
+  });
+
+  it("publishes the generic Grid contract separately from DataGrid", () => {
+    expect(catalogueProps("Grid")).toEqual([
+      "children",
+      "columns",
+      "rows",
+      "gap",
+      "rowGap",
+      "columnGap",
+      "viewportColumns",
+      "viewportRows",
+      "items",
+      "partStyles",
+    ]);
+    expect(getCatalogueContract("Grid")).toMatchObject({
+      parts: ["root", "row", "cell", "item"],
+      semantics: ["region"],
+    });
+    expect(catalogueProps("Grid")).not.toContain("source");
   });
 
   it("publishes the caller-owned process and terminal surfaces", () => {

@@ -94,6 +94,7 @@ const SEMANTICS: Readonly<
 });
 
 const PARTS: Readonly<Partial<Record<string, readonly string[]>>> = Object.freeze({
+  Grid: ["root", "row", "cell", "item"],
   Button: ["root", "content"],
   Composer: ["root", "editor", "actions", "status", "tools", "tool", "attachments"],
   Input: ["root", "input"],

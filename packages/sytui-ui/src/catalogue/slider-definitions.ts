@@ -1,4 +1,6 @@
 import { Slider } from "../slider.ts";
+import { Text } from "../controls.ts";
+import { Grid } from "../grid.ts";
 import { component } from "./registry-support.ts";
 import type { CatalogueDefinition } from "./registry-types.ts";
 
@@ -34,4 +36,27 @@ export function sliderDefinitions(states: readonly string[]): readonly Catalogue
       columns: 80,
     }),
   ];
+}
+
+export function gridDefinitions(states: readonly string[]): readonly CatalogueDefinition[] {
+  const sample = Text({ text: "Grid" });
+  const props = [
+    "children",
+    "columns",
+    "rows",
+    "gap",
+    "rowGap",
+    "columnGap",
+    "viewportColumns",
+    "viewportRows",
+    "items",
+    "partStyles",
+  ];
+  const sampleProps = {
+    columns: [8, 8],
+    rows: [1],
+    viewportColumns: 20,
+    children: [sample, Text({ text: "Grid" })],
+  };
+  return [component(Grid, "Grid", "layout", props, states, sampleProps, sampleProps)];
 }

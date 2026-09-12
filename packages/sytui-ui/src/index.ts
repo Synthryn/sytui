@@ -15,6 +15,8 @@ import {
   Focusable,
   Form,
   FormField,
+  GridCell,
+  GridItem as GridItemFactory,
   Input,
   Inspector,
   INSPECTOR_SENSITIVE_VALUE_DISCLOSURE,
@@ -62,6 +64,7 @@ import { DataGrid } from "./data-grid.ts";
 import { Dialog } from "./dialog.ts";
 import { Drawer, Sheet } from "./drawer.ts";
 import { Slider } from "./slider.ts";
+import { Grid } from "./grid.ts";
 import type { CatalogueComponent } from "./component-types.ts";
 import { Image, Media } from "./media.ts";
 import {
@@ -272,6 +275,8 @@ export {
   Focusable,
   Form,
   FormField,
+  GridCell,
+  GridItemFactory as GridItem,
   createVirtualizedList,
   VirtualizedList,
   Input,
@@ -307,6 +312,7 @@ export {
   StatusBar,
   Switch,
   Slider,
+  Grid,
   Table,
   Tabs,
   Text,
@@ -396,6 +402,11 @@ export type {
   SwitchProps,
   SliderPartStyles,
   SliderProps,
+  GridItemSpec,
+  GridPlacement,
+  GridPartStyles,
+  GridProps,
+  GridTrack,
   FeedbackTone,
   SecretInputProps,
   SecretInputRevealMode,
@@ -431,6 +442,7 @@ export type { AvatarPartStyles, AvatarProps, AvatarShape, AvatarStatus } from ".
 export * from "./media.ts";
 export type { RadioProps } from "./controls.ts";
 export { normalizeSliderValue } from "./slider.ts";
+export { MAX_GRID_DIMENSION, MAX_GRID_ITEMS, MAX_GRID_TRACKS } from "./grid.ts";
 export type { RadioGroupItem, RadioGroupPartStyles, RadioGroupProps } from "./radio-group.ts";
 export * from "./rich-text.ts";
 export * from "./rich-text-blocks.ts";

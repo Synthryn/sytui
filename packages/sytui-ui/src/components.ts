@@ -22,6 +22,14 @@ export type { CompactActionItem, CompactActionsProps } from "./compact-actions.t
 export { Button, Input, Radio, Switch, Text } from "./controls.ts";
 export { Slider } from "./slider.ts";
 export type { SliderPartStyles, SliderProps } from "./slider.ts";
+export { Grid, GridCell, GridItem } from "./grid.ts";
+export type {
+  GridItem as GridItemSpec,
+  GridPlacement,
+  GridPartStyles,
+  GridProps,
+  GridTrack,
+} from "./grid.ts";
 export { SecretInput } from "./secret-input.ts";
 export type { SecretInputProps, SecretInputRevealMode } from "./secret-input.ts";
 export { RadioGroup } from "./radio-group.ts";
