@@ -910,17 +910,12 @@
       "repository": "https://github.com/microsoft/windows-rs",
       "dependencies": ["windows-link@0.2.1"],
       "features": [
-        "default",
         "Win32",
         "Win32_Foundation",
-        "Win32_Networking",
-        "Win32_Networking_WinSock",
         "Win32_Storage",
         "Win32_Storage_FileSystem",
         "Win32_System",
-        "Win32_System_Console",
-        "Win32_System_Diagnostics",
-        "Win32_System_Diagnostics_Debug"
+        "Win32_System_Console"
       ],
       "licenseFiles": [
         {
@@ -939,5 +934,5 @@
       "copyrightFiles": []
     }
   ],
-  "inventorySha256": "7158bd0c6840cb20e151450b85390d896279c713ea92b76c69e82e3b4bacb7bc"
+  "inventorySha256": "420989c361d347ed08c95bba68e224d11021306a33aea58c71cba37a0320bb8c"
 }

@@ -80,6 +80,7 @@ const AGGREGATE_CELL_RECORD_FIELDS = [
 ];
 const SHA256_PATTERN = /^[a-f0-9]{64}$/u;
 const SOURCE_REVISION_PATTERN = /^[0-9a-f]{40}$/u;
+const CARGO_TARGET_PATTERN = /^[A-Za-z0-9][A-Za-z0-9_.-]*$/u;
 
 const {
   assertAttestationShape,
@@ -202,20 +203,28 @@ function cargoMetadata(callback, cargo = "cargo", inherited = process.env) {
   }
 }
 
-function nativeProducerTargets() {
-  const config = nativeArtifactConfig();
+function nativeProducerTargets(config = nativeArtifactConfig()) {
+  if (!Array.isArray(config?.cells))
+    throw new Error("native provenance artifact config targets are missing");
   const targets = config.cells.map((cell, index) => {
+    const target = cell?.target;
     if (
       cell === null ||
       typeof cell !== "object" ||
       Array.isArray(cell) ||
-      typeof cell.target !== "string" ||
-      cell.target.length === 0
+      typeof target !== "string" ||
+      target.length === 0 ||
+      target !== target.trim() ||
+      !CARGO_TARGET_PATTERN.test(target) ||
+      target === "all" ||
+      target === "best-effort"
     ) {
-      throw new Error(`native provenance artifact cell ${index} has no target`);
+      throw new Error(`native provenance artifact cell ${index} has an invalid target`);
     }
-    return cell.target;
+    return target;
   });
+  if (targets.length === 0)
+    throw new Error("native provenance artifact config targets are missing");
   if (new Set(targets).size !== targets.length) {
     throw new Error("native provenance artifact cells have duplicate targets");
   }
@@ -249,34 +258,41 @@ function cargoTreeFeatures(metadata, cargo, environment) {
       .map((entry) => `${entry.name}@${entry.version}`),
   );
   const targets = nativeProducerTargets();
-  const output = execFileSync(
-    cargo,
-    [
-      "tree",
-      "--locked",
-      "--package",
-      LOCKED_DEPENDENCY_ROOT,
-      "--target",
-      "all",
-      "--edges",
-      "normal,build,features",
-      "--prefix",
-      "none",
-      "--format",
-      "{p}|{f}",
-    ],
-    {
-      cwd: REPOSITORY_ROOT,
-      env: environment,
-      encoding: "utf8",
-      stdio: ["ignore", "pipe", "pipe"],
-    },
-  );
   const features = new Map();
-  for (const [key, activated] of cargoTreePackageFeatures(output, targets.join(","))) {
-    if (!registryPackages.has(key)) continue;
-    const previous = features.get(key) ?? [];
-    features.set(key, activatedFeatures([...new Set([...previous, ...activated])], key));
+  for (const target of targets) {
+    let output;
+    try {
+      output = execFileSync(
+        cargo,
+        [
+          "tree",
+          "--locked",
+          "--package",
+          LOCKED_DEPENDENCY_ROOT,
+          "--target",
+          target,
+          "--edges",
+          "normal,build,features",
+          "--prefix",
+          "none",
+          "--format",
+          "{p}|{f}",
+        ],
+        {
+          cwd: REPOSITORY_ROOT,
+          env: environment,
+          encoding: "utf8",
+          stdio: ["ignore", "pipe", "pipe"],
+        },
+      );
+    } catch (error) {
+      throw new Error(`native provenance producer tree failed for ${target}`, { cause: error });
+    }
+    for (const [key, activated] of cargoTreePackageFeatures(output, target)) {
+      if (!registryPackages.has(key)) continue;
+      const previous = features.get(key) ?? [];
+      features.set(key, activatedFeatures([...new Set([...previous, ...activated])], key));
+    }
   }
   return features;
 }
@@ -319,10 +335,7 @@ function packageDependencyEdges(metadata, producerFeatures) {
       const activated =
         producerFeatures === undefined
           ? activatedFeatures(node.features, sourceKey)
-          : producerFeatures.get(sourceKey);
-      if (activated === undefined) {
-        throw new Error(`native provenance producer tree is missing ${sourceKey}`);
-      }
+          : (producerFeatures.get(sourceKey) ?? []);
       selected.set(sourceKey, packageEntry);
       features.set(sourceKey, activated);
     }
@@ -1342,6 +1355,7 @@ export {
   nativeBuildInputPaths,
   cellTargetDescriptor,
   configCellForTarget,
+  nativeProducerTargets,
   sourceTreeSha256,
   targetDescriptor,
 };

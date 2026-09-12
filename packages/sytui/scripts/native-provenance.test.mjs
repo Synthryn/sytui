@@ -36,6 +36,7 @@ import {
   expectedSpecIdentity,
   generateNativeDependencyInventory,
   nativeBuildInputPaths,
+  nativeProducerTargets,
   sourceTreeSha256,
   targetDescriptor,
 } from "./native-provenance.mjs";
@@ -782,6 +783,30 @@ test("native inventory excludes workspace and producer dev-only feature activati
   const napi = inventory.packages.find((candidate) => candidate.name === "napi");
   assert.ok(napi);
   assert.deepEqual(napi.features, ["napi1", "napi2", "napi3", "napi4"]);
+  const windowsSys = inventory.packages.find((candidate) => candidate.name === "windows-sys");
+  assert.ok(windowsSys);
+  assert.deepEqual(windowsSys.features, [
+    "Win32",
+    "Win32_Foundation",
+    "Win32_Storage",
+    "Win32_Storage_FileSystem",
+    "Win32_System",
+    "Win32_System_Console",
+  ]);
+});
+
+test("native producer targets reject empty and cargo-wide target selectors", () => {
+  for (const target of ["", " ", "all", "best-effort", "x86_64/unknown-linux-gnu"]) {
+    assert.throws(
+      () => nativeProducerTargets({ cells: [{ target }] }),
+      /native provenance artifact cell 0 has an invalid target/u,
+      target,
+    );
+  }
+  assert.throws(
+    () => nativeProducerTargets({ cells: [] }),
+    /native provenance artifact config targets are missing/u,
+  );
 });
 
 test("native inventory rejects dependencies outside the crates.io source", () => {
