@@ -3,8 +3,8 @@ SyTUI source attribution is provided separately in LICENSE; no upstream project 
 
 # Locked native dependency inventory
 
-- Cargo.lock SHA-256: ef41c730cf20871db80abad351e997c6b89880a1500fdcb7e13aaf2413101843
-- Inventory SHA-256: ee14bf76b6f8e5125355f422d869b947bbee244d0023e69c6ca5b8afdf9fae80
+- Cargo.lock SHA-256: ea681ad1feb3dc91cea5dfcc90c51ad7010b4d581e9d733400a7e6101f342608
+- Inventory SHA-256: 283e5eddd56c4d88aabf4f0223d9fcac9de15919a79ff18cafcd348f14734ec7
 
 ## adler2 2.0.1
 
@@ -4389,7 +4389,7 @@ DEALINGS IN THE SOFTWARE.
 - Authors: Dan Gohman <dev@sunfishcode.online>, Jakub Konka <kubkon@jakubkonka.com>
 - Repository: https://github.com/bytecodealliance/rustix
 - Dependencies: bitflags@2.13.1, errno@0.3.14, libc@0.2.189, linux-raw-sys@0.12.1, windows-sys@0.61.2
-- Activated features: alloc, fs, process, pty, std, termios
+- Activated features: alloc, fs, process, pty, std, stdio, termios
 
 ### License files
 

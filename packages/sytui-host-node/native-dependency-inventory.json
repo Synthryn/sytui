@@ -3,7 +3,7 @@
   "packageName": "@sytui/host-node",
   "crate": "sytui-napi",
   "lockfile": "Cargo.lock",
-  "lockfileSha256": "ef41c730cf20871db80abad351e997c6b89880a1500fdcb7e13aaf2413101843",
+  "lockfileSha256": "ea681ad1feb3dc91cea5dfcc90c51ad7010b4d581e9d733400a7e6101f342608",
   "licenseSourceManifest": {
     "path": "packages/sytui-host-node/native-license-sources.json",
     "sha256": "401350a0e0a48de9716153e2c2268f29ab4c68fc1b9452ab18c4ffa0c609b62a",
@@ -687,7 +687,7 @@
         "linux-raw-sys@0.12.1",
         "windows-sys@0.61.2"
       ],
-      "features": ["alloc", "fs", "process", "pty", "std", "termios"],
+      "features": ["alloc", "fs", "process", "pty", "std", "stdio", "termios"],
       "licenseFiles": [
         {
           "path": "LICENSE-APACHE",
@@ -940,5 +940,5 @@
       "copyrightFiles": []
     }
   ],
-  "inventorySha256": "ee14bf76b6f8e5125355f422d869b947bbee244d0023e69c6ca5b8afdf9fae80"
+  "inventorySha256": "283e5eddd56c4d88aabf4f0223d9fcac9de15919a79ff18cafcd348f14734ec7"
 }
