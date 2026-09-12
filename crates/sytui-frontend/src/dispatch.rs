@@ -4,11 +4,14 @@
 //! callbacks only from an explicit owner-thread dispatch turn. The retained
 //! engine never receives this registry and never executes application code.
 
-use std::fmt;
+use std::{
+    fmt,
+    panic::{AssertUnwindSafe, catch_unwind},
+};
 
 use sytui_protocol::{CallbackToken, CommandOutcome, EventKind, EventSequence, SemanticEvent};
 
-use crate::callbacks::{Admission, CallbackHandle, CallbackRegistry};
+use crate::callbacks::{Admission, BatchAdmission, CallbackHandle, CallbackRegistry};
 use crate::{CallbackBinding, CallbackLimits, CallbackRegistryError};
 
 /// Errors returned by [`SemanticDispatcher`].
@@ -321,14 +324,8 @@ impl SemanticDispatcher {
         &self,
         events: impl IntoIterator<Item = SemanticEvent>,
     ) -> Result<DispatchReport, DispatchError> {
-        let admissions = self.callbacks.admit_batch(events)?;
-        let mut report = DispatchReport::default();
-        for admission in admissions {
-            match admission {
-                Admission::Ignored => report.ignored += 1,
-                Admission::Queued { .. } => report.accepted += 1,
-            }
-        }
+        let BatchAdmission { accepted, ignored } = self.callbacks.admit_batch(events)?;
+        let mut report = DispatchReport { accepted, ignored, ..DispatchReport::default() };
         report.pending = self.callbacks.pending();
         Ok(report)
     }
@@ -337,7 +334,8 @@ impl SemanticDispatcher {
     ///
     /// # Errors
     ///
-    /// Returns [`DispatchError::Reentrant`] when called from an active callback.
+    /// Returns [`DispatchError::Reentrant`] when called from an active callback
+    /// or [`DispatchError::CallbackPanicked`] after a callback panic is caught.
     pub fn dispatch(&self) -> Result<DispatchReport, DispatchError> {
         let maximum = self.callbacks.limits().max_per_dispatch();
         self.dispatch_with_limit(maximum)
@@ -347,7 +345,7 @@ impl SemanticDispatcher {
     ///
     /// # Errors
     ///
-    /// Returns an invalid-limit or reentrant-dispatch error.
+    /// Returns an invalid-limit, reentrant-dispatch, or caught callback-panic error.
     pub fn dispatch_with_limit(&self, maximum: usize) -> Result<DispatchReport, DispatchError> {
         if maximum == 0 || maximum > self.callbacks.max_pending() {
             return Err(DispatchError::InvalidLimit {
@@ -371,7 +369,11 @@ impl SemanticDispatcher {
                 SemanticEvent::Command { outcome, .. } => Some(*outcome),
                 _ => None,
             };
-            (entry.callback)(&work.event);
+            let callback_result = catch_unwind(AssertUnwindSafe(|| (entry.callback)(&work.event)));
+            self.callbacks.restore_callback(work.token, entry);
+            if callback_result.is_err() {
+                return Err(DispatchError::CallbackPanicked);
+            }
             report.dispatched += 1;
             match command {
                 Some(CommandOutcome::Accepted) => report.commands_accepted += 1,
@@ -379,7 +381,6 @@ impl SemanticDispatcher {
                 Some(CommandOutcome::Cancelled) => report.commands_cancelled += 1,
                 None => {}
             }
-            self.callbacks.restore_callback(work.token, entry);
         }
         report.pending = self.callbacks.pending();
         Ok(report)
@@ -400,7 +401,8 @@ impl SemanticDispatcher {
     ///
     /// # Errors
     ///
-    /// Returns a stale-token, foreign-session, pending-bound, or reentrant error.
+    /// Returns a stale-token, foreign-session, pending-bound, reentrant, or
+    /// caught callback-panic error.
     pub fn dispatch_event(&self, event: SemanticEvent) -> Result<DispatchOutcome, DispatchError> {
         if self.callbacks.is_dispatching() {
             return Err(DispatchError::Reentrant);
@@ -494,7 +496,8 @@ impl CallbackRegistry {
     ///
     /// # Errors
     ///
-    /// Returns [`DispatchError::Reentrant`] when called from an active callback.
+    /// Returns [`DispatchError::Reentrant`] when called from an active callback
+    /// or [`DispatchError::CallbackPanicked`] after a callback panic is caught.
     pub fn dispatch(&self) -> Result<DispatchReport, DispatchError> {
         SemanticDispatcher { callbacks: self.clone() }.dispatch()
     }
@@ -503,7 +506,7 @@ impl CallbackRegistry {
     ///
     /// # Errors
     ///
-    /// Returns an invalid-limit or reentrant-dispatch error.
+    /// Returns an invalid-limit, reentrant-dispatch, or caught callback-panic error.
     pub fn dispatch_with_limit(&self, maximum: usize) -> Result<DispatchReport, DispatchError> {
         SemanticDispatcher { callbacks: self.clone() }.dispatch_with_limit(maximum)
     }
@@ -710,6 +713,134 @@ mod tests {
     }
 
     #[test]
+    fn in_flight_registration_ownership_blocks_explicit_automatic_and_target_reentry()
+    -> Result<(), CallbackRegistryError> {
+        let dispatcher = SemanticDispatcher::with_limits(CallbackLimits::new(1, 4, 1))?;
+        let target = target(1, 14)?;
+        let nested = dispatcher.clone();
+        let errors = Rc::new(RefCell::new(Vec::new()));
+        let observed = Rc::clone(&errors);
+        let callback_token = token(1)?;
+        let handle = dispatcher.register_binding(
+            crate::CallbackBinding::new(crate::ViewId::from_handle(target), callback_token),
+            move |_| {
+                let explicit = nested.register_with_token(callback_token, |_| {});
+                observed.borrow_mut().push(explicit.expect_err("in-flight token must be owned"));
+                let automatic = nested.register_callback(|_| {});
+                observed
+                    .borrow_mut()
+                    .push(automatic.expect_err("callback bound must include in-flight"));
+                let target = nested.register_for_target(target, |_| {});
+                observed.borrow_mut().push(target.expect_err("target must remain owned in-flight"));
+            },
+        )?;
+        assert!(
+            dispatcher.dispatch_event(key(1, Some(target), Some(callback_token))?)?.is_dispatched()
+        );
+        assert!(handle.is_active());
+        assert_eq!(
+            &*errors.borrow(),
+            &[
+                CallbackRegistryError::DuplicateToken(callback_token),
+                CallbackRegistryError::CallbackLimitExceeded { maximum: 1 },
+                CallbackRegistryError::TargetAlreadyRegistered(target),
+            ]
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn oversized_batch_is_atomic_without_unbounded_staging() -> Result<(), CallbackRegistryError> {
+        let dispatcher = SemanticDispatcher::with_limits(CallbackLimits::new(4, 2, 2))?;
+        let first = token(21)?;
+        let second = token(22)?;
+        let _first_handle = dispatcher.register_with_token(first, |_| {})?;
+        let _second_handle = dispatcher.register_with_token(second, |_| {})?;
+        let events =
+            [key(1, None, Some(first))?, key(2, None, Some(second))?, key(3, None, Some(first))?];
+        assert!(matches!(
+            dispatcher.enqueue_events(events),
+            Err(CallbackRegistryError::PendingLimitExceeded { maximum: 2 })
+        ));
+        assert_eq!(dispatcher.callbacks().pending(), 0);
+        Ok(())
+    }
+
+    #[test]
+    fn staged_callback_closures_obey_callback_bound() -> Result<(), CallbackRegistryError> {
+        let dispatcher = SemanticDispatcher::with_limits(CallbackLimits::new(1, 2, 1))?;
+        let old_token = token(23)?;
+        let new_token = token(24)?;
+        let _handle = dispatcher.register_with_token(old_token, |_| {})?;
+        assert!(matches!(
+            dispatcher.callbacks().stage_replacement(old_token, new_token, |_| {}),
+            Err(CallbackRegistryError::CallbackLimitExceeded { maximum: 1 })
+        ));
+        assert_eq!(dispatcher.callbacks().len(), 1);
+        Ok(())
+    }
+
+    #[test]
+    fn callback_panic_restores_registration_and_dispatch_guard() -> Result<(), CallbackRegistryError>
+    {
+        let dispatcher = SemanticDispatcher::new();
+        let callback_token = token(25)?;
+        let handle = dispatcher.register_with_token(callback_token, |_| {
+            std::panic::panic_any("semantic callback panic");
+        })?;
+        dispatcher.enqueue(key(1, None, Some(callback_token))?)?;
+        assert_eq!(dispatcher.dispatch(), Err(CallbackRegistryError::CallbackPanicked));
+        assert_eq!(dispatcher.callbacks().pending(), 0);
+        assert!(handle.is_active());
+        assert!(handle.remove());
+        let calls = Rc::new(RefCell::new(0_u8));
+        let observed = Rc::clone(&calls);
+        let _replacement = dispatcher.register_with_token(callback_token, move |_| {
+            *observed.borrow_mut() += 1;
+        })?;
+        assert!(dispatcher.dispatch_event(key(2, None, Some(callback_token))?)?.is_dispatched());
+        assert_eq!(*calls.borrow(), 1);
+        Ok(())
+    }
+
+    #[test]
+    fn staged_replacement_preserves_same_target_binding() -> Result<(), CallbackRegistryError> {
+        let dispatcher = SemanticDispatcher::new();
+        let target = target(1, 26)?;
+        let calls = Rc::new(RefCell::new(Vec::new()));
+        let old_calls = Rc::clone(&calls);
+        let old_handle = dispatcher.register_for_target(target, move |_| {
+            old_calls.borrow_mut().push(1_u8);
+        })?;
+        let new_token = token(27)?;
+        let new_calls = Rc::clone(&calls);
+        let replacement = dispatcher.callbacks().stage_replacement_binding(
+            old_handle.token(),
+            crate::CallbackBinding::new(crate::ViewId::from_handle(target), new_token),
+            move |_| {
+                new_calls.borrow_mut().push(2_u8);
+            },
+        )?;
+        let _new_handle = replacement.commit()?;
+        let pointer = SemanticEvent::Pointer {
+            sequence: sequence(1)?,
+            target: Some(target),
+            pointer: PointerId::new(3)
+                .map_err(|_| CallbackRegistryError::InvalidInput("test pointer"))?,
+            phase: PointerPhase::Release,
+            button: PointerButton::Primary,
+            column: 1,
+            row: 1,
+            delta_column: 0,
+            delta_row: 0,
+            modifiers: Modifiers::empty(),
+        };
+        assert!(dispatcher.dispatch_event(pointer)?.is_dispatched());
+        assert_eq!(&*calls.borrow(), &[2]);
+        Ok(())
+    }
+
+    #[test]
     fn bounded_pending_events_and_reentrant_dispatch_are_rejected()
     -> Result<(), CallbackRegistryError> {
         let dispatcher = SemanticDispatcher::with_limits(CallbackLimits::new(4, 1, 1))?;
@@ -725,6 +856,18 @@ mod tests {
         ));
         assert_eq!(dispatcher.dispatch()?.dispatched, 1);
         Ok(())
+    }
+
+    #[test]
+    fn per_dispatch_bound_cannot_exceed_pending_bound() {
+        assert!(matches!(
+            CallbackRegistry::with_limits(CallbackLimits::new(2, 1, 2)),
+            Err(CallbackRegistryError::InvalidLimit {
+                name: "max_per_dispatch",
+                value: 2,
+                maximum: 1,
+            })
+        ));
     }
 
     #[test]

@@ -119,6 +119,12 @@ pub struct CallbackBinding {
 }
 
 impl CallbackBinding {
+    /// Construct callback metadata from a retained target and protocol token.
+    #[must_use]
+    pub const fn new(view: ViewId, token: CallbackToken) -> Self {
+        Self { view, token }
+    }
+
     /// Return the retained target for this binding.
     #[must_use]
     pub const fn view(self) -> ViewId {

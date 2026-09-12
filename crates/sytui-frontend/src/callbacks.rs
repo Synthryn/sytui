@@ -82,6 +82,13 @@ impl CallbackLimits {
                 maximum: MAX_PENDING_CALLBACKS,
             });
         }
+        if self.max_per_dispatch > self.max_pending {
+            return Err(CallbackRegistryError::InvalidLimit {
+                name: "max_per_dispatch",
+                value: self.max_per_dispatch,
+                maximum: self.max_pending,
+            });
+        }
         Ok(self)
     }
 }
@@ -151,6 +158,8 @@ pub enum CallbackRegistryError {
     ForeignSession { expected: SessionId, actual: SessionId },
     /// A callback was registered for a different generation-checked target.
     ForeignTarget { expected: HostHandle, actual: Option<HostHandle> },
+    /// A callback panicked while the owner was invoking it.
+    CallbackPanicked,
     /// A second callback attempted to claim one exact retained target.
     TargetAlreadyRegistered(HostHandle),
     /// The callback registry bound was reached.
@@ -178,6 +187,7 @@ impl CallbackRegistryError {
             Self::StaleToken(_) => "frontend.callback.stale_token",
             Self::ForeignSession { .. } => "frontend.callback.foreign_session",
             Self::ForeignTarget { .. } => "frontend.callback.foreign_target",
+            Self::CallbackPanicked => "frontend.callback.panicked",
             Self::TargetAlreadyRegistered(_) => "frontend.callback.duplicate_target",
             Self::CallbackLimitExceeded { .. } => "frontend.callback.limit",
             Self::PendingLimitExceeded { .. } => "frontend.callback.pending_limit",
@@ -210,6 +220,7 @@ impl fmt::Display for CallbackRegistryError {
                 formatter,
                 "callback target {expected} does not match event target {actual:?}"
             ),
+            Self::CallbackPanicked => formatter.write_str("semantic callback panicked"),
             Self::TargetAlreadyRegistered(target) => {
                 write!(formatter, "callback target {target} is already registered")
             }
@@ -424,7 +435,8 @@ impl CallbackRegistry {
     /// Return the number of live callback registrations.
     #[must_use]
     pub fn len(&self) -> usize {
-        self.state.borrow().entries.len()
+        let state = self.state.borrow();
+        state.entries.len().saturating_add(state.in_flight.len())
     }
 
     /// Return whether no callbacks are registered.
@@ -621,6 +633,7 @@ impl CallbackRegistry {
         if let Some(target) = old.target {
             state.targets.remove(&target);
         }
+        state.staged.retain(|_, replacement| replacement.replaces_token != token);
         remove_queued(&mut state, token);
         let registration = next_registration(&mut state)?;
         let target = old.target;
@@ -690,18 +703,33 @@ impl CallbackRegistry {
         }
         let mut state = self.state.borrow_mut();
         ensure_open(&state)?;
-        let replaces_registration = state
-            .entries
-            .get(&replaces_token)
-            .map(|entry| entry.registration)
-            .ok_or(CallbackRegistryError::StaleToken(replaces_token))?;
-        if state.entries.contains_key(&token) || state.staged.contains_key(&token) {
+        let Some(replaces) = state.entries.get(&replaces_token) else {
+            return Err(CallbackRegistryError::StaleToken(replaces_token));
+        };
+        let replaces_registration = replaces.registration;
+        let target = target.or(replaces.target);
+        if state.staged.values().any(|entry| entry.replaces_token == replaces_token) {
+            return Err(CallbackRegistryError::InvalidInput(
+                "callback replacement is already staged",
+            ));
+        }
+        if state.entries.contains_key(&token)
+            || state.staged.contains_key(&token)
+            || state.in_flight.contains_key(&token)
+        {
             return Err(CallbackRegistryError::DuplicateToken(token));
+        }
+        if resident_callback_count(&state) >= state.limits.max_callbacks {
+            return Err(CallbackRegistryError::CallbackLimitExceeded {
+                maximum: state.limits.max_callbacks,
+            });
         }
         if let Some(target) = target {
             validate_session(state.owner_session, target.session())?;
-            if state.targets.contains_key(&target) {
-                return Err(CallbackRegistryError::TargetAlreadyRegistered(target));
+            if let Some(owner) = state.targets.get(&target) {
+                if *owner != replaces_token {
+                    return Err(CallbackRegistryError::TargetAlreadyRegistered(target));
+                }
             }
         }
         let registration = next_registration(&mut state)?;
@@ -778,27 +806,28 @@ impl CallbackRegistry {
     pub(crate) fn admit_batch(
         &self,
         events: impl IntoIterator<Item = SemanticEvent>,
-    ) -> Result<Vec<Admission>, CallbackRegistryError> {
-        let events = events.into_iter().collect::<Vec<_>>();
+    ) -> Result<BatchAdmission, CallbackRegistryError> {
         let mut state = self.state.borrow_mut();
         ensure_open(&state)?;
-        let mut admitted = Vec::with_capacity(events.len());
+        let available = state.limits.max_pending.saturating_sub(state.queue.len());
+        let mut accepted = 0_usize;
+        let mut ignored = 0_usize;
         let mut queued = Vec::new();
         for event in events {
             let Some((token, registration)) = route(&state, &event)? else {
-                admitted.push(Admission::Ignored);
+                ignored = ignored.saturating_add(1);
                 continue;
             };
+            if queued.len() >= available {
+                return Err(CallbackRegistryError::PendingLimitExceeded {
+                    maximum: state.limits.max_pending,
+                });
+            }
             queued.push(QueuedCallback { event, token, registration });
-            admitted.push(Admission::Queued { token });
-        }
-        if state.queue.len().saturating_add(queued.len()) > state.limits.max_pending {
-            return Err(CallbackRegistryError::PendingLimitExceeded {
-                maximum: state.limits.max_pending,
-            });
+            accepted = accepted.saturating_add(1);
         }
         state.queue.extend(queued);
-        Ok(admitted)
+        Ok(BatchAdmission { accepted, ignored })
     }
 
     pub(crate) fn begin_dispatch(&self) -> Result<usize, CallbackRegistryError> {
@@ -865,10 +894,13 @@ impl CallbackRegistry {
     ) -> Result<CallbackHandle, CallbackRegistryError> {
         let mut state = self.state.borrow_mut();
         ensure_open(&state)?;
-        if state.entries.len() >= state.limits.max_callbacks {
-            return Err(CallbackRegistryError::CallbackLimitExceeded {
-                maximum: state.limits.max_callbacks,
-            });
+        if let Some(token) = requested_token {
+            if state.entries.contains_key(&token)
+                || state.staged.contains_key(&token)
+                || state.in_flight.contains_key(&token)
+            {
+                return Err(CallbackRegistryError::DuplicateToken(token));
+            }
         }
         if let Some(target) = target {
             validate_session(state.owner_session, target.session())?;
@@ -876,13 +908,13 @@ impl CallbackRegistry {
                 return Err(CallbackRegistryError::TargetAlreadyRegistered(target));
             }
         }
+        if resident_callback_count(&state) >= state.limits.max_callbacks {
+            return Err(CallbackRegistryError::CallbackLimitExceeded {
+                maximum: state.limits.max_callbacks,
+            });
+        }
         let token = match requested_token {
-            Some(token) => {
-                if state.entries.contains_key(&token) || state.staged.contains_key(&token) {
-                    return Err(CallbackRegistryError::DuplicateToken(token));
-                }
-                token
-            }
+            Some(token) => token,
             None => allocate_token(&mut state)?,
         };
         let registration = next_registration(&mut state)?;
@@ -1065,6 +1097,7 @@ impl CallbackHandle {
                     .entries
                     .get(&self.token)
                     .is_some_and(|entry| entry.registration == self.registration)
+                    || state.in_flight.get(&self.token).copied() == Some(self.registration)
             })
         })
     }
@@ -1109,8 +1142,17 @@ pub(crate) enum Admission {
     Queued { token: CallbackToken },
 }
 
+pub(crate) struct BatchAdmission {
+    pub(crate) accepted: usize,
+    pub(crate) ignored: usize,
+}
+
 fn ensure_open(state: &CallbackState) -> Result<(), CallbackRegistryError> {
     if state.closed { Err(CallbackRegistryError::Closed) } else { Ok(()) }
+}
+
+fn resident_callback_count(state: &CallbackState) -> usize {
+    state.entries.len().saturating_add(state.staged.len()).saturating_add(state.in_flight.len())
 }
 
 fn validate_session(
@@ -1130,7 +1172,10 @@ fn allocate_token(state: &mut CallbackState) -> Result<CallbackToken, CallbackRe
     let mut token = start;
     loop {
         if let Ok(value) = CallbackToken::new(token) {
-            if !state.entries.contains_key(&value) && !state.staged.contains_key(&value) {
+            if !state.entries.contains_key(&value)
+                && !state.staged.contains_key(&value)
+                && !state.in_flight.contains_key(&value)
+            {
                 state.next_token = token.checked_add(1).unwrap_or(1);
                 return Ok(value);
             }
