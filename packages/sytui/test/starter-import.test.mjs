@@ -358,7 +358,7 @@ test(
           { cwd: destination },
         ),
       );
-      assert.match(stripTerminalBytes(started.stdout), /sytui starter/u);
+      assert.match(stripTerminalBytes(started.stdout), /sytui \/ starter/u);
       await assertPackedNativeArtifactFailure(destination, process.execPath, "Node");
       assert.equal(existsSync(join(destination, "dist", "app.js")), true);
       assert.equal(existsSync(join(destination, "dist", "main.js")), true);
@@ -410,7 +410,7 @@ test("generated app runs under Bun from packed archives", bunTestOptions, async 
     const started = await runWithEof("bun", ["run", "start:bun", "--silent"], {
       cwd: destination,
     });
-    assert.match(stripTerminalBytes(started.stdout), /sytui starter/u);
+    assert.match(stripTerminalBytes(started.stdout), /sytui \/ starter/u);
     await assertPackedNativeArtifactFailure(destination, "bun", "Bun");
   } finally {
     await rm(root, { force: true, recursive: true });
