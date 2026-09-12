@@ -19,6 +19,70 @@ from .wire import (
 MAX_U64 = (1 << 64) - 1
 MAX_TEXT_BYTES = NATIVE_WIRE_LIMITS["maxTextBytes"]
 MAX_RECORDS = NATIVE_WIRE_LIMITS["maxRecords"]
+MIN_I64 = -(1 << 63)
+MAX_I64 = (1 << 63) - 1
+
+_RESERVED_PROP_NAMES = frozenset(
+    {
+        "bindings",
+        "children",
+        "className",
+        "documentGeneration",
+        "documentLineEnd",
+        "documentLineStart",
+        "documentRevision",
+        "documentTotalLines",
+        "documentViewport",
+        "id",
+        "responsive",
+        "semantics",
+        "selection",
+        "style",
+        "viewport",
+    }
+)
+_STYLE_LAYOUT_KEYS = frozenset(
+    {
+        "align",
+        "direction",
+        "gap",
+        "height",
+        "justify",
+        "minHeight",
+        "minWidth",
+        "overflow",
+        "overflowX",
+        "overflowY",
+        "padding",
+        "paddingBottom",
+        "paddingLeft",
+        "paddingRight",
+        "paddingTop",
+        "scrollbarWidth",
+        "textAlign",
+        "width",
+    }
+)
+_STYLE_PAINT_KEYS = frozenset(
+    {
+        "background",
+        "border",
+        "borderBottomWidth",
+        "borderLeftWidth",
+        "borderRightWidth",
+        "borderTopWidth",
+        "borderWidth",
+        "emphasis",
+        "foreground",
+        "gradient",
+        "opacity",
+        "radius",
+        "shadow",
+        "truncate",
+    }
+)
+_STYLE_INTERACTION_KEYS = frozenset({"disabled", "focusable", "pointerEvents"})
+_STYLE_ROOT_KEYS = frozenset({"glyphProfile", "interaction", "layout", "paint"})
 
 
 class ReconcilerError(ValueError):
@@ -117,6 +181,8 @@ class _Record:
     children: Tuple[str, ...]
     text: Optional[str]
     class_name: Optional[str]
+    properties: Mapping[str, Mapping[str, Any]]
+    styles: Mapping[str, Mapping[str, Any]]
     custom_paint: Optional[Mapping[str, Any]]
     custom_paint_fingerprint: Any
     callback_token: Optional[int]
@@ -262,11 +328,15 @@ class Reconciler:
         if custom_paint is not None and not isinstance(custom_paint, Mapping):
             raise ReconcilerError("customPaint must be a mapping")
         custom_paint = None if custom_paint is None else _freeze(custom_paint)
+        properties = _property_map(element)
+        styles = _style_map(element.props.get("style"))
         self._pending_records += 1
         if self._pending_records > MAX_RECORDS:
             raise ReconcilerError("reconciliation record limit exceeded")
         self._pending_text_bytes += len(element_text.encode("utf-8")) if element_text is not None else 0
         self._pending_text_bytes += len(class_name.encode("utf-8")) if class_name is not None else 0
+        self._pending_text_bytes += _property_map_text_bytes(properties)
+        self._pending_text_bytes += _property_map_text_bytes(styles)
         if custom_paint is not None:
             self._pending_text_bytes += _custom_paint_text_bytes(custom_paint)
         if self._pending_text_bytes > MAX_TEXT_BYTES:
@@ -279,6 +349,8 @@ class Reconciler:
             (),
             element_text,
             class_name,
+            properties,
+            styles,
             custom_paint,
             _fingerprint(custom_paint),
             self._callback_token(identity, previous, handle),
@@ -428,6 +500,194 @@ def _element_text(element: Element) -> Optional[str]:
     return value
 
 
+def _property_map(element: Element) -> Dict[str, Mapping[str, Any]]:
+    properties: Dict[str, Mapping[str, Any]] = {}
+    for name, value in element.props.items():
+        if name in _RESERVED_PROP_NAMES:
+            continue
+        if element.kind in ("text", "input") and name == "text":
+            continue
+        if element.kind == "custom-paint" and name in ("customPaint", "forceCell", "reference"):
+            continue
+        if not isinstance(name, str) or not name:
+            raise ReconcilerError("property names must be non-empty text")
+        normalized = _scalar_value(value, "property %s" % name)
+        if normalized is not None:
+            properties[name] = normalized
+    return properties
+
+
+def _style_map(value: Any) -> Dict[str, Mapping[str, Any]]:
+    if value is None:
+        return {}
+    source = _mapping(value, "style")
+    for name in source:
+        _require_style_key(name, _STYLE_ROOT_KEYS, "style")
+
+    styles: Dict[str, Mapping[str, Any]] = {}
+    layout = _optional_mapping(source.get("layout"), "style.layout")
+    if layout is not None:
+        for name, item in layout.items():
+            _require_style_key(name, _STYLE_LAYOUT_KEYS, "style.layout")
+            normalized = _layout_style_value(name, item)
+            if normalized is not None:
+                styles[name] = normalized
+
+    paint = _optional_mapping(source.get("paint"), "style.paint")
+    if paint is not None:
+        for name, item in paint.items():
+            _require_style_key(name, _STYLE_PAINT_KEYS, "style.paint")
+            normalized = _paint_style_value(name, item)
+            if normalized is not None:
+                styles[name] = normalized
+
+    interaction = _optional_mapping(source.get("interaction"), "style.interaction")
+    if interaction is not None:
+        for name, item in interaction.items():
+            _require_style_key(name, _STYLE_INTERACTION_KEYS, "style.interaction")
+            normalized = _interaction_style_value(name, item)
+            if normalized is not None:
+                styles[name] = normalized
+
+    glyph_profile = source.get("glyphProfile")
+    if glyph_profile is not None:
+        styles["glyphProfile"] = _text_value(glyph_profile, "style.glyphProfile")
+    return styles
+
+
+def _scalar_value(value: Any, label: str) -> Optional[Mapping[str, Any]]:
+    if value is None:
+        return None
+    if isinstance(value, bool):
+        return {"kind": "bool", "value": value}
+    if isinstance(value, int):
+        return _integer_value(value, label)
+    if isinstance(value, str):
+        return _text_value(value, label)
+    raise ReconcilerError("%s must be null, boolean, integer, or text" % label)
+
+
+def _mapping(value: Any, label: str) -> Mapping[str, Any]:
+    if not isinstance(value, Mapping):
+        raise ReconcilerError("%s must be a bounded object" % label)
+    return value
+
+
+def _optional_mapping(value: Any, label: str) -> Optional[Mapping[str, Any]]:
+    if value is None:
+        return None
+    return _mapping(value, label)
+
+
+def _require_style_key(name: Any, allowed: frozenset, label: str) -> None:
+    if not isinstance(name, str) or not name:
+        raise ReconcilerError("%s keys must be non-empty text" % label)
+    if name not in allowed:
+        raise ReconcilerError("%s key %s is unknown" % (label, name))
+
+
+def _layout_style_value(name: str, value: Any) -> Optional[Mapping[str, Any]]:
+    if value is None:
+        return None
+    if name in ("width", "height"):
+        return _length_value(value, "style.layout.%s" % name)
+    if name in ("align", "direction", "justify", "textAlign", "overflow", "overflowX", "overflowY"):
+        return _text_value(value, "style.layout.%s" % name)
+    return _integer_value_for_style(value, "style.layout.%s" % name)
+
+
+def _paint_style_value(name: str, value: Any) -> Optional[Mapping[str, Any]]:
+    if value is None:
+        return None
+    if name == "truncate":
+        if not isinstance(value, bool):
+            raise ReconcilerError("style.paint.truncate must be boolean")
+        return {"kind": "bool", "value": value}
+    if name == "emphasis":
+        if not isinstance(value, (list, tuple)) or not all(isinstance(item, str) for item in value):
+            raise ReconcilerError("style.paint.emphasis must be a text array")
+        return _text_value(" ".join(value), "style.paint.emphasis")
+    if name in ("borderWidth", "borderTopWidth", "borderRightWidth", "borderBottomWidth", "borderLeftWidth", "opacity", "radius"):
+        return _integer_value_for_style(value, "style.paint.%s" % name)
+    return _text_value(value, "style.paint.%s" % name)
+
+
+def _interaction_style_value(name: str, value: Any) -> Optional[Mapping[str, Any]]:
+    if value is None:
+        return None
+    if name == "pointerEvents":
+        return _text_value(value, "style.interaction.pointerEvents")
+    if not isinstance(value, bool):
+        raise ReconcilerError("style.interaction.%s must be boolean" % name)
+    return {"kind": "bool", "value": value}
+
+
+def _length_value(value: Any, label: str) -> Mapping[str, Any]:
+    source = _mapping(value, label)
+    kind = source.get("kind")
+    if not isinstance(kind, str):
+        raise ReconcilerError("%s.kind must be text" % label)
+    if kind == "auto":
+        _require_length_fields(source, ("kind",), label)
+        return _text_value("auto", label)
+    if kind == "cells":
+        _require_length_fields(source, ("kind", "value"), label)
+        return _length_token(source, "value", "cells", label)
+    if kind == "percent":
+        _require_length_fields(source, ("kind", "basisPoints"), label)
+        return _length_token(source, "basisPoints", "percent", label)
+    if kind == "fraction":
+        _require_length_fields(source, ("kind", "weight"), label)
+        return _length_token(source, "weight", "fraction", label)
+    raise ReconcilerError("%s.kind is unknown" % label)
+
+
+def _require_length_fields(source: Mapping[str, Any], allowed: Tuple[str, ...], label: str) -> None:
+    for name in source:
+        if not isinstance(name, str) or name not in allowed:
+            raise ReconcilerError("%s key %s is unknown" % (label, name))
+
+
+def _length_token(source: Mapping[str, Any], field: str, kind: str, label: str) -> Mapping[str, Any]:
+    if field not in source:
+        raise ReconcilerError("%s.%s must be an integer" % (label, kind))
+    integer = _integer_value(source[field], "%s.%s" % (label, kind))
+    return _text_value("%s:%d" % (kind, integer["value"]), label)
+
+
+def _integer_value_for_style(value: Any, label: str) -> Mapping[str, Any]:
+    if not isinstance(value, int) or isinstance(value, bool):
+        raise ReconcilerError("%s must be an integer" % label)
+    return _integer_value(value, label)
+
+
+def _integer_value(value: Any, label: str) -> Mapping[str, Any]:
+    if not isinstance(value, int) or isinstance(value, bool) or value < MIN_I64 or value > MAX_I64:
+        raise ReconcilerError("%s must be a signed 64-bit integer" % label)
+    return {"kind": "integer", "value": value}
+
+
+def _text_value(value: Any, label: str) -> Mapping[str, Any]:
+    if not isinstance(value, str):
+        raise ReconcilerError("%s must be text" % label)
+    if len(value.encode("utf-8")) > MAX_TEXT_BYTES:
+        raise ReconcilerError("%s exceeds its byte limit" % label)
+    return {"kind": "text", "value": value}
+
+
+def _property_map_text_bytes(values: Mapping[str, Mapping[str, Any]]) -> int:
+    return sum(len(name.encode("utf-8")) + _property_value_text_bytes(value) for name, value in values.items())
+
+
+def _property_value_text_bytes(value: Mapping[str, Any]) -> int:
+    kind = value.get("kind")
+    if kind == "text":
+        return len(value["value"].encode("utf-8"))
+    if kind == "bytes":
+        return len(value["value"])
+    return 0
+
+
 def _removed_ancestor(record: _Record, removed: set, previous: Mapping[str, _Record]) -> bool:
     parent = record.parent
     while parent is not None:
@@ -467,6 +727,8 @@ def _create_operations(record: _Record, records: Mapping[str, _Record]) -> list:
         operations.append({"kind": "set-style-classes", "handle": record.handle, "source": record.class_name})
     if record.callback_token is not None:
         operations.append({"kind": "callback-token", "handle": record.handle, "token": record.callback_token})
+    operations.extend(_property_operations(record.handle, record.properties, {}, "property"))
+    operations.extend(_property_operations(record.handle, record.styles, {}, "style"))
     if record.custom_paint is not None:
         operations.append({"kind": "set-custom-paint", "handle": record.handle, "value": record.custom_paint})
     return operations
@@ -483,8 +745,30 @@ def _update_operations(previous: _Record, record: _Record) -> list:
             operations.append({"kind": "set-style-classes", "handle": record.handle, "source": ""})
     if record.callback_token != previous.callback_token and record.callback_token is not None:
         operations.append({"kind": "callback-token", "handle": record.handle, "token": record.callback_token})
+    operations.extend(_property_operations(record.handle, record.properties, previous.properties, "property"))
+    operations.extend(_property_operations(record.handle, record.styles, previous.styles, "style"))
     if record.custom_paint_fingerprint != previous.custom_paint_fingerprint:
         operations.append({"kind": "set-custom-paint", "handle": record.handle, "value": record.custom_paint})
+    return operations
+
+
+def _property_operations(
+    handle: Handle,
+    next_values: Mapping[str, Mapping[str, Any]],
+    previous_values: Mapping[str, Mapping[str, Any]],
+    kind: str,
+) -> list:
+    operations = []
+    remove_kind = "remove-%s" % kind
+    set_kind = "set-%s" % kind
+    for name in sorted(previous_values):
+        if name not in next_values:
+            operations.append({"kind": remove_kind, "handle": handle, "name": name})
+    for name in sorted(next_values):
+        value = next_values[name]
+        if previous_values.get(name) == value:
+            continue
+        operations.append({"kind": set_kind, "handle": handle, "name": name, "value": value})
     return operations
 
 
@@ -576,6 +860,23 @@ def _text(value: str) -> bytes:
     if len(encoded) > MAX_TEXT_BYTES:
         raise ReconcilerError("protocol text exceeds its byte limit")
     return len(encoded).to_bytes(4, "little") + encoded
+
+
+def _property_value(value: Mapping[str, Any]) -> bytes:
+    kind = value.get("kind")
+    if kind == "bool":
+        boolean = value.get("value")
+        if not isinstance(boolean, bool):
+            raise ReconcilerError("boolean property value is malformed")
+        return bytes((0, 1 if boolean else 0))
+    if kind == "integer":
+        integer = value.get("value")
+        if not isinstance(integer, int) or isinstance(integer, bool) or integer < MIN_I64 or integer > MAX_I64:
+            raise ReconcilerError("integer property value is outside int64")
+        return bytes((1,)) + integer.to_bytes(8, "little", signed=True)
+    if kind == "text":
+        return bytes((2,)) + _text(value.get("value"))
+    raise ReconcilerError("property value kind is unknown")
 
 
 def _handle(handle: Handle) -> bytes:
@@ -681,6 +982,12 @@ def _encode_operation(operation: Mapping[str, Any]) -> bytes:
         return bytes((tags["insertBefore"],)) + _handle(operation["parent"]) + _handle(operation["child"]) + _handle(operation["before"])
     if kind == "set-style-classes":
         return bytes((tags["setStyleClasses"],)) + _handle(operation["handle"]) + _text(operation["source"])
+    if kind in ("set-property", "set-style"):
+        tag = tags["setProperty"] if kind == "set-property" else tags["setStyle"]
+        return bytes((tag,)) + _handle(operation["handle"]) + _text(operation["name"]) + _property_value(operation["value"])
+    if kind in ("remove-property", "remove-style"):
+        tag = tags["removeProperty"] if kind == "remove-property" else tags["removeStyle"]
+        return bytes((tag,)) + _handle(operation["handle"]) + _text(operation["name"])
     if kind == "set-custom-paint":
         value = operation["value"]
         return bytes((tags["setCustomPaint"],)) + _handle(operation["handle"]) + (b"\x00" if value is None else b"\x01" + _custom_paint(value))
@@ -716,6 +1023,10 @@ def _operation_text_bytes(operation: Mapping[str, Any]) -> int:
         return len(operation["text"].encode("utf-8"))
     if kind == "set-style-classes":
         return len(operation["source"].encode("utf-8"))
+    if kind in ("set-property", "set-style"):
+        return len(operation["name"].encode("utf-8")) + _property_value_text_bytes(operation["value"])
+    if kind in ("remove-property", "remove-style"):
+        return len(operation["name"].encode("utf-8"))
     if kind == "set-custom-paint" and operation["value"] is not None:
         return _custom_paint_text_bytes(operation["value"])
     return 0

@@ -124,6 +124,77 @@ class ReconcilerTests(unittest.TestCase):
 
         self.assertEqual([operation["kind"] for operation in result.operations], ["create-text", "append", "commit"])
 
+    def test_scalar_properties_and_structured_styles_emit_native_mutations(self):
+        result = Reconciler(session_id=7).reconcile(
+            view(
+                enabled=True,
+                count=2,
+                style={
+                    "layout": {"direction": "row", "gap": 2, "width": {"kind": "cells", "value": 10}},
+                    "paint": {"emphasis": ["bold", "underline"], "foreground": "accent"},
+                    "interaction": {"focusable": True},
+                    "glyphProfile": "ascii",
+                },
+            )
+        )
+
+        self.assertEqual(
+            [operation["kind"] for operation in result.operations],
+            ["create-root", "set-property", "set-property", "set-style", "set-style", "set-style", "set-style", "set-style", "set-style", "set-style", "commit"],
+        )
+        self.assertEqual(
+            [(operation["kind"], operation["name"], operation["value"]) for operation in result.operations[1:-1]],
+            [
+                ("set-property", "count", {"kind": "integer", "value": 2}),
+                ("set-property", "enabled", {"kind": "bool", "value": True}),
+                ("set-style", "direction", {"kind": "text", "value": "row"}),
+                ("set-style", "emphasis", {"kind": "text", "value": "bold underline"}),
+                ("set-style", "focusable", {"kind": "bool", "value": True}),
+                ("set-style", "foreground", {"kind": "text", "value": "accent"}),
+                ("set-style", "gap", {"kind": "integer", "value": 2}),
+                ("set-style", "glyphProfile", {"kind": "text", "value": "ascii"}),
+                ("set-style", "width", {"kind": "text", "value": "cells:10"}),
+            ],
+        )
+        self.assertIn(bytes((NATIVE_WIRE_MUTATION_TAGS["setProperty"],)), result.batch)
+        self.assertIn(bytes((NATIVE_WIRE_MUTATION_TAGS["setStyle"],)), result.batch)
+
+    def test_scalar_and_style_changes_emit_set_and_remove_deltas(self):
+        reconciler = Reconciler(session_id=7)
+        first = reconciler.reconcile(
+            view(
+                enabled=True,
+                count=2,
+                style={"layout": {"direction": "row", "gap": 2}, "paint": {"foreground": "accent"}},
+            )
+        )
+        second = reconciler.reconcile(
+            view(enabled=False, style={"layout": {"direction": "column"}})
+        )
+
+        self.assertEqual(second.handles["root"], first.handles["root"])
+        self.assertEqual(
+            [(operation["kind"], operation["name"]) for operation in second.operations[:-1]],
+            [
+                ("remove-property", "count"),
+                ("set-property", "enabled"),
+                ("remove-style", "foreground"),
+                ("remove-style", "gap"),
+                ("set-style", "direction"),
+            ],
+        )
+
+    def test_malformed_or_unknown_properties_and_styles_fail_closed(self):
+        cases = (
+            (view(value=[]), "property value"),
+            (view(style={"layout": {"unknown": 1}}), "style.layout key unknown"),
+            (view(style={"layout": {"width": {"kind": "pixels", "value": 1}}}), "kind is unknown"),
+            (view(style={"paint": {"truncate": "yes"}}), "truncate must be boolean"),
+        )
+        for element, message in cases:
+            with self.subTest(message=message), self.assertRaisesRegex(ReconcilerError, message):
+                Reconciler(session_id=7).reconcile(element)
+
     def test_callback_registration_is_rolled_back_when_submit_fails(self):
         session = _Session(fail_submit=True)
         reconciler = Reconciler(session)
