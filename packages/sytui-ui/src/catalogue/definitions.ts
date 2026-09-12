@@ -20,7 +20,6 @@ import { CompactActions } from "../compact-actions.ts";
 import { StatusBar } from "./status.ts";
 import { Tree } from "./tree.ts";
 import { Input, Button, Radio, Switch, Text } from "../controls.ts";
-import { Slider } from "../slider.ts";
 import { Editor, Popover } from "../overlays.ts";
 import { EmptyState, FailureState, LoadingState, StatusState } from "../states.ts";
 import { KeyboardLegend } from "../legend.ts";
@@ -79,6 +78,7 @@ import {
 } from "./navigation-props.ts";
 import { CHECKBOX_PROPS, SELECT_PROPS, STATUS_BAR_PROPS, TRANSCRIPT_PROPS } from "./s16-props.ts";
 import { s16FollowupDefinitions } from "./s16-followup-definitions.ts";
+import { sliderDefinitions } from "./slider-definitions.ts";
 import type { CatalogueDefinition } from "./registry-types.ts";
 
 const sampleText = Text({ text: "Example" });
@@ -383,37 +383,7 @@ export const DEFINITIONS: readonly CatalogueDefinition[] = Object.freeze([
   component(Switch, "Switch", "forms", ["label", "checked", "disabled"], interactiveStates, {
     label: "Enabled",
   }),
-  component(
-    Slider,
-    "Slider",
-    "forms",
-    [
-      "value",
-      "defaultValue",
-      "min",
-      "max",
-      "step",
-      "label",
-      "disabled",
-      "loading",
-      "error",
-      "noColor",
-      "columns",
-      "width",
-      "showValue",
-      "commandId",
-      "decreaseCommandId",
-      "increaseCommandId",
-      "minCommandId",
-      "maxCommandId",
-      "setCommandId",
-      "trackCommandId",
-      "dragCommandId",
-      "partStyles",
-    ],
-    interactiveStates,
-    { value: 50, columns: 80 },
-  ),
+  ...sliderDefinitions(interactiveStates),
   component(SecretInput, "SecretInput", "forms", ["label", "value", "reveal"], interactiveStates, {
     label: "Token",
   }),

@@ -93,10 +93,11 @@ export function normalizeSliderValue(
 
 /** A controlled, terminal-sized slider whose host owns value updates. */
 export const Slider: CatalogueComponent<SliderProps> = (props: SliderProps): UIElement => {
-  if (props.columns === undefined) {
+  const columns = props.columns;
+  if (columns === undefined) {
     return withResponsiveColumns(props, (resolvedProps) => Slider(resolvedProps));
   }
-  return renderSlider(props);
+  return renderSlider({ ...props, columns });
 };
 
 function renderSlider(props: SliderProps & { readonly columns: number }): UIElement {
