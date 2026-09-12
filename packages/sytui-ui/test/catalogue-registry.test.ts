@@ -34,7 +34,7 @@ describe("versioned component catalogue", () => {
     expect(catalogueHash(CATALOGUE, CATALOGUE_REVISION)).toBe(CATALOGUE_HASH);
     expect(verifyCatalogueHash()).toBe(true);
     expect(verifyCatalogueHash({ ...CATALOGUE_MANIFEST, hash: "0".repeat(64) })).toBe(false);
-    expect(verifyCatalogueHash({ ...CATALOGUE_MANIFEST, revision: "0.21" })).toBe(false);
+    expect(verifyCatalogueHash({ ...CATALOGUE_MANIFEST, revision: "0.22" })).toBe(false);
     expect(
       verifyCatalogueHash({
         ...CATALOGUE_MANIFEST,
@@ -206,6 +206,38 @@ describe("versioned component catalogue", () => {
       "forceCell",
       "partStyles",
     ]);
+  });
+
+  it("publishes the Slider contract", () => {
+    expect(catalogueProps("Slider")).toEqual([
+      "value",
+      "defaultValue",
+      "min",
+      "max",
+      "step",
+      "label",
+      "disabled",
+      "loading",
+      "error",
+      "noColor",
+      "columns",
+      "width",
+      "showValue",
+      "commandId",
+      "decreaseCommandId",
+      "increaseCommandId",
+      "minCommandId",
+      "maxCommandId",
+      "setCommandId",
+      "trackCommandId",
+      "dragCommandId",
+      "partStyles",
+    ]);
+    expect(getCatalogueContract("Slider")).toMatchObject({
+      parts: ["root", "track", "fill", "thumb", "value"],
+      semantics: ["region"],
+      events: ["activate", "focus", "blur", "change"],
+    });
   });
 
   it("publishes responsive core inputs with usable defaults", () => {

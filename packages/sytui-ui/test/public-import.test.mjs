@@ -56,6 +56,7 @@ const WIDGET_EXPORTS = Object.freeze([
   "Stack",
   "StatusState",
   "Switch",
+  "Slider",
   "Table",
   "Tabs",
   "ThemePicker",

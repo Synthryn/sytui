@@ -5,6 +5,7 @@ import {
   DataGrid,
   Editor,
   Panel,
+  Slider,
   Text,
   createActionRegistry,
   dataGridColumnIdForAction,
@@ -23,6 +24,7 @@ CommandPalette({
 });
 Panel({ label: "status", children: Text({ text: "ready" }) });
 Editor({ label: "message", value: "draft" });
+Slider({ label: "volume", value: 50, min: 0, max: 100 });
 
 const gridColumns: readonly DataGridColumnDefinition[] = [
   { id: "name", label: "Name", width: "content", resizable: true },
@@ -68,3 +70,7 @@ CommandPalette(typoPalette);
 const typoEditor = { label: "message", valu: "draft" };
 // @ts-expect-error Every public component callable rejects unknown variable keys.
 Editor(typoEditor);
+
+const typoSlider = { label: "volume", valu: 50 };
+// @ts-expect-error Every public component callable rejects unknown variable keys.
+Slider(typoSlider);

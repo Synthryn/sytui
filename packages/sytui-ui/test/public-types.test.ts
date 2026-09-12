@@ -17,6 +17,7 @@ import {
   Radio,
   Select,
   Switch,
+  Slider,
   Text,
   type ButtonProps,
   type AgentStreamEntry,
@@ -46,6 +47,8 @@ import {
   type InspectorProps,
   type SwitchPartStyles,
   type SwitchProps,
+  type SliderPartStyles,
+  type SliderProps,
   type TreeControllerItem,
   type TreeControllerOptions,
 } from "../src/index.ts";
@@ -153,6 +156,17 @@ describe("@sytui/ui public authoring types", () => {
     const radioElement = Radio(radioControl);
 
     expect(radioElement.props.semantics).toMatchObject({ role: "radio" });
+  });
+
+  it("exposes the contract-safe slider control", () => {
+    const partStyles: SliderPartStyles = {
+      track: { className: "bg-default" },
+      fill: { className: "bg-accent" },
+      thumb: { className: "bold" },
+      value: { className: "fg-muted" },
+    };
+    const sliderControl: SliderProps = { label: "Volume", value: 50, partStyles };
+    expect(Slider(sliderControl).props.semantics).toMatchObject({ role: "region" });
   });
 
   it("rejects misspelled public props without closing raw runtime records", () => {

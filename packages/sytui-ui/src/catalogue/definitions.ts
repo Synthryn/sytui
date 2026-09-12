@@ -20,6 +20,7 @@ import { CompactActions } from "../compact-actions.ts";
 import { StatusBar } from "./status.ts";
 import { Tree } from "./tree.ts";
 import { Input, Button, Radio, Switch, Text } from "../controls.ts";
+import { Slider } from "../slider.ts";
 import { Editor, Popover } from "../overlays.ts";
 import { EmptyState, FailureState, LoadingState, StatusState } from "../states.ts";
 import { KeyboardLegend } from "../legend.ts";
@@ -382,6 +383,37 @@ export const DEFINITIONS: readonly CatalogueDefinition[] = Object.freeze([
   component(Switch, "Switch", "forms", ["label", "checked", "disabled"], interactiveStates, {
     label: "Enabled",
   }),
+  component(
+    Slider,
+    "Slider",
+    "forms",
+    [
+      "value",
+      "defaultValue",
+      "min",
+      "max",
+      "step",
+      "label",
+      "disabled",
+      "loading",
+      "error",
+      "noColor",
+      "columns",
+      "width",
+      "showValue",
+      "commandId",
+      "decreaseCommandId",
+      "increaseCommandId",
+      "minCommandId",
+      "maxCommandId",
+      "setCommandId",
+      "trackCommandId",
+      "dragCommandId",
+      "partStyles",
+    ],
+    interactiveStates,
+    { value: 50, columns: 80 },
+  ),
   component(SecretInput, "SecretInput", "forms", ["label", "value", "reveal"], interactiveStates, {
     label: "Token",
   }),
