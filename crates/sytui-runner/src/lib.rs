@@ -759,7 +759,7 @@ where
                     false
                 }
                 SignalTransition::Reacquire => {
-                    self.terminal.reacquire()?;
+                    self.terminal.reacquire_transactional()?;
                     true
                 }
                 SignalTransition::None => {
@@ -769,7 +769,21 @@ where
                     true
                 }
             };
-            let step = self.finish_step(step, semantic, drains_output)?;
+            let step = match self.finish_step(step, semantic, drains_output) {
+                Ok(step) => step,
+                Err(error) if transition == SignalTransition::Reacquire => {
+                    // A continuation is not committed until its entire owner
+                    // turn succeeds. If dispatch or output fails after modes
+                    // were reacquired, restore the suspended snapshot so the
+                    // next Continue can retry from the same lifecycle stage.
+                    self.terminal.suspend().map_err(RunnerError::Restore)?;
+                    return Err(error);
+                }
+                Err(error) => return Err(error),
+            };
+            if transition == SignalTransition::Reacquire {
+                self.terminal.commit_reacquire();
+            }
             if matches!(transition, SignalTransition::Close | SignalTransition::ForceClose)
                 && plan.next_state() == SignalState::Closed
             {
@@ -984,7 +998,9 @@ fn requests_exit(event: &InputEvent) -> bool {
 mod tests {
     use std::{cell::RefCell, collections::VecDeque, rc::Rc};
 
-    use sytui_protocol::{CallbackToken, SemanticEvent};
+    use sytui_protocol::{
+        BoundedText, CallbackToken, CommandOutcome, EventSequence, SemanticEvent,
+    };
     use sytui_terminal::{
         LifecycleState, PlatformError, TerminalCapabilities, TerminalIoError, TerminalSize,
     };
@@ -1281,6 +1297,74 @@ mod tests {
         let drain = runner.drain_output()?;
         assert_eq!(drain.frames, 1);
         assert!(drain.bytes > 0);
+        runner.close()?;
+        Ok(())
+    }
+
+    #[test]
+    fn failed_continue_output_restores_the_suspended_snapshot_for_retry() -> Result<(), RunnerError>
+    {
+        let mut io = TestIo::default();
+        io.fail_next_write();
+        let mut runner = Runner::open(io, TestPlatform::default(), config())?;
+        runner.signal(TerminalSignal::Suspend, 0)?;
+        {
+            let mut ui = runner.ui()?;
+            let mut transaction = ui.transaction()?;
+            let root = transaction.root()?;
+            transaction.text(root, "continue retry")?;
+            transaction.commit()?;
+        }
+
+        assert!(matches!(
+            runner.signal(TerminalSignal::Continue, 1),
+            Err(RunnerError::Terminal(SessionError::Io(TerminalIoError::Failed)))
+        ));
+        assert_eq!(runner.signal_state(), SignalState::Suspended);
+        assert_eq!(runner.terminal().state(), LifecycleState::Restored);
+
+        let step = runner.signal(TerminalSignal::Continue, 2)?;
+        assert_eq!(runner.signal_state(), SignalState::Active);
+        assert_eq!(runner.terminal().state(), LifecycleState::Active);
+        assert_eq!(step.output_frames(), 1);
+        runner.close()?;
+        Ok(())
+    }
+
+    #[test]
+    fn failed_continue_dispatch_restores_the_suspended_snapshot_for_retry()
+    -> Result<(), RunnerError> {
+        let mut runner = Runner::open(TestIo::default(), TestPlatform::default(), config())?;
+        let token = CallbackToken::new(9).map_err(ProtocolError::from)?;
+        let should_panic = Rc::new(RefCell::new(true));
+        let panic_once = Rc::clone(&should_panic);
+        let _callback = runner.dispatcher().register_with_token(token, move |_| {
+            if *panic_once.borrow() {
+                *panic_once.borrow_mut() = false;
+                panic!("injected continue dispatch failure");
+            }
+        })?;
+        let event = SemanticEvent::Command {
+            sequence: EventSequence::new(1).map_err(ProtocolError::from)?,
+            target: None,
+            token,
+            command: BoundedText::try_from_str("retry", MAX_TEXT_BYTES)
+                .map_err(ProtocolError::from)?,
+            outcome: CommandOutcome::Accepted,
+        };
+        runner.signal(TerminalSignal::Suspend, 0)?;
+        runner.dispatcher().enqueue(event)?;
+
+        assert!(matches!(
+            runner.signal(TerminalSignal::Continue, 1),
+            Err(RunnerError::Dispatch(sytui_frontend::DispatchError::CallbackPanicked))
+        ));
+        assert_eq!(runner.signal_state(), SignalState::Suspended);
+        assert_eq!(runner.terminal().state(), LifecycleState::Restored);
+
+        runner.signal(TerminalSignal::Continue, 2)?;
+        assert_eq!(runner.signal_state(), SignalState::Active);
+        assert_eq!(runner.terminal().state(), LifecycleState::Active);
         runner.close()?;
         Ok(())
     }

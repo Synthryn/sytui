@@ -921,6 +921,54 @@ mod tests {
     }
 
     #[test]
+    fn suspend_resume_restores_controls_before_a_saved_output_fence() {
+        let mut session =
+            TerminalSession::open(FakeTerminalIo::default(), FakeTerminalPlatform::default())
+                .expect("fake platform opens");
+        session.set_synchronized_output(true).expect("sync output");
+        session.set_cursor_visible(false).expect("hide cursor");
+        session.fence_output();
+
+        session.suspend().expect("suspend succeeds");
+        session.reacquire().expect("resume succeeds");
+
+        assert_eq!(session.state(), LifecycleState::Active);
+        assert!(session.output_is_fenced());
+        assert!(session.restore_intent().synchronized_output);
+        assert!(session.restore_intent().cursor_hidden);
+        assert_eq!(
+            session.io().output(),
+            b"\x1b[?2026h\x1b[?25l\x1b[?2026l\x1b[?25h\x1b[?2026h\x1b[?25l"
+        );
+        session.close().expect("close succeeds");
+    }
+
+    #[test]
+    fn reacquire_rollback_tracks_each_released_platform_mode() {
+        let mut session =
+            TerminalSession::open(FakeTerminalIo::default(), FakeTerminalPlatform::default())
+                .expect("fake platform opens");
+        session.suspend().expect("suspend succeeds");
+        session
+            .platform_mut_for_test()
+            .fail_next(FakePlatformOperation::EnterAlternateScreen, PlatformError::Failed);
+        session
+            .platform_mut_for_test()
+            .fail_next(FakePlatformOperation::LeaveAlternateScreen, PlatformError::Failed);
+
+        assert!(session.reacquire().is_err());
+        assert_eq!(session.state(), LifecycleState::RestorePending);
+        assert!(!session.restore_intent().raw_mode);
+        assert!(session.restore_intent().alternate_screen);
+
+        session.reacquire().expect("rollback cleanup and resume retry");
+        assert_eq!(session.state(), LifecycleState::Active);
+        assert!(session.restore_intent().raw_mode);
+        assert!(session.restore_intent().alternate_screen);
+        session.close().expect("close succeeds");
+    }
+
+    #[test]
     fn headless_suspend_resume_acquires_no_platform_modes() {
         let calls = Arc::new(Mutex::new(Vec::new()));
         let mut session = TerminalSession::open_headless(

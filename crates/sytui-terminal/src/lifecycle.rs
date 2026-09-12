@@ -297,6 +297,16 @@ impl fmt::Display for RestoreError {
 
 impl std::error::Error for RestoreError {}
 
+fn restore_error_to_session_error(error: RestoreError) -> SessionError {
+    if let Some(error) = error.raw_mode().or(error.alternate_screen()) {
+        SessionError::Platform(error)
+    } else if let Some(error) = error.output() {
+        SessionError::Io(error)
+    } else {
+        SessionError::Platform(PlatformError::Failed)
+    }
+}
+
 impl fmt::Display for SessionError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
@@ -1301,10 +1311,33 @@ where
     /// Returns [`SessionError::InvalidState`] unless the session is restored,
     /// or a platform/IO error when a mode cannot be reacquired.
     pub fn reacquire(&mut self) -> Result<(), SessionError> {
+        self.reacquire_inner(false)
+    }
+
+    /// Reacquires terminal modes while retaining the suspended snapshot until
+    /// the owner commits the surrounding continuation turn.
+    ///
+    /// The owner must call [`Self::commit_reacquire`] after dispatch and output
+    /// both succeed. On a later failure, [`Self::suspend`] can then restore the
+    /// exact snapshot that preceded this reacquisition.
+    ///
+    /// # Errors
+    ///
+    /// Returns the same errors as [`Self::reacquire`].
+    pub fn reacquire_transactional(&mut self) -> Result<(), SessionError> {
+        self.reacquire_inner(true)
+    }
+
+    /// Commits a successful [`Self::reacquire_transactional`] turn.
+    pub fn commit_reacquire(&mut self) {
+        if self.state == LifecycleState::Active {
+            self.suspend_snapshot = None;
+        }
+    }
+
+    fn reacquire_inner(&mut self, retain_snapshot: bool) -> Result<(), SessionError> {
         if self.state == LifecycleState::RestorePending && self.suspend_snapshot.is_some() {
-            self.restore_modes(true).map_err(|error| {
-                SessionError::Platform(error.raw_mode().unwrap_or(PlatformError::Failed))
-            })?;
+            self.restore_modes(true).map_err(restore_error_to_session_error)?;
         }
         if self.state != LifecycleState::Restored {
             return Err(SessionError::InvalidState {
@@ -1358,7 +1391,10 @@ where
         }
 
         self.state = LifecycleState::Active;
-        self.output_fenced = snapshot.output_fenced;
+        // Controls must be restored while ordinary output is still allowed.
+        // Reapply the fence only after the synchronized-output and cursor
+        // controls have been successfully restored.
+        self.output_fenced = false;
         if snapshot.intent.synchronized_output {
             if let Err(error) = self.set_synchronized_output(true) {
                 return self.rollback_reacquire(
@@ -1379,7 +1415,10 @@ where
                 );
             }
         }
-        self.suspend_snapshot = None;
+        self.output_fenced = snapshot.output_fenced;
+        if !retain_snapshot {
+            self.suspend_snapshot = None;
+        }
         Ok(())
     }
 
@@ -1393,20 +1432,40 @@ where
         let cleanup_error =
             if self.state == LifecycleState::Active { self.cleanup_output().err() } else { None };
         let alternate_error = if alternate_attempted || self.intent.alternate_screen {
-            self.platform.leave_alternate_screen().err()
+            match self.platform.leave_alternate_screen() {
+                Ok(()) => {
+                    self.intent.alternate_screen = false;
+                    None
+                }
+                Err(error) => Some(error),
+            }
         } else {
             None
         };
         let raw_error = if raw_attempted || raw_acquired {
-            self.platform.disable_raw_mode().err()
+            match self.platform.disable_raw_mode() {
+                Ok(()) => {
+                    self.intent.raw_mode = false;
+                    None
+                }
+                Err(error) => Some(error),
+            }
         } else {
             None
         };
-        if cleanup_error.is_some() || alternate_error.is_some() || raw_error.is_some() {
+        if let Some(snapshot) = self.suspend_snapshot {
+            self.output_fenced = snapshot.output_fenced;
+        }
+        let remaining = self.pending_restore_intent();
+        if cleanup_error.is_some()
+            || alternate_error.is_some()
+            || raw_error.is_some()
+            || !remaining.is_empty()
+            || self.output.needs_cleanup()
+            || self.control_retry != 0
+        {
             self.state = LifecycleState::RestorePending;
         } else {
-            self.intent.raw_mode = false;
-            self.intent.alternate_screen = false;
             self.state = LifecycleState::Restored;
         }
         Err(error)
