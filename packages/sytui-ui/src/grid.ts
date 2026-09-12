@@ -240,7 +240,7 @@ function renderGridRow(grid: NormalizedGrid, rowIndex: number, rowHeight: number
       (candidate) => candidate.rowIndex === rowIndex && candidate.columnIndex === columnIndex,
     );
     if (item !== undefined) {
-      children.push(renderGridItem(grid, item));
+      children.push(renderGridItem(grid, item, ownsRowSpan && item.rowSpan === 1));
       columnIndex += item.columnSpan;
       continue;
     }
@@ -297,7 +297,7 @@ function renderGridSpacer(width: number, height: number): UIElement {
   );
 }
 
-function renderGridItem(grid: NormalizedGrid, item: ResolvedItem): UIElement {
+function renderGridItem(grid: NormalizedGrid, item: ResolvedItem, clipToTrack: boolean): UIElement {
   const width = spanSize(grid.columns, item.columnIndex, item.columnSpan, grid.columnGap);
   const height = spanSize(grid.rows, item.rowIndex, item.rowSpan, grid.rowGap);
   const style = mergeUIStyle(item.style, grid.partStyles?.item?.style);
@@ -307,12 +307,23 @@ function renderGridItem(grid: NormalizedGrid, item: ResolvedItem): UIElement {
     overflow: style?.layout?.overflow ?? "clip",
   });
   const id = item.id === undefined ? undefined : boundedComponentId(String(item.id));
-  return NativeView(
+  const rendered = NativeView(
     cleanProps({
       id,
       children: item.children ?? item.child ?? item.content ?? item.element,
       className: mergeUIClassName(item.className, grid.partStyles?.item?.className),
       style: mergeInteraction(itemStyle, { disabled: false, focusable: false }),
+    }),
+  );
+  if (!clipToTrack) return rendered;
+  return NativeView(
+    cleanProps({
+      children: rendered,
+      style: mergeLayout(undefined, {
+        width: cells(width),
+        height: cells(height),
+        overflow: "clip",
+      }),
     }),
   );
 }

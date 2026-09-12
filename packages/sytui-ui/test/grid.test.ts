@@ -143,6 +143,14 @@ describe("@sytui/ui Grid", () => {
           id: "side",
           row: 1,
           column: 2,
+          style: {
+            layout: {
+              width: { kind: "cells", value: 10 },
+              height: { kind: "cells", value: 4 },
+              overflow: "visible",
+            },
+            paint: { background: "surface" },
+          },
           children: Text({ text: "side", semantics: { role: "status", name: "side" } }),
         }),
       ],
@@ -179,12 +187,28 @@ describe("@sytui/ui Grid", () => {
       visible: true,
     });
 
+    const sideNode = required(
+      rendered.semantic.nodes.find((node) => node.semantics.name === "side"),
+    );
+    const sideItemNode = rendered.scene.nodes.find((node) => node.children.includes(sideNode.id));
+    const sidePlacement = required(
+      rendered.result.layout.placements.find((placement) => placement.id === sideItemNode?.id),
+    );
+    expect(sidePlacement).toMatchObject({
+      rect: { x: 4, y: 0, width: 10, height: 4 },
+      clippedRect: { x: 4, y: 0, width: 4, height: 1 },
+      visible: true,
+    });
+
     const heroText = required(rendered.cellFrame.spans.find((span) => span.text === "h"));
     for (let row = 0; row < 8; row += 1) {
       for (let column = 0; column < 3; column += 1) {
         expect(frameCellStyleId(rendered.cellFrame, row * 20 + column)).toBe(heroText.styleId);
       }
     }
+    const sideText = required(rendered.cellFrame.spans.find((span) => span.text === "s"));
+    expect(frameCellStyleId(rendered.cellFrame, 20 + 4)).not.toBe(sideText.styleId);
+    expect(frameCellStyleId(rendered.cellFrame, 40 + 4)).not.toBe(sideText.styleId);
 
     const narrow = renderNative(grid, {
       baseRevision: null,
