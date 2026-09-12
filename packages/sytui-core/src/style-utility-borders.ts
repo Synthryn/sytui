@@ -50,6 +50,11 @@ type BorderWidthProperty =
   | "border-bottom-width"
   | "border-left-width";
 type BorderEdge = "top" | "right" | "bottom" | "left";
+type BorderPaintProperty =
+  | "borderTopWidth"
+  | "borderRightWidth"
+  | "borderBottomWidth"
+  | "borderLeftWidth";
 
 const CANONICAL_WIDTHS = new Set([0, 1, 2, 4, 8]);
 
@@ -259,7 +264,7 @@ function borderProperty(edges: readonly BorderEdge[]): BorderWidthProperty {
   }
 }
 
-function borderPaintProperty(edge: BorderEdge): keyof BorderUtilityWidths {
+function borderPaintProperty(edge: BorderEdge): BorderPaintProperty {
   switch (edge) {
     case "top":
       return "borderTopWidth";

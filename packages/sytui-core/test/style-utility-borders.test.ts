@@ -75,6 +75,21 @@ describe("border utility family", () => {
     );
   });
 
+  it("retains numeric widths when applying a single physical edge", () => {
+    const state = createBorderUtilityState();
+
+    expect(applyBorderUtility(state, "border-r-8")).toBe(true);
+
+    expect(state.paint).toMatchObject({
+      borderRightWidth: 8,
+      borderTopWidth: 0,
+      borderBottomWidth: 0,
+      borderLeftWidth: 0,
+      borderWidth: 0,
+      borderWidthsExplicit: true,
+    });
+  });
+
   it("lowers Tailwind border palette colors while preserving semantic collisions", () => {
     expect(
       compileStyle({
