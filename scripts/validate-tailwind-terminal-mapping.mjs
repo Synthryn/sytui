@@ -888,6 +888,7 @@ function validateStyleProperties(errors, manifest, styleCatalog) {
       entry,
     ]),
   );
+  const declaredCapabilities = Array.isArray(manifest.capabilities) ? manifest.capabilities : [];
   const mapped = new Set();
   for (const [index, entry] of manifest.styleProperties.entries()) {
     const path = `styleProperties[${index}]`;
@@ -908,7 +909,7 @@ function validateStyleProperties(errors, manifest, styleCatalog) {
     for (const capability of Array.isArray(entry.requiredCapabilities)
       ? entry.requiredCapabilities
       : []) {
-      if (!manifest.capabilities?.includes(capability)) {
+      if (!declaredCapabilities.includes(capability)) {
         errors.push(`${path}.requiredCapabilities references an undeclared capability`);
       }
     }

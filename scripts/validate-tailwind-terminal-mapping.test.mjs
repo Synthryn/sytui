@@ -111,6 +111,14 @@ void test("publishes the native motion authoring requirement for conditional pro
   );
 });
 
+void test("reports malformed capability metadata without throwing", () => {
+  const malformed = clone(manifest);
+  malformed.capabilities = { "native-motion-authoring": true };
+  assert.ok(
+    errorsFor(malformed).some((error) => /capabilities must be a non-empty array/u.test(error)),
+  );
+});
+
 void test("reconciles the committed mapping from the current inventory without drift", () => {
   assert.deepEqual(reconcileMapping(manifest, inventory, catalog, inventoryDigest), manifest);
 });
