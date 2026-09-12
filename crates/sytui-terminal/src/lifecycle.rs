@@ -46,6 +46,8 @@ pub enum Operation {
     Resize,
     /// Restore terminal modes.
     Restore,
+    /// Reacquire terminal modes after a suspend.
+    Reacquire,
     /// Enter or leave synchronized output mode.
     SynchronizedOutput,
     /// Change cursor visibility.
@@ -1242,6 +1244,40 @@ where
             self.state = LifecycleState::RestorePending;
             Err(RestoreError { alternate_screen, raw_mode, output, remaining })
         }
+    }
+
+    /// Reacquire raw and alternate-screen modes after a suspend restore.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`SessionError::InvalidState`] unless the session is restored,
+    /// or [`SessionError::Platform`] when a mode cannot be reacquired.
+    pub fn reacquire(&mut self) -> Result<(), SessionError> {
+        if self.state != LifecycleState::Restored {
+            return Err(SessionError::InvalidState {
+                operation: Operation::Reacquire,
+                state: self.state,
+            });
+        }
+        if !self.capabilities.raw_mode {
+            return Err(SessionError::Platform(PlatformError::Unsupported));
+        }
+        self.platform.enable_raw_mode().map_err(SessionError::Platform)?;
+        self.intent.raw_mode = true;
+        if self.capabilities.alternate_screen {
+            if let Err(error) = self.platform.enter_alternate_screen() {
+                if self.platform.disable_raw_mode().is_ok() {
+                    self.intent.raw_mode = false;
+                    self.state = LifecycleState::Restored;
+                } else {
+                    self.state = LifecycleState::RestorePending;
+                }
+                return Err(SessionError::Platform(error));
+            }
+            self.intent.alternate_screen = true;
+        }
+        self.state = LifecycleState::Active;
+        Ok(())
     }
 
     /// Closes the session by applying [`Self::restore`].

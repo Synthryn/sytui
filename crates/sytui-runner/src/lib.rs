@@ -23,8 +23,9 @@ use sytui_protocol::{
 use sytui_terminal::{
     AssembledInput, EventAssemblyError, InputEvent, InputParser, InputParserLimits, OpenError,
     PhysicalTerminal, PhysicalTerminalIo, PhysicalTerminalPlatform, RestoreError, RestoreOutcome,
-    SessionError, TerminalAdapterError, TerminalEventAssembler, TerminalInputEvent, TerminalIo,
-    TerminalPlatform, TerminalSession, TerminalSignal,
+    SessionError, SignalController, SignalError, SignalState, SignalTransition,
+    TerminalAdapterError, TerminalEventAssembler, TerminalInputEvent, TerminalIo, TerminalPlatform,
+    TerminalSession, TerminalSignal,
 };
 
 /// Default bytes read from the terminal on one runner step.
@@ -217,6 +218,8 @@ pub enum RunnerError {
     Protocol(ProtocolError),
     /// A physical terminal adapter could not be opened.
     Physical(TerminalAdapterError),
+    /// A process-boundary signal was invalid for the current owner state.
+    Signal(SignalError),
     /// Startup failed after terminal modes were acquired; restoration is
     /// retried by the caller when `restore` is present.
     Startup { error: RuntimeError, restore: Option<RestoreError> },
@@ -241,6 +244,7 @@ impl fmt::Display for RunnerError {
             Self::Dispatch(error) => error.fmt(formatter),
             Self::Protocol(error) => error.fmt(formatter),
             Self::Physical(error) => error.fmt(formatter),
+            Self::Signal(error) => error.fmt(formatter),
             Self::Startup { error, restore } => {
                 write!(formatter, "runner startup failed: {error}")?;
                 if restore.is_some() {
@@ -270,6 +274,7 @@ impl std::error::Error for RunnerError {
             Self::Dispatch(error) => Some(error),
             Self::Protocol(error) => Some(error),
             Self::Physical(error) => Some(error),
+            Self::Signal(error) => Some(error),
             Self::Startup { error, .. } => Some(error),
             Self::EventSequenceExhausted | Self::InputRemainderTooLarge { .. } | Self::Closed => {
                 None
@@ -335,6 +340,12 @@ impl From<ProtocolError> for RunnerError {
 impl From<TerminalAdapterError> for RunnerError {
     fn from(error: TerminalAdapterError) -> Self {
         Self::Physical(error)
+    }
+}
+
+impl From<SignalError> for RunnerError {
+    fn from(error: SignalError) -> Self {
+        Self::Signal(error)
     }
 }
 
@@ -421,6 +432,7 @@ where
     config: RunnerConfig,
     input_remainder: Vec<u8>,
     pending_output: Option<RuntimeOutputChunk>,
+    signals: SignalController,
     next_sequence: u64,
     input_closed: bool,
     exit_requested: bool,
@@ -559,6 +571,7 @@ where
             config,
             input_remainder: Vec::new(),
             pending_output: None,
+            signals: SignalController::new(),
             next_sequence: 1,
             input_closed: false,
             exit_requested: false,
@@ -627,6 +640,12 @@ where
     #[must_use]
     pub const fn exit_requested(&self) -> bool {
         self.exit_requested
+    }
+
+    /// Return the process-boundary signal state owned by this runner.
+    #[must_use]
+    pub const fn signal_state(&self) -> SignalState {
+        self.signals.state()
     }
 
     /// Borrow the frontend authoring facade for one owner-thread transaction.
@@ -709,6 +728,49 @@ where
         self.runtime.drain_events(self.session, maximum).map_err(RunnerError::Runtime)
     }
 
+    /// Admit one bounded process signal on the owner thread.
+    ///
+    /// Signal records are admitted through [`InputParser::signal`]. Suspend
+    /// restores terminal modes, continue reacquires them, window-change
+    /// refreshes the terminal size, and terminating signals restore before
+    /// closing the runtime owner.
+    pub fn signal(
+        &mut self,
+        signal: TerminalSignal,
+        at_ms: u64,
+    ) -> Result<RunnerStep, RunnerError> {
+        self.ensure_open()?;
+        let transition = self.signals.handle(signal)?;
+        let records = self.parser.signal(signal, at_ms);
+        let mut step = RunnerStep::default();
+        let mut semantic = Vec::new();
+        self.collect_records(records, &mut step, &mut semantic)?;
+
+        let drains_output = match transition {
+            SignalTransition::Restore | SignalTransition::Close | SignalTransition::ForceClose => {
+                self.terminal.close()?;
+                false
+            }
+            SignalTransition::Reacquire => {
+                self.terminal.reacquire()?;
+                true
+            }
+            SignalTransition::None => {
+                if signal == TerminalSignal::WindowChange && self.terminal.is_active() {
+                    self.terminal.resize()?;
+                }
+                true
+            }
+        };
+        let step = self.finish_step(step, semantic, drains_output)?;
+        if matches!(transition, SignalTransition::Close | SignalTransition::ForceClose)
+            && self.signals.state() == SignalState::Closed
+        {
+            self.close_runtime()?;
+        }
+        Ok(step)
+    }
+
     /// Execute one bounded owner-thread turn at an injected monotonic timestamp.
     ///
     /// The caller supplies time so parser timeout behavior remains deterministic
@@ -725,6 +787,37 @@ where
             self.read_records(at_ms, &mut step, &mut semantic)?;
         }
 
+        self.finish_step(step, semantic, true)
+    }
+
+    /// Restore terminal modes and close the owned runtime session and domain.
+    ///
+    /// If restoration fails, ownership remains open and this method can be
+    /// retried. Runtime closure is attempted only after terminal restoration
+    /// succeeds, preserving a usable retry path for partial cleanup.
+    pub fn close(&mut self) -> Result<RestoreOutcome, RunnerError> {
+        if self.closed {
+            return Ok(RestoreOutcome::AlreadyRestored);
+        }
+        let outcome = self.terminal.close()?;
+        self.close_runtime()?;
+        Ok(outcome)
+    }
+
+    fn close_runtime(&mut self) -> Result<(), RunnerError> {
+        self.runtime.close_session(self.session)?;
+        self.runtime.close_domain(self.domain)?;
+        self.closed = true;
+        self.signals.mark_closed();
+        Ok(())
+    }
+
+    fn finish_step(
+        &mut self,
+        mut step: RunnerStep,
+        semantic: Vec<SemanticEvent>,
+        drains_output: bool,
+    ) -> Result<RunnerStep, RunnerError> {
         if !semantic.is_empty() {
             let admitted = self.dispatcher.enqueue_events(semantic)?;
             step.dispatch.accepted = admitted.accepted;
@@ -738,31 +831,17 @@ where
         step.dispatch.commands_rejected = dispatched.commands_rejected;
         step.dispatch.commands_cancelled = dispatched.commands_cancelled;
 
-        let output = self.drain_output()?;
-        step.output_bytes = output.bytes;
-        step.output_frames = output.frames;
-        step.output_pending_bytes = output.pending_bytes;
-        if output.pending_bytes == 0 {
-            step.events = self.drain_events(self.config.event_drain_per_step)?;
+        if drains_output {
+            let output = self.drain_output()?;
+            step.output_bytes = output.bytes;
+            step.output_frames = output.frames;
+            step.output_pending_bytes = output.pending_bytes;
+            if output.pending_bytes == 0 {
+                step.events = self.drain_events(self.config.event_drain_per_step)?;
+            }
         }
         step.exit_requested = self.exit_requested;
         Ok(step)
-    }
-
-    /// Restore terminal modes and close the owned runtime session and domain.
-    ///
-    /// If restoration fails, ownership remains open and this method can be
-    /// retried. Runtime closure is attempted only after terminal restoration
-    /// succeeds, preserving a usable retry path for partial cleanup.
-    pub fn close(&mut self) -> Result<RestoreOutcome, RunnerError> {
-        if self.closed {
-            return Ok(RestoreOutcome::AlreadyRestored);
-        }
-        let outcome = self.terminal.close()?;
-        self.runtime.close_session(self.session)?;
-        self.runtime.close_domain(self.domain)?;
-        self.closed = true;
-        Ok(outcome)
     }
 
     fn read_records(
@@ -888,7 +967,9 @@ mod tests {
     use std::{cell::RefCell, collections::VecDeque, rc::Rc};
 
     use sytui_protocol::{CallbackToken, SemanticEvent};
-    use sytui_terminal::{PlatformError, TerminalCapabilities, TerminalIoError, TerminalSize};
+    use sytui_terminal::{
+        LifecycleState, PlatformError, TerminalCapabilities, TerminalIoError, TerminalSize,
+    };
 
     use super::*;
 
@@ -1085,6 +1166,29 @@ mod tests {
         assert!(outcome.is_dispatched());
         assert_eq!(commands.borrow().as_slice(), ["quit"]);
         runner.close()?;
+        Ok(())
+    }
+
+    #[test]
+    fn process_signals_preserve_suspend_resize_and_termination_lifecycle() -> Result<(), RunnerError>
+    {
+        let mut runner = Runner::open(TestIo::default(), TestPlatform::default(), config())?;
+
+        runner.signal(TerminalSignal::Suspend, 0)?;
+        assert_eq!(runner.signal_state(), SignalState::Suspended);
+        assert_eq!(runner.terminal().state(), LifecycleState::Restored);
+
+        runner.signal(TerminalSignal::WindowChange, 1)?;
+        assert_eq!(runner.terminal().state(), LifecycleState::Restored);
+
+        runner.signal(TerminalSignal::Continue, 2)?;
+        assert_eq!(runner.signal_state(), SignalState::Active);
+        assert_eq!(runner.terminal().state(), LifecycleState::Active);
+
+        runner.signal(TerminalSignal::Terminate, 3)?;
+        assert_eq!(runner.signal_state(), SignalState::Closed);
+        assert!(runner.is_closed());
+        assert_eq!(runner.terminal().state(), LifecycleState::Restored);
         Ok(())
     }
 

@@ -710,6 +710,7 @@ dependencies = [
 name = "sytui-runner"
 version = "0.0.0"
 dependencies = [
+ "rustix",
  "sytui-engine",
  "sytui-frontend",
  "sytui-protocol",

@@ -26,7 +26,6 @@ use crate::{
 struct PosixState {
     input: Stdin,
     injected_input: VecDeque<u8>,
-    input_closed: bool,
     output: Stdout,
     capabilities: TerminalCapabilities,
     original_termios: Termios,
@@ -100,7 +99,6 @@ impl PhysicalTerminal {
         let state = Arc::new(Mutex::new(PosixState {
             input,
             injected_input: VecDeque::new(),
-            input_closed: false,
             output,
             capabilities,
             original_termios,
@@ -192,18 +190,10 @@ impl PhysicalTerminalIo {
     /// already been closed.
     pub fn push_input(&self, bytes: &[u8]) -> Result<(), TerminalAdapterError> {
         let mut state = self.state.lock().map_err(|_| TerminalAdapterError::CapabilityProbe)?;
-        if state.closed || state.input_closed {
+        if state.closed {
             return Err(TerminalAdapterError::NotTerminal);
         }
         state.injected_input.extend(bytes.iter().copied());
-        Ok(())
-    }
-
-    /// Mark only the shared input stream closed while keeping output available
-    /// for terminal restoration.
-    pub fn close_input(&self) -> Result<(), TerminalAdapterError> {
-        let mut state = self.state.lock().map_err(|_| TerminalAdapterError::CapabilityProbe)?;
-        state.input_closed = true;
         Ok(())
     }
 
@@ -223,7 +213,7 @@ impl PhysicalTerminalIo {
 impl TerminalIo for PhysicalTerminalIo {
     fn read(&mut self, bytes: &mut [u8]) -> Result<usize, TerminalIoError> {
         let mut state = self.state.lock().map_err(|_| TerminalIoError::Failed)?;
-        if state.closed || state.input_closed {
+        if state.closed {
             return Err(TerminalIoError::Closed);
         }
         if !state.injected_input.is_empty() {
@@ -235,7 +225,8 @@ impl TerminalIo for PhysicalTerminalIo {
             }
             return Ok(count);
         }
-        state.input.read(bytes).map_err(|error| map_io_error(&error))
+        let count = state.input.read(bytes).map_err(|error| map_io_error(&error))?;
+        if count == 0 { Err(TerminalIoError::Closed) } else { Ok(count) }
     }
 
     fn write(&mut self, bytes: &[u8]) -> Result<usize, TerminalIoError> {
@@ -399,6 +390,11 @@ fn map_io_error(error: &io::Error) -> TerminalIoError {
         | io::ErrorKind::NotConnected
         | io::ErrorKind::ConnectionAborted
         | io::ErrorKind::ConnectionReset => TerminalIoError::Closed,
+        io::ErrorKind::Other
+            if error.raw_os_error() == Some(rustix::io::Errno::IO.raw_os_error()) =>
+        {
+            TerminalIoError::Closed
+        }
         _ => TerminalIoError::Failed,
     }
 }
