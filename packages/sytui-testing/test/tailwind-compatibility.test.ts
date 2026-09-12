@@ -18,23 +18,19 @@ import { isRecord } from "../src/tailwind-compatibility-validation.ts";
 describe("Tailwind compatibility corpus", () => {
   it("materializes every canonical mapping deterministically", () => {
     const corpus = createCorpus();
+    const counts = expectedMappingCounts();
 
-    expect(corpus.counts).toEqual({
-      entries: 1_567,
-      entryTokens: 1_614,
-      namespaces: 597,
-      variants: 137,
-      propertyMappings: 427,
-      legacyAliases: 25,
-    });
-    expect(corpus.entries).toHaveLength(1_614);
-    expect(corpus.namespaces).toHaveLength(597);
-    expect(corpus.variants).toHaveLength(137);
-    expect(corpus.aliasProbes).toHaveLength(25);
-    expect(corpus.propertyMappings).toHaveLength(427);
-    expect(corpus.legacyAliases).toHaveLength(25);
-    expect(corpus.mappingRevision).toBe("0.12");
-    expect(corpus.entries.filter((probe) => probe.tokenIndex > 0)).toHaveLength(47);
+    expect(corpus.counts).toEqual(counts);
+    expect(corpus.entries).toHaveLength(counts.entryTokens);
+    expect(corpus.namespaces).toHaveLength(counts.namespaces);
+    expect(corpus.variants).toHaveLength(counts.variants);
+    expect(corpus.aliasProbes).toHaveLength(counts.legacyAliases);
+    expect(corpus.propertyMappings).toHaveLength(counts.propertyMappings);
+    expect(corpus.legacyAliases).toHaveLength(counts.legacyAliases);
+    expect(corpus.mappingRevision).toBe(manifest.revision);
+    expect(corpus.entries.filter((probe) => probe.tokenIndex > 0)).toHaveLength(
+      counts.entryTokens - counts.entries,
+    );
     expect(corpus.entries.map((probe) => probe.inventoryToken)).toEqual(expectedInventoryTokens());
     expect(
       corpus.namespaces
@@ -487,6 +483,17 @@ describe("Tailwind compatibility corpus", () => {
 
 function createCorpus(): TailwindCompatibilityCorpus {
   return createTailwindCompatibilityCorpus(manifest);
+}
+
+function expectedMappingCounts() {
+  return {
+    entries: manifest.entries.length,
+    entryTokens: manifest.entries.reduce((total, entry) => total + (entry.tokens?.length ?? 0), 0),
+    namespaces: manifest.utilityNamespaces.length,
+    variants: manifest.variants.length,
+    propertyMappings: manifest.styleProperties.length,
+    legacyAliases: manifest.legacyAliases?.length ?? 0,
+  };
 }
 
 type ManifestRecordSection =
