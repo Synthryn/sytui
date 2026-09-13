@@ -68,6 +68,19 @@ jobs:
             rm .git
           fi
           [[ "$SYTUI_GIT_DIR" = /* ]]
+          [[ "$GITHUB_WORKSPACE" = /* ]]
+          export GIT_CONFIG_GLOBAL=/dev/null
+          export GIT_CONFIG_NOSYSTEM=1
+          export GIT_CONFIG_COUNT=1
+          export GIT_CONFIG_KEY_0=safe.directory
+          export GIT_CONFIG_VALUE_0="$GITHUB_WORKSPACE"
+          {
+            printf 'GIT_CONFIG_GLOBAL=/dev/null\n'
+            printf 'GIT_CONFIG_NOSYSTEM=1\n'
+            printf 'GIT_CONFIG_COUNT=1\n'
+            printf 'GIT_CONFIG_KEY_0=safe.directory\n'
+            printf 'GIT_CONFIG_VALUE_0=%s\n' "$GITHUB_WORKSPACE"
+          } >> "$GITHUB_ENV"
           test -f "$SYTUI_GIT_DIR/HEAD"
           printf 'gitdir: %s\n' "$SYTUI_GIT_DIR" > .git
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"

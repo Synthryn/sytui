@@ -61,11 +61,6 @@ function gitStoreText(git, store, repositoryRoot, args) {
   );
 }
 
-function assertSafePath(path, label) {
-  if (!path.includes("\0") && !path.includes("\n") && !path.includes("\r")) return;
-  fail(`${label} contains a control character`);
-}
-
 function copyObject({ git, repositoryRoot, objectsRoot, type, objectId, copied }) {
   if (copied.has(objectId)) return;
   const body = gitBytes(git, ["cat-file", type, objectId], repositoryRoot);
@@ -128,8 +123,7 @@ function copyTree({ git, repositoryRoot, objectsRoot, treeId, copied }) {
   }
 }
 
-function writeStoreConfig(store, repositoryRoot) {
-  assertSafePath(repositoryRoot, "repository root");
+function writeStoreConfig(store) {
   writeFileSync(
     join(store, "config"),
     [
@@ -138,7 +132,6 @@ function writeStoreConfig(store, repositoryRoot) {
       "\tfilemode = false",
       "\tbare = false",
       "\tlogallrefupdates = false",
-      `\tworktree = ${repositoryRoot}`,
       "",
     ].join("\n"),
     { mode: 0o600 },
@@ -216,7 +209,7 @@ export function createIsolatedGitStore({
   try {
     mkdirSync(join(store, "refs", "heads"), { recursive: true, mode: 0o700 });
     mkdirSync(objectsRoot, { mode: 0o700 });
-    writeStoreConfig(store, root);
+    writeStoreConfig(store);
     writeFileSync(join(store, "HEAD"), "ref: refs/heads/act-source\n", { mode: 0o600 });
     writeFileSync(join(store, "refs", "heads", "act-source"), `${revision}\n`, { mode: 0o600 });
     const copied = new Set();

@@ -873,6 +873,14 @@ void test("preserves local Act Git source identity without credentials", () => {
   assert.match(workflow, /Restore local isolated Git source identity/u);
   assert.match(workflow, /if \[\[ -e \.git \]\]; then[\s\S]*?rm \.git/u);
   assert.match(workflow, /if: \$\{\{ env\.ACT == 'true' && env\.SYTUI_GIT_DIR != '' \}\}/u);
+  assert.match(
+    workflow,
+    /export GIT_CONFIG_KEY_0=safe\.directory[\s\S]*?export GIT_CONFIG_VALUE_0="\$GITHUB_WORKSPACE"/u,
+  );
+  assert.match(workflow, /printf 'GIT_CONFIG_VALUE_0=%s\\n' "\$GITHUB_WORKSPACE"/u);
+  assert.match(workflow, /export GIT_CONFIG_GLOBAL=\/dev\/null/u);
+  assert.match(workflow, /export GIT_CONFIG_NOSYSTEM=1/u);
+  assert.doesNotMatch(workflow, /safe\.directory[^\n]*\*/u);
   assert.match(workflow, /test "\$\(git rev-parse HEAD\)" = "\$GITHUB_SHA"/u);
   assert.match(workflow, /git rev-parse 'HEAD\^\{tree\}'/u);
   assert.doesNotMatch(packageJson.scripts?.["ci:local"], /no-skip-checkout|github-token|--secret/u);
@@ -914,6 +922,7 @@ void test("isolates the local Act Git closure and cleans it after use", () => {
     assert.equal(runGitFromStore(store.root, fixture, ["status", "--porcelain"]), "");
     const config = readFileSync(join(store.root, "config"), "utf8");
     assert.doesNotMatch(config, /remote|credential|include|secret|token/iu);
+    assert.doesNotMatch(config, /core\.worktree|sytui-act-git-fixture/iu);
     assert.equal(statSync(join(store.root, "config")).mode & 0o444, 0o444);
     assert.equal(statSync(join(store.root, "config")).mode & 0o222, 0);
     assert.deepEqual(readdirSync(join(store.root, "refs", "heads")), ["act-source"]);
