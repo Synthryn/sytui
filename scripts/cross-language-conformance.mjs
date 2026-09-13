@@ -131,7 +131,15 @@ function probeRust() {
     args: null,
     cwd: ROOT,
     requireSandbox: false,
+    extraEnv: rustupEnvironment(),
   });
+}
+
+function rustupEnvironment() {
+  const userHome = process.env.HOME ?? process.env.USERPROFILE;
+  const rustupHome =
+    process.env.RUSTUP_HOME ?? (userHome === undefined ? undefined : join(userHome, ".rustup"));
+  return rustupHome === undefined ? {} : { RUSTUP_HOME: rustupHome };
 }
 
 function probeNode(isolatedHome, sandbox) {
@@ -213,7 +221,7 @@ function runProbe(options) {
     options.cwd,
     options.home,
     10_000,
-    {},
+    options.extraEnv ?? {},
     false,
     null,
   );
