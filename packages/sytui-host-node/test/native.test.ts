@@ -490,7 +490,7 @@ describe("host native loader", () => {
     expect(result.stdout).toBe("redacted");
   });
 
-  it("loads the built Node-API artifact and disposes an opaque handle", () => {
+  it("loads the built Node-API artifact and disposes an opaque handle idempotently", () => {
     const artifactPath = resolveNativeArtifactPath();
     expect(fs.existsSync(artifactPath)).toBe(true);
     expect(fs.readFileSync(artifactPath).byteLength).toBeGreaterThan(0);
@@ -526,7 +526,7 @@ describe("host native loader", () => {
     constructed.dispose();
     expect(session.isDisposed()).toBe(true);
     expect(constructed.isDisposed()).toBe(true);
-    expect(() => session.dispose()).toThrowError(/SYTUI_NAPI_INVALID_STATE/u);
+    expect(() => session.dispose()).not.toThrow();
   });
 
   it("keeps both session creation routes hardened after primordials are patched", () => {
@@ -1124,7 +1124,8 @@ describe("host native loader", () => {
     session.close();
     expect(session.isDisposed()).toBe(true);
     expect(session.diagnostics()).toMatchObject({ disposed: true });
-    expect(() => session.close()).toThrowError(/SYTUI_NAPI_INVALID_STATE/u);
+    expect(() => session.close()).not.toThrow();
+    expect(() => session.pendingInputEvents()).toThrowError(/SYTUI_NAPI_INVALID_STATE/u);
   });
 });
 

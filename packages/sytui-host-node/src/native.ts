@@ -136,7 +136,11 @@ export function nativeSessionHandle(
 ): NativeSessionHandle {
   assertNativeSessionValue(value, artifactPath, invalidNativeArtifact);
   const { setWakeHandler, wakeCount } = value;
-  const state = { disposed: false, wakeHandler: null as (() => void) | null };
+  const state = {
+    disposed: false,
+    disposing: false,
+    wakeHandler: null as (() => void) | null,
+  };
   let handle: NativeSessionHandle | undefined;
   const receiverGuard: NativeSessionReceiverGuard = (receiver: unknown): void => {
     if (receiver !== handle) {

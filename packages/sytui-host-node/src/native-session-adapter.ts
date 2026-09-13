@@ -536,7 +536,11 @@ export function nativeRequiredSessionMethods(
   value: NativeSessionValue,
   artifactPath: string,
   receiverGuard: NativeSessionReceiverGuard,
-  state: { disposed: boolean; wakeHandler: (() => void) | null },
+  state: {
+    disposed: boolean;
+    disposing: boolean;
+    wakeHandler: (() => void) | null;
+  },
   recoverPixelSurface: () => void,
   invalidArtifact: NativeArtifactFailure,
 ): NativeRequiredSessionMethods {
@@ -552,22 +556,26 @@ export function nativeRequiredSessionMethods(
   const drainOutput = value.drainOutput;
   const pendingOutput = value.pendingOutput;
   const lastFrameRevision = value.lastFrameRevision;
+  const disposeSession = (): void => {
+    if (state.disposed || state.disposing) return;
+    state.disposing = true;
+    try {
+      recoverPixelSurface();
+      dispose.call(value);
+      state.disposed = true;
+    } finally {
+      state.disposing = false;
+    }
+  };
   return {
-    dispose: guardedNativeMethod<[], void>(receiverGuard, () => {
-      recoverPixelSurface();
-      dispose.call(value);
-      state.disposed = true;
-    }),
-    close: guardedNativeMethod<[], void>(receiverGuard, () => {
-      recoverPixelSurface();
-      dispose.call(value);
-      state.disposed = true;
-    }),
+    dispose: guardedNativeMethod<[], void>(receiverGuard, disposeSession),
+    close: guardedNativeMethod<[], void>(receiverGuard, disposeSession),
     isDisposed: guardedNativeMethod<[], boolean>(receiverGuard, () => {
       const result: unknown = isDisposed.call(value);
       if (typeof result !== "boolean") {
         throw invalidArtifact("the artifact returned a non-boolean disposal state", artifactPath);
       }
+      if (result) state.disposed = true;
       return result;
     }),
     commit: guardedNativeMethod<[Uint8Array], NativeCommitAcknowledgement>(receiverGuard, (bytes) =>

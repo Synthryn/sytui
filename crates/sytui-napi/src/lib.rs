@@ -2191,15 +2191,39 @@ mod tests {
     }
 
     #[test]
-    fn disposal_is_explicit_and_repeated_disposal_is_typed() {
+    fn disposal_is_explicit_and_repeated_disposal_is_idempotent() {
         let session = NativeSession::new_headless_handle();
 
         session.dispose_handle().expect("first dispose succeeds");
         assert!(session.is_disposed_handle().expect("state lock"));
+        session.dispose_handle().expect("second dispose is a no-op");
+    }
 
-        let error = session.dispose_handle().expect_err("second dispose is rejected");
-        assert_eq!(error.kind(), BindingErrorKind::InvalidState);
-        assert_eq!(error.message(), "native session is already disposed");
+    #[test]
+    fn concurrent_disposal_is_idempotent_and_closes_operational_calls() {
+        let session = Arc::new(NativeSession::new_headless_handle());
+        let barrier = Arc::new(Barrier::new(9));
+        let workers = (0..8)
+            .map(|_| {
+                let session = Arc::clone(&session);
+                let barrier = Arc::clone(&barrier);
+                std::thread::spawn(move || {
+                    barrier.wait();
+                    session.dispose_handle()
+                })
+            })
+            .collect::<Vec<_>>();
+        barrier.wait();
+
+        for worker in workers {
+            worker.join().expect("disposal worker does not panic").expect("disposal succeeds");
+        }
+        assert!(session.is_disposed_handle().expect("state lock"));
+        session.dispose_handle().expect("repeated dispose is a no-op");
+        assert_eq!(
+            session.pending_events_handle().expect_err("disposed operation must fail").kind(),
+            BindingErrorKind::InvalidState
+        );
     }
 
     #[test]
@@ -2722,10 +2746,7 @@ mod tests {
                 InterleavingOperation::Dispose => {
                     let result = session.dispose_handle();
                     if disposed {
-                        assert_eq!(
-                            result.expect_err("repeated dispose must fail").kind(),
-                            BindingErrorKind::InvalidState
-                        );
+                        result.expect("repeated dispose is a no-op");
                     } else {
                         result.expect("dispose succeeds");
                         disposed = true;
@@ -4840,10 +4861,7 @@ mod tests {
         drop(retained);
         session.dispose_handle().expect("disposal retries after the handler reference is released");
         assert!(session.wake_handler.lock().expect("wake handler lock").is_none());
-        assert_eq!(
-            session.dispose_handle().expect_err("completed disposal is one-shot"),
-            BindingError::invalid_state("native session is already disposed")
-        );
+        session.dispose_handle().expect("completed disposal is a no-op");
     }
 
     fn blocked_dispatch_hook() -> Arc<super::WakeDispatchHook> {

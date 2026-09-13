@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { nativeSessionHandle } from "../src/native.ts";
+import { nativeSessionHandle, type NativeSessionHandle } from "../src/native.ts";
 
 describe("native wake-handler boundary", () => {
   it("rejects invalid raw-JS handlers before native call or state mutation", () => {
@@ -51,5 +51,41 @@ describe("native wake-handler boundary", () => {
     expect(nativeCalls).toBe(2);
     expect(nativeHandler).toBeNull();
     session.dispose();
+  });
+
+  it("closes once across aliases and ignores reentrant disposal", () => {
+    let disposed = false;
+    let disposeCalls = 0;
+    let session: NativeSessionHandle | undefined;
+    const native = {
+      commit: () => {
+        throw new Error("native session is disposed");
+      },
+      dispose: () => {
+        disposeCalls += 1;
+        disposed = true;
+        session?.close();
+      },
+      drainEvents: () => [],
+      drainInputEvents: () => new Uint8Array(),
+      drainOutput: () => new Uint8Array(),
+      feedInput: () => 0,
+      isDisposed: () => disposed,
+      lastFrameRevision: () => null,
+      pendingEvents: () => 0,
+      pendingInputEvents: () => 0,
+      pendingOutput: () => 0,
+      resize: () => ({ columns: 1, rows: 1, sequence: "1", woke: false }),
+      setWakeHandler: () => undefined,
+      wakeCount: () => 0,
+    };
+    session = nativeSessionHandle(native, "reentrant-close-test");
+
+    session.close();
+    session.dispose();
+
+    expect(disposeCalls).toBe(1);
+    expect(session.isDisposed()).toBe(true);
+    expect(() => session.commit(new Uint8Array())).toThrow("native session is disposed");
   });
 });

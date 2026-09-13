@@ -111,6 +111,125 @@ const MAX_PROFILE_NAME_BYTES: usize = 128;
 #[cfg(test)]
 static PHYSICAL_TERMINAL_TEST_LOCK: Mutex<()> = Mutex::new(());
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum DisposalPhase {
+    Open,
+    Closing { attempt: u64, owner: std::thread::ThreadId },
+    Closed,
+}
+
+#[derive(Debug)]
+struct DisposalState {
+    phase: DisposalPhase,
+    next_attempt: u64,
+    last_outcome: Option<(u64, BindingResult<()>)>,
+    waiters: usize,
+}
+
+#[derive(Debug)]
+struct DisposalGate {
+    state: Mutex<DisposalState>,
+    changed: Condvar,
+}
+
+impl Default for DisposalGate {
+    fn default() -> Self {
+        Self {
+            state: Mutex::new(DisposalState {
+                phase: DisposalPhase::Open,
+                next_attempt: 0,
+                last_outcome: None,
+                waiters: 0,
+            }),
+            changed: Condvar::new(),
+        }
+    }
+}
+
+impl DisposalGate {
+    fn run<F>(&self, cleanup: F) -> BindingResult<()>
+    where
+        F: FnOnce() -> BindingResult<()>,
+    {
+        let owner = std::thread::current().id();
+        let mut waiting_for = None;
+        let attempt = {
+            let mut state = self
+                .state
+                .lock()
+                .map_err(|_| BindingError::internal("native session disposal lock is poisoned"))?;
+            loop {
+                match state.phase {
+                    DisposalPhase::Closed => return Ok(()),
+                    DisposalPhase::Open => {
+                        if state.waiters != 0 {
+                            if let Some((completed, outcome)) = state.last_outcome.as_ref() {
+                                if *completed == state.next_attempt {
+                                    return outcome.clone();
+                                }
+                            }
+                        }
+                        let attempt = state.next_attempt.checked_add(1).ok_or_else(|| {
+                            BindingError::internal("native session disposal attempt was exhausted")
+                        })?;
+                        state.next_attempt = attempt;
+                        state.phase = DisposalPhase::Closing { attempt, owner };
+                        break attempt;
+                    }
+                    DisposalPhase::Closing { attempt, owner: active_owner } => {
+                        if active_owner == owner {
+                            return Ok(());
+                        }
+                        if waiting_for.is_none() {
+                            state.waiters = state.waiters.saturating_add(1);
+                            waiting_for = Some(attempt);
+                        }
+                        state = self.changed.wait(state).map_err(|_| {
+                            BindingError::internal("native session disposal lock is poisoned")
+                        })?;
+                        if let Some((completed, outcome)) = state.last_outcome.as_ref() {
+                            if *completed == attempt {
+                                let outcome = outcome.clone();
+                                state.waiters = state.waiters.saturating_sub(1);
+                                return outcome;
+                            }
+                        }
+                    }
+                }
+            }
+        };
+
+        let outcome = cleanup();
+        let mut state = self
+            .state
+            .lock()
+            .map_err(|_| BindingError::internal("native session disposal lock is poisoned"))?;
+        state.last_outcome = Some((attempt, outcome.clone()));
+        state.phase = if outcome.is_ok() { DisposalPhase::Closed } else { DisposalPhase::Open };
+        self.changed.notify_all();
+        outcome
+    }
+}
+
+#[cfg(test)]
+mod disposal_gate_tests {
+    use std::sync::Arc;
+
+    use super::DisposalGate;
+
+    #[test]
+    fn reentrant_disposal_is_a_noop_for_the_active_owner() {
+        let gate = Arc::new(DisposalGate::default());
+        let nested = Arc::clone(&gate);
+        let result = gate.run(|| {
+            assert_eq!(nested.run(|| Ok(())), Ok(()));
+            Ok(())
+        });
+
+        assert_eq!(result, Ok(()));
+    }
+}
+
 fn output_recovery_error() -> BindingError {
     BindingError::invalid_state(
         "native terminal output is desynchronized; submit a full-frame recovery commit",
@@ -2940,6 +3059,7 @@ impl MonotonicClock for NativeMotionClock {
 #[napi]
 pub struct NativeSession {
     pub(super) state: Arc<Mutex<SessionState>>,
+    dispose_gate: DisposalGate,
     pub(super) pixel_surfaces: PixelSurfaceLedger,
     motion_owner: Mutex<Option<MotionOwner<NativeMotionClock>>>,
     worker: WorkerHandle,
@@ -3115,6 +3235,7 @@ impl NativeSession {
                 trusted_graphics,
             ),
             state,
+            dispose_gate: DisposalGate::default(),
             pixel_surfaces,
             motion_owner: Mutex::new(None),
             wake_count: Arc::new(AtomicU64::new(0)),
@@ -3284,15 +3405,10 @@ impl NativeSession {
     }
 
     pub(super) fn dispose_handle(&self) -> BindingResult<()> {
-        {
-            let mut owner = self
-                .motion_owner
-                .lock()
-                .map_err(|_| BindingError::internal("native motion owner lock is poisoned"))?;
-            if let Some(owner) = owner.as_mut() {
-                owner.close();
-            }
-        }
+        self.dispose_gate.run(|| self.dispose_once())
+    }
+
+    fn dispose_once(&self) -> BindingResult<()> {
         {
             let _dispatch = self.wake_dispatch.lock().map_err(|_| {
                 BindingError::internal("native session wake dispatch lock is poisoned")
@@ -3301,14 +3417,19 @@ impl NativeSession {
                 .state
                 .lock()
                 .map_err(|_| BindingError::internal("native session state lock is poisoned"))?;
-            if state.disposed {
-                if self.wake_cleanup_complete.load(Ordering::Acquire) {
-                    return Err(BindingError::invalid_state("native session is already disposed"));
-                }
-            } else {
+            if !state.disposed {
                 state.dispose()?;
             }
             self.worker.notify();
+        }
+        {
+            let mut owner = self
+                .motion_owner
+                .lock()
+                .map_err(|_| BindingError::internal("native motion owner lock is poisoned"))?;
+            if let Some(owner) = owner.as_mut() {
+                owner.close();
+            }
         }
 
         // A cancellation flag cannot preempt an in-flight physical write. Join
