@@ -19,6 +19,7 @@ const TRUSTED_WINDOWS_GIT_DIRECTORIES = Object.freeze([
   "C:\\Program Files (x86)\\Git\\cmd",
   "C:\\Program Files (x86)\\Git\\bin",
 ]);
+const LOCAL_ACT_GIT_DIR = "/sytui-act-git";
 
 function assertRecord(value) {
   if (value === null || typeof value !== "object" || Array.isArray(value))
@@ -128,6 +129,11 @@ export function runTrustedGit(
     execute = execFileSync,
   } = {},
 ) {
+  const trustLocalActCheckout =
+    platform === "linux" &&
+    root === REPOSITORY_ROOT &&
+    inheritedEnvironment.ACT === "true" &&
+    inheritedEnvironment.SYTUI_GIT_DIR === LOCAL_ACT_GIT_DIR;
   const environment = Object.fromEntries(
     Object.entries(inheritedEnvironment).filter(([name]) => !name.toLowerCase().startsWith("git_")),
   );
@@ -140,7 +146,11 @@ export function runTrustedGit(
   });
   return execute(
     trustedGitExecutable({ platform, lstat, realpath }),
-    ["--no-replace-objects", ...args],
+    [
+      ...(trustLocalActCheckout ? ["-c", `safe.directory=${REPOSITORY_ROOT}`] : []),
+      "--no-replace-objects",
+      ...args,
+    ],
     {
       cwd: root,
       encoding: "utf8",

@@ -329,6 +329,42 @@ test("native provenance strips mixed-case Git variables before trusted execution
   assert.equal(call.options.env.GIT_CONFIG_NOSYSTEM, "1");
 });
 
+test("native provenance trusts only the local Act checkout path", () => {
+  const calls = [];
+  runTrustedGit(["status"], REPOSITORY_ROOT, {
+    platform: "linux",
+    environment: {
+      ACT: "true",
+      SYTUI_GIT_DIR: "/sytui-act-git",
+    },
+    execute(path, args, options) {
+      calls.push({ args, options, path });
+      return "ok";
+    },
+  });
+  assert.deepEqual(calls[0].args, [
+    "-c",
+    `safe.directory=${REPOSITORY_ROOT}`,
+    "--no-replace-objects",
+    "status",
+  ]);
+  assert.equal(calls[0].options.env.GIT_CONFIG_GLOBAL, "/dev/null");
+  assert.equal(calls[0].options.env.GIT_CONFIG_NOSYSTEM, "1");
+
+  runTrustedGit(["status"], join(REPOSITORY_ROOT, "packages"), {
+    platform: "linux",
+    environment: {
+      ACT: "true",
+      SYTUI_GIT_DIR: "/sytui-act-git",
+    },
+    execute(path, args) {
+      calls.push({ args, path });
+      return "ok";
+    },
+  });
+  assert.deepEqual(calls[1].args, ["--no-replace-objects", "status"]);
+});
+
 test("native builds select deterministic linker flags by target", () => {
   assert.equal(
     deterministicLinkerFlags({
