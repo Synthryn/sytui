@@ -1567,6 +1567,9 @@ struct WorkerRuntime {
     pixel_surfaces: PixelSurfaceLedger,
     frame_columns: u16,
     frame_rows: u16,
+    /// The last focus target admitted by the native interaction authority.
+    /// Focus is explicit; an eligible node is never selected implicitly.
+    focused_node: Option<HostHandle>,
     #[cfg(test)]
     render_delay_hook: Option<Arc<RenderDelayHook>>,
     #[cfg(test)]
@@ -1638,6 +1641,7 @@ impl WorkerRuntime {
             pixel_surfaces,
             frame_columns: DEFAULT_COLUMNS,
             frame_rows: DEFAULT_ROWS,
+            focused_node: None,
             #[cfg(test)]
             render_delay_hook,
             #[cfg(test)]
@@ -2109,8 +2113,9 @@ fn execute_commit(
     if full_frame {
         candidate.reset_frame_baseline();
     }
-    let applied = apply_pending_commit(&mut candidate, &pending, &runtime.terminal);
-    let (event, frame, observables, input_dispatcher) = match applied {
+    let applied =
+        apply_pending_commit(&mut candidate, &pending, &runtime.terminal, runtime.focused_node);
+    let (event, frame, observables, input_dispatcher, focused_node) = match applied {
         Ok(applied) => applied,
         Err(error) => {
             publish_worker_outcome(
@@ -2308,24 +2313,37 @@ fn execute_commit(
             if let Some(context) = recovery_context.as_ref() {
                 // Recovery retags input admitted while the output edge was uncertain,
                 // including completions that were already published to native state.
-                if let Err(error) =
-                    refresh_pending_input_witness(&mut guard, &candidate, transaction, context)
-                {
+                if let Err(error) = refresh_pending_input_witness(
+                    &mut guard,
+                    &candidate,
+                    transaction,
+                    context,
+                    focused_node,
+                ) {
                     guard.completed_input.push_back(CompletedInput::Error(error));
                 }
-                if let Err(error) =
-                    refresh_completed_input_witness(&mut guard, &candidate, transaction, context)
-                {
+                if let Err(error) = refresh_completed_input_witness(
+                    &mut guard,
+                    &candidate,
+                    transaction,
+                    context,
+                    focused_node,
+                ) {
                     guard.completed_input.push_back(CompletedInput::Error(error));
                 }
             }
-        } else if let Err(error) =
-            refresh_pending_input_witness(&mut guard, &candidate, transaction, &applied_context)
-        {
+        } else if let Err(error) = refresh_pending_input_witness(
+            &mut guard,
+            &candidate,
+            transaction,
+            &applied_context,
+            focused_node,
+        ) {
             guard.completed_input.push_back(CompletedInput::Error(error));
         }
         runtime.engine = candidate;
         runtime.input_dispatcher = input_dispatcher;
+        runtime.focused_node = focused_node;
         finish_in_flight(&mut guard, true);
         drop(guard);
         signal.notify_all();
@@ -2454,12 +2472,35 @@ fn execute_input(
     if runtime.terminal.observe_probe_record(&pending.record, pending.sequence).is_err() {
         runtime.terminal.disable_graphics_probes();
     }
+    let native_focus_target = pending.protocol_event.as_ref().and_then(|event| match event {
+        ProtocolSemanticEvent::Focus { target, .. } => *target,
+        _ => None,
+    });
     if let Some(event) = pending.protocol_event.as_mut() {
-        match resolve_input_target(&runtime.engine, event, &pending.context.target_bindings) {
+        match resolve_input_target(
+            &runtime.engine,
+            event,
+            &pending.context.target_bindings,
+            runtime.focused_node,
+        ) {
             Ok(target) => pending.target = target,
             Err(error) => {
                 publish_input_error(state, signal, notifier, error);
                 return;
+            }
+        }
+    }
+    if let Some(ProtocolSemanticEvent::Focus { focused, .. }) = pending.protocol_event.as_ref() {
+        if *focused {
+            if let Some(target) = native_focus_target {
+                runtime.focused_node = Some(target);
+            }
+        } else {
+            runtime.focused_node = None;
+        }
+        if let Ok(mut guard) = state.lock() {
+            if let Some(applied) = guard.last_applied_commit.as_mut() {
+                set_focus_observables(&mut applied.observables, runtime.focused_node);
             }
         }
     }
@@ -2546,6 +2587,7 @@ fn refresh_pending_input_witness(
     engine: &Engine,
     transaction: u64,
     context: &CommitContext,
+    focused_node: Option<HostHandle>,
 ) -> BindingResult<()> {
     let work = std::mem::take(&mut state.work);
     let mut retained = VecDeque::with_capacity(work.len());
@@ -2558,8 +2600,12 @@ fn refresh_pending_input_witness(
                 pending.context = context.clone();
                 match pending.protocol_event.as_mut() {
                     Some(event) => {
-                        match refresh_input_target(engine, event, &pending.context.target_bindings)
-                        {
+                        match refresh_input_target(
+                            engine,
+                            event,
+                            &pending.context.target_bindings,
+                            focused_node,
+                        ) {
                             Ok(target) => {
                                 pending.target = target;
                                 retained.push_back(PendingWork::Input(pending));
@@ -2577,8 +2623,12 @@ fn refresh_pending_input_witness(
                 pending.context = context.clone();
                 match pending.protocol_event.as_mut() {
                     Some(event) => {
-                        match refresh_input_target(engine, event, &pending.context.target_bindings)
-                        {
+                        match refresh_input_target(
+                            engine,
+                            event,
+                            &pending.context.target_bindings,
+                            focused_node,
+                        ) {
                             Ok(target) => {
                                 pending.target = target;
                                 retained.push_back(PendingWork::Resize { pending, columns, rows });
@@ -2606,6 +2656,7 @@ fn refresh_completed_input_witness(
     engine: &Engine,
     transaction: u64,
     context: &CommitContext,
+    focused_node: Option<HostHandle>,
 ) -> BindingResult<()> {
     let completed = std::mem::take(&mut state.completed_input);
     let mut retained = VecDeque::with_capacity(completed.len());
@@ -2619,7 +2670,12 @@ fn refresh_completed_input_witness(
         pending.context = context.clone();
         match pending.protocol_event.as_mut() {
             Some(event) => {
-                match refresh_input_target(engine, event, &pending.context.target_bindings) {
+                match refresh_input_target(
+                    engine,
+                    event,
+                    &pending.context.target_bindings,
+                    focused_node,
+                ) {
                     Ok(target) => {
                         pending.target = target;
                         retained.push_back(CompletedInput::Event(pending));
@@ -2846,9 +2902,10 @@ fn resolve_input_target(
     engine: &Engine,
     event: &mut ProtocolSemanticEvent,
     target_bindings: &[TargetBinding],
+    focused_node: Option<HostHandle>,
 ) -> BindingResult<Option<InputTarget>> {
     if let ProtocolSemanticEvent::Key { target, token, .. } = event {
-        let Some(focused) = focusable_handle(engine) else {
+        let Some(focused) = focused_node.filter(|handle| focusable_node(engine, *handle)) else {
             *target = None;
             *token = None;
             return Ok(None);
@@ -2860,6 +2917,26 @@ fn resolve_input_target(
         };
         *target = Some(public_target);
         *token = engine.node(focused).ok().and_then(|node| node.callback_token());
+        return Ok(Some(InputTarget {
+            session: public_target.session().get(),
+            node: public_target.node().get(),
+            generation: public_target.generation().get(),
+        }));
+    }
+    if let ProtocolSemanticEvent::Focus { target, focused, .. } = event {
+        let Some(native_target) = *target else { return Ok(None) };
+        if engine.node(native_target).is_err() {
+            return Err(BindingError::invalid_input("focus target is stale"));
+        }
+        if *focused && !focusable_node(engine, native_target) {
+            return Err(BindingError::invalid_input("focus target is ineligible"));
+        }
+        let public_target = if target_bindings.is_empty() {
+            native_target
+        } else {
+            bound_target_handle(native_target, target_bindings)?
+        };
+        *target = Some(public_target);
         return Ok(Some(InputTarget {
             session: public_target.session().get(),
             node: public_target.node().get(),
@@ -2911,6 +2988,7 @@ fn refresh_input_target(
     engine: &Engine,
     event: &mut ProtocolSemanticEvent,
     target_bindings: &[TargetBinding],
+    focused_node: Option<HostHandle>,
 ) -> BindingResult<Option<InputTarget>> {
     match event {
         ProtocolSemanticEvent::Pointer { target, .. }
@@ -2919,7 +2997,7 @@ fn refresh_input_target(
         }
         _ => {}
     }
-    resolve_input_target(engine, event, target_bindings)
+    resolve_input_target(engine, event, target_bindings, focused_node)
 }
 
 #[cfg(test)]
@@ -2928,9 +3006,9 @@ mod input_target_tests {
 
     use super::{
         CommitContext, NativeInputDispatcher, PendingInput, TargetBinding, authority_snapshot,
-        bound_target_handle, native_input_observation, resolve_input_target,
+        bound_target_handle, committed_focus, native_input_observation, resolve_input_target,
     };
-    use sytui_engine::Engine;
+    use sytui_engine::{Engine, StyleCacheNodeIdentity, StyleLocalVariantContext};
     use sytui_protocol::{
         BoundedText, CURRENT_PROTOCOL_REVISION, CallbackToken, EventSequence, HostHandle, KeyPhase,
         Modifiers, Mutation, MutationBatch, NodeGeneration, NodeId, PropertyValue, SemanticEvent,
@@ -3008,6 +3086,14 @@ mod input_target_tests {
         }
     }
 
+    fn focus(sequence: u64, target: Option<HostHandle>, focused: bool) -> SemanticEvent {
+        SemanticEvent::Focus {
+            sequence: EventSequence::new(sequence).expect("sequence"),
+            target,
+            focused,
+        }
+    }
+
     fn routed_engine(with_callback: bool) -> Engine {
         let root = handle(1);
         let child = handle(2);
@@ -3063,7 +3149,7 @@ mod input_target_tests {
 
     fn pending_event(engine: &Engine, mut event: SemanticEvent) -> PendingInput {
         let sequence = event.sequence().get();
-        let target = resolve_input_target(engine, &mut event, &[]).expect("route");
+        let target = resolve_input_target(engine, &mut event, &[], Some(handle(2))).expect("route");
         PendingInput {
             protocol_event: Some(event),
             record: TerminalInputEvent {
@@ -3121,6 +3207,55 @@ mod input_target_tests {
         assert_eq!(events[0].outcome.as_deref(), Some("dispatched"));
         assert_eq!(events[1].sequence, "2");
         assert_eq!(events[1].registration, input.registration);
+    }
+
+    #[test]
+    fn explicit_focus_is_shared_by_native_and_semantic_snapshots() {
+        let engine = routed_engine(false);
+        let focused = authority_snapshot(&engine, 1, &CommitContext::default(), Some(handle(2)))
+            .expect("focused snapshot");
+        assert_eq!(focused.focus.focused_node_id.as_deref(), Some("2"));
+        assert_eq!(focused.semantic_snapshot.focused_node_id.as_deref(), Some("2"));
+
+        let blurred = authority_snapshot(&engine, 2, &CommitContext::default(), None)
+            .expect("blurred snapshot");
+        assert_eq!(blurred.focus.focused_node_id, None);
+        assert_eq!(blurred.semantic_snapshot.focused_node_id, None);
+    }
+
+    #[test]
+    fn stale_focus_event_is_rejected_without_retargeting_input() {
+        let engine = routed_engine(false);
+        let mut event = focus(1, Some(handle(3)), true);
+        let error = resolve_input_target(&engine, &mut event, &[], Some(handle(2)))
+            .expect_err("removed focus target must be rejected");
+        assert_eq!(error.message(), "focus target is stale");
+    }
+
+    #[test]
+    fn focus_style_evidence_requires_a_live_focusable_node() {
+        let engine = routed_engine(false);
+        let focused = vec![(
+            StyleCacheNodeIdentity::new(2, 1),
+            StyleLocalVariantContext::new().with_focus(true),
+        )];
+        assert_eq!(
+            committed_focus(&engine, &focused, None)
+                .expect("focus evidence")
+                .map(|handle| handle.node().get()),
+            Some(2)
+        );
+
+        let stale = vec![(
+            StyleCacheNodeIdentity::new(3, 1),
+            StyleLocalVariantContext::new().with_focus(true),
+        )];
+        assert_eq!(
+            committed_focus(&engine, &stale, None)
+                .expect_err("stale focus evidence must be rejected")
+                .message(),
+            "commit focus evidence names a stale node"
+        );
     }
 
     #[test]
@@ -3213,7 +3348,7 @@ mod input_target_tests {
             .expect("mount applies");
 
         let mut first = key(1);
-        let routed = resolve_input_target(&engine, &mut first, &[])
+        let routed = resolve_input_target(&engine, &mut first, &[], Some(child))
             .expect("route")
             .expect("current focus target");
         assert_eq!(routed.node, 2);
@@ -3232,7 +3367,7 @@ mod input_target_tests {
             .expect("delete applies");
         let mut second = key(2);
         assert!(
-            resolve_input_target(&engine, &mut second, &[])
+            resolve_input_target(&engine, &mut second, &[], Some(child))
                 .expect("route deleted target")
                 .is_none()
         );
@@ -3281,7 +3416,8 @@ mod input_target_tests {
             )
             .expect("sensitive scene applies");
 
-        let snapshot = authority_snapshot(&engine, 1, &CommitContext::default()).expect("snapshot");
+        let snapshot =
+            authority_snapshot(&engine, 1, &CommitContext::default(), None).expect("snapshot");
         let node = snapshot.semantic_snapshot.nodes.first().expect("semantic node");
         assert!(node.redacted);
         assert_eq!(node.name, "textbox");
@@ -5562,11 +5698,13 @@ fn apply_pending_commit(
     candidate: &mut Engine,
     pending: &PendingCommit,
     terminal: &NativeTerminal,
+    previous_focused_node: Option<HostHandle>,
 ) -> BindingResult<(
     NativeEvent,
     sytui_engine::CommittedFrame,
     NativeAuthoritySnapshot,
     NativeInputDispatcher,
+    Option<HostHandle>,
 )> {
     let transaction = commit_transaction(&pending.batch)?;
     candidate.set_style_cache_context(style_cache_context(terminal, pending));
@@ -5622,16 +5760,84 @@ fn apply_pending_commit(
         &native_frame,
         &ansi_spans,
     )?);
-    let observables = authority_snapshot(candidate, transaction, &pending.context)?;
+    let focused_node =
+        committed_focus(candidate, &pending.context.style_states, previous_focused_node)?;
+    let observables = authority_snapshot(candidate, transaction, &pending.context, focused_node)?;
     let input_dispatcher =
         NativeInputDispatcher::from_engine(candidate, &pending.context.target_bindings)?;
-    Ok((event, frame, observables, input_dispatcher))
+    Ok((event, frame, observables, input_dispatcher, focused_node))
+}
+
+fn committed_focus(
+    engine: &Engine,
+    style_states: &[(StyleCacheNodeIdentity, StyleLocalVariantContext)],
+    previous: Option<HostHandle>,
+) -> BindingResult<Option<HostHandle>> {
+    let mut explicit = None;
+    let mut blurred = BTreeSet::new();
+    for (identity, state) in style_states {
+        match state.state(StyleLocalStateKey::Focus) {
+            Some(true) => {
+                if explicit.replace(*identity).is_some() {
+                    return Err(BindingError::invalid_input(
+                        "commit focus evidence names multiple nodes",
+                    ));
+                }
+            }
+            Some(false) => {
+                blurred.insert((identity.id, identity.generation));
+            }
+            None => {}
+        }
+    }
+
+    if let Some(identity) = explicit {
+        let handle = scene_handle(engine, identity).ok_or_else(|| {
+            BindingError::invalid_input("commit focus evidence names a stale node")
+        })?;
+        if !focusable_node(engine, handle) {
+            // `focus` is also a style predicate. Ignore evidence on nodes that
+            // cannot receive interaction focus instead of turning a visual
+            // state update into an input admission failure.
+            return Ok(previous.filter(|focused| focusable_node(engine, *focused)));
+        }
+        return Ok(Some(handle));
+    }
+
+    let Some(previous) = previous else { return Ok(None) };
+    if blurred.contains(&(previous.node().get(), previous.generation().get())) {
+        return Ok(None);
+    }
+    Ok(focusable_node(engine, previous).then_some(previous))
+}
+
+fn scene_handle(engine: &Engine, identity: StyleCacheNodeIdentity) -> Option<HostHandle> {
+    let mut handles = Vec::new();
+    for root in engine.roots() {
+        collect_scene_handles(engine, root, &mut handles).ok()?;
+    }
+    handles.into_iter().find(|handle| {
+        handle.node().get() == identity.id && handle.generation().get() == identity.generation
+    })
+}
+
+fn focusable_node(engine: &Engine, handle: HostHandle) -> bool {
+    engine.node(handle).ok().is_some_and(|node| {
+        property_bool(node.styles(), "focusable") && !property_bool(node.styles(), "disabled")
+    })
+}
+
+fn set_focus_observables(snapshot: &mut NativeAuthoritySnapshot, focused_node: Option<HostHandle>) {
+    let focused_node_id = focused_node.map(|handle| handle.node().get().to_string());
+    snapshot.focus.focused_node_id.clone_from(&focused_node_id);
+    snapshot.semantic_snapshot.focused_node_id = focused_node_id;
 }
 
 fn authority_snapshot(
     engine: &Engine,
     transaction: u64,
     context: &CommitContext,
+    focused_node: Option<HostHandle>,
 ) -> BindingResult<NativeAuthoritySnapshot> {
     let mut handles = Vec::new();
     for root in engine.roots() {
@@ -5692,7 +5898,7 @@ fn authority_snapshot(
         scene: NativeSceneSnapshot { root_id, nodes },
         style: NativeStyleSnapshot { classes },
         focus: NativeFocusSnapshot {
-            focused_node_id: focus_order.first().cloned(),
+            focused_node_id: focused_node.map(|handle| handle.node().get().to_string()),
             order: focus_order,
             scope: String::from("root"),
         },
@@ -5701,7 +5907,7 @@ fn authority_snapshot(
             spec_revision: String::from("0.4"),
             session_generation: context.session_generation.to_string(),
             revision: transaction.to_string(),
-            focused_node_id: None,
+            focused_node_id: focused_node.map(|handle| handle.node().get().to_string()),
             nodes: semantic_nodes,
             textual_projection,
             live_updates: Vec::new(),
@@ -6033,18 +6239,6 @@ fn dispatch_outcome_name(
         ) => "stale",
         Err(_) => "rejected",
     }
-}
-
-fn focusable_handle(engine: &Engine) -> Option<HostHandle> {
-    let mut handles = Vec::new();
-    for root in engine.roots() {
-        collect_scene_handles(engine, root, &mut handles).ok()?;
-    }
-    handles.into_iter().find(|handle| {
-        engine.node(*handle).ok().is_some_and(|node| {
-            property_bool(node.styles(), "focusable") && !property_bool(node.styles(), "disabled")
-        })
-    })
 }
 
 fn assemble_input(

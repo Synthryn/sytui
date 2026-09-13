@@ -144,7 +144,7 @@
       "rootId": "1"
     },
     "semanticSnapshot": {
-      "focusedNodeId": null,
+      "focusedNodeId": "2",
       "fullResync": true,
       "liveUpdates": [],
       "nodes": [
@@ -242,7 +242,7 @@
           "transaction": "2"
         },
         "semanticSnapshot": {
-          "focusedNodeId": null,
+          "focusedNodeId": "2",
           "fullResync": true,
           "liveUpdates": [],
           "nodes": [

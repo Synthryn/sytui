@@ -66,7 +66,7 @@ for (const fixture of corpus.fixtures) {
     cancel,
     close,
     error: errorSnapshot(stimulus),
-    semanticSnapshot: semanticSnapshot(result.root, transaction),
+    semanticSnapshot: semanticSnapshot(result.root, transaction, interactions.focusedNodeId),
     version: wireVersion(),
     limits: { ...NATIVE_WIRE_LIMITS },
   });
@@ -158,6 +158,10 @@ function interactionSnapshots(stimulus, transaction) {
   if (!prepared.ok || !host.commitArtifacts(prepared.value).ok) {
     fail("Node interaction runtime rejected the interaction artifacts");
   }
+  const focused = host.focusNode(2n);
+  if (!focused.ok || focused.value !== 2n) {
+    fail("Node interaction runtime rejected the real focus route");
+  }
   const focus = host.snapshot;
   const input = stimulus.input;
   const dispatched = host.dispatch({
@@ -171,6 +175,7 @@ function interactionSnapshots(stimulus, transaction) {
   if (command === null) fail("Node interaction runtime did not route the input command");
   return {
     host,
+    focusedNodeId: focus.focusedNodeId,
     focus: {
       focusedNodeId: focus.focusedNodeId?.toString() ?? null,
       order: interaction.focusOrder.map((nodeId) => nodeId.toString()),
@@ -278,7 +283,7 @@ function styleSnapshot(reconciliations) {
   };
 }
 
-function semanticSnapshot(root, revision) {
+function semanticSnapshot(root, revision, focusedNodeId) {
   const sceneResult = lowerSemanticTree(root, {
     sessionGeneration: 1n,
     revision,
@@ -286,7 +291,7 @@ function semanticSnapshot(root, revision) {
     viewport: { columns: 80, rows: 24 },
   });
   if (!sceneResult.ok) fail("Node semantic runtime rejected the reconciled root");
-  const artifacts = semanticArtifactsForScene(sceneResult.value, null);
+  const artifacts = semanticArtifactsForScene(sceneResult.value, focusedNodeId);
   if (!artifacts.ok) fail("Node accessibility runtime rejected the semantic scene");
   return artifacts.value.accessibility;
 }

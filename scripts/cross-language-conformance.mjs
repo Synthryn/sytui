@@ -473,8 +473,12 @@ function captureRustSequence(batches, packages, stimulus = null) {
   });
   let acknowledgement = null;
   try {
-    for (const batch of batches) {
-      acknowledgement = session.commit(batch);
+    for (const [index, batch] of batches.entries()) {
+      const context = stimulus === null ? undefined : focusContext(index + 1);
+      acknowledgement =
+        context !== undefined && session.commitWithContext !== undefined
+          ? session.commitWithContext(batch, context)
+          : session.commit(batch);
       if (acknowledgement.accepted !== true) {
         throw new Error("Rust rejected an adapter mutation batch");
       }
@@ -525,6 +529,17 @@ function captureRustSequence(batches, packages, stimulus = null) {
   } finally {
     if (!session.isDisposed()) session.dispose();
   }
+}
+
+function focusContext(sceneRevision) {
+  return {
+    sessionGeneration: "1",
+    sceneRevision: String(sceneRevision),
+    rootEpoch: "0",
+    columns: 80,
+    rows: 24,
+    styleStates: [{ node: "2", generation: "1", focus: true }],
+  };
 }
 
 function waitForReadyInput(session) {
