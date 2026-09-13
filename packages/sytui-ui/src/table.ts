@@ -42,7 +42,7 @@ import {
   suffixedId,
 } from "./catalogue/shell-policy.ts";
 import type { CatalogueComponent, TablePartStyles, TableProps } from "./component-types.ts";
-import { mergeUIClassName, uiThemePaintClassName, uiThemeStateClassName } from "./theme.ts";
+import { mergeUIClassName, uiThemePaintClassName } from "./theme.ts";
 import {
   boundedTableOffset,
   fixedCellHeight,
@@ -636,7 +636,7 @@ function tableRows(options: TableRowsOptions): readonly UIElement[] {
         children: rowContent,
         className: mergeUIClassName(
           partStyles?.row?.style?.recipe === undefined
-            ? uiThemeStateClassName("ui-table")
+            ? uiThemePaintClassName("ui-table")
             : undefined,
           partStyles?.row?.className,
         ),
@@ -791,7 +791,9 @@ function tableClassName(
 ): TableProps["className"] {
   const rootStyle = mergeUIStyle(sourceStyle, partStyles?.root?.style);
   return mergeUIClassName(
-    rootStyle?.recipe === undefined ? uiThemePaintClassName("ui-table") : undefined,
+    rootStyle?.recipe === undefined
+      ? uiThemePaintClassName("ui-table", { background: false })
+      : undefined,
     mergeUIClassName(sourceClassName, partStyles?.root?.className),
   );
 }

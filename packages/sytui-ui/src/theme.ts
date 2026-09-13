@@ -684,21 +684,33 @@ export function uiThemeStateClassName(name: UIThemeRecipeName): string | undefin
 }
 
 /** Keep recipe paint while letting collection layout stay cell-size aware. */
-export function uiThemePaintClassName(name: UIThemeRecipeName): string | undefined {
+export interface UIThemePaintClassNameOptions {
+  readonly background?: boolean;
+}
+
+export function uiThemePaintClassName(
+  name: UIThemeRecipeName,
+  options: UIThemePaintClassNameOptions = {},
+): string | undefined {
   return joinThemeUtilities(
     name,
     (utility) =>
       utility.includes(":") ||
       /^(?:fg-|bg-|border-)/u.test(utility) ||
       /^(?:bold|dim|italic|underline)$/u.test(utility),
+    options.background !== false,
   );
 }
 
 function joinThemeUtilities(
   name: UIThemeRecipeName,
   include: (utility: string) => boolean,
+  includeBackground = true,
 ): string | undefined {
-  const utilities = UI_THEME_CLASS_NAMES[name].split(" ").filter(include).join(" ");
+  const utilities = UI_THEME_CLASS_NAMES[name]
+    .split(" ")
+    .filter((utility) => include(utility) && (includeBackground || !utility.startsWith("bg-")))
+    .join(" ");
   return utilities.length === 0 ? undefined : utilities;
 }
 

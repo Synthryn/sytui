@@ -365,7 +365,7 @@ function renderTabChildren(options: TabRenderOptions): readonly UIElement[] {
         children: selected ? [selectionMarker(), tabLabel] : tabLabel,
         className: mergeUIClassName(
           options.partStyles?.tab?.style?.recipe === undefined
-            ? uiThemeStateClassName("ui-button")
+            ? uiThemePaintClassName("ui-button")
             : undefined,
           options.partStyles?.tab?.className,
         ),

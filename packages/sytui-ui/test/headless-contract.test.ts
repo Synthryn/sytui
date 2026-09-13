@@ -89,10 +89,13 @@ describe("headless component part contracts", () => {
 
     const tabList = tabs.children[0];
     const panel = tabs.children[1];
-    expect(tabs.props.className).toBe("border-danger");
-    expect(tabList?.props.className).toBe("bg-surface");
-    expect(tabList?.children[1]?.props.className).toBe("selected:bg-selection");
-    expect(panel?.props.className).toBe("p-2");
+    expect(tabs.props.className).toContain("border-danger");
+    expect(tabs.props.className).toContain("bg-surface");
+    expect(tabList?.props.className).toContain("bg-surface");
+    expect(tabList?.props.className).toContain("border-border");
+    expect(tabList?.children[1]?.props.className).toContain("selected:bg-selection");
+    expect(panel?.props.className).toContain("p-2");
+    expect(panel?.props.className).toContain("bg-surface");
     expect(tabList?.children[1]?.props.semantics).toMatchObject({
       role: "tab",
       state: { selected: true, disabled: false },
@@ -114,8 +117,10 @@ describe("headless component part contracts", () => {
     });
 
     const selected = list.children[1];
-    expect(list.props.className).toBe("border-danger");
-    expect(selected?.props.className).toBe("selected:bg-selection");
+    expect(list.props.className).toContain("border-danger");
+    expect(list.props.className).toContain("fg-text");
+    expect(selected?.props.className).toContain("bg-surface");
+    expect(selected?.props.className).toContain("selected:bg-selection");
     expect(selected?.props.semantics).toMatchObject({
       role: "listitem",
       state: { selected: true, disabled: false },

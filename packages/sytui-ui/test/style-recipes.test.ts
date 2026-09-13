@@ -138,14 +138,16 @@ describe("@sytui/ui semantic visual recipes", () => {
       rows: [{ id: "one", cells: ["One"] }],
     });
 
-    expect(list.props.className).toContain("bg-surface");
+    expect(list.props.className).toContain("fg-text");
     expect(list.props.className).toContain("bg-danger");
     expect(list.props.className).toContain("bold");
+    expect(list.children[0]?.props.className).toContain("bg-surface");
     expect(list.children[0]?.props.className).toContain("underline");
     expect(tabs.props.className).toContain("bg-surface");
     expect(tabs.children[0]?.props.className).toContain("gap-2");
     expect(tabs.children[1]?.props.className).toContain("p-0");
-    expect(table.props.className).toContain("bg-surface");
+    expect(table.props.className).toContain("fg-text");
+    expect(table.children[1]?.children[1]?.props.className).toContain("bg-surface");
     expect(table.children[1]?.children[1]?.props.className).toContain("selected:bg-selection");
 
     for (const presetName of UI_THEME_PRESET_NAMES) {
@@ -153,7 +155,7 @@ describe("@sytui/ui semantic visual recipes", () => {
       expect(rendered.cellFrame.columns).toBe(40);
       expect(rendered.cellFrame.cells).toHaveLength(40 * 8);
     }
-    expect(table.props.className).toContain("bg-surface");
+    expect(table.props.className).toContain("fg-text");
   });
 
   it("keeps a selected collection row perceivable at 20 columns without colour", () => {
