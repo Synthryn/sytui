@@ -1,7 +1,6 @@
 package main
 
 import (
-	"context"
 	"encoding/binary"
 	"encoding/hex"
 	"encoding/json"
@@ -64,10 +63,7 @@ func main() {
 			_ = runtimeOwner.Close()
 			fatal("create reconciler for %s: %v", fixtureID, err)
 		}
-		callbackEvents := make([]sytui.Event, 0, 2)
-		if _, err := reconciler.RegisterCallback("root/key:status", func(event sytui.Event) {
-			callbackEvents = append(callbackEvents, event)
-		}); err != nil {
+		if _, err := reconciler.RegisterCallback("root/key:status", func(sytui.Event) {}); err != nil {
 			fatal("register callback for %s: %v", fixtureID, err)
 		}
 		submit := func(node sytui.Node) sytui.ReconcileResult {
@@ -99,16 +95,21 @@ func main() {
 		if commit.Kind != sytui.MutationTagCommit {
 			fatal("reconciler did not emit a commit for %s", fixtureID)
 		}
-		handles := make(map[string]string, len(result.Handles))
-		for identity, handle := range result.Handles {
-			handles[identity] = fmt.Sprintf("%d", handle.Node)
-		}
 		statusHandle := result.Handles["root/key:status"]
 		callbacks := reconciler.Callbacks()
-		if _, err := reconciler.DispatchInput(context.Background(), eventBatch(statusHandle, 1, stringValue(stimulus["input"].(map[string]any)["commandId"]))); err != nil {
+		nativeBeforeInput, err := session.Snapshot()
+		if err != nil {
+			fatal("snapshot before input for %s: %v", fixtureID, err)
+		}
+		inputStimulus := stimulus["input"].(map[string]any)
+		nativeAfterInput, err := session.DispatchKey(stringValue(inputStimulus["key"]), stringSlice(inputStimulus["modifiers"]))
+		if err != nil {
 			fatal("dispatch input for %s: %v", fixtureID, err)
 		}
-		events := eventSnapshot(callbackEvents)
+		if nativeAfterInput.Input == nil {
+			fatal("Rust input snapshot omitted input for %s", fixtureID)
+		}
+		events := nativeEventSnapshot(nativeAfterInput.Events)
 		if boolValue(stimulus["cancel"]) {
 			if !reconciler.UnregisterCallback("root/key:status") {
 				fatal("cancel callback for %s", fixtureID)
@@ -140,21 +141,20 @@ func main() {
 			"wire": map[string]any{
 				"mutationHexes": mutationHexes,
 			},
-			"scene": sceneSnapshot(reconciliations, handles),
+			"scene": nativeBeforeInput.Scene,
 			"mutation": map[string]any{
 				"accepted":    true,
 				"transaction": fmt.Sprintf("%d", commit.Transaction),
 			},
-			"style": styleSnapshot(reconciliations),
-			"unsupported": map[string]any{
-				"focus": "focus routing is owned by Rust; Go exposes no focus API",
-				"input": "input dispatch is owned by Rust; Go exposes no input API",
-			},
+			"style":            nativeBeforeInput.Style,
+			"focus":            nativeBeforeInput.Focus,
+			"input":            nativeAfterInput.Input,
+			"unsupported":      map[string]any{},
 			"events":           events,
 			"cancel":           cancel,
 			"close":            close,
 			"error":            errorSnapshot(stimulus),
-			"semanticSnapshot": unsupportedArtifact("Go reconciler exposes no accessibility snapshot API"),
+			"semanticSnapshot": nativeBeforeInput.SemanticSnapshot,
 			"version":          wireVersion(),
 			"limits": map[string]any{
 				"maxBatchBytes":      sytui.NativeWireMaxBatchBytes,
@@ -182,6 +182,18 @@ func scene(stimulus map[string]any, textValue string) sytui.Node {
 			Key:          stringValue(child["key"]),
 			Text:         textValue,
 			StyleClasses: stringValue(child["className"]),
+			Styles: map[string]sytui.PropertyValue{
+				"focusable": {Kind: sytui.PropertyValueBool, Bool: true},
+			},
+			Properties: map[string]sytui.PropertyValue{
+				"actionId":      {Kind: sytui.PropertyValueText, Text: "1"},
+				"commandId":     {Kind: sytui.PropertyValueText, Text: stringValue(stimulus["input"].(map[string]any)["commandId"])},
+				"inputKey":      {Kind: sytui.PropertyValueText, Text: stringValue(stimulus["input"].(map[string]any)["key"])},
+				"inputRoute":    {Kind: sytui.PropertyValueText, Text: stringValue(stimulus["input"].(map[string]any)["route"])},
+				"semanticName":  {Kind: sytui.PropertyValueText, Text: textValue},
+				"semanticRole":  {Kind: sytui.PropertyValueText, Text: stringValue(child["semanticRole"])},
+				"semanticValue": {Kind: sytui.PropertyValueText, Text: textValue},
+			},
 		}},
 	}
 }
@@ -303,6 +315,46 @@ func appendU32(bytes []byte, value uint32) []byte {
 	var encoded [4]byte
 	binary.LittleEndian.PutUint32(encoded[:], value)
 	return append(bytes, encoded[:]...)
+}
+
+func stringSlice(value any) []string {
+	values, ok := value.([]any)
+	if !ok {
+		fatal("expected a string array")
+	}
+	result := make([]string, 0, len(values))
+	for _, raw := range values {
+		text, ok := raw.(string)
+		if !ok {
+			fatal("expected a string array")
+		}
+		result = append(result, text)
+	}
+	return result
+}
+
+func nativeEventSnapshot(events []sytui.EventSnapshot) []map[string]any {
+	snapshot := make([]map[string]any, 0, len(events))
+	for _, event := range events {
+		targetID := event.TargetID
+		if targetID == "" {
+			targetID = "0"
+		}
+		switch event.Kind {
+		case "keyboard":
+			snapshot = append(snapshot, map[string]any{
+				"kind": "keyboard", "key": event.Key, "modifiers": event.Modifiers,
+				"sequence": event.Sequence, "targetId": targetID,
+			})
+		case "action":
+			snapshot = append(snapshot, map[string]any{
+				"actionId": event.ActionID, "commandId": event.CommandID,
+				"inputRoute": event.InputRoute, "kind": "action", "outcome": event.Outcome,
+				"sequence": event.Sequence, "targetId": targetID,
+			})
+		}
+	}
+	return snapshot
 }
 
 func eventSnapshot(events []sytui.Event) []map[string]any {

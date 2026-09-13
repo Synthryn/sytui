@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"reflect"
+	"sort"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -41,6 +42,8 @@ type Node struct {
 	Key           string
 	Text          string
 	StyleClasses  string
+	Properties    map[string]PropertyValue
+	Styles        map[string]PropertyValue
 	Children      []Node
 	Component     string
 	CallbackToken uint64
@@ -578,6 +581,40 @@ func validatePropertyValue(value PropertyValue) error {
 	default:
 		return fmt.Errorf("%w: property value kind %d is invalid", ErrInvalidNode, value.Kind)
 	}
+}
+
+func validateNodeValues(values map[string]PropertyValue) error {
+	for name, value := range values {
+		if err := validateMutationName(name); err != nil {
+			return err
+		}
+		if err := validatePropertyValue(value); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func clonePropertyValues(values map[string]PropertyValue) map[string]PropertyValue {
+	if len(values) == 0 {
+		return nil
+	}
+	copyValues := make(map[string]PropertyValue, len(values))
+	for name, value := range values {
+		copyValue := value
+		copyValue.Bytes = append([]byte(nil), value.Bytes...)
+		copyValues[name] = copyValue
+	}
+	return copyValues
+}
+
+func sortedPropertyNames(values map[string]PropertyValue) []string {
+	names := make([]string, 0, len(values))
+	for name := range values {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	return names
 }
 
 func propertyValueTextBytes(value PropertyValue) int {
@@ -1274,6 +1311,8 @@ type retainedNode struct {
 	component     string
 	text          string
 	styleClasses  string
+	properties    map[string]PropertyValue
+	styles        map[string]PropertyValue
 	callbackToken uint64
 	customPaint   *CustomPaintNode
 	forceCell     bool
@@ -1708,6 +1747,12 @@ func (r *Reconciler) visit(node Node, identity, parent string, parentSurvives bo
 	if err := validateText(node.StyleClasses); err != nil {
 		return fmt.Errorf("%w: style classes: %v", ErrInvalidNode, err)
 	}
+	if err := validateNodeValues(node.Properties); err != nil {
+		return fmt.Errorf("%w: properties: %v", ErrInvalidNode, err)
+	}
+	if err := validateNodeValues(node.Styles); err != nil {
+		return fmt.Errorf("%w: styles: %v", ErrInvalidNode, err)
+	}
 	previous, hadPrevious := r.records[identity]
 	customPaint := cloneCustomPaint(node.CustomPaint)
 	if node.Kind == KindCustomPaint {
@@ -1735,6 +1780,8 @@ func (r *Reconciler) visit(node Node, identity, parent string, parentSurvives bo
 		component:     node.Component,
 		text:          nodeText(node),
 		styleClasses:  node.StyleClasses,
+		properties:    clonePropertyValues(node.Properties),
+		styles:        clonePropertyValues(node.Styles),
 		callbackToken: callbackToken,
 		customPaint:   customPaint,
 		forceCell:     node.ForceCell,
@@ -1958,6 +2005,7 @@ func (r *Reconciler) emitCreatesAndUpdates(next map[string]retainedNode, order [
 			if nextRecord.styleClasses != "" {
 				*operations = append(*operations, Mutation{Kind: MutationTagSetStyleClasses, Handle: nextRecord.handle, StyleClasses: nextRecord.styleClasses})
 			}
+			emitNodeValues(nextRecord, operations)
 			if nextRecord.callbackToken != 0 {
 				*operations = append(*operations, Mutation{Kind: MutationTagCallback, Handle: nextRecord.handle, Token: nextRecord.callbackToken})
 			}
@@ -1973,6 +2021,7 @@ func (r *Reconciler) emitCreatesAndUpdates(next map[string]retainedNode, order [
 		if previous.styleClasses != nextRecord.styleClasses {
 			*operations = append(*operations, Mutation{Kind: MutationTagSetStyleClasses, Handle: nextRecord.handle, StyleClasses: nextRecord.styleClasses})
 		}
+		emitNodeValues(nextRecord, operations)
 		if nextRecord.callbackToken != 0 && nextRecord.callbackToken != previous.callbackToken {
 			*operations = append(*operations, Mutation{Kind: MutationTagCallback, Handle: nextRecord.handle, Token: nextRecord.callbackToken})
 		}
@@ -1982,6 +2031,19 @@ func (r *Reconciler) emitCreatesAndUpdates(next map[string]retainedNode, order [
 				*operations = append(*operations, Mutation{Kind: MutationTagSetCustomPaint, Handle: nextRecord.handle, CustomPaint: nextPaint})
 			}
 		}
+	}
+}
+
+func emitNodeValues(node retainedNode, operations *[]Mutation) {
+	for _, name := range sortedPropertyNames(node.styles) {
+		*operations = append(*operations, Mutation{
+			Kind: MutationTagSetStyle, Handle: node.handle, Name: name, Value: node.styles[name],
+		})
+	}
+	for _, name := range sortedPropertyNames(node.properties) {
+		*operations = append(*operations, Mutation{
+			Kind: MutationTagSetProperty, Handle: node.handle, Name: name, Value: node.properties[name],
+		})
 	}
 }
 

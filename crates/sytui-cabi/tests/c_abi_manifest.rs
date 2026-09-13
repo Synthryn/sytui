@@ -195,6 +195,13 @@ fn rust_layout(name: &str) -> (usize, BTreeMap<&'static str, usize>) {
                 ("total", std::mem::offset_of!(sytui_cabi::SytuiOutput, total)),
             ]),
         ),
+        "snapshot" => (
+            std::mem::size_of::<sytui_cabi::SytuiSnapshot>(),
+            BTreeMap::from([
+                ("bytes", std::mem::offset_of!(sytui_cabi::SytuiSnapshot, bytes)),
+                ("len", std::mem::offset_of!(sytui_cabi::SytuiSnapshot, len)),
+            ]),
+        ),
         _ => unreachable!("layout {name} has no Rust representation in this test"),
     }
 }
@@ -204,7 +211,7 @@ fn manifest_digest_revision_values_and_statuses_are_canonical() {
     let manifest = manifest();
     let root = root_object(&manifest);
     assert_eq!(string_field(root, "contractId"), "sytui.c-abi");
-    assert_eq!(string_field(root, "revision"), "0.3");
+    assert_eq!(string_field(root, "revision"), "0.4");
     assert_eq!(string_field(root, "hashAlgorithm"), "sha256");
     assert_eq!(string_field(root, "digestScope"), "canonical-json-with-manifestDigest-omitted");
     assert_eq!(string_field(root, "manifestDigest"), SYTUI_C_ABI_MANIFEST_DIGEST);
@@ -222,6 +229,7 @@ fn manifest_digest_revision_values_and_statuses_are_canonical() {
     assert_eq!(header_number("SYTUI_C_ABI_MIN_MINOR"), u64::from(SYTUI_C_ABI_MIN_MINOR));
     assert_eq!(header_number("SYTUI_C_ABI_MINOR"), u64::from(SYTUI_C_ABI_MINOR));
     assert_eq!(header_number("SYTUI_MAX_BATCH_BYTES"), SYTUI_MAX_BATCH_BYTES);
+    assert_eq!(header_number("SYTUI_MAX_SNAPSHOT_BYTES"), sytui_cabi::SYTUI_MAX_SNAPSHOT_BYTES);
     let cell_frame = object_field(root, "cellFrame");
     let cell_frame_revision = object_field(cell_frame, "revision");
     assert_eq!(number_field(cell_frame_revision, "major"), 0);
@@ -258,7 +266,7 @@ fn manifest_digest_revision_values_and_statuses_are_canonical() {
 fn manifest_layouts_match_repr_c_rust_types_and_header_assertions() {
     let manifest = manifest();
     let layouts = object_field(root_object(&manifest), "layouts");
-    for name in ["version", "error", "commitReceipt", "event", "output"] {
+    for name in ["version", "error", "commitReceipt", "event", "output", "snapshot"] {
         let layout = object_field(layouts, name);
         let (size, offsets) = rust_layout(name);
         assert_eq!(number_field(layout, "size"), u64::try_from(size).expect("size fits"));
@@ -272,6 +280,7 @@ fn manifest_layouts_match_repr_c_rust_types_and_header_assertions() {
             "commitReceipt" => "SytuiCommitReceipt",
             "event" => "SytuiEvent",
             "output" => "SytuiOutput",
+            "snapshot" => "SytuiSnapshot",
             _ => panic!("unknown layout {name}"),
         };
         assert!(HEADER.contains(&format!("sizeof({c_name}) == {size}")));
@@ -293,6 +302,7 @@ fn manifest_ownership_and_exports_match_header_and_rust_surface() {
     assert_eq!(string_field(ownership, "cellFrame"), "borrowed-for-submit-call");
     assert_eq!(string_field(ownership, "events"), "rust-owned-release-sytui_event_drain_release");
     assert_eq!(string_field(ownership, "output"), "rust-owned-release-sytui_output_release");
+    assert_eq!(string_field(ownership, "snapshot"), "rust-owned-release-sytui_snapshot_release");
     assert_eq!(string_field(ownership, "error"), "caller-owned-cleared-by-sytui_error_clear");
     assert!(HEADER.contains("batch` is borrowed for the duration"));
     assert!(HEADER.contains("event array is Rust-owned until sytui_event_drain_release"));

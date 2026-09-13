@@ -96,3 +96,72 @@ func TestNativeVersionHandshakeFailsClosed(t *testing.T) {
 		}
 	}
 }
+
+func TestNativeAuthoritySnapshotRoutesFocusInputAndSemantics(t *testing.T) {
+	runtimeOwner, err := NewRuntime()
+	if err != nil {
+		t.Fatalf("new runtime: %v", err)
+	}
+	session, err := runtimeOwner.OpenSession(80, 24)
+	if err != nil {
+		t.Fatalf("open session: %v", err)
+	}
+	reconciler, err := NewReconcilerForSession(session)
+	if err != nil {
+		t.Fatalf("new reconciler: %v", err)
+	}
+	if _, err := reconciler.RegisterCallback("root/key:status", func(Event) {}); err != nil {
+		t.Fatalf("register callback: %v", err)
+	}
+	_, _, err = reconciler.Submit(Node{
+		Kind:         KindView,
+		StyleClasses: "col gap-1",
+		Children: []Node{{
+			Kind:         KindText,
+			Key:          "status",
+			Text:         "ready",
+			StyleClasses: "fg-text bg-canvas",
+			Styles: map[string]PropertyValue{
+				"focusable": {Kind: PropertyValueBool, Bool: true},
+			},
+			Properties: map[string]PropertyValue{
+				"actionId":      {Kind: PropertyValueText, Text: "1"},
+				"commandId":     {Kind: PropertyValueText, Text: "shell.activate"},
+				"inputKey":      {Kind: PropertyValueText, Text: "Enter"},
+				"inputRoute":    {Kind: PropertyValueText, Text: "keyboard"},
+				"semanticName":  {Kind: PropertyValueText, Text: "ready"},
+				"semanticRole":  {Kind: PropertyValueText, Text: "button"},
+				"semanticValue": {Kind: PropertyValueText, Text: "ready"},
+			},
+		}},
+	})
+	if err != nil {
+		t.Fatalf("submit scene: %v", err)
+	}
+	snapshot, err := session.Snapshot()
+	if err != nil {
+		t.Fatalf("snapshot: %v", err)
+	}
+	if snapshot.Focus.FocusedNodeID == nil || *snapshot.Focus.FocusedNodeID != "2" {
+		t.Fatalf("focus snapshot = %+v", snapshot.Focus)
+	}
+	if len(snapshot.SemanticSnapshot.Nodes) != 1 || snapshot.SemanticSnapshot.Nodes[0].Role != "button" {
+		t.Fatalf("semantic snapshot = %+v", snapshot.SemanticSnapshot)
+	}
+	dispatched, err := session.DispatchKey("Enter", nil)
+	if err != nil {
+		t.Fatalf("dispatch key: %v", err)
+	}
+	if dispatched.Input == nil || dispatched.Input.Outcome != "completed" {
+		t.Fatalf("input snapshot = %+v", dispatched.Input)
+	}
+	if len(dispatched.Events) != 2 || dispatched.Events[1].Kind != "action" {
+		t.Fatalf("event snapshot = %+v", dispatched.Events)
+	}
+	if err := session.Close(); err != nil {
+		t.Fatalf("close session: %v", err)
+	}
+	if err := runtimeOwner.Close(); err != nil {
+		t.Fatalf("close runtime: %v", err)
+	}
+}

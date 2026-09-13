@@ -12,13 +12,21 @@ is reused. Release functions clear their descriptors and are idempotent for a
 null slot.
 
 The caller must negotiate `SytuiVersion` with `sytui_runtime_create` before
-using a runtime. The current 0.x range is `0.3` through `0.3`; `0.0` through
+using a runtime. The current 0.x range is `0.3` through `0.4`; `0.0` through
 `0.2`, future minors, and other majors are rejected. Because this is a 0.x
 contract, minor revisions may intentionally retire incompatible historical
 wire contracts; callers must negotiate rather than assume minor compatibility.
 The runtime-created session ID is returned by `sytui_session_id` for encoding
 protocol handles.
-Batch and external cell-frame lengths are capped at `SYTUI_MAX_BATCH_BYTES`.
+Batch, snapshot, and external cell-frame lengths are capped at their matching
+`SYTUI_MAX_*_BYTES` constant.
+
+`sytui_session_snapshot` returns the latest Rust-owned retained scene, focus,
+semantic, input, and dispatcher-event observables as bounded UTF-8 JSON.
+`sytui_session_dispatch_key` routes one key through the Rust semantic
+dispatcher before returning the same snapshot. Snapshot bytes are borrowed by
+the caller only for the duration of their use and must be released with
+`sytui_snapshot_release`.
 
 `sytui_session_submit_cell_frame` accepts one complete `SYTC` panel snapshot
 with an exact pinned Unicode profile hash and queues it without interpreting

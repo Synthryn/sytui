@@ -10,7 +10,9 @@ package sytui
 import "C"
 
 import (
+	"encoding/json"
 	"errors"
+	"fmt"
 	"runtime"
 	"sync"
 	"sync/atomic"
@@ -251,6 +253,124 @@ func (s *Session) SessionID() (uint64, error) {
 
 // ID is an alias for SessionID.
 func (s *Session) ID() (uint64, error) { return s.SessionID() }
+
+// Snapshot copies the latest Rust-owned authority snapshot into Go memory.
+// Scene, focus, semantic, input, and event values are all produced by Rust;
+// this method only decodes the bounded JSON transport.
+func (s *Session) Snapshot() (AuthoritySnapshot, error) {
+	if s == nil {
+		return AuthoritySnapshot{}, &Error{Code: StatusInvalidHandle}
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	ptr, err := s.active()
+	if err != nil {
+		return AuthoritySnapshot{}, err
+	}
+	var snapshot C.SytuiSnapshot
+	var value C.SytuiError
+	status := C.sytui_session_snapshot(ptr, &snapshot, &value)
+	if err := statusError(status, value); err != nil {
+		return AuthoritySnapshot{}, err
+	}
+	result, copyErr := copySnapshot(snapshot)
+	releaseErr := releaseSnapshot(&snapshot)
+	if copyErr != nil {
+		return AuthoritySnapshot{}, copyErr
+	}
+	if releaseErr != nil {
+		return AuthoritySnapshot{}, releaseErr
+	}
+	return result, nil
+}
+
+// DispatchKey routes one key through Rust's semantic dispatcher and returns
+// the resulting authority snapshot. Modifiers use the names shift, alt,
+// control, and meta.
+func (s *Session) DispatchKey(key string, modifiers []string) (AuthoritySnapshot, error) {
+	if len(key) == 0 || len(key) > NativeWireMaxTextBytes {
+		return AuthoritySnapshot{}, fmt.Errorf("sytui: key length is outside the native limit")
+	}
+	bits, err := modifierBits(modifiers)
+	if err != nil {
+		return AuthoritySnapshot{}, err
+	}
+	if s == nil {
+		return AuthoritySnapshot{}, &Error{Code: StatusInvalidHandle}
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	ptr, err := s.active()
+	if err != nil {
+		return AuthoritySnapshot{}, err
+	}
+	var snapshot C.SytuiSnapshot
+	var value C.SytuiError
+	keyBytes := []byte(key)
+	status := C.sytui_session_dispatch_key(
+		ptr,
+		bytesPointer(keyBytes),
+		C.uint64_t(len(keyBytes)),
+		C.uint16_t(bits),
+		&snapshot,
+		&value,
+	)
+	runtime.KeepAlive(keyBytes)
+	if err := statusError(status, value); err != nil {
+		return AuthoritySnapshot{}, err
+	}
+	result, copyErr := copySnapshot(snapshot)
+	releaseErr := releaseSnapshot(&snapshot)
+	if copyErr != nil {
+		return AuthoritySnapshot{}, copyErr
+	}
+	if releaseErr != nil {
+		return AuthoritySnapshot{}, releaseErr
+	}
+	return result, nil
+}
+
+func modifierBits(modifiers []string) (uint16, error) {
+	var bits uint16
+	for _, modifier := range modifiers {
+		var bit uint16
+		switch modifier {
+		case "shift":
+			bit = 1
+		case "alt":
+			bit = 2
+		case "control", "ctrl":
+			bit = 4
+		case "meta":
+			bit = 8
+		default:
+			return 0, fmt.Errorf("sytui: unsupported modifier %q", modifier)
+		}
+		if bits&bit != 0 {
+			return 0, fmt.Errorf("sytui: duplicate modifier %q", modifier)
+		}
+		bits |= bit
+	}
+	return bits, nil
+}
+
+func copySnapshot(snapshot C.SytuiSnapshot) (AuthoritySnapshot, error) {
+	if uint64(snapshot.len) > uint64(maxInt()) || snapshot.len == 0 || snapshot.bytes == nil {
+		return AuthoritySnapshot{}, &Error{Code: StatusInternalError}
+	}
+	bytes := unsafe.Slice((*byte)(unsafe.Pointer(snapshot.bytes)), int(snapshot.len))
+	var result AuthoritySnapshot
+	if err := json.Unmarshal(bytes, &result); err != nil {
+		return AuthoritySnapshot{}, fmt.Errorf("sytui: decode native snapshot: %w", err)
+	}
+	return result, nil
+}
+
+func releaseSnapshot(snapshot *C.SytuiSnapshot) error {
+	var value C.SytuiError
+	status := C.sytui_snapshot_release(snapshot, &value)
+	return statusError(status, value)
+}
 
 func bytesPointer(bytes []byte) *C.uint8_t {
 	if len(bytes) == 0 {

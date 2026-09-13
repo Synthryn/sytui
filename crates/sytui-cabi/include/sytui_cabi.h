@@ -9,8 +9,9 @@ extern "C" {
 
 #define SYTUI_C_ABI_MAJOR UINT16_C(0)
 #define SYTUI_C_ABI_MIN_MINOR UINT16_C(3)
-#define SYTUI_C_ABI_MINOR UINT16_C(3)
+#define SYTUI_C_ABI_MINOR UINT16_C(4)
 #define SYTUI_MAX_BATCH_BYTES UINT64_C(1048576)
+#define SYTUI_MAX_SNAPSHOT_BYTES UINT64_C(1048576)
 #define SYTUI_CELL_FRAME_MAJOR UINT16_C(0)
 #define SYTUI_CELL_FRAME_MINOR UINT16_C(2)
 #define SYTUI_CELL_FRAME_HEADER_BYTES UINT16_C(104)
@@ -19,7 +20,7 @@ extern "C" {
     "cd006bbe3a24d5834634e93e0dd679d8f04f050371d7aa8f07e553642d8a9a47"
 #define SYTUI_CELL_FRAME_CJK_WIDE_UNICODE_PROFILE_HASH \
     "32bc84e3c54a0541a03eb05769af803f4c2dd17a037fb062341da903aed4793f"
-#define SYTUI_C_ABI_MANIFEST_DIGEST "2cdef64a2904f5213affddf0bdb8dafccbae90bfb060a38c5e9a5d34655422b2"
+#define SYTUI_C_ABI_MANIFEST_DIGEST "2dcbb36212469d772c1dd2d71741758e71fdf8fa62a7975875f4197b7803ee09"
 
 typedef uint32_t SytuiStatus;
 
@@ -82,6 +83,14 @@ typedef struct SytuiOutput {
     uint64_t total;
 } SytuiOutput;
 
+/* Rust-owned UTF-8 JSON authority snapshot returned by the read-only
+ * observability APIs. Release it exactly once with
+ * sytui_snapshot_release. */
+typedef struct SytuiSnapshot {
+    uint8_t *bytes;
+    uint64_t len;
+} SytuiSnapshot;
+
 typedef struct SytuiRuntime SytuiRuntime;
 typedef struct SytuiSession SytuiSession;
 
@@ -138,6 +147,27 @@ SytuiStatus sytui_session_submit(
     SytuiError *error
 );
 
+/* Return the latest Rust-owned retained scene, focus, semantic, input, and
+ * dispatcher-event snapshot as bounded UTF-8 JSON. The descriptor remains
+ * valid until sytui_snapshot_release. */
+SytuiStatus sytui_session_snapshot(
+    SytuiSession *session,
+    SytuiSnapshot *out,
+    SytuiError *error
+);
+
+/* Route one bounded UTF-8 key through the Rust semantic dispatcher and return
+ * the resulting authority snapshot. `key` is borrowed for this call. The
+ * modifier bits are SHIFT=1, ALT=2, CONTROL=4, META=8. */
+SytuiStatus sytui_session_dispatch_key(
+    SytuiSession *session,
+    const uint8_t *key,
+    uint64_t key_len,
+    uint16_t modifiers,
+    SytuiSnapshot *out,
+    SytuiError *error
+);
+
 /* `frame` is borrowed for the duration of this synchronous call. The
  * bounded SYTC frame header is: magic[4], revision major/minor (u16 LE),
  * transaction (u64 LE), scene revision (u64 LE), columns/rows (u16 LE),
@@ -179,6 +209,7 @@ SytuiStatus sytui_session_drain_output(
     SytuiError *error
 );
 SytuiStatus sytui_output_release(SytuiOutput *output, SytuiError *error);
+SytuiStatus sytui_snapshot_release(SytuiSnapshot *snapshot, SytuiError *error);
 
 SytuiStatus sytui_error_clear(SytuiError *error);
 
@@ -188,12 +219,14 @@ static_assert(sizeof(SytuiError) == 32, "SytuiError ABI drift");
 static_assert(sizeof(SytuiCommitReceipt) == 16, "SytuiCommitReceipt ABI drift");
 static_assert(sizeof(SytuiEvent) == 40, "SytuiEvent ABI drift");
 static_assert(sizeof(SytuiOutput) == 40, "SytuiOutput ABI drift");
+static_assert(sizeof(SytuiSnapshot) == 16, "SytuiSnapshot ABI drift");
 #else
 _Static_assert(sizeof(SytuiVersion) == 4, "SytuiVersion ABI drift");
 _Static_assert(sizeof(SytuiError) == 32, "SytuiError ABI drift");
 _Static_assert(sizeof(SytuiCommitReceipt) == 16, "SytuiCommitReceipt ABI drift");
 _Static_assert(sizeof(SytuiEvent) == 40, "SytuiEvent ABI drift");
 _Static_assert(sizeof(SytuiOutput) == 40, "SytuiOutput ABI drift");
+_Static_assert(sizeof(SytuiSnapshot) == 16, "SytuiSnapshot ABI drift");
 #endif
 
 #ifdef __cplusplus

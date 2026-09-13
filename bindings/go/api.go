@@ -11,7 +11,7 @@ const (
 	// ABIMinMinor is the oldest C ABI minor revision accepted by the runtime.
 	ABIMinMinor uint16 = 3
 	// ABIMinor is the current C ABI minor revision.
-	ABIMinor uint16 = 3
+	ABIMinor uint16 = 4
 	// MaxBatchBytes is the maximum encoded mutation batch accepted by Rust.
 	MaxBatchBytes uint64 = NativeWireMaxBatchBytes
 )
@@ -123,4 +123,112 @@ type Output struct {
 	Transaction uint64
 	Offset      uint64
 	Total       uint64
+}
+
+// AuthoritySnapshot is the read-only Rust authority after a committed scene
+// or input dispatch. The Go binding does not derive these values locally.
+type AuthoritySnapshot struct {
+	Scene            SceneSnapshot    `json:"scene"`
+	Style            StyleSnapshot    `json:"style"`
+	Focus            FocusSnapshot    `json:"focus"`
+	Input            *InputSnapshot   `json:"input"`
+	SemanticSnapshot SemanticSnapshot `json:"semanticSnapshot"`
+	Events           []EventSnapshot  `json:"events"`
+}
+
+type SceneSnapshot struct {
+	RootID string              `json:"rootId"`
+	Nodes  []SceneNodeSnapshot `json:"nodes"`
+}
+
+type SceneNodeSnapshot struct {
+	ID       string   `json:"id"`
+	Kind     string   `json:"kind"`
+	Children []string `json:"children"`
+	Text     *string  `json:"text,omitempty"`
+}
+
+type StyleSnapshot struct {
+	Classes []string `json:"classes"`
+}
+
+type FocusSnapshot struct {
+	FocusedNodeID *string  `json:"focusedNodeId"`
+	Order         []string `json:"order"`
+	Scope         string   `json:"scope"`
+}
+
+type InputSnapshot struct {
+	CommandID string   `json:"commandId"`
+	Key       string   `json:"key"`
+	Modifiers []string `json:"modifiers"`
+	Outcome   string   `json:"outcome"`
+	Route     string   `json:"route"`
+}
+
+type SemanticSnapshot struct {
+	Spec              SemanticSpec             `json:"spec"`
+	SessionGeneration string                   `json:"sessionGeneration"`
+	Revision          string                   `json:"revision"`
+	FocusedNodeID     *string                  `json:"focusedNodeId"`
+	Nodes             []SemanticNodeSnapshot   `json:"nodes"`
+	TextualProjection []SemanticTextProjection `json:"textualProjection"`
+	LiveUpdates       []SemanticLiveUpdate     `json:"liveUpdates"`
+	FullResync        bool                     `json:"fullResync"`
+}
+
+type SemanticSpec struct {
+	ContractID string `json:"contractId"`
+	Revision   string `json:"revision"`
+}
+
+type SemanticNodeSnapshot struct {
+	Actions       []string              `json:"actions"`
+	Bounds        any                   `json:"bounds"`
+	Description   *string               `json:"description"`
+	ID            string                `json:"id"`
+	Name          string                `json:"name"`
+	ParentID      *string               `json:"parentId"`
+	Redacted      bool                  `json:"redacted"`
+	Relationships []string              `json:"relationships"`
+	Role          string                `json:"role"`
+	State         SemanticStateSnapshot `json:"state"`
+	TextRange     *SemanticTextRange    `json:"textRange"`
+	Value         *string               `json:"value"`
+}
+
+type SemanticStateSnapshot struct {
+	Checked  *bool `json:"checked"`
+	Disabled bool  `json:"disabled"`
+	Expanded *bool `json:"expanded"`
+	Selected bool  `json:"selected"`
+}
+
+type SemanticTextRange struct {
+	Start uint32 `json:"start"`
+	End   uint32 `json:"end"`
+}
+
+type SemanticTextProjection struct {
+	NodeID string `json:"nodeId"`
+	Order  uint32 `json:"order"`
+	Text   string `json:"text"`
+}
+
+type SemanticLiveUpdate struct {
+	NodeID     string `json:"nodeId"`
+	Politeness string `json:"politeness"`
+	Text       string `json:"text"`
+}
+
+type EventSnapshot struct {
+	Kind       string   `json:"kind"`
+	Key        string   `json:"key,omitempty"`
+	Modifiers  []string `json:"modifiers,omitempty"`
+	Sequence   string   `json:"sequence"`
+	TargetID   string   `json:"targetId,omitempty"`
+	ActionID   string   `json:"actionId,omitempty"`
+	CommandID  string   `json:"commandId,omitempty"`
+	InputRoute string   `json:"inputRoute,omitempty"`
+	Outcome    string   `json:"outcome,omitempty"`
 }
