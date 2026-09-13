@@ -7,7 +7,13 @@ const invalidArtifact = (message: string, artifactPath: string): Error =>
 
 function snapshot(value: string | null = null) {
   return {
-    scene: { root_id: "1", nodes: [{ id: "1", kind: "view", children: [] }] },
+    scene: {
+      root_id: "1",
+      nodes: [
+        { id: "1", kind: "view", children: ["2"] },
+        { id: "2", kind: "text", children: [], text: "secret" },
+      ],
+    },
     style: { classes: [] },
     focus: { focused_node_id: null, order: [], scope: "root" },
     semantic_snapshot: {
@@ -22,7 +28,7 @@ function snapshot(value: string | null = null) {
           bounds: null,
           description: null,
           id: "2",
-          name: "Password",
+          name: "textbox",
           parent_id: null,
           redacted: true,
           relationships: [],
@@ -51,6 +57,7 @@ describe("native authority accessibility snapshots", () => {
       value: null,
     });
     expect(parsed?.semanticSnapshot.textualProjection[0]?.text).toBe("");
+    expect(JSON.stringify(parsed?.semanticSnapshot)).not.toContain("secret");
   });
 
   it("rejects a sensitive value through the canonical AccessibilitySnapshot validator", () => {

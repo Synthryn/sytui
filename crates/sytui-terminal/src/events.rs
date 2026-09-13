@@ -217,6 +217,15 @@ impl TerminalEventAssembler {
         Ok(EventBatch::new(CURRENT_PROTOCOL_REVISION, events)?)
     }
 
+    /// Reserve the next sequence for an owner-routed semantic event.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the shared event sequence is exhausted.
+    pub fn reserve_owner_sequence(&mut self) -> Result<EventSequence, EventAssemblyError> {
+        self.sequence()
+    }
+
     fn sequence(&mut self) -> Result<EventSequence, EventAssemblyError> {
         let sequence = EventSequence::new(self.next_sequence).map_err(ProtocolError::from)?;
         self.next_sequence =

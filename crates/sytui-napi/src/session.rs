@@ -1447,12 +1447,15 @@ struct RegisteredInputRoute {
 
 struct EmittedCommand {
     action_id: String,
-    event: ProtocolSemanticEvent,
+    command: BoundedText,
     input_route: String,
+    target: Option<HostHandle>,
+    token: CallbackToken,
 }
 
 struct NativeInputDispatch {
     command: Option<(EmittedCommand, Result<DispatchOutcome, sytui_frontend::DispatchError>)>,
+    emitted: Option<EmittedCommand>,
     key: Result<DispatchOutcome, sytui_frontend::DispatchError>,
 }
 
@@ -1497,7 +1500,7 @@ impl NativeInputDispatcher {
             let callback_route = route.clone();
             let emitted = Rc::clone(&native.emitted);
             let callback = move |event: &ProtocolSemanticEvent| {
-                let ProtocolSemanticEvent::Key { sequence, target, key, .. } = event else {
+                let ProtocolSemanticEvent::Key { target, key, .. } = event else {
                     return;
                 };
                 let Some(expected_key) = expected_key.as_deref() else { return };
@@ -1506,21 +1509,12 @@ impl NativeInputDispatcher {
                 if callback_route.input_route != "keyboard" || key.as_str() != expected_key {
                     return;
                 }
-                let Some(next) =
-                    sequence.get().checked_add(1).and_then(|value| EventSequence::new(value).ok())
-                else {
-                    return;
-                };
                 emitted.borrow_mut().push_back(EmittedCommand {
                     action_id,
-                    event: ProtocolSemanticEvent::Command {
-                        sequence: next,
-                        target: *target,
-                        token,
-                        command,
-                        outcome: CommandOutcome::Accepted,
-                    },
+                    command,
                     input_route: callback_route.input_route.clone(),
+                    target: *target,
+                    token,
                 });
             };
             let registration = native
@@ -1542,11 +1536,21 @@ impl NativeInputDispatcher {
     fn dispatch(&self, event: ProtocolSemanticEvent) -> NativeInputDispatch {
         self.emitted.borrow_mut().clear();
         let key = self.dispatcher.dispatch_event(event);
-        let command = self.emitted.borrow_mut().pop_front().map(|emitted| {
-            let receipt = self.dispatcher.dispatch_event(emitted.event.clone());
-            (emitted, receipt)
-        });
-        NativeInputDispatch { command, key }
+        let emitted = self.emitted.borrow_mut().pop_front();
+        NativeInputDispatch { command: None, emitted, key }
+    }
+
+    fn dispatch_command(&self, dispatch: &mut NativeInputDispatch, sequence: EventSequence) {
+        let Some(emitted) = dispatch.emitted.take() else { return };
+        let event = ProtocolSemanticEvent::Command {
+            sequence,
+            target: emitted.target,
+            token: emitted.token,
+            command: emitted.command.clone(),
+            outcome: CommandOutcome::Accepted,
+        };
+        let receipt = self.dispatcher.dispatch_event(event);
+        dispatch.command = Some((emitted, receipt));
     }
 
     fn route(&self, receipt: DispatchOutcome) -> Option<&NativeInputRoute> {
@@ -2459,10 +2463,21 @@ fn execute_input(
             }
         }
     }
-    if let Some((input, events)) = native_input_observation(&runtime.input_dispatcher, &pending) {
-        if let Ok(mut guard) = state.lock() {
-            guard.last_input_observation = Some(input);
-            guard.last_event_observations = events;
+    let dispatch = match native_input_dispatch(state, &runtime.input_dispatcher, &pending) {
+        Ok(dispatch) => dispatch,
+        Err(error) => {
+            publish_input_error(state, signal, notifier, error);
+            return;
+        }
+    };
+    if let Some(dispatch) = dispatch {
+        if let Some((input, events)) =
+            native_input_observation(&runtime.input_dispatcher, &pending, &dispatch)
+        {
+            if let Ok(mut guard) = state.lock() {
+                guard.last_input_observation = Some(input);
+                guard.last_event_observations = events;
+            }
         }
     }
     publish_input_event(state, signal, notifier, pending);
@@ -2909,6 +2924,8 @@ fn refresh_input_target(
 
 #[cfg(test)]
 mod input_target_tests {
+    use std::collections::BTreeSet;
+
     use super::{
         CommitContext, NativeInputDispatcher, PendingInput, TargetBinding, authority_snapshot,
         bound_target_handle, native_input_observation, resolve_input_target,
@@ -2920,7 +2937,8 @@ mod input_target_tests {
         SessionId, TransactionId,
     };
     use sytui_terminal::{
-        InputEvent, Key as TerminalKey, KeyEvent, KeyboardProtocol, TerminalInputEvent,
+        InputEvent, Key as TerminalKey, KeyEvent, KeyboardProtocol, TerminalEventAssembler,
+        TerminalInputEvent,
     };
 
     #[test]
@@ -3040,7 +3058,11 @@ mod input_target_tests {
     }
 
     fn pending_key(engine: &Engine, sequence: u64) -> PendingInput {
-        let mut event = key(sequence);
+        pending_event(engine, key(sequence))
+    }
+
+    fn pending_event(engine: &Engine, mut event: SemanticEvent) -> PendingInput {
+        let sequence = event.sequence().get();
         let target = resolve_input_target(engine, &mut event, &[]).expect("route");
         PendingInput {
             protocol_event: Some(event),
@@ -3066,14 +3088,29 @@ mod input_target_tests {
         }
     }
 
+    fn observe(
+        dispatcher: &NativeInputDispatcher,
+        pending: &PendingInput,
+        command_sequence: u64,
+    ) -> (super::NativeInputObservation, Vec<super::NativeEventObservation>) {
+        let event = pending.protocol_event.clone().expect("protocol event");
+        let mut dispatch = dispatcher.dispatch(event);
+        if dispatch.emitted.is_some() {
+            dispatcher.dispatch_command(
+                &mut dispatch,
+                EventSequence::new(command_sequence).expect("command sequence"),
+            );
+        }
+        native_input_observation(dispatcher, pending, &dispatch).expect("key observation")
+    }
+
     #[test]
     fn registered_dispatch_receipts_publish_real_route_witnesses() {
         let engine = routed_engine(true);
         let dispatcher = NativeInputDispatcher::from_engine(&engine, &[]).expect("dispatcher");
         let pending = pending_key(&engine, 1);
 
-        let (input, events) =
-            native_input_observation(&dispatcher, &pending).expect("key observation");
+        let (input, events) = observe(&dispatcher, &pending, 2);
 
         assert_eq!(input.outcome, "completed");
         assert_eq!(input.callback_token.as_deref(), Some("7"));
@@ -3087,13 +3124,46 @@ mod input_target_tests {
     }
 
     #[test]
+    fn consecutive_keys_and_commands_use_one_collision_free_sequence_domain() {
+        let engine = routed_engine(true);
+        let dispatcher = NativeInputDispatcher::from_engine(&engine, &[]).expect("dispatcher");
+        let mut assembler =
+            TerminalEventAssembler::new(SessionId::new(1).expect("session")).expect("assembler");
+        let first =
+            pending_event(&engine, assembler.key(TerminalKey::Enter).expect("first key sequence"));
+        let second =
+            pending_event(&engine, assembler.key(TerminalKey::Enter).expect("second key sequence"));
+        let first_command =
+            assembler.reserve_owner_sequence().expect("first command sequence").get();
+        let second_command =
+            assembler.reserve_owner_sequence().expect("second command sequence").get();
+
+        let (_, first_events) = observe(&dispatcher, &first, first_command);
+        let (_, second_events) = observe(&dispatcher, &second, second_command);
+        let sequences = first_events
+            .iter()
+            .chain(&second_events)
+            .map(|event| event.sequence.parse::<u64>().expect("numeric event sequence"))
+            .collect::<BTreeSet<_>>();
+
+        assert_eq!(
+            first_events.iter().map(|event| event.sequence.as_str()).collect::<Vec<_>>(),
+            ["1", "3"]
+        );
+        assert_eq!(
+            second_events.iter().map(|event| event.sequence.as_str()).collect::<Vec<_>>(),
+            ["2", "4"]
+        );
+        assert_eq!(sequences.len(), 4);
+    }
+
+    #[test]
     fn retained_route_properties_cannot_fabricate_dispatch_success() {
         let engine = routed_engine(false);
         let dispatcher = NativeInputDispatcher::from_engine(&engine, &[]).expect("dispatcher");
         let pending = pending_key(&engine, 1);
 
-        let (input, events) =
-            native_input_observation(&dispatcher, &pending).expect("key observation");
+        let (input, events) = observe(&dispatcher, &pending, 2);
 
         assert_eq!(input.outcome, "rejected");
         assert!(input.registration.is_none());
@@ -3109,8 +3179,7 @@ mod input_target_tests {
         assert!(registration.handle.remove());
         let pending = pending_key(&engine, 1);
 
-        let (input, events) =
-            native_input_observation(&dispatcher, &pending).expect("key observation");
+        let (input, events) = observe(&dispatcher, &pending, 2);
 
         assert_eq!(input.outcome, "stale");
         assert!(input.registration.is_none());
@@ -3171,8 +3240,7 @@ mod input_target_tests {
 
         let dispatcher = NativeInputDispatcher::from_engine(&engine, &[]).expect("dispatcher");
         let pending = pending_key(&engine, 2);
-        let (input, events) =
-            native_input_observation(&dispatcher, &pending).expect("key observation");
+        let (input, events) = observe(&dispatcher, &pending, 3);
         assert_eq!(input.outcome, "rejected");
         assert_eq!(events.len(), 1);
         assert_eq!(events[0].outcome.as_deref(), Some("ignored"));
@@ -3197,11 +3265,6 @@ mod input_target_tests {
                         },
                         Mutation::SetProperty {
                             handle: child,
-                            name: text("semanticName"),
-                            value: PropertyValue::Text(text("private")),
-                        },
-                        Mutation::SetProperty {
-                            handle: child,
                             name: text("semanticValue"),
                             value: PropertyValue::Text(text("secret")),
                         },
@@ -3221,10 +3284,12 @@ mod input_target_tests {
         let snapshot = authority_snapshot(&engine, 1, &CommitContext::default()).expect("snapshot");
         let node = snapshot.semantic_snapshot.nodes.first().expect("semantic node");
         assert!(node.redacted);
+        assert_eq!(node.name, "textbox");
         assert!(node.value.is_none());
         assert!(node.text_range.is_none());
         assert_eq!(snapshot.semantic_snapshot.textual_projection[0].text, "");
         assert!(snapshot.semantic_snapshot.live_updates.is_empty());
+        assert!(!format!("{:?}", snapshot.semantic_snapshot).contains("secret"));
     }
 }
 
@@ -5717,9 +5782,14 @@ fn semantic_node_snapshot(
     };
     let text = node.text().unwrap_or_default();
     let redacted = property_bool(node.properties(), "semanticSensitive");
-    let name = property_text(node.properties(), &["semanticName", "label"])
-        .or_else(|| (!text.is_empty()).then(|| text.to_owned()))
-        .unwrap_or_else(|| role.as_str().to_owned());
+    let explicit_name = property_text(node.properties(), &["semanticName", "label"]);
+    let name = if redacted {
+        explicit_name.unwrap_or_else(|| role.as_str().to_owned())
+    } else {
+        explicit_name
+            .or_else(|| (!text.is_empty()).then(|| text.to_owned()))
+            .unwrap_or_else(|| role.as_str().to_owned())
+    };
     let value =
         if redacted { None } else { property_text(node.properties(), &["semanticValue", "value"]) };
     let text_range = if redacted {
@@ -5765,15 +5835,43 @@ fn property_optional_bool(
     }
 }
 
+fn native_input_dispatch(
+    state: &Arc<Mutex<SessionState>>,
+    dispatcher: &NativeInputDispatcher,
+    pending: &PendingInput,
+) -> BindingResult<Option<NativeInputDispatch>> {
+    if !matches!(pending.record.event, sytui_terminal::InputEvent::Key(_)) {
+        return Ok(None);
+    }
+    let Some(protocol_event) = pending.protocol_event.clone() else { return Ok(None) };
+    let mut dispatch = dispatcher.dispatch(protocol_event);
+    if dispatch.emitted.is_some() {
+        let sequence = reserve_owner_event_sequence(state)?;
+        dispatcher.dispatch_command(&mut dispatch, sequence);
+    }
+    Ok(Some(dispatch))
+}
+
+fn reserve_owner_event_sequence(state: &Arc<Mutex<SessionState>>) -> BindingResult<EventSequence> {
+    let mut state = state
+        .lock()
+        .map_err(|_| BindingError::internal("native session state lock is poisoned"))?;
+    let mut assembler = state.assembler()?.clone();
+    let sequence = assembler.reserve_owner_sequence().map_err(|error| {
+        BindingError::invalid_state(format!("native owner event sequence failed: {error}"))
+    })?;
+    state.assembler = Some(assembler);
+    Ok(sequence)
+}
+
 fn native_input_observation(
     dispatcher: &NativeInputDispatcher,
     pending: &PendingInput,
+    dispatch: &NativeInputDispatch,
 ) -> Option<(NativeInputObservation, Vec<NativeEventObservation>)> {
     let sytui_terminal::InputEvent::Key(key) = &pending.record.event else { return None };
-    let protocol_event = pending.protocol_event.clone()?;
     let key_name = key_name(&key.key);
     let modifiers = modifier_names(key.modifiers.bits());
-    let dispatch = dispatcher.dispatch(protocol_event);
     let key_receipt = dispatch.key.as_ref().ok().copied();
     let command_receipt = dispatch
         .command
@@ -5793,14 +5891,11 @@ fn native_input_observation(
     let command_id = dispatch
         .command
         .as_ref()
-        .and_then(|(command, _)| match &command.event {
-            ProtocolSemanticEvent::Command { command, .. } => Some(command.as_str().to_owned()),
-            _ => None,
-        })
+        .map(|(command, _)| command.command.as_str().to_owned())
         .unwrap_or_default();
     let outcome = if command_receipt.is_some() {
         "completed"
-    } else if dispatch_failure_is_stale(&dispatch) {
+    } else if dispatch_failure_is_stale(dispatch) {
         "stale"
     } else {
         "rejected"
