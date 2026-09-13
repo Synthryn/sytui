@@ -56,6 +56,21 @@ jobs:
         with:
           toolchain: 1.85.0
           components: rustfmt, clippy
+      - name: Verify local GNU producer closure
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ -z "${SYTUI_GNU_TOOLCHAIN_ROOT:-}" ]]; then
+            exit 0
+          fi
+          test "$SYTUI_GNU_TOOLCHAIN_ROOT" = /opt/sytui-gnu-toolchain
+          test "$SYTUI_GNU_MACHINE" = aarch64-redhat-linux
+          node --input-type=module -e '
+            import { authenticateGnuProducerClosure } from "./packages/sytui-host-node/scripts/native-producer.mjs";
+            const producer = authenticateGnuProducerClosure({ target: "aarch64-unknown-linux-gnu" });
+            if (producer?.root !== "/opt/sytui-gnu-toolchain") throw new Error("unexpected GNU producer root");
+            console.log("authenticated GNU producer closure: " + producer.closureSha256);
+          '
       - name: Cache Cargo registry and git data
         uses: actions/cache@v4
         with:

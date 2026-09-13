@@ -811,6 +811,36 @@ void test("installs authenticated Rust and GNU producer trees in every native-bu
   assert.doesNotMatch(workflow, /--force-non-host/u);
 });
 
+void test("pins the local ARM64 GNU producer closure without a check-job pull", () => {
+  const workflow = readFileSync(join(ROOT, ".github/workflows/ci.yml"), "utf8");
+  const dockerfile = readFileSync(join(ROOT, "scripts/local-ci-runner.Dockerfile"), "utf8");
+  const actrc = readFileSync(join(ROOT, ".actrc"), "utf8");
+  const configuration =
+    NATIVE_PROVENANCE_SCHEMA.build.cargo.gnuTargetConfigurations["aarch64-unknown-linux-gnu"];
+  const producer = configuration.producer;
+
+  assert.match(
+    dockerfile,
+    new RegExp(
+      `FROM --platform=linux/arm64 ${producer.image.replaceAll(".", "\\.")} AS sytui-gnu-producer`,
+      "u",
+    ),
+  );
+  assert.match(
+    dockerfile,
+    /ENV SYTUI_GNU_TOOLCHAIN_ROOT=\/opt\/sytui-gnu-toolchain \\\s+SYTUI_GNU_MACHINE=aarch64-redhat-linux/u,
+  );
+  for (const path of producer.archivePaths)
+    assert.equal(dockerfile.includes(`/${path}`), true, path);
+  const checkJob = workflow.match(/\n  check:\n([\s\S]*?)(?=\n  docs:\n)/u)?.[1];
+  assert.ok(checkJob);
+  assert.match(checkJob, /Verify local GNU producer closure/u);
+  assert.doesNotMatch(checkJob, /docker\s+(?:pull|create|export)/u);
+  assert.match(actrc, /--container-options --user 1000:1000/u);
+  assert.match(actrc, /--container-daemon-socket -/u);
+  assert.match(actrc, /--action-offline-mode/u);
+});
+
 void test("Windows producer job boundary disables Node preload execution", () => {
   const fixture = mkdtempSync(join(tmpdir(), "sytui-node-preload-boundary-"));
   const marker = join(fixture, "preload-ran");
