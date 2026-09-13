@@ -120,6 +120,19 @@ void test("documents semantic truecolor tokens and negotiated Tailwind overrides
   assert.match(source, /second `@theme` declaration wins by source order/u);
 });
 
+void test("documents selectable built-in terminal theme presets", () => {
+  const source = readFileSync(resolve(SITE, "guides/themes-utilities.md"), "utf8");
+  assert.match(source, /four terminal-native presets/u);
+  assert.match(source, /`dark`, `light`,\s+`high-contrast`, and `distinctive`/u);
+  assert.match(source, /import \{ UI_THEME_PRESET_NAMES, UI_THEME_PRESETS \} from "sytui\/ui"/u);
+  assert.match(source, /UI_THEME_PRESETS\[selectedName\]/u);
+  assert.match(source, /\.\.\.preset,/u);
+  assert.match(source, /tokens:\s*\{\s*\.\.\.preset\.tokens,/u);
+  assert.match(source, /brand: "truecolor:ff4f8b"/u);
+  assert.match(source, /not\s+DOM themes/u);
+  assert.match(source, /host still negotiates color depth and no-color behavior/u);
+});
+
 void test("publishes the configured stylesheet and navigation order", () => {
   const source = readFileSync(PUBLISHED_HOME, "utf8");
   assert.match(source, /<link rel="stylesheet" href="\.\/assets\/stylesheets\/extra\.css">/u);

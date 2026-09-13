@@ -45,6 +45,41 @@ void theme;
 void card;
 ```
 
+## Start from a built-in preset
+
+The UI package ships four terminal-native presets: `dark`, `light`,
+`high-contrast`, and `distinctive`. `UI_THEME_PRESET_NAMES` gives selectors a
+stable order, while `UI_THEME_PRESETS` maps each name to its immutable theme.
+Select a base palette, spread it into `defineTheme`, and override only the
+semantic values your application needs:
+
+```ts
+import { defineTheme } from "sytui";
+import { UI_THEME_PRESET_NAMES, UI_THEME_PRESETS } from "sytui/ui";
+
+type PresetName = (typeof UI_THEME_PRESET_NAMES)[number];
+const selectedName: PresetName = "distinctive";
+const preset = UI_THEME_PRESETS[selectedName];
+
+const theme = defineTheme({
+  ...preset,
+  id: "console-theme",
+  tokens: {
+    ...preset.tokens,
+    brand: "truecolor:ff4f8b",
+  },
+});
+
+void theme;
+```
+
+The spread preserves the preset's recipes, aliases, and glyph fallbacks;
+putting `tokens` later replaces just the selected semantic roles. Use the same
+token names in `className` utilities, so changing from `dark` to `light`,
+`high-contrast`, or `distinctive` does not require browser CSS or a second
+component tree. These presets are starting palettes for terminal cells, not
+DOM themes; the host still negotiates color depth and no-color behavior.
+
 ## Let the host lower color depth
 
 Theme colors are authored once at their strongest useful representation. At
