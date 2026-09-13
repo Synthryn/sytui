@@ -140,7 +140,7 @@ export interface ShowcaseState {
   readonly status: "ready" | "saved" | "sent";
   readonly clipboard: string;
   readonly editorStatus: "selected" | "copied" | "cut" | "pasted" | "composing";
-  readonly stylePreview: "rich" | "cell";
+  readonly styleIntent: "rich" | "cell-safe";
 }
 
 export interface ShowcaseControllers {
@@ -207,7 +207,7 @@ export function createShowcaseModel(): ShowcaseModel {
       status: "ready",
       clipboard: "",
       editorStatus: "selected",
-      stylePreview: "rich",
+      styleIntent: "rich",
     },
     render: (state, context) => renderShowcase(state, controllers, displayNameRef, context),
   });
@@ -346,7 +346,7 @@ function createActions(
     "showcase.style.toggle": () =>
       update((state) => ({
         ...state,
-        stylePreview: state.stylePreview === "rich" ? "cell" : "rich",
+        styleIntent: state.styleIntent === "rich" ? "cell-safe" : "rich",
       })),
     "showcase.radio.select": () => update((state) => ({ ...state, radioOn: true })),
     "showcase.checkbox.toggle": () => update((state) => ({ ...state, checked: !state.checked })),

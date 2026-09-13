@@ -70,7 +70,7 @@ describe("SyTUI showcase consumer", () => {
     }
   });
 
-  it("keeps the rich CSS composition observable on rich and forced-cell routes", async () => {
+  it("keeps rich style intent and cell lowering observable", async () => {
     for (const styleEnvironment of [
       undefined,
       { colorDepth: "monochrome" as const, noColor: true, ascii: true },
@@ -86,20 +86,35 @@ describe("SyTUI showcase consumer", () => {
         expect(
           renderer.screen.getByRole("region", { name: "rich style composition" }),
         ).toBeDefined();
-        expect(renderer.screen.getByRole("button", { name: "toggle rich paint" })).toBeDefined();
-        expect(renderer.screen.text).toContain(
-          styleEnvironment === undefined ? "rich paint" : "cell fallback",
+        const routeStatus = renderer.screen.getByRole("status", { name: "style route status" });
+        const routeStatusNode = renderer.output.accessibility.nodes.find(
+          (node) => node.id === routeStatus.nodeId,
         );
+        expect(routeStatusNode).toMatchObject({
+          role: "status",
+          value: "rich intent",
+          description: "lowered to cells when required",
+        });
+        expect(renderer.screen.getByRole("button", { name: "toggle style intent" })).toBeDefined();
+        expect(renderer.screen.text).toContain("rich intent");
 
-        const toggle = renderer.screen.getByRole("button", { name: "toggle rich paint" });
+        const toggle = renderer.screen.getByRole("button", { name: "toggle style intent" });
         expect((await renderer.user.clickTarget(toggle)).ok).toBe(true);
         await renderer.user.idle();
-        expect(model.source.getSnapshot().stylePreview).toBe("cell");
-        expect(renderer.screen.text).toContain("cell fallback");
+        expect(model.source.getSnapshot().styleIntent).toBe("cell-safe");
+        const cellStatus = renderer.screen.getByRole("status", { name: "style route status" });
+        const cellStatusNode = renderer.output.accessibility.nodes.find(
+          (node) => node.id === cellStatus.nodeId,
+        );
+        expect(cellStatusNode).toMatchObject({
+          role: "status",
+          value: "cell-safe intent",
+          description: "explicit terminal-safe paint",
+        });
 
         expect((await renderer.user.keyboard("Enter")).ok).toBe(true);
         await renderer.user.idle();
-        expect(model.source.getSnapshot().stylePreview).toBe("rich");
+        expect(model.source.getSnapshot().styleIntent).toBe("rich");
         expect(renderer.frame.columns).toBe(20);
       } finally {
         expect(renderer.dispose().ok).toBe(true);

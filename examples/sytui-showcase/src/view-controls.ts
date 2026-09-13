@@ -151,7 +151,7 @@ export function renderThemePanel(columns: number): UIElement {
 /** A migration-shaped composition: utility classes stay readable beside CSS paint overrides. */
 export function renderRichStyleComposition(state: ShowcaseState, columns: number): UIElement {
   const narrow = columns < 64;
-  const rich = state.stylePreview === "rich";
+  const rich = state.styleIntent === "rich";
   const paintStyle = rich ? RICH_STYLE : CELL_STYLE;
   return Panel({
     id: "rich-style-composition",
@@ -225,20 +225,33 @@ export function renderRichStyleComposition(state: ShowcaseState, columns: number
           Text({
             text: rich
               ? narrow
-                ? "rich paint"
-                : "rich gradient + rounded paint + shadow"
+                ? "rich intent"
+                : "rich intent: gradient + rounded + shadow"
               : narrow
-                ? "cell fallback"
-                : "forced-cell fallback: solid paint + hard shadow",
+                ? "cell-safe intent"
+                : "cell-safe intent: solid paint + hard shadow",
             className: "fg-accent bold",
+          }),
+          StatusState({
+            id: "rich-style-route-status",
+            label: "style route status",
+            kind: "loading",
+            message: rich
+              ? narrow
+                ? "rich intent"
+                : "rich intent retained"
+              : narrow
+                ? "cell-safe intent"
+                : "cell-safe intent selected",
+            description: rich ? "lowered to cells when required" : "explicit terminal-safe paint",
           }),
           Button({
             id: "rich-style-toggle",
-            label: "toggle rich paint",
+            label: "toggle style intent",
             commandId: "showcase.style.toggle",
             className:
               "rounded-lg border-indigo-300 bg-indigo-600 hover:bg-indigo-500 focus:bg-focus",
-            children: Text({ text: rich ? "use cell fallback" : "use rich paint" }),
+            children: Text({ text: rich ? "use cell-safe intent" : "use rich intent" }),
           }),
         ],
       }),
