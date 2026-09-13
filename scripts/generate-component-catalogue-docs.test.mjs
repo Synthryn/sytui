@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { readdirSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import test from "node:test";
 
-import { buildFiles, slugFor } from "./generate-component-catalogue-docs.mjs";
+import { buildFiles, codeSpan, slugFor } from "./generate-component-catalogue-docs.mjs";
 
 const ROOT = resolve(import.meta.dirname, "..");
 const COMPONENTS_DIR = resolve(ROOT, "docs/site/reference/components");
@@ -57,3 +58,59 @@ void test("checked-in component pages are the deterministic projection", () => {
     assert.equal(readFileSync(join(COMPONENTS_DIR, name), "utf8"), expected, name);
   }
 });
+
+void test("escapes Markdown text and sizes delimiters around backticks", () => {
+  const artifact = rehash({
+    description: "A *description* with [links](javascript:bad), <b>HTML</b>, and `ticks`.",
+    example: {
+      title: "A *title* with [links], <b>HTML</b>, and `ticks`",
+      source: "const value = `tick`;\n````\nembedded\n````",
+      props: { label: "<b>HTML</b> `ticks`" },
+    },
+  });
+  const page = buildFiles(artifact).get("accordion.md");
+  assert.ok(page !== undefined);
+  assert.equal(page.includes(String.raw`\*description\*`), true);
+  assert.equal(page.includes(String.raw`\[links\]\(javascript:bad\)`), true);
+  assert.equal(page.includes(String.raw`\<b\>HTML\</b\>`), true);
+  assert.equal(page.includes(String.raw`### A \*title\*`), true);
+  assert.equal(page.includes("`````tsx"), true);
+  assert.equal(page.includes("```javascript:bad"), false);
+  const fence = "`".repeat(3);
+  assert.equal(codeSpan("contains ` and ``"), fence + "contains ` and ``" + fence);
+});
+
+void test("rejects unsafe names and output-path collisions", () => {
+  assert.throws(
+    () => buildFiles(rehash({ name: "Not A Name" })),
+    /component name is not a safe identifier/u,
+  );
+  assert.throws(() => buildFiles(rehash({ name: "Index" })), /reserved output slug: index/u);
+  assert.throws(() => buildFiles(rehash({ names: ["AB", "Ab"] })), /output slug collides: ab/u);
+});
+
+function rehash({ description, example, name, names } = {}) {
+  const artifact = JSON.parse(JSON.stringify(manifest));
+  if (name !== undefined) artifact.components[0].name = name;
+  if (description !== undefined) artifact.components[0].description = description;
+  if (example !== undefined)
+    artifact.components[0].examples[0] = {
+      id: "default",
+      props: example.props,
+      source: example.source,
+      title: example.title,
+    };
+  if (names !== undefined) {
+    artifact.components[0].name = names[0];
+    artifact.components[1].name = names[1];
+  }
+  const payload = {
+    contractId: artifact.contractId,
+    revision: artifact.revision,
+    hashAlgorithm: artifact.hashAlgorithm,
+    digestScope: artifact.digestScope,
+    components: artifact.components,
+  };
+  artifact.hash = createHash("sha256").update(JSON.stringify(payload)).digest("hex");
+  return artifact;
+}

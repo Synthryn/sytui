@@ -60,6 +60,17 @@ export function slugFor(name) {
     .toLowerCase();
 }
 
+export function codeSpan(value) {
+  const source = String(value);
+  const longestFence = Math.max(0, ...[...source.matchAll(/`+/gu)].map((match) => match[0].length));
+  const fence = "`".repeat(Math.max(1, longestFence + 1));
+  const padded =
+    source.length > 0 && source.trim().length > 0 && /^[ \t]|[ \t]$/u.test(source)
+      ? ` ${source} `
+      : source;
+  return `${fence}${padded}${fence}`;
+}
+
 function readManifest(path) {
   let value;
   try {
@@ -91,13 +102,18 @@ function validateManifest(value) {
   const names = new Set();
   const slugs = new Set();
   for (const component of value.components) {
+    if (!isRecord(component) || typeof component.name !== "string" || component.name.length === 0) {
+      throw new Error("component catalogue metadata is malformed or duplicated");
+    }
+    if (!/^[A-Za-z][A-Za-z0-9]*$/u.test(component.name)) {
+      throw new Error(`component name is not a safe identifier: ${component.name}`);
+    }
+    const slug = slugFor(component.name);
+    if (slug.length === 0) throw new Error(`component name has no output slug: ${component.name}`);
+    if (slug === "index") throw new Error("component name uses reserved output slug: index");
+    if (names.has(component.name)) throw new Error(`duplicate component name: ${component.name}`);
+    if (slugs.has(slug)) throw new Error(`component output slug collides: ${slug}`);
     if (
-      !isRecord(component) ||
-      typeof component.name !== "string" ||
-      component.name.length === 0 ||
-      names.has(component.name) ||
-      slugFor(component.name).length === 0 ||
-      slugs.has(slugFor(component.name)) ||
       !Array.isArray(component.aliases) ||
       !Array.isArray(component.props) ||
       !Array.isArray(component.states) ||
@@ -106,13 +122,16 @@ function validateManifest(value) {
       !Array.isArray(component.events) ||
       !Array.isArray(component.semantics) ||
       typeof component.description !== "string" ||
+      !/^[a-z][a-z0-9-]*$/u.test(component.group) ||
       !isRecord(component.recipes) ||
-      !Array.isArray(component.examples)
+      !Array.isArray(component.examples) ||
+      !Array.isArray(component.recipes.precedence) ||
+      (component.recipes.default !== null && typeof component.recipes.default !== "string")
     ) {
       throw new Error("component catalogue metadata is malformed or duplicated");
     }
     names.add(component.name);
-    slugs.add(slugFor(component.name));
+    slugs.add(slug);
     for (const field of [
       "aliases",
       "props",
@@ -122,7 +141,7 @@ function validateManifest(value) {
       "events",
       "semantics",
     ]) {
-      if (!component[field].every((entry) => typeof entry === "string" && entry.length > 0)) {
+      if (!component[field].every(isMetadataValue)) {
         throw new Error(`component catalogue ${field} are malformed`);
       }
     }
@@ -137,6 +156,12 @@ function validateManifest(value) {
       )
     ) {
       throw new Error("component catalogue examples are malformed");
+    }
+    if (
+      !component.recipes.precedence.every(isMetadataValue) ||
+      (component.recipes.default !== null && !isMetadataValue(component.recipes.default))
+    ) {
+      throw new Error("component catalogue recipes are malformed");
     }
   }
 
@@ -165,7 +190,7 @@ function renderIndex(artifact) {
         `## ${titleCase(group)}\n\n${components
           .map(
             (component) =>
-              `- [\`${component.name}\`](${slugFor(component.name)}.md) - ${component.description}`,
+              `- [${codeSpan(component.name)}](${slugFor(component.name)}.md) - ${escapeText(component.description)}`,
           )
           .join("\n")}`,
     )
@@ -180,9 +205,9 @@ and examples stay searchable and linkable without a second source of truth.
 
 ## Catalogue identity
 
-- **Revision:** \`${artifact.revision}\`
-- **Hash:** \`${artifact.hash}\`
-- **Source:** \`spec/sytui/component-catalogue.json\`
+- **Revision:** ${codeSpan(artifact.revision)}
+- **Hash:** ${codeSpan(artifact.hash)}
+- **Source:** ${codeSpan("spec/sytui/component-catalogue.json")}
 
 ${sections}
 `;
@@ -208,21 +233,19 @@ ${codeBlock("json", formatJson(example.props))}`,
     )
     .join("\n\n");
   const defaultRecipe =
-    component.recipes.default === null ? "None" : `\`${escapeInline(component.recipes.default)}\``;
-  const precedence = component.recipes.precedence
-    .map((entry) => `\`${escapeInline(entry)}\``)
-    .join(" -> ");
+    component.recipes.default === null ? "None" : codeSpan(component.recipes.default);
+  const precedence = component.recipes.precedence.map((entry) => codeSpan(entry)).join(" -> ");
 
   return `${GENERATED_MARKER}
 
-# \`${escapeInline(component.name)}\`
+# ${codeSpan(component.name)}
 
 [Back to the component catalogue](index.md)
 
 ${escapeText(component.description)}
 
-- **Catalogue revision:** \`${artifact.revision}\`
-- **Group:** \`${escapeInline(component.group)}\`
+- **Catalogue revision:** ${codeSpan(artifact.revision)}
+- **Group:** ${codeSpan(component.group)}
 
 ## Aliases
 
@@ -272,6 +295,9 @@ function renderZensical(source) {
   if (source.indexOf(NAV_START, start + NAV_START.length) >= 0) {
     throw new Error("zensical.toml contains duplicate component catalogue navigation markers");
   }
+  if (source.indexOf(NAV_END, end + NAV_END.length) >= 0) {
+    throw new Error("zensical.toml contains duplicate component catalogue navigation markers");
+  }
   const block = [
     NAV_START,
     '    { "Components" = [',
@@ -316,9 +342,7 @@ function checkFiles(files) {
 }
 
 function list(values) {
-  return values.length === 0
-    ? "- None"
-    : values.map((value) => `- \`${escapeInline(value)}\``).join("\n");
+  return values.length === 0 ? "- None" : values.map((value) => `- ${codeSpan(value)}`).join("\n");
 }
 
 function codeBlock(language, source) {
@@ -355,12 +379,16 @@ function titleCase(value) {
   return value.length === 0 ? value : `${value[0].toUpperCase()}${value.slice(1)}`;
 }
 
-function escapeInline(value) {
-  return String(value).replaceAll("\\", "\\\\").replaceAll("`", "\\`");
+function escapeText(value) {
+  return String(value)
+    .replaceAll("\\", "\\\\")
+    .replace(/[\r\n]/gu, " ")
+    .replace(/([`*_{}[\]()#+!|<>&])/gu, "\\$1")
+    .replace(/^(\d+)\./u, "$1\\.");
 }
 
-function escapeText(value) {
-  return String(value).replaceAll("\\", "\\\\");
+function isMetadataValue(value) {
+  return typeof value === "string" && value.length > 0 && !/[\r\n]/u.test(value);
 }
 
 function isRecord(value) {
