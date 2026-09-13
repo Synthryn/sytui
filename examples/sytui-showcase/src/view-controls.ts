@@ -54,6 +54,41 @@ import {
   type TableRow,
 } from "sytui/ui";
 
+const RICH_STYLE = Object.freeze({
+  paint: Object.freeze({
+    background: "#0f172a",
+    border: "#475569",
+    radius: 2,
+    gradient: Object.freeze({
+      stops: Object.freeze([
+        Object.freeze({ position: 0, color: "#4338ca" }),
+        Object.freeze({ position: 5_000, color: "#7c3aed" }),
+        Object.freeze({ position: 10_000, color: "#0ea5e9" }),
+      ]),
+    }),
+    shadow: Object.freeze({
+      offset: Object.freeze({ x: 0, y: 1 }),
+      blurRadius: 2,
+      spread: 0,
+      color: "#020617",
+    }),
+  }),
+});
+
+const CELL_STYLE = Object.freeze({
+  paint: Object.freeze({
+    background: "#172554",
+    border: "#60a5fa",
+    radius: 1,
+    shadow: Object.freeze({
+      offset: Object.freeze({ x: 1, y: 0 }),
+      blurRadius: 0,
+      spread: 0,
+      color: "#1e3a8a",
+    }),
+  }),
+});
+
 const CHART_POINTS: readonly ChartPoint[] = Object.freeze([
   Object.freeze({ id: "latency", label: "latency", value: 24, description: "milliseconds" }),
   Object.freeze({ id: "throughput", label: "throughput", value: 72, description: "events/sec" }),
@@ -108,6 +143,104 @@ export function renderThemePanel(columns: number): UIElement {
       Text({
         text: narrow ? "color cues on" : "NO_COLOR keeps focus and selection cues",
         className: "fg-muted",
+      }),
+    ],
+  });
+}
+
+/** A migration-shaped composition: utility classes stay readable beside CSS paint overrides. */
+export function renderRichStyleComposition(state: ShowcaseState, columns: number): UIElement {
+  const narrow = columns < 64;
+  const rich = state.stylePreview === "rich";
+  const paintStyle = rich ? RICH_STYLE : CELL_STYLE;
+  return Panel({
+    id: "rich-style-composition",
+    label: "rich style composition",
+    className: cx("col", "gap-1", "rounded-2xl", "border-border", "p-1", "fg-text"),
+    style: paintStyle,
+    children: [
+      Stack({
+        direction: narrow ? "column" : "row",
+        gap: 1,
+        className: cx("col", "gap-1", !narrow && "row"),
+        children: [
+          Stack({
+            label: "Tailwind utility card",
+            direction: "column",
+            gap: 1,
+            className: cx(
+              "col",
+              "gap-1",
+              "rounded-xl",
+              "border-indigo-300",
+              "p-1",
+              "bg-indigo-700",
+              "hover:bg-indigo-500",
+            ),
+            children: [
+              Text({ text: "Tailwind surface", className: "fg-heading bold" }),
+              Text({
+                text: narrow
+                  ? "rounded · border · hover"
+                  : "rounded-2xl · border · hover:bg-indigo-500",
+                className: "fg-muted",
+              }),
+              Text({ text: "className utilities", className: "fg-accent" }),
+            ],
+          }),
+          Stack({
+            label: "CSS override card",
+            direction: "column",
+            gap: 1,
+            className: cx("col", "gap-1", "rounded-xl", "border-slate-500", "p-1", "bg-slate-900"),
+            style: {
+              paint: {
+                background: "#111827",
+                border: "#64748b",
+                radius: 1,
+                shadow: {
+                  offset: { x: 1, y: 1 },
+                  blurRadius: 1,
+                  spread: 0,
+                  color: "#020617",
+                },
+              },
+            },
+            children: [
+              Text({ text: "CSS override", className: "fg-heading bold" }),
+              Text({
+                text: narrow ? "paint + shadow" : "background · radius · shadow",
+                className: "fg-muted",
+              }),
+              Text({ text: "style.paint wins last", className: "fg-accent" }),
+            ],
+          }),
+        ],
+      }),
+      Stack({
+        direction: narrow ? "column" : "row",
+        gap: 1,
+        className: cx("col", "gap-1", !narrow && "row"),
+        children: [
+          Text({
+            text: rich
+              ? narrow
+                ? "rich paint"
+                : "rich gradient + rounded paint + shadow"
+              : narrow
+                ? "cell fallback"
+                : "forced-cell fallback: solid paint + hard shadow",
+            className: "fg-accent bold",
+          }),
+          Button({
+            id: "rich-style-toggle",
+            label: "toggle rich paint",
+            commandId: "showcase.style.toggle",
+            className:
+              "rounded-lg border-indigo-300 bg-indigo-600 hover:bg-indigo-500 focus:bg-focus",
+            children: Text({ text: rich ? "use cell fallback" : "use rich paint" }),
+          }),
+        ],
       }),
     ],
   });

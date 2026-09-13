@@ -70,6 +70,44 @@ describe("SyTUI showcase consumer", () => {
     }
   });
 
+  it("keeps the rich CSS composition observable on rich and forced-cell routes", async () => {
+    for (const styleEnvironment of [
+      undefined,
+      { colorDepth: "monochrome" as const, noColor: true, ascii: true },
+    ]) {
+      const model = createShowcaseModel();
+      const renderer = testRender(model.source, {
+        viewport: { columns: 20, rows: 100 },
+        actions: model.actions,
+        styleEnvironment,
+        theme: SHOWCASE_THEME,
+      });
+      try {
+        expect(
+          renderer.screen.getByRole("region", { name: "rich style composition" }),
+        ).toBeDefined();
+        expect(renderer.screen.getByRole("button", { name: "toggle rich paint" })).toBeDefined();
+        expect(renderer.screen.text).toContain(
+          styleEnvironment === undefined ? "rich paint" : "cell fallback",
+        );
+
+        const toggle = renderer.screen.getByRole("button", { name: "toggle rich paint" });
+        expect((await renderer.user.clickTarget(toggle)).ok).toBe(true);
+        await renderer.user.idle();
+        expect(model.source.getSnapshot().stylePreview).toBe("cell");
+        expect(renderer.screen.text).toContain("cell fallback");
+
+        expect((await renderer.user.keyboard("Enter")).ok).toBe(true);
+        await renderer.user.idle();
+        expect(model.source.getSnapshot().stylePreview).toBe("rich");
+        expect(renderer.frame.columns).toBe(20);
+      } finally {
+        expect(renderer.dispose().ok).toBe(true);
+        model.dispose();
+      }
+    }
+  });
+
   it("matches the final visible native frame at every responsive width", () => {
     for (const viewport of VISUAL_VIEWPORTS) {
       const model = createShowcaseModel();

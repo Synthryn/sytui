@@ -48,6 +48,7 @@ import {
   renderControlPanels,
   renderContentPanels,
   renderDataPanels,
+  renderRichStyleComposition,
   renderOverlaySamples,
   renderResponsiveRecipe,
   renderThemePanel,
@@ -139,6 +140,7 @@ export interface ShowcaseState {
   readonly status: "ready" | "saved" | "sent";
   readonly clipboard: string;
   readonly editorStatus: "selected" | "copied" | "cut" | "pasted" | "composing";
+  readonly stylePreview: "rich" | "cell";
 }
 
 export interface ShowcaseControllers {
@@ -205,6 +207,7 @@ export function createShowcaseModel(): ShowcaseModel {
       status: "ready",
       clipboard: "",
       editorStatus: "selected",
+      stylePreview: "rich",
     },
     render: (state, context) => renderShowcase(state, controllers, displayNameRef, context),
   });
@@ -340,6 +343,11 @@ function createActions(
     "showcase.tree.toggle": () =>
       update((state) => ({ ...state, treeExpanded: !state.treeExpanded })),
     "showcase.switch.toggle": () => update((state) => ({ ...state, switchOn: !state.switchOn })),
+    "showcase.style.toggle": () =>
+      update((state) => ({
+        ...state,
+        stylePreview: state.stylePreview === "rich" ? "cell" : "rich",
+      })),
     "showcase.radio.select": () => update((state) => ({ ...state, radioOn: true })),
     "showcase.checkbox.toggle": () => update((state) => ({ ...state, checked: !state.checked })),
     "showcase.form.submit": () => update((state) => ({ ...state, status: "saved" })),
@@ -660,6 +668,7 @@ function renderMain(
       }),
       renderResponsiveRecipe(contentColumns),
       renderThemePanel(contentColumns),
+      renderRichStyleComposition(state, contentColumns),
       renderControlPanels(state, controllers, displayNameRef, contentColumns),
       renderDataPanels(state, controllers, contentColumns, JOB_COLUMNS, JOB_ROWS),
       renderContentPanels(controllers, contentColumns),

@@ -11,7 +11,7 @@ import {
 } from "../src/index.ts";
 
 const NATIVE_START_GOLDEN_SHA256 =
-  "a70dee557db1220bcda80bb4016c05669831f128680f4318492823b35b059002";
+  "97f25d6af4eeb4aee3f778cbffb85344fcb718f5f0aaeba0e50a679b91b56d14";
 const NATIVE_ENVIRONMENT = Object.freeze({
   inputIsTTY: true,
   noColor: false,
