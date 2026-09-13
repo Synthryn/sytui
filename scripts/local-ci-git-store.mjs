@@ -183,10 +183,19 @@ function assertStoreShape(store, sourceRevision, copied) {
     fail(`isolated object store is not limited to the selected ${sourceRevision} closure`);
 }
 
+function makeStoreReadable(path) {
+  chmodSync(path, 0o755);
+  for (const entry of readdirSync(path, { withFileTypes: true })) {
+    const entryPath = join(path, entry.name);
+    if (entry.isDirectory()) makeStoreReadable(entryPath);
+    else chmodSync(entryPath, 0o444);
+  }
+}
+
 export function createIsolatedGitStore({
   repositoryRoot = resolve(import.meta.dirname, ".."),
   sourceRevision,
-  temporaryParent = process.platform === "darwin" ? "/private/tmp" : tmpdir(),
+  temporaryParent,
 } = {}) {
   const root = resolve(repositoryRoot);
   const git = trustedGitExecutable();
@@ -198,7 +207,10 @@ export function createIsolatedGitStore({
   const commit = gitBytes(git, ["cat-file", "commit", revision], root).toString("utf8");
   const tree = /^tree ([0-9a-f]{40})$/mu.exec(commit)?.[1];
   if (tree === undefined) fail("source commit has no valid tree");
-  const store = mkdtempSync(join(temporaryParent, STORE_PREFIX));
+  const storeParent =
+    temporaryParent ?? (process.platform === "darwin" ? "/private/tmp" : tmpdir());
+  mkdirSync(storeParent, { recursive: true });
+  const store = mkdtempSync(join(storeParent, STORE_PREFIX));
   const objectsRoot = join(store, "objects");
   const cleanup = () => rmSync(store, { force: true, recursive: true });
   try {
@@ -224,7 +236,7 @@ export function createIsolatedGitStore({
       fail("isolated HEAD does not resolve to the selected commit");
     if (gitStoreText(git, store, root, ["rev-parse", "HEAD^{tree}"]) !== tree)
       fail("isolated HEAD does not resolve to the selected tree");
-    chmodSync(store, 0o755);
+    makeStoreReadable(store);
     return Object.freeze({
       root: store,
       revision,

@@ -14,6 +14,7 @@ import {
   readFileSync,
   realpathSync,
   renameSync,
+  statSync,
   writeFileSync,
   symlinkSync,
 } from "node:fs";
@@ -857,10 +858,13 @@ void test("preserves local Act Git source identity without credentials", () => {
   const actrc = readFileSync(join(ROOT, ".actrc"), "utf8");
   const workflow = readFileSync(join(ROOT, ".github/workflows/ci.yml"), "utf8");
   assert.match(packageJson.scripts?.["ci:local"], /node scripts\/local-ci-git-store\.mjs/u);
-  assert.match(packageJson.scripts?.["ci:local"], /trap 'rm -rf "\$git_store"' EXIT/u);
-  assert.match(packageJson.scripts?.["ci:local"], /--env "SYTUI_GIT_DIR=\$git_store"/u);
-  assert.match(packageJson.scripts?.["ci:local"], /--volume \$\{git_store\}:\$\{git_store\}:ro/u);
-  assert.doesNotMatch(packageJson.scripts?.["ci:local"], /git-common-dir|--bind/u);
+  assert.match(packageJson.scripts?.["ci:local"], /docker volume create/u);
+  assert.match(packageJson.scripts?.["ci:local"], /docker cp "\$git_store\/\."/u);
+  assert.match(packageJson.scripts?.["ci:local"], /docker volume rm "\$git_volume"/u);
+  assert.match(packageJson.scripts?.["ci:local"], /--env "SYTUI_GIT_DIR=\/sytui-act-git"/u);
+  assert.match(packageJson.scripts?.["ci:local"], /--volume \$\{git_volume\}:\/sytui-act-git:ro/u);
+  assert.match(packageJson.scripts?.["ci:local"], /act push[\s\S]*--rm/u);
+  assert.doesNotMatch(packageJson.scripts?.["ci:local"], /git-common-dir|--bind|--secret/u);
   assert.doesNotMatch(actrc, /--bind|--volume/u);
   assert.match(
     workflow,
@@ -910,6 +914,8 @@ void test("isolates the local Act Git closure and cleans it after use", () => {
     assert.equal(runGitFromStore(store.root, fixture, ["status", "--porcelain"]), "");
     const config = readFileSync(join(store.root, "config"), "utf8");
     assert.doesNotMatch(config, /remote|credential|include|secret|token/iu);
+    assert.equal(statSync(join(store.root, "config")).mode & 0o444, 0o444);
+    assert.equal(statSync(join(store.root, "config")).mode & 0o222, 0);
     assert.deepEqual(readdirSync(join(store.root, "refs", "heads")), ["act-source"]);
     assert.equal(existsSync(join(store.root, "packed-refs")), false);
     assert.equal(existsSync(join(store.root, "logs")), false);
