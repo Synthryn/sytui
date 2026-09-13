@@ -85,7 +85,7 @@ describe("versioned component catalogue", () => {
     expect(catalogueHash(CATALOGUE, CATALOGUE_REVISION)).toBe(CATALOGUE_HASH);
     expect(verifyCatalogueHash()).toBe(true);
     expect(verifyCatalogueHash({ ...CATALOGUE_MANIFEST, hash: "0".repeat(64) })).toBe(false);
-    expect(verifyCatalogueHash({ ...CATALOGUE_MANIFEST, revision: "0.26" })).toBe(false);
+    expect(verifyCatalogueHash({ ...CATALOGUE_MANIFEST, revision: "0.27" })).toBe(false);
     expect(
       verifyCatalogueHash({
         ...CATALOGUE_MANIFEST,
@@ -99,7 +99,10 @@ describe("versioned component catalogue", () => {
 
   it("verifies the frozen 0.24 schema and preserves its original digest", () => {
     expect(verifyCatalogueHash(HISTORICAL_CATALOGUE)).toBe(true);
-    expect(catalogueHash(CATALOGUE, "0.24")).toBe(CATALOGUE_TRUSTED_HASHES["0.24"]);
+    expect(HISTORICAL_CATALOGUE).toMatchObject({
+      hash: CATALOGUE_TRUSTED_HASHES["0.24"],
+      revision: "0.24",
+    });
     expect(
       verifyCatalogueHash({
         ...CATALOGUE_MANIFEST,

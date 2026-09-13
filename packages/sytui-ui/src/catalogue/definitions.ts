@@ -3,12 +3,12 @@ import type { UIElement } from "@sytui/jsx";
 
 import { AgentStream } from "../agent-stream.ts";
 import { ApprovalQueue } from "../approval-queue.ts";
+import { CenteredStage } from "../centered-stage.ts";
 import { Alert, ConfirmDialog, Toast } from "../feedback.ts";
 import { Form, FormField } from "../forms.ts";
 import { Checkbox } from "../checkbox.ts";
 import { CodeBlock } from "../code-block.ts";
 import { ContextMenu } from "../context-menu.ts";
-import { DataGrid } from "../data-grid.ts";
 import { Diff } from "../diff.ts";
 import { DocumentEditor } from "../document-editor-view.ts";
 import { Composer } from "../composer.ts";
@@ -80,6 +80,23 @@ import { CHECKBOX_PROPS, SELECT_PROPS, STATUS_BAR_PROPS, TRANSCRIPT_PROPS } from
 import { s16FollowupDefinitions } from "./s16-followup-definitions.ts";
 import { gridDefinitions, sliderDefinitions } from "./slider-definitions.ts";
 import { surfaceDefinitions } from "./surface-definitions.ts";
+import {
+  CENTERED_STAGE_PROPS,
+  CONTEXT_MENU_PROPS,
+  EDITOR_PROPS,
+  INPUT_PROPS,
+  METER_PROPS,
+  MENU_PROPS,
+  PAGINATION_PROPS,
+  RADIO_PROPS,
+  SECRET_INPUT_PROPS,
+  SPINNER_PROPS,
+  STATE_HELPER_PROPS,
+  STATUS_STATE_PROPS,
+  SWITCH_PROPS,
+  TABS_PROPS,
+} from "./public-props.ts";
+import { synchronizedDefinitions } from "./synchronized-definitions.ts";
 import type { CatalogueDefinition } from "./registry-types.ts";
 
 const sampleText = Text({ text: "Example" });
@@ -152,6 +169,9 @@ export const DEFINITIONS: readonly CatalogueDefinition[] = Object.freeze([
     layoutStates,
     { columns: 80, rows: 24, children: sampleText },
   ),
+  component(CenteredStage, "CenteredStage", "layout", CENTERED_STAGE_PROPS, layoutStates, {
+    children: sampleText,
+  }),
   component(
     deferredComponent("ResponsiveShell"),
     "ResponsiveShell",
@@ -337,17 +357,10 @@ export const DEFINITIONS: readonly CatalogueDefinition[] = Object.freeze([
       children: sampleText,
     },
   ),
-  component(
-    Input,
-    "Input",
-    "forms",
-    ["value", "placeholder", "disabled", "partStyles"],
-    interactiveStates,
-    {
-      value: "Example",
-    },
-  ),
-  component(Editor, "Editor", "forms", ["value", "columns", "height"], interactiveStates, {
+  component(Input, "Input", "forms", INPUT_PROPS, interactiveStates, {
+    value: "Example",
+  }),
+  component(Editor, "Editor", "forms", EDITOR_PROPS, interactiveStates, {
     value: "Example",
     columns: 80,
   }),
@@ -379,15 +392,15 @@ export const DEFINITIONS: readonly CatalogueDefinition[] = Object.freeze([
   component(Checkbox, "Checkbox", "forms", CHECKBOX_PROPS, interactiveStates, {
     label: "Enabled",
   }),
-  component(Radio, "Radio", "forms", ["label", "checked", "disabled"], interactiveStates, {
+  component(Radio, "Radio", "forms", RADIO_PROPS, interactiveStates, {
     label: "Option",
     columns: 80,
   }),
-  component(Switch, "Switch", "forms", ["label", "checked", "disabled"], interactiveStates, {
+  component(Switch, "Switch", "forms", SWITCH_PROPS, interactiveStates, {
     label: "Enabled",
   }),
   ...sliderDefinitions(interactiveStates),
-  component(SecretInput, "SecretInput", "forms", ["label", "value", "reveal"], interactiveStates, {
+  component(SecretInput, "SecretInput", "forms", SECRET_INPUT_PROPS, interactiveStates, {
     label: "Token",
   }),
   component(Select, "Select", "forms", SELECT_PROPS, collectionStates, {
@@ -451,7 +464,7 @@ export const DEFINITIONS: readonly CatalogueDefinition[] = Object.freeze([
     Tabs,
     "Tabs",
     "navigation",
-    ["items", "activeId", "columns", "controller", "partStyles"],
+    TABS_PROPS,
     collectionStates,
     {
       items: [],
@@ -470,36 +483,12 @@ export const DEFINITIONS: readonly CatalogueDefinition[] = Object.freeze([
     collectionStates,
     { items: [] },
   ),
-  component(
-    Menu,
-    "Menu",
-    "navigation",
-    ["items", "selectedId", "role", "maxVisibleItems"],
-    collectionStates,
-    {
-      items: [],
-    },
-  ),
-  component(
-    ContextMenu,
-    "ContextMenu",
-    "navigation",
-    [
-      "label",
-      "items",
-      "selectedId",
-      "open",
-      "emptyLabel",
-      "loading",
-      "anchorId",
-      "controller",
-      "openCommandId",
-      "closeCommandId",
-      "selectCommandId",
-    ],
-    collectionStates,
-    { items: [] },
-  ),
+  component(Menu, "Menu", "navigation", MENU_PROPS, collectionStates, {
+    items: [],
+  }),
+  component(ContextMenu, "ContextMenu", "navigation", CONTEXT_MENU_PROPS, collectionStates, {
+    items: [],
+  }),
   component(
     CommandPalette,
     "CommandPalette",
@@ -615,44 +604,18 @@ export const DEFINITIONS: readonly CatalogueDefinition[] = Object.freeze([
   component(StatusBar, "StatusBar", "feedback", STATUS_BAR_PROPS, feedbackStates, {
     items: [],
   }),
-  component(
-    StatusState,
-    "StatusState",
-    "feedback",
-    ["kind", "message", "description", "partStyles"],
-    feedbackStates,
-    { kind: "loading" },
-  ),
-  component(
-    EmptyState,
-    "EmptyState",
-    "feedback",
-    ["message", "label", "partStyles"],
-    feedbackStates,
-    {
-      message: "Nothing here",
-    },
-  ),
-  component(
-    LoadingState,
-    "LoadingState",
-    "feedback",
-    ["message", "label", "partStyles"],
-    feedbackStates,
-    {
-      message: "Loading",
-    },
-  ),
-  component(
-    FailureState,
-    "FailureState",
-    "feedback",
-    ["message", "description", "partStyles"],
-    feedbackStates,
-    {
-      message: "Unavailable",
-    },
-  ),
+  component(StatusState, "StatusState", "feedback", STATUS_STATE_PROPS, feedbackStates, {
+    kind: "loading",
+  }),
+  component(EmptyState, "EmptyState", "feedback", STATE_HELPER_PROPS, feedbackStates, {
+    message: "Nothing here",
+  }),
+  component(LoadingState, "LoadingState", "feedback", STATE_HELPER_PROPS, feedbackStates, {
+    message: "Loading",
+  }),
+  component(FailureState, "FailureState", "feedback", STATE_HELPER_PROPS, feedbackStates, {
+    message: "Unavailable",
+  }),
   component(
     Badge,
     "Badge",
@@ -677,19 +640,16 @@ export const DEFINITIONS: readonly CatalogueDefinition[] = Object.freeze([
   component(Divider, "Divider", "feedback", ["orientation", "length", "columns"], feedbackStates, {
     columns: 80,
   }),
-  component(Spinner, "Spinner", "feedback", ["label", "columns"], feedbackStates, { columns: 80 }),
-  component(Meter, "Meter", "feedback", ["value", "max", "columns"], feedbackStates, {
+  component(Spinner, "Spinner", "feedback", SPINNER_PROPS, feedbackStates, { label: "Loading" }),
+  component(Meter, "Meter", "feedback", METER_PROPS, feedbackStates, {
     value: 0.5,
     columns: 80,
   }),
-  component(
-    Pagination,
-    "Pagination",
-    "feedback",
-    ["page", "pageCount", "columns"],
-    collectionStates,
-    { page: 1, pageCount: 1, columns: 80 },
-  ),
+  component(Pagination, "Pagination", "feedback", PAGINATION_PROPS, collectionStates, {
+    page: 1,
+    pageCount: 1,
+    columns: 80,
+  }),
   component(Accordion, "Accordion", "feedback", ["items", "expandedIds"], collectionStates, {
     items: [],
   }),
@@ -733,14 +693,7 @@ export const DEFINITIONS: readonly CatalogueDefinition[] = Object.freeze([
     feedbackStates,
     { pending: [], history: [], columns: 80 },
   ),
-  component(
-    DataGrid,
-    "DataGrid",
-    "data",
-    ["columns", "rows", "viewportColumns"],
-    collectionStates,
-    { columns: [], rows: [], viewportColumns: 80 },
-  ),
+  ...synchronizedDefinitions(collectionStates),
   component(
     virtualizedListImplementation,
     "VirtualizedList",
