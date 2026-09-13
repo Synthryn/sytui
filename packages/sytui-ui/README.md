@@ -12,6 +12,21 @@ The package root (`@sytui/ui`) also exports the operational `Dialog`, `Drawer`,
 types. Host and JSX implementation modules are not re-exported from this
 package.
 
+Small applications can import a supported slice instead of the complete root:
+
+```ts
+import { Button, Stack, Text } from "@sytui/ui/primitives";
+import { List, Table } from "@sytui/ui/collections";
+import { CATALOGUE, getCatalogueContract } from "@sytui/ui/catalogue";
+```
+
+`primitives` contains foundational layout, controls, media, and styling APIs;
+`collections` contains data and navigation surfaces; `catalogue` contains the
+catalogue components and executable manifest. The root remains the complete
+compatibility entrypoint. Package implementation paths are not supported; use
+only the root or these documented subpaths. See the [packaging guide](docs/packaging.md)
+for packed-consumer checks.
+
 The component catalogue adds controlled `AppShell`, `StatusBar`,
 `CommandPalette`, `Breadcrumb`, `Tree`, `Chart`, and read-only `Inspector`
 surfaces.
@@ -261,9 +276,7 @@ const view = Column({ children: [Text({ text: "hello" })] });
 if (view.kind !== "view") throw new Error("unexpected UI root");
 ```
 
-Pass the value to `@sytui/jsx` or `sytui` to project and render it. The package
-root is the supported component boundary for the current private incubator;
-importing implementation subpaths is not part of the consumer contract. See
+Pass the value to `@sytui/jsx` or `sytui` to project and render it. See
 the [support and handoff matrix](../sytui/STABILITY.md) for component status,
 route limitations, and SyTUI integration rules.
 

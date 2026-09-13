@@ -1,5 +1,17 @@
+import * as catalogueRegistrations from "./catalogue/registrations.ts";
+
+void catalogueRegistrations;
+
 export { AppShell } from "./catalogue/shell.ts";
 export type { AppShellProps } from "./catalogue/shell.ts";
+
+export { ResponsiveShell } from "./responsive-shell.ts";
+export type {
+  ResponsiveColumns,
+  ResponsiveMode,
+  ResponsiveNarrowMode,
+  ResponsiveShellProps,
+} from "./responsive-shell.ts";
 
 export { Breadcrumb } from "./breadcrumb.ts";
 export type { BreadcrumbItem, BreadcrumbProps } from "./breadcrumb.ts";
