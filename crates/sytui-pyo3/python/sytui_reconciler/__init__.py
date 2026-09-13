@@ -1,6 +1,13 @@
 """Small Python authoring proof over the native SyTUI session."""
 
-from .fixture import STATUS_CLASSES, STYLE_CLASSES, forced_cell, key_event_batch, small_scene
+from .fixture import (
+    STATUS_CLASSES,
+    STYLE_CLASSES,
+    focus_event_batch,
+    forced_cell,
+    key_event_batch,
+    small_scene,
+)
 from .reconciler import (
     Element,
     Handle,
@@ -51,6 +58,7 @@ __all__ = [
     "component",
     "create_component_reconciler",
     "forced_cell",
+    "focus_event_batch",
     "STATUS_CLASSES",
     "STYLE_CLASSES",
     "key_event_batch",

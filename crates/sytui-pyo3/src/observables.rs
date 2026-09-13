@@ -49,6 +49,7 @@ pub(crate) struct FocusSnapshot {
 #[derive(Clone, Debug, Default)]
 struct SemanticSnapshot {
     revision: u64,
+    focused_node_id: Option<String>,
     nodes: Vec<SemanticNodeSnapshot>,
 }
 
@@ -99,6 +100,8 @@ pub(crate) fn from_engine(
     engine: &Engine,
     revision: u64,
     events: &[SemanticEvent],
+    focus_seen: bool,
+    focused_target: Option<(u64, u64, u64)>,
 ) -> AuthoritySnapshot {
     let handles = scene_handles(engine);
     let root_id = handles.first().map(|handle| handle.node().get().to_string());
@@ -137,18 +140,40 @@ pub(crate) fn from_engine(
         .collect::<Vec<_>>();
     let input = input_snapshot(engine, events);
     let events = event_snapshots(engine, events);
+    let focused_node_id = focused_node_id(&focus_order, &handles, focus_seen, focused_target);
     AuthoritySnapshot {
         scene: SceneSnapshot { root_id, nodes },
         style: StyleSnapshot { classes },
         focus: FocusSnapshot {
-            focused_node_id: focus_order.first().cloned(),
+            focused_node_id: focused_node_id.clone(),
             order: focus_order,
             scope: "root",
         },
-        semantic_snapshot: SemanticSnapshot { revision, nodes: semantic_nodes },
+        semantic_snapshot: SemanticSnapshot { revision, focused_node_id, nodes: semantic_nodes },
         input,
         events,
     }
+}
+
+fn focused_node_id(
+    focus_order: &[String],
+    handles: &[sytui_protocol::HostHandle],
+    focus_seen: bool,
+    focused_target: Option<(u64, u64, u64)>,
+) -> Option<String> {
+    if !focus_seen {
+        return None;
+    }
+    let (session, node, generation) = focused_target?;
+    handles
+        .iter()
+        .find(|handle| {
+            handle.session().get() == session
+                && handle.node().get() == node
+                && handle.generation().get() == generation
+                && focus_order.iter().any(|id| id == &node.to_string())
+        })
+        .map(|handle| handle.node().get().to_string())
 }
 
 fn scene_handles(engine: &Engine) -> Vec<sytui_protocol::HostHandle> {
@@ -407,7 +432,10 @@ fn semantic_to_py<'py>(
     semantic: &SemanticSnapshot,
 ) -> PyResult<Bound<'py, PyDict>> {
     let value = PyDict::new(py);
-    value.set_item("focusedNodeId", py.None())?;
+    match &semantic.focused_node_id {
+        Some(id) => value.set_item("focusedNodeId", id)?,
+        None => value.set_item("focusedNodeId", py.None())?,
+    }
     value.set_item("fullResync", true)?;
     value.set_item("liveUpdates", PyList::empty(py))?;
     let nodes = PyList::empty(py);
@@ -589,8 +617,12 @@ mod tests {
                 modifiers: Modifiers::new(Modifiers::CONTROL).expect("modifiers"),
                 phase: KeyPhase::Press,
             }],
+            false,
+            None,
         );
         assert_eq!(snapshot.semantic_snapshot.nodes[0].text_end, Some(2));
+        assert!(snapshot.focus.focused_node_id.is_none());
+        assert!(snapshot.semantic_snapshot.focused_node_id.is_none());
         assert_eq!(snapshot.events[0].modifiers(), &[String::from("ctrl")]);
     }
 }

@@ -423,6 +423,8 @@ pub(crate) struct CallbackState {
     dispatching: bool,
     last_error: Option<String>,
     last_events: Vec<SemanticEvent>,
+    focus_seen: bool,
+    focused_target: Option<EventTarget>,
     asyncio: Option<AsyncioScheduler>,
     next_asyncio_generation: u64,
 }
@@ -448,6 +450,8 @@ impl CallbackState {
             dispatching: false,
             last_error: None,
             last_events: Vec::new(),
+            focus_seen: false,
+            focused_target: None,
             asyncio: None,
             next_asyncio_generation: 0,
         }))
@@ -480,6 +484,8 @@ fn clear_state_with_python(state: &SharedCallbackState, py: Python<'_>) {
         state.dispatching = false;
         state.last_error = None;
         state.last_events.clear();
+        state.focus_seen = false;
+        state.focused_target = None;
         let cancellation = state.asyncio.take().and_then(|scheduler| {
             let AsyncioScheduler { event_loop, scheduled, .. } = scheduler;
             scheduled.map(|handle| (event_loop, handle, state.owner == thread::current().id()))
@@ -530,6 +536,8 @@ pub(crate) fn clear_state(state: &SharedCallbackState) {
         state.dispatching = false;
         state.last_error = None;
         state.last_events.clear();
+        state.focus_seen = false;
+        state.focused_target = None;
         state.asyncio = None;
         (std::mem::take(&mut state.entries), std::mem::take(&mut state.staged))
     } else {
@@ -998,6 +1006,11 @@ impl CallbackRegistry {
             let mut dropped = 0;
             let mut ignored = 0;
             for event in batch.events() {
+                if let SemanticEvent::Focus { target, focused, .. } = event {
+                    state.focus_seen = true;
+                    state.focused_target =
+                        if *focused { (*target).map(EventTarget::from) } else { None };
+                }
                 let callbacks = callback_info(&state, event);
                 if callbacks.is_empty() {
                     ignored += 1;
@@ -1143,6 +1156,11 @@ impl CallbackRegistry {
 
     pub(crate) fn last_events_from_session(&self) -> PyResult<Vec<SemanticEvent>> {
         Ok(lock_state(&self.state)?.last_events.clone())
+    }
+
+    pub(crate) fn focus_from_session(&self) -> PyResult<(bool, Option<CallbackTargetTuple>)> {
+        let state = lock_state(&self.state)?;
+        Ok((state.focus_seen, state.focused_target.map(EventTarget::tuple)))
     }
 
     pub(crate) fn dispatch_from_session(

@@ -8,6 +8,7 @@ from sytui_reconciler import (
     ReconcilerError,
     State,
     component,
+    focus_event_batch,
     key_event_batch,
     small_scene,
     text,
@@ -431,6 +432,7 @@ class ReconcilerTests(unittest.TestCase):
         )
         target = result.handles["root/key:status"]
         token = next(operation["token"] for operation in result.operations if operation["kind"] == "callback-token")
+        session.callbacks.dispatch_events(focus_event_batch(session.session_id(), target))
         session.callbacks.dispatch_events(key_event_batch(session.session_id(), target, token))
 
         snapshot = session.snapshot()
@@ -439,7 +441,59 @@ class ReconcilerTests(unittest.TestCase):
         semantic = snapshot["semanticSnapshot"]["nodes"][0]
         self.assertEqual(semantic["role"], "button")
         self.assertEqual(semantic["textRange"], {"start": 0, "end": 2})
+        self.assertEqual(snapshot["semanticSnapshot"]["focusedNodeId"], "2")
         self.assertEqual(snapshot["events"][0]["modifiers"], [])
+        session.close()
+
+    @unittest.skipUnless(_native is not None, "build the PyO3 wheel for native smoke")
+    def test_native_focus_state_is_not_inferred_and_rebinds_to_current_revision(self):
+        session = _native.create_session(80, 24)
+        reconciler = Reconciler(session)
+        reconciler.bind_callback("root/key:first", lambda event: None)
+        reconciler.bind_callback("root/key:second", lambda event: None)
+
+        def scene(first_text, second=True):
+            children = [
+                text(
+                    first_text,
+                    key="first",
+                    style={"interaction": {"focusable": True}},
+                    semantics={"role": "button", "name": first_text, "value": first_text},
+                )
+            ]
+            if second:
+                children.append(
+                    text(
+                        "B",
+                        key="second",
+                        style={"interaction": {"focusable": True}},
+                        semantics={"role": "button", "name": "B", "value": "B"},
+                    )
+                )
+            return view(*children, key="root")
+
+        first = reconciler.reconcile(scene("A"))
+        before_focus = session.snapshot()
+        self.assertIsNotNone(before_focus)
+        self.assertIsNone(before_focus["focus"]["focusedNodeId"])
+        self.assertIsNone(before_focus["semanticSnapshot"]["focusedNodeId"])
+
+        second_target = first.handles["root/key:second"]
+        session.callbacks.dispatch_events(focus_event_batch(session.session_id(), second_target))
+        focused = session.snapshot()
+        self.assertEqual(focused["focus"], {"focusedNodeId": "3", "order": ["2", "3"], "scope": "root"})
+        self.assertEqual(focused["semanticSnapshot"]["focusedNodeId"], "3")
+
+        reconciler.reconcile(scene("A2"))
+        rebound = session.snapshot()
+        self.assertEqual(rebound["semanticSnapshot"]["revision"], "2")
+        self.assertEqual(rebound["focus"]["focusedNodeId"], "3")
+        self.assertEqual(rebound["semanticSnapshot"]["focusedNodeId"], "3")
+
+        reconciler.reconcile(scene("A3", second=False))
+        removed = session.snapshot()
+        self.assertIsNone(removed["focus"]["focusedNodeId"])
+        self.assertIsNone(removed["semanticSnapshot"]["focusedNodeId"])
         session.close()
 
     @unittest.skipUnless(_native is not None, "build the PyO3 wheel for native smoke")

@@ -57,3 +57,30 @@ def key_event_batch(session: int, handle: Handle, token: int, *, sequence: int =
     if len(result) > NATIVE_WIRE_LIMITS["maxEventBytes"]:
         raise ValueError("event batch exceeds its byte limit")
     return result
+
+
+def focus_event_batch(
+    session: int, handle: Handle, *, sequence: int = 1, focused: bool = True
+) -> bytes:
+    target = handle.session == session
+    body = bytearray((NATIVE_WIRE_EVENT_TAGS["focus"],))
+    body += sequence.to_bytes(8, "little")
+    body.append(1 if target else 0)
+    if target:
+        body += (
+            handle.session.to_bytes(8, "little")
+            + handle.node.to_bytes(8, "little")
+            + handle.generation.to_bytes(8, "little")
+        )
+    body.append(1 if focused else 0)
+    revision = NATIVE_WIRE_PROTOCOL_REVISION
+    result = (
+        NATIVE_WIRE_EVENT_MAGIC
+        + int(revision["major"]).to_bytes(2, "little")
+        + int(revision["minor"]).to_bytes(2, "little")
+        + (1).to_bytes(2, "little")
+        + body
+    )
+    if len(result) > NATIVE_WIRE_LIMITS["maxEventBytes"]:
+        raise ValueError("event batch exceeds its byte limit")
+    return result

@@ -20,10 +20,9 @@ use pyo3::{
     wrap_pyfunction,
 };
 use sytui_engine::{
-    DomainHandle, Engine, Runtime, RuntimeCommitReceipt, RuntimeError, RuntimeEvent,
-    RuntimeSessionOptions, SessionHandle,
+    DomainHandle, Runtime, RuntimeCommitReceipt, RuntimeError, RuntimeEvent, RuntimeSessionOptions,
+    SessionHandle,
 };
-use sytui_protocol::{Limits, MutationBatch};
 
 use callbacks::SharedCallbackState;
 pub use callbacks::{
@@ -181,8 +180,6 @@ pub struct Session {
     runtime: Option<Runtime>,
     domain: Option<DomainHandle>,
     session: Option<SessionHandle>,
-    engine: Option<Engine>,
-    last_transaction: Option<u64>,
     callbacks: SharedCallbackState,
 }
 
@@ -199,8 +196,6 @@ impl Session {
             runtime: Some(runtime),
             domain: Some(domain),
             session: Some(session),
-            engine: Some(Engine::with_limits(Limits::default())),
-            last_transaction: None,
             callbacks: CallbackRegistry::new_for_session(),
         })
     }
@@ -232,26 +227,13 @@ impl Session {
             self.domain = None;
         }
         self.runtime = None;
-        self.engine = None;
-        self.last_transaction = None;
         Ok(())
     }
 
     fn submit_object<'py>(&mut self, object: &'py Bound<'py, PyAny>) -> PyResult<CommitReceipt> {
         let bytes = extract_batch(object)?;
-        let batch = MutationBatch::decode_with_limits(bytes.as_ref(), Limits::default())
-            .map_err(|error| runtime_error(RuntimeError::Protocol(error)))?;
-        let mut candidate = self.engine.as_ref().ok_or_else(closed_error)?.clone();
-        candidate
-            .apply_batch(&batch)
-            .map_err(|error| runtime_error(RuntimeError::Engine(error)))?;
-        let receipt = {
-            let (runtime, session) = self.active()?;
-            runtime.submit_batch(session, &batch).map_err(runtime_error)?
-        };
-        self.engine = Some(candidate);
-        self.last_transaction = Some(receipt.transaction.get());
-        Ok(receipt.into())
+        let (runtime, session) = self.active()?;
+        runtime.submit_bytes(session, bytes.as_ref()).map(Into::into).map_err(runtime_error)
     }
 }
 
@@ -313,12 +295,20 @@ impl Session {
         if self.session.is_none() {
             return Err(closed_error());
         }
-        let (Some(engine), Some(transaction)) = (self.engine.as_ref(), self.last_transaction)
+        let session = self.session.ok_or_else(closed_error)?;
+        let runtime = self.runtime.as_ref().ok_or_else(closed_error)?;
+        let Some(transaction) = runtime
+            .last_transaction(session)
+            .map_err(runtime_error)?
+            .map(|transaction| transaction.get())
         else {
             return Ok(None);
         };
+        let engine = runtime.engine(session).map_err(runtime_error)?;
         let events = self.callbacks().last_events_from_session()?;
-        let snapshot = observables::from_engine(engine, transaction, &events);
+        let (focus_seen, focused_target) = self.callbacks().focus_from_session()?;
+        let snapshot =
+            observables::from_engine(engine, transaction, &events, focus_seen, focused_target);
         Ok(Some(snapshot.to_py(py)?.unbind()))
     }
 

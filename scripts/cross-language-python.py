@@ -140,12 +140,17 @@ def event_batch(handle, token, command, key_name):
     body.extend(struct.pack("<I", len(encoded_command)))
     body.extend(encoded_command)
     body.extend(bytes((0,)))
+    body.extend(bytes((4,)))
+    body.extend(struct.pack("<Q", 3))
+    body.extend(bytes((1,)))
+    body.extend(target)
+    body.extend(bytes((1,)))
     revision = NATIVE_WIRE_PROTOCOL_REVISION
     return (
         NATIVE_WIRE_EVENT_MAGIC
         + int(revision["major"]).to_bytes(2, "little")
         + int(revision["minor"]).to_bytes(2, "little")
-        + (2).to_bytes(2, "little")
+        + (3).to_bytes(2, "little")
         + body
     )
 
