@@ -94,7 +94,7 @@ const REQUIRED_PACKAGE_RELEASE_SCRIPTS = Object.freeze({
     build: "tsc -p tsconfig.build.json",
     lint: "oxlint --type-aware --deny-warnings src test",
     "format:check": "oxfmt --config ../../.oxfmtrc.json --check src test",
-    test: "npm run build && vitest run --config vitest.config.ts && node --test test/public-import.test.mjs test/public-callable-types.test.mjs test/product-docs.test.mjs test/question-queue-public-import.test.mjs",
+    test: "npm run build && vitest run --config vitest.config.ts && node --test test/public-import.test.mjs test/public-callable-types.test.mjs test/product-docs.test.mjs test/question-queue-public-import.test.mjs test/selective-entrypoints.test.mjs",
     "pack:check": "node ../sytui/scripts/pack-check.mjs",
   }),
   sytui: Object.freeze({

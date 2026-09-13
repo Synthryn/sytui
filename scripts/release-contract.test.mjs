@@ -1,12 +1,21 @@
 import { createHash } from "node:crypto";
 import assert from "node:assert/strict";
-import { lstatSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import {
+  lstatSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { assertExtensionApiContract, assertReleaseSpecContracts } from "./release-contract.mjs";
 import { assertReleaseContract, createReleaseEnvironment } from "./release-check.mjs";
 import { writeMinimalReleaseFixture } from "./release-check-fixture.mjs";
+import { assertReleaseScriptComposition } from "./release-package-contract.mjs";
 
 function withRustExecution(fixture, callback) {
   const temporaryRoot = mkdtempSync(join(tmpdir(), "sytui-release-contract-rust-"));
@@ -65,6 +74,41 @@ function rehashPropertyOrderArtifact(artifact) {
 function findMarginEntry(entries) {
   return entries.find((entry) => entry.root === "m" && entry.pattern);
 }
+
+function releaseWorkspaceEntries(root) {
+  return ["packages", "examples"].flatMap((group) =>
+    readdirSync(join(root, group), { withFileTypes: true })
+      .filter((entry) => entry.isDirectory())
+      .map((entry) => ({
+        manifest: JSON.parse(readFileSync(join(root, group, entry.name, "package.json"), "utf8")),
+      })),
+  );
+}
+
+void test("keeps the selective UI entrypoint test in the canonical release script", () => {
+  const root = join(import.meta.dirname, "..");
+  const rootManifest = JSON.parse(readFileSync(join(root, "package.json"), "utf8"));
+  const workspaceEntries = releaseWorkspaceEntries(root);
+  assert.doesNotThrow(() => assertReleaseScriptComposition(rootManifest, workspaceEntries));
+  const ui = workspaceEntries.find(({ manifest }) => manifest.name === "@sytui/ui");
+  assert.ok(ui);
+  const original = ui.manifest.scripts.test;
+  for (const drift of [
+    original.replace(" test/selective-entrypoints.test.mjs", ""),
+    original.replace("test/selective-entrypoints.test.mjs", "test/public-import.test.mjs"),
+    original.replace(
+      "test/product-docs.test.mjs test/question-queue-public-import.test.mjs test/selective-entrypoints.test.mjs",
+      "test/selective-entrypoints.test.mjs test/product-docs.test.mjs test/question-queue-public-import.test.mjs",
+    ),
+  ]) {
+    ui.manifest.scripts.test = drift;
+    assert.throws(
+      () => assertReleaseScriptComposition(rootManifest, workspaceEntries),
+      /release @sytui\/ui script test is not the canonical validator/u,
+    );
+  }
+  ui.manifest.scripts.test = original;
+});
 
 void test("accepts canonical spec and extension release contracts", () => {
   const fixture = writeMinimalReleaseFixture();
