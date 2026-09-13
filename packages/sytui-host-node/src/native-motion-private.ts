@@ -2,6 +2,7 @@ import type {
   MotionAuthoringInput,
   MotionAuthoringNativeAdapter,
   MotionCompilation,
+  MotionCompiledTiming,
 } from "@sytui/core";
 
 /** Raw stateless motion handle exposed by the Node-API artifact. */
@@ -21,9 +22,32 @@ export function nativeMotionAuthoring(value: unknown): MotionAuthoringNativeAdap
       if (!isMotionCompilation(result)) {
         throw new TypeError("native motion authoring returned an invalid compilation");
       }
-      return result;
+      return normalizeMotionCompilation(result);
     },
   });
+}
+
+function normalizeMotionCompilation(value: MotionCompilation): MotionCompilation {
+  return {
+    ...value,
+    transitions: value.transitions.map((transition) => ({
+      ...transition,
+      timing: normalizeMotionTiming(transition.timing),
+    })),
+    animations: value.animations.map((animation) => ({
+      ...animation,
+      timing: normalizeMotionTiming(animation.timing),
+    })),
+  };
+}
+
+function normalizeMotionTiming(value: MotionCompiledTiming): MotionCompiledTiming {
+  return {
+    ...value,
+    cubicBezier: value.cubicBezier ?? null,
+    steps: value.steps ?? null,
+    repeat: value.repeat ?? null,
+  };
 }
 
 function isMotionCompilation(value: unknown): value is MotionCompilation {

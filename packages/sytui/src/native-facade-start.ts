@@ -8,6 +8,7 @@ import {
   type NativeSessionHandle,
   type NativeSessionOwnership,
   type NodeTerminalNativeInputResult,
+  createNativeMotionAuthoring,
   NativeMutationTransactionAllocator,
 } from "@sytui/host-node";
 import { type StyleEnvironment, type StyleTheme } from "@sytui/core";
@@ -128,12 +129,11 @@ export async function startNativeFacade<State>(
     if (context.nativeOutputAuthority)
       assertNativeOutputAuthority(session, context.onOutput, context.nativeOutputOwnership);
     const transactionAllocator = new NativeMutationTransactionAllocator();
+    const motionAuthoring = context.outputContext.motionAuthoring ?? createNativeMotionAuthoring();
     const componentReconciler = createComponentReconciler({
       theme: context.theme,
       styleEnvironment: context.styleEnvironment,
-      ...(context.outputContext.motionAuthoring === undefined
-        ? {}
-        : { motionAuthoring: context.outputContext.motionAuthoring }),
+      motionAuthoring,
       styleRuntime: "rust",
       transactionAllocator,
     });
