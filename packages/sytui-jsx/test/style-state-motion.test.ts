@@ -76,6 +76,28 @@ const element = createElement(
   "state",
 );
 
+const aliasTheme: StyleTheme = {
+  ...theme,
+  id: "state-motion-alias",
+  utilityAliases: {
+    "motion-base": "fg-text transition-opacity duration-100",
+    "hover-motion": "duration-200",
+    "focus-motion": "duration-300",
+  },
+};
+
+const aliasedElement = createElement(
+  "text",
+  {
+    id: 1n,
+    className: "motion-base hover:hover-motion focus:focus-motion",
+    style: { recipe: "stateful", interaction: { focusable: true } },
+    text: "aliased",
+  },
+  undefined,
+  "state",
+);
+
 const options = {
   baseRevision: null,
   revision: 1n,
@@ -85,8 +107,16 @@ const options = {
   viewport: { columns: 20, rows: 1 },
 } as const;
 
-function projection(overrides: Partial<SemanticProjectionOptions> = {}): SemanticProjection {
-  const result = lowerSemanticTreeWithMetadata(element, { ...options, ...overrides });
+function projection(
+  overrides: Partial<SemanticProjectionOptions> = {},
+  root: typeof element = element,
+  projectionTheme: StyleTheme = theme,
+): SemanticProjection {
+  const result = lowerSemanticTreeWithMetadata(root, {
+    ...options,
+    ...overrides,
+    theme: projectionTheme,
+  });
   if (!result.ok) throw new Error(result.error.code);
   return result.value;
 }
@@ -111,12 +141,12 @@ function nodeId(value: SemanticProjection): bigint {
   return BigInt(node.id);
 }
 
-function reconciler(): HostIdentityReconciler {
+function reconciler(reconcilerTheme: StyleTheme = theme): HostIdentityReconciler {
   let transaction = 1n;
   return new HostIdentityReconciler({
     motionAuthoring: { compile: () => motion },
     styleEnvironment: {},
-    theme,
+    theme: reconcilerTheme,
     transactionAllocator: { allocate: () => transaction++ },
   });
 }
@@ -138,6 +168,44 @@ describe("semantic state motion bridge", () => {
     expect(hovered.nativeRoot.props.className).toBe(initial.nativeRoot.props.className);
 
     const host = reconciler();
+    expect(host.reconcile(initial.nativeRoot).motionIntents).toEqual([]);
+    expect(host.reconcile(hovered.nativeRoot).motionIntents).toEqual([
+      expect.objectContaining({ kind: "start", identity: "root" }),
+    ]);
+    expect(host.reconcile(focused.nativeRoot).motionIntents).toEqual([
+      expect.objectContaining({ kind: "start", identity: "root" }),
+    ]);
+    expect(host.reconcile(restored.nativeRoot).motionIntents).toEqual([
+      expect.objectContaining({ kind: "start", identity: "root" }),
+    ]);
+  });
+
+  it("expands aliases before partitioning active hover and focus motion", () => {
+    const initial = projection({}, aliasedElement, aliasTheme);
+    const id = nodeId(initial);
+    const hovered = projection(
+      { styleState: requiredState(initial, null, id) },
+      aliasedElement,
+      aliasTheme,
+    );
+    const focused = projection(
+      {
+        focusedNodeId: id,
+        styleState: requiredState(initial, id, null),
+      },
+      aliasedElement,
+      aliasTheme,
+    );
+    const restored = projection({}, aliasedElement, aliasTheme);
+
+    expect(initial.nativeRoot.props.className).toBe("transition-opacity duration-100");
+    expect(
+      initial.scene.nodes.find((node) => node.props.kind === "text")?.style.paint.foreground,
+    ).toBe("dark-text");
+    expect(hovered.nativeRoot.props.className).toBe("transition-opacity duration-100 duration-200");
+    expect(focused.nativeRoot.props.className).toBe("transition-opacity duration-100 duration-300");
+
+    const host = reconciler(aliasTheme);
     expect(host.reconcile(initial.nativeRoot).motionIntents).toEqual([]);
     expect(host.reconcile(hovered.nativeRoot).motionIntents).toEqual([
       expect.objectContaining({ kind: "start", identity: "root" }),

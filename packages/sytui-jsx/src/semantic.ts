@@ -15,6 +15,7 @@ import {
   type SurfaceRoot,
 } from "@sytui/spec";
 import {
+  DEFAULT_THEME,
   createStyleCompiler,
   type StyleCompiler,
   type StyleEnvironment,
@@ -117,6 +118,7 @@ interface ProjectionState {
   readonly options: SemanticProjectionOptions;
   readonly renderContext: RenderContext;
   readonly styleCompiler: StyleCompiler;
+  readonly utilityAliases: Readonly<Record<string, string>>;
   readonly drafts: NodeDraft[];
   readonly draftsByHostIdentity: Map<string, NodeDraft>;
   readonly identity: SceneIdentityLedger;
@@ -138,6 +140,7 @@ type DeclaredStyleResolution = readonly [
   CompiledDeclaredStyle,
   RichPaint | undefined,
   readonly StyleLayoutApproximationEvidence[],
+  StyleState,
 ];
 
 const DEFAULT_STYLE: CompiledDeclaredStyle = Object.freeze({
@@ -186,6 +189,9 @@ export function lowerSemanticTreeWithMetadata(
         options.theme === undefined
           ? createStyleCompiler()
           : createStyleCompiler({ theme: options.theme }),
+      utilityAliases: Object.freeze({
+        ...(options.theme?.utilityAliases ?? DEFAULT_THEME.utilityAliases),
+      }),
       drafts: [],
       draftsByHostIdentity: new Map<string, NodeDraft>(),
       identity: createSceneIdentityLedger(),
@@ -428,7 +434,7 @@ function walkResolvedElement(
     hostIdentity,
     state.options.focusedNodeId === undefined ? undefined : focused,
     resolvedStyle[1],
-    motionClassNameFor(element),
+    motionClassNameFor(element, resolvedStyle[3], state.utilityAliases),
   );
   return id;
 }
@@ -583,7 +589,7 @@ function declaredStyle(
   focusWithin: boolean,
   element: UIElement,
 ): DeclaredStyleResolution {
-  const styleInputs = semanticStyleInputs(value, className);
+  const styleInputs = semanticStyleInputs(value, className, state.utilityAliases);
   const compile = (styleState?: StyleState) =>
     compileUIStyleCompilation(
       styleInputs.value,
@@ -608,14 +614,14 @@ function declaredStyle(
     selected: semanticSelected ?? committed?.selected ?? false,
   });
   const resolved = hasStatefulStyle(styleState) ? compile(styleState) : baseline;
-  if (resolved === undefined) return [DEFAULT_STYLE, undefined, Object.freeze([])];
+  if (resolved === undefined) return [DEFAULT_STYLE, undefined, Object.freeze([]), styleState];
   const style = styleState.disabled
     ? Object.freeze({
         ...resolved.style,
         interaction: Object.freeze({ ...resolved.style.interaction, disabled: true }),
       })
     : resolved.style;
-  return [style, resolved.richPaint, resolved.layoutApproximations];
+  return [style, resolved.richPaint, resolved.layoutApproximations, styleState];
 }
 
 const hasStatefulStyle = (state: StyleState): boolean =>
