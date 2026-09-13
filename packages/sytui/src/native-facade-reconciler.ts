@@ -3,8 +3,8 @@ import type {
   InputInteractionHost,
   NativeAppliedCommit,
   NativeCapabilitySnapshot,
-  NativeCommitSubmission,
   NativeOrchestratorReconciler,
+  NativeOrchestratorReconcileResult,
   NativeOutputProfile,
   NativeTerminalModes,
 } from "@sytui/host-node";
@@ -14,6 +14,7 @@ import {
   type IncrementalComponentReconciler,
   type NativeOverlayPlan,
   type NativeOverlayRequest,
+  type NativeMotionIntent,
 } from "@sytui/jsx";
 import type { StyleEnvironment, StyleTheme } from "@sytui/core";
 
@@ -220,6 +221,7 @@ function reconcileNativeFacade<State>(
     nativeFacadePendingCommit(
       result.encoded,
       contextWithOverlay,
+      result.motionIntents,
       artifacts,
       nativeOverlayFollowup,
       reusedPlan,
@@ -227,12 +229,19 @@ function reconcileNativeFacade<State>(
   );
   options.setNativeRootEpoch(preparedRoot?.epoch ?? options.rootEpoch());
   options.setNativeViewportEpoch(options.committedViewportEpoch());
-  return Object.freeze({ bytes: result.encoded, context: contextWithOverlay });
+  return Object.freeze({
+    submission: Object.freeze({
+      bytes: new Uint8Array(result.encoded),
+      context: contextWithOverlay,
+    }),
+    motionIntents: result.motionIntents,
+  });
 }
 
 function nativeFacadePendingCommit(
   bytes: Uint8Array,
   context: NativeFacadePendingCommit["context"],
+  motionIntents: readonly NativeMotionIntent[] | undefined,
   artifacts: InputInteractionArtifactSnapshot | null | undefined,
   nativeOverlayFollowup:
     | ((applied: NativeAppliedCommit) => NativeFacadePendingCommit | null)
@@ -242,6 +251,7 @@ function nativeFacadePendingCommit(
   return Object.freeze({
     bytes: new Uint8Array(bytes),
     context,
+    ...(motionIntents === undefined ? {} : { motionIntents }),
     ...(artifacts === undefined || artifacts === null ? {} : { artifacts }),
     ...(nativeOverlayFollowup === undefined ? {} : { nativeOverlayFollowup }),
     ...(nativeOverlayPlan === null ? {} : { nativeOverlayPlan }),
@@ -340,14 +350,20 @@ function takeNativeOverlayFollowup<State>(
   options: NativeFacadeReconcilerOptions<State>,
   overlayFollowups: NativeFacadePendingCommit[],
   markFullFrame: () => void,
-): NativeCommitSubmission | undefined {
+): NativeOrchestratorReconcileResult | undefined {
   const followup = overlayFollowups.shift();
   if (followup === undefined) return undefined;
   const authority = options.currentAuthority?.();
   if (authority === undefined || isNativeFacadeCommitCurrent(followup, authority)) {
     options.pendingCommitQueue.push(followup);
     options.setNativeRootEpoch(BigInt(followup.context.rootEpoch));
-    return Object.freeze({ bytes: new Uint8Array(followup.bytes), context: followup.context });
+    return Object.freeze({
+      submission: Object.freeze({
+        bytes: new Uint8Array(followup.bytes),
+        context: followup.context,
+      }),
+      motionIntents: followup.motionIntents ?? Object.freeze([]),
+    });
   }
   overlayFollowups.length = 0;
   markFullFrame();
@@ -729,6 +745,7 @@ function createNativeOverlayFollowup(options: {
       ...(options.artifacts === undefined || options.artifacts === null
         ? {}
         : { artifacts: options.artifacts }),
+      motionIntents: result.motionIntents,
       nativeOverlayPlan: plan,
     });
   };

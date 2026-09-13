@@ -8,6 +8,7 @@ import {
   type NativeSessionHandle,
   type NativeSessionOwnership,
   type NodeTerminalNativeInputResult,
+  NativeMutationTransactionAllocator,
 } from "@sytui/host-node";
 import { type StyleEnvironment, type StyleTheme } from "@sytui/core";
 import { createComponentReconciler } from "@sytui/jsx";
@@ -126,10 +127,15 @@ export async function startNativeFacade<State>(
       context.setSessionLease(acquireNativeSessionLease(session), session);
     if (context.nativeOutputAuthority)
       assertNativeOutputAuthority(session, context.onOutput, context.nativeOutputOwnership);
+    const transactionAllocator = new NativeMutationTransactionAllocator();
     const componentReconciler = createComponentReconciler({
       theme: context.theme,
       styleEnvironment: context.styleEnvironment,
+      ...(context.outputContext.motionAuthoring === undefined
+        ? {}
+        : { motionAuthoring: context.outputContext.motionAuthoring }),
       styleRuntime: "rust",
+      transactionAllocator,
     });
     context.setReconciler(componentReconciler);
     const routeBridge = createNativeFacadeRouteBridge(
@@ -167,6 +173,7 @@ export async function startNativeFacade<State>(
       session,
       routeBridge,
       reconciler,
+      transactionAllocator,
     );
     context.setOrchestrator(orchestrator);
     context.setRemoveInputIngress(
@@ -207,12 +214,14 @@ function createNativeFacadeStartOrchestrator<State>(
   session: NativeSessionHandle,
   routeBridge: NativeInteractionRouteBridge | null,
   reconciler: ReturnType<typeof createNativeFacadeReconciler>,
+  transactionAllocator: NativeMutationTransactionAllocator,
 ): NativeOrchestrator {
   return createNativeFacadeOrchestrator({
     session,
     sessionOwnership: context.sessionOwnership,
     source: context.sourceBoundary,
     routeBridge,
+    transactionAllocator,
     onInput: context.nativeInputCallbacks.routeNativeInput,
     onInputRecords: context.nativeInputCallbacks.routeNativeInputRecords,
     onResizeAcknowledged: createNativeFacadeResizeAcknowledgementHandler(routeBridge),

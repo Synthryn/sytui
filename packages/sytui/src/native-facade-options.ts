@@ -5,7 +5,7 @@ import type {
   NativeSessionOwnership,
   NodeTerminalNativeInputIngress,
 } from "@sytui/host-node";
-import type { StyleEnvironment, StyleTheme } from "@sytui/core";
+import type { MotionAuthoringNativeAdapter, StyleEnvironment, StyleTheme } from "@sytui/core";
 import type { NativeRootCommitSource } from "./native-root.ts";
 import type { AppSource, UIElement, UIViewport } from "./public-types.ts";
 import type { NativeOutputHandler } from "./native-output-boundary.ts";
@@ -33,6 +33,8 @@ export interface NativeFacadeBridgeOptions<State> extends NativeFacadeOutputCont
   /** Theme and terminal preferences used by the native retained projection. */
   readonly theme?: StyleTheme;
   readonly styleEnvironment?: StyleEnvironment;
+  /** Rust-owned motion compiler used to retain JSX transition intents. */
+  readonly motionAuthoring?: MotionAuthoringNativeAdapter;
   /** Require the framed output and applied-witness API used by the sole writer. */
   readonly nativeOutputAuthority?: boolean;
   readonly onOutput?: NativeOutputHandler;

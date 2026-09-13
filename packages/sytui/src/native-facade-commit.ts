@@ -8,6 +8,7 @@ import type {
   NativeInteractionRouteBridge,
   NativeOutputWatermark,
 } from "@sytui/host-node";
+import type { NativeMotionIntent, NativeOverlayPlan } from "@sytui/jsx";
 import { nativeOutputWatermark } from "./native-facade-output.ts";
 import {
   isNativeCommitAborted,
@@ -26,8 +27,6 @@ import {
   discardPendingNativePublicationsForRoot,
   publishAcknowledgedNativeCommit,
 } from "./native-facade-publication.ts";
-import type { NativeOverlayPlan } from "@sytui/jsx";
-
 export {
   isNativeFacadeCommitCurrent,
   type NativeFacadeCommitAuthority,
@@ -46,6 +45,7 @@ export {
 export interface NativeFacadePendingCommit {
   readonly bytes: Uint8Array;
   readonly context: NativeCommitContext;
+  readonly motionIntents?: readonly NativeMotionIntent[];
   readonly artifacts?: InputInteractionArtifactSnapshot;
   readonly nativeOverlayPlan?: NativeOverlayPlan;
   readonly nativeOverlayFollowup?: (

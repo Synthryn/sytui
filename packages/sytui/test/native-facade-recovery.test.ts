@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 
 import {
+  createNativeFacadeCommitAdmissionHandler,
   type NativeFacadePendingCommit,
   type NativeFacadePendingPublication,
   registerNativeFacadeCommit,
@@ -82,6 +83,33 @@ function pendingSubmission(context: NativeCommitContext): NativeCommitSubmission
 }
 
 describe("native facade recovery", () => {
+  it("keeps detached motion-frame admissions out of ordinary facade tracking", () => {
+    const pending = pendingCommit(1n);
+    const pendingCommitQueue = [pending];
+    const pendingCommits = new Map<string, NativeFacadePendingCommit>();
+    const handler = createNativeFacadeCommitAdmissionHandler({
+      abortedRootEpochs: new Set(),
+      abortedRecoveryTransactions: new Set(),
+      nativeRecoveryTransactions: new Set(),
+      pendingCommitQueue,
+      pendingCommits,
+    });
+
+    handler({ accepted: true, transaction: "2", queued: 1, woke: true }, Uint8Array.of(9));
+
+    expect(pendingCommitQueue).toEqual([pending]);
+    expect(pendingCommits).toEqual(new Map());
+    handler(
+      { accepted: true, transaction: "1", queued: 1, woke: true },
+      {
+        bytes: pending.bytes,
+        context: pending.context,
+      },
+    );
+    expect(pendingCommitQueue).toEqual([]);
+    expect(pendingCommits.get("1")).toMatchObject({ context: pending.context });
+  });
+
   it("clears facade state after a non-recovery full-frame failure", () => {
     const failure = new Error("native full-frame output failed");
     const pending: NativeFacadePendingCommit = Object.freeze({

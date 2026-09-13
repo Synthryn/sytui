@@ -1,4 +1,8 @@
-import { DEFAULT_UNICODE_PROFILE, type StyleEnvironment } from "@sytui/core";
+import {
+  DEFAULT_UNICODE_PROFILE,
+  type MotionAuthoringNativeAdapter,
+  type StyleEnvironment,
+} from "@sytui/core";
 import type {
   InputInteractionArtifactSnapshot,
   NativeCapabilitySnapshot,
@@ -14,12 +18,14 @@ export interface NativeFacadeOutputContext {
   readonly profile?: NativeOutputProfile;
   readonly capabilitySnapshot?: () => NativeCapabilitySnapshot;
   readonly modes?: NativeTerminalModes;
+  readonly motionAuthoring?: MotionAuthoringNativeAdapter;
 }
 
 export interface NativeFacadeOutputContextSnapshot {
   readonly profile: NativeOutputProfile | undefined;
   readonly capabilitySnapshot: (() => NativeCapabilitySnapshot) | undefined;
   readonly modes: NativeTerminalModes | undefined;
+  readonly motionAuthoring: MotionAuthoringNativeAdapter | undefined;
 }
 
 export function nativeOutputContext(
@@ -29,6 +35,7 @@ export function nativeOutputContext(
     profile: value.profile,
     capabilitySnapshot: value.capabilitySnapshot,
     modes: value.modes,
+    motionAuthoring: value.motionAuthoring,
   });
 }
 

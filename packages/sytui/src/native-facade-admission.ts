@@ -15,6 +15,10 @@ export function createNativeFacadeCommitAdmissionHandler(
   state: NativeFacadeCommitAdmissionState,
 ): NonNullable<NativeOrchestratorOptions["onCommitAdmitted"]> {
   return (acknowledgement, submission, recoveryFor): void => {
+    // Native motion frames are intentionally submitted as detached bytes. They
+    // have no facade scene context and must not consume an ordinary pending
+    // commit when the host reports their admission.
+    if (isNativeUint8Array(submission)) return;
     const registered = registerNativeFacadeCommit(
       acknowledgement.transaction,
       state.pendingCommitQueue,
@@ -40,6 +44,7 @@ export function registerNativeFacadeCommit(
   abortedRootEpochs?: ReadonlySet<string>,
   abortedRecoveryTransactions?: Set<string>,
 ): boolean {
+  if (isNativeUint8Array(submission)) return false;
   if (recoveryFor !== undefined) {
     if (abortedRecoveryTransactions?.delete(recoveryFor) === true) return false;
     const pending = pendingCommits.get(recoveryFor);

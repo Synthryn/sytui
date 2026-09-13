@@ -26,6 +26,7 @@ interface NativeFacadeOrchestratorOptions {
   readonly session: NativeSessionHandle;
   readonly sessionOwnership: NativeSessionOwnership;
   readonly source: NativeOrchestratorSource;
+  readonly transactionAllocator: NonNullable<NativeOrchestratorOptions["transactionAllocator"]>;
   readonly shouldAdmitCommit?: NativeOrchestratorOptions["shouldAdmitCommit"];
 }
 
@@ -40,6 +41,7 @@ export function createNativeFacadeOrchestrator(
     session: options.session,
     sessionOwnership: options.sessionOwnership,
     source: options.source,
+    transactionAllocator: options.transactionAllocator,
     reconciler: options.reconciler,
     ...(onInput === undefined ? {} : { onInput }),
     ...(onInputRecords === undefined ? {} : { onInputRecords }),
