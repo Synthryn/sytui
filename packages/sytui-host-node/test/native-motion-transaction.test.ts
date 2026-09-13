@@ -59,6 +59,7 @@ function adapter() {
     start: () => null,
     poll: () => [],
     nextWake: () => null,
+    nextWakeDelay: () => null,
     pending: () => 0,
     commit: (motionFrame, transaction, accepted) => {
       commits.push({ transaction, accepted, generation: motionFrame.generation });
