@@ -3,12 +3,16 @@ import {
   DEFAULT_TOOLTIP_CLOSE_DELAY_MS,
   DEFAULT_TOOLTIP_OPEN_DELAY_MS,
   TooltipTimingController,
+  createTooltipTriggerBridge,
+  tooltipTriggerBridgeFor,
   tooltipContentSemantics,
   tooltipTriggerSemantics,
   TOOLTIP_DISMISSAL_DESCRIPTION,
   type TooltipScheduler,
   type TooltipTimer,
 } from "../src/tooltip.ts";
+import type { UIElement } from "@sytui/jsx";
+import { Tooltip } from "../src/catalogue-phase2.ts";
 
 class TestScheduler implements TooltipScheduler {
   readonly tasks: { callback: () => void; delayMs: number; cancelled: boolean; fired: boolean }[] =
@@ -31,6 +35,61 @@ class TestScheduler implements TooltipScheduler {
 }
 
 describe("TooltipTimingController", () => {
+  it("bridges rendered trigger focus and pointer entry to one timing controller", () => {
+    const scheduler = new TestScheduler();
+    const controller = new TooltipTimingController({
+      closeDelayMs: 2,
+      openDelayMs: 10,
+      scheduler,
+    });
+    const tooltip = Tooltip({ id: "help", content: "opens documentation", controller });
+    const trigger = elementAt(tooltip, 0);
+    const bridge = tooltipTriggerBridgeFor(trigger);
+    expect(bridge).toBeDefined();
+    bridge?.onFocus();
+    expect(controller.snapshot).toMatchObject({ focused: true, open: false, pending: "open" });
+    scheduler.run(9);
+    expect(controller.snapshot.open).toBe(false);
+    scheduler.run(10);
+    expect(controller.snapshot.open).toBe(true);
+    bridge?.onPointerEnter();
+    bridge?.onBlur();
+    bridge?.onPointerLeave();
+    expect(controller.snapshot.pending).toBe("close");
+    scheduler.run(2);
+    expect(controller.snapshot.open).toBe(false);
+  });
+
+  it("routes keyboard and pointer dismissal through the controller", () => {
+    const controller = new TooltipTimingController({ open: true });
+    expect(controller.dispatch({ kind: "keyboard", key: "Escape" })).toMatchObject({
+      ok: true,
+      value: { commandId: "tooltip.close", snapshot: { open: false } },
+    });
+    controller.hover();
+    expect(controller.dispatch({ kind: "pointer", gesture: "context" })).toMatchObject({
+      ok: true,
+      value: { commandId: "tooltip.close", snapshot: { open: false } },
+    });
+    controller.leave();
+    expect(controller.dispatch({ kind: "pointer", gesture: "activate" })).toMatchObject({
+      ok: true,
+      value: { commandId: "tooltip.open", snapshot: { open: true } },
+    });
+  });
+
+  it("provides the same bridge shape directly and does not serialize callbacks", () => {
+    const controller = new TooltipTimingController();
+    const bridge = createTooltipTriggerBridge(controller);
+    expect(bridge.onBlur).toEqual(expect.any(Function));
+    expect(bridge.onFocus).toEqual(expect.any(Function));
+    expect(bridge.onPointerEnter).toEqual(expect.any(Function));
+    expect(bridge.onPointerLeave).toEqual(expect.any(Function));
+    const trigger = elementAt(Tooltip({ id: "help", content: "text", controller }), 0);
+    expect(trigger.props).not.toHaveProperty("onFocus");
+    expect(trigger.props).not.toHaveProperty("onPointerEnter");
+  });
+
   it("delays focus and hover discovery, then keeps either trigger alive", () => {
     const scheduler = new TestScheduler();
     const controller = new TooltipTimingController({ scheduler });
@@ -189,3 +248,9 @@ describe("tooltip semantic contract", () => {
     expect(content.live).toBe("polite");
   });
 });
+
+function elementAt(element: UIElement, index: number): UIElement {
+  const child = element.children[index];
+  if (child === undefined) throw new Error(`missing child ${index}`);
+  return child;
+}

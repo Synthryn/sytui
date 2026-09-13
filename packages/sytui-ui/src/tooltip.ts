@@ -1,5 +1,10 @@
-import type { UIKey, UISemantics } from "@sytui/jsx";
+import type { UIElement, UIKey, UISemantics } from "@sytui/jsx";
 import {
+  type Controller,
+  type ControllerDispatch,
+  type ControllerError,
+  type ControllerInput,
+  type ControllerResult,
   defaultInteractionScheduler,
   interactionDelay,
   resolveInteractionTimingPolicy,
@@ -30,6 +35,14 @@ export interface TooltipTimingSnapshot {
   readonly pending: TooltipPendingTransition;
 }
 
+/** Typed trigger callbacks used by a host to bridge focus and pointer entry. */
+export interface TooltipTriggerBridge {
+  readonly onFocus: () => TooltipTimingSnapshot;
+  readonly onBlur: () => TooltipTimingSnapshot;
+  readonly onPointerEnter: () => TooltipTimingSnapshot;
+  readonly onPointerLeave: () => TooltipTimingSnapshot;
+}
+
 export interface TooltipTimingOptions {
   /** Initial controlled visibility. It remains visible until `close`/`dismiss`. */
   readonly open?: boolean;
@@ -54,7 +67,7 @@ export type TooltipTimingListener = (snapshot: TooltipTimingSnapshot) => void;
  * A tooltip is opened by either trigger, and closes only after both triggers
  * leave. `dismiss` suppresses rediscovery until the trigger is exited.
  */
-export class TooltipTimingController {
+export class TooltipTimingController implements Controller<TooltipTimingSnapshot> {
   readonly #scheduler: TooltipScheduler;
   readonly #openDelayMs: number;
   readonly #closeDelayMs: number;
@@ -64,7 +77,9 @@ export class TooltipTimingController {
   #timerToken: object | null = null;
   #dismissed = false;
   #disposed = false;
+  #listenerFailure: ControllerError | null = null;
   #routeGeneration: string | undefined;
+  readonly #trigger: TooltipTriggerBridge;
   #snapshot: TooltipTimingSnapshot;
 
   constructor(options: TooltipTimingOptions = {}) {
@@ -85,10 +100,20 @@ export class TooltipTimingController {
       hovered: false,
       pending: null,
     });
+    this.#trigger = createTooltipTriggerBridge(this);
   }
 
   get snapshot(): TooltipTimingSnapshot {
     return this.#snapshot;
+  }
+
+  get listenerFailure(): ControllerError | null {
+    return this.#listenerFailure;
+  }
+
+  /** Return the four callbacks a rendered trigger needs for discovery. */
+  get trigger(): TooltipTriggerBridge {
+    return this.#trigger;
   }
 
   subscribe(listener: TooltipTimingListener): () => void {
@@ -142,11 +167,56 @@ export class TooltipTimingController {
     return this.commit({ open: false, pending: null });
   }
 
-  dispose(): void {
-    if (this.#disposed) return;
+  dispose(): ControllerResult<null> {
+    if (this.#disposed) return { ok: true, value: null };
     this.#disposed = true;
     this.cancelTimer();
     this.#listeners.clear();
+    return { ok: true, value: null };
+  }
+
+  /** Route the rendered tooltip's shared keyboard/pointer commands. */
+  dispatch(input: ControllerInput): ControllerResult<ControllerDispatch<TooltipTimingSnapshot>> {
+    if (this.#disposed) return tooltipControllerFailure("tooltip.dispatch", "disposed");
+    const before = this.#snapshot.revision;
+    const commandId = tooltipCommandForInput(input, this.#snapshot.open);
+    if (commandId === null) {
+      return tooltipControllerFailure(
+        "tooltip.dispatch",
+        input.kind,
+        "tooltip.open/tooltip.close or focus/pointer discovery input",
+      );
+    }
+    switch (commandId) {
+      case "tooltip.open":
+        this.open();
+        break;
+      case "tooltip.close":
+        if (tooltipDismisses(input)) this.dismiss();
+        else this.close();
+        break;
+      case "tooltip.focus":
+        this.focus();
+        break;
+      case "tooltip.blur":
+        this.blur();
+        break;
+      case "tooltip.hover":
+        this.hover();
+        break;
+      case "tooltip.leave":
+        this.leave();
+        break;
+    }
+    return {
+      ok: true,
+      value: Object.freeze({
+        activated: false,
+        changed: before !== this.#snapshot.revision,
+        commandId,
+        snapshot: this.#snapshot,
+      }),
+    };
   }
 
   /** Cancel discovery when a route changes; stale callbacks cannot reopen it. */
@@ -237,9 +307,117 @@ export class TooltipTimingController {
     const next = freezeSnapshot({ ...this.#snapshot, ...patch });
     if (sameSnapshot(this.#snapshot, next)) return this.#snapshot;
     this.#snapshot = freezeSnapshot({ ...next, revision: this.#snapshot.revision + 1n });
-    for (const listener of this.#listeners) listener(this.#snapshot);
+    for (const listener of this.#listeners) {
+      try {
+        listener(this.#snapshot);
+      } catch (cause: unknown) {
+        this.#listenerFailure ??= tooltipListenerFailure(cause);
+        this.#listeners.delete(listener);
+      }
+    }
     return this.#snapshot;
   }
+}
+
+/** Build a stable, typed bridge for a tooltip trigger's host event hooks. */
+export function createTooltipTriggerBridge(
+  controller: TooltipTimingController,
+): TooltipTriggerBridge {
+  if (!(controller instanceof TooltipTimingController)) {
+    throw new TypeError("tooltip trigger bridge requires a TooltipTimingController");
+  }
+  return Object.freeze({
+    onBlur: () => controller.blur(),
+    onFocus: () => controller.focus(),
+    onPointerEnter: () => controller.hover(),
+    onPointerLeave: () => controller.leave(),
+  });
+}
+
+const triggerBridges = new WeakMap<UIElement, TooltipTriggerBridge>();
+
+/** Retain trigger callbacks without placing executable values in scene props. */
+export function attachTooltipTriggerBridge(
+  element: UIElement,
+  controller: TooltipTimingController | undefined,
+): UIElement {
+  if (controller !== undefined) triggerBridges.set(element, controller.trigger);
+  return element;
+}
+
+/** Read the bridge retained by a rendered Tooltip trigger, when one exists. */
+export function tooltipTriggerBridgeFor(element: UIElement): TooltipTriggerBridge | undefined {
+  return triggerBridges.get(element);
+}
+
+type TooltipCommandId =
+  | "tooltip.blur"
+  | "tooltip.close"
+  | "tooltip.focus"
+  | "tooltip.hover"
+  | "tooltip.leave"
+  | "tooltip.open";
+
+function tooltipCommandForInput(input: ControllerInput, open: boolean): TooltipCommandId | null {
+  if (input.kind === "command") return tooltipCommandId(input.commandId);
+  if (input.kind === "pointer") {
+    if (input.commandId !== undefined) return tooltipCommandId(input.commandId);
+    if (input.gesture === "context") return "tooltip.close";
+    if (input.gesture === "activate") return open ? "tooltip.close" : "tooltip.open";
+    return null;
+  }
+  if (input.kind === "keyboard") {
+    if (input.key === "Escape" || input.key === "Esc") return "tooltip.close";
+    if (input.key === "Enter" || input.key === " ") return open ? "tooltip.close" : "tooltip.open";
+  }
+  return null;
+}
+
+function tooltipCommandId(commandId: string): TooltipCommandId | null {
+  return commandId === "tooltip.open" ||
+    commandId === "tooltip.close" ||
+    commandId === "tooltip.focus" ||
+    commandId === "tooltip.blur" ||
+    commandId === "tooltip.hover" ||
+    commandId === "tooltip.leave"
+    ? commandId
+    : null;
+}
+
+function tooltipDismisses(input: ControllerInput): boolean {
+  return (
+    (input.kind === "keyboard" && (input.key === "Escape" || input.key === "Esc")) ||
+    (input.kind === "pointer" && input.gesture === "context")
+  );
+}
+
+function tooltipControllerFailure(
+  operation: string,
+  received: string,
+  expected = "a supported tooltip input",
+): ControllerResult<never> {
+  return {
+    ok: false,
+    error: Object.freeze({
+      code: "controller-invalid-input",
+      operation,
+      expected: Object.freeze([expected]),
+      received: Object.freeze([received]),
+      remedy: "dispatch a tooltip command or trigger event supported by the rendered tooltip",
+      redacted: true,
+    }),
+  };
+}
+
+function tooltipListenerFailure(cause: unknown): ControllerError {
+  return Object.freeze({
+    code: "controller-listener-failed",
+    operation: "tooltip.listener",
+    expected: Object.freeze(["a listener that completes without throwing"]),
+    received: Object.freeze([cause instanceof Error ? cause.name : typeof cause]),
+    remedy: "repair the tooltip listener before subscribing it again",
+    redacted: true,
+  });
 }
 
 export interface TooltipTriggerSemanticsOptions {

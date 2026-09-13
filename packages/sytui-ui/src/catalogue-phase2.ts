@@ -17,6 +17,7 @@ import { boundedColumns, responsiveMode } from "./catalogue/shell-policy.ts";
 import { withResponsiveColumns } from "./responsive.ts";
 import { Popover } from "./overlays.ts";
 import {
+  attachTooltipTriggerBridge,
   tooltipContentSemantics,
   tooltipTriggerSemantics,
   type TooltipTimingController,
@@ -616,42 +617,47 @@ export const Tooltip: CatalogueComponent<TooltipProps> = (props: TooltipProps): 
   const narrow = responsiveMode(boundedColumns(columns)) === "narrow";
   const resolvedOpen = controller?.snapshot.open ?? open;
   const contentId = id === undefined ? undefined : `${String(id)}:content`;
-  const trigger = NativeView(
-    cleanProps({
-      id,
-      children: children === undefined ? Text({ text: label }) : children,
-      className: mergeUIClassName(UI_THEME_CLASS_NAMES["ui-button"], sourceClassName),
-      style: mergeInteraction(
-        mergeLayout(undefined, {
-          direction: "row",
-          overflow: "clip",
-          ...(narrow ? { width: { kind: "percent", basisPoints: 10_000 } } : {}),
-        }),
-        {
-          disabled: false,
-          focusable: true,
-        },
-      ),
-      semantics: tooltipTriggerSemantics({ label, contentId, open: resolvedOpen }),
-      bindings: bindings ?? [
-        ...actionBindings(
-          resolvedOpen ? closeCommandId : openCommandId,
-          `${resolvedOpen ? "close" : "show"} ${label}`,
-          false,
-          ["Enter", " "],
+  const trigger = attachTooltipTriggerBridge(
+    NativeView(
+      cleanProps({
+        id,
+        children: children === undefined ? Text({ text: label }) : children,
+        className: mergeUIClassName(UI_THEME_CLASS_NAMES["ui-button"], sourceClassName),
+        style: mergeInteraction(
+          mergeLayout(undefined, {
+            direction: "row",
+            overflow: "clip",
+            ...(narrow ? { width: { kind: "percent", basisPoints: 10_000 } } : {}),
+          }),
+          {
+            disabled: false,
+            focusable: true,
+          },
         ),
-        ...(resolvedOpen
-          ? [
-              createActionBinding({
-                commandId: closeCommandId,
-                title: `close ${label}`,
-                keyboardRoutes: Object.freeze([Object.freeze({ keys: Object.freeze(["Escape"]) })]),
-                pointerRoutes: Object.freeze([]),
-              }),
-            ]
-          : []),
-      ],
-    }),
+        semantics: tooltipTriggerSemantics({ label, contentId, open: resolvedOpen }),
+        bindings: bindings ?? [
+          ...actionBindings(
+            resolvedOpen ? closeCommandId : openCommandId,
+            `${resolvedOpen ? "close" : "show"} ${label}`,
+            false,
+            ["Enter", " "],
+          ),
+          ...(resolvedOpen
+            ? [
+                createActionBinding({
+                  commandId: closeCommandId,
+                  title: `close ${label}`,
+                  keyboardRoutes: Object.freeze([
+                    Object.freeze({ keys: Object.freeze(["Escape"]) }),
+                  ]),
+                  pointerRoutes: Object.freeze([]),
+                }),
+              ]
+            : []),
+        ],
+      }),
+    ),
+    controller,
   );
   const contentSurface = resolvedOpen
     ? NativeView(
@@ -670,7 +676,7 @@ export const Tooltip: CatalogueComponent<TooltipProps> = (props: TooltipProps): 
             createActionBinding({
               commandId: closeCommandId,
               title: `close ${label}`,
-              keyboardRoutes: Object.freeze([]),
+              keyboardRoutes: Object.freeze([Object.freeze({ keys: Object.freeze(["Escape"]) })]),
               pointerRoutes: Object.freeze([
                 Object.freeze({ gesture: "context", button: "secondary" }),
               ]),
