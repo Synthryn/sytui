@@ -797,42 +797,26 @@ describe("production process boundary launchers", () => {
   it.skipIf(!supportedNodeWorkerRuntime)(
     "materializes independent non-writable worker images for concurrent hosts under cold-start pressure",
     async () => {
+      const runtimeRoot = mkdtempSync(join(tmpdir(), "sytui-cold-start-"));
+      const probeEnvironment: NodeJS.ProcessEnv = {
+        ...process.env,
+        NODE_ENV: "test",
+        SYTUI_TEST_PRIVATE_RUNTIME_ROOT: runtimeRoot,
+        TMPDIR: runtimeRoot,
+      };
       const processPermissionUrl = pathToFileURL(
         fileURLToPath(new URL("../src/process-permission.ts", import.meta.url)),
       ).href;
-      const source = [
-        'import { statSync } from "node:fs";',
-        'import childProcess from "node:child_process";',
-        'import { syncBuiltinESMExports } from "node:module";',
-        "const originalSpawnSync = childProcess.spawnSync;",
-        'childProcess.spawnSync = (executable, argumentsList, options) => argumentsList?.length === 1 && argumentsList[0] === "--version" && options?.timeout <= 2_000 ? { status: null, stdout: Buffer.alloc(0), stderr: Buffer.alloc(0) } : originalSpawnSync(executable, argumentsList, options);',
-        "syncBuiltinESMExports();",
-        `const { resolveTrustedNodeWorkerRuntime } = await import(${JSON.stringify(processPermissionUrl)});`,
-        "const runtime = resolveTrustedNodeWorkerRuntime();",
-        "if (runtime === null) { process.exitCode = 71; } else {",
-        "  const source = statSync(process.execPath);",
-        "  const privateImage = statSync(runtime.executable);",
-        "  if (",
-        "    !privateImage.isFile() ||",
-        "    (privateImage.mode & 0o222) !== 0 ||",
-        "    privateImage.dev !== runtime.identity.device ||",
-        "    privateImage.ino !== runtime.identity.inode ||",
-        "    (privateImage.dev === source.dev && privateImage.ino === source.ino)",
-        "  ) process.exitCode = 71;",
-        "  else process.stdout.write(JSON.stringify({",
-        "    executable: runtime.executable,",
-        "    sourceInode: source.ino,",
-        "    sourceDevice: source.dev,",
-        "    privateInode: privateImage.ino,",
-        "    privateDevice: privateImage.dev,",
-        "    privateMode: privateImage.mode,",
-        "    digest: runtime.identity.sha256,",
-        "  }));",
-        "}",
-      ].join("\n");
-      const results = await Promise.all(
-        Array.from({ length: 4 }, () => runConcurrentWorkerProbe(source)),
-      );
+      const source = `import { statSync } from "node:fs";\nimport childProcess from "node:child_process";\nimport { syncBuiltinESMExports } from "node:module";\nconst originalSpawnSync = childProcess.spawnSync;\nchildProcess.spawnSync = (executable, argumentsList, options) => argumentsList?.length === 1 && argumentsList[0] === "--version" && options?.timeout <= 2_000 ? { status: null, stdout: Buffer.alloc(0), stderr: Buffer.alloc(0) } : originalSpawnSync(executable, argumentsList, options);\nsyncBuiltinESMExports();\nconst { resolveTrustedNodeWorkerRuntime } = await import(${JSON.stringify(processPermissionUrl)});\nconst runtime = resolveTrustedNodeWorkerRuntime();\nif (runtime === null) { process.exitCode = 71; } else {\n  const source = statSync(process.execPath);\n  const privateImage = statSync(runtime.executable);\n  if (\n    !privateImage.isFile() ||\n    (privateImage.mode & 0o222) !== 0 ||\n    privateImage.dev !== runtime.identity.device ||\n    privateImage.ino !== runtime.identity.inode ||\n    (privateImage.dev === source.dev && privateImage.ino === source.ino)\n  ) process.exitCode = 71;\n  else process.stdout.write(JSON.stringify({\n    executable: runtime.executable,\n    sourceInode: source.ino,\n    sourceDevice: source.dev,\n    privateInode: privateImage.ino,\n    privateDevice: privateImage.dev,\n    privateMode: privateImage.mode,\n    digest: runtime.identity.sha256,\n  }));\n}`;
+      let results: readonly ChildResult[];
+      try {
+        results = await Promise.all(
+          Array.from({ length: 4 }, () => runConcurrentWorkerProbe(source, probeEnvironment)),
+        );
+      } finally {
+        spawnSync("/bin/chmod", ["-R", "u+rwX", runtimeRoot]);
+        rmSync(runtimeRoot, { recursive: true, force: true });
+      }
       const snapshots = results.map(parseConcurrentWorkerSnapshot);
       expect(new Set(snapshots.map((snapshot) => snapshot.executable)).size).toBe(snapshots.length);
       expect(
