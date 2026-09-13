@@ -5,6 +5,7 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, statSync } fro
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { resolveNpmInvocation } from "./packaged-closure.mjs";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 export const LOCAL_PACKAGE_DIRECTORIES = Object.freeze([
@@ -21,7 +22,6 @@ export const LOCAL_PACKAGE_DIRECTORIES = Object.freeze([
 ]);
 const SUPPORTED_NODE_RANGE = ">=22 <25";
 const DEFAULT_APP_DIRECTORY = "hello-sytui";
-const NPM_COMMAND = process.platform === "win32" ? "npm.cmd" : "npm";
 const HELP = `Usage: npm run bootstrap -- [directory]
 
 Build and install the private SyTUI package closure into a fresh local app.
@@ -111,12 +111,16 @@ export function parseArguments(argumentsList = process.argv.slice(2)) {
   return Object.freeze({ appDirectory: args[0] });
 }
 
+export function resolveCheckoutNpmInvocation(options = {}) {
+  return resolveNpmInvocation(options);
+}
+
 export function runCheckoutBootstrap({
   root = ROOT,
   appDirectory = join(process.cwd(), DEFAULT_APP_DIRECTORY),
   node = process.execPath,
   nodeVersion = process.versions.node,
-  npm = NPM_COMMAND,
+  npm = resolveCheckoutNpmInvocation({ execPath: node }),
   execute = runCommand,
   makeTemporaryDirectory = () => mkdtempSync(join(tmpdir(), "sytui-bootstrap-")),
 } = {}) {
@@ -127,11 +131,18 @@ export function runCheckoutBootstrap({
   const packDirectory = join(temporaryDirectory, "packages");
   mkdirSync(packDirectory, { recursive: true });
   try {
-    execute(npm, ["run", "build"], { cwd: root, label: "building the checkout" });
-    execute(npm, ["--prefix", join(root, "packages", "sytui"), "run", "pack:check"], {
+    execute(npm.command, [...npm.args, "run", "build"], {
       cwd: root,
-      label: "checking the packed facade",
+      label: "building the checkout",
     });
+    execute(
+      npm.command,
+      [...npm.args, "--prefix", join(root, "packages", "sytui"), "run", "pack:check"],
+      {
+        cwd: root,
+        label: "checking the packed facade",
+      },
+    );
     execute(node, [join(root, "packages", "sytui", "dist", "cli.js"), "starter", appRoot], {
       cwd: root,
       label: "creating the starter app",
@@ -140,21 +151,30 @@ export function runCheckoutBootstrap({
     const archives = [];
     for (const directory of LOCAL_PACKAGE_DIRECTORIES) {
       const packageDirectory = join(root, "packages", directory);
-      execute(npm, ["--prefix", packageDirectory, "run", "build", "--silent"], {
-        cwd: root,
-        label: `building ${directory}`,
-      });
+      execute(
+        npm.command,
+        [...npm.args, "--prefix", packageDirectory, "run", "build", "--silent"],
+        {
+          cwd: root,
+          label: `building ${directory}`,
+        },
+      );
       const before = new Set(readdirSync(packDirectory));
-      execute(npm, ["pack", "--ignore-scripts", "--pack-destination", packDirectory, "--silent"], {
-        cwd: packageDirectory,
-        label: `packing ${directory}`,
-      });
+      execute(
+        npm.command,
+        [...npm.args, "pack", "--ignore-scripts", "--pack-destination", packDirectory, "--silent"],
+        {
+          cwd: packageDirectory,
+          label: `packing ${directory}`,
+        },
+      );
       archives.push(newArchives(packDirectory, before));
     }
 
     execute(
-      npm,
+      npm.command,
       [
+        ...npm.args,
         "--prefix",
         appRoot,
         "install",
@@ -168,7 +188,7 @@ export function runCheckoutBootstrap({
       ],
       { cwd: root, label: "installing the offline package closure" },
     );
-    execute(npm, ["--prefix", appRoot, "run", "check"], {
+    execute(npm.command, [...npm.args, "--prefix", appRoot, "run", "check"], {
       cwd: root,
       label: "checking the packed consumer",
     });

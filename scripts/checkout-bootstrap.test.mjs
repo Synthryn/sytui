@@ -6,6 +6,7 @@ import test from "node:test";
 import {
   LOCAL_PACKAGE_DIRECTORIES,
   parseArguments,
+  resolveCheckoutNpmInvocation,
   runCheckoutBootstrap,
 } from "./checkout-bootstrap.mjs";
 
@@ -34,7 +35,7 @@ void test("runs the complete offline checkout bootstrap without a shell", () => 
       appDirectory: appRoot,
       node: "node",
       nodeVersion: "22.20.0",
-      npm: "npm",
+      npm: { command: "npm", args: [] },
       execute(command, args, options) {
         calls.push({ command, args, cwd: options.cwd });
         const destinationIndex = args.indexOf("--pack-destination");
@@ -81,6 +82,28 @@ void test("rejects an unsupported Node runtime before touching the checkout", ()
     () => runCheckoutBootstrap({ nodeVersion: "26.0.0", execute: () => assert.fail() }),
     /checkout bootstrap requires Node\.js >=22 <25/u,
   );
+});
+
+void test("resolves the bundled npm CLI directly on Windows", () => {
+  const execPath = "C:\\Program Files\\nodejs\\node.exe";
+  const npmCli = "C:\\Program Files\\nodejs\\node_modules\\npm\\bin\\npm-cli.js";
+  const invocation = resolveCheckoutNpmInvocation({
+    platform: "win32",
+    execPath,
+    lstat(path) {
+      if (path === npmCli) {
+        return { isDirectory: () => false, isFile: () => true, isSymbolicLink: () => false };
+      }
+      if (path.startsWith("C:\\Program Files") || path === "C:\\") {
+        return { isDirectory: () => true, isFile: () => false, isSymbolicLink: () => false };
+      }
+      throw new Error("ENOENT");
+    },
+    realpath(path) {
+      return path;
+    },
+  });
+  assert.deepEqual(invocation, { command: execPath, args: [npmCli] });
 });
 
 void test("parses one destination and rejects extra options", () => {
