@@ -14,7 +14,7 @@ import {
   withRole,
 } from "./component-helpers.ts";
 import { cleanProps } from "./component-utils.ts";
-import { Text } from "./controls.ts";
+import { Button, Text } from "./controls.ts";
 import { mergeUIClassName, UI_THEME_CLASS_NAMES } from "./theme.ts";
 import { withResponsiveColumns } from "./responsive.ts";
 
@@ -535,15 +535,19 @@ function dividerSurface(options: {
     : options.orientation === "horizontal"
       ? Text({ text: "│", tone: "muted" })
       : Text({ text: "─", tone: "muted" });
+  const affordances =
+    options.bindings === undefined
+      ? splitPointerAffordances(options, unavailable)
+      : Object.freeze([]);
   return NativeView(
     cleanProps({
       id: options.id,
       label: options.label,
       className: options.partStyle?.className,
-      children: glyph,
+      children: affordances.length === 0 ? glyph : [glyph, ...affordances],
       style: mergeInteraction(
         mergeLayout(options.partStyle?.style, {
-          direction: "column",
+          direction: options.orientation === "horizontal" ? "column" : "row",
           overflow: "clip",
           ...(options.compact
             ? { width: fraction(1), height: cells(options.width) }
@@ -574,6 +578,88 @@ function dividerSurface(options: {
       bindings: actionBindings,
     }),
   );
+}
+
+function splitPointerAffordances(
+  options: {
+    readonly label: string;
+    readonly compact: boolean;
+    readonly resizeDecreaseCommandId: string;
+    readonly resizeIncreaseCommandId: string;
+    readonly resizeResetCommandId: string;
+    readonly collapsePrimaryCommandId: string;
+    readonly collapseSecondaryCommandId: string;
+    readonly restoreCommandId: string;
+    readonly focusPreviousCommandId: string;
+    readonly focusNextCommandId: string;
+    readonly collapsed: SplitPaneProps["collapsed"];
+  },
+  disabled: boolean,
+): readonly UIElement[] {
+  if (options.compact) return Object.freeze([]);
+  const actions = [
+    [options.resizeDecreaseCommandId, `decrease ${options.label}`, "-", disabled],
+    [options.resizeIncreaseCommandId, `increase ${options.label}`, "+", disabled],
+    [options.resizeResetCommandId, `reset ${options.label}`, "0", disabled],
+    [options.focusPreviousCommandId, "focus previous pane", "<", disabled],
+    [options.focusNextCommandId, "focus next pane", ">", disabled],
+    [
+      options.collapsePrimaryCommandId,
+      "collapse primary pane",
+      "P",
+      disabled || options.collapsed === "primary",
+    ],
+    [
+      options.collapseSecondaryCommandId,
+      "collapse secondary pane",
+      "S",
+      disabled || options.collapsed === "secondary",
+    ],
+    [
+      options.restoreCommandId,
+      "restore collapsed pane",
+      "R",
+      disabled || options.collapsed === undefined,
+    ],
+  ] as const;
+  return Object.freeze(
+    actions.map(([commandId, label, glyph, actionDisabled]) =>
+      pointerButton(commandId, label, glyph, actionDisabled),
+    ),
+  );
+}
+
+function pointerButton(
+  commandId: string,
+  label: string,
+  glyph: string,
+  disabled: boolean,
+): UIElement {
+  return Button({
+    label,
+    commandId,
+    disabled,
+    style: {
+      layout: {
+        direction: "row",
+        width: cells(1),
+        height: cells(1),
+        padding: 0,
+        overflow: "clip",
+      },
+      interaction: { focusable: false },
+    },
+    bindings: [
+      createActionBinding({
+        commandId,
+        title: label,
+        disabled,
+        keyboardRoutes: Object.freeze([]),
+        pointerRoutes: Object.freeze([{ gesture: "activate", button: "primary" }]),
+      }),
+    ],
+    children: Text({ text: glyph, tone: "muted", selectable: false }),
+  });
 }
 
 function dividerActions(

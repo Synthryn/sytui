@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import { childAt, projectUi, propArrayItem } from "./helpers.ts";
-import { ResizableRegion, Text } from "../src/index.ts";
+import { childAt, nodeForCommand, projectUi, propArrayItem } from "./helpers.ts";
+import { ResizableRegion, Text, createActionRegistry } from "../src/index.ts";
 import type { UIElement } from "@sytui/jsx";
 
 function byId(element: UIElement, id: string): UIElement {
@@ -13,6 +13,17 @@ function byId(element: UIElement, id: string): UIElement {
     queue.push(...current.children);
   }
   throw new Error(`missing ${id}`);
+}
+
+function pointerButtonFor(
+  scene: ReturnType<typeof projectUi>,
+  label: string,
+): ReturnType<typeof projectUi>["nodes"][number] {
+  const node = scene.nodes.find(
+    (candidate) => candidate.semantics?.name === label && candidate.semantics.role === "button",
+  );
+  if (node === undefined) throw new Error(`missing pointer affordance ${label}`);
+  return node;
 }
 
 describe("@sytui/ui resizable region", () => {
@@ -71,6 +82,57 @@ describe("@sytui/ui resizable region", () => {
       ],
     });
     expect(childAt(handle, 0)).toMatchObject({ props: { text: "│" } });
+  });
+
+  it("renders pointer buttons that dispatch the existing resize commands", async () => {
+    const region = ResizableRegion({
+      id: "panel",
+      label: "details",
+      columns: 20,
+      rows: 8,
+      size: 10,
+      children: Text({ text: "content" }),
+    });
+    const handle = childAt(region, 1);
+    const affordances = handle.children.slice(1);
+    const commands = [
+      ["resizable-region.resize-decrease", "decrease details resize handle", "ArrowLeft"],
+      ["resizable-region.resize-increase", "increase details resize handle", "ArrowRight"],
+      ["resizable-region.resize-reset", "reset details resize handle", "Home"],
+      ["resizable-region.cancel", "cancel details resize handle", "Escape"],
+    ] as const;
+
+    expect(affordances).toHaveLength(commands.length);
+    for (const [, label] of commands) {
+      expect(
+        affordances.find((button) => button.props.label === label)?.props.semantics,
+      ).toMatchObject({
+        role: "button",
+        name: label,
+      });
+    }
+    const scene = projectUi(region);
+    const registry = createActionRegistry();
+    for (const [commandId] of commands) {
+      expect(registry.register(commandId, () => undefined)).toMatchObject({ ok: true });
+    }
+    for (const [commandId, label, key] of commands) {
+      const keyboardNode = nodeForCommand(scene, commandId);
+      const pointerNode = pointerButtonFor(scene, label);
+      await expect(
+        registry.dispatch(scene, keyboardNode.id, { kind: "keyboard", key }),
+      ).resolves.toMatchObject({
+        ok: true,
+        value: { commandId },
+      });
+      await expect(
+        registry.dispatch(scene, pointerNode.id, {
+          kind: "pointer",
+          gesture: "activate",
+          button: "primary",
+        }),
+      ).resolves.toMatchObject({ ok: true, value: { commandId } });
+    }
   });
 
   it("clamps unsafe dimensions and uses vertical routes and leading edges", () => {

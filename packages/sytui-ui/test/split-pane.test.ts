@@ -1,7 +1,14 @@
-import { childAt, propArrayItem, renderNative, requireRender } from "./helpers.ts";
+import {
+  childAt,
+  nodeForCommand,
+  projectUi,
+  propArrayItem,
+  renderNative,
+  requireRender,
+} from "./helpers.ts";
 import { describe, expect, it } from "vitest";
 
-import { Button, Panel } from "../src/index.ts";
+import { Button, Panel, createActionRegistry } from "../src/index.ts";
 import { SplitPane } from "../src/split-pane.ts";
 
 const VIEWPORTS = [20, 40, 80, 120] as const;
@@ -11,6 +18,17 @@ function paneChildren() {
     Panel({ label: "left", children: Button({ label: "left action" }) }),
     Panel({ label: "right" }),
   ] as const;
+}
+
+function pointerButtonFor(
+  scene: ReturnType<typeof projectUi>,
+  label: string,
+): ReturnType<typeof projectUi>["nodes"][number] {
+  const node = scene.nodes.find(
+    (candidate) => candidate.semantics?.name === label && candidate.semantics.role === "button",
+  );
+  if (node === undefined) throw new Error(`missing pointer affordance ${label}`);
+  return node;
 }
 
 describe("@sytui/ui split pane", () => {
@@ -75,6 +93,96 @@ describe("@sytui/ui split pane", () => {
     expect(propArrayItem(divider, "bindings", 0)).toMatchObject({
       title: "decrease resize divider by 1",
     });
+  });
+
+  it("renders compact pointer buttons that dispatch the existing divider commands", async () => {
+    const split = SplitPane({ id: "workspace", panes: paneChildren(), columns: 80 });
+    const divider = childAt(split, 1);
+    const affordances = divider.children.slice(1);
+    const commands = [
+      ["split-pane.resize-decrease", "decrease resize divider", "ArrowLeft"],
+      ["split-pane.resize-increase", "increase resize divider", "ArrowRight"],
+      ["split-pane.resize-reset", "reset resize divider", "Home"],
+      ["split-pane.focus-previous", "focus previous pane", "Shift+Tab"],
+      ["split-pane.focus-next", "focus next pane", "Tab"],
+      ["split-pane.collapse-primary", "collapse primary pane", "Control+ArrowLeft"],
+      ["split-pane.collapse-secondary", "collapse secondary pane", "Control+ArrowRight"],
+    ] as const;
+    const affordanceCommands = [
+      ...commands,
+      ["split-pane.restore", "restore collapsed pane", "Control+0"],
+    ] as const;
+
+    expect(affordances).toHaveLength(affordanceCommands.length);
+    for (const [, label] of affordanceCommands) {
+      expect(
+        affordances.find((button) => button.props.label === label)?.props.semantics,
+      ).toMatchObject({
+        role: "button",
+        name: label,
+      });
+    }
+    for (const [commandId, title, key] of commands) {
+      const button = affordances.find((candidate) => candidate.props.label === title);
+      expect(button?.props.bindings).toEqual([
+        expect.objectContaining({
+          commandId,
+          keyboardRoutes: [],
+          pointerRoutes: [{ gesture: "activate", button: "primary" }],
+        }),
+      ]);
+      expect(divider.props.bindings).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ commandId, keyboardRoutes: [{ keys: [key] }] }),
+        ]),
+      );
+    }
+
+    const scene = projectUi(split);
+    const registry = createActionRegistry();
+    for (const [commandId] of commands) {
+      expect(registry.register(commandId, () => undefined)).toMatchObject({ ok: true });
+    }
+    for (const [commandId, title, key] of commands) {
+      const keyboardNode = nodeForCommand(scene, commandId);
+      const pointerNode = pointerButtonFor(scene, title);
+      await expect(
+        registry.dispatch(scene, keyboardNode.id, { kind: "keyboard", key }),
+      ).resolves.toMatchObject({
+        ok: true,
+        value: { commandId },
+      });
+      await expect(
+        registry.dispatch(scene, pointerNode.id, {
+          kind: "pointer",
+          gesture: "activate",
+          button: "primary",
+        }),
+      ).resolves.toMatchObject({ ok: true, value: { commandId } });
+    }
+
+    const collapsed = SplitPane({
+      id: "collapsed-workspace",
+      panes: paneChildren(),
+      columns: 80,
+      collapsed: "primary",
+    });
+    const collapsedScene = projectUi(collapsed);
+    const restore = pointerButtonFor(collapsedScene, "restore collapsed pane");
+    expect(restore.bindings).toEqual([
+      expect.objectContaining({
+        commandId: "split-pane.restore",
+        pointerRoutes: [{ gesture: "activate", button: "primary" }],
+      }),
+    ]);
+    expect(registry.register("split-pane.restore", () => undefined)).toMatchObject({ ok: true });
+    await expect(
+      registry.dispatch(collapsedScene, restore.id, {
+        kind: "pointer",
+        gesture: "activate",
+        button: "primary",
+      }),
+    ).resolves.toMatchObject({ ok: true, value: { commandId: "split-pane.restore" } });
   });
 
   it("applies typed part styles without changing geometry or interaction routes", () => {

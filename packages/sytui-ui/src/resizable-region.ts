@@ -21,7 +21,7 @@ import {
 import { boundedComponentId, cleanProps } from "./component-utils.ts";
 import type { CatalogueComponent, UIPartStyles } from "./component-types.ts";
 import { boundedColumns, boundedRows } from "./catalogue/shell-policy.ts";
-import { Text } from "./controls.ts";
+import { Button, Text } from "./controls.ts";
 import { mergeUIClassName, UI_THEME_CLASS_NAMES } from "./theme.ts";
 
 /** Caller-owned overrides for the region and its stable child parts. */
@@ -564,7 +564,7 @@ function handleSurface(options: {
         : options.bindings;
   const style = mergeUIStyle(undefined, options.partStyles?.style);
   const fixedStyle = mergeLayout(style, {
-    direction: "column",
+    direction: options.axis === "vertical" ? "row" : "column",
     overflow: "clip",
     ...(options.corner
       ? { width: cells(1), height: cells(1) }
@@ -573,12 +573,16 @@ function handleSurface(options: {
         : { width: fraction(1), height: cells(1) }),
   });
   const marker = TextMarker(options.corner ? "+" : options.axis === "vertical" ? "─" : "│");
+  const affordances =
+    options.bindings === undefined && !options.corner
+      ? resizePointerAffordances(options, unavailable)
+      : Object.freeze([]);
   return NativeView(
     cleanProps({
       id: options.id,
       label: options.label,
       className: options.partStyles?.className,
-      children: marker,
+      children: affordances.length === 0 ? marker : [marker, ...affordances],
       style: mergeInteraction(fixedStyle, {
         disabled: unavailable,
         focusable: !unavailable,
@@ -596,6 +600,60 @@ function handleSurface(options: {
       bindings: actionBindings,
     }),
   );
+}
+
+function resizePointerAffordances(
+  options: {
+    readonly label: string;
+    readonly decreaseCommandId: string;
+    readonly increaseCommandId: string;
+    readonly resetCommandId: string;
+    readonly cancelCommandId: string;
+  },
+  disabled: boolean,
+): readonly UIElement[] {
+  const actions = [
+    [options.decreaseCommandId, `decrease ${options.label}`, "-"],
+    [options.increaseCommandId, `increase ${options.label}`, "+"],
+    [options.resetCommandId, `reset ${options.label}`, "0"],
+    [options.cancelCommandId, `cancel ${options.label}`, "x"],
+  ] as const;
+  return Object.freeze(
+    actions.map(([commandId, label, glyph]) => pointerButton(commandId, label, glyph, disabled)),
+  );
+}
+
+function pointerButton(
+  commandId: string,
+  label: string,
+  glyph: string,
+  disabled: boolean,
+): UIElement {
+  return Button({
+    label,
+    commandId,
+    disabled,
+    style: {
+      layout: {
+        direction: "row",
+        width: cells(1),
+        height: cells(1),
+        padding: 0,
+        overflow: "clip",
+      },
+      interaction: { focusable: false },
+    },
+    bindings: [
+      createActionBinding({
+        commandId,
+        title: label,
+        disabled,
+        keyboardRoutes: Object.freeze([]),
+        pointerRoutes: Object.freeze([{ gesture: "activate", button: "primary" }]),
+      }),
+    ],
+    children: Text({ text: glyph, tone: "muted", selectable: false }),
+  });
 }
 
 function TextMarker(text: string): UIElement {
