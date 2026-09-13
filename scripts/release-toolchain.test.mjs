@@ -841,6 +841,35 @@ void test("pins the local ARM64 GNU producer closure without a check-job pull", 
   assert.match(actrc, /--action-offline-mode/u);
 });
 
+void test("preserves local Act Git source identity without credentials", () => {
+  const packageJson = JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8"));
+  const actrc = readFileSync(join(ROOT, ".actrc"), "utf8");
+  const workflow = readFileSync(join(ROOT, ".github/workflows/ci.yml"), "utf8");
+  assert.match(
+    packageJson.scripts?.["ci:local"],
+    /git rev-parse --path-format=absolute --git-dir/u,
+  );
+  assert.match(
+    packageJson.scripts?.["ci:local"],
+    /git rev-parse --path-format=absolute --git-common-dir/u,
+  );
+  assert.match(packageJson.scripts?.["ci:local"], /--env "SYTUI_GIT_DIR=\$git_dir"/u);
+  assert.match(
+    packageJson.scripts?.["ci:local"],
+    /--volume \$\{git_common_dir\}:\$\{git_common_dir\}:ro/u,
+  );
+  assert.doesNotMatch(actrc, /^--bind$/mu);
+  assert.match(
+    workflow,
+    /uses: actions\/checkout@v4\n        with:\n          persist-credentials: false/u,
+  );
+  assert.match(workflow, /if \[\[ -e \.git \]\]; then[\s\S]*?rm \.git/u);
+  assert.match(workflow, /if: \$\{\{ env\.ACT == 'true' && env\.SYTUI_GIT_DIR != '' \}\}/u);
+  assert.match(workflow, /test "\$\(git rev-parse HEAD\)" = "\$GITHUB_SHA"/u);
+  assert.match(workflow, /git rev-parse 'HEAD\^\{tree\}'/u);
+  assert.doesNotMatch(packageJson.scripts?.["ci:local"], /no-skip-checkout|github-token|--secret/u);
+});
+
 void test("Windows producer job boundary disables Node preload execution", () => {
   const fixture = mkdtempSync(join(tmpdir(), "sytui-node-preload-boundary-"));
   const marker = join(fixture, "preload-ran");

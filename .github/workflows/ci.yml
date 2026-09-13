@@ -38,6 +38,8 @@ jobs:
     steps:
       - name: Check out source
         uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
@@ -56,6 +58,20 @@ jobs:
         with:
           toolchain: 1.85.0
           components: rustfmt, clippy
+      - name: Restore local Git source identity
+        if: ${{ env.ACT == 'true' && env.SYTUI_GIT_DIR != '' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ -e .git ]]; then
+            test -f .git
+            rm .git
+          fi
+          [[ "$SYTUI_GIT_DIR" = /* ]]
+          test -f "$SYTUI_GIT_DIR/HEAD"
+          printf 'gitdir: %s\n' "$SYTUI_GIT_DIR" > .git
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git rev-parse 'HEAD^{tree}')" = "$(git rev-parse "$GITHUB_SHA^{tree}")"
       - name: Verify local GNU producer closure
         shell: bash
         run: |
