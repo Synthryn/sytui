@@ -49,6 +49,52 @@ ID-and-command approach. `Dialog`, `Drawer`, `Popover`, `ConfirmDialog`, and
 surfaces are opaque by default; set `transparent: true` only when revealing
 the underlay is deliberate.
 
+## Compose dialog dismissal explicitly
+
+`Dialog` has the safe UI default: `dismissible` is `false`. Its rendered Escape
+and secondary-pointer routes appear only when the component opts in with
+`dismissible: true`, or when `closeOnEscape` and `closeOnOutsideClick` are set
+independently. A caller-supplied `bindings` value owns the rendered root
+routes, so it replaces the generated dismissal binding.
+
+`DialogController` has an independent default: `dismissible` is `true`, which
+defaults both `closeOnEscape` and `closeOnOutsideClick` to `true`. That
+headless policy controls `dismiss` and `dispatch`; it does not create rendered
+keyboard or pointer routes. Add the UI props when composing the controller
+with a view:
+
+```ts
+import { DialogController } from "@sytui/controllers";
+import { ConfirmDialog, Dialog, Sheet, Text } from "sytui/ui";
+
+const controller = new DialogController({
+  open: true,
+  closeOnEscape: false,
+  closeOnOutsideClick: true,
+});
+const dialog = Dialog({
+  controller,
+  dismissible: true,
+  closeOnEscape: true,
+  closeOnOutsideClick: false,
+  children: Text({ text: "Review changes" }),
+});
+
+// These convenience surfaces opt into dismissal by default; set false to
+// require an explicit action instead.
+const sheet = Sheet({ open: true, dismissible: true, children: Text({ text: "Filters" }) });
+const confirmation = ConfirmDialog({ open: true, dismissible: true, message: "Delete it?" });
+
+void dialog;
+void sheet;
+void confirmation;
+```
+
+`Sheet` and `ConfirmDialog` default `dismissible` to `true`; pass
+`dismissible: false` when their backdrop or cancel route must not close the
+surface. Keep the controller policy and the rendered UI props aligned at the
+application action boundary rather than assuming one changes the other.
+
 Terminal caveats:
 
 - Keep one application command map; do not make keyboard and pointer handlers

@@ -170,3 +170,27 @@ void test("keeps the local catalogue identity aligned with the canonical spec", 
   assert.match(source, /value\?: unknown\): boolean/u);
   assert.match(source, /malformed values return `false`/u);
 });
+
+void test("documents independent dialog dismissal composition", () => {
+  const source = readFileSync(resolve(SITE, "guides/navigation-overlays.md"), "utf8");
+  assert.match(source, /`Dialog` has the safe UI default: `dismissible` is `false`/u);
+  assert.match(
+    source,
+    /`DialogController` has an independent default: `dismissible` is `true`[\s\S]*`closeOnEscape` and `closeOnOutsideClick`/u,
+  );
+  assert.match(
+    source,
+    /`DialogController`[\s\S]*does not create rendered\s+keyboard or pointer routes/u,
+  );
+  assert.match(
+    source,
+    /`dismissible: true`, or when `closeOnEscape` and `closeOnOutsideClick` are set/u,
+  );
+  assert.match(source, /`Sheet` and `ConfirmDialog` default `dismissible` to `true`/u);
+  assert.match(source, /import \{ DialogController \} from "@sytui\/controllers"/u);
+  assert.match(source, /import \{ ConfirmDialog, Dialog, Sheet, Text \} from "sytui\/ui"/u);
+  assert.match(
+    source,
+    /dismissible: true[\s\S]*closeOnEscape: true[\s\S]*closeOnOutsideClick: false/u,
+  );
+});
