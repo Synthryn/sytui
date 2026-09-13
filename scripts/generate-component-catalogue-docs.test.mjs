@@ -86,6 +86,12 @@ void test("renders padded code spans and escapes line-leading prose markers", ()
   const page = buildFiles(artifact).get("accordion.md");
   assert.ok(page !== undefined);
   for (const value of spans) assert.equal(page.includes(`- ${codeSpan(value)}`), true, value);
+  const whitespace = [" ", "  ", "   "];
+  const whitespacePage = buildFiles(rehash({ props: whitespace })).get("accordion.md");
+  assert.ok(whitespacePage !== undefined);
+  for (const value of whitespace) {
+    assert.equal(whitespacePage.includes(`- ${codeSpan(value)}`), true, `spaces:${value.length}`);
+  }
 
   const listPage = buildFiles(rehash({ description: "- list item" })).get("accordion.md");
   assert.ok(listPage !== undefined);
@@ -93,6 +99,9 @@ void test("renders padded code spans and escapes line-leading prose markers", ()
   const thematicPage = buildFiles(rehash({ description: "---" })).get("accordion.md");
   assert.ok(thematicPage !== undefined);
   assert.equal(thematicPage.includes(String.raw`\---`), true);
+  const orderedPage = buildFiles(rehash({ description: "   1. ordered item" })).get("accordion.md");
+  assert.ok(orderedPage !== undefined);
+  assert.equal(orderedPage.includes(String.raw`   1\. ordered item`), true);
 });
 
 void test("rejects unsafe names and output-path collisions", () => {
