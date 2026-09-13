@@ -6,6 +6,7 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  realpathSync,
   readFileSync,
   rmSync,
   writeFileSync,
@@ -41,6 +42,7 @@ import { runTrustedGit, trustedGitExecutable } from "./native-provenance-format.
 import {
   assertBoundProvenanceMutations,
   fixtureWindowsLinker,
+  withFixtureWorkspace,
 } from "./native-provenance-test-helpers.mjs";
 import * as nativeProvenanceDriftTests from "../test/native-provenance-drift.test.mjs";
 import * as nativeProvenanceInventoryTests from "./native-provenance-inventory.test.mjs";
@@ -142,7 +144,7 @@ function createCommittedSourceFixture(prefix) {
         stdio: "ignore",
       },
     );
-    return fixture;
+    return realpathSync(fixture);
   } catch (error) {
     rmSync(fixture, { force: true, recursive: true });
     throw error;
@@ -760,17 +762,19 @@ test("native single-cell builds leave no stale compatibility or metadata residue
 test("native source provenance covers workspace inputs and rejects an isolated source tamper", () => {
   const fixture = createCommittedSourceFixture("sytui-provenance-source-fixture");
   try {
-    const sourcePath = join(fixture, "crates/sytui-napi/src/lib.rs");
-    const original = readFileSync(sourcePath);
-    const paths = nativeBuildInputPaths(fixture);
-    assert.ok(paths.includes(sourcePath));
-    const originalDigest = sourceTreeSha256(fixture);
-    assert.doesNotThrow(() => assertNativeBuildInputsClean({ root: fixture }));
-    writeFileSync(sourcePath, Buffer.concat([original, Buffer.from("\n")]));
-    assert.notEqual(sourceTreeSha256(fixture), originalDigest);
-    assert.throws(() => assertNativeBuildInputsClean({ root: fixture }), /dirty or untracked/u);
-    writeFileSync(sourcePath, original);
-    assert.doesNotThrow(() => assertNativeBuildInputsClean({ root: fixture }));
+    withFixtureWorkspace(fixture, () => {
+      const sourcePath = join(fixture, "crates/sytui-napi/src/lib.rs");
+      const original = readFileSync(sourcePath);
+      const paths = nativeBuildInputPaths(fixture);
+      assert.ok(paths.includes(sourcePath));
+      const originalDigest = sourceTreeSha256(fixture);
+      assert.doesNotThrow(() => assertNativeBuildInputsClean({ root: fixture }));
+      writeFileSync(sourcePath, Buffer.concat([original, Buffer.from("\n")]));
+      assert.notEqual(sourceTreeSha256(fixture), originalDigest);
+      assert.throws(() => assertNativeBuildInputsClean({ root: fixture }), /dirty or untracked/u);
+      writeFileSync(sourcePath, original);
+      assert.doesNotThrow(() => assertNativeBuildInputsClean({ root: fixture }));
+    });
   } finally {
     rmSync(fixture, { force: true, recursive: true });
   }

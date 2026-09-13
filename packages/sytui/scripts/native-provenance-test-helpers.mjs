@@ -1,8 +1,20 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { readFileSync, writeFileSync } from "node:fs";
+import { realpathSync, readFileSync, writeFileSync } from "node:fs";
 
 import { assertNativeArtifactAttestation } from "./native-provenance.mjs";
+
+export function withFixtureWorkspace(fixture, callback) {
+  if (process.env.ACT !== "true") return callback();
+  const inheritedWorkspace = process.env.GITHUB_WORKSPACE;
+  process.env.GITHUB_WORKSPACE = realpathSync(fixture);
+  try {
+    return callback();
+  } finally {
+    if (inheritedWorkspace === undefined) delete process.env.GITHUB_WORKSPACE;
+    else process.env.GITHUB_WORKSPACE = inheritedWorkspace;
+  }
+}
 
 export function fixtureWindowsLinker(provenanceSchema, target) {
   const windowsTarget = provenanceSchema.build.windowsMsvc.targets[target];
