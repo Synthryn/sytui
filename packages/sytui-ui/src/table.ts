@@ -42,7 +42,7 @@ import {
   suffixedId,
 } from "./catalogue/shell-policy.ts";
 import type { CatalogueComponent, TablePartStyles, TableProps } from "./component-types.ts";
-import { mergeUIClassName } from "./theme.ts";
+import { mergeUIClassName, uiThemePaintClassName, uiThemeStateClassName } from "./theme.ts";
 import {
   boundedTableOffset,
   fixedCellHeight,
@@ -423,7 +423,7 @@ function renderTableSurface(options: TableSurfaceOptions): UIElement {
   } = options;
   const shared = cleanProps({
     ...rest,
-    className: tableClassName(sourceClassName, partStyles),
+    className: tableClassName(sourceClassName, rest.style, partStyles),
     label,
     children: [header, body, ...(children === undefined ? [] : [children])],
     style: mergeInteraction(
@@ -634,7 +634,12 @@ function tableRows(options: TableRowsOptions): readonly UIElement[] {
       cleanProps({
         label: `row ${String(row.id)}`,
         children: rowContent,
-        className: partStyles?.row?.className,
+        className: mergeUIClassName(
+          partStyles?.row?.style?.recipe === undefined
+            ? uiThemeStateClassName("ui-table")
+            : undefined,
+          partStyles?.row?.className,
+        ),
         style: mergeInteraction(rowStyle, {
           disabled,
           focusable: !disabled && index === activeIndex,
@@ -781,9 +786,14 @@ function cellId(
 
 function tableClassName(
   sourceClassName: TableProps["className"],
+  sourceStyle: TableProps["style"],
   partStyles: TablePartStyles | undefined,
 ): TableProps["className"] {
-  return mergeUIClassName(sourceClassName, partStyles?.root?.className);
+  const rootStyle = mergeUIStyle(sourceStyle, partStyles?.root?.style);
+  return mergeUIClassName(
+    rootStyle?.recipe === undefined ? uiThemePaintClassName("ui-table") : undefined,
+    mergeUIClassName(sourceClassName, partStyles?.root?.className),
+  );
 }
 
 function tableNeedsStacking(

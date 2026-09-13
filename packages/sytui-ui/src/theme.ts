@@ -139,7 +139,8 @@ export const UI_THEME_CLASS_NAMES: Readonly<Record<UIThemeRecipeName, string>> =
     "col gap-1 p-1 bg-raised fg-text border-accent focus:border-focus focus:inverse disabled:dim disabled:fg-muted",
   "ui-menu":
     "col p-1 bg-surface fg-text border-border focus:border-focus focus:inverse hover:border-focus hover:inverse active:bg-selection active:border-focus active:inverse active:underline disabled:dim disabled:fg-muted",
-  "ui-table": "col bg-surface fg-text border-border selected:bg-selection selected:inverse",
+  "ui-table":
+    "col bg-surface fg-text border-border focus:border-focus focus:inverse hover:border-focus hover:inverse selected:bg-selection selected:inverse active:bg-selection active:border-focus active:inverse active:underline",
   "ui-status": "row gap-1 p-1 bg-surface fg-text border-border",
   "ui-error":
     "col gap-1 p-1 bg-surface fg-danger border-danger bold disabled:dim disabled:fg-muted",
@@ -252,9 +253,26 @@ export const UI_THEME_RECIPES: Readonly<Record<UIThemeRecipeName, StyleRecipe>> 
     },
     variants: [
       {
+        name: "focus",
+        when: { state: { focus: true } },
+        style: { paint: { border: "focus", emphasis: ["inverse"] } },
+      },
+      {
+        name: "hover",
+        when: { state: { hover: true } },
+        style: { paint: { border: "focus", emphasis: ["inverse"] } },
+      },
+      {
         name: "selected",
         when: { state: { selected: true } },
         style: { paint: { background: "selection", emphasis: ["inverse"] } },
+      },
+      {
+        name: "active",
+        when: { state: { active: true } },
+        style: {
+          paint: { background: "selection", border: "focus", emphasis: ["inverse", "underline"] },
+        },
       },
       {
         name: "disabled",
@@ -658,6 +676,30 @@ export function mergeUIClassName(
   }
   if (sourceValue.length === 0) return defaultValue;
   return [defaultValue, sourceValue].join(" ");
+}
+
+/** Keep interactive state cues without inheriting a recipe's fixed geometry. */
+export function uiThemeStateClassName(name: UIThemeRecipeName): string | undefined {
+  return joinThemeUtilities(name, (utility) => utility.includes(":"));
+}
+
+/** Keep recipe paint while letting collection layout stay cell-size aware. */
+export function uiThemePaintClassName(name: UIThemeRecipeName): string | undefined {
+  return joinThemeUtilities(
+    name,
+    (utility) =>
+      utility.includes(":") ||
+      /^(?:fg-|bg-|border-)/u.test(utility) ||
+      /^(?:bold|dim|italic|underline)$/u.test(utility),
+  );
+}
+
+function joinThemeUtilities(
+  name: UIThemeRecipeName,
+  include: (utility: string) => boolean,
+): string | undefined {
+  const utilities = UI_THEME_CLASS_NAMES[name].split(" ").filter(include).join(" ");
+  return utilities.length === 0 ? undefined : utilities;
 }
 
 /**

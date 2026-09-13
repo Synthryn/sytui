@@ -11,9 +11,12 @@ import {
   List,
   LoadingState,
   Popover,
+  Table,
   StatusBar,
   Tabs,
   Text,
+  UI_THEME_PRESET_NAMES,
+  UI_THEME_PRESETS,
 } from "../src/index.ts";
 
 const baseOptions = {
@@ -110,6 +113,71 @@ describe("@sytui/ui semantic visual recipes", () => {
     expect(rendered.cellFrame.styles).toContainEqual(
       expect.objectContaining({ background: "red" }),
     );
+  });
+
+  it("styles core collections with recipe paint and preserves caller precedence", () => {
+    const list = List({
+      id: "files",
+      className: "bg-danger",
+      style: { paint: { foreground: "accent" } },
+      partStyles: { root: { className: "bold" }, item: { className: "underline" } },
+      items: [{ id: "one", label: "One" }],
+    });
+    const tabs = Tabs({
+      id: "views",
+      partStyles: {
+        tablist: { className: "gap-2" },
+        tab: { className: "bold" },
+        tabpanel: { className: "p-0" },
+      },
+      items: [{ id: "one", label: "One", panel: Text({ text: "one" }) }],
+    });
+    const table = Table({
+      id: "jobs",
+      columns: [{ id: "name", label: "Name" }],
+      rows: [{ id: "one", cells: ["One"] }],
+    });
+
+    expect(list.props.className).toContain("bg-surface");
+    expect(list.props.className).toContain("bg-danger");
+    expect(list.props.className).toContain("bold");
+    expect(list.children[0]?.props.className).toContain("underline");
+    expect(tabs.props.className).toContain("bg-surface");
+    expect(tabs.children[0]?.props.className).toContain("gap-2");
+    expect(tabs.children[1]?.props.className).toContain("p-0");
+    expect(table.props.className).toContain("bg-surface");
+    expect(table.children[1]?.children[1]?.props.className).toContain("selected:bg-selection");
+
+    for (const presetName of UI_THEME_PRESET_NAMES) {
+      const rendered = render(table, { theme: UI_THEME_PRESETS[presetName] });
+      expect(rendered.cellFrame.columns).toBe(40);
+      expect(rendered.cellFrame.cells).toHaveLength(40 * 8);
+    }
+    expect(table.props.className).toContain("bg-surface");
+  });
+
+  it("keeps a selected collection row perceivable at 20 columns without colour", () => {
+    const table = Table({
+      id: "jobs",
+      selectedId: "selected",
+      columns: [{ id: "name", label: "Name" }],
+      rows: [
+        { id: "other", cells: ["Other"] },
+        { id: "selected", cells: ["Selected"] },
+      ],
+    });
+    const rendered = render(table, {
+      viewport: { columns: 20, rows: 8 },
+      styleEnvironment: { ascii: true, noColor: true },
+    });
+    const selected = rendered.scene.nodes.find((node) => node.semantics?.name === "row selected");
+
+    expect(selected?.style.paint).toMatchObject({
+      background: "default",
+      emphasis: ["inverse"],
+    });
+    expect(rendered.cellFrame.columns).toBe(20);
+    expect(rendered.cellFrame.cells).toHaveLength(20 * 8);
   });
 
   it("keeps custom recipe surfaces and composed aliases on the public path", () => {

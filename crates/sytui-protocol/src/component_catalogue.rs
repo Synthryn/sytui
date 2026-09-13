@@ -7,14 +7,14 @@
 /// Stable identity of the component catalogue contract.
 pub const COMPONENT_CATALOGUE_CONTRACT_ID: &str = "sytui.component-catalogue";
 /// Immutable major.minor component catalogue revision.
-pub const COMPONENT_CATALOGUE_REVISION: &str = "0.26";
+pub const COMPONENT_CATALOGUE_REVISION: &str = "0.27";
 /// Digest algorithm used by the canonical component catalogue bytes.
 pub const COMPONENT_CATALOGUE_HASH_ALGORITHM: &str = "sha256";
 /// Digest scope used by the canonical component catalogue bytes.
 pub const COMPONENT_CATALOGUE_DIGEST_SCOPE: &str = "canonical-json-with-hash-omitted";
 /// SHA-256 digest of the canonical component catalogue bytes.
 pub const COMPONENT_CATALOGUE_HASH: &str =
-    "8707d8a8a9b5be9549f3eab6466b51666450cbe7edab9a27b6c605e766ef9221";
+    "c89dd8ce87def8f6db9ed739c0698ca7d8d05769ffcc7351847a3980c05f6eb7";
 
 /// Recipe metadata shared by all component projections.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -1364,7 +1364,7 @@ pub const COMPONENT_CATALOGUE: &[ComponentCatalogueMetadata] = &[
         events: &["focus", "blur", "select", "scroll"],
         semantics: &["list", "listitem"],
         recipes: ComponentCatalogueRecipes {
-            default: None,
+            default: Some("ui-menu"),
             precedence: &["defaultRecipe", "className", "style", "partStyles"],
         },
         examples: &[ComponentCatalogueExample {
@@ -2618,7 +2618,7 @@ pub const COMPONENT_CATALOGUE: &[ComponentCatalogueMetadata] = &[
         events: &["focus", "blur", "select"],
         semantics: &["grid", "region", "row", "columnheader", "cell", "separator", "status"],
         recipes: ComponentCatalogueRecipes {
-            default: None,
+            default: Some("ui-table"),
             precedence: &["defaultRecipe", "className", "style", "partStyles"],
         },
         examples: &[ComponentCatalogueExample {
@@ -2640,7 +2640,7 @@ pub const COMPONENT_CATALOGUE: &[ComponentCatalogueMetadata] = &[
         events: &["focus", "blur", "select", "change"],
         semantics: &["region", "tablist", "tab", "tabpanel"],
         recipes: ComponentCatalogueRecipes {
-            default: None,
+            default: Some("ui-surface"),
             precedence: &["defaultRecipe", "className", "style", "partStyles"],
         },
         examples: &[ComponentCatalogueExample {

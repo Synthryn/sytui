@@ -27,7 +27,7 @@ import {
 } from "./component-utils.ts";
 import { Text } from "./controls.ts";
 import { selectionMarker } from "./selection.ts";
-import { mergeUIClassName } from "./theme.ts";
+import { mergeUIClassName, uiThemePaintClassName, uiThemeStateClassName } from "./theme.ts";
 import type { CatalogueComponent, TabItem, TabsProps } from "./component-types.ts";
 import { boundedColumns, suffixedId } from "./catalogue/shell-policy.ts";
 import { withResponsiveColumns } from "./responsive.ts";
@@ -110,7 +110,10 @@ export const Tabs: CatalogueComponent<TabsProps> = (props: TabsProps): UIElement
       ...rest,
       children: [tabList, panel],
       label,
-      className: mergeUIClassName(sourceClassName, partStyles?.root?.className),
+      className: mergeUIClassName(
+        rootStyle?.recipe === undefined ? uiThemePaintClassName("ui-surface") : undefined,
+        mergeUIClassName(sourceClassName, partStyles?.root?.className),
+      ),
       style: mergeInteraction(
         mergeUIStyle(
           mergeLayout(rest.style, {
@@ -212,7 +215,12 @@ function renderTabList(options: TabListRenderOptions): UIElement {
       offsetColumn: tabStripOffset(options.items, options.activeIndex, options.columns),
       label: `${options.label} list`,
       children: options.tabChildren,
-      className: options.partStyle?.className,
+      className: mergeUIClassName(
+        options.partStyle?.style?.recipe === undefined
+          ? mergeUIClassName("border-border", uiThemeStateClassName("ui-menu"))
+          : undefined,
+        options.partStyle?.className,
+      ),
       style: mergeInteraction(
         mergeUIStyle(
           mergeLayout(undefined, {
@@ -281,7 +289,12 @@ function renderTabPanel(options: TabPanelRenderOptions): UIElement {
         options.active?.panel ??
         options.children ??
         Text({ text: options.emptyLabel, tone: "muted" }),
-      className: options.partStyle?.className,
+      className: mergeUIClassName(
+        options.partStyle?.style?.recipe === undefined
+          ? uiThemePaintClassName("ui-panel")
+          : undefined,
+        options.partStyle?.className,
+      ),
       style: mergeInteraction(
         mergeUIStyle(mergeLayout(undefined, { overflow: "clip" }), options.partStyle?.style),
         {
@@ -350,7 +363,12 @@ function renderTabChildren(options: TabRenderOptions): readonly UIElement[] {
         ],
         label: item.label,
         children: selected ? [selectionMarker(), tabLabel] : tabLabel,
-        className: options.partStyles?.tab?.className,
+        className: mergeUIClassName(
+          options.partStyles?.tab?.style?.recipe === undefined
+            ? uiThemeStateClassName("ui-button")
+            : undefined,
+          options.partStyles?.tab?.className,
+        ),
         style: mergeInteraction(
           mergeUIStyle(
             mergeLayout(undefined, {

@@ -20,6 +20,8 @@ import {
   UI_THEME_TYPOGRAPHY,
   inspectUIThemeRecipe,
   resolveUIThemeGlyph,
+  uiThemePaintClassName,
+  uiThemeStateClassName,
   uiThemeClassName,
   withUIThemeGlyphs,
   type UIThemeRecipeInspection,
@@ -399,6 +401,17 @@ describe("@sytui/ui semantic theme glyphs", () => {
     expect(uiThemeClassName("ui-button", { paint: false })).toBeUndefined();
     expect(uiThemeClassName("ui-button", { paint: false, source: "row bold" })).toBe("row bold");
     expect(uiThemeClassName("ui-button", { source: "truncate" })).toContain("bg-surface");
+  });
+
+  it("projects recipe paint and state cues without fixed collection geometry", () => {
+    const paint = uiThemePaintClassName("ui-menu");
+    const states = uiThemeStateClassName("ui-table");
+
+    expect(paint).toContain("bg-surface");
+    expect(paint).toContain("border-border");
+    expect(paint).not.toContain("p-1");
+    expect(states).toContain("focus:border-focus");
+    expect(states).toContain("active:underline");
   });
 
   it("resolves semantic glyphs through explicit and ASCII profiles", () => {

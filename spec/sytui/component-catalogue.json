@@ -1,9 +1,9 @@
 {
   "contractId": "sytui.component-catalogue",
-  "revision": "0.26",
+  "revision": "0.27",
   "hashAlgorithm": "sha256",
   "digestScope": "canonical-json-with-hash-omitted",
-  "hash": "8707d8a8a9b5be9549f3eab6466b51666450cbe7edab9a27b6c605e766ef9221",
+  "hash": "c89dd8ce87def8f6db9ed739c0698ca7d8d05769ffcc7351847a3980c05f6eb7",
   "components": [
     {
       "name": "Accordion",
@@ -1417,7 +1417,7 @@
       "events": ["focus", "blur", "select", "scroll"],
       "semantics": ["list", "listitem"],
       "recipes": {
-        "default": null,
+        "default": "ui-menu",
         "precedence": ["defaultRecipe", "className", "style", "partStyles"]
       },
       "examples": [
@@ -2763,7 +2763,7 @@
       "events": ["focus", "blur", "select"],
       "semantics": ["grid", "region", "row", "columnheader", "cell", "separator", "status"],
       "recipes": {
-        "default": null,
+        "default": "ui-table",
         "precedence": ["defaultRecipe", "className", "style", "partStyles"]
       },
       "examples": [
@@ -2792,7 +2792,7 @@
       "events": ["focus", "blur", "select", "change"],
       "semantics": ["region", "tablist", "tab", "tabpanel"],
       "recipes": {
-        "default": null,
+        "default": "ui-surface",
         "precedence": ["defaultRecipe", "className", "style", "partStyles"]
       },
       "examples": [

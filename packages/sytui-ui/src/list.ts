@@ -28,7 +28,7 @@ import { boundedCompositeCount, compositeWindowRange } from "./composite-window.
 import { selectionLine } from "./selection.ts";
 import { boundedCompositeActiveOffset } from "./scroll-area.ts";
 import type { CatalogueComponent, ListProps } from "./component-types.ts";
-import { mergeUIClassName } from "./theme.ts";
+import { mergeUIClassName, uiThemePaintClassName, uiThemeStateClassName } from "./theme.ts";
 
 /** A selectable list; caller bindings follow its single active item. */
 export const List: CatalogueComponent<ListProps> = (props: ListProps): UIElement => {
@@ -98,7 +98,10 @@ export const List: CatalogueComponent<ListProps> = (props: ListProps): UIElement
     cleanProps({
       ...rest,
       label,
-      className: mergeUIClassName(sourceClassName, partStyles?.root?.className),
+      className: mergeUIClassName(
+        rootStyle?.recipe === undefined ? uiThemePaintClassName("ui-menu") : undefined,
+        mergeUIClassName(sourceClassName, partStyles?.root?.className),
+      ),
       offsetRow: scrollOffset,
       children: [...visibleChildren, ...(children === undefined ? [] : [children])],
       bindings: viewportBindings,
@@ -165,7 +168,12 @@ function renderListItems(options: ListItemRenderOptions): readonly UIElement[] {
     return scopedView(
       cleanProps({
         label: item.label,
-        className: options.partStyles?.item?.className,
+        className: mergeUIClassName(
+          options.partStyles?.item?.style?.recipe === undefined
+            ? uiThemeStateClassName("ui-menu")
+            : undefined,
+          options.partStyles?.item?.className,
+        ),
         children: [
           selected ? selectionLine(item.label) : Text({ text: item.label }),
           ...(item.description === undefined
