@@ -1,4 +1,11 @@
-import { View as NativeView, type UICommonProps, type UIElement, type UIKey } from "@sytui/jsx";
+import {
+  copyElementLifecycleMetadata,
+  View as NativeView,
+  type UICommonProps,
+  type UIElement,
+  type UIKey,
+  type UIStyle,
+} from "@sytui/jsx";
 import { createActionBinding } from "./actions.ts";
 import {
   fraction,
@@ -594,9 +601,8 @@ export interface TooltipProps extends Omit<UICommonProps, "id"> {
 
 /** A focus- and pointer-discoverable tooltip with an optional live surface. */
 export const Tooltip: CatalogueComponent<TooltipProps> = (props: TooltipProps): UIElement => {
-  if (props.columns === undefined) {
+  if (props.columns === undefined)
     return withResponsiveColumns(props, (resolvedProps) => Tooltip(resolvedProps));
-  }
   const {
     children,
     className: sourceClassName,
@@ -616,7 +622,7 @@ export const Tooltip: CatalogueComponent<TooltipProps> = (props: TooltipProps): 
   const content = boundedText(sourceContent, MAX_PHASE2_VALUE_LENGTH, "tooltip unavailable");
   const narrow = responsiveMode(boundedColumns(columns)) === "narrow";
   const resolvedOpen = controller?.snapshot.open ?? open;
-  const contentId = id === undefined ? undefined : `${String(id)}:content`;
+  const contentId = !resolvedOpen || id === undefined ? undefined : `${String(id)}:content`;
   const trigger = attachTooltipTriggerBridge(
     NativeView(
       cleanProps({
@@ -685,7 +691,7 @@ export const Tooltip: CatalogueComponent<TooltipProps> = (props: TooltipProps): 
         }),
       )
     : undefined;
-  return NativeView(
+  const surface = NativeView(
     cleanProps({
       ...rest,
       children:
@@ -704,12 +710,18 @@ export const Tooltip: CatalogueComponent<TooltipProps> = (props: TooltipProps): 
               }),
             ],
       label,
-      style: mergeLayout(rest.style, {
-        direction: "column",
-        width: rest.style?.layout?.width ?? fraction(1),
-        overflow: rest.style?.layout?.overflow ?? "clip",
-      }),
+      style: tooltipSurfaceLayout(rest.style),
       semantics: withRole(rest.semantics, "region", label),
     }),
   );
+  return controller === undefined ? surface : copyElementLifecycleMetadata(trigger, surface);
 };
+
+function tooltipSurfaceLayout(style: UIStyle | undefined): UIStyle {
+  return mergeLayout(style, {
+    direction: "column",
+    height: style?.layout?.height ?? { kind: "cells", value: 1 },
+    width: style?.layout?.width ?? fraction(1),
+    overflow: style?.layout?.overflow ?? "clip",
+  });
+}

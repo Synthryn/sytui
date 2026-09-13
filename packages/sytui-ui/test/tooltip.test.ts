@@ -4,14 +4,20 @@ import {
   DEFAULT_TOOLTIP_OPEN_DELAY_MS,
   TooltipTimingController,
   createTooltipTriggerBridge,
-  tooltipTriggerBridgeFor,
   tooltipContentSemantics,
   tooltipTriggerSemantics,
   TOOLTIP_DISMISSAL_DESCRIPTION,
   type TooltipScheduler,
   type TooltipTimer,
 } from "../src/tooltip.ts";
-import type { UIElement } from "@sytui/jsx";
+import {
+  copyElementLifecycleMetadata,
+  type AppSource,
+  type UIActionContext,
+  type UIElement,
+  View,
+} from "@sytui/jsx";
+import { createComponentTestRenderer } from "@sytui/testing";
 import { Tooltip } from "../src/catalogue-phase2.ts";
 
 class TestScheduler implements TooltipScheduler {
@@ -35,6 +41,111 @@ class TestScheduler implements TooltipScheduler {
 }
 
 describe("TooltipTimingController", () => {
+  it("drives host focus and pointer lifecycle, rerenders, and unmount cleanup", async () => {
+    const pointerScheduler = new TestScheduler();
+    const pointerController = new TooltipTimingController({
+      closeDelayMs: 2,
+      openDelayMs: 10,
+      scheduler: pointerScheduler,
+    });
+    const pointerRenderer = createComponentTestRenderer(tooltipSource(pointerController), {
+      actions: tooltipActions(pointerController),
+      viewport: { columns: 20, rows: 4 },
+    });
+    try {
+      const trigger = pointerRenderer.screen.getByRole("button", { name: "pointer tooltip" });
+      const bounds = requireBounds(trigger.node?.bounds);
+      expect(pointerController.snapshot).toMatchObject({
+        focused: true,
+        open: false,
+        pending: "open",
+      });
+
+      await expect(
+        pointerRenderer.user.pointer({ action: "move", column: bounds.column, row: bounds.row }),
+      ).resolves.toMatchObject({ ok: true });
+      expect(pointerController.snapshot.hovered).toBe(true);
+      pointerScheduler.run(10);
+      await expect(pointerRenderer.user.idle()).resolves.toMatchObject({ ok: true });
+      expect(pointerController.snapshot.open).toBe(true);
+      expect(
+        pointerRenderer.screen.getByRole("status", { name: "pointer tooltip details" }),
+      ).toBeDefined();
+
+      await expect(
+        pointerRenderer.user.pointer({ action: "move", column: 19, row: 3 }),
+      ).resolves.toMatchObject({ ok: true });
+      expect(pointerController.snapshot).toMatchObject({
+        focused: true,
+        hovered: false,
+        open: true,
+        pending: null,
+      });
+
+      await expect(pointerRenderer.user.keyboard("Tab")).resolves.toMatchObject({ ok: true });
+      expect(pointerController.snapshot.focused).toBe(false);
+      expect(pointerController.snapshot.pending).toBe("close");
+      pointerScheduler.run(2);
+      await expect(pointerRenderer.user.idle()).resolves.toMatchObject({ ok: true });
+      expect(pointerController.snapshot.open).toBe(false);
+
+      await expect(
+        pointerRenderer.user.pointer({ action: "move", column: bounds.column, row: bounds.row }),
+      ).resolves.toMatchObject({ ok: true });
+      await expect(
+        pointerRenderer.user.pointer({ action: "move", column: 19, row: 3 }),
+      ).resolves.toMatchObject({ ok: true });
+      pointerScheduler.run(10);
+      await expect(pointerRenderer.user.idle()).resolves.toMatchObject({ ok: true });
+      expect(pointerController.snapshot).toMatchObject({ open: false, pending: null });
+
+      await expect(
+        pointerRenderer.user.pointer({ action: "move", column: bounds.column, row: bounds.row }),
+      ).resolves.toMatchObject({ ok: true });
+      expect(pointerController.snapshot.pending).toBe("open");
+      expect(pointerRenderer.dispose().ok).toBe(true);
+      pointerScheduler.run(10);
+      expect(pointerController.snapshot).toMatchObject({ open: false, pending: null });
+    } finally {
+      expect(pointerRenderer.dispose().ok).toBe(true);
+    }
+
+    const keyboardScheduler = new TestScheduler();
+    const keyboardController = new TooltipTimingController({
+      closeDelayMs: 2,
+      openDelayMs: 10,
+      scheduler: keyboardScheduler,
+    });
+    const keyboardRenderer = createComponentTestRenderer(tooltipSource(keyboardController), {
+      actions: tooltipActions(keyboardController),
+      viewport: { columns: 20, rows: 4 },
+    });
+    try {
+      await expect(keyboardRenderer.user.keyboard("Tab")).resolves.toMatchObject({ ok: true });
+      await expect(keyboardRenderer.user.keyboard("Tab")).resolves.toMatchObject({ ok: true });
+      expect(keyboardController.snapshot).toMatchObject({
+        focused: true,
+        open: false,
+        pending: "open",
+      });
+      keyboardScheduler.run(10);
+      await expect(keyboardRenderer.user.idle()).resolves.toMatchObject({ ok: true });
+      expect(keyboardController.snapshot.open).toBe(true);
+
+      await expect(keyboardRenderer.user.keyboard("Escape")).resolves.toMatchObject({ ok: true });
+      expect(keyboardController.snapshot).toMatchObject({
+        focused: true,
+        open: false,
+        pending: null,
+      });
+      keyboardScheduler.run(10);
+      await expect(keyboardRenderer.user.idle()).resolves.toMatchObject({ ok: true });
+      expect(keyboardController.snapshot.open).toBe(false);
+    } finally {
+      expect(keyboardRenderer.dispose().ok).toBe(true);
+    }
+  });
+
   it("bridges rendered trigger focus and pointer entry to one timing controller", () => {
     const scheduler = new TestScheduler();
     const controller = new TooltipTimingController({
@@ -42,19 +153,16 @@ describe("TooltipTimingController", () => {
       openDelayMs: 10,
       scheduler,
     });
-    const tooltip = Tooltip({ id: "help", content: "opens documentation", controller });
-    const trigger = elementAt(tooltip, 0);
-    const bridge = tooltipTriggerBridgeFor(trigger);
-    expect(bridge).toBeDefined();
-    bridge?.onFocus();
+    const bridge = controller.trigger;
+    bridge.onFocus();
     expect(controller.snapshot).toMatchObject({ focused: true, open: false, pending: "open" });
     scheduler.run(9);
     expect(controller.snapshot.open).toBe(false);
     scheduler.run(10);
     expect(controller.snapshot.open).toBe(true);
-    bridge?.onPointerEnter();
-    bridge?.onBlur();
-    bridge?.onPointerLeave();
+    bridge.onPointerEnter();
+    bridge.onBlur();
+    bridge.onPointerLeave();
     expect(controller.snapshot.pending).toBe("close");
     scheduler.run(2);
     expect(controller.snapshot.open).toBe(false);
@@ -253,4 +361,82 @@ function elementAt(element: UIElement, index: number): UIElement {
   const child = element.children[index];
   if (child === undefined) throw new Error(`missing child ${index}`);
   return child;
+}
+
+function tooltipSource(controller: TooltipTimingController): AppSource<null> {
+  return {
+    dispose: () => undefined,
+    getSnapshot: () => null,
+    render: () => {
+      const tooltip = Tooltip({
+        id: "tooltip",
+        content: "pointer details",
+        columns: 20,
+        label: "pointer tooltip",
+        controller,
+      });
+      const surface = View({
+        children: [
+          tooltip,
+          View({
+            style: {
+              interaction: { disabled: false, focusable: false, pointerEvents: "none" },
+              layout: { height: { kind: "cells", value: 1 } },
+            },
+          }),
+          View({
+            id: "other",
+            semantics: { name: "other", role: "button" },
+            style: {
+              interaction: { disabled: false, focusable: true, pointerEvents: "auto" },
+              layout: { height: { kind: "cells", value: 1 }, width: { kind: "cells", value: 1 } },
+            },
+          }),
+        ],
+        style: {
+          interaction: { disabled: false, focusable: false, pointerEvents: "auto" },
+          layout: {
+            direction: "column",
+            height: { kind: "cells", value: 3 },
+            overflow: "clip",
+          },
+        },
+      });
+      return copyElementLifecycleMetadata(tooltip, surface);
+    },
+    subscribe: (listener) => controller.subscribe(() => listener()),
+  };
+}
+
+function tooltipActions(
+  controller: TooltipTimingController,
+): Readonly<Record<string, (context: UIActionContext) => void>> {
+  return {
+    "tooltip.close": (context) => {
+      const dismiss =
+        (context.inputRoute === "keyboard" &&
+          (context.key === "Escape" || context.key === "Esc")) ||
+        (context.inputRoute === "pointer" && context.gesture === "context");
+      if (dismiss) controller.dismiss();
+      else controller.close();
+    },
+    "tooltip.open": () => {
+      controller.open();
+    },
+  };
+}
+
+function requireBounds(
+  bounds:
+    | Readonly<{
+        readonly column: number;
+        readonly row: number;
+        readonly width: number;
+        readonly height: number;
+      }>
+    | null
+    | undefined,
+): NonNullable<typeof bounds> {
+  if (bounds === null || bounds === undefined) throw new Error("tooltip trigger has no bounds");
+  return bounds;
 }

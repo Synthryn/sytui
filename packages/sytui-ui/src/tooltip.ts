@@ -1,4 +1,12 @@
-import type { UIElement, UIKey, UISemantics } from "@sytui/jsx";
+import {
+  copyElementLifecycleMetadata,
+  elementLifecycleMetadataFor,
+  retainElementLifecycle,
+  type UIElement,
+  type UIElementLifecycleMetadata,
+  type UIKey,
+  type UISemantics,
+} from "@sytui/jsx";
 import {
   type Controller,
   type ControllerDispatch,
@@ -80,6 +88,8 @@ export class TooltipTimingController implements Controller<TooltipTimingSnapshot
   #listenerFailure: ControllerError | null = null;
   #routeGeneration: string | undefined;
   readonly #trigger: TooltipTriggerBridge;
+  readonly #triggerLifecycleMetadata: UIElementLifecycleMetadata;
+  #triggerElement: UIElement | null = null;
   #snapshot: TooltipTimingSnapshot;
 
   constructor(options: TooltipTimingOptions = {}) {
@@ -101,6 +111,24 @@ export class TooltipTimingController implements Controller<TooltipTimingSnapshot
       pending: null,
     });
     this.#trigger = createTooltipTriggerBridge(this);
+    this.#triggerLifecycleMetadata = Object.freeze({
+      onBlur: () => {
+        this.#trigger.onBlur();
+      },
+      onFocus: () => {
+        this.#trigger.onFocus();
+      },
+      onPointerEnter: () => {
+        this.#trigger.onPointerEnter();
+      },
+      onPointerLeave: () => {
+        this.#trigger.onPointerLeave();
+      },
+      subscribe: (listener: () => void) => this.subscribe(() => listener()),
+      dispose: () => {
+        this.close();
+      },
+    });
   }
 
   get snapshot(): TooltipTimingSnapshot {
@@ -114,6 +142,23 @@ export class TooltipTimingController implements Controller<TooltipTimingSnapshot
   /** Return the four callbacks a rendered trigger needs for discovery. */
   get trigger(): TooltipTriggerBridge {
     return this.#trigger;
+  }
+
+  /** Host-neutral metadata retained beside a rendered trigger. */
+  get triggerLifecycleMetadata(): UIElementLifecycleMetadata {
+    return this.#triggerLifecycleMetadata;
+  }
+
+  /** Preserve one lifecycle record while a host rerenders this tooltip. */
+  attachTriggerElement(element: UIElement): UIElement {
+    const previous = this.#triggerElement;
+    if (previous !== null && elementLifecycleMetadataFor(previous) !== undefined) {
+      copyElementLifecycleMetadata(previous, element);
+    } else {
+      retainElementLifecycle(element, this.#triggerLifecycleMetadata);
+    }
+    this.#triggerElement = element;
+    return element;
   }
 
   subscribe(listener: TooltipTimingListener): () => void {
@@ -334,20 +379,12 @@ export function createTooltipTriggerBridge(
   });
 }
 
-const triggerBridges = new WeakMap<UIElement, TooltipTriggerBridge>();
-
 /** Retain trigger callbacks without placing executable values in scene props. */
 export function attachTooltipTriggerBridge(
   element: UIElement,
   controller: TooltipTimingController | undefined,
 ): UIElement {
-  if (controller !== undefined) triggerBridges.set(element, controller.trigger);
-  return element;
-}
-
-/** Read the bridge retained by a rendered Tooltip trigger, when one exists. */
-export function tooltipTriggerBridgeFor(element: UIElement): TooltipTriggerBridge | undefined {
-  return triggerBridges.get(element);
+  return controller === undefined ? element : controller.attachTriggerElement(element);
 }
 
 type TooltipCommandId =
