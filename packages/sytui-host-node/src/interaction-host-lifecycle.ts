@@ -17,10 +17,10 @@ export function finishInteractionLifecycle(
   previousFocus: bigint | null,
   previousHover: bigint | null,
 ): InteractionResult<InputInteractionReceipt> {
-  if (!result.ok) return result;
   const focusTransition = lifecycle.transitionFocus(previousFocus, focus.state.focusedNodeId);
-  if (!focusTransition.ok) return failure(focusTransition.error);
   const pointerTransition = lifecycle.transitionPointer(previousHover, hoverOwnerFor(pointer));
+  if (!result.ok) return result;
+  if (!focusTransition.ok) return failure(focusTransition.error);
   if (!pointerTransition.ok) return failure(pointerTransition.error);
   const lifecycleFailure = lifecycle.takeFailure();
   return lifecycleFailure === null ? result : failure(lifecycleFailure);

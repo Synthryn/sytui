@@ -62,8 +62,10 @@ export function retainElementLifecycle(
               if (typeof unsubscribe !== "function") {
                 throw new TypeError("element lifecycle subscribe must return a function");
               }
+              let unsubscribed = false;
               return (): void => {
-                if (record.disposed) return;
+                if (unsubscribed) return;
+                unsubscribed = true;
                 unsubscribe();
               };
             },

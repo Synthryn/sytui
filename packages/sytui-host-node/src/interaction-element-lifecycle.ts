@@ -49,7 +49,6 @@ export class InputInteractionElementLifecycle {
     }
 
     const nextMetadata = new Set(nextByNode.values());
-    const added: LifecycleRegistration[] = [];
     try {
       for (const metadata of nextMetadata) {
         if (this.#registrations.has(metadata)) continue;
@@ -61,13 +60,9 @@ export class InputInteractionElementLifecycle {
           this.#pendingSubscriptions.delete(metadata);
         }
         this.#registrations.set(metadata, registration);
-        added.push(registration);
       }
     } catch (cause: unknown) {
-      for (const registration of added) {
-        this.#registrations.delete(registration.metadata);
-        this.#releaseRegistration(registration, false);
-      }
+      this.#retireAll();
       return failure(
         lifecycleError("subscribe", cause instanceof Error ? cause.message : "failed"),
       );
@@ -173,6 +168,17 @@ export class InputInteractionElementLifecycle {
     } catch (cause: unknown) {
       failures.push(cause);
     }
+  }
+
+  #retireAll(): readonly unknown[] {
+    this.#metadataByNode.clear();
+    const registrations = [...this.#registrations.values()];
+    this.#registrations.clear();
+    const failures: unknown[] = [];
+    for (const registration of registrations) {
+      this.#releaseRegistration(registration, true, failures);
+    }
+    return Object.freeze(failures);
   }
 
   #transition(
