@@ -1,7 +1,7 @@
 import type {
   NativeOrchestratorReconcileReason,
   NativeOrchestratorSourceCommit,
-} from "./native-orchestrator.ts";
+} from "./native-orchestrator-contract.ts";
 import { cloneNativeSnapshot } from "./native-recovery-snapshot.ts";
 
 export function cloneNativeReconcileReason(

@@ -2,12 +2,8 @@ import type { NativeCallbackRegistry } from "./callback-registry.ts";
 import {
   NativeSliceScheduler,
   resolveNativeSessionOwnership,
-  type NativeSliceDrainReport,
-  type NativeSliceInputHandler,
-  type NativeSliceInputRecordHandler,
-  type NativeSliceCommitRecovery,
   type NativeSliceCommitSubmission,
-  type NativeSlicePriority,
+  type NativeSliceDrainReport,
 } from "./native-scheduler.ts";
 import {
   NativeCommitAdmissionCapacityError,
@@ -16,9 +12,7 @@ import {
 } from "./native-orchestrator-admission.ts";
 import type {
   NativeCommitAcknowledgement,
-  NativeAppliedCommit,
   NativeCommitSubmission,
-  NativeResizeAcknowledgement,
   NativeSessionHandle,
 } from "./native.ts";
 import { NativeRecoveryFence } from "./native-recovery-fence.ts";
@@ -42,108 +36,20 @@ import {
   observeNativeOrchestratorDispose,
   type NativeOrchestratorDisposalContext,
 } from "./native-orchestrator-disposal.ts";
+import { NativeMutationTransactionAllocator } from "./native-motion-transaction.ts";
+import {
+  normalizeNativeOrchestratorReconcileResult,
+  type NativeOrchestratorReconcileContext,
+  type NativeOrchestratorOptions,
+  type NativeOrchestratorReconcileReason,
+  type NativeOrchestratorReconcileResult,
+  type NativeOrchestratorReconciler,
+  type NativeOrchestratorResizeOrigin,
+  type NativeOrchestratorScheduler,
+  type NativeOrchestratorSource,
+} from "./native-orchestrator-contract.ts";
 
-export interface NativeOrchestratorSourceChange {
-  readonly kind: "controller" | "local-action" | "source" | "stream";
-  readonly source?: string;
-}
-
-export interface NativeOrchestratorSourceCommit {
-  readonly revision: bigint;
-  readonly changes: readonly NativeOrchestratorSourceChange[];
-}
-
-/** Structural source boundary used by the host bridge. */
-export interface NativeOrchestratorSource {
-  subscribe(listener: (commit: NativeOrchestratorSourceCommit) => void): () => void;
-  whenIdle(): Promise<void>;
-  dispose(): void;
-}
-
-/** Structural reconciliation boundary; JSX is deliberately not a dependency. */
-export interface NativeOrchestratorReconciler {
-  reconcile(
-    reason: NativeOrchestratorReconcileReason,
-  ):
-    | NativeCommitSubmission
-    | Uint8Array
-    | null
-    | Promise<NativeCommitSubmission | Uint8Array | null>;
-  dispose(): void;
-}
-
-export type NativeOrchestratorReconcileReason =
-  | Readonly<{ readonly kind: "initial" }>
-  | Readonly<{ readonly kind: "source"; readonly commit: NativeOrchestratorSourceCommit }>
-  | Readonly<{ readonly kind: "native"; readonly events: readonly unknown[] }>;
-
-export interface NativeOrchestratorScheduler {
-  readonly closed: boolean;
-  readonly pending: boolean;
-  readonly lastError: unknown;
-  whenIdle(): Promise<void>;
-  flush(): Promise<void>;
-  dispose(): void;
-  disposeAsync(): Promise<void>;
-  resize(columns: number, rows: number): void;
-  wake(): Promise<NativeSliceDrainReport>;
-}
-
-export type NativeOrchestratorResizeOrigin = "control" | "physical";
-
-export interface NativeOrchestratorOptions {
-  readonly session: NativeSessionHandle;
-  readonly source: NativeOrchestratorSource;
-  readonly sessionOwnership?: "app" | "caller";
-  readonly reconciler: NativeOrchestratorReconciler;
-  readonly callbackRegistry?: NativeCallbackRegistry;
-  /** Routes native terminal input through the host's semantic interaction boundary. */
-  readonly onInput?: NativeSliceInputHandler;
-  /** Routes lossless parser records through the host interaction boundary. */
-  readonly onInputRecords?: NativeSliceInputRecordHandler;
-  /** Initial queue preference; the public facade drains applied commits first. */
-  readonly priority?: NativeSlicePriority;
-  /** Records an accepted mutation before its native commit event is drained. */
-  readonly onCommitAdmitted?: (
-    acknowledgement: NativeCommitAcknowledgement,
-    submission?: NativeSliceCommitSubmission,
-    recoveryFor?: string,
-  ) => void;
-  /**
-   * Settles an admitted mutation when native output fails before its event.
-   * A recovery-required failure is terminal unless this returns an admitted
-   * recovery submission; an admitted full-frame failure is always terminal.
-   */
-  readonly onCommitFailure?: (
-    transaction: string | null,
-    recoveryRequired?: boolean,
-    error?: unknown,
-  ) => NativeSliceCommitRecovery | null | undefined | void;
-  /** Rejects a reconciled submission invalidated before native admission. */
-  readonly shouldAdmitCommit?: (submission: NativeCommitSubmission | Uint8Array) => boolean;
-  /** Observes a mutation only after native frame application and output admission. */
-  readonly onCommitAcknowledged?: (
-    acknowledgement: NativeCommitAcknowledgement,
-    reason: NativeOrchestratorReconcileReason,
-    applied: NativeAppliedCommit,
-  ) => void | Promise<void>;
-  /** Observes control-plane resize acknowledgements before their event drains. */
-  readonly onResizeAcknowledged?: (
-    acknowledgement: NativeResizeAcknowledgement,
-    origin: NativeOrchestratorResizeOrigin,
-  ) => void | Promise<void>;
-  /** Flushes output produced by a final active native drain before teardown. */
-  readonly beforeSessionDispose?: () => void | Promise<void>;
-  /** Reports a terminal native failure before orchestrator disposal begins. */
-  readonly onTerminalFailure?: (error: unknown) => void;
-  readonly signal?: AbortSignal;
-  readonly columns?: number;
-  readonly rows?: number;
-  readonly maxPending?: number;
-  readonly maxDrain?: number;
-  readonly scheduleMacrotask?: (task: () => void) => void;
-  readonly onError?: (error: unknown) => void | Promise<void>;
-}
+type MutationTransactionAllocator = NativeOrchestratorReconcileContext["transactionAllocator"];
 
 const DEFAULT_MAX_PENDING = 64;
 const NATIVE_OUTPUT_DESYNCHRONIZED_REJECTION =
@@ -191,6 +97,9 @@ export class NativeOrchestrator implements NativeOrchestratorScheduler {
   readonly #session: NativeSessionHandle;
   readonly #source: NativeOrchestratorSource;
   readonly #reconciler: NativeOrchestratorReconciler;
+  readonly #transactionAllocator: MutationTransactionAllocator;
+  readonly #reconcileContext: NativeOrchestratorReconcileContext;
+  readonly #onMotionIntents: NativeOrchestratorOptions["onMotionIntents"];
   readonly #callbackRegistry: NativeCallbackRegistry | undefined;
   readonly #onInput: NativeOrchestratorOptions["onInput"];
   readonly #onInputRecords: NativeOrchestratorOptions["onInputRecords"];
@@ -232,6 +141,10 @@ export class NativeOrchestrator implements NativeOrchestratorScheduler {
     this.#session = options.session;
     this.#source = options.source;
     this.#reconciler = options.reconciler;
+    this.#transactionAllocator =
+      options.transactionAllocator ?? new NativeMutationTransactionAllocator();
+    this.#reconcileContext = Object.freeze({ transactionAllocator: this.#transactionAllocator });
+    this.#onMotionIntents = options.onMotionIntents;
     this.#callbackRegistry = options.callbackRegistry;
     this.#onInput = options.onInput;
     this.#onInputRecords = options.onInputRecords;
@@ -361,6 +274,10 @@ export class NativeOrchestrator implements NativeOrchestratorScheduler {
 
   get lastError(): unknown {
     return this.#lastError;
+  }
+
+  get transactionAllocator(): MutationTransactionAllocator {
+    return this.#transactionAllocator;
   }
 
   resize(columns: number, rows: number, origin: NativeOrchestratorResizeOrigin = "control"): void {
@@ -575,15 +492,23 @@ export class NativeOrchestrator implements NativeOrchestratorScheduler {
         // Do not lend the retained reason graph (including any detached byte
         // views in native evidence) directly to user reconciliation code.
         const reason = initial ? INITIAL_REASON : cloneNativeReconcileReason(this.#latestReason);
-        const bytes = await this.#reconciler.reconcile(reason);
+        const result = normalizeNativeOrchestratorReconcileResult(
+          await this.#reconciler.reconcile(reason, this.#reconcileContext),
+        );
+        const bytes = result.submission;
+        if (!this.#closed && bytes === null && result.motionIntents.length > 0) {
+          throw new Error("native reconciler returned motion intents without a submission");
+        }
         if (!this.#closed && bytes !== null) {
           let submission: NativeCommitSubmission | Uint8Array | undefined;
           try {
             submission = snapshotNativeCommitSubmission(bytes).submission;
+            await this.#handoffMotionIntents(result, submission, reason);
           } catch (error: unknown) {
+            submission = undefined;
             this.#recordError(error);
           }
-          if (submission !== undefined) {
+          if (!this.#closed && submission !== undefined) {
             // Re-check the native recovery edge before evaluating admission.
             // The native worker can publish a failure while reconciliation is
             // awaiting, so a predicate must never observe a pre-wake path.
@@ -707,6 +632,21 @@ export class NativeOrchestrator implements NativeOrchestratorScheduler {
     }
     this.#queueReconciliation(submission, reason);
     return true;
+  }
+
+  async #handoffMotionIntents(
+    result: NativeOrchestratorReconcileResult,
+    submission: NativeCommitSubmission | Uint8Array,
+    reason: NativeOrchestratorReconcileReason,
+  ): Promise<void> {
+    if (result.motionIntents.length === 0) return;
+    if (this.#onMotionIntents === undefined) {
+      throw new Error("native reconciler returned motion intents without an owner");
+    }
+    await this.#onMotionIntents(
+      Object.freeze({ submission, motionIntents: result.motionIntents }),
+      reason,
+    );
   }
 
   #queueReconciliation(

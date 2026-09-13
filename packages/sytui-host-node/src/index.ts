@@ -460,15 +460,20 @@ export type {
   NativeCallbackRegistryOptions,
 } from "./callback-registry.ts";
 export { createNativeOrchestrator, NativeOrchestrator } from "./native-orchestrator.ts";
+export { normalizeNativeOrchestratorReconcileResult } from "./native-orchestrator-contract.ts";
 export type {
   NativeOrchestratorOptions,
+  NativeOrchestratorReconcileContext,
+  NativeOrchestratorReconcileOutput,
   NativeOrchestratorReconcileReason,
+  NativeOrchestratorReconcileResult,
+  NativeOrchestratorReconcileSubmission,
   NativeOrchestratorReconciler,
   NativeOrchestratorScheduler,
   NativeOrchestratorSource,
   NativeOrchestratorSourceChange,
   NativeOrchestratorSourceCommit,
-} from "./native-orchestrator.ts";
+} from "./native-orchestrator-contract.ts";
 export {
   CONPTY_ADAPTER,
   DEFAULT_TERMINAL_DIMENSIONS,

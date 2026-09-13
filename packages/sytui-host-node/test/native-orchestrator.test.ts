@@ -1,8 +1,11 @@
 import { describe, expect, it, vi } from "vitest";
+import type { NativeMotionCancelIntent, MutationTransactionAllocator } from "@sytui/jsx";
 
 import {
   createNativeOrchestrator,
+  normalizeNativeOrchestratorReconcileResult,
   type NativeOrchestratorReconcileReason,
+  type NativeOrchestratorReconcileResult,
   NativeCallbackRegistry,
   type NativeCommitContext,
   type NativeOrchestratorSourceCommit,
@@ -15,8 +18,20 @@ import type { NativeCommitSubmission } from "../src/native.ts";
 import { MAX_NATIVE_MUTATION_BATCH_BYTES } from "../src/native-recovery-snapshot.ts";
 
 const target: SemanticEventTarget = { session: 7n, node: 11n, generation: 1n };
+const cancelMotionIntent: NativeMotionCancelIntent = Object.freeze({
+  kind: "cancel",
+  identity: "root",
+  handle: target,
+});
+const cancelMotionIntents = Object.freeze([cancelMotionIntent]);
 const outputDesynchronizedRejection =
   "SYTUI_NAPI_INVALID_STATE: native terminal output is desynchronized; submit a full-frame recovery commit";
+
+function motionReconcileResult(
+  submission: NativeCommitSubmission | Uint8Array | null,
+): NativeOrchestratorReconcileResult {
+  return Object.freeze({ submission, motionIntents: cancelMotionIntents });
+}
 
 function admissionLabel(
   acknowledgement: { readonly transaction: string },
@@ -344,6 +359,160 @@ function fakeSession(
 }
 
 describe("native orchestrator", () => {
+  it("retains immutable motion intents while normalizing legacy results", () => {
+    const submission = Uint8Array.of(7);
+    const envelope = motionReconcileResult(submission);
+
+    const normalizedEnvelope = normalizeNativeOrchestratorReconcileResult(envelope);
+    expect(normalizedEnvelope).toBe(envelope);
+    expect(normalizedEnvelope.submission).toBe(submission);
+    expect(normalizedEnvelope.motionIntents).toBe(cancelMotionIntents);
+
+    const nativeSubmission = Object.freeze({ bytes: Uint8Array.of(8) });
+    const legacyResults = [submission, nativeSubmission, null] as const;
+    const emptyIntents: unknown[] = [];
+    for (const legacy of legacyResults) {
+      const normalized = normalizeNativeOrchestratorReconcileResult(legacy);
+      expect(normalized.submission).toBe(legacy);
+      expect(Object.isFrozen(normalized)).toBe(true);
+      expect(normalized.motionIntents).toEqual([]);
+      expect(Object.isFrozen(normalized.motionIntents)).toBe(true);
+      emptyIntents.push(normalized.motionIntents);
+    }
+    expect(new Set(emptyIntents).size).toBe(1);
+  });
+
+  it("shares the injected allocator with reconciliation without allocating during normalization", async () => {
+    const source = new FakeSource();
+    const fixture = fakeSession();
+    const allocator: MutationTransactionAllocator = {
+      allocate: vi.fn<() => bigint>(() => 1n),
+    };
+    let contextAllocator: MutationTransactionAllocator | undefined;
+    const orchestrator = createNativeOrchestrator({
+      source,
+      session: fixture.session,
+      transactionAllocator: allocator,
+      reconciler: {
+        reconcile: (_reason, context) => {
+          contextAllocator = context.transactionAllocator;
+          return normalizeNativeOrchestratorReconcileResult(null);
+        },
+        dispose: () => undefined,
+      },
+    });
+
+    await orchestrator.flush();
+
+    expect(orchestrator.transactionAllocator).toBe(allocator);
+    expect(contextAllocator).toBe(allocator);
+    expect(allocator.allocate).not.toHaveBeenCalled();
+    orchestrator.dispose();
+  });
+
+  it("hands non-empty motion intents to their owner before native admission", async () => {
+    const source = new FakeSource();
+    const fixture = fakeSession();
+    let handoff: NativeOrchestratorReconcileResult | undefined;
+    const orchestrator = createNativeOrchestrator({
+      source,
+      session: fixture.session,
+      reconciler: {
+        reconcile: () => motionReconcileResult(Uint8Array.of(7)),
+        dispose: () => undefined,
+      },
+      onMotionIntents: (result) => {
+        handoff = result;
+        expect(fixture.commits).toEqual([]);
+      },
+    });
+
+    await orchestrator.flush();
+
+    expect(handoff).toBeDefined();
+    expect(Object.isFrozen(handoff)).toBe(true);
+    expect(handoff?.motionIntents).toBe(cancelMotionIntents);
+    expect(handoff?.submission).toEqual(Uint8Array.of(7));
+    expect(fixture.commits).toEqual([Uint8Array.of(7)]);
+    orchestrator.dispose();
+  });
+
+  it("rejects non-empty motion intents when no owner accepts the handoff", async () => {
+    const source = new FakeSource();
+    const fixture = fakeSession();
+    const allocator: MutationTransactionAllocator = {
+      allocate: vi.fn<() => bigint>(() => 1n),
+    };
+    const orchestrator = createNativeOrchestrator({
+      source,
+      session: fixture.session,
+      transactionAllocator: allocator,
+      reconciler: {
+        reconcile: (_reason, context) => {
+          context.transactionAllocator.allocate();
+          return motionReconcileResult(Uint8Array.of(7));
+        },
+        dispose: () => undefined,
+      },
+    });
+
+    await orchestrator.flush();
+
+    expect(fixture.commits).toEqual([]);
+    expect(orchestrator.lastError).toEqual(
+      new Error("native reconciler returned motion intents without an owner"),
+    );
+    expect(allocator.allocate).toHaveBeenCalledOnce();
+    orchestrator.dispose();
+  });
+
+  it("rejects motion intents without a submission before owner handoff", async () => {
+    const source = new FakeSource();
+    const fixture = fakeSession();
+    const onMotionIntents = vi.fn<(result: NativeOrchestratorReconcileResult) => void>();
+    const orchestrator = createNativeOrchestrator({
+      source,
+      session: fixture.session,
+      reconciler: {
+        reconcile: () => motionReconcileResult(null),
+        dispose: () => undefined,
+      },
+      onMotionIntents,
+    });
+
+    await orchestrator.flush();
+
+    expect(onMotionIntents).not.toHaveBeenCalled();
+    expect(fixture.commits).toEqual([]);
+    expect(orchestrator.lastError).toEqual(
+      new Error("native reconciler returned motion intents without a submission"),
+    );
+    orchestrator.dispose();
+  });
+
+  it("preserves a motion owner failure and rejects its submission", async () => {
+    const source = new FakeSource();
+    const fixture = fakeSession();
+    const failure = new Error("motion owner failed");
+    const orchestrator = createNativeOrchestrator({
+      source,
+      session: fixture.session,
+      reconciler: {
+        reconcile: () => motionReconcileResult(Uint8Array.of(7)),
+        dispose: () => undefined,
+      },
+      onMotionIntents: () => {
+        throw failure;
+      },
+    });
+
+    await orchestrator.flush();
+
+    expect(fixture.commits).toEqual([]);
+    expect(orchestrator.lastError).toBe(failure);
+    orchestrator.dispose();
+  });
+
   it("rejects invalid raw-JS session ownership before subscription or wake-handler installation", () => {
     const fixture = fakeSession();
     let wakeHandlerCalls = 0;
