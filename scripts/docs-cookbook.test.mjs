@@ -28,6 +28,7 @@ const GUIDE_FILES = [
   "markdown-code-transcript.md",
   "themes-utilities.md",
   "tailwind-css-migration.md",
+  "tailwind-showcase.md",
   "testing.md",
 ];
 const MARKDOWN_FILES = ["index.md", ...GUIDE_FILES];

@@ -13,6 +13,7 @@ Use the guide that matches the task in front of you:
 - **Render output:** use [Markdown, code, and transcripts](markdown-code-transcript.md).
 - **Keep a visual system:** use [themes and utilities](themes-utilities.md).
 - **Migrate Tailwind or CSS:** use [the bounded migration guide](tailwind-css-migration.md).
+- **Walk through a rich showcase:** use [the Tailwind showcase migration](tailwind-showcase.md).
 - **Prove behavior:** use the [testing recipe](testing.md).
 
 The smallest public screen uses only the facade and catalogue:

@@ -20,6 +20,7 @@ nav = [
     "guides/keyboard-pointer-responsive.md",
     "guides/website-chat.md",
     "guides/tailwind-css-migration.md",
+    "guides/tailwind-showcase.md",
   ] },
   { "Reference" = [
     "reference/index.md",
