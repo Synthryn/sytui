@@ -1,7 +1,15 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  cpSync,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { join, resolve } from "node:path";
 import test from "node:test";
 import { pathToFileURL } from "node:url";
@@ -19,6 +27,24 @@ import {
 
 const ROOT = resolve(import.meta.dirname, "..");
 
+function fixtureEnvironment(fixture) {
+  const environment = { ...process.env };
+  if (environment.ACT === "true") environment.GITHUB_WORKSPACE = realpathSync(fixture);
+  return environment;
+}
+
+function withFixtureWorkspace(fixture, callback) {
+  if (process.env.ACT !== "true") return callback();
+  const inheritedWorkspace = process.env.GITHUB_WORKSPACE;
+  process.env.GITHUB_WORKSPACE = realpathSync(fixture);
+  try {
+    return callback();
+  } finally {
+    if (inheritedWorkspace === undefined) delete process.env.GITHUB_WORKSPACE;
+    else process.env.GITHUB_WORKSPACE = inheritedWorkspace;
+  }
+}
+
 function tarCommand() {
   return process.platform === "win32" ? "tar.exe" : "tar";
 }
@@ -27,7 +53,7 @@ function writeAuthenticatedAggregateInputs() {
   const fixture = writeMinimalReleaseFixture();
   writeAggregateCandidate(fixture, {
     sourceRevision: runFixtureGit(fixture, ["rev-parse", "HEAD"]).trim(),
-    sourceTreeSha256: sourceTreeSha256(fixture),
+    sourceTreeSha256: withFixtureWorkspace(fixture, () => sourceTreeSha256(fixture)),
     nativeBuildInputs: nativeBuildInputRecords(fixture),
   });
   return fixture;
@@ -45,7 +71,7 @@ function runFixtureAggregate(fixture) {
       "-e",
       `import { aggregateNativeBuild } from ${JSON.stringify(buildScript)}; aggregateNativeBuild(${JSON.stringify(inputRoot)});`,
     ],
-    { cwd: fixture, encoding: "utf8", env: process.env },
+    { cwd: fixture, encoding: "utf8", env: fixtureEnvironment(fixture) },
   );
 }
 

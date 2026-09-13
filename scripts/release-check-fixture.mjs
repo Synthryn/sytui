@@ -1,7 +1,15 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { chmodSync, cpSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  cpSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { isAbsolute, join, resolve } from "node:path";
 import nativeProvenanceSchema from "../packages/sytui-host-node/native-provenance-schema.json" with { type: "json" };
@@ -232,6 +240,7 @@ export function writeMinimalReleaseFixture() {
     "packages/sytui/scripts/native-provenance-format.mjs",
     "scripts/release-toolchain.mjs",
     "scripts/windows-producer.mjs",
+    "scripts/local-act-checkout.mjs",
   ]) {
     const target = join(fixture, path);
     mkdirSync(join(target, ".."), { recursive: true });
@@ -279,7 +288,7 @@ export function writeMinimalReleaseFixture() {
   }
   writeAggregateCandidate(fixture);
   initializeGitFixture(fixture);
-  return fixture;
+  return realpathSync(fixture);
 }
 
 function initializeGitFixture(fixture) {
