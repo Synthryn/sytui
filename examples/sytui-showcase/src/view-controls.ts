@@ -126,12 +126,12 @@ export function renderResponsiveRecipe(columns: number): UIElement {
       sidebarWidth: 14,
       sidebar: Text({
         text: "rail",
-        responsive: { narrowText: "r", wideText: "rail" },
+        responsive: { narrowText: "rail", wideText: "rail" },
         className: "fg-accent",
       }),
       children: Text({
         text: "content",
-        responsive: { narrowText: "c", wideText: "content" },
+        responsive: { narrowText: "content", wideText: "content" },
         className: "fg-muted",
       }),
     }),

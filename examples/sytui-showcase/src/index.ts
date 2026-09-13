@@ -508,6 +508,7 @@ function renderNavbar(columns: number): UIElement {
       },
     ],
     className: cx("bg-surface", "focus:bg-focus"),
+    style: { layout: { padding: 0 } },
     children: Text({ text: "palette" }),
   });
   return Navbar({
@@ -518,8 +519,7 @@ function renderNavbar(columns: number): UIElement {
         ? [Text({ text: "SyTUI showcase", className: "fg-accent bold" }), paletteButton]
         : columns < 120
           ? [
-              Text({ text: "SyTUI showcase", className: "fg-accent bold" }),
-              Text({ text: `${columns} columns`, className: "fg-muted" }),
+              Text({ text: `SyTUI showcase ${columns} columns`, className: "fg-accent bold" }),
               paletteButton,
             ]
           : [

@@ -136,6 +136,44 @@ describe("SyTUI showcase consumer", () => {
     }
   });
 
+  it("keeps the palette visible and hit-testable across wide viewports", () => {
+    for (const columns of [40, 80, 103]) {
+      const model = createShowcaseModel();
+      const renderer = testRender(model.source, {
+        viewport: { columns, rows: 16 },
+        actions: model.actions,
+        theme: SHOWCASE_THEME,
+      });
+      try {
+        const palette = renderer.screen.getByRole("button", { name: "open command palette" });
+        expect(palette).toBeDefined();
+        const region = regionForRole(renderer, "button", "open command palette");
+        expect(region.column + region.width).toBeLessThanOrEqual(columns);
+        expect(captureFrameText(renderer.frame)).toContain("palette");
+      } finally {
+        expect(renderer.dispose().ok).toBe(true);
+        model.dispose();
+      }
+    }
+  });
+
+  it("keeps the narrow responsive recipe labels meaningful", () => {
+    const model = createShowcaseModel();
+    const renderer = testRender(model.source, {
+      viewport: { columns: 20, rows: 100 },
+      actions: model.actions,
+      theme: SHOWCASE_THEME,
+    });
+    try {
+      const text = captureFrameText(renderer.frame);
+      expect(text).toContain("rail");
+      expect(text).toContain("content");
+    } finally {
+      expect(renderer.dispose().ok).toBe(true);
+      model.dispose();
+    }
+  });
+
   it("keeps same-size publications incremental and non-blank", async () => {
     const model = createShowcaseModel();
     const renderer = testRender(model.source, {
@@ -493,14 +531,14 @@ function regionForRole(
   renderer: ReturnType<typeof testRender>,
   role: SytuiAccessibilityNode["role"],
   name: string,
-): { readonly column: number; readonly row: number } {
+): { readonly column: number; readonly row: number; readonly width: number } {
   const node = renderer.screen.getByRole(role, { name });
   const nodeId = BigInt(requireNodeId(node.nodeId, `${role} ${name}`));
   const region = renderer.output.interaction.hitRegions.find(
     (candidate) => candidate.targetId === nodeId || candidate.ownerId === nodeId,
   );
   if (region === undefined) throw new Error(`missing hit region for ${role} ${name}`);
-  return { column: region.rect.column, row: region.rect.row };
+  return { column: region.rect.column, row: region.rect.row, width: region.rect.width };
 }
 
 function requireNodeId(value: string | null | undefined, label: string): string {
