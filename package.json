@@ -31,6 +31,7 @@
     "tailwind:property-order:check": "node scripts/generate-tailwind-property-order.mjs --check",
     "tailwind:property-order:validate": "node scripts/tailwind-property-order-validate.mjs",
     "clean": "node scripts/clean.mjs",
+    "bootstrap": "node scripts/checkout-bootstrap.mjs",
     "docs:tailwind:check": "node scripts/tailwind-compatibility-docs.mjs --check",
     "docs:tailwind:write": "node scripts/tailwind-compatibility-docs.mjs --write",
     "docs:check": "npm run docs:tailwind:check && node scripts/check-docs.mjs",

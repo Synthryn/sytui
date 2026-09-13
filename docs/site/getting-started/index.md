@@ -21,40 +21,29 @@ runtime, and support details.
 
 ## Install from this checkout
 
-SyTUI is consumed from local package archives in this checkout. From the
-repository root, build the package set and verify the packed facade first:
+SyTUI is consumed from local package archives in this checkout. Install the
+workspace dependencies once, then run the checkout bootstrap from the
+repository root:
 
 ```sh
-npm run build
-npm --prefix packages/sytui run pack:check
+npm ci
+npm run bootstrap -- ./hello-sytui
 ```
 
-To install the complete local closure in a new app, create the app directory
-and pack each workspace package into a temporary directory:
+The command builds the checkout, verifies the packed facade, creates the
+starter application, packs all ten local runtime packages into a temporary
+directory, and installs those archives with npm's offline mode. It then runs
+the generated app's `check` script against the packed consumer. No registry is
+contacted, package install scripts are not run, and no package lock is written.
+Pass another empty directory when you want a different destination:
 
 ```sh
-set -eu
-export SYTUI_ROOT="$(pwd)"
-export APP_ROOT="$(mktemp -d)/hello-sytui"
-export PACK_DIR="$(mktemp -d)"
-
-node "$SYTUI_ROOT/packages/sytui/dist/cli.js" starter "$APP_ROOT"
-
-for package in \
-  sytui-spec sytui-core sytui-controllers sytui-extension-sdk \
-  sytui-extension-host sytui-host-node sytui-jsx sytui-ui \
-  sytui-testing sytui; do
-  npm --prefix "$SYTUI_ROOT/packages/$package" run build --silent
-  (cd "$SYTUI_ROOT/packages/$package" && npm pack \
-    --ignore-scripts --pack-destination "$PACK_DIR" --silent)
-done
-
-npm --prefix "$APP_ROOT" install --offline --ignore-scripts \
-  --no-audit --no-fund --package-lock=false --no-save \
-  "$PACK_DIR"/sytui-*.tgz
-npm --prefix "$APP_ROOT" run check
+npm run bootstrap -- ./my-terminal-app
 ```
 
-The starter command writes a strict project to a new empty directory. The
-pages that follow show the public imports and the smallest changes needed when
-you replace the generated screen with your own app.
+The bootstrap requires Node.js `>=22 <25`, npm, and an installed checkout
+(`npm ci`). It refuses to overwrite a non-empty destination and reports the
+failed prerequisite or command when setup cannot continue. The starter command
+writes a strict project to the new directory. The pages that follow show the
+public imports and the smallest changes needed when you replace the generated
+screen with your own app.
