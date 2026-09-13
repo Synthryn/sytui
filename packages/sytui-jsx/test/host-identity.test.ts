@@ -32,6 +32,28 @@ function rootWith(children: readonly UIElement[]): UIElement {
   return createElement("view", {}, children);
 }
 
+function animatedOpacity(opacity: number, withMotion = true): UIElement {
+  return rootWith([
+    createElement(
+      "text",
+      {
+        ...(withMotion ? { className: "transition-opacity duration-200" } : {}),
+        style: { paint: { opacity } },
+        text: "motion",
+      },
+      undefined,
+      "motion",
+    ),
+  ]);
+}
+
+function requiredStartIntent(
+  intent: ReturnType<HostIdentityReconciler["reconcile"]>["motionIntents"][number] | undefined,
+) {
+  if (intent?.kind !== "start") throw new Error("expected a staged start intent");
+  return intent;
+}
+
 function requiredElement(elements: readonly UIElement[], index: number): UIElement {
   const element = elements[index];
   if (element === undefined) throw new Error("responsive sibling is missing");
@@ -539,6 +561,59 @@ describe("host identity reconciliation", () => {
       ]),
     );
     expect(reconciler.motionFor("root/key:motion")).toBeNull();
+    expect(reconciler.dispose().motionIntents).toEqual([]);
+  });
+
+  it("stages start and cancel intents without running native motion", () => {
+    const artifact = {
+      policy: "full" as const,
+      transitions: [
+        {
+          properties: [
+            {
+              id: 140,
+              name: "opacity",
+              mode: "interpolated" as const,
+              valueKind: "fixed-point",
+              invalidation: "paint",
+            },
+          ],
+          timing: {
+            durationMs: 200,
+            delayMs: 0,
+            easing: "linear",
+            cubicBezier: null,
+            steps: null,
+            repeat: 1,
+            infinite: false,
+            fill: "none",
+            direction: "normal",
+            playState: "running",
+          },
+          status: "enabled" as const,
+          diagnostics: [],
+        },
+      ],
+      keyframes: [],
+      animations: [],
+      diagnostics: [],
+    };
+    const reconciler = new HostIdentityReconciler({
+      motionAuthoring: { compile: () => artifact },
+      transactionAllocator: (() => {
+        let next = 1n;
+        return { allocate: () => next++ };
+      })(),
+    });
+    expect(reconciler.reconcile(animatedOpacity(0)).motionIntents).toEqual([]);
+    const start = requiredStartIntent(reconciler.reconcile(animatedOpacity(1)).motionIntents[0]);
+    expect(start).toMatchObject({ kind: "start", identity: "root/key:motion", motion: artifact });
+    expect(start.from.get("opacity")).toEqual({ kind: "integer", value: 0n });
+    expect(start.to.get("opacity")).toEqual({ kind: "integer", value: 255n });
+
+    expect(reconciler.reconcile(animatedOpacity(1, false)).motionIntents).toEqual([
+      expect.objectContaining({ kind: "cancel", identity: "root/key:motion" }),
+    ]);
   });
 
   it("keeps predicate-prefixed classes on the compatibility path", () => {

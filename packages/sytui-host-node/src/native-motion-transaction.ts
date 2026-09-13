@@ -1,0 +1,369 @@
+import {
+  encodeSliceMutationBatch,
+  type HostIdentityResult,
+  type MutationTransactionAllocator,
+  type NativeMotionIntent,
+  type SliceHandle,
+  type SliceMutation,
+  type SliceMutationBatch,
+  type SlicePropertyValue,
+} from "@sytui/jsx";
+
+import type {
+  NativeMotionCommitAcknowledgement,
+  NativeMotionFrame,
+  NativeMotionSessionAdapter,
+  NativeMotionValue,
+} from "./native-motion-session.ts";
+
+const MAX_U64 = (1n << 64n) - 1n;
+const MIN_I64 = -(1n << 63n);
+const MAX_I64 = (1n << 63n) - 1n;
+
+/** Synchronous transaction allocator owned by one native host session. */
+export class NativeMutationTransactionAllocator implements MutationTransactionAllocator {
+  #next: bigint;
+
+  constructor(first = 1n) {
+    if (first <= 0n || first > MAX_U64) {
+      throw new RangeError("native mutation transaction must start at a non-zero uint64");
+    }
+    this.#next = first;
+  }
+
+  allocate(): bigint {
+    const transaction = this.#next;
+    if (transaction > MAX_U64) {
+      throw new RangeError("native mutation transaction sequence is exhausted");
+    }
+    this.#next = transaction + 1n;
+    return transaction;
+  }
+}
+
+export type NativeMotionIntentResult =
+  | NativeMotionIntentSettlement<"accepted">
+  | NativeMotionIntentSettlement<"rejected">
+  | NativeMotionIntentSettlement<"cancelled">;
+
+type NativeMotionIntentSettlement<Kind extends "accepted" | "rejected" | "cancelled"> = Readonly<{
+  readonly kind: Kind;
+  readonly transaction: string;
+  readonly intents: readonly NativeMotionIntent[];
+}>;
+
+export interface NativeMotionIntentHooks {
+  readonly accepted?: (result: NativeMotionIntentResult) => void;
+  readonly rejected?: (result: NativeMotionIntentResult) => void;
+  readonly cancelled?: (result: NativeMotionIntentResult) => void;
+}
+
+/** An ordinary JSX commit whose motion intents remain inert until settlement. */
+export interface StagedNativeMotionIntents {
+  readonly transaction: string;
+  readonly batch: SliceMutationBatch;
+  readonly encoded: Uint8Array;
+  readonly intents: readonly NativeMotionIntent[];
+  readonly accepted: () => NativeMotionIntentResult;
+  readonly rejected: () => NativeMotionIntentResult;
+  readonly cancel: () => NativeMotionIntentResult;
+}
+
+/** Attach explicit one-shot settlement hooks to the motion intents of a JSX commit. */
+export function stageNativeMotionIntents(
+  result: HostIdentityResult,
+  hooks: NativeMotionIntentHooks = {},
+): StagedNativeMotionIntents {
+  const transaction = resultTransaction(result);
+  let settled: NativeMotionIntentResult | undefined;
+  const settle = (
+    resolution: NativeMotionIntentResult,
+    hook: ((result: NativeMotionIntentResult) => void) | undefined,
+  ): NativeMotionIntentResult => {
+    if (settled !== undefined) return settled;
+    settled = resolution;
+    hook?.(resolution);
+    return resolution;
+  };
+  return Object.freeze({
+    transaction,
+    batch: result.batch,
+    encoded: result.encoded,
+    intents: result.motionIntents,
+    accepted: (): NativeMotionIntentResult =>
+      settle(intentResult("accepted", transaction, result.motionIntents), hooks.accepted),
+    rejected: (): NativeMotionIntentResult =>
+      settle(intentResult("rejected", transaction, result.motionIntents), hooks.rejected),
+    cancel: (): NativeMotionIntentResult =>
+      settle(intentResult("cancelled", transaction, result.motionIntents), hooks.cancelled),
+  });
+}
+
+function intentResult<Kind extends NativeMotionIntentResult["kind"]>(
+  kind: Kind,
+  transaction: string,
+  intents: readonly NativeMotionIntent[],
+): NativeMotionIntentSettlement<Kind> {
+  return Object.freeze({ kind, transaction, intents });
+}
+
+export type NativeMotionFrameResult =
+  | Readonly<{
+      readonly kind: "accepted";
+      readonly transaction: string;
+      readonly acknowledgement: NativeMotionCommitAcknowledgement;
+    }>
+  | Readonly<{
+      readonly kind: "rejected";
+      readonly transaction: string;
+      readonly acknowledgement: NativeMotionCommitAcknowledgement;
+    }>
+  | Readonly<{
+      readonly kind: "cancelled";
+      readonly transaction: string;
+      readonly cancelled: boolean;
+    }>;
+
+export interface NativeMotionFrameTransaction {
+  readonly kind: "motion-frame";
+  readonly transaction: string;
+  readonly batch: SliceMutationBatch;
+  readonly encoded: Uint8Array;
+  readonly accepted: () => NativeMotionFrameResult;
+  readonly rejected: () => NativeMotionFrameResult;
+  readonly cancel: () => NativeMotionFrameResult;
+}
+
+export interface NativeMotionFrameTransactionInput {
+  readonly allocator: MutationTransactionAllocator;
+  readonly adapter: NativeMotionSessionAdapter;
+  readonly frame: NativeMotionFrame;
+  readonly handle: SliceHandle;
+  readonly revision: SliceMutationBatch["revision"];
+}
+
+/** Encode one Rust-sampled frame without sampling or easing in TypeScript. */
+export function createNativeMotionFrameTransaction(
+  input: NativeMotionFrameTransactionInput,
+): NativeMotionFrameTransaction {
+  const transactionValue = input.allocator.allocate();
+  if (transactionValue <= 0n || transactionValue > MAX_U64) {
+    throw new RangeError("native motion transaction allocator returned an invalid uint64");
+  }
+  const transaction = transactionValue.toString(10);
+  const operations = frameOperations(input.frame, input.handle);
+  operations.push(Object.freeze({ kind: "commit", transaction: transactionValue }));
+  const batch = Object.freeze({
+    revision: input.revision,
+    operations: Object.freeze(operations),
+  });
+  const encoded = encodeSliceMutationBatch(batch);
+  let settled: NativeMotionFrameResult | undefined;
+  const commit = (accepted: boolean): NativeMotionFrameResult => {
+    if (settled !== undefined) return settled;
+    const acknowledgement = input.adapter.commit(input.frame, transaction, accepted);
+    if (
+      acknowledgement.transaction !== transaction ||
+      acknowledgement.accepted !== accepted ||
+      (!accepted && (!acknowledgement.cancelled || acknowledgement.active))
+    ) {
+      throw new Error("native motion frame settlement did not match its owning transaction");
+    }
+    const result: NativeMotionFrameResult = Object.freeze({
+      kind: accepted ? "accepted" : "rejected",
+      transaction,
+      acknowledgement,
+    });
+    settled = result;
+    return result;
+  };
+  return Object.freeze({
+    kind: "motion-frame" as const,
+    transaction,
+    batch,
+    encoded,
+    accepted: (): NativeMotionFrameResult => commit(true),
+    rejected: (): NativeMotionFrameResult => commit(false),
+    cancel: (): NativeMotionFrameResult => {
+      if (settled !== undefined) return settled;
+      settled = Object.freeze({
+        kind: "cancelled" as const,
+        transaction,
+        cancelled: input.adapter.cancel(input.frame.identity, input.frame.generation),
+      });
+      return settled;
+    },
+  });
+}
+
+function resultTransaction(result: HostIdentityResult): string {
+  const commit = result.batch.operations.at(-1);
+  if (commit?.kind !== "commit") {
+    throw new TypeError("native JSX result must end with one commit operation");
+  }
+  return commit.transaction.toString(10);
+}
+
+function frameOperations(frame: NativeMotionFrame, handle: SliceHandle): SliceMutation[] {
+  if (frame.values.length === 0) {
+    throw new TypeError("native motion frame must contain at least one sampled style value");
+  }
+  const names = new Set<string>();
+  return frame.values.map((value) => {
+    const name = retainedStyleName(value.property.name);
+    if (names.has(name)) throw new TypeError(`native motion frame repeats style ${name}`);
+    names.add(name);
+    return Object.freeze({
+      kind: "set-style" as const,
+      handle,
+      name,
+      value: motionPropertyValue(value),
+    });
+  });
+}
+
+function retainedStyleName(name: string): string {
+  return (
+    (
+      {
+        color: "foreground",
+        "background-color": "background",
+        "border-color": "border",
+        "border-width": "borderWidth",
+        "border-top-width": "borderTopWidth",
+        "border-right-width": "borderRightWidth",
+        "border-bottom-width": "borderBottomWidth",
+        "border-left-width": "borderLeftWidth",
+        "text-align": "textAlign",
+        "text-overflow": "truncate",
+        "scrollbar-width": "scrollbarWidth",
+        "pointer-events": "pointerEvents",
+      } as Readonly<Record<string, string>>
+    )[name] ?? name
+  );
+}
+
+function motionPropertyValue(value: NativeMotionValue): SlicePropertyValue {
+  switch (value.kind) {
+    case "boolean":
+      if (value.boolean === null || value.boolean === undefined) return invalidValue(value);
+      return Object.freeze({ kind: "bool", value: value.boolean });
+    case "integer":
+      return Object.freeze({ kind: "integer", value: signedI64(value.integer, value) });
+    case "fixed-point":
+      return fixedPointValue(value);
+    case "color":
+      return colorValue(value);
+    case "text":
+      if (value.text === null || value.text === undefined) return invalidValue(value);
+      return Object.freeze({ kind: "text", value: value.text });
+    case "bytes":
+      if (value.bytes === null || value.bytes === undefined) return invalidValue(value);
+      return Object.freeze({ kind: "bytes", value: Uint8Array.from(value.bytes) });
+    case "enum":
+      if (value.enumeration === null || value.enumeration === undefined) return invalidValue(value);
+      return Object.freeze({ kind: "text", value: value.enumeration });
+    case "semantic-color":
+      return semanticColorValue(value);
+    case "length":
+      return lengthValue(value);
+    case "fraction":
+      return invalidValue(value);
+    default:
+      return invalidValue(value);
+  }
+}
+
+function fixedPointValue(value: NativeMotionValue): SlicePropertyValue {
+  if (
+    value.property.name !== "opacity" ||
+    value.scale !== 3 ||
+    value.raw === null ||
+    value.raw === undefined
+  ) {
+    return invalidValue(value);
+  }
+  const raw = signedDecimal(value.raw, value);
+  if (raw < 0n || raw > 1_000n) return invalidValue(value);
+  return Object.freeze({ kind: "integer", value: (raw * 255n + 500n) / 1_000n });
+}
+
+function colorValue(value: NativeMotionValue): SlicePropertyValue {
+  const color = value.color;
+  if (color === null || color === undefined) return invalidValue(value);
+  const red = colorChannel(color.red, value);
+  const green = colorChannel(color.green, value);
+  const blue = colorChannel(color.blue, value);
+  const alpha = colorChannel(color.alpha, value);
+  const rgb = `${hexByte(red)}${hexByte(green)}${hexByte(blue)}`;
+  return Object.freeze({
+    kind: "text",
+    value: alpha === 255 ? `truecolor:${rgb}` : `#${rgb}${hexByte(alpha)}`,
+  });
+}
+
+function semanticColorValue(value: NativeMotionValue): SlicePropertyValue {
+  const color = value.semanticColor;
+  if (color === null || color === undefined) return invalidValue(value);
+  if (color.kind === "terminal-default") return Object.freeze({ kind: "text", value: "default" });
+  if (color.kind === "token" && typeof color.name === "string" && color.name.length > 0) {
+    return Object.freeze({ kind: "text", value: color.name });
+  }
+  return invalidValue(value);
+}
+
+function lengthValue(value: NativeMotionValue): SlicePropertyValue {
+  const length = value.length;
+  if (length === null || length === undefined || typeof length.kind !== "string") {
+    return invalidValue(value);
+  }
+  if (length.kind === "auto") return Object.freeze({ kind: "text", value: "auto" });
+  if (
+    (length.kind === "fixed" || length.kind === "percent") &&
+    typeof length.value === "number" &&
+    Number.isSafeInteger(length.value) &&
+    length.value >= 0
+  ) {
+    return Object.freeze({
+      kind: "text",
+      value: `${length.kind === "fixed" ? "cells" : "percent"}:${String(length.value)}`,
+    });
+  }
+  return invalidValue(value);
+}
+
+function signedI64(candidate: string | null | undefined, value: NativeMotionValue): bigint {
+  if (candidate === null || candidate === undefined) return invalidValue(value);
+  const parsed = signedDecimal(candidate, value);
+  if (parsed < MIN_I64 || parsed > MAX_I64) return invalidValue(value);
+  return parsed;
+}
+
+function signedDecimal(candidate: string, value: NativeMotionValue): bigint {
+  if (!/^-?(?:0|[1-9][0-9]*)$/u.test(candidate) || candidate === "-0") {
+    return invalidValue(value);
+  }
+  return BigInt(candidate);
+}
+
+function colorChannel(candidate: unknown, value: NativeMotionValue): number {
+  if (
+    typeof candidate !== "number" ||
+    !Number.isSafeInteger(candidate) ||
+    candidate < 0 ||
+    candidate > 255
+  ) {
+    return invalidValue(value);
+  }
+  return candidate;
+}
+
+function hexByte(value: number): string {
+  return value.toString(16).padStart(2, "0");
+}
+
+function invalidValue(value: NativeMotionValue): never {
+  throw new TypeError(
+    `native motion ${value.property.name} frame value ${value.kind} cannot be encoded as a retained style`,
+  );
+}

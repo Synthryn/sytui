@@ -314,6 +314,11 @@ export type { NativeStyleRegistryOptions } from "./style-registry.ts";
 export { createNativeMotionAuthoring, nativeMotionAuthoring } from "./motion.ts";
 export type { NativeMotionAuthoringOptions } from "./motion.ts";
 export { nativeMotionSession } from "./native-motion-session.ts";
+export {
+  createNativeMotionFrameTransaction,
+  NativeMutationTransactionAllocator,
+  stageNativeMotionIntents,
+} from "./native-motion-transaction.ts";
 export type {
   NativeMotionCommitAcknowledgement,
   NativeMotionFrame,
@@ -325,6 +330,14 @@ export type {
   NativeMotionTransitionTrack,
   NativeMotionValue,
 } from "./native-motion-session.ts";
+export type {
+  NativeMotionFrameResult,
+  NativeMotionFrameTransaction,
+  NativeMotionFrameTransactionInput,
+  NativeMotionIntentHooks,
+  NativeMotionIntentResult,
+  StagedNativeMotionIntents,
+} from "./native-motion-transaction.ts";
 export type {
   NativeStyleRegistryConstructor,
   NativeStyleRegistryHandle,

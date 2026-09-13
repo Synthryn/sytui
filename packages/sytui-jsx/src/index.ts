@@ -180,6 +180,12 @@ export type {
 } from "./style-variables.ts";
 export { HostIdentityError, HostIdentityReconciler } from "./host-identity.ts";
 export type {
+  MutationTransactionAllocator,
+  NativeMotionCancelIntent,
+  NativeMotionIntent,
+  NativeMotionStartIntent,
+} from "./native-motion-intent.ts";
+export type {
   HostIdentityErrorCode,
   HostIdentityErrorEvent,
   HostIdentityLifecycle,

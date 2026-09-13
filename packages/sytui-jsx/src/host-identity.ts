@@ -19,6 +19,11 @@ import { hostPropertiesFor } from "./host-values.ts";
 import { boundedMutationOperations } from "./mutation-batching.ts";
 import { emitCreatesAndUpdates, emitOrder, emitRemovals } from "./host-identity-mutations.ts";
 import { StyleRetention, type StyleRetentionOptions } from "./style-retention.ts";
+import {
+  nativeMotionIntents,
+  type MutationTransactionAllocator,
+  type NativeMotionIntent,
+} from "./native-motion-intent.ts";
 import type { MotionCompilation } from "@sytui/core";
 import type { UIElement, UIElementKind } from "./types.ts";
 export interface HostRecord {
@@ -48,6 +53,7 @@ export interface HostIdentityResult {
   readonly batch: SliceMutationBatch;
   readonly encoded: Uint8Array;
   readonly handles: ReadonlyMap<string, SliceHandle>;
+  readonly motionIntents: readonly NativeMotionIntent[];
 }
 
 export interface HostIdentityOptions extends StyleRetentionOptions {
@@ -58,6 +64,8 @@ export interface HostIdentityOptions extends StyleRetentionOptions {
   readonly maxDraftLookups?: number;
   /** Optional lifecycle observer invoked only after a batch encodes successfully. */
   readonly lifecycle?: HostIdentityLifecycle;
+  /** Host-owned allocator shared with native motion frame commits. */
+  readonly transactionAllocator?: MutationTransactionAllocator;
 }
 
 export type HostIdentityLifecyclePhase = "mount" | "update" | "unmount" | "replace";
@@ -125,6 +133,7 @@ export class HostIdentityReconciler {
   readonly #session: bigint;
   readonly #maxDraftLookups: number;
   readonly #lifecycle: HostIdentityLifecycle | undefined;
+  readonly #transactionAllocator: MutationTransactionAllocator | undefined;
   #nextNode = 1n;
   #nextGeneration = 1n;
   #nextTransaction = 1n;
@@ -140,6 +149,7 @@ export class HostIdentityReconciler {
   constructor(options: HostIdentityOptions = {}) {
     this.#session = options.session ?? 1n;
     this.#lifecycle = options.lifecycle;
+    this.#transactionAllocator = options.transactionAllocator;
     this.#styleRuntime =
       options.styleRuntime === "rust" &&
       options.theme === undefined &&
@@ -219,8 +229,15 @@ export class HostIdentityReconciler {
         (record) => this.#parentHandle(record, nextRecords),
       );
       emitOrder(this.#records, nextRecords, operations);
-      operations.push({ kind: "commit", transaction: allocation.nextTransaction });
-      const result = this.#finish(nextRecords, operations, allocation);
+      operations.push({ kind: "commit", transaction: this.#allocateTransaction(allocation) });
+      const result = this.#finish(
+        nextRecords,
+        operations,
+        allocation,
+        this.#transactionAllocator === undefined
+          ? Object.freeze([])
+          : nativeMotionIntents(previousRecords, nextRecords),
+      );
       this.#records = nextRecords;
       this.#nextNode = allocation.nextNode;
       this.#nextGeneration = allocation.nextGeneration;
@@ -252,8 +269,15 @@ export class HostIdentityReconciler {
     const previousRecords = this.#records;
     const root = previousRecords.get(ROOT_IDENTITY);
     if (root !== undefined) operations.push({ kind: "delete", handle: root.handle });
-    operations.push({ kind: "commit", transaction: allocation.nextTransaction });
-    const result = this.#finish(new Map(), operations, allocation);
+    operations.push({ kind: "commit", transaction: this.#allocateTransaction(allocation) });
+    const result = this.#finish(
+      new Map(),
+      operations,
+      allocation,
+      this.#transactionAllocator === undefined
+        ? Object.freeze([])
+        : nativeMotionIntents(previousRecords, new Map()),
+    );
     this.#disposed = true;
     this.#disposalResult = result;
     this.#records = new Map();
@@ -658,18 +682,31 @@ export class HostIdentityReconciler {
     records: ReadonlyMap<string, HostRecord>,
     operations: readonly SliceMutation[],
     allocation: AllocationState,
+    motionIntents: readonly NativeMotionIntent[],
   ): HostIdentityResult {
     const batch: SliceMutationBatch = Object.freeze({
       revision: SLICE_PROTOCOL_REVISION,
       operations: Object.freeze([...boundedMutationOperations(operations)]),
     });
     const encoded = encodeSliceMutationBatch(batch);
-    allocation.nextTransaction += 1n;
+    if (this.#transactionAllocator === undefined) allocation.nextTransaction += 1n;
     return Object.freeze({
       batch,
       encoded,
       handles: new Map([...records].map(([identity, record]) => [identity, record.handle])),
+      motionIntents,
     });
+  }
+
+  #allocateTransaction(allocation: AllocationState): bigint {
+    const transaction = this.#transactionAllocator?.allocate() ?? allocation.nextTransaction;
+    if (transaction <= 0n || transaction > MAX_U64) {
+      throw new HostIdentityError(
+        "host-identity-invalid",
+        "host transaction allocation must be an unsigned non-zero 64-bit value",
+      );
+    }
+    return transaction;
   }
 }
 

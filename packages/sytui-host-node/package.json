@@ -42,6 +42,7 @@
   },
   "dependencies": {
     "@sytui/core": "0.0.0",
+    "@sytui/jsx": "0.0.0",
     "@sytui/spec": "0.0.0"
   },
   "devDependencies": {
