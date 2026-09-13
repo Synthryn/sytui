@@ -1477,6 +1477,12 @@ impl NativeSession {
         self.next_motion_wake_handle().map_err(Into::into)
     }
 
+    /// Returns the relative delay to the next motion frame deadline.
+    #[napi]
+    pub fn motion_wake_delay_micros(&self) -> napi::Result<Option<String>> {
+        self.motion_wake_delay_micros_handle().map_err(Into::into)
+    }
+
     /// Returns the number of native transitions retained by this session.
     ///
     /// # Errors

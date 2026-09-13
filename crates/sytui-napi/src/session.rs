@@ -3502,6 +3502,17 @@ impl NativeSession {
             .map(|value| value.to_string()))
     }
 
+    pub(super) fn motion_wake_delay_micros_handle(&self) -> BindingResult<Option<String>> {
+        self.ensure_motion_available_handle()?;
+        let mut owner = self.motion_owner_handle()?;
+        let owner = owner
+            .as_mut()
+            .ok_or_else(|| BindingError::internal("native motion owner was not initialized"))?;
+        Ok(owner
+            .next_wake_micros()
+            .map(|deadline| deadline.saturating_sub(owner.now_micros()).to_string()))
+    }
+
     pub(super) fn pending_motion_handle(&self) -> BindingResult<usize> {
         self.ensure_motion_available_handle()?;
         let mut owner = self.motion_owner_handle()?;
@@ -5462,6 +5473,7 @@ mod viewport_tests {
         assert!(accepted.accepted);
         assert!(accepted.active);
         assert!(accepted.next_wake_micros.is_some());
+        assert!(session.motion_wake_delay_micros_handle().expect("motion wake delay").is_some());
         assert_eq!(session.pending_motion_handle().expect("active motion"), 1);
         session.dispose_handle().expect("dispose");
     }
@@ -5475,6 +5487,7 @@ mod viewport_tests {
             .expect("reduced motion frame");
         assert!(start.frame.final_frame);
         assert_eq!(session.next_motion_wake_handle().expect("motion wake"), None);
+        assert_eq!(session.motion_wake_delay_micros_handle().expect("motion wake delay"), None);
         let accepted = session
             .commit_motion_frame_handle(
                 &start.identity,

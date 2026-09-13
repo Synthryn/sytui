@@ -94,6 +94,7 @@ export interface NativeMotionSessionAdapter {
   readonly start: (request: NativeMotionStartRequest) => NativeMotionStart | null;
   readonly poll: (maximum: number) => readonly NativeMotionFrame[];
   readonly nextWake: () => string | null;
+  readonly nextWakeDelay: () => string | null;
   readonly pending: () => number;
   readonly commit: (
     frame: Pick<NativeMotionFrame, "identity" | "generation" | "sequence">,
@@ -124,6 +125,7 @@ export function nativeMotionSession(
       session.startMotion?.(compactMotionStartRequest(request)) ?? null,
     poll: (maximum: number): readonly NativeMotionFrame[] => session.pollMotion?.(maximum) ?? [],
     nextWake: (): string | null => session.nextMotionWake?.() ?? null,
+    nextWakeDelay: (): string | null => session.motionWakeDelayMicros?.() ?? null,
     pending: (): number => session.pendingMotion?.() ?? 0,
     commit: (
       frame: Pick<NativeMotionFrame, "identity" | "generation" | "sequence">,

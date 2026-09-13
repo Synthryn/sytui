@@ -56,6 +56,7 @@ function sessionWithMotion(): NativeSessionHandle {
     }),
     pollMotion: () => [value],
     nextMotionWake: () => "16000",
+    motionWakeDelayMicros: () => "4000",
     pendingMotion: () => 1,
     commitMotionFrame: (_identity, _generation, _sequence, transaction, accepted) => ({
       accepted,
@@ -91,6 +92,7 @@ describe("native motion session adapter", () => {
     expect(started?.active).toBe(false);
     expect(adapter?.poll(1)).toHaveLength(1);
     expect(adapter?.nextWake()).toBe("16000");
+    expect(adapter?.nextWakeDelay()).toBe("4000");
     expect(adapter?.pending()).toBe(1);
     expect(
       adapter?.commit({ identity: "2", generation: "1", sequence: "1" }, "2", true),
@@ -127,6 +129,7 @@ describe("native motion session adapter", () => {
       }),
       poll_motion: () => [frame()],
       next_motion_wake: () => "16000",
+      motion_wake_delay_micros: () => "4000",
       pending_motion: () => 1,
       commit_motion_frame: (
         identity: string,
@@ -149,6 +152,7 @@ describe("native motion session adapter", () => {
     const session = nativeSessionHandle(raw, "native-motion-session-test");
     const adapter = nativeMotionSession(session);
     expect(adapter?.nextWake()).toBe("16000");
+    expect(adapter?.nextWakeDelay()).toBe("4000");
     expect(adapter?.poll(1)).toHaveLength(1);
     expect(
       adapter?.commit({ identity: "2", generation: "1", sequence: "1" }, "1", true),

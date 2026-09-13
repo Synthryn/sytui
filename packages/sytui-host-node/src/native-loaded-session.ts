@@ -190,6 +190,14 @@ function installNativeLoadedMotionMethods(
       },
     });
   }
+  if (handle.motionWakeDelayMicros !== undefined) {
+    defineProperty(target, "motionWakeDelayMicros", {
+      value: function (this: unknown) {
+        receiverGuard(this);
+        return handle.motionWakeDelayMicros?.() ?? null;
+      },
+    });
+  }
   if (handle.pendingMotion !== undefined) {
     defineProperty(target, "pendingMotion", {
       value: function (this: unknown) {
