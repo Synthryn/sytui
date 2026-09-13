@@ -1,4 +1,5 @@
 import type { NativeCommitSubmission, NativeInputAdmission, NativeInputRecord } from "./native.ts";
+import type { NativeMotionIntent } from "@sytui/jsx";
 import type { SemanticEventBatch } from "./event-decoder.ts";
 import {
   cloneNativeCommitSubmission,
@@ -37,6 +38,7 @@ export interface NativeRecoveryFenceToken {
 export interface NativeRecoveryFenceQueuedSubmission<TReason> {
   readonly submission: NativeCommitSubmission | Uint8Array;
   readonly reason: TReason;
+  readonly motionIntents?: readonly NativeMotionIntent[];
   readonly retainedBytes: number;
   readonly retainedGraphBytes: number;
 }
@@ -48,6 +50,7 @@ interface NativeRecoveryFenceOptions<TReason> {
   readonly admitSubmission: (
     submission: NativeCommitSubmission | Uint8Array,
     reason: TReason,
+    motionIntents?: readonly NativeMotionIntent[],
   ) => void;
   readonly deliverBatch: (
     batch: SemanticEventBatch,
@@ -102,7 +105,11 @@ export class NativeRecoveryFence<TReason> {
     return token;
   }
 
-  queueSubmission(submission: NativeCommitSubmission | Uint8Array, reason: TReason): boolean {
+  queueSubmission(
+    submission: NativeCommitSubmission | Uint8Array,
+    reason: TReason,
+    motionIntents?: readonly NativeMotionIntent[],
+  ): boolean {
     if (
       this.#barrier === null ||
       this.#replayFailed ||
@@ -130,6 +137,7 @@ export class NativeRecoveryFence<TReason> {
         // before lending it to the admission path.
         submission: queuedSubmission,
         reason: reasonSnapshot.value,
+        ...(motionIntents === undefined ? {} : { motionIntents }),
         retainedBytes: queuedSnapshot.byteLength,
         retainedGraphBytes,
       });
@@ -430,7 +438,7 @@ export class NativeRecoveryFence<TReason> {
           // Keep the reason graph charged while admission can enqueue more
           // work reentrantly; it remains live for the duration of this call.
           this.#retainReplayCopy(token, replay.byteLength, queued.retainedGraphBytes);
-          this.#options.admitSubmission(replay.submission, queued.reason);
+          this.#options.admitSubmission(replay.submission, queued.reason, queued.motionIntents);
         } catch (error: unknown) {
           restored = true;
           this.#restoreSubmission(token, queued, !queuedReleased);

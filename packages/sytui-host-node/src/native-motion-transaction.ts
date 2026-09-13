@@ -3,15 +3,18 @@ import {
   type HostIdentityResult,
   type MutationTransactionAllocator,
   type NativeMotionIntent,
+  type NativeMotionStartIntent,
   type SliceHandle,
   type SliceMutation,
   type SliceMutationBatch,
   type SlicePropertyValue,
 } from "@sytui/jsx";
+import type { MotionCompiledProperty, MotionCompiledTiming } from "@sytui/core";
 
 import type {
   NativeMotionCommitAcknowledgement,
   NativeMotionFrame,
+  NativeMotionStartRequest,
   NativeMotionSessionAdapter,
   NativeMotionValue,
 } from "./native-motion-session.ts";
@@ -56,6 +59,44 @@ export interface NativeMotionIntentHooks {
   readonly accepted?: (result: NativeMotionIntentResult) => void;
   readonly rejected?: (result: NativeMotionIntentResult) => void;
   readonly cancelled?: (result: NativeMotionIntentResult) => void;
+}
+
+/** Build the typed native admission request for one retained start intent. */
+export function createNativeMotionStartRequest(
+  intent: NativeMotionStartIntent,
+): NativeMotionStartRequest {
+  const transition = intent.motion.transitions.find(
+    (candidate) =>
+      candidate.status !== "disabled" &&
+      candidate.properties.some((property) => property.mode === "interpolated"),
+  );
+  if (transition === undefined) {
+    throw new TypeError("native motion start has no enabled interpolated transition");
+  }
+  const tracks = transition.properties
+    .filter((property) => property.mode === "interpolated")
+    .map((property) => {
+      const styleName = retainedStyleName(property.name);
+      const from = intent.from.get(styleName);
+      const to = intent.to.get(styleName);
+      if (from === undefined || to === undefined) {
+        throw new TypeError(`native motion start is missing style ${styleName}`);
+      }
+      return Object.freeze({
+        property: nativeMotionProperty(property),
+        from: nativeMotionValue(property, from),
+        to: nativeMotionValue(property, to),
+      });
+    });
+  if (tracks.length === 0) {
+    throw new TypeError("native motion start has no interpolated properties");
+  }
+  return Object.freeze({
+    identity: intent.handle.node.toString(10),
+    tracks: Object.freeze(tracks),
+    timing: nativeMotionTiming(transition.timing),
+    policy: intent.motion.policy,
+  });
 }
 
 /** An ordinary JSX commit whose motion intents remain inert until settlement. */
@@ -234,6 +275,171 @@ function frameOperations(frame: NativeMotionFrame, handle: SliceHandle): SliceMu
       value: motionPropertyValue(value),
     });
   });
+}
+
+function nativeMotionProperty(property: MotionCompiledProperty): MotionCompiledProperty {
+  return Object.freeze({
+    id: property.id,
+    name: property.name,
+    mode: property.mode,
+    valueKind: property.valueKind,
+    invalidation: property.invalidation,
+  });
+}
+
+function nativeMotionTiming(timing: MotionCompiledTiming): NativeMotionStartRequest["timing"] {
+  return Object.freeze({
+    durationMs: timing.durationMs,
+    delayMs: timing.delayMs,
+    easing: timing.easing,
+    infinite: timing.infinite,
+    fill: timing.fill,
+    direction: timing.direction,
+    playState: timing.playState,
+    ...(timing.cubicBezier === null ? {} : { cubicBezier: timing.cubicBezier }),
+    ...(timing.steps === null ? {} : { steps: timing.steps }),
+    ...(timing.repeat === null ? {} : { repeat: timing.repeat }),
+  });
+}
+
+function nativeMotionValue(
+  property: MotionCompiledProperty,
+  value: SlicePropertyValue,
+): NativeMotionValue {
+  switch (property.valueKind) {
+    case "boolean":
+      if (value.kind !== "bool") throw incompatibleMotionValue(property, value);
+      return Object.freeze({
+        property: nativeMotionProperty(property),
+        kind: "boolean",
+        boolean: value.value,
+      });
+    case "integer":
+      if (value.kind !== "integer") throw incompatibleMotionValue(property, value);
+      return Object.freeze({
+        property: nativeMotionProperty(property),
+        kind: "integer",
+        integer: value.value.toString(10),
+      });
+    case "fixed-point":
+      if (value.kind !== "integer" || value.value < 0n || value.value > 255n) {
+        throw incompatibleMotionValue(property, value);
+      }
+      return Object.freeze({
+        property: nativeMotionProperty(property),
+        kind: "fixed-point",
+        raw: ((value.value * 1_000n + 127n) / 255n).toString(10),
+        scale: 3,
+      });
+    case "color":
+      return Object.freeze({
+        property: nativeMotionProperty(property),
+        kind: "color",
+        color: parseMotionColor(value, property),
+      });
+    case "semantic-color":
+      if (value.kind !== "text") throw incompatibleMotionValue(property, value);
+      return Object.freeze({
+        property: nativeMotionProperty(property),
+        kind: "semantic-color",
+        semanticColor: parseSemanticColor(value.value, property),
+      });
+    case "length":
+      if (value.kind !== "text") throw incompatibleMotionValue(property, value);
+      return Object.freeze({
+        property: nativeMotionProperty(property),
+        kind: "length",
+        length: parseMotionLength(value.value, property),
+      });
+    case "fraction": {
+      if (value.kind !== "text") throw incompatibleMotionValue(property, value);
+      const match = /^(?<numerator>-?[0-9]+)\/(?<denominator>[1-9][0-9]*)$/u.exec(value.value);
+      if (match?.groups === undefined) throw incompatibleMotionValue(property, value);
+      return Object.freeze({
+        property: nativeMotionProperty(property),
+        kind: "fraction",
+        numerator: match.groups.numerator,
+        denominator: match.groups.denominator,
+      });
+    }
+    case "bytes":
+      if (value.kind !== "bytes") throw incompatibleMotionValue(property, value);
+      return Object.freeze({
+        property: nativeMotionProperty(property),
+        kind: "bytes",
+        bytes: [...value.value],
+      });
+    case "enum":
+    case "text":
+      if (value.kind !== "text") throw incompatibleMotionValue(property, value);
+      return Object.freeze({
+        property: nativeMotionProperty(property),
+        kind: property.valueKind,
+        ...(property.valueKind === "enum" ? { enumeration: value.value } : { text: value.value }),
+      });
+    default:
+      throw new TypeError(`native motion property ${property.name} has unsupported value kind`);
+  }
+}
+
+function parseMotionColor(
+  value: SlicePropertyValue,
+  property: MotionCompiledProperty,
+): Readonly<{
+  readonly red: number;
+  readonly green: number;
+  readonly blue: number;
+  readonly alpha: number;
+}> {
+  if (value.kind !== "text") throw incompatibleMotionValue(property, value);
+  const source = value.value.startsWith("truecolor:")
+    ? value.value.slice("truecolor:".length)
+    : value.value.startsWith("#")
+      ? value.value.slice(1)
+      : "";
+  if (!/^(?:[0-9a-f]{6}|[0-9a-f]{8})$/iu.test(source)) {
+    throw incompatibleMotionValue(property, value);
+  }
+  return Object.freeze({
+    red: Number.parseInt(source.slice(0, 2), 16),
+    green: Number.parseInt(source.slice(2, 4), 16),
+    blue: Number.parseInt(source.slice(4, 6), 16),
+    alpha: source.length === 8 ? Number.parseInt(source.slice(6, 8), 16) : 255,
+  });
+}
+
+function parseSemanticColor(
+  value: string,
+  property: MotionCompiledProperty,
+): Readonly<{ readonly kind: "terminal-default" | "token"; readonly name?: string }> {
+  if (value === "default") return Object.freeze({ kind: "terminal-default" });
+  if (value.length > 0) return Object.freeze({ kind: "token", name: value });
+  throw incompatibleMotionValue(property, { kind: "text", value });
+}
+
+function parseMotionLength(
+  value: string,
+  property: MotionCompiledProperty,
+): Readonly<Record<string, string | number>> {
+  if (value === "auto") return Object.freeze({ kind: "auto" });
+  const separator = value.indexOf(":");
+  if (separator <= 0) throw incompatibleMotionValue(property, { kind: "text", value });
+  const kind = value.slice(0, separator);
+  const amount = Number(value.slice(separator + 1));
+  if (!Number.isSafeInteger(amount) || amount < 0) {
+    throw incompatibleMotionValue(property, { kind: "text", value });
+  }
+  if (kind === "cells") return Object.freeze({ kind: "fixed", value: amount });
+  if (kind === "percent") return Object.freeze({ kind: "percent", value: amount });
+  if (kind === "fraction") return Object.freeze({ kind: "flex", grow: amount, shrink: 0 });
+  throw incompatibleMotionValue(property, { kind: "text", value });
+}
+
+function incompatibleMotionValue(
+  property: MotionCompiledProperty,
+  value: SlicePropertyValue,
+): TypeError {
+  return new TypeError(`native motion ${property.name} cannot consume ${value.kind} style values`);
 }
 
 function retainedStyleName(name: string): string {

@@ -1,0 +1,317 @@
+import {
+  SLICE_PROTOCOL_REVISION,
+  type MutationTransactionAllocator,
+  type NativeMotionIntent,
+  type SliceHandle,
+} from "@sytui/jsx";
+
+import type {
+  NativeCommitAcknowledgement,
+  NativeCommitSubmission,
+  NativeSessionHandle,
+} from "./native.ts";
+import { nativeMotionSession, type NativeMotionFrame } from "./native-motion-session.ts";
+import {
+  createNativeMotionFrameTransaction,
+  createNativeMotionStartRequest,
+  type NativeMotionFrameTransaction,
+} from "./native-motion-transaction.ts";
+import type { NativeOrchestratorReconcileReason } from "./native-orchestrator-contract.ts";
+
+const DEFAULT_FRAME_DRAIN = 32;
+const DEFAULT_WAKE_MS = 16;
+const MOTION_REASON: NativeOrchestratorReconcileReason = Object.freeze({
+  kind: "native",
+  events: Object.freeze([]),
+});
+
+interface MotionOwner {
+  readonly identity: string;
+  readonly generation: string;
+  readonly handle: SliceHandle;
+  readonly ownerTransaction: string;
+}
+
+interface MotionFrameAdmission {
+  readonly transaction: string;
+  readonly frame: NativeMotionFrameTransaction;
+  readonly identity: string;
+}
+
+export interface NativeMotionOrchestratorOptions {
+  readonly session: NativeSessionHandle;
+  readonly allocator: MutationTransactionAllocator;
+  readonly maxDrain?: number;
+  readonly scheduleWake?: (delayMs: number, task: () => void) => () => void;
+  readonly isClosed: () => boolean;
+  readonly commit: (submission: NativeCommitSubmission | Uint8Array) => NativeCommitAcknowledgement;
+  readonly recordAdmission: (
+    acknowledgement: NativeCommitAcknowledgement,
+    reason: NativeOrchestratorReconcileReason,
+    submission: NativeCommitSubmission | Uint8Array,
+  ) => void;
+  readonly onError: (error: unknown) => void;
+  readonly onFatal: (error: unknown) => void;
+}
+
+/** Owns native motion timelines and their frame transaction gates. */
+export class NativeMotionOrchestrator {
+  readonly #adapter: ReturnType<typeof nativeMotionSession>;
+  readonly #allocator: MutationTransactionAllocator;
+  readonly #maxDrain: number;
+  readonly #scheduleWake: NonNullable<NativeMotionOrchestratorOptions["scheduleWake"]>;
+  readonly #isClosed: () => boolean;
+  readonly #commit: NativeMotionOrchestratorOptions["commit"];
+  readonly #recordAdmission: NativeMotionOrchestratorOptions["recordAdmission"];
+  readonly #onError: NativeMotionOrchestratorOptions["onError"];
+  readonly #onFatal: NativeMotionOrchestratorOptions["onFatal"];
+  #wake: (() => void) | null = null;
+  #wakeMicros: bigint | null = null;
+  readonly #owners = new Map<string, MotionOwner>();
+  readonly #frames = new Map<string, MotionFrameAdmission>();
+  readonly #ownerTransactions = new Map<string, Set<string>>();
+
+  constructor(options: NativeMotionOrchestratorOptions) {
+    this.#adapter = nativeMotionSession(options.session);
+    this.#allocator = options.allocator;
+    this.#maxDrain = options.maxDrain ?? DEFAULT_FRAME_DRAIN;
+    this.#scheduleWake =
+      options.scheduleWake ??
+      ((delayMs, task) => {
+        const timer = setTimeout(task, delayMs);
+        return () => clearTimeout(timer);
+      });
+    this.#isClosed = options.isClosed;
+    this.#commit = options.commit;
+    this.#recordAdmission = options.recordAdmission;
+    this.#onError = options.onError;
+    this.#onFatal = options.onFatal;
+  }
+
+  get available(): boolean {
+    return this.#adapter !== undefined;
+  }
+
+  settleIntents(ownerTransaction: string, intents: readonly NativeMotionIntent[]): void {
+    if (this.#adapter === undefined || intents.length === 0) return;
+    try {
+      for (const intent of intents) {
+        if (intent.kind === "cancel") this.#cancelIdentity(intent.identity);
+        else this.#start(intent, ownerTransaction);
+      }
+    } catch (error: unknown) {
+      this.cancelForCommit(ownerTransaction);
+      this.#onFatal(error);
+      throw error;
+    }
+  }
+
+  cancelForCommit(transaction: string | null): void {
+    if (transaction === null) {
+      this.cancelAll();
+      return;
+    }
+    const owners = this.#ownerTransactions.get(transaction);
+    if (owners !== undefined) {
+      const identities = Array.from(owners);
+      for (const identity of identities) this.#cancelIdentity(identity);
+      this.#ownerTransactions.delete(transaction);
+    }
+    const frame = this.#frames.get(transaction);
+    if (frame !== undefined) {
+      this.#frames.delete(transaction);
+      this.#cancelFrame(frame);
+    }
+  }
+
+  settleCommit(transaction: string): void {
+    this.#frames.delete(transaction);
+    this.#ownerTransactions.delete(transaction);
+  }
+
+  cancelAll(): void {
+    this.#wake?.();
+    this.#wake = null;
+    this.#wakeMicros = null;
+    for (const [transaction, frame] of this.#frames) {
+      this.#frames.delete(transaction);
+      this.#cancelFrame(frame);
+    }
+    for (const owner of this.#owners.values()) {
+      this.#cancelNative(owner.identity, owner.generation);
+    }
+    this.#owners.clear();
+    this.#ownerTransactions.clear();
+  }
+
+  #start(
+    intent: Extract<NativeMotionIntent, { readonly kind: "start" }>,
+    ownerTransaction: string,
+  ): void {
+    const identity = intent.handle.node.toString(10);
+    this.#cancelIdentity(intent.identity);
+    const start = this.#adapter?.start(createNativeMotionStartRequest(intent));
+    if (start === null || start === undefined) return;
+    if (
+      start.identity !== identity ||
+      start.frame.identity !== identity ||
+      start.frame.generation !== start.generation
+    ) {
+      throw new Error("native motion start returned an invalid owning frame");
+    }
+    const owner: MotionOwner = Object.freeze({
+      identity: start.identity,
+      generation: start.generation,
+      handle: intent.handle,
+      ownerTransaction,
+    });
+    this.#owners.set(intent.identity, owner);
+    let owners = this.#ownerTransactions.get(ownerTransaction);
+    if (owners === undefined) {
+      owners = new Set<string>();
+      this.#ownerTransactions.set(ownerTransaction, owners);
+    }
+    owners.add(intent.identity);
+    this.#submit(start.frame, owner, ownerTransaction);
+  }
+
+  #submit(frame: NativeMotionFrame, owner: MotionOwner, _ownerTransaction: string): void {
+    if (this.#isClosed() || this.#adapter === undefined) return;
+    let transaction: NativeMotionFrameTransaction | undefined;
+    try {
+      transaction = createNativeMotionFrameTransaction({
+        allocator: this.#allocator,
+        adapter: this.#adapter,
+        frame,
+        handle: owner.handle,
+        revision: SLICE_PROTOCOL_REVISION,
+      });
+      const admission: MotionFrameAdmission = Object.freeze({
+        transaction: transaction.transaction,
+        frame: transaction,
+        identity: owner.identity,
+      });
+      this.#frames.set(transaction.transaction, admission);
+      const acknowledgement = this.#commit(transaction.encoded);
+      if (!acknowledgement.accepted || acknowledgement.transaction !== transaction.transaction) {
+        transaction.rejected();
+        throw new Error("native motion frame admission was rejected");
+      }
+      this.#recordAdmission(acknowledgement, MOTION_REASON, transaction.encoded);
+      const settled = transaction.accepted();
+      if (settled.kind !== "accepted")
+        throw new Error("native motion frame did not settle as accepted");
+      if (settled.acknowledgement.active) this.#armWake(settled.acknowledgement.nextWakeMicros);
+      else {
+        this.#removeOwner(owner);
+        this.#armWake(null);
+      }
+    } catch (error: unknown) {
+      if (transaction !== undefined) {
+        this.#frames.delete(transaction.transaction);
+        try {
+          transaction.cancel();
+        } catch (cancelError: unknown) {
+          this.#onError(cancelError);
+        }
+      } else {
+        this.#cancelNative(owner.identity, owner.generation);
+      }
+      throw error;
+    }
+  }
+
+  #poll(): void {
+    if (this.#isClosed() || this.#adapter === undefined) return;
+    try {
+      for (const frame of this.#adapter.poll(this.#maxDrain)) {
+        const owner = this.#ownerFor(frame.identity);
+        if (owner === null) this.#cancelNative(frame.identity, frame.generation);
+        else this.#submit(frame, owner, owner.ownerTransaction);
+      }
+      this.#armWake(this.#adapter.nextWake());
+    } catch (error: unknown) {
+      this.#onFatal(error);
+    }
+  }
+
+  #armWake(nextWakeMicros: string | null): void {
+    this.#wake?.();
+    this.#wake = null;
+    if (this.#isClosed() || this.#adapter === undefined || nextWakeMicros === null) {
+      this.#wakeMicros = null;
+      return;
+    }
+    let next: bigint;
+    try {
+      if (!/^(?:0|[1-9][0-9]*)$/u.test(nextWakeMicros))
+        throw new TypeError("native motion wake is not an unsigned decimal");
+      next = BigInt(nextWakeMicros);
+    } catch (error: unknown) {
+      this.#onFatal(error);
+      return;
+    }
+    const previous = this.#wakeMicros;
+    this.#wakeMicros = next;
+    const delta =
+      previous !== null && next > previous ? next - previous : BigInt(DEFAULT_WAKE_MS * 1_000);
+    const delayMs = Math.max(1, Math.min(2_147_483_647, Number((delta + 999n) / 1_000n)));
+    this.#wake = this.#scheduleWake(delayMs, () => {
+      this.#wake = null;
+      this.#poll();
+    });
+  }
+
+  #ownerFor(identity: string): MotionOwner | null {
+    for (const owner of this.#owners.values()) if (owner.identity === identity) return owner;
+    return null;
+  }
+
+  #cancelIdentity(identity: string): void {
+    const owner = this.#owners.get(identity);
+    if (owner === undefined) return;
+    for (const [transaction, frame] of this.#frames) {
+      if (frame.identity !== owner.identity) continue;
+      this.#frames.delete(transaction);
+      this.#cancelFrame(frame);
+    }
+    if (this.#owners.has(identity)) this.#cancelNative(owner.identity, owner.generation);
+    this.#owners.delete(identity);
+    const owners = this.#ownerTransactions.get(owner.ownerTransaction);
+    owners?.delete(identity);
+    if (owners?.size === 0) this.#ownerTransactions.delete(owner.ownerTransaction);
+    this.#armWake(this.#adapter?.nextWake() ?? null);
+  }
+
+  #cancelFrame(admission: MotionFrameAdmission): void {
+    let cancelled = false;
+    try {
+      cancelled = admission.frame.cancel().kind === "cancelled";
+    } catch (error: unknown) {
+      this.#onError(error);
+    }
+    const owner = this.#ownerFor(admission.identity);
+    if (owner === null) return;
+    if (!cancelled) this.#cancelNative(owner.identity, owner.generation);
+    this.#removeOwner(owner);
+  }
+
+  #cancelNative(identity: string, generation: string): void {
+    try {
+      this.#adapter?.cancel(identity, generation);
+    } catch (error: unknown) {
+      this.#onError(error);
+    }
+  }
+
+  #removeOwner(owner: MotionOwner): void {
+    for (const [identity, candidate] of this.#owners) {
+      if (candidate !== owner) continue;
+      this.#owners.delete(identity);
+      const owners = this.#ownerTransactions.get(owner.ownerTransaction);
+      owners?.delete(identity);
+      if (owners?.size === 0) this.#ownerTransactions.delete(owner.ownerTransaction);
+      return;
+    }
+  }
+}

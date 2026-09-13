@@ -140,6 +140,8 @@ export interface NativeOrchestratorOptions {
   readonly maxPending?: number;
   readonly maxDrain?: number;
   readonly scheduleMacrotask?: (task: () => void) => void;
+  /** Schedules one native motion deadline; the return value cancels it. */
+  readonly scheduleMotionWake?: (delayMs: number, task: () => void) => () => void;
   readonly onError?: (error: unknown) => void | Promise<void>;
 }
 

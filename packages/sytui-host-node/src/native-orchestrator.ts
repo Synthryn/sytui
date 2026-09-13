@@ -1,20 +1,23 @@
 import type { NativeCallbackRegistry } from "./callback-registry.ts";
 import {
-  NativeSliceScheduler,
   resolveNativeSessionOwnership,
   type NativeSliceCommitSubmission,
   type NativeSliceDrainReport,
+  type NativeSliceScheduler,
 } from "./native-scheduler.ts";
 import {
   NativeCommitAdmissionCapacityError,
-  NativeOrchestratorAdmission,
   isNativeCommitAdmissionError,
+  type NativeOrchestratorAdmission,
 } from "./native-orchestrator-admission.ts";
 import type {
   NativeCommitAcknowledgement,
   NativeCommitSubmission,
   NativeSessionHandle,
 } from "./native.ts";
+import { NativeMotionOrchestrator } from "./native-motion-orchestrator.ts";
+import { createNativeOrchestratorSchedulers } from "./native-orchestrator-scheduler.ts";
+import type { NativeMotionIntent } from "@sytui/jsx";
 import { NativeRecoveryFence } from "./native-recovery-fence.ts";
 import {
   reportNativeOrchestratorError,
@@ -48,20 +51,16 @@ import {
   type NativeOrchestratorScheduler,
   type NativeOrchestratorSource,
 } from "./native-orchestrator-contract.ts";
-
 type MutationTransactionAllocator = NativeOrchestratorReconcileContext["transactionAllocator"];
-
 const DEFAULT_MAX_PENDING = 64;
 const NATIVE_OUTPUT_DESYNCHRONIZED_REJECTION =
   "SYTUI_NAPI_INVALID_STATE: native terminal output is desynchronized; submit a full-frame recovery commit";
 const INITIAL_REASON: NativeOrchestratorReconcileReason = Object.freeze({ kind: "initial" });
-
 interface NativeOrchestratorPendingResize {
   readonly columns: number;
   readonly rows: number;
   readonly origin: NativeOrchestratorResizeOrigin;
 }
-
 function bounded(value: number | undefined, fallback: number, name: string): number {
   const candidate = value ?? fallback;
   if (!Number.isSafeInteger(candidate) || candidate < 1) {
@@ -69,15 +68,12 @@ function bounded(value: number | undefined, fallback: number, name: string): num
   }
   return candidate;
 }
-
 function nativeOrchestratorError(error: unknown): Error {
   return nativeFailure(error, "native orchestrator failed");
 }
-
 type NativePreAdmissionDesyncRejection = Error & {
   readonly message: typeof NATIVE_OUTPUT_DESYNCHRONIZED_REJECTION;
 };
-
 function isNativePreAdmissionDesyncRejection(
   error: unknown,
 ): error is NativePreAdmissionDesyncRejection {
@@ -88,7 +84,6 @@ function isNativePreAdmissionDesyncRejection(
     return false;
   }
 }
-
 /**
  * Owns the one source-to-native commit loop. This is intentionally structural
  * so host-node can be used without depending on the JSX package.
@@ -100,6 +95,7 @@ export class NativeOrchestrator implements NativeOrchestratorScheduler {
   readonly #transactionAllocator: MutationTransactionAllocator;
   readonly #reconcileContext: NativeOrchestratorReconcileContext;
   readonly #onMotionIntents: NativeOrchestratorOptions["onMotionIntents"];
+  readonly #motion: NativeMotionOrchestrator;
   readonly #callbackRegistry: NativeCallbackRegistry | undefined;
   readonly #onInput: NativeOrchestratorOptions["onInput"];
   readonly #onInputRecords: NativeOrchestratorOptions["onInputRecords"];
@@ -110,7 +106,7 @@ export class NativeOrchestrator implements NativeOrchestratorScheduler {
   readonly #onTerminalFailure: NativeOrchestratorOptions["onTerminalFailure"];
   readonly #unsubscribe: () => void;
   #unsubscribed = false;
-  readonly #slice: NativeSliceScheduler;
+  #slice!: NativeSliceScheduler;
   #closed = false;
   #pending = 0;
   #running = false;
@@ -131,11 +127,10 @@ export class NativeOrchestrator implements NativeOrchestratorScheduler {
   // Keep a replayed resize separate from a successor until its acknowledgement succeeds.
   #resizeInFlight: NativeOrchestratorPendingResize | null = null;
   readonly #recoveryFence: NativeRecoveryFence<NativeOrchestratorReconcileReason>;
-  readonly #admission: NativeOrchestratorAdmission<NativeOrchestratorReconcileReason>;
+  #admission!: NativeOrchestratorAdmission<NativeOrchestratorReconcileReason>;
   #discardOutputOnDispose = false;
   #fatalDisposalScheduled = false;
   readonly #deferredSessionDispose: boolean;
-
   constructor(options: NativeOrchestratorOptions) {
     const sessionOwnership = resolveNativeSessionOwnership(options.sessionOwnership);
     this.#session = options.session;
@@ -145,6 +140,18 @@ export class NativeOrchestrator implements NativeOrchestratorScheduler {
       options.transactionAllocator ?? new NativeMutationTransactionAllocator();
     this.#reconcileContext = Object.freeze({ transactionAllocator: this.#transactionAllocator });
     this.#onMotionIntents = options.onMotionIntents;
+    this.#motion = new NativeMotionOrchestrator({
+      session: options.session,
+      allocator: this.#transactionAllocator,
+      maxDrain: options.maxDrain,
+      scheduleWake: options.scheduleMotionWake,
+      isClosed: () => this.#closed,
+      commit: (submission) => this.#commit(submission),
+      recordAdmission: (acknowledgement, reason, submission) =>
+        this.#recordCommitAdmission(acknowledgement, reason, submission),
+      onError: (error) => this.#recordError(error),
+      onFatal: (error) => this.#scheduleFatalDisposal(error),
+    });
     this.#callbackRegistry = options.callbackRegistry;
     this.#onInput = options.onInput;
     this.#onInputRecords = options.onInputRecords;
@@ -166,7 +173,8 @@ export class NativeOrchestrator implements NativeOrchestratorScheduler {
       maxPending: this.#maxPending,
       isClosed: () => this.#closed,
       snapshotReason: cloneNativeReconcileReason,
-      admitSubmission: (submission, reason) => this.#admitReconciliation(submission, reason),
+      admitSubmission: (submission, reason, motionIntents) =>
+        this.#admitReconciliation(submission, reason, motionIntents),
       deliverBatch: (batch, admissions) => {
         this.#callbackRegistry?.enqueue(batch);
         return this.#onInput?.(batch, admissions);
@@ -179,58 +187,25 @@ export class NativeOrchestrator implements NativeOrchestratorScheduler {
         this.#schedule();
       },
     });
-    this.#admission = new NativeOrchestratorAdmission({
+    const schedulers = createNativeOrchestratorSchedulers({
+      options,
+      sessionOwnership,
       maxPending: this.#maxPending,
       recoveryFence: this.#recoveryFence,
-      snapshotReason: cloneNativeReconcileReason,
-      onCommitAdmitted: options.onCommitAdmitted,
-      onCommitFailure: options.onCommitFailure,
-      onCommitAcknowledged: options.onCommitAcknowledged,
+      motion: this.#motion,
+      isClosed: () => this.#closed,
+      latestReason: () => this.#latestReason,
       scheduleFatalDisposal: (error) => this.#scheduleFatalDisposal(error),
       recordError: (error) => this.#recordError(error),
-    });
-    this.#slice = new NativeSliceScheduler({
-      session: options.session,
-      sessionOwnership,
-      maxDrain: options.maxDrain,
-      signal: options.signal,
-      scheduleMacrotask: options.scheduleMacrotask,
-      // Enqueue token callbacks only at the same recovery barrier as their
-      // input route. Otherwise a callback registry could mutate the source
-      // while output recovery is still awaiting its applied witness.
-      callbackRegistry: undefined,
-      priority: options.priority,
-      // Native commit acknowledgements are drained but must not themselves
-      // trigger another commit: a native commit commonly emits its own event.
-      onEvents: (events) => (this.#closed ? undefined : this.#admission.onAppliedEvents(events)),
-      // Callback handlers own invalidation. They can publish through the
-      // injected source scheduler after this native drain returns.
-      onInput:
-        options.onInput === undefined && options.callbackRegistry === undefined
-          ? undefined
-          : (batch, admissions) => this.#routeInput(batch, admissions),
-      onInputRecords:
-        options.onInputRecords === undefined
-          ? undefined
-          : (records, admissions) => this.#routeInputRecords(records, admissions),
-      onCommitAdmitted: (acknowledgement, submission, recoveryFor) =>
-        this.#admission.recordCommitAdmission(
-          acknowledgement,
-          this.#latestReason,
-          submission,
-          recoveryFor,
-        ),
-      onCommitFailure: (transaction, recoveryRequired, error) => {
-        return this.#admission.handleCommitFailure(transaction, recoveryRequired, error);
-      },
-      onTerminalFailure: (error) => this.#scheduleFatalDisposal(error),
+      routeInput: (batch, admissions) => this.#routeInput(batch, admissions),
+      routeInputRecords: (records, admissions) => this.#routeInputRecords(records, admissions),
       beforeSessionDispose: () => {
         if (this.#discardOutputOnDispose) return;
         return options.beforeSessionDispose?.();
       },
-      onError: (error) => this.#recordError(error),
-      onDrainError: (error) => this.#recordError(error),
     });
+    this.#admission = schedulers.admission;
+    this.#slice = schedulers.slice;
     try {
       this.#unsubscribe = options.source.subscribe((commit) => {
         this.#request({ kind: "source", commit });
@@ -263,23 +238,18 @@ export class NativeOrchestrator implements NativeOrchestratorScheduler {
     }
     this.#request(INITIAL_REASON);
   }
-
   get closed(): boolean {
     return this.#closed;
   }
-
   get pending(): boolean {
     return this.#pending > 0 || this.#running || this.#scheduled || this.#recoveryFence.paused;
   }
-
   get lastError(): unknown {
     return this.#lastError;
   }
-
   get transactionAllocator(): MutationTransactionAllocator {
     return this.#transactionAllocator;
   }
-
   resize(columns: number, rows: number, origin: NativeOrchestratorResizeOrigin = "control"): void {
     if (this.#closed) return;
     this.#resizePending = Object.freeze({
@@ -292,11 +262,9 @@ export class NativeOrchestrator implements NativeOrchestratorScheduler {
     const recoveryPaused = this.#isRecoveryPaused();
     this.#request(recoveryPaused ? this.#latestReason : INITIAL_REASON);
   }
-
   wake(): Promise<NativeSliceDrainReport> {
     return this.#slice.wake();
   }
-
   async flush(): Promise<void> {
     if (this.#closed) {
       await this.disposeAsync();
@@ -330,7 +298,6 @@ export class NativeOrchestrator implements NativeOrchestratorScheduler {
     // completion edge instead of returning with pending work in flight.
     await this.#slice.waitForIdle();
   }
-
   /** Waits for reconciliation and every admitted native worker operation. */
   async whenIdle(): Promise<void> {
     while (true) {
@@ -351,10 +318,10 @@ export class NativeOrchestrator implements NativeOrchestratorScheduler {
       if (!this.pending) return;
     }
   }
-
   dispose(): void {
     if (this.#disposeOperation !== null) return;
     this.#closed = true;
+    this.#motion.cancelAll();
     this.#pending = 0;
     this.#scheduled = false;
     this.#clearRecoveryState();
@@ -405,7 +372,6 @@ export class NativeOrchestrator implements NativeOrchestratorScheduler {
     this.#disposeOperation = operation;
     observeNativeOrchestratorDispose(operation, this.#disposalContext());
   }
-
   disposeAsync(): Promise<void> {
     if (this.#disposeOperation === null) {
       try {
@@ -416,7 +382,6 @@ export class NativeOrchestrator implements NativeOrchestratorScheduler {
     }
     return this.#disposeOperation ?? Promise.resolve();
   }
-
   #disposalContext(): NativeOrchestratorDisposalContext {
     return {
       runOperation: this.#runOperation,
@@ -438,7 +403,6 @@ export class NativeOrchestrator implements NativeOrchestratorScheduler {
       clearRecoveryState: () => this.#clearRecoveryState(),
     };
   }
-
   #request(reason: NativeOrchestratorReconcileReason): void {
     if (this.#closed) return;
     let snapshot: NativeOrchestratorReconcileReason;
@@ -453,7 +417,6 @@ export class NativeOrchestrator implements NativeOrchestratorScheduler {
     this.#latestReason = snapshot;
     this.#schedule();
   }
-
   #schedule(): void {
     if (this.#closed || this.#scheduled || this.#running || this.#isRecoveryPaused()) return;
     this.#scheduled = true;
@@ -463,7 +426,6 @@ export class NativeOrchestrator implements NativeOrchestratorScheduler {
         void this.#run().catch((error: unknown) => this.#recordError(error));
     });
   }
-
   async #run(): Promise<void> {
     if (this.#running || this.#closed) return;
     this.#running = true;
@@ -480,7 +442,6 @@ export class NativeOrchestrator implements NativeOrchestratorScheduler {
       if (!this.#closed && this.#pending > 0) this.#schedule();
     }
   }
-
   async #runLoop(): Promise<void> {
     while (!this.#closed && this.#pending > 0) {
       if (this.#isRecoveryPaused()) return;
@@ -501,8 +462,9 @@ export class NativeOrchestrator implements NativeOrchestratorScheduler {
           // Re-check the native recovery edge before evaluating admission.
           // The native worker can publish a failure while reconciliation is
           // awaiting, so a predicate must never observe a pre-wake path.
-          if (this.#isRecoveryPaused()) this.#queueReconciliation(submission, reason);
-          else this.#admitReconciliation(submission, reason);
+          if (this.#isRecoveryPaused())
+            this.#queueReconciliation(submission, reason, result.motionIntents);
+          else this.#admitReconciliation(submission, reason, result.motionIntents);
           submitted = true;
         }
         // Keep a source invalidation that produced no bytes alive when native
@@ -526,7 +488,6 @@ export class NativeOrchestrator implements NativeOrchestratorScheduler {
       }
     }
   }
-
   #isRecoveryPaused(): boolean {
     let transaction: string | null;
     try {
@@ -546,25 +507,41 @@ export class NativeOrchestrator implements NativeOrchestratorScheduler {
     );
     return true;
   }
-
   #admitReconciliation(
     submission: NativeCommitSubmission | Uint8Array,
     reason: NativeOrchestratorReconcileReason,
+    motionIntents: readonly NativeMotionIntent[] = [],
   ): void {
     if (this.#closed) return;
     const privateSnapshot = snapshotNativeCommitSubmission(submission);
     if (!this.#recoveryFence.paused && this.#isRecoveryPaused()) {
-      this.#queueReconciliation(cloneNativeCommitSubmission(privateSnapshot.submission), reason);
+      this.#queueReconciliation(
+        cloneNativeCommitSubmission(privateSnapshot.submission),
+        reason,
+        motionIntents,
+      );
       return;
     }
     const predicateSubmission = cloneNativeCommitSubmission(privateSnapshot.submission);
-    if (this.#shouldAdmitCommit?.(predicateSubmission) === false) return;
-    if (!this.#recoveryFence.paused && this.#isRecoveryPaused()) {
-      if (this.#closed) return;
-      this.#queueReconciliation(cloneNativeCommitSubmission(privateSnapshot.submission), reason);
+    if (this.#shouldAdmitCommit?.(predicateSubmission) === false) {
+      this.#cancelMotionIntents(motionIntents);
       return;
     }
-    this.#admission.assertCapacity();
+    if (!this.#recoveryFence.paused && this.#isRecoveryPaused()) {
+      if (this.#closed) return;
+      this.#queueReconciliation(
+        cloneNativeCommitSubmission(privateSnapshot.submission),
+        reason,
+        motionIntents,
+      );
+      return;
+    }
+    try {
+      this.#admission.assertCapacity();
+    } catch (error: unknown) {
+      this.#cancelMotionIntents(motionIntents);
+      throw error;
+    }
     const nativeSubmission = snapshotNativeCommitSubmission(
       cloneNativeCommitSubmission(privateSnapshot.submission),
     ).submission;
@@ -579,6 +556,7 @@ export class NativeOrchestrator implements NativeOrchestratorScheduler {
               cloneNativeCommitSubmission(privateSnapshot.submission),
               reason,
               error,
+              motionIntents,
             )
           )
             return;
@@ -587,18 +565,20 @@ export class NativeOrchestrator implements NativeOrchestratorScheduler {
           throw queueError;
         }
       }
+      this.#cancelMotionIntents(motionIntents);
       this.#scheduleFatalDisposal(error);
       throw error;
     }
     // Retain a private pre-call snapshot. Native bindings may mutate or
     // detach the bytes/context they receive while publishing a transaction.
     this.#recordCommitAdmission(acknowledgement, reason, privateSnapshot.submission);
+    this.#motion.settleIntents(acknowledgement.transaction, motionIntents);
   }
-
   #queueRejectedRecoverySubmission(
     submission: NativeCommitSubmission | Uint8Array,
     reason: NativeOrchestratorReconcileReason,
     cause: unknown,
+    motionIntents: readonly NativeMotionIntent[] = [],
   ): boolean {
     let transaction: string | null;
     try {
@@ -618,10 +598,9 @@ export class NativeOrchestrator implements NativeOrchestratorScheduler {
       );
       return true;
     }
-    this.#queueReconciliation(submission, reason);
+    this.#queueReconciliation(submission, reason, motionIntents);
     return true;
   }
-
   async #handoffMotionIntents(
     result: NativeOrchestratorReconcileResult,
     reason: NativeOrchestratorReconcileReason,
@@ -632,6 +611,7 @@ export class NativeOrchestrator implements NativeOrchestratorScheduler {
         new Error("native reconciler returned motion intents without a submission"),
       );
     }
+    if (this.#motion.available) return;
     if (this.#onMotionIntents === undefined) {
       this.#failMotionInvariant(
         new Error("native reconciler returned motion intents without an owner"),
@@ -643,15 +623,14 @@ export class NativeOrchestrator implements NativeOrchestratorScheduler {
       this.#failMotionInvariant(error);
     }
   }
-
   #failMotionInvariant(error: unknown): never {
     this.#scheduleFatalDisposal(error);
     throw error;
   }
-
   #queueReconciliation(
     submission: NativeCommitSubmission | Uint8Array,
     reason: NativeOrchestratorReconcileReason,
+    motionIntents: readonly NativeMotionIntent[] = [],
   ): void {
     const byteLength = nativeCommitSubmissionByteLength(submission);
     if (byteLength === null || byteLength === 0 || byteLength > MAX_NATIVE_MUTATION_BATCH_BYTES) {
@@ -662,13 +641,15 @@ export class NativeOrchestrator implements NativeOrchestratorScheduler {
       );
       return;
     }
-    if (!this.#recoveryFence.queueSubmission(submission, reason)) {
+    if (!this.#recoveryFence.queueSubmission(submission, reason, motionIntents)) {
       const error = new NativeCommitAdmissionCapacityError(this.#maxPending);
       this.#scheduleFatalDisposal(error);
       throw error;
     }
   }
-
+  #cancelMotionIntents(intents: readonly NativeMotionIntent[]): void {
+    void intents;
+  }
   #recordError(error: unknown): void {
     const failure = nativeFailure(error, "native orchestrator failed");
     this.#lastError = failure;
@@ -677,13 +658,13 @@ export class NativeOrchestrator implements NativeOrchestratorScheduler {
     });
     if (isNativeCommitAdmissionError(failure)) this.#scheduleFatalDisposal(failure);
   }
-
   #scheduleFatalDisposal(error?: unknown): void {
     const failure =
       error === undefined
         ? (this.#lastError ?? new Error("native orchestrator entered a terminal failure"))
         : nativeFailure(error, "native orchestrator entered a terminal failure");
     this.#discardOutputOnDispose = true;
+    this.#motion.cancelAll();
     this.#lastError ??= failure;
     this.#terminalFailure ??= failure;
     this.#admission.clear();
@@ -703,7 +684,6 @@ export class NativeOrchestrator implements NativeOrchestratorScheduler {
     this.#fatalDisposalScheduled = true;
     queueMicrotask(() => this.#disposeAfterFatal());
   }
-
   #disposeAfterFatal(): void {
     if (this.#disposeOperation !== null) {
       this.#fatalDisposalScheduled = false;
@@ -724,13 +704,11 @@ export class NativeOrchestrator implements NativeOrchestratorScheduler {
       this.#recordError(error);
     }
   }
-
   #throwTerminalFailure(): void {
     if (this.#terminalFailure !== null) {
       throw nativeOrchestratorError(this.#terminalFailure);
     }
   }
-
   #commit(submission: NativeCommitSubmission | Uint8Array): NativeCommitAcknowledgement {
     if (isNativeUint8Array(submission)) return this.#session.commit(submission);
     if (submission.context !== undefined) {
@@ -742,7 +720,6 @@ export class NativeOrchestrator implements NativeOrchestratorScheduler {
     }
     return this.#session.commit(submission.bytes);
   }
-
   #routeInput(
     batch: Parameters<NonNullable<NativeOrchestratorOptions["onInput"]>>[0],
     admissions?: Parameters<NonNullable<NativeOrchestratorOptions["onInput"]>>[1],
@@ -754,7 +731,6 @@ export class NativeOrchestrator implements NativeOrchestratorScheduler {
     }
     return routed;
   }
-
   #routeInputRecords(
     records: Parameters<NonNullable<NativeOrchestratorOptions["onInputRecords"]>>[0],
     admissions?: Parameters<NonNullable<NativeOrchestratorOptions["onInputRecords"]>>[1],
@@ -766,7 +742,6 @@ export class NativeOrchestrator implements NativeOrchestratorScheduler {
     }
     return routed;
   }
-
   #recordCommitAdmission(
     acknowledgement: NativeCommitAcknowledgement,
     reason: NativeOrchestratorReconcileReason = this.#latestReason,
@@ -780,7 +755,6 @@ export class NativeOrchestrator implements NativeOrchestratorScheduler {
       throw error;
     }
   }
-
   async #replayPendingResize(): Promise<void> {
     while (this.#resizePending !== null && !this.#closed) {
       const resize = this.#resizePending;
@@ -794,7 +768,6 @@ export class NativeOrchestrator implements NativeOrchestratorScheduler {
       }
     }
   }
-
   #outputRecoveryTransaction(): string | null {
     const outputRecoveryTransaction = this.#session.outputRecoveryTransaction;
     if (outputRecoveryTransaction === undefined) return null;
@@ -804,18 +777,15 @@ export class NativeOrchestrator implements NativeOrchestratorScheduler {
     }
     return transaction;
   }
-
   #clearRecoveryState(): void {
     this.#recoveryFence.clear();
   }
-
   #resolveIdleIfReady(): void {
     if (this.pending) return;
     this.#resolveIdle?.();
     this.#resolveIdle = null;
     this.#idle = null;
   }
-
   #whenReconciliationIdle(): Promise<void> {
     if (!this.pending) return Promise.resolve();
     if (this.#idle !== null) return this.#idle;
@@ -825,7 +795,6 @@ export class NativeOrchestrator implements NativeOrchestratorScheduler {
     return this.#idle;
   }
 }
-
 export function createNativeOrchestrator(options: NativeOrchestratorOptions): NativeOrchestrator {
   return new NativeOrchestrator(options);
 }

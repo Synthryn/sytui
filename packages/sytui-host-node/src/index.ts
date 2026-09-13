@@ -315,6 +315,7 @@ export { createNativeMotionAuthoring, nativeMotionAuthoring } from "./motion.ts"
 export type { NativeMotionAuthoringOptions } from "./motion.ts";
 export { nativeMotionSession } from "./native-motion-session.ts";
 export {
+  createNativeMotionStartRequest,
   createNativeMotionFrameTransaction,
   NativeMutationTransactionAllocator,
   stageNativeMotionIntents,
