@@ -495,32 +495,20 @@ export class NativeOrchestrator implements NativeOrchestratorScheduler {
         const result = normalizeNativeOrchestratorReconcileResult(
           await this.#reconciler.reconcile(reason, this.#reconcileContext),
         );
-        const bytes = result.submission;
-        if (!this.#closed && bytes === null && result.motionIntents.length > 0) {
-          throw new Error("native reconciler returned motion intents without a submission");
-        }
-        if (!this.#closed && bytes !== null) {
-          let submission: NativeCommitSubmission | Uint8Array | undefined;
-          try {
-            submission = snapshotNativeCommitSubmission(bytes).submission;
-            await this.#handoffMotionIntents(result, submission, reason);
-          } catch (error: unknown) {
-            submission = undefined;
-            this.#recordError(error);
-          }
-          if (!this.#closed && submission !== undefined) {
-            // Re-check the native recovery edge before evaluating admission.
-            // The native worker can publish a failure while reconciliation is
-            // awaiting, so a predicate must never observe a pre-wake path.
-            if (this.#isRecoveryPaused()) this.#queueReconciliation(submission, reason);
-            else this.#admitReconciliation(submission, reason);
-            submitted = true;
-          }
+        await this.#handoffMotionIntents(result, reason);
+        const submission = result.submission;
+        if (!this.#closed && submission !== null) {
+          // Re-check the native recovery edge before evaluating admission.
+          // The native worker can publish a failure while reconciliation is
+          // awaiting, so a predicate must never observe a pre-wake path.
+          if (this.#isRecoveryPaused()) this.#queueReconciliation(submission, reason);
+          else this.#admitReconciliation(submission, reason);
+          submitted = true;
         }
         // Keep a source invalidation that produced no bytes alive when native
         // output failed during reconciliation. The next pass can rebuild from
         // the recovered scene instead of silently dropping that reason.
-        if (this.#isRecoveryPaused() && bytes === null && !submitted) this.#pending = 1;
+        if (this.#isRecoveryPaused() && submission === null && !submitted) this.#pending = 1;
       } catch (error: unknown) {
         if (isNativeCommitAdmissionError(error)) throw error;
         this.#recordError(error);
@@ -636,17 +624,29 @@ export class NativeOrchestrator implements NativeOrchestratorScheduler {
 
   async #handoffMotionIntents(
     result: NativeOrchestratorReconcileResult,
-    submission: NativeCommitSubmission | Uint8Array,
     reason: NativeOrchestratorReconcileReason,
   ): Promise<void> {
     if (result.motionIntents.length === 0) return;
-    if (this.#onMotionIntents === undefined) {
-      throw new Error("native reconciler returned motion intents without an owner");
+    if (result.submission === null) {
+      this.#failMotionInvariant(
+        new Error("native reconciler returned motion intents without a submission"),
+      );
     }
-    await this.#onMotionIntents(
-      Object.freeze({ submission, motionIntents: result.motionIntents }),
-      reason,
-    );
+    if (this.#onMotionIntents === undefined) {
+      this.#failMotionInvariant(
+        new Error("native reconciler returned motion intents without an owner"),
+      );
+    }
+    try {
+      await this.#onMotionIntents(result, reason);
+    } catch (error: unknown) {
+      this.#failMotionInvariant(error);
+    }
+  }
+
+  #failMotionInvariant(error: unknown): never {
+    this.#scheduleFatalDisposal(error);
+    throw error;
   }
 
   #queueReconciliation(

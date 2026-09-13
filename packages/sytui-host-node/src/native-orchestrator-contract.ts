@@ -16,6 +16,8 @@ import type {
   NativeResizeAcknowledgement,
   NativeSessionHandle,
 } from "./native.ts";
+import { snapshotNativeCommitSubmission } from "./native-recovery-snapshot.ts";
+import { isNativeUint8Array } from "./native-safe.ts";
 
 export interface NativeOrchestratorSourceChange {
   readonly kind: "controller" | "local-action" | "source" | "stream";
@@ -142,17 +144,38 @@ export interface NativeOrchestratorOptions {
 
 const EMPTY_NATIVE_MOTION_INTENTS: readonly NativeMotionIntent[] = Object.freeze([]);
 
-/** Normalize legacy reconciler values without changing their submission identity. */
+/** Snapshot reconciler-owned values into one immutable host result. */
 export function normalizeNativeOrchestratorReconcileResult(
   result: NativeOrchestratorReconcileOutput,
 ): NativeOrchestratorReconcileResult {
-  if (isNativeOrchestratorReconcileResult(result)) return result;
-  return Object.freeze({ submission: result, motionIntents: EMPTY_NATIVE_MOTION_INTENTS });
+  if (!isNativeOrchestratorReconcileResult(result)) {
+    return Object.freeze({
+      submission: snapshotReconcileSubmission(result),
+      motionIntents: EMPTY_NATIVE_MOTION_INTENTS,
+    });
+  }
+  if (!isNativeMotionIntentCollection(result.motionIntents)) {
+    throw new TypeError("native reconciler returned an invalid motion intent collection");
+  }
+  return Object.freeze({
+    submission: snapshotReconcileSubmission(result.submission),
+    motionIntents: Object.freeze([...result.motionIntents]),
+  });
+}
+
+function isNativeMotionIntentCollection(value: unknown): boolean {
+  return Array.isArray(value);
 }
 
 function isNativeOrchestratorReconcileResult(
   value: NativeOrchestratorReconcileOutput,
 ): value is NativeOrchestratorReconcileResult {
-  if (value === null || typeof value !== "object" || value instanceof Uint8Array) return false;
-  return "submission" in value && "motionIntents" in value;
+  if (value === null || typeof value !== "object" || isNativeUint8Array(value)) return false;
+  return Object.hasOwn(value, "submission") && Object.hasOwn(value, "motionIntents");
+}
+
+function snapshotReconcileSubmission(
+  submission: NativeOrchestratorReconcileSubmission | null,
+): NativeOrchestratorReconcileSubmission | null {
+  return submission === null ? null : snapshotNativeCommitSubmission(submission).submission;
 }
