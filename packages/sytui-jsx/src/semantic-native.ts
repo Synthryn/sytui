@@ -587,6 +587,7 @@ export function nativeElementForDraft(
   hostIdentity: string,
   focused?: boolean,
   richPaint?: StyleRichPaintIR,
+  motionClassName?: string,
 ): UIElement {
   const children = element.children.map((child, index) => {
     const childIdentity = childIdentityFor(hostIdentity, child, index);
@@ -638,6 +639,7 @@ export function nativeElementForDraft(
       break;
   }
   resolvedProps.style = styleForNative(style, richPaint);
+  if (motionClassName !== undefined) resolvedProps.className = motionClassName;
   const nativeElement = Object.freeze({
     ...element,
     props: Object.freeze(resolvedProps),

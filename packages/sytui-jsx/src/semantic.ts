@@ -60,6 +60,7 @@ import { describeCause, SemanticInputError, semanticFailure } from "./semantic-e
 import { actionIdForKey } from "./action-key.ts";
 import { boundedUIKey, pathScopedAnchorId } from "./semantic-anchor.ts";
 import { childIdentityFor } from "./child-identity.ts";
+import { motionClassNameFor, semanticStyleInputs } from "./semantic-motion.ts";
 import {
   elementLifecycleMetadataFor,
   type UIElementLifecycleMetadata,
@@ -427,6 +428,7 @@ function walkResolvedElement(
     hostIdentity,
     state.options.focusedNodeId === undefined ? undefined : focused,
     resolvedStyle[1],
+    motionClassNameFor(element),
   );
   return id;
 }
@@ -581,13 +583,14 @@ function declaredStyle(
   focusWithin: boolean,
   element: UIElement,
 ): DeclaredStyleResolution {
+  const styleInputs = semanticStyleInputs(value, className);
   const compile = (styleState?: StyleState) =>
     compileUIStyleCompilation(
-      value,
+      styleInputs.value,
       state.styleCompiler,
       state.options.styleEnvironment,
       styleState,
-      className,
+      styleInputs.className,
     );
   const baseline = compile();
   const committed = state.styleState?.states[id];
