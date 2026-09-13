@@ -531,7 +531,7 @@ test("requires the declared Node evidence cell in standalone CI", () => {
   assert.match(checkJob, /node-version: 22\s*$/mu);
   assert.match(
     checkJob,
-    /- name: Run checks\n        run: \|\n          unset CARGO_INCREMENTAL CARGO_TERM_COLOR\n          npm run check/u,
+    /- name: Run checks\n        run: \|\n          unset CARGO_INCREMENTAL CARGO_NET_OFFLINE CARGO_TERM_COLOR\n          npm run check/u,
   );
   assert.doesNotMatch(checkJob, /CARGO_(?:INCREMENTAL|TERM_COLOR):/u);
 });

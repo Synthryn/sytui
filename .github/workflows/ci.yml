@@ -69,7 +69,7 @@ jobs:
         run: npm ci
       - name: Run checks
         run: |
-          unset CARGO_INCREMENTAL CARGO_TERM_COLOR
+          unset CARGO_INCREMENTAL CARGO_NET_OFFLINE CARGO_TERM_COLOR
           npm run check
 
   docs:
