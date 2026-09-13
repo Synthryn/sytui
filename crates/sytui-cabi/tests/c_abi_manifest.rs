@@ -211,7 +211,7 @@ fn manifest_digest_revision_values_and_statuses_are_canonical() {
     let manifest = manifest();
     let root = root_object(&manifest);
     assert_eq!(string_field(root, "contractId"), "sytui.c-abi");
-    assert_eq!(string_field(root, "revision"), "0.4");
+    assert_eq!(string_field(root, "revision"), "0.5");
     assert_eq!(string_field(root, "hashAlgorithm"), "sha256");
     assert_eq!(string_field(root, "digestScope"), "canonical-json-with-manifestDigest-omitted");
     assert_eq!(string_field(root, "manifestDigest"), SYTUI_C_ABI_MANIFEST_DIGEST);

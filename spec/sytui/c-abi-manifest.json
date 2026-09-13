@@ -1,13 +1,13 @@
 {
   "contractId": "sytui.c-abi",
-  "revision": "0.4",
+  "revision": "0.5",
   "hashAlgorithm": "sha256",
   "digestScope": "canonical-json-with-manifestDigest-omitted",
-  "manifestDigest": "2dcbb36212469d772c1dd2d71741758e71fdf8fa62a7975875f4197b7803ee09",
+  "manifestDigest": "443158dd24cc9971e8be60621b20c9eb96c603ba6c37b46d7b90d416e5457a6c",
   "abi": {
     "major": 0,
     "minimumMinor": 3,
-    "minor": 4
+    "minor": 5
   },
   "limits": {
     "maxBatchBytes": 1048576,
@@ -130,6 +130,7 @@
     "sytui_session_submit",
     "sytui_session_snapshot",
     "sytui_session_dispatch_key",
+    "sytui_session_dispatch_focus",
     "sytui_session_submit_cell_frame",
     "sytui_session_drain_cell_frame",
     "sytui_session_drain_events",

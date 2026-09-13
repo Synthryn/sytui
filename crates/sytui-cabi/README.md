@@ -12,7 +12,7 @@ is reused. Release functions clear their descriptors and are idempotent for a
 null slot.
 
 The caller must negotiate `SytuiVersion` with `sytui_runtime_create` before
-using a runtime. The current 0.x range is `0.3` through `0.4`; `0.0` through
+using a runtime. The current 0.x range is `0.3` through `0.5`; `0.0` through
 `0.2`, future minors, and other majors are rejected. Because this is a 0.x
 contract, minor revisions may intentionally retire incompatible historical
 wire contracts; callers must negotiate rather than assume minor compatibility.
@@ -27,6 +27,9 @@ semantic, input, and dispatcher-event observables as bounded UTF-8 JSON.
 dispatcher before returning the same snapshot. Snapshot bytes are borrowed by
 the caller only for the duration of their use and must be released with
 `sytui_snapshot_release`.
+`sytui_session_dispatch_focus` routes one generation-scoped focus or blur
+transition through the same dispatcher; focus targets must be live, enabled,
+semantic focusable nodes.
 
 `sytui_session_submit_cell_frame` accepts one complete `SYTC` panel snapshot
 with an exact pinned Unicode profile hash and queues it without interpreting

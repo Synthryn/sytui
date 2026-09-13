@@ -51,6 +51,16 @@ export function nativeCommitContext(
   modes: NativeTerminalModes | undefined,
 ): NativeCommitContext {
   const fallbackRootEpoch = String(preparedRoot?.epoch ?? rootEpoch);
+  const focusStates =
+    targetBindings === undefined
+      ? Object.freeze([])
+      : Object.freeze(
+          targetBindings.map((target) => ({
+            node: target.nativeNode,
+            generation: target.generation,
+            focus: target.publicNode === artifacts?.accessibility.focusedNodeId,
+          })),
+        );
   return Object.freeze({
     // Native output must receive the negotiated profile even when interaction
     // artifacts are unavailable. The fallback witness remains diagnostic-only
@@ -69,6 +79,7 @@ export function nativeCommitContext(
     ...(profile === undefined ? {} : { profile }),
     unicodeProfile: DEFAULT_UNICODE_PROFILE,
     ...(capabilitySnapshot === undefined ? {} : { capabilitySnapshot }),
+    styleStates: focusStates,
     ...(styleEnvironment.reducedMotion === undefined
       ? {}
       : { reducedMotion: styleEnvironment.reducedMotion }),

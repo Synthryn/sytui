@@ -113,7 +113,7 @@ func TestNativeAuthoritySnapshotRoutesFocusInputAndSemantics(t *testing.T) {
 	if _, err := reconciler.RegisterCallback("root/key:status", func(Event) {}); err != nil {
 		t.Fatalf("register callback: %v", err)
 	}
-	_, _, err = reconciler.Submit(Node{
+	_, submitted, err := reconciler.Submit(Node{
 		Kind:         KindView,
 		StyleClasses: "col gap-1",
 		Children: []Node{{
@@ -142,11 +142,20 @@ func TestNativeAuthoritySnapshotRoutesFocusInputAndSemantics(t *testing.T) {
 	if err != nil {
 		t.Fatalf("snapshot: %v", err)
 	}
-	if snapshot.Focus.FocusedNodeID == nil || *snapshot.Focus.FocusedNodeID != "2" {
+	if snapshot.Focus.FocusedNodeID != nil {
 		t.Fatalf("focus snapshot = %+v", snapshot.Focus)
 	}
 	if len(snapshot.SemanticSnapshot.Nodes) != 1 || snapshot.SemanticSnapshot.Nodes[0].Role != "button" {
 		t.Fatalf("semantic snapshot = %+v", snapshot.SemanticSnapshot)
+	}
+	focusedTarget := submitted.Handles["root/key:status"]
+	focused, err := session.DispatchFocus(focusedTarget.Node, focusedTarget.Generation, true)
+	if err != nil {
+		t.Fatalf("dispatch focus: %v", err)
+	}
+	if focused.Focus.FocusedNodeID == nil || *focused.Focus.FocusedNodeID != "2" ||
+		focused.SemanticSnapshot.FocusedNodeID == nil || *focused.SemanticSnapshot.FocusedNodeID != "2" {
+		t.Fatalf("focused snapshot = %+v", focused)
 	}
 	dispatched, err := session.DispatchKey("Enter", nil)
 	if err != nil {
@@ -165,7 +174,7 @@ func TestNativeAuthoritySnapshotRoutesFocusInputAndSemantics(t *testing.T) {
 	if ctrl.Input == nil || len(ctrl.Input.Modifiers) != 1 || ctrl.Input.Modifiers[0] != "ctrl" {
 		t.Fatalf("ctrl input snapshot = %+v", ctrl.Input)
 	}
-	if len(ctrl.Events) != 2 || ctrl.Events[0].Sequence != "3" || ctrl.Events[1].Sequence != "4" {
+	if len(ctrl.Events) != 2 || ctrl.Events[0].Sequence != "4" || ctrl.Events[1].Sequence != "5" {
 		t.Fatalf("persistent dispatcher sequences = %+v", ctrl.Events)
 	}
 	if err := session.Close(); err != nil {

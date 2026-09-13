@@ -105,6 +105,10 @@ func main() {
 		if err != nil {
 			fatal("snapshot before input for %s: %v", fixtureID, err)
 		}
+		nativeFocused, err := session.DispatchFocus(statusHandle.Node, statusHandle.Generation, true)
+		if err != nil {
+			fatal("focus input for %s: %v", fixtureID, err)
+		}
 		inputStimulus := stimulus["input"].(map[string]any)
 		nativeAfterInput, err := session.DispatchKey(stringValue(inputStimulus["key"]), stringSlice(inputStimulus["modifiers"]))
 		if err != nil {
@@ -157,14 +161,14 @@ func main() {
 				"transaction": fmt.Sprintf("%d", commit.Transaction),
 			},
 			"style":            nativeBeforeInput.Style,
-			"focus":            nativeBeforeInput.Focus,
+			"focus":            nativeFocused.Focus,
 			"input":            nativeAfterInput.Input,
 			"unsupported":      map[string]any{},
 			"events":           events,
 			"cancel":           cancel,
 			"close":            close,
 			"error":            errorSnapshot(stimulus),
-			"semanticSnapshot": nativeBeforeInput.SemanticSnapshot,
+			"semanticSnapshot": nativeFocused.SemanticSnapshot,
 			"version":          wireVersion(),
 			"limits": map[string]any{
 				"maxBatchBytes":      sytui.NativeWireMaxBatchBytes,

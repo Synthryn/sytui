@@ -330,6 +330,43 @@ func (s *Session) DispatchKey(key string, modifiers []string) (AuthoritySnapshot
 	return result, nil
 }
 
+// DispatchFocus routes one generation-scoped focus transition through Rust's
+// semantic dispatcher and returns the resulting authority snapshot. A blur
+// may pass node and generation as zero to clear the current focus.
+func (s *Session) DispatchFocus(node, generation uint64, focused bool) (AuthoritySnapshot, error) {
+	if s == nil {
+		return AuthoritySnapshot{}, &Error{Code: StatusInvalidHandle}
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	ptr, err := s.active()
+	if err != nil {
+		return AuthoritySnapshot{}, err
+	}
+	var snapshot C.SytuiSnapshot
+	var value C.SytuiError
+	status := C.sytui_session_dispatch_focus(
+		ptr,
+		C.uint64_t(node),
+		C.uint64_t(generation),
+		C.uint8_t(boolByte(focused)),
+		&snapshot,
+		&value,
+	)
+	if err := statusError(status, value); err != nil {
+		return AuthoritySnapshot{}, err
+	}
+	result, copyErr := copySnapshot(snapshot)
+	releaseErr := releaseSnapshot(&snapshot)
+	if copyErr != nil {
+		return AuthoritySnapshot{}, copyErr
+	}
+	if releaseErr != nil {
+		return AuthoritySnapshot{}, releaseErr
+	}
+	return result, nil
+}
+
 func modifierBits(modifiers []string) (uint16, error) {
 	var bits uint16
 	for _, modifier := range modifiers {

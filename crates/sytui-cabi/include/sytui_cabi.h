@@ -9,7 +9,7 @@ extern "C" {
 
 #define SYTUI_C_ABI_MAJOR UINT16_C(0)
 #define SYTUI_C_ABI_MIN_MINOR UINT16_C(3)
-#define SYTUI_C_ABI_MINOR UINT16_C(4)
+#define SYTUI_C_ABI_MINOR UINT16_C(5)
 #define SYTUI_MAX_BATCH_BYTES UINT64_C(1048576)
 #define SYTUI_MAX_SNAPSHOT_BYTES UINT64_C(1048576)
 #define SYTUI_CELL_FRAME_MAJOR UINT16_C(0)
@@ -20,7 +20,7 @@ extern "C" {
     "cd006bbe3a24d5834634e93e0dd679d8f04f050371d7aa8f07e553642d8a9a47"
 #define SYTUI_CELL_FRAME_CJK_WIDE_UNICODE_PROFILE_HASH \
     "32bc84e3c54a0541a03eb05769af803f4c2dd17a037fb062341da903aed4793f"
-#define SYTUI_C_ABI_MANIFEST_DIGEST "2dcbb36212469d772c1dd2d71741758e71fdf8fa62a7975875f4197b7803ee09"
+#define SYTUI_C_ABI_MANIFEST_DIGEST "443158dd24cc9971e8be60621b20c9eb96c603ba6c37b46d7b90d416e5457a6c"
 
 typedef uint32_t SytuiStatus;
 
@@ -164,6 +164,18 @@ SytuiStatus sytui_session_dispatch_key(
     const uint8_t *key,
     uint64_t key_len,
     uint16_t modifiers,
+    SytuiSnapshot *out,
+    SytuiError *error
+);
+/* Route one generation-scoped focus transition through the Rust semantic
+ * dispatcher. A focused target requires a live enabled focusable node and its
+ * current generation. A blur may pass zero node and generation to clear the
+ * current target. */
+SytuiStatus sytui_session_dispatch_focus(
+    SytuiSession *session,
+    uint64_t node,
+    uint64_t generation,
+    uint8_t focused,
     SytuiSnapshot *out,
     SytuiError *error
 );

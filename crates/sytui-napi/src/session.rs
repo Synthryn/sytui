@@ -2928,7 +2928,7 @@ fn resolve_input_target(
         if engine.node(native_target).is_err() {
             return Err(BindingError::invalid_input("focus target is stale"));
         }
-        if *focused && !focusable_node(engine, native_target) {
+        if *focused && !semantic_focusable_node(engine, native_target) {
             return Err(BindingError::invalid_input("focus target is ineligible"));
         }
         let public_target = if target_bindings.is_empty() {
@@ -3104,6 +3104,11 @@ mod input_target_tests {
                 handle: child,
                 name: text("focusable"),
                 value: PropertyValue::Bool(true),
+            },
+            Mutation::SetProperty {
+                handle: child,
+                name: text("semanticRole"),
+                value: PropertyValue::Text(text("button")),
             },
             Mutation::SetProperty {
                 handle: child,
@@ -5795,11 +5800,11 @@ fn committed_focus(
         let handle = scene_handle(engine, identity).ok_or_else(|| {
             BindingError::invalid_input("commit focus evidence names a stale node")
         })?;
-        if !focusable_node(engine, handle) {
+        if !semantic_focusable_node(engine, handle) {
             // `focus` is also a style predicate. Ignore evidence on nodes that
             // cannot receive interaction focus instead of turning a visual
             // state update into an input admission failure.
-            return Ok(previous.filter(|focused| focusable_node(engine, *focused)));
+            return Ok(previous.filter(|focused| semantic_focusable_node(engine, *focused)));
         }
         return Ok(Some(handle));
     }
@@ -5808,7 +5813,7 @@ fn committed_focus(
     if blurred.contains(&(previous.node().get(), previous.generation().get())) {
         return Ok(None);
     }
-    Ok(focusable_node(engine, previous).then_some(previous))
+    Ok(semantic_focusable_node(engine, previous).then_some(previous))
 }
 
 fn scene_handle(engine: &Engine, identity: StyleCacheNodeIdentity) -> Option<HostHandle> {
@@ -5825,6 +5830,11 @@ fn focusable_node(engine: &Engine, handle: HostHandle) -> bool {
     engine.node(handle).ok().is_some_and(|node| {
         property_bool(node.styles(), "focusable") && !property_bool(node.styles(), "disabled")
     })
+}
+
+fn semantic_focusable_node(engine: &Engine, handle: HostHandle) -> bool {
+    focusable_node(engine, handle)
+        && engine.node(handle).ok().is_some_and(|node| semantic_role_property(&node).is_some())
 }
 
 fn set_focus_observables(snapshot: &mut NativeAuthoritySnapshot, focused_node: Option<HostHandle>) {
@@ -5894,6 +5904,13 @@ fn authority_snapshot(
             },
         })
         .collect();
+    if let Some(focused_node) = focused_node {
+        if !semantic_nodes.iter().any(|node| node.id == focused_node.node().get().to_string()) {
+            return Err(BindingError::invalid_input(
+                "focused node is missing from the semantic snapshot",
+            ));
+        }
+    }
     Ok(NativeAuthoritySnapshot {
         scene: NativeSceneSnapshot { root_id, nodes },
         style: NativeStyleSnapshot { classes },

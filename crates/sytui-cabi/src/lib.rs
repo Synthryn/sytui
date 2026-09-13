@@ -8,7 +8,7 @@
 #![allow(unsafe_code, reason = "Raw pointers are the required C ABI boundary.")]
 
 use std::{
-    collections::{BTreeMap, BTreeSet},
+    collections::{BTreeMap, BTreeSet, HashMap},
     panic::{AssertUnwindSafe, catch_unwind},
     ptr, slice,
     sync::{
@@ -19,8 +19,8 @@ use std::{
 
 use serde::Serialize;
 use sytui_frontend::{
-    CallbackHandle, CommandOutcome, HostHandle, KeyPhase, Modifiers, SemanticDispatcher,
-    SemanticEvent,
+    CallbackBinding, CallbackHandle, CommandOutcome, HostHandle, KeyPhase, Modifiers,
+    SemanticDispatcher, SemanticEvent, ViewId,
 };
 
 #[cfg(test)]
@@ -31,14 +31,16 @@ use sytui_engine::{
     RuntimeError, RuntimeEvent, RuntimeSessionOptions, SessionHandle, UnicodeClusterKind,
     UnicodeProfile, try_segment_utf8,
 };
-use sytui_protocol::{BoundedText, CallbackToken, EventSequence, SemanticRole, TransactionId};
+use sytui_protocol::{
+    BoundedText, CallbackToken, EventSequence, NodeGeneration, NodeId, SemanticRole, TransactionId,
+};
 
 /// Current major revision of the C ABI.
 pub const SYTUI_C_ABI_MAJOR: u16 = 0;
 /// Oldest minor revision accepted by the C ABI handshake.
 pub const SYTUI_C_ABI_MIN_MINOR: u16 = 3;
 /// Current minor revision of the C ABI.
-pub const SYTUI_C_ABI_MINOR: u16 = 4;
+pub const SYTUI_C_ABI_MINOR: u16 = 5;
 /// Current C ABI revision advertised during handshake.
 pub const SYTUI_C_ABI_VERSION: SytuiVersion =
     SytuiVersion { major: SYTUI_C_ABI_MAJOR, minor: SYTUI_C_ABI_MINOR };
@@ -48,7 +50,7 @@ pub const SYTUI_MAX_BATCH_BYTES: u64 = sytui_protocol::MAX_BATCH_BYTES as u64;
 pub const SYTUI_MAX_SNAPSHOT_BYTES: u64 = sytui_protocol::MAX_BATCH_BYTES as u64;
 /// SHA-256 digest of the canonical C ABI contract manifest.
 pub const SYTUI_C_ABI_MANIFEST_DIGEST: &str =
-    "2dcbb36212469d772c1dd2d71741758e71fdf8fa62a7975875f4197b7803ee09";
+    "443158dd24cc9971e8be60621b20c9eb96c603ba6c37b46d7b90d416e5457a6c";
 
 /// Status returned by every fallible C ABI operation.
 pub type SytuiStatus = u32;
@@ -177,6 +179,7 @@ pub struct SytuiSession {
     handle: SessionHandle,
     close: CloseGate,
     cell_frame_profile: Mutex<Option<UnicodeProfile>>,
+    focus: Mutex<Option<HostHandle>>,
     observations: Mutex<ObservationState>,
     dispatcher: Mutex<DispatcherState>,
 }
@@ -190,7 +193,10 @@ struct ObservationState {
 struct DispatcherState {
     dispatcher: SemanticDispatcher,
     registrations: BTreeMap<CallbackToken, CallbackHandle>,
+    registration_targets: HashMap<CallbackToken, HostHandle>,
+    focus_registrations: HashMap<HostHandle, CallbackHandle>,
     next_sequence: u64,
+    next_focus_sequence: u64,
     callback_invocations: Arc<AtomicU64>,
 }
 
@@ -199,23 +205,31 @@ impl DispatcherState {
         Self {
             dispatcher: SemanticDispatcher::for_session(session),
             registrations: BTreeMap::new(),
+            registration_targets: HashMap::new(),
+            focus_registrations: HashMap::new(),
             next_sequence: 1,
+            next_focus_sequence: 1,
             callback_invocations: Arc::new(AtomicU64::new(0)),
         }
     }
 
-    fn register(&mut self, token: CallbackToken) -> Result<(), Failure> {
-        if self.registrations.contains_key(&token) {
+    fn register_target(&mut self, target: HostHandle, token: CallbackToken) -> Result<(), Failure> {
+        if self.registration_targets.get(&token) == Some(&target) {
             return Ok(());
+        }
+        if let Some(registration) = self.registrations.remove(&token) {
+            registration.remove();
+            self.registration_targets.remove(&token);
         }
         let invocations = Arc::clone(&self.callback_invocations);
         let handle = self
             .dispatcher
-            .register_with_token(token, move |_| {
+            .register_binding(CallbackBinding::new(ViewId::from_handle(target), token), move |_| {
                 invocations.fetch_add(1, Ordering::Relaxed);
             })
             .map_err(|_| Failure::new(SYTUI_STATUS_RUNTIME_ERROR))?;
         self.registrations.insert(token, handle);
+        self.registration_targets.insert(token, target);
         Ok(())
     }
 
@@ -227,6 +241,28 @@ impl DispatcherState {
             .checked_add(1)
             .ok_or_else(|| Failure::new(SYTUI_STATUS_INTERNAL_ERROR))?;
         Ok(sequence)
+    }
+
+    fn next_focus_sequence(&mut self) -> Result<EventSequence, Failure> {
+        let sequence = EventSequence::new(self.next_focus_sequence)
+            .map_err(|_| Failure::new(SYTUI_STATUS_INTERNAL_ERROR))?;
+        self.next_focus_sequence = self
+            .next_focus_sequence
+            .checked_add(1)
+            .ok_or_else(|| Failure::new(SYTUI_STATUS_INTERNAL_ERROR))?;
+        Ok(sequence)
+    }
+
+    fn ensure_focus_registration(&mut self, target: HostHandle) -> Result<(), Failure> {
+        if self.focus_registrations.contains_key(&target) {
+            return Ok(());
+        }
+        let handle = self
+            .dispatcher
+            .register_for_target(target, |_| {})
+            .map_err(|_| Failure::new(SYTUI_STATUS_RUNTIME_ERROR))?;
+        self.focus_registrations.insert(target, handle);
+        Ok(())
     }
 }
 
@@ -906,16 +942,15 @@ fn semantic_role_property(node: &NodeSnapshot) -> Option<SemanticRole> {
         .and_then(SemanticRole::parse)
 }
 
-fn focusable_handle(engine: &Engine) -> Result<Option<HostHandle>, Failure> {
-    let mut handles = Vec::new();
-    for root in engine.roots() {
-        collect_scene_handles(engine, root, &mut handles)?;
+fn validate_focus_target(engine: &Engine, target: HostHandle) -> Result<(), Failure> {
+    let node = engine.node(target).map_err(|_| Failure::new(SYTUI_STATUS_INVALID_ARGUMENT))?;
+    if !property_bool(node.styles(), "focusable")
+        || property_bool(node.styles(), "disabled")
+        || semantic_role_property(&node).is_none()
+    {
+        return Err(Failure::new(SYTUI_STATUS_INVALID_ARGUMENT));
     }
-    Ok(handles.into_iter().find(|handle| {
-        engine.node(*handle).ok().is_some_and(|node| {
-            property_bool(node.styles(), "focusable") && !property_bool(node.styles(), "disabled")
-        })
-    }))
+    Ok(())
 }
 
 fn semantic_node_snapshot(
@@ -982,6 +1017,7 @@ fn semantic_node_snapshot(
 fn authority_snapshot(
     runtime: &Runtime,
     handle: SessionHandle,
+    focused: Option<HostHandle>,
     observations: &ObservationState,
 ) -> Result<AuthoritySnapshot, Failure> {
     let engine = runtime.engine(handle).map_err(|error| map_runtime_error(&error))?;
@@ -1040,7 +1076,13 @@ fn authority_snapshot(
             },
         })
         .collect();
-    let focused_node_id = focus_order.first().cloned();
+    if let Some(target) = focused {
+        validate_focus_target(engine, target)?;
+        if !semantic_nodes.iter().any(|node| node.id == target.node().get().to_string()) {
+            return Err(Failure::new(SYTUI_STATUS_INVALID_ARGUMENT));
+        }
+    }
+    let focused_node_id = focused.map(|target| target.node().get().to_string());
     Ok(AuthoritySnapshot {
         scene: SceneSnapshot { root_id, nodes },
         style: StyleSnapshot { classes },
@@ -1080,9 +1122,59 @@ fn modifier_names(bits: u16) -> Vec<String> {
     .collect()
 }
 
+fn dispatch_focus(
+    runtime: &Runtime,
+    handle: SessionHandle,
+    node: u64,
+    generation: u64,
+    focused: bool,
+    dispatcher: &mut DispatcherState,
+    current: &mut Option<HostHandle>,
+) -> Result<(), Failure> {
+    let engine = runtime.engine(handle).map_err(|error| map_runtime_error(&error))?;
+    let target = if focused || node != 0 || generation != 0 {
+        let node = NodeId::new(node).map_err(|_| Failure::new(SYTUI_STATUS_INVALID_ARGUMENT))?;
+        let generation = NodeGeneration::new(generation)
+            .map_err(|_| Failure::new(SYTUI_STATUS_INVALID_ARGUMENT))?;
+        let target = HostHandle::new(handle.session_id(), node, generation);
+        validate_focus_target(engine, target)?;
+        Some(target)
+    } else {
+        *current
+    };
+    let Some(target) = target else {
+        *current = None;
+        return Ok(());
+    };
+    if let Some(token) = engine
+        .node(target)
+        .map_err(|_| Failure::new(SYTUI_STATUS_INVALID_ARGUMENT))?
+        .callback_token()
+    {
+        dispatcher.register_target(target, token)?;
+    } else {
+        dispatcher.ensure_focus_registration(target)?;
+    }
+    let event = SemanticEvent::Focus {
+        sequence: dispatcher.next_focus_sequence()?,
+        target: Some(target),
+        focused,
+    };
+    let receipt = dispatcher
+        .dispatcher
+        .dispatch_event(event)
+        .map_err(|_| Failure::new(SYTUI_STATUS_RUNTIME_ERROR))?;
+    if !receipt.is_dispatched() {
+        return Err(Failure::new(SYTUI_STATUS_RUNTIME_ERROR));
+    }
+    *current = focused.then_some(target);
+    Ok(())
+}
+
 fn dispatch_key(
     runtime: &Runtime,
     handle: SessionHandle,
+    focused: Option<HostHandle>,
     key: &str,
     modifier_bits: u16,
     dispatcher: &mut DispatcherState,
@@ -1090,8 +1182,10 @@ fn dispatch_key(
     let modifiers =
         Modifiers::new(modifier_bits).map_err(|_| Failure::new(SYTUI_STATUS_INVALID_ARGUMENT))?;
     let engine = runtime.engine(handle).map_err(|error| map_runtime_error(&error))?;
-    let target = focusable_handle(engine)?;
-    let Some(target) = target else {
+    if let Some(target) = focused {
+        validate_focus_target(engine, target)?;
+    }
+    let Some(target) = focused else {
         return Ok((
             InputSnapshot {
                 command_id: String::new(),
@@ -1115,7 +1209,7 @@ fn dispatch_key(
     let mut events = Vec::new();
     let mut completed = false;
     if let Some(token) = token {
-        dispatcher.register(token)?;
+        dispatcher.register_target(target, token)?;
         let sequence = dispatcher.next_sequence()?;
         let key_event = SemanticEvent::Key {
             sequence,
@@ -1381,6 +1475,7 @@ pub unsafe extern "C" fn sytui_runtime_open_session_with_size(
             handle,
             close: CloseGate::default(),
             cell_frame_profile: Mutex::new(None),
+            focus: Mutex::new(None),
             observations: Mutex::new(ObservationState::default()),
             dispatcher: Mutex::new(DispatcherState::new(handle.session_id())),
         }));
@@ -1483,10 +1578,22 @@ pub unsafe extern "C" fn sytui_session_submit(
         let session = session_ref(session)?;
         session_is_open(session)?;
         let batch = input_bytes(batch, batch_len)?;
+        let previous_focus =
+            *session.focus.lock().map_err(|_| Failure::new(SYTUI_STATUS_INTERNAL_ERROR))?;
         let mut runtime = lock_runtime(&session.runtime)?;
         let receipt = runtime
             .submit_bytes(session.handle, batch)
             .map_err(|error| map_runtime_error(&error))?;
+        let clear_focus = previous_focus.is_some_and(|target| {
+            runtime
+                .engine(session.handle)
+                .ok()
+                .is_none_or(|engine| validate_focus_target(engine, target).is_err())
+        });
+        drop(runtime);
+        if clear_focus {
+            *session.focus.lock().map_err(|_| Failure::new(SYTUI_STATUS_INTERNAL_ERROR))? = None;
+        }
         *out = SytuiCommitReceipt {
             accepted: u8::from(receipt.accepted),
             woke: u8::from(receipt.woke),
@@ -1523,8 +1630,11 @@ pub unsafe extern "C" fn sytui_session_snapshot(
             .lock()
             .map_err(|_| Failure::new(SYTUI_STATUS_INTERNAL_ERROR))?
             .clone();
+        let focused =
+            *session.focus.lock().map_err(|_| Failure::new(SYTUI_STATUS_INTERNAL_ERROR))?;
         let runtime = lock_runtime(&session.runtime)?;
-        *out = snapshot_bytes(authority_snapshot(&runtime, session.handle, &observations)?)?;
+        *out =
+            snapshot_bytes(authority_snapshot(&runtime, session.handle, focused, &observations)?)?;
         Ok(())
     })
 }
@@ -1560,10 +1670,12 @@ pub unsafe extern "C" fn sytui_session_dispatch_key(
             return Err(Failure::new(SYTUI_STATUS_INVALID_ARGUMENT));
         }
         let (input, events) = {
+            let focused =
+                *session.focus.lock().map_err(|_| Failure::new(SYTUI_STATUS_INTERNAL_ERROR))?;
             let runtime = lock_runtime(&session.runtime)?;
             let mut dispatcher =
                 session.dispatcher.lock().map_err(|_| Failure::new(SYTUI_STATUS_INTERNAL_ERROR))?;
-            dispatch_key(&runtime, session.handle, key, modifiers, &mut dispatcher)?
+            dispatch_key(&runtime, session.handle, focused, key, modifiers, &mut dispatcher)?
         };
         let observations = {
             let mut state = session
@@ -1574,8 +1686,66 @@ pub unsafe extern "C" fn sytui_session_dispatch_key(
             state.events = events;
             state.clone()
         };
+        let focused =
+            *session.focus.lock().map_err(|_| Failure::new(SYTUI_STATUS_INTERNAL_ERROR))?;
         let runtime = lock_runtime(&session.runtime)?;
-        *out = snapshot_bytes(authority_snapshot(&runtime, session.handle, &observations)?)?;
+        *out =
+            snapshot_bytes(authority_snapshot(&runtime, session.handle, focused, &observations)?)?;
+        Ok(())
+    })
+}
+
+/// Route one generation-scoped focus transition through the Rust semantic
+/// dispatcher and return the resulting authority snapshot. A focused target
+/// requires a live enabled focusable node and its current generation. A blur
+/// may pass zero node and generation to clear the current target.
+///
+/// # Safety
+/// `session` must be a live pointer returned by this crate. `out` must point to
+/// writable storage for one [`SytuiSnapshot`] descriptor. `error`, when
+/// non-null, must point to writable storage for one [`SytuiError`]. All
+/// non-null pointers must remain valid for this call.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn sytui_session_dispatch_focus(
+    session: *mut SytuiSession,
+    node: u64,
+    generation: u64,
+    focused: u8,
+    out: *mut SytuiSnapshot,
+    error: *mut SytuiError,
+) -> SytuiStatus {
+    ffi(error, || {
+        let out = output_slot(out)?;
+        *out = SytuiSnapshot::default();
+        let session = session_ref(session)?;
+        session_is_open(session)?;
+        if focused > 1 {
+            return Err(Failure::new(SYTUI_STATUS_INVALID_ARGUMENT));
+        }
+        let mut current =
+            session.focus.lock().map_err(|_| Failure::new(SYTUI_STATUS_INTERNAL_ERROR))?;
+        {
+            let runtime = lock_runtime(&session.runtime)?;
+            let mut dispatcher =
+                session.dispatcher.lock().map_err(|_| Failure::new(SYTUI_STATUS_INTERNAL_ERROR))?;
+            dispatch_focus(
+                &runtime,
+                session.handle,
+                node,
+                generation,
+                focused == 1,
+                &mut dispatcher,
+                &mut current,
+            )?;
+        }
+        let observations = session
+            .observations
+            .lock()
+            .map_err(|_| Failure::new(SYTUI_STATUS_INTERNAL_ERROR))?
+            .clone();
+        let runtime = lock_runtime(&session.runtime)?;
+        *out =
+            snapshot_bytes(authority_snapshot(&runtime, session.handle, *current, &observations)?)?;
         Ok(())
     })
 }
@@ -2033,6 +2203,70 @@ mod tests {
         .unwrap_or_else(|_| unreachable!())
     }
 
+    fn remove_status_batch(session: SessionId) -> Vec<u8> {
+        let status = HostHandle::new(
+            session,
+            NodeId::new(2).unwrap_or_else(|_| unreachable!()),
+            NodeGeneration::new(1).unwrap_or_else(|_| unreachable!()),
+        );
+        MutationBatch::new(
+            CURRENT_PROTOCOL_REVISION,
+            vec![
+                Mutation::Delete { handle: status },
+                Mutation::Commit {
+                    transaction: TransactionId::new(3).unwrap_or_else(|_| unreachable!()),
+                },
+            ],
+        )
+        .unwrap_or_else(|_| unreachable!())
+        .encode()
+        .unwrap_or_else(|_| unreachable!())
+    }
+
+    fn add_second_status_batch(session: SessionId) -> Vec<u8> {
+        let root = HostHandle::new(
+            session,
+            NodeId::new(1).unwrap_or_else(|_| unreachable!()),
+            NodeGeneration::new(1).unwrap_or_else(|_| unreachable!()),
+        );
+        let second = HostHandle::new(
+            session,
+            NodeId::new(3).unwrap_or_else(|_| unreachable!()),
+            NodeGeneration::new(1).unwrap_or_else(|_| unreachable!()),
+        );
+        let text = |value: &str| {
+            BoundedText::try_from_str(value, sytui_protocol::MAX_TEXT_BYTES)
+                .unwrap_or_else(|_| unreachable!())
+        };
+        MutationBatch::new(
+            CURRENT_PROTOCOL_REVISION,
+            vec![
+                Mutation::CreateText { handle: second, parent: root, text: text("second") },
+                Mutation::SetStyle {
+                    handle: second,
+                    name: text("focusable"),
+                    value: PropertyValue::Bool(true),
+                },
+                Mutation::SetProperty {
+                    handle: second,
+                    name: text("semanticRole"),
+                    value: PropertyValue::Text(text("button")),
+                },
+                Mutation::CallbackToken {
+                    handle: second,
+                    token: sytui_protocol::CallbackToken::new(2).unwrap_or_else(|_| unreachable!()),
+                },
+                Mutation::Append { parent: root, child: second },
+                Mutation::Commit {
+                    transaction: TransactionId::new(2).unwrap_or_else(|_| unreachable!()),
+                },
+            ],
+        )
+        .unwrap_or_else(|_| unreachable!())
+        .encode()
+        .unwrap_or_else(|_| unreachable!())
+    }
+
     fn cell_frame(transaction: u64) -> Vec<u8> {
         cell_frame_with_profile(
             transaction,
@@ -2147,15 +2381,26 @@ mod tests {
             std::slice::from_raw_parts(snapshot.bytes, usize::try_from(snapshot.len).unwrap())
         };
         let value: serde_json::Value = serde_json::from_slice(snapshot_bytes).unwrap();
-        assert_eq!(value["focus"]["focusedNodeId"], "2");
+        assert_eq!(value["focus"]["focusedNodeId"], serde_json::Value::Null);
+        assert_eq!(value["semanticSnapshot"]["focusedNodeId"], serde_json::Value::Null);
         assert_eq!(value["semanticSnapshot"]["nodes"][0]["role"], "button");
         // SAFETY: The descriptor was returned by the preceding snapshot call
         // and is released exactly once.
         assert_eq!(unsafe { sytui_snapshot_release(&mut snapshot, &mut error) }, SYTUI_STATUS_OK);
 
+        assert_eq!(
+            unsafe { sytui_session_dispatch_focus(session, 2, 1, 1, &mut snapshot, &mut error) },
+            SYTUI_STATUS_OK
+        );
+        let snapshot_bytes = unsafe {
+            std::slice::from_raw_parts(snapshot.bytes, usize::try_from(snapshot.len).unwrap())
+        };
+        let value: serde_json::Value = serde_json::from_slice(snapshot_bytes).unwrap();
+        assert_eq!(value["focus"]["focusedNodeId"], "2");
+        assert_eq!(value["semanticSnapshot"]["focusedNodeId"], "2");
+        assert_eq!(unsafe { sytui_snapshot_release(&mut snapshot, &mut error) }, SYTUI_STATUS_OK);
+
         let key = b"Enter";
-        // SAFETY: The key is borrowed for this synchronous call and output and
-        // error pointers refer to local storage.
         assert_eq!(
             unsafe {
                 sytui_session_dispatch_key(
@@ -2175,9 +2420,93 @@ mod tests {
         let value: serde_json::Value = serde_json::from_slice(snapshot_bytes).unwrap();
         assert_eq!(value["input"]["outcome"], "completed");
         assert_eq!(value["events"].as_array().unwrap().len(), 2);
-        // SAFETY: The descriptor was returned by the dispatch call and is
-        // released exactly once.
         assert_eq!(unsafe { sytui_snapshot_release(&mut snapshot, &mut error) }, SYTUI_STATUS_OK);
+
+        let second =
+            add_second_status_batch(SessionId::new(session_id).unwrap_or_else(|_| unreachable!()));
+        assert_eq!(
+            unsafe {
+                sytui_session_submit(
+                    session,
+                    second.as_ptr(),
+                    u64::try_from(second.len()).unwrap_or_else(|_| unreachable!()),
+                    &mut receipt,
+                    &mut error,
+                )
+            },
+            SYTUI_STATUS_OK
+        );
+        let mut drained = SytuiEventDrain::default();
+        assert_eq!(
+            unsafe { sytui_session_drain_events(session, 1, &mut drained, &mut error) },
+            SYTUI_STATUS_OK
+        );
+        assert_eq!(unsafe { sytui_event_drain_release(&mut drained, &mut error) }, SYTUI_STATUS_OK);
+        assert_eq!(
+            unsafe { sytui_session_dispatch_focus(session, 3, 1, 1, &mut snapshot, &mut error) },
+            SYTUI_STATUS_OK
+        );
+        let snapshot_bytes = unsafe {
+            std::slice::from_raw_parts(snapshot.bytes, usize::try_from(snapshot.len).unwrap())
+        };
+        let value: serde_json::Value = serde_json::from_slice(snapshot_bytes).unwrap();
+        assert_eq!(value["focus"]["focusedNodeId"], "3");
+        assert_eq!(value["semanticSnapshot"]["focusedNodeId"], "3");
+        assert_eq!(unsafe { sytui_snapshot_release(&mut snapshot, &mut error) }, SYTUI_STATUS_OK);
+
+        assert_eq!(
+            unsafe { sytui_session_dispatch_focus(session, 0, 0, 0, &mut snapshot, &mut error) },
+            SYTUI_STATUS_OK
+        );
+        let snapshot_bytes = unsafe {
+            std::slice::from_raw_parts(snapshot.bytes, usize::try_from(snapshot.len).unwrap())
+        };
+        let value: serde_json::Value = serde_json::from_slice(snapshot_bytes).unwrap();
+        assert_eq!(value["focus"]["focusedNodeId"], serde_json::Value::Null);
+        assert_eq!(value["semanticSnapshot"]["focusedNodeId"], serde_json::Value::Null);
+        assert_eq!(unsafe { sytui_snapshot_release(&mut snapshot, &mut error) }, SYTUI_STATUS_OK);
+
+        assert_eq!(
+            unsafe { sytui_session_dispatch_focus(session, 2, 1, 1, &mut snapshot, &mut error) },
+            SYTUI_STATUS_OK
+        );
+        assert_eq!(unsafe { sytui_snapshot_release(&mut snapshot, &mut error) }, SYTUI_STATUS_OK);
+        let removal =
+            remove_status_batch(SessionId::new(session_id).unwrap_or_else(|_| unreachable!()));
+        assert_eq!(
+            unsafe {
+                sytui_session_submit(
+                    session,
+                    removal.as_ptr(),
+                    u64::try_from(removal.len()).unwrap_or_else(|_| unreachable!()),
+                    &mut receipt,
+                    &mut error,
+                )
+            },
+            SYTUI_STATUS_OK
+        );
+        let mut drained = SytuiEventDrain::default();
+        assert_eq!(
+            unsafe { sytui_session_drain_events(session, 1, &mut drained, &mut error) },
+            SYTUI_STATUS_OK
+        );
+        assert_eq!(unsafe { sytui_event_drain_release(&mut drained, &mut error) }, SYTUI_STATUS_OK);
+        assert_eq!(
+            unsafe { sytui_session_snapshot(session, &mut snapshot, &mut error) },
+            SYTUI_STATUS_OK
+        );
+        let snapshot_bytes = unsafe {
+            std::slice::from_raw_parts(snapshot.bytes, usize::try_from(snapshot.len).unwrap())
+        };
+        let value: serde_json::Value = serde_json::from_slice(snapshot_bytes).unwrap();
+        assert_eq!(value["focus"]["focusedNodeId"], serde_json::Value::Null);
+        assert_eq!(value["semanticSnapshot"]["focusedNodeId"], serde_json::Value::Null);
+        assert_eq!(unsafe { sytui_snapshot_release(&mut snapshot, &mut error) }, SYTUI_STATUS_OK);
+        assert_eq!(
+            unsafe { sytui_session_dispatch_focus(session, 2, 1, 1, &mut snapshot, &mut error) },
+            SYTUI_STATUS_INVALID_ARGUMENT
+        );
+
         // SAFETY: Both slots contain owners returned by this crate.
         unsafe {
             assert_eq!(sytui_session_release(&mut session, &mut error), SYTUI_STATUS_OK);

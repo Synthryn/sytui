@@ -25,6 +25,13 @@ const CORPUS_PATH = join(ROOT, "spec", "sytui", "cross-language-corpus.json");
 const TESTING_DIST_PATH = join(ROOT, "packages", "sytui-testing", "dist", "index.js");
 const HOST_DIST_PATH = join(ROOT, "packages", "sytui-host-node", "dist", "index.js");
 const SPEC_DIST_PATH = join(ROOT, "packages", "sytui-spec", "dist", "index.js");
+const FACADE_CONTEXT_DIST_PATH = join(
+  ROOT,
+  "packages",
+  "sytui",
+  "dist",
+  "native-facade-context.js",
+);
 const NODE_MAJOR = 22;
 const COMMAND_TIMEOUT_MS = 10 * 60 * 1000;
 const MAX_CORPUS_BYTES = 4 * 1024 * 1024;
@@ -116,6 +123,7 @@ async function loadModule(path, label) {
 
 async function loadAuthorityPackage() {
   return {
+    facade: await loadModule(FACADE_CONTEXT_DIST_PATH, "sytui native facade context"),
     host: await loadModule(HOST_DIST_PATH, "@sytui/host-node"),
     spec: await loadModule(SPEC_DIST_PATH, "@sytui/spec"),
   };
@@ -474,7 +482,7 @@ function captureRustSequence(batches, packages, stimulus = null) {
   let acknowledgement = null;
   try {
     for (const [index, batch] of batches.entries()) {
-      const context = stimulus === null ? undefined : focusContext(index + 1);
+      const context = stimulus === null ? undefined : focusContext(index + 1, packages.facade);
       acknowledgement =
         context !== undefined && session.commitWithContext !== undefined
           ? session.commitWithContext(batch, context)
@@ -531,15 +539,23 @@ function captureRustSequence(batches, packages, stimulus = null) {
   }
 }
 
-function focusContext(sceneRevision) {
-  return {
-    sessionGeneration: "1",
-    sceneRevision: String(sceneRevision),
-    rootEpoch: "0",
-    columns: 80,
-    rows: 24,
-    styleStates: [{ node: "2", generation: "1", focus: true }],
-  };
+function focusContext(sceneRevision, facade) {
+  const targetBindings = [{ publicNode: "2", nativeNode: "2", generation: "1" }];
+  return facade.nativeCommitContext(
+    {
+      accessibility: { focusedNodeId: "2" },
+      sceneRevision: String(sceneRevision),
+      sessionGeneration: "1",
+    },
+    null,
+    BigInt(sceneRevision),
+    { columns: 80, rows: 24 },
+    targetBindings,
+    {},
+    undefined,
+    undefined,
+    undefined,
+  );
 }
 
 function waitForReadyInput(session) {

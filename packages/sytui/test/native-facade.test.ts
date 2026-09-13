@@ -23,6 +23,7 @@ import {
   trackNativeRoot,
 } from "../src/native-facade.ts";
 import { createSytuiRenderRoot } from "../src/index.ts";
+import { nativeCommitContext as productionNativeCommitContext } from "../src/native-facade-context.ts";
 import {
   admitNativeInput,
   feedNativeInput,
@@ -275,6 +276,40 @@ describe("native public facade bridge", () => {
       modes,
     });
     await bridge.dispose();
+  });
+
+  it("publishes generation-scoped focus evidence from committed artifacts", () => {
+    const artifacts = nativeInteractionArtifacts();
+    const focused = Object.freeze({
+      ...artifacts,
+      accessibility: Object.freeze({ ...artifacts.accessibility, focusedNodeId: "1" }),
+    });
+    const bindings = [{ publicNode: "1", nativeNode: "2", generation: "7" }];
+    const context = productionNativeCommitContext(
+      focused,
+      null,
+      1n,
+      { columns: 80, rows: 24 },
+      bindings,
+      {},
+      undefined,
+      undefined,
+      undefined,
+    );
+    expect(context.styleStates).toEqual([{ node: "2", generation: "7", focus: true }]);
+
+    const cleared = productionNativeCommitContext(
+      artifacts,
+      null,
+      2n,
+      { columns: 80, rows: 24 },
+      bindings,
+      {},
+      undefined,
+      undefined,
+      undefined,
+    );
+    expect(cleared.styleStates).toEqual([{ node: "2", generation: "7", focus: false }]);
   });
 
   it("discards a superseded natural overlay output before publishing it", async () => {

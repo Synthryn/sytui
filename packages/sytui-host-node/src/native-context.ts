@@ -29,6 +29,7 @@ export interface NativeStyleDataState {
   readonly value: string;
 }
 
+/** Derive generation-scoped native focus evidence from the committed target. */
 /** Public scene metadata carried with an admitted native mutation. */
 export interface NativeCommitContext {
   readonly sessionGeneration: string;
