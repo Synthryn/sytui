@@ -6,6 +6,12 @@ import { fileURLToPath } from "node:url";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
+const RESOURCE_SAFE_ENVIRONMENT = Object.freeze({
+  // Rust 1.85 clippy can abort in rustc's incremental cleanup on macOS.
+  CARGO_BUILD_JOBS: "1",
+  CARGO_INCREMENTAL: "0",
+});
+
 const CHECKS = Object.freeze([
   Object.freeze({ args: ["fmt", "--all", "--", "--check"] }),
   Object.freeze({
@@ -40,8 +46,12 @@ export function runRustChecks({
       cwd: root,
       env:
         check.rustflags === undefined
-          ? environment
-          : { ...environment, RUSTFLAGS: check.rustflags },
+          ? { ...environment, ...RESOURCE_SAFE_ENVIRONMENT }
+          : {
+              ...environment,
+              ...RESOURCE_SAFE_ENVIRONMENT,
+              RUSTFLAGS: check.rustflags,
+            },
       shell: false,
       stdio: "inherit",
       windowsHide: true,

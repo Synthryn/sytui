@@ -7,7 +7,12 @@ void test("runs the locked Rust gate without shell quoting on Windows and POSIX"
     ["win32", "cargo.exe"],
     ["linux", "cargo"],
   ]) {
-    const environment = { PATH: "test-path", RUSTFLAGS: "inherited" };
+    const environment = {
+      PATH: "test-path",
+      RUSTFLAGS: "inherited",
+      CARGO_BUILD_JOBS: "99",
+      CARGO_INCREMENTAL: "1",
+    };
     const calls = [];
     const status = runRustChecks({
       root: "test-root",
@@ -42,9 +47,13 @@ void test("runs the locked Rust gate without shell quoting on Windows and POSIX"
         [command, ["metadata", "--no-deps", "--format-version", "1", "--locked"]],
       ],
     );
-    assert.equal(calls[0].options.env, environment);
+    assert.equal(calls[0].options.env.PATH, environment.PATH);
+    assert.equal(calls[0].options.env.CARGO_BUILD_JOBS, "1");
+    assert.equal(calls[0].options.env.CARGO_INCREMENTAL, "0");
     assert.equal(calls[1].options.env.RUSTFLAGS, "-D warnings");
     assert.equal(environment.RUSTFLAGS, "inherited");
+    assert.equal(environment.CARGO_BUILD_JOBS, "99");
+    assert.equal(environment.CARGO_INCREMENTAL, "1");
     assert.equal(
       calls.every(({ options }) => options.shell === false),
       true,
