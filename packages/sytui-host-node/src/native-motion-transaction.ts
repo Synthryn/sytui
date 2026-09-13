@@ -146,6 +146,7 @@ export interface NativeMotionFrameTransactionInput {
 export function createNativeMotionFrameTransaction(
   input: NativeMotionFrameTransactionInput,
 ): NativeMotionFrameTransaction {
+  assertMotionFrameOwner(input.frame, input.handle);
   const transactionValue = input.allocator.allocate();
   if (transactionValue <= 0n || transactionValue > MAX_U64) {
     throw new RangeError("native motion transaction allocator returned an invalid uint64");
@@ -194,6 +195,19 @@ export function createNativeMotionFrameTransaction(
       return settled;
     },
   });
+}
+
+function assertMotionFrameOwner(frame: NativeMotionFrame, handle: SliceHandle): void {
+  if (
+    typeof handle.node !== "bigint" ||
+    handle.node <= 0n ||
+    handle.node > MAX_U64 ||
+    typeof frame.identity !== "string" ||
+    !/^[1-9][0-9]{0,19}$/u.test(frame.identity) ||
+    frame.identity !== handle.node.toString(10)
+  ) {
+    throw new TypeError("native motion frame identity does not match its host node");
+  }
 }
 
 function resultTransaction(result: HostIdentityResult): string {

@@ -32,10 +32,15 @@ function requiredHandle(result: ReturnType<HostIdentityReconciler["reconcile"]>)
   return handle;
 }
 
-function frame(sequence: string, values: NativeMotionFrame["values"]): NativeMotionFrame {
+function frame(
+  sequence: string,
+  values: NativeMotionFrame["values"],
+  identity = "1",
+  generation = "1",
+): NativeMotionFrame {
   return Object.freeze({
-    identity: "1",
-    generation: "1",
+    identity,
+    generation,
     sequence,
     timeMicros: String(Number(sequence) * 16_000),
     phase: "active",
@@ -47,15 +52,16 @@ function frame(sequence: string, values: NativeMotionFrame["values"]): NativeMot
 }
 
 function adapter() {
-  const commits: Array<Readonly<{ transaction: string; accepted: boolean }>> = [];
+  const commits: Array<Readonly<{ transaction: string; accepted: boolean; generation: string }>> =
+    [];
   const cancels: string[] = [];
   const value: NativeMotionSessionAdapter = {
     start: () => null,
     poll: () => [],
     nextWake: () => null,
     pending: () => 0,
-    commit: (_frame, transaction, accepted) => {
-      commits.push({ transaction, accepted });
+    commit: (motionFrame, transaction, accepted) => {
+      commits.push({ transaction, accepted, generation: motionFrame.generation });
       return {
         accepted,
         active: accepted,
@@ -129,7 +135,7 @@ describe("native motion transactions", () => {
     ]);
     expect(native.commits).toEqual([]);
     expect(motion.accepted()).toMatchObject({ kind: "accepted", transaction: "2" });
-    expect(native.commits).toEqual([{ transaction: "2", accepted: true }]);
+    expect(native.commits).toEqual([{ transaction: "2", accepted: true, generation: "1" }]);
     expect(motion.rejected()).toBe(motion.accepted());
     expect(native.commits).toHaveLength(1);
   });
@@ -168,8 +174,77 @@ describe("native motion transactions", () => {
 
     expect(first.rejected()).toMatchObject({ kind: "rejected", transaction: "1" });
     expect(second.cancel()).toEqual({ kind: "cancelled", transaction: "2", cancelled: true });
-    expect(native.commits).toEqual([{ transaction: "1", accepted: false }]);
+    expect(native.commits).toEqual([{ transaction: "1", accepted: false, generation: "1" }]);
     expect(native.cancels).toEqual(["1:1"]);
+  });
+
+  it("rejects mismatched and stale frame owners before allocating a transaction", () => {
+    const allocator = new NativeMutationTransactionAllocator();
+    const native = adapter();
+    const value = [
+      {
+        property: property(140, "opacity", "fixed-point"),
+        kind: "fixed-point",
+        raw: "500",
+        scale: 3,
+      },
+    ] as const;
+
+    expect(() =>
+      createNativeMotionFrameTransaction({
+        allocator,
+        adapter: native.value,
+        frame: frame("1", value, "2"),
+        handle: HANDLE,
+        revision: { major: 0, minor: 4 },
+      }),
+    ).toThrow(/identity does not match its host node/u);
+    expect(() =>
+      createNativeMotionFrameTransaction({
+        allocator,
+        adapter: native.value,
+        frame: frame("2", value),
+        handle: { ...HANDLE, node: 2n },
+        revision: { major: 0, minor: 4 },
+      }),
+    ).toThrow(/identity does not match its host node/u);
+
+    expect(
+      createNativeMotionFrameTransaction({
+        allocator,
+        adapter: native.value,
+        frame: frame("3", value, "2"),
+        handle: { ...HANDLE, node: 2n },
+        revision: { major: 0, minor: 4 },
+      }).transaction,
+    ).toBe("1");
+    expect(native.commits).toEqual([]);
+  });
+
+  it("settles with the native generation instead of the host handle generation", () => {
+    const native = adapter();
+    const motion = createNativeMotionFrameTransaction({
+      allocator: new NativeMutationTransactionAllocator(),
+      adapter: native.value,
+      frame: frame(
+        "1",
+        [
+          {
+            property: property(140, "opacity", "fixed-point"),
+            kind: "fixed-point",
+            raw: "500",
+            scale: 3,
+          },
+        ],
+        "1",
+        "7",
+      ),
+      handle: { ...HANDLE, generation: 99n },
+      revision: { major: 0, minor: 4 },
+    });
+
+    expect(motion.accepted()).toMatchObject({ kind: "accepted" });
+    expect(native.commits).toEqual([{ transaction: "1", accepted: true, generation: "7" }]);
   });
 
   it("keeps staged intents inert until the normal commit is accepted", () => {
