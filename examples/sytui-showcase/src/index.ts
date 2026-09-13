@@ -16,34 +16,16 @@ import {
 import {
   AppShell,
   Button,
-  Chart,
   cx,
-  CodeBlock,
-  Diff,
-  Inspector,
   KeyboardLegend,
   List,
-  LogViewer,
-  Markdown,
   Navbar,
-  Panel,
-  Progress,
-  RichText,
-  Row,
-  ScrollArea,
   Sidebar,
-  SplitPane,
   Stack,
   StatusBar,
-  Table,
   Tabs,
   Text,
-  Transcript,
   Tree,
-  VirtualizedList,
-  type ChartPoint,
-  type InspectorSection,
-  type LogViewerEntry,
   type TableColumn,
   type TableRow,
   type TranscriptEntry,
@@ -64,6 +46,8 @@ import {
 } from "sytui/ui";
 import {
   renderControlPanels,
+  renderContentPanels,
+  renderDataPanels,
   renderOverlaySamples,
   renderResponsiveRecipe,
   renderThemePanel,
@@ -106,16 +90,6 @@ const PALETTE_ITEMS = Object.freeze([
     label: "advance progress",
     commandId: "palette.execute",
   }),
-]);
-const CHART_POINTS: readonly ChartPoint[] = Object.freeze([
-  Object.freeze({ id: "latency", label: "latency", value: 24, description: "milliseconds" }),
-  Object.freeze({ id: "throughput", label: "throughput", value: 72, description: "events/sec" }),
-  Object.freeze({ id: "coverage", label: "coverage", value: 91, description: "percent" }),
-]);
-const LOG_ENTRIES: readonly LogViewerEntry[] = Object.freeze([
-  Object.freeze({ id: "log-1", timestamp: "12:04:01", level: "info", message: "frame committed" }),
-  Object.freeze({ id: "log-2", timestamp: "12:04:02", level: "warn", message: "narrow viewport" }),
-  Object.freeze({ id: "log-3", timestamp: "12:04:03", level: "error", message: "retry scheduled" }),
 ]);
 const TRANSCRIPT_ENTRIES: readonly TranscriptEntry[] = Object.freeze([
   Object.freeze({
@@ -501,14 +475,15 @@ function renderShowcase(
   const columns = context?.viewport.columns ?? state.columns;
   const narrow = columns < 40;
   const drawerMountedOpen = state.drawerOpen && narrow && (context?.viewport.rows ?? 0) > 2;
+  const sidebarLabel = narrow ? "nav" : "catalogue navigation";
   return AppShell({
     id: "showcase",
     label: "sytui showcase",
     columns,
     navbar: renderNavbar(columns),
-    sidebar: renderSidebar(state, controllers),
-    sidebarLabel: "catalogue navigation",
-    sidebarWidth: 23,
+    sidebar: renderSidebar(state, controllers, columns >= 40 && columns < 80),
+    sidebarLabel,
+    sidebarWidth: showcaseSidebarWidth(columns),
     sidebarNarrowMode: "drawer",
     sidebarOpen: state.drawerOpen,
     sidebarToggleCommandId: "showcase.drawer.open",
@@ -541,30 +516,41 @@ function renderNavbar(columns: number): UIElement {
     children:
       columns < 40
         ? [Text({ text: "SyTUI showcase", className: "fg-accent bold" }), paletteButton]
-        : [
-            Text({ text: "SyTUI showcase", className: "fg-accent bold" }),
-            Text({ text: `${columns} columns`, className: "fg-muted" }),
-            paletteButton,
-            navigationButton(
-              "showcase.dialog-button",
-              "open confirmation dialog",
-              "showcase.dialog.open",
-              "dialog",
-            ),
-            navigationButton(
-              "showcase.sample-dialog-button",
-              "open dialog sample",
-              "showcase.sample-dialog.open",
-              "sample",
-            ),
-            navigationButton(
-              "showcase.sample-drawer-button",
-              "open drawer sample",
-              "showcase.sample-drawer.open",
-              "drawer",
-            ),
-            navigationButton("showcase.toast-button", "show toast", "showcase.toast.open", "toast"),
-          ],
+        : columns < 120
+          ? [
+              Text({ text: "SyTUI showcase", className: "fg-accent bold" }),
+              Text({ text: `${columns} columns`, className: "fg-muted" }),
+              paletteButton,
+            ]
+          : [
+              Text({ text: "SyTUI showcase", className: "fg-accent bold" }),
+              Text({ text: `${columns} columns`, className: "fg-muted" }),
+              paletteButton,
+              navigationButton(
+                "showcase.dialog-button",
+                "open confirmation dialog",
+                "showcase.dialog.open",
+                "dialog",
+              ),
+              navigationButton(
+                "showcase.sample-dialog-button",
+                "open dialog sample",
+                "showcase.sample-dialog.open",
+                "sample",
+              ),
+              navigationButton(
+                "showcase.sample-drawer-button",
+                "open drawer sample",
+                "showcase.sample-drawer.open",
+                "drawer",
+              ),
+              navigationButton(
+                "showcase.toast-button",
+                "show toast",
+                "showcase.toast.open",
+                "toast",
+              ),
+            ],
   });
 }
 
@@ -572,7 +558,17 @@ function navigationButton(id: string, label: string, commandId: string, text: st
   return Button({ id, label, commandId, children: Text({ text }) });
 }
 
-function renderSidebar(state: ShowcaseState, controllers: ShowcaseControllers): UIElement {
+function renderSidebar(
+  state: ShowcaseState,
+  controllers: ShowcaseControllers,
+  compact: boolean,
+): UIElement {
+  const projectDescriptions = compact
+    ? { core: "renderer", ui: "components", docs: "guides" }
+    : { core: "renderer and contracts", ui: "component catalogue", docs: "examples and guides" };
+  const treeDescriptions = compact
+    ? { packages: "14 pkg", examples: "apps", tasks: "checklist" }
+    : { packages: "14 packages", examples: "showcase apps", tasks: "release checklist" };
   return Sidebar({
     label: "catalogue navigation",
     className: cx("col", "gap-1", "p-1", "bg-surface"),
@@ -582,6 +578,7 @@ function renderSidebar(state: ShowcaseState, controllers: ShowcaseControllers): 
         label: "projects",
         items: PROJECT_ITEMS.map((item) => ({
           ...item,
+          description: projectDescriptions[item.id],
           commandId: "projects.select",
         })),
         selectedId: selectedControllerId(controllers.projects),
@@ -593,6 +590,7 @@ function renderSidebar(state: ShowcaseState, controllers: ShowcaseControllers): 
         label: "workspace tree",
         items: TREE_ITEMS.map((item) => ({
           ...item,
+          ...(item.id === "workspace" ? {} : { description: treeDescriptions[item.id] }),
           expanded: item.id === "workspace" ? state.treeExpanded : false,
           toggleCommandId: "showcase.tree.toggle",
         })),
@@ -602,7 +600,7 @@ function renderSidebar(state: ShowcaseState, controllers: ShowcaseControllers): 
       Button({
         label: "open navigation drawer",
         commandId: "showcase.drawer.open",
-        children: Text({ text: "open rail" }),
+        children: Text({ text: compact ? "open" : "open rail" }),
       }),
     ],
   });
@@ -611,14 +609,14 @@ function renderSidebar(state: ShowcaseState, controllers: ShowcaseControllers): 
 function renderStatusBar(state: ShowcaseState, columns: number): UIElement {
   return StatusBar({
     label: "showcase status",
-    compact: columns < 40,
+    compact: columns < 80,
     items: [
       { id: "status.state", label: "state", value: state.status, tone: "success" },
       { id: "status.progress", label: "progress", value: `${state.progress}%`, tone: "accent" },
       {
         id: "status.mode",
         label: "mode",
-        value: columns < 40 ? "compact" : "wide",
+        value: columns < 80 ? "compact" : "wide",
         tone: "muted",
       },
     ],
@@ -631,7 +629,19 @@ function renderMain(
   displayNameRef: SytuiInputAttachment,
   columns: number,
 ): UIElement {
+  const contentColumns = showcaseContentColumns(columns);
   const activeTab = selectedControllerId(controllers.tabs) ?? "overview";
+  const tabItems = TAB_ITEMS.map((item) => ({
+    ...item,
+    label:
+      contentColumns < 40
+        ? item.id === "overview"
+          ? "overview"
+          : item.id === "activity"
+            ? "act"
+            : "tok"
+        : item.label,
+  }));
   return Stack({
     label: "showcase content",
     direction: "column",
@@ -640,7 +650,7 @@ function renderMain(
     children: [
       Tabs({
         label: "showcase sections",
-        items: TAB_ITEMS.map((item) => ({
+        items: tabItems.map((item) => ({
           ...item,
           panel: Text({ text: `${item.label} section`, className: "fg-muted" }),
         })),
@@ -648,11 +658,11 @@ function renderMain(
         controller: controllers.tabs,
         className: cx("row", "gap-1", "p-1", "bg-surface", "selected:bg-selection"),
       }),
-      renderResponsiveRecipe(columns),
-      renderThemePanel(),
-      renderControlPanels(state, controllers, displayNameRef, columns),
-      renderDataPanels(state, controllers, columns),
-      renderContentPanels(controllers),
+      renderResponsiveRecipe(contentColumns),
+      renderThemePanel(contentColumns),
+      renderControlPanels(state, controllers, displayNameRef, contentColumns),
+      renderDataPanels(state, controllers, contentColumns, JOB_COLUMNS, JOB_ROWS),
+      renderContentPanels(controllers, contentColumns),
       renderOverlaySamples(state, controllers),
       KeyboardLegend({
         label: "showcase shortcuts",
@@ -668,159 +678,17 @@ function renderMain(
   });
 }
 
-function renderDataPanels(
-  state: ShowcaseState,
-  controllers: ShowcaseControllers,
-  columns: number,
-): UIElement {
-  const activitySource = {
-    count: 10_000,
-    getKey: (index: number): string => `activity-${index}`,
-    getItem: (index: number): string => `activity ${index + 1}: worker ${index % 8} ready`,
-  };
-  return SplitPane({
-    id: "data-split",
-    label: "data surfaces",
-    columns,
-    rows: 12,
-    splitRatio: 0.55,
-    minPaneSize: 12,
-    gap: 1,
-    primaryLabel: "records",
-    secondaryLabel: "telemetry",
-    panes: [
-      Panel({
-        label: "records",
-        className: cx("col", "gap-1", "p-1", "bg-surface", "border-border"),
-        children: [
-          Text({ text: "records", className: "fg-heading bold" }),
-          Table({
-            label: "job table",
-            columns: JOB_COLUMNS,
-            rows: JOB_ROWS,
-            selectedId: selectedControllerId(controllers.jobs),
-            controller: controllers.jobs,
-            viewportColumns: columns,
-            navigation: true,
-            className: "col gap-1",
-          }),
-          VirtualizedList({
-            label: "activity stream",
-            source: activitySource,
-            viewport: { columns, rows: 5 },
-            controller: controllers.activity,
-            overscan: 2,
-            renderItem: (item) => Text({ text: item, className: "fg-muted" }),
-          }),
-          ScrollArea({
-            label: "activity scroll area",
-            controller: controllers.activity,
-            children: Text({ text: "wheel or arrow keys scroll the activity window" }),
-          }),
-        ],
-      }),
-      Panel({
-        label: "telemetry",
-        className: cx("col", "gap-1", "p-1", "bg-surface", "border-border"),
-        children: [
-          Chart({ label: "runtime chart", points: CHART_POINTS, columns, valueSuffix: "ms" }),
-          Inspector({
-            label: "run inspector",
-            columns,
-            items: [
-              { id: "revision", label: "revision", value: "0.5", essential: true },
-              { id: "memory", label: "memory", value: "12 MB" },
-              { id: "token", label: "token", value: "hidden", sensitive: true },
-            ],
-            sections: INSPECTOR_SECTIONS,
-          }),
-          Progress({
-            label: "release progress",
-            value: state.progress,
-            columns,
-            className: "fg-accent",
-          }),
-        ],
-      }),
-    ],
-  });
-}
-
-const INSPECTOR_SECTIONS: readonly InspectorSection[] = Object.freeze([
-  Object.freeze({
-    id: "limits",
-    label: "limits",
-    description: "bounded runtime budgets",
-    items: Object.freeze([
-      Object.freeze({ id: "nodes", label: "scene nodes", value: 4096 }),
-      Object.freeze({ id: "depth", label: "scene depth", value: 256 }),
-    ]),
-  }),
-]);
-
-function renderContentPanels(controllers: ShowcaseControllers): UIElement {
-  return Row({
-    label: "content surfaces",
-    gap: 1,
-    className: "row gap-1",
-    children: [
-      Panel({
-        label: "rich content",
-        className: cx("col", "gap-1", "p-1", "bg-surface", "border-border"),
-        children: [
-          Markdown({
-            label: "markdown preview",
-            source: "# Markdown\n\n**bold** and _emphasis_ stay terminal-native.",
-            streaming: true,
-          }),
-          RichText({
-            label: "styled status line",
-            runs: [
-              { text: "frame ", className: "fg-muted" },
-              { text: "committed", className: "fg-success bold" },
-              { text: " · 42ms", tone: "accent" },
-            ],
-          }),
-          CodeBlock({
-            label: "typescript example",
-            language: "typescript",
-            code: "const surface = render({ columns: 80 });",
-            maxLines: 3,
-          }),
-          Diff({
-            label: "change preview",
-            before: "const ready = false;\n",
-            after: "const ready = true;\n",
-            columns: 80,
-            maxLines: 6,
-          }),
-        ],
-      }),
-      Panel({
-        label: "streaming content",
-        className: cx("col", "gap-1", "p-1", "bg-surface", "border-border"),
-        children: [
-          Transcript({
-            label: "assistant transcript",
-            controller: controllers.transcript,
-            maxMaterialized: 4,
-            followTail: true,
-          }),
-          LogViewer({
-            label: "runtime log",
-            entries: LOG_ENTRIES,
-            columns: 80,
-            maxMaterialized: 4,
-          }),
-        ],
-      }),
-    ],
-  });
-}
-
 function selectedControllerId(
   controller: ListController | TableController | TabsController,
 ): string | undefined {
   const item = controller.snapshot.items[controller.snapshot.activeIndex];
   return item?.id;
+}
+
+function showcaseSidebarWidth(columns: number): number {
+  return columns >= 40 && columns < 80 ? 15 : 23;
+}
+
+function showcaseContentColumns(columns: number): number {
+  return columns >= 40 ? columns - showcaseSidebarWidth(columns) : columns;
 }

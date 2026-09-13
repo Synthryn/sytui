@@ -104,7 +104,7 @@ async function main() {
       if (!renderer.screen.text.includes("SyTUI showcase")) {
         throw new Error("packed consumer did not render the showcase shell");
       }
-      const button = renderer.screen.getByRole("button", { name: "open catalogue navigation" });
+      const button = renderer.screen.getByRole("button", { name: "open nav" });
       const nodeId = button.nodeId;
       if (nodeId === null) throw new Error("packed consumer button has no semantic ID");
       const region = renderer.output.interaction.hitRegions.find(

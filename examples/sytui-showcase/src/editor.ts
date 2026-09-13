@@ -2,7 +2,7 @@ import { TextInputController } from "sytui/ui";
 
 export function createEditorController(): TextInputController {
   const editor = new TextInputController({
-    value: "Select this text, then paste or compose",
+    value: "Select this",
     maxLength: 512,
     viewport: { width: 42, height: 4 },
   });

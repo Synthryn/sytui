@@ -46,7 +46,7 @@ export async function runInteractionTour(): Promise<ShowcaseTourReport> {
     await showcase.app.whenIdle();
     steps.push("resize: compact 20x16 viewport");
 
-    await clickAccessibleButton(showcase, "open catalogue navigation");
+    await clickAccessibleButton(showcase, "open nav");
     if (!showcase.model.source.getSnapshot().drawerOpen) {
       throw new Error("tour navigation drawer did not open from a pointer activation");
     }

@@ -23,10 +23,12 @@ const VIEWPORTS = Object.freeze([
   Object.freeze({ columns: 20, rows: 16 }),
   Object.freeze({ columns: 40, rows: 16 }),
   Object.freeze({ columns: 80, rows: 24 }),
+  Object.freeze({ columns: 103, rows: 24 }),
   Object.freeze({ columns: 120, rows: 32 }),
 ]);
 const VISUAL_VIEWPORTS = Object.freeze([
   Object.freeze({ columns: 120, rows: 32 }),
+  Object.freeze({ columns: 103, rows: 32 }),
   Object.freeze({ columns: 80, rows: 24 }),
   Object.freeze({ columns: 40, rows: 16 }),
   Object.freeze({ columns: 20, rows: 16 }),
@@ -106,6 +108,27 @@ describe("SyTUI showcase consumer", () => {
         );
         expect(titleStyle).toContain("38;5;6");
         expect(titleStyle).toContain("48;5;8");
+      } finally {
+        expect(renderer.dispose().ok).toBe(true);
+        model.dispose();
+      }
+    }
+  });
+
+  it("keeps responsive example copy separated at supported widths", () => {
+    for (const columns of [103, 80, 40, 20]) {
+      const model = createShowcaseModel();
+      const renderer = testRender(model.source, {
+        viewport: { columns, rows: 16 },
+        actions: model.actions,
+        theme: SHOWCASE_THEME,
+      });
+      try {
+        const text = captureFrameText(renderer.frame);
+        expect(text).not.toContain("rairesponsive");
+        expect(text).not.toContain("responsive content");
+        const expectedAnchor = columns < 40 ? "open nav" : `${String(columns)} columns`;
+        expect(text).toContain(expectedAnchor);
       } finally {
         expect(renderer.dispose().ok).toBe(true);
         model.dispose();
@@ -195,7 +218,7 @@ describe("SyTUI showcase consumer", () => {
     let pointerCommandId: string | null = null;
     let pointerHandled = false;
     try {
-      const drawerButton = regionForRole(pointerRenderer, "button", "open catalogue navigation");
+      const drawerButton = regionForRole(pointerRenderer, "button", "open nav");
       const pointer = await pointerRenderer.user.click(drawerButton.column, drawerButton.row);
       if (!pointer.ok) throw new Error(pointer.error.remedy);
       pointerCommandId = pointer.value.command?.commandId ?? null;
