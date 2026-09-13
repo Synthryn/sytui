@@ -210,6 +210,7 @@ class TestOutput extends EventEmitter implements StdioOutputStream {
 
 class DeferredOutput extends TestOutput {
   readonly writeStarted = Promise.withResolvers<void>();
+  readonly #blockedWrites: Uint8Array[] = [];
   #blocked = false;
 
   block(): void {
@@ -218,11 +219,13 @@ class DeferredOutput extends TestOutput {
 
   release(): void {
     this.#blocked = false;
+    for (const bytes of this.#blockedWrites.splice(0)) super.write(bytes);
     this.emit("drain");
   }
 
   override write(bytes: Uint8Array): boolean {
     if (!this.#blocked) return super.write(bytes);
+    this.#blockedWrites.push(bytes.slice());
     this.writeStarted.resolve();
     return false;
   }

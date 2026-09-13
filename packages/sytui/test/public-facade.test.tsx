@@ -1848,7 +1848,7 @@ describe("sytui public facade", () => {
 
   it("repaints source updates while the public run waits for terminal input", async () => {
     const input = new TestInput();
-    const output = new TestOutput();
+    const output = new DeferredOutput();
     const listeners = new Set<() => void>();
     let label = "before";
     const source: AppSource<Readonly<{ readonly label: string }>> = {
@@ -1865,8 +1865,11 @@ describe("sytui public facade", () => {
 
     await waitForInput(input);
     await waitForFrames(app, 1);
+    output.block();
     label = "after";
     for (const listener of listeners) listener();
+    await output.writeStarted.promise;
+    output.release();
     await app.whenIdle();
     await waitForFrames(app, 2);
 
