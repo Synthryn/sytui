@@ -17,7 +17,7 @@ import {
   inputControllerMetadataFor,
   retainInputControllerMetadata,
 } from "../src/input-controller.ts";
-import { SLICE_MAX_RECORDS } from "../src/mutation-slice.ts";
+import { SLICE_MAX_RECORDS, type SliceHandle } from "../src/mutation-slice.ts";
 import type { UIElement } from "../src/types.ts";
 
 function keyedText(key: string, text: string): UIElement {
@@ -54,10 +54,75 @@ function requiredStartIntent(
   return intent;
 }
 
+function lifecycleMotionArtifact(policy: "full" | "reduced" = "full"): MotionCompilation {
+  return {
+    policy,
+    transitions: [
+      {
+        properties: [
+          {
+            id: 140,
+            name: "opacity",
+            mode: "interpolated",
+            valueKind: "fixed-point",
+            invalidation: "paint",
+          },
+        ],
+        timing: {
+          durationMs: 200,
+          delayMs: 0,
+          easing: "linear",
+          cubicBezier: null,
+          steps: null,
+          repeat: 1,
+          infinite: false,
+          fill: "none",
+          direction: "normal",
+          playState: "running",
+        },
+        status: "enabled",
+        diagnostics: [],
+      },
+    ],
+    keyframes: [],
+    animations: [],
+    diagnostics: [],
+  };
+}
+
+function lifecycleOpacity(opacity: number, lifecycleMotion = true): UIElement {
+  return rootWith([
+    createElement(
+      "text",
+      {
+        className: "transition-opacity duration-200",
+        style: { paint: { opacity } },
+        ...(lifecycleMotion
+          ? {
+              lifecycleMotion: {
+                enter: { paint: { opacity: 0 } },
+                exit: { paint: { opacity: 0 } },
+              },
+            }
+          : {}),
+        text: "motion",
+      },
+      undefined,
+      "motion",
+    ),
+  ]);
+}
+
 function requiredElement(elements: readonly UIElement[], index: number): UIElement {
   const element = elements[index];
   if (element === undefined) throw new Error("responsive sibling is missing");
   return element;
+}
+
+function requiredHandle(handles: ReadonlyMap<string, SliceHandle>, identity: string): SliceHandle {
+  const handle = handles.get(identity);
+  if (handle === undefined) throw new Error("lifecycle handle is missing");
+  return handle;
 }
 
 const denseNativeStyle = Object.freeze({
@@ -624,6 +689,120 @@ describe("host identity reconciliation", () => {
         }),
       ]),
     );
+  });
+
+  it("retains lifecycle exits as tombstones until native playback settles", () => {
+    const reconciler = new HostIdentityReconciler({
+      motionAuthoring: { compile: () => lifecycleMotionArtifact() },
+      transactionAllocator: (() => {
+        let next = 1n;
+        return { allocate: () => next++ };
+      })(),
+    });
+
+    const first = reconciler.reconcile(lifecycleOpacity(1));
+    const identity = "root/key:motion";
+    const handle = requiredHandle(first.handles, identity);
+    expect(first.motionIntents).toEqual([
+      expect.objectContaining({ kind: "start", lifecycle: "enter", identity }),
+    ]);
+
+    const removed = reconciler.reconcile(rootWith([]));
+    expect(removed.batch.operations.some((operation) => operation.kind === "delete")).toBe(false);
+    expect(removed.handles.has(identity)).toBe(false);
+    expect(removed.motionIntents).toEqual([
+      expect.objectContaining({ kind: "start", lifecycle: "exit", identity }),
+    ]);
+    expect(reconciler.handleFor(identity)).toBeNull();
+
+    expect(reconciler.settleLifecycleMotion({ identity, handle })).toBe(true);
+    const completed = reconciler.reconcile(rootWith([]));
+    expect(completed.batch.operations).toEqual(
+      expect.arrayContaining([expect.objectContaining({ kind: "delete", handle })]),
+    );
+    expect(reconciler.snapshot().has(identity)).toBe(false);
+  });
+
+  it("cancels an exit tombstone when the keyed element reappears", () => {
+    const reconciler = new HostIdentityReconciler({
+      motionAuthoring: { compile: () => lifecycleMotionArtifact() },
+      transactionAllocator: (() => {
+        let next = 1n;
+        return { allocate: () => next++ };
+      })(),
+    });
+    const first = reconciler.reconcile(lifecycleOpacity(1));
+    const identity = "root/key:motion";
+    const handle = requiredHandle(first.handles, identity);
+    reconciler.reconcile(rootWith([]));
+
+    const returned = reconciler.reconcile(lifecycleOpacity(1));
+    expect(returned.handles.get(identity)).toEqual(handle);
+    expect(returned.batch.operations.some((operation) => operation.kind === "delete")).toBe(false);
+    expect(returned.batch.operations).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          kind: "set-style",
+          name: "opacity",
+          value: { kind: "integer", value: 255n },
+        }),
+      ]),
+    );
+    expect(returned.motionIntents).toEqual([
+      expect.objectContaining({ kind: "cancel", identity, handle }),
+    ]);
+    expect(reconciler.settleLifecycleMotion({ identity, handle })).toBe(false);
+  });
+
+  it("keeps an obsolete replacement cancel from targeting the new generation", () => {
+    const reconciler = new HostIdentityReconciler({
+      motionAuthoring: { compile: () => lifecycleMotionArtifact() },
+      transactionAllocator: (() => {
+        let next = 1n;
+        return { allocate: () => next++ };
+      })(),
+    });
+    const first = reconciler.reconcile(lifecycleOpacity(1));
+    const identity = "root/key:motion";
+    const oldHandle = requiredHandle(first.handles, identity);
+    const replacement = reconciler.reconcile(
+      rootWith([
+        createElement(
+          "view",
+          {
+            className: "transition-opacity duration-200",
+            style: { paint: { opacity: 1 } },
+            lifecycleMotion: {
+              enter: { paint: { opacity: 0 } },
+              exit: { paint: { opacity: 0 } },
+            },
+          },
+          undefined,
+          "motion",
+        ),
+      ]),
+    );
+    const newHandle = requiredHandle(replacement.handles, identity);
+
+    expect(newHandle).not.toEqual(oldHandle);
+    expect(replacement.motionIntents).toEqual([
+      expect.objectContaining({ kind: "start", lifecycle: "enter", handle: newHandle }),
+      expect.objectContaining({ kind: "cancel", handle: oldHandle }),
+    ]);
+  });
+
+  it("cleans up exits immediately under reduced motion", () => {
+    const reconciler = new HostIdentityReconciler({
+      styleEnvironment: { reducedMotion: true },
+      motionAuthoring: { compile: () => lifecycleMotionArtifact("reduced") },
+      transactionAllocator: { allocate: () => 1n },
+    });
+    reconciler.reconcile(lifecycleOpacity(1));
+    const removed = reconciler.reconcile(rootWith([]));
+    expect(removed.batch.operations).toEqual(
+      expect.arrayContaining([expect.objectContaining({ kind: "delete" })]),
+    );
+    expect(removed.motionIntents).toEqual([]);
   });
 
   it("cancels retained motion when the next declaration disables it without a style change", () => {

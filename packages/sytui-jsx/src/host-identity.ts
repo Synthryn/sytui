@@ -24,6 +24,15 @@ import {
   type MutationTransactionAllocator,
   type NativeMotionIntent,
 } from "./native-motion-intent.ts";
+import {
+  resolveLifecycleMotion,
+  retainLifecycleTombstones,
+  callbackWasRemoved,
+  maxBigInt,
+  sameHandle,
+  sameHostKind,
+  textValue,
+} from "./host-lifecycle-motion.ts";
 import type { MotionCompilation } from "@sytui/core";
 import type { UIElement, UIElementKind } from "./types.ts";
 export interface HostRecord {
@@ -40,6 +49,9 @@ export interface HostRecord {
   readonly properties: ReadonlyMap<string, SlicePropertyValue>;
   readonly styles: ReadonlyMap<string, SlicePropertyValue>;
   readonly motion: MotionCompilation | null;
+  readonly lifecycleMotion: ResolvedLifecycleMotion | null;
+  readonly tombstone: boolean;
+  readonly tombstoneOwner: string | null;
   readonly className: string | null;
   readonly styleKey: string;
 }
@@ -54,6 +66,20 @@ export interface HostIdentityResult {
   readonly encoded: Uint8Array;
   readonly handles: ReadonlyMap<string, SliceHandle>;
   readonly motionIntents: readonly NativeMotionIntent[];
+}
+
+export interface LifecycleMotionSettlement {
+  readonly identity: string;
+  readonly handle: SliceHandle;
+}
+
+export interface ResolvedLifecycleMotionPhase {
+  readonly styles: ReadonlyMap<string, SlicePropertyValue>;
+}
+
+export interface ResolvedLifecycleMotion {
+  readonly enter: ResolvedLifecycleMotionPhase | null;
+  readonly exit: ResolvedLifecycleMotionPhase | null;
 }
 
 export interface HostIdentityOptions extends StyleRetentionOptions {
@@ -144,6 +170,7 @@ export class HostIdentityReconciler {
   #disposalResult: HostIdentityResult | null = null;
   #lifecyclePublishing = false;
   readonly #pendingUnmounts: ElementUnmountQueue = new Map();
+  readonly #releasedTombstones = new Set<string>();
   #stats: HostIdentityStats = emptyStats();
 
   constructor(options: HostIdentityOptions = {}) {
@@ -217,6 +244,13 @@ export class HostIdentityReconciler {
     try {
       this.#validateElement(root);
       this.#visit(root, ROOT_IDENTITY, null, true, nextRecords, callbackTokens, allocation, stats);
+      retainLifecycleTombstones(
+        previousRecords,
+        nextRecords,
+        this.#transactionAllocator,
+        this.#releasedTombstones,
+        this.#styleRetention.reducedMotion,
+      );
 
       const operations: SliceMutation[] = [];
       emitRemovals(this.#records, nextRecords, operations, stats);
@@ -243,6 +277,7 @@ export class HostIdentityReconciler {
       this.#nextGeneration = allocation.nextGeneration;
       this.#nextTransaction = allocation.nextTransaction;
       this.#stats = freezeStats(stats);
+      this.#releasedTombstones.clear();
       this.#publishLifecycle(previousRecords, nextRecords);
       return result;
     } catch (cause: unknown) {
@@ -281,6 +316,7 @@ export class HostIdentityReconciler {
     this.#disposed = true;
     this.#disposalResult = result;
     this.#records = new Map();
+    this.#releasedTombstones.clear();
     this.#nextNode = allocation.nextNode;
     this.#nextGeneration = allocation.nextGeneration;
     this.#nextTransaction = allocation.nextTransaction;
@@ -289,16 +325,39 @@ export class HostIdentityReconciler {
   }
 
   snapshot(): ReadonlyMap<string, SliceHandle> {
-    return new Map([...this.#records].map(([identity, record]) => [identity, record.handle]));
+    return new Map(
+      [...this.#records]
+        .filter(([, record]) => !record.tombstone)
+        .map(([identity, record]) => [identity, record.handle]),
+    );
   }
 
   handleFor(identity: string): SliceHandle | null {
-    return this.#records.get(identity)?.handle ?? null;
+    const record = this.#records.get(identity);
+    return record === undefined || record.tombstone ? null : record.handle;
   }
 
   /** Return the retained native motion artifact for one host identity. */
   motionFor(identity: string): MotionCompilation | null {
-    return this.#records.get(identity)?.motion ?? null;
+    const record = this.#records.get(identity);
+    return record === undefined || record.tombstone ? null : record.motion;
+  }
+
+  /** Mark a completed native exit so the next reconciliation can delete it. */
+  settleLifecycleMotion(settlement: LifecycleMotionSettlement): boolean {
+    assertHostIdentityActive(this.#disposed);
+    const record = this.#records.get(settlement.identity);
+    if (
+      record === undefined ||
+      !record.tombstone ||
+      record.tombstoneOwner !== settlement.identity ||
+      this.#releasedTombstones.has(settlement.identity) ||
+      !sameHandle(record.handle, settlement.handle)
+    ) {
+      return false;
+    }
+    this.#releasedTombstones.add(settlement.identity);
+    return true;
   }
 
   #visit(
@@ -323,6 +382,7 @@ export class HostIdentityReconciler {
     if (
       parentSurvives &&
       previous !== undefined &&
+      !previous.tombstone &&
       Object.isFrozen(element) &&
       previous.element === element &&
       sameHostKind(previous, element.kind, component) &&
@@ -338,6 +398,7 @@ export class HostIdentityReconciler {
     stats.visitedElements += 1;
     const properties = hostPropertiesFor(element);
     const { styles, motion } = this.#resolveStyle(element, includeClassNameInRetention);
+    const lifecycleMotion = this.#resolveLifecycleMotion(element);
     const preservesChildren =
       parentSurvives && previous !== undefined && sameHostKind(previous, element.kind, component);
     const nativeReplacement = preservesChildren && callbackWasRemoved(previous, callbackToken);
@@ -355,6 +416,9 @@ export class HostIdentityReconciler {
           properties,
           styles,
           motion,
+          lifecycleMotion,
+          tombstone: false,
+          tombstoneOwner: null,
           className: nativeClassName,
           styleKey,
         }
@@ -371,6 +435,7 @@ export class HostIdentityReconciler {
           properties,
           styles,
           motion,
+          lifecycleMotion,
           nativeClassName,
           styleKey,
           allocation,
@@ -436,6 +501,17 @@ export class HostIdentityReconciler {
     }
   }
 
+  #resolveLifecycleMotion(element: UIElement): ResolvedLifecycleMotion | null {
+    try {
+      return resolveLifecycleMotion(element, this.#styleRetention);
+    } catch (cause: unknown) {
+      throw new HostIdentityError(
+        "host-identity-invalid",
+        cause instanceof Error ? cause.message : "lifecycle motion authoring could not be resolved",
+      );
+    }
+  }
+
   #newRecord(
     identity: string,
     kind: UIElementKind,
@@ -449,6 +525,7 @@ export class HostIdentityReconciler {
     properties: ReadonlyMap<string, SlicePropertyValue>,
     styles: ReadonlyMap<string, SlicePropertyValue>,
     motion: MotionCompilation | null,
+    lifecycleMotion: ResolvedLifecycleMotion | null,
     className: string | null,
     styleKey: string,
     allocation: AllocationState,
@@ -483,6 +560,9 @@ export class HostIdentityReconciler {
       properties,
       styles,
       motion,
+      lifecycleMotion,
+      tombstone: false,
+      tombstoneOwner: null,
       className,
       styleKey,
     };
@@ -693,7 +773,11 @@ export class HostIdentityReconciler {
     return Object.freeze({
       batch,
       encoded,
-      handles: new Map([...records].map(([identity, record]) => [identity, record.handle])),
+      handles: new Map(
+        [...records]
+          .filter(([, record]) => !record.tombstone)
+          .map(([identity, record]) => [identity, record.handle]),
+      ),
       motionIntents,
     });
   }
@@ -708,31 +792,6 @@ export class HostIdentityReconciler {
     }
     return transaction;
   }
-}
-
-function callbackWasRemoved(
-  previous: HostRecord | undefined,
-  callbackToken: bigint | null,
-): boolean {
-  return previous !== undefined && previous.callbackToken !== null && callbackToken === null;
-}
-
-function sameHostKind(
-  previous: HostRecord,
-  kind: UIElementKind,
-  component: UIComponentIdentity | null,
-): boolean {
-  return previous.kind === kind && previous.component === component;
-}
-
-function textValue(element: UIElement): string | null {
-  if (element.kind !== "text" && element.kind !== "input") return null;
-  const value = element.props.text;
-  return typeof value === "string" ? value : "";
-}
-
-function maxBigInt(first: bigint, second: bigint): bigint {
-  return first > second ? first : second;
 }
 
 function assertHostIdentityActive(disposed: boolean): void {

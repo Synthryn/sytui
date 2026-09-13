@@ -233,6 +233,21 @@ export interface UIStyle extends UIStylePatch {
   readonly conditions?: readonly string[];
 }
 
+/** Optional native-backed styles used while an element enters or exits. */
+export type UILifecycleMotionPhase =
+  | UIStyle
+  | Readonly<{
+      /** Optional wrapper for callers that keep lifecycle phase styles nested. */
+      readonly style: UIStyle;
+    }>;
+
+export interface UILifecycleMotion {
+  /** Style values sampled before the element's authored style on mount. */
+  readonly enter?: UILifecycleMotionPhase;
+  /** Style values sampled before the element is removed from the host tree. */
+  readonly exit?: UILifecycleMotionPhase;
+}
+
 /** Public role vocabulary kept in lockstep with the framework-neutral spec. */
 export type UISemanticRole = SemanticRole;
 
@@ -309,6 +324,8 @@ export interface UICommonProps {
   readonly children?: UIChild;
   /** Tailwind-like utility shorthand lowered by the canonical style compiler. */
   readonly className?: string;
+  /** Opt-in native lifecycle motion; omission keeps ordinary immediate reconciliation. */
+  readonly lifecycleMotion?: UILifecycleMotion;
   readonly id?: UIKey;
   /** Explicit native overlay stacking evidence for a passive backdrop. */
   readonly stacking?: "content" | "backdrop";

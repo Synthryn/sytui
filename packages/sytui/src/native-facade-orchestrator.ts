@@ -4,6 +4,7 @@ import {
   type NativeOrchestrator,
   type NativeOrchestratorOptions,
   type NativeOrchestratorSource,
+  type NativeMotionSettlement,
   type NativeSessionHandle,
   type NativeSessionOwnership,
   type NativeSliceInputRecordHandler,
@@ -19,6 +20,7 @@ interface NativeFacadeOrchestratorOptions {
   readonly onError: NativeOrchestratorOptions["onError"];
   readonly onInput: NativeOrchestratorOptions["onInput"];
   readonly onInputRecords: NativeSliceInputRecordHandler | undefined;
+  readonly onMotionSettled?: (settlement: NativeMotionSettlement) => void;
   readonly onResizeAcknowledged: NativeOrchestratorOptions["onResizeAcknowledged"];
   readonly reconciler: NativeOrchestratorOptions["reconciler"];
   readonly routeBridge: NativeInteractionRouteBridge | null;
@@ -45,6 +47,7 @@ export function createNativeFacadeOrchestrator(
     reconciler: options.reconciler,
     ...(onInput === undefined ? {} : { onInput }),
     ...(onInputRecords === undefined ? {} : { onInputRecords }),
+    ...(options.onMotionSettled === undefined ? {} : { onMotionSettled: options.onMotionSettled }),
     ...(onResizeAcknowledged === undefined ? {} : { onResizeAcknowledged }),
     onCommitAdmitted: options.onCommitAdmitted,
     onCommitFailure: options.onCommitFailure,

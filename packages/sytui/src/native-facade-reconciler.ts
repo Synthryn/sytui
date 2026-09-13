@@ -7,6 +7,7 @@ import type {
   NativeOrchestratorReconcileResult,
   NativeOutputProfile,
   NativeTerminalModes,
+  NativeMotionSettlement,
 } from "@sytui/host-node";
 import {
   buildNativeOverlayPlan,
@@ -59,6 +60,7 @@ export interface NativeFacadeReconciler extends NativeOrchestratorReconciler {
   readonly discardNativeOverlayFollowups: (rootEpoch: string | bigint) => void;
   readonly forceNativeFullFrame: () => void;
   readonly queueNativeOverlayFollowup: (pending: NativeFacadePendingCommit) => void;
+  readonly settleNativeLifecycleMotion: (settlement: NativeMotionSettlement) => void;
 }
 
 interface NativeOverlayReuse {
@@ -138,6 +140,16 @@ export function createNativeFacadeReconciler<State>(
       overlayFollowups.push(pending);
       options.setNativeRootEpoch(-1n);
       options.requestReconcile?.("native-overlay");
+    },
+    settleNativeLifecycleMotion: (settlement: NativeMotionSettlement) => {
+      if (
+        settlement.lifecycle !== "exit" ||
+        !options.componentReconciler.settleLifecycleMotion(settlement.identity, settlement.handle)
+      ) {
+        return;
+      }
+      options.setNativeRootEpoch(-1n);
+      options.requestReconcile?.("native-lifecycle-motion");
     },
   });
 }

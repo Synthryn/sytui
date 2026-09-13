@@ -15,6 +15,7 @@ const RESERVED_PROP_NAMES = new Set([
   "documentTotalLines",
   "documentViewport",
   "id",
+  "lifecycleMotion",
   "responsive",
   "semantics",
   "selection",

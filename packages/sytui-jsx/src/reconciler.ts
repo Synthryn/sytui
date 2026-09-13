@@ -99,6 +99,12 @@ export class IncrementalComponentReconciler {
     return this.#host.motionFor(identity);
   }
 
+  /** Admit a native lifecycle completion for the next source reconciliation. */
+  settleLifecycleMotion(identity: string, handle: SliceHandle): boolean {
+    this.assertActive();
+    return this.#host.settleLifecycleMotion({ identity, handle });
+  }
+
   private commit(
     root: UIElement,
     callbackTokens: ReadonlyMap<string, bigint>,

@@ -225,6 +225,7 @@ function createNativeFacadeStartOrchestrator<State>(
     onInput: context.nativeInputCallbacks.routeNativeInput,
     onInputRecords: context.nativeInputCallbacks.routeNativeInputRecords,
     onResizeAcknowledged: createNativeFacadeResizeAcknowledgementHandler(routeBridge),
+    onMotionSettled: (settlement) => reconciler.settleNativeLifecycleMotion(settlement),
     onCommitAdmitted: createNativeFacadeCommitAdmissionHandler({
       abortedRootEpochs: context.abortedRootEpochs,
       abortedRecoveryTransactions: context.abortedRecovery,

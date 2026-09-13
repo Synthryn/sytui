@@ -194,6 +194,9 @@ export type {
   HostIdentityOptions,
   HostIdentityResult,
   HostIdentityStats,
+  LifecycleMotionSettlement,
+  ResolvedLifecycleMotion,
+  ResolvedLifecycleMotionPhase,
 } from "./host-identity.ts";
 export { createComponentReconciler, IncrementalComponentReconciler } from "./reconciler.ts";
 export type {

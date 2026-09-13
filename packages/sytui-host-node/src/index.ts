@@ -465,6 +465,7 @@ export { createNativeOrchestrator, NativeOrchestrator } from "./native-orchestra
 export { normalizeNativeOrchestratorReconcileResult } from "./native-orchestrator-contract.ts";
 export type {
   NativeOrchestratorOptions,
+  NativeMotionSettlement,
   NativeOrchestratorReconcileContext,
   NativeOrchestratorReconcileOutput,
   NativeOrchestratorReconcileReason,

@@ -124,7 +124,7 @@ export function emitCreatesAndUpdates(
       previous.styles,
       "style",
       operations,
-      previous.motion !== null && !hasEnabledMotion(next.motion),
+      previous.tombstone || (previous.motion !== null && !hasEnabledMotion(next.motion)),
     );
     appendCustomPaintMutation(operations, next.handle, previous.element, next.element);
   }

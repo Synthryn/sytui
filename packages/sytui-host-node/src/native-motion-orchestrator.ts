@@ -16,7 +16,10 @@ import {
   createNativeMotionStartRequest,
   type NativeMotionFrameTransaction,
 } from "./native-motion-transaction.ts";
-import type { NativeOrchestratorReconcileReason } from "./native-orchestrator-contract.ts";
+import type {
+  NativeMotionSettlement,
+  NativeOrchestratorReconcileReason,
+} from "./native-orchestrator-contract.ts";
 
 const DEFAULT_FRAME_DRAIN = 32;
 const DEFAULT_WAKE_MS = 16;
@@ -30,6 +33,7 @@ interface MotionOwner {
   readonly generation: string;
   readonly handle: SliceHandle;
   readonly ownerTransaction: string;
+  readonly lifecycle: "enter" | "exit" | null;
 }
 
 interface MotionFrameAdmission {
@@ -53,6 +57,7 @@ export interface NativeMotionOrchestratorOptions {
   readonly assertCapacity: () => void;
   readonly onError: (error: unknown) => void;
   readonly onFatal: (error: unknown) => void;
+  readonly onSettled?: (settlement: NativeMotionSettlement) => void;
 }
 
 /** Owns native motion timelines and their frame transaction gates. */
@@ -67,6 +72,7 @@ export class NativeMotionOrchestrator {
   readonly #assertCapacity: NativeMotionOrchestratorOptions["assertCapacity"];
   readonly #onError: NativeMotionOrchestratorOptions["onError"];
   readonly #onFatal: NativeMotionOrchestratorOptions["onFatal"];
+  readonly #onSettled: NativeMotionOrchestratorOptions["onSettled"];
   #wake: (() => void) | null = null;
   readonly #owners = new Map<string, MotionOwner>();
   readonly #frames = new Map<string, MotionFrameAdmission>();
@@ -88,6 +94,7 @@ export class NativeMotionOrchestrator {
     this.#assertCapacity = options.assertCapacity;
     this.#onError = options.onError;
     this.#onFatal = options.onFatal;
+    this.#onSettled = options.onSettled;
   }
 
   get available(): boolean {
@@ -95,14 +102,30 @@ export class NativeMotionOrchestrator {
   }
 
   settleIntents(ownerTransaction: string, intents: readonly NativeMotionIntent[]): void {
-    if (this.#adapter === undefined || intents.length === 0) return;
+    if (intents.length === 0) return;
+    if (this.#adapter === undefined) {
+      for (const intent of intents) {
+        if (intent.kind === "start" && intent.lifecycle === "exit") {
+          try {
+            this.#onSettled?.({
+              identity: intent.identity,
+              handle: intent.handle,
+              lifecycle: "exit",
+            });
+          } catch (error: unknown) {
+            this.#onError(error);
+          }
+        }
+      }
+      return;
+    }
     if (this.#isClosed()) {
       this.cancelAll();
       return;
     }
     try {
       for (const intent of intents) {
-        if (intent.kind === "cancel") this.#cancelIdentity(intent.identity);
+        if (intent.kind === "cancel") this.#cancelIdentity(intent.identity, intent.handle);
         else this.#start(intent, ownerTransaction);
       }
     } catch (error: unknown) {
@@ -169,6 +192,7 @@ export class NativeMotionOrchestrator {
       generation: start.generation,
       handle: intent.handle,
       ownerTransaction,
+      lifecycle: intent.lifecycle ?? null,
     });
     this.#owners.set(intent.identity, owner);
     let owners = this.#ownerTransactions.get(ownerTransaction);
@@ -220,6 +244,17 @@ export class NativeMotionOrchestrator {
       else {
         this.#removeOwner(owner);
         this.#armWake(this.#adapter.nextWakeDelay());
+        if (owner.lifecycle !== null) {
+          try {
+            this.#onSettled?.({
+              identity: owner.identity,
+              handle: owner.handle,
+              lifecycle: owner.lifecycle,
+            });
+          } catch (error: unknown) {
+            this.#onError(error);
+          }
+        }
       }
     } catch (error: unknown) {
       if (transaction !== undefined) {
@@ -280,9 +315,10 @@ export class NativeMotionOrchestrator {
     return null;
   }
 
-  #cancelIdentity(identity: string): void {
+  #cancelIdentity(identity: string, expectedHandle?: SliceHandle): void {
     const owner = this.#owners.get(identity);
     if (owner === undefined) return;
+    if (expectedHandle !== undefined && !sameHandle(owner.handle, expectedHandle)) return;
     for (const [transaction, frame] of this.#frames) {
       if (frame.identity !== owner.identity) continue;
       this.#frames.delete(transaction);
@@ -327,4 +363,12 @@ export class NativeMotionOrchestrator {
       return;
     }
   }
+}
+
+function sameHandle(first: SliceHandle, second: SliceHandle): boolean {
+  return (
+    first.session === second.session &&
+    first.node === second.node &&
+    first.generation === second.generation
+  );
 }

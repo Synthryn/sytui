@@ -64,6 +64,10 @@ export class StyleRetention {
     return this.#cache.size;
   }
 
+  get reducedMotion(): boolean {
+    return this.#styleEnvironment?.reducedMotion === true;
+  }
+
   resolutionKey(element: UIElement, state?: StyleState): string {
     return styleCacheKey(
       element.props.style,

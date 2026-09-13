@@ -152,6 +152,7 @@ export class NativeOrchestrator implements NativeOrchestratorScheduler {
       assertCapacity: () => this.#admission.assertCapacity(),
       onError: (error) => this.#recordError(error),
       onFatal: (error) => this.#scheduleFatalDisposal(error),
+      onSettled: options.onMotionSettled,
     });
     this.#callbackRegistry = options.callbackRegistry;
     this.#onInput = options.onInput;

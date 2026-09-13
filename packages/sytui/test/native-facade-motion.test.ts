@@ -7,7 +7,7 @@ import type {
   NativeMotionStart,
   NativeMotionStartRequest,
 } from "@sytui/host-node";
-import { Text, View, decodeSliceMutationBatch } from "@sytui/jsx";
+import { Text, View, createElement, decodeSliceMutationBatch } from "@sytui/jsx";
 
 import { createNativeFacadeBridge } from "../src/native-facade.ts";
 import { FakeNativeSession } from "./native-facade-fixtures.ts";
@@ -25,6 +25,7 @@ class MotionNativeSession extends FakeNativeSession {
   failMotionCommit = false;
   readonly #frames = new Map<string, NativeMotionFrame>();
   readonly #polled = new Set<string>();
+  #generation = 0;
 
   override commit(bytes: Uint8Array) {
     if (this.failMotionCommit && isMotionFrame(bytes)) {
@@ -54,17 +55,26 @@ class MotionNativeSession extends FakeNativeSession {
 
   startMotion(request: NativeMotionStartRequest): NativeMotionStart {
     this.starts.push(request);
+    this.#frames.clear();
+    this.#polled.clear();
+    const generation = String(++this.#generation);
     const firstTrack = request.tracks[0];
     if (firstTrack === undefined) throw new Error("motion request has no tracks");
-    const frame = motionFrame(request, "1", firstTrack.from, false);
-    const intermediate = motionFrame(request, "2", { ...firstTrack.to, raw: "500" }, false);
-    const final = motionFrame(request, "3", firstTrack.to, true);
+    const frame = motionFrame(request, generation, "1", firstTrack.from, false);
+    const intermediate = motionFrame(
+      request,
+      generation,
+      "2",
+      { ...firstTrack.to, raw: "500" },
+      false,
+    );
+    const final = motionFrame(request, generation, "3", firstTrack.to, true);
     this.#frames.set(frame.sequence, frame);
     this.#frames.set(intermediate.sequence, intermediate);
     this.#frames.set(final.sequence, final);
     return {
       identity: request.identity,
-      generation: "1",
+      generation,
       frame,
       active: true,
       nextWakeMicros: "1000",
@@ -139,13 +149,14 @@ class MotionNativeSession extends FakeNativeSession {
 
 function motionFrame(
   request: NativeMotionStartRequest,
+  generation: string,
   sequence: string,
   value: NativeMotionStartRequest["tracks"][number]["from"],
   finalFrame: boolean,
 ): NativeMotionFrame {
   return {
     identity: request.identity,
-    generation: "1",
+    generation,
     sequence,
     timeMicros: String(Number(sequence) * 1_000),
     phase: finalFrame ? "after" : "active",
@@ -207,6 +218,66 @@ function motionFixture() {
     },
     disableMotion: (): void => {
       motionEnabled = false;
+      subscription.current?.();
+    },
+  };
+}
+
+function lifecycleReplacementFixture() {
+  let phase = 0;
+  const subscription: { current: (() => void) | null } = { current: null };
+  const source = {
+    getSnapshot: () => phase,
+    subscribe: (listener: () => void): (() => void) => {
+      subscription.current = listener;
+      return () => {
+        subscription.current = null;
+      };
+    },
+    render: (value: number) =>
+      View({
+        children: [
+          value < 2
+            ? createElement(
+                "text",
+                {
+                  className: "transition-opacity duration-200",
+                  style: { paint: { opacity: value === 0 ? 0 : 1 } },
+                  text: "motion",
+                },
+                undefined,
+                "motion",
+              )
+            : createElement(
+                "view",
+                {
+                  className: "transition-opacity duration-200",
+                  lifecycleMotion: {
+                    enter: { paint: { opacity: 0 } },
+                    exit: { paint: { opacity: 0 } },
+                  },
+                  style: { paint: { opacity: 1 } },
+                },
+                undefined,
+                "motion",
+              ),
+        ],
+      }),
+    dispose: () => {
+      subscription.current = null;
+    },
+  };
+  const session = new MotionNativeSession();
+  const bridge = createNativeFacadeBridge({
+    source,
+    viewport: { columns: 80, rows: 24 },
+    sessionFactory: () => session,
+  });
+  return {
+    bridge,
+    session,
+    update: (next: number): void => {
+      phase = next;
       subscription.current?.();
     },
   };
@@ -290,5 +361,22 @@ describe("native facade motion integration", () => {
     await new Promise<void>((resolve) => setImmediate(resolve));
     await fixture.bridge.dispose();
     expect(fixture.session.cancellations).toContain("2:1");
+  });
+
+  it("does not cancel a replacement lifecycle owner with an old generation", async () => {
+    const fixture = lifecycleReplacementFixture();
+    await fixture.bridge.start();
+    fixture.session.holdMotion = true;
+
+    fixture.update(1);
+    await fixture.bridge.flush();
+    expect(fixture.session.cancellations).toEqual([]);
+
+    fixture.update(2);
+    await fixture.bridge.flush();
+    expect(fixture.session.starts).toHaveLength(2);
+    expect(fixture.session.cancellations).toEqual(["2:1"]);
+
+    await fixture.bridge.dispose();
   });
 });

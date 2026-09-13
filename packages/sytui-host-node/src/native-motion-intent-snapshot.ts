@@ -42,6 +42,13 @@ function assertNativeMotionIntent(value: unknown): void {
   assertSliceHandle(intent.handle);
   if (intent.kind === "cancel") return;
   if (intent.kind !== "start") throw invalidMotionIntent("kind is invalid");
+  if (
+    intent.lifecycle !== undefined &&
+    intent.lifecycle !== "enter" &&
+    intent.lifecycle !== "exit"
+  ) {
+    throw invalidMotionIntent("lifecycle is invalid");
+  }
   assertPropertyMap(intent.from, "from");
   assertPropertyMap(intent.to, "to");
   assertMotionCompilation(intent.motion);

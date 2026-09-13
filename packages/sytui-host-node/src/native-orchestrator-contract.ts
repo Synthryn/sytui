@@ -1,4 +1,4 @@
-import type { MutationTransactionAllocator, NativeMotionIntent } from "@sytui/jsx";
+import type { MutationTransactionAllocator, NativeMotionIntent, SliceHandle } from "@sytui/jsx";
 
 import type { NativeCallbackRegistry } from "./callback-registry.ts";
 import type {
@@ -43,6 +43,13 @@ export type NativeOrchestratorReconcileSubmission = NativeCommitSubmission | Uin
 export interface NativeOrchestratorReconcileResult {
   readonly submission: NativeOrchestratorReconcileSubmission | null;
   readonly motionIntents: readonly NativeMotionIntent[];
+}
+
+/** Generation-safe completion witness for one lifecycle-owned motion. */
+export interface NativeMotionSettlement {
+  readonly identity: string;
+  readonly handle: SliceHandle;
+  readonly lifecycle: "enter" | "exit";
 }
 
 export type NativeOrchestratorReconcileOutput =
@@ -94,6 +101,8 @@ export interface NativeOrchestratorOptions {
     result: NativeOrchestratorReconcileResult,
     reason: NativeOrchestratorReconcileReason,
   ) => void | Promise<void>;
+  /** Reports a generation-safe lifecycle motion completion. */
+  readonly onMotionSettled?: (settlement: NativeMotionSettlement) => void;
   readonly callbackRegistry?: NativeCallbackRegistry;
   /** Routes native terminal input through the host's semantic interaction boundary. */
   readonly onInput?: NativeSliceInputHandler;
