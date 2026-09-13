@@ -128,7 +128,7 @@ export interface NativeSceneNodeSnapshot {
   readonly id: string;
   readonly kind: string;
   readonly children: readonly string[];
-  readonly text: string | null;
+  readonly text?: string | null;
 }
 
 export interface NativeSceneSnapshot {

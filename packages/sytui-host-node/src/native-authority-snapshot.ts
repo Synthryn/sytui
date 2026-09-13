@@ -85,11 +85,13 @@ function scene(
     (entry) => {
       if (!isRecord(entry))
         throw invalidArtifact("the artifact returned an invalid scene node", artifactPath);
-      const node: NativeSceneNodeSnapshot = {
-        id: requiredString(entry.id, "scene node ID", artifactPath, invalidArtifact),
-        kind: requiredString(entry.kind, "scene node kind", artifactPath, invalidArtifact),
-        children: stringArray(entry.children, "scene node children", artifactPath, invalidArtifact),
-        text: nullableString(entry.text, "scene node text", artifactPath, invalidArtifact),
+    const node: NativeSceneNodeSnapshot = {
+      id: requiredString(entry.id, "scene node ID", artifactPath, invalidArtifact),
+      kind: requiredString(entry.kind, "scene node kind", artifactPath, invalidArtifact),
+      children: stringArray(entry.children, "scene node children", artifactPath, invalidArtifact),
+      ...(entry.text === null || entry.text === undefined
+        ? {}
+        : { text: requiredString(entry.text, "scene node text", artifactPath, invalidArtifact) }),
       };
       return Object.freeze(node);
     },
