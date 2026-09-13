@@ -163,6 +163,13 @@ export interface NativeInputObservation {
   readonly modifiers: readonly string[];
   readonly outcome: string;
   readonly route: string;
+  readonly sequence: string;
+  readonly targetId: string | null;
+  readonly targetGeneration: string | null;
+  readonly sessionGeneration: string;
+  readonly sceneRevision: string;
+  readonly rootEpoch: string;
+  readonly routeGeneration: string;
 }
 
 export interface NativeEventObservation {
@@ -175,6 +182,11 @@ export interface NativeEventObservation {
   readonly commandId?: string;
   readonly inputRoute?: string;
   readonly outcome?: string;
+  readonly targetGeneration?: string;
+  readonly sessionGeneration: string;
+  readonly sceneRevision: string;
+  readonly rootEpoch: string;
+  readonly routeGeneration: string;
 }
 
 export interface NativeAuthoritySnapshot {

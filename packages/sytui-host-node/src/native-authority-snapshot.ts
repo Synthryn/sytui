@@ -85,13 +85,13 @@ function scene(
     (entry) => {
       if (!isRecord(entry))
         throw invalidArtifact("the artifact returned an invalid scene node", artifactPath);
-    const node: NativeSceneNodeSnapshot = {
-      id: requiredString(entry.id, "scene node ID", artifactPath, invalidArtifact),
-      kind: requiredString(entry.kind, "scene node kind", artifactPath, invalidArtifact),
-      children: stringArray(entry.children, "scene node children", artifactPath, invalidArtifact),
-      ...(entry.text === null || entry.text === undefined
-        ? {}
-        : { text: requiredString(entry.text, "scene node text", artifactPath, invalidArtifact) }),
+      const node: NativeSceneNodeSnapshot = {
+        id: requiredString(entry.id, "scene node ID", artifactPath, invalidArtifact),
+        kind: requiredString(entry.kind, "scene node kind", artifactPath, invalidArtifact),
+        children: stringArray(entry.children, "scene node children", artifactPath, invalidArtifact),
+        ...(entry.text === null || entry.text === undefined
+          ? {}
+          : { text: requiredString(entry.text, "scene node text", artifactPath, invalidArtifact) }),
       };
       return Object.freeze(node);
     },
@@ -351,6 +351,43 @@ function input(
     modifiers: stringArray(value.modifiers, "input modifiers", artifactPath, invalidArtifact),
     outcome: requiredString(value.outcome, "input outcome", artifactPath, invalidArtifact),
     route: requiredString(value.route, "input route", artifactPath, invalidArtifact),
+    sequence: requiredString(value.sequence, "input sequence", artifactPath, invalidArtifact),
+    targetId: nullableString(
+      value.target_id ?? value.targetId,
+      "input target ID",
+      artifactPath,
+      invalidArtifact,
+    ),
+    targetGeneration: nullableString(
+      value.target_generation ?? value.targetGeneration,
+      "input target generation",
+      artifactPath,
+      invalidArtifact,
+    ),
+    sessionGeneration: requiredString(
+      value.session_generation ?? value.sessionGeneration,
+      "input session generation",
+      artifactPath,
+      invalidArtifact,
+    ),
+    sceneRevision: requiredString(
+      value.scene_revision ?? value.sceneRevision,
+      "input scene revision",
+      artifactPath,
+      invalidArtifact,
+    ),
+    rootEpoch: requiredString(
+      value.root_epoch ?? value.rootEpoch,
+      "input root epoch",
+      artifactPath,
+      invalidArtifact,
+    ),
+    routeGeneration: requiredString(
+      value.route_generation ?? value.routeGeneration,
+      "input route generation",
+      artifactPath,
+      invalidArtifact,
+    ),
   });
 }
 
@@ -394,6 +431,31 @@ function events(
           ? { inputRoute: optional("input_route") ?? optional("inputRoute") }
           : {}),
         ...(optional("outcome") ? { outcome: optional("outcome") } : {}),
+        targetGeneration: optional("target_generation") ?? optional("targetGeneration"),
+        sessionGeneration: requiredString(
+          entry.session_generation ?? entry.sessionGeneration,
+          "native event session generation",
+          artifactPath,
+          invalidArtifact,
+        ),
+        sceneRevision: requiredString(
+          entry.scene_revision ?? entry.sceneRevision,
+          "native event scene revision",
+          artifactPath,
+          invalidArtifact,
+        ),
+        rootEpoch: requiredString(
+          entry.root_epoch ?? entry.rootEpoch,
+          "native event root epoch",
+          artifactPath,
+          invalidArtifact,
+        ),
+        routeGeneration: requiredString(
+          entry.route_generation ?? entry.routeGeneration,
+          "native event route generation",
+          artifactPath,
+          invalidArtifact,
+        ),
       });
     }),
   );

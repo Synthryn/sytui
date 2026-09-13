@@ -1212,6 +1212,13 @@ pub struct NativeInputObservation {
     pub modifiers: Vec<String>,
     pub outcome: String,
     pub route: String,
+    pub sequence: String,
+    pub target_id: Option<String>,
+    pub target_generation: Option<String>,
+    pub session_generation: String,
+    pub scene_revision: String,
+    pub root_epoch: String,
+    pub route_generation: String,
 }
 
 /// One Rust-routed semantic event used by the cross-language authority.
@@ -1227,6 +1234,11 @@ pub struct NativeEventObservation {
     pub command_id: Option<String>,
     pub input_route: Option<String>,
     pub outcome: Option<String>,
+    pub target_generation: Option<String>,
+    pub session_generation: String,
+    pub scene_revision: String,
+    pub root_epoch: String,
+    pub route_generation: String,
 }
 
 /// Bounded, read-only observables captured by the native session.

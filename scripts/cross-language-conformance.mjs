@@ -513,12 +513,12 @@ function captureRustSequence(batches, packages, stimulus = null) {
       scene: authority.scene,
       style: authority.style,
       focus: authority.focus,
-      input: authority.input,
+      input: inputSnapshotFromReceipt(authority.input),
       error,
       cancel: cancelled,
       close,
       semanticSnapshot: authority.semanticSnapshot,
-      events: authority.events.map(eventSnapshotFromNative),
+      events: authority.events.map(eventSnapshotFromReceipt),
       version: wireVersion(packages.spec),
       limits: { ...packages.spec.NATIVE_WIRE_LIMITS },
     };
@@ -536,7 +536,19 @@ function waitForReadyInput(session) {
   throw new Error("Rust input event did not become ready");
 }
 
-function eventSnapshotFromNative(event) {
+function inputSnapshotFromReceipt(receipt) {
+  if (receipt === null)
+    return { commandId: "", key: "", modifiers: [], outcome: "rejected", route: "keyboard" };
+  return {
+    commandId: receipt.commandId,
+    key: receipt.key,
+    modifiers: receipt.modifiers,
+    outcome: receipt.outcome,
+    route: receipt.route,
+  };
+}
+
+function eventSnapshotFromReceipt(event) {
   if (event.kind === "keyboard") {
     return {
       kind: "keyboard",
@@ -635,7 +647,7 @@ function canonicalMutationSequences(stimulus, spec) {
 
 function canonicalCreateBatch(text, spec) {
   const encoded = new TextEncoder().encode(text);
-  const bytes = mutationHeader(12, spec);
+  const bytes = mutationHeader(14, spec);
   bytes.push(spec.NATIVE_WIRE_MUTATION_TAGS.createRoot, ...handle(1));
   bytes.push(
     spec.NATIVE_WIRE_MUTATION_TAGS.createText,
@@ -666,6 +678,8 @@ function canonicalCreateBatch(text, spec) {
   bytes.push(...textProperty(spec, 2, "semanticValue", text));
   bytes.push(...textProperty(spec, 2, "commandId", "shell.activate"));
   bytes.push(...textProperty(spec, 2, "actionId", "1"));
+  bytes.push(...textProperty(spec, 2, "inputKey", "Enter"));
+  bytes.push(...textProperty(spec, 2, "inputRoute", "keyboard"));
   bytes.push(spec.NATIVE_WIRE_MUTATION_TAGS.append, ...handle(1), ...handle(2));
   bytes.push(spec.NATIVE_WIRE_MUTATION_TAGS.commit, ...u64(1));
   return Uint8Array.from(bytes);

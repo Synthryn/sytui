@@ -2143,6 +2143,8 @@ fn execute_commit(
                 ansi_spans,
                 observables,
             });
+            guard.last_input_observation = None;
+            guard.last_event_observations.clear();
             #[cfg(test)]
             {
                 guard.last_graphics = Some(frame.graphics().clone());
@@ -2699,6 +2701,25 @@ fn resolve_input_target(
     event: &mut ProtocolSemanticEvent,
     target_bindings: &[TargetBinding],
 ) -> BindingResult<Option<InputTarget>> {
+    if let ProtocolSemanticEvent::Key { target, token, .. } = event {
+        let Some(focused) = focusable_handle(engine) else {
+            *target = None;
+            *token = None;
+            return Ok(None);
+        };
+        let public_target = if target_bindings.is_empty() {
+            focused
+        } else {
+            bound_target_handle(focused, target_bindings)?
+        };
+        *target = Some(public_target);
+        *token = engine.node(focused).ok().and_then(|node| node.callback_token());
+        return Ok(Some(InputTarget {
+            session: public_target.session().get(),
+            node: public_target.node().get(),
+            generation: public_target.generation().get(),
+        }));
+    }
     if let ProtocolSemanticEvent::Pointer { target, pointer, column, row, .. } = event {
         let resolved = engine
             .resolve_pointer_target(pointer.get(), i64::from(*column), i64::from(*row))
@@ -2745,16 +2766,27 @@ fn refresh_input_target(
     event: &mut ProtocolSemanticEvent,
     target_bindings: &[TargetBinding],
 ) -> BindingResult<Option<InputTarget>> {
-    if let ProtocolSemanticEvent::Pointer { target, .. } = event {
-        *target = None;
+    match event {
+        ProtocolSemanticEvent::Pointer { target, .. }
+        | ProtocolSemanticEvent::Key { target, .. } => {
+            *target = None;
+        }
+        _ => {}
     }
     resolve_input_target(engine, event, target_bindings)
 }
 
 #[cfg(test)]
 mod input_target_tests {
-    use super::{TargetBinding, bound_target_handle};
-    use sytui_protocol::{HostHandle, NodeGeneration, NodeId, SessionId};
+    use super::{
+        CommitContext, TargetBinding, authority_snapshot, bound_target_handle, resolve_input_target,
+    };
+    use sytui_engine::Engine;
+    use sytui_protocol::{
+        BoundedText, CURRENT_PROTOCOL_REVISION, EventSequence, HostHandle, KeyPhase, Modifiers,
+        Mutation, MutationBatch, NodeGeneration, NodeId, PropertyValue, SemanticEvent, SessionId,
+        TransactionId,
+    };
 
     #[test]
     fn maps_native_pointer_handles_to_public_target_witnesses() {
@@ -2797,6 +2829,131 @@ mod input_target_tests {
         let error = bound_target_handle(target, &[binding]).expect_err("stale binding must reject");
 
         assert_eq!(error.message(), "pointer target generation mismatch for native node 45");
+    }
+
+    fn handle(node: u64) -> HostHandle {
+        HostHandle::new(
+            SessionId::new(1).expect("session"),
+            NodeId::new(node).expect("node"),
+            NodeGeneration::new(1).expect("generation"),
+        )
+    }
+
+    fn text(value: &str) -> BoundedText {
+        BoundedText::try_from_str(value, sytui_protocol::MAX_TEXT_BYTES).expect("text")
+    }
+
+    fn key(sequence: u64) -> SemanticEvent {
+        SemanticEvent::Key {
+            sequence: EventSequence::new(sequence).expect("sequence"),
+            target: None,
+            token: None,
+            key: text("Enter"),
+            text: None,
+            modifiers: Modifiers::empty(),
+            phase: KeyPhase::Press,
+        }
+    }
+
+    #[test]
+    fn deleted_focus_target_is_not_reused_by_a_later_key_route() {
+        let root = handle(1);
+        let child = handle(2);
+        let mut engine = Engine::new();
+        engine
+            .apply_batch(
+                &MutationBatch::new(
+                    CURRENT_PROTOCOL_REVISION,
+                    vec![
+                        Mutation::CreateRoot { handle: root },
+                        Mutation::CreateText { handle: child, parent: root, text: text("ready") },
+                        Mutation::SetStyle {
+                            handle: child,
+                            name: text("focusable"),
+                            value: PropertyValue::Bool(true),
+                        },
+                        Mutation::Append { parent: root, child },
+                        Mutation::Commit { transaction: TransactionId::new(1).expect("tx") },
+                    ],
+                )
+                .expect("mount"),
+            )
+            .expect("mount applies");
+
+        let mut first = key(1);
+        let routed = resolve_input_target(&engine, &mut first, &[])
+            .expect("route")
+            .expect("current focus target");
+        assert_eq!(routed.node, 2);
+
+        engine
+            .apply_batch(
+                &MutationBatch::new(
+                    CURRENT_PROTOCOL_REVISION,
+                    vec![
+                        Mutation::Delete { handle: child },
+                        Mutation::Commit { transaction: TransactionId::new(2).expect("tx") },
+                    ],
+                )
+                .expect("delete"),
+            )
+            .expect("delete applies");
+        let mut second = key(2);
+        assert!(
+            resolve_input_target(&engine, &mut second, &[])
+                .expect("route deleted target")
+                .is_none()
+        );
+        assert!(matches!(second, SemanticEvent::Key { target: None, .. }));
+    }
+
+    #[test]
+    fn sensitive_semantics_redact_value_text_range_and_projection() {
+        let root = handle(1);
+        let child = handle(2);
+        let mut engine = Engine::new();
+        engine
+            .apply_batch(
+                &MutationBatch::new(
+                    CURRENT_PROTOCOL_REVISION,
+                    vec![
+                        Mutation::CreateRoot { handle: root },
+                        Mutation::CreateText { handle: child, parent: root, text: text("secret") },
+                        Mutation::SetProperty {
+                            handle: child,
+                            name: text("semanticRole"),
+                            value: PropertyValue::Text(text("textbox")),
+                        },
+                        Mutation::SetProperty {
+                            handle: child,
+                            name: text("semanticName"),
+                            value: PropertyValue::Text(text("private")),
+                        },
+                        Mutation::SetProperty {
+                            handle: child,
+                            name: text("semanticValue"),
+                            value: PropertyValue::Text(text("secret")),
+                        },
+                        Mutation::SetProperty {
+                            handle: child,
+                            name: text("semanticSensitive"),
+                            value: PropertyValue::Bool(true),
+                        },
+                        Mutation::Append { parent: root, child },
+                        Mutation::Commit { transaction: TransactionId::new(1).expect("tx") },
+                    ],
+                )
+                .expect("sensitive scene"),
+            )
+            .expect("sensitive scene applies");
+
+        let snapshot = authority_snapshot(&engine, 1, &CommitContext::default()).expect("snapshot");
+        let node = snapshot.semantic_snapshot.nodes.first().expect("semantic node");
+        assert!(node.redacted);
+        assert!(node.value.is_none());
+        assert!(node.text_range.is_none());
+        assert_eq!(snapshot.semantic_snapshot.textual_projection[0].text, "");
+        assert!(snapshot.semantic_snapshot.live_updates.is_empty());
     }
 }
 
@@ -5181,7 +5338,11 @@ fn authority_snapshot(
         .map(|(order, node)| NativeSemanticTextProjection {
             node_id: node.id.clone(),
             order: u32::try_from(order).unwrap_or(u32::MAX),
-            text: node.value.clone().or_else(|| Some(node.name.clone())).unwrap_or_default(),
+            text: if node.redacted {
+                String::new()
+            } else {
+                node.value.clone().or_else(|| Some(node.name.clone())).unwrap_or_default()
+            },
         })
         .collect();
     Ok(NativeAuthoritySnapshot {
@@ -5267,22 +5428,32 @@ fn semantic_node_snapshot(
             .parent();
     };
     let text = node.text().unwrap_or_default();
+    let redacted = property_bool(node.properties(), "semanticSensitive");
     let name = property_text(node.properties(), &["semanticName", "label"])
         .or_else(|| (!text.is_empty()).then(|| text.to_owned()))
         .unwrap_or_else(|| role.as_str().to_owned());
-    let value = property_text(node.properties(), &["semanticValue", "value"]);
-    let text_range = Some(NativeSemanticTextRange {
-        start: 0,
-        end: u32::try_from(text.encode_utf16().count()).unwrap_or(u32::MAX),
-    });
+    let value =
+        if redacted { None } else { property_text(node.properties(), &["semanticValue", "value"]) };
+    let text_range = if redacted {
+        None
+    } else {
+        Some(NativeSemanticTextRange {
+            start: 0,
+            end: u32::try_from(text.encode_utf16().count()).unwrap_or(u32::MAX),
+        })
+    };
     Ok(Some(NativeSemanticNodeSnapshot {
         actions: Vec::new(),
         bounds: None,
-        description: property_text(node.properties(), &["semanticDescription", "description"]),
+        description: if redacted {
+            None
+        } else {
+            property_text(node.properties(), &["semanticDescription", "description"])
+        },
         id: id.to_string(),
         name,
         parent_id,
-        redacted: property_bool(node.properties(), "semanticSensitive"),
+        redacted,
         relationships: Vec::new(),
         role: role.as_str().to_owned(),
         state: NativeSemanticStateSnapshot {
@@ -5311,47 +5482,97 @@ fn native_input_observation(
     pending: &PendingInput,
 ) -> Option<(NativeInputObservation, Vec<NativeEventObservation>)> {
     let sytui_terminal::InputEvent::Key(key) = &pending.record.event else { return None };
-    let target = focusable_handle(engine)?;
-    let node = engine.node(target).ok()?;
-    let command_id = property_text(node.properties(), &["commandId"])?;
-    let action_id = property_text(node.properties(), &["actionId"])?;
     let key_name = key_name(&key.key);
     let modifiers = modifier_names(key.modifiers.bits());
-    let target_id = target.node().get().to_string();
+    let target_handle = pending.target.as_ref().and_then(input_target_handle);
+    let target_node = target_handle.and_then(|target| engine.node(target).ok());
+    let command_id = target_node
+        .as_ref()
+        .and_then(|node| property_text(node.properties(), &["commandId"]))
+        .unwrap_or_default();
+    let action_id =
+        target_node.as_ref().and_then(|node| property_text(node.properties(), &["actionId"]));
+    let expected_key = target_node
+        .as_ref()
+        .and_then(|node| property_text(node.properties(), &["inputKey"]))
+        .unwrap_or_else(|| key_name.clone());
+    let route = target_node
+        .as_ref()
+        .and_then(|node| property_text(node.properties(), &["inputRoute"]))
+        .unwrap_or_else(|| String::from("keyboard"));
+    let accepted = target_handle.is_some()
+        && !command_id.is_empty()
+        && action_id.is_some()
+        && expected_key == key_name
+        && route == "keyboard";
+    let target_id = pending.target.as_ref().map(|target| target.node.to_string());
+    let target_generation = pending.target.as_ref().map(|target| target.generation.to_string());
     let sequence = pending.sequence.to_string();
-    let action_sequence = pending.sequence.checked_add(1)?.to_string();
+    let scene_revision = if pending.context.scene_revision == 0 {
+        pending.transaction.to_string()
+    } else {
+        pending.context.scene_revision.to_string()
+    };
+    let session_generation = pending.context.session_generation.to_string();
+    let root_epoch = pending.context.root_epoch.to_string();
+    let route_generation = pending.record.route_generation.clone();
     let input = NativeInputObservation {
         command_id: command_id.clone(),
         key: key_name.clone(),
         modifiers: modifiers.clone(),
-        outcome: String::from("completed"),
-        route: String::from("keyboard"),
+        outcome: if accepted { String::from("completed") } else { String::from("rejected") },
+        route: route.clone(),
+        sequence: sequence.clone(),
+        target_id: target_id.clone(),
+        target_generation: target_generation.clone(),
+        session_generation: session_generation.clone(),
+        scene_revision: scene_revision.clone(),
+        root_epoch: root_epoch.clone(),
+        route_generation: route_generation.clone(),
     };
-    let events = vec![
-        NativeEventObservation {
-            kind: String::from("keyboard"),
-            key: Some(key_name),
-            modifiers: Some(modifiers),
-            sequence,
-            target_id: Some(target_id.clone()),
-            action_id: None,
-            command_id: None,
-            input_route: None,
-            outcome: None,
-        },
-        NativeEventObservation {
+    let mut events = vec![NativeEventObservation {
+        kind: String::from("keyboard"),
+        key: Some(key_name),
+        modifiers: Some(modifiers),
+        sequence,
+        target_id: target_id.clone(),
+        action_id: None,
+        command_id: None,
+        input_route: None,
+        outcome: None,
+        target_generation: target_generation.clone(),
+        session_generation: session_generation.clone(),
+        scene_revision: scene_revision.clone(),
+        root_epoch: root_epoch.clone(),
+        route_generation: route_generation.clone(),
+    }];
+    if accepted {
+        events.push(NativeEventObservation {
             kind: String::from("action"),
             key: None,
             modifiers: None,
-            sequence: action_sequence,
-            target_id: Some(target_id),
-            action_id: Some(action_id),
+            sequence: pending.sequence.checked_add(1)?.to_string(),
+            target_id,
+            action_id,
             command_id: Some(command_id),
-            input_route: Some(String::from("keyboard")),
+            input_route: Some(route),
             outcome: Some(String::from("completed")),
-        },
-    ];
+            target_generation,
+            session_generation,
+            scene_revision,
+            root_epoch,
+            route_generation,
+        });
+    }
     Some((input, events))
+}
+
+fn input_target_handle(target: &InputTarget) -> Option<HostHandle> {
+    Some(HostHandle::new(
+        SessionId::new(target.session).ok()?,
+        NodeId::new(target.node).ok()?,
+        NodeGeneration::new(target.generation).ok()?,
+    ))
 }
 
 fn focusable_handle(engine: &Engine) -> Option<HostHandle> {
