@@ -63,6 +63,7 @@ const WIDGET_EXPORTS = Object.freeze([
   "Sheet",
   "Sidebar",
   "SplitPane",
+  "Spacer",
   "Stack",
   "StatusState",
   "Switch",

@@ -7,6 +7,7 @@ import {
   Panel,
   Row,
   ScrollArea,
+  Spacer,
   Text,
   createViewportElement,
 } from "../src/index.ts";
@@ -15,6 +16,41 @@ import { type UIElement } from "@sytui/jsx";
 const VIEWPORT = Object.freeze({ columns: 20, rows: 8 });
 
 describe("public layout primitives", () => {
+  it("renders zero-content grow and fraction spacers within narrow bounds", () => {
+    const grow = Spacer({ id: 302, className: "row grow" });
+    const fraction = Spacer({
+      id: 303,
+      style: {
+        layout: { width: { kind: "fraction", weight: 1 }, height: { kind: "cells", value: 1 } },
+      },
+    });
+    const root = Row({
+      id: 300,
+      style: {
+        layout: { width: { kind: "cells", value: 20 }, height: { kind: "cells", value: 1 } },
+      },
+      children: [
+        Box({ id: 301, style: { layout: { width: { kind: "cells", value: 4 } } } }),
+        grow,
+        fraction,
+      ],
+    });
+
+    expect(grow).toMatchObject({ kind: "view", children: [], props: { className: "row grow" } });
+    expect(fraction).toMatchObject({
+      kind: "view",
+      children: [],
+      props: { style: { layout: { width: { kind: "fraction", weight: 1 } } } },
+    });
+
+    const rendered = renderAt(root);
+    expectBounded(rendered);
+    expect(placement(rendered, 301)).toMatchObject({ rect: { x: 0, width: 4, height: 1 } });
+    expect(placement(rendered, 302)).toMatchObject({ rect: { x: 4, width: 8, height: 1 } });
+    expect(placement(rendered, 303)).toMatchObject({ rect: { x: 12, width: 8, height: 1 } });
+    expect(rendered.scene.nodes.some((node) => node.props.kind === "text")).toBe(false);
+  });
+
   it("composes one root through the canonical renderer at the narrow viewport", () => {
     const root = Column({
       id: 100,

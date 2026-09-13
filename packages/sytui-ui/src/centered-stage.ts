@@ -2,7 +2,7 @@ import { createViewportElement, type UIElement } from "@sytui/jsx";
 import { cells, fraction, withRole } from "./component-helpers.ts";
 import type { CatalogueComponent, CenteredStageProps } from "./component-types.ts";
 import { boundedColumns } from "./catalogue/shell-policy.ts";
-import { Box } from "./layout-primitives.ts";
+import { Box, Spacer } from "./layout-primitives.ts";
 import { Stack } from "./layout.ts";
 
 const DEFAULT_CENTERED_STAGE_MAX_WIDTH = 80;
@@ -25,12 +25,12 @@ export const CenteredStage: CatalogueComponent<CenteredStageProps> = (
     Stack({
       ...rest,
       children: [
-        Box({ style: { layout: { width: fraction(1) } } }),
+        Spacer({ style: { layout: { width: fraction(1) } } }),
         Box({
           children,
           style: { layout: { width: cells(Math.min(safeMaxWidth, boundedColumns(columns))) } },
         }),
-        Box({ style: { layout: { width: fraction(1) } } }),
+        Spacer({ style: { layout: { width: fraction(1) } } }),
       ],
       id,
       label,

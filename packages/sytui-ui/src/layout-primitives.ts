@@ -17,6 +17,9 @@ export interface BoxProps extends UICommonProps {
   readonly partStyles?: LayoutPartStyles;
 }
 
+/** A zero-content view boundary for flexible or fractional layout space. */
+export type SpacerProps = Omit<UICommonProps, "children">;
+
 /** A vertical `Stack` with a fixed direction that cannot be overridden. */
 export type ColumnProps = Omit<StackProps, "direction">;
 
@@ -41,6 +44,10 @@ export const Box: CatalogueComponent<BoxProps> = (props: BoxProps): UIElement =>
     }),
   );
 };
+
+/** Creates a view with no content; callers control its size through styles. */
+export const Spacer: CatalogueComponent<SpacerProps> = (props: SpacerProps): UIElement =>
+  NativeView(cleanProps({ ...props, children: undefined }));
 
 /** Creates a column stack without requiring a direction prop at each callsite. */
 export const Column: CatalogueComponent<ColumnProps> = (props: ColumnProps): UIElement =>

@@ -15,6 +15,7 @@ import {
   ProcessView,
   Sheet,
   Slider,
+  Spacer,
   TerminalSurface,
   TerminalSurfaceController,
   Text,
@@ -49,6 +50,7 @@ DocumentEditorView({ controller: documentEditorController });
 Markdown({ source: "# ready" });
 Sheet({ label: "details", open: true, columns: 80 });
 Slider({ label: "volume", value: 50, min: 0, max: 100 });
+Spacer({ className: "grow" });
 ProcessView({ status: "idle", columns: 80 });
 TerminalSurface({ state: "closed", columns: 80, rows: 24 });
 const terminalSurfaceController = new TerminalSurfaceController({

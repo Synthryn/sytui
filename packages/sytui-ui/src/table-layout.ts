@@ -26,6 +26,7 @@ import {
   type cellLayout,
 } from "./component-utils.ts";
 import { Text } from "./controls.ts";
+import { Spacer } from "./layout-primitives.ts";
 import { suffixedId } from "./catalogue/shell-policy.ts";
 import { UI_THEME_GLYPHS } from "./theme.ts";
 import type { TableColumn, TablePartStyles, TableProps } from "./component-types.ts";
@@ -170,7 +171,7 @@ function alignedTableChild(child: UIChild, align: "left" | "center" | "right"): 
 }
 
 function alignmentSpacer(): UIElement {
-  return Text({ text: "", className: "grow" });
+  return Spacer({ className: "grow" });
 }
 
 const MAX_TABLE_COLUMN_WIDTH = 32_768;

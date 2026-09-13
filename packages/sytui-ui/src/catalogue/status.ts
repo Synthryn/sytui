@@ -12,6 +12,7 @@ import type { CatalogueComponent, StatusBarPartStyles } from "../component-types
 import { cells, fraction, mergeLayout, mergeUIStyle } from "../component-helpers.ts";
 import { applyPartStyle, cleanProps, scopedNodeId, scopedView } from "../component-utils.ts";
 import { Button, Text } from "../controls.ts";
+import { Spacer } from "../layout-primitives.ts";
 import { withResponsiveColumns } from "../responsive.ts";
 import { boundedColumns, suffixedId } from "./shell-policy.ts";
 import { mergeUIClassName } from "../theme.ts";
@@ -339,8 +340,8 @@ function regionChildren(options: {
       regionContent.push(overflowText(options.omitted, options.partStyles));
     }
     if (region === "center" && regionContent.length > 0) {
-      regionContent.unshift(Text({ text: "", className: "grow" }));
-      regionContent.push(Text({ text: "", className: "grow" }));
+      regionContent.unshift(Spacer({ className: "grow" }));
+      regionContent.push(Spacer({ className: "grow" }));
     }
     const regionId = suffixedId(options.id, region);
     return applyPartStyle(

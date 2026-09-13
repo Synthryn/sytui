@@ -19,6 +19,7 @@ import {
   Select,
   Switch,
   Slider,
+  Spacer,
   TerminalSurface,
   Text,
   type ButtonProps,
@@ -51,6 +52,7 @@ import {
   type SwitchProps,
   type SliderPartStyles,
   type SliderProps,
+  type SpacerProps,
   type ProcessViewProps,
   type TerminalSurfaceProps,
   type TreeControllerItem,
@@ -70,6 +72,16 @@ describe("@sytui/ui public authoring types", () => {
 
     expect(element.kind).toBe("view");
     expect(props).toMatchObject({ id, style, semantics });
+  });
+
+  it("exposes a zero-content Spacer props contract", () => {
+    const props: SpacerProps = {
+      id: "public-spacer",
+      className: "grow",
+      style: { layout: { width: { kind: "fraction", weight: 1 } } },
+    };
+
+    expect(Spacer(props)).toMatchObject({ kind: "view", children: [] });
   });
 
   it("exposes props for the operational shell surfaces", () => {

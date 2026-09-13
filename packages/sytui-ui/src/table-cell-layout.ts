@@ -22,6 +22,7 @@ import {
 } from "./component-helpers.ts";
 import { dataGridCellText } from "./data-grid-helpers.ts";
 import { Text } from "./controls.ts";
+import { Spacer } from "./layout-primitives.ts";
 import { selectionCell, selectionMarker } from "./selection.ts";
 import type { TableCell, TablePartStyles, TableProps, TableRichCell } from "./component-types.ts";
 import type { TableSelectionSnapshot } from "./table-selection-types.ts";
@@ -335,7 +336,7 @@ function alignedTableChild(child: UIChild, align: "left" | "center" | "right"): 
 }
 
 function alignmentSpacer(): UIElement {
-  return Text({ text: "", className: "grow" });
+  return Spacer({ className: "grow" });
 }
 
 function tableSelectionCell(
