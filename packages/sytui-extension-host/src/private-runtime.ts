@@ -105,6 +105,7 @@ export function createPrivateRuntimeLease(): PrivateRuntimeLease | null {
   let directory: string | null = null;
   let createdDirectory: string | null = null;
   let directoryOwnership: PrivateRuntimeDirectoryOwnership | null = null;
+  let directoryDescriptor: number | null = null;
   let lockDescriptor: number | null = null;
   let rootDescriptor: number | null = null;
   try {
@@ -123,8 +124,24 @@ export function createPrivateRuntimeLease(): PrivateRuntimeLease | null {
     directory = join(PRIVATE_RUNTIME_ROOT, basename(createdDirectory));
     directoryOwnership = capturePrivateRuntimeDirectoryOwnership(createdDirectory);
     if (directoryOwnership === null) throw new Error("private Node worker directory is invalid");
+    directoryDescriptor = openSync(
+      createdDirectory,
+      constants.O_RDONLY | (constants.O_DIRECTORY ?? 0) | PRIVATE_RUNTIME_NOFOLLOW,
+    );
+    const directoryStats = fstatSync(directoryDescriptor, { bigint: false });
+    if (
+      !samePrivateRuntimeDirectoryOwnership(directoryOwnership, {
+        directoryDevice: directoryStats.dev,
+        directoryInode: directoryStats.ino,
+      })
+    )
+      throw new Error("private Node worker directory descriptor changed");
+    const directoryPath =
+      process.platform === "linux"
+        ? `/proc/self/fd/${String(directoryDescriptor)}`
+        : createdDirectory;
     lockDescriptor = openSync(
-      join(createdDirectory, PRIVATE_RUNTIME_OWNER_FILE),
+      join(directoryPath, PRIVATE_RUNTIME_OWNER_FILE),
       constants.O_RDWR | constants.O_CREAT | constants.O_EXCL | PRIVATE_RUNTIME_NOFOLLOW,
       PRIVATE_RUNTIME_LOCK_MODE,
     );
@@ -146,10 +163,20 @@ export function createPrivateRuntimeLease(): PrivateRuntimeLease | null {
     }
     if (!matchesPrivateRuntimeRoot(rootDescriptor, root.identity))
       throw new Error("private runtime root changed while runtime was finalized");
+    const retainedRootDescriptor = rootDescriptor;
+    const retainedDirectoryDescriptor = directoryDescriptor;
+    if (retainedDirectoryDescriptor === null)
+      throw new Error("private runtime directory descriptor unavailable");
     const retainedDescriptor = lockDescriptor;
+    if (retainedRootDescriptor === null || retainedDescriptor === null)
+      throw new Error("private runtime descriptors unavailable");
+    rootDescriptor = null;
+    directoryDescriptor = null;
     lockDescriptor = null;
     const lease = {
       directory,
+      rootDescriptor: retainedRootDescriptor,
+      directoryDescriptor: retainedDirectoryDescriptor,
       lockDescriptor: retainedDescriptor,
       directoryDevice: directoryOwnership.directoryDevice,
       directoryInode: directoryOwnership.directoryInode,
@@ -160,6 +187,7 @@ export function createPrivateRuntimeLease(): PrivateRuntimeLease | null {
     registerPrivateRuntimeCleanup();
     return lease;
   } catch {
+    if (directoryDescriptor !== null) closePrivateRuntimeDescriptor(directoryDescriptor);
     if (lockDescriptor !== null) closePrivateRuntimeDescriptor(lockDescriptor);
     if (createdDirectory !== null && directoryOwnership !== null) {
       const result = removePrivateRuntimeDirectory(
@@ -211,6 +239,8 @@ function releaseTrackedPrivateRuntimeLease(
   privateRuntimeQuarantines.delete(lease.directory);
   privateRuntimeLeases.delete(lease.directory);
   if (quarantine !== undefined) closePrivateRuntimeQuarantine(quarantine);
+  closePrivateRuntimeDescriptor(lease.directoryDescriptor);
+  closePrivateRuntimeDescriptor(lease.rootDescriptor);
   closePrivateRuntimeDescriptor(lease.lockDescriptor);
 }
 

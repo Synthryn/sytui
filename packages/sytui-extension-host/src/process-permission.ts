@@ -70,6 +70,7 @@ const HASH_FACTORY = createHash;
 const HASH_PROBE = HASH_FACTORY("sha256");
 const HASH_PROTOTYPE: object = OBJECT_GET_PROTOTYPE_OF(HASH_PROBE);
 if (HASH_PROTOTYPE === null) throw new Error("hash prototype is unavailable");
+const privateNodeWorkerExecutablePaths = new Map<string, string>();
 type Hash = ReturnType<typeof createHash>;
 const HASH_UPDATE = captureMethod<Hash, [Uint8Array], Hash>(HASH_PROTOTYPE, "update");
 const HASH_DIGEST = captureMethod<Hash, ["hex"], string>(HASH_PROTOTYPE, "digest");
@@ -106,7 +107,7 @@ export function openNodeWorkerExecutable(
 ): number | null {
   let descriptor: number | null = null;
   try {
-    descriptor = openSync(executable, constants.O_RDONLY);
+    descriptor = openSync(attestedNodeWorkerExecutablePath(executable), constants.O_RDONLY);
     const initial = fstatSync(descriptor, { bigint: false });
     if (!sameNodeWorkerMetadata(initial, expected)) return null;
     const final = fstatSync(descriptor, { bigint: false });
@@ -127,6 +128,10 @@ export function openNodeWorkerExecutable(
       }
     }
   }
+}
+
+function attestedNodeWorkerExecutablePath(executable: string): string {
+  return privateNodeWorkerExecutablePaths.get(executable) ?? executable;
 }
 
 type CachedNodeWorkerRuntime = Readonly<{
@@ -406,7 +411,10 @@ function attestNodeWorker(executable: string): CachedNodeWorkerRuntime | null {
       identity: privateIdentity,
     };
   } finally {
-    if (!admitted) releasePrivateRuntimeLease(privateImage.lease);
+    if (!admitted) {
+      privateNodeWorkerExecutablePaths.delete(privateImage.executable);
+      releasePrivateRuntimeLease(privateImage.lease);
+    }
   }
 }
 
@@ -422,13 +430,17 @@ function privateNodeWorkerImage(executable: string): PrivateNodeWorkerImage | nu
   let privateDescriptor: number | null = null;
   try {
     const { directory } = lease;
+    const directoryPath =
+      process.platform === "linux"
+        ? `/proc/self/fd/${String(lease.directoryDescriptor)}`
+        : directory;
     const privateExecutable =
       process.platform === "darwin"
-        ? join(directory, "bin", basename(executable))
-        : join(directory, basename(executable));
+        ? join(directoryPath, "bin", basename(executable))
+        : join(directoryPath, basename(executable));
     if (process.platform === "darwin") {
-      mkdirSync(join(directory, "bin"));
-      symlinkSync(join(dirname(executable), "..", "lib"), join(directory, "lib"), "dir");
+      mkdirSync(join(directoryPath, "bin"));
+      symlinkSync(join(dirname(executable), "..", "lib"), join(directoryPath, "lib"), "dir");
     }
     sourceDescriptor = openSync(executable, constants.O_RDONLY);
     const sourceStats = fstatSync(sourceDescriptor, { bigint: false });
@@ -463,13 +475,18 @@ function privateNodeWorkerImage(executable: string): PrivateNodeWorkerImage | nu
     ) {
       throw new Error("private Node worker image is writable");
     }
-    chmodPrivateDirectory(directory);
+    chmodPrivateDirectory(directoryPath);
     const lockedIdentity = identityFromStats(finalPrivateStats, sourceHash);
     if (!sameNodeWorkerMetadata(lockedIdentity, finalPrivateStats)) {
       throw new Error("private Node worker image failed final verification");
     }
     retained = true;
-    return { executable: privateExecutable, identity: lockedIdentity, lease };
+    const publicExecutable =
+      process.platform === "darwin"
+        ? join(directory, "bin", basename(executable))
+        : join(directory, basename(executable));
+    privateNodeWorkerExecutablePaths.set(publicExecutable, privateExecutable);
+    return { executable: publicExecutable, identity: lockedIdentity, lease };
   } catch {
     return null;
   } finally {
@@ -604,7 +621,9 @@ function spawnNode(
   const descriptor = openNodeWorkerExecutable(executable, expectedIdentity);
   if (descriptor === null) return { status: null };
   try {
-    const result = spawnSync(executable, argumentsList, {
+    const launchExecutable =
+      process.platform === "linux" ? `/proc/self/fd/${String(descriptor)}` : executable;
+    const result = spawnSync(launchExecutable, argumentsList, {
       cwd: "/",
       env: NODE_WORKER_ENV,
       timeout,
@@ -631,7 +650,7 @@ function readExecutableIdentity(executable: string): NodeWorkerIdentity | null {
   let descriptor: number | null = null;
   let identity: NodeWorkerIdentity | null = null;
   try {
-    descriptor = openSync(executable, constants.O_RDONLY);
+    descriptor = openSync(attestedNodeWorkerExecutablePath(executable), constants.O_RDONLY);
     const stats = fstatSync(descriptor, { bigint: false });
     if (!isExecutableStats(stats)) return null;
     const hash = createHash("sha256");

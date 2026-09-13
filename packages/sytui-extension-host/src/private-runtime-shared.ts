@@ -66,6 +66,8 @@ export interface PrivateRuntimeOwnership {
 
 export interface PrivateRuntimeLease extends PrivateRuntimeOwnership {
   readonly directory: string;
+  readonly rootDescriptor: number;
+  readonly directoryDescriptor: number;
   readonly lockDescriptor: number;
 }
 
