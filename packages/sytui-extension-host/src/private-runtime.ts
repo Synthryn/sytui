@@ -1,5 +1,5 @@
 import { constants, fstatSync, lstatSync, mkdtempSync, openSync, readSync } from "node:fs";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import {
   PRIVATE_RUNTIME_CLEANUP_MAX_MS,
   PRIVATE_RUNTIME_CLEANUP_MAX_WORK,
@@ -103,6 +103,7 @@ function privateRuntimeDescriptorPath(descriptor: number): string | null {
 
 export function createPrivateRuntimeLease(): PrivateRuntimeLease | null {
   let directory: string | null = null;
+  let createdDirectory: string | null = null;
   let directoryOwnership: PrivateRuntimeDirectoryOwnership | null = null;
   let lockDescriptor: number | null = null;
   let rootDescriptor: number | null = null;
@@ -113,15 +114,17 @@ export function createPrivateRuntimeLease(): PrivateRuntimeLease | null {
     rootDescriptor = root.descriptor;
     const rootPath = privateRuntimeDescriptorPath(rootDescriptor);
     if (rootPath === null) return null;
-    directory = mkdtempSync(
+    createdDirectory = mkdtempSync(
       join(rootPath, `${PRIVATE_RUNTIME_PREFIX}${String(hostProcessIdValue())}-`),
     );
     if (!matchesPrivateRuntimeRoot(rootDescriptor, root.identity))
       throw new Error("private runtime root changed while runtime was created");
-    directoryOwnership = capturePrivateRuntimeDirectoryOwnership(directory);
+    // /proc/self/fd paths expire with rootDescriptor; retain the canonical path in the lease.
+    directory = join(PRIVATE_RUNTIME_ROOT, basename(createdDirectory));
+    directoryOwnership = capturePrivateRuntimeDirectoryOwnership(createdDirectory);
     if (directoryOwnership === null) throw new Error("private Node worker directory is invalid");
     lockDescriptor = openSync(
-      join(directory, PRIVATE_RUNTIME_OWNER_FILE),
+      join(createdDirectory, PRIVATE_RUNTIME_OWNER_FILE),
       constants.O_RDWR | constants.O_CREAT | constants.O_EXCL | PRIVATE_RUNTIME_NOFOLLOW,
       PRIVATE_RUNTIME_LOCK_MODE,
     );
@@ -134,7 +137,7 @@ export function createPrivateRuntimeLease(): PrivateRuntimeLease | null {
     );
     const lockStats = fstatSync(lockDescriptor, { bigint: false });
     if (!isPrivateRuntimeLockStats(lockStats)) throw new Error("private owner record is invalid");
-    const finalDirectory = capturePrivateRuntimeDirectoryOwnership(directory);
+    const finalDirectory = capturePrivateRuntimeDirectoryOwnership(createdDirectory);
     if (
       finalDirectory === null ||
       !samePrivateRuntimeDirectoryOwnership(directoryOwnership, finalDirectory)
@@ -158,9 +161,9 @@ export function createPrivateRuntimeLease(): PrivateRuntimeLease | null {
     return lease;
   } catch {
     if (lockDescriptor !== null) closePrivateRuntimeDescriptor(lockDescriptor);
-    if (directory !== null && directoryOwnership !== null) {
+    if (createdDirectory !== null && directoryOwnership !== null) {
       const result = removePrivateRuntimeDirectory(
-        directory,
+        createdDirectory,
         directoryOwnership,
         null,
         createCleanupBudget(PRIVATE_RUNTIME_CLEANUP_MAX_WORK, PRIVATE_RUNTIME_CLEANUP_MAX_MS),

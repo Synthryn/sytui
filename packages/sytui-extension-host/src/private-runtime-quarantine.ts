@@ -98,6 +98,8 @@ export function createPrivateRuntimeQuarantine(
     );
     if (!matchesPrivateRuntimeRoot(rootDescriptor, root.identity))
       throw new Error("private runtime root changed while quarantine was created");
+    // /proc/self/fd paths expire with rootDescriptor; retain the canonical parent path.
+    const stableParent = join(PRIVATE_RUNTIME_ROOT, basename(parent));
     parentOwnership = capturePrivateRuntimeDirectoryOwnership(parent);
     if (parentOwnership === null) throw new Error("private runtime quarantine is invalid");
     parentDirectoryDescriptor = openSync(
@@ -141,7 +143,7 @@ export function createPrivateRuntimeQuarantine(
     closePrivateRuntimeDescriptor(rootDescriptor);
     rootDescriptor = null;
     return {
-      parent,
+      parent: stableParent,
       parentOwnership: {
         directoryDevice: parentOwnership.directoryDevice,
         directoryInode: parentOwnership.directoryInode,

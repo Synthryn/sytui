@@ -453,7 +453,8 @@ function removePrivateRuntimeDirectoryEntryStagedPayload(
 }
 
 function descriptorRelativePath(descriptor: number, name: string): string | null {
-  if (process.platform !== "linux" || !isPrivateRuntimeRemovalName(name)) return null;
+  if (process.platform !== "linux" || (name !== "." && !isPrivateRuntimeRemovalName(name)))
+    return null;
   return `/proc/self/fd/${String(descriptor)}/${name}`;
 }
 

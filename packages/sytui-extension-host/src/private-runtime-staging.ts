@@ -373,12 +373,14 @@ function reclaimPrivateRuntimeOwnerlessStagingEntry(
 ): boolean {
   let stagingDescriptor: number | null = null;
   try {
-    if (expectedIdentity !== null) {
-      consumeCleanupBudget(budget);
-      const pathStats = lstatSync(stagingDirectory);
-      if (pathStats.dev !== expectedIdentity.device || pathStats.ino !== expectedIdentity.inode)
-        return false;
-    }
+    consumeCleanupBudget(budget);
+    const pathStats = lstatSync(stagingDirectory);
+    if (!isPrivateRuntimeDirectoryStats(pathStats)) return false;
+    if (
+      expectedIdentity !== null &&
+      (pathStats.dev !== expectedIdentity.device || pathStats.ino !== expectedIdentity.inode)
+    )
+      return false;
     consumeCleanupBudget(budget);
     if (!matchesPrivateRuntimeRoot(rootDescriptor, rootIdentity)) return false;
     consumeCleanupBudget(budget);
@@ -389,8 +391,11 @@ function reclaimPrivateRuntimeOwnerlessStagingEntry(
     const stagingStats = fstatSync(stagingDescriptor, { bigint: false });
     if (!isPrivateRuntimeDirectoryStats(stagingStats)) return false;
     if (
-      expectedIdentity !== null &&
-      (stagingStats.dev !== expectedIdentity.device || stagingStats.ino !== expectedIdentity.inode)
+      stagingStats.dev !== pathStats.dev ||
+      stagingStats.ino !== pathStats.ino ||
+      (expectedIdentity !== null &&
+        (stagingStats.dev !== expectedIdentity.device ||
+          stagingStats.ino !== expectedIdentity.inode))
     )
       return false;
     const stagedDirectory = join(protectedStagingDirectory, "directory");

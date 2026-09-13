@@ -697,12 +697,12 @@ describe("private runtime cleanup boundary", () => {
         fileURLToPath(new URL("../src/private-runtime-cleanup.ts", import.meta.url)),
       ).href;
       const source = [
-        'import fs, { existsSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";',
+        'import fs, { existsSync, readFileSync, readlinkSync, readdirSync, rmSync, writeFileSync } from "node:fs";',
         'import { syncBuiltinESMExports } from "node:module";',
         `const root = ${JSON.stringify(runtimeRoot)};`,
         "const originalRmdir = fs.rmdirSync;",
         "let injected = false;",
-        "fs.rmdirSync = (path, ...arguments_) => { if (!injected && typeof path === 'string' && path.includes('/.sytui-remove-') && !path.endsWith('/entry')) { injected = true; const cause = new Error('forced stage finalization failure'); Object.defineProperty(cause, 'code', { value: 'EIO' }); throw cause; } return originalRmdir(path, ...arguments_); };",
+        "fs.rmdirSync = (path, ...arguments_) => { let stageParent = ''; if (typeof path === 'string' && path.startsWith('/proc/self/fd/')) { const slash = path.indexOf('/', '/proc/self/fd/'.length); if (slash > 0) { try { stageParent = readlinkSync(path.slice(0, slash)); } catch {} } } if (!injected && typeof path === 'string' && path.includes('/.sytui-remove-') && !path.endsWith('/entry') && stageParent === root) { injected = true; const cause = new Error('forced stage finalization failure'); Object.defineProperty(cause, 'code', { value: 'EIO' }); throw cause; } return originalRmdir(path, ...arguments_); };",
         "syncBuiltinESMExports();",
         `const { createPrivateRuntimeLease } = await import(${JSON.stringify(runtimeUrl)});`,
         `const { closePrivateRuntimeQuarantine, createCleanupBudget, removePrivateRuntimeDirectory } = await import(${JSON.stringify(cleanupUrl)});`,
@@ -755,7 +755,7 @@ describe("private runtime cleanup boundary", () => {
         "let payloadFsyncFailed = false;",
         "let linkCalls = 0;",
         "fs.fsyncSync = (descriptor) => { let target = ''; try { target = readlinkSync(`/proc/self/fd/${String(descriptor)}`); } catch {} if (!payloadFsyncFailed && target.endsWith('/payload')) { payloadFsyncFailed = true; const cause = new Error('forced owner restore uncertainty'); Object.defineProperty(cause, 'code', { value: 'EIO' }); throw cause; } return originalFsync(descriptor); };",
-        "fs.linkSync = (sourcePath, destinationPath, ...arguments_) => { linkCalls += 1; if (linkCalls === 2) { writeFileSync(destinationPath, 'foreign'); const cause = new Error('forced no-replace uncertainty'); Object.defineProperty(cause, 'code', { value: 'EIO' }); throw cause; } return originalLink(sourcePath, destinationPath, ...arguments_); };",
+        "fs.linkSync = (sourcePath, destinationPath, ...arguments_) => { linkCalls += 1; if (linkCalls === 3) { writeFileSync(destinationPath, 'foreign'); const cause = new Error('forced no-replace uncertainty'); Object.defineProperty(cause, 'code', { value: 'EIO' }); throw cause; } return originalLink(sourcePath, destinationPath, ...arguments_); };",
         "syncBuiltinESMExports();",
         `const { createPrivateRuntimeLease } = await import(${JSON.stringify(runtimeUrl)});`,
         `const { closePrivateRuntimeQuarantine, createCleanupBudget, removePrivateRuntimeDirectory } = await import(${JSON.stringify(cleanupUrl)});`,
