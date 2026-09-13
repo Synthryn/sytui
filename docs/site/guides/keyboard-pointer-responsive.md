@@ -1,0 +1,125 @@
+# Keyboard, pointer, and responsive styling
+
+Give an action one semantic command ID. Register its keyboard and pointer
+routes in the application keymap, then give the control that same ID. Keep
+visual customization on the component: bounded `className` utilities cover
+the surface, typed `partStyles` cover named parts, and a theme supplies
+semantic token values.
+
+```tsx
+/** @jsxImportSource sytui */
+
+import { compileKeymap, createApp, createAppSource, defineTheme } from "sytui";
+import type { UIElement, UIViewport } from "sytui";
+import { Button, Panel, Stack, Text, type ButtonPartStyles, withResponsiveStyle } from "sytui/ui";
+
+type BuildState = Readonly<{ runs: number }>;
+
+const fallbackViewport = { columns: 80, rows: 24 } as const;
+
+const theme = defineTheme({
+  id: "build-console",
+  mode: "dark",
+  colorDepth: "truecolor",
+  tokens: {
+    surface: "#101827",
+    text: "#f8fafc",
+    muted: "#94a3b8",
+    accent: "#22d3ee",
+    focus: "#fbbf24",
+    selection: "#164e63",
+    border: "#334155",
+  },
+  glyphs: {},
+});
+
+const buttonParts = (viewport: UIViewport): ButtonPartStyles => ({
+  root: {
+    className: "focus:border-focus active:underline",
+    style: withResponsiveStyle(undefined, viewport),
+  },
+  content: { className: "fg-accent bold" },
+});
+
+export function BuildScreen(state: BuildState, viewport: UIViewport = fallbackViewport): UIElement {
+  const narrow = viewport.columns < 40;
+  return (
+    <Panel
+      label="build console"
+      className="col gap-1 bg-surface border-border @narrow:p-0 @wide:p-1"
+      style={withResponsiveStyle(undefined, viewport)}
+    >
+      <Text className="fg-accent bold" text="Build console" />
+      <Text className="fg-muted" text={narrow ? "narrow terminal" : `${state.runs} builds run`} />
+      <Stack direction={narrow ? "column" : "row"} className="gap-1">
+        <Button
+          className="@narrow:w-full @wide:w-24"
+          commandId="build.run"
+          label="run build"
+          partStyles={buttonParts(viewport)}
+        >
+          {narrow ? "Run" : "Run build"}
+        </Button>
+      </Stack>
+    </Panel>
+  );
+}
+
+const source = createAppSource<BuildState>({
+  initialState: { runs: 0 },
+  render: (state, context) => BuildScreen(state, context?.viewport ?? fallbackViewport),
+});
+
+const keymapResult = compileKeymap([
+  {
+    id: "build.run",
+    title: "run build",
+    source: "application",
+    keys: "Control+B",
+    pointerRoutes: [{ gesture: "activate", button: "primary" }],
+  },
+]);
+if (!keymapResult.ok) throw new Error(keymapResult.error.code);
+
+export const app = createApp({
+  source,
+  keymap: keymapResult.value,
+  theme,
+  actions: {
+    "build.run": (): void => {
+      source.updateState((state) => ({ runs: state.runs + 1 }));
+    },
+  },
+});
+```
+
+`Control+B` and primary-pointer activation both invoke `build.run`; the
+`actions` entry is the only application handler. The `Button` publishes its
+focusable target and default Enter/Space plus primary-activate bindings, while
+the keymap adds the application shortcut. Do not add a component-local
+callback or a second pointer handler. Start `app` at the process boundary with
+`await app.run()` and dispose it in `finally`.
+
+## Style the surface without breaking the contract
+
+`className` is a bounded terminal utility vocabulary, not browser CSS. The
+`@narrow:` and `@wide:` variants above are evaluated against the live
+terminal-cell viewport supplied by `withResponsiveStyle`. The root keeps a
+small gap and switches padding; the button fills the available width below 40
+columns and uses a 24-cell width above it. At 20 columns, the button label is
+shortened to `Run`, while its accessible label remains `run build`.
+
+`ButtonPartStyles` makes `root` and `content` the only valid part keys. The
+root adds focus and active cues; the content keeps the action text accented.
+Catalogue style precedence is default recipe, caller `className`, typed
+`style`, then the most-specific `partStyles` override. Keep focus, selected,
+active, and disabled cues meaningful without colour because a no-colour host
+may lower semantic tokens to monochrome emphasis.
+
+Validate the same view at 20, 40, and 80 columns. The cookbook contract
+compiles this snippet against the public packages and renders the narrow form;
+run it with `node --test scripts/docs-cookbook.test.mjs`, then use
+`npm run docs:check` for the strict site build and link check.
+
+Next: add an app-owned interaction assertion for the action before connecting a
+remote build service.

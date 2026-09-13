@@ -19,6 +19,7 @@ const TYPESCRIPT_CLI = resolve(
 const TSX_CLI = resolve(REPOSITORY_ROOT, "node_modules/tsx/dist/cli.mjs");
 const GUIDE_FILES = [
   "common-workflows.md",
+  "keyboard-pointer-responsive.md",
   "responsive-layout.md",
   "website-chat.md",
   "forms-editor.md",
@@ -153,6 +154,76 @@ void test("keeps cookbook links inside the rendered guide", assertCookbookLinks)
 
 void test("executes the featured testing recipe", () =>
   withScratchDirectory("sytui-cookbook-run", executeFeaturedTestingRecipe));
+
+function executeKeyboardPointerResponsiveRecipe(scratch) {
+  const document = readFileSync(resolve(GUIDE_ROOT, "keyboard-pointer-responsive.md"), "utf8");
+  const recipe = snippets(document)[0];
+  assert.ok(recipe !== undefined, "keyboard-pointer-responsive.md has no layout recipe");
+  const fixture = resolve(scratch, "keyboard-pointer-responsive-recipe.tsx");
+  const tsconfig = resolve(scratch, "tsconfig.json");
+  writeFileSync(
+    tsconfig,
+    JSON.stringify({
+      compilerOptions: {
+        target: "ES2022",
+        module: "NodeNext",
+        moduleResolution: "NodeNext",
+        jsx: "react-jsx",
+        jsxImportSource: "sytui",
+      },
+    }),
+    "utf8",
+  );
+  const renderCheck = String.raw`
+import assert from "node:assert/strict";
+import { createComponentTestRenderer } from "@sytui/testing";
+
+const routes = [];
+for (const columns of [20, 40, 80]) {
+  const renderer = createComponentTestRenderer(BuildScreen({ runs: 0 }, { columns, rows: 8 }), {
+    actions: {
+      "build.run": ({ inputRoute }) => routes.push(inputRoute),
+    },
+    keymap: keymapResult.value,
+    viewport: { columns, rows: 8 },
+  });
+  try {
+    assert.equal(renderer.output.frame.columns, columns);
+    const button = renderer.screen.getByRole("button", { name: "run build" });
+    assert.equal(renderer.screen.text.includes(columns === 20 ? "Run" : "Run build"), true);
+    const pointer = await renderer.user.clickTarget(button);
+    assert.equal(pointer.ok, true);
+    if (!pointer.ok) throw new Error("pointer route failed");
+    assert.equal(pointer.value.command?.commandId, "build.run");
+    assert.equal(pointer.value.command?.inputRoute, "pointer");
+    const keyboard = await renderer.user.keyboard("Control+B");
+    assert.equal(keyboard.ok, true);
+    if (!keyboard.ok) throw new Error("keyboard route failed");
+    assert.equal(keyboard.value.command?.commandId, "build.run");
+    assert.equal(keyboard.value.command?.inputRoute, "keyboard");
+  } finally {
+    assert.equal(renderer.dispose().ok, true);
+  }
+}
+assert.deepEqual(routes, ["pointer", "keyboard", "pointer", "keyboard", "pointer", "keyboard"]);
+`;
+  writeFileSync(fixture, `${recipe.source}\n${renderCheck}`, "utf8");
+  const result = spawnSync(process.execPath, [TSX_CLI, "--tsconfig", tsconfig, fixture], {
+    cwd: REPOSITORY_ROOT,
+    encoding: "utf8",
+  });
+  assert.equal(
+    result.status,
+    0,
+    `keyboard-pointer responsive recipe failed:\n${result.stdout}${result.stderr}`,
+  );
+}
+
+void test("renders keyboard-pointer responsive recipe at 20 columns", () =>
+  withScratchDirectory(
+    "sytui-keyboard-pointer-responsive-run",
+    executeKeyboardPointerResponsiveRecipe,
+  ));
 
 function executeWebsiteChatRecipe(scratch) {
   const document = readFileSync(resolve(GUIDE_ROOT, "website-chat.md"), "utf8");

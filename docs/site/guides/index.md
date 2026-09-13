@@ -4,6 +4,7 @@ Use the guide that matches the task in front of you:
 
 - **Follow a common workflow:** start with the [common workflows landing page](common-workflows.md).
 - **Make a screen:** start with the [responsive layout recipe](responsive-layout.md).
+- **Share input and styles:** use the [keyboard, pointer, and responsive styling recipe](keyboard-pointer-responsive.md).
 - **Animate a component:** use the [animation and motion recipe](animation-and-motion.md).
 - **Build a chat screen:** use the [website-style chat layout](website-chat.md).
 - **Collect input:** use the [forms and editor recipe](forms-editor.md).
