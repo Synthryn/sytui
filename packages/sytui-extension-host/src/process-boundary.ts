@@ -399,20 +399,28 @@ export function linuxRuntimePaths(
   nodeExecutable: string = resolveNodeWorkerRuntime()?.executable ?? process.execPath,
 ): readonly string[] {
   if (process.platform !== "linux") return [];
-  const paths = new Set<string>([nodeExecutable, "/bin/sh"]);
+  const paths = new Set<string>(
+    nodeExecutable.startsWith("/proc/self/fd/") ? ["/bin/sh"] : [nodeExecutable, "/bin/sh"],
+  );
+  const dependencySources = new Set<string>([nodeExecutable, "/bin/sh"]);
   for (const path of LINUX_MOUNT_UTILITIES) {
     paths.add(path);
+    dependencySources.add(path);
   }
-  for (const path of paths) {
+  for (const path of dependencySources) {
     for (const dependency of linuxDynamicDependencies(path)) paths.add(dependency);
   }
   return [...paths];
 }
 
 function linuxDynamicDependencies(path: string): readonly string[] {
-  const result = spawnSync("/usr/bin/ldd", [path], {
+  const descriptor = linuxProcFd(path);
+  const result = spawnSync("/usr/bin/ldd", [descriptor === null ? path : "/proc/self/fd/3"], {
     timeout: PROCESS_PROBE_TIMEOUT_MS,
     maxBuffer: 64 * 1024,
+    ...(descriptor === null
+      ? {}
+      : { stdio: ["ignore", "pipe", "pipe", descriptor] as ["ignore", "pipe", "pipe", number] }),
   });
   if (result.error !== undefined || result.status !== 0) return [];
   const output = decodeProcessOutput(result.stdout);
@@ -423,6 +431,13 @@ function linuxDynamicDependencies(path: string): readonly string[] {
     if (match?.[1] !== undefined) dependencies.push(match[1]);
   }
   return dependencies;
+}
+
+function linuxProcFd(path: string): number | null {
+  const match = /^\/proc\/self\/fd\/(\d+)$/u.exec(path);
+  if (match?.[1] === undefined) return null;
+  const descriptor = Number(match[1]);
+  return Number.isSafeInteger(descriptor) && descriptor >= 0 ? descriptor : null;
 }
 
 function shellQuote(value: string): string {
@@ -543,6 +558,7 @@ function verifyLinuxProcessBoundary(nodeWorker: NodeWorkerRuntime): LinuxProcess
         PATH: "/usr/bin:/bin",
         SYTUI_BOUNDARY_HOST_PID: String(process.pid),
       },
+      ...linuxProbeStdio(nodeWorker.executable),
     },
   );
   if (
@@ -562,6 +578,7 @@ function verifyLinuxProcessBoundary(nodeWorker: NodeWorkerRuntime): LinuxProcess
         PATH: "/usr/bin:/bin",
         SYTUI_BOUNDARY_HOST_PID: String(process.pid),
       },
+      ...linuxProbeStdio(nodeWorker.executable),
     },
   );
   if (
@@ -618,6 +635,8 @@ function linuxProbeArguments(
   source: string,
   nodeExecutable: string,
 ): readonly string[] {
+  const launchExecutable =
+    linuxProcFd(nodeExecutable) === null ? nodeExecutable : "/proc/self/fd/3";
   return [
     "--user",
     "--map-root-user",
@@ -637,11 +656,22 @@ function linuxProbeArguments(
     ),
     "sytui-boundary-probe",
     "1024",
-    nodeExecutable,
+    launchExecutable,
     ...permissionArguments,
     "-e",
     source,
   ];
+}
+
+function linuxProbeStdio(
+  nodeExecutable: string,
+):
+  | Readonly<{ readonly stdio: ["ignore", "pipe", "pipe", number] }>
+  | Readonly<Record<string, never>> {
+  const descriptor = linuxProcFd(nodeExecutable);
+  return descriptor === null
+    ? {}
+    : { stdio: ["ignore", "pipe", "pipe", descriptor] as ["ignore", "pipe", "pipe", number] };
 }
 
 function probeLinuxProcessCgroup(nodeWorker: NodeWorkerRuntime): boolean {

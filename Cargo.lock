@@ -675,6 +675,7 @@ dependencies = [
  "napi",
  "napi-build",
  "napi-derive",
+ "rustix",
  "sytui-engine",
  "sytui-frontend",
  "sytui-protocol",

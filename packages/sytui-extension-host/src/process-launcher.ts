@@ -23,6 +23,7 @@ import { encodeUtf8 } from "./trusted-bytes.ts";
 
 const BYTES_PER_KILOBYTE = 1_024;
 const PROCESS_STARTUP_CLOSE_OBSERVATION_MS = 500;
+const LINUX_NODE_EXECUTABLE_FD = 5;
 const IGNORE_PROCESS_ERROR = (): void => undefined;
 
 interface Destroyable {
@@ -169,9 +170,8 @@ export function spawnProcess(
   if (nodeExecutableFd === null) {
     throw new Error("Component process runtime changed after boundary admission");
   }
-  // Node's spawn API does not expose fexecve. The attested runtime is a
-  // private non-writable image, so keeping this descriptor open through the
-  // spawn pins the verified object while the immutable path is launched.
+  // Linux transfers the sealed descriptor as fd 5; Darwin keeps its existing
+  // path launch while this descriptor pins the private image through spawn.
   const nodeArguments = [
     `--max-old-space-size=${String(limits.maxOldGenerationMb)}`,
     `--max-semi-space-size=${String(limits.maxYoungGenerationMb)}`,
@@ -196,6 +196,7 @@ export function spawnProcess(
     }
     return spawnLinuxProcess(
       boundary,
+      nodeExecutableFd,
       nodeArguments,
       options,
       stackBytes,
@@ -336,6 +337,7 @@ function spawnDarwinProcess(
 
 function spawnLinuxProcess(
   boundary: Extract<ProcessBoundary, { readonly kind: "linux-isolated-process" }>,
+  nodeExecutableFd: number,
   nodeArguments: readonly string[],
   options: {
     readonly cwd: string;
@@ -365,12 +367,13 @@ function spawnLinuxProcess(
       linuxLauncherArguments(boundary, nodeArguments, stackBytes, rootPath),
       {
         ...options,
-        stdio: ["pipe", "pipe", "ignore", configurationFd ?? "pipe", "pipe"] as [
+        stdio: ["pipe", "pipe", "ignore", configurationFd ?? "pipe", "pipe", nodeExecutableFd] as [
           "pipe",
           "pipe",
           "ignore",
           "pipe" | number,
           "pipe",
+          number,
         ],
       },
     );
@@ -674,6 +677,7 @@ function linuxLauncherArguments(
   stackBytes: number,
   rootPath: string,
 ): readonly string[] {
+  const nodeExecutable = `/proc/self/fd/${String(LINUX_NODE_EXECUTABLE_FD)}`;
   return [
     "-c",
     'IFS= read -r admission <&4 || exit 125; [ "$admission" = sytui-admit ] || exit 125; exec "$@"',
@@ -698,7 +702,7 @@ function linuxLauncherArguments(
     ),
     "sytui-component-process",
     String(Math.floor(stackBytes / BYTES_PER_KILOBYTE)),
-    boundary.nodeExecutable,
+    nodeExecutable,
     ...nodeArguments,
   ];
 }

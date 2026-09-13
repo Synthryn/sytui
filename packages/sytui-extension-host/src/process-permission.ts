@@ -16,12 +16,14 @@ import {
   writeSync,
 } from "node:fs";
 import { basename, dirname, isAbsolute, join } from "node:path";
+import { createLinuxSealedExecutable } from "@sytui/host-node";
 import {
   createPrivateRuntimeLease,
   initializePrivateRuntime,
   releasePrivateRuntimeLease,
   type PrivateRuntimeLease,
 } from "./private-runtime.ts";
+import { closePrivateRuntimeDescriptor } from "./private-runtime-cleanup.ts";
 import { decodeProcessOutput } from "./trusted-bytes.ts";
 
 const OBJECT_GET_OWN_PROPERTY_DESCRIPTOR = Object.getOwnPropertyDescriptor;
@@ -146,6 +148,7 @@ interface PrivateNodeWorkerImage {
   readonly executable: string;
   readonly identity: NodeWorkerIdentity;
   readonly lease: PrivateRuntimeLease;
+  readonly descriptor: number | null;
 }
 
 /** Resolve and attest the Node executable used for isolated Component workers. */
@@ -413,6 +416,7 @@ function attestNodeWorker(executable: string): CachedNodeWorkerRuntime | null {
   } finally {
     if (!admitted) {
       privateNodeWorkerExecutablePaths.delete(privateImage.executable);
+      if (privateImage.descriptor !== null) closePrivateRuntimeDescriptor(privateImage.descriptor);
       releasePrivateRuntimeLease(privateImage.lease);
     }
   }
@@ -425,23 +429,72 @@ function isSha256Digest(value: string | undefined): value is string {
 function privateNodeWorkerImage(executable: string): PrivateNodeWorkerImage | null {
   const lease = createPrivateRuntimeLease();
   if (lease === null) return null;
+  return process.platform === "linux"
+    ? privateLinuxNodeWorkerImage(executable, lease)
+    : privateDarwinNodeWorkerImage(executable, lease);
+}
+
+function privateLinuxNodeWorkerImage(
+  executable: string,
+  lease: PrivateRuntimeLease,
+): PrivateNodeWorkerImage | null {
+  let retained = false;
+  let sourceDescriptor: number | null = null;
+  let sealedDescriptor: number | null = null;
+  try {
+    sourceDescriptor = openSync(executable, constants.O_RDONLY);
+    const sourceStats = fstatSync(sourceDescriptor, { bigint: false });
+    if (!isExecutableStats(sourceStats)) throw new Error("Node worker image is not a file");
+    const bytes = readExecutableBytes(sourceDescriptor, sourceStats.size);
+    const finalSourceStats = fstatSync(sourceDescriptor, { bigint: false });
+    if (!sameNodeWorkerMetadata(sourceStats, finalSourceStats)) {
+      throw new Error("Node worker image changed while it was copied");
+    }
+    const sealed = createLinuxSealedExecutable(bytes);
+    if (sealed === null) throw new Error("sealed Linux Node worker helper is unavailable");
+    sealedDescriptor = sealed.fd;
+    const privateStats = fstatSync(sealedDescriptor, { bigint: false });
+    if (
+      !isExecutableStats(privateStats) ||
+      privateStats.size !== sourceStats.size ||
+      (privateStats.mode & 0o222) !== 0 ||
+      (privateStats.dev === sourceStats.dev && privateStats.ino === sourceStats.ino) ||
+      sealed.size !== sourceStats.size
+    ) {
+      throw new Error("sealed Linux Node worker image metadata is invalid");
+    }
+    const identity = identityFromStats(privateStats, sealed.sha256);
+    if (!sameNodeWorkerMetadata(identity, privateStats)) {
+      throw new Error("sealed Linux Node worker image failed final verification");
+    }
+    const publicExecutable = `/proc/self/fd/${String(sealedDescriptor)}`;
+    privateNodeWorkerExecutablePaths.set(publicExecutable, publicExecutable);
+    const descriptor = sealedDescriptor;
+    sealedDescriptor = null;
+    retained = true;
+    return { executable: publicExecutable, identity, lease, descriptor };
+  } catch {
+    return null;
+  } finally {
+    if (sourceDescriptor !== null) closePrivateRuntimeDescriptor(sourceDescriptor);
+    if (sealedDescriptor !== null) closePrivateRuntimeDescriptor(sealedDescriptor);
+    if (!retained) releasePrivateRuntimeLease(lease);
+  }
+}
+
+function privateDarwinNodeWorkerImage(
+  executable: string,
+  lease: PrivateRuntimeLease,
+): PrivateNodeWorkerImage | null {
   let retained = false;
   let sourceDescriptor: number | null = null;
   let privateDescriptor: number | null = null;
   try {
     const { directory } = lease;
-    const directoryPath =
-      process.platform === "linux"
-        ? `/proc/self/fd/${String(lease.directoryDescriptor)}`
-        : directory;
-    const privateExecutable =
-      process.platform === "darwin"
-        ? join(directoryPath, "bin", basename(executable))
-        : join(directoryPath, basename(executable));
-    if (process.platform === "darwin") {
-      mkdirSync(join(directoryPath, "bin"));
-      symlinkSync(join(dirname(executable), "..", "lib"), join(directoryPath, "lib"), "dir");
-    }
+    const directoryPath = directory;
+    const privateExecutable = join(directoryPath, "bin", basename(executable));
+    mkdirSync(join(directoryPath, "bin"));
+    symlinkSync(join(dirname(executable), "..", "lib"), join(directoryPath, "lib"), "dir");
     sourceDescriptor = openSync(executable, constants.O_RDONLY);
     const sourceStats = fstatSync(sourceDescriptor, { bigint: false });
     if (!isExecutableStats(sourceStats)) throw new Error("Node worker image is not a file");
@@ -481,12 +534,9 @@ function privateNodeWorkerImage(executable: string): PrivateNodeWorkerImage | nu
       throw new Error("private Node worker image failed final verification");
     }
     retained = true;
-    const publicExecutable =
-      process.platform === "darwin"
-        ? join(directory, "bin", basename(executable))
-        : join(directory, basename(executable));
+    const publicExecutable = join(directory, "bin", basename(executable));
     privateNodeWorkerExecutablePaths.set(publicExecutable, privateExecutable);
-    return { executable: publicExecutable, identity: lockedIdentity, lease };
+    return { executable: publicExecutable, identity: lockedIdentity, lease, descriptor: null };
   } catch {
     return null;
   } finally {
@@ -506,6 +556,17 @@ function privateNodeWorkerImage(executable: string): PrivateNodeWorkerImage | nu
     }
     if (!retained) releasePrivateRuntimeLease(lease);
   }
+}
+
+function readExecutableBytes(descriptor: number, size: number): Uint8Array {
+  const bytes = new Uint8Array(size);
+  let position = 0;
+  while (position < size) {
+    const bytesRead = readSync(descriptor, bytes, position, size - position, position);
+    if (bytesRead <= 0) throw new Error("Node worker image ended while it was read");
+    position += bytesRead;
+  }
+  return bytes;
 }
 
 function copyExecutableBytes(

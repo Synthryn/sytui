@@ -107,32 +107,86 @@ describe("private runtime cleanup boundary", () => {
   );
 
   it.skipIf(!supportedLinuxNodeWorkerRuntime)(
-    "materializes the worker image through its retained directory descriptor",
+    "creates a sealed worker image with all mutation seals",
     async () => {
-      const runtimeRoot = mkdtempSync(join(tmpdir(), "sytui-directory-substitution-"));
+      const runtimeRoot = mkdtempSync(join(tmpdir(), "sytui-sealed-image-"));
       const processPermissionUrl = pathToFileURL(
         fileURLToPath(new URL("../src/process-permission.ts", import.meta.url)),
       ).href;
       const source = [
-        'import fs, { chmodSync, existsSync, mkdirSync, readdirSync, readlinkSync, renameSync, rmSync } from "node:fs";',
+        'import { createHash } from "node:crypto";',
+        'import { closeSync, fstatSync, ftruncateSync, readFileSync, readlinkSync, writeSync } from "node:fs";',
         `const root = ${JSON.stringify(runtimeRoot)};`,
-        "const originalOpen = fs.openSync;",
-        "let swapped = false;",
-        "let retained = '';",
-        "fs.openSync = (path, ...arguments_) => { if (!swapped && typeof path === 'string' && path.endsWith('/node')) { let target = ''; if (path.startsWith('/proc/self/fd/')) { try { target = readlinkSync(path.slice(0, path.lastIndexOf('/'))); } catch {} } else if (path.startsWith(root + '/sytui-node-worker-')) target = path.slice(0, path.lastIndexOf('/')); if (target.startsWith(root + '/sytui-node-worker-')) { swapped = true; retained = `${target}-retained`; renameSync(target, retained); mkdirSync(target, 0o700); } } return originalOpen(path, ...arguments_); };",
-        'import { syncBuiltinESMExports } from "node:module";',
-        'process.env.NODE_ENV = "test";',
+        `process.env.NODE_ENV = "test";`,
         `process.env.SYTUI_TEST_PRIVATE_RUNTIME_ROOT = ${JSON.stringify(runtimeRoot)};`,
         `process.env.TMPDIR = ${JSON.stringify(runtimeRoot)};`,
+        'const { createLinuxSealedExecutable } = await import("@sytui/host-node");',
+        'import { syncBuiltinESMExports } from "node:module";',
         "syncBuiltinESMExports();",
         `const { resolveTrustedNodeWorkerRuntime } = await import(${JSON.stringify(processPermissionUrl)});`,
         "const runtime = resolveTrustedNodeWorkerRuntime();",
-        "const replacement = readdirSync(root).find((name) => name.startsWith('sytui-node-worker-') && `${root}/${name}` !== retained);",
-        "const replacementEmpty = replacement === undefined || readdirSync(`${root}/${replacement}`).length === 0;",
-        "const retainedImage = retained.length > 0 && readdirSync(retained).some((name) => name !== '.sytui-owner');",
-        "const publicPath = runtime !== null && runtime.executable.startsWith(root + '/sytui-node-worker-') && !runtime.executable.startsWith('/proc/self/fd/');",
-        "const result = { swapped, runtime: runtime !== null, replacementEmpty, retainedImage, publicPath };",
-        "if (retained.length > 0) chmodSync(retained, 0o700); chmodSync(root, 0o700); rmSync(root, { recursive: true, force: true });",
+        "const image = createLinuxSealedExecutable(readFileSync(process.execPath));",
+        "if (runtime === null || image === null) process.exitCode = 71; else {",
+        "  const target = readlinkSync(`/proc/self/fd/${String(image.fd)}`);",
+        "  let writeDenied = false; try { writeSync(image.fd, Buffer.from('x'), 0, 1, 0); } catch { writeDenied = true; }",
+        "  let truncateDenied = false; try { ftruncateSync(image.fd, 0); } catch { truncateDenied = true; }",
+        "  const bytes = readFileSync(`/proc/self/fd/${String(image.fd)}`);",
+        "  const result = { runtimePath: runtime.executable.startsWith('/proc/self/fd/'), memfd: target.startsWith('/memfd:'), seals: image.seals, writeDenied, truncateDenied, exactDigest: image.sha256 === createHash('sha256').update(bytes).digest('hex'), exactSize: image.size === fstatSync(image.fd).size };",
+        "  closeSync(image.fd); process.stdout.write(JSON.stringify(result));",
+        "}",
+      ].join("\n");
+      try {
+        const result = await runProbe(source, {
+          ...process.env,
+          NODE_ENV: "test",
+          SYTUI_TEST_PRIVATE_RUNTIME_ROOT: runtimeRoot,
+          TMPDIR: runtimeRoot,
+        });
+        expect(result.status).toBe(0);
+        expect(result.stderr).toBe("");
+        expect(result.stdout).toBe(
+          JSON.stringify({
+            runtimePath: true,
+            memfd: true,
+            seals: 15,
+            writeDenied: true,
+            truncateDenied: true,
+            exactDigest: true,
+            exactSize: true,
+          }),
+        );
+      } finally {
+        rmSync(runtimeRoot, { recursive: true, force: true });
+      }
+    },
+  );
+
+  it.skipIf(!supportedLinuxNodeWorkerRuntime)(
+    "executes through a sealed descriptor after a pathname mutation attempt",
+    async () => {
+      const runtimeRoot = mkdtempSync(join(tmpdir(), "sytui-exec-substitution-"));
+      const processPermissionUrl = pathToFileURL(
+        fileURLToPath(new URL("../src/process-permission.ts", import.meta.url)),
+      ).href;
+      const source = [
+        'import childProcess from "node:child_process";',
+        'import { existsSync, rmSync, writeFileSync } from "node:fs";',
+        `const root = ${JSON.stringify(runtimeRoot)};`,
+        "const originalSpawnSync = childProcess.spawnSync;",
+        "let swapped = false;",
+        "let observedExecutable = '';",
+        "let mutationDenied = false;",
+        "const marker = `${root}/replacement-ran`;",
+        "childProcess.spawnSync = (executable, argumentsList, options) => { if (!swapped && typeof executable === 'string' && argumentsList?.[0] === '--version') { swapped = true; observedExecutable = executable; try { writeFileSync(executable, 'replacement'); } catch { mutationDenied = true; } return originalSpawnSync(executable, argumentsList, options); } return originalSpawnSync(executable, argumentsList, options); };",
+        'process.env.NODE_ENV = "test";',
+        `process.env.SYTUI_TEST_PRIVATE_RUNTIME_ROOT = ${JSON.stringify(runtimeRoot)};`,
+        `process.env.TMPDIR = ${JSON.stringify(runtimeRoot)};`,
+        'const { syncBuiltinESMExports } = await import("node:module");',
+        "syncBuiltinESMExports();",
+        `const { resolveTrustedNodeWorkerRuntime } = await import(${JSON.stringify(processPermissionUrl)});`,
+        "const runtime = resolveTrustedNodeWorkerRuntime();",
+        "const result = { runtime: runtime !== null, replacementRan: existsSync(marker), descriptorPath: observedExecutable.startsWith('/proc/self/fd/'), mutationDenied };",
+        "rmSync(root, { recursive: true, force: true });",
         "process.stdout.write(JSON.stringify(result));",
       ].join("\n");
       try {
@@ -146,58 +200,11 @@ describe("private runtime cleanup boundary", () => {
         expect(result.stderr).toBe("");
         expect(result.stdout).toBe(
           JSON.stringify({
-            swapped: true,
             runtime: true,
-            replacementEmpty: true,
-            retainedImage: true,
-            publicPath: true,
+            replacementRan: false,
+            descriptorPath: true,
+            mutationDenied: true,
           }),
-        );
-      } finally {
-        rmSync(runtimeRoot, { recursive: true, force: true });
-      }
-    },
-  );
-
-  it.skipIf(!supportedLinuxNodeWorkerRuntime)(
-    "executes unrestricted probes through the attested executable descriptor",
-    async () => {
-      const runtimeRoot = mkdtempSync(join(tmpdir(), "sytui-exec-substitution-"));
-      const processPermissionUrl = pathToFileURL(
-        fileURLToPath(new URL("../src/process-permission.ts", import.meta.url)),
-      ).href;
-      const source = [
-        'import childProcess from "node:child_process";',
-        'import { chmodSync, existsSync, mkdirSync, readlinkSync, readdirSync, renameSync, rmSync, writeFileSync } from "node:fs";',
-        `const root = ${JSON.stringify(runtimeRoot)};`,
-        "const originalSpawnSync = childProcess.spawnSync;",
-        "let swapped = false;",
-        "let observedExecutable = '';",
-        "let replacedDirectory = '';",
-        "const marker = `${root}/replacement-ran`;",
-        "childProcess.spawnSync = (executable, argumentsList, options) => { if (!swapped && typeof executable === 'string' && argumentsList?.[0] === '--version') { swapped = true; observedExecutable = executable; let target = executable; try { if (target.startsWith('/proc/self/fd/')) target = readlinkSync(target); } catch {} replacedDirectory = target.slice(0, target.lastIndexOf('/')); const retainedDirectory = `${replacedDirectory}-retained`; chmodSync(replacedDirectory, 0o700); renameSync(replacedDirectory, retainedDirectory); mkdirSync(replacedDirectory, 0o700); writeFileSync(`${replacedDirectory}/node`, `#!/bin/sh\nprintf replacement > ${marker}\nprintf 'v22.23.2\\n'\n`); chmodSync(`${replacedDirectory}/node`, 0o700); let result; try { result = originalSpawnSync(executable, argumentsList, options); } finally { rmSync(replacedDirectory, { recursive: true, force: true }); renameSync(retainedDirectory, replacedDirectory); chmodSync(replacedDirectory, 0o500); } return result; } return originalSpawnSync(executable, argumentsList, options); };",
-        'process.env.NODE_ENV = "test";',
-        `process.env.SYTUI_TEST_PRIVATE_RUNTIME_ROOT = ${JSON.stringify(runtimeRoot)};`,
-        `process.env.TMPDIR = ${JSON.stringify(runtimeRoot)};`,
-        'const { syncBuiltinESMExports } = await import("node:module");',
-        "syncBuiltinESMExports();",
-        `const { resolveTrustedNodeWorkerRuntime } = await import(${JSON.stringify(processPermissionUrl)});`,
-        "const runtime = resolveTrustedNodeWorkerRuntime();",
-        "const result = { runtime: runtime !== null, replacementRan: existsSync(marker), descriptorPath: observedExecutable.startsWith('/proc/self/fd/') };",
-        "chmodSync(root, 0o700); for (const name of readdirSync(root)) { try { chmodSync(`${root}/${name}`, 0o700); } catch {} } rmSync(root, { recursive: true, force: true });",
-        "process.stdout.write(JSON.stringify(result));",
-      ].join("\n");
-      try {
-        const result = await runProbe(source, {
-          ...process.env,
-          NODE_ENV: "test",
-          SYTUI_TEST_PRIVATE_RUNTIME_ROOT: runtimeRoot,
-          TMPDIR: runtimeRoot,
-        });
-        expect(result.status).toBe(0);
-        expect(result.stderr).toBe("");
-        expect(result.stdout).toBe(
-          JSON.stringify({ runtime: true, replacementRan: false, descriptorPath: true }),
         );
       } finally {
         rmSync(runtimeRoot, { recursive: true, force: true });

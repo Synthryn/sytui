@@ -15,6 +15,7 @@ import {
   loadedNativeStyleRegistryBinding,
 } from "./native-binding.ts";
 import { styleBundleValidator } from "./native-style-bundle.ts";
+import { sealedExecutableFactory } from "./native-sealed-executable.ts";
 import type { NativeBinding, NativeSessionOptions } from "./native-session-types.ts";
 import type { NativeSessionReceiverGuard } from "./native-loaded-session.ts";
 import {
@@ -26,7 +27,11 @@ import {
   nativeRequiredSessionMethods,
 } from "./native-session-adapter.ts";
 import type { NativeSessionDiagnostics, NativeSessionHandle } from "./native-public-types.ts";
-export type { NativeBinding, NativeSessionOptions } from "./native-session-types.ts";
+export type {
+  NativeBinding,
+  NativeSealedExecutable,
+  NativeSessionOptions,
+} from "./native-session-types.ts";
 export type {
   NativeAnsiSpan,
   NativeAppliedCommit,
@@ -274,6 +279,7 @@ export function asNativeBinding(
       );
     },
     ...styleBundleValidator(candidate, artifactPath, receiverGuard, invalidNativeArtifact),
+    ...sealedExecutableFactory(candidate, artifactPath, receiverGuard, invalidNativeArtifact),
   };
   binding = freezeNativeArtifactValue(createdBinding, artifactIdentity, receiverGuard);
   return binding;

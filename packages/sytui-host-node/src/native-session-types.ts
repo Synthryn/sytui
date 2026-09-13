@@ -11,6 +11,13 @@ export interface NativeSessionOptions {
   readonly headless?: boolean;
 }
 
+export interface NativeSealedExecutable {
+  readonly fd: number;
+  readonly size: number;
+  readonly sha256: string;
+  readonly seals: number;
+}
+
 export interface NativeSessionConstructor {
   new (): unknown;
 }
@@ -20,6 +27,8 @@ export interface NativeBindingCandidate extends Readonly<Record<string, unknown>
   readonly create: (...args: readonly unknown[]) => unknown;
   readonly validate_style_bundle?: (...args: readonly unknown[]) => unknown;
   readonly validateStyleBundle?: (...args: readonly unknown[]) => unknown;
+  readonly create_sealed_executable?: (...args: readonly unknown[]) => unknown;
+  readonly createSealedExecutable?: (...args: readonly unknown[]) => unknown;
   readonly NativeCustomPaintRegistry?: new () => unknown;
   readonly CustomPaintRegistry?: new () => unknown;
   readonly NativeStyleRegistry?: new () => unknown;
@@ -120,6 +129,7 @@ export interface NativeBinding {
   readonly NativeSession: new () => NativeSessionHandle;
   readonly create: (options?: NativeSessionOptions) => NativeSessionHandle;
   readonly validateStyleBundle?: (bytes: Uint8Array) => NativeStyleBundleMetadata;
+  readonly createSealedExecutable?: (bytes: Uint8Array) => NativeSealedExecutable;
   readonly NativeCustomPaintRegistry?: new () => NativeCustomPaintRegistryHandle;
   readonly NativeStyleRegistry?: new () => NativeStyleRegistryHandle;
   readonly NativeMotionAuthoring?: new () => NativeMotionAuthoringHandle;

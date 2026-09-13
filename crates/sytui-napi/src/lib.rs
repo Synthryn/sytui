@@ -9,6 +9,8 @@ mod custom_surface;
 mod error;
 mod motion;
 mod pixel_surface;
+#[cfg(target_os = "linux")]
+mod sealed_executable;
 mod session;
 mod style_registry;
 mod terminal;
@@ -50,6 +52,8 @@ use pixel_surface::{
     NativePixelSurfaceAdmission, NativePixelSurfaceAdmissionOutput, NativePixelSurfaceCapability,
     NativePixelSurfaceReceipt, NativePixelSurfaceRequest, NativePixelSurfaceSwapAcknowledgement,
 };
+#[cfg(target_os = "linux")]
+pub use sealed_executable::{NativeSealedExecutable, create_sealed_executable};
 pub use session::NativeSession;
 use session::{CommitContext, InputDeadlineMetadata, NativeOutputChunkData, SemanticEvent};
 #[cfg(test)]

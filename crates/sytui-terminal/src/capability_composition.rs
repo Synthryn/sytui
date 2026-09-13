@@ -1067,9 +1067,8 @@ fn is_sha256_hex(value: &str) -> bool {
         && value.bytes().all(|byte| byte.is_ascii_hexdigit())
 }
 
-// The physical fixture supplies a SHA-256 digest; keep verification local so
-// the capability seam does not add a hashing dependency.
-fn sha256_hex(bytes: &[u8]) -> String {
+/// Compute a lowercase SHA-256 digest without adding a crypto dependency.
+pub fn sha256_hex(bytes: &[u8]) -> String {
     const K: [u32; 64] = [
         0x428a_2f98,
         0x7137_4491,

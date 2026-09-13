@@ -275,6 +275,7 @@ export {
   isLoadedNativeSession,
   resolveNativeArtifactPath,
 } from "./native.ts";
+export { createLinuxSealedExecutable } from "./sealed-executable.ts";
 export { EmbeddedStyleBundleError, loadEmbeddedStyleBundle } from "./style-bundle.ts";
 export type {
   EmbeddedStyleBundleErrorCode,
@@ -397,6 +398,7 @@ export type {
   NativeSemanticEvent,
   NativeSessionDiagnostics,
   NativeSessionHandle,
+  NativeSealedExecutable,
 } from "./native.ts";
 export {
   decodeEventBatch,
