@@ -600,9 +600,6 @@ impl<C: MonotonicClock> MotionOwner<C> {
         }
         let now = self.now_micros();
         let delay = next_delay_micros(timing, started_at_micros, now)?;
-        if delay == 0 {
-            return Err(MotionOwnerError::Deadline(DeadlineError::Overflow));
-        }
         let token = self.deadlines.schedule(delay, DeadlineKind::Animation)?;
         let Some(timeline) = self.timelines.get_mut(&handle.id) else {
             self.deadlines.cancel(token);
@@ -758,13 +755,16 @@ fn next_delay_micros(
     };
     let duration = u64::from(timing.duration_ms());
     if duration == 0 || repeat == 0 {
-        return Err(MotionOwnerError::Deadline(DeadlineError::Overflow));
+        return Ok(0);
     }
     let total =
         duration.checked_mul(repeat).ok_or(MotionOwnerError::Deadline(DeadlineError::Overflow))?;
     let active_ms = elapsed_ms.saturating_sub(delay);
     if active_ms >= total {
-        return Err(MotionOwnerError::Deadline(DeadlineError::Overflow));
+        // The owner may receive an acceptance after the sampled frame's
+        // original deadline. Queue a same-tick terminal sample instead of
+        // leaving the timeline active without a wake.
+        return Ok(0);
     }
     total
         .saturating_sub(active_ms)
@@ -891,6 +891,38 @@ mod tests {
         );
         assert_eq!(owner.next_wake_micros(), None);
         assert!(owner.cancel(second.handle()).expect("cancel"));
+    }
+
+    #[test]
+    fn delayed_acceptance_arms_a_terminal_sample_instead_of_sticking() {
+        let clock = FakeClock::new(0);
+        let mut owner = MotionOwner::new(clock, 4, 1).expect("owner");
+        let start = owner.start(request(MotionPolicy::Full)).expect("start").expect("active");
+        owner
+            .commit_frame(start.handle(), start.frame().sequence(), 1, true)
+            .expect("initial commit");
+
+        owner.deadlines.clock().advance_millis(16);
+        let sampled = owner.poll().expect("sample");
+        assert_eq!(sampled.len(), 1);
+        let sampled = &sampled[0];
+        owner.deadlines.clock().advance_millis(200);
+
+        let settled = owner
+            .commit_frame(sampled.handle(), sampled.sequence(), 2, true)
+            .expect("late acceptance");
+        assert!(settled.active());
+        assert_eq!(settled.next_wake_micros(), Some(owner.now_micros()));
+
+        let final_frames = owner.poll().expect("terminal sample");
+        assert_eq!(final_frames.len(), 1);
+        let final_frame = &final_frames[0];
+        assert!(final_frame.is_final());
+        assert_eq!(final_frame.values()[0].value(), &StyleValue::fixed_point(1_000, 3));
+        owner
+            .commit_frame(final_frame.handle(), final_frame.sequence(), 3, true)
+            .expect("terminal commit");
+        assert!(owner.is_empty());
     }
 
     #[test]
