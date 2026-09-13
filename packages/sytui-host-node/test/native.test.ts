@@ -1,7 +1,7 @@
 import * as fs from "node:fs";
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { basename, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
 
@@ -18,6 +18,10 @@ import type { NativeArtifactIdentity, NativeBinding, NativeSessionHandle } from 
 import {
   readNativeArtifactManifest,
   type NativeArtifactCell,
+  type NativeRuntime,
+  type NativeSelectionOptions,
+  currentPlatformSelection,
+  nativeCell,
   verifyArtifactIntegrity,
 } from "../src/native-artifact.ts";
 import { assertGlibcRuntimeSupported } from "../src/native-glibc.ts";
@@ -36,6 +40,50 @@ vi.mock("node:fs", async (importOriginal) => {
 function testArtifactFailure(code: string, message: string, path?: string): Error {
   const location = path === undefined ? "" : ` (${path})`;
   return new Error(`${code}: ${message}${location}`);
+}
+
+const PACKAGE_ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
+const NATIVE_ARTIFACT_CONFIG_PATH = join(PACKAGE_ROOT, "native-artifacts.json");
+const PACKAGE_MANIFEST_PATH = join(PACKAGE_ROOT, "package.json");
+
+function canonicalNativeArtifactCells(): readonly NativeArtifactCell[] {
+  return readNativeArtifactManifest(
+    NATIVE_ARTIFACT_CONFIG_PATH,
+    PACKAGE_MANIFEST_PATH,
+    PACKAGE_ROOT,
+    NATIVE_BUILD_CONFIGURATION,
+    testArtifactFailure,
+  ).cells;
+}
+
+function declaredNativeArtifactCell(id: string): NativeArtifactCell {
+  const cell = canonicalNativeArtifactCells().find((candidate) => candidate.id === id);
+  if (cell === undefined) throw new Error(`native artifact fixture is missing: ${id}`);
+  return cell;
+}
+
+function declaredNativeArtifactCellForArtifact(artifact: string): NativeArtifactCell {
+  const cell = canonicalNativeArtifactCells().find((candidate) => candidate.artifact === artifact);
+  if (cell === undefined) throw new Error(`native artifact fixture is missing: ${artifact}`);
+  return cell;
+}
+
+function currentNativeArtifactCell(): NativeArtifactCell {
+  return declaredNativeArtifactCell(nativeCell(currentPlatformSelection()));
+}
+
+function nativeOptionsForCell(
+  cell: NativeArtifactCell,
+  runtime: NativeRuntime = "node",
+  runtimeVersion = "22.23.2",
+): NativeSelectionOptions {
+  return {
+    platform: cell.os,
+    arch: cell.arch,
+    ...(cell.libc === null ? {} : { libc: cell.libc }),
+    runtime,
+    runtimeVersion,
+  };
 }
 
 function requiredNativeIdentity(
@@ -462,7 +510,8 @@ describe("host native loader", () => {
       specRevision: "0.10",
       napiVersion: 4,
     });
-    expect(basename(resolveNativeArtifactPath())).toBe("sytui-napi.node");
+    const currentCell = currentNativeArtifactCell();
+    expect(basename(resolveNativeArtifactPath())).toBe(basename(currentCell.artifact));
   });
 
   it("loads the verified artifact when its declared path is swapped before dlopen", () => {
@@ -492,6 +541,7 @@ describe("host native loader", () => {
 
   it("loads the built Node-API artifact and disposes an opaque handle idempotently", () => {
     const artifactPath = resolveNativeArtifactPath();
+    const currentCell = currentNativeArtifactCell();
     expect(fs.existsSync(artifactPath)).toBe(true);
     expect(fs.readFileSync(artifactPath).byteLength).toBeGreaterThan(0);
 
@@ -502,7 +552,9 @@ describe("host native loader", () => {
     expect(isLoadedNativeSession(session)).toBe(true);
     expect(isLoadedNativeSession(constructed)).toBe(true);
     const identity = requiredNativeIdentity(binding.artifactIdentity);
-    expect(identity.artifact).toBe(NATIVE_BUILD_CONFIGURATION.artifact);
+    expect(identity.artifact).toBe(currentCell.artifact);
+    expect(identity.cell).toBe(currentCell.id);
+    expect(identity.target).toBe(currentCell.target);
     expect(identity.bytes).toBe(fs.readFileSync(artifactPath).byteLength);
     expect(identity.cell.length).toBeGreaterThan(0);
     expect(identity.compiler.length).toBeGreaterThan(0);
@@ -530,12 +582,7 @@ describe("host native loader", () => {
   });
 
   it("keeps both session creation routes hardened after primordials are patched", () => {
-    const options = {
-      platform: "darwin" as const,
-      arch: "arm64" as const,
-      runtime: "node" as const,
-      runtimeVersion: "22.23.2",
-    };
+    const options = nativeOptionsForCell(currentNativeArtifactCell());
     const originalDefineProperty = Object.defineProperty;
     const originalFreeze = Object.freeze;
     const sessions: Array<ReturnType<typeof createNativeSession>> = [];
@@ -839,30 +886,24 @@ describe("host native loader", () => {
   });
 
   it("selects one declared artifact for each supported runtime cell", () => {
-    expect(
-      resolveNativeArtifactPath(undefined, {
-        platform: "darwin",
-        arch: "arm64",
-        runtime: "node",
-        runtimeVersion: "22.23.2",
-      }),
-    ).toBe(resolveNativeArtifactPath("dist/native/sytui-napi.node"));
-    expect(
-      resolveNativeArtifactPath("dist/native/sytui-napi-linux-x64-musl.node", {
-        platform: "linux",
-        arch: "x64",
-        libc: "musl",
-        runtime: "bun",
-        runtimeVersion: "1.3.14",
-      }),
-    ).toBe(
-      resolveNativeArtifactPath(undefined, {
-        platform: "linux",
-        arch: "x64",
-        libc: "musl",
-        runtime: "bun",
-        runtimeVersion: "1.3.14",
-      }),
+    const currentCell = currentNativeArtifactCell();
+    const currentOptions = nativeOptionsForCell(currentCell);
+    expect(resolveNativeArtifactPath(undefined, currentOptions)).toBe(
+      resolveNativeArtifactPath(currentCell.artifact, currentOptions),
+    );
+
+    const compatibilityCell = declaredNativeArtifactCellForArtifact(
+      NATIVE_BUILD_CONFIGURATION.artifact,
+    );
+    const compatibilityOptions = nativeOptionsForCell(compatibilityCell);
+    expect(resolveNativeArtifactPath(undefined, compatibilityOptions)).toBe(
+      resolveNativeArtifactPath(NATIVE_BUILD_CONFIGURATION.artifact, compatibilityOptions),
+    );
+
+    const linuxMuslCell = declaredNativeArtifactCell("linux-x64-musl");
+    const linuxMuslOptions = nativeOptionsForCell(linuxMuslCell, "bun", "1.3.14");
+    expect(resolveNativeArtifactPath(linuxMuslCell.artifact, linuxMuslOptions)).toBe(
+      resolveNativeArtifactPath(undefined, linuxMuslOptions),
     );
   });
 
@@ -1075,7 +1116,8 @@ describe("host native loader", () => {
     expect(() =>
       resolveNativeArtifactPath(undefined, {
         platform: "linux",
-        arch: "x64",
+        arch: "s390x",
+        libc: "gnu",
         runtime: "node",
         runtimeVersion: "22.23.2",
       }),
