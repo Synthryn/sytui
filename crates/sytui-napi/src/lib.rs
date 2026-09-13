@@ -1106,6 +1106,141 @@ pub struct NativeAppliedCommit {
     pub ansi_spans: Vec<NativeAnsiSpan>,
 }
 
+/// One retained node exposed by the read-only native authority snapshot.
+#[derive(Debug, Clone)]
+#[napi(object)]
+pub struct NativeSceneNodeSnapshot {
+    pub id: String,
+    pub kind: String,
+    pub children: Vec<String>,
+    pub text: Option<String>,
+}
+
+/// The retained scene after the native engine applied a commit.
+#[derive(Debug, Clone)]
+#[napi(object)]
+pub struct NativeSceneSnapshot {
+    pub root_id: Option<String>,
+    pub nodes: Vec<NativeSceneNodeSnapshot>,
+}
+
+/// Authored utility classes observed by the native style boundary.
+#[derive(Debug, Clone)]
+#[napi(object)]
+pub struct NativeStyleSnapshot {
+    pub classes: Vec<String>,
+}
+
+/// Deterministic focus order observed from native retained style state.
+#[derive(Debug, Clone)]
+#[napi(object)]
+pub struct NativeFocusSnapshot {
+    pub focused_node_id: Option<String>,
+    pub order: Vec<String>,
+    pub scope: String,
+}
+
+#[derive(Debug, Clone)]
+#[napi(object)]
+pub struct NativeSemanticStateSnapshot {
+    pub checked: Option<bool>,
+    pub disabled: bool,
+    pub expanded: Option<bool>,
+    pub selected: bool,
+}
+
+#[derive(Debug, Clone)]
+#[napi(object)]
+pub struct NativeSemanticTextRange {
+    pub start: u32,
+    pub end: u32,
+}
+
+#[derive(Debug, Clone)]
+#[napi(object)]
+pub struct NativeSemanticNodeSnapshot {
+    pub actions: Vec<String>,
+    pub bounds: Option<NativeGeometryRect>,
+    pub description: Option<String>,
+    pub id: String,
+    pub name: String,
+    pub parent_id: Option<String>,
+    pub redacted: bool,
+    pub relationships: Vec<String>,
+    pub role: String,
+    pub state: NativeSemanticStateSnapshot,
+    pub text_range: Option<NativeSemanticTextRange>,
+    pub value: Option<String>,
+}
+
+#[derive(Debug, Clone)]
+#[napi(object)]
+pub struct NativeSemanticTextProjection {
+    pub node_id: String,
+    pub order: u32,
+    pub text: String,
+}
+
+#[derive(Debug, Clone)]
+#[napi(object)]
+pub struct NativeSemanticLiveUpdate {
+    pub node_id: String,
+    pub politeness: String,
+    pub text: String,
+}
+
+/// Rust-owned accessibility projection for the committed retained scene.
+#[derive(Debug, Clone)]
+#[napi(object)]
+pub struct NativeSemanticSnapshot {
+    pub spec_contract_id: String,
+    pub spec_revision: String,
+    pub session_generation: String,
+    pub revision: String,
+    pub focused_node_id: Option<String>,
+    pub nodes: Vec<NativeSemanticNodeSnapshot>,
+    pub textual_projection: Vec<NativeSemanticTextProjection>,
+    pub live_updates: Vec<NativeSemanticLiveUpdate>,
+    pub full_resync: bool,
+}
+
+#[derive(Debug, Clone)]
+#[napi(object)]
+pub struct NativeInputObservation {
+    pub command_id: String,
+    pub key: String,
+    pub modifiers: Vec<String>,
+    pub outcome: String,
+    pub route: String,
+}
+
+/// One Rust-routed semantic event used by the cross-language authority.
+#[derive(Debug, Clone)]
+#[napi(object)]
+pub struct NativeEventObservation {
+    pub kind: String,
+    pub key: Option<String>,
+    pub modifiers: Option<Vec<String>>,
+    pub sequence: String,
+    pub target_id: Option<String>,
+    pub action_id: Option<String>,
+    pub command_id: Option<String>,
+    pub input_route: Option<String>,
+    pub outcome: Option<String>,
+}
+
+/// Bounded, read-only observables captured by the native session.
+#[derive(Debug, Clone)]
+#[napi(object)]
+pub struct NativeAuthoritySnapshot {
+    pub scene: NativeSceneSnapshot,
+    pub style: NativeStyleSnapshot,
+    pub focus: NativeFocusSnapshot,
+    pub semantic_snapshot: NativeSemanticSnapshot,
+    pub input: Option<NativeInputObservation>,
+    pub events: Vec<NativeEventObservation>,
+}
+
 /// A bounded byte range from one commit-framed native output record.
 #[napi(object)]
 pub struct NativeOutputChunk {
@@ -1957,6 +2092,13 @@ impl NativeSession {
     #[napi]
     pub fn last_applied_commit(&self) -> napi::Result<Option<NativeAppliedCommit>> {
         self.last_applied_commit_handle().map_err(Into::into)
+    }
+
+    /// Returns the latest bounded Rust-owned retained-tree and interaction
+    /// observables without exposing the mutable engine handle.
+    #[napi]
+    pub fn snapshot(&self) -> napi::Result<Option<NativeAuthoritySnapshot>> {
+        self.authority_snapshot_handle().map_err(Into::into)
     }
 
     /// Returns the number of empty-to-nonempty queue wake transitions.

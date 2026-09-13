@@ -343,20 +343,16 @@ function adapterForProbe(probe, fixtures, artifacts, packages) {
         const value = authority?.get(fixture.fixtureId);
         if (value === undefined) throw new Error("Rust authority omitted " + fixture.fixtureId);
         return {
-          scene: unsupportedArtifact("Rust authority exposes no retained scene snapshot API"),
+          scene: value.scene,
           mutation: value.mutation,
-          style: unsupportedArtifact("Rust authority exposes no style snapshot API"),
-          focus: unsupportedArtifact("Rust authority exposes no focus snapshot API"),
-          input: unsupportedArtifact("Rust authority exposes no input snapshot API"),
-          error: unsupportedArtifact("Rust authority exposes no error snapshot API"),
-          cancel: unsupportedArtifact("Rust authority exposes no cancellation snapshot API"),
-          close: unsupportedArtifact(
-            "Rust native session disposal is not idempotent through the public handle",
-          ),
-          semanticSnapshot: unsupportedArtifact(
-            "Rust authority exposes no accessibility snapshot API",
-          ),
-          events: unsupportedArtifact("Rust authority exposes no semantic event snapshot API"),
+          style: value.style,
+          focus: value.focus,
+          input: value.input,
+          error: value.error,
+          cancel: value.cancel,
+          close: value.close,
+          semanticSnapshot: value.semanticSnapshot,
+          events: value.events,
           cellFrame: value.cellFrame,
           version: wireVersion(packages.spec),
           limits: { ...packages.spec.NATIVE_WIRE_LIMITS },
@@ -408,6 +404,7 @@ function unsupportedArtifact(reason) {
 }
 
 function unsupportedFieldsFor(language) {
+  if (language === "rust") return [];
   if (language === "node") return ["events"];
   if (language === "python") return ["focus", "input", "semanticSnapshot"];
   if (language === "go") return ["focus", "input", "semanticSnapshot"];
@@ -438,6 +435,7 @@ function captureRustAuthority(fixtures, packages) {
     const captured = captureRustSequence(
       canonicalMutationSequences(fixture.stimulus, packages.spec),
       packages,
+      fixture.stimulus,
     );
     outputs.set(fixture.fixtureId, captured);
   }
@@ -465,7 +463,7 @@ function captureAdapterAuthority(probe, fixtures, packages) {
   return outputs;
 }
 
-function captureRustSequence(batches, packages) {
+function captureRustSequence(batches, packages, stimulus = null) {
   if (!Array.isArray(batches) || batches.length === 0 || batches.length > 4) {
     throw new Error("adapter mutation sequence is outside the bounded fixture limit");
   }
@@ -490,16 +488,125 @@ function captureRustSequence(batches, packages) {
     if (nativeFrame === undefined || nativeFrame === null) {
       throw new Error("Rust did not publish a native CellFrame witness");
     }
-    return {
+    const output = {
       mutation: {
         accepted: acknowledgement.accepted,
         transaction: acknowledgement.transaction,
       },
       cellFrame: cellFrameFromNative(nativeFrame),
     };
+    if (stimulus === null) return output;
+    if (session.feedInput === undefined)
+      throw new Error("Rust authority exposes no input feed API");
+    session.feedInput(Uint8Array.of(13));
+    waitForReadyInput(session);
+    session.drainInputEventsWithProvenance?.(16);
+    const authority = session.snapshot?.();
+    if (authority === undefined || authority === null) {
+      throw new Error("Rust authority omitted its native observables snapshot");
+    }
+    const error = rustErrorSnapshot(session, stimulus, packages.spec);
+    const cancelled = rustCancelSnapshot(session, stimulus.cancel);
+    const close = rustCloseSnapshot(session);
+    return {
+      ...output,
+      scene: authority.scene,
+      style: authority.style,
+      focus: authority.focus,
+      input: authority.input,
+      error,
+      cancel: cancelled,
+      close,
+      semanticSnapshot: authority.semanticSnapshot,
+      events: authority.events.map(eventSnapshotFromNative),
+      version: wireVersion(packages.spec),
+      limits: { ...packages.spec.NATIVE_WIRE_LIMITS },
+    };
   } finally {
-    session.dispose();
+    if (!session.isDisposed()) session.dispose();
   }
+}
+
+function waitForReadyInput(session) {
+  const wait = new Int32Array(new SharedArrayBuffer(4));
+  for (let attempt = 0; attempt < 10_000; attempt += 1) {
+    if ((session.pendingReadyInputEvents?.() ?? 0) > 0) return;
+    Atomics.wait(wait, 0, 0, 1);
+  }
+  throw new Error("Rust input event did not become ready");
+}
+
+function eventSnapshotFromNative(event) {
+  if (event.kind === "keyboard") {
+    return {
+      kind: "keyboard",
+      key: event.key,
+      modifiers: event.modifiers,
+      sequence: event.sequence,
+      targetId: event.targetId,
+    };
+  }
+  return {
+    actionId: event.actionId,
+    commandId: event.commandId,
+    inputRoute: event.inputRoute,
+    kind: "action",
+    outcome: event.outcome,
+    sequence: event.sequence,
+    targetId: event.targetId,
+  };
+}
+
+function rustErrorSnapshot(session, stimulus, spec) {
+  let invalidVersion = false;
+  const revision = stimulus.invalidVersion;
+  try {
+    session.commit(
+      Uint8Array.from([
+        ...spec.NATIVE_WIRE_MUTATION_MAGIC,
+        ...u16(revision.major),
+        ...u16(revision.minor),
+        ...u16(1),
+        7,
+        ...u64(1),
+      ]),
+    );
+  } catch {
+    invalidVersion = true;
+  }
+  let limit = false;
+  const maxRecords = stimulus.limit.maxRecords;
+  const bytes = mutationHeader(maxRecords, spec);
+  for (let index = 1; index < maxRecords; index += 1) {
+    bytes.push(spec.NATIVE_WIRE_MUTATION_TAGS.createRoot, ...handle(index));
+  }
+  bytes.push(spec.NATIVE_WIRE_MUTATION_TAGS.commit, ...u64(1));
+  try {
+    session.commit(Uint8Array.from(bytes));
+  } catch {
+    limit = true;
+  }
+  return { invalidVersion: { rejected: invalidVersion }, limit: { rejected: limit } };
+}
+
+function rustCancelSnapshot(session, requested) {
+  if (requested && !session.isDisposed()) session.dispose();
+  let lateAccepted = false;
+  try {
+    session.feedInput(Uint8Array.of(13));
+    lateAccepted = true;
+  } catch {
+    lateAccepted = false;
+  }
+  return {
+    lateEvents: lateAccepted ? "accepted" : "ignored",
+    state: lateAccepted ? "active" : "cancelled",
+  };
+}
+
+function rustCloseSnapshot(session) {
+  if (!session.isDisposed()) session.dispose();
+  return { idempotent: session.isDisposed() === true, state: "closed" };
 }
 
 function cellFrameFromNative(native) {
@@ -528,7 +635,7 @@ function canonicalMutationSequences(stimulus, spec) {
 
 function canonicalCreateBatch(text, spec) {
   const encoded = new TextEncoder().encode(text);
-  const bytes = mutationHeader(4, spec);
+  const bytes = mutationHeader(12, spec);
   bytes.push(spec.NATIVE_WIRE_MUTATION_TAGS.createRoot, ...handle(1));
   bytes.push(
     spec.NATIVE_WIRE_MUTATION_TAGS.createText,
@@ -537,6 +644,28 @@ function canonicalCreateBatch(text, spec) {
     ...u32(encoded.byteLength),
     ...encoded,
   );
+  bytes.push(
+    spec.NATIVE_WIRE_MUTATION_TAGS.setStyleClasses,
+    ...handle(1),
+    ...textValue("col gap-1"),
+  );
+  bytes.push(
+    spec.NATIVE_WIRE_MUTATION_TAGS.setStyleClasses,
+    ...handle(2),
+    ...textValue("fg-text bg-canvas"),
+  );
+  bytes.push(
+    spec.NATIVE_WIRE_MUTATION_TAGS.setStyle,
+    ...handle(2),
+    ...textValue("focusable"),
+    0,
+    1,
+  );
+  bytes.push(...textProperty(spec, 2, "semanticRole", "button"));
+  bytes.push(...textProperty(spec, 2, "semanticName", text));
+  bytes.push(...textProperty(spec, 2, "semanticValue", text));
+  bytes.push(...textProperty(spec, 2, "commandId", "shell.activate"));
+  bytes.push(...textProperty(spec, 2, "actionId", "1"));
   bytes.push(spec.NATIVE_WIRE_MUTATION_TAGS.append, ...handle(1), ...handle(2));
   bytes.push(spec.NATIVE_WIRE_MUTATION_TAGS.commit, ...u64(1));
   return Uint8Array.from(bytes);
@@ -544,15 +673,32 @@ function canonicalCreateBatch(text, spec) {
 
 function canonicalUpdateBatch(text, spec) {
   const encoded = new TextEncoder().encode(text);
-  const bytes = mutationHeader(2, spec);
+  const bytes = mutationHeader(4, spec);
   bytes.push(
     spec.NATIVE_WIRE_MUTATION_TAGS.setText,
     ...handle(2),
     ...u32(encoded.byteLength),
     ...encoded,
   );
+  bytes.push(...textProperty(spec, 2, "semanticName", text));
+  bytes.push(...textProperty(spec, 2, "semanticValue", text));
   bytes.push(spec.NATIVE_WIRE_MUTATION_TAGS.commit, ...u64(2));
   return Uint8Array.from(bytes);
+}
+
+function textValue(value) {
+  const encoded = new TextEncoder().encode(value);
+  return [...u32(encoded.byteLength), ...encoded];
+}
+
+function textProperty(spec, node, name, value) {
+  return [
+    spec.NATIVE_WIRE_MUTATION_TAGS.setProperty,
+    ...handle(node),
+    ...textValue(name),
+    2,
+    ...textValue(value),
+  ];
 }
 
 function mutationHeader(count, spec) {

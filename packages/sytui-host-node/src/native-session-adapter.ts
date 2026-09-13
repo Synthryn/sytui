@@ -2,6 +2,7 @@ import type { InputCompositionPhase, InputParserSignal } from "./input-parser-ty
 import { nativeCommitAcknowledgement, nativeAppliedCommit } from "./native-commit.ts";
 import type {
   NativeAppliedCommit,
+  NativeAuthoritySnapshot,
   NativeCommitAcknowledgement,
   NativeInputDrain,
   NativeInputDeadlineMetadata,
@@ -23,6 +24,7 @@ import {
   type NativeMotionStartRequest,
 } from "./native-motion-session.ts";
 import { nativeInputDrain, nativeInputFeedAcknowledgement } from "./native-input.ts";
+import { nativeAuthoritySnapshot } from "./native-authority-snapshot.ts";
 import {
   nativeOptionalWaitForCommit,
   type NativeRequiredSessionMethods,
@@ -430,6 +432,7 @@ export function nativeOptionalSessionMethods(
   invalidArtifact: NativeArtifactFailure,
 ): NativeOptionalSessionMethods {
   const lastAppliedCommit = value.last_applied_commit ?? value.lastAppliedCommit;
+  const snapshot = value.snapshot;
   const pendingReadyEvents = value.pending_ready_events ?? value.pendingReadyEvents;
   const pendingReadyInputEvents = value.pending_ready_input_events ?? value.pendingReadyInputEvents;
   return {
@@ -468,6 +471,13 @@ export function nativeOptionalSessionMethods(
       receiverGuard,
       invalidArtifact,
     ),
+    ...(isFunction(snapshot)
+      ? {
+          snapshot: guardedNativeMethod<[], NativeAuthoritySnapshot | null>(receiverGuard, () =>
+            nativeAuthoritySnapshot(snapshot.call(value), artifactPath, invalidArtifact),
+          ),
+        }
+      : {}),
     ...nativeOptionalOutputMethods(value, artifactPath, invalidArtifact, receiverGuard),
   };
 }

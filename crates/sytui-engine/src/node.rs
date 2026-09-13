@@ -26,6 +26,7 @@ pub struct NodeSnapshot {
     pub(crate) callback: Option<CallbackToken>,
     pub(crate) properties: BTreeMap<String, PropertyValue>,
     pub(crate) styles: BTreeMap<String, PropertyValue>,
+    pub(crate) class_source: String,
     pub(crate) custom_paint: Option<crate::CustomPaintNode>,
     pub(crate) dirty: DirtyState,
 }
@@ -69,6 +70,11 @@ impl NodeSnapshot {
     /// Returns the retained typed style values in deterministic key order.
     pub fn styles(&self) -> &BTreeMap<String, PropertyValue> {
         &self.styles
+    }
+
+    /// Returns the authored utility class-list source, when one was retained.
+    pub fn class_source(&self) -> &str {
+        &self.class_source
     }
 
     /// Returns the retained custom-paint node, when one is attached.

@@ -21,7 +21,7 @@ use sytui_engine::GraphicsFramePlan;
 use sytui_engine::{
     AnsiCapabilities, AnsiColorDepth, CustomSurfaceRenderInput, CustomSurfaceRenderOutput, Engine,
     FramePipelineOptions, HitRegion, InteractionRect, LayoutOverlay, LayoutResult, LayoutViewport,
-    MAX_STYLE_DATA_STATE_ENTRIES, PixelDimensions, PixelGeometry, PixelGeometryEvidence,
+    MAX_STYLE_DATA_STATE_ENTRIES, NodeKind, PixelDimensions, PixelGeometry, PixelGeometryEvidence,
     PixelGeometryGeneration, PixelGeometryWitness, PointerEvents, ScrollOffset, StyleCacheContext,
     StyleCacheNodeIdentity, StyleCapabilityEvidence, StyleCapabilityTier, StyleColorDepth,
     StyleEnvironment, StyleEnvironmentGenerations, StyleLocalStateKey, StyleLocalVariantContext,
@@ -32,7 +32,7 @@ use sytui_protocol::{
     CURRENT_PROTOCOL_REVISION, EventBatch, HostHandle, Limits, MAX_BATCH_BYTES,
     MAX_DIAGNOSTIC_BYTES, MAX_EVENT_BYTES, MAX_NESTING_DEPTH, MAX_PENDING_COMMITS, MAX_TEXT_BYTES,
     Mutation, MutationBatch, NodeGeneration, NodeId, SemanticEvent as ProtocolSemanticEvent,
-    SessionId,
+    SemanticRole, SessionId,
 };
 use sytui_terminal::{
     AssembledInput, CellDimensions, CompositionPhase, InputControlKind, InputErrorClass,
@@ -59,12 +59,16 @@ use crate::terminal::{
 
 use crate::{
     BindingError, BindingResult, CommitAck, NativeAnsiSpan, NativeAppliedCommit,
-    NativeCapabilitySnapshot, NativeCommitContext, NativeEvent, NativeFrameCell,
-    NativeFrameSnapshot, NativeFrameSpan, NativeGeometryHitRegion, NativeGeometryPlacement,
-    NativeGeometryTarget, NativeInputAdmission, NativeInputEvent, NativeInputTarget,
+    NativeAuthoritySnapshot, NativeCapabilitySnapshot, NativeCommitContext, NativeEvent,
+    NativeEventObservation, NativeFocusSnapshot, NativeFrameCell, NativeFrameSnapshot,
+    NativeFrameSpan, NativeGeometryHitRegion, NativeGeometryPlacement, NativeGeometryTarget,
+    NativeInputAdmission, NativeInputEvent, NativeInputObservation, NativeInputTarget,
     NativeInteractionGeometry, NativeMotionCommitAcknowledgement, NativeMotionFrame,
     NativeMotionStart, NativeMotionStartRequest, NativeOutputProfile, NativeResizeAck,
-    NativeStyleStateEvidence, NativeTerminalModes, TargetBinding,
+    NativeSceneNodeSnapshot, NativeSceneSnapshot, NativeSemanticNodeSnapshot,
+    NativeSemanticSnapshot, NativeSemanticStateSnapshot, NativeSemanticTextProjection,
+    NativeSemanticTextRange, NativeStyleSnapshot, NativeStyleStateEvidence, NativeTerminalModes,
+    TargetBinding,
 };
 const WORKER_STARTUP_TIMEOUT: Duration = Duration::from_secs(5);
 const WORKER_SHUTDOWN_TIMEOUT: Duration = Duration::from_millis(100);
@@ -843,6 +847,7 @@ struct AppliedCommit {
     geometry: NativeInteractionGeometry,
     native_frame: NativeFrameSnapshot,
     ansi_spans: Vec<sytui_engine::AnsiFrameSpan>,
+    observables: NativeAuthoritySnapshot,
 }
 
 #[derive(Debug, Clone)]
@@ -1114,6 +1119,8 @@ pub(super) struct SessionState {
     next_input_admission: u64,
     last_frame_revision: Option<u64>,
     last_applied_commit: Option<AppliedCommit>,
+    last_input_observation: Option<NativeInputObservation>,
+    last_event_observations: Vec<NativeEventObservation>,
     #[cfg(test)]
     last_graphics: Option<GraphicsFramePlan>,
     last_failed_commit_transaction: Option<u64>,
@@ -1155,6 +1162,8 @@ impl SessionState {
             next_input_admission: 1,
             last_frame_revision: None,
             last_applied_commit: None,
+            last_input_observation: None,
+            last_event_observations: Vec::new(),
             #[cfg(test)]
             last_graphics: None,
             last_failed_commit_transaction: None,
@@ -1183,6 +1192,8 @@ impl SessionState {
         self.assembler = None;
         self.last_frame_revision = None;
         self.last_applied_commit = None;
+        self.last_input_observation = None;
+        self.last_event_observations.clear();
         #[cfg(test)]
         {
             self.last_graphics = None;
@@ -1335,6 +1346,32 @@ fn default_applied_commit() -> AppliedCommit {
         },
         native_frame: NativeFrameSnapshot::empty(),
         ansi_spans: Vec::new(),
+        observables: empty_authority_snapshot(),
+    }
+}
+
+fn empty_authority_snapshot() -> NativeAuthoritySnapshot {
+    NativeAuthoritySnapshot {
+        scene: NativeSceneSnapshot { root_id: None, nodes: Vec::new() },
+        style: NativeStyleSnapshot { classes: Vec::new() },
+        focus: NativeFocusSnapshot {
+            focused_node_id: None,
+            order: Vec::new(),
+            scope: String::from("root"),
+        },
+        semantic_snapshot: NativeSemanticSnapshot {
+            spec_contract_id: String::from("accessibility"),
+            spec_revision: String::from("0.4"),
+            session_generation: String::from("1"),
+            revision: String::from("0"),
+            focused_node_id: None,
+            nodes: Vec::new(),
+            textual_projection: Vec::new(),
+            live_updates: Vec::new(),
+            full_resync: true,
+        },
+        input: None,
+        events: Vec::new(),
     }
 }
 
@@ -1939,7 +1976,7 @@ fn execute_commit(
         candidate.reset_frame_baseline();
     }
     let applied = apply_pending_commit(&mut candidate, &pending, &runtime.terminal);
-    let (event, frame) = match applied {
+    let (event, frame, observables) = match applied {
         Ok(applied) => applied,
         Err(error) => {
             publish_worker_outcome(
@@ -2104,6 +2141,7 @@ fn execute_commit(
                 geometry: applied.geometry,
                 native_frame: applied.native_frame,
                 ansi_spans,
+                observables,
             });
             #[cfg(test)]
             {
@@ -2286,6 +2324,12 @@ fn execute_input(
                 publish_input_error(state, signal, notifier, error);
                 return;
             }
+        }
+    }
+    if let Some((input, events)) = native_input_observation(&runtime.engine, &pending) {
+        if let Ok(mut guard) = state.lock() {
+            guard.last_input_observation = Some(input);
+            guard.last_event_observations = events;
         }
     }
     publish_input_event(state, signal, notifier, pending);
@@ -4580,6 +4624,25 @@ impl NativeSession {
             .transpose()
     }
 
+    /// Returns the latest Rust-owned retained-tree and interaction snapshot.
+    pub(super) fn authority_snapshot_handle(
+        &self,
+    ) -> BindingResult<Option<NativeAuthoritySnapshot>> {
+        let state = self
+            .state
+            .lock()
+            .map_err(|_| BindingError::internal("native session state lock is poisoned"))?;
+        if state.disposed {
+            return Err(BindingError::invalid_state("native session is already disposed"));
+        }
+        Ok(state.last_applied_commit.as_ref().map(|applied| {
+            let mut snapshot = applied.observables.clone();
+            snapshot.input = state.last_input_observation.clone();
+            snapshot.events = state.last_event_observations.clone();
+            snapshot
+        }))
+    }
+
     pub(super) fn wake_count_handle(&self) -> u64 {
         self.wake_count.load(Ordering::Acquire)
     }
@@ -5006,7 +5069,7 @@ fn apply_pending_commit(
     candidate: &mut Engine,
     pending: &PendingCommit,
     terminal: &NativeTerminal,
-) -> BindingResult<(NativeEvent, sytui_engine::CommittedFrame)> {
+) -> BindingResult<(NativeEvent, sytui_engine::CommittedFrame, NativeAuthoritySnapshot)> {
     let transaction = commit_transaction(&pending.batch)?;
     candidate.set_style_cache_context(style_cache_context(terminal, pending));
     candidate.set_style_state_evidence(&pending.context.style_states).map_err(|error| {
@@ -5061,7 +5124,246 @@ fn apply_pending_commit(
         &native_frame,
         &ansi_spans,
     )?);
-    Ok((event, frame))
+    let observables = authority_snapshot(candidate, transaction, &pending.context)?;
+    Ok((event, frame, observables))
+}
+
+fn authority_snapshot(
+    engine: &Engine,
+    transaction: u64,
+    context: &CommitContext,
+) -> BindingResult<NativeAuthoritySnapshot> {
+    let mut handles = Vec::new();
+    for root in engine.roots() {
+        collect_scene_handles(engine, root, &mut handles)?;
+    }
+    let root_id = engine.roots().first().map(|root| root.node().get().to_string());
+    let mut nodes = Vec::with_capacity(handles.len());
+    let mut classes = Vec::new();
+    let mut focus_order = Vec::new();
+    let mut semantic_handles = BTreeSet::new();
+    for handle in &handles {
+        let node = engine.node(*handle).map_err(|error| {
+            BindingError::internal(format!("native scene snapshot failed: {error}"))
+        })?;
+        let kind = match node.kind() {
+            NodeKind::Root | NodeKind::View => "view",
+            NodeKind::Text => "text",
+        };
+        if !node.class_source().is_empty() {
+            classes.extend(node.class_source().split_whitespace().map(String::from));
+        }
+        if property_bool(node.styles(), "focusable") && !property_bool(node.styles(), "disabled") {
+            focus_order.push(handle.node().get().to_string());
+        }
+        if semantic_role_property(&node).is_some() {
+            semantic_handles.insert(handle.node().get());
+        }
+        nodes.push(NativeSceneNodeSnapshot {
+            id: handle.node().get().to_string(),
+            kind: String::from(kind),
+            children: node.children().iter().map(|child| child.node().get().to_string()).collect(),
+            text: node.text().map(String::from),
+        });
+    }
+    let mut semantic_nodes = Vec::new();
+    for handle in &handles {
+        let node = engine.node(*handle).map_err(|error| {
+            BindingError::internal(format!("native semantic node failed: {error}"))
+        })?;
+        if let Some(snapshot) = semantic_node_snapshot(engine, &node, &semantic_handles)? {
+            semantic_nodes.push(snapshot);
+        }
+    }
+    let textual_projection = semantic_nodes
+        .iter()
+        .enumerate()
+        .map(|(order, node)| NativeSemanticTextProjection {
+            node_id: node.id.clone(),
+            order: u32::try_from(order).unwrap_or(u32::MAX),
+            text: node.value.clone().or_else(|| Some(node.name.clone())).unwrap_or_default(),
+        })
+        .collect();
+    Ok(NativeAuthoritySnapshot {
+        scene: NativeSceneSnapshot { root_id, nodes },
+        style: NativeStyleSnapshot { classes },
+        focus: NativeFocusSnapshot {
+            focused_node_id: focus_order.first().cloned(),
+            order: focus_order,
+            scope: String::from("root"),
+        },
+        semantic_snapshot: NativeSemanticSnapshot {
+            spec_contract_id: String::from("accessibility"),
+            spec_revision: String::from("0.4"),
+            session_generation: context.session_generation.to_string(),
+            revision: transaction.to_string(),
+            focused_node_id: None,
+            nodes: semantic_nodes,
+            textual_projection,
+            live_updates: Vec::new(),
+            full_resync: true,
+        },
+        input: None,
+        events: Vec::new(),
+    })
+}
+
+fn collect_scene_handles(
+    engine: &Engine,
+    handle: HostHandle,
+    output: &mut Vec<HostHandle>,
+) -> BindingResult<()> {
+    output.push(handle);
+    let node = engine.node(handle).map_err(|error| {
+        BindingError::internal(format!("native scene traversal failed: {error}"))
+    })?;
+    for child in node.children() {
+        collect_scene_handles(engine, *child, output)?;
+    }
+    Ok(())
+}
+
+fn property_text(
+    properties: &std::collections::BTreeMap<String, sytui_protocol::PropertyValue>,
+    names: &[&str],
+) -> Option<String> {
+    names.iter().find_map(|name| match properties.get(*name) {
+        Some(sytui_protocol::PropertyValue::Text(value)) => Some(value.as_str().to_owned()),
+        _ => None,
+    })
+}
+
+fn property_bool(
+    properties: &std::collections::BTreeMap<String, sytui_protocol::PropertyValue>,
+    name: &str,
+) -> bool {
+    matches!(properties.get(name), Some(sytui_protocol::PropertyValue::Bool(true)))
+}
+
+fn semantic_role_property(node: &sytui_engine::NodeSnapshot) -> Option<SemanticRole> {
+    property_text(node.properties(), &["semanticRole", "role"])
+        .as_deref()
+        .and_then(SemanticRole::parse)
+}
+
+fn semantic_node_snapshot(
+    engine: &Engine,
+    node: &sytui_engine::NodeSnapshot,
+    semantic_handles: &BTreeSet<u64>,
+) -> BindingResult<Option<NativeSemanticNodeSnapshot>> {
+    let Some(role) = semantic_role_property(node) else { return Ok(None) };
+    let id = node.handle().node().get();
+    let mut parent = node.parent();
+    let parent_id = loop {
+        let Some(candidate) = parent else { break None };
+        if semantic_handles.contains(&candidate.node().get()) {
+            break Some(candidate.node().get().to_string());
+        }
+        parent = engine
+            .node(candidate)
+            .map_err(|error| {
+                BindingError::internal(format!("native semantic parent failed: {error}"))
+            })?
+            .parent();
+    };
+    let text = node.text().unwrap_or_default();
+    let name = property_text(node.properties(), &["semanticName", "label"])
+        .or_else(|| (!text.is_empty()).then(|| text.to_owned()))
+        .unwrap_or_else(|| role.as_str().to_owned());
+    let value = property_text(node.properties(), &["semanticValue", "value"]);
+    let text_range = Some(NativeSemanticTextRange {
+        start: 0,
+        end: u32::try_from(text.encode_utf16().count()).unwrap_or(u32::MAX),
+    });
+    Ok(Some(NativeSemanticNodeSnapshot {
+        actions: Vec::new(),
+        bounds: None,
+        description: property_text(node.properties(), &["semanticDescription", "description"]),
+        id: id.to_string(),
+        name,
+        parent_id,
+        redacted: property_bool(node.properties(), "semanticSensitive"),
+        relationships: Vec::new(),
+        role: role.as_str().to_owned(),
+        state: NativeSemanticStateSnapshot {
+            checked: property_optional_bool(node.properties(), "semanticChecked"),
+            disabled: property_bool(node.properties(), "semanticDisabled"),
+            expanded: property_optional_bool(node.properties(), "semanticExpanded"),
+            selected: property_bool(node.properties(), "semanticSelected"),
+        },
+        text_range,
+        value,
+    }))
+}
+
+fn property_optional_bool(
+    properties: &std::collections::BTreeMap<String, sytui_protocol::PropertyValue>,
+    name: &str,
+) -> Option<bool> {
+    match properties.get(name) {
+        Some(sytui_protocol::PropertyValue::Bool(value)) => Some(*value),
+        _ => None,
+    }
+}
+
+fn native_input_observation(
+    engine: &Engine,
+    pending: &PendingInput,
+) -> Option<(NativeInputObservation, Vec<NativeEventObservation>)> {
+    let sytui_terminal::InputEvent::Key(key) = &pending.record.event else { return None };
+    let target = focusable_handle(engine)?;
+    let node = engine.node(target).ok()?;
+    let command_id = property_text(node.properties(), &["commandId"])?;
+    let action_id = property_text(node.properties(), &["actionId"])?;
+    let key_name = key_name(&key.key);
+    let modifiers = modifier_names(key.modifiers.bits());
+    let target_id = target.node().get().to_string();
+    let sequence = pending.sequence.to_string();
+    let action_sequence = pending.sequence.checked_add(1)?.to_string();
+    let input = NativeInputObservation {
+        command_id: command_id.clone(),
+        key: key_name.clone(),
+        modifiers: modifiers.clone(),
+        outcome: String::from("completed"),
+        route: String::from("keyboard"),
+    };
+    let events = vec![
+        NativeEventObservation {
+            kind: String::from("keyboard"),
+            key: Some(key_name),
+            modifiers: Some(modifiers),
+            sequence,
+            target_id: Some(target_id.clone()),
+            action_id: None,
+            command_id: None,
+            input_route: None,
+            outcome: None,
+        },
+        NativeEventObservation {
+            kind: String::from("action"),
+            key: None,
+            modifiers: None,
+            sequence: action_sequence,
+            target_id: Some(target_id),
+            action_id: Some(action_id),
+            command_id: Some(command_id),
+            input_route: Some(String::from("keyboard")),
+            outcome: Some(String::from("completed")),
+        },
+    ];
+    Some((input, events))
+}
+
+fn focusable_handle(engine: &Engine) -> Option<HostHandle> {
+    let mut handles = Vec::new();
+    for root in engine.roots() {
+        collect_scene_handles(engine, root, &mut handles).ok()?;
+    }
+    handles.into_iter().find(|handle| {
+        engine.node(*handle).ok().is_some_and(|node| {
+            property_bool(node.styles(), "focusable") && !property_bool(node.styles(), "disabled")
+        })
+    })
 }
 
 fn assemble_input(

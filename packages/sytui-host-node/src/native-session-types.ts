@@ -106,6 +106,7 @@ export interface NativeSessionValue extends Readonly<Record<string, unknown>> {
   readonly lastFrameRevision: (...args: readonly unknown[]) => unknown;
   readonly last_applied_commit?: (...args: readonly unknown[]) => unknown;
   readonly lastAppliedCommit?: (...args: readonly unknown[]) => unknown;
+  readonly snapshot?: (...args: readonly unknown[]) => unknown;
   readonly peek_output_with_provenance?: (...args: readonly unknown[]) => unknown;
   readonly peekOutputWithProvenance?: (...args: readonly unknown[]) => unknown;
   readonly drain_output_with_provenance?: (...args: readonly unknown[]) => unknown;
@@ -141,6 +142,7 @@ export type NativeOptionalSessionMethods = Pick<
   | "signal"
   | "composition"
   | "lastAppliedCommit"
+  | "snapshot"
   | "startMotion"
   | "pollMotion"
   | "nextMotionWake"

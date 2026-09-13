@@ -2230,6 +2230,7 @@ impl EngineState {
             callback: node.callback,
             properties: node.properties.clone(),
             styles: node.styles.clone(),
+            class_source: node.class_source.clone(),
             custom_paint: node.custom_paint.clone(),
             dirty: node.dirty,
         })

@@ -353,6 +353,7 @@ export type {
   NativeCommitAcknowledgement,
   NativeColorDepth,
   NativeAppliedCommit,
+  NativeAuthoritySnapshot,
   NativeFrameCell,
   NativeFrameCursor,
   NativeFrameSnapshot,

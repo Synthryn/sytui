@@ -124,6 +124,68 @@ export interface NativeAppliedCommit {
   readonly ansiSpans?: readonly NativeAnsiSpan[];
 }
 
+export interface NativeSceneNodeSnapshot {
+  readonly id: string;
+  readonly kind: string;
+  readonly children: readonly string[];
+  readonly text: string | null;
+}
+
+export interface NativeSceneSnapshot {
+  readonly rootId: string | null;
+  readonly nodes: readonly NativeSceneNodeSnapshot[];
+}
+
+export interface NativeStyleSnapshot {
+  readonly classes: readonly string[];
+}
+
+export interface NativeFocusSnapshot {
+  readonly focusedNodeId: string | null;
+  readonly order: readonly string[];
+  readonly scope: string;
+}
+
+export interface NativeSemanticSnapshot {
+  readonly spec: Readonly<{ readonly contractId: "accessibility"; readonly revision: "0.4" }>;
+  readonly sessionGeneration: string;
+  readonly revision: string;
+  readonly focusedNodeId: string | null;
+  readonly nodes: readonly Readonly<Record<string, unknown>>[];
+  readonly textualProjection: readonly Readonly<Record<string, unknown>>[];
+  readonly liveUpdates: readonly Readonly<Record<string, unknown>>[];
+  readonly fullResync: boolean;
+}
+
+export interface NativeInputObservation {
+  readonly commandId: string;
+  readonly key: string;
+  readonly modifiers: readonly string[];
+  readonly outcome: string;
+  readonly route: string;
+}
+
+export interface NativeEventObservation {
+  readonly kind: string;
+  readonly key?: string;
+  readonly modifiers?: readonly string[];
+  readonly sequence: string;
+  readonly targetId?: string;
+  readonly actionId?: string;
+  readonly commandId?: string;
+  readonly inputRoute?: string;
+  readonly outcome?: string;
+}
+
+export interface NativeAuthoritySnapshot {
+  readonly scene: NativeSceneSnapshot;
+  readonly style: NativeStyleSnapshot;
+  readonly focus: NativeFocusSnapshot;
+  readonly semanticSnapshot: NativeSemanticSnapshot;
+  readonly input: NativeInputObservation | null;
+  readonly events: readonly NativeEventObservation[];
+}
+
 export interface NativeOutputChunk {
   readonly bytes: Uint8Array;
   readonly transaction: string;
@@ -262,6 +324,7 @@ export interface NativeSessionHandle {
   pendingOutput(): number;
   lastFrameRevision(): string | null;
   readonly lastAppliedCommit?: () => NativeAppliedCommit | null;
+  readonly snapshot?: () => NativeAuthoritySnapshot | null;
   diagnostics(): NativeSessionDiagnostics;
   setWakeHandler(handler: (() => void) | null): void;
   wakeCount(): number;

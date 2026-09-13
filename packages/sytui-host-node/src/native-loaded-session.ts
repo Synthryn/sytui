@@ -115,6 +115,14 @@ export function installNativeLoadedSessionMethods(
       },
     });
   }
+  if (handle.snapshot !== undefined) {
+    defineProperty(target, "snapshot", {
+      value: function (this: unknown) {
+        receiverGuard(this);
+        return handle.snapshot?.() ?? null;
+      },
+    });
+  }
   if (handle.peekOutputWithProvenance !== undefined) {
     defineProperty(target, "peekOutputWithProvenance", {
       value: function (this: unknown) {

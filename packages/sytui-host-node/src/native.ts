@@ -30,6 +30,7 @@ export type { NativeBinding, NativeSessionOptions } from "./native-session-types
 export type {
   NativeAnsiSpan,
   NativeAppliedCommit,
+  NativeAuthoritySnapshot,
   NativeCapabilityEvidence,
   NativeCapabilityRecognition,
   NativeCapabilitySnapshot,
