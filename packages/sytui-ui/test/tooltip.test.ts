@@ -105,9 +105,33 @@ describe("TooltipTimingController", () => {
       expect(pointerController.snapshot.pending).toBe("open");
       expect(pointerRenderer.dispose().ok).toBe(true);
       pointerScheduler.run(10);
-      expect(pointerController.snapshot).toMatchObject({ open: false, pending: null });
+      expect(pointerController.snapshot).toMatchObject({
+        kind: "tooltip-timing",
+        status: "active",
+        open: false,
+        focused: false,
+        hovered: false,
+        pending: null,
+      });
     } finally {
       expect(pointerRenderer.dispose().ok).toBe(true);
+    }
+
+    const remountedRenderer = createComponentTestRenderer(tooltipSource(pointerController), {
+      actions: tooltipActions(pointerController),
+      viewport: { columns: 20, rows: 4 },
+    });
+    try {
+      expect(pointerController.snapshot).toMatchObject({
+        focused: true,
+        open: false,
+        pending: "open",
+      });
+      pointerScheduler.run(10);
+      await expect(remountedRenderer.user.idle()).resolves.toMatchObject({ ok: true });
+      expect(pointerController.snapshot.open).toBe(true);
+    } finally {
+      expect(remountedRenderer.dispose().ok).toBe(true);
     }
 
     const keyboardScheduler = new TestScheduler();
@@ -141,6 +165,28 @@ describe("TooltipTimingController", () => {
       keyboardScheduler.run(10);
       await expect(keyboardRenderer.user.idle()).resolves.toMatchObject({ ok: true });
       expect(keyboardController.snapshot.open).toBe(false);
+      expect(keyboardRenderer.dispose().ok).toBe(true);
+      expectDetachedSnapshot(keyboardController);
+
+      const remountedKeyboardRenderer = createComponentTestRenderer(
+        tooltipSource(keyboardController),
+        {
+          actions: tooltipActions(keyboardController),
+          viewport: { columns: 20, rows: 4 },
+        },
+      );
+      try {
+        expect(keyboardController.snapshot).toMatchObject({
+          focused: true,
+          open: false,
+          pending: "open",
+        });
+        keyboardScheduler.run(10);
+        await expect(remountedKeyboardRenderer.user.idle()).resolves.toMatchObject({ ok: true });
+        expect(keyboardController.snapshot.open).toBe(true);
+      } finally {
+        expect(remountedKeyboardRenderer.dispose().ok).toBe(true);
+      }
     } finally {
       expect(keyboardRenderer.dispose().ok).toBe(true);
     }
@@ -439,4 +485,17 @@ function requireBounds(
 ): NonNullable<typeof bounds> {
   if (bounds === null || bounds === undefined) throw new Error("tooltip trigger has no bounds");
   return bounds;
+}
+
+function expectDetachedSnapshot(controller: TooltipTimingController): void {
+  const snapshot = controller.snapshot;
+  expect(snapshot).toEqual({
+    kind: "tooltip-timing",
+    revision: snapshot.revision,
+    status: "active",
+    open: false,
+    focused: false,
+    hovered: false,
+    pending: null,
+  });
 }

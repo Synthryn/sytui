@@ -126,7 +126,7 @@ export class TooltipTimingController implements Controller<TooltipTimingSnapshot
       },
       subscribe: (listener: () => void) => this.subscribe(() => listener()),
       dispose: () => {
-        this.close();
+        this.detach();
       },
     });
   }
@@ -184,6 +184,14 @@ export class TooltipTimingController implements Controller<TooltipTimingSnapshot
   /** Pointer-leave discovery. The tooltip remains while focus is retained. */
   leave(): TooltipTimingSnapshot {
     return this.setTrigger("hovered", false);
+  }
+
+  /** Detach a rendered trigger without permanently disposing this controller. */
+  detach(): TooltipTimingSnapshot {
+    if (this.#disposed) return this.#snapshot;
+    this.cancelTimer();
+    this.#dismissed = false;
+    return this.commit({ open: false, focused: false, hovered: false, pending: null });
   }
 
   /** Immediate programmatic opening, independent of either trigger. */
