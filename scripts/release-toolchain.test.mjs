@@ -9,6 +9,7 @@ import {
   lstatSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   rmSync,
   readFileSync,
   realpathSync,
@@ -48,6 +49,7 @@ import {
   snapshotPinnedReleaseToolchain,
   verifyPinnedReleaseToolchain,
 } from "./release-toolchain.mjs";
+import { createIsolatedGitStore } from "./local-ci-git-store.mjs";
 
 const ROOT = resolve(import.meta.dirname, "..");
 const NATIVE_PROVENANCE_SCHEMA = JSON.parse(
@@ -76,6 +78,15 @@ function writeSubstitutedProducerCommand(fakeBin, command, marker) {
       : `#!/bin/sh\nprintf substituted > ${JSON.stringify(marker)}\n`,
   );
   if (!windows) chmodSync(path, 0o755);
+}
+
+function runGitFromStore(storeRoot, worktree, args) {
+  const result = spawnSync("git", ["--git-dir", storeRoot, "--work-tree", worktree, ...args], {
+    cwd: worktree,
+    encoding: "utf8",
+  });
+  assert.equal(result.status, 0, result.stderr);
+  return result.stdout.trim();
 }
 
 function writeWindowsProducerFixture(root) {
@@ -845,29 +856,78 @@ void test("preserves local Act Git source identity without credentials", () => {
   const packageJson = JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8"));
   const actrc = readFileSync(join(ROOT, ".actrc"), "utf8");
   const workflow = readFileSync(join(ROOT, ".github/workflows/ci.yml"), "utf8");
-  assert.match(
-    packageJson.scripts?.["ci:local"],
-    /git rev-parse --path-format=absolute --git-dir/u,
-  );
-  assert.match(
-    packageJson.scripts?.["ci:local"],
-    /git rev-parse --path-format=absolute --git-common-dir/u,
-  );
-  assert.match(packageJson.scripts?.["ci:local"], /--env "SYTUI_GIT_DIR=\$git_dir"/u);
-  assert.match(
-    packageJson.scripts?.["ci:local"],
-    /--volume \$\{git_common_dir\}:\$\{git_common_dir\}:ro/u,
-  );
-  assert.doesNotMatch(actrc, /^--bind$/mu);
+  assert.match(packageJson.scripts?.["ci:local"], /node scripts\/local-ci-git-store\.mjs/u);
+  assert.match(packageJson.scripts?.["ci:local"], /trap 'rm -rf "\$git_store"' EXIT/u);
+  assert.match(packageJson.scripts?.["ci:local"], /--env "SYTUI_GIT_DIR=\$git_store"/u);
+  assert.match(packageJson.scripts?.["ci:local"], /--volume \$\{git_store\}:\$\{git_store\}:ro/u);
+  assert.doesNotMatch(packageJson.scripts?.["ci:local"], /git-common-dir|--bind/u);
+  assert.doesNotMatch(actrc, /--bind|--volume/u);
   assert.match(
     workflow,
     /uses: actions\/checkout@v4\n        with:\n          persist-credentials: false/u,
   );
+  assert.match(workflow, /Restore local isolated Git source identity/u);
   assert.match(workflow, /if \[\[ -e \.git \]\]; then[\s\S]*?rm \.git/u);
   assert.match(workflow, /if: \$\{\{ env\.ACT == 'true' && env\.SYTUI_GIT_DIR != '' \}\}/u);
   assert.match(workflow, /test "\$\(git rev-parse HEAD\)" = "\$GITHUB_SHA"/u);
   assert.match(workflow, /git rev-parse 'HEAD\^\{tree\}'/u);
   assert.doesNotMatch(packageJson.scripts?.["ci:local"], /no-skip-checkout|github-token|--secret/u);
+});
+
+void test("isolates the local Act Git closure and cleans it after use", () => {
+  const fixture = mkdtempSync(join(tmpdir(), "sytui-act-git-fixture-"));
+  const runGit = (args, input) => {
+    const result = spawnSync("git", args, { cwd: fixture, encoding: "utf8", input });
+    assert.equal(result.status, 0, result.stderr);
+    return result.stdout.trim();
+  };
+  let store;
+  try {
+    runGit(["init", "--quiet", "--initial-branch=main"]);
+    runGit(["config", "user.name", "SyTUI Test"]);
+    runGit(["config", "user.email", "test@example.invalid"]);
+    writeFileSync(join(fixture, "tracked.txt"), "first\n");
+    runGit(["add", "tracked.txt"]);
+    runGit(["commit", "--quiet", "-m", "first"]);
+    const previousRevision = runGit(["rev-parse", "HEAD"]);
+    writeFileSync(join(fixture, "tracked.txt"), "second\n");
+    writeFileSync(join(fixture, "nested.txt"), "nested\n");
+    runGit(["add", "tracked.txt", "nested.txt"]);
+    runGit(["commit", "--quiet", "-m", "second"]);
+    const revision = runGit(["rev-parse", "HEAD"]);
+    const tree = runGit(["rev-parse", "HEAD^{tree}"]);
+    const unrelatedBlob = runGit(["hash-object", "-w", "--stdin"], "unrelated\n");
+    runGit(["update-ref", "refs/heads/unrelated", previousRevision]);
+    runGit(["remote", "add", "origin", "https://token:secret@example.invalid/sytui.git"]);
+    runGit(["config", "credential.helper", "store"]);
+    runGit(["config", "include.path", "/tmp/credentials.inc"]);
+
+    store = createIsolatedGitStore({ repositoryRoot: fixture, sourceRevision: revision });
+    assert.equal(store.revision, revision);
+    assert.equal(store.tree, tree);
+    assert.equal(runGitFromStore(store.root, fixture, ["rev-parse", "HEAD"]), revision);
+    assert.equal(runGitFromStore(store.root, fixture, ["rev-parse", "HEAD^{tree}"]), tree);
+    assert.equal(runGitFromStore(store.root, fixture, ["status", "--porcelain"]), "");
+    const config = readFileSync(join(store.root, "config"), "utf8");
+    assert.doesNotMatch(config, /remote|credential|include|secret|token/iu);
+    assert.deepEqual(readdirSync(join(store.root, "refs", "heads")), ["act-source"]);
+    assert.equal(existsSync(join(store.root, "packed-refs")), false);
+    assert.equal(existsSync(join(store.root, "logs")), false);
+    assert.equal(existsSync(join(store.root, "objects", "info")), false);
+    assert.equal(existsSync(join(store.root, "objects", "pack")), false);
+    assert.equal(store.objectIds.includes(previousRevision), false);
+    assert.equal(store.objectIds.includes(unrelatedBlob), false);
+    const historyProbe = spawnSync(
+      "git",
+      ["--git-dir", store.root, "cat-file", "-e", previousRevision],
+      { cwd: fixture, encoding: "utf8" },
+    );
+    assert.notEqual(historyProbe.status, 0);
+  } finally {
+    store?.cleanup();
+    rmSync(fixture, { force: true, recursive: true });
+  }
+  assert.equal(store === undefined || existsSync(store.root), false);
 });
 
 void test("Windows producer job boundary disables Node preload execution", () => {

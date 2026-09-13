@@ -58,7 +58,7 @@ jobs:
         with:
           toolchain: 1.85.0
           components: rustfmt, clippy
-      - name: Restore local Git source identity
+      - name: Restore local isolated Git source identity
         if: ${{ env.ACT == 'true' && env.SYTUI_GIT_DIR != '' }}
         shell: bash
         run: |
