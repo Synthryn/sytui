@@ -149,6 +149,7 @@ export class NativeOrchestrator implements NativeOrchestratorScheduler {
       commit: (submission) => this.#commit(submission),
       recordAdmission: (acknowledgement, reason, submission) =>
         this.#recordCommitAdmission(acknowledgement, reason, submission),
+      assertCapacity: () => this.#admission.assertCapacity(),
       onError: (error) => this.#recordError(error),
       onFatal: (error) => this.#scheduleFatalDisposal(error),
     });

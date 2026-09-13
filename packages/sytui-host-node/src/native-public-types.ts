@@ -211,6 +211,7 @@ export interface NativeSessionHandle {
   readonly startMotion?: (request: NativeMotionStartRequest) => NativeMotionStart | null;
   readonly pollMotion?: (maximum: number) => readonly NativeMotionFrame[];
   readonly nextMotionWake?: () => string | null;
+  /** Relative delay to the next native motion deadline, in microseconds. */
   readonly motionWakeDelayMicros?: () => string | null;
   readonly pendingMotion?: () => number;
   readonly commitMotionFrame?: (

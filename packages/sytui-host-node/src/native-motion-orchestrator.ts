@@ -50,6 +50,7 @@ export interface NativeMotionOrchestratorOptions {
     reason: NativeOrchestratorReconcileReason,
     submission: NativeCommitSubmission | Uint8Array,
   ) => void;
+  readonly assertCapacity: () => void;
   readonly onError: (error: unknown) => void;
   readonly onFatal: (error: unknown) => void;
 }
@@ -63,10 +64,10 @@ export class NativeMotionOrchestrator {
   readonly #isClosed: () => boolean;
   readonly #commit: NativeMotionOrchestratorOptions["commit"];
   readonly #recordAdmission: NativeMotionOrchestratorOptions["recordAdmission"];
+  readonly #assertCapacity: NativeMotionOrchestratorOptions["assertCapacity"];
   readonly #onError: NativeMotionOrchestratorOptions["onError"];
   readonly #onFatal: NativeMotionOrchestratorOptions["onFatal"];
   #wake: (() => void) | null = null;
-  #wakeMicros: bigint | null = null;
   readonly #owners = new Map<string, MotionOwner>();
   readonly #frames = new Map<string, MotionFrameAdmission>();
   readonly #ownerTransactions = new Map<string, Set<string>>();
@@ -84,6 +85,7 @@ export class NativeMotionOrchestrator {
     this.#isClosed = options.isClosed;
     this.#commit = options.commit;
     this.#recordAdmission = options.recordAdmission;
+    this.#assertCapacity = options.assertCapacity;
     this.#onError = options.onError;
     this.#onFatal = options.onFatal;
   }
@@ -94,6 +96,10 @@ export class NativeMotionOrchestrator {
 
   settleIntents(ownerTransaction: string, intents: readonly NativeMotionIntent[]): void {
     if (this.#adapter === undefined || intents.length === 0) return;
+    if (this.#isClosed()) {
+      this.cancelAll();
+      return;
+    }
     try {
       for (const intent of intents) {
         if (intent.kind === "cancel") this.#cancelIdentity(intent.identity);
@@ -132,7 +138,6 @@ export class NativeMotionOrchestrator {
   cancelAll(): void {
     this.#wake?.();
     this.#wake = null;
-    this.#wakeMicros = null;
     for (const [transaction, frame] of this.#frames) {
       this.#frames.delete(transaction);
       this.#cancelFrame(frame);
@@ -176,7 +181,11 @@ export class NativeMotionOrchestrator {
   }
 
   #submit(frame: NativeMotionFrame, owner: MotionOwner, _ownerTransaction: string): void {
-    if (this.#isClosed() || this.#adapter === undefined) return;
+    if (this.#adapter === undefined) return;
+    if (this.#isClosed()) {
+      this.#cancelNative(frame.identity, frame.generation);
+      return;
+    }
     let transaction: NativeMotionFrameTransaction | undefined;
     try {
       transaction = createNativeMotionFrameTransaction({
@@ -192,19 +201,25 @@ export class NativeMotionOrchestrator {
         identity: owner.identity,
       });
       this.#frames.set(transaction.transaction, admission);
+      this.#assertCapacity();
       const acknowledgement = this.#commit(transaction.encoded);
       if (!acknowledgement.accepted || acknowledgement.transaction !== transaction.transaction) {
         transaction.rejected();
         throw new Error("native motion frame admission was rejected");
       }
       this.#recordAdmission(acknowledgement, MOTION_REASON, transaction.encoded);
+      if (this.#isClosed()) {
+        this.#frames.delete(transaction.transaction);
+        transaction.cancel();
+        return;
+      }
       const settled = transaction.accepted();
       if (settled.kind !== "accepted")
         throw new Error("native motion frame did not settle as accepted");
-      if (settled.acknowledgement.active) this.#armWake(settled.acknowledgement.nextWakeMicros);
+      if (settled.acknowledgement.active) this.#armWake(this.#adapter.nextWakeDelay());
       else {
         this.#removeOwner(owner);
-        this.#armWake(null);
+        this.#armWake(this.#adapter.nextWakeDelay());
       }
     } catch (error: unknown) {
       if (transaction !== undefined) {
@@ -229,33 +244,31 @@ export class NativeMotionOrchestrator {
         if (owner === null) this.#cancelNative(frame.identity, frame.generation);
         else this.#submit(frame, owner, owner.ownerTransaction);
       }
-      this.#armWake(this.#adapter.nextWake());
+      this.#armWake(this.#adapter.nextWakeDelay());
     } catch (error: unknown) {
       this.#onFatal(error);
     }
   }
 
-  #armWake(nextWakeMicros: string | null): void {
+  #armWake(delayMicros: string | null): void {
     this.#wake?.();
     this.#wake = null;
-    if (this.#isClosed() || this.#adapter === undefined || nextWakeMicros === null) {
-      this.#wakeMicros = null;
-      return;
-    }
-    let next: bigint;
+    if (this.#isClosed() || this.#adapter === undefined) return;
+    let delay: bigint | null = null;
     try {
-      if (!/^(?:0|[1-9][0-9]*)$/u.test(nextWakeMicros))
-        throw new TypeError("native motion wake is not an unsigned decimal");
-      next = BigInt(nextWakeMicros);
+      if (delayMicros !== null) {
+        if (!/^(?:0|[1-9][0-9]*)$/u.test(delayMicros))
+          throw new TypeError("native motion wake delay is not an unsigned decimal");
+        delay = BigInt(delayMicros);
+      } else if (this.#adapter.nextWake() !== null) {
+        delay = BigInt(DEFAULT_WAKE_MS * 1_000);
+      }
     } catch (error: unknown) {
       this.#onFatal(error);
       return;
     }
-    const previous = this.#wakeMicros;
-    this.#wakeMicros = next;
-    const delta =
-      previous !== null && next > previous ? next - previous : BigInt(DEFAULT_WAKE_MS * 1_000);
-    const delayMs = Math.max(1, Math.min(2_147_483_647, Number((delta + 999n) / 1_000n)));
+    if (delay === null) return;
+    const delayMs = Math.max(1, Math.min(2_147_483_647, Number((delay + 999n) / 1_000n)));
     this.#wake = this.#scheduleWake(delayMs, () => {
       this.#wake = null;
       this.#poll();
@@ -280,7 +293,7 @@ export class NativeMotionOrchestrator {
     const owners = this.#ownerTransactions.get(owner.ownerTransaction);
     owners?.delete(identity);
     if (owners?.size === 0) this.#ownerTransactions.delete(owner.ownerTransaction);
-    this.#armWake(this.#adapter?.nextWake() ?? null);
+    this.#armWake(this.#adapter?.nextWakeDelay() ?? null);
   }
 
   #cancelFrame(admission: MotionFrameAdmission): void {
