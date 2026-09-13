@@ -821,11 +821,13 @@ test("native input status catches deleted tracked files even when pathspecs are 
       const path = join(fixture, relativePath);
       assert.equal(existsSync(path), true, relativePath);
       rmSync(path);
-      assert.throws(
-        () => assertNativeBuildInputsClean({ root: fixture }),
-        /dirty or untracked/u,
-        relativePath,
-      );
+      withFixtureWorkspace(fixture, () => {
+        assert.throws(
+          () => assertNativeBuildInputsClean({ root: fixture }),
+          /dirty or untracked/u,
+          relativePath,
+        );
+      });
     } finally {
       rmSync(fixture, { force: true, recursive: true });
     }
@@ -1085,19 +1087,21 @@ test("native artifact attestation rejects altered bytes and notice text before p
         install: CONFIG.install,
       }),
     );
-    createNativeArtifactAttestation({
-      artifactPath,
-      metadataPath,
-      manifestPath,
-      checksumsPath,
-      provenancePath,
-      inventory,
-      target,
-      cell,
-      noticePath,
-      buildInputRoot: fixture,
-      buildInputs: provenanceBuild,
-    });
+    withFixtureWorkspace(fixture, () =>
+      createNativeArtifactAttestation({
+        artifactPath,
+        metadataPath,
+        manifestPath,
+        checksumsPath,
+        provenancePath,
+        inventory,
+        target,
+        cell,
+        noticePath,
+        buildInputRoot: fixture,
+        buildInputs: provenanceBuild,
+      }),
+    );
     const options = {
       artifactPath,
       artifactRelativePath: cell.artifact,
@@ -1111,7 +1115,9 @@ test("native artifact attestation rejects altered bytes and notice text before p
       noticePath,
       buildInputRoot: fixture,
     };
-    assertNativeArtifactAttestation(options);
+    const assertFixtureAttestation = () =>
+      withFixtureWorkspace(fixture, () => assertNativeArtifactAttestation(options));
+    assertFixtureAttestation();
     const validMetadata = readFileSync(metadataPath, "utf8");
     const validManifest = readFileSync(manifestPath, "utf8");
     const validChecksums = readFileSync(checksumsPath, "utf8");
@@ -1121,10 +1127,7 @@ test("native artifact attestation rejects altered bytes and notice text before p
     const manifestBoundMetadata = JSON.parse(validMetadata);
     rebindBuildRecord(manifestBoundMetadata, "manifest", manifestPath);
     writeFileSync(metadataPath, JSON.stringify(manifestBoundMetadata));
-    assert.throws(
-      () => assertNativeArtifactAttestation(options),
-      /manifest cell record does not match attestation/u,
-    );
+    assert.throws(assertFixtureAttestation, /manifest cell record does not match attestation/u);
     writeFileSync(manifestPath, validManifest);
     writeFileSync(metadataPath, validMetadata);
 
@@ -1134,20 +1137,14 @@ test("native artifact attestation rejects altered bytes and notice text before p
     const checksumsBoundMetadata = JSON.parse(validMetadata);
     rebindBuildRecord(checksumsBoundMetadata, "checksums", checksumsPath);
     writeFileSync(metadataPath, JSON.stringify(checksumsBoundMetadata));
-    assert.throws(
-      () => assertNativeArtifactAttestation(options),
-      /checksums cell record does not match attestation/u,
-    );
+    assert.throws(assertFixtureAttestation, /checksums cell record does not match attestation/u);
     writeFileSync(checksumsPath, validChecksums);
     writeFileSync(metadataPath, validMetadata);
 
     const corruptedMetadata = JSON.parse(validMetadata);
     corruptedMetadata.buildRecords.provenance.sha256 = "b".repeat(64);
     writeFileSync(metadataPath, JSON.stringify(corruptedMetadata));
-    assert.throws(
-      () => assertNativeArtifactAttestation(options),
-      /build record digests are stale/u,
-    );
+    assert.throws(assertFixtureAttestation, /build record digests are stale/u);
     writeFileSync(metadataPath, validMetadata);
     const validProvenance = readFileSync(provenancePath, "utf8");
     const corruptedProvenance = JSON.parse(validProvenance);
@@ -1162,16 +1159,18 @@ test("native artifact attestation rejects altered bytes and notice text before p
     provenanceBoundMetadata.buildRecords.provenance.sha256 = corruptedProvenanceDigest;
     provenanceBoundMetadata.buildRecords.provenance.bytes = corruptedProvenanceBytes.byteLength;
     writeFileSync(metadataPath, JSON.stringify(provenanceBoundMetadata));
-    assert.throws(() => assertNativeArtifactAttestation(options), /symbol is invalid/u);
+    assert.throws(assertFixtureAttestation, /symbol is invalid/u);
     writeFileSync(metadataPath, validMetadata);
     writeFileSync(provenancePath, validProvenance);
-    assertBoundProvenanceMutations({
-      provenancePath,
-      metadataPath,
-      options,
-      validMetadata,
-      validProvenance,
-    });
+    withFixtureWorkspace(fixture, () =>
+      assertBoundProvenanceMutations({
+        provenancePath,
+        metadataPath,
+        options,
+        validMetadata,
+        validProvenance,
+      }),
+    );
     assertAggregateProvenanceMutations({
       provenancePath,
       metadataPath,
@@ -1180,13 +1179,13 @@ test("native artifact attestation rejects altered bytes and notice text before p
       cell,
     });
     writeFileSync(artifactPath, Buffer.from("altered native artifact"));
-    assert.throws(() => assertNativeArtifactAttestation(options), /artifact bytes do not match/u);
+    assert.throws(assertFixtureAttestation, /artifact bytes do not match/u);
     writeFileSync(artifactPath, artifactBytes);
     const corruptedNoticeMetadata = JSON.parse(validMetadata);
     corruptedNoticeMetadata.noticeSha256 = "c".repeat(64);
     corruptedNoticeMetadata.noticeFiles[0].sha256 = "c".repeat(64);
     writeFileSync(metadataPath, JSON.stringify(corruptedNoticeMetadata));
-    assert.throws(() => assertNativeArtifactAttestation(options), /notice binding is stale/u);
+    assert.throws(assertFixtureAttestation, /notice binding is stale/u);
   } finally {
     rmSync(fixture, { force: true, recursive: true });
   }
