@@ -159,6 +159,40 @@ class ReconcilerTests(unittest.TestCase):
         self.assertIn(bytes((NATIVE_WIRE_MUTATION_TAGS["setProperty"],)), result.batch)
         self.assertIn(bytes((NATIVE_WIRE_MUTATION_TAGS["setStyle"],)), result.batch)
 
+    def test_semantics_and_keyboard_bindings_emit_rust_owned_properties(self):
+        result = Reconciler(session_id=7).reconcile(
+            text(
+                "ready",
+                style={"interaction": {"focusable": True}},
+                bindings=[
+                    {
+                        "actionId": "1",
+                        "commandId": "shell.activate",
+                        "keyboardRoutes": [{"keys": ["Enter"]}],
+                    }
+                ],
+                semantics={"role": "button", "name": "ready", "value": "ready"},
+            )
+        )
+
+        properties = {
+            operation["name"]: operation["value"]["value"]
+            for operation in result.operations
+            if operation["kind"] == "set-property"
+        }
+        self.assertEqual(
+            properties,
+            {
+                "actionId": "1",
+                "commandId": "shell.activate",
+                "inputKey": "Enter",
+                "inputRoute": "keyboard",
+                "semanticName": "ready",
+                "semanticRole": "button",
+                "semanticValue": "ready",
+            },
+        )
+
     def test_scalar_and_style_changes_emit_set_and_remove_deltas(self):
         reconciler = Reconciler(session_id=7)
         first = reconciler.reconcile(
@@ -361,6 +395,8 @@ class ReconcilerTests(unittest.TestCase):
         reconciler = Reconciler(session)
         reconciler.bind_callback("root", calls.append)
         result = reconciler.reconcile(small_scene(forced=True))
+        self.assertTrue(result.receipt.accepted)
+        self.assertEqual(result.receipt.transaction, 1)
         token = next(operation["token"] for operation in result.operations if operation["kind"] == "callback-token")
         session.callbacks.dispatch_events(key_event_batch(result.handles["root"].session, result.handles["root"], token))
 
@@ -369,6 +405,42 @@ class ReconcilerTests(unittest.TestCase):
         self.assertEqual(len(calls), 1)
         session.close()
         self.assertTrue(session.closed)
+
+    @unittest.skipUnless(_native is not None, "build the PyO3 wheel for native smoke")
+    def test_native_snapshot_reports_rust_focus_and_semantic_state(self):
+        session = _native.create_session(80, 24)
+        reconciler = Reconciler(session)
+        reconciler.bind_callback("root/key:status", lambda event: None)
+        result = reconciler.reconcile(
+            view(
+                text(
+                    "😀",
+                    key="status",
+                    style={"interaction": {"focusable": True}},
+                    bindings=[
+                        {
+                            "actionId": "1",
+                            "commandId": "shell.activate",
+                            "keyboardRoutes": [{"keys": ["Enter"]}],
+                        }
+                    ],
+                    semantics={"role": "button", "name": "😀", "value": "😀"},
+                ),
+                key="root",
+            )
+        )
+        target = result.handles["root/key:status"]
+        token = next(operation["token"] for operation in result.operations if operation["kind"] == "callback-token")
+        session.callbacks.dispatch_events(key_event_batch(session.session_id(), target, token))
+
+        snapshot = session.snapshot()
+        self.assertIsNotNone(snapshot)
+        self.assertEqual(snapshot["focus"], {"focusedNodeId": "2", "order": ["2"], "scope": "root"})
+        semantic = snapshot["semanticSnapshot"]["nodes"][0]
+        self.assertEqual(semantic["role"], "button")
+        self.assertEqual(semantic["textRange"], {"start": 0, "end": 2})
+        self.assertEqual(snapshot["events"][0]["modifiers"], [])
+        session.close()
 
     @unittest.skipUnless(_native is not None, "build the PyO3 wheel for native smoke")
     def test_native_middle_insertion_preserves_exact_cell_order(self):

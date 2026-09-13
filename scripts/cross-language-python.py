@@ -29,28 +29,37 @@ def main():
         stimulus = {**stimulus_defaults, **fixture["stimulus"]}
         session = sytui.create_session(80, 24)
         reconciler = Reconciler(session)
-        callback_events = []
-        reconciler.bind_callback("root/key:status", lambda event: callback_events.append(event.as_dict()))
+        reconciler.bind_callback("root/key:status", lambda event: None)
         result = reconciler.reconcile(scene(stimulus, stimulus["text"]))
-        reconciliations = [result]
         mutation_hexes = [result.batch.hex()]
         if stimulus["nextText"] is not None:
             result = reconciler.reconcile(scene(stimulus, stimulus["nextText"]))
-            reconciliations.append(result)
             mutation_hexes.append(result.batch.hex())
         commit = result.operations[-1]
         if commit["kind"] != "commit":
             raise SystemExit("Python reconciler did not emit a commit for " + fixture["fixtureId"])
+        receipt = result.receipt
+        if receipt is None or not receipt.accepted or str(receipt.transaction) != str(commit["transaction"]):
+            raise SystemExit("Python session returned an invalid Rust commit receipt")
         handles = {identity: str(handle.node) for identity, handle in result.handles.items()}
         if os.environ.get("SYTUI_CONFORMANCE_DROP_HANDLE") == "status":
             handles.pop("root/key:status", None)
         status_handle = result.handles["root/key:status"]
         token = 1
-        session.dispatch_events(event_batch(status_handle, token, stimulus["input"]["commandId"]))
-        events = event_snapshot(callback_events)
-        if stimulus["cancel"]:
-            if not reconciler.unbind_callback("root/key:status"):
-                raise SystemExit("Python callback cancellation did not remove the registered handle")
+        session.dispatch_events(
+            event_batch(
+                status_handle,
+                token,
+                stimulus["input"]["commandId"],
+                stimulus["input"]["key"],
+            )
+        )
+        authority = session.snapshot()
+        if authority is None:
+            raise SystemExit("Python session omitted its Rust observables snapshot")
+        required_handle(handles, "root/key:status")
+        if stimulus["cancel"] and not reconciler.unbind_callback("root/key:status"):
+            raise SystemExit("Python callback cancellation did not remove the registered handle")
         late = session.callbacks.enqueue_events(key_event_batch(session.session_id(), status_handle, token))
         cancelled = late.ignored > 0
         cancel = {
@@ -65,20 +74,17 @@ def main():
             {
                 "fixtureId": fixture["fixtureId"],
                 "wire": {"mutationHexes": mutation_hexes},
-                "scene": scene_snapshot(result.root, handles),
-                "mutation": {"accepted": True, "transaction": str(commit["transaction"])},
-                "style": style_snapshot(reconciliations),
-                "unsupported": {
-                    "focus": "focus routing is owned by Rust; Python exposes no focus API",
-                    "input": "input dispatch is owned by Rust; Python exposes no input API",
-                },
-                "events": events,
+                "scene": authority["scene"],
+                "mutation": {"accepted": receipt.accepted, "transaction": str(receipt.transaction)},
+                "style": authority["style"],
+                "unsupported": {},
+                "focus": authority["focus"],
+                "input": authority["input"],
+                "events": authority["events"],
                 "cancel": cancel,
                 "close": close,
                 "error": error_snapshot(stimulus),
-                "semanticSnapshot": unsupported_artifact(
-                    "Python reconciler exposes no accessibility snapshot API"
-                ),
+                "semanticSnapshot": authority["semanticSnapshot"],
                 "version": wire_version(),
                 "limits": dict(NATIVE_WIRE_LIMITS),
             }
@@ -89,40 +95,29 @@ def main():
 
 def scene(stimulus, text_value):
     child = stimulus["scene"]["children"][0]
+    input_spec = stimulus["input"]
     return view(
-        text(text_value, key=child["key"], className=child["className"]),
+        text(
+            text_value,
+            key=child["key"],
+            className=child["className"],
+            style={"interaction": {"focusable": True}},
+            bindings=[
+                {
+                    "actionId": "1",
+                    "commandId": input_spec["commandId"],
+                    "keyboardRoutes": [{"keys": [input_spec["key"]]}],
+                }
+            ],
+            semantics={
+                "role": child["semanticRole"],
+                "name": text_value,
+                "value": text_value,
+            },
+        ),
         key=stimulus["scene"]["key"],
         className=stimulus["scene"]["className"],
     )
-
-
-def scene_snapshot(root, handles):
-    if root.kind != "view" or len(root.children) != 1 or root.children[0].kind != "text":
-        raise SystemExit("Python reconciler returned an unexpected retained root")
-    text_value = root.children[0].props.get("text")
-    if not isinstance(text_value, str):
-        raise SystemExit("Python reconciler returned text without a string value")
-    root_id = required_handle(handles, "root")
-    status_id = required_handle(handles, "root/key:status")
-    return {
-        "rootId": root_id,
-        "nodes": [
-            {"children": [status_id], "id": root_id, "kind": "view"},
-            {"children": [], "id": status_id, "kind": "text", "text": text_value},
-        ],
-    }
-
-
-def style_snapshot(reconciliations):
-    return {
-        "classes": [
-            token
-            for reconciliation in reconciliations
-            for operation in reconciliation.operations
-            if operation["kind"] == "set-style-classes"
-            for token in operation["source"].split()
-        ],
-    }
 
 
 def required_handle(handles, identity):
@@ -132,12 +127,8 @@ def required_handle(handles, identity):
     return value
 
 
-def unsupported_artifact(reason):
-    return {"unsupported": True, "reason": reason}
-
-
-def event_batch(handle, token, command):
-    key = key_event_batch(handle.session, handle, token)
+def event_batch(handle, token, command, key_name):
+    key = key_event_batch(handle.session, handle, token, key=key_name)
     body = bytearray(key[10:])
     target = struct.pack("<QQQ", handle.session, handle.node, handle.generation)
     encoded_command = command.encode("utf-8")
@@ -157,36 +148,6 @@ def event_batch(handle, token, command):
         + (2).to_bytes(2, "little")
         + body
     )
-
-
-def event_snapshot(events):
-    snapshot = []
-    for event in events:
-        target = event.get("target")
-        target_id = str(target[1]) if target is not None else "0"
-        if event["kind"] == "key":
-            snapshot.append(
-                {
-                    "kind": "keyboard",
-                    "key": event["key"],
-                    "modifiers": event["modifiers"],
-                    "sequence": str(event["sequence"]),
-                    "targetId": target_id,
-                }
-            )
-        elif event["kind"] == "command":
-            snapshot.append(
-                {
-                    "actionId": str(event["token"]),
-                    "commandId": event["command"],
-                    "inputRoute": "keyboard",
-                    "kind": "action",
-                    "outcome": "completed" if event["outcome"] == "accepted" else event["outcome"],
-                    "sequence": str(event["sequence"]),
-                    "targetId": target_id,
-                }
-            )
-    return snapshot
 
 
 def wire_version():

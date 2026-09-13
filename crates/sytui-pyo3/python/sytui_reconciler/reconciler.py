@@ -9,12 +9,7 @@ from functools import wraps
 from types import MappingProxyType
 from typing import Any, Callable, Dict, Mapping, Optional, Sequence, Tuple
 
-from .wire import (
-    NATIVE_WIRE_LIMITS,
-    NATIVE_WIRE_MUTATION_MAGIC,
-    NATIVE_WIRE_MUTATION_TAGS,
-    NATIVE_WIRE_PROTOCOL_REVISION,
-)
+from .semantic import is_semantic_role
 from .style_schema import (
     STYLE_GLYPH_KEYS as _PUBLIC_STYLE_GLYPH_KEYS,
     STYLE_GLYPH_SCHEMA as _PUBLIC_STYLE_GLYPH_SCHEMA,
@@ -25,6 +20,12 @@ from .style_schema import (
     STYLE_PAINT_KEYS as _PUBLIC_STYLE_PAINT_KEYS,
     STYLE_PAINT_SCHEMA as _PUBLIC_STYLE_PAINT_SCHEMA,
     STYLE_ROOT_KEYS as _PUBLIC_STYLE_ROOT_KEYS,
+)
+from .wire import (
+    NATIVE_WIRE_LIMITS,
+    NATIVE_WIRE_MUTATION_MAGIC,
+    NATIVE_WIRE_MUTATION_TAGS,
+    NATIVE_WIRE_PROTOCOL_REVISION,
 )
 
 MAX_U64 = (1 << 64) - 1
@@ -137,6 +138,7 @@ class Reconciliation:
     batch: bytes
     operations: Tuple[Mapping[str, Any], ...]
     handles: Mapping[str, Handle]
+    receipt: Optional[Any] = None
 
 
 @dataclass
@@ -216,6 +218,7 @@ class Reconciler:
         self._pending_text_bytes = 0
         next_records: Dict[str, _Record] = {}
         prepared_callbacks: Dict[str, _PreparedCallback] = {}
+        receipt = None
         try:
             self._visit(root, "root", None, next_records)
             operations = []
@@ -255,7 +258,7 @@ class Reconciler:
             # the scene and the committed Python state untouched.
             prepared_callbacks = self._prepare_callback_state(next_records)
             if self._session is not None:
-                self._session.submit(encoded)
+                receipt = self._session.submit(encoded)
         except Exception:
             _rollback_callback_state(prepared_callbacks)
             self._next_node, self._next_generation, self._next_transaction, self._next_callback = allocation
@@ -272,6 +275,7 @@ class Reconciler:
             encoded,
             tuple(operations),
             MappingProxyType({key: value.handle for key, value in next_records.items()}),
+            receipt,
         )
 
     def close(self) -> None:
@@ -481,7 +485,82 @@ def _property_map(element: Element) -> Dict[str, Mapping[str, Any]]:
         normalized = _scalar_value(value, "property %s" % name)
         if normalized is not None:
             properties[name] = normalized
+    properties.update(_semantic_properties(element.props.get("semantics")))
+    properties.update(_binding_properties(element.props.get("bindings")))
     return properties
+
+
+def _semantic_properties(value: Any) -> Dict[str, Mapping[str, Any]]:
+    if value is None:
+        return {}
+    source = _mapping(value, "semantics")
+    allowed = {
+        "checked",
+        "description",
+        "disabled",
+        "expanded",
+        "label",
+        "name",
+        "role",
+        "selected",
+        "sensitive",
+        "value",
+    }
+    for name in source:
+        if name not in allowed:
+            raise ReconcilerError("semantics key %s is unknown" % name)
+    role = source.get("role")
+    if not is_semantic_role(role):
+        raise ReconcilerError("semantics.role must be a canonical semantic role")
+    properties: Dict[str, Mapping[str, Any]] = {"semanticRole": _text_value(role, "semantics.role")}
+    name = "name" if source.get("name") is not None else "label"
+    if name in source:
+        properties["semanticName"] = _text_value(source[name], "semantics.%s" % name)
+    for source_name, native_name in (("value", "semanticValue"), ("description", "semanticDescription")):
+        if source_name in source and source[source_name] is not None:
+            properties[native_name] = _text_value(source[source_name], "semantics.%s" % source_name)
+    for source_name, native_name in (
+        ("checked", "semanticChecked"),
+        ("disabled", "semanticDisabled"),
+        ("expanded", "semanticExpanded"),
+        ("selected", "semanticSelected"),
+        ("sensitive", "semanticSensitive"),
+    ):
+        if source_name in source and source[source_name] is not None:
+            properties[native_name] = _scalar_value(source[source_name], "semantics.%s" % source_name)
+    return properties
+
+
+def _binding_properties(value: Any) -> Dict[str, Mapping[str, Any]]:
+    if value is None:
+        return {}
+    if not isinstance(value, (list, tuple)) or len(value) != 1:
+        raise ReconcilerError("bindings must contain exactly one keyboard binding")
+    binding = _mapping(value[0], "bindings[0]")
+    for name in binding:
+        if name not in ("actionId", "commandId", "keyboardRoutes"):
+            raise ReconcilerError("bindings key %s is unknown" % name)
+    action_id = binding.get("actionId")
+    command_id = binding.get("commandId")
+    routes = binding.get("keyboardRoutes")
+    if not isinstance(action_id, str) or not action_id:
+        raise ReconcilerError("bindings[0].actionId must be text")
+    if not isinstance(command_id, str) or not command_id:
+        raise ReconcilerError("bindings[0].commandId must be text")
+    if not isinstance(routes, (list, tuple)) or len(routes) != 1:
+        raise ReconcilerError("bindings[0].keyboardRoutes must contain one route")
+    route = _mapping(routes[0], "bindings[0].keyboardRoutes[0]")
+    if len(route) != 1 or "keys" not in route:
+        raise ReconcilerError("bindings[0].keyboardRoutes[0] must contain only keys")
+    keys = route["keys"]
+    if not isinstance(keys, (list, tuple)) or len(keys) != 1 or not isinstance(keys[0], str) or not keys[0]:
+        raise ReconcilerError("bindings[0].keyboardRoutes[0].keys must contain one key")
+    return {
+        "actionId": _text_value(action_id, "bindings[0].actionId"),
+        "commandId": _text_value(command_id, "bindings[0].commandId"),
+        "inputKey": _text_value(keys[0], "bindings[0].keyboardRoutes[0].keys[0]"),
+        "inputRoute": _text_value("keyboard", "bindings[0].inputRoute"),
+    }
 
 
 def _style_map(value: Any) -> Dict[str, Mapping[str, Any]]:

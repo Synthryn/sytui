@@ -422,6 +422,7 @@ pub(crate) struct CallbackState {
     closed: bool,
     dispatching: bool,
     last_error: Option<String>,
+    last_events: Vec<SemanticEvent>,
     asyncio: Option<AsyncioScheduler>,
     next_asyncio_generation: u64,
 }
@@ -446,6 +447,7 @@ impl CallbackState {
             closed: false,
             dispatching: false,
             last_error: None,
+            last_events: Vec::new(),
             asyncio: None,
             next_asyncio_generation: 0,
         }))
@@ -477,6 +479,7 @@ fn clear_state_with_python(state: &SharedCallbackState, py: Python<'_>) {
         state.queue.clear();
         state.dispatching = false;
         state.last_error = None;
+        state.last_events.clear();
         let cancellation = state.asyncio.take().and_then(|scheduler| {
             let AsyncioScheduler { event_loop, scheduled, .. } = scheduler;
             scheduled.map(|handle| (event_loop, handle, state.owner == thread::current().id()))
@@ -526,6 +529,7 @@ pub(crate) fn clear_state(state: &SharedCallbackState) {
         state.queue.clear();
         state.dispatching = false;
         state.last_error = None;
+        state.last_events.clear();
         state.asyncio = None;
         (std::mem::take(&mut state.entries), std::mem::take(&mut state.staged))
     } else {
@@ -989,6 +993,7 @@ impl CallbackRegistry {
         let (report, accepted) = {
             let mut state = lock_state(&self.state)?;
             ensure_open(&state)?;
+            state.last_events.clear();
             let mut accepted = 0;
             let mut dropped = 0;
             let mut ignored = 0;
@@ -1019,6 +1024,7 @@ impl CallbackRegistry {
                         registration,
                         event: event.clone(),
                     });
+                    state.last_events.push(event.clone());
                     accepted += 1;
                 }
             }
@@ -1133,6 +1139,10 @@ impl CallbackRegistry {
 
     pub(crate) fn unregister_from_session(&self, token: u64) -> bool {
         unregister_token(&self.state, token)
+    }
+
+    pub(crate) fn last_events_from_session(&self) -> PyResult<Vec<SemanticEvent>> {
+        Ok(lock_state(&self.state)?.last_events.clone())
     }
 
     pub(crate) fn dispatch_from_session(

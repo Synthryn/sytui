@@ -4,6 +4,7 @@
 //! Scene semantics stay in `sytui-engine` and `sytui-protocol`.
 
 mod callbacks;
+mod observables;
 
 use std::sync::Arc;
 
@@ -12,13 +13,17 @@ use pyo3::{
     exceptions::{PyRuntimeError, PyTypeError},
     prelude::*,
     pyclass::{PyTraverseError, PyVisit},
-    types::{PyAnyMethods, PyByteArray, PyByteArrayMethods, PyBytes, PyBytesMethods, PyMemoryView},
+    types::{
+        PyAnyMethods, PyByteArray, PyByteArrayMethods, PyBytes, PyBytesMethods, PyDict,
+        PyMemoryView,
+    },
     wrap_pyfunction,
 };
 use sytui_engine::{
-    DomainHandle, Runtime, RuntimeCommitReceipt, RuntimeError, RuntimeEvent, RuntimeSessionOptions,
-    SessionHandle,
+    DomainHandle, Engine, Runtime, RuntimeCommitReceipt, RuntimeError, RuntimeEvent,
+    RuntimeSessionOptions, SessionHandle,
 };
+use sytui_protocol::{Limits, MutationBatch};
 
 use callbacks::SharedCallbackState;
 pub use callbacks::{
@@ -176,6 +181,8 @@ pub struct Session {
     runtime: Option<Runtime>,
     domain: Option<DomainHandle>,
     session: Option<SessionHandle>,
+    engine: Option<Engine>,
+    last_transaction: Option<u64>,
     callbacks: SharedCallbackState,
 }
 
@@ -192,6 +199,8 @@ impl Session {
             runtime: Some(runtime),
             domain: Some(domain),
             session: Some(session),
+            engine: Some(Engine::with_limits(Limits::default())),
+            last_transaction: None,
             callbacks: CallbackRegistry::new_for_session(),
         })
     }
@@ -223,13 +232,26 @@ impl Session {
             self.domain = None;
         }
         self.runtime = None;
+        self.engine = None;
+        self.last_transaction = None;
         Ok(())
     }
 
     fn submit_object<'py>(&mut self, object: &'py Bound<'py, PyAny>) -> PyResult<CommitReceipt> {
         let bytes = extract_batch(object)?;
-        let (runtime, session) = self.active()?;
-        runtime.submit_bytes(session, bytes.as_ref()).map(Into::into).map_err(runtime_error)
+        let batch = MutationBatch::decode_with_limits(bytes.as_ref(), Limits::default())
+            .map_err(|error| runtime_error(RuntimeError::Protocol(error)))?;
+        let mut candidate = self.engine.as_ref().ok_or_else(closed_error)?.clone();
+        candidate
+            .apply_batch(&batch)
+            .map_err(|error| runtime_error(RuntimeError::Engine(error)))?;
+        let receipt = {
+            let (runtime, session) = self.active()?;
+            runtime.submit_batch(session, &batch).map_err(runtime_error)?
+        };
+        self.engine = Some(candidate);
+        self.last_transaction = Some(receipt.transaction.get());
+        Ok(receipt.into())
     }
 }
 
@@ -283,6 +305,21 @@ impl Session {
 
     fn callback_registry(&self) -> CallbackRegistry {
         CallbackRegistry::from_state(Arc::clone(&self.callbacks))
+    }
+
+    /// Return the latest retained scene, focus, input, and semantic snapshots
+    /// produced by Rust after a committed batch.
+    fn snapshot(&self, py: Python<'_>) -> PyResult<Option<Py<PyDict>>> {
+        if self.session.is_none() {
+            return Err(closed_error());
+        }
+        let (Some(engine), Some(transaction)) = (self.engine.as_ref(), self.last_transaction)
+        else {
+            return Ok(None);
+        };
+        let events = self.callbacks().last_events_from_session()?;
+        let snapshot = observables::from_engine(engine, transaction, &events);
+        Ok(Some(snapshot.to_py(py)?.unbind()))
     }
 
     /// Attach callback drains to a running asyncio event loop.

@@ -7,14 +7,17 @@ import sytui
 
 session = sytui.create_session()
 receipt = session.submit(encoded_mutation_batch)
+authority = session.snapshot()  # Rust-owned scene, focus, input, and semantics
 session.close()
 ```
 
 `submit` accepts one complete SyTUI protocol mutation batch as `bytes`,
 `bytearray`, or a buffer-protocol object. Use `session.session_id()` when an
 encoder needs the protocol identity for its handles. The native runtime owns
-scene state and output; Python receives only bounded receipts, events, and
-byte buffers.
+scene state and output; Python receives only bounded receipts, events,
+snapshots, and byte buffers. `snapshot()` returns `None` before the first
+commit and otherwise returns the latest Rust-owned retained scene, focus order,
+input receipts, semantic snapshot, and routed events.
 
 Semantic input batches can be routed through the Python-owned callback
 registry. Registration returns an opaque token handle; callbacks run only
