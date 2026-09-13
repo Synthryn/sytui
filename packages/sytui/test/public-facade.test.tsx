@@ -1863,8 +1863,8 @@ describe("sytui public facade", () => {
     const app = createApp({ ...appOptions(input, output), source });
     const running = app.run();
 
+    await app.start();
     await waitForInput(input);
-    await waitForFrames(app, 1);
     output.block();
     label = "after";
     for (const listener of listeners) listener();
