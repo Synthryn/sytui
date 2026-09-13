@@ -90,7 +90,7 @@
         "kind": "keyboard",
         "key": "Enter",
         "modifiers": [],
-        "sequence": "1",
+        "sequence": "2",
         "targetId": "2"
       },
       {
@@ -99,7 +99,7 @@
         "inputRoute": "keyboard",
         "kind": "action",
         "outcome": "completed",
-        "sequence": "2",
+        "sequence": "3",
         "targetId": "2"
       }
     ],

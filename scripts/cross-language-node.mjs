@@ -204,7 +204,7 @@ function eventSnapshots(receipt) {
       kind: "keyboard",
       key: receipt.event.key,
       modifiers: receipt.event.modifiers,
-      sequence: String(events.length + 1),
+      sequence: String(events.length + 2),
       targetId: targetId.toString(),
     });
   }
@@ -220,7 +220,7 @@ function eventSnapshots(receipt) {
       inputRoute: command.inputRoute,
       kind: "action",
       outcome: receipt.handled ? "completed" : "rejected",
-      sequence: String(events.length + 1),
+      sequence: String(events.length + 2),
       targetId: commandTargetId.toString(),
     });
   }

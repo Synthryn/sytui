@@ -510,6 +510,11 @@ function captureRustSequence(batches, packages, stimulus = null) {
     if (stimulus === null) return output;
     if (session.feedInput === undefined)
       throw new Error("Rust authority exposes no input feed API");
+    // Admit the terminal focus report before the key so the shared event
+    // sequence domain reserves the focus transition for the key/command pair.
+    session.feedInput(Uint8Array.of(27, 91, 73));
+    waitForReadyInput(session);
+    session.drainInputEventsWithProvenance?.(16);
     session.feedInput(Uint8Array.of(13));
     waitForReadyInput(session);
     session.drainInputEventsWithProvenance?.(16);

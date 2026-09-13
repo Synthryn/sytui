@@ -194,9 +194,7 @@ struct DispatcherState {
     dispatcher: SemanticDispatcher,
     registrations: BTreeMap<CallbackToken, CallbackHandle>,
     registration_targets: HashMap<CallbackToken, HostHandle>,
-    focus_registrations: HashMap<HostHandle, CallbackHandle>,
     next_sequence: u64,
-    next_focus_sequence: u64,
     callback_invocations: Arc<AtomicU64>,
 }
 
@@ -206,9 +204,7 @@ impl DispatcherState {
             dispatcher: SemanticDispatcher::for_session(session),
             registrations: BTreeMap::new(),
             registration_targets: HashMap::new(),
-            focus_registrations: HashMap::new(),
             next_sequence: 1,
-            next_focus_sequence: 1,
             callback_invocations: Arc::new(AtomicU64::new(0)),
         }
     }
@@ -243,26 +239,29 @@ impl DispatcherState {
         Ok(sequence)
     }
 
-    fn next_focus_sequence(&mut self) -> Result<EventSequence, Failure> {
-        let sequence = EventSequence::new(self.next_focus_sequence)
-            .map_err(|_| Failure::new(SYTUI_STATUS_INTERNAL_ERROR))?;
-        self.next_focus_sequence = self
-            .next_focus_sequence
-            .checked_add(1)
-            .ok_or_else(|| Failure::new(SYTUI_STATUS_INTERNAL_ERROR))?;
-        Ok(sequence)
+    fn transient_focus_registration(&self, target: HostHandle) -> Result<CallbackHandle, Failure> {
+        self.dispatcher
+            .register_for_target(target, |_| {})
+            .map_err(|_| Failure::new(SYTUI_STATUS_RUNTIME_ERROR))
     }
 
-    fn ensure_focus_registration(&mut self, target: HostHandle) -> Result<(), Failure> {
-        if self.focus_registrations.contains_key(&target) {
-            return Ok(());
+    fn prune_targets(&mut self, engine: &Engine) {
+        let stale = self
+            .registration_targets
+            .iter()
+            .filter_map(|(token, target)| {
+                let current_token =
+                    engine.node(*target).ok().and_then(|node| node.callback_token());
+                (validate_focus_target(engine, *target).is_err() || current_token != Some(*token))
+                    .then_some(*token)
+            })
+            .collect::<Vec<_>>();
+        for token in stale {
+            if let Some(registration) = self.registrations.remove(&token) {
+                registration.remove();
+            }
+            self.registration_targets.remove(&token);
         }
-        let handle = self
-            .dispatcher
-            .register_for_target(target, |_| {})
-            .map_err(|_| Failure::new(SYTUI_STATUS_RUNTIME_ERROR))?;
-        self.focus_registrations.insert(target, handle);
-        Ok(())
     }
 }
 
@@ -950,6 +949,13 @@ fn validate_focus_target(engine: &Engine, target: HostHandle) -> Result<(), Fail
     {
         return Err(Failure::new(SYTUI_STATUS_INVALID_ARGUMENT));
     }
+    let mut handles = Vec::new();
+    for root in engine.roots() {
+        collect_scene_handles(engine, root, &mut handles)?;
+    }
+    if !handles.contains(&target) {
+        return Err(Failure::new(SYTUI_STATUS_INVALID_ARGUMENT));
+    }
     Ok(())
 }
 
@@ -1146,17 +1152,18 @@ fn dispatch_focus(
         *current = None;
         return Ok(());
     };
-    if let Some(token) = engine
+    let transient_registration = if let Some(token) = engine
         .node(target)
         .map_err(|_| Failure::new(SYTUI_STATUS_INVALID_ARGUMENT))?
         .callback_token()
     {
         dispatcher.register_target(target, token)?;
+        None
     } else {
-        dispatcher.ensure_focus_registration(target)?;
-    }
+        Some(dispatcher.transient_focus_registration(target)?)
+    };
     let event = SemanticEvent::Focus {
-        sequence: dispatcher.next_focus_sequence()?,
+        sequence: dispatcher.next_sequence()?,
         target: Some(target),
         focused,
     };
@@ -1167,6 +1174,7 @@ fn dispatch_focus(
     if !receipt.is_dispatched() {
         return Err(Failure::new(SYTUI_STATUS_RUNTIME_ERROR));
     }
+    drop(transient_registration);
     *current = focused.then_some(target);
     Ok(())
 }
@@ -1578,21 +1586,23 @@ pub unsafe extern "C" fn sytui_session_submit(
         let session = session_ref(session)?;
         session_is_open(session)?;
         let batch = input_bytes(batch, batch_len)?;
-        let previous_focus =
-            *session.focus.lock().map_err(|_| Failure::new(SYTUI_STATUS_INTERNAL_ERROR))?;
+        let mut focused =
+            session.focus.lock().map_err(|_| Failure::new(SYTUI_STATUS_INTERNAL_ERROR))?;
         let mut runtime = lock_runtime(&session.runtime)?;
         let receipt = runtime
             .submit_bytes(session.handle, batch)
             .map_err(|error| map_runtime_error(&error))?;
-        let clear_focus = previous_focus.is_some_and(|target| {
-            runtime
-                .engine(session.handle)
-                .ok()
-                .is_none_or(|engine| validate_focus_target(engine, target).is_err())
-        });
-        drop(runtime);
-        if clear_focus {
-            *session.focus.lock().map_err(|_| Failure::new(SYTUI_STATUS_INTERNAL_ERROR))? = None;
+        if receipt.accepted {
+            let engine =
+                runtime.engine(session.handle).map_err(|error| map_runtime_error(&error))?;
+            if focused.is_some_and(|target| validate_focus_target(engine, target).is_err()) {
+                *focused = None;
+            }
+            session
+                .dispatcher
+                .lock()
+                .map_err(|_| Failure::new(SYTUI_STATUS_INTERNAL_ERROR))?
+                .prune_targets(engine);
         }
         *out = SytuiCommitReceipt {
             accepted: u8::from(receipt.accepted),
@@ -1625,16 +1635,16 @@ pub unsafe extern "C" fn sytui_session_snapshot(
         *out = SytuiSnapshot::default();
         let session = session_ref(session)?;
         session_is_open(session)?;
+        let focused =
+            session.focus.lock().map_err(|_| Failure::new(SYTUI_STATUS_INTERNAL_ERROR))?;
+        let runtime = lock_runtime(&session.runtime)?;
         let observations = session
             .observations
             .lock()
             .map_err(|_| Failure::new(SYTUI_STATUS_INTERNAL_ERROR))?
             .clone();
-        let focused =
-            *session.focus.lock().map_err(|_| Failure::new(SYTUI_STATUS_INTERNAL_ERROR))?;
-        let runtime = lock_runtime(&session.runtime)?;
         *out =
-            snapshot_bytes(authority_snapshot(&runtime, session.handle, focused, &observations)?)?;
+            snapshot_bytes(authority_snapshot(&runtime, session.handle, *focused, &observations)?)?;
         Ok(())
     })
 }
@@ -1669,14 +1679,20 @@ pub unsafe extern "C" fn sytui_session_dispatch_key(
         if key.is_empty() || key.len() > sytui_protocol::MAX_TEXT_BYTES as usize {
             return Err(Failure::new(SYTUI_STATUS_INVALID_ARGUMENT));
         }
-        let (input, events) = {
-            let focused =
-                *session.focus.lock().map_err(|_| Failure::new(SYTUI_STATUS_INTERNAL_ERROR))?;
-            let runtime = lock_runtime(&session.runtime)?;
-            let mut dispatcher =
-                session.dispatcher.lock().map_err(|_| Failure::new(SYTUI_STATUS_INTERNAL_ERROR))?;
-            dispatch_key(&runtime, session.handle, focused, key, modifiers, &mut dispatcher)?
-        };
+        let focused_guard =
+            session.focus.lock().map_err(|_| Failure::new(SYTUI_STATUS_INTERNAL_ERROR))?;
+        let runtime = lock_runtime(&session.runtime)?;
+        let mut dispatcher =
+            session.dispatcher.lock().map_err(|_| Failure::new(SYTUI_STATUS_INTERNAL_ERROR))?;
+        let (input, events) = dispatch_key(
+            &runtime,
+            session.handle,
+            *focused_guard,
+            key,
+            modifiers,
+            &mut dispatcher,
+        )?;
+        drop(dispatcher);
         let observations = {
             let mut state = session
                 .observations
@@ -1686,11 +1702,12 @@ pub unsafe extern "C" fn sytui_session_dispatch_key(
             state.events = events;
             state.clone()
         };
-        let focused =
-            *session.focus.lock().map_err(|_| Failure::new(SYTUI_STATUS_INTERNAL_ERROR))?;
-        let runtime = lock_runtime(&session.runtime)?;
-        *out =
-            snapshot_bytes(authority_snapshot(&runtime, session.handle, focused, &observations)?)?;
+        *out = snapshot_bytes(authority_snapshot(
+            &runtime,
+            session.handle,
+            *focused_guard,
+            &observations,
+        )?)?;
         Ok(())
     })
 }
@@ -1724,26 +1741,24 @@ pub unsafe extern "C" fn sytui_session_dispatch_focus(
         }
         let mut current =
             session.focus.lock().map_err(|_| Failure::new(SYTUI_STATUS_INTERNAL_ERROR))?;
-        {
-            let runtime = lock_runtime(&session.runtime)?;
-            let mut dispatcher =
-                session.dispatcher.lock().map_err(|_| Failure::new(SYTUI_STATUS_INTERNAL_ERROR))?;
-            dispatch_focus(
-                &runtime,
-                session.handle,
-                node,
-                generation,
-                focused == 1,
-                &mut dispatcher,
-                &mut current,
-            )?;
-        }
+        let runtime = lock_runtime(&session.runtime)?;
+        let mut dispatcher =
+            session.dispatcher.lock().map_err(|_| Failure::new(SYTUI_STATUS_INTERNAL_ERROR))?;
+        dispatch_focus(
+            &runtime,
+            session.handle,
+            node,
+            generation,
+            focused == 1,
+            &mut dispatcher,
+            &mut current,
+        )?;
+        drop(dispatcher);
         let observations = session
             .observations
             .lock()
             .map_err(|_| Failure::new(SYTUI_STATUS_INTERNAL_ERROR))?
             .clone();
-        let runtime = lock_runtime(&session.runtime)?;
         *out =
             snapshot_bytes(authority_snapshot(&runtime, session.handle, *current, &observations)?)?;
         Ok(())
@@ -2420,6 +2435,8 @@ mod tests {
         let value: serde_json::Value = serde_json::from_slice(snapshot_bytes).unwrap();
         assert_eq!(value["input"]["outcome"], "completed");
         assert_eq!(value["events"].as_array().unwrap().len(), 2);
+        assert_eq!(value["events"][0]["sequence"], "2");
+        assert_eq!(value["events"][1]["sequence"], "3");
         assert_eq!(unsafe { sytui_snapshot_release(&mut snapshot, &mut error) }, SYTUI_STATUS_OK);
 
         let second =
@@ -2506,6 +2523,217 @@ mod tests {
             unsafe { sytui_session_dispatch_focus(session, 2, 1, 1, &mut snapshot, &mut error) },
             SYTUI_STATUS_INVALID_ARGUMENT
         );
+
+        // SAFETY: Both slots contain owners returned by this crate.
+        unsafe {
+            assert_eq!(sytui_session_release(&mut session, &mut error), SYTUI_STATUS_OK);
+            assert_eq!(sytui_runtime_release(&mut runtime, &mut error), SYTUI_STATUS_OK);
+        }
+    }
+
+    #[test]
+    fn transient_focus_registrations_do_not_exhaust_callback_bound() {
+        let session = SessionId::new(1).unwrap_or_else(|_| unreachable!());
+        let dispatcher = DispatcherState::new(session);
+        for node in 1..=5_000 {
+            let target = HostHandle::new(
+                session,
+                NodeId::new(node).unwrap_or_else(|_| unreachable!()),
+                NodeGeneration::new(1).unwrap_or_else(|_| unreachable!()),
+            );
+            let registration =
+                dispatcher.transient_focus_registration(target).unwrap_or_else(|_| unreachable!());
+            assert!(registration.is_active());
+            drop(registration);
+        }
+    }
+
+    #[test]
+    fn accepted_mutations_prune_superseded_dispatch_targets() {
+        let session = SessionId::new(1).unwrap_or_else(|_| unreachable!());
+        let target = HostHandle::new(
+            session,
+            NodeId::new(2).unwrap_or_else(|_| unreachable!()),
+            NodeGeneration::new(1).unwrap_or_else(|_| unreachable!()),
+        );
+        let initial =
+            MutationBatch::decode(&observability_batch(session)).unwrap_or_else(|_| unreachable!());
+        let mut engine = Engine::new();
+        engine.apply_batch(&initial).unwrap_or_else(|_| unreachable!());
+        let mut dispatcher = DispatcherState::new(session);
+        let first = sytui_protocol::CallbackToken::new(1).unwrap_or_else(|_| unreachable!());
+        dispatcher.register_target(target, first).unwrap_or_else(|_| unreachable!());
+        assert_eq!(dispatcher.dispatcher.callbacks().len(), 1);
+
+        let replacement = MutationBatch::new(
+            CURRENT_PROTOCOL_REVISION,
+            vec![
+                Mutation::CallbackToken {
+                    handle: target,
+                    token: sytui_protocol::CallbackToken::new(2).unwrap_or_else(|_| unreachable!()),
+                },
+                Mutation::Commit {
+                    transaction: TransactionId::new(2).unwrap_or_else(|_| unreachable!()),
+                },
+            ],
+        )
+        .unwrap_or_else(|_| unreachable!());
+        engine.apply_batch(&replacement).unwrap_or_else(|_| unreachable!());
+        dispatcher.prune_targets(&engine);
+
+        assert!(dispatcher.dispatcher.callbacks().is_empty());
+        assert!(dispatcher.registrations.is_empty());
+        assert!(dispatcher.registration_targets.is_empty());
+    }
+
+    #[test]
+    fn concurrent_focus_and_removal_preserve_the_actual_current_target() {
+        use std::sync::atomic::{AtomicPtr, Ordering};
+        use std::sync::{Arc, Barrier};
+
+        let mut runtime = ptr::null_mut();
+        let mut session = ptr::null_mut();
+        let mut error = SytuiError::default();
+        // SAFETY: Output and error pointers refer to local storage, and the
+        // owners remain allocated until every worker has returned.
+        unsafe {
+            assert_eq!(
+                sytui_runtime_create(SYTUI_C_ABI_VERSION, &mut runtime, &mut error),
+                SYTUI_STATUS_OK
+            );
+            assert_eq!(
+                sytui_runtime_open_session(runtime, &mut session, &mut error),
+                SYTUI_STATUS_OK
+            );
+        }
+        let mut session_id = 0_u64;
+        // SAFETY: The live session and local output/error storage remain
+        // valid for this synchronous call.
+        assert_eq!(
+            unsafe { sytui_session_id(session, &mut session_id, &mut error) },
+            SYTUI_STATUS_OK
+        );
+        let session_id = SessionId::new(session_id).unwrap_or_else(|_| unreachable!());
+        let mut receipt = SytuiCommitReceipt::default();
+        let scene = observability_batch(session_id);
+        // SAFETY: The encoded batch remains borrowed for the synchronous
+        // submission and all output pointers are writable locals.
+        assert_eq!(
+            unsafe {
+                sytui_session_submit(
+                    session,
+                    scene.as_ptr(),
+                    u64::try_from(scene.len()).unwrap_or_else(|_| unreachable!()),
+                    &mut receipt,
+                    &mut error,
+                )
+            },
+            SYTUI_STATUS_OK
+        );
+        let second = add_second_status_batch(session_id);
+        // SAFETY: The encoded batch remains borrowed for the synchronous
+        // submission and all output pointers are writable locals.
+        assert_eq!(
+            unsafe {
+                sytui_session_submit(
+                    session,
+                    second.as_ptr(),
+                    u64::try_from(second.len()).unwrap_or_else(|_| unreachable!()),
+                    &mut receipt,
+                    &mut error,
+                )
+            },
+            SYTUI_STATUS_OK
+        );
+        let mut snapshot = SytuiSnapshot::default();
+        // SAFETY: The snapshot descriptor and error storage are writable
+        // locals, and the session remains live until cleanup below.
+        assert_eq!(
+            unsafe { sytui_session_dispatch_focus(session, 2, 1, 1, &mut snapshot, &mut error) },
+            SYTUI_STATUS_OK
+        );
+        // SAFETY: The descriptor was returned by the preceding dispatch.
+        assert_eq!(unsafe { sytui_snapshot_release(&mut snapshot, &mut error) }, SYTUI_STATUS_OK);
+
+        let start = Arc::new(Barrier::new(3));
+        let shared_session = Arc::new(AtomicPtr::new(session));
+        let (focus_status, removal_status) = std::thread::scope(|scope| {
+            let focus_barrier = Arc::clone(&start);
+            let focus_session = Arc::clone(&shared_session);
+            let focus = scope.spawn(move || {
+                let mut snapshot = SytuiSnapshot::default();
+                let mut error = SytuiError::default();
+                focus_barrier.wait();
+                // SAFETY: The owner remains allocated until the enclosing
+                // scope joins this worker.
+                let status = unsafe {
+                    sytui_session_dispatch_focus(
+                        focus_session.load(Ordering::Acquire),
+                        3,
+                        1,
+                        1,
+                        &mut snapshot,
+                        &mut error,
+                    )
+                };
+                if status == SYTUI_STATUS_OK {
+                    // SAFETY: The descriptor was returned by this worker's
+                    // successful focus dispatch.
+                    assert_eq!(
+                        unsafe { sytui_snapshot_release(&mut snapshot, &mut error) },
+                        SYTUI_STATUS_OK
+                    );
+                }
+                status
+            });
+
+            let removal_barrier = Arc::clone(&start);
+            let removal_session = Arc::clone(&shared_session);
+            let removal = scope.spawn(move || {
+                removal_barrier.wait();
+                let removal_batch = remove_status_batch(session_id);
+                let mut receipt = SytuiCommitReceipt::default();
+                let mut error = SytuiError::default();
+                // SAFETY: The owner remains allocated until the enclosing
+                // scope joins this worker; the batch remains borrowed for
+                // this synchronous submission.
+                unsafe {
+                    sytui_session_submit(
+                        removal_session.load(Ordering::Acquire),
+                        removal_batch.as_ptr(),
+                        u64::try_from(removal_batch.len()).unwrap_or_else(|_| unreachable!()),
+                        &mut receipt,
+                        &mut error,
+                    )
+                }
+            });
+
+            // Both operations start from the same barrier. Whichever obtains
+            // the focus/runtime critical section first must leave node 3
+            // focused: removal clears only the deleted node, and focus routes
+            // only against the post-removal engine.
+            start.wait();
+            (
+                focus.join().unwrap_or_else(|_| unreachable!()),
+                removal.join().unwrap_or_else(|_| unreachable!()),
+            )
+        });
+        assert_eq!(focus_status, SYTUI_STATUS_OK);
+        assert_eq!(removal_status, SYTUI_STATUS_OK);
+
+        // SAFETY: The session remains live and output/error storage is local.
+        assert_eq!(
+            unsafe { sytui_session_snapshot(session, &mut snapshot, &mut error) },
+            SYTUI_STATUS_OK
+        );
+        let bytes = unsafe {
+            std::slice::from_raw_parts(snapshot.bytes, usize::try_from(snapshot.len).unwrap())
+        };
+        let value: serde_json::Value = serde_json::from_slice(bytes).unwrap();
+        assert_eq!(value["focus"]["focusedNodeId"], "3");
+        assert_eq!(value["semanticSnapshot"]["focusedNodeId"], "3");
+        // SAFETY: The descriptor was returned by the preceding snapshot.
+        assert_eq!(unsafe { sytui_snapshot_release(&mut snapshot, &mut error) }, SYTUI_STATUS_OK);
 
         // SAFETY: Both slots contain owners returned by this crate.
         unsafe {
