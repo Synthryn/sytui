@@ -1,0 +1,61 @@
+import { describe, expect, it } from "vitest";
+
+import { nativeAuthoritySnapshot } from "../src/native-authority-snapshot.ts";
+
+const invalidArtifact = (message: string, artifactPath: string): Error =>
+  new TypeError(`${artifactPath}: ${message}`);
+
+function snapshot(value: string | null = null) {
+  return {
+    scene: { root_id: "1", nodes: [{ id: "1", kind: "view", children: [] }] },
+    style: { classes: [] },
+    focus: { focused_node_id: null, order: [], scope: "root" },
+    semantic_snapshot: {
+      spec_contract_id: "accessibility",
+      spec_revision: "0.4",
+      session_generation: "1",
+      revision: "1",
+      focused_node_id: null,
+      nodes: [
+        {
+          actions: [],
+          bounds: null,
+          description: null,
+          id: "2",
+          name: "Password",
+          parent_id: null,
+          redacted: true,
+          relationships: [],
+          role: "textbox",
+          state: { checked: null, disabled: false, expanded: null, selected: false },
+          text_range: null,
+          value,
+        },
+      ],
+      textual_projection: [{ node_id: "2", order: 0, text: "" }],
+      live_updates: [],
+      full_resync: true,
+    },
+    input: null,
+    events: [],
+  };
+}
+
+describe("native authority accessibility snapshots", () => {
+  it("preserves canonical sensitive redaction", () => {
+    const parsed = nativeAuthoritySnapshot(snapshot(), "/native.node", invalidArtifact);
+
+    expect(parsed?.semanticSnapshot.nodes[0]).toMatchObject({
+      redacted: true,
+      textRange: null,
+      value: null,
+    });
+    expect(parsed?.semanticSnapshot.textualProjection[0]?.text).toBe("");
+  });
+
+  it("rejects a sensitive value through the canonical AccessibilitySnapshot validator", () => {
+    expect(() =>
+      nativeAuthoritySnapshot(snapshot("secret"), "/native.node", invalidArtifact),
+    ).toThrow(/SYTUI_CROSS_REFERENCE_INVALID/u);
+  });
+});

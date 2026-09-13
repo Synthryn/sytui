@@ -797,7 +797,7 @@ impl CallbackRegistry {
     pub(crate) fn admit(&self, event: SemanticEvent) -> Result<Admission, CallbackRegistryError> {
         let mut state = self.state.borrow_mut();
         ensure_open(&state)?;
-        let Some((token, registration)) = route(&state, &event)? else {
+        let Some((token, registration, target)) = route(&state, &event)? else {
             return Ok(Admission::Ignored);
         };
         if state.queue.len() >= state.limits.max_pending {
@@ -806,7 +806,7 @@ impl CallbackRegistry {
             });
         }
         state.queue.push_back(QueuedCallback { event, token, registration });
-        Ok(Admission::Queued { token })
+        Ok(Admission::Queued { token, registration, target })
     }
 
     pub(crate) fn admit_batch(
@@ -820,7 +820,7 @@ impl CallbackRegistry {
         let mut ignored = 0_usize;
         let mut queued = Vec::new();
         for event in events {
-            let Some((token, registration)) = route(&state, &event)? else {
+            let Some((token, registration, _)) = route(&state, &event)? else {
                 ignored = ignored.saturating_add(1);
                 continue;
             };
@@ -1088,6 +1088,12 @@ impl CallbackHandle {
         self.token
     }
 
+    /// Return the opaque identity of this exact registration.
+    #[must_use]
+    pub const fn registration(&self) -> u64 {
+        self.registration
+    }
+
     /// Return the optional retained target used by this registration.
     #[must_use]
     pub const fn target(&self) -> Option<HostHandle> {
@@ -1148,7 +1154,7 @@ impl Drop for CallbackHandle {
 
 pub(crate) enum Admission {
     Ignored,
-    Queued { token: CallbackToken },
+    Queued { token: CallbackToken, registration: u64, target: Option<HostHandle> },
 }
 
 pub(crate) struct BatchAdmission {
@@ -1253,7 +1259,7 @@ fn remove_target_if_owned(
 fn route(
     state: &CallbackState,
     event: &SemanticEvent,
-) -> Result<Option<(CallbackToken, u64)>, CallbackRegistryError> {
+) -> Result<Option<(CallbackToken, u64, Option<HostHandle>)>, CallbackRegistryError> {
     let (token, target) = match event {
         SemanticEvent::Key { target, token: Some(token), .. }
         | SemanticEvent::Command { target, token, .. } => (Some(*token), *target),
@@ -1278,5 +1284,5 @@ fn route(
             return Err(CallbackRegistryError::ForeignTarget { expected, actual: target });
         }
     }
-    Ok(Some((token, entry.registration)))
+    Ok(Some((token, entry.registration, entry.target)))
 }

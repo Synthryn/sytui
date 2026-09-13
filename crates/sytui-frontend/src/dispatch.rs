@@ -9,7 +9,9 @@ use std::{
     panic::{AssertUnwindSafe, catch_unwind},
 };
 
-use sytui_protocol::{CallbackToken, CommandOutcome, EventKind, EventSequence, SemanticEvent};
+use sytui_protocol::{
+    CallbackToken, CommandOutcome, EventKind, EventSequence, HostHandle, SemanticEvent,
+};
 
 use crate::callbacks::{Admission, BatchAdmission, CallbackHandle, CallbackRegistry};
 use crate::{CallbackBinding, CallbackLimits, CallbackRegistryError};
@@ -23,12 +25,20 @@ pub enum DispatchOutcome {
     /// The event has no callback route (for example resize or an unbound key).
     Ignored { kind: EventKind, sequence: EventSequence },
     /// The event was admitted and is waiting for an owner dispatch turn.
-    Queued { kind: EventKind, sequence: EventSequence, token: CallbackToken },
+    Queued {
+        kind: EventKind,
+        sequence: EventSequence,
+        token: CallbackToken,
+        registration: u64,
+        target: Option<HostHandle>,
+    },
     /// The owner invoked the callback for the event.
     Dispatched {
         kind: EventKind,
         sequence: EventSequence,
         token: CallbackToken,
+        registration: u64,
+        target: Option<HostHandle>,
         command: Option<CommandOutcome>,
     },
 }
@@ -60,6 +70,26 @@ impl DispatchOutcome {
         match self {
             Self::Ignored { .. } => None,
             Self::Queued { token, .. } | Self::Dispatched { token, .. } => Some(token),
+        }
+    }
+
+    /// Return the exact callback registration used by this route.
+    #[must_use]
+    pub const fn registration(self) -> Option<u64> {
+        match self {
+            Self::Ignored { .. } => None,
+            Self::Queued { registration, .. } | Self::Dispatched { registration, .. } => {
+                Some(registration)
+            }
+        }
+    }
+
+    /// Return the generation-checked target owned by the registration.
+    #[must_use]
+    pub const fn target(self) -> Option<HostHandle> {
+        match self {
+            Self::Ignored { .. } => None,
+            Self::Queued { target, .. } | Self::Dispatched { target, .. } => target,
         }
     }
 
@@ -300,8 +330,8 @@ impl SemanticDispatcher {
         let sequence = event.sequence();
         match self.callbacks.admit(event)? {
             Admission::Ignored => Ok(DispatchOutcome::Ignored { kind, sequence }),
-            Admission::Queued { token, .. } => {
-                Ok(DispatchOutcome::Queued { kind, sequence, token })
+            Admission::Queued { token, registration, target } => {
+                Ok(DispatchOutcome::Queued { kind, sequence, token, registration, target })
             }
         }
     }
@@ -423,7 +453,17 @@ impl SemanticDispatcher {
             let token = outcome.token().ok_or(DispatchError::InvalidInput(
                 "queued callback event did not carry a token",
             ))?;
-            return Ok(DispatchOutcome::Dispatched { kind, sequence, token, command });
+            let registration = outcome.registration().ok_or(DispatchError::InvalidInput(
+                "queued callback event did not carry a registration",
+            ))?;
+            return Ok(DispatchOutcome::Dispatched {
+                kind,
+                sequence,
+                token,
+                registration,
+                target: outcome.target(),
+                command,
+            });
         }
         Ok(outcome)
     }
@@ -618,11 +658,14 @@ mod tests {
         let calls = Rc::new(RefCell::new(Vec::new()));
         let observed = Rc::clone(&calls);
         let callback_token = token(7)?;
-        let _handle = dispatcher.register_with_token(callback_token, move |event| {
+        let handle = dispatcher.register_with_token(callback_token, move |event| {
             observed.borrow_mut().push(event.kind());
         })?;
 
-        assert!(dispatcher.dispatch_event(key(1, None, Some(callback_token))?)?.is_dispatched());
+        let key_receipt = dispatcher.dispatch_event(key(1, None, Some(callback_token))?)?;
+        assert!(key_receipt.is_dispatched());
+        assert_eq!(key_receipt.registration(), Some(handle.registration()));
+        assert_eq!(key_receipt.target(), None);
         let command = SemanticEvent::Command {
             sequence: sequence(2)?,
             target: None,

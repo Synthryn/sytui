@@ -1,3 +1,5 @@
+import type { AccessibilitySnapshot } from "@sytui/spec";
+
 import type {
   InputCompositionPhase,
   InputParserEvent,
@@ -146,22 +148,15 @@ export interface NativeFocusSnapshot {
   readonly scope: string;
 }
 
-export interface NativeSemanticSnapshot {
-  readonly spec: Readonly<{ readonly contractId: "accessibility"; readonly revision: "0.4" }>;
-  readonly sessionGeneration: string;
-  readonly revision: string;
-  readonly focusedNodeId: string | null;
-  readonly nodes: readonly Readonly<Record<string, unknown>>[];
-  readonly textualProjection: readonly Readonly<Record<string, unknown>>[];
-  readonly liveUpdates: readonly Readonly<Record<string, unknown>>[];
-  readonly fullResync: boolean;
-}
+export type NativeSemanticSnapshot = AccessibilitySnapshot;
 
 export interface NativeInputObservation {
+  readonly callbackToken: string | null;
   readonly commandId: string;
   readonly key: string;
   readonly modifiers: readonly string[];
   readonly outcome: string;
+  readonly registration: string | null;
   readonly route: string;
   readonly sequence: string;
   readonly targetId: string | null;
@@ -173,6 +168,7 @@ export interface NativeInputObservation {
 }
 
 export interface NativeEventObservation {
+  readonly callbackToken?: string;
   readonly kind: string;
   readonly key?: string;
   readonly modifiers?: readonly string[];
@@ -182,6 +178,7 @@ export interface NativeEventObservation {
   readonly commandId?: string;
   readonly inputRoute?: string;
   readonly outcome?: string;
+  readonly registration?: string;
   readonly targetGeneration?: string;
   readonly sessionGeneration: string;
   readonly sceneRevision: string;

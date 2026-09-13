@@ -1,3 +1,5 @@
+import { validateContractValue } from "@sytui/spec";
+
 import type {
   NativeAuthoritySnapshot,
   NativeEventObservation,
@@ -146,131 +148,21 @@ function semantic(
   if (!isRecord(value)) {
     throw invalidArtifact("the artifact returned no native semantic snapshot", artifactPath);
   }
-  const nodes = array(value.nodes, "semantic nodes", artifactPath, invalidArtifact).map((entry) => {
-    if (!isRecord(entry) || !isRecord(entry.state)) {
-      throw invalidArtifact("the artifact returned an invalid semantic node", artifactPath);
-    }
-    const textRangeValue = entry.text_range ?? entry.textRange;
-    const textRange =
-      textRangeValue === null || textRangeValue === undefined
-        ? null
-        : (() => {
-            if (!isRecord(textRangeValue)) {
-              throw invalidArtifact(
-                "the artifact returned an invalid semantic text range",
-                artifactPath,
-              );
-            }
-            return Object.freeze({
-              start: boundedInteger(
-                textRangeValue.start,
-                "semantic text range start",
-                artifactPath,
-                invalidArtifact,
-              ),
-              end: boundedInteger(
-                textRangeValue.end,
-                "semantic text range end",
-                artifactPath,
-                invalidArtifact,
-              ),
-            });
-          })();
-    const state = entry.state;
-    const node = {
-      actions: stringArray(entry.actions, "semantic actions", artifactPath, invalidArtifact),
-      bounds: entry.bounds ?? null,
-      description: nullableString(
-        entry.description,
-        "semantic description",
-        artifactPath,
-        invalidArtifact,
-      ),
-      id: requiredString(entry.id, "semantic node ID", artifactPath, invalidArtifact),
-      name: requiredString(entry.name, "semantic name", artifactPath, invalidArtifact),
-      parentId: nullableString(
-        entry.parent_id ?? entry.parentId,
-        "semantic parent ID",
-        artifactPath,
-        invalidArtifact,
-      ),
-      redacted: bool(entry.redacted, "semantic redaction flag", artifactPath, invalidArtifact),
-      relationships: stringArray(
-        entry.relationships,
-        "semantic relationships",
-        artifactPath,
-        invalidArtifact,
-      ),
-      role: requiredString(entry.role, "semantic role", artifactPath, invalidArtifact),
-      state: Object.freeze({
-        checked: nullableBoolean(
-          state.checked,
-          "semantic checked state",
-          artifactPath,
-          invalidArtifact,
-        ),
-        disabled: bool(state.disabled, "semantic disabled state", artifactPath, invalidArtifact),
-        expanded: nullableBoolean(
-          state.expanded,
-          "semantic expanded state",
-          artifactPath,
-          invalidArtifact,
-        ),
-        selected: bool(state.selected, "semantic selected state", artifactPath, invalidArtifact),
-      }),
-      textRange,
-      value: nullableString(entry.value, "semantic value", artifactPath, invalidArtifact),
-    };
-    return Object.freeze(node);
-  });
+  const nodes = array(value.nodes, "semantic nodes", artifactPath, invalidArtifact).map((entry) =>
+    semanticNode(entry, artifactPath, invalidArtifact),
+  );
   const textualProjection = array(
     value.textual_projection ?? value.textualProjection,
     "semantic textual projection",
     artifactPath,
     invalidArtifact,
-  ).map((entry, index) => {
-    if (!isRecord(entry))
-      throw invalidArtifact("the artifact returned an invalid semantic projection", artifactPath);
-    return Object.freeze({
-      nodeId: requiredString(
-        entry.node_id ?? entry.nodeId,
-        "semantic projection node ID",
-        artifactPath,
-        invalidArtifact,
-      ),
-      order: boundedInteger(
-        entry.order,
-        `semantic projection order ${index}`,
-        artifactPath,
-        invalidArtifact,
-      ),
-      text: requiredString(entry.text, "semantic projection text", artifactPath, invalidArtifact),
-    });
-  });
+  ).map((entry, index) => semanticProjection(entry, index, artifactPath, invalidArtifact));
   const liveUpdates = array(
     value.live_updates ?? value.liveUpdates,
     "semantic live updates",
     artifactPath,
     invalidArtifact,
-  ).map((entry) => {
-    if (!isRecord(entry))
-      throw invalidArtifact("the artifact returned an invalid semantic live update", artifactPath);
-    return Object.freeze({
-      nodeId: requiredString(
-        entry.node_id ?? entry.nodeId,
-        "semantic live update node ID",
-        artifactPath,
-        invalidArtifact,
-      ),
-      politeness: requiredString(
-        entry.politeness,
-        "semantic live update politeness",
-        artifactPath,
-        invalidArtifact,
-      ),
-      text: requiredString(entry.text, "semantic live update text", artifactPath, invalidArtifact),
-    });
-  });
+  ).map((entry) => semanticLiveUpdate(entry, artifactPath, invalidArtifact));
   const contractId = requiredString(
     value.spec_contract_id ?? value.specContractId,
     "semantic contract ID",
@@ -283,8 +175,8 @@ function semantic(
     artifactPath,
     invalidArtifact,
   );
-  return Object.freeze({
-    spec: Object.freeze({ contractId: contractId as "accessibility", revision: revision as "0.4" }),
+  const snapshot = Object.freeze({
+    spec: Object.freeze({ contractId, revision }),
     sessionGeneration: requiredString(
       value.session_generation ?? value.sessionGeneration,
       "semantic session generation",
@@ -308,6 +200,157 @@ function semantic(
       invalidArtifact,
     ),
   });
+  const validation = validateContractValue("AccessibilitySnapshot", snapshot);
+  if (!validation.ok || !isNativeSemanticSnapshot(snapshot)) {
+    throw invalidArtifact(
+      `the artifact returned an invalid AccessibilitySnapshot${
+        validation.ok ? "" : `: ${validation.error.code}`
+      }`,
+      artifactPath,
+    );
+  }
+  return snapshot;
+}
+
+function semanticNode(
+  value: unknown,
+  artifactPath: string,
+  invalidArtifact: NativeArtifactFailure,
+): Readonly<Record<string, unknown>> {
+  if (!isRecord(value) || !isRecord(value.state)) {
+    throw invalidArtifact("the artifact returned an invalid semantic node", artifactPath);
+  }
+  const state = value.state;
+  return Object.freeze({
+    actions: stringArray(value.actions, "semantic actions", artifactPath, invalidArtifact),
+    bounds: value.bounds ?? null,
+    description: nullableString(
+      value.description,
+      "semantic description",
+      artifactPath,
+      invalidArtifact,
+    ),
+    id: requiredString(value.id, "semantic node ID", artifactPath, invalidArtifact),
+    name: requiredString(value.name, "semantic name", artifactPath, invalidArtifact),
+    parentId: nullableString(
+      value.parent_id ?? value.parentId,
+      "semantic parent ID",
+      artifactPath,
+      invalidArtifact,
+    ),
+    redacted: bool(value.redacted, "semantic redaction flag", artifactPath, invalidArtifact),
+    relationships: stringArray(
+      value.relationships,
+      "semantic relationships",
+      artifactPath,
+      invalidArtifact,
+    ),
+    role: requiredString(value.role, "semantic role", artifactPath, invalidArtifact),
+    state: Object.freeze({
+      checked: nullableBoolean(
+        state.checked,
+        "semantic checked state",
+        artifactPath,
+        invalidArtifact,
+      ),
+      disabled: bool(state.disabled, "semantic disabled state", artifactPath, invalidArtifact),
+      expanded: nullableBoolean(
+        state.expanded,
+        "semantic expanded state",
+        artifactPath,
+        invalidArtifact,
+      ),
+      selected: bool(state.selected, "semantic selected state", artifactPath, invalidArtifact),
+    }),
+    textRange: semanticTextRange(
+      value.text_range ?? value.textRange,
+      artifactPath,
+      invalidArtifact,
+    ),
+    value: nullableString(value.value, "semantic value", artifactPath, invalidArtifact),
+  });
+}
+
+function semanticTextRange(
+  value: unknown,
+  artifactPath: string,
+  invalidArtifact: NativeArtifactFailure,
+): Readonly<{ readonly start: number; readonly end: number }> | null {
+  if (value === null || value === undefined) return null;
+  if (!isRecord(value)) {
+    throw invalidArtifact("the artifact returned an invalid semantic text range", artifactPath);
+  }
+  return Object.freeze({
+    start: boundedInteger(value.start, "semantic text range start", artifactPath, invalidArtifact),
+    end: boundedInteger(value.end, "semantic text range end", artifactPath, invalidArtifact),
+  });
+}
+
+function semanticProjection(
+  value: unknown,
+  index: number,
+  artifactPath: string,
+  invalidArtifact: NativeArtifactFailure,
+): Readonly<Record<string, unknown>> {
+  if (!isRecord(value)) {
+    throw invalidArtifact("the artifact returned an invalid semantic projection", artifactPath);
+  }
+  return Object.freeze({
+    nodeId: requiredString(
+      value.node_id ?? value.nodeId,
+      "semantic projection node ID",
+      artifactPath,
+      invalidArtifact,
+    ),
+    order: boundedInteger(
+      value.order,
+      `semantic projection order ${index}`,
+      artifactPath,
+      invalidArtifact,
+    ),
+    text: requiredString(value.text, "semantic projection text", artifactPath, invalidArtifact),
+  });
+}
+
+function semanticLiveUpdate(
+  value: unknown,
+  artifactPath: string,
+  invalidArtifact: NativeArtifactFailure,
+): Readonly<Record<string, unknown>> {
+  if (!isRecord(value)) {
+    throw invalidArtifact("the artifact returned an invalid semantic live update", artifactPath);
+  }
+  return Object.freeze({
+    nodeId: requiredString(
+      value.node_id ?? value.nodeId,
+      "semantic live update node ID",
+      artifactPath,
+      invalidArtifact,
+    ),
+    politeness: requiredString(
+      value.politeness,
+      "semantic live update politeness",
+      artifactPath,
+      invalidArtifact,
+    ),
+    text: requiredString(value.text, "semantic live update text", artifactPath, invalidArtifact),
+  });
+}
+
+function isNativeSemanticSnapshot(value: unknown): value is NativeSemanticSnapshot {
+  return (
+    isRecord(value) &&
+    isRecord(value.spec) &&
+    value.spec.contractId === "accessibility" &&
+    value.spec.revision === "0.4" &&
+    typeof value.sessionGeneration === "string" &&
+    typeof value.revision === "string" &&
+    (value.focusedNodeId === null || typeof value.focusedNodeId === "string") &&
+    Array.isArray(value.nodes) &&
+    Array.isArray(value.textualProjection) &&
+    Array.isArray(value.liveUpdates) &&
+    typeof value.fullResync === "boolean"
+  );
 }
 
 function boundedInteger(
@@ -341,6 +384,12 @@ function input(
   if (!isRecord(value))
     throw invalidArtifact("the artifact returned an invalid native input", artifactPath);
   return Object.freeze({
+    callbackToken: nullableString(
+      value.callback_token ?? value.callbackToken,
+      "input callback token",
+      artifactPath,
+      invalidArtifact,
+    ),
     commandId: requiredString(
       value.command_id ?? value.commandId,
       "input command ID",
@@ -350,6 +399,12 @@ function input(
     key: requiredString(value.key, "input key", artifactPath, invalidArtifact),
     modifiers: stringArray(value.modifiers, "input modifiers", artifactPath, invalidArtifact),
     outcome: requiredString(value.outcome, "input outcome", artifactPath, invalidArtifact),
+    registration: nullableString(
+      value.registration,
+      "input callback registration",
+      artifactPath,
+      invalidArtifact,
+    ),
     route: requiredString(value.route, "input route", artifactPath, invalidArtifact),
     sequence: requiredString(value.sequence, "input sequence", artifactPath, invalidArtifact),
     targetId: nullableString(
@@ -409,7 +464,9 @@ function events(
           ? undefined
           : stringArray(entry.modifiers, "native event modifiers", artifactPath, invalidArtifact);
       const targetGeneration = optional("target_generation") ?? optional("targetGeneration");
+      const callbackToken = optional("callback_token") ?? optional("callbackToken");
       return Object.freeze({
+        ...(callbackToken === undefined ? {} : { callbackToken }),
         kind: requiredString(entry.kind, "native event kind", artifactPath, invalidArtifact),
         ...(optional("key") === undefined ? {} : { key: optional("key") }),
         ...(modifiers === undefined ? {} : { modifiers }),
@@ -432,6 +489,9 @@ function events(
           ? { inputRoute: optional("input_route") ?? optional("inputRoute") }
           : {}),
         ...(optional("outcome") ? { outcome: optional("outcome") } : {}),
+        ...(optional("registration") === undefined
+          ? {}
+          : { registration: optional("registration") }),
         ...(targetGeneration === undefined ? {} : { targetGeneration }),
         sessionGeneration: requiredString(
           entry.session_generation ?? entry.sessionGeneration,

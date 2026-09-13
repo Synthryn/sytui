@@ -1207,10 +1207,12 @@ pub struct NativeSemanticSnapshot {
 #[derive(Debug, Clone)]
 #[napi(object)]
 pub struct NativeInputObservation {
+    pub callback_token: Option<String>,
     pub command_id: String,
     pub key: String,
     pub modifiers: Vec<String>,
     pub outcome: String,
+    pub registration: Option<String>,
     pub route: String,
     pub sequence: String,
     pub target_id: Option<String>,
@@ -1225,6 +1227,7 @@ pub struct NativeInputObservation {
 #[derive(Debug, Clone)]
 #[napi(object)]
 pub struct NativeEventObservation {
+    pub callback_token: Option<String>,
     pub kind: String,
     pub key: Option<String>,
     pub modifiers: Option<Vec<String>>,
@@ -1234,6 +1237,7 @@ pub struct NativeEventObservation {
     pub command_id: Option<String>,
     pub input_route: Option<String>,
     pub outcome: Option<String>,
+    pub registration: Option<String>,
     pub target_generation: Option<String>,
     pub session_generation: String,
     pub scene_revision: String,
@@ -2108,6 +2112,11 @@ impl NativeSession {
 
     /// Returns the latest bounded Rust-owned retained-tree and interaction
     /// observables without exposing the mutable engine handle.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error after disposal or when the native session state lock
+    /// is poisoned.
     #[napi]
     pub fn snapshot(&self) -> napi::Result<Option<NativeAuthoritySnapshot>> {
         self.authority_snapshot_handle().map_err(Into::into)

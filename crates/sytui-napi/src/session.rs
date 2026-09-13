@@ -1,7 +1,9 @@
 //! Lifecycle and wake coordination for one native session.
 
-use std::collections::{BTreeSet, VecDeque};
+use std::cell::RefCell;
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::mem::size_of;
+use std::rc::Rc;
 use std::sync::mpsc::sync_channel;
 use std::sync::{
     Arc, Condvar, Mutex,
@@ -28,11 +30,14 @@ use sytui_engine::{
     StyleMotionEvidence, StyleMotionPreference, StyleRouteEvidence, StyleRouteKind, UnicodeProfile,
     VisualLayer, default_unicode_profile, render_custom_surface, unicode_profile,
 };
+use sytui_frontend::{
+    CallbackBinding, CallbackHandle, DispatchOutcome, SemanticDispatcher, ViewId,
+};
 use sytui_protocol::{
-    CURRENT_PROTOCOL_REVISION, EventBatch, HostHandle, Limits, MAX_BATCH_BYTES,
-    MAX_DIAGNOSTIC_BYTES, MAX_EVENT_BYTES, MAX_NESTING_DEPTH, MAX_PENDING_COMMITS, MAX_TEXT_BYTES,
-    Mutation, MutationBatch, NodeGeneration, NodeId, SemanticEvent as ProtocolSemanticEvent,
-    SemanticRole, SessionId,
+    BoundedText, CURRENT_PROTOCOL_REVISION, CallbackToken, CommandOutcome, EventBatch,
+    EventSequence, HostHandle, Limits, MAX_BATCH_BYTES, MAX_DIAGNOSTIC_BYTES, MAX_EVENT_BYTES,
+    MAX_NESTING_DEPTH, MAX_PENDING_COMMITS, MAX_TEXT_BYTES, Mutation, MutationBatch,
+    NodeGeneration, NodeId, SemanticEvent as ProtocolSemanticEvent, SemanticRole, SessionId,
 };
 use sytui_terminal::{
     AssembledInput, CellDimensions, CompositionPhase, InputControlKind, InputErrorClass,
@@ -1428,8 +1433,132 @@ impl WakeNotifier {
     }
 }
 
+#[derive(Clone)]
+struct NativeInputRoute {
+    action_id: Option<String>,
+    command: Option<BoundedText>,
+    input_route: String,
+}
+
+struct RegisteredInputRoute {
+    handle: CallbackHandle,
+    route: NativeInputRoute,
+}
+
+struct EmittedCommand {
+    action_id: String,
+    event: ProtocolSemanticEvent,
+    input_route: String,
+}
+
+struct NativeInputDispatch {
+    command: Option<(EmittedCommand, Result<DispatchOutcome, sytui_frontend::DispatchError>)>,
+    key: Result<DispatchOutcome, sytui_frontend::DispatchError>,
+}
+
+struct NativeInputDispatcher {
+    dispatcher: SemanticDispatcher,
+    emitted: Rc<RefCell<VecDeque<EmittedCommand>>>,
+    routes: BTreeMap<CallbackToken, RegisteredInputRoute>,
+}
+
+impl NativeInputDispatcher {
+    fn new() -> Self {
+        Self {
+            dispatcher: SemanticDispatcher::new(),
+            emitted: Rc::new(RefCell::new(VecDeque::new())),
+            routes: BTreeMap::new(),
+        }
+    }
+
+    fn from_engine(engine: &Engine, target_bindings: &[TargetBinding]) -> BindingResult<Self> {
+        let mut native = Self::new();
+        let mut handles = Vec::new();
+        for root in engine.roots() {
+            collect_scene_handles(engine, root, &mut handles)?;
+        }
+        for handle in handles {
+            let node = engine.node(handle).map_err(|error| {
+                BindingError::internal(format!("native callback registration failed: {error}"))
+            })?;
+            let Some(token) = node.callback_token() else { continue };
+            let target = if target_bindings.is_empty() {
+                handle
+            } else {
+                bound_target_handle(handle, target_bindings)?
+            };
+            let expected_key = property_text(node.properties(), &["inputKey"]);
+            let route = NativeInputRoute {
+                action_id: property_text(node.properties(), &["actionId"]),
+                command: property_bounded_text(node.properties(), "commandId"),
+                input_route: property_text(node.properties(), &["inputRoute"])
+                    .unwrap_or_else(|| String::from("keyboard")),
+            };
+            let callback_route = route.clone();
+            let emitted = Rc::clone(&native.emitted);
+            let callback = move |event: &ProtocolSemanticEvent| {
+                let ProtocolSemanticEvent::Key { sequence, target, key, .. } = event else {
+                    return;
+                };
+                let Some(expected_key) = expected_key.as_deref() else { return };
+                let Some(command) = callback_route.command.clone() else { return };
+                let Some(action_id) = callback_route.action_id.clone() else { return };
+                if callback_route.input_route != "keyboard" || key.as_str() != expected_key {
+                    return;
+                }
+                let Some(next) =
+                    sequence.get().checked_add(1).and_then(|value| EventSequence::new(value).ok())
+                else {
+                    return;
+                };
+                emitted.borrow_mut().push_back(EmittedCommand {
+                    action_id,
+                    event: ProtocolSemanticEvent::Command {
+                        sequence: next,
+                        target: *target,
+                        token,
+                        command,
+                        outcome: CommandOutcome::Accepted,
+                    },
+                    input_route: callback_route.input_route.clone(),
+                });
+            };
+            let registration = native
+                .dispatcher
+                .register_binding(
+                    CallbackBinding::new(ViewId::from_handle(target), token),
+                    callback,
+                )
+                .map_err(|error| {
+                    BindingError::invalid_input(format!(
+                        "native callback registration failed: {error}"
+                    ))
+                })?;
+            native.routes.insert(token, RegisteredInputRoute { handle: registration, route });
+        }
+        Ok(native)
+    }
+
+    fn dispatch(&self, event: ProtocolSemanticEvent) -> NativeInputDispatch {
+        self.emitted.borrow_mut().clear();
+        let key = self.dispatcher.dispatch_event(event);
+        let command = self.emitted.borrow_mut().pop_front().map(|emitted| {
+            let receipt = self.dispatcher.dispatch_event(emitted.event.clone());
+            (emitted, receipt)
+        });
+        NativeInputDispatch { command, key }
+    }
+
+    fn route(&self, receipt: DispatchOutcome) -> Option<&NativeInputRoute> {
+        let token = receipt.token()?;
+        let route = self.routes.get(&token)?;
+        (receipt.registration() == Some(route.handle.registration())).then_some(&route.route)
+    }
+}
+
 struct WorkerRuntime {
     engine: Engine,
+    input_dispatcher: NativeInputDispatcher,
     terminal: NativeTerminal,
     pixel_surfaces: PixelSurfaceLedger,
     frame_columns: u16,
@@ -1500,6 +1629,7 @@ impl WorkerRuntime {
         })?;
         let mut runtime = Self {
             engine: Engine::with_limits(engine_limits),
+            input_dispatcher: NativeInputDispatcher::new(),
             terminal,
             pixel_surfaces,
             frame_columns: DEFAULT_COLUMNS,
@@ -1976,7 +2106,7 @@ fn execute_commit(
         candidate.reset_frame_baseline();
     }
     let applied = apply_pending_commit(&mut candidate, &pending, &runtime.terminal);
-    let (event, frame, observables) = match applied {
+    let (event, frame, observables, input_dispatcher) = match applied {
         Ok(applied) => applied,
         Err(error) => {
             publish_worker_outcome(
@@ -2191,6 +2321,7 @@ fn execute_commit(
             guard.completed_input.push_back(CompletedInput::Error(error));
         }
         runtime.engine = candidate;
+        runtime.input_dispatcher = input_dispatcher;
         finish_in_flight(&mut guard, true);
         drop(guard);
         signal.notify_all();
@@ -2328,7 +2459,7 @@ fn execute_input(
             }
         }
     }
-    if let Some((input, events)) = native_input_observation(&runtime.engine, &pending) {
+    if let Some((input, events)) = native_input_observation(&runtime.input_dispatcher, &pending) {
         if let Ok(mut guard) = state.lock() {
             guard.last_input_observation = Some(input);
             guard.last_event_observations = events;
@@ -2779,13 +2910,17 @@ fn refresh_input_target(
 #[cfg(test)]
 mod input_target_tests {
     use super::{
-        CommitContext, TargetBinding, authority_snapshot, bound_target_handle, resolve_input_target,
+        CommitContext, NativeInputDispatcher, PendingInput, TargetBinding, authority_snapshot,
+        bound_target_handle, native_input_observation, resolve_input_target,
     };
     use sytui_engine::Engine;
     use sytui_protocol::{
-        BoundedText, CURRENT_PROTOCOL_REVISION, EventSequence, HostHandle, KeyPhase, Modifiers,
-        Mutation, MutationBatch, NodeGeneration, NodeId, PropertyValue, SemanticEvent, SessionId,
-        TransactionId,
+        BoundedText, CURRENT_PROTOCOL_REVISION, CallbackToken, EventSequence, HostHandle, KeyPhase,
+        Modifiers, Mutation, MutationBatch, NodeGeneration, NodeId, PropertyValue, SemanticEvent,
+        SessionId, TransactionId,
+    };
+    use sytui_terminal::{
+        InputEvent, Key as TerminalKey, KeyEvent, KeyboardProtocol, TerminalInputEvent,
     };
 
     #[test]
@@ -2855,6 +2990,134 @@ mod input_target_tests {
         }
     }
 
+    fn routed_engine(with_callback: bool) -> Engine {
+        let root = handle(1);
+        let child = handle(2);
+        let mut mutations = vec![
+            Mutation::CreateRoot { handle: root },
+            Mutation::CreateText { handle: child, parent: root, text: text("ready") },
+            Mutation::SetStyle {
+                handle: child,
+                name: text("focusable"),
+                value: PropertyValue::Bool(true),
+            },
+            Mutation::SetProperty {
+                handle: child,
+                name: text("commandId"),
+                value: PropertyValue::Text(text("shell.activate")),
+            },
+            Mutation::SetProperty {
+                handle: child,
+                name: text("actionId"),
+                value: PropertyValue::Text(text("1")),
+            },
+            Mutation::SetProperty {
+                handle: child,
+                name: text("inputKey"),
+                value: PropertyValue::Text(text("Enter")),
+            },
+            Mutation::SetProperty {
+                handle: child,
+                name: text("inputRoute"),
+                value: PropertyValue::Text(text("keyboard")),
+            },
+        ];
+        if with_callback {
+            mutations.push(Mutation::CallbackToken {
+                handle: child,
+                token: CallbackToken::new(7).expect("callback token"),
+            });
+        }
+        mutations.extend([
+            Mutation::Append { parent: root, child },
+            Mutation::Commit { transaction: TransactionId::new(1).expect("tx") },
+        ]);
+        let mut engine = Engine::new();
+        engine
+            .apply_batch(&MutationBatch::new(CURRENT_PROTOCOL_REVISION, mutations).expect("scene"))
+            .expect("scene applies");
+        engine
+    }
+
+    fn pending_key(engine: &Engine, sequence: u64) -> PendingInput {
+        let mut event = key(sequence);
+        let target = resolve_input_target(engine, &mut event, &[]).expect("route");
+        PendingInput {
+            protocol_event: Some(event),
+            record: TerminalInputEvent {
+                session_generation: 1,
+                route_generation: String::from("1"),
+                event: InputEvent::Key(KeyEvent {
+                    key: TerminalKey::Enter,
+                    modifiers: Modifiers::empty(),
+                    protocol: KeyboardProtocol::Classic,
+                    phase: KeyPhase::Press,
+                    shifted_key: None,
+                    base_layout_key: None,
+                    text: None,
+                }),
+            },
+            sequence,
+            target,
+            admission_id: sequence,
+            transaction: 1,
+            context: CommitContext::default(),
+            pixel_authority_epoch: 1,
+        }
+    }
+
+    #[test]
+    fn registered_dispatch_receipts_publish_real_route_witnesses() {
+        let engine = routed_engine(true);
+        let dispatcher = NativeInputDispatcher::from_engine(&engine, &[]).expect("dispatcher");
+        let pending = pending_key(&engine, 1);
+
+        let (input, events) =
+            native_input_observation(&dispatcher, &pending).expect("key observation");
+
+        assert_eq!(input.outcome, "completed");
+        assert_eq!(input.callback_token.as_deref(), Some("7"));
+        assert_eq!(input.target_id.as_deref(), Some("2"));
+        assert_eq!(input.target_generation.as_deref(), Some("1"));
+        assert!(input.registration.is_some());
+        assert_eq!(events.len(), 2);
+        assert_eq!(events[0].outcome.as_deref(), Some("dispatched"));
+        assert_eq!(events[1].sequence, "2");
+        assert_eq!(events[1].registration, input.registration);
+    }
+
+    #[test]
+    fn retained_route_properties_cannot_fabricate_dispatch_success() {
+        let engine = routed_engine(false);
+        let dispatcher = NativeInputDispatcher::from_engine(&engine, &[]).expect("dispatcher");
+        let pending = pending_key(&engine, 1);
+
+        let (input, events) =
+            native_input_observation(&dispatcher, &pending).expect("key observation");
+
+        assert_eq!(input.outcome, "rejected");
+        assert!(input.registration.is_none());
+        assert_eq!(events.len(), 1);
+        assert_eq!(events[0].outcome.as_deref(), Some("ignored"));
+    }
+
+    #[test]
+    fn removed_dispatch_registration_is_reported_stale() {
+        let engine = routed_engine(true);
+        let dispatcher = NativeInputDispatcher::from_engine(&engine, &[]).expect("dispatcher");
+        let registration = dispatcher.routes.values().next().expect("registration");
+        assert!(registration.handle.remove());
+        let pending = pending_key(&engine, 1);
+
+        let (input, events) =
+            native_input_observation(&dispatcher, &pending).expect("key observation");
+
+        assert_eq!(input.outcome, "stale");
+        assert!(input.registration.is_none());
+        assert_eq!(events.len(), 1);
+        assert_eq!(events[0].outcome.as_deref(), Some("stale"));
+    }
+
     #[test]
     fn deleted_focus_target_is_not_reused_by_a_later_key_route() {
         let root = handle(1);
@@ -2905,6 +3168,14 @@ mod input_target_tests {
                 .is_none()
         );
         assert!(matches!(second, SemanticEvent::Key { target: None, .. }));
+
+        let dispatcher = NativeInputDispatcher::from_engine(&engine, &[]).expect("dispatcher");
+        let pending = pending_key(&engine, 2);
+        let (input, events) =
+            native_input_observation(&dispatcher, &pending).expect("key observation");
+        assert_eq!(input.outcome, "rejected");
+        assert_eq!(events.len(), 1);
+        assert_eq!(events[0].outcome.as_deref(), Some("ignored"));
     }
 
     #[test]
@@ -4794,8 +5065,8 @@ impl NativeSession {
         }
         Ok(state.last_applied_commit.as_ref().map(|applied| {
             let mut snapshot = applied.observables.clone();
-            snapshot.input = state.last_input_observation.clone();
-            snapshot.events = state.last_event_observations.clone();
+            snapshot.input.clone_from(&state.last_input_observation);
+            snapshot.events.clone_from(&state.last_event_observations);
             snapshot
         }))
     }
@@ -5226,7 +5497,12 @@ fn apply_pending_commit(
     candidate: &mut Engine,
     pending: &PendingCommit,
     terminal: &NativeTerminal,
-) -> BindingResult<(NativeEvent, sytui_engine::CommittedFrame, NativeAuthoritySnapshot)> {
+) -> BindingResult<(
+    NativeEvent,
+    sytui_engine::CommittedFrame,
+    NativeAuthoritySnapshot,
+    NativeInputDispatcher,
+)> {
     let transaction = commit_transaction(&pending.batch)?;
     candidate.set_style_cache_context(style_cache_context(terminal, pending));
     candidate.set_style_state_evidence(&pending.context.style_states).map_err(|error| {
@@ -5282,7 +5558,9 @@ fn apply_pending_commit(
         &ansi_spans,
     )?);
     let observables = authority_snapshot(candidate, transaction, &pending.context)?;
-    Ok((event, frame, observables))
+    let input_dispatcher =
+        NativeInputDispatcher::from_engine(candidate, &pending.context.target_bindings)?;
+    Ok((event, frame, observables, input_dispatcher))
 }
 
 fn authority_snapshot(
@@ -5394,6 +5672,16 @@ fn property_text(
     })
 }
 
+fn property_bounded_text(
+    properties: &std::collections::BTreeMap<String, sytui_protocol::PropertyValue>,
+    name: &str,
+) -> Option<BoundedText> {
+    match properties.get(name) {
+        Some(sytui_protocol::PropertyValue::Text(value)) => Some(value.clone()),
+        _ => None,
+    }
+}
+
 fn property_bool(
     properties: &std::collections::BTreeMap<String, sytui_protocol::PropertyValue>,
     name: &str,
@@ -5478,104 +5766,178 @@ fn property_optional_bool(
 }
 
 fn native_input_observation(
-    engine: &Engine,
+    dispatcher: &NativeInputDispatcher,
     pending: &PendingInput,
 ) -> Option<(NativeInputObservation, Vec<NativeEventObservation>)> {
     let sytui_terminal::InputEvent::Key(key) = &pending.record.event else { return None };
+    let protocol_event = pending.protocol_event.clone()?;
     let key_name = key_name(&key.key);
     let modifiers = modifier_names(key.modifiers.bits());
-    let target_handle = pending.target.as_ref().and_then(input_target_handle);
-    let target_node = target_handle.and_then(|target| engine.node(target).ok());
-    let command_id = target_node
+    let dispatch = dispatcher.dispatch(protocol_event);
+    let key_receipt = dispatch.key.as_ref().ok().copied();
+    let command_receipt = dispatch
+        .command
         .as_ref()
-        .and_then(|node| property_text(node.properties(), &["commandId"]))
-        .unwrap_or_default();
-    let action_id =
-        target_node.as_ref().and_then(|node| property_text(node.properties(), &["actionId"]));
-    let expected_key = target_node
+        .and_then(|(_, receipt)| receipt.as_ref().ok().copied())
+        .filter(|receipt| receipt.is_dispatched());
+    let route = dispatch
+        .command
         .as_ref()
-        .and_then(|node| property_text(node.properties(), &["inputKey"]))
-        .unwrap_or_else(|| key_name.clone());
-    let route = target_node
-        .as_ref()
-        .and_then(|node| property_text(node.properties(), &["inputRoute"]))
+        .map(|(command, _)| command.input_route.clone())
+        .or_else(|| {
+            key_receipt
+                .and_then(|receipt| dispatcher.route(receipt))
+                .map(|route| route.input_route.clone())
+        })
         .unwrap_or_else(|| String::from("keyboard"));
-    let callback_registered =
-        target_node.as_ref().is_some_and(|node| node.callback_token().is_some());
-    let accepted = target_handle.is_some()
-        && !command_id.is_empty()
-        && action_id.is_some()
-        && callback_registered
-        && expected_key == key_name
-        && route == "keyboard";
-    let target_id = pending.target.as_ref().map(|target| target.node.to_string());
-    let target_generation = pending.target.as_ref().map(|target| target.generation.to_string());
-    let sequence = pending.sequence.to_string();
-    let scene_revision = if pending.context.scene_revision == 0 {
-        pending.transaction.to_string()
+    let command_id = dispatch
+        .command
+        .as_ref()
+        .and_then(|(command, _)| match &command.event {
+            ProtocolSemanticEvent::Command { command, .. } => Some(command.as_str().to_owned()),
+            _ => None,
+        })
+        .unwrap_or_default();
+    let outcome = if command_receipt.is_some() {
+        "completed"
+    } else if dispatch_failure_is_stale(&dispatch) {
+        "stale"
     } else {
-        pending.context.scene_revision.to_string()
+        "rejected"
     };
+    let target = key_receipt.and_then(DispatchOutcome::target);
+    let target_id = target.map(|target| target.node().get().to_string());
+    let target_generation = target.map(|target| target.generation().get().to_string());
+    let sequence =
+        key_receipt.map_or(pending.sequence, |receipt| receipt.sequence().get()).to_string();
+    let callback_token =
+        key_receipt.and_then(DispatchOutcome::token).map(|token| token.get().to_string());
+    let registration = key_receipt
+        .and_then(DispatchOutcome::registration)
+        .map(|registration| registration.to_string());
+    let scene_revision = input_scene_revision(pending);
     let session_generation = pending.context.session_generation.to_string();
     let root_epoch = pending.context.root_epoch.to_string();
     let route_generation = pending.record.route_generation.clone();
     let input = NativeInputObservation {
+        callback_token,
         command_id: command_id.clone(),
         key: key_name.clone(),
         modifiers: modifiers.clone(),
-        outcome: if accepted { String::from("completed") } else { String::from("rejected") },
+        outcome: String::from(outcome),
+        registration,
         route: route.clone(),
-        sequence: sequence.clone(),
-        target_id: target_id.clone(),
-        target_generation: target_generation.clone(),
-        session_generation: session_generation.clone(),
-        scene_revision: scene_revision.clone(),
-        root_epoch: root_epoch.clone(),
-        route_generation: route_generation.clone(),
-    };
-    let mut events = vec![NativeEventObservation {
-        kind: String::from("keyboard"),
-        key: Some(key_name),
-        modifiers: Some(modifiers),
         sequence,
-        target_id: target_id.clone(),
-        action_id: None,
-        command_id: None,
-        input_route: None,
-        outcome: None,
-        target_generation: target_generation.clone(),
-        session_generation: session_generation.clone(),
-        scene_revision: scene_revision.clone(),
-        root_epoch: root_epoch.clone(),
-        route_generation: route_generation.clone(),
-    }];
-    if accepted {
-        events.push(NativeEventObservation {
-            kind: String::from("action"),
-            key: None,
-            modifiers: None,
-            sequence: pending.sequence.checked_add(1)?.to_string(),
-            target_id,
-            action_id,
-            command_id: Some(command_id),
-            input_route: Some(route),
-            outcome: Some(String::from("completed")),
-            target_generation,
-            session_generation,
-            scene_revision,
-            root_epoch,
-            route_generation,
-        });
+        target_id,
+        target_generation,
+        session_generation,
+        scene_revision,
+        root_epoch,
+        route_generation,
+    };
+    let mut events =
+        vec![native_keyboard_observation(pending, &dispatch.key, key_receipt, key_name, modifiers)];
+    if let (Some(receipt), Some((command, _))) = (command_receipt, dispatch.command.as_ref()) {
+        events.push(native_action_observation(pending, receipt, command, command_id, route));
     }
     Some((input, events))
 }
 
-fn input_target_handle(target: &InputTarget) -> Option<HostHandle> {
-    Some(HostHandle::new(
-        SessionId::new(target.session).ok()?,
-        NodeId::new(target.node).ok()?,
-        NodeGeneration::new(target.generation).ok()?,
-    ))
+fn native_keyboard_observation(
+    pending: &PendingInput,
+    outcome: &Result<DispatchOutcome, sytui_frontend::DispatchError>,
+    receipt: Option<DispatchOutcome>,
+    key: String,
+    modifiers: Vec<String>,
+) -> NativeEventObservation {
+    NativeEventObservation {
+        callback_token: receipt
+            .and_then(DispatchOutcome::token)
+            .map(|token| token.get().to_string()),
+        kind: String::from("keyboard"),
+        key: Some(key),
+        modifiers: Some(modifiers),
+        sequence: receipt.map_or(pending.sequence, |receipt| receipt.sequence().get()).to_string(),
+        target_id: receipt
+            .and_then(DispatchOutcome::target)
+            .map(|target| target.node().get().to_string()),
+        action_id: None,
+        command_id: None,
+        input_route: None,
+        outcome: Some(String::from(dispatch_outcome_name(outcome))),
+        registration: receipt
+            .and_then(DispatchOutcome::registration)
+            .map(|value| value.to_string()),
+        target_generation: receipt
+            .and_then(DispatchOutcome::target)
+            .map(|target| target.generation().get().to_string()),
+        session_generation: pending.context.session_generation.to_string(),
+        scene_revision: input_scene_revision(pending),
+        root_epoch: pending.context.root_epoch.to_string(),
+        route_generation: pending.record.route_generation.clone(),
+    }
+}
+
+fn native_action_observation(
+    pending: &PendingInput,
+    receipt: DispatchOutcome,
+    command: &EmittedCommand,
+    command_id: String,
+    route: String,
+) -> NativeEventObservation {
+    NativeEventObservation {
+        callback_token: receipt.token().map(|token| token.get().to_string()),
+        kind: String::from("action"),
+        key: None,
+        modifiers: None,
+        sequence: receipt.sequence().get().to_string(),
+        target_id: receipt.target().map(|target| target.node().get().to_string()),
+        action_id: Some(command.action_id.clone()),
+        command_id: Some(command_id),
+        input_route: Some(route),
+        outcome: Some(String::from("completed")),
+        registration: receipt.registration().map(|value| value.to_string()),
+        target_generation: receipt.target().map(|target| target.generation().get().to_string()),
+        session_generation: pending.context.session_generation.to_string(),
+        scene_revision: input_scene_revision(pending),
+        root_epoch: pending.context.root_epoch.to_string(),
+        route_generation: pending.record.route_generation.clone(),
+    }
+}
+
+fn input_scene_revision(pending: &PendingInput) -> String {
+    if pending.context.scene_revision == 0 {
+        pending.transaction.to_string()
+    } else {
+        pending.context.scene_revision.to_string()
+    }
+}
+
+fn dispatch_failure_is_stale(dispatch: &NativeInputDispatch) -> bool {
+    matches!(
+        dispatch.key,
+        Err(sytui_frontend::DispatchError::StaleToken(_)
+            | sytui_frontend::DispatchError::ForeignTarget { .. })
+    ) || matches!(
+        dispatch.command.as_ref().map(|(_, receipt)| receipt),
+        Some(Err(sytui_frontend::DispatchError::StaleToken(_)
+            | sytui_frontend::DispatchError::ForeignTarget { .. }))
+    )
+}
+
+fn dispatch_outcome_name(
+    outcome: &Result<DispatchOutcome, sytui_frontend::DispatchError>,
+) -> &'static str {
+    match outcome {
+        Ok(DispatchOutcome::Ignored { .. }) => "ignored",
+        Ok(DispatchOutcome::Queued { .. }) => "queued",
+        Ok(DispatchOutcome::Dispatched { .. }) => "dispatched",
+        Err(
+            sytui_frontend::DispatchError::StaleToken(_)
+            | sytui_frontend::DispatchError::ForeignTarget { .. },
+        ) => "stale",
+        Err(_) => "rejected",
+    }
 }
 
 fn focusable_handle(engine: &Engine) -> Option<HostHandle> {
