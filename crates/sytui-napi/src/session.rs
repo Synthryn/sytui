@@ -5500,9 +5500,12 @@ fn native_input_observation(
         .as_ref()
         .and_then(|node| property_text(node.properties(), &["inputRoute"]))
         .unwrap_or_else(|| String::from("keyboard"));
+    let callback_registered =
+        target_node.as_ref().is_some_and(|node| node.callback_token().is_some());
     let accepted = target_handle.is_some()
         && !command_id.is_empty()
         && action_id.is_some()
+        && callback_registered
         && expected_key == key_name
         && route == "keyboard";
     let target_id = pending.target.as_ref().map(|target| target.node.to_string());

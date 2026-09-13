@@ -647,7 +647,7 @@ function canonicalMutationSequences(stimulus, spec) {
 
 function canonicalCreateBatch(text, spec) {
   const encoded = new TextEncoder().encode(text);
-  const bytes = mutationHeader(14, spec);
+  const bytes = mutationHeader(15, spec);
   bytes.push(spec.NATIVE_WIRE_MUTATION_TAGS.createRoot, ...handle(1));
   bytes.push(
     spec.NATIVE_WIRE_MUTATION_TAGS.createText,
@@ -680,6 +680,7 @@ function canonicalCreateBatch(text, spec) {
   bytes.push(...textProperty(spec, 2, "actionId", "1"));
   bytes.push(...textProperty(spec, 2, "inputKey", "Enter"));
   bytes.push(...textProperty(spec, 2, "inputRoute", "keyboard"));
+  bytes.push(spec.NATIVE_WIRE_MUTATION_TAGS.callbackToken, ...handle(2), ...u64(1));
   bytes.push(spec.NATIVE_WIRE_MUTATION_TAGS.append, ...handle(1), ...handle(2));
   bytes.push(spec.NATIVE_WIRE_MUTATION_TAGS.commit, ...u64(1));
   return Uint8Array.from(bytes);

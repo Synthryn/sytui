@@ -408,6 +408,7 @@ function events(
         entry.modifiers === null || entry.modifiers === undefined
           ? undefined
           : stringArray(entry.modifiers, "native event modifiers", artifactPath, invalidArtifact);
+      const targetGeneration = optional("target_generation") ?? optional("targetGeneration");
       return Object.freeze({
         kind: requiredString(entry.kind, "native event kind", artifactPath, invalidArtifact),
         ...(optional("key") === undefined ? {} : { key: optional("key") }),
@@ -431,7 +432,7 @@ function events(
           ? { inputRoute: optional("input_route") ?? optional("inputRoute") }
           : {}),
         ...(optional("outcome") ? { outcome: optional("outcome") } : {}),
-        targetGeneration: optional("target_generation") ?? optional("targetGeneration"),
+        ...(targetGeneration === undefined ? {} : { targetGeneration }),
         sessionGeneration: requiredString(
           entry.session_generation ?? entry.sessionGeneration,
           "native event session generation",
