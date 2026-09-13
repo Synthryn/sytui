@@ -82,6 +82,17 @@ export function fixtureWindowsLinker(provenanceSchema, target) {
   };
 }
 
+export function fixtureGlibc(provenanceSchema, target) {
+  const configuration = provenanceSchema.build.cargo.gnuTargetConfigurations[target];
+  return configuration === undefined
+    ? null
+    : {
+        family: "glibc",
+        baseline: configuration.producer.glibcBaseline,
+        maximumRequired: configuration.producer.glibcBaseline,
+      };
+}
+
 export function assertBoundProvenanceMutations({
   provenancePath,
   metadataPath,

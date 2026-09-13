@@ -41,6 +41,7 @@ import {
 import { runTrustedGit, trustedGitExecutable } from "./native-provenance-format.mjs";
 import {
   assertBoundProvenanceMutations,
+  fixtureGlibc,
   fixtureWindowsLinker,
   withFixtureWorkspace,
 } from "./native-provenance-test-helpers.mjs";
@@ -845,7 +846,13 @@ function assertAggregateProvenanceMutations({
   writeFileSync(provenancePath, validProvenance);
   const singleCell = JSON.parse(validProvenance);
   const attestation = JSON.parse(validMetadata);
-  const alternateConfigCell = CONFIG.cells.find((candidate) => candidate.id === "linux-x64-gnu");
+  const alternateConfigCell =
+    CONFIG.cells.find(
+      (candidate) =>
+        candidate.id !== cell.id &&
+        provenanceSchema.build.cargo.gnuTargetConfigurations[candidate.target] !== undefined,
+    ) ?? CONFIG.cells.find((candidate) => candidate.id !== cell.id);
+  assert.ok(alternateConfigCell);
   const aggregateCell = {
     ...singleCell,
     input: {
@@ -863,24 +870,26 @@ function assertAggregateProvenanceMutations({
       manifest: { ...attestation.buildRecords.manifest },
       checksums: { ...attestation.buildRecords.checksums },
       provenance: { ...attestation.buildRecords.provenance },
-      compatibilityAttestation: {
-        path: "dist/native/provenance-attestation.json",
-        sha256: "f".repeat(64),
-        bytes: 1,
-      },
+      compatibilityAttestation:
+        cell.artifact === CONFIG.compatibilityArtifact
+          ? {
+              path: "dist/native/provenance-attestation.json",
+              sha256: "f".repeat(64),
+              bytes: 1,
+            }
+          : null,
     },
   };
   const alternateCell = JSON.parse(JSON.stringify(aggregateCell));
   alternateCell.cell = alternateConfigCell.id;
   alternateCell.target = alternateConfigCell.target;
-  alternateCell.glibc = { family: "glibc", baseline: "2.28", maximumRequired: "2.28" };
+  alternateCell.glibc = fixtureGlibc(provenanceSchema, alternateConfigCell.target);
   alternateCell.attestation = alternateConfigCell.attestation;
   alternateCell.artifact.path = alternateConfigCell.artifact;
   alternateCell.artifact.sha256 = "b".repeat(64);
   alternateCell.reproducibility.rebuild = { checked: true, sha256: "b".repeat(64) };
   alternateCell.build.target = alternateConfigCell.target;
-  alternateCell.build.linker =
-    provenanceSchema.build.cargo.gnuTargetConfigurations[alternateConfigCell.target];
+  alternateCell.build.linker = fixtureWindowsLinker(provenanceSchema, alternateConfigCell.target);
   alternateCell.build.toolchain = provenanceSchema.producerToolchains[alternateConfigCell.target];
   alternateCell.build.cargoArgs = [
     ...singleCell.build.cargoArgs.slice(0, -1),
@@ -890,7 +899,14 @@ function assertAggregateProvenanceMutations({
   alternateCell.input.artifact.sha256 = alternateCell.artifact.sha256;
   alternateCell.input.attestation.path = alternateConfigCell.attestation;
   alternateCell.input.artifactChecksum.path = `${alternateConfigCell.artifact}.sha256`;
-  alternateCell.input.compatibilityAttestation = null;
+  alternateCell.input.compatibilityAttestation =
+    alternateConfigCell.artifact === CONFIG.compatibilityArtifact
+      ? {
+          path: "dist/native/provenance-attestation.json",
+          sha256: "f".repeat(64),
+          bytes: 1,
+        }
+      : null;
   const aggregate = {
     schemaVersion: singleCell.schemaVersion,
     packageName: singleCell.packageName,
@@ -942,6 +958,12 @@ function assertAggregateProvenanceMutations({
         value.cells[0].reproducibility.rebuild = { checked: true, sha256: "c".repeat(64) };
       },
       error: /does not match artifact/u,
+    },
+    {
+      mutate: (value) => {
+        value.cells[0].glibc = { family: "invalid", baseline: "0", maximumRequired: "0" };
+      },
+      error: /GLIBC ABI is invalid/u,
     },
     {
       mutate: (value) => {
@@ -1079,7 +1101,7 @@ test("native artifact attestation rejects altered bytes and notice text before p
             digestFileRecord(NOTICE_PATH, "THIRD-PARTY-NOTICES"),
           ],
         },
-        glibc: null,
+        glibc: fixtureGlibc(provenanceSchema, target.triple),
         artifact: artifactRecord,
         symbol: { tool: "fixture", symbol: "napi_register_module_v1" },
         load: { performed: false, reason: "fixture" },
