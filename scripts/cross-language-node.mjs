@@ -59,11 +59,10 @@ for (const fixture of corpus.fixtures) {
     scene: sceneSnapshot(result.root, handles),
     mutation: { accepted: true, transaction: transaction.toString() },
     style: styleSnapshot(reconciliations),
-    unsupported: {
-      events: "Node host exposes input receipts but no stable cross-language event trace API",
-    },
+    unsupported: {},
     focus: interactions.focus,
     input: interactions.input,
+    events: interactions.events,
     cancel,
     close,
     error: errorSnapshot(stimulus),
@@ -184,7 +183,43 @@ function interactionSnapshots(stimulus, transaction) {
       outcome: dispatched.value.handled ? "completed" : "rejected",
       route: dispatched.value.route,
     },
+    events: eventSnapshots(dispatched.value),
   };
+}
+
+function eventSnapshots(receipt) {
+  const targetId = receipt.targetId;
+  if (typeof targetId !== "bigint" || targetId < 0n) {
+    fail("Node interaction runtime did not identify the dispatched target");
+  }
+  const events = [];
+  const keyboardEvent = receipt.keyboard?.event;
+  if (receipt.event.type === "key" && keyboardEvent !== null && keyboardEvent !== undefined) {
+    events.push({
+      kind: "keyboard",
+      key: receipt.event.key,
+      modifiers: receipt.event.modifiers,
+      sequence: String(events.length + 1),
+      targetId: targetId.toString(),
+    });
+  }
+  const command = receipt.command;
+  if (command !== null) {
+    const commandTargetId = command.targetId ?? targetId;
+    if (typeof commandTargetId !== "bigint" || commandTargetId < 0n) {
+      fail("Node interaction runtime did not identify the command target");
+    }
+    events.push({
+      actionId: String(command.actionId),
+      commandId: command.commandId,
+      inputRoute: command.inputRoute,
+      kind: "action",
+      outcome: receipt.handled ? "completed" : "rejected",
+      sequence: String(events.length + 1),
+      targetId: commandTargetId.toString(),
+    });
+  }
+  return events;
 }
 
 function interactionScene(stimulus, textValue) {
