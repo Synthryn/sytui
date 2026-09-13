@@ -1,3 +1,24 @@
+import type { UICommonProps } from "@sytui/jsx";
+import type { BreadcrumbProps } from "../breadcrumb.ts";
+import type {
+  CenteredStageProps,
+  ContextMenuProps,
+  EditorProps,
+  InputProps,
+  MenuProps,
+  TabsProps,
+} from "../component-types.ts";
+import type { RadioProps, SwitchProps } from "../controls.ts";
+import type { DataGridProps } from "../data-grid.ts";
+import type { MeterProps, PaginationProps, SpinnerProps } from "../catalogue-phase2.ts";
+import type { SecretInputProps } from "../secret-input.ts";
+import type {
+  EmptyStateProps,
+  FailureStateProps,
+  LoadingStateProps,
+  StatusStateProps,
+} from "../states.ts";
+
 export const BREADCRUMB_PROPS = ["items", "label", "currentId", "separator", "children"] as const;
 
 export const CENTERED_STAGE_PROPS = ["children", "label", "maxWidth"] as const;
@@ -217,3 +238,49 @@ export const DATA_GRID_PROPS = [
   "columnResizeCommandId",
   "columnResizeStep",
 ] as const;
+
+type KeysOfUnion<Value> = Value extends unknown ? keyof Value : never;
+// Native input props inherit the optional responsive transport; it is not a catalogue key.
+type ComponentPropKeys<Props> = Exclude<KeysOfUnion<Props>, keyof UICommonProps | "responsive">;
+type HasDuplicates<Names extends readonly unknown[], Seen = never> = Names extends readonly [
+  infer Head,
+  ...infer Tail,
+]
+  ? Head extends Seen
+    ? true
+    : HasDuplicates<Tail, Seen | Head>
+  : false;
+type ExactComponentProps<
+  Props,
+  Names extends readonly string[],
+  Allowed extends PropertyKey = never,
+> = [Exclude<ComponentPropKeys<Props>, Names[number]>] extends [never]
+  ? [Exclude<Names[number], ComponentPropKeys<Props> | Allowed>] extends [never]
+    ? HasDuplicates<Names> extends false
+      ? true
+      : false
+    : false
+  : false;
+
+type PublicPropAssertions = [
+  ExactComponentProps<BreadcrumbProps, typeof BREADCRUMB_PROPS, "children">,
+  ExactComponentProps<CenteredStageProps, typeof CENTERED_STAGE_PROPS, "children">,
+  ExactComponentProps<InputProps, typeof INPUT_PROPS>,
+  ExactComponentProps<EditorProps, typeof EDITOR_PROPS>,
+  ExactComponentProps<RadioProps, typeof RADIO_PROPS>,
+  ExactComponentProps<SwitchProps, typeof SWITCH_PROPS>,
+  ExactComponentProps<SecretInputProps, typeof SECRET_INPUT_PROPS>,
+  ExactComponentProps<TabsProps, typeof TABS_PROPS>,
+  ExactComponentProps<MenuProps, typeof MENU_PROPS>,
+  ExactComponentProps<ContextMenuProps, typeof CONTEXT_MENU_PROPS>,
+  ExactComponentProps<SpinnerProps, typeof SPINNER_PROPS>,
+  ExactComponentProps<MeterProps, typeof METER_PROPS>,
+  ExactComponentProps<PaginationProps, typeof PAGINATION_PROPS>,
+  ExactComponentProps<StatusStateProps, typeof STATUS_STATE_PROPS>,
+  ExactComponentProps<EmptyStateProps, typeof STATE_HELPER_PROPS>,
+  ExactComponentProps<LoadingStateProps, typeof STATE_HELPER_PROPS>,
+  ExactComponentProps<FailureStateProps, typeof STATE_HELPER_PROPS>,
+  ExactComponentProps<DataGridProps, typeof DATA_GRID_PROPS>,
+];
+type AssertTrue<Value extends true> = Value;
+export type PublicPropAssertionsAreExact = AssertTrue<PublicPropAssertions[number]>;
