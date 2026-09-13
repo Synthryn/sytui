@@ -217,13 +217,13 @@ try {
 
 export function darwinSandboxProfile(
   nodeExecutable: string = resolveNodeWorkerRuntime()?.executable ?? process.execPath,
+  runtimeLibraries: readonly string[] = darwinRuntimeLibraries(nodeExecutable),
 ): string {
   // Apple /bin/sh is a selector/compatibility entry point that can dispatch
   // to Bash. Keep both exact names and their resolved aliases in the launch
   // allowlist; omitting Bash makes sandbox-exec deny the shell before Node
   // starts.
   const executables = [nodeExecutable, ...DARWIN_SHELL_PATHS].flatMap(darwinPathAliases);
-  const runtimeLibraries = darwinRuntimeLibraries(nodeExecutable);
   const readableFiles = [
     ...executables,
     "/private/var/select/sh",

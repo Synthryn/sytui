@@ -83,6 +83,8 @@ const processBoundaryAvailable =
   process.platform !== "win32";
 const processBoundaryTestEnabled = processBoundaryAvailable || supportedDarwinRuntime;
 const darwinBoundaryTestEnabled = darwinBoundaryAvailable || supportedDarwinRuntime;
+const DARWIN_PROFILE_NODE_FIXTURE = "/test/runtime/node";
+const DARWIN_PROFILE_RUNTIME_LIBRARY_FIXTURE = "/usr/lib/libSystem.B.dylib";
 
 function requireLinuxBoundary(
   availability: ProcessBoundaryAvailability | null,
@@ -2035,7 +2037,9 @@ describe("production process boundary launchers", () => {
   });
 
   it("never advertises broad Darwin sandbox grants", () => {
-    const profile = darwinSandboxProfile();
+    const profile = darwinSandboxProfile(DARWIN_PROFILE_NODE_FIXTURE, [
+      DARWIN_PROFILE_RUNTIME_LIBRARY_FIXTURE,
+    ]);
     expect(profile).not.toMatch(/\(allow file-read\*\)/u);
     expect(profile).toContain("(allow file-read* (literal");
     expect(profile).not.toContain("(allow mach-lookup)");
@@ -2048,8 +2052,14 @@ describe("production process boundary launchers", () => {
     expect(profile).toMatch(/\(allow file-read\* .*\(literal "\/"\)/u);
   });
 
+  it("omits runtime metadata regex rules when no Darwin libraries are discovered", () => {
+    const profile = darwinSandboxProfile(DARWIN_PROFILE_NODE_FIXTURE, []);
+
+    expect(profile).not.toContain("(regex");
+  });
+
   it("allows the Apple shell dispatcher target without unrelated executables", () => {
-    const profile = darwinSandboxProfile();
+    const profile = darwinSandboxProfile(DARWIN_PROFILE_NODE_FIXTURE, []);
     const processExecRuleStart = profile.indexOf("(allow process-exec ");
     expect(processExecRuleStart).toBeGreaterThanOrEqual(0);
     const processExecRule = profile.slice(processExecRuleStart);
