@@ -374,6 +374,7 @@ impl Session {
     }
 
     /// Admit and dispatch one bounded semantic event batch on this thread.
+    /// Event sequences are assigned by the Rust session in dispatch order.
     #[pyo3(signature = (bytes, maximum=None))]
     fn dispatch_events(
         &self,
@@ -384,7 +385,7 @@ impl Session {
         if self.session.is_none() {
             return Err(closed_error());
         }
-        self.callbacks().dispatch_events_from_session(bytes, maximum, py)
+        self.callbacks().dispatch_events_with_sequence_from_session(bytes, maximum, py)
     }
 
     /// Dispatch events previously admitted to the callback queue.

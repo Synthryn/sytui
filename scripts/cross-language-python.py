@@ -2,11 +2,18 @@
 
 import json
 import os
-import struct
 from pathlib import Path
 
 import sytui
-from sytui_reconciler import Reconciler, ReconcilerError, key_event_batch, text, view
+from sytui_reconciler import (
+    Reconciler,
+    ReconcilerError,
+    command_event_batch,
+    focus_event_batch,
+    key_event_batch,
+    text,
+    view,
+)
 from sytui_reconciler.reconciler import Handle, _encode_batch
 from sytui_reconciler.wire import (
     NATIVE_WIRE_EVENT_MAGIC,
@@ -128,24 +135,13 @@ def required_handle(handles, identity):
 
 
 def event_batch(handle, token, command, key_name):
-    key = key_event_batch(handle.session, handle, token, key=key_name)
-    body = bytearray(key[10:])
-    target = struct.pack("<QQQ", handle.session, handle.node, handle.generation)
-    encoded_command = command.encode("utf-8")
-    body.extend(bytes((5,)))
-    body.extend(struct.pack("<Q", 2))
-    body.extend(bytes((1,)))
-    body.extend(target)
-    body.extend(struct.pack("<Q", token))
-    body.extend(struct.pack("<I", len(encoded_command)))
-    body.extend(encoded_command)
-    body.extend(bytes((0,)))
-    body.extend(bytes((4,)))
-    body.extend(struct.pack("<Q", 3))
-    body.extend(bytes((1,)))
-    body.extend(target)
-    body.extend(bytes((1,)))
+    records = (
+        focus_event_batch(handle.session, handle),
+        key_event_batch(handle.session, handle, token, key=key_name),
+        command_event_batch(handle.session, handle, token, command),
+    )
     revision = NATIVE_WIRE_PROTOCOL_REVISION
+    body = b"".join(record[10:] for record in records)
     return (
         NATIVE_WIRE_EVENT_MAGIC
         + int(revision["major"]).to_bytes(2, "little")

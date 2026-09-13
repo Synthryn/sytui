@@ -416,6 +416,7 @@ pub(crate) struct CallbackState {
     staged: BTreeMap<u64, StagedCallbackEntry>,
     queue: VecDeque<CallbackWork>,
     next_token: u64,
+    next_sequence: u64,
     max_callbacks: usize,
     max_pending: usize,
     max_per_dispatch: usize,
@@ -443,6 +444,7 @@ impl CallbackState {
             staged: BTreeMap::new(),
             queue: VecDeque::new(),
             next_token: 1,
+            next_sequence: 1,
             max_callbacks,
             max_pending,
             max_per_dispatch,
@@ -455,6 +457,22 @@ impl CallbackState {
             asyncio: None,
             next_asyncio_generation: 0,
         }))
+    }
+
+    fn reserve_sequence(&mut self) -> PyResult<EventSequence> {
+        let sequence = EventSequence::new(self.next_sequence)
+            .map_err(|_| SytuiError::new_err("event sequence space is exhausted"))?;
+        self.next_sequence = self
+            .next_sequence
+            .checked_add(1)
+            .ok_or_else(|| SytuiError::new_err("event sequence space is exhausted"))?;
+        Ok(sequence)
+    }
+
+    fn observe_sequence(&mut self, sequence: EventSequence) {
+        if sequence.get() >= self.next_sequence {
+            self.next_sequence = sequence.get().saturating_add(1);
+        }
     }
 }
 
@@ -998,6 +1016,10 @@ impl CallbackRegistry {
     fn enqueue_object(&self, object: &Bound<'_, PyAny>) -> PyResult<DispatchReport> {
         let bytes = extract_bounded_bytes(object, MAX_EVENT_BYTES, "event batch")?;
         let batch = EventBatch::decode(bytes.as_ref()).map_err(event_error)?;
+        self.enqueue_batch(&batch, object.py())
+    }
+
+    fn enqueue_batch(&self, batch: &EventBatch, py: Python<'_>) -> PyResult<DispatchReport> {
         let (report, accepted) = {
             let mut state = lock_state(&self.state)?;
             ensure_open(&state)?;
@@ -1006,6 +1028,7 @@ impl CallbackRegistry {
             let mut dropped = 0;
             let mut ignored = 0;
             for event in batch.events() {
+                state.observe_sequence(event.sequence());
                 if let SemanticEvent::Focus { target, focused, .. } = event {
                     state.focus_seen = true;
                     state.focused_target =
@@ -1045,7 +1068,7 @@ impl CallbackRegistry {
             (report, accepted)
         };
         if accepted > 0 {
-            if let Err(error) = self.schedule_asyncio_inner(object.py(), None) {
+            if let Err(error) = self.schedule_asyncio_inner(py, None) {
                 remember_error(&self.state, error.to_string());
             }
         }
@@ -1119,6 +1142,32 @@ impl CallbackRegistry {
         Ok(DispatchReport::new(&state, 0, 0, ignored, dispatched, errors))
     }
 
+    pub(crate) fn dispatch_events_with_sequence_from_session(
+        &self,
+        object: &Bound<'_, PyAny>,
+        maximum: Option<usize>,
+        py: Python<'_>,
+    ) -> PyResult<DispatchReport> {
+        let bytes = extract_bounded_bytes(object, MAX_EVENT_BYTES, "event batch")?;
+        let batch = EventBatch::decode(bytes.as_ref()).map_err(event_error)?;
+        let events = {
+            let mut state = lock_state(&self.state)?;
+            ensure_owner(&state)?;
+            ensure_open(&state)?;
+            batch
+                .events()
+                .iter()
+                .map(|event| {
+                    state.reserve_sequence().map(|sequence| resequence_event(event, sequence))
+                })
+                .collect::<PyResult<Vec<_>>>()?
+        };
+        let batch = EventBatch::new(batch.revision(), events).map_err(event_error)?;
+        let admitted = self.enqueue_batch(&batch, py)?;
+        let dispatched = self.dispatch_inner(py, maximum)?;
+        Ok(DispatchReport::combine(admitted, dispatched))
+    }
+
     fn dispatch_events_inner(
         &self,
         bytes: &Bound<'_, PyAny>,
@@ -1170,19 +1219,72 @@ impl CallbackRegistry {
     ) -> PyResult<DispatchReport> {
         self.dispatch_inner(py, maximum)
     }
+}
 
-    pub(crate) fn dispatch_events_from_session(
-        &self,
-        bytes: &Bound<'_, PyAny>,
-        maximum: Option<usize>,
-        py: Python<'_>,
-    ) -> PyResult<DispatchReport> {
-        let state = lock_state(&self.state)?;
-        ensure_owner(&state)?;
-        drop(state);
-        let admitted = self.enqueue_object(bytes)?;
-        let dispatched = self.dispatch_inner(py, maximum)?;
-        Ok(DispatchReport::combine(admitted, dispatched))
+fn resequence_event(event: &SemanticEvent, sequence: EventSequence) -> SemanticEvent {
+    match event {
+        SemanticEvent::Key { target, token, key, text, modifiers, phase, .. } => {
+            SemanticEvent::Key {
+                sequence,
+                target: *target,
+                token: *token,
+                key: key.clone(),
+                text: text.clone(),
+                modifiers: *modifiers,
+                phase: *phase,
+            }
+        }
+        SemanticEvent::Pointer {
+            target,
+            pointer,
+            phase,
+            button,
+            column,
+            row,
+            delta_column,
+            delta_row,
+            modifiers,
+            ..
+        } => SemanticEvent::Pointer {
+            sequence,
+            target: *target,
+            pointer: *pointer,
+            phase: *phase,
+            button: *button,
+            column: *column,
+            row: *row,
+            delta_column: *delta_column,
+            delta_row: *delta_row,
+            modifiers: *modifiers,
+        },
+        SemanticEvent::Resize { columns, rows, .. } => {
+            SemanticEvent::Resize { sequence, columns: *columns, rows: *rows }
+        }
+        SemanticEvent::Focus { target, focused, .. } => {
+            SemanticEvent::Focus { sequence, target: *target, focused: *focused }
+        }
+        SemanticEvent::Command { target, token, command, outcome, .. } => SemanticEvent::Command {
+            sequence,
+            target: *target,
+            token: *token,
+            command: command.clone(),
+            outcome: *outcome,
+        },
+        SemanticEvent::Diagnostic { target, severity, code, detail, .. } => {
+            SemanticEvent::Diagnostic {
+                sequence,
+                target: *target,
+                severity: *severity,
+                code: code.clone(),
+                detail: detail.clone(),
+            }
+        }
+        SemanticEvent::Lifecycle { session, outcome, detail, .. } => SemanticEvent::Lifecycle {
+            sequence,
+            session: *session,
+            outcome: *outcome,
+            detail: detail.clone(),
+        },
     }
 }
 

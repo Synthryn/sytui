@@ -7,6 +7,7 @@ from sytui_reconciler import (
     Reconciler,
     ReconcilerError,
     State,
+    command_event_batch,
     component,
     focus_event_batch,
     key_event_batch,
@@ -494,6 +495,50 @@ class ReconcilerTests(unittest.TestCase):
         removed = session.snapshot()
         self.assertIsNone(removed["focus"]["focusedNodeId"])
         self.assertIsNone(removed["semanticSnapshot"]["focusedNodeId"])
+        session.close()
+
+    @unittest.skipUnless(_native is not None, "build the PyO3 wheel for native smoke")
+    def test_native_input_sequence_is_monotonic_across_focus_key_action_and_blur(self):
+        session = _native.create_session(80, 24)
+        calls = []
+        reconciler = Reconciler(session)
+        reconciler.bind_callback("root/key:status", calls.append)
+        result = reconciler.reconcile(
+            view(
+                text(
+                    "ready",
+                    key="status",
+                    style={"interaction": {"focusable": True}},
+                    bindings=[
+                        {
+                            "actionId": "1",
+                            "commandId": "shell.activate",
+                            "keyboardRoutes": [{"keys": ["Enter"]}],
+                        }
+                    ],
+                    semantics={"role": "button", "name": "ready", "value": "ready"},
+                ),
+                key="root",
+            )
+        )
+        target = result.handles["root/key:status"]
+        token = next(operation["token"] for operation in result.operations if operation["kind"] == "callback-token")
+        session.dispatch_events(focus_event_batch(session.session_id(), target))
+        session.dispatch_events(key_event_batch(session.session_id(), target, token))
+        session.dispatch_events(
+            command_event_batch(session.session_id(), target, token, "shell.activate")
+        )
+        action_snapshot = session.snapshot()
+        session.dispatch_events(focus_event_batch(session.session_id(), target, focused=False))
+        blur_snapshot = session.snapshot()
+        session.dispatch_events(focus_event_batch(session.session_id(), target))
+
+        self.assertEqual([event.sequence for event in calls], [1, 2, 3, 4, 5])
+        self.assertEqual([event.kind for event in calls], ["focus", "key", "command", "focus", "focus"])
+        self.assertEqual(action_snapshot["events"][0]["sequence"], "3")
+        self.assertIsNone(blur_snapshot["focus"]["focusedNodeId"])
+        self.assertIsNone(blur_snapshot["semanticSnapshot"]["focusedNodeId"])
+        self.assertEqual(session.snapshot()["focus"]["focusedNodeId"], "2")
         session.close()
 
     @unittest.skipUnless(_native is not None, "build the PyO3 wheel for native smoke")

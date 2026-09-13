@@ -3,6 +3,7 @@
 from .fixture import (
     STATUS_CLASSES,
     STYLE_CLASSES,
+    command_event_batch,
     focus_event_batch,
     forced_cell,
     key_event_batch,
@@ -59,6 +60,7 @@ __all__ = [
     "create_component_reconciler",
     "forced_cell",
     "focus_event_batch",
+    "command_event_batch",
     "STATUS_CLASSES",
     "STYLE_CLASSES",
     "key_event_batch",
