@@ -8,7 +8,6 @@ import {
   mkdirSync,
   readFileSync,
   readdirSync,
-  realpathSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
@@ -20,56 +19,9 @@ import { trustedGitExecutable } from "../packages/sytui/scripts/native-provenanc
 const SOURCE_REVISION_PATTERN = /^[0-9a-f]{40}$/u;
 const STORE_PREFIX = "sytui-act-git-";
 const MAX_OBJECT_BYTES = 128 * 1024 * 1024;
-const LOCAL_ACT_GIT_DIR = "/sytui-act-git";
-const GIT_SPECIAL_PATH_CHARACTERS = Object.freeze(["*", "?", "[", "]", "~", "%", "\\"]);
 
 function fail(message) {
   throw new Error(`local Act Git store: ${message}`);
-}
-
-function hasControlCharacter(path) {
-  for (const character of path) {
-    const code = character.codePointAt(0);
-    if (code !== undefined && (code <= 0x1f || (code >= 0x7f && code <= 0x9f))) return true;
-  }
-  return false;
-}
-
-function assertSafeGitPath(path, label) {
-  if (
-    typeof path !== "string" ||
-    path.length === 0 ||
-    !path.startsWith("/") ||
-    hasControlCharacter(path) ||
-    GIT_SPECIAL_PATH_CHARACTERS.some((character) => path.includes(character))
-  ) {
-    fail(`${label} is not a literal physical path`);
-  }
-}
-
-export function verifyLocalActCheckout({
-  act = process.env.ACT,
-  gitDirectory = process.env.SYTUI_GIT_DIR,
-  workspace = process.env.GITHUB_WORKSPACE,
-  currentDirectory = process.cwd(),
-  realpath = realpathSync,
-} = {}) {
-  if (act !== "true") return null;
-  if (gitDirectory !== LOCAL_ACT_GIT_DIR) fail(`ACT requires SYTUI_GIT_DIR=${LOCAL_ACT_GIT_DIR}`);
-  assertSafeGitPath(workspace, "GITHUB_WORKSPACE");
-  let physicalCurrent;
-  let physicalWorkspace;
-  try {
-    physicalCurrent = realpath(currentDirectory);
-    physicalWorkspace = realpath(workspace);
-  } catch (error) {
-    throw new Error("local Act Git store: could not resolve the checkout path", { cause: error });
-  }
-  assertSafeGitPath(physicalCurrent, "current checkout");
-  assertSafeGitPath(physicalWorkspace, "GITHUB_WORKSPACE");
-  if (physicalCurrent !== physicalWorkspace)
-    fail("GITHUB_WORKSPACE does not match the physical current checkout");
-  return Object.freeze({ gitDirectory: LOCAL_ACT_GIT_DIR, workspace: physicalCurrent });
 }
 
 function gitEnvironment(overrides = {}) {

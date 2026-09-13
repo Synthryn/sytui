@@ -1,6 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { existsSync, lstatSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { dirname, join, resolve, win32 } from "node:path";
+import { verifyLocalActCheckout } from "../../../scripts/local-act-checkout.mjs";
 
 const REPOSITORY_ROOT = resolve(import.meta.dirname, "../../..");
 const OXFMT_PACKAGE_PATH = resolve(REPOSITORY_ROOT, "node_modules/oxfmt/package.json");
@@ -19,27 +20,6 @@ const TRUSTED_WINDOWS_GIT_DIRECTORIES = Object.freeze([
   "C:\\Program Files (x86)\\Git\\cmd",
   "C:\\Program Files (x86)\\Git\\bin",
 ]);
-const LOCAL_ACT_GIT_DIR = "/sytui-act-git";
-const GIT_SPECIAL_PATH_CHARACTERS = Object.freeze(["*", "?", "[", "]", "~", "%", "\\"]);
-
-function hasControlCharacter(path) {
-  for (const character of path) {
-    const code = character.codePointAt(0);
-    if (code !== undefined && (code <= 0x1f || (code >= 0x7f && code <= 0x9f))) return true;
-  }
-  return false;
-}
-
-function isLiteralGitPath(path) {
-  return (
-    typeof path === "string" &&
-    path.length > 0 &&
-    path.startsWith("/") &&
-    !hasControlCharacter(path) &&
-    !GIT_SPECIAL_PATH_CHARACTERS.some((character) => path.includes(character))
-  );
-}
-
 function assertRecord(value) {
   if (value === null || typeof value !== "object" || Array.isArray(value))
     throw new Error("native provenance oxfmt package is malformed");
@@ -150,29 +130,15 @@ export function runTrustedGit(
 ) {
   let safeDirectory;
   if (inheritedEnvironment.ACT === "true") {
-    if (inheritedEnvironment.SYTUI_GIT_DIR !== LOCAL_ACT_GIT_DIR)
-      throw new Error(`native provenance requires SYTUI_GIT_DIR=${LOCAL_ACT_GIT_DIR} under Act`);
+    const checkout = verifyLocalActCheckout({
+      act: inheritedEnvironment.ACT,
+      gitDirectory: inheritedEnvironment.SYTUI_GIT_DIR,
+      workspace: inheritedEnvironment.GITHUB_WORKSPACE,
+      currentDirectory: root,
+      realpath,
+    });
     if (platform === "linux") {
-      const workspace = inheritedEnvironment.GITHUB_WORKSPACE;
-      if (!isLiteralGitPath(workspace)) {
-        throw new Error("native provenance requires a literal GITHUB_WORKSPACE path under Act");
-      }
-      let physicalRoot;
-      let physicalWorkspace;
-      try {
-        physicalRoot = realpath(root);
-        physicalWorkspace = realpath(workspace);
-      } catch (error) {
-        throw new Error("native provenance could not resolve the Act checkout path", {
-          cause: error,
-        });
-      }
-      if (!isLiteralGitPath(physicalRoot) || !isLiteralGitPath(physicalWorkspace)) {
-        throw new Error("native provenance resolved an unsafe Act checkout path");
-      }
-      if (physicalRoot !== physicalWorkspace)
-        throw new Error("native provenance Act checkout does not match GITHUB_WORKSPACE");
-      safeDirectory = physicalRoot;
+      safeDirectory = checkout.workspace;
     }
   }
   const environment = Object.fromEntries(

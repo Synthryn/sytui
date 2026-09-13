@@ -50,13 +50,15 @@ import {
   snapshotPinnedReleaseToolchain,
   verifyPinnedReleaseToolchain,
 } from "./release-toolchain.mjs";
-import { createIsolatedGitStore, verifyLocalActCheckout } from "./local-ci-git-store.mjs";
+import { createIsolatedGitStore } from "./local-ci-git-store.mjs";
+import { verifyLocalActCheckout } from "./local-act-checkout.mjs";
 import { runTrustedGit } from "../packages/sytui/scripts/native-provenance-format.mjs";
 
 const ROOT = resolve(import.meta.dirname, "..");
 const NATIVE_PROVENANCE_SCHEMA = JSON.parse(
   readFileSync(join(ROOT, "packages/sytui-host-node/native-provenance-schema.json"), "utf8"),
 );
+const identityPath = (path) => path;
 
 function darwinTarget() {
   return process.arch === "arm64" ? "aarch64-apple-darwin" : "x86_64-apple-darwin";
@@ -874,6 +876,10 @@ void test("preserves local Act Git source identity without credentials", () => {
   assert.match(workflow, /Restore local isolated Git source identity/u);
   assert.match(workflow, /if \[\[ -e \.git \]\]; then[\s\S]*?rm \.git/u);
   assert.match(workflow, /if: \$\{\{ env\.ACT == 'true' \}\}/u);
+  assert.match(
+    workflow,
+    /import \{ verifyLocalActCheckout \} from "\.\/scripts\/local-act-checkout\.mjs"/u,
+  );
   assert.match(workflow, /verifyLocalActCheckout/u);
   assert.match(
     workflow,
@@ -890,103 +896,158 @@ void test("preserves local Act Git source identity without credentials", () => {
 
 void test("verifies the local Act checkout before exporting Git trust", () => {
   const physicalCheckout = "/workspace/sytui";
-  const realpath = (path) => {
-    if (path === "/workspace/link" || path === physicalCheckout) return physicalCheckout;
-    throw new Error(`missing path: ${path}`);
-  };
-  assert.deepEqual(
-    verifyLocalActCheckout({
-      act: "true",
+  const cases = [
+    {
+      name: "literal physical checkout",
+      currentDirectory: physicalCheckout,
+      workspace: physicalCheckout,
       gitDirectory: "/sytui-act-git",
-      workspace: "/workspace/link",
+      realpath: identityPath,
+      expected: { gitDirectory: "/sytui-act-git", workspace: physicalCheckout },
+    },
+    {
+      name: "workspace symlink",
       currentDirectory: physicalCheckout,
-      realpath,
-    }),
-    { gitDirectory: "/sytui-act-git", workspace: physicalCheckout },
-  );
-  assert.equal(
-    verifyLocalActCheckout({
-      act: "false",
+      workspace: "/workspace/link",
+      gitDirectory: "/sytui-act-git",
+      realpath: (path) => (path === "/workspace/link" ? physicalCheckout : path),
+      error: /must equal its physical realpath/u,
+    },
+    {
+      name: "current checkout symlink",
+      currentDirectory: "/workspace/link",
+      workspace: physicalCheckout,
+      gitDirectory: "/sytui-act-git",
+      realpath: (path) => (path === "/workspace/link" ? physicalCheckout : path),
+      error: /must equal its physical realpath/u,
+    },
+    {
+      name: "workspace parent alias",
+      currentDirectory: physicalCheckout,
+      workspace: "/workspace/sytui/../sytui",
+      gitDirectory: "/sytui-act-git",
+      realpath: identityPath,
+      error: /contains a path alias/u,
+    },
+    {
+      name: "workspace duplicate separator",
+      currentDirectory: physicalCheckout,
+      workspace: "/workspace//sytui",
+      gitDirectory: "/sytui-act-git",
+      realpath: identityPath,
+      error: /contains a path alias/u,
+    },
+    {
+      name: "workspace trailing separator",
+      currentDirectory: physicalCheckout,
+      workspace: "/workspace/sytui/",
+      gitDirectory: "/sytui-act-git",
+      realpath: identityPath,
+      error: /contains a path alias/u,
+    },
+    {
+      name: "workspace wildcard",
+      currentDirectory: physicalCheckout,
+      workspace: "/workspace/*",
+      gitDirectory: "/sytui-act-git",
+      realpath: identityPath,
+      error: /not a literal physical path/u,
+    },
+    {
+      name: "workspace question wildcard",
+      currentDirectory: physicalCheckout,
+      workspace: "/workspace/with?glob",
+      gitDirectory: "/sytui-act-git",
+      realpath: identityPath,
+      error: /not a literal physical path/u,
+    },
+    {
+      name: "workspace control character",
+      currentDirectory: physicalCheckout,
+      workspace: "/workspace/with\nnewline",
+      gitDirectory: "/sytui-act-git",
+      realpath: identityPath,
+      error: /not a literal physical path/u,
+    },
+    {
+      name: "workspace NUL character",
+      currentDirectory: physicalCheckout,
+      workspace: "/workspace/with\0nul",
+      gitDirectory: "/sytui-act-git",
+      realpath: identityPath,
+      error: /not a literal physical path/u,
+    },
+    {
+      name: "workspace Git interpolation",
+      currentDirectory: physicalCheckout,
+      workspace: "/workspace/%(prefix)/repo",
+      gitDirectory: "/sytui-act-git",
+      realpath: identityPath,
+      error: /not a literal physical path/u,
+    },
+    {
+      name: "wrong Git store",
+      currentDirectory: physicalCheckout,
+      workspace: physicalCheckout,
       gitDirectory: "/attacker-git",
-      workspace: "/workspace/link",
-      currentDirectory: physicalCheckout,
-      realpath,
-    }),
+      realpath: identityPath,
+      error: /ACT requires SYTUI_GIT_DIR=\/sytui-act-git/u,
+    },
+  ];
+  for (const testCase of cases) {
+    const options = {
+      act: "true",
+      gitDirectory: testCase.gitDirectory,
+      workspace: testCase.workspace,
+      currentDirectory: testCase.currentDirectory,
+      realpath: testCase.realpath,
+    };
+    if (testCase.expected !== undefined) {
+      assert.deepEqual(verifyLocalActCheckout(options), testCase.expected, testCase.name);
+      const calls = [];
+      runTrustedGit(["status"], testCase.currentDirectory, {
+        platform: "linux",
+        environment: {
+          ACT: "true",
+          SYTUI_GIT_DIR: testCase.gitDirectory,
+          GITHUB_WORKSPACE: testCase.workspace,
+        },
+        realpath: testCase.realpath,
+        execute(path, args, executeOptions) {
+          calls.push({ args, executeOptions, path });
+          return "ok";
+        },
+      });
+      assert.deepEqual(
+        calls[0].args,
+        ["-c", `safe.directory=${physicalCheckout}`, "--no-replace-objects", "status"],
+        testCase.name,
+      );
+    } else {
+      assert.throws(() => verifyLocalActCheckout(options), testCase.error, testCase.name);
+      assert.throws(
+        () =>
+          runTrustedGit(["status"], testCase.currentDirectory, {
+            platform: "linux",
+            environment: {
+              ACT: "true",
+              SYTUI_GIT_DIR: testCase.gitDirectory,
+              GITHUB_WORKSPACE: testCase.workspace,
+            },
+            realpath: testCase.realpath,
+            execute() {
+              throw new Error("trusted Git should not execute");
+            },
+          }),
+        testCase.error,
+        testCase.name,
+      );
+    }
+  }
+  assert.equal(
+    verifyLocalActCheckout({ act: "false", gitDirectory: "/attacker-git", workspace: "*" }),
     null,
   );
-  assert.throws(
-    () =>
-      verifyLocalActCheckout({
-        act: "true",
-        gitDirectory: "/attacker-git",
-        workspace: "/workspace/link",
-        currentDirectory: physicalCheckout,
-        realpath,
-      }),
-    /ACT requires SYTUI_GIT_DIR=\/sytui-act-git/u,
-  );
-  assert.throws(
-    () =>
-      verifyLocalActCheckout({
-        act: "true",
-        gitDirectory: "/sytui-act-git",
-        workspace: "/workspace/other",
-        currentDirectory: physicalCheckout,
-        realpath: (path) => (path === "/workspace/other" ? "/workspace/other" : physicalCheckout),
-      }),
-    /GITHUB_WORKSPACE does not match/u,
-  );
-  for (const workspace of [
-    "/workspace/*",
-    "/workspace/with?glob",
-    "/workspace/with\nnewline",
-    "/workspace/with\rreturn",
-    "/workspace/with\0nul",
-    "/workspace/%(prefix)/repo",
-  ]) {
-    assert.throws(
-      () =>
-        verifyLocalActCheckout({
-          act: "true",
-          gitDirectory: "/sytui-act-git",
-          workspace,
-          currentDirectory: physicalCheckout,
-          realpath,
-        }),
-      /GITHUB_WORKSPACE is not a literal physical path/u,
-      workspace,
-    );
-  }
-  for (const environment of [
-    { ACT: "true", SYTUI_GIT_DIR: "/attacker-git", GITHUB_WORKSPACE: physicalCheckout },
-    { ACT: "true", SYTUI_GIT_DIR: "/sytui-act-git", GITHUB_WORKSPACE: `${physicalCheckout}/*` },
-  ]) {
-    assert.throws(
-      () => runTrustedGit(["status"], physicalCheckout, { platform: "linux", environment }),
-      /(?:requires SYTUI_GIT_DIR=\/sytui-act-git under Act|literal GITHUB_WORKSPACE path under Act)/u,
-      environment,
-    );
-  }
-  const calls = [];
-  runTrustedGit(["status"], physicalCheckout, {
-    platform: "linux",
-    environment: {
-      ACT: "true",
-      SYTUI_GIT_DIR: "/sytui-act-git",
-      GITHUB_WORKSPACE: physicalCheckout,
-    },
-    realpath: () => physicalCheckout,
-    execute(path, args, options) {
-      calls.push({ args, options, path });
-      return "ok";
-    },
-  });
-  assert.deepEqual(calls[0].args, [
-    "-c",
-    `safe.directory=${physicalCheckout}`,
-    "--no-replace-objects",
-    "status",
-  ]);
 });
 
 void test("isolates the local Act Git closure and cleans it after use", () => {

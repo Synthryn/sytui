@@ -65,7 +65,7 @@ jobs:
           set -euo pipefail
           checkout_root="$(
             node --input-type=module -e '
-              import { verifyLocalActCheckout } from "./scripts/local-ci-git-store.mjs";
+              import { verifyLocalActCheckout } from "./scripts/local-act-checkout.mjs";
               const checkout = verifyLocalActCheckout();
               if (checkout === null) throw new Error("local Act checkout verification was skipped");
               process.stdout.write(checkout.workspace + "\n");
