@@ -17,6 +17,7 @@ import type {
   NativeSessionHandle,
 } from "./native.ts";
 import { snapshotNativeCommitSubmission } from "./native-recovery-snapshot.ts";
+import { snapshotNativeMotionIntents } from "./native-motion-intent-snapshot.ts";
 import { isNativeUint8Array } from "./native-safe.ts";
 
 export interface NativeOrchestratorSourceChange {
@@ -154,17 +155,10 @@ export function normalizeNativeOrchestratorReconcileResult(
       motionIntents: EMPTY_NATIVE_MOTION_INTENTS,
     });
   }
-  if (!isNativeMotionIntentCollection(result.motionIntents)) {
-    throw new TypeError("native reconciler returned an invalid motion intent collection");
-  }
   return Object.freeze({
     submission: snapshotReconcileSubmission(result.submission),
-    motionIntents: Object.freeze([...result.motionIntents]),
+    motionIntents: snapshotNativeMotionIntents(result.motionIntents),
   });
-}
-
-function isNativeMotionIntentCollection(value: unknown): boolean {
-  return Array.isArray(value);
 }
 
 function isNativeOrchestratorReconcileResult(
