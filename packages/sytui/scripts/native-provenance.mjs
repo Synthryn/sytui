@@ -705,7 +705,9 @@ export function assertNativeArtifactAttestation({
 export function writeNativeDependencyInventory(inventory = generateNativeDependencyInventory()) {
   writeFileSync(INVENTORY_PATH, provenanceFormat.prettyJson(inventory));
   provenanceFormat.formatGeneratedJson(INVENTORY_PATH);
-  writeFileSync(ROOT_NOTICE_PATH, renderNativeNotice(inventory));
+  const notice = renderNativeNotice(inventory);
+  writeFileSync(ROOT_NOTICE_PATH, notice);
+  writeFileSync(join(HOST_ROOT, "THIRD-PARTY-NOTICES"), notice);
   return inventory;
 }
 
