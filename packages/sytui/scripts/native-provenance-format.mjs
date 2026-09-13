@@ -20,6 +20,25 @@ const TRUSTED_WINDOWS_GIT_DIRECTORIES = Object.freeze([
   "C:\\Program Files (x86)\\Git\\bin",
 ]);
 const LOCAL_ACT_GIT_DIR = "/sytui-act-git";
+const GIT_SPECIAL_PATH_CHARACTERS = Object.freeze(["*", "?", "[", "]", "~", "%", "\\"]);
+
+function hasControlCharacter(path) {
+  for (const character of path) {
+    const code = character.codePointAt(0);
+    if (code !== undefined && (code <= 0x1f || (code >= 0x7f && code <= 0x9f))) return true;
+  }
+  return false;
+}
+
+function isLiteralGitPath(path) {
+  return (
+    typeof path === "string" &&
+    path.length > 0 &&
+    path.startsWith("/") &&
+    !hasControlCharacter(path) &&
+    !GIT_SPECIAL_PATH_CHARACTERS.some((character) => path.includes(character))
+  );
+}
 
 function assertRecord(value) {
   if (value === null || typeof value !== "object" || Array.isArray(value))
@@ -129,11 +148,33 @@ export function runTrustedGit(
     execute = execFileSync,
   } = {},
 ) {
-  const trustLocalActCheckout =
-    platform === "linux" &&
-    root === REPOSITORY_ROOT &&
-    inheritedEnvironment.ACT === "true" &&
-    inheritedEnvironment.SYTUI_GIT_DIR === LOCAL_ACT_GIT_DIR;
+  let safeDirectory;
+  if (inheritedEnvironment.ACT === "true") {
+    if (inheritedEnvironment.SYTUI_GIT_DIR !== LOCAL_ACT_GIT_DIR)
+      throw new Error(`native provenance requires SYTUI_GIT_DIR=${LOCAL_ACT_GIT_DIR} under Act`);
+    if (platform === "linux") {
+      const workspace = inheritedEnvironment.GITHUB_WORKSPACE;
+      if (!isLiteralGitPath(workspace)) {
+        throw new Error("native provenance requires a literal GITHUB_WORKSPACE path under Act");
+      }
+      let physicalRoot;
+      let physicalWorkspace;
+      try {
+        physicalRoot = realpath(root);
+        physicalWorkspace = realpath(workspace);
+      } catch (error) {
+        throw new Error("native provenance could not resolve the Act checkout path", {
+          cause: error,
+        });
+      }
+      if (!isLiteralGitPath(physicalRoot) || !isLiteralGitPath(physicalWorkspace)) {
+        throw new Error("native provenance resolved an unsafe Act checkout path");
+      }
+      if (physicalRoot !== physicalWorkspace)
+        throw new Error("native provenance Act checkout does not match GITHUB_WORKSPACE");
+      safeDirectory = physicalRoot;
+    }
+  }
   const environment = Object.fromEntries(
     Object.entries(inheritedEnvironment).filter(([name]) => !name.toLowerCase().startsWith("git_")),
   );
@@ -147,7 +188,7 @@ export function runTrustedGit(
   return execute(
     trustedGitExecutable({ platform, lstat, realpath }),
     [
-      ...(trustLocalActCheckout ? ["-c", `safe.directory=${REPOSITORY_ROOT}`] : []),
+      ...(safeDirectory === undefined ? [] : ["-c", `safe.directory=${safeDirectory}`]),
       "--no-replace-objects",
       ...args,
     ],
