@@ -1,6 +1,8 @@
 //! Native ownership for capability-gated RGBA pixel surfaces.
 
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
+#[cfg(test)]
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, atomic::AtomicU64};
 
 use napi::bindgen_prelude::{ExternalRef, Uint8Array};
@@ -200,6 +202,8 @@ struct PixelSurfaceState {
 pub(crate) struct PixelSurfaceLedger {
     session_id: u64,
     state: Arc<Mutex<PixelSurfaceState>>,
+    #[cfg(test)]
+    fail_next_clear: Arc<AtomicBool>,
 }
 
 impl PixelSurfaceLedger {
@@ -215,7 +219,14 @@ impl PixelSurfaceLedger {
                 entries: BTreeMap::new(),
                 cleanup_tombstones: VecDeque::new(),
             })),
+            #[cfg(test)]
+            fail_next_clear: Arc::new(AtomicBool::new(false)),
         }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn fail_next_clear(&self) {
+        self.fail_next_clear.store(true, Ordering::Release);
     }
 
     pub(crate) fn capability(&self) -> BindingResult<NativePixelSurfaceCapability> {
@@ -553,6 +564,10 @@ impl PixelSurfaceLedger {
     }
 
     pub(crate) fn clear(&self) -> BindingResult<()> {
+        #[cfg(test)]
+        if self.fail_next_clear.swap(false, Ordering::AcqRel) {
+            return Err(BindingError::internal("injected pixel surface cleanup failure"));
+        }
         let mut state = self.lock_state()?;
         state.resident_bytes = 0;
         state.authority = None;

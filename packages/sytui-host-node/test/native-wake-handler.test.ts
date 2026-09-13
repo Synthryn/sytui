@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { nativeSessionHandle, type NativeSessionHandle } from "../src/native.ts";
 
@@ -87,5 +87,43 @@ describe("native wake-handler boundary", () => {
     expect(disposeCalls).toBe(1);
     expect(session.isDisposed()).toBe(true);
     expect(() => session.commit(new Uint8Array())).toThrow("native session is disposed");
+  });
+
+  it("does not cache a failed native close as completed", () => {
+    let disposed = false;
+    const failure = new Error("pixel cleanup unavailable");
+    const dispose = vi
+      .fn<() => void>()
+      .mockImplementationOnce(() => {
+        throw failure;
+      })
+      .mockImplementationOnce(() => {
+        disposed = true;
+      });
+    const native = {
+      commit: () => ({ accepted: true, queued: 0, transaction: "1", woke: false }),
+      dispose,
+      drainEvents: () => [],
+      drainInputEvents: () => new Uint8Array(),
+      drainOutput: () => new Uint8Array(),
+      feedInput: () => 0,
+      isDisposed: () => disposed,
+      lastFrameRevision: () => null,
+      pendingEvents: () => 0,
+      pendingInputEvents: () => 0,
+      pendingOutput: () => 0,
+      resize: () => ({ columns: 1, rows: 1, sequence: "1", woke: false }),
+      setWakeHandler: () => undefined,
+      wakeCount: () => 0,
+    };
+    const session = nativeSessionHandle(native, "retry-close-test");
+
+    expect(() => session.close()).toThrow(failure);
+    expect(session.isDisposed()).toBe(false);
+    session.dispose();
+    expect(dispose).toHaveBeenCalledTimes(2);
+    expect(session.isDisposed()).toBe(true);
+    session.close();
+    expect(dispose).toHaveBeenCalledTimes(2);
   });
 });

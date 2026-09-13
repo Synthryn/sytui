@@ -4864,6 +4864,20 @@ mod tests {
         session.dispose_handle().expect("completed disposal is a no-op");
     }
 
+    #[test]
+    fn disposal_retries_after_final_pixel_cleanup_failure() {
+        let session = NativeSession::with_event_limit(2);
+        session.pixel_surfaces.fail_next_clear();
+
+        let error = session.dispose_handle().expect_err("injected pixel cleanup failure");
+        assert_eq!(error.kind(), BindingErrorKind::Internal);
+        assert!(!session.is_disposed_handle().expect("failed cleanup remains active"));
+
+        session.dispose_handle().expect("pixel cleanup retry succeeds");
+        assert!(session.is_disposed_handle().expect("cleanup completed"));
+        session.dispose_handle().expect("completed disposal is a no-op");
+    }
+
     fn blocked_dispatch_hook() -> Arc<super::WakeDispatchHook> {
         Arc::new(super::WakeDispatchHook {
             armed: AtomicBool::new(true),

@@ -3460,8 +3460,8 @@ impl NativeSession {
             }
         }
         self.wake_count.store(0, Ordering::Release);
-        self.wake_cleanup_complete.store(true, Ordering::Release);
         self.pixel_surfaces.clear()?;
+        self.wake_cleanup_complete.store(true, Ordering::Release);
         Ok(())
     }
 
