@@ -7,7 +7,7 @@ import { test } from "node:test";
 const root = resolve(import.meta.dirname, "..");
 const corpusPath = join(root, "spec", "sytui", "cross-language-corpus.json");
 
-test("Node conformance emits canonical host keyboard and action events", () => {
+void test("Node conformance emits canonical host keyboard and action events", () => {
   const environment = {
     ...process.env,
     SYTUI_CONFORMANCE_CORPUS: corpusPath,
