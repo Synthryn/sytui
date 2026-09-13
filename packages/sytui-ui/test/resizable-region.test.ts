@@ -26,6 +26,14 @@ function pointerButtonFor(
   return node;
 }
 
+function separatorFor(
+  scene: ReturnType<typeof projectUi>,
+): ReturnType<typeof projectUi>["nodes"][number] {
+  const node = scene.nodes.find((candidate) => candidate.semantics?.role === "separator");
+  if (node === undefined) throw new Error("missing resize handle");
+  return node;
+}
+
 describe("@sytui/ui resizable region", () => {
   it("renders a bounded horizontal region with an accessible cell handle", () => {
     const region = ResizableRegion({
@@ -274,6 +282,47 @@ describe("@sytui/ui resizable region", () => {
       });
     },
   );
+
+  it("projects corner pointer affordances outside the one-cell handle", async () => {
+    const region = ResizableRegion({
+      id: "both",
+      axis: "both",
+      columns: 20,
+      rows: 12,
+      width: 6,
+      height: 4,
+      children: "content",
+    });
+    const handle = byId(region, "both:handle");
+    const scene = projectUi(region);
+    const registry = createActionRegistry();
+    const commands = [
+      ["resizable-region.resize-decrease", "decrease resizable region resize handle", "ArrowLeft"],
+      ["resizable-region.resize-increase", "increase resizable region resize handle", "ArrowRight"],
+      ["resizable-region.resize-reset", "reset resizable region resize handle", "Home"],
+      ["resizable-region.cancel", "cancel resizable region resize handle", "Escape"],
+    ] as const;
+
+    expect(handle.children).toHaveLength(1);
+    for (const [commandId] of commands) {
+      expect(registry.register(commandId, () => undefined)).toMatchObject({ ok: true });
+    }
+    for (const [commandId, label, key] of commands) {
+      const keyboardNode = separatorFor(scene);
+      const pointerNode = pointerButtonFor(scene, label);
+      expect(pointerNode.id).not.toBe(keyboardNode.id);
+      await expect(
+        registry.dispatch(scene, keyboardNode.id, { kind: "keyboard", key }),
+      ).resolves.toMatchObject({ ok: true, value: { commandId } });
+      await expect(
+        registry.dispatch(scene, pointerNode.id, {
+          kind: "pointer",
+          gesture: "activate",
+          button: "primary",
+        }),
+      ).resolves.toMatchObject({ ok: true, value: { commandId } });
+    }
+  });
 
   it("bounds independent corner axes and retains cancel after a drag route", () => {
     const region = ResizableRegion({

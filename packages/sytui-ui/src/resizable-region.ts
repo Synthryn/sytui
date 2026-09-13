@@ -417,21 +417,32 @@ function cornerChildren(options: {
   readonly geometry: RegionGeometry;
   readonly content: UIElement;
   readonly handle: UIElement;
+  readonly unavailable: boolean;
 }): readonly UIElement[] {
   const { geometry } = options;
+  const affordances =
+    options.options.handleBindings === undefined
+      ? resizePointerAffordances(
+          { ...options.options, label: options.options.handleLabel },
+          options.unavailable,
+        )
+      : Object.freeze([]);
+  const left = geometry.horizontalEdge === "left";
   const spacer = NativeView(
     cleanProps({
-      children: undefined,
+      children: affordances.length === 0 ? undefined : affordances,
       style: {
         layout: {
+          direction: "row",
           width: cells(Math.max(0, geometry.contentWidth)),
           height: cells(1),
+          justify: left ? "start" : "end",
+          overflow: "clip",
         },
       },
     }),
   );
   const top = geometry.verticalEdge === "top";
-  const left = geometry.horizontalEdge === "left";
   const handleRow = NativeView(
     cleanProps({
       children: left ? [options.handle, spacer] : [spacer, options.handle],
