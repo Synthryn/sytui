@@ -4,6 +4,7 @@ import { appendCustomPaintMutation } from "./custom-paint.ts";
 import { appendStyleClassMutation, emitPropertyMap } from "./mutation-batching.ts";
 import { appendHostOrder, createHostOrderState, insertHostOrderBefore } from "./host-order.ts";
 import type { HostRecord, MutableHostIdentityStats } from "./host-identity.ts";
+import { hasEnabledMotion } from "./native-motion-intent.ts";
 
 const ROOT_IDENTITY = "root";
 
@@ -117,7 +118,14 @@ export function emitCreatesAndUpdates(
       next.handle,
     );
     emitPropertyMap(next.handle, next.properties, previous.properties, "property", operations);
-    emitPropertyMap(next.handle, next.styles, previous.styles, "style", operations);
+    emitPropertyMap(
+      next.handle,
+      next.styles,
+      previous.styles,
+      "style",
+      operations,
+      previous.motion !== null && !hasEnabledMotion(next.motion),
+    );
     appendCustomPaintMutation(operations, next.handle, previous.element, next.element);
   }
 }

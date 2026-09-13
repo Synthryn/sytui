@@ -611,9 +611,19 @@ describe("host identity reconciliation", () => {
     expect(start.from.get("opacity")).toEqual({ kind: "integer", value: 0n });
     expect(start.to.get("opacity")).toEqual({ kind: "integer", value: 255n });
 
-    expect(reconciler.reconcile(animatedOpacity(1, false)).motionIntents).toEqual([
+    const cancelled = reconciler.reconcile(animatedOpacity(1, false));
+    expect(cancelled.motionIntents).toEqual([
       expect.objectContaining({ kind: "cancel", identity: "root/key:motion" }),
     ]);
+    expect(cancelled.batch.operations).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          kind: "set-style",
+          name: "opacity",
+          value: { kind: "integer", value: 255n },
+        }),
+      ]),
+    );
   });
 
   it("cancels retained motion when the next declaration disables it without a style change", () => {
@@ -674,9 +684,19 @@ describe("host identity reconciliation", () => {
         "motion",
       ),
     ]);
-    expect(reconciler.reconcile(next).motionIntents).toEqual([
+    const result = reconciler.reconcile(next);
+    expect(result.motionIntents).toEqual([
       expect.objectContaining({ kind: "cancel", identity: "root/key:motion" }),
     ]);
+    expect(result.batch.operations).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          kind: "set-style",
+          name: "opacity",
+          value: { kind: "integer", value: 0n },
+        }),
+      ]),
+    );
   });
 
   it("keeps predicate-prefixed classes on the compatibility path", () => {

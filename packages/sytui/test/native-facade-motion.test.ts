@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type {
+  NativeCommitContext,
   NativeMotionCommitAcknowledgement,
   NativeMotionFrame,
   NativeMotionStart,
@@ -16,7 +17,10 @@ class MotionNativeSession extends FakeNativeSession {
   readonly frameTransactions: string[] = [];
   readonly cancellations: string[] = [];
   readonly sampledOpacity: string[] = [];
+  readonly committedOpacity: string[] = [];
   holdMotion = false;
+  pollLimit = Number.POSITIVE_INFINITY;
+  pauseAfterIntermediate = false;
   rejectMotionFrames = false;
   failMotionCommit = false;
   readonly #frames = new Map<string, NativeMotionFrame>();
@@ -27,7 +31,25 @@ class MotionNativeSession extends FakeNativeSession {
       this.failMotionCommit = false;
       throw new Error("native motion frame output failed");
     }
+    this.recordStyles(bytes);
     return super.commit(bytes);
+  }
+
+  override commitWithContext(bytes: Uint8Array, context: NativeCommitContext) {
+    this.recordStyles(bytes);
+    return super.commitWithContext(bytes, context);
+  }
+
+  private recordStyles(bytes: Uint8Array): void {
+    for (const operation of decodeSliceMutationBatch(bytes).operations) {
+      if (
+        operation.kind === "set-style" &&
+        operation.name === "opacity" &&
+        operation.value.kind === "integer"
+      ) {
+        this.committedOpacity.push(operation.value.value.toString(10));
+      }
+    }
   }
 
   startMotion(request: NativeMotionStartRequest): NativeMotionStart {
@@ -51,21 +73,25 @@ class MotionNativeSession extends FakeNativeSession {
 
   pollMotion(maximum: number): readonly NativeMotionFrame[] {
     if (this.holdMotion) return [];
-    return [...this.#frames.values()]
+    const frames = [...this.#frames.values()]
       .filter((frame) => frame.sequence !== "1" && !this.#polled.has(frame.sequence))
-      .slice(0, maximum)
+      .slice(0, Math.min(maximum, this.pollLimit))
       .map((frame) => {
         this.#polled.add(frame.sequence);
         return frame;
       });
+    if (this.pauseAfterIntermediate && frames.some((frame) => frame.sequence === "2")) {
+      this.holdMotion = true;
+    }
+    return frames;
   }
 
   nextMotionWake(): string | null {
-    return this.holdMotion || this.pendingMotion() === 0 ? null : "1000";
+    return this.pendingMotion() === 0 ? null : "1000";
   }
 
   motionWakeDelayMicros(): string | null {
-    return this.holdMotion || this.pendingMotion() === 0 ? null : "1000";
+    return this.pendingMotion() === 0 ? null : "1000";
   }
 
   pendingMotion(): number {
@@ -142,21 +168,22 @@ function isMotionFrame(bytes: Uint8Array): boolean {
 
 function motionFixture() {
   let opacity = 0;
+  let motionEnabled = true;
   const subscription: { current: (() => void) | null } = { current: null };
   const source = {
-    getSnapshot: () => opacity,
+    getSnapshot: () => ({ opacity, motionEnabled }),
     subscribe: (listener: () => void): (() => void) => {
       subscription.current = listener;
       return () => {
         subscription.current = null;
       };
     },
-    render: (value: number) =>
+    render: (value: { readonly opacity: number; readonly motionEnabled: boolean }) =>
       View({
         children: [
           Text({
-            className: "transition-opacity duration-200",
-            style: { paint: { opacity: value } },
+            className: value.motionEnabled ? "transition-opacity duration-200" : "transition-none",
+            style: { paint: { opacity: value.opacity } },
             text: "motion",
           }),
         ],
@@ -176,6 +203,10 @@ function motionFixture() {
     session,
     update: (): void => {
       opacity = 1;
+      subscription.current?.();
+    },
+    disableMotion: (): void => {
+      motionEnabled = false;
       subscription.current?.();
     },
   };
@@ -213,6 +244,31 @@ describe("native facade motion integration", () => {
     await expect(fixture.bridge.flush()).rejects.toThrow(/native motion frame/u);
     await fixture.bridge.dispose().catch(() => undefined);
     expect(fixture.session.cancellations).toContain("2:1");
+  });
+
+  it("restores a declared target when motion is disabled at an intermediate frame", async () => {
+    const fixture = motionFixture();
+    fixture.session.holdMotion = true;
+    await fixture.bridge.start();
+    fixture.update();
+    await fixture.bridge.flush();
+    expect(fixture.session.sampledOpacity).toEqual(["0"]);
+    expect(fixture.session.committedOpacity.at(-1)).toBe("0");
+
+    fixture.session.holdMotion = false;
+    fixture.session.pollLimit = 1;
+    fixture.session.pauseAfterIntermediate = true;
+    await new Promise<void>((resolve) => setTimeout(resolve, 20));
+    await fixture.bridge.flush();
+    expect(fixture.session.sampledOpacity).toEqual(["0", "500"]);
+    expect(fixture.session.committedOpacity.at(-1)).toBe("128");
+
+    fixture.disableMotion();
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    await fixture.bridge.flush();
+    expect(fixture.session.cancellations).toContain("2:1");
+    expect(fixture.session.committedOpacity.at(-1)).toBe("255");
+    await fixture.bridge.dispose();
   });
 
   it("cancels motion when output fails before the frame witness", async () => {

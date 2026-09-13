@@ -63,7 +63,7 @@ export function nativeMotionIntents(
   return Object.freeze(intents);
 }
 
-function hasEnabledMotion(motion: MotionCompilation | null): motion is MotionCompilation {
+export function hasEnabledMotion(motion: MotionCompilation | null): motion is MotionCompilation {
   return (
     motion !== null &&
     motion.policy !== "disabled" &&
@@ -79,7 +79,7 @@ function cancelIntent(identity: string, handle: SliceHandle): NativeMotionCancel
   return Object.freeze({ kind: "cancel" as const, identity, handle });
 }
 
-function sameStyleMap(
+export function sameStyleMap(
   first: ReadonlyMap<string, SlicePropertyValue>,
   second: ReadonlyMap<string, SlicePropertyValue>,
 ): boolean {

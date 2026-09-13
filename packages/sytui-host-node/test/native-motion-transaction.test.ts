@@ -4,6 +4,7 @@ import {
   HostIdentityReconciler,
   type NativeMotionCancelIntent,
   type NativeMotionStartIntent,
+  type SlicePropertyValue,
 } from "../../sytui-jsx/src/index.ts";
 
 import {
@@ -22,10 +23,32 @@ function property(id: number, name: string, valueKind: string) {
   return Object.freeze({
     id,
     name,
-    mode: "interpolated",
+    mode: "interpolated" as const,
     valueKind,
     invalidation: "paint",
   });
+}
+
+function transitionFixture(
+  properties: NativeMotionStartIntent["motion"]["transitions"][number]["properties"],
+) {
+  return {
+    properties,
+    timing: {
+      durationMs: 200,
+      delayMs: 0,
+      easing: "linear",
+      cubicBezier: null,
+      steps: null,
+      repeat: 1,
+      infinite: false,
+      fill: "none",
+      direction: "normal",
+      playState: "running",
+    },
+    status: "enabled" as const,
+    diagnostics: [],
+  };
 }
 
 function requiredHandle(result: ReturnType<HostIdentityReconciler["reconcile"]>) {
@@ -82,7 +105,7 @@ function adapter() {
 }
 
 describe("native motion transactions", () => {
-  it("skips interpolated properties without retained host values", () => {
+  it("skips optional properties absent at both transition endpoints", () => {
     const intent: NativeMotionStartIntent = {
       kind: "start",
       identity: "root",
@@ -123,6 +146,48 @@ describe("native motion transactions", () => {
 
     expect(request.tracks).toHaveLength(1);
     expect(request.tracks[0]?.property.name).toBe("opacity");
+  });
+
+  it("rejects one-sided optional values and missing required values", () => {
+    const intent = (
+      properties: NativeMotionStartIntent["motion"]["transitions"][number]["properties"],
+      from: ReadonlyMap<string, SlicePropertyValue>,
+      to: ReadonlyMap<string, SlicePropertyValue>,
+    ): NativeMotionStartIntent => ({
+      kind: "start",
+      identity: "root",
+      handle: HANDLE,
+      from,
+      to,
+      motion: {
+        policy: "full",
+        transitions: [transitionFixture(properties)],
+        keyframes: [],
+        animations: [],
+        diagnostics: [],
+      },
+    });
+    const opacity = property(140, "opacity", "fixed-point");
+    const border = property(100, "border-color", "color");
+    const outline = property(194, "outline-color", "color");
+    const opacityFrom = new Map<string, SlicePropertyValue>([
+      ["opacity", { kind: "integer", value: 0n }],
+    ]);
+    const opacityTo = new Map<string, SlicePropertyValue>([
+      ["opacity", { kind: "integer", value: 255n }],
+    ]);
+    const oneSidedOptional = intent(
+      [opacity, border],
+      opacityFrom,
+      new Map([...opacityTo, ["border", { kind: "text", value: "truecolor:ffffff" }]]),
+    );
+    expect(() => createNativeMotionStartRequest(oneSidedOptional)).toThrow(
+      "native motion start is missing style border",
+    );
+    const missingRequired = intent([opacity, border, outline], opacityFrom, opacityTo);
+    expect(() => createNativeMotionStartRequest(missingRequired)).toThrow(
+      "native motion start is missing style outline-color",
+    );
   });
 
   it("shares one monotonic allocator across interleaved JSX and Rust frames", () => {

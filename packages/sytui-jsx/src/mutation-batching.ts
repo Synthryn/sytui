@@ -89,6 +89,7 @@ export function emitPropertyMap(
   previous: ReadonlyMap<string, SlicePropertyValue>,
   kind: "property" | "style",
   operations: SliceMutation[],
+  force = false,
 ): void {
   for (const name of [...previous.keys()].toSorted()) {
     if (next.has(name)) continue;
@@ -102,7 +103,7 @@ export function emitPropertyMap(
     const value = next.get(name);
     if (value === undefined) continue;
     const oldValue = previous.get(name);
-    if (oldValue !== undefined && samePropertyValue(oldValue, value)) continue;
+    if (!force && oldValue !== undefined && samePropertyValue(oldValue, value)) continue;
     operations.push(
       kind === "property"
         ? { kind: "set-property", handle, name, value }

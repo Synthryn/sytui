@@ -79,7 +79,12 @@ export function createNativeMotionStartRequest(
       const styleName = retainedStyleName(property.name);
       const from = intent.from.get(styleName);
       const to = intent.to.get(styleName);
-      if (from === undefined || to === undefined) return [];
+      if (from === undefined && to === undefined && isOptionalRetainedStyle(property.name)) {
+        return [];
+      }
+      if (from === undefined || to === undefined) {
+        throw new TypeError(`native motion start is missing style ${styleName}`);
+      }
       return [
         Object.freeze({
           property: nativeMotionProperty(property),
@@ -454,12 +459,28 @@ function retainedStyleName(name: string): string {
         "border-right-width": "borderRightWidth",
         "border-bottom-width": "borderBottomWidth",
         "border-left-width": "borderLeftWidth",
+        "border-radius": "radius",
+        "min-width": "minWidth",
+        "min-height": "minHeight",
         "text-align": "textAlign",
         "text-overflow": "truncate",
         "scrollbar-width": "scrollbarWidth",
         "pointer-events": "pointerEvents",
       } as Readonly<Record<string, string>>
     )[name] ?? name
+  );
+}
+
+function isOptionalRetainedStyle(name: string): boolean {
+  return (
+    name === "border-color" ||
+    name === "border-width" ||
+    name === "border-top-width" ||
+    name === "border-right-width" ||
+    name === "border-bottom-width" ||
+    name === "border-left-width" ||
+    name === "min-width" ||
+    name === "min-height"
   );
 }
 
