@@ -387,6 +387,7 @@ struct StagedCallbackEntry {
 struct CallbackWork {
     token: u64,
     target: Option<EventTarget>,
+    registration: Arc<()>,
     event: SemanticEvent,
 }
 
@@ -992,24 +993,34 @@ impl CallbackRegistry {
             let mut dropped = 0;
             let mut ignored = 0;
             for event in batch.events() {
-                let Some((token, target)) = callback_info(event) else {
-                    ignored += 1;
-                    continue;
-                };
-                let Some(entry) = state.entries.get(&token) else {
-                    ignored += 1;
-                    continue;
-                };
-                if !matches_target(entry.target, target) {
+                let callbacks = callback_info(&state, event);
+                if callbacks.is_empty() {
                     ignored += 1;
                     continue;
                 }
-                if state.queue.len() >= state.max_pending {
-                    dropped += 1;
-                    continue;
+                for (token, target, registration) in callbacks {
+                    let Some(entry) = state.entries.get(&token) else {
+                        ignored += 1;
+                        continue;
+                    };
+                    if !matches_target(entry.target, target)
+                        || !Arc::ptr_eq(&entry.registration, &registration)
+                    {
+                        ignored += 1;
+                        continue;
+                    }
+                    if state.queue.len() >= state.max_pending {
+                        dropped += 1;
+                        continue;
+                    }
+                    state.queue.push_back(CallbackWork {
+                        token,
+                        target,
+                        registration,
+                        event: event.clone(),
+                    });
+                    accepted += 1;
                 }
-                state.queue.push_back(CallbackWork { token, target, event: event.clone() });
-                accepted += 1;
             }
             let report = DispatchReport::new(&state, accepted, dropped, ignored, 0, 0);
             (report, accepted)
@@ -1045,7 +1056,9 @@ impl CallbackRegistry {
                     ignored += 1;
                     continue;
                 };
-                if !matches_target(entry.target, work.target) {
+                if !matches_target(entry.target, work.target)
+                    || !Arc::ptr_eq(&entry.registration, &work.registration)
+                {
                     ignored += 1;
                     continue;
                 }
@@ -1609,13 +1622,32 @@ fn commit_staged(
     Ok(handle)
 }
 
-fn callback_info(event: &SemanticEvent) -> Option<(u64, Option<EventTarget>)> {
+fn callback_info(
+    state: &CallbackState,
+    event: &SemanticEvent,
+) -> Vec<(u64, Option<EventTarget>, Arc<()>)> {
     match event {
         SemanticEvent::Key { token: Some(token), target, .. }
         | SemanticEvent::Command { token, target, .. } => {
-            Some(((*token).get(), target.map(EventTarget::from)))
+            let token = token.get();
+            state
+                .entries
+                .get(&token)
+                .map(|entry| {
+                    vec![(token, target.map(EventTarget::from), Arc::clone(&entry.registration))]
+                })
+                .unwrap_or_default()
         }
-        _ => None,
+        SemanticEvent::Focus { target, .. } => {
+            let target = target.map(EventTarget::from);
+            state
+                .entries
+                .iter()
+                .filter(|(_, entry)| matches_target(entry.target, target))
+                .map(|(token, entry)| (*token, target, Arc::clone(&entry.registration)))
+                .collect()
+        }
+        _ => Vec::new(),
     }
 }
 
@@ -1686,6 +1718,14 @@ mod tests {
             text: None,
             modifiers: Modifiers::empty(),
             phase: KeyPhase::Press,
+        }
+    }
+
+    fn focus(sequence: u64, target: Option<HostHandle>, focused: bool) -> SemanticEvent {
+        SemanticEvent::Focus {
+            sequence: EventSequence::new(sequence).expect("sequence"),
+            target,
+            focused,
         }
     }
 
@@ -1775,6 +1815,82 @@ mod tests {
                 vec![(String::from("new"), 3)]
             );
             assert!(new_handle.cancel());
+        });
+    }
+
+    #[test]
+    fn focus_fans_out_to_untargeted_and_matching_target_callbacks() {
+        Python::initialize();
+        Python::attach(|py| {
+            let registry = CallbackRegistry::new(8, 8, 8).expect("registry");
+            let locals = PyDict::new(py);
+            py.run(c"calls = []", Some(&locals), None).expect("calls");
+            let calls = py.eval(c"calls", Some(&locals), None).expect("calls value");
+            let untargeted = py
+                .eval(c"lambda event: calls.append('untargeted')", Some(&locals), None)
+                .expect("untargeted callback");
+            let first_target = py
+                .eval(c"lambda event: calls.append('first-target')", Some(&locals), None)
+                .expect("first target callback");
+            let second_target = py
+                .eval(c"lambda event: calls.append('second-target')", Some(&locals), None)
+                .expect("second target callback");
+            let focus_target = target(2, 1);
+            let untargeted_handle =
+                registry.register_with_token(1, &untargeted, None).expect("untargeted");
+            let first_handle = registry
+                .register_with_token(2, &first_target, Some((1, 2, 1)))
+                .expect("first target");
+            let second_handle = registry
+                .register_with_token(3, &second_target, Some((1, 2, 1)))
+                .expect("second target");
+
+            let matching = event_batch(vec![focus(1, Some(focus_target), true)]);
+            let report = registry
+                .dispatch_events(&PyBytes::new(py, &matching).into_any(), None, py)
+                .expect("matching focus");
+            assert_eq!(report.accepted, 3);
+            assert_eq!(report.dispatched, 3);
+            assert_eq!(
+                calls.extract::<Vec<String>>().expect("calls"),
+                vec!["untargeted", "first-target", "second-target"]
+            );
+
+            let other = event_batch(vec![focus(2, Some(target(3, 1)), true)]);
+            let report = registry
+                .dispatch_events(&PyBytes::new(py, &other).into_any(), None, py)
+                .expect("other focus");
+            assert_eq!(report.accepted, 1);
+            assert_eq!(report.dispatched, 1);
+            assert_eq!(
+                calls.extract::<Vec<String>>().expect("calls"),
+                vec!["untargeted", "first-target", "second-target", "untargeted"]
+            );
+
+            let cancelled = event_batch(vec![focus(3, Some(focus_target), true)]);
+            assert_eq!(
+                registry
+                    .enqueue(&PyBytes::new(py, &cancelled).into_any())
+                    .expect("cancelled focus enqueue")
+                    .accepted,
+                3
+            );
+            assert!(first_handle.cancel());
+            let report = registry.dispatch(None, py).expect("cancelled focus dispatch");
+            assert_eq!(report.dispatched, 2);
+            assert_eq!(
+                calls.extract::<Vec<String>>().expect("calls"),
+                vec![
+                    "untargeted",
+                    "first-target",
+                    "second-target",
+                    "untargeted",
+                    "untargeted",
+                    "second-target",
+                ]
+            );
+            assert!(untargeted_handle.cancel());
+            assert!(second_handle.cancel());
         });
     }
 
