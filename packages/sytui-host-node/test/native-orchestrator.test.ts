@@ -39,9 +39,8 @@ function motionReconcileResult(
   return Object.freeze({ submission, motionIntents: cancelMotionIntents });
 }
 
-function mutableMotionStartFixture() {
+function mutableMotionStartFixture(bytes: Uint8Array = Uint8Array.of(1, 2, 3)) {
   const handle = { ...target };
-  const bytes = Uint8Array.of(1, 2, 3);
   const from = new Map<string, SlicePropertyValue>([["payload", { kind: "bytes", value: bytes }]]);
   const to = new Map<string, SlicePropertyValue>([
     ["payload", { kind: "bytes", value: Uint8Array.of(4, 5, 6) }],
@@ -54,14 +53,14 @@ function mutableMotionStartFixture() {
     invalidation: "paint",
   };
   const transitionProperties = [property];
-  const cubicBezier = { x1: 0.1, y1: 0.2, x2: 0.3, y2: 0.4 };
+  const cubicBezier = { x1: 1_000, y1: 2_000, x2: 3_000, y2: 4_000 };
   const timing = {
     durationMs: 200,
     delayMs: 10,
     easing: "cubic-bezier",
     cubicBezier,
     steps: null,
-    repeat: null,
+    repeat: 1,
     infinite: false,
     fill: "both",
     direction: "normal",
@@ -546,7 +545,7 @@ describe("native orchestrator", () => {
             properties: [{ id: 140, name: "opacity" }],
             timing: {
               durationMs: 200,
-              cubicBezier: { x1: 0.1, y1: 0.2, x2: 0.3, y2: 0.4 },
+              cubicBezier: { x1: 1_000, y1: 2_000, x2: 3_000, y2: 4_000 },
             },
             diagnostics: [{ code: "SYTUI_MOTION_TEST", detail: "retained" }],
           },
@@ -572,16 +571,43 @@ describe("native orchestrator", () => {
     const invalidHandle = mutableMotionStartFixture();
     const invalidBytes = mutableMotionStartFixture();
     const invalidTiming = mutableMotionStartFixture();
+    const invalidDelay = mutableMotionStartFixture();
+    const invalidRepeat = mutableMotionStartFixture();
+    const invalidInfinite = mutableMotionStartFixture();
+    const invalidEasing = mutableMotionStartFixture();
+    const invalidEasingMetadata = mutableMotionStartFixture();
+    const invalidCurve = mutableMotionStartFixture();
+    const invalidFill = mutableMotionStartFixture();
+    const invalidDirection = mutableMotionStartFixture();
+    const invalidPlayState = mutableMotionStartFixture();
     Reflect.set(invalidKind.intent, "kind", "unknown");
     invalidHandle.handle.node = 0n;
     Reflect.set(requiredPropertyValue(invalidBytes.from, "payload"), "value", [1, 2, 3]);
-    invalidTiming.timing.durationMs = Number.NaN;
+    invalidTiming.timing.durationMs = 32_769;
+    invalidDelay.timing.delayMs = -1;
+    invalidRepeat.timing.repeat = 32_769;
+    invalidInfinite.timing.infinite = true;
+    invalidEasing.timing.easing = "spring";
+    invalidEasingMetadata.timing.easing = "linear";
+    invalidCurve.cubicBezier.x1 = 10_001;
+    invalidFill.timing.fill = "invalid";
+    invalidDirection.timing.direction = "invalid";
+    invalidPlayState.timing.playState = "invalid";
 
     for (const intent of [
       invalidKind.intent,
       invalidHandle.intent,
       invalidBytes.intent,
       invalidTiming.intent,
+      invalidDelay.intent,
+      invalidRepeat.intent,
+      invalidInfinite.intent,
+      invalidEasing.intent,
+      invalidEasingMetadata.intent,
+      invalidCurve.intent,
+      invalidFill.intent,
+      invalidDirection.intent,
+      invalidPlayState.intent,
     ]) {
       expect(() =>
         normalizeNativeOrchestratorReconcileResult({
@@ -663,6 +689,42 @@ describe("native orchestrator", () => {
     });
     expect(requiredBytesProperty(intent.from, "payload")).toEqual(Uint8Array.of(1, 2, 3));
     expect(orchestrator.lastError).toBeNull();
+    expect(fixture.commits).toEqual([Uint8Array.of(7)]);
+    orchestrator.dispose();
+  });
+
+  it("copies shared-backed property bytes before owner handoff", async () => {
+    const source = new FakeSource();
+    const fixture = fakeSession();
+    const sharedBytes = new Uint8Array(new SharedArrayBuffer(3));
+    sharedBytes.set([1, 2, 3]);
+    const producer = mutableMotionStartFixture(sharedBytes);
+    let handoff: NativeOrchestratorReconcileResult | undefined;
+    const orchestrator = createNativeOrchestrator({
+      source,
+      session: fixture.session,
+      reconciler: {
+        reconcile: () => ({
+          submission: Uint8Array.of(7),
+          motionIntents: [producer.intent],
+        }),
+        dispose: () => undefined,
+      },
+      onMotionIntents: (result) => {
+        handoff = result;
+        sharedBytes.fill(9);
+      },
+    });
+
+    await orchestrator.flush();
+
+    const ownedBytes = requiredBytesProperty(
+      requiredStartIntent(requiredReconcileResult(handoff)).from,
+      "payload",
+    );
+    expect(ownedBytes).toEqual(Uint8Array.of(1, 2, 3));
+    expect(ownedBytes.buffer).toBeInstanceOf(ArrayBuffer);
+    expect(ownedBytes.buffer).not.toBe(sharedBytes.buffer);
     expect(fixture.commits).toEqual([Uint8Array.of(7)]);
     orchestrator.dispose();
   });

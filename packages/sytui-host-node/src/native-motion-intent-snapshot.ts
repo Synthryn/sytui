@@ -1,4 +1,9 @@
-import type { MotionCompilation } from "@sytui/core";
+import {
+  MAX_MOTION_DELAY_MS,
+  MAX_MOTION_DURATION_MS,
+  MAX_MOTION_REPEAT,
+  type MotionCompilation,
+} from "@sytui/core";
 import type { NativeMotionIntent, SliceHandle, SlicePropertyValue } from "@sytui/jsx";
 
 import { isNativeUint8Array } from "./native-safe.ts";
@@ -6,8 +11,10 @@ import { isNativeUint8Array } from "./native-safe.ts";
 const MAX_U64 = (1n << 64n) - 1n;
 const MIN_I64 = -(1n << 63n);
 const MAX_I64 = (1n << 63n) - 1n;
+const MAX_MOTION_STEPS = 4_096;
 const clone = structuredClone;
 const freeze = Object.freeze;
+const Uint8ArrayConstructor = Uint8Array;
 
 /** Detach and deeply validate reconciler-owned motion work. */
 export function snapshotNativeMotionIntents(value: unknown): readonly NativeMotionIntent[] {
@@ -74,6 +81,9 @@ function assertSlicePropertyValue(
       if (!isNativeUint8Array(property.value)) {
         throw invalidMotionIntent(`${label} bytes are not a Uint8Array`);
       }
+      if (!Reflect.set(property, "value", new Uint8ArrayConstructor(property.value))) {
+        throw invalidMotionIntent(`${label} bytes could not be detached`);
+      }
       return;
     default:
       throw invalidMotionIntent(`${label} kind is invalid`);
@@ -116,27 +126,60 @@ function assertMotionProperty(value: unknown): void {
 
 function assertMotionTiming(value: unknown): void {
   const timing = recordValue(value, "timing");
-  finiteNumber(timing.durationMs, "timing duration");
-  finiteNumber(timing.delayMs, "timing delay");
-  stringValue(timing.easing, "timing easing");
-  nullableRecord(timing.cubicBezier, "timing cubic bezier", assertCubicBezier);
-  nullableRecord(timing.steps, "timing steps", assertSteps);
-  nullableNumber(timing.repeat, "timing repeat");
+  safeInteger(timing.durationMs, "timing duration", 0, MAX_MOTION_DURATION_MS);
+  safeInteger(timing.delayMs, "timing delay", 0, MAX_MOTION_DELAY_MS);
+  assertMotionEasing(timing);
+  if (timing.repeat !== null) {
+    safeInteger(timing.repeat, "timing repeat", 0, MAX_MOTION_REPEAT);
+  }
   booleanValue(timing.infinite, "timing infinite");
-  stringValue(timing.fill, "timing fill");
-  stringValue(timing.direction, "timing direction");
-  stringValue(timing.playState, "timing play state");
+  if (timing.infinite !== (timing.repeat === null)) {
+    throw invalidMotionIntent("timing repeat and infinite fields disagree");
+  }
+  enumValue(timing.fill, ["none", "backwards", "forwards", "both"], "timing fill");
+  enumValue(
+    timing.direction,
+    ["normal", "reverse", "alternate", "alternate-reverse"],
+    "timing direction",
+  );
+  enumValue(timing.playState, ["running", "paused"], "timing play state");
+}
+
+function assertMotionEasing(timing: Readonly<Record<string, unknown>>): void {
+  switch (timing.easing) {
+    case "cubic-bezier":
+      if (timing.steps !== null) throw invalidMotionIntent("cubic-bezier timing contains steps");
+      nullableRecord(timing.cubicBezier, "timing cubic bezier", assertCubicBezier);
+      if (timing.cubicBezier === null) {
+        throw invalidMotionIntent("cubic-bezier timing is missing points");
+      }
+      return;
+    case "steps":
+      if (timing.cubicBezier !== null) throw invalidMotionIntent("steps timing contains a curve");
+      nullableRecord(timing.steps, "timing steps", assertSteps);
+      if (timing.steps === null) throw invalidMotionIntent("steps timing is missing metadata");
+      return;
+    default:
+      enumValue(
+        timing.easing,
+        ["linear", "ease", "ease-in", "ease-out", "ease-in-out", "step-start", "step-end"],
+        "timing easing",
+      );
+      if (timing.cubicBezier !== null || timing.steps !== null) {
+        throw invalidMotionIntent("named easing contains structured metadata");
+      }
+  }
 }
 
 function assertCubicBezier(value: Readonly<Record<string, unknown>>): void {
-  finiteNumber(value.x1, "cubic bezier x1");
-  finiteNumber(value.y1, "cubic bezier y1");
-  finiteNumber(value.x2, "cubic bezier x2");
-  finiteNumber(value.y2, "cubic bezier y2");
+  safeInteger(value.x1, "cubic bezier x1", 0, 10_000);
+  safeInteger(value.y1, "cubic bezier y1", -10_000, 20_000);
+  safeInteger(value.x2, "cubic bezier x2", 0, 10_000);
+  safeInteger(value.y2, "cubic bezier y2", -10_000, 20_000);
 }
 
 function assertSteps(value: Readonly<Record<string, unknown>>): void {
-  safeInteger(value.count, "timing step count", 1);
+  safeInteger(value.count, "timing step count", 1, MAX_MOTION_STEPS);
   booleanValue(value.start, "timing step start");
 }
 
