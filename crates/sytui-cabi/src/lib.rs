@@ -1040,11 +1040,12 @@ fn authority_snapshot(
             },
         })
         .collect();
+    let focused_node_id = focus_order.first().cloned();
     Ok(AuthoritySnapshot {
         scene: SceneSnapshot { root_id, nodes },
         style: StyleSnapshot { classes },
         focus: FocusSnapshot {
-            focused_node_id: focus_order.first().cloned(),
+            focused_node_id: focused_node_id.clone(),
             order: focus_order,
             scope: String::from("root"),
         },
@@ -1055,7 +1056,7 @@ fn authority_snapshot(
             },
             session_generation: handle.generation().to_string(),
             revision: transaction.to_string(),
-            focused_node_id: None,
+            focused_node_id,
             nodes: semantic_nodes,
             textual_projection,
             live_updates: Vec::new(),
