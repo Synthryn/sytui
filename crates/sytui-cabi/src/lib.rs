@@ -8,15 +8,19 @@
 #![allow(unsafe_code, reason = "Raw pointers are the required C ABI boundary.")]
 
 use std::{
-    collections::BTreeSet,
+    collections::{BTreeMap, BTreeSet},
     panic::{AssertUnwindSafe, catch_unwind},
     ptr, slice,
-    sync::{Arc, Condvar, Mutex},
+    sync::{
+        Arc, Condvar, Mutex,
+        atomic::{AtomicU64, Ordering},
+    },
 };
 
 use serde::Serialize;
 use sytui_frontend::{
-    CommandOutcome, HostHandle, KeyPhase, Modifiers, SemanticDispatcher, SemanticEvent,
+    CallbackHandle, CommandOutcome, HostHandle, KeyPhase, Modifiers, SemanticDispatcher,
+    SemanticEvent,
 };
 
 #[cfg(test)]
@@ -27,7 +31,7 @@ use sytui_engine::{
     RuntimeError, RuntimeEvent, RuntimeSessionOptions, SessionHandle, UnicodeClusterKind,
     UnicodeProfile, try_segment_utf8,
 };
-use sytui_protocol::{BoundedText, EventSequence, SemanticRole, TransactionId};
+use sytui_protocol::{BoundedText, CallbackToken, EventSequence, SemanticRole, TransactionId};
 
 /// Current major revision of the C ABI.
 pub const SYTUI_C_ABI_MAJOR: u16 = 0;
@@ -174,12 +178,56 @@ pub struct SytuiSession {
     close: CloseGate,
     cell_frame_profile: Mutex<Option<UnicodeProfile>>,
     observations: Mutex<ObservationState>,
+    dispatcher: Mutex<DispatcherState>,
 }
 
 #[derive(Clone, Debug, Default)]
 struct ObservationState {
     input: Option<InputSnapshot>,
     events: Vec<EventSnapshot>,
+}
+
+struct DispatcherState {
+    dispatcher: SemanticDispatcher,
+    registrations: BTreeMap<CallbackToken, CallbackHandle>,
+    next_sequence: u64,
+    callback_invocations: Arc<AtomicU64>,
+}
+
+impl DispatcherState {
+    fn new(session: sytui_protocol::SessionId) -> Self {
+        Self {
+            dispatcher: SemanticDispatcher::for_session(session),
+            registrations: BTreeMap::new(),
+            next_sequence: 1,
+            callback_invocations: Arc::new(AtomicU64::new(0)),
+        }
+    }
+
+    fn register(&mut self, token: CallbackToken) -> Result<(), Failure> {
+        if self.registrations.contains_key(&token) {
+            return Ok(());
+        }
+        let invocations = Arc::clone(&self.callback_invocations);
+        let handle = self
+            .dispatcher
+            .register_with_token(token, move |_| {
+                invocations.fetch_add(1, Ordering::Relaxed);
+            })
+            .map_err(|_| Failure::new(SYTUI_STATUS_RUNTIME_ERROR))?;
+        self.registrations.insert(token, handle);
+        Ok(())
+    }
+
+    fn next_sequence(&mut self) -> Result<EventSequence, Failure> {
+        let sequence = EventSequence::new(self.next_sequence)
+            .map_err(|_| Failure::new(SYTUI_STATUS_INTERNAL_ERROR))?;
+        self.next_sequence = self
+            .next_sequence
+            .checked_add(1)
+            .ok_or_else(|| Failure::new(SYTUI_STATUS_INTERNAL_ERROR))?;
+        Ok(sequence)
+    }
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -1022,7 +1070,7 @@ fn modifier_names(bits: u16) -> Vec<String> {
     [
         (Modifiers::SHIFT, "shift"),
         (Modifiers::ALT, "alt"),
-        (Modifiers::CONTROL, "control"),
+        (Modifiers::CONTROL, "ctrl"),
         (Modifiers::META, "meta"),
     ]
     .into_iter()
@@ -1036,6 +1084,7 @@ fn dispatch_key(
     handle: SessionHandle,
     key: &str,
     modifier_bits: u16,
+    dispatcher: &mut DispatcherState,
 ) -> Result<(InputSnapshot, Vec<EventSnapshot>), Failure> {
     let modifiers =
         Modifiers::new(modifier_bits).map_err(|_| Failure::new(SYTUI_STATUS_INVALID_ARGUMENT))?;
@@ -1065,13 +1114,8 @@ fn dispatch_key(
     let mut events = Vec::new();
     let mut completed = false;
     if let Some(token) = token {
-        let session_id = runtime.session_id(handle).map_err(|error| map_runtime_error(&error))?;
-        let dispatcher = SemanticDispatcher::for_session(session_id);
-        let callback = dispatcher
-            .register_with_token(token, |_| {})
-            .map_err(|_| Failure::new(SYTUI_STATUS_RUNTIME_ERROR))?;
-        let sequence =
-            EventSequence::new(1).map_err(|_| Failure::new(SYTUI_STATUS_INTERNAL_ERROR))?;
+        dispatcher.register(token)?;
+        let sequence = dispatcher.next_sequence()?;
         let key_event = SemanticEvent::Key {
             sequence,
             target: Some(target),
@@ -1082,6 +1126,7 @@ fn dispatch_key(
             phase: KeyPhase::Press,
         };
         let key_receipt = dispatcher
+            .dispatcher
             .dispatch_event(key_event)
             .map_err(|_| Failure::new(SYTUI_STATUS_RUNTIME_ERROR))?;
         if key_receipt.is_dispatched() {
@@ -1101,9 +1146,9 @@ fn dispatch_key(
             let command_text =
                 BoundedText::try_from_str(command_id.as_str(), sytui_protocol::MAX_TEXT_BYTES)
                     .map_err(|_| Failure::new(SYTUI_STATUS_INVALID_ARGUMENT))?;
-            let command_sequence =
-                EventSequence::new(2).map_err(|_| Failure::new(SYTUI_STATUS_INTERNAL_ERROR))?;
+            let command_sequence = dispatcher.next_sequence()?;
             let command_receipt = dispatcher
+                .dispatcher
                 .dispatch_event(SemanticEvent::Command {
                     sequence: command_sequence,
                     target: Some(target),
@@ -1127,7 +1172,6 @@ fn dispatch_key(
                 });
             }
         }
-        drop(callback);
     }
     Ok((
         InputSnapshot {
@@ -1142,7 +1186,7 @@ fn dispatch_key(
 }
 
 fn snapshot_bytes(snapshot: AuthoritySnapshot) -> Result<SytuiSnapshot, Failure> {
-    let mut bytes =
+    let bytes =
         serde_json::to_vec(&snapshot).map_err(|_| Failure::new(SYTUI_STATUS_INTERNAL_ERROR))?;
     if bytes.len() > SYTUI_MAX_SNAPSHOT_BYTES as usize {
         return Err(Failure::with_values(
@@ -1151,6 +1195,7 @@ fn snapshot_bytes(snapshot: AuthoritySnapshot) -> Result<SytuiSnapshot, Failure>
             bytes.len() as u64,
         ));
     }
+    let mut bytes = bytes.into_boxed_slice();
     let len = u64::try_from(bytes.len()).map_err(|_| Failure::new(SYTUI_STATUS_INTERNAL_ERROR))?;
     let pointer = if bytes.is_empty() { ptr::null_mut() } else { bytes.as_mut_ptr() };
     std::mem::forget(bytes);
@@ -1336,6 +1381,7 @@ pub unsafe extern "C" fn sytui_runtime_open_session_with_size(
             close: CloseGate::default(),
             cell_frame_profile: Mutex::new(None),
             observations: Mutex::new(ObservationState::default()),
+            dispatcher: Mutex::new(DispatcherState::new(handle.session_id())),
         }));
         Ok(())
     })
@@ -1514,7 +1560,9 @@ pub unsafe extern "C" fn sytui_session_dispatch_key(
         }
         let (input, events) = {
             let runtime = lock_runtime(&session.runtime)?;
-            dispatch_key(&runtime, session.handle, key, modifiers)?
+            let mut dispatcher =
+                session.dispatcher.lock().map_err(|_| Failure::new(SYTUI_STATUS_INTERNAL_ERROR))?;
+            dispatch_key(&runtime, session.handle, key, modifiers, &mut dispatcher)?
         };
         let observations = {
             let mut state = session
@@ -1820,9 +1868,7 @@ pub unsafe extern "C" fn sytui_snapshot_release(
         // SAFETY: The descriptor is produced by sytui_session_snapshot or
         // sytui_session_dispatch_key, and the caller must not release it more
         // than once.
-        unsafe {
-            drop(Vec::from_raw_parts(pointer, length, length));
-        }
+        unsafe { drop(Box::from_raw(ptr::slice_from_raw_parts_mut(pointer, length))) };
         Ok(())
     })
 }

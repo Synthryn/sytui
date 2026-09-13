@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"encoding/binary"
 	"encoding/hex"
 	"encoding/json"
@@ -63,7 +64,10 @@ func main() {
 			_ = runtimeOwner.Close()
 			fatal("create reconciler for %s: %v", fixtureID, err)
 		}
-		if _, err := reconciler.RegisterCallback("root/key:status", func(sytui.Event) {}); err != nil {
+		callbackEvents := make([]sytui.Event, 0, 2)
+		if _, err := reconciler.RegisterCallback("root/key:status", func(event sytui.Event) {
+			callbackEvents = append(callbackEvents, event)
+		}); err != nil {
 			fatal("register callback for %s: %v", fixtureID, err)
 		}
 		submit := func(node sytui.Node) sytui.ReconcileResult {
@@ -108,6 +112,12 @@ func main() {
 		}
 		if nativeAfterInput.Input == nil {
 			fatal("Rust input snapshot omitted input for %s", fixtureID)
+		}
+		if _, err := reconciler.DispatchInput(context.Background(), eventBatch(statusHandle, 1, stringValue(inputStimulus["commandId"]))); err != nil {
+			fatal("invoke Go callback for %s: %v", fixtureID, err)
+		}
+		if len(callbackEvents) != 2 {
+			fatal("Go callback registry invoked %d events for %s", len(callbackEvents), fixtureID)
 		}
 		events := nativeEventSnapshot(nativeAfterInput.Events)
 		if boolValue(stimulus["cancel"]) {

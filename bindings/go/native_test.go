@@ -158,6 +158,16 @@ func TestNativeAuthoritySnapshotRoutesFocusInputAndSemantics(t *testing.T) {
 	if len(dispatched.Events) != 2 || dispatched.Events[1].Kind != "action" {
 		t.Fatalf("event snapshot = %+v", dispatched.Events)
 	}
+	ctrl, err := session.DispatchKey("Enter", []string{"ctrl"})
+	if err != nil {
+		t.Fatalf("dispatch ctrl key: %v", err)
+	}
+	if ctrl.Input == nil || len(ctrl.Input.Modifiers) != 1 || ctrl.Input.Modifiers[0] != "ctrl" {
+		t.Fatalf("ctrl input snapshot = %+v", ctrl.Input)
+	}
+	if len(ctrl.Events) != 2 || ctrl.Events[0].Sequence != "3" || ctrl.Events[1].Sequence != "4" {
+		t.Fatalf("persistent dispatcher sequences = %+v", ctrl.Events)
+	}
 	if err := session.Close(); err != nil {
 		t.Fatalf("close session: %v", err)
 	}
