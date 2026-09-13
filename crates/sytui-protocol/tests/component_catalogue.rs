@@ -57,5 +57,5 @@ fn generated_lookup_accepts_names_and_aliases() {
 }
 
 fn json_strings(values: &[&str]) -> Value {
-    serde_json::to_value(values).expect("metadata strings are JSON-compatible")
+    Value::Array(values.iter().map(|value| Value::String((*value).to_owned())).collect())
 }
