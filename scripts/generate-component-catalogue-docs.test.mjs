@@ -77,7 +77,22 @@ void test("escapes Markdown text and sizes delimiters around backticks", () => {
   assert.equal(page.includes("`````tsx"), true);
   assert.equal(page.includes("```javascript:bad"), false);
   const fence = "`".repeat(3);
-  assert.equal(codeSpan("contains ` and ``"), fence + "contains ` and ``" + fence);
+  assert.equal(codeSpan("contains ` and ``"), fence + " contains ` and `` " + fence);
+});
+
+void test("renders padded code spans and escapes line-leading prose markers", () => {
+  const spans = ["`leading", "trailing`", "```", " leading "];
+  const artifact = rehash({ props: spans });
+  const page = buildFiles(artifact).get("accordion.md");
+  assert.ok(page !== undefined);
+  for (const value of spans) assert.equal(page.includes(`- ${codeSpan(value)}`), true, value);
+
+  const listPage = buildFiles(rehash({ description: "- list item" })).get("accordion.md");
+  assert.ok(listPage !== undefined);
+  assert.equal(listPage.includes(String.raw`\- list item`), true);
+  const thematicPage = buildFiles(rehash({ description: "---" })).get("accordion.md");
+  assert.ok(thematicPage !== undefined);
+  assert.equal(thematicPage.includes(String.raw`\---`), true);
 });
 
 void test("rejects unsafe names and output-path collisions", () => {
@@ -89,10 +104,11 @@ void test("rejects unsafe names and output-path collisions", () => {
   assert.throws(() => buildFiles(rehash({ names: ["AB", "Ab"] })), /output slug collides: ab/u);
 });
 
-function rehash({ description, example, name, names } = {}) {
+function rehash({ description, example, name, names, props } = {}) {
   const artifact = JSON.parse(JSON.stringify(manifest));
   if (name !== undefined) artifact.components[0].name = name;
   if (description !== undefined) artifact.components[0].description = description;
+  if (props !== undefined) artifact.components[0].props = props;
   if (example !== undefined)
     artifact.components[0].examples[0] = {
       id: "default",

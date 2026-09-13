@@ -65,7 +65,7 @@ export function codeSpan(value) {
   const longestFence = Math.max(0, ...[...source.matchAll(/`+/gu)].map((match) => match[0].length));
   const fence = "`".repeat(Math.max(1, longestFence + 1));
   const padded =
-    source.length > 0 && source.trim().length > 0 && /^[ \t]|[ \t]$/u.test(source)
+    source.length > 0 && (/^`|`$/u.test(source) || /^\s|\s$/u.test(source))
       ? ` ${source} `
       : source;
   return `${fence}${padded}${fence}`;
@@ -384,6 +384,7 @@ function escapeText(value) {
     .replaceAll("\\", "\\\\")
     .replace(/[\r\n]/gu, " ")
     .replace(/([`*_{}[\]()#+!|<>&])/gu, "\\$1")
+    .replace(/^(\s*)-/u, "$1\\-")
     .replace(/^(\d+)\./u, "$1\\.");
 }
 
