@@ -96,6 +96,11 @@ const hoverOwners = new WeakMap<PointerRouter, HoverOwnerTracker>();
  */
 const hoverMotionQueues = new WeakMap<PointerRouter, HoverMotionQueue>();
 
+/** Return the committed hover owner associated with one host pointer router. */
+export function hoverOwnerFor(pointer: PointerRouter): bigint | null {
+  return hoverOwners.get(pointer)?.ownerId ?? null;
+}
+
 type InputMouseHandlerResult = boolean | void;
 type InputMouseHandler = (event: InputMouseEvent) => InputMouseHandlerResult;
 type InputAsyncMouseHandler = (

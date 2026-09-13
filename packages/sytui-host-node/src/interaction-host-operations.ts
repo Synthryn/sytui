@@ -1,0 +1,300 @@
+import {
+  type EventDispatcher,
+  type FocusManager,
+  type HitTester,
+  type InteractionError,
+  type InteractionResult,
+  type PointerEventMetadata,
+  type PointerOutcome,
+  type PointerRouter,
+} from "@sytui/core";
+import type {
+  InputInteractionArtifactPreparation,
+  InputInteractionArtifactSnapshot,
+  InputInteractionArtifacts,
+} from "./interaction-artifacts.ts";
+import type { InputInteractionElementLifecycle } from "./interaction-element-lifecycle.ts";
+import type { InputInteractionReceipt } from "./interaction-host.ts";
+import {
+  commitInteractionLifecyclePublication,
+  finishDirectInteractionLifecycle,
+  finishInteractionLifecycle,
+} from "./interaction-host-lifecycle.ts";
+import {
+  dispatchMouseEvent,
+  dispatchMouseEventAsync,
+  dispatchPointerCancellation,
+  dispatchPointerCancellationAsync,
+  hoverOwnerFor,
+  type MouseDispatchOptions,
+} from "./interaction-mouse.ts";
+import {
+  cancelInteractionComposition,
+  synchronizeInteractionRoute,
+  synchronizeInteractionRouteAsync,
+  type LifecycleContext,
+} from "./interaction-lifecycle.ts";
+import {
+  cancelPointerBeforePublication,
+  commitPointerArtifacts,
+  replacePointerArtifacts,
+} from "./interaction-pointer-publication.ts";
+import type { InputInteractionPublicationState } from "./interaction-publication-state.ts";
+import type { ActivePointerState } from "./interaction-pointer-state.ts";
+import type { InputMouseEvent } from "./input-parser-types.ts";
+
+const LEGACY_POINTER_ID = 0;
+
+export interface InteractionHostOperationsOptions {
+  readonly activePointer: () => ActivePointerState | null;
+  readonly dispatcher: EventDispatcher;
+  readonly elementLifecycle: InputInteractionElementLifecycle;
+  readonly focus: FocusManager;
+  readonly hitTester: HitTester;
+  readonly isCurrentDispatch: (generation: number) => boolean;
+  readonly lastPointerMetadata: () => PointerEventMetadata | null;
+  readonly lifecycleContext: (generation?: number) => LifecycleContext;
+  readonly mouseDispatchOptions: (
+    generation?: number,
+  ) => MouseDispatchOptions<InputInteractionReceipt>;
+  readonly pointer: PointerRouter;
+  readonly publication: InputInteractionPublicationState;
+}
+
+/** Mutable host operations kept out of the large dispatch coordinator. */
+export class InputInteractionHostOperations {
+  readonly #options: InteractionHostOperationsOptions;
+  #pendingPointerCancellation: Promise<InteractionResult<PointerOutcome>> | null = null;
+
+  constructor(options: InteractionHostOperationsOptions) {
+    this.#options = options;
+  }
+
+  get pendingPointerCancellation(): Promise<InteractionResult<PointerOutcome>> | null {
+    return this.#pendingPointerCancellation;
+  }
+
+  finishDispatch(
+    result: InteractionResult<InputInteractionReceipt>,
+    previousFocus: bigint | null,
+    previousHover: bigint | null,
+  ): InteractionResult<InputInteractionReceipt> {
+    return finishInteractionLifecycle(
+      this.#options.elementLifecycle,
+      this.#options.focus,
+      this.#options.pointer,
+      result,
+      previousFocus,
+      previousHover,
+    );
+  }
+
+  capturePointer(targetId: bigint): InteractionResult<boolean> {
+    return this.#options.pointer.capture(
+      this.#options.activePointer()?.pointerId ?? LEGACY_POINTER_ID,
+      targetId,
+    );
+  }
+
+  releasePointerCapture(): InteractionResult<boolean> {
+    return this.#options.pointer.releaseCapture(
+      this.#options.activePointer()?.pointerId ?? LEGACY_POINTER_ID,
+    );
+  }
+
+  focusNode(nodeId: bigint | null): InteractionResult<bigint | null> {
+    const previousFocus = this.#options.focus.state.focusedNodeId;
+    const previousHover = this.#hoverOwner();
+    if (nodeId !== null) {
+      const target = this.#options.dispatcher.getTarget(nodeId);
+      if (target === undefined || !target.visible || !target.focusable || target.disabled) {
+        return failure(
+          Object.freeze({
+            code: "interaction-focus-invalid" as const,
+            operation: "interaction.focus.set",
+            expected: Object.freeze(["a visible, enabled, focusable target"]),
+            received: Object.freeze([nodeId.toString(10)]),
+            remedy: "publish current focusable target evidence before changing focus",
+            severity: "error" as const,
+            redacted: true as const,
+          }),
+        );
+      }
+    }
+    const composition = cancelInteractionComposition(this.#options.lifecycleContext());
+    if (!composition.ok) return failure(composition.error);
+    const cancelled = this.cancelPointer();
+    if (!cancelled.ok) return failure(cancelled.error);
+    const focused = this.#options.focus.focus(nodeId);
+    if (!focused.ok) return focused;
+    const lifecycle = finishDirectInteractionLifecycle(
+      this.#options.elementLifecycle,
+      this.#options.focus,
+      this.#options.pointer,
+      previousFocus,
+      previousHover,
+    );
+    return lifecycle.ok ? focused : failure(lifecycle.error);
+  }
+
+  cancelPointer(): InteractionResult<PointerOutcome> {
+    return dispatchPointerCancellation(
+      this.#options.mouseDispatchOptions(),
+      this.#options.lastPointerMetadata(),
+    );
+  }
+
+  async cancelPointerAsync(dispatchGeneration: number): Promise<InteractionResult<PointerOutcome>> {
+    if (!this.#options.isCurrentDispatch(dispatchGeneration)) {
+      return success(emptyPointerOutcome());
+    }
+    if (this.#pendingPointerCancellation !== null) {
+      return dispatchPointerCancellationAsync(
+        this.#options.mouseDispatchOptions(dispatchGeneration),
+        this.#options.lastPointerMetadata(),
+      );
+    }
+    const operation = dispatchPointerCancellationAsync(
+      this.#options.mouseDispatchOptions(dispatchGeneration),
+      this.#options.lastPointerMetadata(),
+    );
+    this.#pendingPointerCancellation = operation;
+    return operation.finally(() => (this.#pendingPointerCancellation = null));
+  }
+
+  synchronizeRoute(routeGeneration: string): InteractionResult<boolean> {
+    return synchronizeInteractionRoute(this.#options.lifecycleContext(), routeGeneration);
+  }
+
+  synchronizeRouteAsync(
+    routeGeneration: string,
+    dispatchGeneration: number,
+  ): Promise<InteractionResult<boolean>> {
+    return synchronizeInteractionRouteAsync(
+      this.#options.lifecycleContext(dispatchGeneration),
+      routeGeneration,
+    );
+  }
+
+  replaceArtifacts(
+    artifacts: InputInteractionArtifacts | InputInteractionArtifactSnapshot,
+  ): InteractionResult<boolean> {
+    const previousFocus = this.#options.focus.state.focusedNodeId;
+    const previousHover = this.#hoverOwner();
+    const result = replacePointerArtifacts(this.#options.publication, artifacts, (next) =>
+      this.cancelPointerBeforePublication(next),
+    );
+    if (!result.ok) return result;
+    const published = this.#options.publication.artifacts;
+    if (published === null) return success(true);
+    return commitInteractionLifecyclePublication(
+      this.#options.elementLifecycle,
+      this.#options.focus,
+      this.#options.pointer,
+      previousFocus,
+      previousHover,
+      published.lifecycleTargets ?? [],
+    );
+  }
+
+  commitArtifacts(preparation: InputInteractionArtifactPreparation): InteractionResult<boolean> {
+    const previousFocus = this.#options.focus.state.focusedNodeId;
+    const previousHover = this.#hoverOwner();
+    const result = commitPointerArtifacts(this.#options.publication, preparation, (artifacts) =>
+      this.cancelPointerBeforePublication(artifacts),
+    );
+    if (!result.ok) return result;
+    return commitInteractionLifecyclePublication(
+      this.#options.elementLifecycle,
+      this.#options.focus,
+      this.#options.pointer,
+      previousFocus,
+      previousHover,
+      preparation.artifacts.lifecycleTargets ?? [],
+    );
+  }
+
+  private cancelPointerBeforePublication(
+    artifacts: InputInteractionArtifacts | InputInteractionArtifactSnapshot,
+  ): InteractionResult<boolean> {
+    return cancelPointerBeforePublication({
+      activePointer: this.#options.activePointer(),
+      artifacts,
+      cancel: () => this.cancelPointer(),
+      dispatcher: this.#options.dispatcher,
+      focus: this.#options.focus,
+      hitTester: this.#options.hitTester,
+      pointer: this.#options.pointer,
+    });
+  }
+
+  dispatchMouse(
+    event: InputMouseEvent,
+    wheelDelta: number = event.delta,
+    wheelDeltaColumn: number = event.deltaColumn ?? 0,
+    previousFocus: bigint | null = this.#options.focus.state.focusedNodeId,
+    previousHover: bigint | null = this.#hoverOwner(),
+  ): InteractionResult<InputInteractionReceipt> {
+    const result = dispatchMouseEvent(
+      this.#options.mouseDispatchOptions(),
+      event,
+      wheelDelta,
+      wheelDeltaColumn,
+    );
+    return finishInteractionLifecycle(
+      this.#options.elementLifecycle,
+      this.#options.focus,
+      this.#options.pointer,
+      result,
+      previousFocus,
+      previousHover,
+    );
+  }
+
+  async dispatchMouseAsync(
+    event: InputMouseEvent,
+    dispatchGeneration: number,
+    wheelDelta: number = event.delta,
+    wheelDeltaColumn: number = event.deltaColumn ?? 0,
+    previousFocus: bigint | null = this.#options.focus.state.focusedNodeId,
+    previousHover: bigint | null = this.#hoverOwner(),
+  ): Promise<InteractionResult<InputInteractionReceipt>> {
+    const result = await dispatchMouseEventAsync(
+      this.#options.mouseDispatchOptions(dispatchGeneration),
+      event,
+      wheelDelta,
+      wheelDeltaColumn,
+    );
+    return finishInteractionLifecycle(
+      this.#options.elementLifecycle,
+      this.#options.focus,
+      this.#options.pointer,
+      result,
+      previousFocus,
+      previousHover,
+    );
+  }
+
+  #hoverOwner(): bigint | null {
+    return hoverOwnerFor(this.#options.pointer);
+  }
+}
+
+function emptyPointerOutcome(): PointerOutcome {
+  return Object.freeze({
+    activated: false,
+    cancelled: false,
+    captured: false,
+    event: null,
+    ownerId: null,
+    targetId: null,
+  });
+}
+
+function success<Value>(value: Value): InteractionResult<Value> {
+  return Object.freeze({ ok: true as const, value });
+}
+
+function failure<Value>(error: InteractionError): InteractionResult<Value> {
+  return Object.freeze({ ok: false as const, error });
+}

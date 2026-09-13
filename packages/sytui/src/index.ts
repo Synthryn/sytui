@@ -228,6 +228,10 @@ type SytuiRenderOptionsInternal = SytuiRenderOptions &
     readonly sessionGeneration?: bigint;
   }>;
 
+type NativeResize = (columns: number, rows: number) => void;
+type FacadeInteraction = ReturnType<typeof createFacadeInteractionHost>;
+type FacadeState<State> = { app: SytuiApp<State> | null; current?: FacadeInteraction };
+
 function createSytuiRenderRootWithProvider(
   options: SytuiRenderOptionsInternal,
   styleEnvironment: () => Readonly<PublicTypes.StyleEnvironment> | undefined,
@@ -294,6 +298,11 @@ function createSytuiRenderRootWithProvider(
         focusOrder: semantic.value.interaction.focusOrder,
         focusScopes: semantic.value.interaction.focusScopes,
         hitRegions: semantic.value.interaction.hitRegions,
+        lifecycleTargets: Object.freeze(
+          [...projected.value.lifecycleMetadata].map(([nodeId, metadata]) =>
+            Object.freeze({ nodeId: BigInt(nodeId), metadata }),
+          ),
+        ),
         parents: semantic.value.interaction.parents,
         sceneRevision: projected.value.scene.revision,
         sessionGeneration: projected.value.scene.sessionGeneration,
@@ -401,7 +410,7 @@ function createSytuiAppInternal<State>(
   processBoundaryExplicit?: boolean,
 ): SytuiApp<State> {
   let assembled: NodeTerminalApp<State, PublicTypes.UIElement> | null = null;
-  let publicApp: SytuiApp<State> | null = null;
+  const interactionState: FacadeState<State> = { app: null };
   try {
     const configuredKeymap = resolveConfiguredKeymap(options.keymap, options.keymapOptions);
     const {
@@ -440,27 +449,26 @@ function createSytuiAppInternal<State>(
         canonicalRenderRoot,
         inputAttachmentManager,
         configuredKeymap,
-        () => currentInteraction?.snapshot.focusedNodeId ?? null,
-        () => currentInteraction?.artifacts ?? latestArtifacts,
+        () => interactionState.current?.snapshot.focusedNodeId ?? null,
+        () => interactionState.current?.artifacts ?? latestArtifacts,
         (artifacts) => {
           latestArtifacts = artifacts ?? latestArtifacts;
         },
       ),
     );
-    let currentInteraction: ReturnType<typeof createFacadeInteractionHost> | undefined;
     const existingInteractionOptions = materializeInteractionOptions(options.interactionOptions);
     const interactionOptions = createActionInteractionOptions(
       existingInteractionOptions,
       actions,
       actionPolicy,
       inputAttachmentManager.bindings,
-      () => currentInteraction?.artifacts ?? latestArtifacts,
-      () => currentInteraction?.snapshot.focusedNodeId ?? null,
+      () => interactionState.current?.artifacts ?? latestArtifacts,
+      () => interactionState.current?.snapshot.focusedNodeId ?? null,
       () => ({ signal: interactionLifecycle.signal }),
     );
     const dimensions = initialViewport(options, render);
-    let nativeResize: ((columns: number, rows: number) => void) | null = null;
-    const lifecycle = createInterruptLifecycle(advanced?.interrupts?.enabled !== false);
+    let nativeResize: NativeResize | null = null,
+      lifecycle = createInterruptLifecycle(advanced?.interrupts?.enabled !== false);
     const [publicInteraction, interactionSurface, suppressNativeResize] = createPublicInteraction(
       existingInteractionOptions,
       interactionOptions,
@@ -469,8 +477,9 @@ function createSytuiAppInternal<State>(
       lifecycle.requestClose,
       interactionLifecycle,
       (columns, rows) => nativeResize?.(columns, rows),
+      () => source.invalidate?.("controller"),
     );
-    currentInteraction = publicInteraction;
+    interactionState.current = publicInteraction;
     let callbacks: ReturnType<typeof bindJobControlCallbacks> = [() => undefined, () => undefined];
     assembled = assembleConfiguredPublicNodeApp({
       advanced,
@@ -488,7 +497,7 @@ function createSytuiAppInternal<State>(
       styleEnvironment: styledMouseEnvironment,
     });
     callbacks = bindJobControlCallbacks(assembled.app);
-    publicApp = bindAssembledPublicApp<State>(
+    interactionState.app = bindAssembledPublicApp<State>(
       assembled,
       interactionSurface,
       configuredKeymap,
@@ -500,7 +509,7 @@ function createSytuiAppInternal<State>(
       assembled,
       consumeInterrupts: advanced?.interrupts?.enabled !== false,
       dimensions,
-      interaction: publicApp,
+      interaction: interactionState.app,
       nativeSession: advanced?.nativeSession,
       styleEnvironment: assembled.app.styleEnvironment,
       source,
@@ -511,7 +520,7 @@ function createSytuiAppInternal<State>(
     nativeResize = resize;
     return (lifecycle.attach(() => attachedApp.close()), adaptPublicApp(attachedApp));
   } catch (cause: unknown) {
-    void (publicApp?.dispose() ?? assembled?.app.close())?.catch(() => undefined);
+    void (interactionState.app?.dispose() ?? assembled?.app.close())?.catch(() => undefined);
     throw adaptPublicFailure(cause);
   }
 }

@@ -111,6 +111,9 @@ export function createFacadeInteractionHost(
     ...(options.onResize === undefined ? {} : { onResize: options.onResize }),
     ...(options.onText === undefined ? {} : { onText: options.onText }),
     ...(options.onTextAsync === undefined ? {} : { onTextAsync: options.onTextAsync }),
+    ...(options.onLifecycleInvalidate === undefined
+      ? {}
+      : { onLifecycleInvalidate: options.onLifecycleInvalidate }),
     ...(options.lifecycle === undefined ? {} : { lifecycle: options.lifecycle }),
     ...(options.compositeKeyRouterOptions === undefined
       ? {}

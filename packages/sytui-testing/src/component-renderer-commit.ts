@@ -15,6 +15,7 @@ import {
   semanticArtifactsForScene,
   lowerSemanticTreeWithMetadata,
   resolveViewportElement,
+  copyElementLifecycleMetadata,
   type InputSelection,
   type UIElement,
   type UIPropValue,
@@ -46,6 +47,8 @@ export interface ComponentSemanticRender {
   readonly accessibility: AccessibilitySnapshot;
   readonly interaction: SceneRenderInteraction;
   readonly inputSelections: ReadonlyMap<string, InputSelection>;
+  /** Opaque element lifecycle hooks carried beside semantic output. */
+  readonly lifecycleTargets: InputInteractionArtifactSnapshot["lifecycleTargets"];
   /** Maps semantic node IDs to the retained host identities that own them. */
   readonly targetIdentities: ReadonlyMap<string, string>;
   /** Synthetic scene surface roots are not public interaction targets. */
@@ -113,6 +116,11 @@ export function prepareComponentRender(
     element,
     nativeRoot: projected.value.nativeRoot,
     inputSelections,
+    lifecycleTargets: Object.freeze(
+      [...projected.value.lifecycleMetadata].map(([nodeId, metadata]) =>
+        Object.freeze({ nodeId: BigInt(nodeId), metadata }),
+      ),
+    ),
     interaction,
     scene: projected.value.scene,
     styleEnvironment: request.styleEnvironment,
@@ -130,6 +138,7 @@ export function prepareComponentRender(
     focusOrder: interaction.focusOrder,
     focusScopes: interaction.focusScopes,
     hitRegions: Object.freeze([]),
+    lifecycleTargets: semantic.lifecycleTargets,
     parents: interaction.parents,
     sceneRevision: projected.value.scene.revision,
     sessionGeneration: projected.value.scene.sessionGeneration,
@@ -162,7 +171,8 @@ function resolveElementTreeAt(
   ) {
     return resolved;
   }
-  return Object.freeze({ ...resolved, children: Object.freeze(children), props });
+  const projected = Object.freeze({ ...resolved, children: Object.freeze(children), props });
+  return copyElementLifecycleMetadata(resolved, projected);
 }
 
 function resolvedProps(element: UIElement, columns: number): UIElement["props"] {

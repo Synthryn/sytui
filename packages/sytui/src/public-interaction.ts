@@ -19,6 +19,7 @@ export function createPublicInteraction(
   onInterrupt: (signal: SytuiRunSignal) => void,
   interactionLifecycle: ReturnType<typeof createSytuiInteractionLifecycle>,
   onNativeResize: (columns: number, rows: number) => void,
+  onLifecycleInvalidate: () => void,
 ): readonly [
   ReturnType<typeof createFacadeInteractionHost>,
   ReturnType<typeof createSytuiInteractionSurface>,
@@ -35,6 +36,7 @@ export function createPublicInteraction(
         existingInteractionOptions?.onResize?.(event);
         if (nativeResizeSuppressed === 0) onNativeResize(event.columns, event.rows);
       },
+      onLifecycleInvalidate,
       lifecycle: interactionLifecycle,
       ...(configuredKeymap === null
         ? {}

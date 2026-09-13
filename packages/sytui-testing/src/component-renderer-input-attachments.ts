@@ -1,5 +1,6 @@
 import {
   copyInputControllerMetadata,
+  copyElementLifecycleMetadata,
   inputControllerMetadataFor,
   type UIElement,
 } from "@sytui/jsx";
@@ -154,6 +155,7 @@ function materializeElement(
           props: Object.freeze({ ...element.props, id: attachment.nodeId }),
         });
         copyInputControllerMetadata(element, attached);
+        copyElementLifecycleMetadata(element, attached);
         current = attached;
       }
     }
@@ -174,7 +176,8 @@ function materializeElement(
     return next;
   });
   if (!changed) return current;
-  return Object.freeze({ ...current, children: Object.freeze(children) });
+  const materialized = Object.freeze({ ...current, children: Object.freeze(children) });
+  return copyElementLifecycleMetadata(current, materialized);
 }
 
 function automaticAttachmentFor(

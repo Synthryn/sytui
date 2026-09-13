@@ -1,5 +1,5 @@
 import { UIInputError, MAX_CHILDREN, MAX_PROP_DEPTH, MAX_PROPS } from "./shared.ts";
-import { copyElementUnmountMetadata } from "./element-lifecycle.ts";
+import { copyElementLifecycleMetadata, copyElementUnmountMetadata } from "./element-lifecycle.ts";
 import { copyInputControllerMetadata } from "./input-controller.ts";
 import {
   customPaintReferenceForValue,
@@ -107,6 +107,7 @@ function resolveViewportTreeAt(
     const component = componentIdentities.get(resolved);
     if (component !== undefined) componentIdentities.set(projected, component);
     copyInputControllerMetadata(resolved, projected);
+    copyElementLifecycleMetadata(resolved, projected);
     return copyElementUnmountMetadata(resolved, projected);
   } finally {
     active.delete(source);
@@ -118,6 +119,7 @@ function resolveViewportResult(source: UIElement, result: UIElement): UIElement 
   const component = componentIdentities.get(source);
   if (component !== undefined) componentIdentities.set(resolved, component);
   copyInputControllerMetadata(source, resolved);
+  copyElementLifecycleMetadata(source, resolved);
   return copyElementUnmountMetadata(source, resolved);
 }
 
@@ -318,6 +320,7 @@ function withKey(element: UIElement, key: UIKey | null | undefined): UIElement {
   if (component !== undefined) componentIdentities.set(keyed, component);
   const viewportFactory = viewportFactories.get(element);
   if (viewportFactory !== undefined) viewportFactories.set(keyed, viewportFactory);
+  copyElementLifecycleMetadata(element, keyed);
   copyElementUnmountMetadata(element, keyed);
   return keyed;
 }

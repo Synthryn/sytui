@@ -2,6 +2,7 @@ import type { SceneSnapshot } from "@sytui/spec";
 
 import type { SliceHandle } from "./mutation-slice.ts";
 import { childIdentityFor } from "./child-identity.ts";
+import { copyElementLifecycleMetadata } from "./element-lifecycle.ts";
 import type { UIElement, UIPropValue } from "./types.ts";
 
 const MAX_NATIVE_OVERLAYS = 65_536;
@@ -549,7 +550,8 @@ export function hideNativeOverlayRoots(root: UIElement): UIElement {
     ) {
       return element;
     }
-    return Object.freeze({ ...element, props, children: Object.freeze(children) });
+    const projected = Object.freeze({ ...element, props, children: Object.freeze(children) });
+    return copyElementLifecycleMetadata(element, projected);
   };
   return visit(root);
 }

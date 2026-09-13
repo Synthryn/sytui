@@ -222,6 +222,8 @@ export interface AppSource<State> {
   getSnapshot(): State;
   subscribe(listener: () => void): () => void;
   render(state: State, context?: RenderContext): UIElement;
+  /** Optional invalidation seam for opaque controller/lifecycle state. */
+  invalidate?: (change?: SytuiSourceChange | SytuiSourceChangeKind) => void;
   /** Wait for deferred source invalidations to notify subscribed hosts. */
   whenIdle?: () => Promise<void>;
   dispose(): void;

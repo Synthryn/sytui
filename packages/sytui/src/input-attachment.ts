@@ -1,10 +1,11 @@
 import {
   inputControllerMetadataFor,
   retainInputControllerMetadata,
+  copyElementLifecycleMetadata,
   collectSceneNodeIds,
   type UIElement,
 } from "@sytui/jsx";
-import type { AppSource } from "./public-types.ts";
+import type { AppSource, SytuiSourceChange, SytuiSourceChangeKind } from "./public-types.ts";
 import {
   dispatchInputController,
   normalizeInputBindings,
@@ -176,6 +177,7 @@ function attachElement(element: UIElement, record: AttachmentRecord): UIElement 
     ...target.element,
     props: Object.freeze(attachedProps),
   });
+  copyElementLifecycleMetadata(target.element, attachedTarget);
   retainInputControllerMetadata(
     attachedTarget,
     record.controller,
@@ -245,10 +247,11 @@ function replaceInputTarget(
   }
   const children = [...element.children];
   children[childIndex] = replaceInputTarget(child, remaining, target, depth + 1);
-  return Object.freeze({
+  const replaced = Object.freeze({
     ...element,
     children: Object.freeze(children),
   });
+  return copyElementLifecycleMetadata(element, replaced);
 }
 
 function allocateAttachmentNodeId(occupiedNodeIds?: ReadonlySet<string>): bigint {
@@ -444,7 +447,8 @@ function materializeElement(
       return next;
     });
     if (!changed) return current;
-    return Object.freeze({ ...current, children: Object.freeze(children) });
+    const materialized = Object.freeze({ ...current, children: Object.freeze(children) });
+    return copyElementLifecycleMetadata(current, materialized);
   } finally {
     active.delete(element);
   }
@@ -630,6 +634,11 @@ export function createInputAwareSource<State>(
     render: (state: State, context?: Parameters<AppSource<State>["render"]>[1]): UIElement =>
       source.render(state, context),
     whenIdle: (): Promise<void> => source.whenIdle?.call(source) ?? Promise.resolve(),
+    invalidate: (change?: SytuiSourceChange | SytuiSourceChangeKind): void => {
+      if (disposed) return;
+      if (source.invalidate !== undefined) source.invalidate(change);
+      else notifyListeners(listeners, ATTACHMENT_NOTIFICATION_FAILURE_MESSAGE);
+    },
     subscribe: (listener: () => void): (() => void) => {
       if (disposed) return () => undefined;
       listeners.add(listener);

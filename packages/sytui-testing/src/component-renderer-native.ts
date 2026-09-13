@@ -507,6 +507,7 @@ function semanticSource(
       element: source.element,
       nativeRoot: source.element,
       inputSelections: new Map(),
+      lifecycleTargets: [],
       interaction: source.result,
       scene: source.scene,
       styleLayoutApproximations: new Map(),

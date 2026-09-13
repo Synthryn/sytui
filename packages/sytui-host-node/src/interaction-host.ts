@@ -37,19 +37,12 @@ import {
 } from "./interaction-handlers.ts";
 import type { InputInteractionPublicationLease } from "./interaction-lease.ts";
 import { isPointerTargetAllowed } from "./interaction-pointer-authorization.ts";
-import {
-  cancelPointerBeforePublication,
-  commitPointerArtifacts,
-  replacePointerArtifacts,
-} from "./interaction-pointer-publication.ts";
 import { type InputInteractionRegistries } from "./interaction-publication.ts";
 import { InputInteractionPublicationState } from "./interaction-publication-state.ts";
 import { type ActivePointerState } from "./interaction-pointer-state.ts";
 import {
-  dispatchMouseEvent,
   dispatchMouseEventAsync,
-  dispatchPointerCancellation,
-  dispatchPointerCancellationAsync,
+  hoverOwnerFor,
   type MouseDispatchOptions,
 } from "./interaction-mouse.ts";
 import {
@@ -57,7 +50,7 @@ import {
   dispatchPasteAsync as dispatchPasteInputAsync,
   pasteReceipt,
 } from "./interaction-keyboard.ts";
-import { createInteractionReceipt, failure, success } from "./interaction-dispatch-support.ts";
+import { createInteractionReceipt, failure } from "./interaction-dispatch-support.ts";
 import {
   dispatchInteractionFocus,
   dispatchInteractionFocusAsync,
@@ -71,8 +64,6 @@ import {
   dispatchInteractionTextAsync,
   cancelInteractionComposition,
   cancelInteractionCompositionAsync,
-  synchronizeInteractionRoute,
-  synchronizeInteractionRouteAsync,
   ASYNC_INTERACTION_ABORTED,
   type LifecycleContext,
 } from "./interaction-lifecycle.ts";
@@ -89,6 +80,8 @@ import {
   type AsyncInteractionDispatchQueue,
 } from "./interaction-dispatch-queue.ts";
 import { repeatWheelReceipt, repeatWheelReceiptAsync } from "./interaction-wheel-receipts.ts";
+import { InputInteractionElementLifecycle } from "./interaction-element-lifecycle.ts";
+import { InputInteractionHostOperations } from "./interaction-host-operations.ts";
 export type {
   InputInteractionArtifactLimits,
   InputInteractionArtifactPreparation,
@@ -96,10 +89,11 @@ export type {
   InputInteractionArtifactSnapshot,
   InputInteractionArtifacts,
   InputInteractionCommandTarget,
+  InputInteractionLifecycleMetadata,
+  InputInteractionLifecycleTarget,
   InputInteractionParent,
 } from "./interaction-artifacts.ts";
 export type { InputInteractionPublicationLease } from "./interaction-lease.ts";
-const POINTER_ID = 0;
 
 const SYNCHRONOUS_DISPATCH_BUSY_ERROR: InteractionError = Object.freeze({
   code: "interaction-event-failed",
@@ -119,15 +113,6 @@ const CLOSED_DISPATCH_ERROR: InteractionError = Object.freeze({
   remedy: "create a new interaction host before dispatching input",
   severity: "error",
   redacted: true,
-});
-
-const IGNORED_POINTER_OUTCOME: PointerOutcome = Object.freeze({
-  activated: false,
-  cancelled: false,
-  captured: false,
-  event: null,
-  ownerId: null,
-  targetId: null,
 });
 
 export type InputInteractionRoute =
@@ -214,6 +199,8 @@ export interface InputInteractionHostOptions {
   readonly onSignalAsync?: InputInteractionAsyncSignalHandler;
   readonly onText?: InputInteractionTextHandler;
   readonly onTextAsync?: InputInteractionAsyncTextHandler;
+  /** Called when retained element metadata reports a state change. */
+  readonly onLifecycleInvalidate?: () => void;
   /** Optional lifecycle bridge for callback cancellation and teardown joins. */
   readonly lifecycle?: InputInteractionLifecycle;
   readonly compositeKeyRouterOptions?: Pick<CompositeKeyRouterOptions, "now" | "timeoutMs">;
@@ -262,8 +249,10 @@ export class InputInteractionHost {
   readonly #onText: InputInteractionTextHandler | undefined;
   readonly #onTextAsync: InputInteractionAsyncTextHandler | undefined;
   readonly #lifecycle: InputInteractionLifecycle;
+  readonly #elementLifecycle: InputInteractionElementLifecycle;
   readonly #dispatchAbort = new AbortController();
   readonly #dispatchQueue: AsyncInteractionDispatchQueue;
+  readonly #operations: InputInteractionHostOperations;
   readonly #pointer: PointerRouter;
   readonly #publication: InputInteractionPublicationState;
   #terminalFocused = true;
@@ -272,7 +261,7 @@ export class InputInteractionHost {
   #activePointer: ActivePointerState | null = null;
   #compositionActive = false;
   #lastPointerMetadata: PointerEventMetadata | null = null;
-  #pendingPointerCancellation: Promise<InteractionResult<PointerOutcome>> | null = null;
+  #closeOperation: Promise<void> | null = null;
   #dispatchGeneration = 0;
   /**
    * Async handlers can yield while they still own host state. Queue complete
@@ -353,6 +342,7 @@ export class InputInteractionHost {
     this.#onSignalAsync = options.onSignalAsync;
     this.#onText = options.onText;
     this.#onTextAsync = options.onTextAsync;
+    this.#elementLifecycle = new InputInteractionElementLifecycle(options.onLifecycleInvalidate);
     this.#dispatchQueue = createAsyncInteractionDispatchQueue(this.#dispatchAbort.signal);
     const inheritedLifecycle = options.lifecycle;
     this.#lifecycle = inheritedLifecycle ?? {
@@ -385,6 +375,19 @@ export class InputInteractionHost {
       hitTester: this.#hitTester,
     };
     this.#publication = new InputInteractionPublicationState(registries, artifactLimits);
+    this.#operations = new InputInteractionHostOperations({
+      activePointer: () => this.#activePointer,
+      dispatcher: this.#dispatcher,
+      elementLifecycle: this.#elementLifecycle,
+      focus: this.#focus,
+      hitTester: this.#hitTester,
+      isCurrentDispatch: (generation) => this.isCurrentDispatch(generation),
+      lastPointerMetadata: () => this.#lastPointerMetadata,
+      lifecycleContext: (generation) => this.lifecycleContext(generation),
+      mouseDispatchOptions: (generation) => this.mouseDispatchOptions(generation),
+      pointer: this.#pointer,
+      publication: this.#publication,
+    });
   }
 
   get snapshot(): InputInteractionHostSnapshot {
@@ -411,9 +414,23 @@ export class InputInteractionHost {
 
   /** Abort new input admission and settle queued dispatches before teardown. */
   close(): Promise<void> {
+    if (this.#closeOperation !== null) return this.#closeOperation;
     this.#dispatchGeneration += 1;
     this.#dispatchAbort.abort();
-    return this.#dispatchQueue.close();
+    const failures = this.#elementLifecycle.dispose();
+    const operation = this.#dispatchQueue.close().then(() => {
+      if (failures.length === 1) throw failures[0];
+      if (failures.length > 1)
+        throw new AggregateError(failures, "element lifecycle cleanup failed");
+      return undefined;
+    });
+    this.#closeOperation = operation;
+    return operation;
+  }
+
+  /** Dispose retained element hooks synchronously for deterministic renderers. */
+  disposeElementLifecycle(): readonly unknown[] {
+    return Object.freeze(this.#elementLifecycle.dispose());
   }
 
   /** Cancel queued input without retiring low-level registries. */
@@ -437,9 +454,7 @@ export class InputInteractionHost {
    * unexpectedly rejects after preparation.
    */
   commitArtifacts(preparation: InputInteractionArtifactPreparation): InteractionResult<boolean> {
-    return commitPointerArtifacts(this.#publication, preparation, (artifacts) =>
-      this.cancelPointerBeforePublication(artifacts),
-    );
+    return this.#operations.commitArtifacts(preparation);
   }
 
   private authorizeWheel(event: InputMouseEvent): WheelAuthorization | null {
@@ -471,33 +486,50 @@ export class InputInteractionHost {
   }
 
   private dispatchUnlocked(event: InputParserEvent): InteractionResult<InputInteractionReceipt> {
+    const previousFocus = this.#focus.state.focusedNodeId;
+    const previousHover = hoverOwnerFor(this.#pointer);
     const route = this.synchronizeRoute(event.routeGeneration);
     if (!route.ok) return failure(route.error);
+    let result: InteractionResult<InputInteractionReceipt>;
     switch (event.type) {
       case "key":
-        return this.dispatchKey(event);
+        result = this.dispatchKey(event);
+        break;
       case "mouse":
-        return this.dispatchMouse(event);
+        return this.dispatchMouse(
+          event,
+          event.delta,
+          event.deltaColumn ?? 0,
+          previousFocus,
+          previousHover,
+        );
       case "focus":
-        return dispatchInteractionFocus(this.lifecycleContext(), event);
+        result = dispatchInteractionFocus(this.lifecycleContext(), event);
+        break;
       case "resize":
-        return dispatchInteractionResize(this.lifecycleContext(), event);
+        result = dispatchInteractionResize(this.lifecycleContext(), event);
+        break;
       case "text":
-        return dispatchInteractionText(this.lifecycleContext(), event);
+        result = dispatchInteractionText(this.lifecycleContext(), event);
+        break;
       case "paste":
-        return this.dispatchPaste(event);
+        result = this.dispatchPaste(event);
+        break;
       case "control":
       case "eof":
       case "error":
       case "reply":
-        return this.#receipt(event, "ignored", false, null, null, null);
+        result = this.#receipt(event, "ignored", false, null, null, null);
+        break;
       case "signal":
         if (event.signal === "suspend") {
           const cancelled = this.cancelPointer();
           if (!cancelled.ok) return failure(cancelled.error);
         }
-        return dispatchInteractionSignal(this.lifecycleContext(), event);
+        result = dispatchInteractionSignal(this.lifecycleContext(), event);
+        break;
     }
+    return this.#operations.finishDispatch(result, previousFocus, previousHover);
   }
 
   async dispatchAsync(
@@ -515,8 +547,10 @@ export class InputInteractionHost {
     dispatchGeneration = this.#dispatchGeneration,
   ): Promise<InteractionResult<InputInteractionReceipt>> {
     if (!this.isCurrentDispatch(dispatchGeneration)) return this.ignoredReceipt(event);
-    if (event.type === "mouse" && this.#pendingPointerCancellation !== null) {
-      const cancellation = await this.#pendingPointerCancellation;
+    const previousFocus = this.#focus.state.focusedNodeId;
+    const previousHover = hoverOwnerFor(this.#pointer);
+    if (event.type === "mouse" && this.#operations.pendingPointerCancellation !== null) {
+      const cancellation = await this.#operations.pendingPointerCancellation;
       if (!cancellation.ok) return failure(cancellation.error);
       if (!this.isCurrentDispatch(dispatchGeneration)) return this.ignoredReceipt(event);
     }
@@ -531,7 +565,12 @@ export class InputInteractionHost {
         case "key":
           return this.dispatchKeyAsync(event, dispatchGeneration);
         case "mouse":
-          return this.dispatchMouseAsync(event, dispatchGeneration);
+          return dispatchMouseEventAsync(
+            this.mouseDispatchOptions(dispatchGeneration),
+            event,
+            event.delta,
+            event.deltaColumn ?? 0,
+          );
         case "focus":
           return this.dispatchFocusAsync(event, dispatchGeneration);
         case "resize":
@@ -556,7 +595,7 @@ export class InputInteractionHost {
     if (!result.ok && result.error === ASYNC_INTERACTION_ABORTED) {
       return this.ignoredReceipt(event);
     }
-    return result;
+    return this.#operations.finishDispatch(result, previousFocus, previousHover);
   }
 
   dispatchBatch(
@@ -685,96 +724,43 @@ export class InputInteractionHost {
   }
 
   capturePointer(targetId: bigint): InteractionResult<boolean> {
-    return this.#pointer.capture(this.#activePointer?.pointerId ?? POINTER_ID, targetId);
+    return this.#operations.capturePointer(targetId);
   }
 
   releasePointerCapture(): InteractionResult<boolean> {
-    return this.#pointer.releaseCapture(this.#activePointer?.pointerId ?? POINTER_ID);
+    return this.#operations.releasePointerCapture();
   }
 
   /** Apply a host-owned focus transition supplied by native focus evidence. */
   focusNode(nodeId: bigint | null): InteractionResult<bigint | null> {
-    if (nodeId !== null) {
-      const target = this.#dispatcher.getTarget(nodeId);
-      if (target === undefined || !target.visible || !target.focusable || target.disabled) {
-        return failure(
-          Object.freeze({
-            code: "interaction-focus-invalid" as const,
-            operation: "interaction.focus.set",
-            expected: Object.freeze(["a visible, enabled, focusable target"]),
-            received: Object.freeze([nodeId.toString(10)]),
-            remedy: "publish current focusable target evidence before changing focus",
-            severity: "error" as const,
-            redacted: true as const,
-          }),
-        );
-      }
-    }
-    const composition = cancelInteractionComposition(this.lifecycleContext());
-    if (!composition.ok) return failure(composition.error);
-    const cancelled = this.cancelPointer();
-    if (!cancelled.ok) return failure(cancelled.error);
-    return this.#focus.focus(nodeId);
+    return this.#operations.focusNode(nodeId);
   }
 
   cancelPointer(): InteractionResult<PointerOutcome> {
-    return dispatchPointerCancellation(this.mouseDispatchOptions(), this.#lastPointerMetadata);
+    return this.#operations.cancelPointer();
   }
 
   async cancelPointerAsync(
     dispatchGeneration = this.#dispatchGeneration,
   ): Promise<InteractionResult<PointerOutcome>> {
-    if (!this.isCurrentDispatch(dispatchGeneration)) {
-      return success(IGNORED_POINTER_OUTCOME);
-    }
-    if (this.#pendingPointerCancellation !== null) {
-      return dispatchPointerCancellationAsync(
-        this.mouseDispatchOptions(dispatchGeneration),
-        this.#lastPointerMetadata,
-      );
-    }
-    const operation = dispatchPointerCancellationAsync(
-      this.mouseDispatchOptions(dispatchGeneration),
-      this.#lastPointerMetadata,
-    );
-    this.#pendingPointerCancellation = operation;
-    return operation.finally(() => (this.#pendingPointerCancellation = null));
+    return this.#operations.cancelPointerAsync(dispatchGeneration);
   }
 
   private synchronizeRoute(routeGeneration: string): InteractionResult<boolean> {
-    return synchronizeInteractionRoute(this.lifecycleContext(), routeGeneration);
+    return this.#operations.synchronizeRoute(routeGeneration);
   }
 
   private synchronizeRouteAsync(
     routeGeneration: string,
     dispatchGeneration = this.#dispatchGeneration,
   ): Promise<InteractionResult<boolean>> {
-    return synchronizeInteractionRouteAsync(
-      this.lifecycleContext(dispatchGeneration),
-      routeGeneration,
-    );
+    return this.#operations.synchronizeRouteAsync(routeGeneration, dispatchGeneration);
   }
 
   replaceArtifacts(
     artifacts: InputInteractionArtifacts | InputInteractionArtifactSnapshot,
   ): InteractionResult<boolean> {
-    return replacePointerArtifacts(this.#publication, artifacts, (next) =>
-      this.cancelPointerBeforePublication(next),
-    );
-  }
-
-  private cancelPointerBeforePublication(
-    artifacts: InputInteractionArtifacts | InputInteractionArtifactSnapshot,
-  ): InteractionResult<boolean> {
-    return cancelPointerBeforePublication({
-      activePointer: this.#activePointer,
-      artifacts,
-      cancel: () => this.cancelPointer(),
-      dispatcher: this.#dispatcher,
-      focus: this.#focus,
-      hitTester: this.#hitTester,
-      pointer: this.#pointer,
-    });
+    return this.#operations.replaceArtifacts(artifacts);
   }
 
   private dispatchKey(event: InputKeyEvent): InteractionResult<InputInteractionReceipt> {
@@ -792,8 +778,16 @@ export class InputInteractionHost {
     event: InputMouseEvent,
     wheelDelta: number = event.delta,
     wheelDeltaColumn: number = event.deltaColumn ?? 0,
+    previousFocus: bigint | null = this.#focus.state.focusedNodeId,
+    previousHover: bigint | null = hoverOwnerFor(this.#pointer),
   ): InteractionResult<InputInteractionReceipt> {
-    return dispatchMouseEvent(this.mouseDispatchOptions(), event, wheelDelta, wheelDeltaColumn);
+    return this.#operations.dispatchMouse(
+      event,
+      wheelDelta,
+      wheelDeltaColumn,
+      previousFocus,
+      previousHover,
+    );
   }
 
   private async dispatchMouseAsync(
@@ -801,12 +795,16 @@ export class InputInteractionHost {
     dispatchGeneration = this.#dispatchGeneration,
     wheelDelta: number = event.delta,
     wheelDeltaColumn: number = event.deltaColumn ?? 0,
+    previousFocus: bigint | null = this.#focus.state.focusedNodeId,
+    previousHover: bigint | null = hoverOwnerFor(this.#pointer),
   ): Promise<InteractionResult<InputInteractionReceipt>> {
-    return dispatchMouseEventAsync(
-      this.mouseDispatchOptions(dispatchGeneration),
+    return this.#operations.dispatchMouseAsync(
       event,
+      dispatchGeneration,
       wheelDelta,
       wheelDeltaColumn,
+      previousFocus,
+      previousHover,
     );
   }
 

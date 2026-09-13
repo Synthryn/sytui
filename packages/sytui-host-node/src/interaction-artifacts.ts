@@ -26,6 +26,8 @@ export interface InputInteractionArtifactSource {
   readonly focusOrder: readonly bigint[];
   readonly focusScopes: readonly FocusScopeDefinition[];
   readonly hitRegions: readonly HitRegion[];
+  /** Opaque per-element hooks retained outside serialized scene props. */
+  readonly lifecycleTargets?: readonly InputInteractionLifecycleTarget[];
   readonly parents: readonly InputInteractionParent[];
   readonly sceneRevision: Uint64String;
   readonly sessionGeneration: Uint64String;
@@ -65,6 +67,8 @@ export interface InputInteractionArtifactSnapshot extends InputInteractionArtifa
   readonly commandTargets?: readonly InputInteractionCommandTarget[];
   readonly focusOrder: readonly bigint[];
   readonly focusScopes: readonly FocusScopeDefinition[];
+  /** Opaque per-element hooks retained outside serialized scene props. */
+  readonly lifecycleTargets?: readonly InputInteractionLifecycleTarget[];
   readonly parents: readonly InputInteractionParent[];
   /** The scene revision rendered by the frame published with these artifacts. */
   readonly sceneRevision: Uint64String;
@@ -89,6 +93,21 @@ export interface InputInteractionParent {
   readonly parentId: bigint | null;
 }
 
+/** Host-facing structural lifecycle hooks for one admitted interaction target. */
+export interface InputInteractionLifecycleMetadata {
+  readonly onFocus?: () => void;
+  readonly onBlur?: () => void;
+  readonly onPointerEnter?: () => void;
+  readonly onPointerLeave?: () => void;
+  readonly subscribe?: (listener: () => void) => () => void;
+  readonly dispose?: () => void;
+}
+
+export interface InputInteractionLifecycleTarget {
+  readonly nodeId: bigint;
+  readonly metadata: InputInteractionLifecycleMetadata;
+}
+
 /** Adapt one semantic publication without rebuilding its interaction graph. */
 export function createInputInteractionArtifactSnapshot(
   source: InputInteractionArtifactSource,
@@ -100,6 +119,7 @@ export function createInputInteractionArtifactSnapshot(
     focusOrder: source.focusOrder,
     focusScopes: source.focusScopes,
     hitRegions: source.hitRegions,
+    ...(source.lifecycleTargets === undefined ? {} : { lifecycleTargets: source.lifecycleTargets }),
     parents: source.parents,
     sceneRevision: source.sceneRevision,
     sessionGeneration: source.sessionGeneration,
@@ -154,6 +174,8 @@ export function validateArtifactSnapshot(
     if (!scopes.ok) return scopes;
     const hits = new HitTester({ maxRegions: limits.maxRegions }).replace(artifacts.hitRegions);
     if (!hits.ok) return hits;
+    const lifecycle = validateLifecycleTargets(artifacts);
+    if (!lifecycle.ok) return lifecycle;
     return validateArtifactReferences(artifacts);
   } catch (cause: unknown) {
     return failure(
@@ -415,11 +437,98 @@ export function artifactError(
 export function freezeArtifactSnapshot(
   artifacts: InputInteractionArtifactSnapshot,
 ): InputInteractionArtifactSnapshot {
-  return deepCloneAndFreeze(artifacts, new WeakMap<object, object>());
+  return deepCloneAndFreeze(artifacts, new WeakMap<object, object>(), true);
 }
 
-function deepCloneAndFreeze<Value>(value: Value, seen: WeakMap<object, object>): Value;
-function deepCloneAndFreeze(value: unknown, seen: WeakMap<object, object>): unknown {
+function validateLifecycleTargets(
+  artifacts: InputInteractionArtifactSnapshot,
+): InteractionResult<boolean> {
+  const lifecycleTargets = artifacts.lifecycleTargets;
+  if (lifecycleTargets === undefined) return success(true);
+  if (lifecycleTargets.length > artifacts.targets.length) {
+    return failure(
+      artifactError(
+        "interaction-target-invalid",
+        "interaction.artifacts.lifecycle",
+        ["at most one lifecycle target per interaction target"],
+        [String(lifecycleTargets.length)],
+        "retain lifecycle metadata only for admitted scene targets",
+      ),
+    );
+  }
+  const targets = new Set(artifacts.targets.map((target) => target.nodeId.toString(10)));
+  const seen = new Set<string>();
+  for (const entry of lifecycleTargets) {
+    if (typeof entry.nodeId !== "bigint" || entry.nodeId < 0n) {
+      return failure(
+        artifactError(
+          "interaction-target-invalid",
+          "interaction.artifacts.lifecycle",
+          ["non-negative bigint lifecycle target IDs"],
+          [String(entry.nodeId)],
+          "derive lifecycle target IDs from the semantic target registry",
+        ),
+      );
+    }
+    const id = entry.nodeId.toString(10);
+    if (!targets.has(id) || seen.has(id)) {
+      return failure(
+        artifactError(
+          "interaction-target-invalid",
+          "interaction.artifacts.lifecycle",
+          ["unique lifecycle metadata for admitted targets"],
+          [id],
+          "emit one lifecycle entry for each admitted target",
+        ),
+      );
+    }
+    seen.add(id);
+    if (entry.metadata === null || typeof entry.metadata !== "object") {
+      return failure(
+        artifactError(
+          "interaction-target-invalid",
+          "interaction.artifacts.lifecycle",
+          ["an opaque lifecycle metadata object"],
+          [id],
+          "retain lifecycle hooks outside serialized scene props",
+        ),
+      );
+    }
+    for (const name of [
+      "onFocus",
+      "onBlur",
+      "onPointerEnter",
+      "onPointerLeave",
+      "subscribe",
+      "dispose",
+    ] as const) {
+      const callback = entry.metadata[name];
+      if (callback !== undefined && typeof callback !== "function") {
+        return failure(
+          artifactError(
+            "interaction-target-invalid",
+            "interaction.artifacts.lifecycle",
+            [`a function-valued lifecycle ${name} hook`],
+            [id],
+            "retain only callable lifecycle hooks",
+          ),
+        );
+      }
+    }
+  }
+  return success(true);
+}
+
+function deepCloneAndFreeze<Value>(
+  value: Value,
+  seen: WeakMap<object, object>,
+  preserveLifecycleTargets?: boolean,
+): Value;
+function deepCloneAndFreeze(
+  value: unknown,
+  seen: WeakMap<object, object>,
+  preserveLifecycleTargets = false,
+): unknown {
   if (typeof value !== "object" || value === null) return value;
   const existing = seen.get(value);
   if (existing !== undefined) return existing;
@@ -428,7 +537,7 @@ function deepCloneAndFreeze(value: unknown, seen: WeakMap<object, object>): unkn
     const clone: unknown[] = [];
     seen.set(value, clone);
     for (const item of value as readonly unknown[]) {
-      clone.push(deepCloneAndFreeze(item, seen));
+      clone.push(deepCloneAndFreeze(item, seen, preserveLifecycleTargets));
     }
     return Object.freeze(clone);
   }
@@ -441,11 +550,35 @@ function deepCloneAndFreeze(value: unknown, seen: WeakMap<object, object>): unkn
     Object.defineProperty(clone, key, {
       configurable: false,
       enumerable: descriptor.enumerable,
-      value: deepCloneAndFreeze(descriptor.value, seen),
+      value:
+        preserveLifecycleTargets && key === "lifecycleTargets"
+          ? freezeLifecycleTargets(descriptor.value)
+          : deepCloneAndFreeze(descriptor.value, seen),
       writable: false,
     });
   }
   return Object.freeze(clone);
+}
+
+function freezeLifecycleTargets(value: unknown): unknown {
+  if (!isUnknownArray(value)) return value;
+  return Object.freeze(
+    value.map((entry) => {
+      if (entry === null || typeof entry !== "object") return entry;
+      const clone: Record<string, unknown> = {};
+      for (const key of Object.keys(entry)) {
+        const descriptor = Object.getOwnPropertyDescriptor(entry, key);
+        if (descriptor !== undefined && "value" in descriptor) clone[key] = descriptor.value;
+      }
+      const metadata = Object.getOwnPropertyDescriptor(entry, "metadata");
+      clone.metadata = metadata !== undefined && "value" in metadata ? metadata.value : undefined;
+      return Object.freeze(clone);
+    }),
+  );
+}
+
+function isUnknownArray(value: unknown): value is readonly unknown[] {
+  return Array.isArray(value);
 }
 
 function isCanonicalUint64(value: string): boolean {

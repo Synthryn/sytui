@@ -48,7 +48,14 @@ export type { ViewportElementFactory } from "./elements.ts";
 export { mountCustomSurface } from "./custom-surface-mount.ts";
 export type { CustomSurfaceHitBinding, CustomSurfaceMountOptions } from "./custom-surface-mount.ts";
 export { mountCellSurface } from "./cell-surface.ts";
-export { retainElementUnmount } from "./element-lifecycle.ts";
+export {
+  copyElementLifecycleMetadata,
+  disposeElementLifecycle,
+  elementLifecycleMetadataFor,
+  retainElementLifecycle,
+  retainElementUnmount,
+} from "./element-lifecycle.ts";
+export type { UIElementLifecycleMetadata } from "./element-lifecycle.ts";
 export { StyleRetention, StyleRetentionError } from "./style-retention.ts";
 export type { StyleRetentionOptions } from "./style-retention.ts";
 export type {

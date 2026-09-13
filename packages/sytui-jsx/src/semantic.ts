@@ -60,6 +60,10 @@ import { describeCause, SemanticInputError, semanticFailure } from "./semantic-e
 import { actionIdForKey } from "./action-key.ts";
 import { boundedUIKey, pathScopedAnchorId } from "./semantic-anchor.ts";
 import { childIdentityFor } from "./child-identity.ts";
+import {
+  elementLifecycleMetadataFor,
+  type UIElementLifecycleMetadata,
+} from "./element-lifecycle.ts";
 
 const MAX_DIMENSION = 32_768;
 const MAX_NODES = 65_536;
@@ -89,6 +93,8 @@ export interface SemanticProjection {
   readonly nativeRoot: UIElement;
   /** Scene node ID to deterministic retained host identity. */
   readonly targetIdentities: ReadonlyMap<string, string>;
+  /** Scene node ID to opaque host-only lifecycle metadata. */
+  readonly lifecycleMetadata: ReadonlyMap<string, UIElementLifecycleMetadata>;
   /** Synthetic surface roots have no retained host identity by design. */
   readonly syntheticNodeIds: ReadonlySet<string>;
   /** Node IDs with explicit non-cell layout approximation evidence. */
@@ -121,6 +127,7 @@ interface ProjectionState {
   readonly focusedNodeId: string | null;
   readonly styleState: StyleStateSnapshot | undefined;
   readonly targetIdentities: Map<string, string>;
+  readonly lifecycleMetadata: Map<string, UIElementLifecycleMetadata>;
   readonly syntheticNodeIds: Set<string>;
   readonly styleLayoutApproximations: Map<string, readonly StyleLayoutApproximationEvidence[]>;
 }
@@ -189,6 +196,7 @@ export function lowerSemanticTreeWithMetadata(
       focusedNodeId: focusedNodeKey(options.focusedNodeId),
       styleState: options.styleState,
       targetIdentities: new Map<string, string>(),
+      lifecycleMetadata: new Map<string, UIElementLifecycleMetadata>(),
       syntheticNodeIds: new Set<string>(),
       styleLayoutApproximations: new Map(),
     };
@@ -249,6 +257,7 @@ export function lowerSemanticTreeWithMetadata(
         styleLayoutApproximations: state.styleLayoutApproximations,
         syntheticNodeIds: state.syntheticNodeIds,
         targetIdentities: state.targetIdentities,
+        lifecycleMetadata: state.lifecycleMetadata,
       }),
     );
   } catch (cause: unknown) {
@@ -366,6 +375,8 @@ function walkResolvedElement(
   state.drafts.push(draft);
   state.draftsByHostIdentity.set(hostIdentity, draft);
   state.targetIdentities.set(id, hostIdentity);
+  const lifecycle = elementLifecycleMetadataFor(element);
+  if (lifecycle !== undefined) state.lifecycleMetadata.set(id, lifecycle);
   if (props.kind === "input") {
     const selection = inputSelectionFor(element.props, props.value);
     if (selection !== null) state.inputSelections.set(id, selection);

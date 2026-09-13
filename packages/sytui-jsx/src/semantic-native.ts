@@ -15,7 +15,7 @@ import type { DeclaredStyle, PrimitiveProps } from "@sytui/spec";
 
 import { resolveViewportElement } from "./elements.ts";
 import { borderWidthsForNative } from "./style-rich.ts";
-import { copyElementUnmountMetadata } from "./element-lifecycle.ts";
+import { copyElementLifecycleMetadata, copyElementUnmountMetadata } from "./element-lifecycle.ts";
 import { childIdentityFor } from "./child-identity.ts";
 import type { UIElement, UIPropValue } from "./types.ts";
 
@@ -102,6 +102,7 @@ function projectNativeTreeAt(
     children: Object.freeze(children),
   });
   copyNativeInputProvenance(resolved, projected);
+  copyElementLifecycleMetadata(resolved, projected);
   copyElementUnmountMetadata(resolved, projected);
   if (sourceProvenance !== undefined) nativeSourceProvenance.set(projected, sourceProvenance);
   return projected;

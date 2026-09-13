@@ -97,6 +97,7 @@ export class ComponentTestInteraction {
         onPasteAsync: (event) => this.#dispatchPaste(event),
         onResize: (event) => this.#handleResize(event),
         onTextAsync: (event) => this.#dispatchText(event),
+        onLifecycleInvalidate: () => this.#callbacks.markDirty(),
         ...(callbacks.keymapTimeoutMs === undefined
           ? {}
           : {
@@ -331,6 +332,7 @@ export class ComponentTestInteraction {
 
   disposeSubscriptions(): unknown[] {
     const causes: unknown[] = [];
+    causes.push(...this.#host.disposeElementLifecycle());
     const subscriptions = [...this.#inputSubscriptions.values()];
     this.#inputSubscriptions.clear();
     for (const unsubscribe of subscriptions) {
