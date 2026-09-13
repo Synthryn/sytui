@@ -239,11 +239,11 @@ function lifecycleReplacementFixture() {
         children: [
           value < 2
             ? createElement(
-                "text",
+                "input",
                 {
                   className: "transition-opacity duration-200",
+                  value: "motion",
                   style: { paint: { opacity: value === 0 ? 0 : 1 } },
-                  text: "motion",
                 },
                 undefined,
                 "motion",
