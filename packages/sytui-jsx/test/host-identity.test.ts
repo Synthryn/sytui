@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { DEFAULT_THEME, type StyleTheme } from "@sytui/core";
+import { DEFAULT_THEME, type MotionCompilation, type StyleTheme } from "@sytui/core";
 
 import {
   componentIdentityFor,
@@ -612,6 +612,69 @@ describe("host identity reconciliation", () => {
     expect(start.to.get("opacity")).toEqual({ kind: "integer", value: 255n });
 
     expect(reconciler.reconcile(animatedOpacity(1, false)).motionIntents).toEqual([
+      expect.objectContaining({ kind: "cancel", identity: "root/key:motion" }),
+    ]);
+  });
+
+  it("cancels retained motion when the next declaration disables it without a style change", () => {
+    const enabled: MotionCompilation = {
+      policy: "full" as const,
+      transitions: [
+        {
+          properties: [
+            {
+              id: 140,
+              name: "opacity",
+              mode: "interpolated" as const,
+              valueKind: "fixed-point",
+              invalidation: "paint",
+            },
+          ],
+          timing: {
+            durationMs: 200,
+            delayMs: 0,
+            easing: "linear",
+            cubicBezier: null,
+            steps: null,
+            repeat: 1,
+            infinite: false,
+            fill: "none",
+            direction: "normal",
+            playState: "running",
+          },
+          status: "enabled" as const,
+          diagnostics: [],
+        },
+      ],
+      keyframes: [],
+      animations: [],
+      diagnostics: [],
+    };
+    const disabled: MotionCompilation = { ...enabled, transitions: [] };
+    const artifacts = [enabled, disabled];
+    let artifactIndex = 0;
+    const reconciler = new HostIdentityReconciler({
+      motionAuthoring: { compile: () => artifacts[artifactIndex++] },
+      transactionAllocator: (() => {
+        let next = 1n;
+        return { allocate: () => next++ };
+      })(),
+    });
+    reconciler.reconcile(animatedOpacity(0));
+
+    const next = rootWith([
+      createElement(
+        "text",
+        {
+          className: "transition-none",
+          style: { paint: { opacity: 0 } },
+          text: "motion",
+        },
+        undefined,
+        "motion",
+      ),
+    ]);
+    expect(reconciler.reconcile(next).motionIntents).toEqual([
       expect.objectContaining({ kind: "cancel", identity: "root/key:motion" }),
     ]);
   });

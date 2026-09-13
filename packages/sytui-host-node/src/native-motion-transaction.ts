@@ -75,18 +75,18 @@ export function createNativeMotionStartRequest(
   }
   const tracks = transition.properties
     .filter((property) => property.mode === "interpolated")
-    .map((property) => {
+    .flatMap((property) => {
       const styleName = retainedStyleName(property.name);
       const from = intent.from.get(styleName);
       const to = intent.to.get(styleName);
-      if (from === undefined || to === undefined) {
-        throw new TypeError(`native motion start is missing style ${styleName}`);
-      }
-      return Object.freeze({
-        property: nativeMotionProperty(property),
-        from: nativeMotionValue(property, from),
-        to: nativeMotionValue(property, to),
-      });
+      if (from === undefined || to === undefined) return [];
+      return [
+        Object.freeze({
+          property: nativeMotionProperty(property),
+          from: nativeMotionValue(property, from),
+          to: nativeMotionValue(property, to),
+        }),
+      ];
     });
   if (tracks.length === 0) {
     throw new TypeError("native motion start has no interpolated properties");

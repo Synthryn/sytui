@@ -3,10 +3,12 @@ import {
   decodeSliceMutationBatch,
   HostIdentityReconciler,
   type NativeMotionCancelIntent,
+  type NativeMotionStartIntent,
 } from "../../sytui-jsx/src/index.ts";
 
 import {
   createNativeMotionFrameTransaction,
+  createNativeMotionStartRequest,
   NativeMutationTransactionAllocator,
   stageNativeMotionIntents,
   type NativeMotionFrame,
@@ -80,6 +82,49 @@ function adapter() {
 }
 
 describe("native motion transactions", () => {
+  it("skips interpolated properties without retained host values", () => {
+    const intent: NativeMotionStartIntent = {
+      kind: "start",
+      identity: "root",
+      handle: HANDLE,
+      from: new Map([["opacity", { kind: "integer", value: 0n }]]),
+      to: new Map([["opacity", { kind: "integer", value: 255n }]]),
+      motion: {
+        policy: "full",
+        transitions: [
+          {
+            properties: [
+              property(140, "opacity", "fixed-point"),
+              property(100, "border-color", "color"),
+            ],
+            timing: {
+              durationMs: 200,
+              delayMs: 0,
+              easing: "linear",
+              cubicBezier: null,
+              steps: null,
+              repeat: 1,
+              infinite: false,
+              fill: "none",
+              direction: "normal",
+              playState: "running",
+            },
+            status: "enabled",
+            diagnostics: [],
+          },
+        ],
+        keyframes: [],
+        animations: [],
+        diagnostics: [],
+      },
+    };
+
+    const request = createNativeMotionStartRequest(intent);
+
+    expect(request.tracks).toHaveLength(1);
+    expect(request.tracks[0]?.property.name).toBe("opacity");
+  });
+
   it("shares one monotonic allocator across interleaved JSX and Rust frames", () => {
     const allocator = new NativeMutationTransactionAllocator();
     const reconciler = new HostIdentityReconciler({ transactionAllocator: allocator });

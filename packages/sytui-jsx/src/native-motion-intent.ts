@@ -40,7 +40,7 @@ export function nativeMotionIntents(
       continue;
     }
     if (sameStyleMap(oldRecord.styles, newRecord.styles)) {
-      if (oldRecord.motion !== null && newRecord.motion === null) {
+      if (oldRecord.motion !== null && !hasEnabledMotion(newRecord.motion)) {
         intents.push(cancelIntent(identity, oldRecord.handle));
       }
       continue;
