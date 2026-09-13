@@ -1175,8 +1175,7 @@ mod tests {
 
     #[test]
     fn interactive_runner_restores_modes_and_retries_restore_failure() -> Result<(), RunnerError> {
-        let mut platform = TestPlatform::default();
-        platform.fail_disable = true;
+        let platform = TestPlatform { fail_disable: true, ..TestPlatform::default() };
         let mut runner = Runner::open(TestIo::default(), platform, config())?;
         assert_eq!(
             runner.terminal().platform().calls,
@@ -1260,9 +1259,11 @@ mod tests {
 
     #[test]
     fn failed_suspend_and_continue_keep_signal_state_retryable() -> Result<(), RunnerError> {
-        let mut platform = TestPlatform::default();
-        platform.fail_disable = true;
-        platform.fail_enable_on_call = Some(2);
+        let platform = TestPlatform {
+            fail_disable: true,
+            fail_enable_on_call: Some(2),
+            ..TestPlatform::default()
+        };
         let mut runner = Runner::open(TestIo::default(), platform, config())?;
 
         assert!(matches!(runner.signal(TerminalSignal::Suspend, 0), Err(RunnerError::Restore(_))));
@@ -1284,8 +1285,7 @@ mod tests {
     #[test]
     fn failed_termination_restores_and_retries_without_committing_closed_state()
     -> Result<(), RunnerError> {
-        let mut platform = TestPlatform::default();
-        platform.fail_disable = true;
+        let platform = TestPlatform { fail_disable: true, ..TestPlatform::default() };
         let mut runner = Runner::open(TestIo::default(), platform, config())?;
 
         assert!(matches!(
@@ -1326,8 +1326,7 @@ mod tests {
     {
         let mut io = TestIo::default();
         io.fail_next_write();
-        let mut platform = TestPlatform::default();
-        platform.fail_disable_on_call = Some(2);
+        let platform = TestPlatform { fail_disable_on_call: Some(2), ..TestPlatform::default() };
         let mut runner = Runner::open(io, platform, config())?;
         runner.signal(TerminalSignal::Suspend, 0)?;
         {
@@ -1369,8 +1368,7 @@ mod tests {
     #[test]
     fn failed_continue_dispatch_restores_the_suspended_snapshot_for_retry()
     -> Result<(), RunnerError> {
-        let mut platform = TestPlatform::default();
-        platform.fail_disable_on_call = Some(2);
+        let platform = TestPlatform { fail_disable_on_call: Some(2), ..TestPlatform::default() };
         let mut runner = Runner::open(TestIo::default(), platform, config())?;
         let token = CallbackToken::new(9).map_err(ProtocolError::from)?;
         let should_panic = Rc::new(RefCell::new(true));
