@@ -1125,20 +1125,7 @@ impl StyleExtensionRegistry {
                     contract.source = definition.source.clone();
                     Ok(contract)
                 } else {
-                    let contract = STYLE_VARIANT_INVENTORY
-                        .iter()
-                        .copied()
-                        .find(|contract| {
-                            contract.is_supported()
-                                && (contract.prefix() == prefix
-                                    || variant_pattern_matches(contract.prefix(), prefix))
-                        })
-                        .ok_or_else(|| {
-                            StyleExtensionError::new(
-                                StyleExtensionErrorKind::InvalidVariant,
-                                format!("custom variant source {prefix:?} is not admitted"),
-                            )
-                        })?;
+                    let contract = canonical_variant_contract(prefix)?;
                     Ok(StyleExtensionVariantContract {
                         prefix: name.to_owned(),
                         property: (!contract.property().is_empty())
@@ -1248,20 +1235,7 @@ impl StyleExtensionRegistry {
                     let _ = custom;
                     self.resolve_variant(catalog, prefix, stack)
                 } else {
-                    let contract = STYLE_VARIANT_INVENTORY
-                        .iter()
-                        .copied()
-                        .find(|contract| {
-                            contract.is_supported()
-                                && (contract.prefix() == prefix
-                                    || variant_pattern_matches(contract.prefix(), prefix))
-                        })
-                        .ok_or_else(|| {
-                            StyleExtensionError::new(
-                                StyleExtensionErrorKind::InvalidVariant,
-                                format!("custom variant source {prefix:?} is not admitted"),
-                            )
-                        })?;
+                    let contract = canonical_variant_contract(prefix)?;
                     let _ = contract;
                     Ok(())
                 }
@@ -1682,7 +1656,44 @@ fn utility_pattern_parts(value: &str) -> Option<(&str, &str)> {
 fn variant_pattern_matches(pattern: &str, value: &str) -> bool {
     let Some(open) = pattern.find('<') else { return pattern == value };
     let Some(close) = pattern[open..].find('>').map(|offset| open + offset) else { return false };
-    value.starts_with(&pattern[..open]) && value.ends_with(&pattern[close + 1..])
+    let Some(captured) = value
+        .strip_prefix(&pattern[..open])
+        .and_then(|value| value.strip_suffix(&pattern[close + 1..]))
+    else {
+        return false;
+    };
+    !captured.is_empty()
+}
+
+fn canonical_variant_contract(
+    prefix: &str,
+) -> Result<crate::StyleVariantContract, StyleExtensionError> {
+    if let Some(contract) =
+        STYLE_VARIANT_INVENTORY.iter().copied().find(|contract| contract.prefix() == prefix)
+    {
+        if !contract.is_supported() {
+            return Err(StyleExtensionError::new(
+                StyleExtensionErrorKind::UnsupportedProperty,
+                contract
+                    .support_reason()
+                    .unwrap_or("style variant has no supported terminal route"),
+            ));
+        }
+        return Ok(contract);
+    }
+
+    STYLE_VARIANT_INVENTORY
+        .iter()
+        .copied()
+        .find(|contract| {
+            contract.is_supported() && variant_pattern_matches(contract.prefix(), prefix)
+        })
+        .ok_or_else(|| {
+            StyleExtensionError::new(
+                StyleExtensionErrorKind::InvalidVariant,
+                format!("custom variant source {prefix:?} is not admitted"),
+            )
+        })
 }
 
 fn is_canonical_utility(name: &str) -> bool {

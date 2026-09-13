@@ -70,6 +70,37 @@ fn inactive_or_unsupported_variants_still_validate_their_body() {
 }
 
 #[test]
+fn container_variant_aliases_reject_unsupported_roots() {
+    for source in ["@", "@max", "@min", "@container-size"] {
+        let mut extensions =
+            StyleExtensionRegistry::with_namespace("plugin.styles").expect("registry");
+        extensions
+            .register_variant(StyleVariantDefinition::alias("future", source))
+            .expect("alias definition");
+        let error =
+            extensions.validate_against(catalog()).expect_err("unsupported container alias");
+        assert_eq!(error.kind(), StyleExtensionErrorKind::UnsupportedProperty, "{source}");
+        let error = compile_style_source_with_extensions(catalog(), &extensions, "future:bg-red")
+            .expect_err("unsupported container alias compilation");
+        assert_eq!(error.kind(), StyleValueCompileErrorKind::UnsupportedProperty, "{source}");
+    }
+}
+
+#[test]
+fn container_variant_aliases_accept_non_empty_conditions() {
+    for source in ["@sm", "@max-sm", "@min-sm"] {
+        let mut extensions =
+            StyleExtensionRegistry::with_namespace("plugin.styles").expect("registry");
+        extensions
+            .register_variant(StyleVariantDefinition::alias("future", source))
+            .expect("alias definition");
+        extensions.validate_against(catalog()).expect("supported container alias");
+        compile_style_source_with_extensions(catalog(), &extensions, "future:bg-red")
+            .expect("supported container alias compilation");
+    }
+}
+
+#[test]
 fn extension_identity_is_required_by_programs_and_bundles() {
     let extensions = extensions();
     let extension_bytes = extensions.canonical_bytes().expect("extension bytes");
