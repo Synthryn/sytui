@@ -39,10 +39,12 @@ pub use custom_surface::{
 };
 pub use error::{BindingError, BindingErrorKind, BindingResult};
 pub use motion::{
-    NativeMotionAnimation, NativeMotionAuthoring, NativeMotionColor, NativeMotionCubicBezier,
-    NativeMotionDiagnostic, NativeMotionKeyframe, NativeMotionKeyframes, NativeMotionLength,
-    NativeMotionProperty, NativeMotionSemanticColor, NativeMotionSteps, NativeMotionTimeline,
-    NativeMotionTiming, NativeMotionTransition, NativeMotionValue,
+    NativeMotionAnimation, NativeMotionAuthoring, NativeMotionColor,
+    NativeMotionCommitAcknowledgement, NativeMotionCubicBezier, NativeMotionDiagnostic,
+    NativeMotionFrame, NativeMotionKeyframe, NativeMotionKeyframes, NativeMotionLength,
+    NativeMotionProperty, NativeMotionSemanticColor, NativeMotionStart, NativeMotionStartRequest,
+    NativeMotionSteps, NativeMotionTimeline, NativeMotionTiming, NativeMotionTransition,
+    NativeMotionTransitionTrack, NativeMotionValue,
 };
 use pixel_surface::{
     NativePixelSurfaceAdmission, NativePixelSurfaceAdmissionOutput, NativePixelSurfaceCapability,
@@ -1434,6 +1436,91 @@ impl NativeSession {
             },
         )
         .map_err(Into::into)
+    }
+
+    /// Admits one typed style transition and returns its initial frame.
+    ///
+    /// The returned frame is not active until its owning mutation batch is
+    /// accepted by [`Self::commit_motion_frame`]. Reduced or disabled motion
+    /// never leaves a deadline behind.
+    ///
+    /// # Errors
+    ///
+    /// Returns a binding error when the transition values, timing, or session
+    /// owner cannot admit the request.
+    #[napi]
+    pub fn start_motion(
+        &self,
+        request: NativeMotionStartRequest,
+    ) -> napi::Result<Option<NativeMotionStart>> {
+        self.start_motion_handle(request).map_err(Into::into)
+    }
+
+    /// Drains due Rust-sampled transition frames.
+    ///
+    /// # Errors
+    ///
+    /// Returns a binding error when the session is disposed or a sampled value
+    /// violates its compiled property contract.
+    #[napi]
+    pub fn poll_motion(&self, maximum: u32) -> napi::Result<Vec<NativeMotionFrame>> {
+        self.poll_motion_handle(maximum).map_err(Into::into)
+    }
+
+    /// Returns the absolute monotonic deadline for the next motion frame.
+    ///
+    /// # Errors
+    ///
+    /// Returns a binding error when the session is disposed or unavailable.
+    #[napi]
+    pub fn next_motion_wake(&self) -> napi::Result<Option<String>> {
+        self.next_motion_wake_handle().map_err(Into::into)
+    }
+
+    /// Returns the number of native transitions retained by this session.
+    ///
+    /// # Errors
+    ///
+    /// Returns a binding error when the session is disposed or unavailable.
+    #[napi]
+    pub fn pending_motion(&self) -> napi::Result<u32> {
+        self.pending_motion_handle()
+            .and_then(|count| {
+                u32::try_from(count).map_err(|_| {
+                    BindingError::internal("native motion owner length exceeds Node-API range")
+                })
+            })
+            .map_err(Into::into)
+    }
+
+    /// Settles the exact native commit carrying one sampled frame.
+    ///
+    /// # Errors
+    ///
+    /// Returns a binding error when the frame or commit witness is malformed,
+    /// stale, or belongs to another session.
+    #[napi]
+    pub fn commit_motion_frame(
+        &self,
+        identity: String,
+        generation: String,
+        sequence: String,
+        transaction: String,
+        accepted: bool,
+    ) -> napi::Result<NativeMotionCommitAcknowledgement> {
+        self.commit_motion_frame_handle(&identity, &generation, &sequence, &transaction, accepted)
+            .map_err(Into::into)
+    }
+
+    /// Cancels one transition issue and its pending native wake.
+    ///
+    /// # Errors
+    ///
+    /// Returns a binding error when the frame identity or generation is
+    /// malformed or stale.
+    #[napi]
+    pub fn cancel_motion(&self, identity: String, generation: String) -> napi::Result<bool> {
+        self.cancel_motion_handle(&identity, &generation).map_err(Into::into)
     }
 
     /// Measures, wraps, clips, and admits one custom surface through the

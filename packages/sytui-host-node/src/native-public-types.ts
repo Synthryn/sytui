@@ -8,6 +8,12 @@ import type { NativeSelectionOptions } from "./native-artifact.ts";
 import type { NativeCommitContext } from "./native-context.ts";
 import type { NativeFrameSnapshot } from "./native-frame.ts";
 import type { NativeInteractionGeometry } from "./native-geometry.ts";
+import type {
+  NativeMotionCommitAcknowledgement,
+  NativeMotionFrame,
+  NativeMotionStart,
+  NativeMotionStartRequest,
+} from "./native-motion-session.ts";
 
 export interface NativeLoaderOptions extends NativeSelectionOptions {
   readonly artifactPath?: string | URL;
@@ -201,6 +207,19 @@ export interface NativeSessionHandle {
     bytes: Uint8Array,
     context: NativeCommitContext,
   ) => NativeCommitAcknowledgement;
+  /** Rust-owned style-transition admission and sampling. */
+  readonly startMotion?: (request: NativeMotionStartRequest) => NativeMotionStart | null;
+  readonly pollMotion?: (maximum: number) => readonly NativeMotionFrame[];
+  readonly nextMotionWake?: () => string | null;
+  readonly pendingMotion?: () => number;
+  readonly commitMotionFrame?: (
+    identity: string,
+    generation: string,
+    sequence: string,
+    transaction: string,
+    accepted: boolean,
+  ) => NativeMotionCommitAcknowledgement;
+  readonly cancelMotion?: (identity: string, generation: string) => boolean;
   drainEvents(maximum: number): readonly NativeSemanticEvent[];
   pendingEvents(): number;
   /** Number of completed commit records available without waiting on the worker. */

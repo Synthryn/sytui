@@ -45,6 +45,7 @@ mod kitty_profile;
 mod kitty_recovery;
 mod kitty_stacking;
 mod lifecycle;
+mod motion;
 mod output;
 mod platform;
 mod probe_coordination;
@@ -298,6 +299,11 @@ pub use kitty_stacking::{
 pub use lifecycle::{
     LifecycleState, OpenError, Operation, RestoreError, RestoreIntent, RestoreOutcome,
     SessionError, TerminalSession, WritePolicy, WriteReceipt,
+};
+pub use motion::{
+    DEFAULT_MOTION_DEADLINE_ENTRIES, MAX_MOTION_TRANSITION_PROPERTIES, MOTION_FRAME_INTERVAL_MS,
+    MotionCommitResult, MotionFrame, MotionHandle, MotionOwner, MotionOwnerError, MotionStart,
+    MotionStartRequest, MotionTransitionValue,
 };
 pub use platform::{
     PhysicalTerminal, PhysicalTerminalIo, PhysicalTerminalPlatform, TerminalAdapterError,

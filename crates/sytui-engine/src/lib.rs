@@ -237,7 +237,7 @@ pub use motion_interpolation::{
     MotionSampleKind, MotionSampledValue, MotionTimelinePhase, MotionTimingSample,
     ease_motion_progress, interpolate_paint_transform, interpolate_paint_transform_with_bounds,
     interpolate_style_value, sample_compiled_keyframes, sample_compiled_keyframes_at,
-    sample_compiled_values, sample_motion_timing,
+    sample_compiled_transition_value, sample_compiled_values, sample_motion_timing,
 };
 pub use node::{NodeKind, NodeSnapshot};
 pub use paint::{

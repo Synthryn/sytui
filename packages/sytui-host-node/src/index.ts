@@ -310,6 +310,18 @@ export { createNativeStyleRegistry, nativeStyleRegistry } from "./style-registry
 export type { NativeStyleRegistryOptions } from "./style-registry.ts";
 export { createNativeMotionAuthoring, nativeMotionAuthoring } from "./motion.ts";
 export type { NativeMotionAuthoringOptions } from "./motion.ts";
+export { nativeMotionSession } from "./native-motion-session.ts";
+export type {
+  NativeMotionCommitAcknowledgement,
+  NativeMotionFrame,
+  NativeMotionProperty,
+  NativeMotionSessionAdapter,
+  NativeMotionStart,
+  NativeMotionStartRequest,
+  NativeMotionTimingInput,
+  NativeMotionTransitionTrack,
+  NativeMotionValue,
+} from "./native-motion-session.ts";
 export type {
   NativeStyleRegistryConstructor,
   NativeStyleRegistryHandle,

@@ -11,6 +11,17 @@ import type {
   NativeSessionHandle,
 } from "./native-public-types.ts";
 import type { NativeCommitContext } from "./native-context.ts";
+import {
+  nativeMotionCommitAcknowledgement,
+  nativeMotionFrames,
+  nativeMotionStart,
+  nativeMotionWake,
+  compactMotionStartRequest,
+  type NativeMotionCommitAcknowledgement,
+  type NativeMotionFrame,
+  type NativeMotionStart,
+  type NativeMotionStartRequest,
+} from "./native-motion-session.ts";
 import { nativeInputDrain, nativeInputFeedAcknowledgement } from "./native-input.ts";
 import {
   nativeOptionalWaitForCommit,
@@ -263,7 +274,110 @@ function nativeOptionalInputMethods(
           ),
         }
       : {}),
+    ...nativeOptionalMotionMethods(value, artifactPath, receiverGuard, invalidArtifact),
   };
+}
+
+function nativeOptionalMotionMethods(
+  value: NativeSessionValue,
+  artifactPath: string,
+  receiverGuard: NativeSessionReceiverGuard,
+  invalidArtifact: NativeArtifactFailure,
+): Pick<
+  NativeSessionHandle,
+  | "startMotion"
+  | "pollMotion"
+  | "nextMotionWake"
+  | "pendingMotion"
+  | "commitMotionFrame"
+  | "cancelMotion"
+> {
+  const start = value.start_motion ?? value.startMotion;
+  const poll = value.poll_motion ?? value.pollMotion;
+  const nextWake = value.next_motion_wake ?? value.nextMotionWake;
+  const pending = value.pending_motion ?? value.pendingMotion;
+  const commit = value.commit_motion_frame ?? value.commitMotionFrame;
+  const cancel = value.cancel_motion ?? value.cancelMotion;
+  return {
+    ...(isFunction(start)
+      ? {
+          startMotion: guardedNativeMethod<[NativeMotionStartRequest], NativeMotionStart | null>(
+            receiverGuard,
+            (request) =>
+              nativeMotionStart(
+                start.call(value, compactMotionStartRequest(request)),
+                artifactPath,
+                invalidArtifact,
+              ),
+          ),
+        }
+      : {}),
+    ...(isFunction(poll)
+      ? {
+          pollMotion: guardedNativeMethod<[number], readonly NativeMotionFrame[]>(
+            receiverGuard,
+            (maximum) =>
+              nativeMotionFrames(poll.call(value, maximum), artifactPath, invalidArtifact),
+          ),
+        }
+      : {}),
+    ...(isFunction(nextWake)
+      ? {
+          nextMotionWake: guardedNativeMethod<[], string | null>(receiverGuard, () =>
+            nativeMotionWake(nextWake.call(value), artifactPath, invalidArtifact),
+          ),
+        }
+      : {}),
+    ...(isFunction(pending)
+      ? {
+          pendingMotion: guardedNativeMethod<[], number>(receiverGuard, () =>
+            nativeMotionCount(pending.call(value), artifactPath, invalidArtifact),
+          ),
+        }
+      : {}),
+    ...(isFunction(commit)
+      ? {
+          commitMotionFrame: guardedNativeMethod<
+            [string, string, string, string, boolean],
+            NativeMotionCommitAcknowledgement
+          >(receiverGuard, (identity, generation, sequence, transaction, accepted) =>
+            nativeMotionCommitAcknowledgement(
+              commit.call(value, identity, generation, sequence, transaction, accepted),
+              artifactPath,
+              invalidArtifact,
+            ),
+          ),
+        }
+      : {}),
+    ...(isFunction(cancel)
+      ? {
+          cancelMotion: guardedNativeMethod<[string, string], boolean>(
+            receiverGuard,
+            (identity, generation) => {
+              const result: unknown = cancel.call(value, identity, generation);
+              if (typeof result !== "boolean") {
+                throw invalidArtifact(
+                  "the artifact returned an invalid motion cancellation result",
+                  artifactPath,
+                );
+              }
+              return result;
+            },
+          ),
+        }
+      : {}),
+  };
+}
+
+function nativeMotionCount(
+  candidate: unknown,
+  artifactPath: string,
+  invalidArtifact: NativeArtifactFailure,
+): number {
+  if (typeof candidate !== "number" || !Number.isSafeInteger(candidate) || candidate < 0) {
+    throw invalidArtifact("the artifact returned an invalid pending motion count", artifactPath);
+  }
+  return candidate;
 }
 
 function nativeOptionalInputDeadlineMethods(

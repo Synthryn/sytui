@@ -37,11 +37,15 @@ use sytui_protocol::{
 use sytui_terminal::{
     AssembledInput, CellDimensions, CompositionPhase, InputControlKind, InputErrorClass,
     InputErrorCode, InputEvent, InputParser, InputReplyKind, Key, KittyFrameEnvelope,
-    KittyFrameGeometry, MouseAction, MouseButton, ProbeGeneration, TerminalEventAssembler,
-    TerminalInputEvent, TerminalSignal,
+    KittyFrameGeometry, MonotonicClock, MotionHandle, MotionOwner, MouseAction, MouseButton,
+    ProbeGeneration, TerminalEventAssembler, TerminalInputEvent, TerminalSignal,
 };
 
 use crate::custom_paint::NativeCustomPaintMutation;
+use crate::motion::{
+    motion_owner_error, motion_start_request, parse_motion_generation, parse_motion_identity,
+    parse_motion_transaction, project_motion_commit, project_motion_frame, project_motion_start,
+};
 use crate::pixel_surface::{
     NativePixelSurfaceAdmission, NativePixelSurfaceCapability, NativePixelSurfaceReceipt,
     NativePixelSurfaceRequest, NativePixelSurfaceSwapAcknowledgement, PixelSurfaceLedger,
@@ -58,8 +62,9 @@ use crate::{
     NativeCapabilitySnapshot, NativeCommitContext, NativeEvent, NativeFrameCell,
     NativeFrameSnapshot, NativeFrameSpan, NativeGeometryHitRegion, NativeGeometryPlacement,
     NativeGeometryTarget, NativeInputAdmission, NativeInputEvent, NativeInputTarget,
-    NativeInteractionGeometry, NativeOutputProfile, NativeResizeAck, NativeStyleStateEvidence,
-    NativeTerminalModes, TargetBinding,
+    NativeInteractionGeometry, NativeMotionCommitAcknowledgement, NativeMotionFrame,
+    NativeMotionStart, NativeMotionStartRequest, NativeOutputProfile, NativeResizeAck,
+    NativeStyleStateEvidence, NativeTerminalModes, TargetBinding,
 };
 const WORKER_STARTUP_TIMEOUT: Duration = Duration::from_secs(5);
 const WORKER_SHUTDOWN_TIMEOUT: Duration = Duration::from_millis(100);
@@ -2907,6 +2912,27 @@ fn error_class_name(class: InputErrorClass) -> String {
     }
 }
 
+#[derive(Clone, Debug)]
+struct NativeMotionClock {
+    origin: Instant,
+}
+
+impl NativeMotionClock {
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "The native motion owner needs one process-local monotonic origin."
+    )]
+    fn new() -> Self {
+        Self { origin: Instant::now() }
+    }
+}
+
+impl MonotonicClock for NativeMotionClock {
+    fn now_micros(&self) -> u64 {
+        u64::try_from(self.origin.elapsed().as_micros()).unwrap_or(u64::MAX)
+    }
+}
+
 /// Opaque native session handle exposed to Node-API.
 ///
 /// The state is intentionally private. JavaScript receives only the handle's
@@ -2915,6 +2941,7 @@ fn error_class_name(class: InputErrorClass) -> String {
 pub struct NativeSession {
     pub(super) state: Arc<Mutex<SessionState>>,
     pub(super) pixel_surfaces: PixelSurfaceLedger,
+    motion_owner: Mutex<Option<MotionOwner<NativeMotionClock>>>,
     worker: WorkerHandle,
     wake_count: Arc<AtomicU64>,
     pub(super) wake_handler: Arc<Mutex<Option<WakeHandler>>>,
@@ -3089,6 +3116,7 @@ impl NativeSession {
             ),
             state,
             pixel_surfaces,
+            motion_owner: Mutex::new(None),
             wake_count: Arc::new(AtomicU64::new(0)),
             wake_handler,
             wake_dispatch,
@@ -3257,6 +3285,15 @@ impl NativeSession {
 
     pub(super) fn dispose_handle(&self) -> BindingResult<()> {
         {
+            let mut owner = self
+                .motion_owner
+                .lock()
+                .map_err(|_| BindingError::internal("native motion owner lock is poisoned"))?;
+            if let Some(owner) = owner.as_mut() {
+                owner.close();
+            }
+        }
+        {
             let _dispatch = self.wake_dispatch.lock().map_err(|_| {
                 BindingError::internal("native session wake dispatch lock is poisoned")
             })?;
@@ -3390,6 +3427,130 @@ impl NativeSession {
             return Err(BindingError::invalid_state("native session is already disposed"));
         }
         state.ensure_worker_available()
+    }
+
+    fn ensure_motion_available_handle(&self) -> BindingResult<()> {
+        let state = self
+            .state
+            .lock()
+            .map_err(|_| BindingError::internal("native session state lock is poisoned"))?;
+        if state.disposed {
+            return Err(BindingError::invalid_state("native session is already disposed"));
+        }
+        state.ensure_worker_available()
+    }
+
+    fn motion_owner_handle(
+        &self,
+    ) -> BindingResult<std::sync::MutexGuard<'_, Option<MotionOwner<NativeMotionClock>>>> {
+        let mut owner = self
+            .motion_owner
+            .lock()
+            .map_err(|_| BindingError::internal("native motion owner lock is poisoned"))?;
+        if owner.is_none() {
+            *owner = Some(
+                MotionOwner::new(
+                    NativeMotionClock::new(),
+                    sytui_terminal::DEFAULT_MOTION_DEADLINE_ENTRIES,
+                    1,
+                )
+                .map_err(motion_owner_error)?,
+            );
+        }
+        Ok(owner)
+    }
+
+    pub(super) fn start_motion_handle(
+        &self,
+        request: NativeMotionStartRequest,
+    ) -> BindingResult<Option<NativeMotionStart>> {
+        self.ensure_motion_available_handle()?;
+        let request = motion_start_request(&request)?;
+        let mut owner = self.motion_owner_handle()?;
+        owner
+            .as_mut()
+            .ok_or_else(|| BindingError::internal("native motion owner was not initialized"))?
+            .start(request)
+            .map_err(motion_owner_error)
+            .map(|start| start.as_ref().map(project_motion_start))
+    }
+
+    pub(super) fn poll_motion_handle(&self, maximum: u32) -> BindingResult<Vec<NativeMotionFrame>> {
+        self.ensure_motion_available_handle()?;
+        let maximum = usize::try_from(maximum).map_err(|_| {
+            BindingError::invalid_input("native motion drain count is out of range")
+        })?;
+        if maximum == 0 {
+            return Ok(Vec::new());
+        }
+        let mut owner = self.motion_owner_handle()?;
+        let frames = owner
+            .as_mut()
+            .ok_or_else(|| BindingError::internal("native motion owner was not initialized"))?
+            .poll_with_limit(maximum)
+            .map_err(motion_owner_error)?;
+        Ok(frames.into_iter().map(|frame| project_motion_frame(&frame)).collect())
+    }
+
+    pub(super) fn next_motion_wake_handle(&self) -> BindingResult<Option<String>> {
+        self.ensure_motion_available_handle()?;
+        let mut owner = self.motion_owner_handle()?;
+        Ok(owner
+            .as_mut()
+            .ok_or_else(|| BindingError::internal("native motion owner was not initialized"))?
+            .next_wake_micros()
+            .map(|value| value.to_string()))
+    }
+
+    pub(super) fn pending_motion_handle(&self) -> BindingResult<usize> {
+        self.ensure_motion_available_handle()?;
+        let mut owner = self.motion_owner_handle()?;
+        Ok(owner
+            .as_mut()
+            .ok_or_else(|| BindingError::internal("native motion owner was not initialized"))?
+            .len())
+    }
+
+    pub(super) fn commit_motion_frame_handle(
+        &self,
+        identity: &str,
+        generation: &str,
+        sequence: &str,
+        transaction: &str,
+        accepted: bool,
+    ) -> BindingResult<NativeMotionCommitAcknowledgement> {
+        self.ensure_motion_available_handle()?;
+        let identity = parse_motion_identity(identity)?;
+        let generation = parse_motion_generation(generation, "native motion generation")?;
+        let sequence = parse_motion_transaction(sequence)?;
+        let transaction = parse_motion_transaction(transaction)?;
+        let mut owner = self.motion_owner_handle()?;
+        let owner = owner
+            .as_mut()
+            .ok_or_else(|| BindingError::internal("native motion owner was not initialized"))?;
+        let handle = MotionHandle::from_parts(identity, generation, owner.session_epoch())
+            .ok_or_else(|| BindingError::invalid_input("native motion handle is invalid"))?;
+        owner
+            .commit_frame(handle, sequence, transaction, accepted)
+            .map(|result| project_motion_commit(result, transaction))
+            .map_err(motion_owner_error)
+    }
+
+    pub(super) fn cancel_motion_handle(
+        &self,
+        identity: &str,
+        generation: &str,
+    ) -> BindingResult<bool> {
+        self.ensure_motion_available_handle()?;
+        let identity = parse_motion_identity(identity)?;
+        let generation = parse_motion_generation(generation, "native motion generation")?;
+        let mut owner = self.motion_owner_handle()?;
+        let owner = owner
+            .as_mut()
+            .ok_or_else(|| BindingError::internal("native motion owner was not initialized"))?;
+        let handle = MotionHandle::from_parts(identity, generation, owner.session_epoch())
+            .ok_or_else(|| BindingError::invalid_input("native motion handle is invalid"))?;
+        owner.cancel(handle).map_err(motion_owner_error)
     }
 
     pub(super) fn commit_handle(&self, bytes: &[u8]) -> BindingResult<CommitAck> {
@@ -4935,8 +5096,9 @@ mod viewport_tests {
     use crate::terminal::NativeTerminalMode;
     use crate::{
         BindingErrorKind, NativeCapabilityEvidence, NativeCapabilitySnapshot, NativeCommitContext,
-        NativeOutputProfile, NativeStyleDataState, NativeStyleStateEvidence, NativeTargetBinding,
-        NativeTerminalModes,
+        NativeMotionProperty, NativeMotionStartRequest, NativeMotionTiming,
+        NativeMotionTransitionTrack, NativeMotionValue, NativeOutputProfile, NativeStyleDataState,
+        NativeStyleStateEvidence, NativeTargetBinding, NativeTerminalModes,
     };
     use sytui_protocol::{
         BoundedText, CURRENT_PROTOCOL_REVISION, HostHandle, Mutation, MutationBatch,
@@ -5200,6 +5362,53 @@ mod viewport_tests {
         }
     }
 
+    fn native_motion_request(policy: Option<&str>) -> NativeMotionStartRequest {
+        let property = NativeMotionProperty {
+            id: 140,
+            name: String::from("opacity"),
+            mode: String::from("interpolated"),
+            value_kind: String::from("fixed-point"),
+            invalidation: String::from("paint"),
+        };
+        let value = |raw: &str| NativeMotionValue {
+            property: property.clone(),
+            kind: String::from("fixed-point"),
+            boolean: None,
+            integer: None,
+            raw: Some(raw.to_owned()),
+            scale: Some(3),
+            numerator: None,
+            denominator: None,
+            length: None,
+            color: None,
+            semantic_color: None,
+            text: None,
+            bytes: None,
+            enumeration: None,
+        };
+        NativeMotionStartRequest {
+            identity: String::from("2"),
+            tracks: vec![NativeMotionTransitionTrack {
+                property: property.clone(),
+                from: value("0"),
+                to: value("1000"),
+            }],
+            timing: NativeMotionTiming {
+                duration_ms: 100,
+                delay_ms: 0,
+                easing: String::from("linear"),
+                cubic_bezier: None,
+                steps: None,
+                repeat: Some(1),
+                infinite: false,
+                fill: String::from("none"),
+                direction: String::from("normal"),
+                play_state: String::from("running"),
+            },
+            policy: policy.map(str::to_owned),
+        }
+    }
+
     fn wait_for_ready_event(session: &NativeSession) {
         for _ in 0..100_000 {
             if session.pending_ready_events_handle().expect("ready event query") > 0 {
@@ -5213,6 +5422,72 @@ mod viewport_tests {
     fn drain_ready_events(session: &NativeSession, maximum: u32) -> Vec<crate::NativeEvent> {
         wait_for_ready_event(session);
         session.drain_events_handle(maximum).expect("ready event drain")
+    }
+
+    #[test]
+    fn native_motion_commit_acceptance_controls_playback_and_rejection_cancels() {
+        let session = NativeSession::with_event_limit(2);
+        let start = session
+            .start_motion_handle(native_motion_request(None))
+            .expect("motion start")
+            .expect("full motion is admitted");
+        assert!(!start.active);
+        assert_eq!(session.pending_motion_handle().expect("pending motion"), 1);
+        let rejected = session
+            .commit_motion_frame_handle(
+                &start.identity,
+                &start.generation,
+                &start.frame.sequence,
+                "1",
+                false,
+            )
+            .expect("rejected frame settlement");
+        assert!(!rejected.accepted);
+        assert!(rejected.cancelled);
+        assert_eq!(session.pending_motion_handle().expect("cancelled motion"), 0);
+
+        let start = session
+            .start_motion_handle(native_motion_request(None))
+            .expect("motion restart")
+            .expect("full motion is admitted");
+        let accepted = session
+            .commit_motion_frame_handle(
+                &start.identity,
+                &start.generation,
+                &start.frame.sequence,
+                "2",
+                true,
+            )
+            .expect("accepted frame settlement");
+        assert!(accepted.accepted);
+        assert!(accepted.active);
+        assert!(accepted.next_wake_micros.is_some());
+        assert_eq!(session.pending_motion_handle().expect("active motion"), 1);
+        session.dispose_handle().expect("dispose");
+    }
+
+    #[test]
+    fn native_motion_reduced_policy_is_terminal_without_a_wake() {
+        let session = NativeSession::with_event_limit(2);
+        let start = session
+            .start_motion_handle(native_motion_request(Some("reduced")))
+            .expect("reduced motion start")
+            .expect("reduced motion frame");
+        assert!(start.frame.final_frame);
+        assert_eq!(session.next_motion_wake_handle().expect("motion wake"), None);
+        let accepted = session
+            .commit_motion_frame_handle(
+                &start.identity,
+                &start.generation,
+                &start.frame.sequence,
+                "1",
+                true,
+            )
+            .expect("reduced frame settlement");
+        assert!(accepted.accepted);
+        assert!(!accepted.active);
+        assert_eq!(session.pending_motion_handle().expect("reduced motion"), 0);
+        session.dispose_handle().expect("dispose");
     }
 
     #[test]

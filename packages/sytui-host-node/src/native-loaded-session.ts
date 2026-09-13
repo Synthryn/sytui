@@ -60,6 +60,7 @@ export function installNativeLoadedSessionMethods(
       },
     });
   }
+  installNativeLoadedMotionMethods(target, handle, receiverGuard);
   if (handle.drainInputEventsWithProvenance !== undefined) {
     defineProperty(target, "drainInputEventsWithProvenance", {
       value: function (this: unknown, maximum: number) {
@@ -152,6 +153,71 @@ export function installNativeLoadedSessionMethods(
       value: function (this: unknown) {
         receiverGuard(this);
         return handle.pendingReadyInputEvents?.() ?? 0;
+      },
+    });
+  }
+}
+
+function installNativeLoadedMotionMethods(
+  target: NativeSessionHandle,
+  handle: NativeSessionHandle,
+  receiverGuard: NativeSessionReceiverGuard,
+): void {
+  if (handle.startMotion !== undefined) {
+    defineProperty(target, "startMotion", {
+      value: function (
+        this: unknown,
+        request: Parameters<NonNullable<NativeSessionHandle["startMotion"]>>[0],
+      ) {
+        receiverGuard(this);
+        return handle.startMotion?.(request) ?? null;
+      },
+    });
+  }
+  if (handle.pollMotion !== undefined) {
+    defineProperty(target, "pollMotion", {
+      value: function (this: unknown, maximum: number) {
+        receiverGuard(this);
+        return handle.pollMotion?.(maximum) ?? [];
+      },
+    });
+  }
+  if (handle.nextMotionWake !== undefined) {
+    defineProperty(target, "nextMotionWake", {
+      value: function (this: unknown) {
+        receiverGuard(this);
+        return handle.nextMotionWake?.() ?? null;
+      },
+    });
+  }
+  if (handle.pendingMotion !== undefined) {
+    defineProperty(target, "pendingMotion", {
+      value: function (this: unknown) {
+        receiverGuard(this);
+        return handle.pendingMotion?.() ?? 0;
+      },
+    });
+  }
+  if (handle.commitMotionFrame !== undefined) {
+    defineProperty(target, "commitMotionFrame", {
+      value: function (
+        this: unknown,
+        identity: string,
+        generation: string,
+        sequence: string,
+        transaction: string,
+        accepted: boolean,
+      ) {
+        receiverGuard(this);
+        return handle.commitMotionFrame?.(identity, generation, sequence, transaction, accepted);
+      },
+    });
+  }
+  if (handle.cancelMotion !== undefined) {
+    defineProperty(target, "cancelMotion", {
+      value: function (this: unknown, identity: string, generation: string) {
+        receiverGuard(this);
+        return handle.cancelMotion?.(identity, generation) ?? false;
       },
     });
   }

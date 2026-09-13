@@ -34,6 +34,18 @@ export interface NativeSessionValue extends Readonly<Record<string, unknown>> {
   readonly commit: (...args: readonly unknown[]) => unknown;
   readonly commit_custom_paint?: (...args: readonly unknown[]) => unknown;
   readonly commitCustomPaint?: (...args: readonly unknown[]) => unknown;
+  readonly start_motion?: (...args: readonly unknown[]) => unknown;
+  readonly startMotion?: (...args: readonly unknown[]) => unknown;
+  readonly poll_motion?: (...args: readonly unknown[]) => unknown;
+  readonly pollMotion?: (...args: readonly unknown[]) => unknown;
+  readonly next_motion_wake?: (...args: readonly unknown[]) => unknown;
+  readonly nextMotionWake?: (...args: readonly unknown[]) => unknown;
+  readonly pending_motion?: (...args: readonly unknown[]) => unknown;
+  readonly pendingMotion?: (...args: readonly unknown[]) => unknown;
+  readonly commit_motion_frame?: (...args: readonly unknown[]) => unknown;
+  readonly commitMotionFrame?: (...args: readonly unknown[]) => unknown;
+  readonly cancel_motion?: (...args: readonly unknown[]) => unknown;
+  readonly cancelMotion?: (...args: readonly unknown[]) => unknown;
   readonly commit_with_context?: (...args: readonly unknown[]) => unknown;
   readonly commitWithContext?: (...args: readonly unknown[]) => unknown;
   readonly render_custom_surface?: (...args: readonly unknown[]) => unknown;
@@ -127,6 +139,12 @@ export type NativeOptionalSessionMethods = Pick<
   | "signal"
   | "composition"
   | "lastAppliedCommit"
+  | "startMotion"
+  | "pollMotion"
+  | "nextMotionWake"
+  | "pendingMotion"
+  | "commitMotionFrame"
+  | "cancelMotion"
   | "peekOutputWithProvenance"
   | "drainOutputWithProvenance"
 >;

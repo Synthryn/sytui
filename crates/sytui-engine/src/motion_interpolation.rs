@@ -705,6 +705,47 @@ pub fn sample_compiled_values(
     }
 }
 
+/// Sample one transition value against a compiled property contract.
+///
+/// Transition declarations carry property metadata but not values. This
+/// helper keeps the value validation and interpolation on the engine side so
+/// native playback owners do not need to reconstruct the interpolation rules.
+/// Discrete properties retain the source value until the terminal sample.
+///
+/// # Errors
+///
+/// Returns an error when either value violates the property's schema, the
+/// values cannot be interpolated, or the requested progress is invalid.
+pub fn sample_compiled_transition_value(
+    property: &CompiledMotionProperty,
+    from: &StyleValue,
+    to: &StyleValue,
+    progress: u16,
+) -> Result<MotionSampledValue, MotionInterpolationError> {
+    validate_progress(progress)?;
+    validate_transition_value(property, from)?;
+    validate_transition_value(property, to)?;
+    if property.is_interpolated() {
+        let value = interpolate_style_value(from, to, progress)?;
+        validate_sampled_value(property.value_type(), &value)?;
+        return Ok(MotionSampledValue::new(property, value, MotionSampleKind::Interpolated));
+    }
+    let value = if progress == MOTION_PROGRESS_MAX { to.clone() } else { from.clone() };
+    Ok(MotionSampledValue::new(property, value, MotionSampleKind::Discrete))
+}
+
+fn validate_transition_value(
+    property: &CompiledMotionProperty,
+    value: &StyleValue,
+) -> Result<(), MotionInterpolationError> {
+    property.value_type().validate_value(value).map_err(|error| {
+        MotionInterpolationError::new(
+            MotionInterpolationErrorKind::BoundsExceeded,
+            format!("motion property {} rejected a transition value: {error}", property.name()),
+        )
+    })
+}
+
 /// Sample a compiled keyframe set at a direction/easing-adjusted progress.
 ///
 /// # Errors
@@ -1231,6 +1272,24 @@ mod tests {
     fn compiled(name: &str, frames: [MotionKeyframe; 2]) -> CompiledKeyframes {
         crate::compile_keyframes(catalog(), &KeyframeSet::new(name, frames).expect("keyframes"))
             .expect("compiled keyframes")
+    }
+
+    #[test]
+    fn transition_sampling_uses_the_compiled_property_contract() {
+        let declaration =
+            crate::TransitionDeclaration::new(["opacity"], 100).expect("transition declaration");
+        let transition =
+            crate::compile_transition(catalog(), &declaration).expect("compiled transition");
+        let property = &transition.properties()[0];
+        let sample = sample_compiled_transition_value(
+            property,
+            &StyleValue::fixed_point(0, 3),
+            &StyleValue::fixed_point(1_000, 3),
+            5_000,
+        )
+        .expect("transition sample");
+        assert_eq!(sample.value(), &StyleValue::fixed_point(500, 3));
+        assert_eq!(sample.kind(), MotionSampleKind::Interpolated);
     }
 
     #[test]

@@ -14,8 +14,12 @@ use sytui_engine::{
     CompiledMotionProperty, CompiledMotionTimeline, CompiledMotionValue, CompiledTransition,
     KeyframeSet, LayoutLength, MotionCompileError, MotionDeclarations, MotionDiagnostic,
     MotionDirection, MotionEasing, MotionFill, MotionKeyframe, MotionPlayState, MotionPolicy,
-    MotionPropertyRef, MotionRepeat, MotionStatus, MotionTiming, MotionValueDeclaration,
-    PaintColor, StyleSemanticColor, StyleValue, canonical_style_catalog,
+    MotionPropertyRef, MotionRepeat, MotionStatus, MotionTimelinePhase, MotionTiming,
+    MotionValueDeclaration, PaintColor, StyleSemanticColor, StyleValue, canonical_style_catalog,
+};
+use sytui_terminal::{
+    MotionCommitResult, MotionFrame, MotionOwnerError, MotionStart, MotionStartRequest,
+    MotionTransitionValue,
 };
 
 use crate::{BindingError, BindingResult};
@@ -38,6 +42,11 @@ impl NativeMotionAuthoring {
     /// The input record contains optional `policy`, `transitions`, `keyframes`,
     /// and `animations` fields. A successful result contains no scheduler or
     /// clock state; it is safe to retain and pass to a later native owner.
+    ///
+    /// # Errors
+    ///
+    /// Returns a binding error when the declaration record is malformed, over
+    /// budget, or rejected by the canonical motion compiler.
     #[napi]
     pub fn compile(&self, declarations: Object<'_>) -> napi::Result<NativeMotionTimeline> {
         compile_declarations(&declarations).map_err(napi::Error::from).and_then(
@@ -60,6 +69,339 @@ impl NativeMotionAuthoring {
 impl Default for NativeMotionAuthoring {
     fn default() -> Self {
         Self::new()
+    }
+}
+
+/// Convert a typed Node-API request into the engine-owned transition request.
+pub(crate) fn motion_start_request(
+    request: &NativeMotionStartRequest,
+) -> BindingResult<MotionStartRequest> {
+    let identity = parse_motion_identity(&request.identity)?;
+    let policy = parse_motion_policy(request.policy.as_deref())?;
+    if request.tracks.len() > sytui_engine::MAX_MOTION_PROPERTIES {
+        return Err(motion_limit("native motion transition track limit exceeded"));
+    }
+    let timing = parse_native_timing(&request.timing)?;
+    let property_refs = request
+        .tracks
+        .iter()
+        .map(|track| motion_property_ref(&track.property))
+        .collect::<BindingResult<Vec<_>>>()?;
+    let declaration = sytui_engine::TransitionDeclaration::with_timing(property_refs, timing)
+        .map_err(motion_binding_error)?;
+    let catalog = canonical_style_catalog().map_err(|error| {
+        BindingError::internal(format!("motion catalog admission failed: {error}"))
+    })?;
+    let transition = sytui_engine::MotionCompiler::new(catalog)
+        .with_policy(policy)
+        .compile_transition(&declaration)
+        .map_err(motion_binding_error)?;
+    let mut values = Vec::with_capacity(transition.properties().len());
+    for property in transition.properties() {
+        let Some(track) = request.tracks.iter().find(|track| {
+            track.property.id == property.id().get()
+                || (track.property.id == 0 && track.property.name == property.name())
+        }) else {
+            return Err(motion_invalid(
+                "native motion track property disappeared during admission",
+            ));
+        };
+        let from = style_value_from_native(&track.from)?;
+        let to = style_value_from_native(&track.to)?;
+        values.push(MotionTransitionValue::new(property.clone(), from, to));
+    }
+    MotionStartRequest::new(identity, values, transition.timing(), policy)
+        .map_err(motion_owner_error)
+}
+
+/// Project a native owner start into its stable Node-API record.
+pub(crate) fn project_motion_start(start: &MotionStart) -> NativeMotionStart {
+    let handle = start.handle();
+    NativeMotionStart {
+        identity: handle.id().to_string(),
+        generation: handle.generation().to_string(),
+        frame: project_motion_frame(start.frame()),
+        active: false,
+        next_wake_micros: None,
+    }
+}
+
+/// Project a sampled frame into its stable Node-API record.
+pub(crate) fn project_motion_frame(frame: &MotionFrame) -> NativeMotionFrame {
+    let timing = frame.timing();
+    NativeMotionFrame {
+        identity: frame.handle().id().to_string(),
+        generation: frame.handle().generation().to_string(),
+        sequence: frame.sequence().to_string(),
+        time_micros: frame.time_micros().to_string(),
+        phase: motion_phase_name(timing.phase()).to_owned(),
+        progress: u32::from(timing.progress()),
+        eased_progress: u32::from(timing.eased_progress()),
+        final_frame: frame.is_final(),
+        values: frame
+            .values()
+            .iter()
+            .map(|value| NativeMotionValue {
+                property: project_property(value.property()),
+                ..project_style_value(value.value())
+            })
+            .collect(),
+    }
+}
+
+/// Project a frame commit result into its stable Node-API record.
+pub(crate) fn project_motion_commit(
+    result: MotionCommitResult,
+    transaction: u64,
+) -> NativeMotionCommitAcknowledgement {
+    NativeMotionCommitAcknowledgement {
+        accepted: result.accepted(),
+        active: result.active(),
+        cancelled: result.cancelled(),
+        transaction: transaction.to_string(),
+        next_wake_micros: result.next_wake_micros().map(|value| value.to_string()),
+    }
+}
+
+pub(crate) fn motion_owner_error(error: MotionOwnerError) -> BindingError {
+    match error {
+        MotionOwnerError::Sampling(error) => BindingError::invalid_input(error.to_string()),
+        MotionOwnerError::Deadline(error) => BindingError::invalid_state(error.to_string()),
+        MotionOwnerError::Closed
+        | MotionOwnerError::Duplicate
+        | MotionOwnerError::Capacity
+        | MotionOwnerError::InvalidRequest
+        | MotionOwnerError::StaleHandle
+        | MotionOwnerError::StaleFrame
+        | MotionOwnerError::GenerationOverflow
+        | MotionOwnerError::SessionEpochOverflow => BindingError::invalid_state(error.to_string()),
+    }
+}
+
+pub(crate) fn parse_motion_identity(value: &str) -> BindingResult<u64> {
+    if value.is_empty()
+        || (value.len() > 1 && value.starts_with('0'))
+        || !value.chars().all(|character| character.is_ascii_digit())
+    {
+        return Err(motion_invalid("native motion identity must be a decimal integer"));
+    }
+    let value = value
+        .parse::<u64>()
+        .map_err(|_| motion_invalid("native motion identity is out of range"))?;
+    if value == 0 {
+        return Err(motion_invalid("native motion identity must be non-zero"));
+    }
+    Ok(value)
+}
+
+pub(crate) fn parse_motion_generation(value: &str, label: &str) -> BindingResult<u64> {
+    if value.is_empty()
+        || (value.len() > 1 && value.starts_with('0'))
+        || !value.chars().all(|character| character.is_ascii_digit())
+    {
+        return Err(motion_invalid(format!("{label} must be a decimal integer")));
+    }
+    value.parse::<u64>().map_err(|_| motion_invalid(format!("{label} is out of range")))
+}
+
+pub(crate) fn parse_motion_transaction(value: &str) -> BindingResult<u64> {
+    let transaction = parse_motion_generation(value, "native motion transaction")?;
+    if transaction == 0 {
+        return Err(motion_invalid("native motion transaction must be non-zero"));
+    }
+    Ok(transaction)
+}
+
+fn parse_motion_policy(value: Option<&str>) -> BindingResult<MotionPolicy> {
+    match value.unwrap_or("full") {
+        "full" => Ok(MotionPolicy::Full),
+        "reduced" => Ok(MotionPolicy::Reduced),
+        "disabled" => Ok(MotionPolicy::Disabled),
+        _ => Err(motion_invalid("native motion policy must be full, reduced, or disabled")),
+    }
+}
+
+fn motion_property_ref(value: &NativeMotionProperty) -> BindingResult<MotionPropertyRef> {
+    if value.id > 0 {
+        return Ok(MotionPropertyRef::Id(
+            sytui_engine::StylePropertyId::new(value.id)
+                .map_err(|error| motion_invalid(error.to_string()))?,
+        ));
+    }
+    if value.name.is_empty() {
+        return Err(motion_invalid("native motion property requires an id or name"));
+    }
+    Ok(MotionPropertyRef::Name(value.name.clone()))
+}
+
+fn parse_native_timing(value: &NativeMotionTiming) -> BindingResult<MotionTiming> {
+    let easing = match value.easing.as_str() {
+        "linear" => MotionEasing::Linear,
+        "ease" => MotionEasing::Ease,
+        "ease-in" => MotionEasing::EaseIn,
+        "ease-out" => MotionEasing::EaseOut,
+        "ease-in-out" => MotionEasing::EaseInOut,
+        "step-start" => MotionEasing::StepStart,
+        "step-end" => MotionEasing::StepEnd,
+        "cubic-bezier" => {
+            let curve = value
+                .cubic_bezier
+                .as_ref()
+                .ok_or_else(|| motion_invalid("native cubic-bezier timing is missing points"))?;
+            MotionEasing::cubic_bezier(
+                i16::try_from(curve.x1).map_err(|_| motion_invalid("native cubic-bezier x1"))?,
+                i16::try_from(curve.y1).map_err(|_| motion_invalid("native cubic-bezier y1"))?,
+                i16::try_from(curve.x2).map_err(|_| motion_invalid("native cubic-bezier x2"))?,
+                i16::try_from(curve.y2).map_err(|_| motion_invalid("native cubic-bezier y2"))?,
+            )
+            .map_err(motion_binding_error)?
+        }
+        "steps" => {
+            let steps = value
+                .steps
+                .as_ref()
+                .ok_or_else(|| motion_invalid("native steps timing is missing metadata"))?;
+            MotionEasing::steps(
+                u16::try_from(steps.count).map_err(|_| motion_invalid("native steps count"))?,
+                steps.start,
+            )
+            .map_err(motion_binding_error)?
+        }
+        _ => return Err(motion_invalid("native motion easing is unsupported")),
+    };
+    let repeat = if value.infinite {
+        MotionRepeat::Infinite
+    } else {
+        MotionRepeat::try_count(value.repeat.unwrap_or(1)).map_err(motion_binding_error)?
+    };
+    let fill = parse_fill(&value.fill)?;
+    let direction = parse_direction(&value.direction)?;
+    let play_state = parse_play_state(&value.play_state)?;
+    Ok(MotionTiming::new(value.duration_ms)
+        .with_delay(value.delay_ms)
+        .with_easing(easing)
+        .with_repeat(repeat)
+        .with_fill(fill)
+        .with_direction(direction)
+        .with_play_state(play_state))
+}
+
+fn style_value_from_native(value: &NativeMotionValue) -> BindingResult<StyleValue> {
+    match value.kind.as_str() {
+        "boolean" => value
+            .boolean
+            .map(StyleValue::Boolean)
+            .ok_or_else(|| motion_invalid("native boolean motion value is missing")),
+        "integer" => Ok(StyleValue::Integer(parse_signed_decimal(
+            value.integer.as_deref(),
+            "native integer motion value",
+        )?)),
+        "fixed-point" => Ok(StyleValue::fixed_point(
+            parse_signed_decimal(value.raw.as_deref(), "native fixed-point motion value")?,
+            u8::try_from(value.scale.unwrap_or(u32::MAX))
+                .map_err(|_| motion_invalid("native fixed-point scale"))?,
+        )),
+        "fraction" => Ok(StyleValue::fraction(
+            parse_signed_decimal(value.numerator.as_deref(), "native fraction numerator")?,
+            parse_unsigned_decimal(value.denominator.as_deref(), "native fraction denominator")?,
+        )),
+        "length" => {
+            let length = value
+                .length
+                .as_ref()
+                .ok_or_else(|| motion_invalid("native length motion value is missing"))?;
+            Ok(StyleValue::Length(match length.kind.as_str() {
+                "fixed" => sytui_engine::LayoutLength::Fixed(
+                    length.value.ok_or_else(|| motion_invalid("native fixed length value"))?,
+                ),
+                "percent" => sytui_engine::LayoutLength::Percent(
+                    length.value.ok_or_else(|| motion_invalid("native percent length value"))?,
+                ),
+                "auto" => sytui_engine::LayoutLength::Auto,
+                "flex" => sytui_engine::LayoutLength::Flex {
+                    grow: length.grow.ok_or_else(|| motion_invalid("native flex grow"))?,
+                    shrink: length.shrink.ok_or_else(|| motion_invalid("native flex shrink"))?,
+                },
+                _ => return Err(motion_invalid("native length kind is unsupported")),
+            }))
+        }
+        "color" => {
+            let color = value
+                .color
+                .as_ref()
+                .ok_or_else(|| motion_invalid("native color motion value is missing"))?;
+            Ok(StyleValue::Color(PaintColor::rgba(
+                channel_u8(color.red, "red")?,
+                channel_u8(color.green, "green")?,
+                channel_u8(color.blue, "blue")?,
+                channel_u8(color.alpha, "alpha")?,
+            )))
+        }
+        "semantic-color" => {
+            let color = value
+                .semantic_color
+                .as_ref()
+                .ok_or_else(|| motion_invalid("native semantic color is missing"))?;
+            let semantic = match color.kind.as_str() {
+                "terminal-default" => StyleSemanticColor::TerminalDefault,
+                "token" => StyleSemanticColor::token(
+                    color
+                        .name
+                        .as_deref()
+                        .ok_or_else(|| motion_invalid("native semantic color token is missing"))?,
+                )
+                .map_err(|error| motion_invalid(error.to_string()))?,
+                _ => return Err(motion_invalid("native semantic color kind is unsupported")),
+            };
+            Ok(StyleValue::SemanticColor(semantic))
+        }
+        "text" => Ok(StyleValue::text(
+            value.text.clone().ok_or_else(|| motion_invalid("native text value is missing"))?,
+        )),
+        "bytes" => {
+            let bytes = value
+                .bytes
+                .as_ref()
+                .ok_or_else(|| motion_invalid("native byte value is missing"))?
+                .iter()
+                .map(|value| channel_u8(*value, "byte"))
+                .collect::<BindingResult<Vec<_>>>()?;
+            Ok(StyleValue::bytes(bytes))
+        }
+        "enum" => Ok(StyleValue::enum_member(
+            value
+                .enumeration
+                .clone()
+                .ok_or_else(|| motion_invalid("native enum value is missing"))?,
+        )),
+        _ => Err(motion_invalid("native motion value kind is unsupported")),
+    }
+}
+
+fn parse_signed_decimal(value: Option<&str>, label: &str) -> BindingResult<i64> {
+    value
+        .ok_or_else(|| motion_invalid(format!("{label} is missing")))?
+        .parse::<i64>()
+        .map_err(|_| motion_invalid(format!("{label} is out of range")))
+}
+
+fn parse_unsigned_decimal(value: Option<&str>, label: &str) -> BindingResult<u64> {
+    value
+        .ok_or_else(|| motion_invalid(format!("{label} is missing")))?
+        .parse::<u64>()
+        .map_err(|_| motion_invalid(format!("{label} is out of range")))
+}
+
+fn channel_u8(value: u32, label: &str) -> BindingResult<u8> {
+    u8::try_from(value).map_err(|_| motion_invalid(format!("native motion {label} exceeds 255")))
+}
+
+fn motion_phase_name(value: MotionTimelinePhase) -> &'static str {
+    match value {
+        MotionTimelinePhase::BeforeDelay => "before-delay",
+        MotionTimelinePhase::Active => "active",
+        MotionTimelinePhase::After => "after",
+        MotionTimelinePhase::Cancelled => "cancelled",
     }
 }
 
@@ -213,6 +555,62 @@ pub struct NativeMotionCubicBezier {
 pub struct NativeMotionSteps {
     pub count: u32,
     pub start: bool,
+}
+
+/// One pair of typed values submitted to the native transition owner.
+#[derive(Debug, Clone)]
+#[napi(object)]
+pub struct NativeMotionTransitionTrack {
+    pub property: NativeMotionProperty,
+    pub from: NativeMotionValue,
+    pub to: NativeMotionValue,
+}
+
+/// Request to admit one transition into a native session.
+#[derive(Debug, Clone)]
+#[napi(object)]
+pub struct NativeMotionStartRequest {
+    pub identity: String,
+    pub tracks: Vec<NativeMotionTransitionTrack>,
+    pub timing: NativeMotionTiming,
+    pub policy: Option<String>,
+}
+
+/// One sampled native transition frame ready for a host mutation commit.
+#[derive(Debug, Clone)]
+#[napi(object)]
+pub struct NativeMotionFrame {
+    pub identity: String,
+    pub generation: String,
+    pub sequence: String,
+    pub time_micros: String,
+    pub phase: String,
+    pub progress: u32,
+    pub eased_progress: u32,
+    pub final_frame: bool,
+    pub values: Vec<NativeMotionValue>,
+}
+
+/// Result returned after an initial or sampled frame's owning commit settles.
+#[derive(Debug, Clone)]
+#[napi(object)]
+pub struct NativeMotionCommitAcknowledgement {
+    pub accepted: bool,
+    pub active: bool,
+    pub cancelled: bool,
+    pub transaction: String,
+    pub next_wake_micros: Option<String>,
+}
+
+/// Result returned when one transition is admitted.
+#[derive(Debug, Clone)]
+#[napi(object)]
+pub struct NativeMotionStart {
+    pub identity: String,
+    pub generation: String,
+    pub frame: NativeMotionFrame,
+    pub active: bool,
+    pub next_wake_micros: Option<String>,
 }
 
 fn compile_declarations(object: &Object<'_>) -> BindingResult<(MotionDeclarations, MotionPolicy)> {
