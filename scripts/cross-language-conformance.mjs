@@ -14,7 +14,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
-import { crossLanguageExitCode } from "./cross-language-exit-status.mjs";
+import { captureRustCloseSnapshot, crossLanguageExitCode } from "./cross-language-exit-status.mjs";
 import {
   PYTHON_BINDING_PREFLIGHT,
   pythonBindingPreflightReason,
@@ -507,7 +507,7 @@ function captureRustSequence(batches, packages, stimulus = null) {
     }
     const error = rustErrorSnapshot(session, stimulus, packages.spec);
     const cancelled = rustCancelSnapshot(session, stimulus.cancel);
-    const close = rustCloseSnapshot(session);
+    const close = captureRustCloseSnapshot(session);
     return {
       ...output,
       scene: authority.scene,
@@ -614,11 +614,6 @@ function rustCancelSnapshot(session, requested) {
     lateEvents: lateAccepted ? "accepted" : "ignored",
     state: lateAccepted ? "active" : "cancelled",
   };
-}
-
-function rustCloseSnapshot(session) {
-  if (!session.isDisposed()) session.dispose();
-  return { idempotent: session.isDisposed() === true, state: "closed" };
 }
 
 function cellFrameFromNative(native) {

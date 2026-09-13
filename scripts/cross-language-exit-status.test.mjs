@@ -5,7 +5,7 @@ import { test } from "node:test";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
-import { crossLanguageExitCode } from "./cross-language-exit-status.mjs";
+import { captureRustCloseSnapshot, crossLanguageExitCode } from "./cross-language-exit-status.mjs";
 
 const unavailable = { adapterId: "python", status: "unavailable" };
 const passed = { adapterId: "rust", status: "passed" };
@@ -160,6 +160,43 @@ await test("a cancellation mutation remains a failing observable divergence", ()
     }),
     1,
   );
+});
+
+await test("Rust close proof invokes both public disposal aliases", () => {
+  const calls = [];
+  let disposed = false;
+  const snapshot = captureRustCloseSnapshot({
+    close() {
+      calls.push("close");
+      disposed = true;
+    },
+    dispose() {
+      calls.push("dispose");
+    },
+    isDisposed() {
+      return disposed;
+    },
+  });
+
+  assert.deepEqual(calls, ["close", "dispose"]);
+  assert.deepEqual(snapshot, { idempotent: true, state: "closed" });
+});
+
+await test("one close plus a disposed flag cannot prove idempotence", () => {
+  let disposed = false;
+  const snapshot = captureRustCloseSnapshot({
+    close() {
+      disposed = true;
+    },
+    dispose() {
+      throw new Error("repeated disposal rejected");
+    },
+    isDisposed() {
+      return disposed;
+    },
+  });
+
+  assert.deepEqual(snapshot, { idempotent: false, state: "closed" });
 });
 
 await test("adapter limit probes follow the record-count stimulus in real processes", () => {

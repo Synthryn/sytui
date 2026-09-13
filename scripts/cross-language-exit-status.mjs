@@ -34,3 +34,22 @@ export function crossLanguageExitCode({ probes, report, strict, injectedDivergen
     ? 1
     : 0;
 }
+
+export function captureRustCloseSnapshot(session) {
+  const first = publicCallSucceeded(() => session.close());
+  const second = publicCallSucceeded(() => session.dispose());
+  let closed = false;
+  const stateRead = publicCallSucceeded(() => {
+    closed = session.isDisposed() === true;
+  });
+  return { idempotent: first && second, state: stateRead && closed ? "closed" : "active" };
+}
+
+function publicCallSucceeded(operation) {
+  try {
+    operation();
+    return true;
+  } catch {
+    return false;
+  }
+}
