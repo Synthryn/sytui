@@ -352,6 +352,24 @@ describe("SyTUI platform adapters", () => {
     ).toEqual({ kind: "plain" });
   });
 
+  it("keeps an interactive route when COLORTERM accompanies terminal evidence", () => {
+    expect(
+      selectPlatformProfile({
+        colorTerm: "truecolor",
+        inputIsTTY: true,
+        noColor: false,
+        outputIsTTY: true,
+        platform: "linux",
+        rawModeAvailable: true,
+        term: "xterm-256color",
+      }),
+    ).toMatchObject({
+      kind: "posix-tty",
+      profile: { kind: "terminfo", name: "xterm-256color" },
+      rawMode: true,
+    });
+  });
+
   it("keeps an explicit direct route from becoming a TERM-derived peer", () => {
     const selected = selectPlatformProfile({
       inputIsTTY: true,

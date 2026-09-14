@@ -302,6 +302,7 @@ function parseProfileSelectionInput(value: unknown): ProfileSelectionEvidence | 
 
   const allowed = new Set<string>([
     "conptyBuild",
+    "colorTerm",
     "dimensions",
     "inputIsTTY",
     "noColor",
@@ -331,6 +332,10 @@ function parseProfileSelectionInput(value: unknown): ProfileSelectionEvidence | 
         return null;
       }
       properties.set(key, descriptor.value);
+    }
+    const colorTerm = properties.get("colorTerm");
+    if (colorTerm !== undefined && (typeof colorTerm !== "string" || colorTerm.length === 0)) {
+      return null;
     }
     const capabilities = parseModeCapabilities(properties.get("capabilities"));
     if (capabilities === null) return null;

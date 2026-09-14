@@ -75,6 +75,8 @@ export interface PlatformProfileSelectionInput {
   readonly dimensions?: TerminalDimensions;
   /** The caller owns translating NO_COLOR presence into this boolean. */
   readonly noColor?: boolean;
+  /** Optional COLORTERM hint carried alongside the route evidence. */
+  readonly colorTerm?: string;
   /** The caller owns reading TERM; no terminal name is assumed when absent. */
   readonly term?: string;
   /**

@@ -2038,6 +2038,28 @@ describe("terminal app factory", () => {
     await runtime.app.close();
   });
 
+  it("does not downgrade a TTY when COLORTERM is present", () => {
+    const runtime = createNodeTerminalApp({
+      ...factoryOptions(new FactoryInput(), new FactoryOutput()),
+      environment: {
+        colorTerm: "truecolor",
+        inputIsTTY: true,
+        noColor: false,
+        outputIsTTY: true,
+        platform: "linux",
+        rawModeAvailable: true,
+        term: "xterm-256color",
+      },
+    });
+
+    expect(runtime.selection).toMatchObject({
+      kind: "posix-tty",
+      profile: { kind: "terminfo", name: "xterm-256color" },
+      rawMode: true,
+    });
+    runtime.app.dispose();
+  });
+
   it.each([
     {
       label: "redirected output",
