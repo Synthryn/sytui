@@ -18,6 +18,11 @@ function requiredBounds(value: Bounds | null | undefined): Bounds {
   return value;
 }
 
+function requiredNodeId(value: string | null): string {
+  if (value === null) throw new Error("input node ID missing");
+  return value;
+}
+
 function inputSpans(
   frame: NativeRendered["cellFrame"],
   bounds: Bounds,
@@ -45,11 +50,31 @@ function inputStyles(
   bounds: Bounds,
   nodeId: string,
 ): readonly NativeRendered["cellFrame"]["styles"][number][] {
-  return inputSpans(frame, bounds, nodeId).map((span) => {
+  return spanStyles(frame, inputSpans(frame, bounds, nodeId));
+}
+
+function spanStyles(
+  frame: NativeRendered["cellFrame"],
+  spans: readonly NativeRendered["cellFrame"]["spans"][number][],
+): readonly NativeRendered["cellFrame"]["styles"][number][] {
+  return spans.map((span) => {
     const style = frame.styles.find((candidate) => candidate.id === span.styleId);
     if (style === undefined) throw new Error(`missing style ${span.styleId}`);
     return style;
   });
+}
+
+function selectedInputSpan(span: NativeRendered["cellFrame"]["spans"][number]): boolean {
+  return (
+    span.sourceStart !== null &&
+    span.sourceEnd !== null &&
+    span.sourceStart < 2 &&
+    span.sourceEnd > 0
+  );
+}
+
+function unselectedInputSpan(span: NativeRendered["cellFrame"]["spans"][number]): boolean {
+  return span.sourceStart !== null && span.sourceStart >= 2;
 }
 
 function hasAttribute(
@@ -165,9 +190,10 @@ describe("painted input surface", () => {
     try {
       const input = renderer.screen.getByRole("textbox", { name: "Query" });
       const bounds = requiredBounds(input.node?.bounds);
-      const textAtBounds = (): string => inputText(renderer.cellFrame, bounds, input.nodeId);
+      const inputNodeId = requiredNodeId(input.nodeId);
+      const textAtBounds = (): string => inputText(renderer.cellFrame, bounds, inputNodeId);
       const stylesAtBounds = (): readonly NativeRendered["cellFrame"]["styles"][number][] =>
-        inputStyles(renderer.cellFrame, bounds, input.nodeId);
+        inputStyles(renderer.cellFrame, bounds, inputNodeId);
       expect(textAtBounds()).toBe("query");
       expect(
         (
@@ -189,16 +215,33 @@ describe("painted input surface", () => {
       expect(controller.snapshot.value).toBe("query!");
       expect((await renderer.user.idle()).ok).toBe(true);
       expect(textAtBounds()).toBe("query!");
+      expect((await renderer.user.pointer({ action: "move", column: 0, row: 0 })).ok).toBe(true);
       expect(controller.setSelection(0, 2).ok).toBe(true);
       expect((await renderer.user.idle()).ok).toBe(true);
       expect(controller.snapshot.selectedText).toBe("qu");
       expect(textAtBounds()).toBe("query!");
-      expect(hasAttribute(stylesAtBounds(), "inverse")).toBe(true);
+      const inputSpansAfterSelection = inputSpans(renderer.cellFrame, bounds, inputNodeId);
+      const selectedSpans = inputSpansAfterSelection.filter(selectedInputSpan);
+      const unselectedSpans = inputSpansAfterSelection.filter(unselectedInputSpan);
+      expect(selectedSpans.map((span) => span.text).join("")).toBe("qu");
+      expect(unselectedSpans.map((span) => span.text).join("")).toBe("ery!");
+      expect(
+        spanStyles(renderer.cellFrame, selectedSpans).every((style) => style.background === "blue"),
+      ).toBe(true);
+      expect(
+        spanStyles(renderer.cellFrame, unselectedSpans).every(
+          (style) => style.background !== "blue",
+        ),
+      ).toBe(true);
       const submit = renderer.screen.getByRole("button", { name: "Submit" });
       expect((await renderer.user.clickTarget(submit)).ok).toBe(true);
       expect(submits).toBe(1);
+      expect(textAtBounds()).toBe("query!");
+      expect(controller.snapshot.selectedText).toBe("qu");
       expect((await renderer.user.keyboard("Enter")).ok).toBe(true);
       expect(submits).toBe(2);
+      expect(textAtBounds()).toBe("query!");
+      expect(controller.snapshot.selectedText).toBe("qu");
     } finally {
       expect(renderer.dispose().ok).toBe(true);
       controller.dispose();
