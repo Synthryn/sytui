@@ -229,7 +229,7 @@ function normalizeTextChild(value: unknown, depth = 0): string | null {
   throw new UIInputError("children must be text, UIElements, or bounded child arrays");
 }
 
-function isUIPropValue(value: unknown, depth = 0): value is UIPropValue {
+function normalizePropValue(value: unknown, depth = 0, active?: Set<object>): UIPropValue {
   if (
     value === null ||
     typeof value === "boolean" ||
@@ -237,27 +237,30 @@ function isUIPropValue(value: unknown, depth = 0): value is UIPropValue {
     typeof value === "number" ||
     typeof value === "string"
   )
-    return true;
-  if (depth > MAX_PROP_DEPTH || typeof value !== "object") return false;
-  if (Array.isArray(value))
-    return value.length <= MAX_CHILDREN && value.every((item) => isUIPropValue(item, depth + 1));
-  return Object.entries(value).every(
-    ([key, item]) => key.length <= 256 && isUIPropValue(item, depth + 1),
-  );
-}
-
-function normalizePropValue(value: unknown, depth = 0): UIPropValue {
-  if (!isUIPropValue(value, depth))
+    return value;
+  if (depth > MAX_PROP_DEPTH || typeof value !== "object")
     throw new UIInputError("props must contain bounded terminal-safe values");
-  if (Array.isArray(value))
-    return Object.freeze(value.map((item) => normalizePropValue(item, depth + 1)));
-  if (value !== null && typeof value === "object") {
+  const seen = active ?? new Set<object>();
+  if (seen.has(value)) throw new UIInputError("props must contain bounded terminal-safe values");
+
+  seen.add(value);
+  try {
+    if (Array.isArray(value)) {
+      if (value.length > MAX_CHILDREN)
+        throw new UIInputError("props must contain bounded terminal-safe values");
+      return Object.freeze(value.map((item) => normalizePropValue(item, depth + 1, seen)));
+    }
+
     const record: { [key: string]: UIPropValue } = {};
-    for (const [key, item] of Object.entries(value))
-      record[key] = normalizePropValue(item, depth + 1);
+    for (const [key, item] of Object.entries(value)) {
+      if (key.length > 256)
+        throw new UIInputError("props must contain bounded terminal-safe values");
+      record[key] = normalizePropValue(item, depth + 1, seen);
+    }
     return Object.freeze(record);
+  } finally {
+    seen.delete(value);
   }
-  return value;
 }
 
 function normalizeProps(props: RawProps): Readonly<{ readonly [key: string]: UIPropValue }> {
@@ -269,10 +272,14 @@ function normalizeProps(props: RawProps): Readonly<{ readonly [key: string]: UIP
   if (symbol !== undefined && symbol !== INPUT_ATTACHMENT_PROVENANCE) {
     throw new UIInputError("props contain an unsupported symbol property");
   }
-  const entries = Object.entries(props).filter(([key]) => key !== "children");
-  if (entries.length > MAX_PROPS) throw new UIInputError("prop count exceeds the supported limit");
   const normalized: { [key: string]: UIPropValue } = {};
-  for (const [key, value] of entries) normalized[key] = normalizePropValue(value);
+  let propCount = 0;
+  for (const [key, value] of Object.entries(props)) {
+    if (key === "children") continue;
+    propCount += 1;
+    if (propCount > MAX_PROPS) throw new UIInputError("prop count exceeds the supported limit");
+    normalized[key] = normalizePropValue(value);
+  }
   if (
     symbol === INPUT_ATTACHMENT_PROVENANCE &&
     Object.prototype.propertyIsEnumerable.call(props, symbol)
