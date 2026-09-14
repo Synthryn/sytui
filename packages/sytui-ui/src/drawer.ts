@@ -182,6 +182,8 @@ function sheetBackdrop(
       : { height: fraction(1), width: { kind: "percent" as const, basisPoints: 10_000 } };
   return NativeView(
     cleanProps({
+      // Keep the native view contract without promoting its semantic name to text.
+      label: "",
       stacking: "backdrop",
       className: partStyle?.className,
       style: mergeUIStyle(

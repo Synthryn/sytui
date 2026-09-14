@@ -246,7 +246,23 @@ describe("@sytui/ui drawer interaction", () => {
         },
       ],
     });
-    expect(childAt(drawer, 1).props).not.toHaveProperty("label");
+    expect(childAt(drawer, 1).props).toHaveProperty("label", "");
+
+    const rendered = requireRender(
+      renderNative(drawer, {
+        sessionGeneration: 1n,
+        revision: 1n,
+        baseRevision: null,
+        viewport: { columns: 120, rows: 8 },
+      }),
+    );
+    const frameText = rendered.result.frame.spans.map((span) => span.text).join("");
+    expect(frameText).not.toContain("dismiss files");
+    expect(
+      rendered.result.accessibility.nodes
+        .filter((node) => node.role === "region")
+        .find((node) => node.name === "dismiss files"),
+    ).toBeDefined();
   });
 
   it.each([20, 120])("keeps the drawer close name semantic-only at %i columns", (columns) => {
@@ -269,15 +285,12 @@ describe("@sytui/ui drawer interaction", () => {
     const frameText = rendered.result.frame.spans.map((span) => span.text).join("");
 
     expect(
-      rendered.result.accessibility.nodes.filter(
-        (node) => node.role === "button" && node.name === closeName,
-      ),
+      rendered.result.accessibility.nodes
+        .filter((node) => node.role === "button")
+        .filter((node) => node.name === closeName),
     ).toHaveLength(1);
-    expect(
-      rendered.result.accessibility.nodes.find(
-        (node) => node.role === "region" && node.name === closeName,
-      ),
-    ).toBeDefined();
+    const backdrop = rendered.result.accessibility.nodes.find((node) => node.role === "region");
+    expect(backdrop?.name).toBe(closeName);
     expect(frameText.match(/close drawer/gu)).toHaveLength(1);
   });
 });
