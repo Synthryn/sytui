@@ -266,6 +266,35 @@ try {
 } finally {
   assert.equal(disabledRenderer.dispose().ok, true);
 }
+
+source.setState({ runs: 0 });
+const guardedRenderer = createComponentTestRenderer(source, {
+  actions: { "build.run": () => runBuild() },
+  keymap: keymapResult.value,
+  styleEnvironment: { mouse: true },
+  viewport: { columns: 40, rows: 8 },
+});
+try {
+  for (let run = 0; run < 3; run += 1) {
+    const button = guardedRenderer.screen.getByRole("button", { name: "run build" });
+    const pointer = await guardedRenderer.user.clickTarget(button);
+    assert.equal(pointer.ok, true);
+    await guardedRenderer.user.idle();
+  }
+  assert.equal(source.getSnapshot().runs, 3);
+  const disabledButton = guardedRenderer.screen.getByRole("button", { name: "run build" });
+  const disabledPointer = await guardedRenderer.user.clickTarget(disabledButton);
+  assert.equal(disabledPointer.ok, true);
+  if (!disabledPointer.ok) throw new Error("disabled pointer route failed");
+  assert.equal(disabledPointer.value.command, null);
+  assert.equal(source.getSnapshot().runs, 3);
+  const disabledKeyboard = await guardedRenderer.user.keyboard("Control+B");
+  assert.equal(disabledKeyboard.ok, true);
+  assert.equal(source.getSnapshot().runs, 3);
+} finally {
+  assert.equal(guardedRenderer.dispose().ok, true);
+  source.dispose();
+}
 `;
   writeFileSync(fixture, `${recipe.source}\n${renderCheck}`, "utf8");
   const result = spawnSync(process.execPath, [TSX_CLI, "--tsconfig", tsconfig, fixture], {

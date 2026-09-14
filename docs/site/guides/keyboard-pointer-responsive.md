@@ -72,6 +72,10 @@ const source = createAppSource<BuildState>({
   render: (state, context) => BuildScreen(state, context?.viewport ?? fallbackViewport),
 });
 
+const runBuild = (): void => {
+  source.updateState((state) => (state.runs >= 3 ? state : { runs: state.runs + 1 }));
+};
+
 const keymapResult = compileKeymap([
   {
     id: "build.run",
@@ -88,19 +92,19 @@ export const app = createApp({
   keymap: keymapResult.value,
   theme,
   actions: {
-    "build.run": (): void => {
-      source.updateState((state) => ({ runs: state.runs + 1 }));
-    },
+    "build.run": runBuild,
   },
 });
 ```
 
 `Control+B` and primary-pointer activation both invoke `build.run`; the
-`actions` entry is the only application handler. The `Button` publishes its
-focusable target and default Enter/Space plus primary-activate bindings, while
-the keymap adds the application shortcut. Do not add a component-local
-callback or a second pointer handler. Start `app` at the process boundary with
-`await app.run()` and dispose it in `finally`.
+`actions` entry is the only application handler. `runBuild` guards the same
+three-run boundary as `disabled`, so the global shortcut cannot bypass the
+disabled button. The `Button` publishes its focusable target and default
+Enter/Space plus primary-activate bindings, while the keymap adds the
+application shortcut. Do not add a component-local callback or a second
+pointer handler. Start `app` at the process boundary with `await app.run()` and
+dispose it in `finally`.
 
 ## Style the surface without breaking the contract
 
