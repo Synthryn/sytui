@@ -501,8 +501,8 @@ function renderShowcase(
     sidebarCloseCommandId: "showcase.drawer.close",
     statusBar: renderStatusBar(state, columns),
     children:
-      columns <= 20 && rows <= 24
-        ? renderCompactMain(state, controllers, columns)
+      columns <= 20
+        ? renderCompactMain(state, controllers, columns, rows)
         : renderMain(state, controllers, displayNameRef, columns),
     className: cx("col fg-text", !drawerMountedOpen && "bg-canvas", narrow && "overflow-clip"),
   });
@@ -512,6 +512,7 @@ function renderCompactMain(
   state: ShowcaseState,
   controllers: ShowcaseControllers,
   columns: number,
+  rows: number,
 ): UIElement {
   const activeTab = selectedControllerId(controllers.tabs) ?? "overview";
   const tabs = TAB_ITEMS.map((item) => ({
@@ -559,6 +560,21 @@ function renderCompactMain(
         style: { layout: { padding: 0 } },
         children: Text({ text: `advance ${state.progress}%` }),
       }),
+      ...(rows >= 80
+        ? [
+            StatusBar({
+              label: "compact status",
+              columns,
+              compact: true,
+              items: [
+                { id: "compact.status.state", label: "state", value: state.status },
+                { id: "compact.status.progress", label: "progress", value: `${state.progress}%` },
+              ],
+            }),
+            renderResponsiveRecipe(columns),
+            renderRichStyleComposition(state, columns),
+          ]
+        : []),
       CommandPalette({
         id: "showcase.palette",
         label: "showcase command palette",

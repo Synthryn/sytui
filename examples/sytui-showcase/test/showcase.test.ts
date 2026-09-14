@@ -254,6 +254,36 @@ describe("SyTUI showcase consumer", () => {
     }
   });
 
+  it("keeps the compact composition at true 20-column heights", () => {
+    for (const viewport of [
+      { columns: 20, rows: 16 },
+      { columns: 20, rows: 40 },
+    ]) {
+      const model = createShowcaseModel();
+      const renderer = testRender(model.source, {
+        viewport,
+        actions: model.actions,
+        theme: SHOWCASE_THEME,
+      });
+      try {
+        const text = captureFrameText(renderer.frame);
+        expect(text).toContain("theme dark");
+        expect(text).toContain("content ready");
+        expect(text).toContain("overview");
+        expect(text).toContain("act");
+        expect(text).toContain("tok");
+        expect(text).toContain("ready | 68%");
+        for (const span of renderer.frame.spans) {
+          expect(span.startColumn + span.width).toBeLessThanOrEqual(viewport.columns);
+          expect(span.row).toBeLessThan(viewport.rows);
+        }
+      } finally {
+        expect(renderer.dispose().ok).toBe(true);
+        model.dispose();
+      }
+    }
+  });
+
   it("keeps the narrow responsive recipe labels meaningful", () => {
     const model = createShowcaseModel();
     const renderer = testRender(model.source, {
