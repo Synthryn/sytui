@@ -46,6 +46,7 @@ import type { TextInputController } from "@sytui/controllers";
 
 import type { NativeLayoutEvidence } from "./component-renderer-native-frame.ts";
 import type { VirtualClock } from "./scenario.ts";
+import type { ComponentTestPerformanceObserver } from "./component-renderer-performance.ts";
 
 export interface ComponentTestViewport {
   readonly columns: number;
@@ -110,6 +111,8 @@ export interface ComponentTestRendererOptions {
   readonly onText?: ComponentTestInputHandler<InputTextEvent>;
   readonly onPaste?: ComponentTestInputHandler<InputPasteEvent>;
   readonly onResize?: (event: InputResizeEvent) => void | Promise<void>;
+  /** Opt-in bounded render/input performance observations for tests. */
+  readonly performanceObserver?: ComponentTestPerformanceObserver;
 }
 
 export interface ComponentTestOutput {
@@ -178,6 +181,10 @@ export type ComponentTestNativeOutput = Readonly<{
   }>;
   readonly geometry?: NativeInteractionGeometry;
   readonly output: Uint8Array;
+  /** Number of commit-framed native output chunks drained for this commit. */
+  readonly outputWriteCalls?: number;
+  /** Whether this commit requested a full-frame repaint. */
+  readonly fullFrame?: boolean;
   readonly diagnostics: NativeSessionDiagnostics;
 }>;
 

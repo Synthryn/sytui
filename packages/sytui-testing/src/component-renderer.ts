@@ -28,6 +28,7 @@ import type {
   ComponentTestUserEvent,
   ComponentTestViewport,
 } from "./component-renderer-types.ts";
+import { performanceCommitFromNative } from "./component-renderer-performance.ts";
 import {
   checkedComponentTestKeymap,
   mergeComponentTestKeymap,
@@ -61,7 +62,7 @@ import {
   DEFAULT_COMPONENT_TEST_VIEWPORT,
 } from "./component-renderer-options.ts";
 import { ComponentTestSemanticTrace } from "./component-renderer-semantic.ts";
-import { createUserEvent, userEvent } from "./component-renderer-user-event.ts";
+import { createUserEvent } from "./component-renderer-user-event.ts";
 import type { VirtualClock } from "./scenario.ts";
 
 export class ComponentTestRenderer<State = unknown> {
@@ -295,6 +296,7 @@ export class ComponentTestRenderer<State = unknown> {
     } catch (cause: unknown) {
       causes.push(cause);
     }
+    this.#options.performanceObserver?.dispose();
     this.#native = null;
     this.#inputBindingManager.dispose();
     try {
@@ -448,7 +450,9 @@ export class ComponentTestRenderer<State = unknown> {
         theme: prepared.value.semantic.theme,
         styleEnvironment: prepared.value.semantic.styleEnvironment,
         viewport: this.#viewport,
+        collectPerformance: this.#options.performanceObserver !== undefined,
       });
+      this.#options.performanceObserver?.recordCommit(performanceCommitFromNative(nativeCommit));
       const projected = projectNativeComponentRender(
         prepared.value.semantic,
         artifacts,
@@ -490,6 +494,7 @@ export class ComponentTestRenderer<State = unknown> {
   }
 
   #recordReceipt(receipt: InputInteractionReceipt): void {
+    this.#options.performanceObserver?.recordInput(receipt);
     this.#semanticTrace.recordReceipt(receipt);
     if (this.#output !== null) {
       this.#output = this.#semanticTrace.applyToOutput(
@@ -589,6 +594,7 @@ export class ComponentTestRenderer<State = unknown> {
     } catch (cause: unknown) {
       causes.push(cause);
     }
+    this.#options.performanceObserver?.dispose();
     this.#native = null;
     this.#inputBindingManager.dispose();
     try {
@@ -627,19 +633,4 @@ export class ComponentTestRenderer<State = unknown> {
   }
 }
 
-export { ComponentTestRendererException } from "./component-renderer-errors.ts";
-
-export function renderComponent<State = unknown>(
-  input: ComponentTestInput<State>,
-  options: ComponentTestRendererOptions = {},
-): ComponentTestRenderer<State> {
-  return new ComponentTestRenderer<State>(input, options);
-}
-
-export const createComponentTestRenderer = renderComponent;
-export const createTestRenderer = renderComponent;
-export const renderTestComponent = renderComponent;
-export const testRender = renderComponent;
-export const render = renderComponent;
-export { createUserEvent, userEvent };
-export { getByRole, getByText, queryByRole, queryByText } from "./component-renderer-screen.ts";
+export * from "./component-renderer-exports.ts";

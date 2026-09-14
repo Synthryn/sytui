@@ -322,6 +322,18 @@ export type {
   NativeTestViewport,
 } from "./native-harness.ts";
 export {
+  createComponentTestPerformanceObserver,
+  MAX_COMPONENT_TEST_PERFORMANCE_SAMPLES,
+} from "./component-renderer-performance.ts";
+export type {
+  ComponentTestPerformanceCommit,
+  ComponentTestPerformanceInputKind,
+  ComponentTestPerformanceObserver,
+  ComponentTestPerformanceObserverOptions,
+  ComponentTestPerformanceSample,
+  ComponentTestPerformanceSnapshot,
+} from "./component-renderer-performance.ts";
+export {
   ComponentTestRenderer,
   ComponentTestRendererException,
   createComponentTestRenderer,

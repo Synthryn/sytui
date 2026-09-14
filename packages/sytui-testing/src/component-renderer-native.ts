@@ -5,7 +5,6 @@ import {
   type NativeCommitAcknowledgement,
   type NativeCommitContext,
   type NativeInteractionGeometry,
-  type NativeSemanticEvent,
   type NativeSessionHandle,
 } from "@sytui/host-node";
 import {
@@ -52,9 +51,15 @@ import {
   MAX_NATIVE_OUTPUT_BYTES,
   offsetNativeAnsiSpans,
 } from "./component-renderer-native-output.ts";
+import {
+  canRecoverNativeCommit,
+  drainApplied,
+  hasNativeSynchronousCommit,
+  unwrapNativeCommitError,
+  waitForNativeCommit,
+  waitForNativeCommitAsync,
+} from "./component-renderer-native-commit.ts";
 
-const MAX_NATIVE_DRAIN = 128;
-const MAX_NATIVE_READY_TURNS = 256;
 const NATIVE_HOST_SESSION = 1n;
 
 type NativeSynchronousSession = NativeSessionHandle &
@@ -66,26 +71,13 @@ interface NativeAdmittedComponentCommit {
   readonly context: NativeCommitContext;
   readonly overlayPlan: NativeOverlayPlan | null;
   readonly handles: ReadonlyMap<string, SliceHandle>;
-}
-
-class NativeCommitDrainError extends Error {
-  readonly transaction: string | null;
-  readonly recoveryRequired: boolean;
-  readonly original: unknown;
-
-  constructor(original: unknown, transaction: string | null, recoveryRequired: boolean) {
-    super(original instanceof Error ? original.message : "native commit drain failed", {
-      cause: original,
-    });
-    this.name = "NativeCommitDrainError";
-    this.original = original;
-    this.transaction = transaction;
-    this.recoveryRequired = recoveryRequired;
-  }
+  readonly collectPerformance: boolean;
 }
 
 export interface NativeComponentCommit extends ComponentTestNativeOutput {
   readonly applied: NativeAppliedCommit;
+  readonly outputWriteCalls?: number;
+  readonly fullFrame?: boolean;
 }
 
 export interface NativeComponentRenderRequest {
@@ -103,6 +95,7 @@ export interface NativeComponentRenderRequest {
   readonly theme?: StyleTheme;
   readonly styleEnvironment?: StyleEnvironment;
   readonly viewport: ComponentTestViewport;
+  readonly collectPerformance?: boolean;
   /** Compatibility input for callers compiled against the pre-native shape. */
   readonly rendered?: LegacyRenderedComponent;
 }
@@ -226,7 +219,13 @@ export class NativeComponentRenderer {
       ...(overlayPlan === null ? {} : { overlays: overlayPlan.overlays }),
       ...(fullFrame ? { fullFrame: true } : {}),
     });
-    return this.#admitEncodedCommit(reconciled.encoded, context, overlayPlan, reconciled.handles);
+    return this.#admitEncodedCommit(
+      reconciled.encoded,
+      context,
+      overlayPlan,
+      reconciled.handles,
+      request.collectPerformance === true,
+    );
   }
 
   #admitEncodedCommit(
@@ -234,6 +233,7 @@ export class NativeComponentRenderer {
     context: NativeCommitContext,
     overlayPlan: NativeOverlayPlan | null = null,
     handles: ReadonlyMap<string, SliceHandle> = new Map(),
+    collectPerformance = false,
   ): NativeAdmittedComponentCommit {
     const commitWithContext = this.#session.commitWithContext;
     if (commitWithContext === undefined) {
@@ -241,12 +241,24 @@ export class NativeComponentRenderer {
     }
     const bytes = new Uint8Array(encoded);
     const acknowledgement = commitWithContext.call(this.#session, bytes, context);
-    return Object.freeze({ acknowledgement, bytes, context, handles, overlayPlan });
+    return Object.freeze({
+      acknowledgement,
+      bytes,
+      collectPerformance,
+      context,
+      handles,
+      overlayPlan,
+    });
   }
 
   #publishCommitWithRecovery(admitted: NativeAdmittedComponentCommit): NativeComponentCommit {
     try {
-      const published = this.#publishCommit(admitted.acknowledgement, admitted.overlayPlan);
+      const published = this.#publishCommit(
+        admitted.acknowledgement,
+        admitted.overlayPlan,
+        admitted.context.fullFrame === true,
+        admitted.collectPerformance,
+      );
       this.#lastContext = admitted.context;
       return published;
     } catch (error: unknown) {
@@ -262,10 +274,16 @@ export class NativeComponentRenderer {
         },
         admitted.overlayPlan,
         admitted.handles,
+        admitted.collectPerformance,
       );
       waitForNativeCommit(this.#session, recovery.acknowledgement.transaction);
       try {
-        const published = this.#publishCommit(recovery.acknowledgement, recovery.overlayPlan);
+        const published = this.#publishCommit(
+          recovery.acknowledgement,
+          recovery.overlayPlan,
+          recovery.context.fullFrame === true,
+          recovery.collectPerformance,
+        );
         this.#lastContext = recovery.context;
         return published;
       } catch (recoveryError: unknown) {
@@ -278,7 +296,12 @@ export class NativeComponentRenderer {
     admitted: NativeAdmittedComponentCommit,
   ): Promise<NativeComponentCommit> {
     try {
-      const published = this.#publishCommit(admitted.acknowledgement, admitted.overlayPlan);
+      const published = this.#publishCommit(
+        admitted.acknowledgement,
+        admitted.overlayPlan,
+        admitted.context.fullFrame === true,
+        admitted.collectPerformance,
+      );
       this.#lastContext = admitted.context;
       return published;
     } catch (error: unknown) {
@@ -294,10 +317,16 @@ export class NativeComponentRenderer {
         },
         admitted.overlayPlan,
         admitted.handles,
+        admitted.collectPerformance,
       );
       await waitForNativeCommitAsync(this.#session, recovery.acknowledgement.transaction);
       try {
-        const published = this.#publishCommit(recovery.acknowledgement, recovery.overlayPlan);
+        const published = this.#publishCommit(
+          recovery.acknowledgement,
+          recovery.overlayPlan,
+          recovery.context.fullFrame === true,
+          recovery.collectPerformance,
+        );
         this.#lastContext = recovery.context;
         return published;
       } catch (recoveryError: unknown) {
@@ -309,19 +338,25 @@ export class NativeComponentRenderer {
   #publishCommit(
     acknowledgement: NativeCommitAcknowledgement,
     overlayPlan: NativeOverlayPlan | null = null,
+    fullFrame = false,
+    collectPerformance = false,
   ): NativeComponentCommit {
     const sourceApplied = drainApplied(this.#session, acknowledgement);
     const applied =
       overlayPlan === null
         ? sourceApplied
         : normalizeNativeOverlayCommit(sourceApplied, overlayPlan);
-    const output = this.#drainOutput();
+    const drained = this.#drainOutput(collectPerformance);
+    const output = drained instanceof Uint8Array ? drained : drained.bytes;
     const result: NativeComponentCommit = Object.freeze({
       acknowledgement,
       applied,
       diagnostics: this.#session.diagnostics(),
       geometry: applied.geometry,
       output,
+      ...(collectPerformance && !(drained instanceof Uint8Array)
+        ? { fullFrame, outputWriteCalls: drained.writeCalls }
+        : {}),
     });
     this.#lastCommit = result;
     return result;
@@ -337,6 +372,12 @@ export class NativeComponentRenderer {
       ...final,
       applied,
       output: concatNativeOutput(natural.output, final.output),
+      ...(natural.outputWriteCalls === undefined && final.outputWriteCalls === undefined
+        ? {}
+        : {
+            fullFrame: natural.fullFrame === true || final.fullFrame === true,
+            outputWriteCalls: (natural.outputWriteCalls ?? 0) + (final.outputWriteCalls ?? 0),
+          }),
     });
     this.#lastCommit = result;
     return result;
@@ -402,92 +443,34 @@ export class NativeComponentRenderer {
     if (failures.length > 1) throw new AggregateError(failures, "native component disposal failed");
   }
 
-  #drainOutput(): Uint8Array {
+  #drainOutput(
+    collectPerformance: boolean,
+  ): Uint8Array | Readonly<{ readonly bytes: Uint8Array; readonly writeCalls: number }> {
     const output: number[] = [];
+    let writeCalls = 0;
+    const drainWithProvenance = collectPerformance
+      ? this.#session.drainOutputWithProvenance
+      : undefined;
     while (this.#session.pendingOutput() > 0) {
-      const chunk = this.#session.drainOutput(MAX_NATIVE_OUTPUT_BYTES - output.length);
+      const remaining = MAX_NATIVE_OUTPUT_BYTES - output.length;
+      if (remaining <= 0)
+        throw new Error("native component output exceeded its bounded capture limit");
+      const chunk =
+        drainWithProvenance === undefined
+          ? this.#session.drainOutput(remaining)
+          : (drainWithProvenance.call(this.#session, remaining)?.bytes ?? new Uint8Array());
+      if (chunk.byteLength === 0) {
+        throw new Error("native component output did not produce a bounded write receipt");
+      }
       for (const byte of chunk) output.push(byte);
+      if (collectPerformance) writeCalls += 1;
       if (output.length > MAX_NATIVE_OUTPUT_BYTES) {
         throw new Error("native component output exceeded its bounded capture limit");
       }
     }
-    return Uint8Array.from(output);
+    const bytes = Uint8Array.from(output);
+    return collectPerformance ? Object.freeze({ bytes, writeCalls }) : bytes;
   }
-}
-
-function drainApplied(
-  session: NativeSessionHandle,
-  acknowledgement: NativeCommitAcknowledgement,
-): NativeAppliedCommit {
-  let events: readonly NativeSemanticEvent[];
-  try {
-    events = session.drainEvents(MAX_NATIVE_DRAIN);
-  } catch (error: unknown) {
-    const recoveryState = session.failedCommitRequiresRecovery?.();
-    const transaction = session.failedCommitTransaction?.() ?? null;
-    throw new NativeCommitDrainError(
-      error,
-      transaction,
-      recoveryState ?? transaction === acknowledgement.transaction,
-    );
-  }
-  const event = events.find((candidate) => candidate.transaction === acknowledgement.transaction);
-  const applied = event?.applied;
-  if (applied === undefined) {
-    throw new Error(
-      `native commit ${acknowledgement.transaction} did not produce an applied witness`,
-    );
-  }
-  return applied;
-}
-
-function canRecoverNativeCommit(
-  error: unknown,
-  acknowledgement: NativeCommitAcknowledgement,
-  context: NativeCommitContext,
-): error is NativeCommitDrainError {
-  return (
-    error instanceof NativeCommitDrainError &&
-    error.recoveryRequired &&
-    error.transaction === acknowledgement.transaction &&
-    context.fullFrame !== true
-  );
-}
-
-function unwrapNativeCommitError(error: unknown): unknown {
-  return error instanceof NativeCommitDrainError ? error.original : error;
-}
-
-function hasNativeSynchronousCommit(
-  session: NativeSessionHandle,
-): session is NativeSynchronousSession {
-  return session.waitForCommit !== undefined;
-}
-
-function waitForNativeCommit(session: NativeSynchronousSession, transaction: string): void {
-  if (session.waitForCommit(transaction)) return;
-  throw new Error(
-    `native commit ${transaction} did not become ready before the bounded native completion deadline`,
-  );
-}
-
-async function waitForNativeCommitAsync(
-  session: NativeSessionHandle,
-  transaction: string,
-): Promise<void> {
-  const pendingReady = session.pendingReadyEvents;
-  for (let turn = 0; turn < MAX_NATIVE_READY_TURNS; turn += 1) {
-    const ready = pendingReady === undefined ? session.pendingEvents() : pendingReady.call(session);
-    if (ready > 0) return;
-    await nextNativeTurn();
-  }
-  throw new Error(
-    `native commit ${transaction} did not become ready within ${MAX_NATIVE_READY_TURNS} event-loop turns`,
-  );
-}
-
-function nextNativeTurn(): Promise<void> {
-  return new Promise((resolve) => setImmediate(resolve));
 }
 
 interface NativePresentation {
