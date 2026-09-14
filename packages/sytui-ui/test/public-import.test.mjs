@@ -50,6 +50,7 @@ const WIDGET_EXPORTS = Object.freeze([
   "Popover",
   "Progress",
   "ProcessView",
+  "QRCode",
   "Radio",
   "RadioGroup",
   "RichText",
@@ -148,6 +149,7 @@ test("compiled ui entrypoint exposes operational widgets and controllers", () =>
   assert.equal(typeof ui.createVirtualizedList, "function");
   assert.equal(typeof ui.responsiveMode, "function");
   assert.equal(typeof ui.cx, "function");
+  assert.equal(ui.QRCode({ content: "sytui", columns: 80 }).kind, "view");
   assert.equal(ui.MAX_CLASS_NAME_TOKENS, 256);
   assert.equal(ui.MAX_TREE_DEPTH, 64);
   assert.equal(ui.DEFAULT_CLIPBOARD_MAX_BYTES, 1_048_576);

@@ -131,17 +131,26 @@ export function renderQRCodeMatrix(
   validateMatrix(matrix);
   const zone = validateQuietZone(quietZone);
   const safeScale = validateScale(scale);
-  const total = matrix.size + zone * 2;
+  const moduleSize = matrix.size + zone * 2;
+  const total = moduleSize * safeScale;
   const rows: string[] = [];
   for (let y = 0; y < total; y += 2) {
     let line = "";
     for (let x = 0; x < total; x += 1) {
-      const top = moduleAt(matrix, x - zone, y - zone);
-      const bottom = moduleAt(matrix, x - zone, y + 1 - zone);
+      const top = moduleAt(
+        matrix,
+        Math.floor(x / safeScale) - zone,
+        Math.floor(y / safeScale) - zone,
+      );
+      const bottom = moduleAt(
+        matrix,
+        Math.floor(x / safeScale) - zone,
+        Math.floor((y + 1) / safeScale) - zone,
+      );
       const glyph = top && bottom ? "█" : top ? "▀" : bottom ? "▄" : " ";
-      line += glyph.repeat(safeScale);
+      line += glyph;
     }
-    for (let repeat = 0; repeat < safeScale; repeat += 1) rows.push(line);
+    rows.push(line);
   }
   return rows.join("\n");
 }
@@ -293,6 +302,7 @@ function makeMatrix(
       }
     }
   }
+  drawVersion(setFunction, version, size);
   const writeFormat = (mask: number): void => {
     const level = at(ERROR_CORRECTION_LEVELS, ordinal);
     const formatData = (ERROR_CORRECTION_FORMAT_BITS[level] << 3) | mask;
@@ -327,6 +337,25 @@ function makeMatrix(
   applyMask(modules, functionModules, bestMask);
   writeFormat(bestMask);
   return { modules, size };
+}
+
+function drawVersion(
+  setFunction: (x: number, y: number, dark: boolean) => void,
+  version: number,
+  size: number,
+): void {
+  if (version < 7) return;
+  let remainder = version;
+  for (let index = 0; index < 12; index += 1) {
+    remainder = (remainder << 1) ^ ((remainder >>> 11) * 0x1f25);
+  }
+  const bits = (version << 12) | remainder;
+  for (let index = 0; index < 18; index += 1) {
+    const x = size - 11 + (index % 3);
+    const y = Math.floor(index / 3);
+    setFunction(x, y, bit(bits, index));
+    setFunction(y, x, bit(bits, index));
+  }
 }
 
 function drawFinder(

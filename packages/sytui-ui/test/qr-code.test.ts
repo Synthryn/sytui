@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
 
 import { QRCode, encodeQRCode, renderQRCodeMatrix } from "../src/qr-code.ts";
@@ -26,6 +27,40 @@ describe("QRCode", () => {
     ).toThrow(/matrix size/iu);
   });
 
+  it("matches the independent version-seven QR vector", () => {
+    const matrix = encodeQRCode("A".repeat(80), "Q");
+
+    expect(matrix.version).toBe(7);
+    expect(versionInformation(matrix, "top-right")).toBe("001010010011111000");
+    expect(versionInformation(matrix, "bottom-left")).toBe("001010010011111000");
+    expect(matrixDigest(matrix)).toBe(
+      "2a4d259311af0385983c36e8bf4b825e39f0cff4dca6b22827ca74e64033b836",
+    );
+  });
+
+  it("round-trips a scaled symbol through half-block cells", () => {
+    const matrix = encodeQRCode("https://sytui.dev/pair", "M");
+    const rendered = renderQRCodeMatrix(matrix, 4, 2);
+    const lines = rendered.split("\n");
+
+    expect(lines).toHaveLength(Math.ceil(((matrix.size + 8) * 2) / 2));
+    expect(lines.every((line) => line.length === (matrix.size + 8) * 2)).toBe(true);
+    expect(unpackScaledMatrix(lines, matrix.size, 4, 2)).toEqual(matrix.modules);
+  });
+
+  it("scales an isolated module before half-block packing", () => {
+    const matrix = {
+      modules: isolatedModules(),
+      size: 21,
+      version: 1,
+      errorCorrectionLevel: "M" as const,
+    };
+    const lines = renderQRCodeMatrix(matrix, 4, 2).split("\n");
+
+    expect(lines[14]?.slice(26, 32)).toBe("  ██  ");
+    expect(lines[13]?.slice(26, 32)).toBe("      ");
+  });
+
   it("shows useful text when the symbol cannot fit a narrow terminal", () => {
     const qr = QRCode({ content: "https://sytui.dev", columns: 20, fallbackContent: "Resize" });
 
@@ -33,3 +68,44 @@ describe("QRCode", () => {
     expect(qr.props.semantics).toMatchObject({ role: "region", name: "QR code", value: "Resize" });
   });
 });
+
+function isolatedModules(): boolean[][] {
+  const modules = Array.from({ length: 21 }, () => Array<boolean>(21).fill(false));
+  const row = modules[10];
+  if (row === undefined) throw new Error("missing isolated module row");
+  row[10] = true;
+  return modules;
+}
+
+function versionInformation(
+  matrix: ReturnType<typeof encodeQRCode>,
+  copy: "top-right" | "bottom-left",
+): string {
+  return Array.from({ length: 18 }, (_, index) => {
+    const x = copy === "top-right" ? matrix.size - 11 + (index % 3) : Math.floor(index / 3);
+    const y = copy === "top-right" ? Math.floor(index / 3) : matrix.size - 11 + (index % 3);
+    return matrix.modules[y]?.[x] ? "1" : "0";
+  }).join("");
+}
+
+function matrixDigest(matrix: ReturnType<typeof encodeQRCode>): string {
+  return createHash("sha256")
+    .update(matrix.modules.map((row) => row.map((cell) => (cell ? "1" : "0")).join("")).join("\n"))
+    .digest("hex");
+}
+
+function unpackScaledMatrix(
+  lines: readonly string[],
+  size: number,
+  quietZone: number,
+  scale: number,
+): readonly (readonly boolean[])[] {
+  return Array.from({ length: size }, (outerIndex, moduleY) =>
+    Array.from({ length: size }, (innerIndex, moduleX) => {
+      const rasterY = (moduleY + quietZone) * scale;
+      const rasterX = (moduleX + quietZone) * scale;
+      const glyph = lines[Math.floor(rasterY / 2)]?.[rasterX] ?? " ";
+      return rasterY % 2 === 0 ? glyph === "▀" || glyph === "█" : glyph === "▄" || glyph === "█";
+    }),
+  );
+}
