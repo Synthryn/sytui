@@ -182,7 +182,6 @@ function sheetBackdrop(
       : { height: fraction(1), width: { kind: "percent" as const, basisPoints: 10_000 } };
   return NativeView(
     cleanProps({
-      label: name,
       stacking: "backdrop",
       className: partStyle?.className,
       style: mergeUIStyle(

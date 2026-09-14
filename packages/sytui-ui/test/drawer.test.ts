@@ -235,7 +235,7 @@ describe("@sytui/ui drawer interaction", () => {
 
     expect(drawer.props).toMatchObject({ layer: "modal", semantics: { role: "menu" } });
     expect(childAt(drawer, 1).props).toMatchObject({
-      label: "dismiss files",
+      semantics: { role: "region", name: "dismiss files" },
       bindings: [
         {
           commandId: "files.backdrop",
@@ -246,5 +246,38 @@ describe("@sytui/ui drawer interaction", () => {
         },
       ],
     });
+    expect(childAt(drawer, 1).props).not.toHaveProperty("label");
+  });
+
+  it.each([20, 120])("keeps the drawer close name semantic-only at %i columns", (columns) => {
+    const drawer = Drawer({
+      columns,
+      open: true,
+      label: "drawer",
+      panelWidth: 20,
+      children: Text({ text: "content" }),
+    });
+    const rendered = requireRender(
+      renderNative(drawer, {
+        sessionGeneration: 1n,
+        revision: 1n,
+        baseRevision: null,
+        viewport: { columns, rows: 8 },
+      }),
+    );
+    const closeName = "close drawer";
+    const frameText = rendered.result.frame.spans.map((span) => span.text).join("");
+
+    expect(
+      rendered.result.accessibility.nodes.filter(
+        (node) => node.role === "button" && node.name === closeName,
+      ),
+    ).toHaveLength(1);
+    expect(
+      rendered.result.accessibility.nodes.find(
+        (node) => node.role === "region" && node.name === closeName,
+      ),
+    ).toBeDefined();
+    expect(frameText.match(/close drawer/gu)).toHaveLength(1);
   });
 });
