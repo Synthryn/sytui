@@ -112,8 +112,18 @@ function canonicalJson(value) {
   );
 }
 
-function sha256(bytes) {
+export function sha256(bytes) {
   return createHash("sha256").update(bytes).digest("hex");
+}
+
+export function writePackagedClosureManifest(directory, manifest) {
+  const manifestBytes = Buffer.from(`${JSON.stringify(canonicalJson(manifest), null, 2)}\n`);
+  writeFileSync(join(directory, MANIFEST_NAME), manifestBytes);
+  writeFileSync(
+    join(directory, MANIFEST_DIGEST_NAME),
+    `${sha256(manifestBytes)}  ${MANIFEST_NAME}\n`,
+  );
+  return manifestBytes;
 }
 
 function run(command, args, options) {
@@ -211,8 +221,19 @@ function assertArchiveRemoval(name, archive, files, environment) {
   assertPackedRemoval(name, files, contents);
 }
 
-function archiveRecord(entry, archive, environment, closureRoot) {
+export function archiveDigestRecord(entry, archive, closureRoot) {
   const bytes = readFileSync(archive);
+  return Object.freeze({
+    name: entry.manifest.name,
+    version: entry.manifest.version,
+    archive: relative(closureRoot, archive).replaceAll("\\", "/"),
+    sha256: sha256(bytes),
+    bytes: bytes.byteLength,
+    packageJsonSha256: sha256(readFileSync(entry.path)),
+  });
+}
+
+function archiveRecord(entry, archive, environment, closureRoot) {
   const metadata = archiveMetadata(archive, environment);
   if (!isRecord(metadata) || metadata.name !== entry.manifest.name) {
     throw new Error(`packaged closure archive name differs for ${entry.manifest.name}`);
@@ -234,17 +255,10 @@ function archiveRecord(entry, archive, environment, closureRoot) {
   if ([...files].some((file) => /(?:^|\/)src(?:\/|$)/u.test(file))) {
     throw new Error(`packaged closure archive includes source files for ${entry.manifest.name}`);
   }
-  return Object.freeze({
-    name: entry.manifest.name,
-    version: entry.manifest.version,
-    archive: relative(closureRoot, archive).replaceAll("\\", "/"),
-    sha256: sha256(bytes),
-    bytes: bytes.byteLength,
-    packageJsonSha256: sha256(readFileSync(entry.path)),
-  });
+  return archiveDigestRecord(entry, archive, closureRoot);
 }
 
-function parseNpmPackOutput(output, entry) {
+export function parseNpmPackOutput(output, entry) {
   let records;
   try {
     records = JSON.parse(output);
@@ -260,7 +274,23 @@ function parseNpmPackOutput(output, entry) {
   return filename;
 }
 
-function packEntry(entry, destination, environment) {
+export function resolvePackedArchive(destination, filename, label) {
+  const archive = resolve(destination, filename);
+  const archiveRelativePath = relative(destination, archive);
+  if (
+    archiveRelativePath === "" ||
+    archiveRelativePath === ".." ||
+    archiveRelativePath.startsWith(`..${sep}`) ||
+    archiveRelativePath.startsWith("../") ||
+    archiveRelativePath.startsWith("..\\") ||
+    isAbsolute(archiveRelativePath)
+  ) {
+    throw new Error(`packaged closure npm pack escaped its destination for ${label}`);
+  }
+  return archive;
+}
+
+export function packEntry(entry, destination, environment) {
   const npm = resolveNpmInvocation({ environment });
   const output = run(
     npm.command,
@@ -276,17 +306,7 @@ function packEntry(entry, destination, environment) {
     { cwd: entry.directory, env: environment },
   );
   const filename = parseNpmPackOutput(output, entry);
-  const archive = resolve(destination, filename);
-  const archiveRelativePath = relative(destination, archive);
-  if (
-    archiveRelativePath === "" ||
-    archiveRelativePath === ".." ||
-    archiveRelativePath.startsWith("../") ||
-    archiveRelativePath.startsWith("..\\") ||
-    isAbsolute(archiveRelativePath)
-  ) {
-    throw new Error(`packaged closure npm pack escaped its destination for ${entry.manifest.name}`);
-  }
+  const archive = resolvePackedArchive(destination, filename, entry.manifest.name);
   if (!existsSync(archive) || !statSync(archive).isFile()) {
     throw new Error(`packaged closure archive is missing for ${entry.manifest.name}`);
   }
@@ -544,9 +564,7 @@ export function createPackagedClosure({
     packages: packageRecords,
     examples: exampleRecords,
   };
-  const manifestBytes = Buffer.from(`${JSON.stringify(canonicalJson(manifest), null, 2)}\n`);
-  writeFileSync(join(output, MANIFEST_NAME), manifestBytes);
-  writeFileSync(join(output, MANIFEST_DIGEST_NAME), `${sha256(manifestBytes)}  ${MANIFEST_NAME}\n`);
+  writePackagedClosureManifest(output, manifest);
   assertPackagedClosure(output, {
     expectedSourceRevision: manifest.sourceRevision,
     repositoryRoot: root,

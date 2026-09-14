@@ -26,6 +26,7 @@ const NAMES = Object.freeze(["@sytui/host-node", "sytui"]);
 
 function fixture() {
   const root = mkdtempSync(join(tmpdir(), "sytui-local-package-bundle-test-"));
+  const outputRoot = mkdtempSync(join(tmpdir(), "sytui-local-package-bundle-output-"));
   const entries = new Map();
   const manifests = {
     "@sytui/host-node": {
@@ -46,7 +47,7 @@ function fixture() {
     writeFileSync(path, `${JSON.stringify(manifest)}\n`);
     entries.set(name, { directory, path, manifest });
   }
-  return { root, entries };
+  return { root, outputRoot, entries };
 }
 
 function options(fixtureValue, outputDirectory, overrides = {}) {
@@ -56,7 +57,6 @@ function options(fixtureValue, outputDirectory, overrides = {}) {
     nodeVersion: "22.23.2",
     names: NAMES,
     entries: fixtureValue.entries,
-    sourceRevisionReader: () => "a".repeat(40),
     verifyNative: () => {},
     assertBuilt: () => {},
     pack(entry, destination) {
@@ -74,6 +74,7 @@ function options(fixtureValue, outputDirectory, overrides = {}) {
 
 function smokeFixture() {
   const root = mkdtempSync(join(tmpdir(), "sytui-local-package-smoke-test-"));
+  const outputRoot = mkdtempSync(join(tmpdir(), "sytui-local-package-smoke-output-"));
   const names = ["@sytui/host-node", "@sytui/testing", "@sytui/ui", "sytui"];
   const entries = new Map();
   for (const name of names) {
@@ -111,7 +112,7 @@ function smokeFixture() {
     }
     entries.set(name, { directory, path, manifest });
   }
-  return { root, entries, names };
+  return { root, outputRoot, entries, names };
 }
 
 function childBundleSource(moduleUrl, fixtureRoot, outputDirectory) {
@@ -130,7 +131,6 @@ runLocalPackageBundle({
   nodeVersion: "22.23.2",
   names,
   entries,
-  sourceRevisionReader: () => "a".repeat(40),
   verifyNative: () => {},
   assertBuilt: () => {},
   pack(entry, destination) {
@@ -148,7 +148,7 @@ runLocalPackageBundle({
 void test("materializes an exact version-consistent bundle without touching package outputs", () => {
   const value = fixture();
   try {
-    const output = join(value.root, "bundle");
+    const output = join(value.outputRoot, "bundle");
     const result = runLocalPackageBundle(options(value, output));
     assert.equal(result.directory, output);
     assert.deepEqual(readdirSync(output).toSorted(), [
@@ -161,13 +161,14 @@ void test("materializes an exact version-consistent bundle without touching pack
     assert.equal(readdirSync(value.entries.get("sytui").directory).length, 1);
   } finally {
     rmSync(value.root, { force: true, recursive: true });
+    rmSync(value.outputRoot, { force: true, recursive: true });
   }
 });
 
 void test("isolates concurrent bundle destinations", async () => {
   const value = fixture();
   const moduleUrl = pathToFileURL(join(repositoryRoot, "scripts/local-package-bundle.mjs")).href;
-  const outputs = [join(value.root, "bundle-one"), join(value.root, "bundle-two")];
+  const outputs = [join(value.outputRoot, "bundle-one"), join(value.outputRoot, "bundle-two")];
   try {
     await Promise.all(
       outputs.map(async (output) => {
@@ -188,12 +189,13 @@ void test("isolates concurrent bundle destinations", async () => {
     }
   } finally {
     rmSync(value.root, { force: true, recursive: true });
+    rmSync(value.outputRoot, { force: true, recursive: true });
   }
 });
 
 void test("runs a hermetic Node 22 consumer against the packed archives", () => {
   const value = smokeFixture();
-  const output = join(value.root, "bundle");
+  const output = join(value.outputRoot, "bundle");
   try {
     runLocalPackageBundle({
       root: value.root,
@@ -201,7 +203,6 @@ void test("runs a hermetic Node 22 consumer against the packed archives", () => 
       nodeVersion: "22.23.2",
       names: value.names,
       entries: value.entries,
-      sourceRevisionReader: () => "a".repeat(40),
       verifyNative: () => {},
       npm: { command: "npm", args: [] },
       validateArchive: () => {},
@@ -210,12 +211,13 @@ void test("runs a hermetic Node 22 consumer against the packed archives", () => 
     assert.ok(existsSync(join(output, "manifest.json")));
   } finally {
     rmSync(value.root, { force: true, recursive: true });
+    rmSync(value.outputRoot, { force: true, recursive: true });
   }
 });
 
 void test("fails closed with a stable native-artifact remedy", () => {
   const value = fixture();
-  const output = join(value.root, "bundle");
+  const output = join(value.outputRoot, "bundle");
   try {
     assert.throws(
       () =>
@@ -231,22 +233,52 @@ void test("fails closed with a stable native-artifact remedy", () => {
     assert.equal(existsSync(output), false);
   } finally {
     rmSync(value.root, { force: true, recursive: true });
+    rmSync(value.outputRoot, { force: true, recursive: true });
   }
 });
 
-void test("rejects a non-empty caller-owned destination", () => {
+void test("rejects an existing caller-owned destination", () => {
   const value = fixture();
-  const output = join(value.root, "bundle");
+  const output = join(value.outputRoot, "bundle");
   mkdirSync(output);
   writeFileSync(join(output, "keep.txt"), "keep");
   try {
     assert.throws(
       () => runLocalPackageBundle(options(value, output)),
-      /local package bundle output must be empty/u,
+      /local package bundle output already exists as a directory/u,
     );
     assert.equal(readFileSync(join(output, "keep.txt"), "utf8"), "keep");
   } finally {
     rmSync(value.root, { force: true, recursive: true });
+    rmSync(value.outputRoot, { force: true, recursive: true });
+  }
+});
+
+void test("rejects a checkout output and preserves a destination created during publish", () => {
+  const value = fixture();
+  const inCheckout = join(value.root, "bundle");
+  const output = join(value.outputRoot, "bundle");
+  try {
+    assert.throws(
+      () => runLocalPackageBundle(options(value, inCheckout)),
+      /local package bundle output must be outside the checkout/u,
+    );
+    assert.throws(
+      () =>
+        runLocalPackageBundle(
+          options(value, output, {
+            smoke: () => {
+              mkdirSync(output);
+              writeFileSync(join(output, "keep.txt"), "keep");
+            },
+          }),
+        ),
+      /local package bundle output became unavailable or already exists/u,
+    );
+    assert.equal(readFileSync(join(output, "keep.txt"), "utf8"), "keep");
+  } finally {
+    rmSync(value.root, { force: true, recursive: true });
+    rmSync(value.outputRoot, { force: true, recursive: true });
   }
 });
 

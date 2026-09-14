@@ -1,13 +1,12 @@
 #!/usr/bin/env node
 
-import { createHash, randomUUID } from "node:crypto";
 import {
   existsSync,
   lstatSync,
   mkdirSync,
   mkdtempSync,
-  readFileSync,
   readdirSync,
+  realpathSync,
   renameSync,
   rmSync,
   statSync,
@@ -25,14 +24,18 @@ import {
   PUBLIC_PACKAGE_NAMES,
 } from "../packages/sytui/scripts/pack-smoke-support.mjs";
 import { assertPackedArchive, runCommand } from "../packages/sytui/scripts/pack-check.mjs";
-import { resolveNpmInvocation } from "./packaged-closure.mjs";
+import {
+  archiveDigestRecord,
+  packEntry,
+  resolveNpmInvocation,
+  writePackagedClosureManifest,
+} from "./packaged-closure.mjs";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-const SUPPORTED_NODE_RANGE = ">=22 <25";
+const SUPPORTED_NODE_RANGE = "22.x";
 const BUNDLE_SCHEMA_VERSION = "0.1";
 const MANIFEST_NAME = "manifest.json";
 const MANIFEST_DIGEST_NAME = `${MANIFEST_NAME}.sha256`;
-const SOURCE_REVISION_PATTERN = /^[0-9a-f]{40}$/u;
 const SHA256_PATTERN = /^[0-9a-f]{64}$/u;
 const HELP = `Usage: npm run bundle:local -- <directory>
 
@@ -41,104 +44,21 @@ The command is offline, does not build or publish packages, and requires a verif
 native artifact in the checkout.
 `;
 
-function sha256(bytes) {
-  return createHash("sha256").update(bytes).digest("hex");
-}
-
 function isRecord(value) {
   return value !== null && typeof value === "object" && !Array.isArray(value);
 }
 
-function canonicalJson(value) {
-  if (Array.isArray(value)) return value.map(canonicalJson);
-  if (!isRecord(value)) return value;
-  return Object.fromEntries(
-    Object.entries(value)
-      .toSorted(([left], [right]) => left.localeCompare(right))
-      .map(([key, entry]) => [key, canonicalJson(entry)]),
-  );
-}
-
 function supportedNodeVersion(version) {
   const major = Number.parseInt(String(version).split(".", 1)[0] ?? "", 10);
-  return Number.isInteger(major) && major >= 22 && major < 25;
+  return major === 22;
 }
 
 function assertSupportedNode(version) {
   if (supportedNodeVersion(version)) return;
   throw new Error(
     `local package bundle requires Node.js ${SUPPORTED_NODE_RANGE}; found ${String(version)}. ` +
-      "Use Node.js 22, 23, or 24 and run the command again.",
+      "Use Node.js 22 and run the command again.",
   );
-}
-
-function parseNpmPackOutput(output, name) {
-  let records;
-  try {
-    records = JSON.parse(output);
-  } catch (error) {
-    throw new Error(`local package bundle npm pack output is invalid for ${name}`, {
-      cause: error,
-    });
-  }
-  const filename = records?.[0]?.filename;
-  if (records?.length !== 1 || typeof filename !== "string" || filename.length === 0) {
-    throw new Error(`local package bundle npm pack returned no archive for ${name}`);
-  }
-  return filename;
-}
-
-function assertSafeArchivePath(destination, filename, name) {
-  const archive = resolve(destination, filename);
-  const archiveRelativePath = relative(destination, archive);
-  if (
-    archiveRelativePath === "" ||
-    archiveRelativePath === ".." ||
-    archiveRelativePath.startsWith(`..${sep}`) ||
-    archiveRelativePath.startsWith("../") ||
-    isAbsolute(archiveRelativePath)
-  ) {
-    throw new Error(`local package bundle npm pack escaped its destination for ${name}`);
-  }
-  return archive;
-}
-
-function packEntry(entry, destination, environment, npm) {
-  const output = runCommand(
-    npm.command,
-    [
-      ...npm.args,
-      "pack",
-      "--ignore-scripts",
-      "--pack-destination",
-      destination,
-      "--json",
-      "--loglevel=error",
-    ],
-    {
-      cwd: entry.directory,
-      env: environment,
-      label: `packing ${entry.manifest.name}`,
-    },
-  );
-  const filename = parseNpmPackOutput(output, entry.manifest.name);
-  const archive = assertSafeArchivePath(destination, filename, entry.manifest.name);
-  if (!existsSync(archive) || !statSync(archive).isFile()) {
-    throw new Error(`local package bundle archive is missing for ${entry.manifest.name}`);
-  }
-  return archive;
-}
-
-function sourceRevision(root) {
-  const output = runCommand("git", ["rev-parse", "HEAD"], {
-    cwd: root,
-    env: process.env,
-    label: "reading the source revision",
-  }).trim();
-  if (!SOURCE_REVISION_PATTERN.test(output)) {
-    throw new Error("local package bundle source revision is invalid");
-  }
-  return output;
 }
 
 function assertVersionConsistency(names, entries) {
@@ -192,24 +112,10 @@ function assertVerifiedNativeArtifact(entry, verify = assertNativePackageProvena
   }
 }
 
-function archiveRecord(entry, archive, destination) {
-  const bytes = readFileSync(archive);
-  const packageJson = readFileSync(join(entry.directory, "package.json"));
-  return Object.freeze({
-    name: entry.manifest.name,
-    version: entry.manifest.version,
-    archive: relative(destination, archive).replaceAll("\\", "/"),
-    sha256: sha256(bytes),
-    bytes: bytes.byteLength,
-    packageJsonSha256: sha256(packageJson),
-  });
-}
-
 function assertBundleManifest(manifest) {
   if (
     !isRecord(manifest) ||
     manifest.schemaVersion !== BUNDLE_SCHEMA_VERSION ||
-    !SOURCE_REVISION_PATTERN.test(manifest.sourceRevision) ||
     typeof manifest.packageVersion !== "string" ||
     !Array.isArray(manifest.packages)
   ) {
@@ -246,46 +152,58 @@ function assertBundleManifest(manifest) {
   }
 }
 
-function writeManifest(destination, manifest) {
-  const bytes = Buffer.from(`${JSON.stringify(canonicalJson(manifest), null, 2)}\n`);
-  writeFileSync(join(destination, MANIFEST_NAME), bytes);
-  writeFileSync(join(destination, MANIFEST_DIGEST_NAME), `${sha256(bytes)}  ${MANIFEST_NAME}\n`);
-}
-
-function outputState(path) {
+function assertDestinationAbsent(path) {
   let metadata;
   try {
     metadata = lstatSync(path);
   } catch (error) {
-    if (error?.code === "ENOENT") return "missing";
+    if (error?.code === "ENOENT") return;
     throw error;
   }
-  if (metadata.isSymbolicLink())
-    throw new Error(`local package bundle output is a symlink: ${path}`);
-  if (!metadata.isDirectory())
-    throw new Error(`local package bundle output is not a directory: ${path}`);
-  if (readdirSync(path).length > 0) {
-    throw new Error(`local package bundle output must be empty: ${path}`);
-  }
-  return "empty";
+  const kind = metadata.isSymbolicLink()
+    ? "symlink"
+    : metadata.isDirectory()
+      ? "directory"
+      : "file";
+  throw new Error(`local package bundle output already exists as a ${kind}: ${path}`);
 }
 
-function reserveEmptyOutput(path) {
-  if (outputState(path) === "missing") return null;
-  const reservation = join(dirname(path), `.${basename(path)}.reserve-${randomUUID()}`);
-  renameSync(path, reservation);
-  return reservation;
+function existingAncestor(path) {
+  let current = dirname(path);
+  while (true) {
+    try {
+      return realpathSync(current);
+    } catch (error) {
+      if (error?.code !== "ENOENT") throw error;
+      const parent = dirname(current);
+      if (parent === current) throw error;
+      current = parent;
+    }
+  }
+}
+
+function assertExternalOutput(root, output) {
+  const repository = realpathSync(root);
+  const parent = existingAncestor(output);
+  const pathFromRepository = relative(repository, parent);
+  if (
+    pathFromRepository === "" ||
+    (pathFromRepository !== ".." &&
+      !pathFromRepository.startsWith(`..${sep}`) &&
+      !isAbsolute(pathFromRepository))
+  ) {
+    throw new Error(`local package bundle output must be outside the checkout: ${output}`);
+  }
 }
 
 function publishBundle(staging, output) {
-  const reservation = reserveEmptyOutput(output);
   try {
     renameSync(staging, output);
   } catch (error) {
-    if (reservation !== null && !existsSync(output)) renameSync(reservation, output);
-    throw error;
+    throw new Error(`local package bundle output became unavailable or already exists: ${output}`, {
+      cause: error,
+    });
   }
-  if (reservation !== null) rmSync(reservation, { force: true, recursive: true });
 }
 
 function writeConsumer(directory, bundleDirectory, records) {
@@ -398,7 +316,6 @@ export function runLocalPackageBundle({
   npm = resolveNpmInvocation({ execPath: node }),
   names = PUBLIC_PACKAGE_NAMES,
   entries = packageEntries(),
-  sourceRevisionReader = sourceRevision,
   verifyNative = assertNativePackageProvenance,
   assertBuilt = assertBuiltPackage,
   pack = packEntry,
@@ -410,7 +327,8 @@ export function runLocalPackageBundle({
     throw new Error("local package bundle requires one output directory");
   }
   const output = resolve(outputDirectory);
-  outputState(output);
+  assertExternalOutput(root, output);
+  assertDestinationAbsent(output);
   mkdirSync(dirname(output), { recursive: true });
   const staging = mkdtempSync(join(dirname(output), `.${basename(output)}.tmp-`));
   const cacheDirectory = mkdtempSync(join(tmpdir(), "sytui-local-bundle-npm-"));
@@ -442,21 +360,16 @@ export function runLocalPackageBundle({
       if (entry === undefined) throw new Error(`local package bundle is missing ${name}`);
       const archive = pack(entry, staging, environment, npmInvocation);
       validateArchive(name, entry.manifest, archive, environment);
-      return archiveRecord(entry, archive, staging);
+      return archiveDigestRecord(entry, archive, staging);
     });
-    const revision = sourceRevisionReader(root);
-    if (!SOURCE_REVISION_PATTERN.test(revision)) {
-      throw new Error("local package bundle source revision is invalid");
-    }
     const manifest = {
       schemaVersion: BUNDLE_SCHEMA_VERSION,
-      sourceRevision: revision,
       packageVersion: version,
       packages: records,
     };
     assertBundleManifest(manifest);
     smoke(staging, records, { npm: npmInvocation, environment });
-    writeManifest(staging, manifest);
+    writePackagedClosureManifest(staging, manifest);
     const expected = new Set([
       MANIFEST_NAME,
       MANIFEST_DIGEST_NAME,
