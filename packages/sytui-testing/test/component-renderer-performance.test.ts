@@ -12,6 +12,7 @@ import {
 import {
   performanceCommitFromNative,
   performanceInputFromReceipt,
+  recordPerformanceCommit,
 } from "../src/component-renderer-performance-internal.ts";
 
 const keyReceipt: InputInteractionReceipt = {
@@ -135,15 +136,23 @@ describe("component test performance observer", () => {
     };
     const secretFrame = frame(secret, "hash");
     recordComponentTestPerformanceInput(observer, performanceInputFromReceipt(secretInput));
-    recordComponentTestPerformanceCommit(
-      observer,
-      performanceCommitFromNative(commit(secretFrame), null),
-    );
+    const projectedCommit = performanceCommitFromNative(commit(secretFrame), null);
+    recordComponentTestPerformanceCommit(observer, projectedCommit);
 
     expect("recordInput" in observer).toBe(false);
     expect("recordCommit" in observer).toBe(false);
+    expect(JSON.stringify(projectedCommit)).not.toContain(secret);
     expect(JSON.stringify(samples)).not.toContain(secret);
     expect(JSON.stringify(observer.snapshot())).not.toContain(secret);
+  });
+
+  it("skips frame projection when the observer is omitted", () => {
+    const nativeCommit = commit(frame("secret", "hash"));
+    expect(recordPerformanceCommit(undefined, nativeCommit, null)).toBeNull();
+
+    const observer = createComponentTestPerformanceObserver({ nowMicros: () => 1 });
+    recordPerformanceCommit(observer, nativeCommit, null);
+    expect(observer.snapshot().commits).toBe(1);
   });
 
   it("bounds samples and stops after reset/dispose", () => {

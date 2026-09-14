@@ -9,6 +9,11 @@ import {
   type PerformanceInputMetadata,
 } from "./component-renderer-performance.ts";
 
+type NativePerformanceCommit = Pick<
+  NativeComponentCommit,
+  "acknowledgement" | "applied" | "output" | "outputWriteCalls" | "fullFrame"
+>;
+
 export function performanceInputFromReceipt(
   receipt: InputInteractionReceipt,
 ): PerformanceInputMetadata {
@@ -16,7 +21,7 @@ export function performanceInputFromReceipt(
 }
 
 export function performanceCommitFromNative(
-  commit: NativeComponentCommit,
+  commit: NativePerformanceCommit,
   previousFrame: NativeFrameSnapshot | null,
 ): PerformanceCommitMetadata {
   const nativeFrame = commit.applied.nativeFrame ?? null;
@@ -42,7 +47,7 @@ export function recordPerformanceInput(
 
 export function recordPerformanceCommit(
   observer: ComponentTestPerformanceObserver | undefined,
-  commit: NativeComponentCommit,
+  commit: NativePerformanceCommit,
   previousFrame: NativeFrameSnapshot | null,
 ): NativeFrameSnapshot | null {
   if (observer === undefined) return previousFrame;
@@ -87,23 +92,34 @@ function changedCells(
   const maximum = Math.max(previous.cells.length, current.cells.length);
   let changed = 0;
   for (let index = 0; index < maximum; index += 1) {
-    const before = cellFingerprint(previous.cells[index], previousSpans);
-    const after = cellFingerprint(current.cells[index], currentSpans);
-    if (before !== after) changed += 1;
+    if (cellChanged(previous.cells[index], current.cells[index], previousSpans, currentSpans)) {
+      changed += 1;
+    }
   }
   return changed;
+}
+
+function cellChanged(
+  before: NativeFrameSnapshot["cells"][number] | undefined,
+  after: NativeFrameSnapshot["cells"][number] | undefined,
+  beforeSpans: ReadonlyMap<string, string>,
+  afterSpans: ReadonlyMap<string, string>,
+): boolean {
+  if (before === undefined || after === undefined) return before !== after;
+  if (
+    before.kind !== after.kind ||
+    before.spanId !== after.spanId ||
+    before.headOffset !== after.headOffset ||
+    before.styleId !== after.styleId
+  ) {
+    return true;
+  }
+  const spanId = before.spanId;
+  return spanId !== null && beforeSpans.get(spanId) !== afterSpans.get(spanId);
 }
 
 function spanTexts(frame: NativeFrameSnapshot): ReadonlyMap<string, string> {
   const spans = new Map<string, string>();
   for (const span of frame.spans) spans.set(span.id, span.text);
   return spans;
-}
-
-function cellFingerprint(
-  cell: NativeFrameSnapshot["cells"][number] | undefined,
-  spans: ReadonlyMap<string, string>,
-): string {
-  if (cell === undefined) return "missing";
-  return `${cell.kind}:${cell.spanId ?? ""}:${cell.headOffset ?? ""}:${cell.styleId}:${cell.spanId === null ? "" : (spans.get(cell.spanId) ?? "")}`;
 }
