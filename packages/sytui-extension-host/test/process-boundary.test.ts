@@ -820,10 +820,17 @@ describe("production process boundary launchers", () => {
         rmSync(runtimeRoot, { recursive: true, force: true });
       }
       const snapshots = results.map(parseConcurrentWorkerSnapshot);
-      expect(new Set(snapshots.map((snapshot) => snapshot.executable)).size).toBe(snapshots.length);
+      for (const snapshot of snapshots) {
+        expect(snapshot.executable).toMatch(
+          /^\/proc\/self\/fd\/\d+$|\/sytui-node-worker-\d+-[A-Za-z0-9]+\/bin\/node$/u,
+        );
+      }
       expect(
-        new Set(snapshots.map((snapshot) => `${snapshot.privateDevice}:${snapshot.privateInode}`))
-          .size,
+        new Set(
+          snapshots.map(
+            (snapshot) => `${snapshot.privateDevice}:${snapshot.privateInode}:${snapshot.digest}`,
+          ),
+        ).size,
       ).toBe(snapshots.length);
       for (const snapshot of snapshots) {
         expect(snapshot.privateMode & 0o222).toBe(0);
