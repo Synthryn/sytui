@@ -1172,6 +1172,8 @@ struct IntrinsicCacheEntry {
 pub struct IntrinsicMeasurementCache {
     limits: IntrinsicMeasurementLimits,
     entries: BTreeMap<IntrinsicMeasurementKey, IntrinsicCacheEntry>,
+    // Keep the common non-evicting path map-only; materialize the index on the first bound hit.
+    eviction_order: Option<BTreeSet<(u64, IntrinsicMeasurementKey)>>,
     weight: usize,
     tick: u64,
     hits: usize,
@@ -1186,6 +1188,7 @@ impl IntrinsicMeasurementCache {
         Self {
             limits: IntrinsicMeasurementLimits::default(),
             entries: BTreeMap::new(),
+            eviction_order: None,
             weight: 0,
             tick: 0,
             hits: 0,
@@ -1209,6 +1212,7 @@ impl IntrinsicMeasurementCache {
         Self {
             limits,
             entries: BTreeMap::new(),
+            eviction_order: None,
             weight: 0,
             tick: 0,
             hits: 0,
@@ -1238,6 +1242,7 @@ impl IntrinsicMeasurementCache {
     /// Remove every cached result while retaining cumulative counters.
     pub fn clear(&mut self) {
         self.entries.clear();
+        self.eviction_order = None;
         self.weight = 0;
     }
 
@@ -1252,16 +1257,48 @@ impl IntrinsicMeasurementCache {
     }
 
     fn retain_keys(&mut self, keep: impl Fn(&IntrinsicMeasurementKey) -> bool) {
-        let mut removed_weight: usize = 0;
+        if self.eviction_order.is_none() {
+            let mut removed_weight = 0_usize;
+            self.entries.retain(|key, entry| {
+                if keep(key) {
+                    true
+                } else {
+                    removed_weight = removed_weight.saturating_add(entry.weight);
+                    false
+                }
+            });
+            self.weight = self.weight.saturating_sub(removed_weight);
+            return;
+        }
+        let Some(mut eviction_order) = self.eviction_order.take() else { return };
+        let mut removed_weight = 0_usize;
         self.entries.retain(|key, entry| {
             if keep(key) {
                 true
             } else {
+                eviction_order.remove(&(entry.last_used, *key));
                 removed_weight = removed_weight.saturating_add(entry.weight);
                 false
             }
         });
+        self.eviction_order = Some(eviction_order);
         self.weight = self.weight.saturating_sub(removed_weight);
+    }
+
+    fn remove_entry(&mut self, key: &IntrinsicMeasurementKey) -> Option<IntrinsicCacheEntry> {
+        let entry = self.entries.remove(key)?;
+        if let Some(eviction_order) = self.eviction_order.as_mut() {
+            eviction_order.remove(&(entry.last_used, *key));
+        }
+        self.weight = self.weight.saturating_sub(entry.weight);
+        Some(entry)
+    }
+
+    fn ensure_eviction_order(&mut self) {
+        if self.eviction_order.is_none() {
+            self.eviction_order =
+                Some(self.entries.iter().map(|(key, entry)| (entry.last_used, *key)).collect());
+        }
     }
 
     fn record_visit(&mut self) {
@@ -1271,11 +1308,19 @@ impl IntrinsicMeasurementCache {
     fn get(&mut self, key: &IntrinsicMeasurementKey) -> Option<LayoutSize> {
         let next_tick = self.tick.saturating_add(1);
         self.tick = next_tick;
-        let Some(entry) = self.entries.get_mut(key) else {
+        let Some(entry) = self.entries.get(key).copied() else {
             self.misses = self.misses.saturating_add(1);
             return None;
         };
-        entry.last_used = next_tick;
+        if let Some(eviction_order) = self.eviction_order.as_mut() {
+            eviction_order.remove(&(entry.last_used, *key));
+            if let Some(entry) = self.entries.get_mut(key) {
+                entry.last_used = next_tick;
+            }
+            eviction_order.insert((next_tick, *key));
+        } else if let Some(entry) = self.entries.get_mut(key) {
+            entry.last_used = next_tick;
+        }
         self.hits = self.hits.saturating_add(1);
         Some(entry.value)
     }
@@ -1285,27 +1330,25 @@ impl IntrinsicMeasurementCache {
         if weight > self.limits.max_weight {
             return;
         }
-        if let Some(previous) = self.entries.remove(key) {
-            self.weight = self.weight.saturating_sub(previous.weight);
-        }
+        self.remove_entry(key);
         while self.entries.len() >= self.limits.max_entries
             || self.weight.saturating_add(weight) > self.limits.max_weight
         {
-            let Some((oldest_key, oldest)) = self
-                .entries
-                .iter()
-                .min_by_key(|(entry_key, entry)| (entry.last_used, *entry_key))
-                .map(|(entry_key, entry)| (*entry_key, *entry))
+            self.ensure_eviction_order();
+            let Some((_, oldest_key)) =
+                self.eviction_order.as_ref().and_then(|order| order.iter().next().copied())
             else {
                 break;
             };
-            self.entries.remove(&oldest_key);
-            self.weight = self.weight.saturating_sub(oldest.weight);
+            self.remove_entry(&oldest_key);
             self.evictions = self.evictions.saturating_add(1);
         }
         let last_used = self.tick.saturating_add(1);
         self.tick = last_used;
         self.entries.insert(*key, IntrinsicCacheEntry { value, weight, last_used });
+        if let Some(eviction_order) = self.eviction_order.as_mut() {
+            eviction_order.insert((last_used, *key));
+        }
         self.weight = self.weight.saturating_add(weight);
     }
 }
@@ -4389,5 +4432,32 @@ mod tests {
             .expect("nested absolute layout should solve");
         assert_eq!(result.placements[1].rect, LayoutRect { x: 3, y: 2, width: 8, height: 5 });
         assert_eq!(result.placements[2].rect, LayoutRect { x: 6, y: 4, width: 2, height: 1 });
+    }
+
+    #[test]
+    fn intrinsic_cache_index_preserves_lru_and_invalidation() {
+        let limits = IntrinsicMeasurementLimits::new(2, 8, 8, 8).expect("cache limits");
+        let mut cache = IntrinsicMeasurementCache::with_limits(limits).expect("cache");
+        let constraints = IntrinsicConstraints { width: Rat::integer(20), height: Rat::integer(2) };
+        let nodes = [LayoutNode::new(1), LayoutNode::new(2), LayoutNode::new(3)];
+        let keys =
+            nodes.map(|node| IntrinsicMeasurementKey::from_node(&node, constraints, node.id));
+
+        for (key, width) in keys.iter().zip(1..=2) {
+            cache.insert(key, LayoutSize { width, height: 1 }, 1);
+        }
+        assert_eq!(cache.get(&keys[0]).expect("first entry").width, 1);
+        cache.insert(&keys[2], LayoutSize { width: 3, height: 1 }, 1);
+
+        assert!(cache.get(&keys[0]).is_some());
+        assert!(cache.get(&keys[1]).is_none());
+        assert!(cache.get(&keys[2]).is_some());
+
+        cache.invalidate_identity(1);
+        assert_eq!(cache.stats().entries, 1);
+        assert_eq!(cache.stats().weight, 1);
+        cache.clear();
+        assert_eq!(cache.stats().entries, 0);
+        assert_eq!(cache.stats().weight, 0);
     }
 }
