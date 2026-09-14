@@ -55,6 +55,10 @@ function required<Value>(value: Value | undefined, label: string): Value {
   return value;
 }
 
+function hasEmptyCellStyle(rendered: NativeRendered, styleId: string): boolean {
+  return rendered.cellFrame.cells.some((cell) => cell.kind === "empty" && cell.styleId === styleId);
+}
+
 describe("themed interactive surfaces", () => {
   it.each([80, 20])(
     "renders Button, Input, and Drawer over a painted Panel at %i columns",
@@ -77,8 +81,8 @@ describe("themed interactive surfaces", () => {
       );
       expect(panelPlacement.contentRect.x).toBeGreaterThanOrEqual(0);
       expect(panelPlacement.contentRect.y).toBeGreaterThanOrEqual(0);
-      expect(panelPlacement.contentRect.x).toBe(panelPlacement.rect.x + 1);
-      expect(panelPlacement.contentRect.y).toBe(panelPlacement.rect.y + 1);
+      expect(panelPlacement.contentRect.x).toBe(panelPlacement.rect.x + 2);
+      expect(panelPlacement.contentRect.y).toBe(panelPlacement.rect.y + 2);
       expect(panelPlacement.contentRect.width).toBeLessThan(panelPlacement.rect.width);
       expect(panelPlacement.contentRect.height).toBeLessThan(panelPlacement.rect.height);
     },
@@ -95,12 +99,17 @@ describe("themed interactive surfaces", () => {
       activeNodeIds: [BigInt(button.id)],
     });
     const active = renderSurface(20, styleState);
+    const activeButton = required(
+      active.scene.nodes.find((node) => node.semantics?.name === "Action"),
+      "active Action button",
+    );
     const activeSelection = required(
       active.cellFrame.styles.find((style) => style.background === "truecolor:6f4bd8"),
       "active selection style",
     );
 
-    expect(activeSelection.attributes).toContain("inverse");
-    expect(activeSelection.attributes).toContain("underline");
+    expect(activeButton.style.paint.emphasis).toContain("inverse");
+    expect(activeButton.style.paint.emphasis).toContain("underline");
+    expect(hasEmptyCellStyle(active, activeSelection.id)).toBe(true);
   });
 });
