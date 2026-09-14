@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://sytui.dev/spec/0.4/events.schema.json",
+  "$id": "https://sytui.dev/spec/0.5/events.schema.json",
   "title": "SyTUI semantic event contract",
   "$ref": "#/$defs/SemanticSnapshot",
   "$defs": {
@@ -196,7 +196,7 @@
           "const": "events"
         },
         "revision": {
-          "const": "0.4"
+          "const": "0.5"
         }
       },
       "required": ["contractId", "revision"],
@@ -257,10 +257,10 @@
               "type": "array",
               "items": {
                 "type": "string",
-                "enum": ["alt", "control", "meta", "shift"]
+                "enum": ["alt", "control", "hyper", "meta", "shift", "super"]
               },
               "minItems": 0,
-              "maxItems": 4,
+              "maxItems": 6,
               "uniqueItems": true
             }
           },

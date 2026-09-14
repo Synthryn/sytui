@@ -39,7 +39,7 @@ function artifactsFor(element: UIElement): InputInteractionArtifactSnapshot {
 
 function key(
   value: string,
-  modifiers: readonly ("ctrl" | "alt" | "meta" | "shift")[] = [],
+  modifiers: readonly ("ctrl" | "alt" | "meta" | "shift" | "super" | "hyper")[] = [],
   routeGeneration = "1",
 ): InputKeyEvent {
   return { key: value, modifiers, routeGeneration, type: "key" };
@@ -235,6 +235,8 @@ describe("public async input clipboard bridge", () => {
 
     expect(await onKeyAsync(key("x", ["ctrl"]))).toBe(true);
     expect(controller.snapshot.value).toBe("AB");
+    expect(await onKeyAsync(key("c", ["super"]))).toBe(false);
+    expect(writes).toHaveLength(2);
   });
 
   it("keeps unsupported partial capability operations unhandled", async () => {

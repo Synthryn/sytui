@@ -17,6 +17,7 @@ import {
   isUtf8Continuation,
   isPrefix,
   kittyKey,
+  kittyTextOnly,
   modifyOtherKeys,
   mouseButton,
   mouseModifiers,
@@ -466,6 +467,14 @@ export class InputParser extends InputParserBase {
       }
     }
     if (final === "u" && parsed.privateMarker === null) {
+      const textOnly = kittyTextOnly(parameters, parsed.subparameters);
+      if (textOnly !== null) {
+        return this.pushEvent({
+          type: "text",
+          text: textOnly,
+          routeGeneration: this.routeGeneration,
+        });
+      }
       const key = kittyKey(parameters, parsed.subparameters);
       if (key !== null) {
         return this.emitKey(key.key, key.modifiers, key.eventType, key);

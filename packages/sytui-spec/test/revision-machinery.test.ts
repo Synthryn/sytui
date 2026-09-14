@@ -58,6 +58,8 @@ const IMMUTABLE_HISTORICAL_MANIFEST_BYTES_SHA256 = Object.freeze({
   "0.7": "5f593ef218b0f857737733538336ea3e532c94aeaa4c40e382ec393393591a7d",
   "0.8": "bc5506a908dee09f80d8ee179879a7519c938e38a993b560aa8a9033f2861e65",
   "0.9": "ea9087c9558a6596cb7bf1ed3253fc1fd2c5d039d9e942ebcd7a410bdb500b5d",
+  "0.10": "6899e4a1fc274c54d8946c0400b6d148eeccfb6adbdbc27cd8d0b559b62407f5",
+  "0.11": "76b9cdb81aa2dbab3432a71716a085b75c995936b7ef4dd223938e68b7ed989b",
 });
 const IMMUTABLE_0_4_MANIFEST_DIGEST =
   "87741508fa9f2e3ed4c759bafc1366e3afe6e5235ba8f262ef3c1f33c38f8781";
@@ -375,7 +377,7 @@ function runFixtureCase(manifest: ContractManifest, fixture: FixtureCase): strin
     case "remove-manifest-field": {
       if (value !== "revision") throw new Error(`unsupported manifest field fixture ${value}`);
       const { revision: omittedRevision, ...malformed } = manifest;
-      if (omittedRevision !== "0.10") throw new Error("fixture removed an unexpected revision");
+      if (omittedRevision !== "0.11") throw new Error("fixture removed an unexpected revision");
       return resultOutcome(verifyManifest(malformed));
     }
     case "semantic-hash":
@@ -654,7 +656,7 @@ describe("SyTUI contract manifest", () => {
     const roleEntry = findLedgerEntry(readJson(ledgerUrl), "0.4");
     expect(roleEntry.manifestDigest).toBe(IMMUTABLE_0_4_MANIFEST_DIGEST);
     expect(reportPreviousManifestDigest(readJson(closedSchemaReportUrl))).toBe(
-      "e2865871bb376847b249d207da7b29bdadbd1c8c13a68a9d1b3aacb7e2e8125a",
+      "6d96460cf3d999def037c9830a843b5bec93a5f5c3d0eb963ccc08f07aea0767",
     );
   });
 
@@ -719,7 +721,7 @@ describe("SyTUI contract manifest", () => {
     for (const record of historicalSchemas) {
       expect(computeRevisionDigest(record)).toMatch(/^[0-9a-f]{64}$/u);
     }
-    expect(loadManifest().revision).toBe("0.10");
+    expect(loadManifest().revision).toBe("0.11");
     const coreEntry = TRUSTED_REVISION_LEDGER.entries.find(
       (entry) => entry.contractId === "sytui.core",
     );
@@ -735,9 +737,9 @@ describe("SyTUI contract manifest", () => {
     expect(previousEntry?.manifestDigest).toBe(
       "e2865871bb376847b249d207da7b29bdadbd1c8c13a68a9d1b3aacb7e2e8125a",
     );
-    const currentEntry = TRUSTED_REVISION_LEDGER.entries.find((entry) => entry.revision === "0.10");
+    const currentEntry = TRUSTED_REVISION_LEDGER.entries.find((entry) => entry.revision === "0.11");
     expect(currentEntry?.manifestDigest).toBe(
-      "6d96460cf3d999def037c9830a843b5bec93a5f5c3d0eb963ccc08f07aea0767",
+      "e4e66dfab68b0419761ff6ebd1209ee7bb8b0ef15abc9db5760dd1892b3f1fb6",
     );
   });
 
@@ -772,7 +774,7 @@ describe("SyTUI compatibility negotiation", () => {
 
     expect(result.spec).toEqual({
       contractId: "sytui.core",
-      revision: "0.10",
+      revision: "0.11",
       semanticHash: manifest.semanticHash,
     });
     expect(result.package).toEqual({ packageId: "@sytui/spec", version: "0.0.0" });

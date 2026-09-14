@@ -14,6 +14,7 @@ import {
   isSinglePrintable,
   keyboardInput,
   printableKeyEvent,
+  rejectUnsupportedKittyModifiers,
 } from "./interaction-event-normalization.ts";
 import {
   invokeInputAsync,
@@ -62,6 +63,10 @@ export function dispatchKeyboardEvent(
   focus: FocusManager,
   event: InputKeyEvent,
 ): InteractionResult<KeyboardOutcome> {
+  const unsupported = event.modifiers.filter(
+    (modifier) => modifier === "super" || modifier === "hyper",
+  );
+  if (unsupported.length > 0) return rejectUnsupportedKittyModifiers(unsupported);
   return dispatchKeyboardWithBaseLayout(
     event,
     (key) =>

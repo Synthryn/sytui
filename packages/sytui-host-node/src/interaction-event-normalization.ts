@@ -141,6 +141,12 @@ export function keyboardInput(
 
 /** Normalize host key aliases for lifecycle routes without changing receipts. */
 export function normalizedInputKey(event: InputKeyEvent): InteractionResult<KeyStroke> {
+  const unsupported = event.modifiers.filter(
+    (modifier) => modifier === "super" || modifier === "hyper",
+  );
+  if (unsupported.length > 0) {
+    return rejectUnsupportedKittyModifiers(unsupported);
+  }
   return normalizeKeyStroke({
     key: event.key,
     modifiers: event.modifiers.flatMap((modifier) => {
@@ -148,6 +154,23 @@ export function normalizedInputKey(event: InputKeyEvent): InteractionResult<KeyS
       return [modifier === "ctrl" ? "control" : modifier];
     }),
   });
+}
+
+export function rejectUnsupportedKittyModifiers<Value>(
+  modifiers: readonly InputModifier[],
+): InteractionResult<Value> {
+  return {
+    ok: false,
+    error: {
+      code: "interaction-command-invalid",
+      operation: "interaction.key",
+      expected: ["a key route that explicitly handles Kitty super or hyper"],
+      received: modifiers,
+      remedy: "handle the raw Kitty key event before command dispatch",
+      severity: "error",
+      redacted: true,
+    },
+  };
 }
 
 export function dispatchKeyboardWithBaseLayout<Value>(

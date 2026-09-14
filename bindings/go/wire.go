@@ -10,7 +10,7 @@ const (
 	OptionPresent       byte = 1
 
 	ProtocolMajor = 0
-	ProtocolMinor = 4
+	ProtocolMinor = 5
 
 	MutationTagCreateRoot        = 1
 	MutationTagCreateView        = 2
@@ -51,9 +51,9 @@ const (
 	EventTagCommand          byte = 5
 	EventTagDiagnostic       byte = 6
 	EventTagLifecycle        byte = 7
-	NativeWireRevision            = "0.5"
-	NativeSpecRevision            = "0.10"
-	NativeWireManifestDigest      = "366a8830abf40b43ce534a0a7ca3fe150344df2df4f0a501898c6ff6584ef809"
+	NativeWireRevision            = "0.6"
+	NativeSpecRevision            = "0.11"
+	NativeWireManifestDigest      = "2d73cc7216904a0b2197353e8a8395e3c1d68b226babad05be9d8132d2fe3d45"
 )
 
 var NativeProtocolVersion = Version{Major: ProtocolMajor, Minor: ProtocolMinor}

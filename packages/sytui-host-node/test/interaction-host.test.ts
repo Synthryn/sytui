@@ -711,6 +711,30 @@ describe("SyTUI input interaction host", () => {
     });
   });
 
+  it("rejects Kitty super and hyper keys before ordinary command matching", () => {
+    const commandsSeen: string[] = [];
+    const { focus, host } = hostFixture({
+      onCommand: (invocation) => {
+        commandsSeen.push(invocation.commandId);
+      },
+    });
+    expect(focus.focus(2n)).toEqual({ ok: true, value: 2n });
+
+    for (const modifier of ["super", "hyper"] as const) {
+      const result = host.dispatch({
+        type: "key",
+        key: "q",
+        modifiers: [modifier],
+        routeGeneration: "0",
+      });
+      expect(result).toMatchObject({
+        ok: false,
+        error: { code: "interaction-command-invalid", redacted: true },
+      });
+    }
+    expect(commandsSeen).toEqual([]);
+  });
+
   it("keeps native IME commits on the text route for non-text targets", () => {
     const committed: string[] = [];
     const { focus, host } = hostFixture({

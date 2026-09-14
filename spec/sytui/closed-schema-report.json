@@ -1,16 +1,16 @@
 {
-  "reportRevision": "0.10",
-  "contractRevision": "sytui.core:0.10",
+  "reportRevision": "0.11",
+  "contractRevision": "sytui.core:0.11",
   "schemaDialect": "https://json-schema.org/draft/2020-12/schema",
   "canonicalization": "RFC8785",
   "closure": "additionalProperties-false-on-every-object-schema",
-  "manifestDigest": "6d96460cf3d999def037c9830a843b5bec93a5f5c3d0eb963ccc08f07aea0767",
+  "manifestDigest": "e4e66dfab68b0419761ff6ebd1209ee7bb8b0ef15abc9db5760dd1892b3f1fb6",
   "identityDecision": {
     "kind": "new-minor-revision",
-    "from": "sytui.core:0.9",
-    "to": "sytui.core:0.10",
-    "previousManifestDigest": "e2865871bb376847b249d207da7b29bdadbd1c8c13a68a9d1b3aacb7e2e8125a",
-    "reason": "revisioned typed style-parameter transport binds the immutable 0.9 semantic contract to the native slice"
+    "from": "sytui.core:0.10",
+    "to": "sytui.core:0.11",
+    "previousManifestDigest": "6d96460cf3d999def037c9830a843b5bec93a5f5c3d0eb963ccc08f07aea0767",
+    "reason": "Kitty keyboard modifier fields extend the immutable 0.10 event contract"
   },
   "documents": [
     {
@@ -31,7 +31,7 @@
     },
     {
       "contractId": "accessibility",
-      "revision": "0.4",
+      "revision": "0.5",
       "path": "schemas/accessibility.schema.json",
       "canonicalSha256": "484dd660cbecdaba5fc8f9e0fb4111819e08a28eccca3a6321d0c10d76ad3bc4",
       "closedObjectSchemas": 11,
@@ -39,9 +39,9 @@
     },
     {
       "contractId": "events",
-      "revision": "0.4",
+      "revision": "0.5",
       "path": "schemas/events.schema.json",
-      "canonicalSha256": "d6e1e5f2c25f70e783bd25e94e24926429409f227a4c40c1470560c8b1c4abd8",
+      "canonicalSha256": "83ac6f4058d3056019138bf8903a3d15b86e931057db8e05c990f0a4b7aecaf5",
       "closedObjectSchemas": 12,
       "entrypoints": ["SemanticSnapshot"]
     },
@@ -55,9 +55,9 @@
     },
     {
       "contractId": "sytui.core",
-      "revision": "0.10",
+      "revision": "0.11",
       "path": "schemas/sytui.core.schema.json",
-      "canonicalSha256": "f9dfd4d3e68e3be99e5e4c59c5bcc89c39fb62081e52e5a36155d07e46d45ac6",
+      "canonicalSha256": "4e1ad57fcbeb8de015b032599ae223ec85201d8a80e00c197abb2b099f3ced1f",
       "closedObjectSchemas": 42,
       "entrypoints": [
         "CapabilityRequest",
@@ -81,5 +81,5 @@
       "entrypoints": ["BenchmarkEnvironment", "BenchmarkResult", "TraceGap", "TraceRecord"]
     }
   ],
-  "catalogDigest": "bafc205553d40de029f12bd42aaeefc258512c8e601b996abbd1e2c09c073d5c"
+  "catalogDigest": "7d9dff517fd3ea44733d8a882b24cd41558c8f65c18c0aa1e2931ec8c74b9a8f"
 }

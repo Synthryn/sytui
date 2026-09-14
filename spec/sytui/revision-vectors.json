@@ -1,5 +1,5 @@
 {
-  "fixtureRevision": "0.10",
+  "fixtureRevision": "0.11",
   "hashAlgorithm": "sha256",
   "identityArtifacts": {
     "semantic": "semantic-identities.json"
@@ -17,15 +17,15 @@
   "identityDigests": [
     {
       "contractId": "sytui.core",
-      "revision": "0.10",
+      "revision": "0.11",
       "semanticHash": "66bbaee1d3d53901d2b1651806008b1629e7d6c4a4c931dc828946f3f7bf96e9",
-      "schemaHash": "f9dfd4d3e68e3be99e5e4c59c5bcc89c39fb62081e52e5a36155d07e46d45ac6"
+      "schemaHash": "4e1ad57fcbeb8de015b032599ae223ec85201d8a80e00c197abb2b099f3ced1f"
     },
     {
       "contractId": "events",
-      "revision": "0.4",
+      "revision": "0.5",
       "semanticHash": "dbf109ab8e2f172e1a6506026b7bd69d18e2f3535fdcef00db1ac9445d215eac",
-      "schemaHash": "d6e1e5f2c25f70e783bd25e94e24926429409f227a4c40c1470560c8b1c4abd8"
+      "schemaHash": "83ac6f4058d3056019138bf8903a3d15b86e931057db8e05c990f0a4b7aecaf5"
     },
     {
       "contractId": "CellFrame",
@@ -63,7 +63,7 @@
       "id": "current-exact",
       "mutation": {
         "kind": "none",
-        "value": "0.10"
+        "value": "0.11"
       },
       "expected": "accepted"
     },
@@ -79,7 +79,7 @@
       "id": "next-revision",
       "mutation": {
         "kind": "spec-revision",
-        "value": "0.11"
+        "value": "0.12"
       },
       "expected": "SYTUI_CONTRACT_REVISION_UNSUPPORTED"
     },
@@ -143,7 +143,7 @@
       "id": "package-version-cannot-substitute",
       "mutation": {
         "kind": "package-and-spec-revision",
-        "value": "0.1.0/0.10"
+        "value": "0.1.0/0.11"
       },
       "expected": "SYTUI_PACKAGE_VERSION_UNSUPPORTED"
     },

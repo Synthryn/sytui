@@ -17,7 +17,7 @@ import {
 
 export const SYTUI_CORE_CONTRACT_ID = NATIVE_WIRE_CORE_CONTRACT_ID;
 export const SYTUI_CORE_REVISION = NATIVE_WIRE_CORE_REVISION;
-export const EVENTS_REVISION = "0.4";
+export const EVENTS_REVISION = "0.5";
 export const ACCESSIBILITY_REVISION = "0.4";
 export const SUPPORTED_SYTUI_CORE_REVISIONS = Object.freeze([SYTUI_CORE_REVISION] as const);
 export const CONTRACT_IDS = Object.freeze([

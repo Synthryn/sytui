@@ -26,13 +26,13 @@ import {
 export const SYTUI_NATIVE_SLICE_CONTRACT_ID = NATIVE_WIRE_CONTRACT_ID;
 export const SYTUI_NATIVE_SLICE_REVISION = NATIVE_WIRE_REVISION;
 export const SYTUI_NATIVE_SLICE_SPEC_REVISION = NATIVE_WIRE_SPEC_REVISION;
-export type NativeSliceRevision = "0.1" | "0.2" | "0.3" | "0.4" | "0.5";
-export type NativeSliceSpecRevision = "0.8" | "0.9" | "0.10";
+export type NativeSliceRevision = "0.1" | "0.2" | "0.3" | "0.4" | "0.5" | "0.6";
+export type NativeSliceSpecRevision = "0.8" | "0.9" | "0.10" | "0.11";
 export const SYTUI_NATIVE_SLICE_PROTOCOL_REVISION = NATIVE_WIRE_PROTOCOL_REVISION;
 
 export interface NativeSliceProtocolRevision extends Readonly<Record<string, JsonValue>> {
   readonly major: 0;
-  readonly minor: 1 | 2 | 3 | 4;
+  readonly minor: 1 | 2 | 3 | 4 | 5;
 }
 
 export interface NativeSliceMutationTags extends Readonly<Record<string, JsonValue>> {
@@ -82,7 +82,8 @@ export interface NativeSliceVector extends Readonly<Record<string, JsonValue>> {
     | "event-resize"
     | "mutation-style-parameter"
     | "mutation-style-classes"
-    | "mutation-custom-paint";
+    | "mutation-custom-paint"
+    | "event-key-super-hyper";
   readonly hex: string;
 }
 
@@ -144,23 +145,30 @@ export const TRUSTED_NATIVE_SLICE_REVISION_LEDGER: NativeSliceRevisionLedger = O
     Object.freeze({
       contractId: SYTUI_NATIVE_SLICE_CONTRACT_ID,
       revision: "0.3",
-      specRevision: SYTUI_NATIVE_SLICE_SPEC_REVISION,
+      specRevision: "0.10",
       protocolRevision: Object.freeze({ major: 0, minor: 2 }),
       manifestDigest: "12e41ad650a09f7bb10c1c5ec3070993469910b96589d3fadfd894e0ed73a0ce",
     }),
     Object.freeze({
       contractId: SYTUI_NATIVE_SLICE_CONTRACT_ID,
       revision: "0.4",
-      specRevision: SYTUI_NATIVE_SLICE_SPEC_REVISION,
+      specRevision: "0.10",
       protocolRevision: Object.freeze({ major: 0, minor: 3 }),
       manifestDigest: "8ad4d0d47d0d8e6956725e3cbf29c2f97fc40fd5ce2e96734670759d7e4d6f6d",
+    }),
+    Object.freeze({
+      contractId: SYTUI_NATIVE_SLICE_CONTRACT_ID,
+      revision: "0.5",
+      specRevision: "0.10",
+      protocolRevision: Object.freeze({ major: 0, minor: 4 }),
+      manifestDigest: "366a8830abf40b43ce534a0a7ca3fe150344df2df4f0a501898c6ff6584ef809",
     }),
     Object.freeze({
       contractId: SYTUI_NATIVE_SLICE_CONTRACT_ID,
       revision: SYTUI_NATIVE_SLICE_REVISION,
       specRevision: SYTUI_NATIVE_SLICE_SPEC_REVISION,
       protocolRevision: SYTUI_NATIVE_SLICE_PROTOCOL_REVISION,
-      manifestDigest: "366a8830abf40b43ce534a0a7ca3fe150344df2df4f0a501898c6ff6584ef809",
+      manifestDigest: "2d73cc7216904a0b2197353e8a8395e3c1d68b226babad05be9d8132d2fe3d45",
     }),
   ]),
 });

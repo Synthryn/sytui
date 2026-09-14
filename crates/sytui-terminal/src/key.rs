@@ -1541,6 +1541,10 @@ impl InputParser {
             return true;
         }
         if final_byte == 'u' && parsed.private_marker.is_none() {
+            if let Some(text) = kitty_text_only(&parsed) {
+                self.emit(events, InputEvent::Text(text));
+                return true;
+            }
             if let Some(key) = kitty_key(&parsed) {
                 self.emit_key(events, key);
                 return true;
@@ -2167,6 +2171,22 @@ fn kitty_key(parsed: &ParsedCsi) -> Option<KeyEvent> {
     })
 }
 
+fn kitty_text_only(parsed: &ParsedCsi) -> Option<String> {
+    if parsed.subparameters.len() != 3
+        || parsed.subparameters[0] != [Some(0)]
+        || parsed.subparameters[1] != [None]
+    {
+        return None;
+    }
+    let text = parsed.subparameters[2]
+        .iter()
+        .copied()
+        .flatten()
+        .map(kitty_text_char)
+        .collect::<Option<String>>()?;
+    (!text.is_empty()).then_some(text)
+}
+
 fn key_from_codepoint(code: u32) -> Option<Key> {
     match code {
         8 | 127 => Some(Key::Backspace),
@@ -2616,6 +2636,34 @@ mod tests {
                 ..
             }]
         ));
+    }
+
+    #[test]
+    fn kitty_text_only_events_emit_text_once_and_split_stably() {
+        let input = b"\x1b[0;;65:33u";
+        let mut parser = InputParser::new();
+        let complete = parser.feed(input, 1).events;
+        assert!(matches!(
+            complete.as_slice(),
+            [TerminalInputEvent { event: InputEvent::Text(text), .. }] if text == "A!"
+        ));
+
+        let mut split = InputParser::new();
+        let mut split_events = Vec::new();
+        for (index, byte) in input.iter().enumerate() {
+            split_events.extend(split.feed(std::slice::from_ref(byte), (index + 1) as u64).events);
+        }
+        assert_eq!(split_events, complete);
+    }
+
+    #[test]
+    fn kitty_text_only_requires_nonempty_valid_associated_text() {
+        let mut parser = InputParser::new();
+        let result = parser.feed(b"\x1b[0;;u\x1b[0;;1u", 1);
+        assert!(result.events.iter().all(|record| matches!(
+            record.event,
+            InputEvent::Control { kind: InputControlKind::Csi, recognized: false, .. }
+        )));
     }
 
     #[test]

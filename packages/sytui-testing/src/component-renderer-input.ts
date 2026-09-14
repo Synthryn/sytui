@@ -313,10 +313,12 @@ export function inputControllerKey(
   multiline: boolean,
 ): Parameters<TextInputController["dispatch"]>[0] | null {
   if (event.eventType === "release") return null;
-  const modifiers: KeyModifier[] = event.modifiers.flatMap((modifier): KeyModifier[] => {
-    if (modifier === "super" || modifier === "hyper") return [];
-    return [modifier === "ctrl" ? "control" : modifier] as KeyModifier[];
-  });
+  if (event.modifiers.some((modifier) => modifier === "super" || modifier === "hyper")) {
+    return null;
+  }
+  const modifiers: KeyModifier[] = event.modifiers.map((modifier) =>
+    modifier === "ctrl" ? "control" : modifier,
+  );
   if (event.text !== undefined && event.text.length > 0) return null;
   const key = controllerKey(
     modifiers.includes("control")

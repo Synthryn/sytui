@@ -20,8 +20,8 @@ const SEMANTIC_EVENT: JsonSchemaNode = {
       sequence: reference("Uint64"),
       targetId: reference("Uint64"),
       key: string({ minLength: 1, maxLength: 64 }),
-      modifiers: array(enumeration("alt", "control", "meta", "shift"), {
-        maxItems: 4,
+      modifiers: array(enumeration("alt", "control", "hyper", "meta", "shift", "super"), {
+        maxItems: 6,
         uniqueItems: true,
       }),
     }),
@@ -66,7 +66,7 @@ export const EVENTS_SCHEMA: JsonSchemaDocument = document(
     ...COMMON_DEFINITIONS,
     SemanticState: SEMANTIC_STATE,
     SemanticInput: SEMANTIC_INPUT,
-    EventsIdentity: object({ contractId: literal("events"), revision: literal("0.4") }),
+    EventsIdentity: object({ contractId: literal("events"), revision: literal("0.5") }),
     SemanticNodeProjection: object({
       id: reference("Uint64"),
       parentId: nullable(reference("Uint64")),
@@ -84,5 +84,5 @@ export const EVENTS_SCHEMA: JsonSchemaDocument = document(
       trace: array(reference("SemanticEvent")),
     }),
   },
-  "0.4",
+  "0.5",
 );

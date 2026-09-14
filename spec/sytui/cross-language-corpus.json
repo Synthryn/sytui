@@ -1,15 +1,15 @@
 {
   "authority": {
     "contractId": "sytui.native.slice",
-    "coreRevision": "0.10",
+    "coreRevision": "0.11",
     "language": "rust",
-    "manifestDigest": "366a8830abf40b43ce534a0a7ca3fe150344df2df4f0a501898c6ff6584ef809",
+    "manifestDigest": "2d73cc7216904a0b2197353e8a8395e3c1d68b226babad05be9d8132d2fe3d45",
     "protocolRevision": {
       "major": 0,
-      "minor": 4
+      "minor": 5
     },
-    "specRevision": "0.10",
-    "wireRevision": "0.5"
+    "specRevision": "0.11",
+    "wireRevision": "0.6"
   },
   "defaults": {
     "cancel": {
@@ -189,12 +189,12 @@
       "classes": ["col", "gap-1", "fg-text", "bg-canvas"]
     },
     "version": {
-      "nativeWire": "0.5",
+      "nativeWire": "0.6",
       "protocol": {
         "major": 0,
-        "minor": 4
+        "minor": 5
       },
-      "specRevision": "0.10"
+      "specRevision": "0.11"
     }
   },
   "fixtures": [

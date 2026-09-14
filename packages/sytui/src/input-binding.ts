@@ -500,9 +500,12 @@ function keyboardControllerInput(
   multiline: boolean,
 ): SytuiControllerInput | undefined {
   if (event.eventType === "release") return undefined;
-  const modifiers: ControllerInputModifier[] = event.modifiers
-    .filter((modifier) => modifier !== "super" && modifier !== "hyper")
-    .map((modifier) => (modifier === "ctrl" ? ("control" as const) : modifier));
+  if (event.modifiers.some((modifier) => modifier === "super" || modifier === "hyper")) {
+    return undefined;
+  }
+  const modifiers: ControllerInputModifier[] = event.modifiers.map((modifier) =>
+    modifier === "ctrl" ? ("control" as const) : modifier,
+  );
   if (event.text !== undefined && event.text.length > 0) return undefined;
   const key = controllerKey(
     modifiers.includes("control")

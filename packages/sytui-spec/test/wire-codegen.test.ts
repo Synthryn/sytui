@@ -24,7 +24,7 @@ describe("native wire code generation", () => {
   });
 
   it("publishes the wire revisions, bounds, tags, and compatibility vectors", () => {
-    expect(NATIVE_WIRE_PROTOCOL_REVISION).toEqual({ major: 0, minor: 4 });
+    expect(NATIVE_WIRE_PROTOCOL_REVISION).toEqual({ major: 0, minor: 5 });
     expect(NATIVE_WIRE_MUTATION_MAGIC).toEqual([83, 89, 84, 77]);
     expect(NATIVE_WIRE_EVENT_MAGIC).toEqual([83, 89, 84, 69]);
     expect(NATIVE_WIRE_MUTATION_TAGS.commit).toBe(7);
@@ -32,7 +32,7 @@ describe("native wire code generation", () => {
     expect(NATIVE_WIRE_EVENT_TAGS.resize).toBe(3);
     expect(NATIVE_WIRE_LIMITS.maxBatchBytes).toBe(1_048_576);
     expect(NATIVE_WIRE_LIMITS.maxEventBytes).toBe(262_144);
-    expect(NATIVE_WIRE_COMPATIBILITY_VECTORS).toHaveLength(5);
+    expect(NATIVE_WIRE_COMPATIBILITY_VECTORS).toHaveLength(6);
     expect(NATIVE_WIRE_COMPATIBILITY_VECTORS.every(({ hex }) => /^[0-9a-f]+$/u.test(hex))).toBe(
       true,
     );
@@ -44,7 +44,7 @@ describe("native wire code generation", () => {
     );
     const events = NATIVE_WIRE_COMPATIBILITY_VECTORS.filter(({ id }) => id.startsWith("event-"));
     expect(mutations.map(({ hex }) => decodeSliceMutationBatch(fromHex(hex)))).toHaveLength(4);
-    expect(events.map(({ hex }) => decodeSemanticEventBatch(fromHex(hex)))).toHaveLength(1);
+    expect(events.map(({ hex }) => decodeSemanticEventBatch(fromHex(hex)))).toHaveLength(2);
   });
 });
 

@@ -390,6 +390,24 @@ describe("SyTUI bounded input parser", () => {
     ]);
   });
 
+  it("emits Kitty keyless associated text once across every byte split", () => {
+    const input = new TextEncoder().encode(`${escape}[0;;65:33u`);
+    const expected = [{ type: "text", text: "A!", routeGeneration: "0" }];
+
+    expect(new InputParser().feed(input, { atMs: 1 })).toEqual(expected);
+    expect(feedOneByteAtATime(input)).toEqual(expected);
+  });
+
+  it("rejects empty or invalid Kitty keyless associated text", () => {
+    const parser = new InputParser();
+
+    for (const sequence of [`${escape}[0;;u`, `${escape}[0;;1u`]) {
+      expect(parser.feed(sequence, { atMs: 1 })).toMatchObject([
+        { type: "control", kind: "csi", command: "u", recognized: false },
+      ]);
+    }
+  });
+
   it("preserves AZERTY alternates and associated text across byte splits", () => {
     const input = new TextEncoder().encode(`${escape}[38:49:49;4;49u`);
     const expected = [

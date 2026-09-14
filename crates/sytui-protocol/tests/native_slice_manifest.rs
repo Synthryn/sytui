@@ -10,16 +10,16 @@ use sytui_protocol::{
     CustomPaintPayload, CustomPaintPoint, CustomPaintSemanticRole, CustomPaintSemantics,
     EVENT_HEADER_BYTES, EVENT_MAGIC, EVENT_TAG_COMMAND, EVENT_TAG_DIAGNOSTIC, EVENT_TAG_FOCUS,
     EVENT_TAG_KEY, EVENT_TAG_LIFECYCLE, EVENT_TAG_POINTER, EVENT_TAG_RESIZE, EventBatch,
-    EventSequence, MAX_BATCH_BYTES, MAX_DIAGNOSTIC_BYTES, MAX_EVENT_BYTES, MAX_PENDING_COMMITS,
-    MAX_RECORDS, MAX_TEXT_BYTES, MUTATION_HEADER_BYTES, MUTATION_MAGIC, MUTATION_TAG_APPEND,
-    MUTATION_TAG_CALLBACK_TOKEN, MUTATION_TAG_COMMIT, MUTATION_TAG_CREATE_ROOT,
-    MUTATION_TAG_CREATE_TEXT, MUTATION_TAG_CREATE_VIEW, MUTATION_TAG_DELETE,
-    MUTATION_TAG_DELETE_TEXT, MUTATION_TAG_INSERT_BEFORE, MUTATION_TAG_INSERT_TEXT,
-    MUTATION_TAG_REMOVE, MUTATION_TAG_REMOVE_PROPERTY, MUTATION_TAG_REMOVE_STYLE,
-    MUTATION_TAG_SET_CUSTOM_PAINT, MUTATION_TAG_SET_PROPERTY, MUTATION_TAG_SET_STYLE,
-    MUTATION_TAG_SET_STYLE_CLASSES, MUTATION_TAG_SET_STYLE_PARAMETER, MUTATION_TAG_SET_TEXT,
-    Mutation, MutationBatch, ProtocolError, SemanticEvent, StyleParameterId, StyleParameterValue,
-    TransactionId, ValueError, ValueKind,
+    EventSequence, KeyPhase, MAX_BATCH_BYTES, MAX_DIAGNOSTIC_BYTES, MAX_EVENT_BYTES,
+    MAX_PENDING_COMMITS, MAX_RECORDS, MAX_TEXT_BYTES, MUTATION_HEADER_BYTES, MUTATION_MAGIC,
+    MUTATION_TAG_APPEND, MUTATION_TAG_CALLBACK_TOKEN, MUTATION_TAG_COMMIT,
+    MUTATION_TAG_CREATE_ROOT, MUTATION_TAG_CREATE_TEXT, MUTATION_TAG_CREATE_VIEW,
+    MUTATION_TAG_DELETE, MUTATION_TAG_DELETE_TEXT, MUTATION_TAG_INSERT_BEFORE,
+    MUTATION_TAG_INSERT_TEXT, MUTATION_TAG_REMOVE, MUTATION_TAG_REMOVE_PROPERTY,
+    MUTATION_TAG_REMOVE_STYLE, MUTATION_TAG_SET_CUSTOM_PAINT, MUTATION_TAG_SET_PROPERTY,
+    MUTATION_TAG_SET_STYLE, MUTATION_TAG_SET_STYLE_CLASSES, MUTATION_TAG_SET_STYLE_PARAMETER,
+    MUTATION_TAG_SET_TEXT, Modifiers, Mutation, MutationBatch, ProtocolError, SemanticEvent,
+    StyleParameterId, StyleParameterValue, TransactionId, ValueError, ValueKind,
 };
 
 const MANIFEST: &str = include_str!("../../../spec/sytui/native-slice-manifest.json");
@@ -65,6 +65,24 @@ fn event_vector() -> Vec<u8> {
             sequence: EventSequence::new(1).expect("sequence"),
             columns: 80,
             rows: 24,
+        }],
+    )
+    .expect("event")
+    .encode()
+    .expect("event bytes")
+}
+
+fn key_super_hyper_vector() -> Vec<u8> {
+    EventBatch::new(
+        CURRENT_PROTOCOL_REVISION,
+        vec![SemanticEvent::Key {
+            sequence: EventSequence::new(1).expect("sequence"),
+            target: None,
+            token: None,
+            key: sytui_protocol::BoundedText::try_from_str("a", MAX_TEXT_BYTES).expect("key"),
+            text: None,
+            modifiers: Modifiers::new(Modifiers::SUPER | Modifiers::HYPER).expect("modifiers"),
+            phase: KeyPhase::Press,
         }],
     )
     .expect("event")
@@ -168,7 +186,7 @@ fn set_u16(bytes: &mut [u8], offset: usize, value: u16) {
 fn every_manifest_field_matches_protocol_exports_and_vectors() {
     let manifest = manifest();
     assert_eq!(manifest["contractId"], "sytui.native.slice");
-    assert_eq!(manifest["revision"], "0.5");
+    assert_eq!(manifest["revision"], "0.6");
     assert_eq!(manifest["specRevision"], CURRENT_SPEC_REVISION.to_string());
     assert_eq!(
         manifest["protocolRevision"],
@@ -230,6 +248,7 @@ fn every_manifest_field_matches_protocol_exports_and_vectors() {
 
     let mutation = mutation_vector();
     let event = event_vector();
+    let key_super_hyper = key_super_hyper_vector();
     let style_parameter = style_parameter_vector();
     let style_classes = style_classes_vector();
     let custom_paint = custom_paint_vector();
@@ -237,6 +256,7 @@ fn every_manifest_field_matches_protocol_exports_and_vectors() {
     assert_eq!(event.len(), EVENT_HEADER_BYTES + 1 + core::mem::size_of::<u64>() + 2 * 2);
     assert_eq!(vector_hex(&manifest, "mutation-commit"), hex(&mutation));
     assert_eq!(vector_hex(&manifest, "event-resize"), hex(&event));
+    assert_eq!(vector_hex(&manifest, "event-key-super-hyper"), hex(&key_super_hyper));
     assert_eq!(vector_hex(&manifest, "mutation-style-parameter"), hex(&style_parameter));
     assert_eq!(vector_hex(&manifest, "mutation-style-classes"), hex(&style_classes));
     assert_eq!(vector_hex(&manifest, "mutation-custom-paint"), hex(&custom_paint));
@@ -258,7 +278,7 @@ fn every_manifest_field_matches_protocol_exports_and_vectors() {
 #[test]
 fn protocol_vectors_reject_future_revisions_and_malformed_values() {
     let mut mutation = mutation_vector();
-    set_u16(&mut mutation, 6, 5);
+    set_u16(&mut mutation, 6, 6);
     assert!(matches!(MutationBatch::decode(&mutation), Err(ProtocolError::Revision(_))));
 
     let mut mutation = mutation_vector();
@@ -280,7 +300,7 @@ fn protocol_vectors_reject_future_revisions_and_malformed_values() {
     ));
 
     let mut event = event_vector();
-    set_u16(&mut event, 6, 5);
+    set_u16(&mut event, 6, 6);
     assert!(matches!(EventBatch::decode(&event), Err(ProtocolError::Revision(_))));
 
     let mut event = event_vector();

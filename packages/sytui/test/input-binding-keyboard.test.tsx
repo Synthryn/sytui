@@ -907,6 +907,22 @@ describe("public input keyboard bridge", () => {
     expect(controller.snapshot.value).toBe("&A");
   });
 
+  it("rejects Kitty super and hyper shortcuts instead of treating them as plain keys", () => {
+    const controller = new TextInputController();
+    const artifacts = artifactsFor(
+      <input
+        id={15n}
+        semantics={{ name: "extended modifier input", role: "textbox" }}
+        style={{ interaction: { focusable: true } }}
+      />,
+    );
+    const onKey = bridge({ nodeId: 15n, controller }, artifacts);
+
+    expect(onKey({ ...key("a", ["super"]) })).toBe(false);
+    expect(onKey({ ...key("a", ["hyper"]) })).toBe(false);
+    expect(controller.snapshot.value).toBe("");
+  });
+
   it("pins associated Kitty text to the key-event focus across an async focus change", async () => {
     const first = new TextInputController();
     const second = new TextInputController();

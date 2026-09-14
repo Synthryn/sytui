@@ -495,6 +495,25 @@ function kittyText(field: CsiParameter): string | null {
   return field.map((value) => String.fromCodePoint(value ?? 0)).join("");
 }
 
+/** Decode Kitty's keyless associated-text form (`CSI 0 ;; text u`). */
+export function kittyTextOnly(
+  parameters: readonly (number | null)[],
+  subparameters: readonly CsiParameter[],
+): string | null {
+  if (
+    parameters.length !== 3 ||
+    subparameters.length !== 3 ||
+    subparameters[0]?.length !== 1 ||
+    subparameters[0][0] !== 0 ||
+    subparameters[1]?.length !== 1 ||
+    subparameters[1][0] !== null
+  ) {
+    return null;
+  }
+  const text = kittyText(subparameters[2] ?? []);
+  return text === null || text.length === 0 ? null : text;
+}
+
 /** Decode Kitty's CSI-u grammar, including colon-separated alternates and event type. */
 export function kittyKey(
   parameters: readonly (number | null)[],
