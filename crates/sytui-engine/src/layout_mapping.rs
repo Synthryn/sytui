@@ -52,6 +52,16 @@ const STYLE_PADDING_BOTTOM: &str = "padding-bottom";
 const STYLE_PADDING_LEFT: &str = "padding-left";
 const STYLE_PADDING_INLINE: &str = "padding-inline";
 const STYLE_PADDING_BLOCK: &str = "padding-block";
+const STYLE_BORDER_WIDTH: &str = "borderWidth";
+const STYLE_BORDER_TOP_WIDTH: &str = "borderTopWidth";
+const STYLE_BORDER_RIGHT_WIDTH: &str = "borderRightWidth";
+const STYLE_BORDER_BOTTOM_WIDTH: &str = "borderBottomWidth";
+const STYLE_BORDER_LEFT_WIDTH: &str = "borderLeftWidth";
+const STYLE_BORDER_WIDTH_CLASS: &str = "border-width";
+const STYLE_BORDER_TOP_WIDTH_CLASS: &str = "border-top-width";
+const STYLE_BORDER_RIGHT_WIDTH_CLASS: &str = "border-right-width";
+const STYLE_BORDER_BOTTOM_WIDTH_CLASS: &str = "border-bottom-width";
+const STYLE_BORDER_LEFT_WIDTH_CLASS: &str = "border-left-width";
 const STYLE_WIDTH: &str = "width";
 const STYLE_MARGIN: &str = "margin";
 const STYLE_JUSTIFY: &str = "justify";
@@ -336,6 +346,11 @@ impl LayoutMapper {
         let mut right = None;
         let mut bottom = None;
         let mut left = None;
+        let mut border = None;
+        let mut border_top = None;
+        let mut border_right = None;
+        let mut border_bottom = None;
+        let mut border_left = None;
         let mut overflow = None;
         let mut overflow_x = None;
         let mut overflow_y = None;
@@ -441,6 +456,21 @@ impl LayoutMapper {
                     node.padding.top = value;
                     node.padding.bottom = value;
                 }
+                STYLE_BORDER_WIDTH | STYLE_BORDER_WIDTH_CLASS => {
+                    border = Some(self.dimension(value, key)?);
+                }
+                STYLE_BORDER_TOP_WIDTH | STYLE_BORDER_TOP_WIDTH_CLASS => {
+                    border_top = Some(self.dimension(value, key)?);
+                }
+                STYLE_BORDER_RIGHT_WIDTH | STYLE_BORDER_RIGHT_WIDTH_CLASS => {
+                    border_right = Some(self.dimension(value, key)?);
+                }
+                STYLE_BORDER_BOTTOM_WIDTH | STYLE_BORDER_BOTTOM_WIDTH_CLASS => {
+                    border_bottom = Some(self.dimension(value, key)?);
+                }
+                STYLE_BORDER_LEFT_WIDTH | STYLE_BORDER_LEFT_WIDTH_CLASS => {
+                    border_left = Some(self.dimension(value, key)?);
+                }
                 STYLE_WIDTH => {
                     node.width = self.length(
                         value,
@@ -512,6 +542,21 @@ impl LayoutMapper {
         }
         if let Some(value) = left {
             node.inset.left = value;
+        }
+        if let Some(value) = border {
+            node.border = uniform_insets(value);
+        }
+        if let Some(value) = border_top {
+            node.border.top = value;
+        }
+        if let Some(value) = border_right {
+            node.border.right = value;
+        }
+        if let Some(value) = border_bottom {
+            node.border.bottom = value;
+        }
+        if let Some(value) = border_left {
+            node.border.left = value;
         }
         if row_gap.is_some() || column_gap.is_some() {
             let shorthand = gap.unwrap_or(node.gap);
@@ -1384,6 +1429,25 @@ mod tests {
         assert_eq!(node.padding.right, 3);
         assert_eq!(node.padding.bottom, 4);
         assert_eq!(node.padding.left, 5);
+    }
+
+    #[test]
+    fn maps_border_edges_without_rejecting_native_paint_widths() {
+        let styles = BTreeMap::from([
+            (String::from(STYLE_BORDER_WIDTH), PropertyValue::Integer(1)),
+            (String::from(STYLE_BORDER_TOP_WIDTH), PropertyValue::Integer(2)),
+            (String::from(STYLE_BORDER_RIGHT_WIDTH), PropertyValue::Integer(3)),
+            (String::from(STYLE_BORDER_BOTTOM_WIDTH), PropertyValue::Integer(4)),
+            (String::from(STYLE_BORDER_LEFT_WIDTH), PropertyValue::Integer(5)),
+        ]);
+        let mut node = LayoutNode::new(2);
+        mapper()
+            .map_styles_for_parent(&styles, &mut node, LayoutAxis::Row)
+            .expect("border edge styles map");
+        assert_eq!(node.border.top, 2);
+        assert_eq!(node.border.right, 3);
+        assert_eq!(node.border.bottom, 4);
+        assert_eq!(node.border.left, 5);
     }
 
     #[test]

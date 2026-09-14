@@ -227,6 +227,26 @@ fn canonical_border_width_classes_lower_to_retained_physical_edges() {
 }
 
 #[test]
+fn border_width_classes_survive_layout_and_frame_lowering() {
+    let root = handle(1);
+    let mut engine = Engine::new();
+    engine
+        .apply_batch(&batch(
+            1,
+            vec![
+                Mutation::CreateRoot { handle: root },
+                Mutation::SetStyleClasses {
+                    handle: root,
+                    source: text("border border-blue bg-red"),
+                },
+            ],
+        ))
+        .expect("border paint classes apply");
+
+    engine.commit_frame(20).expect("border paint reaches the frame pipeline");
+}
+
+#[test]
 fn uniform_border_width_classes_follow_per_edge_authored_order() {
     for (source, expected) in [
         ("border-t-8 border-2", [2, 2, 2, 2]),
