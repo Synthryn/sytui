@@ -47,3 +47,21 @@ failed prerequisite or command when setup cannot continue. The starter command
 writes a strict project to the new directory. The pages that follow show the
 public imports and the smallest changes needed when you replace the generated
 screen with your own app.
+
+## Package a docs-only scratch app
+
+When you only need the package archives for an isolated docs example, build the
+checkout and materialize the public closure into a caller-owned directory:
+
+```sh
+BUNDLE_DIR="$(mktemp -d)/sytui-packages"
+npm run build
+npm run bundle:local -- "$BUNDLE_DIR"
+```
+
+The bundle contains the version-consistent public packages and the current
+verified native artifact. It is created offline, checked with a temporary Node
+22 consumer, and does not write archives or generated output into the checkout.
+If no verified native artifact is available, the command fails closed with a
+remedy to run `npm run build`; it does not bypass native provenance or release
+checks.

@@ -87,6 +87,20 @@ least one packed-consumer check and one representative example. Public
 application authoring uses the first-party TSX runtime; no external framework
 peer dependency is required.
 
+For docs-only scratch apps, build the checkout once and materialize the exact
+public package closure into a caller-owned temporary directory:
+
+```sh
+BUNDLE_DIR="$(mktemp -d)/sytui-packages"
+npm run build
+npm run bundle:local -- "$BUNDLE_DIR"
+```
+
+The bundle command only packs already-built outputs, runs an offline Node 22
+consumer smoke, and never writes archives or generated files into the
+checkout. It fails closed when the host package has no verified native
+artifact; run `npm run build` first rather than bypassing native provenance.
+
 ## Worktree and handoff flow
 
 Use a real worktree for an implementation branch. Do not reset, clean, or
