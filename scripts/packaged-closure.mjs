@@ -18,10 +18,15 @@ import { assertPackedRemoval } from "./check-removal.mjs";
 
 const TAR_COMMAND = process.platform === "win32" ? "tar.exe" : "tar";
 const CLOSURE_SCHEMA_VERSION = "0.1";
+export const PACKAGED_CLOSURE_SCHEMA_VERSION = CLOSURE_SCHEMA_VERSION;
 const MANIFEST_NAME = "manifest.json";
 const MANIFEST_DIGEST_NAME = `${MANIFEST_NAME}.sha256`;
 const PACKAGE_DIRECTORY = "packages";
 const EXAMPLE_DIRECTORY = "examples";
+export const PACKAGED_CLOSURE_MANIFEST_NAME = MANIFEST_NAME;
+export const PACKAGED_CLOSURE_MANIFEST_DIGEST_NAME = MANIFEST_DIGEST_NAME;
+export const PACKAGED_CLOSURE_PACKAGE_DIRECTORY = PACKAGE_DIRECTORY;
+export const PACKAGED_CLOSURE_EXAMPLE_DIRECTORY = EXAMPLE_DIRECTORY;
 const RECORD_FIELDS = ["name", "version", "archive", "sha256", "bytes", "packageJsonSha256"];
 const MANIFEST_FIELDS = ["schemaVersion", "sourceRevision", "packages", "examples"];
 const SOURCE_REVISION_PATTERN = /^[0-9a-f]{40}$/u;
@@ -137,12 +142,18 @@ function run(command, args, options) {
   return result;
 }
 
-function sourceRevision(root) {
+export function sourceRevision(root) {
   const revision = run("git", ["rev-parse", "HEAD"], { cwd: root }).trim();
   if (!SOURCE_REVISION_PATTERN.test(revision)) {
     throw new Error("packaged closure source revision is invalid");
   }
   return revision;
+}
+
+function packageJsonPath(entry) {
+  if (typeof entry?.path === "string") return entry.path;
+  if (typeof entry?.directory === "string") return join(entry.directory, "package.json");
+  throw new Error("packaged closure package entry has no manifest path");
 }
 
 function packageManifest(directory) {
@@ -229,7 +240,7 @@ export function archiveDigestRecord(entry, archive, closureRoot) {
     archive: relative(closureRoot, archive).replaceAll("\\", "/"),
     sha256: sha256(bytes),
     bytes: bytes.byteLength,
-    packageJsonSha256: sha256(readFileSync(entry.path)),
+    packageJsonSha256: sha256(readFileSync(packageJsonPath(entry))),
   });
 }
 
@@ -248,7 +259,7 @@ function archiveRecord(entry, archive, environment, closureRoot) {
   }
   if (
     sha256(archiveFile(archive, "package/package.json", environment)) !==
-    sha256(readFileSync(entry.path))
+    sha256(readFileSync(packageJsonPath(entry)))
   ) {
     throw new Error(`packaged closure archive manifest digest differs for ${entry.manifest.name}`);
   }
@@ -487,7 +498,7 @@ export function assertPackagedClosure(directory, { expectedSourceRevision, repos
         const source = sourceEntries.get(record.name);
         if (
           source === undefined ||
-          sha256(readFileSync(source.path)) !== record.packageJsonSha256
+          sha256(readFileSync(packageJsonPath(source))) !== record.packageJsonSha256
         ) {
           throw new Error(`packaged closure source manifest digest is stale for ${record.name}`);
         }

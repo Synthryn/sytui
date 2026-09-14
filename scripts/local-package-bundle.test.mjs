@@ -19,6 +19,7 @@ import {
   runConsumerSmoke,
   runLocalPackageBundle,
 } from "./local-package-bundle.mjs";
+import { PACKAGED_CLOSURE_SCHEMA_VERSION } from "./packaged-closure.mjs";
 
 const execFileAsync = promisify(execFile);
 const repositoryRoot = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -55,6 +56,7 @@ function options(fixtureValue, outputDirectory, overrides = {}) {
     root: fixtureValue.root,
     outputDirectory,
     nodeVersion: "22.23.2",
+    sourceRevisionReader: () => "a".repeat(40),
     names: NAMES,
     entries: fixtureValue.entries,
     verifyNative: () => {},
@@ -68,6 +70,7 @@ function options(fixtureValue, outputDirectory, overrides = {}) {
     },
     validateArchive: () => {},
     smoke: () => {},
+    validateClosure: () => {},
     ...overrides,
   };
 }
@@ -129,6 +132,7 @@ runLocalPackageBundle({
   root,
   outputDirectory: ${JSON.stringify(outputDirectory)},
   nodeVersion: "22.23.2",
+  sourceRevisionReader: () => "c".repeat(40),
   names,
   entries,
   verifyNative: () => {},
@@ -141,6 +145,7 @@ runLocalPackageBundle({
   },
   validateArchive: () => {},
   smoke: () => {},
+  validateClosure: () => {},
 });
 `;
 }
@@ -152,13 +157,35 @@ void test("materializes an exact version-consistent bundle without touching pack
     const result = runLocalPackageBundle(options(value, output));
     assert.equal(result.directory, output);
     assert.deepEqual(readdirSync(output).toSorted(), [
+      "examples",
       "manifest.json",
       "manifest.json.sha256",
+      "packages",
+    ]);
+    assert.deepEqual(readdirSync(join(output, "packages")).toSorted(), [
       "sytui-0.0.0.tgz",
       "sytui-host-node-0.0.0.tgz",
     ]);
     assert.equal(JSON.parse(readFileSync(join(output, "manifest.json"))).packages.length, 2);
     assert.equal(readdirSync(value.entries.get("sytui").directory).length, 1);
+  } finally {
+    rmSync(value.root, { force: true, recursive: true });
+    rmSync(value.outputRoot, { force: true, recursive: true });
+  }
+});
+
+void test("accepts the production packageEntries shape without a path field", () => {
+  const value = fixture();
+  const entries = new Map(
+    [...value.entries].map(([name, entry]) => [
+      name,
+      { directory: entry.directory, manifest: entry.manifest },
+    ]),
+  );
+  const output = join(value.outputRoot, "bundle");
+  try {
+    runLocalPackageBundle(options(value, output, { entries }));
+    assert.equal(JSON.parse(readFileSync(join(output, "manifest.json"))).packages.length, 2);
   } finally {
     rmSync(value.root, { force: true, recursive: true });
     rmSync(value.outputRoot, { force: true, recursive: true });
@@ -181,8 +208,12 @@ void test("isolates concurrent bundle destinations", async () => {
     );
     for (const output of outputs) {
       assert.deepEqual(readdirSync(output).toSorted(), [
+        "examples",
         "manifest.json",
         "manifest.json.sha256",
+        "packages",
+      ]);
+      assert.deepEqual(readdirSync(join(output, "packages")).toSorted(), [
         "sytui-0.0.0.tgz",
         "sytui-host-node-0.0.0.tgz",
       ]);
@@ -201,6 +232,7 @@ void test("runs a hermetic Node 22 consumer against the packed archives", () => 
       root: value.root,
       outputDirectory: output,
       nodeVersion: "22.23.2",
+      sourceRevisionReader: () => "b".repeat(40),
       names: value.names,
       entries: value.entries,
       verifyNative: () => {},
@@ -209,6 +241,15 @@ void test("runs a hermetic Node 22 consumer against the packed archives", () => 
       smoke: runConsumerSmoke,
     });
     assert.ok(existsSync(join(output, "manifest.json")));
+    const manifest = JSON.parse(readFileSync(join(output, "manifest.json"), "utf8"));
+    assert.deepEqual(Object.keys(manifest).toSorted(), [
+      "examples",
+      "packages",
+      "schemaVersion",
+      "sourceRevision",
+    ]);
+    assert.equal(manifest.schemaVersion, PACKAGED_CLOSURE_SCHEMA_VERSION);
+    assert.deepEqual(manifest.examples, []);
   } finally {
     rmSync(value.root, { force: true, recursive: true });
     rmSync(value.outputRoot, { force: true, recursive: true });
@@ -229,6 +270,21 @@ void test("fails closed with a stable native-artifact remedy", () => {
           }),
         ),
       /local package bundle requires a verified native artifact; run npm run build and retry/u,
+    );
+    assert.equal(existsSync(output), false);
+  } finally {
+    rmSync(value.root, { force: true, recursive: true });
+    rmSync(value.outputRoot, { force: true, recursive: true });
+  }
+});
+
+void test("requires Node.js 22 exactly", () => {
+  const value = fixture();
+  const output = join(value.outputRoot, "bundle");
+  try {
+    assert.throws(
+      () => runLocalPackageBundle(options(value, output, { nodeVersion: "24.0.0" })),
+      /local package bundle requires Node\.js 22\.x/u,
     );
     assert.equal(existsSync(output), false);
   } finally {
@@ -273,9 +329,29 @@ void test("rejects a checkout output and preserves a destination created during 
             },
           }),
         ),
-      /local package bundle output became unavailable or already exists/u,
+      /local package bundle output (?:already exists as a directory|became unavailable or already exists)/u,
     );
     assert.equal(readFileSync(join(output, "keep.txt"), "utf8"), "keep");
+  } finally {
+    rmSync(value.root, { force: true, recursive: true });
+    rmSync(value.outputRoot, { force: true, recursive: true });
+  }
+});
+
+void test("does not replace an empty destination created during publish", () => {
+  const value = fixture();
+  const output = join(value.outputRoot, "bundle");
+  try {
+    assert.throws(
+      () =>
+        runLocalPackageBundle(
+          options(value, output, {
+            smoke: () => mkdirSync(output),
+          }),
+        ),
+      /local package bundle output already exists as a directory/u,
+    );
+    assert.deepEqual(readdirSync(output), []);
   } finally {
     rmSync(value.root, { force: true, recursive: true });
     rmSync(value.outputRoot, { force: true, recursive: true });

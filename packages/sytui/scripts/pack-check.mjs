@@ -17,6 +17,7 @@ import { basename, dirname, isAbsolute, join, relative, resolve } from "node:pat
 import { pathToFileURL } from "node:url";
 import {
   assertPackedExportTargets,
+  assertPackedEntryMetadata,
   assertNativePackageProvenance,
   publicExportSubpaths,
 } from "./pack-smoke-support.mjs";
@@ -296,24 +297,7 @@ export function assertPackedArchive(
     throw new Error(`packed ${name} includes source files`);
   }
   const manifest = packedMetadata(tarball, name, environment);
-  for (const field of [
-    "name",
-    "version",
-    "private",
-    "license",
-    "type",
-    "main",
-    "types",
-    "exports",
-    "dependencies",
-    "peerDependencies",
-    "files",
-    "engines",
-  ]) {
-    if (JSON.stringify(manifest[field]) !== JSON.stringify(sourceManifest[field])) {
-      throw new Error(`packed ${name} changed its ${field} metadata`);
-    }
-  }
+  assertPackedEntryMetadata(name, sourceManifest, manifest);
   assertPackedExportTargets(name, manifest, files);
   for (const asset of LEGAL_ASSETS) {
     const packed = runCommand(TAR_COMMAND, ["-xOf", tarball, `package/${asset.path}`], {

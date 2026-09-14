@@ -26,27 +26,26 @@ import {
 import { assertPackedArchive, runCommand } from "../packages/sytui/scripts/pack-check.mjs";
 import {
   archiveDigestRecord,
+  assertPackagedClosure,
   packEntry,
+  PACKAGED_CLOSURE_EXAMPLE_DIRECTORY,
+  PACKAGED_CLOSURE_MANIFEST_DIGEST_NAME,
+  PACKAGED_CLOSURE_MANIFEST_NAME,
+  PACKAGED_CLOSURE_PACKAGE_DIRECTORY,
+  PACKAGED_CLOSURE_SCHEMA_VERSION,
   resolveNpmInvocation,
+  sourceRevision,
   writePackagedClosureManifest,
 } from "./packaged-closure.mjs";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const SUPPORTED_NODE_RANGE = "22.x";
-const BUNDLE_SCHEMA_VERSION = "0.1";
-const MANIFEST_NAME = "manifest.json";
-const MANIFEST_DIGEST_NAME = `${MANIFEST_NAME}.sha256`;
-const SHA256_PATTERN = /^[0-9a-f]{64}$/u;
 const HELP = `Usage: npm run bundle:local -- <directory>
 
 Materialize the built public SyTUI package closure into a new caller-owned directory.
 The command is offline, does not build or publish packages, and requires a verified
 native artifact in the checkout.
 `;
-
-function isRecord(value) {
-  return value !== null && typeof value === "object" && !Array.isArray(value);
-}
 
 function supportedNodeVersion(version) {
   const major = Number.parseInt(String(version).split(".", 1)[0] ?? "", 10);
@@ -87,7 +86,6 @@ function assertVersionConsistency(names, entries) {
       }
     }
   }
-  return version;
 }
 
 function assertBuiltPackage(entry) {
@@ -109,46 +107,6 @@ function assertVerifiedNativeArtifact(entry, verify = assertNativePackageProvena
       "local package bundle requires a verified native artifact; run npm run build and retry",
       { cause: error },
     );
-  }
-}
-
-function assertBundleManifest(manifest) {
-  if (
-    !isRecord(manifest) ||
-    manifest.schemaVersion !== BUNDLE_SCHEMA_VERSION ||
-    typeof manifest.packageVersion !== "string" ||
-    !Array.isArray(manifest.packages)
-  ) {
-    throw new Error("local package bundle manifest identity is invalid");
-  }
-  const names = new Set();
-  const archives = new Set();
-  for (const record of manifest.packages) {
-    if (
-      !isRecord(record) ||
-      JSON.stringify(Object.keys(record).toSorted()) !==
-        JSON.stringify(
-          ["archive", "bytes", "name", "packageJsonSha256", "sha256", "version"].toSorted(),
-        ) ||
-      typeof record.name !== "string" ||
-      typeof record.version !== "string" ||
-      typeof record.archive !== "string" ||
-      !SHA256_PATTERN.test(record.sha256) ||
-      !Number.isSafeInteger(record.bytes) ||
-      record.bytes < 1 ||
-      !SHA256_PATTERN.test(record.packageJsonSha256) ||
-      isAbsolute(record.archive) ||
-      record.archive.includes("\\") ||
-      record.archive.includes("/")
-    ) {
-      throw new Error("local package bundle manifest record is malformed");
-    }
-    if (names.has(record.name)) throw new Error(`local package bundle duplicates ${record.name}`);
-    if (archives.has(record.archive)) {
-      throw new Error(`local package bundle duplicates archive ${record.archive}`);
-    }
-    names.add(record.name);
-    archives.add(record.archive);
   }
 }
 
@@ -197,6 +155,7 @@ function assertExternalOutput(root, output) {
 }
 
 function publishBundle(staging, output) {
+  assertDestinationAbsent(output);
   try {
     renameSync(staging, output);
   } catch (error) {
@@ -316,11 +275,13 @@ export function runLocalPackageBundle({
   npm = resolveNpmInvocation({ execPath: node }),
   names = PUBLIC_PACKAGE_NAMES,
   entries = packageEntries(),
+  sourceRevisionReader = sourceRevision,
   verifyNative = assertNativePackageProvenance,
   assertBuilt = assertBuiltPackage,
   pack = packEntry,
   validateArchive = assertPackedArchive,
   smoke = runConsumerSmoke,
+  validateClosure = assertPackagedClosure,
 } = {}) {
   assertSupportedNode(nodeVersion);
   if (typeof outputDirectory !== "string" || outputDirectory.length === 0) {
@@ -332,6 +293,10 @@ export function runLocalPackageBundle({
   mkdirSync(dirname(output), { recursive: true });
   const staging = mkdtempSync(join(dirname(output), `.${basename(output)}.tmp-`));
   const cacheDirectory = mkdtempSync(join(tmpdir(), "sytui-local-bundle-npm-"));
+  const packageOutput = join(staging, PACKAGED_CLOSURE_PACKAGE_DIRECTORY);
+  const exampleOutput = join(staging, PACKAGED_CLOSURE_EXAMPLE_DIRECTORY);
+  mkdirSync(packageOutput);
+  mkdirSync(exampleOutput);
   const environment = {
     ...process.env,
     npm_config_audit: "false",
@@ -344,7 +309,7 @@ export function runLocalPackageBundle({
   try {
     assertPackageInventory(names, entries);
     assertRuntimeDependencyGraph(names, entries);
-    const version = assertVersionConsistency(names, entries);
+    assertVersionConsistency(names, entries);
     const nativeEntry = entries.get("@sytui/host-node");
     if (nativeEntry === undefined)
       throw new Error("local package bundle is missing @sytui/host-node");
@@ -358,22 +323,25 @@ export function runLocalPackageBundle({
     const records = packageBuildOrder(names, entries).map((name) => {
       const entry = entries.get(name);
       if (entry === undefined) throw new Error(`local package bundle is missing ${name}`);
-      const archive = pack(entry, staging, environment, npmInvocation);
+      const archive = pack(entry, packageOutput, environment, npmInvocation);
       validateArchive(name, entry.manifest, archive, environment);
       return archiveDigestRecord(entry, archive, staging);
     });
+    const revision = sourceRevisionReader(root);
     const manifest = {
-      schemaVersion: BUNDLE_SCHEMA_VERSION,
-      packageVersion: version,
+      schemaVersion: PACKAGED_CLOSURE_SCHEMA_VERSION,
+      sourceRevision: revision,
       packages: records,
+      examples: [],
     };
-    assertBundleManifest(manifest);
     smoke(staging, records, { npm: npmInvocation, environment });
     writePackagedClosureManifest(staging, manifest);
+    validateClosure(staging, { expectedSourceRevision: revision });
     const expected = new Set([
-      MANIFEST_NAME,
-      MANIFEST_DIGEST_NAME,
-      ...records.map((record) => record.archive),
+      PACKAGED_CLOSURE_MANIFEST_NAME,
+      PACKAGED_CLOSURE_MANIFEST_DIGEST_NAME,
+      PACKAGED_CLOSURE_PACKAGE_DIRECTORY,
+      PACKAGED_CLOSURE_EXAMPLE_DIRECTORY,
     ]);
     const actual = new Set(readdirSync(staging));
     if (actual.size !== expected.size || [...actual].some((entry) => !expected.has(entry))) {
