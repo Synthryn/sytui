@@ -380,6 +380,10 @@ func modifierBits(modifiers []string) (uint16, error) {
 			bit = 4
 		case "meta":
 			bit = 8
+		case "super":
+			bit = ModifierSuper
+		case "hyper":
+			bit = ModifierHyper
 		default:
 			return 0, fmt.Errorf("sytui: unsupported modifier %q", modifier)
 		}

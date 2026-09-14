@@ -13,7 +13,7 @@ export type InputParserState =
   | "paste"
   | "paste-discard";
 
-export type InputModifier = "shift" | "alt" | "ctrl" | "meta";
+export type InputModifier = "shift" | "alt" | "ctrl" | "meta" | "super" | "hyper";
 export type InputKeyEventType = "press" | "repeat" | "release";
 export type InputParserStringKind = "osc" | "dcs" | "apc";
 /** Native IME phases carried without guessing terminal key sequences. */

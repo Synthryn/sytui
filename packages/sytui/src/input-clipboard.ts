@@ -251,9 +251,10 @@ function clipboardOperation(event: SytuiInputKeyEvent): "copy" | "cut" | "paste"
   if (event.eventType === "release" || (event.text !== undefined && event.text.length > 0)) {
     return undefined;
   }
-  const modifiers = event.modifiers.map((modifier) =>
-    modifier === "ctrl" ? ("control" as const) : modifier,
-  );
+  const modifiers: ControllerInputModifier[] = event.modifiers.flatMap((modifier) => {
+    if (modifier === "super" || modifier === "hyper") return [];
+    return [modifier === "ctrl" ? ("control" as const) : modifier];
+  });
   const hasControl = modifiers.includes("control");
   const hasMeta = modifiers.includes("meta");
   if (

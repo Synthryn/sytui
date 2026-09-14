@@ -29,6 +29,12 @@ pub const ENHANCED_KEYBOARD_QUERY: &[u8] = KITTY_KEYBOARD_QUERY;
 pub const KITTY_KEYBOARD_PROBE_QUERY: &[u8] = KITTY_KEYBOARD_QUERY;
 /// Restore the keyboard mode pushed by [`encode_keyboard_flags`].
 pub const KITTY_KEYBOARD_POP: &[u8] = b"\x1b[<u";
+/// Enable every Kitty keyboard enhancement understood by this boundary.
+pub const KITTY_KEYBOARD_ENABLE: &[u8] = b"\x1b[>31u";
+/// Push a known-reset Kitty keyboard mode.
+pub const KITTY_KEYBOARD_DISABLE: &[u8] = b"\x1b[>0u";
+/// Reset the active Kitty keyboard mode by popping the saved mode.
+pub const KITTY_KEYBOARD_RESET: &[u8] = KITTY_KEYBOARD_POP;
 /// Compatibility spelling for keyboard-mode restoration.
 pub const KITTY_KEYBOARD_RESTORE: &[u8] = KITTY_KEYBOARD_POP;
 /// Maximum bytes in the bounded keyboard capability query.
@@ -95,8 +101,14 @@ pub struct KeyboardProbeCapabilities {
     pub phases: KeyPhaseCapabilities,
     /// Evidence that modifier fields were observed and decoded.
     pub modifiers: CapabilityEvidenceRecord,
+    /// Evidence that Kitty super-modifier state was observed and decoded.
+    pub super_modifier: CapabilityEvidenceRecord,
+    /// Evidence that Kitty hyper-modifier state was observed and decoded.
+    pub hyper_modifier: CapabilityEvidenceRecord,
     /// Evidence that alternate physical keys were observed and decoded.
     pub alternate_keys: CapabilityEvidenceRecord,
+    /// Evidence that a Kitty base-layout key code was observed and decoded.
+    pub base_layout_key: CapabilityEvidenceRecord,
     /// Evidence that a key carried associated committed text.
     pub associated_text: CapabilityEvidenceRecord,
 }
@@ -122,7 +134,10 @@ impl KeyboardProbeCapabilities {
             flags_evidence: unknown,
             phases: KeyPhaseCapabilities::classic(session),
             modifiers: unknown,
+            super_modifier: unknown,
+            hyper_modifier: unknown,
             alternate_keys: unknown,
+            base_layout_key: unknown,
             associated_text: unknown,
         };
         capabilities.refresh_keyboard();
@@ -158,7 +173,10 @@ impl KeyboardProbeCapabilities {
             flags_evidence: record,
             phases: KeyPhaseCapabilities::classic(session),
             modifiers: CapabilityEvidenceRecord::unknown(session),
+            super_modifier: CapabilityEvidenceRecord::unknown(session),
+            hyper_modifier: CapabilityEvidenceRecord::unknown(session),
             alternate_keys: CapabilityEvidenceRecord::unknown(session),
+            base_layout_key: CapabilityEvidenceRecord::unknown(session),
             associated_text: CapabilityEvidenceRecord::unknown(session),
         };
         capabilities.refresh_keyboard();
@@ -280,10 +298,34 @@ impl KeyboardProbeCapabilities {
         current(self.modifiers, self.generation.session())
     }
 
+    /// Return whether Kitty super-modifier evidence was directly observed.
+    #[must_use]
+    pub fn supports_super(&self) -> bool {
+        current(self.super_modifier, self.generation.session())
+    }
+
+    /// Return whether Kitty hyper-modifier evidence was directly observed.
+    #[must_use]
+    pub fn supports_hyper(&self) -> bool {
+        current(self.hyper_modifier, self.generation.session())
+    }
+
     /// Return whether alternate physical keys were directly observed.
     #[must_use]
     pub fn supports_alternate_keys(&self) -> bool {
         current(self.alternate_keys, self.generation.session())
+    }
+
+    /// Return whether a Kitty base-layout key code was directly observed.
+    #[must_use]
+    pub fn supports_base_layout_key(&self) -> bool {
+        current(self.base_layout_key, self.generation.session())
+    }
+
+    /// Alias for [`Self::supports_base_layout_key`].
+    #[must_use]
+    pub fn supports_base_code(&self) -> bool {
+        self.supports_base_layout_key()
     }
 
     /// Return whether associated committed text was directly observed.
@@ -309,8 +351,17 @@ impl KeyboardProbeCapabilities {
         // A successfully decoded key report has a validated modifier field,
         // including the explicit empty value used for an unmodified key.
         self.modifiers = self.modifiers.merge(record);
+        if event.modifiers.contains(sytui_protocol::Modifiers::SUPER) {
+            self.super_modifier = self.super_modifier.merge(record);
+        }
+        if event.modifiers.contains(sytui_protocol::Modifiers::HYPER) {
+            self.hyper_modifier = self.hyper_modifier.merge(record);
+        }
         if event.shifted_key.is_some() || event.base_layout_key.is_some() {
             self.alternate_keys = self.alternate_keys.merge(record);
+        }
+        if event.base_layout_key.is_some() {
+            self.base_layout_key = self.base_layout_key.merge(record);
         }
         if event.text.is_some() {
             self.associated_text = self.associated_text.merge(record);
@@ -326,7 +377,10 @@ impl KeyboardProbeCapabilities {
             protocol_evidence: self.protocol_evidence,
             phases: self.phases,
             modifiers: self.modifiers,
+            super_modifier: self.super_modifier,
+            hyper_modifier: self.hyper_modifier,
             alternate_keys: self.alternate_keys,
+            base_layout_key: self.base_layout_key,
             associated_text: self.associated_text,
         };
     }
@@ -866,6 +920,25 @@ impl EnhancedKeyboardProbe {
         &mut self,
         requested: KeyboardFlags,
     ) -> Result<KeyboardProbeRequest, KeyboardProbeError> {
+        self.prepare_mode(requested, false)
+    }
+
+    /// Prepare a temporary known-reset mode (`CSI > 0 u`) and confirmation
+    /// query. The mode is still restored with a stack pop after completion.
+    pub fn prepare_disable(&mut self) -> Result<KeyboardProbeRequest, KeyboardProbeError> {
+        self.prepare_mode(KeyboardFlags::empty(), true)
+    }
+
+    /// Prepare the exact known-reset activation bytes for this probe.
+    pub fn disable(&mut self) -> Result<Vec<u8>, KeyboardProbeError> {
+        Ok(self.prepare_disable()?.query)
+    }
+
+    fn prepare_mode(
+        &mut self,
+        requested: KeyboardFlags,
+        allow_empty: bool,
+    ) -> Result<KeyboardProbeRequest, KeyboardProbeError> {
         if !self.status.is_supported() {
             return Err(KeyboardProbeError::NotSupported);
         }
@@ -880,7 +953,7 @@ impl EnhancedKeyboardProbe {
             return Err(KeyboardProbeError::CleanupPending);
         }
         let requested = requested.supported();
-        if requested.is_empty() {
+        if requested.is_empty() && !allow_empty {
             return Err(KeyboardProbeError::NoFlags);
         }
         self.attempt = self.attempt.saturating_add(1);
@@ -1194,7 +1267,10 @@ impl EnhancedKeyboardProbe {
                             KeyboardProbeCapabilities::supported(generation.clone(), accepted);
                         self.capabilities.phases = previous.phases;
                         self.capabilities.modifiers = previous.modifiers;
+                        self.capabilities.super_modifier = previous.super_modifier;
+                        self.capabilities.hyper_modifier = previous.hyper_modifier;
                         self.capabilities.alternate_keys = previous.alternate_keys;
+                        self.capabilities.base_layout_key = previous.base_layout_key;
                         self.capabilities.associated_text = previous.associated_text;
                         self.capabilities.refresh_keyboard();
                         self.status = KeyboardProbeStatus::Supported(self.capabilities.clone());
@@ -1371,6 +1447,24 @@ pub fn encode_keyboard_flags(flags: KeyboardFlags) -> Vec<u8> {
     query
 }
 
+/// Return the exact all-enhancements activation sequence.
+#[must_use]
+pub const fn kitty_keyboard_enable() -> &'static [u8] {
+    KITTY_KEYBOARD_ENABLE
+}
+
+/// Return the exact known-reset activation sequence.
+#[must_use]
+pub const fn kitty_keyboard_disable() -> &'static [u8] {
+    KITTY_KEYBOARD_DISABLE
+}
+
+/// Return the exact stack-pop restoration sequence.
+#[must_use]
+pub const fn kitty_keyboard_reset() -> &'static [u8] {
+    KITTY_KEYBOARD_RESET
+}
+
 /// Parse a keyboard capability query reply from a dispatched terminal record.
 ///
 /// # Errors
@@ -1520,6 +1614,18 @@ mod tests {
             parse_keyboard_probe_payload("?31"),
             Err(KeyboardProbeError::MalformedReply)
         ));
+    }
+
+    #[test]
+    fn keyboard_mode_controls_keep_exact_enable_disable_and_reset_bytes() {
+        assert_eq!(kitty_keyboard_enable(), b"\x1b[>31u");
+        assert_eq!(kitty_keyboard_disable(), b"\x1b[>0u");
+        assert_eq!(kitty_keyboard_reset(), b"\x1b[<u");
+        assert_eq!(
+            encode_keyboard_flags(KeyboardFlags::new(KeyboardFlags::SUPPORTED)),
+            b"\x1b[>31u"
+        );
+        assert_eq!(encode_keyboard_flags(KeyboardFlags::empty()), b"\x1b[>0u");
     }
 
     #[test]

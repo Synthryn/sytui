@@ -78,8 +78,10 @@ Decision path:
 
 ConPTY is ANSI and cell-only. Unsupported APC/image output is consumed by the
 bounded fallback path; ConPTY alone does not enable Kitty graphics. SyTUI does
-not promise emulator-specific graphics, Kitty keyboard extensions,
-`modifyOtherKeys`, or every OSC feature without physical evidence.
+not promise emulator-specific graphics, `modifyOtherKeys`, or every OSC
+feature without physical evidence. Kitty keyboard extensions are similarly
+route-scoped: a failed or unknown capability probe leaves classic input in
+place.
 
 ## Keys, focus, or pointer actions do not work
 

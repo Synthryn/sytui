@@ -22,7 +22,10 @@ export class ComponentTestSemanticTrace {
       this.#append({
         kind: "keyboard",
         key: event.key,
-        modifiers: event.modifiers.map((modifier) => modifierToCoreModifier(modifier)),
+        modifiers: event.modifiers.flatMap((modifier) => {
+          const normalized = modifierToCoreModifier(modifier);
+          return normalized === null ? [] : [normalized];
+        }),
         sequence: this.#nextSequence(),
         targetId: (receipt.targetId ?? 0n).toString(10),
       });

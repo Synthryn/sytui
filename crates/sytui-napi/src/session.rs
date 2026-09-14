@@ -3759,6 +3759,12 @@ fn modifier_names(bits: u16) -> Vec<String> {
     if bits & sytui_protocol::Modifiers::META != 0 {
         modifiers.push(String::from("meta"));
     }
+    if bits & sytui_protocol::Modifiers::SUPER != 0 {
+        modifiers.push(String::from("super"));
+    }
+    if bits & sytui_protocol::Modifiers::HYPER != 0 {
+        modifiers.push(String::from("hyper"));
+    }
     modifiers
 }
 

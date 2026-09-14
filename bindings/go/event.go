@@ -475,7 +475,7 @@ func (r *eventReader) readEvent() (Event, int, int, error) {
 		if err != nil {
 			return Event{}, 0, 0, err
 		}
-		if event.Modifiers&^uint16(0x0f) != 0 {
+		if event.Modifiers&^uint16(0x3f) != 0 {
 			return Event{}, 0, 0, eventError(EventInvalidValue, "unknown modifier bits")
 		}
 		phase, err := r.u8()
@@ -532,7 +532,7 @@ func (r *eventReader) readEvent() (Event, int, int, error) {
 			return Event{}, 0, 0, eventError(EventInvalidValue, "pointer coordinate is out of range")
 		}
 		event.Modifiers, err = r.u16()
-		if err == nil && event.Modifiers&^uint16(0x0f) != 0 {
+		if err == nil && event.Modifiers&^uint16(0x3f) != 0 {
 			err = eventError(EventInvalidValue, "unknown modifier bits")
 		}
 	case EventTagResize:

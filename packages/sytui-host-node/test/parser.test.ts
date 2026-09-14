@@ -346,7 +346,7 @@ describe("SyTUI bounded input parser", () => {
       {
         type: "key",
         key: "f13",
-        modifiers: ["meta"],
+        modifiers: ["super"],
         eventType: "release",
         routeGeneration: "0",
       },
@@ -365,6 +365,28 @@ describe("SyTUI bounded input parser", () => {
     ]);
     expect(parser.feed(`${escape}[97;1:1;65:33u`, { atMs: 5 })).toEqual([
       { type: "key", key: "a", modifiers: [], text: "A!", routeGeneration: "0" },
+    ]);
+  });
+
+  it("decodes Kitty super and hyper modifier bits without changing legacy CSI", () => {
+    const parser = new InputParser();
+
+    expect(parser.feed(`${escape}[97;9:2u`, { atMs: 1 })).toEqual([
+      { type: "key", key: "a", modifiers: ["super"], eventType: "repeat", routeGeneration: "0" },
+    ]);
+    expect(parser.feed(`${escape}[97;17:3u`, { atMs: 2 })).toEqual([
+      { type: "key", key: "a", modifiers: ["hyper"], eventType: "release", routeGeneration: "0" },
+    ]);
+    expect(parser.feed(`${escape}[1;9A`, { atMs: 3 })).toMatchObject([
+      { type: "key", key: "up", modifiers: ["meta"], routeGeneration: "0" },
+    ]);
+  });
+
+  it("does not infer a shifted alternate without the Kitty shift modifier", () => {
+    const parser = new InputParser();
+
+    expect(parser.feed(`${escape}[97:65;1u`, { atMs: 1 })).toMatchObject([
+      { type: "control", kind: "csi", command: "u", recognized: false },
     ]);
   });
 
@@ -407,7 +429,7 @@ describe("SyTUI bounded input parser", () => {
       `${escape}[97:65:;2u`,
       `${escape}[97;2:4u`,
       `${escape}[97;2:3:4u`,
-      `${escape}[97;17u`,
+      `${escape}[97;65u`,
       `${escape}[<0:1;4;2M`,
       `${escape}[200:1~`,
     ]) {

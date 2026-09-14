@@ -400,11 +400,11 @@ func eventSnapshot(events []sytui.Event) []map[string]any {
 }
 
 func modifierNames(bits uint16) []string {
-	modifiers := make([]string, 0, 4)
+	modifiers := make([]string, 0, 6)
 	for _, modifier := range []struct {
 		bit  uint16
 		name string
-	}{{1, "shift"}, {2, "alt"}, {4, "control"}, {8, "meta"}} {
+	}{{1, "shift"}, {2, "alt"}, {4, "control"}, {8, "meta"}, {16, "super"}, {32, "hyper"}} {
 		bit, name := modifier.bit, modifier.name
 		if bits&bit != 0 {
 			modifiers = append(modifiers, name)

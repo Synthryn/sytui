@@ -27,8 +27,16 @@ pub const INPUT_KEYBOARD_REPEAT: &str = "keyboard.repeat";
 pub const INPUT_KEYBOARD_RELEASE: &str = "keyboard.release";
 /// Ledger feature name for keyboard modifier reports.
 pub const INPUT_KEYBOARD_MODIFIERS: &str = "keyboard.modifiers";
+/// Ledger feature name for observed Kitty super-modifier reports.
+pub const INPUT_KEYBOARD_SUPER: &str = "keyboard.super";
+/// Ledger feature name for observed Kitty hyper-modifier reports.
+pub const INPUT_KEYBOARD_HYPER: &str = "keyboard.hyper";
 /// Ledger feature name for alternate physical keyboard keys.
 pub const INPUT_KEYBOARD_ALTERNATES: &str = "keyboard.alternates";
+/// Ledger feature name for an observed Kitty base-layout key code.
+pub const INPUT_KEYBOARD_BASE_LAYOUT: &str = "keyboard.base-layout";
+/// Compatibility spelling for base-layout key-code evidence.
+pub const INPUT_KEYBOARD_BASE_CODE: &str = INPUT_KEYBOARD_BASE_LAYOUT;
 /// Ledger feature name for associated committed keyboard text.
 pub const INPUT_KEYBOARD_ASSOCIATED_TEXT: &str = "keyboard.associated-text";
 /// Compatibility spelling for associated keyboard text evidence.
@@ -321,8 +329,14 @@ pub struct KeyboardCapabilities {
     pub phases: KeyPhaseCapabilities,
     /// Evidence that modifier fields were observed and decoded.
     pub modifiers: CapabilityEvidenceRecord,
+    /// Evidence that Kitty super-modifier state was observed and decoded.
+    pub super_modifier: CapabilityEvidenceRecord,
+    /// Evidence that Kitty hyper-modifier state was observed and decoded.
+    pub hyper_modifier: CapabilityEvidenceRecord,
     /// Evidence that alternate physical keys were observed and decoded.
     pub alternate_keys: CapabilityEvidenceRecord,
+    /// Evidence that a Kitty base-layout key code was observed and decoded.
+    pub base_layout_key: CapabilityEvidenceRecord,
     /// Evidence that associated committed text was observed and decoded.
     pub associated_text: CapabilityEvidenceRecord,
 }
@@ -338,7 +352,10 @@ impl KeyboardCapabilities {
             protocol_evidence: CapabilityEvidenceRecord::unknown(session_generation),
             phases: KeyPhaseCapabilities::unknown(session_generation),
             modifiers: CapabilityEvidenceRecord::unknown(session_generation),
+            super_modifier: CapabilityEvidenceRecord::unknown(session_generation),
+            hyper_modifier: CapabilityEvidenceRecord::unknown(session_generation),
             alternate_keys: CapabilityEvidenceRecord::unknown(session_generation),
+            base_layout_key: CapabilityEvidenceRecord::unknown(session_generation),
             associated_text: CapabilityEvidenceRecord::unknown(session_generation),
         }
     }
@@ -367,7 +384,10 @@ impl KeyboardCapabilities {
                 CapabilityEvidenceSource::Platform,
                 CapabilityConfidence::Confirmed,
             ),
+            super_modifier: CapabilityEvidenceRecord::unknown(session_generation),
+            hyper_modifier: CapabilityEvidenceRecord::unknown(session_generation),
             alternate_keys: CapabilityEvidenceRecord::unknown(session_generation),
+            base_layout_key: CapabilityEvidenceRecord::unknown(session_generation),
             associated_text: CapabilityEvidenceRecord::unknown(session_generation),
         }
     }
@@ -428,7 +448,10 @@ impl KeyboardCapabilities {
             ),
             phases: KeyPhaseCapabilities::classic(session_generation),
             modifiers: CapabilityEvidenceRecord::unknown(session_generation),
+            super_modifier: CapabilityEvidenceRecord::unknown(session_generation),
+            hyper_modifier: CapabilityEvidenceRecord::unknown(session_generation),
             alternate_keys: CapabilityEvidenceRecord::unknown(session_generation),
+            base_layout_key: CapabilityEvidenceRecord::unknown(session_generation),
             associated_text: CapabilityEvidenceRecord::unknown(session_generation),
         }
     }
@@ -487,11 +510,38 @@ impl KeyboardCapabilities {
             && self.modifiers.enables()
     }
 
+    /// Returns whether Kitty super-modifier evidence is current and enabled.
+    #[must_use]
+    pub fn supports_super(self) -> bool {
+        self.super_modifier.is_current(self.protocol_evidence.session_generation)
+            && self.super_modifier.enables()
+    }
+
+    /// Returns whether Kitty hyper-modifier evidence is current and enabled.
+    #[must_use]
+    pub fn supports_hyper(self) -> bool {
+        self.hyper_modifier.is_current(self.protocol_evidence.session_generation)
+            && self.hyper_modifier.enables()
+    }
+
     /// Returns whether alternate physical keys are current and enabled.
     #[must_use]
     pub fn supports_alternate_keys(self) -> bool {
         self.alternate_keys.is_current(self.protocol_evidence.session_generation)
             && self.alternate_keys.enables()
+    }
+
+    /// Returns whether a Kitty base-layout key code is current and enabled.
+    #[must_use]
+    pub fn supports_base_layout_key(self) -> bool {
+        self.base_layout_key.is_current(self.protocol_evidence.session_generation)
+            && self.base_layout_key.enables()
+    }
+
+    /// Alias for [`Self::supports_base_layout_key`].
+    #[must_use]
+    pub fn supports_base_code(self) -> bool {
+        self.supports_base_layout_key()
     }
 
     /// Returns whether associated committed text is current and enabled.
@@ -554,6 +604,38 @@ impl KeyboardCapabilities {
         Ok(self)
     }
 
+    /// Returns a copy with super-modifier evidence replaced.
+    pub const fn with_super_evidence(
+        mut self,
+        record: CapabilityEvidenceRecord,
+    ) -> Result<Self, InputCapabilityError> {
+        let expected = self.protocol_evidence.session_generation;
+        if record.session_generation != expected {
+            return Err(InputCapabilityError::StaleGeneration {
+                expected,
+                actual: record.session_generation,
+            });
+        }
+        self.super_modifier = record;
+        Ok(self)
+    }
+
+    /// Returns a copy with hyper-modifier evidence replaced.
+    pub const fn with_hyper_evidence(
+        mut self,
+        record: CapabilityEvidenceRecord,
+    ) -> Result<Self, InputCapabilityError> {
+        let expected = self.protocol_evidence.session_generation;
+        if record.session_generation != expected {
+            return Err(InputCapabilityError::StaleGeneration {
+                expected,
+                actual: record.session_generation,
+            });
+        }
+        self.hyper_modifier = record;
+        Ok(self)
+    }
+
     /// Returns a copy with alternate-key evidence replaced.
     ///
     /// # Errors
@@ -572,6 +654,22 @@ impl KeyboardCapabilities {
             });
         }
         self.alternate_keys = record;
+        Ok(self)
+    }
+
+    /// Returns a copy with base-layout key-code evidence replaced.
+    pub const fn with_base_layout_key_evidence(
+        mut self,
+        record: CapabilityEvidenceRecord,
+    ) -> Result<Self, InputCapabilityError> {
+        let expected = self.protocol_evidence.session_generation;
+        if record.session_generation != expected {
+            return Err(InputCapabilityError::StaleGeneration {
+                expected,
+                actual: record.session_generation,
+            });
+        }
+        self.base_layout_key = record;
         Ok(self)
     }
 
@@ -855,7 +953,10 @@ impl InputCapabilities {
                 protocol_evidence: unknown,
                 phases: KeyPhaseCapabilities::unknown(session_generation),
                 modifiers: unknown,
+                super_modifier: unknown,
+                hyper_modifier: unknown,
                 alternate_keys: unknown,
+                base_layout_key: unknown,
                 associated_text: unknown,
             },
             focus: unknown,
@@ -922,7 +1023,10 @@ impl InputCapabilities {
                 release: ledger.get(INPUT_KEYBOARD_RELEASE),
             },
             modifiers: ledger.get(INPUT_KEYBOARD_MODIFIERS),
+            super_modifier: ledger.get(INPUT_KEYBOARD_SUPER),
+            hyper_modifier: ledger.get(INPUT_KEYBOARD_HYPER),
             alternate_keys: ledger.get(INPUT_KEYBOARD_ALTERNATES),
+            base_layout_key: ledger.get(INPUT_KEYBOARD_BASE_LAYOUT),
             associated_text: ledger.get(INPUT_KEYBOARD_ASSOCIATED_TEXT),
         };
         let mouse = MouseCapabilities {
@@ -956,7 +1060,10 @@ impl InputCapabilities {
             && self.accepts(keyboard.phases.repeat)
             && self.accepts(keyboard.phases.release)
             && self.accepts(keyboard.modifiers)
+            && self.accepts(keyboard.super_modifier)
+            && self.accepts(keyboard.hyper_modifier)
             && self.accepts(keyboard.alternate_keys)
+            && self.accepts(keyboard.base_layout_key)
             && self.accepts(keyboard.associated_text)
     }
 
@@ -991,10 +1098,34 @@ impl InputCapabilities {
         self.accepts_keyboard(self.keyboard) && self.keyboard.supports_modifiers()
     }
 
+    /// Returns whether current Kitty super-modifier evidence is enabled.
+    #[must_use]
+    pub fn supports_keyboard_super(self) -> bool {
+        self.accepts_keyboard(self.keyboard) && self.keyboard.supports_super()
+    }
+
+    /// Returns whether current Kitty hyper-modifier evidence is enabled.
+    #[must_use]
+    pub fn supports_keyboard_hyper(self) -> bool {
+        self.accepts_keyboard(self.keyboard) && self.keyboard.supports_hyper()
+    }
+
     /// Returns whether current alternate-key evidence is enabled.
     #[must_use]
     pub fn supports_keyboard_alternates(self) -> bool {
         self.accepts_keyboard(self.keyboard) && self.keyboard.supports_alternate_keys()
+    }
+
+    /// Returns whether current Kitty base-layout key-code evidence is enabled.
+    #[must_use]
+    pub fn supports_keyboard_base_layout(self) -> bool {
+        self.accepts_keyboard(self.keyboard) && self.keyboard.supports_base_layout_key()
+    }
+
+    /// Alias for [`Self::supports_keyboard_base_layout`].
+    #[must_use]
+    pub fn supports_keyboard_base_code(self) -> bool {
+        self.supports_keyboard_base_layout()
     }
 
     /// Returns whether current associated-text evidence is enabled.
@@ -1177,7 +1308,10 @@ impl InputCapabilities {
                 keyboard.phases.repeat,
                 keyboard.phases.release,
                 keyboard.modifiers,
+                keyboard.super_modifier,
+                keyboard.hyper_modifier,
                 keyboard.alternate_keys,
+                keyboard.base_layout_key,
                 keyboard.associated_text,
             ]
             .into_iter()
@@ -1298,6 +1432,21 @@ mod tests {
             .unwrap_or(kitty.keyboard);
         assert!(!configured.supports_release());
         assert!(kitty.keyboard.with_trusted_route().supports_release());
+    }
+
+    #[test]
+    fn super_hyper_and_base_layout_evidence_stay_independent() {
+        let observed = observed(0);
+        let keyboard = KeyboardCapabilities::kitty()
+            .with_super_evidence(observed)
+            .and_then(|keyboard| keyboard.with_hyper_evidence(observed))
+            .and_then(|keyboard| keyboard.with_base_layout_key_evidence(observed))
+            .expect("same-generation evidence");
+
+        assert!(keyboard.supports_super());
+        assert!(keyboard.supports_hyper());
+        assert!(keyboard.supports_base_code());
+        assert!(!KeyboardCapabilities::kitty().supports_super());
     }
 
     #[test]

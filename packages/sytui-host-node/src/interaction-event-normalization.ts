@@ -20,9 +20,10 @@ export function pointerMetadata(
   wheelDeltaColumn: number = event.deltaColumn ?? 0,
   previousPosition?: PointerPosition,
 ): PointerEventMetadata {
-  const modifiers: KeyModifier[] = event.modifiers.map((modifier) =>
-    modifier === "ctrl" ? "control" : modifier,
-  );
+  const modifiers: KeyModifier[] = event.modifiers.flatMap((modifier) => {
+    if (modifier === "super" || modifier === "hyper") return [];
+    return [modifier === "ctrl" ? "control" : modifier];
+  });
   return Object.freeze({
     phase: event.action,
     column: event.column,
@@ -129,7 +130,10 @@ export function keyboardInput(
     sequence: [
       {
         key,
-        modifiers: modifiers.map((modifier) => (modifier === "ctrl" ? "control" : modifier)),
+        modifiers: modifiers.flatMap((modifier) => {
+          if (modifier === "super" || modifier === "hyper") return [];
+          return [modifier === "ctrl" ? "control" : modifier];
+        }),
       },
     ],
   };
@@ -139,7 +143,10 @@ export function keyboardInput(
 export function normalizedInputKey(event: InputKeyEvent): InteractionResult<KeyStroke> {
   return normalizeKeyStroke({
     key: event.key,
-    modifiers: event.modifiers.map((modifier) => (modifier === "ctrl" ? "control" : modifier)),
+    modifiers: event.modifiers.flatMap((modifier) => {
+      if (modifier === "super" || modifier === "hyper") return [];
+      return [modifier === "ctrl" ? "control" : modifier];
+    }),
   });
 }
 

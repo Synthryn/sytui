@@ -308,6 +308,8 @@ fn modifier_names(modifiers: Modifiers) -> Vec<String> {
         (Modifiers::ALT, "alt"),
         (Modifiers::CONTROL, "control"),
         (Modifiers::META, "meta"),
+        (Modifiers::SUPER, "super"),
+        (Modifiers::HYPER, "hyper"),
     ] {
         if modifiers.contains(bit) {
             names.push(String::from(name));

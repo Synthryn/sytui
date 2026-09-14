@@ -729,7 +729,7 @@ function nativeInputAdmissionId(admission: NativeInputAdmission | undefined): st
 
 function nativeKeyParts(event: Extract<SemanticEvent, { readonly kind: "key" }>): Readonly<{
   readonly key: string;
-  readonly modifiers: readonly ("shift" | "alt" | "ctrl" | "meta")[];
+  readonly modifiers: readonly ("shift" | "alt" | "ctrl" | "meta" | "super" | "hyper")[];
 }> {
   const controlPrefix = "Control-";
   const controlKey =

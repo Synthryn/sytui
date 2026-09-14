@@ -460,7 +460,33 @@ function kittyModifiers(
   if (field !== undefined && field.length === 1 && field[0] === null) {
     return { modifiers: Object.freeze([]), eventType: "press" };
   }
-  return csiModifiers(parameters, subparameters);
+  if (field === undefined) return { modifiers: Object.freeze([]), eventType: "press" };
+  if (field.length < 1 || field.length > 2) return null;
+  const modifierCode = field[0];
+  const eventCode = field.length === 1 ? 1 : field[1];
+  if (
+    modifierCode === null ||
+    modifierCode < 1 ||
+    modifierCode > 256 ||
+    eventCode === null ||
+    (eventCode !== 1 && eventCode !== 2 && eventCode !== 3)
+  ) {
+    return null;
+  }
+  const mask = modifierCode - 1;
+  // Kitty reserves bits 6 and 7 for lock state. SyTUI does not expose those
+  // states yet, so reject them rather than silently dropping information.
+  if ((mask & (64 | 128)) !== 0) return null;
+  const modifiers: InputModifier[] = [];
+  if ((mask & 1) !== 0) modifiers.push("shift");
+  if ((mask & 2) !== 0) modifiers.push("alt");
+  if ((mask & 4) !== 0) modifiers.push("ctrl");
+  if ((mask & 8) !== 0) modifiers.push("super");
+  if ((mask & 16) !== 0) modifiers.push("hyper");
+  if ((mask & 32) !== 0) modifiers.push("meta");
+  const eventType: InputKeyEventType =
+    eventCode === 1 ? "press" : eventCode === 2 ? "repeat" : "release";
+  return { modifiers: Object.freeze(modifiers), eventType };
 }
 
 function kittyText(field: CsiParameter): string | null {
@@ -485,6 +511,13 @@ export function kittyKey(
   }
   const modifierDetails = kittyModifiers(parameters, subparameters);
   if (modifierDetails === null) return null;
+  if (
+    keyField[1] !== undefined &&
+    keyField[1] !== null &&
+    !modifierDetails.modifiers.includes("shift")
+  ) {
+    return null;
+  }
   const textField = subparameters[2];
   const text = textField === undefined ? undefined : kittyText(textField);
   if (text === null) return null;

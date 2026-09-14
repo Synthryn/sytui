@@ -66,8 +66,10 @@ identity never proves that an optional control sequence is safe.
 ConPTY is a cell frontend, not a graphics renderer. Unsupported APC/image
 output is consumed by the bounded fallback path, and ConPTY alone does not
 enable Kitty graphics. SyTUI does not promise emulator-specific graphics,
-Kitty keyboard extensions, `modifyOtherKeys`, or every OSC feature without a
-physical compatibility matrix.
+`modifyOtherKeys`, or every OSC feature without a physical compatibility
+matrix. Kitty keyboard press/repeat/release, super, hyper, and base-layout
+fields are exposed only after a route-scoped Kitty capability probe; unknown
+or unsupported terminals keep the classic input path unchanged.
 
 ## Style environment and no-color negotiation
 

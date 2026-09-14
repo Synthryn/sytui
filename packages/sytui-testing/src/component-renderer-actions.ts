@@ -68,6 +68,7 @@ function pointerButton(value: unknown): "auxiliary" | "primary" | "secondary" | 
   return value === "auxiliary" || value === "secondary" || value === "primary" ? value : null;
 }
 
-export function modifierToCoreModifier(value: InputModifier): KeyModifier {
+export function modifierToCoreModifier(value: InputModifier): KeyModifier | null {
+  if (value === "super" || value === "hyper") return null;
   return value === "ctrl" ? "control" : value;
 }

@@ -37,6 +37,8 @@ const (
 	ModifierControl uint16 = 1 << 2
 	ModifierCtrl           = ModifierControl
 	ModifierMeta    uint16 = 1 << 3
+	ModifierSuper   uint16 = 1 << 4
+	ModifierHyper   uint16 = 1 << 5
 )
 
 var (

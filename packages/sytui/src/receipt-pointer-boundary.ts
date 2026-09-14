@@ -14,7 +14,7 @@ export interface ReceiptMouseAdapters {
   readonly adaptInputModifiers: (
     value: unknown,
     label: string,
-  ) => readonly ("shift" | "alt" | "ctrl" | "meta")[];
+  ) => readonly ("shift" | "alt" | "ctrl" | "meta" | "super" | "hyper")[];
   readonly pointerCoordinate: (value: unknown, label: string) => number;
   readonly pointerDelta: (value: unknown, label: string) => number;
   readonly requiredEnum: RequiredEnum;

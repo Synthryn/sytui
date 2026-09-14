@@ -48,7 +48,7 @@ export interface SemanticEventTarget {
   readonly generation: bigint;
 }
 
-export type SemanticEventModifier = "shift" | "alt" | "control" | "meta";
+export type SemanticEventModifier = "shift" | "alt" | "control" | "meta" | "super" | "hyper";
 export type SemanticEventKeyPhase = "press" | "repeat" | "release";
 export type SemanticEventPointerPhase = "cancel" | "move" | "press" | "release" | "wheel";
 export type SemanticEventPointerButton = "none" | "primary" | "middle" | "secondary";
@@ -448,11 +448,13 @@ function modifiers(bits: number, offset: number): readonly SemanticEventModifier
   if ((bits & 2) !== 0) values.push("alt");
   if ((bits & 4) !== 0) values.push("control");
   if ((bits & 8) !== 0) values.push("meta");
+  if ((bits & 16) !== 0) values.push("super");
+  if ((bits & 32) !== 0) values.push("hyper");
   return Object.freeze(values);
 }
 
 function validateModifierBits(bits: number, offset: number): void {
-  if ((bits & ~0x0f) !== 0) throw invalidValue(`unknown modifier bits ${bits}`, offset);
+  if ((bits & ~0x3f) !== 0) throw invalidValue(`unknown modifier bits ${bits}`, offset);
 }
 
 function coordinate(value: number, offset: number): number {

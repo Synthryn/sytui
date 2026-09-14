@@ -136,7 +136,10 @@ export function parseKeyInput(
   }
   const normalized = normalizeKeyStroke({
     key,
-    modifiers: modifiers.map(toCoreModifier),
+    modifiers: modifiers.flatMap((modifier) => {
+      const normalizedModifier = toCoreModifier(modifier);
+      return normalizedModifier === null ? [] : [normalizedModifier];
+    }),
   });
   if (!normalized.ok) {
     return failure(
@@ -253,7 +256,8 @@ function keyModifier(value: unknown): InputModifier | null {
   return null;
 }
 
-function toCoreModifier(value: InputModifier): KeyModifier {
+function toCoreModifier(value: InputModifier): KeyModifier | null {
+  if (value === "super" || value === "hyper") return null;
   return value === "ctrl" ? "control" : value;
 }
 
@@ -309,7 +313,10 @@ export function inputControllerKey(
   multiline: boolean,
 ): Parameters<TextInputController["dispatch"]>[0] | null {
   if (event.eventType === "release") return null;
-  const modifiers = event.modifiers.map((modifier) => (modifier === "ctrl" ? "control" : modifier));
+  const modifiers: KeyModifier[] = event.modifiers.flatMap((modifier): KeyModifier[] => {
+    if (modifier === "super" || modifier === "hyper") return [];
+    return [modifier === "ctrl" ? "control" : modifier] as KeyModifier[];
+  });
   if (event.text !== undefined && event.text.length > 0) return null;
   const key = controllerKey(
     modifiers.includes("control")

@@ -1121,6 +1121,8 @@ fn modifier_names(bits: u16) -> Vec<String> {
         (Modifiers::ALT, "alt"),
         (Modifiers::CONTROL, "ctrl"),
         (Modifiers::META, "meta"),
+        (Modifiers::SUPER, "super"),
+        (Modifiers::HYPER, "hyper"),
     ]
     .into_iter()
     .filter(|(bit, _)| bits & bit != 0)

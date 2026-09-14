@@ -706,15 +706,13 @@ function adaptNodeIdArray(value: unknown, label: string): readonly bigint[] {
   );
 }
 
-function adaptInputModifiers(
-  value: unknown,
-  label: string,
-): readonly ("shift" | "alt" | "ctrl" | "meta")[] {
+function adaptInputModifiers(value: unknown, label: string) {
   return adaptBoundedArray(
     value,
-    (entry) => requiredEnum(entry, ["shift", "alt", "ctrl", "meta"] as const, label),
+    (entry) =>
+      requiredEnum(entry, ["shift", "alt", "ctrl", "meta", "super", "hyper"] as const, label),
     label,
-    MAX_PUBLIC_MODIFIERS,
+    MAX_PUBLIC_MODIFIERS + 2,
   );
 }
 

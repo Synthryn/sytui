@@ -92,12 +92,14 @@ pub use capability_encoding::{
 };
 pub use capability_input::{
     INPUT_BRACKETED_PASTE, INPUT_FOCUS, INPUT_KEYBOARD_ALTERNATES, INPUT_KEYBOARD_ASSOCIATED_TEXT,
-    INPUT_KEYBOARD_CLASSIC, INPUT_KEYBOARD_CSI_U, INPUT_KEYBOARD_KITTY, INPUT_KEYBOARD_MODIFIERS,
-    INPUT_KEYBOARD_PRESS, INPUT_KEYBOARD_RELEASE, INPUT_KEYBOARD_REPEAT, INPUT_KEYBOARD_TEXT,
-    INPUT_MOUSE_CELL, INPUT_MOUSE_CLASSIC, INPUT_MOUSE_MOTION, INPUT_MOUSE_PIXEL,
-    InputCapabilities, InputCapabilityError, KeyPhaseCapabilities, KeyboardCapabilities,
-    KeyboardFlags, KeyboardPhaseCapabilities, KeyboardProtocol, KeyboardProtocolVersion,
-    KeyboardVersion, MouseCapabilities, MouseProtocol, TerminalInputCapabilities,
+    INPUT_KEYBOARD_BASE_CODE, INPUT_KEYBOARD_BASE_LAYOUT, INPUT_KEYBOARD_CLASSIC,
+    INPUT_KEYBOARD_CSI_U, INPUT_KEYBOARD_HYPER, INPUT_KEYBOARD_KITTY, INPUT_KEYBOARD_MODIFIERS,
+    INPUT_KEYBOARD_PRESS, INPUT_KEYBOARD_RELEASE, INPUT_KEYBOARD_REPEAT, INPUT_KEYBOARD_SUPER,
+    INPUT_KEYBOARD_TEXT, INPUT_MOUSE_CELL, INPUT_MOUSE_CLASSIC, INPUT_MOUSE_MOTION,
+    INPUT_MOUSE_PIXEL, InputCapabilities, InputCapabilityError, KeyPhaseCapabilities,
+    KeyboardCapabilities, KeyboardFlags, KeyboardPhaseCapabilities, KeyboardProtocol,
+    KeyboardProtocolVersion, KeyboardVersion, MouseCapabilities, MouseProtocol,
+    TerminalInputCapabilities,
 };
 pub use capability_text_geometry::{
     CELL_DIMENSIONS_FEATURE, COLOR_DEPTH_FEATURE, CellDimensions, GeometryConfidence,
@@ -171,15 +173,16 @@ pub use enhanced_keyboard_probe::{
     ENHANCED_KEYBOARD_PROBE_NAME, ENHANCED_KEYBOARD_QUERY, EnhancedKeyboardCapabilities,
     EnhancedKeyboardProbe, EnhancedKeyboardProbeError, EnhancedKeyboardProbeReply,
     EnhancedKeyboardProbeRequest, EnhancedKeyboardProbeStart, EnhancedKeyboardProbeStatus,
-    KEYBOARD_PROBE_NAME, KEYBOARD_PROBE_REQUEST, KITTY_KEYBOARD_POP, KITTY_KEYBOARD_PROBE_QUERY,
-    KITTY_KEYBOARD_PROBE_REQUEST, KITTY_KEYBOARD_QUERY, KITTY_KEYBOARD_RESTORE,
-    KeyboardModeRestoration, KeyboardProbe, KeyboardProbeCapabilities, KeyboardProbeError,
-    KeyboardProbeEvent, KeyboardProbeReply, KeyboardProbeRequest, KeyboardProbeStart,
-    KeyboardProbeStatus, MAX_KEYBOARD_PROBE_QUERY_BYTES, MAX_KEYBOARD_PROBE_REPLY_BYTES,
+    KEYBOARD_PROBE_NAME, KEYBOARD_PROBE_REQUEST, KITTY_KEYBOARD_DISABLE, KITTY_KEYBOARD_ENABLE,
+    KITTY_KEYBOARD_POP, KITTY_KEYBOARD_PROBE_QUERY, KITTY_KEYBOARD_PROBE_REQUEST,
+    KITTY_KEYBOARD_QUERY, KITTY_KEYBOARD_RESET, KITTY_KEYBOARD_RESTORE, KeyboardModeRestoration,
+    KeyboardProbe, KeyboardProbeCapabilities, KeyboardProbeError, KeyboardProbeEvent,
+    KeyboardProbeReply, KeyboardProbeRequest, KeyboardProbeStart, KeyboardProbeStatus,
+    MAX_KEYBOARD_PROBE_QUERY_BYTES, MAX_KEYBOARD_PROBE_REPLY_BYTES,
     MAX_KEYBOARD_RESTORATION_QUERIES, encode_keyboard_flags, keyboard_probe_query,
-    kitty_keyboard_query, parse_keyboard_probe_payload, parse_keyboard_probe_reply,
-    parse_keyboard_probe_reply_payload, parse_keyboard_reply, parse_keyboard_reply_payload,
-    parse_kitty_keyboard_reply,
+    kitty_keyboard_disable, kitty_keyboard_enable, kitty_keyboard_query, kitty_keyboard_reset,
+    parse_keyboard_probe_payload, parse_keyboard_probe_reply, parse_keyboard_probe_reply_payload,
+    parse_keyboard_reply, parse_keyboard_reply_payload, parse_kitty_keyboard_reply,
 };
 pub use events::{AssembledInput, EventAssemblyError, TerminalEventAssembler};
 pub use geometry_probe::{

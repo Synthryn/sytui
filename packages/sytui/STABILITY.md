@@ -90,10 +90,10 @@ does not enable Kitty graphics.
 
 Kitty, iTerm2, WezTerm, Ghostty, and other emulators may work through the
 direct POSIX route when their injected platform and terminal evidence is
-valid. SyTUI does not yet promise emulator-specific graphics, Kitty keyboard
-extensions, `modifyOtherKeys`, or every OSC feature. Those controls remain
-bounded parser/encoder behavior until a physical compatibility matrix proves
-them.
+valid. SyTUI does not yet promise emulator-specific graphics, `modifyOtherKeys`,
+or every OSC feature. Kitty keyboard press/repeat/release, super, hyper, and
+base-layout fields are capability-gated and retain classic input as the
+fallback when the route cannot prove support.
 
 The parser has bounded handling for CSI, OSC, DCS, APC, UTF-8, paste, text,
 mouse, focus, replies, resize, signals, EOF, and unsupported controls. A full

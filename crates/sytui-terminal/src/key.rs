@@ -2035,13 +2035,18 @@ fn csi_modifiers(parsed: &ParsedCsi) -> Option<(Modifiers, KeyPhase)> {
     if field.len() > 2 {
         return None;
     }
+    if field.first().is_some_and(Option::is_none) {
+        return (field.len() == 1).then_some((Modifiers::empty(), KeyPhase::Press));
+    }
     let code = field.first().copied().flatten().unwrap_or(1);
     let event_code = field.get(1).copied().flatten().unwrap_or(1);
     if !(1..=256).contains(&code) || !(1..=3).contains(&event_code) {
         return None;
     }
     let modifier_bits = code.saturating_sub(1);
-    if modifier_bits & (16 | 64 | 128) != 0 {
+    // Legacy CSI/SS3 modifiers use the xterm four-bit shape. Kitty's
+    // CSI-u reports use a different mask and are decoded separately below.
+    if modifier_bits & !0x0f != 0 {
         return None;
     }
     let modifiers = Modifiers::new(u16::try_from(modifier_bits).ok()?).ok()?;
@@ -2052,6 +2057,45 @@ fn csi_modifiers(parsed: &ParsedCsi) -> Option<(Modifiers, KeyPhase)> {
     };
     Some((modifiers, phase))
 }
+
+fn kitty_modifiers(parsed: &ParsedCsi) -> Option<(Modifiers, KeyPhase)> {
+    let Some(field) = parsed.subparameters.get(1) else {
+        return Some((Modifiers::empty(), KeyPhase::Press));
+    };
+    if field.len() > 2 {
+        return None;
+    }
+    let code = field.first().copied().flatten().unwrap_or(1);
+    let event_code = field.get(1).copied().flatten().unwrap_or(1);
+    if !(1..=256).contains(&code) || !(1..=3).contains(&event_code) {
+        return None;
+    }
+    let kitty_bits = code.saturating_sub(1);
+    // Bits 6 and 7 are caps-lock and num-lock, which are not represented by
+    // the public modifier set yet. Reject them instead of silently dropping
+    // lock-state information. Super, hyper, and meta are bits 3, 4, and 5.
+    if kitty_bits & (64 | 128) != 0 {
+        return None;
+    }
+    let mut bits = u16::try_from(kitty_bits & 0b111).ok()?;
+    if kitty_bits & 0b1000 != 0 {
+        bits |= Modifiers::SUPER;
+    }
+    if kitty_bits & 0b1_0000 != 0 {
+        bits |= Modifiers::HYPER;
+    }
+    if kitty_bits & 0b10_0000 != 0 {
+        bits |= Modifiers::META;
+    }
+    let modifiers = Modifiers::new(bits).ok()?;
+    let phase = match event_code {
+        2 => KeyPhase::Repeat,
+        3 => KeyPhase::Release,
+        _ => KeyPhase::Press,
+    };
+    Some((modifiers, phase))
+}
+
 fn without_shift(modifiers: Modifiers) -> Modifiers {
     Modifiers::new(modifiers.bits() & !Modifiers::SHIFT).unwrap_or_else(|_| Modifiers::empty())
 }
@@ -2086,7 +2130,7 @@ fn kitty_key(parsed: &ParsedCsi) -> Option<KeyEvent> {
     }
     let key = key_from_codepoint(key_fields.first().copied().flatten()?)?;
     let (modifiers, phase) = if parsed.subparameters.len() > 1 {
-        csi_modifiers(parsed)?
+        kitty_modifiers(parsed)?
     } else {
         (Modifiers::empty(), KeyPhase::Press)
     };
@@ -2097,6 +2141,9 @@ fn kitty_key(parsed: &ParsedCsi) -> Option<KeyEvent> {
         Some(value) => Some(char_from_codepoint(value)?),
         None => None,
     };
+    if shifted_key.is_some() && !modifiers.contains(Modifiers::SHIFT) {
+        return None;
+    }
     let base_layout_key = match key_fields.get(2).copied().flatten() {
         Some(value) => Some(char_from_codepoint(value)?),
         None => None,
@@ -2521,6 +2568,53 @@ mod tests {
         assert!(matches!(
             result.events[1].event,
             InputEvent::Key(KeyEvent { protocol: KeyboardProtocol::Kitty, .. })
+        ));
+    }
+
+    #[test]
+    fn kitty_decodes_super_hyper_release_and_base_layout_fields() {
+        let mut parser = InputParser::new();
+        let result = parser.feed(b"\x1b[97:65:99;10:2u\x1b[97;17:3u\x1b[97;33u", 1);
+
+        assert!(matches!(
+            result.events[0].event,
+            InputEvent::Key(KeyEvent {
+                key: Key::Character('a'),
+                modifiers,
+                phase: KeyPhase::Repeat,
+                shifted_key: Some('A'),
+                base_layout_key: Some('c'),
+                protocol: KeyboardProtocol::Kitty,
+                ..
+            }) if modifiers.bits() == Modifiers::SHIFT | Modifiers::SUPER
+        ));
+        assert!(matches!(
+            result.events[1].event,
+            InputEvent::Key(KeyEvent {
+                modifiers,
+                phase: KeyPhase::Release,
+                protocol: KeyboardProtocol::Kitty,
+                ..
+            }) if modifiers.bits() == Modifiers::HYPER
+        ));
+        assert!(matches!(
+            result.events[2].event,
+            InputEvent::Key(KeyEvent { modifiers, phase: KeyPhase::Press, .. })
+                if modifiers.bits() == Modifiers::META
+        ));
+    }
+
+    #[test]
+    fn kitty_shifted_alternate_without_shift_is_not_guessed() {
+        let mut parser = InputParser::new();
+        let result = parser.feed(b"\x1b[97:65;1u", 1);
+
+        assert!(matches!(
+            result.events.as_slice(),
+            [TerminalInputEvent {
+                event: InputEvent::Control { kind: InputControlKind::Csi, recognized: false, .. },
+                ..
+            }]
         ));
     }
 

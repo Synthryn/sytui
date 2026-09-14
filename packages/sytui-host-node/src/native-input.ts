@@ -264,6 +264,8 @@ function inputModifier(value: string): InputModifier | undefined {
     case "alt":
     case "ctrl":
     case "meta":
+    case "super":
+    case "hyper":
       return value;
     default:
       return undefined;

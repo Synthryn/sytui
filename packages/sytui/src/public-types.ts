@@ -341,7 +341,7 @@ export interface StyleEnvironment {
   readonly ascii?: boolean;
 }
 
-export type SytuiInputModifier = "shift" | "alt" | "ctrl" | "meta";
+export type SytuiInputModifier = "shift" | "alt" | "ctrl" | "meta" | "super" | "hyper";
 export type SytuiInputKeyEventType = "press" | "repeat" | "release";
 export type SytuiInputStringKind = "osc" | "dcs" | "apc";
 /** Native IME phases carried without guessing terminal key sequences. */

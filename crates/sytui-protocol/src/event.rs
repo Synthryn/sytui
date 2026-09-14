@@ -168,7 +168,12 @@ impl Modifiers {
     pub const ALT: u16 = 1 << 1;
     pub const CONTROL: u16 = 1 << 2;
     pub const META: u16 = 1 << 3;
-    const KNOWN: u16 = Self::SHIFT | Self::ALT | Self::CONTROL | Self::META;
+    /// The Kitty super (Windows/Command) modifier.
+    pub const SUPER: u16 = 1 << 4;
+    /// The Kitty hyper modifier.
+    pub const HYPER: u16 = 1 << 5;
+    const KNOWN: u16 =
+        Self::SHIFT | Self::ALT | Self::CONTROL | Self::META | Self::SUPER | Self::HYPER;
 
     pub const fn empty() -> Self {
         Self(0)
@@ -1377,6 +1382,7 @@ mod tests {
             Modifiers::new(0x8000),
             Err(ProtocolError::Value(ValueError::OutOfRange { kind: ValueKind::Modifiers, .. }))
         ));
+        assert!(Modifiers::new(Modifiers::SHIFT | Modifiers::SUPER | Modifiers::HYPER).is_ok());
         assert_eq!(Modifiers::empty().bits(), 0);
     }
 }
