@@ -210,6 +210,50 @@ describe("SyTUI showcase consumer", () => {
     }
   });
 
+  it("keeps the compact palette reachable from pointer and keyboard routes", async () => {
+    const model = createShowcaseModel();
+    const renderer = testRender(model.source, {
+      viewport: { columns: 20, rows: 16 },
+      actions: model.actions,
+      theme: SHOWCASE_THEME,
+    });
+    try {
+      const paletteButton = renderer.screen.getByRole("button", {
+        name: "open command palette",
+      });
+      expect((await renderer.user.clickTarget(paletteButton)).ok).toBe(true);
+      await renderer.user.idle();
+      expect(model.source.getSnapshot().paletteOpen).toBe(true);
+      expect(
+        renderer.screen.getByRole("dialog", { name: "showcase command palette" }),
+      ).toMatchObject({
+        role: "dialog",
+        name: "showcase command palette",
+      });
+      expect(captureFrameText(renderer.frame)).toContain("show toast");
+
+      expect((await renderer.user.keyboard("Escape")).ok).toBe(true);
+      await renderer.user.idle();
+      expect(model.source.getSnapshot().paletteOpen).toBe(false);
+
+      expect((await renderer.user.keyboard("Control+K")).ok).toBe(true);
+      expect((await renderer.user.keyboard("P")).ok).toBe(true);
+      await renderer.user.idle();
+      expect(model.source.getSnapshot().paletteOpen).toBe(true);
+      expect(
+        renderer.screen.getByRole("dialog", { name: "showcase command palette" }),
+      ).toBeDefined();
+      expect(captureFrameText(renderer.frame)).toContain("show toast");
+
+      expect((await renderer.user.keyboard("Escape")).ok).toBe(true);
+      await renderer.user.idle();
+      expect(model.source.getSnapshot().paletteOpen).toBe(false);
+    } finally {
+      expect(renderer.dispose().ok).toBe(true);
+      model.dispose();
+    }
+  });
+
   it("keeps the narrow responsive recipe labels meaningful", () => {
     const model = createShowcaseModel();
     const renderer = testRender(model.source, {

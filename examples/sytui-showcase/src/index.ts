@@ -16,6 +16,7 @@ import {
 import {
   AppShell,
   Button,
+  CommandPalette,
   cx,
   KeyboardLegend,
   List,
@@ -557,6 +558,20 @@ function renderCompactMain(
         commandId: "showcase.progress",
         style: { layout: { padding: 0 } },
         children: Text({ text: `advance ${state.progress}%` }),
+      }),
+      CommandPalette({
+        id: "showcase.palette",
+        label: "showcase command palette",
+        description: "local catalogue actions",
+        open: state.paletteOpen,
+        controller: controllers.palette,
+        queryController: controllers.paletteQuery,
+        closeCommandId: "showcase.palette.close",
+        items: [
+          { id: "palette.toast", label: "show toast", commandId: "palette.execute" },
+          { id: "palette.dialog", label: "open dialog", commandId: "palette.execute" },
+          { id: "palette.progress", label: "advance progress", commandId: "palette.execute" },
+        ],
       }),
     ],
   });
