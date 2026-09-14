@@ -13,7 +13,7 @@ export function StatusPanel({ refreshDisabled = false }: { refreshDisabled?: boo
       <Stack className="row gap-1" direction="row">
         <Text className="fg-muted" text="connected" />
         <Button
-          className="mouse:hover:inverse focus-visible:underline active:inverse active:underline disabled:dim disabled:fg-muted"
+          className="mouse:hover:inverse focus:underline active:inverse active:underline disabled:dim disabled:fg-muted"
           disabled={refreshDisabled}
           label="refresh status"
         >
@@ -42,13 +42,13 @@ terminal fallbacks.
 environment, layout, spacing, state, and emphasis utilities still apply, while
 semantic `fg-*`, `bg-*`, and `border-*` paint lowers to the terminal default.
 The recipe keeps pointer and keyboard cues separate: `mouse:hover:inverse` is
-pointer-only hover, `focus-visible:underline` is keyboard-visible focus,
+pointer-only hover, `focus:underline` is focus from any input modality,
 `active:inverse active:underline` is the pressed state, and
 `disabled:dim disabled:fg-muted` marks an unavailable control. `focus:` means
-focus from any input modality; hover never implies focus. In a no-color
-environment, hover and active retain `inverse`, focus-visible retains the
-underline, and disabled retains `dim` plus muted emphasis, so the cues do not
-depend on color. Read the resolved decision from
+hover never implies focus. In a no-color environment, only the emphasis cues
+`inverse`, `underline`, and `dim` survive; semantic `fg-muted` lowers to the
+terminal default rather than adding a color cue. Read the resolved decision
+from
 [`app.styleEnvironment`](../concepts/lifecycle.md)
 and see the [terminal no-color rules](../concepts/terminal-model.md#style-environment-and-no-color-negotiation)
 before adding a fallback class.
@@ -69,7 +69,7 @@ Use `cx` when a component combines multiple or conditional utility strings.
 Unknown utilities are input errors, not silently ignored styles.
 
 State and capability variants are available when the component needs them:
-`focus:`, `focus-visible:`, `focus-within:`, `hover:`, `selected:`, `active:`,
+`focus:`, `focus-within:`, `hover:`, `selected:`, `active:`,
 `disabled:`, `mono:`, `ansi256:`, `truecolor:`, `mouse:`, `reduced-motion:`,
 and named conditions such as `@compact:`. Next: exercise the resulting screen
 in [Test behavior before the terminal](testing.md).

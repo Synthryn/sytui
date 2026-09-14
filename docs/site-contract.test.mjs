@@ -118,12 +118,11 @@ void test("documents className monochrome cues and links the environment contrac
   assert.match(source, /`className` does not bypass terminal capability negotiation/u);
   assert.match(source, /semantic `fg-\*`, `bg-\*`, and `border-\*` paint lowers/u);
   assert.match(source, /`mouse:hover:inverse` is\s+pointer-only hover/u);
-  assert.match(source, /`focus-visible:underline` is keyboard-visible focus/u);
+  assert.match(source, /`focus:underline` is focus from any input modality/u);
   assert.match(source, /`active:inverse active:underline` is the pressed state/u);
   assert.match(source, /`disabled:dim disabled:fg-muted` marks an unavailable control/u);
-  assert.match(source, /hover and active retain `inverse`/u);
-  assert.match(source, /focus-visible retains the\s+underline/u);
-  assert.match(source, /disabled retains `dim` plus muted emphasis/u);
+  assert.match(source, /only the emphasis cues\s+`inverse`, `underline`, and `dim` survive/u);
+  assert.match(source, /`fg-muted` lowers to the\s+terminal default/u);
   assert.match(source, /\.\.\/concepts\/lifecycle\.md\)/u);
   assert.match(
     source,
@@ -132,7 +131,7 @@ void test("documents className monochrome cues and links the environment contrac
   assert.match(source, /\.\.\/guides\/themes-utilities\.md/u);
   assert.match(responsive, /20, 40, and 80 columns/u);
   assert.match(responsive, /mouse:hover:inverse/u);
-  assert.match(responsive, /focus-visible:underline/u);
+  assert.match(responsive, /focus:underline/u);
   assert.match(responsive, /disabled:dim\s+disabled:fg-muted/u);
 });
 

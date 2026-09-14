@@ -184,6 +184,7 @@ function executeKeyboardPointerResponsiveRecipe(scratch) {
   );
   const renderCheck = String.raw`
 import assert from "node:assert/strict";
+import { createStyleStateSnapshot } from "@sytui/core";
 import { createComponentTestRenderer } from "@sytui/testing";
 
 const routes = [];
@@ -192,6 +193,7 @@ for (const columns of [20, 40, 80]) {
     actions: {
       "build.run": ({ inputRoute }) => routes.push(inputRoute),
     },
+    styleEnvironment: { mouse: true, noColor: true },
     keymap: keymapResult.value,
     viewport: { columns, rows: 8 },
   });
@@ -214,6 +216,56 @@ for (const columns of [20, 40, 80]) {
   }
 }
 assert.deepEqual(routes, ["pointer", "keyboard", "pointer", "keyboard", "pointer", "keyboard"]);
+
+function buttonPaint(renderer) {
+  const button = renderer.screen.getByRole("button", { name: "run build" });
+  const node = renderer.output.scene.nodes.find((candidate) => candidate.id === button.nodeId);
+  assert.ok(node !== undefined, "run build scene node is missing");
+  return node.style.paint;
+}
+
+const baselineRenderer = createComponentTestRenderer(
+  BuildScreen({ runs: 0 }, { columns: 40, rows: 8 }),
+  { styleEnvironment: { mouse: true }, viewport: { columns: 40, rows: 8 } },
+);
+const baselineButton = baselineRenderer.screen.getByRole("button", { name: "run build" });
+const hoverAndFocus = createStyleStateSnapshot({
+  focusedNodeId: BigInt(baselineButton.nodeId),
+  hoveredNodeId: BigInt(baselineButton.nodeId),
+  interaction: baselineRenderer.output.interaction,
+});
+assert.equal(baselineRenderer.dispose().ok, true);
+
+const styledRenderer = createComponentTestRenderer(
+  BuildScreen({ runs: 0 }, { columns: 40, rows: 8 }),
+  {
+    styleEnvironment: { mouse: true },
+    styleState: hoverAndFocus,
+    viewport: { columns: 40, rows: 8 },
+  },
+);
+try {
+  assert.equal(buttonPaint(styledRenderer).emphasis.includes("inverse"), true);
+  assert.equal(buttonPaint(styledRenderer).emphasis.includes("underline"), true);
+} finally {
+  assert.equal(styledRenderer.dispose().ok, true);
+}
+
+const disabledRenderer = createComponentTestRenderer(BuildScreen({ runs: 3 }, { columns: 40, rows: 8 }), {
+  styleEnvironment: { mouse: true, noColor: true },
+  viewport: { columns: 40, rows: 8 },
+});
+try {
+  const disabledButton = disabledRenderer.screen.getByRole("button", { name: "run build" });
+  const node = disabledRenderer.output.scene.nodes.find(
+    (candidate) => candidate.id === disabledButton.nodeId,
+  );
+  assert.ok(node !== undefined, "disabled run build scene node is missing");
+  assert.equal(node.style.paint.emphasis.includes("dim"), true);
+  assert.equal(node.style.paint.foreground, "default");
+} finally {
+  assert.equal(disabledRenderer.dispose().ok, true);
+}
 `;
   writeFileSync(fixture, `${recipe.source}\n${renderCheck}`, "utf8");
   const result = spawnSync(process.execPath, [TSX_CLI, "--tsconfig", tsconfig, fixture], {

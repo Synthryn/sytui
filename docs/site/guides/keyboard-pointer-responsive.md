@@ -36,7 +36,7 @@ const theme = defineTheme({
 const buttonParts = (viewport: UIViewport): ButtonPartStyles => ({
   root: {
     className:
-      "mouse:hover:inverse focus-visible:underline active:inverse active:underline disabled:dim disabled:fg-muted",
+      "mouse:hover:inverse focus:underline active:inverse active:underline disabled:dim disabled:fg-muted",
     style: withResponsiveStyle(undefined, viewport),
   },
   content: { className: "fg-accent bold" },
@@ -113,13 +113,13 @@ shortened to `Run`, while its accessible label remains `run build`.
 
 `ButtonPartStyles` makes `root` and `content` the only valid part keys. The
 root's `mouse:hover:inverse` cue requires pointer capability; it does not
-imply focus. `focus-visible:underline` marks keyboard-visible focus, while
+imply focus. `focus:underline` marks focus from any input modality, while
 `active:inverse active:underline` marks the press itself. `disabled:dim
 disabled:fg-muted` keeps the three-run limit legible and removes activation.
-Use `focus:` when every focus modality should share a cue. Catalogue style
-precedence is default recipe, caller `className`, typed `style`, then the
-most-specific `partStyles` override. In a no-color host, inverse, underline,
-and dim remain observable without semantic color tokens.
+Catalogue style precedence is default recipe, caller `className`, typed
+`style`, then the most-specific `partStyles` override. In a no-color host,
+inverse, underline, and dim remain observable; `fg-muted` lowers to the
+terminal default rather than supplying a color cue.
 
 Validate the same view at 20, 40, and 80 columns. The cookbook contract
 compiles this snippet against the public packages and renders the narrow form;
