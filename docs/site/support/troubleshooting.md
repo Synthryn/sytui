@@ -33,6 +33,34 @@ npm --prefix packages/sytui-host-node run runtime:smoke:bun
 These checks use clean packed artifacts. A workspace link or repository
 `dist` directory is not a packed-consumer proof.
 
+## Style utilities, CSS, and compatibility diagnostics
+
+Keep the diagnostic `code`, offending token or property, source span, and
+`remedy` together when a style compile fails. SyTUI fails closed: an unknown
+utility, invalid CSS, unsupported variant, or unsupported property emits a
+diagnostic; it is never silently ignored. Use the [generated compatibility
+reference](../reference/tailwind-compatibility.md) for the exact class,
+property, or variant row. Its [utility namespace](../reference/tailwind-compatibility.md#utility-namespace-index),
+[variant](../reference/tailwind-compatibility.md#variant-index), and [CSS
+property](../reference/tailwind-compatibility.md#css-property-index) indexes
+are the source of truth; the [migration guide](../guides/tailwind-css-migration.md)
+covers the authoring workflow.
+
+| Code                                 | Check                                                       | Remedy                                                                |
+| ------------------------------------ | ----------------------------------------------------------- | --------------------------------------------------------------------- |
+| `SYTUI_STYLE_UNKNOWN_UTILITY`        | The class body is not in the utility vocabulary.            | Replace it with a mapped utility or a typed style field.              |
+| `SYTUI_STYLE_INVALID_VARIANT`        | The variant prefix or chain is malformed.                   | Use a documented variant and provide its state/capability evidence.   |
+| `SYTUI_STYLE_UNSUPPORTED_PROPERTY`   | The property has no safe cell or PaintIR route.             | Replace it with a supported terminal property; do not ignore the row. |
+| `SYTUI_STYLE_UNSUPPORTED_CAPABILITY` | The requested route needs unavailable terminal evidence.    | Test the available route and render the documented fallback.          |
+| `SYTUI_STYLE_INVALID_VALUE`          | A value, CSS string, snapshot, or declaration is malformed. | Fix the value and preserve units/bounds accepted by the contract.     |
+| `SYTUI_STYLE_INVALID_VARIABLE`       | A custom property or `var()` chain cannot resolve.          | Define the variable, use a bounded fallback, or remove the cycle.     |
+| `SYTUI_STYLE_UNSUPPORTED_SYNTAX`     | A stylesheet or at-rule is outside the parser subset.       | Keep only supported CSS/Tailwind forms or use typed style.            |
+| `SYTUI_STYLE_LIMIT_EXCEEDED`         | A source, declaration, rule, or variant limit was exceeded. | Split the input and keep the bounded source window.                   |
+
+For `SYTUI_STYLE_MAPPING_CELL_FALLBACK`: Accept the documented cell
+approximation or request a rich-capable route. A fallback is explicit output,
+not permission to treat an unsupported row as a silent no-op.
+
 ## Blank, garbled, or unexpectedly plain output
 
 1. Confirm that the process has the route you intended: direct POSIX TTY,

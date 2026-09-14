@@ -68,6 +68,31 @@ void test("links the canonical support matrix from one status page", () => {
   assert.match(source, /0\.0\.0` and `private: true/u);
 });
 
+void test("documents actionable style diagnostics without silent ignores", () => {
+  const source = readFileSync(resolve(SITE, "support/troubleshooting.md"), "utf8");
+  for (const code of [
+    "SYTUI_STYLE_UNKNOWN_UTILITY",
+    "SYTUI_STYLE_INVALID_VARIANT",
+    "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+    "SYTUI_STYLE_UNSUPPORTED_CAPABILITY",
+    "SYTUI_STYLE_INVALID_VALUE",
+    "SYTUI_STYLE_INVALID_VARIABLE",
+    "SYTUI_STYLE_UNSUPPORTED_SYNTAX",
+    "SYTUI_STYLE_LIMIT_EXCEEDED",
+    "SYTUI_STYLE_MAPPING_CELL_FALLBACK",
+  ]) {
+    assert.match(source, new RegExp("`" + code + "`", "u"));
+  }
+  assert.match(source, /unknown\s+utility, invalid CSS, unsupported variant/u);
+  assert.match(source, /never silently ignored/u);
+  assert.match(source, /Replace it with a mapped utility or a typed style field/u);
+  assert.match(source, /Use a documented variant and provide its state\/capability evidence/u);
+  assert.match(source, /Replace it with a supported terminal property; do not ignore the row/u);
+  assert.match(source, /generated compatibility\s+reference/u);
+  assert.match(source, /\.\.\/reference\/tailwind-compatibility\.md\)/u);
+  assert.match(source, /\.\.\/guides\/tailwind-css-migration\.md\)/u);
+});
+
 void test("documents explicit NO_COLOR and terminal color negotiation", () => {
   const source = readFileSync(resolve(SITE, "concepts/terminal-model.md"), "utf8");
   const lifecycle = readFileSync(resolve(SITE, "concepts/lifecycle.md"), "utf8");
