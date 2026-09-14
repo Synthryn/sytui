@@ -143,7 +143,15 @@ function sheetPanel(
     layout: {
       direction: "column",
       overflow: "clip",
-      ...(size === undefined ? {} : horizontal ? { width: cells(size) } : { height: cells(size) }),
+      ...(horizontal
+        ? {
+            height: { kind: "percent" as const, basisPoints: 10_000 },
+            ...(size === undefined ? {} : { width: cells(size) }),
+          }
+        : {
+            width: { kind: "percent" as const, basisPoints: 10_000 },
+            ...(size === undefined ? {} : { height: cells(size) }),
+          }),
     },
   };
   return NativeView(

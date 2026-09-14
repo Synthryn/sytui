@@ -1,7 +1,15 @@
 import { renderNative } from "./helpers.ts";
 import { describe, expect, it } from "vitest";
 
-import { Button, Drawer, List, ResponsiveShell, Text, type UIElement } from "../src/index.ts";
+import {
+  Button,
+  Drawer,
+  List,
+  ResponsiveShell,
+  Stack,
+  Text,
+  type UIElement,
+} from "../src/index.ts";
 
 function childAt(element: UIElement, index: number): UIElement {
   const child = element.children[index];
@@ -28,6 +36,74 @@ function semanticNode(
 }
 
 describe("@sytui/ui drawer interaction", () => {
+  it.each([20, 120])(
+    "bounds a populated drawer and occludes its underlay at %i columns",
+    (columns) => {
+      const rows = 8;
+      const panelWidth = Math.min(40, Math.max(1, columns - 5));
+      const drawer = Drawer({
+        open: true,
+        label: "navigation",
+        panelWidth,
+        title: Text({ text: "Navigation" }),
+        children: [
+          Button({
+            label: "primary action",
+            commandId: "primary",
+            children: Text({ text: "primary" }),
+          }),
+          ...Array.from({ length: 12 }, (_, index) => Text({ text: `row-${String(index)}` })),
+        ],
+      });
+      const rendered = requireRender(
+        renderNative(
+          Stack({
+            direction: "column",
+            style: { layout: { width: { kind: "percent", basisPoints: 10_000 } } },
+            children: [Text({ text: "UNDERLAY" }), drawer],
+          }),
+          { sessionGeneration: 1n, revision: 1n, baseRevision: null, viewport: { columns, rows } },
+        ),
+      );
+      const overlay = required(
+        rendered.scene.nodes.find((node) => node.semantics?.role === "menu"),
+      );
+      const panel = required(rendered.scene.nodes.find((node) => node.id === overlay.children[0]));
+      const placement = (id: string) =>
+        required(rendered.result.layout.placements.find((item) => item.id === id));
+      const overlayPlacement = placement(overlay.id);
+      const panelPlacement = placement(panel.id);
+      expect(overlayPlacement.rect).toEqual({ x: 0, y: 0, width: columns, height: rows });
+      expect(panelPlacement.rect).toEqual({
+        x: 0,
+        y: 0,
+        width: panelWidth,
+        height: rows,
+      });
+      const primaryPlacement = placement(required(panel.children[1]));
+      expect(primaryPlacement.clippedRect).toMatchObject({
+        x: panelPlacement.contentRect.x,
+        y: panelPlacement.contentRect.y + 1,
+        width: panelPlacement.contentRect.width,
+        height: 3,
+      });
+      expect(
+        rendered.scene.nodes.filter((node) => node.semantics?.role === "heading"),
+      ).toHaveLength(1);
+      expect(
+        rendered.scene.nodes
+          .filter((node) => node.semantics?.role === "button")
+          .filter((node) => node.semantics?.name === "close navigation"),
+      ).toHaveLength(1);
+      expect(rendered.scene.nodes.some((node) => node.semantics?.name === "primary action")).toBe(
+        true,
+      );
+      expect(rendered.result.frame.spans.some((span) => span.text.includes("UNDERLAY"))).toBe(
+        false,
+      );
+    },
+  );
+
   it("renders a full-width modal with a non-focusable primary-click backdrop", () => {
     const drawer = Drawer({
       id: "drawer",
