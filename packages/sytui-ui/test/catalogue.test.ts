@@ -180,7 +180,7 @@ describe("@sytui/ui component catalogue", () => {
       semantics: { role: "list", name: "command palette results" },
     });
     expect(semanticRelationships(childAt(content, 1))).toEqual(
-      expect.arrayContaining(["palette:query", "palette:results:list-item:key-build"]),
+      expect.arrayContaining(["palette:query", "palette:results:item:key-build"]),
     );
     const result = childAt(childAt(content, 1), 0);
     expect(result.props).toMatchObject({ semantics: { role: "listitem", name: "Build" } });

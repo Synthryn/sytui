@@ -258,6 +258,40 @@ describe("@sytui/ui command palette", () => {
     expect(routes).toEqual(["keyboard", "pointer"]);
   });
 
+  it("keeps explicit item targets stable across plain and rich result paths", () => {
+    const plain = projectUi(
+      CommandPalette({
+        id: "palette",
+        open: true,
+        items: [{ id: "build", label: "Build", commandId: "project.build" }],
+      }),
+    );
+    const rich = projectUi(
+      CommandPalette({
+        id: "palette",
+        open: true,
+        items: [{ id: "build", label: "Build", group: "Project", commandId: "project.build" }],
+      }),
+    );
+    const plainNode = nodeForCommand(plain, "project.build");
+    const richNode = nodeForCommand(rich, "project.build");
+    const plainBinding = plainNode.bindings.find(
+      (binding) => binding.commandId === "project.build",
+    );
+    const richBinding = richNode.bindings.find((binding) => binding.commandId === "project.build");
+
+    expect(richNode.id).toBe(plainNode.id);
+    expect(plainBinding).toMatchObject({
+      keyboardRoutes: [{ keys: ["Enter"] }, { keys: [" "] }],
+      pointerRoutes: [{ gesture: "activate", button: "primary" }],
+    });
+    expect(richBinding).toMatchObject({
+      commandId: "project.build",
+      keyboardRoutes: [{ keys: ["Enter"] }, { keys: [" "] }],
+      pointerRoutes: [{ gesture: "activate", button: "primary" }],
+    });
+  });
+
   it("keeps controller active selection and arrow navigation visible after filtering", () => {
     const controller = new ListController({
       items: [

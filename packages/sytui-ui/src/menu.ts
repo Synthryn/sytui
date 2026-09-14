@@ -280,7 +280,7 @@ function renderItem(
         itemLabel: label,
       }),
     }),
-    options.ownerId,
+    item.targetId === undefined ? options.ownerId : undefined,
     "menu-item",
     itemKey,
     itemIndex,
@@ -345,7 +345,8 @@ function menuItemState(
     hasSubmenu,
     submenuOpen,
     itemKey: options.itemKeys[index],
-    itemNodeId: scopedNodeId(options.ownerId, "menu-item", options.itemKeys[index], index),
+    itemNodeId:
+      item.targetId ?? scopedNodeId(options.ownerId, "menu-item", options.itemKeys[index], index),
   };
 }
 
@@ -725,6 +726,7 @@ function menuEntryNodeId(
   itemKey: MenuItem["id"] | undefined,
   index: number,
 ): MenuProps["id"] | undefined {
+  if (item.targetId !== undefined) return item.targetId;
   const collection =
     menuItemKind(item) === "group"
       ? "menu-group"

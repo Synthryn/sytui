@@ -24,7 +24,7 @@ import { Menu, type MenuItem } from "../menu.ts";
 import { Popover } from "../overlays.ts";
 import { boundedCompositeCount, compositeWindowRange } from "../composite-window.ts";
 import { mergeUIStyle, withRelationships, withRole } from "../component-helpers.ts";
-import { applyPartStyle, dismissBindings, sameKey } from "../component-utils.ts";
+import { applyPartStyle, dismissBindings, sameKey, scopedNodeId } from "../component-utils.ts";
 import { DEFAULT_COLUMNS, suffixedId } from "./shell-policy.ts";
 import { withResponsiveColumns } from "../responsive.ts";
 
@@ -371,20 +371,13 @@ function renderCommandPalette(
   const queryControllerValue = queryController?.snapshot.value;
   const boundedQuery = normalizeQuery(queryControllerValue ?? query);
   const visibleItems = filterCommandPaletteItems(paletteItems, boundedQuery, maxResults);
-  const listItems: ListProps["items"] = visibleItems.map((item) => ({
-    id: item.id,
-    label: item.label,
-    description: itemDescription(item),
-    disabled: item.disabled,
-    selected: item.selected,
-    commandId: item.commandId ?? "command-palette.execute",
-  }));
+  const resultId = paletteResultId(status, visibleItems, id);
+  const listItems = paletteListItems(visibleItems, resultId);
   if (controller !== undefined && status === "ready") {
     reconcileController(controller, listItems);
   }
   const activeId = selectedId ?? controllerActiveId(controller, visibleItems);
   const queryId = suffixedId(id, "query");
-  const resultId = paletteResultId(status, visibleItems, id);
   const search = paletteQueryInput(
     Input({
       id: queryId,
@@ -474,6 +467,21 @@ function paletteQueryInput(
     }),
   });
   return copyInputControllerMetadata(element, reconstructed);
+}
+
+function paletteListItems(
+  items: readonly CommandPaletteItem[],
+  ownerId: UIKey | undefined,
+): ListProps["items"] {
+  return items.map((item) => ({
+    id: item.id,
+    targetId: paletteItemTargetId(ownerId, item),
+    label: item.label,
+    description: itemDescription(item),
+    disabled: item.disabled,
+    selected: item.selected,
+    commandId: item.commandId ?? "command-palette.execute",
+  }));
 }
 
 function paletteResult(options: {
@@ -569,7 +577,7 @@ function richPaletteResults(options: {
   const menu = Menu({
     id: options.resultId,
     label: `${options.label} results`,
-    items: paletteMenuItems(renderedItems),
+    items: paletteMenuItems(renderedItems, options.resultId),
     selectedId: options.selectedId,
     closeCommandId: options.closeCommandId,
     columns: options.columns,
@@ -608,13 +616,17 @@ function richActiveIndex(options: {
   return options.listController?.snapshot.activeIndex ?? -1;
 }
 
-function paletteMenuItems(items: readonly CommandPaletteItem[]): readonly MenuItem[] {
+function paletteMenuItems(
+  items: readonly CommandPaletteItem[],
+  ownerId: UIKey | undefined,
+): readonly MenuItem[] {
   const result: MenuItem[] = [];
   let groupLabel: string | undefined;
   let groupItems: MenuItem[] | undefined;
   for (const item of items) {
     const menuItem: MenuItem = {
       id: item.id,
+      targetId: paletteItemTargetId(ownerId, item),
       label: item.label,
       description: itemDescription(item),
       disabled: item.disabled,
@@ -639,6 +651,13 @@ function paletteMenuItems(items: readonly CommandPaletteItem[]): readonly MenuIt
     groupItems.push(menuItem);
   }
   return result;
+}
+
+function paletteItemTargetId(
+  ownerId: UIKey | undefined,
+  item: CommandPaletteItem,
+): UIKey | undefined {
+  return ownerId === undefined ? undefined : scopedNodeId(ownerId, "item", item.id, 0);
 }
 
 function boundedGroup(value: string | undefined): string | undefined {

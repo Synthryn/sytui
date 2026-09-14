@@ -126,8 +126,9 @@ export const List: CatalogueComponent<ListProps> = (props: ListProps): UIElement
           { ...rest.semantics, value: rest.semantics?.value ?? selectedLabel ?? emptyLabel },
           uniqueItems
             .slice(range.start, range.end)
-            .map((item, offset) =>
-              scopedNodeId(rest.id, "list-item", item.id, range.start + offset),
+            .map(
+              (item, offset) =>
+                item.targetId ?? scopedNodeId(rest.id, "list-item", item.id, range.start + offset),
             )
             .filter((id): id is NonNullable<typeof id> => id !== undefined),
         ),
@@ -169,6 +170,7 @@ function renderListItems(options: ListItemRenderOptions): readonly UIElement[] {
           : sameKey(item.id, options.selectedId)));
     return scopedView(
       cleanProps({
+        ...(item.targetId === undefined ? {} : { id: item.targetId }),
         label: item.label,
         className: mergeUIClassName(
           options.partStyles?.item?.style?.recipe === undefined
@@ -221,7 +223,7 @@ function renderListItems(options: ListItemRenderOptions): readonly UIElement[] {
             : []),
         ],
       }),
-      options.ownerId,
+      item.targetId === undefined ? options.ownerId : undefined,
       "list-item",
       item.id,
       index,
