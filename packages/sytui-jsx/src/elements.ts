@@ -165,8 +165,9 @@ function isUIElement(value: unknown): value is UIElement {
 }
 
 function objectProperty(value: object, name: string): unknown {
-  for (const [key, item] of Object.entries(value)) if (key === name) return item;
-  return undefined;
+  return Object.prototype.propertyIsEnumerable.call(value, name)
+    ? Reflect.get(value, name)
+    : undefined;
 }
 
 function isUIChild(value: unknown, depth = 0): value is UIChild {
