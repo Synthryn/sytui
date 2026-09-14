@@ -431,6 +431,14 @@ describe("agent console consumer", () => {
       name: "command palette",
     });
 
+    expect((await renderer.user.type("save")).ok).toBe(true);
+    expect(model.controllers.paletteQuery.snapshot.value).toBe("save");
+    expect((await renderer.user.keyboard("Escape")).ok).toBe(true);
+    await renderer.user.idle();
+    expect(model.source.getSnapshot().paletteOpen).toBe(true);
+    expect(model.controllers.paletteQuery.snapshot.value).toBe("");
+    expect(model.controllers.paletteQuery.snapshot.focused).toBe(true);
+
     expect((await renderer.user.keyboard("Escape")).ok).toBe(true);
     await renderer.user.idle();
     expect(model.controllers.paletteQuery.snapshot.focused).toBe(false);

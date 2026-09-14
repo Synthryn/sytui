@@ -139,6 +139,34 @@ void test("keeps the public app path interactive and restores the terminal", asy
     routeGeneration: ROUTE_GENERATION,
   });
   assert.equal(app.model.controllers.paletteQuery.snapshot.value, "save");
+  await dispatch(app, {
+    type: "key",
+    key: "Escape",
+    modifiers: [],
+    routeGeneration: ROUTE_GENERATION,
+  });
+  await app.app.whenIdle();
+  assert.equal(app.model.source.getSnapshot().paletteOpen, true);
+  assert.equal(app.model.controllers.paletteQuery.snapshot.value, "");
+  await dispatch(app, {
+    type: "key",
+    key: "Escape",
+    modifiers: [],
+    routeGeneration: ROUTE_GENERATION,
+  });
+  await app.app.whenIdle();
+  assert.equal(app.model.source.getSnapshot().paletteOpen, false);
+
+  await clickOwner(app, 5n);
+  assert.equal(app.model.source.getSnapshot().paletteOpen, true);
+  const reopenedPaletteSearch = await clickAccessible(app, "command search");
+  assert.equal(reopenedPaletteSearch.ok, true);
+  await dispatch(app, {
+    type: "text",
+    text: "save",
+    routeGeneration: ROUTE_GENERATION,
+  });
+  assert.equal(app.model.controllers.paletteQuery.snapshot.value, "save");
   assert.equal(
     app.app.interaction.artifacts?.accessibility.nodes.some((node) => node.name === "save note"),
     true,

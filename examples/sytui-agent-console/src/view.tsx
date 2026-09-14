@@ -593,19 +593,57 @@ function renderCommandPalette(
       { id: "command.save", label: "save note", commandId: "command-palette.execute" },
     ],
   });
-  return attachPaletteQuery(palette, controllers.paletteQueryRef);
+  return attachPaletteQuery(
+    palette,
+    controllers.paletteQueryRef,
+    controllers.paletteQuery.snapshot.value,
+  );
 }
 
-function attachPaletteQuery(element: UIElement, attachment: SytuiInputAttachment): UIElement {
-  if (isPaletteQueryInput(element)) return attachment.attach(element);
+function attachPaletteQuery(
+  element: UIElement,
+  attachment: SytuiInputAttachment,
+  query: string,
+): UIElement {
+  if (isPaletteQueryInput(element)) {
+    return attachment.attach(query.length === 0 ? element : clearQueryBinding(element));
+  }
   if (element.children.length === 0) return element;
   let changed = false;
   const children = element.children.map((child) => {
-    const next = attachPaletteQuery(child, attachment);
+    const next = attachPaletteQuery(child, attachment, query);
     changed ||= next !== child;
     return next;
   });
   return changed ? Object.freeze({ ...element, children: Object.freeze(children) }) : element;
+}
+
+function clearQueryBinding(element: UIElement): UIElement {
+  const sourceBindings = element.props.bindings;
+  if (!Array.isArray(sourceBindings)) return element;
+  const bindings = sourceBindings as readonly UIElement["props"][string][];
+  const withoutClose = bindings.filter(
+    (binding) => bindingCommandId(binding) !== "console.palette.close",
+  );
+  return Object.freeze({
+    ...element,
+    props: Object.freeze({
+      ...element.props,
+      bindings: Object.freeze([
+        ...withoutClose,
+        createActionBinding({
+          commandId: "console.palette.clear",
+          title: "clear command search",
+          keyboardRoutes: [{ keys: ["Escape"] }],
+          pointerRoutes: [],
+        }),
+      ]),
+    }),
+  });
+}
+
+function bindingCommandId(value: unknown): string | undefined {
+  return isRecord(value) && typeof value.commandId === "string" ? value.commandId : undefined;
 }
 
 function isPaletteQueryInput(element: UIElement): boolean {

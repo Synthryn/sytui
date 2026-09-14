@@ -214,6 +214,10 @@ function createActions(
       focusInput(controllers.paletteQuery);
       update((state) => ({ ...state, paletteOpen: true, status: "ready" }));
     },
+    "console.palette.clear": () => {
+      requireController(controllers.paletteQuery.setValue(""));
+      update((state) => ({ ...state, status: "ready" }));
+    },
     "console.palette.close": () => {
       blurInput(controllers.paletteQuery);
       if (editorFocusBeforePalette) focusInput(controllers.editor);

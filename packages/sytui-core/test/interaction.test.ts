@@ -430,6 +430,52 @@ describe("SyTUI interaction kernel", () => {
     ).toEqual(unhandledResult(2n, "unmatched-route"));
   });
 
+  it("bubbles an unmatched key to its connected ancestor without shadowing focus", () => {
+    const registry = new CommandRegistry();
+    const dispatcher = new EventDispatcher();
+    expect(dispatcher.registerTarget(pointerTarget(10n, null)).ok).toBe(true);
+    expect(dispatcher.registerTarget(pointerTarget(20n, 10n)).ok).toBe(true);
+    expect(
+      registry.register({
+        id: "dialog.close",
+        title: "close dialog",
+        source: "modal-scope",
+        targetId: 10n,
+        keyboardRoutes: [{ keys: [stroke("escape")] }],
+      }).ok,
+    ).toBe(true);
+    expect(
+      registry.register({
+        id: "query.clear",
+        title: "clear query",
+        source: "modal-scope",
+        targetId: 20n,
+        keyboardRoutes: [{ keys: [stroke("escape")] }],
+      }).ok,
+    ).toBe(true);
+    const router = new KeyboardRouter(registry, dispatcher);
+    const modalContext = {
+      ...context,
+      focusedNodeId: 20n,
+      modalScopeId: "modal",
+    };
+
+    expect(
+      router.dispatch({ kind: "keyboard", sequence: [stroke("escape")] }, modalContext),
+    ).toMatchObject({
+      ok: true,
+      value: { handled: true, targetId: 20n, command: { commandId: "query.clear" } },
+    });
+
+    expect(registry.unregister("query.clear")).toMatchObject({ ok: true });
+    expect(
+      router.dispatch({ kind: "keyboard", sequence: [stroke("escape")] }, modalContext),
+    ).toMatchObject({
+      ok: true,
+      value: { handled: true, targetId: 10n, command: { commandId: "dialog.close" } },
+    });
+  });
+
   it("does not route keyboard input to a disabled focused target", () => {
     const registry = new CommandRegistry();
     const dispatcher = new EventDispatcher();

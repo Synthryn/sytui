@@ -8,6 +8,7 @@ import {
   createActionRegistry,
   Dialog,
   Editor,
+  Input,
   Popover,
   Stack,
   Text,
@@ -67,6 +68,39 @@ describe("@sytui/ui overlays and editing", () => {
       kind: "overlay",
       props: { layer: "popover", bindings: [], semantics: { role: "dialog" } },
     });
+  });
+
+  it("keeps Escape on the overlay action for focused public inputs", () => {
+    for (const overlay of [
+      Dialog({
+        id: "dialog",
+        columns: 80,
+        open: true,
+        dismissible: true,
+        children: Input({ id: "dialog-query", label: "query" }),
+      }),
+      Popover({
+        id: "popover",
+        columns: 80,
+        open: true,
+        dismissible: true,
+        children: Input({ id: "popover-query", label: "query" }),
+      }),
+    ]) {
+      const scene = projectUi(overlay);
+      const root = scene.nodes.find((node) => node.props.kind === "overlay");
+      const input = scene.nodes.find((node) => node.props.kind === "input");
+      expect(root?.bindings).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ keyboardRoutes: [{ keys: ["Escape"] }] }),
+        ]),
+      );
+      expect(input?.bindings).not.toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ keyboardRoutes: [{ keys: ["Escape"] }] }),
+        ]),
+      );
+    }
   });
 
   it("keeps modal surfaces opaque unless transparency is requested", () => {

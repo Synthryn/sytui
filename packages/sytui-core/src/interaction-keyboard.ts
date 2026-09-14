@@ -7,6 +7,7 @@ import {
   failure,
   MAX_COMPOSITE_KEYS,
   MAX_COMPOSITE_TIMEOUT_MS,
+  MAX_INTERACTION_DEPTH,
   success,
   sourceRank,
   isKnownKeyName,
@@ -93,7 +94,11 @@ function bindingSequence(binding: KeyBinding): readonly KeyStroke[] {
   return binding.sequence ?? binding.keys ?? [];
 }
 
-function keyboardCommandAllowed(definition: CommandDefinition, context: CommandContext): boolean {
+function keyboardCommandAllowed(
+  definition: CommandDefinition,
+  context: CommandContext,
+  targetId: NodeId | null = context.focusedNodeId,
+): boolean {
   if (definition.disabled === true || (definition.keyboardRoutes?.length ?? 0) === 0) {
     return false;
   }
@@ -110,7 +115,7 @@ function keyboardCommandAllowed(definition: CommandDefinition, context: CommandC
       if (!targetMatches) return false;
     }
   }
-  return definition.targetId === undefined || definition.targetId === context.focusedNodeId;
+  return definition.targetId === undefined || definition.targetId === targetId;
 }
 
 /** Routes a normalized key sequence through the shared command and event paths. */
@@ -144,7 +149,7 @@ export class KeyboardRouter {
     if (!requested.ok) return false;
     const keyboardContext: CommandContext = { ...context, inputRoute: "keyboard" };
     for (const definition of this.#commands.list()) {
-      if (!keyboardCommandAllowed(definition, keyboardContext)) continue;
+      if (!keyboardCommandAllowed(definition, keyboardContext, context.focusedNodeId)) continue;
       for (const binding of definition.keyboardRoutes ?? []) {
         const route = bindingSequence(binding);
         if (route.length <= 1) continue;
@@ -247,6 +252,9 @@ export class KeyboardRouter {
     );
     if (!command.ok) {
       if (command.error.code === "interaction-command-missing") {
+        const bubbled = this.dispatchEscapeToAncestor(keyboardContext, normalized, focusedNodeId);
+        if (!bubbled.ok) return bubbled;
+        if (bubbled.value !== null) return success(bubbled.value);
         return success(
           Object.freeze({
             targetId: context.focusedNodeId,
@@ -280,10 +288,96 @@ export class KeyboardRouter {
     );
   }
 
+  private dispatchEscapeToAncestor(
+    context: CommandContext,
+    normalized: readonly KeyStroke[],
+    focusedNodeId: NodeId | null,
+  ): InteractionResult<KeyboardOutcome | null> {
+    const stroke = normalized[0];
+    if (
+      normalized.length !== 1 ||
+      stroke === undefined ||
+      stroke.key !== "escape" ||
+      (stroke.modifiers?.length ?? 0) !== 0 ||
+      focusedNodeId === null
+    ) {
+      return success(null);
+    }
+    const targets = this.keyboardTargetIds(focusedNodeId);
+    if (!targets.ok) return targets;
+    const pending = this.#composite?.pending ?? [];
+    for (const targetId of targets.value.slice(1)) {
+      const eligibility = this.resolveEligibility(context, normalized, pending, targetId);
+      if (!eligibility.ok) return eligibility;
+      if (eligibility.value.length === 0) continue;
+      const command = this.#commands.dispatch(
+        { kind: "keyboard", sequence: normalized, targetId },
+        context,
+        { eligibleCommandIds: new Set<string>(eligibility.value) },
+      );
+      if (!command.ok) {
+        if (command.error.code === "interaction-command-missing") continue;
+        return command;
+      }
+      const invocationTargetId = command.value.targetId;
+      if (invocationTargetId === null) {
+        return success(
+          Object.freeze({
+            targetId: null,
+            command: command.value,
+            event: null,
+            handled: true,
+          }),
+        );
+      }
+      const event = this.#dispatcher.dispatch(invocationTargetId, {
+        kind: "keyboard",
+        sequence: normalized,
+      });
+      if (!event.ok) return event;
+      return success(
+        Object.freeze({
+          targetId: invocationTargetId,
+          command: command.value,
+          event: event.value,
+          handled: true,
+        }),
+      );
+    }
+    return success(null);
+  }
+
+  private keyboardTargetIds(focusedNodeId: NodeId): InteractionResult<readonly NodeId[]> {
+    const targets: NodeId[] = [];
+    const seen = new Set<string>();
+    let current: NodeId | null = focusedNodeId;
+    while (current !== null) {
+      const key = current.toString(10);
+      if (seen.has(key) || targets.length >= MAX_INTERACTION_DEPTH) {
+        return failure(
+          errorRecord(
+            "interaction-limit-exceeded",
+            "interaction.keyboard.path",
+            [`an acyclic target path of at most ${MAX_INTERACTION_DEPTH} nodes`],
+            [key],
+            "repair the semantic parent chain before dispatching this keyboard input",
+          ),
+        );
+      }
+      const target = this.#dispatcher.getTarget(current);
+      if (target === undefined || !target.visible || target.disabled) break;
+      seen.add(key);
+      targets.push(current);
+      current = target.parentId;
+    }
+    return success(Object.freeze(targets));
+  }
+
   private resolveEligibility(
     context: CommandContext,
     normalized: readonly KeyStroke[],
     pending: readonly KeyStroke[],
+    targetId: NodeId | null = context.focusedNodeId,
   ): InteractionResult<readonly string[]> {
     const hasPendingStroke = this.#composite !== null && normalized.length === 1;
     if (hasPendingStroke && pending.length > 0) {
@@ -294,9 +388,14 @@ export class KeyboardRouter {
       // only relevant after the pending route has no eligible command; this
       // prevents a predicate for an unrelated retry key from poisoning a
       // valid multi-stroke command.
-      const pendingResult = this.resolveKeyboardEligibility(context, [[...pending, stroke]], true);
+      const pendingResult = this.resolveKeyboardEligibility(
+        context,
+        [[...pending, stroke]],
+        true,
+        targetId,
+      );
       if (!pendingResult.ok || pendingResult.value.length > 0) return pendingResult;
-      return this.resolveKeyboardEligibility(context, [normalized], true);
+      return this.resolveKeyboardEligibility(context, [normalized], true, targetId);
     }
 
     // Prefix eligibility only applies while a single stroke is being routed
@@ -307,6 +406,7 @@ export class KeyboardRouter {
       context,
       [normalized],
       this.prefixRoutingEnabled(normalized.length),
+      targetId,
     );
   }
 
@@ -319,6 +419,7 @@ export class KeyboardRouter {
     context: CommandContext,
     sequences: readonly (readonly KeyStroke[])[],
     allowPrefixes: boolean,
+    targetId: NodeId | null = context.focusedNodeId,
   ): InteractionResult<readonly string[]> {
     const signatures: string[] = [];
     for (const sequence of sequences) {
@@ -330,7 +431,7 @@ export class KeyboardRouter {
     const exact = new Map<string, CommandDefinition>();
     const prefixes = new Map<string, CommandDefinition>();
     for (const definition of this.#commands.list()) {
-      if (!keyboardCommandAllowed(definition, context)) continue;
+      if (!keyboardCommandAllowed(definition, context, targetId)) continue;
       let exactMatch = false;
       let prefixMatch = false;
       for (const binding of definition.keyboardRoutes ?? []) {
