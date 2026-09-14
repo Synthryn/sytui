@@ -3545,6 +3545,7 @@ fn native_visual_layer(layer: VisualLayer) -> String {
 fn native_input_unavailable_event(pending: &PendingInput) -> BindingResult<NativeInputEvent> {
     let mut native = empty_native_input_event(pending)?;
     native.target = None;
+    native.hit_test_present = false;
     native.kind = String::from("error");
     native.error_code = Some(error_code_name(InputErrorCode::Truncated));
     native.error_class = Some(error_class_name(InputErrorClass::InvalidInput));
@@ -3577,6 +3578,10 @@ fn empty_native_input_event(pending: &PendingInput) -> BindingResult<NativeInput
             node: target.node.to_string(),
             generation: target.generation.to_string(),
         }),
+        hit_test_present: matches!(
+            pending.protocol_event.as_ref(),
+            Some(ProtocolSemanticEvent::Pointer { .. })
+        ),
         hit_test,
         pointer_id: match pending.protocol_event.as_ref() {
             Some(ProtocolSemanticEvent::Pointer { pointer, .. }) => Some(pointer.get().to_string()),

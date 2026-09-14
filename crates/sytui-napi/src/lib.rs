@@ -1356,6 +1356,10 @@ pub struct NativeInputEvent {
     pub route_generation: String,
     pub kind: String,
     pub target: Option<NativeInputTarget>,
+    /// True when the native input authority performed a Rust hit query for
+    /// this record. A true value with no `hit_test` field is an authoritative
+    /// miss; NAPI omits `Option::None` fields during object projection.
+    pub hit_test_present: bool,
     pub hit_test: Option<NativeHitTestReceipt>,
     pub pointer_id: Option<String>,
     pub key: Option<String>,
@@ -2001,6 +2005,7 @@ impl NativeSession {
                             node: target.node,
                             generation: target.generation,
                         }),
+                        hit_test_present: event.hit_test_present,
                         hit_test: event.hit_test,
                         pointer_id: event.pointer_id,
                         key: event.key,
@@ -3574,6 +3579,53 @@ mod tests {
         assert_eq!(receipt.row, 0);
         assert_eq!(receipt.layer, "content");
         assert!(!receipt.captured);
+    }
+
+    #[test]
+    fn native_pointer_miss_keeps_the_hit_authority_presence_witness() {
+        let session = NativeSession::with_event_limit(2);
+        session
+            .commit_with_context_handle(
+                &interactive_root_batch(1),
+                super::NativeCommitContext {
+                    session_generation: String::from("9"),
+                    scene_revision: String::from("4"),
+                    root_epoch: String::from("2"),
+                    columns: 80,
+                    rows: 24,
+                    frame: None,
+                    unicode_profile: None,
+                    style_states: None,
+                    target_bindings: Some(vec![
+                        super::NativeTargetBinding {
+                            public_node: String::from("9001"),
+                            native_node: String::from("1"),
+                            generation: String::from("1"),
+                        },
+                        super::NativeTargetBinding {
+                            public_node: String::from("9002"),
+                            native_node: String::from("2"),
+                            generation: String::from("1"),
+                        },
+                    ]),
+                    overlays: None,
+                    color_depth: None,
+                    no_color: None,
+                    profile: None,
+                    capability_snapshot: None,
+                    reduced_motion: None,
+                    modes: None,
+                    full_frame: None,
+                    recovery_of_transaction: None,
+                },
+            )
+            .expect("interactive root accepted");
+        drain_ready_events(&session, 1);
+
+        assert_eq!(session.feed_input_handle(b"\x1b[<0;11;11M").expect("pointer input"), 1);
+        let drain = drain_ready_input(&session, 1);
+        assert!(drain.events[0].hit_test_present);
+        assert!(drain.events[0].hit_test.is_none());
     }
 
     #[test]
