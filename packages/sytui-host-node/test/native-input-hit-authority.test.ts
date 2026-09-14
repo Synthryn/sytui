@@ -7,7 +7,11 @@ import {
   FocusManager,
   HitTester,
 } from "@sytui/core";
-import { HostIdentityReconciler, createElement } from "../../sytui-jsx/src/index.ts";
+import { Button, Stack } from "../../sytui-ui/src/index.ts";
+import {
+  HostIdentityReconciler,
+  lowerSemanticTreeWithMetadata,
+} from "../../sytui-jsx/src/index.ts";
 import {
   createInputInteractionArtifactSnapshot,
   createNativeSession,
@@ -20,16 +24,63 @@ import {
 
 const viewport = Object.freeze({ columns: 80, rows: 24 });
 
-function pointerRoot(pointerEvents: "auto" | "none") {
-  return createElement("view", {
-    style: {
-      interaction: { pointerEvents },
-      layout: {
-        width: { kind: "cells", value: 8 },
-        height: { kind: "cells", value: 4 },
-      },
+function pointerRoot(
+  reconciler: HostIdentityReconciler,
+  pointerEvents: "auto" | "none",
+): Readonly<{
+  readonly encoded: Uint8Array;
+  readonly targetBindings: readonly {
+    readonly publicNode: string;
+    readonly nativeNode: string;
+    readonly generation: string;
+  }[];
+}> {
+  const lowered = lowerSemanticTreeWithMetadata(
+    Stack({
+      id: "root",
+      style: { interaction: { pointerEvents } },
+      children: [
+        Button({
+          id: 1n,
+          label: "Toggle",
+          commandId: "activate",
+          style: {
+            layout: {
+              width: { kind: "cells", value: 8 },
+              height: { kind: "cells", value: 4 },
+            },
+            interaction: { pointerEvents },
+          },
+        }),
+      ],
+    }),
+    {
+      baseRevision: null,
+      revision: 1n,
+      sessionGeneration: 1n,
+      viewport,
     },
+  );
+  if (!lowered.ok) throw new Error(lowered.error.code);
+  const reconciled = reconciler.reconcile(lowered.value.nativeRoot);
+  const identities = [...lowered.value.targetIdentities.entries()];
+  const button = identities.find(([publicNode]) => publicNode === "1");
+  const content = identities.find(([publicNode]) => publicNode !== "1");
+  if (button === undefined || content === undefined)
+    throw new Error("public Button target identities are incomplete");
+  const targetBindings = [
+    ["1", button[1]],
+    ["2", content[1]],
+  ].map(([publicNode, hostIdentity]) => {
+    const handle = reconciled.handles.get(hostIdentity);
+    if (handle === undefined) throw new Error(`native handle is missing for ${publicNode}`);
+    return {
+      publicNode,
+      nativeNode: handle.node.toString(),
+      generation: handle.generation.toString(),
+    };
   });
+  return Object.freeze({ encoded: reconciled.encoded, targetBindings });
 }
 
 function interactionArtifacts(sceneRevision: string) {
@@ -53,24 +104,36 @@ function interactionArtifacts(sceneRevision: string) {
       },
     ],
     focusOrder: [1n],
-    focusScopes: [{ id: "root", nodeIds: [1n] }],
+    focusScopes: [{ id: "root", nodeIds: [2n, 1n] }],
     hitRegions: [
       {
         targetId: 1n,
-        ownerId: 1n,
-        rect: { column: 1, row: 1, width: 5, height: 3 },
+        ownerId: 2n,
+        rect: { column: 1, row: 0, width: 5, height: 3 },
         layer: "content",
         paintOrder: 1,
         visible: true,
         pointerEvents: "auto",
       },
     ],
-    parents: [{ childId: 1n, parentId: null }],
+    parents: [
+      { childId: 1n, parentId: 2n },
+      { childId: 2n, parentId: null },
+    ],
     sceneRevision,
     sessionGeneration: "1",
     targets: [
       {
         nodeId: 1n,
+        parentId: 2n,
+        layer: "content",
+        visible: true,
+        pointerEvents: "auto",
+        focusable: true,
+        disabled: false,
+      },
+      {
+        nodeId: 2n,
         parentId: null,
         layer: "content",
         visible: true,
@@ -82,11 +145,20 @@ function interactionArtifacts(sceneRevision: string) {
   });
 }
 
-function evidence(sceneRevision: string, transaction: string, rootEpoch: string) {
+function evidence(
+  sceneRevision: string,
+  transaction: string,
+  rootEpoch: string,
+  targetBindings: readonly { readonly publicNode: string; readonly generation: string }[],
+) {
   return {
     sessionGeneration: "1",
     sceneRevision,
-    targets: [{ session: 1n, node: 1n, generation: 1n }],
+    targets: targetBindings.map((binding) => ({
+      session: 1n,
+      node: BigInt(binding.publicNode),
+      generation: BigInt(binding.generation),
+    })),
     commit: {
       acknowledged: true as const,
       transaction,
@@ -98,12 +170,17 @@ function evidence(sceneRevision: string, transaction: string, rootEpoch: string)
   };
 }
 
-function commitContext(sceneRevision: string, rootEpoch: string): NativeCommitContext {
+function commitContext(
+  sceneRevision: string,
+  rootEpoch: string,
+  targetBindings: NativeCommitContext["targetBindings"],
+): NativeCommitContext {
   return {
     sessionGeneration: "1",
     sceneRevision,
     rootEpoch,
     ...viewport,
+    targetBindings,
   };
 }
 
@@ -173,21 +250,24 @@ describe("native pointer hit authority", () => {
       sessionGeneration: 1n,
       routeGeneration: "native",
     });
-    expect(bridge.publish(evidence("1", "1", "1"))).toEqual({ ok: true, value: true });
 
     const session = createNativeSession({ headless: true });
     try {
       const reconciler = new HostIdentityReconciler();
-      const first = reconciler.reconcile(pointerRoot("auto"));
+      const first = pointerRoot(reconciler, "auto");
+      expect(bridge.publish(evidence("1", "1", "1", first.targetBindings))).toEqual({
+        ok: true,
+        value: true,
+      });
       const firstTransaction = commitNative(
         session,
         first.encoded,
-        commitContext("1", "1"),
+        commitContext("1", "1", first.targetBindings),
         "first",
       );
       waitForCommit(session, firstTransaction);
 
-      admitPointer(session, "\u001b[<0;2;3M", "press");
+      admitPointer(session, "\u001b[<0;2;1M", "press");
       await waitForReadyInput(session);
       const [pressRecords, pressAdmissions] = drainOne(session);
       const pressResults = await bridge.dispatchInputRecordsBatchAsync(
@@ -199,18 +279,21 @@ describe("native pointer hit authority", () => {
         value: { pointer: { targetId: 1n }, targetId: 1n },
       });
 
-      const second = reconciler.reconcile(pointerRoot("none"));
+      const second = pointerRoot(reconciler, "none");
       const secondTransaction = commitNative(
         session,
         second.encoded,
-        commitContext("2", "2"),
+        commitContext("2", "2", second.targetBindings),
         "second",
       );
       waitForCommit(session, secondTransaction);
       expect(host.replaceArtifacts(secondArtifacts)).toEqual({ ok: true, value: true });
-      expect(bridge.publish(evidence("2", "2", "2"))).toEqual({ ok: true, value: true });
+      expect(bridge.publish(evidence("2", "2", "2", second.targetBindings))).toEqual({
+        ok: true,
+        value: true,
+      });
 
-      admitPointer(session, "\u001b[<0;2;3m", "release");
+      admitPointer(session, "\u001b[<0;2;1m", "release");
       await waitForReadyInput(session);
       const [releaseRecords, releaseAdmissions] = drainOne(session);
       const releaseResults = await bridge.dispatchInputRecordsBatchAsync(
