@@ -19,6 +19,7 @@ nav = [
     "guides/common-workflows.md",
     "guides/keyboard-pointer-responsive.md",
     "guides/website-chat.md",
+    "guides/agent-integration.md",
     "guides/web-interactive-composition.md",
     "guides/tailwind-css-migration.md",
     "guides/tailwind-showcase.md",

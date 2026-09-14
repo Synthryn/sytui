@@ -7,6 +7,7 @@ Use the guide that matches the task in front of you:
 - **Share input and styles:** use the [keyboard, pointer, and responsive styling recipe](keyboard-pointer-responsive.md).
 - **Animate a component:** use the [animation and motion recipe](animation-and-motion.md).
 - **Build a chat screen:** use the [website-style chat layout](website-chat.md).
+- **Integrate a coding agent:** use the [generic agent integration recipe](agent-integration.md).
 - **Compose web-style interactions:** use the [interactive composition recipes](web-interactive-composition.md).
 - **Collect input:** use the [forms and editor recipe](forms-editor.md).
 - **Move through a product:** use [navigation and overlays](navigation-overlays.md).

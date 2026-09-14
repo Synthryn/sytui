@@ -23,6 +23,7 @@ const GUIDE_FILES = [
   "keyboard-pointer-responsive.md",
   "responsive-layout.md",
   "website-chat.md",
+  "agent-integration.md",
   "web-interactive-composition.md",
   "forms-editor.md",
   "navigation-overlays.md",
@@ -568,6 +569,171 @@ assert.equal(pending.controller.disposed, true);
 
 void test("executes the Composer lifecycle recipe with keyboard and pointer routes", () =>
   withScratchDirectory("sytui-composer-lifecycle-run", executeComposerLifecycleRecipe));
+
+function executeAgentIntegrationRecipe(scratch) {
+  const document = readFileSync(resolve(GUIDE_ROOT, "agent-integration.md"), "utf8");
+  const recipe = snippets(document)[0];
+  assert.ok(recipe !== undefined, "agent-integration.md has no integration recipe");
+  const fixture = resolve(scratch, "agent-integration-recipe.tsx");
+  const tsconfig = resolve(scratch, "tsconfig.json");
+  writeCookbookTsconfig(tsconfig);
+  const renderCheck = String.raw`
+import assert from "node:assert/strict";
+import { createComponentTestRenderer } from "@sytui/testing";
+
+const prompts = [];
+const workspace = createAgentWorkspace((prompt) => prompts.push(prompt), {
+  maxStreamEntries: 1,
+});
+const renderer = createComponentTestRenderer(workspace.source, {
+  actionRegistry: workspace.actionRegistry,
+  viewport: { columns: 120, rows: 24 },
+});
+
+try {
+  assert.equal(workspace.ingest({ type: "assistant.started", id: "answer", title: "answer" }), true);
+  assert.equal(workspace.ingest({ type: "assistant.delta", id: "answer", text: "partial" }), true);
+  assert.equal(workspace.stream.snapshot.entries.at(-1)?.content, "partial");
+  assert.equal(workspace.ingest({ type: "assistant.completed", id: "answer" }), true);
+  assert.equal(workspace.ingest({ type: "assistant.delta", id: "answer", text: "stale" }), false);
+  assert.equal(workspace.ingest({ type: "tool.started", id: "tool-ok", tool: "tests" }), true);
+  assert.equal(workspace.ingest({ type: "tool.completed", id: "tool-ok", content: "passed" }), true);
+  assert.equal(workspace.ingest({ type: "tool.started", id: "tool-failed", tool: "lint" }), true);
+  assert.equal(workspace.ingest({ type: "tool.failed", id: "tool-failed", error: "failed" }), true);
+  for (let index = 0; index < 4; index += 1) {
+    assert.equal(
+      workspace.ingest({
+        type: "assistant.started",
+        id: "tail-" + String(index),
+      }),
+      true,
+    );
+    assert.equal(
+      workspace.ingest({ type: "assistant.completed", id: "tail-" + String(index), content: "tail" }),
+      true,
+    );
+  }
+  assert.ok(workspace.stream.snapshot.trimmed > 0);
+  await renderer.user.idle();
+
+  assert.equal(renderer.output.frame.columns, 120);
+  assert.equal(renderer.output.frame.rows, 24);
+  assert.equal(renderer.screen.getByRole("log", { name: "agent output" }).role, "log");
+  assert.equal(renderer.screen.getByRole("list", { name: "approvals" }).role, "list");
+  assert.match(renderer.screen.captureText(), /tail/u);
+  assert.doesNotMatch(renderer.screen.captureText(), /partial/u);
+
+  assert.equal(
+    workspace.ingest({
+      type: "approval.requested",
+      request: { id: "run-tests", title: "Run tests", risk: "medium", tool: "shell" },
+    }),
+    true,
+  );
+  await renderer.user.idle();
+  const approve = renderer.screen.getByRole("button", { name: "approve" });
+  assert.equal((await renderer.user.clickTarget(approve)).ok, true);
+  await renderer.user.idle();
+  assert.equal(workspace.approvals.snapshot.history.at(-1)?.decision, "approved");
+  const approvedToken = workspace.approvals.snapshot.history.at(-1)?.instanceToken;
+
+  assert.equal(
+    workspace.ingest({
+      type: "approval.requested",
+      request: { id: "run-tests", title: "Write file", risk: "high", tool: "filesystem" },
+    }),
+    true,
+  );
+  assert.equal(workspace.approvals.approve("run-tests", approvedToken).ok, false);
+  await renderer.user.idle();
+  const reject = renderer.screen.getByRole("button", { name: "reject" });
+  assert.notEqual(reject.nodeId, null);
+  const rejectKeyboard = await workspace.actionRegistry.dispatch(
+    renderer.output.scene,
+    reject.nodeId,
+    { kind: "keyboard", key: "r", modifiers: [] },
+  );
+  if (!rejectKeyboard.ok) throw new Error(JSON.stringify(rejectKeyboard.error));
+  assert.equal(rejectKeyboard.ok, true);
+  await renderer.user.idle();
+  assert.equal(workspace.approvals.snapshot.history.at(-1)?.decision, "rejected");
+
+  const question = {
+    id: "plan",
+    title: "Choose a plan",
+    questions: [{
+      question: "Which plan?",
+      options: [{ label: "fast" }, { label: "safe", recommended: true }],
+    }],
+  };
+  assert.equal(workspace.ingest({ type: "question.requested", request: question }), true);
+  await renderer.user.idle();
+  const safe = renderer.screen.getByRole("button", { name: "safe" });
+  assert.equal((await renderer.user.clickTarget(safe)).ok, true);
+  await renderer.user.idle();
+  const reply = renderer.screen.getByRole("button", { name: "reply" });
+  assert.notEqual(reply.nodeId, null);
+  const replyKeyboard = await workspace.actionRegistry.dispatch(
+    renderer.output.scene,
+    reply.nodeId,
+    { kind: "keyboard", key: "Enter", modifiers: [] },
+  );
+  assert.equal(replyKeyboard.ok, true);
+  await renderer.user.idle();
+  assert.equal(workspace.questions.snapshot.history.at(-1)?.resolution, "replied");
+
+  assert.equal(
+    workspace.ingest({
+      type: "question.requested",
+      request: {
+        id: "cancel-plan",
+        questions: [{ question: "Cancel?", options: [{ label: "yes" }, { label: "no" }] }],
+      },
+    }),
+    true,
+  );
+  await renderer.user.idle();
+  const cancel = renderer.screen.getByRole("button", { name: "cancel" });
+  assert.equal((await renderer.user.clickTarget(cancel)).ok, true);
+  await renderer.user.idle();
+  assert.equal(workspace.questions.snapshot.history.at(-1)?.resolution, "cancelled");
+
+  workspace.composer.setValue("summarize");
+  await renderer.user.idle();
+  const send = renderer.screen.getByRole("button", { name: "send" });
+  assert.equal((await renderer.user.clickTarget(send)).ok, true);
+  await renderer.user.idle();
+  assert.deepEqual(prompts, ["summarize"]);
+  const stop = renderer.screen.getByRole("button", { name: "stop" });
+  assert.equal((await renderer.user.clickTarget(stop)).ok, true);
+  await renderer.user.idle();
+
+  const resized = await renderer.user.resize(20, 24);
+  assert.equal(resized.ok, true);
+  assert.equal(renderer.output.frame.columns, 20);
+  assert.equal(renderer.output.frame.rows, 24);
+  assert.equal(renderer.screen.getByRole("log", { name: "agent output" }).role, "log");
+  assert.equal(renderer.screen.getByRole("list", { name: "questions" }).role, "list");
+  assert.match(renderer.screen.captureText(), /agent/u);
+} finally {
+  assert.equal(renderer.dispose().ok, true);
+  workspace.dispose();
+}
+`;
+  writeFileSync(fixture, `${recipe.source}\n${renderCheck}`, "utf8");
+  const result = spawnSync(process.execPath, [TSX_CLI, "--tsconfig", tsconfig, fixture], {
+    cwd: REPOSITORY_ROOT,
+    encoding: "utf8",
+  });
+  assert.equal(
+    result.status,
+    0,
+    `agent integration recipe failed:\n${result.stdout}${result.stderr}`,
+  );
+}
+
+void test("runs the agent integration recipe at 120 and 20 columns", () =>
+  withScratchDirectory("sytui-agent-integration-run", executeAgentIntegrationRecipe));
 
 function writeCookbookTsconfig(path) {
   writeFileSync(
