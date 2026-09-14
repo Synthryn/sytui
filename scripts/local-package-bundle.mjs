@@ -1,13 +1,14 @@
 #!/usr/bin/env node
 
 import {
+  constants,
+  copyFileSync,
   existsSync,
   lstatSync,
   mkdirSync,
   mkdtempSync,
   readdirSync,
   realpathSync,
-  renameSync,
   rmSync,
   statSync,
   writeFileSync,
@@ -154,15 +155,66 @@ function assertExternalOutput(root, output) {
   }
 }
 
-function publishBundle(staging, output) {
-  assertDestinationAbsent(output);
+function directoryIdentity(path) {
+  let metadata;
   try {
-    renameSync(staging, output);
+    metadata = lstatSync(path);
   } catch (error) {
-    throw new Error(`local package bundle output became unavailable or already exists: ${output}`, {
+    throw new Error(`local package bundle output changed during publication: ${path}`, {
       cause: error,
     });
   }
+  if (!metadata.isDirectory() || metadata.isSymbolicLink()) {
+    throw new Error(`local package bundle output changed during publication: ${path}`);
+  }
+  return Object.freeze({ device: metadata.dev, inode: metadata.ino });
+}
+
+function assertDirectoryIdentity(path, expected) {
+  const actual = directoryIdentity(path);
+  if (actual.device !== expected.device || actual.inode !== expected.inode) {
+    throw new Error(`local package bundle output changed during publication: ${path}`);
+  }
+}
+
+function claimDestination(path) {
+  try {
+    mkdirSync(path);
+  } catch (error) {
+    if (error?.code === "EEXIST") {
+      assertDestinationAbsent(path);
+      throw new Error(`local package bundle output became unavailable: ${path}`, {
+        cause: error,
+      });
+    }
+    throw error;
+  }
+  return directoryIdentity(path);
+}
+
+function copyPublishedTree(source, destination, root, identity) {
+  assertDirectoryIdentity(root, identity);
+  for (const entry of readdirSync(source, { withFileTypes: true })) {
+    const sourcePath = join(source, entry.name);
+    const destinationPath = join(destination, entry.name);
+    if (entry.isDirectory()) {
+      mkdirSync(destinationPath);
+      assertDirectoryIdentity(root, identity);
+      copyPublishedTree(sourcePath, destinationPath, root, identity);
+      continue;
+    }
+    if (!entry.isFile()) {
+      throw new Error(`local package bundle staging contains an unsupported entry: ${sourcePath}`);
+    }
+    copyFileSync(sourcePath, destinationPath, constants.COPYFILE_EXCL);
+    assertDirectoryIdentity(root, identity);
+  }
+}
+
+export function publishBundle(staging, output, { afterClaim = () => {} } = {}) {
+  const identity = claimDestination(output);
+  afterClaim(output, identity);
+  copyPublishedTree(staging, output, output, identity);
 }
 
 function writeConsumer(directory, bundleDirectory, records) {
@@ -282,6 +334,7 @@ export function runLocalPackageBundle({
   validateArchive = assertPackedArchive,
   smoke = runConsumerSmoke,
   validateClosure = assertPackagedClosure,
+  publish = publishBundle,
 } = {}) {
   assertSupportedNode(nodeVersion);
   if (typeof outputDirectory !== "string" || outputDirectory.length === 0) {
@@ -347,7 +400,7 @@ export function runLocalPackageBundle({
     if (actual.size !== expected.size || [...actual].some((entry) => !expected.has(entry))) {
       throw new Error("local package bundle output contains unexpected files");
     }
-    publishBundle(staging, output);
+    publish(staging, output);
     return Object.freeze({ directory: output, manifest: Object.freeze(manifest) });
   } finally {
     rmSync(staging, { force: true, recursive: true });

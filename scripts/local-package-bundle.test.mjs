@@ -1,12 +1,14 @@
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
 import {
+  lstatSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
   readdirSync,
   rmSync,
+  renameSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -16,6 +18,7 @@ import test from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import {
   parseArguments,
+  publishBundle,
   runConsumerSmoke,
   runLocalPackageBundle,
 } from "./local-package-bundle.mjs";
@@ -346,12 +349,50 @@ void test("does not replace an empty destination created during publish", () => 
       () =>
         runLocalPackageBundle(
           options(value, output, {
-            smoke: () => mkdirSync(output),
+            publish(staging, destination) {
+              mkdirSync(destination);
+              publishBundle(staging, destination);
+            },
           }),
         ),
       /local package bundle output already exists as a directory/u,
     );
     assert.deepEqual(readdirSync(output), []);
+  } finally {
+    rmSync(value.root, { force: true, recursive: true });
+    rmSync(value.outputRoot, { force: true, recursive: true });
+  }
+});
+
+void test("does not write after a claimed destination is substituted", () => {
+  const value = fixture();
+  const output = join(value.outputRoot, "bundle");
+  const movedClaim = join(value.outputRoot, "claimed-output");
+  let replacementIdentity;
+  try {
+    assert.throws(
+      () =>
+        runLocalPackageBundle(
+          options(value, output, {
+            publish(staging, destination) {
+              publishBundle(staging, destination, {
+                afterClaim() {
+                  renameSync(destination, movedClaim);
+                  mkdirSync(destination);
+                  writeFileSync(join(destination, "keep.txt"), "keep");
+                  replacementIdentity = lstatSync(destination);
+                },
+              });
+            },
+          }),
+        ),
+      /local package bundle output changed during publication/u,
+    );
+    const finalIdentity = lstatSync(output);
+    assert.equal(finalIdentity.dev, replacementIdentity.dev);
+    assert.equal(finalIdentity.ino, replacementIdentity.ino);
+    assert.deepEqual(readdirSync(output), ["keep.txt"]);
+    assert.equal(readFileSync(join(output, "keep.txt"), "utf8"), "keep");
   } finally {
     rmSync(value.root, { force: true, recursive: true });
     rmSync(value.outputRoot, { force: true, recursive: true });
