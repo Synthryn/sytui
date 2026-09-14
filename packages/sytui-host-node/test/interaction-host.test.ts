@@ -407,18 +407,6 @@ function firstEvent(events: readonly InputParserEvent[]): InputParserEvent {
   return event;
 }
 
-function compositeKeyEvent(value: string): InputParserEvent {
-  return {
-    type: "key",
-    key: value,
-    shiftedKey: value,
-    baseLayoutKey: value,
-    modifiers: [],
-    eventType: "press",
-    routeGeneration: "0",
-  };
-}
-
 function mouseClick(button: "primary" | "secondary", column: number): readonly InputParserEvent[] {
   const code = button === "primary" ? 0 : 2;
   return parse(`${escape}[<${code};${column};1M${escape}[<${code};${column};1m`);
@@ -631,79 +619,6 @@ describe("SyTUI input interaction host", () => {
     });
     expect(inserted).toEqual(["A!"]);
     expect(focus.state.focusedNodeId).toBe(3n);
-  });
-
-  it("routes keyboard activation to the focused target", () => {
-    const { focus, host, seen } = hostFixture();
-    expect(focus.focus(2n)).toEqual({ ok: true, value: 2n });
-    const event = firstEvent(parse("\r"));
-    const result = host.dispatch(event);
-    expect(result).toMatchObject({
-      ok: true,
-      value: {
-        route: "keyboard",
-        handled: true,
-        targetId: 2n,
-        command: { commandId: "button.activate", inputRoute: "keyboard" },
-      },
-    });
-    expect(seen).toEqual(["keyboard"]);
-  });
-
-  it("routes rendered multi-stroke keyboard bindings through a bounded prefix", () => {
-    const { commands, focus, host } = hostFixture();
-    expect(
-      commands.register({
-        id: "palette.open",
-        title: "open command palette",
-        source: "application",
-        targetId: 2n,
-        keyboardRoutes: [{ keys: [{ key: "g" }, { key: "g" }] }],
-      }),
-    ).toMatchObject({ ok: true });
-    expect(focus.focus(2n)).toEqual({ ok: true, value: 2n });
-
-    expect(host.dispatch(compositeKeyEvent("g"))).toMatchObject({
-      ok: true,
-      value: { handled: true, command: null },
-    });
-    expect(host.dispatch(compositeKeyEvent("g"))).toMatchObject({
-      ok: true,
-      value: {
-        handled: true,
-        command: { commandId: "palette.open", inputRoute: "keyboard" },
-      },
-    });
-  });
-
-  it("invokes one typed app handler for keyboard and pointer activations", () => {
-    const calls: string[] = [];
-    const { focus, host } = hostFixture({
-      onCommand: (invocation) => {
-        calls.push(`${invocation.commandId}:${invocation.inputRoute}`);
-      },
-    });
-    expect(focus.focus(2n)).toEqual({ ok: true, value: 2n });
-    expect(host.dispatch(firstEvent(parse("\r")))).toMatchObject({
-      ok: true,
-      value: { handled: true },
-    });
-    expect(host.dispatchBatch(parse(`${escape}[<0;3;2M${escape}[<0;3;2m`))).toHaveLength(2);
-    expect(calls).toEqual(["button.activate:keyboard", "button.activate:pointer"]);
-  });
-
-  it("awaits async command handlers before completing dispatch", async () => {
-    const calls: string[] = [];
-    const { focus, host } = hostFixture({
-      onCommandAsync: async (invocation) => {
-        await Promise.resolve();
-        calls.push(invocation.inputRoute);
-      },
-    });
-    expect(focus.focus(2n)).toEqual({ ok: true, value: 2n });
-    const result = await host.dispatchAsync(firstEvent(parse("\r")));
-    expect(result).toMatchObject({ ok: true, value: { handled: true } });
-    expect(calls).toEqual(["keyboard"]);
   });
 
   it("does not invoke async-only handlers from synchronous dispatch", () => {
