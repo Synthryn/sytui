@@ -51,8 +51,23 @@ const CATEGORIES = new Set<SytuiFailureDiagnosticCategory>([
 const TEXT_ENCODER = new TextEncoder();
 const IDENTIFIER = /^[A-Za-z][A-Za-z0-9_$.-]*$/u;
 const PATH_OR_URL = /(?:[\\/]|:\/\/|\b[A-Za-z]:\\)/u;
-const SECRET =
-  /(?:password|passwd|passphrase|secret|token|credential|authorization|private[_-]?key)\s*[:=\s]/iu;
+const SECRET_ASSIGNMENT =
+  /(?:password|passwd|passphrase|secret|token|credential|authorization|private[_-]?key)\s*[:=]\s*\S+/iu;
+const AUTH_SCHEME = /\b(?:bearer|basic|jwt)\s+\S+/iu;
+const SECRET_WORDS = Object.freeze([
+  "password",
+  "passwd",
+  "passphrase",
+  "secret",
+  "token",
+  "credential",
+  "authorization",
+  "privatekey",
+  "apikey",
+  "accesskey",
+  "clientsecret",
+  "refreshtoken",
+]);
 
 /**
  * Build an opt-in report from an already-adapted failure.
@@ -160,15 +175,36 @@ function componentAncestry(value: readonly unknown[] | undefined): readonly stri
 }
 
 function safeIdentifier(value: unknown): string | null {
-  if (typeof value !== "string" || !IDENTIFIER.test(value)) return null;
+  if (typeof value !== "string" || !IDENTIFIER.test(value) || containsSensitiveIdentifier(value)) {
+    return null;
+  }
   return boundedText(value);
 }
 
 function boundedRemedy(value: string | undefined, stage: SytuiFailureDiagnosticStage): string {
-  if (value === undefined || PATH_OR_URL.test(value) || SECRET.test(value)) {
+  if (value === undefined || PATH_OR_URL.test(value) || containsSensitiveText(value)) {
     return DEFAULT_REMEDIES[stage];
   }
   return boundedText(value);
+}
+
+function containsSensitiveText(value: string): boolean {
+  if (SECRET_ASSIGNMENT.test(value) || AUTH_SCHEME.test(value)) return true;
+  return SECRET_WORDS.some((word) => obfuscatedWord(value, word));
+}
+
+function containsSensitiveIdentifier(value: string): boolean {
+  const normalized = value
+    .normalize("NFKC")
+    .replace(/[\s._-]+/gu, "")
+    .toLowerCase();
+  return SECRET_WORDS.some((word) => normalized.includes(word));
+}
+
+function obfuscatedWord(value: string, word: string): boolean {
+  const pattern = new RegExp(word.split("").join("[\\s._-]*"), "iu");
+  const match = value.match(pattern)?.[0];
+  return match !== undefined && /[\s._-]/u.test(match);
 }
 
 function boundedText(value: string): string {

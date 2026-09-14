@@ -101,6 +101,8 @@ export {
   type SytuiError,
 } from "./errors.ts";
 
+export * from "./error-diagnostics.ts";
+
 export type {
   SytuiActionHandlers,
   SytuiActionPolicy,

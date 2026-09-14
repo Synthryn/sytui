@@ -29,6 +29,10 @@ const inputBindingDeclaration = readFileSync(
   join(import.meta.dirname, "..", "dist", "input-binding.d.ts"),
   "utf8",
 );
+const errorDiagnosticsDeclaration = readFileSync(
+  join(import.meta.dirname, "..", "dist", "error-diagnostics.d.ts"),
+  "utf8",
+);
 
 function isPrivateSubpathResolutionError(error) {
   return error?.code === "ERR_PACKAGE_PATH_NOT_EXPORTED";
@@ -53,6 +57,9 @@ test("compiled facade entrypoint exposes the application lifecycle", () => {
   assert.deepEqual(Object.keys(facade).toSorted(), [
     "DEFAULT_RESOURCE_PROFILE",
     "DEFAULT_STYLE_CONTRAST_RATIO",
+    "MAX_LOCAL_FAILURE_DIAGNOSTIC_BYTES",
+    "MAX_LOCAL_FAILURE_DIAGNOSTIC_DEPTH",
+    "MAX_LOCAL_FAILURE_DIAGNOSTIC_TEXT_BYTES",
     "SytuiAppError",
     "assessStyleContrast",
     "attachInput",
@@ -68,6 +75,7 @@ test("compiled facade entrypoint exposes the application lifecycle", () => {
     "createSytuiAuthAdapter",
     "createSytuiExtensionAdapter",
     "createSytuiExternalEditorAdapter",
+    "createSytuiFailureDiagnostic",
     "createSytuiRenderRoot",
     "createSytuiSettingsForm",
     "createSytuiSettingsSource",
@@ -82,6 +90,7 @@ test("compiled facade entrypoint exposes the application lifecycle", () => {
     "formatSytuiError",
     "glyph",
     "isSytuiError",
+    "isSytuiFailureDiagnostic",
     "loadComponentRunnerHandle",
     "parseKeySequence",
     "runApp",
@@ -104,6 +113,30 @@ test("compiled facade entrypoint exposes the application lifecycle", () => {
   assert.equal(typeof facade.createAppSource, "function");
   assert.equal(typeof facade.staticSource, "function");
   assert.equal(facade.cx("col", false, ["gap-1", null, "bg-surface"]), "col gap-1 bg-surface");
+});
+
+test("compiled facade exposes bounded local failure diagnostics", () => {
+  const failure = new facade.SytuiAppError({
+    code: "SYTUI_APP_RENDER_FAILURE",
+    message: "SYTUI_THEME_UNRESOLVED",
+    remedy: "choose a declared theme token",
+  });
+  const diagnostic = facade.createSytuiFailureDiagnostic(failure, {
+    enabled: true,
+    component: "Dashboard",
+    ancestry: ["App", "Dashboard"],
+  });
+
+  assert.deepEqual(diagnostic, {
+    code: "SYTUI_APP_RENDER_FAILURE",
+    stage: "render",
+    category: "theme",
+    component: "Dashboard",
+    ancestry: ["App", "Dashboard"],
+    remedy: "choose a declared theme token",
+  });
+  assert.equal(facade.isSytuiFailureDiagnostic(diagnostic), true);
+  assert.equal(facade.MAX_LOCAL_FAILURE_DIAGNOSTIC_DEPTH, 8);
 });
 
 test("compiled facade attaches a controlled input without a scene ID", () => {
@@ -189,6 +222,7 @@ test("compiled facade entrypoint accepts a custom theme without internal imports
 test("packed facade declarations keep styling types on the public graph", () => {
   assert.match(publicTypesDeclaration, /SytuiStyleClassName/u);
   assert.match(publicTypesDeclaration, /SytuiClassNameValue/u);
+  assert.match(errorDiagnosticsDeclaration, /SytuiFailureDiagnostic/u);
   assert.doesNotMatch(publicTypesDeclaration, /from ["']@sytui\/(?:core|jsx|ui|spec)["']/u);
   assert.doesNotMatch(declaration, /from ["']@sytui\/(?:core|jsx|ui|spec)["']/u);
 });

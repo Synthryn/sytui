@@ -72,20 +72,21 @@ describe("local failure diagnostics", () => {
       new SytuiAppError({
         code: "SYTUI_APP_RENDER_FAILURE",
         message: "render failed",
-        remedy: "repair the renderer",
+        remedy: "repair s.e.c.r.e.t",
       }),
       {
         enabled: true,
-        component: "/private/project/SecretComponent",
-        ancestry: ["Root", "/private/project", "Bearer super-secret"],
+        component: "api.key",
+        ancestry: ["Root", "/private/project", "s.e.c.r.e.t", "client-secret"],
       },
     );
     expect(redacted).toMatchObject({
       component: null,
       ancestry: ["Root"],
+      remedy: "repair the render boundary and try again",
     });
     expect(JSON.stringify(redacted)).not.toContain("private");
-    expect(JSON.stringify(redacted)).not.toContain("super-secret");
+    expect(JSON.stringify(redacted)).not.toContain("secret");
   });
 
   it("fails closed for hostile values, paths, secrets, and forged options", () => {
