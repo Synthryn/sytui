@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url";
 import { join } from "node:path";
 import { test } from "node:test";
 import { createTerminalModel } from "./terminal-model.mjs";
+import { captureOverlayCase, OVERLAY_CASES } from "./overlay-pty.mjs";
 
 const PACKAGE_ROOT = fileURLToPath(new URL("../", import.meta.url));
 const VIEWPORT = Object.freeze({ columns: 80, rows: 32 });
@@ -35,6 +36,29 @@ if (!ptyAvailable) {
       );
       assert.ok(output.includes("\u001b[?1049h"), "missing alternate-screen setup");
       assert.ok(output.includes("\u001b[?1049l"), "missing alternate-screen teardown");
+    },
+  );
+}
+
+if (!ptyAvailable) {
+  void test("captures public popover and drawer transitions through a bounded PTY matrix", {
+    ...testOptions,
+    skip: "node-pty cannot allocate a local PTY",
+  });
+} else {
+  void test(
+    "captures public popover and drawer transitions through a bounded PTY matrix",
+    testOptions,
+    async () => {
+      for (const testCase of OVERLAY_CASES) {
+        const capture = await captureOverlayCase(testCase, nodePty);
+        assert.equal(capture.markers.length, 4);
+        assert.equal(capture.styleEnvironment.noColor, false);
+        assert.notEqual(capture.styleEnvironment.colorDepth, "monochrome");
+        assert.ok(capture.rawAnsi.includes("\u001b[?1049h"));
+        assert.ok(capture.rawAnsi.includes("\u001b[?1049l"));
+        assert.ok(capture.screen.every((row) => row.length === testCase.columns));
+      }
     },
   );
 }

@@ -63,6 +63,33 @@ native emulator pixels. For SSH evidence, run the showcase through the actual
 SSH target and record the host, terminal, dimensions, colour mode, and route
 separately from the local PTY result.
 
+The PTY matrix also drives the public `showcase.popover.open`/
+`showcase.popover.close` and `showcase.drawer.open`/`showcase.drawer.close`
+actions against the current build artifact. It captures the popover at `120x32`
+and the narrow drawer at `20x16`, waits for each committed frame, checks raw ANSI
+cursor bounds and cell geometry, and verifies underlay and focus-scope behavior.
+The harness removes ambient `NO_COLOR`, sets `TERM=xterm-256color` and
+`COLORTERM=truecolor`, and records the resolved style environment in its
+manifest; an unexpected monochrome negotiation fails the capture.
+Run it with the package PTY checks:
+
+```sh
+mise exec node@22 -- npm run pty --workspace=@example/sytui-showcase
+```
+
+To retain repeatable ANSI and plain-cell evidence outside the repository, build
+the package and write the matrix to `/tmp` (no PNGs are produced or committed):
+
+```sh
+mise exec node@22 -- npm run build --workspace=@example/sytui-showcase
+mise exec node@22 -- node examples/sytui-showcase/test/capture-overlays.mjs \
+  --output /tmp/sytui-showcase-overlay-capture
+```
+
+The capture manifest records the Node version, viewport, ANSI path, and open
+screen path. Treat these PTY captures as terminal-cell evidence, not native
+emulator pixels.
+
 For a repeatable visual capture:
 
 1. Build the showcase and run `capture-terminal` with an explicit output path,
