@@ -114,16 +114,26 @@ void test("documents explicit NO_COLOR and terminal color negotiation", () => {
 
 void test("documents className monochrome cues and links the environment contract", () => {
   const source = readFileSync(resolve(SITE, "getting-started/styling.md"), "utf8");
+  const responsive = readFileSync(resolve(SITE, "guides/keyboard-pointer-responsive.md"), "utf8");
   assert.match(source, /`className` does not bypass terminal capability negotiation/u);
   assert.match(source, /semantic `fg-\*`, `bg-\*`, and `border-\*` paint lowers/u);
-  assert.match(source, /Focus, hover, selected, and active cues use `inverse`/u);
-  assert.match(source, /disabled content\s+uses `dim`/u);
+  assert.match(source, /`mouse:hover:inverse` is\s+pointer-only hover/u);
+  assert.match(source, /`focus-visible:underline` is keyboard-visible focus/u);
+  assert.match(source, /`active:inverse active:underline` is the pressed state/u);
+  assert.match(source, /`disabled:dim disabled:fg-muted` marks an unavailable control/u);
+  assert.match(source, /hover and active retain `inverse`/u);
+  assert.match(source, /focus-visible retains the\s+underline/u);
+  assert.match(source, /disabled retains `dim` plus muted emphasis/u);
   assert.match(source, /\.\.\/concepts\/lifecycle\.md\)/u);
   assert.match(
     source,
     /\.\.\/concepts\/terminal-model\.md#style-environment-and-no-color-negotiation/u,
   );
   assert.match(source, /\.\.\/guides\/themes-utilities\.md/u);
+  assert.match(responsive, /20, 40, and 80 columns/u);
+  assert.match(responsive, /mouse:hover:inverse/u);
+  assert.match(responsive, /focus-visible:underline/u);
+  assert.match(responsive, /disabled:dim\s+disabled:fg-muted/u);
 });
 
 void test("documents semantic truecolor tokens and negotiated Tailwind overrides", () => {

@@ -35,7 +35,8 @@ const theme = defineTheme({
 
 const buttonParts = (viewport: UIViewport): ButtonPartStyles => ({
   root: {
-    className: "focus:border-focus active:underline",
+    className:
+      "mouse:hover:inverse focus-visible:underline active:inverse active:underline disabled:dim disabled:fg-muted",
     style: withResponsiveStyle(undefined, viewport),
   },
   content: { className: "fg-accent bold" },
@@ -55,6 +56,7 @@ export function BuildScreen(state: BuildState, viewport: UIViewport = fallbackVi
         <Button
           className="@narrow:w-full @wide:w-24"
           commandId="build.run"
+          disabled={state.runs >= 3}
           label="run build"
           partStyles={buttonParts(viewport)}
         >
@@ -110,11 +112,14 @@ columns and uses a 24-cell width above it. At 20 columns, the button label is
 shortened to `Run`, while its accessible label remains `run build`.
 
 `ButtonPartStyles` makes `root` and `content` the only valid part keys. The
-root adds focus and active cues; the content keeps the action text accented.
-Catalogue style precedence is default recipe, caller `className`, typed
-`style`, then the most-specific `partStyles` override. Keep focus, selected,
-active, and disabled cues meaningful without colour because a no-colour host
-may lower semantic tokens to monochrome emphasis.
+root's `mouse:hover:inverse` cue requires pointer capability; it does not
+imply focus. `focus-visible:underline` marks keyboard-visible focus, while
+`active:inverse active:underline` marks the press itself. `disabled:dim
+disabled:fg-muted` keeps the three-run limit legible and removes activation.
+Use `focus:` when every focus modality should share a cue. Catalogue style
+precedence is default recipe, caller `className`, typed `style`, then the
+most-specific `partStyles` override. In a no-color host, inverse, underline,
+and dim remain observable without semantic color tokens.
 
 Validate the same view at 20, 40, and 80 columns. The cookbook contract
 compiles this snippet against the public packages and renders the narrow form;

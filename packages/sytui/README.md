@@ -58,9 +58,15 @@ paint (`opacity-N`, `rounded`, `rounded-N`, named `rounded-sm` through
 emphasis (`bold`, `font-bold`, `dim`, `inverse`, `italic`, `underline`), text
 alignment (`text-left`, `text-center`, `text-right`, `text-start`, `text-end`),
 and behavior (`truncate`, `disabled`). State, capability, and named-condition variants are
-available as prefixes such as `focus:`, `focus-within:`, `selected:`,
-`ansi256:`, `mouse:`, `reduced-motion:`, and `@compact:`. The corresponding
-condition name is supplied through `style.conditions`.
+available as prefixes such as `focus:`, `focus-visible:`, `focus-within:`,
+`hover:`, `selected:`, `active:`, `disabled:`, `ansi256:`, `mouse:`,
+`reduced-motion:`, and `@compact:`. For an interactive control, combine
+`mouse:hover:inverse`, `focus-visible:underline`,
+`active:inverse active:underline`, and `disabled:dim disabled:fg-muted` so
+pointer hover, keyboard-visible focus, press, and unavailable states remain
+distinct without relying on color. `mouse:` gates pointer-only styling;
+`focus:` matches focus from any modality and hover never implies focus. The
+corresponding condition name is supplied through `style.conditions`.
 
 `style.utilities` remains available for typed style objects. If both forms are
 present, `className` utilities are applied first and `style.utilities` second.

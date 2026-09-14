@@ -4,14 +4,21 @@
 /** @jsxImportSource sytui */
 
 import { cx } from "sytui";
-import { Panel, Stack, Text } from "sytui/ui";
+import { Button, Panel, Stack, Text } from "sytui/ui";
 
-export function StatusPanel() {
+export function StatusPanel({ refreshDisabled = false }: { refreshDisabled?: boolean } = {}) {
   return (
     <Panel className={cx("col gap-1 p-1 bg-surface border-border")} label="status">
       <Text className="fg-accent bold" text="ready" />
       <Stack className="row gap-1" direction="row">
         <Text className="fg-muted" text="connected" />
+        <Button
+          className="mouse:hover:inverse focus-visible:underline active:inverse active:underline disabled:dim disabled:fg-muted"
+          disabled={refreshDisabled}
+          label="refresh status"
+        >
+          Refresh
+        </Button>
       </Stack>
     </Panel>
   );
@@ -34,9 +41,15 @@ terminal fallbacks.
 `className` does not bypass terminal capability negotiation. In a no-color
 environment, layout, spacing, state, and emphasis utilities still apply, while
 semantic `fg-*`, `bg-*`, and `border-*` paint lowers to the terminal default.
-Focus, hover, selected, and active cues use `inverse`, and disabled content
-uses `dim`, so the state remains visible without color. Read the resolved
-decision from [`app.styleEnvironment`](../concepts/lifecycle.md)
+The recipe keeps pointer and keyboard cues separate: `mouse:hover:inverse` is
+pointer-only hover, `focus-visible:underline` is keyboard-visible focus,
+`active:inverse active:underline` is the pressed state, and
+`disabled:dim disabled:fg-muted` marks an unavailable control. `focus:` means
+focus from any input modality; hover never implies focus. In a no-color
+environment, hover and active retain `inverse`, focus-visible retains the
+underline, and disabled retains `dim` plus muted emphasis, so the cues do not
+depend on color. Read the resolved decision from
+[`app.styleEnvironment`](../concepts/lifecycle.md)
 and see the [terminal no-color rules](../concepts/terminal-model.md#style-environment-and-no-color-negotiation)
 before adding a fallback class.
 
@@ -56,7 +69,7 @@ Use `cx` when a component combines multiple or conditional utility strings.
 Unknown utilities are input errors, not silently ignored styles.
 
 State and capability variants are available when the component needs them:
-`focus:`, `focus-within:`, `selected:`, `active:`, `mono:`, `ansi256:`,
-`truecolor:`, `mouse:`, `reduced-motion:`, and named conditions such as
-`@compact:`. Next: exercise the resulting screen in [Test behavior before the
-terminal](testing.md).
+`focus:`, `focus-visible:`, `focus-within:`, `hover:`, `selected:`, `active:`,
+`disabled:`, `mono:`, `ansi256:`, `truecolor:`, `mouse:`, `reduced-motion:`,
+and named conditions such as `@compact:`. Next: exercise the resulting screen
+in [Test behavior before the terminal](testing.md).
