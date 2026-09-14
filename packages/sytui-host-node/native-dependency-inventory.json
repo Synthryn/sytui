@@ -328,7 +328,7 @@
       "authors": ["Dan Gohman <dev@sunfishcode.online>"],
       "repository": "https://github.com/sunfishcode/linux-raw-sys",
       "dependencies": [],
-      "features": ["auxvec", "elf", "errno", "general", "ioctl", "no_std", "prctl"],
+      "features": ["auxvec", "elf", "errno", "general", "ioctl", "no_std", "prctl", "system"],
       "licenseFiles": [
         {
           "path": "LICENSE-APACHE",
@@ -687,7 +687,7 @@
         "linux-raw-sys@0.12.1",
         "windows-sys@0.61.2"
       ],
-      "features": ["alloc", "fs", "process", "pty", "std", "termios"],
+      "features": ["alloc", "fs", "process", "pty", "std", "system", "termios"],
       "licenseFiles": [
         {
           "path": "LICENSE-APACHE",
@@ -934,5 +934,5 @@
       "copyrightFiles": []
     }
   ],
-  "inventorySha256": "78365fee7092cc03ac7922db321ca3794d08534d3a3231526b0fc4d9bb0d3d9f"
+  "inventorySha256": "f782dc434a88a84c03403000f60b5a01111ba2800fda47da67ce035c6f484683"
 }
