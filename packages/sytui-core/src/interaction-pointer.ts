@@ -60,6 +60,11 @@ export interface HitTestResult {
   readonly layer: VisualLayer;
 }
 
+/** Optional authoritative hit resolver supplied by a native host. */
+export type HitTestResolver = (
+  input: Extract<InteractionInput, { readonly kind: "pointer" | "wheel" }>,
+) => InteractionResult<HitTestResult | null> | undefined;
+
 function finiteInteger(value: number): boolean {
   return Number.isFinite(value) && Number.isInteger(value);
 }
@@ -325,6 +330,8 @@ export class PointerRouter {
   readonly #hitTester: HitTester;
   readonly #dispatcher: EventDispatcher;
   readonly #isTargetAllowed: (targetId: NodeId, ownerId: NodeId) => boolean;
+  readonly #resolveHitTest: HitTestResolver | undefined;
+  readonly #isCaptureEligible: ((targetId: NodeId) => boolean | undefined) | undefined;
   readonly #pointers = new Map<number, PointerState>();
 
   constructor(
@@ -332,11 +339,21 @@ export class PointerRouter {
     dispatcher: EventDispatcher,
     options: Readonly<{
       readonly isTargetAllowed?: (targetId: NodeId, ownerId: NodeId) => boolean;
+      readonly resolveHitTest?: HitTestResolver;
+      readonly isCaptureEligible?: (targetId: NodeId) => boolean | undefined;
     }> = {},
   ) {
     this.#hitTester = hitTester;
     this.#dispatcher = dispatcher;
     this.#isTargetAllowed = options.isTargetAllowed ?? (() => true);
+    this.#resolveHitTest = options.resolveHitTest;
+    this.#isCaptureEligible = options.isCaptureEligible;
+  }
+
+  private hitTest(
+    input: Extract<InteractionInput, { readonly kind: "pointer" | "wheel" }>,
+  ): InteractionResult<HitTestResult | null> {
+    return this.#resolveHitTest?.(input) ?? this.#hitTester.hitTest(input.column, input.row);
   }
 
   press(
@@ -346,7 +363,7 @@ export class PointerRouter {
     if (!validPointerId(input.pointerId) || this.#pointers.has(input.pointerId)) {
       return failure(this.pointerError("press", String(input.pointerId)));
     }
-    const hit = this.#hitTester.hitTest(input.column, input.row);
+    const hit = this.hitTest(input);
     if (!hit.ok) return hit;
     const hitValue = this.allowedHit(hit.value);
     if (
@@ -389,7 +406,7 @@ export class PointerRouter {
     const state = this.#pointers.get(input.pointerId);
     if (state === undefined) return success(this.emptyPointerOutcome(true));
     this.#pointers.delete(input.pointerId);
-    const hit = this.#hitTester.hitTest(input.column, input.row);
+    const hit = this.hitTest(input);
     if (!hit.ok) return hit;
     const hitValue = this.allowedHit(hit.value);
     if (
@@ -438,7 +455,7 @@ export class PointerRouter {
       return failure(this.pointerError("move", String(input.pointerId)));
     }
     const state = this.#pointers.get(input.pointerId);
-    const hit = this.#hitTester.hitTest(input.column, input.row);
+    const hit = this.hitTest(input);
     if (!hit.ok) return hit;
     const hitValue = this.allowedHit(hit.value);
     if (
@@ -481,7 +498,7 @@ export class PointerRouter {
     if (
       state === undefined ||
       !pointerTargetEnabled(this.#dispatcher.getTarget(targetId)) ||
-      !this.#hitTester.isCaptureEligible(targetId) ||
+      !(this.#isCaptureEligible?.(targetId) ?? this.#hitTester.isCaptureEligible(targetId)) ||
       !this.#isTargetAllowed(targetId, state.pressedOwnerId)
     ) {
       return failure(this.pointerError("capture", "missing pointer or target"));
@@ -540,7 +557,7 @@ export class PointerRouter {
     if (!validPointerId(input.pointerId)) {
       return failure(this.pointerError("wheel", String(input.pointerId)));
     }
-    const hit = this.#hitTester.hitTest(input.column, input.row);
+    const hit = this.hitTest(input);
     if (!hit.ok) return hit;
     const hitValue = this.allowedHit(hit.value);
     if (

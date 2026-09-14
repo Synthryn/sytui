@@ -3,6 +3,7 @@ import type {
   NativeInputDrain,
   NativeInputRecord,
   NativeInputTarget,
+  NativeHitTestReceipt,
   NativeInputFeedAcknowledgement,
 } from "./native-public-types.ts";
 import type {
@@ -10,6 +11,7 @@ import type {
   InputKeyEvent,
   InputModifier,
   InputMouseEvent,
+  InputNativeHitTest,
   InputParserErrorEvent,
   InputParserEvent,
   InputReplyEvent,
@@ -314,6 +316,107 @@ function optionalTarget(
   });
 }
 
+function hitTestTarget(
+  value: unknown,
+  label: string,
+  artifactPath: string,
+  invalid: NativeInputInvalid,
+): Readonly<{ readonly session: bigint; readonly node: bigint; readonly generation: bigint }> {
+  const target = optionalTarget(value, artifactPath, invalid);
+  if (target === null)
+    throw invalid(`the artifact returned a native hit receipt without ${label}`, artifactPath);
+  const parse = (candidate: string, field: string): bigint => {
+    if (!/^[1-9][0-9]*$/u.test(candidate))
+      throw invalid(`the artifact returned an invalid native hit ${label} ${field}`, artifactPath);
+    try {
+      return BigInt(candidate);
+    } catch {
+      throw invalid(`the artifact returned an invalid native hit ${label} ${field}`, artifactPath);
+    }
+  };
+  return {
+    session: parse(target.session, "session"),
+    node: parse(target.node, "node"),
+    generation: parse(target.generation, "generation"),
+  };
+}
+
+export function nativeHitTestReceipt(
+  value: unknown,
+  artifactPath: string,
+  invalid: NativeInputInvalid,
+): NativeHitTestReceipt | null {
+  if (value === undefined || value === null) return null;
+  if (!isRecord(value))
+    throw invalid("the artifact returned an invalid native hit receipt", artifactPath);
+  const target = optionalTarget(value.target, artifactPath, invalid);
+  const owner = optionalTarget(value.owner, artifactPath, invalid);
+  if (target === null || owner === null)
+    throw invalid("the artifact returned an incomplete native hit receipt", artifactPath);
+  hitTestTarget(target, "target", artifactPath, invalid);
+  hitTestTarget(owner, "owner", artifactPath, invalid);
+  const visibleValue = value.visible_rect ?? value.visibleRect;
+  if (!isRecord(visibleValue))
+    throw invalid("the artifact returned an invalid native hit visible rectangle", artifactPath);
+  const column = requiredNumber(value, "column", artifactPath, invalid);
+  const row = requiredNumber(value, "row", artifactPath, invalid);
+  const visibleRect = {
+    column: requiredNumber(visibleValue, "column", artifactPath, invalid),
+    row: requiredNumber(visibleValue, "row", artifactPath, invalid),
+    width: requiredNumber(visibleValue, "width", artifactPath, invalid),
+    height: requiredNumber(visibleValue, "height", artifactPath, invalid),
+  };
+  const layer = enumValue(
+    optionalString(value, "layer", artifactPath, invalid),
+    ["content", "chrome", "popover", "modal", "system"] as const,
+    "hit-test layer",
+    artifactPath,
+    invalid,
+  );
+  const paintOrder = requiredNumber(
+    { paintOrder: value.paint_order ?? value.paintOrder },
+    "paintOrder",
+    artifactPath,
+    invalid,
+  );
+  const captured = value.captured;
+  if (typeof captured !== "boolean")
+    throw invalid("the artifact returned an invalid native hit capture flag", artifactPath);
+  return Object.freeze({
+    target: Object.freeze(target),
+    owner: Object.freeze(owner),
+    column,
+    row,
+    visibleRect: Object.freeze(visibleRect),
+    layer,
+    paintOrder,
+    captured,
+  });
+}
+
+function inputNativeHitTest(
+  receipt: NativeHitTestReceipt,
+  artifactPath: string,
+  invalid: NativeInputInvalid,
+): InputNativeHitTest {
+  const target = hitTestTarget(receipt.target, "target", artifactPath, invalid);
+  const owner = hitTestTarget(receipt.owner, "owner", artifactPath, invalid);
+  return Object.freeze({
+    targetId: target.node,
+    ownerId: owner.node,
+    targetSession: target.session,
+    targetGeneration: target.generation,
+    ownerSession: owner.session,
+    ownerGeneration: owner.generation,
+    column: receipt.column,
+    row: receipt.row,
+    visibleRect: receipt.visibleRect,
+    layer: receipt.layer,
+    paintOrder: receipt.paintOrder,
+    captured: receipt.captured,
+  });
+}
+
 function nativeInputRecord(
   raw: unknown,
   artifactPath: string,
@@ -327,8 +430,19 @@ function nativeInputRecord(
     throw invalid("the artifact returned an invalid native parser route generation", artifactPath);
   const kind = requiredString(raw, "kind", artifactPath, invalid);
   const target = optionalTarget(raw.target, artifactPath, invalid);
-  const event = parserEvent(raw, kind, routeGeneration, artifactPath, invalid);
-  return Object.freeze({ sequence, routeGeneration, event, target });
+  const hitTestValue = raw.hit_test ?? raw.hitTest;
+  const hitTest =
+    hitTestValue === undefined
+      ? undefined
+      : nativeHitTestReceipt(hitTestValue, artifactPath, invalid);
+  const event = parserEvent(raw, kind, routeGeneration, artifactPath, invalid, hitTest);
+  return Object.freeze({
+    sequence,
+    routeGeneration,
+    event,
+    target,
+    ...(hitTest === undefined ? {} : { hitTest }),
+  });
 }
 
 function parserTextEvent(
@@ -387,6 +501,7 @@ function parserMouseEvent(
   routeGeneration: string,
   artifactPath: string,
   invalid: NativeInputInvalid,
+  hitTest: NativeHitTestReceipt | null | undefined,
 ): InputMouseEvent {
   const action = enumValue(
     optionalString(raw, "action", artifactPath, invalid),
@@ -423,6 +538,11 @@ function parserMouseEvent(
     isPrimary: true,
     contactCount: 1,
     contactPolicy: "single-primary",
+    ...(hitTest === undefined
+      ? {}
+      : hitTest === null
+        ? { nativeHitTest: null }
+        : { nativeHitTest: inputNativeHitTest(hitTest, artifactPath, invalid) }),
     routeGeneration,
   });
 }
@@ -600,6 +720,7 @@ function parserEvent(
   routeGeneration: string,
   artifactPath: string,
   invalid: NativeInputInvalid,
+  hitTest: NativeHitTestReceipt | null | undefined,
 ): InputParserEvent {
   switch (kind) {
     case "text":
@@ -613,7 +734,7 @@ function parserEvent(
         routeGeneration,
       });
     case "mouse":
-      return parserMouseEvent(raw, routeGeneration, artifactPath, invalid);
+      return parserMouseEvent(raw, routeGeneration, artifactPath, invalid, hitTest);
     case "focus":
       return Object.freeze({
         type: "focus",

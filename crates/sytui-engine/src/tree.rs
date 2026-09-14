@@ -713,6 +713,21 @@ impl Engine {
         self.state.hit_test(column, row)
     }
 
+    /// Resolves a pointer coordinate through the retained hit map, honoring
+    /// native pointer capture before the current modal and paint geometry.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the coordinates or retained hit map are invalid.
+    pub fn resolve_pointer_hit(
+        &self,
+        pointer_id: u64,
+        column: i64,
+        row: i64,
+    ) -> EngineResult<Option<HitTestResult>> {
+        self.state.resolve_pointer_hit(pointer_id, column, row)
+    }
+
     /// Resolve one pointer target, honoring capture before modal/hit geometry.
     ///
     /// # Errors
@@ -724,10 +739,14 @@ impl Engine {
         column: i64,
         row: i64,
     ) -> EngineResult<Option<HostHandle>> {
-        if let Some(captured) = self.captured_pointer(pointer_id) {
-            return Ok(Some(captured));
-        }
-        Ok(self.hit_test(column, row)?.map(|result| result.target()))
+        Ok(self.resolve_pointer_hit(pointer_id, column, row)?.map(|result| result.target()))
+    }
+
+    /// Returns a bounded snapshot of the native hit-test index for a query
+    /// boundary that must not expose mutable engine state.
+    #[must_use]
+    pub fn hit_test_snapshot(&self) -> HitTestIndex {
+        self.state.hit_test.clone()
     }
 
     /// Sets the active modal scope. Background regions are gated while it is
@@ -1350,6 +1369,20 @@ impl EngineState {
 
     fn hit_test(&self, column: i64, row: i64) -> EngineResult<Option<HitTestResult>> {
         let Some(result) = self.hit_test.hit_test(column, row)? else {
+            return Ok(None);
+        };
+        self.require_handle(result.target())?;
+        self.require_handle(result.owner())?;
+        Ok(Some(result))
+    }
+
+    fn resolve_pointer_hit(
+        &self,
+        pointer_id: u64,
+        column: i64,
+        row: i64,
+    ) -> EngineResult<Option<HitTestResult>> {
+        let Some(result) = self.hit_test.resolve_pointer_hit(pointer_id, column, row)? else {
             return Ok(None);
         };
         self.require_handle(result.target())?;

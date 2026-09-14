@@ -151,6 +151,27 @@ export type InputPointerContactPolicy = "multi-contact" | "single-primary";
 export const MAX_INPUT_POINTER_ID = 0x7fffffff;
 export const MAX_INPUT_POINTER_CONTACTS = 16;
 
+/** Rust-owned hit receipt carried by lossless native pointer records. */
+export interface InputNativeHitTest {
+  readonly targetId: bigint;
+  readonly ownerId: bigint;
+  readonly targetSession: bigint;
+  readonly targetGeneration: bigint;
+  readonly ownerSession: bigint;
+  readonly ownerGeneration: bigint;
+  readonly column: number;
+  readonly row: number;
+  readonly visibleRect: Readonly<{
+    readonly column: number;
+    readonly row: number;
+    readonly width: number;
+    readonly height: number;
+  }>;
+  readonly layer: "content" | "chrome" | "popover" | "modal" | "system";
+  readonly paintOrder: number;
+  readonly captured: boolean;
+}
+
 /** Bounded native pointer sample accepted by an input host bridge. */
 export interface InputPointerSample {
   readonly action: InputMouseAction;
@@ -190,6 +211,11 @@ export interface InputMouseEvent extends InputEventBase {
   readonly contactCount?: number;
   /** Explicit admission policy for simultaneous contacts. */
   readonly contactPolicy?: InputPointerContactPolicy;
+  /**
+   * Present only for native records whose Rust hit query supplied a receipt;
+   * missing metadata deliberately uses the pure TypeScript hit-test fallback.
+   */
+  readonly nativeHitTest?: InputNativeHitTest | null;
 }
 
 export interface InputFocusEvent extends InputEventBase {

@@ -206,8 +206,45 @@ export function prepareNativeInputRecord(
     const checked = validateNativeTarget(target, context.sessionGeneration, artifacts, evidence);
     if (!checked.ok) return checked;
   }
+  const event = nativeInputRecordEvent(record, context.routeGeneration);
+  if (event.type === "mouse" && event.nativeHitTest !== undefined) {
+    const receipt = event.nativeHitTest;
+    if (receipt !== null) {
+      const receiptTarget = {
+        session: receipt.targetSession,
+        node: receipt.targetId,
+        generation: receipt.targetGeneration,
+      } satisfies SemanticEventTarget;
+      const receiptOwner = {
+        session: receipt.ownerSession,
+        node: receipt.ownerId,
+        generation: receipt.ownerGeneration,
+      } satisfies SemanticEventTarget;
+      const checkedTarget = validateNativeTarget(
+        receiptTarget,
+        context.sessionGeneration,
+        artifacts,
+        evidence,
+      );
+      if (!checkedTarget.ok) return checkedTarget;
+      const checkedOwner = validateNativeTarget(
+        receiptOwner,
+        context.sessionGeneration,
+        artifacts,
+        evidence,
+      );
+      if (!checkedOwner.ok) return checkedOwner;
+      if (target !== null && target.node !== receipt.targetId) {
+        return staleError(
+          "interaction.native.route",
+          "a Rust hit receipt matching the admitted target witness",
+          receipt.targetId.toString(10),
+        );
+      }
+    }
+  }
   return success({
-    event: nativeInputRecordEvent(record, context.routeGeneration),
+    event,
     target,
     sequence: sequence.value,
   });

@@ -254,6 +254,7 @@ pub struct HitTestResult {
     visible_rect: InteractionRect,
     layer: VisualLayer,
     paint_order: u64,
+    captured: bool,
 }
 
 impl HitTestResult {
@@ -300,6 +301,12 @@ impl HitTestResult {
     /// Returns the final paint order of the matching region.
     pub const fn paint_order(&self) -> u64 {
         self.paint_order
+    }
+
+    /// Returns whether pointer capture selected this target instead of the
+    /// topmost region at the queried coordinate.
+    pub const fn captured(&self) -> bool {
+        self.captured
     }
 }
 
@@ -466,12 +473,62 @@ impl HitTestIndex {
                 visible_rect,
                 layer: region.layer,
                 paint_order: region.paint_order,
+                captured: false,
             };
             if selected.as_ref().is_none_or(|current| is_higher(&candidate, current)) {
                 selected = Some(candidate);
             }
         }
         Ok(selected)
+    }
+
+    /// Resolves a pointer coordinate, honoring an eligible capture before
+    /// applying modal scope, clipping, masks, and paint order.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when an uncaptured query uses negative coordinates or
+    /// retained geometry cannot be resolved.
+    pub fn resolve_pointer_hit(
+        &self,
+        pointer_id: u64,
+        column: i64,
+        row: i64,
+    ) -> EngineResult<Option<HitTestResult>> {
+        if pointer_id != 0 {
+            if let Some(target) = self.captured(pointer_id) {
+                let mut selected = None;
+                for region in self
+                    .regions
+                    .iter()
+                    .filter(|region| region.target == target && self.region_allowed(region))
+                {
+                    let Ok(visible_rect) = visible_rect(region) else {
+                        continue;
+                    };
+                    if !has_queryable_area(visible_rect) {
+                        continue;
+                    }
+                    let candidate = HitTestResult {
+                        target: region.target,
+                        owner: region.owner,
+                        column,
+                        row,
+                        visible_rect,
+                        layer: region.layer,
+                        paint_order: region.paint_order,
+                        captured: true,
+                    };
+                    if selected.as_ref().is_none_or(|current| is_higher(&candidate, current)) {
+                        selected = Some(candidate);
+                    }
+                }
+                if selected.is_some() {
+                    return Ok(selected);
+                }
+            }
+        }
+        self.hit_test(column, row)
     }
 
     fn region_allowed(&self, region: &HitRegion) -> bool {

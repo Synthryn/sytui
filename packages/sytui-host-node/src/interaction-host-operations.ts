@@ -42,6 +42,12 @@ import {
 import type { InputInteractionPublicationState } from "./interaction-publication-state.ts";
 import type { ActivePointerState } from "./interaction-pointer-state.ts";
 import type { InputMouseEvent } from "./input-parser-types.ts";
+import { isPointerTargetAllowed } from "./interaction-pointer-authorization.ts";
+import {
+  authorizedWheel,
+  pointerTargetEnabled,
+  type WheelAuthorization,
+} from "./interaction-wheel.ts";
 
 const LEGACY_POINTER_ID = 0;
 
@@ -211,6 +217,33 @@ export class InputInteractionHostOperations {
       previousFocus,
       previousHover,
       preparation.artifacts.lifecycleTargets ?? [],
+    );
+  }
+
+  authorizeWheel(event: InputMouseEvent): WheelAuthorization | null {
+    const hit = this.#options.hitTester.hitTest(event.column, event.row);
+    if (!hit.ok || hit.value === null) return null;
+    return authorizedWheel(
+      hit.value.targetId,
+      hit.value.ownerId,
+      isPointerTargetAllowed(
+        this.#options.focus,
+        this.#options.dispatcher,
+        hit.value.targetId,
+        hit.value.ownerId,
+        this.#options.publication.artifacts ?? undefined,
+      ),
+      (nodeId) => pointerTargetEnabled(this.#options.dispatcher.getTarget(nodeId)),
+    );
+  }
+
+  pointerTargetAllowed(targetId: bigint, ownerId: bigint): boolean {
+    return isPointerTargetAllowed(
+      this.#options.focus,
+      this.#options.dispatcher,
+      targetId,
+      ownerId,
+      this.#options.publication.artifacts ?? undefined,
     );
   }
 

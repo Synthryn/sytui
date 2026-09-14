@@ -109,6 +109,7 @@ export type {
   FocusState,
   HitRegion,
   HitTestResult,
+  HitTestResolver,
   InteractionError,
   InteractionErrorCode,
   InteractionEventKind,

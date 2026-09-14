@@ -22,13 +22,14 @@ use napi_derive::napi;
 use sytui_engine::GraphicsFramePlan;
 use sytui_engine::{
     AnsiCapabilities, AnsiColorDepth, CustomSurfaceRenderInput, CustomSurfaceRenderOutput, Engine,
-    FramePipelineOptions, HitRegion, InteractionRect, LayoutOverlay, LayoutResult, LayoutViewport,
-    MAX_STYLE_DATA_STATE_ENTRIES, NodeKind, PixelDimensions, PixelGeometry, PixelGeometryEvidence,
-    PixelGeometryGeneration, PixelGeometryWitness, PointerEvents, ScrollOffset, StyleCacheContext,
-    StyleCacheNodeIdentity, StyleCapabilityEvidence, StyleCapabilityTier, StyleColorDepth,
-    StyleEnvironment, StyleEnvironmentGenerations, StyleLocalStateKey, StyleLocalVariantContext,
-    StyleMotionEvidence, StyleMotionPreference, StyleRouteEvidence, StyleRouteKind, UnicodeProfile,
-    VisualLayer, default_unicode_profile, render_custom_surface, unicode_profile,
+    FramePipelineOptions, HitRegion, HitTestIndex, HitTestResult, InteractionRect, LayoutOverlay,
+    LayoutResult, LayoutViewport, MAX_STYLE_DATA_STATE_ENTRIES, NodeKind, PixelDimensions,
+    PixelGeometry, PixelGeometryEvidence, PixelGeometryGeneration, PixelGeometryWitness,
+    PointerEvents, ScrollOffset, StyleCacheContext, StyleCacheNodeIdentity,
+    StyleCapabilityEvidence, StyleCapabilityTier, StyleColorDepth, StyleEnvironment,
+    StyleEnvironmentGenerations, StyleLocalStateKey, StyleLocalVariantContext, StyleMotionEvidence,
+    StyleMotionPreference, StyleRouteEvidence, StyleRouteKind, UnicodeProfile, VisualLayer,
+    default_unicode_profile, render_custom_surface, unicode_profile,
 };
 use sytui_frontend::{
     CallbackBinding, CallbackHandle, DispatchOutcome, SemanticDispatcher, ViewId,
@@ -67,10 +68,10 @@ use crate::{
     NativeAuthoritySnapshot, NativeCapabilitySnapshot, NativeCommitContext, NativeEvent,
     NativeEventObservation, NativeFocusSnapshot, NativeFrameCell, NativeFrameSnapshot,
     NativeFrameSpan, NativeGeometryHitRegion, NativeGeometryPlacement, NativeGeometryTarget,
-    NativeInputAdmission, NativeInputEvent, NativeInputObservation, NativeInputTarget,
-    NativeInteractionGeometry, NativeMotionCommitAcknowledgement, NativeMotionFrame,
-    NativeMotionStart, NativeMotionStartRequest, NativeOutputProfile, NativeResizeAck,
-    NativeSceneNodeSnapshot, NativeSceneSnapshot, NativeSemanticNodeSnapshot,
+    NativeHitTestReceipt, NativeInputAdmission, NativeInputEvent, NativeInputObservation,
+    NativeInputTarget, NativeInteractionGeometry, NativeMotionCommitAcknowledgement,
+    NativeMotionFrame, NativeMotionStart, NativeMotionStartRequest, NativeOutputProfile,
+    NativeResizeAck, NativeSceneNodeSnapshot, NativeSceneSnapshot, NativeSemanticNodeSnapshot,
     NativeSemanticSnapshot, NativeSemanticStateSnapshot, NativeSemanticTextProjection,
     NativeSemanticTextRange, NativeStyleSnapshot, NativeStyleStateEvidence, NativeTerminalModes,
     TargetBinding,
@@ -825,6 +826,7 @@ struct PendingInput {
     record: TerminalInputEvent,
     sequence: u64,
     target: Option<InputTarget>,
+    hit_test: Option<HitTestResult>,
     admission_id: u64,
     transaction: u64,
     context: CommitContext,
@@ -850,6 +852,7 @@ struct AppliedCommit {
     transaction: u64,
     context: CommitContext,
     geometry: NativeInteractionGeometry,
+    hit_test: HitTestIndex,
     native_frame: NativeFrameSnapshot,
     ansi_spans: Vec<sytui_engine::AnsiFrameSpan>,
     observables: NativeAuthoritySnapshot,
@@ -1080,7 +1083,7 @@ impl InputDrainEntry {
     fn native_event(&self) -> BindingResult<NativeInputEvent> {
         match self {
             Self::Event(pending) => native_input_event(pending),
-            Self::Unavailable(pending) => Ok(native_input_unavailable_event(pending)),
+            Self::Unavailable(pending) => native_input_unavailable_event(pending),
         }
     }
 }
@@ -1326,57 +1329,11 @@ impl SessionState {
         Ok(())
     }
 
-    fn applied_commit(&self) -> AppliedCommit {
-        self.last_applied_commit.clone().unwrap_or_else(default_applied_commit)
-    }
-}
-
-fn default_applied_commit() -> AppliedCommit {
-    AppliedCommit {
-        transaction: 0,
-        context: CommitContext::default(),
-        geometry: NativeInteractionGeometry {
-            geometry_hash: String::from("0"),
-            witness: super::NativeGeometryWitness {
-                transaction: String::from("0"),
-                session_generation: String::from("1"),
-                scene_revision: String::from("0"),
-                root_epoch: String::from("0"),
-                columns: u32::from(DEFAULT_COLUMNS),
-                rows: u32::from(DEFAULT_ROWS),
-            },
-            active_conditions: Vec::new(),
-            placements: Vec::new(),
-            hit_regions: Vec::new(),
-        },
-        native_frame: NativeFrameSnapshot::empty(),
-        ansi_spans: Vec::new(),
-        observables: empty_authority_snapshot(),
-    }
-}
-
-fn empty_authority_snapshot() -> NativeAuthoritySnapshot {
-    NativeAuthoritySnapshot {
-        scene: NativeSceneSnapshot { root_id: None, nodes: Vec::new() },
-        style: NativeStyleSnapshot { classes: Vec::new() },
-        focus: NativeFocusSnapshot {
-            focused_node_id: None,
-            order: Vec::new(),
-            scope: String::from("root"),
-        },
-        semantic_snapshot: NativeSemanticSnapshot {
-            spec_contract_id: String::from("accessibility"),
-            spec_revision: String::from("0.4"),
-            session_generation: String::from("1"),
-            revision: String::from("0"),
-            focused_node_id: None,
-            nodes: Vec::new(),
-            textual_projection: Vec::new(),
-            live_updates: Vec::new(),
-            full_resync: true,
-        },
-        input: None,
-        events: Vec::new(),
+    fn applied_input_context(&self) -> (u64, CommitContext) {
+        self.last_applied_commit.as_ref().map_or_else(
+            || (0, CommitContext::default()),
+            |applied| (applied.transaction, applied.context.clone()),
+        )
     }
 }
 
@@ -2115,7 +2072,7 @@ fn execute_commit(
     }
     let applied =
         apply_pending_commit(&mut candidate, &pending, &runtime.terminal, runtime.focused_node);
-    let (event, frame, observables, input_dispatcher, focused_node) = match applied {
+    let (event, frame, observables, input_dispatcher, hit_test, focused_node) = match applied {
         Ok(applied) => applied,
         Err(error) => {
             publish_worker_outcome(
@@ -2278,6 +2235,7 @@ fn execute_commit(
                 transaction,
                 context: pending.context,
                 geometry: applied.geometry,
+                hit_test,
                 native_frame: applied.native_frame,
                 ansi_spans,
                 observables,
@@ -2490,6 +2448,16 @@ fn execute_input(
             }
         }
     }
+    pending.hit_test = match pending.protocol_event.as_ref() {
+        Some(event) => match resolve_hit_test(&runtime.engine, event) {
+            Ok(hit_test) => hit_test,
+            Err(error) => {
+                publish_input_error(state, signal, notifier, error);
+                return;
+            }
+        },
+        None => None,
+    };
     if let Some(ProtocolSemanticEvent::Focus { focused, .. }) = pending.protocol_event.as_ref() {
         if *focused {
             if let Some(target) = native_focus_target {
@@ -2608,7 +2576,15 @@ fn refresh_pending_input_witness(
                         ) {
                             Ok(target) => {
                                 pending.target = target;
-                                retained.push_back(PendingWork::Input(pending));
+                                match resolve_hit_test(engine, event) {
+                                    Ok(hit_test) => {
+                                        pending.hit_test = hit_test;
+                                        retained.push_back(PendingWork::Input(pending));
+                                    }
+                                    Err(error) => {
+                                        first_error.get_or_insert(error);
+                                    }
+                                }
                             }
                             Err(error) => {
                                 first_error.get_or_insert(error);
@@ -2678,7 +2654,15 @@ fn refresh_completed_input_witness(
                 ) {
                     Ok(target) => {
                         pending.target = target;
-                        retained.push_back(CompletedInput::Event(pending));
+                        match resolve_hit_test(engine, event) {
+                            Ok(hit_test) => {
+                                pending.hit_test = hit_test;
+                                retained.push_back(CompletedInput::Event(pending));
+                            }
+                            Err(error) => {
+                                first_error.get_or_insert(error);
+                            }
+                        }
                     }
                     Err(error) => {
                         first_error.get_or_insert(error);
@@ -2961,6 +2945,20 @@ fn resolve_input_target(
     Ok(None)
 }
 
+fn resolve_hit_test(
+    engine: &Engine,
+    event: &ProtocolSemanticEvent,
+) -> BindingResult<Option<HitTestResult>> {
+    match event {
+        ProtocolSemanticEvent::Pointer { pointer, column, row, .. } => engine
+            .resolve_pointer_hit(pointer.get(), i64::from(*column), i64::from(*row))
+            .map_err(|error| {
+                BindingError::invalid_input(format!("pointer receipt query failed: {error}"))
+            }),
+        _ => Ok(None),
+    }
+}
+
 fn bound_target_handle(
     target: HostHandle,
     target_bindings: &[TargetBinding],
@@ -3172,6 +3170,7 @@ mod input_target_tests {
             },
             sequence,
             target,
+            hit_test: None,
             admission_id: sequence,
             transaction: 1,
             context: CommitContext::default(),
@@ -3435,13 +3434,76 @@ mod input_target_tests {
 }
 
 fn native_input_event(pending: &PendingInput) -> BindingResult<NativeInputEvent> {
-    let mut native = empty_native_input_event(pending);
+    let mut native = empty_native_input_event(pending)?;
     populate_native_input_event(&mut native, &pending.record.event)?;
     Ok(native)
 }
 
-fn native_input_unavailable_event(pending: &PendingInput) -> NativeInputEvent {
-    let mut native = empty_native_input_event(pending);
+fn native_hit_test_receipt(
+    result: &HitTestResult,
+    target_bindings: &[TargetBinding],
+) -> BindingResult<NativeHitTestReceipt> {
+    let target = public_hit_test_handle(result.target_handle(), target_bindings, "hit target")?;
+    let owner = public_hit_test_handle(result.owner_handle(), target_bindings, "hit owner")?;
+    let visible_rect = result.visible_rect();
+    Ok(NativeHitTestReceipt {
+        target: native_input_target(target),
+        owner: native_input_target(owner),
+        column: u32::try_from(result.column())
+            .map_err(|_| BindingError::internal("native hit-test column exceeds Node-API range"))?,
+        row: u32::try_from(result.row())
+            .map_err(|_| BindingError::internal("native hit-test row exceeds Node-API range"))?,
+        visible_rect: crate::NativeGeometryRect {
+            column: i32::try_from(visible_rect.column).map_err(|_| {
+                BindingError::internal("native hit-test visible column exceeds Node-API range")
+            })?,
+            row: i32::try_from(visible_rect.row).map_err(|_| {
+                BindingError::internal("native hit-test visible row exceeds Node-API range")
+            })?,
+            width: visible_rect.width,
+            height: visible_rect.height,
+        },
+        layer: native_visual_layer(result.layer()),
+        paint_order: u32::try_from(result.paint_order()).map_err(|_| {
+            BindingError::internal("native hit-test paint order exceeds Node-API range")
+        })?,
+        captured: result.captured(),
+    })
+}
+
+fn public_hit_test_handle(
+    handle: HostHandle,
+    target_bindings: &[TargetBinding],
+    label: &str,
+) -> BindingResult<HostHandle> {
+    if target_bindings.is_empty() {
+        return Ok(handle);
+    }
+    bound_target_handle(handle, target_bindings).map_err(|error| {
+        BindingError::invalid_input(format!("native {label} binding failed: {}", error.message()))
+    })
+}
+
+fn native_input_target(target: HostHandle) -> NativeInputTarget {
+    NativeInputTarget {
+        session: target.session().get().to_string(),
+        node: target.node().get().to_string(),
+        generation: target.generation().get().to_string(),
+    }
+}
+
+fn native_visual_layer(layer: VisualLayer) -> String {
+    match layer {
+        VisualLayer::Content => String::from("content"),
+        VisualLayer::Chrome => String::from("chrome"),
+        VisualLayer::Popover => String::from("popover"),
+        VisualLayer::Modal => String::from("modal"),
+        VisualLayer::System => String::from("system"),
+    }
+}
+
+fn native_input_unavailable_event(pending: &PendingInput) -> BindingResult<NativeInputEvent> {
+    let mut native = empty_native_input_event(pending)?;
     native.target = None;
     native.kind = String::from("error");
     native.error_code = Some(error_code_name(InputErrorCode::Truncated));
@@ -3451,11 +3513,16 @@ fn native_input_unavailable_event(pending: &PendingInput) -> NativeInputEvent {
     native.expected = Some(vec![String::from("native input admission to complete")]);
     native.received = Some(vec![String::from("native output recovery failed")]);
     native.remedy = Some(String::from("restart the native session before retrying input"));
-    native
+    Ok(native)
 }
 
-fn empty_native_input_event(pending: &PendingInput) -> NativeInputEvent {
-    NativeInputEvent {
+fn empty_native_input_event(pending: &PendingInput) -> BindingResult<NativeInputEvent> {
+    let hit_test = pending
+        .hit_test
+        .as_ref()
+        .map(|result| native_hit_test_receipt(result, &pending.context.target_bindings))
+        .transpose()?;
+    Ok(NativeInputEvent {
         sequence: pending.sequence.to_string(),
         route_generation: pending.record.route_generation.clone(),
         kind: String::new(),
@@ -3464,6 +3531,7 @@ fn empty_native_input_event(pending: &PendingInput) -> NativeInputEvent {
             node: target.node.to_string(),
             generation: target.generation.to_string(),
         }),
+        hit_test,
         key: None,
         modifiers: None,
         event_type: None,
@@ -3495,7 +3563,7 @@ fn empty_native_input_event(pending: &PendingInput) -> NativeInputEvent {
         expected: None,
         received: None,
         remedy: None,
-    }
+    })
 }
 
 fn populate_native_input_event(
@@ -4704,7 +4772,7 @@ impl NativeSession {
             state.assembler = Some(assembler);
             state.next_input_timestamp = next_timestamp;
             state.input_deadline_generation = next_deadline_generation;
-            let applied = state.applied_commit();
+            let (applied_transaction, applied_context) = state.applied_input_context();
             if let Some(admission_id) = admission_id {
                 let first_epoch = first_pixel_authority_epoch.ok_or_else(|| {
                     BindingError::internal("native input authority epoch was missing")
@@ -4715,9 +4783,10 @@ impl NativeSession {
                         record: event.record,
                         sequence: event.sequence,
                         target: None,
+                        hit_test: None,
                         admission_id,
-                        transaction: applied.transaction,
-                        context: applied.context.clone(),
+                        transaction: applied_transaction,
+                        context: applied_context.clone(),
                         pixel_authority_epoch: epoch,
                     })
                 }));
@@ -4825,7 +4894,7 @@ impl NativeSession {
             state.assembler = Some(assembler);
             state.next_input_timestamp = next_timestamp;
             state.input_deadline_generation = next_deadline_generation;
-            let applied = state.applied_commit();
+            let (applied_transaction, applied_context) = state.applied_input_context();
             let admission_id = state.next_input_admission;
             state.next_input_admission = admission_id.checked_add(1).ok_or_else(|| {
                 BindingError::internal("native input admission sequence exhausted")
@@ -4838,9 +4907,10 @@ impl NativeSession {
                     record: event.record,
                     sequence: event.sequence,
                     target: None,
+                    hit_test: None,
                     admission_id,
-                    transaction: applied.transaction,
-                    context: applied.context,
+                    transaction: applied_transaction,
+                    context: applied_context,
                     pixel_authority_epoch,
                 },
             });
@@ -4976,7 +5046,7 @@ impl NativeSession {
             state.assembler = Some(assembler);
             state.next_input_timestamp = next_timestamp;
             state.input_deadline_generation = next_deadline_generation;
-            let applied = state.applied_commit();
+            let (applied_transaction, applied_context) = state.applied_input_context();
             if let Some(admission_id) = admission_id {
                 let first_epoch = first_pixel_authority_epoch.ok_or_else(|| {
                     BindingError::internal("native input authority epoch was missing")
@@ -4987,9 +5057,10 @@ impl NativeSession {
                         record: event.record,
                         sequence: event.sequence,
                         target: None,
+                        hit_test: None,
                         admission_id,
-                        transaction: applied.transaction,
-                        context: applied.context.clone(),
+                        transaction: applied_transaction,
+                        context: applied_context.clone(),
                         pixel_authority_epoch: epoch,
                     })
                 }));
@@ -5255,6 +5326,36 @@ impl NativeSession {
                     &applied.ansi_spans,
                 )
             })
+            .transpose()
+    }
+
+    /// Resolves one cell through the Rust-owned retained hit-test index.
+    pub(super) fn hit_test_handle(
+        &self,
+        column: u32,
+        row: u32,
+        pointer_id: Option<&str>,
+    ) -> BindingResult<Option<NativeHitTestReceipt>> {
+        let pointer_id = pointer_id
+            .map(|value| parse_binding_id(value, "hit-test pointer identifier", true))
+            .transpose()?;
+        let state = self
+            .state
+            .lock()
+            .map_err(|_| BindingError::internal("native session state lock is poisoned"))?;
+        if state.disposed {
+            return Err(BindingError::invalid_state("native session is already disposed"));
+        }
+        let Some(applied) = state.last_applied_commit.as_ref() else {
+            return Ok(None);
+        };
+        applied
+            .hit_test
+            .resolve_pointer_hit(pointer_id.unwrap_or(0), i64::from(column), i64::from(row))
+            .map_err(|error| {
+                BindingError::invalid_input(format!("native hit-test query failed: {error}"))
+            })?
+            .map(|result| native_hit_test_receipt(&result, &applied.context.target_bindings))
             .transpose()
     }
 
@@ -5709,6 +5810,7 @@ fn apply_pending_commit(
     sytui_engine::CommittedFrame,
     NativeAuthoritySnapshot,
     NativeInputDispatcher,
+    HitTestIndex,
     Option<HostHandle>,
 )> {
     let transaction = commit_transaction(&pending.batch)?;
@@ -5770,7 +5872,7 @@ fn apply_pending_commit(
     let observables = authority_snapshot(candidate, transaction, &pending.context, focused_node)?;
     let input_dispatcher =
         NativeInputDispatcher::from_engine(candidate, &pending.context.target_bindings)?;
-    Ok((event, frame, observables, input_dispatcher, focused_node))
+    Ok((event, frame, observables, input_dispatcher, candidate.hit_test_snapshot(), focused_node))
 }
 
 fn committed_focus(
@@ -6317,7 +6419,11 @@ fn native_hit_region(
         i64::from(region.scroll_offset.columns),
         i64::from(region.scroll_offset.rows),
     ));
-    hit.layer = VisualLayer::Content;
+    hit.layer = if region.backdrop || region.modal_scope.is_some() {
+        VisualLayer::Modal
+    } else {
+        VisualLayer::Content
+    };
     hit.paint_order = u64::from(region.paint_order);
     hit.visible = region.visible;
     hit.pointer_events = PointerEvents::Auto;

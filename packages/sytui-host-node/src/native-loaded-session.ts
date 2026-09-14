@@ -115,6 +115,7 @@ export function installNativeLoadedSessionMethods(
       },
     });
   }
+  installNativeLoadedHitTestMethod(target, handle, receiverGuard);
   if (handle.snapshot !== undefined) {
     defineProperty(target, "snapshot", {
       value: function (this: unknown) {
@@ -164,6 +165,20 @@ export function installNativeLoadedSessionMethods(
       },
     });
   }
+}
+
+function installNativeLoadedHitTestMethod(
+  target: NativeSessionHandle,
+  handle: NativeSessionHandle,
+  receiverGuard: NativeSessionReceiverGuard,
+): void {
+  if (handle.hitTest === undefined) return;
+  defineProperty(target, "hitTest", {
+    value: function (this: unknown, column: number, row: number, pointerId?: string | null) {
+      receiverGuard(this);
+      return handle.hitTest?.(column, row, pointerId) ?? null;
+    },
+  });
 }
 
 function installNativeLoadedMotionMethods(

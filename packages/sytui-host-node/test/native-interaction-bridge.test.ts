@@ -13,6 +13,7 @@ import {
   InputInteractionHost,
   NativeInteractionRouteBridge,
   type InputInteractionReceipt,
+  type InputNativeHitTest,
   type InputParserEvent,
   type InputInteractionArtifactSnapshot,
   type NativeInputAdmission,
@@ -181,6 +182,23 @@ function nativeInputRecord(sequence: number, event: InputParserEvent): NativeInp
     routeGeneration: "native-source",
     event,
     target: null,
+  };
+}
+
+function nativeHitTest(targetId: bigint): InputNativeHitTest {
+  return {
+    targetId,
+    ownerId: targetId,
+    targetSession: 1n,
+    targetGeneration: 1n,
+    ownerSession: 1n,
+    ownerGeneration: 1n,
+    column: 2,
+    row: 2,
+    visibleRect: { column: 2, row: 2, width: 1, height: 1 },
+    layer: "content",
+    paintOrder: 99,
+    captured: false,
   };
 }
 
@@ -358,6 +376,76 @@ describe("native interaction route bridge", () => {
     expect(results.map((result) => requireInputReceipt(result).event.routeGeneration)).toEqual(
       Array.from({ length: events.length }, () => "native-1"),
     );
+  });
+
+  it("uses the Rust hit receipt instead of selecting the TypeScript hit map", async () => {
+    const { bridge, host } = bridgeFixture();
+    expect(bridge.publish(evidence())).toEqual({ ok: true, value: true });
+    const hitTester = new HitTester();
+    const spy = vi.spyOn(hitTester, "hitTest");
+    const nativeHost = new InputInteractionHost({
+      commands: new CommandRegistry(),
+      dispatcher: new EventDispatcher(),
+      focus: new FocusManager(),
+      hitTester,
+    });
+    expect(nativeHost.replaceArtifacts(artifacts())).toEqual({ ok: true, value: true });
+    const nativeBridge = new NativeInteractionRouteBridge({
+      interaction: nativeHost,
+      sessionGeneration: 1n,
+      routeGeneration: "native-1",
+    });
+    expect(nativeBridge.publish(evidence())).toEqual({ ok: true, value: true });
+    const event: InputParserEvent = {
+      type: "mouse",
+      action: "press",
+      button: "primary",
+      column: 2,
+      row: 2,
+      delta: 0,
+      modifiers: [],
+      nativeHitTest: nativeHitTest(2n),
+      routeGeneration: "native-source",
+    };
+    const [result] = await nativeBridge.dispatchInputRecordsBatchAsync(
+      [
+        {
+          sequence: "1",
+          routeGeneration: "native-source",
+          event,
+          target: { session: "1", node: "2", generation: "1" },
+        },
+      ],
+      [nativeInputAdmission(1)],
+    );
+    expect(result).toMatchObject({ ok: true, value: { targetId: 2n } });
+    expect(spy).not.toHaveBeenCalled();
+    const wheelEvent: InputParserEvent = {
+      type: "mouse",
+      action: "wheel",
+      button: "none",
+      column: 2,
+      row: 2,
+      delta: -1,
+      modifiers: [],
+      nativeHitTest: nativeHitTest(2n),
+      routeGeneration: "native-source",
+    };
+    const [wheel] = await nativeBridge.dispatchInputRecordsBatchAsync(
+      [
+        {
+          sequence: "2",
+          routeGeneration: "native-source",
+          event: wheelEvent,
+          target: { session: "1", node: "2", generation: "1" },
+        },
+      ],
+      [nativeInputAdmission(2)],
+    );
+    expect(wheel).toMatchObject({ ok: true, value: { targetId: 2n } });
+    expect(spy).not.toHaveBeenCalled();
+    await host.close();
+    await nativeHost.close();
   });
 
   it("returns typed ignored receipts for command diagnostic and lifecycle events", () => {

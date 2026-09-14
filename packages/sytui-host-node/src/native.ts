@@ -50,6 +50,7 @@ export type {
   NativeInputDeadlineMetadata,
   NativeInputRecord,
   NativeInputTarget,
+  NativeHitTestReceipt,
   NativeLoaderOptions,
   NativeOutputChunk,
   NativeOutputProfile,

@@ -236,11 +236,28 @@ export interface NativeInputTarget {
   readonly generation: string;
 }
 
+export interface NativeHitTestReceipt {
+  readonly target: NativeInputTarget;
+  readonly owner: NativeInputTarget;
+  readonly column: number;
+  readonly row: number;
+  readonly visibleRect: Readonly<{
+    readonly column: number;
+    readonly row: number;
+    readonly width: number;
+    readonly height: number;
+  }>;
+  readonly layer: "content" | "chrome" | "popover" | "modal" | "system";
+  readonly paintOrder: number;
+  readonly captured: boolean;
+}
+
 export interface NativeInputRecord {
   readonly sequence: string;
   readonly routeGeneration: string;
   readonly event: InputParserEvent;
   readonly target: NativeInputTarget | null;
+  readonly hitTest?: NativeHitTestReceipt | null;
 }
 
 export interface NativeSemanticEvent {
@@ -333,6 +350,11 @@ export interface NativeSessionHandle {
   pendingOutput(): number;
   lastFrameRevision(): string | null;
   readonly lastAppliedCommit?: () => NativeAppliedCommit | null;
+  readonly hitTest?: (
+    column: number,
+    row: number,
+    pointerId?: string | null,
+  ) => NativeHitTestReceipt | null;
   readonly snapshot?: () => NativeAuthoritySnapshot | null;
   diagnostics(): NativeSessionDiagnostics;
   setWakeHandler(handler: (() => void) | null): void;

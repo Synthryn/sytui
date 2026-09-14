@@ -339,6 +339,20 @@ pub struct NativeGeometryHitRegion {
     pub modal_scope: Option<NativeGeometryTarget>,
 }
 
+/// Receipt returned by the Rust-owned retained hit-test index.
+#[derive(Debug, Clone)]
+#[napi(object)]
+pub struct NativeHitTestReceipt {
+    pub target: NativeInputTarget,
+    pub owner: NativeInputTarget,
+    pub column: u32,
+    pub row: u32,
+    pub visible_rect: NativeGeometryRect,
+    pub layer: String,
+    pub paint_order: u32,
+    pub captured: bool,
+}
+
 /// Native layout evidence captured with an applied frame.
 #[derive(Debug, Clone)]
 #[napi(object)]
@@ -474,17 +488,6 @@ pub struct NativeFrameSnapshot {
 impl NativeFrameSnapshot {
     pub(crate) fn from_committed(frame: &CommittedFrame) -> BindingResult<Self> {
         Self::from_screen(frame.screen(), frame.composite().cursor())
-    }
-
-    pub(crate) fn empty() -> Self {
-        Self {
-            frame_hash: String::from("0"),
-            columns: 0,
-            rows: 0,
-            spans: Vec::new(),
-            cells: Vec::new(),
-            cursor: None,
-        }
     }
 
     fn from_screen(screen: &ScreenBuffer, cursor: Option<CursorLocation>) -> BindingResult<Self> {
@@ -1330,6 +1333,7 @@ pub struct NativeInputEvent {
     pub route_generation: String,
     pub kind: String,
     pub target: Option<NativeInputTarget>,
+    pub hit_test: Option<NativeHitTestReceipt>,
     pub key: Option<String>,
     pub modifiers: Option<Vec<String>>,
     pub event_type: Option<String>,
@@ -1973,6 +1977,7 @@ impl NativeSession {
                             node: target.node,
                             generation: target.generation,
                         }),
+                        hit_test: event.hit_test,
                         key: event.key,
                         modifiers: event.modifiers,
                         event_type: event.event_type,
@@ -2112,6 +2117,20 @@ impl NativeSession {
     #[napi]
     pub fn last_applied_commit(&self) -> napi::Result<Option<NativeAppliedCommit>> {
         self.last_applied_commit_handle().map_err(Into::into)
+    }
+
+    /// Resolves one terminal cell through the current Rust-owned hit-test map.
+    ///
+    /// `pointer_id` is optional for an uncaptured query and uses the native
+    /// capture state when supplied.
+    #[napi]
+    pub fn hit_test(
+        &self,
+        column: u32,
+        row: u32,
+        pointer_id: Option<String>,
+    ) -> napi::Result<Option<NativeHitTestReceipt>> {
+        self.hit_test_handle(column, row, pointer_id.as_deref()).map_err(Into::into)
     }
 
     /// Returns the latest bounded Rust-owned retained-tree and interaction
@@ -3477,6 +3496,59 @@ mod tests {
             panic!("expected pointer input event");
         };
         assert_eq!(target.as_ref().expect("pointer target").node().get(), 9002);
+    }
+
+    #[test]
+    fn session_hit_test_query_returns_the_rust_receipt() {
+        let session = NativeSession::with_event_limit(2);
+        session
+            .commit_with_context_handle(
+                &interactive_root_batch(1),
+                super::NativeCommitContext {
+                    session_generation: String::from("9"),
+                    scene_revision: String::from("4"),
+                    root_epoch: String::from("2"),
+                    columns: 80,
+                    rows: 24,
+                    frame: None,
+                    target_bindings: Some(vec![
+                        super::NativeTargetBinding {
+                            public_node: String::from("9001"),
+                            native_node: String::from("1"),
+                            generation: String::from("1"),
+                        },
+                        super::NativeTargetBinding {
+                            public_node: String::from("9002"),
+                            native_node: String::from("2"),
+                            generation: String::from("1"),
+                        },
+                    ]),
+                    overlays: None,
+                    color_depth: None,
+                    no_color: None,
+                    profile: None,
+                    unicode_profile: None,
+                    capability_snapshot: None,
+                    style_states: None,
+                    reduced_motion: None,
+                    modes: None,
+                    full_frame: None,
+                    recovery_of_transaction: None,
+                },
+            )
+            .expect("interactive root accepted");
+        drain_ready_events(&session, 1);
+
+        let receipt = session
+            .hit_test_handle(1, 0, None)
+            .expect("hit-test query")
+            .expect("child hit receipt");
+        assert_eq!(receipt.target.node, "9002");
+        assert_eq!(receipt.owner.node, "9001");
+        assert_eq!(receipt.column, 1);
+        assert_eq!(receipt.row, 0);
+        assert_eq!(receipt.layer, "content");
+        assert!(!receipt.captured);
     }
 
     #[test]

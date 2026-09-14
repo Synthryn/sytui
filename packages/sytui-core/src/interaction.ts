@@ -107,6 +107,7 @@ export type {
 export type {
   HitRegion,
   HitTestResult,
+  HitTestResolver,
   InteractionRect,
   PointerOutcome,
   VisualLayer,

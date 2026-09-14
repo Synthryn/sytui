@@ -174,6 +174,13 @@ fn capture_requires_an_eligible_target_and_terminates_when_it_is_hidden() {
     index.replace(&[region(target, InteractionRect::new(0, 0, 3, 2))]).expect("region");
     index.capture(1, target).expect("eligible target capture");
     assert_eq!(index.captured(1), Some(target));
+    assert!(
+        index
+            .resolve_pointer_hit(1, 50, 50)
+            .expect("captured hit")
+            .expect("captured target")
+            .captured()
+    );
 
     let mut hidden = region(target, InteractionRect::new(0, 0, 3, 2));
     hidden.visible = false;

@@ -8,6 +8,7 @@ import type {
   NativeInputDeadlineMetadata,
   NativeInputFeedAcknowledgement,
   NativeResizeAcknowledgement,
+  NativeHitTestReceipt,
   NativeSemanticEvent,
   NativeSessionHandle,
 } from "./native-public-types.ts";
@@ -23,7 +24,11 @@ import {
   type NativeMotionStart,
   type NativeMotionStartRequest,
 } from "./native-motion-session.ts";
-import { nativeInputDrain, nativeInputFeedAcknowledgement } from "./native-input.ts";
+import {
+  nativeInputDrain,
+  nativeInputFeedAcknowledgement,
+  nativeHitTestReceipt,
+} from "./native-input.ts";
 import { nativeAuthoritySnapshot } from "./native-authority-snapshot.ts";
 import {
   nativeOptionalWaitForCommit,
@@ -169,9 +174,7 @@ function nativeOptionalInputMethods(
   const drainInputEventsWithProvenance =
     value.drain_input_events_with_provenance ?? value.drainInputEventsWithProvenance;
   const feedInputWithAdmission = value.feed_input_with_admission ?? value.feedInputWithAdmission;
-  const eof = value.eof;
-  const signal = value.signal;
-  const composition = value.composition;
+  const { eof, signal, composition } = value;
   return {
     ...(isFunction(commitWithContext)
       ? {
@@ -276,7 +279,30 @@ function nativeOptionalInputMethods(
           ),
         }
       : {}),
+    ...nativeOptionalHitTestMethod(value, artifactPath, receiverGuard, invalidArtifact),
     ...nativeOptionalMotionMethods(value, artifactPath, receiverGuard, invalidArtifact),
+  };
+}
+
+function nativeOptionalHitTestMethod(
+  value: NativeSessionValue,
+  artifactPath: string,
+  receiverGuard: NativeSessionReceiverGuard,
+  invalidArtifact: NativeArtifactFailure,
+): Pick<NativeSessionHandle, "hitTest"> {
+  const hitTest = value.hit_test ?? value.hitTest;
+  if (!isFunction(hitTest)) return {};
+  return {
+    hitTest: guardedNativeMethod<
+      [number, number, string | null | undefined],
+      NativeHitTestReceipt | null
+    >(receiverGuard, (column, row, pointerId) =>
+      nativeHitTestReceipt(
+        hitTest.call(value, column, row, pointerId),
+        artifactPath,
+        invalidArtifact,
+      ),
+    ),
   };
 }
 
