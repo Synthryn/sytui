@@ -519,6 +519,56 @@ function runNativeAdmissionRace() {
   );
 }
 
+function runNativeManifestRace(manifestPath: string) {
+  const loaderUrl = new URL("../src/native-loader.ts", import.meta.url).href;
+  const manifestUrl = new URL(`../${manifestPath}`, loaderUrl).href;
+  return spawnSync(
+    process.execPath,
+    [
+      "--input-type=module",
+      "--eval",
+      `
+        import assert from "node:assert/strict";
+        import { renameSync, rmSync, writeFileSync } from "node:fs";
+        import { fileURLToPath } from "node:url";
+
+        const loader = await import(${JSON.stringify(loaderUrl)});
+        const manifestPath = fileURLToPath(${JSON.stringify(manifestUrl)});
+        const backupPath = manifestPath + ".race-original-" + process.pid;
+        const replacementPath = manifestPath + ".race-replacement-" + process.pid;
+        const options = { runtimeVersion: "22.23.2" };
+        const artifactPath = loader.resolveNativeArtifactPath(undefined, options);
+        const originalDlopen = process.dlopen;
+        let mutated = false;
+        process.dlopen = function (...args) {
+          writeFileSync(replacementPath, "{}");
+          renameSync(manifestPath, backupPath);
+          renameSync(replacementPath, manifestPath);
+          mutated = true;
+          process.dlopen = originalDlopen;
+          return Reflect.apply(originalDlopen, process, args);
+        };
+        try {
+          const binding = loader.loadNativeBinding(options);
+          assert.equal(typeof binding.create, "function");
+          assert.equal(mutated, true);
+          assert.throws(
+            () => loader.loadNativeBinding(options),
+            /native package manifest|native package metadata|native artifact identity|generated native artifact manifest/u,
+          );
+          process.stdout.write("race");
+        } finally {
+          process.dlopen = originalDlopen;
+          rmSync(manifestPath, { force: true });
+          renameSync(backupPath, manifestPath);
+          rmSync(replacementPath, { force: true });
+        }
+      `,
+    ],
+    { encoding: "utf8" },
+  );
+}
+
 function runNativeLoadFailure() {
   const loaderUrl = new URL("../src/native-loader.ts", import.meta.url).href;
   return spawnSync(
@@ -597,6 +647,16 @@ describe("host native loader", () => {
     expect(result.stdout).toBe("race");
   });
 
+  it.each(["package.json", "native-artifacts.json", "dist/native/manifest.json"])(
+    "re-reads and rejects a manifest swapped after the first load (%s)",
+    (manifestPath) => {
+      const result = runNativeManifestRace(manifestPath);
+
+      expect(result.status, result.stderr).toBe(0);
+      expect(result.stdout).toBe("race");
+    },
+  );
+
   it.runIf(process.platform !== "win32")("rejects a symlinked trust input before admission", () => {
     const options = { runtimeVersion: "22.2.0" };
     const artifactPath = resolveNativeArtifactPath(undefined, options);
@@ -611,6 +671,26 @@ describe("host native loader", () => {
       fs.renameSync(targetPath, attestationPath);
     }
   });
+
+  it
+    .runIf(process.platform !== "win32")
+    .each(["package.json", "native-artifacts.json", "dist/native/manifest.json"])(
+    "rejects a symlinked manifest before parsing (%s)",
+    (manifestPath) => {
+      const path = fileURLToPath(new URL(`../${manifestPath}`, import.meta.url));
+      const targetPath = `${path}.symlink-target-${process.pid}`;
+      fs.renameSync(path, targetPath);
+      try {
+        fs.symlinkSync(targetPath, path);
+        expect(() => loadNativeBinding({ runtimeVersion: "22.2.0" })).toThrowError(
+          /symbolic link/u,
+        );
+      } finally {
+        fs.rmSync(path, { force: true });
+        fs.renameSync(targetPath, path);
+      }
+    },
+  );
 
   it("reads artifactPath once for the cache key and admission", () => {
     const artifactPath = resolveNativeArtifactPath(undefined, { runtimeVersion: "22.3.0" });

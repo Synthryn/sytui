@@ -28,8 +28,9 @@ import {
   createNativeBindingCache,
   loadVerifiedNativeArtifact,
   NativeArtifactLoadError,
-  nativeBindingAdmissionSnapshot,
+  nativeBindingAdmissionSnapshot as nativeAdmission,
   nativeBindingCacheKey,
+  nativeBindingManifestAdmissionSnapshot as nativeManifestAdmission,
   nativeBindingRequestPath,
   readVerifiedNativeArtifact,
 } from "./native-artifact-load.ts";
@@ -773,17 +774,14 @@ export function loadNativeBinding(options: NativeLoaderOptions = {}): NativeBind
   const cached = nativeBindingCache.get(cacheKey);
   if (cached !== undefined) return cached;
 
+  const manifestAdmission = nativeManifestAdmission(PACKAGE_ROOT, nativeArtifactFailure);
   const manifest = nativeArtifactManifest();
   assertRuntimeSupported(manifest, selection, nativeArtifactFailure);
   const selected = selectedArtifact(manifest, selection, nativeArtifactFailure);
   const artifactPath = resolveCheckedArtifactPath(requestedArtifact, selection, manifest);
-  const admission = nativeBindingAdmissionSnapshot(PACKAGE_ROOT, artifactPath, selected);
-  if (admission.symlinkPath !== null)
-    throw nativeArtifactFailure(
-      "SYTUI_NATIVE_ARTIFACT_INVALID",
-      "native artifact trust input must not be a symbolic link",
-      admission.symlinkPath,
-    );
+  nativeManifestAdmission(PACKAGE_ROOT, nativeArtifactFailure, manifestAdmission.fingerprints);
+  const admission = nativeAdmission(PACKAGE_ROOT, artifactPath, selected, nativeArtifactFailure);
+  nativeManifestAdmission(PACKAGE_ROOT, nativeArtifactFailure, manifestAdmission.fingerprints);
   const artifactBytes = readVerifiedNativeArtifact(
     artifactPath,
     nativeCell(selection),

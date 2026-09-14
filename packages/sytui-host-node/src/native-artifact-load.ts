@@ -75,6 +75,12 @@ interface NativeBindingCacheEntry<Value> {
   readonly fingerprints: ReadonlyMap<string, string>;
 }
 
+export interface NativeBindingAdmissionSnapshot {
+  readonly paths: readonly string[];
+  readonly fingerprints: ReadonlyMap<string, string> | null;
+  readonly symlinkPath: string | null;
+}
+
 export function nativeFileFingerprint(path: string): string | null {
   try {
     const stats = lstatSync(path, { bigint: true });
@@ -107,6 +113,55 @@ function nativeBindingAdmissionFingerprints(paths: readonly string[]): {
     }
   }
   return { fingerprints, symlinkPath: null };
+}
+
+export function nativeBindingManifestPaths(packageRoot: string): readonly string[] {
+  return [
+    resolve(packageRoot, "package.json"),
+    resolve(packageRoot, "native-artifacts.json"),
+    resolve(packageRoot, "dist/native/manifest.json"),
+  ];
+}
+
+function nativeBindingAdmissionSnapshotForPaths(
+  paths: readonly string[],
+  failure?: (code: NativeArtifactErrorCode, message: string, path?: string) => Error,
+  expected?: ReadonlyMap<string, string> | null,
+): NativeBindingAdmissionSnapshot {
+  const admission = nativeBindingAdmissionFingerprints(paths);
+  if (failure !== undefined && admission.symlinkPath !== null) {
+    throw failure(
+      "SYTUI_NATIVE_ARTIFACT_INVALID",
+      "native artifact trust input must not be a symbolic link",
+      admission.symlinkPath,
+    );
+  }
+  if (
+    failure !== undefined &&
+    expected !== undefined &&
+    (expected === null ||
+      admission.fingerprints === null ||
+      !nativeBindingFingerprintsMatch(expected, admission.fingerprints))
+  ) {
+    throw failure(
+      "SYTUI_NATIVE_ARTIFACT_INVALID",
+      "native package manifest inputs changed during admission",
+      paths[0],
+    );
+  }
+  return { paths, ...admission };
+}
+
+export function nativeBindingManifestAdmissionSnapshot(
+  packageRoot: string,
+  failure?: (code: NativeArtifactErrorCode, message: string, path?: string) => Error,
+  expected?: ReadonlyMap<string, string> | null,
+): NativeBindingAdmissionSnapshot {
+  return nativeBindingAdmissionSnapshotForPaths(
+    nativeBindingManifestPaths(packageRoot),
+    failure,
+    expected,
+  );
 }
 
 export function nativeBindingFileFingerprints(
@@ -209,9 +264,7 @@ export function nativeBindingFingerprintPaths(
     `${NATIVE_BUILD_CONFIGURATION.artifact}.provenance.json`,
   );
   return [
-    resolve(packageRoot, "package.json"),
-    resolve(packageRoot, "native-artifacts.json"),
-    resolve(packageRoot, "dist/native/manifest.json"),
+    ...nativeBindingManifestPaths(packageRoot),
     artifactPath,
     checksumPath,
     ...(attestationPath === null ? [] : [attestationPath]),
@@ -233,14 +286,10 @@ export function nativeBindingAdmissionSnapshot(
   packageRoot: string,
   artifactPath: string,
   descriptor: NativeArtifactDescriptor,
-): Readonly<{
-  readonly paths: readonly string[];
-  readonly fingerprints: ReadonlyMap<string, string> | null;
-  readonly symlinkPath: string | null;
-}> {
+  failure?: (code: NativeArtifactErrorCode, message: string, path?: string) => Error,
+): NativeBindingAdmissionSnapshot {
   const paths = nativeBindingFingerprintPaths(packageRoot, artifactPath, descriptor);
-  const admission = nativeBindingAdmissionFingerprints(paths);
-  return { paths, ...admission };
+  return nativeBindingAdmissionSnapshotForPaths(paths, failure);
 }
 
 export function nativeBindingCacheKey(
