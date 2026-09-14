@@ -19,10 +19,10 @@ import {
 
 import {
   applyAuthorStyle,
-  applyUtility,
+  applyValidatedUtility,
   applyVariants,
   createMutableStyle,
-  expandUtilityGroups,
+  expandValidatedUtilityGroups,
   finalizeStyle,
   resolveRecipe,
   validateUtilitySources,
@@ -693,12 +693,16 @@ function compileUncached(
     [input.classUtilities ?? input.className, input.utilities].filter(
       (source): source is string | readonly string[] => source !== undefined,
     );
-  const expandedUtilities = expandUtilityGroups(
+  const expandedUtilities = expandValidatedUtilityGroups(
     utilitySources,
     theme,
     motionAuthoring !== undefined,
   );
   const utilities = expandedUtilities.map(({ utility }) => utility);
+  const validatedLeaves = new Map<string, (typeof expandedUtilities)[number]>();
+  for (const leaf of expandedUtilities) {
+    if (!validatedLeaves.has(leaf.utility)) validatedLeaves.set(leaf.utility, leaf);
+  }
   const utilityGroups = new Map<number, string[]>();
   for (const { utility, group } of expandedUtilities) {
     const values = utilityGroups.get(group) ?? [];
@@ -707,16 +711,9 @@ function compileUncached(
   }
   for (const group of utilityGroups.values()) {
     for (const utility of orderStyleUtilities(group, {}, variantContext)) {
-      applyUtility(
-        mutable,
-        utility,
-        state,
-        capabilities,
-        conditions,
-        theme,
-        variantContext,
-        motionAuthoring !== undefined,
-      );
+      const leaf = validatedLeaves.get(utility);
+      if (leaf === undefined) invalid("a validated utility leaf", utility);
+      applyValidatedUtility(mutable, leaf, state, capabilities, conditions, variantContext);
     }
   }
   // Keep rich and legacy structured style fields on their existing path. The

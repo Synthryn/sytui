@@ -22,6 +22,7 @@ import {
   validateThemeTokenName,
   validateTheme,
 } from "./style-validation.ts";
+import { MAX_ALIAS_DEPTH } from "./style-utility-values.ts";
 
 export const DEFAULT_THEME: StyleTheme = Object.freeze({
   id: "adaptive-terminal-default",
@@ -385,6 +386,57 @@ export function resolveThemeColor(
     "a bounded theme token alias graph",
     value,
     "shorten the theme token alias chain and retry",
+  );
+}
+
+export function resolveColorName(
+  value: string,
+  theme: ResolvedTheme,
+  allowLiteral = false,
+): string {
+  if (value === "default") return value;
+  if (!Object.hasOwn(theme.tokens, value) && !Object.hasOwn(theme.tokenAliases, value)) {
+    if (isSupportedTerminalColor(value)) return value;
+    if (allowLiteral) {
+      validateIdentifier(value, "theme color value");
+      return value;
+    }
+    invalid("a declared theme color token", value);
+  }
+  const aliases = theme.tokenAliases;
+  let current = value;
+  const visited = new Set<string>();
+  for (let depth = 0; depth < MAX_ALIAS_DEPTH; depth += 1) {
+    if (visited.has(current)) {
+      throw new StyleInputError(
+        "SYTUI_BOUNDARY_CYCLE",
+        "an acyclic theme token alias graph",
+        current,
+        "remove the token alias cycle and retry",
+      );
+    }
+    visited.add(current);
+    const alias = Object.hasOwn(aliases, current) ? aliases[current] : undefined;
+    if (alias === undefined) {
+      const resolved = Object.hasOwn(theme.tokens, current) ? theme.tokens[current] : undefined;
+      if (resolved === undefined) {
+        if (allowLiteral) {
+          validateIdentifier(current, "theme color value");
+          return current;
+        }
+        invalid("a declared theme color token", current);
+      }
+      validateIdentifier(resolved, "theme color value");
+      return resolved;
+    }
+    validateIdentifier(alias, "theme token alias");
+    current = alias;
+  }
+  throw new StyleInputError(
+    "SYTUI_BOUNDARY_CYCLE",
+    "a bounded theme token alias graph",
+    value,
+    "shorten the token alias chain and retry",
   );
 }
 

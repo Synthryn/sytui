@@ -35,12 +35,11 @@ import {
   StyleInputError,
   cloneLength,
   invalid,
-  isSupportedTerminalColor,
   limit,
-  validateIdentifier,
   validateUtilityToken,
 } from "./style-validation.ts";
 import { richPaintForStyle } from "./style-rich.ts";
+import { resolveColorName } from "./style-theme.ts";
 import {
   applyInteractionUtility,
   validateInteractionUtility,
@@ -85,6 +84,8 @@ import {
 } from "./style-utility-pseudo.ts";
 import { applyArbitraryUtility, validateArbitraryUtility } from "./style-utility-arbitrary.ts";
 import { MAX_ALIAS_DEPTH } from "./style-utility-values.ts";
+
+export { resolveColorName } from "./style-theme.ts";
 
 export { applyAuthorStyle } from "./style-author.ts";
 
@@ -510,6 +511,26 @@ export function expandUtilityGroups(
   theme: ResolvedTheme,
   allowMotion = false,
 ): readonly { readonly utility: string; readonly group: number }[] {
+  return Object.freeze(
+    expandValidatedUtilityGroups(groups, theme, allowMotion).map(({ utility, group }) =>
+      Object.freeze({ utility, group }),
+    ),
+  );
+}
+
+type ValidatedUtilityLeaf = Readonly<{
+  utility: string;
+  group: number;
+  theme: ResolvedTheme;
+  allowMotion: boolean;
+}>;
+
+/** Expand and validate leaves once for the compiler's apply pass. */
+export function expandValidatedUtilityGroups(
+  groups: readonly (string | readonly string[])[],
+  theme: ResolvedTheme,
+  allowMotion = false,
+): readonly ValidatedUtilityLeaf[] {
   const expanded: { utility: string; group: number }[] = [];
   for (const [group, source] of groups.entries()) {
     if (typeof source !== "string" && !Array.isArray(source)) {
@@ -527,13 +548,12 @@ export function expandUtilityGroups(
   }
   // Expansion is a canonical admission boundary. Validate every leaf before
   // any state or capability predicate can skip its application.
-  for (const { utility } of expanded) validateExpandedUtility(utility, theme, allowMotion);
-  return Object.freeze(expanded.map((entry) => Object.freeze(entry)));
-}
-
-function validateExpandedUtility(token: string, theme: ResolvedTheme, allowMotion: boolean): void {
-  const parsed = parseStyleUtilityToken(token);
-  validateUtility(parsed.utility, theme, allowMotion);
+  for (const { utility } of expanded) {
+    validateUtility(parseStyleUtilityToken(utility).utility, theme, allowMotion);
+  }
+  return Object.freeze(
+    expanded.map(({ utility, group }) => Object.freeze({ utility, group, theme, allowMotion })),
+  );
 }
 
 function expandUtility(
@@ -579,8 +599,28 @@ export function applyUtility(
   variantContext?: StyleVariantContext,
   allowMotion = false,
 ): void {
-  // Keep direct callers on the same bounded boundary as canonical expansion.
   validateUtilityToken(token);
+  applyUtilityWithValidatedLeaf(
+    target,
+    { utility: token, theme, allowMotion },
+    state,
+    capabilities,
+    conditions,
+    variantContext,
+    false,
+  );
+}
+
+function applyUtilityWithValidatedLeaf(
+  target: MutableStyle,
+  leaf: Pick<ValidatedUtilityLeaf, "utility" | "theme" | "allowMotion">,
+  state: StyleState,
+  capabilities: StyleCapabilities,
+  conditions: ReadonlySet<string>,
+  variantContext?: StyleVariantContext,
+  skipValidation = true,
+): void {
+  const { utility: token, theme, allowMotion } = leaf;
   const parsed = parseStyleUtilityToken(token);
   const composition = composeStyleVariants(
     parsed,
@@ -608,17 +648,16 @@ export function applyUtility(
         : "remove the unsupported variant or provide its runtime evidence",
     );
   }
-  if (composition.status === "inactive") {
-    validateUtility(parsed.utility, theme, allowMotion);
-    return;
-  }
-  validateUtility(parsed.utility, theme, allowMotion);
+  if (!skipValidation) validateUtility(parsed.utility, theme, allowMotion);
+  if (composition.status === "inactive") return;
   const utility = parsed.utility;
   for (const family of UTILITY_FAMILIES) {
     if (family.apply(target, utility, theme)) return;
   }
   invalid("a recognized SyTUI utility", utility);
 }
+
+export const applyValidatedUtility = applyUtilityWithValidatedLeaf;
 
 /** Validate the utility body before state predicates can skip its application. */
 function validateUtility(utility: string, theme: ResolvedTheme, allowMotion = false): void {
@@ -764,56 +803,5 @@ function resolvedGlyphs(
         environment.ascii === true || theme.ascii ? glyph.ascii : glyph.unicode,
       ]),
     ) as Record<string, string>,
-  );
-}
-
-export function resolveColorName(
-  value: string,
-  theme: ResolvedTheme,
-  allowLiteral = false,
-): string {
-  if (value === "default") return value;
-  if (!Object.hasOwn(theme.tokens, value) && !Object.hasOwn(theme.tokenAliases, value)) {
-    if (isSupportedTerminalColor(value)) return value;
-    if (allowLiteral) {
-      validateIdentifier(value, "theme color value");
-      return value;
-    }
-    invalid("a declared theme color token", value);
-  }
-  const aliases = theme.tokenAliases;
-  let current = value;
-  const visited = new Set<string>();
-  for (let depth = 0; depth < MAX_ALIAS_DEPTH; depth += 1) {
-    if (visited.has(current)) {
-      throw new StyleInputError(
-        "SYTUI_BOUNDARY_CYCLE",
-        "an acyclic theme token alias graph",
-        current,
-        "remove the token alias cycle and retry",
-      );
-    }
-    visited.add(current);
-    const alias = Object.hasOwn(aliases, current) ? aliases[current] : undefined;
-    if (alias === undefined) {
-      const resolved = Object.hasOwn(theme.tokens, current) ? theme.tokens[current] : undefined;
-      if (resolved === undefined) {
-        if (allowLiteral) {
-          validateIdentifier(current, "theme color value");
-          return current;
-        }
-        invalid("a declared theme color token", current);
-      }
-      validateIdentifier(resolved, "theme color value");
-      return resolved;
-    }
-    validateIdentifier(alias, "theme token alias");
-    current = alias;
-  }
-  throw new StyleInputError(
-    "SYTUI_BOUNDARY_CYCLE",
-    "a bounded theme token alias graph",
-    value,
-    "shorten the token alias chain and retry",
   );
 }
