@@ -25,8 +25,12 @@ import {
   type NativeArtifactManifest,
 } from "./native-artifact.ts";
 import {
+  createNativeBindingCache,
   loadVerifiedNativeArtifact,
   NativeArtifactLoadError,
+  nativeBindingCacheKey,
+  nativeBindingFingerprintPaths,
+  nativeBindingRequestPath,
   readVerifiedNativeArtifact,
 } from "./native-artifact-load.ts";
 import { assertGlibcRuntimeSupported } from "./native-glibc.ts";
@@ -40,7 +44,7 @@ import {
   validAttestationSource,
   validProvenanceFileRecord,
   validProvenanceSource,
-  type ProvenanceRecord,
+  type ProvenanceRecord as JsonRecord,
 } from "./native-provenance.ts";
 import {
   readNativeProvenanceRecord,
@@ -63,7 +67,7 @@ const NATIVE_TARGETS: Readonly<Record<string, string>> = Object.freeze({
   "win32-arm64": "aarch64-pc-windows-msvc",
   "win32-x64": "x86_64-pc-windows-msvc",
 });
-type JsonRecord = ProvenanceRecord;
+const nativeBindingCache = createNativeBindingCache<NativeBinding>(16);
 
 function isRecord(value: unknown): value is JsonRecord {
   return value !== null && typeof value === "object";
@@ -763,8 +767,13 @@ export function nativeArtifactUrl(
 }
 
 export function loadNativeBinding(options: NativeLoaderOptions = {}): NativeBinding {
-  const manifest = nativeArtifactManifest();
   const selection = currentPlatformSelection(options);
+  const requestedArtifactPath = nativeBindingRequestPath(options.artifactPath, PACKAGE_ROOT);
+  const cacheKey = nativeBindingCacheKey(requestedArtifactPath, selection);
+  const cached = nativeBindingCache.get(cacheKey);
+  if (cached !== undefined) return cached;
+
+  const manifest = nativeArtifactManifest();
   assertRuntimeSupported(manifest, selection, nativeArtifactFailure);
   const selected = selectedArtifact(manifest, selection, nativeArtifactFailure);
   const artifactPath = resolveCheckedArtifactPath(options.artifactPath, selection, manifest);
@@ -782,10 +791,10 @@ export function loadNativeBinding(options: NativeLoaderOptions = {}): NativeBind
     artifactPath,
     nativeArtifactFailure,
   );
-  const cacheKey = `${artifactPath}\0${attestation.artifactDigest}`;
+  const nativeArtifactLoadKey = `${artifactPath}\0${attestation.artifactDigest}`;
   let loaded: unknown;
   try {
-    loaded = loadVerifiedNativeArtifact(cacheKey, artifactBytes);
+    loaded = loadVerifiedNativeArtifact(nativeArtifactLoadKey, artifactBytes);
   } catch (cause: unknown) {
     throw new NativeLoaderError(
       "SYTUI_NATIVE_LOAD_FAILED",
@@ -808,7 +817,13 @@ export function loadNativeBinding(options: NativeLoaderOptions = {}): NativeBind
     },
     (message, path) => nativeArtifactFailure("SYTUI_NATIVE_ARTIFACT_INVALID", message, path),
   );
-  return asNativeBinding(loaded, artifactPath, artifactIdentity);
+  const binding = asNativeBinding(loaded, artifactPath, artifactIdentity);
+  nativeBindingCache.set(
+    cacheKey,
+    binding,
+    nativeBindingFingerprintPaths(PACKAGE_ROOT, artifactPath, selected),
+  );
+  return binding;
 }
 
 export function createNativeSession(options: NativeLoaderOptions = {}): NativeSessionHandle {

@@ -581,6 +581,12 @@ describe("host native loader", () => {
     expect(() => session.dispose()).not.toThrow();
   });
 
+  it("reuses one admitted binding only for the same runtime request", () => {
+    const first = loadNativeBinding({ runtimeVersion: "22.23.2" });
+    expect(loadNativeBinding({ runtimeVersion: "22.23.2" })).toBe(first);
+    expect(loadNativeBinding({ runtimeVersion: "22.0.0" })).not.toBe(first);
+  });
+
   it("keeps both session creation routes hardened after primordials are patched", () => {
     const options = nativeOptionsForCell(currentNativeArtifactCell());
     const originalDefineProperty = Object.defineProperty;

@@ -25,6 +25,7 @@ import { dirname, join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 
 import {
+  createNativeBindingCache,
   loadVerifiedNativeArtifact,
   reclaimStaleWindowsSnapshots,
 } from "../src/native-artifact-load.ts";
@@ -165,6 +166,24 @@ function snapshotToken(owner: Record<string, unknown>): string {
 }
 
 describe("native artifact snapshot loading", () => {
+  it("invalidates the bounded binding cache when a verified input is replaced", () => {
+    const directory = mkdtempSync(join(tmpdir(), "sytui-native-binding-cache-"));
+    const input = join(directory, "input");
+    try {
+      writeFileSync(input, "verified");
+      const cache = createNativeBindingCache<{ readonly id: number }>(2);
+      const binding = { id: 1 } as const;
+      cache.set("selection", binding, [input]);
+      expect(cache.get("selection")).toBe(binding);
+
+      renameSync(input, `${input}-replaced`);
+      writeFileSync(input, "replacement");
+      expect(cache.get("selection")).toBeUndefined();
+    } finally {
+      rmSync(directory, { force: true, recursive: true });
+    }
+  });
+
   it("uses and removes a private snapshot when Linux procfs is unavailable", () => {
     let loadedPath = "";
     let snapshotMode = 0;

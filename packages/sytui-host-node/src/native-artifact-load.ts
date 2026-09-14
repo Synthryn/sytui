@@ -18,13 +18,16 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { isAbsolute, join } from "node:path";
+import { isAbsolute, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 
 import {
+  NATIVE_BUILD_CONFIGURATION,
   verifyArtifactIntegrity,
   type NativeArtifactDescriptor,
   type NativeArtifactErrorCode,
 } from "./native-artifact.ts";
+import { NATIVE_PROVENANCE_SCHEMA } from "./native-provenance.ts";
 
 type NativeArtifactLoadErrorCode = NativeArtifactErrorCode | "SYTUI_NATIVE_ARTIFACT_MISSING";
 
@@ -66,6 +69,135 @@ interface WindowsSnapshotRoot {
 }
 
 const loadedNativeArtifacts = new Map<string, unknown>();
+
+interface NativeBindingCacheEntry<Value> {
+  readonly value: Value;
+  readonly fingerprints: ReadonlyMap<string, string>;
+}
+
+export function nativeFileFingerprint(path: string): string | null {
+  try {
+    const stats = lstatSync(path, { bigint: true });
+    return [stats.dev, stats.ino, stats.mode, stats.size, stats.mtimeNs, stats.ctimeNs]
+      .map(String)
+      .join(":");
+  } catch {
+    return null;
+  }
+}
+
+/** Reuse a verified binding only while every verified input keeps its filesystem identity. */
+export function createNativeBindingCache<Value>(limit: number): {
+  readonly get: (key: string | null) => Value | undefined;
+  readonly set: (key: string | null, value: Value, paths: readonly string[]) => void;
+} {
+  const entries = new Map<string, NativeBindingCacheEntry<Value>>();
+  return {
+    get(key): Value | undefined {
+      if (key === null) return undefined;
+      const entry = entries.get(key);
+      if (entry === undefined) return undefined;
+      for (const [path, expected] of entry.fingerprints) {
+        const actual = nativeFileFingerprint(path);
+        if (actual === null || actual !== expected) {
+          entries.delete(key);
+          return undefined;
+        }
+      }
+      entries.delete(key);
+      entries.set(key, entry);
+      return entry.value;
+    },
+    set(key, value, paths): void {
+      if (key === null) return;
+      const fingerprints = new Map<string, string>();
+      for (const path of paths) {
+        const fingerprint = nativeFileFingerprint(path);
+        if (fingerprint === null) return;
+        fingerprints.set(path, fingerprint);
+      }
+      entries.delete(key);
+      entries.set(key, { value, fingerprints });
+      while (entries.size > limit) {
+        const oldestKey = entries.keys().next().value;
+        if (oldestKey === undefined) break;
+        entries.delete(oldestKey);
+      }
+    },
+  };
+}
+
+export function nativeBindingFingerprintPaths(
+  packageRoot: string,
+  artifactPath: string,
+  descriptor: NativeArtifactDescriptor,
+): readonly string[] {
+  const attestationPath =
+    descriptor.attestation === undefined ? null : resolve(packageRoot, descriptor.attestation);
+  const checksumPath = resolve(
+    packageRoot,
+    `${descriptor.path}${NATIVE_PROVENANCE_SCHEMA.paths.artifactChecksumSuffix}`,
+  );
+  const compatibilityPath = resolve(
+    packageRoot,
+    NATIVE_PROVENANCE_SCHEMA.paths.compatibilityAttestation,
+  );
+  const compatibilityMetadataPath = resolve(
+    packageRoot,
+    `${NATIVE_BUILD_CONFIGURATION.artifact}.provenance.json`,
+  );
+  return [
+    resolve(packageRoot, "package.json"),
+    resolve(packageRoot, "native-artifacts.json"),
+    resolve(packageRoot, "dist/native/manifest.json"),
+    artifactPath,
+    checksumPath,
+    ...(attestationPath === null ? [] : [attestationPath]),
+    compatibilityPath,
+    compatibilityMetadataPath,
+    ...Object.values(NATIVE_PROVENANCE_SCHEMA.paths.buildRecords).map((path) =>
+      resolve(packageRoot, path),
+    ),
+    ...NATIVE_PROVENANCE_SCHEMA.paths.provenanceNoticeFiles.map((path) =>
+      resolve(packageRoot, path),
+    ),
+    ...NATIVE_PROVENANCE_SCHEMA.paths.attestationNoticeFiles.map((path) =>
+      resolve(packageRoot, path),
+    ),
+  ].filter((path, index, paths) => paths.indexOf(path) === index);
+}
+
+export function nativeBindingCacheKey(
+  requestedArtifactPath: string | null | undefined,
+  selection: Readonly<{
+    readonly platform: string;
+    readonly arch: string;
+    readonly libc?: string;
+    readonly runtime: string;
+    readonly runtimeVersion: string;
+  }>,
+): string | null {
+  if (requestedArtifactPath === undefined) return null;
+  return JSON.stringify([
+    requestedArtifactPath,
+    selection.platform,
+    selection.arch,
+    selection.libc ?? null,
+    selection.runtime,
+    selection.runtimeVersion,
+  ]);
+}
+
+export function nativeBindingRequestPath(
+  artifactPath: string | URL | undefined,
+  packageRoot: string,
+): string | null | undefined {
+  if (artifactPath === undefined) return null;
+  if (artifactPath instanceof URL) {
+    return artifactPath.protocol === "file:" ? fileURLToPath(artifactPath) : undefined;
+  }
+  return isAbsolute(artifactPath) ? artifactPath : resolve(packageRoot, artifactPath);
+}
 const SNAPSHOT_RECLAIM_LIMIT = 64;
 const SNAPSHOT_PROCESS_START_PATTERN = /^[1-9][0-9]{0,19}$/u;
 const SNAPSHOT_TOKEN_PATTERN = /^[a-f0-9]{32}$/u;
