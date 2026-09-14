@@ -160,6 +160,22 @@ export const CONTEXT_MENU_PROPS = [
   "selectCommandId",
 ] as const;
 
+export const DRAWER_PROPS = [
+  "children",
+  "label",
+  "open",
+  "columns",
+  "invokerId",
+  "side",
+  "size",
+  "panelWidth",
+  "rows",
+  "motion",
+  "reducedMotion",
+  "remoteSession",
+  "partStyles",
+] as const;
+
 export const SPINNER_PROPS = ["label", "active", "frame", "frames"] as const;
 export const METER_PROPS = [
   "value",

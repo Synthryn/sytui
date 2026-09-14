@@ -3,6 +3,7 @@ import {
   View as NativeView,
   type UIChild,
   type UIElement,
+  type UIKey,
   type UIPropValue,
   type UIStyle,
   type UISemantics,
@@ -117,6 +118,12 @@ export const Sheet: CatalogueComponent<SheetProps> = (props: SheetProps): UIElem
 
 /** A left-edge Sheet retaining the historical Drawer menu contract. */
 export interface DrawerProps extends SheetProps {
+  /** Semantic-only accessible name for the drawer menu. */
+  readonly label?: string;
+  /** Terminal width resolved from the host viewport when omitted. */
+  readonly columns?: number;
+  /** Host focus-restoration target after the drawer closes. */
+  readonly invokerId?: UIKey;
   /** Legacy name for the horizontal sheet size. */
   readonly panelWidth?: number;
 }

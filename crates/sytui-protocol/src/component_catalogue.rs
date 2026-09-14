@@ -7,14 +7,14 @@
 /// Stable identity of the component catalogue contract.
 pub const COMPONENT_CATALOGUE_CONTRACT_ID: &str = "sytui.component-catalogue";
 /// Immutable major.minor component catalogue revision.
-pub const COMPONENT_CATALOGUE_REVISION: &str = "0.27";
+pub const COMPONENT_CATALOGUE_REVISION: &str = "0.28";
 /// Digest algorithm used by the canonical component catalogue bytes.
 pub const COMPONENT_CATALOGUE_HASH_ALGORITHM: &str = "sha256";
 /// Digest scope used by the canonical component catalogue bytes.
 pub const COMPONENT_CATALOGUE_DIGEST_SCOPE: &str = "canonical-json-with-hash-omitted";
 /// SHA-256 digest of the canonical component catalogue bytes.
 pub const COMPONENT_CATALOGUE_HASH: &str =
-    "c89dd8ce87def8f6db9ed739c0698ca7d8d05769ffcc7351847a3980c05f6eb7";
+    "61e392566837619fc29927a22c22a0463c452e3cc63d8933b81bd47b8b2e5920";
 
 /// Recipe metadata shared by all component projections.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -879,7 +879,10 @@ pub const COMPONENT_CATALOGUE: &[ComponentCatalogueMetadata] = &[
         description: "Drawer component.",
         props: &[
             "children",
+            "label",
             "open",
+            "columns",
+            "invokerId",
             "side",
             "size",
             "panelWidth",

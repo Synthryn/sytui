@@ -6,7 +6,7 @@
 
 Pagination component.
 
-- **Catalogue revision:** `0.27`
+- **Catalogue revision:** `0.28`
 - **Group:** `feedback`
 
 ## Aliases

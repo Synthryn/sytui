@@ -1,9 +1,9 @@
 {
   "contractId": "sytui.component-catalogue",
-  "revision": "0.27",
+  "revision": "0.28",
   "hashAlgorithm": "sha256",
   "digestScope": "canonical-json-with-hash-omitted",
-  "hash": "c89dd8ce87def8f6db9ed739c0698ca7d8d05769ffcc7351847a3980c05f6eb7",
+  "hash": "61e392566837619fc29927a22c22a0463c452e3cc63d8933b81bd47b8b2e5920",
   "components": [
     {
       "name": "Accordion",
@@ -877,7 +877,10 @@
       "description": "Drawer component.",
       "props": [
         "children",
+        "label",
         "open",
+        "columns",
+        "invokerId",
         "side",
         "size",
         "panelWidth",

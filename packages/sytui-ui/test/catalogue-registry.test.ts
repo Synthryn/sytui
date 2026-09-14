@@ -23,6 +23,7 @@ import {
   getCatalogueContract,
   verifyCatalogueHash,
 } from "../src/index.ts";
+import { DRAWER_PROPS } from "../src/catalogue/public-props.ts";
 
 function catalogueProps(name: string): readonly string[] {
   const entry = getCatalogueComponent(name);
@@ -73,6 +74,10 @@ function expectRecord(value: unknown): asserts value is Record<string, unknown> 
 }
 
 describe("versioned component catalogue", () => {
+  it("keeps the generated Drawer reference sourced from its public props", () => {
+    expect(catalogueProps("Drawer")).toEqual(DRAWER_PROPS);
+  });
+
   it("keeps a deterministic revision and canonical integrity hash", () => {
     expect(CATALOGUE_REVISION).toMatch(/^\d+\.\d+$/u);
     expect(CATALOGUE_HASH).toMatch(/^[0-9a-f]{64}$/u);
@@ -85,7 +90,7 @@ describe("versioned component catalogue", () => {
     expect(catalogueHash(CATALOGUE, CATALOGUE_REVISION)).toBe(CATALOGUE_HASH);
     expect(verifyCatalogueHash()).toBe(true);
     expect(verifyCatalogueHash({ ...CATALOGUE_MANIFEST, hash: "0".repeat(64) })).toBe(false);
-    expect(verifyCatalogueHash({ ...CATALOGUE_MANIFEST, revision: "0.28" })).toBe(false);
+    expect(verifyCatalogueHash({ ...CATALOGUE_MANIFEST, revision: "0.29" })).toBe(false);
     expect(
       verifyCatalogueHash({
         ...CATALOGUE_MANIFEST,

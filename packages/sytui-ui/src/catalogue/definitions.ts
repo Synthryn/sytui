@@ -83,6 +83,7 @@ import { surfaceDefinitions } from "./surface-definitions.ts";
 import {
   CENTERED_STAGE_PROPS,
   CONTEXT_MENU_PROPS,
+  DRAWER_PROPS,
   EDITOR_PROPS,
   INPUT_PROPS,
   METER_PROPS,
@@ -521,25 +522,11 @@ export const DEFINITIONS: readonly CatalogueDefinition[] = Object.freeze([
     interactiveStates,
     { open: true, columns: 80, children: sampleText },
   ),
-  component(
-    deferredComponent("Drawer"),
-    "Drawer",
-    "overlays",
-    [
-      "children",
-      "open",
-      "side",
-      "size",
-      "panelWidth",
-      "rows",
-      "motion",
-      "reducedMotion",
-      "remoteSession",
-      "partStyles",
-    ],
-    interactiveStates,
-    { open: true, columns: 80, children: sampleText },
-  ),
+  component(deferredComponent("Drawer"), "Drawer", "overlays", DRAWER_PROPS, interactiveStates, {
+    open: true,
+    columns: 80,
+    children: sampleText,
+  }),
   component(
     deferredComponent("Sheet"),
     "Sheet",

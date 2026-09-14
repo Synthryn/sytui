@@ -7,8 +7,8 @@ implementation import paths.
 
 ## Catalogue identity and integrity
 
-The checked-in catalogue currently has revision `0.27` and hash
-`c89dd8ce87def8f6db9ed739c0698ca7d8d05769ffcc7351847a3980c05f6eb7`. The
+The checked-in catalogue currently has revision `0.28` and hash
+`61e392566837619fc29927a22c22a0463c452e3cc63d8933b81bd47b8b2e5920`. The
 digest uses `sha256` with the `canonical-json-with-hash-omitted` scope. It
 covers the contract ID, revision, hash algorithm and digest scope, plus every
 component's aliases, group, description, props, states, parts, data attributes,
@@ -191,12 +191,12 @@ and controller props appear only where the component accepts them. `States` and
 
 ### Overlays
 
-| Component | Props                                                                                                                                    | States                           | Parts                                                                     |
-| --------- | ---------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------- | ------------------------------------------------------------------------- |
-| `Dialog`  | `children`, `open`, `modal`, `dismissible`, `closeOnEscape`, `closeOnOutsideClick`, `title`, `descriptionContent`, `close`, `partStyles` | `default`, `focused`, `disabled` | `root`, `overlay`, `content`, `backdrop`, `title`, `description`, `close` |
-| `Drawer`  | `children`, `open`, `side`, `size`, `panelWidth`, `rows`, `motion`, `reducedMotion`, `remoteSession`, `partStyles`                       | `default`, `focused`, `disabled` | `root`, `content`, `backdrop`                                             |
-| `Sheet`   | `children`, `open`, `side`, `size`, `rows`, `motion`, `reducedMotion`, `remoteSession`, `partStyles`                                     | `default`, `focused`, `disabled` | `root`, `content`, `backdrop`                                             |
-| `Popover` | `children`, `open`, `role`, `partStyles`                                                                                                 | `default`, `focused`, `disabled` | `root`, `content`, `backdrop`                                             |
+| Component | Props                                                                                                                                               | States                           | Parts                                                                     |
+| --------- | --------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------- | ------------------------------------------------------------------------- |
+| `Dialog`  | `children`, `open`, `modal`, `dismissible`, `closeOnEscape`, `closeOnOutsideClick`, `title`, `descriptionContent`, `close`, `partStyles`            | `default`, `focused`, `disabled` | `root`, `overlay`, `content`, `backdrop`, `title`, `description`, `close` |
+| `Drawer`  | `children`, `label`, `open`, `columns`, `invokerId`, `side`, `size`, `panelWidth`, `rows`, `motion`, `reducedMotion`, `remoteSession`, `partStyles` | `default`, `focused`, `disabled` | `root`, `content`, `backdrop`                                             |
+| `Sheet`   | `children`, `open`, `side`, `size`, `rows`, `motion`, `reducedMotion`, `remoteSession`, `partStyles`                                                | `default`, `focused`, `disabled` | `root`, `content`, `backdrop`                                             |
+| `Popover` | `children`, `open`, `role`, `partStyles`                                                                                                            | `default`, `focused`, `disabled` | `root`, `content`, `backdrop`                                             |
 
 ### Feedback and status
 

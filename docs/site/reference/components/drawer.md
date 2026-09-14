@@ -6,7 +6,7 @@
 
 Drawer component.
 
-- **Catalogue revision:** `0.27`
+- **Catalogue revision:** `0.28`
 - **Group:** `overlays`
 
 ## Aliases
@@ -16,7 +16,10 @@ Drawer component.
 ## Props
 
 - `children`
+- `label`
 - `open`
+- `columns`
+- `invokerId`
 - `side`
 - `size`
 - `panelWidth`
