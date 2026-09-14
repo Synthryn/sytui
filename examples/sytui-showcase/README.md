@@ -68,6 +68,8 @@ The PTY matrix also drives the public `showcase.popover.open`/
 actions against the current build artifact. It captures the popover at `120x32`
 and the narrow drawer at `20x16`, waits for each committed frame, checks raw ANSI
 cursor bounds and cell geometry, and verifies underlay and focus-scope behavior.
+The Popover keeps its underlay visible; the modal Drawer occludes its underlay
+at the narrow viewport.
 The harness removes ambient `NO_COLOR`, sets `TERM=xterm-256color` and
 `COLORTERM=truecolor`, and records the resolved style environment in its
 manifest; an unexpected monochrome negotiation fails the capture.
@@ -89,6 +91,17 @@ mise exec node@22 -- node examples/sytui-showcase/test/capture-overlays.mjs \
 The capture manifest records the Node version, viewport, ANSI path, and open
 screen path. Treat these PTY captures as terminal-cell evidence, not native
 emulator pixels.
+
+When `node-pty` cannot allocate a PTY, an explicit `/usr/bin/expect` fallback
+can produce the same checked ANSI/cell matrix without changing the PTY test's
+skip result:
+
+```sh
+mise exec node@22 -- node examples/sytui-showcase/test/capture-overlays-expect.mjs \
+  --output /tmp/sytui-showcase-overlay-capture-expect
+```
+
+Set `SYTUI_EXPECT` when `expect` is installed at another path.
 
 For a repeatable visual capture:
 

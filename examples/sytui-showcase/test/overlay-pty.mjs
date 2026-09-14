@@ -17,6 +17,7 @@ export const OVERLAY_CASES = Object.freeze([
     name: "popover",
     openText: "popover content",
     rows: 32,
+    underlay: "visible",
     underlayText: "120 columns",
     closedText: "SyTUI showcase",
   }),
@@ -25,6 +26,7 @@ export const OVERLAY_CASES = Object.freeze([
     name: "drawer",
     openText: "surfaces",
     rows: 16,
+    underlay: "occluded",
     underlayText: "SyTUI showcase",
     closedText: "content",
   }),
@@ -110,7 +112,17 @@ export async function captureOverlayCase(testCase, nodePty) {
   assertCellBounds(result.closeScreen, testCase.columns, testCase.rows, "close");
   assertRawAnsiBounds(result.rawAnsi, testCase.columns, testCase.rows);
   assert.match(result.openScreen.join("\n"), new RegExp(escapeRegExp(testCase.openText), "u"));
-  assert.match(result.openScreen.join("\n"), new RegExp(escapeRegExp(testCase.underlayText), "u"));
+  if (testCase.underlay === "visible") {
+    assert.match(
+      result.openScreen.join("\n"),
+      new RegExp(escapeRegExp(testCase.underlayText), "u"),
+    );
+  } else {
+    assert.doesNotMatch(
+      result.openScreen.join("\n"),
+      new RegExp(escapeRegExp(testCase.underlayText), "u"),
+    );
+  }
   assert.doesNotMatch(
     result.closeScreen.join("\n"),
     new RegExp(escapeRegExp(testCase.openText), "u"),
