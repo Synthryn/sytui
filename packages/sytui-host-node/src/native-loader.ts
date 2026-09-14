@@ -31,7 +31,7 @@ import {
   nativeBindingAdmissionSnapshot as nativeAdmission,
   nativeBindingCacheKey,
   nativeBindingManifestAdmissionSnapshot as nativeManifestAdmission,
-  nativeBindingRequestPath,
+  nativeBindingRequestPath as nativePath,
   readVerifiedNativeArtifact,
 } from "./native-artifact-load.ts";
 import { assertGlibcRuntimeSupported } from "./native-glibc.ts";
@@ -732,12 +732,12 @@ function declaredArtifactPath(
 }
 
 function resolveCheckedArtifactPath(
-  artifactPath: string | URL | undefined,
+  artifactPath: string | URL | null | undefined,
   selection: ReturnType<typeof currentPlatformSelection>,
   manifest: NativeArtifactManifest,
 ): string {
   const declaredPath = declaredArtifactPath(selection, manifest);
-  if (artifactPath === undefined) return declaredPath;
+  if (artifactPath === undefined || artifactPath === null) return declaredPath;
   const requestedPath = explicitArtifactPath(artifactPath);
   if (requestedPath !== declaredPath) {
     throw new NativeLoaderError(
@@ -769,7 +769,7 @@ export function nativeArtifactUrl(
 export function loadNativeBinding(options: NativeLoaderOptions = {}): NativeBinding {
   const selection = currentPlatformSelection(options);
   const requestedArtifact = options.artifactPath;
-  const requestedArtifactPath = nativeBindingRequestPath(requestedArtifact, PACKAGE_ROOT);
+  const requestedArtifactPath = nativePath(requestedArtifact, PACKAGE_ROOT, nativeArtifactFailure);
   const cacheKey = nativeBindingCacheKey(requestedArtifactPath, selection);
   const cached = nativeBindingCache.get(cacheKey);
   if (cached !== undefined) return cached;
@@ -778,7 +778,7 @@ export function loadNativeBinding(options: NativeLoaderOptions = {}): NativeBind
   const manifest = nativeArtifactManifest();
   assertRuntimeSupported(manifest, selection, nativeArtifactFailure);
   const selected = selectedArtifact(manifest, selection, nativeArtifactFailure);
-  const artifactPath = resolveCheckedArtifactPath(requestedArtifact, selection, manifest);
+  const artifactPath = resolveCheckedArtifactPath(requestedArtifactPath, selection, manifest);
   nativeManifestAdmission(PACKAGE_ROOT, nativeArtifactFailure, manifestAdmission.fingerprints);
   const admission = nativeAdmission(PACKAGE_ROOT, artifactPath, selected, nativeArtifactFailure);
   nativeManifestAdmission(PACKAGE_ROOT, nativeArtifactFailure, manifestAdmission.fingerprints);

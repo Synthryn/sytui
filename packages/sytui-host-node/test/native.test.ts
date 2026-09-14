@@ -3,7 +3,7 @@ import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { basename, dirname, join } from "node:path";
 import { tmpdir } from "node:os";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { describe, expect, it, vi } from "vitest";
 
@@ -109,6 +109,19 @@ function statefulArtifactOptions(artifactPath: string) {
     },
   );
   return { options, reads: () => reads };
+}
+
+function statefulFileArtifactUrl(artifactPath: string): URL {
+  const artifactUrl = pathToFileURL(artifactPath);
+  let protocolReads = 0;
+  Object.defineProperty(artifactUrl, "protocol", {
+    configurable: true,
+    get: () => {
+      protocolReads += 1;
+      return protocolReads <= 3 ? "file:" : "data:";
+    },
+  });
+  return artifactUrl;
 }
 
 function objectPrototype(value: object): object {
@@ -698,6 +711,35 @@ describe("host native loader", () => {
 
     expect(() => loadNativeBinding(stateful.options)).not.toThrow();
     expect(stateful.reads()).toBe(1);
+  });
+
+  it("rejects malformed selection fields before cold and warm cache lookup", () => {
+    const runtimeVersion = "22.24.11";
+    const malformedFields = [
+      ["platform", process.platform],
+      ["arch", process.arch],
+      ["libc", "gnu"],
+      ["runtime", "node"],
+      ["runtimeVersion", runtimeVersion],
+    ] as const;
+    for (const [field, serialized] of malformedFields) {
+      const malformed = { runtimeVersion };
+      Object.defineProperty(malformed, field, {
+        value: { toJSON: () => serialized },
+      });
+      expect(() => loadNativeBinding(malformed)).toThrowError(/primitive string|gnu or musl/u);
+      expect(() => loadNativeBinding({ runtimeVersion })).not.toThrow();
+      expect(() => loadNativeBinding(malformed)).toThrowError(/primitive string|gnu or musl/u);
+    }
+  });
+
+  it("uses one normalized artifact URL for cold and warm admission", () => {
+    const runtimeVersion = "22.24.12";
+    const artifactPath = resolveNativeArtifactPath(undefined, { runtimeVersion });
+    const coldStateful = statefulFileArtifactUrl(artifactPath);
+    const first = loadNativeBinding({ artifactPath: coldStateful, runtimeVersion });
+    const warmStateful = statefulFileArtifactUrl(artifactPath);
+    expect(loadNativeBinding({ artifactPath: warmStateful, runtimeVersion })).toBe(first);
   });
 
   it("redacts private snapshot paths from native load failures", () => {

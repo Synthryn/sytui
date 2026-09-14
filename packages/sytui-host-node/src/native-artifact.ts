@@ -606,25 +606,55 @@ function detectLibc(): NativeLibc | null {
   return typeof process.report?.getReport === "function" ? "musl" : null;
 }
 
+function primitiveSelectionString(value: unknown, fallback: string, field: string): string {
+  const selected = value === undefined ? fallback : value;
+  if (typeof selected !== "string") {
+    throw new TypeError(`native ${field} must be a primitive string`);
+  }
+  return selected;
+}
+
 export function currentPlatformSelection(
   options: NativeSelectionOptions = {},
 ): NativePlatformSelection {
-  const runtime = options.runtime ?? (process.versions.bun === undefined ? "node" : "bun");
-  const runtimeVersion =
-    options.runtimeVersion ?? (runtime === "bun" ? process.versions.bun : process.versions.node);
-  if (runtimeVersion === undefined) {
+  const runtime = primitiveSelectionString(
+    options.runtime,
+    process.versions.bun === undefined ? "node" : "bun",
+    "runtime",
+  );
+  if (runtime !== "node" && runtime !== "bun") {
+    throw new TypeError("native runtime must be node or bun");
+  }
+  const defaultRuntimeVersion = runtime === "bun" ? process.versions.bun : process.versions.node;
+  const requestedRuntimeVersion = options.runtimeVersion;
+  if (requestedRuntimeVersion === undefined && defaultRuntimeVersion === undefined) {
     throw new Error(
       `the ${runtime} runtime did not report a version; use a supported Node or Bun release`,
     );
   }
-  const platform = options.platform ?? process.platform;
-  const arch = options.arch ?? process.arch;
+  const runtimeVersion = primitiveSelectionString(
+    requestedRuntimeVersion,
+    defaultRuntimeVersion ?? "",
+    "runtimeVersion",
+  );
+  const platform = primitiveSelectionString(options.platform, process.platform, "platform");
+  const arch = primitiveSelectionString(options.arch, process.arch, "arch");
+  const requestedLibc = options.libc;
+  if (requestedLibc !== undefined && requestedLibc !== "gnu" && requestedLibc !== "musl") {
+    throw new TypeError("native libc must be gnu or musl");
+  }
   const detectedLibc =
     platform === "linux"
-      ? (options.libc ?? (platform === process.platform ? detectLibc() : null))
+      ? (requestedLibc ?? (platform === process.platform ? detectLibc() : null))
       : undefined;
   const libc = detectedLibc === null ? undefined : detectedLibc;
-  return { platform, arch, ...(libc === undefined ? {} : { libc }), runtime, runtimeVersion };
+  return Object.freeze({
+    platform,
+    arch,
+    ...(libc === undefined ? {} : { libc }),
+    runtime,
+    runtimeVersion,
+  });
 }
 
 export function nativeCell(selection: NativePlatformSelection): string {

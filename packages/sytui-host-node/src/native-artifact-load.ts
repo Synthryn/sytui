@@ -316,11 +316,20 @@ export function nativeBindingCacheKey(
 export function nativeBindingRequestPath(
   artifactPath: string | URL | undefined,
   packageRoot: string,
-): string | null | undefined {
+  failure: (code: NativeArtifactErrorCode, message: string, path?: string) => Error,
+): string | null {
   if (artifactPath === undefined) return null;
   if (artifactPath instanceof URL) {
-    return artifactPath.protocol === "file:" ? fileURLToPath(artifactPath) : undefined;
+    if (artifactPath.protocol !== "file:") {
+      throw failure(
+        "SYTUI_NATIVE_ARTIFACT_INVALID",
+        "native artifact URL must use the file protocol",
+      );
+    }
+    return fileURLToPath(artifactPath);
   }
+  if (typeof artifactPath !== "string")
+    throw failure("SYTUI_NATIVE_ARTIFACT_INVALID", "artifactPath must be a string or file URL");
   return isAbsolute(artifactPath) ? artifactPath : resolve(packageRoot, artifactPath);
 }
 const SNAPSHOT_RECLAIM_LIMIT = 64;
