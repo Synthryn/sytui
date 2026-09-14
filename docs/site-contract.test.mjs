@@ -85,12 +85,12 @@ void test("documents actionable style diagnostics without silent ignores", () =>
   }
   assert.match(source, /unknown\s+utility, invalid CSS, unsupported variant/u);
   assert.match(source, /never silently ignored/u);
-  assert.match(source, /Replace it with a mapped utility or a typed style field/u);
-  assert.match(source, /Use a documented variant and provide its state\/capability evidence/u);
-  assert.match(source, /Replace it with a supported terminal property; do not ignore the row/u);
   assert.match(source, /generated compatibility\s+reference/u);
-  assert.match(source, /\.\.\/reference\/tailwind-compatibility\.md\)/u);
-  assert.match(source, /\.\.\/guides\/tailwind-css-migration\.md\)/u);
+  assert.match(source, /tailwind-compatibility\.md#utility-namespace-index/u);
+  assert.match(source, /tailwind-compatibility\.md#variant-index/u);
+  assert.match(source, /tailwind-compatibility\.md#css-property-index/u);
+  assert.match(source, /tailwind-css-migration\.md#diagnostics-stop-guessing/u);
+  assert.match(source, /keep the documented fallback or diagnostic visible/u);
 });
 
 void test("documents explicit NO_COLOR and terminal color negotiation", () => {
