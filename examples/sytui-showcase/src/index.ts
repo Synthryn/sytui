@@ -20,6 +20,7 @@ import {
   KeyboardLegend,
   List,
   Navbar,
+  Progress,
   Sidebar,
   Stack,
   StatusBar,
@@ -481,6 +482,7 @@ function renderShowcase(
   context?: RenderContext,
 ): UIElement {
   const columns = context?.viewport.columns ?? state.columns;
+  const rows = context?.viewport.rows ?? 24;
   const narrow = columns < 40;
   const drawerMountedOpen = state.drawerOpen && narrow && (context?.viewport.rows ?? 0) > 2;
   const sidebarLabel = narrow ? "nav" : "catalogue navigation";
@@ -497,8 +499,66 @@ function renderShowcase(
     sidebarToggleCommandId: "showcase.drawer.open",
     sidebarCloseCommandId: "showcase.drawer.close",
     statusBar: renderStatusBar(state, columns),
-    children: renderMain(state, controllers, displayNameRef, columns),
+    children:
+      columns <= 20 && rows <= 24
+        ? renderCompactMain(state, controllers, columns)
+        : renderMain(state, controllers, displayNameRef, columns),
     className: cx("col fg-text", !drawerMountedOpen && "bg-canvas", narrow && "overflow-clip"),
+  });
+}
+
+function renderCompactMain(
+  state: ShowcaseState,
+  controllers: ShowcaseControllers,
+  columns: number,
+): UIElement {
+  const activeTab = selectedControllerId(controllers.tabs) ?? "overview";
+  const tabs = TAB_ITEMS.map((item) => ({
+    ...item,
+    label: item.id === "overview" ? "overview" : item.id === "activity" ? "act" : "tok",
+  }));
+  return Stack({
+    label: "showcase content",
+    direction: "column",
+    gap: 0,
+    className: "col overflow-clip",
+    children: [
+      Tabs({
+        label: "showcase sections",
+        columns,
+        items: tabs.map((item) => ({
+          ...item,
+          panel: Text({ text: `${item.label} view`, className: "fg-muted" }),
+        })),
+        activeId: activeTab,
+        controller: controllers.tabs,
+        className: cx("row", "gap-1", "bg-surface", "selected:bg-selection"),
+      }),
+      Stack({
+        label: "theme and state",
+        direction: "column",
+        gap: 0,
+        className: "col",
+        children: [
+          Text({ text: "theme dark", className: "fg-heading bold" }),
+          Text({ text: `content ${state.status}`, className: "fg-muted" }),
+        ],
+      }),
+      Progress({
+        label: "progress",
+        value: state.progress,
+        columns,
+        width: Math.max(4, columns - 2),
+        className: "fg-accent",
+        style: { layout: { padding: 0 } },
+      }),
+      Button({
+        label: "advance progress",
+        commandId: "showcase.progress",
+        style: { layout: { padding: 0 } },
+        children: Text({ text: `advance ${state.progress}%` }),
+      }),
+    ],
   });
 }
 
@@ -520,6 +580,7 @@ function renderNavbar(columns: number): UIElement {
     children: Text({ text: "palette" }),
   });
   return Navbar({
+    columns,
     label: "showcase navigation",
     className: cx("row", "gap-1", "bg-raised"),
     children:
@@ -617,16 +678,21 @@ function renderSidebar(
 function renderStatusBar(state: ShowcaseState, columns: number): UIElement {
   return StatusBar({
     label: "showcase status",
+    columns,
     compact: columns < 80,
     items: [
       { id: "status.state", label: "state", value: state.status, tone: "success" },
       { id: "status.progress", label: "progress", value: `${state.progress}%`, tone: "accent" },
-      {
-        id: "status.mode",
-        label: "mode",
-        value: columns < 80 ? "compact" : "wide",
-        tone: "muted",
-      },
+      ...(columns < 40
+        ? []
+        : [
+            {
+              id: "status.mode",
+              label: "mode",
+              value: columns < 80 ? "compact" : "wide",
+              tone: "muted" as const,
+            },
+          ]),
     ],
   });
 }
