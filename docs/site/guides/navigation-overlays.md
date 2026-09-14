@@ -143,7 +143,16 @@ export function AnchoredEditorPopover({
             interaction: { focusable: false },
           }}
         >
-          <Overlay layer="modal">
+          <Overlay
+            layer="modal"
+            style={{
+              layout: {
+                direction: "row",
+                width: { kind: "percent", basisPoints: 10000 },
+                height: { kind: "percent", basisPoints: 10000 },
+              },
+            }}
+          >
             <Stack label="edit form">
               <Editor
                 id="editor-input"
@@ -156,6 +165,23 @@ export function AnchoredEditorPopover({
                 Cancel
               </Button>
             </Stack>
+            <Stack
+              stacking="backdrop"
+              semantics={{ role: "region", name: "dismiss edit details" }}
+              bindings={[
+                {
+                  commandId: "editor.dismiss",
+                  pointerRoutes: [{ gesture: "context", button: "secondary" }],
+                },
+              ]}
+              style={{
+                layout: {
+                  width: { kind: "fraction", weight: 1 },
+                  height: { kind: "percent", basisPoints: 10000 },
+                },
+                interaction: { pointerEvents: "auto", focusable: false },
+              }}
+            />
           </Overlay>
         </Popover>
       </Panel>
@@ -167,6 +193,9 @@ const controller = new DialogController({
   open: false,
   invokerId: "editor-invoker",
   focusableIds: ["editor-input", "editor-cancel"],
+  dismissible: true,
+  closeOnEscape: true,
+  closeOnOutsideClick: true,
 });
 
 // The same application command handles keyboard Enter/Space and pointer click.

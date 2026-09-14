@@ -616,6 +616,9 @@ for (const columns of [120, 20]) {
     open: false,
     invokerId: "editor-invoker",
     focusableIds: ["editor-input", "editor-cancel"],
+    dismissible: true,
+    closeOnEscape: true,
+    closeOnOutsideClick: true,
   });
   const routes = [];
   const dismissals = [];
@@ -655,14 +658,32 @@ for (const columns of [120, 20]) {
     assert.equal(renderer.screen.queryFocused(), editor.nodeId);
 
     const closeButton = renderer.screen.getByRole("button", { name: "Cancel" });
+    const modalFocus = new Set([editor.nodeId, closeButton.nodeId]);
+    const assertModalFocus = () => {
+      const focused = renderer.screen.queryFocused();
+      assert.ok(focused !== null && modalFocus.has(focused), "focus stayed inside the modal");
+    };
+    assertModalFocus();
     const tab = await renderer.user.keyboard("Tab");
     assert.equal(tab.ok, true);
     assert.equal(renderer.screen.queryFocused(), closeButton.nodeId);
-    const dismissed = await renderer.user.clickTarget(closeButton);
+    const wrappedTab = await renderer.user.keyboard("Tab");
+    assert.equal(wrappedTab.ok, true);
+    assert.equal(renderer.screen.queryFocused(), editor.nodeId);
+    const reverseTab = await renderer.user.keyboard("Shift+Tab");
+    assert.equal(reverseTab.ok, true);
+    assert.equal(renderer.screen.queryFocused(), closeButton.nodeId);
+    const wrappedReverseTab = await renderer.user.keyboard("Shift+Tab");
+    assert.equal(wrappedReverseTab.ok, true);
+    assert.equal(renderer.screen.queryFocused(), editor.nodeId);
+    assertModalFocus();
+    const dismissed = await renderer.user.clickTarget(
+      renderer.screen.getByRole("region", { name: "dismiss edit details" }),
+      { button: "secondary" },
+    );
     assert.equal(dismissed.ok, true);
-    if (!dismissed.ok) throw new Error("pointer dismiss route was not accepted");
+    if (!dismissed.ok) throw new Error("secondary outside route was not accepted");
     assert.equal(dismissed.value.command?.inputRoute, "pointer");
-    assert.equal(dismissed.value.command?.commandId, "editor.close");
     renderer.rerender(AnchoredEditorPopover({ columns, controller }));
     assert.equal(controller.snapshot.open, false);
     assert.equal(controller.snapshot.invokerId, "editor-invoker");
@@ -687,7 +708,7 @@ for (const columns of [120, 20]) {
     assert.equal(renderer.screen.queryFocused(), invoker.nodeId);
     assert.deepEqual(routes, ["pointer", "keyboard"]);
     assert.deepEqual(dismissals, [
-      { command: "editor.close", inputRoute: "pointer", reason: "close" },
+      { command: "editor.dismiss", inputRoute: "pointer", reason: "outside" },
       { command: "editor.dismiss", inputRoute: "keyboard", reason: "escape" },
     ]);
   } finally {
