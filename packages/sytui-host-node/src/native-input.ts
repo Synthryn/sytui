@@ -11,7 +11,6 @@ import type {
   InputKeyEvent,
   InputModifier,
   InputMouseEvent,
-  InputNativeHitTest,
   InputParserErrorEvent,
   InputParserEvent,
   InputReplyEvent,
@@ -19,6 +18,7 @@ import type {
   InputTextEvent,
 } from "./input-parser-types.ts";
 import { isNativeUint8Array } from "./native-safe.ts";
+import { attachNativeRecordHitTest } from "./native-input-private.ts";
 
 type NativeArtifactInvalid = (message: string, artifactPath: string) => Error;
 
@@ -341,6 +341,25 @@ function hitTestTarget(
   };
 }
 
+function canonicalUint64(
+  value: string,
+  label: string,
+  artifactPath: string,
+  invalid: NativeInputInvalid,
+): string {
+  if (!/^(0|[1-9][0-9]*)$/u.test(value))
+    throw invalid(`the artifact returned an invalid native hit ${label}`, artifactPath);
+  try {
+    const parsed = BigInt(value);
+    if (parsed > (1n << 64n) - 1n)
+      throw invalid(`the artifact returned an out-of-range native hit ${label}`, artifactPath);
+    return parsed.toString(10);
+  } catch (cause: unknown) {
+    if (cause instanceof Error && cause.message.includes("native hit")) throw cause;
+    throw invalid(`the artifact returned an invalid native hit ${label}`, artifactPath);
+  }
+}
+
 export function nativeHitTestReceipt(
   value: unknown,
   artifactPath: string,
@@ -353,6 +372,57 @@ export function nativeHitTestReceipt(
   const owner = optionalTarget(value.owner, artifactPath, invalid);
   if (target === null || owner === null)
     throw invalid("the artifact returned an incomplete native hit receipt", artifactPath);
+  const requiredAlias = (snake: string, camel: string): string => {
+    const candidate = value[snake] ?? value[camel];
+    if (typeof candidate !== "string")
+      throw invalid(`the artifact returned an invalid native hit ${camel}`, artifactPath);
+    return candidate;
+  };
+  const sequence = canonicalUint64(
+    requiredAlias("sequence", "sequence"),
+    "sequence",
+    artifactPath,
+    invalid,
+  );
+  const rawAdmission = value.admission_id ?? value.admissionId;
+  const admissionId =
+    rawAdmission === null || rawAdmission === undefined
+      ? null
+      : typeof rawAdmission === "string"
+        ? canonicalUint64(rawAdmission, "admission id", artifactPath, invalid)
+        : (() => {
+            throw invalid("the artifact returned an invalid native hit admission id", artifactPath);
+          })();
+  const transaction = canonicalUint64(
+    requiredAlias("transaction", "transaction"),
+    "transaction",
+    artifactPath,
+    invalid,
+  );
+  const sessionGeneration = canonicalUint64(
+    requiredAlias("session_generation", "sessionGeneration"),
+    "session generation",
+    artifactPath,
+    invalid,
+  );
+  const sceneRevision = canonicalUint64(
+    requiredAlias("scene_revision", "sceneRevision"),
+    "scene revision",
+    artifactPath,
+    invalid,
+  );
+  const rootEpoch = canonicalUint64(
+    requiredAlias("root_epoch", "rootEpoch"),
+    "root epoch",
+    artifactPath,
+    invalid,
+  );
+  const pointerId = canonicalUint64(
+    requiredAlias("pointer_id", "pointerId"),
+    "pointer id",
+    artifactPath,
+    invalid,
+  );
   hitTestTarget(target, "target", artifactPath, invalid);
   hitTestTarget(owner, "owner", artifactPath, invalid);
   const visibleValue = value.visible_rect ?? value.visibleRect;
@@ -383,6 +453,13 @@ export function nativeHitTestReceipt(
   if (typeof captured !== "boolean")
     throw invalid("the artifact returned an invalid native hit capture flag", artifactPath);
   return Object.freeze({
+    sequence,
+    admissionId,
+    transaction,
+    sessionGeneration,
+    sceneRevision,
+    rootEpoch,
+    pointerId,
     target: Object.freeze(target),
     owner: Object.freeze(owner),
     column,
@@ -391,29 +468,6 @@ export function nativeHitTestReceipt(
     layer,
     paintOrder,
     captured,
-  });
-}
-
-function inputNativeHitTest(
-  receipt: NativeHitTestReceipt,
-  artifactPath: string,
-  invalid: NativeInputInvalid,
-): InputNativeHitTest {
-  const target = hitTestTarget(receipt.target, "target", artifactPath, invalid);
-  const owner = hitTestTarget(receipt.owner, "owner", artifactPath, invalid);
-  return Object.freeze({
-    targetId: target.node,
-    ownerId: owner.node,
-    targetSession: target.session,
-    targetGeneration: target.generation,
-    ownerSession: owner.session,
-    ownerGeneration: owner.generation,
-    column: receipt.column,
-    row: receipt.row,
-    visibleRect: receipt.visibleRect,
-    layer: receipt.layer,
-    paintOrder: receipt.paintOrder,
-    captured: receipt.captured,
   });
 }
 
@@ -435,14 +489,15 @@ function nativeInputRecord(
     hitTestValue === undefined
       ? undefined
       : nativeHitTestReceipt(hitTestValue, artifactPath, invalid);
-  const event = parserEvent(raw, kind, routeGeneration, artifactPath, invalid, hitTest);
-  return Object.freeze({
+  const event = parserEvent(raw, kind, routeGeneration, artifactPath, invalid);
+  const record = Object.freeze({
     sequence,
     routeGeneration,
     event,
     target,
-    ...(hitTest === undefined ? {} : { hitTest }),
   });
+  if (hitTest !== undefined) attachNativeRecordHitTest(record, hitTest);
+  return record;
 }
 
 function parserTextEvent(
@@ -501,7 +556,6 @@ function parserMouseEvent(
   routeGeneration: string,
   artifactPath: string,
   invalid: NativeInputInvalid,
-  hitTest: NativeHitTestReceipt | null | undefined,
 ): InputMouseEvent {
   const action = enumValue(
     optionalString(raw, "action", artifactPath, invalid),
@@ -519,6 +573,15 @@ function parserMouseEvent(
   );
   const column = requiredNumber(raw, "column", artifactPath, invalid);
   const row = requiredNumber(raw, "row", artifactPath, invalid);
+  const pointerIdRaw =
+    optionalString(raw, "pointer_id", artifactPath, invalid) ??
+    optionalString(raw, "pointerId", artifactPath, invalid);
+  const pointerId =
+    pointerIdRaw === undefined
+      ? 0
+      : Number(canonicalUint64(pointerIdRaw, "pointer id", artifactPath, invalid));
+  if (!Number.isSafeInteger(pointerId) || pointerId > 0x7fffffff)
+    throw invalid("the artifact returned an out-of-range native pointer id", artifactPath);
   const delta = signedDelta(raw.delta, "delta", artifactPath, invalid);
   const deltaColumn =
     optionalSignedDelta(raw.delta_column, "delta_column", artifactPath, invalid) ??
@@ -533,16 +596,11 @@ function parserMouseEvent(
     delta,
     deltaColumn,
     modifiers: modifiers(raw.modifiers, artifactPath, invalid),
-    pointerId: 0,
+    pointerId,
     device: "unknown",
     isPrimary: true,
     contactCount: 1,
     contactPolicy: "single-primary",
-    ...(hitTest === undefined
-      ? {}
-      : hitTest === null
-        ? { nativeHitTest: null }
-        : { nativeHitTest: inputNativeHitTest(hitTest, artifactPath, invalid) }),
     routeGeneration,
   });
 }
@@ -720,7 +778,6 @@ function parserEvent(
   routeGeneration: string,
   artifactPath: string,
   invalid: NativeInputInvalid,
-  hitTest: NativeHitTestReceipt | null | undefined,
 ): InputParserEvent {
   switch (kind) {
     case "text":
@@ -734,7 +791,7 @@ function parserEvent(
         routeGeneration,
       });
     case "mouse":
-      return parserMouseEvent(raw, routeGeneration, artifactPath, invalid, hitTest);
+      return parserMouseEvent(raw, routeGeneration, artifactPath, invalid);
     case "focus":
       return Object.freeze({
         type: "focus",

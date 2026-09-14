@@ -16,7 +16,6 @@ export type {
   InputMouseAction,
   InputMouseButton,
   InputMouseEvent,
-  InputNativeHitTest,
   InputPointerContactPolicy,
   InputPointerDevice,
   InputPointerSample,

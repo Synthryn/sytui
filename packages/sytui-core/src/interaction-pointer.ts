@@ -37,6 +37,12 @@ export interface InteractionRect {
   readonly height: number;
 }
 
+export interface RoundedHitMask {
+  readonly bounds: InteractionRect;
+  readonly shapeGeneration: string;
+  readonly data: readonly number[];
+}
+
 export interface HitRegion {
   readonly targetId: NodeId;
   readonly ownerId: NodeId;
@@ -49,6 +55,7 @@ export interface HitRegion {
   readonly visible: boolean;
   readonly pointerEvents: "auto" | "none";
   readonly disabled?: boolean;
+  readonly roundedMask?: RoundedHitMask | null;
 }
 
 export interface HitTestResult {
@@ -89,6 +96,59 @@ export function quantizeInteractionRect(rect: InteractionRect): InteractionResul
     );
   }
   return success(Object.freeze({ ...rect }));
+}
+
+function quantizeRoundedHitMask(mask: RoundedHitMask): InteractionResult<RoundedHitMask> {
+  const bounds = quantizeInteractionRect(mask.bounds);
+  if (!bounds.ok) return bounds;
+  if (!/^[1-9][0-9]*$/u.test(mask.shapeGeneration)) {
+    return failure(
+      errorRecord(
+        "interaction-hit-test-invalid",
+        "interaction.rounded-mask",
+        ["a positive shape generation"],
+        [mask.shapeGeneration],
+        "preserve the native rounded-visibility generation",
+      ),
+    );
+  }
+  const pixels = bounds.value.width * bounds.value.height;
+  if (!Number.isSafeInteger(pixels) || mask.data.length !== pixels) {
+    return failure(
+      errorRecord(
+        "interaction-hit-test-invalid",
+        "interaction.rounded-mask",
+        ["mask data matching its bounded area"],
+        [String(mask.data.length), String(pixels)],
+        "preserve the complete native rounded-visibility mask",
+      ),
+    );
+  }
+  if (mask.data.some((coverage) => coverage !== 0 && coverage !== 255)) {
+    return failure(
+      errorRecord(
+        "interaction-hit-test-invalid",
+        "interaction.rounded-mask",
+        ["binary mask coverage"],
+        ["non-binary coverage"],
+        "send only zero or full retained coverage bytes",
+      ),
+    );
+  }
+  return success(
+    Object.freeze({
+      bounds: bounds.value,
+      shapeGeneration: mask.shapeGeneration,
+      data: Object.freeze([...mask.data]),
+    }),
+  );
+}
+
+function roundedMaskContains(mask: RoundedHitMask, column: number, row: number): boolean {
+  const x = column - mask.bounds.column;
+  const y = row - mask.bounds.row;
+  if (x < 0 || y < 0 || x >= mask.bounds.width || y >= mask.bounds.height) return false;
+  return mask.data[y * mask.bounds.width + x] !== 0;
 }
 
 function translateRect(
@@ -188,6 +248,11 @@ export class HitTester {
           ? null
           : quantizeInteractionRect(region.ownerSpan);
       if (ownerSpan !== null && !ownerSpan.ok) return ownerSpan;
+      const roundedMask =
+        region.roundedMask === undefined || region.roundedMask === null
+          ? null
+          : quantizeRoundedHitMask(region.roundedMask);
+      if (roundedMask !== null && !roundedMask.ok) return roundedMask;
       if (!Number.isSafeInteger(region.paintOrder) || region.paintOrder < 0) {
         return failure(
           errorRecord(
@@ -219,6 +284,7 @@ export class HitTester {
           rect: rect.value,
           clipRect: clip === null ? null : clip.value,
           ownerSpan: ownerSpan === null ? null : ownerSpan.value,
+          roundedMask: roundedMask === null ? null : roundedMask.value,
           ...(region.scrollOffset === undefined
             ? {}
             : { scrollOffset: Object.freeze({ ...region.scrollOffset }) }),
@@ -257,6 +323,13 @@ export class HitTester {
       if (region.ownerSpan !== null && region.ownerSpan !== undefined)
         visibleRect = intersectRect(visibleRect, region.ownerSpan);
       if (visibleRect.width > 0 && visibleRect.height > 0 && contains(visibleRect, column, row)) {
+        if (
+          region.roundedMask !== null &&
+          region.roundedMask !== undefined &&
+          !roundedMaskContains(region.roundedMask, column, row)
+        ) {
+          continue;
+        }
         matches.push({ region, visibleRect });
       }
     }
@@ -304,7 +377,10 @@ export class HitTester {
         visibleRect.width > 0 &&
         visibleRect.height > 0 &&
         visibleRect.column + visibleRect.width > 0 &&
-        visibleRect.row + visibleRect.height > 0
+        visibleRect.row + visibleRect.height > 0 &&
+        (region.roundedMask === null ||
+          region.roundedMask === undefined ||
+          region.roundedMask.data.some((coverage) => coverage !== 0))
       );
     });
   }

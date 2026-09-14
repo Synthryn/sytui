@@ -333,6 +333,11 @@ function nativeHitRegionForArtifact(
       layer: region.layer,
       paintOrder: nativeHitRegion?.paintOrder ?? targetPlacement?.sourceOrder ?? region.paintOrder,
       visible: nativeHitRegion?.visible ?? targetPlacement?.visible ?? region.visible,
+      pointerEvents: nativeHitRegion?.pointerEvents ?? region.pointerEvents,
+      disabled: nativeHitRegion?.disabled ?? region.disabled,
+      ...(nativeHitRegion?.roundedMask === undefined
+        ? {}
+        : { roundedMask: nativeHitRegion.roundedMask }),
     }),
   ];
 }
@@ -395,6 +400,7 @@ function nativeHitRegionForGeometry(
     visible: region.visible,
     pointerEvents: targetArtifact.pointerEvents,
     disabled: targetArtifact.disabled,
+    ...(region.roundedMask === undefined ? {} : { roundedMask: region.roundedMask }),
   });
 }
 

@@ -117,6 +117,7 @@ export type {
   InteractionInput,
   InteractionListener,
   InteractionRect,
+  RoundedHitMask,
   InteractionResult,
   KeymapInspection,
   KeymapDocument,

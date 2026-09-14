@@ -21,15 +21,16 @@ use napi_derive::napi;
 #[cfg(test)]
 use sytui_engine::GraphicsFramePlan;
 use sytui_engine::{
-    AnsiCapabilities, AnsiColorDepth, CustomSurfaceRenderInput, CustomSurfaceRenderOutput, Engine,
-    FramePipelineOptions, HitRegion, HitTestIndex, HitTestResult, InteractionRect, LayoutOverlay,
-    LayoutResult, LayoutViewport, MAX_STYLE_DATA_STATE_ENTRIES, NodeKind, PixelDimensions,
-    PixelGeometry, PixelGeometryEvidence, PixelGeometryGeneration, PixelGeometryWitness,
-    PointerEvents, ScrollOffset, StyleCacheContext, StyleCacheNodeIdentity,
-    StyleCapabilityEvidence, StyleCapabilityTier, StyleColorDepth, StyleEnvironment,
-    StyleEnvironmentGenerations, StyleLocalStateKey, StyleLocalVariantContext, StyleMotionEvidence,
-    StyleMotionPreference, StyleRouteEvidence, StyleRouteKind, UnicodeProfile, VisualLayer,
-    default_unicode_profile, render_custom_surface, unicode_profile,
+    AnsiCapabilities, AnsiColorDepth, CrossPlaneClipMask, CustomSurfaceRenderInput,
+    CustomSurfaceRenderOutput, Engine, FramePipelineOptions, HitRegion, HitTestIndex,
+    HitTestResult, InteractionRect, LayoutOverlay, LayoutResult, LayoutViewport,
+    MAX_STYLE_DATA_STATE_ENTRIES, NodeKind, PaintRect, PixelDimensions, PixelGeometry,
+    PixelGeometryEvidence, PixelGeometryGeneration, PixelGeometryWitness, PointerEvents,
+    ScrollOffset, StyleCacheContext, StyleCacheNodeIdentity, StyleCapabilityEvidence,
+    StyleCapabilityTier, StyleColorDepth, StyleEnvironment, StyleEnvironmentGenerations,
+    StyleLocalStateKey, StyleLocalVariantContext, StyleMotionEvidence, StyleMotionPreference,
+    StyleRouteEvidence, StyleRouteKind, UnicodeProfile, VisualLayer, default_unicode_profile,
+    render_custom_surface, unicode_profile,
 };
 use sytui_frontend::{
     CallbackBinding, CallbackHandle, DispatchOutcome, SemanticDispatcher, ViewId,
@@ -847,6 +848,17 @@ struct InputTarget {
     generation: u64,
 }
 
+#[derive(Clone, Copy)]
+struct NativeHitTestWitness {
+    sequence: u64,
+    admission_id: Option<u64>,
+    transaction: u64,
+    session_generation: u64,
+    scene_revision: u64,
+    root_epoch: u64,
+    pointer_id: u64,
+}
+
 #[derive(Debug, Clone)]
 struct AppliedCommit {
     transaction: u64,
@@ -945,6 +957,11 @@ fn native_geometry_hit_region_resident_bytes(
     add_resident_bytes(&mut total, native_geometry_target_resident_bytes(&region.owner)?)?;
     if let Some(modal_scope) = region.modal_scope.as_ref() {
         add_resident_bytes(&mut total, native_geometry_target_resident_bytes(modal_scope)?)?;
+    }
+    add_resident_bytes(&mut total, region.pointer_events.capacity())?;
+    if let Some(mask) = region.rounded_mask.as_ref() {
+        add_resident_bytes(&mut total, mask.data.capacity())?;
+        add_string_capacity(&mut total, &mask.shape_generation)?;
     }
     Ok(total)
 }
@@ -3439,14 +3456,37 @@ fn native_input_event(pending: &PendingInput) -> BindingResult<NativeInputEvent>
     Ok(native)
 }
 
+fn native_hit_test_witness(pending: &PendingInput) -> NativeHitTestWitness {
+    NativeHitTestWitness {
+        sequence: pending.sequence,
+        admission_id: Some(pending.admission_id),
+        transaction: pending.transaction,
+        session_generation: pending.context.session_generation,
+        scene_revision: pending.context.scene_revision,
+        root_epoch: pending.context.root_epoch,
+        pointer_id: match pending.protocol_event.as_ref() {
+            Some(ProtocolSemanticEvent::Pointer { pointer, .. }) => pointer.get(),
+            _ => 0,
+        },
+    }
+}
+
 fn native_hit_test_receipt(
     result: &HitTestResult,
     target_bindings: &[TargetBinding],
+    witness: NativeHitTestWitness,
 ) -> BindingResult<NativeHitTestReceipt> {
     let target = public_hit_test_handle(result.target_handle(), target_bindings, "hit target")?;
     let owner = public_hit_test_handle(result.owner_handle(), target_bindings, "hit owner")?;
     let visible_rect = result.visible_rect();
     Ok(NativeHitTestReceipt {
+        sequence: witness.sequence.to_string(),
+        admission_id: witness.admission_id.map(|value| value.to_string()),
+        transaction: witness.transaction.to_string(),
+        session_generation: witness.session_generation.to_string(),
+        scene_revision: witness.scene_revision.to_string(),
+        root_epoch: witness.root_epoch.to_string(),
+        pointer_id: witness.pointer_id.to_string(),
         target: native_input_target(target),
         owner: native_input_target(owner),
         column: u32::try_from(result.column())
@@ -3520,7 +3560,13 @@ fn empty_native_input_event(pending: &PendingInput) -> BindingResult<NativeInput
     let hit_test = pending
         .hit_test
         .as_ref()
-        .map(|result| native_hit_test_receipt(result, &pending.context.target_bindings))
+        .map(|result| {
+            native_hit_test_receipt(
+                result,
+                &pending.context.target_bindings,
+                native_hit_test_witness(pending),
+            )
+        })
         .transpose()?;
     Ok(NativeInputEvent {
         sequence: pending.sequence.to_string(),
@@ -3532,6 +3578,10 @@ fn empty_native_input_event(pending: &PendingInput) -> BindingResult<NativeInput
             generation: target.generation.to_string(),
         }),
         hit_test,
+        pointer_id: match pending.protocol_event.as_ref() {
+            Some(ProtocolSemanticEvent::Pointer { pointer, .. }) => Some(pointer.get().to_string()),
+            _ => None,
+        },
         key: None,
         modifiers: None,
         event_type: None,
@@ -5349,13 +5399,24 @@ impl NativeSession {
         let Some(applied) = state.last_applied_commit.as_ref() else {
             return Ok(None);
         };
+        let witness = NativeHitTestWitness {
+            sequence: 0,
+            admission_id: None,
+            transaction: applied.transaction,
+            session_generation: applied.context.session_generation,
+            scene_revision: applied.context.scene_revision,
+            root_epoch: applied.context.root_epoch,
+            pointer_id: pointer_id.unwrap_or(0),
+        };
         applied
             .hit_test
             .resolve_pointer_hit(pointer_id.unwrap_or(0), i64::from(column), i64::from(row))
             .map_err(|error| {
                 BindingError::invalid_input(format!("native hit-test query failed: {error}"))
             })?
-            .map(|result| native_hit_test_receipt(&result, &applied.context.target_bindings))
+            .map(|result| {
+                native_hit_test_receipt(&result, &applied.context.target_bindings, witness)
+            })
             .transpose()
     }
 
@@ -5842,7 +5903,7 @@ fn apply_pending_commit(
         BindingError::invalid_input(format!("native modal scope assembly failed: {error}"))
     })?;
     let geometry = geometry.bind_targets(&pending.context.target_bindings)?;
-    let hit_regions = native_hit_regions(&geometry, modal_scope.is_some())?;
+    let hit_regions = native_hit_regions(&candidate, &geometry, modal_scope.is_some())?;
     candidate.replace_hit_regions(&hit_regions).map_err(|error| {
         BindingError::invalid_input(format!("native hit geometry assembly failed: {error}"))
     })?;
@@ -6396,17 +6457,19 @@ fn assemble_input(
 }
 
 fn native_hit_regions(
+    engine: &Engine,
     geometry: &NativeInteractionGeometry,
     bind_modal_scopes: bool,
 ) -> BindingResult<Vec<HitRegion>> {
     geometry
         .hit_regions
         .iter()
-        .map(|region| native_hit_region(region, bind_modal_scopes))
+        .map(|region| native_hit_region(engine, region, bind_modal_scopes))
         .collect::<BindingResult<Vec<_>>>()
 }
 
 fn native_hit_region(
+    engine: &Engine,
     region: &NativeGeometryHitRegion,
     bind_modal_scope: bool,
 ) -> BindingResult<HitRegion> {
@@ -6426,13 +6489,60 @@ fn native_hit_region(
     };
     hit.paint_order = u64::from(region.paint_order);
     hit.visible = region.visible;
-    hit.pointer_events = PointerEvents::Auto;
+    let node = engine.node(target).map_err(|error| {
+        BindingError::invalid_input(format!("native hit target style failed: {error}"))
+    })?;
+    hit.pointer_events =
+        match property_text(node.styles(), &["pointerEvents", "pointer-events"]).as_deref() {
+            None | Some("auto") => PointerEvents::Auto,
+            Some("none") => PointerEvents::None,
+            Some(_) => {
+                return Err(BindingError::invalid_input(
+                    "native hit target pointer-events style is unsupported",
+                ));
+            }
+        };
+    hit.disabled =
+        property_bool(node.styles(), "disabled") || property_bool(node.properties(), "disabled");
     hit.modal_backdrop = region.backdrop;
     hit.modal_scope = bind_modal_scope
         .then_some(region.modal_scope.as_ref())
         .flatten()
         .map(|scope| native_geometry_handle(scope, "native modal scope"))
         .transpose()?;
+    if let Some(mask) = region.rounded_mask.as_ref() {
+        let shape_generation = mask.shape_generation.parse::<u64>().map_err(|_| {
+            BindingError::invalid_input("native rounded hit mask shape generation is invalid")
+        })?;
+        if shape_generation == 0 {
+            return Err(BindingError::invalid_input(
+                "native rounded hit mask shape generation must be non-zero",
+            ));
+        }
+        let bounds = PaintRect::new(
+            mask.bounds.column,
+            mask.bounds.row,
+            mask.bounds.width,
+            mask.bounds.height,
+        );
+        if region.clip_rect.as_ref().is_some_and(|clip| {
+            native_interaction_rect(clip) != native_interaction_rect(&mask.bounds)
+        }) {
+            return Err(BindingError::invalid_input(
+                "native rounded hit mask bounds do not match its clip bounds",
+            ));
+        }
+        let depth = usize::try_from(mask.depth)
+            .map_err(|_| BindingError::invalid_input("native rounded hit mask depth is invalid"))?;
+        hit.rounded_mask = Some(
+            CrossPlaneClipMask::from_binary_data(bounds, depth, shape_generation, &mask.data)
+                .map_err(|error| {
+                    BindingError::invalid_input(format!(
+                        "native rounded hit mask was rejected: {error}"
+                    ))
+                })?,
+        );
+    }
     Ok(hit)
 }
 

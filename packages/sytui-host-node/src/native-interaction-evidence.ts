@@ -31,6 +31,14 @@ export interface NativeInteractionHitRegion {
   readonly layer?: VisualLayer;
   readonly paintOrder?: number;
   readonly visible?: boolean;
+  readonly pointerEvents?: "auto" | "none";
+  readonly disabled?: boolean;
+  readonly roundedMask?: {
+    readonly bounds: InteractionRect;
+    readonly depth: number;
+    readonly shapeGeneration: string;
+    readonly data: Uint8Array;
+  } | null;
 }
 
 /** One directional candidate reported by native focus geometry. */
@@ -456,6 +464,11 @@ function validateHitRegion(
       throw new TypeError("evidence.hit-region.paintOrder must be non-negative");
     if (region.visible !== undefined && typeof region.visible !== "boolean")
       throw new TypeError("evidence.hit-region.visible must be boolean");
+    if (region.pointerEvents !== undefined && !["auto", "none"].includes(region.pointerEvents))
+      throw new TypeError("evidence.hit-region.pointerEvents is invalid");
+    if (region.disabled !== undefined && typeof region.disabled !== "boolean")
+      throw new TypeError("evidence.hit-region.disabled must be boolean");
+    validateNativeRoundedMask(region);
     return success(true);
   } catch (cause: unknown) {
     return failure(
@@ -468,6 +481,27 @@ function validateHitRegion(
       ),
     );
   }
+}
+
+function validateNativeRoundedMask(region: NativeInteractionHitRegion): void {
+  const mask = region.roundedMask;
+  if (mask === undefined || mask === null) return;
+  nativeRect(mask.bounds, "evidence.hit-region.roundedMask.bounds");
+  if (!/^[1-9][0-9]*$/u.test(mask.shapeGeneration))
+    throw new TypeError("evidence.hit-region.roundedMask.shapeGeneration is invalid");
+  if (mask.data.length !== mask.bounds.width * mask.bounds.height)
+    throw new TypeError("evidence.hit-region.roundedMask.data is stale");
+  if (mask.data.some((coverage) => coverage !== 0 && coverage !== 255))
+    throw new TypeError("evidence.hit-region.roundedMask.data is not binary");
+  if (
+    region.clipRect !== undefined &&
+    region.clipRect !== null &&
+    (region.clipRect.column !== mask.bounds.column ||
+      region.clipRect.row !== mask.bounds.row ||
+      region.clipRect.width !== mask.bounds.width ||
+      region.clipRect.height !== mask.bounds.height)
+  )
+    throw new TypeError("evidence.hit-region.roundedMask.bounds are stale");
 }
 
 function isFocusDirection(value: unknown): value is FocusDirection {

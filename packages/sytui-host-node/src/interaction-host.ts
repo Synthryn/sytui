@@ -19,7 +19,6 @@ import type {
   InputFocusEvent,
   InputKeyEvent,
   InputMouseEvent,
-  InputNativeHitTest,
   InputParserEvent,
   InputPasteEvent,
   InputResizeEvent,
@@ -79,7 +78,12 @@ import {
 import { repeatWheelReceipt, repeatWheelReceiptAsync } from "./interaction-wheel-receipts.ts";
 import { InputInteractionElementLifecycle } from "./interaction-element-lifecycle.ts";
 import { InputInteractionHostOperations } from "./interaction-host-operations.ts";
-import { nativeCaptureEligible, resolveNativeHitTest } from "./interaction-native-hit-test.ts";
+import {
+  nativeCaptureEligible,
+  nativeHitTestFor,
+  resolveNativeHitTest,
+  type ValidatedNativeHitTest,
+} from "./interaction-native-hit-test.ts";
 export type {
   InputInteractionArtifactLimits,
   InputInteractionArtifactPreparation,
@@ -259,7 +263,7 @@ export class InputInteractionHost {
   #activePointer: ActivePointerState | null = null;
   #compositionActive = false;
   #lastPointerMetadata: PointerEventMetadata | null = null;
-  #nativeHitTest: InputNativeHitTest | null | undefined;
+  #nativeHitTest: ValidatedNativeHitTest | null | undefined;
   #closeOperation: Promise<void> | null = null;
   #dispatchGeneration = 0;
   /**
@@ -463,11 +467,12 @@ export class InputInteractionHost {
     if (this.#dispatchQueue.closed || this.#lifecycle.signal.aborted) {
       return failure(CLOSED_DISPATCH_ERROR);
     }
-    if (!this.beginSynchronousDispatch()) return failure(SYNCHRONOUS_DISPATCH_BUSY_ERROR);
+    if (!this.#dispatchQueue.beginSynchronous(this.#lifecycle.signal.aborted))
+      return failure(SYNCHRONOUS_DISPATCH_BUSY_ERROR);
     try {
       return this.dispatchUnlocked(event);
     } finally {
-      this.endSynchronousDispatch();
+      this.#dispatchQueue.endSynchronous();
     }
   }
 
@@ -477,7 +482,7 @@ export class InputInteractionHost {
     const route = this.synchronizeRoute(event.routeGeneration);
     if (!route.ok) return failure(route.error);
     const previousNativeHitTest = this.#nativeHitTest;
-    this.#nativeHitTest = event.type === "mouse" ? event.nativeHitTest : undefined;
+    this.#nativeHitTest = event.type === "mouse" ? nativeHitTestFor(event) : undefined;
     try {
       let result: InteractionResult<InputInteractionReceipt>;
       switch (event.type) {
@@ -553,7 +558,7 @@ export class InputInteractionHost {
     }
     if (!this.isCurrentDispatch(dispatchGeneration)) return this.ignoredReceipt(event);
     const previousNativeHitTest = this.#nativeHitTest;
-    this.#nativeHitTest = event.type === "mouse" ? event.nativeHitTest : undefined;
+    this.#nativeHitTest = event.type === "mouse" ? nativeHitTestFor(event) : undefined;
     try {
       const result = await (async (): Promise<InteractionResult<InputInteractionReceipt>> => {
         switch (event.type) {
@@ -599,14 +604,14 @@ export class InputInteractionHost {
   dispatchBatch(
     events: readonly InputParserEvent[],
   ): readonly InteractionResult<InputInteractionReceipt>[] {
-    if (!this.beginSynchronousDispatch()) {
+    if (!this.#dispatchQueue.beginSynchronous(this.#lifecycle.signal.aborted)) {
       const rejected = failure<InputInteractionReceipt>(SYNCHRONOUS_DISPATCH_BUSY_ERROR);
       return Object.freeze(events.map(() => rejected));
     }
     try {
       return this.dispatchBatchUnlocked(events);
     } finally {
-      this.endSynchronousDispatch();
+      this.#dispatchQueue.endSynchronous();
     }
   }
 
@@ -703,14 +708,6 @@ export class InputInteractionHost {
       index += burst.events.length;
     }
     return Object.freeze(results);
-  }
-
-  private beginSynchronousDispatch(): boolean {
-    return this.#dispatchQueue.beginSynchronous(this.#lifecycle.signal.aborted);
-  }
-
-  private endSynchronousDispatch(): void {
-    this.#dispatchQueue.endSynchronous();
   }
 
   private ignoredReceipt(event: InputParserEvent): InteractionResult<InputInteractionReceipt> {

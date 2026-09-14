@@ -8,6 +8,12 @@ import {
   type NativeIdentityIndex,
   type NativeInputAdmission,
 } from "./native-interaction-evidence.ts";
+import { nativeRecordHitTest } from "./native-input-private.ts";
+import type { NativeHitTestReceipt } from "./native-public-types.ts";
+import {
+  attachNativeHitTest as attachValidatedHitTest,
+  type ValidatedNativeHitTest,
+} from "./interaction-native-hit-test.ts";
 
 function routeError(
   code: InteractionError["code"],
@@ -154,6 +160,164 @@ function canonicalDecimal(value: string, label: string): string {
   return parsed.toString(10);
 }
 
+function validateHitTestFence(
+  context: NativeInputRecordRouteContext,
+  evidence: NativeIdentityIndex,
+  record: NativeInputRecord,
+  event: Extract<InputParserEvent, { readonly type: "mouse" }>,
+  receipt: NativeHitTestReceipt,
+  admission: NativeInputAdmission | undefined,
+): InteractionResult<bigint> {
+  try {
+    const sequence = canonicalDecimal(receipt.sequence, "hit-test sequence");
+    if (sequence !== record.sequence)
+      return staleError(
+        "interaction.native.route",
+        `hit-test sequence ${record.sequence}`,
+        sequence,
+      );
+    const sessionGeneration = canonicalDecimal(
+      receipt.sessionGeneration,
+      "hit-test session generation",
+    );
+    const transaction = canonicalDecimal(receipt.transaction, "hit-test transaction");
+    const sceneRevision = canonicalDecimal(receipt.sceneRevision, "hit-test scene revision");
+    const rootEpoch = canonicalDecimal(receipt.rootEpoch, "hit-test root epoch");
+    if (
+      sessionGeneration !== context.sessionGeneration ||
+      transaction !== evidence.commit.transaction ||
+      sceneRevision !== evidence.commit.sceneRevision ||
+      rootEpoch !== evidence.commit.rootEpoch
+    )
+      return staleError(
+        "interaction.native.route",
+        `hit-test receipt for ${context.sessionGeneration}/${evidence.commit.transaction}/${evidence.commit.sceneRevision}/${evidence.commit.rootEpoch}`,
+        `${sessionGeneration}/${transaction}/${sceneRevision}/${rootEpoch}`,
+      );
+    if (admission?.admissionId === undefined || receipt.admissionId !== admission.admissionId)
+      return staleError(
+        "interaction.native.route",
+        `hit-test admission ${admission?.admissionId ?? "missing"}`,
+        receipt.admissionId ?? "missing",
+      );
+    const pointerId = parsePositiveUint64(receipt.pointerId, "hit-test pointer id");
+    if (pointerId !== BigInt(event.pointerId ?? 0))
+      return staleError(
+        "interaction.native.route",
+        `hit-test pointer id ${String(event.pointerId ?? 0)}`,
+        pointerId.toString(10),
+      );
+    if (receipt.column !== event.column || receipt.row !== event.row)
+      return staleError(
+        "interaction.native.route",
+        `hit-test coordinates ${event.column}/${event.row}`,
+        `${receipt.column}/${receipt.row}`,
+      );
+    return success(pointerId);
+  } catch (cause: unknown) {
+    return staleError(
+      "interaction.native.route",
+      "a canonical generation-bound Rust hit receipt",
+      cause instanceof Error ? cause.message : "malformed hit receipt",
+    );
+  }
+}
+
+function validateHitTestTargets(
+  context: NativeInputRecordRouteContext,
+  artifacts: NonNullable<InputInteractionHost["artifacts"]>,
+  evidence: NativeIdentityIndex,
+  receipt: NativeHitTestReceipt,
+  target: SemanticEventTarget | null,
+): InteractionResult<
+  Readonly<{ readonly target: SemanticEventTarget; readonly owner: SemanticEventTarget }>
+> {
+  try {
+    const receiptTarget = {
+      session: parsePositiveUint64(receipt.target.session, "hit-test target session"),
+      node: parsePositiveUint64(receipt.target.node, "hit-test target node"),
+      generation: parsePositiveUint64(receipt.target.generation, "hit-test target generation"),
+    } satisfies SemanticEventTarget;
+    const receiptOwner = {
+      session: parsePositiveUint64(receipt.owner.session, "hit-test owner session"),
+      node: parsePositiveUint64(receipt.owner.node, "hit-test owner node"),
+      generation: parsePositiveUint64(receipt.owner.generation, "hit-test owner generation"),
+    } satisfies SemanticEventTarget;
+    const checkedTarget = validateNativeTarget(
+      receiptTarget,
+      context.sessionGeneration,
+      artifacts,
+      evidence,
+    );
+    if (!checkedTarget.ok) return checkedTarget;
+    const checkedOwner = validateNativeTarget(
+      receiptOwner,
+      context.sessionGeneration,
+      artifacts,
+      evidence,
+    );
+    if (!checkedOwner.ok) return checkedOwner;
+    if (target === null || target.node !== receiptTarget.node)
+      return staleError(
+        "interaction.native.route",
+        `hit-test target ${target?.node.toString(10) ?? "none"}`,
+        receiptTarget.node.toString(10),
+      );
+    return success({ target: receiptTarget, owner: receiptOwner });
+  } catch (cause: unknown) {
+    return staleError(
+      "interaction.native.route",
+      "a generation-bound Rust hit target and owner",
+      cause instanceof Error ? cause.message : "malformed hit target",
+    );
+  }
+}
+
+function validatedHitTestReceipt(
+  context: NativeInputRecordRouteContext,
+  artifacts: NonNullable<InputInteractionHost["artifacts"]>,
+  evidence: NativeIdentityIndex,
+  record: NativeInputRecord,
+  event: InputParserEvent,
+  receipt: NativeHitTestReceipt | null | undefined,
+  admission: NativeInputAdmission | undefined,
+  target: SemanticEventTarget | null,
+): InteractionResult<ValidatedNativeHitTest | null | undefined> {
+  if (receipt === undefined) return success(undefined);
+  if (receipt === null) {
+    if (target !== null || admission === undefined) {
+      return staleError(
+        "interaction.native.route",
+        "an admitted native miss without a target witness",
+        target === null ? "missing input admission" : "target present",
+      );
+    }
+    return success(null);
+  }
+  if (event.type !== "mouse") {
+    return staleError(
+      "interaction.native.route",
+      "a pointer event for the native hit receipt",
+      event.type,
+    );
+  }
+  const fence = validateHitTestFence(context, evidence, record, event, receipt, admission);
+  if (!fence.ok) return fence;
+  const targets = validateHitTestTargets(context, artifacts, evidence, receipt, target);
+  if (!targets.ok) return targets;
+  return success({
+    targetId: targets.value.target.node,
+    ownerId: targets.value.owner.node,
+    column: receipt.column,
+    row: receipt.row,
+    visibleRect: receipt.visibleRect,
+    layer: receipt.layer,
+    paintOrder: receipt.paintOrder,
+    captured: receipt.captured,
+    pointerId: Number(fence.value),
+  });
+}
+
 export interface NativeInputRecordRouteContext {
   readonly interaction: InputInteractionHost;
   readonly artifacts: NonNullable<InputInteractionHost["artifacts"]> | null;
@@ -207,41 +371,20 @@ export function prepareNativeInputRecord(
     if (!checked.ok) return checked;
   }
   const event = nativeInputRecordEvent(record, context.routeGeneration);
-  if (event.type === "mouse" && event.nativeHitTest !== undefined) {
-    const receipt = event.nativeHitTest;
-    if (receipt !== null) {
-      const receiptTarget = {
-        session: receipt.targetSession,
-        node: receipt.targetId,
-        generation: receipt.targetGeneration,
-      } satisfies SemanticEventTarget;
-      const receiptOwner = {
-        session: receipt.ownerSession,
-        node: receipt.ownerId,
-        generation: receipt.ownerGeneration,
-      } satisfies SemanticEventTarget;
-      const checkedTarget = validateNativeTarget(
-        receiptTarget,
-        context.sessionGeneration,
-        artifacts,
-        evidence,
-      );
-      if (!checkedTarget.ok) return checkedTarget;
-      const checkedOwner = validateNativeTarget(
-        receiptOwner,
-        context.sessionGeneration,
-        artifacts,
-        evidence,
-      );
-      if (!checkedOwner.ok) return checkedOwner;
-      if (target !== null && target.node !== receipt.targetId) {
-        return staleError(
-          "interaction.native.route",
-          "a Rust hit receipt matching the admitted target witness",
-          receipt.targetId.toString(10),
-        );
-      }
-    }
+  const nativeReceipt = nativeRecordHitTest(record);
+  const checkedReceipt = validatedHitTestReceipt(
+    context,
+    artifacts,
+    evidence,
+    record,
+    event,
+    nativeReceipt,
+    admission,
+    target,
+  );
+  if (!checkedReceipt.ok) return checkedReceipt;
+  if (event.type === "mouse" && checkedReceipt.value !== undefined) {
+    attachValidatedHitTest(event, checkedReceipt.value);
   }
   return success({
     event,

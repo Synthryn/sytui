@@ -109,6 +109,7 @@ export type {
   HitTestResult,
   HitTestResolver,
   InteractionRect,
+  RoundedHitMask,
   PointerOutcome,
   VisualLayer,
 } from "./interaction-pointer.ts";

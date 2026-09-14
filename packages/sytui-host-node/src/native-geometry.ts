@@ -67,6 +67,16 @@ export interface NativeGeometryHitRegion {
   readonly backdrop?: boolean;
   /** Generation-bound modal scope for this hit target, when present. */
   readonly modalScope?: NativeGeometryTarget | null;
+  readonly pointerEvents?: "auto" | "none";
+  readonly disabled?: boolean;
+  readonly roundedMask?: NativeGeometryMask | null;
+}
+
+export interface NativeGeometryMask {
+  readonly bounds: NativeGeometryRect;
+  readonly depth: number;
+  readonly shapeGeneration: string;
+  readonly data: Uint8Array;
 }
 
 /** Bounded native placement geometry captured by one applied frame. */
@@ -339,6 +349,13 @@ function nativeGeometryHitRegion(
   ) {
     throw fail(`native hit region ${index} has malformed bounded metadata`, artifactPath);
   }
+  const { pointerEvents, disabled, roundedMask } = nativeGeometryHitMetadata(
+    value,
+    clipValue,
+    artifactPath,
+    index,
+    fail,
+  );
   return Object.freeze({
     target: nativeGeometryTarget(
       value.target,
@@ -370,6 +387,9 @@ function nativeGeometryHitRegion(
     visible: value.visible,
     paintOrder,
     backdrop: backdrop ?? false,
+    pointerEvents,
+    disabled,
+    roundedMask,
     ...(modalScopeValue === undefined
       ? {}
       : {
@@ -383,6 +403,102 @@ function nativeGeometryHitRegion(
                   fail,
                 ),
         }),
+  });
+}
+
+function nativeGeometryHitMetadata(
+  value: NativeGeometryRecord,
+  clipValue: unknown,
+  artifactPath: string,
+  index: number,
+  fail: NativeGeometryFailure,
+): Readonly<{
+  readonly pointerEvents: "auto" | "none";
+  readonly disabled: boolean;
+  readonly roundedMask: NativeGeometryMask | null;
+}> {
+  const pointerEventsValue = value.pointer_events ?? value.pointerEvents;
+  const disabledValue = value.disabled;
+  const roundedMaskValue = value.rounded_mask ?? value.roundedMask;
+  if (
+    pointerEventsValue !== undefined &&
+    pointerEventsValue !== "auto" &&
+    pointerEventsValue !== "none"
+  ) {
+    throw fail(`native hit region ${index} pointer-events is invalid`, artifactPath);
+  }
+  if (disabledValue !== undefined && typeof disabledValue !== "boolean") {
+    throw fail(`native hit region ${index} disabled state is invalid`, artifactPath);
+  }
+  const roundedMask =
+    roundedMaskValue === undefined || roundedMaskValue === null
+      ? null
+      : nativeGeometryMask(roundedMaskValue, artifactPath, index, fail);
+  if (roundedMask !== null && clipValue !== null && clipValue !== undefined) {
+    const clip = nativeGeometryRect(
+      clipValue,
+      `native hit region ${index} clip rect`,
+      artifactPath,
+      fail,
+    );
+    if (
+      clip.column !== roundedMask.bounds.column ||
+      clip.row !== roundedMask.bounds.row ||
+      clip.width !== roundedMask.bounds.width ||
+      clip.height !== roundedMask.bounds.height
+    ) {
+      throw fail(`native hit region ${index} rounded mask bounds are stale`, artifactPath);
+    }
+  }
+  return Object.freeze({
+    pointerEvents: pointerEventsValue ?? "auto",
+    disabled: disabledValue ?? false,
+    roundedMask,
+  });
+}
+
+function nativeGeometryMask(
+  value: unknown,
+  artifactPath: string,
+  index: number,
+  fail: NativeGeometryFailure,
+): NativeGeometryMask {
+  if (!isRecord(value))
+    throw fail(`native hit region ${index} rounded mask is not an object`, artifactPath);
+  const depth = value.depth;
+  if (!isUint32(depth))
+    throw fail(`native hit region ${index} rounded mask depth is invalid`, artifactPath);
+  const shapeGeneration = nativeUint64(
+    value.shape_generation ?? value.shapeGeneration,
+    `native hit region ${index} rounded mask shape generation`,
+    artifactPath,
+    fail,
+    false,
+  );
+  const rawData = value.data;
+  let data: Uint8Array;
+  if (rawData instanceof Uint8Array) {
+    data = new Uint8Array(rawData);
+  } else if (Array.isArray(rawData) && rawData.every((entry) => isUint32(entry) && entry <= 255)) {
+    data = Uint8Array.from(rawData);
+  } else {
+    throw fail(`native hit region ${index} rounded mask data is invalid`, artifactPath);
+  }
+  const bounds = nativeGeometryRect(
+    value.bounds,
+    `native hit region ${index} rounded mask bounds`,
+    artifactPath,
+    fail,
+  );
+  const pixels = bounds.width * bounds.height;
+  if (!Number.isSafeInteger(pixels) || data.length !== pixels) {
+    throw fail(`native hit region ${index} rounded mask data is stale`, artifactPath);
+  }
+  return Object.freeze({
+    bounds,
+    depth,
+    shapeGeneration,
+    data,
   });
 }
 

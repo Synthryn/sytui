@@ -152,6 +152,34 @@ pub struct CrossPlaneClipMask {
 }
 
 impl CrossPlaneClipMask {
+    /// Admit a bounded binary mask supplied by a generation-bound wire
+    /// boundary.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the data length, coverage values, or geometry
+    /// exceeds the same bounds used by native mask construction.
+    pub fn from_binary_data(
+        bounds: PaintRect,
+        depth: usize,
+        shape_generation: u64,
+        data: &[u8],
+    ) -> Result<Self, CrossPlaneClipError> {
+        let mut mask = Self::new(bounds, depth, shape_generation)?;
+        if data.len() != mask.pixels.len() {
+            return Err(CrossPlaneClipError::invalid(
+                "cross-plane rounded clip mask data length does not match its bounds",
+            ));
+        }
+        if data.iter().any(|coverage| *coverage != 0 && *coverage != u8::MAX) {
+            return Err(CrossPlaneClipError::invalid(
+                "cross-plane rounded clip mask coverage must be binary",
+            ));
+        }
+        mask.pixels.copy_from_slice(data);
+        Ok(mask)
+    }
+
     fn new(
         bounds: PaintRect,
         depth: usize,

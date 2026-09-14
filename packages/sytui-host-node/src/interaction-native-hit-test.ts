@@ -1,8 +1,40 @@
 import type { HitTestResult, InteractionInput, InteractionResult } from "@sytui/core";
-import type { InputNativeHitTest } from "./input-parser-types.ts";
+import type { InputMouseEvent } from "./input-parser-types.ts";
+
+export interface ValidatedNativeHitTest {
+  readonly targetId: bigint;
+  readonly ownerId: bigint;
+  readonly column: number;
+  readonly row: number;
+  readonly visibleRect: Readonly<{
+    readonly column: number;
+    readonly row: number;
+    readonly width: number;
+    readonly height: number;
+  }>;
+  readonly layer: "content" | "chrome" | "popover" | "modal" | "system";
+  readonly paintOrder: number;
+  readonly captured: boolean;
+  readonly pointerId: number;
+}
+
+const nativeHitTests = new WeakMap<object, ValidatedNativeHitTest | null>();
+
+export function attachNativeHitTest(
+  event: InputMouseEvent,
+  receipt: ValidatedNativeHitTest | null,
+): void {
+  nativeHitTests.set(event, receipt);
+}
+
+export function nativeHitTestFor(
+  event: InputMouseEvent,
+): ValidatedNativeHitTest | null | undefined {
+  return nativeHitTests.get(event);
+}
 
 export function resolveNativeHitTest(
-  receipt: InputNativeHitTest | null | undefined,
+  receipt: ValidatedNativeHitTest | null | undefined,
   input: Extract<InteractionInput, { readonly kind: "pointer" | "wheel" }>,
 ): InteractionResult<HitTestResult | null> | undefined {
   if (receipt === undefined) return undefined;
@@ -21,7 +53,7 @@ export function resolveNativeHitTest(
 }
 
 export function nativeCaptureEligible(
-  receipt: InputNativeHitTest | null | undefined,
+  receipt: ValidatedNativeHitTest | null | undefined,
   targetId: bigint,
 ): boolean | undefined {
   if (receipt === undefined) return undefined;

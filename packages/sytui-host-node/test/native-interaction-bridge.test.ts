@@ -13,14 +13,15 @@ import {
   InputInteractionHost,
   NativeInteractionRouteBridge,
   type InputInteractionReceipt,
-  type InputNativeHitTest,
   type InputParserEvent,
   type InputInteractionArtifactSnapshot,
   type NativeInputAdmission,
   type NativeInputRecord,
+  type NativeHitTestReceipt,
   type NativeInteractionEvidence,
   type SemanticEvent,
 } from "../src/index.ts";
+import { attachNativeRecordHitTest } from "../src/native-input-private.ts";
 
 interface Deferred {
   readonly promise: Promise<void>;
@@ -176,23 +177,32 @@ function pointerEvent(
   };
 }
 
-function nativeInputRecord(sequence: number, event: InputParserEvent): NativeInputRecord {
-  return {
+function nativeInputRecord(
+  sequence: number,
+  event: InputParserEvent,
+  hitTest?: NativeHitTestReceipt | null,
+): NativeInputRecord {
+  const record = {
     sequence: String(sequence),
     routeGeneration: "native-source",
     event,
-    target: null,
+    target: hitTest?.target ?? null,
   };
+  if (hitTest !== undefined) attachNativeRecordHitTest(record, hitTest);
+  return record;
 }
 
-function nativeHitTest(targetId: bigint): InputNativeHitTest {
+function nativeHitTest(targetId: bigint, sequence: number): NativeHitTestReceipt {
   return {
-    targetId,
-    ownerId: targetId,
-    targetSession: 1n,
-    targetGeneration: 1n,
-    ownerSession: 1n,
-    ownerGeneration: 1n,
+    sequence: String(sequence),
+    admissionId: String(sequence),
+    transaction: "1",
+    sessionGeneration: "1",
+    sceneRevision: "1",
+    rootEpoch: "1",
+    pointerId: "1",
+    owner: { session: "1", node: targetId.toString(), generation: "1" },
+    target: { session: "1", node: targetId.toString(), generation: "1" },
     column: 2,
     row: 2,
     visibleRect: { column: 2, row: 2, width: 1, height: 1 },
@@ -205,6 +215,7 @@ function nativeHitTest(targetId: bigint): InputNativeHitTest {
 function nativeInputAdmission(sequence: number): NativeInputAdmission {
   return {
     sequence: String(sequence),
+    admissionId: String(sequence),
     transaction: "1",
     sceneRevision: "1",
     rootEpoch: "1",
@@ -404,18 +415,11 @@ describe("native interaction route bridge", () => {
       row: 2,
       delta: 0,
       modifiers: [],
-      nativeHitTest: nativeHitTest(2n),
+      pointerId: 1,
       routeGeneration: "native-source",
     };
     const [result] = await nativeBridge.dispatchInputRecordsBatchAsync(
-      [
-        {
-          sequence: "1",
-          routeGeneration: "native-source",
-          event,
-          target: { session: "1", node: "2", generation: "1" },
-        },
-      ],
+      [nativeInputRecord(1, event, nativeHitTest(2n, 1))],
       [nativeInputAdmission(1)],
     );
     expect(result).toMatchObject({ ok: true, value: { targetId: 2n } });
@@ -428,22 +432,30 @@ describe("native interaction route bridge", () => {
       row: 2,
       delta: -1,
       modifiers: [],
-      nativeHitTest: nativeHitTest(2n),
+      pointerId: 1,
       routeGeneration: "native-source",
     };
     const [wheel] = await nativeBridge.dispatchInputRecordsBatchAsync(
-      [
-        {
-          sequence: "2",
-          routeGeneration: "native-source",
-          event: wheelEvent,
-          target: { session: "1", node: "2", generation: "1" },
-        },
-      ],
+      [nativeInputRecord(2, wheelEvent, nativeHitTest(2n, 2))],
       [nativeInputAdmission(2)],
     );
     expect(wheel).toMatchObject({ ok: true, value: { targetId: 2n } });
     expect(spy).not.toHaveBeenCalled();
+    const coordinateMismatch = { ...nativeHitTest(2n, 3), column: 3 };
+    const [mismatched] = await nativeBridge.dispatchInputRecordsBatchAsync(
+      [nativeInputRecord(3, event, coordinateMismatch)],
+      [nativeInputAdmission(3)],
+    );
+    expect(mismatched).toMatchObject({
+      ok: false,
+      error: { code: "interaction-target-invalid" },
+    });
+    const staleCommit = { ...nativeHitTest(2n, 4), transaction: "9" };
+    const [stale] = await nativeBridge.dispatchInputRecordsBatchAsync(
+      [nativeInputRecord(4, event, staleCommit)],
+      [nativeInputAdmission(4)],
+    );
+    expect(stale).toMatchObject({ ok: false, error: { code: "interaction-target-invalid" } });
     await host.close();
     await nativeHost.close();
   });

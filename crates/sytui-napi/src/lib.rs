@@ -337,12 +337,32 @@ pub struct NativeGeometryHitRegion {
     pub backdrop: bool,
     /// Generation-bound modal scope for this hit target, when present.
     pub modal_scope: Option<NativeGeometryTarget>,
+    pub pointer_events: String,
+    pub disabled: bool,
+    pub rounded_mask: Option<NativeGeometryMask>,
+}
+
+/// Generation-bound binary rounded/cross-plane visibility mask.
+#[derive(Debug, Clone)]
+#[napi(object)]
+pub struct NativeGeometryMask {
+    pub bounds: NativeGeometryRect,
+    pub depth: u32,
+    pub shape_generation: String,
+    pub data: Vec<u8>,
 }
 
 /// Receipt returned by the Rust-owned retained hit-test index.
 #[derive(Debug, Clone)]
 #[napi(object)]
 pub struct NativeHitTestReceipt {
+    pub sequence: String,
+    pub admission_id: Option<String>,
+    pub transaction: String,
+    pub session_generation: String,
+    pub scene_revision: String,
+    pub root_epoch: String,
+    pub pointer_id: String,
     pub target: NativeInputTarget,
     pub owner: NativeInputTarget,
     pub column: u32,
@@ -917,6 +937,9 @@ fn bound_hit_regions(
                     .as_ref()
                     .or(target_placement.modal_scope.as_ref())
                     .map(|scope| bound_geometry_target(scope, by_native)),
+                pointer_events: String::from("auto"),
+                disabled: false,
+                rounded_mask: None,
             })
         })
         .collect()
@@ -1334,6 +1357,7 @@ pub struct NativeInputEvent {
     pub kind: String,
     pub target: Option<NativeInputTarget>,
     pub hit_test: Option<NativeHitTestReceipt>,
+    pub pointer_id: Option<String>,
     pub key: Option<String>,
     pub modifiers: Option<Vec<String>>,
     pub event_type: Option<String>,
@@ -1978,6 +2002,7 @@ impl NativeSession {
                             generation: target.generation,
                         }),
                         hit_test: event.hit_test,
+                        pointer_id: event.pointer_id,
                         key: event.key,
                         modifiers: event.modifiers,
                         event_type: event.event_type,

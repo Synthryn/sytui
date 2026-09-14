@@ -4,8 +4,8 @@
 )]
 
 use sytui_engine::{
-    CrossPlaneClipChain, Engine, HitRegion, HitTestIndex, InteractionRect, LayoutRect,
-    PointerEvents, ScrollOffset, VisualLayer,
+    CrossPlaneClipChain, CrossPlaneClipMask, Engine, HitRegion, HitTestIndex, InteractionRect,
+    LayoutRect, PaintRect, PointerEvents, ScrollOffset, VisualLayer,
 };
 use sytui_protocol::{
     CURRENT_PROTOCOL_REVISION, HostHandle, Mutation, MutationBatch, NodeGeneration, NodeId,
@@ -147,6 +147,36 @@ fn modal_scope_allows_active_surface_and_backdrop_only() {
     assert_eq!(index.hit_test(1, 1).expect("hit").expect("target").target(), backdrop);
     index.set_modal_scope(None);
     assert_eq!(index.hit_test(1, 1).expect("hit").expect("target").target(), background);
+}
+
+#[test]
+fn rounded_modal_corner_falls_through_to_backdrop() {
+    let modal = handle(1, 1);
+    let backdrop = handle(2, 1);
+    let mut modal_region = region(modal, InteractionRect::new(0, 0, 3, 2));
+    modal_region.layer = VisualLayer::Modal;
+    modal_region.modal_scope = Some(modal);
+    modal_region.paint_order = 2;
+    modal_region.rounded_mask = Some(
+        CrossPlaneClipMask::from_binary_data(
+            PaintRect::new(0, 0, 3, 2),
+            1,
+            1,
+            &[0, u8::MAX, 0, u8::MAX, u8::MAX, u8::MAX],
+        )
+        .expect("rounded mask"),
+    );
+    let mut backdrop_region = region(backdrop, InteractionRect::new(0, 0, 3, 2));
+    backdrop_region.layer = VisualLayer::Modal;
+    backdrop_region.modal_backdrop = true;
+    backdrop_region.paint_order = 1;
+
+    let mut index = HitTestIndex::new();
+    index.replace(&[modal_region, backdrop_region]).expect("regions");
+    index.set_modal_scope(Some(modal));
+
+    assert_eq!(index.hit_test(0, 0).expect("corner").expect("backdrop").target(), backdrop);
+    assert_eq!(index.hit_test(1, 0).expect("interior").expect("modal").target(), modal);
 }
 
 #[test]

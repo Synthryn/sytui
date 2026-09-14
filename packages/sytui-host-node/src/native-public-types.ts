@@ -237,6 +237,13 @@ export interface NativeInputTarget {
 }
 
 export interface NativeHitTestReceipt {
+  readonly sequence: string;
+  readonly admissionId: string | null;
+  readonly transaction: string;
+  readonly sessionGeneration: string;
+  readonly sceneRevision: string;
+  readonly rootEpoch: string;
+  readonly pointerId: string;
   readonly target: NativeInputTarget;
   readonly owner: NativeInputTarget;
   readonly column: number;
@@ -257,7 +264,6 @@ export interface NativeInputRecord {
   readonly routeGeneration: string;
   readonly event: InputParserEvent;
   readonly target: NativeInputTarget | null;
-  readonly hitTest?: NativeHitTestReceipt | null;
 }
 
 export interface NativeSemanticEvent {
