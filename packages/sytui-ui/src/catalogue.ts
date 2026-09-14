@@ -51,6 +51,23 @@ export { Tree } from "./catalogue/tree.ts";
 export type { TreeItem, TreeItemState, TreePartStyles, TreeProps } from "./catalogue/tree.ts";
 
 export {
+  DEFAULT_QR_CODE_ERROR_CORRECTION,
+  DEFAULT_QR_CODE_FALLBACK,
+  DEFAULT_QR_CODE_QUIET_ZONE,
+  DEFAULT_QR_CODE_SCALE,
+  MAX_QR_CODE_QUIET_ZONE,
+  MAX_QR_CODE_SCALE,
+  MAX_QR_CODE_SIZE,
+  MAX_QR_CODE_VERSION,
+  MIN_QR_CODE_SIZE,
+  MIN_QR_CODE_QUIET_ZONE,
+  QRCode,
+  encodeQRCode,
+  renderQRCodeMatrix,
+} from "./qr-code.ts";
+export type { QRCodeErrorCorrectionLevel, QRCodeMatrix, QRCodeProps } from "./qr-code.ts";
+
+export {
   Inspector,
   INSPECTOR_SENSITIVE_VALUE_DISCLOSURE,
   MAX_INSPECTOR_DEPTH,

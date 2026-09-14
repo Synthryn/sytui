@@ -7,14 +7,14 @@
 /// Stable identity of the component catalogue contract.
 pub const COMPONENT_CATALOGUE_CONTRACT_ID: &str = "sytui.component-catalogue";
 /// Immutable major.minor component catalogue revision.
-pub const COMPONENT_CATALOGUE_REVISION: &str = "0.28";
+pub const COMPONENT_CATALOGUE_REVISION: &str = "0.30";
 /// Digest algorithm used by the canonical component catalogue bytes.
 pub const COMPONENT_CATALOGUE_HASH_ALGORITHM: &str = "sha256";
 /// Digest scope used by the canonical component catalogue bytes.
 pub const COMPONENT_CATALOGUE_DIGEST_SCOPE: &str = "canonical-json-with-hash-omitted";
 /// SHA-256 digest of the canonical component catalogue bytes.
 pub const COMPONENT_CATALOGUE_HASH: &str =
-    "61e392566837619fc29927a22c22a0463c452e3cc63d8933b81bd47b8b2e5920";
+    "fa92363b9c38f7fd0a77271110cb5fbf3dac0fabde44c5ad5ccf771ff711c70f";
 
 /// Recipe metadata shared by all component projections.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -1860,6 +1860,36 @@ pub const COMPONENT_CATALOGUE: &[ComponentCatalogueMetadata] = &[
             title: "PromptTools",
             source: "<PromptTools />",
             props: "{}",
+        }],
+    },
+    ComponentCatalogueMetadata {
+        name: "QRCode",
+        aliases: &[],
+        group: "content",
+        description: "QRCode component.",
+        props: &[
+            "content",
+            "errorCorrectionLevel",
+            "quietZone",
+            "scale",
+            "columns",
+            "fallbackContent",
+            "label",
+        ],
+        states: &["default", "empty", "truncated"],
+        parts: &["root"],
+        data_attributes: &["data-part", "data-state", "data-empty", "data-truncated"],
+        events: &[],
+        semantics: &["region"],
+        recipes: ComponentCatalogueRecipes {
+            default: None,
+            precedence: &["defaultRecipe", "className", "style", "partStyles"],
+        },
+        examples: &[ComponentCatalogueExample {
+            id: "default",
+            title: "QRCode",
+            source: "<QRCode />",
+            props: "{\"content\":\"https://sytui.dev\",\"columns\":80}",
         }],
     },
     ComponentCatalogueMetadata {

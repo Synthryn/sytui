@@ -8,8 +8,8 @@ and examples stay searchable and linkable without a second source of truth.
 
 ## Catalogue identity
 
-- **Revision:** `0.28`
-- **Hash:** `61e392566837619fc29927a22c22a0463c452e3cc63d8933b81bd47b8b2e5920`
+- **Revision:** `0.30`
+- **Hash:** `fa92363b9c38f7fd0a77271110cb5fbf3dac0fabde44c5ad5ccf771ff711c70f`
 - **Source:** `spec/sytui/component-catalogue.json`
 
 ## Feedback
@@ -77,6 +77,7 @@ and examples stay searchable and linkable without a second source of truth.
 - [`Markdown`](markdown.md) - Markdown component.
 - [`Media`](media.md) - Media component.
 - [`ProcessView`](process-view.md) - ProcessView component.
+- [`QRCode`](qr-code.md) - QRCode component.
 - [`RichText`](rich-text.md) - RichText component.
 - [`RichTextBlocks`](rich-text-blocks.md) - RichTextBlocks component.
 - [`Sparkline`](sparkline.md) - Sparkline component.

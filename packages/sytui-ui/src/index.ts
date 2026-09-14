@@ -426,6 +426,21 @@ export { MAX_TOAST_STACK_ITEMS } from "./toast-stack.ts";
 export type { ToastQueueItem, ToastQueueTone } from "@sytui/controllers";
 export type { CheckboxPartStyles, CheckboxProps } from "./checkbox.ts";
 export type { AvatarPartStyles, AvatarProps, AvatarShape, AvatarStatus } from "./avatar.ts";
+export {
+  DEFAULT_QR_CODE_ERROR_CORRECTION,
+  DEFAULT_QR_CODE_FALLBACK,
+  DEFAULT_QR_CODE_QUIET_ZONE,
+  DEFAULT_QR_CODE_SCALE,
+  MAX_QR_CODE_QUIET_ZONE,
+  MAX_QR_CODE_SCALE,
+  MAX_QR_CODE_SIZE,
+  MAX_QR_CODE_VERSION,
+  MIN_QR_CODE_SIZE,
+  MIN_QR_CODE_QUIET_ZONE,
+  encodeQRCode,
+  renderQRCodeMatrix,
+} from "./qr-code.ts";
+export type { QRCodeErrorCorrectionLevel, QRCodeMatrix, QRCodeProps } from "./qr-code.ts";
 export * from "./media.ts";
 export type { RadioProps } from "./controls.ts";
 export { normalizeSliderValue } from "./slider.ts";

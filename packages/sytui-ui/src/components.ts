@@ -23,6 +23,8 @@ export { Breadcrumb } from "./breadcrumb.ts";
 export type { BreadcrumbItem, BreadcrumbProps } from "./breadcrumb.ts";
 export { Avatar } from "./avatar.ts";
 export type { AvatarPartStyles, AvatarProps, AvatarShape, AvatarStatus } from "./avatar.ts";
+export { QRCode } from "./qr-code.ts";
+export type { QRCodeErrorCorrectionLevel, QRCodeMatrix, QRCodeProps } from "./qr-code.ts";
 export { CompactActions } from "./compact-actions.ts";
 export type { CompactActionItem, CompactActionsProps } from "./compact-actions.ts";
 export { Button, Input, Radio, Switch, Text } from "./controls.ts";

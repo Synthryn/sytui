@@ -51,6 +51,7 @@ import { ToastStack } from "../toast-stack.ts";
 import { Transcript } from "../transcript.ts";
 import { VirtualizedList, type VirtualizedListOptions } from "../virtualized-list.ts";
 import { WhichKey } from "../which-key.ts";
+import { QRCode } from "../qr-code.ts";
 import {
   Accordion,
   Badge,
@@ -96,6 +97,7 @@ import {
   STATUS_STATE_PROPS,
   SWITCH_PROPS,
   TABS_PROPS,
+  QR_CODE_PROPS,
 } from "./public-props.ts";
 import { synchronizedDefinitions } from "./synchronized-definitions.ts";
 import type { CatalogueDefinition } from "./registry-types.ts";
@@ -316,6 +318,21 @@ export const DEFINITIONS: readonly CatalogueDefinition[] = Object.freeze([
     points: [],
     columns: 80,
   }),
+  component(
+    QRCode,
+    "QRCode",
+    "content",
+    QR_CODE_PROPS,
+    contentStates,
+    {
+      content: "https://sytui.dev",
+      columns: 80,
+    },
+    {
+      content: "https://sytui.dev",
+      columns: 80,
+    },
+  ),
   component(
     KeyboardLegend,
     "KeyboardLegend",

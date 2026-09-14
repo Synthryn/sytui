@@ -42,6 +42,26 @@ keyboard and accessibility friendly without colour, mouse, or Unicode glyphs.
 unless explicitly shown, and switches to stacked properties below forty
 columns so values remain visible on narrow terminals.
 
+`QRCode` encodes text or URLs as a deterministic QR Model 2 matrix. The
+component keeps the standard four-module quiet zone by default, accepts
+`errorCorrectionLevel: "L" | "M" | "Q" | "H"`, and uses `fallbackContent` when
+the scaled symbol cannot fit the current terminal width:
+
+```ts
+import { QRCode } from "@sytui/ui";
+
+const pairingCode = QRCode({
+  columns: 80,
+  content: "https://sytui.dev/pair",
+  errorCorrectionLevel: "M",
+  fallbackContent: "Resize for pairing code",
+});
+```
+
+`quietZone` must be between four and sixteen modules and `scale` between one
+and eight terminal cells per module. The public `encodeQRCode` helper returns
+the stable cell matrix for hosts that need to own rendering.
+
 Command palette entries keep their command ID, so the same application action
 can be reached from keyboard and pointer input without a second UI router:
 

@@ -1,9 +1,9 @@
 {
   "contractId": "sytui.component-catalogue",
-  "revision": "0.28",
+  "revision": "0.30",
   "hashAlgorithm": "sha256",
   "digestScope": "canonical-json-with-hash-omitted",
-  "hash": "61e392566837619fc29927a22c22a0463c452e3cc63d8933b81bd47b8b2e5920",
+  "hash": "fa92363b9c38f7fd0a77271110cb5fbf3dac0fabde44c5ad5ccf771ff711c70f",
   "components": [
     {
       "name": "Accordion",
@@ -1956,6 +1956,41 @@
           "props": {},
           "source": "<PromptTools />",
           "title": "PromptTools"
+        }
+      ]
+    },
+    {
+      "name": "QRCode",
+      "aliases": [],
+      "group": "content",
+      "description": "QRCode component.",
+      "props": [
+        "content",
+        "errorCorrectionLevel",
+        "quietZone",
+        "scale",
+        "columns",
+        "fallbackContent",
+        "label"
+      ],
+      "states": ["default", "empty", "truncated"],
+      "parts": ["root"],
+      "dataAttributes": ["data-part", "data-state", "data-empty", "data-truncated"],
+      "events": [],
+      "semantics": ["region"],
+      "recipes": {
+        "default": null,
+        "precedence": ["defaultRecipe", "className", "style", "partStyles"]
+      },
+      "examples": [
+        {
+          "id": "default",
+          "props": {
+            "content": "https://sytui.dev",
+            "columns": 80
+          },
+          "source": "<QRCode />",
+          "title": "QRCode"
         }
       ]
     },
