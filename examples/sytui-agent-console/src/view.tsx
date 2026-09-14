@@ -620,24 +620,26 @@ function attachPaletteQuery(
 
 function clearQueryBinding(element: UIElement): UIElement {
   const sourceBindings = element.props.bindings;
-  if (!Array.isArray(sourceBindings)) return element;
-  const bindings = sourceBindings as readonly UIElement["props"][string][];
+  if (!isPropArray(sourceBindings)) return element;
+  const bindings = sourceBindings;
   const withoutClose = bindings.filter(
     (binding) => bindingCommandId(binding) !== "console.palette.close",
   );
+  const clearBinding = Object.freeze({
+    ...createActionBinding({
+      commandId: "console.palette.clear",
+      title: "clear command search",
+      keyboardRoutes: [{ keys: ["Escape"] }],
+      pointerRoutes: [],
+    }),
+    keyboardRoutes: Object.freeze([Object.freeze({ keys: Object.freeze(["Escape"]) })]),
+    pointerRoutes: Object.freeze([]),
+  });
   return Object.freeze({
     ...element,
     props: Object.freeze({
       ...element.props,
-      bindings: Object.freeze([
-        ...withoutClose,
-        createActionBinding({
-          commandId: "console.palette.clear",
-          title: "clear command search",
-          keyboardRoutes: [{ keys: ["Escape"] }],
-          pointerRoutes: [],
-        }),
-      ]),
+      bindings: Object.freeze([...withoutClose, clearBinding]),
     }),
   });
 }
@@ -654,6 +656,12 @@ function isPaletteQueryInput(element: UIElement): boolean {
 
 function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function isPropArray(
+  value: UIElement["props"][string],
+): value is readonly UIElement["props"][string][] {
+  return Array.isArray(value);
 }
 
 function activityDataSource(): {
