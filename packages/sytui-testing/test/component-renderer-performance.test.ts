@@ -5,6 +5,14 @@ import {
   createComponentTestPerformanceObserver,
   MAX_COMPONENT_TEST_PERFORMANCE_SAMPLES,
 } from "../src/index.ts";
+import {
+  recordComponentTestPerformanceCommit,
+  recordComponentTestPerformanceInput,
+} from "../src/component-renderer-performance.ts";
+import {
+  performanceCommitFromNative,
+  performanceInputFromReceipt,
+} from "../src/component-renderer-performance-internal.ts";
 
 const keyReceipt: InputInteractionReceipt = {
   command: null,
@@ -59,51 +67,83 @@ function frame(text: string, hash: string): NativeFrameSnapshot {
   };
 }
 
+function commit(nativeFrame: NativeFrameSnapshot) {
+  return {
+    acknowledgement: { accepted: true, queued: 1, transaction: "1", woke: true },
+    applied: {
+      columns: nativeFrame.columns,
+      nativeFrame,
+      rootEpoch: "1",
+      rows: nativeFrame.rows,
+      sceneRevision: "1",
+      sessionGeneration: "1",
+      transaction: "1",
+    },
+    fullFrame: false,
+    output: new Uint8Array([1, 2]),
+    outputWriteCalls: 2,
+  };
+}
+
 describe("component test performance observer", () => {
   it("correlates keyboard and pointer receipts with committed frames", () => {
     let now = 100;
     const observer = createComponentTestPerformanceObserver({ nowMicros: () => now });
-    observer.recordCommit({
-      frame: "f0",
-      fullFrame: false,
-      nativeFrame: frame("a", "a"),
-      queue: 1,
-      writeBytes: 10,
-      writeCalls: 2,
-    });
-    observer.recordInput(keyReceipt);
+    const firstFrame = frame("a", "a");
+    const secondFrame = frame("b", "b");
+    recordComponentTestPerformanceCommit(
+      observer,
+      performanceCommitFromNative(commit(firstFrame), null),
+    );
+    recordComponentTestPerformanceInput(observer, performanceInputFromReceipt(keyReceipt));
     now = 175;
-    observer.recordCommit({
-      frame: "f1",
-      fullFrame: false,
-      nativeFrame: frame("b", "b"),
-      queue: 3,
-      writeBytes: 4,
-      writeCalls: 1,
-    });
-    observer.recordInput(pointerReceipt);
+    recordComponentTestPerformanceCommit(
+      observer,
+      performanceCommitFromNative(commit(secondFrame), firstFrame),
+    );
+    recordComponentTestPerformanceInput(observer, performanceInputFromReceipt(pointerReceipt));
     now = 200;
-    observer.recordCommit({
-      frame: "f2",
-      fullFrame: false,
-      nativeFrame: frame("b", "b"),
-      queue: 2,
-      writeBytes: 0,
-      writeCalls: 0,
-    });
+    recordComponentTestPerformanceCommit(
+      observer,
+      performanceCommitFromNative(commit(secondFrame), secondFrame),
+    );
 
     expect(observer.snapshot()).toMatchObject({
       changedCells: 3,
       commits: 3,
       fullClears: 1,
       inputToFrame: [
-        { frame: "f1", handled: true, kind: "keyboard", latencyMicros: 75 },
-        { frame: "f2", handled: true, kind: "pointer", latencyMicros: 25 },
+        { frame: "b", handled: true, kind: "keyboard", latencyMicros: 75 },
+        { frame: "b", handled: true, kind: "pointer", latencyMicros: 25 },
       ],
-      queuePeak: 3,
-      writeBytes: 14,
-      writeCalls: 3,
+      queuePeak: 1,
+      writeBytes: 6,
+      writeCalls: 6,
     });
+  });
+
+  it("never exposes raw input or frame content through the public observer", () => {
+    const samples: unknown[] = [];
+    const observer = createComponentTestPerformanceObserver({
+      nowMicros: () => 1,
+      onSample: (sample) => samples.push(sample),
+    });
+    const secret = "do-not-export-input-or-render-text";
+    const secretInput: InputInteractionReceipt = {
+      ...keyReceipt,
+      event: { routeGeneration: "1", text: secret, type: "paste" },
+    };
+    const secretFrame = frame(secret, "hash");
+    recordComponentTestPerformanceInput(observer, performanceInputFromReceipt(secretInput));
+    recordComponentTestPerformanceCommit(
+      observer,
+      performanceCommitFromNative(commit(secretFrame), null),
+    );
+
+    expect("recordInput" in observer).toBe(false);
+    expect("recordCommit" in observer).toBe(false);
+    expect(JSON.stringify(samples)).not.toContain(secret);
+    expect(JSON.stringify(observer.snapshot())).not.toContain(secret);
   });
 
   it("bounds samples and stops after reset/dispose", () => {
@@ -112,26 +152,20 @@ describe("component test performance observer", () => {
       maxSamples: 1,
       nowMicros: () => now,
     });
-    observer.recordInput(keyReceipt);
+    const first = frame("a", "a");
+    const second = frame("b", "b");
+    recordComponentTestPerformanceInput(observer, performanceInputFromReceipt(keyReceipt));
     now = 1;
-    observer.recordCommit({
-      frame: "f1",
-      fullFrame: true,
-      nativeFrame: frame("a", "a"),
-      queue: 0,
-      writeBytes: 1,
-      writeCalls: 1,
-    });
-    observer.recordInput(pointerReceipt);
+    recordComponentTestPerformanceCommit(
+      observer,
+      performanceCommitFromNative(commit(first), null),
+    );
+    recordComponentTestPerformanceInput(observer, performanceInputFromReceipt(pointerReceipt));
     now = 2;
-    observer.recordCommit({
-      frame: "f2",
-      fullFrame: false,
-      nativeFrame: frame("b", "b"),
-      queue: 0,
-      writeBytes: 1,
-      writeCalls: 1,
-    });
+    recordComponentTestPerformanceCommit(
+      observer,
+      performanceCommitFromNative(commit(second), first),
+    );
     expect(observer.snapshot().inputToFrame).toHaveLength(1);
 
     observer.reset();
@@ -145,15 +179,11 @@ describe("component test performance observer", () => {
       writeCalls: 0,
     });
     observer.dispose();
-    observer.recordInput(keyReceipt);
-    observer.recordCommit({
-      frame: "ignored",
-      fullFrame: true,
-      nativeFrame: frame("c", "c"),
-      queue: MAX_COMPONENT_TEST_PERFORMANCE_SAMPLES,
-      writeBytes: 1,
-      writeCalls: 1,
-    });
+    recordComponentTestPerformanceInput(observer, performanceInputFromReceipt(keyReceipt));
+    recordComponentTestPerformanceCommit(
+      observer,
+      performanceCommitFromNative(commit(frame("c", "c")), null),
+    );
     expect(observer.snapshot().disposed).toBe(true);
     expect(observer.snapshot().commits).toBe(0);
   });

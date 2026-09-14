@@ -326,7 +326,6 @@ export {
   MAX_COMPONENT_TEST_PERFORMANCE_SAMPLES,
 } from "./component-renderer-performance.ts";
 export type {
-  ComponentTestPerformanceCommit,
   ComponentTestPerformanceInputKind,
   ComponentTestPerformanceObserver,
   ComponentTestPerformanceObserverOptions,

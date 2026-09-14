@@ -3,6 +3,7 @@ import {
   type InputModifier,
   type InputMouseButton,
   type InputParserEvent,
+  type NativeFrameSnapshot,
 } from "@sytui/host-node";
 import type {
   AccessibilitySnapshot,
@@ -28,7 +29,7 @@ import type {
   ComponentTestUserEvent,
   ComponentTestViewport,
 } from "./component-renderer-types.ts";
-import { performanceCommitFromNative } from "./component-renderer-performance.ts";
+import * as performanceInternal from "./component-renderer-performance-internal.ts";
 import {
   checkedComponentTestKeymap,
   mergeComponentTestKeymap,
@@ -83,6 +84,7 @@ export class ComponentTestRenderer<State = unknown> {
   #constructing = true;
   readonly #semanticTrace = new ComponentTestSemanticTrace();
   #native: NativeComponentRenderer | null = null;
+  #performanceFrame: NativeFrameSnapshot | null = null;
   readonly #inputBindingManager: ComponentTestInputBindingManager;
   #inputBindings: readonly ComponentTestInputBinding[];
   #keymap: ComponentTestCompiledKeymap | null = null;
@@ -452,7 +454,11 @@ export class ComponentTestRenderer<State = unknown> {
         viewport: this.#viewport,
         collectPerformance: this.#options.performanceObserver !== undefined,
       });
-      this.#options.performanceObserver?.recordCommit(performanceCommitFromNative(nativeCommit));
+      this.#performanceFrame = performanceInternal.recordPerformanceCommit(
+        this.#options.performanceObserver,
+        nativeCommit,
+        this.#performanceFrame,
+      );
       const projected = projectNativeComponentRender(
         prepared.value.semantic,
         artifacts,
@@ -494,7 +500,7 @@ export class ComponentTestRenderer<State = unknown> {
   }
 
   #recordReceipt(receipt: InputInteractionReceipt): void {
-    this.#options.performanceObserver?.recordInput(receipt);
+    performanceInternal.recordPerformanceInput(this.#options.performanceObserver, receipt);
     this.#semanticTrace.recordReceipt(receipt);
     if (this.#output !== null) {
       this.#output = this.#semanticTrace.applyToOutput(

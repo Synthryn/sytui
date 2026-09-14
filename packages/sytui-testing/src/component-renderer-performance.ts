@@ -1,6 +1,4 @@
 import { performance } from "node:perf_hooks";
-import type { InputInteractionReceipt, NativeFrameSnapshot } from "@sytui/host-node";
-import type { NativeComponentCommit } from "./component-renderer-native.ts";
 
 /** Maximum retained input-to-frame samples for one observer. */
 export const MAX_COMPONENT_TEST_PERFORMANCE_SAMPLES = 256;
@@ -21,7 +19,6 @@ export interface ComponentTestPerformanceSample {
 }
 
 export interface ComponentTestPerformanceSnapshot {
-  /** Alias for writeBytes, matching benchmark byte counters. */
   readonly bytes: number;
   readonly commits: number;
   readonly inputToFrame: readonly ComponentTestPerformanceSample[];
@@ -36,45 +33,52 @@ export interface ComponentTestPerformanceSnapshot {
 }
 
 export interface ComponentTestPerformanceObserverOptions {
-  /** Retained input-to-frame samples; defaults to the bounded maximum. */
   readonly maxSamples?: number;
-  /** Monotonic microseconds used for input-to-frame measurements. */
   readonly nowMicros?: () => number;
-  /** Called only for retained input-to-frame samples. */
   readonly onSample?: (sample: ComponentTestPerformanceSample) => void;
 }
 
-/** Commit evidence consumed by the public testing observer. */
-export interface ComponentTestPerformanceCommit {
+/** Public observer state contains only bounded, non-content metadata. */
+export interface ComponentTestPerformanceObserver {
+  readonly snapshot: () => ComponentTestPerformanceSnapshot;
+  readonly reset: () => void;
+  readonly dispose: () => void;
+}
+
+export interface PerformanceInputMetadata {
+  readonly kind: ComponentTestPerformanceInputKind;
+  readonly handled: boolean;
+}
+
+export interface PerformanceCommitMetadata {
   readonly frame: string | null;
-  readonly nativeFrame: NativeFrameSnapshot | null;
+  readonly frameCells: number;
+  readonly changedCells: number;
   readonly writeCalls: number;
   readonly writeBytes: number;
   readonly fullFrame: boolean;
   readonly queue: number;
 }
 
-export function performanceCommitFromNative(
-  commit: NativeComponentCommit,
-): ComponentTestPerformanceCommit {
-  return {
-    frame: commit.applied.frame ?? commit.applied.nativeFrame?.frameHash ?? null,
-    fullFrame: commit.fullFrame === true,
-    nativeFrame: commit.applied.nativeFrame ?? null,
-    queue: commit.acknowledgement.queued,
-    writeBytes: commit.output.byteLength,
-    writeCalls: commit.outputWriteCalls ?? 0,
-  };
+interface PerformanceRecorder {
+  readonly recordInput: (input: PerformanceInputMetadata) => void;
+  readonly recordCommit: (commit: PerformanceCommitMetadata) => void;
 }
 
-export interface ComponentTestPerformanceObserver {
-  readonly snapshot: () => ComponentTestPerformanceSnapshot;
-  readonly reset: () => void;
-  readonly dispose: () => void;
-  /** Internal renderer hook; public only so the observer remains structurally typed. */
-  readonly recordInput: (receipt: InputInteractionReceipt) => void;
-  /** Internal renderer hook; public only so the observer remains structurally typed. */
-  readonly recordCommit: (commit: ComponentTestPerformanceCommit) => void;
+const RECORDERS = new WeakMap<ComponentTestPerformanceObserver, PerformanceRecorder>();
+
+export function recordComponentTestPerformanceInput(
+  observer: ComponentTestPerformanceObserver,
+  input: PerformanceInputMetadata,
+): void {
+  RECORDERS.get(observer)?.recordInput(input);
+}
+
+export function recordComponentTestPerformanceCommit(
+  observer: ComponentTestPerformanceObserver,
+  commit: PerformanceCommitMetadata,
+): void {
+  RECORDERS.get(observer)?.recordCommit(commit);
 }
 
 interface PendingInput {
@@ -114,40 +118,35 @@ export function createComponentTestPerformanceObserver(
     writeBytes: 0,
     writeCalls: 0,
   };
-  let previousFrame: NativeFrameSnapshot | null = null;
+  let hasCommit = false;
   let disposed = false;
 
-  const recordInput = (receipt: InputInteractionReceipt): void => {
+  const recordInput = (input: PerformanceInputMetadata): void => {
     if (disposed) return;
     const startedMicros = checkedMicros(nowMicros());
     pending.length = 0;
-    if (pending.length >= maxSamples) pending.shift();
-    pending.push({
-      handled: receipt.handled,
-      kind: inputKind(receipt),
-      startedMicros,
-    });
+    pending.push({ ...input, startedMicros });
   };
 
-  const recordCommit = (commit: ComponentTestPerformanceCommit): void => {
+  const recordCommit = (commit: PerformanceCommitMetadata): void => {
     if (disposed) return;
-    const nativeFrame = commit.nativeFrame;
     totals.commits += 1;
     totals.writeCalls += checkedCount(commit.writeCalls, "writeCalls");
     totals.writeBytes += checkedCount(commit.writeBytes, "writeBytes");
     totals.queuePeak = Math.max(totals.queuePeak, checkedCount(commit.queue, "queue"));
-    totals.fullClears += commit.fullFrame || previousFrame === null ? 1 : 0;
-    totals.changedCells += changedCells(previousFrame, nativeFrame);
-    previousFrame = nativeFrame;
+    totals.fullClears += commit.fullFrame || !hasCommit ? 1 : 0;
+    totals.changedCells += hasCommit
+      ? checkedCount(commit.changedCells, "changedCells")
+      : commit.frameCells;
+    hasCommit = true;
 
     if (pending.length === 0) return;
     const finishedMicros = checkedMicros(nowMicros());
-    const frame = commit.frame;
     while (pending.length > 0) {
       const input = pending.shift();
       if (input === undefined) break;
       const sample = Object.freeze({
-        frame,
+        frame: commit.frame,
         handled: input.handled,
         kind: input.kind,
         latencyMicros: Math.max(0, finishedMicros - input.startedMicros),
@@ -177,7 +176,7 @@ export function createComponentTestPerformanceObserver(
     if (disposed) return;
     pending.length = 0;
     samples.length = 0;
-    previousFrame = null;
+    hasCommit = false;
     totals.changedCells = 0;
     totals.commits = 0;
     totals.fullClears = 0;
@@ -191,10 +190,11 @@ export function createComponentTestPerformanceObserver(
     if (disposed) return;
     disposed = true;
     pending.length = 0;
-    previousFrame = null;
   };
 
-  return Object.freeze({ dispose, recordCommit, recordInput, reset, snapshot });
+  const observer = Object.freeze({ dispose, reset, snapshot });
+  RECORDERS.set(observer, { recordCommit, recordInput });
+  return observer;
 }
 
 function checkedMaxSamples(value: number | undefined): number {
@@ -225,59 +225,4 @@ function checkedCount(value: number, name: string): number {
 
 function monotonicMicros(): number {
   return Math.max(0, Math.round(performance.now() * 1_000));
-}
-
-function inputKind(receipt: InputInteractionReceipt): ComponentTestPerformanceInputKind {
-  switch (receipt.event.type) {
-    case "key":
-      return "keyboard";
-    case "mouse":
-      return "pointer";
-    case "text":
-      return "text";
-    case "paste":
-      return "paste";
-    case "resize":
-      return "resize";
-    case "control":
-    case "eof":
-    case "error":
-    case "focus":
-    case "reply":
-    case "signal":
-      return "other";
-  }
-}
-
-function changedCells(
-  previous: NativeFrameSnapshot | null,
-  current: NativeFrameSnapshot | null,
-): number {
-  if (current === null) return 0;
-  if (previous === null) return current.cells.length;
-  if (previous.frameHash === current.frameHash) return 0;
-  const previousSpans = spanTexts(previous);
-  const currentSpans = spanTexts(current);
-  const maximum = Math.max(previous.cells.length, current.cells.length);
-  let changed = 0;
-  for (let index = 0; index < maximum; index += 1) {
-    const before = cellFingerprint(previous.cells[index], previousSpans);
-    const after = cellFingerprint(current.cells[index], currentSpans);
-    if (before !== after) changed += 1;
-  }
-  return changed;
-}
-
-function spanTexts(frame: NativeFrameSnapshot): ReadonlyMap<string, string> {
-  const spans = new Map<string, string>();
-  for (const span of frame.spans) spans.set(span.id, span.text);
-  return spans;
-}
-
-function cellFingerprint(
-  cell: NativeFrameSnapshot["cells"][number] | undefined,
-  spans: ReadonlyMap<string, string>,
-): string {
-  if (cell === undefined) return "missing";
-  return `${cell.kind}:${cell.spanId ?? ""}:${cell.headOffset ?? ""}:${cell.styleId}:${cell.spanId === null ? "" : (spans.get(cell.spanId) ?? "")}`;
 }
