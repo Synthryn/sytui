@@ -240,7 +240,9 @@ describe("native pointer hit authority", () => {
       dispatcher,
       focus,
       hitTester,
-      onCommand: (invocation) => commandsSeen.push(invocation.commandId),
+      onCommand: (invocation) => {
+        commandsSeen.push(invocation.commandId);
+      },
     });
     const firstArtifacts = interactionArtifacts("1");
     const secondArtifacts = interactionArtifacts("2");
