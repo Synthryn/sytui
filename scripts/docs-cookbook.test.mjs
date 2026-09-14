@@ -597,13 +597,18 @@ function assertOverlayBounds(layout, columns, rows) {
   const overlays = layout.placements.filter((placement) => placement.visible && placement.isOverlay);
   assert.ok(overlays.length > 0, "the open Popover has no visible overlay placement");
   const workspaceStart = columns < 40 ? 4 : 25;
+  let contentOverlayCount = 0;
   for (const placement of overlays) {
     const bounds = placement.clippedRect ?? placement.rect;
     assert.ok(bounds.x >= 0 && bounds.y >= 0, "overlay starts inside the viewport");
-    assert.ok(bounds.x >= workspaceStart, "overlay stays out of the sidebar");
     assert.ok(bounds.x + bounds.width <= columns, "overlay does not exceed the viewport width");
     assert.ok(bounds.y + bounds.height <= rows, "overlay does not exceed the viewport height");
+    if (bounds.x !== 0 || bounds.y !== 0 || bounds.width !== columns || bounds.height !== rows) {
+      contentOverlayCount += 1;
+      assert.ok(bounds.x >= workspaceStart, "overlay content stays out of the sidebar");
+    }
   }
+  assert.ok(contentOverlayCount > 0, "the modal Popover has no content overlay placement");
 }
 
 for (const columns of [120, 20]) {
@@ -613,7 +618,7 @@ for (const columns of [120, 20]) {
     focusableIds: ["editor-input", "editor-cancel"],
   });
   const routes = [];
-  const closeRoutes = [];
+  const dismissals = [];
   const renderer = createComponentTestRenderer(AnchoredEditorPopover({ columns, controller }), {
     actions: {
       "editor.open": ({ inputRoute }) => {
@@ -621,8 +626,13 @@ for (const columns of [120, 20]) {
         controller.open("editor-invoker");
       },
       "editor.close": ({ inputRoute }) => {
-        closeRoutes.push(inputRoute);
-        controller.dismiss(inputRoute === "pointer" ? "outside" : "escape");
+        dismissals.push({ command: "editor.close", inputRoute, reason: "close" });
+        controller.dismiss("close");
+      },
+      "editor.dismiss": ({ inputRoute }) => {
+        const reason = inputRoute === "pointer" ? "outside" : "escape";
+        dismissals.push({ command: "editor.dismiss", inputRoute, reason });
+        controller.dismiss(reason);
       },
     },
     viewport: { columns, rows: 12 },
@@ -640,20 +650,24 @@ for (const columns of [120, 20]) {
     assert.deepEqual(visibleUnderlay(pointerLayout), closedUnderlay);
     assert.equal(controller.snapshot.open, true);
     assert.equal(controller.snapshot.invokerId, "editor-invoker");
-    assert.equal(controller.focus("editor-cancel").ok, true);
-    assert.equal(controller.snapshot.focusedIndex, 1);
+    assert.equal(renderer.output.interaction.focusScopes.some((scope) => scope.modal === true), true);
+    const editor = renderer.screen.getByRole("textbox", { name: "Details" });
+    assert.equal(renderer.screen.queryFocused(), editor.nodeId);
 
     const closeButton = renderer.screen.getByRole("button", { name: "Cancel" });
+    const tab = await renderer.user.keyboard("Tab");
+    assert.equal(tab.ok, true);
+    assert.equal(renderer.screen.queryFocused(), closeButton.nodeId);
     const dismissed = await renderer.user.clickTarget(closeButton);
     assert.equal(dismissed.ok, true);
     if (!dismissed.ok) throw new Error("pointer dismiss route was not accepted");
     assert.equal(dismissed.value.command?.inputRoute, "pointer");
+    assert.equal(dismissed.value.command?.commandId, "editor.close");
     renderer.rerender(AnchoredEditorPopover({ columns, controller }));
     assert.equal(controller.snapshot.open, false);
     assert.equal(controller.snapshot.invokerId, "editor-invoker");
+    assert.equal(renderer.screen.queryFocused(), invoker.nodeId);
 
-    const focused = await renderer.user.keyboard("Tab");
-    assert.equal(focused.ok, true);
     const keyboard = await renderer.user.keyboard("Enter");
     assert.equal(keyboard.ok, true);
     if (!keyboard.ok) throw new Error("keyboard open route was not accepted");
@@ -662,12 +676,20 @@ for (const columns of [120, 20]) {
     const keyboardLayout = renderer.output.rendered.layout;
     assertOverlayBounds(keyboardLayout, columns, 12);
     assert.deepEqual(visibleUnderlay(keyboardLayout), closedUnderlay);
-    assert.equal(controller.dismiss("escape").ok, true);
+    assert.equal(renderer.screen.queryFocused(), editor.nodeId);
+    const escape = await renderer.user.keyboard("Escape");
+    assert.equal(escape.ok, true);
+    if (!escape.ok) throw new Error("keyboard dismiss route was not accepted");
+    assert.equal(escape.value.command?.inputRoute, "keyboard");
     renderer.rerender(AnchoredEditorPopover({ columns, controller }));
     assert.equal(controller.snapshot.open, false);
     assert.equal(controller.snapshot.invokerId, "editor-invoker");
+    assert.equal(renderer.screen.queryFocused(), invoker.nodeId);
     assert.deepEqual(routes, ["pointer", "keyboard"]);
-    assert.deepEqual(closeRoutes, ["pointer"]);
+    assert.deepEqual(dismissals, [
+      { command: "editor.close", inputRoute: "pointer", reason: "close" },
+      { command: "editor.dismiss", inputRoute: "keyboard", reason: "escape" },
+    ]);
   } finally {
     assert.equal(renderer.dispose().ok, true);
     controller.dispose();

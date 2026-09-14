@@ -109,7 +109,7 @@ of forcing a reflow:
 
 import type { UIElement } from "sytui";
 import { DialogController } from "@sytui/controllers";
-import { Button, Editor, Panel, Popover, Sidebar, Stack, Text } from "sytui/ui";
+import { Button, Editor, Overlay, Panel, Popover, Sidebar, Stack, Text } from "sytui/ui";
 
 export function AnchoredEditorPopover({
   columns,
@@ -135,16 +135,28 @@ export function AnchoredEditorPopover({
           invokerId="editor-invoker"
           label="edit details"
           role="dialog"
+          layer="modal"
           dismissible
-          closeCommandId="editor.close"
-          style={{ layout: { width: { kind: "cells", value: columns < 40 ? 16 : 32 } } }}
+          closeCommandId="editor.dismiss"
+          style={{
+            layout: { width: { kind: "cells", value: columns < 40 ? 16 : 32 } },
+            interaction: { focusable: false },
+          }}
         >
-          <Stack label="edit form">
-            <Editor id="editor-input" label="Details" value="Draft" height={4} />
-            <Button id="editor-cancel" commandId="editor.close" label="Cancel">
-              Cancel
-            </Button>
-          </Stack>
+          <Overlay layer="modal">
+            <Stack label="edit form">
+              <Editor
+                id="editor-input"
+                label="Details"
+                value="Draft"
+                height={4}
+                cancelCommandId="editor.dismiss"
+              />
+              <Button id="editor-cancel" commandId="editor.close" label="Cancel">
+                Cancel
+              </Button>
+            </Stack>
+          </Overlay>
         </Popover>
       </Panel>
     </Stack>
@@ -165,14 +177,21 @@ void openEditor;
 void closeEditor;
 ```
 
+The child `Overlay` keeps the anchored editor controls in the modal focus
+scope; a bare Popover remains non-modal.
+
 Keep `open` in application state (or use the controller snapshot), call
 `controller.open("editor-invoker")` from the invoker command, and render again
-from that state. `DialogController` owns focus movement and dismissal; keep
-`dismissible` and its `closeOnEscape`/`closeOnOutsideClick` policy explicit.
-When the surface closes, the same invoker ID is the host's focus-restoration
-target. Collapse the sidebar at 20 columns, give the surface the remaining
-workspace width, and verify at 120 and 20 columns that the overlay stays inside
-that workspace while the visible underlay placements are identical.
+from that state. `Popover` is non-modal by default, so `layer="modal"` is
+deliberate here: it gives the editor a focus trap. `dismissible` explicitly
+publishes Escape and secondary-pointer routes; send those reasons to the same
+controller close policy used by the Cancel button and the editor's
+`cancelCommandId`. Keep the explicit close action (`close`) separate from
+those dismissal reasons (`escape` and `outside`). When the surface closes, the
+same invoker ID is the host's focus-restoration target. Collapse the sidebar at
+20 columns, give the surface the remaining workspace width, and verify at 120
+and 20 columns that the overlay stays inside that workspace while the visible
+underlay placements are identical.
 
 Terminal caveats:
 
