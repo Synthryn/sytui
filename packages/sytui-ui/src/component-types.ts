@@ -174,8 +174,6 @@ export interface SegmentedControlProps extends UICommonProps {
 
 export interface ListItem {
   readonly id: UIKey;
-  /** Optional semantic node identity supplied by a composite owner. */
-  readonly targetId?: UIKey;
   readonly label: string;
   readonly description?: string;
   readonly disabled?: boolean;
@@ -204,8 +202,6 @@ export interface ListProps extends UICommonProps {
 /** A menu item uses stable identity so action dispatch can avoid index plumbing. */
 export interface MenuItem {
   readonly id: UIKey;
-  /** Optional semantic node identity supplied by a composite owner. */
-  readonly targetId?: UIKey;
   readonly label?: string;
   readonly description?: string;
   readonly disabled?: boolean;

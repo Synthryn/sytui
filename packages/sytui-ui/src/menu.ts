@@ -8,6 +8,7 @@ import {
 } from "@sytui/jsx";
 
 import { createActionBinding } from "./actions.ts";
+import { collectionTarget } from "./collection-target.ts";
 import {
   disableBindings,
   mergeInteraction,
@@ -273,14 +274,14 @@ function renderItem(
         itemNodeId,
         itemActionId: collectionActionId(
           options.ownerId,
-          "menu-item",
-          itemKey,
+          collectionTarget(item) === undefined ? "menu-item" : "item",
+          collectionTarget(item) ?? itemKey,
           options.actionIndexOffset,
         ),
         itemLabel: label,
       }),
     }),
-    item.targetId === undefined ? options.ownerId : undefined,
+    collectionTarget(item) === undefined ? options.ownerId : undefined,
     "menu-item",
     itemKey,
     itemIndex,
@@ -346,7 +347,8 @@ function menuItemState(
     submenuOpen,
     itemKey: options.itemKeys[index],
     itemNodeId:
-      item.targetId ?? scopedNodeId(options.ownerId, "menu-item", options.itemKeys[index], index),
+      collectionTarget(item) ??
+      scopedNodeId(options.ownerId, "menu-item", options.itemKeys[index], index),
   };
 }
 
@@ -726,7 +728,8 @@ function menuEntryNodeId(
   itemKey: MenuItem["id"] | undefined,
   index: number,
 ): MenuProps["id"] | undefined {
-  if (item.targetId !== undefined) return item.targetId;
+  const targetId = collectionTarget(item);
+  if (targetId !== undefined) return targetId;
   const collection =
     menuItemKind(item) === "group"
       ? "menu-group"

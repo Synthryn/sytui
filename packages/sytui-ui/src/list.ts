@@ -23,6 +23,7 @@ import {
   scopedNodeId,
 } from "./component-utils.ts";
 import { createActionBinding } from "./actions.ts";
+import { collectionTarget } from "./collection-target.ts";
 import { Text } from "./controls.ts";
 import { boundedCompositeCount, compositeWindowRange } from "./composite-window.ts";
 import { selectionLine } from "./selection.ts";
@@ -128,7 +129,8 @@ export const List: CatalogueComponent<ListProps> = (props: ListProps): UIElement
             .slice(range.start, range.end)
             .map(
               (item, offset) =>
-                item.targetId ?? scopedNodeId(rest.id, "list-item", item.id, range.start + offset),
+                collectionTarget(item) ??
+                scopedNodeId(rest.id, "list-item", item.id, range.start + offset),
             )
             .filter((id): id is NonNullable<typeof id> => id !== undefined),
         ),
@@ -170,7 +172,7 @@ function renderListItems(options: ListItemRenderOptions): readonly UIElement[] {
           : sameKey(item.id, options.selectedId)));
     return scopedView(
       cleanProps({
-        ...(item.targetId === undefined ? {} : { id: item.targetId }),
+        ...(collectionTarget(item) === undefined ? {} : { id: collectionTarget(item) }),
         label: item.label,
         className: mergeUIClassName(
           options.partStyles?.item?.style?.recipe === undefined
@@ -216,14 +218,19 @@ function renderListItems(options: ListItemRenderOptions): readonly UIElement[] {
             `select ${item.label}`,
             disabled,
             ["Enter", " "],
-            collectionActionId(options.ownerId, "list-item", item.id, index),
+            collectionActionId(
+              options.ownerId,
+              collectionTarget(item) === undefined ? "list-item" : "item",
+              collectionTarget(item) ?? item.id,
+              index,
+            ),
           ),
           ...(options.navigation && options.enabledCount > 0 && index === options.activeIndex
             ? selectionNavigationBindings(options.label, disabled)
             : []),
         ],
       }),
-      item.targetId === undefined ? options.ownerId : undefined,
+      collectionTarget(item) === undefined ? options.ownerId : undefined,
       "list-item",
       item.id,
       index,
@@ -235,7 +242,7 @@ function uniqueListItems(items: ListProps["items"]): ListProps["items"] {
   const seen = new Set<string>();
   const unique: ListProps["items"][number][] = [];
   for (const item of items) {
-    const key = String(item.id);
+    const key = String(collectionTarget(item) ?? item.id);
     if (seen.has(key)) continue;
     seen.add(key);
     unique.push(item);

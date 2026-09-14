@@ -292,6 +292,61 @@ describe("@sytui/ui command palette", () => {
     });
   });
 
+  it("encodes owner and item boundaries and keeps duplicate targets positional", () => {
+    const left = childAt(
+      childAt(
+        CommandPalette({
+          id: "a:b",
+          open: true,
+          items: [{ id: "c", label: "C" }],
+        }),
+        0,
+      ),
+      1,
+    );
+    const right = childAt(
+      childAt(
+        CommandPalette({
+          id: "a",
+          open: true,
+          items: [{ id: "b:c", label: "B:C" }],
+        }),
+        0,
+      ),
+      1,
+    );
+    expect(left.children[0]?.props.id).not.toBe(right.children[0]?.props.id);
+
+    const duplicateItems = [
+      { id: "same", label: "First" },
+      { id: "same", label: "Second" },
+    ];
+    const plainResult = childAt(
+      childAt(CommandPalette({ id: "duplicates", open: true, items: duplicateItems }), 0),
+      1,
+    );
+    const richResult = childAt(
+      childAt(
+        CommandPalette({
+          id: "duplicates",
+          open: true,
+          items: duplicateItems.map((item) => ({
+            ...item,
+            group: "Commands",
+            shortcut: "Enter",
+          })),
+        }),
+        0,
+      ),
+      1,
+    );
+    const plainTargets = plainResult.children.map((child) => child.props.id);
+    const richGroup = childAt(richResult, 0);
+    const richTargets = richGroup.children.slice(1).map((child) => child.props.id);
+    expect(plainTargets).toEqual(richTargets);
+    expect(new Set(plainTargets).size).toBe(2);
+  });
+
   it("keeps controller active selection and arrow navigation visible after filtering", () => {
     const controller = new ListController({
       items: [
