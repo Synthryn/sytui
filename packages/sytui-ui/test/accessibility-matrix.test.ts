@@ -9,6 +9,8 @@ import {
 const VIEWPORTS = [
   { columns: 20, rows: 8 },
   { columns: 40, rows: 8 },
+  { columns: 80, rows: 8 },
+  { columns: 120, rows: 8 },
 ] as const;
 
 describe("catalogue accessibility matrix", () => {
