@@ -22,6 +22,7 @@ const GUIDE_FILES = [
   "keyboard-pointer-responsive.md",
   "responsive-layout.md",
   "website-chat.md",
+  "web-interactive-composition.md",
   "forms-editor.md",
   "navigation-overlays.md",
   "tables-virtualization.md",
@@ -480,3 +481,91 @@ assert.equal(pending.controller.disposed, true);
 
 void test("executes the Composer lifecycle recipe with keyboard and pointer routes", () =>
   withScratchDirectory("sytui-composer-lifecycle-run", executeComposerLifecycleRecipe));
+
+function writeCookbookTsconfig(path) {
+  writeFileSync(
+    path,
+    JSON.stringify({
+      compilerOptions: {
+        target: "ES2022",
+        module: "NodeNext",
+        moduleResolution: "NodeNext",
+        jsx: "react-jsx",
+        jsxImportSource: "sytui",
+      },
+    }),
+    "utf8",
+  );
+}
+
+function executeWebCompositionPointerRecipe(scratch) {
+  const document = readFileSync(resolve(GUIDE_ROOT, "web-interactive-composition.md"), "utf8");
+  const recipe = snippets(document)[3];
+  assert.ok(recipe !== undefined, "web-interactive-composition.md has no pointer recipe");
+  const fixture = resolve(scratch, "web-composition-pointer-recipe.tsx");
+  const tsconfig = resolve(scratch, "tsconfig.json");
+  writeCookbookTsconfig(tsconfig);
+  writeFileSync(fixture, recipe.source, "utf8");
+  const result = spawnSync(process.execPath, [TSX_CLI, "--tsconfig", tsconfig, fixture], {
+    cwd: REPOSITORY_ROOT,
+    encoding: "utf8",
+  });
+  assert.equal(
+    result.status,
+    0,
+    `web composition pointer recipe failed:\n${result.stdout}${result.stderr}`,
+  );
+}
+
+void test("executes the web composition pointer recipe", () =>
+  withScratchDirectory("sytui-web-composition-pointer-run", executeWebCompositionPointerRecipe));
+
+function executeResponsiveDrawerRecipe(scratch) {
+  const document = readFileSync(resolve(GUIDE_ROOT, "web-interactive-composition.md"), "utf8");
+  const recipe = snippets(document)[4];
+  assert.ok(recipe !== undefined, "web-interactive-composition.md has no Drawer recipe");
+  const fixture = resolve(scratch, "web-composition-drawer-recipe.tsx");
+  const tsconfig = resolve(scratch, "tsconfig.json");
+  writeCookbookTsconfig(tsconfig);
+  const renderCheck = String.raw`
+import assert from "node:assert/strict";
+import { createComponentTestRenderer } from "@sytui/testing";
+
+for (const columns of [120, 20]) {
+  const renderer = createComponentTestRenderer(ResponsiveNavigation({ columns, open: true }), {
+    actions: {
+      "navigation.toggle": (): void => undefined,
+      "navigation.home": (): void => undefined,
+      "navigation.settings": (): void => undefined,
+    },
+    viewport: { columns, rows: 8 },
+  });
+  try {
+    assert.equal(renderer.output.frame.columns, columns);
+    const menu = renderer.screen.queryByRole("menu", { name: "navigation" });
+    assert.equal(menu !== null, columns === 20);
+    if (columns === 20) {
+      assert.ok(renderer.output.interaction.focusScopes.length > 0);
+      const focus = await renderer.user.keyboard("Tab");
+      assert.equal(focus.ok, true);
+      assert.notEqual(renderer.screen.queryFocused(), null);
+    }
+  } finally {
+    assert.equal(renderer.dispose().ok, true);
+  }
+}
+`;
+  writeFileSync(fixture, `${recipe.source}\n${renderCheck}`, "utf8");
+  const result = spawnSync(process.execPath, [TSX_CLI, "--tsconfig", tsconfig, fixture], {
+    cwd: REPOSITORY_ROOT,
+    encoding: "utf8",
+  });
+  assert.equal(
+    result.status,
+    0,
+    `web composition Drawer recipe failed:\n${result.stdout}${result.stderr}`,
+  );
+}
+
+void test("renders web composition Drawer focus at wide and narrow widths", () =>
+  withScratchDirectory("sytui-web-composition-drawer-run", executeResponsiveDrawerRecipe));
