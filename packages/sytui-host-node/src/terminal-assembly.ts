@@ -273,7 +273,7 @@ export function assembleNodeTerminalApp<State, Root>(
     options.interaction ??
     createInteraction(options.interactionOptions, dimensions, route.routeGeneration);
   const beforeInitialRender =
-    terminalOwnership === "host" && explicitDimensions === null
+    explicitDimensions === null
       ? () => refreshStandardViewport(stdio.handle, interaction, route.routeGeneration)
       : undefined;
   const app = createTerminalApp({

@@ -1293,6 +1293,42 @@ describe("terminal app factory", () => {
     }
   });
 
+  it("refreshes live TTY dimensions before a native-owned first frame", async () => {
+    const input = new FactoryInput();
+    const output = new FactoryOutput();
+    let viewport: Readonly<{ readonly columns: number; readonly rows: number }> | undefined;
+    const base = factoryOptions(input, output);
+    const runtime = createNodeTerminalApp({
+      ...base,
+      environment: {
+        inputIsTTY: true,
+        noColor: false,
+        outputIsTTY: true,
+        platform: "linux",
+        rawModeAvailable: true,
+        term: "xterm-256color",
+      },
+      source: {
+        ...base.source,
+        render: (_state: string, context?: TerminalAppSourceRenderContext): string => {
+          viewport = context?.viewport;
+          return "root";
+        },
+      },
+      terminalOwnership: "native",
+    });
+
+    output.columns = 120;
+    output.rows = 40;
+    try {
+      await runtime.app.start();
+      expect(viewport).toEqual({ columns: 120, rows: 40 });
+      expect(runtime.interaction.snapshot.viewport).toEqual({ columns: 120, rows: 40 });
+    } finally {
+      await runtime.app.close();
+    }
+  });
+
   it("syncs a resize observed while opening before composing the first frame", async () => {
     const input = new FactoryInput();
     const output = new FactoryOutput();

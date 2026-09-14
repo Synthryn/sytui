@@ -124,6 +124,28 @@ describe("native public facade bridge", () => {
     expect(bridge.disposed).toBe(true);
   });
 
+  it("admits startup viewport evidence once when a root commit source is present", async () => {
+    const session = new FakeNativeSession();
+    const tracked = trackNativeRoot(() => ({
+      nativeFrameId: "startup",
+      nativeOnly: true as const,
+      nativeRoot: element,
+    }));
+    const bridge = createNativeFacadeBridge({
+      source: sourceFixture({ current: null }),
+      viewport: { columns: 80, rows: 24 },
+      rootProvider: tracked.rootProvider,
+      rootCommitSource: tracked,
+      sessionFactory: () => session,
+    });
+
+    bridge.resize(120, 40);
+    await bridge.start();
+
+    expect(session.resizes).toEqual([[120, 40]]);
+    await bridge.dispose();
+  });
+
   it("detaches from a caller-owned native session without disposing it", async () => {
     const session = new FakeNativeSession();
     const bridge = createNativeFacadeBridge({

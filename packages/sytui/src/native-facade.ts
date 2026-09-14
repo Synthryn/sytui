@@ -369,10 +369,10 @@ export class NativeFacadeBridge<State> {
     assertNativeFacadeHealthy(this.#failure, this.#orchestrator?.lastError);
     if (this.#viewport.columns === columns && this.#viewport.rows === rows) return;
     try {
-      this.#viewport.columns = columns;
-      this.#viewport.rows = rows;
+      Object.assign(this.#viewport, { columns, rows });
       this.#viewportEpoch += 1n;
       if (this.#rootCommitSource === undefined) this.#orchestrator?.resize(columns, rows);
+      else if (!this.#started) Object.assign(this.#committedViewport, { columns, rows });
     } catch (error: unknown) {
       this.#recordError(error);
       throw nativeError(error);

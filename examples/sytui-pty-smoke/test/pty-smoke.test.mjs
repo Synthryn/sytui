@@ -159,8 +159,8 @@ const physicalPtyGuardSkipReason =
 const nodePtySkipReason =
   physicalPtyGuardSkipReason ??
   (nodePty === null ? "skipped: node-pty cannot allocate a local PTY" : undefined);
-const FIRST_FRAME_VIEWPORT = Object.freeze({ columns: 52, rows: 14 });
-const RESIZED_VIEWPORT = Object.freeze({ columns: 44, rows: 10 });
+const FIRST_FRAME_VIEWPORT = Object.freeze({ columns: 120, rows: 40 });
+const RESIZED_VIEWPORT = Object.freeze({ columns: 20, rows: 30 });
 
 void test("keeps the PTY consumer on the supported facade boundary", () => {
   const manifest = JSON.parse(readFileSync(PACKAGE_MANIFEST, "utf8"));
@@ -268,12 +268,12 @@ void test(
     assert.match(firstText, /sytui pty smoke/u);
     assert.match(firstText, /keyboard waiting/u);
     assert.match(firstText, /resize waiting/u);
-    assert.match(firstText, /viewport 52x14/u);
+    assert.match(firstText, /viewport 120x40/u);
     assertFrameDimensions(result.firstFrameModel, FIRST_FRAME_VIEWPORT, "first");
 
     const resizedText = result.resizedFrame.join("\n");
-    assert.match(resizedText, /resize 44x10/u);
-    assert.match(resizedText, /viewport 44x10/u);
+    assert.match(resizedText, /resize 20x30/u);
+    assert.match(resizedText, /viewport 20x30/u);
     assertFrameDimensions(result.resizedFrameModel, RESIZED_VIEWPORT, "resized");
 
     assertBalancedTerminalModes(result.stdout);
@@ -315,6 +315,7 @@ function runInitialDimensionSmoke(module) {
     let frameSearch = 0;
     let processedFrames = 0;
     let resizeBoundary = -1;
+    let resizedViewportFrames = 0;
     let frameViewport;
     let renderViewport;
     const actualInitialViewport = Object.freeze({ columns: terminal.cols, rows: terminal.rows });
@@ -373,7 +374,7 @@ function runInitialDimensionSmoke(module) {
             firstFrame = screen;
             assertFrameDimensions(frame, FIRST_FRAME_VIEWPORT, "first");
             const firstText = screen.join("\n");
-            assert.match(firstText, /viewport 52x14/u);
+            assert.match(firstText, /viewport 120x40/u);
             assert.doesNotMatch(firstText, /viewport 80x24/u);
             phase = "checking-startup";
             resizeTimer = setImmediate(() => {
@@ -384,7 +385,7 @@ function runInitialDimensionSmoke(module) {
                 1,
                 "startup emitted an additional frame before the explicit resize",
               );
-              assert.doesNotMatch(firstText, /resize 52x14/u);
+              assert.doesNotMatch(firstText, /resize 120x40/u);
               resizeBoundary = output.length;
               phase = "resized";
               terminal.resize(RESIZED_VIEWPORT.columns, RESIZED_VIEWPORT.rows);
@@ -398,10 +399,14 @@ function runInitialDimensionSmoke(module) {
               throw new Error("startup frame completed after the explicit resize boundary");
             }
             const frameText = screen.join("\n");
-            if (frameText.includes("viewport 52x14") || frameText.includes("resize 52x14")) {
+            if (frameText.includes("viewport 120x40") || frameText.includes("resize 120x40")) {
               throw new Error("stale startup dimensions were replayed after the resize boundary");
             }
-            if (!frameText.includes("viewport 44x10")) continue;
+            if (!frameText.includes("viewport 20x30")) continue;
+            resizedViewportFrames += 1;
+            if (resizedViewportFrames !== 1) {
+              throw new Error("physical PTY resize emitted more than one resized frame");
+            }
             resizedFrameModel = frame;
             resizedFrame = screen;
             assertFrameDimensions(frame, RESIZED_VIEWPORT, "resized");
