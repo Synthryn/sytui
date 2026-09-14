@@ -569,3 +569,122 @@ for (const columns of [120, 20]) {
 
 void test("renders web composition Drawer focus at wide and narrow widths", () =>
   withScratchDirectory("sytui-web-composition-drawer-run", executeResponsiveDrawerRecipe));
+
+function executeAnchoredEditorPopoverRecipe(scratch) {
+  const document = readFileSync(resolve(GUIDE_ROOT, "navigation-overlays.md"), "utf8");
+  const recipe = snippets(document)[2];
+  assert.ok(recipe !== undefined, "navigation-overlays.md has no anchored Popover recipe");
+  const fixture = resolve(scratch, "navigation-overlays-popover-recipe.tsx");
+  const tsconfig = resolve(scratch, "tsconfig.json");
+  writeCookbookTsconfig(tsconfig);
+  const renderCheck = String.raw`
+import assert from "node:assert/strict";
+import { DialogController } from "@sytui/controllers";
+import { createComponentTestRenderer } from "@sytui/testing";
+
+function visibleUnderlay(layout) {
+  return layout.placements
+    .filter((placement) => placement.visible && !placement.isOverlay)
+    .map((placement) => ({
+      id: placement.id,
+      rect: placement.rect,
+      contentRect: placement.contentRect,
+      clippedRect: placement.clippedRect,
+    }));
+}
+
+function assertOverlayBounds(layout, columns, rows) {
+  const overlays = layout.placements.filter((placement) => placement.visible && placement.isOverlay);
+  assert.ok(overlays.length > 0, "the open Popover has no visible overlay placement");
+  const workspaceStart = columns < 40 ? 4 : 25;
+  for (const placement of overlays) {
+    const bounds = placement.clippedRect ?? placement.rect;
+    assert.ok(bounds.x >= 0 && bounds.y >= 0, "overlay starts inside the viewport");
+    assert.ok(bounds.x >= workspaceStart, "overlay stays out of the sidebar");
+    assert.ok(bounds.x + bounds.width <= columns, "overlay does not exceed the viewport width");
+    assert.ok(bounds.y + bounds.height <= rows, "overlay does not exceed the viewport height");
+  }
+}
+
+for (const columns of [120, 20]) {
+  const controller = new DialogController({
+    open: false,
+    invokerId: "editor-invoker",
+    focusableIds: ["editor-input", "editor-cancel"],
+  });
+  const routes = [];
+  const closeRoutes = [];
+  const renderer = createComponentTestRenderer(AnchoredEditorPopover({ columns, controller }), {
+    actions: {
+      "editor.open": ({ inputRoute }) => {
+        routes.push(inputRoute);
+        controller.open("editor-invoker");
+      },
+      "editor.close": ({ inputRoute }) => {
+        closeRoutes.push(inputRoute);
+        controller.dismiss(inputRoute === "pointer" ? "outside" : "escape");
+      },
+    },
+    viewport: { columns, rows: 12 },
+  });
+  try {
+    const closedUnderlay = visibleUnderlay(renderer.output.rendered.layout);
+    const invoker = renderer.screen.getByRole("button", { name: "Edit details" });
+    const pointer = await renderer.user.clickTarget(invoker);
+    assert.equal(pointer.ok, true);
+    if (!pointer.ok) throw new Error("pointer open route was not accepted");
+    assert.equal(pointer.value.command?.inputRoute, "pointer");
+    renderer.rerender(AnchoredEditorPopover({ columns, controller }));
+    const pointerLayout = renderer.output.rendered.layout;
+    assertOverlayBounds(pointerLayout, columns, 12);
+    assert.deepEqual(visibleUnderlay(pointerLayout), closedUnderlay);
+    assert.equal(controller.snapshot.open, true);
+    assert.equal(controller.snapshot.invokerId, "editor-invoker");
+    assert.equal(controller.focus("editor-cancel").ok, true);
+    assert.equal(controller.snapshot.focusedIndex, 1);
+
+    const closeButton = renderer.screen.getByRole("button", { name: "Cancel" });
+    const dismissed = await renderer.user.clickTarget(closeButton);
+    assert.equal(dismissed.ok, true);
+    if (!dismissed.ok) throw new Error("pointer dismiss route was not accepted");
+    assert.equal(dismissed.value.command?.inputRoute, "pointer");
+    renderer.rerender(AnchoredEditorPopover({ columns, controller }));
+    assert.equal(controller.snapshot.open, false);
+    assert.equal(controller.snapshot.invokerId, "editor-invoker");
+
+    const focused = await renderer.user.keyboard("Tab");
+    assert.equal(focused.ok, true);
+    const keyboard = await renderer.user.keyboard("Enter");
+    assert.equal(keyboard.ok, true);
+    if (!keyboard.ok) throw new Error("keyboard open route was not accepted");
+    assert.equal(keyboard.value.command?.inputRoute, "keyboard");
+    renderer.rerender(AnchoredEditorPopover({ columns, controller }));
+    const keyboardLayout = renderer.output.rendered.layout;
+    assertOverlayBounds(keyboardLayout, columns, 12);
+    assert.deepEqual(visibleUnderlay(keyboardLayout), closedUnderlay);
+    assert.equal(controller.dismiss("escape").ok, true);
+    renderer.rerender(AnchoredEditorPopover({ columns, controller }));
+    assert.equal(controller.snapshot.open, false);
+    assert.equal(controller.snapshot.invokerId, "editor-invoker");
+    assert.deepEqual(routes, ["pointer", "keyboard"]);
+    assert.deepEqual(closeRoutes, ["pointer"]);
+  } finally {
+    assert.equal(renderer.dispose().ok, true);
+    controller.dispose();
+  }
+}
+`;
+  writeFileSync(fixture, `${recipe.source}\n${renderCheck}`, "utf8");
+  const result = spawnSync(process.execPath, [TSX_CLI, "--tsconfig", tsconfig, fixture], {
+    cwd: REPOSITORY_ROOT,
+    encoding: "utf8",
+  });
+  assert.equal(
+    result.status,
+    0,
+    `anchored editor Popover recipe failed:\n${result.stdout}${result.stderr}`,
+  );
+}
+
+void test("keeps anchored editor Popover bounds and underlay stable at 120 and 20 columns", () =>
+  withScratchDirectory("sytui-anchored-editor-popover-run", executeAnchoredEditorPopoverRecipe));

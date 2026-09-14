@@ -95,6 +95,85 @@ void confirmation;
 surface. Keep the controller policy and the rendered UI props aligned at the
 application action boundary rather than assuming one changes the other.
 
+## Anchor an editor Popover without reflow
+
+Keep the invoker in the ordinary layout and give the Popover that stable ID as
+both `anchorId` and `invokerId`. The Popover is an overlay, so opening it does
+not move the button, sidebar, or the rest of the underlay. Collapse a sidebar
+before the narrow workspace is measured, then pass the measured `columns` at
+both ends of your supported range; the surface stays in the workspace instead
+of forcing a reflow:
+
+```tsx
+/** @jsxImportSource sytui */
+
+import type { UIElement } from "sytui";
+import { DialogController } from "@sytui/controllers";
+import { Button, Editor, Panel, Popover, Sidebar, Stack, Text } from "sytui/ui";
+
+export function AnchoredEditorPopover({
+  columns,
+  controller,
+}: {
+  columns: number;
+  controller: DialogController;
+}): UIElement {
+  return (
+    <Stack direction="row" gap={1}>
+      <Sidebar label="sections" width={24} expanded={columns >= 40} collapsedWidth={3}>
+        <Text text="Nav" />
+      </Sidebar>
+      <Panel label="workspace">
+        <Text text="Stable workspace" />
+        <Button id="editor-invoker" commandId="editor.open" label="Edit details">
+          Edit
+        </Button>
+        <Popover
+          columns={columns}
+          controller={controller}
+          anchorId="editor-invoker"
+          invokerId="editor-invoker"
+          label="edit details"
+          role="dialog"
+          dismissible
+          closeCommandId="editor.close"
+          style={{ layout: { width: { kind: "cells", value: columns < 40 ? 16 : 32 } } }}
+        >
+          <Stack label="edit form">
+            <Editor id="editor-input" label="Details" value="Draft" height={4} />
+            <Button id="editor-cancel" commandId="editor.close" label="Cancel">
+              Cancel
+            </Button>
+          </Stack>
+        </Popover>
+      </Panel>
+    </Stack>
+  );
+}
+
+const controller = new DialogController({
+  open: false,
+  invokerId: "editor-invoker",
+  focusableIds: ["editor-input", "editor-cancel"],
+});
+
+// The same application command handles keyboard Enter/Space and pointer click.
+const openEditor = () => controller.open("editor-invoker");
+const closeEditor = (reason: "close" | "escape" | "outside") => controller.dismiss(reason);
+void AnchoredEditorPopover({ columns: 120, controller });
+void openEditor;
+void closeEditor;
+```
+
+Keep `open` in application state (or use the controller snapshot), call
+`controller.open("editor-invoker")` from the invoker command, and render again
+from that state. `DialogController` owns focus movement and dismissal; keep
+`dismissible` and its `closeOnEscape`/`closeOnOutsideClick` policy explicit.
+When the surface closes, the same invoker ID is the host's focus-restoration
+target. Collapse the sidebar at 20 columns, give the surface the remaining
+workspace width, and verify at 120 and 20 columns that the overlay stays inside
+that workspace while the visible underlay placements are identical.
+
 Terminal caveats:
 
 - Keep one application command map; do not make keyboard and pointer handlers
