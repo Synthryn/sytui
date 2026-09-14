@@ -22,6 +22,7 @@ import {
   type SemanticEvent,
 } from "../src/index.ts";
 import { attachNativeRecordHitTest } from "../src/native-input-private.ts";
+import { nativeInputDrain } from "../src/native-input.ts";
 
 interface Deferred {
   readonly promise: Promise<void>;
@@ -228,6 +229,13 @@ function requireInputReceipt(
   if (!result.ok) throw new Error(result.error.remedy);
   if (result.value === null) throw new Error("native input route returned no receipt");
   return result.value;
+}
+
+function requireNativeRecords(
+  records: readonly NativeInputRecord[] | undefined,
+): readonly NativeInputRecord[] {
+  if (records === undefined) throw new Error("native input drain returned no records");
+  return records;
 }
 
 function bridgeFixture() {
@@ -458,6 +466,64 @@ describe("native interaction route bridge", () => {
     expect(stale).toMatchObject({ ok: false, error: { code: "interaction-target-invalid" } });
     await host.close();
     await nativeHost.close();
+  });
+
+  it("keeps an explicit native miss as pass-through", async () => {
+    const { bridge, commandsSeen, host } = bridgeFixture();
+    expect(bridge.publish(evidence())).toEqual({ ok: true, value: true });
+    const releaseHit = { ...nativeHitTest(2n, 1), column: 12, row: 2 };
+    const drain = nativeInputDrain(
+      {
+        bytes: new Uint8Array(),
+        admissions: [nativeInputAdmission(1), nativeInputAdmission(2)],
+        events: [
+          {
+            sequence: "1",
+            route_generation: "native-source",
+            kind: "mouse",
+            target: releaseHit.target,
+            hit_test: releaseHit,
+            pointer_id: "1",
+            action: "press",
+            button: "primary",
+            column: 12,
+            row: 2,
+            delta: 0,
+            modifiers: [],
+          },
+          {
+            sequence: "2",
+            route_generation: "native-source",
+            kind: "mouse",
+            target: null,
+            hit_test: null,
+            pointer_id: "1",
+            action: "release",
+            button: "primary",
+            column: 12,
+            row: 2,
+            delta: 0,
+            modifiers: [],
+          },
+        ],
+      },
+      "native-input-miss",
+      (message) => new Error(message),
+    );
+    const records = requireNativeRecords(drain.events);
+    const results = await bridge.dispatchInputRecordsBatchAsync(records, drain.admissions);
+    expect(results[0]).toMatchObject({ ok: true, value: { targetId: 2n } });
+    expect(results[1]).toMatchObject({
+      ok: true,
+      value: {
+        command: null,
+        handled: false,
+        pointer: { cancelled: true, targetId: null },
+        targetId: null,
+      },
+    });
+    expect(commandsSeen).toEqual([]);
+    await host.close();
   });
 
   it("returns typed ignored receipts for command diagnostic and lifecycle events", () => {

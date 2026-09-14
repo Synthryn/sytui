@@ -484,7 +484,10 @@ function nativeInputRecord(
     throw invalid("the artifact returned an invalid native parser route generation", artifactPath);
   const kind = requiredString(raw, "kind", artifactPath, invalid);
   const target = optionalTarget(raw.target, artifactPath, invalid);
-  const hitTestValue = raw.hit_test ?? raw.hitTest;
+  // Preserve an explicit native miss. `null` is an authoritative Rust
+  // hit-test result; collapsing it with `undefined` would silently fall back
+  // to the TypeScript hit map and can dispatch through a disabled overlay.
+  const hitTestValue = Object.hasOwn(raw, "hit_test") ? raw.hit_test : raw.hitTest;
   const hitTest =
     hitTestValue === undefined
       ? undefined
