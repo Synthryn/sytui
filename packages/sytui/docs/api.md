@@ -573,6 +573,7 @@ The built-in vocabulary is:
 | Paint    | `opacity-N`, `rounded`, `rounded-N`, named `rounded-sm` through `rounded-full`, `fg-TOKEN`, `bg-TOKEN`, `border-TOKEN`                                                                                                                                          |
 | Text     | `bold`, `font-bold`, `dim`, `inverse`, `italic`, `underline`, `text-left`, `text-center`, `text-right`, `text-start`, `text-end`                                                                                                                                |
 | Behavior | `truncate`, `disabled`                                                                                                                                                                                                                                          |
+| Motion   | `transition`, `transition-*`, `duration-*`, `delay-*`, `ease-*`, and bounded `animate-*` utilities through the native motion adapter                                                                                                                            |
 
 `N` is a non-negative terminal-cell count for layout and radius utilities.
 `opacity-N` uses an integer percentage from 0 through 100. `TOKEN` must be a
@@ -654,6 +655,14 @@ present, class utilities are compiled first and explicit style utilities are
 compiled second. Unknown tokens, malformed values, alias cycles, and
 unsupported capability variants fail at the public boundary; they are not
 silently ignored.
+
+Motion utilities use the same public `className` and `style.utilities` routes.
+When an app starts through `createApp` or `runApp`, the facade supplies the
+Rust-backed motion authoring adapter behind that boundary. It retains bounded
+transition and animation intent without creating a browser loop or moving
+clock, scheduling, or interpolation into application code. Direct imports from
+`@sytui/host-node`, `@sytui/jsx`, and `@sytui/ui` remain for controlled host
+integrations, not ordinary application code.
 
 ## Themes
 

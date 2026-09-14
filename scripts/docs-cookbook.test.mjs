@@ -18,6 +18,7 @@ const TYPESCRIPT_CLI = resolve(
 );
 const TSX_CLI = resolve(REPOSITORY_ROOT, "node_modules/tsx/dist/cli.mjs");
 const GUIDE_FILES = [
+  "animation-and-motion.md",
   "common-workflows.md",
   "keyboard-pointer-responsive.md",
   "responsive-layout.md",
@@ -151,6 +152,11 @@ function executeFeaturedTestingRecipe(scratch) {
 
 void test("compiles every cookbook TypeScript recipe against public packages", () =>
   withScratchDirectory("sytui-cookbook", compileCookbookRecipes));
+
+void test("keeps the animation recipe on public application roots", () => {
+  const document = readFileSync(resolve(GUIDE_ROOT, "animation-and-motion.md"), "utf8");
+  assert.doesNotMatch(document, /from\s+["']@sytui\/(?:host-node|jsx|ui)["']/u);
+});
 
 void test("keeps cookbook links inside the rendered guide", assertCookbookLinks);
 

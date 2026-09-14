@@ -86,20 +86,33 @@ props changes the terminal route.
 
 Tailwind/CSS `transition-*`, `duration-*`, `delay-*`, `ease-*`, and bounded
 `animate-*` classes are admitted only through the Rust-backed motion authoring
-adapter. The adapter returns a clock-free typed artifact; it does not add a
-browser animation loop or JavaScript interpolation. Pass the adapter through
-the JSX reconciler when a host wants to retain these artifacts:
+adapter. The public `sytui` facade installs that adapter when the application
+starts, so ordinary application code keeps using `sytui` and `sytui/ui`:
 
-```ts
-import { createNativeMotionAuthoring } from "@sytui/host-node";
-import { createComponentReconciler } from "@sytui/jsx";
+```tsx
+/** @jsxImportSource sytui */
 
-const reconciler = createComponentReconciler({
-  motionAuthoring: createNativeMotionAuthoring(),
+import { createApp, staticSource } from "sytui";
+import { Text } from "sytui/ui";
+
+const source = staticSource(
+  Text({
+    className: "transition-opacity duration-200 ease-out",
+    text: "syncing",
+  }),
+);
+const app = createApp({
+  source,
 });
 ```
 
-For example, `transition-opacity duration-200 ease-out` is retained as one
+Do not import `@sytui/host-node`, `@sytui/jsx`, or `@sytui/ui` for ordinary
+application code. Those lower-level package roots are reserved for controlled
+host integrations; their adapter and reconciler wiring is outside this recipe.
+
+The adapter returns a clock-free typed artifact; it does not add a browser
+animation loop or JavaScript interpolation. For example,
+`transition-opacity duration-200 ease-out` is retained as one
 bounded transition with typed opacity, duration, and easing fields. Reduced
 motion is forwarded to Rust and collapses duration and delay deterministically.
 The host still owns state changes and frame cadence, so `Progress`'s
