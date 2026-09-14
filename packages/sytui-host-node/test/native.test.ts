@@ -93,6 +93,24 @@ function requiredNativeIdentity(
   return identity;
 }
 
+function statefulArtifactOptions(artifactPath: string) {
+  let reads = 0;
+  const options = new Proxy(
+    { artifactPath, runtimeVersion: "22.3.0" },
+    {
+      get(target, property) {
+        if (property === "artifactPath") {
+          reads += 1;
+          return reads === 1 ? artifactPath : "dist/native/missing.node";
+        }
+        if (property === "runtimeVersion") return target.runtimeVersion;
+        return undefined;
+      },
+    },
+  );
+  return { options, reads: () => reads };
+}
+
 function objectPrototype(value: object): object {
   const prototype: unknown = Reflect.getPrototypeOf(value);
   if (prototype === null || typeof prototype !== "object") {
@@ -461,6 +479,46 @@ function runNativeArtifactMutation(mutation: string) {
   );
 }
 
+function runNativeAdmissionRace() {
+  const loaderUrl = new URL("../src/native-loader.ts", import.meta.url).href;
+  return spawnSync(
+    process.execPath,
+    [
+      "--input-type=module",
+      "--eval",
+      `
+        import assert from "node:assert/strict";
+        import { readFileSync, writeFileSync } from "node:fs";
+
+        const loader = await import(${JSON.stringify(loaderUrl)});
+        const options = { runtimeVersion: "22.23.2" };
+        const artifactPath = loader.resolveNativeArtifactPath(undefined, options);
+        const attestationPath = artifactPath + ".provenance.json";
+        const originalAttestation = readFileSync(attestationPath);
+        const originalDlopen = process.dlopen;
+        let mutated = false;
+        process.dlopen = function (...args) {
+          writeFileSync(attestationPath, "{}");
+          mutated = true;
+          process.dlopen = originalDlopen;
+          return Reflect.apply(originalDlopen, process, args);
+        };
+        try {
+          const binding = loader.loadNativeBinding(options);
+          assert.equal(typeof binding.create, "function");
+          assert.equal(mutated, true);
+          assert.throws(() => loader.loadNativeBinding(options), /attestation/u);
+          process.stdout.write("race");
+        } finally {
+          process.dlopen = originalDlopen;
+          writeFileSync(attestationPath, originalAttestation);
+        }
+      `,
+    ],
+    { encoding: "utf8" },
+  );
+}
+
 function runNativeLoadFailure() {
   const loaderUrl = new URL("../src/native-loader.ts", import.meta.url).href;
   return spawnSync(
@@ -530,6 +588,36 @@ describe("host native loader", () => {
 
     expect(result.status, result.stderr).toBe(0);
     expect(result.stdout).toBe("mutated");
+  });
+
+  it("does not cache a binding when a verified input changes during admission", () => {
+    const result = runNativeAdmissionRace();
+
+    expect(result.status, result.stderr).toBe(0);
+    expect(result.stdout).toBe("race");
+  });
+
+  it.runIf(process.platform !== "win32")("rejects a symlinked trust input before admission", () => {
+    const options = { runtimeVersion: "22.2.0" };
+    const artifactPath = resolveNativeArtifactPath(undefined, options);
+    const attestationPath = `${artifactPath}.provenance.json`;
+    const targetPath = `${attestationPath}.symlink-target-${process.pid}`;
+    fs.renameSync(attestationPath, targetPath);
+    try {
+      fs.symlinkSync(targetPath, attestationPath);
+      expect(() => loadNativeBinding(options)).toThrowError(/symbolic link/u);
+    } finally {
+      fs.rmSync(attestationPath, { force: true });
+      fs.renameSync(targetPath, attestationPath);
+    }
+  });
+
+  it("reads artifactPath once for the cache key and admission", () => {
+    const artifactPath = resolveNativeArtifactPath(undefined, { runtimeVersion: "22.3.0" });
+    const stateful = statefulArtifactOptions(artifactPath);
+
+    expect(() => loadNativeBinding(stateful.options)).not.toThrow();
+    expect(stateful.reads()).toBe(1);
   });
 
   it("redacts private snapshot paths from native load failures", () => {

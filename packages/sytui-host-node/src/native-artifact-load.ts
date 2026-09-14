@@ -78,6 +78,7 @@ interface NativeBindingCacheEntry<Value> {
 export function nativeFileFingerprint(path: string): string | null {
   try {
     const stats = lstatSync(path, { bigint: true });
+    if (stats.isSymbolicLink()) return null;
     return [stats.dev, stats.ino, stats.mode, stats.size, stats.mtimeNs, stats.ctimeNs]
       .map(String)
       .join(":");
@@ -86,43 +87,104 @@ export function nativeFileFingerprint(path: string): string | null {
   }
 }
 
+function nativeBindingAdmissionFingerprints(paths: readonly string[]): {
+  readonly fingerprints: ReadonlyMap<string, string> | null;
+  readonly symlinkPath: string | null;
+} {
+  const fingerprints = new Map<string, string>();
+  for (const path of paths) {
+    try {
+      const stats = lstatSync(path, { bigint: true });
+      if (stats.isSymbolicLink()) return { fingerprints: null, symlinkPath: path };
+      fingerprints.set(
+        path,
+        [stats.dev, stats.ino, stats.mode, stats.size, stats.mtimeNs, stats.ctimeNs]
+          .map(String)
+          .join(":"),
+      );
+    } catch {
+      return { fingerprints: null, symlinkPath: null };
+    }
+  }
+  return { fingerprints, symlinkPath: null };
+}
+
+export function nativeBindingFileFingerprints(
+  paths: readonly string[],
+): ReadonlyMap<string, string> | null {
+  const fingerprints = new Map<string, string>();
+  for (const path of paths) {
+    const fingerprint = nativeFileFingerprint(path);
+    if (fingerprint === null) return null;
+    fingerprints.set(path, fingerprint);
+  }
+  return fingerprints;
+}
+
+export function nativeBindingFingerprintsMatch(
+  expected: ReadonlyMap<string, string>,
+  actual: ReadonlyMap<string, string> | null,
+): boolean {
+  if (actual === null || expected.size !== actual.size) return false;
+  for (const [path, fingerprint] of expected) {
+    if (actual.get(path) !== fingerprint) return false;
+  }
+  return true;
+}
+
 /** Reuse a verified binding only while every verified input keeps its filesystem identity. */
 export function createNativeBindingCache<Value>(limit: number): {
   readonly get: (key: string | null) => Value | undefined;
-  readonly set: (key: string | null, value: Value, paths: readonly string[]) => void;
+  readonly set: (
+    key: string | null,
+    value: Value,
+    fingerprints: ReadonlyMap<string, string>,
+  ) => void;
+  readonly admit: (
+    key: string | null,
+    value: Value,
+    fingerprints: ReadonlyMap<string, string> | null,
+    paths: readonly string[],
+  ) => void;
 } {
   const entries = new Map<string, NativeBindingCacheEntry<Value>>();
+  const set = (key: string | null, value: Value, fingerprints: ReadonlyMap<string, string>) => {
+    if (key === null) return;
+    entries.delete(key);
+    entries.set(key, { value, fingerprints: new Map(fingerprints) });
+    while (entries.size > limit) {
+      const oldestKey = entries.keys().next().value;
+      if (oldestKey === undefined) break;
+      entries.delete(oldestKey);
+    }
+  };
   return {
     get(key): Value | undefined {
       if (key === null) return undefined;
       const entry = entries.get(key);
       if (entry === undefined) return undefined;
-      for (const [path, expected] of entry.fingerprints) {
-        const actual = nativeFileFingerprint(path);
-        if (actual === null || actual !== expected) {
-          entries.delete(key);
-          return undefined;
-        }
+      if (
+        !nativeBindingFingerprintsMatch(
+          entry.fingerprints,
+          nativeBindingFileFingerprints([...entry.fingerprints.keys()]),
+        )
+      ) {
+        entries.delete(key);
+        return undefined;
       }
       entries.delete(key);
       entries.set(key, entry);
       return entry.value;
     },
-    set(key, value, paths): void {
-      if (key === null) return;
-      const fingerprints = new Map<string, string>();
-      for (const path of paths) {
-        const fingerprint = nativeFileFingerprint(path);
-        if (fingerprint === null) return;
-        fingerprints.set(path, fingerprint);
-      }
-      entries.delete(key);
-      entries.set(key, { value, fingerprints });
-      while (entries.size > limit) {
-        const oldestKey = entries.keys().next().value;
-        if (oldestKey === undefined) break;
-        entries.delete(oldestKey);
-      }
+    set,
+    admit(key, value, fingerprints, paths): void {
+      if (
+        key === null ||
+        fingerprints === null ||
+        !nativeBindingFingerprintsMatch(fingerprints, nativeBindingFileFingerprints(paths))
+      )
+        return;
+      set(key, value, fingerprints);
     },
   };
 }
@@ -165,6 +227,20 @@ export function nativeBindingFingerprintPaths(
       resolve(packageRoot, path),
     ),
   ].filter((path, index, paths) => paths.indexOf(path) === index);
+}
+
+export function nativeBindingAdmissionSnapshot(
+  packageRoot: string,
+  artifactPath: string,
+  descriptor: NativeArtifactDescriptor,
+): Readonly<{
+  readonly paths: readonly string[];
+  readonly fingerprints: ReadonlyMap<string, string> | null;
+  readonly symlinkPath: string | null;
+}> {
+  const paths = nativeBindingFingerprintPaths(packageRoot, artifactPath, descriptor);
+  const admission = nativeBindingAdmissionFingerprints(paths);
+  return { paths, ...admission };
 }
 
 export function nativeBindingCacheKey(

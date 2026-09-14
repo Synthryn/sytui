@@ -27,6 +27,7 @@ import { describe, expect, it, vi } from "vitest";
 import {
   createNativeBindingCache,
   loadVerifiedNativeArtifact,
+  nativeBindingFileFingerprints,
   reclaimStaleWindowsSnapshots,
 } from "../src/native-artifact-load.ts";
 
@@ -165,6 +166,12 @@ function snapshotToken(owner: Record<string, unknown>): string {
   return token;
 }
 
+function requiredNativeBindingFingerprints(paths: readonly string[]): ReadonlyMap<string, string> {
+  const fingerprints = nativeBindingFileFingerprints(paths);
+  if (fingerprints === null) throw new Error("cache input fingerprint is missing");
+  return fingerprints;
+}
+
 describe("native artifact snapshot loading", () => {
   it("invalidates the bounded binding cache when a verified input is replaced", () => {
     const directory = mkdtempSync(join(tmpdir(), "sytui-native-binding-cache-"));
@@ -173,7 +180,8 @@ describe("native artifact snapshot loading", () => {
       writeFileSync(input, "verified");
       const cache = createNativeBindingCache<{ readonly id: number }>(2);
       const binding = { id: 1 } as const;
-      cache.set("selection", binding, [input]);
+      const fingerprints = requiredNativeBindingFingerprints([input]);
+      cache.set("selection", binding, fingerprints);
       expect(cache.get("selection")).toBe(binding);
 
       renameSync(input, `${input}-replaced`);

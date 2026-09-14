@@ -28,8 +28,8 @@ import {
   createNativeBindingCache,
   loadVerifiedNativeArtifact,
   NativeArtifactLoadError,
+  nativeBindingAdmissionSnapshot,
   nativeBindingCacheKey,
-  nativeBindingFingerprintPaths,
   nativeBindingRequestPath,
   readVerifiedNativeArtifact,
 } from "./native-artifact-load.ts";
@@ -56,7 +56,6 @@ export { selectAttestedProvenanceCell } from "./native-artifact-identity.ts";
 const PACKAGE_ROOT = fileURLToPath(new URL("../", import.meta.url));
 const PACKAGE_MANIFEST_PATH = join(PACKAGE_ROOT, "package.json");
 const NATIVE_ARTIFACT_CONFIG_PATH = join(PACKAGE_ROOT, "native-artifacts.json");
-const SOURCE_REVISION_PATTERN = /^[a-f0-9]{40}$/u;
 const NATIVE_TARGETS: Readonly<Record<string, string>> = Object.freeze({
   "darwin-arm64": "aarch64-apple-darwin",
   "darwin-x64": "x86_64-apple-darwin",
@@ -270,7 +269,7 @@ function verifyAttestationHeader(
   );
   if (
     attestation.artifact !== descriptor.path ||
-    !SOURCE_REVISION_PATTERN.test(requiredString(attestation, "sourceRevision") ?? "")
+    !/^[a-f0-9]{40}$/u.test(requiredString(attestation, "sourceRevision") ?? "")
   ) {
     throw nativeArtifactFailure(
       "SYTUI_NATIVE_ARTIFACT_INVALID",
@@ -768,7 +767,8 @@ export function nativeArtifactUrl(
 
 export function loadNativeBinding(options: NativeLoaderOptions = {}): NativeBinding {
   const selection = currentPlatformSelection(options);
-  const requestedArtifactPath = nativeBindingRequestPath(options.artifactPath, PACKAGE_ROOT);
+  const requestedArtifact = options.artifactPath;
+  const requestedArtifactPath = nativeBindingRequestPath(requestedArtifact, PACKAGE_ROOT);
   const cacheKey = nativeBindingCacheKey(requestedArtifactPath, selection);
   const cached = nativeBindingCache.get(cacheKey);
   if (cached !== undefined) return cached;
@@ -776,7 +776,14 @@ export function loadNativeBinding(options: NativeLoaderOptions = {}): NativeBind
   const manifest = nativeArtifactManifest();
   assertRuntimeSupported(manifest, selection, nativeArtifactFailure);
   const selected = selectedArtifact(manifest, selection, nativeArtifactFailure);
-  const artifactPath = resolveCheckedArtifactPath(options.artifactPath, selection, manifest);
+  const artifactPath = resolveCheckedArtifactPath(requestedArtifact, selection, manifest);
+  const admission = nativeBindingAdmissionSnapshot(PACKAGE_ROOT, artifactPath, selected);
+  if (admission.symlinkPath !== null)
+    throw nativeArtifactFailure(
+      "SYTUI_NATIVE_ARTIFACT_INVALID",
+      "native artifact trust input must not be a symbolic link",
+      admission.symlinkPath,
+    );
   const artifactBytes = readVerifiedNativeArtifact(
     artifactPath,
     nativeCell(selection),
@@ -818,11 +825,7 @@ export function loadNativeBinding(options: NativeLoaderOptions = {}): NativeBind
     (message, path) => nativeArtifactFailure("SYTUI_NATIVE_ARTIFACT_INVALID", message, path),
   );
   const binding = asNativeBinding(loaded, artifactPath, artifactIdentity);
-  nativeBindingCache.set(
-    cacheKey,
-    binding,
-    nativeBindingFingerprintPaths(PACKAGE_ROOT, artifactPath, selected),
-  );
+  nativeBindingCache.admit(cacheKey, binding, admission.fingerprints, admission.paths);
   return binding;
 }
 
