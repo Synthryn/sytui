@@ -347,6 +347,53 @@ describe("@sytui/ui command palette", () => {
     expect(new Set(plainTargets).size).toBe(2);
   });
 
+  it("gives exactly one duplicate result the active routes in plain and rich paths", () => {
+    const duplicateItems = [
+      { id: "same", label: "First", commandId: "duplicate.first" },
+      { id: "same", label: "Second", commandId: "duplicate.second" },
+    ];
+    const plainResult = childAt(
+      childAt(CommandPalette({ id: "duplicates", open: true, items: duplicateItems }), 0),
+      1,
+    );
+    const plainItems = plainResult.children;
+    expect(plainItems[0]?.props).toMatchObject({ style: { interaction: { focusable: true } } });
+    expect(plainItems[1]?.props).toMatchObject({ style: { interaction: { focusable: false } } });
+    expect(plainItems[0]?.props.bindings).toEqual(
+      expect.arrayContaining([expect.objectContaining({ commandId: "selection.next" })]),
+    );
+    expect(plainItems[1]?.props.bindings).not.toEqual(
+      expect.arrayContaining([expect.objectContaining({ commandId: "selection.next" })]),
+    );
+
+    const richResult = childAt(
+      childAt(
+        CommandPalette({
+          id: "duplicates",
+          open: true,
+          items: duplicateItems.map((item) => ({ ...item, group: "Commands", shortcut: "Enter" })),
+        }),
+        0,
+      ),
+      1,
+    );
+    const richItems = childAt(richResult, 0).children.slice(1);
+    expect(richItems[0]?.props).toMatchObject({ style: { interaction: { focusable: true } } });
+    expect(richItems[1]?.props).toMatchObject({ style: { interaction: { focusable: false } } });
+    expect(richItems[0]?.props.bindings).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ commandId: "selection.next" }),
+        expect.objectContaining({ commandId: "command-palette.close" }),
+      ]),
+    );
+    expect(richItems[1]?.props.bindings).not.toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ commandId: "selection.next" }),
+        expect.objectContaining({ commandId: "command-palette.close" }),
+      ]),
+    );
+  });
+
   it("keeps controller active selection and arrow navigation visible after filtering", () => {
     const controller = new ListController({
       items: [

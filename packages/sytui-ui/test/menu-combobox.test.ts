@@ -195,6 +195,56 @@ describe("navigation catalogue", () => {
     expect(scene.nodes.some((node) => node.semantics?.role === "menuitem")).toBe(true);
   });
 
+  it("routes only one duplicate menu key while preserving exact item commands", () => {
+    const menu = Menu({
+      id: "duplicate-actions",
+      typeahead: true,
+      items: [
+        {
+          id: "commands",
+          kind: "group",
+          items: [
+            { id: "same", label: "First", commandId: "duplicate.first" },
+            { id: "same", label: "Second", commandId: "duplicate.second" },
+            { id: "same", label: "Disabled", commandId: "duplicate.disabled", disabled: true },
+          ],
+        },
+      ],
+    });
+    const group = childAt(menu, 0);
+    const first = childAt(group, 0);
+    const second = childAt(group, 1);
+    const disabled = childAt(group, 2);
+
+    expect(first.props.style).toMatchObject({
+      interaction: { focusable: true, disabled: false },
+    });
+    expect(second.props.style).toMatchObject({
+      interaction: { focusable: false, disabled: false },
+    });
+    expect(disabled.props.style).toMatchObject({
+      interaction: { focusable: false, disabled: true },
+    });
+    expect(first.props.bindings).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ commandId: "duplicate.first" }),
+        expect.objectContaining({ commandId: "selection.next" }),
+        expect.objectContaining({ commandId: "menu.typeahead" }),
+        expect.objectContaining({ commandId: "menu.close" }),
+      ]),
+    );
+    expect(second.props.bindings).toEqual([
+      expect.objectContaining({
+        commandId: "duplicate.second",
+        keyboardRoutes: [{ keys: ["Enter"] }, { keys: [" "] }],
+        pointerRoutes: [{ gesture: "activate", button: "primary" }],
+      }),
+    ]);
+    expect(disabled.props.bindings).toEqual([
+      expect.objectContaining({ commandId: "duplicate.disabled", disabled: true }),
+    ]);
+  });
+
   it("renders a filtered combobox and keeps the open menu anchored to its input", () => {
     const controller = new ComboboxController({
       items: controllerItems(),

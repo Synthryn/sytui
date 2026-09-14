@@ -98,13 +98,10 @@ function renderMenu(props: MenuProps & { readonly columns: number }): UIElement 
     maxVisibleItems,
     loading,
   );
-  const activeItemId = actionItems[activeActionIndex]?.id;
-  const activeIndex = actionIndexToItemIndex(items, activeActionIndex);
   const itemKeys = collectionItemKeys(items.map((item) => item.id));
   const routedBindings = surfaceDisabled ? disableBindings(bindings) : bindings;
   const renderedItems = renderEntries({
-    activeIndex,
-    activeItemId,
+    activeActionIndex,
     actionIndexOffset: 0,
     closeCommandId,
     dismissible,
@@ -132,7 +129,7 @@ function renderMenu(props: MenuProps & { readonly columns: number }): UIElement 
   });
   const visibleChildren = menuVisibleChildren(loading, emptyLabel, renderedItems);
   const relationships = menuRelationships(rest.id, items, itemKeys, loading, visibleActionRange);
-  const activeLabel = menuActiveLabel(items, activeItemId);
+  const activeLabel = activeActionIndex < 0 ? undefined : itemLabel(actionItems[activeActionIndex]);
   const surfaceClassName = menuSurfaceClassName(rootStyle, sourceClassName, partStyles);
   const surfaceStyle = menuSurfaceStyle(rootStyle, partStyles, columns, surfaceDisabled);
   const surfaceSemantics = menuSurfaceSemantics(
@@ -160,8 +157,7 @@ function renderMenu(props: MenuProps & { readonly columns: number }): UIElement 
 export type { MenuItem, MenuPartStyles, MenuProps };
 
 interface RenderEntriesOptions {
-  readonly activeIndex: number;
-  readonly activeItemId: MenuItem["id"] | undefined;
+  readonly activeActionIndex: number;
   readonly actionIndexOffset: number;
   readonly closeCommandId: string;
   readonly dismissible: boolean;
@@ -329,11 +325,7 @@ function menuItemState(
   options: RenderEntriesOptions,
 ): MenuItemState {
   const disabled = options.disabled || item.disabled === true;
-  const active =
-    !disabled &&
-    (options.activeItemId === undefined
-      ? index === options.activeIndex
-      : sameKey(item.id, options.activeItemId));
+  const active = !disabled && options.actionIndexOffset === options.activeActionIndex;
   const selected = !disabled && selectedMenuItem(item, options);
   const submenuItems = item.submenu ?? item.children;
   const hasSubmenu = submenuItems !== undefined && submenuItems.length > 0;
@@ -392,11 +384,9 @@ function renderSubmenu(
 ): UIElement {
   const submenuItems = actionableItems(items);
   const activeActionIndex = activeTabIndex(submenuItems, undefined);
-  const activeItemId = submenuItems[activeActionIndex]?.id;
   const submenuOptions: RenderEntriesOptions = {
     ...options,
-    activeIndex: actionIndexToItemIndex(items, activeActionIndex),
-    activeItemId,
+    activeActionIndex,
     actionIndexOffset: 0,
     closeCommandId: options.submenuCloseCommandId,
     itemKeys: collectionItemKeys(items.map((item) => item.id)),
@@ -435,8 +425,6 @@ function renderGroup(
   const label = itemLabel(item, "group");
   const groupOptions: RenderEntriesOptions = {
     ...options,
-    activeIndex: -1,
-    activeItemId: options.activeItemId,
     actionIndexOffset: options.actionIndexOffset,
     itemKeys: collectionItemKeys(groupItems.map((candidate) => candidate.id)),
     items: groupItems,
@@ -683,17 +671,6 @@ function actionableItems(items: readonly MenuItem[]): readonly MenuItem[] {
   return result;
 }
 
-function actionIndexToItemIndex(items: readonly MenuItem[], actionIndex: number): number {
-  if (actionIndex < 0) return -1;
-  let action = 0;
-  for (let index = 0; index < items.length; index += 1) {
-    if (menuItemKind(items[index]) !== "item") continue;
-    if (action === actionIndex) return index;
-    action += 1;
-  }
-  return -1;
-}
-
 function actionIndexBefore(items: readonly MenuItem[], index: number): number {
   return actionableItems(items.slice(0, index)).length;
 }
@@ -701,25 +678,6 @@ function actionIndexBefore(items: readonly MenuItem[], index: number): number {
 function itemLabel(item: MenuItem | undefined, fallback = "menu item"): string {
   const label = item?.label;
   return label === undefined || label.trim().length === 0 ? String(item?.id ?? fallback) : label;
-}
-
-function menuActiveLabel(
-  items: readonly MenuItem[],
-  id: MenuItem["id"] | undefined,
-): string | undefined {
-  return id === undefined ? undefined : itemLabel(findItem(items, id));
-}
-
-function findItem(items: readonly MenuItem[], id: MenuItem["id"]): MenuItem | undefined {
-  for (const item of items) {
-    if (sameKey(item.id, id)) return item;
-    const nested = item.items ?? item.submenu ?? item.children;
-    if (nested !== undefined) {
-      const found = findItem(nested, id);
-      if (found !== undefined) return found;
-    }
-  }
-  return undefined;
 }
 
 function menuEntryNodeId(
