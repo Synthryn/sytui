@@ -30,6 +30,10 @@ export function createPublicInteraction(
 ] {
   let nativeResizeSuppressed = 0;
   let seedingViewport = true;
+  const onKey = interactionOptions?.onKey ?? existingInteractionOptions?.onKey;
+  const onKeyAsync = interactionOptions?.onKeyAsync ?? existingInteractionOptions?.onKeyAsync;
+  const onMouse = interactionOptions?.onMouse ?? existingInteractionOptions?.onMouse;
+  const onMouseAsync = interactionOptions?.onMouseAsync ?? existingInteractionOptions?.onMouseAsync;
   const interaction = createFacadeInteractionHost(
     {
       ...existingInteractionOptions,
@@ -37,22 +41,33 @@ export function createPublicInteraction(
       ...(textSelection === undefined
         ? {}
         : {
-            onKeyAsync: async (event) => {
-              const customHandled =
-                interactionOptions?.onKeyAsync === undefined
-                  ? interactionOptions?.onKey?.(event)
-                  : await interactionOptions.onKeyAsync(event);
+            onKey: (event) => {
+              const customHandled = onKey?.(event);
               if (customHandled === true) return true;
               if (!textSelection.active && !textSelection.focused) return false;
               const selected = textSelection.dispatchKeyboard(event);
               if (selected.changed) onSelectionChange();
               return selected.handled;
             },
+            onKeyAsync: async (event) => {
+              const customHandled =
+                onKeyAsync === undefined ? onKey?.(event) : await onKeyAsync(event);
+              if (customHandled === true) return true;
+              if (!textSelection.active && !textSelection.focused) return false;
+              const selected = textSelection.dispatchKeyboard(event);
+              if (selected.changed) onSelectionChange();
+              return selected.handled;
+            },
+            onMouse: (event) => {
+              const customHandled = onMouse?.(event);
+              if (customHandled === true) return true;
+              const selected = textSelection.dispatchPointer(event);
+              if (selected.changed) onSelectionChange();
+              return selected.handled;
+            },
             onMouseAsync: async (event) => {
               const customHandled =
-                interactionOptions?.onMouseAsync === undefined
-                  ? interactionOptions?.onMouse?.(event)
-                  : await interactionOptions.onMouseAsync(event);
+                onMouseAsync === undefined ? onMouse?.(event) : await onMouseAsync(event);
               if (customHandled === true) return true;
               const selected = textSelection.dispatchPointer(event);
               if (selected.changed) onSelectionChange();
