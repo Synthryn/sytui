@@ -10,6 +10,8 @@ import {
   type NativeSessionOwnership,
   type NodeTerminalNativeInputResult,
   type NativeSessionHandle,
+  type NativeTextSelection,
+  type NativeFrameSnapshot,
   type NativeInteractionRouteBridge,
 } from "@sytui/host-node";
 import { DEFAULT_THEME, type StyleEnvironment, type StyleTheme } from "@sytui/core";
@@ -100,12 +102,8 @@ export class NativeFacadeBridge<State> {
   readonly #nativeOutputOwnership: "host" | "native";
   readonly #outputContext: ReturnType<typeof nativeOutputContext>;
   readonly #inputIngressHost: NativeInputIngressHost | undefined;
-  readonly #selection:
-    | (() => import("@sytui/host-node").NativeTextSelection | undefined)
-    | undefined;
-  readonly #selectionFrame:
-    | ((frame: import("@sytui/host-node").NativeFrameSnapshot) => void)
-    | undefined;
+  readonly #selection: (() => NativeTextSelection | undefined) | undefined;
+  readonly #selectionFrame: ((frame: NativeFrameSnapshot | null) => void) | undefined;
   readonly #suppressNativeResize: ((operation: () => Promise<void>) => Promise<void>) | undefined;
   readonly #theme: StyleTheme;
   readonly #styleEnvironment: StyleEnvironment;
@@ -171,6 +169,7 @@ export class NativeFacadeBridge<State> {
   readonly #pendingNativePublications: NativeFacadePendingPublication[] = [];
   readonly #abortedRootEpochs = new Set<string>();
   readonly #cancelledNativeRootCorrelations = new Set<string>();
+  #publishedSelectionFrame: NativeFrameSnapshot | null | undefined;
   readonly #resizeNativeInput: (
     columns: number,
     rows: number,
@@ -533,7 +532,10 @@ export class NativeFacadeBridge<State> {
 
   #setLastNativeCommit(commit: NativeCommitEvidence | null): void {
     this.#lastNativeCommit = commit;
-    if (commit?.nativeFrame !== undefined) this.#selectionFrame?.(commit.nativeFrame);
+    const frame = commit?.nativeFrame ?? null;
+    if (frame === this.#publishedSelectionFrame) return;
+    this.#publishedSelectionFrame = frame;
+    this.#selectionFrame?.(frame);
   }
 
   #disposeResources(): Promise<void> {
@@ -582,7 +584,7 @@ export class NativeFacadeBridge<State> {
               );
               this.#pendingNativePublications.length = 0;
               this.#output.clear();
-              this.#lastNativeCommit = null;
+              this.#setLastNativeCommit(null);
               if (this.#sessionOwnership === "caller") this.#session = null;
             },
             reconciler: this.#nativeReconciler ?? this.#reconciler,
@@ -696,7 +698,7 @@ export class NativeFacadeBridge<State> {
         this.#preparedRootCommit = this.#committedRootCommit = null;
         this.#pendingNativePublications.length = 0;
         this.#output.clear();
-        this.#lastNativeCommit = null;
+        this.#setLastNativeCommit(null);
         this.#started = false;
       },
     });

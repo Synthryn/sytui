@@ -3,6 +3,7 @@ import type {
   NativeOutputWatermark,
   NativeSessionHandle,
   NativeFrameSnapshot,
+  NativeTextSelection,
   NativeSessionOwnership,
   NodeTerminalNativeInputIngress,
 } from "@sytui/host-node";
@@ -31,8 +32,8 @@ export interface NativeFacadeBridgeOptions<State> extends NativeFacadeOutputCont
   readonly nativeOutputOwnership?: "host" | "native";
   readonly inputIngressHost?: NativeInputIngressHost;
   /** Optional renderer-wide text selection supplied by the owning host. */
-  readonly selection?: () => import("@sytui/host-node").NativeTextSelection | undefined;
-  readonly selectionFrame?: (frame: NativeFrameSnapshot) => void;
+  readonly selection?: () => NativeTextSelection | undefined;
+  readonly selectionFrame?: (frame: NativeFrameSnapshot | null) => void;
   readonly suppressNativeResize?: (operation: () => Promise<void>) => Promise<void>;
   /** Theme and terminal preferences used by the native retained projection. */
   readonly theme?: StyleTheme;

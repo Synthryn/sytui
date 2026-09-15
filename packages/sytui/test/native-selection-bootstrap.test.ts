@@ -19,7 +19,7 @@ import {
 
 describe("native selection frame bootstrap", () => {
   it("publishes a deferred first native frame to text selection", async () => {
-    const artifacts = nativeInteractionArtifacts();
+    const artifacts = nontrivialArtifacts();
     const tracked = trackNativeRoot(() => ({
       artifacts,
       nativeFrameId: "1",
@@ -37,6 +37,7 @@ describe("native selection frame bootstrap", () => {
     const frame = nativeSelectionFrame();
     session.nativeFrameFactory = () => frame;
     const controller = new TextSelectionController();
+    const selectionFrames: (NativeFrameSnapshot | null)[] = [];
     const bridge = createNativeFacadeBridge({
       source: sourceFixture({ current: null }),
       viewport: { columns: 5, rows: 1 },
@@ -45,7 +46,10 @@ describe("native selection frame bootstrap", () => {
       interaction,
       routeGeneration: "1",
       sessionFactory: () => session,
-      selectionFrame: (next) => controller.setFrame(next),
+      selectionFrame: (next) => {
+        selectionFrames.push(next);
+        controller.setFrame(next);
+      },
       motionAuthoring: {
         compile: () => ({
           policy: "full",
@@ -66,13 +70,45 @@ describe("native selection frame bootstrap", () => {
     await bridge.whenIdle();
 
     const applied = requireNativeSelectionCommit(session.lastAppliedCommit());
+    expect(applied.sceneRevision).toBe("17");
     expect(applied.nativeFrame).toBe(frame);
-    expect(controller.snapshot.revision).toBe(BigInt(applied.sceneRevision));
+    expect(selectionFrames).toEqual([frame]);
     expect(controller.frame).not.toBeNull();
     expect(controller.frame?.spans.map((span) => span.text)).toEqual(["·", "界", " ", "é"]);
+
+    controller.select({ column: 0, row: 0 });
+    expect(controller.copy()).toBe("·");
+
+    const secondOutput = tracked.renderRoot(
+      Object.freeze({ ...element, key: "second" }),
+      renderContext,
+    );
+    session.nativeFrameFactory = null;
+    secondOutput.onPrepare?.();
+    await bridge.whenIdle();
+    expect(selectionFrames).toEqual([frame, null]);
+    expect(controller.frame).toBeNull();
+    expect(controller.copy()).toBe("");
+    expect(controller.snapshot.hasSelection).toBe(false);
+
+    secondOutput.onAbort?.();
+    await bridge.whenIdle();
+    expect(selectionFrames).toEqual([frame, null]);
     await bridge.dispose();
+    expect(selectionFrames).toEqual([frame, null]);
+    expect(controller.copy()).toBe("");
+    expect(controller.snapshot.hasSelection).toBe(false);
   });
 });
+
+function nontrivialArtifacts(): ReturnType<typeof nativeInteractionArtifacts> {
+  const artifacts = nativeInteractionArtifacts();
+  return {
+    ...artifacts,
+    accessibility: { ...artifacts.accessibility, revision: "17" },
+    sceneRevision: "17",
+  };
+}
 
 function requireNativeSelectionCommit(commit: NativeAppliedCommit | null): NativeAppliedCommit & {
   readonly nativeFrame: NativeFrameSnapshot;
