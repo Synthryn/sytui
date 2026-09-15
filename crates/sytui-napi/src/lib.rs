@@ -493,6 +493,8 @@ pub struct NativeFrameSpan {
     pub selectable: bool,
     /// Whether the grapheme is selected in this composed frame.
     pub selected: bool,
+    /// Whether the grapheme is selected by the renderer-wide selection.
+    pub renderer_selected: bool,
 }
 
 /// One cell in the native composed screen. The span table carries text and style data.
@@ -507,6 +509,8 @@ pub struct NativeFrameCell {
     pub selectable: bool,
     /// Whether this cell is selected in this composed frame.
     pub selected: bool,
+    /// Whether this cell is selected by the renderer-wide selection.
+    pub renderer_selected: bool,
 }
 
 /// The cursor resolved by native composition, if one is visible or requested.
@@ -571,6 +575,7 @@ fn native_frame_cell(
             style_id: native_frame_style_id(cell),
             selectable: cell.selectable(),
             selected: cell.selected(),
+            renderer_selected: cell.renderer_selected(),
         }),
         CellRole::Head => native_frame_head_cell(screen, index, row, column, cell, spans, span_ids),
         CellRole::Continuation { head_column } => {
@@ -631,6 +636,7 @@ fn native_frame_head_cell(
         source_node,
         selectable: glyph.selectable(),
         selected: cell.selected(),
+        renderer_selected: cell.renderer_selected(),
     });
     Ok(NativeFrameCell {
         kind: String::from("head"),
@@ -639,6 +645,7 @@ fn native_frame_head_cell(
         style_id: native_frame_style_id(cell),
         selectable: cell.selectable(),
         selected: cell.selected(),
+        renderer_selected: cell.renderer_selected(),
     })
 }
 
@@ -666,6 +673,7 @@ fn native_frame_continuation_cell(
         style_id: native_frame_style_id(cell),
         selectable: cell.selectable(),
         selected: cell.selected(),
+        renderer_selected: cell.renderer_selected(),
     })
 }
 
@@ -727,6 +735,7 @@ fn native_frame_hash(screen: &ScreenBuffer, cursor: Option<&NativeFrameCursor>) 
             }
         }
         fingerprint_frame_u64(&mut hash, u64::from(cell.selected()));
+        fingerprint_frame_u64(&mut hash, u64::from(cell.renderer_selected()));
         fingerprint_frame_u64(&mut hash, u64::from(cell.selectable()));
         fingerprint_frame_u64(&mut hash, u64::from(cell.cursor()));
         if let Some(glyph_id) = cell.glyph_id() {

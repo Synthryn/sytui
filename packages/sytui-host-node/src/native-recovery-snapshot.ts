@@ -662,14 +662,17 @@ function isValidContextOptionalFields(value: object): boolean {
       unicodeProfile === "sytui-unicode-17-narrow-v1" ||
       unicodeProfile === "sytui-unicode-17-cjk-wide-v1") &&
     (capabilitySnapshot === undefined || isPlainRecord(capabilitySnapshot)) &&
-    isValidStyleStateCollection(styleStates) &&
-    isValidTextSelection(selection) &&
+    isValidContextStateFields(styleStates, selection) &&
     (reducedMotion === undefined || typeof reducedMotion === "boolean") &&
     (modes === undefined || isPlainRecord(modes)) &&
     (fullFrame === undefined || typeof fullFrame === "boolean") &&
     (recoveryOfTransaction === undefined ||
       (isNonEmptyString(recoveryOfTransaction) && fullFrame === true))
   );
+}
+
+function isValidContextStateFields(styleStates: unknown, selection: unknown): boolean {
+  return isValidStyleStateCollection(styleStates) && isValidTextSelection(selection);
 }
 
 function isValidTextSelection(value: unknown): boolean {

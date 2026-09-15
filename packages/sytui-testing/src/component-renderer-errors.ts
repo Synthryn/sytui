@@ -73,6 +73,17 @@ export function inputError(
   return errorRecord(code, operation, expected, received, remedy, null);
 }
 
+export function missingOutputError(): ComponentTestError {
+  return errorRecord(
+    "component-test-render-failed",
+    "render.output",
+    ["a completed component render"],
+    ["no output"],
+    "render a valid component before reading output",
+    null,
+  );
+}
+
 export function errorRecord(
   code: ComponentTestErrorCode,
   operation: string,

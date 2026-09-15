@@ -9,7 +9,7 @@ const frame: TextSelectionFrame = {
     { row: 0, column: 0, width: 1, text: "a" },
     { row: 0, column: 1, width: 2, text: "😀" },
     { row: 0, column: 3, width: 1, text: " " },
-    { row: 0, column: 4, width: 2, text: "e\u0301" },
+    { row: 0, column: 4, width: 1, text: "e\u0301" },
     { row: 1, column: 0, width: 1, text: "b" },
     { row: 1, column: 1, width: 2, text: "界" },
   ],
@@ -51,5 +51,108 @@ describe("TextSelectionController", () => {
       true,
     );
     expect(controller.keyboard({ key: "Escape" }).hasSelection).toBe(false);
+  });
+
+  it.each([
+    { expected: "hello world", target: 1 },
+    { expected: "world 界", target: 13 },
+  ])("extends a repeated word click outward to $expected", ({ expected, target }) => {
+    const wordFrame: TextSelectionFrame = {
+      columns: 20,
+      rows: 1,
+      spans: [
+        { row: 0, column: 0, width: 5, text: "hello" },
+        { row: 0, column: 6, width: 5, text: "world" },
+        { row: 0, column: 12, width: 2, text: "界" },
+      ],
+    };
+    const controller = new TextSelectionController({ frame: wordFrame });
+    controller.pointer({ action: "press", button: "primary", column: 8, row: 0, clickCount: 2 });
+    controller.pointer({ action: "move", button: "primary", column: target, row: 0 });
+    controller.pointer({ action: "release", button: "primary", column: target, row: 0 });
+    expect(controller.copy()).toBe(expected);
+  });
+
+  it("does not navigate or copy until explicitly active and skips non-selectable cells", () => {
+    const controller = new TextSelectionController({
+      frame: {
+        columns: 3,
+        rows: 1,
+        spans: [
+          { row: 0, column: 0, width: 1, text: "a" },
+          { row: 0, column: 1, width: 1, text: "b", selectable: false },
+          { row: 0, column: 2, width: 1, text: "c" },
+        ],
+      },
+    });
+    expect(controller.dispatchKeyboard({ key: "ArrowRight" }).handled).toBe(false);
+    controller.focus();
+    controller.select({ column: 0, row: 0 });
+    expect(controller.keyboard({ key: "ArrowRight" }).selection).toEqual({
+      anchor: { column: 2, row: 0 },
+      extent: { column: 2, row: 0 },
+    });
+    controller.blur();
+    expect(controller.dispatchKeyboard({ key: "c", modifiers: ["control"] }).handled).toBe(false);
+  });
+
+  it("rejects unbounded, overlapping, malformed, and inconsistent cell metadata", () => {
+    expect(
+      () => new TextSelectionController({ frame: { columns: 32_769, rows: 1, spans: [] } }),
+    ).toThrow(/bounded dimensions/);
+    expect(
+      () => new TextSelectionController({ frame: { columns: 1_000, rows: 1_001, spans: [] } }),
+    ).toThrow(/cell limit/);
+    expect(
+      () =>
+        new TextSelectionController({
+          frame: {
+            columns: 1,
+            rows: 65_537,
+            spans: Array.from({ length: 65_537 }, (_, row) => ({
+              row,
+              column: 0,
+              width: 1,
+              text: "a",
+            })),
+          },
+        }),
+    ).toThrow(/text limit/);
+    expect(
+      () =>
+        new TextSelectionController({
+          frame: {
+            columns: 2,
+            rows: 1,
+            spans: [
+              { row: 0, column: 0, width: 2, text: "ab" },
+              { row: 0, column: 1, width: 1, text: "c" },
+            ],
+          },
+        }),
+    ).toThrow(/overlapping/);
+    expect(
+      () =>
+        new TextSelectionController({
+          frame: { columns: 2, rows: 1, spans: [{ row: 0, column: 0, width: 2, text: "e\u0301" }] },
+        }),
+    ).toThrow(/grapheme-width/);
+    expect(
+      () =>
+        new TextSelectionController({
+          frame: {
+            columns: 2,
+            rows: 1,
+            spans: [
+              { id: "a", row: 0, column: 0, width: 1, text: "a" },
+              { id: "b", row: 0, column: 1, width: 1, text: "b" },
+            ],
+            cells: [
+              { kind: "head", spanId: "a", headOffset: null },
+              { kind: "empty", spanId: null, headOffset: null },
+            ],
+          },
+        }),
+    ).toThrow(/does not match its span/);
   });
 });

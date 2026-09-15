@@ -4,9 +4,9 @@
 )]
 
 use sytui_engine::{
-    CellRole, CursorShape, ScreenBuffer, ScreenBufferError, ScreenPoint, ScreenSelection,
-    TextCursor, TextLayoutOptions, TextRun, TextRunBuffer, TextSelection, TextStyle,
-    default_unicode_profile,
+    CellRole, CursorShape, PaintSurface, ScreenBuffer, ScreenBufferError, ScreenPoint,
+    ScreenSelection, TextCursor, TextLayoutOptions, TextRun, TextRunBuffer, TextSelection,
+    TextStyle, VisualLayer, compose, default_unicode_profile,
 };
 
 fn frame(value: &str, columns: usize, style: u64) -> sytui_engine::TextFrame {
@@ -79,8 +79,53 @@ fn renderer_selection_keeps_wide_graphemes_atomic_and_copies_visible_rows() {
     assert!(screen.cell(1, 2).expect("wide continuation").selected());
     assert_eq!(screen.copy_selection(selection), "😀\nb界");
 
+    let continuation_selection =
+        ScreenSelection::new(ScreenPoint::new(0, 2), ScreenPoint::new(0, 2));
+    screen.apply_selection(Some(continuation_selection));
+    assert_eq!(screen.copy_selection(continuation_selection), "😀");
+
     screen.apply_selection(None);
     assert!(!screen.cell(0, 1).expect("cleared emoji").selected());
+}
+
+#[test]
+fn renderer_selection_uses_composed_cell_location_not_shared_glyph_identity() {
+    let text = frame("ab", 2, 9);
+    let mut composed = compose(
+        4,
+        1,
+        &[
+            PaintSurface::new(text.clone(), VisualLayer::Content, 0).with_origin(0, 0),
+            PaintSurface::new(text, VisualLayer::Content, 1).with_origin(2, 0),
+        ],
+    )
+    .expect("composed screen");
+    let selection = ScreenSelection::new(ScreenPoint::new(0, 0), ScreenPoint::new(0, 0));
+    composed.apply_selection(Some(selection));
+
+    assert!(composed.screen().cell(0, 0).expect("first occurrence").renderer_selected());
+    assert!(!composed.screen().cell(0, 2).expect("duplicate occurrence").renderer_selected());
+    assert_eq!(composed.copy_selection(selection), "a");
+}
+
+#[test]
+fn renderer_copy_does_not_export_source_only_input_selection() {
+    let run = TextRun::new("input", TextStyle::new(9)).expect("bounded run").with_selectable(false);
+    let frame = TextRunBuffer::new(&[run], default_unicode_profile())
+        .expect("text buffer")
+        .layout(
+            5,
+            TextLayoutOptions {
+                selection: Some(TextSelection::new(0, 5).expect("selection")),
+                ..TextLayoutOptions::default()
+            },
+        )
+        .expect("text frame");
+    let mut screen = ScreenBuffer::from_frame(&frame).expect("screen");
+    let selection = ScreenSelection::new(ScreenPoint::new(0, 0), ScreenPoint::new(0, 4));
+    assert!(screen.cell(0, 0).expect("source-selected cell").selected());
+    assert!(!screen.cell(0, 0).expect("source-selected cell").renderer_selected());
+    assert_eq!(screen.copy_selection(selection), "");
 }
 
 #[test]

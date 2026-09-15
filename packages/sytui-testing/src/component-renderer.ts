@@ -43,6 +43,7 @@ import {
   errorRecord,
   failure,
   inputError,
+  missingOutputError,
   success,
 } from "./component-renderer-errors.ts";
 import { elementFromInput, isAppSource, outputFor } from "./component-renderer-helpers.ts";
@@ -56,6 +57,12 @@ import {
   NativeComponentRenderer,
   projectNativeComponentRender,
 } from "./component-renderer-native.ts";
+import {
+  selectionCallbacks,
+  selectionOutput,
+  selectionRequest,
+  updateSelectionFrame,
+} from "./component-renderer-selection.ts";
 import {
   checkedActionPolicy,
   checkedViewport,
@@ -71,7 +78,7 @@ export class ComponentTestRenderer<State = unknown> {
   readonly #options: ComponentTestRendererOptions;
   readonly clock: VirtualClock;
   readonly #source: AppSource<State> | null;
-  #interaction: ComponentTestInteraction | null = null;
+  #interaction!: ComponentTestInteraction;
   #element: UIElement | null;
   #output: ComponentTestOutput | null = null;
   #error: ComponentTestError | null = null;
@@ -90,7 +97,7 @@ export class ComponentTestRenderer<State = unknown> {
   #inputBindings: readonly ComponentTestInputBinding[];
   #keymap: ComponentTestCompiledKeymap | null = null;
   #keymapTimeoutMs: number | undefined;
-  readonly #textSelection: TextSelectionController;
+  readonly textSelection: TextSelectionController;
 
   constructor(input: ComponentTestInput<State>, options: ComponentTestRendererOptions = {}) {
     this.#options = Object.freeze({
@@ -100,7 +107,7 @@ export class ComponentTestRenderer<State = unknown> {
     this.clock = createComponentTestClock(options);
     this.#inputBindingManager = createComponentTestInputBindingManager(options.inputBindings ?? []);
     this.#inputBindings = this.#inputBindingManager.bindings();
-    this.#textSelection = options.textSelection ?? new TextSelectionController();
+    this.textSelection = options.textSelection ?? new TextSelectionController();
     const source = isAppSource<State>(input) ? input : null;
     this.#source = source;
     try {
@@ -152,16 +159,7 @@ export class ComponentTestRenderer<State = unknown> {
         markDirty: () => this.#markDirty(),
         markDirtyIfDynamic: () => this.#markDirtyIfDynamic(),
         onReceipt: (receipt) => this.#recordReceipt(receipt),
-        onSelectionKey: (event) => {
-          const result = this.#textSelection.dispatchKeyboard(event);
-          if (result.changed) this.#markDirty();
-          return result;
-        },
-        onSelectionPointer: (event) => {
-          const result = this.#textSelection.dispatchPointer(event);
-          if (result.changed) this.#markDirty();
-          return result;
-        },
+        ...selectionCallbacks(this.textSelection, () => this.#markDirty()),
         options: this.#options,
         requireActive: (operation) => this.requireActive(operation),
         routeGeneration: options.routeGeneration ?? DEFAULT_COMPONENT_TEST_ROUTE_GENERATION,
@@ -202,7 +200,7 @@ export class ComponentTestRenderer<State = unknown> {
   }
 
   get output(): ComponentTestOutput {
-    if (this.#output === null) throw new ComponentTestRendererException(this.missingOutputError());
+    if (this.#output === null) throw new ComponentTestRendererException(missingOutputError());
     return this.#output;
   }
 
@@ -228,10 +226,6 @@ export class ComponentTestRenderer<State = unknown> {
 
   get native(): ComponentTestNativeOutput {
     return this.output.native;
-  }
-
-  get textSelection(): TextSelectionController {
-    return this.#textSelection;
   }
 
   get user(): ComponentTestUserEvent {
@@ -270,7 +264,7 @@ export class ComponentTestRenderer<State = unknown> {
   async #flushNow(): Promise<ComponentTestResult<ComponentTestOutput>> {
     const active = this.requireActive("render.flush");
     if (!active.ok) return active;
-    const resizeError = await this.interaction().waitForResizeCallbacks();
+    const resizeError = await this.#interaction.waitForResizeCallbacks();
     if (resizeError !== null) return failure(resizeError);
     await this.#waitForScheduled();
     const settled = this.requireActive("render.flush");
@@ -291,7 +285,7 @@ export class ComponentTestRenderer<State = unknown> {
   async #idleNow(): Promise<ComponentTestResult<null>> {
     const active = this.requireActive("render.idle");
     if (!active.ok) return active;
-    const resizeError = await this.interaction().waitForResizeCallbacks();
+    const resizeError = await this.#interaction.waitForResizeCallbacks();
     if (resizeError !== null) return failure(resizeError);
     await this.#waitForScheduled();
     const settled = this.requireActive("render.idle");
@@ -340,7 +334,7 @@ export class ComponentTestRenderer<State = unknown> {
   }
 
   async dispatch(event: InputParserEvent): Promise<ComponentTestResult<InputInteractionReceipt>> {
-    return this.interaction().dispatch(event);
+    return this.#interaction.dispatch(event);
   }
 
   async dispatchKey(
@@ -348,25 +342,25 @@ export class ComponentTestRenderer<State = unknown> {
       | string
       | Readonly<{ readonly key: string; readonly modifiers?: readonly InputModifier[] }>,
   ): Promise<ComponentTestResult<InputInteractionReceipt>> {
-    return this.interaction().dispatchKey(input);
+    return this.#interaction.dispatchKey(input);
   }
 
   async dispatchPaste(text: string): Promise<ComponentTestResult<InputInteractionReceipt>> {
-    return this.interaction().dispatchPaste(text);
+    return this.#interaction.dispatchPaste(text);
   }
 
   async dispatchText(text: string): Promise<ComponentTestResult<InputInteractionReceipt>> {
-    return this.interaction().dispatchText(text);
+    return this.#interaction.dispatchText(text);
   }
 
   async dispatchFill(text: string): Promise<ComponentTestResult<InputInteractionReceipt>> {
-    return this.interaction().dispatchFill(text);
+    return this.#interaction.dispatchFill(text);
   }
 
   async dispatchPointer(
     input: ComponentTestPointerInput,
   ): Promise<ComponentTestResult<InputInteractionReceipt>> {
-    return this.interaction().dispatchPointer(input);
+    return this.#interaction.dispatchPointer(input);
   }
 
   async dispatchClick(
@@ -377,14 +371,14 @@ export class ComponentTestRenderer<State = unknown> {
       readonly modifiers?: readonly InputModifier[];
     }> = {},
   ): Promise<ComponentTestResult<InputInteractionReceipt>> {
-    return this.interaction().dispatchClick(column, row, options);
+    return this.#interaction.dispatchClick(column, row, options);
   }
 
   async dispatchResize(
     input: ComponentTestViewport | number,
     rows?: number,
   ): Promise<ComponentTestResult<InputInteractionReceipt>> {
-    return this.interaction().dispatchResize(input, rows);
+    return this.#interaction.dispatchResize(input, rows);
   }
 
   get routeGeneration(): string {
@@ -420,7 +414,7 @@ export class ComponentTestRenderer<State = unknown> {
       const requestedFocusedNodeId =
         this.#revision === 0n
           ? this.#options.focusedNodeId
-          : this.interaction().host.snapshot.focusedNodeId;
+          : this.#interaction.host.snapshot.focusedNodeId;
       const canonicalInputNodeIds = canonicalInputNodeIdsFor(sourceElement, {
         baseRevision: this.#output === null ? null : this.#revision,
         focusedNodeId: requestedFocusedNodeId,
@@ -470,13 +464,9 @@ export class ComponentTestRenderer<State = unknown> {
         styleEnvironment: prepared.value.semantic.styleEnvironment,
         viewport: this.#viewport,
         collectPerformance: this.#options.performanceObserver !== undefined,
-        ...(this.#textSelection.snapshot.selection === null
-          ? {}
-          : { selection: this.#textSelection.snapshot.selection }),
+        ...selectionRequest(this.textSelection),
       });
-      if (nativeCommit.applied.nativeFrame !== undefined) {
-        this.#textSelection.setFrame(nativeCommit.applied.nativeFrame);
-      }
+      updateSelectionFrame(this.textSelection, nativeCommit.applied.nativeFrame);
       this.#performanceFrame = performanceInternal.recordPerformanceCommit(
         this.#options.performanceObserver,
         nativeCommit,
@@ -487,12 +477,12 @@ export class ComponentTestRenderer<State = unknown> {
         artifacts,
         nativeCommit,
       );
-      const published = this.interaction().host.replaceArtifacts(projected.artifacts);
+      const published = this.#interaction.host.replaceArtifacts(projected.artifacts);
       if (!published.ok) {
         return this.captureInteractionError(operation, published.error.code, published.error);
       }
       if (this.#revision === 0n && this.#options.focusedNodeId !== undefined) {
-        const focused = this.interaction().focus.focus(focusedNodeId ?? null);
+        const focused = this.#interaction.focus.focus(focusedNodeId ?? null);
         if (!focused.ok) {
           return this.captureInteractionError(operation, focused.error.code, focused.error);
         }
@@ -502,16 +492,13 @@ export class ComponentTestRenderer<State = unknown> {
       this.#output = outputFor(
         projected.rendered,
         this.#semanticTrace.snapshot(),
-        this.interaction().host.snapshot.focusedNodeId,
+        this.#interaction.host.snapshot.focusedNodeId,
         nativeCommit,
-        this.interaction().host.artifacts?.accessibility,
+        this.#interaction.host.artifacts?.accessibility,
         prepared.value.semantic.styleLayoutApproximations,
       );
-      this.#output = Object.freeze({
-        ...this.#output,
-        textSelection: this.#textSelection.snapshot,
-      });
-      this.interaction().syncInputFocus();
+      this.#output = selectionOutput(this.#output, this.textSelection);
+      this.#interaction.syncInputFocus();
       return success(this.#output);
     } catch (cause: unknown) {
       return this.captureError(operation, "component-test-render-failed", cause);
@@ -532,7 +519,7 @@ export class ComponentTestRenderer<State = unknown> {
     if (this.#output !== null) {
       this.#output = this.#semanticTrace.applyToOutput(
         this.#output,
-        this.interaction().host.snapshot.focusedNodeId,
+        this.#interaction.host.snapshot.focusedNodeId,
       );
     }
   }
@@ -646,23 +633,6 @@ export class ComponentTestRenderer<State = unknown> {
         cause,
       );
     }
-  }
-
-  private missingOutputError(): ComponentTestError {
-    return errorRecord(
-      "component-test-render-failed",
-      "render.output",
-      ["a completed component render"],
-      ["no output"],
-      "render a valid component before reading output",
-      null,
-    );
-  }
-
-  private interaction(): ComponentTestInteraction {
-    const interaction = this.#interaction;
-    if (interaction === null) throw new Error("component test interaction is not initialized");
-    return interaction;
   }
 }
 

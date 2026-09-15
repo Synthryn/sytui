@@ -38,18 +38,25 @@ export function createPublicInteraction(
         ? {}
         : {
             onKeyAsync: async (event) => {
+              const customHandled =
+                interactionOptions?.onKeyAsync === undefined
+                  ? interactionOptions?.onKey?.(event)
+                  : await interactionOptions.onKeyAsync(event);
+              if (customHandled === true) return true;
+              if (!textSelection.active && !textSelection.focused) return false;
               const selected = textSelection.dispatchKeyboard(event);
               if (selected.changed) onSelectionChange();
-              if (selected.handled) return true;
-              return interactionOptions?.onKeyAsync?.(event) ?? interactionOptions?.onKey?.(event);
+              return selected.handled;
             },
             onMouseAsync: async (event) => {
+              const customHandled =
+                interactionOptions?.onMouseAsync === undefined
+                  ? interactionOptions?.onMouse?.(event)
+                  : await interactionOptions.onMouseAsync(event);
+              if (customHandled === true) return true;
               const selected = textSelection.dispatchPointer(event);
               if (selected.changed) onSelectionChange();
-              if (selected.handled) return true;
-              return (
-                interactionOptions?.onMouseAsync?.(event) ?? interactionOptions?.onMouse?.(event)
-              );
+              return selected.handled;
             },
           }),
       onResize: (event): void => {

@@ -447,15 +447,14 @@ export class ComponentTestInteraction {
   }
 
   async #dispatchKey(event: InputKeyEvent): Promise<InputInteractionHandlerResult> {
-    const selection = this.#callbacks.onSelectionKey(event);
-    if (selection.handled) return true;
     const customHandled = await this.#options.onKey?.(event);
     if (customHandled === true) return true;
     const binding = this.#focusedInputBinding();
-    if (binding === undefined) return false;
-    const input = inputControllerKey(event, binding.multiline === true);
-    if (input === null) return false;
-    return this.#dispatchController(binding.controller, input);
+    if (binding !== undefined) {
+      const input = inputControllerKey(event, binding.multiline === true);
+      if (input !== null) return this.#dispatchController(binding.controller, input);
+    }
+    return this.#callbacks.onSelectionKey(event).handled;
   }
 
   async #dispatchText(event: InputTextEvent): Promise<InputInteractionHandlerResult> {

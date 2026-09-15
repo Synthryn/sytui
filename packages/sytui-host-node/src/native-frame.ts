@@ -14,6 +14,7 @@ export interface NativeFrameSpan {
   readonly sourceNode: string | null;
   readonly selectable?: boolean;
   readonly selected?: boolean;
+  readonly rendererSelected?: boolean;
 }
 
 export interface NativeFrameCell {
@@ -23,6 +24,7 @@ export interface NativeFrameCell {
   readonly styleId: string;
   readonly selectable?: boolean;
   readonly selected?: boolean;
+  readonly rendererSelected?: boolean;
 }
 
 export interface NativeFrameCursor {
@@ -159,6 +161,13 @@ interface ExpectedNativeFrameCell {
   readonly styleId: string;
   readonly selectable: boolean;
   readonly selected: boolean;
+  readonly rendererSelected: boolean;
+}
+
+interface NativeFrameSelectionMetadata {
+  readonly selectable: boolean;
+  readonly selected: boolean;
+  readonly rendererSelected: boolean;
 }
 
 /** Ensure the native span table and complete cell table describe one grid. */
@@ -187,6 +196,7 @@ function validateNativeFrameBijection(
           offset,
           selectable: span.selectable === true,
           selected: span.selected === true,
+          rendererSelected: span.rendererSelected === true,
           styleId: span.styleId,
         }),
       );
@@ -215,7 +225,8 @@ function validateNativeFrameBijection(
         cell.spanId !== null ||
         cell.headOffset !== null ||
         cell.selectable ||
-        cell.selected
+        cell.selected ||
+        cell.rendererSelected
       ) {
         throw new NativeLoaderError(
           "SYTUI_NATIVE_ARTIFACT_INVALID",
@@ -232,6 +243,7 @@ function validateNativeFrameBijection(
       cell.styleId !== expectedCell.styleId ||
       cell.selectable !== expectedCell.selectable ||
       cell.selected !== expectedCell.selected ||
+      cell.rendererSelected !== expectedCell.rendererSelected ||
       (expectedKind === "head" ? cell.headOffset !== null : cell.headOffset !== expectedCell.offset)
     ) {
       throw new NativeLoaderError(
@@ -298,15 +310,11 @@ function nativeFrameSpan(
           artifactPath,
           false,
         );
-  const selectable = value.selectable ?? false;
-  const selected = value.selected ?? false;
-  if (typeof selectable !== "boolean" || typeof selected !== "boolean") {
-    throw new NativeLoaderError(
-      "SYTUI_NATIVE_ARTIFACT_INVALID",
-      `native frame span ${index} selection metadata is invalid`,
-      artifactPath,
-    );
-  }
+  const { selectable, selected, rendererSelected } = nativeFrameSelectionMetadata(
+    value,
+    `native frame span ${index}`,
+    artifactPath,
+  );
   if (
     !isSafeCount(width) ||
     width < 1 ||
@@ -337,6 +345,7 @@ function nativeFrameSpan(
     sourceNode,
     selectable,
     selected,
+    rendererSelected,
   });
 }
 
@@ -396,15 +405,11 @@ function nativeFrameCell(
           `native frame cell ${index} offset`,
           artifactPath,
         );
-  const selectable = value.selectable ?? false;
-  const selected = value.selected ?? false;
-  if (typeof selectable !== "boolean" || typeof selected !== "boolean") {
-    throw new NativeLoaderError(
-      "SYTUI_NATIVE_ARTIFACT_INVALID",
-      `native frame cell ${index} selection metadata is invalid`,
-      artifactPath,
-    );
-  }
+  const { selectable, selected, rendererSelected } = nativeFrameSelectionMetadata(
+    value,
+    `native frame cell ${index}`,
+    artifactPath,
+  );
   if (
     (kind === "empty" && (spanId !== null || headOffset !== null)) ||
     (kind === "head" && (spanId === null || headOffset !== null)) ||
@@ -417,7 +422,38 @@ function nativeFrameCell(
       artifactPath,
     );
   }
-  return Object.freeze({ kind, spanId, headOffset, styleId, selectable, selected });
+  return Object.freeze({
+    kind,
+    spanId,
+    headOffset,
+    styleId,
+    selectable,
+    selected,
+    rendererSelected,
+  });
+}
+
+function nativeFrameSelectionMetadata(
+  value: Readonly<Record<string, unknown>>,
+  label: string,
+  artifactPath: string,
+): NativeFrameSelectionMetadata {
+  const selectable = value.selectable ?? false;
+  const selected = value.selected ?? false;
+  const rendererSelected = value.renderer_selected ?? value.rendererSelected ?? false;
+  if (
+    typeof selectable !== "boolean" ||
+    typeof selected !== "boolean" ||
+    typeof rendererSelected !== "boolean" ||
+    (rendererSelected && (!selectable || !selected))
+  ) {
+    throw new NativeLoaderError(
+      "SYTUI_NATIVE_ARTIFACT_INVALID",
+      `${label} selection metadata is invalid`,
+      artifactPath,
+    );
+  }
+  return Object.freeze({ selectable, selected, rendererSelected });
 }
 
 function nativeFrameCursor(

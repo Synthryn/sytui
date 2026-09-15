@@ -1,5 +1,12 @@
 import { graphemeMetrics } from "./text-input-graphemes.ts";
 import { wordRangeAt, type TextInputWordPolicy } from "./text-input-navigation.ts";
+import { normalizeFrame, type TextSelectionFrame } from "./text-selection-frame.ts";
+
+export type {
+  TextSelectionCell,
+  TextSelectionFrame,
+  TextSelectionSpan,
+} from "./text-selection-frame.ts";
 
 export type TextSelectionGranularity = "cell" | "word" | "line";
 
@@ -13,22 +20,6 @@ export interface TextSelectionRange {
   readonly extent: TextSelectionPoint;
 }
 
-/** Minimal immutable frame metadata required by renderer-wide selection. */
-export interface TextSelectionFrame {
-  readonly columns: number;
-  readonly rows: number;
-  readonly spans: readonly TextSelectionSpan[];
-}
-
-export interface TextSelectionSpan {
-  readonly row: number;
-  readonly column: number;
-  readonly width: number;
-  readonly text: string;
-  /** Omitted spans remain selectable for renderer-neutral/headless frames. */
-  readonly selectable?: boolean;
-}
-
 export interface TextSelectionSnapshot {
   readonly revision: bigint;
   readonly frame: TextSelectionFrame | null;
@@ -39,6 +30,8 @@ export interface TextSelectionSnapshot {
   readonly selectedText: string;
   readonly hasSelection: boolean;
   readonly dragging: boolean;
+  readonly active: boolean;
+  readonly focused: boolean;
 }
 
 export interface TextSelectionControllerOptions {
@@ -46,6 +39,9 @@ export interface TextSelectionControllerOptions {
   readonly selection?: TextSelectionRange | null;
   readonly granularity?: TextSelectionGranularity;
   readonly wordPolicy?: TextInputWordPolicy;
+  /** Keyboard/pointer fallback is inert until explicitly activated. */
+  readonly active?: boolean;
+  readonly focused?: boolean;
   readonly onChange?: (snapshot: TextSelectionSnapshot) => void;
 }
 
@@ -61,6 +57,7 @@ export interface TextSelectionPointerInput {
 export interface TextSelectionKeyboardInput {
   readonly key: string;
   readonly modifiers?: readonly string[];
+  readonly eventType?: "press" | "repeat" | "release";
 }
 
 export interface TextSelectionDispatch {
@@ -101,9 +98,12 @@ export class TextSelectionController {
   #selection: TextSelectionRange | null;
   #granularity: TextSelectionGranularity;
   #dragAnchor: TextSelectionPoint | null = null;
+  #dragRange: TextSelectionRange | null = null;
   #dragging = false;
   #lastClick: TextSelectionPoint | null = null;
   #lastClickCount = 0;
+  #active: boolean;
+  #focused: boolean;
   #revision = 0n;
 
   constructor(options: TextSelectionControllerOptions = {}) {
@@ -114,6 +114,8 @@ export class TextSelectionController {
     this.#granularity = normalizeGranularity(options.granularity ?? DEFAULT_GRANULARITY);
     this.#frame = normalizeFrame(options.frame ?? null);
     this.#selection = normalizeSelection(options.selection ?? null, this.#frame);
+    this.#active = options.active === true || options.focused === true;
+    this.#focused = options.focused === true;
     this.#onChange = options.onChange;
   }
 
@@ -130,11 +132,56 @@ export class TextSelectionController {
         selection === null || this.#frame === null ? "" : extractSelection(this.#frame, selection),
       hasSelection: selection !== null,
       dragging: this.#dragging,
+      active: this.#active,
+      focused: this.#focused,
     });
   }
 
   get frame(): TextSelectionFrame | null {
     return this.#frame;
+  }
+
+  get active(): boolean {
+    return this.#active;
+  }
+
+  get focused(): boolean {
+    return this.#focused;
+  }
+
+  /** Explicitly give renderer-wide interaction precedence over no other input. */
+  focus(): TextSelectionSnapshot {
+    if (this.#active && this.#focused) return this.snapshot;
+    this.#active = true;
+    this.#focused = true;
+    return this.#commit();
+  }
+
+  /** Return keyboard/pointer fallback to the focused widget or host. */
+  blur(): TextSelectionSnapshot {
+    if (!this.#active && !this.#focused && !this.#dragging) return this.snapshot;
+    this.#active = false;
+    this.#focused = false;
+    this.#dragAnchor = null;
+    this.#dragRange = null;
+    this.#dragging = false;
+    return this.#commit();
+  }
+
+  activate(): TextSelectionSnapshot {
+    if (this.#active) return this.snapshot;
+    this.#active = true;
+    return this.#commit();
+  }
+
+  deactivate(): TextSelectionSnapshot {
+    if (!this.#active && !this.#focused) return this.snapshot;
+    this.#active = false;
+    this.#focused = false;
+    this.#dragAnchor = null;
+    this.#dragRange = null;
+    this.#dragging = false;
+    return this.#commit();
   }
 
   subscribe(listener: (snapshot: TextSelectionSnapshot) => void): () => void {
@@ -149,6 +196,7 @@ export class TextSelectionController {
     this.#frame = normalized;
     this.#selection = normalizeSelection(this.#selection, normalized);
     this.#dragAnchor = null;
+    this.#dragRange = null;
     this.#dragging = false;
     return this.#commit();
   }
@@ -163,15 +211,22 @@ export class TextSelectionController {
   setSelection(selection: TextSelectionRange | null): TextSelectionSnapshot {
     this.#selection = normalizeSelection(selection, this.#frame);
     this.#dragAnchor = null;
+    this.#dragRange = null;
     this.#dragging = false;
+    if (this.#selection !== null) this.#active = true;
     return this.#commit();
   }
 
   clear(): TextSelectionSnapshot {
-    if (this.#selection === null && !this.#dragging) return this.snapshot;
+    if (this.#selection === null && !this.#dragging && !this.#active && !this.#focused) {
+      return this.snapshot;
+    }
     this.#selection = null;
     this.#dragAnchor = null;
+    this.#dragRange = null;
     this.#dragging = false;
+    this.#active = false;
+    this.#focused = false;
     return this.#commit();
   }
 
@@ -183,9 +238,13 @@ export class TextSelectionController {
     const checked = checkedPoint(point, this.#frame);
     if (this.#frame === null || checked === null) return this.snapshot;
     this.#granularity = normalizeGranularity(granularity);
+    const clickedUnit = unitAt(selectionRow(this.#frame, checked.row).units, checked.column);
+    if (clickedUnit === undefined || !clickedUnit.unit.selectable) return this.snapshot;
     this.#selection = selectionAt(this.#frame, checked, this.#granularity, this.#wordPolicy);
     this.#dragAnchor = this.#selection.anchor;
+    this.#dragRange = this.#selection;
     this.#dragging = false;
+    this.#active = true;
     return this.#commit();
   }
 
@@ -200,12 +259,14 @@ export class TextSelectionController {
       this.#granularity,
       this.#wordPolicy,
     );
+    this.#active = true;
     return this.#commit();
   }
 
   dispatchPointer(input: TextSelectionPointerInput): TextSelectionDispatch {
     const before = this.snapshot;
     const after = this.pointer(input);
+    const action = input.action ?? "release";
     const point =
       this.#frame === null
         ? null
@@ -217,10 +278,12 @@ export class TextSelectionController {
     return Object.freeze({
       handled:
         before.frame !== null &&
-        input.action !== "wheel" &&
-        (input.action === "move" || input.action === "release"
+        action !== "wheel" &&
+        (action === "cancel"
           ? before.dragging
-          : selectablePoint) &&
+          : action === "move" || action === "release"
+            ? before.dragging
+            : selectablePoint) &&
         (input.button === undefined || input.button === "none" || input.button === "primary"),
       changed: after.revision !== before.revision,
       snapshot: after,
@@ -232,6 +295,7 @@ export class TextSelectionController {
     if (this.#frame === null || !validPointer(input)) return this.snapshot;
     if (action === "cancel") {
       this.#dragAnchor = null;
+      this.#dragRange = null;
       this.#dragging = false;
       return this.#commit();
     }
@@ -253,7 +317,10 @@ export class TextSelectionController {
           ? selectionAt(this.#frame, point, granularity, this.#wordPolicy)
           : selectionBetween(this.#frame, anchor, point, granularity, this.#wordPolicy);
       this.#dragAnchor = this.#selection.anchor;
+      this.#dragRange = this.#selection;
       this.#dragging = true;
+      this.#active = true;
+      this.#focused = true;
       this.#lastClick = point;
       this.#lastClickCount = clickCount;
       return this.#commit();
@@ -264,7 +331,7 @@ export class TextSelectionController {
       this.#lastClickCount = 0;
       this.#selection = selectionBetween(
         this.#frame,
-        this.#dragAnchor,
+        this.#dragRange?.anchor ?? this.#dragAnchor,
         point,
         this.#granularity,
         this.#wordPolicy,
@@ -275,13 +342,14 @@ export class TextSelectionController {
       if (!this.#dragging) return this.snapshot;
       this.#selection = selectionBetween(
         this.#frame,
-        this.#dragAnchor ?? point,
+        this.#dragRange?.anchor ?? this.#dragAnchor ?? point,
         point,
         this.#granularity,
         this.#wordPolicy,
       );
       this.#dragging = false;
       this.#dragAnchor = null;
+      this.#dragRange = null;
       return this.#commit();
     }
     return this.snapshot;
@@ -293,6 +361,9 @@ export class TextSelectionController {
     const key = input.key.toLowerCase();
     const handled =
       (key === "c" || key === "insert") &&
+      input.eventType !== "release" &&
+      this.#engaged() &&
+      this.#selection !== null &&
       (hasModifier(input.modifiers, "control") || hasModifier(input.modifiers, "meta"));
     return Object.freeze({
       handled: handled || after.revision !== before.revision,
@@ -305,27 +376,38 @@ export class TextSelectionController {
     if (input === null || typeof input !== "object" || typeof input.key !== "string") {
       throw new TypeError("text selection keyboard input must include a key");
     }
+    if (input.eventType === "release") return this.snapshot;
     const key = input.key.toLowerCase();
     const modifiers = input.modifiers;
     if (
       (key === "c" || key === "insert") &&
       (hasModifier(modifiers, "control") || hasModifier(modifiers, "meta"))
     ) {
+      if (!this.#engaged()) return this.snapshot;
       return this.snapshot;
     }
-    if (key === "escape") return this.clear();
+    if (key === "escape") return this.#engaged() ? this.clear() : this.snapshot;
     if (this.#frame === null) return this.snapshot;
+    if (!this.#engaged()) return this.snapshot;
     if (
       (key === "a" || key === "selectall") &&
       (hasModifier(modifiers, "control") || hasModifier(modifiers, "meta"))
     ) {
       return this.selectAll();
     }
-    const point = this.#selection?.extent ?? firstPoint(this.#frame);
+    return this.#keyboardNavigate(key, modifiers);
+  }
+
+  #keyboardNavigate(key: string, modifiers: readonly string[] | undefined): TextSelectionSnapshot {
+    const frame = this.#frame;
+    if (frame === null) return this.snapshot;
+    const point = this.#selection?.extent ?? firstPoint(frame);
     if (point === null) return this.snapshot;
     const shift = hasModifier(modifiers, "shift");
     if (key === "home" || key === "end") {
-      const target = { column: key === "home" ? 0 : this.#frame.columns - 1, row: point.row };
+      const target =
+        key === "home" ? firstPointOnRow(frame, point.row) : lastPointOnRow(frame, point.row);
+      if (target === null) return this.snapshot;
       return shift ? this.extend(target) : this.select(target, "cell");
     }
     const direction =
@@ -335,7 +417,7 @@ export class TextSelectionController {
           ? 1
           : 0;
     if (direction === 0) return this.snapshot;
-    const target = adjacentPoint(this.#frame, point, key, direction);
+    const target = adjacentPoint(frame, point, key, direction);
     if (target === null) return this.snapshot;
     if (shift) return this.extend(target);
     return this.select(target, "cell");
@@ -348,7 +430,12 @@ export class TextSelectionController {
     if (first === null || last === null) return this.snapshot;
     this.#granularity = "cell";
     this.#selection = Object.freeze({ anchor: first, extent: last });
+    this.#active = true;
     return this.#commit();
+  }
+
+  #engaged(): boolean {
+    return this.#active || this.#focused;
   }
 
   #commit(): TextSelectionSnapshot {
@@ -368,52 +455,6 @@ function normalizeGranularity(value: TextSelectionGranularity): TextSelectionGra
     throw new TypeError("text selection granularity must be cell, word, or line");
   }
   return value;
-}
-
-function normalizeFrame(frame: TextSelectionFrame | null): TextSelectionFrame | null {
-  if (frame === null) return null;
-  if (
-    frame === null ||
-    typeof frame !== "object" ||
-    !Number.isSafeInteger(frame.columns) ||
-    !Number.isSafeInteger(frame.rows) ||
-    frame.columns < 1 ||
-    frame.rows < 1 ||
-    !Array.isArray(frame.spans)
-  ) {
-    throw new TypeError("text selection frame must contain bounded dimensions and spans");
-  }
-  const spans = frame.spans.map((span, index) => {
-    if (
-      span === null ||
-      typeof span !== "object" ||
-      !Number.isSafeInteger(span.row) ||
-      !Number.isSafeInteger(span.column) ||
-      !Number.isSafeInteger(span.width) ||
-      span.row < 0 ||
-      span.row >= frame.rows ||
-      span.column < 0 ||
-      span.column >= frame.columns ||
-      span.width < 1 ||
-      span.width > frame.columns - span.column ||
-      typeof span.text !== "string" ||
-      span.text.length === 0
-    ) {
-      throw new RangeError(`text selection span ${String(index)} is outside its frame`);
-    }
-    const metrics = graphemeMetrics(span.text);
-    if (metrics.widths.length === 0)
-      throw new RangeError(`text selection span ${String(index)} is empty`);
-    return Object.freeze({
-      row: span.row,
-      column: span.column,
-      width: span.width,
-      text: span.text,
-      selectable: span.selectable !== false,
-    });
-  });
-  spans.sort((left, right) => left.row - right.row || left.column - right.column);
-  return Object.freeze({ columns: frame.columns, rows: frame.rows, spans: Object.freeze(spans) });
 }
 
 function normalizeSelection(
@@ -484,31 +525,30 @@ function selectionBetween(
   granularity: TextSelectionGranularity,
   policy: TextInputWordPolicy,
 ): TextSelectionRange {
-  const left = selectionAt(frame, anchor, granularity, policy);
-  const right = selectionAt(frame, point, granularity, policy);
-  const anchorBefore = comparePoint(anchor, point) <= 0;
-  return Object.freeze({
-    anchor: anchorBefore ? left.anchor : left.extent,
-    extent: anchorBefore ? right.extent : right.anchor,
-  });
+  const base = selectionAt(frame, anchor, granularity, policy);
+  const targetUnit = unitAt(selectionRow(frame, point.row).units, point.column);
+  if (targetUnit === undefined || !targetUnit.unit.selectable) return base;
+  const target = selectionAt(frame, point, granularity, policy);
+  if (comparePoint(target.extent, base.anchor) < 0) {
+    return Object.freeze({ anchor: base.extent, extent: target.anchor });
+  }
+  if (comparePoint(target.anchor, base.extent) > 0) {
+    return Object.freeze({ anchor: base.anchor, extent: target.extent });
+  }
+  return base;
 }
 
 function rangeForUnits(
   units: readonly SelectionRow["units"][number][],
-  point: TextSelectionPoint,
+  fallback: TextSelectionPoint,
 ): TextSelectionRange {
   const first = units[0]?.unit;
   const last = units.at(-1)?.unit;
   if (first === undefined || last === undefined)
-    return Object.freeze({ anchor: point, extent: point });
-  const before = comparePoint(point, { column: first.column, row: first.row }) <= 0;
+    return Object.freeze({ anchor: fallback, extent: fallback });
   return Object.freeze({
-    anchor: before
-      ? Object.freeze({ column: first.column, row: first.row })
-      : Object.freeze({ column: last.column + last.width - 1, row: last.row }),
-    extent: before
-      ? Object.freeze({ column: last.column + last.width - 1, row: last.row })
-      : Object.freeze({ column: first.column, row: first.row }),
+    anchor: Object.freeze({ column: first.column, row: first.row }),
+    extent: Object.freeze({ column: last.column + last.width - 1, row: last.row }),
   });
 }
 
@@ -568,7 +608,8 @@ function unitAt(
 
 function extractSelection(frame: TextSelectionFrame, selection: TextSelectionRange): string {
   const start = orderedPoint(selection.anchor, selection.extent);
-  const end = start === selection.anchor ? selection.extent : selection.anchor;
+  const end =
+    comparePoint(selection.anchor, selection.extent) <= 0 ? selection.extent : selection.anchor;
   const lines: string[] = [];
   for (let row = start.row; row <= end.row; row += 1) {
     const left = row === start.row ? start.column : 0;
@@ -608,6 +649,23 @@ function lastPoint(frame: TextSelectionFrame): TextSelectionPoint | null {
     : Object.freeze({ column: span.column + span.width - 1, row: span.row });
 }
 
+function firstPointOnRow(frame: TextSelectionFrame, row: number): TextSelectionPoint | null {
+  const unit = selectionRow(frame, row).units.find(({ unit: candidate }) => candidate.selectable);
+  return unit === undefined
+    ? null
+    : Object.freeze({ column: unit.unit.column, row: unit.unit.row });
+}
+
+function lastPointOnRow(frame: TextSelectionFrame, row: number): TextSelectionPoint | null {
+  const units = selectionRow(frame, row).units.filter(
+    ({ unit: candidate }) => candidate.selectable,
+  );
+  const unit = units.at(-1)?.unit;
+  return unit === undefined
+    ? null
+    : Object.freeze({ column: unit.column + unit.width - 1, row: unit.row });
+}
+
 function adjacentPoint(
   frame: TextSelectionFrame,
   point: TextSelectionPoint,
@@ -616,10 +674,29 @@ function adjacentPoint(
 ): TextSelectionPoint | null {
   if (key === "arrowup" || key === "arrowdown") {
     const row = point.row + direction;
-    return row < 0 || row >= frame.rows ? null : Object.freeze({ column: point.column, row });
+    if (row < 0 || row >= frame.rows) return null;
+    const units = selectionRow(frame, row).units.filter(({ unit }) => unit.selectable);
+    const candidate = units.reduce<SelectionUnit | null>((closest, entry) => {
+      const current = entry.unit;
+      if (closest === null) return current;
+      const currentDistance = Math.abs(current.column - point.column);
+      const closestDistance = Math.abs(closest.column - point.column);
+      return currentDistance < closestDistance ? current : closest;
+    }, null);
+    return candidate === null
+      ? null
+      : Object.freeze({ column: candidate.column, row: candidate.row });
   }
-  const column = point.column + direction;
-  return column < 0 || column >= frame.columns ? null : Object.freeze({ column, row: point.row });
+  const units = selectionRow(frame, point.row).units.filter(({ unit }) => unit.selectable);
+  const currentIndex = units.findIndex(
+    ({ unit }) => point.column >= unit.column && point.column < unit.column + unit.width,
+  );
+  const index =
+    currentIndex < 0 ? (direction < 0 ? units.length - 1 : 0) : currentIndex + direction;
+  const candidate = units[index]?.unit;
+  return candidate === undefined
+    ? null
+    : Object.freeze({ column: candidate.column, row: candidate.row });
 }
 
 function clickCountFor(

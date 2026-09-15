@@ -80,6 +80,7 @@ export {
   type RendererTextSelectionController,
   type TextSelectionControllerOptions,
   type TextSelectionDispatch,
+  type TextSelectionCell,
   type TextSelectionFrame,
   type TextSelectionGranularity,
   type TextSelectionKeyboardInput,

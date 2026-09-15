@@ -131,6 +131,7 @@ pub struct ScreenCell {
     role: CellRole,
     selected: bool,
     source_selected: bool,
+    renderer_selected: bool,
     selectable: bool,
     cursor: bool,
 }
@@ -182,6 +183,7 @@ impl ScreenCell {
             role: CellRole::Empty,
             selected: false,
             source_selected: false,
+            renderer_selected: false,
             selectable: false,
             cursor: false,
         }
@@ -205,6 +207,11 @@ impl ScreenCell {
     /// Return whether this cell is selected.
     pub const fn selected(self) -> bool {
         self.selected
+    }
+
+    /// Return whether this cell is selected by the renderer-wide selection.
+    pub const fn renderer_selected(self) -> bool {
+        self.renderer_selected
     }
 
     /// Return whether this cell participates in renderer text selection.
@@ -445,9 +452,13 @@ impl ScreenBuffer {
     pub fn apply_selection(&mut self, selection: Option<ScreenSelection>) {
         for cell in &mut self.cells {
             cell.selected = cell.source_selected;
+            cell.renderer_selected = false;
         }
         let Some(selection) = selection else { return };
-        let mut selected_glyphs = HashSet::new();
+        // Glyph IDs are deduplicated storage identities, not screen-location
+        // identities. Two composited surfaces can legitimately reference the
+        // same ID while only one occurrence lies in the selection.
+        let mut selected_heads = HashSet::new();
         for row in 0..self.rows {
             for column in 0..self.columns {
                 if !selection.contains(row, column) {
@@ -457,17 +468,34 @@ impl ScreenBuffer {
                 if !cell.selectable {
                     continue;
                 }
-                if let Some(glyph) = cell.glyph {
-                    selected_glyphs.insert(glyph);
+                if cell.glyph.is_some() {
+                    let head_column = match cell.role {
+                        CellRole::Head => column,
+                        CellRole::Continuation { head_column } => head_column,
+                        CellRole::Empty => continue,
+                    };
+                    selected_heads.insert((row, head_column));
                 }
             }
         }
-        if selected_glyphs.is_empty() {
-            return;
-        }
-        for cell in &mut self.cells {
-            if cell.glyph.is_some_and(|glyph| selected_glyphs.contains(&glyph)) {
-                cell.selected = true;
+        for (row, head_column) in selected_heads {
+            let mut column = head_column;
+            while column < self.columns {
+                let Some(index) = self.index(row, column) else { break };
+                let cell = self.cells[index];
+                let belongs_to_head = match cell.role {
+                    CellRole::Head => column == head_column,
+                    CellRole::Continuation { head_column: owner } => owner == head_column,
+                    CellRole::Empty => false,
+                };
+                if !belongs_to_head {
+                    break;
+                }
+                if cell.selectable {
+                    self.cells[index].renderer_selected = true;
+                    self.cells[index].selected = true;
+                }
+                column = column.saturating_add(1);
             }
         }
     }
@@ -493,12 +521,15 @@ impl ScreenBuffer {
             };
             let mut line = String::new();
             let mut cursor = left;
-            for column in left..=right {
+            for column in 0..self.columns {
                 let Some(cell) = self.cell(row, column) else { continue };
-                if !cell.selected || cell.role != CellRole::Head {
+                if !cell.renderer_selected || !cell.selectable || cell.role != CellRole::Head {
                     continue;
                 }
                 let Some(glyph) = cell.glyph.and_then(|id| self.glyph(id)) else { continue };
+                if column.saturating_add(glyph.width()) <= left || column > right {
+                    continue;
+                }
                 if column > cursor {
                     line.push_str(&" ".repeat(column - cursor));
                 }
@@ -632,6 +663,7 @@ impl ScreenBuffer {
                 role,
                 selected: span.selected(),
                 source_selected: span.selected(),
+                renderer_selected: false,
                 selectable: glyph_input.selectable,
                 cursor: span.cursor(),
             };
@@ -682,6 +714,7 @@ impl ScreenBuffer {
                     || previous.source_utf16_range() != span.source_utf16_range()
                     || previous.source_tracked() != span.source_tracked()
                     || previous.source_owner() != span.source_owner()
+                    || previous.selectable() != span.selectable()
                 {
                     return Err(ScreenBufferError::GlyphConflict { id: span.glyph_id() });
                 }
@@ -898,6 +931,7 @@ impl From<&TextCell> for ScreenCell {
             role: cell.role(),
             selected: cell.selected(),
             source_selected: cell.selected(),
+            renderer_selected: false,
             selectable: cell.selectable(),
             cursor: cell.cursor(),
         }

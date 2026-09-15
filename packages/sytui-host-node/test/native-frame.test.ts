@@ -88,19 +88,33 @@ describe("native frame validation", () => {
     const value = validFrame();
     spans(value)[0].selectable = true;
     spans(value)[0].selected = true;
+    spans(value)[0].renderer_selected = true;
     cells(value)[0].selectable = true;
     cells(value)[0].selected = true;
+    cells(value)[0].renderer_selected = true;
     cells(value)[1].selectable = true;
     cells(value)[1].selected = true;
+    cells(value)[1].renderer_selected = true;
 
     expect(nativeFrameSnapshot(value, ARTIFACT_PATH)?.spans[0]).toMatchObject({
       selectable: true,
       selected: true,
+      rendererSelected: true,
     });
     expect(nativeFrameSnapshot(value, ARTIFACT_PATH)?.cells[1]).toMatchObject({
       selectable: true,
       selected: true,
+      rendererSelected: true,
     });
+  });
+
+  it("rejects renderer selection without selectable and combined selected metadata", () => {
+    const value = validFrame();
+    spans(value)[0].renderer_selected = true;
+
+    expect(() => nativeFrameSnapshot(value, ARTIFACT_PATH)).toThrow(
+      "native frame span 0 selection metadata is invalid",
+    );
   });
 
   it.each([
