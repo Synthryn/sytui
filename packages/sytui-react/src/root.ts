@@ -1,0 +1,477 @@
+import type { ReactNode } from "react";
+import {
+  createActionRegistry,
+  createElement,
+  type AppSource,
+  type UIActionError,
+  type UIActionHandler,
+  type UIActionRegistrationLease,
+  type UIActionRegistry,
+  type UIActionResult,
+  type UIElement,
+  type RenderContext,
+} from "@sytui/jsx";
+import { createReactHostRoot, type ReactHostRootController } from "./renderer.ts";
+
+const EMPTY_ROOT = createElement("fragment", {});
+const MAX_LISTENERS = 1_024;
+const MAX_ERROR_NAME_LENGTH = 128;
+const COMMAND_PATTERN = /^[A-Za-z0-9@][A-Za-z0-9@._:+/-]{0,127}$/u;
+
+export type ReactRootStatus = "active" | "disposed" | "failed";
+
+export interface ReactRootSnapshot {
+  readonly status: ReactRootStatus;
+  readonly revision: bigint;
+  readonly element: UIElement;
+  readonly error: ReactAdapterError | null;
+}
+
+export interface ReactRootOptions {
+  /** Register stable semantic command handlers outside the React tree. */
+  readonly actions?: Readonly<Record<string, UIActionHandler>>;
+  /** Reuse an application-owned action registry when one already exists. */
+  readonly actionRegistry?: UIActionRegistry;
+  readonly maxListeners?: number;
+}
+
+export interface ReactAppSource extends AppSource<null> {
+  readonly element: UIElement;
+}
+
+export type ReactRootListener = (snapshot: ReactRootSnapshot) => void | Promise<void>;
+
+export type ReactAdapterErrorCode =
+  | "react-adapter-disposed"
+  | "react-adapter-invalid-input"
+  | "react-adapter-listener-failed"
+  | "react-adapter-render-failed";
+
+export class ReactAdapterError extends Error {
+  readonly code: ReactAdapterErrorCode;
+  readonly remedy: string;
+
+  constructor(code: ReactAdapterErrorCode, message: string, remedy: string) {
+    super(`${code}: ${message}`);
+    this.name = "ReactAdapterError";
+    this.code = code;
+    this.remedy = remedy;
+  }
+}
+
+export interface ReactRoot {
+  readonly actionRegistry: UIActionRegistry;
+  readonly source: ReactAppSource;
+  readonly snapshot: ReactRootSnapshot;
+  render(element: ReactNode): void;
+  flush(): void;
+  registerAction(commandId: string, handler: UIActionHandler): UIActionResult<null>;
+  subscribe(listener: ReactRootListener): () => void;
+  unmount(): void;
+}
+
+interface OwnedAction {
+  readonly wrapper: UIActionHandler;
+  lease: UIActionRegistrationLease | null;
+  handler: UIActionHandler;
+}
+
+interface ListenerEntry {
+  readonly listener: ReactRootListener;
+  active: boolean;
+}
+
+export function createRoot(options: ReactRootOptions = {}): ReactRoot {
+  return new SytuiReactRoot(options);
+}
+
+class SytuiReactRoot implements ReactRoot {
+  readonly #maxListeners: number;
+  readonly #listeners: ListenerEntry[] = [];
+  readonly #host: ReactHostRootController;
+  readonly #actionRegistry: UIActionRegistry;
+  readonly #source: ReactAppSource;
+  readonly #ownedActions = new Map<string, OwnedAction>();
+  #status: ReactRootStatus = "active";
+  #revision = 0n;
+  #element: UIElement = EMPTY_ROOT;
+  #error: ReactAdapterError | null = null;
+
+  constructor(options: ReactRootOptions) {
+    this.#maxListeners = checkedListenerLimit(options.maxListeners);
+    const actionEntries = checkedActionEntries(options.actions);
+    this.#actionRegistry = options.actionRegistry ?? createActionRegistry();
+    this.#host = createReactHostRoot(
+      () => this.#commit(),
+      (error) => this.#captureFailure(error),
+    );
+    const currentElement = (): UIElement => this.currentElement();
+    this.#source = Object.freeze({
+      getSnapshot: (): null => null,
+      subscribe: (listener: () => void): (() => void) => this.subscribe(() => listener()),
+      render: (_state: null, _context: RenderContext | undefined): UIElement => currentElement(),
+      dispose: (): void => this.unmount(),
+      get element(): UIElement {
+        return currentElement();
+      },
+    });
+    try {
+      for (const [commandId, handler] of actionEntries) {
+        const registered = this.registerAction(commandId, handler);
+        if (!registered.ok) throw actionRegistrationError(registered.error);
+      }
+    } catch (cause: unknown) {
+      this.#status = "disposed";
+      this.#releaseOwnedActions();
+      try {
+        this.#host.unmount();
+      } catch {
+        // Constructor failure is already terminal; cleanup remains best effort.
+      }
+      throw cause;
+    }
+  }
+
+  get actionRegistry(): UIActionRegistry {
+    return this.#actionRegistry;
+  }
+
+  get source(): ReactAppSource {
+    return this.#source;
+  }
+
+  get snapshot(): ReactRootSnapshot {
+    return Object.freeze({
+      error: this.#error,
+      element: this.#element,
+      revision: this.#revision,
+      status: this.#status,
+    });
+  }
+
+  render(element: ReactNode): void {
+    this.assertActive("render");
+    try {
+      this.#host.render(element);
+    } catch (cause: unknown) {
+      throw this.fail("render", cause);
+    }
+    if (this.#status === "failed") throw this.#error ?? adapterError("render", null);
+  }
+
+  flush(): void {
+    this.assertActive("flush");
+    try {
+      this.#host.flush();
+    } catch (cause: unknown) {
+      throw this.fail("flush", cause);
+    }
+    if (this.#status === "failed") throw this.#error ?? adapterError("flush", null);
+  }
+
+  registerAction(commandId: string, handler: UIActionHandler): UIActionResult<null> {
+    if (this.#status !== "active") return inactiveActionRegistration(this.#status);
+    if (!isValidAction(commandId, handler)) return invalidActionRegistration(commandId, handler);
+
+    const existing = this.#ownedActions.get(commandId);
+    if (existing !== undefined) {
+      existing.handler = handler;
+      return success(null);
+    }
+
+    let owned: OwnedAction | undefined;
+    const wrapper: UIActionHandler = async (context) => {
+      if (this.#status !== "active") throw this.disposedError("action");
+      const current = owned;
+      if (current === undefined) throw this.disposedError("action");
+      let pending: Promise<void> = Promise.resolve();
+      this.#host.flushSync(() => {
+        pending = Promise.resolve(current.handler(context));
+      });
+      await pending;
+      if (this.#status !== "active") throw this.disposedError("action");
+      this.#host.flush();
+      if (this.#status !== "active") throw this.disposedError("action");
+    };
+    owned = { handler, lease: null, wrapper };
+    const registered = this.#actionRegistry.registerLease(commandId, wrapper);
+    if (!registered.ok) return failure(registered.error);
+    owned.lease = registered.value;
+    this.#ownedActions.set(commandId, owned);
+    return success(null);
+  }
+
+  subscribe(listener: ReactRootListener): () => void {
+    if (this.#status !== "active") return () => undefined;
+    if (typeof listener !== "function") {
+      throw new ReactAdapterError(
+        "react-adapter-invalid-input",
+        "root listener must be a function",
+        "subscribe a function that observes committed snapshots",
+      );
+    }
+    if (this.#listeners.length >= this.#maxListeners) {
+      throw new ReactAdapterError(
+        "react-adapter-invalid-input",
+        `at most ${String(this.#maxListeners)} root listeners are supported`,
+        "remove an existing listener before subscribing again",
+      );
+    }
+    const entry: ListenerEntry = { listener, active: true };
+    this.#listeners.push(entry);
+    return () => {
+      if (!entry.active) return;
+      entry.active = false;
+      const index = this.#listeners.indexOf(entry);
+      if (index >= 0) this.#listeners.splice(index, 1);
+    };
+  }
+
+  unmount(): void {
+    if (this.#status === "disposed") return;
+    this.#status = "disposed";
+    try {
+      this.#host.unmount();
+    } catch (cause: unknown) {
+      this.#error ??= adapterError("unmount", cause);
+    } finally {
+      this.#releaseOwnedActions();
+      this.#listeners.forEach((entry) => {
+        entry.active = false;
+      });
+      this.#listeners.length = 0;
+    }
+  }
+
+  private currentElement(): UIElement {
+    if (this.#status === "failed") throw this.#error ?? adapterError("read", null);
+    if (this.#status === "disposed") throw this.disposedError("read");
+    return this.#element;
+  }
+
+  #commit(): void {
+    if (this.#status !== "active") return;
+    try {
+      this.#element = this.#host.toElement();
+      this.#revision += 1n;
+      const snapshot = this.snapshot;
+      for (const entry of this.#listeners.slice()) {
+        if (!entry.active) continue;
+        let result: void | Promise<void>;
+        try {
+          result = entry.listener(snapshot);
+        } catch (cause: unknown) {
+          this.#quarantineListener(entry, cause);
+          continue;
+        }
+        if (isThenable(result)) {
+          void Promise.resolve(result)
+            .then(undefined, (cause: unknown) => this.#quarantineListener(entry, cause))
+            .catch(() => undefined);
+        }
+      }
+    } catch (cause: unknown) {
+      throw this.fail("commit", cause);
+    }
+  }
+
+  #captureFailure(cause: unknown): void {
+    if (this.#status !== "active") return;
+    this.#status = "failed";
+    this.#error = adapterError("render", cause);
+    this.#releaseOwnedActions();
+    this.#listeners.forEach((entry) => {
+      entry.active = false;
+    });
+    this.#listeners.length = 0;
+  }
+
+  private fail(operation: string, cause: unknown): ReactAdapterError {
+    const error = cause instanceof ReactAdapterError ? cause : adapterError(operation, cause);
+    this.#status = "failed";
+    this.#error = error;
+    this.#releaseOwnedActions();
+    try {
+      this.#host.unmount();
+    } catch {
+      // The failed root is intentionally closed even when React cleanup fails.
+    }
+    this.#listeners.forEach((entry) => {
+      entry.active = false;
+    });
+    this.#listeners.length = 0;
+    return error;
+  }
+
+  #quarantineListener(entry: ListenerEntry, cause: unknown): void {
+    if (!entry.active) return;
+    entry.active = false;
+    const index = this.#listeners.indexOf(entry);
+    if (index >= 0) this.#listeners.splice(index, 1);
+    if (this.#status === "active") this.#error ??= listenerError(cause);
+  }
+
+  #releaseOwnedActions(): void {
+    for (const owned of this.#ownedActions.values()) owned.lease?.release();
+    this.#ownedActions.clear();
+  }
+
+  private assertActive(operation: string): void {
+    if (this.#status === "failed") throw this.#error ?? adapterError(operation, null);
+    if (this.#status === "disposed") throw this.disposedError(operation);
+  }
+
+  private disposedError(operation: string): ReactAdapterError {
+    return new ReactAdapterError(
+      "react-adapter-disposed",
+      `${operation} is unavailable after root teardown`,
+      "create a new React root before rendering",
+    );
+  }
+}
+
+function checkedListenerLimit(value: number | undefined): number {
+  if (value === undefined) return MAX_LISTENERS;
+  if (!Number.isSafeInteger(value) || value < 1 || value > MAX_LISTENERS) {
+    throw new ReactAdapterError(
+      "react-adapter-invalid-input",
+      "maxListeners must be a positive bounded integer",
+      `set maxListeners between 1 and ${String(MAX_LISTENERS)}`,
+    );
+  }
+  return value;
+}
+
+function checkedActionEntries(
+  actions: Readonly<Record<string, UIActionHandler>> | undefined,
+): readonly (readonly [string, UIActionHandler])[] {
+  const entries = Object.entries(actions ?? {});
+  for (const [commandId, handler] of entries) {
+    if (!isValidAction(commandId, handler)) {
+      throw new ReactAdapterError(
+        "react-adapter-invalid-input",
+        `invalid action registration ${describeInput(commandId)}`,
+        "register bounded command IDs with function handlers",
+      );
+    }
+  }
+  return entries;
+}
+
+function isValidAction(commandId: unknown, handler: unknown): commandId is string {
+  return (
+    typeof commandId === "string" &&
+    COMMAND_PATTERN.test(commandId) &&
+    typeof handler === "function"
+  );
+}
+
+function invalidActionRegistration(commandId: unknown, handler: unknown): UIActionResult<null> {
+  return failure({
+    code: "action-invalid-input",
+    operation: "action.register",
+    expected: Object.freeze(["a bounded command ID and function handler"]),
+    received: Object.freeze([describeInput(commandId), typeof handler]),
+    remedy: "register one bounded handler for the command ID used by a scene binding",
+    redacted: true,
+  });
+}
+
+function inactiveActionRegistration(status: ReactRootStatus): UIActionResult<null> {
+  return failure({
+    code: "action-invalid-input",
+    operation: "action.register",
+    expected: Object.freeze(["an active React root"]),
+    received: Object.freeze([status]),
+    remedy: "create a new React root before registering actions",
+    redacted: true,
+  });
+}
+
+function actionRegistrationError(error: UIActionError): ReactAdapterError {
+  return new ReactAdapterError("react-adapter-invalid-input", error.code, error.remedy);
+}
+
+function adapterError(operation: string, cause: unknown): ReactAdapterError {
+  return new ReactAdapterError(
+    "react-adapter-render-failed",
+    `${operation} rejected a React tree (${safeErrorName(cause)})`,
+    "render only supported SyTUI primitives with terminal-safe props",
+  );
+}
+
+function listenerError(cause: unknown): ReactAdapterError {
+  return new ReactAdapterError(
+    "react-adapter-listener-failed",
+    `a root listener failed (${safeErrorName(cause)})`,
+    "repair or remove the listener before subscribing again",
+  );
+}
+
+function describeInput(value: unknown): string {
+  if (typeof value === "string") return value.length > MAX_ERROR_NAME_LENGTH ? "<string>" : value;
+  if (value === null) return "<null>";
+  return `<${typeof value}>`;
+}
+
+function safeErrorName(cause: unknown): string {
+  if (cause === null) return "null";
+  const kind = typeof cause;
+  if (kind !== "object" && kind !== "function") return kind;
+  let current: object | null = cause as object;
+  for (let depth = 0; depth < 8 && current !== null; depth += 1) {
+    let descriptor: PropertyDescriptor | undefined;
+    try {
+      descriptor = Object.getOwnPropertyDescriptor(current, "name");
+    } catch {
+      return "Error";
+    }
+    if (descriptor !== undefined) {
+      if ("value" in descriptor && typeof descriptor.value === "string") {
+        return boundedErrorName(descriptor.value);
+      }
+      if (descriptor.get !== undefined || descriptor.set !== undefined) return "Error";
+    }
+    try {
+      const prototype = Object.getPrototypeOf(current) as object | null | undefined;
+      current = prototype ?? null;
+    } catch {
+      return "Error";
+    }
+  }
+  return "Error";
+}
+
+function boundedErrorName(value: string): string {
+  if (value.length === 0 || value.length > MAX_ERROR_NAME_LENGTH) return "Error";
+  for (let index = 0; index < value.length; index += 1) {
+    const code = value.charCodeAt(index);
+    const asciiWord =
+      (code >= 0x30 && code <= 0x39) ||
+      (code >= 0x41 && code <= 0x5a) ||
+      (code >= 0x61 && code <= 0x7a) ||
+      code === 0x2e ||
+      code === 0x2d ||
+      code === 0x5f;
+    if (!asciiWord) return "Error";
+  }
+  return value;
+}
+
+function isThenable(value: unknown): value is PromiseLike<unknown> {
+  if (value === null || (typeof value !== "object" && typeof value !== "function")) return false;
+  try {
+    const candidate = value as { readonly then?: unknown };
+    return typeof candidate.then === "function";
+  } catch {
+    return true;
+  }
+}
+
+function success<Value>(value: Value): UIActionResult<Value> {
+  return Object.freeze({ ok: true as const, value });
+}
+
+function failure<Value>(error: UIActionError): UIActionResult<Value> {
+  return Object.freeze({ ok: false as const, error: Object.freeze(error) });
+}

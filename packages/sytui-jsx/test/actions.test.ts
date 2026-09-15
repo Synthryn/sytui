@@ -304,6 +304,31 @@ describe("SyTUI action registry", () => {
     expect(calls).toEqual(["lease", "external"]);
   });
 
+  it("redacts a throwing error-name getter from handler failures", async () => {
+    const scene = actionScene([{ commandId: "hostile.command" }]);
+    const node = requireButton(scene);
+    const cause = new Error("handler failed");
+    Object.defineProperty(cause, "name", {
+      configurable: true,
+      get(): string {
+        throw new Error("name getter must not run");
+      },
+    });
+    const registry = createActionRegistry();
+    expect(
+      registry.register("hostile.command", () => {
+        throw cause;
+      }),
+    ).toMatchObject({ ok: true });
+
+    await expect(
+      registry.dispatch(scene, node.id, {
+        kind: "programmatic",
+        commandId: "hostile.command",
+      }),
+    ).resolves.toMatchObject({ ok: false, error: { code: "action-handler-failed" } });
+  });
+
   it.each([
     Number.NaN,
     Number.POSITIVE_INFINITY,

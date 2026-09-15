@@ -1,0 +1,619 @@
+import { createContext, type ReactNode } from "react";
+import ReactReconciler from "react-reconciler";
+import { ConcurrentRoot, DefaultEventPriority } from "react-reconciler/constants.js";
+import { createElement, type UIElement, type UIElementKind, type UIPropValue } from "@sytui/jsx";
+
+const MAX_CHILDREN = 65_536;
+const MAX_DEPTH = 32;
+const MAX_PROPS = 256;
+const MAX_STRING_LENGTH = 1_048_576;
+
+export type ReactPrimitiveType = Exclude<UIElementKind, "fragment">;
+type ReactHostProps = Readonly<Record<string, unknown>>;
+
+export interface ReactPrimitiveHandle {
+  readonly kind: ReactPrimitiveType | "text";
+  readonly id: string | null;
+}
+
+interface ReactHostRoot {
+  readonly kind: "root";
+  readonly children: ReactHostNode[];
+  readonly onCommit: () => void;
+}
+
+interface ReactHostElement {
+  readonly kind: "element";
+  readonly type: ReactPrimitiveType;
+  readonly props: Map<string, UIPropValue>;
+  readonly children: ReactHostNode[];
+  parent: ReactHostParent | null;
+  hidden: boolean;
+}
+
+interface ReactHostText {
+  readonly kind: "text";
+  text: string;
+  parent: ReactHostParent | null;
+  hidden: boolean;
+}
+
+type ReactHostNode = ReactHostElement | ReactHostText;
+type ReactHostParent = ReactHostElement | ReactHostRoot;
+
+export interface ReactHostRootController {
+  render(element: ReactNode): void;
+  flush(): void;
+  flushSync(action: () => void): void;
+  unmount(): void;
+  toElement(): UIElement;
+}
+
+interface ReactOpaqueRoot {
+  readonly current: unknown;
+}
+
+interface ImmediateViewTransition {
+  readonly kind: "sytui-immediate";
+}
+
+type HostConfig = ReactReconciler.HostConfig<
+  string,
+  ReactHostProps,
+  ReactHostRoot,
+  ReactHostElement,
+  ReactHostText,
+  never,
+  never,
+  never,
+  ReactPrimitiveHandle,
+  ReactHostContext,
+  never,
+  ReturnType<typeof setTimeout>,
+  null,
+  null
+> & {
+  readonly rendererPackageName: string;
+  readonly rendererVersion: string;
+  readonly maySuspendCommitInSyncRender: (type: string, props: ReactHostProps) => boolean;
+  readonly maySuspendCommitOnUpdate: (
+    type: string,
+    oldProps: ReactHostProps,
+    newProps: ReactHostProps,
+  ) => boolean;
+  readonly suspendOnActiveViewTransition: (state: unknown, rootContainer: ReactHostRoot) => void;
+  readonly getSuspendedCommitReason: (state: unknown, rootContainer: ReactHostRoot) => null;
+  readonly bindToConsole: (
+    method: "error" | "warn",
+    args: readonly unknown[],
+    environmentName: string,
+  ) => () => void;
+  readonly applyViewTransitionName: (...args: readonly unknown[]) => void;
+  readonly restoreViewTransitionName: (...args: readonly unknown[]) => void;
+  readonly cancelViewTransitionName: (...args: readonly unknown[]) => void;
+  readonly cancelRootViewTransitionName: (...args: readonly unknown[]) => void;
+  readonly measureInstance: (...args: readonly unknown[]) => null;
+  readonly measureClonedInstance: (...args: readonly unknown[]) => null;
+  readonly wasInstanceInViewport: (...args: readonly unknown[]) => false;
+  readonly hasInstanceChanged: (...args: readonly unknown[]) => false;
+  readonly hasInstanceAffectedParent: (...args: readonly unknown[]) => false;
+  readonly startViewTransition: (...args: readonly unknown[]) => ImmediateViewTransition;
+  readonly stopViewTransition: (...args: readonly unknown[]) => void;
+  readonly addViewTransitionFinishedListener: (...args: readonly unknown[]) => void;
+  readonly createViewTransitionInstance: (...args: readonly unknown[]) => {
+    readonly paired: false;
+  };
+};
+
+interface ReactHostContext {
+  readonly renderer: "sytui";
+}
+
+const HOST_CONTEXT: ReactHostContext = Object.freeze({ renderer: "sytui" });
+const SUPPORTED_TYPES = new Set<string>([
+  "custom-paint",
+  "custom-surface",
+  "input",
+  "overlay",
+  "portal",
+  "scroll-area",
+  "text",
+  "view",
+]);
+let currentUpdatePriority = DefaultEventPriority;
+
+/*
+ * React 19.3 reads these transition hooks even for renderers that do not
+ * animate.  Committing immediately keeps ViewTransition work terminal-safe
+ * instead of allowing an undefined host hook to escape on a scheduler task.
+ */
+const hostTransitionContext = createContext<null>(
+  null,
+) as unknown as HostConfig["HostTransitionContext"];
+const immediateViewTransition: ImmediateViewTransition = Object.freeze({
+  kind: "sytui-immediate",
+});
+
+const hostConfig: HostConfig = {
+  rendererPackageName: "@sytui/react",
+  rendererVersion: "0.0.0",
+  supportsMutation: true,
+  supportsPersistence: false,
+  supportsHydration: false,
+  isPrimaryRenderer: false,
+  warnsIfNotActing: false,
+  supportsMicrotasks: true,
+  noTimeout: null,
+  NotPendingTransition: null,
+  HostTransitionContext: hostTransitionContext,
+
+  createInstance(type, props) {
+    if (!isPrimitiveType(type)) throw new ReactHostError(`unsupported React host element ${type}`);
+    return createHostElement(type, props);
+  },
+  createTextInstance(text) {
+    validateText(text);
+    return { kind: "text", text, parent: null, hidden: false };
+  },
+  appendInitialChild(parent, child) {
+    appendNode(parent, child);
+  },
+  finalizeInitialChildren() {
+    return false;
+  },
+  shouldSetTextContent() {
+    return false;
+  },
+  getRootHostContext() {
+    return HOST_CONTEXT;
+  },
+  getChildHostContext(parent) {
+    return parent ?? HOST_CONTEXT;
+  },
+  getPublicInstance(instance) {
+    return publicHandle(instance);
+  },
+  prepareForCommit() {
+    return null;
+  },
+  resetAfterCommit(container) {
+    container.onCommit();
+  },
+  preparePortalMount() {
+    return undefined;
+  },
+  detachDeletedInstance(node) {
+    detach(node);
+  },
+  appendChild(parent, child) {
+    appendNode(parent, child);
+  },
+  appendChildToContainer(container, child) {
+    appendNode(container, child);
+  },
+  insertBefore(parent, child, beforeChild) {
+    insertNode(parent, child, beforeChild);
+  },
+  insertInContainerBefore(container, child, beforeChild) {
+    insertNode(container, child, beforeChild);
+  },
+  removeChild(parent, child) {
+    removeNode(parent, child);
+  },
+  removeChildFromContainer(parent, child) {
+    removeNode(parent, child);
+  },
+  resetTextContent(instance) {
+    clearChildren(instance);
+  },
+  commitTextUpdate(instance, _previous, next) {
+    validateText(next);
+    instance.text = next;
+  },
+  commitUpdate(instance, type, _previous, next) {
+    if (instance.type !== type) throw new ReactHostError("host element type changed in place");
+    replaceProps(instance, next);
+  },
+  hideInstance(instance) {
+    instance.hidden = true;
+  },
+  hideTextInstance(instance) {
+    instance.hidden = true;
+  },
+  unhideInstance(instance) {
+    instance.hidden = false;
+  },
+  unhideTextInstance(instance, text) {
+    validateText(text);
+    instance.text = text;
+    instance.hidden = false;
+  },
+  clearContainer(container) {
+    clearChildren(container);
+  },
+  setCurrentUpdatePriority(priority) {
+    currentUpdatePriority = priority;
+  },
+  getCurrentUpdatePriority() {
+    return currentUpdatePriority;
+  },
+  resolveUpdatePriority() {
+    return currentUpdatePriority;
+  },
+  resetFormInstance(_form: never) {
+    return undefined;
+  },
+  requestPostPaintCallback(callback) {
+    queueMicrotask(() => callback(-1));
+  },
+  shouldAttemptEagerTransition() {
+    return false;
+  },
+  trackSchedulerEvent() {
+    return undefined;
+  },
+  resolveEventType() {
+    return null;
+  },
+  resolveEventTimeStamp() {
+    return -1;
+  },
+  maySuspendCommit() {
+    return false;
+  },
+  maySuspendCommitOnUpdate() {
+    return false;
+  },
+  maySuspendCommitInSyncRender() {
+    return false;
+  },
+  suspendOnActiveViewTransition() {
+    return undefined;
+  },
+  getSuspendedCommitReason() {
+    return null;
+  },
+  preloadInstance() {
+    return false;
+  },
+  startSuspendingCommit() {
+    return undefined;
+  },
+  suspendInstance() {
+    return undefined;
+  },
+  waitForCommitToBeReady() {
+    return null;
+  },
+  bindToConsole() {
+    return () => undefined;
+  },
+  applyViewTransitionName() {
+    return undefined;
+  },
+  restoreViewTransitionName() {
+    return undefined;
+  },
+  cancelViewTransitionName() {
+    return undefined;
+  },
+  cancelRootViewTransitionName() {
+    return undefined;
+  },
+  measureInstance() {
+    return null;
+  },
+  measureClonedInstance() {
+    return null;
+  },
+  wasInstanceInViewport() {
+    return false;
+  },
+  hasInstanceChanged() {
+    return false;
+  },
+  hasInstanceAffectedParent() {
+    return false;
+  },
+  startViewTransition(...args: readonly unknown[]) {
+    flushViewTransitionCallbacks(args);
+    return immediateViewTransition;
+  },
+  stopViewTransition() {
+    return undefined;
+  },
+  addViewTransitionFinishedListener(...args: readonly unknown[]) {
+    const listener = args[1];
+    if (typeof listener === "function") Reflect.apply(listener, undefined, []);
+  },
+  createViewTransitionInstance() {
+    return { paired: false };
+  },
+  scheduleTimeout(fn, delay) {
+    return setTimeout(fn, delay);
+  },
+  cancelTimeout(id) {
+    clearTimeout(id);
+  },
+  scheduleMicrotask(fn) {
+    queueMicrotask(fn);
+  },
+  getInstanceFromNode(_node: unknown) {
+    return null;
+  },
+  beforeActiveInstanceBlur() {
+    return undefined;
+  },
+  afterActiveInstanceBlur() {
+    return undefined;
+  },
+  prepareScopeUpdate(_scope: unknown, _instance: unknown) {
+    return undefined;
+  },
+  getInstanceFromScope(_scope: unknown) {
+    return null;
+  },
+};
+
+const reconciler = ReactReconciler(hostConfig);
+
+export function createReactHostRoot(
+  onCommit: () => void,
+  onError: (error: unknown) => void,
+): ReactHostRootController {
+  const container: ReactHostRoot = { kind: "root", children: [], onCommit };
+  const rootCandidate: unknown = reconciler.createContainer(
+    container,
+    ConcurrentRoot,
+    null,
+    false,
+    null,
+    "sytui-react-",
+    onError,
+    onError,
+    onError,
+    () => undefined,
+  );
+  if (!isOpaqueRoot(rootCandidate)) throw new ReactHostError("react host root is unavailable");
+  const root = rootCandidate;
+
+  return Object.freeze({
+    render(element: ReactNode): void {
+      reconciler.updateContainerSync(element, root, null);
+      flushReconciler();
+    },
+    flush(): void {
+      flushReconciler();
+    },
+    flushSync(action: () => void): void {
+      reconciler.flushSyncFromReconciler(action);
+      flushReconciler();
+    },
+    unmount(): void {
+      reconciler.updateContainerSync(null, root, null);
+      flushReconciler();
+    },
+    toElement(): UIElement {
+      return rootToElement(container);
+    },
+  });
+}
+
+class ReactHostError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "ReactHostError";
+  }
+}
+
+function flushReconciler(): void {
+  reconciler.flushSyncWork();
+  reconciler.flushPassiveEffects();
+  reconciler.flushSyncWork();
+}
+
+function flushViewTransitionCallbacks(args: readonly unknown[]): void {
+  for (const index of [3, 4, 5, 6, 7]) {
+    const callback = args[index];
+    if (typeof callback === "function") Reflect.apply(callback, undefined, []);
+  }
+  const finished = args[10];
+  if (typeof finished === "function") {
+    const callback = finished;
+    Reflect.apply(callback, undefined, [immediateViewTransition]);
+  }
+}
+
+function createHostElement(type: ReactPrimitiveType, props: ReactHostProps): ReactHostElement {
+  const element: ReactHostElement = {
+    kind: "element",
+    type,
+    props: new Map<string, UIPropValue>(),
+    children: [],
+    parent: null,
+    hidden: false,
+  };
+  replaceProps(element, props);
+  return element;
+}
+
+function replaceProps(element: ReactHostElement, props: ReactHostProps): void {
+  const entries = readEntries(props, "properties");
+  if (entries.length > MAX_PROPS + 3) {
+    throw new ReactHostError("property count exceeds the adapter limit");
+  }
+  const nextProps = new Map<string, UIPropValue>();
+  for (const [key, value] of entries) {
+    if (key === "children" || key === "key" || key === "ref" || value === undefined) continue;
+    if (key.startsWith("on")) {
+      throw new ReactHostError(
+        `callback property ${key} is unsupported; declare a stable action binding instead`,
+      );
+    }
+    if (key.length > MAX_STRING_LENGTH)
+      throw new ReactHostError("property name exceeds the adapter limit");
+    nextProps.set(key, clonePropValue(value, 0));
+  }
+  if (nextProps.size > MAX_PROPS) {
+    throw new ReactHostError("property count exceeds the adapter limit");
+  }
+  element.props.clear();
+  for (const [key, value] of nextProps) element.props.set(key, value);
+}
+
+function clonePropValue(value: unknown, depth: number): UIPropValue {
+  if (value === null || typeof value === "boolean" || typeof value === "bigint") return value;
+  if (typeof value === "string") {
+    validateText(value);
+    return value;
+  }
+  if (typeof value === "number") {
+    if (!Number.isFinite(value)) throw new ReactHostError("numeric properties must be finite");
+    return value;
+  }
+  if (depth >= MAX_DEPTH || typeof value !== "object") {
+    throw new ReactHostError("property is not a bounded terminal value");
+  }
+  if (Array.isArray(value)) {
+    if (value.length > MAX_CHILDREN) throw new ReactHostError("array property exceeds the limit");
+    return Object.freeze(value.map((item) => clonePropValue(item, depth + 1)));
+  }
+  let prototype: object | null;
+  try {
+    prototype = Reflect.getPrototypeOf(value);
+  } catch {
+    throw new ReactHostError("property prototype could not be inspected");
+  }
+  if (prototype !== Object.prototype && prototype !== null) {
+    throw new ReactHostError("property objects must use a plain prototype");
+  }
+  const entries = readEntries(value, "object properties");
+  if (entries.length > MAX_PROPS) throw new ReactHostError("object property exceeds the limit");
+  const result: Record<string, UIPropValue> = Object.create(null) as Record<string, UIPropValue>;
+  for (const [key, item] of entries) {
+    if (key.length > MAX_STRING_LENGTH) {
+      throw new ReactHostError("nested property name exceeds the limit");
+    }
+    result[key] = clonePropValue(item, depth + 1);
+  }
+  return Object.freeze(result);
+}
+
+function readEntries(value: object, label: string): [string, unknown][] {
+  try {
+    return Object.entries(value);
+  } catch {
+    throw new ReactHostError(`${label} could not be read`);
+  }
+}
+
+function validateText(value: string): void {
+  if (value.length > MAX_STRING_LENGTH) throw new ReactHostError("text exceeds the adapter limit");
+}
+
+function appendNode(parent: ReactHostParent, child: ReactHostNode): void {
+  assertChildCapacity(parent, child.parent === parent);
+  detachFromParent(child);
+  parent.children.push(child);
+  child.parent = parent;
+}
+
+function insertNode(
+  parent: ReactHostParent,
+  child: ReactHostNode,
+  beforeChild: ReactHostNode,
+): void {
+  const beforeIndex = parent.children.indexOf(beforeChild);
+  if (beforeIndex < 0) throw new ReactHostError("insert target is not a child of its parent");
+  assertChildCapacity(parent, child.parent === parent);
+  detachFromParent(child);
+  const index = parent.children.indexOf(beforeChild);
+  if (index < 0) throw new ReactHostError("insert target is not a child of its parent");
+  parent.children.splice(index, 0, child);
+  child.parent = parent;
+}
+
+function assertChildCapacity(parent: ReactHostParent, alreadyAttached: boolean): void {
+  if (!alreadyAttached && parent.children.length >= MAX_CHILDREN) {
+    throw new ReactHostError("child count exceeds the adapter limit");
+  }
+  let depth = 0;
+  let current: ReactHostParent | null = parent;
+  while (current !== null && current.kind === "element") {
+    depth += 1;
+    if (depth >= MAX_DEPTH) throw new ReactHostError("tree depth exceeds the adapter limit");
+    current = current.parent;
+    if (current === null) break;
+  }
+}
+
+function removeNode(parent: ReactHostParent, child: ReactHostNode): void {
+  const index = parent.children.indexOf(child);
+  if (index < 0) throw new ReactHostError("remove target is not a child of its parent");
+  parent.children.splice(index, 1);
+  child.parent = null;
+}
+
+function detachFromParent(node: ReactHostNode): void {
+  const parent = node.parent;
+  if (parent === null) return;
+  const index = parent.children.indexOf(node);
+  if (index >= 0) parent.children.splice(index, 1);
+  node.parent = null;
+}
+
+function clearChildren(parent: ReactHostParent): void {
+  for (const child of parent.children) child.parent = null;
+  parent.children.length = 0;
+}
+
+function detach(node: ReactHostNode): void {
+  detachFromParent(node);
+  if (node.kind === "element") clearChildren(node);
+}
+
+function rootToElement(root: ReactHostRoot): UIElement {
+  const children = root.children
+    .filter((child) => !child.hidden)
+    .map((child) => hostNodeToElement(child));
+  return createElement("fragment", {}, children);
+}
+
+function hostNodeToElement(node: ReactHostNode): UIElement {
+  if (node.kind === "text") return createElement("text", { text: node.text });
+  if (node.hidden) return createElement("fragment", {});
+  if (node.type === "text") {
+    let text = "";
+    for (const child of node.children) {
+      if (child.hidden) continue;
+      if (child.kind !== "text") throw new ReactHostError("text elements cannot contain elements");
+      text += child.text;
+    }
+    const props = Object.fromEntries(node.props) as Readonly<Record<string, UIPropValue>>;
+    return createElement("text", props, text.length === 0 ? undefined : text);
+  }
+  const children = node.children
+    .filter((child) => !child.hidden)
+    .map((child) => hostNodeToElement(child));
+  const props = Object.fromEntries(node.props) as Readonly<Record<string, UIPropValue>>;
+  return createElement(node.type, props, children);
+}
+
+function publicHandle(instance: ReactHostElement | ReactHostText): ReactPrimitiveHandle {
+  if (instance.kind === "text") return Object.freeze({ kind: "text", id: null });
+  const id = instance.props.get("id");
+  const idText =
+    typeof id === "string" || typeof id === "number" || typeof id === "bigint" ? String(id) : null;
+  return Object.freeze({
+    kind: instance.type,
+    id: idText,
+  });
+}
+
+function isPrimitiveType(type: string): type is ReactPrimitiveType {
+  return SUPPORTED_TYPES.has(type);
+}
+
+function isOpaqueRoot(value: unknown): value is ReactOpaqueRoot {
+  return typeof value === "object" && value !== null && "current" in value;
+}
