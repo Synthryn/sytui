@@ -7,6 +7,7 @@ import {
   type NativeOutputWatermark,
   type NativeSessionHandle,
   type NativeSessionOwnership,
+  type NativeTextSelection,
   type NodeTerminalNativeInputResult,
   createNativeMotionAuthoring,
   NativeMutationTransactionAllocator,
@@ -76,9 +77,7 @@ interface NativeFacadeStartContext<State> {
   readonly outputContext: ReturnType<typeof nativeOutputContext>;
   readonly nativeInputCallbacks: NativeFacadeInputCallbacks;
   readonly inputIngressHost: NativeInputIngressHost | undefined;
-  readonly selection:
-    | (() => import("@sytui/host-node").NativeTextSelection | undefined)
-    | undefined;
+  readonly selection: (() => NativeTextSelection | undefined) | undefined;
   readonly pendingCommitQueue: NativeFacadePendingCommit[];
   readonly pendingCommits: Map<string, NativeFacadePendingCommit>;
   readonly nativeRecovery: Set<string>;

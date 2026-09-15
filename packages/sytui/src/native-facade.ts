@@ -6,7 +6,6 @@ import {
   type NativeOutputWatermark,
   type NativeOrchestrator,
   type NativeOrchestratorSource,
-  type NativeOrchestratorSourceCommit,
   type NativeSessionOwnership,
   type NodeTerminalNativeInputResult,
   type NativeSessionHandle,
@@ -41,6 +40,7 @@ import {
   type NativeFacadeInputCallbacks,
 } from "./native-facade-input-callbacks.ts";
 import { nativeOutputContext } from "./native-facade-context.ts";
+import { createNativeFacadeSourceBoundary } from "./native-facade-source.ts";
 import {
   drainNativeFacadeAfterIdle,
   requestNativeFacadeBackgroundDrain,
@@ -125,7 +125,6 @@ export class NativeFacadeBridge<State> {
   #reconciler: ReturnType<typeof createComponentReconciler> | null = null;
   #nativeReconciler: ReturnType<typeof createNativeFacadeReconciler> | null = null;
   #orchestrator: NativeOrchestrator | null = null;
-  #unsubscribe: (() => void) | null = null;
   #startOperation: Promise<void> | null = null;
   #disposeOperation: Promise<void> | null = null;
   #disposeResourcesOperation: Promise<void> | null = null;
@@ -145,7 +144,6 @@ export class NativeFacadeBridge<State> {
   #disposing = false;
   #started = false;
   #terminalDisposalPending = false;
-  #revision = 0n;
   #viewportEpoch = 0n;
   #committedViewportEpoch = 0n;
   #nativeViewportEpoch = -1n;
@@ -249,46 +247,14 @@ export class NativeFacadeBridge<State> {
       this.#rejectFailure = reject;
     });
     void this.#failureSignal.catch(() => undefined);
-    let notify: ((commit: NativeOrchestratorSourceCommit) => void) | null = null;
-    const notifySourceCommit = (source: string): void => {
-      this.#revision += 1n;
-      notify?.({
-        revision: this.#revision,
-        changes: Object.freeze([{ kind: "source", source }]),
-      });
-    };
-    this.#notifySourceCommit = notifySourceCommit;
-    this.#sourceBoundary = {
-      subscribe: (listener) => {
-        notify = listener;
-        const upstreamUnsubscribe = this.#source.subscribe(() => {
-          if (this.#disposed) return;
-          if (this.#rootCommitSource === undefined) {
-            notifySourceCommit("public");
-            this.#requestBackgroundDrain();
-          }
-        });
-        let active = true;
-        const unsubscribe = (): void => {
-          if (!active) return;
-          upstreamUnsubscribe();
-          active = false;
-          if (this.#unsubscribe === unsubscribe) this.#unsubscribe = null;
-          notify = null;
-        };
-        this.#unsubscribe = unsubscribe;
-        return unsubscribe;
-      },
-      whenIdle: () => this.#source.whenIdle?.() ?? Promise.resolve(),
-      dispose: () => {
-        const unsubscribe = this.#unsubscribe;
-        if (unsubscribe === null) {
-          notify = null;
-          return;
-        }
-        unsubscribe();
-      },
-    };
+    const sourceBoundary = createNativeFacadeSourceBoundary({
+      source: this.#source,
+      rootCommitSource: this.#rootCommitSource,
+      isDisposed: () => this.#disposed,
+      requestBackgroundDrain: () => this.#requestBackgroundDrain(),
+    });
+    this.#sourceBoundary = sourceBoundary.source;
+    this.#notifySourceCommit = sourceBoundary.notifySourceCommit;
     this.#removeRootCommit =
       this.#rootCommitSource?.subscribe((commit) => this.#queueRootCommit(commit)) ?? null;
   }
