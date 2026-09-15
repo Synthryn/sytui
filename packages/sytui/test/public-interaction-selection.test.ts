@@ -195,4 +195,75 @@ describe("public renderer selection interaction", () => {
     });
     await inactive.lifecycle.close();
   });
+
+  it("does not bypass async-only custom keyboard or pointer handlers", async () => {
+    const keyboardController = new TextSelectionController({ frame, active: true });
+    keyboardController.select({ column: 0, row: 0 });
+    const keyCalls: string[] = [];
+    const keyboard = interactionFixture(
+      keyboardController,
+      customOptions({
+        onKeyAsync: (event) => {
+          keyCalls.push(event.key);
+          return false;
+        },
+      }),
+    );
+    expect(keyboard.dispatch.dispatch(keyEvent("ArrowRight"))).toMatchObject({
+      ok: false,
+      error: {
+        code: "interaction-event-failed",
+        operation: "interaction.input.key",
+        expected: ["a synchronous key input handler"],
+        received: ["an asynchronous key handler is configured"],
+      },
+    });
+    expect(keyCalls).toEqual([]);
+    expect(keyboardController.snapshot.selection).toEqual({
+      anchor: { column: 0, row: 0 },
+      extent: { column: 0, row: 0 },
+    });
+    await expect(keyboard.dispatch.dispatchAsync(keyEvent("ArrowRight"))).resolves.toMatchObject({
+      ok: true,
+      value: { handled: true },
+    });
+    expect(keyCalls).toEqual(["ArrowRight"]);
+    expect(keyboardController.snapshot.selection).toEqual({
+      anchor: { column: 1, row: 0 },
+      extent: { column: 1, row: 0 },
+    });
+    await keyboard.lifecycle.close();
+
+    const pointerController = new TextSelectionController({ frame });
+    const mouseCalls: string[] = [];
+    const pointerFixture = interactionFixture(
+      pointerController,
+      customOptions({
+        onMouseAsync: (event) => {
+          mouseCalls.push(event.action);
+          return false;
+        },
+      }),
+    );
+    expect(pointerFixture.dispatch.dispatch(pointer("press", 0))).toMatchObject({
+      ok: false,
+      error: {
+        code: "interaction-event-failed",
+        operation: "interaction.input.mouse",
+        expected: ["a synchronous mouse input handler"],
+        received: ["an asynchronous mouse handler is configured"],
+      },
+    });
+    expect(mouseCalls).toEqual([]);
+    expect(pointerController.snapshot.hasSelection).toBe(false);
+    await expect(pointerFixture.dispatch.dispatchAsync(pointer("press", 0))).resolves.toMatchObject(
+      {
+        ok: true,
+        value: { handled: true },
+      },
+    );
+    expect(mouseCalls).toEqual(["press"]);
+    expect(pointerController.snapshot.hasSelection).toBe(true);
+    await pointerFixture.lifecycle.close();
+  });
 });
