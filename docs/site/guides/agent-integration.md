@@ -385,3 +385,21 @@ For focused controller and rendering contracts, see the
 [`ApprovalQueue`](../reference/components/approval-queue.md),
 [`QuestionQueue`](../reference/components/question-queue.md), and
 [`Composer`](../reference/components/composer.md).
+
+## Verify an external consumer
+
+The repository's `examples/sytui-agent-console` fixture is an
+external-product-shaped consumer, not a workspace import shortcut. Its packed
+gate builds local archives, installs them with an empty npm cache and isolated
+`HOME`, checks the producer revision and archive SHA-256 values, and rejects
+resolutions outside the consumer's `node_modules`:
+
+```sh
+mise exec node@22 -- npm run build
+mise exec node@22 -- npm --prefix examples/sytui-agent-console run build
+mise exec node@22 -- npm --prefix examples/sytui-agent-console run pack:install:node
+```
+
+The probe renders `AgentStream` and `ApprovalQueue` from the public
+`sytui/ui` boundary and dispatches an approval action. It does not publish to
+npm or require a registry, credentials, or network access.

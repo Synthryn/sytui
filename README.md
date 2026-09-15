@@ -81,8 +81,8 @@ The examples are independent consumers and verification targets rather than
 additional runtime packages:
 
 - `examples/sytui-showcase` presents the public component catalogue.
-- `examples/sytui-agent-console` covers a packed consumer for agent-console
-  terminal surfaces.
+- `examples/sytui-agent-console` covers a packed external consumer for
+  agent-stream and approval terminal surfaces.
 - `examples/sytui-pty-smoke` runs the public facade through a real POSIX PTY.
 
 Build a package or run an example from its directory when iterating on one

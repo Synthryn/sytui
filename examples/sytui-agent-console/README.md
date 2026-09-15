@@ -5,6 +5,7 @@ facade, UI catalogue, and deterministic testing roots into an agent-console
 surface:
 
 - streamed Markdown and code transcript entries with bounded tail materialization
+- an external-product fixture using the public `AgentStream` and `ApprovalQueue` components
 - a lazy 10,000-row activity list
 - responsive table, multiline editor, command palette, confirmation dialog, and status bar
 - keyboard and pointer command bindings that share one action map
@@ -25,7 +26,10 @@ npm run smoke:bun
 ```
 
 The package check also installs the example and its native runtime closure from
-local archives in a fresh offline consumer. Run that boundary check directly
+local archives in a fresh offline consumer. It uses an isolated `HOME` and npm
+cache, records the producer revision and archive SHA-256 values, and verifies
+that every public import resolves inside the consumer's `node_modules` rather
+than a workspace link or repository `dist`. Run that boundary check directly
 when validating a packed application:
 
 ```sh

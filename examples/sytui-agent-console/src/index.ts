@@ -7,3 +7,4 @@ export {
   type AgentConsoleState,
 } from "./model.ts";
 export { renderAgentConsoleView } from "./view.tsx";
+export { createAgentProductModel, type AgentProductModel } from "./agent-product.ts";
