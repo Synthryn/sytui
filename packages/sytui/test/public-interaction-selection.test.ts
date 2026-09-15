@@ -42,6 +42,7 @@ function pointer(action: "press" | "move" | "release", column: number) {
 function interactionFixture(
   textSelection: TextSelectionController,
   interactionOptions?: ReturnType<typeof createActionInteractionOptions>,
+  customInteractionOptions?: SytuiInputInteractionOptions,
 ): Readonly<{
   readonly dispatch: ReturnType<typeof createPublicInteraction>[1];
   readonly lifecycle: SytuiInteractionLifecycle;
@@ -57,6 +58,8 @@ function interactionFixture(
     () => undefined,
     () => undefined,
     textSelection,
+    () => undefined,
+    customInteractionOptions ?? interactionOptions,
   );
   return Object.freeze({ dispatch, lifecycle });
 }
@@ -69,6 +72,19 @@ function customOptions(
     undefined,
     "allow-unmanaged",
     [],
+    () => null,
+    () => null,
+  );
+}
+
+function dynamicCustomOptions(
+  options: SytuiInputInteractionOptions,
+): ReturnType<typeof createActionInteractionOptions> {
+  return createActionInteractionOptions(
+    options,
+    undefined,
+    "allow-unmanaged",
+    () => [],
     () => null,
     () => null,
   );
@@ -200,14 +216,16 @@ describe("public renderer selection interaction", () => {
     const keyboardController = new TextSelectionController({ frame, active: true });
     keyboardController.select({ column: 0, row: 0 });
     const keyCalls: string[] = [];
+    const keyboardOptions: SytuiInputInteractionOptions = {
+      onKeyAsync: (event) => {
+        keyCalls.push(event.key);
+        return false;
+      },
+    };
     const keyboard = interactionFixture(
       keyboardController,
-      customOptions({
-        onKeyAsync: (event) => {
-          keyCalls.push(event.key);
-          return false;
-        },
-      }),
+      dynamicCustomOptions(keyboardOptions),
+      keyboardOptions,
     );
     expect(keyboard.dispatch.dispatch(keyEvent("ArrowRight"))).toMatchObject({
       ok: false,
@@ -236,14 +254,16 @@ describe("public renderer selection interaction", () => {
 
     const pointerController = new TextSelectionController({ frame });
     const mouseCalls: string[] = [];
+    const pointerOptions: SytuiInputInteractionOptions = {
+      onMouseAsync: (event) => {
+        mouseCalls.push(event.action);
+        return false;
+      },
+    };
     const pointerFixture = interactionFixture(
       pointerController,
-      customOptions({
-        onMouseAsync: (event) => {
-          mouseCalls.push(event.action);
-          return false;
-        },
-      }),
+      dynamicCustomOptions(pointerOptions),
+      pointerOptions,
     );
     expect(pointerFixture.dispatch.dispatch(pointer("press", 0))).toMatchObject({
       ok: false,

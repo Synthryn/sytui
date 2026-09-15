@@ -12,6 +12,13 @@ import type { createActionInteractionOptions } from "./input-binding.ts";
 import type { SytuiCompiledKeymap } from "./public-types.ts";
 import type { TextSelectionController } from "@sytui/controllers";
 
+type CustomInteractionHandlers = Readonly<{
+  readonly onKey?: unknown;
+  readonly onKeyAsync?: unknown;
+  readonly onMouse?: unknown;
+  readonly onMouseAsync?: unknown;
+}>;
+
 export function createPublicInteraction(
   existingInteractionOptions: InputInteractionHostOptions | undefined,
   interactionOptions: ReturnType<typeof createActionInteractionOptions>,
@@ -23,6 +30,7 @@ export function createPublicInteraction(
   onLifecycleInvalidate: () => void,
   textSelection?: TextSelectionController,
   onSelectionChange: () => void = () => undefined,
+  customInteractionOptions: CustomInteractionHandlers | undefined = existingInteractionOptions,
 ): readonly [
   ReturnType<typeof createFacadeInteractionHost>,
   ReturnType<typeof createSytuiInteractionSurface>,
@@ -34,6 +42,14 @@ export function createPublicInteraction(
   const onKeyAsync = interactionOptions?.onKeyAsync ?? existingInteractionOptions?.onKeyAsync;
   const onMouse = interactionOptions?.onMouse ?? existingInteractionOptions?.onMouse;
   const onMouseAsync = interactionOptions?.onMouseAsync ?? existingInteractionOptions?.onMouseAsync;
+  // Action adapters can add synchronous widget fallbacks around an async-only
+  // public callback; precedence must inspect the original callback pair.
+  const asyncOnlyCustomKey =
+    customInteractionOptions?.onKey === undefined &&
+    customInteractionOptions?.onKeyAsync !== undefined;
+  const asyncOnlyCustomMouse =
+    customInteractionOptions?.onMouse === undefined &&
+    customInteractionOptions?.onMouseAsync !== undefined;
   const interaction = createFacadeInteractionHost(
     {
       ...existingInteractionOptions,
@@ -41,8 +57,8 @@ export function createPublicInteraction(
       ...(textSelection === undefined
         ? {}
         : {
-            ...(onKey === undefined && onKeyAsync !== undefined
-              ? {}
+            ...(asyncOnlyCustomKey
+              ? { onKey: undefined }
               : {
                   onKey: (event) => {
                     const customHandled = onKey?.(event);
@@ -62,8 +78,8 @@ export function createPublicInteraction(
               if (selected.changed) onSelectionChange();
               return selected.handled;
             },
-            ...(onMouse === undefined && onMouseAsync !== undefined
-              ? {}
+            ...(asyncOnlyCustomMouse
+              ? { onMouse: undefined }
               : {
                   onMouse: (event) => {
                     const customHandled = onMouse?.(event);
