@@ -582,12 +582,23 @@ import assert from "node:assert/strict";
 import { createComponentTestRenderer } from "@sytui/testing";
 
 const prompts = [];
-const workspace = createAgentWorkspace((prompt) => prompts.push(prompt), {
-  maxStreamEntries: 1,
+const cancelledRuns = [];
+let submittedRunId;
+let resolvePrompt;
+const promptWork = new Promise((resolve) => {
+  resolvePrompt = resolve;
+});
+const workspace = createAgentWorkspace((prompt, runId) => {
+  prompts.push(prompt);
+  submittedRunId = runId;
+  return promptWork;
+}, {
+  maxStreamEntries: 2,
+  onCancel: (runId) => cancelledRuns.push(runId),
 });
 const renderer = createComponentTestRenderer(workspace.source, {
   actionRegistry: workspace.actionRegistry,
-  viewport: { columns: 120, rows: 24 },
+  viewport: { columns: 120, rows: 96 },
 });
 
 try {
@@ -617,7 +628,7 @@ try {
   await renderer.user.idle();
 
   assert.equal(renderer.output.frame.columns, 120);
-  assert.equal(renderer.output.frame.rows, 24);
+  assert.equal(renderer.output.frame.rows, 96);
   assert.equal(renderer.screen.getByRole("log", { name: "agent output" }).role, "log");
   assert.equal(renderer.screen.getByRole("list", { name: "approvals" }).role, "list");
   assert.match(renderer.screen.captureText(), /tail/u);
@@ -701,17 +712,72 @@ try {
   workspace.composer.setValue("summarize");
   await renderer.user.idle();
   const send = renderer.screen.getByRole("button", { name: "send" });
-  assert.equal((await renderer.user.clickTarget(send)).ok, true);
+  assert.notEqual(send.nodeId, null);
+  const pendingSubmit = Promise.resolve(
+    workspace.actions["agent.submit"]({
+      nodeId: send.nodeId,
+      actionId: "agent.submit",
+      commandId: "agent.submit",
+      inputRoute: "programmatic",
+    }),
+  );
+  await Promise.resolve();
   await renderer.user.idle();
   assert.deepEqual(prompts, ["summarize"]);
+  assert.notEqual(submittedRunId, undefined);
+  assert.notEqual(renderer.screen.queryByRole("button", { name: "stop" }), null);
+  assert.equal(
+    workspace.ingest({ type: "assistant.started", id: submittedRunId, title: "response" }),
+    true,
+  );
+  assert.equal(workspace.ingest({ type: "tool.started", id: "live-tool", tool: "tests" }), true);
+  await renderer.user.idle();
   const stop = renderer.screen.getByRole("button", { name: "stop" });
   assert.equal((await renderer.user.clickTarget(stop)).ok, true);
   await renderer.user.idle();
+  assert.deepEqual(cancelledRuns, [submittedRunId]);
+  const pointerRunId = submittedRunId;
+  assert.equal(workspace.stream.snapshot.entries.find((entry) => entry.id === submittedRunId)?.status, "cancelled");
+  assert.equal(workspace.stream.snapshot.entries.find((entry) => entry.id === "live-tool")?.status, "running");
+  assert.equal(renderer.screen.queryByRole("button", { name: "stop" }), null);
+  resolvePrompt();
+  await pendingSubmit;
 
-  const resized = await renderer.user.resize(20, 24);
+  workspace.composer.setValue("escape");
+  await renderer.user.idle();
+  const secondSubmit = Promise.resolve(
+    workspace.actions["agent.submit"]({
+      nodeId: send.nodeId,
+      actionId: "agent.submit",
+      commandId: "agent.submit",
+      inputRoute: "programmatic",
+    }),
+  );
+  await secondSubmit;
+  assert.deepEqual(prompts, ["summarize", "escape"]);
+  assert.notEqual(submittedRunId, undefined);
+  const escapeRunId = submittedRunId;
+  assert.equal(workspace.ingest({ type: "assistant.started", id: escapeRunId, title: "escape" }), true);
+  assert.equal(workspace.ingest({ type: "tool.started", id: "escape-tool", tool: "tests" }), true);
+  await renderer.user.idle();
+  const stopForEscape = renderer.screen.getByRole("button", { name: "stop" });
+  assert.notEqual(stopForEscape.nodeId, null);
+  const escape = await workspace.actionRegistry.dispatch(
+    renderer.output.scene,
+    stopForEscape.nodeId,
+    { kind: "keyboard", key: "Escape", modifiers: [] },
+  );
+  assert.equal(escape.ok, true);
+  await renderer.user.idle();
+  assert.deepEqual(cancelledRuns, [pointerRunId, escapeRunId]);
+  assert.equal(workspace.stream.snapshot.entries.find((entry) => entry.id === escapeRunId)?.status, "cancelled");
+  assert.equal(workspace.stream.snapshot.entries.find((entry) => entry.id === "escape-tool")?.status, "running");
+  assert.equal(renderer.screen.queryByRole("button", { name: "stop" }), null);
+
+  const resized = await renderer.user.resize(20, 96);
   assert.equal(resized.ok, true);
   assert.equal(renderer.output.frame.columns, 20);
-  assert.equal(renderer.output.frame.rows, 24);
+  assert.equal(renderer.output.frame.rows, 96);
   assert.equal(renderer.screen.getByRole("log", { name: "agent output" }).role, "log");
   assert.equal(renderer.screen.getByRole("list", { name: "questions" }).role, "list");
   assert.match(renderer.screen.captureText(), /agent/u);
@@ -720,7 +786,7 @@ try {
   workspace.dispose();
 }
 `;
-  writeFileSync(fixture, `${recipe.source}\n${renderCheck}`, "utf8");
+  writeFileSync(fixture, `${recipe.source}\n${renderCheck}\n${rejectedPromptCheck()}`, "utf8");
   const result = spawnSync(process.execPath, [TSX_CLI, "--tsconfig", tsconfig, fixture], {
     cwd: REPOSITORY_ROOT,
     encoding: "utf8",
@@ -730,6 +796,28 @@ try {
     0,
     `agent integration recipe failed:\n${result.stdout}${result.stderr}`,
   );
+}
+
+function rejectedPromptCheck() {
+  return String.raw`
+const rejected = createAgentWorkspace(() => Promise.reject(new Error("transport unavailable")));
+const rejectedRenderer = createComponentTestRenderer(rejected.source, {
+  actionRegistry: rejected.actionRegistry,
+  viewport: { columns: 120, rows: 96 },
+});
+try {
+  rejected.composer.setValue("retry");
+  await rejectedRenderer.user.idle();
+  const rejectedSend = rejectedRenderer.screen.getByRole("button", { name: "send" });
+  assert.equal((await rejectedRenderer.user.clickTarget(rejectedSend)).ok, true);
+  await rejectedRenderer.user.idle();
+  assert.match(rejectedRenderer.screen.captureText(), /unable to submit prompt/u);
+  assert.equal(rejectedRenderer.screen.queryByRole("button", { name: "stop" }), null);
+} finally {
+  assert.equal(rejectedRenderer.dispose().ok, true);
+  rejected.dispose();
+}
+`;
 }
 
 void test("runs the agent integration recipe at 120 and 20 columns", () =>

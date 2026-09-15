@@ -80,6 +80,8 @@ export type AgentEvent =
 export interface AgentWorkspaceOptions {
   readonly maxStreamEntries?: number;
   readonly maxStreamBytes?: number;
+  /** Cancels the submitted external run identified by the assistant ID. */
+  readonly onCancel?: (runId: string) => void;
 }
 
 export interface AgentWorkspace {
@@ -98,7 +100,7 @@ export interface AgentWorkspace {
   readonly dispose: () => void;
 }
 
-type AgentPromptHandler = (prompt: string) => void;
+type AgentPromptHandler = (prompt: string, runId: string) => void | Promise<void>;
 
 export function createAgentWorkspace(
   onPrompt: AgentPromptHandler = () => undefined,
@@ -112,8 +114,11 @@ export function createAgentWorkspace(
   const questions = new QuestionQueueController();
   const composer = new TextInputController({ multiline: true, maxLength: 4_096 });
   const controllerSet = new ControllerSet({ stream, approvals, questions, composer });
+  const onCancel = options.onCancel ?? (() => undefined);
   let composerStatus: "idle" | "loading" | "error" | "success" = "idle";
   let composerMessage: string | undefined;
+  let activeAssistantId: string | null = null;
+  let nextRunId = 0n;
 
   const render = (_state: null, context?: RenderContext): UIElement => {
     const columns = context?.viewport.columns ?? 80;
@@ -189,15 +194,24 @@ export function createAgentWorkspace(
           event.content === undefined
             ? stream.complete(event.id)
             : stream.complete(event.id, event.content);
-        if (result.ok) setComposer("success", "complete");
+        if (result.ok) {
+          if (activeAssistantId === event.id) activeAssistantId = null;
+          setComposer("success", "complete");
+        }
         break;
       case "assistant.failed":
         result = stream.fail(event.id, event.error);
-        if (result.ok) setComposer("error", "agent response failed");
+        if (result.ok) {
+          if (activeAssistantId === event.id) activeAssistantId = null;
+          setComposer("error", "agent response failed");
+        }
         break;
       case "assistant.cancelled":
         result = stream.cancel(event.id);
-        if (result.ok) setComposer("idle", "cancelled");
+        if (result.ok) {
+          if (activeAssistantId === event.id) activeAssistantId = null;
+          setComposer("idle", "cancelled");
+        }
         break;
       case "tool.started":
         result = stream.append({
@@ -251,20 +265,36 @@ export function createAgentWorkspace(
     "question.reply": controllerHandler,
     "question.cancel": controllerHandler,
     "question.expire": controllerHandler,
-    "agent.submit": (_context: UIActionContext): void => {
+    "agent.submit": async (_context: UIActionContext): Promise<void> => {
       const prompt = composer.snapshot.value.trim();
       if (prompt.length === 0 || composerStatus === "loading") return;
+      const runId = `assistant-run-${String(++nextRunId)}`;
+      activeAssistantId = runId;
       setComposer("loading", "waiting for agent...");
       try {
-        onPrompt(prompt);
+        await onPrompt(prompt, runId);
       } catch {
-        setComposer("error", "unable to submit prompt");
+        if (activeAssistantId === runId) {
+          activeAssistantId = null;
+          setComposer("error", "unable to submit prompt");
+        }
       }
     },
     "agent.cancel": (_context: UIActionContext): void => {
-      const activeId = stream.snapshot.activeId;
-      if (activeId !== null) ingest({ type: "assistant.cancelled", id: activeId });
-      else setComposer("idle", "cancelled");
+      const runId = activeAssistantId;
+      if (runId === null) {
+        setComposer("idle", "cancelled");
+        return;
+      }
+      try {
+        onCancel(runId);
+      } catch {
+        setComposer("error", "unable to cancel agent");
+        return;
+      }
+      const cancelled = stream.cancel(runId);
+      if (cancelled.ok || activeAssistantId === runId) activeAssistantId = null;
+      setComposer("idle", "cancelled");
     },
   });
   const actionRegistry = createActionRegistry();
@@ -305,6 +335,11 @@ export function createAgentWorkspace(
 `createApp({ source: workspace.source, actions: workspace.actions })` is the
 facade path. A headless harness can pass `workspace.actionRegistry` to
 `createComponentTestRenderer`; both paths invoke the same controller adapter.
+`onPrompt` receives the submitted prompt and its generated assistant/run ID;
+return a promise when the external transport is asynchronous. Pass
+`onCancel` in the options to cancel that same run ID. A late resolution or
+rejection from an older submission cannot change the state of a newer one; a
+rejection from the current submission is caught and shown as a Composer error.
 Keep queue action IDs stable, and let the queue's instance token travel through
 the action binding. An old approve, reject, answer, or cancel action therefore
 cannot resolve a newer request that reused the same visible ID.
@@ -323,6 +358,12 @@ Do not add a second callback for a pointer click. Register each command once,
 and exercise both routes against the same current scene. The action registry
 rejects a stale scene target; render again after a controller mutation before
 dispatching the next event.
+
+`agent.cancel` calls `onCancel` with only the submitted assistant/run ID and
+then cancels that assistant entry. It does not use the stream's generic active
+entry, so a concurrently running tool remains running. The stop button and
+`Escape` return the Composer to idle only after the cancellation request was
+admitted; a callback failure stays visible as an error.
 
 ## Keep the stream bounded and the render useful
 
