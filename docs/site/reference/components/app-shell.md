@@ -6,7 +6,7 @@
 
 AppShell component.
 
-- **Catalogue revision:** `0.30`
+- **Catalogue revision:** `0.31`
 - **Group:** `layout`
 
 ## Aliases
@@ -53,16 +53,28 @@ AppShell component.
 - **Default:** None
 - **Precedence:** `defaultRecipe` -> `className` -> `style` -> `partStyles`
 
+## Cookbook
+
+See the [Responsive layout cookbook](../../guides/responsive-layout.md) for a complete public recipe.
+
 ## Examples
 
 ### AppShell
 
 ```tsx
-<AppShell />
+<AppShell className="bg-canvas" columns={80} label="build dashboard" rows={24}>
+  Build dashboard
+</AppShell>
 ```
 
 Props:
 
 ```json
-{}
+{
+  "children": "Build dashboard",
+  "className": "bg-canvas",
+  "columns": 80,
+  "label": "build dashboard",
+  "rows": 24
+}
 ```

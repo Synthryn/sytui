@@ -6,7 +6,7 @@
 
 Sidebar component.
 
-- **Catalogue revision:** `0.30`
+- **Catalogue revision:** `0.31`
 - **Group:** `layout`
 
 ## Aliases

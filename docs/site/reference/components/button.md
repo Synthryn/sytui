@@ -6,7 +6,7 @@
 
 Button component.
 
-- **Catalogue revision:** `0.30`
+- **Catalogue revision:** `0.31`
 - **Group:** `forms`
 
 ## Aliases
@@ -53,16 +53,37 @@ Button component.
 - **Default:** `ui-button`
 - **Precedence:** `defaultRecipe` -> `className` -> `style` -> `partStyles`
 
+## Cookbook
+
+See the [Keyboard, pointer, and responsive styling cookbook](../../guides/keyboard-pointer-responsive.md) for a complete public recipe.
+
 ## Examples
 
 ### Button
 
 ```tsx
-<Button />
+<Button
+  className="focus:underline"
+  commandId="build.run"
+  label="run build"
+  partStyles={{ content: { className: "bold" } }}
+>
+  Run build
+</Button>
 ```
 
 Props:
 
 ```json
-{}
+{
+  "children": "Run build",
+  "className": "focus:underline",
+  "commandId": "build.run",
+  "label": "run build",
+  "partStyles": {
+    "content": {
+      "className": "bold"
+    }
+  }
+}
 ```

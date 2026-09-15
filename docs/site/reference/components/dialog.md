@@ -6,7 +6,7 @@
 
 Dialog component.
 
-- **Catalogue revision:** `0.30`
+- **Catalogue revision:** `0.31`
 - **Group:** `overlays`
 
 ## Aliases
@@ -64,16 +64,46 @@ Dialog component.
 - **Default:** None
 - **Precedence:** `defaultRecipe` -> `className` -> `style` -> `partStyles`
 
+## Cookbook
+
+See the [Navigation and overlays cookbook](../../guides/navigation-overlays.md) for a complete public recipe.
+
 ## Examples
 
 ### Dialog
 
 ```tsx
-<Dialog />
+import { DialogController } from "sytui/ui";
+
+const controller = new DialogController({ open: true });
+
+const dialogExample = [
+  <Dialog
+    className="bg-surface border-border"
+    closeCommandId="dialog.close"
+    controller={controller}
+    description="Review the latest build before publishing."
+    label="build details"
+    partStyles={{ content: { className: "p-1" } }}
+    title="Build details"
+  />,
+];
 ```
 
 Props:
 
 ```json
-{}
+{
+  "className": "bg-surface border-border",
+  "closeCommandId": "dialog.close",
+  "controller": "DialogController",
+  "description": "Review the latest build before publishing.",
+  "label": "build details",
+  "partStyles": {
+    "content": {
+      "className": "p-1"
+    }
+  },
+  "title": "Build details"
+}
 ```

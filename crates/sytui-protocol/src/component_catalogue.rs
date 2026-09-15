@@ -7,14 +7,14 @@
 /// Stable identity of the component catalogue contract.
 pub const COMPONENT_CATALOGUE_CONTRACT_ID: &str = "sytui.component-catalogue";
 /// Immutable major.minor component catalogue revision.
-pub const COMPONENT_CATALOGUE_REVISION: &str = "0.30";
+pub const COMPONENT_CATALOGUE_REVISION: &str = "0.31";
 /// Digest algorithm used by the canonical component catalogue bytes.
 pub const COMPONENT_CATALOGUE_HASH_ALGORITHM: &str = "sha256";
 /// Digest scope used by the canonical component catalogue bytes.
 pub const COMPONENT_CATALOGUE_DIGEST_SCOPE: &str = "canonical-json-with-hash-omitted";
 /// SHA-256 digest of the canonical component catalogue bytes.
 pub const COMPONENT_CATALOGUE_HASH: &str =
-    "fa92363b9c38f7fd0a77271110cb5fbf3dac0fabde44c5ad5ccf771ff711c70f";
+    "8df53d7a2ed326d748ba6e968928cc70bf7ce9595dc478e8ddd67b272ac195f2";
 
 /// Recipe metadata shared by all component projections.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -161,8 +161,8 @@ pub const COMPONENT_CATALOGUE: &[ComponentCatalogueMetadata] = &[
         examples: &[ComponentCatalogueExample {
             id: "default",
             title: "AppShell",
-            source: "<AppShell />",
-            props: "{}",
+            source: "<AppShell className=\"bg-canvas\" columns={80} label=\"build dashboard\" rows={24}>\n  Build dashboard\n</AppShell>",
+            props: "{\"children\":\"Build dashboard\",\"className\":\"bg-canvas\",\"columns\":80,\"label\":\"build dashboard\",\"rows\":24}",
         }],
     },
     ComponentCatalogueMetadata {
@@ -323,8 +323,8 @@ pub const COMPONENT_CATALOGUE: &[ComponentCatalogueMetadata] = &[
         examples: &[ComponentCatalogueExample {
             id: "default",
             title: "Button",
-            source: "<Button />",
-            props: "{}",
+            source: "<Button\n  className=\"focus:underline\"\n  commandId=\"build.run\"\n  label=\"run build\"\n  partStyles={{ content: { className: \"bold\" } }}\n>\n  Run build\n</Button>",
+            props: "{\"children\":\"Run build\",\"className\":\"focus:underline\",\"commandId\":\"build.run\",\"label\":\"run build\",\"partStyles\":{\"content\":{\"className\":\"bold\"}}}",
         }],
     },
     ComponentCatalogueMetadata {
@@ -647,8 +647,8 @@ pub const COMPONENT_CATALOGUE: &[ComponentCatalogueMetadata] = &[
         examples: &[ComponentCatalogueExample {
             id: "default",
             title: "Composer",
-            source: "<Composer />",
-            props: "{}",
+            source: "import { TextInputController } from \"sytui/ui\";\n\nconst controller = new TextInputController({ value: \"Review the latest build\" });\n\nconst composerExample = [\n  <Composer\n    className=\"bg-surface border-border\"\n    controller={controller}\n    label=\"assistant message\"\n    partStyles={{ editor: { className: \"focus:underline\" } }}\n    placeholder=\"Ask about this build\"\n    submitCommandId=\"message.send\"\n  />,\n];",
+            props: "{\"className\":\"bg-surface border-border\",\"controller\":\"TextInputController\",\"label\":\"assistant message\",\"partStyles\":{\"editor\":{\"className\":\"focus:underline\"}},\"placeholder\":\"Ask about this build\",\"submitCommandId\":\"message.send\",\"value\":\"Review the latest build\"}",
         }],
     },
     ComponentCatalogueMetadata {
@@ -802,8 +802,8 @@ pub const COMPONENT_CATALOGUE: &[ComponentCatalogueMetadata] = &[
         examples: &[ComponentCatalogueExample {
             id: "default",
             title: "Dialog",
-            source: "<Dialog />",
-            props: "{}",
+            source: "import { DialogController } from \"sytui/ui\";\n\nconst controller = new DialogController({ open: true });\n\nconst dialogExample = [\n  <Dialog\n    className=\"bg-surface border-border\"\n    closeCommandId=\"dialog.close\"\n    controller={controller}\n    description=\"Review the latest build before publishing.\"\n    label=\"build details\"\n    partStyles={{ content: { className: \"p-1\" } }}\n    title=\"Build details\"\n  />,\n];",
+            props: "{\"className\":\"bg-surface border-border\",\"closeCommandId\":\"dialog.close\",\"controller\":\"DialogController\",\"description\":\"Review the latest build before publishing.\",\"label\":\"build details\",\"partStyles\":{\"content\":{\"className\":\"p-1\"}},\"title\":\"Build details\"}",
         }],
     },
     ComponentCatalogueMetadata {
@@ -1228,8 +1228,8 @@ pub const COMPONENT_CATALOGUE: &[ComponentCatalogueMetadata] = &[
         examples: &[ComponentCatalogueExample {
             id: "default",
             title: "Input",
-            source: "<Input />",
-            props: "{}",
+            source: "import { TextInputController } from \"sytui/ui\";\n\nconst controller = new TextInputController({ value: \"release\" });\n\nconst inputExample = [\n  <Input\n    className=\"bg-surface border-border\"\n    controller={controller}\n    label=\"search query\"\n    partStyles={{ input: { className: \"focus:underline\" } }}\n    placeholder=\"Search builds\"\n  />,\n];",
+            props: "{\"className\":\"bg-surface border-border\",\"controller\":\"TextInputController\",\"label\":\"search query\",\"partStyles\":{\"input\":{\"className\":\"focus:underline\"}},\"placeholder\":\"Search builds\",\"value\":\"release\"}",
         }],
     },
     ComponentCatalogueMetadata {
@@ -1667,8 +1667,8 @@ pub const COMPONENT_CATALOGUE: &[ComponentCatalogueMetadata] = &[
         examples: &[ComponentCatalogueExample {
             id: "default",
             title: "Panel",
-            source: "<Panel />",
-            props: "{}",
+            source: "<Panel className=\"col gap-1 p-1 bg-surface border-border\" label=\"build overview\">\n  Build overview\n</Panel>",
+            props: "{\"children\":\"Build overview\",\"className\":\"col gap-1 p-1 bg-surface border-border\",\"label\":\"build overview\"}",
         }],
     },
     ComponentCatalogueMetadata {

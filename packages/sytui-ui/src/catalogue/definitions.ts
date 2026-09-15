@@ -11,15 +11,13 @@ import { CodeBlock } from "../code-block.ts";
 import { ContextMenu } from "../context-menu.ts";
 import { Diff } from "../diff.ts";
 import { DocumentEditor } from "../document-editor-view.ts";
-import { Composer } from "../composer.ts";
 import { Inspector } from "./inspector.ts";
-import { AppShell } from "./shell.ts";
 import { Chart } from "./chart.ts";
 import { CommandPalette } from "./palette.ts";
 import { CompactActions } from "../compact-actions.ts";
 import { StatusBar } from "./status.ts";
 import { Tree } from "./tree.ts";
-import { Input, Button, Radio, Switch, Text } from "../controls.ts";
+import { Radio, Switch, Text } from "../controls.ts";
 import { Editor, Popover } from "../overlays.ts";
 import { EmptyState, FailureState, LoadingState, StatusState } from "../states.ts";
 import { KeyboardLegend } from "../legend.ts";
@@ -41,7 +39,7 @@ import { SegmentedControl } from "../segmented-control.ts";
 import { Select } from "../select.ts";
 import { SplitPane } from "../split-pane.ts";
 import { ResizableRegion } from "../resizable-region.ts";
-import { Stack, Sidebar, Navbar, Panel, Focusable } from "../layout.ts";
+import { Stack, Sidebar, Navbar, Focusable } from "../layout.ts";
 import { Box, Column, Overlay, Row } from "../layout-primitives.ts";
 import { StructuredToolParts } from "../structured-tool-parts.ts";
 import { Table } from "../table.ts";
@@ -62,6 +60,14 @@ import {
   Tooltip,
 } from "../catalogue-phase2.ts";
 import { component, deferredComponent } from "./registry-support.ts";
+import {
+  APP_SHELL_DEFINITION,
+  BUTTON_DEFINITION,
+  COMPOSER_DEFINITION,
+  DIALOG_DEFINITION,
+  INPUT_DEFINITION,
+  PANEL_DEFINITION,
+} from "./example-definitions.ts";
 import {
   CODE_BLOCK_PROPS,
   CHART_PROPS,
@@ -86,7 +92,6 @@ import {
   CONTEXT_MENU_PROPS,
   DRAWER_PROPS,
   EDITOR_PROPS,
-  INPUT_PROPS,
   METER_PROPS,
   MENU_PROPS,
   PAGINATION_PROPS,
@@ -161,17 +166,9 @@ const contentStates = ["default", "empty", "truncated"];
 const interactiveStates = ["default", "focused", "disabled"];
 const collectionStates = ["default", "selected", "empty"];
 const feedbackStates = ["default", "loading", "failure"];
-const composerProps = ["value", "status", "loading", "partStyles"];
 
 export const DEFINITIONS: readonly CatalogueDefinition[] = Object.freeze([
-  component(
-    AppShell,
-    "AppShell",
-    "layout",
-    ["columns", "rows", "navbar", "sidebar", "children"],
-    layoutStates,
-    { columns: 80, rows: 24, children: sampleText },
-  ),
+  APP_SHELL_DEFINITION,
   component(CenteredStage, "CenteredStage", "layout", CENTERED_STAGE_PROPS, layoutStates, {
     children: sampleText,
   }),
@@ -201,9 +198,7 @@ export const DEFINITIONS: readonly CatalogueDefinition[] = Object.freeze([
     columns: 80,
     children: sampleText,
   }),
-  component(Panel, "Panel", "layout", ["children", "label"], layoutStates, {
-    children: sampleText,
-  }),
+  PANEL_DEFINITION,
   component(Focusable, "Focusable", "layout", ["children", "role", "disabled"], interactiveStates, {
     children: sampleText,
   }),
@@ -364,25 +359,13 @@ export const DEFINITIONS: readonly CatalogueDefinition[] = Object.freeze([
   component(ThemePreview, "ThemePreview", "content", ["theme", "environment"], contentStates, {
     theme,
   }),
-  component(
-    Button,
-    "Button",
-    "forms",
-    ["children", "label", "disabled", "partStyles"],
-    interactiveStates,
-    {
-      label: "Run",
-      children: sampleText,
-    },
-  ),
-  component(Input, "Input", "forms", INPUT_PROPS, interactiveStates, {
-    value: "Example",
-  }),
+  BUTTON_DEFINITION,
+  INPUT_DEFINITION,
   component(Editor, "Editor", "forms", EDITOR_PROPS, interactiveStates, {
     value: "Example",
     columns: 80,
   }),
-  component(Composer, "Composer", "forms", composerProps, interactiveStates, { columns: 80 }),
+  COMPOSER_DEFINITION,
   component(Form, "Form", "forms", ["children", "label"], interactiveStates, {
     children: sampleText,
   }),
@@ -520,25 +503,7 @@ export const DEFINITIONS: readonly CatalogueDefinition[] = Object.freeze([
     label: "Save",
     columns: 80,
   }),
-  component(
-    deferredComponent("Dialog"),
-    "Dialog",
-    "overlays",
-    [
-      "children",
-      "open",
-      "modal",
-      "dismissible",
-      "closeOnEscape",
-      "closeOnOutsideClick",
-      "title",
-      "descriptionContent",
-      "close",
-      "partStyles",
-    ],
-    interactiveStates,
-    { open: true, columns: 80, children: sampleText },
-  ),
+  DIALOG_DEFINITION,
   component(deferredComponent("Drawer"), "Drawer", "overlays", DRAWER_PROPS, interactiveStates, {
     open: true,
     columns: 80,

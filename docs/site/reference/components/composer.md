@@ -6,7 +6,7 @@
 
 Composer component.
 
-- **Catalogue revision:** `0.30`
+- **Catalogue revision:** `0.31`
 - **Group:** `forms`
 
 ## Aliases
@@ -58,16 +58,45 @@ Composer component.
 - **Default:** None
 - **Precedence:** `defaultRecipe` -> `className` -> `style` -> `partStyles`
 
+## Cookbook
+
+See the [Website chat cookbook](../../guides/website-chat.md) for a complete public recipe.
+
 ## Examples
 
 ### Composer
 
 ```tsx
-<Composer />
+import { TextInputController } from "sytui/ui";
+
+const controller = new TextInputController({ value: "Review the latest build" });
+
+const composerExample = [
+  <Composer
+    className="bg-surface border-border"
+    controller={controller}
+    label="assistant message"
+    partStyles={{ editor: { className: "focus:underline" } }}
+    placeholder="Ask about this build"
+    submitCommandId="message.send"
+  />,
+];
 ```
 
 Props:
 
 ```json
-{}
+{
+  "className": "bg-surface border-border",
+  "controller": "TextInputController",
+  "label": "assistant message",
+  "partStyles": {
+    "editor": {
+      "className": "focus:underline"
+    }
+  },
+  "placeholder": "Ask about this build",
+  "submitCommandId": "message.send",
+  "value": "Review the latest build"
+}
 ```

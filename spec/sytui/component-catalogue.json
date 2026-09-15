@@ -1,9 +1,9 @@
 {
   "contractId": "sytui.component-catalogue",
-  "revision": "0.30",
+  "revision": "0.31",
   "hashAlgorithm": "sha256",
   "digestScope": "canonical-json-with-hash-omitted",
-  "hash": "fa92363b9c38f7fd0a77271110cb5fbf3dac0fabde44c5ad5ccf771ff711c70f",
+  "hash": "8df53d7a2ed326d748ba6e968928cc70bf7ce9595dc478e8ddd67b272ac195f2",
   "components": [
     {
       "name": "Accordion",
@@ -95,8 +95,14 @@
       "examples": [
         {
           "id": "default",
-          "props": {},
-          "source": "<AppShell />",
+          "props": {
+            "children": "Build dashboard",
+            "className": "bg-canvas",
+            "columns": 80,
+            "label": "build dashboard",
+            "rows": 24
+          },
+          "source": "<AppShell className=\"bg-canvas\" columns={80} label=\"build dashboard\" rows={24}>\n  Build dashboard\n</AppShell>",
           "title": "AppShell"
         }
       ]
@@ -269,8 +275,18 @@
       "examples": [
         {
           "id": "default",
-          "props": {},
-          "source": "<Button />",
+          "props": {
+            "children": "Run build",
+            "className": "focus:underline",
+            "commandId": "build.run",
+            "label": "run build",
+            "partStyles": {
+              "content": {
+                "className": "bold"
+              }
+            }
+          },
+          "source": "<Button\n  className=\"focus:underline\"\n  commandId=\"build.run\"\n  label=\"run build\"\n  partStyles={{ content: { className: \"bold\" } }}\n>\n  Run build\n</Button>",
           "title": "Button"
         }
       ]
@@ -627,8 +643,20 @@
       "examples": [
         {
           "id": "default",
-          "props": {},
-          "source": "<Composer />",
+          "props": {
+            "className": "bg-surface border-border",
+            "controller": "TextInputController",
+            "label": "assistant message",
+            "partStyles": {
+              "editor": {
+                "className": "focus:underline"
+              }
+            },
+            "placeholder": "Ask about this build",
+            "submitCommandId": "message.send",
+            "value": "Review the latest build"
+          },
+          "source": "import { TextInputController } from \"sytui/ui\";\n\nconst controller = new TextInputController({ value: \"Review the latest build\" });\n\nconst composerExample = [\n  <Composer\n    className=\"bg-surface border-border\"\n    controller={controller}\n    label=\"assistant message\"\n    partStyles={{ editor: { className: \"focus:underline\" } }}\n    placeholder=\"Ask about this build\"\n    submitCommandId=\"message.send\"\n  />,\n];",
           "title": "Composer"
         }
       ]
@@ -790,8 +818,20 @@
       "examples": [
         {
           "id": "default",
-          "props": {},
-          "source": "<Dialog />",
+          "props": {
+            "className": "bg-surface border-border",
+            "closeCommandId": "dialog.close",
+            "controller": "DialogController",
+            "description": "Review the latest build before publishing.",
+            "label": "build details",
+            "partStyles": {
+              "content": {
+                "className": "p-1"
+              }
+            },
+            "title": "Build details"
+          },
+          "source": "import { DialogController } from \"sytui/ui\";\n\nconst controller = new DialogController({ open: true });\n\nconst dialogExample = [\n  <Dialog\n    className=\"bg-surface border-border\"\n    closeCommandId=\"dialog.close\"\n    controller={controller}\n    description=\"Review the latest build before publishing.\"\n    label=\"build details\"\n    partStyles={{ content: { className: \"p-1\" } }}\n    title=\"Build details\"\n  />,\n];",
           "title": "Dialog"
         }
       ]
@@ -1271,8 +1311,19 @@
       "examples": [
         {
           "id": "default",
-          "props": {},
-          "source": "<Input />",
+          "props": {
+            "className": "bg-surface border-border",
+            "controller": "TextInputController",
+            "label": "search query",
+            "partStyles": {
+              "input": {
+                "className": "focus:underline"
+              }
+            },
+            "placeholder": "Search builds",
+            "value": "release"
+          },
+          "source": "import { TextInputController } from \"sytui/ui\";\n\nconst controller = new TextInputController({ value: \"release\" });\n\nconst inputExample = [\n  <Input\n    className=\"bg-surface border-border\"\n    controller={controller}\n    label=\"search query\"\n    partStyles={{ input: { className: \"focus:underline\" } }}\n    placeholder=\"Search builds\"\n  />,\n];",
           "title": "Input"
         }
       ]
@@ -1740,8 +1791,12 @@
       "examples": [
         {
           "id": "default",
-          "props": {},
-          "source": "<Panel />",
+          "props": {
+            "children": "Build overview",
+            "className": "col gap-1 p-1 bg-surface border-border",
+            "label": "build overview"
+          },
+          "source": "<Panel className=\"col gap-1 p-1 bg-surface border-border\" label=\"build overview\">\n  Build overview\n</Panel>",
           "title": "Panel"
         }
       ]

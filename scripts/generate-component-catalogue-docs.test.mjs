@@ -1,6 +1,16 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { readdirSync, readFileSync } from "node:fs";
+import { createRequire } from "node:module";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { spawnSync } from "node:child_process";
 import { join, resolve } from "node:path";
 import test from "node:test";
 
@@ -8,6 +18,13 @@ import { buildFiles, codeSpan, slugFor } from "./generate-component-catalogue-do
 
 const ROOT = resolve(import.meta.dirname, "..");
 const COMPONENTS_DIR = resolve(ROOT, "docs/site/reference/components");
+const TYPESCRIPT_CLI = resolve(
+  createRequire(import.meta.url).resolve("typescript"),
+  "..",
+  "..",
+  "bin",
+  "tsc",
+);
 const manifest = JSON.parse(
   readFileSync(resolve(ROOT, "spec/sytui/component-catalogue.json"), "utf8"),
 );
@@ -45,6 +62,105 @@ void test("links every component and publishes its metadata and examples", () =>
       assert.match(page, new RegExp(escapeRegExp(example.source), "u"));
       assert.deepEqual(JSON.parse(propBlocks[exampleIndex]?.[1] ?? "null"), example.props);
     });
+  }
+});
+
+void test("publishes focused public examples with styling and cookbook recipes", () => {
+  const files = buildFiles(manifest);
+  const expectations = {
+    AppShell: { cookbook: "responsive-layout.md" },
+    Button: { command: "commandId", cookbook: "keyboard-pointer-responsive.md", part: "content" },
+    Composer: {
+      command: "submitCommandId",
+      controller: true,
+      cookbook: "website-chat.md",
+      part: "editor",
+    },
+    Dialog: { command: "closeCommandId", cookbook: "navigation-overlays.md", part: "content" },
+    Input: { controller: true, cookbook: "forms-editor.md", part: "input" },
+    Panel: { cookbook: "keyboard-pointer-responsive.md" },
+  };
+
+  for (const [name, expectation] of Object.entries(expectations)) {
+    const component = manifest.components.find((entry) => entry.name === name);
+    assert.ok(component, name);
+    const example = component.examples[0];
+    assert.ok(example, name);
+    assert.notEqual(example.source, `<${name} />`, name);
+    assert.match(example.source, /\bclassName=/u, name);
+    assert.match(example.source, /\blabel=/u, name);
+    if (expectation.command !== undefined)
+      assert.match(example.source, new RegExp(`\\b${expectation.command}=`), name);
+    if (expectation.controller === true) assert.match(example.source, /\bcontroller=/u, name);
+    if (expectation.part !== undefined) {
+      assert.ok(component.parts.includes(expectation.part), `${name} part is not in its contract`);
+      assert.ok(example.props.partStyles, `${name} is missing partStyles`);
+      assert.deepEqual(Object.keys(example.props.partStyles), [expectation.part], name);
+    }
+    const page = files.get(`${slugFor(name)}.md`);
+    assert.ok(page, name);
+    assert.match(
+      page,
+      new RegExp(`\\]\\(\\.\\.\\/\\.\\.\\/guides\\/${expectation.cookbook}\\)`),
+      name,
+    );
+  }
+});
+
+void test("compiles focused examples against public component roots", () => {
+  const scratchRoot = resolve(ROOT, ".cache");
+  mkdirSync(scratchRoot, { recursive: true });
+  const scratch = mkdtempSync(join(scratchRoot, "catalogue-examples-"));
+  try {
+    const focused = manifest.components.filter((entry) =>
+      ["AppShell", "Panel", "Button", "Composer", "Dialog", "Input"].includes(entry.name),
+    );
+    for (const component of focused) {
+      const source = component.examples[0]?.source;
+      assert.ok(source, component.name);
+      const fixture = join(scratch, `${component.name}.tsx`);
+      writeFileSync(
+        fixture,
+        `/** @jsxImportSource sytui */\nimport { ${component.name} } from "sytui/ui";\n\n${source}\n`,
+        "utf8",
+      );
+      const result = spawnSync(
+        process.execPath,
+        [
+          TYPESCRIPT_CLI,
+          "--ignoreConfig",
+          "--noEmit",
+          "--strict",
+          "--target",
+          "ES2022",
+          "--module",
+          "ESNext",
+          "--moduleResolution",
+          "Bundler",
+          "--jsx",
+          "react-jsx",
+          "--jsxImportSource",
+          "sytui",
+          "--types",
+          "node",
+          "--skipLibCheck",
+          "--allowImportingTsExtensions",
+          "--exactOptionalPropertyTypes",
+          "--noUncheckedIndexedAccess",
+          "--verbatimModuleSyntax",
+          "--isolatedModules",
+          fixture,
+        ],
+        { cwd: ROOT, encoding: "utf8" },
+      );
+      assert.equal(
+        result.status,
+        0,
+        `${component.name} example failed:\n${result.stdout}${result.stderr}`,
+      );
+    }
+  } finally {
+    if (existsSync(scratch)) rmSync(scratch, { recursive: true, force: true });
   }
 });
 

@@ -6,7 +6,7 @@
 
 Input component.
 
-- **Catalogue revision:** `0.30`
+- **Catalogue revision:** `0.31`
 - **Group:** `forms`
 
 ## Aliases
@@ -64,16 +64,43 @@ Input component.
 - **Default:** `ui-input`
 - **Precedence:** `defaultRecipe` -> `className` -> `style` -> `partStyles`
 
+## Cookbook
+
+See the [Forms and editor cookbook](../../guides/forms-editor.md) for a complete public recipe.
+
 ## Examples
 
 ### Input
 
 ```tsx
-<Input />
+import { TextInputController } from "sytui/ui";
+
+const controller = new TextInputController({ value: "release" });
+
+const inputExample = [
+  <Input
+    className="bg-surface border-border"
+    controller={controller}
+    label="search query"
+    partStyles={{ input: { className: "focus:underline" } }}
+    placeholder="Search builds"
+  />,
+];
 ```
 
 Props:
 
 ```json
-{}
+{
+  "className": "bg-surface border-border",
+  "controller": "TextInputController",
+  "label": "search query",
+  "partStyles": {
+    "input": {
+      "className": "focus:underline"
+    }
+  },
+  "placeholder": "Search builds",
+  "value": "release"
+}
 ```

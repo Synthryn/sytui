@@ -6,7 +6,7 @@
 
 Panel component.
 
-- **Catalogue revision:** `0.30`
+- **Catalogue revision:** `0.31`
 - **Group:** `layout`
 
 ## Aliases
@@ -49,16 +49,26 @@ Panel component.
 - **Default:** None
 - **Precedence:** `defaultRecipe` -> `className` -> `style` -> `partStyles`
 
+## Cookbook
+
+See the [Keyboard, pointer, and responsive styling cookbook](../../guides/keyboard-pointer-responsive.md) for a complete public recipe.
+
 ## Examples
 
 ### Panel
 
 ```tsx
-<Panel />
+<Panel className="col gap-1 p-1 bg-surface border-border" label="build overview">
+  Build overview
+</Panel>
 ```
 
 Props:
 
 ```json
-{}
+{
+  "children": "Build overview",
+  "className": "col gap-1 p-1 bg-surface border-border",
+  "label": "build overview"
+}
 ```
