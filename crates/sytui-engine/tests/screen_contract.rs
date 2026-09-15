@@ -89,6 +89,20 @@ fn renderer_selection_keeps_wide_graphemes_atomic_and_copies_visible_rows() {
 }
 
 #[test]
+fn renderer_copy_preserves_a_selected_blank_row_before_text() {
+    let run = TextRun::new("\nx", TextStyle::new(9)).expect("bounded run").with_selectable(true);
+    let frame = TextRunBuffer::new(&[run], default_unicode_profile())
+        .expect("text buffer")
+        .layout(2, TextLayoutOptions::default())
+        .expect("text frame");
+    let mut screen = ScreenBuffer::from_frame(&frame).expect("screen");
+    let selection = ScreenSelection::new(ScreenPoint::new(0, 0), ScreenPoint::new(1, 0));
+    screen.apply_selection(Some(selection));
+
+    assert_eq!(screen.copy_selection(selection), "\nx");
+}
+
+#[test]
 fn renderer_selection_uses_composed_cell_location_not_shared_glyph_identity() {
     let text = frame("ab", 2, 9);
     let mut composed = compose(

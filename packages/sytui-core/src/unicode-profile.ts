@@ -1,7 +1,9 @@
 import {
   CJK_UNICODE_WIDTH_RANGES,
   DEFAULT_UNICODE_WIDTH_RANGES,
+  EMOJI_PRESENTATION_WIDTH_RANGES,
   EMOJI_VARIATION_WIDTH_RANGES,
+  EMOJI_TEXT_VARIATION_WIDTH_RANGES,
   type UnicodeWidthRange,
 } from "./unicode-profile-widths.ts";
 
@@ -24,31 +26,122 @@ export function isUnicodeProfileId(value: unknown): value is UnicodeProfileId {
 }
 
 const MARK_PATTERN = /^\p{Mark}$/u;
+
+interface UnicodeWidthState {
+  width: number;
+  componentWidth: number;
+  hasZeroWidthComponent: boolean;
+  visible: boolean;
+  regionalIndicators: number;
+  previousBaseCodePoint: number | undefined;
+  previousBaseWidth: number;
+  emojiPresentation: boolean;
+  pendingZwj: boolean;
+  pendingRegionalPair: boolean;
+}
+
 /** Return the native cell width for one already-segmented grapheme. */
 export function unicodeProfileCellWidth(value: string, profile: UnicodeProfileId): number {
   if (!isUnicodeProfileId(profile) || value.length === 0) return 0;
   for (const character of value) {
     if (isLineBreak(character.codePointAt(0) ?? 0)) return 0;
   }
-  let width = 0;
-  let componentWidth = 0;
-  let hasZeroWidthComponent = false;
-  let visible = false;
-  let regionalIndicators = 0;
-  for (const character of value) {
-    const codePoint = character.codePointAt(0) ?? 0;
-    const characterWidth = unicodeProfileCharacterWidth(codePoint, profile);
-    componentWidth = Math.max(componentWidth, characterWidth);
-    hasZeroWidthComponent ||= characterWidth === 0;
-    if (characterWidth > 0) visible = true;
-    width = Math.max(width, characterWidth);
-    if (isRegionalIndicator(codePoint)) regionalIndicators += 1;
-  }
+  const state = unicodeProfileStringWidth(value, profile);
   const emojiLigature =
-    isKeycapSequence(value) || hasEmojiVariationSelector(value) || regionalIndicators >= 2;
-  if (emojiLigature) width = Math.max(width, 2);
-  if (hasZeroWidthComponent && componentWidth <= 1 && !emojiLigature) width = Math.min(1, width);
-  return visible ? width : 1;
+    value.includes("\u{200d}") ||
+    isKeycapSequence(value) ||
+    hasEmojiVariationSelector(value) ||
+    state.regionalIndicators >= 2;
+  if (state.hasZeroWidthComponent && state.componentWidth <= 1 && !emojiLigature) {
+    state.width = Math.min(1, state.width);
+  }
+  return state.visible ? state.width : 1;
+}
+
+function unicodeProfileStringWidth(value: string, profile: UnicodeProfileId): UnicodeWidthState {
+  const state: UnicodeWidthState = {
+    width: 0,
+    componentWidth: 0,
+    hasZeroWidthComponent: false,
+    visible: false,
+    regionalIndicators: 0,
+    previousBaseCodePoint: undefined,
+    previousBaseWidth: 0,
+    emojiPresentation: false,
+    pendingZwj: false,
+    pendingRegionalPair: false,
+  };
+  for (const character of value) {
+    updateUnicodeWidthState(state, character.codePointAt(0) ?? 0, profile);
+  }
+  return state;
+}
+
+function updateUnicodeWidthState(
+  state: UnicodeWidthState,
+  codePoint: number,
+  profile: UnicodeProfileId,
+): void {
+  const characterWidth = unicodeProfileCharacterWidth(codePoint, profile);
+  state.componentWidth = Math.max(state.componentWidth, characterWidth);
+  state.hasZeroWidthComponent ||= characterWidth === 0;
+  if (characterWidth > 0) state.visible = true;
+  if (isRegionalIndicator(codePoint)) state.regionalIndicators += 1;
+  if (codePoint === 0xfe0e) return updateTextVariationState(state, profile);
+  if (codePoint === 0xfe0f) return updateEmojiVariationState(state);
+  if (state.pendingRegionalPair && isRegionalIndicator(codePoint)) {
+    state.width -= characterWidth;
+    state.pendingRegionalPair = false;
+    state.emojiPresentation = true;
+    return;
+  }
+  if (state.pendingZwj) {
+    state.pendingZwj = false;
+    if (isRegionalIndicator(codePoint)) {
+      state.width += characterWidth;
+      state.pendingRegionalPair = true;
+      state.emojiPresentation = false;
+      return;
+    }
+    if (isEmojiPresentation(codePoint) || isEmojiModifier(codePoint)) {
+      state.emojiPresentation = true;
+      return;
+    }
+  }
+  if (isEmojiModifier(codePoint) && state.emojiPresentation) return;
+  state.width += characterWidth;
+  if (codePoint === 0x200d) {
+    state.pendingZwj = state.emojiPresentation;
+    state.emojiPresentation = false;
+    return;
+  }
+  if (characterWidth > 0) {
+    state.previousBaseCodePoint = codePoint;
+    state.previousBaseWidth = characterWidth;
+  }
+  if (isEmojiPresentation(codePoint)) state.emojiPresentation = true;
+}
+
+function updateTextVariationState(state: UnicodeWidthState, profile: UnicodeProfileId): void {
+  if (
+    profile === "sytui-unicode-17-narrow-v1" &&
+    state.previousBaseCodePoint !== undefined &&
+    isInRange(state.previousBaseCodePoint, EMOJI_TEXT_VARIATION_WIDTH_RANGES)
+  ) {
+    state.width -= Math.max(0, state.previousBaseWidth - 1);
+  }
+  state.emojiPresentation = false;
+  state.pendingZwj = false;
+}
+
+function updateEmojiVariationState(state: UnicodeWidthState): void {
+  if (
+    state.previousBaseCodePoint !== undefined &&
+    isInRange(state.previousBaseCodePoint, EMOJI_VARIATION_WIDTH_RANGES)
+  ) {
+    state.width += Math.max(0, 2 - state.previousBaseWidth);
+    state.emojiPresentation = true;
+  }
 }
 
 /** Return profile-aware widths for each runtime grapheme in a string. */
@@ -86,6 +179,7 @@ function isZeroWidthFormat(codePoint: number): boolean {
     (codePoint >= 0xfe00 && codePoint <= 0xfe0f) ||
     (codePoint >= 0xe0100 && codePoint <= 0xe01ef) ||
     codePoint === 0x200b ||
+    codePoint === 0x200c ||
     codePoint === 0x200d ||
     codePoint === 0x2060 ||
     codePoint === 0xfeff
@@ -108,6 +202,14 @@ function isRegionalIndicator(codePoint: number): boolean {
   return codePoint >= 0x1f1e6 && codePoint <= 0x1f1ff;
 }
 
+function isEmojiPresentation(codePoint: number): boolean {
+  return isInRange(codePoint, EMOJI_PRESENTATION_WIDTH_RANGES);
+}
+
+function isEmojiModifier(codePoint: number): boolean {
+  return codePoint >= 0x1f3fb && codePoint <= 0x1f3ff;
+}
+
 function hasEmojiVariationSelector(value: string): boolean {
   if (!value.includes("\u{fe0f}")) return false;
   const codePoint = value.codePointAt(0);
@@ -115,7 +217,7 @@ function hasEmojiVariationSelector(value: string): boolean {
 }
 
 function isKeycapSequence(value: string): boolean {
-  return /^(?:[0-9#*])(?:\u{fe0f})?\u{20e3}$/u.test(value);
+  return /^(?:[0-9#*])\u{fe0f}\u{20e3}$/u.test(value);
 }
 
 function lookupUnicodeWidth(

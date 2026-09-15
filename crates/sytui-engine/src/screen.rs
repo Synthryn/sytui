@@ -537,7 +537,7 @@ impl ScreenBuffer {
                 cursor = cursor.max(column.saturating_add(glyph.width()));
             }
             let trimmed = line.trim_end_matches(' ');
-            if !output.is_empty() {
+            if row > start_row {
                 output.push('\n');
             }
             output.push_str(trimmed);

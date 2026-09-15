@@ -21,4 +21,15 @@ describe("Unicode profile widths", () => {
       expect(unicodeProfileGraphemeWidths(value, "sytui-unicode-17-cjk-wide-v1")).toEqual([2]);
     },
   );
+
+  it.each([
+    ["⌚︎", [1], [2]],
+    ["क्‍ष", [2], [2]],
+    ["क्‌ष", [1, 1], [1, 1]],
+    ["a‍b", [1, 1], [1, 1]],
+    ["👩‍💻", [2], [2]],
+  ] as const)("matches pinned string width for %s under both profiles", (value, narrow, wide) => {
+    expect(unicodeProfileGraphemeWidths(value, DEFAULT_UNICODE_PROFILE)).toEqual(narrow);
+    expect(unicodeProfileGraphemeWidths(value, "sytui-unicode-17-cjk-wide-v1")).toEqual(wide);
+  });
 });
