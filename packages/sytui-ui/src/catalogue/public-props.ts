@@ -13,6 +13,7 @@ import type { DataGridProps } from "../data-grid.ts";
 import type { MeterProps, PaginationProps, SpinnerProps } from "../catalogue-phase2.ts";
 import type { SecretInputProps } from "../secret-input.ts";
 import type { QRCodeProps } from "../qr-code.ts";
+import type { AsciiHeadingProps } from "../ascii-heading.ts";
 import type {
   EmptyStateProps,
   FailureStateProps,
@@ -266,6 +267,8 @@ export const QR_CODE_PROPS = [
   "label",
 ] as const;
 
+export const ASCII_HEADING_PROPS = ["text", "label", "font", "columns", "noColor"] as const;
+
 type KeysOfUnion<Value> = Value extends unknown ? keyof Value : never;
 // Native input props inherit the optional responsive transport; it is not a catalogue key.
 type ComponentPropKeys<Props> = Exclude<KeysOfUnion<Props>, keyof UICommonProps | "responsive">;
@@ -309,6 +312,7 @@ type PublicPropAssertions = [
   ExactComponentProps<FailureStateProps, typeof STATE_HELPER_PROPS>,
   ExactComponentProps<DataGridProps, typeof DATA_GRID_PROPS>,
   ExactComponentProps<QRCodeProps, typeof QR_CODE_PROPS>,
+  ExactComponentProps<AsciiHeadingProps, typeof ASCII_HEADING_PROPS>,
 ];
 type AssertTrue<Value extends true> = Value;
 export type PublicPropAssertionsAreExact = AssertTrue<PublicPropAssertions[number]>;

@@ -50,6 +50,7 @@ import { Transcript } from "../transcript.ts";
 import { VirtualizedList, type VirtualizedListOptions } from "../virtualized-list.ts";
 import { WhichKey } from "../which-key.ts";
 import { QRCode } from "../qr-code.ts";
+import { AsciiHeading } from "../ascii-heading.ts";
 import {
   Accordion,
   Badge,
@@ -103,6 +104,7 @@ import {
   SWITCH_PROPS,
   TABS_PROPS,
   QR_CODE_PROPS,
+  ASCII_HEADING_PROPS,
 } from "./public-props.ts";
 import { synchronizedDefinitions } from "./synchronized-definitions.ts";
 import type { CatalogueDefinition } from "./registry-types.ts";
@@ -327,6 +329,15 @@ export const DEFINITIONS: readonly CatalogueDefinition[] = Object.freeze([
       content: "https://sytui.dev",
       columns: 80,
     },
+  ),
+  component(
+    AsciiHeading,
+    "AsciiHeading",
+    "content",
+    ASCII_HEADING_PROPS,
+    contentStates,
+    { text: "SyTUI", columns: 80 },
+    { text: "SyTUI", columns: 80 },
   ),
   component(
     KeyboardLegend,

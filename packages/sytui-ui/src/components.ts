@@ -23,6 +23,8 @@ export { Breadcrumb } from "./breadcrumb.ts";
 export type { BreadcrumbItem, BreadcrumbProps } from "./breadcrumb.ts";
 export { Avatar } from "./avatar.ts";
 export type { AvatarPartStyles, AvatarProps, AvatarShape, AvatarStatus } from "./avatar.ts";
+export { AsciiHeading } from "./ascii-heading.ts";
+export type { AsciiHeadingFont, AsciiHeadingProps } from "./ascii-heading.ts";
 export { QRCode } from "./qr-code.ts";
 export type { QRCodeErrorCorrectionLevel, QRCodeMatrix, QRCodeProps } from "./qr-code.ts";
 export { CompactActions } from "./compact-actions.ts";

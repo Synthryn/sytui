@@ -8,8 +8,8 @@ and examples stay searchable and linkable without a second source of truth.
 
 ## Catalogue identity
 
-- **Revision:** `0.31`
-- **Hash:** `8df53d7a2ed326d748ba6e968928cc70bf7ce9595dc478e8ddd67b272ac195f2`
+- **Revision:** `0.32`
+- **Hash:** `f0252cc68cebb271b1a54615b5fa24d4053aa60dd3a9987fc48549ff83a52618`
 - **Source:** `spec/sytui/component-catalogue.json`
 
 ## Feedback
@@ -66,6 +66,7 @@ and examples stay searchable and linkable without a second source of truth.
 
 ## Content
 
+- [`AsciiHeading`](ascii-heading.md) - AsciiHeading component.
 - [`Avatar`](avatar.md) - Avatar component.
 - [`Chart`](chart.md) - Chart component.
 - [`CodeBlock`](code-block.md) - CodeBlock component.

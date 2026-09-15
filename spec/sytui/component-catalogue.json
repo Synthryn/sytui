@@ -1,9 +1,9 @@
 {
   "contractId": "sytui.component-catalogue",
-  "revision": "0.31",
+  "revision": "0.32",
   "hashAlgorithm": "sha256",
   "digestScope": "canonical-json-with-hash-omitted",
-  "hash": "8df53d7a2ed326d748ba6e968928cc70bf7ce9595dc478e8ddd67b272ac195f2",
+  "hash": "f0252cc68cebb271b1a54615b5fa24d4053aa60dd3a9987fc48549ff83a52618",
   "components": [
     {
       "name": "Accordion",
@@ -128,6 +128,33 @@
           "props": {},
           "source": "<ApprovalQueue />",
           "title": "ApprovalQueue"
+        }
+      ]
+    },
+    {
+      "name": "AsciiHeading",
+      "aliases": [],
+      "group": "content",
+      "description": "AsciiHeading component.",
+      "props": ["text", "label", "font", "columns", "noColor"],
+      "states": ["default", "empty", "truncated"],
+      "parts": ["root"],
+      "dataAttributes": ["data-part", "data-state", "data-empty", "data-truncated"],
+      "events": [],
+      "semantics": ["region"],
+      "recipes": {
+        "default": null,
+        "precedence": ["defaultRecipe", "className", "style", "partStyles"]
+      },
+      "examples": [
+        {
+          "id": "default",
+          "props": {
+            "text": "SyTUI",
+            "columns": 80
+          },
+          "source": "<AsciiHeading />",
+          "title": "AsciiHeading"
         }
       ]
     },

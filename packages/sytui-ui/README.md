@@ -62,6 +62,16 @@ const pairingCode = QRCode({
 and eight terminal cells per module. The public `encodeQRCode` helper returns
 the stable cell matrix for hosts that need to own rendering.
 
+`AsciiHeading` renders a bounded ASCII banner when there is room and falls back
+to ordinary `Text` at twenty columns or in monochrome output. It ships only the
+small `standard` and `compact` maps, keeping unsupported Unicode as readable text:
+
+```ts
+import { AsciiHeading } from "@sytui/ui";
+
+const title = AsciiHeading({ columns: 80, text: "SyTUI", font: "standard" });
+```
+
 Command palette entries keep their command ID, so the same application action
 can be reached from keyboard and pointer input without a second UI router:
 

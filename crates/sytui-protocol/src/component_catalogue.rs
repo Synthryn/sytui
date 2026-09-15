@@ -7,14 +7,14 @@
 /// Stable identity of the component catalogue contract.
 pub const COMPONENT_CATALOGUE_CONTRACT_ID: &str = "sytui.component-catalogue";
 /// Immutable major.minor component catalogue revision.
-pub const COMPONENT_CATALOGUE_REVISION: &str = "0.31";
+pub const COMPONENT_CATALOGUE_REVISION: &str = "0.32";
 /// Digest algorithm used by the canonical component catalogue bytes.
 pub const COMPONENT_CATALOGUE_HASH_ALGORITHM: &str = "sha256";
 /// Digest scope used by the canonical component catalogue bytes.
 pub const COMPONENT_CATALOGUE_DIGEST_SCOPE: &str = "canonical-json-with-hash-omitted";
 /// SHA-256 digest of the canonical component catalogue bytes.
 pub const COMPONENT_CATALOGUE_HASH: &str =
-    "8df53d7a2ed326d748ba6e968928cc70bf7ce9595dc478e8ddd67b272ac195f2";
+    "f0252cc68cebb271b1a54615b5fa24d4053aa60dd3a9987fc48549ff83a52618";
 
 /// Recipe metadata shared by all component projections.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -185,6 +185,28 @@ pub const COMPONENT_CATALOGUE: &[ComponentCatalogueMetadata] = &[
             title: "ApprovalQueue",
             source: "<ApprovalQueue />",
             props: "{}",
+        }],
+    },
+    ComponentCatalogueMetadata {
+        name: "AsciiHeading",
+        aliases: &[],
+        group: "content",
+        description: "AsciiHeading component.",
+        props: &["text", "label", "font", "columns", "noColor"],
+        states: &["default", "empty", "truncated"],
+        parts: &["root"],
+        data_attributes: &["data-part", "data-state", "data-empty", "data-truncated"],
+        events: &[],
+        semantics: &["region"],
+        recipes: ComponentCatalogueRecipes {
+            default: None,
+            precedence: &["defaultRecipe", "className", "style", "partStyles"],
+        },
+        examples: &[ComponentCatalogueExample {
+            id: "default",
+            title: "AsciiHeading",
+            source: "<AsciiHeading />",
+            props: "{\"text\":\"SyTUI\",\"columns\":80}",
         }],
     },
     ComponentCatalogueMetadata {

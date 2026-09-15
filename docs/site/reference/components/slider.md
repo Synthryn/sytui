@@ -6,7 +6,7 @@
 
 Slider component.
 
-- **Catalogue revision:** `0.31`
+- **Catalogue revision:** `0.32`
 - **Group:** `forms`
 
 ## Aliases

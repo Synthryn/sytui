@@ -2,6 +2,7 @@ import {
   Button,
   AppShell,
   Alert,
+  AsciiHeading,
   Box,
   Breadcrumb,
   Chart,
@@ -239,6 +240,7 @@ export type * from "./controllers.ts";
 export {
   AppShell,
   Alert,
+  AsciiHeading,
   Avatar,
   Box,
   Breadcrumb,
@@ -428,6 +430,12 @@ export { MAX_TOAST_STACK_ITEMS } from "./toast-stack.ts";
 export type { ToastQueueItem, ToastQueueTone } from "@sytui/controllers";
 export type { CheckboxPartStyles, CheckboxProps } from "./checkbox.ts";
 export type { AvatarPartStyles, AvatarProps, AvatarShape, AvatarStatus } from "./avatar.ts";
+export {
+  DEFAULT_ASCII_HEADING_FONT,
+  MAX_ASCII_HEADING_TEXT_LENGTH,
+  MIN_ASCII_HEADING_COLUMNS,
+} from "./ascii-heading.ts";
+export type { AsciiHeadingFont, AsciiHeadingProps } from "./ascii-heading.ts";
 export {
   DEFAULT_QR_CODE_ERROR_CORRECTION,
   DEFAULT_QR_CODE_FALLBACK,

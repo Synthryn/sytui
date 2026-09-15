@@ -15,6 +15,13 @@ export type {
 
 export { Breadcrumb } from "./breadcrumb.ts";
 export type { BreadcrumbItem, BreadcrumbProps } from "./breadcrumb.ts";
+export {
+  AsciiHeading,
+  DEFAULT_ASCII_HEADING_FONT,
+  MAX_ASCII_HEADING_TEXT_LENGTH,
+  MIN_ASCII_HEADING_COLUMNS,
+} from "./ascii-heading.ts";
+export type { AsciiHeadingFont, AsciiHeadingProps } from "./ascii-heading.ts";
 
 export {
   Chart,
