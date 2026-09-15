@@ -19,7 +19,7 @@ const cases = {
   },
 };
 const testCase = cases[overlay];
-if (testCase === undefined) throw new Error(`unknown showcase overlay: ${String(overlay)}`);
+if (testCase === undefined) throw new Error(`unknown showcase overlay: ${overlay}`);
 
 const showcase = createShowcaseApp();
 try {
