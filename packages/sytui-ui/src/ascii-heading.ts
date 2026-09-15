@@ -1,6 +1,7 @@
 import { boundedGraphemePrefix } from "@sytui/controllers";
 import type { UICommonProps, UIElement } from "@sytui/jsx";
 
+import { withRole } from "./component-helpers.ts";
 import { Text } from "./controls.ts";
 import type { CatalogueComponent } from "./component-types.ts";
 import { boundedColumns } from "./catalogue/shell-policy.ts";
@@ -149,9 +150,14 @@ export const AsciiHeading: CatalogueComponent<AsciiHeadingProps> = (
     !noColor && safeColumns >= MIN_ASCII_HEADING_COLUMNS && supportedText(upper, glyphMap);
   const rendered = canRender ? renderHeading(upper, glyphMap) : text;
   if (canRender && rendered.split("\n").some((line) => line.length > safeColumns)) {
-    return Text({ ...rest, label, text });
+    return Text({ ...rest, label, semantics: withRole(rest.semantics, "region", label), text });
   }
-  return Text({ ...rest, label, text: rendered });
+  return Text({
+    ...rest,
+    label,
+    semantics: withRole(rest.semantics, "region", label),
+    text: rendered,
+  });
 };
 
 function normalizedText(value: unknown): string {
