@@ -1,0 +1,207 @@
+import {
+  createNodeTerminalApp,
+  normalizeTerminalResourceProfile,
+  type InputParserLimits,
+  type NodeHostReadReceipt,
+  type NodeTerminalApp,
+  type StdioJobControlSignalSource,
+  type StdioInputStream,
+  type StdioOutputStream,
+  type TerminalDimensions,
+  type createFacadeInteractionHost,
+} from "@sytui/host-node";
+import {
+  bindAssembledPublicApp,
+  bindJobControlCallbacks,
+  type createInterruptLifecycle,
+  type SytuiInteractionLifecycle,
+} from "./app-lifecycle.ts";
+import type { TextSelectionController } from "@sytui/controllers";
+import type { createActionInteractionOptions } from "./input-binding.ts";
+import { attachPublicNativeApp, publicNativeTerminalOwnership } from "./native-public-bridge.ts";
+import type { trackNativeRoot } from "./native-facade.ts";
+import type { createPublicInteraction } from "./public-interaction.ts";
+import {
+  DEFAULT_RESOURCE_PROFILE,
+  type SytuiAdvancedAppOptions,
+  type SytuiApp,
+  type SytuiRenderOptions,
+  type SytuiRenderRoot,
+} from "./facade-types.ts";
+import type * as PublicTypes from "./public-types.ts";
+import { resolveJobControlOptions, type JobControlOptions } from "./job-control-boundary.ts";
+
+type FacadeInteraction = ReturnType<typeof createFacadeInteractionHost>;
+type InterruptLifecycle = ReturnType<typeof createInterruptLifecycle>;
+
+export function resolvePublicTerminalPolicy(
+  advanced: SytuiAdvancedAppOptions | undefined,
+  runOwnedJobControl: boolean,
+  processBoundaryExplicit: boolean | undefined,
+): JobControlOptions {
+  const terminalOwnership = publicNativeTerminalOwnership(advanced?.nativeSession);
+  return resolveJobControlOptions(
+    advanced?.interrupts,
+    runOwnedJobControl,
+    processBoundaryExplicit,
+    terminalOwnership,
+  );
+}
+
+export interface PublicAppAssemblyRequest<State> {
+  readonly advanced: SytuiAdvancedAppOptions | undefined;
+  readonly canonicalRenderOptions: SytuiRenderOptions;
+  readonly configuredDimensions: TerminalDimensions | undefined;
+  readonly dimensions: TerminalDimensions;
+  readonly interaction: FacadeInteraction;
+  readonly interactionLifecycle: SytuiInteractionLifecycle;
+  readonly interactionOptions: ReturnType<typeof createActionInteractionOptions>;
+  readonly interactionSurface: ReturnType<typeof createPublicInteraction>[1];
+  readonly keymap: PublicTypes.SytuiCompiledKeymap | null;
+  readonly lifecycle: InterruptLifecycle;
+  readonly jobControlOptions: JobControlOptions;
+  readonly onAssembled: (assembled: NodeTerminalApp<State, PublicTypes.UIElement>) => void;
+  readonly onInteractionApp: (app: SytuiApp<State>) => void;
+  readonly onRead: ((receipt: NodeHostReadReceipt) => void) | undefined;
+  readonly parserLimits: Readonly<Partial<InputParserLimits>> | undefined;
+  readonly renderRoot: SytuiRenderRoot;
+  readonly source: PublicTypes.AppSource<State>;
+  readonly styleEnvironment: PublicTypes.StyleEnvironment | undefined;
+  readonly suppressNativeResize: (operation: () => Promise<void>) => Promise<void>;
+  readonly textSelection: TextSelectionController;
+  readonly trackedRoot: ReturnType<typeof trackNativeRoot>;
+}
+
+export function assemblePublicApp<State>(request: PublicAppAssemblyRequest<State>): Readonly<{
+  readonly app: SytuiApp<State>;
+  readonly resize: (columns: number, rows: number) => void;
+}> {
+  let callbacks: ReturnType<typeof bindJobControlCallbacks> = [() => undefined, () => undefined];
+  const assembled = assembleConfiguredPublicNodeApp({
+    advanced: request.advanced,
+    dimensions: request.configuredDimensions,
+    interaction: request.interaction,
+    beforeSourceCleanup: request.interactionLifecycle.close,
+    jobControlResume: () => callbacks[1](),
+    jobControlOptions: request.jobControlOptions,
+    jobControlSuspended: () => callbacks[0](),
+    onRead: request.onRead,
+    parserLimits: request.parserLimits,
+    renderRoot: request.renderRoot,
+    resourceProfile: normalizeTerminalResourceProfile(
+      request.advanced?.resourceProfile ?? DEFAULT_RESOURCE_PROFILE,
+    ),
+    source: request.source,
+    styleEnvironment: request.styleEnvironment,
+  });
+  request.onAssembled(assembled);
+  callbacks = bindJobControlCallbacks(assembled.app);
+  const interactionApp = bindAssembledPublicApp<State>(
+    assembled,
+    request.interactionSurface,
+    request.keymap,
+    request.lifecycle.signal,
+    request.interactionOptions,
+    request.interactionLifecycle,
+    request.textSelection,
+  );
+  request.onInteractionApp(interactionApp);
+  return attachPublicNativeApp({
+    assembled,
+    consumeInterrupts: request.advanced?.interrupts?.enabled !== false,
+    dimensions: request.dimensions,
+    interaction: interactionApp,
+    nativeSession: request.advanced?.nativeSession,
+    styleEnvironment: assembled.app.styleEnvironment,
+    source: request.source,
+    suppressNativeResize: request.suppressNativeResize,
+    theme: request.canonicalRenderOptions.theme,
+    trackedRoot: request.trackedRoot,
+    textSelection: request.textSelection,
+  });
+}
+
+type ConfiguredPublicNodeAssemblyRequest<State> = PublicNodeAssemblyRequest<State> & {
+  readonly advanced: SytuiAdvancedAppOptions | undefined;
+  readonly jobControlOptions: JobControlOptions;
+};
+
+function assembleConfiguredPublicNodeApp<State>(
+  request: ConfiguredPublicNodeAssemblyRequest<State>,
+): NodeTerminalApp<State, PublicTypes.UIElement> {
+  const { advanced, jobControlOptions } = request;
+  return assemblePublicNodeApp({
+    ...request,
+    ...advanced,
+    onRead: request.onRead,
+    jobControl: jobControlOptions.enabled,
+    jobControlSource: jobControlOptions.source,
+    jobControlStop: jobControlOptions.stop,
+    resourceProfile: request.resourceProfile,
+    terminalOwnership: jobControlOptions.terminalOwnership,
+  });
+}
+
+interface PublicNodeAssemblyRequest<State> {
+  readonly dimensions?: TerminalDimensions;
+  readonly environment?: SytuiAdvancedAppOptions["environment"];
+  readonly input?: StdioInputStream;
+  readonly inputOwnership?: SytuiAdvancedAppOptions["inputOwnership"];
+  readonly mouseCapture?: SytuiAdvancedAppOptions["mouseCapture"];
+  readonly interaction: FacadeInteraction;
+  readonly beforeSourceCleanup: () => Promise<void>;
+  readonly jobControl?: boolean;
+  readonly jobControlResume: () => void;
+  readonly jobControlSource?: StdioJobControlSignalSource;
+  readonly jobControlStop?: () => void;
+  readonly jobControlSuspended: () => void;
+  readonly onRead: ((receipt: NodeHostReadReceipt) => void) | undefined;
+  readonly output?: StdioOutputStream;
+  readonly parserLimits: Readonly<Partial<InputParserLimits>> | undefined;
+  readonly rawMode?: boolean;
+  readonly renderRoot: SytuiRenderRoot;
+  readonly resourceProfile: ReturnType<typeof normalizeTerminalResourceProfile>;
+  readonly source: PublicTypes.AppSource<State>;
+  readonly styleEnvironment: PublicTypes.StyleEnvironment | undefined;
+  readonly surfaceId?: string;
+  readonly terminalOwnership?: "host" | "native";
+}
+
+function assemblePublicNodeApp<State>(
+  request: PublicNodeAssemblyRequest<State>,
+): NodeTerminalApp<State, PublicTypes.UIElement> {
+  return createNodeTerminalApp({
+    ...(request.environment === undefined ? {} : { environment: request.environment }),
+    ...(request.dimensions === undefined ? {} : { dimensions: request.dimensions }),
+    ...(request.input === undefined ? {} : { input: request.input }),
+    ...(request.inputOwnership === undefined ? {} : { inputOwnership: request.inputOwnership }),
+    ...(request.mouseCapture === undefined ? {} : { mouseCapture: request.mouseCapture }),
+    ...(request.onRead === undefined ? {} : { onRead: request.onRead }),
+    ...(request.output === undefined ? {} : { output: request.output }),
+    ...(request.parserLimits === undefined ? {} : { parserLimits: request.parserLimits }),
+    ...(request.rawMode === undefined ? {} : { rawMode: request.rawMode }),
+    ...(request.surfaceId === undefined ? {} : { surfaceId: request.surfaceId }),
+    beforeSourceCleanup: request.beforeSourceCleanup,
+    ...(request.jobControl ? { jobControl: request.jobControl } : {}),
+    ...(request.jobControlSource === undefined
+      ? {}
+      : { jobControlSource: request.jobControlSource }),
+    ...(request.jobControlStop === undefined ? {} : { jobControlStop: request.jobControlStop }),
+    ...(request.jobControl
+      ? {
+          jobControlResume: request.jobControlResume,
+          jobControlSuspended: request.jobControlSuspended,
+        }
+      : {}),
+    interaction: request.interaction,
+    renderRoot: request.renderRoot,
+    resourceProfile: request.resourceProfile,
+    source: request.source,
+    ...(request.terminalOwnership === undefined
+      ? {}
+      : { terminalOwnership: request.terminalOwnership }),
+    ...(request.styleEnvironment === undefined
+      ? {}
+      : { styleEnvironment: request.styleEnvironment }),
+  });
+}
