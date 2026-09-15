@@ -497,10 +497,7 @@ export class NativeFacadeBridge<State> {
         if (this.#lastError === this.#recoverableOutputFailure) this.#lastError = null;
         this.#recoverableOutputFailure = null;
       },
-      setLastNativeCommit: (commit) => {
-        this.#lastNativeCommit = commit;
-        if (commit.nativeFrame !== undefined) this.#selectionFrame?.(commit.nativeFrame);
-      },
+      setLastNativeCommit: (commit) => this.#setLastNativeCommit(commit),
       setSessionLease: this.#setSessionLease.bind(this),
       hasSessionLease: () => hasNativeSessionLease(this),
       setReconciler: (reconciler) => (this.#reconciler = reconciler),
@@ -532,6 +529,11 @@ export class NativeFacadeBridge<State> {
       rootCommitSource: this.#rootCommitSource,
       viewport: this.#viewport,
     });
+  }
+
+  #setLastNativeCommit(commit: NativeCommitEvidence | null): void {
+    this.#lastNativeCommit = commit;
+    if (commit?.nativeFrame !== undefined) this.#selectionFrame?.(commit.nativeFrame);
   }
 
   #disposeResources(): Promise<void> {
@@ -734,7 +736,7 @@ export class NativeFacadeBridge<State> {
       setCommittedRootEpoch: (epoch) => void (this.#committedRootEpoch = epoch),
       setCommittedRootCommit: (nextCommit) => void (this.#committedRootCommit = nextCommit),
       setCommittedViewportEpoch: (epoch) => void (this.#committedViewportEpoch = epoch),
-      setLastNativeCommit: (nextCommit) => void (this.#lastNativeCommit = nextCommit),
+      setLastNativeCommit: (nextCommit) => this.#setLastNativeCommit(nextCommit),
       setNativeRootEpoch: (epoch) => void (this.#nativeRootEpoch = epoch),
       setNativeViewportEpoch: (epoch) => void (this.#nativeViewportEpoch = epoch),
       setPendingRootCommit: (nextCommit) => void (this.#pendingRootCommit = nextCommit),
@@ -760,7 +762,7 @@ export class NativeFacadeBridge<State> {
       nativeRecoveryTransactions: this.#nativeRecovery,
       abortedRecoveryTransactions: this.#abortedRecovery,
       getLastNativeCommit: () => this.#lastNativeCommit,
-      setLastNativeCommit: (lastNativeCommit) => (this.#lastNativeCommit = lastNativeCommit),
+      setLastNativeCommit: (lastNativeCommit) => this.#setLastNativeCommit(lastNativeCommit),
       setNativeRootEpoch: (epoch) => (this.#nativeRootEpoch = epoch),
       setNativeViewportEpoch: (epoch) => (this.#nativeViewportEpoch = epoch),
       getPreparedRootCommit: () => this.#preparedRootCommit,
@@ -788,7 +790,7 @@ export class NativeFacadeBridge<State> {
           this.#interaction,
           this.#pendingNativePublications,
           this.#committedRootEpoch,
-          (evidence) => (this.#lastNativeCommit = evidence),
+          (evidence) => this.#setLastNativeCommit(evidence),
           () => this.#nativeCommitAuthority(),
         );
       },

@@ -21,6 +21,7 @@ import {
   type NativeInputRecord,
   type NativeOutputWatermark,
   type NativeOutputChunk,
+  type NativeFrameSnapshot,
   type NativeSemanticEvent,
   type NativeSessionHandle,
   type NativeInputAdmission,
@@ -84,6 +85,9 @@ class FakeNativeSession implements NativeSessionHandle {
   emitAppliedCommit = true;
   appliedCommitFactory:
     | ((transaction: string, context: NativeCommitContext) => NativeAppliedCommit)
+    | null = null;
+  nativeFrameFactory:
+    | ((transaction: string, context: NativeCommitContext) => NativeFrameSnapshot)
     | null = null;
   reuseCommitTransactions = false;
   delayNextCommit = false;
@@ -209,6 +213,9 @@ class FakeNativeSession implements NativeSessionHandle {
       ...context,
       frame: context.frame ?? `native-${transaction}`,
       geometry,
+      ...(this.nativeFrameFactory === null
+        ? {}
+        : { nativeFrame: this.nativeFrameFactory(transaction, context) }),
     };
   }
 
