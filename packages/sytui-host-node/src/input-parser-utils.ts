@@ -376,8 +376,16 @@ function keyFromCodepoint(code: number): string | null {
     return mediaKeys[code - 57428] ?? null;
   }
   if (code < 0x20 || code > 0x10ffff || (code >= 0xd800 && code <= 0xdfff)) return null;
-  if (code >= 0xe000 && code <= 0xf8ff) return null;
+  if (isPrivateUseCodepoint(code)) return null;
   return String.fromCodePoint(code);
+}
+
+function isPrivateUseCodepoint(code: number): boolean {
+  return (
+    (code >= 0xe000 && code <= 0xf8ff) ||
+    (code >= 0xf0000 && code <= 0xffffd) ||
+    (code >= 0x100000 && code <= 0x10fffd)
+  );
 }
 
 function keyFromParameters(parameters: readonly (number | null)[]): ParsedKey | null {
@@ -407,7 +415,7 @@ function validCodepoint(value: number | null, allowNull = false): boolean {
 }
 
 function validKeyCodepoint(value: number | null): boolean {
-  return validCodepoint(value) && value !== null && !(value >= 0xe000 && value <= 0xf8ff);
+  return validCodepoint(value) && value !== null && !isPrivateUseCodepoint(value);
 }
 
 function validTextCodepoint(value: number | null): boolean {

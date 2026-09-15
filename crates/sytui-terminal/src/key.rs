@@ -2272,7 +2272,7 @@ fn key_from_codepoint(code: u32) -> Option<Key> {
         }
         _ if (0x20..=0x10_ffff).contains(&code)
             && !(0xd800..=0xdfff).contains(&code)
-            && !(0xe000..=0xf8ff).contains(&code) =>
+            && !is_private_use_scalar(code) =>
         {
             char::from_u32(code).map(Key::Character)
         }
@@ -2285,12 +2285,18 @@ fn char_from_codepoint(code: u32) -> Option<char> {
         || (0xd800..=0xdfff).contains(&code)
         || code == 0x7f
         || (0x80..=0x9f).contains(&code)
-        || (0xe000..=0xf8ff).contains(&code)
+        || is_private_use_scalar(code)
     {
         None
     } else {
         char::from_u32(code)
     }
+}
+
+fn is_private_use_scalar(code: u32) -> bool {
+    (0xe000..=0xf8ff).contains(&code)
+        || (0xf0000..=0xffffd).contains(&code)
+        || (0x100000..=0x10fffd).contains(&code)
 }
 
 fn text_char_from_codepoint(code: u32) -> Option<char> {
