@@ -1,6 +1,5 @@
 import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync } from "node:fs";
 import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { promisify } from "node:util";
@@ -10,11 +9,19 @@ import {
   packagedClosureArchives,
   resolveNpmInvocation,
 } from "../../../scripts/packaged-closure.mjs";
+import {
+  assertExactInternalPins,
+  assertLocalLockfile,
+  assertManifestMatches,
+  assertNoLoaderEnvironment,
+  assertPathWithin,
+  assertTrustedFile,
+  inspectInstalledTree,
+} from "./packed-consumer-contract.mjs";
 
 const execFileAsync = promisify(execFile);
 const exampleDirectory = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const repositoryDirectory = path.resolve(exampleDirectory, "../..");
-const npmCommand = process.platform === "win32" ? "npm.cmd" : "npm";
 const packageDirectories = [
   "packages/sytui-spec",
   "packages/sytui-core",
@@ -30,6 +37,11 @@ const packageDirectories = [
 ];
 const TYPESCRIPT_CLI = path.resolve(repositoryDirectory, "node_modules/typescript/bin/tsc");
 const runtime = readRuntime();
+const GIT_COMMAND = trustedCommand("git");
+const TAR_COMMAND = trustedCommand("tar");
+const TRUSTED_PATH = Object.freeze(
+  [...new Set([path.dirname(GIT_COMMAND), path.dirname(TAR_COMMAND)])].join(path.delimiter),
+);
 
 async function pack(directory, destination, environment, npmCli) {
   const result = await execFileAsync(
@@ -45,21 +57,28 @@ async function pack(directory, destination, environment, npmCli) {
   const record = Array.isArray(records) ? records[0] : Object.values(records)[0];
   const filename = record?.filename;
   if (typeof filename !== "string") throw new Error(`npm pack did not archive ${directory}`);
-  return path.join(destination, filename);
+  const archive = assertPathWithin(destination, path.resolve(destination, filename), "npm archive");
+  return assertTrustedFile(archive, "npm archive");
 }
 
 function npmInvocation() {
-  if (process.platform === "win32") return resolveNpmInvocation({ execPath: process.execPath });
-  const cli = path.resolve(
-    path.dirname(process.execPath),
-    "../lib/node_modules/npm/bin/npm-cli.js",
-  );
-  if (runtime.name === "Node" && !existsSync(cli)) {
-    throw new Error(`packed external consumer npm CLI is missing: ${cli}`);
+  const requestedNode = runtime.name === "Node" ? process.execPath : process.env.npm_node_execpath;
+  if (typeof requestedNode !== "string") {
+    throw new Error("packed external consumer requires an absolute Node executable for npm");
   }
-  return existsSync(cli)
-    ? { command: process.execPath, args: [cli] }
-    : { command: npmCommand, args: [] };
+  const node = assertTrustedFile(requestedNode, "node");
+  if (process.platform === "win32") {
+    const invocation = resolveNpmInvocation({ execPath: node });
+    return {
+      command: assertTrustedFile(invocation.command, "npm node"),
+      args: invocation.args.map((candidate) => assertTrustedFile(candidate, "npm CLI")),
+    };
+  }
+  const cli = assertTrustedFile(
+    path.resolve(path.dirname(node), "../lib/node_modules/npm/bin/npm-cli.js"),
+    "npm CLI",
+  );
+  return { command: node, args: [cli] };
 }
 
 function sha256(bytes) {
@@ -67,18 +86,29 @@ function sha256(bytes) {
 }
 
 async function createIsolatedEnvironment(temporaryDirectory) {
+  assertNoLoaderEnvironment(process.env);
   const homeDirectory = path.join(temporaryDirectory, "home");
   const cacheDirectory = path.join(temporaryDirectory, "empty-cache");
   await mkdir(homeDirectory, { recursive: true });
   await mkdir(cacheDirectory, { recursive: true });
   const userConfig = path.join(temporaryDirectory, "npmrc");
   const globalConfig = path.join(temporaryDirectory, "global-npmrc");
+  const gitConfig = path.join(temporaryDirectory, "gitconfig");
   await writeFile(userConfig, "\n");
   await writeFile(globalConfig, "\n");
+  await writeFile(gitConfig, "\n");
+  const environment = {};
+  for (const key of ["LANG", "LC_ALL", "TZ", "TERM", "SYSTEMROOT"]) {
+    if (typeof process.env[key] === "string") environment[key] = process.env[key];
+  }
   return {
-    ...process.env,
+    ...environment,
     HOME: homeDirectory,
     USERPROFILE: homeDirectory,
+    PATH: TRUSTED_PATH,
+    TMPDIR: temporaryDirectory,
+    TEMP: temporaryDirectory,
+    TMP: temporaryDirectory,
     COREPACK_HOME: path.join(homeDirectory, "corepack"),
     XDG_CACHE_HOME: path.join(homeDirectory, "cache"),
     XDG_CONFIG_HOME: path.join(homeDirectory, "config"),
@@ -93,11 +123,15 @@ async function createIsolatedEnvironment(temporaryDirectory) {
     npm_config_registry: "http://127.0.0.1:9/",
     npm_config_update_notifier: "false",
     npm_config_userconfig: userConfig,
+    GIT_CONFIG_GLOBAL: gitConfig,
+    GIT_CONFIG_NOSYSTEM: "1",
+    GIT_TERMINAL_PROMPT: "0",
+    NO_COLOR: "",
   };
 }
 
 async function readSourceRevision(environment) {
-  const status = await execFileAsync("git", ["status", "--porcelain"], {
+  const status = await execFileAsync(GIT_COMMAND, ["status", "--porcelain"], {
     cwd: repositoryDirectory,
     env: environment,
     maxBuffer: 10_000,
@@ -105,7 +139,7 @@ async function readSourceRevision(environment) {
   if (status.stdout.trim().length > 0) {
     throw new Error("packed external consumer producer must come from a clean revision");
   }
-  const result = await execFileAsync("git", ["rev-parse", "HEAD"], {
+  const result = await execFileAsync(GIT_COMMAND, ["rev-parse", "HEAD"], {
     cwd: repositoryDirectory,
     env: environment,
     maxBuffer: 10_000,
@@ -118,12 +152,16 @@ async function readSourceRevision(environment) {
 }
 
 async function readArchiveManifest(archive, name, environment) {
-  const tarCommand = process.platform === "win32" ? "tar.exe" : "tar";
-  const result = await execFileAsync(tarCommand, ["-xOf", archive, "package/package.json"], {
-    cwd: repositoryDirectory,
-    env: environment,
-    maxBuffer: 1_000_000,
-  });
+  const trustedArchive = assertTrustedFile(archive, `${name} archive`);
+  const result = await execFileAsync(
+    TAR_COMMAND,
+    ["-xOf", trustedArchive, "package/package.json"],
+    {
+      cwd: repositoryDirectory,
+      env: environment,
+      maxBuffer: 1_000_000,
+    },
+  );
   let manifest;
   try {
     manifest = JSON.parse(result.stdout);
@@ -136,19 +174,41 @@ async function readArchiveManifest(archive, name, environment) {
   return manifest;
 }
 
-function isWithin(root, candidate) {
-  const relative = path.relative(root, candidate);
-  return relative !== "" && relative !== ".." && !relative.startsWith(`..${path.sep}`);
-}
-
-async function assertInstalledPackages(temporaryDirectory, archives, manifests) {
+async function assertInstalledPackages(temporaryDirectory, archives, manifests, lockfile) {
   const nodeModules = await realpath(path.join(temporaryDirectory, "node_modules"));
+  const consumerRoot = await realpath(temporaryDirectory);
+  const archivePaths = new Set();
+  const archiveIntegrities = new Map();
+  for (const archive of archives.values()) {
+    const bytes = await readFile(archive);
+    const integrity = `sha512-${createHash("sha512").update(bytes).digest("base64")}`;
+    archivePaths.add(path.resolve(archive));
+    const canonical = await realpath(archive);
+    archivePaths.add(canonical);
+    archiveIntegrities.set(path.resolve(archive), integrity);
+    archiveIntegrities.set(canonical, integrity);
+  }
+  assertLocalLockfile({
+    consumerRoot: temporaryDirectory,
+    nodeModulesRoot: nodeModules,
+    lockfile,
+    archivePaths,
+    archiveIntegrities,
+  });
+  const inspected = await inspectInstalledTree(nodeModules);
+  for (const packagePath of Object.keys(lockfile.packages)) {
+    if (packagePath === "") continue;
+    const lockedRoot = await realpath(
+      path.join(nodeModules, packagePath.slice("node_modules/".length)),
+    );
+    if (!inspected.packages.has(lockedRoot)) {
+      throw new Error(`packed external consumer lock package is not installed: ${packagePath}`);
+    }
+  }
   for (const [name] of archives) {
     const installed = path.join(nodeModules, ...name.split("/"));
     const installedRoot = await realpath(installed);
-    if (!isWithin(nodeModules, installedRoot)) {
-      throw new Error(`packed external consumer resolved ${name} outside node_modules`);
-    }
+    assertPathWithin(nodeModules, installedRoot, `${name} install`);
     const actual = JSON.parse(await readFile(path.join(installedRoot, "package.json"), "utf8"));
     const expected = manifests.get(name);
     if (expected === undefined)
@@ -163,6 +223,47 @@ async function assertInstalledPackages(temporaryDirectory, archives, manifests) 
       if (JSON.stringify(actual[field] ?? {}) !== JSON.stringify(expected[field] ?? {})) {
         throw new Error(`packed external consumer changed ${name} ${field}`);
       }
+    }
+    const lockPath = `node_modules/${path.relative(nodeModules, installedRoot).split(path.sep).join("/")}`;
+    const lockEntry = lockfile.packages[lockPath];
+    if (lockEntry?.version !== actual.version) {
+      throw new Error(`packed external consumer lock disagrees for ${name}`);
+    }
+  }
+  for (const [packageRoot, manifest] of inspected.packages) {
+    const lockPath = `node_modules/${path.relative(nodeModules, packageRoot).split(path.sep).join("/")}`;
+    const lockEntry = lockfile.packages[lockPath];
+    if (lockEntry === undefined)
+      throw new Error(`packed external consumer package is not locked: ${lockPath}`);
+    for (const field of ["dependencies", "optionalDependencies", "peerDependencies"]) {
+      for (const dependency of Object.keys(manifest[field] ?? {})) {
+        const resolved = await resolveInstalledDependency(packageRoot, dependency, consumerRoot);
+        const optionalPeer =
+          field === "peerDependencies" &&
+          manifest.peerDependenciesMeta?.[dependency]?.optional === true;
+        if (resolved === undefined && (field === "optionalDependencies" || optionalPeer)) continue;
+        if (resolved === undefined) {
+          throw new Error(`packed external consumer dependency is unresolved: ${dependency}`);
+        }
+        assertPathWithin(nodeModules, resolved, `${dependency} resolution`);
+        if (!inspected.packages.has(resolved)) {
+          throw new Error(`packed external consumer dependency has no manifest: ${dependency}`);
+        }
+      }
+    }
+  }
+}
+
+async function resolveInstalledDependency(fromPackage, name, consumerRoot) {
+  let current = fromPackage;
+  while (true) {
+    const candidate = path.join(current, "node_modules", ...name.split("/"));
+    try {
+      return await realpath(candidate);
+    } catch {
+      const parent = path.dirname(current);
+      if (current === consumerRoot || parent === current) return undefined;
+      current = parent;
     }
   }
 }
@@ -207,54 +308,79 @@ async function assertFixtureContract() {
   }
 }
 
-async function assertTypoPropRejected(temporaryDirectory, environment) {
-  const probePath = path.join(temporaryDirectory, "typed-probe.ts");
+async function assertTypoPropRejected(
+  temporaryDirectory,
+  environment,
+  nodeExecutable,
+  typescriptCli,
+) {
   const configPath = path.join(temporaryDirectory, "typed-probe.tsconfig.json");
-  await writeFile(
-    probePath,
-    'import { Text } from "sytui/ui";\n\nText({ text: "valid", typoProp: true });\n',
-  );
+  const compilerOptions = {
+    exactOptionalPropertyTypes: true,
+    forceConsistentCasingInFileNames: true,
+    module: "NodeNext",
+    moduleResolution: "NodeNext",
+    noEmit: true,
+    strict: true,
+    target: "ES2024",
+    types: [],
+  };
   await writeFile(
     configPath,
-    `${JSON.stringify(
-      {
-        compilerOptions: {
-          exactOptionalPropertyTypes: true,
-          forceConsistentCasingInFileNames: true,
-          module: "NodeNext",
-          moduleResolution: "NodeNext",
-          noEmit: true,
-          strict: true,
-          target: "ES2024",
-          types: [],
-        },
-        include: ["typed-probe.ts"],
-      },
-      null,
-      2,
-    )}\n`,
+    `${JSON.stringify({ compilerOptions, include: ["typed-probe.ts"] }, null, 2)}\n`,
   );
-  try {
-    await execFileAsync(
-      runtime.command,
-      [TYPESCRIPT_CLI, "--project", configPath, "--pretty", "false"],
-      {
-        cwd: temporaryDirectory,
-        env: environment,
-        maxBuffer: 1_000_000,
-      },
-    );
-  } catch (error) {
-    const details =
-      error instanceof Error
+  const runProbe = async (source) => {
+    const probePath = path.join(temporaryDirectory, "typed-probe.ts");
+    await writeFile(probePath, source);
+    try {
+      await execFileAsync(
+        nodeExecutable,
+        [typescriptCli, "--project", configPath, "--pretty", "false"],
+        {
+          cwd: temporaryDirectory,
+          env: environment,
+          maxBuffer: 1_000_000,
+        },
+      );
+      return "";
+    } catch (error) {
+      return error instanceof Error
         ? `${error.message}\n${error.stdout ?? ""}\n${error.stderr ?? ""}`
         : String(error);
-    if (/typed-probe\.ts/u.test(details) && /\bTS\d{4}\b/u.test(details)) return;
-    throw new Error(`packed consumer typo-prop check failed unexpectedly: ${details}`, {
-      cause: error,
-    });
+    }
+  };
+  const validDiagnostics = await runProbe(
+    'import { Text, type TextProps } from "sytui/ui";\n\nconst props: TextProps = { text: "valid" };\nText(props);\n',
+  );
+  if (validDiagnostics.length > 0) {
+    throw new Error(`packed consumer valid type control failed: ${validDiagnostics}`);
   }
-  throw new Error("packed consumer accepted an unknown Text prop");
+  const negativeDiagnostics = await runProbe(
+    'import { Text, type TextProps } from "sytui/ui";\n\nconst props: TextProps = { text: "valid", typoProp: true };\nText(props);\n',
+  );
+  const codes = [...negativeDiagnostics.matchAll(/\bTS\d{4}\b/gu)].map(([code]) => code);
+  if (
+    codes.length !== 1 ||
+    codes[0] !== "TS2353" ||
+    !/typoProp/u.test(negativeDiagnostics) ||
+    !/(?:does not exist in type|only specify known properties)/u.test(negativeDiagnostics)
+  ) {
+    throw new Error(`packed consumer typo-prop diagnostic was not exact: ${negativeDiagnostics}`);
+  }
+}
+
+function readTrustedClosure(directory, sourceRevision, environment) {
+  const previousEnvironment = { ...process.env };
+  for (const key of Object.keys(process.env)) Reflect.deleteProperty(process.env, key);
+  Object.assign(process.env, environment);
+  try {
+    return packagedClosureArchives(directory, undefined, {
+      expectedSourceRevision: sourceRevision,
+    });
+  } finally {
+    for (const key of Object.keys(process.env)) Reflect.deleteProperty(process.env, key);
+    Object.assign(process.env, previousEnvironment);
+  }
 }
 
 async function main() {
@@ -263,6 +389,7 @@ async function main() {
   const temporaryDirectory = await mkdtemp(path.join(tmpdir(), "sytui-agent-console-pack-"));
   let producerRevision = "unknown";
   let facadeArchiveHash = "unknown";
+  let installLockHash = "unknown";
   try {
     if (runtime.name === "Node" && !process.versions.node.startsWith("22.")) {
       throw new Error(
@@ -270,42 +397,56 @@ async function main() {
       );
     }
     const environment = await createIsolatedEnvironment(temporaryDirectory);
+    const nodeExecutable = assertTrustedFile(runtime.command, runtime.name.toLowerCase());
+    const typescriptCli = assertTrustedFile(TYPESCRIPT_CLI, "TypeScript compiler");
     const sourceRevision = await readSourceRevision(environment);
     const npm = npmInvocation();
     producerRevision = sourceRevision;
     const closureArchives =
       process.env.SYTUI_PACKAGED_CLOSURE_DIR === undefined
         ? undefined
-        : packagedClosureArchives(process.env.SYTUI_PACKAGED_CLOSURE_DIR, undefined, {
-            expectedSourceRevision: sourceRevision,
-          });
+        : readTrustedClosure(process.env.SYTUI_PACKAGED_CLOSURE_DIR, sourceRevision, environment);
     const archiveEntries = [];
     const archiveManifests = new Map();
+    const sourceManifests = new Map();
     for (const directory of packageDirectories) {
       const packageFile = JSON.parse(
         await readFile(path.join(repositoryDirectory, directory, "package.json"), "utf8"),
       );
-      const archive =
-        closureArchives?.get(packageFile.name) ??
-        (await pack(
+      sourceManifests.set(packageFile.name, packageFile);
+      let archive = closureArchives?.get(packageFile.name);
+      if (archive === undefined) {
+        const archiveSlug = directory.replaceAll("/", "-");
+        const packDestination = path.join(temporaryDirectory, "packs", archiveSlug);
+        const rebuildDestination = path.join(temporaryDirectory, "rebuild", archiveSlug);
+        await mkdir(packDestination, { recursive: true });
+        await mkdir(rebuildDestination, { recursive: true });
+        const packEnvironment = {
+          ...environment,
+          npm_config_cache: path.join(temporaryDirectory, "pack-cache", archiveSlug),
+        };
+        archive = await pack(directory, packDestination, packEnvironment, npm);
+        const rebuilt = await pack(
           directory,
-          temporaryDirectory,
+          rebuildDestination,
           {
-            ...environment,
-            npm_config_cache: path.join(
-              temporaryDirectory,
-              "pack-cache",
-              directory.replaceAll("/", "-"),
-            ),
+            ...packEnvironment,
+            npm_config_cache: path.join(temporaryDirectory, "rebuild-cache", archiveSlug),
           },
           npm,
-        ));
+        );
+        if (sha256(await readFile(archive)) !== sha256(await readFile(rebuilt))) {
+          throw new Error(
+            `packed external consumer archive rebuild differs for ${packageFile.name}`,
+          );
+        }
+      }
       archiveEntries.push([packageFile.name, archive]);
-      archiveManifests.set(
-        packageFile.name,
-        await readArchiveManifest(archive, packageFile.name, environment),
-      );
+      const archiveManifest = await readArchiveManifest(archive, packageFile.name, environment);
+      assertManifestMatches(packageFile.name, packageFile, archiveManifest);
+      archiveManifests.set(packageFile.name, archiveManifest);
     }
+    assertExactInternalPins(sourceManifests);
     const archives = new Map(archiveEntries);
     if (archives.size !== packageDirectories.length) {
       throw new Error("packed external consumer archived duplicate package names");
@@ -364,7 +505,7 @@ async function main() {
         "--offline",
         "--no-audit",
         "--no-fund",
-        "--package-lock=false",
+        "--package-lock=true",
       ],
       {
         cwd: temporaryDirectory,
@@ -372,7 +513,11 @@ async function main() {
         maxBuffer: 1_000_000,
       },
     );
-    await assertInstalledPackages(temporaryDirectory, archives, archiveManifests);
+    const lockPath = path.join(temporaryDirectory, "package-lock.json");
+    const lockfile = JSON.parse(await readFile(lockPath, "utf8"));
+    installLockHash = sha256(await readFile(lockPath));
+    await writeFile(path.join(temporaryDirectory, "package-lock.sha256"), `${installLockHash}\n`);
+    await assertInstalledPackages(temporaryDirectory, archives, archiveManifests, lockfile);
 
     const probe = `
       import {
@@ -528,31 +673,52 @@ async function main() {
     `;
     const probePath = path.join(temporaryDirectory, "probe.mjs");
     await writeFile(probePath, probe);
-    await execFileAsync(runtime.command, [probePath], {
+    await execFileAsync(nodeExecutable, [probePath], {
       cwd: temporaryDirectory,
       env: environment,
       maxBuffer: 1_000_000,
     });
-    await assertTypoPropRejected(temporaryDirectory, environment);
+    await assertTypoPropRejected(temporaryDirectory, environment, nodeExecutable, typescriptCli);
   } finally {
     await rm(temporaryDirectory, { recursive: true, force: true });
   }
   const elapsedMs = Math.round(performance.now() - startedAt);
   process.stdout.write(
-    `sytui: packed external consumer gate passed (${String(elapsedMs)}ms; producer ${producerRevision}; sytui ${facadeArchiveHash})\n`,
+    `sytui: packed external consumer gate passed (${String(elapsedMs)}ms; producer ${producerRevision}; sytui ${facadeArchiveHash}; lock ${installLockHash})\n`,
   );
 }
 
 function readRuntime() {
-  const requestedRuntime = process.argv[2] ?? "node";
+  const requestedRuntime = process.argv.at(-1) === "bun" ? "bun" : "node";
   if (requestedRuntime === "node") {
-    return { command: process.execPath, name: "Node" };
+    return { command: assertTrustedFile(process.execPath, "node"), name: "Node" };
   }
   if (requestedRuntime === "bun") {
-    const command = typeof process.versions.bun === "string" ? process.execPath : "bun";
-    return { command, name: "Bun" };
+    if (typeof process.versions.bun !== "string") {
+      throw new Error("packed external consumer requires Bun when invoked with bun");
+    }
+    return { command: assertTrustedFile(process.execPath, "bun"), name: "Bun" };
   }
-  throw new Error(`unsupported packed runtime: ${requestedRuntime}`);
+  throw new Error(`unsupported packed runtime: ${String(requestedRuntime)}`);
+}
+
+function trustedCommand(name) {
+  const candidates =
+    process.platform === "win32"
+      ? name === "git"
+        ? ["C:\\Program Files\\Git\\cmd\\git.exe", "C:\\Program Files\\Git\\bin\\git.exe"]
+        : ["C:\\Windows\\System32\\tar.exe"]
+      : name === "git"
+        ? ["/usr/bin/git", "/bin/git", "/usr/local/bin/git", "/opt/homebrew/bin/git"]
+        : ["/usr/bin/tar", "/bin/tar", "/usr/local/bin/tar", "/opt/homebrew/bin/tar"];
+  for (const candidate of candidates) {
+    try {
+      return assertTrustedFile(candidate, name);
+    } catch {
+      // Try the next fixed system location; never consult PATH.
+    }
+  }
+  throw new Error(`packed external consumer ${name} executable is unavailable`);
 }
 
 await main();

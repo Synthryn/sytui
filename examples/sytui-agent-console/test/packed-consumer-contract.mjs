@@ -1,0 +1,189 @@
+import { lstat, readFile, readdir, realpath } from "node:fs/promises";
+import { realpathSync, statSync } from "node:fs";
+import { isAbsolute, relative, resolve, sep } from "node:path";
+
+const LOADER_VARIABLES = Object.freeze(["NODE_OPTIONS", "NODE_PATH"]);
+const INTERNAL_PACKAGE_FIELDS = Object.freeze([
+  "dependencies",
+  "devDependencies",
+  "optionalDependencies",
+  "peerDependencies",
+]);
+
+export function assertNoLoaderEnvironment(environment) {
+  for (const key of LOADER_VARIABLES) {
+    if (typeof environment[key] === "string" && environment[key].trim().length > 0) {
+      throw new Error(`packed external consumer rejects ${key} loader configuration`);
+    }
+  }
+}
+
+export function assertTrustedFile(
+  candidate,
+  label,
+  { realpath: resolveRealpath = realpathSync, stat = statSync } = {},
+) {
+  if (typeof candidate !== "string" || !isAbsolute(candidate)) {
+    throw new Error(`packed external consumer ${label} path must be absolute`);
+  }
+  let canonical;
+  try {
+    canonical = resolveRealpath(candidate);
+  } catch (cause) {
+    throw new Error(`packed external consumer ${label} path cannot be resolved`, { cause });
+  }
+  if (!isAbsolute(canonical) || !stat(canonical).isFile()) {
+    throw new Error(`packed external consumer ${label} path is not a regular file`);
+  }
+  return canonical;
+}
+
+export function assertPathWithin(root, candidate, label) {
+  const resolvedRoot = resolve(root);
+  const resolvedCandidate = resolve(candidate);
+  const candidateRelative = relative(resolvedRoot, resolvedCandidate);
+  if (
+    candidateRelative === "" ||
+    candidateRelative === ".." ||
+    candidateRelative.startsWith(`..${sep}`) ||
+    isAbsolute(candidateRelative)
+  ) {
+    throw new Error(`packed external consumer ${label} escapes its root`);
+  }
+  return resolvedCandidate;
+}
+
+export function assertManifestMatches(name, source, archive) {
+  if (canonicalJson(source) !== canonicalJson(archive)) {
+    throw new Error(`packed external consumer archive manifest differs for ${name}`);
+  }
+}
+
+export function assertExactInternalPins(manifests) {
+  const versions = new Map(
+    [...manifests.entries()]
+      .filter(([name]) => name === "sytui" || name.startsWith("@sytui/"))
+      .map(([name, manifest]) => [name, manifest.version]),
+  );
+  for (const [name, manifest] of manifests) {
+    for (const field of INTERNAL_PACKAGE_FIELDS) {
+      for (const [dependency, version] of Object.entries(manifest[field] ?? {})) {
+        const expectedVersion = versions.get(dependency);
+        if (expectedVersion !== undefined && version !== expectedVersion) {
+          throw new Error(`packed external consumer ${name} has a non-exact ${dependency} pin`);
+        }
+      }
+    }
+  }
+}
+
+export function assertLocalLockfile({
+  consumerRoot,
+  nodeModulesRoot,
+  lockfile,
+  archivePaths,
+  archiveIntegrities = new Map(),
+}) {
+  if (lockfile?.lockfileVersion !== 3 || typeof lockfile.packages !== "object") {
+    throw new Error("packed external consumer install lock is not npm lockfile v3");
+  }
+  const root = lockfile.packages[""];
+  if (root === null || typeof root !== "object") {
+    throw new Error("packed external consumer install lock has no root package");
+  }
+  for (const field of [
+    "dependencies",
+    "optionalDependencies",
+    "devDependencies",
+    "peerDependencies",
+  ]) {
+    for (const value of Object.values(root[field] ?? {})) {
+      assertLockedResolution(value, consumerRoot, archivePaths);
+    }
+  }
+  for (const [packagePath, entry] of Object.entries(lockfile.packages)) {
+    if (packagePath === "") continue;
+    if (!packagePath.startsWith("node_modules/") || packagePath.includes("\\")) {
+      throw new Error(`packed external consumer lock path is not local: ${packagePath}`);
+    }
+    assertPathWithin(
+      nodeModulesRoot,
+      resolve(nodeModulesRoot, packagePath.slice("node_modules/".length)),
+      "install lock package",
+    );
+    if (entry?.link === true) {
+      throw new Error(`packed external consumer lock contains a package link: ${packagePath}`);
+    }
+    if (typeof entry?.resolved === "string") {
+      assertLockedResolution(entry.resolved, consumerRoot, archivePaths);
+      const archive = resolve(consumerRoot, entry.resolved.slice("file:".length));
+      const canonical = archiveIntegrities.has(archive) ? archive : realpathSync(archive);
+      const expectedIntegrity = archiveIntegrities.get(canonical);
+      if (expectedIntegrity !== undefined && entry.integrity !== expectedIntegrity) {
+        throw new Error(`packed external consumer lock integrity changed: ${packagePath}`);
+      }
+    }
+  }
+}
+
+export async function inspectInstalledTree(nodeModulesRoot) {
+  const root = await realpath(nodeModulesRoot);
+  const packages = new Map();
+  const links = [];
+
+  async function visit(directory) {
+    const entries = await readdir(directory, { withFileTypes: true });
+    for (const entry of entries) {
+      const entryPath = resolve(directory, entry.name);
+      const metadata = await lstat(entryPath);
+      if (metadata.isSymbolicLink()) {
+        const target = await realpath(entryPath);
+        assertPathWithin(root, target, "installed symlink");
+        links.push(Object.freeze({ path: entryPath, target }));
+        continue;
+      }
+      if (metadata.isDirectory()) {
+        await visit(entryPath);
+        continue;
+      }
+      if (entry.name !== "package.json") continue;
+      const manifest = JSON.parse(await readFile(entryPath, "utf8"));
+      packages.set(resolve(directory), manifest);
+    }
+  }
+
+  await visit(root);
+  return Object.freeze({ packages, links });
+}
+
+function assertLockedResolution(value, consumerRoot, archivePaths) {
+  if (typeof value !== "string") return;
+  if (/^(?:https?|git|github|workspace|link):/iu.test(value)) {
+    throw new Error(`packed external consumer lock has a non-local resolution: ${value}`);
+  }
+  if (!value.startsWith("file:")) {
+    throw new Error(`packed external consumer lock has an unsupported resolution: ${value}`);
+  }
+  const archive = resolve(consumerRoot, value.slice("file:".length));
+  let canonical = archive;
+  try {
+    canonical = realpathSync(archive);
+  } catch {
+    // The membership check below reports a concise missing archive failure.
+  }
+  if (!archivePaths.has(archive) && !archivePaths.has(canonical)) {
+    throw new Error(`packed external consumer lock archive is outside its pack set: ${value}`);
+  }
+}
+
+function canonicalJson(value) {
+  if (Array.isArray(value)) return JSON.stringify(value.map(canonicalJson));
+  if (value === null || typeof value !== "object") return JSON.stringify(value);
+  return JSON.stringify(
+    Object.fromEntries(
+      Object.entries(value)
+        .toSorted(([left], [right]) => left.localeCompare(right))
+        .map(([key, entry]) => [key, JSON.parse(canonicalJson(entry))]),
+    ),
+  );
+}
