@@ -12,6 +12,7 @@ import {
   type UIActionContext,
   type UIActionInput,
   type UIActionRegistrationLease,
+  type UIActionRegistry,
   type UIActionResult,
 } from "../src/index.ts";
 
@@ -59,7 +60,97 @@ function requireLease(
   return result.value;
 }
 
+function invokeUntrustedRegister(
+  registry: UIActionRegistry,
+  commandId: unknown,
+  handler: unknown,
+): UIActionResult<null> {
+  // @ts-expect-error These values intentionally cross the untrusted JS boundary.
+  return registry.register(commandId, handler);
+}
+
+function invokeUntrustedRegisterLease(
+  registry: UIActionRegistry,
+  commandId: unknown,
+  handler: unknown,
+): UIActionResult<UIActionRegistrationLease> {
+  // @ts-expect-error These values intentionally cross the untrusted JS boundary.
+  return registry.registerLease(commandId, handler);
+}
+
 describe("SyTUI action registry", () => {
+  it.each([
+    null,
+    [],
+    Object.freeze({
+      toString(): string {
+        throw new Error("command ID was coerced");
+      },
+    }),
+    Symbol("action.command"),
+  ])("fails closed for hostile command IDs in register: %j", (commandId) => {
+    const registry = createActionRegistry({ maxHandlers: 1 });
+    const result = invokeUntrustedRegister(registry, commandId, () => undefined);
+
+    expect(result).toMatchObject({
+      ok: false,
+      error: { code: "action-invalid-input", operation: "action.register" },
+    });
+    expect(registry.register("valid.command", () => undefined)).toMatchObject({ ok: true });
+  });
+
+  it.each([null, [], Object.freeze({}), Symbol("action.handler")])(
+    "fails closed for non-function handlers in register: %j",
+    (handler) => {
+      const registry = createActionRegistry({ maxHandlers: 1 });
+      const result = invokeUntrustedRegister(registry, "valid.command", handler);
+
+      expect(result).toMatchObject({
+        ok: false,
+        error: { code: "action-invalid-input", operation: "action.register" },
+      });
+      expect(registry.register("valid.command", () => undefined)).toMatchObject({ ok: true });
+    },
+  );
+
+  it.each([
+    null,
+    [],
+    Object.freeze({
+      toString(): string {
+        throw new Error("command ID was coerced");
+      },
+    }),
+    Symbol("action.command"),
+  ])("fails closed for hostile command IDs in registerLease: %j", (commandId) => {
+    const registry = createActionRegistry({ maxHandlers: 1, maxLeases: 1 });
+    const result = invokeUntrustedRegisterLease(registry, commandId, () => undefined);
+
+    expect(result).toMatchObject({
+      ok: false,
+      error: { code: "action-invalid-input", operation: "action.register" },
+    });
+    expect(requireLease(registry.registerLease("valid.command", () => undefined)).release()).toBe(
+      true,
+    );
+  });
+
+  it.each([null, [], Object.freeze({}), Symbol("action.handler")])(
+    "fails closed for non-function handlers in registerLease: %j",
+    (handler) => {
+      const registry = createActionRegistry({ maxHandlers: 1, maxLeases: 1 });
+      const result = invokeUntrustedRegisterLease(registry, "valid.command", handler);
+
+      expect(result).toMatchObject({
+        ok: false,
+        error: { code: "action-invalid-input", operation: "action.register" },
+      });
+      expect(requireLease(registry.registerLease("valid.command", () => undefined)).release()).toBe(
+        true,
+      );
+    },
+  );
+
   it("rejects invalid lease registrations and enforces both registry bounds", () => {
     expect(() => createActionRegistry({ maxLeases: 0 })).toThrow(
       "lease limit must be a positive bounded integer",

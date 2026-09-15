@@ -207,16 +207,8 @@ export class UIActionRegistry {
   }
 
   register(commandId: string, handler: UIActionHandler): UIActionResult<null> {
-    if (!COMMAND_PATTERN.test(commandId) || typeof handler !== "function") {
-      return failure(
-        error(
-          "action-invalid-input",
-          "action.register",
-          ["a stable command ID and function handler"],
-          [commandId, typeof handler],
-          "register one bounded handler for the command ID used by a scene binding",
-        ),
-      );
+    if (!isValidActionRegistration(commandId, handler)) {
+      return invalidActionRegistration(commandId, handler);
     }
     if (!this.#handlers.has(commandId) && this.#handlers.size >= this.#maxHandlers) {
       return failure(
@@ -242,16 +234,8 @@ export class UIActionRegistry {
     commandId: string,
     handler: UIActionHandler,
   ): UIActionResult<UIActionRegistrationLease> {
-    if (!COMMAND_PATTERN.test(commandId) || typeof handler !== "function") {
-      return failure(
-        error(
-          "action-invalid-input",
-          "action.register",
-          ["a stable command ID and function handler"],
-          [commandId, typeof handler],
-          "register one bounded handler for the command ID used by a scene binding",
-        ),
-      );
+    if (!isValidActionRegistration(commandId, handler)) {
+      return invalidActionRegistration(commandId, handler);
     }
     if (!this.#handlers.has(commandId) && this.#handlers.size >= this.#maxHandlers) {
       return failure(
@@ -667,6 +651,35 @@ function parseKeyString(value: string): KeyStroke | null {
 
 function actionKeyName(value: string): string {
   return value.toLowerCase() === "space" ? " " : value;
+}
+
+function isValidActionRegistration(commandId: unknown, handler: unknown): commandId is string {
+  return (
+    typeof commandId === "string" &&
+    COMMAND_PATTERN.test(commandId) &&
+    typeof handler === "function"
+  );
+}
+
+function invalidActionRegistration<Value>(
+  commandId: unknown,
+  handler: unknown,
+): UIActionResult<Value> {
+  return failure(
+    error(
+      "action-invalid-input",
+      "action.register",
+      ["a stable command ID and function handler"],
+      [describeActionInput(commandId), typeof handler],
+      "register one bounded handler for the command ID used by a scene binding",
+    ),
+  );
+}
+
+function describeActionInput(value: unknown): string {
+  if (typeof value === "string") return value;
+  if (value === null) return "<null>";
+  return `<${typeof value}>`;
 }
 
 function success<Value>(value: Value): UIActionResult<Value> {
