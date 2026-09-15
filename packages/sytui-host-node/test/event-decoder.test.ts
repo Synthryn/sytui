@@ -9,7 +9,7 @@ import {
 } from "../src/event-decoder.ts";
 
 const CANONICAL_RUST_EVENT_BATCH = Buffer.from(
-  "535954450000040007000101000000000000000107000000000000000300000000000000010000000000000001040000000000000005000000456e746572000400000202000000000000000107000000000000000300000000000000010000000000000009000000000000000301040000000500000000000000ffffffff0000030300000000000000500018000404000000000000000107000000000000000300000000000000010000000000000001050500000000000000010700000000000000030000000000000001000000000000000a00000000000000060000007375626d69740006060000000000000000010b00000053595455495f4c494d495407000000626f756e64656407070000000000000007000000000000000101050000007265616479",
+  "535954450000050007000101000000000000000107000000000000000300000000000000010000000000000001040000000000000005000000456e746572000400000202000000000000000107000000000000000300000000000000010000000000000009000000000000000301040000000500000000000000ffffffff0000030300000000000000500018000404000000000000000107000000000000000300000000000000010000000000000001050500000000000000010700000000000000030000000000000001000000000000000a00000000000000060000007375626d69740006060000000000000000010b00000053595455495f4c494d495407000000626f756e64656407070000000000000007000000000000000101050000007265616479",
   "hex",
 );
 
@@ -54,11 +54,29 @@ function oneLifecycleBatch(): Uint8Array {
   return bytes;
 }
 
+function oneKeyBatch(minor: number, modifierBits: number): Uint8Array {
+  const bytes = new Uint8Array(EVENT_HEADER_BYTES + 1 + 8 + 1 + 1 + 4 + 1 + 1 + 2 + 1);
+  bytes.set([0x53, 0x59, 0x54, 0x45]);
+  u16(bytes, 4, 0);
+  u16(bytes, 6, minor);
+  u16(bytes, 8, 1);
+  bytes[10] = 1;
+  u32(bytes, 11, 1);
+  bytes[19] = 0;
+  bytes[20] = 0;
+  u32(bytes, 21, 1);
+  bytes[25] = 97;
+  bytes[26] = 0;
+  u16(bytes, 27, modifierBits);
+  bytes[29] = 0;
+  return bytes;
+}
+
 describe("semantic event decoder", () => {
   it("matches the Rust canonical all-variant vector", () => {
     const decoded = decodeSemanticEventBatch(CANONICAL_RUST_EVENT_BATCH);
 
-    expect(decoded.revision).toEqual({ major: 0, minor: 4 });
+    expect(decoded.revision).toEqual({ major: 0, minor: 5 });
     expect(decoded.events).toHaveLength(7);
     expect(decoded.events[0]).toMatchObject({
       kind: "key",
@@ -125,7 +143,7 @@ describe("semantic event decoder", () => {
     expect(() => decodeSemanticEventBatch(trailing)).toThrowError(/TRAILING_BYTES/);
 
     const future = oneResizeBatch();
-    u16(future, 6, 5);
+    u16(future, 6, 6);
     expect(() => decodeSemanticEventBatch(future)).toThrowError(/REVISION_UNSUPPORTED/);
 
     const invalidModifier = oneResizeBatch();
@@ -145,6 +163,19 @@ describe("semantic event decoder", () => {
     u16(legacy, 6, 3);
 
     expect(decodeSemanticEventBatch(legacy).revision).toEqual({ major: 0, minor: 3 });
+  });
+
+  it("gates extended modifier bits by protocol revision", () => {
+    const current = oneKeyBatch(5, 0x30);
+    expect(decodeSemanticEventBatch(current).events[0]).toMatchObject({
+      kind: "key",
+      modifiers: ["super", "hyper"],
+      modifierBits: 0x30,
+    });
+
+    const legacy = current.slice();
+    u16(legacy, 6, 4);
+    expect(() => decodeSemanticEventBatch(legacy)).toThrowError(/INVALID_VALUE/);
   });
 
   it("applies independent text and diagnostic limits", () => {

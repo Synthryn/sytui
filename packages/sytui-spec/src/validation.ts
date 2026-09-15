@@ -167,8 +167,9 @@ function schemaRevision(
     case "sytui.core":
       return "0.11";
     case "events":
-    case "accessibility":
       return "0.5";
+    case "accessibility":
+      return "0.4";
     default:
       return "0.2";
   }

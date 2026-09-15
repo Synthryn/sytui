@@ -29,7 +29,7 @@ func putEventText(bytes []byte, value string) []byte {
 }
 
 func keyEventBatch(sequence, token uint64) []byte {
-	bytes := []byte{'S', 'Y', 'T', 'E', 0, 0, 4, 0, 1, 0}
+	bytes := []byte{'S', 'Y', 'T', 'E', 0, 0, 5, 0, 1, 0}
 	bytes = append(bytes, 1)
 	bytes = putEventU64(bytes, sequence)
 	bytes = append(bytes, 0, 1)
@@ -41,7 +41,7 @@ func keyEventBatch(sequence, token uint64) []byte {
 }
 
 func targetedKeyEventBatch(sequence, token uint64, target Target) []byte {
-	bytes := []byte{'S', 'Y', 'T', 'E', 0, 0, 4, 0, 1, 0}
+	bytes := []byte{'S', 'Y', 'T', 'E', 0, 0, 5, 0, 1, 0}
 	bytes = append(bytes, 1)
 	bytes = putEventU64(bytes, sequence)
 	bytes = append(bytes, 1)
@@ -61,7 +61,7 @@ func TestDecodeEventBatchAndRejectsMalformedInput(t *testing.T) {
 	if err != nil {
 		t.Fatalf("decode event batch: %v", err)
 	}
-	if batch.Revision != (Version{Major: 0, Minor: 4}) || len(batch.Events) != 1 {
+	if batch.Revision != (Version{Major: 0, Minor: 5}) || len(batch.Events) != 1 {
 		t.Fatalf("unexpected batch metadata: %+v", batch)
 	}
 	event := batch.Events[0]
@@ -79,6 +79,25 @@ func TestDecodeEventBatchAndRejectsMalformedInput(t *testing.T) {
 		if _, err := DecodeEventBatch(malformed); err == nil {
 			t.Fatalf("malformed event batch was accepted: %x", malformed)
 		}
+	}
+}
+
+func TestDecodeEventBatchGatesExtendedModifiersByRevision(t *testing.T) {
+	legacy := keyEventBatch(7, 11)
+	binary.LittleEndian.PutUint16(legacy[6:8], 4)
+	binary.LittleEndian.PutUint16(legacy[39:41], ModifierSuper|ModifierHyper)
+	if _, err := DecodeEventBatch(legacy); err == nil {
+		t.Fatal("legacy event revision accepted extended modifier bits")
+	}
+
+	current := append([]byte(nil), legacy...)
+	binary.LittleEndian.PutUint16(current[6:8], 5)
+	batch, err := DecodeEventBatch(current)
+	if err != nil {
+		t.Fatalf("current event revision rejected extended modifier bits: %v", err)
+	}
+	if got := batch.Events[0].Modifiers; got != ModifierSuper|ModifierHyper {
+		t.Fatalf("extended modifiers = %#x", got)
 	}
 }
 

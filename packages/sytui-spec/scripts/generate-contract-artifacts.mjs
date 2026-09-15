@@ -926,9 +926,11 @@ for (const [contractId, schemaDocument] of Object.entries(SCHEMA_DOCUMENTS)) {
     revision:
       contractId === "sytui.core"
         ? "0.11"
-        : contractId === "events" || contractId === "accessibility"
+        : contractId === "events"
           ? "0.5"
-          : "0.2",
+          : contractId === "accessibility"
+            ? "0.4"
+            : "0.2",
     path: `schemas/${fileName}`,
     canonicalSha256: sha256(canonical),
     closedObjectSchemas: countClosedObjects(normalizedDocument),

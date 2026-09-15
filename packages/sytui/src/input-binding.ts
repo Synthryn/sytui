@@ -41,7 +41,7 @@ import {
   type SytuiInputClipboard,
   type SytuiInputClipboardWriter,
 } from "./input-clipboard.ts";
-import { isPrintableControllerKey } from "./input-text-utils.ts";
+import { isPrintableControllerKey, supportedControllerInputModifiers } from "./input-text-utils.ts";
 import { inputFailure, missingActionHandler } from "./input-binding-errors.ts";
 export type {
   SytuiInputClipboard,
@@ -500,12 +500,8 @@ function keyboardControllerInput(
   multiline: boolean,
 ): SytuiControllerInput | undefined {
   if (event.eventType === "release") return undefined;
-  if (event.modifiers.some((modifier) => modifier === "super" || modifier === "hyper")) {
-    return undefined;
-  }
-  const modifiers: ControllerInputModifier[] = event.modifiers.map((modifier) =>
-    modifier === "ctrl" ? ("control" as const) : modifier,
-  );
+  const modifiers = supportedControllerInputModifiers(event.modifiers);
+  if (modifiers === null) return undefined;
   if (event.text !== undefined && event.text.length > 0) return undefined;
   const key = controllerKey(
     modifiers.includes("control")
@@ -547,9 +543,8 @@ function supportedControllerKey(
   );
 }
 
-function onlyShift(modifiers: readonly ControllerInputModifier[]): boolean {
-  return modifiers.length === 0 || (modifiers.length === 1 && modifiers[0] === "shift");
-}
+const onlyShift = (modifiers: readonly ControllerInputModifier[]) =>
+  modifiers.length === 0 || (modifiers.length === 1 && modifiers[0] === "shift");
 
 function controllerKey(key: string): string {
   return CONTROLLER_KEY_ALIASES[key] ?? CONTROLLER_KEY_ALIASES[key.toLowerCase()] ?? key;

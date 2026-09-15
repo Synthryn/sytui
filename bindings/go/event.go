@@ -231,7 +231,7 @@ func DecodeEventBatch(bytes []byte) (EventBatch, error) {
 			Maximum: MaxEventRecords,
 		}
 	}
-	reader := eventReader{bytes: bytes, offset: EventHeaderBytes}
+	reader := eventReader{bytes: bytes, offset: EventHeaderBytes, revision: revision}
 	events := make([]Event, 0, count)
 	var textBytes, diagnosticBytes uint64
 	for index := 0; index < count; index++ {
@@ -271,8 +271,23 @@ func DecodeEventBatch(bytes []byte) (EventBatch, error) {
 }
 
 type eventReader struct {
-	bytes  []byte
-	offset int
+	bytes    []byte
+	offset   int
+	revision Version
+}
+
+func modifierMask(revision Version) uint16 {
+	if revision.Major == ProtocolMajor && revision.Minor >= 5 {
+		return 0x3f
+	}
+	return 0x0f
+}
+
+func validateModifierBits(bits uint16, revision Version) error {
+	if bits&^modifierMask(revision) != 0 {
+		return eventError(EventInvalidValue, "unknown modifier bits")
+	}
+	return nil
 }
 
 func (r *eventReader) take(count int) ([]byte, error) {
@@ -475,8 +490,8 @@ func (r *eventReader) readEvent() (Event, int, int, error) {
 		if err != nil {
 			return Event{}, 0, 0, err
 		}
-		if event.Modifiers&^uint16(0x3f) != 0 {
-			return Event{}, 0, 0, eventError(EventInvalidValue, "unknown modifier bits")
+		if err := validateModifierBits(event.Modifiers, r.revision); err != nil {
+			return Event{}, 0, 0, err
 		}
 		phase, err := r.u8()
 		if err != nil {
@@ -532,8 +547,8 @@ func (r *eventReader) readEvent() (Event, int, int, error) {
 			return Event{}, 0, 0, eventError(EventInvalidValue, "pointer coordinate is out of range")
 		}
 		event.Modifiers, err = r.u16()
-		if err == nil && event.Modifiers&^uint16(0x3f) != 0 {
-			err = eventError(EventInvalidValue, "unknown modifier bits")
+		if err == nil {
+			err = validateModifierBits(event.Modifiers, r.revision)
 		}
 	case EventTagResize:
 		event.Kind = EventResize

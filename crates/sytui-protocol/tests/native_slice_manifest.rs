@@ -303,6 +303,15 @@ fn protocol_vectors_reject_future_revisions_and_malformed_values() {
     set_u16(&mut event, 6, 6);
     assert!(matches!(EventBatch::decode(&event), Err(ProtocolError::Revision(_))));
 
+    let extended = key_super_hyper_vector();
+    assert!(EventBatch::decode(&extended).is_ok());
+    let mut legacy_extended = extended;
+    set_u16(&mut legacy_extended, 6, 4);
+    assert!(matches!(
+        EventBatch::decode(&legacy_extended),
+        Err(ProtocolError::Value(ValueError::OutOfRange { kind: ValueKind::Modifiers, .. }))
+    ));
+
     let mut event = event_vector();
     set_u16(&mut event, 4, 1);
     assert!(matches!(EventBatch::decode(&event), Err(ProtocolError::Revision(_))));

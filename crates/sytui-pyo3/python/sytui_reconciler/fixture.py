@@ -38,7 +38,16 @@ def forced_cell(value: str = "PY", *, key: Optional[str] = "paint") -> Element:
     return Element("custom-paint", {"customPaint": paint, "forceCell": True}, (), key)
 
 
-def key_event_batch(session: int, handle: Handle, token: int, *, sequence: int = 1, key: str = "Enter") -> bytes:
+def key_event_batch(
+    session: int,
+    handle: Handle,
+    token: int,
+    *,
+    sequence: int = 1,
+    key: str = "Enter",
+    modifiers: int = 0,
+    revision: Optional[Dict[str, int]] = None,
+) -> bytes:
     target = handle.session == session
     body = bytearray((NATIVE_WIRE_EVENT_TAGS["key"],))
     body += sequence.to_bytes(8, "little")
@@ -50,10 +59,12 @@ def key_event_batch(session: int, handle: Handle, token: int, *, sequence: int =
     encoded_key = key.encode("utf-8")
     body += len(encoded_key).to_bytes(4, "little") + encoded_key
     body.append(0)
-    body += (0).to_bytes(2, "little")
+    if not isinstance(modifiers, int) or not 0 <= modifiers <= 0xFFFF:
+        raise ValueError("event modifier bits must fit in an unsigned 16-bit field")
+    body += modifiers.to_bytes(2, "little")
     body.append(0)
-    revision = NATIVE_WIRE_PROTOCOL_REVISION
-    result = NATIVE_WIRE_EVENT_MAGIC + int(revision["major"]).to_bytes(2, "little") + int(revision["minor"]).to_bytes(2, "little") + (1).to_bytes(2, "little") + body
+    wire_revision = NATIVE_WIRE_PROTOCOL_REVISION if revision is None else revision
+    result = NATIVE_WIRE_EVENT_MAGIC + int(wire_revision["major"]).to_bytes(2, "little") + int(wire_revision["minor"]).to_bytes(2, "little") + (1).to_bytes(2, "little") + body
     if len(result) > NATIVE_WIRE_LIMITS["maxEventBytes"]:
         raise ValueError("event batch exceeds its byte limit")
     return result

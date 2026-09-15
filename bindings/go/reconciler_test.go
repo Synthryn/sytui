@@ -21,6 +21,7 @@ func TestReconcilerMatchesSharedMutationFixture(t *testing.T) {
 	fixture := readNativeWireFixture(t)
 	foundMutation := false
 	foundEvent := false
+	foundExtendedEvent := false
 	foundCustomPaint := false
 	foundStyleParameter := false
 	foundStyleClasses := false
@@ -88,9 +89,23 @@ func TestReconcilerMatchesSharedMutationFixture(t *testing.T) {
 			}
 			foundEvent = true
 		}
+		if vector.ID == "event-key-super-hyper" {
+			encodedEvent, err := hex.DecodeString(vector.Hex)
+			if err != nil {
+				t.Fatalf("decode extended event fixture: %v", err)
+			}
+			batch, err := DecodeEventBatch(encodedEvent)
+			if err != nil || len(batch.Events) != 1 || batch.Events[0].Kind != EventKey {
+				t.Fatalf("extended event fixture decode = %+v, %v", batch, err)
+			}
+			if batch.Events[0].Modifiers != (ModifierSuper | ModifierHyper) {
+				t.Fatalf("extended event modifiers = %#x", batch.Events[0].Modifiers)
+			}
+			foundExtendedEvent = true
+		}
 	}
-	if !foundMutation || !foundEvent || !foundCustomPaint || !foundStyleClasses || !foundStyleParameter {
-		t.Fatalf("shared native wire fixture missing vectors: mutation=%t event=%t custom-paint=%t style-classes=%t style-parameter=%t", foundMutation, foundEvent, foundCustomPaint, foundStyleClasses, foundStyleParameter)
+	if !foundMutation || !foundEvent || !foundExtendedEvent || !foundCustomPaint || !foundStyleClasses || !foundStyleParameter {
+		t.Fatalf("shared native wire fixture missing vectors: mutation=%t event=%t extended-event=%t custom-paint=%t style-classes=%t style-parameter=%t", foundMutation, foundEvent, foundExtendedEvent, foundCustomPaint, foundStyleClasses, foundStyleParameter)
 	}
 }
 
@@ -160,7 +175,7 @@ func TestEncodeMutationOperationsElevenThroughSeventeen(t *testing.T) {
 	if err != nil {
 		t.Fatalf("encode operations 11-17: %v", err)
 	}
-	want := "5359544d0000040008000b01000000000000000200000000000000030000000000000007000000656e61626c656400010c0100000000000000020000000000000003000000000000000600000068696464656e0d01000000000000000200000000000000030000000000000005000000776964746801fcffffffffffffff0e01000000000000000200000000000000030000000000000005000000636f6c6f720f0100000000000000020000000000000003000000000000000200000002000000c3a91001000000000000000200000000000000030000000000000003000000020000001101000000000000000200000000000000030000000400000005010203ff070100000000000000"
+	want := "5359544d0000050008000b01000000000000000200000000000000030000000000000007000000656e61626c656400010c0100000000000000020000000000000003000000000000000600000068696464656e0d01000000000000000200000000000000030000000000000005000000776964746801fcffffffffffffff0e01000000000000000200000000000000030000000000000005000000636f6c6f720f0100000000000000020000000000000003000000000000000200000002000000c3a91001000000000000000200000000000000030000000000000003000000020000001101000000000000000200000000000000030000000400000005010203ff070100000000000000"
 	if encoded := hex.EncodeToString(got); encoded != want {
 		t.Fatalf("operations 11-17 bytes = %s, want %s", encoded, want)
 	}

@@ -7,7 +7,7 @@ import {
   type PointerEventMetadata,
 } from "@sytui/core";
 import type { InputInteractionArtifactSnapshot } from "./interaction-artifacts.ts";
-import type { InputKeyEvent, InputMouseEvent, InputTextEvent } from "./index.ts";
+import type { InputKeyEvent, InputModifier, InputMouseEvent, InputTextEvent } from "./index.ts";
 
 interface PointerPosition {
   readonly column: number;
@@ -20,10 +20,9 @@ export function pointerMetadata(
   wheelDeltaColumn: number = event.deltaColumn ?? 0,
   previousPosition?: PointerPosition,
 ): PointerEventMetadata {
-  const modifiers: KeyModifier[] = event.modifiers.flatMap((modifier) => {
-    if (modifier === "super" || modifier === "hyper") return [];
-    return [modifier === "ctrl" ? "control" : modifier];
-  });
+  const modifiers: KeyModifier[] = event.modifiers
+    .filter(isSupportedInputModifier)
+    .map((modifier) => (modifier === "ctrl" ? "control" : modifier));
   return Object.freeze({
     phase: event.action,
     column: event.column,
@@ -130,10 +129,9 @@ export function keyboardInput(
     sequence: [
       {
         key,
-        modifiers: modifiers.flatMap((modifier) => {
-          if (modifier === "super" || modifier === "hyper") return [];
-          return [modifier === "ctrl" ? "control" : modifier];
-        }),
+        modifiers: modifiers
+          .filter(isSupportedInputModifier)
+          .map((modifier) => (modifier === "ctrl" ? "control" : modifier)),
       },
     ],
   };
@@ -147,13 +145,17 @@ export function normalizedInputKey(event: InputKeyEvent): InteractionResult<KeyS
   if (unsupported.length > 0) {
     return rejectUnsupportedKittyModifiers(unsupported);
   }
+  const modifiers = event.modifiers.filter(isSupportedInputModifier);
   return normalizeKeyStroke({
     key: event.key,
-    modifiers: event.modifiers.flatMap((modifier) => {
-      if (modifier === "super" || modifier === "hyper") return [];
-      return [modifier === "ctrl" ? "control" : modifier];
-    }),
+    modifiers: modifiers.map((modifier) => (modifier === "ctrl" ? "control" : modifier)),
   });
+}
+
+function isSupportedInputModifier(
+  modifier: InputModifier,
+): modifier is Exclude<InputModifier, "super" | "hyper"> {
+  return modifier !== "super" && modifier !== "hyper";
 }
 
 export function rejectUnsupportedKittyModifiers<Value>(

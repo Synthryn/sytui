@@ -441,8 +441,12 @@ function optionalToken(bytes: Uint8Array, cursor: Cursor, tag: number): bigint |
   return nonZero(u64(bytes, cursor), "callback token", cursor);
 }
 
-function modifiers(bits: number, offset: number): readonly SemanticEventModifier[] {
-  validateModifierBits(bits, offset);
+function modifiers(
+  bits: number,
+  offset: number,
+  revision: SemanticEventRevision,
+): readonly SemanticEventModifier[] {
+  validateModifierBits(bits, offset, revision);
   const values: SemanticEventModifier[] = [];
   if ((bits & 1) !== 0) values.push("shift");
   if ((bits & 2) !== 0) values.push("alt");
@@ -453,8 +457,10 @@ function modifiers(bits: number, offset: number): readonly SemanticEventModifier
   return Object.freeze(values);
 }
 
-function validateModifierBits(bits: number, offset: number): void {
-  if ((bits & ~0x3f) !== 0) throw invalidValue(`unknown modifier bits ${bits}`, offset);
+function validateModifierBits(bits: number, offset: number, revision: SemanticEventRevision): void {
+  const mask =
+    revision.major === CURRENT_PROTOCOL_REVISION.major && revision.minor >= 5 ? 0x3f : 0x0f;
+  if ((bits & ~mask) !== 0) throw invalidValue(`unknown modifier bits ${bits}`, offset);
 }
 
 function coordinate(value: number, offset: number): number {
@@ -471,7 +477,12 @@ function delta(value: number, offset: number): number {
   return value;
 }
 
-function scanEvent(bytes: Uint8Array, cursor: Cursor, limits: NormalizedLimits): ScanResult {
+function scanEvent(
+  bytes: Uint8Array,
+  cursor: Cursor,
+  limits: NormalizedLimits,
+  revision: SemanticEventRevision,
+): ScanResult {
   const tagOffset = cursor.offset;
   const tag = u8(bytes, cursor);
   nonZero(u64(bytes, cursor), "event sequence", cursor);
@@ -484,7 +495,7 @@ function scanEvent(bytes: Uint8Array, cursor: Cursor, limits: NormalizedLimits):
       const optionalTextBytes = optionalTextLength(bytes, cursor, limits, tag);
       const modifierOffset = cursor.offset;
       const modifierBits = u16(bytes, cursor);
-      validateModifierBits(modifierBits, modifierOffset);
+      validateModifierBits(modifierBits, modifierOffset, revision);
       enumValue(KEY_PHASES, u8(bytes, cursor), cursor.offset - 1, "key phase");
       return { textBytes: key + optionalTextBytes, diagnosticBytes: 0 };
     }
@@ -498,7 +509,7 @@ function scanEvent(bytes: Uint8Array, cursor: Cursor, limits: NormalizedLimits):
       delta(i32(bytes, cursor), cursor.offset - 4);
       delta(i32(bytes, cursor), cursor.offset - 4);
       const modifierOffset = cursor.offset;
-      validateModifierBits(u16(bytes, cursor), modifierOffset);
+      validateModifierBits(u16(bytes, cursor), modifierOffset, revision);
       return { textBytes: 0, diagnosticBytes: 0 };
     }
     case EVENT_TAG_RESIZE: {
@@ -579,7 +590,12 @@ function text(
   }
 }
 
-function readEvent(bytes: Uint8Array, cursor: Cursor, limits: NormalizedLimits): SemanticEvent {
+function readEvent(
+  bytes: Uint8Array,
+  cursor: Cursor,
+  limits: NormalizedLimits,
+  revision: SemanticEventRevision,
+): SemanticEvent {
   const tagOffset = cursor.offset;
   const tag = u8(bytes, cursor);
   const sequence = nonZero(u64(bytes, cursor), "event sequence", cursor);
@@ -599,46 +615,13 @@ function readEvent(bytes: Uint8Array, cursor: Cursor, limits: NormalizedLimits):
         token,
         key,
         text: textValue,
-        modifiers: modifiers(modifierBits, cursor.offset - 2),
+        modifiers: modifiers(modifierBits, cursor.offset - 2, revision),
         modifierBits,
         phase: enumValue(KEY_PHASES, u8(bytes, cursor), cursor.offset - 1, "key phase"),
       });
     }
-    case EVENT_TAG_POINTER: {
-      const target = optionalHandle(bytes, cursor, tag);
-      const pointer = nonZero(u64(bytes, cursor), "pointer id", cursor);
-      const phase = enumValue(
-        POINTER_PHASES,
-        u8(bytes, cursor),
-        cursor.offset - 1,
-        "pointer phase",
-      );
-      const button = enumValue(
-        POINTER_BUTTONS,
-        u8(bytes, cursor),
-        cursor.offset - 1,
-        "pointer button",
-      );
-      const column = i32(bytes, cursor);
-      const row = i32(bytes, cursor);
-      const deltaColumn = i32(bytes, cursor);
-      const deltaRow = i32(bytes, cursor);
-      const modifierBits = u16(bytes, cursor);
-      return Object.freeze({
-        kind: "pointer" as const,
-        sequence,
-        target,
-        pointer,
-        phase,
-        button,
-        column: coordinate(column, tagOffset),
-        row: coordinate(row, tagOffset),
-        deltaColumn: delta(deltaColumn, tagOffset),
-        deltaRow: delta(deltaRow, tagOffset),
-        modifiers: modifiers(modifierBits, cursor.offset - 2),
-        modifierBits,
-      });
-    }
+    case EVENT_TAG_POINTER:
+      return readPointerEvent(bytes, cursor, sequence, tagOffset, revision);
     case EVENT_TAG_RESIZE: {
       const columns = u16(bytes, cursor);
       const rows = u16(bytes, cursor);
@@ -699,6 +682,38 @@ function readEvent(bytes: Uint8Array, cursor: Cursor, limits: NormalizedLimits):
   }
 }
 
+function readPointerEvent(
+  bytes: Uint8Array,
+  cursor: Cursor,
+  sequence: bigint,
+  tagOffset: number,
+  revision: SemanticEventRevision,
+): SemanticEvent {
+  const target = optionalHandle(bytes, cursor, EVENT_TAG_POINTER);
+  const pointer = nonZero(u64(bytes, cursor), "pointer id", cursor);
+  const phase = enumValue(POINTER_PHASES, u8(bytes, cursor), cursor.offset - 1, "pointer phase");
+  const button = enumValue(POINTER_BUTTONS, u8(bytes, cursor), cursor.offset - 1, "pointer button");
+  const column = i32(bytes, cursor);
+  const row = i32(bytes, cursor);
+  const deltaColumn = i32(bytes, cursor);
+  const deltaRow = i32(bytes, cursor);
+  const modifierBits = u16(bytes, cursor);
+  return Object.freeze({
+    kind: "pointer" as const,
+    sequence,
+    target,
+    pointer,
+    phase,
+    button,
+    column: coordinate(column, tagOffset),
+    row: coordinate(row, tagOffset),
+    deltaColumn: delta(deltaColumn, tagOffset),
+    deltaRow: delta(deltaRow, tagOffset),
+    modifiers: modifiers(modifierBits, cursor.offset - 2, revision),
+    modifierBits,
+  });
+}
+
 /** Decode one complete little-endian semantic event batch. */
 export function decodeSemanticEventBatch(
   bytes: Uint8Array,
@@ -754,7 +769,7 @@ export function decodeSemanticEventBatch(
   let textBytes = 0;
   let diagnosticBytes = 0;
   for (let index = 0; index < count; index += 1) {
-    const result = scanEvent(bytes, scan, limits);
+    const result = scanEvent(bytes, scan, limits, revision);
     textBytes += result.textBytes;
     diagnosticBytes += result.diagnosticBytes;
     if (textBytes > limits.maxTextBytes) {
@@ -782,7 +797,9 @@ export function decodeSemanticEventBatch(
   const decode = new Cursor();
   decode.offset = header.offset;
   const events: SemanticEvent[] = [];
-  for (let index = 0; index < count; index += 1) events.push(readEvent(bytes, decode, limits));
+  for (let index = 0; index < count; index += 1) {
+    events.push(readEvent(bytes, decode, limits, revision));
+  }
   return Object.freeze({ revision, events: Object.freeze(events) });
 }
 

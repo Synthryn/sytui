@@ -286,7 +286,7 @@ func (s *Session) Snapshot() (AuthoritySnapshot, error) {
 
 // DispatchKey routes one key through Rust's semantic dispatcher and returns
 // the resulting authority snapshot. Modifiers use the names shift, alt,
-// control, and meta.
+// control, meta, super, and hyper.
 func (s *Session) DispatchKey(key string, modifiers []string) (AuthoritySnapshot, error) {
 	if len(key) == 0 || len(key) > NativeWireMaxTextBytes {
 		return AuthoritySnapshot{}, fmt.Errorf("sytui: key length is outside the native limit")

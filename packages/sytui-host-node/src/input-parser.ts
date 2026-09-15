@@ -467,18 +467,7 @@ export class InputParser extends InputParserBase {
       }
     }
     if (final === "u" && parsed.privateMarker === null) {
-      const textOnly = kittyTextOnly(parameters, parsed.subparameters);
-      if (textOnly !== null) {
-        return this.pushEvent({
-          type: "text",
-          text: textOnly,
-          routeGeneration: this.routeGeneration,
-        });
-      }
-      const key = kittyKey(parameters, parsed.subparameters);
-      if (key !== null) {
-        return this.emitKey(key.key, key.modifiers, key.eventType, key);
-      }
+      return this.finishKittyCsi(parameters, parsed.subparameters);
     }
     const key = csiKey(final);
     if (key !== null && acceptsLegacyModifierShape(parsed.subparameters)) {
@@ -507,6 +496,23 @@ export class InputParser extends InputParserBase {
       });
     }
     return this.emitControl("csi", final, false);
+  }
+
+  private finishKittyCsi(
+    parameters: readonly (number | null)[],
+    subparameters: readonly (readonly (number | null)[])[],
+  ): boolean {
+    const textOnly = kittyTextOnly(parameters, subparameters);
+    if (textOnly !== null) {
+      return this.pushEvent({
+        type: "text",
+        text: textOnly,
+        routeGeneration: this.routeGeneration,
+      });
+    }
+    const key = kittyKey(parameters, subparameters);
+    if (key !== null) return this.emitKey(key.key, key.modifiers, key.eventType, key);
+    return this.emitControl("csi", "u", false);
   }
 
   private finishCsiMouse(

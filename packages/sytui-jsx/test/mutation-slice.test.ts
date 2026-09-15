@@ -62,7 +62,7 @@ describe("minimal mutation protocol", () => {
     ).toThrow(/commit-invalid/u);
     expect(() =>
       encodeSliceMutationBatch({
-        revision: { major: 0, minor: 5 },
+        revision: { major: 0, minor: 6 },
         operations: [{ kind: "commit", transaction: 1n }],
       }),
     ).toThrow(/invalid-revision/u);
@@ -162,7 +162,7 @@ describe("minimal mutation protocol", () => {
     };
     const encoded = encodeSliceMutationBatch(batch);
     expect(Array.from(encoded, (byte) => byte.toString(16).padStart(2, "0")).join("")).toBe(
-      "5359544d0000040002001101000000000000000200000000000000000000000000000005010203ff070100000000000000",
+      "5359544d0000050002001101000000000000000200000000000000000000000000000005010203ff070100000000000000",
     );
     expect(decodeSliceMutationBatch(encoded)).toEqual(batch);
   });
@@ -248,7 +248,7 @@ describe("minimal mutation protocol", () => {
     };
     const encoded = encodeSliceMutationBatch(batch);
     expect(Array.from(encoded, (byte) => byte.toString(16).padStart(2, "0")).join("")).toBe(
-      "5359544d0000040002001301000000000000000200000000000000010000000000000001100000006368617274732e737061726b6c696e65000001000202000000000000000001000000010300000000000000010203ff000000000000000004000000020000000100000000000000000400000002000000000000000000000004000000020000000009000000737061726b6c696e6501020000003432000100010203ff070100000000000000",
+      "5359544d0000050002001301000000000000000200000000000000010000000000000001100000006368617274732e737061726b6c696e65000001000202000000000000000001000000010300000000000000010203ff000000000000000004000000020000000100000000000000000400000002000000000000000000000004000000020000000009000000737061726b6c696e6501020000003432000100010203ff070100000000000000",
     );
     expect(decodeSliceMutationBatch(encoded)).toEqual(batch);
     const hostile = encoded.slice();
@@ -371,7 +371,7 @@ describe("minimal mutation protocol", () => {
     };
     const encoded = encodeSliceMutationBatch(batch);
     expect(Array.from(encoded, (byte) => byte.toString(16).padStart(2, "0")).join("")).toBe(
-      "5359544d000004000200110100000000000000020000000000000000000000000000000700000000070100000000000000",
+      "5359544d000005000200110100000000000000020000000000000000000000000000000700000000070100000000000000",
     );
     expect(decodeSliceMutationBatch(encoded)).toEqual(batch);
 
@@ -379,7 +379,7 @@ describe("minimal mutation protocol", () => {
     const emptyEnum = encoded.slice();
     emptyEnum[valueOffset] = SLICE_STYLE_PARAMETER_VALUE_TAGS.enum;
     expect(Array.from(emptyEnum, (byte) => byte.toString(16).padStart(2, "0")).join("")).toBe(
-      "5359544d000004000200110100000000000000020000000000000000000000000000000900000000070100000000000000",
+      "5359544d000005000200110100000000000000020000000000000000000000000000000900000000070100000000000000",
     );
     expect(() => decodeSliceMutationBatch(emptyEnum)).toThrow(/style parameter text/u);
 
@@ -389,7 +389,7 @@ describe("minimal mutation protocol", () => {
     emptyToken[valueOffset + 1] = 1;
     emptyToken.set(encoded.slice(valueOffset + 1), valueOffset + 2);
     expect(Array.from(emptyToken, (byte) => byte.toString(16).padStart(2, "0")).join("")).toBe(
-      "5359544d00000400020011010000000000000002000000000000000000000000000000060100000000070100000000000000",
+      "5359544d00000500020011010000000000000002000000000000000000000000000000060100000000070100000000000000",
     );
     expect(() => decodeSliceMutationBatch(emptyToken)).toThrow(/style parameter text/u);
   });

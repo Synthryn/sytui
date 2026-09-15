@@ -510,7 +510,15 @@ export function kittyTextOnly(
   ) {
     return null;
   }
-  const text = kittyText(subparameters[2] ?? []);
+  const textField = subparameters[2];
+  if (
+    textField === undefined ||
+    textField.length === 0 ||
+    textField.some((value) => value === null)
+  ) {
+    return null;
+  }
+  const text = kittyText(textField);
   return text === null || text.length === 0 ? null : text;
 }
 

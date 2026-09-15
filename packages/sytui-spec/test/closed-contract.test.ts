@@ -26,7 +26,7 @@ const artifactRoot = new URL("../../../spec/sytui/", import.meta.url);
 const vectorsUrl = new URL("canonical-values.json", artifactRoot);
 const reportUrl = new URL("closed-schema-report.json", artifactRoot);
 const manifestUrl = new URL("manifest.json", artifactRoot);
-const previousManifestUrl = new URL("manifest-0.9.json", artifactRoot);
+const previousManifestUrl = new URL("manifest-0.10.json", artifactRoot);
 
 interface UnknownObject {
   readonly [key: string]: unknown;
@@ -108,8 +108,8 @@ function loadVectors(): ContractVectors {
   const artifact = readJson(vectorsUrl);
   if (
     !isUnknownObject(artifact) ||
-    artifact.fixtureRevision !== "0.10" ||
-    artifact.contractRevision !== "sytui.core:0.10" ||
+    artifact.fixtureRevision !== "0.11" ||
+    artifact.contractRevision !== "sytui.core:0.11" ||
     artifact.canonicalization !== "RFC8785-after-closed-schema-validation" ||
     typeof artifact.schemaCatalogDigest !== "string" ||
     !Array.isArray(artifact.cases) ||
@@ -190,8 +190,8 @@ function loadSchemaReport(): SchemaReport {
   const report = readJson(reportUrl);
   if (
     !isUnknownObject(report) ||
-    report.reportRevision !== "0.10" ||
-    report.contractRevision !== "sytui.core:0.10" ||
+    report.reportRevision !== "0.11" ||
+    report.contractRevision !== "sytui.core:0.11" ||
     report.schemaDialect !== "https://json-schema.org/draft/2020-12/schema" ||
     report.closure !== "additionalProperties-false-on-every-object-schema" ||
     typeof report.catalogDigest !== "string" ||
@@ -442,15 +442,14 @@ describe("SyTUI closed JSON Schema contract", () => {
     );
   });
 
-  it("records the immutable 0.9 to typed parameter 0.10 identity transition", () => {
-    expect(schemaReport.contractRevision).toBe("sytui.core:0.10");
+  it("records the immutable 0.10 to Kitty keyboard 0.11 identity transition", () => {
+    expect(schemaReport.contractRevision).toBe("sytui.core:0.11");
     expect(schemaReport.identityDecision).toEqual({
       kind: "new-minor-revision",
-      from: "sytui.core:0.9",
-      to: "sytui.core:0.10",
-      previousManifestDigest: "e2865871bb376847b249d207da7b29bdadbd1c8c13a68a9d1b3aacb7e2e8125a",
-      reason:
-        "revisioned typed style-parameter transport binds the immutable 0.9 semantic contract to the native slice",
+      from: "sytui.core:0.10",
+      to: "sytui.core:0.11",
+      previousManifestDigest: "6d96460cf3d999def037c9830a843b5bec93a5f5c3d0eb963ccc08f07aea0767",
+      reason: "Kitty keyboard modifier fields extend the immutable 0.10 event contract",
     });
     expect(schemaReport.identityDecision.previousManifestDigest).toBe(
       requireManifestDigest(readJson(previousManifestUrl)),
@@ -777,7 +776,7 @@ describe("SyTUI malformed boundary rejection", () => {
       remedy: "correct the input",
       context: contractErrorContext({
         contractId: "sytui.core",
-        contractRevision: "0.10",
+        contractRevision: "0.11",
         instanceId: "7",
         generation: "8",
         correlationId: "9",
@@ -788,7 +787,7 @@ describe("SyTUI malformed boundary rejection", () => {
     const error = requireContractError(result);
     expect(error).toMatchObject({
       contractId: "sytui.core",
-      contractRevision: "0.10",
+      contractRevision: "0.11",
       instanceId: "7",
       generation: "8",
       correlationId: "9",

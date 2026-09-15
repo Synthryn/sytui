@@ -33,8 +33,8 @@ class Session:
     def submit(self, batch):
         major = int.from_bytes(batch[4:6], "little")
         minor = int.from_bytes(batch[6:8], "little")
-        if (major, minor) != (0, 4):
-            raise SytuiError(f"runtime.protocol: revision {major}.{minor} is not supported by 0.4")
+        if (major, minor) != (0, 5):
+            raise SytuiError(f"runtime.protocol: revision {major}.{minor} is not supported by 0.5")
     def dispatch_events(self, batch):
         pass
     def close(self):

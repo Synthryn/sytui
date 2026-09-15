@@ -4,7 +4,7 @@
   "schemaDialect": "https://json-schema.org/draft/2020-12/schema",
   "canonicalization": "RFC8785",
   "closure": "additionalProperties-false-on-every-object-schema",
-  "manifestDigest": "e4e66dfab68b0419761ff6ebd1209ee7bb8b0ef15abc9db5760dd1892b3f1fb6",
+  "manifestDigest": "465ed3d9077c40e4af5e7af336927b901b75d8b873ad7f9ca4b7528f43245287",
   "identityDecision": {
     "kind": "new-minor-revision",
     "from": "sytui.core:0.10",
@@ -31,7 +31,7 @@
     },
     {
       "contractId": "accessibility",
-      "revision": "0.5",
+      "revision": "0.4",
       "path": "schemas/accessibility.schema.json",
       "canonicalSha256": "484dd660cbecdaba5fc8f9e0fb4111819e08a28eccca3a6321d0c10d76ad3bc4",
       "closedObjectSchemas": 11,
@@ -81,5 +81,5 @@
       "entrypoints": ["BenchmarkEnvironment", "BenchmarkResult", "TraceGap", "TraceRecord"]
     }
   ],
-  "catalogDigest": "7d9dff517fd3ea44733d8a882b24cd41558c8f65c18c0aa1e2931ec8c74b9a8f"
+  "catalogDigest": "3cd51e7c9b06dab4e1e348b037d6b76e867f60742f05f8087b85e10292b587b4"
 }

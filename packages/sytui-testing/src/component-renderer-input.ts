@@ -261,6 +261,12 @@ function toCoreModifier(value: InputModifier): KeyModifier | null {
   return value === "ctrl" ? "control" : value;
 }
 
+function isSupportedInputModifier(
+  modifier: InputModifier,
+): modifier is Exclude<InputModifier, "super" | "hyper"> {
+  return modifier !== "super" && modifier !== "hyper";
+}
+
 function componentKeyName(source: string): string {
   const normalized = source.toLowerCase();
   if (/^f(?:[1-9]|[12][0-9]|3[0-5])$/u.test(normalized)) return normalized.toUpperCase();
@@ -316,9 +322,9 @@ export function inputControllerKey(
   if (event.modifiers.some((modifier) => modifier === "super" || modifier === "hyper")) {
     return null;
   }
-  const modifiers: KeyModifier[] = event.modifiers.map((modifier) =>
-    modifier === "ctrl" ? "control" : modifier,
-  );
+  const modifiers: KeyModifier[] = event.modifiers
+    .filter(isSupportedInputModifier)
+    .map((modifier) => (modifier === "ctrl" ? "control" : modifier));
   if (event.text !== undefined && event.text.length > 0) return null;
   const key = controllerKey(
     modifiers.includes("control")

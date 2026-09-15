@@ -84,9 +84,9 @@
     "profile": "exact-profile-id",
     "capability": "observed-route-evidence"
   },
-  "manifestDigest": "e4e66dfab68b0419761ff6ebd1209ee7bb8b0ef15abc9db5760dd1892b3f1fb6",
+  "manifestDigest": "465ed3d9077c40e4af5e7af336927b901b75d8b873ad7f9ca4b7528f43245287",
   "artifactDigests": {
-    "canonicalValues": "4f906e6dcea0aab587025c6388878ac866c1a0e7552d858b0768d10d9b577295",
+    "canonicalValues": "60b57cea37d3275fb60bc555703f45ad4e558f9825e25352e3823906e2533068",
     "compatibilityMatrix": "1c2e36bd2f8029364585fd05a7a5dd3034d68064874b2df2753c60b4c60f8192",
     "invalidFixtures": "409c8888542c22b217a5c0ced0367ab493300f5094fc4ce65b65834e3f74eac0"
   }

@@ -14,7 +14,7 @@ by the site.
 | Stable release   | None; no package is ready to be called stable                        |
 | Node baseline    | `>=22 <25`; Node 22 is the required validation baseline              |
 | Host Bun range   | `>=1.3 <2` where the host package's documented runtime proof applies |
-| Core contract    | `sytui.core:0.10`; independent of package build versions             |
+| Core contract    | `sytui.core:0.11`; independent of package build versions             |
 
 ## Support words
 
@@ -41,7 +41,7 @@ by the site.
 
 | Term                      | Meaning                                                                                                                               |
 | ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
-| **Contract revision**     | Immutable `major.minor` identity such as `sytui.core:0.10`; migrations branch on this or on-disk schema integers, not package patches |
+| **Contract revision**     | Immutable `major.minor` identity such as `sytui.core:0.11`; migrations branch on this or on-disk schema integers, not package patches |
 | **Package version**       | Build/release version; current private packages remain `0.0.0`                                                                        |
 | **Channel**               | Release posture such as `incubation-alpha`; it is not a package version                                                               |
 | **Promotion**             | A future, explicit decision to authorize beta or stable; it requires fresh metadata and evidence                                      |

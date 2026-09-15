@@ -82,7 +82,7 @@ const CORE_REVISION_HISTORY = Object.freeze([
   Object.freeze({
     revision: "0.11",
     manifest: "spec/sytui/manifest.json",
-    manifestDigest: "e4e66dfab68b0419761ff6ebd1209ee7bb8b0ef15abc9db5760dd1892b3f1fb6",
+    manifestDigest: "465ed3d9077c40e4af5e7af336927b901b75d8b873ad7f9ca4b7528f43245287",
   }),
 ]);
 const NATIVE_REVISION_HISTORY = Object.freeze([

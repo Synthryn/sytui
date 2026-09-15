@@ -9,7 +9,7 @@ import {
   type ClipboardWriteReceipt,
 } from "@sytui/controllers";
 import { SytuiAppError as SytuiAppErrorClass, type SytuiAppError } from "./errors.ts";
-import { isWellFormedUtf16 } from "./input-text-utils.ts";
+import { isWellFormedUtf16, supportedControllerInputModifiers } from "./input-text-utils.ts";
 import type { SytuiInputKeyEvent } from "./public-types.ts";
 import type { SytuiInputBinding, SytuiTextInputController } from "./input-binding.ts";
 
@@ -251,12 +251,8 @@ function clipboardOperation(event: SytuiInputKeyEvent): "copy" | "cut" | "paste"
   if (event.eventType === "release" || (event.text !== undefined && event.text.length > 0)) {
     return undefined;
   }
-  if (event.modifiers.some((modifier) => modifier === "super" || modifier === "hyper")) {
-    return undefined;
-  }
-  const modifiers: ControllerInputModifier[] = event.modifiers.map((modifier) =>
-    modifier === "ctrl" ? ("control" as const) : modifier,
-  );
+  const modifiers = supportedControllerInputModifiers(event.modifiers);
+  if (modifiers === null) return undefined;
   const hasControl = modifiers.includes("control");
   const hasMeta = modifiers.includes("meta");
   if (

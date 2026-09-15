@@ -172,20 +172,37 @@ impl Modifiers {
     pub const SUPER: u16 = 1 << 4;
     /// The Kitty hyper modifier.
     pub const HYPER: u16 = 1 << 5;
-    const KNOWN: u16 =
-        Self::SHIFT | Self::ALT | Self::CONTROL | Self::META | Self::SUPER | Self::HYPER;
+    const LEGACY_KNOWN: u16 = Self::SHIFT | Self::ALT | Self::CONTROL | Self::META;
+    const KNOWN: u16 = Self::LEGACY_KNOWN | Self::SUPER | Self::HYPER;
 
     pub const fn empty() -> Self {
         Self(0)
     }
 
-    /// Construct a modifier set from validated wire bits.
+    /// Construct a modifier set from validated current-protocol bits.
     ///
     /// # Errors
     ///
     /// Returns an error when `bits` contains an unknown modifier.
     pub fn new(bits: u16) -> Result<Self, ProtocolError> {
-        if bits & !Self::KNOWN != 0 {
+        Self::new_for_revision(bits, CURRENT_PROTOCOL_REVISION)
+    }
+
+    /// Construct a modifier set using the mask defined by `revision`.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when `bits` contains a modifier unavailable in the
+    /// requested protocol revision.
+    pub fn new_for_revision(bits: u16, revision: ProtocolRevision) -> Result<Self, ProtocolError> {
+        CURRENT_PROTOCOL_REVISION.require_compatible(revision)?;
+        let known =
+            if revision.major() == CURRENT_PROTOCOL_REVISION.major() && revision.minor() >= 5 {
+                Self::KNOWN
+            } else {
+                Self::LEGACY_KNOWN
+            };
+        if bits & !known != 0 {
             return Err(ValueError::OutOfRange {
                 kind: ValueKind::Modifiers,
                 actual: i64::from(bits),
@@ -411,21 +428,21 @@ impl SemanticEvent {
         }
     }
 
-    fn validate(&self, limits: Limits) -> Result<(), ProtocolError> {
+    fn validate(&self, revision: ProtocolRevision, limits: Limits) -> Result<(), ProtocolError> {
         match self {
             Self::Key { key, text, modifiers, .. } => {
                 non_empty(key, ValueKind::Text)?;
                 if let Some(text) = text {
                     limits.validate_batch(0, 0, 0, text.len())?;
                 }
-                Modifiers::new(modifiers.bits())?;
+                Modifiers::new_for_revision(modifiers.bits(), revision)?;
             }
             Self::Pointer { column, row, delta_column, delta_row, modifiers, .. } => {
                 coordinate(*column)?;
                 coordinate(*row)?;
                 delta(*delta_column)?;
                 delta(*delta_row)?;
-                Modifiers::new(modifiers.bits())?;
+                Modifiers::new_for_revision(modifiers.bits(), revision)?;
             }
             Self::Resize { columns, rows, .. } => {
                 if *columns == 0 || *rows == 0 {
@@ -607,7 +624,7 @@ impl EventBatch {
         let mut diagnostic_bytes = 0_usize;
         for _ in 0..count {
             let (_tag, event_text, event_diagnostic) =
-                scan_event(bytes, &mut scan_cursor, limits.max_text_bytes())?;
+                scan_event(bytes, &mut scan_cursor, limits.max_text_bytes(), revision)?;
             text_bytes = text_bytes.checked_add(event_text).ok_or(CodecError::LengthOverflow)?;
             diagnostic_bytes =
                 diagnostic_bytes.checked_add(event_diagnostic).ok_or(CodecError::LengthOverflow)?;
@@ -638,7 +655,7 @@ impl EventBatch {
 
         let mut events = Vec::with_capacity(count);
         for _ in 0..count {
-            events.push(decode_event(bytes, &mut cursor, limits.max_text_bytes())?);
+            events.push(decode_event(bytes, &mut cursor, limits.max_text_bytes(), revision)?);
         }
         validate_events(revision, &events, limits)?;
         Ok(Self { revision, events })
@@ -665,7 +682,7 @@ fn validate_events(
     let mut text_bytes = 0_usize;
     let mut diagnostic_bytes = 0_usize;
     for event in events {
-        event.validate(limits)?;
+        event.validate(revision, limits)?;
         encoded_size = encoded_size
             .checked_add(event.encoded_size())
             .ok_or(crate::CodecError::LengthOverflow)?;
@@ -790,6 +807,7 @@ fn decode_event(
     bytes: &[u8],
     cursor: &mut usize,
     maximum_text_bytes: u32,
+    revision: ProtocolRevision,
 ) -> Result<SemanticEvent, ProtocolError> {
     let tag = take(bytes, cursor, 1)?[0];
     let sequence = EventSequence::new(read_u64(bytes, cursor)?)?;
@@ -800,7 +818,7 @@ fn decode_event(
             token: read_optional_token(bytes, cursor, tag)?,
             key: read_text(bytes, cursor, maximum_text_bytes)?,
             text: read_optional_text(bytes, cursor, maximum_text_bytes, tag)?,
-            modifiers: Modifiers::new(read_u16(bytes, cursor)?)?,
+            modifiers: Modifiers::new_for_revision(read_u16(bytes, cursor)?, revision)?,
             phase: KeyPhase::from_tag(take(bytes, cursor, 1)?[0])?,
         }),
         EVENT_TAG_POINTER => Ok(SemanticEvent::Pointer {
@@ -813,7 +831,7 @@ fn decode_event(
             row: read_i32(bytes, cursor)?,
             delta_column: read_i32(bytes, cursor)?,
             delta_row: read_i32(bytes, cursor)?,
-            modifiers: Modifiers::new(read_u16(bytes, cursor)?)?,
+            modifiers: Modifiers::new_for_revision(read_u16(bytes, cursor)?, revision)?,
         }),
         EVENT_TAG_RESIZE => Ok(SemanticEvent::Resize {
             sequence,
@@ -854,6 +872,7 @@ fn scan_event(
     bytes: &[u8],
     cursor: &mut usize,
     maximum_text_bytes: u32,
+    revision: ProtocolRevision,
 ) -> Result<(u8, usize, usize), ProtocolError> {
     let tag = take(bytes, cursor, 1)?[0];
     let sequence = EventSequence::new(read_u64(bytes, cursor)?)?;
@@ -866,7 +885,7 @@ fn scan_event(
                 return Err(ValueError::Empty { kind: ValueKind::Text }.into());
             }
             let optional_text = scan_optional_text(bytes, cursor, maximum_text_bytes, tag)?;
-            Modifiers::new(read_u16(bytes, cursor)?)?;
+            Modifiers::new_for_revision(read_u16(bytes, cursor)?, revision)?;
             KeyPhase::from_tag(take(bytes, cursor, 1)?[0])?;
             (key_bytes.checked_add(optional_text).ok_or(CodecError::LengthOverflow)?, 0)
         }
@@ -879,7 +898,7 @@ fn scan_event(
             coordinate(read_i32(bytes, cursor)?)?;
             delta(read_i32(bytes, cursor)?)?;
             delta(read_i32(bytes, cursor)?)?;
-            Modifiers::new(read_u16(bytes, cursor)?)?;
+            Modifiers::new_for_revision(read_u16(bytes, cursor)?, revision)?;
             (0, 0)
         }
         EVENT_TAG_RESIZE => {
@@ -1256,7 +1275,7 @@ mod tests {
         .encode()
         .expect("encode");
 
-        assert_eq!(&encoded[4..10], &[0, 0, 4, 0, 1, 0]);
+        assert_eq!(&encoded[4..10], &[0, 0, 5, 0, 1, 0]);
         assert_eq!(encoded[10], EVENT_TAG_RESIZE);
         assert_eq!(&encoded[11..19], &0x0102_u64.to_le_bytes());
         assert_eq!(&encoded[19..21], &0x0304_u16.to_le_bytes());
@@ -1304,7 +1323,7 @@ mod tests {
     #[test]
     fn future_revision_and_unknown_event_tag_fail_closed() {
         assert!(matches!(
-            EventBatch::new(Revision::new(0, 5), Vec::new()),
+            EventBatch::new(Revision::new(0, 6), Vec::new()),
             Err(ProtocolError::Revision(_))
         ));
         assert!(matches!(
@@ -1384,5 +1403,30 @@ mod tests {
         ));
         assert!(Modifiers::new(Modifiers::SHIFT | Modifiers::SUPER | Modifiers::HYPER).is_ok());
         assert_eq!(Modifiers::empty().bits(), 0);
+    }
+
+    #[test]
+    fn extended_modifier_bits_follow_event_protocol_revision() {
+        let modifiers = Modifiers::new(Modifiers::SUPER | Modifiers::HYPER).expect("modifiers");
+        assert!(Modifiers::new_for_revision(modifiers.bits(), Revision::new(0, 4)).is_err());
+        assert!(Modifiers::new_for_revision(modifiers.bits(), Revision::new(0, 5)).is_ok());
+
+        let key = SemanticEvent::Key {
+            sequence: sequence(1),
+            target: None,
+            token: None,
+            key: text("a"),
+            text: None,
+            modifiers,
+            phase: KeyPhase::Press,
+        };
+        assert!(EventBatch::new(Revision::new(0, 4), vec![key.clone()]).is_err());
+        let current = EventBatch::new(Revision::new(0, 5), vec![key]).expect("current batch");
+        let encoded = current.encode().expect("encode");
+        assert_eq!(EventBatch::decode(&encoded).expect("decode"), current);
+
+        let mut legacy = encoded;
+        legacy[6..8].copy_from_slice(&4_u16.to_le_bytes());
+        assert!(EventBatch::decode(&legacy).is_err());
     }
 }

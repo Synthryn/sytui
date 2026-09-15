@@ -2181,8 +2181,7 @@ fn kitty_text_only(parsed: &ParsedCsi) -> Option<String> {
     let text = parsed.subparameters[2]
         .iter()
         .copied()
-        .flatten()
-        .map(kitty_text_char)
+        .map(|code| kitty_text_char(code?))
         .collect::<Option<String>>()?;
     (!text.is_empty()).then_some(text)
 }
@@ -2658,12 +2657,23 @@ mod tests {
 
     #[test]
     fn kitty_text_only_requires_nonempty_valid_associated_text() {
-        let mut parser = InputParser::new();
-        let result = parser.feed(b"\x1b[0;;u\x1b[0;;1u", 1);
-        assert!(result.events.iter().all(|record| matches!(
-            record.event,
-            InputEvent::Control { kind: InputControlKind::Csi, recognized: false, .. }
-        )));
+        for input in [b"\x1b[0;;u".as_slice(), b"\x1b[0;;:65u", b"\x1b[0;;65::33u", b"\x1b[0;;65:u"]
+        {
+            let mut parser = InputParser::new();
+            let result = parser.feed(input, 1);
+            assert!(result.events.iter().all(|record| matches!(
+                record.event,
+                InputEvent::Control { kind: InputControlKind::Csi, recognized: false, .. }
+            )));
+
+            let mut split = InputParser::new();
+            let mut split_events = Vec::new();
+            for (index, byte) in input.iter().enumerate() {
+                split_events
+                    .extend(split.feed(std::slice::from_ref(byte), (index + 1) as u64).events);
+            }
+            assert_eq!(split_events, result.events);
+        }
     }
 
     #[test]

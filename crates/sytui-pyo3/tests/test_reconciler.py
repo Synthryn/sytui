@@ -383,6 +383,15 @@ class ReconcilerTests(unittest.TestCase):
             ["create-text"],
         )
 
+    def test_fixture_keyboard_event_can_exercise_revisioned_modifier_masks(self):
+        target = Reconciler(session_id=7).reconcile(small_scene()).handles["root/key:status"]
+        current = key_event_batch(7, target, 1, modifiers=0x30)
+        self.assertEqual(current[6:8], b"\x05\x00")
+        self.assertEqual(current[-3:-1], b"\x30\x00")
+
+        legacy = key_event_batch(7, target, 1, modifiers=0x30, revision={"major": 0, "minor": 4})
+        self.assertEqual(legacy[6:8], b"\x04\x00")
+
     def test_invalid_custom_paint_fails_closed_without_submitting(self):
         session = _Session()
         reconciler = Reconciler(session)

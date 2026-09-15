@@ -276,7 +276,7 @@ function validAttestationFixture(): Record<string, unknown> {
     spec: {
       contractId: "sytui.native.slice",
       contractRevision: "0.2",
-      specRevision: "0.10",
+      specRevision: "0.11",
       nativeManifestDigest: "a".repeat(64),
       specManifestDigest: "a".repeat(64),
     },
@@ -628,7 +628,7 @@ describe("host native loader", () => {
       packageName: "@sytui/host-node",
       contractId: "sytui.native.slice",
       contractRevision: "0.2",
-      specRevision: "0.10",
+      specRevision: "0.11",
       napiVersion: 4,
     });
     const currentCell = currentNativeArtifactCell();

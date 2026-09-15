@@ -85,12 +85,9 @@ function schemaRevision(
   ) {
     return "0.11";
   }
-  if (
-    schemaId === "SemanticSnapshot" ||
-    schemaId === "AccessibilitySnapshot" ||
-    schemaId === "BridgeAction"
-  ) {
+  if (schemaId === "SemanticSnapshot") {
     return "0.5";
   }
+  if (schemaId === "AccessibilitySnapshot" || schemaId === "BridgeAction") return "0.4";
   return "0.2";
 }

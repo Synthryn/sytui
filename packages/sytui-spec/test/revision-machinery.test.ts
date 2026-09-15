@@ -59,7 +59,7 @@ const IMMUTABLE_HISTORICAL_MANIFEST_BYTES_SHA256 = Object.freeze({
   "0.8": "bc5506a908dee09f80d8ee179879a7519c938e38a993b560aa8a9033f2861e65",
   "0.9": "ea9087c9558a6596cb7bf1ed3253fc1fd2c5d039d9e942ebcd7a410bdb500b5d",
   "0.10": "6899e4a1fc274c54d8946c0400b6d148eeccfb6adbdbc27cd8d0b559b62407f5",
-  "0.11": "76b9cdb81aa2dbab3432a71716a085b75c995936b7ef4dd223938e68b7ed989b",
+  "0.11": "e9228386ac1a2f72d099e2cc04db9bcd94fa2fcc8959eff6ee983130e44593e1",
 });
 const IMMUTABLE_0_4_MANIFEST_DIGEST =
   "87741508fa9f2e3ed4c759bafc1366e3afe6e5235ba8f262ef3c1f33c38f8781";
@@ -739,7 +739,7 @@ describe("SyTUI contract manifest", () => {
     );
     const currentEntry = TRUSTED_REVISION_LEDGER.entries.find((entry) => entry.revision === "0.11");
     expect(currentEntry?.manifestDigest).toBe(
-      "e4e66dfab68b0419761ff6ebd1209ee7bb8b0ef15abc9db5760dd1892b3f1fb6",
+      "465ed3d9077c40e4af5e7af336927b901b75d8b873ad7f9ca4b7528f43245287",
     );
   });
 

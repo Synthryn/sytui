@@ -399,10 +399,18 @@ describe("SyTUI bounded input parser", () => {
   });
 
   it("rejects empty or invalid Kitty keyless associated text", () => {
-    const parser = new InputParser();
-
-    for (const sequence of [`${escape}[0;;u`, `${escape}[0;;1u`]) {
-      expect(parser.feed(sequence, { atMs: 1 })).toMatchObject([
+    for (const sequence of [
+      `${escape}[0;;u`,
+      `${escape}[0;;1u`,
+      `${escape}[0;;:65u`,
+      `${escape}[0;;65::33u`,
+      `${escape}[0;;65:u`,
+    ]) {
+      expect(new InputParser().feed(sequence, { atMs: 1 })).toMatchObject([
+        { type: "control", kind: "csi", command: "u", recognized: false },
+      ]);
+      const input = new TextEncoder().encode(sequence);
+      expect(feedOneByteAtATime(input)).toMatchObject([
         { type: "control", kind: "csi", command: "u", recognized: false },
       ]);
     }
