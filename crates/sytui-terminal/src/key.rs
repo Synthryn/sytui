@@ -1569,6 +1569,14 @@ impl InputParser {
             if parsed.subparameters.first().is_none_or(|field| field.len() == 1)
                 && parsed.subparameters.len() <= 2
             {
+                // CSI 1;9A and its combinations mean Super in Kitty's
+                // functional reports but Meta in legacy CSI. Without a
+                // proven Kitty mode, reject the overlap rather than silently
+                // downgrading Super to Meta.
+                if has_ambiguous_kitty_super_modifier(&parsed) {
+                    self.emit_control(events, InputControlKind::Csi, final_byte.to_string(), false);
+                    return true;
+                }
                 if let Some((modifiers, phase)) = csi_modifiers(&parsed) {
                     let previous = key == Key::Tab
                         && (parsed.parameters.is_empty() || modifiers.contains(Modifiers::SHIFT));
@@ -2062,11 +2070,20 @@ fn csi_modifiers(parsed: &ParsedCsi) -> Option<(Modifiers, KeyPhase)> {
     Some((modifiers, phase))
 }
 
+fn has_ambiguous_kitty_super_modifier(parsed: &ParsedCsi) -> bool {
+    let Some(field) = parsed.subparameters.get(1) else { return false };
+    let Some(Some(code)) = field.first().copied() else { return false };
+    (1..=256).contains(&code) && code.saturating_sub(1) & 0b1000 != 0
+}
+
 fn kitty_modifiers(parsed: &ParsedCsi) -> Option<(Modifiers, KeyPhase)> {
     let Some(field) = parsed.subparameters.get(1) else {
         return Some((Modifiers::empty(), KeyPhase::Press));
     };
     if field.len() > 2 {
+        return None;
+    }
+    if field.len() == 2 && field.iter().any(Option::is_none) {
         return None;
     }
     let code = field.first().copied().flatten().unwrap_or(1);
@@ -2276,8 +2293,20 @@ fn char_from_codepoint(code: u32) -> Option<char> {
     }
 }
 
+fn text_char_from_codepoint(code: u32) -> Option<char> {
+    if !(0x20..=0x10_ffff).contains(&code)
+        || (0xd800..=0xdfff).contains(&code)
+        || code == 0x7f
+        || (0x80..=0x9f).contains(&code)
+    {
+        None
+    } else {
+        char::from_u32(code)
+    }
+}
+
 fn kitty_text_char(code: u32) -> Option<char> {
-    if code == 0x09 { Some('\t') } else { char_from_codepoint(code) }
+    if code == 0x09 { Some('\t') } else { text_char_from_codepoint(code) }
 }
 fn tilde_key(value: u32) -> Option<Key> {
     match value {
@@ -2624,6 +2653,27 @@ mod tests {
     }
 
     #[test]
+    fn ambiguous_kitty_super_functional_reports_are_rejected() {
+        let input = b"\x1b[1;9A";
+        let mut parser = InputParser::new();
+        let complete = parser.feed(input, 1).events;
+        assert!(matches!(
+            complete.as_slice(),
+            [TerminalInputEvent {
+                event: InputEvent::Control { kind: InputControlKind::Csi, recognized: false, .. },
+                ..
+            }]
+        ));
+
+        let mut split = InputParser::new();
+        let mut split_events = Vec::new();
+        for (index, byte) in input.iter().enumerate() {
+            split_events.extend(split.feed(std::slice::from_ref(byte), (index + 1) as u64).events);
+        }
+        assert_eq!(split_events, complete);
+    }
+
+    #[test]
     fn kitty_shifted_alternate_without_shift_is_not_guessed() {
         let mut parser = InputParser::new();
         let result = parser.feed(b"\x1b[97:65;1u", 1);
@@ -2673,6 +2723,56 @@ mod tests {
                     .extend(split.feed(std::slice::from_ref(byte), (index + 1) as u64).events);
             }
             assert_eq!(split_events, result.events);
+        }
+    }
+
+    #[test]
+    fn kitty_associated_text_allows_pua_but_key_codes_do_not() {
+        let mut parser = InputParser::new();
+        let text = parser.feed(b"\x1b[0;;57344u", 1).events;
+        assert!(matches!(
+            text.as_slice(),
+            [TerminalInputEvent { event: InputEvent::Text(value), .. }] if value == "\u{e000}"
+        ));
+
+        let mut parser = InputParser::new();
+        let key_with_text = parser.feed(b"\x1b[97;1;57344u", 1).events;
+        assert!(matches!(
+            key_with_text.as_slice(),
+            [TerminalInputEvent {
+                event: InputEvent::Key(KeyEvent { text: Some(value), .. }),
+                ..
+            }] if value == "\u{e000}"
+        ));
+
+        let mut parser = InputParser::new();
+        let pua_key = parser.feed(b"\x1b[57344;1u", 1).events;
+        assert!(matches!(
+            pua_key.as_slice(),
+            [TerminalInputEvent {
+                event: InputEvent::Control { kind: InputControlKind::Csi, recognized: false, .. },
+                ..
+            }]
+        ));
+    }
+
+    #[test]
+    fn kitty_modifier_event_subfields_must_be_complete() {
+        for input in [b"\x1b[97;:2u".as_slice(), b"\x1b[97;1:u"] {
+            let mut parser = InputParser::new();
+            let complete = parser.feed(input, 1).events;
+            assert!(complete.iter().all(|record| matches!(
+                record.event,
+                InputEvent::Control { kind: InputControlKind::Csi, recognized: false, .. }
+            )));
+
+            let mut split = InputParser::new();
+            let mut split_events = Vec::new();
+            for (index, byte) in input.iter().enumerate() {
+                split_events
+                    .extend(split.feed(std::slice::from_ref(byte), (index + 1) as u64).events);
+            }
+            assert_eq!(split_events, complete);
         }
     }
 

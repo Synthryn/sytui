@@ -378,8 +378,18 @@ describe("SyTUI bounded input parser", () => {
       { type: "key", key: "a", modifiers: ["hyper"], eventType: "release", routeGeneration: "0" },
     ]);
     expect(parser.feed(`${escape}[1;9A`, { atMs: 3 })).toMatchObject([
-      { type: "key", key: "up", modifiers: ["meta"], routeGeneration: "0" },
+      { type: "control", kind: "csi", command: "A", recognized: false },
     ]);
+  });
+
+  it("rejects ambiguous Kitty Super functional reports instead of downgrading to Meta", () => {
+    const input = new TextEncoder().encode(`${escape}[1;9A`);
+    const expected = [
+      { type: "control", kind: "csi", command: "A", recognized: false, routeGeneration: "0" },
+    ];
+
+    expect(new InputParser().feed(input, { atMs: 1 })).toEqual(expected);
+    expect(feedOneByteAtATime(input)).toEqual(expected);
   });
 
   it("does not infer a shifted alternate without the Kitty shift modifier", () => {
@@ -413,6 +423,30 @@ describe("SyTUI bounded input parser", () => {
       expect(feedOneByteAtATime(input)).toMatchObject([
         { type: "control", kind: "csi", command: "u", recognized: false },
       ]);
+    }
+  });
+
+  it("accepts PUA associated text but rejects PUA key codes", () => {
+    expect(new InputParser().feed(`${escape}[0;;57344u`, { atMs: 1 })).toEqual([
+      { type: "text", text: "\uE000", routeGeneration: "0" },
+    ]);
+    expect(new InputParser().feed(`${escape}[97;1;57344u`, { atMs: 1 })).toEqual([
+      { type: "key", key: "a", modifiers: [], text: "\uE000", routeGeneration: "0" },
+    ]);
+    expect(new InputParser().feed(`${escape}[57344;1u`, { atMs: 1 })).toMatchObject([
+      { type: "control", kind: "csi", command: "u", recognized: false },
+    ]);
+  });
+
+  it("rejects Kitty modifier fields with a missing colon subfield", () => {
+    for (const sequence of [`${escape}[97;:2u`, `${escape}[97;1:u`]) {
+      const input = new TextEncoder().encode(sequence);
+      const expected = [
+        { type: "control", kind: "csi", command: "u", recognized: false, routeGeneration: "0" },
+      ];
+
+      expect(new InputParser().feed(input, { atMs: 1 })).toEqual(expected);
+      expect(feedOneByteAtATime(input)).toEqual(expected);
     }
   });
 

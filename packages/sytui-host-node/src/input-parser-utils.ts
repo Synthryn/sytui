@@ -406,9 +406,17 @@ function validCodepoint(value: number | null, allowNull = false): boolean {
   );
 }
 
+function validKeyCodepoint(value: number | null): boolean {
+  return validCodepoint(value) && value !== null && !(value >= 0xe000 && value <= 0xf8ff);
+}
+
+function validTextCodepoint(value: number | null): boolean {
+  return validCodepoint(value);
+}
+
 function validKittyText(field: CsiParameter): boolean {
   if (field.length === 1 && field[0] === null) return true;
-  if (field.length === 0 || field.some((value) => !validCodepoint(value))) return false;
+  if (field.length === 0 || field.some((value) => !validTextCodepoint(value))) return false;
   return field.every(
     (value) =>
       value !== null &&
@@ -419,7 +427,7 @@ function validKittyText(field: CsiParameter): boolean {
 function validAlternateKey(value: number | null): boolean {
   return (
     value === null ||
-    (validCodepoint(value) && value >= 0x20 && value !== 0x7f && (value < 0x80 || value > 0x9f))
+    (validKeyCodepoint(value) && value >= 0x20 && value !== 0x7f && (value < 0x80 || value > 0x9f))
   );
 }
 
@@ -531,6 +539,8 @@ export function kittyKey(
   const keyField = subparameters[0];
   if (keyField === undefined || keyField.length < 1 || keyField.length > 3) return null;
   const code = keyField[0];
+  // `keyFromCodepoint` admits Kitty's assigned private key codes (F13,
+  // keypad, and media keys) while rejecting unassigned PUA scalars.
   if (code === null || !validCodepoint(code) || code === 0) return null;
   if (keyField.length > 1 && keyField[keyField.length - 1] === null) return null;
   for (const alternate of keyField.slice(1)) {

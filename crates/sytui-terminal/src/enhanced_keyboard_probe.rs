@@ -29,6 +29,9 @@ pub const ENHANCED_KEYBOARD_QUERY: &[u8] = KITTY_KEYBOARD_QUERY;
 pub const KITTY_KEYBOARD_PROBE_QUERY: &[u8] = KITTY_KEYBOARD_QUERY;
 /// Restore the keyboard mode pushed by [`encode_keyboard_flags`].
 pub const KITTY_KEYBOARD_POP: &[u8] = b"\x1b[<u";
+/// Cancel a partially written Kitty control sequence without touching the
+/// mode stack owned by the caller.
+pub const KITTY_KEYBOARD_CANCEL: &[u8] = b"\x18";
 /// Enable every Kitty keyboard enhancement understood by this boundary.
 pub const KITTY_KEYBOARD_ENABLE: &[u8] = b"\x1b[>31u";
 /// Push a known-reset Kitty keyboard mode.
@@ -559,14 +562,15 @@ struct PendingKeyboardReply {
     reply: Result<KeyboardProbeReply, KeyboardProbeError>,
 }
 
-/// A temporary Kitty keyboard mode that still requires an acknowledged pop.
+/// A temporary Kitty keyboard mode or incomplete write that still requires an
+/// acknowledged recovery sequence.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct KeyboardModeRestoration {
     /// Generation that owns the pushed mode.
     pub generation: ProbeGeneration,
-    /// Flags requested for the pushed mode.
+    /// Flags associated with the mode that this recovery preserves.
     pub flags: KeyboardFlags,
-    /// Pop sequence to restore the mode.
+    /// Sequence that restores the mode or cancels an incomplete write.
     pub query: Vec<u8>,
 }
 
@@ -586,6 +590,9 @@ pub struct EnhancedKeyboardProbe {
     status: KeyboardProbeStatus,
     negotiated_flags: KeyboardFlags,
     mode_generation: Option<ProbeGeneration>,
+    /// Prior owner and flags retained when a push write stops before its
+    /// terminal byte. This must be cancelled, never popped.
+    incomplete_mode: Option<(ProbeGeneration, KeyboardFlags)>,
     restorations: VecDeque<KeyboardModeRestoration>,
 }
 
@@ -623,6 +630,7 @@ impl EnhancedKeyboardProbe {
             status: KeyboardProbeStatus::Pending,
             negotiated_flags: KeyboardFlags::empty(),
             mode_generation: None,
+            incomplete_mode: None,
             restorations: VecDeque::new(),
         }
     }
@@ -942,7 +950,11 @@ impl EnhancedKeyboardProbe {
         if !self.status.is_supported() {
             return Err(KeyboardProbeError::NotSupported);
         }
-        if self.request.is_some() || self.token.is_some() || self.mode_generation.is_some() {
+        if self.request.is_some()
+            || self.token.is_some()
+            || self.mode_generation.is_some()
+            || self.incomplete_mode.is_some()
+        {
             return Err(if self.restorations.is_empty() {
                 KeyboardProbeError::AlreadyNegotiated
             } else {
@@ -1018,9 +1030,10 @@ impl EnhancedKeyboardProbe {
 
     /// Acknowledge bytes accepted by the terminal output owner for one query.
     ///
-    /// A non-zero confirmation write proves that the temporary keyboard mode
-    /// may have changed and therefore requires a pop. A zero-byte or failed
-    /// write leaves no restoration to emit.
+    /// A confirmation write only owns a mode pop after the complete push
+    /// sequence has been accepted. A shorter non-zero write is an incomplete
+    /// control sequence: queue a CAN recovery to leave the prior mode owner
+    /// untouched, rather than sending `CSI < u` and popping its mode.
     #[must_use]
     pub fn acknowledge_write(&mut self, token: ProbeToken, accepted_bytes: usize) -> bool {
         if Some(token) != self.token {
@@ -1035,7 +1048,12 @@ impl EnhancedKeyboardProbe {
         }
         self.write_acknowledged = true;
         if accepted_bytes > 0 && self.stage == Some(KeyboardProbeStage::Confirming) {
-            self.mode_generation = Some(self.generation.clone());
+            let push_bytes = encode_keyboard_flags(self.requested_flags).len();
+            if accepted_bytes < push_bytes {
+                self.incomplete_mode = Some((self.generation.clone(), self.current_flags));
+            } else {
+                self.mode_generation = Some(self.generation.clone());
+            }
         }
         accepted_bytes == request.query.len()
     }
@@ -1132,7 +1150,9 @@ impl EnhancedKeyboardProbe {
     /// Return whether an output-owner pop acknowledgement is pending.
     #[must_use]
     pub fn has_pending_cleanup(&self) -> bool {
-        self.mode_generation.is_some() || !self.restorations.is_empty()
+        self.mode_generation.is_some()
+            || self.incomplete_mode.is_some()
+            || !self.restorations.is_empty()
     }
 
     /// Acknowledge one restoration after the output owner reports its result.
@@ -1203,8 +1223,8 @@ impl EnhancedKeyboardProbe {
         self.shutdown()
     }
 
-    /// Abort active query work after an output-owner failure and queue a pop
-    /// for any partially written temporary mode.
+    /// Abort active query work after an output-owner failure and queue the
+    /// matching mode recovery, if the output owner accepted any bytes.
     pub fn abort(&mut self) {
         self.request = None;
         self.token = None;
@@ -1243,6 +1263,7 @@ impl EnhancedKeyboardProbe {
                 self.request = None;
                 self.token = None;
                 self.write_acknowledged = false;
+                self.incomplete_mode = None;
                 let pending = self
                     .pending_reply
                     .take()
@@ -1299,7 +1320,12 @@ impl EnhancedKeyboardProbe {
                 self.write_acknowledged = false;
                 self.capabilities = KeyboardProbeCapabilities::disabled(self.generation.clone());
                 self.status = KeyboardProbeStatus::Quiet(self.capabilities.clone());
-                self.current_flags = KeyboardFlags::empty();
+                let prior_flags = self
+                    .incomplete_mode
+                    .as_ref()
+                    .map_or(KeyboardFlags::empty(), |(_, flags)| *flags);
+                self.current_flags = prior_flags;
+                self.capabilities.current_flags = prior_flags;
                 self.requested_flags = KeyboardFlags::empty();
                 self.queue_restore();
             }
@@ -1311,7 +1337,12 @@ impl EnhancedKeyboardProbe {
                 self.write_acknowledged = false;
                 self.capabilities = KeyboardProbeCapabilities::disabled(self.generation.clone());
                 self.status = KeyboardProbeStatus::Quiet(self.capabilities.clone());
-                self.current_flags = KeyboardFlags::empty();
+                let prior_flags = self
+                    .incomplete_mode
+                    .as_ref()
+                    .map_or(KeyboardFlags::empty(), |(_, flags)| *flags);
+                self.current_flags = prior_flags;
+                self.capabilities.current_flags = prior_flags;
                 self.requested_flags = KeyboardFlags::empty();
                 self.queue_restore();
             }
@@ -1369,6 +1400,18 @@ impl EnhancedKeyboardProbe {
     }
 
     fn queue_restore(&mut self) {
+        if let Some((generation, flags)) = self.incomplete_mode.take() {
+            if self.restorations.len() < MAX_KEYBOARD_RESTORATION_QUERIES {
+                self.restorations.push_back(KeyboardModeRestoration {
+                    generation,
+                    flags,
+                    query: KITTY_KEYBOARD_CANCEL.to_vec(),
+                });
+            } else {
+                self.incomplete_mode = Some((generation, flags));
+            }
+            return;
+        }
         let Some(generation) = self.mode_generation.take() else { return };
         if self.restorations.len() < MAX_KEYBOARD_RESTORATION_QUERIES {
             self.restorations.push_back(KeyboardModeRestoration {
@@ -1621,6 +1664,7 @@ mod tests {
         assert_eq!(kitty_keyboard_enable(), b"\x1b[>31u");
         assert_eq!(kitty_keyboard_disable(), b"\x1b[>0u");
         assert_eq!(kitty_keyboard_reset(), b"\x1b[<u");
+        assert_eq!(KITTY_KEYBOARD_CANCEL, b"\x18");
         assert_eq!(
             encode_keyboard_flags(KeyboardFlags::new(KeyboardFlags::SUPPORTED)),
             b"\x1b[>31u"
@@ -1858,15 +1902,15 @@ mod tests {
     }
 
     #[test]
-    fn partial_keyboard_push_queues_one_truthful_pop() {
+    fn incomplete_keyboard_push_cancels_without_popping_prior_owner() {
         let mut dispatcher = ProbeDispatcher::default();
         let mut probe = EnhancedKeyboardProbe::new();
-        let capabilities = KeyboardProbeCapabilities::protocol_observed(
-            ProbeGeneration::default(),
-            KeyboardFlags::empty(),
-        );
+        let prior_flags = KeyboardFlags::new(KeyboardFlags::REPORT_EVENT_TYPES);
+        let capabilities =
+            KeyboardProbeCapabilities::protocol_observed(ProbeGeneration::default(), prior_flags);
         probe.capabilities = capabilities.clone();
         probe.status = KeyboardProbeStatus::Supported(capabilities);
+        probe.current_flags = prior_flags;
         let request =
             probe.prepare_negotiation(KeyboardFlags::new(KeyboardFlags::SUPPORTED)).expect("push");
         let mut sinks: [&mut dyn ProbeEventSink; 1] = [&mut probe];
@@ -1879,8 +1923,13 @@ mod tests {
             .expect("partial push acknowledgement");
         assert!(events.iter().any(|event| matches!(event, ProbeEvent::Cancelled { .. })));
         assert_eq!(dispatcher.outstanding(), 0);
-        assert_eq!(probe.restoration_queries(), vec![KITTY_KEYBOARD_POP.to_vec()]);
+        assert_eq!(probe.current_flags(), prior_flags);
+        assert_eq!(probe.restoration_queries(), vec![KITTY_KEYBOARD_CANCEL.to_vec()]);
+        assert!(!probe.restoration_queries().contains(&KITTY_KEYBOARD_POP.to_vec()));
+        assert_eq!(probe.restorations()[0].flags, prior_flags);
         assert!(probe.has_pending_cleanup());
+        assert!(probe.acknowledge_restoration(KITTY_KEYBOARD_CANCEL, true));
+        assert!(!probe.has_pending_cleanup());
     }
 
     #[test]
