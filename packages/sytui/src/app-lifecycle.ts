@@ -13,6 +13,7 @@ import {
   type TerminalAppStepReceipt,
 } from "@sytui/host-node";
 import type * as PublicTypes from "./public-types.ts";
+import type { TextSelectionController } from "@sytui/controllers";
 import type {
   SytuiApp,
   SytuiOwnedProcessHooks,
@@ -584,12 +585,14 @@ export function exposeLifecycle<State>(
   capabilities: SytuiCapabilityInspection,
   runSignal: () => SytuiRunSignal | null,
   interactionLifecycle: SytuiInteractionLifecycle,
+  textSelection: TextSelectionController,
 ): SytuiApp<State> {
   return Object.freeze({
     get snapshot(): TerminalAppSnapshot {
       return facade.snapshot;
     },
     interaction,
+    textSelection,
     keymap,
     capabilities,
     styleEnvironment: facade.styleEnvironment,
@@ -668,6 +671,7 @@ export function bindAssembledPublicApp<State>(
   runSignal: () => SytuiRunSignal | null,
   interactionOptions: object | undefined,
   interactionLifecycle: SytuiInteractionLifecycle,
+  textSelection: TextSelectionController,
 ): SytuiApp<State> {
   return bindInputBindingLifecycle(
     exposeLifecycle(
@@ -677,6 +681,7 @@ export function bindAssembledPublicApp<State>(
       createCapabilityInspection(assembled.capabilities),
       runSignal,
       interactionLifecycle,
+      textSelection,
     ),
     interactionOptions,
   );

@@ -327,7 +327,7 @@ pub use runtime::{
 pub use screen::{
     Cell, CellBuffer, MAX_SCREEN_CELLS, MAX_SCREEN_COLUMNS, MAX_SCREEN_GLYPH_BYTES,
     MAX_SCREEN_GLYPHS, MAX_SCREEN_MEMORY_BYTES, MAX_SCREEN_ROWS, Screen, ScreenBuffer,
-    ScreenBufferError, ScreenCell, ScreenGlyph,
+    ScreenBufferError, ScreenCell, ScreenGlyph, ScreenPoint, ScreenSelection,
 };
 pub use style_bundle::{
     CURRENT_STYLE_BUNDLE_REVISION, MAX_STYLE_BUNDLE_BYTES, MAX_STYLE_BUNDLE_DIAGNOSTICS,

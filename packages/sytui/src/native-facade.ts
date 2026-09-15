@@ -100,6 +100,12 @@ export class NativeFacadeBridge<State> {
   readonly #nativeOutputOwnership: "host" | "native";
   readonly #outputContext: ReturnType<typeof nativeOutputContext>;
   readonly #inputIngressHost: NativeInputIngressHost | undefined;
+  readonly #selection:
+    | (() => import("@sytui/host-node").NativeTextSelection | undefined)
+    | undefined;
+  readonly #selectionFrame:
+    | ((frame: import("@sytui/host-node").NativeFrameSnapshot) => void)
+    | undefined;
   readonly #suppressNativeResize: ((operation: () => Promise<void>) => Promise<void>) | undefined;
   readonly #theme: StyleTheme;
   readonly #styleEnvironment: StyleEnvironment;
@@ -186,6 +192,8 @@ export class NativeFacadeBridge<State> {
     this.#nativeOutputOwnership = options.nativeOutputOwnership ?? "host";
     this.#outputContext = nativeOutputContext(options);
     this.#inputIngressHost = options.inputIngressHost;
+    this.#selection = options.selection;
+    this.#selectionFrame = options.selectionFrame;
     this.#suppressNativeResize = options.suppressNativeResize;
     this.#theme = options.theme ?? DEFAULT_THEME;
     this.#styleEnvironment = options.styleEnvironment ?? {};
@@ -455,6 +463,7 @@ export class NativeFacadeBridge<State> {
       setNativeRootEpoch: (epoch) => (this.#nativeRootEpoch = epoch),
       setNativeViewportEpoch: (epoch) => (this.#nativeViewportEpoch = epoch),
       interaction: this.#interaction,
+      selection: this.#selection,
       theme: this.#theme,
       styleEnvironment: this.#styleEnvironment,
       sessionFactory: () => this.#session ?? this.#sessionFactory(),
@@ -488,7 +497,10 @@ export class NativeFacadeBridge<State> {
         if (this.#lastError === this.#recoverableOutputFailure) this.#lastError = null;
         this.#recoverableOutputFailure = null;
       },
-      setLastNativeCommit: (commit) => (this.#lastNativeCommit = commit),
+      setLastNativeCommit: (commit) => {
+        this.#lastNativeCommit = commit;
+        if (commit.nativeFrame !== undefined) this.#selectionFrame?.(commit.nativeFrame);
+      },
       setSessionLease: this.#setSessionLease.bind(this),
       hasSessionLease: () => hasNativeSessionLease(this),
       setReconciler: (reconciler) => (this.#reconciler = reconciler),

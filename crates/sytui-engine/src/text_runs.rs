@@ -46,6 +46,7 @@ impl TextStyle {
 pub struct TextRun {
     text: Vec<u8>,
     style: TextStyle,
+    selectable: bool,
     source: TextRunSource,
     source_owner: Option<u64>,
 }
@@ -85,6 +86,7 @@ impl TextRun {
         Ok(Self {
             text: text.to_vec(),
             style,
+            selectable: true,
             source: TextRunSource::SelfText { tracked: true },
             source_owner: None,
         })
@@ -104,6 +106,7 @@ impl TextRun {
         Ok(Self {
             text: text.to_vec(),
             style,
+            selectable: true,
             source: TextRunSource::SelfText { tracked: false },
             source_owner: None,
         })
@@ -132,6 +135,7 @@ impl TextRun {
         Ok(Self {
             text: text.to_vec(),
             style,
+            selectable: true,
             source: TextRunSource::Mapped { text: source.to_vec(), ranges },
             source_owner: None,
         })
@@ -157,6 +161,18 @@ impl TextRun {
         self.style
     }
 
+    /// Return whether this run participates in renderer text selection.
+    pub const fn selectable(&self) -> bool {
+        self.selectable
+    }
+
+    /// Mark this run as selectable or selection-excluded.
+    #[must_use]
+    pub const fn with_selectable(mut self, selectable: bool) -> Self {
+        self.selectable = selectable;
+        self
+    }
+
     pub(crate) fn source_bytes(&self) -> &[u8] {
         match &self.source {
             TextRunSource::SelfText { .. } => &self.text,
@@ -165,6 +181,7 @@ impl TextRun {
     }
 
     pub(crate) fn append_cache_key(&self, payload: &mut Vec<u8>) {
+        payload.push(u8::from(self.selectable));
         match self.source_owner {
             Some(owner) => {
                 payload.push(1);
@@ -354,6 +371,7 @@ pub struct TextCell {
     style: TextStyle,
     role: CellRole,
     selected: bool,
+    selectable: bool,
     cursor: bool,
 }
 
@@ -384,6 +402,11 @@ impl TextCell {
         self.selected
     }
 
+    /// Return whether this cell participates in renderer text selection.
+    pub const fn selectable(&self) -> bool {
+        self.selectable
+    }
+
     /// Return whether this cell carries the logical cursor marker.
     pub const fn cursor(&self) -> bool {
         self.cursor
@@ -391,6 +414,10 @@ impl TextCell {
 }
 
 /// One grapheme span in a materialized terminal frame.
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "Text spans retain independent cursor, source-selection, renderer-selection, and selectability metadata."
+)]
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct CellSpan {
     row: usize,
@@ -406,6 +433,7 @@ pub struct CellSpan {
     glyph: GlyphId,
     style: TextStyle,
     selected: bool,
+    selectable: bool,
     cursor: bool,
 }
 
@@ -469,6 +497,11 @@ impl CellSpan {
         self.selected
     }
 
+    /// Return whether this grapheme participates in renderer text selection.
+    pub const fn selectable(&self) -> bool {
+        self.selectable
+    }
+
     /// Return whether this span carries the logical cursor marker.
     pub const fn cursor(&self) -> bool {
         self.cursor
@@ -489,6 +522,7 @@ impl CellSpan {
                 CellRole::Continuation { head_column: self.column }
             }),
             selected: self.selected,
+            selectable: self.selectable,
             cursor: self.cursor,
         })
     }
@@ -523,6 +557,7 @@ impl CellGrid {
             style: TextStyle::default(),
             role: CellRole::Empty,
             selected: false,
+            selectable: false,
             cursor: false,
         };
         Ok(Self { columns, rows, cells: vec![empty; count] })
@@ -795,6 +830,7 @@ impl TextRunBuffer {
                     style: run.style,
                     run_index,
                     source_tracked: run.source_tracked(),
+                    selectable: run.selectable(),
                 });
             }
             source_offset = run_end;
@@ -1156,6 +1192,7 @@ impl InputLayoutState {
             glyph: atom.glyph,
             style: atom.style,
             selected,
+            selectable: atom.selectable,
             cursor,
         });
         if self.cursor_location.is_none()
@@ -1315,6 +1352,7 @@ impl LayoutState {
             glyph: atom.glyph,
             style: atom.style,
             selected,
+            selectable: atom.selectable,
             cursor,
         });
         if self.cursor_location.is_none() {
@@ -1413,6 +1451,7 @@ struct TextAtom {
     width: usize,
     kind: UnicodeClusterKind,
     style: TextStyle,
+    selectable: bool,
     glyph: GlyphId,
 }
 
@@ -1423,6 +1462,7 @@ struct TextStyleRange {
     style: TextStyle,
     run_index: usize,
     source_tracked: bool,
+    selectable: bool,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -1753,6 +1793,7 @@ fn materialize_atoms(
             },
             kind: if replacement { UnicodeClusterKind::Replacement } else { cluster.kind },
             style: style_range.style,
+            selectable: style_range.selectable,
             glyph: GlyphId::new(
                 profile,
                 &GlyphIdentityInput {
@@ -1891,6 +1932,7 @@ fn empty_cell() -> TextCell {
         style: TextStyle::default(),
         role: CellRole::Empty,
         selected: false,
+        selectable: false,
         cursor: false,
     }
 }
@@ -2191,6 +2233,7 @@ mod tests {
             glyph: frame.spans()[0].glyph_id(),
             style: TextStyle::new(2),
             selected: false,
+            selectable: true,
             cursor: false,
         };
         grid.write_span(&overwrite).expect("narrow overwrite");
@@ -2220,6 +2263,7 @@ mod tests {
             glyph: frame.spans()[0].glyph_id(),
             style: TextStyle::new(2),
             selected: false,
+            selectable: true,
             cursor: false,
         };
         grid.write_span(&overwrite).expect("narrow overwrite");

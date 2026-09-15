@@ -263,6 +263,7 @@ export function adaptPublicApp<State>(app: SytuiApp<State>): SytuiApp<State> {
       }
     },
     interaction,
+    textSelection: app.textSelection,
     capabilities: app.capabilities,
     get keymap(): SytuiApp<State>["keymap"] {
       return app.keymap;

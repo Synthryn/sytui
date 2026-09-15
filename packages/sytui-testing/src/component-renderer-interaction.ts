@@ -5,6 +5,7 @@ import {
   type InputInteractionReceipt,
   type InputKeyEvent,
   type InputMouseButton,
+  type InputMouseEvent,
   type InputModifier,
   type InputParserEvent,
   type InputPasteEvent,
@@ -65,6 +66,8 @@ export interface ComponentTestInteractionCallbacks {
   readonly markDirty: () => void;
   readonly markDirtyIfDynamic: () => void;
   readonly onReceipt: (receipt: InputInteractionReceipt) => void;
+  readonly onSelectionKey: (event: InputKeyEvent) => { readonly handled: boolean };
+  readonly onSelectionPointer: (event: InputMouseEvent) => { readonly handled: boolean };
   readonly flush: () => Promise<ComponentTestResult<ComponentTestOutput>>;
   readonly captureInteractionError: (
     operation: string,
@@ -94,6 +97,7 @@ export class ComponentTestInteraction {
         focus: this.#focus,
         onCommandAsync: async (invocation) => this.#dispatchCommand(invocation),
         onKeyAsync: (event) => this.#dispatchKey(event),
+        onMouseAsync: (event) => this.#callbacks.onSelectionPointer(event).handled,
         onPasteAsync: (event) => this.#dispatchPaste(event),
         onResize: (event) => this.#handleResize(event),
         onTextAsync: (event) => this.#dispatchText(event),
@@ -443,6 +447,8 @@ export class ComponentTestInteraction {
   }
 
   async #dispatchKey(event: InputKeyEvent): Promise<InputInteractionHandlerResult> {
+    const selection = this.#callbacks.onSelectionKey(event);
+    if (selection.handled) return true;
     const customHandled = await this.#options.onKey?.(event);
     if (customHandled === true) return true;
     const binding = this.#focusedInputBinding();

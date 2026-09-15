@@ -166,6 +166,22 @@ pub struct NativeStyleDataState {
     pub value: String,
 }
 
+/// One composed-screen point used by renderer-wide text selection.
+#[derive(Debug, Clone)]
+#[napi(object)]
+pub struct NativeTextSelectionPoint {
+    pub column: u32,
+    pub row: u32,
+}
+
+/// Inclusive grapheme-safe renderer selection carried by a commit context.
+#[derive(Debug, Clone)]
+#[napi(object)]
+pub struct NativeTextSelection {
+    pub anchor: NativeTextSelectionPoint,
+    pub extent: NativeTextSelectionPoint,
+}
+
 /// Mode evidence selected by the owning host for one native frame.
 #[expect(
     clippy::struct_excessive_bools,
@@ -206,6 +222,8 @@ pub struct NativeCommitContext {
     /// Generation-scoped node-local interaction evidence selected by the
     /// owning host. Missing fields remain unknown and fail closed.
     pub style_states: Option<Vec<NativeStyleStateEvidence>>,
+    /// Optional renderer-wide selection in composed cell coordinates.
+    pub selection: Option<NativeTextSelection>,
     /// Host-committed reduced-motion preference for style predicates.
     pub reduced_motion: Option<bool>,
     /// Mode evidence selected by the owning host.
@@ -471,6 +489,10 @@ pub struct NativeFrameSpan {
     pub source_start: Option<u32>,
     pub source_end: Option<u32>,
     pub source_node: Option<String>,
+    /// Whether this grapheme accepts renderer-wide selection gestures.
+    pub selectable: bool,
+    /// Whether the grapheme is selected in this composed frame.
+    pub selected: bool,
 }
 
 /// One cell in the native composed screen. The span table carries text and style data.
@@ -481,6 +503,10 @@ pub struct NativeFrameCell {
     pub span_id: Option<String>,
     pub head_offset: Option<u32>,
     pub style_id: String,
+    /// Whether this cell belongs to selectable text.
+    pub selectable: bool,
+    /// Whether this cell is selected in this composed frame.
+    pub selected: bool,
 }
 
 /// The cursor resolved by native composition, if one is visible or requested.
@@ -543,6 +569,8 @@ fn native_frame_cell(
             span_id: None,
             head_offset: None,
             style_id: native_frame_style_id(cell),
+            selectable: cell.selectable(),
+            selected: cell.selected(),
         }),
         CellRole::Head => native_frame_head_cell(screen, index, row, column, cell, spans, span_ids),
         CellRole::Continuation { head_column } => {
@@ -601,12 +629,16 @@ fn native_frame_head_cell(
         source_start,
         source_end,
         source_node,
+        selectable: glyph.selectable(),
+        selected: cell.selected(),
     });
     Ok(NativeFrameCell {
         kind: String::from("head"),
         span_id: Some(id),
         head_offset: None,
         style_id: native_frame_style_id(cell),
+        selectable: cell.selectable(),
+        selected: cell.selected(),
     })
 }
 
@@ -632,6 +664,8 @@ fn native_frame_continuation_cell(
         span_id: Some(span_id),
         head_offset: Some(head_offset),
         style_id: native_frame_style_id(cell),
+        selectable: cell.selectable(),
+        selected: cell.selected(),
     })
 }
 
@@ -693,6 +727,7 @@ fn native_frame_hash(screen: &ScreenBuffer, cursor: Option<&NativeFrameCursor>) 
             }
         }
         fingerprint_frame_u64(&mut hash, u64::from(cell.selected()));
+        fingerprint_frame_u64(&mut hash, u64::from(cell.selectable()));
         fingerprint_frame_u64(&mut hash, u64::from(cell.cursor()));
         if let Some(glyph_id) = cell.glyph_id() {
             fingerprint_frame_u64(&mut hash, glyph_id.value());
@@ -1525,6 +1560,7 @@ impl NativeSession {
         unicode_profile: Option<String>,
         capability_snapshot: Option<NativeCapabilitySnapshot>,
         style_states: Option<Vec<NativeStyleStateEvidence>>,
+        selection: Option<NativeTextSelection>,
         reduced_motion: Option<bool>,
         modes: Option<NativeTerminalModes>,
         full_frame: Option<bool>,
@@ -1550,6 +1586,7 @@ impl NativeSession {
                 unicode_profile,
                 capability_snapshot,
                 style_states,
+                selection,
                 reduced_motion,
                 modes,
                 full_frame,
@@ -1594,6 +1631,7 @@ impl NativeSession {
         unicode_profile: Option<String>,
         capability_snapshot: Option<NativeCapabilitySnapshot>,
         style_states: Option<Vec<NativeStyleStateEvidence>>,
+        selection: Option<NativeTextSelection>,
         reduced_motion: Option<bool>,
         modes: Option<NativeTerminalModes>,
         full_frame: Option<bool>,
@@ -1616,6 +1654,7 @@ impl NativeSession {
                 unicode_profile,
                 capability_snapshot,
                 style_states,
+                selection,
                 reduced_motion,
                 modes,
                 full_frame,
@@ -2751,6 +2790,7 @@ mod tests {
             modes: None,
             full_frame: Some(true),
             recovery_of_transaction: Some(String::from("2")),
+            selection: None,
         }
     }
 
@@ -2774,6 +2814,7 @@ mod tests {
             modes: None,
             full_frame: None,
             recovery_of_transaction: None,
+            selection: None,
         })
         .expect("custom paint context")
     }
@@ -3205,6 +3246,7 @@ mod tests {
                     modes: None,
                     full_frame: None,
                     recovery_of_transaction: None,
+                    selection: None,
                 },
             )
             .expect("graphics commit accepted");
@@ -3255,6 +3297,7 @@ mod tests {
                     }),
                     full_frame: None,
                     recovery_of_transaction: None,
+                    selection: None,
                 },
             )
             .expect("contextual root accepted");
@@ -3345,6 +3388,7 @@ mod tests {
                     modes: None,
                     full_frame: None,
                     recovery_of_transaction: None,
+                    selection: None,
                 },
             )
             .expect("modal contextual commit accepted");
@@ -3503,6 +3547,7 @@ mod tests {
                     }),
                     full_frame: None,
                     recovery_of_transaction: None,
+                    selection: None,
                 },
             )
             .expect("interactive root accepted");
@@ -3564,6 +3609,7 @@ mod tests {
                     modes: None,
                     full_frame: None,
                     recovery_of_transaction: None,
+                    selection: None,
                 },
             )
             .expect("interactive root accepted");
@@ -3617,6 +3663,7 @@ mod tests {
                     modes: None,
                     full_frame: None,
                     recovery_of_transaction: None,
+                    selection: None,
                 },
             )
             .expect("interactive root accepted");
@@ -3654,6 +3701,7 @@ mod tests {
             modes: None,
             full_frame: None,
             recovery_of_transaction: None,
+            selection: None,
         };
         session
             .commit_with_context_handle(&root_batch(1), context("1"))
@@ -3742,6 +3790,7 @@ mod tests {
                     modes: None,
                     full_frame: None,
                     recovery_of_transaction: None,
+                    selection: None,
                 },
             )
             .expect("contextual root accepted");
@@ -4091,6 +4140,7 @@ mod tests {
                     }),
                     full_frame: Some(true),
                     recovery_of_transaction: Some(String::from("2")),
+                    selection: None,
                 },
             )
             .expect("full-frame recovery commit accepted");
@@ -4159,6 +4209,7 @@ mod tests {
                     modes: None,
                     full_frame: Some(true),
                     recovery_of_transaction: None,
+                    selection: None,
                 },
             )
             .expect("queued full frame accepted before failure");
@@ -4191,6 +4242,7 @@ mod tests {
                     modes: None,
                     full_frame: Some(true),
                     recovery_of_transaction: Some(String::from("999")),
+                    selection: None,
                 },
             )
             .expect_err("recovery must name the failed transaction");
@@ -4223,6 +4275,7 @@ mod tests {
                     modes: None,
                     full_frame: Some(true),
                     recovery_of_transaction: Some(String::from("2")),
+                    selection: None,
                 },
             )
             .expect("linked recovery accepted");
@@ -4568,6 +4621,7 @@ mod tests {
                     }),
                     full_frame: Some(true),
                     recovery_of_transaction: Some(String::from("2")),
+                    selection: None,
                 },
             )
             .expect("full-frame recovery commit accepted");
@@ -4616,6 +4670,7 @@ mod tests {
                         }),
                         full_frame: Some(true),
                         recovery_of_transaction: Some(String::from("2")),
+                        selection: None,
                     },
                 )
                 .expect_err("failed recovery must fail closed"),
@@ -4839,6 +4894,7 @@ mod tests {
                     modes: None,
                     full_frame: Some(true),
                     recovery_of_transaction: Some(String::from("2")),
+                    selection: None,
                 },
             )
             .expect("first recovery accepted");
@@ -4874,6 +4930,7 @@ mod tests {
                     modes: None,
                     full_frame: Some(true),
                     recovery_of_transaction: Some(String::from("4")),
+                    selection: None,
                 },
             )
             .expect("second recovery accepted");
@@ -4928,6 +4985,7 @@ mod tests {
                     }),
                     full_frame: Some(true),
                     recovery_of_transaction: Some(String::from("1")),
+                    selection: None,
                 },
             )
             .expect("empty full-frame recovery accepted");

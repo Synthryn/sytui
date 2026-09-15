@@ -84,6 +84,25 @@ describe("native frame validation", () => {
     expect(nativeFrameSnapshot(value, ARTIFACT_PATH)?.spans[0].sourceNode).toBe("42");
   });
 
+  it("preserves selectable and selected grapheme metadata across the cell bijection", () => {
+    const value = validFrame();
+    spans(value)[0].selectable = true;
+    spans(value)[0].selected = true;
+    cells(value)[0].selectable = true;
+    cells(value)[0].selected = true;
+    cells(value)[1].selectable = true;
+    cells(value)[1].selected = true;
+
+    expect(nativeFrameSnapshot(value, ARTIFACT_PATH)?.spans[0]).toMatchObject({
+      selectable: true,
+      selected: true,
+    });
+    expect(nativeFrameSnapshot(value, ARTIFACT_PATH)?.cells[1]).toMatchObject({
+      selectable: true,
+      selected: true,
+    });
+  });
+
   it.each([
     { source_start: 1 },
     { source_start: 3, source_end: 1 },

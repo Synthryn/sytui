@@ -75,6 +75,21 @@ export {
   type TextWordSegment,
 } from "./text-input-navigation.ts";
 export {
+  TextSelectionController,
+  type RendererSelectionController,
+  type RendererTextSelectionController,
+  type TextSelectionControllerOptions,
+  type TextSelectionDispatch,
+  type TextSelectionFrame,
+  type TextSelectionGranularity,
+  type TextSelectionKeyboardInput,
+  type TextSelectionPoint,
+  type TextSelectionRange,
+  type TextSelectionSnapshot,
+  type TextSelectionSpan,
+  type TextSelectionPointerInput,
+} from "./text-selection.ts";
+export {
   ClipboardCapability,
   createClipboardCapability,
   createSynchronousClipboardAdapter,

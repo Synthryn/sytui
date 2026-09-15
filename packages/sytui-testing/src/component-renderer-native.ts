@@ -5,6 +5,7 @@ import {
   type NativeCommitAcknowledgement,
   type NativeCommitContext,
   type NativeInteractionGeometry,
+  type NativeTextSelection,
   type NativeSessionHandle,
 } from "@sytui/host-node";
 import {
@@ -96,6 +97,7 @@ export interface NativeComponentRenderRequest {
   readonly styleEnvironment?: StyleEnvironment;
   readonly viewport: ComponentTestViewport;
   readonly collectPerformance?: boolean;
+  readonly selection?: NativeTextSelection;
   /** Compatibility input for callers compiled against the pre-native shape. */
   readonly rendered?: LegacyRenderedComponent;
 }
@@ -216,6 +218,7 @@ export class NativeComponentRenderer {
       reducedMotion: environmentResult.value.reducedMotion,
       targetBindings: Object.freeze(targetBindings),
       ...(request.unicodeProfile === undefined ? {} : { unicodeProfile: request.unicodeProfile }),
+      ...(request.selection === undefined ? {} : { selection: request.selection }),
       ...(overlayPlan === null ? {} : { overlays: overlayPlan.overlays }),
       ...(fullFrame ? { fullFrame: true } : {}),
     });

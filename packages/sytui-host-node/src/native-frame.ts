@@ -12,6 +12,8 @@ export interface NativeFrameSpan {
   readonly sourceStart: number | null;
   readonly sourceEnd: number | null;
   readonly sourceNode: string | null;
+  readonly selectable?: boolean;
+  readonly selected?: boolean;
 }
 
 export interface NativeFrameCell {
@@ -19,6 +21,8 @@ export interface NativeFrameCell {
   readonly spanId: string | null;
   readonly headOffset: number | null;
   readonly styleId: string;
+  readonly selectable?: boolean;
+  readonly selected?: boolean;
 }
 
 export interface NativeFrameCursor {
@@ -153,6 +157,8 @@ interface ExpectedNativeFrameCell {
   readonly spanId: string;
   readonly offset: number;
   readonly styleId: string;
+  readonly selectable: boolean;
+  readonly selected: boolean;
 }
 
 /** Ensure the native span table and complete cell table describe one grid. */
@@ -174,7 +180,16 @@ function validateNativeFrameBijection(
           artifactPath,
         );
       }
-      expected.set(index, Object.freeze({ spanId: span.id, offset, styleId: span.styleId }));
+      expected.set(
+        index,
+        Object.freeze({
+          spanId: span.id,
+          offset,
+          selectable: span.selectable === true,
+          selected: span.selected === true,
+          styleId: span.styleId,
+        }),
+      );
     }
   }
   if (cells.length !== columns * rows) {
@@ -195,7 +210,13 @@ function validateNativeFrameBijection(
     }
     const expectedCell = expected.get(index);
     if (expectedCell === undefined) {
-      if (cell.kind !== "empty" || cell.spanId !== null || cell.headOffset !== null) {
+      if (
+        cell.kind !== "empty" ||
+        cell.spanId !== null ||
+        cell.headOffset !== null ||
+        cell.selectable ||
+        cell.selected
+      ) {
         throw new NativeLoaderError(
           "SYTUI_NATIVE_ARTIFACT_INVALID",
           `native frame cell ${index} claims an unused span position`,
@@ -209,6 +230,8 @@ function validateNativeFrameBijection(
       cell.kind !== expectedKind ||
       cell.spanId !== expectedCell.spanId ||
       cell.styleId !== expectedCell.styleId ||
+      cell.selectable !== expectedCell.selectable ||
+      cell.selected !== expectedCell.selected ||
       (expectedKind === "head" ? cell.headOffset !== null : cell.headOffset !== expectedCell.offset)
     ) {
       throw new NativeLoaderError(
@@ -275,6 +298,15 @@ function nativeFrameSpan(
           artifactPath,
           false,
         );
+  const selectable = value.selectable ?? false;
+  const selected = value.selected ?? false;
+  if (typeof selectable !== "boolean" || typeof selected !== "boolean") {
+    throw new NativeLoaderError(
+      "SYTUI_NATIVE_ARTIFACT_INVALID",
+      `native frame span ${index} selection metadata is invalid`,
+      artifactPath,
+    );
+  }
   if (
     !isSafeCount(width) ||
     width < 1 ||
@@ -303,6 +335,8 @@ function nativeFrameSpan(
     sourceStart,
     sourceEnd,
     sourceNode,
+    selectable,
+    selected,
   });
 }
 
@@ -362,6 +396,15 @@ function nativeFrameCell(
           `native frame cell ${index} offset`,
           artifactPath,
         );
+  const selectable = value.selectable ?? false;
+  const selected = value.selected ?? false;
+  if (typeof selectable !== "boolean" || typeof selected !== "boolean") {
+    throw new NativeLoaderError(
+      "SYTUI_NATIVE_ARTIFACT_INVALID",
+      `native frame cell ${index} selection metadata is invalid`,
+      artifactPath,
+    );
+  }
   if (
     (kind === "empty" && (spanId !== null || headOffset !== null)) ||
     (kind === "head" && (spanId === null || headOffset !== null)) ||
@@ -374,7 +417,7 @@ function nativeFrameCell(
       artifactPath,
     );
   }
-  return Object.freeze({ kind, spanId, headOffset, styleId });
+  return Object.freeze({ kind, spanId, headOffset, styleId, selectable, selected });
 }
 
 function nativeFrameCursor(

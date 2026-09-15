@@ -45,6 +45,7 @@ export function attachNativeFacade<State>(
       return app.snapshot;
     },
     interaction: app.interaction,
+    textSelection: app.textSelection,
     capabilities: app.capabilities,
     keymap: app.keymap,
     styleEnvironment: app.styleEnvironment,

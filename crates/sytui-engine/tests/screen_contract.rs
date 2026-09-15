@@ -4,8 +4,9 @@
 )]
 
 use sytui_engine::{
-    CellRole, CursorShape, ScreenBuffer, ScreenBufferError, TextCursor, TextLayoutOptions, TextRun,
-    TextRunBuffer, TextSelection, TextStyle, default_unicode_profile,
+    CellRole, CursorShape, ScreenBuffer, ScreenBufferError, ScreenPoint, ScreenSelection,
+    TextCursor, TextLayoutOptions, TextRun, TextRunBuffer, TextSelection, TextStyle,
+    default_unicode_profile,
 };
 
 fn frame(value: &str, columns: usize, style: u64) -> sytui_engine::TextFrame {
@@ -58,6 +59,28 @@ fn screen_preserves_selection_and_cursor_metadata_on_grapheme_cells() {
     assert!(!screen.cell(0, 0).expect("unselected cell").selected());
     assert!(!screen.cell(0, 0).expect("uncursored cell").cursor());
     assert_eq!(screen.cell(0, 1).expect("wide cell").style(), TextStyle::new(9));
+}
+
+#[test]
+fn renderer_selection_keeps_wide_graphemes_atomic_and_copies_visible_rows() {
+    let run =
+        TextRun::new("a😀\nb界", TextStyle::new(9)).expect("bounded run").with_selectable(true);
+    let frame = TextRunBuffer::new(&[run], default_unicode_profile())
+        .expect("text buffer")
+        .layout(6, TextLayoutOptions::default())
+        .expect("text frame");
+    let mut screen = ScreenBuffer::from_frame(&frame).expect("screen");
+    let selection = ScreenSelection::new(ScreenPoint::new(0, 1), ScreenPoint::new(1, 3));
+    screen.apply_selection(Some(selection));
+
+    assert!(screen.cell(0, 1).expect("emoji head").selected());
+    assert!(screen.cell(0, 2).expect("emoji continuation").selected());
+    assert!(screen.cell(1, 1).expect("wide head").selected());
+    assert!(screen.cell(1, 2).expect("wide continuation").selected());
+    assert_eq!(screen.copy_selection(selection), "😀\nb界");
+
+    screen.apply_selection(None);
+    assert!(!screen.cell(0, 1).expect("cleared emoji").selected());
 }
 
 #[test]

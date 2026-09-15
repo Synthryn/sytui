@@ -371,6 +371,8 @@ export type {
   NativeOutputProfile,
   NativeOutputProfileKind,
   NativeTerminalModes,
+  NativeTextSelection,
+  NativeTextSelectionPoint,
   NativeTargetBinding,
   NativeGeometryHitRegion,
   NativeGeometryPlacement,

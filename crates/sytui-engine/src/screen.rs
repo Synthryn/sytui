@@ -5,7 +5,12 @@
 //! cells retain only glyph identities and styles while glyph text is stored
 //! once in the screen table.
 
-use std::{collections::HashMap, fmt, mem::size_of, sync::Arc};
+use std::{
+    collections::{HashMap, HashSet},
+    fmt,
+    mem::size_of,
+    sync::Arc,
+};
 
 use crate::{CellRole, CellSpan, GlyphId, TextCell, TextFrame, TextStyle};
 
@@ -23,17 +28,110 @@ pub const MAX_SCREEN_GLYPH_BYTES: usize = crate::MAX_TEXT_BUFFER_BYTES;
 pub const MAX_SCREEN_MEMORY_BYTES: usize =
     MAX_SCREEN_CELLS.saturating_mul(size_of::<ScreenCell>()).saturating_add(MAX_SCREEN_GLYPH_BYTES);
 
+/// A point in the composed terminal screen, expressed in cell coordinates.
+#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
+pub struct ScreenPoint {
+    row: usize,
+    column: usize,
+}
+
+impl ScreenPoint {
+    /// Construct a screen point from a row and column.
+    #[must_use]
+    pub const fn new(row: usize, column: usize) -> Self {
+        Self { row, column }
+    }
+
+    /// Return the row coordinate.
+    #[must_use]
+    pub const fn row(self) -> usize {
+        self.row
+    }
+
+    /// Return the column coordinate.
+    #[must_use]
+    pub const fn column(self) -> usize {
+        self.column
+    }
+}
+
+/// One inclusive grapheme-safe selection in composed screen coordinates.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct ScreenSelection {
+    anchor: ScreenPoint,
+    extent: ScreenPoint,
+}
+
+impl ScreenSelection {
+    /// Construct a selection from its stable anchor and moving extent.
+    #[must_use]
+    pub const fn new(anchor: ScreenPoint, extent: ScreenPoint) -> Self {
+        Self { anchor, extent }
+    }
+
+    /// Return the stable selection anchor.
+    #[must_use]
+    pub const fn anchor(self) -> ScreenPoint {
+        self.anchor
+    }
+
+    /// Return the moving selection extent.
+    #[must_use]
+    pub const fn extent(self) -> ScreenPoint {
+        self.extent
+    }
+
+    /// Return the inclusive ordered start point.
+    #[must_use]
+    pub const fn start(self) -> ScreenPoint {
+        if self.anchor.row < self.extent.row
+            || (self.anchor.row == self.extent.row && self.anchor.column <= self.extent.column)
+        {
+            self.anchor
+        } else {
+            self.extent
+        }
+    }
+
+    /// Return the inclusive ordered end point.
+    #[must_use]
+    pub const fn end(self) -> ScreenPoint {
+        if self.anchor.row < self.extent.row
+            || (self.anchor.row == self.extent.row && self.anchor.column <= self.extent.column)
+        {
+            self.extent
+        } else {
+            self.anchor
+        }
+    }
+
+    /// Return whether a cell coordinate lies in this selection.
+    #[must_use]
+    pub const fn contains(self, row: usize, column: usize) -> bool {
+        let start = self.start();
+        let end = self.end();
+        (row > start.row || (row == start.row && column >= start.column))
+            && (row < end.row || (row == end.row && column <= end.column))
+    }
+}
+
 /// A cell retained by a [`ScreenBuffer`].
 ///
 /// Cell text is deliberately not stored here.  A head cell points to its
 /// shared [`GlyphId`] and callers resolve that identity through the owning
 /// screen's [`ScreenBuffer::glyph`] method.
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "Screen cells retain independent cursor, source-selection, renderer-selection, and selectability metadata."
+)]
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct ScreenCell {
     glyph: Option<GlyphId>,
     style: TextStyle,
     role: CellRole,
     selected: bool,
+    source_selected: bool,
+    selectable: bool,
     cursor: bool,
 }
 
@@ -47,6 +145,7 @@ struct ScreenGlyphInput<'a> {
     source_utf16_range: (usize, usize),
     source_tracked: bool,
     source_owner: Option<u64>,
+    selectable: bool,
 }
 
 impl<'a> ScreenGlyphInput<'a> {
@@ -69,6 +168,7 @@ impl<'a> ScreenGlyphInput<'a> {
             source_utf16_range: span.source_utf16_range(),
             source_tracked: span.source_tracked(),
             source_owner: span.source_owner(),
+            selectable: span.selectable(),
         }
     }
 }
@@ -81,6 +181,8 @@ impl ScreenCell {
             style: TextStyle::new(0),
             role: CellRole::Empty,
             selected: false,
+            source_selected: false,
+            selectable: false,
             cursor: false,
         }
     }
@@ -103,6 +205,11 @@ impl ScreenCell {
     /// Return whether this cell is selected.
     pub const fn selected(self) -> bool {
         self.selected
+    }
+
+    /// Return whether this cell participates in renderer text selection.
+    pub const fn selectable(self) -> bool {
+        self.selectable
     }
 
     /// Return whether this cell carries a cursor marker.
@@ -129,6 +236,7 @@ pub struct ScreenGlyph {
     source_utf16_end: usize,
     source_tracked: bool,
     source_owner: Option<u64>,
+    selectable: bool,
     references: usize,
 }
 
@@ -171,6 +279,11 @@ impl ScreenGlyph {
     /// Return the retained node identity that painted this glyph, if known.
     pub const fn source_owner(&self) -> Option<u64> {
         self.source_owner
+    }
+
+    /// Return whether this grapheme participates in renderer text selection.
+    pub const fn selectable(&self) -> bool {
+        self.selectable
     }
 
     /// Return the number of cells that reference this glyph.
@@ -323,6 +436,84 @@ impl ScreenBuffer {
         self.glyph_at(row, column).map(ScreenGlyph::text)
     }
 
+    /// Apply one renderer-wide selection without reparsing retained text.
+    ///
+    /// Selection is cell based, but a hit on any cell of a wide grapheme
+    /// selects the complete grapheme. Existing source selections (for example
+    /// an input's UTF-16 selection) remain selected while the renderer-wide
+    /// range is replaced.
+    pub fn apply_selection(&mut self, selection: Option<ScreenSelection>) {
+        for cell in &mut self.cells {
+            cell.selected = cell.source_selected;
+        }
+        let Some(selection) = selection else { return };
+        let mut selected_glyphs = HashSet::new();
+        for row in 0..self.rows {
+            for column in 0..self.columns {
+                if !selection.contains(row, column) {
+                    continue;
+                }
+                let Some(cell) = self.cell(row, column) else { continue };
+                if !cell.selectable {
+                    continue;
+                }
+                if let Some(glyph) = cell.glyph {
+                    selected_glyphs.insert(glyph);
+                }
+            }
+        }
+        if selected_glyphs.is_empty() {
+            return;
+        }
+        for cell in &mut self.cells {
+            if cell.glyph.is_some_and(|glyph| selected_glyphs.contains(&glyph)) {
+                cell.selected = true;
+            }
+        }
+    }
+
+    /// Extract visible selected text from a screen range.
+    ///
+    /// Each selected row is trimmed only on the right, preserving meaningful
+    /// leading indentation and deterministic newlines between selected rows.
+    #[must_use]
+    pub fn copy_selection(&self, selection: ScreenSelection) -> String {
+        let start = selection.start();
+        let end = selection.end();
+        let start_row = start.row.min(self.rows.saturating_sub(1));
+        let end_row = end.row.min(self.rows.saturating_sub(1));
+        let mut output = String::new();
+        for row in start_row..=end_row {
+            let left =
+                if row == start.row { start.column.min(self.columns.saturating_sub(1)) } else { 0 };
+            let right = if row == end.row {
+                end.column.min(self.columns.saturating_sub(1))
+            } else {
+                self.columns.saturating_sub(1)
+            };
+            let mut line = String::new();
+            let mut cursor = left;
+            for column in left..=right {
+                let Some(cell) = self.cell(row, column) else { continue };
+                if !cell.selected || cell.role != CellRole::Head {
+                    continue;
+                }
+                let Some(glyph) = cell.glyph.and_then(|id| self.glyph(id)) else { continue };
+                if column > cursor {
+                    line.push_str(&" ".repeat(column - cursor));
+                }
+                line.push_str(glyph.text());
+                cursor = cursor.max(column.saturating_add(glyph.width()));
+            }
+            let trimmed = line.trim_end_matches(' ');
+            if !output.is_empty() {
+                output.push('\n');
+            }
+            output.push_str(trimmed);
+        }
+        output
+    }
+
     /// Return the number of live distinct glyphs.
     pub fn glyph_count(&self) -> usize {
         self.glyph_indexes.len()
@@ -440,6 +631,8 @@ impl ScreenBuffer {
                 style,
                 role,
                 selected: span.selected(),
+                source_selected: span.selected(),
+                selectable: glyph_input.selectable,
                 cursor: span.cursor(),
             };
             if let Some(glyph) = self.glyphs.get_mut(glyph_index).and_then(Option::as_mut) {
@@ -547,6 +740,7 @@ impl ScreenBuffer {
                 || glyph.source_utf16_range() != input.source_utf16_range
                 || glyph.source_tracked() != input.source_tracked
                 || glyph.source_owner() != input.source_owner
+                || glyph.selectable() != input.selectable
             {
                 return Err(ScreenBufferError::GlyphConflict { id: input.id });
             }
@@ -584,6 +778,7 @@ impl ScreenBuffer {
             source_utf16_end: input.source_utf16_range.1,
             source_tracked: input.source_tracked,
             source_owner: input.source_owner,
+            selectable: input.selectable,
             references: 0,
         };
         let index = if let Some(index) = self.free_glyph_indexes.pop() {
@@ -702,6 +897,8 @@ impl From<&TextCell> for ScreenCell {
             style: cell.style(),
             role: cell.role(),
             selected: cell.selected(),
+            source_selected: cell.selected(),
+            selectable: cell.selectable(),
             cursor: cell.cursor(),
         }
     }

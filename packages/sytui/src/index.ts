@@ -7,6 +7,7 @@ import {
   HoverOwnerTracker,
   resolveTheme,
 } from "@sytui/core";
+import { TextSelectionController } from "@sytui/controllers";
 import {
   createInputInteractionArtifactSnapshot,
   createNodeTerminalApp,
@@ -425,6 +426,7 @@ function createSytuiAppInternal<State>(
       theme,
     } = options;
     const advanced = options.advanced;
+    const textSelection = options.textSelection ?? new TextSelectionController();
     const jobControlOptions = resolvePublicTerminalPolicy(
       advanced,
       runOwnedJobControl,
@@ -480,6 +482,8 @@ function createSytuiAppInternal<State>(
       interactionLifecycle,
       (columns, rows) => nativeResize?.(columns, rows),
       () => source.invalidate?.("controller"),
+      textSelection,
+      () => source.invalidate?.("controller"),
     );
     interactionState.current = publicInteraction;
     let callbacks: ReturnType<typeof bindJobControlCallbacks> = [() => undefined, () => undefined];
@@ -506,6 +510,7 @@ function createSytuiAppInternal<State>(
       lifecycle.signal,
       interactionOptions,
       interactionLifecycle,
+      textSelection,
     );
     const { app: attachedApp, resize } = attachPublicNativeApp({
       assembled,
@@ -518,6 +523,7 @@ function createSytuiAppInternal<State>(
       suppressNativeResize,
       theme: canonicalRenderOptions.theme,
       trackedRoot,
+      textSelection,
     });
     nativeResize = resize;
     return (lifecycle.attach(() => attachedApp.close()), adaptPublicApp(attachedApp));

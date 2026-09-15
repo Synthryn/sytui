@@ -2,6 +2,7 @@ import type {
   NativeCapabilitySnapshot,
   NativeColorDepth,
   NativeOutputProfile,
+  NativeTextSelection,
   NativeOverlay,
   NativeTargetBinding,
   NativeTerminalModes,
@@ -46,6 +47,7 @@ export interface NativeCommitContext {
   readonly unicodeProfile?: UnicodeProfileId;
   readonly capabilitySnapshot?: NativeCapabilitySnapshot;
   readonly styleStates?: readonly NativeStyleStateEvidence[];
+  readonly selection?: NativeTextSelection;
   readonly reducedMotion?: boolean;
   readonly modes?: NativeTerminalModes;
   readonly fullFrame?: boolean;

@@ -42,7 +42,11 @@ import type {
   UIElement,
   InputSelection,
 } from "@sytui/jsx";
-import type { TextInputController } from "@sytui/controllers";
+import type {
+  TextInputController,
+  TextSelectionController,
+  TextSelectionSnapshot,
+} from "@sytui/controllers";
 
 import type { NativeLayoutEvidence } from "./component-renderer-native-frame.ts";
 import type { VirtualClock } from "./scenario.ts";
@@ -106,6 +110,8 @@ export interface ComponentTestRendererOptions {
   /** Strict by default; allow-unmanaged is intended for render-only tests. */
   readonly actionPolicy?: ComponentTestActionPolicy;
   readonly inputBindings?: readonly ComponentTestInputBinding[];
+  /** Caller-owned renderer-wide text selection state; omitted creates one. */
+  readonly textSelection?: TextSelectionController;
   readonly onCommand?: (command: CommandInvocation) => void | Promise<void>;
   readonly onKey?: ComponentTestInputHandler<InputKeyEvent>;
   readonly onText?: ComponentTestInputHandler<InputTextEvent>;
@@ -128,6 +134,7 @@ export interface ComponentTestOutput {
   readonly rendered: NativeComponentRenderEvidence;
   /** Native commit and geometry evidence used for this public projection. */
   readonly native: ComponentTestNativeOutput;
+  readonly textSelection?: TextSelectionSnapshot;
   /** Retained evidence for any non-cell layout approximation applied to a node. */
   readonly styleLayoutApproximations: ReadonlyMap<
     string,

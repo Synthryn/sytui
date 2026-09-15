@@ -18,6 +18,7 @@ import {
 import type * as PublicTypes from "./public-types.ts";
 import type { SytuiApp } from "./facade-types.ts";
 import { SytuiAppError } from "./errors.ts";
+import type { TextSelectionController } from "@sytui/controllers";
 
 export interface PublicNativeSessionConfiguration {
   readonly sessionFactory: () => NativeSessionHandle;
@@ -160,6 +161,7 @@ export function createPublicNativeBridge<State>(
   theme: PublicTypes.SytuiTheme | undefined,
   styleEnvironment: Readonly<PublicTypes.StyleEnvironment> | undefined,
   nativeSession: PublicNativeSessionConfiguration,
+  textSelection?: TextSelectionController,
 ): NativeFacadeBridge<State> {
   const nativeBridge = createNativeFacadeBridge({
     source,
@@ -175,6 +177,12 @@ export function createPublicNativeBridge<State>(
     capabilitySnapshot: () =>
       assembled.capabilities.snapshot.capabilities satisfies NativeCapabilitySnapshot,
     modes: assembled.selection.modes satisfies NativeTerminalModes,
+    ...(textSelection === undefined
+      ? {}
+      : {
+          selection: () => textSelection.snapshot.selection ?? undefined,
+          selectionFrame: (frame) => textSelection.setFrame(frame),
+        }),
     consumeInterrupts,
     inputIngressHost: assembled.host,
     suppressNativeResize,
@@ -226,6 +234,7 @@ export interface PublicNativeAppOptions<State> {
   readonly suppressNativeResize: (operation: () => Promise<void>) => Promise<void>;
   readonly theme: PublicTypes.SytuiTheme | undefined;
   readonly trackedRoot: ReturnType<typeof trackNativeRoot>;
+  readonly textSelection?: TextSelectionController;
 }
 
 export function attachPublicNativeApp<State>(options: PublicNativeAppOptions<State>): Readonly<{
@@ -242,6 +251,7 @@ export function attachPublicNativeApp<State>(options: PublicNativeAppOptions<Sta
     options.theme,
     options.styleEnvironment,
     resolvePublicNativeSession(options.nativeSession),
+    options.textSelection,
   );
   return Object.freeze({
     app: attachNativeFacade(options.interaction, bridge),

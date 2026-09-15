@@ -9,6 +9,7 @@ import type {
   NativeCommitContext,
   NativeOutputProfile,
   NativeTerminalModes,
+  NativeTextSelection,
   NativeTargetBinding,
 } from "@sytui/host-node";
 import type { NativeRootCommit } from "./native-root.ts";
@@ -49,6 +50,7 @@ export function nativeCommitContext(
   profile: NativeOutputProfile | undefined,
   capabilitySnapshot: NativeCapabilitySnapshot | undefined,
   modes: NativeTerminalModes | undefined,
+  selection?: NativeTextSelection,
 ): NativeCommitContext {
   const fallbackRootEpoch = String(preparedRoot?.epoch ?? rootEpoch);
   const focusStates =
@@ -80,6 +82,7 @@ export function nativeCommitContext(
     unicodeProfile: DEFAULT_UNICODE_PROFILE,
     ...(capabilitySnapshot === undefined ? {} : { capabilitySnapshot }),
     styleStates: focusStates,
+    ...(selection === undefined ? {} : { selection }),
     ...(styleEnvironment.reducedMotion === undefined
       ? {}
       : { reducedMotion: styleEnvironment.reducedMotion }),

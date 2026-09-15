@@ -10,6 +10,7 @@ import {
 } from "./app-lifecycle.ts";
 import type { createActionInteractionOptions } from "./input-binding.ts";
 import type { SytuiCompiledKeymap } from "./public-types.ts";
+import type { TextSelectionController } from "@sytui/controllers";
 
 export function createPublicInteraction(
   existingInteractionOptions: InputInteractionHostOptions | undefined,
@@ -20,6 +21,8 @@ export function createPublicInteraction(
   interactionLifecycle: ReturnType<typeof createSytuiInteractionLifecycle>,
   onNativeResize: (columns: number, rows: number) => void,
   onLifecycleInvalidate: () => void,
+  textSelection?: TextSelectionController,
+  onSelectionChange: () => void = () => undefined,
 ): readonly [
   ReturnType<typeof createFacadeInteractionHost>,
   ReturnType<typeof createSytuiInteractionSurface>,
@@ -31,6 +34,24 @@ export function createPublicInteraction(
     {
       ...existingInteractionOptions,
       ...interactionOptions,
+      ...(textSelection === undefined
+        ? {}
+        : {
+            onKeyAsync: async (event) => {
+              const selected = textSelection.dispatchKeyboard(event);
+              if (selected.changed) onSelectionChange();
+              if (selected.handled) return true;
+              return interactionOptions?.onKeyAsync?.(event) ?? interactionOptions?.onKey?.(event);
+            },
+            onMouseAsync: async (event) => {
+              const selected = textSelection.dispatchPointer(event);
+              if (selected.changed) onSelectionChange();
+              if (selected.handled) return true;
+              return (
+                interactionOptions?.onMouseAsync?.(event) ?? interactionOptions?.onMouse?.(event)
+              );
+            },
+          }),
       onResize: (event): void => {
         if (seedingViewport) return;
         existingInteractionOptions?.onResize?.(event);

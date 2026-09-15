@@ -200,6 +200,7 @@ function nativeOptionalInputMethods(
                 context.unicodeProfile,
                 context.capabilitySnapshot,
                 context.styleStates,
+                context.selection,
                 context.reducedMotion,
                 context.modes,
                 context.fullFrame,

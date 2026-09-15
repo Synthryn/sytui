@@ -67,6 +67,15 @@ await cutTextInputToClipboard(input, clipboard);
 The `paste*FromClipboard` and `cut*ToClipboard` helpers verify the editor
 revision after an asynchronous host operation, so a concurrent edit cannot be
 overwritten.
+
+## Renderer-wide text selection
+
+`TextSelectionController` consumes native grapheme spans rather than source
+strings. Its immutable snapshot supports cell, word, and line granularity,
+drag/repeated-click extension, `Escape` clearing, and keyboard copy fallback.
+`copy()` returns visible selectable text only; the host remains responsible for
+clipboard ownership. This controller is independent from input, table, and
+embedded terminal selection.
 Native clipboard protocols such as OSC 52 remain host adapters and are not
 required by the controllers package. The Node host exposes route-scoped native
 and OSC 52 hooks; OSC 52 writes and reads remain disabled until explicitly

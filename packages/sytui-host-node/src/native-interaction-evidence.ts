@@ -8,7 +8,7 @@ import type {
 } from "@sytui/core";
 import type { InputInteractionArtifactSnapshot } from "./interaction-host.ts";
 import type { SemanticEventTarget } from "./event-decoder.ts";
-import type { NativeInteractionGeometry } from "./native.ts";
+import type { NativeFrameSnapshot, NativeInteractionGeometry } from "./native.ts";
 import {
   projectNativeModalFocusScopes,
   validateNativeModalGeometry,
@@ -61,6 +61,7 @@ export interface NativeCommitEvidence {
   readonly rootEpoch: bigint | string;
   readonly viewport: Readonly<{ readonly columns: number; readonly rows: number }>;
   readonly geometry?: NativeInteractionGeometry;
+  readonly nativeFrame?: NativeFrameSnapshot;
 }
 
 /** Native commit watermark captured when terminal bytes are admitted. */
@@ -187,6 +188,7 @@ function validateCommitEvidence(
         rootEpoch,
         viewport: Object.freeze({ columns, rows }),
         ...(commit.geometry === undefined ? {} : { geometry: commit.geometry }),
+        ...(commit.nativeFrame === undefined ? {} : { nativeFrame: commit.nativeFrame }),
       }),
     );
   } catch (cause: unknown) {

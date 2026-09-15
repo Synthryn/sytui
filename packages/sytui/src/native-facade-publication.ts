@@ -87,6 +87,7 @@ export function publishAcknowledgedNativeCommit(options: {
     rootEpoch: witness.rootEpoch,
     viewport: Object.freeze({ columns: witness.columns, rows: witness.rows }),
     geometry: normalizedGeometry,
+    nativeFrame: witness.nativeFrame,
   });
   const overlayFollowup =
     options.skipNativeOverlayFollowup === true ? null : pending.nativeOverlayFollowup?.(witness);

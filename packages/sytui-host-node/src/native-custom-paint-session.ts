@@ -111,6 +111,7 @@ function nativePaintArguments(request: NativeCustomPaintMutationRequest): readon
     context.unicodeProfile,
     context.capabilitySnapshot,
     context.styleStates,
+    context.selection,
     context.reducedMotion,
     context.modes,
     context.fullFrame,

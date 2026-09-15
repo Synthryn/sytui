@@ -78,6 +78,17 @@ export interface NativeTerminalModes {
   readonly mouse: boolean;
 }
 
+export interface NativeTextSelectionPoint {
+  readonly column: number;
+  readonly row: number;
+}
+
+/** Inclusive renderer-wide selection in composed cell coordinates. */
+export interface NativeTextSelection {
+  readonly anchor: NativeTextSelectionPoint;
+  readonly extent: NativeTextSelectionPoint;
+}
+
 export interface NativeAnsiSpan {
   readonly row: number;
   readonly column: number;

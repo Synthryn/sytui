@@ -76,6 +76,9 @@ interface NativeFacadeStartContext<State> {
   readonly outputContext: ReturnType<typeof nativeOutputContext>;
   readonly nativeInputCallbacks: NativeFacadeInputCallbacks;
   readonly inputIngressHost: NativeInputIngressHost | undefined;
+  readonly selection:
+    | (() => import("@sytui/host-node").NativeTextSelection | undefined)
+    | undefined;
   readonly pendingCommitQueue: NativeFacadePendingCommit[];
   readonly pendingCommits: Map<string, NativeFacadePendingCommit>;
   readonly nativeRecovery: Set<string>;
@@ -151,6 +154,7 @@ export async function startNativeFacade<State>(
       componentReconciler,
       currentAuthority: context.getNativeCommitAuthority,
       interaction: context.interaction,
+      selection: context.selection,
       nativeRootEpoch: context.nativeRootEpoch,
       nativeViewportEpoch: context.nativeViewportEpoch,
       pendingCommitQueue: context.pendingCommitQueue,

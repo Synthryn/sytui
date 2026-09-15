@@ -62,6 +62,8 @@ export type {
   NativeSessionHandle,
   NativeTargetBinding,
   NativeTerminalModes,
+  NativeTextSelection,
+  NativeTextSelectionPoint,
 } from "./native-public-types.ts";
 const LOADED_NATIVE_SESSION_IDENTITIES = new WeakSet<object>();
 

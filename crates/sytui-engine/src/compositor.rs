@@ -278,6 +278,17 @@ impl CompositeFrame {
         self.cursor
     }
 
+    /// Replace the renderer-wide selection while preserving source selections.
+    pub fn apply_selection(&mut self, selection: Option<crate::ScreenSelection>) {
+        self.screen.apply_selection(selection);
+    }
+
+    /// Extract visible text for one renderer-wide cell selection.
+    #[must_use]
+    pub fn copy_selection(&self, selection: crate::ScreenSelection) -> String {
+        self.screen.copy_selection(selection)
+    }
+
     /// Return the bounded resident storage estimate for the composed screen.
     #[must_use]
     pub fn memory_bytes(&self) -> usize {

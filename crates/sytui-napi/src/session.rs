@@ -26,11 +26,11 @@ use sytui_engine::{
     HitTestResult, InteractionRect, LayoutOverlay, LayoutResult, LayoutViewport,
     MAX_STYLE_DATA_STATE_ENTRIES, NodeKind, PaintRect, PixelDimensions, PixelGeometry,
     PixelGeometryEvidence, PixelGeometryGeneration, PixelGeometryWitness, PointerEvents,
-    ScrollOffset, StyleCacheContext, StyleCacheNodeIdentity, StyleCapabilityEvidence,
-    StyleCapabilityTier, StyleColorDepth, StyleEnvironment, StyleEnvironmentGenerations,
-    StyleLocalStateKey, StyleLocalVariantContext, StyleMotionEvidence, StyleMotionPreference,
-    StyleRouteEvidence, StyleRouteKind, UnicodeProfile, VisualLayer, default_unicode_profile,
-    render_custom_surface, unicode_profile,
+    ScreenPoint, ScreenSelection, ScrollOffset, StyleCacheContext, StyleCacheNodeIdentity,
+    StyleCapabilityEvidence, StyleCapabilityTier, StyleColorDepth, StyleEnvironment,
+    StyleEnvironmentGenerations, StyleLocalStateKey, StyleLocalVariantContext, StyleMotionEvidence,
+    StyleMotionPreference, StyleRouteEvidence, StyleRouteKind, UnicodeProfile, VisualLayer,
+    default_unicode_profile, render_custom_surface, unicode_profile,
 };
 use sytui_frontend::{
     CallbackBinding, CallbackHandle, DispatchOutcome, SemanticDispatcher, ViewId,
@@ -75,7 +75,7 @@ use crate::{
     NativeResizeAck, NativeSceneNodeSnapshot, NativeSceneSnapshot, NativeSemanticNodeSnapshot,
     NativeSemanticSnapshot, NativeSemanticStateSnapshot, NativeSemanticTextProjection,
     NativeSemanticTextRange, NativeStyleSnapshot, NativeStyleStateEvidence, NativeTerminalModes,
-    TargetBinding,
+    NativeTextSelection, TargetBinding,
 };
 const WORKER_STARTUP_TIMEOUT: Duration = Duration::from_secs(5);
 const WORKER_SHUTDOWN_TIMEOUT: Duration = Duration::from_millis(100);
@@ -305,6 +305,7 @@ pub(super) struct CommitContext {
     modes: Option<ParsedTerminalModes>,
     pub(super) full_frame: bool,
     pub(super) recovery_of_transaction: Option<u64>,
+    pub(super) selection: Option<ScreenSelection>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -373,6 +374,7 @@ impl Default for CommitContext {
             modes: None,
             full_frame: false,
             recovery_of_transaction: None,
+            selection: None,
         }
     }
 }
@@ -399,6 +401,10 @@ impl CommitContext {
         if columns == 0 || rows == 0 {
             return Err(BindingError::invalid_input("commit context dimensions must be non-zero"));
         }
+        let selection = context
+            .selection
+            .map(|value| parse_text_selection(value, columns, rows))
+            .transpose()?;
         let frame = match context.frame {
             Some(value) if value.is_empty() => {
                 return Err(BindingError::invalid_input(
@@ -532,6 +538,7 @@ impl CommitContext {
             modes,
             full_frame,
             recovery_of_transaction,
+            selection,
         })
     }
 
@@ -582,6 +589,29 @@ fn parse_color_depth(value: &str) -> BindingResult<AnsiColorDepth> {
             "commit context color depth must be monochrome, ansi16, ansi256, or truecolor",
         )),
     }
+}
+
+fn parse_text_selection(
+    value: NativeTextSelection,
+    columns: u16,
+    rows: u16,
+) -> BindingResult<ScreenSelection> {
+    let point = |point: crate::NativeTextSelectionPoint, label: &str| {
+        if point.column >= u32::from(columns) || point.row >= u32::from(rows) {
+            return Err(BindingError::invalid_input(format!(
+                "{label} is outside the commit viewport"
+            )));
+        }
+        let row = usize::try_from(point.row)
+            .map_err(|_| BindingError::invalid_input(format!("{label} row is out of range")))?;
+        let column = usize::try_from(point.column)
+            .map_err(|_| BindingError::invalid_input(format!("{label} column is out of range")))?;
+        Ok(ScreenPoint::new(row, column))
+    };
+    Ok(ScreenSelection::new(
+        point(value.anchor, "text selection anchor")?,
+        point(value.extent, "text selection extent")?,
+    ))
 }
 
 fn parse_unicode_profile(value: &str) -> BindingResult<UnicodeProfile> {
@@ -4525,6 +4555,7 @@ impl NativeSession {
                 modes: None,
                 full_frame: None,
                 recovery_of_transaction: None,
+                selection: None,
             },
         )
     }
@@ -5687,6 +5718,7 @@ fn frame_options(
     let osc8 = profile.is_some_and(|value| value.osc8) && snapshot_osc8.unwrap_or(false);
     let mut options = FramePipelineOptions::new(columns);
     options.profile = context.unicode_profile;
+    options.selection = context.selection;
     options.ansi.full_frame = context.full_frame;
     options.ansi.capabilities = AnsiCapabilities { color_depth, synchronized_output, cursor, osc8 };
     options.ansi.plain_output = plain_output;
@@ -6912,6 +6944,7 @@ mod viewport_tests {
             modes: None,
             full_frame: None,
             recovery_of_transaction: None,
+            selection: None,
         }
     }
 
@@ -8353,6 +8386,7 @@ mod retained_hybrid_scene_tests {
             modes: None,
             full_frame: Some(full_frame),
             recovery_of_transaction: recovery_of_transaction.map(|value| value.to_string()),
+            selection: None,
         }
     }
 

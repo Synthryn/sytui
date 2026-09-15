@@ -81,6 +81,7 @@ const CONTEXT_OPTIONAL_KEYS = [
   "unicodeProfile",
   "capabilitySnapshot",
   "styleStates",
+  "selection",
   "reducedMotion",
   "modes",
   "fullFrame",
@@ -641,6 +642,7 @@ function isValidContextOptionalFields(value: object): boolean {
   const unicodeProfile = optionalDataProperty(value, "unicodeProfile");
   const capabilitySnapshot = optionalDataProperty(value, "capabilitySnapshot");
   const styleStates = optionalDataProperty(value, "styleStates");
+  const selection = optionalDataProperty(value, "selection");
   const reducedMotion = optionalDataProperty(value, "reducedMotion");
   const modes = optionalDataProperty(value, "modes");
   const fullFrame = optionalDataProperty(value, "fullFrame");
@@ -661,12 +663,32 @@ function isValidContextOptionalFields(value: object): boolean {
       unicodeProfile === "sytui-unicode-17-cjk-wide-v1") &&
     (capabilitySnapshot === undefined || isPlainRecord(capabilitySnapshot)) &&
     isValidStyleStateCollection(styleStates) &&
+    isValidTextSelection(selection) &&
     (reducedMotion === undefined || typeof reducedMotion === "boolean") &&
     (modes === undefined || isPlainRecord(modes)) &&
     (fullFrame === undefined || typeof fullFrame === "boolean") &&
     (recoveryOfTransaction === undefined ||
       (isNonEmptyString(recoveryOfTransaction) && fullFrame === true))
   );
+}
+
+function isValidTextSelection(value: unknown): boolean {
+  if (value === undefined) return true;
+  if (!isPlainRecord(value)) return false;
+  for (const pointName of ["anchor", "extent"] as const) {
+    const point = optionalDataProperty(value, pointName);
+    if (!isPlainRecord(point)) return false;
+    if (
+      !isBoundedInteger(
+        optionalDataProperty(point, "column"),
+        0,
+        MAX_NATIVE_CONTEXT_DIMENSION - 1,
+      ) ||
+      !isBoundedInteger(optionalDataProperty(point, "row"), 0, MAX_NATIVE_CONTEXT_DIMENSION - 1)
+    )
+      return false;
+  }
+  return true;
 }
 
 function isValidStyleStateCollection(value: unknown): boolean {

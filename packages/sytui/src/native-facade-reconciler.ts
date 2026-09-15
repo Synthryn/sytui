@@ -36,6 +36,9 @@ export interface NativeFacadeReconcilerOptions<State> {
   readonly committedViewportEpoch: () => bigint;
   readonly componentReconciler: IncrementalComponentReconciler;
   readonly interaction: InputInteractionHost | undefined;
+  readonly selection:
+    | (() => import("@sytui/host-node").NativeTextSelection | undefined)
+    | undefined;
   readonly currentAuthority?: () => NativeFacadeCommitAuthority;
   readonly nativeRootEpoch: () => bigint;
   readonly nativeViewportEpoch: () => bigint;
@@ -205,6 +208,7 @@ function reconcileNativeFacade<State>(
     options.profile,
     options.capabilitySnapshot?.(),
     options.modes,
+    options.selection?.(),
   );
   // A removed retained node can leave a larger previous paint footprint than
   // the next scene. Start that commit from an empty terminal baseline so the

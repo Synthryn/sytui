@@ -773,7 +773,7 @@ fn encode_replacement(
             return Err(AnsiEncodeError::InvalidOperation { row, column });
         }
         context.output.output.push_str(&style_sequence(
-            options.styles.get(patch.style),
+            ansi_patch_style(options.styles.get(patch.style), patch.selected),
             options.capabilities.color_depth,
         ));
         let byte_start = context.output.output.len();
@@ -887,7 +887,7 @@ fn encode_non_positioned_replacement(
     plain_position(context.output, context.plain_cursor, row, column);
     if let Some(patch) = new {
         context.output.push_str(&style_sequence(
-            options.styles.get(patch.style),
+            ansi_patch_style(options.styles.get(patch.style), patch.selected),
             options.capabilities.color_depth,
         ));
         let byte_start = context.output.len();
@@ -983,6 +983,13 @@ fn style_sequence(style: AnsiStyle, depth: AnsiColorDepth) -> String {
         codes.push(color_code(style.background, true, depth));
     }
     format!("\x1b[{}m", codes.join(";"))
+}
+
+fn ansi_patch_style(mut style: AnsiStyle, selected: bool) -> AnsiStyle {
+    if selected {
+        style.reverse = true;
+    }
+    style
 }
 
 fn color_code(color: AnsiColor, background: bool, depth: AnsiColorDepth) -> String {

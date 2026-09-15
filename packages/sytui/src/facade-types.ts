@@ -3,6 +3,7 @@ import type { SceneSnapshot } from "@sytui/spec";
 import type { NativeSessionHandle } from "@sytui/host-node";
 import type { SytuiActionHandlers, SytuiActionPolicy, SytuiInputBinding } from "./input-binding.ts";
 import type { SytuiCapabilityInspection } from "./capabilities.ts";
+import type { TextSelectionController } from "@sytui/controllers";
 
 declare const SYTUI_APP_STATE: unique symbol;
 
@@ -482,6 +483,8 @@ export interface SytuiAppOptions<State> {
   readonly inputBinding?: SytuiInputBinding;
   /** Multiple independently-owned public inputs keyed by numeric scene node ID. */
   readonly inputBindings?: readonly SytuiInputBinding[];
+  /** Optional caller-owned renderer-wide text selection controller. */
+  readonly textSelection?: TextSelectionController;
   readonly render?: SytuiRenderOptions;
   /** Declarative theme and semantic glyph registry used by the canonical renderer. */
   readonly theme?: PublicTypes.SytuiTheme;
@@ -495,6 +498,7 @@ export interface SytuiApp<State> {
   readonly [SYTUI_APP_STATE]?: State;
   readonly snapshot: SytuiAppSnapshot;
   readonly interaction: SytuiInteraction;
+  readonly textSelection?: TextSelectionController;
   /** Route-scoped terminal evidence; unknown never implies support. */
   readonly capabilities: SytuiCapabilityInspection;
   /** Immutable application keymap published alongside scene bindings. */

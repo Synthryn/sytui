@@ -12,6 +12,7 @@ import type {
   SceneSnapshot,
 } from "@sytui/spec";
 import { type AppSource, type UIComponent, type UIElement } from "@sytui/jsx";
+import { TextSelectionController } from "@sytui/controllers";
 
 import type {
   ComponentTestCompiledKeymap,
@@ -89,6 +90,7 @@ export class ComponentTestRenderer<State = unknown> {
   #inputBindings: readonly ComponentTestInputBinding[];
   #keymap: ComponentTestCompiledKeymap | null = null;
   #keymapTimeoutMs: number | undefined;
+  readonly #textSelection: TextSelectionController;
 
   constructor(input: ComponentTestInput<State>, options: ComponentTestRendererOptions = {}) {
     this.#options = Object.freeze({
@@ -98,6 +100,7 @@ export class ComponentTestRenderer<State = unknown> {
     this.clock = createComponentTestClock(options);
     this.#inputBindingManager = createComponentTestInputBindingManager(options.inputBindings ?? []);
     this.#inputBindings = this.#inputBindingManager.bindings();
+    this.#textSelection = options.textSelection ?? new TextSelectionController();
     const source = isAppSource<State>(input) ? input : null;
     this.#source = source;
     try {
@@ -149,6 +152,16 @@ export class ComponentTestRenderer<State = unknown> {
         markDirty: () => this.#markDirty(),
         markDirtyIfDynamic: () => this.#markDirtyIfDynamic(),
         onReceipt: (receipt) => this.#recordReceipt(receipt),
+        onSelectionKey: (event) => {
+          const result = this.#textSelection.dispatchKeyboard(event);
+          if (result.changed) this.#markDirty();
+          return result;
+        },
+        onSelectionPointer: (event) => {
+          const result = this.#textSelection.dispatchPointer(event);
+          if (result.changed) this.#markDirty();
+          return result;
+        },
         options: this.#options,
         requireActive: (operation) => this.requireActive(operation),
         routeGeneration: options.routeGeneration ?? DEFAULT_COMPONENT_TEST_ROUTE_GENERATION,
@@ -215,6 +228,10 @@ export class ComponentTestRenderer<State = unknown> {
 
   get native(): ComponentTestNativeOutput {
     return this.output.native;
+  }
+
+  get textSelection(): TextSelectionController {
+    return this.#textSelection;
   }
 
   get user(): ComponentTestUserEvent {
@@ -453,7 +470,13 @@ export class ComponentTestRenderer<State = unknown> {
         styleEnvironment: prepared.value.semantic.styleEnvironment,
         viewport: this.#viewport,
         collectPerformance: this.#options.performanceObserver !== undefined,
+        ...(this.#textSelection.snapshot.selection === null
+          ? {}
+          : { selection: this.#textSelection.snapshot.selection }),
       });
+      if (nativeCommit.applied.nativeFrame !== undefined) {
+        this.#textSelection.setFrame(nativeCommit.applied.nativeFrame);
+      }
       this.#performanceFrame = performanceInternal.recordPerformanceCommit(
         this.#options.performanceObserver,
         nativeCommit,
@@ -484,6 +507,10 @@ export class ComponentTestRenderer<State = unknown> {
         this.interaction().host.artifacts?.accessibility,
         prepared.value.semantic.styleLayoutApproximations,
       );
+      this.#output = Object.freeze({
+        ...this.#output,
+        textSelection: this.#textSelection.snapshot,
+      });
       this.interaction().syncInputFocus();
       return success(this.#output);
     } catch (cause: unknown) {

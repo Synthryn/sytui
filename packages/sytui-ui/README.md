@@ -184,6 +184,13 @@ persisted manifest.
 `verifyCatalogueHash` accepts an unknown runtime or persisted manifest and
 returns `false` for malformed data or unknown fields.
 
+Renderer-wide text selection is grapheme-safe and remains separate from input
+and table selection. Hosts can retain a `TextSelectionController` from
+`@sytui/controllers`, feed it the latest native frame spans, and use its
+`cell`, `word`, or `line` snapshots for keyboard and pointer parity. `copy()`
+returns only visible selectable text; clipboard ownership remains with the
+host. Embedded `TerminalSurface` selection stays caller-owned.
+
 The representative controls and surfaces accept typed `partStyles` maps for
 root, content, item, tab, panel, value, and backdrop overrides. The contract's
 recipe precedence is default recipe, caller utilities, typed style, then the

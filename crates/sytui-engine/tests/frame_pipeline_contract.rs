@@ -212,6 +212,7 @@ fn failed_output_build_does_not_replace_the_last_committed_screen() {
         columns: 8,
         profile: sytui_engine::default_unicode_profile(),
         ansi: AnsiEncodeOptions { maximum_bytes: 1, ..AnsiEncodeOptions::default() },
+        selection: None,
     };
     assert!(engine.commit_frame_with_options(options).is_err());
 
@@ -249,6 +250,7 @@ fn root_text_and_named_emphasis_are_rendered_by_the_native_pipeline() {
             capabilities: sytui_engine::AnsiCapabilities::monochrome(),
             ..AnsiEncodeOptions::default()
         },
+        selection: None,
     };
     let frame = engine.commit_frame_with_options(options).expect("frame");
     assert_eq!(frame.screen().text_at(0, 0), Some("s"));
@@ -913,6 +915,7 @@ fn repeated_overlay_max_text_grapheme_does_not_amplify_payload() {
                     .saturating_add(1_024),
                 ..AnsiEncodeOptions::default()
             },
+            selection: None,
         })
         .expect("bounded repeated overlays should paint");
     assert_eq!(frame.screen().text_at(0, 0).map(str::len), Some(source.len()));

@@ -8,8 +8,8 @@ use crate::text_runs::SourceMapRange;
 use crate::{
     AnsiEncodeError, AnsiEncodeOptions, AnsiFrame, CompositeFrame, CompositorError, EngineError,
     EngineState, FrameDiff, FrameDiffError, GraphicsFramePlan, GraphicsFramePlanError, LayoutRect,
-    LayoutResult, NodeKind, PaintSurface, ScreenBuffer, TextCell, TextCursor, TextFrame,
-    TextLayoutOptions, TextRun, TextRunBuffer, TextRunError, TextSelection, TextStyle,
+    LayoutResult, NodeKind, PaintSurface, ScreenBuffer, ScreenSelection, TextCell, TextCursor,
+    TextFrame, TextLayoutOptions, TextRun, TextRunBuffer, TextRunError, TextSelection, TextStyle,
     UnicodeProfile, VisualLayer, compose, diff_frames, style_ir::TextAlign,
 };
 
@@ -26,6 +26,8 @@ pub struct FramePipelineOptions {
     pub profile: UnicodeProfile,
     /// ANSI capabilities and output budget.
     pub ansi: AnsiEncodeOptions,
+    /// Optional renderer-wide cell selection applied after composition.
+    pub selection: Option<ScreenSelection>,
 }
 
 impl FramePipelineOptions {
@@ -36,6 +38,7 @@ impl FramePipelineOptions {
             columns,
             profile: crate::default_unicode_profile(),
             ansi: AnsiEncodeOptions::default(),
+            selection: None,
         }
     }
 
@@ -50,6 +53,13 @@ impl FramePipelineOptions {
     #[must_use]
     pub fn with_ansi(mut self, ansi: AnsiEncodeOptions) -> Self {
         self.ansi = ansi;
+        self
+    }
+
+    /// Replace the renderer-wide selection applied to the composed screen.
+    #[must_use]
+    pub const fn with_selection(mut self, selection: Option<ScreenSelection>) -> Self {
+        self.selection = selection;
         self
     }
 }
@@ -733,6 +743,15 @@ pub(crate) fn text_run_for_node(
             )));
         }
     };
+    let selectable = match node.properties.get("selectable") {
+        None => false,
+        Some(PropertyValue::Bool(value)) => *value,
+        Some(_) => {
+            return Err(FramePipelineError::Engine(EngineError::invalid_input(
+                "text selectable metadata must be boolean",
+            )));
+        }
+    };
     if let Some(source_map) = source_map {
         let source_text = source_text.ok_or_else(|| {
             FramePipelineError::Engine(EngineError::invalid_input(
@@ -745,6 +764,7 @@ pub(crate) fn text_run_for_node(
             )));
         }
         return Ok(TextRun::new_with_source_map(text, source_text, source_map, style)?
+            .with_selectable(selectable)
             .with_source_owner(node.handle.node().get()));
     }
     if let Some(source_text) = source_text {
@@ -756,7 +776,7 @@ pub(crate) fn text_run_for_node(
     }
     let run =
         if tracked { TextRun::new(text, style)? } else { TextRun::new_untracked(text, style)? };
-    Ok(run.with_source_owner(node.handle.node().get()))
+    Ok(run.with_selectable(selectable).with_source_owner(node.handle.node().get()))
 }
 
 fn parse_source_map(value: &str) -> Result<Vec<SourceMapRange>, FramePipelineError> {
@@ -912,7 +932,7 @@ fn collect_text_runs(
     let text = text_for_node(node);
     if let Some(text) = text {
         if !runs.is_empty() {
-            runs.push(TextRun::new("\n", TextStyle::default())?);
+            runs.push(TextRun::new("\n", TextStyle::default())?.with_selectable(false));
         }
         runs.push(text_run_for_node(node, text)?);
     }
@@ -931,6 +951,8 @@ pub(crate) fn finish_frame(
     composite: CompositeFrame,
     options: &FramePipelineOptions,
 ) -> Result<CommittedFrame, FramePipelineError> {
+    let mut composite = composite;
+    composite.apply_selection(options.selection);
     // Control-free output cannot seek back to a changed cell. Rebuild the
     // complete screen for plain or cursor-less routes so the stream remains a
     // usable snapshot instead of a sparse patch.
