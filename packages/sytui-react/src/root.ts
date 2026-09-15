@@ -96,6 +96,8 @@ class SytuiReactRoot implements ReactRoot {
   #revision = 0n;
   #element: UIElement = EMPTY_ROOT;
   #error: ReactAdapterError | null = null;
+  #hostClosed = false;
+  #failureCleanupAttempts = 0;
 
   constructor(options: ReactRootOptions) {
     this.#maxListeners = checkedListenerLimit(options.maxListeners);
@@ -125,6 +127,7 @@ class SytuiReactRoot implements ReactRoot {
       this.#releaseOwnedActions();
       try {
         this.#host.unmount();
+        this.#hostClosed = true;
       } catch {
         // Constructor failure is already terminal; cleanup remains best effort.
       }
@@ -154,9 +157,14 @@ class SytuiReactRoot implements ReactRoot {
     try {
       this.#host.render(element);
     } catch (cause: unknown) {
-      throw this.fail("render", cause);
+      const error = this.fail("render", cause);
+      this.#closeFailedHost();
+      throw error;
     }
-    if (this.#status === "failed") throw this.#error ?? adapterError("render", null);
+    if (this.#status === "failed") {
+      this.#closeFailedHost();
+      throw this.#error ?? adapterError("render", null);
+    }
   }
 
   flush(): void {
@@ -164,9 +172,14 @@ class SytuiReactRoot implements ReactRoot {
     try {
       this.#host.flush();
     } catch (cause: unknown) {
-      throw this.fail("flush", cause);
+      const error = this.fail("flush", cause);
+      this.#closeFailedHost();
+      throw error;
     }
-    if (this.#status === "failed") throw this.#error ?? adapterError("flush", null);
+    if (this.#status === "failed") {
+      this.#closeFailedHost();
+      throw this.#error ?? adapterError("flush", null);
+    }
   }
 
   registerAction(commandId: string, handler: UIActionHandler): UIActionResult<null> {
@@ -188,6 +201,10 @@ class SytuiReactRoot implements ReactRoot {
       this.#host.flushSync(() => {
         pending = Promise.resolve(current.handler(context));
       });
+      if (this.#status !== "active") {
+        this.#closeFailedHost();
+        throw this.#error ?? adapterError("action", null);
+      }
       await pending;
       if (this.#status !== "active") throw this.disposedError("action");
       this.#host.flush();
@@ -231,9 +248,14 @@ class SytuiReactRoot implements ReactRoot {
     if (this.#status === "disposed") return;
     this.#status = "disposed";
     try {
-      this.#host.unmount();
-    } catch (cause: unknown) {
-      this.#error ??= adapterError("unmount", cause);
+      if (!this.#hostClosed) {
+        try {
+          this.#host.unmount();
+          this.#hostClosed = true;
+        } catch (cause: unknown) {
+          this.#error ??= adapterError("unmount", cause);
+        }
+      }
     } finally {
       this.#releaseOwnedActions();
       this.#listeners.forEach((entry) => {
@@ -271,7 +293,7 @@ class SytuiReactRoot implements ReactRoot {
         }
       }
     } catch (cause: unknown) {
-      throw this.fail("commit", cause);
+      this.fail("commit", cause);
     }
   }
 
@@ -284,6 +306,7 @@ class SytuiReactRoot implements ReactRoot {
       entry.active = false;
     });
     this.#listeners.length = 0;
+    this.#scheduleFailedHostCleanup();
   }
 
   private fail(operation: string, cause: unknown): ReactAdapterError {
@@ -291,16 +314,28 @@ class SytuiReactRoot implements ReactRoot {
     this.#status = "failed";
     this.#error = error;
     this.#releaseOwnedActions();
-    try {
-      this.#host.unmount();
-    } catch {
-      // The failed root is intentionally closed even when React cleanup fails.
-    }
     this.#listeners.forEach((entry) => {
       entry.active = false;
     });
     this.#listeners.length = 0;
+    this.#scheduleFailedHostCleanup();
     return error;
+  }
+
+  #scheduleFailedHostCleanup(): void {
+    if (this.#hostClosed || this.#failureCleanupAttempts > 0) return;
+    queueMicrotask(() => this.#closeFailedHost());
+  }
+
+  #closeFailedHost(): void {
+    if (this.#hostClosed || this.#status === "active") return;
+    this.#failureCleanupAttempts += 1;
+    try {
+      this.#host.unmount();
+      this.#hostClosed = true;
+    } catch {
+      if (this.#failureCleanupAttempts < 2) queueMicrotask(() => this.#closeFailedHost());
+    }
   }
 
   #quarantineListener(entry: ListenerEntry, cause: unknown): void {

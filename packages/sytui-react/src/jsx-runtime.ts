@@ -13,7 +13,10 @@ import type {
 
 export { Fragment, jsx, jsxs };
 
-type ReactIntrinsicProps<Props> = Omit<Props, "children"> & { readonly children?: ReactNode };
+type ReactIntrinsicProps<Props> = Omit<Props, "children"> & {
+  readonly children?: ReactNode;
+  readonly key?: Key;
+};
 
 export namespace JSX {
   export type Element = ReactElement;

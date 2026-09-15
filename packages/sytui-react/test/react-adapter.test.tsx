@@ -1,6 +1,7 @@
 /** @jsxImportSource @sytui/react */
 
-import { createElement, startTransition, useEffect, useState } from "react";
+import { execFileSync } from "node:child_process";
+import { createElement, startTransition, useEffect, useState, type ReactElement } from "react";
 import { describe, expect, it } from "vitest";
 import {
   createActionRegistry,
@@ -32,6 +33,62 @@ function project(root: ReturnType<typeof createRoot>) {
   );
   if (!artifacts.ok) throw new Error(artifacts.error.code);
   return { artifacts: artifacts.value, scene: projected.value.scene };
+}
+
+function nestedViews(depth: number): ReactElement {
+  if (depth < 1) throw new Error("depth must be positive");
+  let child: ReactElement = <view />;
+  for (let level = 1; level < depth; level += 1) {
+    child = <view key={String(level)}>{child}</view>;
+  }
+  return child;
+}
+
+function runViewTransitionChild(mode: "development" | "production"): string {
+  const adapterUrl = new URL("../dist/index.js", import.meta.url).href;
+  const script = `
+    import { ViewTransition, startTransition, useState } from "react";
+    import React from "react";
+    import { createRoot } from ${JSON.stringify(adapterUrl)};
+
+    const failures = [];
+    process.on("uncaughtException", () => failures.push("uncaughtException"));
+    process.on("unhandledRejection", () => failures.push("unhandledRejection"));
+    let update;
+    function App() {
+      const [value, setValue] = useState("before");
+      update = setValue;
+      return React.createElement(
+        ViewTransition,
+        { name: "react-adapter-test" },
+        React.createElement("view", { id: 1n }, value),
+      );
+    }
+    function text(node) {
+      if (node.kind === "text") return typeof node.props.text === "string" ? node.props.text : "";
+      return node.children.map(text).join("");
+    }
+    const root = createRoot();
+    root.render(React.createElement(App));
+    if (text(root.source.element) !== "before") throw new Error("initial transition render failed");
+    startTransition(() => update?.("after"));
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    root.flush();
+    if (text(root.source.element) !== "after") throw new Error("transition update failed");
+    root.unmount();
+    const next = createRoot();
+    next.render(React.createElement("view", { id: 2n }, "next"));
+    if (text(next.source.element) !== "next") throw new Error("next root failed");
+    next.unmount();
+    await new Promise((resolve) => setTimeout(resolve, 25));
+    if (failures.length !== 0) throw new Error(failures.join(","));
+    console.log("ok");
+  `;
+  return execFileSync(process.execPath, ["--input-type=module", "--eval", script], {
+    encoding: "utf8",
+    env: { ...process.env, NODE_ENV: mode },
+    timeout: 15_000,
+  });
 }
 
 describe("@sytui/react", () => {
@@ -141,6 +198,70 @@ describe("@sytui/react", () => {
       process.off("uncaughtException", onUncaught);
       root.unmount();
     }
+  });
+
+  it.each(["development", "production"] as const)(
+    "keeps actual React.ViewTransition teardown deterministic in %s",
+    (mode) => {
+      expect(runViewTransitionChild(mode)).toContain("ok");
+    },
+  );
+
+  it("accepts depth 32 and rejects depth 33 on initial publication", () => {
+    const accepted = createRoot();
+    expect(() => accepted.render(nestedViews(32))).not.toThrow();
+    expect(accepted.snapshot.status).toBe("active");
+    accepted.unmount();
+
+    const rejected = createRoot();
+    expect(() => rejected.render(nestedViews(33))).toThrow(/react-adapter-render-failed/u);
+    expect(rejected.snapshot.status).toBe("failed");
+    rejected.unmount();
+  });
+
+  it("rejects a depth-33 update and cleans listeners, leases, and effects", () => {
+    const registry = createActionRegistry({ maxLeases: 1 });
+    const lifecycle: string[] = [];
+    const revisions: bigint[] = [];
+    const root = createRoot({
+      actionRegistry: registry,
+      actions: {
+        "depth.action": () => undefined,
+      },
+    });
+    root.subscribe((snapshot) => {
+      revisions.push(snapshot.revision);
+    });
+
+    function Reparent({ extra }: { readonly extra: boolean }) {
+      useEffect(() => {
+        lifecycle.push("mounted");
+        return () => {
+          lifecycle.push("unmounted");
+        };
+      }, []);
+      const subtree = nestedViews(31);
+      const contents = extra ? <view>{subtree}</view> : subtree;
+      return (
+        <view id={1n} bindings={[{ commandId: "depth.action" }]}>
+          {contents}
+        </view>
+      );
+    }
+
+    root.render(<Reparent extra={false} />);
+    expect(root.snapshot.status).toBe("active");
+    expect(revisions).toEqual([1n]);
+    expect(lifecycle).toEqual(["mounted"]);
+    expect(() => root.render(<Reparent extra />)).toThrow(/react-adapter-render-failed/u);
+    expect(root.snapshot.status).toBe("failed");
+    expect(revisions).toEqual([1n]);
+    expect(lifecycle).toEqual(["mounted", "unmounted"]);
+
+    const replacement = registry.registerLease("depth.action", () => undefined);
+    expect(replacement.ok).toBe(true);
+    if (replacement.ok) replacement.value.release();
+    root.unmount();
   });
 
   it("uses exact leases for layered roots and keeps an in-flight action tied to its owner", async () => {
