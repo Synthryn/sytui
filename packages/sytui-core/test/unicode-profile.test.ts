@@ -13,4 +13,12 @@ describe("Unicode profile widths", () => {
     expect(unicodeProfileGraphemeWidths("·界", DEFAULT_UNICODE_PROFILE)).toEqual([1, 2]);
     expect(unicodeProfileGraphemeWidths("·界", "sytui-unicode-17-cjk-wide-v1")).toEqual([2, 2]);
   });
+
+  it.each(["♥️", "©️", "1️⃣", "⌚", "⚡"])(
+    "matches the pinned native width for %s under both profiles",
+    (value) => {
+      expect(unicodeProfileGraphemeWidths(value, DEFAULT_UNICODE_PROFILE)).toEqual([2]);
+      expect(unicodeProfileGraphemeWidths(value, "sytui-unicode-17-cjk-wide-v1")).toEqual([2]);
+    },
+  );
 });

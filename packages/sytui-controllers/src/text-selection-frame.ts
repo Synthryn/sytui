@@ -39,15 +39,6 @@ const MAX_SELECTION_CELLS = 1_000_000;
 const MAX_SELECTION_SPANS = MAX_SELECTION_CELLS;
 const MAX_SELECTION_TEXT_BYTES = 65_536;
 const MAX_SELECTION_TEXT_UNITS = 1_000_000;
-const textEncoder = new TextEncoder();
-
-interface SpanUsage {
-  readonly span: TextSelectionSpan;
-  readonly textBytes: number;
-  readonly textUnits: number;
-  readonly cells: number;
-}
-
 interface ExpectedCell {
   readonly span: TextSelectionSpan;
   readonly offset: number;
@@ -68,27 +59,17 @@ export function normalizeFrame(frame: TextSelectionFrame | null): TextSelectionF
   if (frame.spans.length > MAX_SELECTION_SPANS) {
     throw new RangeError("text selection frame exceeds the native span limit");
   }
-  const usages = frame.spans.map((span, index) =>
+  const budget: SelectionFrameBudget = { textBytes: 0, textUnits: 0, spanCells: 0 };
+  for (let index = 0; index < frame.spans.length; index += 1) {
+    const span = frame.spans[index];
+    if (span === undefined) {
+      throw new RangeError(`text selection span ${String(index)} is outside its frame`);
+    }
+    validateSpanBudget(span, index, frame.columns, frame.rows, budget);
+  }
+  const spans = frame.spans.map((span, index) =>
     normalizeSpan(span, index, frame.columns, frame.rows, frame.unicodeProfile),
   );
-  let textBytes = 0;
-  let textUnits = 0;
-  let spanCells = 0;
-  const spans = usages.map(({ span, textBytes: bytes, textUnits: units, cells }) => {
-    textBytes += bytes;
-    textUnits += units;
-    spanCells += cells;
-    if (textBytes > MAX_SELECTION_TEXT_BYTES) {
-      throw new RangeError("text selection frame exceeds the native text limit");
-    }
-    if (textUnits > MAX_SELECTION_TEXT_UNITS) {
-      throw new RangeError("text selection frame exceeds the native text-unit limit");
-    }
-    if (spanCells > MAX_SELECTION_CELLS) {
-      throw new RangeError("text selection frame exceeds the native cell limit");
-    }
-    return span;
-  });
   spans.sort((left, right) => left.row - right.row || left.column - right.column);
   rejectOverlappingSpans(spans);
   const cells =
@@ -117,16 +98,45 @@ function boundedFrameShape(frame: TextSelectionFrame): boolean {
   );
 }
 
+interface SelectionFrameBudget {
+  textBytes: number;
+  textUnits: number;
+  spanCells: number;
+}
+
+function validateSpanBudget(
+  span: TextSelectionSpan,
+  index: number,
+  columns: number,
+  rows: number,
+  budget: SelectionFrameBudget,
+): void {
+  if (!validSpanShape(span, columns, rows)) {
+    throw new RangeError(`text selection span ${String(index)} is outside its frame`);
+  }
+  const textUnits = span.text.length;
+  const textBytes = utf8ByteLength(span.text);
+  if (budget.textBytes > MAX_SELECTION_TEXT_BYTES - textBytes) {
+    throw new RangeError("text selection frame exceeds the native text limit");
+  }
+  if (budget.textUnits > MAX_SELECTION_TEXT_UNITS - textUnits) {
+    throw new RangeError("text selection frame exceeds the native text-unit limit");
+  }
+  if (budget.spanCells > MAX_SELECTION_CELLS - span.width) {
+    throw new RangeError("text selection frame exceeds the native cell limit");
+  }
+  budget.textBytes += textBytes;
+  budget.textUnits += textUnits;
+  budget.spanCells += span.width;
+}
+
 function normalizeSpan(
   span: TextSelectionSpan,
   index: number,
   columns: number,
   rows: number,
   profile: UnicodeProfileId,
-): SpanUsage {
-  if (!validSpanShape(span, columns, rows)) {
-    throw new RangeError(`text selection span ${String(index)} is outside its frame`);
-  }
+): TextSelectionSpan {
   const metrics = graphemeMetrics(span.text, profile);
   const measuredWidth = metrics.widths.reduce((total, width) => total + width, 0);
   if (metrics.widths.length === 0 || measuredWidth !== span.width) {
@@ -134,21 +144,25 @@ function normalizeSpan(
       `text selection span ${String(index)} does not have a grapheme-width bijection`,
     );
   }
-  return {
-    span: Object.freeze({
-      ...(span.id === undefined ? {} : { id: span.id }),
-      row: span.row,
-      column: span.column,
-      width: span.width,
-      text: span.text,
-      selectable: span.selectable !== false,
-      selected: span.selected === true,
-      rendererSelected: span.rendererSelected === true,
-    }),
-    textBytes: textEncoder.encode(span.text).byteLength,
-    textUnits: span.text.length,
-    cells: span.width,
-  };
+  return Object.freeze({
+    ...(span.id === undefined ? {} : { id: span.id }),
+    row: span.row,
+    column: span.column,
+    width: span.width,
+    text: span.text,
+    selectable: span.selectable !== false,
+    selected: span.selected === true,
+    rendererSelected: span.rendererSelected === true,
+  });
+}
+
+function utf8ByteLength(value: string): number {
+  let bytes = 0;
+  for (const character of value) {
+    const codePoint = character.codePointAt(0) ?? 0;
+    bytes += codePoint <= 0x7f ? 1 : codePoint <= 0x7ff ? 2 : codePoint <= 0xffff ? 3 : 4;
+  }
+  return bytes;
 }
 
 function validSpanShape(span: TextSelectionSpan, columns: number, rows: number): boolean {

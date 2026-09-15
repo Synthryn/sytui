@@ -466,7 +466,7 @@ export class ComponentTestRenderer<State = unknown> {
         collectPerformance: this.#options.performanceObserver !== undefined,
         ...selectionRequest(this.textSelection),
       });
-      updateSelectionFrame(this.textSelection, nativeCommit.applied.nativeFrame);
+      updateSelectionFrame(this.textSelection, nativeCommit, prepared.value.semantic);
       this.#performanceFrame = performanceInternal.recordPerformanceCommit(
         this.#options.performanceObserver,
         nativeCommit,
