@@ -84,11 +84,16 @@ export function assertLocalLockfile({
   archivePaths,
   archiveIntegrities = new Map(),
 }) {
-  if (lockfile?.lockfileVersion !== 3 || typeof lockfile.packages !== "object") {
+  if (
+    lockfile?.lockfileVersion !== 3 ||
+    lockfile.packages === null ||
+    typeof lockfile.packages !== "object" ||
+    Array.isArray(lockfile.packages)
+  ) {
     throw new Error("packed external consumer install lock is not npm lockfile v3");
   }
   const root = lockfile.packages[""];
-  if (root === null || typeof root !== "object") {
+  if (root === null || typeof root !== "object" || Array.isArray(root)) {
     throw new Error("packed external consumer install lock has no root package");
   }
   for (const field of [
@@ -97,8 +102,13 @@ export function assertLocalLockfile({
     "devDependencies",
     "peerDependencies",
   ]) {
-    for (const value of Object.values(root[field] ?? {})) {
-      assertLockedResolution(value, consumerRoot, archivePaths);
+    const dependencies = root[field];
+    if (dependencies === undefined) continue;
+    if (dependencies === null || typeof dependencies !== "object" || Array.isArray(dependencies)) {
+      throw new Error(`packed external consumer lock root ${field} is invalid`);
+    }
+    for (const [name, value] of Object.entries(dependencies)) {
+      assertLockedResolution(value, consumerRoot, archivePaths, name);
     }
   }
   for (const [packagePath, entry] of Object.entries(lockfile.packages)) {
@@ -111,17 +121,21 @@ export function assertLocalLockfile({
       resolve(nodeModulesRoot, packagePath.slice("node_modules/".length)),
       "install lock package",
     );
-    if (entry?.link === true) {
+    if (entry === null || typeof entry !== "object" || Array.isArray(entry)) {
+      throw new Error(`packed external consumer lock package entry is invalid: ${packagePath}`);
+    }
+    if (entry.link === true) {
       throw new Error(`packed external consumer lock contains a package link: ${packagePath}`);
     }
-    if (typeof entry?.resolved === "string") {
-      assertLockedResolution(entry.resolved, consumerRoot, archivePaths);
-      const archive = resolve(consumerRoot, entry.resolved.slice("file:".length));
-      const canonical = archiveIntegrities.has(archive) ? archive : realpathSync(archive);
-      const expectedIntegrity = archiveIntegrities.get(canonical);
-      if (expectedIntegrity !== undefined && entry.integrity !== expectedIntegrity) {
-        throw new Error(`packed external consumer lock integrity changed: ${packagePath}`);
-      }
+    const archive = assertLockedResolution(entry.resolved, consumerRoot, archivePaths, packagePath);
+    const expectedIntegrity = archiveIntegrities.get(archive);
+    if (typeof expectedIntegrity !== "string") {
+      throw new Error(
+        `packed external consumer lock archive has no expected integrity: ${packagePath}`,
+      );
+    }
+    if (entry.integrity !== expectedIntegrity) {
+      throw new Error(`packed external consumer lock integrity changed: ${packagePath}`);
     }
   }
 }
@@ -156,8 +170,10 @@ export async function inspectInstalledTree(nodeModulesRoot) {
   return Object.freeze({ packages, links });
 }
 
-function assertLockedResolution(value, consumerRoot, archivePaths) {
-  if (typeof value !== "string") return;
+function assertLockedResolution(value, consumerRoot, archivePaths, label) {
+  if (typeof value !== "string") {
+    throw new Error(`packed external consumer lock resolution is invalid: ${label}`);
+  }
   if (/^(?:https?|git|github|workspace|link):/iu.test(value)) {
     throw new Error(`packed external consumer lock has a non-local resolution: ${value}`);
   }
@@ -174,6 +190,7 @@ function assertLockedResolution(value, consumerRoot, archivePaths) {
   if (!archivePaths.has(archive) && !archivePaths.has(canonical)) {
     throw new Error(`packed external consumer lock archive is outside its pack set: ${value}`);
   }
+  return archivePaths.has(archive) ? archive : canonical;
 }
 
 function canonicalJson(value) {

@@ -13,7 +13,7 @@ import {
   inspectInstalledTree,
 } from "./packed-consumer-contract.mjs";
 
-test("rejects loader injection from inherited environment", () => {
+void test("rejects loader injection from inherited environment", () => {
   assert.throws(
     () => assertNoLoaderEnvironment({ NODE_OPTIONS: "--require forged-loader.mjs" }),
     /NODE_OPTIONS/u,
@@ -21,7 +21,7 @@ test("rejects loader injection from inherited environment", () => {
   assert.throws(() => assertNoLoaderEnvironment({ NODE_PATH: "/tmp/forged" }), /NODE_PATH/u);
 });
 
-test("rejects a forged executable path instead of consulting PATH", () => {
+void test("rejects a forged executable path instead of consulting PATH", () => {
   assert.throws(
     () =>
       assertTrustedFile("/tmp/forged-git", "git", {
@@ -32,7 +32,7 @@ test("rejects a forged executable path instead of consulting PATH", () => {
   );
 });
 
-test("rejects forged archive paths and manifest drift", () => {
+void test("rejects forged archive paths and manifest drift", () => {
   assert.throws(() => assertPathWithin("/tmp/consumer", "/tmp/forged.tgz", "archive"), /escapes/u);
   assert.throws(
     () =>
@@ -45,7 +45,7 @@ test("rejects forged archive paths and manifest drift", () => {
   );
 });
 
-test("rejects non-exact internal pins and forged lock resolutions", () => {
+void test("rejects non-exact internal pins and forged lock resolutions", () => {
   assert.throws(
     () =>
       assertExactInternalPins(
@@ -92,7 +92,7 @@ test("rejects non-exact internal pins and forged lock resolutions", () => {
   );
 });
 
-test("rejects a nested installed symlink escaping node_modules", async () => {
+void test("rejects a nested installed symlink escaping node_modules", async () => {
   const root = await mkdtemp(join(tmpdir(), "sytui-packed-contract-"));
   try {
     const nodeModules = join(root, "node_modules");
