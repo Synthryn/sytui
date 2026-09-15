@@ -52,6 +52,13 @@ function runViewTransitionChild(mode: "development" | "production"): string {
     import { createRoot } from ${JSON.stringify(adapterUrl)};
 
     const failures = [];
+    console.warn = (...args) => failures.push("console.warn:" + args.join(" "));
+    console.error = (...args) => failures.push("console.error:" + args.join(" "));
+    process.stderr.write = (...args) => {
+      const chunk = args[0];
+      if (String(chunk).trim() !== "") failures.push("stderr:" + String(chunk).trim());
+      return true;
+    };
     process.on("uncaughtException", () => failures.push("uncaughtException"));
     process.on("unhandledRejection", () => failures.push("unhandledRejection"));
     let update;

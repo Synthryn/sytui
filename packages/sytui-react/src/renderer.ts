@@ -53,10 +53,6 @@ interface ReactOpaqueRoot {
   readonly current: unknown;
 }
 
-interface ImmediateViewTransition {
-  readonly kind: "sytui-immediate";
-}
-
 type HostConfig = ReactReconciler.HostConfig<
   string,
   ReactHostProps,
@@ -98,7 +94,7 @@ type HostConfig = ReactReconciler.HostConfig<
   readonly wasInstanceInViewport: (...args: readonly unknown[]) => false;
   readonly hasInstanceChanged: (...args: readonly unknown[]) => false;
   readonly hasInstanceAffectedParent: (...args: readonly unknown[]) => false;
-  readonly startViewTransition: (...args: readonly unknown[]) => ImmediateViewTransition;
+  readonly startViewTransition: (...args: readonly unknown[]) => null;
   readonly stopViewTransition: (...args: readonly unknown[]) => void;
   readonly addViewTransitionFinishedListener: (...args: readonly unknown[]) => void;
   readonly createViewTransitionInstance: (...args: readonly unknown[]) => {
@@ -132,10 +128,6 @@ let currentUpdatePriority = DefaultEventPriority;
 const hostTransitionContext = createContext<null>(
   null,
 ) as unknown as HostConfig["HostTransitionContext"];
-const immediateViewTransition: ImmediateViewTransition = Object.freeze({
-  kind: "sytui-immediate",
-});
-
 const hostConfig: HostConfig = {
   rendererPackageName: "@sytui/react",
   rendererVersion: "0.0.0",
@@ -321,8 +313,12 @@ const hostConfig: HostConfig = {
     return false;
   },
   startViewTransition(...args: readonly unknown[]) {
-    flushViewTransitionCallbacks(args);
-    return immediateViewTransition;
+    // Match reconciler's synchronous fallback when the host cannot animate.
+    invokeCallback(args[3]);
+    invokeCallback(args[4]);
+    invokeCallback(args[10]);
+    invokeCallback(args[6]);
+    return null;
   },
   stopViewTransition() {
     return undefined;
@@ -417,16 +413,8 @@ function flushReconciler(): void {
   reconciler.flushSyncWork();
 }
 
-function flushViewTransitionCallbacks(args: readonly unknown[]): void {
-  for (const index of [3, 4, 5, 6, 7]) {
-    const callback = args[index];
-    if (typeof callback === "function") Reflect.apply(callback, undefined, []);
-  }
-  const finished = args[10];
-  if (typeof finished === "function") {
-    const callback = finished;
-    Reflect.apply(callback, undefined, [immediateViewTransition]);
-  }
+function invokeCallback(value: unknown): void {
+  if (typeof value === "function") Reflect.apply(value, undefined, []);
 }
 
 function createHostElement(type: ReactPrimitiveType, props: ReactHostProps): ReactHostElement {
