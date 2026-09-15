@@ -42,22 +42,6 @@ function acceptsLegacyModifierShape(
   );
 }
 
-function hasAmbiguousKittySuperModifier(
-  subparameters: readonly (readonly (number | null)[])[],
-): boolean {
-  const modifierField = subparameters[1];
-  const modifierCode = modifierField?.[0];
-  if (
-    modifierCode === undefined ||
-    modifierCode === null ||
-    modifierCode < 1 ||
-    modifierCode > 256
-  ) {
-    return false;
-  }
-  return ((modifierCode - 1) & 0b1000) !== 0;
-}
-
 function acceptsSimpleCsiShape(subparameters: readonly (readonly (number | null)[])[]): boolean {
   return subparameters.every((field) => field.length === 1);
 }
@@ -477,7 +461,7 @@ export class InputParser extends InputParserBase {
       }
       const key = tildeKey(value);
       if (key !== null && acceptsLegacyModifierShape(parsed.subparameters)) {
-        const modifierDetails = csiModifiers(parameters, parsed.subparameters);
+        const modifierDetails = csiModifiers(parameters, parsed.subparameters, true);
         if (modifierDetails === null) return this.emitControl("csi", final, false);
         return this.emitKey(key, modifierDetails.modifiers, modifierDetails.eventType);
       }
@@ -487,13 +471,7 @@ export class InputParser extends InputParserBase {
     }
     const key = csiKey(final);
     if (key !== null && acceptsLegacyModifierShape(parsed.subparameters)) {
-      // CSI 1;9A and its combinations mean Super in Kitty's functional
-      // reports but Meta in legacy CSI. Without a proven Kitty mode, reject
-      // the overlap rather than silently downgrading Super to Meta.
-      if (hasAmbiguousKittySuperModifier(parsed.subparameters)) {
-        return this.emitControl("csi", final, false);
-      }
-      const modifierDetails = csiModifiers(parameters, parsed.subparameters);
+      const modifierDetails = csiModifiers(parameters, parsed.subparameters, true);
       if (modifierDetails === null) return this.emitControl("csi", final, false);
       const modifiers = modifierDetails.modifiers;
       if (key === "tab" && (parameters.length === 0 || modifiers.includes("shift"))) {

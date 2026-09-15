@@ -459,12 +459,25 @@ function parseModifierField(field: CsiParameter): ParsedCsiModifiers | null {
   return { modifiers: modifiersFromCode(modifierCode), eventType };
 }
 
+function hasAmbiguousKittySuperModifier(subparameters: readonly CsiParameter[]): boolean {
+  const modifierCode = subparameters[1]?.[0];
+  return (
+    modifierCode !== undefined &&
+    modifierCode !== null &&
+    modifierCode >= 1 &&
+    modifierCode <= 256 &&
+    ((modifierCode - 1) & 0b1000) !== 0
+  );
+}
+
 export function csiModifiers(
   parameters: readonly (number | null)[],
   subparameters: readonly CsiParameter[] = parameters.map((value) => [value]),
+  rejectAmbiguousKittySuper = false,
 ): ParsedCsiModifiers | null {
   const field = subparameters[1];
   if (field === undefined) return { modifiers: Object.freeze([]), eventType: "press" };
+  if (rejectAmbiguousKittySuper && hasAmbiguousKittySuperModifier(subparameters)) return null;
   return parseModifierField(field);
 }
 

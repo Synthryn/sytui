@@ -383,13 +383,18 @@ describe("SyTUI bounded input parser", () => {
   });
 
   it("rejects ambiguous Kitty Super functional reports instead of downgrading to Meta", () => {
-    const input = new TextEncoder().encode(`${escape}[1;9A`);
-    const expected = [
-      { type: "control", kind: "csi", command: "A", recognized: false, routeGeneration: "0" },
-    ];
+    for (const [sequence, command] of [
+      [`${escape}[1;9A`, "A"],
+      [`${escape}[3;9~`, "~"],
+    ] as const) {
+      const input = new TextEncoder().encode(sequence);
+      const expected = [
+        { type: "control", kind: "csi", command, recognized: false, routeGeneration: "0" },
+      ];
 
-    expect(new InputParser().feed(input, { atMs: 1 })).toEqual(expected);
-    expect(feedOneByteAtATime(input)).toEqual(expected);
+      expect(new InputParser().feed(input, { atMs: 1 })).toEqual(expected);
+      expect(feedOneByteAtATime(input)).toEqual(expected);
+    }
   });
 
   it("does not infer a shifted alternate without the Kitty shift modifier", () => {

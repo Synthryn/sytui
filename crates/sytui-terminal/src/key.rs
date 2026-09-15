@@ -1514,7 +1514,7 @@ impl InputParser {
             }
             if let Some(number) = parsed.parameters.first().copied().flatten() {
                 if let Some(key) = tilde_key(number) {
-                    if let Some((modifiers, phase)) = csi_modifiers(&parsed) {
+                    if let Some((modifiers, phase)) = csi_modifiers(&parsed, true) {
                         self.emit_key(
                             events,
                             KeyEvent {
@@ -1569,15 +1569,7 @@ impl InputParser {
             if parsed.subparameters.first().is_none_or(|field| field.len() == 1)
                 && parsed.subparameters.len() <= 2
             {
-                // CSI 1;9A and its combinations mean Super in Kitty's
-                // functional reports but Meta in legacy CSI. Without a
-                // proven Kitty mode, reject the overlap rather than silently
-                // downgrading Super to Meta.
-                if has_ambiguous_kitty_super_modifier(&parsed) {
-                    self.emit_control(events, InputControlKind::Csi, final_byte.to_string(), false);
-                    return true;
-                }
-                if let Some((modifiers, phase)) = csi_modifiers(&parsed) {
+                if let Some((modifiers, phase)) = csi_modifiers(&parsed, true) {
                     let previous = key == Key::Tab
                         && (parsed.parameters.is_empty() || modifiers.contains(Modifiers::SHIFT));
                     let key = if previous { Key::Previous } else { key };
@@ -2040,11 +2032,17 @@ fn csi_key(final_byte: char) -> Option<Key> {
     }
 }
 
-fn csi_modifiers(parsed: &ParsedCsi) -> Option<(Modifiers, KeyPhase)> {
+fn csi_modifiers(
+    parsed: &ParsedCsi,
+    reject_ambiguous_kitty_super: bool,
+) -> Option<(Modifiers, KeyPhase)> {
     let Some(field) = parsed.subparameters.get(1) else {
         return Some((Modifiers::empty(), KeyPhase::Press));
     };
     if field.len() > 2 {
+        return None;
+    }
+    if reject_ambiguous_kitty_super && has_ambiguous_kitty_super_modifier(parsed) {
         return None;
     }
     if field.first().is_some_and(Option::is_none) {
@@ -2126,7 +2124,7 @@ fn modify_other_keys(parsed: &ParsedCsi) -> Option<KeyEvent> {
         return None;
     }
     let key = key_from_codepoint(parsed.parameters[2]?)?;
-    let (modifiers, phase) = csi_modifiers(parsed)?;
+    let (modifiers, phase) = csi_modifiers(parsed, false)?;
     Some(KeyEvent {
         key,
         modifiers,
@@ -2660,23 +2658,29 @@ mod tests {
 
     #[test]
     fn ambiguous_kitty_super_functional_reports_are_rejected() {
-        let input = b"\x1b[1;9A";
-        let mut parser = InputParser::new();
-        let complete = parser.feed(input, 1).events;
-        assert!(matches!(
-            complete.as_slice(),
-            [TerminalInputEvent {
-                event: InputEvent::Control { kind: InputControlKind::Csi, recognized: false, .. },
-                ..
-            }]
-        ));
+        for input in [b"\x1b[1;9A".as_slice(), b"\x1b[3;9~"] {
+            let mut parser = InputParser::new();
+            let complete = parser.feed(input, 1).events;
+            assert!(matches!(
+                complete.as_slice(),
+                [TerminalInputEvent {
+                    event: InputEvent::Control {
+                        kind: InputControlKind::Csi,
+                        recognized: false,
+                        ..
+                    },
+                    ..
+                }]
+            ));
 
-        let mut split = InputParser::new();
-        let mut split_events = Vec::new();
-        for (index, byte) in input.iter().enumerate() {
-            split_events.extend(split.feed(std::slice::from_ref(byte), (index + 1) as u64).events);
+            let mut split = InputParser::new();
+            let mut split_events = Vec::new();
+            for (index, byte) in input.iter().enumerate() {
+                split_events
+                    .extend(split.feed(std::slice::from_ref(byte), (index + 1) as u64).events);
+            }
+            assert_eq!(split_events, complete);
         }
-        assert_eq!(split_events, complete);
     }
 
     #[test]
