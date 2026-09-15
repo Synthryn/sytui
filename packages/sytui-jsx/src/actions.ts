@@ -9,6 +9,8 @@ import {
 import type { ActionBinding, SceneSnapshot } from "@sytui/spec";
 
 const MAX_HANDLERS = 4_096;
+/** Keep layered action ownership bounded per registry. */
+export const MAX_ACTION_LEASES = 4_096;
 const COMMAND_PATTERN = /^[A-Za-z0-9@][A-Za-z0-9@._:+/-]{0,127}$/u;
 /** Keep link labels bounded before they enter an app-owned opener. */
 export const MAX_ACTION_LINK_DISPLAY_LENGTH = 4_096;
@@ -158,19 +160,50 @@ export interface UIActionDispatch {
 
 export interface UIActionRegistryOptions {
   readonly maxHandlers?: number;
+  readonly maxLeases?: number;
+}
+
+/** Opaque ownership token for one temporary command-handler registration. */
+export interface UIActionRegistrationLease {
+  readonly commandId: string;
+  release(): boolean;
+}
+
+interface ActionHandlerSource {
+  readonly handler: UIActionHandler | undefined;
+  readonly order: bigint;
+}
+
+interface ActionLeaseEntry extends ActionHandlerSource {
+  readonly commandId: string;
+  released: boolean;
+}
+
+interface ActionCommandState {
+  external: ActionHandlerSource;
+  readonly leases: Set<ActionLeaseEntry>;
 }
 
 /** Keeps executable callbacks outside immutable scene props while sharing routes. */
 export class UIActionRegistry {
   readonly #handlers = new Map<string, UIActionHandler>();
+  readonly #commandStates = new Map<string, ActionCommandState>();
   readonly #maxHandlers: number;
+  readonly #maxLeases: number;
+  #activeLeases = 0;
+  #nextOrder = 0n;
 
   constructor(options: UIActionRegistryOptions = {}) {
     const maxHandlers = options.maxHandlers ?? MAX_HANDLERS;
     if (!Number.isSafeInteger(maxHandlers) || maxHandlers < 1 || maxHandlers > MAX_HANDLERS) {
       throw new ActionInputError("handler limit must be a positive bounded integer");
     }
+    const maxLeases = options.maxLeases ?? MAX_ACTION_LEASES;
+    if (!Number.isSafeInteger(maxLeases) || maxLeases < 1 || maxLeases > MAX_ACTION_LEASES) {
+      throw new ActionInputError("lease limit must be a positive bounded integer");
+    }
     this.#maxHandlers = maxHandlers;
+    this.#maxLeases = maxLeases;
   }
 
   register(commandId: string, handler: UIActionHandler): UIActionResult<null> {
@@ -196,13 +229,118 @@ export class UIActionRegistry {
         ),
       );
     }
+    const state = this.#commandStates.get(commandId);
+    if (state !== undefined) {
+      state.external = { handler, order: this.nextOrder() };
+    }
     this.#handlers.set(commandId, handler);
     return success(null);
   }
 
+  /** Register a temporary handler whose exact token can release only itself. */
+  registerLease(
+    commandId: string,
+    handler: UIActionHandler,
+  ): UIActionResult<UIActionRegistrationLease> {
+    if (!COMMAND_PATTERN.test(commandId) || typeof handler !== "function") {
+      return failure(
+        error(
+          "action-invalid-input",
+          "action.register",
+          ["a stable command ID and function handler"],
+          [commandId, typeof handler],
+          "register one bounded handler for the command ID used by a scene binding",
+        ),
+      );
+    }
+    if (!this.#handlers.has(commandId) && this.#handlers.size >= this.#maxHandlers) {
+      return failure(
+        error(
+          "action-limit-exceeded",
+          "action.register",
+          [`at most ${this.#maxHandlers} handlers`],
+          [String(this.#handlers.size + 1)],
+          "remove an unused handler before registering another command",
+        ),
+      );
+    }
+    if (this.#activeLeases >= this.#maxLeases) {
+      return failure(
+        error(
+          "action-limit-exceeded",
+          "action.register",
+          [`at most ${this.#maxLeases} action leases`],
+          [String(this.#activeLeases + 1)],
+          "release an existing action lease before registering another one",
+        ),
+      );
+    }
+
+    let state = this.#commandStates.get(commandId);
+    if (state === undefined) {
+      const current = this.#handlers.get(commandId);
+      state = {
+        external:
+          current === undefined
+            ? { handler: undefined, order: -1n }
+            : { handler: current, order: this.nextOrder() },
+        leases: new Set(),
+      };
+      this.#commandStates.set(commandId, state);
+    }
+    const entry: ActionLeaseEntry = {
+      commandId,
+      handler,
+      order: this.nextOrder(),
+      released: false,
+    };
+    state.leases.add(entry);
+    this.#activeLeases += 1;
+    this.#handlers.set(commandId, handler);
+    return success(
+      Object.freeze({
+        commandId,
+        release: (): boolean => this.releaseLease(entry),
+      }),
+    );
+  }
+
   unregister(commandId: string): UIActionResult<null> {
-    this.#handlers.delete(commandId);
+    const state = this.#commandStates.get(commandId);
+    if (state === undefined) {
+      this.#handlers.delete(commandId);
+      return success(null);
+    }
+    state.external = { handler: undefined, order: this.nextOrder() };
+    this.applyEffectiveHandler(commandId, state);
     return success(null);
+  }
+
+  private releaseLease(entry: ActionLeaseEntry): boolean {
+    if (entry.released) return false;
+    entry.released = true;
+    this.#activeLeases -= 1;
+    const state = this.#commandStates.get(entry.commandId);
+    if (state === undefined) return true;
+    state.leases.delete(entry);
+    this.applyEffectiveHandler(entry.commandId, state);
+    if (state.leases.size === 0) this.#commandStates.delete(entry.commandId);
+    return true;
+  }
+
+  private nextOrder(): bigint {
+    const order = this.#nextOrder;
+    this.#nextOrder += 1n;
+    return order;
+  }
+
+  private applyEffectiveHandler(commandId: string, state: ActionCommandState): void {
+    let source = state.external;
+    for (const lease of state.leases) {
+      if (!lease.released && lease.order > source.order) source = lease;
+    }
+    if (source.handler === undefined) this.#handlers.delete(commandId);
+    else this.#handlers.set(commandId, source.handler);
   }
 
   async dispatch(

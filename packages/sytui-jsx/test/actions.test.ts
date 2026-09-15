@@ -11,6 +11,8 @@ import {
   lowerSemanticTree,
   type UIActionContext,
   type UIActionInput,
+  type UIActionRegistrationLease,
+  type UIActionResult,
 } from "../src/index.ts";
 
 function requireScene(result: ContractResult<SceneSnapshot>): SceneSnapshot {
@@ -50,7 +52,167 @@ function actionScene(
   );
 }
 
+function requireLease(
+  result: UIActionResult<UIActionRegistrationLease>,
+): UIActionRegistrationLease {
+  if (!result.ok) throw new Error(result.error.code);
+  return result.value;
+}
+
 describe("SyTUI action registry", () => {
+  it("rejects invalid lease registrations and enforces both registry bounds", () => {
+    expect(() => createActionRegistry({ maxLeases: 0 })).toThrow(
+      "lease limit must be a positive bounded integer",
+    );
+    expect(() => createActionRegistry({ maxLeases: Number.MAX_SAFE_INTEGER + 1 })).toThrow(
+      "lease limit must be a positive bounded integer",
+    );
+
+    const invalid = createActionRegistry({ maxHandlers: 1, maxLeases: 1 });
+    expect(invalid.registerLease("", () => undefined)).toMatchObject({
+      ok: false,
+      error: { code: "action-invalid-input" },
+    });
+    expect(invalid.register("existing", () => undefined)).toMatchObject({ ok: true });
+    expect(invalid.registerLease("another", () => undefined)).toMatchObject({
+      ok: false,
+      error: { code: "action-limit-exceeded" },
+    });
+    const lease = requireLease(invalid.registerLease("existing", () => undefined));
+    expect(invalid.registerLease("existing", () => undefined)).toMatchObject({
+      ok: false,
+      error: { code: "action-limit-exceeded" },
+    });
+    expect(lease.release()).toBe(true);
+    expect(requireLease(invalid.registerLease("existing", () => undefined)).release()).toBe(true);
+  });
+
+  it.each([
+    ["first then second", ["first", "second"] as const, ["second", "external"] as const],
+    ["second then first", ["second", "first"] as const, ["first", "external"] as const],
+  ])(
+    "releases layered leases in %s without losing the external handler",
+    async (_label, order, expected) => {
+      const scene = actionScene([{ commandId: "shared.command" }]);
+      const node = requireButton(scene);
+      const calls: string[] = [];
+      const registry = createActionRegistry();
+      expect(
+        registry.register("shared.command", () => {
+          calls.push("external");
+        }),
+      ).toMatchObject({ ok: true });
+      const first = requireLease(
+        registry.registerLease("shared.command", () => {
+          calls.push("first");
+        }),
+      );
+      const second = requireLease(
+        registry.registerLease("shared.command", () => {
+          calls.push("second");
+        }),
+      );
+
+      const leases = { first, second };
+      expect(leases[order[0]].release()).toBe(true);
+      await registry.dispatch(scene, node.id, {
+        kind: "programmatic",
+        commandId: "shared.command",
+      });
+      expect(calls).toEqual([expected[0]]);
+      expect(leases[order[1]].release()).toBe(true);
+      await registry.dispatch(scene, node.id, {
+        kind: "programmatic",
+        commandId: "shared.command",
+      });
+      expect(calls).toEqual(expected);
+    },
+  );
+
+  it("preserves a newer external replacement and makes token release idempotent", async () => {
+    const scene = actionScene([{ commandId: "shared.command" }]);
+    const node = requireButton(scene);
+    const calls: string[] = [];
+    const registry = createActionRegistry();
+    expect(
+      registry.register("shared.command", () => {
+        calls.push("before");
+      }),
+    ).toMatchObject({ ok: true });
+    const lease = requireLease(
+      registry.registerLease("shared.command", () => {
+        calls.push("lease");
+      }),
+    );
+    expect(
+      registry.register("shared.command", () => {
+        calls.push("after");
+      }),
+    ).toMatchObject({ ok: true });
+
+    expect(lease.release()).toBe(true);
+    expect(lease.release()).toBe(false);
+    await registry.dispatch(scene, node.id, {
+      kind: "programmatic",
+      commandId: "shared.command",
+    });
+    expect(calls).toEqual(["after"]);
+  });
+
+  it("bounds active lease chains without retaining released owners", () => {
+    const registry = createActionRegistry({ maxLeases: 2 });
+    const first = requireLease(registry.registerLease("shared.first", () => undefined));
+    const second = requireLease(registry.registerLease("shared.first", () => undefined));
+    expect(registry.registerLease("shared.first", () => undefined)).toMatchObject({
+      ok: false,
+      error: { code: "action-limit-exceeded" },
+    });
+
+    expect(first.release()).toBe(true);
+    expect(requireLease(registry.registerLease("shared.first", () => undefined)).release()).toBe(
+      true,
+    );
+    expect(second.release()).toBe(true);
+  });
+
+  it("keeps an in-flight async dispatch independent from lease teardown", async () => {
+    const scene = actionScene([{ commandId: "async.command" }]);
+    const node = requireButton(scene);
+    let resolveGate: (() => void) | undefined;
+    const gate = new Promise<void>((resolve) => {
+      resolveGate = resolve;
+    });
+    let started = false;
+    const calls: string[] = [];
+    const registry = createActionRegistry();
+    const lease = requireLease(
+      registry.registerLease("async.command", async () => {
+        started = true;
+        await gate;
+        calls.push("lease");
+      }),
+    );
+    const dispatch = registry.dispatch(scene, node.id, {
+      kind: "programmatic",
+      commandId: "async.command",
+    });
+    await Promise.resolve();
+    expect(started).toBe(true);
+    expect(lease.release()).toBe(true);
+    expect(
+      registry.register("async.command", () => {
+        calls.push("external");
+      }),
+    ).toMatchObject({ ok: true });
+    resolveGate?.();
+    await expect(dispatch).resolves.toMatchObject({ ok: true });
+    await registry.dispatch(scene, node.id, {
+      kind: "programmatic",
+      commandId: "async.command",
+    });
+    expect(calls).toEqual(["lease", "external"]);
+  });
+
   it.each([
     Number.NaN,
     Number.POSITIVE_INFINITY,

@@ -20,6 +20,12 @@ Interactive props use explicit semantic `bindings`: every action carries both
 keyboard routes and pointer routes. Callback functions are not serialized into
 terminal props; register them in a `UIActionRegistry` and dispatch a committed
 scene input so keyboard and pointer routes resolve to the same command handler.
+Adapters that temporarily own a shared command should use
+`registry.registerLease(commandId, handler)`. The returned opaque lease releases
+only that registration, so layered owners can tear down in either order while
+the newest live lease or direct registration remains active. Lease counts are
+bounded by `maxLeases`; direct `register` and `unregister` calls remain the
+application-owned replacement boundary.
 
 Mount a bounded `@sytui/core` custom surface with `mountCustomSurface`. The
 surface remains viewport-aware, while a native-admitted snapshot becomes
