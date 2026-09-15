@@ -1,6 +1,9 @@
 import { graphemeMetrics } from "./text-input-graphemes.ts";
+import { isUnicodeProfileId, type UnicodeProfileId } from "@sytui/core";
 
 export interface TextSelectionFrame {
+  /** Canonical profile that produced all span widths in this frame. */
+  readonly unicodeProfile: UnicodeProfileId;
   readonly columns: number;
   readonly rows: number;
   readonly spans: readonly TextSelectionSpan[];
@@ -35,11 +38,13 @@ const MAX_SELECTION_ROWS = 1_000_000;
 const MAX_SELECTION_CELLS = 1_000_000;
 const MAX_SELECTION_SPANS = MAX_SELECTION_CELLS;
 const MAX_SELECTION_TEXT_BYTES = 65_536;
+const MAX_SELECTION_TEXT_UNITS = 1_000_000;
 const textEncoder = new TextEncoder();
 
 interface SpanUsage {
   readonly span: TextSelectionSpan;
   readonly textBytes: number;
+  readonly textUnits: number;
   readonly cells: number;
 }
 
@@ -53,6 +58,9 @@ export function normalizeFrame(frame: TextSelectionFrame | null): TextSelectionF
   if (!boundedFrameShape(frame)) {
     throw new TypeError("text selection frame must contain bounded dimensions and spans");
   }
+  if (!isUnicodeProfileId(frame.unicodeProfile)) {
+    throw new TypeError("text selection frame Unicode profile is unsupported");
+  }
   const cellCount = frame.columns * frame.rows;
   if (cellCount > MAX_SELECTION_CELLS) {
     throw new RangeError("text selection frame exceeds the native cell limit");
@@ -61,15 +69,20 @@ export function normalizeFrame(frame: TextSelectionFrame | null): TextSelectionF
     throw new RangeError("text selection frame exceeds the native span limit");
   }
   const usages = frame.spans.map((span, index) =>
-    normalizeSpan(span, index, frame.columns, frame.rows),
+    normalizeSpan(span, index, frame.columns, frame.rows, frame.unicodeProfile),
   );
   let textBytes = 0;
+  let textUnits = 0;
   let spanCells = 0;
-  const spans = usages.map(({ span, textBytes: bytes, cells }) => {
+  const spans = usages.map(({ span, textBytes: bytes, textUnits: units, cells }) => {
     textBytes += bytes;
+    textUnits += units;
     spanCells += cells;
     if (textBytes > MAX_SELECTION_TEXT_BYTES) {
       throw new RangeError("text selection frame exceeds the native text limit");
+    }
+    if (textUnits > MAX_SELECTION_TEXT_UNITS) {
+      throw new RangeError("text selection frame exceeds the native text-unit limit");
     }
     if (spanCells > MAX_SELECTION_CELLS) {
       throw new RangeError("text selection frame exceeds the native cell limit");
@@ -83,6 +96,7 @@ export function normalizeFrame(frame: TextSelectionFrame | null): TextSelectionF
       ? undefined
       : normalizeCells(frame.cells, spans, frame.columns, cellCount);
   return Object.freeze({
+    unicodeProfile: frame.unicodeProfile,
     columns: frame.columns,
     rows: frame.rows,
     spans: Object.freeze(spans),
@@ -108,11 +122,12 @@ function normalizeSpan(
   index: number,
   columns: number,
   rows: number,
+  profile: UnicodeProfileId,
 ): SpanUsage {
   if (!validSpanShape(span, columns, rows)) {
     throw new RangeError(`text selection span ${String(index)} is outside its frame`);
   }
-  const metrics = graphemeMetrics(span.text);
+  const metrics = graphemeMetrics(span.text, profile);
   const measuredWidth = metrics.widths.reduce((total, width) => total + width, 0);
   if (metrics.widths.length === 0 || measuredWidth !== span.width) {
     throw new RangeError(
@@ -131,6 +146,7 @@ function normalizeSpan(
       rendererSelected: span.rendererSelected === true,
     }),
     textBytes: textEncoder.encode(span.text).byteLength,
+    textUnits: span.text.length,
     cells: span.width,
   };
 }

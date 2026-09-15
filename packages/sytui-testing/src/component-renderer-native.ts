@@ -477,7 +477,6 @@ export class NativeComponentRenderer {
 }
 
 interface NativePresentation {
-  readonly unicodeProfileHash: string;
   readonly themeProfileHash: string;
   readonly styleEnvironment: ResolvedStyleEnvironment;
   readonly theme: ResolvedTheme;
@@ -528,7 +527,6 @@ function resolvePresentation(source: ComponentSemanticRender): NativePresentatio
     themeProfileHash:
       source.themeProfileHash ??
       resolvedThemeProfileHash(themeResult.value, environmentResult.value),
-    unicodeProfileHash: nativeUnicodeProfileHash(source.unicodeProfile),
   });
 }
 
@@ -547,11 +545,17 @@ export function projectNativeComponentRender(
   }
   const semantic = semanticSource(source);
   const presentation = resolvePresentation(semantic);
+  const expectedUnicodeProfile = semantic.unicodeProfile ?? DEFAULT_UNICODE_PROFILE;
+  if (nativeFrame.unicodeProfile !== expectedUnicodeProfile) {
+    throw new Error(
+      `native component frame Unicode profile ${nativeFrame.unicodeProfile} does not match ${expectedUnicodeProfile}`,
+    );
+  }
   const frame = nativeCellFrame(
     semantic,
     nativeFrame,
     native.applied.sceneRevision,
-    presentation.unicodeProfileHash,
+    nativeUnicodeProfileHash(nativeFrame.unicodeProfile),
     presentation.themeProfileHash,
     geometry,
   );

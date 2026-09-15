@@ -2,6 +2,7 @@ import {
   DEFAULT_UNICODE_PROFILE,
   type MotionAuthoringNativeAdapter,
   type StyleEnvironment,
+  type UnicodeProfileId,
 } from "@sytui/core";
 import type {
   InputInteractionArtifactSnapshot,
@@ -17,6 +18,7 @@ import type { UIViewport } from "./public-types.ts";
 
 export interface NativeFacadeOutputContext {
   readonly profile?: NativeOutputProfile;
+  readonly unicodeProfile?: UnicodeProfileId;
   readonly capabilitySnapshot?: () => NativeCapabilitySnapshot;
   readonly modes?: NativeTerminalModes;
   readonly motionAuthoring?: MotionAuthoringNativeAdapter;
@@ -24,6 +26,7 @@ export interface NativeFacadeOutputContext {
 
 export interface NativeFacadeOutputContextSnapshot {
   readonly profile: NativeOutputProfile | undefined;
+  readonly unicodeProfile: UnicodeProfileId | undefined;
   readonly capabilitySnapshot: (() => NativeCapabilitySnapshot) | undefined;
   readonly modes: NativeTerminalModes | undefined;
   readonly motionAuthoring: MotionAuthoringNativeAdapter | undefined;
@@ -34,6 +37,7 @@ export function nativeOutputContext(
 ): NativeFacadeOutputContextSnapshot {
   return Object.freeze({
     profile: value.profile,
+    unicodeProfile: value.unicodeProfile,
     capabilitySnapshot: value.capabilitySnapshot,
     modes: value.modes,
     motionAuthoring: value.motionAuthoring,
@@ -51,6 +55,7 @@ export function nativeCommitContext(
   capabilitySnapshot: NativeCapabilitySnapshot | undefined,
   modes: NativeTerminalModes | undefined,
   selection?: NativeTextSelection,
+  unicodeProfile?: UnicodeProfileId,
 ): NativeCommitContext {
   const fallbackRootEpoch = String(preparedRoot?.epoch ?? rootEpoch);
   const focusStates =
@@ -79,7 +84,7 @@ export function nativeCommitContext(
       : { colorDepth: styleEnvironment.colorDepth }),
     ...(styleEnvironment.noColor === undefined ? {} : { noColor: styleEnvironment.noColor }),
     ...(profile === undefined ? {} : { profile }),
-    unicodeProfile: DEFAULT_UNICODE_PROFILE,
+    unicodeProfile: unicodeProfile ?? DEFAULT_UNICODE_PROFILE,
     ...(capabilitySnapshot === undefined ? {} : { capabilitySnapshot }),
     styleStates: focusStates,
     ...(selection === undefined ? {} : { selection }),

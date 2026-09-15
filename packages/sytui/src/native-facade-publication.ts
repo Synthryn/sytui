@@ -7,6 +7,7 @@ import type {
   NativeCommitEvidence,
 } from "@sytui/host-node";
 import { normalizeNativeOverlayGeometry } from "@sytui/jsx";
+import { DEFAULT_UNICODE_PROFILE } from "@sytui/core";
 import { nativeEvidence } from "./native-input-boundary.ts";
 import {
   isNativeFacadeCommitCurrent,
@@ -66,6 +67,13 @@ export function publishAcknowledgedNativeCommit(options: {
     throw new Error("native applied commit is missing its geometry witness");
   }
   const witness = applied;
+  const nativeFrame = witness.nativeFrame;
+  if (
+    nativeFrame !== undefined &&
+    nativeFrame.unicodeProfile !== (pending.context.unicodeProfile ?? DEFAULT_UNICODE_PROFILE)
+  ) {
+    throw new Error("native applied frame Unicode profile does not match its admitted context");
+  }
   if (
     witness.sessionGeneration !== pending.context.sessionGeneration ||
     witness.sceneRevision !== pending.context.sceneRevision ||
@@ -87,7 +95,7 @@ export function publishAcknowledgedNativeCommit(options: {
     rootEpoch: witness.rootEpoch,
     viewport: Object.freeze({ columns: witness.columns, rows: witness.rows }),
     geometry: normalizedGeometry,
-    nativeFrame: witness.nativeFrame,
+    nativeFrame,
   });
   const overlayFollowup =
     options.skipNativeOverlayFollowup === true ? null : pending.nativeOverlayFollowup?.(witness);

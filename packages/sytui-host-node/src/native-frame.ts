@@ -1,4 +1,9 @@
 import { NativeLoaderError } from "./native.ts";
+import {
+  isUnicodeProfileId,
+  unicodeProfileGraphemeWidths,
+  type UnicodeProfileId,
+} from "@sytui/core";
 
 export type NativeFrameFailure = (message: string, artifactPath: string) => Error;
 
@@ -37,6 +42,8 @@ export interface NativeFrameCursor {
 /** Bounded screen/cell data captured after native composition and output admission. */
 export interface NativeFrameSnapshot {
   readonly frameHash: string;
+  /** Canonical Unicode profile that produced all span widths in this frame. */
+  readonly unicodeProfile: UnicodeProfileId;
   readonly columns: number;
   readonly rows: number;
   readonly spans: readonly NativeFrameSpan[];
@@ -47,8 +54,17 @@ export interface NativeFrameSnapshot {
 const MAX_NATIVE_FRAME_DIMENSION = 32_768;
 const MAX_NATIVE_FRAME_CELLS = 1_000_000;
 const MAX_NATIVE_FRAME_SPAN_TEXT = 1_000_000;
+const MAX_NATIVE_FRAME_TEXT_UNITS = MAX_NATIVE_FRAME_SPAN_TEXT;
+const MAX_NATIVE_FRAME_TEXT_BYTES = 65_536;
+const MAX_NATIVE_FRAME_SPANS = MAX_NATIVE_FRAME_CELLS;
 const MAX_NATIVE_FRAME_SOURCE_OFFSET = 65_536;
 const MAX_NATIVE_UINT64 = (1n << 64n) - 1n;
+
+interface NativeFrameBudget {
+  textBytes: number;
+  textUnits: number;
+  spanCells: number;
+}
 
 function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
   return value !== null && typeof value === "object";
@@ -110,6 +126,26 @@ export function nativeFrameSnapshot(
     "native frame hash",
     artifactPath,
   );
+  const unicodeProfileValue = value.unicode_profile ?? value.unicodeProfile;
+  if (
+    value.unicode_profile !== undefined &&
+    value.unicodeProfile !== undefined &&
+    value.unicode_profile !== value.unicodeProfile
+  ) {
+    throw new NativeLoaderError(
+      "SYTUI_NATIVE_ARTIFACT_INVALID",
+      "native frame Unicode profile aliases disagree",
+      artifactPath,
+    );
+  }
+  if (!isUnicodeProfileId(unicodeProfileValue)) {
+    throw new NativeLoaderError(
+      "SYTUI_NATIVE_ARTIFACT_INVALID",
+      "native frame Unicode profile is unsupported or missing",
+      artifactPath,
+    );
+  }
+  const unicodeProfile = unicodeProfileValue;
   const columns = nativeFrameDimension(value.columns, "native frame columns", artifactPath);
   const rows = nativeFrameDimension(value.rows, "native frame rows", artifactPath);
   const spansValue = value.spans;
@@ -129,16 +165,17 @@ export function nativeFrameSnapshot(
       artifactPath,
     );
   }
-  if (spansValue.length > MAX_NATIVE_FRAME_CELLS) {
+  if (spansValue.length > MAX_NATIVE_FRAME_SPANS) {
     throw new NativeLoaderError(
       "SYTUI_NATIVE_ARTIFACT_INVALID",
       "the artifact returned too many native frame spans",
       artifactPath,
     );
   }
+  const budget: NativeFrameBudget = { textBytes: 0, textUnits: 0, spanCells: 0 };
   const spanIds = new Set<string>();
   const spans = spansValue.map((entry: unknown, index: number) =>
-    nativeFrameSpan(entry, index, columns, rows, spanIds, artifactPath),
+    nativeFrameSpan(entry, index, columns, rows, spanIds, unicodeProfile, budget, artifactPath),
   );
   const cells = cellsValue.map((entry: unknown, index: number) =>
     nativeFrameCell(entry, index, spanIds, artifactPath),
@@ -147,6 +184,7 @@ export function nativeFrameSnapshot(
   const cursor = nativeFrameCursor(value.cursor, columns, rows, artifactPath);
   return Object.freeze({
     frameHash,
+    unicodeProfile,
     columns,
     rows,
     spans: Object.freeze(spans),
@@ -261,6 +299,8 @@ function nativeFrameSpan(
   columns: number,
   rows: number,
   spanIds: Set<string>,
+  unicodeProfile: UnicodeProfileId,
+  budget: NativeFrameBudget,
   artifactPath: string,
 ): NativeFrameSpan {
   if (!isRecord(value)) {
@@ -332,6 +372,7 @@ function nativeFrameSpan(
       artifactPath,
     );
   }
+  validateNativeFrameSpanText(text, width, index, unicodeProfile, budget, artifactPath);
   spanIds.add(id);
   return Object.freeze({
     id,
@@ -347,6 +388,67 @@ function nativeFrameSpan(
     selected,
     rendererSelected,
   });
+}
+
+function validateNativeFrameSpanText(
+  text: string,
+  width: number,
+  index: number,
+  unicodeProfile: UnicodeProfileId,
+  budget: NativeFrameBudget,
+  artifactPath: string,
+): void {
+  const textUnits = text.length;
+  if (textUnits > MAX_NATIVE_FRAME_SPAN_TEXT) {
+    throw new NativeLoaderError(
+      "SYTUI_NATIVE_ARTIFACT_INVALID",
+      `native frame span ${index} text exceeds its bounded text limit`,
+      artifactPath,
+    );
+  }
+  if (!isWellFormedUtf16(text)) {
+    throw new NativeLoaderError(
+      "SYTUI_NATIVE_ARTIFACT_INVALID",
+      `native frame span ${index} text contains malformed UTF-16`,
+      artifactPath,
+    );
+  }
+  const textBytes = utf8ByteLength(text);
+  if (budget.textUnits > MAX_NATIVE_FRAME_TEXT_UNITS - textUnits) {
+    throw new NativeLoaderError(
+      "SYTUI_NATIVE_ARTIFACT_INVALID",
+      "native frame exceeds its aggregate text-unit limit",
+      artifactPath,
+    );
+  }
+  if (budget.textBytes > MAX_NATIVE_FRAME_TEXT_BYTES - textBytes) {
+    throw new NativeLoaderError(
+      "SYTUI_NATIVE_ARTIFACT_INVALID",
+      "native frame exceeds its aggregate UTF-8 text limit",
+      artifactPath,
+    );
+  }
+  if (budget.spanCells > MAX_NATIVE_FRAME_CELLS - width) {
+    throw new NativeLoaderError(
+      "SYTUI_NATIVE_ARTIFACT_INVALID",
+      "native frame exceeds its aggregate span-cell limit",
+      artifactPath,
+    );
+  }
+  const measuredWidth = unicodeProfileGraphemeWidths(text, unicodeProfile).reduce(
+    (total: number, measured: number) => total + measured,
+    0,
+  );
+  if (measuredWidth !== width) {
+    throw new NativeLoaderError(
+      "SYTUI_NATIVE_ARTIFACT_INVALID",
+      `native frame span ${index} does not have a profile-aware grapheme-width bijection`,
+      artifactPath,
+    );
+  }
+  budget.textUnits += textUnits;
+  budget.textBytes += textBytes;
+  budget.spanCells += width;
 }
 
 function nativeFrameNullableOffset(
@@ -523,4 +625,25 @@ function nativeFramePositiveOffset(value: unknown, label: string, artifactPath: 
     );
   }
   return value;
+}
+
+function isWellFormedUtf16(value: string): boolean {
+  for (let index = 0; index < value.length; index += 1) {
+    const codeUnit = value.charCodeAt(index);
+    if (codeUnit < 0xd800 || codeUnit > 0xdfff) continue;
+    if (codeUnit > 0xdbff) return false;
+    const next = value.charCodeAt(index + 1);
+    if (next < 0xdc00 || next > 0xdfff) return false;
+    index += 1;
+  }
+  return true;
+}
+
+function utf8ByteLength(value: string): number {
+  let bytes = 0;
+  for (const character of value) {
+    const codePoint = character.codePointAt(0) ?? 0;
+    bytes += codePoint <= 0x7f ? 1 : codePoint <= 0x7ff ? 2 : codePoint <= 0xffff ? 3 : 4;
+  }
+  return bytes;
 }

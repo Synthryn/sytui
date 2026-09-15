@@ -51,6 +51,7 @@ function frame(text: string, hash: string): NativeFrameSnapshot {
     columns: 2,
     cursor: null,
     frameHash: hash,
+    unicodeProfile: "sytui-unicode-17-narrow-v1",
     rows: 1,
     spans: [
       {

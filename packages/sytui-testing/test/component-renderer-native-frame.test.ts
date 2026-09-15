@@ -282,6 +282,7 @@ function requiredSemantic(element: UIElement) {
 function nativeFrame(sourceNode: string, text = "x"): NativeFrameSnapshot {
   return Object.freeze({
     frameHash: "1",
+    unicodeProfile: "sytui-unicode-17-narrow-v1",
     columns: VIEWPORT.columns,
     rows: VIEWPORT.rows,
     spans: Object.freeze([
@@ -319,6 +320,7 @@ function nativeFrameSpans(sourceNodes: readonly string[]): NativeFrameSnapshot {
   const columns = sourceNodes.length;
   return Object.freeze({
     frameHash: "1",
+    unicodeProfile: "sytui-unicode-17-narrow-v1",
     columns,
     rows: 1,
     spans: Object.freeze(

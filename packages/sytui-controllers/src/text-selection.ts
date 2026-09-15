@@ -567,7 +567,7 @@ function selectionRow(frame: TextSelectionFrame, row: number): SelectionRow {
       text += gap;
       column = span.column;
     }
-    const metrics = graphemeMetrics(span.text);
+    const metrics = graphemeMetrics(span.text, frame.unicodeProfile);
     let localColumn = span.column;
     for (let index = 0; index < metrics.widths.length; index += 1) {
       const start = metrics.boundaries[index];

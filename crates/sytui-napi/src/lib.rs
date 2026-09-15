@@ -21,7 +21,7 @@ use napi_derive::napi;
 use std::collections::{BTreeMap, BTreeSet};
 use sytui_engine::{
     CellRole, CommittedFrame, CursorLocation, CursorShape, LayoutPlacement, LayoutRect,
-    LayoutResult, MAX_STYLE_BUNDLE_BYTES, ScreenBuffer, ScreenCell, StyleBundle,
+    LayoutResult, MAX_STYLE_BUNDLE_BYTES, ScreenBuffer, ScreenCell, StyleBundle, UnicodeProfile,
     canonical_style_catalog,
 };
 
@@ -528,6 +528,8 @@ pub struct NativeFrameCursor {
 #[napi(object)]
 pub struct NativeFrameSnapshot {
     pub frame_hash: String,
+    /// Canonical Unicode profile that produced all span widths in this frame.
+    pub unicode_profile: String,
     pub columns: u32,
     pub rows: u32,
     pub spans: Vec<NativeFrameSpan>,
@@ -536,11 +538,23 @@ pub struct NativeFrameSnapshot {
 }
 
 impl NativeFrameSnapshot {
-    pub(crate) fn from_committed(frame: &CommittedFrame) -> BindingResult<Self> {
-        Self::from_screen(frame.screen(), frame.composite().cursor())
+    pub(crate) fn from_committed(
+        frame: &CommittedFrame,
+        profile: UnicodeProfile,
+    ) -> BindingResult<Self> {
+        Self::from_screen_with_profile(frame.screen(), frame.composite().cursor(), profile)
     }
 
+    #[cfg(test)]
     fn from_screen(screen: &ScreenBuffer, cursor: Option<CursorLocation>) -> BindingResult<Self> {
+        Self::from_screen_with_profile(screen, cursor, sytui_engine::default_unicode_profile())
+    }
+
+    fn from_screen_with_profile(
+        screen: &ScreenBuffer,
+        cursor: Option<CursorLocation>,
+        profile: UnicodeProfile,
+    ) -> BindingResult<Self> {
         let columns = u32::try_from(screen.columns())
             .map_err(|_| BindingError::internal("native frame columns exceed Node-API range"))?;
         let rows = u32::try_from(screen.rows())
@@ -553,8 +567,16 @@ impl NativeFrameSnapshot {
             cells.push(cell_value);
         }
         let cursor = cursor.map(native_frame_cursor).transpose()?;
-        let frame_hash = native_frame_hash(screen, cursor.as_ref());
-        Ok(Self { frame_hash: frame_hash.to_string(), columns, rows, spans, cells, cursor })
+        let frame_hash = native_frame_hash(screen, cursor.as_ref(), profile);
+        Ok(Self {
+            frame_hash: frame_hash.to_string(),
+            unicode_profile: profile.id.to_string(),
+            columns,
+            rows,
+            spans,
+            cells,
+            cursor,
+        })
     }
 }
 
@@ -720,10 +742,15 @@ fn native_frame_cursor(cursor: CursorLocation) -> BindingResult<NativeFrameCurso
     })
 }
 
-fn native_frame_hash(screen: &ScreenBuffer, cursor: Option<&NativeFrameCursor>) -> u64 {
+fn native_frame_hash(
+    screen: &ScreenBuffer,
+    cursor: Option<&NativeFrameCursor>,
+    profile: UnicodeProfile,
+) -> u64 {
     let mut hash = 14_695_981_039_346_656_037_u64;
     fingerprint_frame_u64(&mut hash, u64::try_from(screen.columns()).unwrap_or(u64::MAX));
     fingerprint_frame_u64(&mut hash, u64::try_from(screen.rows()).unwrap_or(u64::MAX));
+    fingerprint_frame_bytes(&mut hash, profile.id.as_bytes());
     for cell in screen.cells() {
         fingerprint_frame_u64(&mut hash, cell.style().id());
         match cell.role() {
@@ -2417,6 +2444,7 @@ mod tests {
         let first = frame(41);
         let second = frame(42);
 
+        assert_eq!(first.unicode_profile, "sytui-unicode-17-narrow-v1");
         assert_eq!(first.spans[0].source_node.as_deref(), Some("41"));
         assert_eq!(second.spans[0].source_node.as_deref(), Some("42"));
         assert_ne!(first.frame_hash, second.frame_hash);

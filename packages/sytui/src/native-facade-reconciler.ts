@@ -8,6 +8,7 @@ import type {
   NativeOutputProfile,
   NativeTerminalModes,
   NativeMotionSettlement,
+  NativeTextSelection,
 } from "@sytui/host-node";
 import {
   buildNativeOverlayPlan,
@@ -17,7 +18,7 @@ import {
   type NativeOverlayRequest,
   type NativeMotionIntent,
 } from "@sytui/jsx";
-import type { StyleEnvironment, StyleTheme } from "@sytui/core";
+import type { StyleEnvironment, StyleTheme, UnicodeProfileId } from "@sytui/core";
 
 import { nativeCommitContext } from "./native-facade-context.ts";
 import {
@@ -36,14 +37,13 @@ export interface NativeFacadeReconcilerOptions<State> {
   readonly committedViewportEpoch: () => bigint;
   readonly componentReconciler: IncrementalComponentReconciler;
   readonly interaction: InputInteractionHost | undefined;
-  readonly selection:
-    | (() => import("@sytui/host-node").NativeTextSelection | undefined)
-    | undefined;
+  readonly selection: (() => NativeTextSelection | undefined) | undefined;
   readonly currentAuthority?: () => NativeFacadeCommitAuthority;
   readonly nativeRootEpoch: () => bigint;
   readonly nativeViewportEpoch: () => bigint;
   readonly pendingCommitQueue: NativeFacadePendingCommit[];
   readonly profile: NativeOutputProfile | undefined;
+  readonly unicodeProfile: UnicodeProfileId | undefined;
   readonly capabilitySnapshot: (() => NativeCapabilitySnapshot) | undefined;
   readonly modes: NativeTerminalModes | undefined;
   readonly preparedRootCommit: () => NativeRootCommit | null;
@@ -209,6 +209,7 @@ function reconcileNativeFacade<State>(
     options.capabilitySnapshot?.(),
     options.modes,
     options.selection?.(),
+    options.unicodeProfile,
   );
   // A removed retained node can leave a larger previous paint footprint than
   // the next scene. Start that commit from an empty terminal baseline so the

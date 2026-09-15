@@ -9,6 +9,7 @@ describe("native frame validation", () => {
     const snapshot = nativeFrameSnapshot(validFrame(), ARTIFACT_PATH);
 
     expect(snapshot).toMatchObject({
+      unicodeProfile: "sytui-unicode-17-narrow-v1",
       columns: 3,
       rows: 1,
       spans: [{ id: "1", column: 0, row: 0, width: 2, text: "ab" }],
@@ -18,6 +19,56 @@ describe("native frame validation", () => {
         { kind: "empty", spanId: null, headOffset: null },
       ],
     });
+  });
+
+  it("validates ambiguous glyph widths against the producing profile", () => {
+    const narrow = validFrame();
+    spans(narrow)[0] = { ...spans(narrow)[0], width: 1, text: "·" };
+    cells(narrow)[1] = { kind: "empty", span_id: null, head_offset: null, style_id: "0" };
+    expect(nativeFrameSnapshot(narrow, ARTIFACT_PATH)?.spans[0].width).toBe(1);
+
+    const wide = validFrame();
+    wide.unicode_profile = "sytui-unicode-17-cjk-wide-v1";
+    spans(wide)[0].text = "·";
+    spans(wide)[0].width = 1;
+    expect(() => nativeFrameSnapshot(wide, ARTIFACT_PATH)).toThrow(/grapheme-width/);
+    spans(wide)[0].width = 2;
+    expect(nativeFrameSnapshot(wide, ARTIFACT_PATH)?.spans[0].width).toBe(2);
+  });
+
+  it("rejects missing, unknown, and conflicting frame profiles", () => {
+    const missing = validFrame();
+    delete missing.unicode_profile;
+    expect(() => nativeFrameSnapshot(missing, ARTIFACT_PATH)).toThrow(/profile/);
+
+    const unknown = validFrame();
+    unknown.unicode_profile = "sytui-unicode-18-narrow-v1";
+    expect(() => nativeFrameSnapshot(unknown, ARTIFACT_PATH)).toThrow(/profile/);
+
+    const conflicting = validFrame();
+    conflicting.unicodeProfile = "sytui-unicode-17-cjk-wide-v1";
+    expect(() => nativeFrameSnapshot(conflicting, ARTIFACT_PATH)).toThrow(/aliases disagree/);
+  });
+
+  it("enforces aggregate frame text and span budgets before publishing", () => {
+    const value = validFrame();
+    value.columns = 32_768;
+    value.rows = 3;
+    value.cells = Array.from({ length: 32_768 * 3 }, () => ({
+      kind: "empty",
+      span_id: null,
+      head_offset: null,
+      style_id: "0",
+    }));
+    value.spans = Array.from({ length: 65_537 }, (_, index) => ({
+      id: String(index + 1),
+      row: Math.floor(index / 32_768),
+      column: index % 32_768,
+      width: 1,
+      text: "a",
+      style_id: "0",
+    }));
+    expect(() => nativeFrameSnapshot(value, ARTIFACT_PATH)).toThrow(/aggregate UTF-8/);
   });
 
   it("rejects cells that do not match span boundaries or empty positions", () => {
@@ -44,7 +95,7 @@ describe("native frame validation", () => {
       const value = validFrame();
       mutate(value);
       expect(() => nativeFrameSnapshot(value, ARTIFACT_PATH)).toThrowError(
-        /native frame cell .* (does not match its span boundary|claims an unused span position)/,
+        /native frame (?:cell .* (?:does not match its span boundary|claims an unused span position)|span .* profile-aware grapheme-width)/,
       );
     }
   });
@@ -143,6 +194,7 @@ describe("native frame validation", () => {
 function validFrame(): Record<string, unknown> {
   return {
     frame_hash: "9",
+    unicode_profile: "sytui-unicode-17-narrow-v1",
     columns: 3,
     rows: 1,
     spans: [{ id: "1", row: 0, column: 0, width: 2, text: "ab", style_id: "0" }],

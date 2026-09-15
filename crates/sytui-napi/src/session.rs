@@ -1023,6 +1023,7 @@ fn native_interaction_geometry_resident_bytes(
 fn native_frame_snapshot_resident_bytes(frame: &NativeFrameSnapshot) -> BindingResult<usize> {
     let mut total = size_of::<NativeFrameSnapshot>();
     add_resident_bytes(&mut total, frame.frame_hash.capacity())?;
+    add_resident_bytes(&mut total, frame.unicode_profile.capacity())?;
     add_capacity::<NativeFrameSpan>(&mut total, frame.spans.capacity())?;
     add_capacity::<NativeFrameCell>(&mut total, frame.cells.capacity())?;
     for span in &frame.spans {
@@ -5961,7 +5962,8 @@ fn apply_pending_commit(
     .map_err(|error| {
         BindingError::invalid_input(format!("native frame assembly failed: {error}"))
     })?;
-    let native_frame = NativeFrameSnapshot::from_committed(&frame)?;
+    let native_frame =
+        NativeFrameSnapshot::from_committed(&frame, pending.context.unicode_profile)?;
     let ansi_spans = frame.ansi().spans().to_vec();
     let node_count = candidate.node_count();
     let mut event = NativeEvent::from(SemanticEvent { transaction, node_count });
@@ -7576,6 +7578,24 @@ mod viewport_tests {
             .first()
             .expect("wide text span");
 
+        assert_eq!(
+            narrow_event[0]
+                .applied
+                .as_ref()
+                .expect("narrow applied frame")
+                .native_frame
+                .unicode_profile,
+            "sytui-unicode-17-narrow-v1"
+        );
+        assert_eq!(
+            wide_event[0]
+                .applied
+                .as_ref()
+                .expect("wide applied frame")
+                .native_frame
+                .unicode_profile,
+            "sytui-unicode-17-cjk-wide-v1"
+        );
         assert_eq!(narrow_span.width, 1);
         assert_eq!(wide_span.width, 2);
     }

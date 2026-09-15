@@ -1,8 +1,11 @@
 import { ControllerInputError } from "./shared.ts";
+import {
+  DEFAULT_UNICODE_PROFILE,
+  unicodeProfileCellWidth,
+  type UnicodeProfileId,
+} from "@sytui/core";
 
 const graphemeSegmenter = new Intl.Segmenter("en", { granularity: "grapheme" });
-const markPattern = /^\p{Mark}$/u;
-const emojiPattern = /^\p{Extended_Pictographic}$/u;
 
 export function isIndependentAscii(value: string): boolean {
   for (let index = 0; index < value.length; index += 1) {
@@ -51,11 +54,18 @@ export function boundedGraphemePrefix(value: string, maximum: number): string {
 }
 
 /** Segment once when callers need both edit boundaries and terminal-cell widths. */
-export function graphemeMetrics(value: string): GraphemeMetrics {
-  return calculateMetrics(value, false);
+export function graphemeMetrics(
+  value: string,
+  profile: UnicodeProfileId = DEFAULT_UNICODE_PROFILE,
+): GraphemeMetrics {
+  return calculateMetrics(value, false, profile);
 }
 
-function calculateMetrics(value: string, allowMalformed: boolean): GraphemeMetrics {
+function calculateMetrics(
+  value: string,
+  allowMalformed: boolean,
+  profile: UnicodeProfileId,
+): GraphemeMetrics {
   if (isIndependentAscii(value)) {
     return Object.freeze({
       boundaries: asciiBoundaries(value.length),
@@ -72,7 +82,7 @@ function calculateMetrics(value: string, allowMalformed: boolean): GraphemeMetri
     const end = cluster.end;
     if (previous !== undefined && end > previous) {
       boundaries.push(end);
-      widths.push(graphemeColumns(cluster.text));
+      widths.push(unicodeProfileCellWidth(cluster.text, profile));
     }
   }
   if (boundaries[boundaries.length - 1] !== value.length) boundaries.push(value.length);
@@ -95,68 +105,8 @@ function isWellFormedUtf16(value: string): boolean {
   return true;
 }
 
-function graphemeColumns(value: string): number {
-  if (value.length === 0) return 0;
-  for (const character of value) {
-    const codePoint = character.codePointAt(0) ?? 0;
-    if (isLineBreak(codePoint)) return 0;
-  }
-  let columns = 1;
-  let regionalIndicators = 0;
-  let visible = false;
-  for (const character of value) {
-    const codePoint = character.codePointAt(0) ?? 0;
-    if (markPattern.test(character) || codePoint === 0x200d || isVariationSelector(codePoint)) {
-      continue;
-    }
-    visible = true;
-    if (isRegionalIndicator(codePoint)) regionalIndicators += 1;
-    if (emojiPattern.test(character) || isWideCodePoint(codePoint)) columns = 2;
-  }
-  if (regionalIndicators >= 2) columns = 2;
-  return visible ? columns : 1;
-}
-
-function isLineBreak(codePoint: number): boolean {
-  return (
-    codePoint === 0x0a ||
-    codePoint === 0x0b ||
-    codePoint === 0x0c ||
-    codePoint === 0x0d ||
-    codePoint === 0x85 ||
-    codePoint === 0x2028 ||
-    codePoint === 0x2029
-  );
-}
-
-function isVariationSelector(codePoint: number): boolean {
-  return (
-    (codePoint >= 0xfe00 && codePoint <= 0xfe0f) || (codePoint >= 0xe0100 && codePoint <= 0xe01ef)
-  );
-}
-
-function isRegionalIndicator(codePoint: number): boolean {
-  return codePoint >= 0x1f1e6 && codePoint <= 0x1f1ff;
-}
-
-function isWideCodePoint(codePoint: number): boolean {
-  return (
-    (codePoint >= 0x1100 && codePoint <= 0x115f) ||
-    codePoint === 0x2329 ||
-    codePoint === 0x232a ||
-    (codePoint >= 0x2e80 && codePoint <= 0x303e) ||
-    (codePoint >= 0x3040 && codePoint <= 0xa4cf) ||
-    (codePoint >= 0xac00 && codePoint <= 0xd7a3) ||
-    (codePoint >= 0xf900 && codePoint <= 0xfaff) ||
-    (codePoint >= 0xfe10 && codePoint <= 0xfe6f) ||
-    (codePoint >= 0xff01 && codePoint <= 0xff60) ||
-    (codePoint >= 0xffe0 && codePoint <= 0xffe6) ||
-    (codePoint >= 0x1f300 && codePoint <= 0x1faff)
-  );
-}
-
 export function graphemeBoundaries(value: string): readonly number[] {
-  return calculateMetrics(value, true).boundaries;
+  return calculateMetrics(value, true, DEFAULT_UNICODE_PROFILE).boundaries;
 }
 
 function runtimeGraphemeSegments(value: string): readonly GraphemeSegment[] {

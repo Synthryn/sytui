@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { TextSelectionController, type TextSelectionFrame } from "../src/text-selection.ts";
 
 const frame: TextSelectionFrame = {
+  unicodeProfile: "sytui-unicode-17-narrow-v1",
   columns: 6,
   rows: 2,
   spans: [
@@ -58,6 +59,7 @@ describe("TextSelectionController", () => {
     { expected: "world 界", target: 13 },
   ])("extends a repeated word click outward to $expected", ({ expected, target }) => {
     const wordFrame: TextSelectionFrame = {
+      unicodeProfile: "sytui-unicode-17-narrow-v1",
       columns: 20,
       rows: 1,
       spans: [
@@ -76,6 +78,7 @@ describe("TextSelectionController", () => {
   it("does not navigate or copy until explicitly active and skips non-selectable cells", () => {
     const controller = new TextSelectionController({
       frame: {
+        unicodeProfile: "sytui-unicode-17-narrow-v1",
         columns: 3,
         rows: 1,
         spans: [
@@ -96,17 +99,72 @@ describe("TextSelectionController", () => {
     expect(controller.dispatchKeyboard({ key: "c", modifiers: ["control"] }).handled).toBe(false);
   });
 
+  it("uses the producing Unicode profile for ambiguous grapheme widths", () => {
+    const narrow = new TextSelectionController({
+      frame: {
+        unicodeProfile: "sytui-unicode-17-narrow-v1",
+        columns: 1,
+        rows: 1,
+        spans: [{ row: 0, column: 0, width: 1, text: "·" }],
+      },
+    });
+    expect(narrow.select({ column: 0, row: 0 }).selectedText).toBe("·");
+
+    const wide = new TextSelectionController({
+      frame: {
+        unicodeProfile: "sytui-unicode-17-cjk-wide-v1",
+        columns: 2,
+        rows: 1,
+        spans: [{ row: 0, column: 0, width: 2, text: "·" }],
+      },
+    });
+    expect(wide.select({ column: 1, row: 0 }).selection).toEqual({
+      anchor: { column: 0, row: 0 },
+      extent: { column: 1, row: 0 },
+    });
+    expect(wide.copy()).toBe("·");
+  });
+
+  it("fails closed for missing or unknown Unicode profiles", () => {
+    const missing = { ...frame };
+    Reflect.deleteProperty(missing, "unicodeProfile");
+    expect(() => new TextSelectionController({ frame: missing })).toThrow(/Unicode profile/);
+    const unknown = { ...frame };
+    Object.defineProperty(unknown, "unicodeProfile", {
+      configurable: true,
+      value: "sytui-unicode-18-narrow-v1",
+    });
+    expect(() => new TextSelectionController({ frame: unknown })).toThrow(/Unicode profile/);
+  });
+
   it("rejects unbounded, overlapping, malformed, and inconsistent cell metadata", () => {
     expect(
-      () => new TextSelectionController({ frame: { columns: 32_769, rows: 1, spans: [] } }),
+      () =>
+        new TextSelectionController({
+          frame: {
+            unicodeProfile: "sytui-unicode-17-narrow-v1",
+            columns: 32_769,
+            rows: 1,
+            spans: [],
+          },
+        }),
     ).toThrow(/bounded dimensions/);
     expect(
-      () => new TextSelectionController({ frame: { columns: 1_000, rows: 1_001, spans: [] } }),
+      () =>
+        new TextSelectionController({
+          frame: {
+            unicodeProfile: "sytui-unicode-17-narrow-v1",
+            columns: 1_000,
+            rows: 1_001,
+            spans: [],
+          },
+        }),
     ).toThrow(/cell limit/);
     expect(
       () =>
         new TextSelectionController({
           frame: {
+            unicodeProfile: "sytui-unicode-17-narrow-v1",
             columns: 1,
             rows: 65_537,
             spans: Array.from({ length: 65_537 }, (_, row) => ({
@@ -122,6 +180,7 @@ describe("TextSelectionController", () => {
       () =>
         new TextSelectionController({
           frame: {
+            unicodeProfile: "sytui-unicode-17-narrow-v1",
             columns: 2,
             rows: 1,
             spans: [
@@ -134,13 +193,19 @@ describe("TextSelectionController", () => {
     expect(
       () =>
         new TextSelectionController({
-          frame: { columns: 2, rows: 1, spans: [{ row: 0, column: 0, width: 2, text: "e\u0301" }] },
+          frame: {
+            unicodeProfile: "sytui-unicode-17-narrow-v1",
+            columns: 2,
+            rows: 1,
+            spans: [{ row: 0, column: 0, width: 2, text: "e\u0301" }],
+          },
         }),
     ).toThrow(/grapheme-width/);
     expect(
       () =>
         new TextSelectionController({
           frame: {
+            unicodeProfile: "sytui-unicode-17-narrow-v1",
             columns: 2,
             rows: 1,
             spans: [

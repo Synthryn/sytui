@@ -147,6 +147,8 @@ export type { NormalizedScene, SceneIdScopes } from "./scene-admission.ts";
 export {
   DEFAULT_UNICODE_PROFILE,
   isUnicodeProfileId,
+  unicodeProfileCellWidth,
+  unicodeProfileGraphemeWidths,
   UNICODE_PROFILE_IDS,
 } from "./unicode-profile.ts";
 export type { UnicodeProfileId } from "./unicode-profile.ts";
