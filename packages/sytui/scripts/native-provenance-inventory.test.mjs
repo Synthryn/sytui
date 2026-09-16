@@ -36,7 +36,7 @@ test("native inventory excludes workspace and producer dev-only feature activati
   assert.equal(inventory.packages.length, 32);
   const rustix = inventory.packages.find((candidate) => candidate.name === "rustix");
   assert.ok(rustix);
-  assert.deepEqual(rustix.features, ["alloc", "fs", "process", "pty", "std", "termios"]);
+  assert.deepEqual(rustix.features, ["alloc", "fs", "process", "pty", "std", "system", "termios"]);
   const napi = inventory.packages.find((candidate) => candidate.name === "napi");
   assert.ok(napi);
   assert.deepEqual(napi.features, ["napi1", "napi2", "napi3", "napi4"]);
