@@ -55,6 +55,7 @@ const ui = await import("sytui/ui");
 
 test("compiled facade entrypoint exposes the application lifecycle", () => {
   assert.deepEqual(Object.keys(facade).toSorted(), [
+    "DEFAULT_FOOTER_HEIGHT",
     "DEFAULT_RESOURCE_PROFILE",
     "DEFAULT_STYLE_CONTRAST_RATIO",
     "MAX_LOCAL_FAILURE_DIAGNOSTIC_BYTES",
@@ -110,6 +111,7 @@ test("compiled facade entrypoint exposes the application lifecycle", () => {
     assert.equal(typeof facade[name], "function", `missing compiled sytui export: ${name}`);
   }
   assert.equal(typeof facade.DEFAULT_RESOURCE_PROFILE, "object");
+  assert.equal(facade.DEFAULT_FOOTER_HEIGHT, 12);
   assert.equal(typeof facade.createAppSource, "function");
   assert.equal(typeof facade.staticSource, "function");
   assert.equal(facade.cx("col", false, ["gap-1", null, "bg-surface"]), "col gap-1 bg-surface");
