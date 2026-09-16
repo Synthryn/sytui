@@ -16,7 +16,7 @@ import { Spacer } from "../layout-primitives.ts";
 import { withResponsiveColumns } from "../responsive.ts";
 import { boundedColumns, suffixedId } from "./shell-policy.ts";
 import { mergeUIClassName } from "../theme.ts";
-import { boundedText } from "../catalogue-phase2-shared.ts";
+import { boundedGraphemeText } from "../catalogue-phase2-shared.ts";
 
 export type CatalogueTone = "default" | "muted" | "accent" | "danger" | "success";
 export type StatusBarRegion = "left" | "center" | "right";
@@ -101,7 +101,7 @@ function renderStatusBar(props: StatusBarProps): UIElement {
     ...rest
   } = props;
   const safeColumns = boundedColumns(columns);
-  const safeSeparator = boundedStatusSeparator(separator, MAX_STATUS_TEXT_LENGTH, "");
+  const safeSeparator = boundedStatusText(separator, MAX_STATUS_TEXT_LENGTH, "");
   const normalized = normalizeItems(items, compact, noColor, safeSeparator);
   const selection = selectItems(normalized, safeColumns);
   const sourceStyle = mergeUIStyle(rest.style, partStyles?.root?.style);
@@ -212,12 +212,12 @@ function normalizeItems(
     const id = String(item.id);
     if (seen.has(id)) continue;
     seen.add(id);
-    const label = boundedText(item.label, MAX_STATUS_TEXT_LENGTH, "status");
+    const label = boundedStatusText(item.label, MAX_STATUS_TEXT_LENGTH, "status");
     const value = item.value === undefined ? undefined : String(item.value);
     const tone = item.tone ?? "default";
     const showMarker = noColor && tone !== "default";
     const marker = showMarker ? `${statusMarker(tone)} ` : "";
-    const text = boundedText(
+    const text = boundedStatusText(
       `${marker}${compact ? (value ?? label) : value === undefined ? label : `${label}: ${value}`}`,
       MAX_STATUS_TEXT_LENGTH,
       label,
@@ -503,7 +503,7 @@ function textWidth(value: string): number {
   );
 }
 
-function boundedStatusSeparator(value: string, maximum: number, fallback: string): string {
+function boundedStatusText(value: string, maximum: number, fallback: string): string {
   const source = value.length > 0 ? value : fallback;
-  return source.length <= maximum ? source : boundedGraphemePrefix(source, maximum);
+  return boundedGraphemeText(source, maximum, fallback);
 }

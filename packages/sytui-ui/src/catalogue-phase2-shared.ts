@@ -159,7 +159,16 @@ export function formatNumber(value: number): string {
 export function boundedText(value: string | undefined, maximum: number, fallback: string): string {
   const normalized = (value ?? "").replace(/[\r\n]+/gu, " ").trim();
   if (normalized.length === 0) return fallback;
-  const result = boundedGraphemePrefix(normalized, maximum);
+  return boundedGraphemeText(normalized, maximum, fallback);
+}
+
+export function boundedGraphemeText(
+  value: string | undefined,
+  maximum: number,
+  fallback: string,
+): string {
+  const source = value ?? fallback;
+  const result = boundedGraphemePrefix(source, maximum);
   return result.length === 0 ? fallback : result;
 }
 

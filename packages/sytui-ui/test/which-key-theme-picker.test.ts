@@ -47,6 +47,39 @@ function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
 }
 
 describe("@sytui/ui which-key", () => {
+  it("preserves nonblank which-key whitespace and line breaks", () => {
+    const view = WhichKey({
+      label: " shortcuts\n",
+      inspection: {
+        layers: [],
+        truncated: false,
+        legend: [
+          {
+            commandId: "item.next",
+            label: " next\n",
+            source: "application",
+            layer: " default\n",
+            targetId: null,
+            disabled: false,
+            active: true,
+            routes: [
+              {
+                signature: "n",
+                display: " n\n",
+                sequence: [],
+                multiStroke: false,
+              },
+            ],
+          },
+        ],
+      },
+    });
+
+    expect(view.props.semantics).toMatchObject({ name: " shortcuts\n" });
+    expect(view.children[0]?.props.semantics).toMatchObject({ name: " next\n" });
+    expect(view.children[0]?.props.semantics).toMatchObject({ value: " n\n" });
+  });
+
   it("projects inspected routes as actionable keyboard and pointer options", () => {
     const view = WhichKey({ inspection: compileInspection(), prefix: "G", columns: 20 });
     expect(semanticField(view, "role")).toBe("listbox");

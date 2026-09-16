@@ -11,6 +11,16 @@ function required<Value>(value: Value | undefined, message: string): Value {
 }
 
 describe("@sytui/ui feedback catalogue", () => {
+  it("preserves nonblank feedback whitespace and line breaks", () => {
+    const alert = Alert({ label: " alert\n", message: " message\n", description: " detail\n" });
+
+    expect(alert.props.semantics).toMatchObject({
+      name: " alert\n",
+      value: " message\n",
+      description: " detail\n",
+    });
+  });
+
   it("renders an assertive alert with a paired dismiss action", () => {
     const alert = Alert({
       label: "sync error",

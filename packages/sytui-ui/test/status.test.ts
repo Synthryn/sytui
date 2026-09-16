@@ -97,6 +97,19 @@ describe("StatusBar", () => {
     expect(status.children[1]?.props).toMatchObject({ text: " | " });
   });
 
+  it("preserves nonempty item whitespace and line breaks while bounding graphemes", () => {
+    const status = StatusBar({
+      columns: 80,
+      separator: "\n | \n",
+      items: [
+        { id: "left", label: " left\n" },
+        { id: "right", label: "right\t", value: " value\n" },
+      ],
+    });
+
+    expect(textContent(status)).toBe(" left\n\n | \nright\t:  value\n");
+  });
+
   it.each([
     { columns: 80, compact: false, expected: "run: ready" },
     { columns: 20, compact: true, expected: "ready" },

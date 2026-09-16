@@ -28,7 +28,7 @@ import { mergeUIClassName, UI_THEME_CLASS_NAMES } from "./theme.ts";
 import { boundedColumns, responsiveMode, suffixedId } from "./catalogue/shell-policy.ts";
 import { withModalBackdrop } from "./shell-render-helpers.ts";
 import { withResponsiveColumns } from "./responsive.ts";
-import { boundedText } from "./catalogue-phase2-shared.ts";
+import { boundedGraphemeText } from "./catalogue-phase2-shared.ts";
 
 /** Semantic tones shared by transient and persistent feedback surfaces. */
 export type FeedbackTone = "info" | "success" | "warning" | "danger";
@@ -768,4 +768,10 @@ function boundedDetails(details: string | readonly string[] | undefined): readon
 
 function boundedOptional(value: string | undefined, maximum: number): string | undefined {
   return value === undefined ? undefined : boundedText(value, maximum, "");
+}
+
+function boundedText(value: string | undefined, maximum: number, fallback: string): string {
+  if (value === undefined) return fallback;
+  const bounded = boundedGraphemeText(value, maximum, fallback);
+  return bounded.trim().length === 0 ? fallback : bounded;
 }
