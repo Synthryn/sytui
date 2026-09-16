@@ -279,8 +279,11 @@ function expectedText(scenario: PairedScenario, text: ReturnType<typeof readText
 }
 
 function expectedRender(scenario: PairedScenario, render: ReturnType<typeof readRender>): void {
-  if (render.lines.length < scenario.expected.minimumRenderLines) {
-    throw new PairedSemanticValidationError("render output has too few lines for the scenario");
+  const nonEmptyLines = render.lines.filter((line) => line.length > 0).length;
+  if (nonEmptyLines < scenario.expected.minimumNonEmptyRenderLines) {
+    throw new PairedSemanticValidationError(
+      "render output has too few non-empty lines for the scenario",
+    );
   }
   const renderedText = render.lines.join("\n");
   for (const fragment of scenario.expected.renderIncludes) {
@@ -324,20 +327,28 @@ function semanticHash(
       key: entry.key,
       targetId: entry.targetId,
     })),
-    layout: scenario.expected.layout.map((expected) => {
-      const actual = layout.find((node) => node.id === expected.id);
-      return {
-        id: expected.id,
-        label: actual?.label ?? expected.label,
-        role: actual?.role ?? expected.role,
-      };
-    }),
-    renderIncludes: scenario.expected.renderIncludes,
+    layout: layout
+      .map((node) => ({
+        id: node.id,
+        label: node.label,
+        rect: {
+          column: node.rect.column,
+          height: node.rect.height,
+          row: node.rect.row,
+          width: node.rect.width,
+        },
+        role: node.role,
+      }))
+      .toSorted((left, right) => left.id.localeCompare(right.id)),
+    render: {
+      columns: render.columns,
+      lines: render.lines,
+      rows: render.rows,
+    },
     scenarioId: scenario.id,
-    text: scenario.expected.text.map((expected) => {
-      const actual = text.find((node) => node.id === expected.id);
-      return { id: expected.id, value: actual?.value ?? expected.value };
-    }),
+    text: text
+      .map((node) => ({ id: node.id, value: node.value }))
+      .toSorted((left, right) => left.id.localeCompare(right.id)),
     viewport: { columns: render.columns, rows: render.rows },
   };
   return createHash("sha256").update(canonicalJson(witness), "utf8").digest("hex");

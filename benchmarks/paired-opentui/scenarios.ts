@@ -17,7 +17,7 @@ const COMMON_SCENARIOS: readonly PairedScenario[] = Object.freeze([
         Object.freeze({ id: "content", label: "content", role: "region" as const }),
         Object.freeze({ id: "footer", label: "footer", role: "region" as const }),
       ]),
-      minimumRenderLines: 3,
+      minimumNonEmptyRenderLines: 2,
       renderIncludes: Object.freeze(["Dashboard", "Ready"]),
       text: Object.freeze([
         Object.freeze({ id: "title", value: "Dashboard" }),
@@ -45,7 +45,7 @@ const COMMON_SCENARIOS: readonly PairedScenario[] = Object.freeze([
         Object.freeze({ id: "root", label: "text sample", role: "root" as const }),
         Object.freeze({ id: "paragraph", label: "paragraph", role: "paragraph" as const }),
       ]),
-      minimumRenderLines: 2,
+      minimumNonEmptyRenderLines: 3,
       renderIncludes: Object.freeze(["Common text", "wraps", "viewport"]),
       text: Object.freeze([
         Object.freeze({
@@ -91,7 +91,7 @@ const COMMON_SCENARIOS: readonly PairedScenario[] = Object.freeze([
         Object.freeze({ id: "first", label: "First", role: "button" as const }),
         Object.freeze({ id: "second", label: "Second", role: "button" as const }),
       ]),
-      minimumRenderLines: 2,
+      minimumNonEmptyRenderLines: 2,
       renderIncludes: Object.freeze(["First", "Second"]),
       text: Object.freeze([
         Object.freeze({ id: "first-label", value: "First" }),

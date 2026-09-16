@@ -137,7 +137,31 @@ function observationFor(scenario: PairedScenario): PairedObservation {
   }
 }
 
-function fakeAdapter(engine: "sytui" | "opentui", phases: string[] = []): PairedBenchmarkAdapter {
+type Mutation = "rect" | "render";
+
+function mutateObservation(observation: PairedObservation, mutation: Mutation): PairedObservation {
+  if (mutation === "rect") {
+    return {
+      ...observation,
+      layout: observation.layout.map((node) =>
+        node.id === "content" ? { ...node, rect: { ...node.rect, row: 3 } } : node,
+      ),
+    };
+  }
+  return {
+    ...observation,
+    render: {
+      ...observation.render,
+      lines: observation.render.lines.map((line, index) => (index === 3 ? "changed" : line)),
+    },
+  };
+}
+
+function fakeAdapter(
+  engine: "sytui" | "opentui",
+  phases: string[] = [],
+  mutation: Mutation | null = null,
+): PairedBenchmarkAdapter {
   return {
     manifest: {
       adapterId: `fake-${engine}`,
@@ -150,7 +174,10 @@ function fakeAdapter(engine: "sytui" | "opentui", phases: string[] = []): Paired
     },
     run: (scenario, context) => {
       phases.push(`${engine}:${context.phase}`);
-      return observationFor(scenario);
+      const observation = observationFor(scenario);
+      return context.phase === "measure" && mutation !== null
+        ? mutateObservation(observation, mutation)
+        : observation;
     },
   };
 }
@@ -201,6 +228,28 @@ describe("paired SyTUI/OpenTUI benchmark harness", () => {
       "observation.render dimensions do not match the viewport",
     );
   });
+
+  it.each(["rect", "render"] as const)(
+    "rejects a %s mutation after semantic preflight",
+    async (mutation) => {
+      const scenario = requiredScenario(0);
+      const baseline = assertPairedObservation(scenario, observationFor(scenario));
+      const changed = assertPairedObservation(
+        scenario,
+        mutateObservation(observationFor(scenario), mutation),
+      );
+      expect(changed.semanticHash).not.toBe(baseline.semanticHash);
+      await expect(
+        runPairedBenchmark({
+          adapters: [fakeAdapter("sytui", [], mutation), fakeAdapter("opentui")],
+          bootstrapResamples: 4,
+          scenarios: [scenario],
+          samples: 2,
+          warmup: 0,
+        }),
+      ).rejects.toThrow("changed its timed semantic witness");
+    },
+  );
 
   it("keeps source, lock, and artifact identities in machine-readable provenance", async () => {
     const scenario = requiredScenario(1);

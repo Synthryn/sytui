@@ -51,7 +51,7 @@ export interface PairedScenarioExpectation {
   readonly layout: readonly PairedExpectedLayoutNode[];
   readonly text: readonly PairedExpectedText[];
   readonly renderIncludes: readonly string[];
-  readonly minimumRenderLines: number;
+  readonly minimumNonEmptyRenderLines: number;
   readonly input: readonly PairedExpectedInput[];
 }
 
