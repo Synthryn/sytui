@@ -66,7 +66,8 @@ export const REQUIRED_PUBLIC_IMPORTS = Object.freeze([
   "sytui",
 ]);
 
-export function packageEntries() {
+export function packageEntries(packageNames = PUBLIC_PACKAGE_NAMES) {
+  const expected = new Set(packageNames);
   const entries = new Map();
   for (const entry of readdirSync(PACKAGES_ROOT, { withFileTypes: true })) {
     if (!entry.isDirectory() || (entry.name !== "sytui" && !entry.name.startsWith("sytui-"))) {
@@ -78,6 +79,7 @@ export function packageEntries() {
     const manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
     if (typeof manifest.name !== "string")
       throw new Error(`missing package name in ${manifestPath}`);
+    if (!expected.has(manifest.name)) continue;
     entries.set(manifest.name, { directory, manifest });
   }
   return entries;

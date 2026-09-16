@@ -202,7 +202,8 @@ function readJson(path) {
   return JSON.parse(readFileSync(path, "utf8"));
 }
 
-function packageManifests() {
+function packageManifests(packageNames = EXPECTED_PACKAGE_NAMES) {
+  const expected = new Set(packageNames);
   return readdirSync(PACKAGES_ROOT, { withFileTypes: true })
     .filter(
       (entry) =>
@@ -210,8 +211,13 @@ function packageManifests() {
         /^sytui(?:-|$)/u.test(entry.name) &&
         existsSync(join(PACKAGES_ROOT, entry.name, "package.json")),
     )
-    .toSorted((left, right) => left.name.localeCompare(right.name))
-    .map((entry) => readJson(join(PACKAGES_ROOT, entry.name, "package.json")));
+    .map((entry) => ({
+      directory: entry.name,
+      manifest: readJson(join(PACKAGES_ROOT, entry.name, "package.json")),
+    }))
+    .filter(({ manifest }) => expected.has(manifest.name))
+    .toSorted((left, right) => left.directory.localeCompare(right.directory))
+    .map(({ manifest }) => manifest);
 }
 
 function workspaceManifests() {
@@ -335,14 +341,15 @@ function assertWorkspaceLockEntry(lockEntry, manifest, workspacePath) {
   }
 }
 
-function assertWorkspaceManifestLockfile() {
-  const rootManifest = readJson(ROOT_MANIFEST);
-  const lockfile = readJson(join(REPOSITORY_ROOT, "package-lock.json"));
+function assertWorkspaceManifestLockfile({
+  rootManifest = readJson(ROOT_MANIFEST),
+  lockfile = readJson(join(REPOSITORY_ROOT, "package-lock.json")),
+  manifests = workspaceManifests(),
+} = {}) {
   assert.equal(lockfile.lockfileVersion, 3);
   assert.deepEqual(lockfile.packages[""].workspaces, rootManifest.workspaces);
   assert.deepEqual(lockfile.packages[""].devDependencies, rootManifest.devDependencies);
 
-  const manifests = workspaceManifests();
   const names = manifests.map(({ manifest }) => manifest.name);
   assert.equal(new Set(names).size, names.length, "workspace package names must be unique");
   for (const { directory, manifest } of manifests) {
@@ -354,11 +361,11 @@ function assertWorkspaceManifestLockfile() {
     assert.deepEqual(link, { resolved: workspacePath, link: true }, `${manifest.name} link`);
   }
 
-  const packageNames = new Set(EXPECTED_PACKAGE_NAMES);
+  const workspaceNames = new Set(names);
   for (const path of Object.keys(lockfile.packages)) {
-    if (!path.startsWith("node_modules/@sytui/")) continue;
+    if (!path.startsWith("node_modules/") || lockfile.packages[path]?.link !== true) continue;
     const name = path.slice("node_modules/".length);
-    assert.equal(packageNames.has(name), true, `stale internal package link: ${name}`);
+    assert.equal(workspaceNames.has(name), true, `stale internal package link: ${name}`);
   }
 }
 
@@ -936,6 +943,28 @@ test("keeps runtime dependency declarations aligned with package source", () =>
 
 test("keeps workspace manifests, lockfile entries, and package links synchronized", () =>
   assertWorkspaceManifestLockfile());
+
+test("rejects a missing release package from the packed inventory", () => {
+  const entries = packageEntries(EXPECTED_PACKAGE_NAMES);
+  entries.delete("@sytui/core");
+  entries.set("@sytui/unknown", { directory: "unused", manifest: { name: "@sytui/unknown" } });
+  assert.throws(
+    () => assertPackageInventory(EXPECTED_PACKAGE_NAMES, entries),
+    /missing extraction package manifest for @sytui\/core/u,
+  );
+});
+
+test("rejects an unknown workspace package link", () => {
+  const lockfile = readJson(join(REPOSITORY_ROOT, "package-lock.json"));
+  lockfile.packages["node_modules/@example/unknown"] = {
+    resolved: "examples/sytui-showcase",
+    link: true,
+  };
+  assert.throws(
+    () => assertWorkspaceManifestLockfile({ lockfile }),
+    /stale internal package link: @example\/unknown/u,
+  );
+});
 
 test("keeps public export and declared archive paths unique and safe", () =>
   assertExportAndArchivePaths());
