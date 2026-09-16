@@ -2265,7 +2265,7 @@ describe("sytui public facade", () => {
     const running = runApp(appOptions(input, output));
 
     await waitForInput(input);
-    input.emit("data", new TextEncoder().encode(`${ESC}[1103:1071:99;5u`));
+    input.emit("data", new TextEncoder().encode(`${ESC}[1103::99;5u`));
 
     await expect(running).resolves.toMatchObject({ outcome: "closed", inputEvents: 1 });
     expect(input.rawCalls).toEqual([true, false]);

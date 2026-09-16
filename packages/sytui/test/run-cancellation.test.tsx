@@ -116,7 +116,7 @@ describe("sytui run lifecycle cancellation", () => {
     },
     {
       label: "an uppercase base-layout key",
-      sequence: "\u001b[97:65:67;5u",
+      sequence: "\u001b[97::67;5u",
     },
   ])("closes and restores terminal modes for Kitty Ctrl-C from $label", async ({ sequence }) => {
     const input = new TestInput();
