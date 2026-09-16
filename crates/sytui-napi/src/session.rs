@@ -1702,27 +1702,6 @@ mod resident_accounting_tests {
     }
 
     #[test]
-    fn incompressible_dense_cells_are_rejected_by_the_default_limit() {
-        let cells = (0..(80 * 512))
-            .map(|index| {
-                let mut cell = cell("empty", None, "");
-                cell.style_id = format!("{index:0128}");
-                cell
-            })
-            .collect::<Vec<_>>();
-        let compact = Arc::new(CompactFrameCells::from_native(cells).expect("compact cells"));
-        let resident_bytes = compact_frame_cells_resident_bytes(&compact).expect("resident bytes");
-        let mut state = super::SessionState::with_event_limit(1);
-        state.maximum_output = super::DEFAULT_OUTPUT_BYTES;
-
-        assert!(resident_bytes > state.maximum_output);
-        assert_eq!(
-            state.reserve_completed_event(resident_bytes).expect_err("oversized cells").kind(),
-            crate::BindingErrorKind::InvalidState
-        );
-    }
-
-    #[test]
     fn resident_capacity_multiplication_is_overflow_safe() {
         let mut total = 0;
         assert!(add_capacity::<u128>(&mut total, usize::MAX).is_err());
@@ -7575,6 +7554,34 @@ mod viewport_tests {
             .expect("encoded component-like batch")
     }
 
+    fn incompressible_dense_batch(transaction: u64) -> Vec<u8> {
+        let mut operations = Vec::new();
+        let value = text(
+            "abcdefghijklmnopqrstabcdefghijklmnopqrstabcdefghijklmnopqrstabcdefghijklmnopqrst",
+        );
+        let mut next_node = 2;
+        for _ in 0..512 {
+            let item = handle(next_node);
+            next_node += 1;
+            operations.extend([
+                Mutation::CreateText { handle: item, parent: handle(1), text: value.clone() },
+                Mutation::SetStyle {
+                    handle: item,
+                    name: text("foreground"),
+                    value: PropertyValue::Text(text(&format!("truecolor:{next_node:06x}"))),
+                },
+                Mutation::Append { parent: handle(1), child: item },
+            ]);
+        }
+        operations.push(Mutation::Commit {
+            transaction: TransactionId::new(transaction).expect("transaction"),
+        });
+        MutationBatch::new(CURRENT_PROTOCOL_REVISION, operations)
+            .expect("incompressible dense batch")
+            .encode()
+            .expect("encoded incompressible dense batch")
+    }
+
     fn long_child_batch(transaction: u64) -> Vec<u8> {
         MutationBatch::new(
             CURRENT_PROTOCOL_REVISION,
@@ -7951,6 +7958,51 @@ mod viewport_tests {
         assert!(error.message().contains("completed frame payload"));
         assert_eq!(session.pending_output_handle().expect("output query"), 0);
         assert_eq!(session.state.lock().expect("state lock").completed_event_bytes, 0);
+        session.dispose_handle().expect("dispose");
+    }
+
+    #[test]
+    fn incompressible_completed_frame_rejects_before_publication() {
+        let session = NativeSession::with_event_limit(2);
+        session
+            .commit_with_context_handle(&root_batch(1), context(1))
+            .expect("initial frame admission");
+        assert!(session.wait_for_commit_handle("1").expect("initial frame settlement"));
+        session.drain_events_handle(1).expect("initial event drain");
+        session.drain_output_handle(u32::MAX).expect("initial output drain");
+        let retained_bytes = {
+            let state = session.state.lock().expect("state lock");
+            assert!(state.completed.is_empty());
+            assert_eq!(
+                state.last_applied_commit.as_ref().expect("initial applied witness").transaction,
+                1
+            );
+            state.completed_event_bytes
+        };
+        assert!(retained_bytes > 0);
+
+        let mut dense = context(2);
+        dense.columns = 80;
+        dense.rows = 512;
+        session
+            .commit_with_context_handle(&incompressible_dense_batch(2), dense)
+            .expect("incompressible frame admission");
+        assert!(session.wait_for_commit_handle("2").expect("incompressible frame settlement"));
+
+        let error =
+            session.drain_events_handle(1).expect_err("incompressible completed frame must fail");
+        assert_eq!(error.kind(), BindingErrorKind::InvalidState);
+        assert!(error.message().contains("completed frame payload exceeds resident byte limit"));
+        assert_eq!(session.pending_output_handle().expect("output query"), 0);
+        assert_eq!(session.pending_ready_events_handle().expect("ready event query"), 0);
+        let state = session.state.lock().expect("state lock");
+        assert_eq!(state.completed_event_bytes, retained_bytes);
+        assert!(state.completed.is_empty());
+        assert_eq!(
+            state.last_applied_commit.as_ref().expect("preserved applied witness").transaction,
+            1
+        );
+        drop(state);
         session.dispose_handle().expect("dispose");
     }
 
