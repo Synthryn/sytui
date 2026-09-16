@@ -190,6 +190,7 @@ describe("sytui public facade", () => {
       "start",
       "step",
       "styleEnvironment",
+      "textSelection",
       "whenIdle",
     ]);
     await app.dispose();
