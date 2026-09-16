@@ -354,6 +354,28 @@ void test("accepts only byte-identical current manifest aliases", () => {
       expected: /revision ledger does not close manifest history/u,
     },
     {
+      label: "unknown core suffix",
+      mutate(fixture) {
+        copyCurrentManifestAliases(fixture);
+        writeFileSync(
+          join(fixture, "spec/sytui/manifest-foo.json"),
+          readFileSync(join(fixture, "spec/sytui/manifest.json")),
+        );
+      },
+      expected: /revision ledger does not close manifest history/u,
+    },
+    {
+      label: "unknown native suffix",
+      mutate(fixture) {
+        copyCurrentManifestAliases(fixture);
+        writeFileSync(
+          join(fixture, "spec/sytui/native-slice-manifest-foo.json"),
+          readFileSync(join(fixture, "spec/sytui/native-slice-manifest.json")),
+        );
+      },
+      expected: /revision ledger does not close manifest history/u,
+    },
+    {
       label: "modified core alias",
       mutate(fixture) {
         copyCurrentManifestAliases(fixture);
