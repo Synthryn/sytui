@@ -207,10 +207,7 @@ function packageManifests(packagesRoot = PACKAGES_ROOT) {
   const releaseNames = new Set(EXPECTED_PACKAGE_NAMES);
   const discovered = readdirSync(packagesRoot, { withFileTypes: true })
     .filter(
-      (entry) =>
-        entry.isDirectory() &&
-        /^sytui(?:-|$)/u.test(entry.name) &&
-        existsSync(join(packagesRoot, entry.name, "package.json")),
+      (entry) => entry.isDirectory() && existsSync(join(packagesRoot, entry.name, "package.json")),
     )
     .map((entry) => ({
       directory: entry.name,
@@ -988,7 +985,7 @@ test("rejects an unexpected package before deriving the release subset", () => {
         `${JSON.stringify({ name, private: name === "@sytui/react" })}\n`,
       );
     }
-    const unexpectedDirectory = join(directory, "sytui-extra");
+    const unexpectedDirectory = join(directory, "extra");
     mkdirSync(unexpectedDirectory);
     writeFileSync(
       join(unexpectedDirectory, "package.json"),
