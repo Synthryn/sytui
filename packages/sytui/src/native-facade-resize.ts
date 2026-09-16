@@ -33,9 +33,14 @@ export function createNativeFacadeResizeHandler(
     const session = options.session();
     if (session === null)
       throw new Error("native resize arrived before the native session started");
-    if (options.viewport.columns === columns && options.viewport.rows === rows) return;
     session.resize(columns, rows);
     const renderDimensions = options.renderDimensions?.() ?? { columns, rows };
+    if (
+      options.viewport.columns === renderDimensions.columns &&
+      options.viewport.rows === renderDimensions.rows
+    ) {
+      return;
+    }
     options.viewport.columns = renderDimensions.columns;
     options.viewport.rows = renderDimensions.rows;
     const viewportEpoch = options.viewportEpoch() + 1n;

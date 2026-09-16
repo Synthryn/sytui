@@ -125,7 +125,11 @@ function resolveNodeEnvironment<State, Root>(
   input: StdioInputStream,
   output: StdioOutputStream,
 ): NodeTerminalEnvironment {
-  const remote = options.remote ?? options.environment?.remote ?? false;
+  const remote = resolveRemote(
+    options.remote,
+    options.environment?.remote,
+    input !== process.stdin || output !== process.stdout,
+  );
   const hostEnvironment = resolveHostEnvironment(options.environment, input, output, !remote);
   const inputSupportsRawMode = hasRawMode(input);
   const requestedRawMode = options.environment?.rawModeAvailable;
@@ -175,6 +179,13 @@ function hasRawMode(input: StdioInputStream): boolean {
 
 function isBooleanTrue(value: unknown): value is true {
   return value === true;
+}
+
+function resolveRemote(option: unknown, environment: unknown, customStreams: boolean): boolean {
+  if (!isOptionalBoolean(option) || !isOptionalBoolean(environment)) {
+    throw new TypeError("remote must be a boolean");
+  }
+  return option ?? environment ?? customStreams;
 }
 
 function resolveHostEnvironment(

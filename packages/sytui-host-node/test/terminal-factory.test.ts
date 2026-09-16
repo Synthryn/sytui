@@ -685,6 +685,7 @@ describe("terminal app factory", () => {
           rawModeAvailable: true,
           term: "xterm-256color",
         },
+        remote: false,
       });
 
       expect(runtime.selection).toMatchObject({
@@ -769,7 +770,7 @@ describe("terminal app factory", () => {
     await expect(runtime.host.close()).resolves.toMatchObject({ outcome: "closed" });
   });
 
-  it("does not inherit local terminal identity for an explicitly remote custom stream", () => {
+  it("defaults explicitly supplied custom streams to remote environment isolation", () => {
     withProcessEnvironment({ term: "xterm-256color" }, () => {
       const runtime = createNodeTerminalApp({
         ...factoryOptions(new FactoryInput(), new FactoryOutput()),
@@ -778,15 +779,74 @@ describe("terminal app factory", () => {
           outputIsTTY: true,
           platform: "linux",
           rawModeAvailable: true,
-          remote: true,
         },
-        remote: true,
       });
 
       expect(runtime.selection.kind).toBe("plain");
       expect(runtime.selection.profile).toEqual({ kind: "plain" });
       runtime.app.dispose();
     });
+  });
+
+  it("allows custom streams to opt into local ambient terminal identity", () => {
+    withProcessEnvironment({ term: "xterm-256color" }, () => {
+      const runtime = createNodeTerminalApp({
+        ...factoryOptions(new FactoryInput(), new FactoryOutput()),
+        environment: {
+          inputIsTTY: true,
+          outputIsTTY: true,
+          platform: "linux",
+          rawModeAvailable: true,
+        },
+        remote: false,
+      });
+
+      expect(runtime.selection.kind).toBe("posix-tty");
+      expect(runtime.selection.profile).toEqual({
+        kind: "terminfo",
+        name: "xterm-256color",
+      });
+      runtime.app.dispose();
+    });
+  });
+
+  it("lets an explicit remote option override a local environment hint", () => {
+    withProcessEnvironment({ term: "xterm-256color" }, () => {
+      const runtime = createNodeTerminalApp({
+        ...factoryOptions(new FactoryInput(), new FactoryOutput()),
+        environment: {
+          inputIsTTY: true,
+          outputIsTTY: true,
+          platform: "linux",
+          rawModeAvailable: true,
+          remote: false,
+        },
+        remote: true,
+      });
+
+      expect(runtime.selection.kind).toBe("plain");
+      runtime.app.dispose();
+    });
+  });
+
+  it("rejects a non-boolean remote option", () => {
+    const options = {
+      ...factoryOptions(new FactoryInput(), new FactoryOutput()),
+      environment: {},
+    };
+    Reflect.set(options, "remote", "true");
+
+    expect(() => createNodeTerminalApp(options)).toThrow("remote must be a boolean");
+  });
+
+  it("rejects a non-boolean environment remote option", () => {
+    const options = {
+      ...factoryOptions(new FactoryInput(), new FactoryOutput()),
+      environment: {},
+    };
+    Reflect.set(options.environment, "remote", "true");
+
+    expect(() => createNodeTerminalApp(options)).toThrow("remote must be a boolean");
   });
 
   it("rejects captured output unless split-footer owns the stream", () => {
@@ -1061,6 +1121,7 @@ describe("terminal app factory", () => {
           platform: "linux",
           rawModeAvailable: true,
         },
+        remote: false,
       });
 
       expect(runtime.selection.kind).toBe("posix-tty");
@@ -1080,6 +1141,7 @@ describe("terminal app factory", () => {
           platform: "linux",
           rawModeAvailable: true,
         },
+        remote: false,
       });
 
       expect(runtime.selection.kind).toBe("posix-tty");
@@ -1101,6 +1163,7 @@ describe("terminal app factory", () => {
           platform: "linux",
           rawModeAvailable: true,
         },
+        remote: false,
       });
 
       expect(runtime.selection.kind).toBe("plain");
@@ -1963,6 +2026,7 @@ describe("terminal app factory", () => {
             platform: "linux",
             rawModeAvailable: true,
           },
+          remote: false,
         });
 
         expect(runtime.selection.kind).toBe(testCase.expectedKind);
@@ -2088,6 +2152,7 @@ describe("terminal app factory", () => {
           platform: "linux",
           rawModeAvailable: true,
         },
+        remote: false,
       });
 
       expect(runtime.selection.kind).toBe("posix-tty");

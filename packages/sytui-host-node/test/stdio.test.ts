@@ -1027,6 +1027,30 @@ describe("SyTUI stdio terminal boundary", () => {
     expect(terminal.handle.close(CLOSE_PLAN)).toEqual({ outcome: "closed" });
   });
 
+  it("rejects contiguous and fragmented XTHIMOUSE CSI T parameters", () => {
+    const output = new FakeOutput();
+    const terminal = createStdioTerminal({
+      input: new FakeInput(),
+      output,
+      screenMode: "split-footer",
+    });
+    expect(terminal.handle.open(OPEN_PLAN)).toEqual({ outcome: "opened" });
+
+    output.write("before\u001b[1;2;3;4;5Tafter");
+    expect(terminal.sink.write(textBytes("frame-one"), 0)).toMatchObject({ status: "accepted" });
+    output.write("split-before\u001b[1;2;");
+    expect(terminal.sink.write(textBytes("frame-two"), 0)).toMatchObject({ status: "accepted" });
+    output.write("3;4;5Tsplit-after");
+    expect(terminal.sink.write(textBytes("frame-three"), 0)).toMatchObject({ status: "accepted" });
+
+    const rendered = output.writes.map((bytes) => new TextDecoder().decode(bytes)).join("");
+    expect(rendered).toContain("beforeafter");
+    expect(rendered).toContain("split-before");
+    expect(rendered).toContain("split-after");
+    expect(rendered).not.toContain("\u001b[1;2;3;4;5T");
+    expect(terminal.handle.close(CLOSE_PLAN)).toEqual({ outcome: "closed" });
+  });
+
   it("enforces the captured byte limit after repeated clear expansion", () => {
     const output = new FakeOutput();
     const terminal = createStdioTerminal({
