@@ -433,8 +433,7 @@ function assertManifestLedger(root, manifest, ledgerPath, label, history, entryK
   }
   const specDirectory = join(root, "spec/sytui");
   const expectedFiles = new Set(history.map((entry) => entry.manifest.split("/").at(-1)));
-  const filePattern =
-    label === "core" ? /^manifest(?:-.+)?\.json$/u : /^native-slice-manifest(?:-.+)?\.json$/u;
+  const filePattern = label === "core" ? /^manifest.*\.json$/u : /^native-slice-manifest.*\.json$/u;
   const actualFiles = readdirSync(specDirectory).filter((name) => filePattern.test(name));
   const current = history.at(-1);
   const currentAlias =
