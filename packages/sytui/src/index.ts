@@ -11,15 +11,10 @@ import { TextSelectionController } from "@sytui/controllers";
 import {
   createInputInteractionArtifactSnapshot,
   DEFAULT_TERMINAL_DIMENSIONS,
-  parseTerminalDimensions,
-  readStreamDimensions,
   type InputInteractionHostOptions,
   type createFacadeInteractionHost,
   type InputInteractionArtifactSnapshot,
   type NodeTerminalApp,
-  type StdioInputStream,
-  type StdioOutputStream,
-  type TerminalDimensions,
 } from "@sytui/host-node";
 import { lowerSemanticTreeWithMetadata, semanticArtifactsForScene } from "@sytui/jsx";
 import type * as PublicTypes from "./public-types.ts";
@@ -45,11 +40,8 @@ import {
   DEFAULT_RESOURCE_PROFILE,
   type SytuiApp,
   type SytuiAppOptions,
-  type SytuiAdvancedAppOptions,
   type SytuiAppSource,
   type SytuiAppSourceOptions,
-  type ExternalOutputMode,
-  type ScreenMode,
   type SytuiInteractionOptions,
   type SytuiInteractionReceipt,
   type SytuiProcessSignal,
@@ -60,15 +52,16 @@ import {
   type SytuiStaticSource,
 } from "./facade-types.ts";
 import { projectedHoverOwner } from "./hover-state.ts";
-import {
-  applyMouseCaptureStyle,
-  mergeStyleEnvironments,
-  resolveCanonicalRenderOptions,
-} from "./mouse-capture.ts";
 import { normalizePublicCommandInvocation, normalizePublicMouseEvent } from "./pointer-metadata.ts";
 import { createApplicationRenderRoot } from "./render-root.ts";
 import { createPublicInteraction } from "./public-interaction.ts";
-import { assemblePublicApp, resolvePublicTerminalPolicy } from "./app-assembly.ts";
+import {
+  assemblePublicApp,
+  hasExplicitViewport,
+  preparePublicRenderOptions,
+  preparePublicViewport,
+  resolvePublicTerminalPolicy,
+} from "./app-assembly.ts";
 import { createSourceScheduler } from "./source-scheduler.ts";
 import { trackNativeRoot } from "./native-facade.ts";
 
@@ -436,13 +429,12 @@ function createSytuiAppInternal<State>(
     const source = createInputAwareSource(configuredSource, inputAttachmentManager);
     const interactionLifecycle = createSytuiInteractionLifecycle();
     let latestArtifacts: InputInteractionArtifactSnapshot | null = null;
-    const renderParts = splitRenderOptions(render);
-    const requestedStyleEnvironment = mergeStyleEnvironments(
+    const { canonicalRenderOptions, styledMouseEnvironment } = preparePublicRenderOptions(
+      render,
+      theme,
       options.styleEnvironment,
-      renderParts.styleEnvironment,
+      advanced,
     );
-    const styledMouseEnvironment = applyMouseCaptureStyle(requestedStyleEnvironment, advanced);
-    const canonicalRenderOptions = resolveCanonicalRenderOptions(renderParts.options, theme);
     const canonicalRenderRoot = createSytuiRenderRootWithProvider(
       canonicalRenderOptions,
       () => assemblyState.assembled?.app.styleEnvironment,
@@ -469,8 +461,7 @@ function createSytuiAppInternal<State>(
       () => interactionState.current?.snapshot.focusedNodeId ?? null,
       () => ({ signal: interactionLifecycle.signal }),
     );
-    const terminalDimensions = initialTerminalViewport(options, render);
-    const dimensions = initialViewport(options, render, terminalDimensions);
+    const { dimensions, terminalDimensions } = preparePublicViewport(options, render);
     let nativeResize: NativeResize | null = null,
       lifecycle = createInterruptLifecycle(advanced?.interrupts?.enabled !== false);
     const [publicInteraction, interactionSurface, suppressNativeResize] = createPublicInteraction(
@@ -690,130 +681,4 @@ function materializeInteractionOptions(
           ): Promise<boolean | void> => onMouseAsync(normalizePublicMouseEvent(event), context),
         }),
   };
-}
-
-function splitRenderOptions(render: SytuiRenderOptions | undefined): Readonly<{
-  readonly options: SytuiRenderOptions;
-  readonly styleEnvironment?: PublicTypes.StyleEnvironment;
-}> {
-  if (render === undefined) return { options: {} };
-  const { styleEnvironment, ...options } = render;
-  return Object.freeze({
-    options,
-    ...(styleEnvironment === undefined ? {} : { styleEnvironment }),
-  });
-}
-
-function initialViewport<State>(
-  options: SytuiAppOptions<State>,
-  render: SytuiRenderOptions | undefined,
-  terminalDimensions = initialTerminalViewport(options, render),
-): TerminalDimensions {
-  const advanced = options.advanced;
-  const screen = resolveFacadeScreenOptions(
-    advanced?.screenMode,
-    advanced?.footerHeight,
-    advanced?.externalOutputMode,
-  );
-  const geometry = facadeScreenGeometry(screen.screenMode, screen.footerHeight, terminalDimensions);
-  return Object.freeze({ columns: geometry.renderWidth, rows: geometry.renderHeight });
-}
-
-function initialTerminalViewport<State>(
-  options: SytuiAppOptions<State>,
-  render: SytuiRenderOptions | undefined,
-): TerminalDimensions {
-  const advanced = options.advanced;
-  const input = advanced?.input ?? process.stdin;
-  const output = advanced?.output ?? process.stdout;
-  const outputIsTTY = configuredTTY(advanced?.environment?.outputIsTTY, output);
-  const inputIsTTY = configuredTTY(advanced?.environment?.inputIsTTY, input);
-  return (
-    parseTerminalDimensions(render?.defaultViewport) ??
-    parseTerminalDimensions(advanced?.environment?.dimensions) ??
-    (outputIsTTY ? readStreamDimensions(output) : null) ??
-    (inputIsTTY ? readStreamDimensions(input) : null) ??
-    DEFAULT_TERMINAL_DIMENSIONS
-  );
-}
-
-function resolveFacadeScreenOptions(
-  screenMode: ScreenMode | undefined,
-  footerHeight: number | undefined,
-  externalOutputMode: ExternalOutputMode | undefined,
-): Readonly<{
-  readonly screenMode: ScreenMode;
-  readonly footerHeight: number;
-  readonly externalOutputMode: ExternalOutputMode;
-}> {
-  const resolvedScreenMode = screenMode ?? "alternate-screen";
-  if (
-    resolvedScreenMode !== "alternate-screen" &&
-    resolvedScreenMode !== "main-screen" &&
-    resolvedScreenMode !== "split-footer"
-  ) {
-    throw new TypeError("screenMode must be alternate-screen, main-screen, or split-footer");
-  }
-  const normalizedFooterHeight =
-    resolvedScreenMode === "split-footer"
-      ? normalizeFacadeFooterHeight(footerHeight)
-      : DEFAULT_FOOTER_HEIGHT;
-  const resolvedExternalOutputMode =
-    externalOutputMode ??
-    (resolvedScreenMode === "split-footer" ? "capture-stdout" : "passthrough");
-  if (
-    resolvedExternalOutputMode !== "capture-stdout" &&
-    resolvedExternalOutputMode !== "passthrough"
-  ) {
-    throw new TypeError("externalOutputMode must be capture-stdout or passthrough");
-  }
-  if (resolvedExternalOutputMode === "capture-stdout" && resolvedScreenMode !== "split-footer") {
-    throw new TypeError('externalOutputMode "capture-stdout" requires screenMode "split-footer"');
-  }
-  return Object.freeze({
-    screenMode: resolvedScreenMode,
-    footerHeight: normalizedFooterHeight,
-    externalOutputMode: resolvedExternalOutputMode,
-  });
-}
-
-function normalizeFacadeFooterHeight(value: number | undefined): number {
-  if (value === undefined) return DEFAULT_FOOTER_HEIGHT;
-  if (!Number.isFinite(value)) throw new TypeError("footerHeight must be a finite number");
-  const normalized = Math.trunc(value);
-  if (normalized <= 0) throw new TypeError("footerHeight must be greater than 0");
-  return normalized;
-}
-
-function facadeScreenGeometry(
-  screenMode: ScreenMode,
-  footerHeight: number,
-  terminalDimensions: TerminalDimensions,
-): Readonly<{ readonly renderWidth: number; readonly renderHeight: number }> {
-  const effectiveFooterHeight =
-    screenMode === "split-footer" ? Math.min(footerHeight, terminalDimensions.rows) : 0;
-  return Object.freeze({
-    renderWidth: terminalDimensions.columns,
-    renderHeight: screenMode === "split-footer" ? effectiveFooterHeight : terminalDimensions.rows,
-  });
-}
-
-function hasExplicitViewport(
-  advanced: SytuiAdvancedAppOptions | undefined,
-  render: SytuiRenderOptions | undefined,
-): boolean {
-  return (
-    parseTerminalDimensions(render?.defaultViewport) !== null ||
-    parseTerminalDimensions(advanced?.environment?.dimensions) !== null
-  );
-}
-
-function configuredTTY(configured: unknown, stream: StdioInputStream | StdioOutputStream): boolean {
-  if (configured === true) return true;
-  if (configured !== undefined) return false;
-  try {
-    return stream.isTTY === true;
-  } catch {
-    return false;
-  }
 }

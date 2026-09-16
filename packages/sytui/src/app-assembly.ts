@@ -1,6 +1,9 @@
 import {
   createNodeTerminalApp,
   normalizeTerminalResourceProfile,
+  DEFAULT_TERMINAL_DIMENSIONS,
+  parseTerminalDimensions,
+  readStreamDimensions,
   type InputParserLimits,
   type NodeHostReadReceipt,
   type NodeTerminalApp,
@@ -22,17 +25,187 @@ import { attachPublicNativeApp, publicNativeTerminalOwnership } from "./native-p
 import type { trackNativeRoot } from "./native-facade.ts";
 import type { createPublicInteraction } from "./public-interaction.ts";
 import {
+  DEFAULT_FOOTER_HEIGHT,
   DEFAULT_RESOURCE_PROFILE,
   type SytuiAdvancedAppOptions,
   type SytuiApp,
+  type SytuiAppOptions,
+  type ExternalOutputMode,
   type SytuiRenderOptions,
   type SytuiRenderRoot,
+  type ScreenMode,
 } from "./facade-types.ts";
+import {
+  applyMouseCaptureStyle,
+  mergeStyleEnvironments,
+  resolveCanonicalRenderOptions,
+} from "./mouse-capture.ts";
 import type * as PublicTypes from "./public-types.ts";
 import { resolveJobControlOptions, type JobControlOptions } from "./job-control-boundary.ts";
 
 type FacadeInteraction = ReturnType<typeof createFacadeInteractionHost>;
 type InterruptLifecycle = ReturnType<typeof createInterruptLifecycle>;
+
+export function preparePublicRenderOptions(
+  render: SytuiRenderOptions | undefined,
+  theme: PublicTypes.SytuiTheme | undefined,
+  styleEnvironment: PublicTypes.StyleEnvironment | undefined,
+  advanced: SytuiAdvancedAppOptions | undefined,
+): Readonly<{
+  readonly canonicalRenderOptions: SytuiRenderOptions;
+  readonly styledMouseEnvironment: PublicTypes.StyleEnvironment | undefined;
+}> {
+  const renderParts = splitRenderOptions(render);
+  const requestedStyleEnvironment = mergeStyleEnvironments(
+    styleEnvironment,
+    renderParts.styleEnvironment,
+  );
+  const styledMouseEnvironment = applyMouseCaptureStyle(requestedStyleEnvironment, advanced);
+  const canonicalRenderOptions = resolveCanonicalRenderOptions(renderParts.options, theme);
+  return Object.freeze({
+    canonicalRenderOptions,
+    styledMouseEnvironment,
+  });
+}
+
+export function preparePublicViewport<State>(
+  options: SytuiAppOptions<State>,
+  render: SytuiRenderOptions | undefined,
+): Readonly<{
+  readonly dimensions: TerminalDimensions;
+  readonly terminalDimensions: TerminalDimensions;
+}> {
+  const terminalDimensions = initialTerminalViewport(options, render);
+  return Object.freeze({
+    dimensions: initialViewport(options, terminalDimensions),
+    terminalDimensions,
+  });
+}
+
+function splitRenderOptions(render: SytuiRenderOptions | undefined): Readonly<{
+  readonly options: SytuiRenderOptions;
+  readonly styleEnvironment?: PublicTypes.StyleEnvironment;
+}> {
+  if (render === undefined) return { options: {} };
+  const { styleEnvironment, ...options } = render;
+  return Object.freeze({
+    options,
+    ...(styleEnvironment === undefined ? {} : { styleEnvironment }),
+  });
+}
+
+function initialViewport<State>(
+  options: SytuiAppOptions<State>,
+  terminalDimensions: TerminalDimensions,
+): TerminalDimensions {
+  const advanced = options.advanced;
+  const screen = resolveFacadeScreenOptions(
+    advanced?.screenMode,
+    advanced?.footerHeight,
+    advanced?.externalOutputMode,
+  );
+  const geometry = facadeScreenGeometry(screen.screenMode, screen.footerHeight, terminalDimensions);
+  return Object.freeze({ columns: geometry.renderWidth, rows: geometry.renderHeight });
+}
+
+function initialTerminalViewport<State>(
+  options: SytuiAppOptions<State>,
+  render: SytuiRenderOptions | undefined,
+): TerminalDimensions {
+  const advanced = options.advanced;
+  const input = advanced?.input ?? process.stdin;
+  const output = advanced?.output ?? process.stdout;
+  const outputIsTTY = configuredTTY(advanced?.environment?.outputIsTTY, output);
+  const inputIsTTY = configuredTTY(advanced?.environment?.inputIsTTY, input);
+  return (
+    parseTerminalDimensions(render?.defaultViewport) ??
+    parseTerminalDimensions(advanced?.environment?.dimensions) ??
+    (outputIsTTY ? readStreamDimensions(output) : null) ??
+    (inputIsTTY ? readStreamDimensions(input) : null) ??
+    DEFAULT_TERMINAL_DIMENSIONS
+  );
+}
+
+function resolveFacadeScreenOptions(
+  screenMode: ScreenMode | undefined,
+  footerHeight: number | undefined,
+  externalOutputMode: ExternalOutputMode | undefined,
+): Readonly<{
+  readonly screenMode: ScreenMode;
+  readonly footerHeight: number;
+  readonly externalOutputMode: ExternalOutputMode;
+}> {
+  const resolvedScreenMode = screenMode ?? "alternate-screen";
+  if (
+    resolvedScreenMode !== "alternate-screen" &&
+    resolvedScreenMode !== "main-screen" &&
+    resolvedScreenMode !== "split-footer"
+  ) {
+    throw new TypeError("screenMode must be alternate-screen, main-screen, or split-footer");
+  }
+  const normalizedFooterHeight =
+    resolvedScreenMode === "split-footer"
+      ? normalizeFacadeFooterHeight(footerHeight)
+      : DEFAULT_FOOTER_HEIGHT;
+  const resolvedExternalOutputMode =
+    externalOutputMode ??
+    (resolvedScreenMode === "split-footer" ? "capture-stdout" : "passthrough");
+  if (
+    resolvedExternalOutputMode !== "capture-stdout" &&
+    resolvedExternalOutputMode !== "passthrough"
+  ) {
+    throw new TypeError("externalOutputMode must be capture-stdout or passthrough");
+  }
+  if (resolvedExternalOutputMode === "capture-stdout" && resolvedScreenMode !== "split-footer") {
+    throw new TypeError('externalOutputMode "capture-stdout" requires screenMode "split-footer"');
+  }
+  return Object.freeze({
+    screenMode: resolvedScreenMode,
+    footerHeight: normalizedFooterHeight,
+    externalOutputMode: resolvedExternalOutputMode,
+  });
+}
+
+function normalizeFacadeFooterHeight(value: number | undefined): number {
+  if (value === undefined) return DEFAULT_FOOTER_HEIGHT;
+  if (!Number.isFinite(value)) throw new TypeError("footerHeight must be a finite number");
+  const normalized = Math.trunc(value);
+  if (normalized <= 0) throw new TypeError("footerHeight must be greater than 0");
+  return normalized;
+}
+
+function facadeScreenGeometry(
+  screenMode: ScreenMode,
+  footerHeight: number,
+  terminalDimensions: TerminalDimensions,
+): Readonly<{ readonly renderWidth: number; readonly renderHeight: number }> {
+  const effectiveFooterHeight =
+    screenMode === "split-footer" ? Math.min(footerHeight, terminalDimensions.rows) : 0;
+  return Object.freeze({
+    renderWidth: terminalDimensions.columns,
+    renderHeight: screenMode === "split-footer" ? effectiveFooterHeight : terminalDimensions.rows,
+  });
+}
+
+export function hasExplicitViewport(
+  advanced: SytuiAdvancedAppOptions | undefined,
+  render: SytuiRenderOptions | undefined,
+): boolean {
+  return (
+    parseTerminalDimensions(render?.defaultViewport) !== null ||
+    parseTerminalDimensions(advanced?.environment?.dimensions) !== null
+  );
+}
+
+function configuredTTY(configured: unknown, stream: StdioInputStream | StdioOutputStream): boolean {
+  if (configured === true) return true;
+  if (configured !== undefined) return false;
+  try {
+    return stream.isTTY === true;
+  } catch {
+    return false;
+  }
+}
 
 export function resolvePublicTerminalPolicy(
   advanced: SytuiAdvancedAppOptions | undefined,
