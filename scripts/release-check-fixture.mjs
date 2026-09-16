@@ -273,7 +273,13 @@ export function writeMinimalReleaseFixture() {
   }
   writeFileSync(fixtureProvenanceSchemaPath, `${JSON.stringify(fixtureProvenanceSchema)}\n`);
   writeMinimalPlan(fixture);
-  for (const entry of Object.values(readPackageDirectories())) {
+  for (const entry of [
+    ...Object.values(readPackageDirectories()),
+    {
+      directoryName: "sytui-react",
+      manifest: JSON.parse(readFileSync(join(ROOT, "packages/sytui-react/package.json"), "utf8")),
+    },
+  ]) {
     const target = join(fixture, "packages", entry.directoryName);
     mkdirSync(target, { recursive: true });
     writeFileSync(join(target, "package.json"), `${JSON.stringify(entry.manifest)}\n`);

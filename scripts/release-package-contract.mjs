@@ -106,6 +106,9 @@ const REQUIRED_PACKAGE_RELEASE_SCRIPTS = Object.freeze({
     "pack:check": "npm run metadata:check && node scripts/pack-check.mjs",
   }),
 });
+const CANONICAL_RELEASE_PACKAGE_NAMES = Object.freeze(
+  Object.keys(REQUIRED_PACKAGE_RELEASE_SCRIPTS),
+);
 const REQUIRED_EXAMPLE_RELEASE_SCRIPTS = Object.freeze({
   "@example/sytui-agent-console": Object.freeze({
     build: "tsc -p tsconfig.build.json",
@@ -306,7 +309,7 @@ export function assertPackageLock(root, rootManifest, workspaceEntries, entries,
     assertExactKeys(record, ["link", "resolved"], `package lockfile internal link ${path}`);
   }
 
-  const packageNames = new Set(packageSet.packageNames);
+  const packageNames = new Set(workspaceNames);
   for (const { directory, manifest } of workspaceEntries) {
     const path = packageLockWorkspacePath(root, directory);
     const record = lockfile.packages[path];
@@ -339,7 +342,7 @@ export function assertPackageLock(root, rootManifest, workspaceEntries, entries,
       "peerDependencies",
     ]) {
       for (const [dependency, version] of Object.entries(manifest[field] ?? {})) {
-        if (packageNames.has(dependency) && record[field]?.[dependency] !== version) {
+        if (packageNames.has(dependency) && version !== packageSet.version) {
           throw new Error(
             `release package lockfile ${manifest.name} ${dependency} pin is not exact`,
           );
@@ -400,4 +403,4 @@ export function assertReleaseScriptComposition(rootManifest, workspaceEntries) {
   }
 }
 
-export { CANONICAL_BUN_ENGINE, CANONICAL_NODE_ENGINE };
+export { CANONICAL_BUN_ENGINE, CANONICAL_NODE_ENGINE, CANONICAL_RELEASE_PACKAGE_NAMES };

@@ -15,7 +15,13 @@ import {
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import test from "node:test";
-import { assertCleanReleaseSource, assertPlan, runReleaseCheck } from "./release-check.mjs";
+import {
+  assertCleanReleaseSource,
+  assertPlan,
+  assertReleaseContract,
+  createReleaseEnvironment,
+  runReleaseCheck,
+} from "./release-check.mjs";
 import { writeMinimalReleaseFixture } from "./release-check-fixture.mjs";
 import {
   materializePrivateReleasePlan,
@@ -68,6 +74,22 @@ function assertWorkflowJobOrder(workflow, aggregateStart, privateStart, runtimeS
   assert.ok(aggregateStart > 0 && privateStart > aggregateStart && runtimeStart > privateStart);
 }
 
+function withRustExecution(fixture, callback) {
+  const temporaryRoot = mkdtempSync(join(tmpdir(), "sytui-release-plan-rust-"));
+  try {
+    const execution = createReleaseEnvironment({ HOME: join(fixture, "home") }, fixture, {
+      temporaryRoot,
+    });
+    try {
+      return callback(execution);
+    } finally {
+      execution.cleanup();
+    }
+  } finally {
+    rmSync(temporaryRoot, { force: true, recursive: true });
+  }
+}
+
 void test("revalidates PLAN after child gates", { skip: process.platform === "win32" }, (t) => {
   for (const targetLabel of ["tests", "typecheck", "native provenance (final)"]) {
     const fixture = writeMinimalReleaseFixture();
@@ -85,6 +107,51 @@ void test("revalidates PLAN after child gates", { skip: process.platform === "wi
         }),
       /plan file/u,
     );
+  }
+});
+
+void test("includes the private React workspace in the fixture lock closure only", () => {
+  const fixture = writeMinimalReleaseFixture();
+  try {
+    const manifestPath = join(fixture, "packages/sytui-react/package.json");
+    const manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
+    const releaseMetadata = JSON.parse(
+      readFileSync(join(fixture, "packages/sytui/release-metadata.json"), "utf8"),
+    );
+    const lockfile = JSON.parse(readFileSync(join(fixture, "package-lock.json"), "utf8"));
+    assert.equal(manifest.name, "@sytui/react");
+    assert.equal(manifest.private, true);
+    assert.equal(releaseMetadata.packageSet.packageNames.includes(manifest.name), false);
+    assert.deepEqual(lockfile.packages["packages/sytui-react"], {
+      name: manifest.name,
+      version: manifest.version,
+      license: manifest.license,
+      dependencies: manifest.dependencies,
+      devDependencies: manifest.devDependencies,
+      engines: manifest.engines,
+      peerDependencies: manifest.peerDependencies,
+    });
+    assert.deepEqual(lockfile.packages["node_modules/@sytui/react"], {
+      resolved: "packages/sytui-react",
+      link: true,
+    });
+    withRustExecution(fixture, (execution) => {
+      manifest.private = false;
+      writeFileSync(manifestPath, `${JSON.stringify(manifest)}\n`);
+      assert.throws(
+        () => assertReleaseContract(fixture, { rustExecution: execution }),
+        /release @sytui\/react is publishable/u,
+      );
+
+      writeFileSync(manifestPath, `${JSON.stringify({ ...manifest, private: true })}\n`);
+      rmSync(join(fixture, "packages/sytui-react"), { force: true, recursive: true });
+      assert.throws(
+        () => assertReleaseContract(fixture, { rustExecution: execution }),
+        /release package lockfile workspace records are not exact/u,
+      );
+    });
+  } finally {
+    rmSync(fixture, { force: true, recursive: true });
   }
 });
 
