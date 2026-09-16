@@ -63,6 +63,11 @@ interface ExpectedStringCandidate extends ScanCandidate {
   readonly isClassName: boolean;
 }
 
+interface ExpectedStyleOutcome {
+  readonly ok: boolean;
+  readonly diagnostic: string | null;
+}
+
 interface ExtractedStyles {
   readonly classNameValues: readonly string[];
   readonly inlineStyleObjects: readonly string[];
@@ -75,28 +80,6 @@ const repositoryRoot = fileURLToPath(new URL("../../../", import.meta.url));
 const RUST_SCANNER_COMMAND_TIMEOUT_MS = 120_000;
 const RUST_SCANNER_TEST_TIMEOUT_MS = RUST_SCANNER_COMMAND_TIMEOUT_MS + 5_000;
 const EXPECTED_SCANNER_CANDIDATES = 306;
-const EXPECTED_SCANNER_FILES: readonly ScanFile[] = [
-  {
-    path: "migrated/arbitrary-values-and-inline-styles.tsx",
-    bytes: 2315,
-    digest: "14e0e01a3b70cc34",
-  },
-  { path: "migrated/dashboard-grid.tsx", bytes: 5200, digest: "37e17d0a37cf5b1e" },
-  { path: "migrated/form.tsx", bytes: 3991, digest: "c0cdc8d08494dac9" },
-  { path: "migrated/modal.tsx", bytes: 2264, digest: "7f92981e4d36a90f" },
-  { path: "migrated/prose-table.tsx", bytes: 3328, digest: "360b3af5215eb815" },
-  { path: "migrated/responsive-card-profile.tsx", bytes: 2717, digest: "f057e8288b51b87a" },
-  {
-    path: "original/arbitrary-values-and-inline-styles.tsx",
-    bytes: 2303,
-    digest: "8a5a16bb87a4adb6",
-  },
-  { path: "original/dashboard-grid.tsx", bytes: 5164, digest: "f46c796570c9222e" },
-  { path: "original/form.tsx", bytes: 3969, digest: "288418af407e489d" },
-  { path: "original/modal.tsx", bytes: 2240, digest: "a815de0f1a85a115" },
-  { path: "original/prose-table.tsx", bytes: 3310, digest: "e09b24a97234c3c9" },
-  { path: "original/responsive-card-profile.tsx", bytes: 2700, digest: "d9f35e95d35d689e" },
-] as const;
 const SCANNER_TOKEN_WITNESSES = [
   "sm:flex-row",
   "hover:bg-gray-50",
@@ -118,24 +101,15 @@ const EXPECTED_SCANNER_TEXT_COUNTS: Readonly<Record<string, number>> = Object.fr
   "original/responsive-card-profile.tsx": 3,
 });
 
-const EXPECTED_SOURCE_DIGESTS: Readonly<Record<string, string>> = Object.freeze({
-  "original/arbitrary-values-and-inline-styles.tsx":
-    "5240effc3d2e0005523faec8441d90a97313e4bdb4d10eaae895b32dbf561e53",
-  "original/dashboard-grid.tsx": "9d5c4b5188bd31add51cc15ebb8deafbb812035bde62ea4917e75760df198b29",
-  "original/form.tsx": "5476ba85212e5254eb5d55c3c988adbd74509bf908cca238a08f82eab248f180",
-  "original/modal.tsx": "664c3b4245e0fed2122440305194c326e9433caf67d85071cfd375d58eb6bf0d",
-  "original/prose-table.tsx": "066590be4186d54205ca772726ab691bdf94165962bfe7c48fd181c67c66718d",
-  "original/responsive-card-profile.tsx":
-    "5d3d135ff38a089f1dba97177363d32622126bca07dd49b98a59e06c342c3abe",
-  "migrated/arbitrary-values-and-inline-styles.tsx":
-    "7186798ea1129006bdf56f8c9839ec554dc0fa996d199de907322f6b5154ab3b",
-  "migrated/dashboard-grid.tsx": "34b1806d1c52eac248eb9eed7052f2903d2f6a5201d1b3e415d50359e859d93a",
-  "migrated/form.tsx": "aa6e1d4fe208cc517abb0bd639e52ce5184266016ae430df2970861fa3f9023a",
-  "migrated/modal.tsx": "6650e564807e0d7df8690cf353bcd8274e2f5b835eb346ea6354388c3951fe85",
-  "migrated/prose-table.tsx": "6c23aafd35c274f07ffff055658367fd7e1ef745edf024eb1430452c19306e21",
-  "migrated/responsive-card-profile.tsx":
-    "09ae5532510ddd419301e3ead1dcdeb9c4ba697609a11094745dbe7aa86787ec",
-} as const);
+// O/V/P/U/I = ok/invalid value/unsupported property/unknown utility/invalid variant.
+const EXPECTED_STYLE_OUTCOMES_BY_FIXTURE: Readonly<Record<string, string>> = Object.freeze({
+  "arbitrary-values-and-inline-styles": "VPPPPPPUIUUPIVPP",
+  "dashboard-grid": "PPPPPPPPPPPPPVPPPPPVPPPPPPPPPPPPPPPPPPPP",
+  form: "PPPPPPPUPPUPPOPPPUPPPP",
+  modal: "PUPPPPPPPPPP",
+  "prose-table": "UPPPPPPPPPPPPPPPPPPPPPP",
+  "responsive-card-profile": "PPPPPPOPPPPPPPPPPPP",
+});
 
 describe("Tailwind migration fixture corpus", () => {
   it("preserves class and inline-style values byte-for-byte across tag adaptation", () => {
@@ -164,7 +138,6 @@ describe("Tailwind migration fixture corpus", () => {
     const seenFiles = new Set<string>();
     for (const fixture of fixtureManifest.fixtures) {
       for (const source of [fixture.original, fixture.migrated]) {
-        expect(EXPECTED_SOURCE_DIGESTS[source.file]).toBe(source.sha256);
         expect(sha256(readFixture(source.file))).toBe(source.sha256);
         expect(Buffer.byteLength(readFixture(source.file), "utf8")).toBe(source.bytes);
         expect(seenFiles.has(source.file)).toBe(false);
@@ -186,7 +159,7 @@ describe("Tailwind migration fixture corpus", () => {
       expect(scan.diagnostics).toBe(0);
       expect(scan.candidates).toBe(EXPECTED_SCANNER_CANDIDATES);
       expect(scan.candidateRecords).toHaveLength(EXPECTED_SCANNER_CANDIDATES);
-      expect(scan.files).toEqual(EXPECTED_SCANNER_FILES);
+      expect(scan.files).toEqual(expectedScannerFiles());
       assertCompleteScannerCorpus(scan);
     },
   );
@@ -243,12 +216,17 @@ describe("Tailwind migration fixture corpus", () => {
           environment: { colorDepth: "truecolor", colorScheme: "dark", viewportWidth: 1280 },
         }),
       );
-      expect(cellResults.length).toBeGreaterThan(0);
-      expect(richResults.length).toBe(cellResults.length);
-      expect(cellResults.some((result) => result.ok)).toBe(true);
-      expect(cellResults.some((result) => !result.ok)).toBe(true);
-      expect(richResults.some((result) => result.ok)).toBe(true);
-      expect(richResults.some((result) => !result.ok)).toBe(true);
+      const expectedOutcomes = expectedScannerStringOutcomes();
+      expect(expectedOutcomes).toHaveLength(classCandidates.length);
+      expect(richResults).toHaveLength(cellResults.length);
+      for (const [index, candidate] of classCandidates.entries()) {
+        const label = `scanner candidate ${candidate.source}`;
+        const expected = requiredAt(expectedOutcomes, index, label);
+        const cellResult = requiredAt(cellResults, index, label);
+        const richResult = requiredAt(richResults, index, label);
+        assertStyleOutcome(cellResult, expected);
+        assertStyleOutcome(richResult, expected);
+      }
     },
   );
 
@@ -285,10 +263,105 @@ function sha256(source: string): string {
   return createHash("sha256").update(source, "utf8").digest("hex");
 }
 
+const SOURCE_SCAN_HASH_OFFSET = 14_695_981_039_346_656_037n;
+const SOURCE_SCAN_HASH_PRIME = 1_099_511_628_211n;
+const UINT64_MASK = (1n << 64n) - 1n;
+
+function scannerSourceDigest(source: string): string {
+  let digest = SOURCE_SCAN_HASH_OFFSET;
+  for (const byte of Buffer.from(source, "utf8")) {
+    digest = ((digest ^ BigInt(byte)) * SOURCE_SCAN_HASH_PRIME) & UINT64_MASK;
+  }
+  return (digest === 0n ? 1n : digest).toString(16).padStart(16, "0");
+}
+
+function expectedScannerFiles(): readonly ScanFile[] {
+  return expectedScannerPaths().map((path) => {
+    const source = readFixture(path);
+    return {
+      path,
+      bytes: Buffer.byteLength(source, "utf8"),
+      digest: scannerSourceDigest(source),
+    };
+  });
+}
+
+function expectedScannerPaths(): readonly string[] {
+  return fixtureManifest.fixtures
+    .flatMap(({ original, migrated }) => [original.file, migrated.file])
+    .toSorted();
+}
+
+function expectedScannerStringOutcomes(): readonly ExpectedStyleOutcome[] {
+  const expectedCandidates = expectedScannerStringCandidates();
+  const candidateCounts = new Map<string, number>();
+  for (const { file } of expectedCandidates) {
+    candidateCounts.set(file, (candidateCounts.get(file) ?? 0) + 1);
+  }
+  for (const fixture of fixtureManifest.fixtures) {
+    const symbols = EXPECTED_STYLE_OUTCOMES_BY_FIXTURE[fixture.id];
+    if (symbols === undefined) throw new Error(`missing compiler expectations for ${fixture.id}`);
+    for (const path of [fixture.original.file, fixture.migrated.file]) {
+      if (symbols.length !== (candidateCounts.get(path) ?? 0)) {
+        throw new Error(`compiler expectation count mismatch for ${path}`);
+      }
+    }
+  }
+
+  const perFileIndex = new Map<string, number>();
+  return expectedCandidates.map(({ file }) => {
+    const fixture = fixtureManifest.fixtures.find(
+      ({ original, migrated }) => original.file === file || migrated.file === file,
+    );
+    const symbols =
+      fixture === undefined ? undefined : EXPECTED_STYLE_OUTCOMES_BY_FIXTURE[fixture.id];
+    const index = perFileIndex.get(file) ?? 0;
+    const symbol = symbols?.[index];
+    perFileIndex.set(file, index + 1);
+    if (symbol === undefined) {
+      throw new Error(`missing compiler expectation for ${file} candidate ${index}`);
+    }
+    return expectedStyleOutcome(symbol);
+  });
+}
+
+function expectedStyleOutcome(symbol: string): ExpectedStyleOutcome {
+  switch (symbol) {
+    case "O":
+      return { ok: true, diagnostic: null };
+    case "V":
+      return { ok: false, diagnostic: "SYTUI_STYLE_INVALID_VALUE" };
+    case "P":
+      return { ok: false, diagnostic: "SYTUI_STYLE_UNSUPPORTED_PROPERTY" };
+    case "U":
+      return { ok: false, diagnostic: "SYTUI_STYLE_UNKNOWN_UTILITY" };
+    case "I":
+      return { ok: false, diagnostic: "SYTUI_STYLE_INVALID_VARIANT" };
+    default:
+      throw new Error(`unknown compiler expectation ${symbol}`);
+  }
+}
+
+function assertStyleOutcome(
+  result: ReturnType<typeof compileStyle>,
+  expected: ExpectedStyleOutcome,
+): void {
+  expect(result.ok).toBe(expected.ok);
+  if (expected.ok) return;
+  if (result.ok) return;
+  expect(result.error.code).toBe(expected.diagnostic);
+}
+
+function requiredAt<T>(values: readonly T[], index: number, label: string): T {
+  const value = values[index];
+  if (value === undefined) throw new Error(`missing ${label}`);
+  return value;
+}
+
 function assertCompleteScannerCorpus(scan: ScanManifest): void {
   expect(scan.candidates).toBe(EXPECTED_SCANNER_CANDIDATES);
   expect(scan.candidateRecords).toHaveLength(EXPECTED_SCANNER_CANDIDATES);
-  expect(scan.files).toEqual(EXPECTED_SCANNER_FILES);
+  expect(scan.files).toEqual(expectedScannerFiles());
 
   const expectedStrings = expectedScannerStringCandidates();
   const actualStrings = scan.candidateRecords.filter((candidate) => candidate.kind === "string");
@@ -322,7 +395,7 @@ function assertCompleteScannerCorpus(scan: ScanManifest): void {
     expect(actualTokenCounts.get(token)).toBeGreaterThan(0);
   }
 
-  for (const file of EXPECTED_SCANNER_FILES) {
+  for (const file of expectedScannerFiles()) {
     const textCandidates = scan.candidateRecords.filter(
       (candidate) => candidate.file === file.path && candidate.kind === "text",
     );
@@ -338,7 +411,7 @@ function assertCompleteScannerCorpus(scan: ScanManifest): void {
 }
 
 function expectedScannerStringCandidates(): ExpectedStringCandidate[] {
-  return EXPECTED_SCANNER_FILES.flatMap(({ path }) => {
+  return expectedScannerPaths().flatMap((path) => {
     const source = readFixture(path);
     const candidates: ExpectedStringCandidate[] = [];
     const classNameSpans = [...source.matchAll(/className="([^"]*)"/gu)].flatMap((match) => {
