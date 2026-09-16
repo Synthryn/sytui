@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { TextSelectionController } from "@sytui/controllers";
+import { createCellSurface } from "@sytui/core";
 import type { UIElement } from "@sytui/jsx";
 import type { NativeFrameSnapshot } from "@sytui/host-node";
 import {
@@ -57,6 +58,10 @@ const JOURNEY_FIXTURES: readonly JourneyFixture[] = [
 ];
 
 describe("public selection and copy journeys", () => {
+  it("keeps the terminal fixture within the public CellSurface contract", () => {
+    expect(() => validateTerminalFrame(terminalFrame())).not.toThrow();
+  });
+
   it.each(JOURNEY_FIXTURES)(
     "$name keeps pointer and keyboard selection/copy exact across resize",
     async ({ render }) => {
@@ -256,10 +261,10 @@ function terminalFrame(): TerminalSurfaceFrame {
   let column = 0;
   const sourceSpans = spans.map(({ text, width }, index) => {
     const span = {
-      id: String(index),
+      id: String(index + 10),
       linkId: null,
       row: 0,
-      semanticOwner: "terminal",
+      semanticOwner: "2",
       sourceEnd: null,
       sourceStart: null,
       startColumn: column,
@@ -272,12 +277,13 @@ function terminalFrame(): TerminalSurfaceFrame {
     return span;
   });
   return {
-    cells: sourceSpans.flatMap((span) => [
-      { kind: "head" as const, spanId: span.id },
-      ...(span.width === 2
-        ? [{ kind: "continuation" as const, spanId: span.id, headOffset: 1 }]
-        : []),
-    ]),
+    cells: sourceSpans.flatMap((span) =>
+      Array.from({ length: span.width }, (_, offset) =>
+        offset === 0
+          ? { kind: "head" as const, spanId: span.id }
+          : { kind: "continuation" as const, spanId: span.id, headOffset: offset },
+      ),
+    ),
     columns: column,
     cursor: null,
     frameHash: "0".repeat(64),
@@ -291,4 +297,15 @@ function terminalFrame(): TerminalSurfaceFrame {
     themeProfileHash: "0".repeat(64),
     unicodeProfileHash: "0".repeat(64),
   };
+}
+
+function validateTerminalFrame(frame: TerminalSurfaceFrame): void {
+  const result = createCellSurface({
+    alt: "terminal",
+    frame,
+    protocol: "sytui.child-vt/0.1",
+  });
+  if (!result.ok) throw new Error(result.error.code);
+  const disposed = result.value.dispose();
+  if (!disposed.ok) throw new Error(disposed.error.code);
 }
