@@ -102,16 +102,38 @@ class FakeOutput extends EventEmitter implements StdioOutputStream {
 
   write(
     bytes: Uint8Array | string,
-    _encodingOrCallback?: string | (() => void),
-    _callback?: () => void,
+    encodingOrCallback?: string | (() => void),
+    callback?: () => void,
   ): boolean {
     if (this.failWrites) throw new Error("mode disable failed");
     this.writes.push(typeof bytes === "string" ? textBytes(bytes) : Uint8Array.from(bytes));
+    (typeof encodingOrCallback === "function" ? encodingOrCallback : callback)?.();
     if (this.blockWrites && this.emitDrainDuringWrite) this.emit("drain");
     return !this.blockWrites;
   }
 
   emitDrainDuringWrite = false;
+}
+
+class DelayedOutput extends FakeOutput {
+  readonly completions: ((error?: Error) => void)[] = [];
+
+  override write(
+    bytes: Uint8Array | string,
+    encodingOrCallback?: string | ((error?: Error) => void),
+    callback?: (error?: Error) => void,
+  ): boolean {
+    const completion = typeof encodingOrCallback === "function" ? encodingOrCallback : callback;
+    if (completion !== undefined) this.completions.push(completion);
+    return super.write(bytes);
+  }
+
+  async settle(cause?: Error): Promise<void> {
+    const completion = this.completions.shift();
+    if (completion === undefined) throw new Error("missing output completion");
+    completion(cause);
+    await Promise.resolve();
+  }
 }
 
 class SynchronousErrorOutput extends EventEmitter implements StdioOutputStream {
@@ -887,7 +909,7 @@ describe("SyTUI stdio terminal boundary", () => {
 
     expect(terminal.handle.open(OPEN_PLAN)).toEqual({ outcome: "opened" });
     let callbackCalls = 0;
-    expect(output.write("captured\n", () => (callbackCalls += 1))).toBe(true);
+    expect(output.write("captured\n", () => (callbackCalls += 1))).toBe(false);
     expect(callbackCalls).toBe(0);
     const frameWrite = terminal.sink.write(textBytes("frame"), 0);
     expect(frameWrite).toBeInstanceOf(Promise);
@@ -932,6 +954,8 @@ describe("SyTUI stdio terminal boundary", () => {
     output.emit("drain");
     await Promise.resolve();
     expect(callbacks).toEqual(["first", "late"]);
+    expect(Object.hasOwn(output, "write")).toBe(true);
+    output.emit("drain"); // Final neutral-state restoration is also serialized.
     expect(Object.hasOwn(output, "write")).toBe(false);
     expect(output.writes.map((bytes) => new TextDecoder().decode(bytes)).join("")).toContain(
       "first",
@@ -1080,6 +1104,295 @@ describe("SyTUI stdio terminal boundary", () => {
     expect(second.close(CLOSE_PLAN)).toEqual({ outcome: "closed" });
     expect(Reflect.deleteProperty(output, Symbol.for("sytui.host-node.output-capture"))).toBe(true);
   });
+
+  it("refuses split-footer acquisition when the opening mode write throws", () => {
+    const input = new FakeInput();
+    const output = new FakeOutput();
+    output.failWrites = true;
+    const terminal = createStdioTerminal({
+      input,
+      output,
+      screenMode: "split-footer",
+      modes: { cursor: true },
+    });
+    expect(terminal.handle.open(OPEN_PLAN)).toMatchObject({ outcome: "refused" });
+    expect(input.rawCalls).toEqual([]);
+    expect(Object.hasOwn(output, "write")).toBe(false);
+    expect(terminal.handle.close(CLOSE_PLAN)).toMatchObject({ outcome: "uncertain" });
+  });
+
+  it("restores the writer and raw input even when split-footer listener cleanup throws", () => {
+    const input = new FakeInput();
+    const output = new FakeOutput();
+    const terminal = createStdioTerminal({ input, output, screenMode: "split-footer" });
+    expect(terminal.handle.open(OPEN_PLAN)).toEqual({ outcome: "opened" });
+    const remove = vi.spyOn(output, "removeListener").mockImplementation(() => {
+      throw new Error("listener cleanup failed");
+    });
+    try {
+      expect(terminal.handle.close(CLOSE_PLAN)).toMatchObject({ outcome: "uncertain" });
+      expect(Object.hasOwn(output, "write")).toBe(false);
+      expect(input.rawCalls).toEqual([true, false]);
+      expect(remove.mock.calls.map(([event]) => event)).toContain("drain");
+      expect(remove.mock.calls.at(-1)?.[0]).toBe("close");
+    } finally {
+      remove.mockRestore();
+    }
+  });
+
+  it("holds modes, raw input and the writer until true-returning callbacks and the close tail settle", async () => {
+    const output = new DelayedOutput();
+    const input = new FakeInput();
+    const terminal = createStdioTerminal({
+      input,
+      output,
+      screenMode: "split-footer",
+      modes: { cursor: true },
+    });
+    expect(terminal.handle.open(OPEN_PLAN)).toEqual({ outcome: "opened" });
+    const callbacks: string[] = [];
+    output.write("captured", () => {
+      callbacks.push("captured");
+      output.write("callback-tail", () => callbacks.push("tail"));
+    });
+    const frame = terminal.sink.write(textBytes("frame"), 0);
+    expect(terminal.handle.close(CLOSE_PLAN)).toMatchObject({ outcome: "uncertain" });
+    expect(output.writes).toHaveLength(1);
+    expect(input.rawCalls).toEqual([true]);
+    await output.settle(); // opening mode
+    expect(output.writes).toHaveLength(2);
+    expect(callbacks).toEqual([]);
+    await output.settle(); // captured payload
+    await Promise.resolve();
+    expect(callbacks).toEqual(["captured"]);
+    expect(output.writes).toHaveLength(3);
+    await output.settle(); // frame
+    await expect(frame).resolves.toMatchObject({ status: "accepted" });
+    expect(input.rawCalls).toEqual([true]);
+    await output.settle(); // write from captured callback
+    await Promise.resolve();
+    expect(callbacks).toEqual(["captured", "tail"]);
+    expect(Object.hasOwn(output, "write")).toBe(true);
+    expect(new TextDecoder().decode(output.writes.at(-1))).toBe("\u001b[0m\u001b[?6l\u001b[r");
+    await output.settle(); // neutral state
+    expect(new TextDecoder().decode(output.writes.at(-1))).toBe("\u001b[?25h");
+    expect(Object.hasOwn(output, "write")).toBe(true);
+    await output.settle(); // cursor restoration
+    expect(Object.hasOwn(output, "write")).toBe(false);
+    expect(input.rawCalls).toEqual([true, false]);
+    expect(terminal.handle.close(CLOSE_PLAN)).toEqual({ outcome: "closed" });
+  });
+
+  it.each([
+    [
+      "drain-first",
+      (output: DelayedOutput): Promise<void> => {
+        output.emit("drain");
+        return Promise.resolve();
+      },
+      (output: DelayedOutput): Promise<void> => output.settle(),
+    ],
+    [
+      "callback-first",
+      (output: DelayedOutput): Promise<void> => output.settle(),
+      (output: DelayedOutput): Promise<void> => {
+        output.emit("drain");
+        return Promise.resolve();
+      },
+    ],
+  ] as const)(
+    "requires both settlement and capacity for false writes: %s",
+    async (_order, first, second) => {
+      const output = new DelayedOutput();
+      output.blockWrites = true;
+      const terminal = createStdioTerminal({
+        input: new FakeInput(),
+        output,
+        screenMode: "split-footer",
+      });
+      expect(terminal.handle.open(OPEN_PLAN)).toEqual({ outcome: "opened" });
+      const frame = terminal.sink.write(textBytes("frame"), 0);
+      expect(terminal.handle.close(CLOSE_PLAN)).toMatchObject({ outcome: "uncertain" });
+      await first(output);
+      expect(output.writes).toHaveLength(1);
+      expect(Object.hasOwn(output, "write")).toBe(true);
+      output.blockWrites = false;
+      await second(output);
+      await expect(frame).resolves.toMatchObject({ status: "accepted" });
+      expect(output.writes).toHaveLength(2);
+      expect(Object.hasOwn(output, "write")).toBe(true);
+      await output.settle();
+      expect(Object.hasOwn(output, "write")).toBe(false);
+    },
+  );
+
+  it.each([
+    [
+      "callback",
+      (output: DelayedOutput, _error: Error): void => {
+        output.emit("drain");
+      },
+    ],
+    [
+      "error",
+      (output: DelayedOutput, error: Error): void => {
+        output.emit("error", error);
+      },
+    ],
+    [
+      "close",
+      (output: DelayedOutput, _error: Error): void => {
+        output.emit("close");
+      },
+    ],
+  ] as const)("serializes delayed true-returning write failure: %s", async (_failure, trigger) => {
+    const output = new DelayedOutput();
+    const input = new FakeInput();
+    const terminal = createStdioTerminal({ input, output, screenMode: "split-footer" });
+    expect(terminal.handle.open(OPEN_PLAN)).toEqual({ outcome: "opened" });
+    let callbackError: Error | undefined;
+    output.write("captured", (error?: Error) => {
+      callbackError = error;
+    });
+    const frame = terminal.sink.write(textBytes("never-dispatched"), 0);
+    const rejected = Promise.resolve(frame).catch((error: unknown): unknown => error);
+    expect(terminal.handle.close(CLOSE_PLAN)).toMatchObject({ outcome: "uncertain" });
+    const error = new Error("asynchronous write failed");
+    trigger(output, error);
+    expect(Object.hasOwn(output, "write")).toBe(true);
+    expect(callbackError).toBeUndefined();
+    expect(input.rawCalls).toEqual([true]);
+    await output.settle(error);
+    expect(await rejected).toBeInstanceOf(Error);
+    expect(callbackError).toBeInstanceOf(Error);
+    expect(Object.hasOwn(output, "write")).toBe(false);
+    expect(output.writes).toHaveLength(1);
+    expect(input.rawCalls).toEqual([true, false]);
+    expect(terminal.handle.close(CLOSE_PLAN)).toMatchObject({ outcome: "uncertain" });
+  });
+
+  it("keeps the error listener through a failed callback's subsequent error event", async () => {
+    const output = new DelayedOutput();
+    const terminal = createStdioTerminal({
+      input: new FakeInput(),
+      output,
+      screenMode: "split-footer",
+    });
+    expect(terminal.handle.open(OPEN_PLAN)).toEqual({ outcome: "opened" });
+    const write = Promise.resolve(terminal.sink.write(textBytes("frame"), 0)).catch(
+      (cause: unknown): unknown => cause,
+    );
+    terminal.handle.close(CLOSE_PLAN);
+    const error = new Error("delayed write error");
+    const settlement = output.settle(error);
+    expect(Object.hasOwn(output, "write")).toBe(true);
+    output.emit("error", error);
+    await settlement;
+    expect(await write).toBe(error);
+    expect(Object.hasOwn(output, "write")).toBe(false);
+  });
+
+  it("finalizes an incomplete control written by a callback during close", async () => {
+    const output = new FakeOutput();
+    const terminal = createStdioTerminal({
+      input: new FakeInput(),
+      output,
+      screenMode: "split-footer",
+    });
+    expect(terminal.handle.open(OPEN_PLAN)).toEqual({ outcome: "opened" });
+    let completed = false;
+    output.write("payload", () => {
+      output.write("\u001b[", () => {
+        completed = true;
+      });
+    });
+    expect(terminal.handle.close(CLOSE_PLAN)).toMatchObject({ outcome: "uncertain" });
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(completed).toBe(true);
+    expect(Object.hasOwn(output, "write")).toBe(false);
+    expect(terminal.handle.close(CLOSE_PLAN)).toEqual({ outcome: "closed" });
+  });
+
+  it("binds queued erases and both regions to resized geometry even while closing", async () => {
+    const output = new DelayedOutput();
+    const terminal = createStdioTerminal({
+      input: new FakeInput(),
+      output,
+      screenMode: "split-footer",
+      footerHeight: 3,
+    });
+    expect(terminal.handle.open(OPEN_PLAN)).toEqual({ outcome: "opened" });
+    const first = terminal.sink.write(textBytes("first"), 0);
+    output.write("\u001b[2Jcaptured");
+    const second = terminal.sink.write(textBytes("\u001b[2Jsecond"), 0);
+    expect(terminal.handle.close(CLOSE_PLAN)).toMatchObject({ outcome: "uncertain" });
+    output.rows = 2;
+    output.emit("resize");
+    await output.settle();
+    await first;
+    const captured = new TextDecoder().decode(output.writes.at(-1));
+    expect(captured.startsWith("\u001b[1;2r")).toBe(true);
+    expect(captured.split("\u001b[2K")).toHaveLength(3);
+    await output.settle();
+    const framed = new TextDecoder().decode(output.writes.at(-1));
+    expect(framed.startsWith("\u001b[1;2r")).toBe(true);
+    expect(framed.split("\u001b[2K")).toHaveLength(3);
+    await output.settle();
+    await second;
+    await output.settle();
+    expect(Object.hasOwn(output, "write")).toBe(false);
+  });
+
+  it("resets SGR before full margins and on final restoration", async () => {
+    const output = new FakeOutput();
+    const terminal = createStdioTerminal({
+      input: new FakeInput(),
+      output,
+      screenMode: "split-footer",
+    });
+    expect(terminal.handle.open(OPEN_PLAN)).toEqual({ outcome: "opened" });
+    output.write("\u001b[41mcolored");
+    await terminal.sink.write(textBytes("\u001b[32mframe"), 0);
+    for (const bytes of output.writes) {
+      expect(new TextDecoder().decode(bytes).endsWith("\u001b[0m\u001b[?6l\u001b[r")).toBe(true);
+    }
+    expect(terminal.handle.close(CLOSE_PLAN)).toEqual({ outcome: "closed" });
+    expect(new TextDecoder().decode(output.writes.at(-1))).toBe("\u001b[0m\u001b[?6l\u001b[r");
+  });
+
+  it("counts callback-free retained writes and releases capacity after settlement", () => {
+    const output = new FakeOutput();
+    const terminal = createStdioTerminal({
+      input: new FakeInput(),
+      output,
+      screenMode: "split-footer",
+    });
+    expect(terminal.handle.open(OPEN_PLAN)).toEqual({ outcome: "opened" });
+    for (let index = 0; index < 1_024; index += 1) output.write("x");
+    expect(() => output.write("x")).toThrow("write limit");
+    expect(terminal.handle.close(CLOSE_PLAN)).toEqual({ outcome: "closed" });
+    expect(new TextDecoder().decode(output.writes[0])).toContain("x".repeat(1_024));
+  });
+
+  it.each([
+    ["input", false, true, OPEN_PLAN],
+    ["output", true, false, OPEN_PLAN],
+    ["plain", true, true, PLAIN_OPEN_PLAN],
+  ] as const)(
+    "refuses split-footer before acquisition for %s",
+    (_boundary, inputIsTTY, outputIsTTY, plan) => {
+      const input = new FakeInput();
+      const output = new FakeOutput();
+      input.isTTY = inputIsTTY;
+      output.isTTY = outputIsTTY;
+      const terminal = createStdioTerminal({ input, output, screenMode: "split-footer" });
+      expect(terminal.handle.open(plan)).toMatchObject({ outcome: "refused" });
+      expect(output.writes).toEqual([]);
+      expect(input.rawCalls).toEqual([]);
+      expect(Object.hasOwn(output, "write")).toBe(false);
+    },
+  );
 
   it("fails closed for redirected output even when modes are requested", () => {
     const input = new FakeInput();

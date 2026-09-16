@@ -298,8 +298,9 @@ class FactoryOutput extends EventEmitter implements StdioOutputStream {
   rows: number | undefined = 24;
   readonly bytes: number[] = [];
 
-  write(bytes: Uint8Array): boolean {
+  write(bytes: Uint8Array, callback?: (error?: Error) => void): boolean {
     this.bytes.push(...bytes);
+    callback?.();
     return true;
   }
 }

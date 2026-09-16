@@ -1,7 +1,7 @@
 import { RegionSafeOutput } from "./region-safe-output.ts";
 import type { TerminalScreenGeometry, TerminalScreenOptions } from "./screen.ts";
 
-type OutputWrite = (bytes: Uint8Array) => boolean;
+type OutputWrite = (bytes: Uint8Array, callback?: WriteCallback) => boolean;
 type CapturedWrite = (...arguments_: unknown[]) => boolean;
 type WriteCallback = (error?: Error) => void;
 
@@ -17,6 +17,11 @@ interface OutputOperation {
   readonly bytes: Uint8Array;
   readonly callbacks: readonly WriteCallback[];
   readonly capturedBytes: number;
+  readonly retainedWrites: number;
+  readonly kind: "captured" | "frame" | "control";
+  callbackSettled: boolean;
+  returned: boolean;
+  drained: boolean;
   done: boolean;
   error: Error | undefined;
   resolve: (() => void) | undefined;
@@ -33,8 +38,12 @@ const CAPTURE_LEASES = new WeakMap<object, CaptureLease>();
 export function createOutputWriter(output: object): OutputWrite {
   const value = Reflect.get(output, "write") as unknown;
   if (!isOutputWriteMethod(value)) throw new TypeError("stdio output must be writable");
-  return (bytes: Uint8Array): boolean => {
-    const result = Reflect.apply(value, output, [bytes]);
+  return (bytes: Uint8Array, callback?: WriteCallback): boolean => {
+    const result = Reflect.apply(
+      value,
+      output,
+      callback === undefined ? [bytes] : [bytes, callback],
+    );
     if (typeof result !== "boolean") {
       throw new TypeError("stdio output write must return boolean");
     }
@@ -68,9 +77,16 @@ export class CapturedOutput {
   #restoreError: unknown = null;
   #scheduledCallbacks = 0;
   #waitingForDrain = false;
+  #bufferedWrites = 0;
+  #pumping = false;
+  #finalizing = false;
+  #restorationStarted = false;
+  #closed = false;
+  #ownsOutput = false;
+  #finishClose: (() => Error | undefined) | null = null;
+  #releaseInput: (() => Error | undefined) | null = null;
 
   constructor(
-    _isOpen: () => boolean,
     writeOutput: OutputWrite,
     geometry: () => TerminalScreenGeometry,
     screen: TerminalScreenOptions,
@@ -85,12 +101,18 @@ export class CapturedOutput {
     this.#write = (...arguments_: unknown[]): boolean => this.#capture(arguments_);
   }
 
+  activate(): void {
+    this.#ownsOutput = true;
+    if (this.#screen.screenMode === "split-footer") this.#attachOutputSettlement();
+  }
+
   get write(): CapturedWrite {
     return this.#write;
   }
 
   get pending(): boolean {
     return (
+      this.#bufferedWrites > 0 ||
       this.#active !== null ||
       this.#queue.length > 0 ||
       this.#chunks.length > 0 ||
@@ -149,18 +171,18 @@ export class CapturedOutput {
   writeFrame(bytes: Uint8Array): boolean | Promise<void> {
     if (this.#screen.screenMode !== "split-footer") return this.#writeOutput(bytes);
     if (this.#failure !== null) throw this.#failure;
-    const geometry = this.#geometry();
+    if (this.#closed || this.#restoreAfterSettle !== null)
+      throw new Error("stdio output is closing");
+    this.#assertCapacity(bytes.byteLength);
     const safe = this.#frameParser.transform(
       bytes,
-      geometry.renderHeight,
-      MAX_CAPTURED_OUTPUT_BYTES,
+      null,
+      MAX_CAPTURED_OUTPUT_BYTES - this.#capturedBytes,
     );
-    const framed = frameEnvelope(safe, geometry, this.#screen);
-    if (framed.byteLength > MAX_CAPTURED_OUTPUT_BYTES) {
-      throw new RangeError("stdio frame exceeds its post-transform byte limit");
-    }
     this.#flushCaptured();
-    const operation = createOperation(framed, [], 0);
+    const operation = createOperation(safe, [], safe.byteLength, 1, "frame");
+    this.#capturedBytes += safe.byteLength;
+    this.#capturedWrites += 1;
     this.#queue.push(operation);
     this.#pump();
     return operationResult(operation);
@@ -188,41 +210,49 @@ export class CapturedOutput {
     CAPTURE_LEASES.delete(output);
     this.#descriptor = undefined;
     this.#patched = false;
-    this.#restoreError = null;
   }
 
-  restoreWhenSettled(output: object): void {
-    if (!this.#patched) return;
+  writeControl(bytes: Uint8Array): void {
+    if (this.#screen.screenMode !== "split-footer") {
+      this.#writeOutput(bytes);
+      return;
+    }
+    if (this.#failure !== null) throw this.#failure;
+    if (this.#closed) throw new Error("stdio output is closed");
+    this.#assertCapacity(bytes.byteLength);
+    this.#capturedBytes += bytes.byteLength;
+    this.#capturedWrites += 1;
+    const operation = createOperation(bytes, [], bytes.byteLength, 1, "control");
+    this.#queue.push(operation);
+    this.#pump();
+    if (operation.error !== undefined) throw operation.error;
+  }
+
+  restoreWhenSettled(
+    output: object,
+    finishClose: () => Error | undefined,
+    releaseInput: () => Error | undefined,
+  ): void {
+    if (this.#restoreAfterSettle !== null || this.#closed) return;
     this.#restoreAfterSettle = output;
+    this.#finishClose = finishClose;
+    this.#releaseInput = releaseInput;
     try {
       const tail = this.#capturedParser.finish(MAX_CAPTURED_OUTPUT_BYTES - this.#capturedBytes);
       this.#appendCaptured(tail);
       this.#releaseDeferredCallbacks();
       this.#flushCaptured();
       this.#frameParser.finish(MAX_CAPTURED_OUTPUT_BYTES);
-      this.#pump();
     } catch (cause: unknown) {
-      const error = asOutputError(cause, "stdio captured output could not be finalized");
-      this.#restoreError = error;
-      this.#failAll(error);
+      this.#failAll(asOutputError(cause, "stdio captured output could not be finalized"));
     }
-    this.#maybeRestore();
-  }
-
-  clear(): void {
-    if (this.pending) return;
-    this.#failure = null;
-    this.#restoreError = null;
+    this.#pump();
   }
 
   readonly #onDrain = (): void => {
-    const operation = this.#active;
-    if (operation === null || !this.#waitingForDrain) return;
-    this.#detachOutputSettlement();
-    this.#active = null;
-    this.#complete(operation);
-    this.#pump();
-    this.#maybeRestore();
+    if (this.#active === null) return;
+    this.#active.drained = true;
+    this.#settleActive();
   };
 
   readonly #onError = (cause: unknown): void => {
@@ -235,22 +265,28 @@ export class CapturedOutput {
 
   #capture(arguments_: readonly unknown[]): boolean {
     if (this.#failure !== null) throw this.#failure;
+    if (this.#restorationStarted || this.#closed) throw new Error("stdio output is closing");
     const callback = callbackValue(arguments_[1], arguments_[2]);
     const chunk = arguments_[0];
-    if (chunk === undefined) {
-      if (callback !== undefined) this.#deferCallback(callback);
-    } else {
-      const encoding = typeof arguments_[1] === "string" ? arguments_[1] : undefined;
-      const bytes = toCapturedBytes(chunk, encoding);
-      const geometry = this.#geometry();
-      const safe = this.#capturedParser.transform(
-        bytes,
-        geometry.renderOffset === 0 ? geometry.terminalHeight : geometry.renderOffset,
-        MAX_CAPTURED_OUTPUT_BYTES - this.#capturedBytes,
-      );
-      this.#appendCaptured(safe);
-      if (callback !== undefined) this.#deferCallback(callback);
-    }
+    const encoding = typeof arguments_[1] === "string" ? arguments_[1] : undefined;
+    const bytes = chunk === undefined ? new Uint8Array() : toCapturedBytes(chunk, encoding);
+    this.#assertCapacity(bytes.byteLength);
+    const safe = this.#capturedParser.transform(
+      bytes,
+      null,
+      MAX_CAPTURED_OUTPUT_BYTES - this.#capturedBytes,
+    );
+    // Retain logical controls; expand geometry-dependent erases only at dispatch.
+    const geometry = this.#geometry();
+    new RegionSafeOutput().transform(
+      safe,
+      geometry.renderOffset || geometry.terminalHeight,
+      MAX_CAPTURED_OUTPUT_BYTES - this.#capturedBytes,
+    );
+    this.#appendCaptured(safe);
+    this.#capturedWrites += 1;
+    this.#bufferedWrites += 1;
+    if (callback !== undefined) this.#deferredCallbacks.push(callback);
     if (this.#capturedParser.settled) this.#releaseDeferredCallbacks();
     if (this.#restoreAfterSettle !== null) {
       this.#flushCaptured();
@@ -259,12 +295,13 @@ export class CapturedOutput {
     return !this.#waitingForDrain;
   }
 
-  #deferCallback(callback: WriteCallback): void {
+  #assertCapacity(bytes: number): void {
     if (this.#capturedWrites >= MAX_CAPTURED_WRITES) {
       throw new RangeError("stdio captured output exceeds its write limit");
     }
-    this.#capturedWrites += 1;
-    this.#deferredCallbacks.push(callback);
+    if (bytes > MAX_CAPTURED_OUTPUT_BYTES - this.#capturedBytes) {
+      throw new RangeError("stdio captured output exceeds its post-transform byte limit");
+    }
   }
 
   #releaseDeferredCallbacks(): void {
@@ -281,84 +318,131 @@ export class CapturedOutput {
   }
 
   #flushCaptured(): OutputOperation | undefined {
-    if (this.#chunks.length === 0 && this.#callbacks.length === 0) return undefined;
+    if (this.#chunks.length === 0 && this.#callbacks.length === 0 && this.#bufferedWrites === 0)
+      return undefined;
     const payload = concatBytes(this.#chunks.splice(0));
     const callbacks = this.#callbacks.splice(0);
-    const bytes = capturedEnvelope(payload, this.#geometry(), this.#screen);
-    const envelopeBytes = bytes.byteLength - payload.byteLength;
-    if (envelopeBytes > MAX_CAPTURED_OUTPUT_BYTES - this.#capturedBytes) {
-      this.#chunks.unshift(payload);
-      this.#callbacks.unshift(...callbacks);
-      throw new RangeError("stdio captured output exceeds its post-transform byte limit");
-    }
-    this.#capturedBytes += envelopeBytes;
-    const operation = createOperation(bytes, callbacks, bytes.byteLength);
+    // Fragment callbacks stay retained until the parser has a complete control.
+    const retainedWrites = this.#bufferedWrites - this.#deferredCallbacks.length;
+    this.#bufferedWrites -= retainedWrites;
+    const operation = createOperation(
+      payload,
+      callbacks,
+      payload.byteLength,
+      retainedWrites,
+      "captured",
+    );
     this.#queue.push(operation);
     return operation;
   }
 
   #pump(): void {
-    while (this.#active === null && this.#queue.length > 0 && this.#failure === null) {
-      const operation = this.#queue.shift();
-      if (operation === undefined) return;
-      this.#active = operation;
-      this.#waitingForDrain = true;
-      this.#attachOutputSettlement();
-      let accepted = false;
-      try {
-        accepted = this.#writeOutput(operation.bytes);
-      } catch (cause: unknown) {
-        this.#failAll(asOutputError(cause, "stdio captured output failed"));
+    if (this.#pumping || this.#finalizing || this.#scheduledCallbacks > 0) return;
+    this.#pumping = true;
+    try {
+      while (this.#active === null && this.#queue.length > 0 && this.#scheduledCallbacks === 0) {
+        const operation = this.#queue.shift();
+        if (operation === undefined) break;
+        if (this.#failure !== null) {
+          operation.error = this.#failure;
+          this.#complete(operation);
+          continue;
+        }
+        this.#active = operation;
+        try {
+          const geometry = this.#geometry();
+          const bytes =
+            operation.kind === "control"
+              ? operation.bytes
+              : new RegionSafeOutput().transform(
+                  operation.bytes,
+                  operation.kind === "frame"
+                    ? geometry.renderHeight
+                    : geometry.renderOffset || geometry.terminalHeight,
+                  MAX_CAPTURED_OUTPUT_BYTES,
+                );
+          const enveloped =
+            operation.kind === "control"
+              ? bytes
+              : operation.kind === "frame"
+                ? frameEnvelope(bytes, geometry, this.#screen)
+                : capturedEnvelope(bytes, geometry, this.#screen);
+          if (enveloped.byteLength > MAX_CAPTURED_OUTPUT_BYTES) {
+            throw new RangeError("stdio captured output exceeds its post-transform byte limit");
+          }
+          const accepted = this.#writeOutput(enveloped, (error?: Error): void => {
+            const settle = (): void => {
+              operation.callbackSettled = true;
+              if (error !== undefined && error !== null) this.#failAll(error);
+              this.#settleActive();
+            };
+            // Node emits write errors after invoking the callback. Keep ownership
+            // and error listeners until that callback stack has returned.
+            if (operation.returned) queueMicrotask(settle);
+            else settle();
+          });
+          this.#waitingForDrain = !accepted && !operation.drained;
+        } catch (cause: unknown) {
+          operation.callbackSettled = true;
+          this.#failAll(asOutputError(cause, "stdio captured output failed"));
+        }
+        operation.returned = true;
+        this.#settleActive();
       }
-      if (operation.done) continue;
-      if (!accepted) return;
-      this.#detachOutputSettlement();
-      this.#active = null;
-      this.#complete(operation);
+    } finally {
+      this.#pumping = false;
     }
     this.#maybeRestore();
+  }
+
+  #settleActive(): void {
+    const operation = this.#active;
+    if (operation === null || !operation.returned || !operation.callbackSettled) return;
+    if (this.#failure === null && this.#waitingForDrain && !operation.drained) return;
+    this.#waitingForDrain = false;
+    this.#active = null;
+    operation.error = this.#failure ?? undefined;
+    this.#complete(operation);
+    this.#pump();
   }
 
   #complete(operation: OutputOperation): void {
     operation.done = true;
-    this.#capturedBytes -= operation.capturedBytes;
-    this.#capturedWrites -= operation.callbacks.length;
-    operation.resolve?.();
-    for (const callback of operation.callbacks) this.#scheduleCallback(callback);
-  }
-
-  #failAll(error: Error): void {
-    if (this.#failure === null) this.#failure = error;
-    this.#detachOutputSettlement();
-    const operations =
-      this.#active === null ? this.#queue.splice(0) : [this.#active, ...this.#queue.splice(0)];
-    this.#active = null;
-    for (const operation of operations) {
-      operation.done = true;
-      operation.error = error;
-      operation.reject?.(error);
-      for (const callback of operation.callbacks) this.#scheduleCallback(callback, error);
+    if (operation.error === undefined) operation.resolve?.();
+    else operation.reject?.(operation.error);
+    if (operation.callbacks.length === 0) {
+      this.#capturedBytes -= operation.capturedBytes;
+      this.#capturedWrites -= operation.retainedWrites;
+      return;
     }
-    const callbacks = [...this.#callbacks.splice(0), ...this.#deferredCallbacks.splice(0)];
-    for (const callback of callbacks) this.#scheduleCallback(callback, error);
-    this.#chunks.length = 0;
-    this.#capturedBytes = 0;
-    this.#capturedWrites = 0;
-    this.#capturedParser.discard();
-    this.#frameParser.discard();
-    this.#maybeRestore();
-  }
-
-  #scheduleCallback(callback: WriteCallback, error?: Error): void {
     this.#scheduledCallbacks += 1;
     queueMicrotask(() => {
       try {
-        callback(error);
+        for (const callback of operation.callbacks) {
+          try {
+            callback(operation.error);
+          } catch (cause: unknown) {
+            this.#failAll(asOutputError(cause, "stdio captured callback failed"));
+          }
+        }
       } finally {
+        this.#capturedBytes -= operation.capturedBytes;
+        this.#capturedWrites -= operation.retainedWrites;
         this.#scheduledCallbacks -= 1;
-        this.#maybeRestore();
+        this.#pump();
       }
     });
+  }
+
+  #failAll(error: Error): void {
+    this.#failure ??= error;
+    this.#capturedParser.discard();
+    this.#frameParser.discard();
+    this.#releaseDeferredCallbacks();
+    this.#flushCaptured();
+    // An error/drain event is not the callback for the in-flight write.
+    this.#settleActive();
+    this.#pump();
   }
 
   #attachOutputSettlement(): void {
@@ -368,20 +452,80 @@ export class CapturedOutput {
   }
 
   #detachOutputSettlement(): void {
-    this.#output.removeListener("drain", this.#onDrain);
-    this.#output.removeListener("error", this.#onError);
-    this.#output.removeListener("close", this.#onClose);
+    for (const [event, listener] of [
+      ["drain", this.#onDrain],
+      ["error", this.#onError],
+      ["close", this.#onClose],
+    ] as const) {
+      try {
+        this.#output.removeListener(event, listener);
+      } catch (cause: unknown) {
+        this.#restoreError ??= asOutputError(cause, "stdio output listener cleanup failed");
+      }
+    }
     this.#waitingForDrain = false;
   }
 
   #maybeRestore(): void {
     const output = this.#restoreAfterSettle;
-    if (output === null || this.pending) return;
+    if (
+      output === null ||
+      this.#finalizing ||
+      this.#active !== null ||
+      this.#queue.length > 0 ||
+      this.#scheduledCallbacks > 0
+    )
+      return;
+    if (this.pending) {
+      try {
+        this.#appendCaptured(
+          this.#capturedParser.finish(MAX_CAPTURED_OUTPUT_BYTES - this.#capturedBytes),
+        );
+        this.#releaseDeferredCallbacks();
+        this.#flushCaptured();
+      } catch (cause: unknown) {
+        this.#failAll(asOutputError(cause, "stdio captured output could not be finalized"));
+      }
+      this.#pump();
+      return;
+    }
+    if (!this.#restorationStarted) {
+      this.#restorationStarted = true;
+      this.#finalizing = true;
+      try {
+        if (
+          this.#ownsOutput &&
+          this.#screen.screenMode === "split-footer" &&
+          this.#failure === null
+        ) {
+          this.writeControl(encode("\u001b[0m\u001b[?6l\u001b[r"));
+        }
+        const closeError = this.#finishClose?.();
+        this.#restoreError ??= closeError ?? null;
+      } catch (cause: unknown) {
+        this.#restoreError = asOutputError(cause, "stdio output restoration failed");
+      } finally {
+        this.#finalizing = false;
+      }
+      this.#pump();
+      return;
+    }
     this.#restoreAfterSettle = null;
+    this.#finishClose = null;
+    this.#closed = true;
+    try {
+      const inputError = this.#releaseInput?.();
+      this.#restoreError ??= inputError ?? null;
+    } catch (cause: unknown) {
+      this.#restoreError = asOutputError(cause, "stdio output restoration failed");
+    }
+    this.#releaseInput = null;
     try {
       this.restore(output);
     } catch (cause: unknown) {
-      this.#restoreError = cause;
+      this.#restoreError = asOutputError(cause, "stdio output restoration failed");
+    } finally {
+      if (this.#ownsOutput) this.#detachOutputSettlement();
     }
   }
 
@@ -406,11 +550,18 @@ function createOperation(
   bytes: Uint8Array,
   callbacks: readonly WriteCallback[],
   capturedBytes: number,
+  retainedWrites: number,
+  kind: OutputOperation["kind"],
 ): OutputOperation {
   return {
     bytes,
     callbacks,
     capturedBytes,
+    retainedWrites,
+    kind,
+    callbackSettled: false,
+    returned: false,
+    drained: false,
     done: false,
     error: undefined,
     resolve: undefined,
@@ -480,11 +631,11 @@ function capturedEnvelope(
   screen: TerminalScreenOptions,
 ): Uint8Array {
   const { renderOffset } = geometry;
-  if (screen.screenMode !== "split-footer" || renderOffset === 0) return bytes;
+  if (screen.screenMode !== "split-footer") return bytes;
   return concatBytes([
-    encode(`\u001b[1;${renderOffset}r\u001b[?6h\u001b[H`),
+    encode(`\u001b[1;${renderOffset || geometry.terminalHeight}r\u001b[?6h\u001b[H`),
     bytes,
-    encode("\u001b[?6l\u001b[r"),
+    encode("\u001b[0m\u001b[?6l\u001b[r"),
   ]);
 }
 
@@ -494,12 +645,12 @@ function frameEnvelope(
   screen: TerminalScreenOptions,
 ): Uint8Array {
   const { renderOffset, terminalHeight } = geometry;
-  if (screen.screenMode !== "split-footer" || renderOffset === 0) return bytes;
+  if (screen.screenMode !== "split-footer") return bytes;
   const footerTop = renderOffset + 1;
   return concatBytes([
     encode(`\u001b[${footerTop};${terminalHeight}r\u001b[?6h\u001b[H`),
     bytes,
-    encode("\u001b[?6l\u001b[r"),
+    encode("\u001b[0m\u001b[?6l\u001b[r"),
   ]);
 }
 

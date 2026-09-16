@@ -82,6 +82,7 @@ export function assemblePublicApp<State>(request: PublicAppAssemblyRequest<State
   const assembled = assembleConfiguredPublicNodeApp({
     advanced: request.advanced,
     dimensions: request.configuredDimensions,
+    terminalDimensions: request.configuredDimensions,
     interaction: request.interaction,
     beforeSourceCleanup: request.interactionLifecycle.close,
     jobControlResume: () => callbacks[1](),

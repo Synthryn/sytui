@@ -95,7 +95,12 @@ export interface StdioOutputStream {
   readonly rows?: number;
   on(event: string, listener: (...arguments_: unknown[]) => void): unknown;
   removeListener(event: string, listener: (...arguments_: unknown[]) => void): unknown;
-  write(bytes: Uint8Array | string, encoding?: string, callback?: () => void): boolean;
+  /** Split-footer writers must settle every write callback; drain only signals capacity. */
+  write(
+    bytes: Uint8Array | string,
+    encodingOrCallback?: string | ((error?: Error) => void),
+    callback?: (error?: Error) => void,
+  ): boolean;
 }
 
 /** Explicit owner for POSIX resize notifications such as process SIGWINCH. */
@@ -193,7 +198,6 @@ export class StdioTerminalHandle implements NodeTerminalHandle {
   readonly #modeManager: ModeLeaseManager;
   readonly #surfaceId: string;
   readonly #output: StdioOutputStream;
-  readonly #writeOutput: (bytes: Uint8Array) => boolean;
   readonly #outputIsTTY: boolean;
   readonly #screen: TerminalScreenOptions;
   readonly #rawMode: boolean;
@@ -351,11 +355,9 @@ export class StdioTerminalHandle implements NodeTerminalHandle {
       (outputIsTTY ? readStreamDimensions(this.#output) : null) ??
       (inputIsTTY ? readStreamDimensions(this.#input) : null) ??
       DEFAULT_TERMINAL_DIMENSIONS;
-    this.#writeOutput = createOutputWriter(this.#output);
     this.#geometry = screenGeometry(this.#screen, this.#dimensions);
     this.#capturedOutput = new CapturedOutput(
-      () => this.#state === "open",
-      this.#writeOutput,
+      createOutputWriter(this.#output),
       () => this.#geometry,
       this.#screen,
       this.#output,
@@ -428,6 +430,15 @@ export class StdioTerminalHandle implements NodeTerminalHandle {
     if (this.#state !== "new") {
       return Object.freeze({ outcome: "refused", reason: "stdio terminal handle is not new" });
     }
+    if (
+      this.#screen.screenMode === "split-footer" &&
+      (!this.#inputIsTTY || !this.#outputIsTTY || plan.kind === "open-plain")
+    ) {
+      return Object.freeze({
+        outcome: "refused",
+        reason: "split-footer requires an interactive TTY",
+      });
+    }
     this.#activeModes =
       plan.kind === "open-plain"
         ? []
@@ -449,9 +460,10 @@ export class StdioTerminalHandle implements NodeTerminalHandle {
         this.#jobControlAttached = true;
         jobControlSource.on("SIGCONT", this.#onContinueSignal);
       }
+      this.#capturedOutput.patch(this.#output);
+      this.#capturedOutput.activate();
       this.#output.on("error", this.#onOutputError);
       this.#output.on("close", this.#onOutputClose);
-      this.#capturedOutput.patch(this.#output);
       this.#modeBatch = [];
       for (const mode of this.#activeModes) {
         this.#modeManager.acquireSync(toTerminalMode(mode), {
@@ -489,14 +501,9 @@ export class StdioTerminalHandle implements NodeTerminalHandle {
       this.#detachSignal(failures);
       this.#detachStreams(failures);
       recordCleanupFailure(failures, "pause", () => this.#inputFlow.release());
-      recordCleanupFailure(failures, "mode", () => this.#restoreModes());
-      recordCleanupFailure(failures, "raw", () => this.#restoreInput());
-      recordCleanupFailure(failures, "output", () => this.#capturedOutput.restore(this.#output));
+      this.#restoreAfterOutput(failures);
       failures.push({ cause, stage: "open" });
       this.#state = "closed";
-      if (!failures.some(({ stage }) => stage !== "open")) {
-        this.#closeResult = Object.freeze({ outcome: "closed" });
-      }
       return Object.freeze({
         outcome: "refused",
         reason: describeCleanupFailures(failures),
@@ -552,21 +559,16 @@ export class StdioTerminalHandle implements NodeTerminalHandle {
     this.#state = "closing";
     const failures: CleanupFailure[] = [];
     this.#detachSignal(failures);
-    this.#detachStreams(failures);
+    this.#detachStreams(failures, this.#screen.screenMode === "split-footer");
     recordCleanupFailure(failures, "output", () => this.#capturedOutput.flush());
     recordCleanupFailure(failures, "pause", () => this.#inputFlow.release());
-    recordCleanupFailure(failures, "mode", () => this.#restoreModes());
-    recordCleanupFailure(failures, "raw", () => this.#restoreInput());
-    recordCleanupFailure(failures, "output", () =>
-      this.#capturedOutput.restoreWhenSettled(this.#output),
-    );
+    this.#restoreAfterOutput(failures);
     if (this.#capturedOutput.restoreError !== null) {
       failures.push({ cause: this.#capturedOutput.restoreError, stage: "output" });
     }
-    const capturedOutputPending = this.#capturedOutput.pending;
-    if (capturedOutputPending) {
+    if (this.#capturedOutput.pending) {
       failures.push({
-        cause: new Error("stdio captured output is waiting for drain"),
+        cause: new Error("stdio captured output is waiting for write settlement"),
         stage: "output",
       });
     }
@@ -580,8 +582,23 @@ export class StdioTerminalHandle implements NodeTerminalHandle {
     this.#queuedReads.length = 0;
     this.#queuedInputBytes = this.#queuedLosslessReads = 0;
     this.#queuedResizeIndex = -1;
-    this.#capturedOutput.clear();
     return result;
+  }
+
+  #restoreAfterOutput(failures: CleanupFailure[]): void {
+    if (this.#screen.screenMode !== "split-footer") {
+      recordCleanupFailure(failures, "mode", () => this.#restoreModes());
+      recordCleanupFailure(failures, "raw", () => this.#restoreInput());
+      return;
+    }
+    this.#capturedOutput.restoreWhenSettled(
+      this.#output,
+      () => {
+        this.#detachResize(failures);
+        return this.#restoreModes();
+      },
+      () => this.#restoreInput(),
+    );
   }
 
   #failAndClose(reason: string): void {
@@ -590,7 +607,7 @@ export class StdioTerminalHandle implements NodeTerminalHandle {
     this.#closeInternal();
   }
 
-  #detachStreams(failures: CleanupFailure[]): void {
+  #detachStreams(failures: CleanupFailure[], keepResize = false): void {
     for (const [stream, event, listener] of [
       [this.#input, "data", this.#onData],
       [this.#input, "end", this.#onEnd],
@@ -598,25 +615,29 @@ export class StdioTerminalHandle implements NodeTerminalHandle {
       [this.#input, "close", this.#onClose],
       [this.#output, "error", this.#onOutputError],
       [this.#output, "close", this.#onOutputClose],
-      [this.#output, "resize", this.#onResize],
     ] as const) {
       try {
         stream.removeListener(event, listener);
-        if (stream === this.#output && event === "resize" && this.#outputResizeAttached) {
-          this.#outputResizeAttached = false;
-        }
       } catch (cause: unknown) {
         failures.push({ cause, stage: "detach" });
       }
     }
+    if (!keepResize) this.#detachResize(failures);
+  }
+
+  #detachResize(failures: CleanupFailure[]): void {
+    if (this.#outputResizeAttached) {
+      recordCleanupFailure(failures, "detach", () => {
+        this.#output.removeListener("resize", this.#onResize);
+        this.#outputResizeAttached = false;
+      });
+    }
     const resizeSource = this.#resizeSource;
     if (this.#resizeSourceAttached && resizeSource !== null) {
-      try {
+      recordCleanupFailure(failures, "detach", () => {
         resizeSource.removeListener("SIGWINCH", this.#onResize);
         this.#resizeSourceAttached = false;
-      } catch (cause: unknown) {
-        failures.push({ cause, stage: "detach" });
-      }
+      });
     }
   }
 
@@ -645,7 +666,7 @@ export class StdioTerminalHandle implements NodeTerminalHandle {
     }
   }
 
-  #restoreInput(): unknown {
+  #restoreInput(): Error | undefined {
     if (!this.#openedRaw) {
       this.#closeModeManagerIfIdle();
       return undefined;
@@ -656,7 +677,7 @@ export class StdioTerminalHandle implements NodeTerminalHandle {
       this.#openedRaw = false;
       this.#closeModeManagerIfIdle();
     } catch (cause: unknown) {
-      return cause;
+      return cause instanceof Error ? cause : new Error(describeCause(cause));
     }
   }
 
@@ -666,7 +687,7 @@ export class StdioTerminalHandle implements NodeTerminalHandle {
     return asJobControlSignalSource(this.#signalSource);
   }
 
-  #restoreModes(): unknown {
+  #restoreModes(): Error | undefined {
     if (!this.#openedModes) return undefined;
     try {
       const failures: ModeLeaseError[] = [];
@@ -677,7 +698,7 @@ export class StdioTerminalHandle implements NodeTerminalHandle {
       if (failures.length > 0) throw modeReportError({ restored: [], errors: failures });
       this.#openedModes = false;
     } catch (cause: unknown) {
-      return cause;
+      return cause instanceof Error ? cause : new Error(describeCause(cause));
     }
   }
 
@@ -707,7 +728,7 @@ export class StdioTerminalHandle implements NodeTerminalHandle {
           this.#modeBatch.push(bytes);
           return;
         }
-        this.#writeOutput(bytes);
+        this.#capturedOutput.writeControl(bytes);
       },
     };
   }
@@ -717,7 +738,7 @@ export class StdioTerminalHandle implements NodeTerminalHandle {
     this.#modeBatch = null;
     if (batch === null) return;
     const bytes = concatBytes(batch);
-    if (bytes.byteLength > 0) this.#writeOutput(bytes);
+    if (bytes.byteLength > 0) this.#capturedOutput.writeControl(bytes);
   }
 
   #closeModeManagerIfIdle(): void {

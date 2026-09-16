@@ -19,7 +19,7 @@ export class RegionSafeOutput {
     return this.#state === "ground" && this.#utf8.length === 0;
   }
 
-  transform(bytes: Uint8Array, renderHeight: number, maxBytes: number): Uint8Array {
+  transform(bytes: Uint8Array, renderHeight: number | null, maxBytes: number): Uint8Array {
     const output: number[] = [];
     const append = (values: readonly number[]): void => {
       if (values.length > maxBytes - output.length) {
@@ -49,7 +49,11 @@ export class RegionSafeOutput {
     this.#reset();
   }
 
-  #consume(byte: number, renderHeight: number, append: (values: readonly number[]) => void): void {
+  #consume(
+    byte: number,
+    renderHeight: number | null,
+    append: (values: readonly number[]) => void,
+  ): void {
     if (this.#state === "ground" && this.#consumeUtf8(byte, append)) return;
     switch (this.#state) {
       case "ground":
@@ -135,7 +139,7 @@ export class RegionSafeOutput {
 
   #consumeCsi(
     byte: number,
-    renderHeight: number,
+    renderHeight: number | null,
     append: (values: readonly number[]) => void,
   ): void {
     this.#sequence.push(byte);
@@ -195,7 +199,7 @@ export class RegionSafeOutput {
   }
 }
 
-function safeCsi(sequence: readonly number[], renderHeight: number): readonly number[] {
+function safeCsi(sequence: readonly number[], renderHeight: number | null): readonly number[] {
   const bodyStart = sequence[0] === ESC ? 2 : 1;
   const final = sequence.at(-1);
   if (final === undefined) return [];
@@ -204,7 +208,10 @@ function safeCsi(sequence: readonly number[], renderHeight: number): readonly nu
   const hasIntermediate = body.some((byte) => byte >= 0x20 && byte <= 0x2f);
   const hasPrivateParameter = body.some((byte) => byte >= 0x3c && byte <= 0x3f);
   if (hasIntermediate || hasPrivateParameter) return [];
-  if (final === 0x4a) return safeEraseDisplay(body, renderHeight);
+  if (final === 0x4a) {
+    if (renderHeight === null) return [ESC, 0x5b, ...body, final];
+    return safeEraseDisplay(body, renderHeight);
+  }
   if (!SAFE_CSI_FINALS.has(final)) return [];
   return [ESC, 0x5b, ...body, final];
 }
