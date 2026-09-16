@@ -6,7 +6,10 @@ interface StdioWriterOutput {
   write(bytes: Uint8Array): boolean;
 }
 
-export function createStdioWriter(output: StdioWriterOutput = process.stdout): WriterSink {
+export function createStdioWriter(
+  output: StdioWriterOutput = process.stdout,
+  write: (bytes: Uint8Array) => boolean = output.write.bind(output),
+): WriterSink {
   return Object.freeze({
     write: (bytes: Uint8Array, offset: number): WriterWriteResult | Promise<WriterWriteResult> => {
       if (!Number.isSafeInteger(offset) || offset < 0 || offset > bytes.byteLength) {
@@ -17,7 +20,7 @@ export function createStdioWriter(output: StdioWriterOutput = process.stdout): W
       const drain = waitForDrain(output);
       let accepted: boolean;
       try {
-        accepted = output.write(bytes.subarray(offset));
+        accepted = write(bytes.subarray(offset));
       } catch (cause: unknown) {
         drain.cancel();
         throw cause;

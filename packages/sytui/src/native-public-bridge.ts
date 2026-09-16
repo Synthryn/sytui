@@ -186,6 +186,10 @@ export function createPublicNativeBridge<State>(
     consumeInterrupts,
     inputIngressHost: assembled.host,
     suppressNativeResize,
+    renderDimensions: () => {
+      const renderedDimensions = sessionRenderDimensions(assembled.session.snapshot);
+      return renderedDimensions ?? assembled.interaction.snapshot.viewport ?? dimensions;
+    },
     ...(theme === undefined ? {} : { theme }),
     ...(styleEnvironment === undefined ? {} : { styleEnvironment }),
     nativeOutputAuthority: true,
@@ -221,6 +225,31 @@ export function createPublicNativeBridge<State>(
     }),
     nativeBridge
   );
+}
+
+function sessionRenderDimensions(
+  snapshot: unknown,
+): Readonly<{ readonly columns: number; readonly rows: number }> | null {
+  if (snapshot === null || typeof snapshot !== "object") return null;
+  try {
+    const geometry = Reflect.get(snapshot, "geometry") as unknown;
+    if (geometry === null || typeof geometry !== "object") return null;
+    const columns = Reflect.get(geometry, "renderWidth") as unknown;
+    const rows = Reflect.get(geometry, "renderHeight") as unknown;
+    if (
+      typeof columns !== "number" ||
+      !Number.isSafeInteger(columns) ||
+      columns <= 0 ||
+      typeof rows !== "number" ||
+      !Number.isSafeInteger(rows) ||
+      rows <= 0
+    ) {
+      return null;
+    }
+    return Object.freeze({ columns, rows });
+  } catch {
+    return null;
+  }
 }
 
 export interface PublicNativeAppOptions<State> {

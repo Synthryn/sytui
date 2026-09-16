@@ -353,6 +353,7 @@ export class NodeTerminalHost {
   resize(columns: number, rows: number): readonly InputParserEvent[] {
     this.assertActive();
     if (this.#reader.nativeInputIngress !== null) {
+      this.#session.resize(columns, rows, this.readClock());
       const result = this.#reader.resizeNativeInput(columns, rows);
       if (result instanceof Promise) {
         void result.catch((cause: unknown) => {

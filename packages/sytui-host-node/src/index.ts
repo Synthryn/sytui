@@ -586,3 +586,10 @@ export type {
   StdioTerminal,
   StdioTerminalOptions,
 } from "./stdio.ts";
+export { DEFAULT_FOOTER_HEIGHT, resolveScreenOptions, screenGeometry } from "./screen.ts";
+export type {
+  ExternalOutputMode,
+  ScreenMode,
+  TerminalScreenGeometry,
+  TerminalScreenOptions,
+} from "./screen.ts";

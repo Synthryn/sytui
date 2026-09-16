@@ -25,6 +25,7 @@ import type {
   TerminalAppFactoryOptions,
 } from "./terminal-assembly.ts";
 import type { PlatformEncoderProfile } from "./platform-profile.ts";
+import { resolveScreenOptions } from "./screen.ts";
 
 const STANDALONE_ASSEMBLY_OPTION_KEYS = Object.freeze([
   "adapter",
@@ -63,6 +64,10 @@ const ADVANCED_MIXED_OPTION_KEYS = Object.freeze([
   "resizeSource",
   "signalSource",
   "surfaceId",
+  "screenMode",
+  "footerHeight",
+  "externalOutputMode",
+  "remote",
   "teardown",
   "terminalOwnership",
 ] as const);
@@ -166,6 +171,16 @@ export function validateAdvancedAssembly<State, Root>(
       "stdio and session mode-manager identity mismatch",
     );
   }
+  if (
+    advanced.stdio !== null &&
+    (advanced.stdio.screenMode !== advanced.session.snapshot.screenMode ||
+      advanced.stdio.externalOutputMode !== advanced.session.snapshot.externalOutputMode)
+  ) {
+    throw factoryError(
+      "an advanced stdio terminal sharing the supplied session screen policy",
+      "stdio and session screen-mode identity mismatch",
+    );
+  }
 }
 
 export function resolveNodeTerminalOwnership(value: unknown): NodeTerminalOwnership {
@@ -175,6 +190,21 @@ export function resolveNodeTerminalOwnership(value: unknown): NodeTerminalOwners
     "terminal ownership of host or native",
     typeof value === "string" ? value : "invalid value",
   );
+}
+
+export function validateScreenConfiguration(
+  screenMode: unknown,
+  footerHeight: unknown,
+  externalOutputMode: unknown,
+): void {
+  try {
+    resolveScreenOptions(screenMode, footerHeight, externalOutputMode);
+  } catch (cause: unknown) {
+    throw factoryError(
+      "a valid terminal screen configuration",
+      cause instanceof Error ? cause.message : "invalid screen configuration",
+    );
+  }
 }
 
 /** Native terminal owners do not expose a complete suspend/resume lifecycle. */
@@ -359,6 +389,7 @@ function definedOption(options: object, key: string): boolean {
 export function validateFactoryOptions<State, Root>(
   options: TerminalAppFactoryOptions<State, Root>,
 ): TerminalAppFactoryOptions<State, Root> {
+  validateScreenConfiguration(options.screenMode, options.footerHeight, options.externalOutputMode);
   if (!(options.host instanceof NodeTerminalHost)) {
     throw factoryError("an injected NodeTerminalHost", "a different host value");
   }
@@ -385,6 +416,26 @@ export function validateFactoryOptions<State, Root>(
       "a host and session with matching lifecycle identity",
       "mismatched session inputs",
     );
+  }
+  if (
+    options.screenMode !== undefined ||
+    options.footerHeight !== undefined ||
+    options.externalOutputMode !== undefined
+  ) {
+    const screen = resolveScreenOptions(
+      options.screenMode,
+      options.footerHeight,
+      options.externalOutputMode,
+    );
+    if (
+      screen.screenMode !== sessionSnapshot.screenMode ||
+      screen.externalOutputMode !== sessionSnapshot.externalOutputMode
+    ) {
+      throw factoryError(
+        "screen options matching the supplied terminal session",
+        "mismatched session screen options",
+      );
+    }
   }
   validateEncoderProfile(options.profile);
   validateResourceProfile(options.resourceProfile);

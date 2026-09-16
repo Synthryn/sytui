@@ -1,0 +1,173 @@
+import type {
+  StdioInputStream,
+  StdioOutputStream,
+  StdioProcessSignal,
+  StdioSignalSource,
+  StdioJobControlSignalSource,
+  StdioTerminalOptions,
+} from "./stdio.ts";
+import type { NodeTerminalHandleReadResult } from "./host-node-contracts.ts";
+import { resolveStdioProcessSignals } from "./stdio-signals.ts";
+import { fromTerminalMode, toTerminalMode, type StdioTerminalMode } from "./stdio-mode.ts";
+import {
+  isInputRemainderEmpty,
+  takeInputBytes,
+  toInputRemainder,
+  type InputRemainder,
+} from "./input-parser-utils.ts";
+import {
+  inputRemainderByteLength,
+  inputRemainderByteLengthWithOverflow,
+} from "./input-parser-remainder.ts";
+import type { ModeLeaseError, ModeRestoreReport } from "./mode-lease.ts";
+
+export const MAX_INPUT_CHUNK_BYTES = 65_536;
+export const MAX_QUEUED_INPUT_BYTES = 4_194_304;
+export const MAX_CLEANUP_REASON_LENGTH = 512;
+
+export interface QueuedInput {
+  readonly outcome: "input";
+  readonly input: Uint8Array;
+  readonly remainder: InputRemainder;
+  readonly retainedBytes: number;
+}
+
+export type QueuedRead =
+  | Exclude<NodeTerminalHandleReadResult, { readonly outcome: "input" }>
+  | QueuedInput;
+
+export type CleanupStage = "detach" | "mode" | "open" | "output" | "pause" | "raw";
+
+export interface CleanupFailure {
+  readonly cause: unknown;
+  readonly stage: CleanupStage;
+}
+
+export function supportedSignals(source: StdioSignalSource): readonly StdioProcessSignal[] {
+  return resolveStdioProcessSignals(source.supportedSignals);
+}
+
+export function enabledModes(
+  modes: StdioTerminalOptions["modes"],
+  outputIsTTY: boolean,
+): readonly StdioTerminalMode[] {
+  if (!outputIsTTY) return Object.freeze([]);
+  const enabled: StdioTerminalMode[] = [];
+  if (modes?.alternateScreen === true) enabled.push("alternateScreen");
+  if (modes?.cursor === true) enabled.push("cursor");
+  if (modes?.mouse === true) enabled.push("mouse");
+  if (modes?.bracketedPaste === true) enabled.push("bracketedPaste");
+  return Object.freeze(enabled);
+}
+
+export function concatBytes(chunks: readonly Uint8Array[]): Uint8Array {
+  const length = chunks.reduce((total, chunk) => total + chunk.byteLength, 0);
+  const bytes = new Uint8Array(length);
+  let offset = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return bytes;
+}
+
+export function toInputRemainderValue(value: unknown): InputRemainder | null {
+  if (typeof value === "string" || value instanceof Uint8Array) return toInputRemainder(value);
+  if (value instanceof ArrayBuffer) return toInputRemainder(new Uint8Array(value));
+  return null;
+}
+
+export function admittedInput(
+  input: InputRemainder,
+  retainedBytes = inputRemainderByteLength(input, MAX_QUEUED_INPUT_BYTES),
+): QueuedInput | null {
+  const taken = takeInputBytes(input, MAX_INPUT_CHUNK_BYTES, retainedBytes);
+  if (taken.bytes.byteLength === 0) return null;
+  return Object.freeze({
+    outcome: "input" as const,
+    input: taken.bytes,
+    remainder: taken.remainder,
+    retainedBytes,
+  });
+}
+
+export function providedBoolean(value: unknown, fallback: boolean): boolean {
+  return value === undefined ? fallback : value === true;
+}
+
+export function streamIsTTY(stream: StdioInputStream | StdioOutputStream): boolean {
+  try {
+    return stream.isTTY === true;
+  } catch {
+    return false;
+  }
+}
+
+export function streamIsRaw(stream: StdioInputStream): boolean {
+  try {
+    return stream.isRaw === true;
+  } catch {
+    return false;
+  }
+}
+
+export function asJobControlSignalSource(
+  value: StdioSignalSource,
+): StdioJobControlSignalSource | null {
+  const on = Reflect.get(value, "on");
+  const removeListener = Reflect.get(value, "removeListener");
+  if (typeof on !== "function" || typeof removeListener !== "function") return null;
+  return Object.freeze({
+    on: (event: "SIGTSTP" | "SIGCONT", listener: () => void): unknown =>
+      Reflect.apply(on, value, [event, listener]),
+    removeListener: (event: "SIGTSTP" | "SIGCONT", listener: () => void): unknown =>
+      Reflect.apply(removeListener, value, [event, listener]),
+  });
+}
+
+export function recordCleanupFailure(
+  failures: CleanupFailure[],
+  stage: CleanupStage,
+  operation: () => unknown,
+): void {
+  try {
+    const cause = operation();
+    if (cause !== undefined) failures.push({ cause, stage });
+  } catch (cause: unknown) {
+    failures.push({ cause, stage });
+  }
+}
+
+export function describeCleanupFailures(failures: readonly CleanupFailure[]): string {
+  const details = failures
+    .map(({ cause, stage }) => `${stage}: ${describeCause(cause)}`)
+    .join("; ");
+  const reason = `stdio terminal cleanup failed: ${details}`;
+  return reason.length <= MAX_CLEANUP_REASON_LENGTH
+    ? reason
+    : `${reason.slice(0, MAX_CLEANUP_REASON_LENGTH - 3)}...`;
+}
+
+export function describeCause(cause: unknown): string {
+  if (cause instanceof Error && cause.message.length > 0) return cause.message;
+  return "operation failed";
+}
+
+export function modeReportError(report: ModeRestoreReport): Error {
+  const details = report.errors.map((error: ModeLeaseError) => error.message).join("; ");
+  return new Error(details.length > 0 ? details : "mode restoration failed");
+}
+
+export function describeModeReport(prefix: string, report: ModeRestoreReport): string {
+  const details = report.errors.map((error: ModeLeaseError) => error.message).join("; ");
+  return details.length > 0 ? `${prefix}: ${details}` : prefix;
+}
+
+export type { InputRemainder } from "./input-parser-utils.ts";
+export {
+  fromTerminalMode,
+  inputRemainderByteLengthWithOverflow,
+  isInputRemainderEmpty,
+  toInputRemainder,
+  toTerminalMode,
+};

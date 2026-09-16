@@ -99,9 +99,9 @@ class FakeOutput extends EventEmitter implements StdioOutputStream {
   failWrites = false;
   writes: Uint8Array[] = [];
 
-  write(bytes: Uint8Array): boolean {
+  write(bytes: Uint8Array | string): boolean {
     if (this.failWrites) throw new Error("mode disable failed");
-    this.writes.push(Uint8Array.from(bytes));
+    this.writes.push(typeof bytes === "string" ? textBytes(bytes) : Uint8Array.from(bytes));
     if (this.blockWrites && this.emitDrainDuringWrite) this.emit("drain");
     return !this.blockWrites;
   }
@@ -753,6 +753,71 @@ describe("SyTUI stdio terminal boundary", () => {
     expect(concatTestBytes(output.writes.slice(1))).toEqual(
       textBytes("\u001b[?2004l\u001b[?1006l\u001b[?1002l\u001b[?25h\u001b[?1049l"),
     );
+  });
+
+  it("keeps main-screen and split-footer ownership out of the alternate buffer", () => {
+    const input = new FakeInput();
+    const output = new FakeOutput();
+    const main = createStdioTerminalHandle({
+      input,
+      output,
+      modes: { alternateScreen: true, cursor: true },
+      screenMode: "main-screen",
+    });
+    expect(main.geometry).toMatchObject({
+      renderWidth: 100,
+      renderHeight: 40,
+      renderOffset: 0,
+      terminalHeight: 40,
+    });
+    expect(main.open(OPEN_PLAN)).toEqual({ outcome: "opened" });
+    expect(new TextDecoder().decode(output.writes[0])).toBe("\u001b[?25l");
+    expect(main.close(CLOSE_PLAN)).toEqual({ outcome: "closed" });
+
+    const split = createStdioTerminalHandle({
+      input: new FakeInput(),
+      output: new FakeOutput(),
+      modes: { alternateScreen: true },
+      screenMode: "split-footer",
+      footerHeight: 12,
+    });
+    expect(split.geometry).toMatchObject({
+      renderWidth: 100,
+      renderHeight: 12,
+      renderOffset: 28,
+      terminalHeight: 40,
+      effectiveFooterHeight: 12,
+    });
+    expect(split.open(OPEN_PLAN)).toEqual({ outcome: "opened" });
+    expect(split.close(CLOSE_PLAN)).toEqual({ outcome: "closed" });
+  });
+
+  it("captures split-footer output in FIFO order and restores the stream writer once", async () => {
+    const input = new FakeInput();
+    const output = new FakeOutput();
+    const terminal = createStdioTerminal({
+      input,
+      output,
+      screenMode: "split-footer",
+      footerHeight: 12,
+      modes: { cursor: true },
+    });
+
+    expect(terminal.externalOutputMode).toBe("capture-stdout");
+    expect(terminal.handle.open(OPEN_PLAN)).toEqual({ outcome: "opened" });
+    output.write("first\n");
+    output.write("second\n");
+    expect(output.writes).toHaveLength(1);
+    expect(await terminal.sink.write(textBytes("frame"), 0)).toEqual({
+      status: "accepted",
+      acceptedBytes: 5,
+    });
+    expect(new TextDecoder().decode(output.writes[1])).toContain("first\nsecond\n");
+    expect(new TextDecoder().decode(output.writes[2])).toContain("frame");
+    expect(terminal.handle.close(CLOSE_PLAN)).toEqual({ outcome: "closed" });
+    expect(Object.hasOwn(output, "write")).toBe(false);
+    expect(terminal.handle.close(CLOSE_PLAN)).toEqual({ outcome: "closed" });
+    expect(Object.hasOwn(output, "write")).toBe(false);
   });
 
   it("fails closed for redirected output even when modes are requested", () => {

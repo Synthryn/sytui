@@ -125,6 +125,49 @@ class FailingTokenReleaseManager extends ModeLeaseManager {
 }
 
 describe("SyTUI terminal session", () => {
+  it("tracks split-footer geometry separately from the terminal size", async () => {
+    const harness = createSession([], ["cursor"]);
+    const session = new TerminalSession({
+      parser: new InputParser(),
+      writer: harness.session.writer,
+      modes: harness.session.modes,
+      screenMode: "split-footer",
+      footerHeight: 12,
+      terminalDimensions: { columns: 20, rows: 8 },
+    });
+
+    expect(session.snapshot.geometry).toMatchObject({
+      renderWidth: 20,
+      renderHeight: 8,
+      renderOffset: 0,
+      terminalHeight: 8,
+      effectiveFooterHeight: 8,
+    });
+    await session.open();
+    expect(session.resize(20, 24, 1)).toMatchObject([{ type: "resize", columns: 20, rows: 12 }]);
+    expect(session.snapshot.geometry).toMatchObject({
+      renderHeight: 12,
+      renderOffset: 12,
+      terminalHeight: 24,
+    });
+    await session.close();
+  });
+
+  it("rejects captured output outside split-footer mode", () => {
+    expect(
+      () =>
+        new TerminalSession({
+          parser: new InputParser(),
+          writer: new SerializedWriter({
+            write(bytes, offset) {
+              return { status: "accepted" as const, acceptedBytes: bytes.byteLength - offset };
+            },
+          }),
+          externalOutputMode: "capture-stdout",
+        }),
+    ).toThrow('externalOutputMode "capture-stdout" requires screenMode "split-footer"');
+  });
+
   it("shares concurrent open callers while mode acquisition is pending", async () => {
     const priorState = deferred<ModePriorState>();
     const modes = new ModeLeaseManager({

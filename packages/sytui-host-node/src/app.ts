@@ -38,6 +38,12 @@ export interface TerminalAppRenderContext {
   readonly interaction: InputInteractionHostSnapshot;
   readonly previousFrame: CellFrame | null;
   readonly reason: TerminalAppRenderReason;
+  /** Width and height owned by the renderer for this screen mode. */
+  readonly width?: number;
+  readonly height?: number;
+  /** Complete terminal dimensions, distinct from the render region. */
+  readonly terminalWidth?: number;
+  readonly terminalHeight?: number;
   /** Aborts when the app begins teardown; renderers may use it for cooperative cancellation. */
   readonly signal?: AbortSignal;
 }
@@ -617,10 +623,14 @@ export class TerminalApp {
   ): Promise<NodeHostWriteReceipt | null> {
     const context: TerminalAppRenderContext = {
       events,
+      height: this.#host.snapshot.session.geometry.renderHeight,
       interaction: this.#interaction.snapshot,
       previousFrame: this.#frame,
       reason,
       signal: this.#lifecycleAbort.signal,
+      terminalHeight: this.#host.snapshot.session.geometry.terminalHeight,
+      terminalWidth: this.#host.snapshot.session.geometry.terminalWidth,
+      width: this.#host.snapshot.session.geometry.renderWidth,
     };
     try {
       const execution: TerminalRenderExecutionOptions = {

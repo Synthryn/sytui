@@ -14,6 +14,7 @@ export interface NativeFacadeResizeOptions {
   readonly notifySourceCommit: (source: string) => void;
   readonly rootCommitSource: NativeRootCommitSource | undefined;
   readonly routeGeneration: string | undefined;
+  readonly renderDimensions?: () => { readonly columns: number; readonly rows: number };
   readonly session: () => NativeSessionHandle | null;
   readonly setCommittedViewportEpoch: (epoch: bigint) => void;
   readonly setViewportEpoch: (epoch: bigint) => void;
@@ -34,13 +35,14 @@ export function createNativeFacadeResizeHandler(
       throw new Error("native resize arrived before the native session started");
     if (options.viewport.columns === columns && options.viewport.rows === rows) return;
     session.resize(columns, rows);
-    options.viewport.columns = columns;
-    options.viewport.rows = rows;
+    const renderDimensions = options.renderDimensions?.() ?? { columns, rows };
+    options.viewport.columns = renderDimensions.columns;
+    options.viewport.rows = renderDimensions.rows;
     const viewportEpoch = options.viewportEpoch() + 1n;
     options.setViewportEpoch(viewportEpoch);
     if (options.rootCommitSource !== undefined) {
-      options.committedViewport.columns = columns;
-      options.committedViewport.rows = rows;
+      options.committedViewport.columns = renderDimensions.columns;
+      options.committedViewport.rows = renderDimensions.rows;
       options.setCommittedViewportEpoch(viewportEpoch);
     }
     options.notifySourceCommit("physical-resize");
@@ -48,8 +50,8 @@ export function createNativeFacadeResizeHandler(
     if (interaction === undefined) return;
     const event = Object.freeze({
       type: "resize" as const,
-      columns,
-      rows,
+      columns: renderDimensions.columns,
+      rows: renderDimensions.rows,
       routeGeneration: options.routeGeneration ?? "0",
     });
     const result = interaction.dispatch(event);

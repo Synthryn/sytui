@@ -233,6 +233,7 @@ export class NativeFacadeBridge<State> {
       notifySourceCommit: (source) => this.#notifySourceCommit?.(source),
       rootCommitSource: this.#rootCommitSource,
       routeGeneration: this.#routeGeneration,
+      renderDimensions: options.renderDimensions,
       session: () => this.#session,
       setCommittedViewportEpoch: (epoch) => {
         this.#committedViewportEpoch = epoch;

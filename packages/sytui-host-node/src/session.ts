@@ -23,6 +23,7 @@ import {
   type WriterSnapshot,
 } from "./writer.ts";
 import { isNativeUint8Array, nativeFailureMessage } from "./native-safe.ts";
+import * as sessionScreen from "./session-screen.ts";
 
 export type TerminalSessionState =
   | "new"
@@ -96,7 +97,7 @@ export interface SessionParser {
   reset(): void;
 }
 
-export interface TerminalSessionOptions {
+export interface TerminalSessionOptions extends sessionScreen.SessionScreenOptionsInput {
   readonly parser: SessionParser;
   readonly writer: SerializedWriter;
   readonly modes?: ModeLeaseManager;
@@ -133,7 +134,7 @@ export interface SessionCloseReport {
   readonly errors: readonly TerminalSessionError[];
 }
 
-export interface TerminalSessionSnapshot {
+export interface TerminalSessionSnapshot extends sessionScreen.SessionScreenSnapshot {
   readonly state: TerminalSessionState;
   readonly surfaceId: string;
   readonly surfaceKind: ModeSurfaceKind;
@@ -161,6 +162,7 @@ export class TerminalSession {
   #closeReport: SessionCloseReport | null = null;
   #closeOperation: Promise<SessionCloseReport> | null = null;
   #openOperation: Promise<TerminalSessionSnapshot> | null = null;
+  readonly #screen: sessionScreen.SessionScreenState;
 
   constructor(options: TerminalSessionOptions) {
     this.#parser = options.parser;
@@ -169,6 +171,9 @@ export class TerminalSession {
     this.#surfaceId = validateSurfaceId(options.surfaceId ?? "session");
     this.#surfaceKind = options.surfaceKind ?? "fullscreen";
     this.#initialModes = Object.freeze([...(options.initialModes ?? [])]);
+    const screen = sessionScreen.createSessionScreenFromOptions(options);
+    this.#screen = screen;
+    sessionScreen.assertInitialScreenMode(this.#screen.options, this.#initialModes);
     this.#routeGeneration = { value: validateRouteGeneration(options.routeGeneration ?? "0") };
   }
 
@@ -192,6 +197,7 @@ export class TerminalSession {
       recoveryState: this.#recoveryState,
       mode: this.#modes.snapshot,
       writer: this.#writer.snapshot,
+      ...sessionScreen.sessionScreenSnapshot(this.#screen.options, this.#screen.geometry),
     });
   }
 
@@ -385,7 +391,7 @@ export class TerminalSession {
     this.assertInteractive();
     const events = this.#parser.resize(columns, rows, atMs);
     if (hasEvent(events, "resize")) this.invalidateBaseline();
-    return events;
+    return sessionScreen.resizeSessionScreen(this.#screen, events, { columns, rows });
   }
 
   signal(signal: InputParserSignal, atMs?: number): readonly InputParserEvent[] {

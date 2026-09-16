@@ -11,6 +11,7 @@ use crate::{
     ProbeLimitError, ProbeLimits, ProbeMode, ProbeRequest, ProbeSpec, ProbeStart, ProbeToken,
     TerminalCapabilities, TerminalIo, TerminalIoError, TerminalPlatform, TerminalSize, parse_key,
 };
+use crate::{DEFAULT_SCREEN_FOOTER_HEIGHT, TerminalScreenGeometry, TerminalScreenMode};
 
 /// Explicit states used by a terminal session.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -351,6 +352,8 @@ pub struct TerminalSession<IO: TerminalIo, PLATFORM: TerminalPlatform> {
     platform: PLATFORM,
     capabilities: TerminalCapabilities,
     size: TerminalSize,
+    screen_mode: TerminalScreenMode,
+    screen_geometry: TerminalScreenGeometry,
     state: LifecycleState,
     intent: RestoreIntent,
     control_retry: u8,
@@ -374,7 +377,45 @@ where
     /// Returns [`OpenError`] when the platform size query, raw-mode setup, or
     /// alternate-screen setup fails.
     pub fn open(io: IO, platform: PLATFORM) -> Result<Self, OpenError> {
-        Self::open_with_probe_limits(io, platform, ProbeLimits::DEFAULT)
+        Self::open_with_screen_mode_and_footer_height(
+            io,
+            platform,
+            TerminalScreenMode::AlternateScreen,
+            DEFAULT_SCREEN_FOOTER_HEIGHT,
+        )
+    }
+
+    /// Opens a session with explicit screen ownership.
+    ///
+    /// Main-screen and split-footer sessions keep the primary screen and do
+    /// not acquire alternate-screen ownership.
+    pub fn open_with_screen_mode(
+        io: IO,
+        platform: PLATFORM,
+        screen_mode: TerminalScreenMode,
+    ) -> Result<Self, OpenError> {
+        Self::open_with_screen_mode_and_footer_height(
+            io,
+            platform,
+            screen_mode,
+            DEFAULT_SCREEN_FOOTER_HEIGHT,
+        )
+    }
+
+    /// Opens a session with explicit screen ownership and footer height.
+    pub fn open_with_screen_mode_and_footer_height(
+        io: IO,
+        platform: PLATFORM,
+        screen_mode: TerminalScreenMode,
+        footer_height: u16,
+    ) -> Result<Self, OpenError> {
+        Self::open_with_probe_limits_and_screen_mode(
+            io,
+            platform,
+            ProbeLimits::DEFAULT,
+            screen_mode,
+            footer_height,
+        )
     }
 
     /// Opens a session with an explicitly validated asynchronous probe policy.
@@ -385,8 +426,25 @@ where
     /// when the supplied probe limits are invalid.
     pub fn open_with_probe_limits(
         io: IO,
+        platform: PLATFORM,
+        limits: ProbeLimits,
+    ) -> Result<Self, OpenError> {
+        Self::open_with_probe_limits_and_screen_mode(
+            io,
+            platform,
+            limits,
+            TerminalScreenMode::AlternateScreen,
+            DEFAULT_SCREEN_FOOTER_HEIGHT,
+        )
+    }
+
+    /// Opens a session with explicit probe and screen policies.
+    pub fn open_with_probe_limits_and_screen_mode(
+        io: IO,
         mut platform: PLATFORM,
         limits: ProbeLimits,
+        screen_mode: TerminalScreenMode,
+        footer_height: u16,
     ) -> Result<Self, OpenError> {
         let probes = AsyncProbeCoordinator::new(limits)
             .map(Box::new)
@@ -414,7 +472,9 @@ where
             cursor_hidden: false,
         };
 
-        if capabilities.alternate_screen {
+        if matches!(screen_mode, TerminalScreenMode::AlternateScreen)
+            && capabilities.alternate_screen
+        {
             if let Err(error) = platform.enter_alternate_screen() {
                 let alternate_screen_restore = platform.leave_alternate_screen().err();
                 let raw_mode_restore = platform.disable_raw_mode().err();
@@ -427,11 +487,15 @@ where
             intent.alternate_screen = true;
         }
 
+        let screen_geometry = TerminalScreenGeometry::new(screen_mode, size, footer_height);
+
         Ok(Self {
             io,
             platform,
             capabilities,
             size,
+            screen_mode,
+            screen_geometry,
             state: LifecycleState::Active,
             intent,
             control_retry: 0,
@@ -456,7 +520,43 @@ where
     /// Returns [`OpenError::Size`] when the platform cannot report dimensions
     /// or [`OpenError::InvalidSize`] when the reported dimensions are zero.
     pub fn open_headless(io: IO, platform: PLATFORM) -> Result<Self, OpenError> {
-        Self::open_headless_with_probe_limits(io, platform, ProbeLimits::DEFAULT)
+        Self::open_headless_with_screen_mode_and_footer_height(
+            io,
+            platform,
+            TerminalScreenMode::AlternateScreen,
+            DEFAULT_SCREEN_FOOTER_HEIGHT,
+        )
+    }
+
+    /// Opens a headless session with explicit screen ownership metadata.
+    pub fn open_headless_with_screen_mode(
+        io: IO,
+        platform: PLATFORM,
+        screen_mode: TerminalScreenMode,
+    ) -> Result<Self, OpenError> {
+        Self::open_headless_with_screen_mode_and_footer_height(
+            io,
+            platform,
+            screen_mode,
+            DEFAULT_SCREEN_FOOTER_HEIGHT,
+        )
+    }
+
+    /// Opens a headless session with explicit screen ownership metadata and
+    /// footer height.
+    pub fn open_headless_with_screen_mode_and_footer_height(
+        io: IO,
+        platform: PLATFORM,
+        screen_mode: TerminalScreenMode,
+        footer_height: u16,
+    ) -> Result<Self, OpenError> {
+        Self::open_headless_with_probe_limits_and_screen_mode(
+            io,
+            platform,
+            ProbeLimits::DEFAULT,
+            screen_mode,
+            footer_height,
+        )
     }
 
     /// Opens a headless session with an explicitly validated probe policy.
@@ -469,6 +569,23 @@ where
         platform: PLATFORM,
         limits: ProbeLimits,
     ) -> Result<Self, OpenError> {
+        Self::open_headless_with_probe_limits_and_screen_mode(
+            io,
+            platform,
+            limits,
+            TerminalScreenMode::AlternateScreen,
+            DEFAULT_SCREEN_FOOTER_HEIGHT,
+        )
+    }
+
+    /// Opens a headless session with explicit probe and screen policies.
+    pub fn open_headless_with_probe_limits_and_screen_mode(
+        io: IO,
+        platform: PLATFORM,
+        limits: ProbeLimits,
+        screen_mode: TerminalScreenMode,
+        footer_height: u16,
+    ) -> Result<Self, OpenError> {
         let probes = AsyncProbeCoordinator::new(limits)
             .map(Box::new)
             .map_err(OpenError::ProbeCoordination)?;
@@ -477,11 +594,14 @@ where
         if !size.is_valid() {
             return Err(OpenError::InvalidSize(size));
         }
+        let screen_geometry = TerminalScreenGeometry::new(screen_mode, size, footer_height);
         Ok(Self {
             io,
             platform,
             capabilities,
             size,
+            screen_mode,
+            screen_geometry,
             state: LifecycleState::Active,
             intent: RestoreIntent::default(),
             control_retry: 0,
@@ -906,6 +1026,24 @@ where
     #[must_use]
     pub const fn size(&self) -> TerminalSize {
         self.size
+    }
+
+    /// Returns the selected screen ownership mode.
+    #[must_use]
+    pub const fn screen_mode(&self) -> TerminalScreenMode {
+        self.screen_mode
+    }
+
+    /// Returns terminal and renderer dimensions for the selected screen mode.
+    #[must_use]
+    pub const fn screen_geometry(&self) -> TerminalScreenGeometry {
+        self.screen_geometry
+    }
+
+    /// Returns the dimensions exposed to the renderer.
+    #[must_use]
+    pub const fn render_size(&self) -> TerminalSize {
+        self.screen_geometry.render_size()
     }
 
     /// Borrow the injected byte transport for diagnostics and deterministic tests.
@@ -1518,6 +1656,8 @@ where
             self.probes.resize(at_ms).map_err(SessionError::ProbeCoordination)?
         };
         self.size = size;
+        self.screen_geometry =
+            TerminalScreenGeometry::new(self.screen_mode, size, self.screen_geometry.footer_height);
         Ok(events)
     }
 

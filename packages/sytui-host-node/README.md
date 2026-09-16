@@ -15,6 +15,15 @@ requires complete frames after resize, route changes, suspend/resume, or
 uncertain output; it advances a baseline only after every byte is accepted and
 restores owned modes in reverse order during close.
 
+Screen ownership is explicit: `screenMode` defaults to `"alternate-screen"`;
+`"main-screen"` keeps the primary buffer, and `"split-footer"` renders into a
+footer whose `footerHeight` defaults to 12 and is capped to the current
+terminal height. `externalOutputMode: "capture-stdout"` is valid only for
+split-footer and queues configured output in FIFO order before the next footer
+frame. `TerminalScreenGeometry` reports renderer dimensions separately from
+the complete terminal dimensions. Set `remote: true` for custom streams when
+local terminal environment hints must not be inherited.
+
 Every CSI, OSC, DCS, APC, UTF-8, paste, text, and event stream has an explicit
 limit. Incomplete sequences can be advanced by an injected monotonic timestamp;
 route generations quarantine delayed bytes from a previous terminal owner.

@@ -29,6 +29,7 @@ import {
   rejectUnsupportedNodeJobControl,
   resolveNodeTerminalOwnership,
   validateFactoryOptions,
+  validateScreenConfiguration,
 } from "./terminal-assembly-validation.ts";
 
 export type {
@@ -76,6 +77,7 @@ export function runTerminalApp(
 export function createNodeTerminalApp<State, Root>(
   options: NodeTerminalAppFactoryOptions<State, Root>,
 ): NodeTerminalApp<State, Root> {
+  validateScreenConfiguration(options.screenMode, options.footerHeight, options.externalOutputMode);
   const terminalOwnership = resolveNodeTerminalOwnership(options.terminalOwnership);
   rejectUnsupportedNodeJobControl(options, terminalOwnership);
   const input = options.input ?? process.stdin;
@@ -113,7 +115,7 @@ function createFacadeApp<State, Root>(
 function resolveFacadeEnvironment<State, Root>(
   options: TerminalAppFacadeOptions<State, Root>,
 ): TerminalAppHostEnvironment {
-  return resolveHostEnvironment(options.environment, process.stdin, process.stdout);
+  return resolveHostEnvironment(options.environment, process.stdin, process.stdout, true);
 }
 
 function resolveNodeEnvironment<State, Root>(
@@ -121,7 +123,8 @@ function resolveNodeEnvironment<State, Root>(
   input: StdioInputStream,
   output: StdioOutputStream,
 ): NodeTerminalEnvironment {
-  const hostEnvironment = resolveHostEnvironment(options.environment, input, output);
+  const remote = options.remote ?? options.environment?.remote ?? false;
+  const hostEnvironment = resolveHostEnvironment(options.environment, input, output, !remote);
   const inputSupportsRawMode = hasRawMode(input);
   const requestedRawMode = options.environment?.rawModeAvailable;
   const route = readRouteHint(hostEnvironment);
@@ -149,6 +152,7 @@ function resolveNodeEnvironment<State, Root>(
       requestedRawMode === undefined
         ? inputSupportsRawMode
         : isBooleanTrue(requestedRawMode) && inputSupportsRawMode,
+    remote,
     ...(resizeSource === undefined ? {} : { resizeSource }),
     ...(hostEnvironment.capabilities === undefined
       ? {}
@@ -181,12 +185,18 @@ function resolveHostEnvironment(
     | undefined,
   input: StdioInputStream,
   output: StdioOutputStream,
+  allowAmbientEnvironment: boolean,
 ): TerminalAppHostEnvironment &
   Readonly<{
     readonly capabilities?: PlatformModeCapabilities;
     readonly route?: PlatformRouteHint;
   }> {
-  const ambient = readAmbientEnvironment();
+  const ambient: Readonly<{
+    readonly noColor: boolean;
+    readonly colorTerm?: string;
+    readonly route?: PlatformRouteHint;
+    readonly term?: string;
+  }> = allowAmbientEnvironment ? readAmbientEnvironment() : { noColor: false };
   try {
     const configuredInputIsTTY = environment?.inputIsTTY;
     const configuredNoColor = environment?.noColor;

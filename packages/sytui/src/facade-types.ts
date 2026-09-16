@@ -35,7 +35,7 @@ export interface SytuiOutputStream {
   readonly rows?: number;
   on(event: string, listener: (...arguments_: unknown[]) => void): unknown;
   removeListener(event: string, listener: (...arguments_: unknown[]) => void): unknown;
-  write(bytes: Uint8Array): boolean;
+  write(bytes: Uint8Array | string, encoding?: string, callback?: () => void): boolean;
 }
 
 export interface SytuiRenderOptions {
@@ -94,6 +94,15 @@ export type StdioInputOwnership = "borrowed" | "owned";
  * terminal text selection and other terminal-owned pointer gestures intact.
  */
 export type SytuiMouseCapturePolicy = "auto" | "capture" | "passthrough";
+
+/** Terminal region owned by a high-level SyTUI application. */
+export type ScreenMode = "alternate-screen" | "main-screen" | "split-footer";
+
+/** Routing for writes through the configured output stream. */
+export type ExternalOutputMode = "capture-stdout" | "passthrough";
+
+/** Default footer size used by split-footer screen ownership. */
+export const DEFAULT_FOOTER_HEIGHT = 12;
 
 /** Signal source recorded on a completed public run receipt. */
 export type SytuiRunSignal = SytuiProcessSignal | "interrupt" | "terminate";
@@ -305,6 +314,8 @@ export interface SytuiTerminalEnvironment {
   readonly outputIsTTY?: boolean;
   readonly platform?: string;
   readonly rawModeAvailable?: boolean;
+  /** Custom streams are remote by default and do not inherit local env hints. */
+  readonly remote?: boolean;
   readonly term?: string;
 }
 
@@ -336,6 +347,14 @@ export interface SytuiAdvancedAppOptions {
   /** Request application mouse reports or preserve terminal text selection. */
   readonly mouseCapture?: SytuiMouseCapturePolicy;
   readonly output?: SytuiOutputStream;
+  /** Select which terminal region the application owns. */
+  readonly screenMode?: ScreenMode;
+  /** Requested footer rows when `screenMode` is `split-footer`. */
+  readonly footerHeight?: number;
+  /** Route configured output writes through split-footer capture. */
+  readonly externalOutputMode?: ExternalOutputMode;
+  /** Treat custom streams as remote unless explicitly disabled. */
+  readonly remote?: boolean;
   /**
    * Borrow a live native session, or provide a one-shot factory whose result
    * is owned and disposed by the application. Injected sessions own terminal
@@ -425,6 +444,12 @@ export interface SytuiRenderContext {
   readonly interaction: SytuiInteractionSnapshot;
   readonly previousFrame: PublicTypes.SytuiCellFrame | null;
   readonly reason: SytuiRenderReason;
+  /** Width and height exposed to the renderer for the selected screen mode. */
+  readonly width?: number;
+  readonly height?: number;
+  /** Complete terminal dimensions, distinct from the render region. */
+  readonly terminalWidth?: number;
+  readonly terminalHeight?: number;
 }
 
 /** Common lifecycle callbacks shared by framed and native-only output. */

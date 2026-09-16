@@ -54,6 +54,7 @@ import {
   resolveProfile,
 } from "./terminal-assembly-validation.ts";
 import type { PlatformEncoderProfile } from "./platform-profile.ts";
+import type { ExternalOutputMode, ScreenMode, TerminalScreenOptions } from "./screen.ts";
 
 /** Public source/facade options retain one explicit session witness. */
 export interface TerminalAppFactoryOptions<State, Root> extends TerminalAppFacadeOptions<
@@ -81,6 +82,8 @@ export interface NodeTerminalEnvironment {
   readonly outputIsTTY?: boolean;
   readonly platform?: string;
   readonly rawModeAvailable?: boolean;
+  /** Custom streams are remote by default and do not inherit local env hints. */
+  readonly remote?: boolean;
   /** Optional controlling-terminal resize source used when stdout is proxied. */
   readonly resizeSource?: StdioResizeSource;
   readonly term?: string;
@@ -123,6 +126,14 @@ export interface NodeTerminalAppFactoryOptions<State, Root> extends Omit<
   /** Trusted initial viewport for hosts without a reliable stream size. */
   readonly dimensions?: TerminalDimensions;
   readonly environment?: NodeTerminalEnvironment;
+  /** Treat custom streams as a remote route unless explicitly disabled. */
+  readonly remote?: boolean;
+  /** Select which terminal region the app owns. */
+  readonly screenMode?: ScreenMode;
+  /** Requested footer rows when `screenMode` is `split-footer`. */
+  readonly footerHeight?: number;
+  /** Route writes through the configured output stream. */
+  readonly externalOutputMode?: ExternalOutputMode;
   /** Request application mouse reports or leave terminal selection untouched. */
   readonly mouseCapture?: PlatformMouseCapturePolicy;
   /** @deprecated use `advanced` for low-level assembly overrides. */
@@ -195,6 +206,7 @@ export interface NodeTerminalApp<State, Root> {
   readonly selection: PlatformProfileSelection;
   readonly session: TerminalSession;
   readonly stdio: StdioTerminal | null;
+  readonly screen: TerminalScreenOptions;
   readonly writer: SerializedWriter;
 }
 
@@ -231,7 +243,7 @@ export function assembleNodeTerminalApp<State, Root>(
     input,
     output,
   );
-  const { hostModes, rawMode, sessionRef, stdio } = terminal;
+  const { hostModes, rawMode, screen, sessionRef, stdio } = terminal;
   const adapter = selection.adapter ?? fallbackAdapter(selection);
   const routeConfiguration = requirePlatformRouteConfiguration(
     route,
@@ -246,11 +258,15 @@ export function assembleNodeTerminalApp<State, Root>(
   const parser = createAssemblyParser(route.routeGeneration, options.parserLimits);
   const writer = new SerializedWriter(stdio.sink);
   const session = new TerminalSession({
+    externalOutputMode: screen.externalOutputMode,
+    footerHeight: screen.footerHeight,
     initialModes: defaultInitialModes(selection, rawMode, hostModes),
     modes: stdio.modes,
     parser,
     routeGeneration: route.routeGeneration,
+    screenMode: screen.screenMode,
     surfaceId: options.surfaceId ?? "sytui-node-terminal",
+    terminalDimensions: dimensions,
     writer,
   });
   sessionRef.current = session;
@@ -271,7 +287,11 @@ export function assembleNodeTerminalApp<State, Root>(
   });
   const interaction =
     options.interaction ??
-    createInteraction(options.interactionOptions, dimensions, route.routeGeneration);
+    createInteraction(
+      options.interactionOptions,
+      renderDimensions(stdio.handle),
+      route.routeGeneration,
+    );
   const beforeInitialRender =
     explicitDimensions === null
       ? () => refreshStandardViewport(stdio.handle, interaction, route.routeGeneration)
@@ -298,6 +318,7 @@ export function assembleNodeTerminalApp<State, Root>(
     selection,
     session,
     stdio,
+    screen,
     writer,
   });
 }
@@ -355,6 +376,11 @@ function assembleAdvancedTerminalApp<State, Root>(
     selection: advanced.selection,
     session: advanced.session,
     stdio: advanced.stdio,
+    screen: {
+      screenMode: advanced.session.snapshot.screenMode,
+      footerHeight: advanced.session.snapshot.footerHeight,
+      externalOutputMode: advanced.session.snapshot.externalOutputMode,
+    },
     writer: advanced.writer,
   });
 }
@@ -434,6 +460,7 @@ function requirePlatformRouteConfiguration(
 interface StandardTerminalBoundary {
   readonly hostModes: PlatformProfileSelection["modes"];
   readonly rawMode: boolean;
+  readonly screen: TerminalScreenOptions;
   readonly sessionRef: { current: TerminalSession | null };
   readonly stdio: StdioTerminal;
 }
@@ -448,9 +475,13 @@ function createStandardTerminalBoundary<State, Root>(
   output: StdioOutputStream,
 ): StandardTerminalBoundary {
   const nativeOwnership = terminalOwnership === "native";
+  const selectedModes =
+    options.screenMode === undefined || options.screenMode === "alternate-screen"
+      ? selection.modes
+      : Object.freeze({ ...selection.modes, alternateScreen: false });
   const hostModes = nativeOwnership
     ? Object.freeze({ alternateScreen: false, bracketedPaste: false, cursor: false, mouse: false })
-    : selection.modes;
+    : selectedModes;
   const rawMode = nativeOwnership ? false : selection.rawMode && isEnabledOverride(options.rawMode);
   const resizeSource = resolveResizeSource(options, environment);
   const jobControl =
@@ -464,6 +495,9 @@ function createStandardTerminalBoundary<State, Root>(
     modes: hostModes,
     output,
     outputIsTTY: environment.outputIsTTY,
+    screenMode: options.screenMode,
+    footerHeight: options.footerHeight,
+    externalOutputMode: options.externalOutputMode,
     rawMode,
     ...(resizeSource === undefined ? {} : { resizeSource }),
     surfaceId: options.surfaceId ?? "sytui-node-terminal",
@@ -492,7 +526,17 @@ function createStandardTerminalBoundary<State, Root>(
         }
       : {}),
   });
-  return Object.freeze({ hostModes, rawMode, sessionRef, stdio });
+  return Object.freeze({
+    hostModes,
+    rawMode,
+    screen: {
+      screenMode: stdio.screenMode,
+      footerHeight: stdio.handle.requestedFooterHeight,
+      externalOutputMode: stdio.externalOutputMode,
+    },
+    sessionRef,
+    stdio,
+  });
 }
 
 function defaultInitialModes(
@@ -586,7 +630,7 @@ function refreshStandardViewport(
   routeGeneration: string,
 ): void {
   handle.refreshDimensions();
-  const dimensions = handle.dimensions;
+  const dimensions = renderDimensions(handle);
   const current = interaction.snapshot.viewport;
   if (
     current !== null &&
@@ -606,6 +650,11 @@ function refreshStandardViewport(
     "an interaction host accepting the refreshed terminal viewport",
     resized.error.code,
   );
+}
+
+function renderDimensions(terminal: StdioTerminal["handle"]): TerminalDimensions {
+  const geometry = terminal.geometry;
+  return Object.freeze({ columns: geometry.renderWidth, rows: geometry.renderHeight });
 }
 
 function requireJobControlSession(session: TerminalSession | null): TerminalSession {

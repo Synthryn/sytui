@@ -24,6 +24,7 @@ import {
   type TerminalAppOptions,
 } from "./app.ts";
 import { InputInteractionHost, type InputInteractionHostOptions } from "./interaction-host.ts";
+import type { ExternalOutputMode, ScreenMode } from "./screen.ts";
 
 const DEFAULT_SOURCE_VIEWPORT = Object.freeze({ columns: 80, rows: 24 });
 const EMPTY_STYLE_ENVIRONMENT: Readonly<StyleEnvironment> = Object.freeze({});
@@ -36,6 +37,12 @@ type CleanupOutcome =
 /** Host-neutral terminal capabilities exposed to source render functions. */
 export interface TerminalAppSourceRenderContext {
   readonly viewport: Readonly<{ readonly columns: number; readonly rows: number }>;
+  /** Complete terminal dimensions for screen modes with a reserved region. */
+  readonly terminalViewport?: Readonly<{ readonly columns: number; readonly rows: number }>;
+  readonly width?: number;
+  readonly height?: number;
+  readonly terminalWidth?: number;
+  readonly terminalHeight?: number;
   readonly styleEnvironment: Readonly<StyleEnvironment>;
 }
 
@@ -63,6 +70,12 @@ export interface TerminalAppFacadeOptions<State, Root> extends Omit<TerminalAppO
     root: Root,
     context: TerminalAppRenderContext,
   ) => TerminalAppRenderResult | Promise<TerminalAppRenderResult>;
+  /** Select which terminal region the app owns. */
+  readonly screenMode?: ScreenMode;
+  /** Requested footer rows when `screenMode` is `split-footer`. */
+  readonly footerHeight?: number;
+  /** Route writes through the configured output stream. */
+  readonly externalOutputMode?: ExternalOutputMode;
   /** Internal lifecycle join that runs immediately before source disposal. */
   readonly beforeSourceCleanup?: () => void | Promise<void>;
 }
@@ -417,7 +430,15 @@ export function createApp<State, Root>(
     ...appOptions,
     render: (context) => {
       const sourceContext: TerminalAppSourceRenderContext = {
+        height: context.height,
+        terminalViewport:
+          context.terminalWidth === undefined || context.terminalHeight === undefined
+            ? undefined
+            : Object.freeze({ columns: context.terminalWidth, rows: context.terminalHeight }),
+        terminalHeight: context.terminalHeight,
+        terminalWidth: context.terminalWidth,
         viewport: context.interaction.viewport ?? DEFAULT_SOURCE_VIEWPORT,
+        width: context.width,
         styleEnvironment,
       };
       return renderRoot(source.render(source.getSnapshot(), sourceContext), context);

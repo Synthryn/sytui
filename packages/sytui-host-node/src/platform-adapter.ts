@@ -71,6 +71,8 @@ export interface PlatformProfileSelectionInput {
   readonly inputIsTTY: boolean;
   readonly outputIsTTY: boolean;
   readonly rawModeAvailable: boolean;
+  /** Whether custom stream evidence must not inherit local environment hints. */
+  readonly remote?: boolean;
   /** Optional trusted viewport evidence retained by the Node host boundary. */
   readonly dimensions?: TerminalDimensions;
   /** The caller owns translating NO_COLOR presence into this boolean. */

@@ -181,6 +181,18 @@ embedding application. Use `createApp` when the caller owns the complete
 terminal lifecycle; set `advanced.interrupts.enabled` to `false` only when the
 caller also handles Ctrl-C input.
 
+`advanced.screenMode` selects the owned terminal region. It defaults to
+`"alternate-screen"`, while `"main-screen"` keeps the main buffer and
+`"split-footer"` reserves a footer. Split-footer rendering uses
+`advanced.footerHeight` (12 by default, capped to the terminal height) and
+exposes the footer dimensions separately from `terminalWidth` and
+`terminalHeight` on the render context. Its default
+`advanced.externalOutputMode` captures configured output writes in FIFO order
+above the footer; use `"passthrough"` to leave those writes unchanged. Captured
+output is valid only for split-footer mode. Custom streams can set
+`advanced.remote` to avoid inheriting local terminal environment hints and
+must call the returned app's resize path when their dimensions change.
+
 The owned runner observes `SIGINT` and `SIGTERM`, plus `SIGHUP`, `SIGQUIT`,
 `SIGABRT`, and `SIGPIPE` on POSIX hosts (`SIGBREAK` on Windows). An injected
 `process` boundary may declare its `supportedSignals`; when omitted, SyTUI

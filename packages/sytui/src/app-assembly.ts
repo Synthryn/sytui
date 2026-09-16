@@ -53,6 +53,7 @@ export interface PublicAppAssemblyRequest<State> {
   readonly canonicalRenderOptions: SytuiRenderOptions;
   readonly configuredDimensions: TerminalDimensions | undefined;
   readonly dimensions: TerminalDimensions;
+  readonly terminalDimensions: TerminalDimensions;
   readonly interaction: FacadeInteraction;
   readonly interactionLifecycle: SytuiInteractionLifecycle;
   readonly interactionOptions: ReturnType<typeof createActionInteractionOptions>;
@@ -146,6 +147,7 @@ function assembleConfiguredPublicNodeApp<State>(
 
 interface PublicNodeAssemblyRequest<State> {
   readonly dimensions?: TerminalDimensions;
+  readonly terminalDimensions?: TerminalDimensions;
   readonly environment?: SytuiAdvancedAppOptions["environment"];
   readonly input?: StdioInputStream;
   readonly inputOwnership?: SytuiAdvancedAppOptions["inputOwnership"];
@@ -159,6 +161,10 @@ interface PublicNodeAssemblyRequest<State> {
   readonly jobControlSuspended: () => void;
   readonly onRead: ((receipt: NodeHostReadReceipt) => void) | undefined;
   readonly output?: StdioOutputStream;
+  readonly remote?: SytuiAdvancedAppOptions["remote"];
+  readonly screenMode?: SytuiAdvancedAppOptions["screenMode"];
+  readonly footerHeight?: SytuiAdvancedAppOptions["footerHeight"];
+  readonly externalOutputMode?: SytuiAdvancedAppOptions["externalOutputMode"];
   readonly parserLimits: Readonly<Partial<InputParserLimits>> | undefined;
   readonly rawMode?: boolean;
   readonly renderRoot: SytuiRenderRoot;
@@ -174,12 +180,18 @@ function assemblePublicNodeApp<State>(
 ): NodeTerminalApp<State, PublicTypes.UIElement> {
   return createNodeTerminalApp({
     ...(request.environment === undefined ? {} : { environment: request.environment }),
-    ...(request.dimensions === undefined ? {} : { dimensions: request.dimensions }),
+    ...(request.terminalDimensions === undefined ? {} : { dimensions: request.terminalDimensions }),
     ...(request.input === undefined ? {} : { input: request.input }),
     ...(request.inputOwnership === undefined ? {} : { inputOwnership: request.inputOwnership }),
     ...(request.mouseCapture === undefined ? {} : { mouseCapture: request.mouseCapture }),
     ...(request.onRead === undefined ? {} : { onRead: request.onRead }),
     ...(request.output === undefined ? {} : { output: request.output }),
+    ...(request.remote === undefined ? {} : { remote: request.remote }),
+    ...(request.screenMode === undefined ? {} : { screenMode: request.screenMode }),
+    ...(request.footerHeight === undefined ? {} : { footerHeight: request.footerHeight }),
+    ...(request.externalOutputMode === undefined
+      ? {}
+      : { externalOutputMode: request.externalOutputMode }),
     ...(request.parserLimits === undefined ? {} : { parserLimits: request.parserLimits }),
     ...(request.rawMode === undefined ? {} : { rawMode: request.rawMode }),
     ...(request.surfaceId === undefined ? {} : { surfaceId: request.surfaceId }),

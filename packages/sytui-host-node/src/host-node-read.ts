@@ -507,6 +507,9 @@ export class NodeHostReader {
     if (result.outcome === "resize") {
       const nativeInputIngress = this.#nativeInputIngress;
       if (nativeInputIngress !== null) {
+        // Keep the host-owned screen geometry current even when native input
+        // owns parser events and therefore bypasses the host parser result.
+        this.#session.resize(result.columns, result.rows, timestamp);
         const nativeResult = await this.resizeNativeInput(result.columns, result.rows);
         return nativeResult === undefined ? eventsReceipt([]) : nativeEventsReceipt(nativeResult);
       }

@@ -41,12 +41,15 @@ import {
 import { adaptPublicApp, adaptPublicFailure } from "./error-boundary.ts";
 import { SytuiAppError } from "./errors.ts";
 import {
+  DEFAULT_FOOTER_HEIGHT,
   DEFAULT_RESOURCE_PROFILE,
   type SytuiApp,
   type SytuiAppOptions,
   type SytuiAdvancedAppOptions,
   type SytuiAppSource,
   type SytuiAppSourceOptions,
+  type ExternalOutputMode,
+  type ScreenMode,
   type SytuiInteractionOptions,
   type SytuiInteractionReceipt,
   type SytuiProcessSignal,
@@ -127,6 +130,7 @@ export type {
 export * from "./theme.ts";
 
 export { DEFAULT_RESOURCE_PROFILE };
+export { DEFAULT_FOOTER_HEIGHT };
 export type * from "./facade-types.ts";
 export {
   createSourceScheduler,
@@ -465,7 +469,8 @@ function createSytuiAppInternal<State>(
       () => interactionState.current?.snapshot.focusedNodeId ?? null,
       () => ({ signal: interactionLifecycle.signal }),
     );
-    const dimensions = initialViewport(options, render);
+    const terminalDimensions = initialTerminalViewport(options, render);
+    const dimensions = initialViewport(options, render, terminalDimensions);
     let nativeResize: NativeResize | null = null,
       lifecycle = createInterruptLifecycle(advanced?.interrupts?.enabled !== false);
     const [publicInteraction, interactionSurface, suppressNativeResize] = createPublicInteraction(
@@ -484,8 +489,9 @@ function createSytuiAppInternal<State>(
     const { app: attachedApp, resize } = assemblePublicApp({
       advanced,
       canonicalRenderOptions,
-      configuredDimensions: hasExplicitViewport(advanced, render) ? dimensions : undefined,
+      configuredDimensions: hasExplicitViewport(advanced, render) ? terminalDimensions : undefined,
       dimensions,
+      terminalDimensions,
       interaction: publicInteraction,
       interactionLifecycle,
       interactionOptions,
@@ -701,6 +707,21 @@ function splitRenderOptions(render: SytuiRenderOptions | undefined): Readonly<{
 function initialViewport<State>(
   options: SytuiAppOptions<State>,
   render: SytuiRenderOptions | undefined,
+  terminalDimensions = initialTerminalViewport(options, render),
+): TerminalDimensions {
+  const advanced = options.advanced;
+  const screen = resolveFacadeScreenOptions(
+    advanced?.screenMode,
+    advanced?.footerHeight,
+    advanced?.externalOutputMode,
+  );
+  const geometry = facadeScreenGeometry(screen.screenMode, screen.footerHeight, terminalDimensions);
+  return Object.freeze({ columns: geometry.renderWidth, rows: geometry.renderHeight });
+}
+
+function initialTerminalViewport<State>(
+  options: SytuiAppOptions<State>,
+  render: SytuiRenderOptions | undefined,
 ): TerminalDimensions {
   const advanced = options.advanced;
   const input = advanced?.input ?? process.stdin;
@@ -714,6 +735,67 @@ function initialViewport<State>(
     (inputIsTTY ? readStreamDimensions(input) : null) ??
     DEFAULT_TERMINAL_DIMENSIONS
   );
+}
+
+function resolveFacadeScreenOptions(
+  screenMode: ScreenMode | undefined,
+  footerHeight: number | undefined,
+  externalOutputMode: ExternalOutputMode | undefined,
+): Readonly<{
+  readonly screenMode: ScreenMode;
+  readonly footerHeight: number;
+  readonly externalOutputMode: ExternalOutputMode;
+}> {
+  const resolvedScreenMode = screenMode ?? "alternate-screen";
+  if (
+    resolvedScreenMode !== "alternate-screen" &&
+    resolvedScreenMode !== "main-screen" &&
+    resolvedScreenMode !== "split-footer"
+  ) {
+    throw new TypeError("screenMode must be alternate-screen, main-screen, or split-footer");
+  }
+  const normalizedFooterHeight =
+    resolvedScreenMode === "split-footer"
+      ? normalizeFacadeFooterHeight(footerHeight)
+      : DEFAULT_FOOTER_HEIGHT;
+  const resolvedExternalOutputMode =
+    externalOutputMode ??
+    (resolvedScreenMode === "split-footer" ? "capture-stdout" : "passthrough");
+  if (
+    resolvedExternalOutputMode !== "capture-stdout" &&
+    resolvedExternalOutputMode !== "passthrough"
+  ) {
+    throw new TypeError("externalOutputMode must be capture-stdout or passthrough");
+  }
+  if (resolvedExternalOutputMode === "capture-stdout" && resolvedScreenMode !== "split-footer") {
+    throw new TypeError('externalOutputMode "capture-stdout" requires screenMode "split-footer"');
+  }
+  return Object.freeze({
+    screenMode: resolvedScreenMode,
+    footerHeight: normalizedFooterHeight,
+    externalOutputMode: resolvedExternalOutputMode,
+  });
+}
+
+function normalizeFacadeFooterHeight(value: number | undefined): number {
+  if (value === undefined) return DEFAULT_FOOTER_HEIGHT;
+  if (!Number.isFinite(value)) throw new TypeError("footerHeight must be a finite number");
+  const normalized = Math.trunc(value);
+  if (normalized <= 0) throw new TypeError("footerHeight must be greater than 0");
+  return normalized;
+}
+
+function facadeScreenGeometry(
+  screenMode: ScreenMode,
+  footerHeight: number,
+  terminalDimensions: TerminalDimensions,
+): Readonly<{ readonly renderWidth: number; readonly renderHeight: number }> {
+  const effectiveFooterHeight =
+    screenMode === "split-footer" ? Math.min(footerHeight, terminalDimensions.rows) : 0;
+  return Object.freeze({
+    renderWidth: terminalDimensions.columns,
+    renderHeight: screenMode === "split-footer" ? effectiveFooterHeight : terminalDimensions.rows,
+  });
 }
 
 function hasExplicitViewport(

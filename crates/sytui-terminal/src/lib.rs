@@ -334,9 +334,10 @@ pub use records::{
     MouseReportEncoding, RecordParseError, parse_mouse, parse_mouse_with_encoding, parse_resize,
 };
 pub use route::{
-    CAPABILITY_IMAGES, MAX_TERMINAL_ROUTE_HOPS, PlacementResidency, TerminalGraphicsCapabilities,
-    TerminalRouteCapabilities, TerminalRouteError, TerminalRouteHop, TerminalRouteHopKind,
-    TerminalRouteMetadata, TerminalRouteSession, TerminalRouteStack,
+    CAPABILITY_IMAGES, DEFAULT_SCREEN_FOOTER_HEIGHT, MAX_TERMINAL_ROUTE_HOPS, PlacementResidency,
+    ScreenMode, TerminalGraphicsCapabilities, TerminalRouteCapabilities, TerminalRouteError,
+    TerminalRouteHop, TerminalRouteHopKind, TerminalRouteMetadata, TerminalRouteSession,
+    TerminalRouteStack, TerminalScreenGeometry, TerminalScreenMode,
 };
 pub use signals::{
     SignalController, SignalError, SignalPlan, SignalState, SignalTransition, TerminalSignal,
@@ -442,8 +443,8 @@ mod tests {
     use super::{
         CapabilityEvidence, Key, LifecycleState, OpenError, PlatformError, ProbeMode, ProbeRequest,
         RestoreOutcome, SessionError, TerminalCapabilities, TerminalCapabilityProbe,
-        TerminalColorDepth, TerminalIoError, TerminalPlatform, TerminalSession, TerminalSize,
-        WritePolicy, WriteReceipt,
+        TerminalColorDepth, TerminalIoError, TerminalPlatform, TerminalScreenMode, TerminalSession,
+        TerminalSize, WritePolicy, WriteReceipt,
     };
 
     #[derive(Debug)]
@@ -517,6 +518,43 @@ mod tests {
         assert_eq!(session.restore(), Ok(RestoreOutcome::Restored));
         assert_eq!(session.state(), LifecycleState::Restored);
         assert_eq!(session.restore(), Ok(RestoreOutcome::AlreadyRestored));
+    }
+
+    #[test]
+    fn non_alternate_screen_modes_keep_the_main_buffer_and_reserve_footer_rows() {
+        let calls = Arc::new(Mutex::new(Vec::new()));
+        let platform = RecordingPlatform::new(Arc::clone(&calls));
+        let mut session = TerminalSession::open_with_screen_mode_and_footer_height(
+            FakeTerminalIo::default(),
+            platform,
+            TerminalScreenMode::SplitFooter,
+            12,
+        )
+        .expect("split-footer session opens");
+
+        assert_eq!(session.screen_mode(), TerminalScreenMode::SplitFooter);
+        assert_eq!(session.size(), TerminalSize::new(80, 24));
+        assert_eq!(session.render_size(), TerminalSize::new(80, 12));
+        assert_eq!(session.screen_geometry().render_offset, 12);
+        assert!(!session.restore_intent().alternate_screen);
+        assert_eq!(
+            calls.lock().map_or_else(|_| Vec::new(), |calls| calls.clone()),
+            vec![FakePlatformOperation::EnableRawMode]
+        );
+
+        session.restore().expect("split-footer session restores");
+    }
+
+    #[test]
+    fn footer_geometry_caps_to_small_terminal_height() {
+        let geometry = crate::TerminalScreenGeometry::new(
+            TerminalScreenMode::SplitFooter,
+            TerminalSize::new(20, 8),
+            12,
+        );
+        assert_eq!(geometry.render, TerminalSize::new(20, 8));
+        assert_eq!(geometry.effective_footer_height, 8);
+        assert_eq!(geometry.render_offset, 0);
     }
 
     #[test]

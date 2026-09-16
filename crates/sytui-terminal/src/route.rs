@@ -7,6 +7,7 @@
 
 use core::fmt;
 
+use crate::TerminalSize;
 use crate::capabilities::{
     CapabilityConfidence, CapabilityEvidence, CapabilityEvidenceRecord, CapabilityEvidenceSource,
     CapabilityLedger, TerminalCapabilities, TerminalColorDepth,
@@ -17,6 +18,120 @@ pub const MAX_TERMINAL_ROUTE_HOPS: usize = 32;
 
 /// Canonical capability key for route-preserved graphics/media.
 pub const CAPABILITY_IMAGES: &str = "images";
+
+/// Selects the terminal region owned by a session.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub enum TerminalScreenMode {
+    /// Use and restore the terminal's alternate screen buffer.
+    #[default]
+    AlternateScreen,
+    /// Render on a reserved region of the main screen.
+    MainScreen,
+    /// Render in a footer region of the main screen.
+    SplitFooter,
+}
+
+/// Compatibility spelling for [`TerminalScreenMode`].
+pub type ScreenMode = TerminalScreenMode;
+
+/// Default footer height for [`TerminalScreenMode::SplitFooter`].
+pub const DEFAULT_SCREEN_FOOTER_HEIGHT: u16 = 12;
+
+/// Terminal and render-region dimensions for one screen ownership mode.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct TerminalScreenGeometry {
+    /// Full terminal dimensions.
+    pub terminal: TerminalSize,
+    /// Dimensions exposed to the renderer.
+    pub render: TerminalSize,
+    /// Zero-based row offset of the renderer region.
+    pub render_offset: u16,
+    /// Requested footer height after normalization.
+    pub footer_height: u16,
+    /// Footer height capped to the terminal height.
+    pub effective_footer_height: u16,
+    /// Selected screen ownership mode.
+    pub mode: TerminalScreenMode,
+}
+
+impl TerminalScreenGeometry {
+    /// Calculate legal render dimensions for a terminal size.
+    #[must_use]
+    pub const fn new(mode: TerminalScreenMode, terminal: TerminalSize, footer_height: u16) -> Self {
+        let footer_height =
+            if footer_height == 0 { DEFAULT_SCREEN_FOOTER_HEIGHT } else { footer_height };
+        let split = matches!(mode, TerminalScreenMode::SplitFooter);
+        let effective_footer_height = if split {
+            if footer_height < terminal.rows { footer_height } else { terminal.rows }
+        } else {
+            0
+        };
+        let render_rows = if split { effective_footer_height } else { terminal.rows };
+        let render_offset = if split { terminal.rows - effective_footer_height } else { 0 };
+        Self {
+            terminal,
+            render: TerminalSize::new(terminal.columns, render_rows),
+            render_offset,
+            footer_height,
+            effective_footer_height,
+            mode,
+        }
+    }
+
+    /// Return the complete terminal dimensions.
+    #[must_use]
+    pub const fn terminal_size(self) -> TerminalSize {
+        self.terminal
+    }
+
+    /// Return the renderer's dimensions.
+    #[must_use]
+    pub const fn render_size(self) -> TerminalSize {
+        self.render
+    }
+
+    /// Return the terminal width.
+    #[must_use]
+    pub const fn terminal_width(self) -> u16 {
+        self.terminal.columns
+    }
+
+    /// Return the terminal height.
+    #[must_use]
+    pub const fn terminal_height(self) -> u16 {
+        self.terminal.rows
+    }
+
+    /// Return the renderer width.
+    #[must_use]
+    pub const fn render_width(self) -> u16 {
+        self.render.columns
+    }
+
+    /// Return the renderer height.
+    #[must_use]
+    pub const fn render_height(self) -> u16 {
+        self.render.rows
+    }
+}
+
+impl TerminalScreenMode {
+    /// Return the stable diagnostic spelling.
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::AlternateScreen => "alternate-screen",
+            Self::MainScreen => "main-screen",
+            Self::SplitFooter => "split-footer",
+        }
+    }
+}
+
+impl fmt::Display for TerminalScreenMode {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str(self.as_str())
+    }
+}
 
 /// A transport or terminal layer in an ordered route.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -576,6 +691,7 @@ pub struct TerminalRouteStack {
     hops: Vec<TerminalRouteHop>,
     effective_capabilities: TerminalRouteCapabilities,
     placement_residency: Option<PlacementResidency>,
+    screen_mode: TerminalScreenMode,
 }
 
 impl TerminalRouteStack {
@@ -591,7 +707,13 @@ impl TerminalRouteStack {
     ) -> Result<Self, TerminalRouteError> {
         validate_hops(&hops)?;
         let effective_capabilities = intersect_hops(&hops, session_generation);
-        Ok(Self { session_generation, hops, effective_capabilities, placement_residency: None })
+        Ok(Self {
+            session_generation,
+            hops,
+            effective_capabilities,
+            placement_residency: None,
+            screen_mode: TerminalScreenMode::default(),
+        })
     }
 
     /// Return the active session generation.
@@ -604,6 +726,24 @@ impl TerminalRouteStack {
     #[must_use]
     pub const fn route_generation(&self) -> u64 {
         self.session_generation
+    }
+
+    /// Return the screen ownership mode selected for this route.
+    #[must_use]
+    pub const fn screen_mode(&self) -> TerminalScreenMode {
+        self.screen_mode
+    }
+
+    /// Select a screen ownership mode without changing route evidence.
+    #[must_use]
+    pub const fn with_screen_mode(mut self, mode: TerminalScreenMode) -> Self {
+        self.screen_mode = mode;
+        self
+    }
+
+    /// Change screen ownership mode while retaining route evidence.
+    pub const fn set_screen_mode(&mut self, mode: TerminalScreenMode) {
+        self.screen_mode = mode;
     }
 
     /// Return the ordered route hops from the application toward the terminal.
@@ -783,7 +923,7 @@ mod tests {
     use super::{
         CAPABILITY_IMAGES, MAX_TERMINAL_ROUTE_HOPS, TerminalRouteCapabilities, TerminalRouteError,
         TerminalRouteHop, TerminalRouteHopKind, TerminalRouteMetadata, TerminalRouteSession,
-        TerminalRouteStack,
+        TerminalRouteStack, TerminalScreenMode,
     };
     use crate::{
         CapabilityConfidence, CapabilityEvidence, CapabilityEvidenceRecord,
@@ -840,6 +980,17 @@ mod tests {
         for (hop, kind) in cases {
             assert_eq!(hop.kind, kind);
         }
+    }
+
+    #[test]
+    fn route_screen_mode_is_explicit_and_defaults_to_alternate_screen() {
+        let mut route = stack(vec![TerminalRouteHop::local_pty(route_capabilities())]);
+        assert_eq!(route.screen_mode(), TerminalScreenMode::AlternateScreen);
+        route.set_screen_mode(TerminalScreenMode::MainScreen);
+        assert_eq!(route.screen_mode(), TerminalScreenMode::MainScreen);
+        let split = route.clone().with_screen_mode(TerminalScreenMode::SplitFooter);
+        assert_eq!(split.screen_mode(), TerminalScreenMode::SplitFooter);
+        assert_eq!(route.screen_mode(), TerminalScreenMode::MainScreen);
     }
 
     #[test]

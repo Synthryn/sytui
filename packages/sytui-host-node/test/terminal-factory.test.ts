@@ -706,6 +706,77 @@ describe("terminal app factory", () => {
     await expect(runtime.host.close()).resolves.toMatchObject({ outcome: "closed" });
   });
 
+  it("propagates split-footer geometry to the session and interaction viewport", async () => {
+    const input = new FactoryInput();
+    const output = new FactoryOutput();
+    const runtime = createNodeTerminalApp({
+      ...factoryOptions(input, output),
+      dimensions: { columns: 80, rows: 24 },
+      environment: {
+        inputIsTTY: true,
+        outputIsTTY: true,
+        platform: "linux",
+        rawModeAvailable: true,
+        term: "xterm-256color",
+      },
+      screenMode: "split-footer",
+      footerHeight: 12,
+    });
+
+    expect(runtime.screen).toEqual({
+      screenMode: "split-footer",
+      footerHeight: 12,
+      externalOutputMode: "capture-stdout",
+    });
+    expect(runtime.session.snapshot.geometry).toMatchObject({
+      renderWidth: 80,
+      renderHeight: 12,
+      renderOffset: 12,
+      terminalWidth: 80,
+      terminalHeight: 24,
+    });
+    expect(runtime.interaction.snapshot.viewport).toEqual({ columns: 80, rows: 12 });
+    await expect(runtime.host.open()).resolves.toMatchObject({ state: "active" });
+    await expect(runtime.host.close()).resolves.toMatchObject({ outcome: "closed" });
+  });
+
+  it("does not inherit local terminal identity for an explicitly remote custom stream", () => {
+    withProcessEnvironment({ term: "xterm-256color" }, () => {
+      const runtime = createNodeTerminalApp({
+        ...factoryOptions(new FactoryInput(), new FactoryOutput()),
+        environment: {
+          inputIsTTY: true,
+          outputIsTTY: true,
+          platform: "linux",
+          rawModeAvailable: true,
+          remote: true,
+        },
+        remote: true,
+      });
+
+      expect(runtime.selection.kind).toBe("plain");
+      expect(runtime.selection.profile).toEqual({ kind: "plain" });
+      runtime.app.dispose();
+    });
+  });
+
+  it("rejects captured output unless split-footer owns the stream", () => {
+    expect(() =>
+      createNodeTerminalApp({
+        ...factoryOptions(new FactoryInput(), new FactoryOutput()),
+        environment: {
+          inputIsTTY: true,
+          outputIsTTY: true,
+          platform: "linux",
+          rawModeAvailable: true,
+          term: "xterm-256color",
+        },
+        externalOutputMode: "capture-stdout",
+        screenMode: "main-screen",
+      }),
+    ).toThrow('externalOutputMode "capture-stdout" requires screenMode "split-footer"');
+  });
+
   it.each([
     {
       label: "tmux without a mouse witness in auto mode",

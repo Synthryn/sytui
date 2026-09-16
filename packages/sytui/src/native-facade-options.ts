@@ -35,6 +35,8 @@ export interface NativeFacadeBridgeOptions<State> extends NativeFacadeOutputCont
   readonly selection?: () => NativeTextSelection | undefined;
   readonly selectionFrame?: (frame: NativeFrameSnapshot | null) => void;
   readonly suppressNativeResize?: (operation: () => Promise<void>) => Promise<void>;
+  /** Maps complete terminal dimensions to the selected renderer region. */
+  readonly renderDimensions?: () => { readonly columns: number; readonly rows: number };
   /** Theme and terminal preferences used by the native retained projection. */
   readonly theme?: StyleTheme;
   readonly styleEnvironment?: StyleEnvironment;

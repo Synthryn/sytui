@@ -309,6 +309,7 @@ function parseProfileSelectionInput(value: unknown): ProfileSelectionEvidence | 
     "outputIsTTY",
     "platform",
     "rawModeAvailable",
+    "remote",
     "route",
     "term",
     "capabilities",
