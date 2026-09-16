@@ -113,9 +113,10 @@ void test("rejects a package that is no longer private", () => {
   try {
     const manifestPath = join(fixture, "packages/sytui/package.json");
     const manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
-    manifest.private = false;
-    writeFileSync(manifestPath, `${JSON.stringify(manifest)}\n`);
     withRustExecution(fixture, (execution) => {
+      assert.doesNotThrow(() => assertReleaseContract(fixture, { rustExecution: execution }));
+      manifest.private = false;
+      writeFileSync(manifestPath, `${JSON.stringify(manifest)}\n`);
       assert.throws(
         () => assertReleaseContract(fixture, { rustExecution: execution }),
         /release sytui is publishable/u,
@@ -171,7 +172,7 @@ void test("rejects an unlisted package directory in the root package universe", 
     withRustExecution(fixture, (execution) => {
       assert.throws(
         () => assertReleaseContract(fixture, { rustExecution: execution }),
-        /package set is not/u,
+        /package lockfile workspace records are not exact/u,
       );
     });
   } finally {

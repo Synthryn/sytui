@@ -262,14 +262,17 @@ function workspacePackageManifests(root) {
   });
 }
 
-function packageManifests(root) {
+function packageManifests(root, packageNames) {
   const packageRoot = resolve(join(root, "packages"));
-  const entries = workspacePackageManifests(root).filter(({ directory }) => {
-    const child = relative(packageRoot, resolve(directory));
-    return (
-      child.length > 0 && child !== ".." && !child.startsWith(`..${sep}`) && !isAbsolute(child)
-    );
-  });
+  const releaseNames = new Set(packageNames);
+  const entries = workspacePackageManifests(root)
+    .filter(({ directory }) => {
+      const child = relative(packageRoot, resolve(directory));
+      return (
+        child.length > 0 && child !== ".." && !child.startsWith(`..${sep}`) && !isAbsolute(child)
+      );
+    })
+    .filter(({ manifest }) => releaseNames.has(manifest.name));
   if (entries.length === 0) throw new Error("release package root has no packages");
   return entries;
 }
@@ -438,7 +441,7 @@ export function assertReleaseContract(root = ROOT, { rustExecution } = {}) {
   assertReleaseSpecContracts(root, metadata);
   assertExtensionApiContract(root);
 
-  const entries = packageManifests(root);
+  const entries = packageManifests(root, packageSet.packageNames);
   const packageRoot = resolve(join(root, "packages"));
   const workspaceEntries = workspacePackageManifests(root);
   for (const { directory, manifest } of workspaceEntries) {
