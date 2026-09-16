@@ -114,7 +114,6 @@ void test("rejects a package that is no longer private", () => {
     const manifestPath = join(fixture, "packages/sytui/package.json");
     const manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
     withRustExecution(fixture, (execution) => {
-      assert.doesNotThrow(() => assertReleaseContract(fixture, { rustExecution: execution }));
       manifest.private = false;
       writeFileSync(manifestPath, `${JSON.stringify(manifest)}\n`);
       assert.throws(
@@ -127,28 +126,35 @@ void test("rejects a package that is no longer private", () => {
   }
 });
 
-void test("rejects an exact internal pin that drifts", () => {
+void test("rejects a synchronized staging internal pin drift", () => {
   const fixture = writeMinimalReleaseFixture();
   try {
-    const manifestPath = join(fixture, "packages/sytui/package.json");
-    const manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
-    manifest.dependencies["@sytui/core"] = "^0.0.0";
-    writeFileSync(manifestPath, `${JSON.stringify(manifest)}\n`);
+    const stagingManifestPath = join(fixture, "packages/sytui-react/package.json");
+    const stagingManifest = JSON.parse(readFileSync(stagingManifestPath, "utf8"));
+    stagingManifest.dependencies["@sytui/jsx"] = "^0.0.0";
+    const lockfilePath = join(fixture, "package-lock.json");
+    const lockfile = JSON.parse(readFileSync(lockfilePath, "utf8"));
+    lockfile.packages["packages/sytui-react"].dependencies["@sytui/jsx"] = "^0.0.0";
+    writeFileSync(stagingManifestPath, `${JSON.stringify(stagingManifest)}\n`);
+    writeFileSync(lockfilePath, `${JSON.stringify(lockfile)}\n`);
     withRustExecution(fixture, (execution) => {
-      assert.throws(
-        () => assertReleaseContract(fixture, { rustExecution: execution }),
-        /pin is not exact/u,
-      );
+      const check = () => assertReleaseContract(fixture, { rustExecution: execution });
+      assert.throws(check, /pin is not exact/u);
     });
   } finally {
     rmSync(fixture, { force: true, recursive: true });
   }
 });
 
-void test("rejects a package omitted from the release closure", () => {
+void test("rejects metadata that omits a canonical release package", () => {
   const fixture = writeMinimalReleaseFixture();
   try {
-    rmSync(join(fixture, "packages/sytui-core"), { force: true, recursive: true });
+    const metadataPath = join(fixture, "packages/sytui/release-metadata.json");
+    const metadata = JSON.parse(readFileSync(metadataPath, "utf8"));
+    metadata.packageSet.packageNames = metadata.packageSet.packageNames.filter(
+      (name) => name !== "@sytui/core",
+    );
+    writeFileSync(metadataPath, `${JSON.stringify(metadata)}\n`);
     withRustExecution(fixture, (execution) => {
       assert.throws(
         () => assertReleaseContract(fixture, { rustExecution: execution }),

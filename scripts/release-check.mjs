@@ -24,6 +24,7 @@ import {
   assertReleaseScriptComposition,
   CANONICAL_BUN_ENGINE,
   CANONICAL_NODE_ENGINE,
+  CANONICAL_RELEASE_PACKAGE_NAMES,
 } from "./release-package-contract.mjs";
 import {
   assertAggregateSnapshot,
@@ -407,6 +408,11 @@ export function assertReleaseContract(root = ROOT, { rustExecution } = {}) {
   if (new Set(packageSet.packageNames).size !== packageSet.packageNames.length) {
     throw new Error("release metadata package names are duplicated");
   }
+  assertExact(
+    packageSet.packageNames.toSorted(compareStrings),
+    [...CANONICAL_RELEASE_PACKAGE_NAMES].toSorted(compareStrings),
+    "package set",
+  );
   if (typeof packageSet.version !== "string" || packageSet.version.length === 0) {
     throw new Error("release metadata package version is missing");
   }
@@ -441,7 +447,7 @@ export function assertReleaseContract(root = ROOT, { rustExecution } = {}) {
   assertReleaseSpecContracts(root, metadata);
   assertExtensionApiContract(root);
 
-  const entries = packageManifests(root, packageSet.packageNames);
+  const entries = packageManifests(root, CANONICAL_RELEASE_PACKAGE_NAMES);
   const packageRoot = resolve(join(root, "packages"));
   const workspaceEntries = workspacePackageManifests(root);
   for (const { directory, manifest } of workspaceEntries) {
@@ -458,7 +464,7 @@ export function assertReleaseContract(root = ROOT, { rustExecution } = {}) {
   const names = entries.map(({ manifest }) => manifest.name);
   assertExact(
     names.toSorted(compareStrings),
-    [...packageSet.packageNames].toSorted(compareStrings),
+    [...CANONICAL_RELEASE_PACKAGE_NAMES].toSorted(compareStrings),
     "package set",
   );
   for (const { manifest } of entries) {
