@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   compileTailwindUtilities,
+  compileTailwindUtilityOrThrow,
   createTailwindThemeFromConfig,
   createTailwindUtilityRegistry,
   parseTailwindConfig,
@@ -192,6 +193,44 @@ describe("Tailwind v4 theme and custom utility boundary", () => {
         color: { kind: "hex", red: 255, green: 255, blue: 255, alpha: 255 },
       });
     }
+  });
+
+  it("chooses the most-specific overlapping custom utility in source order", () => {
+    const sources = [
+      `@utility foo-* { color: red; opacity: --value(number); }
+       @utility foo-bar-* { color: blue; opacity: --value(number); }`,
+      `@utility foo-bar-* { color: blue; opacity: --value(number); }
+       @utility foo-* { color: red; opacity: --value(number); }`,
+    ];
+
+    for (const source of sources) {
+      const theme = requireTheme(source);
+      const compiled = compileTailwindUtilityOrThrow("foo-bar-2", theme);
+      expect(
+        compiled.declarations.find((declaration) => declaration.property === "color"),
+      ).toMatchObject({
+        value: "blue",
+      });
+
+      const registry = createTailwindUtilityRegistry(theme);
+      expect(registry.resolve("foo-bar-2")?.pattern).toBe("foo-bar-*");
+    }
+  });
+
+  it("uses the later source declaration for duplicate custom utility patterns", () => {
+    const theme = requireTheme(`
+      @utility card { color: red; }
+      @utility card { color: blue; }
+    `);
+    const compiled = compileTailwindUtilityOrThrow("card", theme);
+    expect(compiled.declarations).toMatchObject([{ property: "color", value: "blue" }]);
+
+    const registry = createTailwindUtilityRegistry(theme);
+    expect(registry.utilities).toHaveLength(1);
+    expect(registry.resolve("card")?.sourceOrder).toBeGreaterThan(0);
+    expect(registry.registrations).toEqual([
+      { name: "card", expansion: "color: blue", values: [] },
+    ]);
   });
 
   it("lets authored order win same-family public utility ties", () => {

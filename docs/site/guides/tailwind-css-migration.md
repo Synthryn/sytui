@@ -304,6 +304,12 @@ bring the browser's font metrics, grid engine, or CSS plugin ecosystem with
 them. If a custom utility resolves to an unsupported property, the result is a
 diagnostic with a remedy rather than a guessed terminal effect.
 
+When custom utility patterns overlap, matching is deterministic: an exact
+utility name beats a wildcard, a longer wildcard prefix beats a shorter one
+(`foo-bar-*` beats `foo-*`), and later source order wins ties. Duplicate
+patterns therefore use the later declaration. The compiler and utility
+registry apply the same precedence.
+
 ## Variants and arbitrary values
 
 Supported variant behavior is evidence-driven:

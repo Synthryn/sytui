@@ -58,6 +58,10 @@ export interface TailwindThemeVariant {
   readonly sourceOrder: number;
 }
 
+/**
+ * A bounded custom utility declaration. Matching prefers exact names, then
+ * longer functional prefixes, and finally later source order.
+ */
 export interface TailwindCustomUtility {
   readonly name: string;
   readonly pattern: string;

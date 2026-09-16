@@ -55,7 +55,7 @@ export function createTailwindUtilityRegistry(
       } catch {
         return undefined;
       }
-      return entries.find((utility) => matchUtility(body, utility) !== null);
+      return findUtilityMatch(body, entries)?.utility;
     },
     utilities: freeze(entries),
   });
@@ -163,11 +163,40 @@ function findUtilityMatch(
   body: string,
   utilities: readonly TailwindCustomUtility[],
 ): { readonly utility: TailwindCustomUtility; readonly candidate: UtilityCandidate } | null {
-  for (const utility of utilities) {
+  let winner: {
+    readonly candidate: UtilityCandidate;
+    readonly index: number;
+    readonly utility: TailwindCustomUtility;
+  } | null = null;
+  for (const [index, utility] of utilities.entries()) {
     const candidate = matchUtility(body, utility);
-    if (candidate !== null) return { candidate, utility };
+    if (candidate === null) continue;
+    if (
+      winner === null ||
+      compareUtilityMatches({ index, utility }, { index: winner.index, utility: winner.utility }) >
+        0
+    ) {
+      winner = { candidate, index, utility };
+    }
   }
-  return null;
+  return winner === null ? null : { candidate: winner.candidate, utility: winner.utility };
+}
+
+function compareUtilityMatches(
+  left: { readonly index: number; readonly utility: TailwindCustomUtility },
+  right: { readonly index: number; readonly utility: TailwindCustomUtility },
+): number {
+  // Exact declarations are more specific than functional wildcard patterns.
+  const exact = Number(!left.utility.functional) - Number(!right.utility.functional);
+  if (exact !== 0) return exact;
+
+  // A longer prefix is the narrower match (`foo-bar-*` beats `foo-*`).
+  const prefix = left.utility.name.length - right.utility.name.length;
+  if (prefix !== 0) return prefix;
+
+  // CSS source order makes later declarations win. The index tie-break keeps
+  // manually assembled registries deterministic when sourceOrder is equal.
+  return left.utility.sourceOrder - right.utility.sourceOrder || left.index - right.index;
 }
 
 function matchUtility(body: string, utility: TailwindCustomUtility): UtilityCandidate | null {
