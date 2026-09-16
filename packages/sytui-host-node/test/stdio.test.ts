@@ -1,5 +1,5 @@
 import { EventEmitter } from "node:events";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import {
   createStdioTerminal,
@@ -100,7 +100,11 @@ class FakeOutput extends EventEmitter implements StdioOutputStream {
   failWrites = false;
   writes: Uint8Array[] = [];
 
-  write(bytes: Uint8Array | string): boolean {
+  write(
+    bytes: Uint8Array | string,
+    _encodingOrCallback?: string | (() => void),
+    _callback?: () => void,
+  ): boolean {
     if (this.failWrites) throw new Error("mode disable failed");
     this.writes.push(typeof bytes === "string" ? textBytes(bytes) : Uint8Array.from(bytes));
     if (this.blockWrites && this.emitDrainDuringWrite) this.emit("drain");
@@ -818,6 +822,7 @@ describe("SyTUI stdio terminal boundary", () => {
     expect(captured).toContain("first\nsecond\n");
     expect(captured).toContain("third\n");
     expect(captured).not.toContain("\u001b[2J");
+    expect(captured.endsWith("\u001b[?6l\u001b[r")).toBe(true);
     expect(new TextDecoder().decode(output.writes[2])).toContain("frame");
     expect(terminal.handle.close(CLOSE_PLAN)).toEqual({ outcome: "closed" });
     expect(Object.hasOwn(output, "write")).toBe(false);
@@ -844,8 +849,9 @@ describe("SyTUI stdio terminal boundary", () => {
     });
     const initialFrame = new TextDecoder().decode(output.writes.at(-1));
     expect(initialFrame).not.toContain("\u001b[2J");
-    expect(initialFrame).toContain("\u001b[29;40r");
+    expect(initialFrame.startsWith("\u001b[29;40r\u001b[?6h\u001b[H")).toBe(true);
     expect(initialFrame).toContain("initial");
+    expect(initialFrame.endsWith("\u001b[?6l\u001b[r")).toBe(true);
 
     output.columns = 90;
     output.rows = 30;
@@ -856,8 +862,9 @@ describe("SyTUI stdio terminal boundary", () => {
     });
     const resizedFrame = new TextDecoder().decode(output.writes.at(-1));
     expect(resizedFrame).not.toContain("\u001b[2J");
-    expect(resizedFrame).toContain("\u001b[19;30r");
+    expect(resizedFrame.startsWith("\u001b[19;30r\u001b[?6h\u001b[H")).toBe(true);
     expect(resizedFrame).toContain("initial");
+    expect(resizedFrame.endsWith("\u001b[?6l\u001b[r")).toBe(true);
     expect(terminal.handle.geometry).toMatchObject({
       renderHeight: 12,
       renderOffset: 18,
@@ -888,11 +895,124 @@ describe("SyTUI stdio terminal boundary", () => {
     expect(callbackCalls).toBe(0);
     expect(Object.hasOwn(output, "write")).toBe(true);
 
+    output.blockWrites = false;
     output.emit("drain");
     await expect(frameWrite).resolves.toMatchObject({ status: "accepted" });
     await Promise.resolve();
     expect(callbackCalls).toBe(1);
     expect(Object.hasOwn(output, "write")).toBe(false);
+    expect(terminal.handle.close(CLOSE_PLAN)).toEqual({ outcome: "closed" });
+  });
+
+  it("serializes late captured writes and callbacks through repeated backpressure", async () => {
+    const output = new FakeOutput();
+    output.blockWrites = true;
+    const terminal = createStdioTerminal({
+      input: new FakeInput(),
+      output,
+      screenMode: "split-footer",
+    });
+    const callbacks: string[] = [];
+
+    expect(terminal.handle.open(OPEN_PLAN)).toEqual({ outcome: "opened" });
+    output.write("first", () => callbacks.push("first"));
+    const frame = terminal.sink.write(textBytes("frame"), 0);
+    expect(terminal.handle.close(CLOSE_PLAN)).toMatchObject({ outcome: "uncertain" });
+    expect(output.write("late", () => callbacks.push("late"))).toBe(false);
+
+    output.emit("drain");
+    await Promise.resolve();
+    expect(callbacks).toEqual(["first"]);
+    expect(Object.hasOwn(output, "write")).toBe(true);
+
+    output.emit("drain");
+    await expect(frame).resolves.toMatchObject({ status: "accepted" });
+    expect(Object.hasOwn(output, "write")).toBe(true);
+
+    output.emit("drain");
+    await Promise.resolve();
+    expect(callbacks).toEqual(["first", "late"]);
+    expect(Object.hasOwn(output, "write")).toBe(false);
+    expect(output.writes.map((bytes) => new TextDecoder().decode(bytes)).join("")).toContain(
+      "first",
+    );
+    expect(output.writes.map((bytes) => new TextDecoder().decode(bytes)).join("")).toContain(
+      "late",
+    );
+  });
+
+  it("fails queued frames and callbacks when blocked output closes without drain", async () => {
+    const output = new FakeOutput();
+    output.blockWrites = true;
+    const terminal = createStdioTerminal({
+      input: new FakeInput(),
+      output,
+      screenMode: "split-footer",
+    });
+    let callbackError: unknown;
+
+    expect(terminal.handle.open(OPEN_PLAN)).toEqual({ outcome: "opened" });
+    output.write("captured", (error?: Error) => {
+      callbackError = error;
+    });
+    const frame = terminal.sink.write(textBytes("frame"), 0);
+    expect(terminal.handle.close(CLOSE_PLAN)).toMatchObject({ outcome: "uncertain" });
+    output.emit("close");
+
+    await expect(frame).rejects.toThrow("closed before captured output drained");
+    await Promise.resolve();
+    expect(callbackError).toBeInstanceOf(Error);
+    expect(Object.hasOwn(output, "write")).toBe(false);
+  });
+
+  it("filters fragmented and C1 terminal ownership controls across flushes", () => {
+    const output = new FakeOutput();
+    const terminal = createStdioTerminal({
+      input: new FakeInput(),
+      output,
+      screenMode: "split-footer",
+    });
+    expect(terminal.handle.open(OPEN_PLAN)).toEqual({ outcome: "opened" });
+
+    output.write("safe\u001b[");
+    expect(terminal.sink.write(textBytes("frame-one"), 0)).toMatchObject({ status: "accepted" });
+    output.write(
+      "2Jafter\u001b[0J\u001b[1J\u001b[3J\u001b[?1049h\u001b[1;9r\u001b[?6h\u001bc\u001b]0;title\u0007tail",
+    );
+    output.write(Uint8Array.of(0x9b, 0x32, 0x4a, 0x63, 0x31));
+    expect(terminal.sink.write(textBytes("frame-two"), 0)).toMatchObject({ status: "accepted" });
+
+    const rendered = output.writes.map((bytes) => new TextDecoder().decode(bytes)).join("");
+    expect(rendered).toContain("safe");
+    expect(rendered).toContain("after");
+    expect(rendered).toContain("tail");
+    expect(rendered).toContain("c1");
+    expect(rendered.split("\u001b[?6h")).toHaveLength(5);
+    for (const control of [
+      "\u001b[2J",
+      "\u001b[0J",
+      "\u001b[1J",
+      "\u001b[3J",
+      "\u001b[?1049h",
+      "\u001b[1;9r",
+      "\u001bc",
+      "\u001b]0;title",
+    ]) {
+      expect(rendered).not.toContain(control);
+    }
+    expect(terminal.handle.close(CLOSE_PLAN)).toEqual({ outcome: "closed" });
+  });
+
+  it("enforces the captured byte limit after repeated clear expansion", () => {
+    const output = new FakeOutput();
+    const terminal = createStdioTerminal({
+      input: new FakeInput(),
+      output,
+      screenMode: "split-footer",
+    });
+    expect(terminal.handle.open(OPEN_PLAN)).toEqual({ outcome: "opened" });
+
+    expect(() => output.write("\u001b[2J".repeat(20_000))).toThrow("post-transform byte limit");
     expect(terminal.handle.close(CLOSE_PLAN)).toEqual({ outcome: "closed" });
   });
 
@@ -930,6 +1050,35 @@ describe("SyTUI stdio terminal boundary", () => {
     expect(JSON.stringify(secondOpen)).toContain("already owned by another capture session");
     expect(first.close(CLOSE_PLAN)).toEqual({ outcome: "closed" });
     expect(second.close(CLOSE_PLAN)).toEqual({ outcome: "closed" });
+  });
+
+  it("rejects capture ownership from a separately loaded package copy", async () => {
+    const output = new FakeOutput();
+    const first = createStdioTerminalHandle({
+      input: new FakeInput(),
+      output,
+      screenMode: "split-footer",
+    });
+    expect(first.open(OPEN_PLAN)).toEqual({ outcome: "opened" });
+    Object.defineProperty(output, Symbol.for("sytui.host-node.output-capture"), {
+      configurable: true,
+      value: Object.freeze({ owner: Symbol("forged") }),
+    });
+
+    vi.resetModules();
+    const secondCopy = await import("../src/stdio.ts");
+    const second = secondCopy.createStdioTerminalHandle({
+      input: new FakeInput(),
+      output,
+      screenMode: "split-footer",
+    });
+    const secondOpen = second.open(OPEN_PLAN);
+    expect(secondOpen.outcome).toBe("refused");
+    expect(JSON.stringify(secondOpen)).toContain("writer provenance is invalid");
+
+    expect(first.close(CLOSE_PLAN)).toEqual({ outcome: "closed" });
+    expect(second.close(CLOSE_PLAN)).toEqual({ outcome: "closed" });
+    expect(Reflect.deleteProperty(output, Symbol.for("sytui.host-node.output-capture"))).toBe(true);
   });
 
   it("fails closed for redirected output even when modes are requested", () => {

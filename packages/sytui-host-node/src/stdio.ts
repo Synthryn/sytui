@@ -19,7 +19,7 @@ import { StdioInputLifecycle } from "./stdio-input-lifecycle.ts";
 import { createStdioWriter } from "./stdio-writer.ts";
 import type { WriterSink } from "./writer.ts";
 import type { StdioProcessSignal } from "./stdio-signals.ts";
-import { CapturedOutput, createOutputWriter, screenFrameEnvelope } from "./captured-output.ts";
+import { CapturedOutput, createOutputWriter } from "./captured-output.ts";
 import {
   admittedInput,
   asJobControlSignalSource,
@@ -554,16 +554,16 @@ export class StdioTerminalHandle implements NodeTerminalHandle {
     this.#detachSignal(failures);
     this.#detachStreams(failures);
     recordCleanupFailure(failures, "output", () => this.#capturedOutput.flush());
-    const capturedOutputPending = this.#capturedOutput.pending;
-    if (this.#capturedOutput.restoreError !== null) {
-      failures.push({ cause: this.#capturedOutput.restoreError, stage: "output" });
-    }
     recordCleanupFailure(failures, "pause", () => this.#inputFlow.release());
     recordCleanupFailure(failures, "mode", () => this.#restoreModes());
     recordCleanupFailure(failures, "raw", () => this.#restoreInput());
     recordCleanupFailure(failures, "output", () =>
       this.#capturedOutput.restoreWhenSettled(this.#output),
     );
+    if (this.#capturedOutput.restoreError !== null) {
+      failures.push({ cause: this.#capturedOutput.restoreError, stage: "output" });
+    }
+    const capturedOutputPending = this.#capturedOutput.pending;
     if (capturedOutputPending) {
       failures.push({
         cause: new Error("stdio captured output is waiting for drain"),
@@ -681,9 +681,8 @@ export class StdioTerminalHandle implements NodeTerminalHandle {
     }
   }
 
-  #writeFrame(bytes: Uint8Array): boolean {
-    this.#capturedOutput.flush();
-    return this.#writeOutput(screenFrameEnvelope(bytes, this.#geometry, this.#screen));
+  #writeFrame(bytes: Uint8Array): boolean | Promise<void> {
+    return this.#capturedOutput.writeFrame(bytes);
   }
 
   private createModeController(): ModeController {

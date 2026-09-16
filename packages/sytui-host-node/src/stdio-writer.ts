@@ -8,7 +8,7 @@ interface StdioWriterOutput {
 
 export function createStdioWriter(
   output: StdioWriterOutput = process.stdout,
-  write: (bytes: Uint8Array) => boolean = output.write.bind(output),
+  write: (bytes: Uint8Array) => boolean | Promise<void> = output.write.bind(output),
 ): WriterSink {
   return Object.freeze({
     write: (bytes: Uint8Array, offset: number): WriterWriteResult | Promise<WriterWriteResult> => {
@@ -18,12 +18,16 @@ export function createStdioWriter(
       const remaining = bytes.byteLength - offset;
       if (remaining === 0) return { status: "accepted", acceptedBytes: 0 };
       const drain = waitForDrain(output);
-      let accepted: boolean;
+      let accepted: boolean | Promise<void>;
       try {
         accepted = write(bytes.subarray(offset));
       } catch (cause: unknown) {
         drain.cancel();
         throw cause;
+      }
+      if (accepted instanceof Promise) {
+        drain.cancel();
+        return accepted.then(() => ({ status: "accepted", acceptedBytes: remaining }));
       }
       if (accepted) {
         const failure = drain.failure;
