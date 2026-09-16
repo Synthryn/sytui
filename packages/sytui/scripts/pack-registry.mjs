@@ -138,8 +138,16 @@ server.listen(0, "127.0.0.1", () => {
 process.on("SIGTERM", () => server.close(() => process.exit(0)));
 `;
 
-export function startLocalRegistry(directory, tarballs, entries = packageEntries()) {
-  const external = externalPackageDirectories([...tarballs.keys()], entries);
+export function startLocalRegistry(
+  directory,
+  tarballs,
+  entries = packageEntries(),
+  additionalPackageNames = [],
+) {
+  const external = externalPackageDirectories(
+    [...tarballs.keys(), ...additionalPackageNames],
+    entries,
+  );
   const allTarballs = new Map(tarballs);
   const allEntries = new Map(entries);
   for (const [name, packageDirectory] of external) {

@@ -65,6 +65,8 @@ const DOCUMENTATION_ASSETS = Object.freeze([
   "docs/quickstart.md",
   "STABILITY.md",
 ]);
+const REACT_TYPE_PACKAGE_NAME = "@types/react";
+const REACT_TYPE_PACKAGE_VERSION = "19.3.0";
 
 function readManifest(directory) {
   const path = join(directory, "package.json");
@@ -492,7 +494,12 @@ function isConsumerPrivateSubpathResolutionError(error) {
 }
 `;
 
-function writeConsumerPackageManifest(directory, directNames, tarballs) {
+function writeConsumerPackageManifest(
+  directory,
+  directNames,
+  tarballs,
+  { devDependencies = {} } = {},
+) {
   const dependencies = Object.fromEntries(
     directNames.map((name) => {
       const tarball = tarballs.get(name);
@@ -509,6 +516,7 @@ function writeConsumerPackageManifest(directory, directNames, tarballs) {
         private: true,
         type: "module",
         dependencies,
+        ...(Object.keys(devDependencies).length === 0 ? {} : { devDependencies }),
       },
       null,
       2,
@@ -723,9 +731,14 @@ function writeConsumerTypeVerification(directory, target) {
   );
 }
 
-function writeConsumer(directory, tarballs, target, { allPackages = false } = {}) {
+function writeConsumer(
+  directory,
+  tarballs,
+  target,
+  { allPackages = false, devDependencies = {} } = {},
+) {
   const directNames = allPackages ? [...tarballs.keys()] : [target.manifest.name];
-  writeConsumerPackageManifest(directory, directNames, tarballs);
+  writeConsumerPackageManifest(directory, directNames, tarballs, { devDependencies });
   writeConsumerRuntimeVerification(directory, target);
   writeConsumerTypeVerification(directory, target);
 }
@@ -797,6 +810,11 @@ export function runPackCheck(
   });
   const tarballs = new Map();
   const packedManifests = new Map();
+  const consumerDevDependencies =
+    target.manifest.name === "@sytui/react"
+      ? { [REACT_TYPE_PACKAGE_NAME]: REACT_TYPE_PACKAGE_VERSION }
+      : {};
+  const additionalRegistryPackages = Object.keys(consumerDevDependencies);
   const packagedClosureDirectory = process.env.SYTUI_PACKAGED_CLOSURE_DIR;
   const closureTarballs =
     packagedClosureDirectory === undefined
@@ -834,11 +852,27 @@ export function runPackCheck(
         npm_config_offline: "true",
         npm_config_registry: "http://127.0.0.1:9/",
       };
-      writeConsumer(consumerDirectory, tarballs, target, { allPackages: true });
+      writeConsumer(consumerDirectory, tarballs, target, {
+        allPackages: true,
+        devDependencies: consumerDevDependencies,
+      });
     } else {
-      const registry = startLocalRegistry(temporaryDirectory, tarballs, entries);
+      const registry = startLocalRegistry(
+        temporaryDirectory,
+        tarballs,
+        entries,
+        additionalRegistryPackages,
+      );
       for (const [name, directory] of registry.externalPacks) {
         const externalEntry = readManifest(directory);
+        if (
+          name === REACT_TYPE_PACKAGE_NAME &&
+          externalEntry.manifest.version !== REACT_TYPE_PACKAGE_VERSION
+        ) {
+          throw new Error(
+            `packed React type support must use ${REACT_TYPE_PACKAGE_NAME}@${REACT_TYPE_PACKAGE_VERSION}`,
+          );
+        }
         const tarball = packPackage(externalEntry, packsDirectory, environment, false, { npm });
         addPackedExternalPackage(registry, name, tarball, externalEntry.manifest);
       }
@@ -849,7 +883,9 @@ export function runPackCheck(
         npm_config_registry: registryServer.url,
       };
       installArgs = [...installArgs, `--registry=${registryServer.url}`];
-      writeConsumer(consumerDirectory, tarballs, target);
+      writeConsumer(consumerDirectory, tarballs, target, {
+        devDependencies: consumerDevDependencies,
+      });
     }
     runCommand(npm.command, [...npm.args, ...installArgs], {
       cwd: consumerDirectory,

@@ -185,6 +185,7 @@ const EXPECTED_PACKAGE_NAMES = Object.freeze([
   "@sytui/testing",
   "@sytui/ui",
 ]);
+const EXPECTED_WORKSPACE_PACKAGE_NAMES = Object.freeze([...EXPECTED_PACKAGE_NAMES, "@sytui/react"]);
 const EXPECTED_PACKAGE_ENGINES = Object.freeze(
   Object.fromEntries(
     EXPECTED_PACKAGE_NAMES.map((name) => [
@@ -202,21 +203,31 @@ function readJson(path) {
   return JSON.parse(readFileSync(path, "utf8"));
 }
 
-function packageManifests(packageNames = EXPECTED_PACKAGE_NAMES) {
-  const expected = new Set(packageNames);
-  return readdirSync(PACKAGES_ROOT, { withFileTypes: true })
+function packageManifests(packagesRoot = PACKAGES_ROOT) {
+  const releaseNames = new Set(EXPECTED_PACKAGE_NAMES);
+  const discovered = readdirSync(packagesRoot, { withFileTypes: true })
     .filter(
       (entry) =>
         entry.isDirectory() &&
         /^sytui(?:-|$)/u.test(entry.name) &&
-        existsSync(join(PACKAGES_ROOT, entry.name, "package.json")),
+        existsSync(join(packagesRoot, entry.name, "package.json")),
     )
     .map((entry) => ({
       directory: entry.name,
-      manifest: readJson(join(PACKAGES_ROOT, entry.name, "package.json")),
+      manifest: readJson(join(packagesRoot, entry.name, "package.json")),
     }))
-    .filter(({ manifest }) => expected.has(manifest.name))
-    .toSorted((left, right) => left.directory.localeCompare(right.directory))
+    .toSorted((left, right) => left.directory.localeCompare(right.directory));
+  assert.deepEqual(
+    discovered
+      .map(({ manifest }) => manifest.name)
+      .toSorted((left, right) => left.localeCompare(right)),
+    EXPECTED_WORKSPACE_PACKAGE_NAMES.toSorted((left, right) => left.localeCompare(right)),
+    "workspace package set must be canonical",
+  );
+  const react = discovered.find(({ manifest }) => manifest.name === "@sytui/react");
+  assert.equal(react?.manifest.private, true, "@sytui/react must remain private staging");
+  return discovered
+    .filter(({ manifest }) => releaseNames.has(manifest.name))
     .map(({ manifest }) => manifest);
 }
 
@@ -964,6 +975,29 @@ test("rejects an unknown workspace package link", () => {
     () => assertWorkspaceManifestLockfile({ lockfile }),
     /stale internal package link: @example\/unknown/u,
   );
+});
+
+test("rejects an unexpected package before deriving the release subset", () => {
+  const directory = mkdtempSync(join(tmpdir(), "sytui-package-discovery-"));
+  try {
+    for (const name of EXPECTED_WORKSPACE_PACKAGE_NAMES) {
+      const packageDirectory = join(directory, name.replace("@sytui/", "sytui-"));
+      mkdirSync(packageDirectory);
+      writeFileSync(
+        join(packageDirectory, "package.json"),
+        `${JSON.stringify({ name, private: name === "@sytui/react" })}\n`,
+      );
+    }
+    const unexpectedDirectory = join(directory, "sytui-extra");
+    mkdirSync(unexpectedDirectory);
+    writeFileSync(
+      join(unexpectedDirectory, "package.json"),
+      `${JSON.stringify({ name: "@sytui/extra", private: true })}\n`,
+    );
+    assert.throws(() => packageManifests(directory), /workspace package set must be canonical/u);
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
 });
 
 test("keeps public export and declared archive paths unique and safe", () =>
