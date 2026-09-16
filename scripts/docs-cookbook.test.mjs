@@ -139,8 +139,10 @@ function executeFeaturedTestingRecipe(scratch) {
   const recipe = snippets(document)[0];
   assert.ok(recipe !== undefined, "testing.md has no executable recipe");
   const fixture = resolve(scratch, "testing-recipe.tsx");
+  const tsconfig = resolve(scratch, "tsconfig.json");
   writeFileSync(fixture, recipe.source, "utf8");
-  const result = spawnSync(process.execPath, [TSX_CLI, fixture], {
+  writeCookbookTsconfig(tsconfig);
+  const result = spawnSync(process.execPath, [TSX_CLI, "--tsconfig", tsconfig, fixture], {
     cwd: REPOSITORY_ROOT,
     encoding: "utf8",
   });
