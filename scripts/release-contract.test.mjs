@@ -37,6 +37,13 @@ function metadata(fixture) {
   return JSON.parse(readFileSync(join(fixture, "packages/sytui/release-metadata.json"), "utf8"));
 }
 
+function copyCurrentManifestAliases(fixture) {
+  const root = join(import.meta.dirname, "..");
+  for (const file of ["manifest-0.11.json", "native-slice-manifest-0.6.json"]) {
+    writeFileSync(join(fixture, "spec/sytui", file), readFileSync(join(root, "spec/sytui", file)));
+  }
+}
+
 function canonicalJson(value) {
   if (
     value === null ||
@@ -304,6 +311,94 @@ void test("rejects open spec history and forged native revision metadata", () =>
     );
   } finally {
     rmSync(fixture, { force: true, recursive: true });
+  }
+});
+
+void test("accepts only byte-identical current manifest aliases", () => {
+  const root = join(import.meta.dirname, "..");
+  assert.doesNotThrow(() => {
+    assertReleaseSpecContracts(
+      root,
+      JSON.parse(readFileSync(join(root, "packages/sytui/release-metadata.json"), "utf8")),
+    );
+  });
+
+  const cases = [
+    {
+      label: "byte-identical aliases",
+      mutate(fixture) {
+        copyCurrentManifestAliases(fixture);
+      },
+      expected: undefined,
+    },
+    {
+      label: "unknown core alias",
+      mutate(fixture) {
+        copyCurrentManifestAliases(fixture);
+        writeFileSync(
+          join(fixture, "spec/sytui/manifest-0.12.json"),
+          readFileSync(join(fixture, "spec/sytui/manifest.json")),
+        );
+      },
+      expected: /revision ledger does not close manifest history/u,
+    },
+    {
+      label: "unknown native alias",
+      mutate(fixture) {
+        copyCurrentManifestAliases(fixture);
+        writeFileSync(
+          join(fixture, "spec/sytui/native-slice-manifest-0.7.json"),
+          readFileSync(join(fixture, "spec/sytui/native-slice-manifest.json")),
+        );
+      },
+      expected: /revision ledger does not close manifest history/u,
+    },
+    {
+      label: "modified core alias",
+      mutate(fixture) {
+        copyCurrentManifestAliases(fixture);
+        const path = join(fixture, "spec/sytui/manifest-0.11.json");
+        writeFileSync(path, `${readFileSync(path, "utf8")}\n`);
+      },
+      expected: /current manifest alias is not byte-identical/u,
+    },
+    {
+      label: "modified native alias",
+      mutate(fixture) {
+        copyCurrentManifestAliases(fixture);
+        const path = join(fixture, "spec/sytui/native-slice-manifest-0.6.json");
+        writeFileSync(path, `${readFileSync(path, "utf8")}\n`);
+      },
+      expected: /current manifest alias is not byte-identical/u,
+    },
+    {
+      label: "missing trusted history with aliases",
+      mutate(fixture) {
+        copyCurrentManifestAliases(fixture);
+        rmSync(join(fixture, "spec/sytui/manifest-0.10.json"));
+      },
+      expected: /historical manifest is missing|revision ledger does not close manifest history/u,
+    },
+  ];
+  for (const testCase of cases) {
+    const fixture = writeMinimalReleaseFixture();
+    try {
+      testCase.mutate(fixture);
+      if (testCase.expected === undefined) {
+        assert.doesNotThrow(
+          () => assertReleaseSpecContracts(fixture, metadata(fixture)),
+          testCase.label,
+        );
+      } else {
+        assert.throws(
+          () => assertReleaseSpecContracts(fixture, metadata(fixture)),
+          testCase.expected,
+          testCase.label,
+        );
+      }
+    } finally {
+      rmSync(fixture, { force: true, recursive: true });
+    }
   }
 });
 

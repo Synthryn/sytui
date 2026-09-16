@@ -438,11 +438,28 @@ function assertManifestLedger(root, manifest, ledgerPath, label, history, entryK
       ? /^manifest(?:-\d+\.\d+)?\.json$/u
       : /^native-slice-manifest(?:-\d+\.\d+)?\.json$/u;
   const actualFiles = readdirSync(specDirectory).filter((name) => filePattern.test(name));
+  const current = history.at(-1);
+  const currentAlias =
+    current === undefined
+      ? undefined
+      : `${label === "core" ? "manifest" : "native-slice-manifest"}-${current.revision}.json`;
+  const unexpectedFiles = actualFiles.filter((name) => !expectedFiles.has(name));
   if (
-    actualFiles.length !== expectedFiles.size ||
-    actualFiles.some((name) => !expectedFiles.has(name))
+    actualFiles.length !== expectedFiles.size + unexpectedFiles.length ||
+    unexpectedFiles.length > 1 ||
+    unexpectedFiles.some((name) => name !== currentAlias)
   ) {
     throw new Error(`release ${label} revision ledger does not close manifest history`);
+  }
+  if (unexpectedFiles.length === 1 && currentAlias !== undefined) {
+    const aliasPath = join(specDirectory, currentAlias);
+    const aliasMetadata = lstatSync(aliasPath);
+    if (aliasMetadata.isSymbolicLink() || !aliasMetadata.isFile() || aliasMetadata.size === 0) {
+      throw new Error(`release ${label} current manifest alias is not a regular file`);
+    }
+    if (!readFileSync(aliasPath).equals(readFileSync(join(root, current.manifest)))) {
+      throw new Error(`release ${label} current manifest alias is not byte-identical`);
+    }
   }
   if (
     manifest.revision !== history.at(-1)?.revision ||
