@@ -893,10 +893,8 @@ struct NativeHitTestWitness {
 struct AppliedCommit {
     transaction: u64,
     context: CommitContext,
-    geometry: NativeInteractionGeometry,
     hit_test: HitTestIndex,
-    native_frame: NativeFrameSnapshot,
-    ansi_spans: Vec<sytui_engine::AnsiFrameSpan>,
+    applied: Arc<CompactNativeAppliedCommit>,
     observables: NativeAuthoritySnapshot,
 }
 
@@ -1092,7 +1090,7 @@ impl CompactFrameCellKind {
     }
 }
 
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 struct CompactFrameCell {
     kind: CompactFrameCellKind,
     span_id: Option<String>,
@@ -1125,12 +1123,12 @@ impl CompactFrameCell {
         })
     }
 
-    fn into_native(self) -> NativeFrameCell {
+    fn to_native(&self) -> NativeFrameCell {
         NativeFrameCell {
             kind: self.kind.as_str().to_owned(),
-            span_id: self.span_id,
+            span_id: self.span_id.clone(),
             head_offset: self.head_offset,
-            style_id: self.style_id,
+            style_id: self.style_id.clone(),
             selectable: self.selectable,
             selected: self.selected,
             renderer_selected: self.renderer_selected,
@@ -1138,7 +1136,7 @@ impl CompactFrameCell {
     }
 }
 
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 struct CompactFrameCells {
     cells: Vec<CompactFrameCell>,
 }
@@ -1152,13 +1150,23 @@ impl CompactFrameCells {
             .map(|cells| Self { cells })
     }
 
-    fn into_native(self) -> Vec<NativeFrameCell> {
-        self.cells.into_iter().map(CompactFrameCell::into_native).collect()
+    fn to_native(&self) -> Vec<NativeFrameCell> {
+        self.cells.iter().map(CompactFrameCell::to_native).collect()
     }
 }
 
-fn compact_frame_cells_resident_bytes(cells: &CompactFrameCells) -> BindingResult<usize> {
-    let mut total = size_of::<CompactFrameCells>();
+fn arc_allocation_size<T>() -> BindingResult<usize> {
+    let counters = size_of::<usize>().checked_mul(2).ok_or_else(|| {
+        BindingError::internal("native completed event resident-byte accounting overflowed")
+    })?;
+    counters.checked_add(size_of::<T>()).ok_or_else(|| {
+        BindingError::internal("native completed event resident-byte accounting overflowed")
+    })
+}
+
+fn compact_frame_cells_resident_bytes(cells: &Arc<CompactFrameCells>) -> BindingResult<usize> {
+    let cells = cells.as_ref();
+    let mut total = arc_allocation_size::<CompactFrameCells>()?;
     add_capacity::<CompactFrameCell>(&mut total, cells.cells.capacity())?;
     for cell in &cells.cells {
         add_optional_string_capacity(&mut total, cell.span_id.as_ref())?;
@@ -1168,52 +1176,189 @@ fn compact_frame_cells_resident_bytes(cells: &CompactFrameCells) -> BindingResul
 }
 
 #[derive(Debug)]
+struct CompactNativeFrame {
+    frame_hash: String,
+    unicode_profile: String,
+    columns: u32,
+    rows: u32,
+    spans: Vec<NativeFrameSpan>,
+    cells: Arc<CompactFrameCells>,
+    cursor: Option<crate::NativeFrameCursor>,
+}
+
+impl CompactNativeFrame {
+    fn from_native(frame: NativeFrameSnapshot) -> BindingResult<Self> {
+        let NativeFrameSnapshot {
+            frame_hash,
+            unicode_profile,
+            columns,
+            rows,
+            spans,
+            cells,
+            cursor,
+        } = frame;
+        Ok(Self {
+            frame_hash,
+            unicode_profile,
+            columns,
+            rows,
+            spans,
+            cells: Arc::new(CompactFrameCells::from_native(cells)?),
+            cursor,
+        })
+    }
+
+    fn to_native(&self) -> NativeFrameSnapshot {
+        NativeFrameSnapshot {
+            frame_hash: self.frame_hash.clone(),
+            unicode_profile: self.unicode_profile.clone(),
+            columns: self.columns,
+            rows: self.rows,
+            spans: self.spans.clone(),
+            cells: self.cells.to_native(),
+            cursor: self.cursor.clone(),
+        }
+    }
+}
+
+fn compact_native_frame_resident_bytes(frame: &CompactNativeFrame) -> BindingResult<usize> {
+    let mut total = 0;
+    add_string_capacity(&mut total, &frame.frame_hash)?;
+    add_string_capacity(&mut total, &frame.unicode_profile)?;
+    add_capacity::<NativeFrameSpan>(&mut total, frame.spans.capacity())?;
+    for span in &frame.spans {
+        add_string_capacity(&mut total, &span.id)?;
+        add_string_capacity(&mut total, &span.text)?;
+        add_string_capacity(&mut total, &span.style_id)?;
+        add_optional_string_capacity(&mut total, span.source_node.as_ref())?;
+    }
+    if let Some(cursor) = frame.cursor.as_ref() {
+        add_string_capacity(&mut total, &cursor.shape)?;
+    }
+    add_resident_bytes(&mut total, compact_frame_cells_resident_bytes(&frame.cells)?)?;
+    Ok(total)
+}
+
+#[derive(Debug)]
+struct CompactNativeAppliedCommit {
+    transaction: String,
+    session_generation: String,
+    scene_revision: String,
+    root_epoch: String,
+    columns: u32,
+    rows: u32,
+    frame: String,
+    geometry: NativeInteractionGeometry,
+    native_frame: CompactNativeFrame,
+    ansi_spans: Vec<NativeAnsiSpan>,
+}
+
+impl CompactNativeAppliedCommit {
+    fn from_native(applied: NativeAppliedCommit) -> BindingResult<Self> {
+        let NativeAppliedCommit {
+            transaction,
+            session_generation,
+            scene_revision,
+            root_epoch,
+            columns,
+            rows,
+            frame,
+            geometry,
+            native_frame,
+            ansi_spans,
+        } = applied;
+        Ok(Self {
+            transaction,
+            session_generation,
+            scene_revision,
+            root_epoch,
+            columns,
+            rows,
+            frame,
+            geometry,
+            native_frame: CompactNativeFrame::from_native(native_frame)?,
+            ansi_spans,
+        })
+    }
+
+    fn to_native(&self) -> NativeAppliedCommit {
+        NativeAppliedCommit {
+            transaction: self.transaction.clone(),
+            session_generation: self.session_generation.clone(),
+            scene_revision: self.scene_revision.clone(),
+            root_epoch: self.root_epoch.clone(),
+            columns: self.columns,
+            rows: self.rows,
+            frame: self.frame.clone(),
+            geometry: self.geometry.clone(),
+            native_frame: self.native_frame.to_native(),
+            ansi_spans: self.ansi_spans.clone(),
+        }
+    }
+}
+
+fn compact_native_applied_resident_bytes(
+    applied: &CompactNativeAppliedCommit,
+) -> BindingResult<usize> {
+    let mut total = arc_allocation_size::<CompactNativeAppliedCommit>()?;
+    for value in [
+        &applied.transaction,
+        &applied.session_generation,
+        &applied.scene_revision,
+        &applied.root_epoch,
+        &applied.frame,
+    ] {
+        add_string_capacity(&mut total, value)?;
+    }
+    add_resident_bytes(&mut total, native_interaction_geometry_resident_bytes(&applied.geometry)?)?;
+    add_capacity::<NativeAnsiSpan>(&mut total, applied.ansi_spans.capacity())?;
+    add_resident_bytes(&mut total, compact_native_frame_resident_bytes(&applied.native_frame)?)?;
+    Ok(total)
+}
+
+#[derive(Debug)]
 struct CompactNativeEvent {
-    event: NativeEvent,
-    cells: Option<CompactFrameCells>,
+    kind: String,
+    transaction: String,
+    node_count: u32,
+    applied: Option<Arc<CompactNativeAppliedCommit>>,
 }
 
 impl CompactNativeEvent {
-    fn from_native(mut event: NativeEvent) -> BindingResult<Self> {
-        let cells = event
-            .applied
-            .as_mut()
-            .map(|applied| {
-                CompactFrameCells::from_native(std::mem::take(&mut applied.native_frame.cells))
-            })
-            .transpose()?;
-        Ok(Self { event, cells })
+    fn from_native(event: NativeEvent) -> BindingResult<Self> {
+        let NativeEvent { kind, transaction, node_count, applied } = event;
+        let applied =
+            applied.map(CompactNativeAppliedCommit::from_native).transpose()?.map(Arc::new);
+        Ok(Self { kind, transaction, node_count, applied })
     }
 
-    fn into_native(self) -> BindingResult<NativeEvent> {
-        let Self { mut event, cells } = self;
-        if let Some(cells) = cells {
-            let applied = event.applied.as_mut().ok_or_else(|| {
-                BindingError::internal("compact native event lost its applied commit")
-            })?;
-            applied.native_frame.cells = cells.into_native();
+    fn into_native(self) -> NativeEvent {
+        NativeEvent {
+            kind: self.kind,
+            transaction: self.transaction,
+            node_count: self.node_count,
+            applied: self.applied.as_ref().map(|applied| applied.to_native()),
         }
-        Ok(event)
     }
 }
 
 fn compact_native_event_resident_bytes(event: &CompactNativeEvent) -> BindingResult<usize> {
-    let compact_metadata_bytes =
-        size_of::<CompactNativeEvent>().checked_sub(size_of::<NativeEvent>()).ok_or_else(|| {
-            BindingError::internal("native completed event resident-byte accounting underflowed")
-        })?;
-    let mut total = native_event_resident_bytes(&event.event)?;
-    add_resident_bytes(&mut total, compact_metadata_bytes)?;
-    if let Some(cells) = event.cells.as_ref() {
-        add_resident_bytes(&mut total, compact_frame_cells_resident_bytes(cells)?)?;
+    let mut total = size_of::<CompactNativeEvent>();
+    add_string_capacity(&mut total, &event.kind)?;
+    add_string_capacity(&mut total, &event.transaction)?;
+    if let Some(applied) = event.applied.as_ref() {
+        add_resident_bytes(&mut total, compact_native_applied_resident_bytes(applied)?)?;
     }
     Ok(total)
 }
 
 #[cfg(test)]
 mod resident_accounting_tests {
+    use std::sync::Arc;
+
     use super::{
-        CompactFrameCells, NativeFrameCell, add_capacity, compact_frame_cells_resident_bytes,
+        CompactFrameCell, CompactFrameCells, NativeFrameCell, add_capacity, arc_allocation_size,
+        compact_frame_cells_resident_bytes,
     };
 
     fn cell(kind: &str, span_id: Option<&str>, style_id: &str) -> NativeFrameCell {
@@ -1230,20 +1375,24 @@ mod resident_accounting_tests {
 
     #[test]
     fn compact_cells_round_trip_without_public_drift() {
-        let cells = vec![
+        let expected = vec![
             cell("empty", None, "0"),
             cell("head", Some("0"), "1"),
             NativeFrameCell { head_offset: Some(1), ..cell("continuation", Some("0"), "1") },
         ];
-        let compact = CompactFrameCells::from_native(cells).expect("compact cells");
-        let rebuilt = compact.into_native();
+        let compact = CompactFrameCells::from_native(expected.clone()).expect("compact cells");
+        let rebuilt = compact.to_native();
 
-        assert_eq!(rebuilt.len(), 3);
-        assert_eq!(rebuilt[0].kind, "empty");
-        assert_eq!(rebuilt[1].span_id.as_deref(), Some("0"));
-        assert_eq!(rebuilt[2].head_offset, Some(1));
-        assert_eq!(rebuilt[2].style_id, "1");
-        assert!(rebuilt.iter().all(|cell| cell.selectable));
+        assert_eq!(rebuilt.len(), expected.len());
+        for (actual, expected) in rebuilt.iter().zip(expected) {
+            assert_eq!(actual.kind, expected.kind);
+            assert_eq!(actual.span_id, expected.span_id);
+            assert_eq!(actual.head_offset, expected.head_offset);
+            assert_eq!(actual.style_id, expected.style_id);
+            assert_eq!(actual.selectable, expected.selectable);
+            assert_eq!(actual.selected, expected.selected);
+            assert_eq!(actual.renderer_selected, expected.renderer_selected);
+        }
     }
 
     #[test]
@@ -1255,10 +1404,72 @@ mod resident_accounting_tests {
                     .iter()
                     .map(|cell| cell.kind.capacity() + cell.style_id.capacity())
                     .sum::<usize>();
-        let compact = CompactFrameCells::from_native(cells).expect("compact cells");
+        let compact = Arc::new(CompactFrameCells::from_native(cells).expect("compact cells"));
 
         assert!(
             compact_frame_cells_resident_bytes(&compact).expect("resident bytes") < uncompact_bytes
+        );
+    }
+
+    #[test]
+    fn representative_dense_cell_patterns_fit_the_default_limit() {
+        for pattern in
+            [("head", Some("0"), "0"), ("continuation", Some("0"), "1"), ("empty", None, "2")]
+        {
+            let cells =
+                (0..(80 * 512)).map(|_| cell(pattern.0, pattern.1, pattern.2)).collect::<Vec<_>>();
+            let compact = Arc::new(CompactFrameCells::from_native(cells).expect("compact cells"));
+            let resident_bytes =
+                compact_frame_cells_resident_bytes(&compact).expect("resident bytes");
+
+            assert!(
+                resident_bytes <= super::DEFAULT_OUTPUT_BYTES,
+                "{} cells exceeded the resident limit: {resident_bytes}",
+                pattern.0
+            );
+        }
+    }
+
+    #[test]
+    fn compact_cell_arc_is_counted_once() {
+        let compact = Arc::new(CompactFrameCells {
+            cells: vec![CompactFrameCell {
+                kind: super::CompactFrameCellKind::Empty,
+                span_id: None,
+                head_offset: None,
+                style_id: String::from("0"),
+                selectable: false,
+                selected: false,
+                renderer_selected: false,
+            }],
+        });
+        let expected = arc_allocation_size::<CompactFrameCells>().expect("arc bytes")
+            + std::mem::size_of::<CompactFrameCell>()
+                .checked_mul(compact.cells.len())
+                .expect("cell bytes")
+            + compact.cells[0].style_id.capacity();
+
+        assert_eq!(compact_frame_cells_resident_bytes(&compact).expect("resident bytes"), expected);
+    }
+
+    #[test]
+    fn incompressible_dense_cells_are_rejected_by_the_default_limit() {
+        let cells = (0..(80 * 512))
+            .map(|index| {
+                let mut cell = cell("empty", None, "");
+                cell.style_id = format!("{index:0128}");
+                cell
+            })
+            .collect::<Vec<_>>();
+        let compact = Arc::new(CompactFrameCells::from_native(cells).expect("compact cells"));
+        let resident_bytes = compact_frame_cells_resident_bytes(&compact).expect("resident bytes");
+        let mut state = super::SessionState::with_event_limit(1);
+        state.maximum_output = super::DEFAULT_OUTPUT_BYTES;
+
+        assert!(resident_bytes > state.maximum_output);
+        assert_eq!(
+            state.reserve_completed_event(resident_bytes).expect_err("oversized cells").kind(),
+            crate::BindingErrorKind::InvalidState
         );
     }
 
@@ -2332,7 +2543,6 @@ fn execute_commit(
             return;
         }
     };
-    let applied_witness = event.applied.clone();
     let event = match CompactNativeEvent::from_native(event) {
         Ok(event) => event,
         Err(error) => {
@@ -2345,6 +2555,7 @@ fn execute_commit(
             return;
         }
     };
+    let applied_witness = event.applied.clone();
     let completed_event_bytes = match compact_native_event_resident_bytes(&event) {
         Ok(bytes) => bytes,
         Err(error) => {
@@ -2397,7 +2608,6 @@ fn execute_commit(
         };
         drop(guard);
     }
-    let ansi_spans = frame.ansi().spans().to_vec();
     let output = match write_commit_output(
         state,
         signal,
@@ -2494,10 +2704,8 @@ fn execute_commit(
             guard.last_applied_commit = Some(AppliedCommit {
                 transaction,
                 context: pending.context,
-                geometry: applied.geometry,
                 hit_test,
-                native_frame: applied.native_frame,
-                ansi_spans,
+                applied,
                 observables,
             });
             guard.last_input_observation = None;
@@ -4940,7 +5148,7 @@ impl NativeSession {
         let mut events = Vec::with_capacity(count);
         while events.len() < count {
             match state.take_completed_front()? {
-                Some(CompletedCommit::Event { event, .. }) => events.push(event.into_native()?),
+                Some(CompletedCommit::Event { event, .. }) => events.push(event.into_native()),
                 Some(CompletedCommit::Error(failure)) => {
                     state.completed.push_front(CompletedCommit::Error(failure));
                     break;
@@ -5620,18 +5828,7 @@ impl NativeSession {
         if state.disposed {
             return Err(BindingError::invalid_state("native session is already disposed"));
         }
-        state
-            .last_applied_commit
-            .as_ref()
-            .map(|applied| {
-                applied.context.clone().applied(
-                    applied.transaction,
-                    &applied.geometry,
-                    &applied.native_frame,
-                    &applied.ansi_spans,
-                )
-            })
-            .transpose()
+        Ok(state.last_applied_commit.as_ref().map(|applied| applied.applied.to_native()))
     }
 
     /// Resolves one cell through the Rust-owned retained hit-test index.
@@ -5736,7 +5933,7 @@ impl NativeSession {
                 return Err(BindingError::invalid_state("native session is already disposed"));
             }
             if state.completed.iter().any(|completion| match completion {
-                CompletedCommit::Event { event, .. } => event.event.transaction == transaction,
+                CompletedCommit::Event { event, .. } => event.transaction == transaction,
                 // An error is always the next drainable completion. Let the
                 // caller drain it so the original failure remains observable.
                 CompletedCommit::Error(_) => true,
