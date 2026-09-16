@@ -31,6 +31,7 @@ import { suffixedId } from "./catalogue/shell-policy.ts";
 import { matchingSelectionSnapshot } from "./controllers.ts";
 import { mergeUIClassName } from "./theme.ts";
 import type { CatalogueComponent, ListItem, MenuItem, UIPartStyles } from "./component-types.ts";
+import { boundedText as boundedCatalogText } from "./catalogue-phase2-shared.ts";
 
 const MAX_SELECT_TEXT_LENGTH = 4_096;
 const DEFAULT_LABEL = "select";
@@ -733,8 +734,5 @@ function normalizeOptionalText(value: string | undefined): string | undefined {
 }
 
 function boundedText(value: string, fallback: string): string {
-  const normalized = value.replace(/[\r\n]+/gu, " ").trim();
-  if (normalized.length === 0) return fallback;
-  if (normalized.length <= MAX_SELECT_TEXT_LENGTH) return normalized;
-  return Array.from(normalized).slice(0, MAX_SELECT_TEXT_LENGTH).join("");
+  return boundedCatalogText(value, MAX_SELECT_TEXT_LENGTH, fallback);
 }

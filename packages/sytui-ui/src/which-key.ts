@@ -1,5 +1,4 @@
 import type { CommandKeymapInspection } from "@sytui/core";
-import { boundedGraphemePrefix } from "@sytui/controllers";
 import { View as NativeView, type UICommonProps, type UIElement } from "@sytui/jsx";
 
 import { createActionBinding } from "./actions.ts";
@@ -16,6 +15,7 @@ import { selectionMarker } from "./selection.ts";
 import type { CatalogueComponent } from "./component-types.ts";
 import { mergeUIClassName, UI_THEME_CLASS_NAMES } from "./theme.ts";
 import { withResponsiveColumns } from "./responsive.ts";
+import { boundedText } from "./catalogue-phase2-shared.ts";
 
 export const DEFAULT_WHICH_KEY_COLUMNS = 80;
 export const MAX_WHICH_KEY_COLUMNS = 32_768;
@@ -264,9 +264,4 @@ function activeRouteIndex(routes: readonly WhichKeyRoute[], commandId: string | 
 function boundedCount(value: number | undefined, maximum: number): number {
   if (value === undefined || !Number.isSafeInteger(value)) return maximum;
   return Math.max(1, Math.min(maximum, value));
-}
-
-function boundedText(value: string | undefined, maximum: number, fallback: string): string {
-  const source = value === undefined || value.trim().length === 0 ? fallback : value;
-  return boundedGraphemePrefix(source, maximum);
 }

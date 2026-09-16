@@ -16,6 +16,7 @@ import { Spacer } from "../layout-primitives.ts";
 import { withResponsiveColumns } from "../responsive.ts";
 import { boundedColumns, suffixedId } from "./shell-policy.ts";
 import { mergeUIClassName } from "../theme.ts";
+import { boundedText } from "../catalogue-phase2-shared.ts";
 
 export type CatalogueTone = "default" | "muted" | "accent" | "danger" | "success";
 export type StatusBarRegion = "left" | "center" | "right";
@@ -100,7 +101,7 @@ function renderStatusBar(props: StatusBarProps): UIElement {
     ...rest
   } = props;
   const safeColumns = boundedColumns(columns);
-  const safeSeparator = boundedText(separator, MAX_STATUS_TEXT_LENGTH, "");
+  const safeSeparator = boundedStatusSeparator(separator, MAX_STATUS_TEXT_LENGTH, "");
   const normalized = normalizeItems(items, compact, noColor, safeSeparator);
   const selection = selectItems(normalized, safeColumns);
   const sourceStyle = mergeUIStyle(rest.style, partStyles?.root?.style);
@@ -502,8 +503,7 @@ function textWidth(value: string): number {
   );
 }
 
-function boundedText(value: string, maximum: number, fallback: string): string {
-  const normalized = typeof value === "string" && value.length > 0 ? value : fallback;
-  if (normalized.length <= maximum) return normalized;
-  return boundedGraphemePrefix(normalized, maximum);
+function boundedStatusSeparator(value: string, maximum: number, fallback: string): string {
+  const source = value.length > 0 ? value : fallback;
+  return source.length <= maximum ? source : boundedGraphemePrefix(source, maximum);
 }

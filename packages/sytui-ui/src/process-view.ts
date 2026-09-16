@@ -1,5 +1,4 @@
 import {
-  boundedGraphemePrefix,
   type ProcessSessionController,
   type ProcessSessionOutputChunk,
   type ProcessSessionSnapshot,
@@ -30,6 +29,7 @@ import type { LogViewerController } from "./log-viewer-model.ts";
 import { withResponsiveColumns } from "./responsive.ts";
 import { suffixedId } from "./catalogue/shell-policy.ts";
 import { mergeUIClassName } from "./theme.ts";
+import { boundedText } from "./catalogue-phase2-shared.ts";
 
 export const MAX_PROCESS_VIEW_LABEL_LENGTH = 4_096;
 export const MAX_PROCESS_VIEW_STATUS_LENGTH = 4_096;
@@ -845,9 +845,3 @@ function controlBindings(
 
 const boundedCommandId = (value: string, fallback: string): string =>
   boundedText(value, 128, fallback).replace(/[\r\n]+/gu, "_");
-
-function boundedText(value: string | undefined, maximum: number, fallback: string): string {
-  const normalized = (value ?? fallback).replace(/[\r\n]+/gu, " ").trim();
-  if (normalized.length === 0) return fallback;
-  return normalized.length <= maximum ? normalized : boundedGraphemePrefix(normalized, maximum);
-}

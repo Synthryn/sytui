@@ -30,6 +30,7 @@ import { Text } from "./controls.ts";
 import type { CatalogueComponent, UIPartStyles } from "./component-types.ts";
 import { withResponsiveColumns } from "./responsive.ts";
 import { mergeUIClassName } from "./theme.ts";
+import { boundedText } from "./catalogue-phase2-shared.ts";
 
 const MAX_RADIO_GROUP_LABEL_LENGTH = 4_096;
 const MAX_RADIO_GROUP_DESCRIPTION_LENGTH = 16_384;
@@ -350,10 +351,4 @@ function boundedOptional(value: string | undefined, maximum: number): string | u
   if (value === undefined) return undefined;
   const bounded = boundedText(value, maximum, "");
   return bounded.length === 0 ? undefined : bounded;
-}
-
-function boundedText(value: string, maximum: number, fallback: string): string {
-  const normalized = value.replace(/[\r\n]+/gu, " ").trim();
-  if (normalized.length === 0) return fallback;
-  return Array.from(normalized).slice(0, maximum).join("");
 }

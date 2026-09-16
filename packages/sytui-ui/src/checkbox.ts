@@ -1,6 +1,5 @@
 import type { CatalogueComponent, UIPartStyles } from "./component-types.ts";
 import { View as NativeView, type UIChild, type UICommonProps, type UIElement } from "@sytui/jsx";
-import { boundedGraphemePrefix } from "@sytui/controllers";
 import type { UnicodeProfileId } from "@sytui/core";
 import {
   disableBindings,
@@ -19,6 +18,7 @@ import {
 import { Text } from "./controls.ts";
 import { mergeUIClassName, UI_THEME_CLASS_NAMES } from "./theme.ts";
 import { withResponsiveColumns } from "./responsive.ts";
+import { boundedText } from "./catalogue-phase2-shared.ts";
 
 const DEFAULT_COLUMNS = 80;
 const MAX_COLUMNS = 32_768;
@@ -213,13 +213,6 @@ function boundedColumns(value: number | undefined): number {
   if (value === undefined) return DEFAULT_COLUMNS;
   if (!Number.isSafeInteger(value)) return 1;
   return Math.max(1, Math.min(MAX_COLUMNS, value));
-}
-
-function boundedText(value: string, maximum: number, fallback: string): string {
-  const normalized = value.replace(/[\r\n]+/gu, " ").trim();
-  if (normalized.length === 0) return fallback;
-  if (normalized.length <= maximum) return normalized;
-  return boundedGraphemePrefix(normalized, maximum);
 }
 
 function normalizeMessage(value: string | undefined, maximum: number): string | undefined {
