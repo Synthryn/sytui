@@ -66,6 +66,7 @@ export function createCommandContext(
   return {
     focusedNodeId: state.focusedNodeId,
     modalScopeId: state.modalScopeIds.at(-1) ?? null,
+    focusScopeId: state.activeScopeId,
     selectedNodeIds: state.selectedNodeIds,
     inputRoute,
   };

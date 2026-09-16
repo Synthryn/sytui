@@ -43,6 +43,7 @@ function parentOwnerFixture(
   route: "activate" | "drag",
   onCommand?: InputInteractionCommandHandler,
   onCommandAsync?: InputInteractionAsyncCommandHandler,
+  focusScopeId?: string | null,
 ): ParentOwnerFixture {
   const commands = new CommandRegistry();
   const dispatcher = new EventDispatcher();
@@ -76,6 +77,7 @@ function parentOwnerFixture(
       id: `child.${route}`,
       title: `child ${route}`,
       source: "focused-component",
+      ...(focusScopeId === undefined ? {} : { focusScopeId }),
       targetId: 3n,
       pointerRoutes: [{ gesture: route, button: "primary" }],
     }),
@@ -122,6 +124,28 @@ const pointerMetadata = Object.freeze({
 });
 
 describe("SyTUI parent-owned pointer command routing", () => {
+  it.each([
+    ["matching", "main", { commandId: "child.activate" }, 1],
+    ["mismatched", "other", null, 0],
+    ["none", null, null, 0],
+  ] as const)(
+    "%s focus scope controls pointer command dispatch",
+    (_label, focusScopeId, expectedCommand, expectedInvocations) => {
+      const fixture = parentOwnerFixture("activate", undefined, undefined, focusScopeId);
+
+      expect(fixture.host.dispatch(mouse("press", 3))).toMatchObject({ ok: true });
+      const result = fixture.host.dispatch(mouse("release", 3));
+      expect(result).toMatchObject({
+        ok: true,
+        value: {
+          handled: true,
+        },
+      });
+      expect(result).toMatchObject({ value: { command: expectedCommand } });
+      expect(fixture.invocations).toHaveLength(expectedInvocations);
+    },
+  );
+
   it("dispatches an activation route against the hit target, not its owner", () => {
     const fixture = parentOwnerFixture("activate");
 
@@ -329,6 +353,7 @@ describe("SyTUI parent-owned pointer command routing", () => {
       }),
     ).toMatchObject({ ok: true });
     const context = createCommandContext(focus, "pointer");
+    expect(context).toMatchObject({ focusScopeId: "dialog", modalScopeId: "dialog" });
 
     expect(
       hasPointerCommandRoute(commands, dispatcher, focus, "activate", "primary", 11n, 10n, context),

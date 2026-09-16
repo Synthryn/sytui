@@ -43,6 +43,7 @@ function keyboardHostFixture(
   overrides: Readonly<{
     readonly onCommand?: InputInteractionCommandHandler;
     readonly onCommandAsync?: InputInteractionAsyncCommandHandler;
+    readonly focusScopeId?: string | null;
   }> = {},
 ) {
   const commands = new CommandRegistry();
@@ -66,6 +67,7 @@ function keyboardHostFixture(
       id: "button.activate",
       title: "activate button",
       source: "focused-component",
+      ...(overrides.focusScopeId === undefined ? {} : { focusScopeId: overrides.focusScopeId }),
       keyboardRoutes: [
         { keys: [{ key: "Enter" }] },
         { keys: [{ key: "ArrowDown" }] },
@@ -106,6 +108,25 @@ function keyboardHostFixture(
 }
 
 describe("SyTUI input interaction host keyboard dispatch", () => {
+  it.each([
+    ["matching", "main", { commandId: "button.activate" }],
+    ["mismatched", "other", null],
+    ["none", null, null],
+  ] as const)(
+    "%s focus scope controls keyboard command dispatch",
+    (_label, focusScopeId, expectedCommand) => {
+      const { focus, host } = keyboardHostFixture({ focusScopeId });
+      expect(focus.focus(2n)).toEqual({ ok: true, value: 2n });
+
+      const result = host.dispatch(firstEvent(parse("\r")));
+      expect(result).toMatchObject({
+        ok: true,
+        value: { route: "keyboard" },
+      });
+      expect(result).toMatchObject({ value: { command: expectedCommand } });
+    },
+  );
+
   it("routes keyboard activation to the focused target", () => {
     const { focus, host, seen } = keyboardHostFixture();
     expect(focus.focus(2n)).toEqual({ ok: true, value: 2n });
