@@ -34,9 +34,17 @@ export function createTailwindUtilityRegistry(
   themeOrUtilities: TailwindTheme | readonly TailwindCustomUtility[],
 ): TailwindUtilityRegistry {
   const utilities = "utilities" in themeOrUtilities ? themeOrUtilities.utilities : themeOrUtilities;
-  const byPattern = new Map<string, TailwindCustomUtility>();
-  for (const utility of utilities) byPattern.set(utility.pattern, utility);
-  const entries = [...byPattern.values()];
+  const byPattern = new Map<
+    string,
+    { readonly index: number; readonly utility: TailwindCustomUtility }
+  >();
+  for (const [index, utility] of utilities.entries()) {
+    const existing = byPattern.get(utility.pattern);
+    if (existing === undefined || compareUtilityMatches({ index, utility }, existing) > 0) {
+      byPattern.set(utility.pattern, { index, utility });
+    }
+  }
+  const entries = [...byPattern.values()].map(({ utility }) => utility);
   const registrations: StyleUtilityRegistration[] = entries.map((utility) =>
     freeze({
       expansion: utility.declarations

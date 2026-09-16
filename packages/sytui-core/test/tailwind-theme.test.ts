@@ -231,6 +231,14 @@ describe("Tailwind v4 theme and custom utility boundary", () => {
     expect(registry.registrations).toEqual([
       { name: "card", expansion: "color: blue", values: [] },
     ]);
+
+    const reversedTheme = { ...theme, utilities: theme.utilities.toReversed() };
+    const reversedCompilation = compileTailwindUtilityOrThrow("card", reversedTheme);
+    const reversedRegistry = createTailwindUtilityRegistry(reversedTheme);
+    expect(reversedRegistry.resolve("card")?.declarations[0]?.value).toBe(
+      reversedCompilation.declarations[0]?.value,
+    );
+    expect(reversedCompilation.declarations[0]?.value).toBe("blue");
   });
 
   it("lets authored order win same-family public utility ties", () => {
