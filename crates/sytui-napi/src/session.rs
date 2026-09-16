@@ -895,6 +895,7 @@ struct AppliedCommit {
     context: CommitContext,
     hit_test: HitTestIndex,
     applied: Arc<CompactNativeAppliedCommit>,
+    applied_resident_bytes: usize,
     observables: NativeAuthoritySnapshot,
 }
 
@@ -1018,52 +1019,6 @@ fn native_interaction_geometry_resident_bytes(
     Ok(total)
 }
 
-fn native_frame_snapshot_resident_bytes(frame: &NativeFrameSnapshot) -> BindingResult<usize> {
-    // The snapshot is stored inline in `NativeEvent`/`NativeAppliedCommit`.
-    // Count its heap-backed fields here; the enclosing event accounts for the
-    // inline struct bytes exactly once.
-    let mut total = 0;
-    add_resident_bytes(&mut total, frame.frame_hash.capacity())?;
-    add_resident_bytes(&mut total, frame.unicode_profile.capacity())?;
-    add_capacity::<NativeFrameSpan>(&mut total, frame.spans.capacity())?;
-    add_capacity::<NativeFrameCell>(&mut total, frame.cells.capacity())?;
-    for span in &frame.spans {
-        add_resident_bytes(&mut total, span.id.capacity())?;
-        add_resident_bytes(&mut total, span.text.capacity())?;
-        add_resident_bytes(&mut total, span.style_id.capacity())?;
-        if let Some(source_node) = span.source_node.as_ref() {
-            add_resident_bytes(&mut total, source_node.capacity())?;
-        }
-    }
-    for cell in &frame.cells {
-        add_resident_bytes(&mut total, cell.kind.capacity())?;
-        if let Some(span_id) = cell.span_id.as_ref() {
-            add_resident_bytes(&mut total, span_id.capacity())?;
-        }
-        add_resident_bytes(&mut total, cell.style_id.capacity())?;
-    }
-    if let Some(cursor) = frame.cursor.as_ref() {
-        add_resident_bytes(&mut total, cursor.shape.capacity())?;
-    }
-    Ok(total)
-}
-
-fn native_event_resident_bytes(event: &NativeEvent) -> BindingResult<usize> {
-    let Some(applied) = event.applied.as_ref() else { return Ok(0) };
-    let mut total = size_of::<NativeEvent>();
-    add_resident_bytes(&mut total, native_frame_snapshot_resident_bytes(&applied.native_frame)?)?;
-    add_resident_bytes(&mut total, native_interaction_geometry_resident_bytes(&applied.geometry)?)?;
-    add_capacity::<NativeAnsiSpan>(&mut total, applied.ansi_spans.capacity())?;
-    add_resident_bytes(&mut total, event.kind.capacity())?;
-    add_resident_bytes(&mut total, event.transaction.capacity())?;
-    add_resident_bytes(&mut total, applied.transaction.capacity())?;
-    add_resident_bytes(&mut total, applied.session_generation.capacity())?;
-    add_resident_bytes(&mut total, applied.scene_revision.capacity())?;
-    add_resident_bytes(&mut total, applied.root_epoch.capacity())?;
-    add_resident_bytes(&mut total, applied.frame.capacity())?;
-    Ok(total)
-}
-
 #[derive(Debug, Clone, Copy)]
 enum CompactFrameCellKind {
     Empty,
@@ -1093,66 +1048,140 @@ impl CompactFrameCellKind {
 #[derive(Debug, Clone)]
 struct CompactFrameCell {
     kind: CompactFrameCellKind,
-    span_id: Option<String>,
+    span_id: Option<u32>,
     head_offset: Option<u32>,
-    style_id: String,
+    style_id: u32,
     selectable: bool,
     selected: bool,
     renderer_selected: bool,
 }
 
-impl CompactFrameCell {
-    fn from_native(cell: NativeFrameCell) -> BindingResult<Self> {
-        let NativeFrameCell {
-            kind,
-            span_id,
-            head_offset,
-            style_id,
-            selectable,
-            selected,
-            renderer_selected,
-        } = cell;
-        Ok(Self {
-            kind: CompactFrameCellKind::parse(&kind)?,
-            span_id,
-            head_offset,
-            style_id,
-            selectable,
-            selected,
-            renderer_selected,
-        })
-    }
-
-    fn to_native(&self) -> NativeFrameCell {
-        NativeFrameCell {
-            kind: self.kind.as_str().to_owned(),
-            span_id: self.span_id.clone(),
-            head_offset: self.head_offset,
-            style_id: self.style_id.clone(),
-            selectable: self.selectable,
-            selected: self.selected,
-            renderer_selected: self.renderer_selected,
-        }
-    }
-}
-
 #[derive(Debug, Clone)]
 struct CompactFrameCells {
     cells: Vec<CompactFrameCell>,
+    span_ids: Vec<String>,
+    style_ids: Vec<String>,
 }
 
 impl CompactFrameCells {
     fn from_native(cells: Vec<NativeFrameCell>) -> BindingResult<Self> {
-        cells
-            .into_iter()
-            .map(CompactFrameCell::from_native)
-            .collect::<BindingResult<Vec<_>>>()
-            .map(|cells| Self { cells })
+        let mut compact_cells = Vec::with_capacity(cells.len());
+        let mut span_ids = Vec::new();
+        let mut span_indexes = BTreeMap::new();
+        let mut style_ids = Vec::new();
+        let mut style_indexes = BTreeMap::new();
+        for cell in cells {
+            let NativeFrameCell {
+                kind,
+                span_id,
+                head_offset,
+                style_id,
+                selectable,
+                selected,
+                renderer_selected,
+            } = cell;
+            let span_id = span_id
+                .map(|value| compact_frame_string_index(value, &mut span_ids, &mut span_indexes))
+                .transpose()?;
+            let style_id =
+                compact_frame_string_index(style_id, &mut style_ids, &mut style_indexes)?;
+            compact_cells.push(CompactFrameCell {
+                kind: CompactFrameCellKind::parse(&kind)?,
+                span_id,
+                head_offset,
+                style_id,
+                selectable,
+                selected,
+                renderer_selected,
+            });
+        }
+        Ok(Self { cells: compact_cells, span_ids, style_ids })
     }
 
-    fn to_native(&self) -> Vec<NativeFrameCell> {
-        self.cells.iter().map(CompactFrameCell::to_native).collect()
+    fn to_native(&self) -> BindingResult<Vec<NativeFrameCell>> {
+        self.cells
+            .iter()
+            .map(|cell| {
+                let style_id = self
+                    .style_ids
+                    .get(usize::try_from(cell.style_id).map_err(|_| {
+                        BindingError::internal("native compact frame style identifier overflowed")
+                    })?)
+                    .ok_or_else(|| {
+                        BindingError::internal("native compact frame style identifier was missing")
+                    })?
+                    .clone();
+                let span_id = cell
+                    .span_id
+                    .map(|span_id| {
+                        self.span_ids
+                            .get(usize::try_from(span_id).map_err(|_| {
+                                BindingError::internal(
+                                    "native compact frame span identifier overflowed",
+                                )
+                            })?)
+                            .ok_or_else(|| {
+                                BindingError::internal(
+                                    "native compact frame span identifier was missing",
+                                )
+                            })
+                            .cloned()
+                    })
+                    .transpose()?;
+                Ok(NativeFrameCell {
+                    kind: cell.kind.as_str().to_owned(),
+                    span_id,
+                    head_offset: cell.head_offset,
+                    style_id,
+                    selectable: cell.selectable,
+                    selected: cell.selected,
+                    renderer_selected: cell.renderer_selected,
+                })
+            })
+            .collect()
     }
+}
+
+fn compact_frame_string_index(
+    value: String,
+    values: &mut Vec<String>,
+    indexes: &mut BTreeMap<String, u32>,
+) -> BindingResult<u32> {
+    if let Some(index) = indexes.get(value.as_str()) {
+        return Ok(*index);
+    }
+    let index = u32::try_from(values.len()).map_err(|_| {
+        BindingError::internal("native compact frame string table exceeded Node-API range")
+    })?;
+    indexes.insert(value.clone(), index);
+    values.push(value);
+    Ok(index)
+}
+
+#[derive(Debug)]
+struct CompactFrameSpan {
+    id: u32,
+    row: u32,
+    column: u32,
+    width: u32,
+    text_start: u32,
+    text_end: u32,
+    style_id: u32,
+    source_start: Option<u32>,
+    source_end: Option<u32>,
+    source_node: Option<u32>,
+    selectable: bool,
+    selected: bool,
+    renderer_selected: bool,
+}
+
+fn compact_frame_string_value(values: &[String], index: u32, label: &str) -> BindingResult<String> {
+    values
+        .get(usize::try_from(index).map_err(|_| {
+            BindingError::internal(format!("native compact frame {label} identifier overflowed"))
+        })?)
+        .cloned()
+        .ok_or_else(|| BindingError::internal(format!("native compact frame {label} was missing")))
 }
 
 fn arc_allocation_size<T>() -> BindingResult<usize> {
@@ -1168,9 +1197,10 @@ fn compact_frame_cells_resident_bytes(cells: &Arc<CompactFrameCells>) -> Binding
     let cells = cells.as_ref();
     let mut total = arc_allocation_size::<CompactFrameCells>()?;
     add_capacity::<CompactFrameCell>(&mut total, cells.cells.capacity())?;
-    for cell in &cells.cells {
-        add_optional_string_capacity(&mut total, cell.span_id.as_ref())?;
-        add_string_capacity(&mut total, &cell.style_id)?;
+    add_capacity::<String>(&mut total, cells.span_ids.capacity())?;
+    add_capacity::<String>(&mut total, cells.style_ids.capacity())?;
+    for value in cells.span_ids.iter().chain(cells.style_ids.iter()) {
+        add_string_capacity(&mut total, value)?;
     }
     Ok(total)
 }
@@ -1181,7 +1211,10 @@ struct CompactNativeFrame {
     unicode_profile: String,
     columns: u32,
     rows: u32,
-    spans: Vec<NativeFrameSpan>,
+    spans: Vec<CompactFrameSpan>,
+    span_texts: String,
+    style_ids: Vec<String>,
+    source_nodes: Vec<String>,
     cells: Arc<CompactFrameCells>,
     cursor: Option<crate::NativeFrameCursor>,
 }
@@ -1197,27 +1230,131 @@ impl CompactNativeFrame {
             cells,
             cursor,
         } = frame;
+        let mut compact_spans = Vec::with_capacity(spans.len());
+        let mut span_texts = String::new();
+        let mut style_ids = Vec::new();
+        let mut style_indexes = BTreeMap::new();
+        let mut source_nodes = Vec::new();
+        let mut source_node_indexes = BTreeMap::new();
+        for span in spans {
+            let NativeFrameSpan {
+                id,
+                row,
+                column,
+                width,
+                text,
+                style_id,
+                source_start,
+                source_end,
+                source_node,
+                selectable,
+                selected,
+                renderer_selected,
+            } = span;
+            let id = id.parse::<u32>().map_err(|_| {
+                BindingError::internal("native frame span identifier was not numeric")
+            })?;
+            let text_start = u32::try_from(span_texts.len()).map_err(|_| {
+                BindingError::internal("native compact frame text exceeded Node-API range")
+            })?;
+            span_texts.push_str(&text);
+            let text_end = u32::try_from(span_texts.len()).map_err(|_| {
+                BindingError::internal("native compact frame text exceeded Node-API range")
+            })?;
+            let style_id =
+                compact_frame_string_index(style_id, &mut style_ids, &mut style_indexes)?;
+            let source_node = source_node
+                .map(|value| {
+                    compact_frame_string_index(value, &mut source_nodes, &mut source_node_indexes)
+                })
+                .transpose()?;
+            compact_spans.push(CompactFrameSpan {
+                id,
+                row,
+                column,
+                width,
+                text_start,
+                text_end,
+                style_id,
+                source_start,
+                source_end,
+                source_node,
+                selectable,
+                selected,
+                renderer_selected,
+            });
+        }
         Ok(Self {
             frame_hash,
             unicode_profile,
             columns,
             rows,
-            spans,
+            spans: compact_spans,
+            span_texts,
+            style_ids,
+            source_nodes,
             cells: Arc::new(CompactFrameCells::from_native(cells)?),
             cursor,
         })
     }
 
-    fn to_native(&self) -> NativeFrameSnapshot {
-        NativeFrameSnapshot {
+    fn to_native(&self) -> BindingResult<NativeFrameSnapshot> {
+        Ok(NativeFrameSnapshot {
             frame_hash: self.frame_hash.clone(),
             unicode_profile: self.unicode_profile.clone(),
             columns: self.columns,
             rows: self.rows,
-            spans: self.spans.clone(),
-            cells: self.cells.to_native(),
+            spans: self
+                .spans
+                .iter()
+                .map(|span| {
+                    Ok(NativeFrameSpan {
+                        id: span.id.to_string(),
+                        row: span.row,
+                        column: span.column,
+                        width: span.width,
+                        text: self
+                            .span_texts
+                            .get(
+                                usize::try_from(span.text_start).map_err(|_| {
+                                    BindingError::internal(
+                                        "native compact frame text start overflowed",
+                                    )
+                                })?
+                                    ..usize::try_from(span.text_end).map_err(|_| {
+                                        BindingError::internal(
+                                            "native compact frame text end overflowed",
+                                        )
+                                    })?,
+                            )
+                            .ok_or_else(|| {
+                                BindingError::internal(
+                                    "native compact frame text range was missing",
+                                )
+                            })?
+                            .to_owned(),
+                        style_id: compact_frame_string_value(
+                            &self.style_ids,
+                            span.style_id,
+                            "style",
+                        )?,
+                        source_start: span.source_start,
+                        source_end: span.source_end,
+                        source_node: span
+                            .source_node
+                            .map(|index| {
+                                compact_frame_string_value(&self.source_nodes, index, "source node")
+                            })
+                            .transpose()?,
+                        selectable: span.selectable,
+                        selected: span.selected,
+                        renderer_selected: span.renderer_selected,
+                    })
+                })
+                .collect::<BindingResult<Vec<_>>>()?,
+            cells: self.cells.to_native()?,
             cursor: self.cursor.clone(),
-        }
+        })
     }
 }
 
@@ -1225,12 +1362,13 @@ fn compact_native_frame_resident_bytes(frame: &CompactNativeFrame) -> BindingRes
     let mut total = 0;
     add_string_capacity(&mut total, &frame.frame_hash)?;
     add_string_capacity(&mut total, &frame.unicode_profile)?;
-    add_capacity::<NativeFrameSpan>(&mut total, frame.spans.capacity())?;
-    for span in &frame.spans {
-        add_string_capacity(&mut total, &span.id)?;
-        add_string_capacity(&mut total, &span.text)?;
-        add_string_capacity(&mut total, &span.style_id)?;
-        add_optional_string_capacity(&mut total, span.source_node.as_ref())?;
+    add_capacity::<CompactFrameSpan>(&mut total, frame.spans.capacity())?;
+    add_resident_bytes(&mut total, frame.span_texts.capacity())?;
+    for values in [&frame.style_ids, &frame.source_nodes] {
+        add_capacity::<String>(&mut total, values.capacity())?;
+        for value in values.iter() {
+            add_string_capacity(&mut total, value)?;
+        }
     }
     if let Some(cursor) = frame.cursor.as_ref() {
         add_string_capacity(&mut total, &cursor.shape)?;
@@ -1281,8 +1419,8 @@ impl CompactNativeAppliedCommit {
         })
     }
 
-    fn to_native(&self) -> NativeAppliedCommit {
-        NativeAppliedCommit {
+    fn to_native(&self) -> BindingResult<NativeAppliedCommit> {
+        Ok(NativeAppliedCommit {
             transaction: self.transaction.clone(),
             session_generation: self.session_generation.clone(),
             scene_revision: self.scene_revision.clone(),
@@ -1291,9 +1429,9 @@ impl CompactNativeAppliedCommit {
             rows: self.rows,
             frame: self.frame.clone(),
             geometry: self.geometry.clone(),
-            native_frame: self.native_frame.to_native(),
+            native_frame: self.native_frame.to_native()?,
             ansi_spans: self.ansi_spans.clone(),
-        }
+        })
     }
 }
 
@@ -1332,13 +1470,13 @@ impl CompactNativeEvent {
         Ok(Self { kind, transaction, node_count, applied })
     }
 
-    fn into_native(self) -> NativeEvent {
-        NativeEvent {
+    fn into_native(self) -> BindingResult<NativeEvent> {
+        Ok(NativeEvent {
             kind: self.kind,
             transaction: self.transaction,
             node_count: self.node_count,
-            applied: self.applied.as_ref().map(|applied| applied.to_native()),
-        }
+            applied: self.applied.as_ref().map(|applied| applied.to_native()).transpose()?,
+        })
     }
 }
 
@@ -1357,9 +1495,11 @@ mod resident_accounting_tests {
     use std::sync::Arc;
 
     use super::{
-        CompactFrameCell, CompactFrameCells, NativeFrameCell, add_capacity, arc_allocation_size,
+        CompactFrameCell, CompactFrameCells, CompactNativeFrame, NativeFrameCell,
+        NativeFrameSnapshot, NativeFrameSpan, add_capacity, arc_allocation_size,
         compact_frame_cells_resident_bytes,
     };
+    use crate::NativeFrameCursor;
 
     fn cell(kind: &str, span_id: Option<&str>, style_id: &str) -> NativeFrameCell {
         NativeFrameCell {
@@ -1381,7 +1521,7 @@ mod resident_accounting_tests {
             NativeFrameCell { head_offset: Some(1), ..cell("continuation", Some("0"), "1") },
         ];
         let compact = CompactFrameCells::from_native(expected.clone()).expect("compact cells");
-        let rebuilt = compact.to_native();
+        let rebuilt = compact.to_native().expect("native cells");
 
         assert_eq!(rebuilt.len(), expected.len());
         for (actual, expected) in rebuilt.iter().zip(expected) {
@@ -1393,6 +1533,110 @@ mod resident_accounting_tests {
             assert_eq!(actual.selected, expected.selected);
             assert_eq!(actual.renderer_selected, expected.renderer_selected);
         }
+    }
+
+    #[test]
+    fn compact_frame_round_trips_every_public_field() {
+        let expected = NativeFrameSnapshot {
+            frame_hash: String::from("frame-hash"),
+            unicode_profile: String::from("unicode-profile"),
+            columns: 3,
+            rows: 1,
+            spans: vec![
+                NativeFrameSpan {
+                    id: String::from("7"),
+                    row: 0,
+                    column: 0,
+                    width: 2,
+                    text: String::from("🙂"),
+                    style_id: String::from("style-a"),
+                    source_start: Some(4),
+                    source_end: Some(8),
+                    source_node: Some(String::from("source-a")),
+                    selectable: true,
+                    selected: true,
+                    renderer_selected: false,
+                },
+                NativeFrameSpan {
+                    id: String::from("12"),
+                    row: 0,
+                    column: 2,
+                    width: 1,
+                    text: String::from("x"),
+                    style_id: String::from("style-b"),
+                    source_start: None,
+                    source_end: None,
+                    source_node: None,
+                    selectable: false,
+                    selected: false,
+                    renderer_selected: true,
+                },
+            ],
+            cells: vec![
+                cell("head", Some("7"), "style-a"),
+                NativeFrameCell {
+                    head_offset: Some(1),
+                    ..cell("continuation", Some("7"), "style-a")
+                },
+                NativeFrameCell {
+                    selectable: false,
+                    renderer_selected: true,
+                    ..cell("head", Some("12"), "style-b")
+                },
+            ],
+            cursor: Some(NativeFrameCursor {
+                column: 2,
+                row: 0,
+                visible: true,
+                shape: String::from("bar"),
+            }),
+        };
+        let rebuilt = CompactNativeFrame::from_native(expected.clone())
+            .expect("compact frame")
+            .to_native()
+            .expect("native frame");
+
+        assert_eq!(rebuilt.frame_hash, expected.frame_hash);
+        assert_eq!(rebuilt.unicode_profile, expected.unicode_profile);
+        assert_eq!((rebuilt.columns, rebuilt.rows), (expected.columns, expected.rows));
+        assert_eq!(rebuilt.spans.len(), expected.spans.len());
+        for (actual, expected) in rebuilt.spans.iter().zip(&expected.spans) {
+            assert_eq!(actual.id, expected.id);
+            assert_eq!(
+                (actual.row, actual.column, actual.width),
+                (expected.row, expected.column, expected.width)
+            );
+            assert_eq!(actual.text, expected.text);
+            assert_eq!(actual.style_id, expected.style_id);
+            assert_eq!(
+                (actual.source_start, actual.source_end),
+                (expected.source_start, expected.source_end)
+            );
+            assert_eq!(actual.source_node, expected.source_node);
+            assert_eq!(
+                (actual.selectable, actual.selected, actual.renderer_selected),
+                (expected.selectable, expected.selected, expected.renderer_selected)
+            );
+        }
+        assert_eq!(rebuilt.cells.len(), expected.cells.len());
+        for (actual, expected) in rebuilt.cells.iter().zip(&expected.cells) {
+            assert_eq!(actual.kind, expected.kind);
+            assert_eq!(actual.span_id, expected.span_id);
+            assert_eq!(actual.head_offset, expected.head_offset);
+            assert_eq!(actual.style_id, expected.style_id);
+            assert_eq!(
+                (actual.selectable, actual.selected, actual.renderer_selected),
+                (expected.selectable, expected.selected, expected.renderer_selected)
+            );
+        }
+        let actual_cursor = rebuilt.cursor.expect("rebuilt cursor");
+        let expected_cursor = expected.cursor.expect("expected cursor");
+        assert_eq!(
+            (actual_cursor.column, actual_cursor.row),
+            (expected_cursor.column, expected_cursor.row)
+        );
+        assert_eq!(actual_cursor.visible, expected_cursor.visible);
+        assert_eq!(actual_cursor.shape, expected_cursor.shape);
     }
 
     #[test]
@@ -1437,17 +1681,22 @@ mod resident_accounting_tests {
                 kind: super::CompactFrameCellKind::Empty,
                 span_id: None,
                 head_offset: None,
-                style_id: String::from("0"),
+                style_id: 0,
                 selectable: false,
                 selected: false,
                 renderer_selected: false,
             }],
+            span_ids: Vec::new(),
+            style_ids: vec![String::from("0")],
         });
         let expected = arc_allocation_size::<CompactFrameCells>().expect("arc bytes")
             + std::mem::size_of::<CompactFrameCell>()
                 .checked_mul(compact.cells.len())
                 .expect("cell bytes")
-            + compact.cells[0].style_id.capacity();
+            + std::mem::size_of::<String>()
+                .checked_mul(compact.style_ids.capacity())
+                .expect("style table bytes")
+            + compact.style_ids[0].capacity();
 
         assert_eq!(compact_frame_cells_resident_bytes(&compact).expect("resident bytes"), expected);
     }
@@ -1496,7 +1745,7 @@ struct CommitFailure {
 
 #[derive(Debug)]
 enum CompletedCommit {
-    Event { event: Box<CompactNativeEvent>, resident_bytes: usize },
+    Event { event: Box<CompactNativeEvent>, resident_bytes: usize, applied_resident_bytes: usize },
     Error(CommitFailure),
 }
 
@@ -1505,6 +1754,13 @@ impl CompletedCommit {
         match self {
             Self::Event { resident_bytes, .. } => *resident_bytes,
             Self::Error(_) => 0,
+        }
+    }
+
+    fn applied(&self) -> Option<&Arc<CompactNativeAppliedCommit>> {
+        match self {
+            Self::Event { event, .. } => event.applied.as_ref(),
+            Self::Error(_) => None,
         }
     }
 }
@@ -1650,6 +1906,7 @@ impl SessionState {
 
         self.disposed = true;
         self.work.clear();
+        self.last_applied_commit = None;
         self.clear_completed();
         self.completed_input.clear();
         self.in_flight = 0;
@@ -1658,7 +1915,6 @@ impl SessionState {
         self.input_parser.clear();
         self.assembler = None;
         self.last_frame_revision = None;
-        self.last_applied_commit = None;
         self.last_input_observation = None;
         self.last_event_observations.clear();
         #[cfg(test)]
@@ -1678,14 +1934,34 @@ impl SessionState {
 
     fn clear_completed(&mut self) {
         self.completed.clear();
-        self.completed_event_bytes = 0;
+        self.completed_event_bytes =
+            self.last_applied_commit.as_ref().map_or(0, |applied| applied.applied_resident_bytes);
     }
 
     fn take_completed_front(&mut self) -> BindingResult<Option<CompletedCommit>> {
         let Some(completed) = self.completed.front() else { return Ok(None) };
         let resident_bytes = completed.resident_bytes();
+        let retained_applied_bytes = match completed {
+            CompletedCommit::Event { event, applied_resident_bytes, .. }
+                if self.last_applied_commit.as_ref().is_some_and(|applied| {
+                    event
+                        .applied
+                        .as_ref()
+                        .is_some_and(|candidate| Arc::ptr_eq(&applied.applied, candidate))
+                }) =>
+            {
+                *applied_resident_bytes
+            }
+            CompletedCommit::Event { .. } | CompletedCommit::Error(_) => 0,
+        };
+        let released_bytes =
+            resident_bytes.checked_sub(retained_applied_bytes).ok_or_else(|| {
+                BindingError::internal(
+                    "native completed event resident-byte accounting underflowed",
+                )
+            })?;
         let remaining =
-            self.completed_event_bytes.checked_sub(resident_bytes).ok_or_else(|| {
+            self.completed_event_bytes.checked_sub(released_bytes).ok_or_else(|| {
                 BindingError::internal(
                     "native completed event resident-byte accounting underflowed",
                 )
@@ -1718,6 +1994,20 @@ impl SessionState {
                     "native completed event resident-byte accounting underflowed",
                 )
             })?;
+        Ok(())
+    }
+
+    fn replace_last_applied_commit(&mut self, next: AppliedCommit) -> BindingResult<()> {
+        let previous_bytes = self.last_applied_commit.as_ref().and_then(|previous| {
+            let retained_by_completion = self.completed.iter().any(|completion| {
+                completion.applied().is_some_and(|applied| Arc::ptr_eq(&previous.applied, applied))
+            });
+            (!retained_by_completion).then_some(previous.applied_resident_bytes)
+        });
+        if let Some(previous_bytes) = previous_bytes {
+            self.release_completed_event(previous_bytes)?;
+        }
+        self.last_applied_commit = Some(next);
         Ok(())
     }
 
@@ -2331,6 +2621,7 @@ impl Drop for WorkerHandle {
         if let Ok(mut state) = self.state.lock() {
             state.disposed = true;
             state.work.clear();
+            state.last_applied_commit = None;
             state.clear_completed();
         }
         self.cancel.store(true, Ordering::Release);
@@ -2556,6 +2847,24 @@ fn execute_commit(
         }
     };
     let applied_witness = event.applied.clone();
+    let applied_resident_bytes = event
+        .applied
+        .as_ref()
+        .map(|applied| compact_native_applied_resident_bytes(applied))
+        .transpose()
+        .map(|bytes| bytes.unwrap_or(0));
+    let applied_resident_bytes = match applied_resident_bytes {
+        Ok(bytes) => bytes,
+        Err(error) => {
+            publish_worker_outcome(
+                state,
+                signal,
+                notifier,
+                WorkerOutcome::Commit { error, transaction, full_frame },
+            );
+            return;
+        }
+    };
     let completed_event_bytes = match compact_native_event_resident_bytes(&event) {
         Ok(bytes) => bytes,
         Err(error) => {
@@ -2602,6 +2911,32 @@ fn execute_commit(
                 return;
             }
             break;
+        }
+        if guard.completed.is_empty() {
+            let error = guard
+                .completed_event_bytes
+                .checked_add(completed_event_bytes)
+                .map_or_else(
+                    || {
+                        BindingError::internal(
+                            "native completed event resident-byte accounting overflowed",
+                        )
+                    },
+                    |required| {
+                        BindingError::invalid_state(format!(
+                            "native completed frame payload plus retained applied frame exceeds resident byte limit ({} > {})",
+                            required, guard.maximum_output
+                        ))
+                    },
+                );
+            drop(guard);
+            publish_worker_outcome(
+                state,
+                signal,
+                notifier,
+                WorkerOutcome::Commit { error, transaction, full_frame },
+            );
+            return;
         }
         let Ok(guard) = signal.wait(guard) else {
             return;
@@ -2698,16 +3033,23 @@ fn execute_commit(
         guard.completed.push_back(CompletedCommit::Event {
             event: Box::new(event),
             resident_bytes: completed_event_bytes,
+            applied_resident_bytes,
         });
         guard.last_frame_revision = Some(revision);
         if let Some(applied) = applied_witness {
-            guard.last_applied_commit = Some(AppliedCommit {
+            let next = AppliedCommit {
                 transaction,
                 context: pending.context,
                 hit_test,
                 applied,
+                applied_resident_bytes,
                 observables,
-            });
+            };
+            if let Err(error) = guard.replace_last_applied_commit(next) {
+                guard.worker_failure = Some(error);
+                signal.notify_all();
+                return;
+            }
             guard.last_input_observation = None;
             guard.last_event_observations.clear();
             #[cfg(test)]
@@ -5148,7 +5490,7 @@ impl NativeSession {
         let mut events = Vec::with_capacity(count);
         while events.len() < count {
             match state.take_completed_front()? {
-                Some(CompletedCommit::Event { event, .. }) => events.push(event.into_native()),
+                Some(CompletedCommit::Event { event, .. }) => events.push(event.into_native()?),
                 Some(CompletedCommit::Error(failure)) => {
                     state.completed.push_front(CompletedCommit::Error(failure));
                     break;
@@ -5828,7 +6170,7 @@ impl NativeSession {
         if state.disposed {
             return Err(BindingError::invalid_state("native session is already disposed"));
         }
-        Ok(state.last_applied_commit.as_ref().map(|applied| applied.applied.to_native()))
+        state.last_applied_commit.as_ref().map(|applied| applied.applied.to_native()).transpose()
     }
 
     /// Resolves one cell through the Rust-owned retained hit-test index.
@@ -7128,6 +7470,111 @@ mod viewport_tests {
         .expect("encoded root batch")
     }
 
+    fn dense_text_batch(transaction: u64) -> Vec<u8> {
+        MutationBatch::new(
+            CURRENT_PROTOCOL_REVISION,
+            vec![
+                Mutation::CreateRoot { handle: handle(1) },
+                Mutation::CreateText {
+                    handle: handle(2), parent: handle(1), text: text("🙂abc")
+                },
+                Mutation::Append { parent: handle(1), child: handle(2) },
+                Mutation::Commit {
+                    transaction: TransactionId::new(transaction).expect("transaction"),
+                },
+            ],
+        )
+        .expect("dense text batch")
+        .encode()
+        .expect("encoded dense text batch")
+    }
+
+    fn component_like_batch(transaction: u64, role: &str) -> Vec<u8> {
+        let container = handle(2);
+        let mut operations = vec![
+            Mutation::CreateRoot { handle: handle(1) },
+            Mutation::CreateView { handle: container, parent: handle(1) },
+            Mutation::SetProperty {
+                handle: container,
+                name: text("role"),
+                value: PropertyValue::Text(text(role)),
+            },
+            Mutation::Append { parent: handle(1), child: container },
+        ];
+        let mut next_node = 3;
+        for index in 0..64 {
+            if role == "grid" {
+                let row = handle(next_node);
+                next_node += 1;
+                operations.extend([
+                    Mutation::CreateView { handle: row, parent: container },
+                    Mutation::SetProperty {
+                        handle: row,
+                        name: text("role"),
+                        value: PropertyValue::Text(text("row")),
+                    },
+                    Mutation::SetStyle {
+                        handle: row,
+                        name: text("direction"),
+                        value: PropertyValue::Text(text("row")),
+                    },
+                    Mutation::Append { parent: container, child: row },
+                ]);
+                for column in 0..3 {
+                    let cell = handle(next_node);
+                    next_node += 1;
+                    operations.extend([
+                        Mutation::CreateText {
+                            handle: cell,
+                            parent: row,
+                            text: text(&format!("R{index:02}C{column}:value")),
+                        },
+                        Mutation::SetProperty {
+                            handle: cell,
+                            name: text("role"),
+                            value: PropertyValue::Text(text("cell")),
+                        },
+                        Mutation::SetProperty {
+                            handle: cell,
+                            name: text("selectable"),
+                            value: PropertyValue::Bool(true),
+                        },
+                        Mutation::Append { parent: row, child: cell },
+                    ]);
+                }
+            } else {
+                let item = handle(next_node);
+                next_node += 1;
+                let (item_role, label) = if role == "tree" {
+                    ("treeitem", format!("  Tree item {index:02}"))
+                } else {
+                    ("listitem", format!("List item {index:02}"))
+                };
+                operations.extend([
+                    Mutation::CreateText { handle: item, parent: container, text: text(&label) },
+                    Mutation::SetProperty {
+                        handle: item,
+                        name: text("role"),
+                        value: PropertyValue::Text(text(item_role)),
+                    },
+                    Mutation::SetProperty {
+                        handle: item,
+                        name: text("selectable"),
+                        value: PropertyValue::Bool(true),
+                    },
+                    Mutation::Append { parent: container, child: item },
+                ]);
+            }
+        }
+        operations.push(Mutation::Commit {
+            transaction: TransactionId::new(transaction).expect("transaction"),
+        });
+        MutationBatch::new(CURRENT_PROTOCOL_REVISION, operations)
+            .expect("component-like batch")
+            .encode()
+            .expect("encoded component-like batch")
+    }
+
     fn long_child_batch(transaction: u64) -> Vec<u8> {
         MutationBatch::new(
             CURRENT_PROTOCOL_REVISION,
@@ -7509,15 +7956,51 @@ mod viewport_tests {
 
     #[test]
     fn completed_frame_backpressure_releases_on_event_drain() {
+        let control = NativeSession::with_event_limit(3);
+        control
+            .commit_with_context_handle(&root_batch(1), context(1))
+            .expect("control first frame admission");
+        drain_ready_events(&control, 1);
+        control
+            .commit_with_context_handle(&long_child_batch(2), context(2))
+            .expect("control second frame admission");
+        wait_for_ready_event(&control);
+        let second_event_bytes = control
+            .state
+            .lock()
+            .expect("control state lock")
+            .completed
+            .front()
+            .expect("control second completion")
+            .resident_bytes();
+        control.dispose_handle().expect("control dispose");
+
         let session = NativeSession::with_event_limit(3);
         session
             .commit_with_context_handle(&root_batch(1), context(1))
             .expect("first frame admission");
         wait_for_ready_event(&session);
-        let first_event_bytes = session.state.lock().expect("state lock").completed_event_bytes;
+        let (first_event_bytes, first_applied_bytes) = {
+            let state = session.state.lock().expect("state lock");
+            (
+                state.completed_event_bytes,
+                state
+                    .last_applied_commit
+                    .as_ref()
+                    .expect("first applied witness")
+                    .applied_resident_bytes,
+            )
+        };
         assert!(first_event_bytes > 0);
-        session.state.lock().expect("state lock").maximum_output =
-            first_event_bytes.saturating_mul(2);
+        assert!(first_event_bytes > first_applied_bytes);
+        let overlap_limit =
+            first_applied_bytes.checked_add(second_event_bytes).expect("overlap limit");
+        assert!(
+            first_event_bytes
+                .checked_add(second_event_bytes)
+                .is_some_and(|queued| queued > overlap_limit)
+        );
+        session.state.lock().expect("state lock").maximum_output = overlap_limit;
 
         session
             .commit_with_context_handle(&long_child_batch(2), context(2))
@@ -7542,7 +8025,16 @@ mod viewport_tests {
         wait_for_ready_event(&session);
         let second = session.drain_events_handle(1).expect("second event drain");
         assert_eq!(second[0].transaction, "2");
-        assert_eq!(session.state.lock().expect("state lock").completed_event_bytes, 0);
+        let state = session.state.lock().expect("state lock");
+        assert_eq!(
+            state.completed_event_bytes,
+            state
+                .last_applied_commit
+                .as_ref()
+                .expect("retained applied witness")
+                .applied_resident_bytes
+        );
+        drop(state);
         session.dispose_handle().expect("dispose");
     }
 
@@ -7564,13 +8056,202 @@ mod viewport_tests {
         let mut dense = context(1);
         dense.columns = 80;
         dense.rows = 512;
-        session.commit_with_context_handle(&root_batch(1), dense).expect("dense frame admission");
+        session
+            .commit_with_context_handle(&dense_text_batch(1), dense)
+            .expect("dense frame admission");
         assert!(session.wait_for_commit_handle("1").expect("dense frame wait"));
 
         let resident_bytes = session.state.lock().expect("state lock").completed_event_bytes;
         assert!(resident_bytes <= super::DEFAULT_OUTPUT_BYTES);
         let event = session.drain_events_handle(1).expect("dense frame drain").remove(0);
-        assert_eq!(event.applied.expect("dense applied frame").native_frame.cells.len(), 80 * 512);
+        let frame = event.applied.expect("dense applied frame").native_frame;
+        assert_eq!(frame.cells.len(), 80 * 512);
+        assert!(frame.spans.iter().any(|span| span.text == "🙂"));
+        assert!(
+            frame
+                .cells
+                .iter()
+                .any(|cell| cell.kind == "continuation" && cell.head_offset == Some(1))
+        );
+        session.dispose_handle().expect("dispose");
+    }
+
+    #[test]
+    fn capped_component_like_frames_fit_and_preserve_the_public_event() {
+        for (name, role) in [("List", "list"), ("Tree", "tree"), ("Table", "grid")] {
+            let session = NativeSession::with_event_limit(2);
+            let mut dense = context(1);
+            dense.columns = 80;
+            dense.rows = 512;
+            session
+                .commit_with_context_handle(&component_like_batch(1, role), dense)
+                .unwrap_or_else(|error| {
+                    panic!("{name} frame admission failed: {}", error.message())
+                });
+            assert!(session.wait_for_commit_handle("1").expect("component frame wait"));
+
+            let resident_bytes = session.state.lock().expect("state lock").completed_event_bytes;
+            assert!(
+                resident_bytes <= super::DEFAULT_OUTPUT_BYTES,
+                "{name} frame exceeded the resident limit: {resident_bytes}"
+            );
+            let retained = session
+                .last_applied_commit_handle()
+                .expect("retained applied query")
+                .expect("retained applied frame");
+            let event = session.drain_events_handle(1).expect("component frame drain").remove(0);
+            let applied = event.applied.expect("component applied frame");
+            assert_eq!(format!("{applied:?}"), format!("{retained:?}"));
+            assert_eq!(applied.native_frame.cells.len(), 80 * 512);
+            assert!(applied.native_frame.spans.iter().any(|span| span.selectable));
+            assert!(applied.native_frame.spans.iter().any(|span| span.source_node.is_some()));
+            drop(applied);
+            drop(retained);
+
+            let state = session.state.lock().expect("state lock");
+            assert_eq!(
+                state.completed_event_bytes,
+                state
+                    .last_applied_commit
+                    .as_ref()
+                    .expect("retained applied witness")
+                    .applied_resident_bytes
+            );
+            drop(state);
+            session.dispose_handle().expect("dispose");
+        }
+    }
+
+    #[test]
+    fn delayed_dense_replacement_keeps_the_old_and_new_frames_within_the_limit() {
+        let hook = RenderDelayHook::new();
+        let session = NativeSession::with_event_limit_and_render_hook(2, Arc::clone(&hook));
+        let mut first_context = context(1);
+        first_context.columns = 80;
+        first_context.rows = 512;
+        session
+            .commit_with_context_handle(&dense_text_batch(1), first_context)
+            .expect("first dense frame admission");
+        hook.entered.wait();
+        hook.release.wait();
+        assert!(session.wait_for_commit_handle("1").expect("first dense frame wait"));
+        let first = session.drain_events_handle(1).expect("first dense frame drain").remove(0);
+        assert_eq!(first.transaction, "1");
+        drop(first);
+        let first_applied_bytes = {
+            let state = session.state.lock().expect("state lock");
+            let applied = state.last_applied_commit.as_ref().expect("first applied witness");
+            assert_eq!(state.completed_event_bytes, applied.applied_resident_bytes);
+            applied.applied_resident_bytes
+        };
+
+        hook.armed.store(true, Ordering::Release);
+        let mut second_context = context(2);
+        second_context.columns = 80;
+        second_context.rows = 512;
+        session
+            .commit_with_context_handle(&update_child_batch(2), second_context)
+            .expect("second dense frame admission");
+        hook.entered.wait();
+        {
+            let state = session.state.lock().expect("state lock");
+            assert_eq!(state.completed_event_bytes, first_applied_bytes);
+            assert_eq!(
+                state.last_applied_commit.as_ref().expect("delayed applied witness").transaction,
+                1
+            );
+        }
+        hook.release.wait();
+        assert!(session.wait_for_commit_handle("2").expect("second dense frame wait"));
+        {
+            let state = session.state.lock().expect("state lock");
+            let second_event_bytes =
+                state.completed.front().expect("second completion").resident_bytes();
+            assert!(
+                first_applied_bytes
+                    .checked_add(second_event_bytes)
+                    .is_some_and(|overlap| overlap <= super::DEFAULT_OUTPUT_BYTES),
+                "dense applied-frame replacement exceeded the resident limit"
+            );
+            assert_eq!(state.completed_event_bytes, second_event_bytes);
+            assert_eq!(
+                state
+                    .last_applied_commit
+                    .as_ref()
+                    .expect("replacement applied witness")
+                    .transaction,
+                2
+            );
+        }
+        let second = session.drain_events_handle(1).expect("second dense frame drain").remove(0);
+        assert_eq!(second.transaction, "2");
+        let state = session.state.lock().expect("state lock");
+        assert_eq!(
+            state.completed_event_bytes,
+            state
+                .last_applied_commit
+                .as_ref()
+                .expect("final applied witness")
+                .applied_resident_bytes
+        );
+        drop(state);
+        session.dispose_handle().expect("dispose");
+    }
+
+    #[test]
+    fn retained_applied_overlap_rejects_without_dropping_the_public_witness() {
+        let session = NativeSession::with_event_limit(2);
+        let mut first_context = context(1);
+        first_context.columns = 80;
+        first_context.rows = 512;
+        session
+            .commit_with_context_handle(&dense_text_batch(1), first_context)
+            .expect("first dense frame admission");
+        assert!(session.wait_for_commit_handle("1").expect("first dense frame wait"));
+        let first_event_bytes = {
+            let state = session.state.lock().expect("state lock");
+            state.completed.front().expect("first completion").resident_bytes()
+        };
+        session.drain_events_handle(1).expect("first dense frame drain");
+        let first_applied_bytes = {
+            let mut state = session.state.lock().expect("state lock");
+            let bytes = state
+                .last_applied_commit
+                .as_ref()
+                .expect("first applied witness")
+                .applied_resident_bytes;
+            assert!(bytes < first_event_bytes);
+            assert_eq!(state.completed_event_bytes, bytes);
+            state.maximum_output = first_event_bytes;
+            bytes
+        };
+
+        let mut second_context = context(2);
+        second_context.columns = 80;
+        second_context.rows = 512;
+        session
+            .commit_with_context_handle(&empty_commit_batch(2), second_context)
+            .expect("second dense frame admission");
+        assert!(session.wait_for_commit_handle("2").expect("second dense frame settlement"));
+        let error =
+            session.drain_events_handle(1).expect_err("retained applied overlap must reject");
+        assert_eq!(error.kind(), BindingErrorKind::InvalidState);
+        assert!(error.message().contains("plus retained applied frame"));
+        let state = session.state.lock().expect("state lock");
+        assert_eq!(state.completed_event_bytes, first_applied_bytes);
+        assert_eq!(
+            state.last_applied_commit.as_ref().expect("preserved applied witness").transaction,
+            1
+        );
+        drop(state);
+        assert_eq!(
+            session
+                .last_applied_commit_handle()
+                .expect("last applied query")
+                .expect("last applied witness")
+                .transaction,
+            "1"
+        );
         session.dispose_handle().expect("dispose");
     }
 
@@ -7594,9 +8275,21 @@ mod viewport_tests {
         let session = NativeSession::with_event_limit(4);
         session.commit_with_context_handle(&root_batch(1), context(1)).expect("root admission");
         wait_for_ready_event(&session);
-        let first_bytes = session.state.lock().expect("state lock").completed_event_bytes;
+        let (first_bytes, first_applied_bytes) = {
+            let state = session.state.lock().expect("state lock");
+            (
+                state.completed_event_bytes,
+                state
+                    .last_applied_commit
+                    .as_ref()
+                    .expect("first applied witness")
+                    .applied_resident_bytes,
+            )
+        };
         assert!(heavy_bytes > first_bytes);
-        session.state.lock().expect("state lock").maximum_output = heavy_bytes;
+        let overlap_limit = first_applied_bytes.checked_add(heavy_bytes).expect("overlap limit");
+        assert!(first_bytes.checked_add(heavy_bytes).is_some_and(|queued| queued > overlap_limit));
+        session.state.lock().expect("state lock").maximum_output = overlap_limit;
         session.commit_with_context_handle(&heavy_batch, context(2)).expect("geometry admission");
 
         let mut first_event_only = false;
@@ -7615,7 +8308,16 @@ mod viewport_tests {
         wait_for_ready_event(&session);
         let heavy = session.drain_events_handle(1).expect("geometry event drain");
         assert_eq!(heavy[0].transaction, "2");
-        assert_eq!(session.state.lock().expect("state lock").completed_event_bytes, 0);
+        let state = session.state.lock().expect("state lock");
+        assert_eq!(
+            state.completed_event_bytes,
+            state
+                .last_applied_commit
+                .as_ref()
+                .expect("retained applied witness")
+                .applied_resident_bytes
+        );
+        drop(state);
         session.dispose_handle().expect("dispose");
     }
 
