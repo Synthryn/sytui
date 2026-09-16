@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 
 import { TextSelectionController, type TextSelectionFrame } from "../src/text-selection.ts";
+import { MAX_CONTROLLER_LISTENERS } from "../src/shared.ts";
+
+const noopSelectionListener = (): void => undefined;
 
 const frame: TextSelectionFrame = {
   unicodeProfile: "sytui-unicode-17-narrow-v1",
@@ -135,6 +138,57 @@ describe("TextSelectionController", () => {
       value: "sytui-unicode-18-narrow-v1",
     });
     expect(() => new TextSelectionController({ frame: unknown })).toThrow(/Unicode profile/);
+  });
+
+  it("keeps committed state when a listener throws and removes the faulty listener", () => {
+    const controller = new TextSelectionController({ frame });
+    let failedNotifications = 0;
+    const healthyNotifications: bigint[] = [];
+    controller.subscribe(() => {
+      failedNotifications += 1;
+      throw new Error("broken selection subscriber");
+    });
+    controller.subscribe((snapshot) => healthyNotifications.push(snapshot.revision));
+
+    expect(controller.select({ column: 0, row: 0 })).toMatchObject({
+      revision: 1n,
+      selection: { anchor: { column: 0, row: 0 }, extent: { column: 0, row: 0 } },
+    });
+    expect(controller.listenerFailure).toMatchObject({
+      code: "controller-listener-failed",
+      operation: "text-selection.notify",
+      received: ["Error:27"],
+    });
+    expect(controller.select({ column: 1, row: 0 }).revision).toBe(2n);
+    expect(failedNotifications).toBe(1);
+    expect(healthyNotifications).toEqual([1n, 2n]);
+  });
+
+  it("rejects subscriptions above the shared controller listener cap", () => {
+    const controller = new TextSelectionController();
+    const unsubscribers = Array.from({ length: MAX_CONTROLLER_LISTENERS }, () =>
+      controller.subscribe(noopSelectionListener),
+    );
+
+    expect(() => controller.subscribe(noopSelectionListener)).toThrow(
+      `at most ${MAX_CONTROLLER_LISTENERS} listeners are supported`,
+    );
+    for (const unsubscribe of unsubscribers) unsubscribe();
+  });
+
+  it("disposes listeners idempotently and ignores later mutations", () => {
+    const controller = new TextSelectionController({ frame });
+    let notifications = 0;
+    controller.subscribe(() => {
+      notifications += 1;
+    });
+
+    expect(controller.dispose()).toEqual({ ok: true, value: null });
+    expect(controller.dispose()).toEqual({ ok: true, value: null });
+    expect(controller.disposed).toBe(true);
+    expect(controller.subscribe(() => undefined)).toBeTypeOf("function");
+    expect(controller.select({ column: 0, row: 0 })).toMatchObject({ revision: 0n });
+    expect(notifications).toBe(0);
   });
 
   it("rejects unbounded, overlapping, malformed, and inconsistent cell metadata", () => {

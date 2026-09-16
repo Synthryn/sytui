@@ -1,6 +1,15 @@
 import { graphemeMetrics } from "./text-input-graphemes.ts";
 import { wordRangeAt, type TextInputWordPolicy } from "./text-input-navigation.ts";
 import { normalizeFrame, type TextSelectionFrame } from "./text-selection-frame.ts";
+import {
+  ControllerInputError,
+  describeCause,
+  errorRecord,
+  MAX_CONTROLLER_LISTENERS,
+  success,
+  type ControllerError,
+  type ControllerResult,
+} from "./shared.ts";
 
 export type {
   TextSelectionCell,
@@ -92,8 +101,9 @@ const DEFAULT_WORD_POLICY: TextInputWordPolicy = "unicode";
  */
 export class TextSelectionController {
   readonly #wordPolicy: TextInputWordPolicy;
-  readonly #onChange: ((snapshot: TextSelectionSnapshot) => void) | undefined;
+  #onChange: ((snapshot: TextSelectionSnapshot) => void) | undefined;
   readonly #listeners = new Set<(snapshot: TextSelectionSnapshot) => void>();
+  readonly #listenerSubscriptions = new Map<(snapshot: TextSelectionSnapshot) => void, number>();
   #frame: TextSelectionFrame | null;
   #selection: TextSelectionRange | null;
   #granularity: TextSelectionGranularity;
@@ -105,6 +115,9 @@ export class TextSelectionController {
   #active: boolean;
   #focused: boolean;
   #revision = 0n;
+  #listenerFailure: ControllerError | null = null;
+  #disposed = false;
+  #subscriptionCount = 0;
 
   constructor(options: TextSelectionControllerOptions = {}) {
     this.#wordPolicy = options.wordPolicy ?? DEFAULT_WORD_POLICY;
@@ -116,6 +129,9 @@ export class TextSelectionController {
     this.#selection = normalizeSelection(options.selection ?? null, this.#frame);
     this.#active = options.active === true || options.focused === true;
     this.#focused = options.focused === true;
+    if (options.onChange !== undefined && typeof options.onChange !== "function") {
+      throw new TypeError("text selection onChange must be a function");
+    }
     this.#onChange = options.onChange;
   }
 
@@ -149,8 +165,17 @@ export class TextSelectionController {
     return this.#focused;
   }
 
+  get listenerFailure(): ControllerError | null {
+    return this.#listenerFailure;
+  }
+
+  get disposed(): boolean {
+    return this.#disposed;
+  }
+
   /** Explicitly give renderer-wide interaction precedence over no other input. */
   focus(): TextSelectionSnapshot {
+    if (this.#disposed) return this.snapshot;
     if (this.#active && this.#focused) return this.snapshot;
     this.#active = true;
     this.#focused = true;
@@ -159,6 +184,7 @@ export class TextSelectionController {
 
   /** Return keyboard/pointer fallback to the focused widget or host. */
   blur(): TextSelectionSnapshot {
+    if (this.#disposed) return this.snapshot;
     if (!this.#active && !this.#focused && !this.#dragging) return this.snapshot;
     this.#active = false;
     this.#focused = false;
@@ -169,12 +195,14 @@ export class TextSelectionController {
   }
 
   activate(): TextSelectionSnapshot {
+    if (this.#disposed) return this.snapshot;
     if (this.#active) return this.snapshot;
     this.#active = true;
     return this.#commit();
   }
 
   deactivate(): TextSelectionSnapshot {
+    if (this.#disposed) return this.snapshot;
     if (!this.#active && !this.#focused) return this.snapshot;
     this.#active = false;
     this.#focused = false;
@@ -185,13 +213,36 @@ export class TextSelectionController {
   }
 
   subscribe(listener: (snapshot: TextSelectionSnapshot) => void): () => void {
+    if (this.#disposed) return () => undefined;
     if (typeof listener !== "function")
-      throw new TypeError("text selection listener must be a function");
+      throw new ControllerInputError("text selection listener must be a function");
+    if (this.#subscriptionCount >= MAX_CONTROLLER_LISTENERS) {
+      throw new ControllerInputError(`at most ${MAX_CONTROLLER_LISTENERS} listeners are supported`);
+    }
+    const subscriptions = this.#listenerSubscriptions.get(listener) ?? 0;
     this.#listeners.add(listener);
-    return () => this.#listeners.delete(listener);
+    this.#listenerSubscriptions.set(listener, subscriptions + 1);
+    this.#subscriptionCount += 1;
+    let subscribed = true;
+    return () => {
+      if (!subscribed) return;
+      subscribed = false;
+      this.#removeListenerSubscription(listener);
+    };
+  }
+
+  dispose(): ControllerResult<null> {
+    if (this.#disposed) return success(null);
+    this.#disposed = true;
+    this.#onChange = undefined;
+    this.#listeners.clear();
+    this.#listenerSubscriptions.clear();
+    this.#subscriptionCount = 0;
+    return success(null);
   }
 
   setFrame(frame: TextSelectionFrame | null): TextSelectionSnapshot {
+    if (this.#disposed) return this.snapshot;
     const normalized = normalizeFrame(frame);
     this.#frame = normalized;
     this.#selection = normalizeSelection(this.#selection, normalized);
@@ -202,6 +253,7 @@ export class TextSelectionController {
   }
 
   setGranularity(granularity: TextSelectionGranularity): TextSelectionSnapshot {
+    if (this.#disposed) return this.snapshot;
     const normalized = normalizeGranularity(granularity);
     if (normalized === this.#granularity) return this.snapshot;
     this.#granularity = normalized;
@@ -209,6 +261,7 @@ export class TextSelectionController {
   }
 
   setSelection(selection: TextSelectionRange | null): TextSelectionSnapshot {
+    if (this.#disposed) return this.snapshot;
     this.#selection = normalizeSelection(selection, this.#frame);
     this.#dragAnchor = null;
     this.#dragRange = null;
@@ -218,6 +271,7 @@ export class TextSelectionController {
   }
 
   clear(): TextSelectionSnapshot {
+    if (this.#disposed) return this.snapshot;
     if (this.#selection === null && !this.#dragging && !this.#active && !this.#focused) {
       return this.snapshot;
     }
@@ -235,6 +289,7 @@ export class TextSelectionController {
   }
 
   select(point: TextSelectionPoint, granularity = this.#granularity): TextSelectionSnapshot {
+    if (this.#disposed) return this.snapshot;
     const checked = checkedPoint(point, this.#frame);
     if (this.#frame === null || checked === null) return this.snapshot;
     this.#granularity = normalizeGranularity(granularity);
@@ -249,6 +304,7 @@ export class TextSelectionController {
   }
 
   extend(point: TextSelectionPoint): TextSelectionSnapshot {
+    if (this.#disposed) return this.snapshot;
     const checked = checkedPoint(point, this.#frame);
     if (this.#frame === null || checked === null) return this.snapshot;
     const anchor = this.#selection?.anchor ?? checked;
@@ -265,6 +321,7 @@ export class TextSelectionController {
 
   dispatchPointer(input: TextSelectionPointerInput): TextSelectionDispatch {
     const before = this.snapshot;
+    if (this.#disposed) return Object.freeze({ handled: false, changed: false, snapshot: before });
     const after = this.pointer(input);
     const action = input.action ?? "release";
     const point =
@@ -291,6 +348,7 @@ export class TextSelectionController {
   }
 
   pointer(input: TextSelectionPointerInput): TextSelectionSnapshot {
+    if (this.#disposed) return this.snapshot;
     const action = input.action ?? "release";
     if (this.#frame === null || !validPointer(input)) return this.snapshot;
     if (action === "cancel") {
@@ -357,6 +415,7 @@ export class TextSelectionController {
 
   dispatchKeyboard(input: TextSelectionKeyboardInput): TextSelectionDispatch {
     const before = this.snapshot;
+    if (this.#disposed) return Object.freeze({ handled: false, changed: false, snapshot: before });
     const after = this.keyboard(input);
     const key = input.key.toLowerCase();
     const handled =
@@ -373,6 +432,7 @@ export class TextSelectionController {
   }
 
   keyboard(input: TextSelectionKeyboardInput): TextSelectionSnapshot {
+    if (this.#disposed) return this.snapshot;
     if (input === null || typeof input !== "object" || typeof input.key !== "string") {
       throw new TypeError("text selection keyboard input must include a key");
     }
@@ -439,11 +499,56 @@ export class TextSelectionController {
   }
 
   #commit(): TextSelectionSnapshot {
+    if (this.#disposed) return this.snapshot;
     this.#revision += 1n;
     const snapshot = this.snapshot;
-    this.#onChange?.(snapshot);
-    for (const listener of this.#listeners) listener(snapshot);
+    const onChange = this.#onChange;
+    if (onChange !== undefined) {
+      try {
+        onChange(snapshot);
+      } catch (cause: unknown) {
+        this.#recordListenerFailure(cause);
+        if (this.#onChange === onChange) this.#onChange = undefined;
+      }
+    }
+    for (const listener of Array.from(this.#listeners)) {
+      try {
+        listener(snapshot);
+      } catch (cause: unknown) {
+        this.#recordListenerFailure(cause);
+        this.#removeListener(listener);
+      }
+    }
     return snapshot;
+  }
+
+  #recordListenerFailure(cause: unknown): void {
+    this.#listenerFailure ??= errorRecord(
+      "controller-listener-failed",
+      "text-selection.notify",
+      ["a non-throwing subscriber"],
+      [describeCause(cause)],
+      "repair or remove the subscriber before dispatching again",
+    );
+  }
+
+  #removeListenerSubscription(listener: (snapshot: TextSelectionSnapshot) => void): void {
+    const subscriptions = this.#listenerSubscriptions.get(listener);
+    if (subscriptions === undefined) return;
+    this.#subscriptionCount -= 1;
+    if (subscriptions === 1) {
+      this.#listenerSubscriptions.delete(listener);
+      this.#listeners.delete(listener);
+    } else {
+      this.#listenerSubscriptions.set(listener, subscriptions - 1);
+    }
+  }
+
+  #removeListener(listener: (snapshot: TextSelectionSnapshot) => void): void {
+    const subscriptions = this.#listenerSubscriptions.get(listener) ?? 0;
+    this.#subscriptionCount -= subscriptions;
+    this.#listenerSubscriptions.delete(listener);
+    this.#listeners.delete(listener);
   }
 }
 

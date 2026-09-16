@@ -408,6 +408,8 @@ function createSytuiAppInternal<State>(
     assembled: NodeTerminalApp<State, PublicTypes.UIElement> | null;
   } = { assembled: null };
   const interactionState: FacadeState<State> = { app: null };
+  const ownsTextSelection = options.textSelection === undefined;
+  const textSelection = options.textSelection ?? new TextSelectionController();
   try {
     const configuredKeymap = resolveConfiguredKeymap(options.keymap, options.keymapOptions);
     const {
@@ -420,7 +422,6 @@ function createSytuiAppInternal<State>(
       theme,
     } = options;
     const advanced = options.advanced;
-    const textSelection = options.textSelection ?? new TextSelectionController();
     const jobControlOptions = resolvePublicTerminalPolicy(
       advanced,
       runOwnedJobControl,
@@ -505,11 +506,13 @@ function createSytuiAppInternal<State>(
       styleEnvironment: styledMouseEnvironment,
       suppressNativeResize,
       textSelection,
+      ownsTextSelection,
       trackedRoot,
     });
     nativeResize = resize;
     return (lifecycle.attach(() => attachedApp.close()), adaptPublicApp(attachedApp));
   } catch (cause: unknown) {
+    if (ownsTextSelection) textSelection.dispose();
     void (interactionState.app?.dispose() ?? assemblyState.assembled?.app.close())?.catch(
       () => undefined,
     );

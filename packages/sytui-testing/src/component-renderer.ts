@@ -309,6 +309,7 @@ export class ComponentTestRenderer<State = unknown> {
     } catch (cause: unknown) {
       causes.push(cause);
     }
+    if (this.#options.textSelection === undefined) this.textSelection.dispose();
     this.#options.performanceObserver?.dispose();
     this.#native = null;
     this.#inputBindingManager.dispose();
@@ -614,6 +615,7 @@ export class ComponentTestRenderer<State = unknown> {
     } catch (cause: unknown) {
       causes.push(cause);
     }
+    if (this.#options.textSelection === undefined) this.textSelection.dispose();
     this.#options.performanceObserver?.dispose();
     this.#native = null;
     this.#inputBindingManager.dispose();

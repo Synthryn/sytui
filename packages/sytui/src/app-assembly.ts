@@ -69,6 +69,7 @@ export interface PublicAppAssemblyRequest<State> {
   readonly styleEnvironment: PublicTypes.StyleEnvironment | undefined;
   readonly suppressNativeResize: (operation: () => Promise<void>) => Promise<void>;
   readonly textSelection: TextSelectionController;
+  readonly ownsTextSelection: boolean;
   readonly trackedRoot: ReturnType<typeof trackNativeRoot>;
 }
 
@@ -104,6 +105,7 @@ export function assemblePublicApp<State>(request: PublicAppAssemblyRequest<State
     request.interactionOptions,
     request.interactionLifecycle,
     request.textSelection,
+    request.ownsTextSelection,
   );
   request.onInteractionApp(interactionApp);
   return attachPublicNativeApp({

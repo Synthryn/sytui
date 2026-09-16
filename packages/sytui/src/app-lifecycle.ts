@@ -586,7 +586,11 @@ export function exposeLifecycle<State>(
   runSignal: () => SytuiRunSignal | null,
   interactionLifecycle: SytuiInteractionLifecycle,
   textSelection: TextSelectionController,
+  ownsTextSelection = false,
 ): SytuiApp<State> {
+  const disposeOwnedTextSelection = (): void => {
+    if (ownsTextSelection) textSelection.dispose();
+  };
   return Object.freeze({
     get snapshot(): TerminalAppSnapshot {
       return facade.snapshot;
@@ -602,22 +606,34 @@ export function exposeLifecycle<State>(
     start: (): Promise<TerminalAppSnapshot> => facade.start(),
     step: (): Promise<TerminalAppStepReceipt> => facade.app.step(),
     run: async (): Promise<SytuiRunReceipt> => {
-      const receipt = await facade.run();
-      await interactionLifecycle.close();
-      assertFacadeHealthy(facade);
-      return createSytuiRunReceipt(receipt, runSignal());
+      try {
+        const receipt = await facade.run();
+        await interactionLifecycle.close();
+        assertFacadeHealthy(facade);
+        return createSytuiRunReceipt(receipt, runSignal());
+      } finally {
+        disposeOwnedTextSelection();
+      }
     },
     close: async (): Promise<NodeHostCloseReport> => {
-      const closing = facade.close();
-      await interactionLifecycle.close();
-      return closing;
+      try {
+        const closing = facade.close();
+        await interactionLifecycle.close();
+        return await closing;
+      } finally {
+        disposeOwnedTextSelection();
+      }
     },
     invalidate: (): Promise<NodeHostWriteReceipt | null> => facade.invalidate(),
     whenIdle: (): Promise<void> => facade.whenIdle(),
     dispose: async (): Promise<NodeHostCloseReport> => {
-      const closing = facade.close();
-      await interactionLifecycle.close();
-      return closing;
+      try {
+        const closing = facade.close();
+        await interactionLifecycle.close();
+        return await closing;
+      } finally {
+        disposeOwnedTextSelection();
+      }
     },
   });
 }
@@ -672,6 +688,7 @@ export function bindAssembledPublicApp<State>(
   interactionOptions: object | undefined,
   interactionLifecycle: SytuiInteractionLifecycle,
   textSelection: TextSelectionController,
+  ownsTextSelection = false,
 ): SytuiApp<State> {
   return bindInputBindingLifecycle(
     exposeLifecycle(
@@ -682,6 +699,7 @@ export function bindAssembledPublicApp<State>(
       runSignal,
       interactionLifecycle,
       textSelection,
+      ownsTextSelection,
     ),
     interactionOptions,
   );
