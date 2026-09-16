@@ -43,4 +43,43 @@ Use `createApp` when the surrounding program owns shutdown or needs to call
 `start`, `step`, `invalidate`, or `whenIdle`. The next page keeps this same
 public boundary and adds state plus a command.
 
+## Keep the terminal boundary explicit
+
+This is a terminal-cell application, not a browser or drop-in DOM renderer.
+TSX describes a semantic component tree through the public facade; the native
+Rust runtime owns retained scene semantics, layout in terminal cells,
+Unicode-safe text, input parsing, terminal modes, and output. Keep raw mode,
+cursor sequences, and terminal writers out of components.
+
+The host resolves route and capability evidence. `app.styleEnvironment` reports
+observable style choices such as color depth, no-color, and ASCII output. Cell
+output is the portable baseline; graphics and other rich output require an
+explicitly admitted host capability and a bounded cell or text fallback. Do
+not infer a capability from `$TERM` or a browser-like viewport. See the
+[terminal model](../concepts/terminal-model.md) and
+[lifecycle](../concepts/lifecycle.md) for the ownership details.
+
+Interactive controls use semantic command IDs rather than browser event
+handlers:
+
+```tsx
+import { Button } from "sytui/ui";
+
+<Button commandId="build.run" label="Run build">
+  Run
+</Button>;
+```
+
+Register `build.run` once in the app's `actions` map. Keyboard and pointer
+routes can then reach the same handler, which updates application state and
+performs its effects. Do not add `onClick` or `onKeyDown` callbacks that write
+terminal bytes or maintain a second action route.
+
+React is optional. `@sytui/react` is a private `0.0.0` authoring adapter: it
+evaluates React components, hooks, and effects, then converts supported
+primitives into SyTUI elements. It does not provide a DOM, browser event model,
+browser layout engine, direct terminal writer, or stable public package
+contract. The native host still owns semantic lowering, terminal rendering,
+input routing, and lifecycle; this tutorial uses the public `sytui` path.
+
 Next: add state and a command in [Add state and actions](stateful-dashboard.md).

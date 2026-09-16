@@ -135,6 +135,29 @@ void test("documents className monochrome cues and links the environment contrac
   assert.match(responsive, /disabled:dim\s+disabled:fg-muted/u);
 });
 
+void test("documents web-to-terminal and relationship authoring boundaries", () => {
+  const firstApp = readFileSync(resolve(SITE, "getting-started/first-app.md"), "utf8");
+  const migration = readFileSync(resolve(SITE, "guides/tailwind-css-migration.md"), "utf8");
+  assert.match(firstApp, /terminal-cell application, not a browser or drop-in DOM renderer/u);
+  assert.match(firstApp, /native\s+Rust runtime owns[\s\S]*layout in terminal cells/u);
+  assert.match(firstApp, /`app\.styleEnvironment` reports/u);
+  assert.match(firstApp, /Cell\s+output is the portable baseline/u);
+  assert.match(firstApp, /semantic command IDs rather than browser event\s+handlers/u);
+  assert.match(firstApp, /Keyboard and pointer\s+routes can then reach the same handler/u);
+  assert.match(firstApp, /`@sytui\/react` is a private `0\.0\.0` authoring adapter/u);
+  assert.match(firstApp, /does not provide a DOM, browser event model/u);
+  assert.match(migration, /not a drop-in browser renderer/u);
+  assert.match(
+    migration,
+    /Ordinary `sytui\/ui` JSX lowers each element independently and does not infer/u,
+  );
+  assert.match(migration, /`group-\*` and `peer-\*` variants/u);
+  assert.match(migration, /explicit `group` or `peer` evidence/u);
+  assert.match(migration, /class\s+utilities are compiled first and `style\.utilities` second/u);
+  assert.match(migration, /utility, matched stylesheet, typed style, and inline CSS order/u);
+  assert.match(migration, /private `@sytui\/react` `0\.0\.0`\s+adapter/u);
+});
+
 void test("documents semantic truecolor tokens and negotiated Tailwind overrides", () => {
   const source = readFileSync(resolve(SITE, "guides/themes-utilities.md"), "utf8");
   assert.match(source, /truecolor `#RRGGBB` value/u);

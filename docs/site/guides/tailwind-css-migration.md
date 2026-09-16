@@ -11,6 +11,11 @@ promise CSS pixels, fonts, animations, or arbitrary selectors. It does accept
 selected Tailwind-like utilities and a bounded CSS input contract; unsupported
 semantics produce a stable diagnostic instead of disappearing.
 
+Treat this as a design migration, not a drop-in browser renderer. Replace
+browser tags and event props with catalogue components and semantic commands;
+replace CSS pixels and selector assumptions with terminal-cell layout and
+explicit state or capability evidence.
+
 ## The short answer
 
 | Existing input                   | SyTUI migration route                                                                                 | What to expect                                                                                                |
@@ -21,6 +26,8 @@ semantics produce a stable diagnostic instead of disappearing.
 | A serialized CSS style snapshot  | Pass a JSON string, not a live object or proxy                                                        | The snapshot adapter parses data properties and preserves source order.                                       |
 | A stylesheet                     | Parse it, match rules in the owning adapter, then pass matched rules                                  | SyTUI never guesses which selector matches a node.                                                            |
 | `@theme` or `@utility`           | Parse the bounded Tailwind v4 theme and custom utility forms                                          | Registered values use the same typed compiler; plugins are not arbitrary code execution.                      |
+| DOM event handlers               | Give a catalogue control a `commandId` and register one application action                            | Keyboard and pointer routes can share the same semantic command.                                              |
+| `group-*` or `peer-*` selectors  | Use explicit state in `cx`, or provide relationship evidence in a lower-level compiler owner          | Ordinary JSX does not infer ancestor or preceding-sibling relationships from nesting or source order.         |
 
 Start with the public component path:
 
@@ -49,6 +56,9 @@ export function StatusCard() {
 selector language. `style.utilities` is the equivalent array-or-string form
 when a typed style object is more convenient. When both are present, class
 utilities are compiled first and `style.utilities` second.
+These web-to-terminal boundaries do not change the supported cascade: preserve
+the documented utility, matched stylesheet, typed style, and inline CSS order
+when resolving an override.
 
 ## A staged migration
 
@@ -58,7 +68,8 @@ utilities are compiled first and `style.utilities` second.
    as a smoke sample.
 2. **Move the component boundary.** Replace browser tags with catalogue
    components, preserve labels and commands, and keep application state
-   caller-owned. Do not translate a CSS selector into a guessed scene ID.
+   caller-owned. Replace DOM callbacks with a `commandId` and one action
+   handler; do not translate a CSS selector into a guessed scene ID.
 3. **Resolve each class.** Search the generated [compatibility reference](../reference/tailwind-compatibility.md).
    `exact-cell` is portable terminal output; `approximated-cell-fallback`
    requires an explicit degradation decision; `semantic-only` needs state or
@@ -70,6 +81,66 @@ utilities are compiled first and `style.utilities` second.
 5. **Prove narrow and degraded routes.** Test 20, 40, 80, and 120 columns,
    monochrome/ANSI output, and a rich-capable route separately. A green local
    render is not evidence that a browser-only class is supported.
+
+## Author relationships instead of browser selectors
+
+Tailwind's `group-*` and `peer-*` variants describe relationships in a DOM.
+Ordinary `sytui/ui` JSX lowers each element independently and does not infer
+those predicates from a parent wrapper or sibling order. A relationship-aware
+lower-level compiler can evaluate stateful forms such as `group-hover:` and
+`peer-checked:` when its owner supplies explicit `group` or `peer` evidence;
+the ordinary JSX `className` route has no such evidence source.
+Selector-shaped forms such as `group-[.expanded]:` and `peer-[.checked]:` stay
+unsupported; use explicit state instead.
+
+For ordinary JSX, make the relationship part of caller-owned state and compose
+a supported class explicitly:
+
+```tsx
+import { cx } from "sytui";
+import { Button, Panel, Text } from "sytui/ui";
+
+function Details({ open }: { open: boolean }) {
+  return (
+    <Panel className={cx("col gap-1 p-1", open && "bg-raised")} label="details">
+      <Button commandId="details.toggle" label={open ? "Hide details" : "Show details"}>
+        {open ? "Hide" : "Show"}
+      </Button>
+      <Text className={cx("fg-muted", open && "fg-accent")} text="Build details" />
+    </Panel>
+  );
+}
+```
+
+If the style compiler is your boundary, pass the relationship witness instead
+of expecting JSX nesting to supply it:
+
+```ts
+import { compileStyle } from "@sytui/core";
+
+const result = compileStyle({
+  utilities: "group-hover:bg-accent peer-checked:p-1",
+  state: {
+    group: { state: { hover: true } },
+    peer: { state: { checked: true } },
+  },
+});
+```
+
+Keep the public JSX route on explicit state when that lower-level evidence is
+not available. This preserves support for stateful relationship compilation
+without claiming a browser selector engine.
+
+## React is a private authoring boundary
+
+An existing React application can use the private `@sytui/react` `0.0.0`
+adapter for component evaluation, hooks, and effect cleanup. It converts
+supported primitives into SyTUI elements; it does not provide a DOM, browser
+event model, browser layout engine, direct terminal writer, or a stable public
+package contract. The native host still owns terminal-cell layout, semantic
+lowering, capability negotiation, input routing, and lifecycle. Keep React
+specific behavior inside that private adapter and migrate the resulting view
+to the public `sytui` and `sytui/ui` boundary when publishing an application.
 
 ## Five questions to answer before changing a class
 
