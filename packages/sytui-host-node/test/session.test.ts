@@ -153,6 +153,23 @@ describe("SyTUI terminal session", () => {
     await session.close();
   });
 
+  it("retains the normalized footer request when the current terminal caps it", () => {
+    const harness = createSession([], []);
+    const session = new TerminalSession({
+      parser: new InputParser(),
+      writer: harness.session.writer,
+      modes: harness.session.modes,
+      screenMode: "split-footer",
+      footerHeight: 99.9,
+      terminalDimensions: { columns: 20, rows: 8 },
+    });
+
+    expect(session.snapshot).toMatchObject({
+      footerHeight: 8,
+      requestedFooterHeight: 99,
+    });
+  });
+
   it("rejects captured output outside split-footer mode", () => {
     expect(
       () =>

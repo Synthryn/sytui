@@ -27,6 +27,7 @@ import {
 import {
   isFacadeOptions,
   rejectUnsupportedNodeJobControl,
+  rejectUnsupportedNodeScreenMode,
   resolveNodeTerminalOwnership,
   validateFactoryOptions,
   validateScreenConfiguration,
@@ -80,6 +81,7 @@ export function createNodeTerminalApp<State, Root>(
   validateScreenConfiguration(options.screenMode, options.footerHeight, options.externalOutputMode);
   const terminalOwnership = resolveNodeTerminalOwnership(options.terminalOwnership);
   rejectUnsupportedNodeJobControl(options, terminalOwnership);
+  rejectUnsupportedNodeScreenMode(options, terminalOwnership);
   const input = options.input ?? process.stdin;
   const output = options.output ?? process.stdout;
   const environment = resolveNodeEnvironment(options, input, output);

@@ -378,7 +378,7 @@ function assembleAdvancedTerminalApp<State, Root>(
     stdio: advanced.stdio,
     screen: {
       screenMode: advanced.session.snapshot.screenMode,
-      footerHeight: advanced.session.snapshot.footerHeight,
+      footerHeight: advanced.session.snapshot.requestedFooterHeight,
       externalOutputMode: advanced.session.snapshot.externalOutputMode,
     },
     writer: advanced.writer,

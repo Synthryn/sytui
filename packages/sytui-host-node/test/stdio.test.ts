@@ -43,6 +43,7 @@ const PLAIN_CLOSE_PLAN = {
 
 const MAX_INPUT_CHUNK_BYTES = 65_536;
 const MAX_QUEUED_INPUT_BYTES = 4_194_304;
+const REPLACEMENT_WRITE = (): boolean => true;
 
 class FakeInput extends EventEmitter implements StdioInputStream {
   columns = 70;
@@ -807,17 +808,128 @@ describe("SyTUI stdio terminal boundary", () => {
     expect(terminal.handle.open(OPEN_PLAN)).toEqual({ outcome: "opened" });
     output.write("first\n");
     output.write("second\n");
+    output.write("\u001b[2Jthird\n");
     expect(output.writes).toHaveLength(1);
     expect(await terminal.sink.write(textBytes("frame"), 0)).toEqual({
       status: "accepted",
       acceptedBytes: 5,
     });
-    expect(new TextDecoder().decode(output.writes[1])).toContain("first\nsecond\n");
+    const captured = new TextDecoder().decode(output.writes[1]);
+    expect(captured).toContain("first\nsecond\n");
+    expect(captured).toContain("third\n");
+    expect(captured).not.toContain("\u001b[2J");
     expect(new TextDecoder().decode(output.writes[2])).toContain("frame");
     expect(terminal.handle.close(CLOSE_PLAN)).toEqual({ outcome: "closed" });
     expect(Object.hasOwn(output, "write")).toBe(false);
     expect(terminal.handle.close(CLOSE_PLAN)).toEqual({ outcome: "closed" });
     expect(Object.hasOwn(output, "write")).toBe(false);
+  });
+
+  it("keeps canonical split-footer frames inside the render region after resize", () => {
+    const input = new FakeInput();
+    const output = new FakeOutput();
+    const terminal = createStdioTerminal({
+      input,
+      output,
+      footerHeight: 12,
+      modes: { cursor: true },
+      screenMode: "split-footer",
+    });
+
+    expect(terminal.handle.open(OPEN_PLAN)).toEqual({ outcome: "opened" });
+    const canonicalFrame = textBytes("\u001b[2J\u001b[Hinitial");
+    expect(terminal.sink.write(canonicalFrame, 0)).toEqual({
+      status: "accepted",
+      acceptedBytes: canonicalFrame.byteLength,
+    });
+    const initialFrame = new TextDecoder().decode(output.writes.at(-1));
+    expect(initialFrame).not.toContain("\u001b[2J");
+    expect(initialFrame).toContain("\u001b[29;40r");
+    expect(initialFrame).toContain("initial");
+
+    output.columns = 90;
+    output.rows = 30;
+    output.emit("resize");
+    expect(terminal.sink.write(canonicalFrame, 0)).toEqual({
+      status: "accepted",
+      acceptedBytes: canonicalFrame.byteLength,
+    });
+    const resizedFrame = new TextDecoder().decode(output.writes.at(-1));
+    expect(resizedFrame).not.toContain("\u001b[2J");
+    expect(resizedFrame).toContain("\u001b[19;30r");
+    expect(resizedFrame).toContain("initial");
+    expect(terminal.handle.geometry).toMatchObject({
+      renderHeight: 12,
+      renderOffset: 18,
+      terminalHeight: 30,
+    });
+    expect(terminal.handle.close(CLOSE_PLAN)).toEqual({ outcome: "closed" });
+  });
+
+  it("defers captured callbacks and restoration until a blocked stdout write drains", async () => {
+    const input = new FakeInput();
+    const output = new FakeOutput();
+    output.blockWrites = true;
+    const terminal = createStdioTerminal({
+      input,
+      output,
+      footerHeight: 12,
+      modes: { cursor: true },
+      screenMode: "split-footer",
+    });
+
+    expect(terminal.handle.open(OPEN_PLAN)).toEqual({ outcome: "opened" });
+    let callbackCalls = 0;
+    expect(output.write("captured\n", () => (callbackCalls += 1))).toBe(true);
+    expect(callbackCalls).toBe(0);
+    const frameWrite = terminal.sink.write(textBytes("frame"), 0);
+    expect(frameWrite).toBeInstanceOf(Promise);
+    expect(terminal.handle.close(CLOSE_PLAN)).toMatchObject({ outcome: "uncertain" });
+    expect(callbackCalls).toBe(0);
+    expect(Object.hasOwn(output, "write")).toBe(true);
+
+    output.emit("drain");
+    await expect(frameWrite).resolves.toMatchObject({ status: "accepted" });
+    await Promise.resolve();
+    expect(callbackCalls).toBe(1);
+    expect(Object.hasOwn(output, "write")).toBe(false);
+    expect(terminal.handle.close(CLOSE_PLAN)).toEqual({ outcome: "closed" });
+  });
+
+  it("does not overwrite a stream writer replaced during an active capture lease", () => {
+    const input = new FakeInput();
+    const output = new FakeOutput();
+    const terminal = createStdioTerminal({
+      input,
+      output,
+      screenMode: "split-footer",
+    });
+    expect(terminal.handle.open(OPEN_PLAN)).toEqual({ outcome: "opened" });
+
+    Reflect.set(output, "write", REPLACEMENT_WRITE);
+    expect(terminal.handle.close(CLOSE_PLAN)).toMatchObject({ outcome: "uncertain" });
+    expect(Object.getOwnPropertyDescriptor(output, "write")?.value).toBe(REPLACEMENT_WRITE);
+  });
+
+  it("allows only one capture owner for a shared output stream", () => {
+    const output = new FakeOutput();
+    const first = createStdioTerminalHandle({
+      input: new FakeInput(),
+      output,
+      screenMode: "split-footer",
+    });
+    const second = createStdioTerminalHandle({
+      input: new FakeInput(),
+      output,
+      screenMode: "split-footer",
+    });
+
+    expect(first.open(OPEN_PLAN)).toEqual({ outcome: "opened" });
+    const secondOpen = second.open(OPEN_PLAN);
+    expect(secondOpen.outcome).toBe("refused");
+    expect(JSON.stringify(secondOpen)).toContain("already owned by another capture session");
+    expect(first.close(CLOSE_PLAN)).toEqual({ outcome: "closed" });
+    expect(second.close(CLOSE_PLAN)).toEqual({ outcome: "closed" });
   });
 
   it("fails closed for redirected output even when modes are requested", () => {

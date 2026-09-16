@@ -25,6 +25,7 @@ export interface SessionScreenOptionsInput {
 export interface SessionScreenSnapshot {
   readonly screenMode: ScreenMode;
   readonly footerHeight: number;
+  readonly requestedFooterHeight: number;
   readonly externalOutputMode: ExternalOutputMode;
   readonly geometry: TerminalScreenGeometry;
 }
@@ -61,6 +62,7 @@ export function sessionScreenSnapshot(
   return Object.freeze({
     screenMode: screen.screenMode,
     footerHeight: geometry.effectiveFooterHeight,
+    requestedFooterHeight: screen.footerHeight,
     externalOutputMode: screen.externalOutputMode,
     geometry,
   });

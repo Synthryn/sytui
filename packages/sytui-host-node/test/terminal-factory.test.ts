@@ -570,6 +570,34 @@ describe("terminal app factory", () => {
     expect(output.bytes).toEqual([]);
   });
 
+  it("rejects non-alternate screen ownership before a native terminal can acquire it", () => {
+    const input = new FactoryInput();
+    const output = new FactoryOutput();
+    const rawOptions = {
+      ...factoryOptions(input, output),
+      environment: {
+        inputIsTTY: true,
+        noColor: false,
+        outputIsTTY: true,
+        platform: "linux",
+        rawModeAvailable: true,
+        term: "xterm-256color",
+      },
+      screenMode: "main-screen" as const,
+      terminalOwnership: "native" as const,
+    };
+
+    expect(() => createNodeTerminalApp(rawOptions)).toThrowError(
+      expect.objectContaining({
+        code: "SYTUI_APP_INVALID_STATE",
+        expected: "alternate-screen for native terminal ownership",
+        received: "native terminal ownership does not support main-screen",
+      }),
+    );
+    expect(input.listenerCount("data")).toBe(0);
+    expect(output.bytes).toEqual([]);
+  });
+
   it("suspends the session before job-control stop and repaints after continue", async () => {
     const input = new FactoryInput();
     const output = new FactoryOutput();

@@ -174,6 +174,7 @@ export function validateAdvancedAssembly<State, Root>(
   if (
     advanced.stdio !== null &&
     (advanced.stdio.screenMode !== advanced.session.snapshot.screenMode ||
+      advanced.stdio.requestedFooterHeight !== advanced.session.snapshot.requestedFooterHeight ||
       advanced.stdio.externalOutputMode !== advanced.session.snapshot.externalOutputMode)
   ) {
     throw factoryError(
@@ -216,6 +217,19 @@ export function rejectUnsupportedNodeJobControl<State, Root>(
   throw factoryError(
     "jobControl supported by the selected terminal owner",
     "native terminal ownership does not provide suspend/resume restoration",
+  );
+}
+
+/** Native terminal owners do not expose a screen-region policy to the host. */
+export function rejectUnsupportedNodeScreenMode<State, Root>(
+  options: NodeTerminalAppFactoryOptions<State, Root>,
+  terminalOwnership: NodeTerminalOwnership,
+): void {
+  if (terminalOwnership !== "native" || options.screenMode === undefined) return;
+  if (options.screenMode === "alternate-screen") return;
+  throw factoryError(
+    "alternate-screen for native terminal ownership",
+    `native terminal ownership does not support ${options.screenMode}`,
   );
 }
 
@@ -429,6 +443,7 @@ export function validateFactoryOptions<State, Root>(
     );
     if (
       screen.screenMode !== sessionSnapshot.screenMode ||
+      screen.footerHeight !== sessionSnapshot.requestedFooterHeight ||
       screen.externalOutputMode !== sessionSnapshot.externalOutputMode
     ) {
       throw factoryError(

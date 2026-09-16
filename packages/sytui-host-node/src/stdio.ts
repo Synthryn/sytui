@@ -19,7 +19,7 @@ import { StdioInputLifecycle } from "./stdio-input-lifecycle.ts";
 import { createStdioWriter } from "./stdio-writer.ts";
 import type { WriterSink } from "./writer.ts";
 import type { StdioProcessSignal } from "./stdio-signals.ts";
-import { CapturedOutput, screenFrameEnvelope } from "./captured-output.ts";
+import { CapturedOutput, createOutputWriter, screenFrameEnvelope } from "./captured-output.ts";
 import {
   admittedInput,
   asJobControlSignalSource,
@@ -351,22 +351,14 @@ export class StdioTerminalHandle implements NodeTerminalHandle {
       (outputIsTTY ? readStreamDimensions(this.#output) : null) ??
       (inputIsTTY ? readStreamDimensions(this.#input) : null) ??
       DEFAULT_TERMINAL_DIMENSIONS;
-    const outputWrite = Reflect.get(this.#output, "write");
-    if (typeof outputWrite !== "function") {
-      throw new TypeError("stdio output must be writable");
-    }
-    this.#writeOutput = (bytes) => {
-      const result = Reflect.apply(outputWrite, this.#output, [bytes]);
-      if (typeof result !== "boolean")
-        throw new TypeError("stdio output write must return boolean");
-      return result;
-    };
+    this.#writeOutput = createOutputWriter(this.#output);
     this.#geometry = screenGeometry(this.#screen, this.#dimensions);
     this.#capturedOutput = new CapturedOutput(
       () => this.#state === "open",
       this.#writeOutput,
       () => this.#geometry,
       this.#screen,
+      this.#output,
     );
     this.#sink = createStdioWriter(this.#output, (bytes) => this.#writeFrame(bytes));
     this.#modeManager = new ModeLeaseManager(this.createModeController());
@@ -562,10 +554,22 @@ export class StdioTerminalHandle implements NodeTerminalHandle {
     this.#detachSignal(failures);
     this.#detachStreams(failures);
     recordCleanupFailure(failures, "output", () => this.#capturedOutput.flush());
+    const capturedOutputPending = this.#capturedOutput.pending;
+    if (this.#capturedOutput.restoreError !== null) {
+      failures.push({ cause: this.#capturedOutput.restoreError, stage: "output" });
+    }
     recordCleanupFailure(failures, "pause", () => this.#inputFlow.release());
     recordCleanupFailure(failures, "mode", () => this.#restoreModes());
     recordCleanupFailure(failures, "raw", () => this.#restoreInput());
-    recordCleanupFailure(failures, "output", () => this.#capturedOutput.restore(this.#output));
+    recordCleanupFailure(failures, "output", () =>
+      this.#capturedOutput.restoreWhenSettled(this.#output),
+    );
+    if (capturedOutputPending) {
+      failures.push({
+        cause: new Error("stdio captured output is waiting for drain"),
+        stage: "output",
+      });
+    }
     const result: NodeTerminalHandleCloseResult =
       failures.length === 0
         ? Object.freeze({ outcome: "closed" })
