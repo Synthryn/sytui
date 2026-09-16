@@ -42,6 +42,7 @@
     "pack:aggregate-candidate": "node packages/sytui/scripts/pack-check.mjs --aggregate-candidate",
     "pack:aggregate-candidate:bun": "bun packages/sytui/scripts/pack-check.mjs --aggregate-candidate",
     "bench": "npm run benchmark --workspace=@sytui/testing --if-present",
+    "benchmark:paired-opentui": "tsx scripts/paired-opentui-benchmark.ts",
     "test:conformance": "npm run build && cargo build -p sytui-cabi --locked && node scripts/cross-language-conformance.mjs",
     "test:conformance:strict": "npm run build && cargo build -p sytui-cabi --locked && node scripts/cross-language-conformance.mjs --strict",
     "test:go:fresh": "node scripts/go-fresh-install.mjs",

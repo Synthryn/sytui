@@ -60,3 +60,25 @@ for the invoked run. Hashes remain consistency digests for bounded supplied
 evidence, not cryptographic attestation of the external process. Cross-host
 semantic parity is reported only after the external native witness set passes
 validation and matches the SyTUI host checkpoints.
+
+## Paired SyTUI/OpenTUI benchmark harness
+
+`paired-opentui/` contains a framework-neutral harness for the small common
+scenario corpus. It validates layout, text, render, and input semantics before
+timing caller-owned adapters, records seeded `AB`/`BA` pairs, reports pair-gap
+quality and a deterministic bootstrap interval, and emits runtime,
+environment, source, lock, and artifact identities. It makes no superiority
+claim and has no CI performance threshold.
+
+The OpenTUI metadata pin is the official `revision871119e`. The harness never
+clones, installs, vendors, or copies OpenTUI; provide a checkout/package and a
+public-API adapter explicitly:
+
+```sh
+mise exec node@22 -- npm run benchmark:paired-opentui -- \
+  --sytui-adapter ./adapters/sytui-paired.ts \
+  --opentui-adapter "$OPENTUI_ROOT/adapters/opentui-paired.ts"
+```
+
+See the [paired benchmark guide](../docs/site/guides/paired-opentui-benchmarks.md)
+for the adapter contract and reproducibility details.

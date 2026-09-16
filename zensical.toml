@@ -23,6 +23,7 @@ nav = [
     "guides/web-interactive-composition.md",
     "guides/tailwind-css-migration.md",
     "guides/tailwind-showcase.md",
+    "guides/paired-opentui-benchmarks.md",
   ] },
   { "Reference" = [
     "reference/index.md",
