@@ -245,8 +245,8 @@ void test("rejects publishable or unlicensed Rust workspace members", () => {
   }
 });
 
-void test("rejects a fixture missing the frontend or runner workspace member", () => {
-  for (const directoryName of ["sytui-frontend", "sytui-runner"]) {
+void test("rejects a fixture missing a Rust workspace member", () => {
+  for (const directoryName of ["sytui-frontend", "sytui-runner", "sytui-secure-publish"]) {
     const fixture = writeMinimalReleaseFixture();
     try {
       rmSync(join(fixture, `crates/${directoryName}/Cargo.toml`));

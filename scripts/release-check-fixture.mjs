@@ -11,7 +11,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { isAbsolute, join, resolve } from "node:path";
+import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
 import nativeProvenanceSchema from "../packages/sytui-host-node/native-provenance-schema.json" with { type: "json" };
 import { CANONICAL_FINDING_ROWS, RELEASE_TASK_IDS } from "./plan-validator.mjs";
 
@@ -56,6 +56,39 @@ function hostTarget() {
     return process.arch === "arm64" ? "aarch64-pc-windows-msvc" : "x86_64-pc-windows-msvc";
   }
   throw new Error(`unsupported test host: ${process.platform}/${process.arch}`);
+}
+
+function rustWorkspaceMembers() {
+  const result = spawnSync(
+    hostCargoExecutable(),
+    [
+      "metadata",
+      "--manifest-path",
+      join(ROOT, "Cargo.toml"),
+      "--no-deps",
+      "--format-version",
+      "1",
+      "--locked",
+      "--offline",
+    ],
+    {
+      cwd: ROOT,
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "pipe"],
+    },
+  );
+  assert.equal(result.status, 0, result.stderr);
+  const metadata = JSON.parse(result.stdout);
+  assert.ok(Array.isArray(metadata.workspace_members));
+  const packages = new Map(metadata.packages.map((entry) => [entry.id, entry]));
+  return metadata.workspace_members.map((id) => {
+    const entry = packages.get(id);
+    assert.ok(entry && typeof entry.manifest_path === "string");
+    const manifestPath = realpathSync(entry.manifest_path);
+    const directory = relative(ROOT, dirname(manifestPath));
+    assert.equal(directory.startsWith(".."), false);
+    return { directory, directoryName: basename(directory), manifestPath };
+  });
 }
 
 function fixtureComponentTreeSha256(directory, component, target) {
@@ -117,20 +150,14 @@ export function writeMinimalReleaseFixture() {
   cpSync(join(ROOT, "release-toolchain.json"), join(fixture, "release-toolchain.json"));
   cpSync(join(ROOT, "Cargo.toml"), join(fixture, "Cargo.toml"));
   cpSync(join(ROOT, "Cargo.lock"), join(fixture, "Cargo.lock"));
-  for (const directoryName of [
-    "sytui-protocol",
-    "sytui-engine",
-    "sytui-frontend",
-    "sytui-runner",
-    "sytui-ratatui",
-    "sytui-terminal",
-    "sytui-napi",
-    "sytui-pyo3",
-    "sytui-cabi",
-  ]) {
-    const directory = join(fixture, "crates", directoryName);
+  for (const {
+    directory: relativeDirectory,
+    directoryName,
+    manifestPath,
+  } of rustWorkspaceMembers()) {
+    const directory = join(fixture, relativeDirectory);
     mkdirSync(directory, { recursive: true });
-    cpSync(join(ROOT, `crates/${directoryName}/Cargo.toml`), join(directory, "Cargo.toml"));
+    cpSync(manifestPath, join(directory, "Cargo.toml"));
     mkdirSync(join(directory, "src"), { recursive: true });
     writeFileSync(join(directory, "src/lib.rs"), "// fixture\n");
     if (directoryName === "sytui-pyo3") {
