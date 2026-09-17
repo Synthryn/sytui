@@ -290,7 +290,11 @@ export class NodeTerminalHost {
     this.#nativeOutputBarriers.complete(normalized);
   };
 
-  /** Enable native frame output as the sole physical writer before opening. */
+  /**
+   * Enable native frame authority before opening. Host-authored frame writes
+   * become suppressed; native bytes may still be written directly by the
+   * native session or forwarded through `writeNativeOutput`.
+   */
   enableNativeOutputAuthority(): void {
     if (this.#state !== "new") {
       throw new NodeTerminalHostError(
@@ -407,7 +411,10 @@ export class NodeTerminalHost {
     );
   }
 
-  /** Serialize bytes produced by the native frame writer through this host's sole terminal writer. */
+  /**
+   * Serialize host-forwarded native frame bytes through the injected output
+   * stream. Native-direct output bypasses this method.
+   */
   async writeNativeOutput(
     bytes: Uint8Array,
     watermark?: NativeOutputWatermarkInput,

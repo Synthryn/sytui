@@ -204,7 +204,7 @@ export interface NodeTerminalAppFactoryOptions<State, Root> extends Omit<
    * resize delivery, listeners, signals, and host cleanup remain Node-host
    * responsibilities even when this is `"native"`.
    */
-  readonly terminalOwnership?: NodeTerminalOwnership;
+  readonly terminalOwnership?: NodeTerminalOutputOwnership;
   /** @deprecated use `advanced` for low-level assembly overrides. */
   readonly writer?: SerializedWriter;
 }
@@ -233,7 +233,7 @@ export function assembleNodeTerminalApp<State, Root>(
   options: NodeTerminalAppFactoryOptions<State, Root>,
   createTerminalApp: TerminalAppCreator,
   environment: NodeTerminalEnvironment,
-  terminalOwnership: NodeTerminalOwnership,
+  terminalOwnership: NodeTerminalOutputOwnership,
   input: StdioInputStream,
   output: StdioOutputStream,
 ): NodeTerminalApp<State, Root> {
@@ -484,7 +484,7 @@ function createStandardTerminalBoundary<State, Root>(
   environment: NodeTerminalEnvironment,
   selection: PlatformProfileSelection,
   dimensions: TerminalDimensions,
-  terminalOwnership: NodeTerminalOwnership,
+  terminalOwnership: NodeTerminalOutputOwnership,
   input: StdioInputStream,
   output: StdioOutputStream,
 ): StandardTerminalBoundary {

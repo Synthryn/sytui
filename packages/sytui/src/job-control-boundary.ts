@@ -1,4 +1,4 @@
-import type { StdioJobControlSignalSource } from "@sytui/host-node";
+import type { NodeTerminalOutputOwnership, StdioJobControlSignalSource } from "@sytui/host-node";
 import { SytuiAppError } from "./errors.ts";
 import type { SytuiInterruptOptions, SytuiJobControlHooks } from "./facade-types.ts";
 
@@ -6,7 +6,7 @@ type JobControlSignal = "SIGCONT" | "SIGTSTP";
 
 export interface JobControlOptions {
   readonly enabled: boolean;
-  readonly terminalOwnership: "host" | "native";
+  readonly terminalOwnership: NodeTerminalOutputOwnership;
   readonly source?: StdioJobControlSignalSource;
   readonly stop?: () => void;
 }
@@ -40,7 +40,7 @@ export function resolveJobControlOptions(
   interrupts: SytuiInterruptOptions | undefined,
   runOwnedJobControl: boolean,
   processBoundaryExplicit: boolean | undefined,
-  terminalOwnership: "host" | "native",
+  terminalOwnership: NodeTerminalOutputOwnership,
 ): JobControlOptions {
   if (terminalOwnership === "native" && interrupts?.jobControl === true) {
     throw new SytuiAppError({

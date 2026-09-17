@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { runApp } from "../src/index.ts";
+import { createApp, runApp } from "../src/index.ts";
 import { registerLoadedNativeSession } from "../../sytui-host-node/src/native.ts";
 import { FramedFakeNativeSession } from "./native-facade-fixtures.ts";
 import {
@@ -12,6 +12,38 @@ import {
 } from "./public-facade-fixtures.tsx";
 
 describe("native terminal ownership", () => {
+  it("leaves borrowed native mode restoration to the caller", async () => {
+    const session = new FramedFakeNativeSession();
+    registerLoadedNativeSession(session);
+    const app = createApp({
+      ...appOptions(new TestInput(), new TestOutput(), { nativeSession: session }),
+    });
+
+    await app.start();
+    await app.close();
+    expect(session.disposeCalls()).toBe(0);
+    expect(session.isDisposed()).toBe(false);
+
+    session.dispose();
+    expect(session.disposeCalls()).toBe(1);
+    expect(session.isDisposed()).toBe(true);
+  });
+
+  it("disposes an app-owned native session during app cleanup", async () => {
+    const session = new FramedFakeNativeSession();
+    registerLoadedNativeSession(session);
+    const factory = vi.fn<() => FramedFakeNativeSession>(() => session);
+    const app = createApp({
+      ...appOptions(new TestInput(), new TestOutput(), { nativeSession: factory }),
+    });
+
+    await app.start();
+    await app.close();
+    expect(factory).toHaveBeenCalledOnce();
+    expect(session.disposeCalls()).toBe(1);
+    expect(session.isDisposed()).toBe(true);
+  });
+
   it("keeps native frame output split from host reads, resize, signals, and cleanup", async () => {
     const session = new FramedFakeNativeSession();
     registerLoadedNativeSession(session);

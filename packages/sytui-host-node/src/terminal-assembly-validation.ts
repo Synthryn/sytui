@@ -21,7 +21,7 @@ import { TerminalSession } from "./session.ts";
 import type {
   NodeTerminalAppAdvancedAssembly,
   NodeTerminalAppFactoryOptions,
-  NodeTerminalOwnership,
+  NodeTerminalOutputOwnership,
   TerminalAppFactoryOptions,
 } from "./terminal-assembly.ts";
 import type { PlatformEncoderProfile } from "./platform-profile.ts";
@@ -184,7 +184,7 @@ export function validateAdvancedAssembly<State, Root>(
   }
 }
 
-export function resolveNodeTerminalOwnership(value: unknown): NodeTerminalOwnership {
+export function resolveNodeTerminalOwnership(value: unknown): NodeTerminalOutputOwnership {
   if (value === undefined || value === "host") return "host";
   if (value === "native") return "native";
   throw factoryError(
@@ -211,7 +211,7 @@ export function validateScreenConfiguration(
 /** Native terminal owners do not expose a complete suspend/resume lifecycle. */
 export function rejectUnsupportedNodeJobControl<State, Root>(
   options: NodeTerminalAppFactoryOptions<State, Root>,
-  terminalOwnership: NodeTerminalOwnership,
+  terminalOwnership: NodeTerminalOutputOwnership,
 ): void {
   if (terminalOwnership !== "native" || options.jobControl !== true) return;
   throw factoryError(
@@ -223,7 +223,7 @@ export function rejectUnsupportedNodeJobControl<State, Root>(
 /** Native terminal owners do not expose a screen-region policy to the host. */
 export function rejectUnsupportedNodeScreenMode<State, Root>(
   options: NodeTerminalAppFactoryOptions<State, Root>,
-  terminalOwnership: NodeTerminalOwnership,
+  terminalOwnership: NodeTerminalOutputOwnership,
 ): void {
   if (terminalOwnership !== "native" || options.screenMode === undefined) return;
   if (options.screenMode === "alternate-screen") return;

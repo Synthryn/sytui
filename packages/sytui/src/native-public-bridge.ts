@@ -215,7 +215,8 @@ export function createPublicNativeBridge<State>(
       // Native disposal failures are included in the attached facade's close
       // report; they must not prevent the physical host from detaching its
       // host stream listeners and host-owned flow state; native mode restoration
-      // remains the native session's responsibility.
+      // follows session ownership (app-owned sessions are disposed here,
+      // borrowed sessions remain the caller's responsibility).
       try {
         await nativeBridge.dispose();
       } catch (cause: unknown) {

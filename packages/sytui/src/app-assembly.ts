@@ -7,6 +7,7 @@ import {
   type InputParserLimits,
   type NodeHostReadReceipt,
   type NodeTerminalApp,
+  type NodeTerminalOutputOwnership,
   type StdioJobControlSignalSource,
   type StdioInputStream,
   type StdioOutputStream,
@@ -346,7 +347,7 @@ interface PublicNodeAssemblyRequest<State> {
   readonly source: PublicTypes.AppSource<State>;
   readonly styleEnvironment: PublicTypes.StyleEnvironment | undefined;
   readonly surfaceId?: string;
-  readonly terminalOwnership?: "host" | "native";
+  readonly terminalOwnership?: NodeTerminalOutputOwnership;
 }
 
 function assemblePublicNodeApp<State>(

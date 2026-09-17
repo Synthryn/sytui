@@ -199,17 +199,20 @@ must call the returned app's resize path when their dimensions change.
 owner. It does not replace the injected Node stream boundary; ownership stays
 split so the two paths cannot both read or restore the same terminal:
 
-| Boundary | Host mode | Injected native session mode |
-| --- | --- | --- |
-| Input reads and native parser admission | Node stream, then native ingress | Parsed events |
-| Native frame writes and terminal modes | No native-frame writes or mode leases | Sole owner |
-| Resize observation | Stream or explicit resize source | Receives forwarded resize |
-| Stream, resize, and process listeners | Sole owner | None |
-| Cleanup | Detaches listeners, restores host flow, closes host | Restores native modes and disposes only an app-owned session |
+| Boundary                                | Host mode                                           | Injected native session mode                                  |
+| --------------------------------------- | --------------------------------------------------- | ------------------------------------------------------------- |
+| Input reads and native parser admission | Node stream, then native ingress                    | Parsed events                                                 |
+| Native frame writes and terminal modes  | No native-frame writes or mode leases               | Sole owner                                                    |
+| Resize observation                      | Stream or explicit resize source                    | Receives forwarded resize                                     |
+| Stream, resize, and process listeners   | Sole owner                                          | None                                                          |
+| Cleanup                                 | Detaches listeners, restores host flow, closes host | Restores native modes; app disposes only an app-owned session |
 
 `advanced.inputOwnership`, `advanced.interrupts`, and injected stream cleanup
 therefore remain host or caller controls. A native session does not imply a
-native Node stream or signal backend.
+native Node stream or signal backend. A borrowed native session remains the
+caller's responsibility after `app.close()`; dispose it to restore its native
+terminal modes. A factory-created session is app-owned and is disposed during
+app cleanup.
 
 The owned runner observes `SIGINT` and `SIGTERM`, plus `SIGHUP`, `SIGQUIT`,
 `SIGABRT`, and `SIGPIPE` on POSIX hosts (`SIGBREAK` on Windows). An injected
@@ -218,8 +221,9 @@ probes the host's candidate signals and fails closed if registration is not
 supported. `SIGTSTP` and `SIGCONT` use the separate typed
 `jobControlSource` hook and are never inferred from process hooks. Before an
 owned fatal signal or uncaught process failure is re-raised, SyTUI closes the
-app and restores terminal modes. Use `signalPolicy: "caller"` when an
-embedding process owns those policies.
+app and restores modes owned by the app. Borrowed native modes remain
+caller-owned and require explicit native-session disposal after app cleanup.
+Use `signalPolicy: "caller"` when an embedding process owns those policies.
 
 ## Sources and state
 
