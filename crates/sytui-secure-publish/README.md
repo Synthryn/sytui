@@ -5,10 +5,10 @@ one already-validated bundle with retained directory descriptors and POSIX
 `*at` operations. The helper is not a public SyTUI API and is never installed
 globally or downloaded at runtime.
 
-Build it from this checkout before using the local bundle command:
+The bundle command runs this manifest directly with Cargo's locked dependency
+graph; it never resolves a global executable or downloads a helper:
 
 ```sh
-cargo build --locked -p sytui-secure-publish
 npm run bundle:local -- "$(mktemp -d)/sytui-packages"
 ```
 

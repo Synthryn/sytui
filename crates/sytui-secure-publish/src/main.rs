@@ -1,8 +1,6 @@
 use std::io::Write;
 use std::process::ExitCode;
 
-const VERSION: &str = "0.1";
-
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 mod posix;
 
@@ -31,30 +29,9 @@ fn write_message(stream: &mut impl Write, message: &str) {
     let _ = stream.write_all(message.as_bytes());
 }
 
-#[allow(
-    clippy::disallowed_methods,
-    reason = "A standalone CLI must report its result on stdout and stderr."
-)]
+#[allow(clippy::disallowed_methods, reason = "A standalone CLI must report failures on stderr.")]
 fn run(arguments: &[String]) -> Result<(), Error> {
     match arguments {
-        [command] if command == "--version" => {
-            write_message(
-                &mut std::io::stdout().lock(),
-                &format!("sytui-secure-publish {VERSION}\n"),
-            );
-            Ok(())
-        }
-        [command, staging, destination] if command == "publish" => {
-            #[cfg(any(target_os = "macos", target_os = "linux"))]
-            {
-                posix::publish(staging, destination, None, None).map_err(Error::Detail)
-            }
-            #[cfg(not(any(target_os = "macos", target_os = "linux")))]
-            {
-                let _ = (staging, destination);
-                Err(Error::Unsupported)
-            }
-        }
         [
             command,
             staging,
@@ -63,12 +40,13 @@ fn run(arguments: &[String]) -> Result<(), Error> {
             source_inode,
             parent_device,
             parent_inode,
+            expected_inventory,
         ] if command == "publish" => {
             #[cfg(any(target_os = "macos", target_os = "linux"))]
             {
                 let source = parse_identity(source_device, source_inode)?;
                 let parent = parse_identity(parent_device, parent_inode)?;
-                posix::publish(staging, destination, Some(source), Some(parent))
+                posix::publish(staging, destination, Some(source), Some(parent), expected_inventory)
                     .map_err(Error::Detail)
             }
             #[cfg(not(any(target_os = "macos", target_os = "linux")))]
@@ -80,12 +58,13 @@ fn run(arguments: &[String]) -> Result<(), Error> {
                     source_inode,
                     parent_device,
                     parent_inode,
+                    expected_inventory,
                 );
                 Err(Error::Unsupported)
             }
         }
         _ => Err(Error::Usage(
-            "usage: sytui-secure-publish publish <staging-directory> <destination-directory>",
+            "usage: sytui-secure-publish publish <staging-directory> <destination-directory> <source-device> <source-inode> <parent-device> <parent-inode> <inventory-json>",
         )),
     }
 }
@@ -117,12 +96,6 @@ fn main() -> ExitCode {
 #[cfg(test)]
 mod tests {
     use super::run;
-
-    #[test]
-    fn version_is_available_without_filesystem_access() {
-        let arguments = vec![String::from("--version")];
-        assert!(run(&arguments).is_ok());
-    }
 
     #[test]
     fn malformed_commands_are_rejected() {

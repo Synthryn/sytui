@@ -727,6 +727,8 @@ name = "sytui-secure-publish"
 version = "0.0.0"
 dependencies = [
  "rustix",
+ "serde",
+ "serde_json",
  "sha2",
 ]
 

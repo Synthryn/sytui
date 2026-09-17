@@ -10,6 +10,9 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
+use serde_json::json;
+use sha2::{Digest, Sha256};
+
 static CASE: AtomicUsize = AtomicUsize::new(0);
 
 fn case_directory() -> PathBuf {
@@ -23,9 +26,57 @@ fn case_directory() -> PathBuf {
     directory
 }
 
+fn inventory_entries(root: &Path, prefix: &str, entries: &mut Vec<serde_json::Value>) {
+    for entry in fs::read_dir(root).expect("read inventory directory") {
+        let entry = entry.expect("read inventory entry");
+        let name = entry.file_name().to_string_lossy().into_owned();
+        let path = if prefix.is_empty() { name.clone() } else { format!("{prefix}/{name}") };
+        let metadata = entry.metadata().expect("read inventory metadata");
+        if metadata.is_dir() {
+            entries.push(json!({ "path": path, "kind": "directory" }));
+            inventory_entries(&entry.path(), &path, entries);
+        } else if metadata.is_file() {
+            let bytes = fs::read(entry.path()).expect("read inventory file");
+            let digest = Sha256::digest(&bytes);
+            entries.push(json!({
+                "path": path,
+                "kind": "file",
+                "bytes": bytes.len(),
+                "sha256": format!("{digest:x}"),
+            }));
+        } else {
+            entries.push(json!({
+                "path": path,
+                "kind": "file",
+                "bytes": 0,
+                "sha256": "0".repeat(64),
+            }));
+        }
+    }
+}
+
 fn invoke(staging: &Path, destination: &Path) -> std::process::Output {
+    use std::os::unix::fs::MetadataExt;
+
+    let staging_metadata = fs::symlink_metadata(staging).expect("read staging identity");
+    let parent = staging.parent().expect("staging parent");
+    let parent_metadata = fs::symlink_metadata(parent).expect("read parent identity");
+    let mut entries = Vec::new();
+    inventory_entries(staging, "", &mut entries);
+    let inventory = serde_json::to_string(&json!({ "entries": entries }))
+        .expect("serialize expected inventory");
+    let arguments = [
+        "publish".to_owned(),
+        staging.to_string_lossy().into_owned(),
+        destination.to_string_lossy().into_owned(),
+        staging_metadata.dev().to_string(),
+        staging_metadata.ino().to_string(),
+        parent_metadata.dev().to_string(),
+        parent_metadata.ino().to_string(),
+        inventory,
+    ];
     Command::new(env!("CARGO_BIN_EXE_sytui-secure-publish"))
-        .args(["publish", &staging.to_string_lossy(), &destination.to_string_lossy()])
+        .args(arguments)
         .output()
         .expect("run secure publisher")
 }

@@ -9,6 +9,7 @@ import {
   readdirSync,
   renameSync,
   rmSync,
+  symlinkSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -19,6 +20,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import {
   parseArguments,
   publishBundle,
+  runSecurePublisher,
   runConsumerSmoke,
   runLocalPackageBundle,
 } from "./local-package-bundle.mjs";
@@ -27,7 +29,12 @@ import { PACKAGED_CLOSURE_SCHEMA_VERSION } from "./packaged-closure.mjs";
 const execFileAsync = promisify(execFile);
 const repositoryRoot = join(dirname(fileURLToPath(import.meta.url)), "..");
 const NAMES = Object.freeze(["@sytui/host-node", "sytui"]);
-const securePublisherPath = join(repositoryRoot, "target", "debug", "sytui-secure-publish");
+const securePublisherManifest = join(
+  repositoryRoot,
+  "crates",
+  "sytui-secure-publish",
+  "Cargo.toml",
+);
 
 function fixture() {
   const root = mkdtempSync(join(tmpdir(), "sytui-local-package-bundle-test-"));
@@ -266,7 +273,7 @@ void test("runs a hermetic Node 22 consumer against the packed archives", () => 
 
 void test(
   "publishes through the repository-built descriptor helper",
-  { skip: !existsSync(securePublisherPath) },
+  { skip: !existsSync(securePublisherManifest) },
   () => {
     const value = fixture();
     const output = join(value.outputRoot, "descriptor-bundle");
@@ -393,6 +400,81 @@ void test("does not replace an empty destination created during publish", () => 
       /destination already exists/u,
     );
     assert.deepEqual(readdirSync(output), []);
+  } finally {
+    rmSync(value.root, { force: true, recursive: true });
+    rmSync(value.outputRoot, { force: true, recursive: true });
+  }
+});
+
+for (const { name, mutate } of [
+  {
+    name: "bytes",
+    mutate: (staging) => writeFileSync(join(staging, "manifest.json"), "changed\n"),
+  },
+  {
+    name: "symlinks",
+    mutate: (staging) => {
+      rmSync(join(staging, "manifest.json"));
+      writeFileSync(join(staging, "outside"), "outside\n");
+      symlinkSync(join(staging, "outside"), join(staging, "manifest.json"));
+    },
+  },
+  { name: "additions", mutate: (staging) => writeFileSync(join(staging, "added.txt"), "added\n") },
+]) {
+  void test(`rejects ${name} replacement after validation`, () => {
+    const value = fixture();
+    const output = join(value.outputRoot, `bundle-${name}`);
+    try {
+      assert.throws(
+        () =>
+          runLocalPackageBundle(
+            options(value, output, {
+              publish(staging, destination, publication) {
+                mutate(staging);
+                publishBundle(staging, destination, publication);
+              },
+            }),
+          ),
+        /staging|inventory|source file/u,
+      );
+      assert.equal(existsSync(output), false);
+    } finally {
+      rmSync(value.root, { force: true, recursive: true });
+      rmSync(value.outputRoot, { force: true, recursive: true });
+    }
+  });
+}
+
+void test("uses one locked cargo invocation without helper self-reporting", () => {
+  const value = fixture();
+  const staging = join(value.root, "staging");
+  const output = join(value.outputRoot, "bundle");
+  mkdirSync(staging);
+  writeFileSync(join(staging, "manifest.json"), "manifest\n");
+  const calls = [];
+  try {
+    runSecurePublisher(staging, output, {
+      root: repositoryRoot,
+      stagingIdentity: { device: 9_007_199_254_740_993n, inode: 9_007_199_254_740_997n },
+      outputParentIdentity: { device: 9_007_199_254_740_999n, inode: 9_007_199_254_741_001n },
+      execute(command, args) {
+        calls.push({ command, args });
+        return "";
+      },
+    });
+    assert.equal(calls.length, 1);
+    assert.equal(calls[0]?.command, process.platform === "win32" ? "cargo.exe" : "cargo");
+    assert.deepEqual(calls[0]?.args.slice(0, 6), [
+      "run",
+      "--quiet",
+      "--locked",
+      "--manifest-path",
+      join(repositoryRoot, "crates/sytui-secure-publish/Cargo.toml"),
+      "--",
+    ]);
+    assert.equal(calls[0]?.args["length"] > 10, true);
+    assert.equal(calls[0]?.args.at(-5), "9007199254740993");
+    assert.equal(calls[0]?.args.at(-4), "9007199254740997");
   } finally {
     rmSync(value.root, { force: true, recursive: true });
     rmSync(value.outputRoot, { force: true, recursive: true });

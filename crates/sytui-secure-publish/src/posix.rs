@@ -1,3 +1,4 @@
+use std::collections::HashMap;
 use std::ffi::{CStr, CString};
 use std::os::unix::ffi::OsStrExt;
 use std::path::{Component, Path, PathBuf};
@@ -5,10 +6,11 @@ use std::sync::Arc;
 
 use rustix::fd::OwnedFd;
 use rustix::fs::{
-    AtFlags, Dir, FileType, Mode, OFlags, SeekFrom, fstat, mkdirat, openat, renameat, seek, statat,
-    unlinkat,
+    AtFlags, Dir, FileType, Mode, OFlags, RenameFlags, SeekFrom, fstat, mkdirat, openat,
+    renameat_with, seek, statat, unlinkat,
 };
 use rustix::io::{Errno, read, write};
+use serde::Deserialize;
 use sha2::{Digest, Sha256};
 
 fn directory_flags() -> OFlags {
@@ -70,6 +72,42 @@ impl Identity {
             kind: FileType::from_raw_mode(stat.st_mode),
         }
     }
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+enum ExpectedKind {
+    Directory,
+    File,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ExpectedInventory {
+    entries: Vec<ExpectedEntry>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ExpectedEntry {
+    path: String,
+    kind: ExpectedKind,
+    bytes: Option<u64>,
+    sha256: Option<String>,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum ObservedKind {
+    Directory,
+    File,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+struct ObservedEntry {
+    kind: ObservedKind,
+    identity: Identity,
+    bytes: u64,
+    digest: [u8; 32],
 }
 
 fn system(action: &str, error: Errno) -> String {
@@ -233,11 +271,27 @@ fn open_source(
     Ok((source, parent, name))
 }
 
-fn claim_destination(
+fn stage_name(destination_name: &CStr) -> Result<CString, String> {
+    let mut bytes = Vec::with_capacity(destination_name.to_bytes().len() + 32);
+    bytes.extend_from_slice(b".");
+    bytes.extend_from_slice(destination_name.to_bytes());
+    bytes.extend_from_slice(b".sytui-secure-stage");
+    CString::new(bytes).map_err(|_| integrity("private staging name contains NUL bytes"))
+}
+
+fn entry_absent(directory: &Directory, name: &CStr, label: &str) -> Result<(), String> {
+    match statat(directory.node.fd.as_ref(), name, AtFlags::SYMLINK_NOFOLLOW) {
+        Ok(_) => Err(integrity(label)),
+        Err(Errno::NOENT) => Ok(()),
+        Err(error) => Err(system("checking destination entry", error)),
+    }
+}
+
+fn prepare_destination(
     path: &Path,
     expected_parent: Option<ExpectedIdentity>,
-) -> Result<(Directory, Directory, CString), String> {
-    let (parent_path, name) = split_parent(path)?;
+) -> Result<(Directory, Directory, CString, CString), String> {
+    let (parent_path, destination_name) = split_parent(path)?;
     let parent = open_directory(&parent_path)?;
     if let Some(expected) = expected_parent {
         assert_expected_identity(
@@ -247,13 +301,13 @@ fn claim_destination(
         )?;
     }
     parent.ensure()?;
-    if statat(parent.node.fd.as_ref(), &name, AtFlags::SYMLINK_NOFOLLOW).is_ok() {
-        return Err(integrity("destination already exists"));
-    }
-    mkdirat(parent.node.fd.as_ref(), &name, directory_mode())
-        .map_err(|error| system("claiming destination directory", error))?;
-    let destination = parent.open_child(&name, "opening destination directory")?;
-    Ok((destination, parent, name))
+    entry_absent(&parent, &destination_name, "destination already exists")?;
+    let private_name = stage_name(&destination_name)?;
+    entry_absent(&parent, &private_name, "private staging sibling is already in use")?;
+    mkdirat(parent.node.fd.as_ref(), &private_name, directory_mode())
+        .map_err(|error| system("creating private destination staging", error))?;
+    let private = parent.open_child(&private_name, "opening private destination staging")?;
+    Ok((private, parent, destination_name, private_name))
 }
 
 fn read_entries(directory: &Directory) -> Result<Vec<CString>, String> {
@@ -270,6 +324,20 @@ fn read_entries(directory: &Directory) -> Result<Vec<CString>, String> {
         entries.push(name.to_owned());
     }
     Ok(entries)
+}
+
+fn sorted_names(entries: &[CString]) -> Vec<Vec<u8>> {
+    let mut names = entries.iter().map(|entry| entry.to_bytes().to_vec()).collect::<Vec<_>>();
+    names.sort_unstable();
+    names
+}
+
+fn relative_name(prefix: &str, name: &CStr) -> Result<String, String> {
+    let name = name.to_str().map_err(|_| integrity("staging contains a non-UTF-8 entry name"))?;
+    if name.is_empty() || name == "." || name == ".." || name.contains('/') {
+        return Err(integrity("staging contains an invalid entry name"));
+    }
+    if prefix.is_empty() { Ok(name.to_owned()) } else { Ok(format!("{prefix}/{name}")) }
 }
 
 fn write_all(fd: &OwnedFd, mut bytes: &[u8]) -> Result<(), String> {
@@ -301,25 +369,232 @@ fn hash_fd(fd: &OwnedFd, action: &str) -> Result<([u8; 32], u64), String> {
     Ok((hasher.finalize().into(), bytes_read))
 }
 
-fn copy_file(source: &Directory, destination: &Directory, name: &CStr) -> Result<(), String> {
+fn parse_digest(value: &str) -> Result<[u8; 32], String> {
+    if value.len() != 64 {
+        return Err(integrity("expected inventory digest is not SHA-256"));
+    }
+    let mut digest = [0_u8; 32];
+    for (index, slot) in digest.iter_mut().enumerate() {
+        let offset = index * 2;
+        *slot = u8::from_str_radix(&value[offset..offset + 2], 16)
+            .map_err(|_| integrity("expected inventory digest is not hexadecimal"))?;
+    }
+    Ok(digest)
+}
+
+fn parse_inventory(value: &str) -> Result<HashMap<String, ExpectedEntry>, String> {
+    let inventory: ExpectedInventory =
+        serde_json::from_str(value).map_err(|_| integrity("expected inventory is invalid"))?;
+    if inventory.entries.is_empty() {
+        return Err(integrity("expected inventory is empty"));
+    }
+    let mut expected = HashMap::new();
+    for entry in inventory.entries {
+        if entry.path.is_empty()
+            || entry.path.starts_with('/')
+            || entry.path.ends_with('/')
+            || entry.path.split('/').any(|part| part.is_empty() || part == "." || part == "..")
+        {
+            return Err(integrity("expected inventory contains an invalid path"));
+        }
+        match entry.kind {
+            ExpectedKind::Directory if entry.bytes.is_some() || entry.sha256.is_some() => {
+                return Err(integrity("expected directory inventory entry has file metadata"));
+            }
+            ExpectedKind::File => {
+                let bytes = entry
+                    .bytes
+                    .ok_or_else(|| integrity("expected file inventory entry has no size"))?;
+                let digest = entry
+                    .sha256
+                    .as_deref()
+                    .ok_or_else(|| integrity("expected file inventory entry has no digest"))?;
+                parse_digest(digest)?;
+                if bytes > i64::MAX as u64 {
+                    return Err(integrity("expected file inventory size is too large"));
+                }
+            }
+            ExpectedKind::Directory => {}
+        }
+        if expected.insert(entry.path.clone(), entry).is_some() {
+            return Err(integrity("expected inventory contains a duplicate path"));
+        }
+    }
+    Ok(expected)
+}
+
+fn observed_kind(kind: FileType) -> Result<ObservedKind, String> {
+    match kind {
+        FileType::Directory => Ok(ObservedKind::Directory),
+        FileType::RegularFile => Ok(ObservedKind::File),
+        FileType::Symlink => Err(integrity("staging contains a symlink")),
+        _ => Err(integrity("staging contains an unsupported filesystem entry")),
+    }
+}
+
+fn scan_directory(
+    directory: &Directory,
+    prefix: &str,
+    observed: &mut HashMap<String, ObservedEntry>,
+) -> Result<(), String> {
+    let entries = read_entries(directory)?;
+    let before_names = sorted_names(&entries);
+    for name in &entries {
+        directory.ensure()?;
+        let relative = relative_name(prefix, name)?;
+        let stat = stat_entry(directory, name, "validating staging entry")?;
+        let identity = Identity::from_stat(&stat);
+        match observed_kind(identity.kind)? {
+            ObservedKind::Directory => {
+                let child = directory.open_child(name, "opening staging directory")?;
+                if observed
+                    .insert(
+                        relative.clone(),
+                        ObservedEntry {
+                            kind: ObservedKind::Directory,
+                            identity,
+                            bytes: 0,
+                            digest: [0; 32],
+                        },
+                    )
+                    .is_some()
+                {
+                    return Err(integrity("staging inventory contains a duplicate path"));
+                }
+                scan_directory(&child, &relative, observed)?;
+                child.ensure()?;
+                directory.assert_child(name, child.node.identity)?;
+            }
+            ObservedKind::File => {
+                let fd = openat(directory.node.fd.as_ref(), name, file_read_flags(), Mode::empty())
+                    .map_err(|error| system("opening staging file", error))?;
+                let opened = Identity::from_stat(&stat_fd(&fd, "checking staging file")?);
+                if opened != identity {
+                    return Err(integrity("staging file was replaced while opening"));
+                }
+                let (digest, bytes) = hash_fd(&fd, "hashing staging file")?;
+                let after = Identity::from_stat(&stat_fd(&fd, "checking staging file after hash")?);
+                if after != opened {
+                    return Err(integrity("staging file was replaced while hashing"));
+                }
+                directory.assert_child(name, opened)?;
+                if observed
+                    .insert(
+                        relative,
+                        ObservedEntry { kind: ObservedKind::File, identity: opened, bytes, digest },
+                    )
+                    .is_some()
+                {
+                    return Err(integrity("staging inventory contains a duplicate path"));
+                }
+            }
+        }
+    }
+    directory.ensure()?;
+    if sorted_names(&read_entries(directory)?) != before_names {
+        return Err(integrity("staging inventory changed during validation"));
+    }
+    Ok(())
+}
+
+fn compare_inventory(
+    observed: &HashMap<String, ObservedEntry>,
+    expected: &HashMap<String, ExpectedEntry>,
+) -> Result<(), String> {
+    if observed.len() != expected.len() {
+        return Err(integrity("staging inventory differs from the validated closure"));
+    }
+    for (path, expected_entry) in expected {
+        let Some(actual) = observed.get(path) else {
+            return Err(integrity("staging inventory is missing a validated entry"));
+        };
+        match (&expected_entry.kind, actual.kind) {
+            (ExpectedKind::Directory, ObservedKind::Directory) => {}
+            (ExpectedKind::File, ObservedKind::File) => {
+                let bytes =
+                    expected_entry.bytes.ok_or_else(|| integrity("expected file size missing"))?;
+                let digest = parse_digest(
+                    expected_entry
+                        .sha256
+                        .as_deref()
+                        .ok_or_else(|| integrity("expected file digest missing"))?,
+                )?;
+                if actual.bytes != bytes || actual.digest != digest {
+                    return Err(integrity("staging file bytes differ from the validated closure"));
+                }
+            }
+            _ => return Err(integrity("staging inventory entry changed type")),
+        }
+    }
+    Ok(())
+}
+
+fn direct_child_count(inventory: &HashMap<String, ObservedEntry>, prefix: &str) -> usize {
+    inventory
+        .keys()
+        .filter(|path| {
+            let parent = path.rsplit_once('/').map_or("", |(parent, _)| parent);
+            parent == prefix
+        })
+        .count()
+}
+
+fn assert_directory_children(
+    directory: &Directory,
+    prefix: &str,
+    inventory: &HashMap<String, ObservedEntry>,
+) -> Result<Vec<CString>, String> {
+    let entries = read_entries(directory)?;
+    if entries.len() != direct_child_count(inventory, prefix) {
+        return Err(integrity("staging directory gained or lost an entry"));
+    }
+    for name in &entries {
+        let relative = relative_name(prefix, name)?;
+        let Some(expected) = inventory.get(&relative) else {
+            return Err(integrity("staging directory gained an unvalidated entry"));
+        };
+        let stat = stat_entry(directory, name, "checking staging inventory entry")?;
+        let actual = Identity::from_stat(&stat);
+        if actual != expected.identity {
+            return Err(integrity("staging inventory entry was replaced after validation"));
+        }
+    }
+    Ok(entries)
+}
+
+fn copy_file(
+    source: &Directory,
+    destination: &Directory,
+    name: &CStr,
+    relative: &str,
+    inventory: &HashMap<String, ObservedEntry>,
+) -> Result<(), String> {
     source.ensure()?;
     destination.ensure()?;
-    let expected_source = Identity::from_stat(&stat_entry(source, name, "validating source file")?);
-    if expected_source.kind != FileType::RegularFile {
-        return Err(integrity("staging contains a non-regular entry"));
+    let expected = inventory
+        .get(relative)
+        .ok_or_else(|| integrity("staging file was added after validation"))?;
+    if expected.kind != ObservedKind::File {
+        return Err(integrity("staging file changed type after validation"));
+    }
+    let source_stat = stat_entry(source, name, "checking source file")?;
+    let source_identity = Identity::from_stat(&source_stat);
+    if source_identity != expected.identity {
+        return Err(integrity("source file was replaced after validation"));
     }
     let source_fd = openat(source.node.fd.as_ref(), name, file_read_flags(), Mode::empty())
         .map_err(|error| system("opening source file", error))?;
-    let source_identity = Identity::from_stat(&stat_fd(&source_fd, "checking source file")?);
-    if source_identity != expected_source {
-        return Err(integrity("source file was replaced while opening"));
+    let opened = Identity::from_stat(&stat_fd(&source_fd, "checking source file descriptor")?);
+    if opened != expected.identity {
+        return Err(integrity("source file descriptor identity changed"));
     }
-    source.assert_child(name, source_identity)?;
-
+    let (digest, bytes) = hash_fd(&source_fd, "hashing source file before copy")?;
+    if digest != expected.digest || bytes != expected.bytes {
+        return Err(integrity("source file bytes changed after validation"));
+    }
     let destination_fd =
         openat(destination.node.fd.as_ref(), name, file_write_flags(), file_mode())
-            .map_err(|error| system("creating published file", error))?;
-    let (source_hash, source_size) = hash_fd(&source_fd, "reading source file")?;
+            .map_err(|error| system("creating private published file", error))?;
     seek(&source_fd, SeekFrom::Start(0)).map_err(|error| system("rewinding source file", error))?;
     let mut buffer = vec![0_u8; 64 * 1024];
     loop {
@@ -330,53 +605,61 @@ fn copy_file(source: &Directory, destination: &Directory, name: &CStr) -> Result
         }
         write_all(&destination_fd, &buffer[..count])?;
     }
-
-    let source_after =
-        Identity::from_stat(&stat_fd(&source_fd, "checking source file after copy")?);
-    if source_after != source_identity {
-        return Err(integrity("source file was replaced during publication"));
+    let after = Identity::from_stat(&stat_fd(&source_fd, "checking source file after copy")?);
+    if after != expected.identity {
+        return Err(integrity("source file was replaced during copy"));
     }
-    source.assert_child(name, source_identity)?;
-    let (source_recheck_hash, source_recheck_size) = hash_fd(&source_fd, "rechecking source file")?;
-    if source_recheck_hash != source_hash || source_recheck_size != source_size {
-        return Err(integrity("source file bytes changed during publication"));
+    source.assert_child(name, after)?;
+    let (after_digest, after_bytes) = hash_fd(&source_fd, "rechecking source file after copy")?;
+    if after_digest != expected.digest || after_bytes != expected.bytes {
+        return Err(integrity("source file bytes changed during copy"));
     }
-
-    let (destination_hash, destination_size) = hash_fd(&destination_fd, "checking published file")?;
-    if destination_hash != source_hash || destination_size != source_size {
-        return Err(integrity("published file bytes differ from the source"));
+    let (destination_digest, destination_bytes) =
+        hash_fd(&destination_fd, "checking private published file")?;
+    if destination_digest != expected.digest || destination_bytes != expected.bytes {
+        return Err(integrity("private published file bytes differ from source"));
     }
-    let destination_identity =
-        Identity::from_stat(&stat_fd(&destination_fd, "checking published file")?);
-    destination.assert_child(name, destination_identity)?;
     Ok(())
 }
 
-fn copy_directory(source: &Directory, destination: &Directory) -> Result<(), String> {
-    let entries = read_entries(source)?;
-    for name in entries {
+fn copy_directory(
+    source: &Directory,
+    destination: &Directory,
+    prefix: &str,
+    inventory: &HashMap<String, ObservedEntry>,
+) -> Result<(), String> {
+    let entries = assert_directory_children(source, prefix, inventory)?;
+    for name in &entries {
         source.ensure()?;
         destination.ensure()?;
-        let source_stat = stat_entry(source, &name, "validating staging entry")?;
-        let source_identity = Identity::from_stat(&source_stat);
-        match source_identity.kind {
-            FileType::Directory => {
-                let source_child = source.open_child(&name, "opening staging child directory")?;
-                let destination_child =
-                    destination.create_child(&name, "creating destination child directory")?;
-                copy_directory(&source_child, &destination_child)?;
-                source_child.ensure()?;
-                source.assert_child(&name, source_child.node.identity)?;
-                destination_child.ensure()?;
-                destination.assert_child(&name, destination_child.node.identity)?;
+        let relative = relative_name(prefix, name)?;
+        let expected = inventory
+            .get(&relative)
+            .ok_or_else(|| integrity("staging directory gained an unvalidated entry"))?;
+        match expected.kind {
+            ObservedKind::Directory => {
+                let child_source = source.open_child(name, "opening source directory")?;
+                let child_destination =
+                    destination.create_child(name, "creating private destination directory")?;
+                copy_directory(&child_source, &child_destination, &relative, inventory)?;
+                child_source.ensure()?;
+                source.assert_child(name, child_source.node.identity)?;
             }
-            FileType::RegularFile => copy_file(source, destination, &name)?,
-            FileType::Symlink => return Err(integrity("staging contains a symlink")),
-            _ => return Err(integrity("staging contains an unsupported filesystem entry")),
+            ObservedKind::File => copy_file(source, destination, name, &relative, inventory)?,
         }
     }
+    assert_directory_children(source, prefix, inventory)?;
     source.ensure()?;
     destination.ensure()
+}
+
+fn verify_destination(
+    destination: &Directory,
+    expected: &HashMap<String, ExpectedEntry>,
+) -> Result<(), String> {
+    let mut observed = HashMap::new();
+    scan_directory(destination, "", &mut observed)?;
+    compare_inventory(&observed, expected)
 }
 
 fn remove_directory_contents(directory: &Directory) -> Result<(), String> {
@@ -419,33 +702,46 @@ pub(crate) fn publish(
     destination_path: &str,
     expected_staging: Option<ExpectedIdentity>,
     expected_parent: Option<ExpectedIdentity>,
+    expected_inventory_json: &str,
 ) -> Result<(), String> {
+    let expected = parse_inventory(expected_inventory_json)?;
     let staging = Path::new(staging_path);
     let destination = Path::new(destination_path);
     let (source, source_parent, source_name) = open_source(staging, expected_staging)?;
-    let (destination_root, destination_parent, destination_name) =
-        claim_destination(destination, expected_parent)?;
-    copy_directory(&source, &destination_root)?;
-    destination_root.ensure()?;
-    destination_parent.ensure()?;
-    destination_parent.assert_child(&destination_name, destination_root.node.identity)?;
+    let mut observed = HashMap::new();
+    scan_directory(&source, "", &mut observed)?;
+    compare_inventory(&observed, &expected)?;
+    let (private, parent, destination_name, private_name) =
+        prepare_destination(destination, expected_parent)?;
+    copy_directory(&source, &private, "", &observed)?;
+    verify_destination(&private, &expected)?;
+    private.ensure()?;
+    parent.ensure()?;
+    parent.assert_child(&private_name, private.node.identity)?;
+    verify_destination(&private, &expected)?;
+    entry_absent(&parent, &destination_name, "destination was replaced before publication")?;
+    renameat_with(
+        parent.node.fd.as_ref(),
+        &private_name,
+        parent.node.fd.as_ref(),
+        &destination_name,
+        RenameFlags::NOREPLACE,
+    )
+    .map_err(|error| system("publishing final destination", error))?;
+    parent.assert_child(&destination_name, private.node.identity)?;
 
     remove_directory_contents(&source)?;
     source.ensure()?;
     source_parent.ensure()?;
     source_parent.assert_child(&source_name, source.node.identity)?;
-    let cleanup_name_bytes =
-        [vec![b'.'], source_name.to_bytes().to_vec(), b".sytui-secure-cleanup".to_vec()].concat();
-    let cleanup_name = CString::new(cleanup_name_bytes)
-        .map_err(|_| integrity("staging cleanup name contains NUL bytes"))?;
-    if statat(source_parent.node.fd.as_ref(), &cleanup_name, AtFlags::SYMLINK_NOFOLLOW).is_ok() {
-        return Err(integrity("staging cleanup name is already in use"));
-    }
-    renameat(
+    let cleanup_name = stage_name(&source_name)?;
+    entry_absent(&source_parent, &cleanup_name, "staging cleanup name is already in use")?;
+    renameat_with(
         source_parent.node.fd.as_ref(),
         &source_name,
         source_parent.node.fd.as_ref(),
         &cleanup_name,
+        RenameFlags::NOREPLACE,
     )
     .map_err(|error| system("detaching staging directory for cleanup", error))?;
     unlinkat(source_parent.node.fd.as_ref(), &cleanup_name, AtFlags::REMOVEDIR)
