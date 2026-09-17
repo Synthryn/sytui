@@ -31,6 +31,16 @@ export interface NativeCommitAcknowledgement {
 }
 
 export type NativeColorDepth = "monochrome" | "ansi16" | "ansi256" | "truecolor";
+/** Immutable terminal facts captured by the native terminal owner. */
+export interface NativeTerminalObservation {
+  readonly route: string;
+  readonly columns: number;
+  readonly rows: number;
+  readonly colorDepth: NativeColorDepth | null;
+  readonly inputIsTerminal: boolean;
+  readonly outputIsTerminal: boolean;
+  readonly headless: boolean;
+}
 export type NativeOutputProfileKind = "plain" | "ansi" | "terminfo";
 export type NativeOutputProfile =
   | Readonly<{ readonly kind: "plain" }>
@@ -304,6 +314,8 @@ export interface NativeSessionHandle {
   /** Verified identity of the artifact that created this session. */
   readonly artifactIdentity?: NativeArtifactIdentity;
   readonly headless?: boolean;
+  /** Native terminal facts captured before the first retained frame. */
+  readonly terminalObservation?: () => NativeTerminalObservation | null;
   dispose(): void;
   close(): void;
   isDisposed(): boolean;

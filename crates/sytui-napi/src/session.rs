@@ -85,7 +85,7 @@ use crate::{
     NativeInputObservation, NativeInputTarget, NativeInteractionGeometry,
     NativeMotionCommitAcknowledgement, NativeMotionFrame, NativeMotionStart,
     NativeMotionStartRequest, NativeOutputProfile, NativeResizeAck, NativeStyleStateEvidence,
-    NativeTerminalModes, NativeTextSelection, TargetBinding,
+    NativeTerminalModes, NativeTerminalObservation, NativeTextSelection, TargetBinding,
 };
 const WORKER_STARTUP_TIMEOUT: Duration = Duration::from_secs(5);
 const WORKER_SHUTDOWN_TIMEOUT: Duration = Duration::from_millis(100);
@@ -1397,6 +1397,7 @@ pub(super) struct SessionState {
     last_applied_commit: Option<AppliedCommit>,
     last_input_observation: Option<NativeInputObservation>,
     last_event_observations: Vec<NativeEventObservation>,
+    terminal_observation: Option<NativeTerminalObservation>,
     #[cfg(test)]
     last_graphics: Option<GraphicsFramePlan>,
     last_failed_commit_transaction: Option<u64>,
@@ -1442,6 +1443,7 @@ impl SessionState {
             last_applied_commit: None,
             last_input_observation: None,
             last_event_observations: Vec::new(),
+            terminal_observation: None,
             #[cfg(test)]
             last_graphics: None,
             last_failed_commit_transaction: None,
@@ -1475,6 +1477,7 @@ impl SessionState {
         self.last_frame_revision = None;
         self.last_input_observation = None;
         self.last_event_observations.clear();
+        self.terminal_observation = None;
         #[cfg(test)]
         {
             self.last_graphics = None;
@@ -2081,6 +2084,9 @@ impl WorkerHandle {
             );
             match runtime {
                 Ok(mut runtime) => {
+                    if let Ok(mut guard) = worker_state.lock() {
+                        guard.terminal_observation = Some(runtime.terminal.observation());
+                    }
                     if let Err(error) =
                         initialize_physical_input_parser(&worker_state, &runtime.terminal)
                     {
@@ -6086,6 +6092,19 @@ impl NativeSession {
         state.last_applied_commit.as_ref().map(|applied| applied.applied.to_native()).transpose()
     }
 
+    pub(super) fn terminal_observation_handle(
+        &self,
+    ) -> BindingResult<Option<NativeTerminalObservation>> {
+        let state = self
+            .state
+            .lock()
+            .map_err(|_| BindingError::internal("native session state lock is poisoned"))?;
+        if state.disposed {
+            return Err(BindingError::invalid_state("native session is already disposed"));
+        }
+        Ok(state.terminal_observation.clone())
+    }
+
     /// Resolves one cell through the Rust-owned retained hit-test index.
     pub(super) fn hit_test_handle(
         &self,
@@ -6333,29 +6352,10 @@ fn frame_options(
     context: &CommitContext,
 ) -> BindingResult<FramePipelineOptions> {
     let terminal_capabilities = terminal.capabilities();
-    let terminal_color_depth = match terminal_capabilities.color_depth {
-        sytui_terminal::TerminalColorDepth::Monochrome => AnsiColorDepth::Monochrome,
-        sytui_terminal::TerminalColorDepth::Ansi16 => AnsiColorDepth::Ansi16,
-        sytui_terminal::TerminalColorDepth::Ansi256 => AnsiColorDepth::Ansi256,
-        sytui_terminal::TerminalColorDepth::TrueColor => AnsiColorDepth::TrueColor,
-    };
+    let terminal_color_depth = ansi_color_depth(terminal_capabilities.color_depth);
     let profile = context.profile.as_ref();
-    let requested_color_depth =
-        match (context.color_depth, profile.and_then(|value| value.color_depth)) {
-            (Some(context_depth), Some(profile_depth)) => {
-                lower_color_depth(context_depth, profile_depth)
-            }
-            (Some(depth), None) | (None, Some(depth)) => depth,
-            (None, None) => profile.map_or(terminal_color_depth, profile_default_color_depth),
-        };
+    let color_depth = effective_color_depth(terminal_color_depth, terminal.is_headless(), context);
     let headless = terminal.is_headless();
-    let color_depth = if context.no_color || profile.is_some_and(|value| value.no_color) {
-        AnsiColorDepth::Monochrome
-    } else {
-        let available_color_depth =
-            if headless { requested_color_depth } else { terminal_color_depth };
-        lower_color_depth(requested_color_depth, available_color_depth)
-    };
     // A headless session has no terminal probe. Keep its implicit fallback
     // control-free; an explicit profile or color request is the host's proof
     // that ANSI bytes are wanted on the owned output route.
@@ -6397,14 +6397,39 @@ fn profile_default_color_depth(profile: &ParsedOutputProfile) -> AnsiColorDepth 
         OutputProfileKind::Ansi => AnsiColorDepth::Ansi16,
         OutputProfileKind::Terminfo => {
             let name = profile.name.as_deref().unwrap_or_default().to_ascii_lowercase();
-            if name.contains("truecolor") || name.contains("24bit") {
-                AnsiColorDepth::TrueColor
-            } else if name.contains("256color") {
-                AnsiColorDepth::Ansi256
-            } else {
-                AnsiColorDepth::Ansi16
-            }
+            if name.contains("256color") { AnsiColorDepth::Ansi256 } else { AnsiColorDepth::Ansi16 }
         }
+    }
+}
+
+fn effective_color_depth(
+    terminal_color_depth: AnsiColorDepth,
+    headless: bool,
+    context: &CommitContext,
+) -> AnsiColorDepth {
+    let profile = context.profile.as_ref();
+    if context.no_color
+        || profile.is_some_and(|value| value.no_color || value.kind == OutputProfileKind::Plain)
+    {
+        return AnsiColorDepth::Monochrome;
+    }
+    let requested = match (context.color_depth, profile.and_then(|value| value.color_depth)) {
+        (Some(context_depth), Some(profile_depth)) => {
+            lower_color_depth(context_depth, profile_depth)
+        }
+        (Some(depth), None) | (None, Some(depth)) => depth,
+        (None, None) => profile.map_or(terminal_color_depth, profile_default_color_depth),
+    };
+    let available = if headless { requested } else { terminal_color_depth };
+    lower_color_depth(requested, available)
+}
+
+const fn ansi_color_depth(depth: sytui_terminal::TerminalColorDepth) -> AnsiColorDepth {
+    match depth {
+        sytui_terminal::TerminalColorDepth::Monochrome => AnsiColorDepth::Monochrome,
+        sytui_terminal::TerminalColorDepth::Ansi16 => AnsiColorDepth::Ansi16,
+        sytui_terminal::TerminalColorDepth::Ansi256 => AnsiColorDepth::Ansi256,
+        sytui_terminal::TerminalColorDepth::TrueColor => AnsiColorDepth::TrueColor,
     }
 }
 
@@ -6467,18 +6492,7 @@ fn style_cache_context(terminal: &NativeTerminal, pending: &PendingCommit) -> St
     let route_generation = snapshot
         .and_then(|snapshot| snapshot.route_generation.parse::<u64>().ok())
         .unwrap_or(context.session_generation);
-    let color_depth = context
-        .color_depth
-        .or_else(|| context.profile.as_ref().and_then(|profile| profile.color_depth))
-        .or_else(|| {
-            (!terminal.is_headless()).then_some(match terminal_capabilities.color_depth {
-                sytui_terminal::TerminalColorDepth::Monochrome => AnsiColorDepth::Monochrome,
-                sytui_terminal::TerminalColorDepth::Ansi16 => AnsiColorDepth::Ansi16,
-                sytui_terminal::TerminalColorDepth::Ansi256 => AnsiColorDepth::Ansi256,
-                sytui_terminal::TerminalColorDepth::TrueColor => AnsiColorDepth::TrueColor,
-            })
-        });
-    let color_depth = color_depth.map_or(StyleColorDepth::Unknown, style_color_depth);
+    let color_depth = style_cache_color_depth(terminal, context);
     let mouse = capability_value(snapshot, &["mouse", "mouse.cell"])
         .or_else(|| context.modes.map(|modes| modes.mouse))
         .or_else(|| (!terminal.is_headless()).then_some(terminal_capabilities.mouse));
@@ -6543,6 +6557,31 @@ fn style_cache_context(terminal: &NativeTerminal, pending: &PendingCommit) -> St
         .with_environment(environment)
         .with_viewport(pending.viewport.layout(), context.scene_revision.max(1));
     mouse.map_or(style_context, |value| style_context.with_local_mouse(value))
+}
+
+fn style_cache_color_depth(terminal: &NativeTerminal, context: &CommitContext) -> StyleColorDepth {
+    let profile = context.profile.as_ref();
+    if context.no_color
+        || profile.is_some_and(|value| value.no_color || value.kind == OutputProfileKind::Plain)
+    {
+        return StyleColorDepth::Monochrome;
+    }
+    let requested = context
+        .color_depth
+        .or_else(|| profile.and_then(|value| value.color_depth))
+        .or_else(|| profile.map(profile_default_color_depth));
+    match requested {
+        Some(requested) => {
+            let effective = if terminal.is_headless() {
+                requested
+            } else {
+                lower_color_depth(requested, ansi_color_depth(terminal.capabilities().color_depth))
+            };
+            style_color_depth(effective)
+        }
+        None if terminal.is_headless() => StyleColorDepth::Unknown,
+        None => style_color_depth(ansi_color_depth(terminal.capabilities().color_depth)),
+    }
 }
 
 fn style_color_depth(depth: AnsiColorDepth) -> StyleColorDepth {
@@ -6911,13 +6950,16 @@ mod viewport_tests {
         atomic::{AtomicBool, Ordering},
     };
 
-    use super::{NativeSession, OutputFailureHook, PendingWork, RenderDelayHook};
+    use super::{
+        CommitContext, NativeSession, NativeTerminalModes, OutputFailureHook, OutputProfileKind,
+        ParsedOutputProfile, PendingWork, RenderDelayHook, ansi_color_depth, effective_color_depth,
+    };
     use crate::terminal::NativeTerminalMode;
     use crate::{
         BindingErrorKind, NativeCapabilityEvidence, NativeCapabilitySnapshot, NativeCommitContext,
         NativeMotionProperty, NativeMotionStartRequest, NativeMotionTiming,
         NativeMotionTransitionTrack, NativeMotionValue, NativeOutputProfile, NativeStyleDataState,
-        NativeStyleStateEvidence, NativeTargetBinding, NativeTerminalModes,
+        NativeStyleStateEvidence, NativeTargetBinding,
     };
     use sytui_protocol::{
         BoundedText, CURRENT_PROTOCOL_REVISION, HostHandle, Mutation, MutationBatch,
@@ -7313,6 +7355,67 @@ mod viewport_tests {
             recovery_of_transaction: None,
             selection: None,
         }
+    }
+
+    #[test]
+    fn effective_color_depth_clamps_context_and_profile_once() {
+        let mut context = CommitContext::default();
+        context.color_depth = Some(sytui_engine::AnsiColorDepth::TrueColor);
+        context.profile = Some(ParsedOutputProfile {
+            kind: OutputProfileKind::Terminfo,
+            name: Some(String::from("xterm-256color")),
+            color_depth: Some(sytui_engine::AnsiColorDepth::Ansi16),
+            no_color: false,
+            osc8: false,
+        });
+        assert_eq!(
+            effective_color_depth(
+                ansi_color_depth(sytui_terminal::TerminalColorDepth::TrueColor),
+                false,
+                &context
+            ),
+            sytui_engine::AnsiColorDepth::Ansi16
+        );
+
+        context.profile = None;
+        context.no_color = true;
+        assert_eq!(
+            effective_color_depth(
+                ansi_color_depth(sytui_terminal::TerminalColorDepth::TrueColor),
+                false,
+                &context
+            ),
+            sytui_engine::AnsiColorDepth::Monochrome
+        );
+    }
+
+    #[test]
+    fn headless_style_depth_stays_unknown_without_explicit_profile() {
+        let terminal = crate::terminal::NativeTerminal::new_headless(
+            super::DEFAULT_COLUMNS,
+            super::DEFAULT_ROWS,
+            super::DEFAULT_OUTPUT_BYTES,
+        )
+        .expect("headless terminal");
+        assert_eq!(
+            super::style_cache_color_depth(&terminal, &CommitContext::default()),
+            sytui_engine::StyleColorDepth::Unknown
+        );
+
+        let context = CommitContext {
+            profile: Some(ParsedOutputProfile {
+                kind: OutputProfileKind::Ansi,
+                name: None,
+                color_depth: None,
+                no_color: false,
+                osc8: false,
+            }),
+            ..CommitContext::default()
+        };
+        assert_eq!(
+            super::style_cache_color_depth(&terminal, &context),
+            sytui_engine::StyleColorDepth::Ansi16
+        );
     }
 
     fn native_motion_request(policy: Option<&str>) -> NativeMotionStartRequest {

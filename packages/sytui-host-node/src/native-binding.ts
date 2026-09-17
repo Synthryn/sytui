@@ -192,6 +192,7 @@ export function loadedNativeSession(
     declare readonly drainOutput: NativeSessionHandle["drainOutput"];
     declare readonly pendingOutput: NativeSessionHandle["pendingOutput"];
     declare readonly lastFrameRevision: NativeSessionHandle["lastFrameRevision"];
+    declare readonly terminalObservation?: NativeSessionHandle["terminalObservation"];
     declare readonly diagnostics: NativeSessionHandle["diagnostics"];
     declare readonly setWakeHandler: NativeSessionHandle["setWakeHandler"];
     declare readonly wakeCount: NativeSessionHandle["wakeCount"];

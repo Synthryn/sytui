@@ -115,6 +115,7 @@ export function installNativeLoadedSessionMethods(
       },
     });
   }
+  installNativeLoadedTerminalObservationMethod(target, handle, receiverGuard);
   installNativeLoadedHitTestMethod(target, handle, receiverGuard);
   if (handle.snapshot !== undefined) {
     defineProperty(target, "snapshot", {
@@ -165,6 +166,20 @@ export function installNativeLoadedSessionMethods(
       },
     });
   }
+}
+
+function installNativeLoadedTerminalObservationMethod(
+  target: NativeSessionHandle,
+  handle: NativeSessionHandle,
+  receiverGuard: NativeSessionReceiverGuard,
+): void {
+  if (handle.terminalObservation === undefined) return;
+  defineProperty(target, "terminalObservation", {
+    value: function (this: unknown) {
+      receiverGuard(this);
+      return handle.terminalObservation?.() ?? null;
+    },
+  });
 }
 
 function installNativeLoadedHitTestMethod(

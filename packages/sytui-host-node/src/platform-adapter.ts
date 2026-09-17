@@ -1,4 +1,5 @@
 import type { RouteEvidence } from "@sytui/spec";
+import type { ColorDepth } from "@sytui/core";
 import {
   formatBuild,
   hasExactOwnDataProperties,
@@ -57,6 +58,8 @@ export type PlatformRouteHint = "direct" | "pipe" | "ssh" | "tmux" | "zellij" | 
 export interface PlatformModeCapabilities {
   /** The route that produced this mode witness; peer routes must match. */
   readonly route?: PlatformRouteHint;
+  /** Color depth observed by the physical terminal owner, when available. */
+  readonly colorDepth?: ColorDepth;
   readonly alternateScreen?: boolean;
   readonly bracketedPaste?: boolean;
   readonly cursor?: boolean;

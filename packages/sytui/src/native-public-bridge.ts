@@ -5,6 +5,7 @@ import {
   type NativeSessionOwnership,
   type NativeCapabilitySnapshot,
   type NativeOutputProfile,
+  type NativeTerminalObservation,
   type NativeTerminalModes,
   type NodeTerminalApp,
   type NodeTerminalOutputOwnership,
@@ -21,10 +22,22 @@ import type { SytuiApp } from "./facade-types.ts";
 import { SytuiAppError } from "./errors.ts";
 import type { TextSelectionController } from "@sytui/controllers";
 
+const PUBLIC_NATIVE_SESSION_CONFIGURATIONS = new WeakSet<object>();
+
 export interface PublicNativeSessionConfiguration {
   readonly sessionFactory: () => NativeSessionHandle;
   readonly sessionOwnership: NativeSessionOwnership;
   readonly terminalOwnership: NodeTerminalOutputOwnership;
+  readonly observation?: NativeTerminalObservation;
+  readonly disposeIfUnstarted?: () => void;
+}
+
+function ownedConfiguration(
+  configuration: PublicNativeSessionConfiguration,
+): PublicNativeSessionConfiguration {
+  const frozen = Object.freeze(configuration);
+  PUBLIC_NATIVE_SESSION_CONFIGURATIONS.add(frozen);
+  return frozen;
 }
 
 export function publicNativeTerminalOwnership(injection: unknown): NodeTerminalOutputOwnership {
@@ -42,8 +55,9 @@ export function publicNativeTerminalOwnership(injection: unknown): NodeTerminalO
 
 /** Resolve one bounded native-session boundary for a public app. */
 export function resolvePublicNativeSession(injection: unknown): PublicNativeSessionConfiguration {
+  if (isPublicNativeSessionConfiguration(injection)) return injection;
   if (injection === undefined) {
-    return Object.freeze({
+    return ownedConfiguration({
       sessionFactory: () => createNativeSession({ headless: true }),
       sessionOwnership: "app" as const,
       terminalOwnership: "host" as const,
@@ -51,14 +65,16 @@ export function resolvePublicNativeSession(injection: unknown): PublicNativeSess
   }
   if (!isNativeSessionFactory(injection)) {
     validateNativeSession(injection);
-    return Object.freeze({
+    const observation = nativeObservation(injection);
+    return ownedConfiguration({
       sessionFactory: () => injection,
       sessionOwnership: "caller" as const,
       terminalOwnership: "native" as const,
+      observation,
     });
   }
   let created = false;
-  return Object.freeze({
+  return ownedConfiguration({
     sessionFactory: (): NativeSessionHandle => {
       if (created) {
         throw new SytuiAppError({
@@ -80,6 +96,71 @@ export function resolvePublicNativeSession(injection: unknown): PublicNativeSess
     sessionOwnership: "app" as const,
     terminalOwnership: "native" as const,
   });
+}
+
+/** Prepare an app-owned physical session before the host compiles its first style. */
+export function preparePublicNativeSession(
+  configuration: PublicNativeSessionConfiguration,
+): PublicNativeSessionConfiguration {
+  if (
+    configuration.terminalOwnership !== "native" ||
+    configuration.sessionOwnership !== "app" ||
+    configuration.observation !== undefined
+  ) {
+    return configuration;
+  }
+  const session = configuration.sessionFactory();
+  let observation: NativeTerminalObservation;
+  try {
+    observation = nativeObservation(session);
+  } catch (cause: unknown) {
+    disposeInvalidNativeSession(session);
+    throw cause;
+  }
+  let handedOff = false;
+  let disposed = false;
+  const prepared = ownedConfiguration({
+    ...configuration,
+    sessionFactory: () => {
+      handedOff = true;
+      return session;
+    },
+    observation,
+    disposeIfUnstarted: () => {
+      if (handedOff || disposed) return;
+      session.dispose();
+      disposed = true;
+    },
+  });
+  return prepared;
+}
+
+function nativeObservation(session: NativeSessionHandle): NativeTerminalObservation {
+  const observation = session.terminalObservation;
+  if (observation === undefined) {
+    return Object.freeze({
+      route: "native",
+      columns: 0,
+      rows: 0,
+      colorDepth: null,
+      inputIsTerminal: true,
+      outputIsTerminal: true,
+      headless: false,
+    });
+  }
+  const value = observation.call(session);
+  if (value === null) {
+    throw invalidNativeSession("native terminal observation was unavailable");
+  }
+  return Object.freeze(value);
+}
+
+function isPublicNativeSessionConfiguration(
+  value: unknown,
+): value is PublicNativeSessionConfiguration {
+  return value !== null && typeof value === "object"
+    ? PUBLIC_NATIVE_SESSION_CONFIGURATIONS.has(value)
+    : false;
 }
 
 function validateNativeSession(value: unknown): asserts value is NativeSessionHandle {
@@ -174,7 +255,7 @@ export function createPublicNativeBridge<State>(
     sessionFactory: nativeSession.sessionFactory,
     sessionOwnership: nativeSession.sessionOwnership,
     nativeOutputOwnership: nativeSession.terminalOwnership,
-    profile: assembled.selection.profile satisfies NativeOutputProfile,
+    profile: nativeOutputProfile(nativeSession.observation, assembled.selection.profile),
     capabilitySnapshot: () =>
       assembled.capabilities.snapshot.capabilities satisfies NativeCapabilitySnapshot,
     modes: assembled.selection.modes satisfies NativeTerminalModes,
@@ -212,6 +293,7 @@ export function createPublicNativeBridge<State>(
   assembled.host.attachNativeOutputAuthority(() => nativeBridge.start());
   return (
     assembled.app.setBeforeHostClose(async () => {
+      nativeSession.disposeIfUnstarted?.();
       // Native disposal failures are included in the attached facade's close
       // report; they must not prevent the physical host from detaching its
       // host stream listeners and host-owned flow state; native mode restoration
@@ -228,6 +310,23 @@ export function createPublicNativeBridge<State>(
     }),
     nativeBridge
   );
+}
+
+function nativeOutputProfile(
+  observation: NativeTerminalObservation | undefined,
+  profile: NativeOutputProfile,
+): NativeOutputProfile {
+  if (
+    observation?.headless !== false ||
+    !observation.outputIsTerminal ||
+    profile.kind !== "plain"
+  ) {
+    return profile;
+  }
+  if (observation.colorDepth === null || observation.colorDepth === "monochrome") {
+    return { kind: "plain" };
+  }
+  return { kind: "ansi", colorDepth: observation.colorDepth };
 }
 
 function sessionRenderDimensions(

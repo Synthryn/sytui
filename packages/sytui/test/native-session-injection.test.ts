@@ -1,8 +1,13 @@
 import { describe, expect, it, vi } from "vitest";
 
 import { registerLoadedNativeSession } from "../../sytui-host-node/src/native.ts";
-import { resolvePublicNativeSession } from "../src/native-public-bridge.ts";
+import { createApp } from "../src/index.ts";
+import {
+  preparePublicNativeSession,
+  resolvePublicNativeSession,
+} from "../src/native-public-bridge.ts";
 import { FramedFakeNativeSession } from "./native-facade-fixtures.ts";
+import { appOptions, TestInput, TestOutput } from "./public-facade-fixtures.tsx";
 
 describe("public native session injection", () => {
   it("borrows a supplied session", () => {
@@ -49,5 +54,50 @@ describe("public native session injection", () => {
 
     expect(() => injection.sessionFactory()).toThrow("native session injection was rejected");
     expect(session.disposeCalls()).toBe(1);
+  });
+
+  it("uses native physical color evidence before compiling the first frame", async () => {
+    const session = new FramedFakeNativeSession();
+    Object.defineProperty(session, "terminalObservation", {
+      value: () => ({
+        route: "posix",
+        columns: 80,
+        rows: 24,
+        colorDepth: "ansi16",
+        inputIsTerminal: true,
+        outputIsTerminal: true,
+        headless: false,
+      }),
+    });
+    registerLoadedNativeSession(session);
+    const input = new TestInput();
+    const output = new TestOutput();
+    const base = appOptions(input, output, {
+      environment: {
+        inputIsTTY: true,
+        outputIsTTY: false,
+        platform: "linux",
+        rawModeAvailable: true,
+      },
+      nativeSession: () => session,
+    });
+    const app = createApp({ ...base, styleEnvironment: { colorDepth: "truecolor" } });
+
+    expect(app.styleEnvironment).toMatchObject({ colorDepth: "ansi16", noColor: false });
+    await app.dispose();
+    expect(session.disposeCalls()).toBe(1);
+  });
+
+  it("keeps unstarted disposal retryable when restoration fails", () => {
+    const session = new FramedFakeNativeSession();
+    registerLoadedNativeSession(session);
+    const configuration = preparePublicNativeSession(resolvePublicNativeSession(() => session));
+    session.disposeError = new Error("restore failed");
+
+    expect(() => configuration.disposeIfUnstarted?.()).toThrow("restore failed");
+    session.disposeError = null;
+    configuration.disposeIfUnstarted?.();
+
+    expect(session.disposeCalls()).toBe(2);
   });
 });

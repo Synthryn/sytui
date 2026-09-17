@@ -4,6 +4,7 @@ import {
   type ConptyBuildConfiguration,
   type PlatformModeCapabilities,
   type PlatformMouseCapturePolicy,
+  type PlatformProfileSelection,
   type PlatformRouteHint,
 } from "./platform-adapter.ts";
 import {
@@ -13,6 +14,7 @@ import {
   HitTester,
   type StyleEnvironment,
 } from "@sytui/core";
+import type { NativeTerminalObservation } from "./native-public-types.ts";
 import {
   createTerminalApp,
   TerminalAppError,
@@ -82,6 +84,8 @@ export interface TerminalAppFacadeOptions<State, Root> extends Omit<TerminalAppO
 
 export interface TerminalAppHostEnvironment {
   readonly capabilities?: PlatformModeCapabilities;
+  /** Immutable facts captured by a native terminal owner before rendering. */
+  readonly nativeObservation?: NativeTerminalObservation;
   /** Optional color capability declaration from COLORTERM. */
   readonly colorTerm?: string;
   readonly conptyBuild?: ConptyBuildConfiguration;
@@ -455,25 +459,37 @@ function resolveStyleEnvironment<State, Root>(
 ): Readonly<StyleEnvironment> {
   const hostEnvironment = options.environment ?? {};
   const outputIsTTY = hostEnvironment.outputIsTTY ?? false;
-  const colorTerm = hostEnvironment.colorTerm;
-  const term = hostEnvironment.term;
-  const ambientNoColor = hostEnvironment.noColor ?? false;
   const selection = selectPlatformProfile({
     ...hostEnvironment,
     ...(options.mouseCapture === undefined ? {} : { mouseCapture: options.mouseCapture }),
   });
+  const { nativeObservation, physicalColorDepth, conservativeNoColor } = resolveColorEnvironment(
+    hostEnvironment,
+    outputIsTTY,
+    selection,
+  );
   const defaults: StyleEnvironment = Object.freeze({
-    ascii: ambientNoColor || !outputIsTTY || term === "dumb",
-    colorDepth:
-      ambientNoColor || !outputIsTTY || term === "dumb"
-        ? "monochrome"
-        : termColorDepth(colorTerm, term),
+    ascii: conservativeNoColor,
+    colorDepth: conservativeNoColor ? "monochrome" : physicalColorDepth,
     mouse: selection.modes.mouse,
-    noColor: ambientNoColor || !outputIsTTY || term === "dumb",
+    noColor: conservativeNoColor,
   });
   const explicit = options.styleEnvironment;
-  if (explicit !== undefined) validateStyleOverride(explicit, defaults, selection.modes.mouse);
-  const merged = { ...defaults, ...explicit };
+  if (explicit !== undefined)
+    validateStyleOverride(
+      explicit,
+      defaults,
+      selection.modes.mouse,
+      nativeObservation !== undefined,
+    );
+  const merged = {
+    ...defaults,
+    ...explicit,
+    colorDepth: minColorDepth(
+      explicit?.colorDepth ?? defaults.colorDepth ?? "monochrome",
+      physicalColorDepth,
+    ),
+  };
   if (merged.noColor === true || merged.colorDepth === "monochrome") {
     merged.noColor = true;
     merged.colorDepth = "monochrome";
@@ -481,29 +497,101 @@ function resolveStyleEnvironment<State, Root>(
   return Object.freeze(merged);
 }
 
+function resolveColorEnvironment(
+  hostEnvironment: TerminalAppHostEnvironment,
+  outputIsTTY: boolean,
+  selection: PlatformProfileSelection,
+): Readonly<{
+  readonly nativeObservation: NativeTerminalObservation | undefined;
+  readonly physicalColorDepth: NonNullable<StyleEnvironment["colorDepth"]>;
+  readonly conservativeNoColor: boolean;
+}> {
+  const nativeObservation = hostEnvironment.nativeObservation;
+  const nativePhysical = nativeObservation !== undefined && !nativeObservation.headless;
+  const nativePhysicalOutput = nativePhysical && nativeObservation.outputIsTerminal;
+  const nativeHeadless = nativeObservation?.headless === true;
+  const observedColorDepth = nativePhysical
+    ? nativeObservation.outputIsTerminal
+      ? (nativeObservation.colorDepth ?? "monochrome")
+      : "monochrome"
+    : nativeHeadless
+      ? undefined
+      : colorDepthValue(hostEnvironment.capabilities?.colorDepth);
+  const routeColorDepth =
+    nativeHeadless || (selection.kind === "plain" && !nativePhysicalOutput)
+      ? "monochrome"
+      : termColorDepth(hostEnvironment.colorTerm, hostEnvironment.term);
+  const physicalColorDepth = observedColorDepth ?? routeColorDepth;
+  const conservativeNoColor =
+    (hostEnvironment.noColor ?? false) ||
+    (!outputIsTTY && !nativePhysicalOutput) ||
+    (hostEnvironment.term === "dumb" && !nativePhysicalOutput) ||
+    (selection.kind === "plain" && !nativePhysicalOutput) ||
+    physicalColorDepth === "monochrome";
+  return Object.freeze({ nativeObservation, physicalColorDepth, conservativeNoColor });
+}
+
 function termColorDepth(
   colorTerm: string | undefined,
   term: string | undefined,
-): "ansi16" | "ansi256" | "truecolor" {
-  const normalizedColorTerm = colorTerm?.toLowerCase() ?? "";
+): "monochrome" | "ansi16" | "ansi256" | "truecolor" {
+  const normalizedTerm = term?.trim().toLowerCase() ?? "";
+  if (
+    normalizedTerm.length === 0 ||
+    normalizedTerm === "dumb" ||
+    normalizedTerm === "truecolor" ||
+    normalizedTerm === "24bit" ||
+    normalizedTerm === "unknown"
+  ) {
+    return "monochrome";
+  }
+  const normalizedColorTerm = colorTerm?.trim().toLowerCase() ?? "";
   if (normalizedColorTerm === "truecolor" || normalizedColorTerm === "24bit") {
     return "truecolor";
   }
-  const normalizedTerm = term?.toLowerCase() ?? "";
-  if (normalizedTerm.includes("truecolor") || normalizedTerm.includes("24bit")) return "truecolor";
   if (normalizedTerm.includes("256color")) return "ansi256";
   return "ansi16";
+}
+
+function minColorDepth(
+  requested: NonNullable<StyleEnvironment["colorDepth"]>,
+  physical: NonNullable<StyleEnvironment["colorDepth"]>,
+): NonNullable<StyleEnvironment["colorDepth"]> {
+  return colorDepthRank(requested) <= colorDepthRank(physical) ? requested : physical;
+}
+
+function colorDepthRank(depth: NonNullable<StyleEnvironment["colorDepth"]>): number {
+  switch (depth) {
+    case "monochrome":
+      return 0;
+    case "ansi16":
+      return 1;
+    case "ansi256":
+      return 2;
+    case "truecolor":
+      return 3;
+  }
+}
+
+function colorDepthValue(value: unknown): StyleEnvironment["colorDepth"] {
+  return value === "monochrome" ||
+    value === "ansi16" ||
+    value === "ansi256" ||
+    value === "truecolor"
+    ? value
+    : undefined;
 }
 
 function validateStyleOverride(
   override: StyleEnvironment,
   defaults: StyleEnvironment,
   mouseCapability: boolean,
+  hasNativeObservation: boolean,
 ): void {
-  if (override.noColor === false && defaults.noColor === true) {
+  if (override.noColor === false && defaults.noColor === true && !hasNativeObservation) {
     throw incoherentStyleOverride("noColor=false cannot override a no-color terminal");
   }
-  if (override.colorDepth !== undefined && defaults.noColor === true) {
+  if (override.colorDepth !== undefined && defaults.noColor === true && !hasNativeObservation) {
     if (override.colorDepth !== "monochrome") {
       throw incoherentStyleOverride("a color depth cannot override a no-color terminal");
     }

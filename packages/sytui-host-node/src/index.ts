@@ -277,6 +277,7 @@ export {
   nativeSessionOptionalInputCapabilities,
   resolveNativeArtifactPath,
 } from "./native.ts";
+export type { NativeTerminalObservation } from "./native.ts";
 export { createLinuxSealedExecutable } from "./sealed-executable.ts";
 export { EmbeddedStyleBundleError, loadEmbeddedStyleBundle } from "./style-bundle.ts";
 export type {

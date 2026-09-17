@@ -97,6 +97,19 @@ pub struct NativeSessionOptions {
     pub headless: Option<bool>,
 }
 
+/// Immutable terminal facts captured before the native session admits frames.
+#[derive(Debug, Clone)]
+#[napi(object)]
+pub struct NativeTerminalObservation {
+    pub route: String,
+    pub columns: u32,
+    pub rows: u32,
+    pub color_depth: Option<String>,
+    pub input_is_terminal: bool,
+    pub output_is_terminal: bool,
+    pub headless: bool,
+}
+
 /// Authoritative metadata returned after an embedded StyleBundle is admitted.
 #[derive(Debug)]
 #[napi(object)]
@@ -2224,6 +2237,16 @@ impl NativeSession {
         self.last_applied_commit_handle().map_err(Into::into)
     }
 
+    /// Returns immutable terminal facts captured before the first frame.
+    ///
+    /// Headless sessions return a headless observation without color proof;
+    /// physical sessions return the platform-owned color depth instead of an
+    /// ambient host hint.
+    #[napi]
+    pub fn terminal_observation(&self) -> napi::Result<Option<NativeTerminalObservation>> {
+        self.terminal_observation_handle().map_err(Into::into)
+    }
+
     /// Resolves one terminal cell through the current Rust-owned hit-test map.
     ///
     /// `pointer_id` is optional for an uncaptured query and uses the native
@@ -2413,6 +2436,20 @@ mod tests {
         let session = NativeSession::new_headless_handle();
 
         assert!(!session.is_disposed_handle().expect("state lock"));
+    }
+
+    #[test]
+    fn headless_observation_keeps_color_unknown_without_explicit_profile() {
+        let session = NativeSession::new_headless_handle();
+        let observation = session
+            .terminal_observation_handle()
+            .expect("observation lock")
+            .expect("worker observation");
+
+        assert!(observation.headless);
+        assert_eq!(observation.color_depth, None);
+        assert!(!observation.input_is_terminal);
+        assert!(!observation.output_is_terminal);
     }
 
     #[test]

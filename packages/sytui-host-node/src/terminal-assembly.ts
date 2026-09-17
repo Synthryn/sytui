@@ -55,6 +55,7 @@ import {
 } from "./terminal-assembly-validation.ts";
 import type { PlatformEncoderProfile } from "./platform-profile.ts";
 import type { ExternalOutputMode, ScreenMode, TerminalScreenOptions } from "./screen.ts";
+import type { NativeTerminalObservation } from "./native-public-types.ts";
 
 /** Public source/facade options retain one explicit session witness. */
 export interface TerminalAppFactoryOptions<State, Root> extends TerminalAppFacadeOptions<
@@ -70,6 +71,8 @@ export interface NodeTerminalEnvironment {
   readonly route?: PlatformRouteHint;
   /** Optional mode witness scoped to the selected route. */
   readonly capabilities?: PlatformModeCapabilities;
+  /** Immutable facts captured by a native terminal owner before rendering. */
+  readonly nativeObservation?: NativeTerminalObservation;
   /** Optional physical mouse-reporting policy; omitted preserves route defaults. */
   readonly mouseCapture?: PlatformMouseCapturePolicy;
   readonly conptyBuild?: ConptyBuildConfiguration;

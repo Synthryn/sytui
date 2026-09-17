@@ -10,6 +10,7 @@ import type {
   PlatformRouteHint,
   PlatformRouteConfiguration,
 } from "./platform-adapter.ts";
+import type { ColorDepth } from "@sytui/core";
 import type { EncoderProfile } from "./platform-profile.ts";
 import {
   isPlatformIdentifier,
@@ -314,6 +315,7 @@ function parseProfileSelectionInput(value: unknown): ProfileSelectionEvidence | 
     "term",
     "capabilities",
     "mouseCapture",
+    "nativeObservation",
   ]);
   try {
     const keys = Reflect.ownKeys(value);
@@ -408,6 +410,7 @@ function parseModeCapabilities(value: unknown): PlatformModeCapabilities | null 
   const allowed = new Set<string>([
     "alternateScreen",
     "bracketedPaste",
+    "colorDepth",
     "cursor",
     "mouse",
     "route",
@@ -418,7 +421,7 @@ function parseModeCapabilities(value: unknown): PlatformModeCapabilities | null 
     if (prototype !== Object.prototype && prototype !== null) return null;
     const keys = Reflect.ownKeys(value);
     if (keys.some((key) => typeof key !== "string" || !allowed.has(key))) return null;
-    const parsed: Record<string, boolean | PlatformRouteHint> = {};
+    const parsed: Record<string, boolean | ColorDepth | PlatformRouteHint> = {};
     for (const key of keys) {
       if (typeof key !== "string") return null;
       const descriptor = Object.getOwnPropertyDescriptor(value, key);
@@ -429,6 +432,9 @@ function parseModeCapabilities(value: unknown): PlatformModeCapabilities | null 
       if (key === "route") {
         if (!isPlatformRouteHint(descriptorValue)) return null;
         parsed[key] = descriptorValue;
+      } else if (key === "colorDepth") {
+        if (!isColorDepth(descriptorValue)) return null;
+        parsed[key] = descriptorValue;
       } else {
         if (typeof descriptorValue !== "boolean") return null;
         parsed[key] = descriptorValue;
@@ -438,6 +444,12 @@ function parseModeCapabilities(value: unknown): PlatformModeCapabilities | null 
   } catch {
     return null;
   }
+}
+
+function isColorDepth(value: unknown): value is ColorDepth {
+  return (
+    value === "monochrome" || value === "ansi16" || value === "ansi256" || value === "truecolor"
+  );
 }
 
 function applyModeCapabilities(

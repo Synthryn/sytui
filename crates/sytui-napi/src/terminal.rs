@@ -26,6 +26,7 @@ use sytui_terminal::{
     TransferRouteEvidence, WritePolicy, WriteReceipt,
 };
 
+use crate::NativeTerminalObservation;
 use crate::{BindingError, BindingResult};
 
 /// Default viewport used before a headless host supplies a resize record.
@@ -1246,6 +1247,33 @@ impl NativeTerminal {
         match &self.backend {
             NativeTerminalBackend::Physical { session, .. } => session.capabilities(),
             NativeTerminalBackend::Injected { session, .. } => session.capabilities(),
+        }
+    }
+
+    pub(super) fn observation(&self) -> NativeTerminalObservation {
+        let size = self.session_size();
+        let (color_depth, input_is_terminal, output_is_terminal, route) = match &self.backend {
+            NativeTerminalBackend::Physical { .. } => (
+                Some(match self.capabilities().color_depth {
+                    sytui_terminal::TerminalColorDepth::Monochrome => "monochrome",
+                    sytui_terminal::TerminalColorDepth::Ansi16 => "ansi16",
+                    sytui_terminal::TerminalColorDepth::Ansi256 => "ansi256",
+                    sytui_terminal::TerminalColorDepth::TrueColor => "truecolor",
+                }),
+                true,
+                true,
+                if cfg!(windows) { "windows" } else { "posix" },
+            ),
+            NativeTerminalBackend::Injected { .. } => (None, false, false, "headless"),
+        };
+        NativeTerminalObservation {
+            route: String::from(route),
+            columns: u32::from(size.columns),
+            rows: u32::from(size.rows),
+            color_depth: color_depth.map(String::from),
+            input_is_terminal,
+            output_is_terminal,
+            headless: self.is_headless(),
         }
     }
 

@@ -11,6 +11,7 @@ import type {
   NativeHitTestReceipt,
   NativeSemanticEvent,
   NativeSessionHandle,
+  NativeTerminalObservation,
 } from "./native-public-types.ts";
 import type { NativeCommitContext } from "./native-context.ts";
 import {
@@ -460,6 +461,7 @@ export function nativeOptionalSessionMethods(
 ): NativeOptionalSessionMethods {
   const lastAppliedCommit = value.last_applied_commit ?? value.lastAppliedCommit;
   const snapshot = value.snapshot;
+  const terminalObservation = value.terminal_observation ?? value.terminalObservation;
   const pendingReadyEvents = value.pending_ready_events ?? value.pendingReadyEvents;
   const pendingReadyInputEvents = value.pending_ready_input_events ?? value.pendingReadyInputEvents;
   return {
@@ -498,6 +500,19 @@ export function nativeOptionalSessionMethods(
       receiverGuard,
       invalidArtifact,
     ),
+    ...(isFunction(terminalObservation)
+      ? {
+          terminalObservation: guardedNativeMethod<[], NativeTerminalObservation | null>(
+            receiverGuard,
+            () =>
+              nativeTerminalObservation(
+                terminalObservation.call(value),
+                artifactPath,
+                invalidArtifact,
+              ),
+          ),
+        }
+      : {}),
     ...(isFunction(snapshot)
       ? {
           snapshot: guardedNativeMethod<[], NativeAuthoritySnapshot | null>(receiverGuard, () =>
@@ -507,6 +522,52 @@ export function nativeOptionalSessionMethods(
       : {}),
     ...nativeOptionalOutputMethods(value, artifactPath, invalidArtifact, receiverGuard),
   };
+}
+
+function nativeTerminalObservation(
+  value: unknown,
+  artifactPath: string,
+  invalidArtifact: NativeArtifactFailure,
+): NativeTerminalObservation | null {
+  if (value === null) return null;
+  if (!isRecord(value)) {
+    throw invalidArtifact("the artifact returned an invalid terminal observation", artifactPath);
+  }
+  const route = value.route;
+  const columns = value.columns;
+  const rows = value.rows;
+  const colorDepth = value.colorDepth;
+  const inputIsTerminal = value.inputIsTerminal;
+  const outputIsTerminal = value.outputIsTerminal;
+  const headless = value.headless;
+  if (
+    typeof route !== "string" ||
+    route.length === 0 ||
+    !isSafeCount(columns) ||
+    !isSafeCount(rows) ||
+    (colorDepth !== null &&
+      colorDepth !== "monochrome" &&
+      colorDepth !== "ansi16" &&
+      colorDepth !== "ansi256" &&
+      colorDepth !== "truecolor") ||
+    typeof inputIsTerminal !== "boolean" ||
+    typeof outputIsTerminal !== "boolean" ||
+    typeof headless !== "boolean"
+  ) {
+    throw invalidArtifact(
+      "the artifact returned malformed terminal observation fields",
+      artifactPath,
+    );
+  }
+  return Object.freeze({
+    route,
+    columns,
+    rows,
+    colorDepth,
+    inputIsTerminal,
+    outputIsTerminal,
+    headless,
+  });
 }
 
 function nativeOptionalFailedCommitMethods(

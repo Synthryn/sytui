@@ -26,6 +26,7 @@ import {
 } from "./platform-adapter.ts";
 import {
   isFacadeOptions,
+  isRecord,
   rejectUnsupportedNodeJobControl,
   rejectUnsupportedNodeScreenMode,
   resolveNodeTerminalOwnership,
@@ -164,6 +165,9 @@ function resolveNodeEnvironment<State, Root>(
     ...(hostEnvironment.capabilities === undefined
       ? {}
       : { capabilities: hostEnvironment.capabilities }),
+    ...(hostEnvironment.nativeObservation === undefined
+      ? {}
+      : { nativeObservation: hostEnvironment.nativeObservation }),
     ...(mouseCapture === undefined ? {} : { mouseCapture }),
     ...(hostEnvironment.term === undefined ? {} : { term: hostEnvironment.term }),
     ...(route === undefined ? {} : { route }),
@@ -218,6 +222,7 @@ function resolveHostEnvironment(
     const configuredRoute = environment?.route;
     const configuredColorTerm = environment?.colorTerm;
     const configuredTerm = environment?.term;
+    const configuredNativeObservation = environment?.nativeObservation;
     if (
       !isValidHostEnvironmentConfiguration(
         configuredInputIsTTY,
@@ -226,6 +231,7 @@ function resolveHostEnvironment(
         configuredRoute,
         configuredColorTerm,
         configuredTerm,
+        configuredNativeObservation,
       )
     ) {
       return conservativeHostEnvironment(ambient);
@@ -243,6 +249,9 @@ function resolveHostEnvironment(
       ...(environment?.capabilities === undefined
         ? {}
         : { capabilities: environment.capabilities }),
+      ...(environment?.nativeObservation === undefined
+        ? {}
+        : { nativeObservation: environment.nativeObservation }),
       ...(configuredTerm === undefined && ambient.term === undefined
         ? {}
         : { term: configuredTerm ?? ambient.term }),
@@ -259,6 +268,7 @@ function isValidHostEnvironmentConfiguration(
   route: unknown,
   colorTerm: unknown,
   term: unknown,
+  nativeObservation: unknown,
 ): boolean {
   return (
     isOptionalBoolean(inputIsTTY) &&
@@ -266,7 +276,33 @@ function isValidHostEnvironmentConfiguration(
     isOptionalBoolean(outputIsTTY) &&
     (route === undefined || isPlatformRouteHint(route)) &&
     (colorTerm === undefined || (typeof colorTerm === "string" && colorTerm.length > 0)) &&
-    (term === undefined || (typeof term === "string" && term.length > 0))
+    (term === undefined || (typeof term === "string" && term.length > 0)) &&
+    (nativeObservation === undefined || isNativeTerminalObservation(nativeObservation))
+  );
+}
+
+function isNativeTerminalObservation(value: unknown): boolean {
+  if (!isRecord(value)) return false;
+  const observation = value;
+  const columns = observation.columns;
+  const rows = observation.rows;
+  const colorDepth = observation.colorDepth;
+  return (
+    typeof observation.route === "string" &&
+    typeof columns === "number" &&
+    Number.isSafeInteger(columns) &&
+    columns >= 0 &&
+    typeof rows === "number" &&
+    Number.isSafeInteger(rows) &&
+    rows >= 0 &&
+    (colorDepth === null ||
+      colorDepth === "monochrome" ||
+      colorDepth === "ansi16" ||
+      colorDepth === "ansi256" ||
+      colorDepth === "truecolor") &&
+    typeof observation.inputIsTerminal === "boolean" &&
+    typeof observation.outputIsTerminal === "boolean" &&
+    typeof observation.headless === "boolean"
   );
 }
 

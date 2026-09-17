@@ -22,7 +22,13 @@ import {
 } from "./app-lifecycle.ts";
 import type { TextSelectionController } from "@sytui/controllers";
 import type { createActionInteractionOptions } from "./input-binding.ts";
-import { attachPublicNativeApp, publicNativeTerminalOwnership } from "./native-public-bridge.ts";
+import {
+  attachPublicNativeApp,
+  preparePublicNativeSession,
+  publicNativeTerminalOwnership,
+  resolvePublicNativeSession,
+  type PublicNativeSessionConfiguration,
+} from "./native-public-bridge.ts";
 import type { trackNativeRoot } from "./native-facade.ts";
 import type { createPublicInteraction } from "./public-interaction.ts";
 import {
@@ -252,51 +258,78 @@ export function assemblePublicApp<State>(request: PublicAppAssemblyRequest<State
   readonly app: SytuiApp<State>;
   readonly resize: (columns: number, rows: number) => void;
 }> {
-  let callbacks: ReturnType<typeof bindJobControlCallbacks> = [() => undefined, () => undefined];
-  const assembled = assembleConfiguredPublicNodeApp({
-    advanced: request.advanced,
-    dimensions: request.configuredDimensions,
-    terminalDimensions: request.configuredDimensions,
-    interaction: request.interaction,
-    beforeSourceCleanup: request.interactionLifecycle.close,
-    jobControlResume: () => callbacks[1](),
-    jobControlOptions: request.jobControlOptions,
-    jobControlSuspended: () => callbacks[0](),
-    onRead: request.onRead,
-    parserLimits: request.parserLimits,
-    renderRoot: request.renderRoot,
-    resourceProfile: normalizeTerminalResourceProfile(
-      request.advanced?.resourceProfile ?? DEFAULT_RESOURCE_PROFILE,
-    ),
-    source: request.source,
-    styleEnvironment: request.styleEnvironment,
-  });
-  request.onAssembled(assembled);
-  callbacks = bindJobControlCallbacks(assembled.app);
-  const interactionApp = bindAssembledPublicApp<State>(
-    assembled,
-    request.interactionSurface,
-    request.keymap,
-    request.lifecycle.signal,
-    request.interactionOptions,
-    request.interactionLifecycle,
-    request.textSelection,
-    request.ownsTextSelection,
+  const nativeSession = preparePublicNativeSession(
+    resolvePublicNativeSession(request.advanced?.nativeSession),
   );
-  request.onInteractionApp(interactionApp);
-  return attachPublicNativeApp({
-    assembled,
-    consumeInterrupts: request.advanced?.interrupts?.enabled !== false,
-    dimensions: request.dimensions,
-    interaction: interactionApp,
-    nativeSession: request.advanced?.nativeSession,
-    styleEnvironment: assembled.app.styleEnvironment,
-    source: request.source,
-    suppressNativeResize: request.suppressNativeResize,
-    theme: request.canonicalRenderOptions.theme,
-    trackedRoot: request.trackedRoot,
-    textSelection: request.textSelection,
-  });
+  const advanced = nativeAssemblyOptions(request.advanced, nativeSession);
+  let callbacks: ReturnType<typeof bindJobControlCallbacks> = [() => undefined, () => undefined];
+  try {
+    const assembled = assembleConfiguredPublicNodeApp({
+      advanced,
+      dimensions: request.configuredDimensions,
+      terminalDimensions: request.configuredDimensions,
+      interaction: request.interaction,
+      beforeSourceCleanup: request.interactionLifecycle.close,
+      jobControlResume: () => callbacks[1](),
+      jobControlOptions: request.jobControlOptions,
+      jobControlSuspended: () => callbacks[0](),
+      onRead: request.onRead,
+      parserLimits: request.parserLimits,
+      renderRoot: request.renderRoot,
+      resourceProfile: normalizeTerminalResourceProfile(
+        request.advanced?.resourceProfile ?? DEFAULT_RESOURCE_PROFILE,
+      ),
+      source: request.source,
+      styleEnvironment: request.styleEnvironment,
+    });
+    request.onAssembled(assembled);
+    callbacks = bindJobControlCallbacks(assembled.app);
+    const interactionApp = bindAssembledPublicApp<State>(
+      assembled,
+      request.interactionSurface,
+      request.keymap,
+      request.lifecycle.signal,
+      request.interactionOptions,
+      request.interactionLifecycle,
+      request.textSelection,
+      request.ownsTextSelection,
+    );
+    request.onInteractionApp(interactionApp);
+    return attachPublicNativeApp({
+      assembled,
+      consumeInterrupts: request.advanced?.interrupts?.enabled !== false,
+      dimensions: request.dimensions,
+      interaction: interactionApp,
+      nativeSession,
+      styleEnvironment: assembled.app.styleEnvironment,
+      source: request.source,
+      suppressNativeResize: request.suppressNativeResize,
+      theme: request.canonicalRenderOptions.theme,
+      trackedRoot: request.trackedRoot,
+      textSelection: request.textSelection,
+    });
+  } catch (cause: unknown) {
+    try {
+      nativeSession.disposeIfUnstarted?.();
+    } catch {
+      // Preserve the original assembly failure at this boundary.
+    }
+    throw cause;
+  }
+}
+
+function nativeAssemblyOptions(
+  advanced: SytuiAdvancedAppOptions | undefined,
+  nativeSession: PublicNativeSessionConfiguration,
+): SytuiAdvancedAppOptions {
+  const environment =
+    nativeSession.observation === undefined
+      ? advanced?.environment
+      : { ...advanced?.environment, nativeObservation: nativeSession.observation };
+  return {
+    ...advanced,
+    ...(environment === undefined ? {} : { environment }),
+  };
 }
 
 type ConfiguredPublicNodeAssemblyRequest<State> = PublicNodeAssemblyRequest<State> & {

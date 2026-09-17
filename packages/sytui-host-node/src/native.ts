@@ -60,6 +60,7 @@ export type {
   NativeSemanticEvent,
   NativeSessionDiagnostics,
   NativeSessionHandle,
+  NativeTerminalObservation,
   NativeTargetBinding,
   NativeTerminalModes,
   NativeTextSelection,
