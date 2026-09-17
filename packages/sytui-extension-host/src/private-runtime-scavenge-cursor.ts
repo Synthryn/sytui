@@ -1,0 +1,387 @@
+import {
+  constants,
+  fstatSync,
+  fsyncSync,
+  lstatSync,
+  mkdtempSync,
+  openSync,
+  readSync,
+  rmdirSync,
+  unlinkSync,
+} from "node:fs";
+import { join } from "node:path";
+import {
+  PRIVATE_RUNTIME_LOCK_MODE,
+  PRIVATE_RUNTIME_NOFOLLOW,
+  closePrivateRuntimeDescriptor,
+  isPrivateRuntimeLockStats,
+  isPrivateRuntimeDirectoryStats,
+  writePrivateRuntimeBytes,
+  type CleanupBudget,
+} from "./private-runtime-cleanup.ts";
+import {
+  consumeCleanupBudget,
+  currentUserId,
+  isPrivateRuntimeRootStats,
+} from "./private-runtime-shared.ts";
+import { retirePrivateRuntimeEntry } from "./private-runtime-retirement.ts";
+import { decodeUtf8, encodeUtf8 } from "./trusted-bytes.ts";
+import type {
+  ScavengeCursor,
+  ScavengeCursorLocation,
+  ScavengeParent,
+} from "./private-runtime-scavenge.ts";
+
+export const PRIVATE_RUNTIME_CURSOR_FILE = ".sytui-scavenge-cursor" as const;
+export const PRIVATE_RUNTIME_CURSOR_BYTES = 512;
+export const PRIVATE_RUNTIME_CURSOR_TEMP_PREFIX = ".sytui-scavenge-cursor-" as const;
+export const PRIVATE_RUNTIME_CURSOR_HEADER = "sytui-scavenge-cursor-v3" as const;
+export const PRIVATE_RUNTIME_CURSOR_LEGACY_HEADER = "sytui-scavenge-cursor-v2" as const;
+export const PRIVATE_RUNTIME_CURSOR_PARTITIONS = 16;
+export const PRIVATE_RUNTIME_CURSOR_MAX_RESTARTS = 2;
+export const PRIVATE_RUNTIME_CURSOR_RETIRED_PATTERN =
+  /^\.sytui-scavenge-cursor-retired-[0-9]+-[A-Za-z0-9]+$/u;
+
+export function partitionForName(name: string): number {
+  let hash = 2_166_136_261;
+  for (const byte of Buffer.from(name, "utf8")) hash = Math.imul(hash ^ byte, 16_777_619);
+  return (hash >>> 0) % PRIVATE_RUNTIME_CURSOR_PARTITIONS;
+}
+
+export function readScavengeCursor(parent: ScavengeParent): ScavengeCursor | null {
+  const location = parent.cursor;
+  if (location === null || !matchesScavengeCursorLocation(location)) return null;
+  const path = join(location.path, PRIVATE_RUNTIME_CURSOR_FILE);
+  let descriptor: number | null = null;
+  try {
+    if (!matchesScavengeParent(parent)) return null;
+    descriptor = openSync(path, constants.O_RDONLY | PRIVATE_RUNTIME_NOFOLLOW);
+    const stats = fstatSync(descriptor, { bigint: false });
+    if (!isPrivateRuntimeLockStats(stats) || stats.nlink !== 1) return null;
+    const bytes = new Uint8Array(PRIVATE_RUNTIME_CURSOR_BYTES);
+    const length = readSync(descriptor, bytes, 0, bytes.byteLength, 0);
+    if (length <= 0 || length >= bytes.byteLength) return null;
+    return parseScavengeCursor(decodeUtf8(bytes.subarray(0, length)));
+  } catch {
+    return null;
+  } finally {
+    if (descriptor !== null) closePrivateRuntimeDescriptor(descriptor);
+  }
+}
+
+function parseScavengeCursor(value: string): ScavengeCursor | null {
+  const start = new RegExp(
+    `^${PRIVATE_RUNTIME_CURSOR_HEADER}\\npartition=(\\d+)\\nstart\\n$`,
+    "u",
+  ).exec(value);
+  if (start?.[1] !== undefined) {
+    const partition = Number(start[1]);
+    return Number.isSafeInteger(partition) && partition < PRIVATE_RUNTIME_CURSOR_PARTITIONS
+      ? { kind: "start", partition }
+      : null;
+  }
+  const match = new RegExp(
+    `^${PRIVATE_RUNTIME_CURSOR_HEADER}\\npartition=(\\d+)\\nname=([A-Za-z0-9._-]+)\\ndev=(\\d+)\\nino=(\\d+)\\nrestarts=(\\d+)\\n$`,
+    "u",
+  ).exec(value);
+  if (
+    match?.[1] !== undefined &&
+    match[2] !== undefined &&
+    match[3] !== undefined &&
+    match[4] !== undefined &&
+    match[5] !== undefined
+  ) {
+    const partition = Number(match[1]);
+    const restarts = Number(match[5]);
+    if (
+      Number.isSafeInteger(partition) &&
+      partition < PRIVATE_RUNTIME_CURSOR_PARTITIONS &&
+      Number.isSafeInteger(restarts) &&
+      restarts >= 0 &&
+      restarts <= PRIVATE_RUNTIME_CURSOR_MAX_RESTARTS
+    )
+      return {
+        kind: "entry",
+        partition,
+        name: match[2],
+        device: match[3],
+        inode: match[4],
+        restarts,
+      };
+  }
+  const legacy = new RegExp(
+    `^${PRIVATE_RUNTIME_CURSOR_LEGACY_HEADER}\\nname=([A-Za-z0-9._-]+)\\ndev=(\\d+)\\nino=(\\d+)\\n$`,
+    "u",
+  ).exec(value);
+  if (legacy?.[1] !== undefined && legacy[2] !== undefined && legacy[3] !== undefined)
+    return {
+      kind: "entry",
+      partition: partitionForName(legacy[1]),
+      name: legacy[1],
+      device: legacy[2],
+      inode: legacy[3],
+      restarts: 0,
+    };
+  return null;
+}
+
+export function writeScavengeCursor(
+  parent: ScavengeParent,
+  cursor: ScavengeCursor,
+  budget: CleanupBudget,
+): boolean {
+  const location = parent.cursor;
+  if (location === null || !matchesScavengeCursorLocation(location)) return false;
+  let temporary: CursorTemporary | null = null;
+  let retired: CursorRetiredStage | null = null;
+  let published = false;
+  try {
+    temporary = createCursorTemporary(location, cursor, budget);
+    if (temporary === null) return false;
+    const path = join(location.path, PRIVATE_RUNTIME_CURSOR_FILE);
+    const existing = inspectScavengeCursorPath(path);
+    if (existing === "foreign" || existing === "hardlinked") return false;
+    if (existing === "valid") {
+      retired = retireExistingCursor(parent, location, path, budget);
+      if (retired === null) return false;
+    }
+    published = publishCursorTemporary(parent, location, path, temporary, budget);
+    return published;
+  } catch {
+    return false;
+  } finally {
+    cleanupCursorPublication(temporary, retired, published);
+  }
+}
+
+interface CursorTemporary {
+  readonly directory: string;
+  readonly path: string;
+  readonly device: number;
+  readonly inode: number;
+}
+
+interface CursorRetiredStage {
+  readonly directory: string;
+  readonly descriptor: number;
+}
+
+function createCursorTemporary(
+  location: ScavengeCursorLocation,
+  cursor: ScavengeCursor,
+  budget: CleanupBudget,
+): CursorTemporary | null {
+  consumeCleanupBudget(budget);
+  const directory = mkdtempSync(
+    join(location.path, `${PRIVATE_RUNTIME_CURSOR_TEMP_PREFIX}${String(process.pid)}-`),
+  );
+  const path = join(directory, PRIVATE_RUNTIME_CURSOR_FILE);
+  let descriptor: number | null = null;
+  let completed = false;
+  try {
+    descriptor = openSync(
+      path,
+      constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | PRIVATE_RUNTIME_NOFOLLOW,
+      PRIVATE_RUNTIME_LOCK_MODE,
+    );
+    const stats = fstatSync(descriptor, { bigint: false });
+    if (!isPrivateRuntimeLockStats(stats) || stats.nlink !== 1) return null;
+    const bytes =
+      cursor.kind === "start"
+        ? `${PRIVATE_RUNTIME_CURSOR_HEADER}\npartition=${String(cursor.partition)}\nstart\n`
+        : `${PRIVATE_RUNTIME_CURSOR_HEADER}\npartition=${String(cursor.partition)}\nname=${cursor.name}\ndev=${cursor.device}\nino=${cursor.inode}\nrestarts=${String(cursor.restarts)}\n`;
+    writePrivateRuntimeBytes(descriptor, encodeUtf8(bytes));
+    closePrivateRuntimeDescriptor(descriptor);
+    descriptor = null;
+    const temporaryStats = lstatSync(path);
+    const result =
+      isPrivateRuntimeLockStats(temporaryStats) &&
+      temporaryStats.dev === stats.dev &&
+      temporaryStats.ino === stats.ino
+        ? { directory, path, device: stats.dev, inode: stats.ino }
+        : null;
+    completed = result !== null;
+    return result;
+  } finally {
+    if (descriptor !== null) closePrivateRuntimeDescriptor(descriptor);
+    if (!completed) {
+      try {
+        unlinkSync(path);
+        rmdirSync(directory);
+      } catch {
+        // Preserve an uncertain temporary for the bounded recovery pass.
+      }
+    }
+  }
+}
+
+function retireExistingCursor(
+  parent: ScavengeParent,
+  location: ScavengeCursorLocation,
+  path: string,
+  budget: CleanupBudget,
+): CursorRetiredStage | null {
+  const existingStats = lstatSync(path);
+  const directory = mkdtempSync(
+    join(location.path, `${PRIVATE_RUNTIME_CURSOR_TEMP_PREFIX}retired-${String(process.pid)}-`),
+  );
+  const descriptor = openSync(
+    directory,
+    constants.O_RDONLY | (constants.O_DIRECTORY ?? 0) | PRIVATE_RUNTIME_NOFOLLOW,
+  );
+  let retained = false;
+  try {
+    const stats = fstatSync(descriptor, { bigint: false });
+    if (!isPrivateRuntimeLockStats(stats)) return null;
+    const retired = retirePrivateRuntimeEntry(
+      path,
+      existingStats.dev,
+      existingStats.ino,
+      join(directory, PRIVATE_RUNTIME_CURSOR_FILE),
+      descriptor,
+      stats.dev,
+      stats.ino,
+      budget,
+    );
+    const result = retired.outcome === "retired" ? { directory, descriptor } : null;
+    retained = result !== null;
+    return result;
+  } finally {
+    if (!retained) {
+      closePrivateRuntimeDescriptor(descriptor);
+      try {
+        rmdirSync(directory);
+      } catch {
+        // Preserve an uncertain temporary for the bounded recovery pass.
+      }
+    }
+  }
+}
+
+function publishCursorTemporary(
+  parent: ScavengeParent,
+  location: ScavengeCursorLocation,
+  path: string,
+  temporary: CursorTemporary,
+  budget: CleanupBudget,
+): boolean {
+  if (!matchesScavengeParent(parent) || !matchesScavengeCursorLocation(location)) return false;
+  const locationStats = fstatSync(location.descriptor, { bigint: false });
+  const retired = retirePrivateRuntimeEntry(
+    temporary.path,
+    temporary.device,
+    temporary.inode,
+    path,
+    location.descriptor,
+    locationStats.dev,
+    locationStats.ino,
+    budget,
+  );
+  if (retired.outcome !== "retired") return false;
+  fsyncSync(location.descriptor);
+  return true;
+}
+
+function cleanupCursorPublication(
+  temporary: CursorTemporary | null,
+  retired: CursorRetiredStage | null,
+  published: boolean,
+): void {
+  if (temporary !== null && !published) {
+    try {
+      const stats = lstatSync(temporary.path);
+      if (stats.dev === temporary.device && stats.ino === temporary.inode)
+        unlinkSync(temporary.path);
+    } catch {
+      // A replaced or missing temporary cursor is never followed or removed.
+    }
+  }
+  if (temporary !== null) {
+    try {
+      rmdirSync(temporary.directory);
+    } catch {
+      // A failed publish leaves only a private, uniquely-created temp path.
+    }
+  }
+  if (retired !== null) {
+    closePrivateRuntimeDescriptor(retired.descriptor);
+    if (published) {
+      try {
+        unlinkSync(join(retired.directory, PRIVATE_RUNTIME_CURSOR_FILE));
+        rmdirSync(retired.directory);
+      } catch {
+        // Retain the stage for the next crash-safe recovery pass.
+      }
+    }
+  }
+}
+
+type ScavengeCursorPathState = "missing" | "valid" | "foreign" | "hardlinked";
+
+export function inspectScavengeCursorPath(path: string): ScavengeCursorPathState {
+  let descriptor: number | null = null;
+  try {
+    descriptor = openSync(path, constants.O_RDONLY | PRIVATE_RUNTIME_NOFOLLOW);
+    const stats = fstatSync(descriptor, { bigint: false });
+    if (stats.nlink !== 1) return "hardlinked";
+    return isPrivateRuntimeLockStats(stats) ? "valid" : "foreign";
+  } catch (cause: unknown) {
+    return isErrno(cause, "ENOENT") ? "missing" : "foreign";
+  } finally {
+    if (descriptor !== null) closePrivateRuntimeDescriptor(descriptor);
+  }
+}
+
+export function removeScavengeCursor(parent: ScavengeParent, budget: CleanupBudget): void {
+  const location = parent.cursor;
+  if (location === null) return;
+  const path = join(location.path, PRIVATE_RUNTIME_CURSOR_FILE);
+  let descriptor: number | null = null;
+  try {
+    consumeCleanupBudget(budget);
+    if (!matchesScavengeParent(parent) || !matchesScavengeCursorLocation(location)) return;
+    descriptor = openSync(path, constants.O_RDONLY | PRIVATE_RUNTIME_NOFOLLOW);
+    const stats = fstatSync(descriptor, { bigint: false });
+    if (!isPrivateRuntimeLockStats(stats) || stats.nlink !== 1) return;
+    const pathStats = lstatSync(path);
+    if (pathStats.dev !== stats.dev || pathStats.ino !== stats.ino) return;
+    unlinkSync(path);
+    fsyncSync(location.descriptor);
+  } catch {
+    // A missing or replaced cursor must never affect runtime cleanup.
+  } finally {
+    if (descriptor !== null) closePrivateRuntimeDescriptor(descriptor);
+  }
+}
+
+function matchesScavengeParent(parent: ScavengeParent): boolean {
+  try {
+    const stats = fstatSync(parent.descriptor, { bigint: false });
+    return (
+      isPrivateRuntimeRootStats(stats) && stats.dev === parent.device && stats.ino === parent.inode
+    );
+  } catch {
+    return false;
+  }
+}
+
+function matchesScavengeCursorLocation(location: ScavengeCursorLocation): boolean {
+  try {
+    const stats = fstatSync(location.descriptor, { bigint: false });
+    const uid = currentUserId();
+    return (
+      isPrivateRuntimeDirectoryStats(stats) &&
+      uid !== null &&
+      stats.uid === uid &&
+      (stats.mode & 0o077) === 0 &&
+      stats.dev === location.device &&
+      stats.ino === location.inode
+    );
+  } catch {
+    return false;
+  }
+}
+
+function isErrno(cause: unknown, code: string): boolean {
+  return cause instanceof Error && "code" in cause && cause.code === code;
+}
