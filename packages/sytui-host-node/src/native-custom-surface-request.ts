@@ -77,7 +77,7 @@ export function nativeCustomSurfaceRequestFingerprint(
 function freezeNativeCustomSurfaceCell(cell: NativeCustomSurfaceCell): NativeCustomSurfaceCell {
   return Object.freeze({
     column: cell.column,
-    ...(cell.hitOwner === undefined ? {} : { hitOwner: cell.hitOwner }),
+    ...(cell.hitOwner === undefined || cell.hitOwner === null ? {} : { hitOwner: cell.hitOwner }),
     row: cell.row,
     ...(cell.semanticOwner === undefined ? {} : { semanticOwner: cell.semanticOwner }),
     ...(cell.style === undefined ? {} : { style: freezeNativeCustomSurfaceStyle(cell.style) }),
@@ -89,7 +89,7 @@ function freezeNativeCustomSurfaceCell(cell: NativeCustomSurfaceCell): NativeCus
 function freezeNativeCustomSurfaceRun(run: NativeCustomSurfaceRun): NativeCustomSurfaceRun {
   return Object.freeze({
     column: run.column,
-    ...(run.hitOwner === undefined ? {} : { hitOwner: run.hitOwner }),
+    ...(run.hitOwner === undefined || run.hitOwner === null ? {} : { hitOwner: run.hitOwner }),
     row: run.row,
     ...(run.semanticOwner === undefined ? {} : { semanticOwner: run.semanticOwner }),
     ...(run.style === undefined ? {} : { style: freezeNativeCustomSurfaceStyle(run.style) }),
