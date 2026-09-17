@@ -16,15 +16,14 @@ export function createPublicSelectionPointerBridge(
 ): PublicSelectionPointerBridge {
   const decisions = new WeakSet<object>();
   const dispatchSelection = (event: InputMouseEvent): boolean => {
-    decisions.add(event);
     const selected = controller.dispatchPointer(event);
+    decisions.add(event);
     if (selected.changed) onSelectionChange();
     return selected.handled;
   };
   const dispatchMouse = (event: InputMouseEvent): boolean => {
     const customHandled = onMouse?.(event);
     if (customHandled === true) {
-      decisions.add(event);
       return true;
     }
     return dispatchSelection(event);
@@ -33,7 +32,6 @@ export function createPublicSelectionPointerBridge(
     onMouseAsync === undefined
       ? dispatchMouse
       : async (event: InputMouseEvent): Promise<boolean> => {
-          decisions.add(event);
           const customHandled = await onMouseAsync(event);
           if (customHandled === true) return true;
           return dispatchSelection(event);

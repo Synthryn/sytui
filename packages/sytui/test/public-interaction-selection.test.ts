@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { TextSelectionController, type TextSelectionFrame } from "@sytui/controllers";
 import {
   createActionInteractionOptions,
@@ -285,5 +285,56 @@ describe("public renderer selection interaction", () => {
     expect(mouseCalls).toEqual(["press"]);
     expect(pointerController.snapshot.hasSelection).toBe(true);
     await pointerFixture.lifecycle.close();
+  });
+
+  it("continues an active drag after handled and throwing release owners", async () => {
+    const handledController = new TextSelectionController({ frame });
+    const handledDispatch = vi.spyOn(handledController, "dispatchPointer");
+    const handledOptions: SytuiInputInteractionOptions = {
+      onMouse: (event) => event.action === "release",
+    };
+    const handled = interactionFixture(
+      handledController,
+      customOptions(handledOptions),
+      handledOptions,
+    );
+    expect(handled.dispatch.dispatch(pointer("press", 0))).toMatchObject({
+      ok: true,
+      value: { handled: true },
+    });
+    expect(handled.dispatch.dispatch(pointer("release", 2))).toMatchObject({
+      ok: true,
+      value: { handled: true },
+    });
+    expect(handledController.snapshot.dragging).toBe(false);
+    expect(handledController.copy()).toBe("abc");
+    expect(handledDispatch.mock.calls.map(([event]) => event.action)).toEqual(["press", "release"]);
+    await handled.lifecycle.close();
+
+    const failedController = new TextSelectionController({ frame });
+    const failedDispatch = vi.spyOn(failedController, "dispatchPointer");
+    const failedMouse = vi
+      .fn<() => boolean>(() => false)
+      .mockImplementationOnce(() => false)
+      .mockImplementationOnce(() => {
+        throw new Error("release owner failed");
+      });
+    const failedOptions: SytuiInputInteractionOptions = {
+      onMouse: failedMouse,
+    };
+    const failed = interactionFixture(
+      failedController,
+      customOptions(failedOptions),
+      failedOptions,
+    );
+    expect(failed.dispatch.dispatch(pointer("press", 0))).toMatchObject({ ok: true });
+    expect(failed.dispatch.dispatch(pointer("release", 2))).toMatchObject({
+      ok: false,
+      error: { operation: "interaction.input.mouse" },
+    });
+    expect(failedController.snapshot.dragging).toBe(false);
+    expect(failedController.copy()).toBe("abc");
+    expect(failedDispatch.mock.calls.map(([event]) => event.action)).toEqual(["press", "release"]);
+    await failed.lifecycle.close();
   });
 });
