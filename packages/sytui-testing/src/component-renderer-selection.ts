@@ -1,8 +1,40 @@
-import type { InputKeyEvent, InputMouseEvent, NativeTextSelection } from "@sytui/host-node";
+import type {
+  InputKeyEvent,
+  InputInteractionHost,
+  InputParserEvent,
+  InputMouseEvent,
+  NativeFrameSnapshot,
+  NativeTextSelection,
+} from "@sytui/host-node";
 import { DEFAULT_UNICODE_PROFILE } from "@sytui/core";
 import type { ComponentTestOutput } from "./component-renderer-types.ts";
-import type { TextSelectionController } from "@sytui/controllers";
+import type { TextSelectionController, TextSelectionFrame } from "@sytui/controllers";
 import type { ComponentSemanticRender } from "./component-renderer-commit.ts";
+
+type HostDispatchResult = Awaited<ReturnType<InputInteractionHost["dispatchAsync"]>>;
+
+export function completeSelectionPointer(
+  event: InputParserEvent,
+  result: HostDispatchResult,
+  dispatchedEvents: WeakSet<object>,
+  onSelectionPointer: (event: InputMouseEvent) => { readonly handled: boolean },
+): HostDispatchResult {
+  if (
+    !result.ok ||
+    event.type !== "mouse" ||
+    !selectionPointerContinuation(event.action) ||
+    dispatchedEvents.has(event)
+  ) {
+    return result;
+  }
+  dispatchedEvents.add(event);
+  const selected = onSelectionPointer(event);
+  if (!selected.handled) return result;
+  return Object.freeze({
+    ok: true as const,
+    value: Object.freeze({ ...result.value, handled: true }),
+  });
+}
 
 export function selectionCallbacks(
   controller: TextSelectionController,
@@ -57,7 +89,40 @@ export function updateSelectionFrame(
     );
   }
   // A selection repaint returns a fresh native frame. Do not let that
-  // presentation update cancel the pointer lifecycle before move/release.
-  if (controller.snapshot.dragging) return;
+  // presentation-only update cancel the pointer lifecycle before move/release.
+  if (controller.snapshot.dragging && sameSelectionFrame(controller.frame, frame)) return;
   controller.setFrame(frame);
+}
+
+function sameSelectionFrame(
+  current: TextSelectionFrame | null,
+  next: NativeFrameSnapshot,
+): boolean {
+  if (current === null) return false;
+  if (
+    current.unicodeProfile !== next.unicodeProfile ||
+    current.columns !== next.columns ||
+    current.rows !== next.rows ||
+    current.spans.length !== next.spans.length
+  ) {
+    return false;
+  }
+  return current.spans.every((span, index) => {
+    const candidate = next.spans[index];
+    return (
+      candidate !== undefined &&
+      span.id === candidate.id &&
+      span.row === candidate.row &&
+      span.column === candidate.column &&
+      span.width === candidate.width &&
+      span.text === candidate.text &&
+      span.selectable === (candidate.selectable !== false)
+    );
+  });
+}
+
+function selectionPointerContinuation(
+  action: InputMouseEvent["action"],
+): action is "cancel" | "move" | "release" {
+  return action === "cancel" || action === "move" || action === "release";
 }

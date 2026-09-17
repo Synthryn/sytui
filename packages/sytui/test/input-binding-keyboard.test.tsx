@@ -397,6 +397,47 @@ describe("public input keyboard bridge", () => {
     expect(second.snapshot.cursor).toBe("second".length);
   });
 
+  it("preserves a synchronous mouse owner in the synthesized async bridge", async () => {
+    const controller = new TextInputController({ value: "input" });
+    const nodeId = 32n;
+    const calls: string[] = [];
+    const options = createActionInteractionOptions(
+      {
+        onMouse: (event) => {
+          calls.push(event.action);
+          return true;
+        },
+      },
+      undefined,
+      undefined,
+      [
+        {
+          nodeId,
+          controller,
+          clipboard: {
+            capability: {
+              writeText: () => ({
+                ok: true as const,
+                value: {
+                  operation: "write-text" as const,
+                  status: "accepted" as const,
+                  bytes: 0,
+                  removedControls: 0,
+                },
+              }),
+            },
+          },
+        },
+      ],
+      () => pointerArtifacts(0),
+      () => null,
+    );
+    const onMouseAsync = requireAsyncMouseHandler(options);
+
+    await expect(onMouseAsync(mouse("press", 0))).resolves.toBe(true);
+    expect(calls).toEqual(["press"]);
+  });
+
   it("supports shift-click extension and deterministic double-click word selection", () => {
     const controller = new TextInputController({
       value: "hello world",

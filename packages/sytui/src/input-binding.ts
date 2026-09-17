@@ -43,6 +43,7 @@ import {
 } from "./input-clipboard.ts";
 import { isPrintableControllerKey, supportedControllerInputModifiers } from "./input-text-utils.ts";
 import { inputFailure, missingActionHandler } from "./input-binding-errors.ts";
+import { copyKeySequence } from "./input-binding-sequence.ts";
 export type {
   SytuiInputClipboard,
   SytuiInputClipboardCapability,
@@ -469,15 +470,18 @@ function installPointerInteraction(
   };
   if (existing?.onMouseAsync === undefined && !clipboardLifecycle.hasAsyncCapability) return;
   options.onMouseAsync = async (event) => {
-    const bindings = getInputBindings();
-    const artifacts = getArtifacts();
+    const bindings = getInputBindings(),
+      artifacts = getArtifacts();
     const binding = pointerBindingForEvent(bindings, artifacts, event, pointerSelections);
     const publicEvent = normalizePublicMouseEvent(event);
     clipboardLifecycle.synchronize(
       event.routeGeneration,
       focusedInputBinding(bindings, artifacts, getFocusedNodeId()),
     );
-    if ((await existing?.onMouseAsync?.(publicEvent)) === true) return true;
+    const existingResult = existing?.onMouseAsync
+      ? await existing.onMouseAsync(publicEvent)
+      : existing?.onMouse?.(publicEvent);
+    if (existingResult === true) return true;
     return binding === undefined
       ? false
       : handleInputPointer(binding, event, artifacts, pointerSelections);
@@ -835,20 +839,5 @@ function commandTargetForInvocation(
     (candidate) =>
       candidate.commandId === invocation.commandId &&
       actionIdMatches(candidate, invocation.actionId),
-  );
-}
-
-function copyKeySequence(
-  sequence: NonNullable<SytuiCommandInvocation["sequence"]>,
-): NonNullable<UIActionContext["sequence"]> {
-  return Object.freeze(
-    sequence.map((stroke) =>
-      Object.freeze({
-        key: stroke.key,
-        ...(stroke.modifiers === undefined
-          ? {}
-          : { modifiers: Object.freeze([...stroke.modifiers]) }),
-      }),
-    ),
   );
 }

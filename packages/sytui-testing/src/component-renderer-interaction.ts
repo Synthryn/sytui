@@ -51,6 +51,7 @@ import {
   isNodeId,
   isViewport,
 } from "./component-renderer-options.ts";
+import { completeSelectionPointer } from "./component-renderer-selection.ts";
 
 export interface ComponentTestInteractionCallbacks {
   readonly options: ComponentTestRendererOptions;
@@ -84,6 +85,7 @@ export class ComponentTestInteraction {
   readonly #focus: FocusManager;
   readonly #host: InputInteractionHost;
   readonly #inputSubscriptions = new Map<object, () => void>();
+  readonly #selectionPointerEvents = new WeakSet<object>();
   #dispatchTail: Promise<void> | null = null;
   #pendingResizeCallbacks: Promise<ComponentTestError | null>[] = [];
   #pendingActionError: Error | null = null;
@@ -97,7 +99,10 @@ export class ComponentTestInteraction {
         focus: this.#focus,
         onCommandAsync: async (invocation) => this.#dispatchCommand(invocation),
         onKeyAsync: (event) => this.#dispatchKey(event),
-        onMouseAsync: (event) => this.#callbacks.onSelectionPointer(event).handled,
+        onMouseAsync: (event) => {
+          this.#selectionPointerEvents.add(event);
+          return this.#callbacks.onSelectionPointer(event).handled;
+        },
         onPasteAsync: (event) => this.#dispatchPaste(event),
         onResize: (event) => this.#handleResize(event),
         onTextAsync: (event) => this.#dispatchText(event),
@@ -366,7 +371,12 @@ export class ComponentTestInteraction {
     if (!active.ok) return active;
     this.#pendingActionError = null;
     const focusedBefore = this.#host.snapshot.focusedNodeId;
-    const result = await this.#host.dispatchAsync(event);
+    const result = completeSelectionPointer(
+      event,
+      await this.#host.dispatchAsync(event),
+      this.#selectionPointerEvents,
+      this.#callbacks.onSelectionPointer,
+    );
     if (!result.ok) {
       const actionError = this.#pendingActionError;
       this.#pendingActionError = null;

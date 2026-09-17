@@ -11,6 +11,7 @@ import {
 import type { createActionInteractionOptions } from "./input-binding.ts";
 import type { SytuiCompiledKeymap } from "./public-types.ts";
 import type { TextSelectionController } from "@sytui/controllers";
+import { createPublicSelectionPointerBridge } from "./public-interaction-selection.ts";
 
 type CustomInteractionHandlers = Readonly<{
   readonly onKey?: unknown;
@@ -50,6 +51,10 @@ export function createPublicInteraction(
   const asyncOnlyCustomMouse =
     customInteractionOptions?.onMouse === undefined &&
     customInteractionOptions?.onMouseAsync !== undefined;
+  const selectionPointerBridge =
+    textSelection === undefined
+      ? undefined
+      : createPublicSelectionPointerBridge(textSelection, onMouse, onMouseAsync, onSelectionChange);
   const interaction = createFacadeInteractionHost(
     {
       ...existingInteractionOptions,
@@ -81,30 +86,9 @@ export function createPublicInteraction(
             ...(asyncOnlyCustomMouse
               ? { onMouse: undefined }
               : {
-                  onMouse: (event) => {
-                    const customHandled = onMouse?.(event);
-                    if (customHandled === true) return true;
-                    const selected = textSelection.dispatchPointer(event);
-                    if (selected.changed) onSelectionChange();
-                    return selected.handled;
-                  },
+                  onMouse: selectionPointerBridge?.onMouse,
                 }),
-            onMouseAsync:
-              onMouseAsync === undefined
-                ? (event) => {
-                    const customHandled = onMouse?.(event);
-                    if (customHandled === true) return true;
-                    const selected = textSelection.dispatchPointer(event);
-                    if (selected.changed) onSelectionChange();
-                    return selected.handled;
-                  }
-                : async (event) => {
-                    const customHandled = await onMouseAsync(event);
-                    if (customHandled === true) return true;
-                    const selected = textSelection.dispatchPointer(event);
-                    if (selected.changed) onSelectionChange();
-                    return selected.handled;
-                  },
+            onMouseAsync: selectionPointerBridge?.onMouseAsync,
           }),
       onResize: (event): void => {
         if (seedingViewport) return;
@@ -124,9 +108,11 @@ export function createPublicInteraction(
     dimensions,
   );
   seedingViewport = false;
+  const surface = createSytuiInteractionSurface(interaction, onInterrupt, interactionLifecycle);
+  const selectionSurface = selectionPointerBridge?.wrap(surface) ?? surface;
   return Object.freeze([
     interaction,
-    createSytuiInteractionSurface(interaction, onInterrupt, interactionLifecycle),
+    selectionSurface,
     async (operation): Promise<void> => {
       nativeResizeSuppressed += 1;
       try {
