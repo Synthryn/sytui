@@ -35,6 +35,7 @@ import {
   compileUIStyleCompilation,
   type UIElement,
   type UIPropValue,
+  type CustomSurfaceNativeAdmission,
   type RenderContext,
 } from "./types.ts";
 import {
@@ -85,6 +86,8 @@ export interface SemanticProjectionOptions {
   readonly styleEnvironment?: StyleEnvironment;
   /** Stateful recipe predicates derived from the committed interaction artifacts. */
   readonly styleState?: StyleStateSnapshot;
+  /** Renderer-owned custom-surface admission authority. */
+  readonly nativeAdmission?: CustomSurfaceNativeAdmission;
 }
 
 export interface SemanticProjection {
@@ -184,7 +187,12 @@ export function lowerSemanticTreeWithMetadata(
     validateOptions(options);
     const state: ProjectionState = {
       options,
-      renderContext: Object.freeze({ viewport: options.viewport }),
+      renderContext: Object.freeze({
+        viewport: options.viewport,
+        ...(options.nativeAdmission === undefined
+          ? {}
+          : { nativeAdmission: options.nativeAdmission }),
+      }),
       styleCompiler:
         options.theme === undefined
           ? createStyleCompiler()

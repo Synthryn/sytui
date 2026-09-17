@@ -5,6 +5,7 @@ import {
   retainElementUnmount,
   Text as NativeText,
   View as NativeView,
+  type CustomSurfaceMountOptions,
   type UICommonProps,
   type UIElement,
   type UISemantics,
@@ -25,7 +26,6 @@ import {
   TERMINAL_SURFACE_PROTOCOL,
   type TerminalSurfaceControllerLike,
   type TerminalSurfaceFrame,
-  type TerminalSurfaceNativeAdmission,
   type TerminalSurfaceProps,
   type TerminalSurfaceSelection,
   type TerminalSurfaceState,
@@ -58,7 +58,6 @@ export type {
   TerminalSurfaceControllerOptions,
   TerminalSurfaceControllerLike,
   TerminalSurfaceFrame,
-  TerminalSurfaceNativeAdmission,
   TerminalSurfacePoint,
   TerminalSurfaceSelection,
   TerminalSurfaceSize,
@@ -126,7 +125,7 @@ interface SurfaceOptions {
   readonly frame: TerminalSurfaceFrame | null;
   readonly surface: CellSurface | undefined;
   readonly surfaceFailure: string | undefined;
-  readonly nativeAdmission: TerminalSurfaceNativeAdmission | undefined;
+  readonly nativeAdmission: CustomSurfaceMountOptions["nativeAdmission"];
   readonly profile: UnicodeProfileId | undefined;
   readonly scrollback: readonly string[];
   readonly state: TerminalSurfaceState;
@@ -189,7 +188,7 @@ function surfaceOptions(
     frame: resolution.frame,
     surface: resolution.surface,
     surfaceFailure: resolution.failure,
-    nativeAdmission: resolveNativeAdmission(input.nativeAdmission, snapshot),
+    nativeAdmission: input.nativeAdmission,
     profile: input.profile,
     scrollback,
     state: effectiveState,
@@ -246,7 +245,7 @@ interface SurfaceInputs {
   readonly selection: TerminalSurfaceProps["selection"];
   readonly focused: boolean | undefined;
   readonly profile: UnicodeProfileId | undefined;
-  readonly nativeAdmission: TerminalSurfaceNativeAdmission | undefined;
+  readonly nativeAdmission: CustomSurfaceMountOptions["nativeAdmission"];
   readonly focusCommandId: string;
   readonly copyCommandId: string;
   readonly captureCommandId: string;
@@ -369,13 +368,6 @@ function cleanupFor(
       });
     }
   };
-}
-
-function resolveNativeAdmission(
-  prop: TerminalSurfaceNativeAdmission | undefined,
-  snapshot: TerminalSurfaceControllerLike["snapshot"] | undefined,
-): TerminalSurfaceNativeAdmission | undefined {
-  return prop ?? snapshot?.nativeAdmission;
 }
 
 function surfaceContent(options: SurfaceOptions): readonly UIElement[] {

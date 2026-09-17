@@ -345,10 +345,6 @@ export {
   userEvent,
 } from "./component-renderer.ts";
 export {
-  admitCellSurfaceDescriptor,
-  createCellSurfaceNativeAdmission,
-} from "./component-renderer-native-admission.ts";
-export {
   captureFrameText,
   createScreen,
   getByRole,

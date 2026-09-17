@@ -19,6 +19,8 @@ import type {
   UIElement,
   UIKey,
   UIStyle,
+  CustomSurfaceNativeAdmission,
+  RenderContext,
 } from "./types.ts";
 
 const MAX_MOUNT_ROWS = 32_768;
@@ -48,9 +50,7 @@ export interface CustomSurfaceMountOptions extends UICommonProps {
   /** Content shown when the surface has no visual entries or falls back. */
   readonly fallback?: UIChild;
   /** Admit semantic descriptors through the native renderer before projection. */
-  readonly nativeAdmission?: (
-    descriptor: CustomSurfaceRenderDescriptor,
-  ) => ContractResult<CustomSurfaceSnapshot>;
+  readonly nativeAdmission?: CustomSurfaceNativeAdmission;
   /** Optional per-owner bindings; an absent owner uses its owner as command ID. */
   readonly hitBindings?:
     | ReadonlyMap<string, CustomSurfaceHitBinding>
@@ -85,7 +85,8 @@ export function mountCustomSurface<Slot>(
     capturedOptions.key,
   );
   return createViewportElement(
-    ({ viewport }) => mountedSurfaceElement(surface, slot, capturedOptions, fallback, viewport),
+    (context) =>
+      mountedSurfaceElement(surface, slot, capturedOptions, fallback, context.viewport, context),
     undefined,
     capturedOptions.key,
     placeholder,
@@ -193,6 +194,7 @@ function mountedSurfaceElement<Slot>(
   options: CapturedOptions,
   fallback: readonly UIElement[],
   viewport: Readonly<{ readonly columns: number; readonly rows: number }>,
+  context: RenderContext,
 ): UIElement {
   const renderOptions: CustomSurfaceRenderOptions = {
     columns: viewport.columns,
@@ -204,7 +206,14 @@ function mountedSurfaceElement<Slot>(
   const result = surface.render(slot, renderOptions);
   const rendered = result.ok ? result.value : null;
   if (rendered?.kind === "custom-surface-render") {
-    return mountedDescriptor(surface, options, fallback, rendered, viewport);
+    return mountedDescriptor(
+      surface,
+      options,
+      fallback,
+      rendered,
+      viewport,
+      context.nativeAdmission,
+    );
   }
   if (rendered?.kind === "custom-surface") {
     return mountedSnapshot(surface, options, fallback, rendered, viewport);
@@ -222,8 +231,17 @@ function mountedDescriptor<Slot>(
   fallback: readonly UIElement[],
   descriptor: CustomSurfaceRenderDescriptor,
   viewport: Readonly<{ readonly columns: number; readonly rows: number }>,
+  authority: CustomSurfaceNativeAdmission | undefined,
 ): UIElement {
-  const result = options.nativeAdmission?.(descriptor);
+  if (authority !== undefined && options.nativeAdmission !== undefined) {
+    throw new UIInputError("custom surface native admission cannot override renderer authority");
+  }
+  let result: ContractResult<CustomSurfaceSnapshot> | undefined;
+  try {
+    result = (authority ?? options.nativeAdmission)?.(descriptor);
+  } catch {
+    result = undefined;
+  }
   if (result?.ok && result.value.status === "rendered") {
     return mountedSnapshot(surface, options, fallback, result.value, viewport);
   }
@@ -248,10 +266,9 @@ function mountedSnapshot<Slot>(
     ...snapshot.cells.map((entry) => ({ ...entry, absolute: true })),
     ...snapshot.runs.map((entry) => ({ ...entry, absolute: true })),
   ];
-  return snapshot.status === "rendered" && entries.length > 0
+  return snapshot.status === "rendered"
     ? mountedEntries(
         options,
-        fallback,
         snapshot.alt,
         snapshot.protocol,
         snapshot.accessibleText,
@@ -285,7 +302,6 @@ type MountEntry = Readonly<{
 
 function mountedEntries(
   options: CapturedOptions,
-  fallback: readonly UIElement[],
   alt: string,
   protocol: string,
   accessibleText: string,
@@ -300,9 +316,7 @@ function mountedEntries(
   }
   const visible = entries.filter((entry) => visibleEntry(entry, origin, clip, viewport));
   const children =
-    visible.length === 0
-      ? fallbackOrText(fallback, accessibleText)
-      : rowElements(visible, origin, options, surfaceViewport);
+    visible.length === 0 ? [] : rowElements(visible, origin, options, surfaceViewport);
   return customSurfaceElement(options, alt, protocol, accessibleText, children, surfaceViewport);
 }
 
@@ -579,6 +593,7 @@ function entryElementFor(
   const disabled = interactive && bindings.every((binding) => binding.disabled === true);
   const width = entry.width ?? Math.max(1, textWidth(entry.text));
   const props: Record<string, unknown> = {
+    selectable: true,
     text: entry.text,
     ...(entry.style === undefined && !interactive && entry.width === undefined
       ? {}

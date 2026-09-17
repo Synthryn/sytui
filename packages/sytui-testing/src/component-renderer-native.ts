@@ -1,5 +1,6 @@
 import {
   createNativeSession,
+  renderNativeCustomSurface,
   type InputInteractionArtifactSnapshot,
   type NativeAppliedCommit,
   type NativeCommitAcknowledgement,
@@ -30,6 +31,7 @@ import {
 import type {
   ComponentTestNativeOutput,
   ComponentTestViewport,
+  LegacyNativeRenderedComponent,
   NativeComponentRenderEvidence,
   NativeRenderedComponent,
 } from "./component-renderer-types.ts";
@@ -84,12 +86,9 @@ export interface NativeComponentCommit extends ComponentTestNativeOutput {
 export interface NativeComponentRenderRequest {
   readonly artifacts: InputInteractionArtifactSnapshot;
   readonly element?: UIElement;
-  /** The semantic projection's resolved tree, not the authored JSX tree. */
   readonly nativeRoot?: UIElement;
   readonly scene?: SceneSnapshot;
-  /** Maps public semantic IDs to retained host identities. */
   readonly targetIdentities?: ReadonlyMap<string, string>;
-  /** IDs allocated only for surface wrappers and excluded from public targets. */
   readonly syntheticNodeIds?: ReadonlySet<string>;
   readonly unicodeProfile?: UnicodeProfileId;
   readonly themeProfileHash?: string;
@@ -98,17 +97,8 @@ export interface NativeComponentRenderRequest {
   readonly viewport: ComponentTestViewport;
   readonly collectPerformance?: boolean;
   readonly selection?: NativeTextSelection;
-  /** Compatibility input for callers compiled against the pre-native shape. */
-  readonly rendered?: LegacyRenderedComponent;
+  readonly rendered?: LegacyNativeRenderedComponent;
 }
-
-interface LegacyRenderedComponent {
-  readonly element: UIElement;
-  readonly scene: SceneSnapshot;
-  readonly result?: NativeComponentRenderEvidence;
-}
-
-/** Owns the native session used by one component-test renderer. */
 export class NativeComponentRenderer {
   readonly #session: NativeSynchronousSession;
   readonly #reconciler: ReturnType<typeof createComponentReconciler>;
@@ -123,15 +113,17 @@ export class NativeComponentRenderer {
         throw new Error("native component renderer requires bounded native commit completion");
       }
       this.#session = session;
-      // The native engine owns one handle namespace; semantic generations stay
-      // in the commit context and must not become handle-session identities.
+      // Keep native handle identity separate from semantic generations.
       this.#reconciler = createComponentReconciler({ session: NATIVE_HOST_SESSION });
     } catch (cause: unknown) {
       session.dispose();
       throw cause;
     }
   }
-
+  get customSurfaceAdmission() {
+    return (descriptor: Parameters<typeof renderNativeCustomSurface>[1]) =>
+      renderNativeCustomSurface(this.#session, descriptor);
+  }
   commit(request: NativeComponentRenderRequest): NativeComponentCommit {
     const admitted = this.#admitCommit(request);
     waitForNativeCommit(this.#session, admitted.acknowledgement.transaction);
@@ -483,7 +475,7 @@ interface NativePresentation {
 }
 
 function semanticSource(
-  source: ComponentSemanticRender | LegacyRenderedComponent,
+  source: ComponentSemanticRender | LegacyNativeRenderedComponent,
 ): ComponentSemanticRender {
   if ("accessibility" in source) return source;
   if ("result" in source && source.result !== undefined) {
@@ -531,7 +523,7 @@ function resolvePresentation(source: ComponentSemanticRender): NativePresentatio
 }
 
 export function projectNativeComponentRender(
-  source: ComponentSemanticRender | LegacyRenderedComponent,
+  source: ComponentSemanticRender | LegacyNativeRenderedComponent,
   artifacts: InputInteractionArtifactSnapshot,
   native: NativeComponentCommit,
 ): Readonly<{

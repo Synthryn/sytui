@@ -17,6 +17,7 @@ import {
   resolveViewportElement,
   copyElementLifecycleMetadata,
   type InputSelection,
+  type CustomSurfaceNativeAdmission,
   type UIElement,
   type UIPropValue,
 } from "@sytui/jsx";
@@ -37,6 +38,7 @@ export interface ComponentRenderRequest {
   readonly themeProfileHash: string | undefined;
   readonly unicodeProfile: UnicodeProfileId | undefined;
   readonly viewport: ComponentTestViewport;
+  readonly nativeAdmission?: CustomSurfaceNativeAdmission;
 }
 
 export interface ComponentSemanticRender {
@@ -81,7 +83,7 @@ export function canonicalInputNodeIdsFor(
 export function prepareComponentRender(
   request: ComponentRenderRequest,
 ): ContractResult<PreparedComponentRender> {
-  const element = resolveElementTree(request.element, request.viewport);
+  const element = resolveElementTree(request.element, request.viewport, request.nativeAdmission);
   const projected = lowerSemanticTreeWithMetadata(element, {
     baseRevision: request.baseRevision,
     focusedNodeId: request.focusedNodeId,
@@ -91,6 +93,7 @@ export function prepareComponentRender(
     styleState: request.styleState,
     theme: request.theme,
     viewport: request.viewport,
+    nativeAdmission: request.nativeAdmission,
   });
   if (!projected.ok) return projected;
   const artifacts = semanticArtifactsForScene(
@@ -153,8 +156,15 @@ export function prepareComponentRender(
   };
 }
 
-function resolveElementTree(element: UIElement, viewport: ComponentTestViewport): UIElement {
-  const context = Object.freeze({ viewport });
+function resolveElementTree(
+  element: UIElement,
+  viewport: ComponentTestViewport,
+  nativeAdmission: CustomSurfaceNativeAdmission | undefined,
+): UIElement {
+  const context = Object.freeze({
+    viewport,
+    ...(nativeAdmission === undefined ? {} : { nativeAdmission }),
+  });
   return resolveElementTreeAt(element, context);
 }
 

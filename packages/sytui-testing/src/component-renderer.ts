@@ -98,7 +98,6 @@ export class ComponentTestRenderer<State = unknown> {
   #keymap: ComponentTestCompiledKeymap | null = null;
   #keymapTimeoutMs: number | undefined;
   readonly textSelection: TextSelectionController;
-
   constructor(input: ComponentTestInput<State>, options: ComponentTestRendererOptions = {}) {
     this.#options = Object.freeze({
       ...options,
@@ -382,10 +381,6 @@ export class ComponentTestRenderer<State = unknown> {
     return this.#interaction.dispatchResize(input, rows);
   }
 
-  get routeGeneration(): string {
-    return this.#options.routeGeneration ?? DEFAULT_COMPONENT_TEST_ROUTE_GENERATION;
-  }
-
   #markDirty(): void {
     if (this.#disposed || this.#status !== "active") return;
     this.#dirty = true;
@@ -402,11 +397,9 @@ export class ComponentTestRenderer<State = unknown> {
   #markDirtyIfDynamic(): void {
     if (this.#source !== null || this.#inputBindings.length > 0) this.#markDirty();
   }
-
   async #waitForScheduled(): Promise<void> {
     while (this.#scheduled !== null) await this.#scheduled;
   }
-
   #commitRender(operation: string): ComponentTestResult<ComponentTestOutput> {
     const active = this.requireActive(operation);
     if (!active.ok) return active;
@@ -446,6 +439,7 @@ export class ComponentTestRenderer<State = unknown> {
         themeProfileHash: this.#options.themeProfileHash,
         unicodeProfile: this.#options.unicodeProfile,
         viewport: this.#viewport,
+        nativeAdmission: this.#native?.customSurfaceAdmission,
       });
       if (!prepared.ok)
         return this.captureError(operation, "component-test-render-failed", prepared.error);
@@ -505,7 +499,6 @@ export class ComponentTestRenderer<State = unknown> {
       return this.captureError(operation, "component-test-render-failed", cause);
     }
   }
-
   private currentElement(): UIElement {
     if (this.#source === null) {
       if (this.#element === null) throw new Error("component test root is missing");

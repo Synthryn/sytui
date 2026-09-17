@@ -334,4 +334,38 @@ describe("mountCustomSurface", () => {
     ]);
     expect(resolved.children.some((child) => child.props.text === "first")).toBe(false);
   });
+
+  it("keeps an admitted empty frame blank instead of showing fallback text", () => {
+    const surface = requiredSurface(
+      createCustomSurface({
+        alt: "empty frame",
+        protocol: "demo.empty-frame",
+        render: () => ({ cells: [], runs: [] }),
+      }),
+    );
+    const resolved = resolveViewportElement(
+      mountCustomSurface(surface, null, { nativeAdmission: admitSnapshot }),
+      { viewport: { columns: 20, rows: 1 } },
+    );
+
+    expect(resolved.children).toEqual([]);
+  });
+
+  it("rejects app admission when the renderer supplies authoritative admission", () => {
+    const surface = requiredSurface(
+      createCustomSurface({
+        alt: "authority",
+        protocol: "demo.authority",
+        render: () => ({ runs: [{ column: 0, row: 0, text: "source" }] }),
+      }),
+    );
+    const mounted = mountCustomSurface(surface, null, { nativeAdmission: admitSnapshot });
+
+    expect(() =>
+      resolveViewportElement(mounted, {
+        nativeAdmission: admitSnapshot,
+        viewport: { columns: 20, rows: 1 },
+      }),
+    ).toThrow(/cannot override renderer authority/u);
+  });
 });

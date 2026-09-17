@@ -1,5 +1,6 @@
 import type {
   ContractError,
+  ContractResult,
   DeclaredStyle,
   LengthValue,
   OverflowValue,
@@ -18,6 +19,8 @@ import type {
   StyleUtilityVariantPrefix,
   StyleTheme,
   StyleShadow,
+  CustomSurfaceRenderDescriptor,
+  CustomSurfaceSnapshot,
 } from "@sytui/core";
 import { authorPaint } from "./style-rich.ts";
 
@@ -120,9 +123,16 @@ export interface UIViewport {
   readonly rows: number;
 }
 
+/** Renderer-owned custom-surface admission; the callback is never serialized. */
+export type CustomSurfaceNativeAdmission = (
+  descriptor: CustomSurfaceRenderDescriptor,
+) => ContractResult<CustomSurfaceSnapshot>;
+
 /** Host-neutral context for source renders. */
 export interface RenderContext {
   readonly viewport: UIViewport;
+  /** Opaque renderer authority used while resolving native custom surfaces. */
+  readonly nativeAdmission?: CustomSurfaceNativeAdmission;
 }
 
 /** Familiar alias for callers that prefer an app-specific name. */

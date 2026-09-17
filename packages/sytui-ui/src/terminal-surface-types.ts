@@ -47,11 +47,6 @@ export interface TerminalSurfaceViewport extends TerminalSurfaceSize {
   readonly offsetRow: number;
 }
 
-/** Host-owned admission callback for a rendered child cell surface. */
-export type TerminalSurfaceNativeAdmission = NonNullable<
-  CustomSurfaceMountOptions["nativeAdmission"]
->;
-
 export interface TerminalSurfaceSnapshot {
   readonly state: TerminalSurfaceState;
   /** Alias for callers that use status terminology. */
@@ -66,15 +61,12 @@ export interface TerminalSurfaceSnapshot {
   readonly capturedPointerIds: readonly number[];
   readonly inputSupported: boolean;
   readonly resizeSupported: boolean;
-  readonly nativeAdmission?: TerminalSurfaceNativeAdmission;
 }
 
 export interface TerminalSurfaceControllerOptions {
   readonly frame?: TerminalSurfaceFrame | null;
   /** An already-admitted canonical cell surface. */
   readonly surface?: CellSurface;
-  /** Host-owned admission callback for the canonical child cell surface. */
-  readonly nativeAdmission?: TerminalSurfaceNativeAdmission;
   readonly state?: TerminalSurfaceState;
   /** Alias for state. */
   readonly status?: TerminalSurfaceState;
