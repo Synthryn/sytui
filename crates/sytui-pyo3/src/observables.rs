@@ -5,7 +5,10 @@ use std::collections::BTreeSet;
 use pyo3::prelude::*;
 use pyo3::types::{PyDict, PyDictMethods, PyList, PyListMethods};
 use sytui_engine::{Engine, NodeKind, NodeSnapshot};
-use sytui_protocol::{CommandOutcome, Modifiers, PropertyValue, SemanticEvent, SemanticRole};
+use sytui_protocol::{
+    CommandOutcome, Modifiers, SemanticEvent, semantic_property_bool,
+    semantic_property_optional_bool, semantic_property_text, semantic_role,
+};
 
 const SESSION_GENERATION: &str = "1";
 const ACCESSIBILITY_REVISION: &str = "0.4";
@@ -119,10 +122,12 @@ pub(crate) fn from_engine(
         if !node.class_source().is_empty() {
             classes.extend(node.class_source().split_whitespace().map(String::from));
         }
-        if property_bool(node.styles(), "focusable") && !property_bool(node.styles(), "disabled") {
+        if semantic_property_bool(node.styles(), "focusable")
+            && !semantic_property_bool(node.styles(), "disabled")
+        {
             focus_order.push(handle.node().get().to_string());
         }
-        if semantic_role(&node).is_some() {
+        if semantic_role(node.properties()).is_some() {
             semantic_handles.insert(handle.node().get());
         }
         nodes.push(SceneNodeSnapshot {
@@ -195,45 +200,12 @@ fn scene_handles(engine: &Engine) -> Vec<sytui_protocol::HostHandle> {
     handles
 }
 
-fn property_text(
-    properties: &std::collections::BTreeMap<String, PropertyValue>,
-    names: &[&str],
-) -> Option<String> {
-    names.iter().find_map(|name| match properties.get(*name) {
-        Some(PropertyValue::Text(value)) => Some(value.as_str().to_owned()),
-        _ => None,
-    })
-}
-
-fn property_bool(
-    properties: &std::collections::BTreeMap<String, PropertyValue>,
-    name: &str,
-) -> bool {
-    matches!(properties.get(name), Some(PropertyValue::Bool(true)))
-}
-
-fn property_optional_bool(
-    properties: &std::collections::BTreeMap<String, PropertyValue>,
-    name: &str,
-) -> Option<bool> {
-    match properties.get(name) {
-        Some(PropertyValue::Bool(value)) => Some(*value),
-        _ => None,
-    }
-}
-
-fn semantic_role(node: &NodeSnapshot) -> Option<SemanticRole> {
-    property_text(node.properties(), &["semanticRole", "role"])
-        .as_deref()
-        .and_then(SemanticRole::parse)
-}
-
 fn semantic_node(
     engine: &Engine,
     node: &NodeSnapshot,
     semantic_handles: &BTreeSet<u64>,
 ) -> Option<SemanticNodeSnapshot> {
-    let role = semantic_role(node)?;
+    let role = semantic_role(node.properties())?;
     let id = node.handle().node().get();
     let mut parent = node.parent();
     let parent_id = loop {
@@ -244,8 +216,8 @@ fn semantic_node(
         parent = engine.node(candidate).ok()?.parent();
     };
     let text = node.text().unwrap_or_default();
-    let redacted = property_bool(node.properties(), "semanticSensitive");
-    let explicit_name = property_text(node.properties(), &["semanticName", "label"]);
+    let redacted = semantic_property_bool(node.properties(), "semanticSensitive");
+    let explicit_name = semantic_property_text(node.properties(), &["semanticName", "label"]);
     let name = if redacted {
         explicit_name.unwrap_or_else(|| role.as_str().to_owned())
     } else {
@@ -253,8 +225,11 @@ fn semantic_node(
             .or_else(|| (!text.is_empty()).then(|| text.to_owned()))
             .unwrap_or_else(|| role.as_str().to_owned())
     };
-    let value =
-        if redacted { None } else { property_text(node.properties(), &["semanticValue", "value"]) };
+    let value = if redacted {
+        None
+    } else {
+        semantic_property_text(node.properties(), &["semanticValue", "value"])
+    };
     let text_end = if redacted {
         None
     } else {
@@ -266,17 +241,17 @@ fn semantic_node(
         description: if redacted {
             None
         } else {
-            property_text(node.properties(), &["semanticDescription", "description"])
+            semantic_property_text(node.properties(), &["semanticDescription", "description"])
         },
         parent_id,
         redacted,
         role: role.as_str().to_owned(),
         value,
         text_end,
-        checked: property_optional_bool(node.properties(), "semanticChecked"),
-        disabled: property_bool(node.properties(), "semanticDisabled"),
-        expanded: property_optional_bool(node.properties(), "semanticExpanded"),
-        selected: property_bool(node.properties(), "semanticSelected"),
+        checked: semantic_property_optional_bool(node.properties(), "semanticChecked"),
+        disabled: semantic_property_bool(node.properties(), "semanticDisabled"),
+        expanded: semantic_property_optional_bool(node.properties(), "semanticExpanded"),
+        selected: semantic_property_bool(node.properties(), "semanticSelected"),
     })
 }
 
@@ -302,7 +277,7 @@ fn target_id(target: Option<sytui_protocol::HostHandle>) -> Option<u64> {
 fn input_route(engine: &Engine, target: Option<sytui_protocol::HostHandle>) -> String {
     target
         .and_then(|target| engine.node(target).ok())
-        .and_then(|node| property_text(node.properties(), &["inputRoute"]))
+        .and_then(|node| semantic_property_text(node.properties(), &["inputRoute"]))
         .unwrap_or_else(|| String::from("keyboard"))
 }
 
@@ -359,7 +334,7 @@ fn event_snapshots(engine: &Engine, events: &[SemanticEvent]) -> Vec<EventSnapsh
             SemanticEvent::Command { sequence, target, token, command, outcome } => {
                 let action_id = target
                     .and_then(|target| engine.node(target).ok())
-                    .and_then(|node| property_text(node.properties(), &["actionId"]))
+                    .and_then(|node| semantic_property_text(node.properties(), &["actionId"]))
                     .unwrap_or_else(|| token.get().to_string());
                 Some(EventSnapshot::Action {
                     action_id,
@@ -567,7 +542,7 @@ mod tests {
     use super::*;
     use sytui_protocol::{
         BoundedText, HostHandle, KeyPhase, Mutation, MutationBatch, NodeGeneration, NodeId,
-        TransactionId,
+        PropertyValue, TransactionId,
     };
 
     fn text(value: &str) -> BoundedText {

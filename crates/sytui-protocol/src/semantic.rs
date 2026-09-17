@@ -6,6 +6,10 @@
 //! `spec/sytui/semantic-contract.json` are projections, not alternate policy
 //! implementations.
 
+use alloc::{borrow::ToOwned, collections::BTreeMap, string::String};
+
+use crate::mutation::PropertyValue;
+
 /// Accessibility contract revision represented by the semantic policy.
 pub const ACCESSIBILITY_CONTRACT_REVISION: &str = "0.4";
 
@@ -357,6 +361,52 @@ impl SemanticRole {
     }
 }
 
+/// Return the first text-valued property among names in precedence order.
+///
+/// Non-text values do not block a later alias. Callers that parse the returned
+/// text must keep the result as-is: a malformed primary text value takes
+/// precedence over a valid alias.
+#[must_use]
+pub fn semantic_property_text(
+    properties: &BTreeMap<String, PropertyValue>,
+    names: &[&str],
+) -> Option<String> {
+    names.iter().find_map(|name| match properties.get(*name) {
+        Some(PropertyValue::Text(value)) => Some(value.as_str().to_owned()),
+        _ => None,
+    })
+}
+
+/// Return whether a property is explicitly set to `true`.
+#[must_use]
+pub fn semantic_property_bool(properties: &BTreeMap<String, PropertyValue>, name: &str) -> bool {
+    matches!(properties.get(name), Some(PropertyValue::Bool(true)))
+}
+
+/// Return a typed boolean property, preserving an explicit `false`.
+#[must_use]
+pub fn semantic_property_optional_bool(
+    properties: &BTreeMap<String, PropertyValue>,
+    name: &str,
+) -> Option<bool> {
+    match properties.get(name) {
+        Some(PropertyValue::Bool(value)) => Some(*value),
+        _ => None,
+    }
+}
+
+/// Parse the first text-valued semantic role from primary and alias names.
+///
+/// Text precedence is resolved before parsing. Therefore a malformed primary
+/// text value returns `None` instead of falling through to a valid alias;
+/// non-text primary values still allow the alias to be considered.
+#[must_use]
+pub fn semantic_role(properties: &BTreeMap<String, PropertyValue>) -> Option<SemanticRole> {
+    semantic_property_text(properties, &["semanticRole", "role"])
+        .as_deref()
+        .and_then(SemanticRole::parse)
+}
+
 const fn base_policy(role: SemanticRole, default_live: SemanticLive) -> SemanticRolePolicy {
     SemanticRolePolicy::new(
         role,
@@ -469,7 +519,17 @@ impl SemanticRolePolicy {
 
 #[cfg(test)]
 mod tests {
+    use alloc::collections::BTreeMap;
+
     use super::*;
+
+    fn text(value: &str) -> crate::BoundedText {
+        crate::BoundedText::try_from_str(value, crate::MAX_TEXT_BYTES).expect("text")
+    }
+
+    fn property_map(entries: &[(&str, PropertyValue)]) -> BTreeMap<String, PropertyValue> {
+        entries.iter().map(|(name, value)| (String::from(*name), value.clone())).collect()
+    }
 
     #[test]
     fn role_vocabulary_round_trips() {
@@ -489,5 +549,54 @@ mod tests {
         assert_eq!(SemanticRole::Combobox.policy().expanded(), SemanticStateSupport::Required);
         assert_eq!(SemanticRole::Alert.policy().default_live(), SemanticLive::Assertive);
         assert_eq!(SemanticRole::Status.policy().default_live(), SemanticLive::Polite);
+    }
+
+    #[test]
+    fn semantic_properties_preserve_alias_and_boolean_precedence() {
+        let properties = property_map(&[
+            ("semanticRole", PropertyValue::Text(text("not-a-role"))),
+            ("role", PropertyValue::Text(text("button"))),
+            ("semanticChecked", PropertyValue::Bool(false)),
+            ("semanticSensitive", PropertyValue::Bool(true)),
+        ]);
+
+        assert_eq!(
+            semantic_property_text(&properties, &["semanticRole", "role"]),
+            Some(String::from("not-a-role"))
+        );
+        assert_eq!(semantic_role(&properties), None);
+        assert!(!semantic_property_bool(&properties, "semanticChecked"));
+        assert_eq!(semantic_property_optional_bool(&properties, "semanticChecked"), Some(false));
+        assert!(semantic_property_bool(&properties, "semanticSensitive"));
+        assert_eq!(semantic_property_optional_bool(&properties, "missing"), None);
+
+        let absent = BTreeMap::new();
+        assert_eq!(semantic_property_text(&absent, &["semanticRole", "role"]), None);
+        assert_eq!(semantic_role(&absent), None);
+        assert!(!semantic_property_bool(&absent, "semanticSensitive"));
+    }
+
+    #[test]
+    fn semantic_role_skips_non_text_primary_but_not_malformed_text() {
+        let properties = property_map(&[
+            ("semanticRole", PropertyValue::Bool(true)),
+            ("role", PropertyValue::Text(text("button"))),
+        ]);
+        assert_eq!(semantic_role(&properties), Some(SemanticRole::Button));
+
+        let properties = property_map(&[
+            ("semanticRole", PropertyValue::Text(text("malformed"))),
+            ("role", PropertyValue::Text(text("button"))),
+        ]);
+        assert_eq!(semantic_role(&properties), None);
+    }
+
+    #[test]
+    fn semantic_role_accepts_every_closed_role() {
+        for role in SemanticRole::ALL {
+            let properties =
+                property_map(&[("semanticRole", PropertyValue::Text(text(role.as_str())))]);
+            assert_eq!(semantic_role(&properties), Some(role));
+        }
     }
 }

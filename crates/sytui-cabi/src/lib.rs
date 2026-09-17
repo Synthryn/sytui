@@ -32,7 +32,8 @@ use sytui_engine::{
     UnicodeProfile, try_segment_utf8,
 };
 use sytui_protocol::{
-    BoundedText, CallbackToken, EventSequence, NodeGeneration, NodeId, SemanticRole, TransactionId,
+    BoundedText, CallbackToken, EventSequence, NodeGeneration, NodeId, TransactionId,
+    semantic_property_bool, semantic_property_optional_bool, semantic_property_text, semantic_role,
 };
 
 /// Current major revision of the C ABI.
@@ -895,33 +896,6 @@ fn event_value(event: &RuntimeEvent) -> Result<SytuiEvent, Failure> {
     })
 }
 
-fn property_text(
-    properties: &std::collections::BTreeMap<String, sytui_protocol::PropertyValue>,
-    names: &[&str],
-) -> Option<String> {
-    names.iter().find_map(|name| match properties.get(*name) {
-        Some(sytui_protocol::PropertyValue::Text(value)) => Some(value.as_str().to_owned()),
-        _ => None,
-    })
-}
-
-fn property_bool(
-    properties: &std::collections::BTreeMap<String, sytui_protocol::PropertyValue>,
-    name: &str,
-) -> bool {
-    matches!(properties.get(name), Some(sytui_protocol::PropertyValue::Bool(true)))
-}
-
-fn property_optional_bool(
-    properties: &std::collections::BTreeMap<String, sytui_protocol::PropertyValue>,
-    name: &str,
-) -> Option<bool> {
-    match properties.get(name) {
-        Some(sytui_protocol::PropertyValue::Bool(value)) => Some(*value),
-        _ => None,
-    }
-}
-
 fn collect_scene_handles(
     engine: &Engine,
     handle: HostHandle,
@@ -935,17 +909,11 @@ fn collect_scene_handles(
     Ok(())
 }
 
-fn semantic_role_property(node: &NodeSnapshot) -> Option<SemanticRole> {
-    property_text(node.properties(), &["semanticRole", "role"])
-        .as_deref()
-        .and_then(SemanticRole::parse)
-}
-
 fn validate_focus_target(engine: &Engine, target: HostHandle) -> Result<(), Failure> {
     let node = engine.node(target).map_err(|_| Failure::new(SYTUI_STATUS_INVALID_ARGUMENT))?;
-    if !property_bool(node.styles(), "focusable")
-        || property_bool(node.styles(), "disabled")
-        || semantic_role_property(&node).is_none()
+    if !semantic_property_bool(node.styles(), "focusable")
+        || semantic_property_bool(node.styles(), "disabled")
+        || semantic_role(node.properties()).is_none()
     {
         return Err(Failure::new(SYTUI_STATUS_INVALID_ARGUMENT));
     }
@@ -964,7 +932,9 @@ fn semantic_node_snapshot(
     node: &NodeSnapshot,
     semantic_handles: &BTreeSet<u64>,
 ) -> Result<Option<SemanticNodeSnapshot>, Failure> {
-    let Some(role) = semantic_role_property(node) else { return Ok(None) };
+    let Some(role) = semantic_role(node.properties()) else {
+        return Ok(None);
+    };
     let id = node.handle().node().get();
     let mut parent = node.parent();
     let parent_id = loop {
@@ -976,8 +946,8 @@ fn semantic_node_snapshot(
             engine.node(candidate).map_err(|_| Failure::new(SYTUI_STATUS_INTERNAL_ERROR))?.parent();
     };
     let text = node.text().unwrap_or_default();
-    let redacted = property_bool(node.properties(), "semanticSensitive");
-    let explicit_name = property_text(node.properties(), &["semanticName", "label"]);
+    let redacted = semantic_property_bool(node.properties(), "semanticSensitive");
+    let explicit_name = semantic_property_text(node.properties(), &["semanticName", "label"]);
     let name = if redacted {
         explicit_name.unwrap_or_else(|| role.as_str().to_owned())
     } else {
@@ -985,8 +955,11 @@ fn semantic_node_snapshot(
             .or_else(|| (!text.is_empty()).then(|| text.to_owned()))
             .unwrap_or_else(|| role.as_str().to_owned())
     };
-    let value =
-        if redacted { None } else { property_text(node.properties(), &["semanticValue", "value"]) };
+    let value = if redacted {
+        None
+    } else {
+        semantic_property_text(node.properties(), &["semanticValue", "value"])
+    };
     let text_range = if redacted {
         None
     } else {
@@ -1001,7 +974,7 @@ fn semantic_node_snapshot(
         description: if redacted {
             None
         } else {
-            property_text(node.properties(), &["semanticDescription", "description"])
+            semantic_property_text(node.properties(), &["semanticDescription", "description"])
         },
         id: id.to_string(),
         name,
@@ -1010,10 +983,10 @@ fn semantic_node_snapshot(
         relationships: Vec::new(),
         role: role.as_str().to_owned(),
         state: SemanticStateSnapshot {
-            checked: property_optional_bool(node.properties(), "semanticChecked"),
-            disabled: property_bool(node.properties(), "semanticDisabled"),
-            expanded: property_optional_bool(node.properties(), "semanticExpanded"),
-            selected: property_bool(node.properties(), "semanticSelected"),
+            checked: semantic_property_optional_bool(node.properties(), "semanticChecked"),
+            disabled: semantic_property_bool(node.properties(), "semanticDisabled"),
+            expanded: semantic_property_optional_bool(node.properties(), "semanticExpanded"),
+            selected: semantic_property_bool(node.properties(), "semanticSelected"),
         },
         text_range,
         value,
@@ -1049,10 +1022,12 @@ fn authority_snapshot(
         if !node.class_source().is_empty() {
             classes.extend(node.class_source().split_whitespace().map(String::from));
         }
-        if property_bool(node.styles(), "focusable") && !property_bool(node.styles(), "disabled") {
+        if semantic_property_bool(node.styles(), "focusable")
+            && !semantic_property_bool(node.styles(), "disabled")
+        {
             focus_order.push(handle.node().get().to_string());
         }
-        if semantic_role_property(&node).is_some() {
+        if semantic_role(node.properties()).is_some() {
             semantic_handles.insert(handle.node().get());
         }
         nodes.push(SceneNodeSnapshot {
@@ -1208,10 +1183,10 @@ fn dispatch_key(
         ));
     };
     let node = engine.node(target).map_err(|_| Failure::new(SYTUI_STATUS_INTERNAL_ERROR))?;
-    let command_id = property_text(node.properties(), &["commandId"]).unwrap_or_default();
-    let action_id = property_text(node.properties(), &["actionId"]);
-    let input_key = property_text(node.properties(), &["inputKey"]);
-    let route = property_text(node.properties(), &["inputRoute"])
+    let command_id = semantic_property_text(node.properties(), &["commandId"]).unwrap_or_default();
+    let action_id = semantic_property_text(node.properties(), &["actionId"]);
+    let input_key = semantic_property_text(node.properties(), &["inputKey"]);
+    let route = semantic_property_text(node.properties(), &["inputRoute"])
         .unwrap_or_else(|| String::from("keyboard"));
     let token = node.callback_token();
     let key_text = BoundedText::try_from_str(key, sytui_protocol::MAX_TEXT_BYTES)

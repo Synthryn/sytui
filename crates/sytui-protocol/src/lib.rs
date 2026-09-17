@@ -66,7 +66,8 @@ pub use revision::{
 };
 pub use semantic::{
     ACCESSIBILITY_CONTRACT_REVISION, SemanticLive, SemanticRole, SemanticRolePolicy,
-    SemanticStateKey, SemanticStateSupport,
+    SemanticStateKey, SemanticStateSupport, semantic_property_bool,
+    semantic_property_optional_bool, semantic_property_text, semantic_role,
 };
 pub use style_parameter::{
     MAX_STYLE_PARAMETER_DIMENSION, MAX_STYLE_PARAMETER_FLEX_WEIGHT,
