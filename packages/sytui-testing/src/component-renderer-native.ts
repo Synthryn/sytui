@@ -1,6 +1,5 @@
 import {
   createNativeSession,
-  renderNativeCustomSurface,
   type InputInteractionArtifactSnapshot,
   type NativeAppliedCommit,
   type NativeCommitAcknowledgement,
@@ -31,12 +30,12 @@ import {
 import type {
   ComponentTestNativeOutput,
   ComponentTestViewport,
-  LegacyNativeRenderedComponent,
   NativeComponentRenderEvidence,
   NativeRenderedComponent,
 } from "./component-renderer-types.ts";
 import type { ComponentSemanticRender } from "./component-renderer-commit.ts";
 import { nativeCellFrame, nativeLayoutEvidence } from "./component-renderer-native-frame.ts";
+import { createNativeSurfaceAdmission } from "./component-renderer-native-admission.ts";
 import {
   buildNativeOverlayPlan,
   hideNativeOverlayRoots,
@@ -97,16 +96,17 @@ export interface NativeComponentRenderRequest {
   readonly viewport: ComponentTestViewport;
   readonly collectPerformance?: boolean;
   readonly selection?: NativeTextSelection;
-  readonly rendered?: LegacyNativeRenderedComponent;
 }
 export class NativeComponentRenderer {
   readonly #session: NativeSynchronousSession;
   readonly #reconciler: ReturnType<typeof createComponentReconciler>;
   #lastCommit: NativeComponentCommit | null = null;
   #lastContext: NativeCommitContext | null = null;
+  readonly #unicodeProfile: UnicodeProfileId;
   #disposed = false;
 
-  constructor(_sessionGeneration: bigint) {
+  constructor(_sessionGeneration: bigint, unicodeProfile?: UnicodeProfileId) {
+    this.#unicodeProfile = unicodeProfile ?? DEFAULT_UNICODE_PROFILE;
     const session = createNativeSession({ headless: true });
     try {
       if (!hasNativeSynchronousCommit(session)) {
@@ -121,8 +121,7 @@ export class NativeComponentRenderer {
     }
   }
   get customSurfaceAdmission() {
-    return (descriptor: Parameters<typeof renderNativeCustomSurface>[1]) =>
-      renderNativeCustomSurface(this.#session, descriptor);
+    return createNativeSurfaceAdmission(this.#session, this.#unicodeProfile);
   }
   commit(request: NativeComponentRenderRequest): NativeComponentCommit {
     const admitted = this.#admitCommit(request);
@@ -163,12 +162,12 @@ export class NativeComponentRenderer {
   ): NativeAdmittedComponentCommit {
     if (this.#disposed) throw new Error("native component renderer is disposed");
     const element = elementOverride ?? resolveNativeElement(request);
-    const scene = request.scene ?? request.rendered?.scene;
+    const scene = request.scene;
     if (element === undefined || scene === undefined) {
       throw new Error("native component renderer requires a semantic element and scene");
     }
-    const styleEnvironment = request.styleEnvironment ?? request.rendered?.result?.styleEnvironment;
-    const theme = request.theme ?? request.rendered?.result?.theme;
+    const styleEnvironment = request.styleEnvironment;
+    const theme = request.theme;
     const environmentResult = resolveStyleEnvironment(styleEnvironment, theme?.colorDepth);
     if (!environmentResult.ok) {
       throw new Error(
@@ -474,31 +473,6 @@ interface NativePresentation {
   readonly theme: ResolvedTheme;
 }
 
-function semanticSource(
-  source: ComponentSemanticRender | LegacyNativeRenderedComponent,
-): ComponentSemanticRender {
-  if ("accessibility" in source) return source;
-  if ("result" in source && source.result !== undefined) {
-    return Object.freeze({
-      accessibility: source.result.accessibility,
-      element: source.element,
-      nativeRoot: source.element,
-      inputSelections: new Map(),
-      lifecycleTargets: [],
-      interaction: source.result,
-      scene: source.scene,
-      styleLayoutApproximations: new Map(),
-      styleEnvironment: source.result.styleEnvironment,
-      syntheticNodeIds: new Set<string>(),
-      targetIdentities: new Map<string, string>(),
-      theme: source.result.theme,
-      themeProfileHash: source.result.frame.themeProfileHash,
-      unicodeProfile: undefined,
-    });
-  }
-  throw new Error("native component renderer requires complete semantic render metadata");
-}
-
 function resolvePresentation(source: ComponentSemanticRender): NativePresentation {
   const environmentResult = resolveStyleEnvironment(
     source.styleEnvironment,
@@ -523,7 +497,7 @@ function resolvePresentation(source: ComponentSemanticRender): NativePresentatio
 }
 
 export function projectNativeComponentRender(
-  source: ComponentSemanticRender | LegacyNativeRenderedComponent,
+  source: ComponentSemanticRender,
   artifacts: InputInteractionArtifactSnapshot,
   native: NativeComponentCommit,
 ): Readonly<{
@@ -535,7 +509,7 @@ export function projectNativeComponentRender(
   if (geometry === undefined || nativeFrame === undefined) {
     throw new Error("native component renderer requires applied frame and geometry evidence");
   }
-  const semantic = semanticSource(source);
+  const semantic = source;
   const presentation = resolvePresentation(semantic);
   const expectedUnicodeProfile = semantic.unicodeProfile ?? DEFAULT_UNICODE_PROFILE;
   if (nativeFrame.unicodeProfile !== expectedUnicodeProfile) {

@@ -8,5 +8,5 @@ export function mountCellSurface(
   surface: CellSurface,
   options: CustomSurfaceMountOptions = {},
 ): UIElement {
-  return mountCustomSurface(surface, null, options);
+  return mountCustomSurface(surface, null, { ...options, selectable: options.selectable ?? true });
 }

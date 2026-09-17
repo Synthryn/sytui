@@ -144,7 +144,10 @@ export class ComponentTestRenderer<State = unknown> {
         );
       }
       this.#element = source === null ? elementFromInput(input, options.props) : null;
-      this.#native = new NativeComponentRenderer(this.#options.sessionGeneration ?? 1n);
+      this.#native = new NativeComponentRenderer(
+        this.#options.sessionGeneration ?? 1n,
+        this.#options.unicodeProfile,
+      );
       const interaction = new ComponentTestInteraction({
         captureInteractionError: (operation, received, cause) =>
           this.captureInteractionError(operation, received, cause),
@@ -265,7 +268,7 @@ export class ComponentTestRenderer<State = unknown> {
     if (!active.ok) return active;
     const resizeError = await this.#interaction.waitForResizeCallbacks();
     if (resizeError !== null) return failure(resizeError);
-    await this.#waitForScheduled();
+    while (this.#scheduled !== null) await this.#scheduled;
     const settled = this.requireActive("render.flush");
     if (!settled.ok) return settled;
     if (this.#dirty) {
@@ -286,7 +289,7 @@ export class ComponentTestRenderer<State = unknown> {
     if (!active.ok) return active;
     const resizeError = await this.#interaction.waitForResizeCallbacks();
     if (resizeError !== null) return failure(resizeError);
-    await this.#waitForScheduled();
+    while (this.#scheduled !== null) await this.#scheduled;
     const settled = this.requireActive("render.idle");
     if (!settled.ok) return settled;
     if (this.#dirty) {
@@ -397,9 +400,6 @@ export class ComponentTestRenderer<State = unknown> {
   #markDirtyIfDynamic(): void {
     if (this.#source !== null || this.#inputBindings.length > 0) this.#markDirty();
   }
-  async #waitForScheduled(): Promise<void> {
-    while (this.#scheduled !== null) await this.#scheduled;
-  }
   #commitRender(operation: string): ComponentTestResult<ComponentTestOutput> {
     const active = this.requireActive(operation);
     if (!active.ok) return active;
@@ -409,16 +409,17 @@ export class ComponentTestRenderer<State = unknown> {
         this.#revision === 0n
           ? this.#options.focusedNodeId
           : this.#interaction.host.snapshot.focusedNodeId;
-      const canonicalInputNodeIds = canonicalInputNodeIdsFor(sourceElement, {
-        baseRevision: this.#output === null ? null : this.#revision,
-        focusedNodeId: requestedFocusedNodeId,
-        revision: this.#revision + 1n,
-        sessionGeneration: this.#options.sessionGeneration ?? 1n,
-        styleEnvironment: this.#options.styleEnvironment,
-        styleState: this.#options.styleState,
-        theme: this.#options.theme,
-        viewport: this.#viewport,
-      });
+      const canonicalInputNodeIds = canonicalInputNodeIdsFor(
+        sourceElement,
+        {
+          baseRevision: this.#output === null ? null : this.#revision,
+          focusedNodeId: requestedFocusedNodeId,
+          revision: this.#revision + 1n,
+          sessionGeneration: this.#options.sessionGeneration ?? 1n,
+          viewport: this.#viewport,
+        },
+        this.#native?.customSurfaceAdmission,
+      );
       const element = this.#inputBindingManager.discover(sourceElement);
       this.#inputBindings = this.#inputBindingManager.bindings();
       this.#interaction?.setInputBindings(this.#inputBindings);

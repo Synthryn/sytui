@@ -21,6 +21,10 @@
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
     },
+    "./_private/custom-surface": {
+      "types": "./dist/custom-surface.d.ts",
+      "import": "./dist/custom-surface.js"
+    },
     "./package.json": "./package.json"
   },
   "scripts": {

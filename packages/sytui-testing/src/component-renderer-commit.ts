@@ -17,10 +17,14 @@ import {
   resolveViewportElement,
   copyElementLifecycleMetadata,
   type InputSelection,
-  type CustomSurfaceNativeAdmission,
   type UIElement,
   type UIPropValue,
 } from "@sytui/jsx";
+import {
+  createRenderContext,
+  withNativeAdmission,
+  type NativeSurfaceAdmission,
+} from "@sytui/jsx/_private/native-admission";
 import type { AccessibilitySnapshot, ContractResult, SceneSnapshot } from "@sytui/spec";
 
 import type { ComponentTestViewport } from "./component-renderer-types.ts";
@@ -38,7 +42,7 @@ export interface ComponentRenderRequest {
   readonly themeProfileHash: string | undefined;
   readonly unicodeProfile: UnicodeProfileId | undefined;
   readonly viewport: ComponentTestViewport;
-  readonly nativeAdmission?: CustomSurfaceNativeAdmission;
+  readonly nativeAdmission?: NativeSurfaceAdmission;
 }
 
 export interface ComponentSemanticRender {
@@ -73,9 +77,13 @@ export interface PreparedComponentRender {
 export function canonicalInputNodeIdsFor(
   element: UIElement,
   options: Parameters<typeof lowerSemanticTreeWithMetadata>[1],
+  nativeAdmission?: NativeSurfaceAdmission,
 ): ReadonlyMap<UIElement, string> {
   if (options.focusedNodeId === undefined || options.focusedNodeId === null) return new Map();
-  const projected = lowerSemanticTreeWithMetadata(element, options);
+  const projected = lowerSemanticTreeWithMetadata(
+    element,
+    withNativeAdmission(options, nativeAdmission),
+  );
   return projected.ok ? projected.value.inputNodeIds : new Map();
 }
 
@@ -84,17 +92,20 @@ export function prepareComponentRender(
   request: ComponentRenderRequest,
 ): ContractResult<PreparedComponentRender> {
   const element = resolveElementTree(request.element, request.viewport, request.nativeAdmission);
-  const projected = lowerSemanticTreeWithMetadata(element, {
-    baseRevision: request.baseRevision,
-    focusedNodeId: request.focusedNodeId,
-    revision: request.revision,
-    sessionGeneration: request.sessionGeneration,
-    styleEnvironment: request.styleEnvironment,
-    styleState: request.styleState,
-    theme: request.theme,
-    viewport: request.viewport,
-    nativeAdmission: request.nativeAdmission,
-  });
+  const projectionOptions = withNativeAdmission(
+    {
+      baseRevision: request.baseRevision,
+      focusedNodeId: request.focusedNodeId,
+      revision: request.revision,
+      sessionGeneration: request.sessionGeneration,
+      styleEnvironment: request.styleEnvironment,
+      styleState: request.styleState,
+      theme: request.theme,
+      viewport: request.viewport,
+    },
+    request.nativeAdmission,
+  );
+  const projected = lowerSemanticTreeWithMetadata(element, projectionOptions);
   if (!projected.ok) return projected;
   const artifacts = semanticArtifactsForScene(
     projected.value.scene,
@@ -159,12 +170,9 @@ export function prepareComponentRender(
 function resolveElementTree(
   element: UIElement,
   viewport: ComponentTestViewport,
-  nativeAdmission: CustomSurfaceNativeAdmission | undefined,
+  nativeAdmission: NativeSurfaceAdmission | undefined,
 ): UIElement {
-  const context = Object.freeze({
-    viewport,
-    ...(nativeAdmission === undefined ? {} : { nativeAdmission }),
-  });
+  const context = createRenderContext(viewport, nativeAdmission);
   return resolveElementTreeAt(element, context);
 }
 

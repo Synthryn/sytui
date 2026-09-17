@@ -17,11 +17,15 @@
       "@sytui/controllers": ["./packages/sytui-controllers/src/index.ts"],
       "@sytui/jsx": ["./packages/sytui-jsx/src/index.ts"],
       "@sytui/jsx/*": ["./packages/sytui-jsx/src/*"],
+      "@sytui/jsx/_private/native-admission": ["./packages/sytui-jsx/src/native-admission.ts"],
       "@sytui/react": ["./packages/sytui-react/src/index.ts"],
       "@sytui/react/*": ["./packages/sytui-react/src/*"],
       "@sytui/primitives": ["./packages/sytui-primitives/src/index.ts"],
       "@sytui/ui": ["./packages/sytui-ui/src/index.ts"],
       "@sytui/host-node": ["./packages/sytui-host-node/src/index.ts"],
+      "@sytui/host-node/_private/custom-surface": [
+        "./packages/sytui-host-node/src/custom-surface.ts"
+      ],
       "@sytui/testing": ["./packages/sytui-testing/src/index.ts"],
       "@sytui/extension-sdk": ["./packages/sytui-extension-sdk/src/index.ts"],
       "@sytui/extension-host": ["./packages/sytui-extension-host/src/index.ts"]

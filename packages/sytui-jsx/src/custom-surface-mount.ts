@@ -11,6 +11,7 @@ import type {
 import type { ContractResult } from "@sytui/spec";
 
 import { createElement, createViewportElement } from "./elements.ts";
+import { nativeAdmissionFor, type NativeSurfaceAdmission } from "./native-admission.ts";
 import { UIInputError } from "./shared.ts";
 import type {
   UIActionBinding,
@@ -19,7 +20,6 @@ import type {
   UIElement,
   UIKey,
   UIStyle,
-  CustomSurfaceNativeAdmission,
   RenderContext,
 } from "./types.ts";
 
@@ -49,8 +49,10 @@ export interface CustomSurfaceMountOptions extends UICommonProps {
   readonly profile?: UnicodeProfileId;
   /** Content shown when the surface has no visual entries or falls back. */
   readonly fallback?: UIChild;
+  /** Opt in to renderer-wide text selection for mounted entries. */
+  readonly selectable?: boolean;
   /** Admit semantic descriptors through the native renderer before projection. */
-  readonly nativeAdmission?: CustomSurfaceNativeAdmission;
+  readonly nativeAdmission?: NativeSurfaceAdmission;
   /** Optional per-owner bindings; an absent owner uses its owner as command ID. */
   readonly hitBindings?:
     | ReadonlyMap<string, CustomSurfaceHitBinding>
@@ -109,6 +111,7 @@ interface CapturedOptions {
   readonly origin: CustomSurfacePoint | undefined;
   readonly profile: UnicodeProfileId | undefined;
   readonly semantics: UICommonProps["semantics"] | undefined;
+  readonly selectable: boolean;
   readonly style: UIStyle | undefined;
 }
 
@@ -118,6 +121,9 @@ function captureOptions(options: CustomSurfaceMountOptions): CapturedOptions {
   }
   if (options.autoBindHitOwners !== undefined && typeof options.autoBindHitOwners !== "boolean") {
     throw new UIInputError("custom surface automatic hit binding must be boolean");
+  }
+  if (options.selectable !== undefined && typeof options.selectable !== "boolean") {
+    throw new UIInputError("custom surface selection opt-in must be boolean");
   }
   return Object.freeze({
     autoBindHitOwners: options.autoBindHitOwners ?? true,
@@ -133,6 +139,7 @@ function captureOptions(options: CustomSurfaceMountOptions): CapturedOptions {
     origin: options.origin,
     profile: options.profile,
     semantics: copySemantics(options.semantics),
+    selectable: options.selectable === true,
     style: options.style,
   });
 }
@@ -212,7 +219,7 @@ function mountedSurfaceElement<Slot>(
       fallback,
       rendered,
       viewport,
-      context.nativeAdmission,
+      nativeAdmissionFor(context),
     );
   }
   if (rendered?.kind === "custom-surface") {
@@ -231,7 +238,7 @@ function mountedDescriptor<Slot>(
   fallback: readonly UIElement[],
   descriptor: CustomSurfaceRenderDescriptor,
   viewport: Readonly<{ readonly columns: number; readonly rows: number }>,
-  authority: CustomSurfaceNativeAdmission | undefined,
+  authority: NativeSurfaceAdmission | undefined,
 ): UIElement {
   if (authority !== undefined && options.nativeAdmission !== undefined) {
     throw new UIInputError("custom surface native admission cannot override renderer authority");
@@ -593,7 +600,7 @@ function entryElementFor(
   const disabled = interactive && bindings.every((binding) => binding.disabled === true);
   const width = entry.width ?? Math.max(1, textWidth(entry.text));
   const props: Record<string, unknown> = {
-    selectable: true,
+    selectable: options.selectable,
     text: entry.text,
     ...(entry.style === undefined && !interactive && entry.width === undefined
       ? {}

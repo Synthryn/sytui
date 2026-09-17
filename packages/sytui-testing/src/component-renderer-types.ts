@@ -158,12 +158,6 @@ export interface NativeComponentRenderEvidence {
   readonly theme: ResolvedTheme;
 }
 
-export interface LegacyNativeRenderedComponent {
-  readonly element: UIElement;
-  readonly scene: SceneSnapshot;
-  readonly result?: NativeComponentRenderEvidence;
-}
-
 /** Internal projection that keeps semantic input next to its native evidence. */
 export interface NativeRenderedComponent {
   readonly element: UIElement;

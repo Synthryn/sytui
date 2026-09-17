@@ -20,6 +20,7 @@ import {
   type UIActionBinding,
   type UIElement,
 } from "../src/index.ts";
+import { createRenderContext } from "../src/native-admission.ts";
 
 function requiredSurface<Slot>(
   result: ReturnType<typeof createCustomSurface<Slot>>,
@@ -362,10 +363,7 @@ describe("mountCustomSurface", () => {
     const mounted = mountCustomSurface(surface, null, { nativeAdmission: admitSnapshot });
 
     expect(() =>
-      resolveViewportElement(mounted, {
-        nativeAdmission: admitSnapshot,
-        viewport: { columns: 20, rows: 1 },
-      }),
+      resolveViewportElement(mounted, createRenderContext({ columns: 20, rows: 1 }, admitSnapshot)),
     ).toThrow(/cannot override renderer authority/u);
   });
 });

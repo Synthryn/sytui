@@ -29,6 +29,18 @@ export default defineConfig({
           new URL("../sytui-core/src/pixel-surface-private.ts", import.meta.url),
         ),
       },
+      {
+        find: /^@sytui\/jsx\/_private\/native-admission$/u,
+        replacement: fileURLToPath(
+          new URL("../sytui-jsx/src/native-admission.ts", import.meta.url),
+        ),
+      },
+      {
+        find: /^@sytui\/host-node\/_private\/custom-surface$/u,
+        replacement: fileURLToPath(
+          new URL("../sytui-host-node/src/custom-surface.ts", import.meta.url),
+        ),
+      },
       ...workspaceSourceAliases(),
     ],
   },
