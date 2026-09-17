@@ -41,6 +41,12 @@ terminal fallbacks.
 `className` does not bypass terminal capability negotiation. In a no-color
 environment, layout, spacing, state, and emphasis utilities still apply, while
 semantic `fg-*`, `bg-*`, and `border-*` paint lowers to the terminal default.
+Before the first frame, a non-headless native observation is authoritative;
+`app.styleEnvironment` is the public resolved snapshot. An explicit style
+request can only narrow that observed capability, and a matching route witness
+is required before it contributes a color depth. `NO_COLOR` is absolute, so do
+not try to force color with `TERM` or `COLORTERM`. A headless observation leaves
+color evidence `Unknown` until the host observes a route.
 The recipe keeps pointer and keyboard cues separate: `mouse:hover:inverse` is
 pointer-only hover, `focus:underline` is focus from any input modality,
 `active:inverse active:underline` is the pressed state, and

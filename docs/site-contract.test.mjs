@@ -8,6 +8,9 @@ const SITE = resolve(ROOT, "site");
 const ZENSICAL = resolve(ROOT, "../zensical.toml");
 const PUBLISHED_HOME = resolve(ROOT, "../site/index.html");
 const CATALOGUE_SPEC = resolve(ROOT, "../spec/sytui/component-catalogue.json");
+const CORE_THEME_SOURCE = resolve(ROOT, "../packages/sytui-core/src/style-theme.ts");
+const UI_THEME_SOURCE = resolve(ROOT, "../packages/sytui-ui/src/theme.ts");
+const HOST_FACADE_SOURCE = resolve(ROOT, "../packages/sytui-host-node/src/facade.ts");
 const REQUIRED = [
   "concepts/index.md",
   "concepts/terminal-model.md",
@@ -168,7 +171,7 @@ void test("documents semantic truecolor tokens and negotiated Tailwind overrides
   assert.match(source, /terminal default color/u);
   assert.match(source, /`truecolor → ansi256 → ansi16 → monochrome`/u);
   assert.match(source, /`styleEnvironment\.colorDepth`/u);
-  assert.match(source, /`NO_COLOR` has precedence over color hints/u);
+  assert.match(source, /`NO_COLOR` is absolute/u);
   assert.match(source, /any non-empty value—including `0` and `false`/u);
   assert.match(source, /--color-console-accent: #22d3ee/u);
   assert.match(source, /--color-console-accent: #fbbf24/u);
@@ -188,6 +191,86 @@ void test("documents selectable built-in terminal theme presets", () => {
   assert.match(source, /brand: "truecolor:ff4f8b"/u);
   assert.match(source, /not\s+DOM themes/u);
   assert.match(source, /host still negotiates color depth and no-color behavior/u);
+});
+
+void test("keeps theme authoring tied to the token and host evidence contracts", () => {
+  const source = readFileSync(resolve(SITE, "guides/themes-utilities.md"), "utf8");
+  const core = readFileSync(CORE_THEME_SOURCE, "utf8");
+  const ui = readFileSync(UI_THEME_SOURCE, "utf8");
+  const host = readFileSync(HOST_FACADE_SOURCE, "utf8");
+  const defaultTheme = core.slice(
+    core.indexOf("export const DEFAULT_THEME"),
+    core.indexOf("const DEFAULT_THEME_PROFILE_ID"),
+  );
+  for (const token of [
+    "default",
+    "canvas",
+    "surface",
+    "raised",
+    "text",
+    "muted",
+    "heading",
+    "accent",
+    "focus",
+    "selection",
+    "border",
+    "success",
+    "warning",
+    "danger",
+  ]) {
+    assert.match(defaultTheme, new RegExp(`\\b${token}:`, "u"));
+    assert.match(source, new RegExp(`\\x60${token}\\x60`, "u"));
+  }
+
+  const presets = ui.slice(
+    ui.indexOf("export const UI_THEME_PRESETS"),
+    ui.indexOf("export const UI_THEME_PRESET_NAMES"),
+  );
+  assert.equal(presets.match(/\bbrand:\s+"truecolor:[0-9a-f]{6}"/gu)?.length, 4);
+
+  const colorResolver = host.slice(
+    host.indexOf("function resolveColorEnvironment"),
+    host.indexOf("function minColorDepth"),
+  );
+  assert.match(colorResolver, /nativeObservation[\s\S]*observedColorDepth/u);
+  assert.match(colorResolver, /capabilityRouteMatches/u);
+  assert.match(
+    source,
+    /non-headless native observation[\s\S]*authoritative before the first frame/u,
+  );
+  assert.match(source, /explicit `styleEnvironment` request can only narrow/u);
+  assert.match(source, /route-scoped color[\s\S]*route matches the selected route/u);
+  assert.match(source, /Headless\s+observation[\s\S]*does not prove color/u);
+  assert.match(source, /`NO_COLOR` is absolute/u);
+  assert.doesNotMatch(source, /`TERM` containing `truecolor`[^\n]*selects/u);
+  assert.doesNotMatch(source, /`COLORTERM=truecolor`[^\n]*overrides/u);
+});
+
+void test("keeps the public visual recipe runnable and token-safe", () => {
+  const source = readFileSync(resolve(SITE, "guides/themes-utilities.md"), "utf8");
+  const start = source.indexOf("## Render a 120x20 visual recipe");
+  const end = source.indexOf("## Map a Tailwind variable into a semantic token", start);
+  assert.ok(start >= 0 && end > start, "visual recipe section is missing");
+  const recipe = source.slice(start, end);
+  assert.match(recipe, /import \{ renderComponent \} from "@sytui\/testing"/u);
+  assert.match(recipe, /import \{ Panel, Stack, Text, UI_THEME_PRESETS \} from "sytui\/ui"/u);
+  assert.match(recipe, /for \(const columns of \[120, 20\]\)/u);
+  assert.match(recipe, /assert\.equal\(renderer\.output\.frame\.rows, 20\)/u);
+  assert.match(recipe, /renderer\.screen\.getByRole\("region", \{ name: role \}\)/u);
+  assert.match(recipe, /renderer\.dispose\(\)/u);
+  for (const utility of [
+    "bg-canvas",
+    "bg-surface",
+    "border-border",
+    "bg-raised",
+    "border-accent",
+    "fg-brand",
+    "border-danger",
+    "fg-danger",
+  ]) {
+    assert.match(recipe, new RegExp(`\\b${utility}\\b`, "u"));
+  }
+  assert.doesNotMatch(recipe, /(?:packages\/|src\/|@sytui\/core)/u);
 });
 
 void test("publishes the configured stylesheet and navigation order", () => {

@@ -1,5 +1,33 @@
 # Themes and utilities
 
+## Choose a semantic token vocabulary
+
+The default theme declares exactly these semantic tokens. The value in the
+second column is the default dark-profile terminal color before the host lowers
+it for the active route; adaptive light mode supplies its own branch values:
+
+| Token       | Default dark-profile terminal color |
+| ----------- | ----------------------------------- |
+| `default`   | `default`                           |
+| `canvas`    | `default`                           |
+| `surface`   | `black`                             |
+| `raised`    | `blue`                              |
+| `text`      | `white`                             |
+| `muted`     | `cyan`                              |
+| `heading`   | `white`                             |
+| `accent`    | `cyan`                              |
+| `focus`     | `yellow`                            |
+| `selection` | `blue`                              |
+| `border`    | `blue`                              |
+| `success`   | `green`                             |
+| `warning`   | `yellow`                            |
+| `danger`    | `red`                               |
+
+`brand` is not a default token. All four UI presets declare it, and an
+application can add or override it. Keep these names in `className` values:
+`fg-TOKEN`, `bg-TOKEN`, and `border-TOKEN` resolve semantic paint without
+coupling a component to one terminal palette.
+
 ## Name terminal styling semantically
 
 Use `defineTheme` for semantic tokens and `cx` for conditional utility
@@ -45,6 +73,61 @@ void theme;
 void card;
 ```
 
+## Declare or override tokens
+
+Use a preset as a base when a component should retain first-party recipes, then
+add or replace only application-owned roles. The spread is intentional:
+`tokens` later in the object overrides matching names without dropping the
+remaining preset values.
+
+```ts
+import { defineTheme } from "sytui";
+import { UI_THEME_PRESETS } from "sytui/ui";
+
+const theme = defineTheme({
+  ...UI_THEME_PRESETS.dark,
+  id: "console",
+  tokens: {
+    ...UI_THEME_PRESETS.dark.tokens,
+    accent: "#22d3ee",
+    brand: "#ff4f8b",
+  },
+});
+
+void theme;
+```
+
+The active theme must declare every custom name used by a paint utility. For
+example, `fg-brand`, `bg-brand`, and `border-brand` are valid with the theme
+above. An undeclared name is an input error, not a request to read an
+environment variable: the exact remedy is **declare the paint value in the
+active theme and retry**.
+
+Use the same semantic roles on distinct surfaces instead of duplicating a
+palette in each component:
+
+```tsx
+/** @jsxImportSource sytui */
+
+import { Panel, Text } from "sytui/ui";
+
+const surfaces = (
+  <Panel className="col gap-1 p-1 bg-canvas" label="screen">
+    <Panel className="col gap-1 p-1 bg-surface border-border" label="status">
+      <Text className="fg-heading bold" text="connected" />
+    </Panel>
+    <Panel className="col gap-1 p-1 bg-raised border-accent" label="details">
+      <Text className="fg-text" text="watching terminal capabilities" />
+    </Panel>
+    <Panel className="col gap-1 p-1 bg-surface border-danger" label="warning">
+      <Text className="fg-danger" text="check the route" />
+    </Panel>
+  </Panel>
+);
+
+void surfaces;
+```
+
 ## Start from a built-in preset
 
 The UI package ships four terminal-native presets: `dark`, `light`,
@@ -77,8 +160,11 @@ The spread preserves the preset's recipes, aliases, and glyph fallbacks;
 putting `tokens` later replaces just the selected semantic roles. Use the same
 token names in `className` utilities, so changing from `dark` to `light`,
 `high-contrast`, or `distinctive` does not require browser CSS or a second
-component tree. These presets are starting palettes for terminal cells, not
-DOM themes; the host still negotiates color depth and no-color behavior.
+component tree. Choose `dark` for a dark terminal baseline, `light` for a light
+background, `high-contrast` when state must remain maximally distinct, or
+`distinctive` for the alternate palette and glyphs. These presets are starting
+palettes for terminal cells, not DOM themes;
+the host still negotiates color depth and no-color behavior.
 
 ## Let the host lower color depth
 
@@ -102,8 +188,9 @@ Lowering happens after semantic token resolution, so a single `fg-accent`,
 cannot upgrade a route that the host resolved as no-color, and applications
 should not duplicate their semantic palette with depth-specific classes.
 
-`colorDepth` on a theme is the fallback used when no environment depth is
-provided. The host-resolved snapshot is authoritative for a running app:
+`colorDepth` on a theme is only a fallback. A non-headless native observation
+captured by the host is authoritative before the first frame, and the
+host-resolved snapshot is authoritative for a running app:
 
 ```ts
 import type { SytuiApp } from "sytui";
@@ -116,14 +203,102 @@ function reportStyleEnvironment(app: SytuiApp<unknown>) {
 void reportStyleEnvironment;
 ```
 
-`NO_COLOR` has precedence over color hints: an unset or empty value makes no
-request, while any non-empty value—including `0` and `false`—requests
-no-color. On an otherwise interactive TTY this resolves to
-`noColor: true`, `ascii: true`, and `colorDepth: "monochrome"`. Non-TTY output
-and `TERM=dumb` also use the plain profile. See [style environment and
-no-color negotiation](../concepts/terminal-model.md#style-environment-and-no-color-negotiation)
-for the complete host decision and [`app.styleEnvironment`](../concepts/lifecycle.md)
-for the public read-only snapshot.
+An explicit `styleEnvironment` request can only narrow observed capability; it
+cannot claim a deeper color route than the host proved. A route-scoped color
+witness is accepted only when its route matches the selected route. Headless
+observation is useful for dimensions and lifecycle, but does not prove color;
+its color evidence is `Unknown` (unproven) until the host observes it, so the
+renderer keeps a safe monochrome fallback.
+
+`NO_COLOR` is absolute: an unset or empty value makes no request, while
+any non-empty value—including `0` and `false`—forces `noColor: true`,
+`ascii: true`, and `colorDepth: "monochrome"`. Non-TTY output and `TERM=dumb`
+also use the plain profile. `COLORTERM` and `TERM` are hints for an otherwise
+unobserved route, not switches that override native truth. Do not set them to
+force a color mode. See [style environment and no-color
+negotiation](../concepts/terminal-model.md#style-environment-and-no-color-negotiation)
+for the complete host decision and
+[`app.styleEnvironment`](../concepts/lifecycle.md) for the public read-only
+snapshot.
+
+When no native observation is available, validated route evidence may select a
+color floor: `COLORTERM=truecolor` or `24bit` requests truecolor, `TERM`
+containing `256color` requests ANSI256, and other validated color TTYs use
+ANSI16. The request remains bounded by the selected route and any matching
+physical capability evidence; unknown or malformed evidence uses plain
+monochrome.
+
+### Safe SGR diagnostic checklist
+
+When a color report looks wrong, check the resolved profile before changing
+configuration:
+
+1. Read `app.styleEnvironment`; do not infer capability from an emulator name
+   or treat `$TERM`/`$COLORTERM` as proof.
+2. Check whether `NO_COLOR` is non-empty. `NO_COLOR=0` and `NO_COLOR=false`
+   still win over `TERM`, `COLORTERM`, and the theme's `colorDepth`.
+3. Print ambient values with shell quoting, not escape interpretation:
+
+   ```sh
+   printf 'TERM=%q\nCOLORTERM=%q\n' "${TERM-}" "${COLORTERM-}"
+   if [ -n "${NO_COLOR-}" ]; then printf 'NO_COLOR=present\n'; else printf 'NO_COLOR=unset\n'; fi
+   ```
+
+4. If you need to inspect emitted SGR, use a bounded foreground-only probe and
+   reset every span. Avoid cursor, OSC, APC, and device-control sequences:
+
+   ```sh
+   printf '\033[31mansi16\033[0m \033[38;5;45mansi256\033[0m \033[38;2;34;211;238mtruecolor\033[0m\n'
+   ```
+
+   Pipe the probe to `cat -v` when checking bytes rather than terminal pixels.
+   The probe bypasses SyTUI; it does not override `NO_COLOR` in the app.
+
+## Render a 120x20 visual recipe
+
+This uses only public packages and the same semantic surfaces above. It checks
+three distinct surfaces at both 120 and 20 columns, then prints each
+deterministic cell capture. The renderer still resolves the preset through its
+host environment:
+
+```tsx
+/** @jsxImportSource sytui */
+
+import assert from "node:assert/strict";
+import { renderComponent } from "@sytui/testing";
+import { Panel, Stack, Text, UI_THEME_PRESETS } from "sytui/ui";
+
+for (const columns of [120, 20]) {
+  const renderer = renderComponent(
+    () => (
+      <Stack className="col gap-1 p-1 bg-canvas" direction="column" label="theme preview">
+        <Panel className="col gap-1 p-1 bg-surface border-border" label="status">
+          <Text className="fg-heading bold" text="status: connected" />
+          <Text className="fg-muted" text="surface / raised / warning" />
+        </Panel>
+        <Panel className="col gap-1 p-1 bg-raised border-accent" label="details">
+          <Text className="fg-brand" text="details: distinctive brand" />
+        </Panel>
+        <Panel className="col gap-1 p-1 bg-surface border-danger" label="warning">
+          <Text className="fg-danger" text="warning: semantic colors lower safely" />
+        </Panel>
+      </Stack>
+    ),
+    { theme: UI_THEME_PRESETS.distinctive, viewport: { columns, rows: 20 } },
+  );
+
+  try {
+    assert.equal(renderer.output.frame.columns, columns);
+    assert.equal(renderer.output.frame.rows, 20);
+    for (const role of ["status", "details", "warning"]) {
+      assert.ok(renderer.screen.getByRole("region", { name: role }));
+    }
+    process.stdout.write(`${renderer.screen.captureText()}\n`);
+  } finally {
+    renderer.dispose();
+  }
+}
+```
 
 ## Map a Tailwind variable into a semantic token
 
