@@ -21,12 +21,29 @@ async function runSmoke(mutation) {
       env: environment,
       maxBuffer: 2_000_000,
     });
-    return `${result.stdout}\n${result.stderr}`;
+    return { status: 0, stdout: result.stdout, stderr: result.stderr };
   } catch (error) {
-    return error instanceof Error
-      ? `${error.message}\n${error.stdout ?? ""}\n${error.stderr ?? ""}`
-      : String(error);
+    return {
+      status: typeof error?.status === "number" && error.status !== 0 ? error.status : 1,
+      stdout: typeof error?.stdout === "string" ? error.stdout : "",
+      stderr: typeof error?.stderr === "string" ? error.stderr : String(error),
+    };
   }
+}
+
+const successText = /sytui: packed external consumer gate passed/u;
+const mutationDiagnostics = new Map([
+  ["native-host-corrupt", /native provenance artifact bytes do not match attestation/u],
+  ["native-host-missing", /native provenance artifact is missing:/u],
+  ["native-host-extra", /native closure differs \(missing: ; extra: forged-host\.node\)/u],
+  ["native-nonhost-corrupt", /native provenance attested manifest bytes are stale/u],
+  ["native-nonhost-missing", /native provenance attested manifest bytes are stale/u],
+  ["native-nonhost-extra", /native closure differs \(missing: ; extra: .*\.node\)/u],
+  ["style-corrupt", /fresh style artifact changed: style-bundle\.bin/u],
+]);
+
+function diagnostics(result) {
+  return `${result.stdout}\n${result.stderr}`;
 }
 
 void test("packed pipeline rejects host and non-host native closure mutations", async () => {
@@ -38,8 +55,10 @@ void test("packed pipeline rejects host and non-host native closure mutations", 
     "native-nonhost-missing",
     "native-nonhost-extra",
   ]) {
-    const diagnostics = await runSmoke(mutation);
-    assert.match(diagnostics, /packed external consumer|native provenance/u, mutation);
+    const result = await runSmoke(mutation);
+    assert.notEqual(result.status, 0, mutation);
+    assert.doesNotMatch(diagnostics(result), successText, mutation);
+    assert.match(diagnostics(result), mutationDiagnostics.get(mutation), mutation);
   }
 });
 
@@ -48,10 +67,14 @@ void test("packed pipeline ignores checkout style dist and regenerates fresh out
   const original = await readFile(stylePath);
   try {
     await writeFile(stylePath, Buffer.from("stale checkout style"));
-    const diagnostics = await runSmoke(undefined);
-    assert.match(diagnostics, /packed external consumer gate passed/u);
+    const clean = await runSmoke(undefined);
+    assert.equal(clean.status, 0, diagnostics(clean));
+    assert.match(clean.stdout, successText);
+
     const corrupted = await runSmoke("style-corrupt");
-    assert.match(corrupted, /fresh style artifact changed/u);
+    assert.notEqual(corrupted.status, 0);
+    assert.doesNotMatch(diagnostics(corrupted), successText);
+    assert.match(diagnostics(corrupted), mutationDiagnostics.get("style-corrupt"));
   } finally {
     await writeFile(stylePath, original);
   }

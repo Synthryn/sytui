@@ -114,7 +114,7 @@ const REQUIRED_EXAMPLE_RELEASE_SCRIPTS = Object.freeze({
     build: "tsc -p tsconfig.build.json",
     lint: "oxlint --type-aware --tsconfig tsconfig.build.json --deny-warnings --report-unused-disable-directives src test",
     "format:check": "oxfmt --check src test",
-    test: "vitest run --config vitest.config.ts",
+    test: "vitest run --config vitest.config.ts && node --test test/packed-pipeline-adversarial.test.mjs",
     "pack:check": "npm run build && node ../../scripts/pack-check-example.mjs",
   }),
   "@example/sytui-pty-smoke": Object.freeze({
