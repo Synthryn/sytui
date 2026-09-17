@@ -89,14 +89,22 @@ export function createPublicInteraction(
                     return selected.handled;
                   },
                 }),
-            onMouseAsync: async (event) => {
-              const customHandled =
-                onMouseAsync === undefined ? onMouse?.(event) : await onMouseAsync(event);
-              if (customHandled === true) return true;
-              const selected = textSelection.dispatchPointer(event);
-              if (selected.changed) onSelectionChange();
-              return selected.handled;
-            },
+            onMouseAsync:
+              onMouseAsync === undefined
+                ? (event) => {
+                    const customHandled = onMouse?.(event);
+                    if (customHandled === true) return true;
+                    const selected = textSelection.dispatchPointer(event);
+                    if (selected.changed) onSelectionChange();
+                    return selected.handled;
+                  }
+                : async (event) => {
+                    const customHandled = await onMouseAsync(event);
+                    if (customHandled === true) return true;
+                    const selected = textSelection.dispatchPointer(event);
+                    if (selected.changed) onSelectionChange();
+                    return selected.handled;
+                  },
           }),
       onResize: (event): void => {
         if (seedingViewport) return;

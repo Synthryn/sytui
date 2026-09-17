@@ -56,5 +56,8 @@ export function updateSelectionFrame(
       `native selection frame Unicode profile ${frame.unicodeProfile} does not match ${profile}`,
     );
   }
+  // A selection repaint returns a fresh native frame. Do not let that
+  // presentation update cancel the pointer lifecycle before move/release.
+  if (controller.snapshot.dragging) return;
   controller.setFrame(frame);
 }

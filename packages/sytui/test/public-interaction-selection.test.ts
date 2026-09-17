@@ -158,7 +158,7 @@ describe("public renderer selection interaction", () => {
     ];
     expect(asyncResults).toMatchObject([
       { ok: true, value: { handled: true } },
-      { ok: true, value: { handled: false } },
+      { ok: true, value: { handled: true } },
       { ok: true, value: { handled: true } },
     ]);
     expect(asyncController.copy()).toBe("abc");

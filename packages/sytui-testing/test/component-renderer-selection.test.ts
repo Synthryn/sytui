@@ -30,6 +30,25 @@ describe("component renderer selection frame admission", () => {
     expect(controller.frame?.unicodeProfile).toBe("sytui-unicode-17-narrow-v1");
     expect(notifications).toBe(1);
   });
+
+  it("keeps an active pointer drag through a selection repaint", () => {
+    const controller = new TextSelectionController();
+    const frame = nativeFrame();
+    const commit = { applied: { nativeFrame: frame } };
+    const semantic = { unicodeProfile: "sytui-unicode-17-narrow-v1" as const };
+
+    updateSelectionFrame(controller, commit, semantic);
+    expect(
+      controller.dispatchPointer({ action: "press", button: "primary", column: 0, row: 0 }),
+    ).toMatchObject({ handled: true, snapshot: { dragging: true } });
+
+    updateSelectionFrame(controller, commit, semantic);
+
+    expect(controller.snapshot.dragging).toBe(true);
+    expect(
+      controller.dispatchPointer({ action: "release", button: "primary", column: 0, row: 0 }),
+    ).toMatchObject({ handled: true, snapshot: { dragging: false } });
+  });
 });
 
 function nativeFrame(): NativeFrameSnapshot {
