@@ -416,15 +416,16 @@ describe("public input keyboard bridge", () => {
           controller,
           clipboard: {
             capability: {
-              writeText: () => ({
-                ok: true as const,
-                value: {
-                  operation: "write-text" as const,
-                  status: "accepted" as const,
-                  bytes: 0,
-                  removedControls: 0,
-                },
-              }),
+              writeText: () =>
+                Promise.resolve({
+                  ok: true as const,
+                  value: {
+                    operation: "write-text" as const,
+                    status: "accepted" as const,
+                    bytes: 0,
+                    removedControls: 0,
+                  },
+                }),
             },
           },
         },
