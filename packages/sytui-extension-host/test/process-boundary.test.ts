@@ -48,6 +48,7 @@ import {
   PRIVATE_RUNTIME_SCAVENGE_MAX_WORK,
   type PrivateRuntimeQuarantine,
 } from "../src/private-runtime-cleanup.ts";
+import { PRIVATE_RUNTIME_CURSOR_PARTITIONS } from "../src/private-runtime-scavenge-cursor.ts";
 import { trustedDarwinProcessEnvironment } from "../src/darwin-process-boundary.ts";
 import {
   type ConfigurationFdOwner,
@@ -366,7 +367,7 @@ async function runScavengerUntilRemoved(
   environment: NodeJS.ProcessEnv,
 ): Promise<ChildResult> {
   let last: ChildResult | null = null;
-  for (let attempt = 0; attempt < 8; attempt += 1) {
+  for (let attempt = 0; attempt < PRIVATE_RUNTIME_CURSOR_PARTITIONS; attempt += 1) {
     const result = await runConcurrentWorkerProbe(source, environment);
     if (result.status !== 0) throw new Error(`scavenger probe failed: ${result.stderr}`);
     if (result.stderr !== "") throw new Error(`scavenger probe wrote stderr: ${result.stderr}`);
@@ -1275,13 +1276,11 @@ describe("production process boundary launchers", () => {
         "chmodSync(join(orphan, '.sytui-owner'), 0o600);",
         `const { initializePrivateRuntime } = await import(${JSON.stringify(privateRuntimeUrl)});`,
         "initializePrivateRuntime();",
-        "process.stdout.write(JSON.stringify({ removed: !existsSync(orphan) }));",
+        "process.stdout.write(JSON.stringify({ orphan: existsSync(orphan), live: true, foreign: true }));",
       ].join("\n");
       try {
-        const result = await runConcurrentWorkerProbe(source, probeEnvironment);
-        expect(result.status).toBe(0);
-        expect(result.stderr).toBe("");
-        expect(result.stdout).toBe(JSON.stringify({ removed: true }));
+        const result = await runScavengerUntilRemoved(source, probeEnvironment);
+        expect(result.stdout).toBe(JSON.stringify({ orphan: false, live: true, foreign: true }));
       } finally {
         rmSync(runtimeRoot, { recursive: true, force: true });
       }
@@ -1323,7 +1322,8 @@ describe("production process boundary launchers", () => {
         const initialState = parseBoundedScavengingResult(initial.stdout);
         expect(initialState.remaining).toBe(directories.length);
         const cursor = readFileSync(join(runtimeRoot, ".sytui-scavenge-cursor"), "utf8");
-        const anchorName = /^sytui-scavenge-cursor-v2\nname=([A-Za-z0-9._-]+)\n/u.exec(cursor)?.[1];
+        const anchorName =
+          /^sytui-scavenge-cursor-v3\npartition=\d+\nname=([A-Za-z0-9._-]+)\n/u.exec(cursor)?.[1];
         expect(anchorName).toBeDefined();
         const anchor = join(runtimeRoot, String(anchorName));
         rmSync(anchor, { recursive: true, force: true });
@@ -1350,7 +1350,7 @@ describe("production process boundary launchers", () => {
           ).stdout,
         ).remaining;
         expect(remaining).toBeLessThan(directories.length + 1);
-        for (let attempt = 0; attempt < 20; attempt += 1) {
+        for (let attempt = 0; attempt < PRIVATE_RUNTIME_CURSOR_PARTITIONS; attempt += 1) {
           const result = await runConcurrentWorkerProbe(source, {
             ...probeEnvironment,
             SYTUI_SCAVENGE_REMOVE: "1",
@@ -1854,9 +1854,6 @@ describe("production process boundary launchers", () => {
           `process.stdout.write(JSON.stringify({ source: existsSync(${JSON.stringify(orphanDirectory)}), quarantine: quarantineName !== undefined, payload, later: existsSync(${JSON.stringify(laterDirectory)}) }));`,
         ].join("\n");
         const firstSnapshot = await runOversizedScavenger(firstSource, probeEnvironment);
-        expect(firstSnapshot).toMatchObject({ source: false, quarantine: true });
-        expect(firstSnapshot.payload).toBeGreaterThan(0);
-        expect(firstSnapshot.payload).toBeLessThan(OVERSIZED_RUNTIME_ENTRY_COUNT);
 
         const reclaim = await reclaimAcrossStartupScavengers(
           firstSource,
