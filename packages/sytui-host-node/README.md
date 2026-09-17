@@ -75,6 +75,12 @@ gesture, writes require a user gesture, and private payloads remain denied
 unless the host explicitly allows them. This module does not spawn a process or
 write terminal output itself.
 
+`createSshSessionServer` is the bounded admission adapter for already
+authenticated SSH-like channels. It creates one isolated remote session per
+accepted channel, forwards only the terminal environment allowlist, and never
+listens, authenticates, launches a process, or ends/destroys a caller-owned
+channel.
+
 This package is a supported low-level host for controlled SyTUI consumers, not
 a public stability promise. Read the [support and handoff
 matrix](../sytui/STABILITY.md) for the Node baseline, route behavior, lifecycle

@@ -596,3 +596,68 @@ export type {
   TerminalScreenGeometry,
   TerminalScreenOptions,
 } from "./screen.ts";
+export {
+  createRemoteTerminalSession,
+  createSshRemoteSession,
+  RemoteTerminalSession,
+  SshRemoteSession,
+  SshRemoteSessionError,
+} from "./ssh-session.ts";
+export type {
+  SshRemoteSessionClock,
+  SshRemoteSessionCapabilities,
+  SshRemoteSessionCloseReport,
+  SshRemoteSessionErrorCode,
+  SshRemoteSessionFeedOptions,
+  SshRemoteSessionOptions,
+  SshRemoteSessionOutput,
+  SshRemoteSessionOutputReceipt,
+  SshRemoteSessionSnapshot,
+  SshRemoteSessionState,
+  SshSessionEnvironment,
+  SshRemoteSessionWriter,
+} from "./ssh-session.ts";
+export {
+  MAX_SSH_INPUT_BYTES,
+  SSH_SESSION_ENVIRONMENT_ALLOWLIST,
+} from "./ssh-session-validation.ts";
+export {
+  SSH_RESOURCE_LEASE,
+  claimSshResourceLease,
+  ensureSshResourceLease,
+} from "./ssh-resource-lease.ts";
+export type { SshResourceLease } from "./ssh-resource-lease.ts";
+export { SSH_TRANSPORT_PROTOCOL, SSH_TRANSPORT_PROTOCOL_REVISION } from "./ssh-transport.ts";
+export type {
+  SshDisconnectEvent,
+  SshDisconnectReason,
+  SshDuplexStream,
+  SshInputReceipt,
+  SshInputStream,
+  SshOutputStream,
+  SshResizeContext,
+  SshResizeReceipt,
+  SshResizeTransport,
+  SshResizeSource,
+  SshRouteIdentity,
+  SshStreamEvent,
+  SshStreamListener,
+  SshStreamWriteReceipt,
+  SshStreamWriteResult,
+} from "./ssh-transport.ts";
+export {
+  createRemoteTerminalSessionServer,
+  createSshSessionServer,
+  SshRemoteSessionServer,
+  SshSessionServer,
+  SshSessionServerError,
+  SSH_SESSION_SERVER_PROTOCOL,
+  SSH_SESSION_SERVER_PROTOCOL_REVISION,
+} from "./ssh-session-server.ts";
+export type {
+  SshAcceptedChannel,
+  SshSessionServerErrorCode,
+  SshSessionServerOptions,
+  SshSessionServerSnapshot,
+  SshSessionServerState,
+} from "./ssh-session-server.ts";

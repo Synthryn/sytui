@@ -105,6 +105,12 @@ output, it requires a complete frame before advancing its recovery baseline.
 Close restores owned modes in reverse order and reports cleanup failures
 instead of swallowing them.
 
+For an SSH-like route, `@sytui/host-node` accepts a caller-owned duplex stream
+through `createSshRemoteSession`. `createSshSessionServer` only admits channels
+that the caller has already authenticated. It creates one isolated session per
+channel, forwards only the bounded terminal environment allowlist, and never
+listens on a socket or ends/destroys the caller-owned channel.
+
 ## Errors are part of the lifecycle
 
 Render, input, write, route, capability, and terminal failures use typed errors

@@ -60,7 +60,7 @@ identity never proves that an optional control sequence is safe.
 | Pipe, redirected, or non-TTY         | Uses the plain profile without raw mode or interactive terminal modes.                                | Control-free visible output, not an interactive TUI promise.                           |
 | `TERM=dumb`                          | Forces the plain profile even when stream flags look optimistic.                                      | Supported plain fallback.                                                              |
 | `tmux`, `zellij`, or `screen`        | Uses a conservative peer floor.                                                                       | Enable mouse or bracketed paste only with route-scoped evidence.                       |
-| SSH or another non-transparent route | Uses the conservative peer floor and quarantines delayed bytes by route generation.                   | Degraded interaction; no promise for every proxy or emulator.                          |
+| SSH or another non-transparent route | Uses the conservative peer floor and quarantines delayed bytes by route generation. The host can admit caller-authenticated channels into isolated sessions without inheriting process environment. | Degraded interaction; no promise for every proxy or emulator. |
 | Unknown or malformed evidence        | Fails closed to the plain profile.                                                                    | Safe visible output rather than guessed ANSI controls.                                 |
 
 ConPTY is a cell frontend, not a graphics renderer. Unsupported APC/image
