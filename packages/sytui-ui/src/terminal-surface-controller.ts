@@ -12,6 +12,7 @@ import {
   MAX_TERMINAL_SURFACE_SCROLLBACK_ROWS,
   type TerminalSurfaceControllerOptions,
   type TerminalSurfaceFrame,
+  type TerminalSurfaceNativeAdmission,
   type TerminalSurfacePoint,
   type TerminalSurfaceSelection,
   type TerminalSurfaceSize,
@@ -23,6 +24,7 @@ import {
 export type {
   TerminalSurfaceControllerOptions,
   TerminalSurfaceFrame,
+  TerminalSurfaceNativeAdmission,
   TerminalSurfacePoint,
   TerminalSurfaceSelection,
   TerminalSurfaceSize,
@@ -41,6 +43,7 @@ export class TerminalSurfaceController {
   readonly #onResize: ((size: TerminalSurfaceSize) => void) | undefined;
   readonly #onCopy: ((selection: TerminalSurfaceSelection | null) => string) | undefined;
   readonly #onCleanup: (() => void) | undefined;
+  readonly #nativeAdmission: TerminalSurfaceNativeAdmission | undefined;
   readonly #maxInputBytes: number;
   #state: TerminalSurfaceState;
   #surface: CellSurface | undefined;
@@ -74,6 +77,7 @@ export class TerminalSurfaceController {
     this.#onResize = validateCallback(options.onResize, "onResize");
     this.#onCopy = validateCallback(options.onCopy, "onCopy");
     this.#onCleanup = validateCallback(options.onCleanup, "onCleanup");
+    this.#nativeAdmission = validateCallback(options.nativeAdmission, "nativeAdmission");
     this.#surfaceCleanupComplete = this.#surface === undefined;
     this.#callerCleanupComplete = this.#onCleanup === undefined;
   }
@@ -92,6 +96,7 @@ export class TerminalSurfaceController {
       capturedPointerIds: Object.freeze([...this.#capturedPointerIds]),
       inputSupported: this.#onInput !== undefined,
       resizeSupported: this.#onResize !== undefined,
+      nativeAdmission: this.#nativeAdmission,
     });
   }
 
