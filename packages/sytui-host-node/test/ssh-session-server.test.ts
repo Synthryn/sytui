@@ -53,6 +53,23 @@ function firstWrite(channel: FakeChannel): Uint8Array {
 }
 
 describe("SSH session-server contract", () => {
+  it("rejects admission and removes the session when the server closes first", async () => {
+    const channel = new FakeChannel();
+    const server = createSshSessionServer();
+    const admitting = server.accept({
+      channelId: "closing",
+      route: route("ssh-server-close", "1"),
+      stream: channel,
+    });
+    const closing = server.close();
+    await expect(admitting).rejects.toMatchObject({ code: "SYTUI_SSH_CLOSED" });
+    await closing;
+    expect(server.snapshot.activeSessions).toBe(0);
+    expect(channel.listenerCount("data")).toBe(0);
+    expect(channel.endCalls).toBe(0);
+    expect(channel.destroyCalls).toBe(0);
+  });
+
   it("admit sessions independently and forwards only terminal environment", async () => {
     const channelA = new FakeChannel();
     const channelB = new FakeChannel();
@@ -136,6 +153,19 @@ describe("SSH session-server contract", () => {
       stream: new FakeChannel(),
     });
     await second.close();
+    await server.close();
+  });
+
+  it("removes a session before a caller disconnect callback settles", async () => {
+    const server = createSshSessionServer();
+    const session = await server.accept({
+      channelId: "detached-callback",
+      route: route("ssh-detached-callback", "1"),
+      stream: new FakeChannel(),
+      onDisconnect: () => new Promise<void>(() => undefined),
+    });
+    await session.close();
+    expect(server.snapshot.activeSessions).toBe(0);
     await server.close();
   });
 

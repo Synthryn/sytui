@@ -75,7 +75,7 @@ export interface SshRemoteSessionOptions {
   readonly streamLease?: SshResourceLease;
   /** Receives parser events from this session only. */
   readonly onEvent?: (event: ParserEvent) => void;
-  /** Called once for both explicit close and remote disconnect. */
+  /** Called once after cleanup starts; callback settlement never blocks close. */
   readonly onDisconnect?: (event: SshDisconnectEvent) => void | PromiseLike<void>;
 }
 

@@ -110,6 +110,8 @@ through `createSshRemoteSession`. `createSshSessionServer` only admits channels
 that the caller has already authenticated. It creates one isolated session per
 channel, forwards only the bounded terminal environment allowlist, and never
 listens on a socket or ends/destroys the caller-owned channel.
+Disconnect callbacks are detached after cleanup, so a rejected or
+never-settling callback cannot hold leases or server admission open.
 
 ## Errors are part of the lifecycle
 

@@ -9,7 +9,13 @@ import type { InputParserEvent } from "./input-parser-types.ts";
 import type { TerminalDimensions } from "./platform-adapter.ts";
 import type { SshRemoteSessionCapabilities } from "./ssh-session-types.ts";
 import { claimSshResourceLease, type SshResourceLease } from "./ssh-resource-lease.ts";
-import type { SshResizeReceipt, SshStreamWriteResult } from "./ssh-transport.ts";
+import type {
+  SshDisconnectEvent,
+  SshDisconnectReason,
+  SshResizeReceipt,
+  SshRouteIdentity,
+  SshStreamWriteResult,
+} from "./ssh-transport.ts";
 import {
   describeCause,
   SshRemoteSessionError,
@@ -97,4 +103,20 @@ export function resizeReceipt(
     routeGeneration,
     rows: dimensions.rows,
   });
+}
+
+export function notifySshDisconnect(
+  callback: ((event: SshDisconnectEvent) => void | PromiseLike<void>) | undefined,
+  route: SshRouteIdentity,
+  reason: SshDisconnectReason,
+  cause: unknown,
+  onFailure: (cause: unknown) => void,
+): void {
+  if (callback === undefined) return;
+  const event = Object.freeze({ cause, reason, route });
+  try {
+    void Promise.resolve(callback(event)).catch(onFailure);
+  } catch (callbackCause: unknown) {
+    onFailure(callbackCause);
+  }
 }

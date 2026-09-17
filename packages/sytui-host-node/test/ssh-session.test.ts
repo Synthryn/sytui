@@ -141,6 +141,20 @@ async function assertWriteFailure(stream: SshDuplexStream): Promise<SshRemoteSes
 }
 
 describe("caller-owned SSH remote sessions", () => {
+  it("fences a deferred open when close wins the lifecycle race", async () => {
+    const stream = new FakeSshStream();
+    const lease = ensureSshResourceLease(stream);
+    const session = createSshRemoteSession({ route: route("ssh-open-close", "1"), stream });
+    const opening = session.open();
+    const closing = session.close();
+    await expect(opening).rejects.toMatchObject({ code: "SYTUI_SSH_CLOSED" });
+    await expect(closing).resolves.toMatchObject({ state: "closed" });
+    expect(stream.listenerCount("data")).toBe(0);
+    expect(stream.listenerCount("close")).toBe(0);
+    expect(lease.claimed).toBe(false);
+    expect(lease.retired).toBe(true);
+  });
+
   it("requires a fresh stream for every route generation", async () => {
     const stream = new FakeSshStream();
     const session = createSshRemoteSession({ route: route("ssh-shared", "1"), stream });
@@ -490,6 +504,43 @@ describe("caller-owned SSH remote sessions", () => {
       outcome: "quarantined",
       reason: "stale-generation",
     });
+  });
+
+  it("does not wait for a never-settling disconnect callback", async () => {
+    const stream = new FakeSshStream();
+    const lease = ensureSshResourceLease(stream);
+    let callbacks = 0;
+    const session = createSshRemoteSession({
+      route: route("ssh-callback-close", "2"),
+      stream,
+      onDisconnect: () => {
+        callbacks += 1;
+        return new Promise<void>(() => undefined);
+      },
+    });
+    await session.open();
+    const report = await Promise.race([
+      session.close(),
+      new Promise<never>((_resolve, reject) => {
+        setTimeout(() => reject(new Error("SSH close waited for disconnect callback")), 100);
+      }),
+    ]);
+    expect(report.state).toBe("closed");
+    expect(callbacks).toBe(1);
+    expect(lease.claimed).toBe(false);
+    expect(lease.retired).toBe(true);
+  });
+
+  it("detaches a rejecting disconnect callback", async () => {
+    const session = createSshRemoteSession({
+      route: route("ssh-callback-reject", "1"),
+      stream: new FakeSshStream(),
+      onDisconnect: () => Promise.reject(new Error("disconnect callback failed")),
+    });
+    await session.open();
+    await expect(session.close()).resolves.toMatchObject({ state: "closed" });
+    await Promise.resolve();
+    expect(session.snapshot.state).toBe("closed");
   });
 
   it("restores modes exactly on disconnect without taking stream ownership", async () => {

@@ -43,6 +43,7 @@ import type { SshResourceLease } from "./ssh-resource-lease.ts";
 import {
   ScopedSshCapabilities,
   claimLease,
+  notifySshDisconnect,
   releaseLease,
   reportsStreamBackpressure,
   resizeReceipt,
@@ -262,12 +263,16 @@ export class SshRemoteSession {
     if (this.#state !== "new") {
       return Promise.reject(this.error("SYTUI_SSH_INVALID_STATE", this.#state));
     }
+    const lifecycleToken = this.#bindingToken;
     this.#state = "opening";
     const operation = Promise.resolve().then(async () => {
       try {
+        if (lifecycleToken !== this.#bindingToken || this.#state !== "opening")
+          throw this.error("SYTUI_SSH_CLOSED", this.#state);
         this.attachStream();
         await this.#session.open();
-        if (this.#state === "opening") this.#state = "active";
+        if (this.#state !== "opening") throw this.error("SYTUI_SSH_CLOSED", this.#state);
+        this.#state = "active";
         return this.snapshot;
       } catch (cause: unknown) {
         const error = this.recordFailure("SYTUI_SSH_TRANSPORT_FAILURE", cause);
@@ -795,19 +800,6 @@ export class SshRemoteSession {
         };
       }
       errors.push(...terminal.errors);
-      if (this.#onDisconnect !== undefined) {
-        try {
-          await this.#onDisconnect(
-            Object.freeze({
-              cause: this.#disconnectCause,
-              reason: this.#disconnectReason ?? reason,
-              route: sshRouteIdentity(this.#route),
-            }),
-          );
-        } catch (callbackCause: unknown) {
-          errors.push(this.recordFailure("SYTUI_SSH_CALLBACK_FAILURE", callbackCause));
-        }
-      }
       this.#state = "closed";
       retireLease(this.#streamLease, this.#owner, errors);
       releaseLease(this.#capabilitiesLease, this.#owner, errors);
@@ -824,6 +816,15 @@ export class SshRemoteSession {
       });
       for (const resolve of this.#closeWaiters) resolve(report);
       this.#closeWaiters.clear();
+      notifySshDisconnect(
+        this.#onDisconnect,
+        sshRouteIdentity(this.#route),
+        this.#disconnectReason ?? reason,
+        this.#disconnectCause,
+        (callbackCause) => {
+          this.#failure ??= this.error("SYTUI_SSH_CALLBACK_FAILURE", callbackCause);
+        },
+      );
       return report;
     });
     this.#closeOperation = operation;
@@ -853,4 +854,3 @@ export function createSshRemoteSession(options: SshRemoteSessionOptions): SshRem
 
 export const createRemoteTerminalSession = createSshRemoteSession;
 export const RemoteTerminalSession = SshRemoteSession;
-export type RemoteTerminalSession = SshRemoteSession;

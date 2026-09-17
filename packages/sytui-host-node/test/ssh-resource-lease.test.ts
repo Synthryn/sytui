@@ -22,7 +22,7 @@ describe("SSH resource lease authority", () => {
     expect(output).toContain("occupied slot is not host-owned");
   });
 
-  it("replaces an unbranded preseed and shares branded authority across copies", async () => {
+  it("replaces a raw preseed and shares closure authority across copies", async () => {
     const output = await runIsolated(`
       const key = Symbol.for(${JSON.stringify(REGISTRY_KEY)});
       const resource = {};
@@ -52,6 +52,41 @@ describe("SSH resource lease authority", () => {
       console.log([firstLease === secondLease, hostileCalls, conflict].join("|"));
     `);
     expect(output).toBe("true|0|SSH resource is already leased");
+  });
+
+  it("rejects a forged branded preseed instead of treating it as authority", async () => {
+    const output = await runIsolated(`
+      const key = Symbol.for(${JSON.stringify(REGISTRY_KEY)});
+      const brand = Symbol.for("sytui.ssh.remote-resource-lease-registry-brand");
+      const preseed = new WeakMap();
+      Object.defineProperty(preseed, brand, { configurable: false, value: true });
+      Object.defineProperty(globalThis, key, {
+        configurable: false,
+        value: preseed,
+        writable: false,
+      });
+      try {
+        await import(moduleUrl + "?forged-brand");
+        console.log("loaded");
+      } catch (cause) {
+        console.log(cause instanceof Error ? cause.message : String(cause));
+      }
+    `);
+    expect(output).toContain("occupied slot is not host-owned");
+  });
+
+  it("does not expose mutable registry storage after installation", async () => {
+    const output = await runIsolated(`
+      const key = Symbol.for(${JSON.stringify(REGISTRY_KEY)});
+      const module = await import(moduleUrl + "?immutable-authority");
+      const authority = globalThis[key];
+      const resource = {};
+      const lease = module.ensureSshResourceLease(resource);
+      const attemptedSet = typeof authority?.set === "function";
+      lease.claim({});
+      console.log([attemptedSet, Object.isFrozen(authority)].join("|"));
+    `);
+    expect(output).toBe("false|true");
   });
 });
 

@@ -79,7 +79,11 @@ write terminal output itself.
 authenticated SSH-like channels. It creates one isolated remote session per
 accepted channel, forwards only the terminal environment allowlist, and never
 listens, authenticates, launches a process, or ends/destroys a caller-owned
-channel.
+channel. Disconnect callbacks are detached after lease and listener cleanup;
+their rejection or settlement cannot hold the session open.
+Legitimate package copies share an immutable closure lease authority; arbitrary
+same-realm code that runs before host admission is outside the JavaScript trust
+boundary.
 
 This package is a supported low-level host for controlled SyTUI consumers, not
 a public stability promise. Read the [support and handoff

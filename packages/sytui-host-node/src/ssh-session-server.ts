@@ -164,11 +164,12 @@ export class SshSessionServer {
       ...channel,
       stream,
       environment,
-      onDisconnect: async (event: Parameters<NonNullable<typeof onDisconnect>>[0]) => {
+      onDisconnect: (event: Parameters<NonNullable<typeof onDisconnect>>[0]) => {
+        if (session !== null) this.remove(session, channelId);
         try {
-          await onDisconnect?.(event);
-        } finally {
-          if (session !== null) this.remove(session, channelId);
+          void Promise.resolve(onDisconnect?.(event)).catch(() => undefined);
+        } catch {
+          // The session close contract is detached from caller callbacks.
         }
       },
     } satisfies SshRemoteSessionOptions;
