@@ -39,6 +39,7 @@ function validateRequest(request: NativeRetirementRequest, artifactPath: string)
     ["sourceName", request.sourceName],
     ["stageParent", request.stageParent],
     ["stageName", request.stageName],
+    ["authorityRoot", request.authorityRoot],
   ];
   if (
     fields.some(
@@ -53,6 +54,8 @@ function validateRequest(request: NativeRetirementRequest, artifactPath: string)
       request.parentInode,
       request.stageDevice,
       request.stageInode,
+      request.rootDevice,
+      request.rootInode,
     ].some((value) => typeof value !== "bigint" || value < 0n)
   ) {
     throw new NativeLoaderError(
@@ -78,6 +81,8 @@ export function loadedNativeRetirement(
         parentInode: request.parentInode.toString(),
         stageDevice: request.stageDevice.toString(),
         stageInode: request.stageInode.toString(),
+        rootDevice: request.rootDevice.toString(),
+        rootInode: request.rootInode.toString(),
       },
     ]);
     if (!isRecord(value)) {

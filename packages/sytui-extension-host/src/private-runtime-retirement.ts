@@ -1,4 +1,4 @@
-import { constants, fstatSync, openSync } from "node:fs";
+import { constants, fstatSync, lstatSync, openSync } from "node:fs";
 import { basename, dirname } from "node:path";
 import {
   retireNativeRuntimeEntry,
@@ -6,6 +6,7 @@ import {
 } from "@sytui/host-node/_private/native-retirement";
 import {
   PRIVATE_RUNTIME_NOFOLLOW,
+  PRIVATE_RUNTIME_ROOT,
   closePrivateRuntimeDescriptor,
   consumeCleanupBudget,
   isPrivateRuntimeDirectoryStats,
@@ -47,6 +48,8 @@ export function retirePrivateRuntimeEntry(
     );
     if (sourceParent === null || stageParent === null)
       return { outcome: "retryable", device: null, inode: null };
+    const rootStats = lstatSync(PRIVATE_RUNTIME_ROOT);
+    if (!rootStats.isDirectory()) return { outcome: "unsupported", device: null, inode: null };
     const sourceName = basename(source);
     const stageName = basename(stage);
     if (sourceName.length === 0 || stageName.length === 0)
@@ -62,6 +65,9 @@ export function retirePrivateRuntimeEntry(
       parentInode: BigInt(sourceParent.inode),
       stageDevice: BigInt(stageParent.device),
       stageInode: BigInt(stageParent.inode),
+      authorityRoot: PRIVATE_RUNTIME_ROOT,
+      rootDevice: BigInt(rootStats.dev),
+      rootInode: BigInt(rootStats.ino),
     });
   } catch {
     return { outcome: "retryable", device: null, inode: null };

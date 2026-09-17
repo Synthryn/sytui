@@ -22,6 +22,9 @@ pub struct NativeRetirementRequest {
     pub parent_inode: String,
     pub stage_device: String,
     pub stage_inode: String,
+    pub authority_root: String,
+    pub root_device: String,
+    pub root_inode: String,
 }
 
 /// Stable outcome returned by the private retirement seam.
@@ -75,6 +78,7 @@ pub fn retire_entry(request: NativeRetirementRequest) -> napi::Result<NativeReti
     let source_identity = identity(&request.source_device, &request.source_inode, "source")?;
     let parent_identity = identity(&request.parent_device, &request.parent_inode, "parent")?;
     let stage_identity = identity(&request.stage_device, &request.stage_inode, "stage")?;
+    let root_identity = identity(&request.root_device, &request.root_inode, "root")?;
     Ok(result(retire(
         Path::new(&request.source_parent),
         &request.source_name,
@@ -83,5 +87,7 @@ pub fn retire_entry(request: NativeRetirementRequest) -> napi::Result<NativeReti
         &request.stage_name,
         parent_identity,
         stage_identity,
+        Path::new(&request.authority_root),
+        root_identity,
     )))
 }

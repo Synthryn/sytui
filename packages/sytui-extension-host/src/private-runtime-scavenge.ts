@@ -26,6 +26,7 @@ import {
   PRIVATE_RUNTIME_SCAVENGE_MAX_WORK,
   closePrivateRuntimeDescriptor,
   createCleanupBudget,
+  isPrivateRuntimeDirectoryStats,
   isPrivateRuntimeLockStats,
   reclaimPrivateRuntimeRemovalStage,
   reclaimPrivateRuntimeOwnerlessStaging,
@@ -40,6 +41,7 @@ import {
 } from "./private-runtime-shared.ts";
 import { decodeUtf8, encodeUtf8 } from "./trusted-bytes.ts";
 import { retirePrivateRuntimeEntry } from "./private-runtime-retirement.ts";
+import { removePrivateRuntimeDirectoryEntryAttested } from "./private-runtime-staging.ts";
 
 const PRIVATE_RUNTIME_DIRECTORY_MAX_WORK = PRIVATE_RUNTIME_SCAVENGE_MAX_WORK;
 const PRIVATE_RUNTIME_DIRECTORY_MAX_MS = PRIVATE_RUNTIME_SCAVENGE_MAX_MS;
@@ -51,6 +53,8 @@ const PRIVATE_RUNTIME_CURSOR_HEADER = "sytui-scavenge-cursor-v3";
 const PRIVATE_RUNTIME_CURSOR_LEGACY_HEADER = "sytui-scavenge-cursor-v2";
 const PRIVATE_RUNTIME_CURSOR_PARTITIONS = 16;
 const PRIVATE_RUNTIME_CURSOR_MAX_RESTARTS = 2;
+const PRIVATE_RUNTIME_CURSOR_RETIRED_PATTERN =
+  /^\.sytui-scavenge-cursor-retired-[0-9]+-[A-Za-z0-9]+$/u;
 const PRIVATE_RUNTIME_CURSOR_RESERVE_WORK = 8;
 const PRIVATE_RUNTIME_CURSOR_RESERVE_NS = 25_000_000n;
 
@@ -119,6 +123,7 @@ export function scavengePrivateRuntimeDirectories(
   const parent = openScavengeParent();
   if (parent === null) return;
   try {
+    recoverScavengeCursorRetiredStages(parent, budget);
     const cursor = readScavengeCursor(parent);
     const activeCursor = cursor ?? { kind: "start" as const, partition: 0 };
     let scan = scanScavengeRoot(
@@ -164,21 +169,24 @@ function scanScavengeRoot(
   let restartFromStart = false;
   try {
     root = opendirSync(parent.path, { bufferSize: 16 });
-    let entries = 0;
-    while (entries < PRIVATE_RUNTIME_SCAVENGE_MAX_ENTRIES && hasScavengeScanBudget(budget)) {
-      consumeCleanupBudget(budget);
+    let partitionEntries = 0;
+    while (
+      partitionEntries < PRIVATE_RUNTIME_SCAVENGE_MAX_ENTRIES &&
+      hasScavengeScanBudget(budget)
+    ) {
       const entry = root.readSync();
       if (entry === null) {
         reachedEnd = true;
         break;
       }
-      entries += 1;
       if (
         entry.name === PRIVATE_RUNTIME_CURSOR_FILE ||
         entry.name.startsWith(PRIVATE_RUNTIME_CURSOR_TEMP_PREFIX)
       )
         continue;
       if (partitionForName(entry.name) !== cursor.partition) continue;
+      partitionEntries += 1;
+      consumeCleanupBudget(budget);
       if (!anchorFound && cursor.kind === "entry" && entry.name === cursor.name) {
         const identity = readScavengeEntryIdentity(parent.path, entry.name, budget);
         if (
@@ -195,7 +203,7 @@ function scanScavengeRoot(
             inode: identity.inode64,
             restarts: cursor.restarts,
           };
-          continue;
+          if (cursor.restarts === 0) continue;
         }
         restartFromStart = cursor.restarts < PRIVATE_RUNTIME_CURSOR_MAX_RESTARTS;
         if (restartFromStart) {
@@ -545,6 +553,123 @@ function partitionForName(name: string): number {
   let hash = 2_166_136_261;
   for (const byte of Buffer.from(name, "utf8")) hash = Math.imul(hash ^ byte, 16_777_619);
   return (hash >>> 0) % PRIVATE_RUNTIME_CURSOR_PARTITIONS;
+}
+
+function recoverScavengeCursorRetiredStages(parent: ScavengeParent, budget: CleanupBudget): void {
+  let directory: ReturnType<typeof opendirSync> | null = null;
+  try {
+    directory = opendirSync(parent.path, { bufferSize: 8 });
+    while (hasScavengeScanBudget(budget)) {
+      const entry = directory.readSync();
+      if (entry === null) return;
+      if (!entry.isDirectory() || !PRIVATE_RUNTIME_CURSOR_RETIRED_PATTERN.test(entry.name))
+        continue;
+      consumeCleanupBudget(budget);
+      recoverScavengeCursorRetiredStage(parent, entry.name, budget);
+    }
+  } catch {
+    // Crash residue remains until a later bounded startup recovery.
+  } finally {
+    if (directory !== null) {
+      try {
+        directory.closeSync();
+      } catch {
+        // The descriptor may already be closed after a read failure.
+      }
+    }
+  }
+}
+
+function recoverScavengeCursorRetiredStage(
+  parent: ScavengeParent,
+  name: string,
+  budget: CleanupBudget,
+): void {
+  const stagePath = join(parent.path, name);
+  let stageDescriptor: number | null = null;
+  try {
+    const stageStats = lstatSync(stagePath);
+    if (!stageStats.isDirectory()) return;
+    stageDescriptor = openSync(
+      stagePath,
+      constants.O_RDONLY | (constants.O_DIRECTORY ?? 0) | PRIVATE_RUNTIME_NOFOLLOW,
+    );
+    const retained = fstatSync(stageDescriptor, { bigint: false });
+    if (
+      !isPrivateRuntimeDirectoryStats(retained) ||
+      retained.dev !== stageStats.dev ||
+      retained.ino !== stageStats.ino
+    )
+      return;
+    const entries = readScavengeCursorRetiredEntries(stagePath, budget);
+    if (entries === null || entries.some((entry) => entry !== PRIVATE_RUNTIME_CURSOR_FILE)) return;
+    const stagedCursor = join(stagePath, PRIVATE_RUNTIME_CURSOR_FILE);
+    if (entries.includes(PRIVATE_RUNTIME_CURSOR_FILE)) {
+      const stagedStats = lstatSync(stagedCursor);
+      if (!isPrivateRuntimeLockStats(stagedStats) || stagedStats.nlink !== 1) return;
+      const canonical = inspectScavengeCursorPath(join(parent.path, PRIVATE_RUNTIME_CURSOR_FILE));
+      if (canonical === "missing") {
+        const retired = retirePrivateRuntimeEntry(
+          stagedCursor,
+          stagedStats.dev,
+          stagedStats.ino,
+          join(parent.path, PRIVATE_RUNTIME_CURSOR_FILE),
+          parent.descriptor,
+          parent.device,
+          parent.inode,
+          budget,
+        );
+        if (retired.outcome !== "retired") return;
+      } else if (canonical === "valid") {
+        consumeCleanupBudget(budget);
+        const current = lstatSync(stagedCursor);
+        if (current.dev !== stagedStats.dev || current.ino !== stagedStats.ino) return;
+        unlinkSync(stagedCursor);
+      } else {
+        return;
+      }
+    }
+    if (stageDescriptor !== null) closePrivateRuntimeDescriptor(stageDescriptor);
+    stageDescriptor = null;
+    removePrivateRuntimeDirectoryEntryAttested(
+      parent.descriptor,
+      name,
+      { directoryDevice: retained.dev, directoryInode: retained.ino },
+      budget,
+      stagePath,
+    );
+  } catch {
+    // Preserve a stage whose identity or contents cannot be re-attested.
+  } finally {
+    if (stageDescriptor !== null) closePrivateRuntimeDescriptor(stageDescriptor);
+  }
+}
+
+function readScavengeCursorRetiredEntries(
+  stagePath: string,
+  budget: CleanupBudget,
+): readonly string[] | null {
+  let directory: ReturnType<typeof opendirSync> | null = null;
+  try {
+    directory = opendirSync(stagePath, { bufferSize: 4 });
+    const entries: string[] = [];
+    while (true) {
+      consumeCleanupBudget(budget);
+      const entry = directory.readSync();
+      if (entry === null) return entries;
+      entries.push(entry.name);
+    }
+  } catch {
+    return null;
+  } finally {
+    if (directory !== null) {
+      try {
+        directory.closeSync();
+      } catch {
+        // The descriptor may already be closed after a read failure.
+      }
+    }
+  }
 }
 
 function readScavengeCursor(parent: ScavengeParent): ScavengeCursor | null {

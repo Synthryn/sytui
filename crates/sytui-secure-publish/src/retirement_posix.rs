@@ -1,4 +1,6 @@
 use std::ffi::{CStr, CString};
+#[cfg(target_os = "linux")]
+use std::fs::read_link;
 use std::os::unix::ffi::OsStrExt;
 use std::path::{Component, Path};
 use std::sync::Arc;
@@ -186,6 +188,48 @@ fn open_retained_directory(
     Ok(directory)
 }
 
+fn open_authority_root(
+    path: &Path,
+    expected: ExpectedIdentity,
+) -> Result<Directory, RetirementOutcome> {
+    #[cfg(target_os = "linux")]
+    if !descriptor_authority_path(path) {
+        let directory = open_directory(path).map_err(|_| RetirementOutcome::Unsupported)?;
+        directory.ensure().map_err(|_| RetirementOutcome::Retryable)?;
+        let identity = directory.node.identity;
+        if identity.kind != FileType::Directory
+            || identity.device != expected.device
+            || identity.inode != expected.inode
+        {
+            return Err(RetirementOutcome::Conflict {
+                device: Some(identity.device),
+                inode: Some(identity.inode),
+            });
+        }
+        return Ok(directory);
+    }
+    open_retained_directory(path, expected)
+}
+
+fn authority_target(path: &Path) -> Result<std::path::PathBuf, RetirementOutcome> {
+    #[cfg(target_os = "linux")]
+    if descriptor_authority_path(path) {
+        return read_link(path).map_err(|_| RetirementOutcome::Unsupported);
+    }
+    if path.is_absolute()
+        && path
+            .components()
+            .all(|component| !matches!(component, Component::CurDir | Component::ParentDir))
+    {
+        return Ok(path.to_path_buf());
+    }
+    Err(RetirementOutcome::Unsupported)
+}
+
+fn authority_is_below(root: &Path, candidate: &Path) -> bool {
+    candidate == root || candidate.starts_with(root)
+}
+
 fn classify_retirement_error(error: Errno, identity: Option<Identity>) -> RetirementOutcome {
     if error == Errno::NOENT {
         return RetirementOutcome::Missing;
@@ -210,6 +254,8 @@ pub(crate) fn retire(
     stage_name: &str,
     parent_identity: ExpectedIdentity,
     stage_identity: ExpectedIdentity,
+    authority_root: &Path,
+    root_identity: ExpectedIdentity,
 ) -> RetirementOutcome {
     let source_name = match CString::new(source_name) {
         Ok(name) if !name.as_bytes().is_empty() && !name.as_bytes().contains(&b'/') => name,
@@ -219,6 +265,30 @@ pub(crate) fn retire(
         Ok(name) if !name.as_bytes().is_empty() && !name.as_bytes().contains(&b'/') => name,
         _ => return RetirementOutcome::Unsupported,
     };
+    let root = match open_authority_root(authority_root, root_identity) {
+        Ok(root) => root,
+        Err(outcome) => return outcome,
+    };
+    let root_target = match authority_target(authority_root) {
+        Ok(target) => target,
+        Err(outcome) => return outcome,
+    };
+    let source_target = match authority_target(source_parent) {
+        Ok(target) => target,
+        Err(outcome) => return outcome,
+    };
+    let stage_target = match authority_target(stage_parent) {
+        Ok(target) => target,
+        Err(outcome) => return outcome,
+    };
+    if !authority_is_below(&root_target, &source_target)
+        || !authority_is_below(&root_target, &stage_target)
+    {
+        return RetirementOutcome::Unsupported;
+    }
+    if root.ensure().is_err() {
+        return RetirementOutcome::Retryable;
+    }
     let source_parent = match open_retained_directory(source_parent, parent_identity) {
         Ok(parent) => parent,
         Err(outcome) => return outcome,

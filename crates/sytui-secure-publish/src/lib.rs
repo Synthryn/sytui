@@ -37,6 +37,8 @@ pub fn retire(
     stage_name: &str,
     parent_identity: ExpectedIdentity,
     stage_identity: ExpectedIdentity,
+    authority_root: &std::path::Path,
+    root_identity: ExpectedIdentity,
 ) -> RetirementOutcome {
     #[cfg(any(target_os = "macos", target_os = "linux"))]
     {
@@ -48,6 +50,8 @@ pub fn retire(
             stage_name,
             parent_identity,
             stage_identity,
+            authority_root,
+            root_identity,
         )
     }
     #[cfg(not(any(target_os = "macos", target_os = "linux")))]
@@ -60,6 +64,8 @@ pub fn retire(
             stage_name,
             parent_identity,
             stage_identity,
+            authority_root,
+            root_identity,
         );
         RetirementOutcome::Unsupported
     }

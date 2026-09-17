@@ -180,6 +180,7 @@ fn retires_an_attested_entry_without_replacing_the_stage() {
         sytui_secure_publish::ExpectedIdentity { device: entry.dev(), inode: entry.ino() };
     let source_parent_metadata = fs::metadata(&source).expect("stat source parent");
     let stage_parent_metadata = fs::metadata(&stage).expect("stat stage parent");
+    let root_metadata = fs::metadata(&root).expect("stat authority root");
     let source_parent_path = authority_path(&source, source_parent.as_raw_fd());
     let stage_parent_path = authority_path(&stage, stage_parent.as_raw_fd());
     let outcome = sytui_secure_publish::retire(
@@ -195,6 +196,11 @@ fn retires_an_attested_entry_without_replacing_the_stage() {
         sytui_secure_publish::ExpectedIdentity {
             device: stage_parent_metadata.dev(),
             inode: stage_parent_metadata.ino(),
+        },
+        &root,
+        sytui_secure_publish::ExpectedIdentity {
+            device: root_metadata.dev(),
+            inode: root_metadata.ino(),
         },
     );
     assert_eq!(
