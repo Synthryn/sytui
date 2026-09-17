@@ -16,6 +16,8 @@ import {
   type SshRemoteSessionCloseReport,
   type SshRemoteSession,
   type SshResourceLease,
+  type SshStreamEvent,
+  type SshStreamListener,
   type SshStreamWriteResult,
   type InputParserEvent,
   type TerminalMode,
@@ -73,6 +75,19 @@ class NeverSettlingWriteSshStream extends FakeSshStream {
   override write(bytes: Uint8Array): Promise<SshStreamWriteResult> {
     this.writes.push(bytes.slice());
     return new Promise<SshStreamWriteResult>(() => undefined);
+  }
+}
+
+class CloseOnRegisterSshStream extends FakeSshStream {
+  onRegister: (() => void) | undefined;
+  #closedDuringRegistration = false;
+
+  override on(event: SshStreamEvent, listener: SshStreamListener): this {
+    if (!this.#closedDuringRegistration) {
+      this.#closedDuringRegistration = true;
+      this.onRegister?.();
+    }
+    return super.on(event, listener);
   }
 }
 
@@ -141,6 +156,22 @@ async function assertWriteFailure(stream: SshDuplexStream): Promise<SshRemoteSes
 }
 
 describe("caller-owned SSH remote sessions", () => {
+  it("removes listeners added after a synchronous close during registration", async () => {
+    const stream = new CloseOnRegisterSshStream();
+    let session: SshRemoteSession | undefined;
+    stream.onRegister = () => {
+      void session?.close();
+    };
+    session = createSshRemoteSession({ route: route("ssh-register-close", "1"), stream });
+    await expect(session.open()).rejects.toMatchObject({ code: "SYTUI_SSH_CLOSED" });
+    await session.whenClosed();
+    expect(stream.listenerCount("data")).toBe(0);
+    expect(stream.listenerCount("end")).toBe(0);
+    expect(stream.listenerCount("close")).toBe(0);
+    expect(stream.listenerCount("error")).toBe(0);
+    expect(stream.listenerCount("drain")).toBe(0);
+  });
+
   it("fences a deferred open when close wins the lifecycle race", async () => {
     const stream = new FakeSshStream();
     const lease = ensureSshResourceLease(stream);
@@ -226,14 +257,15 @@ describe("caller-owned SSH remote sessions", () => {
     await first.close();
   });
 
-  it("tracks leases without mutating a frozen caller stream", async () => {
-    const stream = Object.freeze({
+  it("supports a premarked frozen caller stream", async () => {
+    const stream = {
       on: () => undefined,
       removeListener: () => undefined,
       write: () => true,
-    });
-    expect(Object.isFrozen(stream)).toBe(true);
+    };
     const lease = ensureSshResourceLease(stream);
+    Object.freeze(stream);
+    expect(Object.isFrozen(stream)).toBe(true);
     const session = createSshRemoteSession({
       route: route("ssh-frozen", "1"),
       stream,
@@ -241,6 +273,17 @@ describe("caller-owned SSH remote sessions", () => {
     });
     await session.open();
     await session.close();
+  });
+
+  it("rejects an unmarked frozen caller stream", () => {
+    const stream = Object.freeze({
+      on: () => undefined,
+      removeListener: () => undefined,
+      write: () => true,
+    });
+    expect(() =>
+      createSshRemoteSession({ route: route("ssh-frozen-rejected", "1"), stream }),
+    ).toThrow(/SYTUI_SSH_STREAM_IN_USE/u);
   });
 
   it("keeps stream bytes and capabilities isolated between sessions", async () => {

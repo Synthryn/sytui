@@ -46,6 +46,9 @@ assert.ok(
 assert.equal(host.NATIVE_BUILD_CONFIGURATION.artifact, "dist/native/sytui-napi.node");
 assert.equal(host.NATIVE_BUILD_CONFIGURATION.crate, "sytui-napi");
 assert.equal(host.NATIVE_BUILD_CONFIGURATION.packageName, "@sytui/host-node");
+assert.equal(typeof host.createSshSessionServer, "function");
+assert.equal(typeof host.SshSessionServer, "function");
+assert.equal(host.SSH_SESSION_SERVER_PROTOCOL, "sytui.ssh.session-server");
 if (expectedCell !== undefined) {
   const config = JSON.parse(readFileSync(join(packageRoot, "native-artifacts.json"), "utf8"));
   const cell = config.cells.find((candidate) => candidate.id === expectedCell);

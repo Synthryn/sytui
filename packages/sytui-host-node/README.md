@@ -81,7 +81,8 @@ accepted channel, forwards only the terminal environment allowlist, and never
 listens, authenticates, launches a process, or ends/destroys a caller-owned
 channel. Disconnect callbacks are detached after lease and listener cleanup;
 their rejection or settlement cannot hold the session open.
-Legitimate package copies share an immutable closure lease authority; arbitrary
+Each package copy keeps a private lease token and rejects resources marked by a
+different copy, so duplicate copies require a fresh stream. Arbitrary
 same-realm code that runs before host admission is outside the JavaScript trust
 boundary.
 

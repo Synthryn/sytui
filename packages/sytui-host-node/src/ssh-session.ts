@@ -25,6 +25,7 @@ import {
   type SshResizeContext,
   type SshResizeReceipt,
   type SshResizeTransport,
+  type SshStreamEvent,
   type SshStreamListener,
   type SshStreamWriteResult,
 } from "./ssh-transport.ts";
@@ -40,6 +41,11 @@ import type {
   SshSessionEnvironment,
 } from "./ssh-session-types.ts";
 import type { SshResourceLease } from "./ssh-resource-lease.ts";
+import {
+  removeSshStreamListeners,
+  streamBindingEntries,
+  type SshStreamBindings,
+} from "./ssh-stream-binding.ts";
 import {
   ScopedSshCapabilities,
   claimLease,
@@ -74,16 +80,6 @@ import {
 
 export type { SshRemoteSessionErrorCode } from "./ssh-session-validation.ts";
 export { SshRemoteSessionError } from "./ssh-session-validation.ts";
-export type * from "./ssh-session-types.ts";
-
-interface StreamBindings {
-  readonly token: number;
-  readonly data: SshStreamListener;
-  readonly end: SshStreamListener;
-  readonly close: SshStreamListener;
-  readonly error: SshStreamListener;
-  readonly drain: SshStreamListener;
-}
 
 interface StreamDrainWaiter {
   readonly resolve: () => void;
@@ -117,7 +113,7 @@ export class SshRemoteSession {
   readonly #route: RouteEvidence;
   #dimensions: TerminalDimensions;
   #state: SshRemoteSessionState = "new";
-  #streamBindings: StreamBindings | null = null;
+  #streamBindings: SshStreamBindings | null = null;
   #bindingToken = 0;
   #disconnectReason: SshDisconnectReason | null = null;
   #disconnectCause: unknown = null;
@@ -630,7 +626,7 @@ export class SshRemoteSession {
   private attachStream(): void {
     if (this.#streamBindings !== null) return;
     const token = ++this.#bindingToken;
-    const bindings: StreamBindings = {
+    const bindings: SshStreamBindings = {
       token,
       data: (...arguments_) => this.handleData(token, arguments_[0]),
       end: () => this.handleEnd(token),
@@ -638,30 +634,24 @@ export class SshRemoteSession {
       error: (...arguments_) => this.handleError(token, arguments_[0]),
       drain: () => this.handleDrain(token),
     };
-    const attached: {
-      readonly event: "data" | "end" | "close" | "error" | "drain";
-      readonly listener: SshStreamListener;
-    }[] = [];
+    const attached: (readonly [SshStreamEvent, SshStreamListener])[] = [];
+    this.#streamBindings = bindings;
     try {
-      for (const [event, listener] of [
-        ["data", bindings.data],
-        ["end", bindings.end],
-        ["close", bindings.close],
-        ["error", bindings.error],
-        ["drain", bindings.drain],
-      ] as const) {
+      for (const [event, listener] of streamBindingEntries(bindings)) {
+        if (token !== this.#bindingToken || this.#state !== "opening") {
+          this.removeAttachedStreamListeners(attached);
+          return;
+        }
         this.#stream.on(event, listener);
-        attached.push({ event, listener });
-      }
-      this.#streamBindings = bindings;
-    } catch (cause: unknown) {
-      for (const { event, listener } of attached) {
-        try {
-          this.#stream.removeListener(event, listener);
-        } catch {
-          // Preserve the original attach failure; the caller still owns cleanup.
+        attached.push([event, listener]);
+        if (token !== this.#bindingToken || this.#state !== "opening") {
+          this.removeAttachedStreamListeners(attached);
+          return;
         }
       }
+    } catch (cause: unknown) {
+      this.removeAttachedStreamListeners(attached);
+      if (this.#streamBindings === bindings) this.#streamBindings = null;
       throw this.error("SYTUI_SSH_INVALID_STREAM", cause);
     }
   }
@@ -671,21 +661,22 @@ export class SshRemoteSession {
     this.#streamBindings = null;
     this.invalidateBinding();
     if (bindings === null) return [];
-    const errors: Error[] = [];
-    for (const [event, listener] of [
-      ["data", bindings.data],
-      ["end", bindings.end],
-      ["close", bindings.close],
-      ["error", bindings.error],
-      ["drain", bindings.drain],
-    ] as const) {
+    return removeSshStreamListeners(this.#stream, bindings).map((cause) =>
+      this.error("SYTUI_SSH_TRANSPORT_FAILURE", cause),
+    );
+  }
+
+  private removeAttachedStreamListeners(
+    attached: readonly (readonly [SshStreamEvent, SshStreamListener])[],
+  ): void {
+    for (const [event, listener] of attached) {
       try {
         this.#stream.removeListener(event, listener);
-      } catch (cause: unknown) {
-        errors.push(this.error("SYTUI_SSH_TRANSPORT_FAILURE", cause));
+      } catch {
+        // Preserve the original attach failure; the caller still owns cleanup.
       }
     }
-    return errors;
+    if (this.#streamBindings !== null) this.#streamBindings = null;
   }
 
   private invalidateBinding(): void {
@@ -854,3 +845,4 @@ export function createSshRemoteSession(options: SshRemoteSessionOptions): SshRem
 
 export const createRemoteTerminalSession = createSshRemoteSession;
 export const RemoteTerminalSession = SshRemoteSession;
+export type RemoteTerminalSession = SshRemoteSession;

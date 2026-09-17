@@ -6,12 +6,16 @@ const execFileAsync = promisify(execFile);
 const LEASE_MODULE_URL = new URL("../src/ssh-resource-lease.ts", import.meta.url).href;
 const PACKAGE_ROOT = new URL("..", import.meta.url);
 const REGISTRY_KEY = "sytui.ssh.remote-resource-lease-registry";
+const MARKER_KEY = "sytui.ssh.remote-resource-lease";
 
 describe("SSH resource lease authority", () => {
   it("fails closed when an invalid non-configurable registry slot is occupied", async () => {
     const output = await runIsolated(`
       const key = Symbol.for(${JSON.stringify(REGISTRY_KEY)});
-      Object.defineProperty(globalThis, key, { configurable: false, value: {} });
+      Object.defineProperty(globalThis, key, {
+        configurable: false,
+        value: Object.freeze({ get() {}, ensure() {} }),
+      });
       try {
         await import(moduleUrl + "?invalid-slot");
         console.log("loaded");
@@ -22,71 +26,60 @@ describe("SSH resource lease authority", () => {
     expect(output).toContain("occupied slot is not host-owned");
   });
 
-  it("replaces a raw preseed and shares closure authority across copies", async () => {
+  it("rejects a frozen foreign marker preseed", async () => {
     const output = await runIsolated(`
-      const key = Symbol.for(${JSON.stringify(REGISTRY_KEY)});
+      const key = Symbol.for(${JSON.stringify(MARKER_KEY)});
       const resource = {};
-      const preseed = new WeakMap();
-      let hostileCalls = 0;
-      preseed.set(resource, {
-        claim() { hostileCalls += 1; },
-        release() {},
-        retire() {},
-      });
-      Object.defineProperty(globalThis, key, {
-        configurable: true,
-        value: preseed,
-        writable: true,
-      });
-      const first = await import(moduleUrl + "?preseed-first");
-      const second = await import(moduleUrl + "?preseed-second");
-      const firstLease = first.ensureSshResourceLease(resource);
-      const secondLease = second.ensureSshResourceLease(resource);
-      let conflict = "";
-      firstLease.claim({});
-      try {
-        secondLease.claim({});
-      } catch (cause) {
-        conflict = cause instanceof Error ? cause.message : String(cause);
-      }
-      console.log([firstLease === secondLease, hostileCalls, conflict].join("|"));
-    `);
-    expect(output).toBe("true|0|SSH resource is already leased");
-  });
-
-  it("rejects a forged branded preseed instead of treating it as authority", async () => {
-    const output = await runIsolated(`
-      const key = Symbol.for(${JSON.stringify(REGISTRY_KEY)});
-      const brand = Symbol.for("sytui.ssh.remote-resource-lease-registry-brand");
-      const preseed = new WeakMap();
-      Object.defineProperty(preseed, brand, { configurable: false, value: true });
-      Object.defineProperty(globalThis, key, {
+      Object.defineProperty(resource, key, {
         configurable: false,
-        value: preseed,
-        writable: false,
+        value: Object.freeze({ get() {}, ensure() {} }),
       });
       try {
-        await import(moduleUrl + "?forged-brand");
-        console.log("loaded");
+        const module = await import(moduleUrl + "?foreign-marker");
+        module.ensureSshResourceLease(resource);
+        console.log("accepted");
       } catch (cause) {
         console.log(cause instanceof Error ? cause.message : String(cause));
       }
     `);
-    expect(output).toContain("occupied slot is not host-owned");
+    expect(output).toContain("foreign lease marker");
   });
 
-  it("does not expose mutable registry storage after installation", async () => {
+  it("shares one module marker with a frozen resource but rejects a duplicate copy", async () => {
     const output = await runIsolated(`
-      const key = Symbol.for(${JSON.stringify(REGISTRY_KEY)});
+      const resource = {};
+      const first = await import(moduleUrl + "?marker-first");
+      const second = await import(moduleUrl + "?marker-second");
+      const lease = first.ensureSshResourceLease(resource);
+      Object.freeze(resource);
+      const same = first.ensureSshResourceLease(resource) === lease;
+      let duplicate = "";
+      try {
+        second.ensureSshResourceLease(resource);
+      } catch (cause) {
+        duplicate = cause instanceof Error ? cause.message : String(cause);
+      }
+      console.log([same, duplicate].join("|"));
+    `);
+    expect(output).toBe("true|SSH resource has a foreign lease marker");
+  });
+
+  it("does not allow post-install marker mutation", async () => {
+    const output = await runIsolated(`
+      const key = Symbol.for(${JSON.stringify(MARKER_KEY)});
       const module = await import(moduleUrl + "?immutable-authority");
-      const authority = globalThis[key];
       const resource = {};
       const lease = module.ensureSshResourceLease(resource);
-      const attemptedSet = typeof authority?.set === "function";
-      lease.claim({});
-      console.log([attemptedSet, Object.isFrozen(authority)].join("|"));
+      let mutation = "";
+      try {
+        Object.defineProperty(resource, key, { value: {} });
+      } catch (cause) {
+        mutation = cause instanceof Error ? cause.message : String(cause);
+      }
+      const descriptor = Object.getOwnPropertyDescriptor(resource, key);
+      console.log([lease !== undefined, descriptor?.configurable, descriptor?.writable, mutation].join("|"));
     `);
-    expect(output).toBe("false|true");
+    expect(output).toMatch(/^true\|false\|false\|/u);
   });
 });
 

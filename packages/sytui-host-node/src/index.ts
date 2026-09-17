@@ -607,7 +607,6 @@ export type {
   SshRemoteSessionClock,
   SshRemoteSessionCapabilities,
   SshRemoteSessionCloseReport,
-  SshRemoteSessionErrorCode,
   SshRemoteSessionFeedOptions,
   SshRemoteSessionOptions,
   SshRemoteSessionOutput,
@@ -616,11 +615,12 @@ export type {
   SshRemoteSessionState,
   SshSessionEnvironment,
   SshRemoteSessionWriter,
-} from "./ssh-session.ts";
+} from "./ssh-session-types.ts";
 export {
   MAX_SSH_INPUT_BYTES,
   SSH_SESSION_ENVIRONMENT_ALLOWLIST,
 } from "./ssh-session-validation.ts";
+export type { SshRemoteSessionErrorCode } from "./ssh-session-validation.ts";
 export {
   SSH_RESOURCE_LEASE,
   claimSshResourceLease,

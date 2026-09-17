@@ -1,11 +1,9 @@
-/** Legacy marker retained for source compatibility; it is not lease authority. */
-export const SSH_RESOURCE_LEASE = Symbol("sytui.ssh.remote-resource-lease");
+/** Private resource marker key; its value is a module-local token. */
+export const SSH_RESOURCE_LEASE = Symbol.for("sytui.ssh.remote-resource-lease");
 
-const SSH_RESOURCE_LEASE_REGISTRY = Symbol.for("sytui.ssh.remote-resource-lease-registry");
-
-// Legitimate package copies share this immutable closure authority. A caller
-// that executes arbitrary code before host admission remains outside the JS
-// trust boundary; raw or mutable preseeded storage is never accepted.
+const LEGACY_REGISTRY_KEY = Symbol.for("sytui.ssh.remote-resource-lease-registry");
+const MODULE_LEASE_TOKEN = Object.freeze({});
+const LOCAL_LEASES = new WeakMap<object, SshResourceLease>();
 
 export interface SshResourceLease {
   readonly claimed: boolean;
@@ -15,16 +13,16 @@ export interface SshResourceLease {
   retire(owner: object): void;
 }
 
-interface LeaseAuthority {
-  readonly get: (resource: object) => SshResourceLease | undefined;
-  readonly ensure: (resource: object) => SshResourceLease;
-}
-
-const leaseAuthority = getLeaseAuthority();
+assertNoLegacyRegistryPreseed();
 
 /** Reserve a caller resource for the host's internal session lease. */
 export function ensureSshResourceLease(resource: object): SshResourceLease {
-  return leaseAuthority.ensure(resource);
+  ensureResourceMarker(resource);
+  const current = LOCAL_LEASES.get(resource);
+  if (current !== undefined) return current;
+  const lease = createLease();
+  LOCAL_LEASES.set(resource, lease);
+  return lease;
 }
 
 /** Claim one resource for one session owner; the returned lease is idempotent. */
@@ -33,51 +31,36 @@ export function claimSshResourceLease(
   owner: object,
   suppliedLease?: SshResourceLease,
 ): SshResourceLease {
-  const current = leaseAuthority.get(resource);
-  if (suppliedLease !== undefined && current !== suppliedLease) {
+  const lease = ensureSshResourceLease(resource);
+  if (suppliedLease !== undefined && suppliedLease !== lease) {
     throw new Error("SSH resource leases are host-owned");
   }
-  const lease = current ?? leaseAuthority.ensure(resource);
   lease.claim(owner);
   return lease;
 }
 
-function getLeaseAuthority(): LeaseAuthority {
-  const root = globalThis as typeof globalThis & {
-    [SSH_RESOURCE_LEASE_REGISTRY]?: unknown;
-  };
-  const descriptor = Object.getOwnPropertyDescriptor(root, SSH_RESOURCE_LEASE_REGISTRY);
+function ensureResourceMarker(resource: object): void {
+  const descriptor = Object.getOwnPropertyDescriptor(resource, SSH_RESOURCE_LEASE);
   if (descriptor !== undefined) {
-    if ("value" in descriptor && isLeaseAuthority(descriptor.value)) return descriptor.value;
-    if (!descriptor.configurable) {
-      throw new Error("SYTUI_SSH_RESOURCE_REGISTRY: occupied slot is not host-owned");
-    }
+    if ("value" in descriptor && descriptor.value === MODULE_LEASE_TOKEN) return;
+    throw new Error("SSH resource has a foreign lease marker");
   }
-
-  const resources = new WeakMap<object, SshResourceLease>();
-  const authority: LeaseAuthority = Object.freeze({
-    get: (resource: object) => resources.get(resource),
-    ensure: (resource: object) => {
-      const current = resources.get(resource);
-      if (current !== undefined) return current;
-      const lease = createLease();
-      resources.set(resource, lease);
-      return lease;
-    },
-  });
   try {
-    Object.defineProperty(root, SSH_RESOURCE_LEASE_REGISTRY, {
+    if (SSH_RESOURCE_LEASE in resource) {
+      throw new Error("SSH resource has a foreign lease marker");
+    }
+    Object.defineProperty(resource, SSH_RESOURCE_LEASE, {
       configurable: false,
       enumerable: false,
-      value: authority,
+      value: MODULE_LEASE_TOKEN,
       writable: false,
     });
   } catch (cause: unknown) {
-    throw new Error("SYTUI_SSH_RESOURCE_REGISTRY: could not install host-owned authority", {
-      cause,
-    });
+    if (cause instanceof Error && cause.message === "SSH resource has a foreign lease marker") {
+      throw cause;
+    }
+    throw new Error("SSH resource cannot install a host-owned lease marker", { cause });
   }
-  return authority;
 }
 
 function createLease(): SshResourceLease {
@@ -110,8 +93,8 @@ function createLease(): SshResourceLease {
   });
 }
 
-function isLeaseAuthority(value: unknown): value is LeaseAuthority {
-  if (value === null || typeof value !== "object" || !Object.isFrozen(value)) return false;
-  const candidate = value as { readonly get?: unknown; readonly ensure?: unknown };
-  return typeof candidate.get === "function" && typeof candidate.ensure === "function";
+function assertNoLegacyRegistryPreseed(): void {
+  if (Object.getOwnPropertyDescriptor(globalThis, LEGACY_REGISTRY_KEY) !== undefined) {
+    throw new Error("SYTUI_SSH_RESOURCE_REGISTRY: occupied slot is not host-owned");
+  }
 }
