@@ -182,12 +182,20 @@ export async function startNativeFacade<State>(
     context.setRemoveInputIngress(
       context.inputIngressHost?.attachNativeInputIngress({
         feedInput: context.nativeInputCallbacks.feedNativeInput,
-        pendingDeadline: context.nativeInputCallbacks.pendingDeadlineNativeInput,
-        advanceInput: context.nativeInputCallbacks.advanceNativeInput,
+        ...(session.pendingInputDeadline === undefined
+          ? {}
+          : { pendingDeadline: context.nativeInputCallbacks.pendingDeadlineNativeInput }),
+        ...(session.advanceInput === undefined
+          ? {}
+          : { advanceInput: context.nativeInputCallbacks.advanceNativeInput }),
         resize: context.resizeNativeInput,
-        eof: context.nativeInputCallbacks.eofNativeInput,
-        signal: context.nativeInputCallbacks.signalNativeInput,
-        composition: context.nativeInputCallbacks.compositionNativeInput,
+        ...(session.eof === undefined ? {} : { eof: context.nativeInputCallbacks.eofNativeInput }),
+        ...(session.signal === undefined
+          ? {}
+          : { signal: context.nativeInputCallbacks.signalNativeInput }),
+        ...(session.composition === undefined
+          ? {}
+          : { composition: context.nativeInputCallbacks.compositionNativeInput }),
       }) ?? null,
     );
     if (context.isDisposed()) throw new Error("native facade bridge was disposed during startup");

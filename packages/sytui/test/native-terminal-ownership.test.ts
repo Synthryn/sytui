@@ -75,6 +75,9 @@ describe("native terminal ownership", () => {
 
     processHooks.emit("SIGTERM");
     const result = await running;
+    expect(result.outcome).toBe("terminated");
+    expect(result.signal).toBe("SIGTERM");
+    expect(result.error).toBeNull();
     expect(result.close.outcome).toBe("closed");
     expect(input.listenerCount("data")).toBe(0);
     expect(output.listenerCount("resize")).toBe(0);
