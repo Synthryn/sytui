@@ -114,6 +114,12 @@ fn remaining_shutdown_time(deadline: Instant) -> Duration {
 }
 
 const DEFAULT_EVENT_LIMIT: usize = MAX_PENDING_COMMITS as usize;
+/// Maximum resident payload retained by admitted, not-yet-settled work.
+///
+/// Completed commit payloads use the terminal output budget separately. Keep
+/// pending work on the same bounded native-memory scale without changing the
+/// protocol's count limits.
+pub(super) const DEFAULT_PENDING_WORK_BYTES: usize = DEFAULT_OUTPUT_BYTES;
 const MAX_TARGET_BINDINGS: usize = 65_536;
 const NATIVE_ENGINE_MAX_RECORDS: u32 = 8_192;
 const MAX_CAPABILITY_EVIDENCE: usize = 256;
@@ -849,6 +855,7 @@ struct PendingCommit {
     transaction: u64,
     recovery_for: Option<u64>,
     pixel_authority_epoch: u64,
+    resident_bytes: usize,
 }
 
 #[derive(Debug, Clone)]
@@ -862,6 +869,7 @@ struct PendingInput {
     transaction: u64,
     context: CommitContext,
     pixel_authority_epoch: u64,
+    resident_bytes: usize,
 }
 
 #[derive(Debug, Clone)]
@@ -869,6 +877,48 @@ struct AssembledInputRecord {
     protocol_event: Option<ProtocolSemanticEvent>,
     record: TerminalInputEvent,
     sequence: u64,
+}
+
+fn pending_inputs_from_records(
+    records: Vec<AssembledInputRecord>,
+    admission_id: u64,
+    transaction: u64,
+    context: &CommitContext,
+) -> BindingResult<Vec<PendingInput>> {
+    let mut pending = Vec::with_capacity(records.len());
+    for record in records {
+        let item = PendingInput {
+            protocol_event: record.protocol_event,
+            record: record.record,
+            sequence: record.sequence,
+            target: None,
+            hit_test: None,
+            admission_id,
+            transaction,
+            context: context.clone(),
+            pixel_authority_epoch: 0,
+            resident_bytes: 0,
+        };
+        let resident_bytes = pending_input_resident_bytes(&item)?;
+        pending.push(PendingInput { resident_bytes, ..item });
+    }
+    Ok(pending)
+}
+
+fn pending_input_records_resident_bytes(
+    records: &[AssembledInputRecord],
+    context_allocated_bytes: usize,
+) -> BindingResult<usize> {
+    records.iter().try_fold(0usize, |total, record| {
+        let resident_bytes = pending_input_resident_bytes_with_context_allocated_bytes(
+            record.protocol_event.as_ref(),
+            &record.record,
+            context_allocated_bytes,
+        )?;
+        total.checked_add(resident_bytes).ok_or_else(|| {
+            BindingError::internal("native pending work resident-byte accounting overflowed")
+        })
+    })
 }
 
 #[derive(Debug, Clone)]
@@ -953,6 +1003,211 @@ fn add_optional_string_capacity(total: &mut usize, value: Option<&String>) -> Bi
         add_string_capacity(total, value)?;
     }
     Ok(())
+}
+
+fn add_btree_string_map_resident_bytes<T>(
+    total: &mut usize,
+    values: &BTreeMap<String, T>,
+) -> BindingResult<()> {
+    let node_overhead = size_of::<(String, T)>()
+        .checked_add(size_of::<usize>().checked_mul(4).ok_or_else(|| {
+            BindingError::internal("native pending work resident-byte accounting overflowed")
+        })?)
+        .ok_or_else(|| {
+            BindingError::internal("native pending work resident-byte accounting overflowed")
+        })?;
+    add_resident_bytes(
+        total,
+        values.len().checked_mul(node_overhead).ok_or_else(|| {
+            BindingError::internal("native pending work resident-byte accounting overflowed")
+        })?,
+    )?;
+    for key in values.keys() {
+        add_string_capacity(total, key)?;
+    }
+    Ok(())
+}
+
+fn add_btree_string_string_map_resident_bytes(
+    total: &mut usize,
+    values: &BTreeMap<String, String>,
+) -> BindingResult<()> {
+    add_btree_string_map_resident_bytes(total, values)?;
+    for value in values.values() {
+        add_string_capacity(total, value)?;
+    }
+    Ok(())
+}
+
+fn add_btree_set_resident_bytes<T>(total: &mut usize, values: &BTreeSet<T>) -> BindingResult<()> {
+    let node_overhead = size_of::<T>()
+        .checked_add(size_of::<usize>().checked_mul(4).ok_or_else(|| {
+            BindingError::internal("native pending work resident-byte accounting overflowed")
+        })?)
+        .ok_or_else(|| {
+            BindingError::internal("native pending work resident-byte accounting overflowed")
+        })?;
+    add_resident_bytes(
+        total,
+        values.len().checked_mul(node_overhead).ok_or_else(|| {
+            BindingError::internal("native pending work resident-byte accounting overflowed")
+        })?,
+    )
+}
+
+fn commit_context_allocated_bytes(context: &CommitContext) -> BindingResult<usize> {
+    let mut total = 0;
+    add_optional_string_capacity(&mut total, context.frame.as_ref())?;
+    add_capacity::<TargetBinding>(&mut total, context.target_bindings.capacity())?;
+    add_capacity::<LayoutOverlay>(&mut total, context.overlays.capacity())?;
+    add_btree_set_resident_bytes(&mut total, &context.overlay_backdrops)?;
+    if let Some(profile) = context.profile.as_ref() {
+        add_optional_string_capacity(&mut total, profile.name.as_ref())?;
+    }
+    if let Some(snapshot) = context.capability_snapshot.as_ref() {
+        add_btree_string_map_resident_bytes(&mut total, &snapshot.features)?;
+        add_optional_string_capacity(&mut total, snapshot.route.as_ref())?;
+        add_string_capacity(&mut total, &snapshot.route_generation)?;
+    }
+    add_capacity::<(StyleCacheNodeIdentity, StyleLocalVariantContext)>(
+        &mut total,
+        context.style_states.capacity(),
+    )?;
+    for (_, style) in &context.style_states {
+        add_btree_string_string_map_resident_bytes(&mut total, style.data_states())?;
+    }
+    Ok(total)
+}
+
+fn mutation_batch_allocated_bytes(batch: &MutationBatch) -> BindingResult<usize> {
+    let mut total = 0;
+    add_capacity::<Mutation>(&mut total, batch.operations().len())?;
+    // Encoding includes every bounded text/byte payload, including nested
+    // custom-paint and style-parameter values whose storage is private to the
+    // protocol crate. It is a conservative payload accounting proxy.
+    let encoded = batch.encode().map_err(|error| {
+        BindingError::internal(format!(
+            "native pending mutation batch resident-byte accounting failed: {error}"
+        ))
+    })?;
+    add_resident_bytes(&mut total, encoded.len())?;
+    Ok(total)
+}
+
+fn add_protocol_event_allocated_bytes(
+    total: &mut usize,
+    event: &ProtocolSemanticEvent,
+) -> BindingResult<()> {
+    match event {
+        ProtocolSemanticEvent::Key { key, text, .. } => {
+            add_resident_bytes(total, key.len())?;
+            if let Some(text) = text {
+                add_resident_bytes(total, text.len())?;
+            }
+        }
+        ProtocolSemanticEvent::Command { command, .. } => {
+            add_resident_bytes(total, command.len())?;
+        }
+        ProtocolSemanticEvent::Diagnostic { code, detail, .. } => {
+            add_resident_bytes(total, code.len())?;
+            add_resident_bytes(total, detail.len())?;
+        }
+        ProtocolSemanticEvent::Lifecycle { detail, .. } => {
+            if let Some(detail) = detail {
+                add_resident_bytes(total, detail.len())?;
+            }
+        }
+        ProtocolSemanticEvent::Pointer { .. }
+        | ProtocolSemanticEvent::Resize { .. }
+        | ProtocolSemanticEvent::Focus { .. } => {}
+    }
+    Ok(())
+}
+
+fn add_terminal_event_allocated_bytes(total: &mut usize, event: &InputEvent) -> BindingResult<()> {
+    match event {
+        InputEvent::Text(text) | InputEvent::Paste(text) => {
+            add_string_capacity(total, text)?;
+        }
+        InputEvent::Key(key) => {
+            if let Key::Named(name) = &key.key {
+                add_string_capacity(total, name)?;
+            }
+            add_optional_string_capacity(total, key.text.as_ref())?;
+        }
+        InputEvent::Reply { command, payload, .. } => {
+            add_string_capacity(total, command)?;
+            add_string_capacity(total, payload)?;
+        }
+        InputEvent::Control { command, .. } => {
+            add_string_capacity(total, command)?;
+        }
+        InputEvent::Composition { preedit, .. } => {
+            add_string_capacity(total, preedit)?;
+        }
+        InputEvent::Error(error) => {
+            add_string_capacity(total, &error.expected)?;
+            add_string_capacity(total, &error.received)?;
+            add_string_capacity(total, &error.remedy)?;
+        }
+        InputEvent::Mouse(_)
+        | InputEvent::Focus(_)
+        | InputEvent::Resize(_)
+        | InputEvent::Signal(_)
+        | InputEvent::Eof => {}
+    }
+    Ok(())
+}
+
+fn terminal_input_event_allocated_bytes(record: &TerminalInputEvent) -> BindingResult<usize> {
+    let mut total = 0;
+    add_string_capacity(&mut total, &record.route_generation)?;
+    add_terminal_event_allocated_bytes(&mut total, &record.event)?;
+    Ok(total)
+}
+
+fn pending_input_resident_bytes_with_context_allocated_bytes(
+    protocol_event: Option<&ProtocolSemanticEvent>,
+    record: &TerminalInputEvent,
+    context_allocated_bytes: usize,
+) -> BindingResult<usize> {
+    let mut total = size_of::<PendingInput>();
+    if let Some(event) = protocol_event {
+        add_protocol_event_allocated_bytes(&mut total, event)?;
+    }
+    add_resident_bytes(&mut total, terminal_input_event_allocated_bytes(record)?)?;
+    add_resident_bytes(&mut total, context_allocated_bytes)?;
+    Ok(total)
+}
+
+fn pending_input_resident_bytes_for(
+    protocol_event: Option<&ProtocolSemanticEvent>,
+    record: &TerminalInputEvent,
+    context: &CommitContext,
+) -> BindingResult<usize> {
+    pending_input_resident_bytes_with_context_allocated_bytes(
+        protocol_event,
+        record,
+        commit_context_allocated_bytes(context)?,
+    )
+}
+
+fn pending_input_resident_bytes(pending: &PendingInput) -> BindingResult<usize> {
+    pending_input_resident_bytes_for(
+        pending.protocol_event.as_ref(),
+        &pending.record,
+        &pending.context,
+    )
+}
+
+fn pending_commit_resident_bytes(
+    batch: &MutationBatch,
+    context: &CommitContext,
+) -> BindingResult<usize> {
+    let mut total = size_of::<PendingCommit>();
+    add_resident_bytes(&mut total, mutation_batch_allocated_bytes(batch)?)?;
+    add_resident_bytes(&mut total, commit_context_allocated_bytes(context)?)?;
+    Ok(total)
 }
 
 fn native_geometry_target_resident_bytes(target: &NativeGeometryTarget) -> BindingResult<usize> {
@@ -1830,6 +2085,8 @@ pub(super) struct SessionState {
     output: VecDeque<OutputRecord>,
     maximum_output: usize,
     completed_event_bytes: usize,
+    maximum_pending_work_bytes: usize,
+    pending_work_bytes: usize,
 }
 
 impl Default for SessionState {
@@ -1873,6 +2130,8 @@ impl SessionState {
             output: VecDeque::new(),
             maximum_output: DEFAULT_OUTPUT_BYTES,
             completed_event_bytes: 0,
+            maximum_pending_work_bytes: DEFAULT_PENDING_WORK_BYTES,
+            pending_work_bytes: 0,
         }
     }
 }
@@ -1888,6 +2147,7 @@ impl SessionState {
         self.last_applied_commit = None;
         self.clear_completed();
         self.completed_input.clear();
+        self.pending_work_bytes = 0;
         self.in_flight = 0;
         self.in_flight_commits = 0;
         self.in_flight_input = 0;
@@ -1976,6 +2236,49 @@ impl SessionState {
         Ok(())
     }
 
+    fn checked_pending_work_total(&self, additional: usize) -> BindingResult<usize> {
+        let next = self.pending_work_bytes.checked_add(additional).ok_or_else(|| {
+            BindingError::internal("native pending work resident-byte accounting overflowed")
+        })?;
+        if next > self.maximum_pending_work_bytes {
+            return Err(BindingError::invalid_state(format!(
+                "native pending work exceeds resident byte limit ({} > {})",
+                next, self.maximum_pending_work_bytes
+            )));
+        }
+        Ok(next)
+    }
+
+    fn release_pending_work(&mut self, resident_bytes: usize) -> BindingResult<()> {
+        self.pending_work_bytes =
+            self.pending_work_bytes.checked_sub(resident_bytes).ok_or_else(|| {
+                BindingError::internal("native pending work resident-byte accounting underflowed")
+            })?;
+        Ok(())
+    }
+
+    fn replace_pending_work_resident(
+        &mut self,
+        previous_bytes: usize,
+        next_bytes: usize,
+    ) -> BindingResult<()> {
+        let without_previous =
+            self.pending_work_bytes.checked_sub(previous_bytes).ok_or_else(|| {
+                BindingError::internal("native pending work resident-byte accounting underflowed")
+            })?;
+        let next = without_previous.checked_add(next_bytes).ok_or_else(|| {
+            BindingError::internal("native pending work resident-byte accounting overflowed")
+        })?;
+        if next > self.maximum_pending_work_bytes {
+            return Err(BindingError::invalid_state(format!(
+                "native pending work exceeds resident byte limit ({} > {})",
+                next, self.maximum_pending_work_bytes
+            )));
+        }
+        self.pending_work_bytes = next;
+        Ok(())
+    }
+
     fn replace_last_applied_commit(&mut self, next: AppliedCommit) -> BindingResult<()> {
         let previous_bytes = self.last_applied_commit.as_ref().and_then(|previous| {
             let retained_by_completion = self.completed.iter().any(|completion| {
@@ -2055,13 +2358,6 @@ impl SessionState {
             return Err(output_recovery_error());
         }
         Ok(())
-    }
-
-    fn applied_input_context(&self) -> (u64, CommitContext) {
-        self.last_applied_commit.as_ref().map_or_else(
-            || (0, CommitContext::default()),
-            |applied| (applied.transaction, applied.context.clone()),
-        )
     }
 }
 
@@ -2600,6 +2896,8 @@ impl Drop for WorkerHandle {
         if let Ok(mut state) = self.state.lock() {
             state.disposed = true;
             state.work.clear();
+            state.completed_input.clear();
+            state.pending_work_bytes = 0;
             state.last_applied_commit = None;
             state.clear_completed();
         }
@@ -2643,6 +2941,10 @@ pub(super) struct OutputFailureHook {
     pub(super) armed: AtomicBool,
 }
 
+#[expect(
+    clippy::too_many_lines,
+    reason = "Worker scheduling keeps authority, queue selection, and execution ordering together."
+)]
 fn worker_loop(
     state: &Arc<Mutex<SessionState>>,
     signal: &Arc<Condvar>,
@@ -2745,7 +3047,28 @@ fn worker_loop(
             }
         };
         if let Err(error) = runtime.pixel_surfaces.clear_authority() {
-            publish_worker_outcome(state, signal, notifier, WorkerOutcome::Startup { error });
+            match work {
+                PendingWork::Commit(pending) => publish_worker_outcome(
+                    state,
+                    signal,
+                    notifier,
+                    WorkerOutcome::StartupCommit {
+                        error,
+                        transaction: pending.transaction,
+                        full_frame: pending.context.full_frame,
+                        resident_bytes: pending.resident_bytes,
+                    },
+                ),
+                PendingWork::Input(pending) | PendingWork::Resize { pending, .. } => {
+                    publish_input_worker_failure(
+                        state,
+                        signal,
+                        notifier,
+                        error,
+                        pending.resident_bytes,
+                    );
+                }
+            }
             return;
         }
 
@@ -2782,12 +3105,17 @@ fn execute_commit(
     let full_frame = pending.context.full_frame;
     let recovery_for = pending.recovery_for;
     let transaction = pending.transaction;
+    let pending_resident_bytes = pending.resident_bytes;
     if commit_is_stale(state, transaction, &pending.context) {
         publish_worker_outcome(
             state,
             signal,
             notifier,
-            WorkerOutcome::StaleCommit { transaction, recovery: recovery_for.is_some() },
+            WorkerOutcome::StaleCommit {
+                transaction,
+                recovery: recovery_for.is_some(),
+                resident_bytes: pending_resident_bytes,
+            },
         );
         return;
     }
@@ -2808,7 +3136,12 @@ fn execute_commit(
                 state,
                 signal,
                 notifier,
-                WorkerOutcome::Commit { error, transaction, full_frame },
+                WorkerOutcome::Commit {
+                    error,
+                    transaction,
+                    full_frame,
+                    resident_bytes: pending_resident_bytes,
+                },
             );
             return;
         }
@@ -2820,7 +3153,12 @@ fn execute_commit(
                 state,
                 signal,
                 notifier,
-                WorkerOutcome::Commit { error, transaction, full_frame },
+                WorkerOutcome::Commit {
+                    error,
+                    transaction,
+                    full_frame,
+                    resident_bytes: pending_resident_bytes,
+                },
             );
             return;
         }
@@ -2839,7 +3177,12 @@ fn execute_commit(
                 state,
                 signal,
                 notifier,
-                WorkerOutcome::Commit { error, transaction, full_frame },
+                WorkerOutcome::Commit {
+                    error,
+                    transaction,
+                    full_frame,
+                    resident_bytes: pending_resident_bytes,
+                },
             );
             return;
         }
@@ -2851,7 +3194,12 @@ fn execute_commit(
                 state,
                 signal,
                 notifier,
-                WorkerOutcome::Commit { error, transaction, full_frame },
+                WorkerOutcome::Commit {
+                    error,
+                    transaction,
+                    full_frame,
+                    resident_bytes: pending_resident_bytes,
+                },
             );
             return;
         }
@@ -2859,7 +3207,7 @@ fn execute_commit(
     loop {
         let Ok(mut guard) = state.lock() else { return };
         if guard.disposed {
-            finish_in_flight(&mut guard, true);
+            finish_in_flight(&mut guard, true, pending_resident_bytes, false);
             signal.notify_all();
             return;
         }
@@ -2873,7 +3221,12 @@ fn execute_commit(
                 state,
                 signal,
                 notifier,
-                WorkerOutcome::Commit { error, transaction, full_frame },
+                WorkerOutcome::Commit {
+                    error,
+                    transaction,
+                    full_frame,
+                    resident_bytes: pending_resident_bytes,
+                },
             );
             return;
         }
@@ -2885,7 +3238,12 @@ fn execute_commit(
                     state,
                     signal,
                     notifier,
-                    WorkerOutcome::Commit { error, transaction, full_frame },
+                    WorkerOutcome::Commit {
+                        error,
+                        transaction,
+                        full_frame,
+                        resident_bytes: pending_resident_bytes,
+                    },
                 );
                 return;
             }
@@ -2913,7 +3271,12 @@ fn execute_commit(
                 state,
                 signal,
                 notifier,
-                WorkerOutcome::Commit { error, transaction, full_frame },
+                WorkerOutcome::Commit {
+                    error,
+                    transaction,
+                    full_frame,
+                    resident_bytes: pending_resident_bytes,
+                },
             );
             return;
         }
@@ -2929,7 +3292,7 @@ fn execute_commit(
         runtime,
         &frame,
         cancel,
-        CommitOutputContext { full_frame, transaction },
+        CommitOutputContext { full_frame, transaction, resident_bytes: pending_resident_bytes },
     ) {
         Ok(output) => output,
         Err(()) => {
@@ -2961,7 +3324,7 @@ fn execute_commit(
                 return;
             };
             if guard.disposed {
-                finish_in_flight(&mut guard, true);
+                finish_in_flight(&mut guard, true, pending_resident_bytes, false);
                 signal.notify_all();
                 return;
             }
@@ -2993,7 +3356,7 @@ fn execute_commit(
             return;
         };
         if guard.disposed {
-            finish_in_flight(&mut guard, true);
+            finish_in_flight(&mut guard, true, pending_resident_bytes, false);
             signal.notify_all();
             return;
         }
@@ -3026,6 +3389,7 @@ fn execute_commit(
             };
             if let Err(error) = guard.replace_last_applied_commit(next) {
                 guard.worker_failure = Some(error);
+                finish_in_flight(&mut guard, true, pending_resident_bytes, false);
                 signal.notify_all();
                 return;
             }
@@ -3091,7 +3455,7 @@ fn execute_commit(
         runtime.engine = candidate;
         runtime.input_dispatcher = input_dispatcher;
         runtime.focused_node = focused_node;
-        finish_in_flight(&mut guard, true);
+        finish_in_flight(&mut guard, true, pending_resident_bytes, false);
         drop(guard);
         signal.notify_all();
         if ready_edge {
@@ -3105,6 +3469,7 @@ fn execute_commit(
 struct CommitOutputContext {
     full_frame: bool,
     transaction: u64,
+    resident_bytes: usize,
 }
 
 fn write_commit_output(
@@ -3159,6 +3524,7 @@ fn write_commit_output(
                     error,
                     transaction: context.transaction,
                     full_frame: context.full_frame,
+                    resident_bytes: context.resident_bytes,
                 },
             );
             return Err(());
@@ -3172,6 +3538,7 @@ fn write_commit_output(
                 error,
                 context.full_frame,
                 context.transaction,
+                context.resident_bytes,
             );
             return Err(());
         }
@@ -3185,6 +3552,7 @@ fn write_commit_output(
             BindingError::invalid_state("native terminal output made partial progress"),
             context.full_frame,
             context.transaction,
+            context.resident_bytes,
         );
         return Err(());
     }
@@ -3203,6 +3571,7 @@ fn write_commit_output(
                 error,
                 context.full_frame,
                 context.transaction,
+                context.resident_bytes,
             );
             Err(())
         }
@@ -3232,7 +3601,7 @@ fn execute_input(
         ) {
             Ok(target) => pending.target = target,
             Err(error) => {
-                publish_input_error(state, signal, notifier, error);
+                publish_input_error(state, signal, notifier, error, pending.resident_bytes);
                 return;
             }
         }
@@ -3241,7 +3610,7 @@ fn execute_input(
         Some(event) => match resolve_hit_test(&runtime.engine, event) {
             Ok(hit_test) => hit_test,
             Err(error) => {
-                publish_input_error(state, signal, notifier, error);
+                publish_input_error(state, signal, notifier, error, pending.resident_bytes);
                 return;
             }
         },
@@ -3264,7 +3633,7 @@ fn execute_input(
     let dispatch = match native_input_dispatch(state, &runtime.input_dispatcher, &pending) {
         Ok(dispatch) => dispatch,
         Err(error) => {
-            publish_input_error(state, signal, notifier, error);
+            publish_input_error(state, signal, notifier, error, pending.resident_bytes);
             return;
         }
     };
@@ -3291,7 +3660,7 @@ fn execute_resize(
     rows: u16,
 ) {
     if let Err(error) = runtime.terminal.resize(columns, rows) {
-        publish_input_error(state, signal, notifier, error);
+        publish_input_error(state, signal, notifier, error, pending.resident_bytes);
         return;
     }
     runtime.frame_columns = columns;
@@ -3299,19 +3668,29 @@ fn execute_resize(
     publish_input_event(state, signal, notifier, pending);
 }
 
-fn finish_in_flight(state: &mut SessionState, commit: bool) {
+fn finish_in_flight(
+    state: &mut SessionState,
+    commit: bool,
+    resident_bytes: usize,
+    retain_pending: bool,
+) {
     state.in_flight = state.in_flight.saturating_sub(1);
     if commit {
         state.in_flight_commits = state.in_flight_commits.saturating_sub(1);
     } else {
         state.in_flight_input = state.in_flight_input.saturating_sub(1);
     }
+    if !retain_pending && !state.disposed {
+        if let Err(error) = state.release_pending_work(resident_bytes) {
+            state.worker_failure = Some(error);
+        }
+    }
 }
 
 fn take_terminal_failure_outcomes(
     state: &mut SessionState,
     error: &BindingError,
-) -> (Vec<CompletedCommit>, Vec<CompletedInput>) {
+) -> BindingResult<(Vec<CompletedCommit>, Vec<CompletedInput>)> {
     let mut canceled_commits = Vec::new();
     let mut canceled_input = Vec::new();
     for completed in std::mem::take(&mut state.completed_input) {
@@ -3322,7 +3701,20 @@ fn take_terminal_failure_outcomes(
             other => canceled_input.push(other),
         }
     }
-    for work in std::mem::take(&mut state.work) {
+    let work = std::mem::take(&mut state.work);
+    let canceled_commit_bytes = work
+        .iter()
+        .filter_map(|work| match work {
+            PendingWork::Commit(pending) => Some(pending.resident_bytes),
+            PendingWork::Input(_) | PendingWork::Resize { .. } => None,
+        })
+        .try_fold(0usize, |total, resident_bytes| {
+            total.checked_add(resident_bytes).ok_or_else(|| {
+                BindingError::internal("native pending work resident-byte accounting overflowed")
+            })
+        })?;
+    state.release_pending_work(canceled_commit_bytes)?;
+    for work in work {
         match work {
             PendingWork::Commit(pending) => {
                 canceled_commits.push(CompletedCommit::Error(CommitFailure {
@@ -3336,7 +3728,7 @@ fn take_terminal_failure_outcomes(
             }
         }
     }
-    (canceled_commits, canceled_input)
+    Ok((canceled_commits, canceled_input))
 }
 
 fn refresh_pending_input_witness(
@@ -3353,8 +3745,12 @@ fn refresh_pending_input_witness(
         match work {
             PendingWork::Commit(commit) => retained.push_back(PendingWork::Commit(commit)),
             PendingWork::Input(mut pending) => {
+                if let Err(error) = replace_pending_input_context(state, &mut pending, context) {
+                    state.release_pending_work(pending.resident_bytes)?;
+                    first_error.get_or_insert(error);
+                    continue;
+                }
                 pending.transaction = transaction;
-                pending.context = context.clone();
                 match pending.protocol_event.as_mut() {
                     Some(event) => {
                         match refresh_input_target(
@@ -3371,11 +3767,13 @@ fn refresh_pending_input_witness(
                                         retained.push_back(PendingWork::Input(pending));
                                     }
                                     Err(error) => {
+                                        state.release_pending_work(pending.resident_bytes)?;
                                         first_error.get_or_insert(error);
                                     }
                                 }
                             }
                             Err(error) => {
+                                state.release_pending_work(pending.resident_bytes)?;
                                 first_error.get_or_insert(error);
                             }
                         }
@@ -3384,8 +3782,12 @@ fn refresh_pending_input_witness(
                 }
             }
             PendingWork::Resize { mut pending, columns, rows } => {
+                if let Err(error) = replace_pending_input_context(state, &mut pending, context) {
+                    state.release_pending_work(pending.resident_bytes)?;
+                    first_error.get_or_insert(error);
+                    continue;
+                }
                 pending.transaction = transaction;
-                pending.context = context.clone();
                 match pending.protocol_event.as_mut() {
                     Some(event) => {
                         match refresh_input_target(
@@ -3399,6 +3801,7 @@ fn refresh_pending_input_witness(
                                 retained.push_back(PendingWork::Resize { pending, columns, rows });
                             }
                             Err(error) => {
+                                state.release_pending_work(pending.resident_bytes)?;
                                 first_error.get_or_insert(error);
                             }
                         }
@@ -3410,6 +3813,23 @@ fn refresh_pending_input_witness(
     }
     state.work = retained;
     first_error.map_or(Ok(()), Err)
+}
+
+fn replace_pending_input_context(
+    state: &mut SessionState,
+    pending: &mut PendingInput,
+    context: &CommitContext,
+) -> BindingResult<()> {
+    let next_context = context.clone();
+    let next_bytes = pending_input_resident_bytes_for(
+        pending.protocol_event.as_ref(),
+        &pending.record,
+        &next_context,
+    )?;
+    state.replace_pending_work_resident(pending.resident_bytes, next_bytes)?;
+    pending.context = next_context;
+    pending.resident_bytes = next_bytes;
+    Ok(())
 }
 
 fn commit_order(transaction: u64, context: &CommitContext) -> (u64, u64, u64, u64) {
@@ -3431,8 +3851,12 @@ fn refresh_completed_input_witness(
             retained.push_back(completed);
             continue;
         };
+        if let Err(error) = replace_pending_input_context(state, &mut pending, context) {
+            state.release_pending_work(pending.resident_bytes)?;
+            first_error.get_or_insert(error);
+            continue;
+        }
         pending.transaction = transaction;
-        pending.context = context.clone();
         match pending.protocol_event.as_mut() {
             Some(event) => {
                 match refresh_input_target(
@@ -3449,11 +3873,13 @@ fn refresh_completed_input_witness(
                                 retained.push_back(CompletedInput::Event(pending));
                             }
                             Err(error) => {
+                                state.release_pending_work(pending.resident_bytes)?;
                                 first_error.get_or_insert(error);
                             }
                         }
                     }
                     Err(error) => {
+                        state.release_pending_work(pending.resident_bytes)?;
                         first_error.get_or_insert(error);
                     }
                 }
@@ -3467,9 +3893,10 @@ fn refresh_completed_input_witness(
 
 enum WorkerOutcome {
     Startup { error: BindingError },
-    Commit { error: BindingError, transaction: u64, full_frame: bool },
-    Output { error: BindingError, transaction: u64, full_frame: bool },
-    StaleCommit { transaction: u64, recovery: bool },
+    StartupCommit { error: BindingError, transaction: u64, full_frame: bool, resident_bytes: usize },
+    Commit { error: BindingError, transaction: u64, full_frame: bool, resident_bytes: usize },
+    Output { error: BindingError, transaction: u64, full_frame: bool, resident_bytes: usize },
+    StaleCommit { transaction: u64, recovery: bool, resident_bytes: usize },
 }
 
 fn stale_commit_error() -> BindingError {
@@ -3517,15 +3944,20 @@ fn publish_output_failure(
     error: BindingError,
     full_frame: bool,
     transaction: u64,
+    resident_bytes: usize,
 ) {
     publish_worker_outcome(
         state,
         signal,
         notifier,
-        WorkerOutcome::Output { error, transaction, full_frame },
+        WorkerOutcome::Output { error, transaction, full_frame, resident_bytes },
     );
 }
 
+#[expect(
+    clippy::too_many_lines,
+    reason = "Worker failure settlement keeps queue cancellation and wake publication atomic."
+)]
 fn publish_worker_outcome(
     state: &Arc<Mutex<SessionState>>,
     signal: &Arc<Condvar>,
@@ -3541,9 +3973,23 @@ fn publish_worker_outcome(
         transaction,
         full_frame,
         clear_output,
+        resident_bytes,
     ) = match outcome {
-        WorkerOutcome::Startup { error } => (error, false, None, true, false, None, false, true),
-        WorkerOutcome::Commit { error, transaction, full_frame } => {
+        WorkerOutcome::Startup { error } => {
+            (error, false, None, true, false, None, false, true, None)
+        }
+        WorkerOutcome::StartupCommit { error, transaction, full_frame, resident_bytes } => (
+            error,
+            false,
+            Some(true),
+            true,
+            false,
+            Some(transaction),
+            full_frame,
+            true,
+            Some(resident_bytes),
+        ),
+        WorkerOutcome::Commit { error, transaction, full_frame, resident_bytes } => {
             // A preparation/lowering failure never reached the terminal. Keep
             // earlier accepted output records available to the headless host.
             (
@@ -3555,12 +4001,21 @@ fn publish_worker_outcome(
                 Some(transaction),
                 full_frame,
                 false,
+                Some(resident_bytes),
             )
         }
-        WorkerOutcome::Output { error, transaction, full_frame } => {
-            (error, true, Some(true), full_frame, !full_frame, Some(transaction), full_frame, true)
-        }
-        WorkerOutcome::StaleCommit { transaction, recovery } => (
+        WorkerOutcome::Output { error, transaction, full_frame, resident_bytes } => (
+            error,
+            true,
+            Some(true),
+            full_frame,
+            !full_frame,
+            Some(transaction),
+            full_frame,
+            true,
+            Some(resident_bytes),
+        ),
+        WorkerOutcome::StaleCommit { transaction, recovery, resident_bytes } => (
             stale_commit_error(),
             false,
             Some(true),
@@ -3569,13 +4024,16 @@ fn publish_worker_outcome(
             Some(transaction),
             recovery,
             false,
+            Some(resident_bytes),
         ),
     };
     let Ok(_dispatch) = notifier.dispatch.lock() else { return };
     let ready_edge = {
         let Ok(mut guard) = state.lock() else { return };
         if let Some(commit) = work_kind {
-            finish_in_flight(&mut guard, commit);
+            if let Some(resident_bytes) = resident_bytes {
+                finish_in_flight(&mut guard, commit, resident_bytes, false);
+            }
         }
         if guard.disposed {
             signal.notify_all();
@@ -3604,7 +4062,13 @@ fn publish_worker_outcome(
         let (canceled_commits, canceled_input) = if preserve_work {
             (Vec::new(), Vec::new())
         } else {
-            take_terminal_failure_outcomes(&mut guard, &error)
+            match take_terminal_failure_outcomes(&mut guard, &error) {
+                Ok(outcomes) => outcomes,
+                Err(accounting_error) => {
+                    guard.worker_failure = Some(accounting_error);
+                    (Vec::new(), Vec::new())
+                }
+            }
         };
         guard.completed.push_back(CompletedCommit::Error(CommitFailure {
             error,
@@ -3631,13 +4095,13 @@ fn publish_input_event(
     let ready_edge = {
         let Ok(mut guard) = state.lock() else { return };
         if guard.disposed {
-            finish_in_flight(&mut guard, false);
+            finish_in_flight(&mut guard, false, pending.resident_bytes, false);
             signal.notify_all();
             return;
         }
         let ready_edge = !guard.has_ready_work();
         guard.completed_input.push_back(CompletedInput::Event(Box::new(pending)));
-        finish_in_flight(&mut guard, false);
+        finish_in_flight(&mut guard, false, 0, true);
         ready_edge
     };
     signal.notify_all();
@@ -3651,18 +4115,60 @@ fn publish_input_error(
     signal: &Arc<Condvar>,
     notifier: &WakeNotifier,
     error: BindingError,
+    resident_bytes: usize,
 ) {
     let Ok(_dispatch) = notifier.dispatch.lock() else { return };
     let ready_edge = {
         let Ok(mut guard) = state.lock() else { return };
         if guard.disposed {
-            finish_in_flight(&mut guard, false);
+            finish_in_flight(&mut guard, false, resident_bytes, false);
             signal.notify_all();
             return;
         }
         let ready_edge = !guard.has_ready_work();
         guard.completed_input.push_back(CompletedInput::Error(error));
-        finish_in_flight(&mut guard, false);
+        finish_in_flight(&mut guard, false, resident_bytes, false);
+        ready_edge
+    };
+    signal.notify_all();
+    if ready_edge {
+        let _ = notifier.dispatch_held();
+    }
+}
+
+fn publish_input_worker_failure(
+    state: &Arc<Mutex<SessionState>>,
+    signal: &Arc<Condvar>,
+    notifier: &WakeNotifier,
+    error: BindingError,
+    resident_bytes: usize,
+) {
+    let Ok(_dispatch) = notifier.dispatch.lock() else { return };
+    let ready_edge = {
+        let Ok(mut guard) = state.lock() else { return };
+        if guard.disposed {
+            finish_in_flight(&mut guard, false, resident_bytes, false);
+            signal.notify_all();
+            return;
+        }
+        finish_in_flight(&mut guard, false, resident_bytes, false);
+        if guard.worker_failure.is_some() {
+            signal.notify_all();
+            return;
+        }
+        guard.worker_failure = Some(error.clone());
+        let ready_edge = !guard.has_ready_work();
+        let (canceled_commits, canceled_input) =
+            match take_terminal_failure_outcomes(&mut guard, &error) {
+                Ok(outcomes) => outcomes,
+                Err(accounting_error) => {
+                    guard.worker_failure = Some(accounting_error);
+                    (Vec::new(), Vec::new())
+                }
+            };
+        guard.completed_input.push_back(CompletedInput::Error(error));
+        guard.completed.extend(canceled_commits);
+        guard.completed_input.extend(canceled_input);
         ready_edge
     };
     signal.notify_all();
@@ -3964,6 +4470,7 @@ mod input_target_tests {
             transaction: 1,
             context: CommitContext::default(),
             pixel_authority_epoch: 1,
+            resident_bytes: 0,
         }
     }
 
@@ -5343,6 +5850,7 @@ impl NativeSession {
                 _ => None,
             })
             .ok_or_else(|| BindingError::invalid_input("mutation batch has no commit"))?;
+        let resident_bytes = pending_commit_resident_bytes(&batch, &context)?;
 
         let _dispatch = self
             .wake_dispatch
@@ -5390,6 +5898,7 @@ impl NativeSession {
             if state.pending_work_len() >= queue_limit {
                 return Err(BindingError::invalid_state("native session event queue is full"));
             }
+            let next_pending_work_bytes = state.checked_pending_work_total(resident_bytes)?;
             let was_empty = !state.has_pending_work();
             let viewport = context.viewport();
             let pixel_authority_epoch = self.pixel_surfaces.invalidate_authority(1)?;
@@ -5403,7 +5912,9 @@ impl NativeSession {
                 transaction,
                 recovery_for: recovery_transaction.filter(|_| recovery),
                 pixel_authority_epoch,
+                resident_bytes,
             }));
+            state.pending_work_bytes = next_pending_work_bytes;
             // A recovery commit is the only work that can run while output is
             // desynchronized. It must publish a fresh wake edge even though
             // the failed completion or queued work keeps the session non-empty.
@@ -5538,6 +6049,10 @@ impl NativeSession {
 
     /// Admits terminal bytes and returns the native id assigned to the
     /// resulting event group in the same critical section as its count.
+    #[expect(
+        clippy::too_many_lines,
+        reason = "Input admission keeps parser cloning, byte accounting, and authority invalidation atomic."
+    )]
     pub(super) fn feed_input_with_admission_handle(
         &self,
         bytes: &[u8],
@@ -5587,43 +6102,53 @@ impl NativeSession {
             if state.pending_work_len().saturating_add(events.len()) > state.event_limit {
                 return Err(BindingError::invalid_state("native session event queue is full"));
             }
+            let default_context = CommitContext::default();
+            let (applied_transaction, applied_context) = state
+                .last_applied_commit
+                .as_ref()
+                .map_or((0, &default_context), |applied| (applied.transaction, &applied.context));
+            let context_allocated_bytes = commit_context_allocated_bytes(applied_context)?;
+            let pending_bytes =
+                pending_input_records_resident_bytes(&events, context_allocated_bytes)?;
+            let next_pending_work_bytes = state.checked_pending_work_total(pending_bytes)?;
+            let (admission_id, next_admission) = if events.is_empty() {
+                (None, None)
+            } else {
+                let admission_id = state.next_input_admission;
+                let next_admission = admission_id.checked_add(1).ok_or_else(|| {
+                    BindingError::internal("native input admission sequence exhausted")
+                })?;
+                (Some(admission_id), Some(next_admission))
+            };
+            let mut pending_inputs = pending_inputs_from_records(
+                events,
+                admission_id.unwrap_or(0),
+                applied_transaction,
+                applied_context,
+            )?;
             let first_pixel_authority_epoch = if event_count == 0 {
                 None
             } else {
                 Some(self.pixel_surfaces.invalidate_authority(event_count)?)
-            };
-            let admission_id = if events.is_empty() {
-                None
-            } else {
-                let admission_id = state.next_input_admission;
-                state.next_input_admission = admission_id.checked_add(1).ok_or_else(|| {
-                    BindingError::internal("native input admission sequence exhausted")
-                })?;
-                Some(admission_id)
             };
             let was_empty = !state.has_pending_work();
             state.input_parser = parser;
             state.assembler = Some(assembler);
             state.next_input_timestamp = next_timestamp;
             state.input_deadline_generation = next_deadline_generation;
-            let (applied_transaction, applied_context) = state.applied_input_context();
             if let Some(admission_id) = admission_id {
                 let first_epoch = first_pixel_authority_epoch.ok_or_else(|| {
                     BindingError::internal("native input authority epoch was missing")
                 })?;
-                state.work.extend(events.into_iter().zip(first_epoch..).map(|(event, epoch)| {
-                    PendingWork::Input(PendingInput {
-                        protocol_event: event.protocol_event,
-                        record: event.record,
-                        sequence: event.sequence,
-                        target: None,
-                        hit_test: None,
-                        admission_id,
-                        transaction: applied_transaction,
-                        context: applied_context.clone(),
-                        pixel_authority_epoch: epoch,
-                    })
-                }));
+                for (pending, epoch) in pending_inputs.iter_mut().zip(first_epoch..) {
+                    pending.admission_id = admission_id;
+                    pending.pixel_authority_epoch = epoch;
+                }
+                state.work.extend(pending_inputs.into_iter().map(PendingWork::Input));
+                state.pending_work_bytes = next_pending_work_bytes;
+                state.next_input_admission = next_admission.ok_or_else(|| {
+                    BindingError::internal("native input admission sequence was missing")
+                })?;
             }
             (event_count, was_empty && event_count > 0, admission_id)
         };
@@ -5665,6 +6190,10 @@ impl NativeSession {
         })
     }
 
+    #[expect(
+        clippy::too_many_lines,
+        reason = "Resize admission keeps parser cloning, byte accounting, and viewport publication atomic."
+    )]
     pub(super) fn resize_handle(&self, columns: u32, rows: u32) -> BindingResult<NativeResizeAck> {
         let columns = u16::try_from(columns)
             .map_err(|_| BindingError::invalid_input("terminal columns are out of range"))?;
@@ -5720,6 +6249,34 @@ impl NativeSession {
                     ));
                 }
             };
+            let default_context = CommitContext::default();
+            let (applied_transaction, applied_context) = state
+                .last_applied_commit
+                .as_ref()
+                .map_or((0, &default_context), |applied| (applied.transaction, &applied.context));
+            let admission_id = state.next_input_admission;
+            let next_admission = admission_id.checked_add(1).ok_or_else(|| {
+                BindingError::internal("native input admission sequence exhausted")
+            })?;
+            let context_allocated_bytes = commit_context_allocated_bytes(applied_context)?;
+            let resident_bytes = pending_input_resident_bytes_with_context_allocated_bytes(
+                event.protocol_event.as_ref(),
+                &event.record,
+                context_allocated_bytes,
+            )?;
+            let next_pending_work_bytes = state.checked_pending_work_total(resident_bytes)?;
+            let mut pending = PendingInput {
+                protocol_event: event.protocol_event,
+                record: event.record,
+                sequence: event.sequence,
+                target: None,
+                hit_test: None,
+                admission_id,
+                transaction: applied_transaction,
+                context: applied_context.clone(),
+                pixel_authority_epoch: 0,
+                resident_bytes,
+            };
             let was_empty = !state.has_pending_work();
             let pixel_authority_epoch = self.pixel_surfaces.invalidate_authority(1)?;
             state.frame_columns = columns;
@@ -5728,26 +6285,10 @@ impl NativeSession {
             state.assembler = Some(assembler);
             state.next_input_timestamp = next_timestamp;
             state.input_deadline_generation = next_deadline_generation;
-            let (applied_transaction, applied_context) = state.applied_input_context();
-            let admission_id = state.next_input_admission;
-            state.next_input_admission = admission_id.checked_add(1).ok_or_else(|| {
-                BindingError::internal("native input admission sequence exhausted")
-            })?;
-            state.work.push_back(PendingWork::Resize {
-                columns,
-                rows,
-                pending: PendingInput {
-                    protocol_event: event.protocol_event,
-                    record: event.record,
-                    sequence: event.sequence,
-                    target: None,
-                    hit_test: None,
-                    admission_id,
-                    transaction: applied_transaction,
-                    context: applied_context,
-                    pixel_authority_epoch,
-                },
-            });
+            state.next_input_admission = next_admission;
+            pending.pixel_authority_epoch = pixel_authority_epoch;
+            state.work.push_back(PendingWork::Resize { columns, rows, pending });
+            state.pending_work_bytes = next_pending_work_bytes;
             (was_empty, sequence)
         };
         self.worker.notify();
@@ -5861,43 +6402,53 @@ impl NativeSession {
             if state.pending_work_len().saturating_add(event_count) > state.event_limit {
                 return Err(BindingError::invalid_state("native session event queue is full"));
             }
+            let default_context = CommitContext::default();
+            let (applied_transaction, applied_context) = state
+                .last_applied_commit
+                .as_ref()
+                .map_or((0, &default_context), |applied| (applied.transaction, &applied.context));
+            let context_allocated_bytes = commit_context_allocated_bytes(applied_context)?;
+            let pending_bytes =
+                pending_input_records_resident_bytes(&events, context_allocated_bytes)?;
+            let next_pending_work_bytes = state.checked_pending_work_total(pending_bytes)?;
+            let (admission_id, next_admission) = if events.is_empty() {
+                (None, None)
+            } else {
+                let admission_id = state.next_input_admission;
+                let next_admission = admission_id.checked_add(1).ok_or_else(|| {
+                    BindingError::internal("native input admission sequence exhausted")
+                })?;
+                (Some(admission_id), Some(next_admission))
+            };
+            let mut pending_inputs = pending_inputs_from_records(
+                events,
+                admission_id.unwrap_or(0),
+                applied_transaction,
+                applied_context,
+            )?;
             let first_pixel_authority_epoch = if event_count == 0 {
                 None
             } else {
                 Some(self.pixel_surfaces.invalidate_authority(event_count)?)
-            };
-            let admission_id = if events.is_empty() {
-                None
-            } else {
-                let admission_id = state.next_input_admission;
-                state.next_input_admission = admission_id.checked_add(1).ok_or_else(|| {
-                    BindingError::internal("native input admission sequence exhausted")
-                })?;
-                Some(admission_id)
             };
             let was_empty = !state.has_pending_work();
             state.input_parser = parser;
             state.assembler = Some(assembler);
             state.next_input_timestamp = next_timestamp;
             state.input_deadline_generation = next_deadline_generation;
-            let (applied_transaction, applied_context) = state.applied_input_context();
             if let Some(admission_id) = admission_id {
                 let first_epoch = first_pixel_authority_epoch.ok_or_else(|| {
                     BindingError::internal("native input authority epoch was missing")
                 })?;
-                state.work.extend(events.into_iter().zip(first_epoch..).map(|(event, epoch)| {
-                    PendingWork::Input(PendingInput {
-                        protocol_event: event.protocol_event,
-                        record: event.record,
-                        sequence: event.sequence,
-                        target: None,
-                        hit_test: None,
-                        admission_id,
-                        transaction: applied_transaction,
-                        context: applied_context.clone(),
-                        pixel_authority_epoch: epoch,
-                    })
-                }));
+                for (pending, epoch) in pending_inputs.iter_mut().zip(first_epoch..) {
+                    pending.admission_id = admission_id;
+                    pending.pixel_authority_epoch = epoch;
+                }
+                state.work.extend(pending_inputs.into_iter().map(PendingWork::Input));
+                state.pending_work_bytes = next_pending_work_bytes;
+                state.next_input_admission = next_admission.ok_or_else(|| {
+                    BindingError::internal("native input admission sequence was missing")
+                })?;
             }
             (event_count, was_empty && event_count > 0, admission_id)
         };
@@ -6004,7 +6555,22 @@ impl NativeSession {
             .iter()
             .map(InputDrainEntry::native_event)
             .collect::<BindingResult<Vec<_>>>()?;
-        state.completed_input.drain(..selected.len());
+        for _ in 0..selected.len() {
+            let completed = state.completed_input.pop_front().ok_or_else(|| {
+                BindingError::internal("native input completion queue changed while draining")
+            })?;
+            let resident_bytes = match completed {
+                CompletedInput::Event(pending) | CompletedInput::Unavailable(pending) => {
+                    pending.resident_bytes
+                }
+                CompletedInput::Error(_) => {
+                    return Err(BindingError::internal(
+                        "native input completion queue changed while draining",
+                    ));
+                }
+            };
+            state.release_pending_work(resident_bytes)?;
+        }
         Ok(InputDrain { bytes: encoded, admissions, events })
     }
 

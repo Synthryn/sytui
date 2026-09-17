@@ -2404,8 +2404,8 @@ mod tests {
         BoundedText, CURRENT_CUSTOM_PAINT_REVISION, CURRENT_PROTOCOL_REVISION, ClipRect,
         CustomPaintCellFallback, CustomPaintColor, CustomPaintFallback, CustomPaintNodeValue,
         CustomPaintPayload, CustomPaintSemanticRole, CustomPaintSemantics, EventBatch, HostHandle,
-        MAX_PENDING_COMMITS, Mutation, MutationBatch, NodeGeneration, NodeId, PropertyValue,
-        SemanticEvent, SessionId, TransactionId,
+        MAX_PENDING_COMMITS, MAX_TEXT_BYTES, Mutation, MutationBatch, NodeGeneration, NodeId,
+        PropertyValue, SemanticEvent, SessionId, TransactionId,
     };
 
     #[test]
@@ -5217,6 +5217,124 @@ mod tests {
             session.pending_events_handle().expect("pending events"),
             usize::from(MAX_PENDING_COMMITS)
         );
+    }
+
+    #[test]
+    fn pending_work_byte_budget_rejects_stalled_large_input_before_count_limit() {
+        let render_hook = super::RenderDelayHook::new();
+        let session = NativeSession::with_event_limit_and_render_hook(
+            usize::from(MAX_PENDING_COMMITS),
+            Arc::clone(&render_hook),
+        );
+        session.commit_handle(&batch(1)).expect("initial commit accepted");
+        render_hook.entered.wait();
+
+        let payload = vec![b'x'; 60_000];
+        let mut input = Vec::with_capacity(payload.len() + 12);
+        input.extend_from_slice(b"\x1b[200~");
+        input.extend_from_slice(&payload);
+        input.extend_from_slice(b"\x1b[201~");
+
+        let mut accepted = 0usize;
+        let error = loop {
+            match session.feed_input_handle(&input) {
+                Ok(count) => {
+                    assert_eq!(count, 1);
+                    accepted = accepted.saturating_add(1);
+                    assert!(accepted < usize::from(MAX_PENDING_COMMITS));
+                }
+                Err(error) => break error,
+            }
+        };
+        assert_eq!(error.kind(), BindingErrorKind::InvalidState);
+        assert!(error.message().contains("pending work"));
+        assert!(accepted > 0);
+        assert!(accepted < usize::from(MAX_PENDING_COMMITS));
+        assert_eq!(session.pending_input_events_handle().expect("pending input count"), accepted);
+
+        render_hook.release.wait();
+        let drained = drain_ready_input(
+            &session,
+            u32::try_from(accepted).expect("accepted input count fits Node-API range"),
+        );
+        assert_eq!(drained.events.len(), accepted);
+        assert_eq!(session.pending_input_events_handle().expect("input budget released"), 0);
+        assert_eq!(session.feed_input_handle(&input).expect("released input budget"), 1);
+    }
+
+    #[test]
+    fn pending_work_byte_budget_rejects_oversized_commit_context_without_admission() {
+        let session = NativeSession::new_headless_handle();
+        let context = super::NativeCommitContext {
+            session_generation: String::from("1"),
+            scene_revision: String::from("0"),
+            root_epoch: String::from("0"),
+            columns: 80,
+            rows: 24,
+            frame: Some("x".repeat(super::session::DEFAULT_PENDING_WORK_BYTES + 1)),
+            target_bindings: None,
+            overlays: None,
+            color_depth: None,
+            no_color: None,
+            profile: None,
+            unicode_profile: None,
+            capability_snapshot: None,
+            style_states: None,
+            selection: None,
+            reduced_motion: None,
+            modes: None,
+            full_frame: None,
+            recovery_of_transaction: None,
+        };
+
+        let error = session
+            .commit_with_context_handle(&batch(1), context)
+            .expect_err("oversized context must fail closed");
+        assert_eq!(error.kind(), BindingErrorKind::InvalidState);
+        assert!(error.message().contains("pending work"));
+        assert_eq!(session.pending_events_handle().expect("no context admission"), 0);
+    }
+
+    #[test]
+    fn pending_work_byte_budget_rejects_maximum_batches_before_count_limit() {
+        let render_hook = super::RenderDelayHook::new();
+        let session = NativeSession::with_event_limit_and_render_hook(
+            usize::from(MAX_PENDING_COMMITS),
+            Arc::clone(&render_hook),
+        );
+        session.commit_handle(&batch(1)).expect("initial commit accepted");
+        render_hook.entered.wait();
+
+        let large_batch = |transaction| {
+            let source = BoundedText::try_from_str(&"x".repeat(60_000), MAX_TEXT_BYTES)
+                .expect("bounded style class source");
+            let mut operations = vec![Mutation::SetStyleClasses { handle: handle(1), source }];
+            operations.extend((0..3_500).map(|_| Mutation::Delete { handle: handle(1) }));
+            operations.push(Mutation::Commit {
+                transaction: TransactionId::new(transaction).expect("transaction"),
+            });
+            MutationBatch::new(CURRENT_PROTOCOL_REVISION, operations)
+                .expect("large batch")
+                .encode()
+                .expect("large batch encoding")
+        };
+
+        let mut accepted = 0usize;
+        let error = loop {
+            match session.commit_handle(&large_batch(accepted as u64 + 2)) {
+                Ok(_) => {
+                    accepted = accepted.saturating_add(1);
+                    assert!(accepted < usize::from(MAX_PENDING_COMMITS));
+                }
+                Err(error) => break error,
+            }
+        };
+        assert_eq!(error.kind(), BindingErrorKind::InvalidState);
+        assert!(error.message().contains("pending work"));
+        assert!(accepted > 0);
+        assert!(accepted < usize::from(MAX_PENDING_COMMITS));
+
+        render_hook.release.wait();
     }
 
     #[test]
