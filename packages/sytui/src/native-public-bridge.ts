@@ -40,7 +40,7 @@ export interface PublicNativeSessionConfiguration {
   readonly terminalOwnership: NodeTerminalOutputOwnership;
   readonly observation?: NativeTerminalObservation;
   readonly disposeIfUnstarted?: () => void;
-  readonly markHandedOff?: () => void;
+  readonly markHandedOff?: (session: NativeSessionHandle) => void;
 }
 
 function ownedConfiguration(
@@ -231,7 +231,8 @@ export function createPublicNativeBridge<State>(
   nativeSession: PublicNativeSessionConfiguration,
   textSelection?: TextSelectionController,
 ): NativeFacadeBridge<State> {
-  const nativeBridge = createNativeFacadeBridge({
+  let nativeBridge: NativeFacadeBridge<State> | null = null;
+  nativeBridge = createNativeFacadeBridge({
     source,
     viewport: dimensions,
     rootProvider: trackedRoot.rootProvider,
@@ -241,7 +242,17 @@ export function createPublicNativeBridge<State>(
     sessionFactory: nativeSession.sessionFactory,
     sessionOwnership: nativeSession.sessionOwnership,
     nativeOutputOwnership: nativeSession.terminalOwnership,
-    onSessionLease: nativeSession.markHandedOff,
+    onSessionLease: (session) => {
+      if (nativeSession.terminalOwnership === "native") {
+        const observation = nativeObservation(session);
+        assembled.app.setNativeObservation(observation);
+        nativeBridge?.setStyleEnvironment(assembled.app.styleEnvironment);
+        nativeBridge?.setOutputProfile(
+          nativeOutputProfile(observation, assembled.selection.profile),
+        );
+      }
+      nativeSession.markHandedOff?.(session);
+    },
     onSessionLeaseFailure: nativeSession.disposeIfUnstarted,
     profile: nativeOutputProfile(nativeSession.observation, assembled.selection.profile),
     capabilitySnapshot: () =>
@@ -276,9 +287,11 @@ export function createPublicNativeBridge<State>(
     onNativeOutputComplete: (watermark) => assembled.host.acknowledgeNativeOutput(watermark),
     onError: (error) => assembled.host.rejectNativeOutputAuthority(error),
   });
+  const bridge = nativeBridge;
+  if (bridge === null) throw new Error("native facade bridge was not created");
   assembled.host.enableNativeOutputAuthority();
   assembled.host.deferNativeOutputBarriers();
-  assembled.host.attachNativeOutputAuthority(() => nativeBridge.start());
+  assembled.host.attachNativeOutputAuthority(() => bridge.start());
   return (
     assembled.app.setBeforeHostClose(async () => {
       nativeSession.disposeIfUnstarted?.();
@@ -288,15 +301,15 @@ export function createPublicNativeBridge<State>(
       // follows session ownership (app-owned sessions are disposed here,
       // borrowed sessions remain the caller's responsibility).
       try {
-        await nativeBridge.dispose();
+        await bridge.dispose();
       } catch (cause: unknown) {
         // The bridge retains a disposal failure for the outer lifecycle
         // boundary. Re-throw unexpected failures so this hook never hides a
         // failure that cannot be represented in that boundary.
-        if (nativeBridge.lastError === null) throw cause;
+        if (bridge.lastError === null) throw cause;
       }
     }),
-    nativeBridge
+    bridge
   );
 }
 

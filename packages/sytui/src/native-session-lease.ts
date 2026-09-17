@@ -60,7 +60,7 @@ export function acquireNativeSessionLease(session: NativeSessionHandle): () => v
 export function establishNativeSessionLease(
   session: NativeSessionHandle,
   setLease: (release: () => void, session: NativeSessionHandle) => void,
-  onLease: (() => void) | undefined,
+  onLease: ((session: NativeSessionHandle) => void) | undefined,
   onFailure: (() => void) | undefined,
 ): void {
   let release: (() => void) | null = null;
@@ -68,7 +68,7 @@ export function establishNativeSessionLease(
     const acquired = acquireNativeSessionLease(session);
     release = acquired;
     setLease(acquired, session);
-    onLease?.();
+    onLease?.(session);
   } catch (cause: unknown) {
     release?.();
     try {

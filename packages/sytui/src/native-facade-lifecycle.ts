@@ -48,7 +48,9 @@ export function attachNativeFacade<State>(
     textSelection: app.textSelection,
     capabilities: app.capabilities,
     keymap: app.keymap,
-    styleEnvironment: app.styleEnvironment,
+    get styleEnvironment() {
+      return app.styleEnvironment;
+    },
     get lastError() {
       return bridge.lastError ?? app.lastError;
     },

@@ -70,7 +70,7 @@ interface NativeFacadeStartContext<State> {
   readonly styleEnvironment: StyleEnvironment;
   readonly sessionFactory: () => NativeSessionHandle;
   readonly sessionOwnership: NativeSessionOwnership;
-  readonly onSessionLease: (() => void) | undefined;
+  readonly onSessionLease: ((session: NativeSessionHandle) => void) | undefined;
   readonly onSessionLeaseFailure: (() => void) | undefined;
   readonly nativeOutputOwnership: "host" | "native";
   readonly nativeOutputAuthority: boolean;

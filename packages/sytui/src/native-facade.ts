@@ -9,6 +9,7 @@ import {
   type NativeSessionOwnership,
   type NodeTerminalNativeInputResult,
   type NativeSessionHandle,
+  type NativeOutputProfile,
   type NativeTextSelection,
   type NativeFrameSnapshot,
   type NativeInteractionRouteBridge,
@@ -102,15 +103,15 @@ export class NativeFacadeBridge<State> {
   readonly #sessionFactory: () => NativeSessionHandle;
   readonly #sessionOwnership: NativeSessionOwnership;
   readonly #nativeOutputOwnership: "host" | "native";
-  readonly #onSessionLease: (() => void) | undefined;
+  readonly #onSessionLease: ((session: NativeSessionHandle) => void) | undefined;
   readonly #onSessionLeaseFailure: (() => void) | undefined;
-  readonly #outputContext: ReturnType<typeof nativeOutputContext>;
+  #outputContext: ReturnType<typeof nativeOutputContext>;
   readonly #inputIngressHost: NativeInputIngressHost | undefined;
   readonly #selection: (() => NativeTextSelection | undefined) | undefined;
   readonly #selectionFrame: ((frame: NativeFrameSnapshot | null) => void) | undefined;
   readonly #suppressNativeResize: ((operation: () => Promise<void>) => Promise<void>) | undefined;
   readonly #theme: StyleTheme;
-  readonly #styleEnvironment: StyleEnvironment;
+  #styleEnvironment: StyleEnvironment;
   readonly #nativeOutputAuthority: boolean;
   readonly #onOutput: NativeOutputHandler | undefined;
   readonly #onNativeRootPrepared:
@@ -280,6 +281,14 @@ export class NativeFacadeBridge<State> {
 
   get session(): NativeSessionHandle | null {
     return this.#session;
+  }
+
+  setStyleEnvironment(styleEnvironment: StyleEnvironment): void {
+    this.#styleEnvironment = styleEnvironment;
+  }
+
+  setOutputProfile(profile: NativeOutputProfile): void {
+    this.#outputContext = { ...this.#outputContext, profile };
   }
 
   prepare(): void {

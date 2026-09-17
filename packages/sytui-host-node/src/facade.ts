@@ -165,7 +165,11 @@ export function createFacadeInteractionHost(
 export class TerminalAppFacade<State, Root> {
   readonly #app: TerminalApp;
   readonly #source: TerminalAppSource<State, Root>;
-  readonly #styleEnvironment: Readonly<StyleEnvironment>;
+  #styleEnvironment: Readonly<StyleEnvironment>;
+  readonly #styleEnvironmentState: { value: Readonly<StyleEnvironment> };
+  readonly #nativeObservationResolver:
+    | ((observation: NativeTerminalObservation) => Readonly<StyleEnvironment>)
+    | undefined;
   #unsubscribe: (() => void) | null;
   #disposed = false;
   #cleanupOperation: Promise<CleanupOutcome> | null = null;
@@ -181,10 +185,16 @@ export class TerminalAppFacade<State, Root> {
     source: TerminalAppSource<State, Root>,
     styleEnvironment: Readonly<StyleEnvironment> = EMPTY_STYLE_ENVIRONMENT,
     beforeSourceCleanup?: () => void | Promise<void>,
+    styleEnvironmentState: { value: Readonly<StyleEnvironment> } = { value: styleEnvironment },
+    nativeObservationResolver?: (
+      observation: NativeTerminalObservation,
+    ) => Readonly<StyleEnvironment>,
   ) {
     this.#app = app;
     this.#source = source;
     this.#styleEnvironment = styleEnvironment;
+    this.#styleEnvironmentState = styleEnvironmentState;
+    this.#nativeObservationResolver = nativeObservationResolver;
     this.#beforeSourceCleanup = beforeSourceCleanup;
     this.#unsubscribe = source.subscribe(() => this.sourceChanged());
   }
@@ -204,6 +214,13 @@ export class TerminalAppFacade<State, Root> {
   /** The single host-derived style environment used by source and root renders. */
   get styleEnvironment(): Readonly<StyleEnvironment> {
     return this.#styleEnvironment;
+  }
+
+  setNativeObservation(observation: NativeTerminalObservation): void {
+    const next = this.#nativeObservationResolver?.(observation);
+    if (next === undefined) return;
+    this.#styleEnvironment = next;
+    this.#styleEnvironmentState.value = next;
   }
 
   get snapshot(): TerminalAppSnapshot {
@@ -434,6 +451,7 @@ export function createApp<State, Root>(
 ): TerminalAppFacade<State, Root> {
   const { source, renderRoot, ...appOptions } = options;
   const styleEnvironment = resolveStyleEnvironment(options);
+  const styleEnvironmentState = { value: styleEnvironment };
   const app = createTerminalApp({
     ...appOptions,
     render: (context) => {
@@ -447,12 +465,23 @@ export function createApp<State, Root>(
         terminalWidth: context.terminalWidth,
         viewport: context.interaction.viewport ?? DEFAULT_SOURCE_VIEWPORT,
         width: context.width,
-        styleEnvironment,
+        styleEnvironment: styleEnvironmentState.value,
       };
       return renderRoot(source.render(source.getSnapshot(), sourceContext), context);
     },
   });
-  return new TerminalAppFacade(app, source, styleEnvironment, options.beforeSourceCleanup);
+  return new TerminalAppFacade(
+    app,
+    source,
+    styleEnvironment,
+    options.beforeSourceCleanup,
+    styleEnvironmentState,
+    (nativeObservation) =>
+      resolveStyleEnvironment({
+        ...options,
+        environment: { ...options.environment, nativeObservation },
+      }),
+  );
 }
 
 function resolveStyleEnvironment<State, Root>(

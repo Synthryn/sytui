@@ -599,7 +599,9 @@ export function exposeLifecycle<State>(
     textSelection,
     keymap,
     capabilities,
-    styleEnvironment: facade.styleEnvironment,
+    get styleEnvironment(): Readonly<PublicTypes.StyleEnvironment> {
+      return facade.styleEnvironment;
+    },
     get lastError(): unknown {
       return facade.lastError;
     },

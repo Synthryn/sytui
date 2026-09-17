@@ -161,4 +161,44 @@ describe("effective color capability", () => {
     expect(runtime.app.styleEnvironment.colorDepth).toBe("truecolor");
     runtime.app.dispose();
   });
+
+  it("finalizes source style context before the first frame", async () => {
+    let seen: StyleEnvironment | undefined;
+    const runtime = createNodeTerminalApp({
+      input: new TestInput(),
+      output: new TestOutput(),
+      environment: {
+        inputIsTTY: true,
+        outputIsTTY: true,
+        platform: "linux",
+        rawModeAvailable: true,
+        nativeObservation: {
+          route: "headless",
+          columns: 0,
+          rows: 0,
+          colorDepth: null,
+          inputIsTerminal: false,
+          outputIsTerminal: false,
+          headless: true,
+        },
+      },
+      renderRoot: () => frame(),
+      resourceProfile,
+      source: {
+        getSnapshot: () => "root",
+        render: (_state, context) => {
+          seen = context?.styleEnvironment;
+          return "root";
+        },
+        subscribe: () => () => undefined,
+      },
+    });
+
+    expect(runtime.app.styleEnvironment.colorDepth).toBe("monochrome");
+    runtime.app.setNativeObservation({ ...physicalObservation, colorDepth: "ansi16" });
+    await runtime.app.start();
+
+    expect(seen).toMatchObject({ colorDepth: "ansi16", noColor: false });
+    await runtime.app.close();
+  });
 });
