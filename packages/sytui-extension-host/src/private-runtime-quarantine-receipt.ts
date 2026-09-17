@@ -434,6 +434,7 @@ function retireNamedReceipt(
     const stage = join(stageDirectory, PRIVATE_RUNTIME_TRASH_RECEIPT);
     consumeReceiptWork(budget);
     const stageStats = fstatSync(stageDescriptor, { bigint: false });
+    const operationBudget = budget ?? createReceiptBudget();
     const retired = retirePrivateRuntimeEntry(
       source,
       expected.dev,
@@ -442,12 +443,13 @@ function retireNamedReceipt(
       stageDescriptor,
       stageStats.dev,
       stageStats.ino,
-      budget ?? createReceiptBudget(),
+      operationBudget,
     );
     if (retired.outcome !== "retired") return false;
-    syncReceiptParent(stageDescriptor, budget);
-    syncReceiptParent(parentDescriptor, budget);
-    consumeReceiptWork(budget);
+    const finalizationBudget = createReceiptBudget();
+    syncReceiptParent(stageDescriptor, finalizationBudget);
+    syncReceiptParent(parentDescriptor, finalizationBudget);
+    consumeReceiptWork(finalizationBudget);
     const staged = lstatSync(stage);
     const retained = fstatSync(descriptor, { bigint: false });
     if (
@@ -461,7 +463,7 @@ function retireNamedReceipt(
       stageDescriptor,
       parentDescriptor,
       descriptor,
-      budget,
+      finalizationBudget,
     );
   } catch {
     return false;
