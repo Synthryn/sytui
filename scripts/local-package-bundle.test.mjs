@@ -657,7 +657,7 @@ exit "$status"
             publishCalled = true;
           },
         }),
-      /archive identity changed/u,
+      /identity changed|bytes changed/u,
     );
     assert.equal(publishCalled, false);
   } finally {
@@ -667,6 +667,91 @@ exit "$status"
     rmSync(toolDirectory, { force: true, recursive: true });
   }
 });
+
+function assertSemanticMutationRejected(target) {
+  const value = smokeFixture();
+  const output = join(value.outputRoot, `same-inode-${target}`);
+  const toolDirectory = mkdtempSync(join(tmpdir(), "sytui-snapshot-tar-"));
+  const tarPath = join(toolDirectory, "tar");
+  const markerPath = join(toolDirectory, "mutated");
+  writeFileSync(
+    tarPath,
+    `#!/bin/sh
+if [ ! -e "$SYTUI_TEST_TAR_MARKER" ]; then
+  : > "$SYTUI_TEST_TAR_MARKER"
+  cp "$SYTUI_TEST_TAR_TARGET" "$SYTUI_TEST_TAR_TARGET.valid"
+  printf 'altered while validating\\n' > "$SYTUI_TEST_TAR_TARGET"
+  cat "$SYTUI_TEST_TAR_TARGET.valid" > "$SYTUI_TEST_TAR_TARGET"
+  rm "$SYTUI_TEST_TAR_TARGET.valid"
+fi
+/usr/bin/tar "$@"
+status=$?
+printf 'altered before secure publishing\\n' > "$SYTUI_TEST_TAR_TARGET"
+exit "$status"
+`,
+    { mode: 0o755 },
+  );
+  const originalPath = process.env.PATH;
+  let publishCalled = false;
+  try {
+    process.env.PATH = `${toolDirectory}${delimiter}${originalPath ?? ""}`;
+    assert.throws(
+      () =>
+        runLocalPackageBundle({
+          root: repositoryRoot,
+          outputDirectory: output,
+          nodeVersion: "22.23.2",
+          sourceRevisionReader: () => "e".repeat(40),
+          names: value.names,
+          entries: value.entries,
+          verifyNative: () => {},
+          assertBuilt: () => {},
+          pack: packEntry,
+          validateArchive: () => {},
+          smoke: () => {},
+          validateClosure(staging, optionsValue) {
+            const archive = optionsValue.expectedInventory.entries.find(
+              (entry) =>
+                entry.kind === "file" && entry.path === "packages/sytui-host-node-0.0.0.tgz",
+            );
+            assert.ok(archive);
+            const targetPath = target === "archive" ? archive.path : target;
+            const previousTarget = process.env.SYTUI_TEST_TAR_TARGET;
+            const previousMarker = process.env.SYTUI_TEST_TAR_MARKER;
+            process.env.SYTUI_TEST_TAR_TARGET = join(staging, targetPath);
+            process.env.SYTUI_TEST_TAR_MARKER = markerPath;
+            try {
+              assertPackagedClosure(staging, {
+                expectedSourceRevision: "e".repeat(40),
+                expectedInventory: optionsValue.expectedInventory,
+              });
+            } finally {
+              if (previousTarget === undefined) delete process.env.SYTUI_TEST_TAR_TARGET;
+              else process.env.SYTUI_TEST_TAR_TARGET = previousTarget;
+              if (previousMarker === undefined) delete process.env.SYTUI_TEST_TAR_MARKER;
+              else process.env.SYTUI_TEST_TAR_MARKER = previousMarker;
+            }
+          },
+          publish() {
+            publishCalled = true;
+          },
+        }),
+      /identity changed|bytes changed/u,
+    );
+    assert.equal(publishCalled, false);
+  } finally {
+    process.env.PATH = originalPath;
+    rmSync(value.root, { force: true, recursive: true });
+    rmSync(value.outputRoot, { force: true, recursive: true });
+    rmSync(toolDirectory, { force: true, recursive: true });
+  }
+}
+
+for (const target of ["manifest.json", "manifest.json.sha256", "archive"]) {
+  void test(`rejects same-inode ${target} writes before publishing`, () => {
+    assertSemanticMutationRejected(target);
+  });
+}
 
 void test("parses one explicit output and documents the command", () => {
   assert.deepEqual(parseArguments(["--", "./bundle"]), { outputDirectory: "./bundle" });

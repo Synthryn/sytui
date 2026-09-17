@@ -313,7 +313,7 @@ void test("rejects valid-byte ABA replacements against the immutable inventory",
           expectedSourceRevision: revision,
           expectedInventory,
         }),
-      /packaged closure archive identity changed/u,
+      /packaged closure .* identity changed/u,
     );
   } finally {
     rmSync(root, { force: true, recursive: true });
