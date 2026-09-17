@@ -275,6 +275,53 @@ fn assert_structural_counter_schema() {
     }
 }
 
+fn report_composition(
+    fixture: &BenchmarkFixture,
+    operation: &str,
+    text: &str,
+    expected: &CompositeFrame,
+) {
+    report(
+        fixture.columns,
+        fixture.rows,
+        operation,
+        "screen_cells",
+        hash_screen(expected.screen()),
+        units(expected.screen().cell_count()),
+        || {
+            let frame = composite(text, fixture.columns, fixture.rows);
+            OperationResult {
+                hash: hash_screen(frame.screen()),
+                structural_units: units(frame.screen().cell_count()),
+            }
+        },
+    );
+}
+
+fn report_diff(
+    fixture: &BenchmarkFixture,
+    operation: &str,
+    before: &ScreenBuffer,
+    after: &ScreenBuffer,
+) {
+    let expected = diff_frames(Some(before), after).expect("benchmark diff");
+    report(
+        fixture.columns,
+        fixture.rows,
+        operation,
+        "diff_operations",
+        hash_diff(&expected),
+        units(expected.operation_count()),
+        || {
+            let diff = diff_frames(Some(before), after).expect("benchmark diff");
+            OperationResult {
+                hash: hash_diff(&diff),
+                structural_units: units(diff.operation_count()),
+            }
+        },
+    );
+}
+
 fn report_fixture(fixture: &BenchmarkFixture) {
     let dimensions = (fixture.columns, fixture.rows);
     let one_hash = hash_screen(fixture.one.screen());
@@ -283,19 +330,6 @@ fn report_fixture(fixture: &BenchmarkFixture) {
     let full_changed_hash = hash_screen(fixture.full_changed.screen());
     let wide_hash = hash_screen(fixture.wide.screen());
     let wide_changed_hash = hash_screen(fixture.wide_changed.screen());
-    let one_diff =
-        diff_frames(Some(fixture.one.screen()), fixture.one_changed.screen()).expect("one diff");
-    let full_diff =
-        diff_frames(Some(fixture.full.screen()), fixture.full_changed.screen()).expect("full diff");
-    let wide_diff =
-        diff_frames(Some(fixture.wide.screen()), fixture.wide_changed.screen()).expect("wide diff");
-    let resize_diff =
-        diff_frames(Some(&fixture.resized_before), &fixture.resized_after).expect("resize diff");
-    let one_diff_hash = hash_diff(&one_diff);
-    let full_diff_hash = hash_diff(&full_diff);
-    let wide_diff_hash = hash_diff(&wide_diff);
-    let resize_diff_hash = hash_diff(&resize_diff);
-
     report(dimensions.0, dimensions.1, "cache_hit", "cache_entries", full_hash, 1, {
         let key = RenderCacheKey::new(
             1,
@@ -332,115 +366,13 @@ fn report_fixture(fixture: &BenchmarkFixture) {
             result
         }
     });
-    report(
-        dimensions.0,
-        dimensions.1,
-        "compose_one",
-        "screen_cells",
-        one_hash,
-        units(fixture.one.screen().cell_count()),
-        || {
-            let frame = composite(&fixture.one_text, fixture.columns, fixture.rows);
-            OperationResult {
-                hash: hash_screen(frame.screen()),
-                structural_units: units(frame.screen().cell_count()),
-            }
-        },
-    );
-    report(
-        dimensions.0,
-        dimensions.1,
-        "compose_full",
-        "screen_cells",
-        full_hash,
-        units(fixture.full.screen().cell_count()),
-        || {
-            let frame = composite(&fixture.full_text, fixture.columns, fixture.rows);
-            OperationResult {
-                hash: hash_screen(frame.screen()),
-                structural_units: units(frame.screen().cell_count()),
-            }
-        },
-    );
-    report(
-        dimensions.0,
-        dimensions.1,
-        "compose_wide",
-        "screen_cells",
-        wide_hash,
-        units(fixture.wide.screen().cell_count()),
-        || {
-            let frame = composite(&fixture.wide_text, fixture.columns, fixture.rows);
-            OperationResult {
-                hash: hash_screen(frame.screen()),
-                structural_units: units(frame.screen().cell_count()),
-            }
-        },
-    );
-    report(
-        dimensions.0,
-        dimensions.1,
-        "diff_one",
-        "diff_operations",
-        one_diff_hash,
-        units(one_diff.operation_count()),
-        || {
-            let diff = diff_frames(Some(fixture.one.screen()), fixture.one_changed.screen())
-                .expect("one diff");
-            OperationResult {
-                hash: hash_diff(&diff),
-                structural_units: units(diff.operation_count()),
-            }
-        },
-    );
-    report(
-        dimensions.0,
-        dimensions.1,
-        "diff_full",
-        "diff_operations",
-        full_diff_hash,
-        units(full_diff.operation_count()),
-        || {
-            let diff = diff_frames(Some(fixture.full.screen()), fixture.full_changed.screen())
-                .expect("full diff");
-            OperationResult {
-                hash: hash_diff(&diff),
-                structural_units: units(diff.operation_count()),
-            }
-        },
-    );
-    report(
-        dimensions.0,
-        dimensions.1,
-        "diff_wide",
-        "diff_operations",
-        wide_diff_hash,
-        units(wide_diff.operation_count()),
-        || {
-            let diff = diff_frames(Some(fixture.wide.screen()), fixture.wide_changed.screen())
-                .expect("wide diff");
-            OperationResult {
-                hash: hash_diff(&diff),
-                structural_units: units(diff.operation_count()),
-            }
-        },
-    );
-    report(
-        dimensions.0,
-        dimensions.1,
-        "diff_resize",
-        "diff_operations",
-        resize_diff_hash,
-        units(resize_diff.operation_count()),
-        || {
-            let diff = diff_frames(Some(&fixture.resized_before), &fixture.resized_after)
-                .expect("resize diff");
-            OperationResult {
-                hash: hash_diff(&diff),
-                structural_units: units(diff.operation_count()),
-            }
-        },
-    );
+    report_composition(fixture, "compose_one", &fixture.one_text, &fixture.one);
+    report_composition(fixture, "compose_full", &fixture.full_text, &fixture.full);
+    report_composition(fixture, "compose_wide", &fixture.wide_text, &fixture.wide);
+    report_diff(fixture, "diff_one", fixture.one.screen(), fixture.one_changed.screen());
+    report_diff(fixture, "diff_full", fixture.full.screen(), fixture.full_changed.screen());
+    report_diff(fixture, "diff_wide", fixture.wide.screen(), fixture.wide_changed.screen());
+    report_diff(fixture, "diff_resize", &fixture.resized_before, &fixture.resized_after);
     assert_ne!(one_changed_hash, one_hash);
     assert_ne!(full_changed_hash, full_hash);
     assert_ne!(wide_changed_hash, wide_hash);
