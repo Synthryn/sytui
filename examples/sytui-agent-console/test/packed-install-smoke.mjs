@@ -557,6 +557,77 @@ async function assertExactNativeClosure(exportRoot) {
   assertExactNativeClosureEntries(actual, expected);
 }
 
+async function writeJsonFile(pathname, value) {
+  await rm(pathname, { force: true });
+  await writeFile(pathname, `${JSON.stringify(value, null, 2)}\n`);
+}
+
+async function prepareNonHostAvailableRecord(exportRoot, hostCell, nonHost) {
+  const hostRoot = path.join(exportRoot, "packages/sytui-host-node");
+  const nativeRoot = path.join(hostRoot, "dist/native");
+  const manifestPath = path.join(nativeRoot, "manifest.json");
+  const checksumsPath = path.join(nativeRoot, "checksums.json");
+  const hostAttestationPath = path.join(hostRoot, hostCell.attestation);
+  const hostManifest = JSON.parse(await readFile(manifestPath, "utf8"));
+  const hostChecksums = JSON.parse(await readFile(checksumsPath, "utf8"));
+  const hostRecord = hostManifest.artifacts.find((record) => record?.cell === hostCell.id);
+  const hostChecksum = hostChecksums.cells.find((record) => record?.cell === hostCell.id);
+  if (hostRecord === undefined || hostChecksum === undefined) {
+    throw new Error("packed external consumer test mutation has no host checksum record");
+  }
+  const nonHostRecord = {
+    ...hostRecord,
+    cell: nonHost.id,
+    target: nonHost.target,
+    artifact: nonHost.artifact,
+    attestation: nonHost.attestation,
+    available: true,
+  };
+  const nonHostChecksum = {
+    ...hostChecksum,
+    cell: nonHost.id,
+    target: nonHost.target,
+    artifact: nonHost.artifact,
+    attestation: nonHost.attestation,
+    available: true,
+  };
+  hostManifest.artifacts = hostManifest.artifacts.map((record) =>
+    record?.cell === nonHost.id ? nonHostRecord : record,
+  );
+  hostChecksums.cells = hostChecksums.cells.map((record) =>
+    record?.cell === nonHost.id ? nonHostChecksum : record,
+  );
+  hostChecksums.artifacts = [
+    ...hostChecksums.artifacts,
+    {
+      path: nonHost.artifact,
+      sha256: hostChecksum.sha256,
+      bytes: hostChecksum.bytes,
+    },
+  ];
+  const manifestBytes = Buffer.from(`${JSON.stringify(hostManifest, null, 2)}\n`);
+  const checksumsBytes = Buffer.from(`${JSON.stringify(hostChecksums, null, 2)}\n`);
+  await rm(manifestPath, { force: true });
+  await writeFile(manifestPath, manifestBytes);
+  await rm(checksumsPath, { force: true });
+  await writeFile(checksumsPath, checksumsBytes);
+
+  const hostAttestation = JSON.parse(await readFile(hostAttestationPath, "utf8"));
+  hostAttestation.manifestSha256 = sha256(manifestBytes);
+  hostAttestation.checksumsSha256 = sha256(checksumsBytes);
+  hostAttestation.buildRecords.manifest = {
+    ...hostAttestation.buildRecords.manifest,
+    sha256: sha256(manifestBytes),
+    bytes: manifestBytes.byteLength,
+  };
+  hostAttestation.buildRecords.checksums = {
+    ...hostAttestation.buildRecords.checksums,
+    sha256: sha256(checksumsBytes),
+    bytes: checksumsBytes.byteLength,
+  };
+  await writeJsonFile(hostAttestationPath, hostAttestation);
+}
+
 async function verifyExportedNativeClosure(exportRoot, sourceRevision) {
   const provenance = await import(
     pathToFileURL(path.join(exportRoot, "packages/sytui/scripts/native-provenance.mjs")).href
@@ -639,15 +710,16 @@ async function applyNativePipelineMutation(exportRoot) {
   const hostRoot = path.join(exportRoot, "packages/sytui-host-node");
   const nativeRoot = path.join(hostRoot, "dist/native");
   const config = JSON.parse(await readFile(path.join(hostRoot, "native-artifacts.json"), "utf8"));
-  const manifestPath = path.join(nativeRoot, "manifest.json");
-  const manifest = JSON.parse(await readFile(manifestPath, "utf8"));
+  const manifest = JSON.parse(await readFile(path.join(nativeRoot, "manifest.json"), "utf8"));
   const available = manifest.artifacts?.find((record) => record?.available === true);
   const hostCell = config.cells?.find((cell) => cell?.id === available?.cell);
   if (available === undefined || hostCell === undefined) {
     throw new Error("packed external consumer test mutation has no available host cell");
   }
   if (mutation === "native-host-corrupt") {
-    await writeFile(path.join(hostRoot, hostCell.artifact), Buffer.from("corrupt"));
+    const artifactPath = path.join(hostRoot, hostCell.artifact);
+    await rm(artifactPath, { force: true });
+    await writeFile(artifactPath, Buffer.from("corrupt"));
     return;
   }
   if (mutation === "native-host-missing") {
@@ -661,20 +733,22 @@ async function applyNativePipelineMutation(exportRoot) {
   const nonHost = config.cells?.find((cell) => cell?.id !== hostCell.id);
   if (nonHost === undefined)
     throw new Error("packed external consumer test mutation has no non-host cell");
-  const nonHostRecord = manifest.artifacts?.find((record) => record?.cell === nonHost.id);
-  if (nonHostRecord === undefined) {
+  if (!manifest.artifacts?.some((record) => record?.cell === nonHost.id)) {
     throw new Error(`packed external consumer test mutation has no manifest cell: ${nonHost.id}`);
   }
   if (mutation === "native-nonhost-extra") {
     await writeFile(path.join(hostRoot, nonHost.artifact), Buffer.from("forged"));
     return;
   }
-  nonHostRecord.available = true;
-  await writeFile(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`);
+  await prepareNonHostAvailableRecord(exportRoot, hostCell, nonHost);
   if (mutation === "native-nonhost-missing") return;
   if (mutation === "native-nonhost-corrupt") {
     await cp(path.join(hostRoot, hostCell.artifact), path.join(hostRoot, nonHost.artifact));
     await cp(path.join(hostRoot, hostCell.attestation), path.join(hostRoot, nonHost.attestation));
+    await cp(
+      `${path.join(hostRoot, hostCell.artifact)}.sha256`,
+      `${path.join(hostRoot, nonHost.artifact)}.sha256`,
+    );
     await writeFile(path.join(hostRoot, nonHost.artifact), Buffer.from("corrupt"));
     return;
   }
@@ -683,10 +757,9 @@ async function applyNativePipelineMutation(exportRoot) {
 
 async function applyStylePipelineMutation(exportRoot) {
   if (testMutation() !== "style-corrupt") return;
-  await writeFile(
-    path.join(exportRoot, "packages/sytui-host-node/dist/style-bundle.bin"),
-    Buffer.from("corrupt style"),
-  );
+  const stylePath = path.join(exportRoot, "packages/sytui-host-node/dist/style-bundle.bin");
+  await rm(stylePath, { force: true });
+  await writeFile(stylePath, Buffer.from("corrupt style"));
 }
 
 function runCommandSync(command, args, { cwd, env, label }) {
@@ -976,11 +1049,13 @@ function readTrustedClosure(directory, sourceRevision, environment) {
 
 async function main() {
   const startedAt = performance.now();
+  const keepTemporaryDirectory = process.argv.includes("--adversarial-prepare");
   await assertFixtureContract();
   const temporaryDirectory = await mkdtemp(path.join(tmpdir(), "sytui-agent-console-pack-"));
   let producerRevision = "unknown";
   let facadeArchiveHash = "unknown";
   let installLockHash = "unknown";
+  let retainTemporaryDirectory = false;
   try {
     if (runtime.name === "Node" && !process.versions.node.startsWith("22.")) {
       throw new Error(
@@ -1279,13 +1354,48 @@ async function main() {
       maxBuffer: 1_000_000,
     });
     await assertTypoPropRejected(temporaryDirectory, environment, nodeExecutable, typescriptCli);
+    retainTemporaryDirectory = keepTemporaryDirectory;
   } finally {
-    await rm(temporaryDirectory, { recursive: true, force: true });
+    if (!retainTemporaryDirectory) {
+      await rm(temporaryDirectory, { recursive: true, force: true });
+    }
   }
   const elapsedMs = Math.round(performance.now() - startedAt);
   process.stdout.write(
     `sytui: packed external consumer gate passed (${String(elapsedMs)}ms; producer ${producerRevision}; sytui ${facadeArchiveHash}; lock ${installLockHash})\n`,
   );
+  if (keepTemporaryDirectory) {
+    process.stdout.write(`sytui: adversarial fixture ready: ${temporaryDirectory}\n`);
+  }
+}
+
+async function verifyPreparedFixture() {
+  const verifyIndex = process.argv.indexOf("--verify-prepared");
+  const exportRoot = path.resolve(process.argv[verifyIndex + 1] ?? "");
+  const sourceRevision = process.argv[verifyIndex + 2];
+  if (!/^[0-9a-f]{40}$/u.test(sourceRevision ?? "")) {
+    throw new Error("packed external consumer prepared fixture revision is invalid");
+  }
+  const mutation = testMutation();
+  if (mutation === undefined) {
+    throw new Error("packed external consumer prepared fixture mutation is missing");
+  }
+  if (mutation.startsWith("native-")) {
+    await applyNativePipelineMutation(exportRoot);
+    await verifyExportedNativeClosure(exportRoot, sourceRevision);
+  } else if (mutation === "style-corrupt") {
+    const rawDigests = process.env.SYTUI_PACKED_TEST_STYLE_DIGESTS;
+    if (rawDigests === undefined) {
+      throw new Error("packed external consumer prepared style digests are missing");
+    }
+    const styleDigests = new Map(Object.entries(JSON.parse(rawDigests)));
+    await applyStylePipelineMutation(exportRoot);
+    await assertFreshStyleBundle(exportRoot, styleDigests);
+  } else {
+    throw new Error(
+      `packed external consumer prepared fixture mutation is unsupported: ${mutation}`,
+    );
+  }
 }
 
 function readRuntime() {
@@ -1321,4 +1431,5 @@ function trustedCommand(name) {
   throw new Error(`packed external consumer ${name} executable is unavailable`);
 }
 
-await main();
+if (process.argv.includes("--verify-prepared")) await verifyPreparedFixture();
+else await main();

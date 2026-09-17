@@ -1,6 +1,18 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { execFile } from "node:child_process";
-import { readFile, writeFile } from "node:fs/promises";
+import {
+  link,
+  mkdir,
+  mkdtemp,
+  readFile,
+  readdir,
+  readlink,
+  rm,
+  symlink,
+  writeFile,
+} from "node:fs/promises";
+import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
 import { promisify } from "node:util";
@@ -10,72 +22,142 @@ const execFileAsync = promisify(execFile);
 const exampleRoot = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const repositoryRoot = path.resolve(exampleRoot, "../..");
 const smokePath = path.join(exampleRoot, "test/packed-install-smoke.mjs");
+const successText = /sytui: packed external consumer gate passed/u;
+const styleNames = [
+  "style-bundle.bin",
+  "style-bundle.json",
+  "style-bundle.manifest.json",
+  "style-bundle.map.json",
+];
+const mutationDiagnostics = new Map([
+  ["native-host-corrupt", /native provenance artifact bytes do not match attestation/u],
+  ["native-host-missing", /native provenance artifact is missing:/u],
+  ["native-host-extra", /native closure differs \(missing: ; extra: forged-host\.node\)/u],
+  ["native-nonhost-corrupt", /native provenance artifact bytes do not match attestation/u],
+  ["native-nonhost-missing", /native provenance artifact is missing:/u],
+  ["native-nonhost-extra", /native closure differs \(missing: ; extra: .*\.node\)/u],
+  ["style-corrupt", /fresh style artifact changed: style-bundle\.bin/u],
+]);
 
-async function runSmoke(mutation) {
+function sha256(bytes) {
+  return createHash("sha256").update(bytes).digest("hex");
+}
+
+async function runSmoke(args, mutation, styleDigests) {
   const environment = { ...process.env };
   if (mutation === undefined) delete environment.SYTUI_PACKED_TEST_MUTATION;
   else environment.SYTUI_PACKED_TEST_MUTATION = mutation;
+  if (styleDigests === undefined) delete environment.SYTUI_PACKED_TEST_STYLE_DIGESTS;
+  else environment.SYTUI_PACKED_TEST_STYLE_DIGESTS = JSON.stringify(styleDigests);
   try {
-    const result = await execFileAsync(process.execPath, [smokePath, "node"], {
+    const result = await execFileAsync(process.execPath, [smokePath, "node", ...args], {
       cwd: exampleRoot,
       env: environment,
       maxBuffer: 2_000_000,
     });
     return { status: 0, stdout: result.stdout, stderr: result.stderr };
   } catch (error) {
+    const launchDiagnostic =
+      typeof error?.code === "string" ? `packed smoke launch failed (${error.code})` : "";
+    const signalDiagnostic =
+      typeof error?.signal === "string" ? `packed smoke terminated by ${error.signal}` : "";
+    const fallbackDiagnostic =
+      launchDiagnostic || signalDiagnostic
+        ? ""
+        : typeof error?.stderr !== "string"
+          ? String(error)
+          : "";
     return {
-      status: typeof error?.status === "number" && error.status !== 0 ? error.status : 1,
+      status: typeof error?.code === "number" ? error.code : null,
       stdout: typeof error?.stdout === "string" ? error.stdout : "",
-      stderr: typeof error?.stderr === "string" ? error.stderr : String(error),
+      stderr: [launchDiagnostic, signalDiagnostic, fallbackDiagnostic, error?.stderr ?? ""]
+        .filter(Boolean)
+        .join("\n"),
     };
   }
 }
-
-const successText = /sytui: packed external consumer gate passed/u;
-const mutationDiagnostics = new Map([
-  ["native-host-corrupt", /native provenance artifact bytes do not match attestation/u],
-  ["native-host-missing", /native provenance artifact is missing:/u],
-  ["native-host-extra", /native closure differs \(missing: ; extra: forged-host\.node\)/u],
-  ["native-nonhost-corrupt", /native provenance attested manifest bytes are stale/u],
-  ["native-nonhost-missing", /native provenance attested manifest bytes are stale/u],
-  ["native-nonhost-extra", /native closure differs \(missing: ; extra: .*\.node\)/u],
-  ["style-corrupt", /fresh style artifact changed: style-bundle\.bin/u],
-]);
 
 function diagnostics(result) {
   return `${result.stdout}\n${result.stderr}`;
 }
 
-void test("packed pipeline rejects host and non-host native closure mutations", async () => {
-  for (const mutation of [
-    "native-host-corrupt",
-    "native-host-missing",
-    "native-host-extra",
-    "native-nonhost-corrupt",
-    "native-nonhost-missing",
-    "native-nonhost-extra",
-  ]) {
-    const result = await runSmoke(mutation);
-    assert.notEqual(result.status, 0, mutation);
-    assert.doesNotMatch(diagnostics(result), successText, mutation);
-    assert.match(diagnostics(result), mutationDiagnostics.get(mutation), mutation);
+async function cloneFixture(source, destination) {
+  await mkdir(destination, { recursive: true });
+  for (const entry of await readdir(source, { withFileTypes: true })) {
+    if (entry.name === "node_modules" || entry.name === "target") continue;
+    const sourcePath = path.join(source, entry.name);
+    const destinationPath = path.join(destination, entry.name);
+    if (entry.isDirectory()) {
+      await cloneFixture(sourcePath, destinationPath);
+    } else if (entry.isSymbolicLink()) {
+      await symlink(await readlink(sourcePath), destinationPath);
+    } else if (entry.isFile()) {
+      await link(sourcePath, destinationPath);
+    }
   }
-});
+}
 
-void test("packed pipeline ignores checkout style dist and regenerates fresh output", async () => {
+async function preparedFixture(result) {
+  const match = result.stdout.match(/^sytui: adversarial fixture ready: (.+)$/mu);
+  assert.ok(match?.[1], "prepared smoke did not report its fixture directory");
+  const temporaryDirectory = match[1].trim();
+  const exportRoot = path.join(temporaryDirectory, "export");
+  const producer = JSON.parse(
+    await readFile(path.join(temporaryDirectory, "producer.json"), "utf8"),
+  );
+  const styleRoot = path.join(exportRoot, "packages/sytui-host-node/dist");
+  const styleDigests = Object.fromEntries(
+    await Promise.all(
+      styleNames.map(async (name) => [name, sha256(await readFile(path.join(styleRoot, name)))]),
+    ),
+  );
+  return { exportRoot, sourceRevision: producer.sourceRevision, styleDigests, temporaryDirectory };
+}
+
+async function runMutation(fixture, mutation) {
+  const temporaryDirectory = await mkdtemp(path.join(tmpdir(), "sytui-packed-mutation-"));
+  try {
+    const exportRoot = path.join(temporaryDirectory, "export");
+    await cloneFixture(fixture.exportRoot, exportRoot);
+    return await runSmoke(
+      ["--verify-prepared", exportRoot, fixture.sourceRevision],
+      mutation,
+      fixture.styleDigests,
+    );
+  } finally {
+    await rm(temporaryDirectory, { recursive: true, force: true });
+  }
+}
+
+void test("packed pipeline rejects native and style mutations after one positive gate", async () => {
   const stylePath = path.join(repositoryRoot, "packages/sytui-host-node/dist/style-bundle.bin");
-  const original = await readFile(stylePath);
+  const originalStyle = await readFile(stylePath);
+  let fixture;
   try {
     await writeFile(stylePath, Buffer.from("stale checkout style"));
-    const clean = await runSmoke(undefined);
+    const clean = await runSmoke(["--adversarial-prepare"]);
     assert.equal(clean.status, 0, diagnostics(clean));
     assert.match(clean.stdout, successText);
+    fixture = await preparedFixture(clean);
 
-    const corrupted = await runSmoke("style-corrupt");
-    assert.notEqual(corrupted.status, 0);
-    assert.doesNotMatch(diagnostics(corrupted), successText);
-    assert.match(diagnostics(corrupted), mutationDiagnostics.get("style-corrupt"));
+    for (const mutation of [
+      "native-host-corrupt",
+      "native-host-missing",
+      "native-host-extra",
+      "native-nonhost-corrupt",
+      "native-nonhost-missing",
+      "native-nonhost-extra",
+      "style-corrupt",
+    ]) {
+      const result = await runMutation(fixture, mutation);
+      assert.notEqual(result.status, 0, mutation);
+      assert.doesNotMatch(diagnostics(result), successText, mutation);
+      assert.match(diagnostics(result), mutationDiagnostics.get(mutation), mutation);
+    }
   } finally {
-    await writeFile(stylePath, original);
+    await writeFile(stylePath, originalStyle);
+    if (fixture !== undefined) {
+      await rm(fixture.temporaryDirectory, { recursive: true, force: true });
+    }
   }
 });
