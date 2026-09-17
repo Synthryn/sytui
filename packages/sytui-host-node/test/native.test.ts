@@ -14,7 +14,13 @@ import {
   isLoadedNativeSession,
   resolveNativeArtifactPath,
 } from "../src/index.ts";
-import type { NativeArtifactIdentity, NativeBinding, NativeSessionHandle } from "../src/native.ts";
+import {
+  nativeSessionOptionalInputCapabilities,
+  registerLoadedNativeSession,
+  type NativeArtifactIdentity,
+  type NativeBinding,
+  type NativeSessionHandle,
+} from "../src/native.ts";
 import {
   readNativeArtifactManifest,
   type NativeArtifactCell,
@@ -45,6 +51,21 @@ function testArtifactFailure(code: string, message: string, path?: string): Erro
 const PACKAGE_ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
 const NATIVE_ARTIFACT_CONFIG_PATH = join(PACKAGE_ROOT, "native-artifacts.json");
 const PACKAGE_MANIFEST_PATH = join(PACKAGE_ROOT, "package.json");
+
+class InheritedCapabilitySpoof {
+  pendingInputDeadline(): never {
+    throw new Error("inherited capability spoof");
+  }
+}
+
+const pendingInputDeadlineCapability = (): {
+  readonly pending: false;
+  readonly generation: string;
+} => ({ pending: false, generation: "1" });
+const advanceInputCapability = (): number => 0;
+const eofCapability = (): number => 0;
+const signalCapability = (): number => 0;
+const compositionCapability = (): number => 0;
 
 function canonicalNativeArtifactCells(): readonly NativeArtifactCell[] {
   return readNativeArtifactManifest(
@@ -789,6 +810,36 @@ describe("host native loader", () => {
     expect(session.isDisposed()).toBe(true);
     expect(constructed.isDisposed()).toBe(true);
     expect(() => session.dispose()).not.toThrow();
+  });
+
+  it("snapshots only own callable native input capabilities", () => {
+    const inherited = new InheritedCapabilitySpoof();
+    registerLoadedNativeSession(inherited);
+    expect(nativeSessionOptionalInputCapabilities(inherited).pendingInputDeadline).toBeUndefined();
+
+    const nonCallable = { pendingInputDeadline: "spoof" };
+    registerLoadedNativeSession(nonCallable);
+    expect(
+      nativeSessionOptionalInputCapabilities(nonCallable).pendingInputDeadline,
+    ).toBeUndefined();
+
+    const supported = {
+      pendingInputDeadline: pendingInputDeadlineCapability,
+      advanceInput: advanceInputCapability,
+      eof: eofCapability,
+      signal: signalCapability,
+      composition: compositionCapability,
+    };
+    registerLoadedNativeSession(supported);
+    const capabilities = nativeSessionOptionalInputCapabilities(supported);
+    expect(capabilities.pendingInputDeadline).toBe(pendingInputDeadlineCapability);
+    expect(capabilities.advanceInput).toBe(advanceInputCapability);
+    expect(capabilities.eof).toBe(eofCapability);
+    expect(capabilities.signal).toBe(signalCapability);
+    expect(capabilities.composition).toBe(compositionCapability);
+
+    Object.defineProperty(supported, "pendingInputDeadline", { value: "widened" });
+    expect(capabilities.pendingInputDeadline).toBe(pendingInputDeadlineCapability);
   });
 
   it("reuses one admitted binding only for the same runtime request", () => {

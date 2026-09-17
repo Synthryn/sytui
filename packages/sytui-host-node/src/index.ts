@@ -274,6 +274,7 @@ export {
   NativeLoaderError,
   NATIVE_BUILD_CONFIGURATION,
   isLoadedNativeSession,
+  nativeSessionOptionalInputCapabilities,
   resolveNativeArtifactPath,
 } from "./native.ts";
 export { createLinuxSealedExecutable } from "./sealed-executable.ts";
@@ -402,6 +403,7 @@ export type {
   NativeSemanticEvent,
   NativeSessionDiagnostics,
   NativeSessionHandle,
+  NativeSessionOptionalInputCapabilities,
   NativeSealedExecutable,
 } from "./native.ts";
 export {

@@ -11,6 +11,7 @@ import {
   type NodeTerminalNativeInputResult,
   createNativeMotionAuthoring,
   NativeMutationTransactionAllocator,
+  nativeSessionOptionalInputCapabilities,
 } from "@sytui/host-node";
 import { type StyleEnvironment, type StyleTheme } from "@sytui/core";
 import { createComponentReconciler } from "@sytui/jsx";
@@ -179,21 +180,24 @@ export async function startNativeFacade<State>(
       transactionAllocator,
     );
     context.setOrchestrator(orchestrator);
+    const inputCapabilities = nativeSessionOptionalInputCapabilities(session);
     context.setRemoveInputIngress(
       context.inputIngressHost?.attachNativeInputIngress({
         feedInput: context.nativeInputCallbacks.feedNativeInput,
-        ...(session.pendingInputDeadline === undefined
+        ...(inputCapabilities.pendingInputDeadline === undefined
           ? {}
           : { pendingDeadline: context.nativeInputCallbacks.pendingDeadlineNativeInput }),
-        ...(session.advanceInput === undefined
+        ...(inputCapabilities.advanceInput === undefined
           ? {}
           : { advanceInput: context.nativeInputCallbacks.advanceNativeInput }),
         resize: context.resizeNativeInput,
-        ...(session.eof === undefined ? {} : { eof: context.nativeInputCallbacks.eofNativeInput }),
-        ...(session.signal === undefined
+        ...(inputCapabilities.eof === undefined
+          ? {}
+          : { eof: context.nativeInputCallbacks.eofNativeInput }),
+        ...(inputCapabilities.signal === undefined
           ? {}
           : { signal: context.nativeInputCallbacks.signalNativeInput }),
-        ...(session.composition === undefined
+        ...(inputCapabilities.composition === undefined
           ? {}
           : { composition: context.nativeInputCallbacks.compositionNativeInput }),
       }) ?? null,

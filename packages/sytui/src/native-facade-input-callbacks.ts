@@ -1,14 +1,15 @@
-import type {
-  InputCompositionPhase,
-  InputParserSignal,
-  NativeCommitEvidence,
-  NativeInputAdmission,
-  NativeInputDeadline,
-  NativeInputRecord,
-  NativeInteractionRouteBridge,
-  NativeSessionHandle,
-  NodeTerminalNativeInputResult,
-  SemanticEventBatch,
+import {
+  type InputCompositionPhase,
+  type InputParserSignal,
+  type NativeCommitEvidence,
+  type NativeInputAdmission,
+  type NativeInputDeadline,
+  type NativeInputRecord,
+  type NativeInteractionRouteBridge,
+  type NativeSessionHandle,
+  type NodeTerminalNativeInputResult,
+  type SemanticEventBatch,
+  nativeSessionOptionalInputCapabilities,
 } from "@sytui/host-node";
 import {
   admitNativeInput,
@@ -87,7 +88,7 @@ export function createNativeFacadeInputCallbacks(
     const session = state.session();
     if (session === null)
       throw new Error("native input deadline requested before the native session started");
-    const pendingDeadline = session.pendingInputDeadline;
+    const pendingDeadline = nativeSessionOptionalInputCapabilities(session).pendingInputDeadline;
     if (pendingDeadline === undefined) {
       throw new Error("native session does not expose input deadline ownership");
     }
@@ -99,7 +100,7 @@ export function createNativeFacadeInputCallbacks(
     const session = state.session();
     if (session === null)
       throw new Error("native input advance requested before the native session started");
-    const advance = session.advanceInput;
+    const advance = nativeSessionOptionalInputCapabilities(session).advanceInput;
     if (advance === undefined)
       throw new Error("native session does not expose input deadline advance");
     return admitNativeInput(nativeInputFeedState(state, session), () =>
@@ -109,7 +110,7 @@ export function createNativeFacadeInputCallbacks(
   const eofNativeInput = (): void | Promise<NodeTerminalNativeInputResult> => {
     const session = state.session();
     if (session === null) throw new Error("native input arrived before the native session started");
-    const eof = session.eof;
+    const eof = nativeSessionOptionalInputCapabilities(session).eof;
     if (eof === undefined) throw new Error("native session does not expose EOF input ownership");
     return admitNativeInput(nativeInputFeedState(state, session), () => eof.call(session));
   };
@@ -118,7 +119,7 @@ export function createNativeFacadeInputCallbacks(
   ): void | Promise<NodeTerminalNativeInputResult> => {
     const session = state.session();
     if (session === null) throw new Error("native input arrived before the native session started");
-    const nativeSignal = session.signal;
+    const nativeSignal = nativeSessionOptionalInputCapabilities(session).signal;
     if (nativeSignal === undefined)
       throw new Error("native session does not expose signal input ownership");
     return admitNativeInput(nativeInputFeedState(state, session), () =>
@@ -132,7 +133,7 @@ export function createNativeFacadeInputCallbacks(
   ): void | Promise<NodeTerminalNativeInputResult> => {
     const session = state.session();
     if (session === null) throw new Error("native input arrived before the native session started");
-    const composition = session.composition;
+    const composition = nativeSessionOptionalInputCapabilities(session).composition;
     if (composition === undefined)
       throw new Error("native session does not expose composition input ownership");
     return admitNativeInput(nativeInputFeedState(state, session), () =>

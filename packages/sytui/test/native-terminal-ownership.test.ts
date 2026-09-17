@@ -84,4 +84,31 @@ describe("native terminal ownership", () => {
     expect(processHooks.listenerCount("SIGTERM")).toBe(0);
     expect(session.disposeCalls()).toBe(1);
   });
+
+  it("preserves unavailable when native input deadline ownership throws", async () => {
+    const session = new FramedFakeNativeSession();
+    Object.defineProperty(session, "pendingInputDeadline", {
+      value: (): never => {
+        throw new Error("native deadline failed");
+      },
+    });
+    registerLoadedNativeSession(session);
+    const input = new TestInput();
+    const output = new TestOutput();
+    const running = runApp(
+      appOptions(input, output, {
+        nativeSession: () => session,
+      }),
+    );
+
+    await waitForInput(input);
+    input.emit("data", Uint8Array.from([0x61]));
+    const result = await running;
+    expect(result.outcome).toBe("unavailable");
+    expect(result.error).not.toBeNull();
+    expect(result.close.outcome).toBe("closed");
+    expect(input.listenerCount("data")).toBe(0);
+    expect(output.listenerCount("resize")).toBe(0);
+    expect(session.disposeCalls()).toBe(1);
+  });
 });

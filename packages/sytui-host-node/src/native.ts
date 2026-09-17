@@ -65,13 +65,79 @@ export type {
   NativeTextSelection,
   NativeTextSelectionPoint,
 } from "./native-public-types.ts";
+const getOwnPropertyDescriptor = Object.getOwnPropertyDescriptor;
+const freeze = Object.freeze;
 const LOADED_NATIVE_SESSION_IDENTITIES = new WeakSet<object>();
+export type NativeSessionOptionalInputCapabilities = Pick<
+  NativeSessionHandle,
+  "pendingInputDeadline" | "advanceInput" | "eof" | "signal" | "composition"
+>;
+const LOADED_NATIVE_SESSION_OPTIONAL_INPUT_CAPABILITIES = new WeakMap<
+  object,
+  NativeSessionOptionalInputCapabilities
+>();
 
 export const isLoadedNativeSession = (value: unknown): value is NativeSessionHandle =>
   typeof value === "object" && value !== null && LOADED_NATIVE_SESSION_IDENTITIES.has(value);
 
 export function registerLoadedNativeSession(value: object): void {
+  if (LOADED_NATIVE_SESSION_IDENTITIES.has(value)) return;
   LOADED_NATIVE_SESSION_IDENTITIES.add(value);
+  if (!LOADED_NATIVE_SESSION_OPTIONAL_INPUT_CAPABILITIES.has(value)) {
+    LOADED_NATIVE_SESSION_OPTIONAL_INPUT_CAPABILITIES.set(
+      value,
+      snapshotNativeSessionOptionalInputCapabilities(value),
+    );
+  }
+}
+
+export function nativeSessionOptionalInputCapabilities(
+  value: object,
+): NativeSessionOptionalInputCapabilities {
+  const existing = LOADED_NATIVE_SESSION_OPTIONAL_INPUT_CAPABILITIES.get(value);
+  if (existing !== undefined) return existing;
+  const snapshot = snapshotNativeSessionOptionalInputCapabilities(value);
+  LOADED_NATIVE_SESSION_OPTIONAL_INPUT_CAPABILITIES.set(value, snapshot);
+  return snapshot;
+}
+
+function snapshotNativeSessionOptionalInputCapabilities(
+  value: object,
+): NativeSessionOptionalInputCapabilities {
+  const pendingInputDeadline = ownCallableMethod(value, "pendingInputDeadline");
+  const advanceInput = ownCallableMethod(value, "advanceInput");
+  const eof = ownCallableMethod(value, "eof");
+  const signal = ownCallableMethod(value, "signal");
+  const composition = ownCallableMethod(value, "composition");
+  return freeze({
+    ...(pendingInputDeadline === undefined ? {} : { pendingInputDeadline }),
+    ...(advanceInput === undefined ? {} : { advanceInput }),
+    ...(eof === undefined ? {} : { eof }),
+    ...(signal === undefined ? {} : { signal }),
+    ...(composition === undefined ? {} : { composition }),
+  });
+}
+
+function ownCallableMethod<Name extends keyof NativeSessionOptionalInputCapabilities>(
+  value: object,
+  name: Name,
+): NonNullable<NativeSessionOptionalInputCapabilities[Name]> | undefined;
+function ownCallableMethod(
+  value: object,
+  name: string,
+): ((...args: readonly unknown[]) => unknown) | undefined {
+  try {
+    const descriptor = getOwnPropertyDescriptor(value, name);
+    if (descriptor === undefined || !("value" in descriptor)) return undefined;
+    const candidate: unknown = descriptor.value;
+    return isCallable(candidate) ? candidate : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function isCallable(value: unknown): value is (...args: readonly unknown[]) => unknown {
+  return typeof value === "function";
 }
 
 export type {
@@ -221,7 +287,7 @@ export function nativeSessionHandle(
     invalidNativeArtifact,
     nativeCustomSurfaceDisposedError,
   );
-  LOADED_NATIVE_SESSION_IDENTITIES.add(createdHandle);
+  registerLoadedNativeSession(createdHandle);
   return freezeNativeArtifactValue(createdHandle, artifactIdentity, receiverGuard);
 }
 
