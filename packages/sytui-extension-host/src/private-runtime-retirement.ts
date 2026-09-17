@@ -7,6 +7,7 @@ import {
 import {
   PRIVATE_RUNTIME_NOFOLLOW,
   PRIVATE_RUNTIME_ROOT,
+  canonicalPrivateRuntimePath,
   closePrivateRuntimeDescriptor,
   consumeCleanupBudget,
   isPrivateRuntimeDirectoryStats,
@@ -112,7 +113,7 @@ function openAuthority(
 function authorityPath(authority: Authority): string {
   return process.platform === "linux"
     ? `/proc/self/fd/${String(authority.descriptor)}`
-    : authority.path;
+    : canonicalPrivateRuntimePath(authority.path);
 }
 
 export function isRetired(result: PrivateRuntimeRetirement): boolean {

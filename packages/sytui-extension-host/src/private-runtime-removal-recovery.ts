@@ -40,6 +40,7 @@ import {
   syncPrivateRuntimeDirectory,
   unlinkRemovalStageRecord,
   writeRemovalStageRecord,
+  removePrivateRuntimeDirectoryEntryAttested,
   type RemovalStage,
   type RemovalStageRecord,
 } from "./private-runtime-removal.ts";
@@ -57,7 +58,11 @@ export function reclaimPrivateRuntimeRemovalStage(
   budget: CleanupBudget,
   expectedIdentity: { readonly device: number; readonly inode: number } | null = null,
 ): void {
-  if (process.platform !== "linux" || activeRemovalStages.has(stageDirectory)) return;
+  if (activeRemovalStages.has(stageDirectory)) return;
+  if (process.platform !== "linux") {
+    reclaimDarwinEmptyRemovalStage(parentDescriptor, stageDirectory, budget, expectedIdentity);
+    return;
+  }
   let descriptor: number | null = null;
   try {
     const parentStats = fstatSync(parentDescriptor, { bigint: false });
@@ -117,6 +122,10 @@ export function reclaimPrivateRuntimeRemovalStages(
         join(protectedParent, entry.name),
       );
       if (stagePath === null || activeRemovalStages.has(stagePath)) continue;
+      if (process.platform !== "linux") {
+        reclaimDarwinEmptyRemovalStage(parentDescriptor, stagePath, budget, null);
+        continue;
+      }
       let stageDescriptor: number | null = null;
       try {
         consumeCleanupBudget(budget);
@@ -148,6 +157,38 @@ export function reclaimPrivateRuntimeRemovalStages(
         // The descriptor may already have been closed after a read failure.
       }
     }
+  }
+}
+
+function reclaimDarwinEmptyRemovalStage(
+  parentDescriptor: number,
+  stageDirectory: string,
+  budget: CleanupBudget,
+  expectedIdentity: { readonly device: number; readonly inode: number } | null,
+): void {
+  try {
+    const parentStats = fstatSync(parentDescriptor, { bigint: false });
+    if (!isPrivateRuntimeRootStats(parentStats) && !isPrivateRuntimeDirectoryStats(parentStats))
+      return;
+    const protectedStage = protectedRemovalStagePath(parentDescriptor, parentStats, stageDirectory);
+    if (protectedStage === null) return;
+    const stageStats = lstatSync(protectedStage);
+    if (
+      !isPrivateRuntimeDirectoryStats(stageStats) ||
+      (expectedIdentity !== null &&
+        (stageStats.dev !== expectedIdentity.device || stageStats.ino !== expectedIdentity.inode))
+    )
+      return;
+    if (!isPrivateRuntimeDirectoryEmpty(protectedStage, budget)) return;
+    removePrivateRuntimeDirectoryEntryAttested(
+      parentDescriptor,
+      basename(protectedStage),
+      { directoryDevice: stageStats.dev, directoryInode: stageStats.ino },
+      budget,
+      protectedStage,
+    );
+  } catch {
+    // Preserve a stage whose identity or contents cannot be re-attested.
   }
 }
 

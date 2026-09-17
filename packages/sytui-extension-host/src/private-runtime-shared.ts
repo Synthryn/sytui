@@ -343,6 +343,24 @@ export function privateRuntimeCursorDirectory(): string | null {
   }
 }
 
+/** Use macOS's canonical spelling for the approved /tmp alias. */
+export function canonicalPrivateRuntimePath(path: string): string {
+  if (process.platform !== "darwin") return path;
+  const normalized = normalize(path);
+  if (normalized !== "/tmp" && !normalized.startsWith("/tmp/")) return path;
+  try {
+    const linkTarget = readlinkSync("/tmp");
+    const target = normalize(
+      isAbsolute(linkTarget) ? linkTarget : join(dirname("/tmp"), linkTarget),
+    );
+    if (target !== "/private/tmp" || !isPrivateRuntimeSystemTempStats(lstatSync(target)))
+      return path;
+    return normalized === "/tmp" ? target : join(target, normalized.slice("/tmp/".length));
+  } catch {
+    return path;
+  }
+}
+
 /** Validate the configured runtime root without following a final symlink. */
 export function isPrivateRuntimeRootAttested(): boolean {
   try {
@@ -361,6 +379,11 @@ function canonicalPrivateRuntimeRoot(candidate: string): string | null {
   if (!isAbsolute(candidate)) return null;
   const normalized = normalize(candidate);
   try {
+    const canonical = canonicalPrivateRuntimePath(normalized);
+    if (canonical !== normalized) {
+      const stats = lstatSync(canonical);
+      return isPrivateRuntimeRootStats(stats) ? canonical : null;
+    }
     const stats = lstatSync(normalized);
     if (stats.isSymbolicLink()) {
       if (process.platform !== "darwin" || normalized !== "/tmp") return null;
