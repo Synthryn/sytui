@@ -16,6 +16,14 @@ const publicTypesDeclaration = readFileSync(
   join(import.meta.dirname, "..", "dist", "public-types.d.ts"),
   "utf8",
 );
+const styleTypesDeclaration = readFileSync(
+  join(import.meta.dirname, "..", "dist", "style-types.d.ts"),
+  "utf8",
+);
+const inputAttachmentDeclaration = readFileSync(
+  join(import.meta.dirname, "..", "dist", "input-attachment.d.ts"),
+  "utf8",
+);
 const uiDeclaration = readFileSync(join(import.meta.dirname, "..", "dist", "ui.d.ts"), "utf8");
 const jsxRuntimeDeclaration = readFileSync(
   join(import.meta.dirname, "..", "dist", "jsx-runtime.d.ts"),
@@ -227,6 +235,8 @@ test("packed facade declarations keep styling types on the public graph", () => 
   assert.match(errorDiagnosticsDeclaration, /SytuiFailureDiagnostic/u);
   assert.doesNotMatch(publicTypesDeclaration, /from ["']@sytui\/(?:core|jsx|ui|spec)["']/u);
   assert.doesNotMatch(declaration, /from ["']@sytui\/(?:core|jsx|ui|spec)["']/u);
+  assert.doesNotMatch(styleTypesDeclaration, /from ["']@sytui\/jsx["']/u);
+  assert.doesNotMatch(inputAttachmentDeclaration, /from ["']@sytui\/jsx["']/u);
 });
 
 test("compiled facade subpaths expose the supported authoring surfaces", () => {
@@ -268,6 +278,11 @@ test("compiled facade declarations expose semantic options and supported subpath
   ]) {
     assert.match(adaptersDeclaration, new RegExp(`(?:interface|type) ${name}\\b`, "u"));
   }
+  assert.match(
+    adaptersDeclaration,
+    /interface SytuiAuthActionContext[\s\S]*readonly signal: AbortSignal/u,
+  );
+  assert.match(adaptersDeclaration, /context: SytuiAuthActionContext/u);
   assert.match(facadeTypesDeclaration, /readonly advanced\?: SytuiAdvancedAppOptions/u);
   assert.match(facadeTypesDeclaration, /readonly keymap\?:/u);
   assert.match(publicTypesDeclaration, /interface SytuiKeymapInspection/u);

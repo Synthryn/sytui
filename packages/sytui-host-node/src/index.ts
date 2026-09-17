@@ -306,12 +306,6 @@ export {
   submitNativeCustomPaint,
 } from "./custom-paint.ts";
 export { admitNativePixelSurface } from "./pixel-surface.ts";
-export type {
-  NativeCustomPaintMutationReceipt,
-  NativeCustomPaintMutationRequest,
-  NativeCustomPaintNodeValue,
-  NativeCustomPaintRegistryHandle,
-} from "./native-custom-paint-private.ts";
 export { createNativeStyleRegistry, nativeStyleRegistry } from "./style-registry.ts";
 export type { NativeStyleRegistryOptions } from "./style-registry.ts";
 export { createNativeMotionAuthoring, nativeMotionAuthoring } from "./motion.ts";
@@ -342,11 +336,6 @@ export type {
   NativeMotionIntentResult,
   StagedNativeMotionIntents,
 } from "./native-motion-transaction.ts";
-export type {
-  NativeStyleRegistryConstructor,
-  NativeStyleRegistryHandle,
-  NativeStyleRegistryRegistrationInput,
-} from "./native-style-registry-private.ts";
 export { isOwnedNativeLoaderError } from "./native-loader-error.ts";
 export type {
   NativeBinding,

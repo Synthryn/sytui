@@ -128,7 +128,7 @@ export interface SytuiAuthActionDecision {
 export type SytuiAuthActionHandler = (
   action: SytuiAuthAction,
   snapshot: SytuiAuthSnapshot,
-  context?: SytuiAuthActionContext,
+  context: SytuiAuthActionContext,
 ) => SytuiAuthActionDecision | Promise<SytuiAuthActionDecision>;
 
 export interface SytuiAuthAdapterOptions {

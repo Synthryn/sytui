@@ -1,11 +1,4 @@
-import type {
-  ClassNameValue,
-  ComposedClassName,
-  StyleClassName,
-  StyleClassNameForTheme,
-  StyleUtilityToken,
-} from "@sytui/jsx";
-import type { StyleTheme } from "@sytui/core";
+import type { StyleTheme, StyleUtilityLeaf, StyleUtilityVariantPrefix } from "@sytui/core";
 
 type SytuiStyleTokenName =
   | "default"
@@ -24,24 +17,53 @@ type SytuiStyleTokenName =
   | "danger";
 
 /** One statically discoverable utility accepted by facade-owned components. */
+type SytuiStyleStateVariantPrefix =
+  | "focus"
+  | "focus-within"
+  | "hover"
+  | "selected"
+  | "active"
+  | "disabled";
+type SytuiStyleCapabilityVariantPrefix =
+  | "mono"
+  | "ansi16"
+  | "ansi256"
+  | "truecolor"
+  | "mouse"
+  | "reduced-motion";
+type SytuiStyleNamedVariantPrefix = `@${string}`;
+type SytuiStyleUtilityVariantPair =
+  | `${SytuiStyleStateVariantPrefix}:${SytuiStyleStateVariantPrefix}`
+  | `${SytuiStyleStateVariantPrefix}:${SytuiStyleCapabilityVariantPrefix}`
+  | `${SytuiStyleCapabilityVariantPrefix}:${SytuiStyleStateVariantPrefix}`;
+
 export type SytuiStyleUtilityToken<TokenName extends string = SytuiStyleTokenName> =
-  StyleUtilityToken<TokenName>;
+  | StyleUtilityLeaf<TokenName>
+  | `${StyleUtilityVariantPrefix}:${StyleUtilityLeaf<TokenName>}`
+  | `${SytuiStyleUtilityVariantPair}:${StyleUtilityLeaf<TokenName>}`
+  | `${SytuiStyleNamedVariantPrefix}:${StyleUtilityLeaf<TokenName>}`;
 
 /**
  * Bounded Tailwind-like class text for facade-owned component contracts.
- * The facade reuses the JSX contract so both public entry points reject the
- * same unknown tokens without maintaining a second expanding union.
+ * Runtime compilation remains authoritative for dynamic theme vocabulary.
  */
 export type SytuiStyleClassName<
-  TokenName extends string = SytuiStyleTokenName,
-  AliasName extends string = never,
-> = StyleClassName<TokenName, AliasName>;
+  _TokenName extends string = SytuiStyleTokenName,
+  _AliasName extends string = never,
+> = string;
 
 /** Class vocabulary derived from a literal public theme. */
-export type SytuiStyleClassNameForTheme<Theme extends StyleTheme> = StyleClassNameForTheme<Theme>;
+export type SytuiStyleClassNameForTheme<_Theme extends StyleTheme> = string;
 
 /** Structural brand shared by source and packed declaration graphs. */
-export type SytuiComposedClassName = ComposedClassName;
+export type SytuiComposedClassName = string & {
+  readonly __sytuiComposedClassName: true;
+};
 
 /** Conditional class values accepted by the facade's {@link cx} helper. */
-export type SytuiClassNameValue = ClassNameValue;
+export type SytuiClassNameValue =
+  | string
+  | false
+  | null
+  | undefined
+  | readonly SytuiClassNameValue[];

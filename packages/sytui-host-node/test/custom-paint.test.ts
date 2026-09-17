@@ -5,12 +5,12 @@ import {
   createNativeCustomPaintRegistry,
   createNativeSession,
   loadNativeBinding,
-  type NativeCustomPaintMutationRequest,
   type NativeCommitContext,
   type NativeSessionHandle,
 } from "../src/index.ts";
 import type { CustomPaintNodeInput, CustomPaintRegistry } from "@sytui/core";
 import type {
+  NativeCustomPaintMutationRequest,
   NativeCustomPaintNodeRequest,
   NativeCustomPaintRegistrationInput,
 } from "../src/native-custom-paint-private.ts";

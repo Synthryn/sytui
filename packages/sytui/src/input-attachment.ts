@@ -3,9 +3,13 @@ import {
   retainInputControllerMetadata,
   copyElementLifecycleMetadata,
   collectSceneNodeIds,
-  type UIElement,
 } from "@sytui/jsx";
-import type { AppSource, SytuiSourceChange, SytuiSourceChangeKind } from "./public-types.ts";
+import type {
+  AppSource,
+  SytuiSourceChange,
+  SytuiSourceChangeKind,
+  UIElement,
+} from "./public-types.ts";
 import {
   dispatchInputController,
   normalizeInputBindings,
