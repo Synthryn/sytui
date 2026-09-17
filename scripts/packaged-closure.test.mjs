@@ -7,6 +7,7 @@ import {
   mkdirSync,
   mkdtempSync,
   readFileSync,
+  renameSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
@@ -18,6 +19,7 @@ import {
   assertPackagedClosure,
   createPackagedClosure,
   packagedClosureArchives,
+  packagedClosureInventory,
   resolveNpmInvocation,
 } from "./packaged-closure.mjs";
 
@@ -288,6 +290,30 @@ void test("binds producer Git HEAD and verifies a source-free closure with an ex
     assert.throws(
       () => assertPackagedClosure(closure.directory, { expectedSourceRevision: revision }),
       /packaged closure source revision is stale/u,
+    );
+  } finally {
+    rmSync(root, { force: true, recursive: true });
+  }
+});
+
+void test("rejects valid-byte ABA replacements against the immutable inventory", () => {
+  const { root, revision, closure } = sourceFixture();
+  const manifestPath = join(closure.directory, "manifest.json");
+  const original = readFileSync(manifestPath);
+  const expectedInventory = packagedClosureInventory(closure.directory);
+  try {
+    for (const suffix of ["first", "second"]) {
+      const replacement = `${manifestPath}.${suffix}`;
+      writeFileSync(replacement, original);
+      renameSync(replacement, manifestPath);
+    }
+    assert.throws(
+      () =>
+        assertPackagedClosure(closure.directory, {
+          expectedSourceRevision: revision,
+          expectedInventory,
+        }),
+      /packaged closure inventory differs from the validated snapshot/u,
     );
   } finally {
     rmSync(root, { force: true, recursive: true });

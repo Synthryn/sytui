@@ -117,6 +117,93 @@ function canonicalJson(value) {
   );
 }
 
+function inventoryIdentity(path) {
+  const metadata = lstatSync(path, { bigint: true });
+  return Object.freeze({ device: String(metadata.dev), inode: String(metadata.ino) });
+}
+
+function inventoryEntry(entry, path) {
+  const value = { ...entry };
+  Object.defineProperty(value, "identity", {
+    configurable: false,
+    enumerable: true,
+    value: inventoryIdentity(path),
+    writable: false,
+  });
+  return Object.freeze(value);
+}
+
+function publisherInventory(inventory) {
+  return {
+    entries: inventory.entries.map(({ identity: _identity, ...entry }) => entry),
+  };
+}
+
+export function packagedClosureInventory(root) {
+  const inventoryEntries = [];
+  function visit(directory, prefix) {
+    for (const entry of readdirSync(directory, { withFileTypes: true }).toSorted((left, right) =>
+      left.name.localeCompare(right.name),
+    )) {
+      const relativePath = prefix === "" ? entry.name : `${prefix}/${entry.name}`;
+      const path = join(directory, entry.name);
+      if (entry.isDirectory()) {
+        inventoryEntries.push(inventoryEntry({ path: relativePath, kind: "directory" }, path));
+        visit(path, relativePath);
+        continue;
+      }
+      if (!entry.isFile()) {
+        throw new Error(`packaged closure contains an unsupported entry: ${path}`);
+      }
+      const bytes = readFileSync(path);
+      inventoryEntries.push(
+        inventoryEntry(
+          {
+            path: relativePath,
+            kind: "file",
+            bytes: bytes.byteLength,
+            sha256: sha256(bytes),
+          },
+          path,
+        ),
+      );
+    }
+  }
+  visit(root, "");
+  const inventory = { entries: Object.freeze(inventoryEntries) };
+  Object.defineProperty(inventory, "toJSON", {
+    configurable: false,
+    enumerable: false,
+    value: () => publisherInventory(inventory),
+    writable: false,
+  });
+  return Object.freeze(inventory);
+}
+
+function inventoryIdentityEqual(left, right) {
+  return left?.device === right?.device && left?.inode === right?.inode;
+}
+
+function assertInventoryEqual(expected, actual) {
+  if (
+    !isRecord(expected) ||
+    !Array.isArray(expected.entries) ||
+    expected.entries.length !== actual.entries.length
+  ) {
+    throw new Error("packaged closure inventory differs from the validated snapshot");
+  }
+  for (const [index, expectedEntry] of expected.entries.entries()) {
+    const actualEntry = actual.entries[index];
+    if (
+      !isRecord(expectedEntry) ||
+      JSON.stringify(expectedEntry) !== JSON.stringify(actualEntry) ||
+      !inventoryIdentityEqual(expectedEntry.identity, actualEntry.identity)
+    ) {
+      throw new Error("packaged closure inventory differs from the validated snapshot");
+    }
+  }
+}
+
 export function sha256(bytes) {
   return createHash("sha256").update(bytes).digest("hex");
 }
@@ -440,7 +527,10 @@ export function readPackagedClosure(directory) {
   return Object.freeze({ directory: resolved, manifest });
 }
 
-export function assertPackagedClosure(directory, { expectedSourceRevision, repositoryRoot } = {}) {
+export function assertPackagedClosure(
+  directory,
+  { expectedSourceRevision, repositoryRoot, expectedInventory } = {},
+) {
   if (
     typeof expectedSourceRevision !== "string" ||
     !SOURCE_REVISION_PATTERN.test(expectedSourceRevision)
@@ -513,7 +603,9 @@ export function assertPackagedClosure(directory, { expectedSourceRevision, repos
   ) {
     throw new Error("packaged closure manifest digest is stale");
   }
-  return closure;
+  const inventory = packagedClosureInventory(closure.directory);
+  if (expectedInventory !== undefined) assertInventoryEqual(expectedInventory, inventory);
+  return Object.freeze({ ...closure, inventory });
 }
 
 export function packagedClosureArchives(
@@ -576,11 +668,14 @@ export function createPackagedClosure({
     examples: exampleRecords,
   };
   writePackagedClosureManifest(output, manifest);
-  assertPackagedClosure(output, {
+  const validated = assertPackagedClosure(output, {
     expectedSourceRevision: manifest.sourceRevision,
     repositoryRoot: root,
   });
-  return Object.freeze({ directory: output, manifest: Object.freeze(manifest) });
+  return Object.freeze({
+    ...validated,
+    manifest: Object.freeze(manifest),
+  });
 }
 
 const invokedPath =

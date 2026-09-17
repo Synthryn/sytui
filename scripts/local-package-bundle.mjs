@@ -6,13 +6,11 @@ import {
   mkdirSync,
   mkdtempSync,
   readdirSync,
-  readFileSync,
   realpathSync,
   rmSync,
   statSync,
   writeFileSync,
 } from "node:fs";
-import { createHash } from "node:crypto";
 import { tmpdir } from "node:os";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -34,6 +32,7 @@ import {
   PACKAGED_CLOSURE_MANIFEST_NAME,
   PACKAGED_CLOSURE_PACKAGE_DIRECTORY,
   PACKAGED_CLOSURE_SCHEMA_VERSION,
+  packagedClosureInventory,
   resolveNpmInvocation,
   sourceRevision,
   writePackagedClosureManifest,
@@ -170,35 +169,6 @@ function directoryIdentity(path) {
   return Object.freeze({ device: metadata.dev, inode: metadata.ino });
 }
 
-function bundleInventory(root) {
-  const entries = [];
-  function visit(directory, prefix) {
-    for (const entry of readdirSync(directory, { withFileTypes: true }).toSorted((left, right) =>
-      left.name.localeCompare(right.name),
-    )) {
-      const relativePath = prefix === "" ? entry.name : `${prefix}/${entry.name}`;
-      const path = join(directory, entry.name);
-      if (entry.isDirectory()) {
-        entries.push({ path: relativePath, kind: "directory" });
-        visit(path, relativePath);
-        continue;
-      }
-      if (!entry.isFile()) {
-        throw new Error(`local package bundle staging contains an unsupported entry: ${path}`);
-      }
-      const bytes = readFileSync(path);
-      entries.push({
-        path: relativePath,
-        kind: "file",
-        bytes: bytes.byteLength,
-        sha256: createHash("sha256").update(bytes).digest("hex"),
-      });
-    }
-  }
-  visit(root, "");
-  return Object.freeze({ entries: Object.freeze(entries) });
-}
-
 function securePublisherInvocation(root, platform = process.platform) {
   if (platform !== "darwin" && platform !== "linux") {
     throw new Error(
@@ -244,7 +214,7 @@ export function runSecurePublisher(
     outputParent = realpathSync(dirname(output)),
     stagingIdentity = directoryIdentity(staging),
     outputParentIdentity = directoryIdentity(outputParent),
-    inventory = bundleInventory(staging),
+    inventory = packagedClosureInventory(staging),
   } = {},
 ) {
   const invocation = securePublisherInvocation(root, platform);
@@ -302,7 +272,7 @@ export function publishBundle(
     outputParent = realpathSync(dirname(output)),
     stagingIdentity = directoryIdentity(staging),
     outputParentIdentity = directoryIdentity(outputParent),
-    inventory = bundleInventory(staging),
+    inventory = packagedClosureInventory(staging),
   } = {},
 ) {
   if (activePublication) {
@@ -507,8 +477,12 @@ function runLocalPackageBundleUnchecked({
     if (actual.size !== expected.size || [...actual].some((entry) => !expected.has(entry))) {
       throw new Error("local package bundle output contains unexpected files");
     }
-    const inventory = bundleInventory(staging);
-    validateClosure(staging, { expectedSourceRevision: revision, expectedInventory: inventory });
+    const inventory = packagedClosureInventory(staging);
+    const validation = validateClosure(staging, {
+      expectedSourceRevision: revision,
+      expectedInventory: inventory,
+    });
+    const validatedInventory = validation?.inventory ?? inventory;
     rmSync(cacheDirectory, { force: true, recursive: true });
     cacheDirectory = undefined;
     const publication = publish(staging, output, {
@@ -516,7 +490,7 @@ function runLocalPackageBundleUnchecked({
       outputParent,
       stagingIdentity,
       outputParentIdentity,
-      inventory,
+      inventory: validatedInventory,
     });
     return Object.freeze({
       directory: output,
