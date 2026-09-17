@@ -6,6 +6,7 @@
 
 use std::fs::{self, File};
 use std::io::Read;
+use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -31,9 +32,13 @@ fn inventory_entries(root: &Path, prefix: &str, entries: &mut Vec<serde_json::Va
         let entry = entry.expect("read inventory entry");
         let name = entry.file_name().to_string_lossy().into_owned();
         let path = if prefix.is_empty() { name.clone() } else { format!("{prefix}/{name}") };
-        let metadata = entry.metadata().expect("read inventory metadata");
+        let metadata = fs::symlink_metadata(entry.path()).expect("read inventory metadata");
+        let identity = json!({
+            "device": metadata.dev().to_string(),
+            "inode": metadata.ino().to_string(),
+        });
         if metadata.is_dir() {
-            entries.push(json!({ "path": path, "kind": "directory" }));
+            entries.push(json!({ "path": path, "kind": "directory", "identity": identity }));
             inventory_entries(&entry.path(), &path, entries);
         } else if metadata.is_file() {
             let bytes = fs::read(entry.path()).expect("read inventory file");
@@ -41,6 +46,7 @@ fn inventory_entries(root: &Path, prefix: &str, entries: &mut Vec<serde_json::Va
             entries.push(json!({
                 "path": path,
                 "kind": "file",
+                "identity": identity,
                 "bytes": bytes.len(),
                 "sha256": format!("{digest:x}"),
             }));
@@ -48,6 +54,7 @@ fn inventory_entries(root: &Path, prefix: &str, entries: &mut Vec<serde_json::Va
             entries.push(json!({
                 "path": path,
                 "kind": "file",
+                "identity": identity,
                 "bytes": 0,
                 "sha256": "0".repeat(64),
             }));

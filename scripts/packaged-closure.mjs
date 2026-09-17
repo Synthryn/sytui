@@ -4,8 +4,12 @@ import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import {
   existsSync,
+  closeSync,
+  constants,
+  fstatSync,
   lstatSync,
   mkdirSync,
+  openSync,
   readFileSync,
   readdirSync,
   realpathSync,
@@ -35,6 +39,7 @@ const ARCHIVE_TEXT_FILE =
   /\.(?:[cm]?(?:js|ts|jsx|tsx)|d\.[cm]?ts|css|json|map|md|mdx|toml|ya?ml)$/u;
 
 const DEFAULT_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+const ARCHIVE_READ_FLAGS = constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0);
 
 function windowsPathChain(path) {
   const chain = [];
@@ -133,12 +138,6 @@ function inventoryEntry(entry, path) {
   return Object.freeze(value);
 }
 
-function publisherInventory(inventory) {
-  return {
-    entries: inventory.entries.map(({ identity: _identity, ...entry }) => entry),
-  };
-}
-
 export function packagedClosureInventory(root) {
   const inventoryEntries = [];
   function visit(directory, prefix) {
@@ -170,37 +169,76 @@ export function packagedClosureInventory(root) {
     }
   }
   visit(root, "");
-  const inventory = { entries: Object.freeze(inventoryEntries) };
-  Object.defineProperty(inventory, "toJSON", {
-    configurable: false,
-    enumerable: false,
-    value: () => publisherInventory(inventory),
-    writable: false,
-  });
-  return Object.freeze(inventory);
+  return Object.freeze({ entries: Object.freeze(inventoryEntries) });
 }
 
-function inventoryIdentityEqual(left, right) {
-  return left?.device === right?.device && left?.inode === right?.inode;
-}
-
-function assertInventoryEqual(expected, actual) {
-  if (
-    !isRecord(expected) ||
-    !Array.isArray(expected.entries) ||
-    expected.entries.length !== actual.entries.length
-  ) {
-    throw new Error("packaged closure inventory differs from the validated snapshot");
+function inventoryEntryForPath(inventory, path) {
+  const entry = inventory.entries.find((candidate) => candidate.path === path);
+  if (entry === undefined || entry.kind !== "file") {
+    throw new Error(`packaged closure inventory is missing archive ${path}`);
   }
-  for (const [index, expectedEntry] of expected.entries.entries()) {
-    const actualEntry = actual.entries[index];
+  return entry;
+}
+
+function archiveIdentity(path) {
+  const metadata = lstatSync(path, { bigint: true });
+  return {
+    device: String(metadata.dev),
+    inode: String(metadata.ino),
+    kind: metadata.isFile() ? "file" : metadata.isDirectory() ? "directory" : "other",
+  };
+}
+
+function assertArchiveIdentity(path, expected, label) {
+  const actual = archiveIdentity(path);
+  if (
+    actual.device !== expected.identity.device ||
+    actual.inode !== expected.identity.inode ||
+    actual.kind !== expected.kind
+  ) {
+    throw new Error(`packaged closure ${label} archive identity changed`);
+  }
+}
+
+function openArchiveSnapshot(path, expected) {
+  let descriptor;
+  try {
+    descriptor = openSync(path, ARCHIVE_READ_FLAGS);
+    const metadata = fstatSync(descriptor, { bigint: true });
+    if (!metadata.isFile())
+      throw new Error(`packaged closure archive is not a regular file: ${path}`);
+    const identity = { device: String(metadata.dev), inode: String(metadata.ino) };
     if (
-      !isRecord(expectedEntry) ||
-      JSON.stringify(expectedEntry) !== JSON.stringify(actualEntry) ||
-      !inventoryIdentityEqual(expectedEntry.identity, actualEntry.identity)
+      identity.device !== expected.identity.device ||
+      identity.inode !== expected.identity.inode
     ) {
-      throw new Error("packaged closure inventory differs from the validated snapshot");
+      throw new Error(`packaged closure archive identity changed: ${path}`);
     }
+    const bytes = readFileSync(descriptor);
+    const after = fstatSync(descriptor, { bigint: true });
+    if (
+      !after.isFile() ||
+      String(after.dev) !== identity.device ||
+      String(after.ino) !== identity.inode ||
+      bytes.byteLength !== expected.bytes ||
+      sha256(bytes) !== expected.sha256
+    ) {
+      throw new Error(`packaged closure archive bytes changed: ${path}`);
+    }
+    return {
+      bytes,
+      close() {
+        try {
+          assertArchiveIdentity(path, expected, "validated");
+        } finally {
+          closeSync(descriptor);
+          descriptor = undefined;
+        }
+      },
+    };
+  } catch (error) {
+    if (descriptor !== undefined) closeSync(descriptor);
+    throw error;
   }
 }
 
@@ -222,9 +260,10 @@ function run(command, args, options) {
   const result = execFileSync(command, args, {
     cwd: options.cwd,
     env: options.env,
-    encoding: "utf8",
+    encoding: options.binary === true ? "buffer" : "utf8",
     maxBuffer: 1024 * 1024,
-    stdio: ["ignore", "pipe", "pipe"],
+    input: options.input,
+    stdio: [options.input === undefined ? "ignore" : "pipe", "pipe", "pipe"],
   });
   return result;
 }
@@ -282,37 +321,44 @@ function entries(root, directoryName) {
   return result.toSorted((left, right) => left.manifest.name.localeCompare(right.manifest.name));
 }
 
-function archiveMetadata(archive, environment) {
-  const output = run(TAR_COMMAND, ["-xOf", archive, "package/package.json"], {
+function archiveMetadata(snapshot, environment) {
+  const output = run(TAR_COMMAND, ["-xOf", "-", "package/package.json"], {
     cwd: DEFAULT_ROOT,
     env: environment,
+    input: snapshot.bytes,
   });
   try {
     return JSON.parse(output);
   } catch (error) {
-    throw new Error(`packaged closure archive metadata is invalid: ${archive}`, { cause: error });
+    throw new Error("packaged closure archive metadata is invalid", { cause: error });
   }
 }
 
-function archiveFile(archive, archivePath, environment) {
+function archiveFile(snapshot, archivePath, environment) {
   return Buffer.from(
-    run(TAR_COMMAND, ["-xOf", archive, archivePath], {
+    run(TAR_COMMAND, ["-xOf", "-", archivePath], {
       cwd: DEFAULT_ROOT,
       env: environment,
+      input: snapshot.bytes,
+      binary: true,
     }),
   );
 }
 
-function archiveRecords(archive, environment) {
-  const output = run(TAR_COMMAND, ["-tf", archive], { cwd: DEFAULT_ROOT, env: environment });
+function archiveRecords(snapshot, environment) {
+  const output = run(TAR_COMMAND, ["-tf", "-"], {
+    cwd: DEFAULT_ROOT,
+    env: environment,
+    input: snapshot.bytes,
+  });
   return new Set(output.split(/\r?\n/u).filter(Boolean));
 }
 
-function assertArchiveRemoval(name, archive, files, environment) {
+function assertArchiveRemoval(name, snapshot, files, environment) {
   const contents = new Map();
   for (const path of files) {
     if (!ARCHIVE_TEXT_FILE.test(path)) continue;
-    const bytes = archiveFile(archive, path, environment);
+    const bytes = archiveFile(snapshot, path, environment);
     if (bytes.includes(0)) continue;
     contents.set(path, bytes.toString("utf8"));
   }
@@ -332,20 +378,21 @@ export function archiveDigestRecord(entry, archive, closureRoot) {
 }
 
 function archiveRecord(entry, archive, environment, closureRoot) {
-  const metadata = archiveMetadata(archive, environment);
+  const snapshot = { bytes: readFileSync(archive) };
+  const metadata = archiveMetadata(snapshot, environment);
   if (!isRecord(metadata) || metadata.name !== entry.manifest.name) {
     throw new Error(`packaged closure archive name differs for ${entry.manifest.name}`);
   }
   if (metadata.version !== entry.manifest.version) {
     throw new Error(`packaged closure archive version differs for ${entry.manifest.name}`);
   }
-  const files = archiveRecords(archive, environment);
-  assertArchiveRemoval(entry.manifest.name, archive, files, environment);
+  const files = archiveRecords(snapshot, environment);
+  assertArchiveRemoval(entry.manifest.name, snapshot, files, environment);
   if (!files.has("package/package.json")) {
     throw new Error(`packaged closure archive has no package manifest for ${entry.manifest.name}`);
   }
   if (
-    sha256(archiveFile(archive, "package/package.json", environment)) !==
+    sha256(archiveFile(snapshot, "package/package.json", environment)) !==
     sha256(readFileSync(packageJsonPath(entry)))
   ) {
     throw new Error(`packaged closure archive manifest digest differs for ${entry.manifest.name}`);
@@ -481,7 +528,7 @@ function expectedArchivePath(directory, record) {
   return path;
 }
 
-function assertRecords(directory, records, kind, environment) {
+function assertRecords(directory, records, kind, environment, inventory) {
   const names = new Set();
   const archives = new Set();
   for (const record of records) {
@@ -493,38 +540,48 @@ function assertRecords(directory, records, kind, environment) {
     if (archives.has(archive))
       throw new Error(`packaged closure duplicates archive ${record.archive}`);
     archives.add(archive);
-    if (!existsSync(archive) || !statSync(archive).isFile()) {
-      throw new Error(`packaged closure is missing ${kind} archive ${record.name}`);
-    }
-    const bytes = readFileSync(archive);
-    if (bytes.byteLength !== record.bytes || sha256(bytes) !== record.sha256) {
-      throw new Error(`packaged closure ${kind} archive digest is stale for ${record.name}`);
-    }
-    const metadata = archiveMetadata(archive, environment);
-    if (metadata?.name !== record.name || metadata?.version !== record.version) {
-      throw new Error(`packaged closure ${kind} archive metadata is stale for ${record.name}`);
-    }
-    const files = archiveRecords(archive, environment);
-    assertArchiveRemoval(record.name, archive, files, environment);
-    if (
-      sha256(archiveFile(archive, "package/package.json", environment)) !== record.packageJsonSha256
-    ) {
-      throw new Error(`packaged closure ${kind} manifest digest is stale for ${record.name}`);
+    const expected = inventoryEntryForPath(
+      inventory,
+      relative(directory, archive).replaceAll("\\", "/"),
+    );
+    const snapshot = openArchiveSnapshot(archive, expected);
+    try {
+      if (snapshot.bytes.byteLength !== record.bytes || sha256(snapshot.bytes) !== record.sha256) {
+        throw new Error(`packaged closure ${kind} archive digest is stale for ${record.name}`);
+      }
+      const metadata = archiveMetadata(snapshot, environment);
+      if (metadata?.name !== record.name || metadata?.version !== record.version) {
+        throw new Error(`packaged closure archive metadata is stale for ${record.name}`);
+      }
+      const files = archiveRecords(snapshot, environment);
+      assertArchiveRemoval(record.name, snapshot, files, environment);
+      if (!files.has("package/package.json")) {
+        throw new Error(`packaged closure archive has no package manifest for ${record.name}`);
+      }
+      if (
+        sha256(archiveFile(snapshot, "package/package.json", environment)) !==
+        record.packageJsonSha256
+      ) {
+        throw new Error(`packaged closure ${kind} manifest digest is stale for ${record.name}`);
+      }
+    } finally {
+      snapshot.close();
     }
   }
   return archives;
 }
 
-export function readPackagedClosure(directory) {
+export function readPackagedClosure(directory, { inventory } = {}) {
   const resolved = resolve(DEFAULT_ROOT, directory);
+  const snapshotInventory = inventory ?? packagedClosureInventory(resolved);
   const manifest = readManifestFile(resolved);
   const environment = {
     ...process.env,
     npm_config_loglevel: "error",
   };
-  assertRecords(resolved, manifest.packages, "package", environment);
-  assertRecords(resolved, manifest.examples, "example", environment);
-  return Object.freeze({ directory: resolved, manifest });
+  assertRecords(resolved, manifest.packages, "package", environment, snapshotInventory);
+  assertRecords(resolved, manifest.examples, "example", environment, snapshotInventory);
+  return Object.freeze({ directory: resolved, manifest, inventory: snapshotInventory });
 }
 
 export function assertPackagedClosure(
@@ -537,7 +594,9 @@ export function assertPackagedClosure(
   ) {
     throw new Error("packaged closure expected source revision is missing or invalid");
   }
-  const closure = readPackagedClosure(directory);
+  const snapshotInventory =
+    expectedInventory ?? packagedClosureInventory(resolve(DEFAULT_ROOT, directory));
+  const closure = readPackagedClosure(directory, { inventory: snapshotInventory });
   if (closure.manifest.sourceRevision !== expectedSourceRevision) {
     throw new Error("packaged closure source revision is stale");
   }
@@ -603,9 +662,7 @@ export function assertPackagedClosure(
   ) {
     throw new Error("packaged closure manifest digest is stale");
   }
-  const inventory = packagedClosureInventory(closure.directory);
-  if (expectedInventory !== undefined) assertInventoryEqual(expectedInventory, inventory);
-  return Object.freeze({ ...closure, inventory });
+  return closure;
 }
 
 export function packagedClosureArchives(

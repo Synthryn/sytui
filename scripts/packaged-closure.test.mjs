@@ -298,14 +298,14 @@ void test("binds producer Git HEAD and verifies a source-free closure with an ex
 
 void test("rejects valid-byte ABA replacements against the immutable inventory", () => {
   const { root, revision, closure } = sourceFixture();
-  const manifestPath = join(closure.directory, "manifest.json");
-  const original = readFileSync(manifestPath);
+  const archivePath = join(closure.directory, closure.manifest.packages[0].archive);
+  const original = readFileSync(archivePath);
   const expectedInventory = packagedClosureInventory(closure.directory);
   try {
     for (const suffix of ["first", "second"]) {
-      const replacement = `${manifestPath}.${suffix}`;
+      const replacement = `${archivePath}.${suffix}`;
       writeFileSync(replacement, original);
-      renameSync(replacement, manifestPath);
+      renameSync(replacement, archivePath);
     }
     assert.throws(
       () =>
@@ -313,7 +313,7 @@ void test("rejects valid-byte ABA replacements against the immutable inventory",
           expectedSourceRevision: revision,
           expectedInventory,
         }),
-      /packaged closure inventory differs from the validated snapshot/u,
+      /packaged closure archive identity changed/u,
     );
   } finally {
     rmSync(root, { force: true, recursive: true });

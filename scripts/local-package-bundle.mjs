@@ -478,11 +478,10 @@ function runLocalPackageBundleUnchecked({
       throw new Error("local package bundle output contains unexpected files");
     }
     const inventory = packagedClosureInventory(staging);
-    const validation = validateClosure(staging, {
+    validateClosure(staging, {
       expectedSourceRevision: revision,
       expectedInventory: inventory,
     });
-    const validatedInventory = validation?.inventory ?? inventory;
     rmSync(cacheDirectory, { force: true, recursive: true });
     cacheDirectory = undefined;
     const publication = publish(staging, output, {
@@ -490,7 +489,7 @@ function runLocalPackageBundleUnchecked({
       outputParent,
       stagingIdentity,
       outputParentIdentity,
-      inventory: validatedInventory,
+      inventory,
     });
     return Object.freeze({
       directory: output,

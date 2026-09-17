@@ -92,8 +92,16 @@ struct ExpectedInventory {
 struct ExpectedEntry {
     path: String,
     kind: ExpectedKind,
+    identity: ExpectedEntryIdentity,
     bytes: Option<u64>,
     sha256: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ExpectedEntryIdentity {
+    device: String,
+    inode: String,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -383,6 +391,18 @@ fn parse_digest(value: &str) -> Result<[u8; 32], String> {
     Ok(digest)
 }
 
+fn parse_entry_identity(value: &ExpectedEntryIdentity) -> Result<(u64, u64), String> {
+    let device = value
+        .device
+        .parse::<u64>()
+        .map_err(|_| integrity("expected inventory device identity is invalid"))?;
+    let inode = value
+        .inode
+        .parse::<u64>()
+        .map_err(|_| integrity("expected inventory inode identity is invalid"))?;
+    Ok((device, inode))
+}
+
 fn parse_inventory(value: &str) -> Result<HashMap<String, ExpectedEntry>, String> {
     let inventory: ExpectedInventory =
         serde_json::from_str(value).map_err(|_| integrity("expected inventory is invalid"))?;
@@ -391,6 +411,7 @@ fn parse_inventory(value: &str) -> Result<HashMap<String, ExpectedEntry>, String
     }
     let mut expected = HashMap::new();
     for entry in inventory.entries {
+        let _ = parse_entry_identity(&entry.identity)?;
         if entry.path.is_empty()
             || entry.path.starts_with('/')
             || entry.path.ends_with('/')
@@ -504,6 +525,7 @@ fn scan_directory(
 fn compare_inventory(
     observed: &HashMap<String, ObservedEntry>,
     expected: &HashMap<String, ExpectedEntry>,
+    compare_identity: bool,
 ) -> Result<(), String> {
     if observed.len() != expected.len() {
         return Err(integrity("staging inventory differs from the validated closure"));
@@ -512,6 +534,14 @@ fn compare_inventory(
         let Some(actual) = observed.get(path) else {
             return Err(integrity("staging inventory is missing a validated entry"));
         };
+        if compare_identity {
+            let (device, inode) = parse_entry_identity(&expected_entry.identity)?;
+            if actual.identity.device != device || actual.identity.inode != inode {
+                return Err(integrity(
+                    "staging inventory entry identity differs from the validated closure",
+                ));
+            }
+        }
         match (&expected_entry.kind, actual.kind) {
             (ExpectedKind::Directory, ObservedKind::Directory) => {}
             (ExpectedKind::File, ObservedKind::File) => {
@@ -667,7 +697,7 @@ fn verify_destination(
 ) -> Result<(), String> {
     let mut observed = HashMap::new();
     scan_directory(destination, "", &mut observed)?;
-    compare_inventory(&observed, expected)
+    compare_inventory(&observed, expected, false)
 }
 
 pub(crate) fn publish(
@@ -683,7 +713,7 @@ pub(crate) fn publish(
     let (source, _source_parent, _source_name) = open_source(staging, expected_staging)?;
     let mut observed = HashMap::new();
     scan_directory(&source, "", &mut observed)?;
-    compare_inventory(&observed, &expected)?;
+    compare_inventory(&observed, &expected, true)?;
     let (private, parent, destination_name, private_name) =
         prepare_destination(destination, expected_parent)?;
     copy_directory(&source, &private, "", &observed)?;

@@ -13,7 +13,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { delimiter, dirname, join } from "node:path";
 import { promisify } from "node:util";
 import test from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -24,7 +24,11 @@ import {
   runConsumerSmoke,
   runLocalPackageBundle,
 } from "./local-package-bundle.mjs";
-import { PACKAGED_CLOSURE_SCHEMA_VERSION } from "./packaged-closure.mjs";
+import {
+  assertPackagedClosure,
+  packEntry,
+  PACKAGED_CLOSURE_SCHEMA_VERSION,
+} from "./packaged-closure.mjs";
 
 const execFileAsync = promisify(execFile);
 const repositoryRoot = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -581,6 +585,86 @@ void test("binds the inventory snapshot across closure validation", () => {
   } finally {
     rmSync(value.root, { force: true, recursive: true });
     rmSync(value.outputRoot, { force: true, recursive: true });
+  }
+});
+
+void test("rejects a valid-byte archive ABA during semantic validation before publishing", () => {
+  const value = smokeFixture();
+  const output = join(value.outputRoot, "aba-bundle");
+  const toolDirectory = mkdtempSync(join(tmpdir(), "sytui-aba-tar-"));
+  const tarPath = join(toolDirectory, "tar");
+  const markerPath = join(toolDirectory, "mutated");
+  writeFileSync(
+    tarPath,
+    `#!/bin/sh
+if [ ! -e "$SYTUI_TEST_TAR_MARKER" ]; then
+  : > "$SYTUI_TEST_TAR_MARKER"
+  cp "$SYTUI_TEST_TAR_ARCHIVE" "$SYTUI_TEST_TAR_ARCHIVE.swap"
+  printf 'altered while validating\\n' > "$SYTUI_TEST_TAR_ARCHIVE"
+  mv "$SYTUI_TEST_TAR_ARCHIVE.swap" "$SYTUI_TEST_TAR_ARCHIVE"
+fi
+/usr/bin/tar "$@"
+status=$?
+if [ -e "$SYTUI_TEST_TAR_MARKER" ]; then
+  printf 'altered before secure publishing\\n' > "$SYTUI_TEST_TAR_ARCHIVE"
+fi
+exit "$status"
+`,
+    { mode: 0o755 },
+  );
+  const originalPath = process.env.PATH;
+  let publishCalled = false;
+  try {
+    process.env.PATH = `${toolDirectory}${delimiter}${originalPath ?? ""}`;
+    assert.throws(
+      () =>
+        runLocalPackageBundle({
+          root: repositoryRoot,
+          outputDirectory: output,
+          nodeVersion: "22.23.2",
+          sourceRevisionReader: () => "d".repeat(40),
+          names: value.names,
+          entries: value.entries,
+          verifyNative: () => {},
+          assertBuilt: () => {},
+          pack: packEntry,
+          validateArchive: () => {},
+          smoke: () => {},
+          validateClosure(staging, optionsValue) {
+            const archiveEntry = optionsValue.expectedInventory.entries.find(
+              (entry) =>
+                entry.kind === "file" && entry.path === "packages/sytui-host-node-0.0.0.tgz",
+            );
+            assert.ok(archiveEntry);
+            const archive = join(staging, archiveEntry.path);
+            const previousArchive = process.env.SYTUI_TEST_TAR_ARCHIVE;
+            const previousMarker = process.env.SYTUI_TEST_TAR_MARKER;
+            process.env.SYTUI_TEST_TAR_ARCHIVE = archive;
+            process.env.SYTUI_TEST_TAR_MARKER = markerPath;
+            try {
+              return assertPackagedClosure(staging, {
+                expectedSourceRevision: "d".repeat(40),
+                expectedInventory: optionsValue.expectedInventory,
+              });
+            } finally {
+              if (previousArchive === undefined) delete process.env.SYTUI_TEST_TAR_ARCHIVE;
+              else process.env.SYTUI_TEST_TAR_ARCHIVE = previousArchive;
+              if (previousMarker === undefined) delete process.env.SYTUI_TEST_TAR_MARKER;
+              else process.env.SYTUI_TEST_TAR_MARKER = previousMarker;
+            }
+          },
+          publish() {
+            publishCalled = true;
+          },
+        }),
+      /archive identity changed/u,
+    );
+    assert.equal(publishCalled, false);
+  } finally {
+    process.env.PATH = originalPath;
+    rmSync(value.root, { force: true, recursive: true });
+    rmSync(value.outputRoot, { force: true, recursive: true });
+    rmSync(toolDirectory, { force: true, recursive: true });
   }
 });
 
