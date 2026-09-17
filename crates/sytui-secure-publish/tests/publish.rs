@@ -82,7 +82,7 @@ fn invoke(staging: &Path, destination: &Path) -> std::process::Output {
 }
 
 #[test]
-fn copies_descriptor_bound_tree_and_removes_staging() {
+fn copies_descriptor_bound_tree_and_retains_staging_for_explicit_cleanup() {
     let root = case_directory();
     let staging = root.join("staging");
     let destination = root.join("destination");
@@ -96,7 +96,7 @@ fn copies_descriptor_bound_tree_and_removes_staging() {
         fs::read(destination.join("packages/nested/archive.tgz")).expect("read destination"),
         b"archive"
     );
-    assert!(!staging.exists(), "successful cleanup must remove staging");
+    assert!(staging.exists(), "successful publication retains staging");
     fs::remove_dir_all(root).expect("remove test directory");
 }
 

@@ -229,7 +229,7 @@ function securePublisherInvocation(root, platform = process.platform) {
   }
   return Object.freeze({
     command: platform === "win32" ? "cargo.exe" : "cargo",
-    args: ["run", "--quiet", "--locked", "--manifest-path", manifest, "--"],
+    args: ["run", "--quiet", "--locked", "--offline", "--manifest-path", manifest, "--"],
   });
 }
 
@@ -277,8 +277,16 @@ export function runSecurePublisher(
         label: "publishing the local bundle with retained descriptors",
       },
     );
+    return Object.freeze({ stagingRetained: staging });
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
+    if (/offline|no matching package|failed to download|could not find/iu.test(message)) {
+      throw new Error(
+        "local package bundle secure publisher cache is unavailable; run `cargo fetch --locked` with network access, then retry; " +
+          `staging retained at ${staging}`,
+        { cause: error },
+      );
+    }
     throw new Error(`${message}; staging retained at ${staging}`, { cause: error });
   }
 }
@@ -302,7 +310,7 @@ export function publishBundle(
   }
   activePublication = true;
   try {
-    publisher(staging, output, {
+    return publisher(staging, output, {
       stagingParent,
       outputParent,
       stagingIdentity,
@@ -445,7 +453,7 @@ function runLocalPackageBundleUnchecked({
   const staging = mkdtempSync(join(dirname(output), `.${basename(output)}.tmp-`));
   const stagingIdentity = directoryIdentity(staging);
   const outputParentIdentity = directoryIdentity(outputParent);
-  const cacheDirectory = mkdtempSync(join(tmpdir(), "sytui-local-bundle-npm-"));
+  let cacheDirectory = mkdtempSync(join(tmpdir(), "sytui-local-bundle-npm-"));
   const packageOutput = join(staging, PACKAGED_CLOSURE_PACKAGE_DIRECTORY);
   const exampleOutput = join(staging, PACKAGED_CLOSURE_EXAMPLE_DIRECTORY);
   mkdirSync(packageOutput);
@@ -489,7 +497,6 @@ function runLocalPackageBundleUnchecked({
     };
     smoke(staging, records, { npm: npmInvocation, environment });
     writePackagedClosureManifest(staging, manifest);
-    validateClosure(staging, { expectedSourceRevision: revision });
     const expected = new Set([
       PACKAGED_CLOSURE_MANIFEST_NAME,
       PACKAGED_CLOSURE_MANIFEST_DIGEST_NAME,
@@ -501,16 +508,25 @@ function runLocalPackageBundleUnchecked({
       throw new Error("local package bundle output contains unexpected files");
     }
     const inventory = bundleInventory(staging);
-    publish(staging, output, {
+    validateClosure(staging, { expectedSourceRevision: revision, expectedInventory: inventory });
+    rmSync(cacheDirectory, { force: true, recursive: true });
+    cacheDirectory = undefined;
+    const publication = publish(staging, output, {
       stagingParent: outputParent,
       outputParent,
       stagingIdentity,
       outputParentIdentity,
       inventory,
     });
-    return Object.freeze({ directory: output, manifest: Object.freeze(manifest) });
+    return Object.freeze({
+      directory: output,
+      manifest: Object.freeze(manifest),
+      stagingRetained: publication?.stagingRetained ?? staging,
+    });
   } finally {
-    rmSync(cacheDirectory, { force: true, recursive: true });
+    if (cacheDirectory !== undefined) {
+      rmSync(cacheDirectory, { force: true, recursive: true });
+    }
   }
 }
 
@@ -538,7 +554,8 @@ if (invokedPath === import.meta.url) {
     } else {
       const bundle = runLocalPackageBundle({ outputDirectory: options.outputDirectory });
       process.stdout.write(
-        `sytui-local-bundle: ${String(bundle.manifest.packages.length)} packages in ${bundle.directory}\n`,
+        `sytui-local-bundle: ${String(bundle.manifest.packages.length)} packages in ${bundle.directory}; ` +
+          `staging retained at ${bundle.stagingRetained}\n`,
       );
     }
   } catch (error) {

@@ -278,7 +278,7 @@ void test(
     const value = fixture();
     const output = join(value.outputRoot, "descriptor-bundle");
     try {
-      runLocalPackageBundle({
+      const result = runLocalPackageBundle({
         ...options(value, output),
         root: repositoryRoot,
         publish: publishBundle,
@@ -289,8 +289,9 @@ void test(
       );
       assert.equal(
         readdirSync(value.outputRoot).some((name) => name.startsWith(".descriptor-bundle.tmp-")),
-        false,
+        true,
       );
+      assert.ok(existsSync(result.stagingRetained));
     } finally {
       rmSync(value.root, { force: true, recursive: true });
       rmSync(value.outputRoot, { force: true, recursive: true });
@@ -468,13 +469,37 @@ void test("uses one locked cargo invocation without helper self-reporting", () =
       "run",
       "--quiet",
       "--locked",
+      "--offline",
       "--manifest-path",
       join(repositoryRoot, "crates/sytui-secure-publish/Cargo.toml"),
-      "--",
     ]);
+    assert.equal(calls[0]?.args[6], "--");
     assert.equal(calls[0]?.args["length"] > 10, true);
     assert.equal(calls[0]?.args.at(-5), "9007199254740993");
     assert.equal(calls[0]?.args.at(-4), "9007199254740997");
+  } finally {
+    rmSync(value.root, { force: true, recursive: true });
+    rmSync(value.outputRoot, { force: true, recursive: true });
+  }
+});
+
+void test("reports a stable offline cache remedy", () => {
+  const value = fixture();
+  const staging = join(value.root, "staging");
+  const output = join(value.outputRoot, "bundle");
+  mkdirSync(staging);
+  writeFileSync(join(staging, "manifest.json"), "manifest\n");
+  try {
+    assert.throws(
+      () =>
+        runSecurePublisher(staging, output, {
+          root: repositoryRoot,
+          execute() {
+            throw new Error("cargo offline: no matching package named missing-cache");
+          },
+        }),
+      /secure publisher cache is unavailable; run `cargo fetch --locked`/u,
+    );
   } finally {
     rmSync(value.root, { force: true, recursive: true });
     rmSync(value.outputRoot, { force: true, recursive: true });
@@ -530,6 +555,29 @@ void test("rejects same-process publication reentry", () => {
         ),
       /publication is already running in this process/u,
     );
+  } finally {
+    rmSync(value.root, { force: true, recursive: true });
+    rmSync(value.outputRoot, { force: true, recursive: true });
+  }
+});
+
+void test("binds the inventory snapshot across closure validation", () => {
+  const value = fixture();
+  const output = join(value.outputRoot, "snapshot-bundle");
+  try {
+    assert.throws(
+      () =>
+        runLocalPackageBundle(
+          options(value, output, {
+            validateClosure(staging) {
+              writeFileSync(join(staging, "validated-after-snapshot.txt"), "unexpected\n");
+            },
+            publish: publishBundle,
+          }),
+        ),
+      /inventory|staging/u,
+    );
+    assert.equal(existsSync(output), false);
   } finally {
     rmSync(value.root, { force: true, recursive: true });
     rmSync(value.outputRoot, { force: true, recursive: true });

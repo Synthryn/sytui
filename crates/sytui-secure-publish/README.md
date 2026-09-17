@@ -12,6 +12,6 @@ graph; it never resolves a global executable or downloads a helper:
 npm run bundle:local -- "$(mktemp -d)/sytui-packages"
 ```
 
-Only macOS and Linux are supported. A failed publication leaves the staging
-directory in place so the caller can inspect or remove it after the race or
-filesystem condition is resolved.
+Only macOS and Linux are supported. The final destination is committed
+atomically; the original staging directory is intentionally retained and the
+command reports its path for explicit caller cleanup.

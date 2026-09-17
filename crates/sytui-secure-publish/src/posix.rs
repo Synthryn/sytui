@@ -7,7 +7,7 @@ use std::sync::Arc;
 use rustix::fd::OwnedFd;
 use rustix::fs::{
     AtFlags, Dir, FileType, Mode, OFlags, RenameFlags, SeekFrom, fstat, mkdirat, openat,
-    renameat_with, seek, statat, unlinkat,
+    renameat_with, seek, statat,
 };
 use rustix::io::{Errno, read, write};
 use serde::Deserialize;
@@ -307,6 +307,7 @@ fn prepare_destination(
     mkdirat(parent.node.fd.as_ref(), &private_name, directory_mode())
         .map_err(|error| system("creating private destination staging", error))?;
     let private = parent.open_child(&private_name, "opening private destination staging")?;
+    parent.assert_child(&private_name, private.node.identity)?;
     Ok((private, parent, destination_name, private_name))
 }
 
@@ -447,6 +448,9 @@ fn scan_directory(
         match observed_kind(identity.kind)? {
             ObservedKind::Directory => {
                 let child = directory.open_child(name, "opening staging directory")?;
+                if child.node.identity != identity {
+                    return Err(integrity("staging directory descriptor identity changed"));
+                }
                 if observed
                     .insert(
                         relative.clone(),
@@ -639,8 +643,12 @@ fn copy_directory(
         match expected.kind {
             ObservedKind::Directory => {
                 let child_source = source.open_child(name, "opening source directory")?;
+                if child_source.node.identity != expected.identity {
+                    return Err(integrity("source directory descriptor identity changed"));
+                }
                 let child_destination =
                     destination.create_child(name, "creating private destination directory")?;
+                destination.assert_child(name, child_destination.node.identity)?;
                 copy_directory(&child_source, &child_destination, &relative, inventory)?;
                 child_source.ensure()?;
                 source.assert_child(name, child_source.node.identity)?;
@@ -662,41 +670,6 @@ fn verify_destination(
     compare_inventory(&observed, expected)
 }
 
-fn remove_directory_contents(directory: &Directory) -> Result<(), String> {
-    let entries = read_entries(directory)?;
-    for name in entries {
-        directory.ensure()?;
-        let stat = stat_entry(directory, &name, "validating staging cleanup entry")?;
-        let identity = Identity::from_stat(&stat);
-        match identity.kind {
-            FileType::Directory => {
-                let child = directory.open_child(&name, "opening staging cleanup directory")?;
-                remove_directory_contents(&child)?;
-                child.ensure()?;
-                directory.assert_child(&name, child.node.identity)?;
-                unlinkat(directory.node.fd.as_ref(), &name, AtFlags::REMOVEDIR)
-                    .map_err(|error| system("removing staging directory", error))?;
-            }
-            FileType::RegularFile => {
-                let fd =
-                    openat(directory.node.fd.as_ref(), &name, file_read_flags(), Mode::empty())
-                        .map_err(|error| system("opening staging cleanup file", error))?;
-                let fd_identity =
-                    Identity::from_stat(&stat_fd(&fd, "checking staging cleanup file")?);
-                if fd_identity != identity {
-                    return Err(integrity("staging cleanup file was replaced while opening"));
-                }
-                directory.assert_child(&name, fd_identity)?;
-                unlinkat(directory.node.fd.as_ref(), &name, AtFlags::empty())
-                    .map_err(|error| system("removing staging file", error))?;
-            }
-            FileType::Symlink => return Err(integrity("staging cleanup found a symlink")),
-            _ => return Err(integrity("staging cleanup found an unsupported entry")),
-        }
-    }
-    directory.ensure()
-}
-
 pub(crate) fn publish(
     staging_path: &str,
     destination_path: &str,
@@ -707,7 +680,7 @@ pub(crate) fn publish(
     let expected = parse_inventory(expected_inventory_json)?;
     let staging = Path::new(staging_path);
     let destination = Path::new(destination_path);
-    let (source, source_parent, source_name) = open_source(staging, expected_staging)?;
+    let (source, _source_parent, _source_name) = open_source(staging, expected_staging)?;
     let mut observed = HashMap::new();
     scan_directory(&source, "", &mut observed)?;
     compare_inventory(&observed, &expected)?;
@@ -728,23 +701,5 @@ pub(crate) fn publish(
         RenameFlags::NOREPLACE,
     )
     .map_err(|error| system("publishing final destination", error))?;
-    parent.assert_child(&destination_name, private.node.identity)?;
-
-    remove_directory_contents(&source)?;
-    source.ensure()?;
-    source_parent.ensure()?;
-    source_parent.assert_child(&source_name, source.node.identity)?;
-    let cleanup_name = stage_name(&source_name)?;
-    entry_absent(&source_parent, &cleanup_name, "staging cleanup name is already in use")?;
-    renameat_with(
-        source_parent.node.fd.as_ref(),
-        &source_name,
-        source_parent.node.fd.as_ref(),
-        &cleanup_name,
-        RenameFlags::NOREPLACE,
-    )
-    .map_err(|error| system("detaching staging directory for cleanup", error))?;
-    unlinkat(source_parent.node.fd.as_ref(), &cleanup_name, AtFlags::REMOVEDIR)
-        .map_err(|error| system("removing staging directory", error))?;
     Ok(())
 }

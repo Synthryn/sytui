@@ -98,9 +98,9 @@ npm run bundle:local -- "$BUNDLE_DIR"
 
 The bundle command only packs already-built outputs, runs an offline Node 22
 consumer smoke, and never writes archives or generated files into the
-checkout. It uses only the locked repository-source `sytui-secure-publish` helper and
-fails closed when either the helper or host package's verified native artifact
-is unavailable.
+checkout. It uses only the locked repository-source `sytui-secure-publish` helper,
+reports the retained staging path for explicit cleanup, and fails closed when
+either the helper or host package's verified native artifact is unavailable.
 
 ## Worktree and handoff flow
 

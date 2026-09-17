@@ -62,6 +62,7 @@ npm run bundle:local -- "$BUNDLE_DIR"
 The bundle contains the version-consistent public packages and the current
 verified native artifact. It is created offline, checked with a temporary Node
 22 consumer, and does not write archives or generated output into the checkout.
-The command uses only the locked repository-source `sytui-secure-publish` helper. If
-the helper or verified native artifact is unavailable, it fails closed with a
-remedy instead of bypassing native provenance or release checks.
+The command uses only the locked repository-source `sytui-secure-publish` helper
+and reports the retained staging path for explicit cleanup. If the helper or
+verified native artifact is unavailable, it fails closed with a remedy instead
+of bypassing native provenance or release checks.
