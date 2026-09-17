@@ -9,6 +9,7 @@ members = [
     "crates/sytui-napi",
     "crates/sytui-pyo3",
     "crates/sytui-cabi",
+    "crates/sytui-secure-publish",
 ]
 resolver = "3"
 

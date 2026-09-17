@@ -56,12 +56,13 @@ checkout and materialize the public closure into a caller-owned directory:
 ```sh
 BUNDLE_DIR="$(mktemp -d)/sytui-packages"
 npm run build
+cargo build --locked -p sytui-secure-publish
 npm run bundle:local -- "$BUNDLE_DIR"
 ```
 
 The bundle contains the version-consistent public packages and the current
 verified native artifact. It is created offline, checked with a temporary Node
 22 consumer, and does not write archives or generated output into the checkout.
-If no verified native artifact is available, the command fails closed with a
-remedy to run `npm run build`; it does not bypass native provenance or release
-checks.
+The command uses only the repository-built `sytui-secure-publish` helper. If
+the helper or verified native artifact is unavailable, it fails closed with a
+remedy instead of bypassing native provenance or release checks.

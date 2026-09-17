@@ -1,14 +1,14 @@
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
 import {
-  lstatSync,
+  cpSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
   readdirSync,
-  rmSync,
   renameSync,
+  rmSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -27,6 +27,7 @@ import { PACKAGED_CLOSURE_SCHEMA_VERSION } from "./packaged-closure.mjs";
 const execFileAsync = promisify(execFile);
 const repositoryRoot = join(dirname(fileURLToPath(import.meta.url)), "..");
 const NAMES = Object.freeze(["@sytui/host-node", "sytui"]);
+const securePublisherPath = join(repositoryRoot, "target", "debug", "sytui-secure-publish");
 
 function fixture() {
   const root = mkdtempSync(join(tmpdir(), "sytui-local-package-bundle-test-"));
@@ -74,6 +75,10 @@ function options(fixtureValue, outputDirectory, overrides = {}) {
     validateArchive: () => {},
     smoke: () => {},
     validateClosure: () => {},
+    publish(staging, destination) {
+      mkdirSync(destination);
+      cpSync(staging, destination, { recursive: true });
+    },
     ...overrides,
   };
 }
@@ -259,6 +264,33 @@ void test("runs a hermetic Node 22 consumer against the packed archives", () => 
   }
 });
 
+void test(
+  "publishes through the repository-built descriptor helper",
+  { skip: !existsSync(securePublisherPath) },
+  () => {
+    const value = fixture();
+    const output = join(value.outputRoot, "descriptor-bundle");
+    try {
+      runLocalPackageBundle({
+        ...options(value, output),
+        root: repositoryRoot,
+        publish: publishBundle,
+      });
+      assert.equal(
+        readFileSync(join(output, "packages/sytui-host-node-0.0.0.tgz"), "utf8"),
+        "@sytui/host-node",
+      );
+      assert.equal(
+        readdirSync(value.outputRoot).some((name) => name.startsWith(".descriptor-bundle.tmp-")),
+        false,
+      );
+    } finally {
+      rmSync(value.root, { force: true, recursive: true });
+      rmSync(value.outputRoot, { force: true, recursive: true });
+    }
+  },
+);
+
 void test("fails closed with a stable native-artifact remedy", () => {
   const value = fixture();
   const output = join(value.outputRoot, "bundle");
@@ -330,9 +362,12 @@ void test("rejects a checkout output and preserves a destination created during 
               mkdirSync(output);
               writeFileSync(join(output, "keep.txt"), "keep");
             },
+            publish(staging, destination) {
+              publishBundle(staging, destination);
+            },
           }),
         ),
-      /local package bundle output (?:already exists as a directory|became unavailable or already exists)/u,
+      /destination already exists/u,
     );
     assert.equal(readFileSync(join(output, "keep.txt"), "utf8"), "keep");
   } finally {
@@ -355,7 +390,7 @@ void test("does not replace an empty destination created during publish", () => 
             },
           }),
         ),
-      /local package bundle output already exists as a directory/u,
+      /destination already exists/u,
     );
     assert.deepEqual(readdirSync(output), []);
   } finally {
@@ -364,11 +399,39 @@ void test("does not replace an empty destination created during publish", () => 
   }
 });
 
-void test("does not write after a claimed destination is substituted", () => {
+void test("retains the validated staging directory when it is replaced", () => {
   const value = fixture();
   const output = join(value.outputRoot, "bundle");
-  const movedClaim = join(value.outputRoot, "claimed-output");
-  let replacementIdentity;
+  let originalStaging;
+  let replacementStaging;
+  try {
+    assert.throws(
+      () =>
+        runLocalPackageBundle(
+          options(value, output, {
+            publish(staging, destination, publication) {
+              originalStaging = join(value.outputRoot, "original-staging");
+              replacementStaging = staging;
+              renameSync(staging, originalStaging);
+              mkdirSync(replacementStaging);
+              writeFileSync(join(replacementStaging, "evil.txt"), "evil");
+              publishBundle(staging, destination, publication);
+            },
+          }),
+        ),
+      /staging was replaced after validation/u,
+    );
+    assert.equal(readFileSync(join(replacementStaging, "evil.txt"), "utf8"), "evil");
+    assert.ok(existsSync(originalStaging));
+  } finally {
+    rmSync(value.root, { force: true, recursive: true });
+    rmSync(value.outputRoot, { force: true, recursive: true });
+  }
+});
+
+void test("rejects same-process publication reentry", () => {
+  const value = fixture();
+  const output = join(value.outputRoot, "bundle");
   try {
     assert.throws(
       () =>
@@ -376,23 +439,15 @@ void test("does not write after a claimed destination is substituted", () => {
           options(value, output, {
             publish(staging, destination) {
               publishBundle(staging, destination, {
-                afterClaim() {
-                  renameSync(destination, movedClaim);
-                  mkdirSync(destination);
-                  writeFileSync(join(destination, "keep.txt"), "keep");
-                  replacementIdentity = lstatSync(destination);
+                publisher() {
+                  publishBundle(staging, destination, { publisher: () => {} });
                 },
               });
             },
           }),
         ),
-      /local package bundle output changed during publication/u,
+      /publication is already running in this process/u,
     );
-    const finalIdentity = lstatSync(output);
-    assert.equal(finalIdentity.dev, replacementIdentity.dev);
-    assert.equal(finalIdentity.ino, replacementIdentity.ino);
-    assert.deepEqual(readdirSync(output), ["keep.txt"]);
-    assert.equal(readFileSync(join(output, "keep.txt"), "utf8"), "keep");
   } finally {
     rmSync(value.root, { force: true, recursive: true });
     rmSync(value.outputRoot, { force: true, recursive: true });

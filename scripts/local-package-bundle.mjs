@@ -1,8 +1,6 @@
 #!/usr/bin/env node
 
 import {
-  constants,
-  copyFileSync,
   existsSync,
   lstatSync,
   mkdirSync,
@@ -41,11 +39,13 @@ import {
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const SUPPORTED_NODE_RANGE = "22.x";
+const SECURE_PUBLISHER_NAME = "sytui-secure-publish";
+const SECURE_PUBLISHER_VERSION = "0.1";
 const HELP = `Usage: npm run bundle:local -- <directory>
 
 Materialize the built public SyTUI package closure into a new caller-owned directory.
 The command is offline, does not build or publish packages, and requires a verified
-native artifact in the checkout.
+native artifact plus the repository-built sytui-secure-publish helper.
 `;
 
 function supportedNodeVersion(version) {
@@ -160,61 +160,130 @@ function directoryIdentity(path) {
   try {
     metadata = lstatSync(path);
   } catch (error) {
-    throw new Error(`local package bundle output changed during publication: ${path}`, {
+    throw new Error(`local package bundle staging changed during publication: ${path}`, {
       cause: error,
     });
   }
   if (!metadata.isDirectory() || metadata.isSymbolicLink()) {
-    throw new Error(`local package bundle output changed during publication: ${path}`);
+    throw new Error(`local package bundle staging changed during publication: ${path}`);
   }
   return Object.freeze({ device: metadata.dev, inode: metadata.ino });
 }
 
-function assertDirectoryIdentity(path, expected) {
-  const actual = directoryIdentity(path);
-  if (actual.device !== expected.device || actual.inode !== expected.inode) {
-    throw new Error(`local package bundle output changed during publication: ${path}`);
+function securePublisherPath(root, platform = process.platform) {
+  if (platform !== "darwin" && platform !== "linux") {
+    throw new Error(
+      "local package bundle secure publisher requires macOS or Linux; run the command on a supported host",
+    );
   }
-}
-
-function claimDestination(path) {
+  const candidate = join(
+    root,
+    "target",
+    "debug",
+    platform === "win32" ? `${SECURE_PUBLISHER_NAME}.exe` : SECURE_PUBLISHER_NAME,
+  );
+  let metadata;
   try {
-    mkdirSync(path);
+    metadata = lstatSync(candidate);
   } catch (error) {
-    if (error?.code === "EEXIST") {
-      assertDestinationAbsent(path);
-      throw new Error(`local package bundle output became unavailable: ${path}`, {
-        cause: error,
-      });
+    if (error?.code === "ENOENT") {
+      throw new Error(
+        `local package bundle requires the repository-built ${SECURE_PUBLISHER_NAME}; ` +
+          `run cargo build --locked -p ${SECURE_PUBLISHER_NAME} and retry`,
+        { cause: error },
+      );
     }
     throw error;
   }
-  return directoryIdentity(path);
+  if (metadata.isSymbolicLink() || !metadata.isFile()) {
+    throw new Error(`local package bundle helper is not a regular repository build: ${candidate}`);
+  }
+  const targetPath = join(root, "target");
+  const targetMetadata = lstatSync(targetPath);
+  if (targetMetadata.isSymbolicLink() || !targetMetadata.isDirectory()) {
+    throw new Error(
+      `local package bundle target is not a real repository directory: ${targetPath}`,
+    );
+  }
+  const targetRoot = realpathSync(targetPath);
+  const resolved = realpathSync(candidate);
+  if (resolved !== targetRoot && !resolved.startsWith(`${targetRoot}${sep}`)) {
+    throw new Error(`local package bundle helper escaped the repository target: ${candidate}`);
+  }
+  return candidate;
 }
 
-function copyPublishedTree(source, destination, root, identity) {
-  assertDirectoryIdentity(root, identity);
-  for (const entry of readdirSync(source, { withFileTypes: true })) {
-    const sourcePath = join(source, entry.name);
-    const destinationPath = join(destination, entry.name);
-    if (entry.isDirectory()) {
-      mkdirSync(destinationPath);
-      assertDirectoryIdentity(root, identity);
-      copyPublishedTree(sourcePath, destinationPath, root, identity);
-      continue;
-    }
-    if (!entry.isFile()) {
-      throw new Error(`local package bundle staging contains an unsupported entry: ${sourcePath}`);
-    }
-    copyFileSync(sourcePath, destinationPath, constants.COPYFILE_EXCL);
-    assertDirectoryIdentity(root, identity);
+export function runSecurePublisher(
+  staging,
+  output,
+  {
+    root = ROOT,
+    platform = process.platform,
+    execute = runCommand,
+    stagingParent = realpathSync(dirname(staging)),
+    outputParent = realpathSync(dirname(output)),
+    stagingIdentity = directoryIdentity(staging),
+    outputParentIdentity = directoryIdentity(outputParent),
+  } = {},
+) {
+  const helper = securePublisherPath(root, platform);
+  const options = {
+    cwd: root,
+    env: process.env,
+    label: `checking the repository-built ${SECURE_PUBLISHER_NAME}`,
+  };
+  const version = execute(helper, ["--version"], options).trim();
+  if (version !== `${SECURE_PUBLISHER_NAME} ${SECURE_PUBLISHER_VERSION}`) {
+    throw new Error(
+      `local package bundle helper provenance is invalid; expected ${SECURE_PUBLISHER_NAME} ${SECURE_PUBLISHER_VERSION}`,
+    );
+  }
+  const stagingPath = join(stagingParent, basename(staging));
+  const outputPath = join(outputParent, basename(output));
+  const expectedIdentityArgs = [
+    String(stagingIdentity.device),
+    String(stagingIdentity.inode),
+    String(outputParentIdentity.device),
+    String(outputParentIdentity.inode),
+  ];
+  try {
+    execute(helper, ["publish", stagingPath, outputPath, ...expectedIdentityArgs], {
+      ...options,
+      label: "publishing the local bundle with retained descriptors",
+    });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    throw new Error(`${message}; staging retained at ${staging}`, { cause: error });
   }
 }
 
-export function publishBundle(staging, output, { afterClaim = () => {} } = {}) {
-  const identity = claimDestination(output);
-  afterClaim(output, identity);
-  copyPublishedTree(staging, output, output, identity);
+let activePublication = false;
+
+export function publishBundle(
+  staging,
+  output,
+  {
+    publisher = runSecurePublisher,
+    stagingParent = realpathSync(dirname(staging)),
+    outputParent = realpathSync(dirname(output)),
+    stagingIdentity = directoryIdentity(staging),
+    outputParentIdentity = directoryIdentity(outputParent),
+  } = {},
+) {
+  if (activePublication) {
+    throw new Error("local package bundle publication is already running in this process");
+  }
+  activePublication = true;
+  try {
+    publisher(staging, output, {
+      stagingParent,
+      outputParent,
+      stagingIdentity,
+      outputParentIdentity,
+    });
+  } finally {
+    activePublication = false;
+  }
 }
 
 function writeConsumer(directory, bundleDirectory, records) {
@@ -319,7 +388,7 @@ export function parseArguments(argumentsList = process.argv.slice(2)) {
   return Object.freeze({ outputDirectory: args[0] });
 }
 
-export function runLocalPackageBundle({
+function runLocalPackageBundleUnchecked({
   root = ROOT,
   outputDirectory,
   nodeVersion = process.versions.node,
@@ -344,7 +413,10 @@ export function runLocalPackageBundle({
   assertExternalOutput(root, output);
   assertDestinationAbsent(output);
   mkdirSync(dirname(output), { recursive: true });
+  const outputParent = realpathSync(dirname(output));
   const staging = mkdtempSync(join(dirname(output), `.${basename(output)}.tmp-`));
+  const stagingIdentity = directoryIdentity(staging);
+  const outputParentIdentity = directoryIdentity(outputParent);
   const cacheDirectory = mkdtempSync(join(tmpdir(), "sytui-local-bundle-npm-"));
   const packageOutput = join(staging, PACKAGED_CLOSURE_PACKAGE_DIRECTORY);
   const exampleOutput = join(staging, PACKAGED_CLOSURE_EXAMPLE_DIRECTORY);
@@ -400,11 +472,29 @@ export function runLocalPackageBundle({
     if (actual.size !== expected.size || [...actual].some((entry) => !expected.has(entry))) {
       throw new Error("local package bundle output contains unexpected files");
     }
-    publish(staging, output);
+    publish(staging, output, {
+      stagingParent: outputParent,
+      outputParent,
+      stagingIdentity,
+      outputParentIdentity,
+    });
     return Object.freeze({ directory: output, manifest: Object.freeze(manifest) });
   } finally {
-    rmSync(staging, { force: true, recursive: true });
     rmSync(cacheDirectory, { force: true, recursive: true });
+  }
+}
+
+let activeBundle = false;
+
+export function runLocalPackageBundle(options = {}) {
+  if (activeBundle) {
+    throw new Error("local package bundle is already running in this process");
+  }
+  activeBundle = true;
+  try {
+    return runLocalPackageBundleUnchecked(options);
+  } finally {
+    activeBundle = false;
   }
 }
 
