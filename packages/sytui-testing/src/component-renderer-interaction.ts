@@ -51,7 +51,6 @@ import {
   isNodeId,
   isViewport,
 } from "./component-renderer-options.ts";
-import { completeSelectionPointer } from "./component-renderer-selection.ts";
 
 export interface ComponentTestInteractionCallbacks {
   readonly options: ComponentTestRendererOptions;
@@ -100,6 +99,11 @@ export class ComponentTestInteraction {
         onCommandAsync: async (invocation) => this.#dispatchCommand(invocation),
         onKeyAsync: (event) => this.#dispatchKey(event),
         onMouseAsync: (event) => {
+          this.#selectionPointerEvents.add(event);
+          return this.#callbacks.onSelectionPointer(event).handled;
+        },
+        onPointerContinuation: (event) => {
+          if (this.#selectionPointerEvents.has(event)) return false;
           this.#selectionPointerEvents.add(event);
           return this.#callbacks.onSelectionPointer(event).handled;
         },
@@ -371,12 +375,7 @@ export class ComponentTestInteraction {
     if (!active.ok) return active;
     this.#pendingActionError = null;
     const focusedBefore = this.#host.snapshot.focusedNodeId;
-    const result = completeSelectionPointer(
-      event,
-      await this.#host.dispatchAsync(event),
-      this.#selectionPointerEvents,
-      this.#callbacks.onSelectionPointer,
-    );
+    const result = await this.#host.dispatchAsync(event);
     if (!result.ok) {
       const actionError = this.#pendingActionError;
       this.#pendingActionError = null;

@@ -82,6 +82,7 @@ function hostFixture(
     readonly onMouseAsync?: (
       event: InputMouseEvent,
     ) => InputInteractionHandlerResult | Promise<InputInteractionHandlerResult>;
+    readonly onPointerContinuation?: (event: InputMouseEvent) => InputInteractionHandlerResult;
     readonly onPaste?: (text: string) => InputInteractionHandlerResult;
     readonly onPasteAsync?: (
       text: string,
@@ -110,6 +111,7 @@ function hostFixture(
     onCommandAsync: overrides.onCommandAsync,
     onMouse: overrides.onMouse,
     onMouseAsync: overrides.onMouseAsync,
+    onPointerContinuation: overrides.onPointerContinuation,
     onPaste:
       overrides.onPaste === undefined ? undefined : (event) => overrides.onPaste?.(event.text),
     onPasteAsync:
@@ -1088,6 +1090,49 @@ describe("SyTUI input interaction host", () => {
       }),
     ).toMatchObject({ ok: true, value: { handled: true } });
     expect(asyncSeen[0]).toMatchObject({ modifiers: ["ctrl", "shift"], delta: 1 });
+  });
+
+  it("continues renderer pointer selection after custom and failed widget routes", () => {
+    const phases: string[] = [];
+    const custom = hostFixture({
+      onMouse: () => true,
+      onPointerContinuation: (event) => {
+        phases.push(event.action);
+        return true;
+      },
+    });
+    expect(custom.host.dispatch(firstEvent(parse(`${escape}[<0;3;1M`)))).toMatchObject({
+      ok: true,
+      value: { handled: true },
+    });
+    expect(custom.host.dispatch(firstEvent(parse(`${escape}[<32;4;1M`)))).toMatchObject({
+      ok: true,
+      value: { handled: true },
+    });
+    expect(custom.host.dispatch(firstEvent(parse(`${escape}[<32;20;1m`)))).toMatchObject({
+      ok: true,
+      value: { handled: true },
+    });
+    expect(phases).toEqual(["move", "release"]);
+
+    const failedPhases: string[] = [];
+    const failed = hostFixture({
+      onCommand: () => {
+        throw new Error("widget release failed");
+      },
+      onPointerContinuation: (event) => {
+        failedPhases.push(event.action);
+        return true;
+      },
+    });
+    expect(failed.host.dispatch(firstEvent(parse(`${escape}[<0;3;2M`)))).toMatchObject({
+      ok: true,
+    });
+    expect(failed.host.dispatch(firstEvent(parse(`${escape}[<0;3;2m`)))).toMatchObject({
+      ok: false,
+      error: { operation: "interaction.input.command" },
+    });
+    expect(failedPhases).toEqual(["release"]);
   });
 
   it("forwards every coalesced wheel sample to fallback mouse handlers", async () => {

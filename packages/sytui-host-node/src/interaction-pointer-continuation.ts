@@ -1,0 +1,30 @@
+import type { InteractionResult } from "@sytui/core";
+import type { InputMouseEvent, InputParserEvent } from "./input-parser-types.ts";
+import type { InputInteractionMouseHandler, InputInteractionReceipt } from "./interaction-host.ts";
+
+export function continuePointerDispatch(
+  event: InputParserEvent,
+  result: InteractionResult<InputInteractionReceipt>,
+  handler: InputInteractionMouseHandler | undefined,
+): InteractionResult<InputInteractionReceipt> {
+  if (handler === undefined || event.type !== "mouse" || !isPointerContinuation(event.action)) {
+    return result;
+  }
+  let handled = false;
+  try {
+    handled = handler(event) === true;
+  } catch {
+    return result;
+  }
+  if (!result.ok || !handled) return result;
+  return Object.freeze({
+    ok: true as const,
+    value: Object.freeze({ ...result.value, handled: true }),
+  });
+}
+
+function isPointerContinuation(
+  action: InputMouseEvent["action"],
+): action is "cancel" | "move" | "release" {
+  return action === "cancel" || action === "move" || action === "release";
+}

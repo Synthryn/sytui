@@ -119,6 +119,9 @@ export function createFacadeInteractionHost(
     ...(options.onKeyAsync === undefined ? {} : { onKeyAsync: options.onKeyAsync }),
     ...(options.onMouse === undefined ? {} : { onMouse: options.onMouse }),
     ...(options.onMouseAsync === undefined ? {} : { onMouseAsync: options.onMouseAsync }),
+    ...(options.onPointerContinuation === undefined
+      ? {}
+      : { onPointerContinuation: options.onPointerContinuation }),
     ...(options.onPaste === undefined ? {} : { onPaste: options.onPaste }),
     ...(options.onPasteAsync === undefined ? {} : { onPasteAsync: options.onPasteAsync }),
     ...(options.onResize === undefined ? {} : { onResize: options.onResize }),

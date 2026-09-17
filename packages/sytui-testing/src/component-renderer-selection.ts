@@ -1,7 +1,5 @@
 import type {
   InputKeyEvent,
-  InputInteractionHost,
-  InputParserEvent,
   InputMouseEvent,
   NativeFrameSnapshot,
   NativeTextSelection,
@@ -10,31 +8,6 @@ import { DEFAULT_UNICODE_PROFILE } from "@sytui/core";
 import type { ComponentTestOutput } from "./component-renderer-types.ts";
 import type { TextSelectionController, TextSelectionFrame } from "@sytui/controllers";
 import type { ComponentSemanticRender } from "./component-renderer-commit.ts";
-
-type HostDispatchResult = Awaited<ReturnType<InputInteractionHost["dispatchAsync"]>>;
-
-export function completeSelectionPointer(
-  event: InputParserEvent,
-  result: HostDispatchResult,
-  dispatchedEvents: WeakSet<object>,
-  onSelectionPointer: (event: InputMouseEvent) => { readonly handled: boolean },
-): HostDispatchResult {
-  if (
-    !result.ok ||
-    event.type !== "mouse" ||
-    !selectionPointerContinuation(event.action) ||
-    dispatchedEvents.has(event)
-  ) {
-    return result;
-  }
-  dispatchedEvents.add(event);
-  const selected = onSelectionPointer(event);
-  if (!selected.handled) return result;
-  return Object.freeze({
-    ok: true as const,
-    value: Object.freeze({ ...result.value, handled: true }),
-  });
-}
 
 export function selectionCallbacks(
   controller: TextSelectionController,
@@ -119,10 +92,4 @@ function sameSelectionFrame(
       span.selectable === (candidate.selectable !== false)
     );
   });
-}
-
-function selectionPointerContinuation(
-  action: InputMouseEvent["action"],
-): action is "cancel" | "move" | "release" {
-  return action === "cancel" || action === "move" || action === "release";
 }

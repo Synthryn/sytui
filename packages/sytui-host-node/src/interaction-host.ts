@@ -44,11 +44,7 @@ import {
   hoverOwnerFor,
   type MouseDispatchOptions,
 } from "./interaction-mouse.ts";
-import {
-  dispatchPaste as dispatchPasteInput,
-  dispatchPasteAsync as dispatchPasteInputAsync,
-  pasteReceipt,
-} from "./interaction-keyboard.ts";
+import { dispatchHostPaste, dispatchHostPasteAsync } from "./interaction-host-paste.ts";
 import { createInteractionReceipt, failure } from "./interaction-dispatch-support.ts";
 import {
   dispatchInteractionFocus,
@@ -77,6 +73,7 @@ import {
 } from "./interaction-dispatch-queue.ts";
 import { repeatWheelReceipt, repeatWheelReceiptAsync } from "./interaction-wheel-receipts.ts";
 import { InputInteractionElementLifecycle } from "./interaction-element-lifecycle.ts";
+import { continuePointerDispatch } from "./interaction-pointer-continuation.ts";
 import { InputInteractionHostOperations } from "./interaction-host-operations.ts";
 import {
   nativeCaptureEligible,
@@ -187,6 +184,8 @@ export interface InputInteractionHostOptions {
   /** Fallback mouse handler used when no semantic pointer command matches. */
   readonly onMouse?: InputInteractionMouseHandler;
   readonly onMouseAsync?: InputInteractionAsyncMouseHandler;
+  /** Renderer-owned continuation for an active primary-pointer selection. */
+  readonly onPointerContinuation?: InputInteractionMouseHandler;
   readonly onPaste?: InputInteractionPasteHandler;
   readonly onPasteAsync?: InputInteractionAsyncPasteHandler;
   readonly onResize?: (event: InputResizeEvent) => void;
@@ -239,6 +238,7 @@ export class InputInteractionHost {
   readonly #onKeyAsync: InputInteractionAsyncKeyHandler | undefined;
   readonly #onMouse: InputInteractionMouseHandler | undefined;
   readonly #onMouseAsync: InputInteractionAsyncMouseHandler | undefined;
+  readonly #onPointerContinuation: InputInteractionMouseHandler | undefined;
   readonly #onPaste: InputInteractionPasteHandler | undefined;
   readonly #onPasteAsync: InputInteractionAsyncPasteHandler | undefined;
   readonly #onResize: ((event: InputResizeEvent) => void) | undefined;
@@ -334,6 +334,7 @@ export class InputInteractionHost {
     this.#onKeyAsync = options.onKeyAsync;
     this.#onMouse = options.onMouse;
     this.#onMouseAsync = options.onMouseAsync;
+    this.#onPointerContinuation = options.onPointerContinuation;
     this.#onPaste = options.onPaste;
     this.#onPasteAsync = options.onPasteAsync;
     this.#onResize = options.onResize;
@@ -507,7 +508,13 @@ export class InputInteractionHost {
           result = dispatchInteractionText(this.lifecycleContext(), event);
           break;
         case "paste":
-          result = this.dispatchPaste(event);
+          result = dispatchHostPaste(
+            event,
+            this.#onPaste,
+            this.#onPasteAsync !== undefined,
+            this.#focus.state.focusedNodeId,
+            this.#receipt,
+          );
           break;
         case "control":
         case "eof":
@@ -576,9 +583,15 @@ export class InputInteractionHost {
           case "resize":
             return dispatchInteractionResizeAsync(this.lifecycleContext(dispatchGeneration), event);
           case "text":
-            return this.dispatchTextAsync(event, dispatchGeneration);
+            return dispatchInteractionTextAsync(this.lifecycleContext(dispatchGeneration), event);
           case "paste":
-            return this.dispatchPasteAsync(event);
+            return dispatchHostPasteAsync(
+              event,
+              this.#onPasteAsync ?? this.#onPaste,
+              this.#lifecycle,
+              this.#focus.state.focusedNodeId,
+              this.#receipt,
+            );
           case "control":
           case "eof":
           case "error":
@@ -589,13 +602,17 @@ export class InputInteractionHost {
               const cancelled = await this.cancelPointerAsync(dispatchGeneration);
               if (!cancelled.ok) return failure(cancelled.error);
             }
-            return this.dispatchSignalAsync(event, dispatchGeneration);
+            return dispatchInteractionSignalAsync(this.lifecycleContext(dispatchGeneration), event);
         }
       })();
       if (!result.ok && result.error === ASYNC_INTERACTION_ABORTED) {
         return this.ignoredReceipt(event);
       }
-      return this.#operations.finishDispatch(result, previousFocus, previousHover);
+      return continuePointerDispatch(
+        event,
+        this.#operations.finishDispatch(result, previousFocus, previousHover),
+        this.#onPointerContinuation,
+      );
     } finally {
       this.#nativeHitTest = previousNativeHitTest;
     }
@@ -780,12 +797,16 @@ export class InputInteractionHost {
     previousFocus: bigint | null = this.#focus.state.focusedNodeId,
     previousHover: bigint | null = hoverOwnerFor(this.#pointer),
   ): InteractionResult<InputInteractionReceipt> {
-    return this.#operations.dispatchMouse(
+    return continuePointerDispatch(
       event,
-      wheelDelta,
-      wheelDeltaColumn,
-      previousFocus,
-      previousHover,
+      this.#operations.dispatchMouse(
+        event,
+        wheelDelta,
+        wheelDeltaColumn,
+        previousFocus,
+        previousHover,
+      ),
+      this.#onPointerContinuation,
     );
   }
 
@@ -797,14 +818,16 @@ export class InputInteractionHost {
     previousFocus: bigint | null = this.#focus.state.focusedNodeId,
     previousHover: bigint | null = hoverOwnerFor(this.#pointer),
   ): Promise<InteractionResult<InputInteractionReceipt>> {
-    return this.#operations.dispatchMouseAsync(
-      event,
-      dispatchGeneration,
-      wheelDelta,
-      wheelDeltaColumn,
-      previousFocus,
-      previousHover,
-    );
+    return this.#operations
+      .dispatchMouseAsync(
+        event,
+        dispatchGeneration,
+        wheelDelta,
+        wheelDeltaColumn,
+        previousFocus,
+        previousHover,
+      )
+      .then((result) => continuePointerDispatch(event, result, this.#onPointerContinuation));
   }
 
   private mouseDispatchOptions(
@@ -844,37 +867,5 @@ export class InputInteractionHost {
     dispatchGeneration = this.#dispatchGeneration,
   ): Promise<InteractionResult<InputInteractionReceipt>> {
     return dispatchInteractionFocusAsync(this.lifecycleContext(dispatchGeneration), event);
-  }
-
-  private dispatchSignalAsync(
-    event: InputSignalEvent,
-    dispatchGeneration = this.#dispatchGeneration,
-  ): Promise<InteractionResult<InputInteractionReceipt>> {
-    return dispatchInteractionSignalAsync(this.lifecycleContext(dispatchGeneration), event);
-  }
-
-  private dispatchTextAsync(
-    event: InputTextEvent,
-    dispatchGeneration = this.#dispatchGeneration,
-  ): Promise<InteractionResult<InputInteractionReceipt>> {
-    return dispatchInteractionTextAsync(this.lifecycleContext(dispatchGeneration), event);
-  }
-
-  private dispatchPaste(event: InputPasteEvent): InteractionResult<InputInteractionReceipt> {
-    const handled = dispatchPasteInput(event, this.#onPaste, this.#onPasteAsync !== undefined);
-    if (!handled.ok) return handled;
-    return pasteReceipt(event, handled.value, this.#focus.state.focusedNodeId, this.#receipt);
-  }
-
-  private async dispatchPasteAsync(
-    event: InputPasteEvent,
-  ): Promise<InteractionResult<InputInteractionReceipt>> {
-    const handled = await dispatchPasteInputAsync(
-      event,
-      this.#onPasteAsync ?? this.#onPaste,
-      this.#lifecycle,
-    );
-    if (!handled.ok) return handled;
-    return pasteReceipt(event, handled.value, this.#focus.state.focusedNodeId, this.#receipt);
   }
 }

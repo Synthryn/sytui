@@ -89,6 +89,7 @@ export function createPublicInteraction(
                   onMouse: selectionPointerBridge?.onMouse,
                 }),
             onMouseAsync: selectionPointerBridge?.onMouseAsync,
+            onPointerContinuation: selectionPointerBridge?.onPointerContinuation,
           }),
       onResize: (event): void => {
         if (seedingViewport) return;
@@ -109,10 +110,9 @@ export function createPublicInteraction(
   );
   seedingViewport = false;
   const surface = createSytuiInteractionSurface(interaction, onInterrupt, interactionLifecycle);
-  const selectionSurface = selectionPointerBridge?.wrap(surface) ?? surface;
   return Object.freeze([
     interaction,
-    selectionSurface,
+    surface,
     async (operation): Promise<void> => {
       nativeResizeSuppressed += 1;
       try {
