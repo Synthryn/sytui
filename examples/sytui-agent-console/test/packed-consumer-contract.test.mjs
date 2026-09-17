@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { mkdtemp, mkdir, symlink, writeFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -12,6 +13,11 @@ import {
   assertTrustedFile,
   inspectInstalledTree,
 } from "./packed-consumer-contract.mjs";
+
+const lockfileWithEntry = (entry) => ({
+  lockfileVersion: 3,
+  packages: { "": { dependencies: { sytui: "file:sytui.tgz" } }, "node_modules/sytui": entry },
+});
 
 void test("rejects loader injection from inherited environment", () => {
   assert.throws(
@@ -100,6 +106,61 @@ void test("rejects a nested installed symlink escaping node_modules", async () =
     await writeFile(join(root, "outside.json"), "{}");
     await symlink(join(root, "outside.json"), join(nodeModules, "forged-link"));
     await assert.rejects(() => inspectInstalledTree(nodeModules), /escapes/u);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+void test("requires every lock entry to resolve to its exact archive and integrity", async () => {
+  const root = await mkdtemp(join(tmpdir(), "sytui-packed-lock-"));
+  try {
+    const nodeModules = join(root, "node_modules");
+    const archive = join(root, "sytui.tgz");
+    await mkdir(nodeModules, { recursive: true });
+    await writeFile(archive, "archive");
+    const canonicalArchive = join(root, "sytui.tgz");
+    const integrity = `sha512-${createHash("sha512").update("archive").digest("base64")}`;
+    const context = {
+      consumerRoot: root,
+      nodeModulesRoot: nodeModules,
+      archivePaths: new Set([canonicalArchive]),
+      archiveIntegrities: new Map([[canonicalArchive, integrity]]),
+      archivePackages: new Map([[canonicalArchive, { name: "sytui", version: "0.0.0" }]]),
+    };
+    assert.throws(
+      () =>
+        assertLocalLockfile({
+          ...context,
+          lockfile: lockfileWithEntry({ integrity, version: "0.0.0" }),
+        }),
+      /resolution is invalid/u,
+    );
+    assert.throws(
+      () =>
+        assertLocalLockfile({
+          ...context,
+          lockfile: lockfileWithEntry({ resolved: "file:sytui.tgz", version: "0.0.0" }),
+        }),
+      /no expected integrity|integrity changed/u,
+    );
+    assert.throws(
+      () =>
+        assertLocalLockfile({
+          ...context,
+          lockfile: {
+            lockfileVersion: 3,
+            packages: {
+              "": { dependencies: { sytui: "file:sytui.tgz" } },
+              "node_modules/@sytui/core": {
+                resolved: "file:sytui.tgz",
+                integrity,
+                version: "0.0.0",
+              },
+            },
+          },
+        }),
+      /archive package differs/u,
+    );
   } finally {
     await rm(root, { recursive: true, force: true });
   }

@@ -83,6 +83,7 @@ export function assertLocalLockfile({
   lockfile,
   archivePaths,
   archiveIntegrities = new Map(),
+  archivePackages = new Map(),
 }) {
   if (
     lockfile?.lockfileVersion !== 3 ||
@@ -108,7 +109,11 @@ export function assertLocalLockfile({
       throw new Error(`packed external consumer lock root ${field} is invalid`);
     }
     for (const [name, value] of Object.entries(dependencies)) {
-      assertLockedResolution(value, consumerRoot, archivePaths, name);
+      const archive = assertLockedResolution(value, consumerRoot, archivePaths, name);
+      const expectedPackage = archivePackages.get(archive);
+      if (archivePackages.size > 0 && expectedPackage?.name !== name) {
+        throw new Error(`packed external consumer lock root archive package differs: ${name}`);
+      }
     }
   }
   for (const [packagePath, entry] of Object.entries(lockfile.packages)) {
@@ -136,6 +141,19 @@ export function assertLocalLockfile({
     }
     if (entry.integrity !== expectedIntegrity) {
       throw new Error(`packed external consumer lock integrity changed: ${packagePath}`);
+    }
+    const expectedPackage = archivePackages.get(archive);
+    if (archivePackages.size > 0 && expectedPackage === undefined) {
+      throw new Error(
+        `packed external consumer lock archive is not an exact package member: ${packagePath}`,
+      );
+    }
+    if (
+      expectedPackage !== undefined &&
+      (entry.version !== expectedPackage.version ||
+        packageNameFromLockPath(packagePath) !== expectedPackage.name)
+    ) {
+      throw new Error(`packed external consumer lock archive package differs: ${packagePath}`);
     }
   }
 }
@@ -181,16 +199,33 @@ function assertLockedResolution(value, consumerRoot, archivePaths, label) {
     throw new Error(`packed external consumer lock has an unsupported resolution: ${value}`);
   }
   const archive = resolve(consumerRoot, value.slice("file:".length));
+  if (!archivePaths.has(archive)) {
+    let canonicalCandidate;
+    try {
+      canonicalCandidate = realpathSync(archive);
+    } catch {
+      canonicalCandidate = undefined;
+    }
+    if (canonicalCandidate === undefined || !archivePaths.has(canonicalCandidate)) {
+      throw new Error(`packed external consumer lock archive is outside its pack set: ${value}`);
+    }
+  }
   let canonical = archive;
   try {
     canonical = realpathSync(archive);
+    if (!statSync(canonical).isFile()) throw new Error();
   } catch {
-    // The membership check below reports a concise missing archive failure.
+    throw new Error(`packed external consumer lock archive is unavailable: ${label}`);
   }
   if (!archivePaths.has(archive) && !archivePaths.has(canonical)) {
     throw new Error(`packed external consumer lock archive is outside its pack set: ${value}`);
   }
-  return archivePaths.has(archive) ? archive : canonical;
+  return archivePaths.has(canonical) ? canonical : archive;
+}
+
+function packageNameFromLockPath(packagePath) {
+  const segments = packagePath.slice("node_modules/".length).split("/");
+  return segments[0]?.startsWith("@") ? `${segments[0]}/${segments[1] ?? ""}` : (segments[0] ?? "");
 }
 
 function canonicalJson(value) {
