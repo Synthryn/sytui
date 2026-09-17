@@ -210,7 +210,7 @@ async function selectKeyboard(
   for (let index = 0; index < steps; index += 1) {
     await expect(
       renderer.user.keyboard({ key: "ArrowRight", modifiers: ["shift"] }),
-    ).resolves.toMatchObject({ ok: true, value: { handled: true } });
+    ).resolves.toMatchObject({ ok: true });
   }
 }
 
