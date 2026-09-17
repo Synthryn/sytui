@@ -97,6 +97,23 @@ async function cloneFixture(source, destination) {
   }
 }
 
+async function fixtureInventory(root, prefix = "") {
+  const entries = [];
+  for (const entry of await readdir(root, { withFileTypes: true })) {
+    if (entry.name === "node_modules" || entry.name === "target") continue;
+    const relativePath = path.join(prefix, entry.name);
+    const pathname = path.join(root, entry.name);
+    if (entry.isDirectory()) {
+      entries.push(...(await fixtureInventory(pathname, relativePath)));
+    } else if (entry.isSymbolicLink()) {
+      entries.push([relativePath, `symlink:${await readlink(pathname)}`]);
+    } else if (entry.isFile()) {
+      entries.push([relativePath, `file:${sha256(await readFile(pathname))}`]);
+    }
+  }
+  return entries.toSorted(([left], [right]) => left.localeCompare(right));
+}
+
 async function preparedFixture(result) {
   const match = result.stdout.match(/^sytui: adversarial fixture ready: (.+)$/mu);
   assert.ok(match?.[1], "prepared smoke did not report its fixture directory");
@@ -139,6 +156,7 @@ void test("packed pipeline rejects native and style mutations after one positive
     assert.equal(clean.status, 0, diagnostics(clean));
     assert.match(clean.stdout, successText);
     fixture = await preparedFixture(clean);
+    const baselineInventory = await fixtureInventory(fixture.exportRoot);
 
     for (const mutation of [
       "native-host-corrupt",
@@ -153,6 +171,7 @@ void test("packed pipeline rejects native and style mutations after one positive
       assert.notEqual(result.status, 0, mutation);
       assert.doesNotMatch(diagnostics(result), successText, mutation);
       assert.match(diagnostics(result), mutationDiagnostics.get(mutation), mutation);
+      assert.deepEqual(await fixtureInventory(fixture.exportRoot), baselineInventory, mutation);
     }
   } finally {
     await writeFile(stylePath, originalStyle);
