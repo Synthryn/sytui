@@ -25,6 +25,7 @@ import {
 } from "../../../scripts/packaged-closure.mjs";
 import {
   assertExactInternalPins,
+  assertExactNativeClosureEntries,
   assertLocalLockfile,
   assertManifestMatches,
   assertNoLoaderEnvironment,
@@ -302,35 +303,32 @@ async function assertArchiveBytesEqual(candidate, fresh, name, environment) {
 }
 
 async function exportRecordedRevision(sourceRevision, temporaryDirectory, environment) {
-  const archive = assertPathWithin(
-    temporaryDirectory,
-    path.join(temporaryDirectory, "source.tar"),
-    "source export archive",
-  );
   const exportRoot = assertPathWithin(
     temporaryDirectory,
     path.join(temporaryDirectory, "export"),
     "source export",
   );
-  await mkdir(exportRoot, { recursive: true });
   await execFileAsync(
     GIT_COMMAND,
-    ["archive", "--format=tar", "--output", archive, sourceRevision],
+    ["clone", "--no-local", "--no-checkout", "--no-tags", repositoryDirectory, exportRoot],
     {
       cwd: repositoryDirectory,
       env: environment,
       maxBuffer: 1_000_000,
     },
   );
-  await execFileAsync(TAR_COMMAND, ["-xf", archive, "-C", exportRoot], {
-    cwd: repositoryDirectory,
-    env: environment,
-    maxBuffer: 1_000_000,
-  });
+  await execFileAsync(
+    GIT_COMMAND,
+    ["--no-pager", "-C", exportRoot, "checkout", "--detach", sourceRevision],
+    {
+      cwd: repositoryDirectory,
+      env: environment,
+      maxBuffer: 1_000_000,
+    },
+  );
   await assertFreshExportSources(exportRoot);
   await assertExportSymlinks(exportRoot, exportRoot);
   return Object.freeze({
-    archive: assertTrustedFile(archive, "source export archive"),
     exportRoot,
   });
 }
@@ -504,25 +502,9 @@ async function restoreCandidateArtifacts(candidate, exportRoot, environment) {
   if (nativeMembers.size === 0) {
     throw new Error("packed external consumer candidate has no native host artifacts");
   }
-  return async () => {
-    const styleMembers = await copyArchiveMembers(
-      candidate,
-      [
-        "package/dist/style-bundle.bin",
-        "package/dist/style-bundle.json",
-        "package/dist/style-bundle.manifest.json",
-        "package/dist/style-bundle.map.json",
-      ],
-      hostRoot,
-      environment,
-    );
-    if (styleMembers.size === 0) {
-      throw new Error("packed external consumer candidate has no style bundle artifact");
-    }
-  };
 }
 
-async function restoreLocalArtifacts(exportRoot, sourceRevision) {
+async function restoreLocalArtifacts(exportRoot) {
   const sourceHostRoot = path.join(repositoryDirectory, "packages/sytui-host-node");
   const sourceNativeRoot = path.join(sourceHostRoot, "dist/native");
   const destinationHostRoot = path.join(exportRoot, "packages/sytui-host-node");
@@ -536,79 +518,175 @@ async function restoreLocalArtifacts(exportRoot, sourceRevision) {
   if (!nativeMetadata.isDirectory() || nativeMetadata.isSymbolicLink()) {
     throw new Error("packed external consumer native artifacts must be a real directory");
   }
-  const nativeEntries = await readdir(sourceNativeRoot, { withFileTypes: true });
-  const attestations = nativeEntries.filter(
-    (entry) => entry.isFile() && entry.name.endsWith(".provenance.json"),
-  );
-  if (attestations.length === 0) {
-    throw new Error("packed external consumer native artifacts have no provenance attestations");
-  }
-  for (const entry of attestations) {
-    const metadata = JSON.parse(await readFile(path.join(sourceNativeRoot, entry.name), "utf8"));
-    if (metadata?.sourceRevision !== sourceRevision) {
-      throw new Error(`packed external consumer native artifact revision is stale: ${entry.name}`);
-    }
-    if (
-      typeof metadata.artifact !== "string" ||
-      !/^[0-9a-f]{64}$/u.test(metadata.sha256 ?? "") ||
-      !Number.isSafeInteger(metadata.size) ||
-      metadata.size < 1
-    ) {
-      throw new Error(
-        `packed external consumer native artifact metadata is invalid: ${entry.name}`,
-      );
-    }
-    const artifactPath = assertPathWithin(
-      sourceHostRoot,
-      path.resolve(sourceHostRoot, metadata.artifact),
-      "native artifact",
-    );
-    const artifactMetadata = await lstat(artifactPath);
-    if (!artifactMetadata.isFile() || artifactMetadata.isSymbolicLink()) {
-      throw new Error(
-        `packed external consumer native artifact is not a regular file: ${entry.name}`,
-      );
-    }
-    const artifactBytes = await readFile(artifactPath);
-    if (artifactBytes.byteLength !== metadata.size || sha256(artifactBytes) !== metadata.sha256) {
-      throw new Error(`packed external consumer native artifact hash is stale: ${entry.name}`);
-    }
-  }
   await cp(sourceNativeRoot, destinationNativeRoot, {
     recursive: true,
     verbatimSymlinks: true,
   });
   await assertExportSymlinks(exportRoot, destinationNativeRoot);
+}
 
-  return async () => {
-    const styleNames = [
-      "style-bundle.bin",
-      "style-bundle.json",
-      "style-bundle.manifest.json",
-      "style-bundle.map.json",
-    ];
-    let copied = 0;
-    for (const name of styleNames) {
-      const source = path.join(sourceHostRoot, "dist", name);
-      let metadata;
-      try {
-        metadata = await lstat(source);
-      } catch (cause) {
-        if (cause?.code === "ENOENT") continue;
-        throw cause;
-      }
-      if (!metadata.isFile() || metadata.isSymbolicLink()) {
-        throw new Error(`packed external consumer style artifact is not a regular file: ${name}`);
-      }
-      const destination = path.join(destinationHostRoot, "dist", name);
-      await mkdir(path.dirname(destination), { recursive: true });
-      await cp(source, destination, { force: true, verbatimSymlinks: true });
-      copied += 1;
+async function assertExactNativeClosure(exportRoot) {
+  const packageRoot = path.join(exportRoot, "packages/sytui-host-node");
+  const nativeRoot = path.join(exportRoot, "packages/sytui-host-node/dist/native");
+  const manifest = JSON.parse(await readFile(path.join(nativeRoot, "manifest.json"), "utf8"));
+  const expected = new Set([
+    "manifest.json",
+    "checksums.json",
+    "provenance.json",
+    "provenance-attestation.json",
+  ]);
+  for (const record of manifest.artifacts ?? []) {
+    if (record?.available !== true) continue;
+    for (const relativePath of [record.artifact, record.attestation, `${record.artifact}.sha256`]) {
+      const absolutePath = assertPathWithin(
+        packageRoot,
+        path.resolve(packageRoot, relativePath),
+        "native closure",
+      );
+      expected.add(path.relative(nativeRoot, absolutePath).split(path.sep).join("/"));
     }
-    if (copied === 0) {
-      throw new Error("packed external consumer built export has no style bundle artifacts");
+  }
+  const entries = await readdir(nativeRoot, { withFileTypes: true });
+  const actual = new Set();
+  for (const entry of entries) {
+    if (!entry.isFile() || entry.isSymbolicLink()) {
+      throw new Error(`packed external consumer native closure entry is not a file: ${entry.name}`);
     }
-  };
+    actual.add(entry.name);
+  }
+  assertExactNativeClosureEntries(actual, expected);
+}
+
+async function verifyExportedNativeClosure(exportRoot, sourceRevision) {
+  const provenance = await import(
+    pathToFileURL(path.join(exportRoot, "packages/sytui/scripts/native-provenance.mjs")).href
+  );
+  const hostRoot = path.join(exportRoot, "packages/sytui-host-node");
+  const config = JSON.parse(await readFile(path.join(hostRoot, "native-artifacts.json"), "utf8"));
+  const manifest = JSON.parse(
+    await readFile(path.join(hostRoot, "dist/native/manifest.json"), "utf8"),
+  );
+  const sourceTreeSha256 = provenance.sourceTreeSha256(exportRoot);
+  for (const record of manifest.artifacts ?? []) {
+    if (record?.available !== true) continue;
+    const cell = config.cells?.find((candidate) => candidate?.id === record.cell);
+    if (cell === undefined) {
+      throw new Error(
+        `packed external consumer native manifest has no config cell: ${record.cell}`,
+      );
+    }
+    provenance.assertNativeArtifactAttestation({
+      artifactPath: path.join(hostRoot, cell.artifact),
+      artifactRelativePath: cell.artifact,
+      metadataPath: path.join(hostRoot, cell.attestation),
+      expectedCell: cell,
+      expectedTarget: provenance.cellTargetDescriptor(cell),
+      expectedSourceRevision: sourceRevision,
+      expectedSourceTreeSha256: sourceTreeSha256,
+      buildInputRoot: exportRoot,
+    });
+  }
+  await assertExactNativeClosure(exportRoot);
+}
+
+async function buildFreshStyleBundle(exportRoot) {
+  const buildStyleBundle = await import(
+    pathToFileURL(path.join(exportRoot, "scripts/build-style-bundle.mjs")).href
+  );
+  const outputRoot = path.join(exportRoot, "packages/sytui-host-node/dist");
+  buildStyleBundle.buildStyleBundle({
+    root: exportRoot,
+    output: path.join(outputRoot, "style-bundle.bin"),
+    metadata: path.join(outputRoot, "style-bundle.json"),
+    manifest: path.join(outputRoot, "style-bundle.manifest.json"),
+    sourceMap: path.join(outputRoot, "style-bundle.map.json"),
+    cacheDirectory: path.join(exportRoot, ".style-cache"),
+  });
+  const digests = new Map();
+  for (const name of [
+    "style-bundle.bin",
+    "style-bundle.json",
+    "style-bundle.manifest.json",
+    "style-bundle.map.json",
+  ]) {
+    const metadata = await lstat(path.join(outputRoot, name));
+    if (!metadata.isFile() || metadata.isSymbolicLink()) {
+      throw new Error(`packed external consumer fresh style artifact is invalid: ${name}`);
+    }
+    digests.set(name, sha256(await readFile(path.join(outputRoot, name))));
+  }
+  return digests;
+}
+
+async function assertFreshStyleBundle(exportRoot, digests) {
+  const outputRoot = path.join(exportRoot, "packages/sytui-host-node/dist");
+  for (const [name, expected] of digests) {
+    const actual = sha256(await readFile(path.join(outputRoot, name)));
+    if (actual !== expected) {
+      throw new Error(`packed external consumer fresh style artifact changed: ${name}`);
+    }
+  }
+}
+
+function testMutation() {
+  const mutation = process.env.SYTUI_PACKED_TEST_MUTATION?.trim();
+  return mutation === undefined || mutation === "" ? undefined : mutation;
+}
+
+async function applyNativePipelineMutation(exportRoot) {
+  const mutation = testMutation();
+  if (mutation === undefined || !mutation.startsWith("native-")) return;
+  const hostRoot = path.join(exportRoot, "packages/sytui-host-node");
+  const nativeRoot = path.join(hostRoot, "dist/native");
+  const config = JSON.parse(await readFile(path.join(hostRoot, "native-artifacts.json"), "utf8"));
+  const manifestPath = path.join(nativeRoot, "manifest.json");
+  const manifest = JSON.parse(await readFile(manifestPath, "utf8"));
+  const available = manifest.artifacts?.find((record) => record?.available === true);
+  const hostCell = config.cells?.find((cell) => cell?.id === available?.cell);
+  if (available === undefined || hostCell === undefined) {
+    throw new Error("packed external consumer test mutation has no available host cell");
+  }
+  if (mutation === "native-host-corrupt") {
+    await writeFile(path.join(hostRoot, hostCell.artifact), Buffer.from("corrupt"));
+    return;
+  }
+  if (mutation === "native-host-missing") {
+    await rm(path.join(hostRoot, hostCell.artifact), { force: true });
+    return;
+  }
+  if (mutation === "native-host-extra") {
+    await writeFile(path.join(nativeRoot, "forged-host.node"), Buffer.from("forged"));
+    return;
+  }
+  const nonHost = config.cells?.find((cell) => cell?.id !== hostCell.id);
+  if (nonHost === undefined)
+    throw new Error("packed external consumer test mutation has no non-host cell");
+  const nonHostRecord = manifest.artifacts?.find((record) => record?.cell === nonHost.id);
+  if (nonHostRecord === undefined) {
+    throw new Error(`packed external consumer test mutation has no manifest cell: ${nonHost.id}`);
+  }
+  if (mutation === "native-nonhost-extra") {
+    await writeFile(path.join(hostRoot, nonHost.artifact), Buffer.from("forged"));
+    return;
+  }
+  nonHostRecord.available = true;
+  await writeFile(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`);
+  if (mutation === "native-nonhost-missing") return;
+  if (mutation === "native-nonhost-corrupt") {
+    await cp(path.join(hostRoot, hostCell.artifact), path.join(hostRoot, nonHost.artifact));
+    await cp(path.join(hostRoot, hostCell.attestation), path.join(hostRoot, nonHost.attestation));
+    await writeFile(path.join(hostRoot, nonHost.artifact), Buffer.from("corrupt"));
+    return;
+  }
+  throw new Error(`packed external consumer test mutation is unsupported: ${mutation}`);
+}
+
+async function applyStylePipelineMutation(exportRoot) {
+  if (testMutation() !== "style-corrupt") return;
+  await writeFile(
+    path.join(exportRoot, "packages/sytui-host-node/dist/style-bundle.bin"),
+    Buffer.from("corrupt style"),
+  );
 }
 
 function runCommandSync(command, args, { cwd, env, label }) {
@@ -929,16 +1007,21 @@ async function main() {
     assertPathWithin(await realpath(exported.exportRoot), typescriptCli, "TypeScript compiler");
     const sourceManifests = await readExportManifests(exported.exportRoot);
     assertExactInternalPins(sourceManifests);
-    const restoreStyleArtifacts =
-      closureArchives === undefined
-        ? await restoreLocalArtifacts(exported.exportRoot, sourceRevision)
-        : await restoreCandidateArtifacts(
-            closureArchives.get("@sytui/host-node"),
-            exported.exportRoot,
-            environment,
-          );
+    if (closureArchives === undefined) {
+      await restoreLocalArtifacts(exported.exportRoot);
+    } else {
+      await restoreCandidateArtifacts(
+        closureArchives.get("@sytui/host-node"),
+        exported.exportRoot,
+        environment,
+      );
+    }
     await buildFreshExport(exported.exportRoot, environment, npm);
-    await restoreStyleArtifacts();
+    await applyNativePipelineMutation(exported.exportRoot);
+    await verifyExportedNativeClosure(exported.exportRoot, sourceRevision);
+    const styleDigests = await buildFreshStyleBundle(exported.exportRoot);
+    await applyStylePipelineMutation(exported.exportRoot);
+    await assertFreshStyleBundle(exported.exportRoot, styleDigests);
     await assertExportSymlinks(exported.exportRoot, path.join(exported.exportRoot, "node_modules"));
 
     const freshDirectory = path.join(temporaryDirectory, "fresh-packs");

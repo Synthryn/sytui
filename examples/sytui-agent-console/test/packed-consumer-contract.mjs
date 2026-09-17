@@ -59,6 +59,18 @@ export function assertManifestMatches(name, source, archive) {
   }
 }
 
+export function assertExactNativeClosureEntries(actualEntries, expectedEntries) {
+  const actual = new Set(actualEntries);
+  const expected = new Set(expectedEntries);
+  const missing = [...expected].filter((entry) => !actual.has(entry));
+  const extra = [...actual].filter((entry) => !expected.has(entry));
+  if (missing.length > 0 || extra.length > 0) {
+    throw new Error(
+      `packed external consumer native closure differs (missing: ${missing.join(", ")}; extra: ${extra.join(", ")})`,
+    );
+  }
+}
+
 export function assertExactInternalPins(manifests) {
   const versions = new Map(
     [...manifests.entries()]
