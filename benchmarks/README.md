@@ -82,3 +82,21 @@ mise exec node@22 -- npm run benchmark:paired-opentui -- \
 
 See the [paired benchmark guide](../docs/site/guides/paired-opentui-benchmarks.md)
 for the adapter contract and reproducibility details.
+
+## Native frame-path baseline
+
+`../crates/sytui-engine/tests/frame_path_benchmark.rs` measures the retained
+frame cache hit and miss paths, surface composition, and screen diff paths for
+80x24 and 240x80 fixtures. Each case covers one-cell, full-screen, wide-glyph,
+and resize inputs. The test uses only the Rust standard library and emits
+machine-readable NDJSON with median and p95 time, allocation counters, and a
+deterministic result hash. It is a baseline, not a performance threshold or
+release claim.
+
+Run it from the repository root:
+
+```sh
+node scripts/frame-path-benchmark.mjs > frame-path-baseline.ndjson
+```
+
+The output file is caller-owned evidence and should remain outside commits.
