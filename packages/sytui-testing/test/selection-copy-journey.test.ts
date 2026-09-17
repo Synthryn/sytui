@@ -139,25 +139,48 @@ describe("public selection and copy journeys", () => {
         ),
       ).toBe(false);
 
-      await expect(
-        renderer.user.pointer({
-          action: "press",
-          button: "primary",
-          column: visible.startColumn,
-          row: visible.row,
-        }),
-      ).resolves.toMatchObject({ ok: true });
-      await expect(
-        renderer.user.pointer({
-          action: "release",
-          button: "primary",
-          column: visible.startColumn + visible.width - 1,
-          row: visible.row,
-        }),
-      ).resolves.toMatchObject({ ok: true });
+      const pressed = await renderer.user.pointer({
+        action: "press",
+        button: "primary",
+        column: visible.startColumn,
+        row: visible.row,
+      });
+      const released = await renderer.user.pointer({
+        action: "release",
+        button: "primary",
+        column: visible.startColumn + visible.width - 1,
+        row: visible.row,
+      });
+      expect(pressed).toMatchObject({
+        ok: true,
+        value: {
+          command: null,
+          event: { action: "press", button: "primary", type: "mouse" },
+          handled: false,
+          route: "pointer",
+        },
+      });
+      expect(released).toMatchObject({
+        ok: true,
+        value: {
+          command: {
+            commandId: "input.focus",
+            gesture: "activate",
+            inputRoute: "pointer",
+          },
+          event: { action: "release", button: "primary", type: "mouse" },
+          handled: true,
+          route: "pointer",
+        },
+      });
       await expect(renderer.user.keyboard("Control+C")).resolves.toMatchObject({
         ok: true,
-        value: { handled: false },
+        value: {
+          command: null,
+          event: { key: "C", modifiers: ["ctrl"], type: "key" },
+          handled: false,
+          route: "keyboard",
+        },
       });
 
       expect(renderer.textSelection.snapshot.hasSelection).toBe(false);
@@ -173,20 +196,44 @@ async function selectPointer(
   renderer: ReturnType<typeof renderComponent>,
   source: Readonly<{ readonly start: Point; readonly end: Point }>,
 ): Promise<void> {
-  await expect(
-    renderer.user.pointer({ ...source.start, action: "press", button: "primary" }),
-  ).resolves.toMatchObject({
-    ok: true,
-    value: { handled: true },
+  const pressed = await renderer.user.pointer({
+    ...source.start,
+    action: "press",
+    button: "primary",
   });
-  await expect(
-    renderer.user.pointer({ ...source.end, action: "move", button: "primary" }),
-  ).resolves.toMatchObject({ ok: true });
-  await expect(
-    renderer.user.pointer({ ...source.end, action: "release", button: "primary" }),
-  ).resolves.toMatchObject({
+  expect(pressed).toMatchObject({
     ok: true,
-    value: { handled: true },
+    value: {
+      event: { action: "press", button: "primary", type: "mouse" },
+      handled: true,
+      route: "pointer",
+    },
+  });
+  const moved = await renderer.user.pointer({
+    ...source.end,
+    action: "move",
+    button: "primary",
+  });
+  expect(moved).toMatchObject({
+    ok: true,
+    value: {
+      event: { action: "move", button: "primary", type: "mouse" },
+      handled: true,
+      route: "pointer",
+    },
+  });
+  const released = await renderer.user.pointer({
+    ...source.end,
+    action: "release",
+    button: "primary",
+  });
+  expect(released).toMatchObject({
+    ok: true,
+    value: {
+      event: { action: "release", button: "primary", type: "mouse" },
+      handled: true,
+      route: "pointer",
+    },
   });
 }
 
@@ -194,23 +241,45 @@ async function selectKeyboard(
   renderer: ReturnType<typeof renderComponent>,
   source: Readonly<{ readonly start: Point; readonly end: Point }>,
 ): Promise<void> {
-  await expect(
-    renderer.user.pointer({ ...source.start, action: "press", button: "primary" }),
-  ).resolves.toMatchObject({
-    ok: true,
-    value: { handled: true },
+  const pressed = await renderer.user.pointer({
+    ...source.start,
+    action: "press",
+    button: "primary",
   });
-  await expect(
-    renderer.user.pointer({ ...source.start, action: "release", button: "primary" }),
-  ).resolves.toMatchObject({
+  expect(pressed).toMatchObject({
     ok: true,
-    value: { handled: true },
+    value: {
+      event: { action: "press", button: "primary", type: "mouse" },
+      handled: true,
+      route: "pointer",
+    },
+  });
+  const released = await renderer.user.pointer({
+    ...source.start,
+    action: "release",
+    button: "primary",
+  });
+  expect(released).toMatchObject({
+    ok: true,
+    value: {
+      event: { action: "release", button: "primary", type: "mouse" },
+      handled: true,
+      route: "pointer",
+    },
   });
   const steps = source.end.column - source.start.column;
   for (let index = 0; index < steps; index += 1) {
     await expect(
       renderer.user.keyboard({ key: "ArrowRight", modifiers: ["shift"] }),
-    ).resolves.toMatchObject({ ok: true });
+    ).resolves.toMatchObject({
+      ok: true,
+      value: {
+        command: null,
+        event: { key: "ArrowRight", modifiers: ["shift"], type: "key" },
+        handled: index < steps - 1,
+        route: "keyboard",
+      },
+    });
   }
 }
 
