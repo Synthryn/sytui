@@ -293,6 +293,19 @@ function packageDependencyEdges(metadata, producerFeatures) {
         throw new Error(
           `native provenance metadata has an unresolved dependency ${dependency.pkg}`,
         );
+      // Cargo metadata resolves workspace members as one graph and can expose
+      // optional dependencies enabled by a different workspace root. Native
+      // provenance follows the selected producer (`sytui-napi`), so optional
+      // edges on another local member are not part of its shipped closure.
+      const declaration = packageEntry.dependencies.find(
+        (candidate) => candidate.name === dependency.name && candidate.optional === true,
+      );
+      if (
+        packageEntry.source === null &&
+        packageEntry.name !== LOCKED_DEPENDENCY_ROOT &&
+        declaration
+      )
+        continue;
       if (target.source !== null) names.push(`${target.name}@${target.version}`);
       visit(dependency.pkg);
     }
