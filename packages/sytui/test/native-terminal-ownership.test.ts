@@ -62,12 +62,12 @@ describe("native terminal ownership", () => {
     expect(output.listenerCount("resize")).toBe(1);
     expect(processHooks.listenerCount("SIGTERM")).toBe(1);
 
-    input.emit("data", Uint8Array.from([0x61]));
     output.columns = 31;
     output.rows = 5;
     output.emit("resize");
+    await expect.poll(() => session.resizes).toContainEqual([31, 5]);
+    input.emit("data", Uint8Array.from([0x61]));
     await expect.poll(() => session.fedInput.length).toBeGreaterThan(0);
-    await expect.poll(() => session.resizes.length).toBeGreaterThan(0);
 
     expect(session.fedInput).toContainEqual(Uint8Array.from([0x61]));
     expect(session.resizes).toContainEqual([31, 5]);
