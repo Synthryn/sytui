@@ -89,9 +89,9 @@ for the adapter contract and reproducibility details.
 frame cache hit and miss paths, surface composition, and screen diff paths for
 80x24 and 240x80 fixtures. Each case covers one-cell, full-screen, wide-glyph,
 and resize inputs. The test uses only the Rust standard library and emits
-machine-readable NDJSON with median and p95 time, allocation counters, and a
-deterministic result hash. It is a baseline, not a performance threshold or
-release claim.
+machine-readable NDJSON with median and p95 time, structural work counters
+(cache entries, screen cells, or diff operations), and a deterministic result
+hash. It is a baseline, not a performance threshold or release claim.
 
 Run it from the repository root:
 

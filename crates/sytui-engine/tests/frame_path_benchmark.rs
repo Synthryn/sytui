@@ -4,14 +4,8 @@
     clippy::print_stdout,
     reason = "The opt-in native benchmark uses a monotonic clock, stdout NDJSON, and immediate-failure fixtures."
 )]
-#![expect(unsafe_code, reason = "The benchmark installs a local counting allocator.")]
 
-use std::{
-    alloc::{GlobalAlloc, Layout, System},
-    hint::black_box,
-    sync::atomic::{AtomicU64, Ordering},
-    time::Instant,
-};
+use std::{hint::black_box, time::Instant};
 
 use sytui_engine::{
     CellRole, CompositeFrame, DiffOperation, PaintSurface, RenderCache, RenderCacheKey,
@@ -24,94 +18,20 @@ const BENCHMARK_REVISION: &str = "0.1";
 const WARMUP_SAMPLES: usize = 3;
 const MEASURED_SAMPLES: usize = 11;
 
-static ALLOCATIONS: AtomicU64 = AtomicU64::new(0);
-static ALLOCATED_BYTES: AtomicU64 = AtomicU64::new(0);
-static DEALLOCATIONS: AtomicU64 = AtomicU64::new(0);
-static DEALLOCATED_BYTES: AtomicU64 = AtomicU64::new(0);
-static REALLOCATIONS: AtomicU64 = AtomicU64::new(0);
+const STRUCTURAL_COUNTER_FIELD: &str = "structural_counter";
+const STRUCTURAL_UNITS_FIELD: &str = "structural_units";
+const STRUCTURAL_COUNTER_NAMES: [&str; 3] = ["cache_entries", "screen_cells", "diff_operations"];
 
-struct CountingAllocator;
-
-#[global_allocator]
-static GLOBAL_ALLOCATOR: CountingAllocator = CountingAllocator;
-
-// SAFETY: Each operation delegates to `System` with the allocator contract
-// supplied by the caller and only updates independent atomic counters.
-unsafe impl GlobalAlloc for CountingAllocator {
-    unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
-        // SAFETY: `layout` is supplied by the global allocator contract.
-        let pointer = unsafe { System.alloc(layout) };
-        if !pointer.is_null() {
-            ALLOCATIONS.fetch_add(1, Ordering::Relaxed);
-            ALLOCATED_BYTES.fetch_add(layout.size() as u64, Ordering::Relaxed);
-        }
-        pointer
-    }
-
-    unsafe fn dealloc(&self, pointer: *mut u8, layout: Layout) {
-        // SAFETY: The pointer and layout are supplied by the global allocator contract.
-        unsafe { System.dealloc(pointer, layout) };
-        DEALLOCATIONS.fetch_add(1, Ordering::Relaxed);
-        DEALLOCATED_BYTES.fetch_add(layout.size() as u64, Ordering::Relaxed);
-    }
-
-    unsafe fn realloc(&self, pointer: *mut u8, layout: Layout, size: usize) -> *mut u8 {
-        // SAFETY: The pointer, old layout, and new size are supplied by the allocator contract.
-        let resized = unsafe { System.realloc(pointer, layout, size) };
-        if !resized.is_null() {
-            REALLOCATIONS.fetch_add(1, Ordering::Relaxed);
-            ALLOCATED_BYTES.fetch_add(size as u64, Ordering::Relaxed);
-            DEALLOCATED_BYTES.fetch_add(layout.size() as u64, Ordering::Relaxed);
-        }
-        resized
-    }
-}
-
-#[derive(Clone, Copy)]
-struct AllocationSnapshot {
-    allocations: u64,
-    allocated_bytes: u64,
-    deallocations: u64,
-    deallocated_bytes: u64,
-    reallocations: u64,
-}
-
-impl AllocationSnapshot {
-    fn read() -> Self {
-        Self {
-            allocations: ALLOCATIONS.load(Ordering::Relaxed),
-            allocated_bytes: ALLOCATED_BYTES.load(Ordering::Relaxed),
-            deallocations: DEALLOCATIONS.load(Ordering::Relaxed),
-            deallocated_bytes: DEALLOCATED_BYTES.load(Ordering::Relaxed),
-            reallocations: REALLOCATIONS.load(Ordering::Relaxed),
-        }
-    }
-
-    fn delta(self, previous: Self) -> AllocationDelta {
-        AllocationDelta {
-            allocations: self.allocations.saturating_sub(previous.allocations),
-            allocated_bytes: self.allocated_bytes.saturating_sub(previous.allocated_bytes),
-            deallocations: self.deallocations.saturating_sub(previous.deallocations),
-            deallocated_bytes: self.deallocated_bytes.saturating_sub(previous.deallocated_bytes),
-            reallocations: self.reallocations.saturating_sub(previous.reallocations),
-        }
-    }
-}
-
-#[derive(Clone, Copy, Default)]
-struct AllocationDelta {
-    allocations: u64,
-    allocated_bytes: u64,
-    deallocations: u64,
-    deallocated_bytes: u64,
-    reallocations: u64,
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+struct OperationResult {
+    hash: u64,
+    structural_units: u64,
 }
 
 #[derive(Clone, Copy, Default)]
 struct Sample {
     elapsed_ns: u64,
-    allocation: AllocationDelta,
-    hash: u64,
+    result: OperationResult,
 }
 
 struct BenchmarkFixture {
@@ -296,14 +216,12 @@ fn hash_diff(diff: &sytui_engine::FrameDiff) -> u64 {
     hash
 }
 
-fn measure(mut operation: impl FnMut() -> u64) -> Sample {
-    let before = AllocationSnapshot::read();
+fn measure(mut operation: impl FnMut() -> OperationResult) -> Sample {
     let started = Instant::now();
-    let hash = black_box(operation());
+    let result = black_box(operation());
     let elapsed_ns =
         u64::try_from(started.elapsed().as_nanos()).expect("benchmark duration fits u64");
-    let allocation = AllocationSnapshot::read().delta(before);
-    Sample { elapsed_ns, allocation, hash }
+    Sample { elapsed_ns, result }
 }
 
 fn percentile(samples: &[Sample; MEASURED_SAMPLES], percentile: usize) -> Sample {
@@ -316,29 +234,45 @@ fn report(
     columns: usize,
     rows: usize,
     operation: &str,
+    structural_counter: &str,
     expected_hash: u64,
-    mut operation_fn: impl FnMut() -> u64,
+    expected_structural_units: u64,
+    mut operation_fn: impl FnMut() -> OperationResult,
 ) {
+    assert_structural_counter_schema();
+    assert!(STRUCTURAL_COUNTER_NAMES.contains(&structural_counter));
     for _ in 0..WARMUP_SAMPLES {
-        assert_eq!(black_box(operation_fn()), expected_hash);
+        assert_eq!(
+            black_box(operation_fn()),
+            OperationResult { hash: expected_hash, structural_units: expected_structural_units }
+        );
     }
     let mut samples = [Sample::default(); MEASURED_SAMPLES];
     for sample in &mut samples {
         *sample = measure(&mut operation_fn);
-        assert_eq!(sample.hash, expected_hash);
+        assert_eq!(
+            sample.result,
+            OperationResult { hash: expected_hash, structural_units: expected_structural_units }
+        );
     }
     let median = percentile(&samples, 50);
     let p95 = percentile(&samples, 95);
     println!(
-        "{{\"format\":\"{BENCHMARK_FORMAT}\",\"revision\":\"{BENCHMARK_REVISION}\",\"columns\":{columns},\"rows\":{rows},\"operation\":\"{operation}\",\"samples\":{MEASURED_SAMPLES},\"warmup\":{WARMUP_SAMPLES},\"median_ns\":{},\"p95_ns\":{},\"median_allocations\":{},\"median_allocated_bytes\":{},\"median_deallocations\":{},\"median_deallocated_bytes\":{},\"median_reallocations\":{},\"result_hash\":{expected_hash}}}",
-        median.elapsed_ns,
-        p95.elapsed_ns,
-        median.allocation.allocations,
-        median.allocation.allocated_bytes,
-        median.allocation.deallocations,
-        median.allocation.deallocated_bytes,
-        median.allocation.reallocations,
+        "{{\"format\":\"{BENCHMARK_FORMAT}\",\"revision\":\"{BENCHMARK_REVISION}\",\"columns\":{columns},\"rows\":{rows},\"operation\":\"{operation}\",\"samples\":{MEASURED_SAMPLES},\"warmup\":{WARMUP_SAMPLES},\"median_ns\":{},\"p95_ns\":{},\"{STRUCTURAL_COUNTER_FIELD}\":\"{structural_counter}\",\"{STRUCTURAL_UNITS_FIELD}\":{expected_structural_units},\"result_hash\":{expected_hash}}}",
+        median.elapsed_ns, p95.elapsed_ns,
     );
+}
+
+fn units(value: usize) -> u64 {
+    u64::try_from(value).expect("structural count fits u64")
+}
+
+fn assert_structural_counter_schema() {
+    assert_eq!(STRUCTURAL_COUNTER_FIELD, "structural_counter");
+    assert_eq!(STRUCTURAL_UNITS_FIELD, "structural_units");
+    for name in STRUCTURAL_COUNTER_NAMES {
+        assert!(!name.contains("alloc"));
+    }
 }
 
 fn report_fixture(fixture: &BenchmarkFixture) {
@@ -349,22 +283,20 @@ fn report_fixture(fixture: &BenchmarkFixture) {
     let full_changed_hash = hash_screen(fixture.full_changed.screen());
     let wide_hash = hash_screen(fixture.wide.screen());
     let wide_changed_hash = hash_screen(fixture.wide_changed.screen());
-    let one_diff_hash = hash_diff(
-        &diff_frames(Some(fixture.one.screen()), fixture.one_changed.screen()).expect("one diff"),
-    );
-    let full_diff_hash = hash_diff(
-        &diff_frames(Some(fixture.full.screen()), fixture.full_changed.screen())
-            .expect("full diff"),
-    );
-    let wide_diff_hash = hash_diff(
-        &diff_frames(Some(fixture.wide.screen()), fixture.wide_changed.screen())
-            .expect("wide diff"),
-    );
-    let resize_diff_hash = hash_diff(
-        &diff_frames(Some(&fixture.resized_before), &fixture.resized_after).expect("resize diff"),
-    );
+    let one_diff =
+        diff_frames(Some(fixture.one.screen()), fixture.one_changed.screen()).expect("one diff");
+    let full_diff =
+        diff_frames(Some(fixture.full.screen()), fixture.full_changed.screen()).expect("full diff");
+    let wide_diff =
+        diff_frames(Some(fixture.wide.screen()), fixture.wide_changed.screen()).expect("wide diff");
+    let resize_diff =
+        diff_frames(Some(&fixture.resized_before), &fixture.resized_after).expect("resize diff");
+    let one_diff_hash = hash_diff(&one_diff);
+    let full_diff_hash = hash_diff(&full_diff);
+    let wide_diff_hash = hash_diff(&wide_diff);
+    let resize_diff_hash = hash_diff(&resize_diff);
 
-    report(dimensions.0, dimensions.1, "cache_hit", full_hash, {
+    report(dimensions.0, dimensions.1, "cache_hit", "cache_entries", full_hash, 1, {
         let key = RenderCacheKey::new(
             1,
             u16::try_from(dimensions.0).expect("benchmark columns fit u16"),
@@ -372,9 +304,15 @@ fn report_fixture(fixture: &BenchmarkFixture) {
         );
         let mut cache = RenderCache::new(2, usize::MAX).expect("cache");
         assert!(cache.insert(key, fixture.full.clone()));
-        move || hash_screen(cache.get(key).expect("cache hit").screen())
+        move || {
+            let frame = cache.get(key).expect("cache hit");
+            OperationResult {
+                hash: hash_screen(frame.screen()),
+                structural_units: units(cache.stats().entries),
+            }
+        }
     });
-    report(dimensions.0, dimensions.1, "cache_miss", full_hash, {
+    report(dimensions.0, dimensions.1, "cache_miss", "cache_entries", full_hash, 1, {
         let key = RenderCacheKey::new(
             1,
             u16::try_from(dimensions.0).expect("benchmark columns fit u16"),
@@ -389,43 +327,120 @@ fn report_fixture(fixture: &BenchmarkFixture) {
                 composed
             });
             let hash = hash_screen(composite.screen());
+            let result = OperationResult { hash, structural_units: units(cache.stats().entries) };
             cache.clear();
-            hash
+            result
         }
     });
-    report(dimensions.0, dimensions.1, "compose_one", one_hash, || {
-        hash_screen(composite(&fixture.one_text, fixture.columns, fixture.rows).screen())
-    });
-    report(dimensions.0, dimensions.1, "compose_full", full_hash, || {
-        hash_screen(composite(&fixture.full_text, fixture.columns, fixture.rows).screen())
-    });
-    report(dimensions.0, dimensions.1, "compose_wide", wide_hash, || {
-        hash_screen(composite(&fixture.wide_text, fixture.columns, fixture.rows).screen())
-    });
-    report(dimensions.0, dimensions.1, "diff_one", one_diff_hash, || {
-        hash_diff(
-            &diff_frames(Some(fixture.one.screen()), fixture.one_changed.screen())
-                .expect("one diff"),
-        )
-    });
-    report(dimensions.0, dimensions.1, "diff_full", full_diff_hash, || {
-        hash_diff(
-            &diff_frames(Some(fixture.full.screen()), fixture.full_changed.screen())
-                .expect("full diff"),
-        )
-    });
-    report(dimensions.0, dimensions.1, "diff_wide", wide_diff_hash, || {
-        hash_diff(
-            &diff_frames(Some(fixture.wide.screen()), fixture.wide_changed.screen())
-                .expect("wide diff"),
-        )
-    });
-    report(dimensions.0, dimensions.1, "diff_resize", resize_diff_hash, || {
-        hash_diff(
-            &diff_frames(Some(&fixture.resized_before), &fixture.resized_after)
-                .expect("resize diff"),
-        )
-    });
+    report(
+        dimensions.0,
+        dimensions.1,
+        "compose_one",
+        "screen_cells",
+        one_hash,
+        units(fixture.one.screen().cell_count()),
+        || {
+            let frame = composite(&fixture.one_text, fixture.columns, fixture.rows);
+            OperationResult {
+                hash: hash_screen(frame.screen()),
+                structural_units: units(frame.screen().cell_count()),
+            }
+        },
+    );
+    report(
+        dimensions.0,
+        dimensions.1,
+        "compose_full",
+        "screen_cells",
+        full_hash,
+        units(fixture.full.screen().cell_count()),
+        || {
+            let frame = composite(&fixture.full_text, fixture.columns, fixture.rows);
+            OperationResult {
+                hash: hash_screen(frame.screen()),
+                structural_units: units(frame.screen().cell_count()),
+            }
+        },
+    );
+    report(
+        dimensions.0,
+        dimensions.1,
+        "compose_wide",
+        "screen_cells",
+        wide_hash,
+        units(fixture.wide.screen().cell_count()),
+        || {
+            let frame = composite(&fixture.wide_text, fixture.columns, fixture.rows);
+            OperationResult {
+                hash: hash_screen(frame.screen()),
+                structural_units: units(frame.screen().cell_count()),
+            }
+        },
+    );
+    report(
+        dimensions.0,
+        dimensions.1,
+        "diff_one",
+        "diff_operations",
+        one_diff_hash,
+        units(one_diff.operation_count()),
+        || {
+            let diff = diff_frames(Some(fixture.one.screen()), fixture.one_changed.screen())
+                .expect("one diff");
+            OperationResult {
+                hash: hash_diff(&diff),
+                structural_units: units(diff.operation_count()),
+            }
+        },
+    );
+    report(
+        dimensions.0,
+        dimensions.1,
+        "diff_full",
+        "diff_operations",
+        full_diff_hash,
+        units(full_diff.operation_count()),
+        || {
+            let diff = diff_frames(Some(fixture.full.screen()), fixture.full_changed.screen())
+                .expect("full diff");
+            OperationResult {
+                hash: hash_diff(&diff),
+                structural_units: units(diff.operation_count()),
+            }
+        },
+    );
+    report(
+        dimensions.0,
+        dimensions.1,
+        "diff_wide",
+        "diff_operations",
+        wide_diff_hash,
+        units(wide_diff.operation_count()),
+        || {
+            let diff = diff_frames(Some(fixture.wide.screen()), fixture.wide_changed.screen())
+                .expect("wide diff");
+            OperationResult {
+                hash: hash_diff(&diff),
+                structural_units: units(diff.operation_count()),
+            }
+        },
+    );
+    report(
+        dimensions.0,
+        dimensions.1,
+        "diff_resize",
+        "diff_operations",
+        resize_diff_hash,
+        units(resize_diff.operation_count()),
+        || {
+            let diff = diff_frames(Some(&fixture.resized_before), &fixture.resized_after)
+                .expect("resize diff");
+            OperationResult {
+                hash: hash_diff(&diff),
+                structural_units: units(diff.operation_count()),
+            }
+        },
+    );
     assert_ne!(one_changed_hash, one_hash);
     assert_ne!(full_changed_hash, full_hash);
     assert_ne!(wide_changed_hash, wide_hash);
@@ -433,6 +448,7 @@ fn report_fixture(fixture: &BenchmarkFixture) {
 
 #[test]
 fn frame_path_fixtures_are_bounded_and_deterministic() {
+    assert_structural_counter_schema();
     let first_small = BenchmarkFixture::new(80, 24);
     let second_small = BenchmarkFixture::new(80, 24);
     first_small.verify(&second_small);
@@ -457,4 +473,11 @@ fn frame_path_fixtures_are_bounded_and_deterministic() {
         report_fixture(&first_small);
         report_fixture(&first_large);
     }
+}
+
+#[test]
+fn frame_path_schema_rejects_allocation_claims() {
+    assert_structural_counter_schema();
+    assert!(!STRUCTURAL_COUNTER_FIELD.contains("alloc"));
+    assert!(!STRUCTURAL_UNITS_FIELD.contains("alloc"));
 }
