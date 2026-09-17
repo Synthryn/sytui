@@ -8,6 +8,8 @@ import {
 } from "@sytui/core";
 import { describe, expect, it } from "vitest";
 import type { ContractResult } from "@sytui/spec";
+import * as publicJsx from "../src/index.ts";
+import { readFile } from "node:fs/promises";
 
 import {
   lowerSemanticTreeWithMetadata,
@@ -16,11 +18,16 @@ import {
   semanticArtifactsForScene,
   Text,
   View,
+  createViewportElement,
   type CustomSurfaceMountOptions,
   type UIActionBinding,
   type UIElement,
 } from "../src/index.ts";
-import { createRenderContext } from "../src/native-admission.ts";
+import {
+  createRenderContext,
+  withNativeAdmission,
+  type NativeSurfaceAdmission,
+} from "../src/native-admission.ts";
 
 function requiredSurface<Slot>(
   result: ReturnType<typeof createCustomSurface<Slot>>,
@@ -365,5 +372,29 @@ describe("mountCustomSurface", () => {
     expect(() =>
       resolveViewportElement(mounted, createRenderContext({ columns: 20, rows: 1 }, admitSnapshot)),
     ).toThrow(/cannot override renderer authority/u);
+  });
+
+  it("keeps admission authority out of the public JSX context and prevents overwrite", () => {
+    const first: NativeSurfaceAdmission = (descriptor) => admitSnapshot(descriptor);
+    const second: NativeSurfaceAdmission = (descriptor) => admitSnapshot(descriptor);
+    const options = {};
+    withNativeAdmission(options, first);
+    expect(() => withNativeAdmission(options, second)).toThrow(/cannot be overwritten/u);
+    expect(() => withNativeAdmission(options, first)).not.toThrow();
+    expect(publicJsx).not.toHaveProperty("createRenderContext");
+    expect(publicJsx).not.toHaveProperty("withNativeAdmission");
+
+    let observed: object | undefined;
+    const mounted = createViewportElement((context) => {
+      observed = context;
+      return Text({ text: "app" });
+    });
+    resolveViewportElement(mounted, createRenderContext({ columns: 20, rows: 1 }, first));
+    expect(observed).toEqual({ viewport: { columns: 20, rows: 1 } });
+  });
+
+  it("does not publish the low-level admission subpath", async () => {
+    const packageJson = await readFile(new URL("../package.json", import.meta.url), "utf8");
+    expect(packageJson).not.toContain('"./_private/native-admission"');
   });
 });

@@ -27,9 +27,9 @@
       "types": "./dist/jsx-dev-runtime.d.ts",
       "import": "./dist/jsx-dev-runtime.js"
     },
-    "./_private/native-admission": {
-      "types": "./dist/native-admission.d.ts",
-      "import": "./dist/native-admission.js"
+    "./_internal/semantic-projection": {
+      "types": "./dist/semantic-projection-internal.d.ts",
+      "import": "./dist/semantic-projection-internal.js"
     },
     "./package.json": "./package.json"
   },

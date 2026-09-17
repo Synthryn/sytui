@@ -1,7 +1,7 @@
 import { DEFAULT_UNICODE_PROFILE, type UnicodeProfileId } from "@sytui/core";
 import { renderNativeCustomSurface } from "@sytui/host-node/_private/custom-surface";
 import { contractErrorContext, contractFailure, SYTUI_CORE_REVISION } from "@sytui/spec";
-import type { NativeSurfaceAdmission } from "@sytui/jsx/_private/native-admission";
+import type { NativeSurfaceAdmission } from "@sytui/jsx/_internal/semantic-projection";
 
 export function createNativeSurfaceAdmission(
   session: Parameters<typeof renderNativeCustomSurface>[0],

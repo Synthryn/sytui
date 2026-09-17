@@ -13,18 +13,16 @@ import {
 } from "@sytui/host-node";
 import {
   semanticArtifactsForScene,
-  lowerSemanticTreeWithMetadata,
-  resolveViewportElement,
   copyElementLifecycleMetadata,
   type InputSelection,
   type UIElement,
   type UIPropValue,
 } from "@sytui/jsx";
 import {
-  createRenderContext,
-  withNativeAdmission,
+  projectSemanticWithNativeAdmission,
+  resolveViewportElementWithNativeAdmission,
   type NativeSurfaceAdmission,
-} from "@sytui/jsx/_private/native-admission";
+} from "@sytui/jsx/_internal/semantic-projection";
 import type { AccessibilitySnapshot, ContractResult, SceneSnapshot } from "@sytui/spec";
 
 import type { ComponentTestViewport } from "./component-renderer-types.ts";
@@ -76,14 +74,11 @@ export interface PreparedComponentRender {
 
 export function canonicalInputNodeIdsFor(
   element: UIElement,
-  options: Parameters<typeof lowerSemanticTreeWithMetadata>[1],
+  options: Parameters<typeof projectSemanticWithNativeAdmission>[1],
   nativeAdmission?: NativeSurfaceAdmission,
 ): ReadonlyMap<UIElement, string> {
   if (options.focusedNodeId === undefined || options.focusedNodeId === null) return new Map();
-  const projected = lowerSemanticTreeWithMetadata(
-    element,
-    withNativeAdmission(options, nativeAdmission),
-  );
+  const projected = projectSemanticWithNativeAdmission(element, options, nativeAdmission);
   return projected.ok ? projected.value.inputNodeIds : new Map();
 }
 
@@ -92,7 +87,8 @@ export function prepareComponentRender(
   request: ComponentRenderRequest,
 ): ContractResult<PreparedComponentRender> {
   const element = resolveElementTree(request.element, request.viewport, request.nativeAdmission);
-  const projectionOptions = withNativeAdmission(
+  const projected = projectSemanticWithNativeAdmission(
+    element,
     {
       baseRevision: request.baseRevision,
       focusedNodeId: request.focusedNodeId,
@@ -105,7 +101,6 @@ export function prepareComponentRender(
     },
     request.nativeAdmission,
   );
-  const projected = lowerSemanticTreeWithMetadata(element, projectionOptions);
   if (!projected.ok) return projected;
   const artifacts = semanticArtifactsForScene(
     projected.value.scene,
@@ -172,17 +167,19 @@ function resolveElementTree(
   viewport: ComponentTestViewport,
   nativeAdmission: NativeSurfaceAdmission | undefined,
 ): UIElement {
-  const context = createRenderContext(viewport, nativeAdmission);
-  return resolveElementTreeAt(element, context);
+  return resolveElementTreeAt(element, viewport, nativeAdmission);
 }
 
 function resolveElementTreeAt(
   source: UIElement,
-  context: Readonly<{ readonly viewport: ComponentTestViewport }>,
+  viewport: ComponentTestViewport,
+  nativeAdmission: NativeSurfaceAdmission | undefined,
 ): UIElement {
-  const resolved = resolveViewportElement(source, context);
-  const props = resolvedProps(resolved, context.viewport.columns);
-  const children = resolved.children.map((child) => resolveElementTreeAt(child, context));
+  const resolved = resolveViewportElementWithNativeAdmission(source, viewport, nativeAdmission);
+  const props = resolvedProps(resolved, viewport.columns);
+  const children = resolved.children.map((child) =>
+    resolveElementTreeAt(child, viewport, nativeAdmission),
+  );
   if (
     props === resolved.props &&
     children.every((child, index) => child === resolved.children[index])

@@ -30,9 +30,9 @@ export default defineConfig({
         ),
       },
       {
-        find: /^@sytui\/jsx\/_private\/native-admission$/u,
+        find: /^@sytui\/jsx\/_internal\/semantic-projection$/u,
         replacement: fileURLToPath(
-          new URL("../sytui-jsx/src/native-admission.ts", import.meta.url),
+          new URL("../sytui-jsx/src/semantic-projection-internal.ts", import.meta.url),
         ),
       },
       {

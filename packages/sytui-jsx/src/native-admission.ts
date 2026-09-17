@@ -14,7 +14,7 @@ export function createRenderContext(
   admission?: NativeSurfaceAdmission,
 ): RenderContext {
   const context = Object.freeze({ viewport });
-  if (admission !== undefined) ADMISSIONS.set(context, admission);
+  attach(context, admission);
   return context;
 }
 
@@ -22,10 +22,19 @@ export function withNativeAdmission<Options extends object>(
   options: Options,
   admission: NativeSurfaceAdmission | undefined,
 ): Options {
-  if (admission !== undefined) ADMISSIONS.set(options, admission);
+  attach(options, admission);
   return options;
 }
 
 export function nativeAdmissionFor(value: object): NativeSurfaceAdmission | undefined {
   return ADMISSIONS.get(value);
+}
+
+function attach(value: object, admission: NativeSurfaceAdmission | undefined): void {
+  if (admission === undefined) return;
+  const existing = ADMISSIONS.get(value);
+  if (existing !== undefined && existing !== admission) {
+    throw new TypeError("native admission authority cannot be overwritten");
+  }
+  if (existing === undefined) ADMISSIONS.set(value, admission);
 }
