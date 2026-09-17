@@ -7,6 +7,7 @@ import {
   type NativeOutputProfile,
   type NativeTerminalModes,
   type NodeTerminalApp,
+  type NodeTerminalOutputOwnership,
   type TerminalDimensions,
 } from "@sytui/host-node";
 import {
@@ -23,10 +24,10 @@ import type { TextSelectionController } from "@sytui/controllers";
 export interface PublicNativeSessionConfiguration {
   readonly sessionFactory: () => NativeSessionHandle;
   readonly sessionOwnership: NativeSessionOwnership;
-  readonly terminalOwnership: "host" | "native";
+  readonly terminalOwnership: NodeTerminalOutputOwnership;
 }
 
-export function publicNativeTerminalOwnership(injection: unknown): "host" | "native" {
+export function publicNativeTerminalOwnership(injection: unknown): NodeTerminalOutputOwnership {
   if (injection === undefined) return "host";
   if (!isNativeSessionFactory(injection)) {
     if (isHeadlessProvenance(injection)) {
@@ -213,7 +214,8 @@ export function createPublicNativeBridge<State>(
     assembled.app.setBeforeHostClose(async () => {
       // Native disposal failures are included in the attached facade's close
       // report; they must not prevent the physical host from detaching its
-      // stream listeners and restoring terminal ownership.
+      // host stream listeners and host-owned flow state; native mode restoration
+      // remains the native session's responsibility.
       try {
         await nativeBridge.dispose();
       } catch (cause: unknown) {

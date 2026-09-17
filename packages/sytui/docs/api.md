@@ -193,6 +193,24 @@ output is valid only for split-footer mode. Custom streams can set
 `advanced.remote` to avoid inheriting local terminal environment hints and
 must call the returned app's resize path when their dimensions change.
 
+### Native session ownership
+
+`advanced.nativeSession` changes only the terminal mode and native-frame output
+owner. It does not replace the injected Node stream boundary; ownership stays
+split so the two paths cannot both read or restore the same terminal:
+
+| Boundary | Host mode | Injected native session mode |
+| --- | --- | --- |
+| Input reads and native parser admission | Node stream, then native ingress | Parsed events |
+| Native frame writes and terminal modes | No native-frame writes or mode leases | Sole owner |
+| Resize observation | Stream or explicit resize source | Receives forwarded resize |
+| Stream, resize, and process listeners | Sole owner | None |
+| Cleanup | Detaches listeners, restores host flow, closes host | Restores native modes and disposes only an app-owned session |
+
+`advanced.inputOwnership`, `advanced.interrupts`, and injected stream cleanup
+therefore remain host or caller controls. A native session does not imply a
+native Node stream or signal backend.
+
 The owned runner observes `SIGINT` and `SIGTERM`, plus `SIGHUP`, `SIGQUIT`,
 `SIGABRT`, and `SIGPIPE` on POSIX hosts (`SIGBREAK` on Windows). An injected
 `process` boundary may declare its `supportedSignals`; when omitted, SyTUI

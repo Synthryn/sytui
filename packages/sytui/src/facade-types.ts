@@ -326,9 +326,11 @@ export type SytuiNativeSession = NativeSessionHandle;
  * Native session injection accepted by `createApp`.
  *
  * A session value is borrowed: the facade detaches from it but never disposes
- * it. Injecting either form selects the exclusive native terminal path: the
- * Node host does not claim terminal modes or write native output. A factory is
- * called at most once and its returned session is disposed by the facade.
+ * it. Injecting either form selects native ownership of terminal modes and
+ * native frame bytes. The Node host still owns the injected stream boundary:
+ * it reads input, forwards resize events, manages stream and signal listeners,
+ * and closes those resources. A factory is called at most once and its
+ * returned session is disposed by the facade.
  */
 export type SytuiNativeSessionInjection = SytuiNativeSession | (() => SytuiNativeSession);
 
@@ -358,7 +360,9 @@ export interface SytuiAdvancedAppOptions {
   /**
    * Borrow a live native session, or provide a one-shot factory whose result
    * is owned and disposed by the application. Injected sessions own terminal
-   * modes and physical output; omitted uses the host-writer headless path.
+   * modes and native frame output; the Node host still owns injected stream
+   * reads, resize delivery, listeners, signals, and cleanup. Omitted uses the
+   * host-writer headless path.
    */
   readonly nativeSession?: SytuiNativeSessionInjection;
   readonly rawMode?: boolean;

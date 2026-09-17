@@ -89,8 +89,18 @@ export interface NodeTerminalEnvironment {
   readonly term?: string;
 }
 
-/** Selects whether the Node host or an injected native session owns terminal I/O. */
-export type NodeTerminalOwnership = "host" | "native";
+/**
+ * Selects the owner of terminal modes and native frame bytes.
+ *
+ * The Node host still owns an injected stream boundary in both modes: it reads
+ * input, observes resize events, manages stream and signal listeners, and
+ * closes those resources. `native` only moves physical terminal modes and
+ * native-frame output to the injected native session.
+ */
+export type NodeTerminalOutputOwnership = "host" | "native";
+
+/** @deprecated Use `NodeTerminalOutputOwnership`; the old name remains for compatibility. */
+export type NodeTerminalOwnership = NodeTerminalOutputOwnership;
 
 /** Complete low-level assembly for callers that own a terminal boundary. */
 export interface NodeTerminalAppAdvancedAssembly {
@@ -189,7 +199,11 @@ export interface NodeTerminalAppFactoryOptions<State, Root> extends Omit<
     readonly scheduler: NodeHostTeardownScheduler;
     readonly timeoutMs: number;
   }>;
-  /** Native injection owns terminal modes and physical output when selected. */
+  /**
+   * Selects the terminal mode and native-frame output owner. Stream reads,
+   * resize delivery, listeners, signals, and host cleanup remain Node-host
+   * responsibilities even when this is `"native"`.
+   */
   readonly terminalOwnership?: NodeTerminalOwnership;
   /** @deprecated use `advanced` for low-level assembly overrides. */
   readonly writer?: SerializedWriter;

@@ -231,10 +231,14 @@ describe("sytui public facade", () => {
 
     await app.start();
     expect(session.commits.length).toBeGreaterThan(0);
+    expect(input.listenerCount("data")).toBe(1);
+    expect(output.listenerCount("resize")).toBe(1);
     expect(input.rawCalls).toEqual([]);
     expect(output.bytes).toEqual([]);
     await app.close();
 
+    expect(input.listenerCount("data")).toBe(0);
+    expect(output.listenerCount("resize")).toBe(0);
     expect(session.isDisposed()).toBe(false);
     session.dispose();
   });

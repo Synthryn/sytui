@@ -82,11 +82,13 @@ interface SourceWithIdle<State> extends AppSource<State> {
 /**
  * Maintains a bounded native projection of a public source without exposing
  * the host package or mutation protocol in the public facade types. The
- * terminal host remains the physical stream and lifecycle authority while
- * the native session owns admitted input parsing and frame output. Public
- * source invalidations, committed roots, and viewport changes mirror into the
- * native projection. Semantic input routes through the interaction host while
- * native output reaches the host's sole physical writer.
+ * terminal host remains the injected stream and lifecycle authority: it reads
+ * input, observes resize, manages listeners and signals, and closes the host
+ * boundary. The native session owns admitted input parsing, terminal modes,
+ * and native frame output. Public source invalidations, committed roots, and
+ * viewport changes mirror into the native projection. Semantic input routes
+ * through the interaction host while native output either reaches the host's
+ * sole physical writer or stays native-owned.
  */
 export class NativeFacadeBridge<State> {
   readonly #source: SourceWithIdle<State>;
