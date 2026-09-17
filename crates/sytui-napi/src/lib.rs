@@ -5296,6 +5296,58 @@ mod tests {
     }
 
     #[test]
+    fn pending_work_byte_budget_rejects_many_sparse_style_state_maps() {
+        let session = NativeSession::new_headless_handle();
+        let style_states = (1..=8_192)
+            .map(|node| super::NativeStyleStateEvidence {
+                node: node.to_string(),
+                generation: String::from("1"),
+                hover: None,
+                focus: None,
+                focus_visible: None,
+                focus_within: None,
+                active: None,
+                selected: None,
+                disabled: None,
+                checked: None,
+                expanded: None,
+                data_states: Some(vec![super::NativeStyleDataState {
+                    key: String::from("k"),
+                    value: String::from("v"),
+                }]),
+            })
+            .collect();
+        let context = super::NativeCommitContext {
+            session_generation: String::from("1"),
+            scene_revision: String::from("0"),
+            root_epoch: String::from("0"),
+            columns: 80,
+            rows: 24,
+            frame: None,
+            target_bindings: None,
+            overlays: None,
+            color_depth: None,
+            no_color: None,
+            profile: None,
+            unicode_profile: None,
+            capability_snapshot: None,
+            style_states: Some(style_states),
+            selection: None,
+            reduced_motion: None,
+            modes: None,
+            full_frame: None,
+            recovery_of_transaction: None,
+        };
+
+        let error = session
+            .commit_with_context_handle(&batch(1), context)
+            .expect_err("sparse style-state maps must fail closed before admission");
+        assert_eq!(error.kind(), BindingErrorKind::InvalidState);
+        assert!(error.message().contains("pending work"));
+        assert_eq!(session.pending_events_handle().expect("no style-state admission"), 0);
+    }
+
+    #[test]
     fn pending_work_byte_budget_rejects_maximum_batches_before_count_limit() {
         let render_hook = super::RenderDelayHook::new();
         let session = NativeSession::with_event_limit_and_render_hook(

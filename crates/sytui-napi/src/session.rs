@@ -120,6 +120,10 @@ const DEFAULT_EVENT_LIMIT: usize = MAX_PENDING_COMMITS as usize;
 /// pending work on the same bounded native-memory scale without changing the
 /// protocol's count limits.
 pub(super) const DEFAULT_PENDING_WORK_BYTES: usize = DEFAULT_OUTPUT_BYTES;
+// A standard-library BTree node is allocated in partially filled chunks. A
+// per-entry floor keeps sparse maps conservative instead of charging only the
+// key/value pair and a few pointers.
+const BTREE_NODE_ALLOCATION_FLOOR: usize = 1_024;
 const MAX_TARGET_BINDINGS: usize = 65_536;
 const NATIVE_ENGINE_MAX_RECORDS: u32 = 8_192;
 const MAX_CAPABILITY_EVIDENCE: usize = 256;
@@ -1009,11 +1013,8 @@ fn add_btree_string_map_resident_bytes<T>(
     total: &mut usize,
     values: &BTreeMap<String, T>,
 ) -> BindingResult<()> {
-    let node_overhead = size_of::<(String, T)>()
-        .checked_add(size_of::<usize>().checked_mul(4).ok_or_else(|| {
-            BindingError::internal("native pending work resident-byte accounting overflowed")
-        })?)
-        .ok_or_else(|| {
+    let node_overhead =
+        BTREE_NODE_ALLOCATION_FLOOR.checked_add(size_of::<(String, T)>()).ok_or_else(|| {
             BindingError::internal("native pending work resident-byte accounting overflowed")
         })?;
     add_resident_bytes(
@@ -1040,11 +1041,8 @@ fn add_btree_string_string_map_resident_bytes(
 }
 
 fn add_btree_set_resident_bytes<T>(total: &mut usize, values: &BTreeSet<T>) -> BindingResult<()> {
-    let node_overhead = size_of::<T>()
-        .checked_add(size_of::<usize>().checked_mul(4).ok_or_else(|| {
-            BindingError::internal("native pending work resident-byte accounting overflowed")
-        })?)
-        .ok_or_else(|| {
+    let node_overhead =
+        BTREE_NODE_ALLOCATION_FLOOR.checked_add(size_of::<T>()).ok_or_else(|| {
             BindingError::internal("native pending work resident-byte accounting overflowed")
         })?;
     add_resident_bytes(
@@ -2358,6 +2356,56 @@ impl SessionState {
             return Err(output_recovery_error());
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod pending_work_accounting_tests {
+    use super::{
+        CommitContext, DEFAULT_PENDING_WORK_BYTES, InputEvent, PendingInput, SessionState,
+        TerminalInputEvent, pending_input_resident_bytes, replace_pending_input_context,
+    };
+
+    fn pending_input(context: CommitContext) -> PendingInput {
+        let mut pending = PendingInput {
+            protocol_event: None,
+            record: TerminalInputEvent {
+                session_generation: 1,
+                route_generation: String::from("1"),
+                event: InputEvent::Eof,
+            },
+            sequence: 1,
+            target: None,
+            hit_test: None,
+            admission_id: 1,
+            transaction: 0,
+            context,
+            pixel_authority_epoch: 1,
+            resident_bytes: 0,
+        };
+        pending.resident_bytes = pending_input_resident_bytes(&pending).expect("resident bytes");
+        pending
+    }
+
+    #[test]
+    fn replacement_budget_rejects_before_context_installation() {
+        let mut state = SessionState::with_event_limit(2);
+        let mut pending = pending_input(CommitContext::default());
+        let previous_bytes = pending.resident_bytes;
+        let previous_context = pending.context.clone();
+        state.pending_work_bytes = previous_bytes;
+        let oversized = CommitContext {
+            frame: Some("x".repeat(DEFAULT_PENDING_WORK_BYTES + 1)),
+            ..CommitContext::default()
+        };
+
+        let error = replace_pending_input_context(&mut state, &mut pending, &oversized)
+            .expect_err("replacement must fail before admission");
+
+        assert!(error.message().contains("pending work"));
+        assert_eq!(state.pending_work_bytes, previous_bytes);
+        assert_eq!(pending.resident_bytes, previous_bytes);
+        assert_eq!(pending.context.frame, previous_context.frame);
     }
 }
 
@@ -3820,14 +3868,13 @@ fn replace_pending_input_context(
     pending: &mut PendingInput,
     context: &CommitContext,
 ) -> BindingResult<()> {
-    let next_context = context.clone();
     let next_bytes = pending_input_resident_bytes_for(
         pending.protocol_event.as_ref(),
         &pending.record,
-        &next_context,
+        context,
     )?;
     state.replace_pending_work_resident(pending.resident_bytes, next_bytes)?;
-    pending.context = next_context;
+    pending.context = context.clone();
     pending.resident_bytes = next_bytes;
     Ok(())
 }
