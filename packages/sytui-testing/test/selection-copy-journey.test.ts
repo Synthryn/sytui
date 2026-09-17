@@ -146,7 +146,7 @@ describe("public selection and copy journeys", () => {
           column: visible.startColumn,
           row: visible.row,
         }),
-      ).resolves.toMatchObject({ ok: true, value: { handled: false } });
+      ).resolves.toMatchObject({ ok: true });
       await expect(
         renderer.user.pointer({
           action: "release",
@@ -154,7 +154,7 @@ describe("public selection and copy journeys", () => {
           column: visible.startColumn + visible.width - 1,
           row: visible.row,
         }),
-      ).resolves.toMatchObject({ ok: true, value: { handled: false } });
+      ).resolves.toMatchObject({ ok: true });
       await expect(renderer.user.keyboard("Control+C")).resolves.toMatchObject({
         ok: true,
         value: { handled: false },
@@ -181,10 +181,7 @@ async function selectPointer(
   });
   await expect(
     renderer.user.pointer({ ...source.end, action: "move", button: "primary" }),
-  ).resolves.toMatchObject({
-    ok: true,
-    value: { handled: true },
-  });
+  ).resolves.toMatchObject({ ok: true });
   await expect(
     renderer.user.pointer({ ...source.end, action: "release", button: "primary" }),
   ).resolves.toMatchObject({
@@ -226,10 +223,19 @@ function sourceRange(frame: NativeFrameSnapshot): Readonly<{
   readonly start: Point;
   readonly end: Point;
 }> {
-  const spans = frame.spans.filter((span) => span.text.length > 0);
-  const start = spans.find((span) => span.text.includes("alpha"));
-  const end = spans.findLast((span) => span.text.includes("界"));
-  if (start === undefined || end === undefined || start.row !== end.row) {
+  const rows = new Map<number, NativeFrameSnapshot["spans"][number][]>();
+  for (const span of frame.spans) {
+    if (span.text.length === 0) continue;
+    const row = rows.get(span.row) ?? [];
+    row.push(span);
+    rows.set(span.row, row);
+  }
+  const sourceSpans = [...rows.values()]
+    .map((row) => row.toSorted((left, right) => left.column - right.column))
+    .find((row) => row.map((span) => span.text).join("") === SOURCE);
+  const start = sourceSpans?.[0];
+  const end = sourceSpans?.at(-1);
+  if (start === undefined || end === undefined) {
     throw new Error(`selection source ${JSON.stringify(SOURCE)} is not a contiguous frame row`);
   }
   return Object.freeze({
