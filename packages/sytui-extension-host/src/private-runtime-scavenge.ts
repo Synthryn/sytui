@@ -184,7 +184,25 @@ function scanScavengeRoot(
         entry.name.startsWith(PRIVATE_RUNTIME_CURSOR_TEMP_PREFIX)
       )
         continue;
-      if (partitionForName(entry.name) !== cursor.partition) continue;
+      const candidate = entry.isDirectory() ? scavengeCandidate(entry.name) : null;
+      const priorityCandidate =
+        candidate?.kind === "quarantine" ||
+        candidate?.kind === "ownerless-staging" ||
+        candidate?.kind === "removal-stage";
+      if (partitionForName(entry.name) !== cursor.partition && !priorityCandidate) continue;
+      if (partitionForName(entry.name) !== cursor.partition && candidate !== null) {
+        const identity = readScavengeEntryIdentity(parent.path, candidate.name, budget);
+        if (identity !== null)
+          scavengeCandidateEntry(
+            parent,
+            candidate,
+            identity,
+            scavengeRuntimeDirectory,
+            scavengeRuntimeQuarantine,
+            budget,
+          );
+        continue;
+      }
       partitionEntries += 1;
       consumeCleanupBudget(budget);
       if (!anchorFound && cursor.kind === "entry" && entry.name === cursor.name) {
@@ -216,7 +234,6 @@ function scanScavengeRoot(
         };
         break;
       }
-      const candidate = entry.isDirectory() ? scavengeCandidate(entry.name) : null;
       if (!anchorFound) {
         if (candidate !== null) candidateSeen = true;
         continue;

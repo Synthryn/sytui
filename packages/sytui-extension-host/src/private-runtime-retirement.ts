@@ -49,7 +49,8 @@ export function retirePrivateRuntimeEntry(
     );
     if (sourceParent === null || stageParent === null)
       return { outcome: "retryable", device: null, inode: null };
-    const rootStats = lstatSync(PRIVATE_RUNTIME_ROOT);
+    const authorityRoot = canonicalPrivateRuntimePath(PRIVATE_RUNTIME_ROOT);
+    const rootStats = lstatSync(authorityRoot);
     if (!rootStats.isDirectory()) return { outcome: "unsupported", device: null, inode: null };
     const sourceName = basename(source);
     const stageName = basename(stage);
@@ -66,7 +67,7 @@ export function retirePrivateRuntimeEntry(
       parentInode: BigInt(sourceParent.inode),
       stageDevice: BigInt(stageParent.device),
       stageInode: BigInt(stageParent.inode),
-      authorityRoot: PRIVATE_RUNTIME_ROOT,
+      authorityRoot,
       rootDevice: BigInt(rootStats.dev),
       rootInode: BigInt(rootStats.ino),
     });
