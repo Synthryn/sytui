@@ -196,16 +196,17 @@ must call the returned app's resize path when their dimensions change.
 ### Native session ownership
 
 `advanced.nativeSession` changes only the terminal mode and native-frame output
-owner. It does not replace the injected Node stream boundary; ownership stays
-split so the two paths cannot both read or restore the same terminal:
+owner. It does not replace the injected Node stream boundary; the host and
+native session retain simultaneous, explicit responsibilities:
 
-| Boundary                                | Host mode                                           | Injected native session mode                                  |
-| --------------------------------------- | --------------------------------------------------- | ------------------------------------------------------------- |
-| Input reads and native parser admission | Node stream, then native ingress                    | Parsed events                                                 |
-| Native frame writes and terminal modes  | No native-frame writes or mode leases               | Sole owner                                                    |
-| Resize observation                      | Stream or explicit resize source                    | Receives forwarded resize                                     |
-| Stream, resize, and process listeners   | Sole owner                                          | None                                                          |
-| Cleanup                                 | Detaches listeners, restores host flow, closes host | Restores native modes; app disposes only an app-owned session |
+| Boundary                              | Node host responsibility                                                                                    | Native session responsibility                                                                     |
+| ------------------------------------- | ----------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
+| Input reads and parser admission      | Reads the injected stream and forwards bytes through native ingress                                         | Parses admitted bytes and publishes input events                                                  |
+| Frame writes                          | Suppresses host-authored frames; a host-forwarded native frame may drain through the injected output stream | Produces native frames; native-direct bytes bypass the host writer                                |
+| Terminal modes                        | Owns host mode leases; native output mode leaves these leases disabled                                      | Owns native raw, screen, and related physical modes                                               |
+| Resize                                | Observes the stream or explicit resize source and forwards dimensions                                       | Applies each forwarded resize                                                                     |
+| Stream, resize, and process listeners | Installs and removes all Node stream/resize/process listeners and owns signal policy                        | Installs no Node stream or process listeners                                                      |
+| Cleanup                               | Detaches listeners, restores host flow, and closes the host                                                 | Restores native modes; app disposes a factory-created session, caller disposes a borrowed session |
 
 `advanced.inputOwnership`, `advanced.interrupts`, and injected stream cleanup
 therefore remain host or caller controls. A native session does not imply a
