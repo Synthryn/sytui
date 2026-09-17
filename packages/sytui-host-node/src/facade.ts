@@ -7,6 +7,7 @@ import {
   type PlatformProfileSelection,
   type PlatformRouteHint,
 } from "./platform-adapter.ts";
+import { capabilityRouteMatches } from "./platform-selection.ts";
 import {
   CommandRegistry,
   EventDispatcher,
@@ -463,11 +464,8 @@ function resolveStyleEnvironment<State, Root>(
     ...hostEnvironment,
     ...(options.mouseCapture === undefined ? {} : { mouseCapture: options.mouseCapture }),
   });
-  const { nativeObservation, physicalColorDepth, conservativeNoColor } = resolveColorEnvironment(
-    hostEnvironment,
-    outputIsTTY,
-    selection,
-  );
+  const { nativeObservation, physicalColorDepth, conservativeNoColor, noColorAbsolute } =
+    resolveColorEnvironment(hostEnvironment, outputIsTTY, selection);
   const defaults: StyleEnvironment = Object.freeze({
     ascii: conservativeNoColor,
     colorDepth: conservativeNoColor ? "monochrome" : physicalColorDepth,
@@ -481,6 +479,7 @@ function resolveStyleEnvironment<State, Root>(
       defaults,
       selection.modes.mouse,
       nativeObservation !== undefined,
+      noColorAbsolute,
     );
   const merged = {
     ...defaults,
@@ -491,6 +490,10 @@ function resolveStyleEnvironment<State, Root>(
     ),
   };
   if (merged.noColor === true || merged.colorDepth === "monochrome") {
+    merged.noColor = true;
+    merged.colorDepth = "monochrome";
+  }
+  if (noColorAbsolute) {
     merged.noColor = true;
     merged.colorDepth = "monochrome";
   }
@@ -505,30 +508,43 @@ function resolveColorEnvironment(
   readonly nativeObservation: NativeTerminalObservation | undefined;
   readonly physicalColorDepth: NonNullable<StyleEnvironment["colorDepth"]>;
   readonly conservativeNoColor: boolean;
+  readonly noColorAbsolute: boolean;
 }> {
   const nativeObservation = hostEnvironment.nativeObservation;
   const nativePhysical = nativeObservation !== undefined && !nativeObservation.headless;
   const nativePhysicalOutput = nativePhysical && nativeObservation.outputIsTerminal;
   const nativeHeadless = nativeObservation?.headless === true;
+  const noColorAbsolute = hostEnvironment.noColor === true;
+  const routeMatchedCapabilities = capabilityRouteMatches(
+    hostEnvironment.capabilities?.route,
+    selection.route,
+  );
   const observedColorDepth = nativePhysical
     ? nativeObservation.outputIsTerminal
       ? (nativeObservation.colorDepth ?? "monochrome")
       : "monochrome"
     : nativeHeadless
       ? undefined
-      : colorDepthValue(hostEnvironment.capabilities?.colorDepth);
+      : routeMatchedCapabilities
+        ? colorDepthValue(hostEnvironment.capabilities?.colorDepth)
+        : undefined;
   const routeColorDepth =
     nativeHeadless || (selection.kind === "plain" && !nativePhysicalOutput)
       ? "monochrome"
       : termColorDepth(hostEnvironment.colorTerm, hostEnvironment.term);
   const physicalColorDepth = observedColorDepth ?? routeColorDepth;
   const conservativeNoColor =
-    (hostEnvironment.noColor ?? false) ||
+    noColorAbsolute ||
     (!outputIsTTY && !nativePhysicalOutput) ||
     (hostEnvironment.term === "dumb" && !nativePhysicalOutput) ||
     (selection.kind === "plain" && !nativePhysicalOutput) ||
     physicalColorDepth === "monochrome";
-  return Object.freeze({ nativeObservation, physicalColorDepth, conservativeNoColor });
+  return Object.freeze({
+    nativeObservation,
+    physicalColorDepth,
+    conservativeNoColor,
+    noColorAbsolute,
+  });
 }
 
 function termColorDepth(
@@ -587,11 +603,20 @@ function validateStyleOverride(
   defaults: StyleEnvironment,
   mouseCapability: boolean,
   hasNativeObservation: boolean,
+  noColorAbsolute: boolean,
 ): void {
-  if (override.noColor === false && defaults.noColor === true && !hasNativeObservation) {
+  if (
+    override.noColor === false &&
+    defaults.noColor === true &&
+    (!hasNativeObservation || noColorAbsolute)
+  ) {
     throw incoherentStyleOverride("noColor=false cannot override a no-color terminal");
   }
-  if (override.colorDepth !== undefined && defaults.noColor === true && !hasNativeObservation) {
+  if (
+    override.colorDepth !== undefined &&
+    defaults.noColor === true &&
+    (!hasNativeObservation || noColorAbsolute)
+  ) {
     if (override.colorDepth !== "monochrome") {
       throw incoherentStyleOverride("a color depth cannot override a no-color terminal");
     }

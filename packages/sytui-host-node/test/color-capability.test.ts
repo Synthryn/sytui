@@ -1,0 +1,164 @@
+import { EventEmitter } from "node:events";
+
+import { describe, expect, it } from "vitest";
+
+import type { StyleEnvironment } from "@sytui/core";
+import type { CellFrame } from "@sytui/spec";
+import { createNodeTerminalApp, type NodeTerminalEnvironment } from "../src/index.ts";
+
+const resourceProfile = {
+  profileId: "color-capability-test",
+  revision: "0.1" as const,
+  memoryBytes: 1_048_576,
+  stackBytes: 65_536,
+  executionMicros: 100_000,
+  hostCallMicros: 10_000,
+  messageBytes: 1_048_576,
+  sceneNodes: 256,
+  sceneDepth: 32,
+  pendingTasks: 8,
+  eventsPerSecond: 100,
+  outputBytes: 1_048_576,
+  terminalOperations: 4_096,
+  writeBoundaries: 4_096,
+  persistentStateBytes: 0,
+  restartsPerMinute: 3,
+};
+const HASH = "a".repeat(64);
+
+function frame(): CellFrame {
+  return {
+    spec: { contractId: "CellFrame", revision: "0.2" },
+    frameId: "1",
+    sceneRevision: "1",
+    columns: 1,
+    rows: 1,
+    unicodeProfileHash: HASH,
+    themeProfileHash: HASH,
+    cursor: null,
+    styles: [{ id: "0", foreground: "default", background: "default", attributes: [] }],
+    links: [],
+    spans: [
+      {
+        id: "0",
+        row: 0,
+        startColumn: 0,
+        width: 1,
+        text: "x",
+        styleId: "0",
+        linkId: null,
+        semanticOwner: "0",
+        hitOwner: null,
+        sourceStart: null,
+        sourceEnd: null,
+      },
+    ],
+    cells: [{ kind: "head", spanId: "0" }],
+    frameHash: HASH,
+  };
+}
+
+class TestInput extends EventEmitter {
+  readonly isTTY = true;
+  readonly columns = 80;
+  readonly rows = 24;
+  isRaw = false;
+
+  pause(): this {
+    return this;
+  }
+
+  resume(): this {
+    return this;
+  }
+
+  setRawMode(enabled: boolean): this {
+    this.isRaw = enabled;
+    return this;
+  }
+}
+
+class TestOutput extends EventEmitter {
+  readonly isTTY = true;
+  readonly columns = 80;
+  readonly rows = 24;
+
+  write(): boolean {
+    return true;
+  }
+}
+
+function createColorApp(environment: NodeTerminalEnvironment, styleEnvironment?: StyleEnvironment) {
+  return createNodeTerminalApp({
+    input: new TestInput(),
+    output: new TestOutput(),
+    environment,
+    ...(styleEnvironment === undefined ? {} : { styleEnvironment }),
+    renderRoot: () => frame(),
+    resourceProfile,
+    source: {
+      getSnapshot: () => "root",
+      render: () => "root",
+      subscribe: () => () => undefined,
+    },
+  });
+}
+
+const physicalObservation = {
+  route: "posix",
+  columns: 80,
+  rows: 24,
+  colorDepth: "truecolor",
+  inputIsTerminal: true,
+  outputIsTerminal: true,
+  headless: false,
+} as const;
+
+describe("effective color capability", () => {
+  it("keeps NO_COLOR absolute over native color evidence and overrides", () => {
+    expect(() =>
+      createColorApp(
+        {
+          inputIsTTY: true,
+          noColor: true,
+          outputIsTTY: true,
+          platform: "linux",
+          rawModeAvailable: true,
+          term: "xterm-256color",
+          nativeObservation: physicalObservation,
+        },
+        { colorDepth: "truecolor", noColor: false },
+      ),
+    ).toThrow("noColor=false cannot override a no-color terminal");
+  });
+
+  it("does not use a mismatched route capability witness", () => {
+    const runtime = createColorApp({
+      capabilities: { colorDepth: "truecolor", route: "direct" },
+      inputIsTTY: true,
+      outputIsTTY: true,
+      platform: "linux",
+      rawModeAvailable: true,
+      route: "ssh",
+      term: "unknown",
+    });
+
+    expect(runtime.app.styleEnvironment.colorDepth).toBe("monochrome");
+    runtime.app.dispose();
+  });
+
+  it("accepts a color witness matched to the selected route", () => {
+    const runtime = createColorApp({
+      capabilities: { colorDepth: "truecolor", route: "ssh" },
+      inputIsTTY: true,
+      outputIsTTY: true,
+      platform: "linux",
+      rawModeAvailable: true,
+      route: "ssh",
+      term: "xterm-256color",
+    });
+
+    expect(runtime.app.styleEnvironment.colorDepth).toBe("truecolor");
+    runtime.app.dispose();
+  });
+});

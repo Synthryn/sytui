@@ -480,7 +480,7 @@ function isMouseCapturePolicy(value: unknown): value is PlatformMouseCapturePoli
   return value === "auto" || value === "capture" || value === "passthrough";
 }
 
-function capabilityRouteMatches(
+export function capabilityRouteMatches(
   capabilityRoute: PlatformRouteHint | undefined,
   route: PlatformRouteHint | undefined,
 ): boolean {

@@ -2,10 +2,8 @@ import { describe, expect, it, vi } from "vitest";
 
 import { registerLoadedNativeSession } from "../../sytui-host-node/src/native.ts";
 import { createApp } from "../src/index.ts";
-import {
-  preparePublicNativeSession,
-  resolvePublicNativeSession,
-} from "../src/native-public-bridge.ts";
+import { resolvePublicNativeSession } from "../src/native-public-bridge.ts";
+import { acquireNativeSessionLease } from "../src/native-session-lease.ts";
 import { FramedFakeNativeSession } from "./native-facade-fixtures.ts";
 import { appOptions, TestInput, TestOutput } from "./public-facade-fixtures.tsx";
 
@@ -56,7 +54,7 @@ describe("public native session injection", () => {
     expect(session.disposeCalls()).toBe(1);
   });
 
-  it("uses native physical color evidence before compiling the first frame", async () => {
+  it("defers an app-owned native factory and keeps the provisional style conservative", async () => {
     const session = new FramedFakeNativeSession();
     Object.defineProperty(session, "terminalObservation", {
       value: () => ({
@@ -72,6 +70,7 @@ describe("public native session injection", () => {
     registerLoadedNativeSession(session);
     const input = new TestInput();
     const output = new TestOutput();
+    const factory = vi.fn<() => FramedFakeNativeSession>(() => session);
     const base = appOptions(input, output, {
       environment: {
         inputIsTTY: true,
@@ -79,19 +78,35 @@ describe("public native session injection", () => {
         platform: "linux",
         rawModeAvailable: true,
       },
-      nativeSession: () => session,
+      nativeSession: factory,
     });
     const app = createApp({ ...base, styleEnvironment: { colorDepth: "truecolor" } });
 
-    expect(app.styleEnvironment).toMatchObject({ colorDepth: "ansi16", noColor: false });
+    expect(factory).not.toHaveBeenCalled();
+    expect(app.styleEnvironment).toMatchObject({ colorDepth: "monochrome", noColor: true });
     await app.dispose();
-    expect(session.disposeCalls()).toBe(1);
+    expect(factory).not.toHaveBeenCalled();
+    expect(session.disposeCalls()).toBe(0);
+  });
+
+  it("surfaces a native factory failure at start, not construction", async () => {
+    const factory = vi.fn<() => FramedFakeNativeSession>(() => {
+      throw new Error("native startup failed");
+    });
+    const app = createApp({
+      ...appOptions(new TestInput(), new TestOutput(), { nativeSession: factory }),
+    });
+
+    expect(factory).not.toHaveBeenCalled();
+    await expect(app.start()).rejects.toBeDefined();
+    expect(factory).toHaveBeenCalledOnce();
   });
 
   it("keeps unstarted disposal retryable when restoration fails", () => {
     const session = new FramedFakeNativeSession();
     registerLoadedNativeSession(session);
-    const configuration = preparePublicNativeSession(resolvePublicNativeSession(() => session));
+    const configuration = resolvePublicNativeSession(() => session);
+    configuration.sessionFactory();
     session.disposeError = new Error("restore failed");
 
     expect(() => configuration.disposeIfUnstarted?.()).toThrow("restore failed");
@@ -99,5 +114,21 @@ describe("public native session injection", () => {
     configuration.disposeIfUnstarted?.();
 
     expect(session.disposeCalls()).toBe(2);
+  });
+
+  it("cleans up a factory session when lease handoff fails", () => {
+    const session = new FramedFakeNativeSession();
+    registerLoadedNativeSession(session);
+    const releaseExistingLease = acquireNativeSessionLease(session);
+    const configuration = resolvePublicNativeSession(() => session);
+    configuration.sessionFactory();
+
+    expect(() => acquireNativeSessionLease(session)).toThrow(
+      "native session is already attached to another application",
+    );
+    configuration.disposeIfUnstarted?.();
+    releaseExistingLease();
+
+    expect(session.disposeCalls()).toBe(1);
   });
 });

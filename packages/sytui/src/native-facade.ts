@@ -68,7 +68,7 @@ import {
 } from "./native-facade-root-support.ts";
 import { startNativeFacade } from "./native-facade-start.ts";
 import {
-  acquireNativeSessionLease,
+  establishNativeSessionLease,
   hasNativeSessionLease,
   markNativeSessionHostClosed,
   registerNativeSessionLease,
@@ -102,6 +102,8 @@ export class NativeFacadeBridge<State> {
   readonly #sessionFactory: () => NativeSessionHandle;
   readonly #sessionOwnership: NativeSessionOwnership;
   readonly #nativeOutputOwnership: "host" | "native";
+  readonly #onSessionLease: (() => void) | undefined;
+  readonly #onSessionLeaseFailure: (() => void) | undefined;
   readonly #outputContext: ReturnType<typeof nativeOutputContext>;
   readonly #inputIngressHost: NativeInputIngressHost | undefined;
   readonly #selection: (() => NativeTextSelection | undefined) | undefined;
@@ -189,6 +191,8 @@ export class NativeFacadeBridge<State> {
     this.#sessionFactory = options.sessionFactory ?? createNativeSession;
     this.#sessionOwnership = options.sessionOwnership ?? "app";
     this.#nativeOutputOwnership = options.nativeOutputOwnership ?? "host";
+    this.#onSessionLease = options.onSessionLease;
+    this.#onSessionLeaseFailure = options.onSessionLeaseFailure;
     this.#outputContext = nativeOutputContext(options);
     this.#inputIngressHost = options.inputIngressHost;
     this.#selection = options.selection;
@@ -281,17 +285,22 @@ export class NativeFacadeBridge<State> {
   prepare(): void {
     if (this.#nativeOutputOwnership !== "native" || this.#session !== null) return;
     const session = this.#sessionFactory();
-    this.#setSessionLease(acquireNativeSessionLease(session), session);
+    establishNativeSessionLease(
+      session,
+      this.#setSessionLease.bind(this),
+      this.#onSessionLease,
+      this.#onSessionLeaseFailure,
+    );
   }
 
   #setSessionLease(release: () => void, session: NativeSessionHandle): void {
-    this.#session = session;
     registerNativeSessionLease(
       this,
       release,
       this.#nativeOutputOwnership === "native",
       this.#sessionOwnership === "app" ? session : null,
     );
+    this.#session = session;
   }
 
   hostClosed(): void {
@@ -436,6 +445,8 @@ export class NativeFacadeBridge<State> {
       styleEnvironment: this.#styleEnvironment,
       sessionFactory: () => this.#session ?? this.#sessionFactory(),
       sessionOwnership: this.#sessionOwnership,
+      onSessionLease: this.#onSessionLease,
+      onSessionLeaseFailure: this.#onSessionLeaseFailure,
       nativeOutputOwnership: this.#nativeOutputOwnership,
       nativeOutputAuthority: this.#nativeOutputAuthority,
       onOutput: this.#onOutput,

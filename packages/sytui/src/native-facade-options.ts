@@ -30,6 +30,10 @@ export interface NativeFacadeBridgeOptions<State> extends NativeFacadeOutputCont
   readonly sessionFactory?: () => NativeSessionHandle;
   readonly sessionOwnership?: NativeSessionOwnership;
   readonly nativeOutputOwnership?: "host" | "native";
+  /** Called after native session lease ownership is established. */
+  readonly onSessionLease?: () => void;
+  /** Releases an acquired session when lease ownership cannot be established. */
+  readonly onSessionLeaseFailure?: () => void;
   readonly inputIngressHost?: NativeInputIngressHost;
   /** Optional renderer-wide text selection supplied by the owning host. */
   readonly selection?: () => NativeTextSelection | undefined;

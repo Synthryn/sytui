@@ -57,6 +57,31 @@ export function acquireNativeSessionLease(session: NativeSessionHandle): () => v
   };
 }
 
+export function establishNativeSessionLease(
+  session: NativeSessionHandle,
+  setLease: (release: () => void, session: NativeSessionHandle) => void,
+  onLease: (() => void) | undefined,
+  onFailure: (() => void) | undefined,
+): void {
+  let release: (() => void) | null = null;
+  try {
+    const acquired = acquireNativeSessionLease(session);
+    release = acquired;
+    setLease(acquired, session);
+    onLease?.();
+  } catch (cause: unknown) {
+    release?.();
+    try {
+      onFailure?.();
+    } catch (cleanupCause: unknown) {
+      throw new AggregateError([cause, cleanupCause], "native session lease setup failed", {
+        cause: cleanupCause,
+      });
+    }
+    throw cause;
+  }
+}
+
 export function registerNativeSessionLease(
   owner: object,
   release: () => void,

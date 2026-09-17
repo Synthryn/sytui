@@ -24,12 +24,23 @@ import type { TextSelectionController } from "@sytui/controllers";
 
 const PUBLIC_NATIVE_SESSION_CONFIGURATIONS = new WeakSet<object>();
 
+export const CONSERVATIVE_NATIVE_OBSERVATION: NativeTerminalObservation = Object.freeze({
+  route: "headless",
+  columns: 0,
+  rows: 0,
+  colorDepth: null,
+  inputIsTerminal: false,
+  outputIsTerminal: false,
+  headless: true,
+});
+
 export interface PublicNativeSessionConfiguration {
   readonly sessionFactory: () => NativeSessionHandle;
   readonly sessionOwnership: NativeSessionOwnership;
   readonly terminalOwnership: NodeTerminalOutputOwnership;
   readonly observation?: NativeTerminalObservation;
   readonly disposeIfUnstarted?: () => void;
+  readonly markHandedOff?: () => void;
 }
 
 function ownedConfiguration(
@@ -74,6 +85,9 @@ export function resolvePublicNativeSession(injection: unknown): PublicNativeSess
     });
   }
   let created = false;
+  let session: NativeSessionHandle | null = null;
+  let handedOff = false;
+  let disposed = false;
   return ownedConfiguration({
     sessionFactory: (): NativeSessionHandle => {
       if (created) {
@@ -84,55 +98,27 @@ export function resolvePublicNativeSession(injection: unknown): PublicNativeSess
         });
       }
       created = true;
-      const session = injection();
+      const candidate = injection();
       try {
-        validateNativeSession(session);
+        validateNativeSession(candidate);
       } catch (cause: unknown) {
-        disposeInvalidNativeSession(session);
+        disposeInvalidNativeSession(candidate);
         throw cause;
       }
-      return session;
+      session = candidate;
+      return candidate;
     },
     sessionOwnership: "app" as const,
     terminalOwnership: "native" as const,
-  });
-}
-
-/** Prepare an app-owned physical session before the host compiles its first style. */
-export function preparePublicNativeSession(
-  configuration: PublicNativeSessionConfiguration,
-): PublicNativeSessionConfiguration {
-  if (
-    configuration.terminalOwnership !== "native" ||
-    configuration.sessionOwnership !== "app" ||
-    configuration.observation !== undefined
-  ) {
-    return configuration;
-  }
-  const session = configuration.sessionFactory();
-  let observation: NativeTerminalObservation;
-  try {
-    observation = nativeObservation(session);
-  } catch (cause: unknown) {
-    disposeInvalidNativeSession(session);
-    throw cause;
-  }
-  let handedOff = false;
-  let disposed = false;
-  const prepared = ownedConfiguration({
-    ...configuration,
-    sessionFactory: () => {
-      handedOff = true;
-      return session;
-    },
-    observation,
     disposeIfUnstarted: () => {
-      if (handedOff || disposed) return;
+      if (handedOff || disposed || session === null) return;
       session.dispose();
       disposed = true;
     },
+    markHandedOff: () => {
+      handedOff = true;
+    },
   });
-  return prepared;
 }
 
 function nativeObservation(session: NativeSessionHandle): NativeTerminalObservation {
@@ -255,6 +241,8 @@ export function createPublicNativeBridge<State>(
     sessionFactory: nativeSession.sessionFactory,
     sessionOwnership: nativeSession.sessionOwnership,
     nativeOutputOwnership: nativeSession.terminalOwnership,
+    onSessionLease: nativeSession.markHandedOff,
+    onSessionLeaseFailure: nativeSession.disposeIfUnstarted,
     profile: nativeOutputProfile(nativeSession.observation, assembled.selection.profile),
     capabilitySnapshot: () =>
       assembled.capabilities.snapshot.capabilities satisfies NativeCapabilitySnapshot,

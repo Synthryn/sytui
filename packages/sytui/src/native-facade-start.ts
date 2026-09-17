@@ -39,7 +39,7 @@ import {
 import { handleNativeFacadeCommitFailure } from "./native-facade-recovery.ts";
 import { assertNativeFacadeHealthy, scheduleNativeFacadeDisposal } from "./native-facade-error.ts";
 import { assertNativeOutputAuthority } from "./native-output-authority.ts";
-import { acquireNativeSessionLease } from "./native-session-lease.ts";
+import { establishNativeSessionLease } from "./native-session-lease.ts";
 import type { nativeOutputContext } from "./native-facade-context.ts";
 import type { NativeFacadeOutputQueue } from "./native-facade-output-queue.ts";
 
@@ -70,6 +70,8 @@ interface NativeFacadeStartContext<State> {
   readonly styleEnvironment: StyleEnvironment;
   readonly sessionFactory: () => NativeSessionHandle;
   readonly sessionOwnership: NativeSessionOwnership;
+  readonly onSessionLease: (() => void) | undefined;
+  readonly onSessionLeaseFailure: (() => void) | undefined;
   readonly nativeOutputOwnership: "host" | "native";
   readonly nativeOutputAuthority: boolean;
   readonly onOutput: NativeOutputHandler | undefined;
@@ -127,8 +129,14 @@ export async function startNativeFacade<State>(
 ): Promise<void> {
   try {
     const session = context.sessionFactory();
-    if (!context.hasSessionLease())
-      context.setSessionLease(acquireNativeSessionLease(session), session);
+    if (!context.hasSessionLease()) {
+      establishNativeSessionLease(
+        session,
+        context.setSessionLease,
+        context.onSessionLease,
+        context.onSessionLeaseFailure,
+      );
+    }
     if (context.nativeOutputAuthority)
       assertNativeOutputAuthority(session, context.onOutput, context.nativeOutputOwnership);
     const transactionAllocator = new NativeMutationTransactionAllocator();

@@ -6354,7 +6354,8 @@ fn frame_options(
     let terminal_capabilities = terminal.capabilities();
     let terminal_color_depth = ansi_color_depth(terminal_capabilities.color_depth);
     let profile = context.profile.as_ref();
-    let color_depth = effective_color_depth(terminal_color_depth, terminal.is_headless(), context);
+    let color_depth = effective_color_depth(terminal_color_depth, terminal.is_headless(), context)
+        .unwrap_or(AnsiColorDepth::Monochrome);
     let headless = terminal.is_headless();
     // A headless session has no terminal probe. Keep its implicit fallback
     // control-free; an explicit profile or color request is the host's proof
@@ -6406,22 +6407,36 @@ fn effective_color_depth(
     terminal_color_depth: AnsiColorDepth,
     headless: bool,
     context: &CommitContext,
-) -> AnsiColorDepth {
+) -> Option<AnsiColorDepth> {
+    effective_color_depth_with_fallback(terminal_color_depth, headless, context, true)
+}
+
+fn effective_color_depth_with_fallback(
+    terminal_color_depth: AnsiColorDepth,
+    headless: bool,
+    context: &CommitContext,
+    fallback_to_terminal: bool,
+) -> Option<AnsiColorDepth> {
     let profile = context.profile.as_ref();
     if context.no_color
         || profile.is_some_and(|value| value.no_color || value.kind == OutputProfileKind::Plain)
     {
-        return AnsiColorDepth::Monochrome;
+        return Some(AnsiColorDepth::Monochrome);
     }
     let requested = match (context.color_depth, profile.and_then(|value| value.color_depth)) {
         (Some(context_depth), Some(profile_depth)) => {
-            lower_color_depth(context_depth, profile_depth)
+            Some(lower_color_depth(context_depth, profile_depth))
         }
-        (Some(depth), None) | (None, Some(depth)) => depth,
-        (None, None) => profile.map_or(terminal_color_depth, profile_default_color_depth),
+        (Some(depth), None) | (None, Some(depth)) => Some(depth),
+        (None, None) => profile.map(profile_default_color_depth),
+    };
+    let Some(requested) =
+        requested.or_else(|| fallback_to_terminal.then_some(terminal_color_depth))
+    else {
+        return None;
     };
     let available = if headless { requested } else { terminal_color_depth };
-    lower_color_depth(requested, available)
+    Some(lower_color_depth(requested, available))
 }
 
 const fn ansi_color_depth(depth: sytui_terminal::TerminalColorDepth) -> AnsiColorDepth {
@@ -6560,27 +6575,16 @@ fn style_cache_context(terminal: &NativeTerminal, pending: &PendingCommit) -> St
 }
 
 fn style_cache_color_depth(terminal: &NativeTerminal, context: &CommitContext) -> StyleColorDepth {
-    let profile = context.profile.as_ref();
-    if context.no_color
-        || profile.is_some_and(|value| value.no_color || value.kind == OutputProfileKind::Plain)
-    {
-        return StyleColorDepth::Monochrome;
-    }
-    let requested = context
-        .color_depth
-        .or_else(|| profile.and_then(|value| value.color_depth))
-        .or_else(|| profile.map(profile_default_color_depth));
-    match requested {
-        Some(requested) => {
-            let effective = if terminal.is_headless() {
-                requested
-            } else {
-                lower_color_depth(requested, ansi_color_depth(terminal.capabilities().color_depth))
-            };
-            style_color_depth(effective)
-        }
+    let terminal_color_depth = ansi_color_depth(terminal.capabilities().color_depth);
+    match effective_color_depth_with_fallback(
+        terminal_color_depth,
+        terminal.is_headless(),
+        context,
+        false,
+    ) {
+        Some(depth) => style_color_depth(depth),
         None if terminal.is_headless() => StyleColorDepth::Unknown,
-        None => style_color_depth(ansi_color_depth(terminal.capabilities().color_depth)),
+        None => style_color_depth(terminal_color_depth),
     }
 }
 
@@ -7374,7 +7378,7 @@ mod viewport_tests {
                 false,
                 &context
             ),
-            sytui_engine::AnsiColorDepth::Ansi16
+            Some(sytui_engine::AnsiColorDepth::Ansi16)
         );
 
         context.profile = None;
@@ -7385,7 +7389,7 @@ mod viewport_tests {
                 false,
                 &context
             ),
-            sytui_engine::AnsiColorDepth::Monochrome
+            Some(sytui_engine::AnsiColorDepth::Monochrome)
         );
     }
 
@@ -7414,6 +7418,22 @@ mod viewport_tests {
         };
         assert_eq!(
             super::style_cache_color_depth(&terminal, &context),
+            sytui_engine::StyleColorDepth::Ansi16
+        );
+
+        let conflicting = CommitContext {
+            color_depth: Some(sytui_engine::AnsiColorDepth::TrueColor),
+            profile: Some(ParsedOutputProfile {
+                kind: OutputProfileKind::Terminfo,
+                name: Some(String::from("xterm-256color")),
+                color_depth: Some(sytui_engine::AnsiColorDepth::Ansi16),
+                no_color: false,
+                osc8: false,
+            }),
+            ..CommitContext::default()
+        };
+        assert_eq!(
+            super::style_cache_color_depth(&terminal, &conflicting),
             sytui_engine::StyleColorDepth::Ansi16
         );
     }

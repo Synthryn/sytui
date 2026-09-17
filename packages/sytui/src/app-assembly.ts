@@ -24,7 +24,7 @@ import type { TextSelectionController } from "@sytui/controllers";
 import type { createActionInteractionOptions } from "./input-binding.ts";
 import {
   attachPublicNativeApp,
-  preparePublicNativeSession,
+  CONSERVATIVE_NATIVE_OBSERVATION,
   publicNativeTerminalOwnership,
   resolvePublicNativeSession,
   type PublicNativeSessionConfiguration,
@@ -258,9 +258,7 @@ export function assemblePublicApp<State>(request: PublicAppAssemblyRequest<State
   readonly app: SytuiApp<State>;
   readonly resize: (columns: number, rows: number) => void;
 }> {
-  const nativeSession = preparePublicNativeSession(
-    resolvePublicNativeSession(request.advanced?.nativeSession),
-  );
+  const nativeSession = resolvePublicNativeSession(request.advanced?.nativeSession);
   const advanced = nativeAssemblyOptions(request.advanced, nativeSession);
   let callbacks: ReturnType<typeof bindJobControlCallbacks> = [() => undefined, () => undefined];
   try {
@@ -311,8 +309,10 @@ export function assemblePublicApp<State>(request: PublicAppAssemblyRequest<State
   } catch (cause: unknown) {
     try {
       nativeSession.disposeIfUnstarted?.();
-    } catch {
-      // Preserve the original assembly failure at this boundary.
+    } catch (cleanupCause: unknown) {
+      throw new AggregateError([cause, cleanupCause], "native app assembly failed", {
+        cause: cleanupCause,
+      });
     }
     throw cause;
   }
@@ -324,7 +324,9 @@ function nativeAssemblyOptions(
 ): SytuiAdvancedAppOptions {
   const environment =
     nativeSession.observation === undefined
-      ? advanced?.environment
+      ? nativeSession.sessionOwnership === "app" && nativeSession.terminalOwnership === "native"
+        ? { ...advanced?.environment, nativeObservation: CONSERVATIVE_NATIVE_OBSERVATION }
+        : advanced?.environment
       : { ...advanced?.environment, nativeObservation: nativeSession.observation };
   return {
     ...advanced,
