@@ -8,7 +8,6 @@ import {
   openSync,
   opendirSync,
   readSync,
-  renameSync,
   rmdirSync,
   unlinkSync,
   type Stats,
@@ -35,6 +34,7 @@ import {
   type PrivateRuntimeTrashState,
 } from "./private-runtime-shared.ts";
 import { decodeUtf8, encodeUtf8 } from "./trusted-bytes.ts";
+import { retirePrivateRuntimeEntry } from "./private-runtime-retirement.ts";
 
 const RECEIPT_BYTES = 256;
 const RECEIPT_FINALIZATION_WORK = 48;
@@ -433,7 +433,18 @@ function retireNamedReceipt(
       return false;
     const stage = join(stageDirectory, PRIVATE_RUNTIME_TRASH_RECEIPT);
     consumeReceiptWork(budget);
-    renameSync(source, stage);
+    const stageStats = fstatSync(stageDescriptor, { bigint: false });
+    const retired = retirePrivateRuntimeEntry(
+      source,
+      expected.dev,
+      expected.ino,
+      stage,
+      stageDescriptor,
+      stageStats.dev,
+      stageStats.ino,
+      budget ?? createReceiptBudget(),
+    );
+    if (retired.outcome !== "retired") return false;
     syncReceiptParent(stageDescriptor, budget);
     syncReceiptParent(parentDescriptor, budget);
     consumeReceiptWork(budget);
@@ -459,6 +470,10 @@ function retireNamedReceipt(
     if (stageDirectory !== null)
       void removeEmptyReceiptStage(stageDirectory, parentDescriptor, null);
   }
+}
+
+function createReceiptBudget(): CleanupBudget {
+  return { deadline: process.hrtime.bigint() + 25_000_000n, maxWork: 64, work: 0 };
 }
 
 function unlinkAuthorizedStage(

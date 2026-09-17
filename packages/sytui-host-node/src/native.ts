@@ -11,6 +11,7 @@ import {
 import {
   loadedNativeCustomPaintRegistry,
   loadedNativeMotionAuthoring,
+  loadedNativeRetirementBinding,
   loadedNativeSession,
   loadedNativeStyleRegistryBinding,
 } from "./native-binding.ts";
@@ -311,6 +312,7 @@ export function asNativeBinding(
     candidate.NativeCustomPaintRegistry ?? candidate.CustomPaintRegistry;
   const nativeMotionAuthoringConstructor =
     candidate.NativeMotionAuthoring ?? candidate.MotionAuthoring;
+  const nativeRetireEntry = candidate.retire_entry ?? candidate.retireEntry;
   let binding: NativeBinding | undefined;
   const receiverGuard: NativeSessionReceiverGuard = (receiver: unknown): void => {
     if (receiver !== binding) {
@@ -339,6 +341,10 @@ export function asNativeBinding(
           ),
         }
       : {}),
+    ...loadedNativeRetirementBinding(
+      typeof nativeRetireEntry === "function" ? nativeRetireEntry : undefined,
+      artifactPath,
+    ),
     create(this: unknown, options?: NativeSessionOptions): NativeSessionHandle {
       receiverGuard(this);
       return nativeSessionHandle(

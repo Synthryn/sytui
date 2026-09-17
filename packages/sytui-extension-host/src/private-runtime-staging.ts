@@ -5,7 +5,6 @@ import {
   lstatSync,
   mkdtempSync,
   openSync,
-  renameSync,
   rmdirSync,
   unlinkSync,
   type Stats,
@@ -43,6 +42,7 @@ import {
   removePrivateRuntimeDirectoryEntryAttested,
   openPrivateRuntimeDirectoryForRemoval,
 } from "./private-runtime-removal.ts";
+import { retirePrivateRuntimeEntry } from "./private-runtime-retirement.ts";
 
 export {
   openPrivateRuntimeDirectoryForRemoval,
@@ -175,7 +175,18 @@ function reclaimOwnerlessLinuxStage(
     consumeCleanupBudget(budget);
     if (!matchesPrivateRuntimeRoot(rootDescriptor, rootIdentity))
       throw new Error("private runtime root changed before staging");
-    renameSync(directory, stagedDirectory);
+    const retired = retirePrivateRuntimeEntry(
+      directory,
+      ownership.directoryDevice,
+      ownership.directoryInode,
+      stagedDirectory,
+      stagingDescriptor,
+      stagingStats.dev,
+      stagingStats.ino,
+      budget,
+    );
+    if (retired.outcome !== "retired")
+      throw new Error(`private runtime staging retirement ${retired.outcome}`);
     stagedMoved = true;
     syncPrivateRuntimeDirectory(stagingDescriptor, budget);
     syncPrivateRuntimeDirectory(rootDescriptor, budget);

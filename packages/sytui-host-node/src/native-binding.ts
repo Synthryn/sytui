@@ -33,6 +33,8 @@ import {
   isNativeMotionAuthoring,
   type NativeMotionAuthoringHandle,
 } from "./native-motion-private.ts";
+import { loadedNativeRetirement } from "./native-retirement.ts";
+import type { NativeRetirementRequest, NativeRetirementResult } from "./native-retirement-types.ts";
 type NativeSessionConstructor = new () => unknown;
 
 const defineProperty = Object.defineProperty;
@@ -359,6 +361,17 @@ export function loadedNativeStyleRegistryBinding(
   return typeof nativeRegistryConstructor === "function"
     ? { NativeStyleRegistry: loadedNativeStyleRegistry(nativeRegistryConstructor, artifactPath) }
     : {};
+}
+
+export function loadedNativeRetirementBinding(
+  nativeRetireEntry: ((...args: readonly unknown[]) => unknown) | undefined,
+  artifactPath: string,
+): {
+  readonly retireEntry?: (request: NativeRetirementRequest) => NativeRetirementResult;
+} {
+  return nativeRetireEntry === undefined
+    ? {}
+    : { retireEntry: loadedNativeRetirement(nativeRetireEntry, artifactPath) };
 }
 
 /** Guard and isolate the stateless native motion authoring handle. */

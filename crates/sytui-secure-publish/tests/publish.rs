@@ -6,6 +6,7 @@
 
 use std::fs::{self, File};
 use std::io::Read;
+use std::os::fd::AsRawFd;
 use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -162,4 +163,56 @@ fn existing_destination_is_untouched() {
     assert_eq!(keep, "keep\n");
     assert!(staging.exists(), "rejected staging must remain");
     fs::remove_dir_all(root).expect("remove test directory");
+}
+
+#[test]
+fn retires_an_attested_entry_without_replacing_the_stage() {
+    let root = case_directory();
+    let source = root.join("source");
+    let stage = root.join("stage");
+    fs::create_dir(&source).expect("create source");
+    fs::create_dir(&stage).expect("create stage");
+    fs::create_dir(source.join("entry")).expect("create entry");
+    let source_parent = File::open(&source).expect("open source parent");
+    let stage_parent = File::open(&stage).expect("open stage parent");
+    let entry = fs::symlink_metadata(source.join("entry")).expect("stat entry");
+    let source_identity =
+        sytui_secure_publish::ExpectedIdentity { device: entry.dev(), inode: entry.ino() };
+    let source_parent_metadata = fs::metadata(&source).expect("stat source parent");
+    let stage_parent_metadata = fs::metadata(&stage).expect("stat stage parent");
+    let source_parent_path = authority_path(&source, source_parent.as_raw_fd());
+    let stage_parent_path = authority_path(&stage, stage_parent.as_raw_fd());
+    let outcome = sytui_secure_publish::retire(
+        &source_parent_path,
+        "entry",
+        source_identity,
+        &stage_parent_path,
+        "retired",
+        sytui_secure_publish::ExpectedIdentity {
+            device: source_parent_metadata.dev(),
+            inode: source_parent_metadata.ino(),
+        },
+        sytui_secure_publish::ExpectedIdentity {
+            device: stage_parent_metadata.dev(),
+            inode: stage_parent_metadata.ino(),
+        },
+    );
+    assert_eq!(
+        outcome,
+        sytui_secure_publish::RetirementOutcome::Retired {
+            device: source_identity.device,
+            inode: source_identity.inode,
+        }
+    );
+    assert!(!source.join("entry").exists());
+    assert!(stage.join("retired").is_dir());
+    fs::remove_dir_all(root).expect("remove test directory");
+}
+
+fn authority_path(path: &Path, fd: std::os::fd::RawFd) -> PathBuf {
+    if cfg!(target_os = "linux") {
+        PathBuf::from(format!("/proc/self/fd/{fd}"))
+    } else {
+        path.to_path_buf()
+    }
 }

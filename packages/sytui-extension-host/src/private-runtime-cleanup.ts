@@ -6,7 +6,6 @@ import {
   lstatSync,
   openSync,
   readSync,
-  renameSync,
   unlinkSync,
   type Stats,
 } from "node:fs";
@@ -49,6 +48,7 @@ import {
   privateRuntimePathMissing,
 } from "./private-runtime-tree.ts";
 import { removePrivateRuntimeDirectoryEntryAttested } from "./private-runtime-staging.ts";
+import { retirePrivateRuntimeEntry } from "./private-runtime-retirement.ts";
 import {
   createPrivateRuntimeQuarantine,
   finishPrivateRuntimeQuarantine,
@@ -300,7 +300,21 @@ function movePrivateRuntimeToQuarantine(
   )
     throw new Error("private runtime ownership changed while preparing quarantine");
   consumeCleanupBudget(budget);
-  renameSync(directory, quarantine.payload);
+  const parentDirectoryDescriptor = quarantine.parentDirectoryDescriptor;
+  if (parentDirectoryDescriptor === null)
+    throw new Error("private runtime quarantine parent descriptor is unavailable");
+  const retired = retirePrivateRuntimeEntry(
+    directory,
+    sourceStats.dev,
+    sourceStats.ino,
+    quarantine.payload,
+    parentDirectoryDescriptor,
+    quarantine.parentOwnership.directoryDevice,
+    quarantine.parentOwnership.directoryInode,
+    budget,
+  );
+  if (retired.outcome !== "retired")
+    throw new Error(`private runtime quarantine retirement ${retired.outcome}`);
   quarantine.payloadMoved = true;
   consumeCleanupBudget(budget);
   const payloadStats = lstatSync(quarantine.payload);

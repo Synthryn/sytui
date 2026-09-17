@@ -1,0 +1,114 @@
+import { constants, fstatSync, openSync } from "node:fs";
+import { basename, dirname } from "node:path";
+import {
+  retireNativeRuntimeEntry,
+  type NativeRetirementResult,
+} from "@sytui/host-node/_private/native-retirement";
+import {
+  PRIVATE_RUNTIME_NOFOLLOW,
+  closePrivateRuntimeDescriptor,
+  consumeCleanupBudget,
+  isPrivateRuntimeDirectoryStats,
+  type CleanupBudget,
+} from "./private-runtime-shared.ts";
+
+export type PrivateRuntimeRetirement = NativeRetirementResult;
+
+interface Authority {
+  readonly path: string;
+  readonly descriptor: number;
+  readonly device: number;
+  readonly inode: number;
+  readonly owned: boolean;
+}
+
+/** Retire one attested entry with the native no-replace rename primitive. */
+export function retirePrivateRuntimeEntry(
+  source: string,
+  sourceDevice: number,
+  sourceInode: number,
+  stage: string,
+  stageParentDescriptor: number | null,
+  stageParentDevice: number,
+  stageParentInode: number,
+  budget: CleanupBudget,
+): PrivateRuntimeRetirement {
+  let sourceParent: Authority | null = null;
+  let stageParent: Authority | null = null;
+  try {
+    consumeCleanupBudget(budget);
+    sourceParent = openAuthority(dirname(source), null, budget);
+    stageParent = openAuthority(
+      dirname(stage),
+      stageParentDescriptor,
+      budget,
+      stageParentDevice,
+      stageParentInode,
+    );
+    if (sourceParent === null || stageParent === null)
+      return { outcome: "retryable", device: null, inode: null };
+    const sourceName = basename(source);
+    const stageName = basename(stage);
+    if (sourceName.length === 0 || stageName.length === 0)
+      return { outcome: "unsupported", device: null, inode: null };
+    return retireNativeRuntimeEntry({
+      sourceParent: authorityPath(sourceParent),
+      sourceName,
+      sourceDevice: BigInt(sourceDevice),
+      sourceInode: BigInt(sourceInode),
+      stageParent: authorityPath(stageParent),
+      stageName,
+      parentDevice: BigInt(sourceParent.device),
+      parentInode: BigInt(sourceParent.inode),
+      stageDevice: BigInt(stageParent.device),
+      stageInode: BigInt(stageParent.inode),
+    });
+  } catch {
+    return { outcome: "retryable", device: null, inode: null };
+  } finally {
+    if (stageParent?.owned === true) closePrivateRuntimeDescriptor(stageParent.descriptor);
+    if (sourceParent?.owned === true) closePrivateRuntimeDescriptor(sourceParent.descriptor);
+  }
+}
+
+function openAuthority(
+  path: string,
+  retainedDescriptor: number | null,
+  budget: CleanupBudget,
+  expectedDevice?: number,
+  expectedInode?: number,
+): Authority | null {
+  const descriptor =
+    retainedDescriptor ??
+    openSync(path, constants.O_RDONLY | (constants.O_DIRECTORY ?? 0) | PRIVATE_RUNTIME_NOFOLLOW);
+  const owned = retainedDescriptor === null;
+  try {
+    consumeCleanupBudget(budget);
+    const stats = fstatSync(descriptor, { bigint: false });
+    if (!isPrivateRuntimeDirectoryStats(stats)) {
+      if (owned) closePrivateRuntimeDescriptor(descriptor);
+      return null;
+    }
+    if (
+      (expectedDevice !== undefined && stats.dev !== expectedDevice) ||
+      (expectedInode !== undefined && stats.ino !== expectedInode)
+    ) {
+      if (owned) closePrivateRuntimeDescriptor(descriptor);
+      return null;
+    }
+    return { path, descriptor, device: stats.dev, inode: stats.ino, owned };
+  } catch {
+    if (owned) closePrivateRuntimeDescriptor(descriptor);
+    return null;
+  }
+}
+
+function authorityPath(authority: Authority): string {
+  return process.platform === "linux"
+    ? `/proc/self/fd/${String(authority.descriptor)}`
+    : authority.path;
+}
+
+export function isRetired(result: PrivateRuntimeRetirement): boolean {
+  return result.outcome === "retired" || result.outcome === "missing";
+}

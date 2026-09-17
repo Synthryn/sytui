@@ -688,6 +688,7 @@ dependencies = [
  "sytui-engine",
  "sytui-frontend",
  "sytui-protocol",
+ "sytui-secure-publish",
  "sytui-terminal",
 ]
 

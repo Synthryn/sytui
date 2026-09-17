@@ -1,4 +1,5 @@
 //! Thin Node-API adapter for the private Rust-owned native session core.
+mod retirement;
 
 use napi::Env;
 use napi::bindgen_prelude::{Buffer, ExternalRef, Function, Object};
@@ -45,6 +46,8 @@ pub use core::{
     NativeStyleVariantSource, NativeTargetBinding, NativeTerminalModes, NativeTerminalObservation,
     NativeTextSelection, NativeTextSelectionPoint,
 };
+
+pub use retirement::{NativeRetirementRequest, NativeRetirementResult, retire_entry};
 
 use core::{CommitContext, NativePixelSurfaceAdmission, NativeSession as CoreNativeSession};
 

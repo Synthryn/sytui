@@ -6,7 +6,6 @@ import {
   mkdtempSync,
   openSync,
   opendirSync,
-  renameSync,
   rmdirSync,
   unlinkSync,
   type Stats,
@@ -37,6 +36,7 @@ import {
 } from "./private-runtime-darwin-removal.ts";
 import { privateRuntimeProcessStartToken } from "./private-runtime-process.ts";
 import { privateRuntimePathMissing } from "./private-runtime-tree.ts";
+import { retirePrivateRuntimeEntry } from "./private-runtime-retirement.ts";
 import { encodeUtf8 } from "./trusted-bytes.ts";
 
 export { PRIVATE_RUNTIME_REMOVE_STAGE_PREFIX } from "./private-runtime-darwin-removal.ts";
@@ -387,7 +387,18 @@ function removePrivateRuntimeDirectoryEntryStagedPayload(
   stage.entryDescriptor = descriptor;
   syncPrivateRuntimeDirectory(parentDescriptor, budget);
   consumeCleanupBudget(budget);
-  renameSync(childPath, stage.path);
+  const stageStats = fstatSync(stageDescriptor, { bigint: false });
+  const retired = retirePrivateRuntimeEntry(
+    childPath,
+    sourceStats.dev,
+    sourceStats.ino,
+    stage.path,
+    stageDescriptor,
+    stageStats.dev,
+    stageStats.ino,
+    budget,
+  );
+  if (retired.outcome !== "retired") return false;
   state.moved = true;
   syncPrivateRuntimeDirectory(parentDescriptor, budget);
   syncPrivateRuntimeDirectory(stageDescriptor, budget);
@@ -727,10 +738,23 @@ export function writeRemovalStageRecord(
     if (descriptor === null || temporaryPath === null)
       throw new Error("removal stage record temp descriptor unavailable");
     writePrivateRuntimeBytes(descriptor, encodeRemovalStageRecord(record));
+    const temporaryStats = fstatSync(descriptor, { bigint: false });
     closePrivateRuntimeDescriptor(descriptor);
     descriptor = null;
     consumeCleanupBudget(budget);
-    renameSync(temporaryPath, recordPath);
+    const stageStats = fstatSync(stage.descriptor, { bigint: false });
+    const retired = retirePrivateRuntimeEntry(
+      temporaryPath,
+      temporaryStats.dev,
+      temporaryStats.ino,
+      recordPath,
+      stage.descriptor,
+      stageStats.dev,
+      stageStats.ino,
+      budget,
+    );
+    if (retired.outcome !== "retired")
+      throw new Error(`removal stage record retirement ${retired.outcome}`);
     syncPrivateRuntimeDirectory(stage.descriptor, budget);
   } finally {
     if (descriptor !== null) closePrivateRuntimeDescriptor(descriptor);

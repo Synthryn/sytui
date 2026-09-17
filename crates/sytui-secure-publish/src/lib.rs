@@ -1,0 +1,66 @@
+//! Private descriptor-bound filesystem operations shared by the bundle CLI and
+//! the Node-API retirement seam.
+
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+mod retirement_posix;
+
+/// A directory or entry identity captured from `stat(2)`.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct ExpectedIdentity {
+    pub device: u64,
+    pub inode: u64,
+}
+
+/// The result of one identity-bound, no-replace retirement attempt.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum RetirementOutcome {
+    /// The source entry was moved into the requested stage.
+    Retired { device: u64, inode: u64 },
+    /// The source entry was already absent.
+    Missing,
+    /// The filesystem condition may be retried without changing authority.
+    Retryable,
+    /// An attested path or destination was occupied by a different entry.
+    Conflict { device: Option<u64>, inode: Option<u64> },
+    /// The host does not provide the required no-replace primitive.
+    Unsupported,
+}
+
+/// Move one attested entry into an attested stage without replacing a raced
+/// destination. The source and stage paths must identify retained directory
+/// descriptors (`/proc/self/fd/N` on Linux or `/dev/fd/N` on macOS).
+pub fn retire(
+    source_parent: &std::path::Path,
+    source_name: &str,
+    source_identity: ExpectedIdentity,
+    stage_parent: &std::path::Path,
+    stage_name: &str,
+    parent_identity: ExpectedIdentity,
+    stage_identity: ExpectedIdentity,
+) -> RetirementOutcome {
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
+    {
+        retirement_posix::retire(
+            source_parent,
+            source_name,
+            source_identity,
+            stage_parent,
+            stage_name,
+            parent_identity,
+            stage_identity,
+        )
+    }
+    #[cfg(not(any(target_os = "macos", target_os = "linux")))]
+    {
+        let _ = (
+            source_parent,
+            source_name,
+            source_identity,
+            stage_parent,
+            stage_name,
+            parent_identity,
+            stage_identity,
+        );
+        RetirementOutcome::Unsupported
+    }
+}

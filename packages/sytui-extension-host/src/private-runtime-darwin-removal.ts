@@ -4,7 +4,6 @@ import {
   lstatSync,
   mkdtempSync,
   openSync,
-  renameSync,
   rmdirSync,
   type Stats,
 } from "node:fs";
@@ -22,6 +21,7 @@ import {
   type PrivateRuntimeOwnership,
 } from "./private-runtime-shared.ts";
 import { privateRuntimePathMissing } from "./private-runtime-tree.ts";
+import { retirePrivateRuntimeEntry } from "./private-runtime-retirement.ts";
 
 export const PRIVATE_RUNTIME_REMOVE_STAGE_PREFIX = ".sytui-remove-" as const;
 
@@ -65,7 +65,17 @@ export function removePrivateRuntimeDirectoryEntryStagedDarwin(
     consumeCleanupBudget(budget);
     if (!samePrivateRuntimeIdentity(lstatSync(stageDirectory), stageStats.dev, stageStats.ino))
       return false;
-    renameSync(childPath, stagedEntryPath);
+    const retired = retirePrivateRuntimeEntry(
+      childPath,
+      ownership.directoryDevice,
+      ownership.directoryInode,
+      stagedEntryPath,
+      stageDescriptor,
+      stageStats.dev,
+      stageStats.ino,
+      budget,
+    );
+    if (retired.outcome !== "retired") return false;
     moved = true;
     consumeCleanupBudget(budget);
     stagedEntryDescriptor = openSync(
@@ -96,7 +106,7 @@ export function removePrivateRuntimeDirectoryEntryStagedDarwin(
         childPath,
         stageDirectory,
         stagedEntryDescriptor,
-        ownership,
+        parentDescriptor,
         budget,
       );
     if (!removed && stageDirectory !== null && stageDescriptor !== null && parentStats !== null)
@@ -172,7 +182,7 @@ function restoreDarwinRemovalEntry(
   childPath: string,
   stageDirectory: string,
   descriptor: number,
-  ownership: DarwinRemovalOwnership,
+  parentDescriptor: number,
   budget: CleanupBudget,
 ): void {
   try {
@@ -185,7 +195,19 @@ function restoreDarwinRemovalEntry(
     consumeCleanupBudget(budget);
     const pathStats = lstatSync(stagedEntryPath);
     if (!samePrivateRuntimeIdentity(pathStats, stagedStats.dev, stagedStats.ino)) return;
-    renameSync(stagedEntryPath, childPath);
+    const stageStats = fstatSync(parentDescriptor, { bigint: false });
+    if (!isPrivateRuntimeDirectoryStats(stageStats)) return;
+    const retired = retirePrivateRuntimeEntry(
+      stagedEntryPath,
+      stagedStats.dev,
+      stagedStats.ino,
+      childPath,
+      parentDescriptor,
+      stageStats.dev,
+      stageStats.ino,
+      budget,
+    );
+    if (retired.outcome !== "retired") return;
   } catch {
     // Keep an uncertain stage rather than replacing a raced pathname.
   }
