@@ -38,6 +38,7 @@ import {
   assertPathWithin,
   assertTrustedFile,
   inspectInstalledTree,
+  resolveNativeHostCell,
 } from "./packed-consumer-contract.mjs";
 
 const execFileAsync = promisify(execFile);
@@ -689,13 +690,17 @@ async function assertNativeMetadata(exportRoot) {
       throw new Error("packed external consumer native artifact checksums are stale");
     }
   }
-  const hostCell = config.cells.find((cell) => cell.artifact === config.compatibilityArtifact);
-  if (hostCell === undefined || manifestRecords.get(hostCell.id)?.available !== true) {
-    throw new Error("packed external consumer native host cell is unavailable");
-  }
   const aggregate = manifest.aggregate === true;
   if ((provenance.aggregate === true) !== aggregate) {
     throw new Error("packed external consumer native aggregate metadata disagrees");
+  }
+  if (!aggregate) {
+    resolveNativeHostCell({
+      cells: config.cells,
+      records: manifestRecords,
+      manifest,
+      provenance,
+    });
   }
   if (aggregate) {
     if (config.cells.some((cell) => manifestRecords.get(cell.id)?.available !== true)) {

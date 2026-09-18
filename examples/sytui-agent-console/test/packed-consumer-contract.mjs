@@ -71,6 +71,32 @@ export function assertExactNativeClosureEntries(actualEntries, expectedEntries) 
   }
 }
 
+export function resolveNativeHostCell({ cells, records, manifest, provenance }) {
+  const builtCell = manifest?.built?.cell;
+  const provenanceCell = provenance?.cell;
+  if (
+    (builtCell !== undefined && typeof builtCell !== "string") ||
+    (provenanceCell !== undefined && typeof provenanceCell !== "string")
+  ) {
+    throw new Error("packed external consumer native host provenance is malformed");
+  }
+  if (builtCell !== undefined && provenanceCell !== undefined && builtCell !== provenanceCell) {
+    throw new Error("packed external consumer native host provenance disagrees");
+  }
+  const declaredCell = builtCell ?? provenanceCell;
+  const availableCells = cells.filter((cell) => records.get(cell.id)?.available === true);
+  const hostCell =
+    (declaredCell === undefined
+      ? availableCells.length === 1
+        ? availableCells[0]
+        : undefined
+      : cells.find((cell) => cell.id === declaredCell)) ?? undefined;
+  if (hostCell === undefined || records.get(hostCell.id)?.available !== true) {
+    throw new Error("packed external consumer native host cell is unavailable");
+  }
+  return hostCell;
+}
+
 export function assertExactInternalPins(manifests) {
   const versions = new Map(
     [...manifests.entries()]

@@ -7,6 +7,7 @@ import { fileURLToPath } from "node:url";
 import path from "node:path";
 import { promisify } from "node:util";
 import test from "node:test";
+import { resolveNativeHostCell } from "./packed-consumer-contract.mjs";
 
 const execFileAsync = promisify(execFile);
 const exampleRoot = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
@@ -28,6 +29,24 @@ const mutationDiagnostics = new Map([
   ["native-nonhost-extra", /native closure differs \(missing: ; extra: .*\.node\)/u],
   ["style-stale", /fresh style artifact changed: style-bundle\.bin/u],
 ]);
+
+void test("single-cell native host follows non-darwin build provenance", () => {
+  const cells = [
+    { id: "darwin-arm64", artifact: "dist/native/sytui-napi.node" },
+    { id: "linux-x64-gnu", artifact: "dist/native/sytui-napi-linux-x64-gnu.node" },
+  ];
+  const records = new Map([
+    [cells[0].id, { available: false }],
+    [cells[1].id, { available: true }],
+  ]);
+  const host = resolveNativeHostCell({
+    cells,
+    records,
+    manifest: { built: { cell: "linux-x64-gnu" } },
+    provenance: { cell: "linux-x64-gnu" },
+  });
+  assert.equal(host.id, "linux-x64-gnu");
+});
 
 function sha256(bytes) {
   return createHash("sha256").update(bytes).digest("hex");
