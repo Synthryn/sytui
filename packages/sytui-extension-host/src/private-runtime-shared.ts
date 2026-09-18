@@ -474,7 +474,7 @@ export function matchesPrivateRuntimeLock(
     consumeCleanupBudget(budget);
     const lockStats = lstatSync(join(directory, PRIVATE_RUNTIME_OWNER_FILE));
     if (
-      !isPrivateRuntimeLockStats(lockStats) ||
+      (!isPrivateRuntimeLockStats(lockStats) && !isPrivateRuntimeLockLinkStats(lockStats, 2)) ||
       lockStats.dev !== ownership.lockDevice ||
       lockStats.ino !== ownership.lockInode
     )
@@ -483,7 +483,8 @@ export function matchesPrivateRuntimeLock(
     consumeCleanupBudget(budget);
     const descriptorStats = fstatSync(ownerDescriptor, { bigint: false });
     return (
-      isPrivateRuntimeLockStats(descriptorStats) &&
+      (isPrivateRuntimeLockStats(descriptorStats) ||
+        isPrivateRuntimeLockLinkStats(descriptorStats, 2)) &&
       descriptorStats.dev === ownership.lockDevice &&
       descriptorStats.ino === ownership.lockInode
     );

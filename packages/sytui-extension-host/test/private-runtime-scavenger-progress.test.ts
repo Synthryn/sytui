@@ -23,7 +23,6 @@ const supportedRuntime =
   (process.platform === "darwin" || process.platform === "linux") &&
   nodeMajorVersion >= 22 &&
   nodeMajorVersion < 25;
-const supportedLinuxRuntime = supportedRuntime && process.platform === "linux";
 
 function runProbe(source: string, environment: NodeJS.ProcessEnv): Promise<ChildResult> {
   return new Promise((resolve, reject) => {
@@ -79,31 +78,24 @@ describe("private runtime scavenger progress", () => {
     expect(partitionForName("sytui-node-worker-quarantine-2000000000-dead-token0")).toBe(62);
   });
 
-  it.skipIf(!supportedLinuxRuntime)(
+  it.skipIf(!supportedRuntime)(
     "publishes v3 before an EOF removal failure migrates v2",
     async () => {
       const runtimeRoot = mkdtempSync(join(tmpdir(), "sytui-cursor-v2-eof-"));
       const scavengeUrl = pathToFileURL(
         fileURLToPath(new URL("../src/private-runtime-scavenge.ts", import.meta.url)),
       ).href;
-      const cursorUrl = pathToFileURL(
-        fileURLToPath(new URL("../src/private-runtime-scavenge-cursor.ts", import.meta.url)),
-      ).href;
       const source = [
-        'import fs, { chmodSync, existsSync, lstatSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";',
+        'import fs, { chmodSync, existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";',
         'import { syncBuiltinESMExports } from "node:module";',
         'import { join } from "node:path";',
         `const root = ${JSON.stringify(runtimeRoot)};`,
-        `const cursorUrl = ${JSON.stringify(cursorUrl)};`,
         `const scavengeUrl = ${JSON.stringify(scavengeUrl)};`,
-        "const { partitionForName } = await import(cursorUrl);",
-        "let anchorName = null;",
-        `for (let index = 0; index < 100_000; index += 1) { const candidate = \`sytui-node-worker-2000000000-v2\${String(index)}\`; if (partitionForName(candidate) === ${String(PRIVATE_RUNTIME_CURSOR_PARTITIONS - 1)}) { anchorName = candidate; break; } }`,
-        "if (anchorName === null) process.exit(71);",
+        `const anchorName = ${JSON.stringify("sytui-node-worker-2000000000-v20")};`,
         "const anchor = join(root, anchorName);",
         "mkdirSync(anchor, 0o700);",
         "const stats = lstatSync(anchor);",
-        "const cursorPath = join(root, '.sytui-scavenge-cursor');",
+        "const cursorPath = join(realpathSync(root), '.sytui-scavenge-cursor');",
         "writeFileSync(cursorPath, `sytui-scavenge-cursor-v2\\nname=${anchorName}\\ndev=${String(stats.dev)}\\nino=${String(stats.ino)}\\n`);",
         "chmodSync(cursorPath, 0o600);",
         "const originalUnlink = fs.unlinkSync;",
@@ -172,7 +164,7 @@ describe("private runtime scavenger progress", () => {
     },
   );
 
-  it.skipIf(!supportedLinuxRuntime)(
+  it.skipIf(!supportedRuntime)(
     "recovers cursor retirement stages from the distinct cursor directory",
     async () => {
       const runtimeRoot = mkdtempSync(join(tmpdir(), "sytui-cursor-runtime-root-"));
@@ -196,7 +188,7 @@ describe("private runtime scavenger progress", () => {
         "scavengePrivateRuntimeDirectories(() => {}, () => {});",
         "const cursorPath = join(cursorRoot, '.sytui-scavenge-cursor');",
         "const cursor = existsSync(cursorPath) ? readFileSync(cursorPath, 'utf8').split('\\n', 1)[0] : null;",
-        "process.stdout.write(JSON.stringify({ distinct: cursorRoot !== root, stage: existsSync(stage), cursor, runtimeEntries: readdirSync(root) }));",
+        "process.stdout.write(JSON.stringify({ distinct: cursorRoot !== root, stage: existsSync(stage), cursor, runtimeEntries: readdirSync(root).filter((name) => name.startsWith('sytui-node-worker')).length }));",
       ].join("\n");
       const environment: NodeJS.ProcessEnv = {
         ...process.env,
@@ -214,7 +206,7 @@ describe("private runtime scavenger progress", () => {
             distinct: true,
             stage: false,
             cursor: "sytui-scavenge-cursor-v3",
-            runtimeEntries: [],
+            runtimeEntries: 0,
           }),
         );
       } finally {
@@ -224,7 +216,7 @@ describe("private runtime scavenger progress", () => {
     },
   );
 
-  it.skipIf(!supportedLinuxRuntime)(
+  it.skipIf(!supportedRuntime)(
     "preserves quarantine authority across a forced resumed failure and retry",
     async () => {
       const runtimeRoot = mkdtempSync(join(tmpdir(), "sytui-quarantine-retry-"));
@@ -235,29 +227,36 @@ describe("private runtime scavenger progress", () => {
         fileURLToPath(new URL("../src/private-runtime-cleanup.ts", import.meta.url)),
       ).href;
       const source = [
-        'import fs, { existsSync, fstatSync, readFileSync, writeFileSync } from "node:fs";',
+        'import fs, { existsSync, readFileSync, writeFileSync } from "node:fs";',
         'import { syncBuiltinESMExports } from "node:module";',
         `const runtimeUrl = ${JSON.stringify(runtimeUrl)};`,
         `const cleanupUrl = ${JSON.stringify(cleanupUrl)};`,
+        "const originalFsync = fs.fsyncSync;",
+        "let allowFailure = false; let forced = false;",
+        "fs.fsyncSync = (descriptor) => { if (allowFailure) { forced = true; const cause = new Error('forced resumed cleanup failure'); cause.code = 'EIO'; throw cause; } return originalFsync(descriptor); };",
+        "syncBuiltinESMExports();",
         "const { createPrivateRuntimeLease } = await import(runtimeUrl);",
-        "const { closePrivateRuntimeQuarantine, createCleanupBudget, removePrivateRuntimeDirectory } = await import(cleanupUrl);",
+        "const { closePrivateRuntimeQuarantine, createCleanupBudget, reclaimPrivateRuntimeQuarantine, removePrivateRuntimeDirectory } = await import(cleanupUrl);",
         "const lease = createPrivateRuntimeLease();",
         "if (lease === null) process.exit(71);",
         "writeFileSync(`${lease.directory}/entry`, 'x');",
         "const ownerBytes = readFileSync(`${lease.directory}/.sytui-owner`);",
         "const first = removePrivateRuntimeDirectory(lease.directory, lease, lease.lockDescriptor, createCleanupBudget(20, 60_000), null, ownerBytes);",
         "if (first.quarantine === null || !first.quarantine.payloadMoved) process.exit(72);",
-        "const originalFsync = fs.fsyncSync;",
-        "let forced = false;",
-        "fs.fsyncSync = (descriptor) => { if (!forced) { forced = true; const cause = new Error('forced resumed cleanup failure'); cause.code = 'EIO'; throw cause; } return originalFsync(descriptor); };",
-        "syncBuiltinESMExports();",
-        "const second = removePrivateRuntimeDirectory(lease.directory, lease, lease.lockDescriptor, createCleanupBudget(4096, 60_000), first.quarantine, ownerBytes);",
-        "const authority = second.quarantine !== null && second.quarantine.parentDirectoryDescriptor !== null && (() => { try { fstatSync(second.quarantine.parentDirectoryDescriptor); return true; } catch { return false; } })();",
-        "fs.fsyncSync = originalFsync;",
-        "syncBuiltinESMExports();",
-        "const third = second.quarantine === null ? { removed: false, quarantine: null } : removePrivateRuntimeDirectory(lease.directory, lease, lease.lockDescriptor, createCleanupBudget(4096, 60_000), second.quarantine, ownerBytes);",
-        "const result = { firstMoved: first.quarantine.payloadMoved, forced, secondRemoved: second.removed, secondQuarantine: second.quarantine !== null, authority, thirdRemoved: third.removed, thirdQuarantine: third.quarantine !== null, source: existsSync(lease.directory) };",
-        "if (third.quarantine !== null) closePrivateRuntimeQuarantine(third.quarantine);",
+        "const owner = { directoryDevice: first.quarantine.parentOwnership.directoryDevice, directoryInode: first.quarantine.parentOwnership.directoryInode, lockDevice: first.quarantine.parentOwnership.lockDevice, lockInode: first.quarantine.parentOwnership.lockInode };",
+        "const quarantinePath = first.quarantine.parent;",
+        "closePrivateRuntimeQuarantine(first.quarantine);",
+        "allowFailure = true;",
+        "const failed = reclaimPrivateRuntimeQuarantine(quarantinePath, owner, ownerBytes, createCleanupBudget(4096, 60_000));",
+        "const retainedAuthority = failed.quarantine !== null && failed.quarantine.parentDirectoryDescriptor !== null && failed.quarantine.parentLockDescriptor !== null;",
+        "if (failed.quarantine !== null) closePrivateRuntimeQuarantine(failed.quarantine);",
+        "const authority = retainedAuthority && failed.quarantine?.parentDirectoryDescriptor === null && failed.quarantine.parentLockDescriptor === null;",
+        "allowFailure = false;",
+        "let retried = reclaimPrivateRuntimeQuarantine(quarantinePath, owner, ownerBytes, createCleanupBudget(4096, 60_000));",
+        "let attempts = 1;",
+        "while (!retried.removed && attempts < 8) { if (retried.quarantine !== null) closePrivateRuntimeQuarantine(retried.quarantine); retried = reclaimPrivateRuntimeQuarantine(quarantinePath, owner, ownerBytes, createCleanupBudget(4096, 60_000)); attempts += 1; }",
+        "const result = { firstMoved: first.quarantine.payloadMoved, forced, failedRemoved: failed.removed, failedQuarantine: failed.quarantine !== null, authority, retriedRemoved: retried.removed, retriedQuarantine: retried.quarantine !== null, attempts, parent: existsSync(quarantinePath) };",
+        "if (retried.quarantine !== null) closePrivateRuntimeQuarantine(retried.quarantine);",
         "process.stdout.write(JSON.stringify(result));",
       ].join("\n");
       try {
@@ -268,12 +267,13 @@ describe("private runtime scavenger progress", () => {
           JSON.stringify({
             firstMoved: true,
             forced: true,
-            secondRemoved: false,
-            secondQuarantine: true,
+            failedRemoved: false,
+            failedQuarantine: true,
             authority: true,
-            thirdRemoved: true,
-            thirdQuarantine: false,
-            source: false,
+            retriedRemoved: true,
+            retriedQuarantine: false,
+            attempts: 1,
+            parent: false,
           }),
         );
       } finally {

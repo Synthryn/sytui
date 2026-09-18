@@ -49,6 +49,10 @@ import {
   type PrivateRuntimeQuarantine,
 } from "../src/private-runtime-cleanup.ts";
 import { PRIVATE_RUNTIME_CURSOR_PARTITIONS } from "../src/private-runtime-scavenge-cursor.ts";
+import {
+  createPartitionedRuntimeDirectories,
+  runScavengerLaunchesUntilEmpty,
+} from "../test-support/private-runtime-scavenge.ts";
 import { trustedDarwinProcessEnvironment } from "../src/darwin-process-boundary.ts";
 import {
   type ConfigurationFdOwner,
@@ -1312,11 +1316,7 @@ describe("production process boundary launchers", () => {
         "process.stdout.write(JSON.stringify({ remaining, cursor: existsSync(`${root}/.sytui-scavenge-cursor`) }));",
       ].join("\n");
       try {
-        const directories = Array.from({ length: 9_000 }, (_, index) => {
-          const directory = join(runtimeRoot, `sytui-node-worker-1-${String(index)}`);
-          mkdirSync(directory, 0o700);
-          return directory;
-        });
+        const directories = createPartitionedRuntimeDirectories(runtimeRoot, 9_000);
         const initial = await runConcurrentWorkerProbe(source, probeEnvironment);
         expect(initial.status).toBe(0);
         expect(initial.stderr).toBe("");
@@ -1342,26 +1342,22 @@ describe("production process boundary launchers", () => {
         );
 
         writeFileSync(join(runtimeRoot, ".sytui-scavenge-cursor"), "corrupted\n");
-        let remaining = parseBoundedScavengingResult(
-          (
-            await runConcurrentWorkerProbe(source, {
-              ...probeEnvironment,
-              SYTUI_SCAVENGE_REMOVE: "1",
-            })
-          ).stdout,
-        ).remaining;
+        const launch = async (): Promise<number> =>
+          parseBoundedScavengingResult(
+            (
+              await runConcurrentWorkerProbe(source, {
+                ...probeEnvironment,
+                SYTUI_SCAVENGE_REMOVE: "1",
+              })
+            ).stdout,
+          ).remaining;
+        let remaining = await launch();
         expect(remaining).toBeLessThan(directories.length + 1);
-        for (let attempt = 0; attempt < PRIVATE_RUNTIME_CURSOR_PARTITIONS; attempt += 1) {
-          const result = await runConcurrentWorkerProbe(source, {
-            ...probeEnvironment,
-            SYTUI_SCAVENGE_REMOVE: "1",
-          });
-          expect(result.status).toBe(0);
-          expect(result.stderr).toBe("");
-          const next = parseBoundedScavengingResult(result.stdout).remaining;
-          expect(next).toBeLessThanOrEqual(remaining);
-          remaining = next;
-        }
+        remaining = await runScavengerLaunchesUntilEmpty(
+          remaining,
+          PRIVATE_RUNTIME_CURSOR_PARTITIONS - 1,
+          launch,
+        );
         expect(remaining).toBe(0);
       } finally {
         rmSync(runtimeRoot, { recursive: true, force: true });

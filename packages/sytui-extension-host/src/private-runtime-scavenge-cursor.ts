@@ -247,7 +247,7 @@ function retireExistingCursor(
   let retained = false;
   try {
     const stats = fstatSync(descriptor, { bigint: false });
-    if (!isPrivateRuntimeLockStats(stats)) return null;
+    if (!isPrivateRuntimeDirectoryStats(stats)) return null;
     const retired = retirePrivateRuntimeEntry(
       path,
       existingStats.dev,

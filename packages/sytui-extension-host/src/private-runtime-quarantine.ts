@@ -25,6 +25,7 @@ import {
   consumeCleanupBudget,
   isErrno,
   isPrivateRuntimeDirectoryStats,
+  isPrivateRuntimeLockLinkStats,
   isPrivateRuntimeLockStats,
   matchesPrivateRuntimeDirectoryOwnership,
   matchesPrivateRuntimeDirectoryStats,
@@ -510,7 +511,7 @@ export function matchesPrivateRuntimeSourceIdentity(
         consumeCleanupBudget(budget);
         const ownerStats = lstatSync(candidate);
         return (
-          isPrivateRuntimeLockStats(ownerStats) &&
+          (isPrivateRuntimeLockStats(ownerStats) || isPrivateRuntimeLockLinkStats(ownerStats, 2)) &&
           ownerStats.dev === identity.lockDevice &&
           ownerStats.ino === identity.lockInode
         );
@@ -685,7 +686,7 @@ function unlinkQuarantineOwnerBackup(
     const stats = fstatSync(descriptor, { bigint: false });
     const sourceIdentity = quarantine.sourceIdentity;
     if (
-      !isPrivateRuntimeLockStats(stats) ||
+      (!isPrivateRuntimeLockStats(stats) && !isPrivateRuntimeLockLinkStats(stats, 2)) ||
       sourceIdentity === undefined ||
       sourceIdentity.lockDevice === null ||
       sourceIdentity.lockInode === null ||

@@ -74,6 +74,7 @@ export function removePrivateRuntimeDirectoryEntryStagedDarwin(
       stageStats.dev,
       stageStats.ino,
       budget,
+      { path: parentPath, device: parentStats.dev, inode: parentStats.ino },
     );
     if (retired.outcome !== "retired") return false;
     moved = true;
@@ -206,6 +207,7 @@ function restoreDarwinRemovalEntry(
       stageStats.dev,
       stageStats.ino,
       budget,
+      { path: dirname(childPath), device: stageStats.dev, inode: stageStats.ino },
     );
     if (retired.outcome !== "retired") return;
   } catch {

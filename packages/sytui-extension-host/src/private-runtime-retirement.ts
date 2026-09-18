@@ -64,7 +64,7 @@ export function retirePrivateRuntimeEntry(
             if (!stats.isDirectory()) throw new Error("private runtime authority root is invalid");
             return { path, device: stats.dev, inode: stats.ino };
           })()
-        : authorityRoot;
+        : { ...authorityRoot, path: canonicalPrivateRuntimePath(authorityRoot.path) };
     const sourceName = basename(source);
     const stageName = basename(stage);
     if (sourceName.length === 0 || stageName.length === 0)

@@ -19,6 +19,7 @@ import {
   closePrivateRuntimeQuarantine,
   consumeCleanupBudget,
   isPrivateRuntimeDirectoryStats,
+  isPrivateRuntimeLockLinkStats,
   isPrivateRuntimeLockStats,
   isPrivateRuntimeOwnership,
   isErrno,
@@ -175,27 +176,35 @@ export function reclaimPrivateRuntimeQuarantine(
   try {
     if (quarantine.payloadMoved) {
       const sourceIdentity = quarantine.sourceIdentity;
-      if (sourceIdentity === undefined) return failed();
+      if (sourceIdentity === undefined) {
+        return failed();
+      }
       retainPrivateRuntimePayloadDescriptor(quarantine, sourceIdentity, budget);
       if (
         !matchesPrivateRuntimeSourceIdentity(quarantine.payload, sourceIdentity, quarantine, budget)
-      )
+      ) {
         return failed();
+      }
       const backupPath = quarantineOwnerBackupPath(quarantine);
-      if (backupPath === null) return failed();
+      if (backupPath === null) {
+        return failed();
+      }
       if (pathExists(backupPath, budget)) restorePayloadOwner(quarantine, budget);
       const ownerPath = quarantineOwnerPath(quarantine);
-      if (ownerPath === null) return failed();
+      if (ownerPath === null) {
+        return failed();
+      }
       ownerDescriptor = openSync(ownerPath, constants.O_RDWR | PRIVATE_RUNTIME_NOFOLLOW);
       const ownerStats = fstatSync(ownerDescriptor, { bigint: false });
       if (
         sourceIdentity.lockDevice === null ||
         sourceIdentity.lockInode === null ||
-        !isPrivateRuntimeLockStats(ownerStats) ||
+        (!isPrivateRuntimeLockStats(ownerStats) && !isPrivateRuntimeLockLinkStats(ownerStats, 2)) ||
         ownerStats.dev !== sourceIdentity.lockDevice ||
         ownerStats.ino !== sourceIdentity.lockInode
-      )
+      ) {
         return failed();
+      }
       ownership = {
         directoryDevice: sourceIdentity.directoryDevice,
         directoryInode: sourceIdentity.directoryInode,
@@ -379,10 +388,13 @@ function removeQuarantinedPrivateRuntime(
 ): CleanupResult {
   try {
     if (!matchesPrivateRuntimeQuarantineParent(quarantine)) {
-      if (privateRuntimePathMissing(quarantine.parent, budget))
+      if (privateRuntimePathMissing(quarantine.parent, budget)) {
         return { removed: false, quarantine };
+      }
       restoreQuarantineOwner(quarantine, budget);
-      if (!matchesPrivateRuntimeQuarantineParent(quarantine)) return { removed: false, quarantine };
+      if (!matchesPrivateRuntimeQuarantineParent(quarantine)) {
+        return { removed: false, quarantine };
+      }
     }
     const changedModes = new Map<string, PrivateRuntimeTrashEntry>();
     try {
@@ -395,11 +407,14 @@ function removeQuarantinedPrivateRuntime(
             quarantine,
             budget,
           ))
-      )
+      ) {
         return { removed: false, quarantine };
+      }
       if (!quarantine.payloadRemoved) {
         if (!quarantine.payloadMoved) {
-          if (pathExists(quarantine.payload, budget)) return { removed: false, quarantine };
+          if (pathExists(quarantine.payload, budget)) {
+            return { removed: false, quarantine };
+          }
           quarantine.payloadRemoved = true;
         }
       }
@@ -412,7 +427,9 @@ function removeQuarantinedPrivateRuntime(
           budget,
         );
         if (payloadState === "missing") quarantine.payloadRemoved = true;
-        else if (payloadState !== "valid") return { removed: false, quarantine };
+        else if (payloadState !== "valid") {
+          return { removed: false, quarantine };
+        }
       }
       if (!quarantine.payloadRemoved) {
         removeKnownTrashEntries(quarantine, changedModes, budget);
@@ -423,7 +440,9 @@ function removeQuarantinedPrivateRuntime(
       restorePrivateRuntimeModes(changedModes);
       throw cause;
     }
-    if (!finishPrivateRuntimeQuarantine(quarantine, budget)) return { removed: false, quarantine };
+    if (!finishPrivateRuntimeQuarantine(quarantine, budget)) {
+      return { removed: false, quarantine };
+    }
     closePrivateRuntimeQuarantine(quarantine);
     return { removed: true, quarantine: null };
   } catch {
@@ -666,7 +685,7 @@ function openAttestedOwnerBackup(
     descriptor = openSync(authority.backupPath, constants.O_RDONLY | PRIVATE_RUNTIME_NOFOLLOW);
     const stats = fstatSync(descriptor, { bigint: false });
     if (
-      !isPrivateRuntimeLockStats(stats) ||
+      (!isPrivateRuntimeLockStats(stats) && !isPrivateRuntimeLockLinkStats(stats, 2)) ||
       stats.dev !== authority.lockDevice ||
       stats.ino !== authority.lockInode ||
       !matchesPrivateRuntimeOwnerBytes(descriptor, quarantine.parentOwnerBytes)
@@ -730,7 +749,7 @@ function inspectRestoredPayloadOwner(
     descriptor = openSync(authority.ownerPath, constants.O_RDONLY | PRIVATE_RUNTIME_NOFOLLOW);
     const ownerStats = fstatSync(descriptor, { bigint: false });
     return (
-      isPrivateRuntimeLockStats(ownerStats) &&
+      (isPrivateRuntimeLockStats(ownerStats) || isPrivateRuntimeLockLinkStats(ownerStats, 2)) &&
       ownerStats.dev === backupStats.dev &&
       ownerStats.ino === backupStats.ino &&
       matchesPrivateRuntimeOwnerBytes(descriptor, expectedOwnerBytes)
@@ -771,7 +790,7 @@ function unlinkQuarantineOwnerBackup(
     const stats = fstatSync(descriptor, { bigint: false });
     const sourceIdentity = quarantine.sourceIdentity;
     if (
-      !isPrivateRuntimeLockStats(stats) ||
+      (!isPrivateRuntimeLockStats(stats) && !isPrivateRuntimeLockLinkStats(stats, 2)) ||
       sourceIdentity === undefined ||
       sourceIdentity.lockDevice === null ||
       sourceIdentity.lockInode === null ||
