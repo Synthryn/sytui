@@ -24,6 +24,12 @@ interface Authority {
   readonly owned: boolean;
 }
 
+export interface PrivateRuntimeRetirementAuthority {
+  readonly path: string;
+  readonly device: number;
+  readonly inode: number;
+}
+
 /** Retire one attested entry with the native no-replace rename primitive. */
 export function retirePrivateRuntimeEntry(
   source: string,
@@ -34,6 +40,7 @@ export function retirePrivateRuntimeEntry(
   stageParentDevice: number,
   stageParentInode: number,
   budget: CleanupBudget,
+  authorityRoot: PrivateRuntimeRetirementAuthority | null = null,
 ): PrivateRuntimeRetirement {
   let sourceParent: Authority | null = null;
   let stageParent: Authority | null = null;
@@ -49,9 +56,15 @@ export function retirePrivateRuntimeEntry(
     );
     if (sourceParent === null || stageParent === null)
       return { outcome: "retryable", device: null, inode: null };
-    const authorityRoot = canonicalPrivateRuntimePath(PRIVATE_RUNTIME_ROOT);
-    const rootStats = lstatSync(authorityRoot);
-    if (!rootStats.isDirectory()) return { outcome: "unsupported", device: null, inode: null };
+    const root =
+      authorityRoot === null
+        ? (() => {
+            const path = canonicalPrivateRuntimePath(PRIVATE_RUNTIME_ROOT);
+            const stats = lstatSync(path);
+            if (!stats.isDirectory()) throw new Error("private runtime authority root is invalid");
+            return { path, device: stats.dev, inode: stats.ino };
+          })()
+        : authorityRoot;
     const sourceName = basename(source);
     const stageName = basename(stage);
     if (sourceName.length === 0 || stageName.length === 0)
@@ -67,9 +80,9 @@ export function retirePrivateRuntimeEntry(
       parentInode: BigInt(sourceParent.inode),
       stageDevice: BigInt(stageParent.device),
       stageInode: BigInt(stageParent.inode),
-      authorityRoot,
-      rootDevice: BigInt(rootStats.dev),
-      rootInode: BigInt(rootStats.ino),
+      authorityRoot: root.path,
+      rootDevice: BigInt(root.device),
+      rootInode: BigInt(root.inode),
     });
   } catch {
     return { outcome: "retryable", device: null, inode: null };

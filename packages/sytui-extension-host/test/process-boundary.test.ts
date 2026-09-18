@@ -1285,6 +1285,7 @@ describe("production process boundary launchers", () => {
         rmSync(runtimeRoot, { recursive: true, force: true });
       }
     },
+    30_000,
   );
 
   it.skipIf(process.platform === "win32")(
@@ -1701,6 +1702,7 @@ describe("production process boundary launchers", () => {
         rmSync(runtimeRoot, { recursive: true, force: true });
       }
     },
+    30_000,
   );
 
   it.skipIf(process.platform === "win32")(

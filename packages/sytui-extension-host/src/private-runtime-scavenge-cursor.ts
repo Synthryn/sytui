@@ -24,7 +24,10 @@ import {
   currentUserId,
   isPrivateRuntimeRootStats,
 } from "./private-runtime-shared.ts";
-import { retirePrivateRuntimeEntry } from "./private-runtime-retirement.ts";
+import {
+  retirePrivateRuntimeEntry,
+  type PrivateRuntimeRetirementAuthority,
+} from "./private-runtime-retirement.ts";
 import { decodeUtf8, encodeUtf8 } from "./trusted-bytes.ts";
 import type {
   ScavengeCursor,
@@ -37,7 +40,7 @@ export const PRIVATE_RUNTIME_CURSOR_BYTES = 512;
 export const PRIVATE_RUNTIME_CURSOR_TEMP_PREFIX = ".sytui-scavenge-cursor-" as const;
 export const PRIVATE_RUNTIME_CURSOR_HEADER = "sytui-scavenge-cursor-v3" as const;
 export const PRIVATE_RUNTIME_CURSOR_LEGACY_HEADER = "sytui-scavenge-cursor-v2" as const;
-export const PRIVATE_RUNTIME_CURSOR_PARTITIONS = 16;
+export const PRIVATE_RUNTIME_CURSOR_PARTITIONS = 64;
 export const PRIVATE_RUNTIME_CURSOR_MAX_RESTARTS = 2;
 export const PRIVATE_RUNTIME_CURSOR_RETIRED_PATTERN =
   /^\.sytui-scavenge-cursor-retired-[0-9]+-[A-Za-z0-9]+$/u;
@@ -254,6 +257,7 @@ function retireExistingCursor(
       stats.dev,
       stats.ino,
       budget,
+      cursorRetirementAuthority(location),
     );
     const result = retired.outcome === "retired" ? { directory, descriptor } : null;
     retained = result !== null;
@@ -288,10 +292,17 @@ function publishCursorTemporary(
     locationStats.dev,
     locationStats.ino,
     budget,
+    cursorRetirementAuthority(location),
   );
   if (retired.outcome !== "retired") return false;
   fsyncSync(location.descriptor);
   return true;
+}
+
+function cursorRetirementAuthority(
+  location: ScavengeCursorLocation,
+): PrivateRuntimeRetirementAuthority {
+  return { path: location.path, device: location.device, inode: location.inode };
 }
 
 function cleanupCursorPublication(
@@ -377,7 +388,7 @@ function matchesScavengeParent(parent: ScavengeParent): boolean {
   }
 }
 
-function matchesScavengeCursorLocation(location: ScavengeCursorLocation): boolean {
+export function matchesScavengeCursorLocation(location: ScavengeCursorLocation): boolean {
   try {
     const stats = fstatSync(location.descriptor, { bigint: false });
     const uid = currentUserId();

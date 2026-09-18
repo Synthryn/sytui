@@ -1,3 +1,4 @@
+import { fileURLToPath } from "node:url";
 import { defineConfig } from "vitest/config";
 import { sytuiVitestTestDefaults } from "../sytui-vitest.ts";
 
@@ -5,5 +6,15 @@ export default defineConfig({
   test: {
     ...sytuiVitestTestDefaults(),
     fileParallelism: false,
+  },
+  resolve: {
+    alias: [
+      {
+        find: /^@sytui\/host-node\/_private\/native-retirement$/u,
+        replacement: fileURLToPath(
+          new URL("../sytui-host-node/src/native-retirement-private.ts", import.meta.url),
+        ),
+      },
+    ],
   },
 });

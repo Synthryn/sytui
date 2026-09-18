@@ -46,6 +46,7 @@ import {
   writeScavengeCursor,
   removeScavengeCursor,
   inspectScavengeCursorPath,
+  matchesScavengeCursorLocation,
 } from "./private-runtime-scavenge-cursor.ts";
 
 const PRIVATE_RUNTIME_DIRECTORY_MAX_WORK = PRIVATE_RUNTIME_SCAVENGE_MAX_WORK;
@@ -635,16 +636,18 @@ function scavengeCandidate(name: string): ScavengeCandidate | null {
 }
 
 function recoverScavengeCursorRetiredStages(parent: ScavengeParent, budget: CleanupBudget): void {
+  const location = parent.cursor;
+  if (location === null || !matchesScavengeCursorLocation(location)) return;
   let directory: ReturnType<typeof opendirSync> | null = null;
   try {
-    directory = opendirSync(parent.path, { bufferSize: 8 });
+    directory = opendirSync(location.path, { bufferSize: 8 });
     while (hasScavengeScanBudget(budget)) {
       const entry = directory.readSync();
       if (entry === null) return;
       if (!entry.isDirectory() || !PRIVATE_RUNTIME_CURSOR_RETIRED_PATTERN.test(entry.name))
         continue;
       consumeCleanupBudget(budget);
-      recoverScavengeCursorRetiredStage(parent, entry.name, budget);
+      recoverScavengeCursorRetiredStage(location, entry.name, budget);
     }
   } catch {
     // Crash residue remains until a later bounded startup recovery.
@@ -660,11 +663,11 @@ function recoverScavengeCursorRetiredStages(parent: ScavengeParent, budget: Clea
 }
 
 function recoverScavengeCursorRetiredStage(
-  parent: ScavengeParent,
+  location: ScavengeCursorLocation,
   name: string,
   budget: CleanupBudget,
 ): void {
-  const stagePath = join(parent.path, name);
+  const stagePath = join(location.path, name);
   let stageDescriptor: number | null = null;
   try {
     const stageStats = lstatSync(stagePath);
@@ -686,17 +689,18 @@ function recoverScavengeCursorRetiredStage(
     if (entries.includes(PRIVATE_RUNTIME_CURSOR_FILE)) {
       const stagedStats = lstatSync(stagedCursor);
       if (!isPrivateRuntimeLockStats(stagedStats) || stagedStats.nlink !== 1) return;
-      const canonical = inspectScavengeCursorPath(join(parent.path, PRIVATE_RUNTIME_CURSOR_FILE));
+      const canonical = inspectScavengeCursorPath(join(location.path, PRIVATE_RUNTIME_CURSOR_FILE));
       if (canonical === "missing") {
         const retired = retirePrivateRuntimeEntry(
           stagedCursor,
           stagedStats.dev,
           stagedStats.ino,
-          join(parent.path, PRIVATE_RUNTIME_CURSOR_FILE),
-          parent.descriptor,
-          parent.device,
-          parent.inode,
+          join(location.path, PRIVATE_RUNTIME_CURSOR_FILE),
+          location.descriptor,
+          location.device,
+          location.inode,
           budget,
+          { path: location.path, device: location.device, inode: location.inode },
         );
         if (retired.outcome !== "retired") return;
       } else if (canonical === "valid") {
@@ -711,7 +715,7 @@ function recoverScavengeCursorRetiredStage(
     if (stageDescriptor !== null) closePrivateRuntimeDescriptor(stageDescriptor);
     stageDescriptor = null;
     removePrivateRuntimeDirectoryEntryAttested(
-      parent.descriptor,
+      location.descriptor,
       name,
       { directoryDevice: retained.dev, directoryInode: retained.ino },
       budget,
