@@ -48,28 +48,34 @@ export function partitionForName(name: string): number {
   return (hash >>> 0) % PRIVATE_RUNTIME_CURSOR_PARTITIONS;
 }
 
-export function readScavengeCursor(parent: ScavengeParent): ScavengeCursor | null {
+export interface ScavengeCursorRead {
+  readonly cursor: ScavengeCursor | null;
+  readonly needsMigration: boolean;
+}
+
+export function readScavengeCursor(parent: ScavengeParent): ScavengeCursorRead {
+  const missing = { cursor: null, needsMigration: false } as const;
   const location = parent.cursor;
-  if (location === null || !matchesScavengeCursorLocation(location)) return null;
+  if (location === null || !matchesScavengeCursorLocation(location)) return missing;
   const path = join(location.path, PRIVATE_RUNTIME_CURSOR_FILE);
   let descriptor: number | null = null;
   try {
-    if (!matchesScavengeParent(parent)) return null;
+    if (!matchesScavengeParent(parent)) return missing;
     descriptor = openSync(path, constants.O_RDONLY | PRIVATE_RUNTIME_NOFOLLOW);
     const stats = fstatSync(descriptor, { bigint: false });
-    if (!isPrivateRuntimeLockStats(stats) || stats.nlink !== 1) return null;
+    if (!isPrivateRuntimeLockStats(stats) || stats.nlink !== 1) return missing;
     const bytes = new Uint8Array(PRIVATE_RUNTIME_CURSOR_BYTES);
     const length = readSync(descriptor, bytes, 0, bytes.byteLength, 0);
-    if (length <= 0 || length >= bytes.byteLength) return null;
-    return parseScavengeCursor(decodeUtf8(bytes.subarray(0, length)));
+    if (length <= 0 || length >= bytes.byteLength) return missing;
+    return parseScavengeCursor(decodeUtf8(bytes.subarray(0, length))) ?? missing;
   } catch {
-    return null;
+    return missing;
   } finally {
     if (descriptor !== null) closePrivateRuntimeDescriptor(descriptor);
   }
 }
 
-function parseScavengeCursor(value: string): ScavengeCursor | null {
+function parseScavengeCursor(value: string): ScavengeCursorRead | null {
   const start = new RegExp(
     `^${PRIVATE_RUNTIME_CURSOR_HEADER}\\npartition=(\\d+)\\nstart\\n$`,
     "u",
@@ -77,7 +83,7 @@ function parseScavengeCursor(value: string): ScavengeCursor | null {
   if (start?.[1] !== undefined) {
     const partition = Number(start[1]);
     return Number.isSafeInteger(partition) && partition < PRIVATE_RUNTIME_CURSOR_PARTITIONS
-      ? { kind: "start", partition }
+      ? { cursor: { kind: "start", partition }, needsMigration: false }
       : null;
   }
   const match = new RegExp(
@@ -101,12 +107,15 @@ function parseScavengeCursor(value: string): ScavengeCursor | null {
       restarts <= PRIVATE_RUNTIME_CURSOR_MAX_RESTARTS
     )
       return {
-        kind: "entry",
-        partition,
-        name: match[2],
-        device: match[3],
-        inode: match[4],
-        restarts,
+        cursor: {
+          kind: "entry",
+          partition,
+          name: match[2],
+          device: match[3],
+          inode: match[4],
+          restarts,
+        },
+        needsMigration: false,
       };
   }
   const legacy = new RegExp(
@@ -115,12 +124,15 @@ function parseScavengeCursor(value: string): ScavengeCursor | null {
   ).exec(value);
   if (legacy?.[1] !== undefined && legacy[2] !== undefined && legacy[3] !== undefined)
     return {
-      kind: "entry",
-      partition: partitionForName(legacy[1]),
-      name: legacy[1],
-      device: legacy[2],
-      inode: legacy[3],
-      restarts: 0,
+      cursor: {
+        kind: "entry",
+        partition: partitionForName(legacy[1]),
+        name: legacy[1],
+        device: legacy[2],
+        inode: legacy[3],
+        restarts: 0,
+      },
+      needsMigration: true,
     };
   return null;
 }

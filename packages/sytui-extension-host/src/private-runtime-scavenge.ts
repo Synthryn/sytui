@@ -53,6 +53,7 @@ const PRIVATE_RUNTIME_DIRECTORY_MAX_MS = PRIVATE_RUNTIME_SCAVENGE_MAX_MS;
 const PRIVATE_RUNTIME_DIRECTORY_PATTERN = /^sytui-node-worker-(\d+)-[A-Za-z0-9]+$/u;
 const PRIVATE_RUNTIME_CURSOR_RESERVE_WORK = 8;
 const PRIVATE_RUNTIME_CURSOR_RESERVE_NS = 25_000_000n;
+const PRIVATE_RUNTIME_SCAVENGE_MAX_PRIORITY_ENTRIES = 64;
 
 export type ScavengeAction = (
   directory: string,
@@ -127,9 +128,9 @@ export function scavengePrivateRuntimeDirectories(
   if (parent === null) return;
   try {
     recoverScavengeCursorRetiredStages(parent, budget);
-    const cursor = readScavengeCursor(parent);
-    const activeCursor = cursor ?? { kind: "start" as const, partition: 0 };
-    let scan = scanScavengeRoot(
+    const cursorRead = readScavengeCursor(parent);
+    const activeCursor = cursorRead.cursor ?? { kind: "start" as const, partition: 0 };
+    const scan = scanScavengeRoot(
       parent,
       activeCursor,
       scavengeRuntimeDirectory,
@@ -149,6 +150,8 @@ export function scavengePrivateRuntimeDirectories(
       writeScavengeCursor(parent, { kind: "start", partition: nextPartition }, budget);
       return;
     }
+    if (cursorRead.needsMigration && !writeScavengeCursor(parent, scan.resumeCursor, budget))
+      return;
     removeScavengeCursor(parent, budget);
   } finally {
     if (parent.cursor?.ownsDescriptor === true)
@@ -170,6 +173,7 @@ function scanScavengeRoot(
   let resumeCursor: ScavengeCursor = cursor;
   let candidateSeen = false;
   let restartFromStart = false;
+  let priorityEntries = 0;
   try {
     root = opendirSync(parent.path, { bufferSize: 16 });
     let partitionEntries = 0;
@@ -190,7 +194,11 @@ function scanScavengeRoot(
       const candidate = entry.isDirectory() ? scavengeCandidate(entry.name) : null;
       const activePartition = partitionForName(entry.name) === cursor.partition;
       if (!activePartition) {
-        if (isPriorityCandidate(candidate))
+        if (
+          isPriorityCandidate(candidate) &&
+          priorityEntries < PRIVATE_RUNTIME_SCAVENGE_MAX_PRIORITY_ENTRIES
+        ) {
+          priorityEntries += 1;
           processPriorityCandidate(
             parent,
             candidate,
@@ -198,6 +206,7 @@ function scanScavengeRoot(
             scavengeRuntimeQuarantine,
             budget,
           );
+        }
         continue;
       }
       partitionEntries += 1;

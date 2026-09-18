@@ -323,7 +323,13 @@ function scavengeRuntimeQuarantine(
   if (ownership !== null) {
     const status = privateRuntimeProcessStatus(ownership.owner, budget);
     if (status !== "dead" && status !== "reused") return;
-    reclaimPrivateRuntimeQuarantine(directory, ownership, ownership.ownerBytes, budget);
+    const result = reclaimPrivateRuntimeQuarantine(
+      directory,
+      ownership,
+      ownership.ownerBytes,
+      budget,
+    );
+    if (result.quarantine !== null) closePrivateRuntimeQuarantine(result.quarantine);
     return;
   }
   if (ownerStartToken === null) return;
