@@ -23,6 +23,12 @@ import {
   packagedClosureArchives,
   resolveNpmInvocation,
 } from "../../../scripts/packaged-closure.mjs";
+import { assertNativeAggregateCandidate } from "../../../scripts/release-check.mjs";
+import { writeAggregateCandidate } from "../../../scripts/release-check-fixture.mjs";
+import {
+  nativeBuildInputRecords,
+  sourceTreeSha256 as sourceTreeDigest,
+} from "../../../packages/sytui/scripts/native-provenance.mjs";
 import {
   assertExactInternalPins,
   assertExactNativeClosureEntries,
@@ -557,230 +563,34 @@ async function assertExactNativeClosure(exportRoot) {
   assertExactNativeClosureEntries(actual, expected);
 }
 
-async function writeJsonFile(pathname, value) {
-  await rm(pathname, { force: true });
-  await writeFile(pathname, `${JSON.stringify(value, null, 2)}\n`);
-}
-
-async function fileRecord(pathname, logicalPath) {
-  const bytes = await readFile(pathname);
-  return { path: logicalPath, sha256: sha256(bytes), bytes: bytes.byteLength };
-}
-
-function nativeCellIdentity(cell) {
-  return Object.fromEntries(Object.entries(cell).filter(([key]) => key !== "absoluteArtifact"));
-}
-
-function nativeCellTarget(cell) {
-  return {
-    triple: cell.target,
-    platform: cell.os,
-    arch: cell.arch,
-    libc: cell.libc ?? null,
-  };
-}
-
-async function prepareNonHostAvailableRecord(exportRoot, hostCell, nonHost) {
+async function prepareAuthenticAggregateCandidate(exportRoot, sourceRevision) {
   const hostRoot = path.join(exportRoot, "packages/sytui-host-node");
   const nativeRoot = path.join(hostRoot, "dist/native");
-  const manifestPath = path.join(nativeRoot, "manifest.json");
-  const checksumsPath = path.join(nativeRoot, "checksums.json");
-  const hostAttestationPath = path.join(hostRoot, hostCell.attestation);
-  const provenancePath = path.join(nativeRoot, "provenance.json");
-  const hostManifest = JSON.parse(await readFile(manifestPath, "utf8"));
-  const hostChecksums = JSON.parse(await readFile(checksumsPath, "utf8"));
-  const hostAttestation = JSON.parse(await readFile(hostAttestationPath, "utf8"));
-  const hostProvenance = JSON.parse(await readFile(provenancePath, "utf8"));
-  const provenanceSchema = JSON.parse(
-    await readFile(path.join(hostRoot, "native-provenance-schema.json"), "utf8"),
-  );
-  const hostRecord = hostManifest.artifacts.find((record) => record?.cell === hostCell.id);
-  const hostChecksum = hostChecksums.cells.find((record) => record?.cell === hostCell.id);
-  if (hostRecord === undefined || hostChecksum === undefined) {
-    throw new Error("packed external consumer test mutation has no host checksum record");
-  }
-  const nonHostRecord = {
-    ...hostRecord,
-    cell: nonHost.id,
-    target: nonHost.target,
-    artifact: nonHost.artifact,
-    attestation: nonHost.attestation,
-    available: true,
-  };
-  const nonHostChecksum = {
-    ...hostChecksum,
-    cell: nonHost.id,
-    target: nonHost.target,
-    artifact: nonHost.artifact,
-    attestation: nonHost.attestation,
-    available: true,
-  };
-  hostManifest.artifacts = hostManifest.artifacts.map((record) =>
-    record?.cell === nonHost.id ? nonHostRecord : record,
-  );
-  hostChecksums.cells = hostChecksums.cells.map((record) =>
-    record?.cell === nonHost.id ? nonHostChecksum : record,
-  );
-  hostChecksums.artifacts = [
-    ...hostChecksums.artifacts,
-    {
-      path: nonHost.artifact,
-      sha256: hostChecksum.sha256,
-      bytes: hostChecksum.bytes,
-    },
-  ];
-  hostManifest.aggregate = true;
-  const manifestBytes = Buffer.from(`${JSON.stringify(hostManifest, null, 2)}\n`);
-  const checksumsBytes = Buffer.from(`${JSON.stringify(hostChecksums, null, 2)}\n`);
-  await rm(manifestPath, { force: true });
-  await writeFile(manifestPath, manifestBytes);
-  await rm(checksumsPath, { force: true });
-  await writeFile(checksumsPath, checksumsBytes);
-
-  const hostArtifactPath = path.join(hostRoot, hostCell.artifact);
-  const nonHostArtifactPath = path.join(hostRoot, nonHost.artifact);
-  const nonHostAttestationPath = path.join(hostRoot, nonHost.attestation);
-  const hostArtifact = await fileRecord(hostArtifactPath, hostCell.artifact);
-  await cp(hostArtifactPath, nonHostArtifactPath);
-  await cp(`${hostArtifactPath}.sha256`, `${nonHostArtifactPath}.sha256`);
-  await cp(hostAttestationPath, nonHostAttestationPath);
-
-  const buildFor = (cell) => ({
-    ...hostAttestation.build,
-    target: cell.target,
-    cargoArgs: [...hostAttestation.build.cargoArgs.slice(0, -1), cell.target],
-    linker:
-      cell.os === "darwin"
-        ? {
-            ...hostAttestation.build.linker,
-            targetArch: cell.arch === "x64" ? "x64" : "arm64",
-          }
-        : hostAttestation.build.linker,
-    toolchain:
-      provenanceSchema.producerToolchains?.[cell.target] ?? hostAttestation.build.toolchain,
-  });
-  const inputFor = async (cell, attestationPath) => ({
-    artifact: { ...hostArtifact, path: cell.artifact },
-    attestation: await fileRecord(path.join(hostRoot, attestationPath), attestationPath),
-    artifactChecksum: await fileRecord(
-      `${path.join(hostRoot, cell.artifact)}.sha256`,
-      `${cell.artifact}.sha256`,
-    ),
-    manifest: await fileRecord(manifestPath, "dist/native/manifest.json"),
-    checksums: await fileRecord(checksumsPath, "dist/native/checksums.json"),
-    provenance: {
-      path: "dist/native/provenance.json",
-      sha256: sha256(Buffer.from(JSON.stringify(hostProvenance))),
-      bytes: JSON.stringify(hostProvenance).length,
-    },
-    compatibilityAttestation:
-      cell.artifact === "dist/native/sytui-napi.node"
-        ? await fileRecord(
-            path.join(nativeRoot, "provenance-attestation.json"),
-            "dist/native/provenance-attestation.json",
-          )
-        : null,
-  });
-  const hostInput = await inputFor(hostCell, hostCell.attestation);
-  const nonHostInput = await inputFor(nonHost, nonHost.attestation);
-  const aggregateCell = (cell, artifact, input) => ({
-    schemaVersion: hostProvenance.schemaVersion,
-    packageName: hostProvenance.packageName,
-    crate: hostProvenance.crate,
-    runtimeAbi: hostProvenance.runtimeAbi,
-    cell: cell.id,
-    target: cell.target,
-    profile: hostProvenance.profile,
-    attestation: cell.attestation,
-    artifact: { path: cell.artifact, sha256: artifact.sha256, bytes: artifact.bytes },
-    source: hostProvenance.source,
-    toolchain: hostProvenance.toolchain,
-    reproducibility: hostProvenance.reproducibility,
-    notices: hostProvenance.notices,
-    glibc: hostProvenance.glibc,
-    symbol: hostProvenance.symbol,
-    load: hostProvenance.load,
-    build: buildFor(cell),
-    install: hostProvenance.install,
-    input,
-  });
-  const aggregateProvenance = {
-    schemaVersion: hostProvenance.schemaVersion,
-    packageName: hostProvenance.packageName,
-    crate: hostProvenance.crate,
-    runtimeAbi: hostProvenance.runtimeAbi,
-    aggregate: true,
-    cell: hostCell.id,
-    target: hostCell.target,
-    profile: hostProvenance.profile,
-    source: hostProvenance.source,
-    toolchain: hostProvenance.toolchain,
-    reproducibility: hostProvenance.reproducibility,
-    notices: hostProvenance.notices,
-    glibc: hostProvenance.glibc,
-    artifact: hostArtifact,
-    cells: [
-      aggregateCell(hostCell, hostArtifact, hostInput),
-      aggregateCell(nonHost, hostArtifact, nonHostInput),
-    ],
-    symbol: hostProvenance.symbol,
-    load: hostProvenance.load,
-    install: hostProvenance.install,
-  };
-  await writeJsonFile(provenancePath, aggregateProvenance);
-  const provenanceBytes = await readFile(provenancePath);
-  const attestationFor = (cell) => ({
-    ...hostAttestation,
-    artifact: cell.artifact,
-    cell: nativeCellIdentity(cell),
-    target: nativeCellTarget(cell),
-    build: buildFor(cell),
-    manifestSha256: sha256(manifestBytes),
-    checksumsSha256: sha256(checksumsBytes),
-    nativeBuildProvenanceSha256: sha256(provenanceBytes),
-    buildRecords: {
-      ...hostAttestation.buildRecords,
-      manifest: {
-        ...hostAttestation.buildRecords.manifest,
-        sha256: sha256(manifestBytes),
-        bytes: manifestBytes.byteLength,
-      },
-      checksums: {
-        ...hostAttestation.buildRecords.checksums,
-        sha256: sha256(checksumsBytes),
-        bytes: checksumsBytes.byteLength,
-      },
-      provenance: {
-        ...hostAttestation.buildRecords.provenance,
-        sha256: sha256(provenanceBytes),
-        bytes: provenanceBytes.byteLength,
-      },
-    },
-  });
-  await writeJsonFile(hostAttestationPath, attestationFor(hostCell));
-  await writeJsonFile(nonHostAttestationPath, attestationFor(nonHost));
-}
-
-async function prepareNonHostCorruptionFixture(exportRoot) {
-  const hostRoot = path.join(exportRoot, "packages/sytui-host-node");
   const config = JSON.parse(await readFile(path.join(hostRoot, "native-artifacts.json"), "utf8"));
-  const manifest = JSON.parse(
-    await readFile(path.join(hostRoot, "dist/native/manifest.json"), "utf8"),
-  );
+  const manifest = JSON.parse(await readFile(path.join(nativeRoot, "manifest.json"), "utf8"));
   const available = manifest.artifacts?.find((record) => record?.available === true);
   const hostCell = config.cells?.find((cell) => cell?.id === available?.cell);
   const nonHost = config.cells?.find((cell) => cell?.id !== hostCell?.id);
-  const nonHostRecord = manifest.artifacts?.find((record) => record?.cell === nonHost?.id);
-  if (
-    available === undefined ||
-    hostCell === undefined ||
-    nonHost === undefined ||
-    nonHostRecord === undefined ||
-    nonHostRecord.available === true
-  ) {
-    throw new Error("packed external consumer test mutation has no non-host cell");
+  if (available === undefined || hostCell === undefined || nonHost === undefined) {
+    throw new Error("packed external consumer test has no distinct host and non-host cells");
   }
-  await prepareNonHostAvailableRecord(exportRoot, hostCell, nonHost);
+  if (hostCell.id === nonHost.id) {
+    throw new Error("packed external consumer test selected the host cell as non-host");
+  }
+
+  await rm(nativeRoot, { force: true, recursive: true });
+  writeAggregateCandidate(exportRoot, {
+    nativeBuildInputs: nativeBuildInputRecords(exportRoot),
+    sourceRevision,
+    sourceTreeSha256: sourceTreeDigest(exportRoot),
+  });
+  await rm(nativeRoot, { force: true, recursive: true });
+
+  const buildNative = await import(
+    pathToFileURL(path.join(exportRoot, "packages/sytui-host-node/scripts/build-native.mjs")).href
+  );
+  await buildNative.aggregateNativeBuild(path.join(hostRoot, ".native-cells"));
+  assertNativeAggregateCandidate(exportRoot);
   return path.join(hostRoot, nonHost.artifact);
 }
 
@@ -860,7 +670,7 @@ function testMutation() {
   return mutation === undefined || mutation === "" ? undefined : mutation;
 }
 
-async function applyNativePipelineMutation(exportRoot) {
+async function applyNativePipelineMutation(exportRoot, sourceRevision) {
   const mutation = testMutation();
   if (mutation === undefined || !mutation.startsWith("native-")) return;
   const hostRoot = path.join(exportRoot, "packages/sytui-host-node");
@@ -889,23 +699,22 @@ async function applyNativePipelineMutation(exportRoot) {
   const nonHost = config.cells?.find((cell) => cell?.id !== hostCell.id);
   if (nonHost === undefined)
     throw new Error("packed external consumer test mutation has no non-host cell");
-  const nonHostRecord = manifest.artifacts?.find((record) => record?.cell === nonHost.id);
-  if (nonHostRecord === undefined || nonHostRecord.available === true) {
-    throw new Error(
-      `packed external consumer test mutation requires an unavailable non-host cell: ${nonHost.id}`,
-    );
-  }
   if (mutation === "native-nonhost-extra") {
+    const nonHostRecord = manifest.artifacts?.find((record) => record?.cell === nonHost.id);
+    if (nonHostRecord === undefined || nonHostRecord.available === true) {
+      throw new Error(
+        `packed external consumer test mutation requires an unavailable non-host cell: ${nonHost.id}`,
+      );
+    }
     await writeFile(path.join(hostRoot, nonHost.artifact), Buffer.from("forged"));
     return;
   }
-  await prepareNonHostAvailableRecord(exportRoot, hostCell, nonHost);
+  const artifactPath = await prepareAuthenticAggregateCandidate(exportRoot, sourceRevision);
   if (mutation === "native-nonhost-missing") {
-    await rm(path.join(hostRoot, nonHost.artifact), { force: true });
+    await rm(artifactPath, { force: true });
     return;
   }
   if (mutation === "native-nonhost-corrupt") {
-    const artifactPath = path.join(hostRoot, nonHost.artifact);
     await rm(artifactPath, { force: true });
     await writeFile(artifactPath, Buffer.from("corrupt"));
     return;
@@ -1250,7 +1059,7 @@ async function main() {
       );
     }
     await buildFreshExport(exported.exportRoot, environment, npm);
-    await applyNativePipelineMutation(exported.exportRoot);
+    await applyNativePipelineMutation(exported.exportRoot, sourceRevision);
     await verifyExportedNativeClosure(exported.exportRoot, sourceRevision);
     const styleDigests = await buildFreshStyleBundle(exported.exportRoot);
     await applyStylePipelineMutation(exported.exportRoot);
@@ -1539,13 +1348,13 @@ async function verifyPreparedFixture() {
     throw new Error("packed external consumer prepared fixture mutation is missing");
   }
   if (mutation === "native-nonhost-corrupt") {
-    const artifactPath = await prepareNonHostCorruptionFixture(exportRoot);
+    const artifactPath = await prepareAuthenticAggregateCandidate(exportRoot, sourceRevision);
     await verifyExportedNativeClosure(exportRoot, sourceRevision);
     await rm(artifactPath, { force: true });
     await writeFile(artifactPath, Buffer.from("corrupt"));
     await verifyExportedNativeClosure(exportRoot, sourceRevision);
   } else if (mutation.startsWith("native-")) {
-    await applyNativePipelineMutation(exportRoot);
+    await applyNativePipelineMutation(exportRoot, sourceRevision);
     await verifyExportedNativeClosure(exportRoot, sourceRevision);
   } else if (mutation === "style-corrupt") {
     const rawDigests = process.env.SYTUI_PACKED_TEST_STYLE_DIGESTS;
