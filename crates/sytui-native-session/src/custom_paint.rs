@@ -155,7 +155,7 @@ pub struct NativeCustomPaintNodeValue {
 
 /// Owned mutation data after the raw N-API request has passed preflight.
 #[derive(Debug)]
-pub(crate) struct NativeCustomPaintMutation {
+pub struct NativeCustomPaintMutation {
     pub(crate) handle: HostHandle,
     pub(crate) transaction: TransactionId,
     pub(crate) value: Option<ProtocolCustomPaintNodeValue>,
@@ -251,7 +251,7 @@ struct RawRegistration<'env> {
     fallback: Option<RawFallback<'env>>,
 }
 
-pub(crate) struct RawMutation<'env> {
+pub struct RawMutation<'env> {
     session: u64,
     node: u64,
     generation: u64,
@@ -288,15 +288,12 @@ pub struct NativeCustomPaintNode {
 }
 
 /// Host-owned, registry-scoped custom paint authority.
-#[napi]
 pub struct NativeCustomPaintRegistry {
     registry: Mutex<CustomPaintRegistry>,
 }
 
-#[napi]
 impl NativeCustomPaintRegistry {
     /// Create an empty registry whose authority is minted by the engine.
-    #[napi(constructor)]
     pub fn new() -> Self {
         Self { registry: Mutex::new(CustomPaintRegistry::new()) }
     }
@@ -307,7 +304,6 @@ impl NativeCustomPaintRegistry {
     ///
     /// Returns a binding error when the registration is malformed or rejected
     /// by the engine's version, identity, fallback, or registry limits.
-    #[napi]
     pub fn register(
         &self,
         registration: Object<'_>,
@@ -334,7 +330,6 @@ impl NativeCustomPaintRegistry {
     ///
     /// Returns a binding error when the node declaration is malformed or does
     /// not match an admitted registration.
-    #[napi]
     pub fn instantiate(&self, request: Object<'_>) -> napi::Result<NativeCustomPaintNode> {
         let raw = preflight_node(&request)?;
         self.instantiate_record(materialize_node(raw)?, false)
@@ -347,7 +342,6 @@ impl NativeCustomPaintRegistry {
     ///
     /// Returns a binding error when the node declaration is malformed or does
     /// not match an admitted registration.
-    #[napi]
     pub fn node(&self, request: Object<'_>) -> napi::Result<NativeCustomPaintNode> {
         let raw = preflight_node(&request)?;
         self.instantiate_record(materialize_node(raw)?, true)
@@ -388,7 +382,7 @@ impl NativeCustomPaintRegistry {
 }
 
 /// Check and retain a raw retained custom-paint mutation before typed N-API conversion.
-pub(crate) fn preflight_mutation<'env>(object: &Object<'env>) -> BindingResult<RawMutation<'env>> {
+pub fn preflight_mutation<'env>(object: &Object<'env>) -> BindingResult<RawMutation<'env>> {
     ensure_record(object, "custom paint mutation")?;
     let session = bounded_string_property(object, "session", MAX_CUSTOM_PAINT_ID_BYTES)?;
     let session_value = parse_identifier_value(session, "session")?;
@@ -415,9 +409,7 @@ pub(crate) fn preflight_mutation<'env>(object: &Object<'env>) -> BindingResult<R
 }
 
 /// Materialize one preflighted raw mutation into the protocol value model.
-pub(crate) fn materialize_mutation(
-    raw: RawMutation<'_>,
-) -> BindingResult<NativeCustomPaintMutation> {
+pub fn materialize_mutation(raw: RawMutation<'_>) -> BindingResult<NativeCustomPaintMutation> {
     let value = raw
         .value
         .map(materialize_node_value)

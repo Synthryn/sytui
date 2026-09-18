@@ -675,6 +675,15 @@ dependencies = [
  "napi",
  "napi-build",
  "napi-derive",
+ "sytui-native-session",
+]
+
+[[package]]
+name = "sytui-native-session"
+version = "0.0.0"
+dependencies = [
+ "napi",
+ "napi-derive",
  "rustix",
  "sytui-engine",
  "sytui-frontend",

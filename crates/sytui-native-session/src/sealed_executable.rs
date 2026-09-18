@@ -33,7 +33,6 @@ pub struct NativeSealedExecutable {
 ///
 /// The descriptor is intentionally transferred to JavaScript after all writes,
 /// hashing, and seal verification have completed. The caller owns closing it.
-#[napi]
 pub fn create_sealed_executable(bytes: Buffer) -> napi::Result<NativeSealedExecutable> {
     let bytes: Vec<u8> = bytes.into();
     let size = u32::try_from(bytes.len()).map_err(|_| {

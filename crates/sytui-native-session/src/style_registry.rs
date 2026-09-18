@@ -229,15 +229,12 @@ struct RegistryState {
 }
 
 /// Host-owned, Rust-validated declarative style registry.
-#[napi]
 pub struct NativeStyleRegistry {
     state: Mutex<Option<RegistryState>>,
 }
 
-#[napi]
 impl NativeStyleRegistry {
     /// Create an empty registry. The first registration supplies its namespace.
-    #[napi(constructor)]
     pub fn new() -> Self {
         Self { state: Mutex::new(None) }
     }
@@ -253,7 +250,6 @@ impl NativeStyleRegistry {
     /// Returns a binding error when the declaration is malformed, exceeds a
     /// bound, conflicts with existing metadata, or is rejected by the Rust
     /// style registry.
-    #[napi]
     pub fn register(&self, registration: Object<'_>) -> napi::Result<NativeStyleRegistrySnapshot> {
         let parsed = parse_registration(&registration)?;
         let mut guard = self.state.lock().map_err(|_| {

@@ -125,7 +125,7 @@ enum ReceiptKind {
     Cleanup,
 }
 
-pub(crate) struct NativePixelSurfaceAdmission {
+pub struct NativePixelSurfaceAdmission {
     pub receipt: NativePixelSurfaceReceipt,
     pub output: NativePixelSurfaceRaster,
 }

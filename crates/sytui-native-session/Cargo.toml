@@ -1,0 +1,31 @@
+[package]
+name = "sytui-native-session"
+description = "Private Rust-owned native session core shared by host bindings"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["rlib"]
+
+[features]
+default = []
+
+[dependencies]
+napi = { version = "3", default-features = false, features = ["napi4"] }
+napi-derive = { version = "3", default-features = false, features = ["strict"] }
+sytui-engine = { workspace = true }
+sytui-frontend = { workspace = true }
+sytui-protocol = { workspace = true }
+sytui-terminal = { workspace = true }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+rustix = { version = "1.1.4", default-features = false, features = ["fs", "std", "system"] }
+
+[dev-dependencies]
+napi = { version = "3", default-features = false, features = ["dyn-symbols", "napi4"] }
+
+[lints]
+workspace = true

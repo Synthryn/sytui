@@ -16,13 +16,7 @@ default = []
 [dependencies]
 napi = { version = "3", default-features = false, features = ["napi4"] }
 napi-derive = { version = "3", default-features = false, features = ["strict"] }
-sytui-engine = { workspace = true }
-sytui-frontend = { workspace = true }
-sytui-protocol = { workspace = true }
-sytui-terminal = { workspace = true }
-
-[target.'cfg(target_os = "linux")'.dependencies]
-rustix = { version = "1.1.4", default-features = false, features = ["fs", "std", "system"] }
+sytui-native-session = { path = "../sytui-native-session", version = "0.0.0" }
 
 [build-dependencies]
 napi-build = "2"

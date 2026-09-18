@@ -7,6 +7,7 @@ members = [
     "crates/sytui-ratatui",
     "crates/sytui-terminal",
     "crates/sytui-napi",
+    "crates/sytui-native-session",
     "crates/sytui-pyo3",
     "crates/sytui-cabi",
     "crates/sytui-secure-publish",

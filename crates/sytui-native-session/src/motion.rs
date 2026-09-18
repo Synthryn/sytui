@@ -25,13 +25,10 @@ use sytui_terminal::{
 use crate::{BindingError, BindingResult};
 
 /// A clock-free, canonical motion authoring handle.
-#[napi]
 pub struct NativeMotionAuthoring;
 
-#[napi]
 impl NativeMotionAuthoring {
     /// Construct a stateless motion authoring handle.
-    #[napi(constructor)]
     pub fn new() -> Self {
         Self
     }
@@ -47,7 +44,6 @@ impl NativeMotionAuthoring {
     ///
     /// Returns a binding error when the declaration record is malformed, over
     /// budget, or rejected by the canonical motion compiler.
-    #[napi]
     pub fn compile(&self, declarations: Object<'_>) -> napi::Result<NativeMotionTimeline> {
         compile_declarations(&declarations).map_err(napi::Error::from).and_then(
             |(input, policy)| {

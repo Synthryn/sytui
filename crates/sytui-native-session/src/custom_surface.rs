@@ -134,7 +134,7 @@ pub struct NativeCustomSurfaceRenderOutput {
 }
 
 impl NativeCustomSurfaceRenderRequest {
-    pub(crate) fn into_engine(self) -> BindingResult<CustomSurfaceRenderInput> {
+    pub fn into_engine(self) -> BindingResult<CustomSurfaceRenderInput> {
         Ok(CustomSurfaceRenderInput {
             columns: self.columns,
             rows: self.rows,
@@ -175,7 +175,7 @@ fn native_limit(value: u32, label: &str) -> BindingResult<usize> {
     })
 }
 
-pub(crate) fn native_custom_surface_output(
+pub fn native_custom_surface_output(
     output: CustomSurfaceRenderOutput,
 ) -> BindingResult<NativeCustomSurfaceRenderOutput> {
     let malformed_text_clusters = u32::try_from(output.malformed_text_clusters).map_err(|_| {
