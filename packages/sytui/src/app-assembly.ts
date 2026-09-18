@@ -258,7 +258,18 @@ export function assemblePublicApp<State>(request: PublicAppAssemblyRequest<State
   readonly app: SytuiApp<State>;
   readonly resize: (columns: number, rows: number) => void;
 }> {
-  const nativeSession = resolvePublicNativeSession(request.advanced?.nativeSession);
+  let nativeSession: PublicNativeSessionConfiguration;
+  let hasDeferredAdmissionFailure = false;
+  let deferredAdmissionFailure: unknown;
+  try {
+    nativeSession = resolvePublicNativeSession(request.advanced?.nativeSession);
+  } catch (cause: unknown) {
+    // Assemble the host before reporting a rejected direct session so the
+    // source and controller lifecycles still receive their normal cleanup.
+    hasDeferredAdmissionFailure = true;
+    deferredAdmissionFailure = cause;
+    nativeSession = resolvePublicNativeSession(undefined);
+  }
   const advanced = nativeAssemblyOptions(request.advanced, nativeSession);
   let callbacks: ReturnType<typeof bindJobControlCallbacks> = [() => undefined, () => undefined];
   try {
@@ -293,6 +304,7 @@ export function assemblePublicApp<State>(request: PublicAppAssemblyRequest<State
       request.ownsTextSelection,
     );
     request.onInteractionApp(interactionApp);
+    if (hasDeferredAdmissionFailure) throw deferredAdmissionFailure;
     return attachPublicNativeApp({
       assembled,
       consumeInterrupts: request.advanced?.interrupts?.enabled !== false,
