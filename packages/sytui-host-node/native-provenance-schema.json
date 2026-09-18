@@ -527,6 +527,7 @@
       "crates/sytui-engine",
       "crates/sytui-terminal",
       "crates/sytui-napi",
+      "crates/sytui-native-session",
       "packages/sytui-host-node/scripts/build-native.mjs",
       "packages/sytui-host-node/scripts/gnu-producer-linker.sh",
       "packages/sytui-host-node/scripts/native-producer.mjs",
@@ -557,7 +558,8 @@
       "crates/sytui-protocol",
       "crates/sytui-engine",
       "crates/sytui-terminal",
-      "crates/sytui-napi"
+      "crates/sytui-napi",
+      "crates/sytui-native-session"
     ],
     "requiredNativeBuildInputs": [
       "Cargo.toml",

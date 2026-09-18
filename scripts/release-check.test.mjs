@@ -297,7 +297,7 @@ void test("derives effective Rust members from Cargo metadata", () => {
       writeFileSync(
         memberPath,
         memberSource.replace(
-          "sytui-terminal = { workspace = true }",
+          'sytui-native-session = { path = "../sytui-native-session", version = "0.0.0" }',
           "$&\nsytui-implicit = { workspace = true }",
         ),
       );
@@ -355,7 +355,7 @@ void test("rejects an unlicensed workspace-excluded local path dependency", () =
     writeFileSync(
       memberPath,
       memberSource.replace(
-        "sytui-terminal = { workspace = true }",
+        'sytui-native-session = { path = "../sytui-native-session", version = "0.0.0" }',
         '$&\nsytui-excluded = { path = "../sytui-excluded" }',
       ),
     );

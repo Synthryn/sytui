@@ -764,17 +764,22 @@ test("native source provenance covers workspace inputs and rejects an isolated s
   const fixture = createCommittedSourceFixture("sytui-provenance-source-fixture");
   try {
     withFixtureWorkspace(fixture, () => {
-      const sourcePath = join(fixture, "crates/sytui-napi/src/lib.rs");
-      const original = readFileSync(sourcePath);
       const paths = nativeBuildInputPaths(fixture);
-      assert.ok(paths.includes(sourcePath));
-      const originalDigest = sourceTreeSha256(fixture);
-      assert.doesNotThrow(() => assertNativeBuildInputsClean({ root: fixture }));
-      writeFileSync(sourcePath, Buffer.concat([original, Buffer.from("\n")]));
-      assert.notEqual(sourceTreeSha256(fixture), originalDigest);
-      assert.throws(() => assertNativeBuildInputsClean({ root: fixture }), /dirty or untracked/u);
-      writeFileSync(sourcePath, original);
-      assert.doesNotThrow(() => assertNativeBuildInputsClean({ root: fixture }));
+      for (const relativePath of [
+        "crates/sytui-napi/src/lib.rs",
+        "crates/sytui-native-session/src/lib.rs",
+      ]) {
+        const sourcePath = join(fixture, relativePath);
+        const original = readFileSync(sourcePath);
+        assert.ok(paths.includes(sourcePath));
+        const originalDigest = sourceTreeSha256(fixture);
+        assert.doesNotThrow(() => assertNativeBuildInputsClean({ root: fixture }));
+        writeFileSync(sourcePath, Buffer.concat([original, Buffer.from("\n")]));
+        assert.notEqual(sourceTreeSha256(fixture), originalDigest);
+        assert.throws(() => assertNativeBuildInputsClean({ root: fixture }), /dirty or untracked/u);
+        writeFileSync(sourcePath, original);
+        assert.doesNotThrow(() => assertNativeBuildInputsClean({ root: fixture }));
+      }
     });
   } finally {
     rmSync(fixture, { force: true, recursive: true });
