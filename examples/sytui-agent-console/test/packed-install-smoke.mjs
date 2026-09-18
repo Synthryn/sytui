@@ -56,6 +56,19 @@ const packageDirectories = [
   "packages/sytui",
   "examples/sytui-agent-console",
 ];
+const packagedClosureNames = Object.freeze([
+  "@sytui/spec",
+  "@sytui/core",
+  "@sytui/controllers",
+  "@sytui/extension-sdk",
+  "@sytui/extension-host",
+  "@sytui/host-node",
+  "@sytui/jsx",
+  "@sytui/testing",
+  "@sytui/ui",
+  "sytui",
+  "@example/sytui-agent-console",
+]);
 const runtime = readRuntime();
 const GIT_COMMAND = trustedCommand("git");
 const TAR_COMMAND = trustedCommand("tar");
@@ -563,6 +576,145 @@ async function assertExactNativeClosure(exportRoot) {
   assertExactNativeClosureEntries(actual, expected);
 }
 
+function jsonEqual(left, right) {
+  return JSON.stringify(left) === JSON.stringify(right);
+}
+
+function assertNativeCellRecords(records, cells, label) {
+  if (!Array.isArray(records)) throw new Error(`packed external consumer ${label} are missing`);
+  const byCell = new Map();
+  for (const record of records) {
+    if (record === null || typeof record !== "object" || Array.isArray(record)) {
+      throw new Error(`packed external consumer ${label} are malformed`);
+    }
+    if (typeof record.cell !== "string" || byCell.has(record.cell)) {
+      throw new Error(`packed external consumer ${label} are malformed or duplicated`);
+    }
+    byCell.set(record.cell, record);
+  }
+  if (byCell.size !== cells.length || cells.some((cell) => !byCell.has(cell.id))) {
+    throw new Error(`packed external consumer ${label} do not describe every configured cell`);
+  }
+  for (const cell of cells) {
+    const record = byCell.get(cell.id);
+    if (
+      record.target !== cell.target ||
+      record.artifact !== cell.artifact ||
+      record.attestation !== cell.attestation ||
+      typeof record.available !== "boolean"
+    ) {
+      throw new Error(`packed external consumer ${label} disagree with configured cell ${cell.id}`);
+    }
+    if (record.available) {
+      if (!/^[a-f0-9]{64}$/u.test(record.sha256) || !Number.isSafeInteger(record.bytes)) {
+        throw new Error(
+          `packed external consumer ${label} has an invalid available cell ${cell.id}`,
+        );
+      }
+    } else if (record.sha256 !== null || record.bytes !== null) {
+      throw new Error(
+        `packed external consumer ${label} disabled cell ${cell.id} has artifact data`,
+      );
+    }
+  }
+  return byCell;
+}
+
+async function assertNativeMetadata(exportRoot) {
+  const hostRoot = path.join(exportRoot, "packages/sytui-host-node");
+  const nativeRoot = path.join(hostRoot, "dist/native");
+  const config = JSON.parse(await readFile(path.join(hostRoot, "native-artifacts.json"), "utf8"));
+  const manifest = JSON.parse(await readFile(path.join(nativeRoot, "manifest.json"), "utf8"));
+  const checksums = JSON.parse(await readFile(path.join(nativeRoot, "checksums.json"), "utf8"));
+  const provenance = JSON.parse(await readFile(path.join(nativeRoot, "provenance.json"), "utf8"));
+  const schema = JSON.parse(
+    await readFile(path.join(hostRoot, "native-provenance-schema.json"), "utf8"),
+  );
+  if (
+    manifest.schemaVersion !== config.schemaVersion ||
+    manifest.packageName !== config.packageName ||
+    manifest.crate !== config.crate ||
+    manifest.runtimeAbi !== config.runtimeAbi ||
+    manifest.artifactDirectory !== config.artifactDirectory ||
+    manifest.compatibilityArtifact !== config.compatibilityArtifact ||
+    !jsonEqual(manifest.install, config.install) ||
+    !jsonEqual(manifest.cells, config.cells)
+  ) {
+    throw new Error("packed external consumer native manifest identity is stale");
+  }
+  if (
+    checksums.schemaVersion !== config.schemaVersion ||
+    checksums.algorithm !== "sha256" ||
+    provenance.schemaVersion !== schema.buildProvenanceSchemaVersion ||
+    provenance.packageName !== config.packageName ||
+    provenance.crate !== config.crate ||
+    provenance.runtimeAbi !== config.runtimeAbi
+  ) {
+    throw new Error("packed external consumer native metadata identity is stale");
+  }
+  const manifestRecords = assertNativeCellRecords(
+    manifest.artifacts,
+    config.cells,
+    "native manifest records",
+  );
+  const checksumRecords = assertNativeCellRecords(
+    checksums.cells,
+    config.cells,
+    "native checksum records",
+  );
+  const expectedChecksums = new Map();
+  for (const cell of config.cells) {
+    const manifestRecord = manifestRecords.get(cell.id);
+    const checksumRecord = checksumRecords.get(cell.id);
+    if (!jsonEqual(manifestRecord, checksumRecord)) {
+      throw new Error(`packed external consumer native checksum record disagrees for ${cell.id}`);
+    }
+    if (manifestRecord.available) {
+      expectedChecksums.set(manifestRecord.artifact, {
+        path: manifestRecord.artifact,
+        sha256: manifestRecord.sha256,
+        bytes: manifestRecord.bytes,
+      });
+    }
+  }
+  if (
+    !Array.isArray(checksums.artifacts) ||
+    checksums.artifacts.length !== expectedChecksums.size
+  ) {
+    throw new Error("packed external consumer native artifact checksums are incomplete");
+  }
+  for (const checksum of checksums.artifacts) {
+    const expected = expectedChecksums.get(checksum?.path);
+    if (expected === undefined || !jsonEqual(checksum, expected)) {
+      throw new Error("packed external consumer native artifact checksums are stale");
+    }
+  }
+  const hostCell = config.cells.find((cell) => cell.artifact === config.compatibilityArtifact);
+  if (hostCell === undefined || manifestRecords.get(hostCell.id)?.available !== true) {
+    throw new Error("packed external consumer native host cell is unavailable");
+  }
+  const aggregate = manifest.aggregate === true;
+  if ((provenance.aggregate === true) !== aggregate) {
+    throw new Error("packed external consumer native aggregate metadata disagrees");
+  }
+  if (aggregate) {
+    if (config.cells.some((cell) => manifestRecords.get(cell.id)?.available !== true)) {
+      throw new Error("packed external consumer native aggregate has disabled cells");
+    }
+    if (!Array.isArray(provenance.cells) || provenance.cells.length !== config.cells.length) {
+      throw new Error("packed external consumer native aggregate provenance is incomplete");
+    }
+  } else if (Array.isArray(provenance.cells)) {
+    throw new Error("packed external consumer native non-aggregate provenance is malformed");
+  }
+  return { config, manifest, manifestRecords };
+}
+
+async function replaceJsonFile(pathname, value) {
+  await rm(pathname, { force: true });
+  await writeFile(pathname, `${JSON.stringify(value, null, 2)}\n`);
+}
+
 async function prepareAuthenticAggregateCandidate(exportRoot, sourceRevision) {
   const hostRoot = path.join(exportRoot, "packages/sytui-host-node");
   const nativeRoot = path.join(hostRoot, "dist/native");
@@ -599,13 +751,11 @@ async function verifyExportedNativeClosure(exportRoot, sourceRevision) {
     pathToFileURL(path.join(exportRoot, "packages/sytui/scripts/native-provenance.mjs")).href
   );
   const hostRoot = path.join(exportRoot, "packages/sytui-host-node");
+  const { manifestRecords } = await assertNativeMetadata(exportRoot);
   const config = JSON.parse(await readFile(path.join(hostRoot, "native-artifacts.json"), "utf8"));
-  const manifest = JSON.parse(
-    await readFile(path.join(hostRoot, "dist/native/manifest.json"), "utf8"),
-  );
   const sourceTreeSha256 = provenance.sourceTreeSha256(exportRoot);
-  for (const record of manifest.artifacts ?? []) {
-    if (record?.available !== true) continue;
+  for (const record of manifestRecords.values()) {
+    if (record.available !== true) continue;
     const cell = config.cells?.find((candidate) => candidate?.id === record.cell);
     if (cell === undefined) {
       throw new Error(
@@ -696,6 +846,28 @@ async function applyNativePipelineMutation(exportRoot, sourceRevision) {
     await writeFile(path.join(nativeRoot, "forged-host.node"), Buffer.from("forged"));
     return;
   }
+  if (mutation === "native-host-disabled") {
+    const manifestPath = path.join(nativeRoot, "manifest.json");
+    const checksumsPath = path.join(nativeRoot, "checksums.json");
+    const disabledManifest = JSON.parse(await readFile(manifestPath, "utf8"));
+    const disabledChecksums = JSON.parse(await readFile(checksumsPath, "utf8"));
+    disabledManifest.artifacts = disabledManifest.artifacts.map((record) =>
+      record?.cell === hostCell.id
+        ? { ...record, available: false, sha256: null, bytes: null }
+        : record,
+    );
+    disabledChecksums.cells = disabledChecksums.cells.map((record) =>
+      record?.cell === hostCell.id
+        ? { ...record, available: false, sha256: null, bytes: null }
+        : record,
+    );
+    disabledChecksums.artifacts = disabledChecksums.artifacts.filter(
+      (record) => record?.path !== hostCell.artifact,
+    );
+    await replaceJsonFile(manifestPath, disabledManifest);
+    await replaceJsonFile(checksumsPath, disabledChecksums);
+    return;
+  }
   const nonHost = config.cells?.find((cell) => cell?.id !== hostCell.id);
   if (nonHost === undefined)
     throw new Error("packed external consumer test mutation has no non-host cell");
@@ -723,10 +895,14 @@ async function applyNativePipelineMutation(exportRoot, sourceRevision) {
 }
 
 async function applyStylePipelineMutation(exportRoot) {
-  if (testMutation() !== "style-corrupt") return;
+  const mutation = testMutation();
+  if (mutation !== "style-corrupt" && mutation !== "style-stale") return;
   const stylePath = path.join(exportRoot, "packages/sytui-host-node/dist/style-bundle.bin");
   await rm(stylePath, { force: true });
-  await writeFile(stylePath, Buffer.from("corrupt style"));
+  await writeFile(
+    stylePath,
+    Buffer.from(mutation === "style-stale" ? "stale producer style" : "corrupt style"),
+  );
 }
 
 function runCommandSync(command, args, { cwd, env, label }) {
@@ -1005,7 +1181,7 @@ function readTrustedClosure(directory, sourceRevision, environment) {
   for (const key of Object.keys(process.env)) Reflect.deleteProperty(process.env, key);
   Object.assign(process.env, environment);
   try {
-    return packagedClosureArchives(directory, undefined, {
+    return packagedClosureArchives(directory, packagedClosureNames, {
       expectedSourceRevision: sourceRevision,
     });
   } finally {
@@ -1087,6 +1263,9 @@ async function main() {
       const archiveManifest = await readArchiveManifest(archive, manifest.name, environment);
       assertManifestMatches(manifest.name, manifest, archiveManifest);
       const candidate = closureArchives?.get(manifest.name);
+      if (closureArchives !== undefined && candidate === undefined) {
+        throw new Error(`packed external consumer closure is missing archive for ${manifest.name}`);
+      }
       if (candidate !== undefined) {
         await assertArchiveBytesEqual(candidate, archive, manifest.name, environment);
       }
@@ -1356,7 +1535,7 @@ async function verifyPreparedFixture() {
   } else if (mutation.startsWith("native-")) {
     await applyNativePipelineMutation(exportRoot, sourceRevision);
     await verifyExportedNativeClosure(exportRoot, sourceRevision);
-  } else if (mutation === "style-corrupt") {
+  } else if (mutation === "style-corrupt" || mutation === "style-stale") {
     const rawDigests = process.env.SYTUI_PACKED_TEST_STYLE_DIGESTS;
     if (rawDigests === undefined) {
       throw new Error("packed external consumer prepared style digests are missing");

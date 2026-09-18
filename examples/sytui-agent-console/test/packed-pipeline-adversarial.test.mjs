@@ -1,17 +1,7 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { execFile } from "node:child_process";
-import {
-  link,
-  mkdir,
-  mkdtemp,
-  readFile,
-  readdir,
-  readlink,
-  rm,
-  symlink,
-  writeFile,
-} from "node:fs/promises";
+import { link, mkdir, mkdtemp, readFile, readdir, readlink, rm, symlink } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
@@ -20,7 +10,6 @@ import test from "node:test";
 
 const execFileAsync = promisify(execFile);
 const exampleRoot = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
-const repositoryRoot = path.resolve(exampleRoot, "../..");
 const smokePath = path.join(exampleRoot, "test/packed-install-smoke.mjs");
 const successText = /sytui: packed external consumer gate passed/u;
 const styleNames = [
@@ -33,10 +22,11 @@ const mutationDiagnostics = new Map([
   ["native-host-corrupt", /native provenance artifact bytes do not match attestation/u],
   ["native-host-missing", /native provenance artifact is missing:/u],
   ["native-host-extra", /native closure differs \(missing: ; extra: forged-host\.node\)/u],
+  ["native-host-disabled", /native host cell is unavailable/u],
   ["native-nonhost-corrupt", /native provenance artifact bytes do not match attestation/u],
   ["native-nonhost-missing", /native provenance artifact is missing:/u],
   ["native-nonhost-extra", /native closure differs \(missing: ; extra: .*\.node\)/u],
-  ["style-corrupt", /fresh style artifact changed: style-bundle\.bin/u],
+  ["style-stale", /fresh style artifact changed: style-bundle\.bin/u],
 ]);
 
 function sha256(bytes) {
@@ -147,11 +137,8 @@ async function runMutation(fixture, mutation) {
 }
 
 void test("packed pipeline rejects native and style mutations after one positive gate", async () => {
-  const stylePath = path.join(repositoryRoot, "packages/sytui-host-node/dist/style-bundle.bin");
-  const originalStyle = await readFile(stylePath);
   let fixture;
   try {
-    await writeFile(stylePath, Buffer.from("stale checkout style"));
     const clean = await runSmoke(["--adversarial-prepare"]);
     assert.equal(clean.status, 0, diagnostics(clean));
     assert.match(clean.stdout, successText);
@@ -162,10 +149,11 @@ void test("packed pipeline rejects native and style mutations after one positive
       "native-host-corrupt",
       "native-host-missing",
       "native-host-extra",
+      "native-host-disabled",
       "native-nonhost-corrupt",
       "native-nonhost-missing",
       "native-nonhost-extra",
-      "style-corrupt",
+      "style-stale",
     ]) {
       const result = await runMutation(fixture, mutation);
       assert.notEqual(result.status, 0, mutation);
@@ -174,7 +162,6 @@ void test("packed pipeline rejects native and style mutations after one positive
       assert.deepEqual(await fixtureInventory(fixture.exportRoot), baselineInventory, mutation);
     }
   } finally {
-    await writeFile(stylePath, originalStyle);
     if (fixture !== undefined) {
       await rm(fixture.temporaryDirectory, { recursive: true, force: true });
     }
