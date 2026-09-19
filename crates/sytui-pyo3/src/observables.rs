@@ -537,6 +537,16 @@ fn events_to_py<'py>(py: Python<'py>, events: &[EventSnapshot]) -> PyResult<Boun
     Ok(values)
 }
 
+impl EventSnapshot {
+    #[cfg(test)]
+    fn modifiers(&self) -> &[String] {
+        match self {
+            Self::Keyboard { modifiers, .. } => modifiers,
+            Self::Action { .. } => &[],
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -601,15 +611,5 @@ mod tests {
         assert!(snapshot.focus.focused_node_id.is_none());
         assert!(snapshot.semantic_snapshot.focused_node_id.is_none());
         assert_eq!(snapshot.events[0].modifiers(), &[String::from("ctrl")]);
-    }
-}
-
-impl EventSnapshot {
-    #[cfg(test)]
-    fn modifiers(&self) -> &[String] {
-        match self {
-            Self::Keyboard { modifiers, .. } => modifiers,
-            Self::Action { .. } => &[],
-        }
     }
 }
