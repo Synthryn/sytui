@@ -496,7 +496,7 @@ fn input_to_py<'py>(py: Python<'py>, input: &InputSnapshot) -> PyResult<Bound<'p
     Ok(value)
 }
 
-fn target_id_to_py<'py>(py: Python<'py>, value: Option<u64>) -> PyResult<Bound<'py, PyAny>> {
+fn target_id_to_py(py: Python<'_>, value: Option<u64>) -> PyResult<Bound<'_, PyAny>> {
     Ok(match value {
         Some(value) => value.to_string().into_pyobject(py)?.into_any(),
         None => String::from("0").into_pyobject(py)?.into_any(),
