@@ -574,7 +574,9 @@ export * from "./code-block.ts";
 export {
   Markdown,
   createMarkdownRenderedRowWindow,
+  markdownBlockContentRows,
   markdownBlockRowRanges,
+  markdownBlockSlices,
   markdownRenderedRowWindow,
   renderMarkdownRowWindow,
 } from "./markdown.ts";
@@ -593,6 +595,7 @@ export type {
   MarkdownControllerMetrics,
   MarkdownControllerSnapshot,
   MarkdownRenderedBlockRange,
+  MarkdownRenderedBlockSlice,
   MarkdownRenderedRowRange,
   MarkdownRenderedRowWindow,
   MarkdownRenderedRowWindowOptions,

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 const { projectSytuiCellFrame, projectSytuiCellFrameWindow } = await import("sytui");
-const { Panel, Text } = await import("sytui/ui");
+const { Markdown, Panel, Text } = await import("sytui/ui");
 const { renderMarkdownRowWindow } = await import("@sytui/ui");
 
 test("packed facade projects a UIElement through the native CellFrame path", async () => {
@@ -122,4 +122,60 @@ test("packed facade projects public Markdown row-window evidence", async () => {
   assert.equal(projected.continuation.after, true);
   assert.equal(projected.frame.columns, 20);
   assert.equal(projected.frame.rows, 1);
+});
+
+test("packed facade keeps ordered Markdown row windows bounded and numbered", async () => {
+  const source = Array.from({ length: 100 }, (_, index) => `${index + 1}. item ${index}`).join("\n");
+  const first = renderMarkdownRowWindow({ source }, { columns: 20, rows: 24 });
+  let rendered = "";
+  for (let offset = 0; offset < first.totalRows; offset += 24) {
+    const window = renderMarkdownRowWindow(
+      { source },
+      { columns: 20, rows: 24, offsetRow: offset },
+    );
+    const projected = await projectSytuiCellFrameWindow(window, {
+      viewport: { columns: 20, rows: 24 },
+    });
+    rendered += projected.frame.spans
+      .toSorted((left, right) => left.row - right.row || left.startColumn - right.startColumn)
+      .map((span) => span.text)
+      .join("");
+  }
+
+  assert.equal(first.totalRows, 100);
+  assert.equal(rendered, source.replaceAll("\n", ""));
+  assert.match(rendered, /41\. item 40/u);
+});
+
+test("packed facade matches Markdown table windows and canonical gaps", async () => {
+  const source =
+    "| Name | Value |\n| --- | --- |\n| alpha | ready |\n| beta | waiting |\n\nfollowing block text that wraps";
+  for (const columns of [20, 120]) {
+    const first = renderMarkdownRowWindow({ source }, { columns, rows: 2 });
+    let rendered = "";
+    for (let offset = 0; offset < first.totalRows; offset += 2) {
+      const window = renderMarkdownRowWindow(
+        { source },
+        { columns, rows: 2, offsetRow: offset },
+      );
+      const projected = await projectSytuiCellFrameWindow(window, {
+        viewport: { columns, rows: 2 },
+      });
+      rendered += projected.frame.spans
+        .toSorted((left, right) => left.row - right.row || left.startColumn - right.startColumn)
+        .map((span) => span.text)
+        .join("");
+    }
+    const complete = await projectSytuiCellFrame(Markdown({ source }), {
+      viewport: { columns, rows: first.totalRows },
+    });
+    assert.equal(first.totalRows, columns === 20 ? 10 : 6);
+    assert.equal(
+      rendered,
+      complete.spans
+        .toSorted((left, right) => left.row - right.row || left.startColumn - right.startColumn)
+        .map((span) => span.text)
+        .join(""),
+    );
+  }
 });

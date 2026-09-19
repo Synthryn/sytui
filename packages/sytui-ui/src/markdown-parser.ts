@@ -30,6 +30,8 @@ export type MarkdownBlock =
   | Readonly<{
       readonly kind: "list";
       readonly ordered: boolean;
+      /** First marker value retained for bounded row-window slices. */
+      readonly start?: number;
       readonly items: readonly MarkdownListItem[];
     }>
   | Readonly<{
@@ -257,6 +259,7 @@ function normalizeTableCells(cells: readonly string[], count: number): readonly 
 interface ListMarker {
   readonly ordered: boolean;
   readonly content: string;
+  readonly number?: number;
 }
 
 function parseList(
@@ -294,7 +297,12 @@ function parseList(
   }
   if (index < lines.length && listMarker(lines[index] ?? "") !== null) truncated = true;
   return {
-    block: Object.freeze({ kind: "list", ordered: first.ordered, items: Object.freeze(items) }),
+    block: Object.freeze({
+      kind: "list",
+      ordered: first.ordered,
+      ...(first.number === undefined ? {} : { start: first.number }),
+      items: Object.freeze(items),
+    }),
     nextIndex: index,
     truncated,
   };
@@ -304,7 +312,13 @@ function listMarker(line: string): ListMarker | null {
   const match = /^(\s{0,3})([-+*]|\d+[.)])\s+(.+)$/u.exec(line);
   if (match === null) return null;
   const marker = match[2] ?? "";
-  return Object.freeze({ ordered: /^\d/u.test(marker), content: match[3] ?? "" });
+  const ordered = /^\d/u.test(marker);
+  const number = ordered ? Number.parseInt(marker, 10) : undefined;
+  return Object.freeze({
+    ordered,
+    content: match[3] ?? "",
+    ...(number === undefined || !Number.isSafeInteger(number) ? {} : { number }),
+  });
 }
 
 function taskCheck(source: string): { readonly source: string; readonly checked?: boolean } {

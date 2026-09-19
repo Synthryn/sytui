@@ -58,6 +58,41 @@ describe("public Markdown rendered-row windows", () => {
     expect(rendered).toBe(source.replaceAll("\n", ""));
   }, 30_000);
 
+  it("slices ordered lists without resetting their original numbering", () => {
+    const source = Array.from({ length: 100 }, (_, index) => `${index + 1}. item ${index}`).join(
+      "\n",
+    );
+    const first = renderMarkdownRowWindow({ source }, { columns: 20, rows: 24 });
+    let rendered = "";
+    for (let offset = 0; offset < first.totalRows; offset += 24) {
+      rendered += frameText(
+        renderMarkdownRowWindow({ source }, { columns: 20, rows: 24, offsetRow: offset }),
+        20,
+      );
+    }
+
+    expect(first.totalRows).toBe(100);
+    expect(rendered).toBe(source.replaceAll("\n", ""));
+    expect(rendered).toContain("41. item 40");
+  }, 30_000);
+
+  it("keeps table gaps and following content stable at narrow and wide widths", () => {
+    const source =
+      "| Name | Value |\n| --- | --- |\n| alpha | ready |\n| beta | waiting |\n\nfollowing block text that wraps";
+    for (const columns of [20, 120]) {
+      const first = renderMarkdownRowWindow({ source }, { columns, rows: 2 });
+      let rendered = "";
+      for (let offset = 0; offset < first.totalRows; offset += 2) {
+        rendered += frameText(
+          renderMarkdownRowWindow({ source }, { columns, rows: 2, offsetRow: offset }),
+          columns,
+        );
+      }
+      expect(first.totalRows).toBe(columns === 20 ? 10 : 6);
+      expect(rendered).toContain("following block text that wraps");
+    }
+  }, 30_000);
+
   it("exposes the same row evidence from an append-only controller", () => {
     const controller = new MarkdownController();
     controller.append("one two three four five");

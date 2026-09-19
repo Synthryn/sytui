@@ -46,6 +46,15 @@ export interface MarkdownRenderedBlockRange {
   readonly end: number;
 }
 
+export interface MarkdownRenderedBlockSlice {
+  readonly block: MarkdownBlock;
+  readonly index: number;
+  readonly start: number;
+  readonly end: number;
+  /** Rows to skip inside the sliced block before the requested window. */
+  readonly offset: number;
+}
+
 export function markdownRenderedRowWindow(
   blocks: readonly MarkdownBlock[],
   options: MarkdownRenderedRowWindowOptions = {},
@@ -91,6 +100,161 @@ export function markdownBlockRowRanges(
   return Object.freeze(ranges);
 }
 
+/** Select only blocks and block records intersecting one physical row window. */
+export function markdownBlockSlices(
+  blocks: readonly MarkdownBlock[],
+  columns: number,
+  start: number,
+  end: number,
+): readonly MarkdownRenderedBlockSlice[] {
+  const bounded = boundedColumns(columns);
+  const slices: MarkdownRenderedBlockSlice[] = [];
+  for (const range of markdownBlockRowRanges(blocks, bounded)) {
+    if (range.end <= start || range.start >= end) continue;
+    const block = blocks[range.index];
+    if (block === undefined) continue;
+    const localStart = Math.max(0, start - range.start);
+    const localEnd = Math.min(range.end - range.start, end - range.start);
+    const sliced = sliceBlock(block, bounded, localStart, localEnd);
+    slices.push(
+      Object.freeze({
+        block: sliced.block,
+        index: range.index,
+        start: range.start + sliced.start,
+        end: range.start + sliced.end,
+        offset: sliced.offset ?? Math.max(0, localStart - sliced.start),
+      }),
+    );
+  }
+  return Object.freeze(slices);
+}
+
+/** Rows occupied by a block before its trailing layout gap, when one exists. */
+export function markdownBlockContentRows(block: MarkdownBlock, columns: number): number {
+  if (block.kind !== "table") return markdownBlockRows(block, boundedColumns(columns), 0);
+  const rowHeight = tableRowHeight(block, boundedColumns(columns));
+  return rowHeight + block.rows.length * rowHeight;
+}
+
+interface SlicedBlock {
+  readonly block: MarkdownBlock;
+  readonly start: number;
+  readonly end: number;
+  readonly offset?: number;
+}
+
+function sliceBlock(
+  block: MarkdownBlock,
+  columns: number,
+  start: number,
+  end: number,
+): SlicedBlock {
+  if (block.kind === "list") return sliceListBlock(block, columns, start, end);
+  if (block.kind === "table") return sliceTableBlock(block, columns, start, end);
+  if (block.kind === "code") {
+    const lines = block.source.split("\n");
+    const lineStart = Math.min(lines.length, Math.max(0, start));
+    const lineEnd = Math.min(lines.length, Math.max(lineStart, end));
+    const source = lines.slice(lineStart, lineEnd).join("\n");
+    return {
+      block: Object.freeze({ ...block, source }),
+      start: lineStart,
+      end: lineEnd,
+    };
+  }
+  return { block, start: 0, end: markdownBlockRows(block, columns, 0) };
+}
+
+function sliceListBlock(
+  block: Extract<MarkdownBlock, { readonly kind: "list" }>,
+  columns: number,
+  start: number,
+  end: number,
+): SlicedBlock {
+  const ranges = listItemRanges(block, columns);
+  const selected = ranges.filter((range) => range.end > start && range.start < end);
+  if (selected.length === 0) return { block, start: 0, end: ranges.at(-1)?.end ?? 0 };
+  const first = selected[0];
+  const last = selected.at(-1);
+  if (last === undefined || first === undefined) return { block, start: 0, end: 0 };
+  const items = block.items.slice(first.index, last.index + 1);
+  return {
+    block: Object.freeze({
+      ...block,
+      ...(block.start === undefined
+        ? { start: first.index + 1 }
+        : { start: block.start + first.index }),
+      items: Object.freeze(items),
+    }),
+    start: first.start,
+    end: last.end,
+  };
+}
+
+function sliceTableBlock(
+  block: Extract<MarkdownBlock, { readonly kind: "table" }>,
+  columns: number,
+  start: number,
+  end: number,
+): SlicedBlock {
+  const rowHeight = tableRowHeight(block, columns);
+  const headerHeight = rowHeight;
+  const contentRows = headerHeight + block.rows.length * rowHeight;
+  const firstRow = Math.min(
+    Math.max(0, block.rows.length - 1),
+    Math.max(0, Math.floor(Math.max(0, start - headerHeight) / rowHeight)),
+  );
+  const lastRow = Math.min(
+    block.rows.length,
+    Math.ceil(Math.max(0, Math.min(end, contentRows) - headerHeight) / rowHeight),
+  );
+  const selectedStart = Math.min(firstRow, Math.max(0, lastRow - 1));
+  const selectedEnd = Math.max(selectedStart + 1, lastRow);
+  const rows = block.rows.slice(selectedStart, selectedEnd);
+  const offset =
+    start < headerHeight
+      ? start
+      : start < contentRows
+        ? headerHeight + Math.max(0, start - (headerHeight + selectedStart * rowHeight))
+        : headerHeight + rows.length * rowHeight + (start - contentRows);
+  return {
+    block: Object.freeze({ ...block, rows: Object.freeze(rows) }),
+    start: 0,
+    end: headerHeight + rows.length * (rowHeight + 1),
+    offset,
+  };
+}
+
+interface ItemRange {
+  readonly index: number;
+  readonly start: number;
+  readonly end: number;
+}
+
+function listItemRanges(
+  block: Extract<MarkdownBlock, { readonly kind: "list" }>,
+  columns: number,
+): readonly ItemRange[] {
+  const ranges: ItemRange[] = [];
+  let cursor = 0;
+  for (let index = 0; index < block.items.length; index += 1) {
+    const item = block.items[index];
+    if (item === undefined) continue;
+    const marker = listMarker(block, index, item.checked);
+    const height = wrappedTokenRows(parseInline(item.source), contentWidth(columns, marker));
+    ranges.push(Object.freeze({ index, start: cursor, end: cursor + height }));
+    cursor += height;
+  }
+  return Object.freeze(ranges);
+}
+
+function tableRowHeight(
+  block: Extract<MarkdownBlock, { readonly kind: "table" }>,
+  columns: number,
+): number {
+  return columns < 40 ? Math.max(1, block.columns.length) : 1;
+}
+
 function markdownBlockRows(block: MarkdownBlock, columns: number, blockIndex: number): number {
   if (block.kind === "code") {
     const lines = block.source.split("\n");
@@ -101,8 +265,8 @@ function markdownBlockRows(block: MarkdownBlock, columns: number, blockIndex: nu
   }
   if (block.kind === "thematic" || block.kind === "notice") return 1;
   if (block.kind === "table") {
-    const stacked = columns < 40;
-    return Math.max(1, (1 + block.rows.length) * (stacked ? block.columns.length : 1));
+    const rowHeight = tableRowHeight(block, columns);
+    return rowHeight + block.rows.length * rowHeight + block.rows.length;
   }
   if (block.kind === "list") {
     let rows = 0;
@@ -149,7 +313,8 @@ function listMarker(
   checked: boolean | undefined,
 ): string {
   const check = checked === undefined ? "" : checked ? "[x] " : "[ ] ";
-  return `${block.ordered ? `${String(itemIndex + 1)}. ` : "- "}${check}`;
+  const ordinal = (block.start ?? 1) + itemIndex;
+  return `${block.ordered ? `${String(ordinal)}. ` : "- "}${check}`;
 }
 
 function contentWidth(columns: number, marker: string): number {

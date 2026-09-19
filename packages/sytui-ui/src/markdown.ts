@@ -13,6 +13,7 @@ import { cleanProps } from "./component-utils.ts";
 import { CodeBlock as CanonicalCodeBlock, type CodeHighlighter } from "./code-block.ts";
 import { Text } from "./controls.ts";
 import { ScrollArea } from "./scroll-area.ts";
+import { Spacer } from "./layout-primitives.ts";
 import { RichText, type RichTextRun } from "./rich-text.ts";
 import { RichTextBlocks, type RichTextBlock } from "./rich-text-blocks.ts";
 import { Table } from "./table.ts";
@@ -29,8 +30,11 @@ import {
 } from "./markdown-stream.ts";
 import {
   markdownBlockRowRanges,
+  markdownBlockSlices,
+  markdownBlockContentRows,
   markdownRenderedRowWindow,
   type MarkdownRenderedBlockRange,
+  type MarkdownRenderedBlockSlice,
   type MarkdownRenderedRowRange,
   type MarkdownRenderedRowWindowOptions,
 } from "./markdown-window.ts";
@@ -54,10 +58,13 @@ export {
   DEFAULT_MARKDOWN_RENDERED_ROWS,
   MAX_MARKDOWN_RENDERED_ROWS,
   markdownBlockRowRanges,
+  markdownBlockSlices,
+  markdownBlockContentRows,
   markdownRenderedRowWindow,
 } from "./markdown-window.ts";
 export type {
   MarkdownRenderedBlockRange,
+  MarkdownRenderedBlockSlice,
   MarkdownRenderedRowRange,
   MarkdownRenderedRowWindowOptions,
 } from "./markdown-window.ts";
@@ -107,48 +114,38 @@ export function renderMarkdownRowWindow(
   options: MarkdownRenderedRowWindowOptions = {},
 ): MarkdownRenderedRowWindow {
   const props: MarkdownProps = typeof input === "string" ? { source: input } : input;
-  const surface = Markdown(props);
-  const snapshot = props.controller?.snapshot;
-  const boundedInput =
-    snapshot === undefined
-      ? props.source === undefined
-        ? joinChunks(props.chunks)
-        : boundedSource(props.source)
-      : undefined;
-  const blocks =
-    snapshot?.blocks ?? parseBlocks(boundedInput?.value ?? "", boundedInput?.truncated);
+  const resolved = resolveMarkdownInput(props);
+  const blocks = resolved.blocks;
   const range = markdownRenderedRowWindow(blocks, options);
   const rows = Math.max(1, range.end - range.start);
   const columns = options.columns ?? options.width ?? 80;
+  const selectedSlices = markdownBlockSlices(blocks, columns, range.start, range.end);
   const blockRanges = markdownBlockRowRanges(blocks, columns);
-  const selectedRanges = blockRanges.filter(
-    (blockRange) => blockRange.end > range.start && blockRange.start < range.end,
-  );
-  const selectedChildren = selectedRanges.map((blockRange) => {
-    const block = blocks[blockRange.index];
-    if (block === undefined) throw new Error("markdown row window block disappeared");
-    return renderCachedBlock(block, blockRange.index, props.highlighter);
+  let firstSpacer = false;
+  const selectedChildren = selectedSlices.flatMap((slice) => {
+    const original = blocks[slice.index];
+    const blockRange = blockRanges.find((candidate) => candidate.index === slice.index);
+    const localStart =
+      original === undefined || blockRange === undefined ? 0 : range.start - blockRange.start;
+    if (
+      original?.kind === "table" &&
+      blockRange !== undefined &&
+      localStart >= markdownBlockContentRows(original, columns)
+    ) {
+      const blankEnd = Math.min(range.end, blockRange.end);
+      firstSpacer ||= true;
+      return [windowSpacer(Math.max(1, blankEnd - range.start), slice.index)];
+    }
+    return [renderCachedBlock(slice.block, slice.index, props.highlighter)];
   });
   if (selectedChildren.length === 0 && blocks.length === 0) {
-    selectedChildren.push(...surface.children.slice(0, 1));
+    selectedChildren.push(Text({ text: resolved.boundedEmptyLabel, tone: "muted" }));
   }
-  const selectedProps =
-    selectedChildren.length > 0 || blocks.length === 0
-      ? surface.props
-      : {
-          ...surface.props,
-          label: "",
-          semantics: { role: "document", name: "markdown", value: "" },
-        };
-  const selectedSurface = createElement(
-    surface.kind,
-    selectedProps,
-    props.children === undefined ? selectedChildren : [...selectedChildren, props.children],
-    surface.key,
-  );
-  const firstSelected = selectedRanges[0];
-  const localOffset =
-    firstSelected === undefined ? 0 : Math.max(0, range.start - firstSelected.start);
+  const localOffset = firstSpacer ? 0 : (selectedSlices[0]?.offset ?? 0);
+  const selectedSurface = renderMarkdownSurface(resolved, selectedChildren, {
+    blank: selectedChildren.length === 0 && blocks.length > 0,
+    ...(firstSpacer ? { height: rows } : {}),
+  });
   const element = ScrollArea({
     children: selectedSurface,
     label: `${boundedLabel(props.label ?? "markdown")} viewport`,
@@ -164,12 +161,59 @@ export function renderMarkdownRowWindow(
 /** Alias for callers that name the operation as a factory. */
 export const createMarkdownRenderedRowWindow = renderMarkdownRowWindow;
 
+function windowSpacer(rows: number, index: number): UIElement {
+  return Spacer({
+    id: `markdown-window-spacer:${String(index)}:${String(rows)}`,
+    style: mergeLayout(undefined, {
+      width: fraction(1),
+      height: cells(rows),
+      overflow: "clip",
+    }),
+  });
+}
+
 /**
  * Render the deliberately small Markdown subset needed by terminal content.
  * Parsing is line-oriented and bounded; the component never delegates to an
  * unbounded HTML or browser Markdown parser.
  */
 export const Markdown: CatalogueComponent<MarkdownProps> = (props: MarkdownProps): UIElement => {
+  const resolved = resolveMarkdownInput(props);
+  const content =
+    resolved.blocks.length === 0
+      ? [Text({ text: resolved.boundedEmptyLabel, tone: "muted" })]
+      : resolved.blocks.map((block, index) =>
+          renderCachedBlock(block, index, resolved.highlighter),
+        );
+  return renderMarkdownSurface(resolved, content);
+};
+
+type MarkdownRestProps = Omit<
+  MarkdownProps,
+  | "children"
+  | "source"
+  | "chunks"
+  | "controller"
+  | "label"
+  | "emptyLabel"
+  | "streaming"
+  | "highlighter"
+>;
+
+interface ResolvedMarkdownInput {
+  readonly children: MarkdownProps["children"];
+  readonly highlighter: CodeHighlighter | undefined;
+  readonly label: string;
+  readonly boundedEmptyLabel: string;
+  readonly streaming: boolean;
+  readonly rest: MarkdownRestProps;
+  readonly snapshot: MarkdownControllerSnapshot | undefined;
+  readonly input: BoundedSource | undefined;
+  readonly text: string | undefined;
+  readonly blocks: readonly MarkdownBlock[];
+}
+
+function resolveMarkdownInput(props: MarkdownProps): ResolvedMarkdownInput {
   const {
     children,
     source,
@@ -193,32 +237,57 @@ export const Markdown: CatalogueComponent<MarkdownProps> = (props: MarkdownProps
       : undefined;
   const text = snapshot === undefined ? input?.value : undefined;
   const blocks = snapshot?.blocks ?? parseBlocks(text ?? "", input?.truncated ?? false);
-  const content =
-    blocks.length === 0
-      ? [Text({ text: boundedEmptyLabel, tone: "muted" })]
-      : blocks.map((block, index) => renderCachedBlock(block, index, highlighter));
+  return {
+    children,
+    highlighter,
+    label,
+    boundedEmptyLabel,
+    streaming,
+    rest,
+    snapshot,
+    input,
+    text,
+    blocks,
+  };
+}
+
+function renderMarkdownSurface(
+  resolved: ResolvedMarkdownInput,
+  content: readonly UIElement[],
+  options: Readonly<{ readonly blank?: boolean; readonly height?: number }> = {},
+): UIElement {
+  const children = resolved.children === undefined ? content : [...content, resolved.children];
+  const blank = options.blank === true;
   return NativeView(
     cleanProps({
-      ...rest,
-      children: children === undefined ? content : [...content, children],
-      label,
-      style: mergeLayout(rest.style, {
+      ...resolved.rest,
+      children,
+      label: blank ? "" : resolved.label,
+      style: mergeLayout(resolved.rest.style, {
         direction: "column",
         width: fraction(1),
-        overflow: rest.style?.layout?.overflow ?? "clip",
+        ...(options.height === undefined ? {} : { height: cells(options.height) }),
+        overflow: resolved.rest.style?.layout?.overflow ?? "clip",
       }),
       semantics: {
-        ...rest.semantics,
+        ...resolved.rest.semantics,
         role: "document",
-        name: rest.semantics?.name ?? label,
-        value:
-          rest.semantics?.value ??
-          markdownSemanticValue(blocks, snapshot, input, text, boundedEmptyLabel),
-        live: rest.semantics?.live ?? (streaming ? "polite" : "off"),
+        name: resolved.rest.semantics?.name ?? (blank ? "markdown" : resolved.label),
+        value: blank
+          ? ""
+          : (resolved.rest.semantics?.value ??
+            markdownSemanticValue(
+              resolved.blocks,
+              resolved.snapshot,
+              resolved.input,
+              resolved.text,
+              resolved.boundedEmptyLabel,
+            )),
+        live: resolved.rest.semantics?.live ?? (resolved.streaming ? "polite" : "off"),
       },
     }),
   );
-};
+}
 
 function renderCachedBlock(
   block: MarkdownBlock,
@@ -380,6 +449,7 @@ function renderList(
       {
         kind: "list",
         ordered: block.ordered,
+        ...(block.start === undefined ? {} : { start: block.start }),
         items: block.items.map((item, itemIndex) => ({
           runs: richTextRuns(parseInline(item.source), blockIndex * 4_096 + itemIndex),
           ...(item.checked === undefined ? {} : { checked: item.checked }),
