@@ -241,6 +241,30 @@ guessed. When the SDK declarative loader is used for value-only packages,
 malformed nested records return a typed, redaction-safe JSON Pointer in
 `received`, for example `<invalid-at:/manifest/capabilityRequests/0/scope>`.
 
+## Private runtime cleanup journal
+
+On macOS and Linux, cleanup stages are serialized by a fixed, close-on-exec
+`flock` below the current user's `0700` private runtime root. The two-slot,
+checksummed journal is bound to that root's device, inode, and UID. Cleanup is
+attempted before new stage capacity is reserved and is bounded to 4,096
+filesystem operations or 250 ms per attempt. A workload-sized payload can
+therefore require more than one retry.
+
+Journal outcomes are stable: `disposed`, `retained`, `busy`, `budget`,
+`unknown`, `cap`, `unsupported`, and `conflict`. `busy` and `budget` mean retry
+after the current cleanup transaction exits. For `unknown`, `cap`, or
+`conflict`, stop SyTUI processes, inspect the exact attested root, and manually
+remove only confirmed residue. Windows returns `unsupported`; there is no
+path-based fallback.
+
+Migration recognizes only the prior `.sytui-remove-*`,
+`.sytui-ownerless-reclaim-*`, `.sytui-owner-backup-remove-*`, and exact trash
+receipt publication/retirement stage formats. Each recognized stage is
+migrated and synced separately. Malformed, mixed, newer-schema, root-mismatched,
+or unrelated entries are retained unchanged for inspection. The journal does
+not claim authority over hostile same-UID processes, general path deletion,
+age-based cleanup, or process-generation tokens.
+
 ## Packed consumer check
 
 Run `npm run pack:check` to build this package and its local runtime closure,

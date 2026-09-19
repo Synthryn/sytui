@@ -1,4 +1,6 @@
 //! Thin Node-API adapter for the private Rust-owned native session core.
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+mod cleanup_journal;
 mod retirement;
 
 use napi::Env;
@@ -47,6 +49,8 @@ pub use core::{
     NativeTextSelection, NativeTextSelectionPoint,
 };
 
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+pub use cleanup_journal::{NativeCleanupJournalResult, NativeCleanupJournalTransaction};
 pub use retirement::{NativeRetirementRequest, NativeRetirementResult, retire_entry};
 
 use core::{CommitContext, NativePixelSurfaceAdmission, NativeSession as CoreNativeSession};

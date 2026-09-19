@@ -35,6 +35,8 @@ import {
 } from "./native-motion-private.ts";
 import { loadedNativeRetirement } from "./native-retirement.ts";
 import type { NativeRetirementRequest, NativeRetirementResult } from "./native-retirement-types.ts";
+import { loadedNativeCleanupJournal } from "./native-cleanup-journal.ts";
+import type { NativeCleanupJournalHandle } from "./native-cleanup-journal-types.ts";
 type NativeSessionConstructor = new () => unknown;
 
 const defineProperty = Object.defineProperty;
@@ -372,6 +374,15 @@ export function loadedNativeRetirementBinding(
   return nativeRetireEntry === undefined
     ? {}
     : { retireEntry: loadedNativeRetirement(nativeRetireEntry, artifactPath) };
+}
+
+export function loadedNativeCleanupJournalBinding(
+  NativeTransaction: (new () => unknown) | undefined,
+  artifactPath: string,
+): { readonly createCleanupJournal?: () => NativeCleanupJournalHandle } {
+  return NativeTransaction === undefined
+    ? {}
+    : { createCleanupJournal: loadedNativeCleanupJournal(NativeTransaction, artifactPath) };
 }
 
 /** Guard and isolate the stateless native motion authoring handle. */

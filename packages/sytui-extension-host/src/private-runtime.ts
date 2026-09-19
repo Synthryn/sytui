@@ -4,6 +4,7 @@ import {
   PRIVATE_RUNTIME_CLEANUP_MAX_MS,
   PRIVATE_RUNTIME_CLEANUP_MAX_WORK,
   PRIVATE_RUNTIME_LOCK_MODE,
+  PRIVATE_RUNTIME_LEGACY_ROOT,
   PRIVATE_RUNTIME_NOFOLLOW,
   PRIVATE_RUNTIME_OWNER_BYTES,
   PRIVATE_RUNTIME_OWNER_FILE,
@@ -38,6 +39,10 @@ import {
   type PrivateRuntimeProcessOwner,
 } from "./private-runtime-process.ts";
 import { copyBytes, decodeUtf8, encodeUtf8 } from "./trusted-bytes.ts";
+import {
+  reconcilePrivateRuntimeCleanupJournal,
+  type NativeCleanupJournalOutcome,
+} from "./private-runtime-cleanup-journal.ts";
 
 export type { PrivateRuntimeLease, PrivateRuntimeOwnership } from "./private-runtime-cleanup.ts";
 
@@ -72,7 +77,14 @@ export function initializePrivateRuntime(
   try {
     const processId = process.pid;
     const processStart = privateRuntimeProcessStartToken(processId);
+    const before = reconcilePrivateRuntimeCleanupJournal();
+    requirePrivateRuntimeCleanupProgress(before, true);
     scavenge();
+    const middle = reconcilePrivateRuntimeCleanupJournal();
+    requirePrivateRuntimeCleanupProgress(middle, true);
+    scavenge();
+    const after = reconcilePrivateRuntimeCleanupJournal();
+    requirePrivateRuntimeCleanupProgress(after, false);
     hostProcessId = processId;
     hostProcessStartToken = processStart;
     privateRuntimeInitialization = "initialized";
@@ -82,6 +94,21 @@ export function initializePrivateRuntime(
     privateRuntimeInitialization = "uninitialized";
     throw cause;
   }
+}
+
+function requirePrivateRuntimeCleanupProgress(
+  outcome: NativeCleanupJournalOutcome,
+  allowRetained: boolean,
+): void {
+  if (outcome === "disposed" || (allowRetained && outcome === "retained")) return;
+  const code = `SYTUI_PRIVATE_RUNTIME_CLEANUP_${outcome.toUpperCase()}`;
+  if (outcome === "unsupported")
+    throw new Error(`${code}: private runtime cleanup requires macOS or Linux`);
+  if (outcome === "busy" || outcome === "budget" || outcome === "retained")
+    throw new Error(`${code}: cleanup is incomplete; retry after the active transaction exits`);
+  throw new Error(
+    `${code}: cleanup authority is uncertain; stop SyTUI processes, inspect the exact attested root, and remove only confirmed residue`,
+  );
 }
 
 function hostProcessIdValue(): number {
@@ -344,11 +371,21 @@ function scavengeRuntimeQuarantine(
 }
 
 function scavengePrivateRuntimeDirectories(): void {
+  if (PRIVATE_RUNTIME_LEGACY_ROOT !== PRIVATE_RUNTIME_ROOT) {
+    scavengePrivateRuntimeDirectoriesImpl(
+      (directory, directoryPid, budget, ownerStartToken) =>
+        scavengeRuntimeDirectory(directory, directoryPid, budget, ownerStartToken),
+      (directory, directoryPid, budget, ownerStartToken) =>
+        scavengeRuntimeQuarantine(directory, directoryPid, budget, ownerStartToken),
+      PRIVATE_RUNTIME_LEGACY_ROOT,
+    );
+  }
   scavengePrivateRuntimeDirectoriesImpl(
     (directory, directoryPid, budget, ownerStartToken) =>
       scavengeRuntimeDirectory(directory, directoryPid, budget, ownerStartToken),
     (directory, directoryPid, budget, ownerStartToken) =>
       scavengeRuntimeQuarantine(directory, directoryPid, budget, ownerStartToken),
+    PRIVATE_RUNTIME_ROOT,
   );
 }
 

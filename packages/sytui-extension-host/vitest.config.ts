@@ -16,6 +16,12 @@ export default defineConfig({
           new URL("../sytui-host-node/src/native-retirement-private.ts", import.meta.url),
         ),
       },
+      {
+        find: /^@sytui\/host-node\/_private\/native-cleanup-journal$/u,
+        replacement: fileURLToPath(
+          new URL("../sytui-host-node/src/native-cleanup-journal-private.ts", import.meta.url),
+        ),
+      },
     ],
   },
 });

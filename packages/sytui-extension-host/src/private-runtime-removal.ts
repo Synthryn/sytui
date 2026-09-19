@@ -27,7 +27,6 @@ import {
   samePrivateRuntimeIdentity,
   writePrivateRuntimeBytes,
   type CleanupBudget,
-  type PrivateRuntimeDirectoryOwnership,
   type PrivateRuntimeOwnership,
 } from "./private-runtime-shared.ts";
 import {
@@ -38,43 +37,29 @@ import { privateRuntimeProcessStartToken } from "./private-runtime-process.ts";
 import { privateRuntimePathMissing } from "./private-runtime-tree.ts";
 import { retirePrivateRuntimeEntry } from "./private-runtime-retirement.ts";
 import { encodeUtf8 } from "./trusted-bytes.ts";
+import {
+  closePrivateRuntimeCleanupStage,
+  commitPrivateRuntimeRemovalStage,
+  releasePrivateRuntimeCleanupStage,
+  reservePrivateRuntimeCleanupStage,
+} from "./private-runtime-cleanup-journal.ts";
+import {
+  PRIVATE_RUNTIME_REMOVE_STAGE_HEADER,
+  PRIVATE_RUNTIME_REMOVE_STAGE_RECORD,
+  PRIVATE_RUNTIME_REMOVE_STAGE_RECORD_TEMP_PREFIX,
+  type RemovalOwnership,
+  type RemovalStage,
+  type RemovalStageRecord,
+  type RemovalStageState,
+} from "./private-runtime-removal-types.ts";
 
 export { PRIVATE_RUNTIME_REMOVE_STAGE_PREFIX } from "./private-runtime-darwin-removal.ts";
-export const PRIVATE_RUNTIME_REMOVE_STAGE_RECORD = ".sytui-remove-record" as const;
-export const PRIVATE_RUNTIME_REMOVE_STAGE_RECORD_TEMP_PREFIX = ".sytui-remove-record-" as const;
-export const PRIVATE_RUNTIME_REMOVE_STAGE_HEADER = "sytui-private-runtime-remove-v1" as const;
-export const PRIVATE_RUNTIME_REMOVE_STAGE_RECORD_BYTES = 1_024;
+export * from "./private-runtime-removal-types.ts";
 const PRIVATE_RUNTIME_REMOVE_STAGE_NAME_PATTERN = /^[A-Za-z0-9._-]+$/u;
 const PRIVATE_RUNTIME_REMOVE_STAGE_RECORD_TEMP_PATTERN = /^\.sytui-remove-record-[0-9]+-[0-9]+$/u;
 const PRIVATE_RUNTIME_REMOVE_ROLLBACK_WORK = 16;
 const PRIVATE_RUNTIME_REMOVE_ROLLBACK_NS = 25_000_000n;
 let nextRemovalStageRecordGeneration = 0;
-
-export type RemovalStageState = "moved" | "prepared" | "removed";
-export type RemovalOwnership = PrivateRuntimeDirectoryOwnership | PrivateRuntimeOwnership;
-
-export interface RemovalStageRecord {
-  readonly ownerPid: number;
-  readonly ownerStartToken: string;
-  readonly state: RemovalStageState;
-  readonly parent: PrivateRuntimeDirectoryOwnership;
-  readonly sourceName: string;
-  readonly source: PrivateRuntimeDirectoryOwnership;
-  readonly lock: { readonly device: number; readonly inode: number } | null;
-  readonly ownerRequired: boolean;
-}
-
-export interface RemovalStage {
-  readonly parentDescriptor: number;
-  readonly parentPath: string;
-  readonly directory: string;
-  descriptor: number | null;
-  entryDescriptor: number | null;
-  readonly path: string;
-  readonly recordPath: string;
-  readonly identity: PrivateRuntimeDirectoryOwnership;
-  readonly ownerStartToken: string;
-}
 
 export const activeRemovalStages = new Set<string>();
 
@@ -105,7 +90,9 @@ function createRemovalForwardBudget(budget: CleanupBudget): CleanupBudget | null
   };
 }
 
-/** Remove an attested empty directory without racing a Linux pathname swap. */
+/** Remove an attested empty directory with Linux descriptor checks.
+ * Cooperative same-UID mutation is outside this cleanup contract.
+ */
 export function removePrivateRuntimeDirectoryEntry(
   parentDescriptor: number,
   name: string,
@@ -365,6 +352,11 @@ function removePrivateRuntimeDirectoryEntryStagedWithBudget(
     }
     if (stage.descriptor !== null) closePrivateRuntimeDescriptor(stage.descriptor);
     if (!state.moved) removeEmptyRemovalStage(stage, rollbackBudget);
+    releasePrivateRuntimeCleanupStage(
+      stage.cleanupJournal,
+      { device: stage.identity.directoryDevice, inode: stage.identity.directoryInode },
+      stage.descriptor === null,
+    );
   }
 }
 
@@ -412,6 +404,7 @@ function removePrivateRuntimeDirectoryEntryStagedPayload(
     "moved",
   );
   writeRemovalStageRecord(stage, movedRecord, budget);
+  if (!commitPrivateRuntimeRemovalStage(stage)) return false;
   if (!matchesRemovalStageEntry(stage.path, movedRecord, budget, descriptor)) return false;
   const entryPath = stageEntryPath(stage);
   if (entryPath === null) return false;
@@ -524,6 +517,8 @@ function createRemovalStage(
   if (!isPrivateRuntimeRemovalName(sourceName)) return null;
   let directory: string | null = null;
   let descriptor: number | null = null;
+  const cleanupJournal = reservePrivateRuntimeCleanupStage("remove");
+  if (cleanupJournal === null) return null;
   try {
     if (process.platform !== "linux") {
       consumeCleanupBudget(budget);
@@ -558,6 +553,7 @@ function createRemovalStage(
         directoryInode: stageStats.ino,
       },
       ownerStartToken,
+      cleanupJournal,
     };
     writeRemovalStageRecord(
       stage,
@@ -589,6 +585,7 @@ function createRemovalStage(
         // Preserve an incompletely created stage for a later attested retry.
       }
     }
+    closePrivateRuntimeCleanupStage(cleanupJournal);
     return null;
   }
 }

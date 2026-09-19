@@ -1,0 +1,114 @@
+import {
+  openNativeCleanupJournal,
+  type NativeCleanupJournalHandle,
+  type NativeCleanupJournalOutcome,
+  type NativeCleanupStageKind,
+} from "@sytui/host-node/_private/native-cleanup-journal";
+import type { RemovalStage } from "./private-runtime-removal-types.ts";
+
+export type { NativeCleanupJournalOutcome } from "@sytui/host-node/_private/native-cleanup-journal";
+
+export interface PrivateRuntimeCleanupStageJournal {
+  readonly handle: NativeCleanupJournalHandle;
+  readonly kind: NativeCleanupStageKind;
+  closed: boolean;
+}
+
+/** Reconcile bounded durable cleanup work before runtime admission. */
+export function reconcilePrivateRuntimeCleanupJournal(): NativeCleanupJournalOutcome {
+  const handle = openNativeCleanupJournal();
+  try {
+    if (handle.outcome !== "retained") return handle.outcome;
+    return handle.reconcile().outcome;
+  } finally {
+    handle.close();
+  }
+}
+
+/** Hold the process and filesystem transaction while one exact stage is created. */
+export function reservePrivateRuntimeCleanupStage(
+  kind: NativeCleanupStageKind,
+): PrivateRuntimeCleanupStageJournal | null {
+  const handle = openNativeCleanupJournal();
+  if (handle.outcome !== "retained" || handle.reserve(kind).outcome !== "retained") {
+    handle.close();
+    return null;
+  }
+  return { handle, kind, closed: false };
+}
+
+/** Commit one durable stage identity without accepting its caller path. */
+export function commitPrivateRuntimeCleanupStage(
+  journal: PrivateRuntimeCleanupStageJournal,
+  device: number,
+  inode: number,
+): boolean {
+  if (journal.closed) return false;
+  if (!Number.isSafeInteger(device) || device < 0 || !Number.isSafeInteger(inode) || inode < 0)
+    return false;
+  return journal.handle.commit(journal.kind, BigInt(device), BigInt(inode)).outcome === "retained";
+}
+
+/** Commit a terminal Linux removal stage after its moved record is durable. */
+export function commitPrivateRuntimeRemovalStage(stage: RemovalStage): boolean {
+  return (
+    stage.cleanupJournal === null ||
+    commitPrivateRuntimeCleanupStage(
+      stage.cleanupJournal,
+      stage.identity.directoryDevice,
+      stage.identity.directoryInode,
+    )
+  );
+}
+
+/** Finalize the exact journaled stage identity and release the transaction. */
+export function finalizePrivateRuntimeCleanupStage(
+  journal: PrivateRuntimeCleanupStageJournal,
+  device: number,
+  inode: number,
+): boolean {
+  if (journal.closed) return finalizeRecordedPrivateRuntimeCleanupStage(device, inode);
+  try {
+    if (!Number.isSafeInteger(device) || device < 0 || !Number.isSafeInteger(inode) || inode < 0)
+      return false;
+    return journal.handle.finalize(BigInt(device), BigInt(inode)).outcome === "disposed";
+  } finally {
+    closePrivateRuntimeCleanupStage(journal);
+  }
+}
+
+/** Release a held transaction; crash recovery retains its durable reservation. */
+export function closePrivateRuntimeCleanupStage(
+  journal: PrivateRuntimeCleanupStageJournal | null,
+): void {
+  if (journal === null || journal.closed) return;
+  journal.closed = true;
+  journal.handle.close();
+}
+
+function finalizeRecordedPrivateRuntimeCleanupStage(device: number, inode: number): boolean {
+  if (!Number.isSafeInteger(device) || device < 0 || !Number.isSafeInteger(inode) || inode < 0)
+    return false;
+  const handle = openNativeCleanupJournal();
+  try {
+    return (
+      handle.outcome === "retained" &&
+      handle.finalize(BigInt(device), BigInt(inode)).outcome === "disposed"
+    );
+  } finally {
+    handle.close();
+  }
+}
+
+/** Finalize a removed stage, or retain its journal record for crash recovery. */
+export function releasePrivateRuntimeCleanupStage(
+  journal: PrivateRuntimeCleanupStageJournal | null,
+  identity: { readonly device: number; readonly inode: number } | null,
+  removed: boolean,
+): void {
+  if (journal !== null && identity !== null && removed) {
+    void finalizePrivateRuntimeCleanupStage(journal, identity.device, identity.inode);
+  } else {
+    closePrivateRuntimeCleanupStage(journal);
+  }
+}

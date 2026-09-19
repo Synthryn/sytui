@@ -4,7 +4,7 @@ SyTUI source attribution is provided separately in LICENSE; no upstream project 
 # Locked native dependency inventory
 
 - Cargo.lock SHA-256: 14bd9f9b8b576a074092839a45c8e08ff4fbb8308896c3a5462d4705c893a5d9
-- Inventory SHA-256: a5656757fcda9cc79e75738fa698913ceead955a3dc788ccf591c37fc9c8117c
+- Inventory SHA-256: 1416c251e8aa965d47dc4b3ceb5f20b39c32e4bea975966361f8f75a4ceaa52d
 
 ## adler2 2.0.1
 
@@ -2908,6 +2908,7 @@ at your option.
 - Registry checksum: cf8baf1c55e62ffcace7a9f06f4bd9cd3f0c4beb022d3b367256b91b87513d98
 - Authors: Andrew Gallant <jamslam@gmail.com>, bluss
 - Repository: https://github.com/BurntSushi/memchr
+- Activated features: alloc, std
 
 ### License files
 
@@ -4388,7 +4389,7 @@ DEALINGS IN THE SOFTWARE.
 - Authors: Dan Gohman <dev@sunfishcode.online>, Jakub Konka <kubkon@jakubkonka.com>
 - Repository: https://github.com/bytecodealliance/rustix
 - Dependencies: bitflags@2.13.1, errno@0.3.14, libc@0.2.189, linux-raw-sys@0.12.1, windows-sys@0.61.2
-- Activated features: alloc, fs, process, pty, std, system, termios
+- Activated features: alloc, fs, process, pty, std, system, termios, time
 
 ### License files
 

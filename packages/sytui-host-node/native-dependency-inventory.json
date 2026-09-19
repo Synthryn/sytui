@@ -366,7 +366,7 @@
       "authors": ["Andrew Gallant <jamslam@gmail.com>", "bluss"],
       "repository": "https://github.com/BurntSushi/memchr",
       "dependencies": [],
-      "features": [],
+      "features": ["alloc", "std"],
       "licenseFiles": [
         {
           "path": "LICENSE-MIT",
@@ -687,7 +687,7 @@
         "linux-raw-sys@0.12.1",
         "windows-sys@0.61.2"
       ],
-      "features": ["alloc", "fs", "process", "pty", "std", "system", "termios"],
+      "features": ["alloc", "fs", "process", "pty", "std", "system", "termios", "time"],
       "licenseFiles": [
         {
           "path": "LICENSE-APACHE",
@@ -939,5 +939,5 @@
       "copyrightFiles": []
     }
   ],
-  "inventorySha256": "a5656757fcda9cc79e75738fa698913ceead955a3dc788ccf591c37fc9c8117c"
+  "inventorySha256": "1416c251e8aa965d47dc4b3ceb5f20b39c32e4bea975966361f8f75a4ceaa52d"
 }

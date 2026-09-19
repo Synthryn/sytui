@@ -35,6 +35,11 @@ import {
 } from "./private-runtime-shared.ts";
 import { decodeUtf8, encodeUtf8 } from "./trusted-bytes.ts";
 import { retirePrivateRuntimeEntry } from "./private-runtime-retirement.ts";
+import {
+  commitPrivateRuntimeCleanupStage,
+  releasePrivateRuntimeCleanupStage,
+  reservePrivateRuntimeCleanupStage,
+} from "./private-runtime-cleanup-journal.ts";
 
 const RECEIPT_BYTES = 256;
 const RECEIPT_FINALIZATION_WORK = 48;
@@ -417,6 +422,9 @@ function retireNamedReceipt(
   const source = join(parent, name);
   let stageDirectory: string | null = null;
   let stageDescriptor: number | null = null;
+  let stageIdentity: { readonly device: number; readonly inode: number } | null = null;
+  const cleanupJournal = reservePrivateRuntimeCleanupStage("trash-receipt");
+  if (cleanupJournal === null) return false;
   try {
     consumeReceiptWork(budget);
     stageDirectory = mkdtempSync(
@@ -434,6 +442,7 @@ function retireNamedReceipt(
     const stage = join(stageDirectory, PRIVATE_RUNTIME_TRASH_RECEIPT);
     consumeReceiptWork(budget);
     const stageStats = fstatSync(stageDescriptor, { bigint: false });
+    stageIdentity = { device: stageStats.dev, inode: stageStats.ino };
     const operationBudget = budget ?? createReceiptBudget();
     const retired = retirePrivateRuntimeEntry(
       source,
@@ -449,6 +458,8 @@ function retireNamedReceipt(
     const finalizationBudget = createReceiptBudget();
     syncReceiptParent(stageDescriptor, finalizationBudget);
     syncReceiptParent(parentDescriptor, finalizationBudget);
+    if (!commitPrivateRuntimeCleanupStage(cleanupJournal, stageStats.dev, stageStats.ino))
+      return false;
     consumeReceiptWork(finalizationBudget);
     const staged = lstatSync(stage);
     const retained = fstatSync(descriptor, { bigint: false });
@@ -471,6 +482,19 @@ function retireNamedReceipt(
     if (stageDescriptor !== null) closePrivateRuntimeDescriptor(stageDescriptor);
     if (stageDirectory !== null)
       void removeEmptyReceiptStage(stageDirectory, parentDescriptor, null);
+    if (stageDirectory !== null && !existsPrivateRuntimePath(stageDirectory)) {
+      stageDirectory = null;
+    }
+    releasePrivateRuntimeCleanupStage(cleanupJournal, stageIdentity, stageDirectory === null);
+  }
+}
+
+function existsPrivateRuntimePath(path: string): boolean {
+  try {
+    lstatSync(path);
+    return true;
+  } catch {
+    return false;
   }
 }
 

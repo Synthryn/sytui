@@ -255,6 +255,7 @@ function recoverPrivateRuntimeRemovalStage(
         directoryInode: stageStats.ino,
       },
       ownerStartToken: "",
+      cleanupJournal: null,
     };
     const record = readRemovalStageRecord(stage, budget);
     if (record === null) {

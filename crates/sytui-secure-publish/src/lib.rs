@@ -4,6 +4,15 @@
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 mod retirement_posix;
 
+#[cfg(all(feature = "cleanup-journal", any(target_os = "macos", target_os = "linux")))]
+mod cleanup_journal;
+
+#[cfg(all(feature = "cleanup-journal", any(target_os = "macos", target_os = "linux")))]
+pub use cleanup_journal::{
+    CleanupJournalOutcome, CleanupJournalResult, CleanupJournalTransaction, CleanupStageKind,
+    begin_cleanup_journal, ensure_private_runtime_journal_root, private_runtime_journal_root,
+};
+
 /// A directory or entry identity captured from `stat(2)`.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct ExpectedIdentity {

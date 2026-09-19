@@ -14,12 +14,21 @@ import { dirname, isAbsolute, join, normalize } from "node:path";
 import { decodeUtf8 } from "./trusted-bytes.ts";
 
 const TEST_PRIVATE_RUNTIME_ROOT = process.env.SYTUI_TEST_PRIVATE_RUNTIME_ROOT;
+const RUNTIME_USER_ID = typeof process.getuid === "function" ? process.getuid() : null;
 const CONFIGURED_PRIVATE_RUNTIME_ROOT =
-  process.env.NODE_ENV === "test" ? (TEST_PRIVATE_RUNTIME_ROOT ?? "/tmp") : tmpdir();
+  process.env.NODE_ENV === "test"
+    ? (TEST_PRIVATE_RUNTIME_ROOT ?? "/tmp")
+    : RUNTIME_USER_ID === null
+      ? tmpdir()
+      : join(tmpdir(), `sytui-private-runtime-${String(RUNTIME_USER_ID)}`);
 const CANONICAL_PRIVATE_RUNTIME_ROOT = canonicalPrivateRuntimeRoot(CONFIGURED_PRIVATE_RUNTIME_ROOT);
 
 export const PRIVATE_RUNTIME_ROOT =
   CANONICAL_PRIVATE_RUNTIME_ROOT ?? CONFIGURED_PRIVATE_RUNTIME_ROOT;
+export const PRIVATE_RUNTIME_LEGACY_ROOT =
+  process.env.NODE_ENV === "test"
+    ? PRIVATE_RUNTIME_ROOT
+    : (canonicalPrivateRuntimeRoot(tmpdir()) ?? tmpdir());
 export const PRIVATE_RUNTIME_CURSOR_DIRECTORY = ".sytui" as const;
 export const PRIVATE_RUNTIME_PREFIX = "sytui-node-worker-" as const;
 export const PRIVATE_RUNTIME_QUARANTINE_PREFIX = "sytui-node-worker-quarantine-" as const;

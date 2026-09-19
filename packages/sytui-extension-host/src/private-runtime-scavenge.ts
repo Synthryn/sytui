@@ -11,11 +11,11 @@ import {
 import { dirname, join } from "node:path";
 import {
   PRIVATE_RUNTIME_LEGACY_QUARANTINE_PATTERN,
+  PRIVATE_RUNTIME_LEGACY_ROOT,
   PRIVATE_RUNTIME_NOFOLLOW,
   PRIVATE_RUNTIME_OWNERLESS_RECLAIM_PATTERN,
   PRIVATE_RUNTIME_QUARANTINE_PATTERN,
   PRIVATE_RUNTIME_REMOVE_STAGE_PREFIX,
-  PRIVATE_RUNTIME_ROOT,
   PRIVATE_RUNTIME_SCAVENGE_MAX_ENTRIES,
   PRIVATE_RUNTIME_SCAVENGE_MAX_MS,
   PRIVATE_RUNTIME_SCAVENGE_MAX_WORK,
@@ -120,12 +120,13 @@ type ScavengeAnchor =
 export function scavengePrivateRuntimeDirectories(
   scavengeRuntimeDirectory: ScavengeAction,
   scavengeRuntimeQuarantine: ScavengeAction,
+  runtimeRoot = PRIVATE_RUNTIME_LEGACY_ROOT,
 ): void {
   const budget = createCleanupBudget(
     PRIVATE_RUNTIME_SCAVENGE_MAX_WORK,
     PRIVATE_RUNTIME_SCAVENGE_MAX_MS,
   );
-  const parent = openScavengeParent();
+  const parent = openScavengeParent(runtimeRoot);
   if (parent === null) return;
   try {
     recoverScavengeCursorRetiredStages(parent, budget);
@@ -445,18 +446,18 @@ function hasScavengeScanBudget(budget: CleanupBudget): boolean {
   );
 }
 
-function openScavengeParent(): ScavengeParent | null {
+function openScavengeParent(runtimeRoot: string): ScavengeParent | null {
   let descriptor: number | null = null;
   try {
     descriptor = openSync(
-      PRIVATE_RUNTIME_ROOT,
+      runtimeRoot,
       constants.O_RDONLY | (constants.O_DIRECTORY ?? 0) | PRIVATE_RUNTIME_NOFOLLOW,
     );
     const stats = fstatSync(descriptor, { bigint: false });
     if (!isPrivateRuntimeScavengeParent(stats)) throw new Error("private runtime parent invalid");
-    const path = privateRuntimeDescriptorPath(PRIVATE_RUNTIME_ROOT, descriptor);
+    const path = privateRuntimeDescriptorPath(runtimeRoot, descriptor);
     const finalStats =
-      path === PRIVATE_RUNTIME_ROOT ? lstatSync(path) : fstatSync(descriptor, { bigint: false });
+      path === runtimeRoot ? lstatSync(path) : fstatSync(descriptor, { bigint: false });
     if (
       !isPrivateRuntimeScavengeParent(finalStats) ||
       finalStats.dev !== stats.dev ||

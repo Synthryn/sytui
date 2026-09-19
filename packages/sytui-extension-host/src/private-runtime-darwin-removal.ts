@@ -1,6 +1,7 @@
 import {
   constants,
   fstatSync,
+  fsyncSync,
   lstatSync,
   mkdtempSync,
   openSync,
@@ -22,6 +23,11 @@ import {
 } from "./private-runtime-shared.ts";
 import { privateRuntimePathMissing } from "./private-runtime-tree.ts";
 import { retirePrivateRuntimeEntry } from "./private-runtime-retirement.ts";
+import {
+  commitPrivateRuntimeCleanupStage,
+  releasePrivateRuntimeCleanupStage,
+  reservePrivateRuntimeCleanupStage,
+} from "./private-runtime-cleanup-journal.ts";
 
 export const PRIVATE_RUNTIME_REMOVE_STAGE_PREFIX = ".sytui-remove-" as const;
 
@@ -46,6 +52,9 @@ export function removePrivateRuntimeDirectoryEntryStagedDarwin(
   let moved = false;
   let removed = false;
   let parentStats: Stats | null = null;
+  let stageIdentity: { readonly device: number; readonly inode: number } | null = null;
+  const cleanupJournal = reservePrivateRuntimeCleanupStage("remove");
+  if (cleanupJournal === null) return false;
   try {
     parentStats = fstatSync(parentDescriptor, { bigint: false });
     if (!isPrivateRuntimeRootStats(parentStats) && !isPrivateRuntimeDirectoryStats(parentStats))
@@ -61,6 +70,9 @@ export function removePrivateRuntimeDirectoryEntryStagedDarwin(
     );
     const stageStats = fstatSync(stageDescriptor, { bigint: false });
     if (!isPrivateRuntimeDirectoryStats(stageStats)) return false;
+    stageIdentity = { device: stageStats.dev, inode: stageStats.ino };
+    fsyncSync(stageDescriptor);
+    fsyncSync(parentDescriptor);
     const stagedEntryPath = join(stageDirectory, "entry");
     consumeCleanupBudget(budget);
     if (!samePrivateRuntimeIdentity(lstatSync(stageDirectory), stageStats.dev, stageStats.ino))
@@ -78,6 +90,10 @@ export function removePrivateRuntimeDirectoryEntryStagedDarwin(
     );
     if (retired.outcome !== "retired") return false;
     moved = true;
+    fsyncSync(stageDescriptor);
+    fsyncSync(parentDescriptor);
+    if (!commitPrivateRuntimeCleanupStage(cleanupJournal, stageStats.dev, stageStats.ino))
+      return false;
     consumeCleanupBudget(budget);
     stagedEntryDescriptor = openSync(
       stagedEntryPath,
@@ -119,6 +135,7 @@ export function removePrivateRuntimeDirectoryEntryStagedDarwin(
       );
     if (stagedEntryDescriptor !== null) closePrivateRuntimeDescriptor(stagedEntryDescriptor);
     if (stageDescriptor !== null) closePrivateRuntimeDescriptor(stageDescriptor);
+    releasePrivateRuntimeCleanupStage(cleanupJournal, stageIdentity, stageDirectory === null);
   }
 }
 

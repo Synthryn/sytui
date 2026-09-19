@@ -10,6 +10,7 @@ import {
 } from "./native-artifact-identity.ts";
 import {
   loadedNativeCustomPaintRegistry,
+  loadedNativeCleanupJournalBinding,
   loadedNativeMotionAuthoring,
   loadedNativeRetirementBinding,
   loadedNativeSession,
@@ -343,6 +344,12 @@ export function asNativeBinding(
       : {}),
     ...loadedNativeRetirementBinding(
       typeof nativeRetireEntry === "function" ? nativeRetireEntry : undefined,
+      artifactPath,
+    ),
+    ...loadedNativeCleanupJournalBinding(
+      typeof candidate.NativeCleanupJournalTransaction === "function"
+        ? candidate.NativeCleanupJournalTransaction
+        : undefined,
       artifactPath,
     ),
     create(this: unknown, options?: NativeSessionOptions): NativeSessionHandle {

@@ -5,6 +5,7 @@ import type { NativeCustomPaintRegistryHandle } from "./native-custom-paint-priv
 import type { NativeStyleRegistryHandle } from "./native-style-registry-private.ts";
 import type { NativeMotionAuthoringHandle } from "./native-motion-private.ts";
 import type { NativeRetirementRequest, NativeRetirementResult } from "./native-retirement-types.ts";
+import type { NativeCleanupJournalHandle } from "./native-cleanup-journal-types.ts";
 
 export type NativeSessionOwnership = "app" | "caller";
 
@@ -38,6 +39,7 @@ export interface NativeBindingCandidate extends Readonly<Record<string, unknown>
   readonly MotionAuthoring?: new () => unknown;
   readonly retire_entry?: (...args: readonly unknown[]) => unknown;
   readonly retireEntry?: (...args: readonly unknown[]) => unknown;
+  readonly NativeCleanupJournalTransaction?: new () => unknown;
 }
 
 export interface NativeSessionValue extends Readonly<Record<string, unknown>> {
@@ -141,6 +143,7 @@ export interface NativeBinding {
   readonly NativeStyleRegistry?: new () => NativeStyleRegistryHandle;
   readonly NativeMotionAuthoring?: new () => NativeMotionAuthoringHandle;
   readonly retireEntry?: (request: NativeRetirementRequest) => NativeRetirementResult;
+  readonly createCleanupJournal?: () => NativeCleanupJournalHandle;
 }
 
 export type NativeOptionalSessionMethods = Pick<

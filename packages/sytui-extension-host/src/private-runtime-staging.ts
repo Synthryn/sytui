@@ -42,7 +42,15 @@ import {
   removePrivateRuntimeDirectoryEntryAttested,
   openPrivateRuntimeDirectoryForRemoval,
 } from "./private-runtime-removal.ts";
+import { reclaimPrivateRuntimeRemovalStages } from "./private-runtime-removal-recovery.ts";
 import { retirePrivateRuntimeEntry } from "./private-runtime-retirement.ts";
+import {
+  closePrivateRuntimeCleanupStage,
+  commitPrivateRuntimeCleanupStage,
+  releasePrivateRuntimeCleanupStage,
+  reservePrivateRuntimeCleanupStage,
+  type PrivateRuntimeCleanupStageJournal,
+} from "./private-runtime-cleanup-journal.ts";
 
 export {
   openPrivateRuntimeDirectoryForRemoval,
@@ -146,32 +154,15 @@ function reclaimOwnerlessLinuxStage(
   let stagingOwnership: PrivateRuntimeDirectoryOwnership | null = null;
   let stagingDescriptor: number | null = null;
   let stagedMoved = false;
+  const cleanupJournal = reservePrivateRuntimeCleanupStage("ownerless");
+  if (cleanupJournal === null) return false;
   try {
-    consumeCleanupBudget(budget);
-    const rootPath = privateRuntimeDescriptorPath(rootDescriptor);
-    if (rootPath === null) throw new Error("private runtime root descriptor is unavailable");
-    stagingDirectory = mkdtempSync(
-      join(
-        rootPath,
-        `${PRIVATE_RUNTIME_OWNERLESS_RECLAIM_PREFIX}${String(ownership.directoryDevice)}-${String(ownership.directoryInode)}-`,
-      ),
-    );
-    consumeCleanupBudget(budget);
-    if (!matchesPrivateRuntimeRoot(rootDescriptor, rootIdentity))
-      throw new Error("private runtime root changed while staging");
-    stagingDescriptor = openSync(
-      stagingDirectory,
-      constants.O_RDONLY | (constants.O_DIRECTORY ?? 0) | PRIVATE_RUNTIME_NOFOLLOW,
-    );
-    const stagingStats = fstatSync(stagingDescriptor, { bigint: false });
-    if (!isPrivateRuntimeDirectoryStats(stagingStats))
-      throw new Error("private runtime staging directory is invalid");
-    stagingOwnership = {
-      directoryDevice: stagingStats.dev,
-      directoryInode: stagingStats.ino,
-    };
+    const stage = createOwnerlessCleanupStage(ownership, rootDescriptor, rootIdentity, budget);
+    stagingDirectory = stage.directory;
+    stagingDescriptor = stage.descriptor;
+    const stagingStats = stage.stats;
+    stagingOwnership = stage.ownership;
     const stagedDirectory = join(stagingDirectory, "directory");
-    syncPrivateRuntimeDirectory(rootDescriptor, budget);
     consumeCleanupBudget(budget);
     if (!matchesPrivateRuntimeRoot(rootDescriptor, rootIdentity))
       throw new Error("private runtime root changed before staging");
@@ -190,6 +181,14 @@ function reclaimOwnerlessLinuxStage(
     stagedMoved = true;
     syncPrivateRuntimeDirectory(stagingDescriptor, budget);
     syncPrivateRuntimeDirectory(rootDescriptor, budget);
+    commitOwnerlessCleanupStage(
+      cleanupJournal,
+      stagingStats,
+      rootDescriptor,
+      stagingDescriptor,
+      budget,
+    );
+    closePrivateRuntimeCleanupStage(cleanupJournal);
     if (
       !removePrivateRuntimeDirectoryEntry(
         stagingDescriptor,
@@ -251,7 +250,77 @@ function reclaimOwnerlessLinuxStage(
     return false;
   } finally {
     if (stagingDescriptor !== null) closePrivateRuntimeDescriptor(stagingDescriptor);
+    releaseOwnerlessCleanupStage(cleanupJournal, stagingOwnership, stagingDirectory === null);
   }
+}
+
+function releaseOwnerlessCleanupStage(
+  journal: PrivateRuntimeCleanupStageJournal,
+  ownership: PrivateRuntimeDirectoryOwnership | null,
+  removed: boolean,
+): void {
+  releasePrivateRuntimeCleanupStage(
+    journal,
+    ownership === null
+      ? null
+      : { device: ownership.directoryDevice, inode: ownership.directoryInode },
+    removed,
+  );
+}
+
+function directoryOwnership(stats: Stats): PrivateRuntimeDirectoryOwnership {
+  return { directoryDevice: stats.dev, directoryInode: stats.ino };
+}
+
+function createOwnerlessCleanupStage(
+  ownership: PrivateRuntimeDirectoryOwnership,
+  rootDescriptor: number,
+  rootIdentity: PrivateRuntimeRootIdentity,
+  budget: CleanupBudget,
+): {
+  readonly descriptor: number;
+  readonly directory: string;
+  readonly ownership: PrivateRuntimeDirectoryOwnership;
+  readonly stats: Stats;
+} {
+  consumeCleanupBudget(budget);
+  const rootPath = privateRuntimeDescriptorPath(rootDescriptor);
+  if (rootPath === null) throw new Error("private runtime root descriptor is unavailable");
+  const directory = mkdtempSync(
+    join(
+      rootPath,
+      `${PRIVATE_RUNTIME_OWNERLESS_RECLAIM_PREFIX}${String(ownership.directoryDevice)}-${String(ownership.directoryInode)}-`,
+    ),
+  );
+  consumeCleanupBudget(budget);
+  if (!matchesPrivateRuntimeRoot(rootDescriptor, rootIdentity))
+    throw new Error("private runtime root changed while staging");
+  const descriptor = openSync(
+    directory,
+    constants.O_RDONLY | (constants.O_DIRECTORY ?? 0) | PRIVATE_RUNTIME_NOFOLLOW,
+  );
+  try {
+    const stats = fstatSync(descriptor, { bigint: false });
+    if (!isPrivateRuntimeDirectoryStats(stats))
+      throw new Error("private runtime staging directory is invalid");
+    return { descriptor, directory, ownership: directoryOwnership(stats), stats };
+  } catch (cause: unknown) {
+    closePrivateRuntimeDescriptor(descriptor);
+    throw cause;
+  }
+}
+
+function commitOwnerlessCleanupStage(
+  journal: PrivateRuntimeCleanupStageJournal,
+  stats: Stats,
+  rootDescriptor: number,
+  stageDescriptor: number,
+  budget: CleanupBudget,
+): void {
+  syncPrivateRuntimeDirectory(rootDescriptor, budget);
+  syncPrivateRuntimeDirectory(stageDescriptor, budget);
+  if (!commitPrivateRuntimeCleanupStage(journal, stats.dev, stats.ino))
+    throw new Error("private runtime cleanup journal did not commit ownerless stage");
 }
 
 export function cleanupFailedPrivateRuntimeQuarantine(
@@ -416,6 +485,19 @@ function reclaimPrivateRuntimeOwnerlessStagingEntry(
         : removePrivateRuntimeDirectoryEntryAttested;
     const stagedStats = optionalPrivateRuntimeStats(stagedDirectory, budget);
     if (stagedStats !== null) {
+      let stagedDescriptor: number | null = null;
+      try {
+        consumeCleanupBudget(budget);
+        stagedDescriptor = openSync(
+          stagedDirectory,
+          constants.O_RDONLY | (constants.O_DIRECTORY ?? 0) | PRIVATE_RUNTIME_NOFOLLOW,
+        );
+        const retained = fstatSync(stagedDescriptor, { bigint: false });
+        if (!matchesPrivateRuntimeDirectoryStats(retained, identity)) return false;
+        reclaimPrivateRuntimeRemovalStages(stagedDescriptor, stagedDirectory, budget);
+      } finally {
+        if (stagedDescriptor !== null) closePrivateRuntimeDescriptor(stagedDescriptor);
+      }
       if (
         !matchesPrivateRuntimeDirectoryStats(stagedStats, identity) ||
         !isPrivateRuntimeDirectoryEmpty(stagedDirectory, budget) ||
