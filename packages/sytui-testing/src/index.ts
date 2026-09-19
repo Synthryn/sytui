@@ -132,6 +132,14 @@ export {
   type TierAWorkload,
 } from "./benchmarks.ts";
 export {
+  HIT_TEST_BENCHMARK_REVISION,
+  HIT_TEST_REGION_COUNTS,
+  runHitTestBenchmarks,
+  type HitTestBenchmarkMeasurement,
+  type HitTestBenchmarkOptions,
+  type HitTestBenchmarkReport,
+} from "./benchmarks-hit-test.ts";
+export {
   applyDirtyTransition,
   benchmarkDirtyPaths,
   createDirtyState,

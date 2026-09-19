@@ -4,6 +4,7 @@ import { jsx, mount, Text } from "@sytui/jsx";
 import {
   BenchmarkFailure,
   runTierABenchmarks,
+  runHitTestBenchmarks,
   type BenchmarkAdapterResult,
   type BenchmarkCounters,
 } from "@sytui/testing";
@@ -202,11 +203,16 @@ async function main(): Promise<void> {
           samples: focused ? 1 : 3,
           warmup: focused ? 0 : 1,
         })
-      : runTierABenchmarks({
-          adapterProbe,
-          samples: focused ? 1 : 3,
-          warmup: focused ? 0 : 1,
-        });
+      : process.argv.includes("--hit-test")
+        ? runHitTestBenchmarks({
+            samples: 3,
+            warmup: focused ? 0 : 1,
+          })
+        : runTierABenchmarks({
+            adapterProbe,
+            samples: focused ? 1 : 3,
+            warmup: focused ? 0 : 1,
+          });
     process.stdout.write(`${JSON.stringify(report)}\n`);
   } catch (error: unknown) {
     const detail =

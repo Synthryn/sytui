@@ -193,6 +193,19 @@ The benchmark covers initial render, small and large updates, input-to-visible
 updates, Unicode-heavy layout, and bounded long-session memory behavior. Its
 measurements are diagnostic; they are not release claims.
 
+The hit-test diagnostic is opt-in:
+
+```sh
+npm run benchmark --workspace=@sytui/testing -- --hit-test --focused
+```
+
+It compares native hit-test receipts with the fallback map at 1,000 and 10,000
+logical regions. Native sessions are partitioned to stay within the fixture
+limit, rounded-mask evidence is fallback-only, and timing is explicitly not
+directly comparable. The report remains inconclusive when native capture or
+pointer-capture witnesses are unavailable; both workloads must report zero
+parity mismatches.
+
 ## Tailwind compatibility corpus
 
 `createTailwindCompatibilityCorpus` materializes a checked-in Tailwind mapping
