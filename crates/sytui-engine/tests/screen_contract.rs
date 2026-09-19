@@ -135,7 +135,7 @@ fn renderer_copy_does_not_export_source_only_input_selection() {
             },
         )
         .expect("text frame");
-    let mut screen = ScreenBuffer::from_frame(&frame).expect("screen");
+    let screen = ScreenBuffer::from_frame(&frame).expect("screen");
     let selection = ScreenSelection::new(ScreenPoint::new(0, 0), ScreenPoint::new(0, 4));
     assert!(screen.cell(0, 0).expect("source-selected cell").selected());
     assert!(!screen.cell(0, 0).expect("source-selected cell").renderer_selected());
