@@ -337,7 +337,13 @@ function materializeCodeLines(
     if (line === undefined || remainingTokens === 0)
       return { children: Object.freeze(lineChildren), truncated: true };
     try {
-      const tokens = highlightCodeLine(line, language, highlighter, lineIndex, remainingTokens);
+      const tokens = highlightCodeLine(
+        line,
+        language,
+        highlighter,
+        options.lineNumberStart - 1 + lineIndex,
+        remainingTokens,
+      );
       remainingTokens -= tokens.length;
       const wrapped = options.wrap
         ? wrapCodeTokens(tokens, codeWidth(options, lines.length))

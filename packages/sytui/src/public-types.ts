@@ -891,6 +891,7 @@ export interface SytuiCellFrame {
 /** Public physical-row evidence produced by a bounded content projector. */
 export interface SytuiCellFrameWindowInput {
   readonly element: UIElement;
+  readonly viewport: Readonly<{ readonly columns: number; readonly rows: number }>;
   readonly totalRows: number;
   readonly start: number;
   readonly end: number;
@@ -905,6 +906,7 @@ export interface SytuiCellFrameWindowInput {
 /** A production CellFrame paired with its source row-window evidence. */
 export interface SytuiCellFrameWindow {
   readonly frame: SytuiCellFrame;
+  readonly viewport: Readonly<{ readonly columns: number; readonly rows: number }>;
   readonly totalRows: number;
   readonly start: number;
   readonly end: number;

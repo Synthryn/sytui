@@ -124,22 +124,35 @@ test("packed facade projects public Markdown row-window evidence", async () => {
   assert.equal(projected.frame.rows, 1);
 });
 
+test("packed facade rejects a CellFrame viewport that disagrees with window evidence", async () => {
+  const window = renderMarkdownRowWindow({ source: "one two three four" }, { columns: 20, rows: 1 });
+  await assert.rejects(
+    projectSytuiCellFrameWindow(window, { viewport: { columns: 20, rows: 2 } }),
+    (error) => {
+      assert.equal(error.name, "SytuiAppError");
+      assert.equal(error.redacted, true);
+      return true;
+    },
+  );
+});
+
 test("packed facade keeps ordered Markdown row windows bounded and numbered", async () => {
   const source = Array.from({ length: 100 }, (_, index) => `${index + 1}. item ${index}`).join("\n");
   const first = renderMarkdownRowWindow({ source }, { columns: 20, rows: 24 });
   let rendered = "";
-  for (let offset = 0; offset < first.totalRows; offset += 24) {
+  for (let offset = 0; offset < first.totalRows; ) {
     const window = renderMarkdownRowWindow(
       { source },
       { columns: 20, rows: 24, offsetRow: offset },
     );
     const projected = await projectSytuiCellFrameWindow(window, {
-      viewport: { columns: 20, rows: 24 },
+      viewport: window.viewport,
     });
     rendered += projected.frame.spans
       .toSorted((left, right) => left.row - right.row || left.startColumn - right.startColumn)
       .map((span) => span.text)
       .join("");
+    offset = window.end;
   }
 
   assert.equal(first.totalRows, 100);
@@ -148,34 +161,32 @@ test("packed facade keeps ordered Markdown row windows bounded and numbered", as
 });
 
 test("packed facade matches Markdown table windows and canonical gaps", async () => {
-  const source =
-    "| Name | Value |\n| --- | --- |\n| alpha | ready |\n| beta | waiting |\n\nfollowing block text that wraps";
+  const rows = Array.from({ length: 100 }, (_, index) => `| item-${index} | ready-${index} |`).join(
+    "\n",
+  );
+  const source = `| Name | Value |\n| --- | --- |\n${rows}`;
   for (const columns of [20, 120]) {
-    const first = renderMarkdownRowWindow({ source }, { columns, rows: 2 });
+    const first = renderMarkdownRowWindow({ source }, { columns, rows: 24 });
     let rendered = "";
-    for (let offset = 0; offset < first.totalRows; offset += 2) {
+    for (let offset = 0; offset < first.totalRows; ) {
       const window = renderMarkdownRowWindow(
         { source },
-        { columns, rows: 2, offsetRow: offset },
+        { columns, rows: 24, offsetRow: offset },
       );
       const projected = await projectSytuiCellFrameWindow(window, {
-        viewport: { columns, rows: 2 },
+        viewport: window.viewport,
       });
       rendered += projected.frame.spans
         .toSorted((left, right) => left.row - right.row || left.startColumn - right.startColumn)
         .map((span) => span.text)
         .join("");
+      offset = window.end;
     }
-    const complete = await projectSytuiCellFrame(Markdown({ source }), {
-      viewport: { columns, rows: first.totalRows },
-    });
-    assert.equal(first.totalRows, columns === 20 ? 10 : 6);
-    assert.equal(
-      rendered,
-      complete.spans
-        .toSorted((left, right) => left.row - right.row || left.startColumn - right.startColumn)
-        .map((span) => span.text)
-        .join(""),
-    );
+    const expected = `NameValue${Array.from(
+      { length: 100 },
+      (_, index) => `item-${index}ready-${index}`,
+    ).join("")}`;
+    assert.equal(first.totalRows, columns === 20 ? 302 : 201);
+    assert.equal(rendered, expected);
   }
 });

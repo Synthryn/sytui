@@ -16,6 +16,7 @@ export const MARKDOWN_TRUNCATION_MARKER = "markdown: content truncated";
 const MAX_MARKDOWN_TABLE_COLUMNS = 64;
 const MAX_MARKDOWN_TABLE_ROWS = 512;
 const MAX_MARKDOWN_LIST_ITEMS = 4_096;
+const markdownCodeLineStarts = new WeakMap<object, number>();
 
 export type MarkdownBlock =
   | Readonly<{
@@ -54,6 +55,19 @@ export interface MarkdownTableRow {
 export interface MarkdownParseResult {
   readonly blocks: readonly MarkdownBlock[];
   readonly truncated: boolean;
+}
+
+export function markdownCodeLineStart(
+  block: Extract<MarkdownBlock, { readonly kind: "code" }>,
+): number {
+  return markdownCodeLineStarts.get(block) ?? 0;
+}
+
+export function setMarkdownCodeLineStart(
+  block: Extract<MarkdownBlock, { readonly kind: "code" }>,
+  lineStart: number,
+): void {
+  markdownCodeLineStarts.set(block, lineStart);
 }
 
 /** Parse a bounded Markdown source into data-only blocks for the UI projector. */
@@ -163,13 +177,15 @@ function parseCodeBlock(
     }
     lineIndex += 1;
   }
+  const block = Object.freeze({
+    kind: "code" as const,
+    ...(language.length === 0 ? {} : { language }),
+    source: source.join("\n"),
+    ...(truncated ? { truncated: true } : {}),
+  });
+  markdownCodeLineStarts.set(block, start + 1);
   return {
-    block: Object.freeze({
-      kind: "code",
-      ...(language.length === 0 ? {} : { language }),
-      source: source.join("\n"),
-      ...(truncated ? { truncated: true } : {}),
-    }),
+    block,
     nextIndex: lineIndex,
     truncated,
   };

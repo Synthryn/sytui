@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { renderNative } from "./helpers.ts";
 import {
+  CODE_TRUNCATION_MARKER,
   MarkdownController,
   renderMarkdownRowWindow,
   type MarkdownRenderedRowWindow,
@@ -92,6 +93,48 @@ describe("public Markdown rendered-row windows", () => {
       expect(rendered).toContain("following block text that wraps");
     }
   }, 30_000);
+
+  it("keeps absolute code origins and one truncation marker across windows", () => {
+    const calls: number[] = [];
+    const fence = "```";
+    const source = `${fence}ts\n${Array.from({ length: 60 }, (_, index) => `line-${index}`).join("\n")}\n${fence}`;
+    const highlighter = (line: string, context: { readonly lineIndex: number }) => {
+      calls.push(context.lineIndex);
+      return [{ kind: "plain" as const, text: line }];
+    };
+    const first = renderMarkdownRowWindow({ source, highlighter }, { columns: 80, rows: 24 });
+    for (let offset = 0; offset < first.totalRows;) {
+      const window = renderMarkdownRowWindow(
+        { source, highlighter },
+        { columns: 80, rows: 24, offsetRow: offset },
+      );
+      frameText(window, 80);
+      offset = window.end;
+    }
+
+    expect(first.totalRows).toBe(60);
+    expect(calls).toContain(24);
+
+    const truncatedSource = `${fence}ts\n${Array.from(
+      { length: 4_100 },
+      (_, index) => `line-${index}`,
+    ).join("\n")}\n${fence}`;
+    const truncated = renderMarkdownRowWindow(
+      { source: truncatedSource },
+      { columns: 80, rows: 128 },
+    );
+    let marker = 0;
+    for (let offset = 0; offset < truncated.totalRows;) {
+      const window = renderMarkdownRowWindow(
+        { source: truncatedSource },
+        { columns: 80, rows: 128, offsetRow: offset },
+      );
+      if (frameText(window, 80).includes(CODE_TRUNCATION_MARKER)) marker += 1;
+      offset = window.end;
+    }
+    expect(truncated.totalRows).toBe(4_096);
+    expect(marker).toBe(1);
+  }, 60_000);
 
   it("exposes the same row evidence from an append-only controller", () => {
     const controller = new MarkdownController();

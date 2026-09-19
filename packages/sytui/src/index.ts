@@ -234,11 +234,18 @@ export function projectSytuiCellFrameWindow(
   return adaptPublicPromise(
     (async () => {
       const window = boundedCellFrameWindowInput(input);
+      if (
+        options.viewport.columns !== window.viewport.columns ||
+        options.viewport.rows !== window.viewport.rows
+      ) {
+        throw new RangeError("projection viewport must match the Markdown window viewport");
+      }
       const frame = await projectCellFrame(window.element, options, {
         createRenderRoot: createSytuiRenderRoot,
       });
       return Object.freeze({
         frame,
+        viewport: window.viewport,
         totalRows: window.totalRows,
         start: window.start,
         end: window.end,
@@ -257,6 +264,7 @@ function boundedCellFrameWindowInput(input: unknown): PublicTypes.SytuiCellFrame
   const candidate = input as Record<string, unknown>;
   const element = candidate.element;
   const totalRows = candidate.totalRows;
+  const viewport = candidate.viewport;
   const start = candidate.start;
   const end = candidate.end;
   if (
@@ -266,6 +274,7 @@ function boundedCellFrameWindowInput(input: unknown): PublicTypes.SytuiCellFrame
     !isBoundedWindowNumber(totalRows) ||
     !isBoundedWindowNumber(start) ||
     !isBoundedWindowNumber(end) ||
+    !isViewportEvidence(viewport) ||
     start > end ||
     end > totalRows
   ) {
@@ -275,6 +284,7 @@ function boundedCellFrameWindowInput(input: unknown): PublicTypes.SytuiCellFrame
   const hasLater = end < totalRows;
   return Object.freeze({
     element: element as PublicTypes.UIElement,
+    viewport,
     totalRows,
     start,
     end,
@@ -287,6 +297,19 @@ function boundedCellFrameWindowInput(input: unknown): PublicTypes.SytuiCellFrame
 function isBoundedWindowNumber(value: unknown): value is number {
   return (
     typeof value === "number" && Number.isSafeInteger(value) && value >= 0 && value <= 1_000_000
+  );
+}
+
+function isViewportEvidence(
+  value: unknown,
+): value is Readonly<{ readonly columns: number; readonly rows: number }> {
+  if (value === null || typeof value !== "object" || Array.isArray(value)) return false;
+  const candidate = value as Record<string, unknown>;
+  return (
+    isBoundedWindowNumber(candidate.columns) &&
+    isBoundedWindowNumber(candidate.rows) &&
+    candidate.columns > 0 &&
+    candidate.rows > 0
   );
 }
 

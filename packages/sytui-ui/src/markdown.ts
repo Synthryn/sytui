@@ -17,7 +17,7 @@ import { Spacer } from "./layout-primitives.ts";
 import { RichText, type RichTextRun } from "./rich-text.ts";
 import { RichTextBlocks, type RichTextBlock } from "./rich-text-blocks.ts";
 import { Table } from "./table.ts";
-import { parseMarkdown } from "./markdown-parser.ts";
+import { markdownCodeLineStart, parseMarkdown } from "./markdown-parser.ts";
 import { parseInline, plainInlineText, type InlineToken } from "./markdown-inline.ts";
 import { withResponsiveStyle } from "./responsive.ts";
 import {
@@ -354,6 +354,7 @@ function renderBlock(
       {
         code: block.source,
         language: block.language,
+        lineNumberStart: markdownCodeLineStart(block) + 1,
         truncated: block.truncated,
         ...(highlighter === undefined ? {} : { highlighter }),
       },

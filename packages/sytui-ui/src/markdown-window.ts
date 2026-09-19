@@ -2,8 +2,14 @@ import { graphemeMetrics } from "@sytui/controllers";
 
 import { createRichTextModel } from "./rich-text.ts";
 import { wrapRichTextModel } from "./rich-text-block-model.ts";
+import { boundedTableCount } from "./composite-window.ts";
 import { parseInline, type InlineToken } from "./markdown-inline.ts";
-import { MAX_CODE_BLOCK_LINES, type MarkdownBlock } from "./markdown-parser.ts";
+import {
+  markdownCodeLineStart,
+  MAX_CODE_BLOCK_LINES,
+  setMarkdownCodeLineStart,
+  type MarkdownBlock,
+} from "./markdown-parser.ts";
 
 /** Maximum physical rows admitted by one Markdown row-window calculation. */
 export const MAX_MARKDOWN_RENDERED_ROWS = 1_000_000;
@@ -29,6 +35,7 @@ export interface MarkdownRenderedRowWindowOptions {
 
 /** Bounded physical row range and continuation evidence for one render. */
 export interface MarkdownRenderedRowRange {
+  readonly viewport: Readonly<{ readonly columns: number; readonly rows: number }>;
   readonly totalRows: number;
   readonly start: number;
   readonly end: number;
@@ -65,10 +72,12 @@ export function markdownRenderedRowWindow(
   const requestedStart = boundedOffset(options.offsetRow ?? options.offset ?? 0);
   const start = Math.min(requestedStart, totalRows);
   const limit = boundedRows(options.rows ?? options.limit ?? options.maxRows);
-  const end = Math.min(totalRows, start + limit);
+  const requestedEnd = Math.min(totalRows, start + limit);
+  const end = boundedMaterializationEnd(blocks, columns, start, requestedEnd);
   const hasEarlier = start > 0;
   const hasLater = end < totalRows;
   return Object.freeze({
+    viewport: Object.freeze({ columns, rows: Math.max(1, end - start) }),
     totalRows,
     start,
     end,
@@ -76,6 +85,34 @@ export function markdownRenderedRowWindow(
     hasLater,
     continuation: Object.freeze({ before: hasEarlier, after: hasLater }),
   });
+}
+
+function boundedMaterializationEnd(
+  blocks: readonly MarkdownBlock[],
+  columns: number,
+  start: number,
+  requestedEnd: number,
+): number {
+  let end = requestedEnd;
+  for (const range of markdownBlockRowRanges(blocks, columns)) {
+    if (range.end <= start || range.start >= requestedEnd) continue;
+    const block = blocks[range.index];
+    if (block?.kind !== "table") continue;
+    const localStart = Math.max(0, start - range.start);
+    const contentRows = markdownBlockContentRows(block, columns);
+    if (localStart >= contentRows) continue;
+    const rowHeight = tableRowHeight(block, columns);
+    const headerHeight = rowHeight;
+    const firstRow = Math.max(0, Math.floor(Math.max(0, localStart - headerHeight) / rowHeight));
+    const capacity = boundedTableCount(undefined, block.columns.length);
+    const cap =
+      range.start +
+      (firstRow < block.rows.length
+        ? headerHeight + (firstRow + capacity) * rowHeight
+        : contentRows);
+    end = Math.min(end, cap);
+  }
+  return Math.max(start, end);
 }
 
 /** Count rows using the same grapheme wrapping model as RichTextBlocks. */
@@ -153,11 +190,22 @@ function sliceBlock(
   if (block.kind === "table") return sliceTableBlock(block, columns, start, end);
   if (block.kind === "code") {
     const lines = block.source.split("\n");
-    const lineStart = Math.min(lines.length, Math.max(0, start));
-    const lineEnd = Math.min(lines.length, Math.max(lineStart, end));
+    const visibleLength = block.truncated
+      ? Math.min(lines.length, Math.max(0, MAX_CODE_BLOCK_LINES - 1))
+      : lines.length;
+    const lineStart = Math.min(visibleLength, Math.max(0, start));
+    const lineEnd = Math.min(visibleLength, Math.max(lineStart, end));
     const source = lines.slice(lineStart, lineEnd).join("\n");
+    const isTruncated = block.truncated === true && lineEnd === visibleLength;
+    const slicedBlock = Object.freeze({
+      kind: "code" as const,
+      ...(block.language === undefined ? {} : { language: block.language }),
+      source,
+      ...(isTruncated ? { truncated: true } : {}),
+    });
+    setMarkdownCodeLineStart(slicedBlock, markdownCodeLineStart(block) + lineStart);
     return {
-      block: Object.freeze({ ...block, source }),
+      block: slicedBlock,
       start: lineStart,
       end: lineEnd,
     };
