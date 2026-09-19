@@ -64,6 +64,7 @@ import {
 } from "./app-assembly.ts";
 import { createSourceScheduler } from "./source-scheduler.ts";
 import { trackNativeRoot } from "./native-facade.ts";
+import { projectCellFrame } from "./cell-frame-projection.ts";
 
 export type * from "./public-types.ts";
 export type * from "./capabilities.ts";
@@ -213,6 +214,14 @@ export function staticSource(element: SytuiStaticSource): SytuiAppSource<null> {
  */
 export function createSytuiRenderRoot(options: SytuiRenderOptions = {}): SytuiRenderRoot {
   return createSytuiRenderRootWithProvider(options, () => options.styleEnvironment);
+}
+
+/** Project one public element through the production native cell-frame path. */
+export function projectSytuiCellFrame(
+  element: PublicTypes.UIElement,
+  options: PublicTypes.SytuiCellFrameProjectionOptions,
+): Promise<PublicTypes.SytuiCellFrame> {
+  return projectCellFrame(element, options, { createRenderRoot: createSytuiRenderRoot });
 }
 
 type SytuiRenderOptionsInternal = SytuiRenderOptions &

@@ -102,6 +102,7 @@ test("compiled facade entrypoint exposes the application lifecycle", () => {
     "isSytuiFailureDiagnostic",
     "loadComponentRunnerHandle",
     "parseKeySequence",
+    "projectSytuiCellFrame",
     "runApp",
     "runSytuiApp",
     "runSytuiTransaction",
@@ -113,11 +114,13 @@ test("compiled facade entrypoint exposes the application lifecycle", () => {
     "createApp",
     "createSytuiApp",
     "createSytuiRenderRoot",
+    "projectSytuiCellFrame",
     "runApp",
     "runSytuiApp",
   ]) {
     assert.equal(typeof facade[name], "function", `missing compiled sytui export: ${name}`);
   }
+  assert.equal(typeof facade.projectSytuiCellFrame, "function");
   assert.equal(typeof facade.DEFAULT_RESOURCE_PROFILE, "object");
   assert.equal(facade.DEFAULT_FOOTER_HEIGHT, 12);
   assert.equal(typeof facade.createAppSource, "function");
@@ -286,6 +289,8 @@ test("compiled facade declarations expose semantic options and supported subpath
   assert.match(facadeTypesDeclaration, /readonly advanced\?: SytuiAdvancedAppOptions/u);
   assert.match(facadeTypesDeclaration, /readonly keymap\?:/u);
   assert.match(publicTypesDeclaration, /interface SytuiKeymapInspection/u);
+  assert.match(publicTypesDeclaration, /interface SytuiCellFrameProjectionOptions/u);
+  assert.match(declaration, /projectSytuiCellFrame/u);
   assert.doesNotMatch(declaration, /interface SytuiAppOptions[\s\S]*readonly environment\?/u);
   assert.match(uiDeclaration, /from ["']@sytui\/ui["']/u);
   assert.match(jsxRuntimeDeclaration, /from ["']@sytui\/jsx\/jsx-runtime["']/u);

@@ -131,6 +131,13 @@ export interface UIViewport {
   readonly rows: number;
 }
 
+/** Options for projecting one public element through the native cell renderer. */
+export interface SytuiCellFrameProjectionOptions {
+  readonly viewport: UIViewport;
+  readonly theme?: SytuiTheme;
+  readonly styleEnvironment?: StyleEnvironment;
+}
+
 /** Host-neutral context supplied to source renders. */
 export interface RenderContext {
   readonly viewport: UIViewport;
