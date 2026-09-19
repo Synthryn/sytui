@@ -863,7 +863,7 @@ describe("production process boundary launchers", () => {
         `const { resolveTrustedNodeWorkerRuntime } = await import(${JSON.stringify(processPermissionUrl)});`,
         "const runtime = resolveTrustedNodeWorkerRuntime();",
         "const prefix = `sytui-node-worker-${String(process.pid)}-`;",
-        'const directories = readdirSync("/tmp").filter((name) => name.startsWith(prefix));',
+        "const directories = readdirSync(process.env.SYTUI_TEST_PRIVATE_RUNTIME_ROOT ?? '/tmp').filter((name) => name.startsWith(prefix));",
         "rmSync(fixture, { recursive: true, force: true });",
         "process.stdout.write(JSON.stringify({ runtime: runtime === null, directories }));",
       ].join("\n");
@@ -909,7 +909,7 @@ describe("production process boundary launchers", () => {
         `const { createPrivateRuntimeLease, releasePrivateRuntimeLease } = await import(${JSON.stringify(privateRuntimeUrl)});`,
         "const lease = createPrivateRuntimeLease();",
         "if (lease === null) process.exit(71);",
-        "const replacement = mkdtempSync(`/tmp/sytui-runtime-replacement-${String(process.pid)}-`);",
+        "const replacement = mkdtempSync(`${process.env.SYTUI_TEST_PRIVATE_RUNTIME_ROOT ?? '/tmp'}/sytui-runtime-replacement-${String(process.pid)}-`);",
         "writeFileSync(`${replacement}/marker`, 'foreign');",
         "const original = lease.directory;",
         "const retained = `${original}-retained`;",
@@ -1024,7 +1024,7 @@ describe("production process boundary launchers", () => {
           NODE_ENV: "production",
           TMPDIR: "/tmp",
           HOME: home,
-          NODE_OPTIONS: "",
+          SYTUI_TEST_PRIVATE_RUNTIME_ROOT: "",
         });
         expect(production.status).toBe(0);
         expect(production.stderr).toBe("");
@@ -1073,11 +1073,11 @@ describe("production process boundary launchers", () => {
         "for (let index = 0; index < 3000; index += 1) writeFileSync(`${lease.directory}/entry-${String(index)}`, 'x');",
         "const prefix = `sytui-node-worker-quarantine-${String(process.pid)}-`;",
         "releasePrivateRuntimeLease(lease);",
-        "const failed = readdirSync('/tmp').some((name) => name.startsWith(prefix));",
-        "for (let attempt = 0; attempt < 8 && readdirSync('/tmp').some((name) => name.startsWith(prefix)); attempt += 1) releasePrivateRuntimeLease(lease);",
-        "const retried = readdirSync('/tmp').some((name) => name.startsWith(prefix));",
+        "const failed = readdirSync(process.env.SYTUI_TEST_PRIVATE_RUNTIME_ROOT ?? '/tmp').some((name) => name.startsWith(prefix));",
+        "for (let attempt = 0; attempt < 8 && readdirSync(process.env.SYTUI_TEST_PRIVATE_RUNTIME_ROOT ?? '/tmp').some((name) => name.startsWith(prefix)); attempt += 1) releasePrivateRuntimeLease(lease);",
+        "const retried = readdirSync(process.env.SYTUI_TEST_PRIVATE_RUNTIME_ROOT ?? '/tmp').some((name) => name.startsWith(prefix));",
         "const result = { failed, retried, source: existsSync(lease.directory) };",
-        "for (const name of readdirSync('/tmp')) if (name.startsWith(prefix)) rmSync(`/tmp/${name}`, { recursive: true, force: true });",
+        "for (const name of readdirSync(process.env.SYTUI_TEST_PRIVATE_RUNTIME_ROOT ?? '/tmp')) if (name.startsWith(prefix)) rmSync(`${process.env.SYTUI_TEST_PRIVATE_RUNTIME_ROOT ?? '/tmp'}/${name}`, { recursive: true, force: true });",
         "process.stdout.write(JSON.stringify(result));",
       ].join("\n");
       const result = await runConcurrentWorkerProbe(source);
@@ -1153,7 +1153,7 @@ describe("production process boundary launchers", () => {
         "const second = firstQuarantine === null ? { removed: false, quarantine: null } : removePrivateRuntimeDirectory(lease.directory, lease, lease.lockDescriptor, createCleanupBudget(4096, 60_000), firstQuarantine, ownerBytes);",
         "const result = { firstRemoved: first.removed, firstQuarantine: firstQuarantine !== null, firstMoved: firstQuarantine?.payloadMoved ?? false, sourceAfterFirst, secondRemoved: second.removed, secondQuarantine: second.quarantine !== null, sourceAfterSecond: existsSync(lease.directory) };",
         "if (second.quarantine !== null) closePrivateRuntimeQuarantine(second.quarantine);",
-        "for (const name of readdirSync('/tmp')) if (name.startsWith(`sytui-node-worker-quarantine-${String(process.pid)}-`)) rmSync(`/tmp/${name}`, { recursive: true, force: true });",
+        "for (const name of readdirSync(process.env.SYTUI_TEST_PRIVATE_RUNTIME_ROOT ?? '/tmp')) if (name.startsWith(`sytui-node-worker-quarantine-${String(process.pid)}-`)) rmSync(`${process.env.SYTUI_TEST_PRIVATE_RUNTIME_ROOT ?? '/tmp'}/${name}`, { recursive: true, force: true });",
         "rmSync(lease.directory, { recursive: true, force: true });",
         "if (!result.firstQuarantine || result.firstRemoved || result.firstMoved || !result.sourceAfterFirst || !result.secondRemoved || result.secondQuarantine || result.sourceAfterSecond) process.exitCode = 72;",
         "process.stdout.write(JSON.stringify(result));",
@@ -1182,7 +1182,7 @@ describe("production process boundary launchers", () => {
     const source = [
       'import { chmodSync, existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";',
       "const foreignPid = String(process.pid + 1);",
-      "const foreign = mkdtempSync(`/tmp/sytui-node-worker-${foreignPid}-`);",
+      "const foreign = mkdtempSync(`${process.env.SYTUI_TEST_PRIVATE_RUNTIME_ROOT ?? '/tmp'}/sytui-node-worker-${foreignPid}-`);",
       "writeFileSync(`${foreign}/.sytui-owner`, `sytui-node-worker-owner-v1\\npid=${String(process.pid)}\\nstart=foreign\\n`);",
       "chmodSync(`${foreign}/.sytui-owner`, 0o600);",
       `const { initializePrivateRuntime } = await import(${JSON.stringify(privateRuntimeUrl)});`,
@@ -1205,7 +1205,7 @@ describe("production process boundary launchers", () => {
       ).href;
       const source = [
         'import { chmodSync, existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";',
-        "const runtimeRoot = mkdtempSync('/tmp/sytui-live-pid-token-'); process.env.NODE_ENV = 'test'; process.env.SYTUI_TEST_PRIVATE_RUNTIME_ROOT = runtimeRoot; process.env.TMPDIR = runtimeRoot;",
+        "const runtimeRoot = mkdtempSync(`${process.env.SYTUI_TEST_PRIVATE_RUNTIME_ROOT ?? '/tmp'}/sytui-live-pid-token-`); process.env.NODE_ENV = 'test'; process.env.SYTUI_TEST_PRIVATE_RUNTIME_ROOT = runtimeRoot; process.env.TMPDIR = runtimeRoot;",
         "const directory = mkdtempSync(`${runtimeRoot}/sytui-node-worker-${String(process.pid)}-`);",
         "writeFileSync(`${directory}/.sytui-owner`, `sytui-node-worker-owner-v1\\npid=${String(process.pid)}\\nstart=reused-pid-token\\n`);",
         "chmodSync(`${directory}/.sytui-owner`, 0o600);",
