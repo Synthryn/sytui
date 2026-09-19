@@ -52,6 +52,11 @@ fenced code. `CodeBlock` accepts bounded fenced code and an optional language
 label. `Transcript` keeps a bounded tail. Unsupported markup remains text;
 terminal control sequences never become link authority.
 
+For a long document, use `renderMarkdownRowWindow` to retain parser context
+while projecting only bounded physical rows. The result reports `totalRows`,
+`start`, `end`, and `continuation` evidence and can be passed to
+`projectSytuiCellFrameWindow` from the public facade.
+
 Terminal caveats:
 
 - The source and block limits are part of the public contract. Truncation is a

@@ -571,12 +571,20 @@ export type {
   KeyboardLegendProps,
 } from "./legend.ts";
 export * from "./code-block.ts";
-export { Markdown } from "./markdown.ts";
 export {
+  Markdown,
+  createMarkdownRenderedRowWindow,
+  markdownBlockRowRanges,
+  markdownRenderedRowWindow,
+  renderMarkdownRowWindow,
+} from "./markdown.ts";
+export {
+  DEFAULT_MARKDOWN_RENDERED_ROWS,
   MAX_MARKDOWN_BLOCKS,
   MAX_MARKDOWN_INLINE_NODES,
   MAX_MARKDOWN_LABEL_LENGTH,
   MAX_MARKDOWN_SOURCE_LENGTH,
+  MAX_MARKDOWN_RENDERED_ROWS,
   MARKDOWN_TRUNCATION_MARKER,
 } from "./markdown.ts";
 export { MarkdownController } from "./markdown.ts";
@@ -584,6 +592,10 @@ export type {
   MarkdownBlock,
   MarkdownControllerMetrics,
   MarkdownControllerSnapshot,
+  MarkdownRenderedBlockRange,
+  MarkdownRenderedRowRange,
+  MarkdownRenderedRowWindow,
+  MarkdownRenderedRowWindowOptions,
   MarkdownProps,
 } from "./markdown.ts";
 export { Composer } from "./composer.ts";

@@ -160,6 +160,22 @@ markup stays text and terminal control sequences never become link authority.
 OSC 8 remains host-owned and is emitted only when the negotiated route proves
 that capability; unsupported routes keep the same text and command semantics.
 
+Long documents can use `renderMarkdownRowWindow`. It returns a bounded
+`element` with `totalRows`, `start`, `end`, and `continuation` evidence. Pass
+that result to the public production CellFrame projector without splitting
+fences, lists, or inline spans:
+
+```ts
+import { renderMarkdownRowWindow } from "@sytui/ui";
+import { projectSytuiCellFrameWindow } from "sytui";
+
+const window = renderMarkdownRowWindow({ source }, { columns: 80, rows: 24 });
+const frame = await projectSytuiCellFrameWindow(window, {
+  viewport: { columns: 80, rows: 24 },
+});
+void frame;
+```
+
 Catalogue `Text` is terminal-native and selectable by default; set
 `selectable: false` for labels, markers, and other chrome. `RichText`,
 `CodeBlock`, `LogViewer`, `Diff`, and transcript bodies keep their source text

@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-const { projectSytuiCellFrame } = await import("sytui");
+const { projectSytuiCellFrame, projectSytuiCellFrameWindow } = await import("sytui");
 const { Panel, Text } = await import("sytui/ui");
+const { renderMarkdownRowWindow } = await import("@sytui/ui");
 
 test("packed facade projects a UIElement through the native CellFrame path", async () => {
   const frame = await projectSytuiCellFrame(Text({ text: "ready" }), {
@@ -104,4 +105,21 @@ test("packed facade rejects an overflow-sized viewport before native work", asyn
       return true;
     },
   );
+});
+
+test("packed facade projects public Markdown row-window evidence", async () => {
+  const window = renderMarkdownRowWindow(
+    { source: "A **bold** [link](https://example.test/docs) and more words" },
+    { columns: 20, rows: 1 },
+  );
+  const projected = await projectSytuiCellFrameWindow(window, {
+    viewport: { columns: 20, rows: 1 },
+  });
+
+  assert.equal(projected.totalRows, window.totalRows);
+  assert.equal(projected.start, 0);
+  assert.equal(projected.end, 1);
+  assert.equal(projected.continuation.after, true);
+  assert.equal(projected.frame.columns, 20);
+  assert.equal(projected.frame.rows, 1);
 });

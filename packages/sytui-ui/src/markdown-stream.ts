@@ -7,6 +7,11 @@ import {
   parseMarkdown,
   type MarkdownBlock,
 } from "./markdown-parser.ts";
+import {
+  markdownRenderedRowWindow,
+  type MarkdownRenderedRowRange,
+  type MarkdownRenderedRowWindowOptions,
+} from "./markdown-window.ts";
 
 export {
   MAX_MARKDOWN_SOURCE_LENGTH,
@@ -230,6 +235,16 @@ export class MarkdownController {
       },
     });
     return this.snapshotValue;
+  }
+
+  /** Return bounded physical-row evidence for the retained parsed document. */
+  renderedRowWindow(options: MarkdownRenderedRowWindowOptions = {}): MarkdownRenderedRowRange {
+    return markdownRenderedRowWindow(this.snapshot.blocks, options);
+  }
+
+  /** Alias for callers that use the controller materialization vocabulary. */
+  materializeRows(options: MarkdownRenderedRowWindowOptions = {}): MarkdownRenderedRowRange {
+    return this.renderedRowWindow(options);
   }
 
   /** Add one chunk without reparsing any earlier chunk. */

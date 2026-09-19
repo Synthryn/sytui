@@ -226,6 +226,70 @@ export function projectSytuiCellFrame(
   );
 }
 
+/** Project one bounded rendered-row window through the production CellFrame path. */
+export function projectSytuiCellFrameWindow(
+  input: PublicTypes.SytuiCellFrameWindowInput,
+  options: PublicTypes.SytuiCellFrameProjectionOptions,
+): Promise<PublicTypes.SytuiCellFrameWindow> {
+  return adaptPublicPromise(
+    (async () => {
+      const window = boundedCellFrameWindowInput(input);
+      const frame = await projectCellFrame(window.element, options, {
+        createRenderRoot: createSytuiRenderRoot,
+      });
+      return Object.freeze({
+        frame,
+        totalRows: window.totalRows,
+        start: window.start,
+        end: window.end,
+        hasEarlier: window.hasEarlier,
+        hasLater: window.hasLater,
+        continuation: window.continuation,
+      });
+    })(),
+  );
+}
+
+function boundedCellFrameWindowInput(input: unknown): PublicTypes.SytuiCellFrameWindowInput {
+  if (input === null || typeof input !== "object" || Array.isArray(input)) {
+    throw new TypeError("cell-frame window must be an object");
+  }
+  const candidate = input as Record<string, unknown>;
+  const element = candidate.element;
+  const totalRows = candidate.totalRows;
+  const start = candidate.start;
+  const end = candidate.end;
+  if (
+    element === null ||
+    typeof element !== "object" ||
+    Array.isArray(element) ||
+    !isBoundedWindowNumber(totalRows) ||
+    !isBoundedWindowNumber(start) ||
+    !isBoundedWindowNumber(end) ||
+    start > end ||
+    end > totalRows
+  ) {
+    throw new TypeError("cell-frame window must contain an ordered bounded row range");
+  }
+  const hasEarlier = start > 0;
+  const hasLater = end < totalRows;
+  return Object.freeze({
+    element: element as PublicTypes.UIElement,
+    totalRows,
+    start,
+    end,
+    hasEarlier,
+    hasLater,
+    continuation: Object.freeze({ before: hasEarlier, after: hasLater }),
+  });
+}
+
+function isBoundedWindowNumber(value: unknown): value is number {
+  return (
+    typeof value === "number" && Number.isSafeInteger(value) && value >= 0 && value <= 1_000_000
+  );
+}
+
 type SytuiRenderOptionsInternal = SytuiRenderOptions &
   Readonly<{
     readonly sessionGeneration?: bigint;

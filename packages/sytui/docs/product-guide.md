@@ -387,6 +387,11 @@ claimed to be complete. `CodeBlock` has its own bounded source, line, token,
 and token-length limits. A custom highlighter is called only for an admitted
 fenced block and must return bounded token data.
 
+For long retained documents, `renderMarkdownRowWindow` returns a bounded
+element together with `totalRows`, `start`, `end`, and `continuation` evidence.
+Pass the result to `projectSytuiCellFrameWindow` when a production CellFrame is
+needed; parser block context remains intact across windows.
+
 `RichText`, `Transcript`, `LogViewer`, `Diff`, and `Chart` use the same
 renderer-neutral content boundary. Ordinary body text stays on the native
 terminal path and is selectable/searchable without a hidden duplicate. Rich

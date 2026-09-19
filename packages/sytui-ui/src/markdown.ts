@@ -8,10 +8,11 @@ import {
   type UICommonProps,
   type UIElement,
 } from "@sytui/jsx";
-import { fraction, mergeLayout } from "./component-helpers.ts";
+import { cells, fraction, mergeLayout } from "./component-helpers.ts";
 import { cleanProps } from "./component-utils.ts";
 import { CodeBlock as CanonicalCodeBlock, type CodeHighlighter } from "./code-block.ts";
 import { Text } from "./controls.ts";
+import { ScrollArea } from "./scroll-area.ts";
 import { RichText, type RichTextRun } from "./rich-text.ts";
 import { RichTextBlocks, type RichTextBlock } from "./rich-text-blocks.ts";
 import { Table } from "./table.ts";
@@ -26,6 +27,13 @@ import {
   type MarkdownBlock,
   type MarkdownControllerSnapshot,
 } from "./markdown-stream.ts";
+import {
+  markdownBlockRowRanges,
+  markdownRenderedRowWindow,
+  type MarkdownRenderedBlockRange,
+  type MarkdownRenderedRowRange,
+  type MarkdownRenderedRowWindowOptions,
+} from "./markdown-window.ts";
 
 export {
   MAX_MARKDOWN_BLOCKS,
@@ -42,6 +50,17 @@ export type {
   MarkdownListItem,
   MarkdownTableRow,
 } from "./markdown-stream.ts";
+export {
+  DEFAULT_MARKDOWN_RENDERED_ROWS,
+  MAX_MARKDOWN_RENDERED_ROWS,
+  markdownBlockRowRanges,
+  markdownRenderedRowWindow,
+} from "./markdown-window.ts";
+export type {
+  MarkdownRenderedBlockRange,
+  MarkdownRenderedRowRange,
+  MarkdownRenderedRowWindowOptions,
+} from "./markdown-window.ts";
 export { CODE_TRUNCATION_MARKER, CodeBlock, MAX_CODE_BLOCK_LINES } from "./code-block.ts";
 
 /**
@@ -72,6 +91,78 @@ export interface MarkdownProps extends UICommonProps {
   /** Optional bounded provider forwarded to every fenced CodeBlock surface. */
   readonly highlighter?: CodeHighlighter;
 }
+
+/** A public UI element plus deterministic physical-row continuation facts. */
+export interface MarkdownRenderedRowWindow extends MarkdownRenderedRowRange {
+  readonly element: UIElement;
+}
+
+/**
+ * Render a bounded physical window without splitting the Markdown source.
+ * Block parsing and inline context are retained by the normal Markdown
+ * surface; the scroll offset only changes which committed rows are visible.
+ */
+export function renderMarkdownRowWindow(
+  input: MarkdownProps | string,
+  options: MarkdownRenderedRowWindowOptions = {},
+): MarkdownRenderedRowWindow {
+  const props: MarkdownProps = typeof input === "string" ? { source: input } : input;
+  const surface = Markdown(props);
+  const snapshot = props.controller?.snapshot;
+  const boundedInput =
+    snapshot === undefined
+      ? props.source === undefined
+        ? joinChunks(props.chunks)
+        : boundedSource(props.source)
+      : undefined;
+  const blocks =
+    snapshot?.blocks ?? parseBlocks(boundedInput?.value ?? "", boundedInput?.truncated);
+  const range = markdownRenderedRowWindow(blocks, options);
+  const rows = Math.max(1, range.end - range.start);
+  const columns = options.columns ?? options.width ?? 80;
+  const blockRanges = markdownBlockRowRanges(blocks, columns);
+  const selectedRanges = blockRanges.filter(
+    (blockRange) => blockRange.end > range.start && blockRange.start < range.end,
+  );
+  const selectedChildren = selectedRanges.map((blockRange) => {
+    const block = blocks[blockRange.index];
+    if (block === undefined) throw new Error("markdown row window block disappeared");
+    return renderCachedBlock(block, blockRange.index, props.highlighter);
+  });
+  if (selectedChildren.length === 0 && blocks.length === 0) {
+    selectedChildren.push(...surface.children.slice(0, 1));
+  }
+  const selectedProps =
+    selectedChildren.length > 0 || blocks.length === 0
+      ? surface.props
+      : {
+          ...surface.props,
+          label: "",
+          semantics: { role: "document", name: "markdown", value: "" },
+        };
+  const selectedSurface = createElement(
+    surface.kind,
+    selectedProps,
+    props.children === undefined ? selectedChildren : [...selectedChildren, props.children],
+    surface.key,
+  );
+  const firstSelected = selectedRanges[0];
+  const localOffset =
+    firstSelected === undefined ? 0 : Math.max(0, range.start - firstSelected.start);
+  const element = ScrollArea({
+    children: selectedSurface,
+    label: `${boundedLabel(props.label ?? "markdown")} viewport`,
+    offsetRow: localOffset,
+    style: mergeLayout(props.style, {
+      height: cells(rows),
+      overflow: "scroll",
+    }),
+  });
+  return Object.freeze({ ...range, element });
+}
+
+/** Alias for callers that name the operation as a factory. */
+export const createMarkdownRenderedRowWindow = renderMarkdownRowWindow;
 
 /**
  * Render the deliberately small Markdown subset needed by terminal content.
@@ -261,7 +352,7 @@ function renderBlock(
     return jsx(
       NativeView,
       {
-        children: [renderInline(tokens, index)],
+        children: [responsiveInline(tokens, index, `${key}:inline`)],
         style: mergeLayout(undefined, {
           direction: "row",
           width: fraction(1),
@@ -276,7 +367,7 @@ function renderBlock(
       key,
     );
   }
-  return renderInline(tokens, index, key);
+  return responsiveInline(tokens, index, key);
 }
 
 function renderList(
@@ -337,6 +428,34 @@ function withElementKey(element: UIElement, key: string): UIElement {
 
 function renderInline(tokens: readonly InlineToken[], blockIndex: number, key?: string): UIElement {
   return jsx(RichText, { runs: richTextRuns(tokens, blockIndex), selectable: true }, key);
+}
+
+/**
+ * Keep the authoring fallback as the compact inline surface, but resolve the
+ * live terminal width through RichTextBlocks so long Markdown paragraphs and
+ * headings wrap instead of being clipped by their row container.
+ */
+function responsiveInline(
+  tokens: readonly InlineToken[],
+  blockIndex: number,
+  key: string,
+): UIElement {
+  const runs = richTextRuns(tokens, blockIndex);
+  const fallback = renderInline(tokens, blockIndex, key);
+  return createViewportElement(
+    ({ viewport }) =>
+      withElementKey(
+        RichTextBlocks({
+          blocks: [{ kind: "paragraph", runs }],
+          columns: viewport.columns,
+          gap: 0,
+        }),
+        key,
+      ),
+    undefined,
+    key,
+    fallback,
+  );
 }
 
 function richTextRuns(tokens: readonly InlineToken[], blockIndex: number): readonly RichTextRun[] {
