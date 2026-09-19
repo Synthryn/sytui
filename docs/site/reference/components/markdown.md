@@ -6,7 +6,7 @@
 
 Markdown component.
 
-- **Catalogue revision:** `0.33`
+- **Catalogue revision:** `0.34`
 - **Group:** `content`
 
 ## Aliases
@@ -69,7 +69,18 @@ Markdown component.
 
 ## Semantics
 
+- `document`
 - `region`
+- `heading`
+- `link`
+- `separator`
+- `list`
+- `listitem`
+- `grid`
+- `row`
+- `columnheader`
+- `cell`
+- `status`
 
 ## Recipes
 

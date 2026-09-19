@@ -1,9 +1,9 @@
 {
   "contractId": "sytui.component-catalogue",
-  "revision": "0.33",
+  "revision": "0.34",
   "hashAlgorithm": "sha256",
   "digestScope": "canonical-json-with-hash-omitted",
-  "hash": "083487479a78e101d970e23459d11f0a23f760969a0903b24f8dcfe5020125e5",
+  "hash": "ed197331cff835149309f4272ffb7c1da28cf1ac5f7391df93d6e33c42855825",
   "components": [
     {
       "name": "Accordion",
@@ -1627,7 +1627,20 @@
       ],
       "dataAttributes": ["data-part", "data-state", "data-empty", "data-truncated"],
       "events": [],
-      "semantics": ["region"],
+      "semantics": [
+        "document",
+        "region",
+        "heading",
+        "link",
+        "separator",
+        "list",
+        "listitem",
+        "grid",
+        "row",
+        "columnheader",
+        "cell",
+        "status"
+      ],
       "recipes": {
         "default": null,
         "precedence": ["defaultRecipe", "className", "style", "partStyles"]

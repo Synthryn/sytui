@@ -6,7 +6,7 @@
 
 Table component.
 
-- **Catalogue revision:** `0.33`
+- **Catalogue revision:** `0.34`
 - **Group:** `navigation`
 
 ## Aliases

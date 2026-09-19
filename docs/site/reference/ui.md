@@ -7,8 +7,8 @@ implementation import paths.
 
 ## Catalogue identity and integrity
 
-The checked-in catalogue currently has revision `0.33` and hash
-`083487479a78e101d970e23459d11f0a23f760969a0903b24f8dcfe5020125e5`. The
+The checked-in catalogue currently has revision `0.34` and hash
+`ed197331cff835149309f4272ffb7c1da28cf1ac5f7391df93d6e33c42855825`. The
 digest uses `sha256` with the `canonical-json-with-hash-omitted` scope. It
 covers the contract ID, revision, hash algorithm and digest scope, plus every
 component's aliases, group, description, props, states, parts, data attributes,

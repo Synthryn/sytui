@@ -7,14 +7,14 @@
 /// Stable identity of the component catalogue contract.
 pub const COMPONENT_CATALOGUE_CONTRACT_ID: &str = "sytui.component-catalogue";
 /// Immutable major.minor component catalogue revision.
-pub const COMPONENT_CATALOGUE_REVISION: &str = "0.33";
+pub const COMPONENT_CATALOGUE_REVISION: &str = "0.34";
 /// Digest algorithm used by the canonical component catalogue bytes.
 pub const COMPONENT_CATALOGUE_HASH_ALGORITHM: &str = "sha256";
 /// Digest scope used by the canonical component catalogue bytes.
 pub const COMPONENT_CATALOGUE_DIGEST_SCOPE: &str = "canonical-json-with-hash-omitted";
 /// SHA-256 digest of the canonical component catalogue bytes.
 pub const COMPONENT_CATALOGUE_HASH: &str =
-    "083487479a78e101d970e23459d11f0a23f760969a0903b24f8dcfe5020125e5";
+    "ed197331cff835149309f4272ffb7c1da28cf1ac5f7391df93d6e33c42855825";
 
 /// Recipe metadata shared by all component projections.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -1512,7 +1512,20 @@ pub const COMPONENT_CATALOGUE: &[ComponentCatalogueMetadata] = &[
         ],
         data_attributes: &["data-part", "data-state", "data-empty", "data-truncated"],
         events: &[],
-        semantics: &["region"],
+        semantics: &[
+            "document",
+            "region",
+            "heading",
+            "link",
+            "separator",
+            "list",
+            "listitem",
+            "grid",
+            "row",
+            "columnheader",
+            "cell",
+            "status",
+        ],
         recipes: ComponentCatalogueRecipes {
             default: None,
             precedence: &["defaultRecipe", "className", "style", "partStyles"],
