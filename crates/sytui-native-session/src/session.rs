@@ -6415,11 +6415,7 @@ fn effective_color_depth_with_fallback(
         (Some(depth), None) | (None, Some(depth)) => Some(depth),
         (None, None) => profile.map(profile_default_color_depth),
     };
-    let Some(requested) =
-        requested.or_else(|| fallback_to_terminal.then_some(terminal_color_depth))
-    else {
-        return None;
-    };
+    let requested = requested.or_else(|| fallback_to_terminal.then_some(terminal_color_depth))?;
     let available = if headless { requested } else { terminal_color_depth };
     Some(lower_color_depth(requested, available))
 }
@@ -6639,7 +6635,7 @@ fn apply_pending_commit(
         BindingError::invalid_input(format!("native modal scope assembly failed: {error}"))
     })?;
     let geometry = geometry.bind_targets(&pending.context.target_bindings)?;
-    let hit_regions = native_hit_regions(&candidate, &geometry, modal_scope.is_some())?;
+    let hit_regions = native_hit_regions(candidate, &geometry, modal_scope.is_some())?;
     candidate.replace_hit_regions(&hit_regions).map_err(|error| {
         BindingError::invalid_input(format!("native hit geometry assembly failed: {error}"))
     })?;
