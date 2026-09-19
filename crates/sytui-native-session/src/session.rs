@@ -7344,8 +7344,10 @@ mod viewport_tests {
 
     #[test]
     fn effective_color_depth_clamps_context_and_profile_once() {
-        let mut context = CommitContext::default();
-        context.color_depth = Some(sytui_engine::AnsiColorDepth::TrueColor);
+        let mut context = CommitContext {
+            color_depth: Some(sytui_engine::AnsiColorDepth::TrueColor),
+            ..CommitContext::default()
+        };
         context.profile = Some(ParsedOutputProfile {
             kind: OutputProfileKind::Terminfo,
             name: Some(String::from("xterm-256color")),
