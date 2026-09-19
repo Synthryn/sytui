@@ -3,7 +3,7 @@
   "packageName": "@sytui/host-node",
   "crate": "sytui-napi",
   "lockfile": "Cargo.lock",
-  "lockfileSha256": "254b2568c52e4bb9c53459f809e94577021c123b4109abbc069cd532e2546edb",
+  "lockfileSha256": "14bd9f9b8b576a074092839a45c8e08ff4fbb8308896c3a5462d4705c893a5d9",
   "licenseSourceManifest": {
     "path": "packages/sytui-host-node/native-license-sources.json",
     "sha256": "401350a0e0a48de9716153e2c2268f29ab4c68fc1b9452ab18c4ffa0c609b62a",
@@ -910,12 +910,17 @@
       "repository": "https://github.com/microsoft/windows-rs",
       "dependencies": ["windows-link@0.2.1"],
       "features": [
+        "default",
         "Win32",
         "Win32_Foundation",
+        "Win32_Networking",
+        "Win32_Networking_WinSock",
         "Win32_Storage",
         "Win32_Storage_FileSystem",
         "Win32_System",
-        "Win32_System_Console"
+        "Win32_System_Console",
+        "Win32_System_Diagnostics",
+        "Win32_System_Diagnostics_Debug"
       ],
       "licenseFiles": [
         {
@@ -934,5 +939,5 @@
       "copyrightFiles": []
     }
   ],
-  "inventorySha256": "d1d35d5aafe514587d8b627b5b3c198b1e45ae5c3b9d926e6b0b38efb6b480be"
+  "inventorySha256": "a5656757fcda9cc79e75738fa698913ceead955a3dc788ccf591c37fc9c8117c"
 }
