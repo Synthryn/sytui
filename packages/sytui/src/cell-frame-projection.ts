@@ -50,6 +50,7 @@ const UNICODE_PROFILE_HASHES: Readonly<Record<string, string>> = Object.freeze({
 const MAX_UINT64 = (1n << 64n) - 1n;
 const MAX_CELL_FRAME_CELLS = 1_000_000;
 const MAX_SPATIAL_INDEX_ENTRIES = 1_000_000;
+const SPATIAL_BUCKET_SIZE = 16;
 const LINK_HASH_OFFSET = 14_695_981_039_346_656_037n;
 const LINK_HASH_PRIME = 1_099_511_628_211n;
 
@@ -66,14 +67,19 @@ export async function projectCellFrame(
   options: SytuiCellFrameProjectionOptions,
   dependencies: ProjectionDependencies,
 ): Promise<SytuiCellFrame> {
-  const viewport = validateViewport(options.viewport);
-  const theme = options.theme ?? DEFAULT_THEME;
-  const styleEnvironment = options.styleEnvironment ?? {};
+  const {
+    viewport: rawViewport,
+    theme: themeInput,
+    styleEnvironment: styleEnvironmentInput,
+  } = options;
+  const viewport = validateViewport(rawViewport);
+  const theme = themeInput ?? DEFAULT_THEME;
+  const styleEnvironment = styleEnvironmentInput ?? {};
   const source = staticProjectionSource(element, viewport);
   const renderer = dependencies.createRenderRoot({
     defaultViewport: viewport,
-    theme: options.theme,
-    styleEnvironment: options.styleEnvironment,
+    theme: themeInput,
+    styleEnvironment: styleEnvironmentInput,
   });
   const trackedRoot = trackNativeRoot(renderer);
   const interaction = createFacadeInteractionHost({}, viewport, "1");
@@ -195,10 +201,11 @@ function throwUnknown(value: unknown, message: string): never {
 function validateViewport(
   value: unknown,
 ): Readonly<{ readonly columns: number; readonly rows: number }> {
-  if (!isViewportRecord(value)) {
+  const captured = captureViewport(value);
+  if (!isPositiveDimension(captured.columns) || !isPositiveDimension(captured.rows)) {
     throw new TypeError("viewport must contain positive integer columns and rows");
   }
-  const { columns, rows } = value;
+  const { columns, rows } = captured;
   if (columns > 32_768 || rows > 32_768) {
     throw new RangeError("viewport exceeds the supported 32768-cell dimension limit");
   }
@@ -208,14 +215,22 @@ function validateViewport(
   return Object.freeze({ columns, rows });
 }
 
-function isViewportRecord(
+function captureViewport(
   value: unknown,
-): value is Readonly<{ readonly columns: number; readonly rows: number }> {
-  if (value === null || typeof value !== "object" || Array.isArray(value)) return false;
-  return (
-    isPositiveDimension(Reflect.get(value, "columns")) &&
-    isPositiveDimension(Reflect.get(value, "rows"))
-  );
+): Readonly<{ readonly columns: unknown; readonly rows: unknown }> {
+  if (value === null || typeof value !== "object" || Array.isArray(value)) {
+    throw new TypeError("viewport must contain positive integer columns and rows");
+  }
+  try {
+    const columns = Reflect.get(value, "columns") as unknown;
+    const rows = Reflect.get(value, "rows") as unknown;
+    return Object.freeze({
+      columns,
+      rows,
+    });
+  } catch {
+    throw new TypeError("viewport dimensions could not be read");
+  }
 }
 
 function isPositiveDimension(value: unknown): value is number {
@@ -301,7 +316,7 @@ function nativeCellFrame(
     }
     sourceOwnersByNativeNode.set(placement.nativeNode, placement.node);
   }
-  const ownership = createFrameOwnershipIndex(scene, geometry);
+  const ownership = createFrameOwnershipIndex(scene, geometry, native.columns, native.rows);
   const usedLinkIds = new Set<string>();
   const spans: OwnerSpan[] = native.spans.map((span) => {
     const styleId = styleIds.get(span.styleId);
@@ -467,8 +482,8 @@ interface SpatialEntry<Value> {
 }
 
 interface SpatialIndex<Value> {
-  readonly rows: ReadonlyMap<number, readonly SpatialEntry<Value>[]>;
-  readonly overflow: readonly SpatialEntry<Value>[];
+  readonly buckets: ReadonlyMap<number, readonly SpatialEntry<Value>[]>;
+  readonly bucketColumns: number;
 }
 
 type NativeHitRegion = NonNullable<NativeInteractionGeometry["hitRegions"]>[number];
@@ -491,6 +506,8 @@ interface FrameOwnershipIndex {
 function createFrameOwnershipIndex(
   scene: SceneSnapshot,
   geometry: NativeInteractionGeometry,
+  columns: number,
+  rows: number,
 ): FrameOwnershipIndex {
   const nodes = new Map(scene.nodes.map((node) => [node.id, node] as const));
   const parents = new Map<string, string>();
@@ -525,15 +542,20 @@ function createFrameOwnershipIndex(
         hasSemantics: node?.semantics !== undefined && node.semantics !== null,
         isContent: isContentNode(node),
         depth: depths.get(placement.node) ?? 0,
-        area: rect.width * rect.height,
+        area: placement.rect.width * placement.rect.height,
         sourceOrder: placement.sourceOrder,
         rect,
       }),
     ];
   });
   return Object.freeze({
-    placements: buildSpatialIndex(placements, (entry) => entry.rect),
-    hitRegions: buildSpatialIndex(geometry.hitRegions ?? [], (region) => region.rect),
+    placements: buildSpatialIndex(placements, (entry) => entry.rect, columns, rows),
+    hitRegions: buildSpatialIndex(
+      geometry.hitRegions ?? [],
+      (region) => region.rect,
+      columns,
+      rows,
+    ),
   });
 }
 
@@ -545,26 +567,58 @@ function isContentNode(node: SceneNode | undefined): boolean {
 function buildSpatialIndex<Value>(
   values: readonly Value[],
   rectFor: (value: Value) => SpatialRect,
+  columns: number,
+  rows: number,
 ): SpatialIndex<Value> {
-  const rows = new Map<number, SpatialEntry<Value>[]>();
-  const overflow: SpatialEntry<Value>[] = [];
+  const buckets = new Map<number, SpatialEntry<Value>[]>();
+  const bucketColumns = Math.ceil(columns / SPATIAL_BUCKET_SIZE);
+  const bucketRows = Math.ceil(rows / SPATIAL_BUCKET_SIZE);
   let indexedEntries = 0;
   for (const value of values) {
-    const rect = rectFor(value);
+    const rect = boundedSpatialRect(rectFor(value), columns, rows);
+    if (rect === null) continue;
     const entry = Object.freeze({ rect, value });
-    const rowCount = rect.height;
-    if (rowCount <= 0 || indexedEntries > MAX_SPATIAL_INDEX_ENTRIES - rowCount) {
-      overflow.push(entry);
-      continue;
+    const firstColumn = Math.floor(rect.column / SPATIAL_BUCKET_SIZE);
+    const firstRow = Math.floor(rect.row / SPATIAL_BUCKET_SIZE);
+    const lastColumn = Math.floor((rect.column + rect.width - 1) / SPATIAL_BUCKET_SIZE);
+    const lastRow = Math.floor((rect.row + rect.height - 1) / SPATIAL_BUCKET_SIZE);
+    const bucketCount = (lastColumn - firstColumn + 1) * (lastRow - firstRow + 1);
+    if (
+      rect.width <= 0 ||
+      rect.height <= 0 ||
+      firstColumn < 0 ||
+      firstRow < 0 ||
+      lastColumn >= bucketColumns ||
+      lastRow >= bucketRows ||
+      bucketCount > MAX_SPATIAL_INDEX_ENTRIES - indexedEntries
+    ) {
+      throw new Error("native projection spatial index exceeds its bounded bucket limit");
     }
-    indexedEntries += rowCount;
-    for (let row = rect.row; row < rect.row + rowCount; row += 1) {
-      const entries = rows.get(row);
-      if (entries === undefined) rows.set(row, [entry]);
-      else entries.push(entry);
+    indexedEntries += bucketCount;
+    for (let bucketRow = firstRow; bucketRow <= lastRow; bucketRow += 1) {
+      for (let bucketColumn = firstColumn; bucketColumn <= lastColumn; bucketColumn += 1) {
+        const key = bucketRow * bucketColumns + bucketColumn;
+        const entries = buckets.get(key);
+        if (entries === undefined) buckets.set(key, [entry]);
+        else entries.push(entry);
+      }
     }
   }
-  return Object.freeze({ rows, overflow: Object.freeze(overflow) });
+  return Object.freeze({ buckets, bucketColumns });
+}
+
+function boundedSpatialRect(rect: SpatialRect, columns: number, rows: number): SpatialRect | null {
+  const left = Math.max(0, rect.column);
+  const top = Math.max(0, rect.row);
+  const right = Math.min(columns, rect.column + rect.width);
+  const bottom = Math.min(rows, rect.row + rect.height);
+  if (right <= left || bottom <= top) return null;
+  return Object.freeze({
+    column: left,
+    row: top,
+    width: right - left,
+    height: bottom - top,
+  });
 }
 
 function spatialCandidates<Value>(
@@ -572,12 +626,12 @@ function spatialCandidates<Value>(
   column: number,
   row: number,
 ): readonly Value[] {
-  const entries = index.rows.get(row) ?? [];
+  const bucketColumn = Math.floor(column / SPATIAL_BUCKET_SIZE);
+  const bucketRow = Math.floor(row / SPATIAL_BUCKET_SIZE);
+  const key = bucketRow * index.bucketColumns + bucketColumn;
+  const entries = index.buckets.get(key) ?? [];
   const candidates: Value[] = [];
   for (const entry of entries) {
-    if (containsRect(entry.rect, column, row)) candidates.push(entry.value);
-  }
-  for (const entry of index.overflow) {
     if (containsRect(entry.rect, column, row)) candidates.push(entry.value);
   }
   return candidates;

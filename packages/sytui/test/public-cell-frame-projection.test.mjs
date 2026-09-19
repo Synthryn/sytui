@@ -70,6 +70,29 @@ test("packed facade handles a large valid cell-frame viewport", async () => {
   assert.equal(frame.spans.length, 100);
 });
 
+test("packed facade preserves clipped overlap ownership", async () => {
+  const clipped = Panel({
+    style: {
+      layout: {
+        width: { kind: "cells", value: 4 },
+        height: { kind: "cells", value: 1 },
+        overflow: "clip",
+      },
+    },
+    children: Panel({
+      style: {
+        layout: { width: { kind: "cells", value: 8 }, height: { kind: "cells", value: 1 } },
+        paint: { background: "red" },
+      },
+      children: Text({ text: "abcdefgh" }),
+    }),
+  });
+  const frame = await projectSytuiCellFrame(clipped, { viewport: { columns: 20, rows: 4 } });
+  assert.equal(frame.spans.map((span) => span.text).join(""), "abcd");
+  assert.equal(new Set(frame.spans.map((span) => span.semanticOwner)).size, 1);
+  assert.equal(new Set(frame.spans.map((span) => span.hitOwner)).size, 1);
+});
+
 test("packed facade rejects an overflow-sized viewport before native work", async () => {
   await assert.rejects(
     projectSytuiCellFrame(Text({ text: "ready" }), {
