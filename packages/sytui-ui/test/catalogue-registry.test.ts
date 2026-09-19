@@ -1,6 +1,5 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import type { UIElement } from "@sytui/jsx";
 import {
   COMPONENT_CATALOGUE_METADATA_CONTRACT_ID,
   COMPONENT_CATALOGUE_METADATA_DIGEST_SCOPE,
@@ -26,6 +25,7 @@ import {
 } from "../src/index.ts";
 import { DRAWER_PROPS } from "../src/catalogue/public-props.ts";
 import { Markdown } from "../src/markdown.ts";
+import { renderNative } from "./helpers.ts";
 
 function catalogueProps(name: string): readonly string[] {
   const entry = getCatalogueComponent(name);
@@ -73,19 +73,6 @@ function expectRecord(value: unknown): asserts value is Record<string, unknown> 
   expect(typeof value).toBe("object");
   expect(value).not.toBeNull();
   expect(Array.isArray(value)).toBe(false);
-}
-
-function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
-  return value !== null && typeof value === "object" && !Array.isArray(value);
-}
-
-function semanticRoles(element: UIElement): readonly string[] {
-  const semantics = element.props.semantics;
-  const ownRole = isRecord(semantics) ? semantics.role : undefined;
-  return [
-    ...(typeof ownRole === "string" ? [ownRole] : []),
-    ...element.children.flatMap(semanticRoles),
-  ];
 }
 
 describe("versioned component catalogue", () => {
@@ -520,11 +507,18 @@ describe("versioned component catalogue", () => {
   });
 
   it("keeps emitted Markdown roles within its portable contract", () => {
-    const surface = Markdown({
-      source:
-        "# heading\n\n[link](https://example.test)\n\n- item\n\n> quote\n\n---\n\n| Name | Value |\n| --- | --- |\n| one | ready |",
-    });
-    const roles = new Set(semanticRoles(surface));
+    const result = renderNative(
+      Markdown({
+        source:
+          "# heading\n\n[link](https://example.test)\n\n- item\n\n> quote\n\n---\n\n| Name | Value |\n| --- | --- |\n| one | ready |",
+      }),
+      {
+        actionPolicy: "allow-unmanaged",
+        sessionGeneration: 1n,
+        viewport: { columns: 80, rows: 24 },
+      },
+    ).value;
+    const roles = new Set(result.accessibility.nodes.map((node) => node.role));
     const contract = getCatalogueContract("Markdown");
     expect(contract).toBeDefined();
     for (const role of roles) expect(contract?.semantics).toContain(role);
