@@ -33,7 +33,7 @@ import {
   escalateProcessSignal,
   resolveRunProcessBoundary,
 } from "./app-lifecycle.ts";
-import { adaptPublicApp, adaptPublicFailure } from "./error-boundary.ts";
+import { adaptPublicApp, adaptPublicFailure, adaptPublicPromise } from "./error-boundary.ts";
 import { SytuiAppError } from "./errors.ts";
 import {
   DEFAULT_FOOTER_HEIGHT,
@@ -221,7 +221,9 @@ export function projectSytuiCellFrame(
   element: PublicTypes.UIElement,
   options: PublicTypes.SytuiCellFrameProjectionOptions,
 ): Promise<PublicTypes.SytuiCellFrame> {
-  return projectCellFrame(element, options, { createRenderRoot: createSytuiRenderRoot });
+  return adaptPublicPromise(
+    projectCellFrame(element, options, { createRenderRoot: createSytuiRenderRoot }),
+  );
 }
 
 type SytuiRenderOptionsInternal = SytuiRenderOptions &

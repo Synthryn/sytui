@@ -48,6 +48,8 @@ const UNICODE_PROFILE_HASHES: Readonly<Record<string, string>> = Object.freeze({
 });
 
 const MAX_UINT64 = (1n << 64n) - 1n;
+const MAX_CELL_FRAME_CELLS = 1_000_000;
+const MAX_SPATIAL_INDEX_ENTRIES = 1_000_000;
 const LINK_HASH_OFFSET = 14_695_981_039_346_656_037n;
 const LINK_HASH_PRIME = 1_099_511_628_211n;
 
@@ -200,6 +202,9 @@ function validateViewport(
   if (columns > 32_768 || rows > 32_768) {
     throw new RangeError("viewport exceeds the supported 32768-cell dimension limit");
   }
+  if (columns > Math.floor(MAX_CELL_FRAME_CELLS / rows)) {
+    throw new RangeError("viewport area exceeds the supported 1000000-cell limit");
+  }
   return Object.freeze({ columns, rows });
 }
 
@@ -279,7 +284,12 @@ function nativeCellFrame(
   if (!resolved.ok) throw new Error(resolved.error.received.join(", "));
   const styleIds = new Map<string, string>([["0", "0"]]);
   const styles: CellStyleRecord[] = [
-    Object.freeze({ id: "0", foreground: "default", background: "default", attributes: [] }),
+    Object.freeze({
+      id: "0",
+      foreground: "default",
+      background: "default",
+      attributes: Object.freeze([]),
+    }),
   ];
   for (const span of native.spans) internNativeStyle(span.styleId, styleIds, styles);
   for (const cell of native.cells) internNativeStyle(cell.styleId, styleIds, styles);
@@ -291,11 +301,12 @@ function nativeCellFrame(
     }
     sourceOwnersByNativeNode.set(placement.nativeNode, placement.node);
   }
+  const ownership = createFrameOwnershipIndex(scene, geometry);
   const usedLinkIds = new Set<string>();
   const spans: OwnerSpan[] = native.spans.map((span) => {
     const styleId = styleIds.get(span.styleId);
     if (styleId === undefined) throw new Error("native span references an unknown style");
-    const semanticOwner = semanticOwnerForSpan(span, scene, geometry);
+    const semanticOwner = semanticOwnerForSpan(span, ownership);
     const sourceOwner =
       span.sourceNode === null ? null : sourceOwnersByNativeNode.get(span.sourceNode);
     const linkId = links.ids.get(semanticOwner) ?? null;
@@ -309,7 +320,7 @@ function nativeCellFrame(
       styleId,
       linkId,
       semanticOwner,
-      hitOwner: hitOwnerForSpan(span, geometry),
+      hitOwner: hitOwnerForSpan(span, ownership),
       sourceStart: sourceOwner === semanticOwner ? span.sourceStart : null,
       sourceEnd: sourceOwner === semanticOwner ? span.sourceEnd : null,
     });
@@ -377,18 +388,28 @@ function internNativeStyle(
 
 function nativeStyle(styleId: string): Omit<CellStyleRecord, "id"> {
   const id = BigInt(styleId);
-  if (id === 0n) return { foreground: "default", background: "default", attributes: [] };
+  if (id === 0n) {
+    return {
+      foreground: "default",
+      background: "default",
+      attributes: Object.freeze([]),
+    };
+  }
   const compactMarker = 1n << 63n;
   if ((id & compactMarker) === 0n) {
-    return { foreground: "default", background: "default", attributes: [] };
+    return {
+      foreground: "default",
+      background: "default",
+      attributes: Object.freeze([]),
+    };
   }
-  const attributes: CellStyleRecord["attributes"] = [
+  const attributes: CellFrame["styles"][number]["attributes"] = Object.freeze([
     ...(id & 1n ? ["bold" as const] : []),
     ...(id & (1n << 1n) ? ["dim" as const] : []),
     ...(id & (1n << 2n) ? ["italic" as const] : []),
     ...(id & (1n << 3n) ? ["underline" as const] : []),
     ...(id & (1n << 4n) ? ["inverse" as const] : []),
-  ];
+  ]);
   const colorFieldMask = 0x01ff_ffffn;
   const truecolorTag = 1n << 24n;
   const foregroundField = (id >> 8n) & colorFieldMask;
@@ -433,35 +454,87 @@ function compactColor(code: number): string {
   return colors[code] ?? `ansi256:${String(code - 17)}`;
 }
 
-function semanticOwnerForSpan(
-  span: NativeFrameSnapshot["spans"][number],
+interface SpatialRect {
+  readonly column: number;
+  readonly row: number;
+  readonly width: number;
+  readonly height: number;
+}
+
+interface SpatialEntry<Value> {
+  readonly rect: SpatialRect;
+  readonly value: Value;
+}
+
+interface SpatialIndex<Value> {
+  readonly rows: ReadonlyMap<number, readonly SpatialEntry<Value>[]>;
+  readonly overflow: readonly SpatialEntry<Value>[];
+}
+
+type NativeHitRegion = NonNullable<NativeInteractionGeometry["hitRegions"]>[number];
+
+interface PlacementOwnership {
+  readonly node: string;
+  readonly hasSemantics: boolean;
+  readonly isContent: boolean;
+  readonly depth: number;
+  readonly area: number;
+  readonly sourceOrder: number;
+  readonly rect: SpatialRect;
+}
+
+interface FrameOwnershipIndex {
+  readonly placements: SpatialIndex<PlacementOwnership>;
+  readonly hitRegions: SpatialIndex<NativeHitRegion>;
+}
+
+function createFrameOwnershipIndex(
   scene: SceneSnapshot,
   geometry: NativeInteractionGeometry,
-): string {
+): FrameOwnershipIndex {
   const nodes = new Map(scene.nodes.map((node) => [node.id, node] as const));
   const parents = new Map<string, string>();
   for (const node of scene.nodes) {
     for (const child of node.children) if (!parents.has(child)) parents.set(child, node.id);
   }
-  const candidates = geometry.placements.filter((placement) => {
-    if (!placement.visible) return false;
+  const depths = new Map<string, number>();
+  for (const node of scene.nodes) {
+    if (depths.has(node.id)) continue;
+    const path: string[] = [];
+    const seen = new Set<string>();
+    let current: string | undefined = node.id;
+    while (current !== undefined && !seen.has(current) && !depths.has(current)) {
+      seen.add(current);
+      path.push(current);
+      current = parents.get(current);
+    }
+    let depth = current === undefined ? 0 : (depths.get(current) ?? 0);
+    for (let index = path.length - 1; index >= 0; index -= 1) {
+      depth += 1;
+      const id = path[index];
+      if (id !== undefined) depths.set(id, depth);
+    }
+  }
+  const placements: PlacementOwnership[] = geometry.placements.flatMap((placement) => {
+    if (!placement.visible) return [];
     const rect = placement.clippedRect ?? placement.rect;
-    return containsRect(rect, span.column, span.row);
+    const node = nodes.get(placement.node);
+    return [
+      Object.freeze({
+        node: placement.node,
+        hasSemantics: node?.semantics !== undefined && node.semantics !== null,
+        isContent: isContentNode(node),
+        depth: depths.get(placement.node) ?? 0,
+        area: rect.width * rect.height,
+        sourceOrder: placement.sourceOrder,
+        rect,
+      }),
+    ];
   });
-  const ranked = candidates.toSorted((left, right) => {
-    const leftNode = nodes.get(left.node);
-    const rightNode = nodes.get(right.node);
-    const semantic =
-      Number(rightNode?.semantics !== undefined && rightNode.semantics !== null) -
-      Number(leftNode?.semantics !== undefined && leftNode.semantics !== null);
-    if (semantic !== 0) return semantic;
-    const content = Number(isContentNode(rightNode)) - Number(isContentNode(leftNode));
-    if (content !== 0) return content;
-    const depth = nodeDepth(right.node, parents) - nodeDepth(left.node, parents);
-    if (depth !== 0) return depth;
-    return right.sourceOrder - left.sourceOrder;
+  return Object.freeze({
+    placements: buildSpatialIndex(placements, (entry) => entry.rect),
+    hitRegions: buildSpatialIndex(geometry.hitRegions ?? [], (region) => region.rect),
   });
-  return ranked[0]?.node ?? "0";
 }
 
 function isContentNode(node: SceneNode | undefined): boolean {
@@ -469,16 +542,68 @@ function isContentNode(node: SceneNode | undefined): boolean {
   return kind === "text" || kind === "input" || kind === "custom-surface";
 }
 
-function nodeDepth(nodeId: string, parents: ReadonlyMap<string, string>): number {
-  const seen = new Set<string>();
-  let current: string | undefined = nodeId;
-  let depth = 0;
-  while (current !== undefined && !seen.has(current)) {
-    seen.add(current);
-    current = parents.get(current);
-    depth += 1;
+function buildSpatialIndex<Value>(
+  values: readonly Value[],
+  rectFor: (value: Value) => SpatialRect,
+): SpatialIndex<Value> {
+  const rows = new Map<number, SpatialEntry<Value>[]>();
+  const overflow: SpatialEntry<Value>[] = [];
+  let indexedEntries = 0;
+  for (const value of values) {
+    const rect = rectFor(value);
+    const entry = Object.freeze({ rect, value });
+    const rowCount = rect.height;
+    if (rowCount <= 0 || indexedEntries > MAX_SPATIAL_INDEX_ENTRIES - rowCount) {
+      overflow.push(entry);
+      continue;
+    }
+    indexedEntries += rowCount;
+    for (let row = rect.row; row < rect.row + rowCount; row += 1) {
+      const entries = rows.get(row);
+      if (entries === undefined) rows.set(row, [entry]);
+      else entries.push(entry);
+    }
   }
-  return depth;
+  return Object.freeze({ rows, overflow: Object.freeze(overflow) });
+}
+
+function spatialCandidates<Value>(
+  index: SpatialIndex<Value>,
+  column: number,
+  row: number,
+): readonly Value[] {
+  const entries = index.rows.get(row) ?? [];
+  const candidates: Value[] = [];
+  for (const entry of entries) {
+    if (containsRect(entry.rect, column, row)) candidates.push(entry.value);
+  }
+  for (const entry of index.overflow) {
+    if (containsRect(entry.rect, column, row)) candidates.push(entry.value);
+  }
+  return candidates;
+}
+
+function semanticOwnerForSpan(
+  span: NativeFrameSnapshot["spans"][number],
+  ownership: FrameOwnershipIndex,
+): string {
+  let best: PlacementOwnership | undefined;
+  for (const candidate of spatialCandidates(ownership.placements, span.column, span.row)) {
+    if (best === undefined || placementBeats(candidate, best)) {
+      best = candidate;
+    }
+  }
+  return best?.node ?? "0";
+}
+
+function placementBeats(candidate: PlacementOwnership, current: PlacementOwnership): boolean {
+  if (candidate.hasSemantics !== current.hasSemantics) {
+    return candidate.hasSemantics;
+  }
+  if (candidate.isContent !== current.isContent) return candidate.isContent;
+  if (candidate.depth !== current.depth) return candidate.depth > current.depth;
+  if (candidate.area !== current.area) return candidate.area < current.area;
+  return candidate.sourceOrder > current.sourceOrder;
 }
 
 function containsRect(
@@ -501,12 +626,13 @@ function containsRect(
 
 function hitOwnerForSpan(
   span: NativeFrameSnapshot["spans"][number],
-  geometry: NativeInteractionGeometry,
+  ownership: FrameOwnershipIndex,
 ): string | null {
-  const regions = geometry.hitRegions
-    ?.filter((region) => containsRect(region.rect, span.column, span.row))
-    .toSorted((left, right) => right.paintOrder - left.paintOrder);
-  return regions?.[0]?.owner.node ?? null;
+  let best: NativeHitRegion | undefined;
+  for (const region of spatialCandidates(ownership.hitRegions, span.column, span.row)) {
+    if (best === undefined || region.paintOrder > best.paintOrder) best = region;
+  }
+  return best?.owner.node ?? null;
 }
 
 interface NativeLinkProjection {

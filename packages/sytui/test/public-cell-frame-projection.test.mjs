@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 const { projectSytuiCellFrame } = await import("sytui");
-const { Text } = await import("sytui/ui");
+const { Panel, Text } = await import("sytui/ui");
 
 test("packed facade projects a UIElement through the native CellFrame path", async () => {
   const frame = await projectSytuiCellFrame(Text({ text: "ready" }), {
@@ -22,6 +22,63 @@ test("packed facade rejects an invalid projection viewport", async () => {
     projectSytuiCellFrame(Text({ text: "ready" }), {
       viewport: { columns: 0, rows: 4 },
     }),
-    /viewport must contain positive integer columns and rows/u,
+    (error) => {
+      assert.equal(error.name, "SytuiAppError");
+      assert.equal(error.redacted, true);
+      assert.equal(typeof error.code, "string");
+      assert.doesNotMatch(String(error), /viewport must contain positive integer/u);
+      return true;
+    },
+  );
+});
+
+test("packed facade bounds hostile input and freezes nested frame style data", async () => {
+  const hostileViewport = {
+    get columns() {
+      throw new Error("projection-secret");
+    },
+    rows: 4,
+  };
+  await assert.rejects(
+    projectSytuiCellFrame(Text({ text: "ready" }), { viewport: hostileViewport }),
+    (error) => {
+      assert.equal(error.name, "SytuiAppError");
+      assert.equal(error.redacted, true);
+      assert.doesNotMatch(String(error), /projection-secret/u);
+      return true;
+    },
+  );
+
+  const frame = await projectSytuiCellFrame(Text({ text: "ready" }), {
+    viewport: { columns: 20, rows: 4 },
+  });
+  assert.equal(Object.isFrozen(frame.styles[0].attributes), true);
+  assert.throws(() => frame.styles[0].attributes.push("bold"), TypeError);
+});
+
+test("packed facade handles a large valid cell-frame viewport", async () => {
+  const rows = Array.from({ length: 30 }, () =>
+    Panel({
+      className: "row",
+      children: Array.from({ length: 30 }, () => Text({ text: "a" })),
+    }),
+  );
+  const frame = await projectSytuiCellFrame(Panel({ children: rows }), {
+    viewport: { columns: 100, rows: 100 },
+  });
+  assert.equal(frame.cells.length, 10_000);
+  assert.equal(frame.spans.length, 100);
+});
+
+test("packed facade rejects an overflow-sized viewport before native work", async () => {
+  await assert.rejects(
+    projectSytuiCellFrame(Text({ text: "ready" }), {
+      viewport: { columns: 1_001, rows: 1_000 },
+    }),
+    (error) => {
+      assert.equal(error.name, "SytuiAppError");
+      assert.equal(error.redacted, true);
+      return true;
+    },
   );
 });
