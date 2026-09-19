@@ -34,13 +34,7 @@ import {
   compositeWindowRange,
   type CompositeWindowRange,
 } from "./composite-window.ts";
-import {
-  boundedColumns,
-  boundedRows,
-  DEFAULT_ROWS,
-  responsiveMode,
-  suffixedId,
-} from "./catalogue/shell-policy.ts";
+import { boundedColumns, boundedRows, DEFAULT_ROWS, suffixedId } from "./catalogue/shell-policy.ts";
 import type { CatalogueComponent, TablePartStyles, TableProps } from "./component-types.ts";
 import { mergeUIClassName, uiThemePaintClassName } from "./theme.ts";
 import {
@@ -51,6 +45,7 @@ import {
   tableBody,
   tableSeparators,
   tableState,
+  tableIsCompact,
 } from "./table-structure.ts";
 import {
   resolveTableColumns,
@@ -72,7 +67,6 @@ import {
 } from "./table-controller-view.ts";
 import type { TableSelectionSnapshot } from "./table-selection-types.ts";
 
-const MIN_WIDE_COLUMN_WIDTH = 10;
 /** Keep a hostile column declaration below the shared mutation budget. */
 export const MAX_TABLE_COLUMNS = 128;
 
@@ -141,7 +135,7 @@ function renderTableInput(
     tableColumns.length,
   );
   const stickyRegions = tableStickyRegions(tableColumns, stickyColumnCount, viewportWidth);
-  const compact = tableNeedsStacking(viewportWidth, tableColumns.length, stickyRegions.totalWidth);
+  const compact = tableIsCompact(viewportWidth, tableColumns.length, stickyRegions.totalWidth);
   const activeIndex = activeTabIndex(uniqueRows, input.selectedId, selection?.activeIndex);
   const headerId = suffixedId(ownerId, "header");
   const header = tableHeader({
@@ -796,15 +790,6 @@ function tableClassName(
       : undefined,
     mergeUIClassName(sourceClassName, partStyles?.root?.className),
   );
-}
-
-function tableNeedsStacking(
-  viewportColumns: number,
-  columnCount: number,
-  totalWidth = viewportColumns,
-): boolean {
-  if (responsiveMode(viewportColumns) === "narrow" && totalWidth <= viewportColumns) return true;
-  return columnCount > Math.max(1, Math.floor(viewportColumns / MIN_WIDE_COLUMN_WIDTH));
 }
 
 function boundedStickyColumnCount(value: number | undefined, columnCount: number): number {

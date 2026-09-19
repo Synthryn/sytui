@@ -21,6 +21,21 @@ function frameText(window: MarkdownRenderedRowWindow, columns: number): string {
     .join("");
 }
 
+const tableWindowCases = [
+  {
+    columns: 20,
+    firstEnd: 34,
+    totalRows: 202,
+    dataRow: (index: number) => `Name: item-${index}Value: ready-${index}`,
+  },
+  {
+    columns: 120,
+    firstEnd: 17,
+    totalRows: 101,
+    dataRow: (index: number) => `item-${index}ready-${index}`,
+  },
+] as const;
+
 describe("public Markdown rendered-row windows", () => {
   it("reports bounded continuation evidence and clamps invalid offsets", () => {
     const window = renderMarkdownRowWindow(
@@ -77,20 +92,34 @@ describe("public Markdown rendered-row windows", () => {
     expect(rendered).toContain("41. item 40");
   }, 30_000);
 
-  it("keeps table gaps and following content stable at narrow and wide widths", () => {
-    const source =
-      "| Name | Value |\n| --- | --- |\n| alpha | ready |\n| beta | waiting |\n\nfollowing block text that wraps";
-    for (const columns of [20, 120]) {
-      const first = renderMarkdownRowWindow({ source }, { columns, rows: 2 });
+  it("emits every physical table row once across bounded narrow and wide slices", () => {
+    const rows = Array.from({ length: 100 }, (_, index) => `| item-${index} | ready-${index} |`);
+    const source = ["| Name | Value |", "| --- | --- |", ...rows].join("\n");
+    for (const { columns, dataRow, firstEnd, totalRows } of tableWindowCases) {
+      const first = renderMarkdownRowWindow({ source }, { columns, rows: 64 });
       let rendered = "";
-      for (let offset = 0; offset < first.totalRows; offset += 2) {
-        rendered += frameText(
-          renderMarkdownRowWindow({ source }, { columns, rows: 2, offsetRow: offset }),
-          columns,
+      let offset = 0;
+      while (offset < first.totalRows) {
+        const window = renderMarkdownRowWindow(
+          { source },
+          { columns, rows: 64, offsetRow: offset },
         );
+        const text = frameText(window, columns);
+        expect(window.start).toBe(offset);
+        expect(window.end).toBeGreaterThan(window.start);
+        expect(window.viewport.rows).toBe(window.end - window.start);
+        expect(window.continuation).toEqual({
+          before: offset > 0,
+          after: window.end < window.totalRows,
+        });
+        expect(text).not.toBe("");
+        rendered += text;
+        offset = window.end;
       }
-      expect(first.totalRows).toBe(columns === 20 ? 10 : 6);
-      expect(rendered).toContain("following block text that wraps");
+      const data = Array.from({ length: 100 }, (_, index) => dataRow(index)).join("");
+      expect(first.end).toBe(firstEnd);
+      expect(first.totalRows).toBe(totalRows);
+      expect(rendered).toBe(`NameValue${data}`);
     }
   }, 30_000);
 
@@ -129,7 +158,7 @@ describe("public Markdown rendered-row windows", () => {
         { source: truncatedSource },
         { columns: 80, rows: 128, offsetRow: offset },
       );
-      if (frameText(window, 80).includes(CODE_TRUNCATION_MARKER)) marker += 1;
+      marker += Number(frameText(window, 80).includes(CODE_TRUNCATION_MARKER));
       offset = window.end;
     }
     expect(truncated.totalRows).toBe(4_096);

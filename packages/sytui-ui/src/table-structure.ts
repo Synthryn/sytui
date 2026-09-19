@@ -15,12 +15,60 @@ import {
   withRole,
 } from "./component-helpers.ts";
 import { applyPartStyle, cleanProps, sameKey, scopedNodeId } from "./component-utils.ts";
-import { boundedRows, DEFAULT_ROWS, suffixedId } from "./catalogue/shell-policy.ts";
+import {
+  boundedColumns,
+  boundedRows,
+  DEFAULT_ROWS,
+  responsiveMode,
+  suffixedId,
+} from "./catalogue/shell-policy.ts";
 import { Text } from "./controls.ts";
 import { UI_THEME_GLYPHS } from "./theme.ts";
 import type { TablePartStyles, TableProps } from "./component-types.ts";
 import type { TableSelectionSnapshot } from "./table-selection-types.ts";
 import { boundedCompositeActiveOffset } from "./scroll-area.ts";
+
+const MIN_WIDE_COLUMN_WIDTH = 10;
+
+export interface TablePhysicalRows {
+  readonly compact: boolean;
+  readonly header: number;
+  readonly data: number;
+  readonly separator: number;
+  readonly empty: number;
+  readonly total: number;
+}
+
+export function tableIsCompact(
+  viewportColumns: number,
+  columnCount: number,
+  totalWidth = viewportColumns,
+): boolean {
+  const viewport = boundedColumns(viewportColumns);
+  const columns = Number.isSafeInteger(columnCount) ? Math.max(0, columnCount) : 0;
+  if (responsiveMode(viewport) === "narrow" && totalWidth <= viewport) return true;
+  return columns > Math.max(1, Math.floor(viewport / MIN_WIDE_COLUMN_WIDTH));
+}
+
+/** Physical rows emitted by the Table layout for one header and its body. */
+export function tablePhysicalRows(
+  compact: boolean,
+  columnCount: number,
+  rowCount: number,
+): TablePhysicalRows {
+  const columns = Number.isSafeInteger(columnCount) ? Math.max(0, columnCount) : 0;
+  const rows = Number.isSafeInteger(rowCount) ? Math.max(0, rowCount) : 0;
+  const rowHeight = compact ? Math.max(1, columns) : 1;
+  const empty = rows === 0 ? 1 : 0;
+  return Object.freeze({
+    compact,
+    header: rowHeight,
+    data: rowHeight,
+    separator: 0,
+    empty,
+    total: rowHeight + rows * rowHeight + empty,
+  });
+}
 
 export interface TableBodyOptions {
   readonly bodyId: UIKey | undefined;
@@ -251,8 +299,9 @@ export function tableActiveScrollOffset(
   stickyHeader = false,
   viewportRows = DEFAULT_ROWS,
 ): number {
-  const rowHeight = compact ? Math.max(1, columnCount) : 1;
-  const leadingRows = stickyHeader ? 0 : compact ? Math.max(1, columnCount) : 1;
+  const physicalRows = tablePhysicalRows(compact, columnCount, totalRows);
+  const rowHeight = physicalRows.data;
+  const leadingRows = stickyHeader ? 0 : physicalRows.header;
   const activeTop = boundedCompositeActiveOffset(
     totalRows,
     start,

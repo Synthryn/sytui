@@ -13,7 +13,6 @@ import { cleanProps } from "./component-utils.ts";
 import { CodeBlock as CanonicalCodeBlock, type CodeHighlighter } from "./code-block.ts";
 import { Text } from "./controls.ts";
 import { ScrollArea } from "./scroll-area.ts";
-import { Spacer } from "./layout-primitives.ts";
 import { RichText, type RichTextRun } from "./rich-text.ts";
 import { RichTextBlocks, type RichTextBlock } from "./rich-text-blocks.ts";
 import { Table } from "./table.ts";
@@ -29,12 +28,8 @@ import {
   type MarkdownControllerSnapshot,
 } from "./markdown-stream.ts";
 import {
-  markdownBlockRowRanges,
   markdownBlockSlices,
-  markdownBlockContentRows,
   markdownRenderedRowWindow,
-  type MarkdownRenderedBlockRange,
-  type MarkdownRenderedBlockSlice,
   type MarkdownRenderedRowRange,
   type MarkdownRenderedRowWindowOptions,
 } from "./markdown-window.ts";
@@ -120,31 +115,15 @@ export function renderMarkdownRowWindow(
   const rows = Math.max(1, range.end - range.start);
   const columns = options.columns ?? options.width ?? 80;
   const selectedSlices = markdownBlockSlices(blocks, columns, range.start, range.end);
-  const blockRanges = markdownBlockRowRanges(blocks, columns);
-  let firstSpacer = false;
-  const selectedChildren = selectedSlices.flatMap((slice) => {
-    const original = blocks[slice.index];
-    const blockRange = blockRanges.find((candidate) => candidate.index === slice.index);
-    const localStart =
-      original === undefined || blockRange === undefined ? 0 : range.start - blockRange.start;
-    if (
-      original?.kind === "table" &&
-      blockRange !== undefined &&
-      localStart >= markdownBlockContentRows(original, columns)
-    ) {
-      const blankEnd = Math.min(range.end, blockRange.end);
-      firstSpacer ||= true;
-      return [windowSpacer(Math.max(1, blankEnd - range.start), slice.index)];
-    }
-    return [renderCachedBlock(slice.block, slice.index, props.highlighter)];
-  });
+  const selectedChildren = selectedSlices.map((slice) =>
+    renderCachedBlock(slice.block, slice.index, props.highlighter),
+  );
   if (selectedChildren.length === 0 && blocks.length === 0) {
     selectedChildren.push(Text({ text: resolved.boundedEmptyLabel, tone: "muted" }));
   }
-  const localOffset = firstSpacer ? 0 : (selectedSlices[0]?.offset ?? 0);
+  const localOffset = selectedSlices[0]?.offset ?? 0;
   const selectedSurface = renderMarkdownSurface(resolved, selectedChildren, {
     blank: selectedChildren.length === 0 && blocks.length > 0,
-    ...(firstSpacer ? { height: rows } : {}),
   });
   const element = ScrollArea({
     children: selectedSurface,
@@ -160,17 +139,6 @@ export function renderMarkdownRowWindow(
 
 /** Alias for callers that name the operation as a factory. */
 export const createMarkdownRenderedRowWindow = renderMarkdownRowWindow;
-
-function windowSpacer(rows: number, index: number): UIElement {
-  return Spacer({
-    id: `markdown-window-spacer:${String(index)}:${String(rows)}`,
-    style: mergeLayout(undefined, {
-      width: fraction(1),
-      height: cells(rows),
-      overflow: "clip",
-    }),
-  });
-}
 
 /**
  * Render the deliberately small Markdown subset needed by terminal content.

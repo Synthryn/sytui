@@ -4,6 +4,7 @@ import { createRichTextModel } from "./rich-text.ts";
 import { wrapRichTextModel } from "./rich-text-block-model.ts";
 import { boundedTableCount } from "./composite-window.ts";
 import { parseInline, type InlineToken } from "./markdown-inline.ts";
+import { tableIsCompact, tablePhysicalRows } from "./table-structure.ts";
 import {
   markdownCodeLineStart,
   MAX_CODE_BLOCK_LINES,
@@ -99,17 +100,17 @@ function boundedMaterializationEnd(
     const block = blocks[range.index];
     if (block?.kind !== "table") continue;
     const localStart = Math.max(0, start - range.start);
-    const contentRows = markdownBlockContentRows(block, columns);
-    if (localStart >= contentRows) continue;
-    const rowHeight = tableRowHeight(block, columns);
-    const headerHeight = rowHeight;
-    const firstRow = Math.max(0, Math.floor(Math.max(0, localStart - headerHeight) / rowHeight));
+    const physicalRows = markdownTablePhysicalRows(block, columns);
+    if (block.rows.length === 0 || localStart >= physicalRows.total) continue;
+    const firstRow = Math.max(
+      0,
+      Math.floor(Math.max(0, localStart - physicalRows.header) / physicalRows.data),
+    );
     const capacity = boundedTableCount(undefined, block.columns.length);
     const cap =
       range.start +
-      (firstRow < block.rows.length
-        ? headerHeight + (firstRow + capacity) * rowHeight
-        : contentRows);
+      physicalRows.header +
+      Math.min(block.rows.length, firstRow + capacity) * physicalRows.data;
     end = Math.min(end, cap);
   }
   return Math.max(start, end);
@@ -130,7 +131,7 @@ export function markdownBlockRowRanges(
     const block = blocks[index];
     if (block === undefined) continue;
     const start = total;
-    total = boundedAdd(total, markdownBlockRows(block, boundedColumns(columns), index));
+    total = boundedAdd(total, markdownBlockRows(block, boundedColumns(columns)));
     ranges.push(Object.freeze({ index, start, end: total }));
     if (total >= MAX_MARKDOWN_RENDERED_ROWS) break;
   }
@@ -168,9 +169,8 @@ export function markdownBlockSlices(
 
 /** Rows occupied by a block before its trailing layout gap, when one exists. */
 export function markdownBlockContentRows(block: MarkdownBlock, columns: number): number {
-  if (block.kind !== "table") return markdownBlockRows(block, boundedColumns(columns), 0);
-  const rowHeight = tableRowHeight(block, boundedColumns(columns));
-  return rowHeight + block.rows.length * rowHeight;
+  if (block.kind !== "table") return markdownBlockRows(block, boundedColumns(columns));
+  return markdownTablePhysicalRows(block, boundedColumns(columns)).total;
 }
 
 interface SlicedBlock {
@@ -210,7 +210,7 @@ function sliceBlock(
       end: lineEnd,
     };
   }
-  return { block, start: 0, end: markdownBlockRows(block, columns, 0) };
+  return { block, start: 0, end: markdownBlockRows(block, columns) };
 }
 
 function sliceListBlock(
@@ -245,30 +245,33 @@ function sliceTableBlock(
   start: number,
   end: number,
 ): SlicedBlock {
-  const rowHeight = tableRowHeight(block, columns);
-  const headerHeight = rowHeight;
-  const contentRows = headerHeight + block.rows.length * rowHeight;
+  const physicalRows = markdownTablePhysicalRows(block, columns);
+  if (block.rows.length === 0) {
+    return { block, start: 0, end: physicalRows.total, offset: start };
+  }
   const firstRow = Math.min(
-    Math.max(0, block.rows.length - 1),
-    Math.max(0, Math.floor(Math.max(0, start - headerHeight) / rowHeight)),
+    block.rows.length - 1,
+    Math.max(0, Math.floor(Math.max(0, start - physicalRows.header) / physicalRows.data)),
   );
   const lastRow = Math.min(
     block.rows.length,
-    Math.ceil(Math.max(0, Math.min(end, contentRows) - headerHeight) / rowHeight),
+    Math.ceil(
+      Math.max(0, Math.min(end, physicalRows.total) - physicalRows.header) / physicalRows.data,
+    ),
   );
   const selectedStart = Math.min(firstRow, Math.max(0, lastRow - 1));
   const selectedEnd = Math.max(selectedStart + 1, lastRow);
   const rows = block.rows.slice(selectedStart, selectedEnd);
   const offset =
-    start < headerHeight
+    start < physicalRows.header
       ? start
-      : start < contentRows
-        ? headerHeight + Math.max(0, start - (headerHeight + selectedStart * rowHeight))
-        : headerHeight + rows.length * rowHeight + (start - contentRows);
+      : physicalRows.header +
+        Math.max(0, start - (physicalRows.header + selectedStart * physicalRows.data));
   return {
     block: Object.freeze({ ...block, rows: Object.freeze(rows) }),
-    start: 0,
-    end: headerHeight + rows.length * (rowHeight + 1),
+    start:
+      start < physicalRows.header ? 0 : physicalRows.header + selectedStart * physicalRows.data,
+    end: physicalRows.header + selectedEnd * physicalRows.data,
     offset,
   };
 }
@@ -296,14 +299,18 @@ function listItemRanges(
   return Object.freeze(ranges);
 }
 
-function tableRowHeight(
+function markdownTablePhysicalRows(
   block: Extract<MarkdownBlock, { readonly kind: "table" }>,
   columns: number,
-): number {
-  return columns < 40 ? Math.max(1, block.columns.length) : 1;
+): ReturnType<typeof tablePhysicalRows> {
+  return tablePhysicalRows(
+    tableIsCompact(columns, block.columns.length),
+    block.columns.length,
+    block.rows.length,
+  );
 }
 
-function markdownBlockRows(block: MarkdownBlock, columns: number, blockIndex: number): number {
+function markdownBlockRows(block: MarkdownBlock, columns: number): number {
   if (block.kind === "code") {
     const lines = block.source.split("\n");
     const visible = block.truncated
@@ -312,10 +319,7 @@ function markdownBlockRows(block: MarkdownBlock, columns: number, blockIndex: nu
     return Math.max(1, visible) + (block.truncated === true ? 1 : 0);
   }
   if (block.kind === "thematic" || block.kind === "notice") return 1;
-  if (block.kind === "table") {
-    const rowHeight = tableRowHeight(block, columns);
-    return rowHeight + block.rows.length * rowHeight + block.rows.length;
-  }
+  if (block.kind === "table") return markdownTablePhysicalRows(block, columns).total;
   if (block.kind === "list") {
     let rows = 0;
     for (let itemIndex = 0; itemIndex < block.items.length; itemIndex += 1) {
