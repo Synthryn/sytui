@@ -1,13 +1,17 @@
 import { NativeLoaderError } from "./native.ts";
 import type { NativeRetirementRequest, NativeRetirementResult } from "./native-retirement-types.ts";
 
-const RETIREMENT_OUTCOMES = new Set<NativeRetirementResult["outcome"]>([
+const RETIREMENT_OUTCOMES = new Set<string>([
   "retired",
   "missing",
   "retryable",
   "conflict",
   "unsupported",
 ]);
+
+function isRetirementOutcome(value: unknown): value is NativeRetirementResult["outcome"] {
+  return typeof value === "string" && RETIREMENT_OUTCOMES.has(value);
+}
 
 function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
   return value !== null && typeof value === "object";
@@ -94,8 +98,7 @@ export function loadedNativeRetirement(
     }
     const outcome = value.outcome;
     if (
-      typeof outcome !== "string" ||
-      !RETIREMENT_OUTCOMES.has(outcome as NativeRetirementResult["outcome"]) ||
+      !isRetirementOutcome(outcome) ||
       (value.device !== null && typeof value.device !== "string") ||
       (value.inode !== null && typeof value.inode !== "string")
     ) {
@@ -106,7 +109,7 @@ export function loadedNativeRetirement(
       );
     }
     return Object.freeze({
-      outcome: outcome as NativeRetirementResult["outcome"],
+      outcome,
       device: identity(value.device, artifactPath),
       inode: identity(value.inode, artifactPath),
     });
