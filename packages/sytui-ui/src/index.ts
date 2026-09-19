@@ -599,7 +599,11 @@ export type {
   MarkdownRenderedRowRange,
   MarkdownRenderedRowWindow,
   MarkdownRenderedRowWindowOptions,
+  MarkdownHighlighter,
+  MarkdownPartStyles,
   MarkdownProps,
+  MarkdownTheme,
+  MarkdownThemeSlot,
 } from "./markdown.ts";
 export { Composer } from "./composer.ts";
 export type {

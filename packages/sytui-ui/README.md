@@ -176,6 +176,12 @@ const frame = await projectSytuiCellFrameWindow(window, {
 void frame;
 ```
 
+Markdown accepts typed `theme` slots for headings, links, inline and fenced
+code, quotes, rules, list markers, and inline emphasis. Slots accept a utility
+class or `{ className, style }`; `partStyles` wins over theme values. Set
+`theme.codeBlockIndent` for a bounded visual prefix and use the line-scoped
+`theme.highlightCode` contract for safe syntax tokens.
+
 Catalogue `Text` is terminal-native and selectable by default; set
 `selectable: false` for labels, markers, and other chrome. `RichText`,
 `CodeBlock`, `LogViewer`, `Diff`, and transcript bodies keep their source text

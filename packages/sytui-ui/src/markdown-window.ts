@@ -1,6 +1,6 @@
 import { graphemeMetrics } from "@sytui/controllers";
 
-import { createRichTextModel } from "./rich-text.ts";
+import { createRichTextModel, type RichTextRun } from "./rich-text.ts";
 import { wrapRichTextModel } from "./rich-text-block-model.ts";
 import { boundedTableCount } from "./composite-window.ts";
 import { parseInline, type InlineToken } from "./markdown-inline.ts";
@@ -32,6 +32,8 @@ export interface MarkdownRenderedRowWindowOptions {
   readonly offsetRow?: number;
   /** Alias for `offsetRow`. */
   readonly offset?: number;
+  /** Internal width hint used when Markdown displays themed link URLs. */
+  readonly includeLinkUrl?: boolean;
 }
 
 /** Bounded physical row range and continuation evidence for one render. */
@@ -69,12 +71,20 @@ export function markdownRenderedRowWindow(
 ): MarkdownRenderedRowRange {
   const columns = boundedColumns(options.columns ?? options.width ?? 80);
   const totalRows =
-    blocks.length === 0 ? 1 : Math.min(MAX_MARKDOWN_RENDERED_ROWS, markdownRows(blocks, columns));
+    blocks.length === 0
+      ? 1
+      : Math.min(MAX_MARKDOWN_RENDERED_ROWS, markdownRows(blocks, columns, options.includeLinkUrl));
   const requestedStart = boundedOffset(options.offsetRow ?? options.offset ?? 0);
   const start = Math.min(requestedStart, totalRows);
   const limit = boundedRows(options.rows ?? options.limit ?? options.maxRows);
   const requestedEnd = Math.min(totalRows, start + limit);
-  const end = boundedMaterializationEnd(blocks, columns, start, requestedEnd);
+  const end = boundedMaterializationEnd(
+    blocks,
+    columns,
+    start,
+    requestedEnd,
+    options.includeLinkUrl === true,
+  );
   const hasEarlier = start > 0;
   const hasLater = end < totalRows;
   return Object.freeze({
@@ -93,9 +103,10 @@ function boundedMaterializationEnd(
   columns: number,
   start: number,
   requestedEnd: number,
+  includeLinkUrl: boolean,
 ): number {
   let end = requestedEnd;
-  for (const range of markdownBlockRowRanges(blocks, columns)) {
+  for (const range of markdownBlockRowRanges(blocks, columns, includeLinkUrl)) {
     if (range.end <= start || range.start >= requestedEnd) continue;
     const block = blocks[range.index];
     if (block?.kind !== "table") continue;
@@ -117,13 +128,18 @@ function boundedMaterializationEnd(
 }
 
 /** Count rows using the same grapheme wrapping model as RichTextBlocks. */
-export function markdownRows(blocks: readonly MarkdownBlock[], columns: number): number {
-  return markdownBlockRowRanges(blocks, columns).at(-1)?.end ?? 0;
+export function markdownRows(
+  blocks: readonly MarkdownBlock[],
+  columns: number,
+  includeLinkUrl = false,
+): number {
+  return markdownBlockRowRanges(blocks, columns, includeLinkUrl).at(-1)?.end ?? 0;
 }
 
 export function markdownBlockRowRanges(
   blocks: readonly MarkdownBlock[],
   columns: number,
+  includeLinkUrl = false,
 ): readonly MarkdownRenderedBlockRange[] {
   let total = 0;
   const ranges: MarkdownRenderedBlockRange[] = [];
@@ -131,7 +147,7 @@ export function markdownBlockRowRanges(
     const block = blocks[index];
     if (block === undefined) continue;
     const start = total;
-    total = boundedAdd(total, markdownBlockRows(block, boundedColumns(columns)));
+    total = boundedAdd(total, markdownBlockRows(block, boundedColumns(columns), includeLinkUrl));
     ranges.push(Object.freeze({ index, start, end: total }));
     if (total >= MAX_MARKDOWN_RENDERED_ROWS) break;
   }
@@ -144,16 +160,17 @@ export function markdownBlockSlices(
   columns: number,
   start: number,
   end: number,
+  includeLinkUrl = false,
 ): readonly MarkdownRenderedBlockSlice[] {
   const bounded = boundedColumns(columns);
   const slices: MarkdownRenderedBlockSlice[] = [];
-  for (const range of markdownBlockRowRanges(blocks, bounded)) {
+  for (const range of markdownBlockRowRanges(blocks, bounded, includeLinkUrl)) {
     if (range.end <= start || range.start >= end) continue;
     const block = blocks[range.index];
     if (block === undefined) continue;
     const localStart = Math.max(0, start - range.start);
     const localEnd = Math.min(range.end - range.start, end - range.start);
-    const sliced = sliceBlock(block, bounded, localStart, localEnd);
+    const sliced = sliceBlock(block, bounded, localStart, localEnd, includeLinkUrl);
     slices.push(
       Object.freeze({
         block: sliced.block,
@@ -168,8 +185,13 @@ export function markdownBlockSlices(
 }
 
 /** Rows occupied by a block before its trailing layout gap, when one exists. */
-export function markdownBlockContentRows(block: MarkdownBlock, columns: number): number {
-  if (block.kind !== "table") return markdownBlockRows(block, boundedColumns(columns));
+export function markdownBlockContentRows(
+  block: MarkdownBlock,
+  columns: number,
+  includeLinkUrl = false,
+): number {
+  if (block.kind !== "table")
+    return markdownBlockRows(block, boundedColumns(columns), includeLinkUrl);
   return markdownTablePhysicalRows(block, boundedColumns(columns)).total;
 }
 
@@ -185,8 +207,9 @@ function sliceBlock(
   columns: number,
   start: number,
   end: number,
+  includeLinkUrl: boolean,
 ): SlicedBlock {
-  if (block.kind === "list") return sliceListBlock(block, columns, start, end);
+  if (block.kind === "list") return sliceListBlock(block, columns, start, end, includeLinkUrl);
   if (block.kind === "table") return sliceTableBlock(block, columns, start, end);
   if (block.kind === "code") {
     const lines = block.source.split("\n");
@@ -210,7 +233,7 @@ function sliceBlock(
       end: lineEnd,
     };
   }
-  return { block, start: 0, end: markdownBlockRows(block, columns) };
+  return { block, start: 0, end: markdownBlockRows(block, columns, includeLinkUrl) };
 }
 
 function sliceListBlock(
@@ -218,8 +241,9 @@ function sliceListBlock(
   columns: number,
   start: number,
   end: number,
+  includeLinkUrl: boolean,
 ): SlicedBlock {
-  const ranges = listItemRanges(block, columns);
+  const ranges = listItemRanges(block, columns, includeLinkUrl);
   const selected = ranges.filter((range) => range.end > start && range.start < end);
   if (selected.length === 0) return { block, start: 0, end: ranges.at(-1)?.end ?? 0 };
   const first = selected[0];
@@ -285,6 +309,7 @@ interface ItemRange {
 function listItemRanges(
   block: Extract<MarkdownBlock, { readonly kind: "list" }>,
   columns: number,
+  includeLinkUrl: boolean,
 ): readonly ItemRange[] {
   const ranges: ItemRange[] = [];
   let cursor = 0;
@@ -292,7 +317,11 @@ function listItemRanges(
     const item = block.items[index];
     if (item === undefined) continue;
     const marker = listMarker(block, index, item.checked);
-    const height = wrappedTokenRows(parseInline(item.source), contentWidth(columns, marker));
+    const height = wrappedTokenRows(
+      parseInline(item.source),
+      contentWidth(columns, marker),
+      includeLinkUrl,
+    );
     ranges.push(Object.freeze({ index, start: cursor, end: cursor + height }));
     cursor += height;
   }
@@ -310,7 +339,7 @@ function markdownTablePhysicalRows(
   );
 }
 
-function markdownBlockRows(block: MarkdownBlock, columns: number): number {
+function markdownBlockRows(block: MarkdownBlock, columns: number, includeLinkUrl: boolean): number {
   if (block.kind === "code") {
     const lines = block.source.split("\n");
     const visible = block.truncated
@@ -328,32 +357,39 @@ function markdownBlockRows(block: MarkdownBlock, columns: number): number {
       const marker = listMarker(block, itemIndex, item.checked);
       rows = boundedAdd(
         rows,
-        wrappedTokenRows(parseInline(item.source), contentWidth(columns, marker)),
+        wrappedTokenRows(parseInline(item.source), contentWidth(columns, marker), includeLinkUrl),
       );
     }
     return Math.max(1, rows);
   }
   if (block.kind === "quote") {
     return (
-      wrappedTokenRows(parseInline(block.source), contentWidth(columns, "│ ")) +
+      wrappedTokenRows(parseInline(block.source), contentWidth(columns, "│ "), includeLinkUrl) +
       countNewlines(block.source)
     );
   }
-  return wrappedTokenRows(parseInline(block.source), columns);
+  return wrappedTokenRows(parseInline(block.source), columns, includeLinkUrl);
 }
 
-function wrappedTokenRows(tokens: readonly InlineToken[], columns: number): number {
+function wrappedTokenRows(
+  tokens: readonly InlineToken[],
+  columns: number,
+  includeLinkUrl: boolean,
+): number {
   const model = createRichTextModel(
-    tokens.map((token) => {
+    tokens.flatMap((token): readonly RichTextRun[] => {
       if (token.kind === "link") {
-        return { text: token.text, kind: "link" as const, href: token.href };
+        return [
+          { text: token.text, kind: "link" as const, href: token.href },
+          ...(includeLinkUrl ? [{ text: ` (${token.href})` }] : []),
+        ];
       }
       if (token.kind === "emphasis") {
-        return { text: token.text, kind: "emphasis" as const, strong: token.strong };
+        return [{ text: token.text, kind: "emphasis" as const, strong: token.strong }];
       }
-      if (token.kind === "code") return { text: token.text, kind: "code" as const };
-      if (token.kind === "strike") return { text: token.text };
-      return { text: token.text };
+      if (token.kind === "code") return [{ text: token.text, kind: "code" as const }];
+      if (token.kind === "strike") return [{ text: token.text }];
+      return [{ text: token.text }];
     }),
   );
   return Math.max(1, wrapRichTextModel(model, columns).length);

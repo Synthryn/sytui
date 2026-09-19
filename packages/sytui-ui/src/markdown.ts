@@ -8,17 +8,36 @@ import {
   type UICommonProps,
   type UIElement,
 } from "@sytui/jsx";
-import { cells, fraction, mergeLayout } from "./component-helpers.ts";
-import { cleanProps } from "./component-utils.ts";
+import { cells, fraction, mergeLayout, mergeUIStyle } from "./component-helpers.ts";
+import { applyPartStyle, cleanProps } from "./component-utils.ts";
 import { CodeBlock as CanonicalCodeBlock, type CodeHighlighter } from "./code-block.ts";
 import { Text } from "./controls.ts";
 import { ScrollArea } from "./scroll-area.ts";
 import { RichText, type RichTextRun } from "./rich-text.ts";
-import { RichTextBlocks, type RichTextBlock } from "./rich-text-blocks.ts";
+import {
+  RichTextBlocks,
+  type RichTextBlock,
+  type RichTextBlockPartStyles,
+} from "./rich-text-blocks.ts";
 import { Table } from "./table.ts";
 import { markdownCodeLineStart, parseMarkdown } from "./markdown-parser.ts";
 import { parseInline, plainInlineText, type InlineToken } from "./markdown-inline.ts";
 import { withResponsiveStyle } from "./responsive.ts";
+import { mergeUIClassName } from "./theme.ts";
+import {
+  DEFAULT_MARKDOWN_CODE_BLOCK_INDENT,
+  boundedCodeBlockIndent,
+  hasMarkdownLinkUrl,
+  markdownCodePartStyles,
+  markdownListPartStyles,
+  markdownPart,
+  markdownQuotePartStyles,
+  markdownRenderOptions,
+  richTextSlot,
+  type MarkdownRenderOptions,
+  type MarkdownTheme,
+  type MarkdownPartStyles,
+} from "./markdown-theme.ts";
 import {
   MAX_MARKDOWN_LABEL_LENGTH,
   MAX_MARKDOWN_SOURCE_LENGTH,
@@ -64,6 +83,12 @@ export type {
   MarkdownRenderedRowWindowOptions,
 } from "./markdown-window.ts";
 export { CODE_TRUNCATION_MARKER, CodeBlock, MAX_CODE_BLOCK_LINES } from "./code-block.ts";
+export type {
+  MarkdownHighlighter,
+  MarkdownPartStyles,
+  MarkdownTheme,
+  MarkdownThemeSlot,
+} from "./markdown-theme.ts";
 
 /**
  * Completed stream blocks are immutable, so their element trees can be
@@ -92,6 +117,12 @@ export interface MarkdownProps extends UICommonProps {
   readonly streaming?: boolean;
   /** Optional bounded provider forwarded to every fenced CodeBlock surface. */
   readonly highlighter?: CodeHighlighter;
+  /** Optional typed visual overrides for Markdown semantic slots. */
+  readonly theme?: MarkdownTheme;
+  /** Explicit named-part overrides; these take precedence over `theme`. */
+  readonly partStyles?: MarkdownPartStyles;
+  /** Prefix applied to every visible fenced code line. Defaults to no prefix. */
+  readonly codeBlockIndent?: string;
 }
 
 /** A public UI element plus deterministic physical-row continuation facts. */
@@ -111,12 +142,22 @@ export function renderMarkdownRowWindow(
   const props: MarkdownProps = typeof input === "string" ? { source: input } : input;
   const resolved = resolveMarkdownInput(props);
   const blocks = resolved.blocks;
-  const range = markdownRenderedRowWindow(blocks, options);
+  const range = markdownRenderedRowWindow(blocks, {
+    ...options,
+    includeLinkUrl: hasMarkdownLinkUrl(props),
+  });
   const rows = Math.max(1, range.end - range.start);
   const columns = options.columns ?? options.width ?? 80;
-  const selectedSlices = markdownBlockSlices(blocks, columns, range.start, range.end);
+  const selectedSlices = markdownBlockSlices(
+    blocks,
+    columns,
+    range.start,
+    range.end,
+    hasMarkdownLinkUrl(props),
+  );
+  const renderOptions = markdownRenderOptions(props);
   const selectedChildren = selectedSlices.map((slice) =>
-    renderCachedBlock(slice.block, slice.index, props.highlighter),
+    renderCachedBlock(slice.block, slice.index, renderOptions),
   );
   if (selectedChildren.length === 0 && blocks.length === 0) {
     selectedChildren.push(Text({ text: resolved.boundedEmptyLabel, tone: "muted" }));
@@ -147,12 +188,11 @@ export const createMarkdownRenderedRowWindow = renderMarkdownRowWindow;
  */
 export const Markdown: CatalogueComponent<MarkdownProps> = (props: MarkdownProps): UIElement => {
   const resolved = resolveMarkdownInput(props);
+  const renderOptions = markdownRenderOptions(resolved);
   const content =
     resolved.blocks.length === 0
       ? [Text({ text: resolved.boundedEmptyLabel, tone: "muted" })]
-      : resolved.blocks.map((block, index) =>
-          renderCachedBlock(block, index, resolved.highlighter),
-        );
+      : resolved.blocks.map((block, index) => renderCachedBlock(block, index, renderOptions));
   return renderMarkdownSurface(resolved, content);
 };
 
@@ -166,11 +206,17 @@ type MarkdownRestProps = Omit<
   | "emptyLabel"
   | "streaming"
   | "highlighter"
+  | "theme"
+  | "partStyles"
+  | "codeBlockIndent"
 >;
 
 interface ResolvedMarkdownInput {
   readonly children: MarkdownProps["children"];
   readonly highlighter: CodeHighlighter | undefined;
+  readonly theme: MarkdownTheme | undefined;
+  readonly partStyles: MarkdownPartStyles | undefined;
+  readonly codeBlockIndent: string;
   readonly label: string;
   readonly boundedEmptyLabel: string;
   readonly streaming: boolean;
@@ -191,6 +237,9 @@ function resolveMarkdownInput(props: MarkdownProps): ResolvedMarkdownInput {
     emptyLabel = "no content",
     streaming = false,
     highlighter,
+    theme,
+    partStyles,
+    codeBlockIndent,
     ...rest
   } = props;
   const label = boundedLabel(sourceLabel ?? "markdown");
@@ -208,6 +257,9 @@ function resolveMarkdownInput(props: MarkdownProps): ResolvedMarkdownInput {
   return {
     children,
     highlighter,
+    theme,
+    partStyles,
+    codeBlockIndent: boundedCodeBlockIndent(codeBlockIndent ?? theme?.codeBlockIndent),
     label,
     boundedEmptyLabel,
     streaming,
@@ -226,17 +278,29 @@ function renderMarkdownSurface(
 ): UIElement {
   const children = resolved.children === undefined ? content : [...content, resolved.children];
   const blank = options.blank === true;
+  const rootStyle = mergeUIStyle(
+    mergeLayout(resolved.rest.style, {
+      direction: "column",
+      width: fraction(1),
+      ...(options.height === undefined ? {} : { height: cells(options.height) }),
+      overflow: resolved.rest.style?.layout?.overflow ?? "clip",
+    }),
+    resolved.partStyles?.root?.style,
+  );
   return NativeView(
     cleanProps({
       ...resolved.rest,
       children,
+      ...(resolved.partStyles?.root?.className === undefined
+        ? {}
+        : {
+            className: mergeUIClassName(
+              resolved.rest.className,
+              resolved.partStyles.root.className,
+            ),
+          }),
       label: blank ? "" : resolved.label,
-      style: mergeLayout(resolved.rest.style, {
-        direction: "column",
-        width: fraction(1),
-        ...(options.height === undefined ? {} : { height: cells(options.height) }),
-        overflow: resolved.rest.style?.layout?.overflow ?? "clip",
-      }),
+      style: rootStyle,
       semantics: {
         ...resolved.rest.semantics,
         role: "document",
@@ -260,25 +324,30 @@ function renderMarkdownSurface(
 function renderCachedBlock(
   block: MarkdownBlock,
   index: number,
-  highlighter: CodeHighlighter | undefined,
+  options: MarkdownRenderOptions,
 ): UIElement {
-  if (block.kind === "code" && highlighter !== undefined) {
+  const cacheable =
+    options.theme === undefined &&
+    options.partStyles === undefined &&
+    options.codeBlockIndent === DEFAULT_MARKDOWN_CODE_BLOCK_INDENT;
+  if (!cacheable) return renderBlock(block, index, options);
+  if (block.kind === "code" && options.highlighter !== undefined) {
     const cachedByHighlighter = renderedMarkdownCodeBlocks.get(block);
-    const cached = cachedByHighlighter?.get(highlighter);
+    const cached = cachedByHighlighter?.get(options.highlighter);
     if (cached !== undefined) return cached;
-    const rendered = renderBlock(block, index, highlighter);
+    const rendered = renderBlock(block, index, options);
     if (cachedByHighlighter === undefined) {
       const entries = new WeakMap<CodeHighlighter, UIElement>();
-      entries.set(highlighter, rendered);
+      entries.set(options.highlighter, rendered);
       renderedMarkdownCodeBlocks.set(block, entries);
     } else {
-      cachedByHighlighter.set(highlighter, rendered);
+      cachedByHighlighter.set(options.highlighter, rendered);
     }
     return rendered;
   }
   const cached = renderedMarkdownBlocks.get(block);
   if (cached !== undefined) return cached;
-  const rendered = renderBlock(block, index, highlighter);
+  const rendered = renderBlock(block, index, options);
   renderedMarkdownBlocks.set(block, rendered);
   return rendered;
 }
@@ -313,18 +382,21 @@ function markdownSemanticValue(
 function renderBlock(
   block: MarkdownBlock,
   index: number,
-  highlighter: CodeHighlighter | undefined,
+  options: MarkdownRenderOptions,
 ): UIElement {
   const key = `markdown-block:${String(index)}:${block.kind}`;
   if (block.kind === "code") {
+    const codePartStyles = markdownCodePartStyles(options);
     return jsx(
       CanonicalCodeBlock,
       {
         code: block.source,
         language: block.language,
+        linePrefix: options.codeBlockIndent,
         lineNumberStart: markdownCodeLineStart(block) + 1,
         truncated: block.truncated,
-        ...(highlighter === undefined ? {} : { highlighter }),
+        ...(options.highlighter === undefined ? {} : { highlighter: options.highlighter }),
+        ...(codePartStyles === undefined ? {} : { partStyles: codePartStyles }),
       },
       key,
     );
@@ -364,54 +436,62 @@ function renderBlock(
     );
   }
   if (block.kind === "list") {
-    return renderList(block, key, index);
+    return renderList(block, key, index, options);
   }
   if (block.kind === "quote") {
     const tokens = parseInline(block.source);
     return responsiveRichTextBlocks(
-      [{ kind: "quote", runs: richTextRuns(tokens, index) }],
+      [{ kind: "quote", runs: richTextRuns(tokens, index, options) }],
       key,
       "quote",
+      markdownQuotePartStyles(options),
     );
   }
   if (block.kind === "thematic") {
-    return jsx(
-      NativeText,
-      {
-        text: "---",
-        style: { paint: { foreground: "muted" } },
-        semantics: { role: "separator", name: "separator", value: "---" },
-      },
-      key,
+    return applyPartStyle(
+      jsx(
+        NativeText,
+        {
+          text: "---",
+          style: { paint: { foreground: "muted" } },
+          semantics: { role: "separator", name: "separator", value: "---" },
+        },
+        key,
+      ),
+      markdownPart(options, "hr"),
     );
   }
   const tokens = parseInline(block.source);
   if (block.kind === "heading") {
-    return jsx(
-      NativeView,
-      {
-        children: [responsiveInline(tokens, index, `${key}:inline`)],
-        style: mergeLayout(undefined, {
-          direction: "row",
-          width: fraction(1),
-          overflow: "clip",
-        }),
-        semantics: {
-          role: "heading",
-          name: plainInlineText(tokens),
-          value: `level ${String(block.level)}`,
+    return applyPartStyle(
+      jsx(
+        NativeView,
+        {
+          children: [responsiveInline(tokens, index, `${key}:inline`, options)],
+          style: mergeLayout(undefined, {
+            direction: "row",
+            width: fraction(1),
+            overflow: "clip",
+          }),
+          semantics: {
+            role: "heading",
+            name: plainInlineText(tokens),
+            value: `level ${String(block.level)}`,
+          },
         },
-      },
-      key,
+        key,
+      ),
+      markdownPart(options, "heading"),
     );
   }
-  return responsiveInline(tokens, index, key);
+  return responsiveInline(tokens, index, key, options);
 }
 
 function renderList(
   block: Extract<MarkdownBlock, { readonly kind: "list" }>,
   key: string,
   blockIndex: number,
+  options: MarkdownRenderOptions,
 ): UIElement {
   return responsiveRichTextBlocks(
     [
@@ -420,12 +500,14 @@ function renderList(
         ordered: block.ordered,
         ...(block.start === undefined ? {} : { start: block.start }),
         items: block.items.map((item, itemIndex) => ({
-          runs: richTextRuns(parseInline(item.source), blockIndex * 4_096 + itemIndex),
+          runs: richTextRuns(parseInline(item.source), blockIndex * 4_096 + itemIndex, options),
           ...(item.checked === undefined ? {} : { checked: item.checked }),
         })),
       },
     ],
     key,
+    undefined,
+    markdownListPartStyles(options),
   );
 }
 
@@ -433,8 +515,13 @@ function responsiveRichTextBlocks(
   blocks: readonly RichTextBlock[],
   key: string,
   label?: string,
+  partStyles?: RichTextBlockPartStyles,
 ): UIElement {
-  const props = { blocks, ...(label === undefined ? {} : { label }) };
+  const props = {
+    blocks,
+    ...(label === undefined ? {} : { label }),
+    ...(partStyles === undefined ? {} : { partStyles }),
+  };
   const fallback = withElementKey(
     RichTextBlocks({
       ...props,
@@ -465,8 +552,13 @@ function withElementKey(element: UIElement, key: string): UIElement {
     : createElement(element.kind, element.props, element.children, key);
 }
 
-function renderInline(tokens: readonly InlineToken[], blockIndex: number, key?: string): UIElement {
-  return jsx(RichText, { runs: richTextRuns(tokens, blockIndex), selectable: true }, key);
+function renderInline(
+  tokens: readonly InlineToken[],
+  blockIndex: number,
+  key?: string,
+  options?: MarkdownRenderOptions,
+): UIElement {
+  return jsx(RichText, { runs: richTextRuns(tokens, blockIndex, options), selectable: true }, key);
 }
 
 /**
@@ -478,9 +570,10 @@ function responsiveInline(
   tokens: readonly InlineToken[],
   blockIndex: number,
   key: string,
+  options?: MarkdownRenderOptions,
 ): UIElement {
-  const runs = richTextRuns(tokens, blockIndex);
-  const fallback = renderInline(tokens, blockIndex, key);
+  const runs = richTextRuns(tokens, blockIndex, options);
+  const fallback = renderInline(tokens, blockIndex, key, options);
   return createViewportElement(
     ({ viewport }) =>
       withElementKey(
@@ -497,26 +590,58 @@ function responsiveInline(
   );
 }
 
-function richTextRuns(tokens: readonly InlineToken[], blockIndex: number): readonly RichTextRun[] {
-  return tokens.map((token, index) => {
+function richTextRuns(
+  tokens: readonly InlineToken[],
+  blockIndex: number,
+  options?: MarkdownRenderOptions,
+): readonly RichTextRun[] {
+  const runs: RichTextRun[] = [];
+  for (let index = 0; index < tokens.length; index += 1) {
+    const token = tokens[index];
+    if (token === undefined) continue;
     if (token.kind === "link") {
-      return {
+      runs.push({
         text: token.text,
         kind: "link",
         href: token.href,
+        ...richTextSlot(markdownPart(options, "link"), markdownPart(options, "underline")),
         linkCommandId: "markdown.open-link",
         linkActionId: linkActionId(token, blockIndex, index),
-      };
+      });
+      const linkUrl = markdownPart(options, "linkUrl");
+      if (linkUrl !== undefined) {
+        runs.push({ text: ` (${token.href})`, ...richTextSlot(linkUrl) });
+      }
+      continue;
     }
     if (token.kind === "emphasis") {
-      return { text: token.text, kind: "emphasis", strong: token.strong };
+      runs.push({
+        text: token.text,
+        kind: "emphasis",
+        strong: token.strong,
+        ...richTextSlot(markdownPart(options, token.strong ? "bold" : "italic")),
+      });
+      continue;
     }
-    if (token.kind === "code") return { text: token.text, kind: "code" };
+    if (token.kind === "code") {
+      runs.push({
+        text: token.text,
+        kind: "code",
+        ...richTextSlot(markdownPart(options, "code")),
+      });
+      continue;
+    }
     if (token.kind === "strike") {
-      return { text: token.text, style: { paint: { emphasis: ["dim"] } } };
+      runs.push({
+        text: token.text,
+        style: { paint: { emphasis: ["dim"] } },
+        ...richTextSlot(markdownPart(options, "strike")),
+      });
+      continue;
     }
-    return { text: token.text };
-  });
+    runs.push({ text: token.text });
+  }
+  return runs;
 }
 
 interface BoundedSource {

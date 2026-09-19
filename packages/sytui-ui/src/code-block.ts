@@ -11,7 +11,6 @@ import {
 
 import { graphemeMetrics, graphemeSegments } from "@sytui/controllers";
 import {
-  cells,
   disableBindings,
   fraction,
   mergeInteraction,
@@ -21,6 +20,7 @@ import {
 import { actionBindings, applyPartStyle, cleanProps, scopedView } from "./component-utils.ts";
 import { withResponsiveColumns } from "./responsive.ts";
 import { mergeUIClassName } from "./theme.ts";
+import { codeLineStyle, copyBinding, mergeCodeBindings } from "./code-block-style.ts";
 
 /** Text retained by one code surface before it is projected into rows. */
 export const MAX_CODE_BLOCK_SOURCE_LENGTH = 1_000_000;
@@ -91,6 +91,8 @@ export interface CodeBlockProps extends UICommonProps {
   readonly wrap?: boolean;
   /** First displayed source line number. */
   readonly lineNumberStart?: number;
+  /** Optional visual prefix applied after source highlighting. */
+  readonly linePrefix?: string;
   readonly showLineNumbers?: boolean;
   /** Keep source text selectable through the native text path. */
   readonly selectable?: boolean;
@@ -174,6 +176,7 @@ function prepareCodeBlock(props: CodeBlockProps & { readonly columns: number }):
     columns,
     wrap = false,
     lineNumberStart = 1,
+    linePrefix = "",
     showLineNumbers = false,
     selectable = true,
     focusCommandId = "code-block.focus",
@@ -200,6 +203,7 @@ function prepareCodeBlock(props: CodeBlockProps & { readonly columns: number }):
   const projection = materializeCodeLines(visible, normalizedLanguage, highlighter, noColor, {
     columns,
     lineNumberStart: boundedLineNumberStart(lineNumberStart),
+    linePrefix: boundedText(linePrefix, MAX_CODE_TOKEN_LENGTH),
     lineCount: lines.length,
     maxLines: limit,
     ownerId: rest.id,
@@ -215,8 +219,7 @@ function prepareCodeBlock(props: CodeBlockProps & { readonly columns: number }):
   const semanticValue = boundedText(source, 65_536);
   const description = codeDescription(normalizedLanguage, sourceTruncated || linesTruncated);
   const rootStyle = mergeUIStyle(rest.style, partStyles?.root?.style);
-  const disabled =
-    rootStyle?.interaction?.disabled === true || rest.semantics?.state?.disabled === true;
+  const disabled = codeBlockDisabled(rootStyle, rest.semantics);
   const ownBindings = [
     ...actionBindings(focusCommandId, `focus ${label}`, disabled, ["Enter"]),
     ...copyBinding(copyCommandId, label, disabled),
@@ -314,6 +317,7 @@ interface CodeLineProjection {
 interface CodeLineOptions {
   readonly columns: number;
   readonly lineCount: number;
+  readonly linePrefix: string;
   readonly lineNumberStart: number;
   readonly maxLines: number;
   readonly ownerId: UIKey | undefined;
@@ -436,6 +440,14 @@ function codeLine(
       ...(noColor ? {} : { className: "fg-muted" as const }),
     });
     children.push(applyPartStyle(lineNumberElement, options.partStyles?.lineNumber));
+  }
+  if (options.linePrefix.length > 0) {
+    const prefixElement = NativeText({
+      text: options.linePrefix,
+      selectable: options.selectable,
+      ...(noColor ? {} : { className: effectiveTokenClassName({ kind: "plain", text: "" }) }),
+    });
+    children.push(applyPartStyle(prefixElement, options.partStyles?.token));
   }
   children.push(
     ...tokens.map((token) => {
@@ -818,6 +830,13 @@ function boundedOffset(value: number): number {
   return Math.max(0, Math.min(MAX_CODE_BLOCK_SOURCE_LENGTH, Math.floor(value)));
 }
 
+function codeBlockDisabled(
+  style: UICommonProps["style"],
+  semantics: UICommonProps["semantics"],
+): boolean {
+  return style?.interaction?.disabled === true || semantics?.state?.disabled === true;
+}
+
 function lineNumberWidth(options: CodeLineOptions, lineIndex: number): number {
   return String(options.lineNumberStart + lineIndex).length;
 }
@@ -831,7 +850,11 @@ function lineNumberGutter(options: CodeLineOptions): number {
 function codeWidth(options: CodeLineOptions, lineCount: number): number {
   const columns = boundedColumns(options.columns);
   const gutter = lineNumberGutter({ ...options, lineCount });
-  return Math.max(1, columns - gutter);
+  const prefix = graphemeMetrics(options.linePrefix).widths.reduce(
+    (total, width) => total + width,
+    0,
+  );
+  return Math.max(1, columns - gutter - prefix);
 }
 
 function wrapCodeTokens(
@@ -860,45 +883,4 @@ function wrapCodeTokens(
   }
   if (rows.length === 1 && rows[0]?.length === 0) return Object.freeze([Object.freeze([])]);
   return Object.freeze(rows.map((row) => Object.freeze(row)));
-}
-
-function copyBinding(
-  commandId: string,
-  label: string,
-  disabled: boolean,
-): readonly UIActionBinding[] {
-  return [
-    Object.freeze({
-      commandId,
-      title: `copy ${label}`,
-      disabled,
-      keyboardRoutes: Object.freeze([{ keys: Object.freeze(["Control+C"]) }]),
-      pointerRoutes: Object.freeze([{ gesture: "context" as const, button: "secondary" as const }]),
-    }),
-  ];
-}
-
-function mergeCodeBindings(
-  source: readonly UIActionBinding[] | undefined,
-  defaults: readonly UIActionBinding[],
-): readonly UIActionBinding[] {
-  const bindings = [...(source ?? [])];
-  for (const binding of defaults) {
-    if (!bindings.some((candidate) => candidate.commandId === binding.commandId)) {
-      bindings.push(binding);
-    }
-  }
-  return Object.freeze(bindings);
-}
-
-function codeLineStyle(wrap: boolean) {
-  return {
-    layout: {
-      direction: "row" as const,
-      width: fraction(1),
-      height: cells(1),
-      overflow: wrap ? ("clip" as const) : ("scroll" as const),
-      overflowX: wrap ? ("clip" as const) : ("scroll" as const),
-    },
-  };
 }
