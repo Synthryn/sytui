@@ -6,7 +6,7 @@
 
 CodeBlock component.
 
-- **Catalogue revision:** `0.32`
+- **Catalogue revision:** `0.33`
 - **Group:** `content`
 
 ## Aliases
@@ -22,6 +22,7 @@ CodeBlock component.
 - `columns`
 - `wrap`
 - `lineNumberStart`
+- `linePrefix`
 - `showLineNumbers`
 - `selectable`
 - `focusCommandId`

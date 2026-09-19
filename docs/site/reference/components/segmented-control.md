@@ -6,7 +6,7 @@
 
 SegmentedControl component.
 
-- **Catalogue revision:** `0.32`
+- **Catalogue revision:** `0.33`
 - **Group:** `forms`
 
 ## Aliases

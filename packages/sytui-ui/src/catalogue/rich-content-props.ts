@@ -15,6 +15,7 @@ export const CODE_BLOCK_PROPS = [
   "columns",
   "wrap",
   "lineNumberStart",
+  "linePrefix",
   "showLineNumbers",
   "selectable",
   "focusCommandId",
@@ -25,6 +26,18 @@ export const CODE_BLOCK_PROPS = [
   "truncated",
   "highlighter",
   "noColor",
+] as const;
+export const MARKDOWN_PROPS = [
+  "source",
+  "chunks",
+  "controller",
+  "label",
+  "emptyLabel",
+  "streaming",
+  "highlighter",
+  "theme",
+  "partStyles",
+  "codeBlockIndent",
 ] as const;
 export const LOG_VIEWER_PROPS = [
   "entries",

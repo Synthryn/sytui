@@ -115,7 +115,12 @@ const MARKDOWN_THEME_SLOT_NAMES = Object.freeze([
   "strike",
 ] as const);
 
-type MarkdownSlotName = (typeof MARKDOWN_THEME_SLOT_NAMES)[number];
+export type MarkdownThemeSlotName =
+  | (typeof MARKDOWN_THEME_SLOT_NAMES)[number]
+  | "paragraph"
+  | "list"
+  | "item"
+  | "marker";
 
 export function markdownRenderOptions(input: MarkdownRenderInput): MarkdownRenderOptions {
   const theme = input.theme;
@@ -138,17 +143,25 @@ export function hasMarkdownLinkUrl(input: MarkdownRenderInput): boolean {
 
 export function markdownPart(
   options: MarkdownRenderOptions | undefined,
-  name: MarkdownSlotName,
+  name: MarkdownThemeSlotName,
+): UIPartStyle | undefined {
+  return markdownParts(options, [name]);
+}
+
+/** Merge all theme slots before applying all caller-owned part overrides. */
+export function markdownParts(
+  options: MarkdownRenderOptions | undefined,
+  names: readonly MarkdownThemeSlotName[],
 ): UIPartStyle | undefined {
   if (options === undefined) return undefined;
-  const theme = options.theme;
-  const themeSlot =
-    name === "code"
-      ? (theme?.code ?? theme?.inlineCode)
-      : name === "strike"
-        ? (theme?.strike ?? theme?.strikethrough)
-        : theme?.[name];
-  return mergeMarkdownSlot(normalizeMarkdownSlot(themeSlot, name), options.partStyles?.[name]);
+  let result: UIPartStyle | undefined;
+  for (const name of names) result = mergeMarkdownSlot(result, themePart(options.theme, name));
+  for (const name of names) {
+    result = mergeMarkdownSlot(result, options.partStyles?.[name]);
+    if (name === "code") result = mergeMarkdownSlot(result, options.partStyles?.inlineCode);
+    if (name === "strike") result = mergeMarkdownSlot(result, options.partStyles?.strikethrough);
+  }
+  return result;
 }
 
 export function richTextSlot(
@@ -176,7 +189,7 @@ export function markdownCodePartStyles(
 
 export function markdownQuotePartStyles(options: MarkdownRenderOptions): RichTextBlockPartStyles {
   const quote = markdownPart(options, "quote");
-  const marker = markdownPart(options, "quoteBorder");
+  const marker = markdownParts(options, ["quoteBorder", "marker"]);
   return {
     ...(quote === undefined ? {} : { quote }),
     ...(marker === undefined ? {} : { marker }),
@@ -184,8 +197,14 @@ export function markdownQuotePartStyles(options: MarkdownRenderOptions): RichTex
 }
 
 export function markdownListPartStyles(options: MarkdownRenderOptions): RichTextBlockPartStyles {
-  const marker = markdownPart(options, "listBullet");
-  return marker === undefined ? {} : { marker };
+  const list = markdownPart(options, "list");
+  const item = markdownPart(options, "item");
+  const marker = markdownParts(options, ["listBullet", "marker"]);
+  return {
+    ...(list === undefined ? {} : { list }),
+    ...(item === undefined ? {} : { item }),
+    ...(marker === undefined ? {} : { marker }),
+  };
 }
 
 export function boundedCodeBlockIndent(value: string | undefined): string {
@@ -206,6 +225,30 @@ function validateMarkdownTheme(theme: MarkdownTheme | undefined): void {
   if (theme.highlightCode !== undefined && typeof theme.highlightCode !== "function") {
     throw new TypeError("Markdown theme highlightCode must be a line-level CodeHighlighter");
   }
+}
+
+function themePart(
+  theme: MarkdownTheme | undefined,
+  name: MarkdownThemeSlotName,
+): UIPartStyle | undefined {
+  if (
+    theme === undefined ||
+    name === "paragraph" ||
+    name === "list" ||
+    name === "item" ||
+    name === "marker"
+  ) {
+    return undefined;
+  }
+  const slots =
+    name === "code"
+      ? [theme.code, theme.inlineCode]
+      : name === "strike"
+        ? [theme.strike, theme.strikethrough]
+        : [theme[name]];
+  let result: UIPartStyle | undefined;
+  for (const slot of slots) result = mergeMarkdownSlot(result, normalizeMarkdownSlot(slot, name));
+  return result;
 }
 
 function normalizeMarkdownSlot(

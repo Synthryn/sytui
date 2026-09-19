@@ -31,6 +31,7 @@ import {
   markdownCodePartStyles,
   markdownListPartStyles,
   markdownPart,
+  markdownParts,
   markdownQuotePartStyles,
   markdownRenderOptions,
   richTextSlot,
@@ -87,6 +88,7 @@ export type {
   MarkdownHighlighter,
   MarkdownPartStyles,
   MarkdownTheme,
+  MarkdownThemeSlotName,
   MarkdownThemeSlot,
 } from "./markdown-theme.ts";
 
@@ -573,7 +575,9 @@ function responsiveInline(
   options?: MarkdownRenderOptions,
 ): UIElement {
   const runs = richTextRuns(tokens, blockIndex, options);
-  const fallback = renderInline(tokens, blockIndex, key, options);
+  const paragraph = options === undefined ? undefined : markdownPart(options, "paragraph");
+  const fallback = applyPartStyle(renderInline(tokens, blockIndex, key, options), paragraph);
+  const partStyles = paragraph === undefined ? undefined : { paragraph };
   return createViewportElement(
     ({ viewport }) =>
       withElementKey(
@@ -581,6 +585,7 @@ function responsiveInline(
           blocks: [{ kind: "paragraph", runs }],
           columns: viewport.columns,
           gap: 0,
+          ...(partStyles === undefined ? {} : { partStyles }),
         }),
         key,
       ),
@@ -604,7 +609,7 @@ function richTextRuns(
         text: token.text,
         kind: "link",
         href: token.href,
-        ...richTextSlot(markdownPart(options, "link"), markdownPart(options, "underline")),
+        ...richTextSlot(markdownParts(options, ["link", "underline"])),
         linkCommandId: "markdown.open-link",
         linkActionId: linkActionId(token, blockIndex, index),
       });
@@ -627,7 +632,7 @@ function richTextRuns(
       runs.push({
         text: token.text,
         kind: "code",
-        ...richTextSlot(markdownPart(options, "code")),
+        ...richTextSlot(markdownParts(options, ["code"])),
       });
       continue;
     }
@@ -635,7 +640,7 @@ function richTextRuns(
       runs.push({
         text: token.text,
         style: { paint: { emphasis: ["dim"] } },
-        ...richTextSlot(markdownPart(options, "strike")),
+        ...richTextSlot(markdownParts(options, ["strike"])),
       });
       continue;
     }

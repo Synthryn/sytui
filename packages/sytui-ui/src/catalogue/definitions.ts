@@ -73,10 +73,12 @@ import {
   CODE_BLOCK_PROPS,
   CHART_PROPS,
   GAUGE_PROPS,
+  MARKDOWN_PROPS,
   MEDIA_PROPS,
   PROGRESS_PROPS,
   RICH_TEXT_PROPS,
 } from "./rich-content-props.ts";
+
 import { richContentDefinitions } from "./rich-content-definitions.ts";
 import {
   COMMAND_PALETTE_PROPS,
@@ -107,7 +109,39 @@ import {
   ASCII_HEADING_PROPS,
 } from "./public-props.ts";
 import { synchronizedDefinitions } from "./synchronized-definitions.ts";
-import type { CatalogueDefinition } from "./registry-types.ts";
+import type { CatalogueContract, CatalogueDefinition } from "./registry-types.ts";
+
+const MARKDOWN_CONTRACT: CatalogueContract = {
+  parts: [
+    "root",
+    "heading",
+    "link",
+    "linkUrl",
+    "code",
+    "inlineCode",
+    "codeBlock",
+    "codeBlockBorder",
+    "quote",
+    "quoteBorder",
+    "hr",
+    "listBullet",
+    "bold",
+    "italic",
+    "underline",
+    "strike",
+    "strikethrough",
+    "paragraph",
+    "list",
+    "item",
+    "marker",
+  ],
+  states: ["default", "empty", "truncated"],
+  dataAttributes: ["data-part", "data-state", "data-empty", "data-truncated"],
+  events: [],
+  semantics: ["region"],
+  defaultRecipe: null,
+  recipePrecedence: ["defaultRecipe", "className", "style", "partStyles"],
+};
 
 const sampleText = Text({ text: "Example" });
 const inspection = Object.freeze({ legend: [], layers: [], truncated: false });
@@ -295,9 +329,18 @@ export const DEFINITIONS: readonly CatalogueDefinition[] = Object.freeze([
   component(RichText, "RichText", "content", RICH_TEXT_PROPS, contentStates, {
     runs: [{ text: "Example" }],
   }),
-  component(Markdown, "Markdown", "content", ["source", "chunks", "streaming"], contentStates, {
-    source: "# Example",
-  }),
+  component(
+    Markdown,
+    "Markdown",
+    "content",
+    MARKDOWN_PROPS,
+    contentStates,
+    { source: "# Example" },
+    {},
+    [],
+    undefined,
+    MARKDOWN_CONTRACT,
+  ),
   component(CodeBlock, "CodeBlock", "content", CODE_BLOCK_PROPS, contentStates, {
     code: "const value = 1;",
   }),

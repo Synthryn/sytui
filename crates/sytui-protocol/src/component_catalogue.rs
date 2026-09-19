@@ -7,14 +7,14 @@
 /// Stable identity of the component catalogue contract.
 pub const COMPONENT_CATALOGUE_CONTRACT_ID: &str = "sytui.component-catalogue";
 /// Immutable major.minor component catalogue revision.
-pub const COMPONENT_CATALOGUE_REVISION: &str = "0.32";
+pub const COMPONENT_CATALOGUE_REVISION: &str = "0.33";
 /// Digest algorithm used by the canonical component catalogue bytes.
 pub const COMPONENT_CATALOGUE_HASH_ALGORITHM: &str = "sha256";
 /// Digest scope used by the canonical component catalogue bytes.
 pub const COMPONENT_CATALOGUE_DIGEST_SCOPE: &str = "canonical-json-with-hash-omitted";
 /// SHA-256 digest of the canonical component catalogue bytes.
 pub const COMPONENT_CATALOGUE_HASH: &str =
-    "f0252cc68cebb271b1a54615b5fa24d4053aa60dd3a9987fc48549ff83a52618";
+    "083487479a78e101d970e23459d11f0a23f760969a0903b24f8dcfe5020125e5";
 
 /// Recipe metadata shared by all component projections.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -494,6 +494,7 @@ pub const COMPONENT_CATALOGUE: &[ComponentCatalogueMetadata] = &[
             "columns",
             "wrap",
             "lineNumberStart",
+            "linePrefix",
             "showLineNumbers",
             "selectable",
             "focusCommandId",
@@ -1473,9 +1474,42 @@ pub const COMPONENT_CATALOGUE: &[ComponentCatalogueMetadata] = &[
         aliases: &[],
         group: "content",
         description: "Markdown component.",
-        props: &["source", "chunks", "streaming"],
+        props: &[
+            "source",
+            "chunks",
+            "controller",
+            "label",
+            "emptyLabel",
+            "streaming",
+            "highlighter",
+            "theme",
+            "partStyles",
+            "codeBlockIndent",
+        ],
         states: &["default", "empty", "truncated"],
-        parts: &["root"],
+        parts: &[
+            "root",
+            "heading",
+            "link",
+            "linkUrl",
+            "code",
+            "inlineCode",
+            "codeBlock",
+            "codeBlockBorder",
+            "quote",
+            "quoteBorder",
+            "hr",
+            "listBullet",
+            "bold",
+            "italic",
+            "underline",
+            "strike",
+            "strikethrough",
+            "paragraph",
+            "list",
+            "item",
+            "marker",
+        ],
         data_attributes: &["data-part", "data-state", "data-empty", "data-truncated"],
         events: &[],
         semantics: &["region"],

@@ -6,7 +6,7 @@
 
 Markdown component.
 
-- **Catalogue revision:** `0.32`
+- **Catalogue revision:** `0.33`
 - **Group:** `content`
 
 ## Aliases
@@ -17,7 +17,14 @@ Markdown component.
 
 - `source`
 - `chunks`
+- `controller`
+- `label`
+- `emptyLabel`
 - `streaming`
+- `highlighter`
+- `theme`
+- `partStyles`
+- `codeBlockIndent`
 
 ## States
 
@@ -28,6 +35,26 @@ Markdown component.
 ## Parts
 
 - `root`
+- `heading`
+- `link`
+- `linkUrl`
+- `code`
+- `inlineCode`
+- `codeBlock`
+- `codeBlockBorder`
+- `quote`
+- `quoteBorder`
+- `hr`
+- `listBullet`
+- `bold`
+- `italic`
+- `underline`
+- `strike`
+- `strikethrough`
+- `paragraph`
+- `list`
+- `item`
+- `marker`
 
 ## Data attributes
 

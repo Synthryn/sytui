@@ -603,6 +603,7 @@ export type {
   MarkdownPartStyles,
   MarkdownProps,
   MarkdownTheme,
+  MarkdownThemeSlotName,
   MarkdownThemeSlot,
 } from "./markdown.ts";
 export { Composer } from "./composer.ts";

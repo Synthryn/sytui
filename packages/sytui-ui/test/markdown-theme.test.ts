@@ -94,6 +94,56 @@ describe("public Markdown theme slots", () => {
     expect(bold?.props.className).toContain("theme-bold");
     expect(bold?.props.className).toContain("part-bold");
     expect(bold?.props.style).toMatchObject({ paint: { foreground: "success" } });
+
+    const linkSurface = Markdown({
+      source: "[docs](https://example.test/docs)",
+      theme: {
+        link: { style: { paint: { foreground: "danger" } } },
+        underline: { style: { paint: { foreground: "warning" } } },
+      },
+      partStyles: {
+        link: { className: "fg-success", style: { paint: { foreground: "success" } } },
+        underline: { className: "bold", style: { paint: { foreground: "accent" } } },
+      },
+    });
+    const link = descendants(linkSurface).find((element) => element.props.kind === "link");
+    expect(link?.props.className).toContain("fg-success");
+    expect(link?.props.className).toContain("bold");
+    expect(link?.props.style).toMatchObject({ paint: { foreground: "accent" } });
+  });
+
+  it("keeps every public Markdown part observable", () => {
+    const partStyles = {
+      root: { className: "bg-surface" },
+      heading: { className: "fg-danger" },
+      link: { className: "fg-success" },
+      linkUrl: { className: "fg-warning" },
+      code: { className: "underline" },
+      inlineCode: { className: "bold" },
+      codeBlock: { className: "fg-accent" },
+      codeBlockBorder: { className: "border-danger" },
+      quote: { className: "italic" },
+      quoteBorder: { className: "dim" },
+      hr: { className: "fg-muted" },
+      listBullet: { className: "fg-accent" },
+      bold: { className: "bold" },
+      italic: { className: "italic" },
+      underline: { className: "underline" },
+      strike: { className: "dim" },
+      strikethrough: { className: "fg-warning" },
+      paragraph: { className: "bg-raised" },
+      list: { className: "bg-canvas" },
+      item: { className: "bg-surface" },
+      marker: { className: "fg-text" },
+    } as const;
+    const classes = descendants(Markdown({ source, partStyles }))
+      .map((element) => element.props.className)
+      .filter((className): className is string => typeof className === "string")
+      .join(" ");
+
+    for (const part of Object.values(partStyles)) {
+      expect(classes).toContain(part.className);
+    }
   });
 
   it("keeps highlighting line-scoped and applies indentation after highlighting", () => {
