@@ -559,29 +559,31 @@ function recoverScavengeCursorRetiredStage(
       return;
     const entries = readScavengeCursorRetiredEntries(stagePath, budget);
     if (entries === null || entries.some((entry) => entry !== PRIVATE_RUNTIME_CURSOR_FILE)) return;
-    const stagedCursor = join(stagePath, PRIVATE_RUNTIME_CURSOR_FILE);
-    const stagedStats = lstatSync(stagedCursor);
-    if (!isPrivateRuntimeLockStats(stagedStats) || stagedStats.nlink !== 1) return;
-    const canonical = inspectScavengeCursorPath(join(location.path, PRIVATE_RUNTIME_CURSOR_FILE));
-    if (canonical === "missing") {
-      const retired = retirePrivateRuntimeEntry(
-        stagedCursor,
-        stagedStats.dev,
-        stagedStats.ino,
-        join(location.path, PRIVATE_RUNTIME_CURSOR_FILE),
-        location.descriptor,
-        location.device,
-        location.inode,
-        budget,
-        { path: location.path, device: location.device, inode: location.inode },
-      );
-      if (retired.outcome !== "retired") return;
-    } else if (canonical === "valid") {
-      consumeCleanupBudget(budget);
-      const current = lstatSync(stagedCursor);
-      if (current.dev !== stagedStats.dev || current.ino !== stagedStats.ino) return;
-      unlinkSync(stagedCursor);
-    } else return;
+    if (entries.length !== 0) {
+      const stagedCursor = join(stagePath, PRIVATE_RUNTIME_CURSOR_FILE);
+      const stagedStats = lstatSync(stagedCursor);
+      if (!isPrivateRuntimeLockStats(stagedStats) || stagedStats.nlink !== 1) return;
+      const canonical = inspectScavengeCursorPath(join(location.path, PRIVATE_RUNTIME_CURSOR_FILE));
+      if (canonical === "missing") {
+        const retired = retirePrivateRuntimeEntry(
+          stagedCursor,
+          stagedStats.dev,
+          stagedStats.ino,
+          join(location.path, PRIVATE_RUNTIME_CURSOR_FILE),
+          location.descriptor,
+          location.device,
+          location.inode,
+          budget,
+          { path: location.path, device: location.device, inode: location.inode },
+        );
+        if (retired.outcome !== "retired") return;
+      } else if (canonical === "valid") {
+        consumeCleanupBudget(budget);
+        const current = lstatSync(stagedCursor);
+        if (current.dev !== stagedStats.dev || current.ino !== stagedStats.ino) return;
+        unlinkSync(stagedCursor);
+      } else return;
+    }
     closePrivateRuntimeDescriptor(stageDescriptor);
     stageDescriptor = null;
     removePrivateRuntimeDirectoryEntryAttested(

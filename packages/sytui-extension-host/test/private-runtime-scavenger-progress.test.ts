@@ -341,6 +341,47 @@ describe("private runtime scavenger progress", () => {
     },
   );
 
+  it.skipIf(!supportedRuntime)("recovers an empty cursor retirement stage", async () => {
+    const runtimeRoot = mkdtempSync(join(tmpdir(), "sytui-empty-cursor-runtime-root-"));
+    const home = mkdtempSync(join(tmpdir(), "sytui-empty-cursor-home-"));
+    const scavengeUrl = pathToFileURL(
+      fileURLToPath(new URL("../src/private-runtime-scavenge.ts", import.meta.url)),
+    ).href;
+    const source = [
+      'import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";',
+      'import { join } from "node:path";',
+      `const root = ${JSON.stringify(runtimeRoot)};`,
+      `const home = ${JSON.stringify(home)};`,
+      `const scavengeUrl = ${JSON.stringify(scavengeUrl)};`,
+      "const cursorRoot = join(home, '.sytui');",
+      "mkdirSync(cursorRoot, 0o700);",
+      "const stage = mkdtempSync(join(cursorRoot, `.sytui-scavenge-cursor-retired-${String(process.pid)}-`));",
+      "const { scavengePrivateRuntimeDirectories } = await import(scavengeUrl);",
+      "scavengePrivateRuntimeDirectories(() => {}, () => {});",
+      "const cursorPath = join(cursorRoot, '.sytui-scavenge-cursor');",
+      "const cursor = existsSync(cursorPath) ? readFileSync(cursorPath, 'utf8').split('\\n', 1)[0] : null;",
+      "process.stdout.write(JSON.stringify({ stage: existsSync(stage), cursor }));",
+    ].join("\n");
+    const environment: NodeJS.ProcessEnv = {
+      ...process.env,
+      NODE_ENV: "production",
+      HOME: home,
+      TMPDIR: runtimeRoot,
+    };
+    delete environment.SYTUI_TEST_PRIVATE_RUNTIME_ROOT;
+    try {
+      const result = await runProbe(source, environment);
+      expect(result.status).toBe(0);
+      expect(result.stderr).toBe("");
+      expect(result.stdout).toBe(
+        JSON.stringify({ stage: false, cursor: "sytui-scavenge-cursor-v3" }),
+      );
+    } finally {
+      rmSync(runtimeRoot, { recursive: true, force: true });
+      rmSync(home, { recursive: true, force: true });
+    }
+  });
+
   it.skipIf(!supportedRuntime)(
     "preserves quarantine authority across a forced resumed failure and retry",
     async () => {
