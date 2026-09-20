@@ -52,12 +52,17 @@ test("native inventory excludes workspace and producer dev-only feature activati
   const windowsSys = inventory.packages.find((candidate) => candidate.name === "windows-sys");
   assert.ok(windowsSys);
   assert.deepEqual(windowsSys.features, [
+    "default",
     "Win32",
     "Win32_Foundation",
+    "Win32_Networking",
+    "Win32_Networking_WinSock",
     "Win32_Storage",
     "Win32_Storage_FileSystem",
     "Win32_System",
     "Win32_System_Console",
+    "Win32_System_Diagnostics",
+    "Win32_System_Diagnostics_Debug",
   ]);
 });
 
