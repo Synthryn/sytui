@@ -165,6 +165,92 @@ describe("private runtime scavenger progress", () => {
   );
 
   it.skipIf(!supportedRuntime)(
+    "keeps active partition progress when a priority retry consumes its budget",
+    async () => {
+      const runtimeRoot = mkdtempSync(join(tmpdir(), "sytui-priority-budget-"));
+      const scavengeUrl = pathToFileURL(
+        fileURLToPath(new URL("../src/private-runtime-scavenge.ts", import.meta.url)),
+      ).href;
+      const cursorUrl = pathToFileURL(
+        fileURLToPath(new URL("../src/private-runtime-scavenge-cursor.ts", import.meta.url)),
+      ).href;
+      const source = [
+        'import fs, { existsSync, lstatSync, mkdirSync, rmSync } from "node:fs";',
+        'import { syncBuiltinESMExports } from "node:module";',
+        'import { join } from "node:path";',
+        `const root = ${JSON.stringify(runtimeRoot)};`,
+        `const cursorUrl = ${JSON.stringify(cursorUrl)};`,
+        `const scavengeUrl = ${JSON.stringify(scavengeUrl)};`,
+        "const { partitionForName } = await import(cursorUrl);",
+        "let activeName = null; for (let index = 0; index < 100_000; index += 1) { const candidate = `sytui-node-worker-2000000000-active${String(index)}`; if (partitionForName(candidate) === 0) { activeName = candidate; break; } }",
+        "let priorityName = null; for (let index = 0; index < 100_000; index += 1) { const candidate = `sytui-node-worker-quarantine-2000000000-priority-token${String(index)}`; if (partitionForName(candidate) !== 0) { priorityName = candidate; break; } }",
+        "if (activeName === null || priorityName === null) process.exit(71);",
+        "mkdirSync(join(root, activeName), 0o700); mkdirSync(join(root, priorityName), 0o700);",
+        "const originalOpendir = fs.opendirSync; fs.opendirSync = (path, ...arguments_) => { const directory = originalOpendir(path, ...arguments_); const entries = []; for (;;) { const entry = directory.readSync(); if (entry === null) break; entries.push(entry); } directory.closeSync(); entries.sort((left, right) => Number(right.name === priorityName) - Number(left.name === priorityName)); let index = 0; return { readSync: () => entries[index++] ?? null, closeSync: () => {} }; };",
+        "syncBuiltinESMExports();",
+        `const { scavengePrivateRuntimeDirectories } = await import(scavengeUrl);`,
+        "scavengePrivateRuntimeDirectories((directory) => { if (directory.endsWith(activeName)) rmSync(directory, { recursive: true, force: true }); }, (_directory, _pid, budget) => { while (budget.work < budget.maxWork) budget.work += 1; });",
+        "process.stdout.write(JSON.stringify({ active: existsSync(join(root, activeName)), priority: existsSync(join(root, priorityName)), activeIdentity: existsSync(join(root, activeName)) ? lstatSync(join(root, activeName)).isDirectory() : false }));",
+      ].join("\n");
+      try {
+        const result = await runProbe(source, testEnvironment(runtimeRoot));
+        expect(result.status).toBe(0);
+        expect(result.stderr).toBe("");
+        expect(result.stdout).toBe(
+          JSON.stringify({ active: false, priority: true, activeIdentity: false }),
+        );
+      } finally {
+        rmSync(runtimeRoot, { recursive: true, force: true });
+      }
+    },
+  );
+
+  it.skipIf(!supportedRuntime)(
+    "continues a root-specific legacy scan past more than 64 noise entries",
+    async () => {
+      const runtimeRoot = mkdtempSync(join(tmpdir(), "sytui-legacy-noise-root-"));
+      const home = mkdtempSync(join(tmpdir(), "sytui-legacy-noise-home-"));
+      const scavengeUrl = pathToFileURL(
+        fileURLToPath(new URL("../src/private-runtime-scavenge.ts", import.meta.url)),
+      ).href;
+      const cursorUrl = pathToFileURL(
+        fileURLToPath(new URL("../src/private-runtime-scavenge-cursor.ts", import.meta.url)),
+      ).href;
+      const source = [
+        'import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";',
+        'import { join } from "node:path";',
+        `const root = ${JSON.stringify(runtimeRoot)};`,
+        `const scavengeUrl = ${JSON.stringify(scavengeUrl)};`,
+        `const cursorUrl = ${JSON.stringify(cursorUrl)};`,
+        "const { partitionForName } = await import(cursorUrl);",
+        "const currentRoot = join(root, `sytui-private-runtime-${String(process.getuid())}`); mkdirSync(currentRoot, 0o700);",
+        "for (let index = 0; index < 80; index += 1) writeFileSync(join(root, `noise-${String(index)}`), 'x');",
+        "let candidate = null; for (let index = 0; index < 100_000; index += 1) { const name = `sytui-node-worker-2000000000-legacy${String(index)}`; if (partitionForName(name) === 0) { candidate = name; break; } }",
+        "if (candidate === null) process.exit(71);",
+        "mkdirSync(join(root, candidate), 0o700);",
+        "let remove = false; const { scavengePrivateRuntimeDirectories } = await import(scavengeUrl); const run = () => scavengePrivateRuntimeDirectories((directory) => { if (remove && directory.endsWith(candidate)) rmSync(directory, { recursive: true, force: true }); }, () => {}); run(); remove = true; run();",
+        "process.stdout.write(JSON.stringify({ removed: !existsSync(join(root, candidate)), currentRoot: existsSync(currentRoot) }));",
+      ].join("\n");
+      const environment: NodeJS.ProcessEnv = {
+        ...process.env,
+        NODE_ENV: "production",
+        HOME: home,
+        TMPDIR: runtimeRoot,
+      };
+      delete environment.SYTUI_TEST_PRIVATE_RUNTIME_ROOT;
+      try {
+        const result = await runProbe(source, environment);
+        expect(result.status).toBe(0);
+        expect(result.stderr).toBe("");
+        expect(result.stdout).toBe(JSON.stringify({ removed: true, currentRoot: true }));
+      } finally {
+        rmSync(runtimeRoot, { recursive: true, force: true });
+        rmSync(home, { recursive: true, force: true });
+      }
+    },
+  );
+
+  it.skipIf(!supportedRuntime)(
     "recovers cursor retirement stages from the distinct cursor directory",
     async () => {
       const runtimeRoot = mkdtempSync(join(tmpdir(), "sytui-cursor-runtime-root-"));
