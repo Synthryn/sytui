@@ -1,0 +1,162 @@
+import { describe, expect, it } from "vitest";
+
+import {
+  createNativeCompletionReceipt,
+  nativeCompletionReceiptEvidence,
+  nativeCompletionReceiptProof,
+  summarizeNativeCompletions,
+  type NativeCompletionProjection,
+  type NativeCompletionReceipt,
+} from "../src/benchmarks-native-completion.ts";
+import { runNativeW08 } from "../src/benchmarks-native-workloads.ts";
+
+const artifactHash = "a".repeat(64);
+
+function receipt(
+  transaction: string,
+  durations: Pick<
+    NativeCompletionReceipt,
+    | "engineCommitMicros"
+    | "schedulingWaitMicros"
+    | "completionDrainMicros"
+    | "frameProjectionMicros"
+  >,
+): NativeCompletionReceipt {
+  return Object.freeze({
+    artifactHash,
+    drainedEvents: 1,
+    frameHash: "frame-hash",
+    geometryHash: "geometry-hash",
+    hitRegions: 1,
+    nodeCount: 2,
+    placements: 2,
+    readyEvents: 1,
+    revision: "0.1",
+    transaction,
+    ...durations,
+  });
+}
+
+describe("native completion subphase receipts", () => {
+  it("keeps receipt proof fixed-size while retaining timing evidence separately", () => {
+    const value = receipt("1", {
+      completionDrainMicros: 7,
+      engineCommitMicros: 2,
+      frameProjectionMicros: 3,
+      schedulingWaitMicros: 5,
+    });
+
+    expect(nativeCompletionReceiptProof(value)).toEqual({
+      artifactHash,
+      drainedEvents: 1,
+      frameHash: "frame-hash",
+      geometryHash: "geometry-hash",
+      hitRegions: 1,
+      nodeCount: 2,
+      placements: 2,
+      readyEvents: 1,
+      revision: "0.1",
+      transaction: "1",
+    });
+    expect(nativeCompletionReceiptEvidence(value)).toMatchObject({
+      completionDrainMicros: 7,
+      engineCommitMicros: 2,
+      frameProjectionMicros: 3,
+      schedulingWaitMicros: 5,
+    });
+  });
+
+  it("selects the dominant subphase without overlapping totals", () => {
+    const summary = summarizeNativeCompletions([
+      receipt("1", {
+        completionDrainMicros: 7,
+        engineCommitMicros: 2,
+        frameProjectionMicros: 3,
+        schedulingWaitMicros: 5,
+      }),
+      receipt("2", {
+        completionDrainMicros: 1,
+        engineCommitMicros: 4,
+        frameProjectionMicros: 1,
+        schedulingWaitMicros: 2,
+      }),
+    ]);
+
+    expect(summary.dominantSubphase).toBe("completion-drain");
+    expect(summary.dominantMicros).toBe(8);
+    expect(summary.totals).toEqual({
+      completionDrainMicros: 8,
+      engineCommitMicros: 6,
+      frameProjectionMicros: 4,
+      schedulingWaitMicros: 7,
+    });
+  });
+
+  it("fails closed for an unverified artifact or mixed artifact receipts", () => {
+    const projection: NativeCompletionProjection = {
+      applied: {
+        columns: 1,
+        geometry: { geometryHash: "geometry", placements: [] },
+        rootEpoch: "1",
+        rows: 1,
+        sceneRevision: "1",
+        sessionGeneration: "1",
+        transaction: "1",
+      },
+      frameHash: null,
+      geometryHash: "geometry",
+      hitRegions: 0,
+      placements: 0,
+    };
+    expect(() =>
+      createNativeCompletionReceipt(
+        "not-a-digest",
+        "1",
+        {
+          completionDrainMicros: 1,
+          engineCommitMicros: 1,
+          frameProjectionMicros: 1,
+          schedulingWaitMicros: 1,
+        },
+        projection,
+        1,
+        1,
+        1,
+      ),
+    ).toThrow("artifact identity is invalid");
+
+    expect(() =>
+      summarizeNativeCompletions([
+        receipt("1", {
+          completionDrainMicros: 1,
+          engineCommitMicros: 1,
+          frameProjectionMicros: 1,
+          schedulingWaitMicros: 1,
+        }),
+        Object.freeze({
+          ...receipt("2", {
+            completionDrainMicros: 1,
+            engineCommitMicros: 1,
+            frameProjectionMicros: 1,
+            schedulingWaitMicros: 1,
+          }),
+          artifactHash: "b".repeat(64),
+        }),
+      ]),
+    ).toThrow("different artifacts");
+  });
+
+  it("attaches dominant subphase evidence to every W08 route", () => {
+    let now = 0;
+    const execution = runNativeW08(() => {
+      now += 10;
+      return now;
+    });
+
+    expect(execution.completionEvidence).toHaveLength(12);
+    expect(execution.phases["native-scheduling-wait"]).toBeGreaterThan(0);
+    expect(execution.phases["native-completion-drain"]).toBeGreaterThan(0);
+    expect(execution.phases["native-frame-projection"]).toBeGreaterThan(0);
+    expect(JSON.stringify(execution.completionEvidence)).toContain('"dominantSubphase"');
+  }, 120_000);
+});

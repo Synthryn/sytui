@@ -40,7 +40,9 @@ const PHASES: readonly BenchmarkPhase[] = Object.freeze([
   "composition",
   "interaction",
   "adapter",
-  "native-completion",
+  "native-scheduling-wait",
+  "native-completion-drain",
+  "native-frame-projection",
   "native-input",
   "native-output",
 ]);

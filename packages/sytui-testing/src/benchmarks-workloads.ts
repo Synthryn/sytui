@@ -19,6 +19,7 @@ import {
 export interface WorkloadExecution {
   readonly variant: string;
   readonly correctness: JsonValue;
+  readonly completionEvidence?: JsonValue;
   readonly phases: Readonly<Record<BenchmarkPhase, number>>;
   readonly counters: BenchmarkCounters;
 }
@@ -40,7 +41,9 @@ const PHASES: readonly BenchmarkPhase[] = Object.freeze([
   "composition",
   "interaction",
   "adapter",
-  "native-completion",
+  "native-scheduling-wait",
+  "native-completion-drain",
+  "native-frame-projection",
   "native-input",
   "native-output",
 ]);
@@ -77,7 +80,9 @@ export function emptyPhases(): Record<BenchmarkPhase, number> {
     composition: 0,
     interaction: 0,
     layout: 0,
-    "native-completion": 0,
+    "native-scheduling-wait": 0,
+    "native-completion-drain": 0,
+    "native-frame-projection": 0,
     "native-input": 0,
     "native-output": 0,
     unicode: 0,

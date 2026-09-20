@@ -143,6 +143,25 @@ export type {
   NativeAdapterProbeReport,
 } from "./benchmarks-native-adapter.ts";
 export {
+  NATIVE_COMPLETION_RECEIPT_REVISION,
+  NATIVE_COMPLETION_SUBPHASES,
+  attestedNativeArtifactHash,
+  createNativeCompletionReceipt,
+  nativeCompletionReceiptProof,
+  nativeCompletionReceiptEvidence,
+  nativeCompletionSummaryEvidence,
+  nativeCompletionSummaryProof,
+  projectNativeCompletionFrame,
+  summarizeNativeCompletions,
+} from "./benchmarks-native-completion.ts";
+export type {
+  NativeCompletionDurations,
+  NativeCompletionProjection,
+  NativeCompletionReceipt,
+  NativeCompletionSubphase,
+  NativeCompletionSummary,
+} from "./benchmarks-native-completion.ts";
+export {
   HIT_TEST_BENCHMARK_REVISION,
   HIT_TEST_REGION_COUNTS,
   runHitTestBenchmarks,

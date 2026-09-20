@@ -3,6 +3,11 @@ import type { JsonValue } from "@sytui/spec";
 
 import { BenchmarkFailure, type BenchmarkPhase } from "./benchmarks.ts";
 import {
+  nativeCompletionReceiptEvidence,
+  nativeCompletionSummaryEvidence,
+  summarizeNativeCompletions,
+} from "./benchmarks-native-completion.ts";
+import {
   baseCounters,
   emptyPhases,
   finish,
@@ -257,6 +262,7 @@ export function runNativeW02(nowMicros: () => number): WorkloadExecution {
   const phases = emptyPhases();
   const counters = baseCounters();
   const outcomes: JsonValue[] = [];
+  const completionEvidence: JsonValue[] = [];
   const mutationPercentages = [0, 1, 10, 100];
   for (const percentage of mutationPercentages) {
     const mutationCount = Math.min(
@@ -292,6 +298,21 @@ export function runNativeW02(nowMicros: () => number): WorkloadExecution {
       );
     }
     const finalGeometry = nativeGeometry(finalCommit);
+    const completionReceipts = result.commits.map((commit) => commit.completionReceipt);
+    if (completionReceipts.some((receipt) => receipt === undefined)) {
+      throw new BenchmarkFailure(
+        "SYTUI_BENCHMARK_INVALID_MEASUREMENT",
+        "native W02 completion evidence was not attested",
+      );
+    }
+    const attestedReceipts = completionReceipts.filter(
+      (receipt): receipt is NonNullable<typeof receipt> => receipt !== undefined,
+    );
+    const completionSummary = summarizeNativeCompletions(attestedReceipts);
+    completionEvidence.push({
+      receipts: attestedReceipts.map(nativeCompletionReceiptEvidence),
+      summary: nativeCompletionSummaryEvidence(completionSummary),
+    });
     outcomes.push({
       mutableNodeCount: W02_MUTABLE_NODE_COUNT,
       mutationPercent: percentage,
@@ -306,7 +327,7 @@ export function runNativeW02(nowMicros: () => number): WorkloadExecution {
       revision: finalCommit.applied.sceneRevision,
     });
   }
-  return finish("5k-retained-tree-mutation-sweep", outcomes, phases, counters);
+  return finish("5k-retained-tree-mutation-sweep", outcomes, phases, counters, completionEvidence);
 }
 
 /** Exercise Unicode through the native frame witness, not a TypeScript renderer. */
@@ -348,6 +369,7 @@ export function runNativeW08(nowMicros: () => number): WorkloadExecution {
   const phases = emptyPhases();
   const counters = baseCounters();
   const routes: JsonValue[] = [];
+  const completionEvidence: JsonValue[] = [];
   const dimensions = [
     { columns: 1, rows: 1, spans: 0 },
     { columns: 20, rows: 1, spans: 1 },
@@ -373,6 +395,17 @@ export function runNativeW08(nowMicros: () => number): WorkloadExecution {
       );
       recordNativeCounters(counters, commit);
       const geometry = nativeGeometry(commit);
+      if (commit.completionReceipt === undefined) {
+        throw new BenchmarkFailure(
+          "SYTUI_BENCHMARK_INVALID_MEASUREMENT",
+          "native W08 completion evidence was not attested",
+        );
+      }
+      const completionSummary = summarizeNativeCompletions([commit.completionReceipt]);
+      completionEvidence.push({
+        receipts: [nativeCompletionReceiptEvidence(commit.completionReceipt)],
+        summary: nativeCompletionSummaryEvidence(completionSummary),
+      });
       routes.push({
         dimensions: size,
         frame: commit.applied.nativeFrame?.frameHash ?? null,
@@ -381,7 +414,13 @@ export function runNativeW08(nowMicros: () => number): WorkloadExecution {
       });
     }
   }
-  return finish("native-sparse-full-composition-across-routes", routes, phases, counters);
+  return finish(
+    "native-sparse-full-composition-across-routes",
+    routes,
+    phases,
+    counters,
+    completionEvidence,
+  );
 }
 
 export function runNativeW07(nowMicros: () => number): WorkloadExecution {

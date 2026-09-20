@@ -26,8 +26,8 @@ import {
 } from "./benchmarks-workloads.ts";
 
 export const BENCHMARK_REVISION = "0.1" as const;
-/** Phase names distinguish native end-to-end timings from TS pipeline phases. */
-export const BENCHMARK_PHASE_REVISION = "0.2" as const;
+/** Phase names distinguish native completion subphases from TS pipeline phases. */
+export const BENCHMARK_PHASE_REVISION = "0.3" as const;
 
 export type TierAWorkload = "W00" | "W01" | "W02" | "W03" | "W04" | "W07" | "W08" | "W09";
 
@@ -49,7 +49,9 @@ export type BenchmarkPhase =
   | "composition"
   | "interaction"
   | "adapter"
-  | "native-completion"
+  | "native-scheduling-wait"
+  | "native-completion-drain"
+  | "native-frame-projection"
   | "native-input"
   | "native-output";
 
@@ -68,6 +70,7 @@ export interface BenchmarkMeasurement {
   readonly workloadId: TierAWorkload;
   readonly variant: string;
   readonly result: BenchmarkResult;
+  readonly completionEvidence?: JsonValue;
   readonly phases: Readonly<Record<BenchmarkPhase, number>>;
   readonly counters: BenchmarkCounters;
   readonly samplesMicros: readonly number[];
@@ -147,7 +150,9 @@ const PHASES: readonly BenchmarkPhase[] = Object.freeze([
   "composition",
   "interaction",
   "adapter",
-  "native-completion",
+  "native-scheduling-wait",
+  "native-completion-drain",
+  "native-frame-projection",
   "native-input",
   "native-output",
 ]);
@@ -309,6 +314,7 @@ function measureWorkload(
   const counterTotals = emptyCounters();
   let correctnessHash: string | null = null;
   let variant = "default";
+  let completionEvidence: JsonValue | undefined;
   let peakRss = 0;
   let cpuMicros = 0;
 
@@ -335,6 +341,7 @@ function measureWorkload(
     peakRss = Math.max(peakRss, beforeRss, afterRss);
     if (afterCpu !== null) cpuMicros += afterCpu.user + afterCpu.system;
     variant = execution.variant;
+    completionEvidence ??= execution.completionEvidence;
     for (const phaseName of PHASES) phaseTotals[phaseName] += execution.phases[phaseName];
     addCounters(counterTotals, execution.counters);
 
@@ -378,6 +385,7 @@ function measureWorkload(
   return Object.freeze({
     phaseRevision: BENCHMARK_PHASE_REVISION,
     counters: averageCounters(counterTotals, samples),
+    ...(completionEvidence === undefined ? {} : { completionEvidence }),
     phases: averagePhases(phaseTotals, samples),
     result,
     samplesMicros: Object.freeze([...timings]),
