@@ -29,7 +29,16 @@ const TAR_COMMAND = process.platform === "win32" ? "tar.exe" : "tar";
 const SOURCE_REVISION_PATTERN = /^[0-9a-f]{40}$/u;
 const SHA256_PATTERN = /^[0-9a-f]{64}$/u;
 const INTEGRITY_PATTERN = /^sha512-[A-Za-z0-9+/]+=*$/u;
-const GITHUB_SCOPE = "@sytui";
+const OWNER_PATTERN = /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/u;
+const REPOSITORY_PART_PATTERN = /^[A-Za-z0-9](?:[A-Za-z0-9._-]*[A-Za-z0-9])?$/u;
+const PACKAGE_DEPENDENCY_FIELDS = Object.freeze([
+  "dependencies",
+  "optionalDependencies",
+  "peerDependencies",
+  "devDependencies",
+]);
+const GITHUB_API_ACCEPT = "application/vnd.github+json";
+const GITHUB_API_DEFAULT = "https://api.github.com";
 export const GITHUB_PACKAGES_REGISTRY = "https://npm.pkg.github.com";
 export const GITHUB_PACKAGE_NAMES = Object.freeze([...CANONICAL_RELEASE_PACKAGE_NAMES]);
 const PLAN_SCHEMA_VERSION = 1;
@@ -68,6 +77,57 @@ function assertSourceRevision(revision) {
     throw new Error("GitHub Packages source revision must be a 40-character lowercase SHA");
   }
   return revision;
+}
+
+export function parseRepository(repository) {
+  if (typeof repository !== "string") {
+    throw new Error("GitHub Packages repository is required as owner/name");
+  }
+  const parts = repository.split("/");
+  if (
+    parts.length !== 2 ||
+    !OWNER_PATTERN.test(parts[0] ?? "") ||
+    !REPOSITORY_PART_PATTERN.test(parts[1] ?? "") ||
+    parts[0] !== parts[0].toLowerCase()
+  ) {
+    throw new Error(`GitHub Packages repository is invalid: ${repository}`);
+  }
+  return Object.freeze({ owner: parts[0], name: parts[1], value: repository });
+}
+
+export function assertRepositoryIdentity(repository, expected = process.env.GITHUB_REPOSITORY) {
+  const parsed = parseRepository(repository);
+  if (expected !== undefined && expected !== "" && parsed.value !== expected) {
+    throw new Error(
+      `GitHub Packages repository mismatch: expected ${expected}, got ${parsed.value}`,
+    );
+  }
+  const expectedOwner = process.env.GITHUB_REPOSITORY_OWNER;
+  if (expectedOwner !== undefined && expectedOwner !== "" && parsed.owner !== expectedOwner) {
+    throw new Error(
+      `GitHub Packages repository owner mismatch: expected ${expectedOwner}, got ${parsed.owner}`,
+    );
+  }
+  return parsed;
+}
+
+export function publishedPackageNames(owner) {
+  parseRepository(`${owner}/repository`);
+  return Object.freeze(
+    GITHUB_PACKAGE_NAMES.map((name) => `@${owner}/${name.replace(/^@sytui\//u, "")}`),
+  );
+}
+
+function packageNameMap(owner) {
+  const names = publishedPackageNames(owner);
+  return new Map(GITHUB_PACKAGE_NAMES.map((name, index) => [name, names[index]]));
+}
+
+function repositoryMetadata(repository) {
+  return {
+    type: "git",
+    url: `https://github.com/${repository.owner}/${repository.name}.git`,
+  };
 }
 
 function existingAncestor(path) {
@@ -152,6 +212,97 @@ function assertPackageVersions(entries) {
     }
   }
   return version;
+}
+
+function packageDependencyGraph(entries, version) {
+  const names = new Set(GITHUB_PACKAGE_NAMES);
+  const graph = new Map(GITHUB_PACKAGE_NAMES.map((name) => [name, new Set()]));
+  for (const name of GITHUB_PACKAGE_NAMES) {
+    const entry = entries.get(name);
+    for (const field of PACKAGE_DEPENDENCY_FIELDS) {
+      const dependencies = entry.manifest[field] ?? {};
+      if (!isRecord(dependencies)) {
+        throw new Error(`GitHub Packages ${name} ${field} section is malformed`);
+      }
+      for (const [dependency, requested] of Object.entries(dependencies)) {
+        if (names.has(dependency)) {
+          if (requested !== version) {
+            throw new Error(
+              `GitHub Packages internal dependency pin mismatch: ${name} requires ${dependency}@${String(requested)}, expected ${version}`,
+            );
+          }
+          graph.get(name).add(dependency);
+        } else if (dependency === "sytui" || dependency.startsWith("@sytui/")) {
+          throw new Error(
+            `GitHub Packages internal dependency is outside the closure: ${dependency}`,
+          );
+        }
+      }
+    }
+  }
+  return graph;
+}
+
+export function dependencyFirstOrder(entries, version) {
+  const graph = packageDependencyGraph(entries, version);
+  const visiting = new Set();
+  const visited = new Set();
+  const order = [];
+  function visit(name) {
+    if (visited.has(name)) return;
+    if (visiting.has(name)) throw new Error(`GitHub Packages dependency cycle at ${name}`);
+    visiting.add(name);
+    for (const dependency of graph.get(name)) visit(dependency);
+    visiting.delete(name);
+    visited.add(name);
+    order.push(name);
+  }
+  for (const name of GITHUB_PACKAGE_NAMES) visit(name);
+  return Object.freeze(order);
+}
+
+export function transformManifest({
+  manifest,
+  originalName,
+  publishedName,
+  owner,
+  repository,
+  version,
+}) {
+  const repositoryIdentity =
+    typeof repository === "string"
+      ? assertRepositoryIdentity(repository)
+      : parseRepository(repository?.value);
+  if (repositoryIdentity.owner !== owner) {
+    throw new Error(
+      `GitHub Packages owner mismatch while transforming ${originalName}: ${owner} versus ${repositoryIdentity.owner}`,
+    );
+  }
+  if (manifest.name !== originalName || manifest.version !== version || manifest.private !== true) {
+    throw new Error(
+      `GitHub Packages staged ${originalName} manifest is not the verified private version`,
+    );
+  }
+  const transformed = {
+    ...manifest,
+    name: publishedName,
+    repository: repositoryMetadata(repositoryIdentity),
+  };
+  delete transformed.private;
+  const names = packageNameMap(owner);
+  for (const field of PACKAGE_DEPENDENCY_FIELDS) {
+    const dependencies = transformed[field];
+    if (!isRecord(dependencies)) continue;
+    const rewritten = {};
+    for (const [dependency, requested] of Object.entries(dependencies)) {
+      const mapped = names.get(dependency) ?? dependency;
+      if (mapped in rewritten)
+        throw new Error(`GitHub Packages dependency rewrite collides at ${mapped}`);
+      rewritten[mapped] = requested;
+    }
+    transformed[field] = rewritten;
+  }
+  return transformed;
 }
 
 function sourceManifestSnapshot(entries) {
@@ -255,25 +406,32 @@ function assertExtractedTree(packageRoot, name) {
   visit(packageRoot);
 }
 
-function removePrivateField(packageRoot, name, version) {
+function transformStagedManifest(
+  packageRoot,
+  { originalName, publishedName, owner, repository, version },
+) {
   const manifestPath = join(packageRoot, "package.json");
-  const before = readJson(manifestPath, `staged ${name} package manifest`);
-  if (before.name !== name || before.version !== version || before.private !== true) {
-    throw new Error(`GitHub Packages staged ${name} manifest is not the verified private version`);
+  const before = readJson(manifestPath, `staged ${originalName} package manifest`);
+  const expected = transformManifest({
+    manifest: before,
+    originalName,
+    publishedName,
+    owner,
+    repository,
+    version,
+  });
+  writeFileSync(manifestPath, `${JSON.stringify(expected, null, 2)}\n`);
+  const written = readJson(manifestPath, `staged ${originalName} package manifest`);
+  if (JSON.stringify(canonicalJson(written)) !== JSON.stringify(canonicalJson(expected))) {
+    throw new Error(`GitHub Packages staged ${originalName} manifest changed during transform`);
   }
-  const after = { ...before };
-  delete after.private;
-  writeFileSync(manifestPath, `${JSON.stringify(after, null, 2)}\n`);
-  const written = readJson(manifestPath, `staged ${name} package manifest`);
-  const beforeWithoutPrivate = { ...before };
-  delete beforeWithoutPrivate.private;
   if (
-    JSON.stringify(canonicalJson(written)) !== JSON.stringify(canonicalJson(beforeWithoutPrivate))
+    written.private !== undefined ||
+    written.name !== publishedName ||
+    written.version !== version ||
+    written.repository?.url !== repositoryMetadata(repository).url
   ) {
-    throw new Error(`GitHub Packages staged ${name} manifest changed beyond private`);
-  }
-  if (written.private !== undefined || written.name !== name || written.version !== version) {
-    throw new Error(`GitHub Packages staged ${name} manifest is not publishable`);
+    throw new Error(`GitHub Packages staged ${originalName} manifest is not publishable`);
   }
 }
 
@@ -374,18 +532,32 @@ export function assertExistingPackage({ name, version, integrity, existing }) {
   return "existing";
 }
 
-export function buildPublishPlan({ sourceRevision: revision, registry, version, packages }) {
+export function buildPublishPlan({
+  sourceRevision: revision,
+  registry,
+  version,
+  packages,
+  packageNames = GITHUB_PACKAGE_NAMES,
+  scope,
+  repository,
+}) {
   assertSourceRevision(revision);
   assertRegistry(registry);
   if (typeof version !== "string" || version.length === 0) {
     throw new Error("GitHub Packages publish version is missing");
   }
-  if (!Array.isArray(packages) || packages.length !== GITHUB_PACKAGE_NAMES.length) {
+  if (!Array.isArray(packageNames) || packageNames.length !== GITHUB_PACKAGE_NAMES.length) {
+    throw new Error("GitHub Packages publish plan package names are not the exact closure");
+  }
+  if (new Set(packageNames).size !== packageNames.length) {
+    throw new Error("GitHub Packages publish plan package names are duplicated");
+  }
+  if (!Array.isArray(packages) || packages.length !== packageNames.length) {
     throw new Error(
-      `GitHub Packages publish plan must contain ${String(GITHUB_PACKAGE_NAMES.length)} packages`,
+      `GitHub Packages publish plan must contain ${String(packageNames.length)} packages`,
     );
   }
-  const expected = new Set(GITHUB_PACKAGE_NAMES);
+  const expected = new Set(packageNames);
   const seen = new Set();
   const records = packages.map((record) => {
     if (!isRecord(record) || typeof record.name !== "string" || !expected.has(record.name)) {
@@ -425,19 +597,173 @@ export function buildPublishPlan({ sourceRevision: revision, registry, version, 
   });
   if (seen.size !== expected.size)
     throw new Error("GitHub Packages publish plan package set is incomplete");
-  records.sort(
-    (left, right) =>
-      GITHUB_PACKAGE_NAMES.indexOf(left.name) - GITHUB_PACKAGE_NAMES.indexOf(right.name),
-  );
+  records.sort((left, right) => packageNames.indexOf(left.name) - packageNames.indexOf(right.name));
+  const planScope = scope ?? packageNames[0]?.split("/", 1)[0];
+  if (typeof planScope !== "string" || !/^@[a-z0-9][a-z0-9-]*$/u.test(planScope)) {
+    throw new Error("GitHub Packages publish plan scope is invalid");
+  }
+  if (repository !== undefined) parseRepository(repository);
   return {
     schemaVersion: PLAN_SCHEMA_VERSION,
     sourceRevision: revision,
     registry,
-    scope: GITHUB_SCOPE,
+    scope: planScope,
+    ...(repository === undefined ? {} : { repository }),
     version,
     packageCount: records.length,
     packages: records,
   };
+}
+
+function assertToken(token) {
+  if (typeof token !== "string" || token.length === 0) {
+    throw new Error("GitHub Packages authenticated token is required");
+  }
+  return token;
+}
+
+function apiEndpoint(apiBase, path) {
+  if (typeof apiBase !== "string" || !apiBase.startsWith("https://")) {
+    throw new Error("GitHub Packages API base must use HTTPS");
+  }
+  return `${apiBase.replace(/\/+$/u, "")}${path}`;
+}
+
+function requestGitHubApi({ url, token }) {
+  const result = spawnSync(
+    "curl",
+    [
+      "--silent",
+      "--show-error",
+      "--location",
+      "--max-time",
+      "30",
+      "--header",
+      `Authorization: Bearer ${assertToken(token)}`,
+      "--header",
+      `Accept: ${GITHUB_API_ACCEPT}`,
+      "--write-out",
+      "\n%{http_code}",
+      url,
+    ],
+    {
+      cwd: ROOT,
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "pipe"],
+      windowsHide: true,
+      shell: false,
+    },
+  );
+  if (result.error !== undefined)
+    throw new Error(`GitHub Packages API request failed: ${url}`, { cause: result.error });
+  if (result.status !== 0) {
+    const detail = [result.stdout, result.stderr]
+      .filter((value) => typeof value === "string" && value.length > 0)
+      .join("\n")
+      .trim();
+    throw new Error(`GitHub Packages API request failed: ${detail || url}`);
+  }
+  const match = /\n(\d{3})\s*$/u.exec(result.stdout);
+  if (match === null) throw new Error(`GitHub Packages API response is malformed: ${url}`);
+  return { status: Number(match[1]), body: result.stdout.slice(0, match.index) };
+}
+
+function readApiArray(response, endpoint) {
+  if (response.status !== 200) {
+    throw new Error(
+      `GitHub Packages namespace visibility failed for ${endpoint}: HTTP ${String(response.status)}`,
+    );
+  }
+  let value;
+  try {
+    value = JSON.parse(response.body);
+  } catch (error) {
+    throw new Error(`GitHub Packages API returned invalid JSON for ${endpoint}`, { cause: error });
+  }
+  if (!Array.isArray(value))
+    throw new Error(`GitHub Packages API returned a non-list for ${endpoint}`);
+  return value;
+}
+
+function inventoryPages({ path, repository, token, apiBase, request }) {
+  const records = [];
+  for (let page = 1; page <= 20; page += 1) {
+    const endpoint = apiEndpoint(
+      apiBase,
+      `${path}${path.includes("?") ? "&" : "?"}per_page=100&page=${String(page)}`,
+    );
+    const batch = readApiArray(request({ url: endpoint, token }), endpoint);
+    records.push(...batch);
+    if (batch.length < 100) return records;
+  }
+  throw new Error(`GitHub Packages API pagination exceeded the limit for ${repository.value}`);
+}
+
+function normalizeInventoryName(value, owner) {
+  if (typeof value !== "string" || value.length === 0) {
+    throw new Error("GitHub Packages inventory contains a package without a name");
+  }
+  if (value.startsWith("@")) return value;
+  if (value.includes("/")) return `@${value}`;
+  return `@${owner}/${value}`;
+}
+
+export function authoritativePackageInventory({
+  repository,
+  token,
+  apiBase = process.env.GITHUB_API_URL ?? GITHUB_API_DEFAULT,
+  request = requestGitHubApi,
+} = {}) {
+  const parsed = parseRepository(repository);
+  assertToken(token);
+  const records = inventoryPages({
+    path: `/repos/${parsed.owner}/${parsed.name}/packages?package_type=npm`,
+    repository: parsed,
+    token,
+    apiBase,
+    request,
+  });
+  const inventory = new Map();
+  for (const record of records) {
+    if (!isRecord(record)) throw new Error("GitHub Packages inventory contains a malformed record");
+    const name = normalizeInventoryName(record.name, parsed.owner);
+    if (inventory.has(name)) throw new Error(`GitHub Packages inventory duplicates ${name}`);
+    inventory.set(name, record);
+  }
+  return inventory;
+}
+
+export function authoritativePackageVersions({
+  repository,
+  packageName,
+  token,
+  apiBase = process.env.GITHUB_API_URL ?? GITHUB_API_DEFAULT,
+  request = requestGitHubApi,
+} = {}) {
+  const parsed = parseRepository(repository);
+  assertToken(token);
+  if (typeof packageName !== "string" || !packageName.startsWith(`@${parsed.owner}/`)) {
+    throw new Error(
+      `GitHub Packages package is outside the repository owner scope: ${packageName}`,
+    );
+  }
+  const encodedName = encodeURIComponent(packageName);
+  const records = inventoryPages({
+    path: `/repos/${parsed.owner}/${parsed.name}/packages/npm/${encodedName}/versions`,
+    repository: parsed,
+    token,
+    apiBase,
+    request,
+  });
+  const versions = new Set();
+  for (const record of records) {
+    const version = record?.name ?? record?.metadata?.npm?.version ?? record?.metadata?.version;
+    if (typeof version !== "string" || version.length === 0) {
+      throw new Error(`GitHub Packages version inventory is malformed for ${packageName}`);
+    }
+    versions.add(version);
+  }
+  return versions;
 }
 
 export function queryExistingPackage({
@@ -466,8 +792,9 @@ export function queryExistingPackage({
   if (result.error !== undefined)
     throw new Error(`GitHub Packages lookup failed for ${name}`, { cause: result.error });
   if (result.status !== 0) {
-    if (/\b(?:E404|404|not found)\b/iu.test(output)) return undefined;
-    throw new Error(`GitHub Packages lookup failed for ${name}: ${output.trim()}`);
+    throw new Error(
+      `GitHub Packages lookup is ambiguous for ${name}; authenticated inventory did not prove visibility (HTTP/CLI status ${String(result.status)}): ${output.trim()}`,
+    );
   }
   try {
     return JSON.parse(result.stdout);
@@ -480,11 +807,16 @@ export function queryExistingPackage({
 
 export function prepareGitHubPackagesPublish({
   root = ROOT,
+  repository,
   closureDirectory,
   stagingDirectory,
   expectedSourceRevision,
   registry = GITHUB_PACKAGES_REGISTRY,
   checkExisting = false,
+  token = process.env.NODE_AUTH_TOKEN,
+  apiBase = process.env.GITHUB_API_URL ?? GITHUB_API_DEFAULT,
+  packageInventory,
+  versionInventory = authoritativePackageVersions,
   existingPackages,
   query = queryExistingPackage,
   environment = {
@@ -497,6 +829,7 @@ export function prepareGitHubPackagesPublish({
   },
 } = {}) {
   assertRegistry(registry);
+  const repositoryIdentity = assertRepositoryIdentity(repository);
   if (typeof closureDirectory !== "string" || closureDirectory.length === 0) {
     throw new Error("GitHub Packages packaged closure is required");
   }
@@ -506,6 +839,12 @@ export function prepareGitHubPackagesPublish({
   const sourceEntries = readPackageEntries(root);
   const sourceSnapshots = sourceManifestSnapshot(sourceEntries);
   const version = assertPackageVersions(sourceEntries);
+  const order = dependencyFirstOrder(sourceEntries, version);
+  const names = packageNameMap(repositoryIdentity.owner);
+  const publishedOrder = order.map((name) => names.get(name));
+  if (publishedOrder.some((name) => name === undefined)) {
+    throw new Error("GitHub Packages dependency order is incomplete");
+  }
   const revision = assertSourceRevision(expectedSourceRevision ?? sourceRevision(root));
   assertPackagedClosure(closureDirectory, {
     expectedSourceRevision: revision,
@@ -518,50 +857,89 @@ export function prepareGitHubPackagesPublish({
   mkdirSync(join(staging, "packages"), { recursive: true });
   const archiveDirectory = join(staging, "archives");
   mkdirSync(archiveDirectory, { recursive: true });
+  let visiblePackages;
+  if (checkExisting) {
+    assertToken(token);
+    visiblePackages =
+      packageInventory ??
+      authoritativePackageInventory({
+        repository: repositoryIdentity.value,
+        token,
+        apiBase,
+      });
+  }
   const records = [];
   try {
-    for (const name of GITHUB_PACKAGE_NAMES) {
+    for (const name of order) {
       const archive = archivePaths.get(name);
       if (archive === undefined) throw new Error(`GitHub Packages closure is missing ${name}`);
+      const publishedName = names.get(name);
+      if (publishedName === undefined)
+        throw new Error(`GitHub Packages name map is missing ${name}`);
       const extracted = extractArchive(archive, staging, name);
-      const packageRoot = join(staging, "packages", packageDirectoryName(name));
+      const packageRoot = join(staging, "packages", packageDirectoryName(publishedName));
       renameSync(extracted, packageRoot);
       rmSync(dirname(extracted), { force: true, recursive: true });
       assertExtractedTree(packageRoot, name);
-      removePrivateField(packageRoot, name, version);
-      const publishArchive = runNpmPack(packageRoot, archiveDirectory, environment, name);
-      const metadata = packedManifest(publishArchive, name);
+      transformStagedManifest(packageRoot, {
+        originalName: name,
+        publishedName,
+        owner: repositoryIdentity.owner,
+        repository: repositoryIdentity,
+        version,
+      });
+      const publishArchive = runNpmPack(packageRoot, archiveDirectory, environment, publishedName);
+      const metadata = packedManifest(publishArchive, publishedName);
       if (
-        metadata.name !== name ||
+        metadata.name !== publishedName ||
         metadata.version !== version ||
-        metadata.private !== undefined
+        metadata.private !== undefined ||
+        metadata.repository?.url !== repositoryMetadata(repositoryIdentity).url
       ) {
         throw new Error(
-          `GitHub Packages packed ${name} metadata is not the exact publish candidate`,
+          `GitHub Packages packed ${publishedName} metadata is not the exact publish candidate`,
         );
       }
       const digest = archiveDigest(publishArchive);
       let state = "unchecked";
       if (checkExisting) {
-        const existing =
-          existingPackages instanceof Map
-            ? existingPackages.get(name)
-            : typeof existingPackages === "function"
-              ? existingPackages(name, version, digest)
-              : existingPackages?.[name];
-        const metadataFromRegistry =
-          existingPackages === undefined
-            ? query({ name, version, registry, environment })
-            : existing;
-        state = assertExistingPackage({
-          name,
-          version,
-          integrity: digest.integrity,
-          existing: metadataFromRegistry,
-        });
+        const packageVisible = visiblePackages.has(publishedName);
+        let metadataFromRegistry;
+        if (packageVisible) {
+          const versions = versionInventory({
+            repository: repositoryIdentity.value,
+            packageName: publishedName,
+            token,
+            apiBase,
+          });
+          if (versions.has(version)) {
+            metadataFromRegistry =
+              existingPackages instanceof Map
+                ? existingPackages.get(publishedName)
+                : existingPackages?.[publishedName];
+            if (metadataFromRegistry === undefined) {
+              metadataFromRegistry = query({
+                name: publishedName,
+                version,
+                registry,
+                environment,
+              });
+            }
+            state = assertExistingPackage({
+              name: publishedName,
+              version,
+              integrity: digest.integrity,
+              existing: metadataFromRegistry,
+            });
+          } else {
+            state = "new";
+          }
+        } else {
+          state = "new";
+        }
       }
       records.push({
-        name,
+        name: publishedName,
         version,
         archive: relative(staging, publishArchive).replaceAll("\\", "/"),
         ...digest,
@@ -573,6 +951,9 @@ export function prepareGitHubPackagesPublish({
       registry,
       version,
       packages: records,
+      packageNames: publishedOrder,
+      scope: `@${repositoryIdentity.owner}`,
+      repository: repositoryIdentity.value,
     });
     const planPath = join(staging, "publish-plan.json");
     writeFileSync(planPath, `${JSON.stringify(plan, null, 2)}\n`);
@@ -600,13 +981,16 @@ export function parseArguments(argumentsList = process.argv.slice(2)) {
       options.checkExisting = true;
       continue;
     }
-    const match = /^(--closure|--staging|--source-sha|--registry)=(.*)$/u.exec(argument);
+    const match = /^(--closure|--staging|--source-sha|--registry|--repository)=(.*)$/u.exec(
+      argument,
+    );
     if (match !== null) {
       const optionName = {
         "--closure": "closure",
         "--staging": "staging",
         "--source-sha": "sourceSha",
         "--registry": "registry",
+        "--repository": "repository",
       }[match[1]];
       options[optionName] = match[2];
       continue;
@@ -614,8 +998,12 @@ export function parseArguments(argumentsList = process.argv.slice(2)) {
     throw new Error(`unknown GitHub Packages option: ${argument}`);
   }
   if (!options.dryRun) throw new Error("GitHub Packages pipeline requires --dry-run");
-  if (options.closure === undefined || options.staging === undefined) {
-    throw new Error("GitHub Packages pipeline requires --closure and --staging");
+  if (
+    options.closure === undefined ||
+    options.staging === undefined ||
+    options.repository === undefined
+  ) {
+    throw new Error("GitHub Packages pipeline requires --closure, --staging, and --repository");
   }
   return Object.freeze(options);
 }
@@ -624,10 +1012,11 @@ export function publishHelp() {
   return [
     "Usage:",
     "  node scripts/github-packages-publish.mjs --dry-run --closure=<dir> --staging=<dir>",
-    "      [--source-sha=<40-char-sha>] [--check-existing]",
+    "      --repository=<owner/name> [--source-sha=<40-char-sha>] [--check-existing]",
     "",
     "The command stages verified package archives outside the checkout, removes only",
-    "the private manifest field, and writes a GitHub Packages dry-run plan. It never",
+    "the private manifest field, rewrites owner-scoped names and dependencies, and writes",
+    "a GitHub Packages dry-run plan. It never",
     "uploads or invokes npm publish. The registry is fixed to https://npm.pkg.github.com.",
   ].join("\n");
 }
@@ -643,6 +1032,7 @@ if (invokedPath === import.meta.url) {
       const revision =
         options.sourceSha ?? process.env.SYTUI_SOURCE_REVISION ?? sourceRevision(ROOT);
       const result = prepareGitHubPackagesPublish({
+        repository: options.repository,
         closureDirectory: resolve(options.closure),
         stagingDirectory: resolve(options.staging),
         expectedSourceRevision: revision,

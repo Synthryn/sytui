@@ -2,7 +2,8 @@
 
 SyTUI packages remain private in source. The guarded CI job creates an exact
 11-package GitHub Packages plan from the verified aggregate closure; it does
-not upload anything.
+not upload anything. Each staged package is scoped to the GitHub repository
+owner (`@owner/name`), including the source `sytui` facade.
 
 ## Run the plan
 
@@ -11,13 +12,17 @@ not upload anything.
 2. From the default branch, dispatch **CI** with the exact `source_sha`, plan
    artifact inputs, and `github_packages_dry_run: true`.
 3. Review the emitted `publish-plan.json` records. Every package must have the
-   same version, the registry must be `https://npm.pkg.github.com`, and an
-   existing version must have the same SHA-512 integrity. A byte change for an
-   existing version fails closed.
+   same version, exact internal pins, the repository URL, and the registry must
+   be `https://npm.pkg.github.com`. Namespace and version inventory are read
+   through the authenticated GitHub API before registry metadata is queried.
+   An ambiguous or unauthorized response fails closed; a byte change for an
+   existing version also fails closed.
 
 The job runs only for an explicit manual dispatch on the default branch in the
-upstream repository. It stages copies outside the checkout and removes only
-`private` from those copies. Source manifests remain private and unchanged.
+upstream repository. It stages copies outside the checkout, rewrites package
+names and internal dependency keys into the owner scope, adds repository
+metadata, and removes only `private` from those copies. Source manifests remain
+private and unchanged.
 
 There is intentionally no upload step. A future publication change must add a
 separate reviewed authorization and validation gate; do not replace the

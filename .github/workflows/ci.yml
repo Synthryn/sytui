@@ -837,7 +837,7 @@ jobs:
         with:
           node-version: 22
           registry-url: https://npm.pkg.github.com
-          scope: "@sytui"
+          scope: "@${{ github.repository_owner }}"
       - name: Download verified package closure
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
@@ -854,6 +854,7 @@ jobs:
             --check-existing \
             --closure=dist/packaged-closure \
             --staging="$RUNNER_TEMP/sytui-github-packages" \
+            --repository="$GITHUB_REPOSITORY" \
             --source-sha="$SOURCE_SHA" \
             --registry=https://npm.pkg.github.com
       - name: Verify source remains unchanged
