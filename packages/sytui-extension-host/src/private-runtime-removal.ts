@@ -79,30 +79,25 @@ export function syncPrivateRuntimeDirectory(descriptor: number, budget: CleanupB
 }
 
 function createRemovalForwardBudget(budget: CleanupBudget): CleanupBudget | null {
-  const remainingWork = budget.maxWork - budget.work;
+  const initialWork = budget.work;
+  const remainingWork = budget.maxWork - initialWork;
   const forwardDeadline = budget.deadline - PRIVATE_RUNTIME_REMOVE_ROLLBACK_NS;
-  if (remainingWork <= 0) return null;
-  if (forwardDeadline <= process.hrtime.bigint()) return null;
-  // A tiny budget must still be allowed to publish the identity-bound move.
-  // If rollback cannot be afforded afterward, the committed stage remains the
-  // retry authority instead of restoring through an exhausted budget.
+  if (remainingWork <= 0 || forwardDeadline <= process.hrtime.bigint()) return null;
   const rollbackReserve =
     remainingWork > PRIVATE_RUNTIME_REMOVE_ROLLBACK_WORK ? PRIVATE_RUNTIME_REMOVE_ROLLBACK_WORK : 0;
   return {
     deadline: forwardDeadline,
-    maxWork: budget.maxWork - rollbackReserve,
+    maxWork: remainingWork - rollbackReserve,
     get work(): number {
-      return budget.work;
+      return budget.work - initialWork;
     },
     set work(value: number) {
-      budget.work = value;
+      budget.work = initialWork + value;
     },
   };
 }
 
-/** Remove an attested empty directory with Linux descriptor checks.
- * Cooperative same-UID mutation is outside this cleanup contract.
- */
+/** Remove an attested empty directory with Linux descriptor checks. */
 export function removePrivateRuntimeDirectoryEntry(
   parentDescriptor: number,
   name: string,

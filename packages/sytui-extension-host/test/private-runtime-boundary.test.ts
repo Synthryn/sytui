@@ -861,6 +861,52 @@ describe("private runtime cleanup boundary", () => {
     },
   );
 
+  it.skipIf(!supportedLinuxNodeWorkerRuntime)(
+    "uses the reserved rollback budget after a post-retirement failure",
+    async () => {
+      const runtimeRoot = mkdtempSync(join(tmpdir(), "sytui-post-retirement-budget-"));
+      const cleanupUrl = pathToFileURL(
+        fileURLToPath(new URL("../src/private-runtime-cleanup.ts", import.meta.url)),
+      ).href;
+      const source = [
+        'import fs, { constants, existsSync, lstatSync, mkdirSync, mkdtempSync, openSync, readdirSync, rmSync } from "node:fs";',
+        'import { syncBuiltinESMExports } from "node:module";',
+        'import { join } from "node:path";',
+        `const root = ${JSON.stringify(runtimeRoot)};`,
+        "const parent = mkdtempSync(join(root, 'parent-'));",
+        "const child = join(parent, 'entry'); mkdirSync(child, 0o700);",
+        "const parentDescriptor = openSync(parent, constants.O_RDONLY | constants.O_DIRECTORY | constants.O_NOFOLLOW);",
+        "const childStats = lstatSync(child);",
+        "const childPath = `/proc/self/fd/${String(parentDescriptor)}/entry`;",
+        "const originalRmdir = fs.rmdirSync; let injected = false;",
+        "fs.rmdirSync = (path, ...arguments_) => { if (!injected && path === childPath) { injected = true; const cause = new Error('post-retirement failure'); Object.defineProperty(cause, 'code', { value: 'EIO' }); throw cause; } return originalRmdir(path, ...arguments_); };",
+        "syncBuiltinESMExports();",
+        `const { createCleanupBudget, removePrivateRuntimeDirectoryEntry } = await import(${JSON.stringify(cleanupUrl)});`,
+        "const budget = createCleanupBudget(64, 60_000); budget.work = 16;",
+        "const removed = removePrivateRuntimeDirectoryEntry(parentDescriptor, 'entry', { directoryDevice: childStats.dev, directoryInode: childStats.ino }, budget, child, null);",
+        "const stageEntries = readdirSync(parent).filter((name) => name.startsWith('.sytui-remove-')).length;",
+        "const result = { removed, injected, source: existsSync(child), stageEntries, withinBudget: budget.work <= budget.maxWork, work: budget.work };",
+        "rmSync(root, { recursive: true, force: true });",
+        "process.stdout.write(JSON.stringify(result));",
+      ].join("\n");
+      try {
+        const result = await runProbe(source, {
+          ...process.env,
+          NODE_ENV: "test",
+          SYTUI_TEST_PRIVATE_RUNTIME_ROOT: runtimeRoot,
+          TMPDIR: runtimeRoot,
+        });
+        expect(result.status).toBe(0);
+        expect(result.stderr).toBe("");
+        expect(result.stdout).toMatch(
+          /^\{"removed":false,"injected":true,"source":true,"stageEntries":0,"withinBudget":true,"work":(?:1[6-9]|[2-5][0-9]|6[0-4])\}$/u,
+        );
+      } finally {
+        rmSync(runtimeRoot, { recursive: true, force: true });
+      }
+    },
+  );
+
   it.skipIf(process.platform !== "darwin")(
     "reclaims an empty ownerless directory without creating a stage on macOS",
     async () => {
