@@ -502,6 +502,41 @@ fn wait_for_applied(
     Err(io::Error::other(format!("commit {transaction} did not become applied")).into())
 }
 
+fn mask_request(applied: &Value) -> TestResult<Value> {
+    let region = applied["geometry"]["hitRegions"]
+        .as_array()
+        .and_then(|regions| regions.iter().find(|region| region["target"]["node"] == "2"))
+        .ok_or_else(|| io::Error::other("applied frame omitted the child hit region"))?;
+    let bounds = if region["clipRect"].is_null() {
+        region["rect"].clone()
+    } else {
+        region["clipRect"].clone()
+    };
+    let pixels = bounds["width"]
+        .as_u64()
+        .and_then(|width| bounds["height"].as_u64().and_then(|height| width.checked_mul(height)))
+        .and_then(|pixels| usize::try_from(pixels).ok())
+        .ok_or_else(|| io::Error::other("child hit mask bounds are invalid"))?;
+    let hit_target = target(&region["target"]);
+    Ok(json!({
+        "masks": [{
+            "transaction": applied["transaction"],
+            "sessionGeneration": applied["sessionGeneration"],
+            "sceneRevision": applied["sceneRevision"],
+            "rootEpoch": applied["rootEpoch"],
+            "columns": applied["columns"],
+            "rows": applied["rows"],
+            "geometryHash": applied["geometry"]["geometryHash"],
+            "region": hit_target,
+            "target": hit_target,
+            "bounds": bounds,
+            "depth": 1,
+            "shapeGeneration": "1",
+            "data": vec![u8::MAX; pixels],
+        }],
+    }))
+}
+
 #[test]
 fn mask_replacement_accounts_for_an_undrained_completion() -> TestResult {
     let (mut helper, _) = Helper::spawn()?;
@@ -527,43 +562,8 @@ fn mask_replacement_accounts_for_an_undrained_completion() -> TestResult {
         )?["ok"],
         true
     );
-    let applied = wait_for_applied(&mut helper, "accounting-frame-1", "1")?;
-    let region = applied["geometry"]["hitRegions"]
-        .as_array()
-        .and_then(|regions| regions.iter().find(|region| region["target"]["node"] == "2"))
-        .ok_or_else(|| io::Error::other("applied frame omitted the child hit region"))?;
-    let bounds = if region["clipRect"].is_null() {
-        region["rect"].clone()
-    } else {
-        region["clipRect"].clone()
-    };
-    let pixels = bounds["width"]
-        .as_u64()
-        .and_then(|width| bounds["height"].as_u64().and_then(|height| width.checked_mul(height)))
-        .and_then(|pixels| usize::try_from(pixels).ok())
-        .ok_or_else(|| io::Error::other("child hit mask bounds are invalid"))?;
-    let hit_target = target(&region["target"]);
-    let mask = helper.request(
-        "accounting-mask",
-        "mask.set",
-        json!({
-            "masks": [{
-                "transaction": applied["transaction"],
-                "sessionGeneration": applied["sessionGeneration"],
-                "sceneRevision": applied["sceneRevision"],
-                "rootEpoch": applied["rootEpoch"],
-                "columns": applied["columns"],
-                "rows": applied["rows"],
-                "geometryHash": applied["geometry"]["geometryHash"],
-                "region": hit_target,
-                "target": hit_target,
-                "bounds": bounds,
-                "depth": 1,
-                "shapeGeneration": "1",
-                "data": vec![u8::MAX; pixels],
-            }],
-        }),
-    )?;
+    let _ = wait_for_applied(&mut helper, "accounting-frame-1", "1")?;
+    let mask = helper.request("accounting-mask", "mask.set", json!({ "masks": [] }))?;
     assert_eq!(mask["ok"], true);
 
     let first_drain =
@@ -579,11 +579,15 @@ fn mask_replacement_accounts_for_an_undrained_completion() -> TestResult {
         )?["ok"],
         true
     );
-    let _ = wait_for_applied(&mut helper, "accounting-frame-2", "2")?;
+    let applied = wait_for_applied(&mut helper, "accounting-frame-2", "2")?;
     let second_drain =
         helper.request("accounting-drain-2", "evidence.events", json!({ "maximum": 1 }))?;
     assert_eq!(second_drain["ok"], true);
     assert_eq!(second_drain["result"].as_array().map(Vec::len), Some(1));
+    assert_eq!(
+        helper.request("accounting-mask-after-drain-2", "mask.set", mask_request(&applied)?,)?["ok"],
+        true
+    );
     Ok(())
 }
 
