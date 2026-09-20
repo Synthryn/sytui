@@ -258,19 +258,16 @@ export function projectSytuiCellFrameWindow(
 }
 
 function boundedCellFrameWindowInput(input: unknown): PublicTypes.SytuiCellFrameWindowInput {
-  if (input === null || typeof input !== "object" || Array.isArray(input)) {
+  if (!isRecord(input)) {
     throw new TypeError("cell-frame window must be an object");
   }
-  const candidate = input as Record<string, unknown>;
-  const element = candidate.element;
-  const totalRows = candidate.totalRows;
-  const viewport = candidate.viewport;
-  const start = candidate.start;
-  const end = candidate.end;
+  const element = input.element;
+  const totalRows = input.totalRows;
+  const viewport = input.viewport;
+  const start = input.start;
+  const end = input.end;
   if (
-    element === null ||
-    typeof element !== "object" ||
-    Array.isArray(element) ||
+    !isPublicUIElement(element) ||
     !isBoundedWindowNumber(totalRows) ||
     !isBoundedWindowNumber(start) ||
     !isBoundedWindowNumber(end) ||
@@ -283,7 +280,7 @@ function boundedCellFrameWindowInput(input: unknown): PublicTypes.SytuiCellFrame
   const hasEarlier = start > 0;
   const hasLater = end < totalRows;
   return Object.freeze({
-    element: element as PublicTypes.UIElement,
+    element,
     viewport,
     totalRows,
     start,
@@ -300,17 +297,47 @@ function isBoundedWindowNumber(value: unknown): value is number {
   );
 }
 
+function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+
+function isPublicUIElement(value: unknown): value is PublicTypes.UIElement {
+  if (!isRecord(value)) return false;
+  const kind = value.kind;
+  const key = value.key;
+  const props = value.props;
+  const children = value.children;
+  return (
+    isPublicUIElementKind(kind) &&
+    (typeof key === "string" || key === null) &&
+    props !== null &&
+    typeof props === "object" &&
+    !Array.isArray(props) &&
+    Array.isArray(children)
+  );
+}
+
+function isPublicUIElementKind(value: unknown): value is PublicTypes.SytuiUIElementKind {
+  return (
+    value === "custom-paint" ||
+    value === "custom-surface" ||
+    value === "fragment" ||
+    value === "input" ||
+    value === "overlay" ||
+    value === "portal" ||
+    value === "scroll-area" ||
+    value === "text" ||
+    value === "view"
+  );
+}
+
 function isViewportEvidence(
   value: unknown,
 ): value is Readonly<{ readonly columns: number; readonly rows: number }> {
-  if (value === null || typeof value !== "object" || Array.isArray(value)) return false;
-  const candidate = value as Record<string, unknown>;
-  return (
-    isBoundedWindowNumber(candidate.columns) &&
-    isBoundedWindowNumber(candidate.rows) &&
-    candidate.columns > 0 &&
-    candidate.rows > 0
-  );
+  if (!isRecord(value)) return false;
+  const columns = value.columns;
+  const rows = value.rows;
+  return isBoundedWindowNumber(columns) && isBoundedWindowNumber(rows) && columns > 0 && rows > 0;
 }
 
 type SytuiRenderOptionsInternal = SytuiRenderOptions &
