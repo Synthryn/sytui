@@ -29,7 +29,7 @@ const TAR_COMMAND = process.platform === "win32" ? "tar.exe" : "tar";
 const SOURCE_REVISION_PATTERN = /^[0-9a-f]{40}$/u;
 const SHA256_PATTERN = /^[0-9a-f]{64}$/u;
 const INTEGRITY_PATTERN = /^sha512-[A-Za-z0-9+/]+=*$/u;
-const OWNER_PATTERN = /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/u;
+const OWNER_PATTERN = /^[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?$/u;
 const REPOSITORY_PART_PATTERN = /^[A-Za-z0-9](?:[A-Za-z0-9._-]*[A-Za-z0-9])?$/u;
 const PACKAGE_DEPENDENCY_FIELDS = Object.freeze([
   "dependencies",
@@ -87,8 +87,7 @@ export function parseRepository(repository) {
   if (
     parts.length !== 2 ||
     !OWNER_PATTERN.test(parts[0] ?? "") ||
-    !REPOSITORY_PART_PATTERN.test(parts[1] ?? "") ||
-    parts[0] !== parts[0].toLowerCase()
+    !REPOSITORY_PART_PATTERN.test(parts[1] ?? "")
   ) {
     throw new Error(`GitHub Packages repository is invalid: ${repository}`);
   }
@@ -97,13 +96,21 @@ export function parseRepository(repository) {
 
 export function assertRepositoryIdentity(repository, expected = process.env.GITHUB_REPOSITORY) {
   const parsed = parseRepository(repository);
-  if (expected !== undefined && expected !== "" && parsed.value !== expected) {
+  if (
+    expected !== undefined &&
+    expected !== "" &&
+    parsed.value.toLowerCase() !== expected.toLowerCase()
+  ) {
     throw new Error(
       `GitHub Packages repository mismatch: expected ${expected}, got ${parsed.value}`,
     );
   }
   const expectedOwner = process.env.GITHUB_REPOSITORY_OWNER;
-  if (expectedOwner !== undefined && expectedOwner !== "" && parsed.owner !== expectedOwner) {
+  if (
+    expectedOwner !== undefined &&
+    expectedOwner !== "" &&
+    parsed.owner.toLowerCase() !== expectedOwner.toLowerCase()
+  ) {
     throw new Error(
       `GitHub Packages repository owner mismatch: expected ${expectedOwner}, got ${parsed.owner}`,
     );
@@ -114,7 +121,7 @@ export function assertRepositoryIdentity(repository, expected = process.env.GITH
 export function publishedPackageNames(owner) {
   parseRepository(`${owner}/repository`);
   return Object.freeze(
-    GITHUB_PACKAGE_NAMES.map((name) => `@${owner}/${name.replace(/^@sytui\//u, "")}`),
+    GITHUB_PACKAGE_NAMES.map((name) => `@${owner.toLowerCase()}/${name.replace(/^@sytui\//u, "")}`),
   );
 }
 
@@ -273,7 +280,7 @@ export function transformManifest({
     typeof repository === "string"
       ? assertRepositoryIdentity(repository)
       : parseRepository(repository?.value);
-  if (repositoryIdentity.owner !== owner) {
+  if (repositoryIdentity.owner.toLowerCase() !== owner.toLowerCase()) {
     throw new Error(
       `GitHub Packages owner mismatch while transforming ${originalName}: ${owner} versus ${repositoryIdentity.owner}`,
     );
@@ -668,21 +675,39 @@ function requestGitHubApi({ url, token }) {
   return { status: Number(match[1]), body: result.stdout.slice(0, match.index) };
 }
 
-function readApiArray(response, endpoint) {
+function readApiJson(response, endpoint) {
   if (response.status !== 200) {
     throw new Error(
-      `GitHub Packages namespace visibility failed for ${endpoint}: HTTP ${String(response.status)}`,
+      `GitHub Packages owner visibility failed for ${endpoint}: HTTP ${String(response.status)}`,
     );
   }
-  let value;
   try {
-    value = JSON.parse(response.body);
+    return JSON.parse(response.body);
   } catch (error) {
     throw new Error(`GitHub Packages API returned invalid JSON for ${endpoint}`, { cause: error });
   }
-  if (!Array.isArray(value))
+}
+
+function readApiArray(response, endpoint) {
+  const value = readApiJson(response, endpoint);
+  if (!Array.isArray(value)) {
     throw new Error(`GitHub Packages API returned a non-list for ${endpoint}`);
+  }
   return value;
+}
+
+function resolveGithubAccount({ repository, token, apiBase, request }) {
+  const endpoint = apiEndpoint(apiBase, `/users/${encodeURIComponent(repository.owner)}`);
+  const value = readApiJson(request({ url: endpoint, token }), endpoint);
+  const type = typeof value?.type === "string" ? value.type.toLowerCase() : "";
+  if (type !== "user" && type !== "organization") {
+    throw new Error(`GitHub Packages owner account type is unsupported for ${repository.owner}`);
+  }
+  return Object.freeze({
+    owner: repository.owner,
+    repository,
+    segment: type === "organization" ? "orgs" : "users",
+  });
 }
 
 function inventoryPages({ path, repository, token, apiBase, request }) {
@@ -703,21 +728,46 @@ function normalizeInventoryName(value, owner) {
   if (typeof value !== "string" || value.length === 0) {
     throw new Error("GitHub Packages inventory contains a package without a name");
   }
-  if (value.startsWith("@")) return value;
-  if (value.includes("/")) return `@${value}`;
-  return `@${owner}/${value}`;
+  if (value.startsWith("@")) return value.toLowerCase();
+  if (value.includes("/")) return `@${value}`.toLowerCase();
+  return `@${owner.toLowerCase()}/${value}`;
+}
+
+function linkedRepository(record) {
+  const repository = record?.repository;
+  if (typeof repository === "string") return repository;
+  if (!isRecord(repository)) return undefined;
+  return repository.full_name ?? repository.fullName ?? repository.name;
+}
+
+function assertPackageAssociation(record, repository, packageName) {
+  const linked = linkedRepository(record);
+  if (typeof linked !== "string" || linked.length === 0) {
+    throw new Error(`GitHub Packages repository association is missing for ${packageName}`);
+  }
+  if (linked.toLowerCase() !== repository.value.toLowerCase()) {
+    throw new Error(
+      `GitHub Packages repository association mismatch for ${packageName}: expected ${repository.value}, got ${linked}`,
+    );
+  }
 }
 
 export function authoritativePackageInventory({
   repository,
   token,
+  expectedPackageNames,
   apiBase = process.env.GITHUB_API_URL ?? GITHUB_API_DEFAULT,
   request = requestGitHubApi,
 } = {}) {
   const parsed = parseRepository(repository);
   assertToken(token);
+  const account = resolveGithubAccount({ repository: parsed, token, apiBase, request });
+  const expected =
+    expectedPackageNames === undefined
+      ? undefined
+      : new Set(expectedPackageNames.map((name) => name.toLowerCase()));
   const records = inventoryPages({
-    path: `/repos/${parsed.owner}/${parsed.name}/packages?package_type=npm`,
+    path: `/${account.segment}/${encodeURIComponent(account.owner)}/packages?package_type=npm`,
     repository: parsed,
     token,
     apiBase,
@@ -727,6 +777,8 @@ export function authoritativePackageInventory({
   for (const record of records) {
     if (!isRecord(record)) throw new Error("GitHub Packages inventory contains a malformed record");
     const name = normalizeInventoryName(record.name, parsed.owner);
+    if (expected !== undefined && !expected.has(name)) continue;
+    assertPackageAssociation(record, parsed, name);
     if (inventory.has(name)) throw new Error(`GitHub Packages inventory duplicates ${name}`);
     inventory.set(name, record);
   }
@@ -742,14 +794,16 @@ export function authoritativePackageVersions({
 } = {}) {
   const parsed = parseRepository(repository);
   assertToken(token);
-  if (typeof packageName !== "string" || !packageName.startsWith(`@${parsed.owner}/`)) {
+  const scope = `@${parsed.owner.toLowerCase()}/`;
+  if (typeof packageName !== "string" || !packageName.toLowerCase().startsWith(scope)) {
     throw new Error(
       `GitHub Packages package is outside the repository owner scope: ${packageName}`,
     );
   }
-  const encodedName = encodeURIComponent(packageName);
+  const account = resolveGithubAccount({ repository: parsed, token, apiBase, request });
+  const encodedName = encodeURIComponent(packageName.toLowerCase());
   const records = inventoryPages({
-    path: `/repos/${parsed.owner}/${parsed.name}/packages/npm/${encodedName}/versions`,
+    path: `/${account.segment}/${encodeURIComponent(account.owner)}/packages/npm/${encodedName}/versions`,
     repository: parsed,
     token,
     apiBase,
@@ -757,6 +811,12 @@ export function authoritativePackageVersions({
   });
   const versions = new Set();
   for (const record of records) {
+    const linked = linkedRepository(record);
+    if (linked !== undefined && linked.toLowerCase() !== parsed.value.toLowerCase()) {
+      throw new Error(
+        `GitHub Packages repository association mismatch for ${packageName}: expected ${parsed.value}, got ${linked}`,
+      );
+    }
     const version = record?.name ?? record?.metadata?.npm?.version ?? record?.metadata?.version;
     if (typeof version !== "string" || version.length === 0) {
       throw new Error(`GitHub Packages version inventory is malformed for ${packageName}`);
@@ -865,6 +925,7 @@ export function prepareGitHubPackagesPublish({
       authoritativePackageInventory({
         repository: repositoryIdentity.value,
         token,
+        expectedPackageNames: publishedOrder,
         apiBase,
       });
   }
@@ -952,7 +1013,7 @@ export function prepareGitHubPackagesPublish({
       version,
       packages: records,
       packageNames: publishedOrder,
-      scope: `@${repositoryIdentity.owner}`,
+      scope: `@${repositoryIdentity.owner.toLowerCase()}`,
       repository: repositoryIdentity.value,
     });
     const planPath = join(staging, "publish-plan.json");

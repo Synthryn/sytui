@@ -21,8 +21,8 @@ const SOURCE_REVISION = "a".repeat(40);
 const DIGEST = "b".repeat(64);
 const INTEGRITY = `sha512-${Buffer.from("candidate-bytes").toString("base64")}`;
 const ROOT = resolve(import.meta.dirname, "..");
-const REPOSITORY = "acme/sytui";
-const PUBLISHED_NAMES = publishedPackageNames("acme");
+const REPOSITORY = "Synthryn/sytui";
+const PUBLISHED_NAMES = publishedPackageNames("Synthryn");
 
 function sourceEntries() {
   const entries = new Map();
@@ -39,13 +39,17 @@ function sourceEntries() {
 void test("maps every closure package into the repository owner scope", () => {
   assert.deepEqual(
     PUBLISHED_NAMES,
-    GITHUB_PACKAGE_NAMES.map((name) => `@acme/${name.replace(/^@sytui\//u, "")}`),
+    GITHUB_PACKAGE_NAMES.map((name) => `@synthryn/${name.replace(/^@sytui\//u, "")}`),
   );
   assert.deepEqual(parseRepository(REPOSITORY), {
-    owner: "acme",
+    owner: "Synthryn",
     name: "sytui",
     value: REPOSITORY,
   });
+  assert.deepEqual(
+    assertRepositoryIdentity(REPOSITORY, "sYnThRyN/SYTUI"),
+    parseRepository(REPOSITORY),
+  );
   assert.throws(() => parseRepository("other/repo/extra"), /repository is invalid/u);
   assert.throws(
     () => assertRepositoryIdentity(REPOSITORY, "other/repository"),
@@ -58,20 +62,20 @@ void test("rewrites only staging metadata and exact internal dependency names", 
   const transformed = transformManifest({
     manifest: source,
     originalName: "@sytui/extension-host",
-    publishedName: "@acme/extension-host",
-    owner: "acme",
+    publishedName: "@synthryn/extension-host",
+    owner: "Synthryn",
     repository: parseRepository(REPOSITORY),
     version: "0.0.0",
   });
   assert.equal(source.name, "@sytui/extension-host");
   assert.equal(source.private, true);
-  assert.equal(transformed.name, "@acme/extension-host");
+  assert.equal(transformed.name, "@synthryn/extension-host");
   assert.equal(transformed.private, undefined);
   assert.deepEqual(transformed.repository, {
     type: "git",
-    url: "https://github.com/acme/sytui.git",
+    url: "https://github.com/Synthryn/sytui.git",
   });
-  assert.equal(transformed.dependencies["@acme/core"], "0.0.0");
+  assert.equal(transformed.dependencies["@synthryn/core"], "0.0.0");
   assert.equal(transformed.dependencies["@sytui/core"], undefined);
   assert.throws(
     () =>
@@ -110,11 +114,11 @@ void test("rejects an existing package version mismatch", () => {
   assert.throws(
     () =>
       assertExistingPackage({
-        name: "@acme/sytui",
+        name: "@synthryn/sytui",
         version: "0.0.0",
         integrity: INTEGRITY,
         existing: {
-          name: "@acme/sytui",
+          name: "@synthryn/sytui",
           version: "0.0.1",
           dist: { integrity: INTEGRITY },
         },
@@ -127,11 +131,11 @@ void test("rejects changed bytes for an immutable existing version", () => {
   assert.throws(
     () =>
       assertExistingPackage({
-        name: "@acme/sytui",
+        name: "@synthryn/sytui",
         version: "0.0.0",
         integrity: INTEGRITY,
         existing: {
-          name: "@acme/sytui",
+          name: "@synthryn/sytui",
           version: "0.0.0",
           dist: { integrity: "sha512-different" },
         },
@@ -140,15 +144,15 @@ void test("rejects changed bytes for an immutable existing version", () => {
   );
   assert.equal(
     assertExistingPackage({
-      name: "@acme/sytui",
+      name: "@synthryn/sytui",
       version: "0.0.0",
       integrity: INTEGRITY,
-      existing: { name: "@acme/sytui", version: "0.0.0", dist: { integrity: INTEGRITY } },
+      existing: { name: "@synthryn/sytui", version: "0.0.0", dist: { integrity: INTEGRITY } },
     }),
     "existing",
   );
   assert.equal(
-    assertExistingPackage({ name: "@acme/sytui", version: "0.0.0", integrity: INTEGRITY }),
+    assertExistingPackage({ name: "@synthryn/sytui", version: "0.0.0", integrity: INTEGRITY }),
     "new",
   );
 });
@@ -157,10 +161,16 @@ void test("requires independently authenticated authoritative namespace inventor
   const calls = [];
   const request = ({ url }) => {
     calls.push(url);
+    if (url.endsWith("/users/Synthryn")) {
+      return { status: 200, body: JSON.stringify({ type: "User" }) };
+    }
     if (url.includes("/versions?")) {
       return { status: 200, body: JSON.stringify([{ name: "0.0.0" }]) };
     }
-    return { status: 200, body: JSON.stringify([{ name: "@acme/sytui" }]) };
+    return {
+      status: 200,
+      body: JSON.stringify([{ name: "@synthryn/sytui", repository: { full_name: REPOSITORY } }]),
+    };
   };
   const inventory = authoritativePackageInventory({
     repository: REPOSITORY,
@@ -168,16 +178,53 @@ void test("requires independently authenticated authoritative namespace inventor
     apiBase: "https://api.github.invalid",
     request,
   });
-  assert.equal(inventory.has("@acme/sytui"), true);
+  assert.equal(inventory.has("@synthryn/sytui"), true);
   const versions = authoritativePackageVersions({
     repository: REPOSITORY,
-    packageName: "@acme/sytui",
+    packageName: "@synthryn/sytui",
     token: "token",
     apiBase: "https://api.github.invalid",
     request,
   });
   assert.deepEqual([...versions], ["0.0.0"]);
-  assert.equal(calls.length, 2);
+  assert.deepEqual(calls, [
+    "https://api.github.invalid/users/Synthryn",
+    "https://api.github.invalid/users/Synthryn/packages?package_type=npm&per_page=100&page=1",
+    "https://api.github.invalid/users/Synthryn",
+    "https://api.github.invalid/users/Synthryn/packages/npm/%40synthryn%2Fsytui/versions?per_page=100&page=1",
+  ]);
+  const orgCalls = [];
+  authoritativePackageInventory({
+    repository: "Synthryn/sytui-org",
+    token: "token",
+    apiBase: "https://api.github.invalid",
+    request: ({ url }) => {
+      orgCalls.push(url);
+      return url.endsWith("/users/Synthryn")
+        ? { status: 200, body: JSON.stringify({ type: "Organization" }) }
+        : { status: 200, body: "[]" };
+    },
+  });
+  assert.match(orgCalls[1], /\/orgs\/Synthryn\/packages\?/u);
+  assert.throws(
+    () =>
+      authoritativePackageInventory({
+        repository: REPOSITORY,
+        token: "token",
+        expectedPackageNames: ["@synthryn/sytui"],
+        apiBase: "https://api.github.invalid",
+        request: ({ url }) =>
+          url.endsWith("/users/Synthryn")
+            ? { status: 200, body: JSON.stringify({ type: "User" }) }
+            : {
+                status: 200,
+                body: JSON.stringify([
+                  { name: "@synthryn/sytui", repository: { full_name: "Other/repo" } },
+                ]),
+              },
+      }),
+    /repository association mismatch/u,
+  );
   for (const status of [401, 403, 404]) {
     assert.throws(
       () =>
@@ -187,7 +234,7 @@ void test("requires independently authenticated authoritative namespace inventor
           apiBase: "https://api.github.invalid",
           request: () => ({ status, body: "not found" }),
         }),
-      /namespace visibility/u,
+      /visibility/u,
       `status ${String(status)}`,
     );
   }
@@ -209,13 +256,13 @@ void test("builds one exact scoped dry-run command per package in supplied order
     version: "0.0.0",
     packages,
     packageNames: PUBLISHED_NAMES,
-    scope: "@acme",
+    scope: "@synthryn",
     repository: REPOSITORY,
   });
   assert.equal(plan.packageCount, 11);
   assert.equal(plan.registry, GITHUB_PACKAGES_REGISTRY);
   assert.equal(plan.repository, REPOSITORY);
-  assert.equal(plan.scope, "@acme");
+  assert.equal(plan.scope, "@synthryn");
   assert.deepEqual(
     plan.packages.map(({ name }) => name),
     [...PUBLISHED_NAMES],
@@ -275,7 +322,8 @@ void test("guards the workflow against untrusted events and live upload", () => 
   );
   assert.match(job, /packages: read/u);
   assert.match(job, /secrets\.SYTUI_GITHUB_PACKAGES_TOKEN/u);
-  assert.match(job, /scope: "@\$\{\{ github\.repository_owner \}\}"/u);
+  assert.match(job, /owner="\$\{GITHUB_REPOSITORY_OWNER,,\}"/u);
+  assert.match(job, /npm config set "@\$\{owner\}:registry"/u);
   assert.match(job, /--repository="\$GITHUB_REPOSITORY"/u);
   assert.match(job, /--dry-run/u);
   assert.match(job, /--check-existing/u);
@@ -283,3 +331,5 @@ void test("guards the workflow against untrusted events and live upload", () => 
   assert.doesNotMatch(job, /actions\/upload-artifact/u);
   assert.doesNotMatch(job, /npm publish/u);
 });
+
+export const githubPackagesPublishTestsRegistered = true;

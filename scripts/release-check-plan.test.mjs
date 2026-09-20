@@ -28,10 +28,11 @@ import {
   privateReleasePlanSignaturePayload,
   validatePrivateReleasePlanInputs,
 } from "./private-release-plan.mjs";
-import "./github-packages-publish.test.mjs";
+import { githubPackagesPublishTestsRegistered } from "./github-packages-publish.test.mjs";
 
 const IDENTITY = Object.freeze({ artifactId: "2468", runId: "1357" });
 const ROOT = resolve(import.meta.dirname, "..");
+assert.equal(githubPackagesPublishTestsRegistered, true);
 
 function mutatePlanForTarget(targetLabel, planPath, previousPath) {
   if (targetLabel === "tests") {

@@ -3,7 +3,9 @@
 SyTUI packages remain private in source. The guarded CI job creates an exact
 11-package GitHub Packages plan from the verified aggregate closure; it does
 not upload anything. Each staged package is scoped to the GitHub repository
-owner (`@owner/name`), including the source `sytui` facade.
+owner (`@owner/name`), including the source `sytui` facade. GitHub owner and
+repository identity comparisons are case-insensitive; only the npm scope is
+lowercased.
 
 ## Run the plan
 
@@ -14,7 +16,9 @@ owner (`@owner/name`), including the source `sytui` facade.
 3. Review the emitted `publish-plan.json` records. Every package must have the
    same version, exact internal pins, the repository URL, and the registry must
    be `https://npm.pkg.github.com`. Namespace and version inventory are read
-   through the authenticated GitHub API before registry metadata is queried.
+   through the authenticated owner-level GitHub API (user or organization)
+   before registry metadata is queried. Package records must link to the exact
+   repository, case-insensitively.
    An ambiguous or unauthorized response fails closed; a byte change for an
    existing version also fails closed.
 
