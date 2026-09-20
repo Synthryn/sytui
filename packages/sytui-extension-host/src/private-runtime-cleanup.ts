@@ -298,27 +298,28 @@ function movePrivateRuntimeToQuarantine(
     lockDevice: isPrivateRuntimeOwnership(ownership) ? ownership.lockDevice : null,
     lockInode: isPrivateRuntimeOwnership(ownership) ? ownership.lockInode : null,
   };
-  writePrivateRuntimeSourceReceipt(quarantine, sourceIdentity, budget);
   quarantine.sourceIdentity = sourceIdentity;
   // macOS requires the source directory to be writable for rename. Change
   // it through an identity-checked descriptor before the path can be moved;
   // the subsequent rename itself is safe even if a caller swaps the path.
-  chmodPrivateRuntimePath(
-    directory,
-    PRIVATE_RUNTIME_DIRECTORY_MODE,
-    budget,
-    sourceStats.dev,
-    sourceStats.ino,
-  );
-  consumeCleanupBudget(budget);
-  const writableSource = lstatSync(directory);
-  if (!samePrivateRuntimeIdentity(writableSource, sourceStats.dev, sourceStats.ino))
-    throw new Error("private runtime directory changed while preparing quarantine");
-  if (
-    isPrivateRuntimeOwnership(ownership) &&
-    !matchesPrivateRuntimeLock(directory, ownership, ownerDescriptor, budget)
-  )
-    throw new Error("private runtime ownership changed while preparing quarantine");
+  if (process.platform === "darwin") {
+    chmodPrivateRuntimePath(
+      directory,
+      PRIVATE_RUNTIME_DIRECTORY_MODE,
+      budget,
+      sourceStats.dev,
+      sourceStats.ino,
+    );
+    consumeCleanupBudget(budget);
+    const writableSource = lstatSync(directory);
+    if (!samePrivateRuntimeIdentity(writableSource, sourceStats.dev, sourceStats.ino))
+      throw new Error("private runtime directory changed while preparing quarantine");
+    if (
+      isPrivateRuntimeOwnership(ownership) &&
+      !matchesPrivateRuntimeLock(directory, ownership, ownerDescriptor, budget)
+    )
+      throw new Error("private runtime ownership changed while preparing quarantine");
+  }
   consumeCleanupBudget(budget);
   const parentDirectoryDescriptor = quarantine.parentDirectoryDescriptor;
   if (parentDirectoryDescriptor === null)
@@ -336,6 +337,8 @@ function movePrivateRuntimeToQuarantine(
   if (retired.outcome !== "retired")
     throw new Error(`private runtime quarantine retirement ${retired.outcome}`);
   quarantine.payloadMoved = true;
+  // Publish receipt after the no-replace move so tiny budgets retain quarantine.
+  writePrivateRuntimeSourceReceipt(quarantine, sourceIdentity, budget);
   consumeCleanupBudget(budget);
   const payloadStats = lstatSync(quarantine.payload);
   if (

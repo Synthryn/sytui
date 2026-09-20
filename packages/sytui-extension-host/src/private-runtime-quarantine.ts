@@ -59,6 +59,10 @@ import {
   retirePreReceiptPrivateRuntimeTrash,
 } from "./private-runtime-quarantine-trash.ts";
 import {
+  inferPrivateRuntimeSourceIdentity,
+  samePrivateRuntimeSourceIdentity,
+} from "./private-runtime-source.ts";
+import {
   cleanupFailedPrivateRuntimeQuarantine,
   reclaimPrivateRuntimeRemovalStages,
   removePrivateRuntimeDirectoryEntryAttested,
@@ -259,7 +263,10 @@ export function openPrivateRuntimeQuarantine(
         );
       }
     }
-    const sourceIdentity = readPrivateRuntimeSourceIdentity(protectedParent, payloadMoved, budget);
+    const sourceIdentity = payloadMoved
+      ? (readPrivateRuntimeSourceIdentity(protectedParent, true, budget) ??
+        inferPrivateRuntimeSourceIdentity(protectedParent, payload, budget))
+      : readPrivateRuntimeSourceIdentity(protectedParent, false, budget);
     const retainedDirectoryDescriptor = parentDirectoryDescriptor;
     const retainedLockDescriptor = parentLockDescriptor;
     if (retainedDirectoryDescriptor === null || retainedLockDescriptor === null)
@@ -452,18 +459,6 @@ function readPrivateRuntimeSourceIdentity(
   } finally {
     if (descriptor !== null) closePrivateRuntimeDescriptor(descriptor);
   }
-}
-
-function samePrivateRuntimeSourceIdentity(
-  first: PrivateRuntimeSourceIdentity,
-  second: PrivateRuntimeSourceIdentity,
-): boolean {
-  return (
-    first.directoryDevice === second.directoryDevice &&
-    first.directoryInode === second.directoryInode &&
-    first.lockDevice === second.lockDevice &&
-    first.lockInode === second.lockInode
-  );
 }
 
 export function matchesPrivateRuntimeSourceDirectory(
