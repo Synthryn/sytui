@@ -84,6 +84,9 @@ export interface NativeTestReadinessReceiptPage {
   readonly nextCursor: string | null;
   readonly pageHash: string;
   readonly streamHash: string;
+  readonly acknowledged: boolean;
+  readonly acknowledgedCursor: string | null;
+  readonly pageCounters: NativeTestReadinessCounters;
   readonly counters: NativeTestReadinessCounters;
 }
 
@@ -101,6 +104,8 @@ export interface NativeTestReadinessOptions {
   readonly pageSize?: number;
   /** Drain pending native events/output without retaining capture state before paging. */
   readonly acknowledge?: boolean;
+  /** Testing-only retry injection after a bounded acknowledgement batch. */
+  readonly failAfterBatches?: number;
 }
 
 export interface NativeTestHelper {
@@ -148,6 +153,16 @@ export async function createNativeTestHelper(): Promise<NativeTestHelper> {
       `helper startup failed (${cause instanceof Error ? cause.message : "unknown error"})`,
     );
   }
+}
+
+/** Testing-only page collector for deterministic protocol fault campaigns. */
+export function collectNativeTestReadinessReceipts(
+  request: ReadinessRequest,
+  expectedBuildDigest: string,
+  expectedArtifactHash: string,
+  options?: NativeTestReadinessOptions,
+): Promise<NativeTestReadinessStream> {
+  return collectReadinessReceipts(request, expectedBuildDigest, expectedArtifactHash, options);
 }
 
 class HelperTransport {
@@ -358,6 +373,16 @@ async function collectReadinessReceipts(
   };
   let cursor = "0";
   const acknowledge = options?.acknowledge ?? true;
+  if (acknowledge) {
+    return collectRetiredReadinessReceipts(
+      request,
+      pageSize,
+      expectedBuildDigest,
+      expectedArtifactHash,
+      state,
+      options?.failAfterBatches,
+    );
+  }
   for (;;) {
     const page = await requestReadinessReceiptPage(
       request,
@@ -393,6 +418,124 @@ async function collectReadinessReceipts(
     pageCount: state.pageCount,
     streamHash: state.streamHash,
     counters: Object.freeze(state.counters),
+  });
+}
+
+async function collectRetiredReadinessReceipts(
+  request: ReadinessRequest,
+  pageSize: number,
+  expectedBuildDigest: string,
+  expectedArtifactHash: string,
+  state: ReadinessAccumulator,
+  failAfterBatches: number | undefined,
+): Promise<NativeTestReadinessStream> {
+  for (;;) {
+    const page = await requestReadinessReceiptPage(
+      request,
+      pageSize,
+      "0",
+      false,
+      expectedBuildDigest,
+      expectedArtifactHash,
+    );
+    assertReadinessPageCounters(page);
+    if (page.total === 0) break;
+    const ack = await acknowledgeReadinessPage(
+      request,
+      page,
+      expectedBuildDigest,
+      expectedArtifactHash,
+      failAfterBatches,
+    );
+    if (!ack.acknowledged || ack.acknowledgedCursor !== String(page.count)) {
+      throw new NativeTestHelperError("readiness receipt acknowledgement was not committed");
+    }
+    if (ack.receipts.length !== page.receipts.length) {
+      throw new NativeTestHelperError("readiness receipt acknowledgement count changed");
+    }
+    for (const [index, receipt] of ack.receipts.entries()) {
+      if (receipt.transaction !== page.receipts[index]?.transaction) {
+        throw new NativeTestHelperError("readiness receipt acknowledgement order changed");
+      }
+    }
+    assertReadinessPageCounters(ack);
+    appendReadinessReceipts(ack.receipts, state);
+    state.pageCount += 1;
+  }
+  return finalizeReadinessReceipts(state, expectedBuildDigest, expectedArtifactHash);
+}
+
+async function acknowledgeReadinessPage(
+  request: ReadinessRequest,
+  page: NativeTestReadinessReceiptPage,
+  expectedBuildDigest: string,
+  expectedArtifactHash: string,
+  failAfterBatches: number | undefined,
+): Promise<NativeTestReadinessReceiptPage> {
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    const response = await request("evidence.receipt", {
+      acknowledge: {
+        cursor: String(page.count),
+        pageHash: page.pageHash,
+        streamHash: page.streamHash,
+        ...(attempt === 0 && failAfterBatches !== undefined ? { failAfterBatches } : {}),
+      },
+      maximum: page.count,
+      cursor: "0",
+    });
+    if (response.ok) {
+      return parseReadinessReceiptPage(response.result, expectedBuildDigest, expectedArtifactHash);
+    }
+    const message = responseError(response);
+    if (attempt === 0 && message.includes("retry the same acknowledgement")) continue;
+    throw new NativeTestHelperError(`readiness receipt acknowledgement interrupted (${message})`);
+  }
+  throw new NativeTestHelperError("readiness receipt acknowledgement did not complete");
+}
+
+function appendReadinessReceipts(
+  receipts: readonly NativeTestReadinessReceipt[],
+  state: ReadinessAccumulator,
+): void {
+  for (const receipt of receipts) {
+    if (state.seenTransactions.has(receipt.transaction)) {
+      throw new NativeTestHelperError(
+        `readiness receipt stream contains duplicate transaction ${receipt.transaction}`,
+      );
+    }
+    if (
+      state.previousTransaction !== undefined &&
+      compareTransactions(state.previousTransaction, receipt.transaction) >= 0
+    ) {
+      throw new NativeTestHelperError(
+        `readiness receipt stream transaction order is invalid at ${receipt.transaction}`,
+      );
+    }
+    state.seenTransactions.add(receipt.transaction);
+    state.previousTransaction = receipt.transaction;
+    state.receipts.push(receipt);
+  }
+}
+
+function assertReadinessPageCounters(page: NativeTestReadinessReceiptPage): void {
+  assertReadinessCountersEqual(page.pageCounters, sumReadinessCounters(page.receipts));
+}
+
+function finalizeReadinessReceipts(
+  state: ReadinessAccumulator,
+  expectedBuildDigest: string,
+  expectedArtifactHash: string,
+): NativeTestReadinessStream {
+  const streamHash = hashReadinessStructure(state.receipts);
+  const counters = sumReadinessCounters(state.receipts);
+  return Object.freeze({
+    schema: NATIVE_TEST_READINESS_SCHEMA,
+    artifactHash: expectedArtifactHash,
+    buildDigest: expectedBuildDigest,
+    receipts: Object.freeze(state.receipts),
+    pageCount: state.pageCount,
+    streamHash,
+    counters: Object.freeze(counters),
   });
 }
 
@@ -444,6 +587,10 @@ function consumeReadinessReceiptPage(
   cursor: string,
   state: ReadinessAccumulator,
 ): void {
+  if (page.acknowledged) {
+    throw new NativeTestHelperError("unexpected acknowledged readiness page");
+  }
+  assertReadinessPageCounters(page);
   if (state.total !== undefined && state.total !== page.total) {
     throw new NativeTestHelperError("readiness receipt stream total changed while paging");
   }
@@ -453,24 +600,7 @@ function consumeReadinessReceiptPage(
   state.total = page.total;
   state.streamHash = page.streamHash;
   state.counters = page.counters;
-  for (const receipt of page.receipts) {
-    if (state.seenTransactions.has(receipt.transaction)) {
-      throw new NativeTestHelperError(
-        `readiness receipt stream contains duplicate transaction ${receipt.transaction}`,
-      );
-    }
-    if (
-      state.previousTransaction !== undefined &&
-      compareTransactions(state.previousTransaction, receipt.transaction) >= 0
-    ) {
-      throw new NativeTestHelperError(
-        `readiness receipt stream transaction order is invalid at ${receipt.transaction}`,
-      );
-    }
-    state.seenTransactions.add(receipt.transaction);
-    state.previousTransaction = receipt.transaction;
-    state.receipts.push(receipt);
-  }
+  appendReadinessReceipts(page.receipts, state);
   state.pageCount += 1;
   if (!page.hasMore && page.nextCursor !== null) {
     throw new NativeTestHelperError(
@@ -525,6 +655,12 @@ function parseReadinessReceiptPage(
     page.nextCursor === null ? null : requiredCursor(page.nextCursor, "next cursor");
   const pageHash = requiredHash(page.pageHash, "page hash");
   const streamHash = requiredHash(page.streamHash, "stream hash");
+  const acknowledged = value.acknowledged === true;
+  const acknowledgedCursor =
+    value.acknowledgedCursor === undefined || value.acknowledgedCursor === null
+      ? null
+      : requiredCursor(value.acknowledgedCursor, "acknowledged cursor");
+  const pageCounters = parseReadinessCounters(page.pageCounters);
   const counters = parseReadinessCounters(page.counters);
   const receipts = value.receipts.map(parseReadinessReceipt);
   if (count !== receipts.length || count > MAX_READINESS_PAGE || count > total) {
@@ -551,6 +687,9 @@ function parseReadinessReceiptPage(
     nextCursor,
     pageHash,
     streamHash,
+    acknowledged,
+    acknowledgedCursor,
+    pageCounters: Object.freeze(pageCounters),
     counters: Object.freeze(counters),
   });
 }

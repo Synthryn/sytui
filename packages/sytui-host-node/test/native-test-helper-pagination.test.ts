@@ -1,0 +1,96 @@
+import { createHash } from "node:crypto";
+import { describe, expect, it } from "vitest";
+
+import {
+  collectNativeTestReadinessReceipts,
+  NATIVE_TEST_READINESS_SCHEMA,
+  type NativeTestHelperResponse,
+  type NativeTestReadinessReceipt,
+} from "../src/native-test-helper.ts";
+
+const BUILD = "b".repeat(64);
+const ARTIFACT = "a".repeat(64);
+
+function receipt(transaction: string): NativeTestReadinessReceipt {
+  return {
+    drainBatchCount: 1,
+    drainDecodeCount: 1,
+    drainEventCount: 1,
+    firstReadyEdgeCount: 1,
+    firstReadyEdgeMicros: 1,
+    readinessReadCount: 2,
+    transaction,
+  };
+}
+
+function counters(receipts: readonly NativeTestReadinessReceipt[]) {
+  return {
+    readinessReadCount: receipts.reduce((sum, value) => sum + value.readinessReadCount, 0),
+    firstReadyEdgeCount: receipts.reduce((sum, value) => sum + value.firstReadyEdgeCount, 0),
+    drainBatchCount: receipts.length,
+    drainEventCount: receipts.length,
+    drainDecodeCount: receipts.length,
+  };
+}
+
+function hash(receipts: readonly NativeTestReadinessReceipt[]): string {
+  return createHash("sha256")
+    .update(
+      JSON.stringify(
+        receipts.map((value) => ({
+          drainBatchCount: value.drainBatchCount,
+          drainDecodeCount: value.drainDecodeCount,
+          drainEventCount: value.drainEventCount,
+          transaction: value.transaction,
+        })),
+      ),
+    )
+    .digest("hex");
+}
+
+function response(
+  receipts: readonly NativeTestReadinessReceipt[],
+  cursor: string,
+  total: number,
+  stream: readonly NativeTestReadinessReceipt[],
+): NativeTestHelperResponse {
+  return {
+    ok: true,
+    result: {
+      schema: NATIVE_TEST_READINESS_SCHEMA,
+      artifactHash: ARTIFACT,
+      buildDigest: BUILD,
+      receipts,
+      page: {
+        cursor,
+        count: receipts.length,
+        total,
+        hasMore: Number(cursor) + receipts.length < total,
+        nextCursor:
+          Number(cursor) + receipts.length < total
+            ? String(Number(cursor) + receipts.length)
+            : null,
+        pageHash: hash(receipts),
+        streamHash: hash(stream),
+        pageCounters: counters(receipts),
+        counters: counters(stream),
+      },
+    },
+  };
+}
+
+describe("native readiness receipt pagination", () => {
+  it("checks every page counters and rejects a middle-page stream mutation", async () => {
+    const all = [receipt("1"), receipt("2"), receipt("3")];
+    const request = async (_operation: string, payload: Readonly<Record<string, unknown>>) => {
+      if (payload.cursor === "0") return response(all.slice(0, 2), "0", 3, all);
+      return response([all[2]], "2", 3, [all[0], all[1], receipt("4")]);
+    };
+    await expect(
+      collectNativeTestReadinessReceipts(request, BUILD, ARTIFACT, {
+        acknowledge: false,
+        pageSize: 2,
+      }),
+    ).rejects.toThrow("stream hash changed while paging");
+  });
+});

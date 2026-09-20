@@ -470,6 +470,122 @@ fn readiness_receipt_attests_polling_publication_and_drain_counts() -> TestResul
     Ok(())
 }
 
+#[test]
+fn readiness_ack_retires_exact_prefix_and_retries_after_injected_failure() -> TestResult {
+    let (mut helper, _) = Helper::spawn()?;
+    assert_eq!(helper.request("create", "create", json!({}))?["ok"], true);
+    assert_eq!(helper.request("probe", "evidence.receipt", json!({}))?["ok"], true);
+    for transaction in 1..=2 {
+        assert_eq!(
+            helper.request(
+                &format!("commit-{transaction}"),
+                "commit.submit",
+                json!({
+                    "bytes": if transaction == 1 { interactive_batch()? } else { commit_batch(2)? },
+                    "context": {
+                        "sessionGeneration": "1",
+                        "sceneRevision": transaction.to_string(),
+                        "rootEpoch": "1",
+                        "columns": 80,
+                        "rows": 24,
+                    },
+                }),
+            )?["ok"],
+            true
+        );
+    }
+    let page =
+        helper.request("page", "evidence.receipt", json!({ "maximum": 1, "cursor": "0" }))?;
+    let page_hash = page["result"]["page"]["pageHash"].clone();
+    let stream_hash = page["result"]["page"]["streamHash"].clone();
+    let acknowledge = json!({
+        "cursor": "1",
+        "pageHash": page_hash,
+        "streamHash": stream_hash,
+    });
+    let ack =
+        helper.request("ack", "evidence.receipt", json!({ "acknowledge": acknowledge.clone() }))?;
+    assert_eq!(ack["ok"], true);
+    assert_eq!(ack["result"]["acknowledged"], true);
+    assert_eq!(ack["result"]["receipts"].as_array().map(Vec::len), Some(1));
+    let remaining =
+        helper.request("remaining", "evidence.receipt", json!({ "maximum": 2, "cursor": "0" }))?;
+    assert_eq!(remaining["result"]["page"]["total"], 1);
+    assert_eq!(remaining["result"]["receipts"][0]["transaction"], "2");
+
+    let duplicate = helper.request(
+        "duplicate",
+        "evidence.receipt",
+        json!({ "acknowledge": acknowledge.clone() }),
+    )?;
+    assert_eq!(duplicate["ok"], false);
+    let foreign = helper.request(
+        "foreign",
+        "evidence.receipt",
+        json!({
+            "acknowledge": {
+                "cursor": "1",
+                "pageHash": "0".repeat(64),
+                "streamHash": stream_hash,
+            },
+        }),
+    )?;
+    assert_eq!(foreign["ok"], false);
+    let preserved =
+        helper.request("preserved", "evidence.receipt", json!({ "maximum": 2, "cursor": "0" }))?;
+    assert_eq!(preserved["result"]["page"]["total"], 1);
+
+    assert_eq!(
+        helper.request(
+            "commit-3",
+            "commit.submit",
+            json!({
+                "bytes": commit_batch(3)?,
+                "context": {
+                    "sessionGeneration": "1",
+                    "sceneRevision": "3",
+                    "rootEpoch": "1",
+                    "columns": 80,
+                    "rows": 24,
+                },
+            }),
+        )?["ok"],
+        true
+    );
+    let pending =
+        helper.request("pending", "evidence.receipt", json!({ "maximum": 1, "cursor": "0" }))?;
+    assert_eq!(pending["result"]["page"]["total"], 2);
+    let page_hash = pending["result"]["page"]["pageHash"].clone();
+    let stream_hash = pending["result"]["page"]["streamHash"].clone();
+    let injected = helper.request(
+        "inject",
+        "evidence.receipt",
+        json!({
+            "acknowledge": {
+                "cursor": "1",
+                "pageHash": page_hash,
+                "streamHash": stream_hash,
+                "failAfterBatches": 1,
+            },
+        }),
+    )?;
+    assert_eq!(injected["ok"], false);
+    let retry = helper.request(
+        "retry",
+        "evidence.receipt",
+        json!({
+            "acknowledge": {
+                "cursor": "1",
+                "pageHash": pending["result"]["page"]["pageHash"],
+                "streamHash": pending["result"]["page"]["streamHash"],
+            },
+        }),
+    )?;
+    assert_eq!(retry["ok"], true);
+    assert_eq!(retry["result"]["acknowledged"], true);
+    Ok(())
+}
+
 fn hex(bytes: &[u8]) -> String {
     const TABLE: &[u8; 16] = b"0123456789abcdef";
     let mut output = String::with_capacity(bytes.len().saturating_mul(2));
