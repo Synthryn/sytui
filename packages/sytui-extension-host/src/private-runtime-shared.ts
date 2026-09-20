@@ -50,6 +50,7 @@ export const PRIVATE_RUNTIME_TRASH_RECEIPT_STAGE_PREFIX = ".sytui-trash-receipt-
 export const PRIVATE_RUNTIME_TRASH_INITIALIZING_PREFIX = ".sytui-trash-initializing-" as const;
 export const PRIVATE_RUNTIME_SOURCE_RECEIPT = ".sytui-source-receipt" as const;
 export const PRIVATE_RUNTIME_SOURCE_RECEIPT_HEADER = "sytui-node-worker-source-v1" as const;
+export const PRIVATE_RUNTIME_SOURCE_RECEIPT_TEMP_PREFIX = ".sytui-source-receipt-init-" as const;
 export const PRIVATE_RUNTIME_OWNERLESS_RECLAIM_PREFIX = ".sytui-ownerless-reclaim-" as const;
 export const PRIVATE_RUNTIME_OWNERLESS_RECLAIM_PATTERN =
   /^\.sytui-ownerless-reclaim-(\d+)-(\d+)-([A-Za-z0-9]+)$/u;

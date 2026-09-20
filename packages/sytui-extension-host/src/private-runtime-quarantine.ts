@@ -18,7 +18,6 @@ import {
   PRIVATE_RUNTIME_QUARANTINE_PREFIX,
   PRIVATE_RUNTIME_ROOT,
   PRIVATE_RUNTIME_SOURCE_RECEIPT,
-  PRIVATE_RUNTIME_SOURCE_RECEIPT_HEADER,
   PRIVATE_RUNTIME_TRASH_DIRECTORY,
   capturePrivateRuntimeDirectoryOwnership,
   closePrivateRuntimeDescriptor,
@@ -31,7 +30,6 @@ import {
   matchesPrivateRuntimeDirectoryStats,
   matchesPrivateRuntimeQuarantineOwner,
   matchesPrivateRuntimeQuarantineDescriptors,
-  matchesPrivateRuntimeQuarantineParent,
   matchesPrivateRuntimeRoot,
   openPrivateRuntimeRoot,
   privateRuntimeOwnerPid,
@@ -59,7 +57,7 @@ import {
   retirePreReceiptPrivateRuntimeTrash,
 } from "./private-runtime-quarantine-trash.ts";
 import {
-  inferPrivateRuntimeSourceIdentity,
+  readPrivateRuntimeSourceIdentity,
   samePrivateRuntimeSourceIdentity,
 } from "./private-runtime-source.ts";
 import {
@@ -71,7 +69,6 @@ import {
   privateRuntimeDirectoryEmptyOrMissing,
   privateRuntimePathMissing,
 } from "./private-runtime-tree.ts";
-import { decodeUtf8, encodeUtf8 } from "./trusted-bytes.ts";
 
 export function createPrivateRuntimeQuarantine(
   ownerBytes: Uint8Array,
@@ -263,10 +260,12 @@ export function openPrivateRuntimeQuarantine(
         );
       }
     }
-    const sourceIdentity = payloadMoved
-      ? (readPrivateRuntimeSourceIdentity(protectedParent, true, budget) ??
-        inferPrivateRuntimeSourceIdentity(protectedParent, payload, budget))
-      : readPrivateRuntimeSourceIdentity(protectedParent, false, budget);
+    const sourceIdentity = readPrivateRuntimeSourceIdentity(
+      protectedParent,
+      payloadMoved,
+      budget,
+      parentDirectoryDescriptor,
+    );
     const retainedDirectoryDescriptor = parentDirectoryDescriptor;
     const retainedLockDescriptor = parentLockDescriptor;
     if (retainedDirectoryDescriptor === null || retainedLockDescriptor === null)
@@ -369,98 +368,6 @@ export function retainPrivateRuntimePayloadDescriptor(
   }
 }
 
-const PRIVATE_RUNTIME_SOURCE_RECEIPT_BYTES = 256;
-const PRIVATE_RUNTIME_SOURCE_RECEIPT_PATTERN = new RegExp(
-  `^${PRIVATE_RUNTIME_SOURCE_RECEIPT_HEADER}\\ndirectory-dev=(\\d+)\\ndirectory-ino=(\\d+)\\nlock-dev=(none|\\d+)\\nlock-ino=(none|\\d+)\\n$`,
-  "u",
-);
-
-export function writePrivateRuntimeSourceReceipt(
-  quarantine: PrivateRuntimeQuarantine,
-  identity: PrivateRuntimeSourceIdentity,
-  budget: CleanupBudget,
-): void {
-  const parent = quarantineParentPath(quarantine);
-  if (parent === null) throw new Error("private runtime quarantine parent authority unavailable");
-  const path = join(parent, PRIVATE_RUNTIME_SOURCE_RECEIPT);
-  if (pathExists(path, budget)) {
-    const existing = readPrivateRuntimeSourceIdentity(parent, true, budget);
-    if (existing === null || !samePrivateRuntimeSourceIdentity(existing, identity))
-      throw new Error("private runtime source receipt changed");
-    return;
-  }
-  if (!matchesPrivateRuntimeQuarantineParent(quarantine))
-    throw new Error("private runtime quarantine parent changed before source receipt");
-  consumeCleanupBudget(budget);
-  const descriptor = openSync(
-    path,
-    constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | PRIVATE_RUNTIME_NOFOLLOW,
-    PRIVATE_RUNTIME_LOCK_MODE,
-  );
-  try {
-    const lockDevice = identity.lockDevice === null ? "none" : String(identity.lockDevice);
-    const lockInode = identity.lockInode === null ? "none" : String(identity.lockInode);
-    writePrivateRuntimeBytes(
-      descriptor,
-      encodeUtf8(
-        `${PRIVATE_RUNTIME_SOURCE_RECEIPT_HEADER}\ndirectory-dev=${String(identity.directoryDevice)}\ndirectory-ino=${String(identity.directoryInode)}\nlock-dev=${lockDevice}\nlock-ino=${lockInode}\n`,
-      ),
-    );
-  } finally {
-    closePrivateRuntimeDescriptor(descriptor);
-  }
-  if (quarantine.parentDirectoryDescriptor === null)
-    throw new Error("private runtime quarantine descriptor is closed");
-  consumeCleanupBudget(budget);
-  fsyncSync(quarantine.parentDirectoryDescriptor);
-}
-
-function readPrivateRuntimeSourceIdentity(
-  parent: string,
-  required: boolean,
-  budget: CleanupBudget,
-): PrivateRuntimeSourceIdentity | null {
-  const path = join(parent, PRIVATE_RUNTIME_SOURCE_RECEIPT);
-  let descriptor: number | null = null;
-  try {
-    consumeCleanupBudget(budget);
-    descriptor = openSync(path, constants.O_RDONLY | PRIVATE_RUNTIME_NOFOLLOW);
-    const stats = fstatSync(descriptor, { bigint: false });
-    if (!isPrivateRuntimeLockStats(stats) || stats.nlink !== 1) return null;
-    const bytes = new Uint8Array(PRIVATE_RUNTIME_SOURCE_RECEIPT_BYTES);
-    const length = readSync(descriptor, bytes, 0, bytes.byteLength, 0);
-    if (length <= 0 || length >= bytes.byteLength) return null;
-    const match = PRIVATE_RUNTIME_SOURCE_RECEIPT_PATTERN.exec(
-      decodeUtf8(bytes.subarray(0, length)),
-    );
-    if (
-      match?.[1] === undefined ||
-      match[2] === undefined ||
-      match[3] === undefined ||
-      match[4] === undefined
-    )
-      return null;
-    const directoryDevice = Number(match[1]);
-    const directoryInode = Number(match[2]);
-    const lockDevice = match[3] === "none" ? null : Number(match[3]);
-    const lockInode = match[4] === "none" ? null : Number(match[4]);
-    if (
-      !Number.isSafeInteger(directoryDevice) ||
-      !Number.isSafeInteger(directoryInode) ||
-      (lockDevice !== null && !Number.isSafeInteger(lockDevice)) ||
-      (lockInode !== null && !Number.isSafeInteger(lockInode)) ||
-      (lockDevice === null) !== (lockInode === null)
-    )
-      return null;
-    return { directoryDevice, directoryInode, lockDevice, lockInode };
-  } catch (cause: unknown) {
-    if (!required && isErrno(cause, "ENOENT")) return null;
-    return null;
-  } finally {
-    if (descriptor !== null) closePrivateRuntimeDescriptor(descriptor);
-  }
-}
-
 export function matchesPrivateRuntimeSourceDirectory(
   stats: Pick<Stats, "dev" | "ino">,
   identity: PrivateRuntimeSourceIdentity,
@@ -530,7 +437,12 @@ function removePrivateRuntimeSourceReceipt(
   if (!pathExists(path, budget)) return true;
   const identity = quarantine.sourceIdentity;
   if (identity === undefined) return false;
-  const receipt = readPrivateRuntimeSourceIdentity(parent, true, budget);
+  const receipt = readPrivateRuntimeSourceIdentity(
+    parent,
+    true,
+    budget,
+    quarantine.parentDirectoryDescriptor,
+  );
   if (receipt === null || !samePrivateRuntimeSourceIdentity(receipt, identity)) return false;
   try {
     consumeCleanupBudget(budget);

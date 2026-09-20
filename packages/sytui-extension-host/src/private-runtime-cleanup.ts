@@ -58,8 +58,8 @@ import {
   openPrivateRuntimeQuarantine,
   retainPrivateRuntimePayloadDescriptor,
   restoreQuarantineOwner,
-  writePrivateRuntimeSourceReceipt,
 } from "./private-runtime-quarantine.ts";
+import { writePrivateRuntimeSourceReceipt } from "./private-runtime-source.ts";
 export type {
   CleanupBudget,
   PrivateRuntimeDirectoryOwnership,
@@ -299,6 +299,14 @@ function movePrivateRuntimeToQuarantine(
     lockInode: isPrivateRuntimeOwnership(ownership) ? ownership.lockInode : null,
   };
   quarantine.sourceIdentity = sourceIdentity;
+  const parentDirectoryDescriptor = quarantine.parentDirectoryDescriptor;
+  if (parentDirectoryDescriptor === null)
+    throw new Error("private runtime quarantine parent descriptor is unavailable");
+  const receiptParent =
+    process.platform === "linux"
+      ? `/proc/self/fd/${String(parentDirectoryDescriptor)}`
+      : quarantine.parent;
+  writePrivateRuntimeSourceReceipt(receiptParent, parentDirectoryDescriptor, sourceIdentity, null);
   // macOS requires the source directory to be writable for rename. Change
   // it through an identity-checked descriptor before the path can be moved;
   // the subsequent rename itself is safe even if a caller swaps the path.
@@ -321,9 +329,6 @@ function movePrivateRuntimeToQuarantine(
       throw new Error("private runtime ownership changed while preparing quarantine");
   }
   consumeCleanupBudget(budget);
-  const parentDirectoryDescriptor = quarantine.parentDirectoryDescriptor;
-  if (parentDirectoryDescriptor === null)
-    throw new Error("private runtime quarantine parent descriptor is unavailable");
   const retired = retirePrivateRuntimeEntry(
     directory,
     sourceStats.dev,
@@ -337,8 +342,6 @@ function movePrivateRuntimeToQuarantine(
   if (retired.outcome !== "retired")
     throw new Error(`private runtime quarantine retirement ${retired.outcome}`);
   quarantine.payloadMoved = true;
-  // Publish receipt after the no-replace move so tiny budgets retain quarantine.
-  writePrivateRuntimeSourceReceipt(quarantine, sourceIdentity, budget);
   consumeCleanupBudget(budget);
   const payloadStats = lstatSync(quarantine.payload);
   if (
