@@ -310,6 +310,7 @@ try {
     (value) =>
       value !== null &&
       typeof value === "object" &&
+      "artifact" in value &&
       "instantiate" in value &&
       typeof value.instantiate === "function",
   );
