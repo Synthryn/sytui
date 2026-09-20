@@ -146,6 +146,10 @@ test("cleans up the PTY when output parsing fails", failureTestOptions, async ()
   );
 });
 
+test("cleans up the PTY when a mouse write fails", failureTestOptions, async () => {
+  await assert.rejects(runProbe({ failWrite: true }), /forced native selection PTY write failure/u);
+});
+
 function appendNodeOption(existing, option) {
   return existing === undefined || existing.length === 0 ? option : `${existing} ${option}`;
 }
@@ -156,7 +160,7 @@ function requireStage(receipts, stage) {
   return receipt;
 }
 
-async function runProbe({ failOutput = false } = {}) {
+async function runProbe({ failOutput = false, failWrite = false } = {}) {
   const terminal = nodePty.spawn(process.execPath, [CHILD], {
     cols: COLUMNS,
     cwd: join(import.meta.dirname, "../.."),
@@ -168,6 +172,11 @@ async function runProbe({ failOutput = false } = {}) {
     name: "xterm-256color",
     rows: ROWS,
   });
+  if (failWrite) {
+    terminal.write = () => {
+      throw new Error("forced native selection PTY write failure");
+    };
+  }
   const model = createTerminalModel(COLUMNS, ROWS);
   const receipts = [];
   let rawAnsi = "";
@@ -261,7 +270,7 @@ async function runProbe({ failOutput = false } = {}) {
   }
 }
 
-async function sendDrag(terminal, source) {
+function sendDrag(terminal, source) {
   // One real PTY write preserves the native parser's event batch: the
   // controller sees press, motion, and release before the repaint turn.
   terminal.write(point(0, source.start) + point(32, source.end) + point(0, source.end, "m"));
