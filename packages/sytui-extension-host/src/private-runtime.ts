@@ -82,7 +82,6 @@ export function initializePrivateRuntime(
     scavenge();
     const middle = reconcilePrivateRuntimeCleanupJournal();
     requirePrivateRuntimeCleanupProgress(middle, true);
-    scavenge();
     const after = reconcilePrivateRuntimeCleanupJournal();
     requirePrivateRuntimeCleanupProgress(after, false);
     hostProcessId = processId;

@@ -201,13 +201,14 @@ function scanScavengeRoot(
           priorityEntries < PRIVATE_RUNTIME_SCAVENGE_MAX_PRIORITY_ENTRIES
         ) {
           priorityEntries += 1;
-          processPriorityCandidate(
+          const survived = processPriorityCandidate(
             parent,
             candidate,
             scavengeRuntimeDirectory,
             scavengeRuntimeQuarantine,
             budget,
           );
+          if (survived !== null) resumeCursor = survived;
         }
         continue;
       }
@@ -271,11 +272,7 @@ function scanScavengeRoot(
 }
 
 function isPriorityCandidate(candidate: ScavengeCandidate | null): boolean {
-  return (
-    candidate?.kind === "quarantine" ||
-    candidate?.kind === "ownerless-staging" ||
-    candidate?.kind === "removal-stage"
-  );
+  return candidate !== null;
 }
 
 function processPriorityCandidate(
@@ -284,11 +281,11 @@ function processPriorityCandidate(
   scavengeRuntimeDirectory: ScavengeAction,
   scavengeRuntimeQuarantine: ScavengeAction,
   budget: CleanupBudget,
-): void {
-  if (candidate === null) return;
+): ScavengeCursorEntry | null {
+  if (candidate === null) return null;
   const identity = readScavengeEntryIdentity(parent.path, candidate.name, budget);
-  if (identity === null) return;
-  scavengeCandidateEntry(
+  if (identity === null) return null;
+  return scavengeCandidateEntry(
     parent,
     candidate,
     identity,
