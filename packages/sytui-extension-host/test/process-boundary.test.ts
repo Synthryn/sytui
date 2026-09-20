@@ -993,7 +993,7 @@ describe("production process boundary launchers", () => {
         fileURLToPath(new URL("../src/private-runtime.ts", import.meta.url)),
       ).href;
       const productionSource = [
-        'import { existsSync, lstatSync, readdirSync } from "node:fs";',
+        'import { existsSync, lstatSync } from "node:fs";',
         'import { dirname } from "node:path";',
         `const { PRIVATE_RUNTIME_ROOT, isPrivateRuntimeRootAttested } = await import(${JSON.stringify(sharedUrl)});`,
         `const { initializePrivateRuntime } = await import(${JSON.stringify(privateRuntimeUrl)});`,
@@ -1001,12 +1001,11 @@ describe("production process boundary launchers", () => {
         "let scavengeCalls = 0;",
         "const noOpScavenge = () => { scavengeCalls += 1; };",
         "initializePrivateRuntime(noOpScavenge);",
+        "const afterRoot = existsSync(PRIVATE_RUNTIME_ROOT);",
         "const target = lstatSync(PRIVATE_RUNTIME_ROOT);",
         "const configuredParent = lstatSync(process.env.TMPDIR ?? '');",
         "const runtimeParent = lstatSync(dirname(PRIVATE_RUNTIME_ROOT));",
-        "const freshParentEntries = readdirSync(process.env.TMPDIR ?? '');",
-        "const rootName = PRIVATE_RUNTIME_ROOT.slice(PRIVATE_RUNTIME_ROOT.lastIndexOf('/') + 1);",
-        "process.stdout.write(JSON.stringify({ root: PRIVATE_RUNTIME_ROOT, attested: isPrivateRuntimeRootAttested(), beforeRoot, freshParent: configuredParent.dev === runtimeParent.dev && configuredParent.ino === runtimeParent.ino, freshParentClean: freshParentEntries.length === 1 && freshParentEntries[0] === rootName, notSharedRoot: !/^\\/private\\/tmp\\/sytui-private-runtime-\\d+$/u.test(PRIVATE_RUNTIME_ROOT), targetRoot: target.uid === process.getuid(), targetDirectory: target.isDirectory(), targetMode: (target.mode & 0o7777) === 0o700, scavengeCalls }));",
+        "process.stdout.write(JSON.stringify({ root: PRIVATE_RUNTIME_ROOT, attested: isPrivateRuntimeRootAttested(), beforeRoot, afterRoot, parentIdentity: configuredParent.dev === runtimeParent.dev && configuredParent.ino === runtimeParent.ino, notSharedRoot: !/^\\/private\\/tmp\\/sytui-private-runtime-\\d+$/u.test(PRIVATE_RUNTIME_ROOT), targetRoot: target.uid === process.getuid(), targetDirectory: target.isDirectory(), targetMode: (target.mode & 0o7777) === 0o700, scavengeCalls }));",
       ].join("\n");
       const isolatedSource = [
         'import { chmodSync, existsSync, mkdtempSync, writeFileSync } from "node:fs";',
@@ -1023,6 +1022,7 @@ describe("production process boundary launchers", () => {
         "process.stdout.write(JSON.stringify({ attested, before, removed: !existsSync(orphan) }));",
       ].join("\n");
       try {
+        expect(readdirSync(productionTmpRoot)).toStrictEqual([]);
         const production = await runConcurrentWorkerProbe(productionSource, {
           ...process.env,
           NODE_ENV: "production",
@@ -1033,7 +1033,7 @@ describe("production process boundary launchers", () => {
         expect(production.status).toBe(0);
         expect(production.stderr).toBe("");
         expect(production.stdout).toMatch(
-          /^\{"root":"\/private\/tmp\/sytui-production-tmp-[A-Za-z0-9]+\/sytui-private-runtime-\d+","attested":true,"beforeRoot":false,"freshParent":true,"freshParentClean":true,"notSharedRoot":true,"targetRoot":true,"targetDirectory":true,"targetMode":true,"scavengeCalls":1\}$/u,
+          /^\{"root":"\/private\/tmp\/sytui-production-tmp-[A-Za-z0-9]+\/sytui-private-runtime-\d+","attested":true,"beforeRoot":false,"afterRoot":true,"parentIdentity":true,"notSharedRoot":true,"targetRoot":true,"targetDirectory":true,"targetMode":true,"scavengeCalls":1\}$/u,
         );
         const isolated = await runConcurrentWorkerProbe(isolatedSource, {
           ...process.env,
