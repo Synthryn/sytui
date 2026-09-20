@@ -387,6 +387,14 @@ fn interactive_batch() -> TestResult<Vec<u8>> {
     .encode()?)
 }
 
+fn commit_batch(transaction: u64) -> TestResult<Vec<u8>> {
+    Ok(MutationBatch::new(
+        CURRENT_PROTOCOL_REVISION,
+        vec![Mutation::Commit { transaction: TransactionId::new(transaction)? }],
+    )?
+    .encode()?)
+}
+
 fn target(value: &Value) -> Value {
     json!({
         "node": value["node"],
@@ -476,6 +484,107 @@ fn pointer_request(scene: &InteractiveScene, pointer: &str, child: bool) -> Valu
     request["placement"] = placement.clone();
     request["target"] = target.clone();
     request
+}
+
+fn wait_for_applied(
+    helper: &mut Helper,
+    request_prefix: &str,
+    transaction: &str,
+) -> TestResult<Value> {
+    for attempt in 0..256 {
+        let response =
+            helper.request(&format!("{request_prefix}-{attempt}"), "evidence.frame", json!({}))?;
+        if response["ok"] == true && response["result"]["transaction"] == transaction {
+            return Ok(response["result"].clone());
+        }
+        std::thread::yield_now();
+    }
+    Err(io::Error::other(format!("commit {transaction} did not become applied")).into())
+}
+
+#[test]
+fn mask_replacement_accounts_for_an_undrained_completion() -> TestResult {
+    let (mut helper, _) = Helper::spawn()?;
+    assert_eq!(helper.request("accounting-create", "create", json!({}))?["ok"], true);
+    let context = |revision: &str| {
+        json!({
+            "sessionGeneration": "1",
+            "sceneRevision": revision,
+            "rootEpoch": revision,
+            "columns": 80,
+            "rows": 24,
+            "targetBindings": [
+                { "publicNode": "1", "nativeNode": "1", "generation": "1" },
+                { "publicNode": "2", "nativeNode": "2", "generation": "1" },
+            ],
+        })
+    };
+    assert_eq!(
+        helper.request(
+            "accounting-commit-1",
+            "commit.submit",
+            json!({ "bytes": interactive_batch()?, "context": context("1") }),
+        )?["ok"],
+        true
+    );
+    let applied = wait_for_applied(&mut helper, "accounting-frame-1", "1")?;
+    let region = applied["geometry"]["hitRegions"]
+        .as_array()
+        .and_then(|regions| regions.iter().find(|region| region["target"]["node"] == "2"))
+        .ok_or_else(|| io::Error::other("applied frame omitted the child hit region"))?;
+    let bounds = if region["clipRect"].is_null() {
+        region["rect"].clone()
+    } else {
+        region["clipRect"].clone()
+    };
+    let pixels = bounds["width"]
+        .as_u64()
+        .and_then(|width| bounds["height"].as_u64().and_then(|height| width.checked_mul(height)))
+        .and_then(|pixels| usize::try_from(pixels).ok())
+        .ok_or_else(|| io::Error::other("child hit mask bounds are invalid"))?;
+    let hit_target = target(&region["target"]);
+    let mask = helper.request(
+        "accounting-mask",
+        "mask.set",
+        json!({
+            "masks": [{
+                "transaction": applied["transaction"],
+                "sessionGeneration": applied["sessionGeneration"],
+                "sceneRevision": applied["sceneRevision"],
+                "rootEpoch": applied["rootEpoch"],
+                "columns": applied["columns"],
+                "rows": applied["rows"],
+                "geometryHash": applied["geometry"]["geometryHash"],
+                "region": hit_target,
+                "target": hit_target,
+                "bounds": bounds,
+                "depth": 1,
+                "shapeGeneration": "1",
+                "data": vec![u8::MAX; pixels],
+            }],
+        }),
+    )?;
+    assert_eq!(mask["ok"], true);
+
+    let first_drain =
+        helper.request("accounting-drain-1", "evidence.events", json!({ "maximum": 1 }))?;
+    assert_eq!(first_drain["ok"], true);
+    assert_eq!(first_drain["result"].as_array().map(Vec::len), Some(1));
+
+    assert_eq!(
+        helper.request(
+            "accounting-commit-2",
+            "commit.submit",
+            json!({ "bytes": commit_batch(2)?, "context": context("2") }),
+        )?["ok"],
+        true
+    );
+    let _ = wait_for_applied(&mut helper, "accounting-frame-2", "2")?;
+    let second_drain =
+        helper.request("accounting-drain-2", "evidence.events", json!({ "maximum": 1 }))?;
+    assert_eq!(second_drain["ok"], true);
+    assert_eq!(second_drain["result"].as_array().map(Vec::len), Some(1));
+    Ok(())
 }
 
 #[test]

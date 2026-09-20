@@ -6284,6 +6284,14 @@ impl NativeSession {
         }
         let completed_event_bytes = state.completed_event_bytes;
         let maximum_output = state.maximum_output;
+        let applied_shared_by_completion =
+            state.last_applied_commit.as_ref().is_some_and(|applied| {
+                state.completed.iter().any(|completion| {
+                    completion
+                        .applied()
+                        .is_some_and(|candidate| Arc::ptr_eq(&applied.applied, candidate))
+                })
+            });
         let Some(applied) = state.last_applied_commit.as_mut() else {
             return Err(BindingError::invalid_state(
                 "native rounded hit masks require an applied commit",
@@ -6337,10 +6345,6 @@ impl NativeSession {
         }
         let previous_geometry_bytes = native_interaction_geometry_resident_bytes(geometry)?;
         let next_geometry_bytes = native_interaction_geometry_resident_bytes(&next_geometry)?;
-        let without_previous =
-            completed_event_bytes.checked_sub(applied.applied_resident_bytes).ok_or_else(|| {
-                BindingError::internal("native applied resident-byte accounting underflowed")
-            })?;
         let next_applied_bytes = applied
             .applied_resident_bytes
             .checked_sub(previous_geometry_bytes)
@@ -6348,10 +6352,24 @@ impl NativeSession {
             .ok_or_else(|| {
                 BindingError::internal("native applied resident-byte accounting overflowed")
             })?;
-        let next_completed_bytes =
+        // `Arc::make_mut` splits the retained snapshot from an undrained
+        // completion. Keep the queued snapshot charged and add the new copy;
+        // after the completion drains, `take_completed_front` leaves exactly
+        // the new retained charge.
+        let next_completed_bytes = if applied_shared_by_completion {
+            completed_event_bytes.checked_add(next_applied_bytes).ok_or_else(|| {
+                BindingError::internal("native completed event resident-byte accounting overflowed")
+            })?
+        } else {
+            let without_previous = completed_event_bytes
+                .checked_sub(applied.applied_resident_bytes)
+                .ok_or_else(|| {
+                    BindingError::internal("native applied resident-byte accounting underflowed")
+                })?;
             without_previous.checked_add(next_applied_bytes).ok_or_else(|| {
                 BindingError::internal("native completed event resident-byte accounting overflowed")
-            })?;
+            })?
+        };
         if next_completed_bytes > maximum_output {
             return Err(BindingError::invalid_state(
                 "native rounded hit mask evidence exceeds the resident byte limit",
