@@ -149,25 +149,38 @@ export function scavengePrivateRuntimeDirectories(
     const scan = scanScavengeRoot(
       parent,
       activeCursor,
+      cursorRead.priorityRetryCursor,
       scavengeRuntimeDirectory,
       scavengeRuntimeQuarantine,
       budget,
     );
     if (scan.restartFromStart) {
-      writeScavengeCursor(parent, scan.resumeCursor, budget);
+      writeScavengeCursor(parent, scan.resumeCursor, budget, scan.priorityRetryCursor);
       return;
     }
     if (!scan.reachedEnd) {
-      writeScavengeCursor(parent, scan.resumeCursor, budget);
+      writeScavengeCursor(parent, scan.resumeCursor, budget, scan.priorityRetryCursor);
       return;
     }
     const nextPartition = activeCursor.partition + 1;
     if (nextPartition < PRIVATE_RUNTIME_CURSOR_PARTITIONS) {
-      writeScavengeCursor(parent, { kind: "start", partition: nextPartition }, budget);
+      writeScavengeCursor(
+        parent,
+        { kind: "start", partition: nextPartition },
+        budget,
+        scan.priorityRetryCursor,
+      );
       return;
     }
-    if (cursorRead.needsMigration && !writeScavengeCursor(parent, scan.resumeCursor, budget))
+    const activeSurvivor =
+      scan.resumeCursor.kind === "entry" &&
+      (cursorRead.cursor?.kind !== "entry" || scan.anchorFound)
+        ? scan.resumeCursor
+        : null;
+    if (activeSurvivor !== null || scan.priorityRetryCursor !== null) {
+      writeScavengeCursor(parent, activeSurvivor, budget, scan.priorityRetryCursor);
       return;
+    }
     removeScavengeCursor(parent, budget);
     if (
       parent.cursor !== null &&
@@ -184,6 +197,7 @@ export function scavengePrivateRuntimeDirectories(
 function scanScavengeRoot(
   parent: ScavengeParent,
   cursor: ScavengeCursor,
+  persistedPriorityRetryCursor: ScavengeCursorEntry | null,
   scavengeRuntimeDirectory: ScavengeAction,
   scavengeRuntimeQuarantine: ScavengeAction,
   budget: CleanupBudget,
@@ -198,6 +212,34 @@ function scanScavengeRoot(
   let priorityEntries = 0;
   const priorityBudget = createPriorityBudget(budget);
   const priorityProcessed = new Set<string>();
+  let persistedRetryResult: ScavengeCursorEntry | null = null;
+  if (persistedPriorityRetryCursor !== null) {
+    const candidate = scavengeCandidate(persistedPriorityRetryCursor.name);
+    const identity =
+      candidate === null
+        ? null
+        : readScavengeEntryIdentity(parent.path, candidate.name, priorityBudget);
+    if (
+      candidate !== null &&
+      identity !== null &&
+      identity.device64 === persistedPriorityRetryCursor.device &&
+      identity.inode64 === persistedPriorityRetryCursor.inode
+    ) {
+      priorityProcessed.add(candidate.name);
+      priorityEntries = 1;
+      persistedRetryResult = scavengeCandidateEntry(
+        parent,
+        candidate,
+        identity,
+        scavengeRuntimeDirectory,
+        scavengeRuntimeQuarantine,
+        priorityBudget,
+      );
+      budget.work += priorityBudget.work;
+      if (persistedRetryResult !== null) candidateSeen = true;
+    }
+  }
+  let retainedPriorityRetryCursor = persistedRetryResult;
   try {
     root = opendirSync(parent.path, { bufferSize: 16 });
     let partitionEntries = 0;
@@ -232,7 +274,7 @@ function scanScavengeRoot(
         );
         priorityEntries = priority.nextEntries;
         if (priority.survived !== null) {
-          priorityRetryCursor = priority.survived;
+          retainedPriorityRetryCursor = priority.survived;
           candidateSeen = true;
         }
         continue;
@@ -297,7 +339,7 @@ function scanScavengeRoot(
     anchorFound,
     reachedEnd,
     resumeCursor,
-    priorityRetryCursor,
+    priorityRetryCursor: retainedPriorityRetryCursor,
     candidateSeen,
     restartFromStart,
   };
