@@ -132,6 +132,17 @@ export {
   type TierAWorkload,
 } from "./benchmarks.ts";
 export {
+  createAttestedNativeAdapterProbe,
+  NATIVE_ADAPTER_PROBE_REVISION,
+  runAttestedNativeAdapterProbe,
+} from "./benchmarks-native-adapter.ts";
+export type {
+  NativeAdapterCommitEvidence,
+  NativeAdapterIdentityProof,
+  NativeAdapterProbeOptions,
+  NativeAdapterProbeReport,
+} from "./benchmarks-native-adapter.ts";
+export {
   HIT_TEST_BENCHMARK_REVISION,
   HIT_TEST_REGION_COUNTS,
   runHitTestBenchmarks,
