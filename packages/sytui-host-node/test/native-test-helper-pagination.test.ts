@@ -53,6 +53,7 @@ function response(
   cursor: string,
   total: number,
   stream: readonly NativeTestReadinessReceipt[],
+  streamCounters = counters(stream),
 ): NativeTestHelperResponse {
   return {
     ok: true,
@@ -73,7 +74,7 @@ function response(
         pageHash: hash(receipts),
         streamHash: hash(stream),
         pageCounters: counters(receipts),
-        counters: counters(stream),
+        counters: streamCounters,
       },
     },
   };
@@ -93,5 +94,24 @@ describe("native readiness receipt pagination", () => {
         pageSize: 2,
       }),
     ).rejects.toThrow("stream hash changed while paging");
+  });
+
+  it("rejects a transient middle-page counter mutation", async () => {
+    const all = [receipt("1"), receipt("2"), receipt("3")];
+    const baseline = counters(all);
+    const changed = { ...baseline, readinessReadCount: baseline.readinessReadCount + 1 };
+    const pages: Record<string, NativeTestHelperResponse> = {
+      "0": response([all[0]], "0", 3, all),
+      "1": response([all[1]], "1", 3, all, changed),
+      "2": response([all[2]], "2", 3, all),
+    };
+    const request = (_operation: string, payload: Readonly<Record<string, unknown>>) =>
+      Promise.resolve(pages[String(payload.cursor)]);
+    await expect(
+      collectNativeTestReadinessReceipts(request, BUILD, ARTIFACT, {
+        acknowledge: false,
+        pageSize: 1,
+      }),
+    ).rejects.toThrow("readiness receipt readinessReadCount changed while paging");
   });
 });

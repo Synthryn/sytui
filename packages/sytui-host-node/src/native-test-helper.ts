@@ -346,6 +346,7 @@ interface ReadinessAccumulator {
   previousTransaction: string | undefined;
   total: number | undefined;
   streamHash: string | undefined;
+  streamCounters: NativeTestReadinessCounters | undefined;
   counters: NativeTestReadinessCounters | undefined;
   pageCount: number;
 }
@@ -368,6 +369,7 @@ async function collectReadinessReceipts(
     previousTransaction: undefined,
     total: undefined,
     streamHash: undefined,
+    streamCounters: undefined,
     counters: undefined,
     pageCount: 0,
   };
@@ -597,9 +599,11 @@ function consumeReadinessReceiptPage(
   if (state.streamHash !== undefined && state.streamHash !== page.streamHash) {
     throw new NativeTestHelperError("readiness receipt stream hash changed while paging");
   }
+  if (state.streamCounters === undefined) state.streamCounters = page.counters;
+  else assertReadinessCountersEqual(state.streamCounters, page.counters);
   state.total = page.total;
   state.streamHash = page.streamHash;
-  state.counters = page.counters;
+  state.counters = state.streamCounters;
   appendReadinessReceipts(page.receipts, state);
   state.pageCount += 1;
   if (!page.hasMore && page.nextCursor !== null) {
