@@ -200,6 +200,61 @@ describe("private runtime cleanup boundary", () => {
     }
   });
 
+  it.skipIf(!supportedNodeWorkerRuntime)(
+    "publishes the source receipt before the first payload move",
+    async () => {
+      const runtimeRoot = mkdtempSync(join(tmpdir(), "sytui-source-receipt-publish-"));
+      const cleanupUrl = pathToFileURL(
+        fileURLToPath(new URL("../src/private-runtime-cleanup.ts", import.meta.url)),
+      ).href;
+      const runtimeUrl = pathToFileURL(
+        fileURLToPath(new URL("../src/private-runtime.ts", import.meta.url)),
+      ).href;
+      const sourceUrl = pathToFileURL(
+        fileURLToPath(new URL("../src/private-runtime-source.ts", import.meta.url)),
+      ).href;
+      const source = [
+        'import { existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";',
+        `const { createPrivateRuntimeLease } = await import(${JSON.stringify(runtimeUrl)});`,
+        `const { closePrivateRuntimeQuarantine, createCleanupBudget, removePrivateRuntimeDirectory } = await import(${JSON.stringify(cleanupUrl)});`,
+        `const { readPrivateRuntimeSourceIdentity } = await import(${JSON.stringify(sourceUrl)});`,
+        "const lease = createPrivateRuntimeLease(); if (lease === null) process.exit(71);",
+        "writeFileSync(`${lease.directory}/entry`, 'x');",
+        "const ownerBytes = readFileSync(`${lease.directory}/.sytui-owner`);",
+        "const budget = createCleanupBudget(20, 60_000);",
+        "const result = removePrivateRuntimeDirectory(lease.directory, lease, lease.lockDescriptor, budget, null, ownerBytes);",
+        "const quarantine = result.quarantine; if (quarantine === null) process.exit(72);",
+        "const names = readdirSync(quarantine.parent);",
+        "const identity = readPrivateRuntimeSourceIdentity(quarantine.parent, true, createCleanupBudget(256, 60_000), quarantine.parentDirectoryDescriptor);",
+        "const snapshot = { moved: quarantine.payloadMoved, quarantined: true, withinBudget: budget.work <= budget.maxWork, canonical: names.includes('.sytui-source-receipt'), temporary: names.some((name) => name.startsWith('.sytui-source-receipt-init-')), identityMatches: identity?.directoryDevice === quarantine.sourceIdentity?.directoryDevice && identity?.directoryInode === quarantine.sourceIdentity?.directoryInode, payload: existsSync(quarantine.payload) };",
+        "closePrivateRuntimeQuarantine(quarantine); rmSync(process.env.SYTUI_TEST_PRIVATE_RUNTIME_ROOT ?? '', { recursive: true, force: true }); process.stdout.write(JSON.stringify(snapshot));",
+      ].join("\n");
+      try {
+        const result = await runProbe(source, {
+          ...process.env,
+          NODE_ENV: "test",
+          SYTUI_TEST_PRIVATE_RUNTIME_ROOT: runtimeRoot,
+          TMPDIR: runtimeRoot,
+        });
+        expect(result.status).toBe(0);
+        expect(result.stderr).toBe("");
+        expect(result.stdout).toBe(
+          JSON.stringify({
+            moved: true,
+            quarantined: true,
+            withinBudget: true,
+            canonical: true,
+            temporary: false,
+            identityMatches: true,
+            payload: true,
+          }),
+        );
+      } finally {
+        rmSync(runtimeRoot, { recursive: true, force: true });
+      }
+    },
+  );
+
   it.skipIf(process.platform !== "darwin")(
     "leaves same-uid legacy candidates in shared temporary storage untouched",
     async () => {

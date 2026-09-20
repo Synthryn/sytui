@@ -99,10 +99,6 @@ export function writePrivateRuntimeSourceReceipt(
     renameSync(temporary, canonical);
     consumeCleanupBudget(operationBudget);
     fsyncSync(parentDescriptor);
-    consumeCleanupBudget(operationBudget);
-    unlinkSync(temporary);
-    consumeCleanupBudget(operationBudget);
-    fsyncSync(parentDescriptor);
     completed = true;
   } finally {
     if (!completed && ownsJournal) rollbackPrivateRuntimeCleanupStage(journal);
@@ -230,9 +226,6 @@ function recoverSourceReceiptTemporary(
     }
     renameSync(temporary, canonical);
     if (parentDescriptor !== null) {
-      consumeCleanupBudget(budget);
-      fsyncSync(parentDescriptor);
-      unlinkSync(temporary);
       consumeCleanupBudget(budget);
       fsyncSync(parentDescriptor);
     }
