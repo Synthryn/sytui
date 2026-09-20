@@ -1,6 +1,6 @@
-import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { dirname, isAbsolute, relative, resolve } from "node:path";
+import { sha256Hex } from "./native-hash.ts";
 
 export type NativeArtifactErrorCode =
   | "SYTUI_NATIVE_ARTIFACT_INVALID"
@@ -719,7 +719,7 @@ export function verifyArtifactIntegrity(
       path,
     );
   }
-  const actual = createHash("sha256").update(bytes).digest("hex");
+  const actual = sha256Hex(bytes);
   if (actual !== descriptor.sha256) {
     throw fail(
       "SYTUI_NATIVE_ARTIFACT_INTEGRITY_FAILED",

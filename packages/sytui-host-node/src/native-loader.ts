@@ -1,4 +1,3 @@
-import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { isAbsolute, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -52,6 +51,7 @@ import {
   verifyArtifactChecksumSidecar,
   verifyCompatibilityAttestationFile,
 } from "./native-loader-integrity.ts";
+import { sha256Hex } from "./native-hash.ts";
 export { selectAttestedProvenanceCell } from "./native-artifact-identity.ts";
 
 const PACKAGE_ROOT = fileURLToPath(new URL("../", import.meta.url));
@@ -80,7 +80,7 @@ function requiredString(value: JsonRecord, field: string): string | null {
 
 function fileDigest(path: string): string {
   try {
-    return createHash("sha256").update(readFileSync(path)).digest("hex");
+    return sha256Hex(readFileSync(path));
   } catch (cause: unknown) {
     throw nativeArtifactFailure(
       "SYTUI_NATIVE_ARTIFACT_INVALID",
@@ -153,7 +153,7 @@ function verifyAttestedFile(
       absolutePath,
     );
   }
-  const actualDigest = createHash("sha256").update(actualBytes).digest("hex");
+  const actualDigest = sha256Hex(actualBytes);
   if (actualBytes.byteLength !== bytes || actualDigest !== digest) {
     throw nativeArtifactFailure(
       "SYTUI_NATIVE_ARTIFACT_INTEGRITY_FAILED",

@@ -1,5 +1,4 @@
-import { createHash } from "node:crypto";
-
+import { sha256Hex } from "./native-hash.ts";
 type RecordValue = Readonly<Record<string, unknown>>;
 
 export interface DarwinAppleConfiguration {
@@ -112,14 +111,16 @@ export function validDarwinProducer(
   )
     return false;
   const records = files as readonly RecordValue[];
-  const digest = createHash("sha256");
-  for (const file of records)
-    digest.update(`${String(file.path)}\0${String(file.sha256)}\0${String(file.bytes)}\0`);
+  const digest = sha256Hex(
+    records
+      .map((file) => `${String(file.path)}\0${String(file.sha256)}\0${String(file.bytes)}\0`)
+      .join(""),
+  );
   return (
     JSON.stringify(records.map((file) => file.path)) ===
       JSON.stringify(configuration.requiredFiles) &&
     typeof producer.sha256 === "string" &&
     validDigest(producer.sha256) &&
-    producer.sha256 === digest.digest("hex")
+    producer.sha256 === digest
   );
 }

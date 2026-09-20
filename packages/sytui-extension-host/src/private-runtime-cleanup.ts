@@ -408,6 +408,7 @@ function removeQuarantinedPrivateRuntime(
     try {
       if (
         quarantine.payloadMoved &&
+        !quarantine.payloadRemoved &&
         (quarantine.sourceIdentity === undefined ||
           !matchesPrivateRuntimeSourceIdentity(
             quarantine.payload,

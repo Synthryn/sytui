@@ -1,11 +1,10 @@
-import { createHash } from "node:crypto";
-
 import type { NativeArtifactDescriptor } from "./native-artifact.ts";
 import {
   NATIVE_PROVENANCE_SCHEMA,
   validDigest,
   type ProvenanceRecord,
 } from "./native-provenance.ts";
+import { sha256Hex } from "./native-hash.ts";
 
 const SOURCE_REVISION_PATTERN = /^[a-f0-9]{40}$/u;
 const defineProperty = Object.defineProperty;
@@ -132,7 +131,7 @@ export function verifiedNativeArtifactIdentity(
     );
   }
   const route = `native-node-api:${cell}:${target}:${NATIVE_PROVENANCE_SCHEMA.runtimeAbi}`;
-  const routeHash = createHash("sha256").update(route).digest("hex");
+  const routeHash = sha256Hex(route);
   return freeze({
     artifact: input.descriptor.path,
     artifactPath: input.artifactPath,
