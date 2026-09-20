@@ -21,6 +21,11 @@ on:
         description: Immutable artifact ID containing PLAN.md and PLAN.md.sig
         required: true
         type: string
+      github_packages_dry_run:
+        description: Build the guarded GitHub Packages publish plan without uploading
+        required: false
+        default: false
+        type: boolean
 
 permissions:
   contents: read
@@ -794,6 +799,72 @@ jobs:
           test ! -e "$GITHUB_WORKSPACE/PLAN.md"
           test ! -L "$GITHUB_WORKSPACE/PLAN.md"
           test ! -e "$PLAN_ARTIFACT_DIR"
+
+  github-packages-publish:
+    name: GitHub Packages publish plan
+    if: >-
+      github.event_name == 'workflow_dispatch' &&
+      inputs.github_packages_dry_run == true &&
+      github.event.repository.fork == false &&
+      github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+    runs-on: ubuntu-latest
+    needs: native-artifact-aggregate
+    timeout-minutes: 20
+    permissions:
+      actions: read
+      contents: read
+      packages: read
+    env:
+      SYTUI_SOURCE_REVISION: ${{ inputs.source_sha }}
+      NODE_AUTH_TOKEN: ${{ secrets.SYTUI_GITHUB_PACKAGES_TOKEN }}
+    steps:
+      - name: Validate trusted manual release input
+        shell: bash
+        env:
+          SOURCE_SHA: ${{ inputs.source_sha }}
+        run: |
+          set -euo pipefail
+          [[ "$SOURCE_SHA" =~ ^[0-9a-f]{40}$ ]] || { echo "github-packages: invalid source SHA input" >&2; exit 1; }
+          test "$SOURCE_SHA" = "$GITHUB_SHA" || { echo "github-packages: source SHA does not match the selected workflow ref" >&2; exit 1; }
+          test -n "$NODE_AUTH_TOKEN" || { echo "github-packages: SYTUI_GITHUB_PACKAGES_TOKEN is required" >&2; exit 1; }
+      - name: Check out exact release source
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ inputs.source_sha }}
+          persist-credentials: false
+      - name: Set up Node.js 22 for GitHub Packages
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 22
+          registry-url: https://npm.pkg.github.com
+          scope: "@sytui"
+      - name: Download verified package closure
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: sytui-packaged-closure
+          path: dist/packaged-closure
+      - name: Build exact dry-run publish plan
+        shell: bash
+        env:
+          SOURCE_SHA: ${{ inputs.source_sha }}
+        run: |
+          set -euo pipefail
+          node scripts/github-packages-publish.mjs \
+            --dry-run \
+            --check-existing \
+            --closure=dist/packaged-closure \
+            --staging="$RUNNER_TEMP/sytui-github-packages" \
+            --source-sha="$SOURCE_SHA" \
+            --registry=https://npm.pkg.github.com
+      - name: Verify source remains unchanged
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -z "$(git status --short --untracked-files=all -- packages)"
+      - name: Remove external staging
+        if: always()
+        shell: bash
+        run: rm -rf -- "$RUNNER_TEMP/sytui-github-packages"
 
   cross-platform-runtime:
     name: Runtime (${{ matrix.cell }}, ${{ matrix.runtime }})

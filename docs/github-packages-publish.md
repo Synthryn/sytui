@@ -1,0 +1,24 @@
+# GitHub Packages publish plan
+
+SyTUI packages remain private in source. The guarded CI job creates an exact
+11-package GitHub Packages plan from the verified aggregate closure; it does
+not upload anything.
+
+## Run the plan
+
+1. Add the `SYTUI_GITHUB_PACKAGES_TOKEN` repository secret. It needs read
+   access to inspect existing package versions. Do not put a token in Git.
+2. From the default branch, dispatch **CI** with the exact `source_sha`, plan
+   artifact inputs, and `github_packages_dry_run: true`.
+3. Review the emitted `publish-plan.json` records. Every package must have the
+   same version, the registry must be `https://npm.pkg.github.com`, and an
+   existing version must have the same SHA-512 integrity. A byte change for an
+   existing version fails closed.
+
+The job runs only for an explicit manual dispatch on the default branch in the
+upstream repository. It stages copies outside the checkout and removes only
+`private` from those copies. Source manifests remain private and unchanged.
+
+There is intentionally no upload step. A future publication change must add a
+separate reviewed authorization and validation gate; do not replace the
+`--dry-run` plan command in place.

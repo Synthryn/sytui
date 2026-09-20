@@ -1,0 +1,660 @@
+#!/usr/bin/env node
+
+import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
+import {
+  existsSync,
+  lstatSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  realpathSync,
+  renameSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
+import { pathToFileURL } from "node:url";
+import {
+  assertPackagedClosure,
+  packagedClosureArchives,
+  resolveNpmInvocation,
+  sourceRevision,
+} from "./packaged-closure.mjs";
+import { CANONICAL_RELEASE_PACKAGE_NAMES } from "./release-package-contract.mjs";
+
+const ROOT = resolve(dirname(import.meta.dirname));
+const TAR_COMMAND = process.platform === "win32" ? "tar.exe" : "tar";
+const SOURCE_REVISION_PATTERN = /^[0-9a-f]{40}$/u;
+const SHA256_PATTERN = /^[0-9a-f]{64}$/u;
+const INTEGRITY_PATTERN = /^sha512-[A-Za-z0-9+/]+=*$/u;
+const GITHUB_SCOPE = "@sytui";
+export const GITHUB_PACKAGES_REGISTRY = "https://npm.pkg.github.com";
+export const GITHUB_PACKAGE_NAMES = Object.freeze([...CANONICAL_RELEASE_PACKAGE_NAMES]);
+const PLAN_SCHEMA_VERSION = 1;
+
+function isRecord(value) {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+
+function canonicalJson(value) {
+  if (value === null || typeof value !== "object") return value;
+  if (Array.isArray(value)) return value.map(canonicalJson);
+  return Object.fromEntries(
+    Object.entries(value)
+      .toSorted(([left], [right]) => left.localeCompare(right))
+      .map(([key, entry]) => [key, canonicalJson(entry)]),
+  );
+}
+
+function readJson(path, label) {
+  try {
+    return JSON.parse(readFileSync(path, "utf8"));
+  } catch (error) {
+    throw new Error(`GitHub Packages ${label} is invalid: ${path}`, { cause: error });
+  }
+}
+
+function assertRegistry(registry) {
+  if (registry !== GITHUB_PACKAGES_REGISTRY) {
+    throw new Error(`GitHub Packages registry must be ${GITHUB_PACKAGES_REGISTRY}`);
+  }
+  return registry;
+}
+
+function assertSourceRevision(revision) {
+  if (typeof revision !== "string" || !SOURCE_REVISION_PATTERN.test(revision)) {
+    throw new Error("GitHub Packages source revision must be a 40-character lowercase SHA");
+  }
+  return revision;
+}
+
+function existingAncestor(path) {
+  let current = dirname(path);
+  while (true) {
+    try {
+      return realpathSync(current);
+    } catch (error) {
+      if (error?.code !== "ENOENT") throw error;
+      const parent = dirname(current);
+      if (parent === current) throw error;
+      current = parent;
+    }
+  }
+}
+
+function assertExternalStaging(root, staging) {
+  const repository = realpathSync(root);
+  const output = resolve(staging);
+  const parent = existingAncestor(output);
+  const pathFromRepository = relative(repository, parent);
+  if (
+    pathFromRepository === "" ||
+    (pathFromRepository !== ".." &&
+      !pathFromRepository.startsWith(`..${sep}`) &&
+      !isAbsolute(pathFromRepository))
+  ) {
+    throw new Error(`GitHub Packages staging must be outside the checkout: ${output}`);
+  }
+  if (existsSync(output)) {
+    const metadata = lstatSync(output);
+    const kind = metadata.isSymbolicLink()
+      ? "symlink"
+      : metadata.isDirectory()
+        ? "directory"
+        : "file";
+    throw new Error(`GitHub Packages staging already exists as a ${kind}: ${output}`);
+  }
+  return output;
+}
+
+function readPackageEntries(root) {
+  const packageRoot = join(root, "packages");
+  const entries = new Map();
+  for (const entry of readdirSync(packageRoot, { withFileTypes: true })) {
+    if (!entry.isDirectory() || entry.isSymbolicLink()) continue;
+    const directory = join(packageRoot, entry.name);
+    const manifestPath = join(directory, "package.json");
+    if (!existsSync(manifestPath)) continue;
+    const manifest = readJson(manifestPath, "source package manifest");
+    if (typeof manifest?.name !== "string") {
+      throw new Error(`GitHub Packages source package has no name: ${manifestPath}`);
+    }
+    if (GITHUB_PACKAGE_NAMES.includes(manifest.name)) {
+      if (entries.has(manifest.name)) {
+        throw new Error(`GitHub Packages source package is duplicated: ${manifest.name}`);
+      }
+      entries.set(manifest.name, { directory, manifest, manifestPath });
+    }
+  }
+  for (const name of GITHUB_PACKAGE_NAMES) {
+    if (!entries.has(name)) throw new Error(`GitHub Packages source package is missing: ${name}`);
+  }
+  return entries;
+}
+
+function assertPackageVersions(entries) {
+  const facade = entries.get("sytui");
+  const version = facade?.manifest?.version;
+  if (typeof version !== "string" || version.length === 0) {
+    throw new Error("GitHub Packages source package version is missing");
+  }
+  for (const name of GITHUB_PACKAGE_NAMES) {
+    const entry = entries.get(name);
+    if (entry?.manifest?.private !== true) {
+      throw new Error(`GitHub Packages source package is not private: ${name}`);
+    }
+    if (entry.manifest.version !== version) {
+      throw new Error(
+        `GitHub Packages package version mismatch: ${name} is ${String(entry.manifest.version)}, expected ${version}`,
+      );
+    }
+  }
+  return version;
+}
+
+function sourceManifestSnapshot(entries) {
+  return new Map(
+    [...entries.values()].map(({ manifestPath }) => [manifestPath, readFileSync(manifestPath)]),
+  );
+}
+
+function assertSourceManifestsUnchanged(snapshot) {
+  for (const [path, expected] of snapshot) {
+    let actual;
+    try {
+      actual = readFileSync(path);
+    } catch (error) {
+      throw new Error(`GitHub Packages source manifest changed: ${path}`, { cause: error });
+    }
+    if (!actual.equals(expected))
+      throw new Error(`GitHub Packages source manifest changed: ${path}`);
+  }
+}
+
+function packageDirectoryName(name) {
+  return name.replaceAll("@", "").replaceAll("/", "-");
+}
+
+function runTar(args, label, { encoding = "utf8" } = {}) {
+  const result = spawnSync(TAR_COMMAND, args, {
+    cwd: ROOT,
+    encoding,
+    stdio: ["ignore", "pipe", "pipe"],
+    windowsHide: true,
+  });
+  if (result.error !== undefined)
+    throw new Error(`GitHub Packages ${label} failed`, { cause: result.error });
+  if (result.status !== 0) {
+    const detail = [result.stdout, result.stderr]
+      .filter((value) => typeof value === "string" && value.length > 0)
+      .join("\n")
+      .trim();
+    throw new Error(`GitHub Packages ${label} failed${detail.length > 0 ? `: ${detail}` : ""}`);
+  }
+  return result.stdout;
+}
+
+function assertArchiveEntries(archive, name) {
+  const entries = runTar(["-tzf", archive], `listing ${name} archive`)
+    .split(/\r?\n/u)
+    .filter(Boolean);
+  if (!entries.includes("package/package.json")) {
+    throw new Error(`GitHub Packages ${name} archive has no package manifest`);
+  }
+  for (const entry of entries) {
+    const normalized = entry.endsWith("/") ? entry.slice(0, -1) : entry;
+    const parts = normalized.split("/");
+    if (
+      !normalized.startsWith("package/") ||
+      normalized === "package" ||
+      entry.includes("\\") ||
+      parts.some((part) => part === "" || part === "." || part === "..")
+    ) {
+      throw new Error(`GitHub Packages ${name} archive path is unsafe: ${entry}`);
+    }
+  }
+}
+
+function extractArchive(archive, destination, name) {
+  assertArchiveEntries(archive, name);
+  const extraction = mkdtempSync(join(destination, ".extract-"));
+  try {
+    runTar(["-xzf", archive, "-C", extraction], `extracting ${name} archive`);
+    const packageRoot = join(extraction, "package");
+    if (!existsSync(packageRoot) || !lstatSync(packageRoot).isDirectory()) {
+      throw new Error(`GitHub Packages ${name} archive did not extract a package directory`);
+    }
+    return packageRoot;
+  } catch (error) {
+    rmSync(extraction, { force: true, recursive: true });
+    throw error;
+  }
+}
+
+function assertExtractedTree(packageRoot, name) {
+  const root = realpathSync(packageRoot);
+  function visit(path) {
+    for (const entry of readdirSync(path, { withFileTypes: true })) {
+      const child = join(path, entry.name);
+      const metadata = lstatSync(child);
+      if (metadata.isSymbolicLink()) {
+        throw new Error(`GitHub Packages ${name} staging contains a symlink: ${child}`);
+      }
+      if (!metadata.isFile() && !metadata.isDirectory()) {
+        throw new Error(`GitHub Packages ${name} staging contains an unsupported entry: ${child}`);
+      }
+      const resolved = realpathSync(child);
+      if (resolved !== root && !resolved.startsWith(`${root}${sep}`)) {
+        throw new Error(`GitHub Packages ${name} staging escaped its directory: ${child}`);
+      }
+      if (metadata.isDirectory()) visit(child);
+    }
+  }
+  visit(packageRoot);
+}
+
+function removePrivateField(packageRoot, name, version) {
+  const manifestPath = join(packageRoot, "package.json");
+  const before = readJson(manifestPath, `staged ${name} package manifest`);
+  if (before.name !== name || before.version !== version || before.private !== true) {
+    throw new Error(`GitHub Packages staged ${name} manifest is not the verified private version`);
+  }
+  const after = { ...before };
+  delete after.private;
+  writeFileSync(manifestPath, `${JSON.stringify(after, null, 2)}\n`);
+  const written = readJson(manifestPath, `staged ${name} package manifest`);
+  const beforeWithoutPrivate = { ...before };
+  delete beforeWithoutPrivate.private;
+  if (
+    JSON.stringify(canonicalJson(written)) !== JSON.stringify(canonicalJson(beforeWithoutPrivate))
+  ) {
+    throw new Error(`GitHub Packages staged ${name} manifest changed beyond private`);
+  }
+  if (written.private !== undefined || written.name !== name || written.version !== version) {
+    throw new Error(`GitHub Packages staged ${name} manifest is not publishable`);
+  }
+}
+
+function runNpmPack(directory, destination, environment, name) {
+  const npm = resolveNpmInvocation({ execPath: process.execPath });
+  const result = spawnSync(
+    npm.command,
+    [
+      ...npm.args,
+      "pack",
+      "--ignore-scripts",
+      "--pack-destination",
+      destination,
+      "--json",
+      "--loglevel=error",
+    ],
+    {
+      cwd: directory,
+      encoding: "utf8",
+      env: environment,
+      stdio: ["ignore", "pipe", "pipe"],
+      windowsHide: true,
+      shell: false,
+    },
+  );
+  if (result.error !== undefined)
+    throw new Error(`GitHub Packages packing ${name} failed`, { cause: result.error });
+  if (result.status !== 0) {
+    const detail = [result.stdout, result.stderr]
+      .filter((value) => typeof value === "string" && value.length > 0)
+      .join("\n")
+      .trim();
+    throw new Error(
+      `GitHub Packages packing ${name} failed${detail.length > 0 ? `: ${detail}` : ""}`,
+    );
+  }
+  let records;
+  try {
+    records = JSON.parse(result.stdout);
+  } catch (error) {
+    throw new Error(`GitHub Packages packing ${name} returned invalid npm metadata`, {
+      cause: error,
+    });
+  }
+  const filename = records?.[0]?.filename;
+  if (records?.length !== 1 || typeof filename !== "string" || filename.length === 0) {
+    throw new Error(`GitHub Packages packing ${name} returned no archive`);
+  }
+  const archive = resolve(destination, filename);
+  const archiveRelative = relative(destination, archive);
+  if (
+    archiveRelative === "" ||
+    archiveRelative === ".." ||
+    archiveRelative.startsWith(`..${sep}`) ||
+    isAbsolute(archiveRelative) ||
+    !existsSync(archive)
+  ) {
+    throw new Error(`GitHub Packages packing ${name} escaped its destination`);
+  }
+  return archive;
+}
+
+function packedManifest(archive, name) {
+  let manifest;
+  try {
+    manifest = JSON.parse(
+      runTar(["-xOf", archive, "package/package.json"], `reading ${name} archive manifest`),
+    );
+  } catch (error) {
+    throw new Error(`GitHub Packages packed ${name} manifest is invalid`, { cause: error });
+  }
+  return manifest;
+}
+
+function archiveDigest(archive) {
+  const bytes = readFileSync(archive);
+  return Object.freeze({
+    bytes: bytes.byteLength,
+    sha256: createHash("sha256").update(bytes).digest("hex"),
+    integrity: `sha512-${createHash("sha512").update(bytes).digest("base64")}`,
+  });
+}
+
+export function assertExistingPackage({ name, version, integrity, existing }) {
+  if (existing === undefined || existing === null) return "new";
+  if (!isRecord(existing) || existing.name !== name || existing.version !== version) {
+    throw new Error(
+      `GitHub Packages existing version mismatch for ${name}: expected ${version}, got ${String(existing?.version)}`,
+    );
+  }
+  const existingIntegrity = existing.dist?.integrity ?? existing.integrity;
+  if (typeof existingIntegrity !== "string" || existingIntegrity.length === 0) {
+    throw new Error(`GitHub Packages existing ${name}@${version} has no immutable integrity`);
+  }
+  if (existingIntegrity !== integrity) {
+    throw new Error(`GitHub Packages existing ${name}@${version} bytes differ from the candidate`);
+  }
+  return "existing";
+}
+
+export function buildPublishPlan({ sourceRevision: revision, registry, version, packages }) {
+  assertSourceRevision(revision);
+  assertRegistry(registry);
+  if (typeof version !== "string" || version.length === 0) {
+    throw new Error("GitHub Packages publish version is missing");
+  }
+  if (!Array.isArray(packages) || packages.length !== GITHUB_PACKAGE_NAMES.length) {
+    throw new Error(
+      `GitHub Packages publish plan must contain ${String(GITHUB_PACKAGE_NAMES.length)} packages`,
+    );
+  }
+  const expected = new Set(GITHUB_PACKAGE_NAMES);
+  const seen = new Set();
+  const records = packages.map((record) => {
+    if (!isRecord(record) || typeof record.name !== "string" || !expected.has(record.name)) {
+      throw new Error("GitHub Packages publish plan contains an unexpected package");
+    }
+    if (seen.has(record.name))
+      throw new Error(`GitHub Packages publish plan duplicates ${record.name}`);
+    seen.add(record.name);
+    if (record.version !== version) {
+      throw new Error(`GitHub Packages publish plan version mismatch for ${record.name}`);
+    }
+    if (
+      !SHA256_PATTERN.test(record.sha256) ||
+      !INTEGRITY_PATTERN.test(record.integrity) ||
+      !Number.isSafeInteger(record.bytes) ||
+      record.bytes < 1
+    ) {
+      throw new Error(`GitHub Packages publish plan digest is invalid for ${record.name}`);
+    }
+    return {
+      name: record.name,
+      version: record.version,
+      archive: record.archive,
+      bytes: record.bytes,
+      sha256: record.sha256,
+      integrity: record.integrity,
+      state: record.state,
+      command: [
+        "npm",
+        "publish",
+        record.archive,
+        "--dry-run",
+        `--registry=${registry}`,
+        "--access=restricted",
+      ],
+    };
+  });
+  if (seen.size !== expected.size)
+    throw new Error("GitHub Packages publish plan package set is incomplete");
+  records.sort(
+    (left, right) =>
+      GITHUB_PACKAGE_NAMES.indexOf(left.name) - GITHUB_PACKAGE_NAMES.indexOf(right.name),
+  );
+  return {
+    schemaVersion: PLAN_SCHEMA_VERSION,
+    sourceRevision: revision,
+    registry,
+    scope: GITHUB_SCOPE,
+    version,
+    packageCount: records.length,
+    packages: records,
+  };
+}
+
+export function queryExistingPackage({
+  name,
+  version,
+  registry = GITHUB_PACKAGES_REGISTRY,
+  environment = process.env,
+  npm = resolveNpmInvocation({ execPath: process.execPath }),
+} = {}) {
+  assertRegistry(registry);
+  const result = spawnSync(
+    npm.command,
+    [...npm.args, "view", `${name}@${version}`, "--json", `--registry=${registry}`],
+    {
+      cwd: ROOT,
+      encoding: "utf8",
+      env: environment,
+      stdio: ["ignore", "pipe", "pipe"],
+      windowsHide: true,
+      shell: false,
+    },
+  );
+  const output = [result.stdout, result.stderr]
+    .filter((value) => typeof value === "string" && value.length > 0)
+    .join("\n");
+  if (result.error !== undefined)
+    throw new Error(`GitHub Packages lookup failed for ${name}`, { cause: result.error });
+  if (result.status !== 0) {
+    if (/\b(?:E404|404|not found)\b/iu.test(output)) return undefined;
+    throw new Error(`GitHub Packages lookup failed for ${name}: ${output.trim()}`);
+  }
+  try {
+    return JSON.parse(result.stdout);
+  } catch (error) {
+    throw new Error(`GitHub Packages lookup returned invalid metadata for ${name}`, {
+      cause: error,
+    });
+  }
+}
+
+export function prepareGitHubPackagesPublish({
+  root = ROOT,
+  closureDirectory,
+  stagingDirectory,
+  expectedSourceRevision,
+  registry = GITHUB_PACKAGES_REGISTRY,
+  checkExisting = false,
+  existingPackages,
+  query = queryExistingPackage,
+  environment = {
+    ...process.env,
+    SOURCE_DATE_EPOCH: "0",
+    npm_config_audit: "false",
+    npm_config_fund: "false",
+    npm_config_loglevel: "error",
+    npm_config_registry: GITHUB_PACKAGES_REGISTRY,
+  },
+} = {}) {
+  assertRegistry(registry);
+  if (typeof closureDirectory !== "string" || closureDirectory.length === 0) {
+    throw new Error("GitHub Packages packaged closure is required");
+  }
+  if (typeof stagingDirectory !== "string" || stagingDirectory.length === 0) {
+    throw new Error("GitHub Packages staging directory is required");
+  }
+  const sourceEntries = readPackageEntries(root);
+  const sourceSnapshots = sourceManifestSnapshot(sourceEntries);
+  const version = assertPackageVersions(sourceEntries);
+  const revision = assertSourceRevision(expectedSourceRevision ?? sourceRevision(root));
+  assertPackagedClosure(closureDirectory, {
+    expectedSourceRevision: revision,
+    repositoryRoot: root,
+  });
+  const archivePaths = packagedClosureArchives(closureDirectory, GITHUB_PACKAGE_NAMES, {
+    expectedSourceRevision: revision,
+  });
+  const staging = assertExternalStaging(root, stagingDirectory);
+  mkdirSync(join(staging, "packages"), { recursive: true });
+  const archiveDirectory = join(staging, "archives");
+  mkdirSync(archiveDirectory, { recursive: true });
+  const records = [];
+  try {
+    for (const name of GITHUB_PACKAGE_NAMES) {
+      const archive = archivePaths.get(name);
+      if (archive === undefined) throw new Error(`GitHub Packages closure is missing ${name}`);
+      const extracted = extractArchive(archive, staging, name);
+      const packageRoot = join(staging, "packages", packageDirectoryName(name));
+      renameSync(extracted, packageRoot);
+      rmSync(dirname(extracted), { force: true, recursive: true });
+      assertExtractedTree(packageRoot, name);
+      removePrivateField(packageRoot, name, version);
+      const publishArchive = runNpmPack(packageRoot, archiveDirectory, environment, name);
+      const metadata = packedManifest(publishArchive, name);
+      if (
+        metadata.name !== name ||
+        metadata.version !== version ||
+        metadata.private !== undefined
+      ) {
+        throw new Error(
+          `GitHub Packages packed ${name} metadata is not the exact publish candidate`,
+        );
+      }
+      const digest = archiveDigest(publishArchive);
+      let state = "unchecked";
+      if (checkExisting) {
+        const existing =
+          existingPackages instanceof Map
+            ? existingPackages.get(name)
+            : typeof existingPackages === "function"
+              ? existingPackages(name, version, digest)
+              : existingPackages?.[name];
+        const metadataFromRegistry =
+          existingPackages === undefined
+            ? query({ name, version, registry, environment })
+            : existing;
+        state = assertExistingPackage({
+          name,
+          version,
+          integrity: digest.integrity,
+          existing: metadataFromRegistry,
+        });
+      }
+      records.push({
+        name,
+        version,
+        archive: relative(staging, publishArchive).replaceAll("\\", "/"),
+        ...digest,
+        state,
+      });
+    }
+    const plan = buildPublishPlan({
+      sourceRevision: revision,
+      registry,
+      version,
+      packages: records,
+    });
+    const planPath = join(staging, "publish-plan.json");
+    writeFileSync(planPath, `${JSON.stringify(plan, null, 2)}\n`);
+    assertSourceManifestsUnchanged(sourceSnapshots);
+    return Object.freeze({ stagingDirectory: staging, planPath, plan });
+  } catch (error) {
+    assertSourceManifestsUnchanged(sourceSnapshots);
+    throw error;
+  }
+}
+
+export function parseArguments(argumentsList = process.argv.slice(2)) {
+  const args = [...argumentsList];
+  if (args.length === 1 && (args[0] === "--help" || args[0] === "-h")) {
+    return Object.freeze({ help: true });
+  }
+  const options = { help: false, dryRun: false, checkExisting: false };
+  for (let index = 0; index < args.length; index += 1) {
+    const argument = args[index];
+    if (argument === "--dry-run") {
+      options.dryRun = true;
+      continue;
+    }
+    if (argument === "--check-existing") {
+      options.checkExisting = true;
+      continue;
+    }
+    const match = /^(--closure|--staging|--source-sha|--registry)=(.*)$/u.exec(argument);
+    if (match !== null) {
+      const optionName = {
+        "--closure": "closure",
+        "--staging": "staging",
+        "--source-sha": "sourceSha",
+        "--registry": "registry",
+      }[match[1]];
+      options[optionName] = match[2];
+      continue;
+    }
+    throw new Error(`unknown GitHub Packages option: ${argument}`);
+  }
+  if (!options.dryRun) throw new Error("GitHub Packages pipeline requires --dry-run");
+  if (options.closure === undefined || options.staging === undefined) {
+    throw new Error("GitHub Packages pipeline requires --closure and --staging");
+  }
+  return Object.freeze(options);
+}
+
+export function publishHelp() {
+  return [
+    "Usage:",
+    "  node scripts/github-packages-publish.mjs --dry-run --closure=<dir> --staging=<dir>",
+    "      [--source-sha=<40-char-sha>] [--check-existing]",
+    "",
+    "The command stages verified package archives outside the checkout, removes only",
+    "the private manifest field, and writes a GitHub Packages dry-run plan. It never",
+    "uploads or invokes npm publish. The registry is fixed to https://npm.pkg.github.com.",
+  ].join("\n");
+}
+
+const invokedPath =
+  process.argv[1] === undefined ? undefined : pathToFileURL(resolve(process.argv[1])).href;
+if (invokedPath === import.meta.url) {
+  try {
+    const options = parseArguments();
+    if (options.help) {
+      process.stdout.write(`${publishHelp()}\n`);
+    } else {
+      const revision =
+        options.sourceSha ?? process.env.SYTUI_SOURCE_REVISION ?? sourceRevision(ROOT);
+      const result = prepareGitHubPackagesPublish({
+        closureDirectory: resolve(options.closure),
+        stagingDirectory: resolve(options.staging),
+        expectedSourceRevision: revision,
+        registry: options.registry ?? GITHUB_PACKAGES_REGISTRY,
+        checkExisting: options.checkExisting,
+      });
+      process.stdout.write(`${JSON.stringify(result.plan, null, 2)}\n`);
+      process.stdout.write("github-packages: dry-run plan created; no upload\n");
+    }
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    process.stderr.write(`github-packages: ${message}\n`);
+    process.exitCode = 1;
+  }
+}
