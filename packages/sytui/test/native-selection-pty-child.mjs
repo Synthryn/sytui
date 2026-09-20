@@ -1,0 +1,265 @@
+import { createNativeSession } from "../../sytui-host-node/dist/index.js";
+import { TextSelectionController } from "../../sytui-controllers/dist/index.js";
+import { createApp, staticSource } from "../dist/index.js";
+import { Text } from "../../sytui-ui/dist/index.js";
+
+const SOURCE = "native PTY selection proof";
+const COLUMNS = 80;
+const ROWS = 8;
+const RECEIPT_PREFIX = "\u001b]9;sytui-native-selection:";
+const RECEIPT_SUFFIX = "\u0007";
+
+const session = createNativeSession({ headless: false });
+const initialSelection = new TextSelectionController({ active: true });
+const physicalMouseEvents = [];
+let app;
+let runOperation;
+let selectedReceiptSent = false;
+
+function json(value) {
+  return JSON.stringify(value, (_key, entry) =>
+    typeof entry === "bigint" ? entry.toString(10) : entry,
+  );
+}
+
+function emit(stage, receipt) {
+  process.stdout.write(`${RECEIPT_PREFIX}${json({ stage, ...receipt })}${RECEIPT_SUFFIX}`);
+}
+
+function compactPoint(point) {
+  return point === null ? null : { column: point.column, row: point.row };
+}
+
+function compactSelection(selection) {
+  return selection === null
+    ? null
+    : {
+        anchor: compactPoint(selection.anchor),
+        extent: compactPoint(selection.extent),
+      };
+}
+
+function compactFrame(frame) {
+  if (frame === null) return null;
+  return {
+    columns: frame.columns,
+    rows: frame.rows,
+    spans: frame.spans.map((span) => ({
+      column: span.column,
+      id: span.id ?? null,
+      rendererSelected: span.rendererSelected === true,
+      row: span.row,
+      selectable: span.selectable !== false,
+      selected: span.selected === true,
+      text: span.text,
+      width: span.width,
+    })),
+    unicodeProfile: frame.unicodeProfile,
+  };
+}
+
+function sameFrame(nativeFrame, controllerFrame) {
+  if (
+    nativeFrame === null ||
+    controllerFrame === null ||
+    nativeFrame.unicodeProfile !== controllerFrame.unicodeProfile ||
+    nativeFrame.columns !== controllerFrame.columns ||
+    nativeFrame.rows !== controllerFrame.rows ||
+    nativeFrame.spans.length !== controllerFrame.spans.length
+  ) {
+    return false;
+  }
+  for (const [index, nativeSpan] of nativeFrame.spans.entries()) {
+    const controllerSpan = controllerFrame.spans[index];
+    if (
+      controllerSpan === undefined ||
+      (nativeSpan.id ?? null) !== (controllerSpan.id ?? null) ||
+      nativeSpan.row !== controllerSpan.row ||
+      nativeSpan.column !== controllerSpan.column ||
+      nativeSpan.width !== controllerSpan.width ||
+      nativeSpan.text !== controllerSpan.text ||
+      (nativeSpan.selectable !== false) !== (controllerSpan.selectable !== false) ||
+      (nativeSpan.selected === true) !== (controllerSpan.selected === true) ||
+      (nativeSpan.rendererSelected === true) !== (controllerSpan.rendererSelected === true)
+    ) {
+      return false;
+    }
+  }
+  const nativeCells = nativeFrame.cells;
+  const controllerCells = controllerFrame.cells;
+  if (nativeCells === undefined || controllerCells === undefined) return true;
+  if (nativeCells.length !== controllerCells.length) return false;
+  return nativeCells.every((nativeCell, index) => {
+    const controllerCell = controllerCells[index];
+    return (
+      controllerCell !== undefined &&
+      nativeCell.kind === controllerCell.kind &&
+      (nativeCell.spanId ?? null) === (controllerCell.spanId ?? null) &&
+      (nativeCell.headOffset ?? null) === (controllerCell.headOffset ?? null) &&
+      (nativeCell.selectable === true) === (controllerCell.selectable === true) &&
+      (nativeCell.selected === true) === (controllerCell.selected === true) &&
+      (nativeCell.rendererSelected === true) === (controllerCell.rendererSelected === true)
+    );
+  });
+}
+
+function frameBinding() {
+  const applied = session.lastAppliedCommit?.() ?? null;
+  const nativeFrame = applied?.nativeFrame ?? null;
+  const controller = initialSelection.snapshot;
+  return {
+    appliedTransaction: applied?.transaction ?? null,
+    controllerSnapshot: {
+      active: controller.active,
+      dragging: controller.dragging,
+      focused: controller.focused,
+      frame: compactFrame(controller.frame),
+      // The controller intentionally normalizes away native metadata. Keep the
+      // published hash beside that snapshot and only admit it when the frame
+      // content is identical.
+      frameHash: nativeFrame?.frameHash ?? null,
+      revision: controller.revision.toString(10),
+      selectedText: controller.selectedText,
+      selection: compactSelection(controller.selection),
+    },
+    frameBound: sameFrame(nativeFrame, controller.frame),
+    frameHash: nativeFrame?.frameHash ?? null,
+    nativeFrame: nativeFrame === null ? null : compactFrame(nativeFrame),
+  };
+}
+
+function sourceRange(frame) {
+  if (frame === null) throw new Error("native frame was not published");
+  const byRow = new Map();
+  for (const span of frame.spans) {
+    if (span.text.length === 0) continue;
+    const row = byRow.get(span.row) ?? [];
+    row.push(span);
+    byRow.set(span.row, row);
+  }
+  for (const spans of byRow.values()) {
+    spans.sort((left, right) => left.column - right.column);
+    if (spans.map((span) => span.text).join("") !== SOURCE) continue;
+    const first = spans[0];
+    const last = spans.at(-1);
+    if (first === undefined || last === undefined) continue;
+    return {
+      end: { column: last.column + last.width - 1, row: last.row },
+      start: { column: first.column, row: first.row },
+    };
+  }
+  throw new Error(`native frame did not publish ${JSON.stringify(SOURCE)}`);
+}
+
+function compactMouseEvent(event) {
+  return {
+    action: event.action,
+    button: event.button,
+    column: event.column,
+    modifiers: [...event.modifiers],
+    row: event.row,
+    type: event.type,
+  };
+}
+
+function observeRead(receipt) {
+  const routedEvents = (receipt.routedReceipts ?? [])
+    .map((routed) => routed.event)
+    .filter((event) => event?.type === "mouse");
+  const events =
+    routedEvents.length > 0
+      ? routedEvents
+      : (receipt.events ?? []).filter((event) => event.type === "mouse");
+  for (const event of events) {
+    if (event?.type === "mouse") physicalMouseEvents.push(compactMouseEvent(event));
+  }
+}
+
+function selectedReceipt() {
+  const binding = frameBinding();
+  return {
+    ...binding,
+    copiedText: initialSelection.copy(),
+    physicalMouseEvents: [...physicalMouseEvents],
+    source: SOURCE,
+  };
+}
+
+async function closeAfterSelection() {
+  await new Promise((resolve) => setTimeout(resolve, 25));
+  const close = await app.close();
+  await runOperation;
+  session.dispose();
+  emit("done", {
+    closeOutcome: close.outcome,
+    copiedText: initialSelection.copy(),
+    physicalMouseEvents: [...physicalMouseEvents],
+    sessionDisposed: session.isDisposed(),
+  });
+  setTimeout(() => process.exit(0), 10);
+}
+
+initialSelection.subscribe((snapshot) => {
+  if (
+    selectedReceiptSent ||
+    snapshot.dragging ||
+    !snapshot.hasSelection ||
+    !physicalMouseEvents.some((event) => event.action === "release")
+  ) {
+    return;
+  }
+  selectedReceiptSent = true;
+  emit("selected", selectedReceipt());
+  void closeAfterSelection().catch((cause) => {
+    emit("error", { message: cause instanceof Error ? cause.message : String(cause) });
+    process.exitCode = 1;
+  });
+});
+
+try {
+  const startedEmpty =
+    initialSelection.snapshot.frame === null &&
+    initialSelection.snapshot.selection === null &&
+    initialSelection.snapshot.selectedText === "";
+  const identity = session.artifactIdentity ?? null;
+  app = createApp({
+    advanced: {
+      environment: {
+        capabilities: { mouse: true },
+        dimensions: { columns: COLUMNS, rows: ROWS },
+        inputIsTTY: true,
+        outputIsTTY: true,
+        platform: process.platform,
+        rawModeAvailable: true,
+        term: process.env.TERM ?? "xterm-256color",
+      },
+      mouseCapture: "capture",
+      nativeSession: session,
+      onRead: observeRead,
+    },
+    source: staticSource(Text({ text: SOURCE })),
+    textSelection: initialSelection,
+    render: { defaultViewport: { columns: COLUMNS, rows: ROWS } },
+  });
+  await app.start();
+  runOperation = app.run();
+  const binding = frameBinding();
+  const source = sourceRange(session.lastAppliedCommit?.()?.nativeFrame ?? null);
+  emit("ready", {
+    artifactIdentity: identity,
+    capabilities: app.capabilities.snapshot,
+    controllerStartedEmpty: startedEmpty,
+    frameBinding: binding,
+    styleMouse: app.styleEnvironment.mouse ?? null,
+    source,
+  });
+} catch (cause) {
+  try {
+    app?.close();
+  } catch {
+    // Keep the original probe failure as the machine-readable cause.
+  }
+  if (!session.isDisposed()) session.dispose();
+  emit("error", { message: cause instanceof Error ? cause.message : String(cause) });
+  process.exitCode = 1;
+}
