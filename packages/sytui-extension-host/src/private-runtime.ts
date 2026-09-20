@@ -376,7 +376,6 @@ function scavengePrivateRuntimeDirectories(): void {
       scavengeRuntimeDirectory(directory, directoryPid, budget, ownerStartToken),
     (directory, directoryPid, budget, ownerStartToken) =>
       scavengeRuntimeQuarantine(directory, directoryPid, budget, ownerStartToken),
-    PRIVATE_RUNTIME_ROOT,
   );
 }
 

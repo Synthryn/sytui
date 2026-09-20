@@ -109,6 +109,7 @@ interface ScavengeScan {
   readonly anchorFound: boolean;
   readonly reachedEnd: boolean;
   readonly resumeCursor: ScavengeCursor;
+  readonly priorityRetryCursor: ScavengeCursorEntry | null;
   readonly candidateSeen: boolean;
   readonly restartFromStart: boolean;
 }
@@ -120,10 +121,12 @@ type ScavengeAnchor =
   | { readonly kind: "restart"; readonly cursor: ScavengeCursor }
   | { readonly kind: "rotate"; readonly cursor: ScavengeCursor };
 
+const DEFAULT_SCAVENGE_RUNTIME_ROOT = defaultScavengeRuntimeRoot();
+
 export function scavengePrivateRuntimeDirectories(
   scavengeRuntimeDirectory: ScavengeAction,
   scavengeRuntimeQuarantine: ScavengeAction,
-  runtimeRoot = defaultScavengeRuntimeRoot(),
+  runtimeRoot = DEFAULT_SCAVENGE_RUNTIME_ROOT,
 ): void {
   const budget = createCleanupBudget(
     PRIVATE_RUNTIME_SCAVENGE_MAX_WORK,
@@ -166,20 +169,49 @@ export function scavengePrivateRuntimeDirectories(
 }
 
 function defaultScavengeRuntimeRoot(): string {
+  const currentRoot = canonicalPrivateRuntimePath(PRIVATE_RUNTIME_ROOT);
+  const legacyRoot = validatedLegacyRuntimeRoot(currentRoot);
   try {
-    lstatSync(PRIVATE_RUNTIME_ROOT);
-    return PRIVATE_RUNTIME_ROOT;
+    lstatSync(currentRoot);
   } catch (cause: unknown) {
-    if (!isErrno(cause, "ENOENT")) return PRIVATE_RUNTIME_ROOT;
+    return isErrno(cause, "ENOENT") && legacyRoot !== null ? legacyRoot : currentRoot;
   }
+  return legacyRoot !== null && hasLegacyScavengeState(legacyRoot) ? legacyRoot : currentRoot;
+}
+
+function validatedLegacyRuntimeRoot(currentRoot: string): string | null {
+  const legacyRoot = canonicalPrivateRuntimePath(PRIVATE_RUNTIME_LEGACY_ROOT);
+  if (legacyRoot === currentRoot) return null;
   try {
-    const legacyStats = lstatSync(PRIVATE_RUNTIME_LEGACY_ROOT);
-    return isPrivateRuntimeDirectoryStats(legacyStats) &&
-      (legacyStats.mode & 0o7777) === PRIVATE_RUNTIME_DIRECTORY_MODE
-      ? PRIVATE_RUNTIME_LEGACY_ROOT
-      : PRIVATE_RUNTIME_ROOT;
+    const stats = lstatSync(legacyRoot);
+    return isPrivateRuntimeDirectoryStats(stats) &&
+      (stats.mode & 0o7777) === PRIVATE_RUNTIME_DIRECTORY_MODE
+      ? legacyRoot
+      : null;
   } catch {
-    return PRIVATE_RUNTIME_ROOT;
+    return null;
+  }
+}
+
+function hasLegacyScavengeState(root: string): boolean {
+  let directory: ReturnType<typeof opendirSync> | null = null;
+  try {
+    directory = opendirSync(root, { bufferSize: 8 });
+    for (let inspected = 0; inspected < PRIVATE_RUNTIME_CURSOR_PARTITIONS; inspected += 1) {
+      const entry = directory.readSync();
+      if (entry === null) return false;
+      if (
+        entry.name === PRIVATE_RUNTIME_CURSOR_FILE ||
+        entry.name.startsWith(PRIVATE_RUNTIME_CURSOR_TEMP_PREFIX) ||
+        scavengeCandidate(entry.name) !== null
+      )
+        return true;
+    }
+    return false;
+  } catch {
+    return false;
+  } finally {
+    directory?.closeSync();
   }
 }
 
@@ -194,6 +226,7 @@ function scanScavengeRoot(
   let anchorFound = cursor.kind === "start";
   let reachedEnd = false;
   let resumeCursor: ScavengeCursor = cursor;
+  let priorityRetryCursor: ScavengeCursorEntry | null = null;
   let candidateSeen = false;
   let restartFromStart = false;
   let priorityEntries = 0;
@@ -229,7 +262,10 @@ function scanScavengeRoot(
             scavengeRuntimeQuarantine,
             budget,
           );
-          if (survived !== null) resumeCursor = survived;
+          if (survived !== null) {
+            priorityRetryCursor = survived;
+            candidateSeen = true;
+          }
         }
         continue;
       }
@@ -289,7 +325,14 @@ function scanScavengeRoot(
       }
     }
   }
-  return { anchorFound, reachedEnd, resumeCursor, candidateSeen, restartFromStart };
+  return {
+    anchorFound,
+    reachedEnd,
+    resumeCursor,
+    priorityRetryCursor,
+    candidateSeen,
+    restartFromStart,
+  };
 }
 
 function isPriorityCandidate(candidate: ScavengeCandidate | null): boolean {

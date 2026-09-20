@@ -226,7 +226,8 @@ describe("private runtime cleanup boundary", () => {
         "const quarantine = result.quarantine; if (quarantine === null) process.exit(72);",
         "const names = readdirSync(quarantine.parent);",
         "const identity = readPrivateRuntimeSourceIdentity(quarantine.parent, true, createCleanupBudget(256, 60_000), quarantine.parentDirectoryDescriptor);",
-        "const snapshot = { moved: quarantine.payloadMoved, quarantined: true, withinBudget: budget.work <= budget.maxWork, canonical: names.includes('.sytui-source-receipt'), temporary: names.some((name) => name.startsWith('.sytui-source-receipt-init-')), identityMatches: identity?.directoryDevice === quarantine.sourceIdentity?.directoryDevice && identity?.directoryInode === quarantine.sourceIdentity?.directoryInode, payload: existsSync(quarantine.payload) };",
+        "const receipt = readFileSync(`${quarantine.parent}/.sytui-source-receipt`, 'utf8');",
+        "const snapshot = { moved: quarantine.payloadMoved, quarantined: true, withinBudget: budget.work <= budget.maxWork, canonical: names.includes('.sytui-source-receipt'), temporary: names.some((name) => name.startsWith('.sytui-source-receipt-init-')), receiptHeader: receipt.split('\\n', 1)[0], receiptType: receipt.split('\\n', 2)[1], identityMatches: identity?.directoryDevice === quarantine.sourceIdentity?.directoryDevice && identity?.directoryInode === quarantine.sourceIdentity?.directoryInode, payload: existsSync(quarantine.payload) };",
         "closePrivateRuntimeQuarantine(quarantine); rmSync(process.env.SYTUI_TEST_PRIVATE_RUNTIME_ROOT ?? '', { recursive: true, force: true }); process.stdout.write(JSON.stringify(snapshot));",
       ].join("\n");
       try {
@@ -245,9 +246,50 @@ describe("private runtime cleanup boundary", () => {
             withinBudget: true,
             canonical: true,
             temporary: false,
+            receiptHeader: "sytui-node-worker-source-v2",
+            receiptType: "type=directory",
             identityMatches: true,
             payload: true,
           }),
+        );
+      } finally {
+        rmSync(runtimeRoot, { recursive: true, force: true });
+      }
+    },
+  );
+
+  it.skipIf(!supportedNodeWorkerRuntime)(
+    "decodes a legacy v1 source receipt without a type field",
+    async () => {
+      const runtimeRoot = mkdtempSync(join(tmpdir(), "sytui-source-receipt-legacy-"));
+      const sourceUrl = pathToFileURL(
+        fileURLToPath(new URL("../src/private-runtime-source.ts", import.meta.url)),
+      ).href;
+      const source = [
+        'import { chmodSync, lstatSync, mkdirSync, rmSync, writeFileSync } from "node:fs";',
+        'import { join } from "node:path";',
+        `const root = ${JSON.stringify(runtimeRoot)};`,
+        `const sourceUrl = ${JSON.stringify(sourceUrl)};`,
+        "const parent = join(root, 'parent'); mkdirSync(parent, 0o700);",
+        "const stats = lstatSync(parent);",
+        "writeFileSync(join(parent, '.sytui-source-receipt'), `sytui-node-worker-source-v1\\ndirectory-dev=${String(stats.dev)}\\ndirectory-ino=${String(stats.ino)}\\nlock-dev=none\\nlock-ino=none\\n`);",
+        "chmodSync(join(parent, '.sytui-source-receipt'), 0o600);",
+        `const { readPrivateRuntimeSourceIdentity } = await import(${JSON.stringify(sourceUrl)});`,
+        "const identity = readPrivateRuntimeSourceIdentity(parent, true, { deadline: process.hrtime.bigint() + 60_000_000_000n, maxWork: 256, work: 0 });",
+        "rmSync(root, { recursive: true, force: true });",
+        "process.stdout.write(JSON.stringify(identity));",
+      ].join("\n");
+      try {
+        const result = await runProbe(source, {
+          ...process.env,
+          NODE_ENV: "test",
+          SYTUI_TEST_PRIVATE_RUNTIME_ROOT: runtimeRoot,
+          TMPDIR: runtimeRoot,
+        });
+        expect(result.status).toBe(0);
+        expect(result.stderr).toBe("");
+        expect(result.stdout).toMatch(
+          /^\{"directoryDevice":\d+,"directoryInode":\d+,"lockDevice":null,"lockInode":null\}$/u,
         );
       } finally {
         rmSync(runtimeRoot, { recursive: true, force: true });

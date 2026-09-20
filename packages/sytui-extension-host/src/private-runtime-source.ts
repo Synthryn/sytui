@@ -14,6 +14,7 @@ import {
   PRIVATE_RUNTIME_NOFOLLOW,
   PRIVATE_RUNTIME_SOURCE_RECEIPT,
   PRIVATE_RUNTIME_SOURCE_RECEIPT_HEADER,
+  PRIVATE_RUNTIME_SOURCE_RECEIPT_LEGACY_HEADER,
   PRIVATE_RUNTIME_SOURCE_RECEIPT_TEMP_PREFIX,
   closePrivateRuntimeDescriptor,
   consumeCleanupBudget,
@@ -42,6 +43,10 @@ const SOURCE_RECEIPT_TEMP_PATTERN = new RegExp(
 );
 const SOURCE_RECEIPT_PATTERN = new RegExp(
   `^${PRIVATE_RUNTIME_SOURCE_RECEIPT_HEADER}\\ntype=directory\\ndirectory-dev=(\\d+)\\ndirectory-ino=(\\d+)\\nlock-dev=(none|\\d+)\\nlock-ino=(none|\\d+)\\n$`,
+  "u",
+);
+const LEGACY_SOURCE_RECEIPT_PATTERN = new RegExp(
+  `^${PRIVATE_RUNTIME_SOURCE_RECEIPT_LEGACY_HEADER}\\ndirectory-dev=(\\d+)\\ndirectory-ino=(\\d+)\\nlock-dev=(none|\\d+)\\nlock-ino=(none|\\d+)\\n$`,
   "u",
 );
 let nextSourceReceiptGeneration = 0;
@@ -123,27 +128,9 @@ export function readPrivateRuntimeSourceIdentity(
     const bytes = new Uint8Array(SOURCE_RECEIPT_BYTES);
     const length = readSync(descriptor, bytes, 0, bytes.byteLength, 0);
     if (length <= 0 || length >= bytes.byteLength) return null;
-    const match = SOURCE_RECEIPT_PATTERN.exec(decodeUtf8(bytes.subarray(0, length)));
-    if (
-      match?.[1] === undefined ||
-      match[2] === undefined ||
-      match[3] === undefined ||
-      match[4] === undefined
-    )
-      return null;
-    const directoryDevice = Number(match[1]);
-    const directoryInode = Number(match[2]);
-    const lockDevice = match[3] === "none" ? null : Number(match[3]);
-    const lockInode = match[4] === "none" ? null : Number(match[4]);
-    if (
-      !Number.isSafeInteger(directoryDevice) ||
-      !Number.isSafeInteger(directoryInode) ||
-      (lockDevice !== null && !Number.isSafeInteger(lockDevice)) ||
-      (lockInode !== null && !Number.isSafeInteger(lockInode)) ||
-      (lockDevice === null) !== (lockInode === null)
-    )
-      return null;
-    return { directoryDevice, directoryInode, lockDevice, lockInode };
+    const identity = parseSourceReceipt(decodeUtf8(bytes.subarray(0, length)));
+    if (identity === null) return null;
+    return identity;
   } catch (cause: unknown) {
     if (!required && isErrno(cause, "ENOENT")) return null;
     return null;
@@ -210,7 +197,7 @@ function recoverSourceReceiptTemporary(
     if (
       length <= 0 ||
       length >= bytes.byteLength ||
-      SOURCE_RECEIPT_PATTERN.exec(decodeUtf8(bytes.subarray(0, length))) === null
+      parseSourceReceipt(decodeUtf8(bytes.subarray(0, length))) === null
     ) {
       removeSourceReceiptTemporary(temporary, parentDescriptor, budget);
       return true;
@@ -235,6 +222,30 @@ function recoverSourceReceiptTemporary(
   } finally {
     if (descriptor !== null) closePrivateRuntimeDescriptor(descriptor);
   }
+}
+
+function parseSourceReceipt(value: string): PrivateRuntimeSourceIdentity | null {
+  const match = SOURCE_RECEIPT_PATTERN.exec(value) ?? LEGACY_SOURCE_RECEIPT_PATTERN.exec(value);
+  if (
+    match?.[1] === undefined ||
+    match[2] === undefined ||
+    match[3] === undefined ||
+    match[4] === undefined
+  )
+    return null;
+  const directoryDevice = Number(match[1]);
+  const directoryInode = Number(match[2]);
+  const lockDevice = match[3] === "none" ? null : Number(match[3]);
+  const lockInode = match[4] === "none" ? null : Number(match[4]);
+  if (
+    !Number.isSafeInteger(directoryDevice) ||
+    !Number.isSafeInteger(directoryInode) ||
+    (lockDevice !== null && !Number.isSafeInteger(lockDevice)) ||
+    (lockInode !== null && !Number.isSafeInteger(lockInode)) ||
+    (lockDevice === null) !== (lockInode === null)
+  )
+    return null;
+  return { directoryDevice, directoryInode, lockDevice, lockInode };
 }
 
 function removeSourceReceiptTemporary(
