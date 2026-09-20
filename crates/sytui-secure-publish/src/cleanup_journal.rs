@@ -843,9 +843,16 @@ fn load_journal(
             cursor: None,
         });
     }
+    if valid.len() == 1 {
+        let journal = valid.pop().ok_or(BeginError::Outcome(CleanupJournalOutcome::Unknown))?;
+        if journal.generation != 1 {
+            return Err(BeginError::Outcome(CleanupJournalOutcome::Unknown));
+        }
+        return Ok(journal);
+    }
     valid.sort_by_key(|journal| journal.generation);
-    if valid.len() == 2 && valid[0].generation == valid[1].generation && valid[0] != valid[1] {
-        return Err(BeginError::Outcome(CleanupJournalOutcome::Conflict));
+    if valid[0].generation.checked_add(1) != Some(valid[1].generation) {
+        return Err(BeginError::Outcome(CleanupJournalOutcome::Unknown));
     }
     valid.pop().ok_or(BeginError::Outcome(CleanupJournalOutcome::Unknown))
 }
@@ -890,6 +897,11 @@ fn read_slot(
         return Err(SlotProblem::Newer);
     }
     if envelope.payload.version != JOURNAL_VERSION {
+        return Err(SlotProblem::Corrupt);
+    }
+    if envelope.payload.generation == 0
+        || envelope.payload.generation % JOURNAL_SLOT_COUNT as u64 != slot as u64
+    {
         return Err(SlotProblem::Corrupt);
     }
     if envelope.payload.root != root {
@@ -2002,6 +2014,24 @@ mod tests {
         drop(transaction);
         let reopened = begin_cleanup_journal(&case.root).expect("reopen with unused slot");
         assert_eq!(reopened.journal.generation, 1);
+    }
+
+    #[test]
+    fn rejects_either_missing_slot_after_second_generation() {
+        for slot in 0..JOURNAL_SLOT_COUNT {
+            let case = Case::new(&format!("missing-slot-after-second-{slot}"));
+            let mut transaction = begin_cleanup_journal(&case.root).expect("bootstrap transaction");
+            transaction.publish().expect("publish second generation");
+            transaction.publish().expect("publish third generation");
+            assert_eq!(transaction.journal.generation, 3);
+            drop(transaction);
+
+            fs::remove_file(case.root.join(journal_slot_name(slot))).expect("remove journal slot");
+            assert_eq!(
+                begin_cleanup_journal(&case.root).err(),
+                Some(CleanupJournalOutcome::Unknown)
+            );
+        }
     }
 
     #[test]
