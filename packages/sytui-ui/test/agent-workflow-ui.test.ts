@@ -7,7 +7,7 @@ import {
   structuredToolPartActions,
   type AgentStreamEntry,
 } from "@sytui/controllers";
-import type { UIElement } from "@sytui/jsx";
+import type { UIElement, UIPropValue } from "@sytui/jsx";
 
 import { AgentStream } from "../src/agent-stream.ts";
 import { ApprovalQueue } from "../src/approval-queue.ts";
@@ -24,6 +24,25 @@ function textOf(element: UIElement): string {
 function required<Value>(value: Value | undefined, message: string): Value {
   if (value === undefined) throw new Error(message);
   return value;
+}
+
+function descendants(element: UIElement): readonly UIElement[] {
+  return [element, ...element.children.flatMap((child) => descendants(child))];
+}
+
+function semanticRole(element: UIElement): string | undefined {
+  const semantics = element.props.semantics;
+  if (!isPropRecord(semantics)) return undefined;
+  const role = semantics.role;
+  return typeof role === "string" ? role : undefined;
+}
+
+function isPropRecord(
+  value: UIPropValue | undefined,
+): value is Readonly<Record<string, UIPropValue>> {
+  return (
+    value !== undefined && value !== null && typeof value === "object" && !Array.isArray(value)
+  );
 }
 
 describe("agent workflow catalogue", () => {
@@ -78,6 +97,93 @@ describe("agent workflow catalogue", () => {
     expect(view.props.semantics).toMatchObject({ role: "log", name: "agent stream" });
     expect(view.children).toHaveLength(1);
     expect(JSON.stringify(view)).toContain("running");
+  });
+
+  it("projects direct stream rows into readable narrow tool rows with actions", () => {
+    const entries: readonly AgentStreamEntry[] = [
+      {
+        id: "assistant-1",
+        kind: "assistant",
+        status: "running",
+        content: "Inspecting the repository",
+      },
+      {
+        id: "tool-1",
+        kind: "tool",
+        status: "failed",
+        title: "run tests",
+        tool: "shell",
+        content: "npm test",
+        error: "command failed",
+      },
+    ];
+    const narrow = AgentStream({ id: "stream", columns: 20, entries });
+    expect(narrow.props.semantics).toMatchObject({
+      role: "log",
+      name: "agent stream",
+      value: "2 entries",
+    });
+    expect(textOf(narrow)).toContain("running · assistant");
+    expect(textOf(narrow)).toContain("Inspecting the repository");
+    expect(textOf(narrow)).toContain("failed · run tests");
+    expect(textOf(narrow)).toContain("npm test");
+    expect(textOf(narrow)).toContain("command failed");
+    expect(narrow.children[0]?.props.semantics).toMatchObject({
+      value: "running · assistant-1 · output: Inspecting the repository",
+    });
+
+    const buttons = descendants(narrow).filter((candidate) => semanticRole(candidate) === "button");
+    expect(buttons).toHaveLength(4);
+    for (const button of buttons) {
+      const bindings = JSON.stringify(button.props.bindings);
+      expect(bindings).toContain('"keyboardRoutes"');
+      expect(bindings).toContain('"pointerRoutes"');
+      expect(bindings).toContain('"gesture":"activate"');
+      expect(bindings).toContain('"button":"primary"');
+    }
+  });
+
+  it("keeps the wide AgentStream transcript projection unchanged", () => {
+    const view = AgentStream({
+      id: "stream",
+      columns: 80,
+      entries: [{ id: "assistant-1", kind: "assistant", status: "running", content: "hello" }],
+    });
+    expect(view.children[0]?.props.label).toBe("running · assistant");
+    expect(view.children[0]?.props.semantics).toMatchObject({
+      role: "listitem",
+      value: "running: hello",
+    });
+    expect(descendants(view).some((candidate) => semanticRole(candidate) === "button")).toBe(false);
+  });
+
+  it("keeps narrow controller streams anchored to the newest tail", () => {
+    const controller = new AgentStreamController({
+      entries: [
+        { id: "old", kind: "assistant", status: "completed", content: "old" },
+        { id: "current", kind: "assistant", status: "completed", content: "current" },
+      ],
+    });
+    const initial = AgentStream({ id: "stream", columns: 20, controller, maxMaterialized: 1 });
+    expect(textOf(initial)).toContain("current");
+    expect(textOf(initial)).not.toContain("old");
+
+    expect(
+      controller.append({
+        id: "next",
+        kind: "tool",
+        status: "running",
+        tool: "shell",
+        content: "new tail",
+      }),
+    ).toMatchObject({ ok: true });
+    const appended = AgentStream({ id: "stream", columns: 20, controller, maxMaterialized: 1 });
+    expect(textOf(appended)).toContain("new tail");
+    expect(textOf(appended)).not.toContain("current");
+    expect(appended.props.semantics).toMatchObject({
+      value: "3 entries",
+      description: "following tail; older entries omitted",
+    });
   });
 
   it("maps only the requested tail window from a large direct stream", () => {

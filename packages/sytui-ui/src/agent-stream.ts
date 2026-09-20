@@ -8,6 +8,7 @@ import {
 import type { UICommonProps, UIElement, UISemantics } from "@sytui/jsx";
 
 import type { CatalogueComponent } from "./component-types.ts";
+import { boundedColumns, responsiveMode } from "./catalogue/shell-policy.ts";
 import {
   DEFAULT_TRANSCRIPT_MATERIALIZED,
   Transcript,
@@ -59,6 +60,36 @@ export const AgentStream: CatalogueComponent<AgentStreamProps> = (
     columns,
     ...rest
   } = props;
+  const snapshot = controller?.snapshot;
+  const sourceEntries = snapshot?.entries ?? suppliedEntries ?? [];
+  const resolvedFollowTail = followTail ?? true;
+  const resolvedOffset = offset ?? 0;
+  const resolvedLimit = boundedMaterialized(maxMaterialized);
+  const narrow = responsiveMode(boundedColumns(columns)) === "narrow";
+
+  // Narrow streams use stacked lifecycle rows so status, payload, and actions each get a cell-safe line.
+  if (shouldProjectNarrow(narrow, status, sourceEntries, partController, parts)) {
+    const baseSemantics = streamSemantics(
+      rest.semantics,
+      sourceEntries.length,
+      Math.min(sourceEntries.length, resolvedLimit),
+      resolvedFollowTail,
+      snapshot?.trimmed ?? 0,
+      status,
+    );
+    const semantics = narrowSemantics(baseSemantics, label, sourceEntries.length);
+    return StructuredToolParts({
+      ...rest,
+      entries: sourceEntries,
+      label,
+      maxMaterialized: resolvedLimit,
+      followTail: resolvedFollowTail,
+      offset: resolvedOffset,
+      columns,
+      semantics,
+    });
+  }
+
   if (partController !== undefined || parts !== undefined) {
     return StructuredToolParts({
       ...rest,
@@ -72,11 +103,6 @@ export const AgentStream: CatalogueComponent<AgentStreamProps> = (
       columns,
     });
   }
-  const snapshot = controller?.snapshot;
-  const sourceEntries = snapshot?.entries ?? suppliedEntries ?? [];
-  const resolvedFollowTail = followTail ?? true;
-  const resolvedOffset = offset ?? 0;
-  const resolvedLimit = boundedMaterialized(maxMaterialized);
   const window =
     status === "loading" || status === "error"
       ? []
@@ -107,6 +133,36 @@ export const AgentStream: CatalogueComponent<AgentStreamProps> = (
     ...(semantics === undefined ? {} : { semantics }),
   });
 };
+
+function shouldProjectNarrow(
+  narrow: boolean,
+  status: TranscriptStatus | undefined,
+  entries: readonly AgentStreamEntry[],
+  partController: StructuredToolPartController | undefined,
+  parts: readonly StructuredToolPart[] | undefined,
+): boolean {
+  return (
+    narrow &&
+    status !== "loading" &&
+    status !== "error" &&
+    entries.length > 0 &&
+    partController === undefined &&
+    parts === undefined
+  );
+}
+
+function narrowSemantics(
+  source: UISemantics | undefined,
+  label: string,
+  logicalCount: number,
+): UISemantics {
+  return {
+    ...source,
+    role: source?.role ?? "log",
+    name: source?.name ?? label,
+    value: source?.value ?? `${String(logicalCount)} ${logicalCount === 1 ? "entry" : "entries"}`,
+  };
+}
 
 function materialize(
   entries: readonly AgentStreamEntry[],

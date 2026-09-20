@@ -137,16 +137,19 @@ const INITIAL_ATTEMPT_TOKEN = "initial";
 export function structuredToolPartFromAgentStreamEntry(
   entry: AgentStreamEntry,
 ): StructuredToolPart {
+  const title = entry.title ?? (entry.tool === undefined ? entry.kind : undefined);
   const common = {
     id: entry.id,
     messageId: entry.id,
     callId: entry.id,
     status: entry.status,
-    ...(entry.title === undefined ? {} : { title: entry.title }),
+    ...(title === undefined ? {} : { title }),
     ...(entry.tool === undefined ? {} : { toolName: entry.tool }),
   };
-  if (entry.error !== undefined)
-    return Object.freeze({ ...common, kind: "error", error: entry.error });
+  if (entry.error !== undefined) {
+    const error = entry.content.length === 0 ? entry.error : `${entry.content}\n${entry.error}`;
+    return Object.freeze({ ...common, kind: "error", error });
+  }
   if (entry.kind === "tool")
     return Object.freeze({ ...common, kind: "output", output: entry.content });
   if (entry.kind === "reasoning" || entry.kind === "system")

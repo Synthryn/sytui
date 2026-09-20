@@ -81,7 +81,9 @@ export const StructuredToolParts: CatalogueComponent<StructuredToolPartsProps> =
         ...rest.semantics,
         role: "log",
         name: rest.semantics?.name ?? label,
-        value: `${String(logicalCount)} ${logicalCount === 1 ? "tool part" : "tool parts"}`,
+        value:
+          rest.semantics?.value ??
+          `${String(logicalCount)} ${logicalCount === 1 ? "tool part" : "tool parts"}`,
         description:
           rest.semantics?.description ??
           (followTail ? "following tail" : "scroll position retained"),
@@ -210,7 +212,12 @@ function toolPartRow(
       semantics: {
         role: "listitem",
         name: title,
-        value: `${part.status} · ${part.callId}`,
+        value: narrow
+          ? bounded(
+              `${part.status} · ${part.callId} · ${visiblePayload}`,
+              MAX_STRUCTURED_TOOL_PART_PREVIEW_LENGTH,
+            )
+          : `${part.status} · ${part.callId}`,
       },
       style: { layout: { direction: "column", width: fraction(1), overflow: "clip" } },
     },
