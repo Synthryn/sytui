@@ -124,10 +124,10 @@ describe("agent workflow catalogue", () => {
       value: "2 entries",
     });
     expect(textOf(narrow)).toContain("running · assistant");
-    expect(textOf(narrow)).toContain("Inspecting the repository");
+    expect(JSON.stringify(narrow)).toContain("Inspecting the repository");
     expect(textOf(narrow)).toContain("failed · run tests");
-    expect(textOf(narrow)).toContain("npm test");
-    expect(textOf(narrow)).toContain("command failed");
+    expect(JSON.stringify(narrow)).toContain("npm test");
+    expect(JSON.stringify(narrow)).toContain("command failed");
     expect(narrow.children[0]?.props.semantics).toMatchObject({
       value: "running · assistant-1 · output: Inspecting the repository",
     });

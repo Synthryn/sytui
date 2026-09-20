@@ -1,5 +1,7 @@
 import {
   MAX_STRUCTURED_TOOL_PART_EXPANDED,
+  graphemeMetrics,
+  graphemeSegments,
   structuredToolPartActionId,
   structuredToolPartActions,
   structuredToolPartsFromAgentStream,
@@ -16,6 +18,7 @@ import type { CatalogueComponent } from "./component-types.ts";
 import { Button, Text } from "./controls.ts";
 import { EmptyState } from "./states.ts";
 import { boundedColumns, responsiveMode } from "./catalogue/shell-policy.ts";
+import { RichTextBlocks } from "./rich-text-blocks.ts";
 import { withResponsiveColumns } from "./responsive.ts";
 
 export const DEFAULT_STRUCTURED_TOOL_PART_MATERIALIZED = 128;
@@ -60,13 +63,14 @@ export const StructuredToolParts: CatalogueComponent<StructuredToolPartsProps> =
     ...rest
   } = props;
   const narrow = responsiveMode(boundedColumns(columns)) === "narrow";
+  const safeColumns = boundedColumns(columns);
   const limit = boundedMaterialized(maxMaterialized);
   const source = controller?.snapshot.parts ?? suppliedParts;
   const logicalCount =
     controller?.snapshot.parts.length ?? suppliedParts?.length ?? entries?.length ?? 0;
   const windowLimit = materializedLimit(logicalCount, limit);
   const window = materializeWindow(controller, source, entries, windowLimit, offset, followTail);
-  const content = toolPartContent(window, logicalCount, emptyLabel, rest.id, narrow);
+  const content = toolPartContent(window, logicalCount, emptyLabel, rest.id, narrow, safeColumns);
   return NativeView(
     cleanProps({
       ...rest,
@@ -115,11 +119,12 @@ function toolPartContent(
   emptyLabel: string,
   ownerId: UICommonProps["id"],
   narrow: boolean,
+  columns: number,
 ): UIElement[] {
   const content =
     window.length === 0
       ? [EmptyState({ message: emptyLabel })]
-      : window.map((part, index) => toolPartRow(part, ownerId, index, narrow));
+      : window.map((part, index) => toolPartRow(part, ownerId, index, narrow, columns));
   const omitted = Math.max(0, logicalCount - window.length);
   if (omitted > 0)
     content.unshift(Text({ text: `tool parts: ${String(omitted)} omitted`, tone: "muted" }));
@@ -131,6 +136,7 @@ function toolPartRow(
   ownerId: UICommonProps["id"],
   index: number,
   narrow: boolean,
+  columns: number,
 ): UIElement {
   const expanded = part.expanded === true;
   const title = bounded(
@@ -142,6 +148,7 @@ function toolPartRow(
     expanded ? payload : payload.replace(/\s+/gu, " "),
     expanded ? MAX_STRUCTURED_TOOL_PART_RENDER_LENGTH : MAX_STRUCTURED_TOOL_PART_PREVIEW_LENGTH,
   );
+  const payloadContent = toolPartPayload(part, title, visiblePayload, narrow, columns);
   const actionChildren: UIElement[] = [
     Button({
       id: scopedNodeId(ownerId, "tool-part-toggle", part.id, index),
@@ -196,7 +203,7 @@ function toolPartRow(
       children: [
         Text({ text: `${part.status} · ${title}`, tone: statusTone(part.status) }),
         ...(relation === undefined ? [] : [relation]),
-        Text({ text: visiblePayload, tone: part.kind === "error" ? "danger" : "default" }),
+        payloadContent,
         NativeView({
           children: actionChildren,
           style: {
@@ -226,6 +233,95 @@ function toolPartRow(
     part.id,
     index,
   );
+}
+
+function toolPartPayload(
+  part: StructuredToolPart,
+  title: string,
+  visiblePayload: string,
+  narrow: boolean,
+  columns: number,
+): UIElement {
+  if (!narrow)
+    return Text({ text: visiblePayload, tone: part.kind === "error" ? "danger" : "default" });
+  const columnsForPayload = Math.max(1, columns - 2);
+  const tone = part.kind === "error" ? ("danger" as const) : undefined;
+  return RichTextBlocks({
+    blocks: narrowPayloadLines(visiblePayload, columnsForPayload).map((line) => ({
+      kind: "paragraph" as const,
+      runs: [{ text: line, ...(tone === undefined ? {} : { tone }) }],
+    })),
+    columns: columnsForPayload,
+    gap: 0,
+    label: `${title} payload`,
+    selectable: false,
+    wrap: true,
+  });
+}
+
+function narrowPayloadLines(value: string, columns: number): readonly string[] {
+  const lines: string[] = [];
+  for (const sourceLine of value.split("\n")) {
+    if (sourceLine.length === 0) {
+      lines.push("");
+      continue;
+    }
+    let line = "";
+    let width = 0;
+    for (const token of sourceLine.split(/(\s+)/u)) {
+      if (token.length === 0) continue;
+      const tokenWidth = textCellWidth(token);
+      if (token.trim().length === 0) {
+        if (line.length > 0) {
+          line += token;
+          width += tokenWidth;
+        }
+        continue;
+      }
+      if (tokenWidth > columns) {
+        if (line.length > 0) lines.push(line.trimEnd());
+        const chunks = wrapGraphemes(token, columns);
+        for (let index = 0; index < chunks.length - 1; index += 1) {
+          const chunk = chunks[index];
+          if (chunk !== undefined) lines.push(chunk);
+        }
+        line = chunks.at(-1) ?? "";
+        width = textCellWidth(line);
+        continue;
+      }
+      if (line.length > 0 && width + tokenWidth > columns) {
+        lines.push(line.trimEnd());
+        line = "";
+        width = 0;
+      }
+      line += token;
+      width += tokenWidth;
+    }
+    lines.push(line.trimEnd());
+  }
+  return lines;
+}
+
+function wrapGraphemes(value: string, columns: number): readonly string[] {
+  const chunks: string[] = [];
+  let line = "";
+  let width = 0;
+  for (const segment of graphemeSegments(value)) {
+    const segmentWidth = textCellWidth(segment.text);
+    if (line.length > 0 && width + segmentWidth > columns) {
+      chunks.push(line);
+      line = "";
+      width = 0;
+    }
+    line += segment.text;
+    width += segmentWidth;
+  }
+  if (line.length > 0 || chunks.length === 0) chunks.push(line);
+  return chunks;
+}
+
+function textCellWidth(value: string): number {
+  return graphemeMetrics(value).widths.reduce((total, width) => total + width, 0);
 }
 
 function payloadText(part: StructuredToolPart): string {
