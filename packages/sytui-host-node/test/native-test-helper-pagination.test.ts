@@ -82,10 +82,11 @@ function response(
 describe("native readiness receipt pagination", () => {
   it("checks every page counters and rejects a middle-page stream mutation", async () => {
     const all = [receipt("1"), receipt("2"), receipt("3")];
-    const request = async (_operation: string, payload: Readonly<Record<string, unknown>>) => {
-      if (payload.cursor === "0") return response(all.slice(0, 2), "0", 3, all);
-      return response([all[2]], "2", 3, [all[0], all[1], receipt("4")]);
-    };
+    const firstPage = response(all.slice(0, 2), "0", 3, all);
+    const mutatedPage = response([all[2]], "2", 3, [all[0], all[1], receipt("4")]);
+    const pages: Record<string, NativeTestHelperResponse> = { "0": firstPage, "2": mutatedPage };
+    const request = (_operation: string, payload: Readonly<Record<string, unknown>>) =>
+      Promise.resolve(pages[String(payload.cursor)]);
     await expect(
       collectNativeTestReadinessReceipts(request, BUILD, ARTIFACT, {
         acknowledge: false,
