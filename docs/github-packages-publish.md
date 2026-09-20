@@ -15,10 +15,13 @@ lowercased.
    artifact inputs, and `github_packages_dry_run: true`.
 3. Review the emitted `publish-plan.json` records. Every package must have the
    same version, exact internal pins, the repository URL, and the registry must
-   be `https://npm.pkg.github.com`. Namespace and version inventory are read
-   through the authenticated owner-level GitHub API (user or organization)
-   before registry metadata is queried. Package records must link to the exact
-   repository, case-insensitively.
+   be `https://npm.pkg.github.com`. The account type is resolved through
+   `/users/{owner}`. For a user owner, the authenticated `/user` login must
+   match the repository owner case-insensitively; inventory and version checks
+   then use `/user/packages` and `/user/packages/npm/{package}/versions`. For
+   an organization, those checks use `/orgs/{owner}/packages` and
+   `/orgs/{owner}/packages/npm/{package}/versions`. Package records must link
+   to the exact repository, case-insensitively.
    An ambiguous or unauthorized response fails closed; a byte change for an
    existing version also fails closed.
 

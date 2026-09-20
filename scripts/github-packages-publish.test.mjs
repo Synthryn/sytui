@@ -164,6 +164,9 @@ void test("requires independently authenticated authoritative namespace inventor
     if (url.endsWith("/users/Synthryn")) {
       return { status: 200, body: JSON.stringify({ type: "User" }) };
     }
+    if (url.endsWith("/user")) {
+      return { status: 200, body: JSON.stringify({ login: "sYnThRyN" }) };
+    }
     if (url.includes("/versions?")) {
       return { status: 200, body: JSON.stringify([{ name: "0.0.0" }]) };
     }
@@ -189,9 +192,11 @@ void test("requires independently authenticated authoritative namespace inventor
   assert.deepEqual([...versions], ["0.0.0"]);
   assert.deepEqual(calls, [
     "https://api.github.invalid/users/Synthryn",
-    "https://api.github.invalid/users/Synthryn/packages?package_type=npm&per_page=100&page=1",
+    "https://api.github.invalid/user",
+    "https://api.github.invalid/user/packages?package_type=npm&per_page=100&page=1",
     "https://api.github.invalid/users/Synthryn",
-    "https://api.github.invalid/users/Synthryn/packages/npm/%40synthryn%2Fsytui/versions?per_page=100&page=1",
+    "https://api.github.invalid/user",
+    "https://api.github.invalid/user/packages/npm/%40synthryn%2Fsytui/versions?per_page=100&page=1",
   ]);
   const orgCalls = [];
   authoritativePackageInventory({
@@ -206,6 +211,34 @@ void test("requires independently authenticated authoritative namespace inventor
     },
   });
   assert.match(orgCalls[1], /\/orgs\/Synthryn\/packages\?/u);
+  authoritativePackageVersions({
+    repository: "Synthryn/sytui-org",
+    packageName: "@synthryn/sytui",
+    token: "token",
+    apiBase: "https://api.github.invalid",
+    request: ({ url }) => {
+      orgCalls.push(url);
+      return url.endsWith("/users/Synthryn")
+        ? { status: 200, body: JSON.stringify({ type: "Organization" }) }
+        : { status: 200, body: "[]" };
+    },
+  });
+  assert.match(orgCalls[3], /\/orgs\/Synthryn\/packages\/npm\/%40synthryn%2Fsytui\/versions\?/u);
+  assert.throws(
+    () =>
+      authoritativePackageInventory({
+        repository: REPOSITORY,
+        token: "token",
+        apiBase: "https://api.github.invalid",
+        request: ({ url }) =>
+          url.endsWith("/users/Synthryn")
+            ? { status: 200, body: JSON.stringify({ type: "User" }) }
+            : url.endsWith("/user")
+              ? { status: 200, body: JSON.stringify({ login: "other" }) }
+              : { status: 200, body: "[]" },
+      }),
+    /authenticated owner mismatch/u,
+  );
   assert.throws(
     () =>
       authoritativePackageInventory({
@@ -216,12 +249,14 @@ void test("requires independently authenticated authoritative namespace inventor
         request: ({ url }) =>
           url.endsWith("/users/Synthryn")
             ? { status: 200, body: JSON.stringify({ type: "User" }) }
-            : {
-                status: 200,
-                body: JSON.stringify([
-                  { name: "@synthryn/sytui", repository: { full_name: "Other/repo" } },
-                ]),
-              },
+            : url.endsWith("/user")
+              ? { status: 200, body: JSON.stringify({ login: "Synthryn" }) }
+              : {
+                  status: 200,
+                  body: JSON.stringify([
+                    { name: "@synthryn/sytui", repository: { full_name: "Other/repo" } },
+                  ]),
+                },
       }),
     /repository association mismatch/u,
   );
@@ -236,6 +271,22 @@ void test("requires independently authenticated authoritative namespace inventor
         }),
       /visibility/u,
       `status ${String(status)}`,
+    );
+  }
+  for (const status of [401, 403, 404]) {
+    assert.throws(
+      () =>
+        authoritativePackageInventory({
+          repository: REPOSITORY,
+          token: "token",
+          apiBase: "https://api.github.invalid",
+          request: ({ url }) =>
+            url.endsWith("/users/Synthryn")
+              ? { status: 200, body: JSON.stringify({ type: "User" }) }
+              : { status, body: "not found" },
+        }),
+      /visibility/u,
+      `authenticated status ${String(status)}`,
     );
   }
 });

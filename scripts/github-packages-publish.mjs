@@ -703,10 +703,23 @@ function resolveGithubAccount({ repository, token, apiBase, request }) {
   if (type !== "user" && type !== "organization") {
     throw new Error(`GitHub Packages owner account type is unsupported for ${repository.owner}`);
   }
+  if (type === "user") {
+    const authenticatedEndpoint = apiEndpoint(apiBase, "/user");
+    const authenticated = readApiJson(
+      request({ url: authenticatedEndpoint, token }),
+      authenticatedEndpoint,
+    );
+    const login = typeof authenticated?.login === "string" ? authenticated.login : "";
+    if (login.toLowerCase() !== repository.owner.toLowerCase()) {
+      throw new Error(
+        `GitHub Packages authenticated owner mismatch: expected ${repository.owner}, got ${login || "unknown"}`,
+      );
+    }
+  }
   return Object.freeze({
     owner: repository.owner,
     repository,
-    segment: type === "organization" ? "orgs" : "users",
+    basePath: type === "organization" ? `/orgs/${encodeURIComponent(repository.owner)}` : "/user",
   });
 }
 
@@ -767,7 +780,7 @@ export function authoritativePackageInventory({
       ? undefined
       : new Set(expectedPackageNames.map((name) => name.toLowerCase()));
   const records = inventoryPages({
-    path: `/${account.segment}/${encodeURIComponent(account.owner)}/packages?package_type=npm`,
+    path: `${account.basePath}/packages?package_type=npm`,
     repository: parsed,
     token,
     apiBase,
@@ -803,7 +816,7 @@ export function authoritativePackageVersions({
   const account = resolveGithubAccount({ repository: parsed, token, apiBase, request });
   const encodedName = encodeURIComponent(packageName.toLowerCase());
   const records = inventoryPages({
-    path: `/${account.segment}/${encodeURIComponent(account.owner)}/packages/npm/${encodedName}/versions`,
+    path: `${account.basePath}/packages/npm/${encodedName}/versions`,
     repository: parsed,
     token,
     apiBase,
