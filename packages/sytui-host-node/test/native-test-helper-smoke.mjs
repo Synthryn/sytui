@@ -47,6 +47,7 @@ const helper = await createNativeTestHelper();
 try {
   const created = success(await helper.request("create"), "create");
   assert(created.sessionId === "1", "session identity");
+  success(await helper.request("evidence.receipt"), "readiness probe");
 
   success(
     await helper.request("commit", {
@@ -69,6 +70,13 @@ try {
   const capture = success(await helper.request("capture"), "capture");
   const commits = capture.commits;
   assert(Array.isArray(commits) && commits.length === 1, "captured commit");
+  const readiness = await helper.readinessReceipts({ pageSize: 1 });
+  assert(readiness.receipts.length === 1, "paged readiness receipt");
+  assert(
+    readiness.pageCount === 1 && readiness.counters.drainEventCount === 1,
+    "readiness accounting",
+  );
+  assert(readiness.streamHash.length === 64, "readiness stream hash");
   const applied = record(record(commits[0], "commit").applied, "applied commit");
   const geometry = record(applied.geometry, "geometry");
   assert(typeof geometry.geometryHash === "string", "geometry hash");

@@ -42,6 +42,7 @@ const MAX_DRAIN: u32 = 256;
 const MAX_READINESS_RECEIPTS: usize = 4_096;
 const READINESS_RECEIPT_RESIDENT_BYTES: usize = 256;
 const MAX_READINESS_RESIDENT_BYTES: usize = 1_048_576;
+const READINESS_RECEIPT_SCHEMA: &str = "sytui.native-test-readiness:0.2";
 
 const MAX_REQUESTS: usize = 1_000_000;
 #[derive(Debug)]
@@ -914,6 +915,8 @@ fn is_known_request_field(value: &str) -> bool {
             | "input"
             | "maximum"
             | "max"
+            | "cursor"
+            | "acknowledge"
             | "columns"
             | "rows"
             | "column"
@@ -921,7 +924,6 @@ fn is_known_request_field(value: &str) -> bool {
             | "signal"
             | "phase"
             | "preedit"
-            | "cursor"
             | "generation"
             | "pointerId"
             | "kind"
@@ -1460,16 +1462,125 @@ fn readiness_receipt(server: &mut Server, request: &Request) -> Result<Value, Re
     let mut candidate = server.readiness_probe.clone();
     candidate.enable();
     candidate.observe_ready(ready_events);
-    let receipts = candidate.receipts.iter().map(readiness_receipt_json).collect::<Vec<_>>();
-    let result = json!({
-        "schema": "sytui.native-test-readiness:0.2",
-        "artifactHash": server.identity.executable_digest,
-        "buildDigest": server.identity.build_digest,
-        "receipts": receipts,
-    });
+    let maximum = drain_limit(request.value.get("maximum").or_else(|| request.value.get("max")))?;
+    if maximum == 0 {
+        return Err(RequestError::invalid("readiness receipt page maximum must be positive"));
+    }
+    let cursor = readiness_receipt_cursor(request.value.get("cursor"))?;
+    let total = candidate.receipts.len();
+    if cursor > total {
+        return Err(RequestError::invalid(
+            "readiness receipt cursor is outside the receipt stream",
+        ));
+    }
+    let acknowledge = request
+        .value
+        .get("acknowledge")
+        .map(|value| {
+            value.as_bool().ok_or_else(|| RequestError::invalid("acknowledge must be a boolean"))
+        })
+        .transpose()?
+        .unwrap_or(false);
+    let preview = readiness_receipt_page(server, &candidate, cursor, maximum)?;
+    preflight_response(&request.id, &preview)?;
+    if acknowledge {
+        acknowledge_readiness(server, &mut candidate)?;
+    }
+    let result = readiness_receipt_page(server, &candidate, cursor, maximum)?;
     preflight_response(&request.id, &result)?;
     server.readiness_probe = candidate;
     Ok(result)
+}
+
+fn readiness_receipt_page(
+    server: &Server,
+    probe: &ReadinessProbe,
+    cursor: usize,
+    maximum: u32,
+) -> Result<Value, RequestError> {
+    let total = probe.receipts.len();
+    if cursor > total {
+        return Err(RequestError::invalid(
+            "readiness receipt cursor is outside the receipt stream",
+        ));
+    }
+    let end =
+        cursor
+            .checked_add(usize::try_from(maximum).map_err(|_| {
+                RequestError::internal("readiness receipt page maximum exceeds usize")
+            })?)
+            .unwrap_or(total)
+            .min(total);
+    let receipts =
+        probe.receipts[cursor..end].iter().map(readiness_receipt_json).collect::<Vec<_>>();
+    let all_receipts = probe.receipts.iter().map(readiness_receipt_json).collect::<Vec<_>>();
+    let page_hash = readiness_receipt_hash(&receipts)?;
+    let stream_hash = readiness_receipt_hash(&all_receipts)?;
+    let next_cursor = (end < total).then(|| end.to_string());
+    let counters = readiness_receipt_counters(&probe.receipts);
+    Ok(json!({
+        "schema": READINESS_RECEIPT_SCHEMA,
+        "artifactHash": server.identity.executable_digest,
+        "buildDigest": server.identity.build_digest,
+        "receipts": receipts,
+        "page": {
+            "cursor": cursor.to_string(),
+            "count": end.saturating_sub(cursor),
+            "total": total,
+            "hasMore": next_cursor.is_some(),
+            "nextCursor": next_cursor,
+            "pageHash": page_hash,
+            "streamHash": stream_hash,
+            "counters": counters,
+        },
+    }))
+}
+
+fn acknowledge_readiness(
+    server: &mut Server,
+    probe: &mut ReadinessProbe,
+) -> Result<(), RequestError> {
+    for _ in 0..MAX_READINESS_RECEIPTS {
+        let (pending_events, _, pending_output) = diagnostics_counts(server.session_ref()?)?;
+        if pending_events == 0 && pending_output == 0 {
+            return Ok(());
+        }
+        if pending_events > 0 {
+            let maximum = u32::try_from(pending_events.min(MAX_DRAIN as usize))
+                .map_err(|_| RequestError::internal("readiness drain size exceeds uint32"))?;
+            let preview =
+                server.session_ref()?.preview_events_handle(maximum).map_err(map_binding)?;
+            let events =
+                server
+                    .session_ref()?
+                    .drain_events_handle(u32::try_from(preview.len()).map_err(|_| {
+                        RequestError::internal("readiness event count exceeds uint32")
+                    })?)
+                    .map_err(map_binding)?;
+            if !same_events(&preview, &events) {
+                return Err(RequestError::internal(
+                    "event queue changed between readiness preview and drain",
+                ));
+            }
+            for event in &events {
+                if let Some(applied) = event.applied.as_ref() {
+                    sync_retained_targets(server, applied);
+                }
+            }
+            probe.record_drain(&events, events.len());
+        }
+        if pending_output > 0 {
+            let maximum = u32::try_from(pending_output.min(MAX_CAPTURE_BYTES))
+                .map_err(|_| RequestError::internal("readiness output size exceeds uint32"))?;
+            let output = server.session_ref()?.drain_output_handle(maximum).map_err(map_binding)?;
+            if output.is_empty() {
+                return Err(RequestError::internal(
+                    "output queue changed before the readiness drain completed",
+                ));
+            }
+        }
+    }
+    Err(RequestError::state("readiness acknowledgement exceeded its bounded drain budget"))
 }
 
 fn mask(server: &mut Server, request: &Request) -> Result<Value, RequestError> {
@@ -2085,6 +2196,64 @@ fn readiness_receipt_json(receipt: &ReadinessProbeReceipt) -> Value {
         "drainBatchCount": receipt.drain_batch_count,
         "drainEventCount": receipt.drain_event_count,
         "drainDecodeCount": receipt.drain_decode_count,
+    })
+}
+
+fn readiness_receipt_cursor(value: Option<&Value>) -> Result<usize, RequestError> {
+    let Some(value) = value else { return Ok(0) };
+    let number = match value {
+        Value::String(value) => value
+            .parse::<u64>()
+            .map_err(|_| RequestError::invalid("readiness receipt cursor must be a uint64"))?,
+        Value::Number(value) => value
+            .as_u64()
+            .ok_or_else(|| RequestError::invalid("readiness receipt cursor must be a uint64"))?,
+        _ => return Err(RequestError::invalid("readiness receipt cursor must be a uint64")),
+    };
+    usize::try_from(number)
+        .map_err(|_| RequestError::invalid("readiness receipt cursor exceeds the host bound"))
+}
+
+fn readiness_receipt_hash(receipts: &[Value]) -> Result<String, RequestError> {
+    // Polling counts and edge latency remain per-receipt evidence, not stream identity.
+    let structural = receipts.iter().map(readiness_receipt_structural_json).collect::<Vec<_>>();
+    let bytes = serialize_json_capped(
+        &Value::Array(structural),
+        MAX_READINESS_RESIDENT_BYTES,
+        "readiness receipt stream",
+    )?;
+    Ok(sha256(&bytes))
+}
+
+fn readiness_receipt_structural_json(receipt: &Value) -> Value {
+    json!({
+        "transaction": receipt["transaction"],
+        "drainBatchCount": receipt["drainBatchCount"],
+        "drainEventCount": receipt["drainEventCount"],
+        "drainDecodeCount": receipt["drainDecodeCount"],
+    })
+}
+
+fn readiness_receipt_counters(receipts: &[ReadinessProbeReceipt]) -> Value {
+    let mut readiness_read_count = 0_u64;
+    let mut first_ready_edge_count = 0_u64;
+    let mut drain_batch_count = 0_u64;
+    let mut drain_event_count = 0_u64;
+    let mut drain_decode_count = 0_u64;
+    for receipt in receipts {
+        readiness_read_count = readiness_read_count.saturating_add(receipt.readiness_read_count);
+        first_ready_edge_count = first_ready_edge_count
+            .saturating_add(u64::from(receipt.first_ready_edge_micros.is_some()));
+        drain_batch_count = drain_batch_count.saturating_add(receipt.drain_batch_count);
+        drain_event_count = drain_event_count.saturating_add(receipt.drain_event_count);
+        drain_decode_count = drain_decode_count.saturating_add(receipt.drain_decode_count);
+    }
+    json!({
+        "readinessReadCount": readiness_read_count,
+        "firstReadyEdgeCount": first_ready_edge_count,
+        "drainBatchCount": drain_batch_count,
+        "drainEventCount": drain_event_count,
+        "drainDecodeCount": drain_decode_count,
     })
 }
 

@@ -421,6 +421,52 @@ fn readiness_receipt_attests_polling_publication_and_drain_counts() -> TestResul
     assert_eq!(after["drainBatchCount"], 1);
     assert_eq!(after["drainEventCount"], 1);
     assert_eq!(after["drainDecodeCount"], 1);
+
+    let second = helper.request(
+        "commit-2",
+        "commit.submit",
+        json!({
+            "bytes": commit_batch(2)?,
+            "context": {
+                "sessionGeneration": "1",
+                "sceneRevision": "2",
+                "rootEpoch": "1",
+                "columns": 80,
+                "rows": 24,
+            },
+        }),
+    )?;
+    assert_eq!(second["ok"], true);
+    for attempt in 0..256 {
+        let receipt =
+            helper.request(&format!("page-ready-{attempt}"), "evidence.receipt", json!({}))?;
+        let all_ready = receipt["result"]["receipts"].as_array().is_some_and(|receipts| {
+            receipts.len() == 2 && receipts.iter().all(|value| value["firstReadyEdgeCount"] == 1)
+        });
+        if receipt["result"]["page"]["total"] == 2 && all_ready {
+            break;
+        }
+        std::thread::yield_now();
+    }
+    let first_page = helper.request(
+        "receipt-page-0",
+        "evidence.receipt",
+        json!({ "maximum": 1, "cursor": "0" }),
+    )?;
+    let second_page = helper.request(
+        "receipt-page-1",
+        "evidence.receipt",
+        json!({ "maximum": 1, "cursor": "1" }),
+    )?;
+    assert_eq!(first_page["result"]["page"]["count"], 1);
+    assert_eq!(first_page["result"]["page"]["hasMore"], true);
+    assert_eq!(first_page["result"]["page"]["nextCursor"], "1");
+    assert_eq!(second_page["result"]["page"]["count"], 1);
+    assert_eq!(second_page["result"]["page"]["hasMore"], false);
+    assert_eq!(
+        first_page["result"]["page"]["streamHash"],
+        second_page["result"]["page"]["streamHash"]
+    );
     Ok(())
 }
 
