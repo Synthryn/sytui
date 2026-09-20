@@ -37,16 +37,6 @@ export function reservePrivateRuntimeCleanupStage(
   return { handle, kind, closed: false };
 }
 
-/** Check journal admission before creating an untracked receipt artifact. */
-export function hasPrivateRuntimeCleanupJournal(): boolean {
-  const handle = openNativeCleanupJournal();
-  try {
-    return handle.outcome === "retained";
-  } finally {
-    handle.close();
-  }
-}
-
 /** Commit one durable stage identity without accepting its caller path. */
 export function commitPrivateRuntimeCleanupStage(
   journal: PrivateRuntimeCleanupStageJournal,
@@ -84,6 +74,31 @@ export function finalizePrivateRuntimeCleanupStage(
     return journal.handle.finalize(BigInt(device), BigInt(inode)).outcome === "disposed";
   } finally {
     closePrivateRuntimeCleanupStage(journal);
+  }
+}
+
+/** Finalize a held stage without closing its shared journal transaction. */
+export function finalizeHeldPrivateRuntimeCleanupStage(
+  journal: PrivateRuntimeCleanupStageJournal,
+  device: number,
+  inode: number,
+): boolean {
+  if (journal.closed) return false;
+  if (!Number.isSafeInteger(device) || device < 0 || !Number.isSafeInteger(inode) || inode < 0)
+    return false;
+  return journal.handle.finalize(BigInt(device), BigInt(inode)).outcome === "disposed";
+}
+
+/** Clear a held reservation after its filesystem artifacts have been rolled back. */
+export function rollbackPrivateRuntimeCleanupStage(
+  journal: PrivateRuntimeCleanupStageJournal,
+): boolean {
+  if (journal.closed) return false;
+  try {
+    const result = journal.handle.reconcile();
+    return result.outcome === "disposed" && result.reserved === 0 && result.live === 0;
+  } catch {
+    return false;
   }
 }
 

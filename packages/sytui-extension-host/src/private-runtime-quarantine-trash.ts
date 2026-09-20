@@ -1,4 +1,4 @@
-import { mkdtempSync, opendirSync } from "node:fs";
+import { fsyncSync, mkdtempSync, opendirSync } from "node:fs";
 import { basename, join } from "node:path";
 import {
   PRIVATE_RUNTIME_TRASH_INITIALIZING_PREFIX,
@@ -14,7 +14,12 @@ import {
   type PrivateRuntimeTrashState,
 } from "./private-runtime-shared.ts";
 import { createPrivateRuntimeTrashReceipt } from "./private-runtime-quarantine-receipt.ts";
-import { hasPrivateRuntimeCleanupJournal } from "./private-runtime-cleanup-journal.ts";
+import {
+  closePrivateRuntimeCleanupStage,
+  reservePrivateRuntimeCleanupStage,
+  rollbackPrivateRuntimeCleanupStage,
+  type PrivateRuntimeCleanupStageJournal,
+} from "./private-runtime-cleanup-journal.ts";
 import {
   removeFreshPrivateRuntimeDirectory,
   removePrivateRuntimeDirectoryEntryAttested,
@@ -33,47 +38,86 @@ export function createPrivateRuntimeTrash(
   budget: CleanupBudget | null,
 ): { readonly path: string; readonly ownership: PrivateRuntimeDirectoryOwnership } {
   if (budget !== null) consumeCleanupBudget(budget);
-  if (!hasPrivateRuntimeCleanupJournal())
-    throw new Error("private runtime cleanup journal is unavailable");
-  const path = mkdtempSync(join(parent, PRIVATE_RUNTIME_TRASH_INITIALIZING_PREFIX));
-  const ownership = capturePrivateRuntimeDirectoryOwnership(path);
-  if (ownership === null) throw new Error("private runtime quarantine trash is invalid");
+  const cleanupJournal = reservePrivateRuntimeCleanupStage("trash-receipt");
+  if (cleanupJournal === null) throw new Error("private runtime cleanup journal is unavailable");
+  let path: string | null = null;
+  let ownership: PrivateRuntimeDirectoryOwnership | null = null;
+  let completed = false;
   try {
+    path = mkdtempSync(join(parent, PRIVATE_RUNTIME_TRASH_INITIALIZING_PREFIX));
+    ownership = capturePrivateRuntimeDirectoryOwnership(path);
+    if (ownership === null) throw new Error("private runtime quarantine trash is invalid");
     createPrivateRuntimeTrashReceipt(
       parent,
       parentDescriptor,
       { kind: "present", ownership },
       budget,
+      cleanupJournal,
     );
+    completed = true;
+    return { path, ownership };
   } catch (cause: unknown) {
-    const cleanupBudget =
-      budget ??
-      createCleanupBudget(PRIVATE_RUNTIME_CLEANUP_MAX_WORK, PRIVATE_RUNTIME_CLEANUP_MAX_MS);
+    rollbackPrivateRuntimeTrash(parentDescriptor, path, ownership, cleanupJournal);
+    throw cause;
+  } finally {
+    if (completed) closePrivateRuntimeCleanupStage(cleanupJournal);
+  }
+}
+
+function rollbackPrivateRuntimeTrash(
+  parentDescriptor: number,
+  path: string | null,
+  ownership: PrivateRuntimeDirectoryOwnership | null,
+  cleanupJournal: PrivateRuntimeCleanupStageJournal,
+): void {
+  const budget = createCleanupBudget(
+    PRIVATE_RUNTIME_CLEANUP_MAX_WORK,
+    PRIVATE_RUNTIME_CLEANUP_MAX_MS,
+  );
+  let removed = false;
+  if (path !== null && ownership !== null) {
     try {
-      if (isPrivateRuntimeDirectoryEmpty(path, cleanupBudget)) {
+      if (isPrivateRuntimeDirectoryEmpty(path, budget)) {
+        removed = removeFreshPrivateRuntimeDirectory(
+          parentDescriptor,
+          basename(path),
+          ownership,
+          budget,
+          path,
+        );
+        if (removed) {
+          consumeCleanupBudget(budget);
+          fsyncSync(parentDescriptor);
+        }
+      }
+    } catch {
+      removed = false;
+    }
+  }
+  if (!removed) {
+    rollbackPrivateRuntimeCleanupStage(cleanupJournal);
+    closePrivateRuntimeCleanupStage(cleanupJournal);
+    if (path !== null && ownership !== null) {
+      try {
         if (
-          !removeFreshPrivateRuntimeDirectory(
-            parentDescriptor,
-            basename(path),
-            ownership,
-            cleanupBudget,
-            path,
-          )
-        )
+          isPrivateRuntimeDirectoryEmpty(path, budget) &&
           removePrivateRuntimeDirectoryEntryAttested(
             parentDescriptor,
             basename(path),
             ownership,
-            cleanupBudget,
+            budget,
             path,
-          );
+          )
+        )
+          removed = true;
+      } catch {
+        // Preserve a residue that could not be removed with its current authority.
       }
-    } catch {
-      // Preserve a residue that could not be removed with its current authority.
     }
-    throw cause;
+    return;
   }
-  return { path, ownership };
+  rollbackPrivateRuntimeCleanupStage(cleanupJournal);
+  closePrivateRuntimeCleanupStage(cleanupJournal);
 }
 
 export function resolvePrivateRuntimeTrashPath(

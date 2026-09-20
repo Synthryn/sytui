@@ -514,6 +514,70 @@ describe("private runtime cleanup boundary", () => {
     },
   );
 
+  it.skipIf(!supportedNodeWorkerRuntime)(
+    "rolls back receipt initialization under bounded work budgets",
+    async () => {
+      const runtimeRoot = mkdtempSync(join(tmpdir(), "sytui-receipt-budget-"));
+      const trashUrl = pathToFileURL(
+        fileURLToPath(new URL("../src/private-runtime-quarantine-trash.ts", import.meta.url)),
+      ).href;
+      const sharedUrl = pathToFileURL(
+        fileURLToPath(new URL("../src/private-runtime-shared.ts", import.meta.url)),
+      ).href;
+      const journalUrl = pathToFileURL(
+        fileURLToPath(
+          new URL("../../sytui-host-node/src/native-cleanup-journal-private.ts", import.meta.url),
+        ),
+      ).href;
+      const source = [
+        'import { closeSync, constants, mkdtempSync, openSync, readdirSync, rmSync } from "node:fs";',
+        'import { join } from "node:path";',
+        `const root = ${JSON.stringify(runtimeRoot)};`,
+        `const trashUrl = ${JSON.stringify(trashUrl)};`,
+        `const sharedUrl = ${JSON.stringify(sharedUrl)};`,
+        `const journalUrl = ${JSON.stringify(journalUrl)};`,
+        "const { createPrivateRuntimeTrash } = await import(trashUrl);",
+        "const { closePrivateRuntimeDescriptor, createCleanupBudget } = await import(sharedUrl);",
+        "const { openNativeCleanupJournal } = await import(journalUrl);",
+        "const results = [];",
+        "for (const maxWork of [4, 6, 8, 10, 12]) {",
+        "  const parent = mkdtempSync(join(root, `sytui-node-worker-quarantine-2000000000-dead-${String(maxWork)}-`));",
+        "  const descriptor = openSync(parent, constants.O_RDONLY | (constants.O_DIRECTORY ?? 0) | constants.O_NOFOLLOW);",
+        "  let created = false;",
+        "  try { created = createPrivateRuntimeTrash(parent, descriptor, createCleanupBudget(maxWork, 60_000)) !== null; } catch {}",
+        "  const entries = readdirSync(parent);",
+        "  const journal = openNativeCleanupJournal();",
+        "  const reconciled = journal.outcome === 'retained' ? journal.reconcile() : { outcome: journal.outcome, reserved: -1, live: -1 };",
+        "  journal.close();",
+        "  results.push({ maxWork, created, residue: entries.filter((entry) => entry.startsWith('.sytui-trash-') || entry.startsWith('.sytui-remove-')), journal: reconciled });",
+        "  closePrivateRuntimeDescriptor(descriptor);",
+        "  rmSync(parent, { recursive: true, force: true });",
+        "}",
+        "process.stdout.write(JSON.stringify(results));",
+      ].join("\n");
+      try {
+        const result = await runProbe(source, {
+          ...process.env,
+          NODE_ENV: "test",
+          SYTUI_TEST_PRIVATE_RUNTIME_ROOT: runtimeRoot,
+          TMPDIR: runtimeRoot,
+        });
+        expect(result.status).toBe(0);
+        expect(result.stderr).toBe("");
+        expect(JSON.parse(result.stdout)).toEqual(
+          [4, 6, 8, 10, 12].map((maxWork) => ({
+            maxWork,
+            created: false,
+            residue: [],
+            journal: { outcome: "disposed", reserved: 0, live: 0 },
+          })),
+        );
+      } finally {
+        rmSync(runtimeRoot, { recursive: true, force: true });
+      }
+    },
+  );
+
   it.skipIf(process.platform !== "darwin")(
     "does not migrate a nonempty pre-receipt trash tree",
     async () => {

@@ -37,8 +37,11 @@ import { decodeUtf8, encodeUtf8 } from "./trusted-bytes.ts";
 import { retirePrivateRuntimeEntry } from "./private-runtime-retirement.ts";
 import {
   commitPrivateRuntimeCleanupStage,
-  releasePrivateRuntimeCleanupStage,
+  closePrivateRuntimeCleanupStage,
+  finalizeHeldPrivateRuntimeCleanupStage,
   reservePrivateRuntimeCleanupStage,
+  rollbackPrivateRuntimeCleanupStage,
+  type PrivateRuntimeCleanupStageJournal,
 } from "./private-runtime-cleanup-journal.ts";
 
 const RECEIPT_BYTES = 256;
@@ -97,21 +100,32 @@ export function createPrivateRuntimeTrashReceipt(
   parentDescriptor: number,
   state: PrivateRuntimeTrashState,
   budget: CleanupBudget | null,
+  cleanupJournal: PrivateRuntimeCleanupStageJournal | null = null,
 ): void {
   const existing = inspectCanonicalReceipt(parent, parentDescriptor, budget);
   if (existing !== "missing") {
     if (existing !== "invalid" && sameTrashState(existing, state)) return;
     throw new Error("private runtime trash receipt is occupied");
   }
-  const temporary = createReceiptTemporary(parent, budget);
+  const journal = cleanupJournal ?? reservePrivateRuntimeCleanupStage("trash-receipt");
+  if (journal === null) throw new Error("private runtime cleanup journal is unavailable");
+  const ownsJournal = cleanupJournal === null;
+  let temporary: {
+    readonly descriptor: number;
+    readonly name: string;
+    readonly path: string;
+  } | null = null;
   let retired = false;
+  let completed = false;
   try {
-    writePrivateRuntimeBytes(temporary.descriptor, encodeReceipt(state));
-    const stats = fstatSync(temporary.descriptor, { bigint: false });
+    const created = createReceiptTemporary(parent, budget);
+    temporary = created;
+    writePrivateRuntimeBytes(created.descriptor, encodeReceipt(state));
+    const stats = fstatSync(created.descriptor, { bigint: false });
     if (!isPrivateRuntimeLockLinkStats(stats, 1))
       throw new Error("private runtime trash receipt temporary is invalid");
     consumeReceiptWork(budget);
-    linkSync(temporary.path, join(parent, PRIVATE_RUNTIME_TRASH_RECEIPT));
+    linkSync(created.path, join(parent, PRIVATE_RUNTIME_TRASH_RECEIPT));
     syncReceiptParent(parentDescriptor, budget);
     const published = openReceipt(join(parent, PRIVATE_RUNTIME_TRASH_RECEIPT), budget, 2);
     if (
@@ -123,36 +137,44 @@ export function createPrivateRuntimeTrashReceipt(
     ) {
       if (published !== "missing" && published !== "invalid")
         closePrivateRuntimeDescriptor(published.descriptor);
-      void retireNamedReceipt(
-        parent,
-        parentDescriptor,
-        PRIVATE_RUNTIME_TRASH_RECEIPT,
-        temporary.descriptor,
-        budget,
-      );
       throw new Error("private runtime trash receipt publication changed");
     }
     closePrivateRuntimeDescriptor(published.descriptor);
     retired = retireNamedReceipt(
       parent,
       parentDescriptor,
-      temporary.name,
-      temporary.descriptor,
+      created.name,
+      created.descriptor,
       budget,
+      journal,
     );
     if (!retired) throw new Error("private runtime trash receipt temporary changed");
+    completed = true;
   } finally {
-    if (!retired)
-      void retireNamedReceipt(parent, parentDescriptor, temporary.name, temporary.descriptor, null);
-    if (!retired) {
-      removeCreatedReceiptLink(temporary.path, parentDescriptor, temporary.descriptor);
-      removeCreatedReceiptLink(
-        join(parent, PRIVATE_RUNTIME_TRASH_RECEIPT),
-        parentDescriptor,
-        temporary.descriptor,
-      );
+    if (!completed) {
+      if (temporary !== null) {
+        const rollbackBudget = createReceiptBudget();
+        removeCreatedReceiptLink(
+          temporary.path,
+          parentDescriptor,
+          temporary.descriptor,
+          rollbackBudget,
+        );
+        removeCreatedReceiptLink(
+          join(parent, PRIVATE_RUNTIME_TRASH_RECEIPT),
+          parentDescriptor,
+          temporary.descriptor,
+          rollbackBudget,
+        );
+      }
+      if (ownsJournal) {
+        rollbackPrivateRuntimeCleanupStage(journal);
+        closePrivateRuntimeCleanupStage(journal);
+      }
+    } else if (ownsJournal) {
+      closePrivateRuntimeCleanupStage(journal);
     }
-    closePrivateRuntimeDescriptor(temporary.descriptor);
+    if (temporary !== null) closePrivateRuntimeDescriptor(temporary.descriptor);
   }
 }
 
@@ -160,15 +182,18 @@ function removeCreatedReceiptLink(
   path: string,
   parentDescriptor: number,
   descriptor: number,
+  budget: CleanupBudget,
 ): void {
   try {
+    consumeReceiptWork(budget);
     const expected = fstatSync(descriptor, { bigint: false });
     if (!isPrivateRuntimeLockLinkStats(expected, 1) && !isPrivateRuntimeLockLinkStats(expected, 2))
       return;
+    consumeReceiptWork(budget);
     const current = lstatSync(path);
     if (!samePrivateRuntimeIdentity(current, expected.dev, expected.ino)) return;
     unlinkSync(path);
-    syncReceiptParent(parentDescriptor, null);
+    syncReceiptParent(parentDescriptor, budget);
   } catch {
     // Preserve a replaced or otherwise unattested receipt for recovery.
   }
@@ -440,6 +465,7 @@ function retireNamedReceipt(
   name: string,
   descriptor: number,
   budget: CleanupBudget | null,
+  cleanupJournal: PrivateRuntimeCleanupStageJournal | null = null,
 ): boolean {
   const expected = fstatSync(descriptor, { bigint: false });
   if (!isPrivateRuntimeLockLinkStats(expected, 1) && !isPrivateRuntimeLockLinkStats(expected, 2))
@@ -447,9 +473,10 @@ function retireNamedReceipt(
   const source = join(parent, name);
   let stageDirectory: string | null = null;
   let stageDescriptor: number | null = null;
-  let stageIdentity: { readonly device: number; readonly inode: number } | null = null;
-  const cleanupJournal = reservePrivateRuntimeCleanupStage("trash-receipt");
-  if (cleanupJournal === null) return false;
+  const journal = cleanupJournal ?? reservePrivateRuntimeCleanupStage("trash-receipt");
+  if (journal === null) return false;
+  const ownsJournal = cleanupJournal === null;
+  let completed = false;
   try {
     consumeReceiptWork(budget);
     stageDirectory = mkdtempSync(
@@ -467,7 +494,6 @@ function retireNamedReceipt(
     const stage = join(stageDirectory, PRIVATE_RUNTIME_TRASH_RECEIPT);
     consumeReceiptWork(budget);
     const stageStats = fstatSync(stageDescriptor, { bigint: false });
-    stageIdentity = { device: stageStats.dev, inode: stageStats.ino };
     const operationBudget = budget ?? createReceiptBudget();
     const retired = retirePrivateRuntimeEntry(
       source,
@@ -483,8 +509,7 @@ function retireNamedReceipt(
     const finalizationBudget = createReceiptBudget();
     syncReceiptParent(stageDescriptor, finalizationBudget);
     syncReceiptParent(parentDescriptor, finalizationBudget);
-    if (!commitPrivateRuntimeCleanupStage(cleanupJournal, stageStats.dev, stageStats.ino))
-      return false;
+    if (!commitPrivateRuntimeCleanupStage(journal, stageStats.dev, stageStats.ino)) return false;
     consumeReceiptWork(finalizationBudget);
     const staged = lstatSync(stage);
     const retained = fstatSync(descriptor, { bigint: false });
@@ -493,34 +518,63 @@ function retireNamedReceipt(
       !samePrivateRuntimeIdentity(retained, expected.dev, expected.ino)
     )
       return false;
-    return unlinkAuthorizedStage(
+    if (
+      !unlinkAuthorizedStage(
+        stage,
+        stageDirectory,
+        stageDescriptor,
+        parentDescriptor,
+        descriptor,
+        finalizationBudget,
+      )
+    )
+      return false;
+    stageDirectory = null;
+    if (!finalizeHeldPrivateRuntimeCleanupStage(journal, stageStats.dev, stageStats.ino))
+      return false;
+    completed = true;
+    return true;
+  } catch {
+    return false;
+  } finally {
+    if (!completed) {
+      const rollbackBudget = createReceiptBudget();
+      rollbackReceiptStage(
+        stageDirectory,
+        stageDescriptor,
+        parentDescriptor,
+        descriptor,
+        rollbackBudget,
+      );
+      if (ownsJournal) rollbackPrivateRuntimeCleanupStage(journal);
+    }
+    if (stageDescriptor !== null) closePrivateRuntimeDescriptor(stageDescriptor);
+    if (ownsJournal) closePrivateRuntimeCleanupStage(journal);
+  }
+}
+
+function rollbackReceiptStage(
+  stageDirectory: string | null,
+  stageDescriptor: number | null,
+  parentDescriptor: number,
+  descriptor: number,
+  budget: CleanupBudget,
+): void {
+  if (stageDirectory === null) return;
+  const stage = join(stageDirectory, PRIVATE_RUNTIME_TRASH_RECEIPT);
+  if (
+    stageDescriptor !== null &&
+    unlinkAuthorizedStage(
       stage,
       stageDirectory,
       stageDescriptor,
       parentDescriptor,
       descriptor,
-      finalizationBudget,
-    );
-  } catch {
-    return false;
-  } finally {
-    if (stageDescriptor !== null) closePrivateRuntimeDescriptor(stageDescriptor);
-    if (stageDirectory !== null)
-      void removeEmptyReceiptStage(stageDirectory, parentDescriptor, null);
-    if (stageDirectory !== null && !existsPrivateRuntimePath(stageDirectory)) {
-      stageDirectory = null;
-    }
-    releasePrivateRuntimeCleanupStage(cleanupJournal, stageIdentity, stageDirectory === null);
-  }
-}
-
-function existsPrivateRuntimePath(path: string): boolean {
-  try {
-    lstatSync(path);
-    return true;
-  } catch {
-    return false;
-  }
+      budget,
+    )
+  )
+    return;
+  removeEmptyReceiptStage(stageDirectory, parentDescriptor, budget);
 }
 
 function createReceiptBudget(): CleanupBudget {
