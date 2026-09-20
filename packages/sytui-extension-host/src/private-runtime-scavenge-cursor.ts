@@ -40,7 +40,6 @@ export const PRIVATE_RUNTIME_CURSOR_FILE = ".sytui-scavenge-cursor" as const;
 export const PRIVATE_RUNTIME_CURSOR_BYTES = 512;
 export const PRIVATE_RUNTIME_CURSOR_TEMP_PREFIX = ".sytui-scavenge-cursor-" as const;
 export const PRIVATE_RUNTIME_CURSOR_HEADER = "sytui-scavenge-cursor-v3" as const;
-const PRIVATE_RUNTIME_CURSOR_STATE_HEADER = "sytui-scavenge-cursor-v4" as const;
 export const PRIVATE_RUNTIME_CURSOR_LEGACY_HEADER = "sytui-scavenge-cursor-v2" as const;
 export const PRIVATE_RUNTIME_CURSOR_PARTITIONS = 64;
 export const PRIVATE_RUNTIME_CURSOR_MAX_RESTARTS = 2;
@@ -82,20 +81,22 @@ export function readScavengeCursor(parent: ScavengeParent): ScavengeCursorRead {
 }
 
 function parseScavengeCursor(value: string): ScavengeCursorRead | null {
-  const state = parseScavengeCursorState(value);
-  if (state !== null) return state;
   const start = new RegExp(
-    `^${PRIVATE_RUNTIME_CURSOR_HEADER}\\npartition=(\\d+)\\nstart\\n$`,
+    `^${PRIVATE_RUNTIME_CURSOR_HEADER}\\npartition=(\\d+)\\nstart\\n((?:retry-partition=\\d+\\nretry-name=[A-Za-z0-9._-]+\\nretry-dev=\\d+\\nretry-ino=\\d+\\nretry-restarts=\\d+\\n)?)$`,
     "u",
   ).exec(value);
   if (start?.[1] !== undefined) {
     const partition = Number(start[1]);
     return Number.isSafeInteger(partition) && partition < PRIVATE_RUNTIME_CURSOR_PARTITIONS
-      ? { cursor: { kind: "start", partition }, priorityRetryCursor: null, needsMigration: false }
+      ? {
+          cursor: { kind: "start", partition },
+          priorityRetryCursor: parseRetryCursor(start[2]),
+          needsMigration: false,
+        }
       : null;
   }
   const match = new RegExp(
-    `^${PRIVATE_RUNTIME_CURSOR_HEADER}\\npartition=(\\d+)\\nname=([A-Za-z0-9._-]+)\\ndev=(\\d+)\\nino=(\\d+)\\nrestarts=(\\d+)\\n$`,
+    `^${PRIVATE_RUNTIME_CURSOR_HEADER}\\npartition=(\\d+)\\nname=([A-Za-z0-9._-]+)\\ndev=(\\d+)\\nino=(\\d+)\\nrestarts=(\\d+)\\n((?:retry-partition=\\d+\\nretry-name=[A-Za-z0-9._-]+\\nretry-dev=\\d+\\nretry-ino=\\d+\\nretry-restarts=\\d+\\n)?)$`,
     "u",
   ).exec(value);
   if (
@@ -107,6 +108,7 @@ function parseScavengeCursor(value: string): ScavengeCursorRead | null {
   ) {
     const partition = Number(match[1]);
     const restarts = Number(match[5]);
+    const priorityRetryCursor = parseRetryCursor(match[6]);
     if (
       Number.isSafeInteger(partition) &&
       partition < PRIVATE_RUNTIME_CURSOR_PARTITIONS &&
@@ -123,7 +125,7 @@ function parseScavengeCursor(value: string): ScavengeCursorRead | null {
           inode: match[4],
           restarts,
         },
-        priorityRetryCursor: null,
+        priorityRetryCursor,
         needsMigration: false,
       };
   }
@@ -147,61 +149,28 @@ function parseScavengeCursor(value: string): ScavengeCursorRead | null {
   return null;
 }
 
-function parseScavengeCursorState(value: string): ScavengeCursorRead | null {
-  const lines = value.split("\n");
-  if (lines.pop() !== "" || lines.shift() !== PRIVATE_RUNTIME_CURSOR_STATE_HEADER) return null;
-  const fields = new Map<string, string>();
-  for (const line of lines) {
-    const separator = line.indexOf("=");
-    if (separator <= 0 || fields.has(line.slice(0, separator))) return null;
-    fields.set(line.slice(0, separator), line.slice(separator + 1));
-  }
-  const activeKind = fields.get("active-kind");
-  const activePartition = parsePartition(fields.get("active-partition"));
-  let cursor: ScavengeCursor | null;
-  if (activeKind === "none") {
-    if (activePartition !== null) return null;
-    cursor = null;
-  } else if (activeKind === "start") {
-    if (activePartition === null) return null;
-    cursor = { kind: "start", partition: activePartition };
-  } else if (activeKind === "entry") {
-    const entry = parseCursorEntry(fields, "active");
-    if (entry === null || activePartition === null || entry.partition !== activePartition)
-      return null;
-    cursor = entry;
-  } else return null;
-  const retry = parseCursorEntry(fields, "retry");
-  const retryFields = ["retry-partition", "retry-name", "retry-dev", "retry-ino", "retry-restarts"];
-  const hasRetry = retryFields.some((field) => fields.has(field));
-  if ((hasRetry && retry === null) || (!hasRetry && retry !== null)) return null;
-  return { cursor, priorityRetryCursor: retry, needsMigration: false };
-}
-
-function parseCursorEntry(fields: Map<string, string>, prefix: string): ScavengeCursorEntry | null {
-  const partition = parsePartition(fields.get(`${prefix}-partition`));
-  const name = fields.get(`${prefix}-name`);
-  const device = fields.get(`${prefix}-dev`);
-  const inode = fields.get(`${prefix}-ino`);
-  const restartsValue = fields.get(`${prefix}-restarts`);
-  if (partition === null || name === undefined || device === undefined || inode === undefined)
-    return null;
-  const restarts = restartsValue === undefined ? 0 : Number(restartsValue);
-  return /^[A-Za-z0-9._-]+$/u.test(name) &&
-    /^\d+$/u.test(device) &&
-    /^\d+$/u.test(inode) &&
+function parseRetryCursor(value: string): ScavengeCursorEntry | null {
+  if (value === "") return null;
+  const match =
+    /^retry-partition=(\d+)\nretry-name=([A-Za-z0-9._-]+)\nretry-dev=(\d+)\nretry-ino=(\d+)\nretry-restarts=(\d+)\n$/u.exec(
+      value,
+    );
+  if (match === null) return null;
+  const partition = Number(match[1]);
+  const restarts = Number(match[5]);
+  return Number.isSafeInteger(partition) &&
+    partition < PRIVATE_RUNTIME_CURSOR_PARTITIONS &&
     Number.isSafeInteger(restarts) &&
     restarts >= 0 &&
     restarts <= PRIVATE_RUNTIME_CURSOR_MAX_RESTARTS
-    ? { kind: "entry", partition, name, device, inode, restarts }
-    : null;
-}
-
-function parsePartition(value: string | undefined): number | null {
-  if (value === undefined || !/^\d+$/u.test(value)) return null;
-  const partition = Number(value);
-  return Number.isSafeInteger(partition) && partition < PRIVATE_RUNTIME_CURSOR_PARTITIONS
-    ? partition
+    ? {
+        kind: "entry",
+        partition,
+        name: match[2],
+        device: match[3],
+        inode: match[4],
+        restarts,
+      }
     : null;
 }
 
@@ -209,24 +178,23 @@ function encodeScavengeCursor(
   cursor: ScavengeCursor | null,
   priorityRetryCursor: ScavengeCursorEntry | null,
 ): Uint8Array {
-  if (priorityRetryCursor === null && cursor !== null) {
-    const value =
-      cursor.kind === "start"
-        ? `${PRIVATE_RUNTIME_CURSOR_HEADER}\npartition=${String(cursor.partition)}\nstart\n`
-        : `${PRIVATE_RUNTIME_CURSOR_HEADER}\npartition=${String(cursor.partition)}\nname=${cursor.name}\ndev=${cursor.device}\nino=${cursor.inode}\nrestarts=${String(cursor.restarts)}\n`;
-    return encodeUtf8(value);
-  }
-  const active =
-    cursor === null
-      ? "active-kind=none\n"
-      : cursor.kind === "start"
-        ? `active-kind=start\nactive-partition=${String(cursor.partition)}\n`
-        : `active-kind=entry\nactive-partition=${String(cursor.partition)}\nactive-name=${cursor.name}\nactive-dev=${cursor.device}\nactive-ino=${cursor.inode}\nactive-restarts=${String(cursor.restarts)}\n`;
-  const retry =
-    priorityRetryCursor === null
-      ? ""
-      : `retry-partition=${String(priorityRetryCursor.partition)}\nretry-name=${priorityRetryCursor.name}\nretry-dev=${priorityRetryCursor.device}\nretry-ino=${priorityRetryCursor.inode}\nretry-restarts=${String(priorityRetryCursor.restarts)}\n`;
-  return encodeUtf8(`${PRIVATE_RUNTIME_CURSOR_STATE_HEADER}\n${active}${retry}`);
+  const effectiveCursor =
+    cursor ??
+    (priorityRetryCursor === null
+      ? null
+      : { ...priorityRetryCursor, restarts: Math.max(1, priorityRetryCursor.restarts) });
+  if (effectiveCursor === null) throw new Error("cursor missing");
+  const value =
+    effectiveCursor.kind === "start"
+      ? `${PRIVATE_RUNTIME_CURSOR_HEADER}\npartition=${String(effectiveCursor.partition)}\nstart\n${encodeRetryCursor(priorityRetryCursor)}`
+      : `${PRIVATE_RUNTIME_CURSOR_HEADER}\npartition=${String(effectiveCursor.partition)}\nname=${effectiveCursor.name}\ndev=${effectiveCursor.device}\nino=${effectiveCursor.inode}\nrestarts=${String(effectiveCursor.restarts)}\n${encodeRetryCursor(priorityRetryCursor)}`;
+  return encodeUtf8(value);
+}
+
+function encodeRetryCursor(cursor: ScavengeCursorEntry | null): string {
+  return cursor === null
+    ? ""
+    : `retry-partition=${String(cursor.partition)}\nretry-name=${cursor.name}\nretry-dev=${cursor.device}\nretry-ino=${cursor.inode}\nretry-restarts=${String(cursor.restarts)}\n`;
 }
 
 export function writeScavengeCursor(

@@ -115,6 +115,7 @@ interface ScavengeScan {
   readonly reachedEnd: boolean;
   readonly resumeCursor: ScavengeCursor;
   readonly priorityRetryCursor: ScavengeCursorEntry | null;
+  readonly activeSurvivor: ScavengeCursorEntry | null;
   readonly candidateSeen: boolean;
   readonly restartFromStart: boolean;
 }
@@ -172,15 +173,13 @@ export function scavengePrivateRuntimeDirectories(
       );
       return;
     }
-    const activeSurvivor =
-      scan.resumeCursor.kind === "entry" &&
-      (cursorRead.cursor?.kind !== "entry" || scan.anchorFound)
-        ? scan.resumeCursor
-        : null;
-    if (activeSurvivor !== null || scan.priorityRetryCursor !== null) {
-      writeScavengeCursor(parent, activeSurvivor, budget, scan.priorityRetryCursor);
+    const activeSurvivor = scan.activeSurvivor ?? scan.priorityRetryCursor;
+    if (activeSurvivor !== null) {
+      writeScavengeCursor(parent, null, budget, activeSurvivor);
       return;
     }
+    if (cursorRead.needsMigration && !writeScavengeCursor(parent, scan.resumeCursor, budget))
+      return;
     removeScavengeCursor(parent, budget);
     if (
       parent.cursor !== null &&
@@ -206,6 +205,7 @@ function scanScavengeRoot(
   let anchorFound = cursor.kind === "start";
   let reachedEnd = false;
   let resumeCursor: ScavengeCursor = cursor;
+  let activeSurvivor = cursor.kind === "entry" ? cursor : null;
   let priorityRetryCursor: ScavengeCursorEntry | null = null;
   let candidateSeen = false;
   let restartFromStart = false;
@@ -284,10 +284,12 @@ function scanScavengeRoot(
       if (!anchorFound && cursor.kind === "entry" && entry.name === cursor.name) {
         const anchor = resolveScavengeAnchor(parent, cursor, entry.name, budget);
         if (anchor.kind === "before") {
+          activeSurvivor = null;
           if (candidate !== null) candidateSeen = true;
           continue;
         }
         if (anchor.kind === "restart" || anchor.kind === "rotate") {
+          activeSurvivor = null;
           restartFromStart = anchor.kind === "restart";
           resumeCursor = anchor.cursor;
           break;
@@ -317,11 +319,15 @@ function scanScavengeRoot(
           partition: cursor.partition,
           restarts:
             cursor.kind === "entry" && survived.name === cursor.name
-              ? cursor.restarts + 1
+              ? Math.min(PRIVATE_RUNTIME_CURSOR_MAX_RESTARTS, cursor.restarts + 1)
               : cursor.kind === "entry"
                 ? cursor.restarts
                 : 0,
         };
+        activeSurvivor = resumeCursor;
+      } else if (cursor.kind === "entry" && candidate.name === cursor.name) {
+        activeSurvivor = null;
+        resumeCursor = { kind: "start", partition: cursor.partition };
       }
     }
   } catch {
@@ -335,11 +341,13 @@ function scanScavengeRoot(
       }
     }
   }
+  if (!anchorFound && cursor.kind === "entry") activeSurvivor = null;
   return {
     anchorFound,
     reachedEnd,
     resumeCursor,
     priorityRetryCursor: retainedPriorityRetryCursor,
+    activeSurvivor,
     candidateSeen,
     restartFromStart,
   };
