@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import {
+  chmodSync,
   copyFileSync,
   cpSync,
   mkdirSync,
@@ -12,7 +13,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join, resolve, win32 } from "node:path";
+import { delimiter, dirname, join, resolve, win32 } from "node:path";
 import test from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import {
@@ -142,6 +143,35 @@ function windowsInvocation(options = {}) {
 
 function staleRevision(revision) {
   return `${revision[0] === "0" ? "1" : "0"}${revision.slice(1)}`;
+}
+
+function withTarGzipGuard(callback) {
+  const root = mkdtempSync(join(tmpdir(), "sytui-tar-gzip-guard-"));
+  const bin = join(root, "bin");
+  const wrapper = join(bin, "tar");
+  mkdirSync(bin);
+  const realTar = execFileSync("which", ["tar"], { encoding: "utf8" }).trim().split(/\r?\n/u)[0];
+  writeFileSync(
+    wrapper,
+    `#!/usr/bin/env node
+const { spawnSync } = require("node:child_process");
+const args = process.argv.slice(2);
+if (!args.some((argument) => argument.includes("z"))) process.exit(42);
+const result = spawnSync(${JSON.stringify(realTar)}, args, { stdio: "inherit" });
+if (result.error) throw result.error;
+process.exit(result.status ?? 1);
+`,
+  );
+  chmodSync(wrapper, 0o755);
+  const previousPath = process.env.PATH;
+  process.env.PATH = `${bin}${delimiter}${previousPath ?? ""}`;
+  try {
+    return callback();
+  } finally {
+    if (previousPath === undefined) delete process.env.PATH;
+    else process.env.PATH = previousPath;
+    rmSync(root, { force: true, recursive: true });
+  }
 }
 
 void test("resolves a trusted Windows npm CLI with path spaces on non-Windows hosts", () => {
@@ -319,3 +349,19 @@ void test("rejects valid-byte ABA replacements against the immutable inventory",
     rmSync(root, { force: true, recursive: true });
   }
 });
+
+void test(
+  "passes explicit gzip mode to every tar operation over packed archives",
+  { skip: process.platform === "win32" },
+  () => {
+    withTarGzipGuard(() => {
+      const { root, closure } = sourceFixture();
+      try {
+        assert.equal(closure.manifest.packages.length, 1);
+        assert.equal(closure.manifest.examples.length, 1);
+      } finally {
+        rmSync(root, { force: true, recursive: true });
+      }
+    });
+  },
+);

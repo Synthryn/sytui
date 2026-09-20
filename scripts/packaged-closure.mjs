@@ -363,7 +363,7 @@ function entries(root, directoryName) {
 }
 
 function archiveMetadata(snapshot, environment) {
-  const output = run(TAR_COMMAND, ["-xOf", "-", "package/package.json"], {
+  const output = run(TAR_COMMAND, ["-xzOf", "-", "package/package.json"], {
     cwd: DEFAULT_ROOT,
     env: environment,
     input: snapshot.bytes,
@@ -377,7 +377,7 @@ function archiveMetadata(snapshot, environment) {
 
 function archiveFile(snapshot, archivePath, environment) {
   return Buffer.from(
-    run(TAR_COMMAND, ["-xOf", "-", archivePath], {
+    run(TAR_COMMAND, ["-xzOf", "-", archivePath], {
       cwd: DEFAULT_ROOT,
       env: environment,
       input: snapshot.bytes,
@@ -387,7 +387,7 @@ function archiveFile(snapshot, archivePath, environment) {
 }
 
 function archiveRecords(snapshot, environment) {
-  const output = run(TAR_COMMAND, ["-tf", "-"], {
+  const output = run(TAR_COMMAND, ["-tzf", "-"], {
     cwd: DEFAULT_ROOT,
     env: environment,
     input: snapshot.bytes,
