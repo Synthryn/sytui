@@ -11,11 +11,11 @@ import {
 import { dirname, join } from "node:path";
 import {
   PRIVATE_RUNTIME_LEGACY_QUARANTINE_PATTERN,
-  PRIVATE_RUNTIME_LEGACY_ROOT,
   PRIVATE_RUNTIME_NOFOLLOW,
   PRIVATE_RUNTIME_OWNERLESS_RECLAIM_PATTERN,
   PRIVATE_RUNTIME_QUARANTINE_PATTERN,
   PRIVATE_RUNTIME_REMOVE_STAGE_PREFIX,
+  PRIVATE_RUNTIME_ROOT,
   PRIVATE_RUNTIME_SCAVENGE_MAX_ENTRIES,
   PRIVATE_RUNTIME_SCAVENGE_MAX_MS,
   PRIVATE_RUNTIME_SCAVENGE_MAX_WORK,
@@ -120,7 +120,7 @@ type ScavengeAnchor =
 export function scavengePrivateRuntimeDirectories(
   scavengeRuntimeDirectory: ScavengeAction,
   scavengeRuntimeQuarantine: ScavengeAction,
-  runtimeRoot = PRIVATE_RUNTIME_LEGACY_ROOT,
+  runtimeRoot = PRIVATE_RUNTIME_ROOT,
 ): void {
   const budget = createCleanupBudget(
     PRIVATE_RUNTIME_SCAVENGE_MAX_WORK,

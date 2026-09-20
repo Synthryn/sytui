@@ -4,7 +4,6 @@ import {
   PRIVATE_RUNTIME_CLEANUP_MAX_MS,
   PRIVATE_RUNTIME_CLEANUP_MAX_WORK,
   PRIVATE_RUNTIME_LOCK_MODE,
-  PRIVATE_RUNTIME_LEGACY_ROOT,
   PRIVATE_RUNTIME_NOFOLLOW,
   PRIVATE_RUNTIME_OWNER_BYTES,
   PRIVATE_RUNTIME_OWNER_FILE,
@@ -372,15 +371,6 @@ function scavengeRuntimeQuarantine(
 }
 
 function scavengePrivateRuntimeDirectories(): void {
-  if (PRIVATE_RUNTIME_LEGACY_ROOT !== PRIVATE_RUNTIME_ROOT) {
-    scavengePrivateRuntimeDirectoriesImpl(
-      (directory, directoryPid, budget, ownerStartToken) =>
-        scavengeRuntimeDirectory(directory, directoryPid, budget, ownerStartToken),
-      (directory, directoryPid, budget, ownerStartToken) =>
-        scavengeRuntimeQuarantine(directory, directoryPid, budget, ownerStartToken),
-      PRIVATE_RUNTIME_LEGACY_ROOT,
-    );
-  }
   scavengePrivateRuntimeDirectoriesImpl(
     (directory, directoryPid, budget, ownerStartToken) =>
       scavengeRuntimeDirectory(directory, directoryPid, budget, ownerStartToken),

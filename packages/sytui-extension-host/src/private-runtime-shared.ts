@@ -258,7 +258,7 @@ export function ensurePrivateRuntimeRoot(): boolean {
   if (process.env.NODE_ENV !== "test" && CANONICAL_PRIVATE_RUNTIME_ROOT === null) return false;
   let parentDescriptor: number | null = null;
   try {
-    const parentPath = dirname(PRIVATE_RUNTIME_ROOT);
+    const parentPath = canonicalPrivateRuntimePath(dirname(PRIVATE_RUNTIME_ROOT));
     const parentStats = lstatSync(parentPath);
     if (!isPrivateRuntimeRootParentStats(parentStats)) return false;
     parentDescriptor = openSync(

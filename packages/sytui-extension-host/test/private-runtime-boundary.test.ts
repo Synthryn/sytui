@@ -1,7 +1,7 @@
 import { spawn, spawnSync } from "node:child_process";
-import { mkdtempSync, rmSync } from "node:fs";
+import { chmodSync, existsSync, lstatSync, mkdtempSync, rmSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { describe, expect, it } from "vitest";
 
@@ -65,7 +65,179 @@ function requireProcessStartToken(): string {
   return token;
 }
 
+function rootAttestationProbeSource(sharedUrl: string, before = false): string {
+  return [
+    'import { lstatSync } from "node:fs";',
+    `const { ensurePrivateRuntimeRoot, isPrivateRuntimeRootAttested } = await import(${JSON.stringify(sharedUrl)});`,
+    `const before = ${String(before)};`,
+    "let result = false; try { result = ensurePrivateRuntimeRoot(); } catch {}",
+    "let mode = null; let symbolic = false; try { const stats = lstatSync(process.env.SYTUI_TEST_PRIVATE_RUNTIME_ROOT ?? ''); symbolic = stats.isSymbolicLink(); mode = symbolic ? null : stats.mode & 0o7777; } catch {}",
+    "process.stdout.write(JSON.stringify({ before, result, attested: isPrivateRuntimeRootAttested(), mode, symbolic }));",
+  ].join("\n");
+}
+
 describe("private runtime cleanup boundary", () => {
+  it("creates an absent explicit root below the approved /tmp alias", async () => {
+    const parent = mkdtempSync(join(tmpdir(), "sytui-root-parent-"));
+    const root = join("/tmp", basename(parent), "runtime");
+    const sharedUrl = pathToFileURL(
+      fileURLToPath(new URL("../src/private-runtime-shared.ts", import.meta.url)),
+    ).href;
+    try {
+      const result = await runProbe(rootAttestationProbeSource(sharedUrl), {
+        ...process.env,
+        NODE_ENV: "test",
+        SYTUI_TEST_PRIVATE_RUNTIME_ROOT: root,
+        TMPDIR: "/tmp",
+      });
+      expect(result.status).toBe(0);
+      expect(result.stderr).toBe("");
+      expect(result.stdout).toBe(
+        JSON.stringify({
+          before: false,
+          result: true,
+          attested: true,
+          mode: 0o700,
+          symbolic: false,
+        }),
+      );
+      expect(existsSync(root)).toBe(true);
+    } finally {
+      rmSync(parent, { recursive: true, force: true });
+    }
+  });
+
+  it("rejects an explicit root with the wrong mode", async () => {
+    const root = mkdtempSync(join("/tmp", "sytui-root-mode-"));
+    const sharedUrl = pathToFileURL(
+      fileURLToPath(new URL("../src/private-runtime-shared.ts", import.meta.url)),
+    ).href;
+    chmodSync(root, 0o755);
+    try {
+      const result = await runProbe(rootAttestationProbeSource(sharedUrl, true), {
+        ...process.env,
+        NODE_ENV: "test",
+        SYTUI_TEST_PRIVATE_RUNTIME_ROOT: root,
+        TMPDIR: "/tmp",
+      });
+      expect(result.status).toBe(0);
+      expect(result.stderr).toBe("");
+      expect(result.stdout).toBe(
+        JSON.stringify({
+          before: true,
+          result: false,
+          attested: false,
+          mode: 0o755,
+          symbolic: false,
+        }),
+      );
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it("rejects an explicit root with the wrong owner", async () => {
+    const root = mkdtempSync(join("/tmp", "sytui-root-owner-"));
+    const sharedUrl = pathToFileURL(
+      fileURLToPath(new URL("../src/private-runtime-shared.ts", import.meta.url)),
+    ).href;
+    const source = rootAttestationProbeSource(sharedUrl, true).replace(
+      'import { lstatSync } from "node:fs";',
+      'import { lstatSync } from "node:fs";\nconst getuid = process.getuid; Object.defineProperty(process, "getuid", { value: () => (getuid?.() ?? 0) + 1 });',
+    );
+    try {
+      const result = await runProbe(source, {
+        ...process.env,
+        NODE_ENV: "test",
+        SYTUI_TEST_PRIVATE_RUNTIME_ROOT: root,
+        TMPDIR: "/tmp",
+      });
+      expect(result.status).toBe(0);
+      expect(result.stderr).toBe("");
+      expect(result.stdout).toBe(
+        JSON.stringify({
+          before: true,
+          result: false,
+          attested: false,
+          mode: 0o700,
+          symbolic: false,
+        }),
+      );
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it("rejects a final root symlink without touching its target", async () => {
+    const parent = mkdtempSync(join(tmpdir(), "sytui-root-symlink-"));
+    const target = mkdtempSync(join(parent, "target-"));
+    const root = join(parent, "runtime");
+    const sharedUrl = pathToFileURL(
+      fileURLToPath(new URL("../src/private-runtime-shared.ts", import.meta.url)),
+    ).href;
+    symlinkSync(target, root, "dir");
+    try {
+      const result = await runProbe(rootAttestationProbeSource(sharedUrl, true), {
+        ...process.env,
+        NODE_ENV: "test",
+        SYTUI_TEST_PRIVATE_RUNTIME_ROOT: root,
+        TMPDIR: parent,
+      });
+      expect(result.status).toBe(0);
+      expect(result.stderr).toBe("");
+      expect(result.stdout).toBe(
+        JSON.stringify({
+          before: true,
+          result: false,
+          attested: false,
+          mode: null,
+          symbolic: true,
+        }),
+      );
+      expect(lstatSync(target).isDirectory()).toBe(true);
+    } finally {
+      rmSync(parent, { recursive: true, force: true });
+    }
+  });
+
+  it.skipIf(process.platform !== "darwin")(
+    "leaves same-uid legacy candidates in shared temporary storage untouched",
+    async () => {
+      const privateParent = mkdtempSync(join(tmpdir(), "sytui-root-private-parent-"));
+      const scavengeUrl = pathToFileURL(
+        fileURLToPath(new URL("../src/private-runtime-scavenge.ts", import.meta.url)),
+      ).href;
+      const source = [
+        'import { chmodSync, existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";',
+        'import { join } from "node:path";',
+        "const ambient = mkdtempSync(join('/private/tmp', 'sytui-node-worker-2000000000-'));",
+        "const owner = join(ambient, '.sytui-owner');",
+        "writeFileSync(owner, 'sytui-node-worker-owner-v1\\npid=2000000000\\nstart=legacy\\n');",
+        "chmodSync(owner, 0o600);",
+        `const { scavengePrivateRuntimeDirectories } = await import(${JSON.stringify(scavengeUrl)});`,
+        "scavengePrivateRuntimeDirectories((directory) => rmSync(directory, { recursive: true, force: true }), (directory) => rmSync(directory, { recursive: true, force: true }));",
+        "const preserved = existsSync(ambient);",
+        "rmSync(ambient, { recursive: true, force: true });",
+        "process.stdout.write(JSON.stringify({ preserved }));",
+      ].join("\n");
+      try {
+        const environment: NodeJS.ProcessEnv = {
+          ...process.env,
+          NODE_ENV: "production",
+          TMPDIR: privateParent,
+          NODE_OPTIONS: "",
+        };
+        delete environment.SYTUI_TEST_PRIVATE_RUNTIME_ROOT;
+        const result = await runProbe(source, environment);
+        expect(result.status).toBe(0);
+        expect(result.stderr).toBe("");
+        expect(result.stdout).toBe(JSON.stringify({ preserved: true }));
+      } finally {
+        rmSync(privateParent, { recursive: true, force: true });
+      }
+    },
+  );
+
   it.skipIf(!supportedNodeWorkerRuntime)(
     "keeps an attested runtime through resumed beforeExit work and launches again",
     async () => {

@@ -992,17 +992,17 @@ describe("production process boundary launchers", () => {
         fileURLToPath(new URL("../src/private-runtime.ts", import.meta.url)),
       ).href;
       const productionSource = [
-        'import { lstatSync, readdirSync } from "node:fs";',
+        'import { existsSync, lstatSync, readdirSync } from "node:fs";',
         `const { PRIVATE_RUNTIME_ROOT, isPrivateRuntimeRootAttested } = await import(${JSON.stringify(sharedUrl)});`,
         `const { initializePrivateRuntime } = await import(${JSON.stringify(privateRuntimeUrl)});`,
-        "const before = readdirSync(PRIVATE_RUNTIME_ROOT).sort();",
+        "let before = []; try { before = readdirSync(PRIVATE_RUNTIME_ROOT).sort(); } catch {}",
         "let scavengeCalls = 0;",
         "const noOpScavenge = () => { scavengeCalls += 1; };",
         "initializePrivateRuntime(noOpScavenge);",
         "const after = readdirSync(PRIVATE_RUNTIME_ROOT).sort();",
         "const target = lstatSync(PRIVATE_RUNTIME_ROOT);",
         "const link = lstatSync('/tmp');",
-        "process.stdout.write(JSON.stringify({ root: PRIVATE_RUNTIME_ROOT, attested: isPrivateRuntimeRootAttested(), link: link.isSymbolicLink(), targetRoot: target.uid === 0, targetDirectory: target.isDirectory(), targetMode: (target.mode & 0o7777) === 0o1777, scavengeCalls, residueUnchanged: JSON.stringify(before) === JSON.stringify(after) }));",
+        "process.stdout.write(JSON.stringify({ root: PRIVATE_RUNTIME_ROOT, attested: isPrivateRuntimeRootAttested(), link: link.isSymbolicLink(), userRoot: PRIVATE_RUNTIME_ROOT.startsWith('/private/tmp/sytui-private-runtime-'), targetRoot: target.uid === process.getuid(), targetDirectory: target.isDirectory(), targetMode: (target.mode & 0o7777) === 0o700, scavengeCalls, residueUnchanged: JSON.stringify(before) === JSON.stringify(after) }));",
       ].join("\n");
       const isolatedSource = [
         'import { chmodSync, existsSync, mkdtempSync, writeFileSync } from "node:fs";',
@@ -1028,17 +1028,8 @@ describe("production process boundary launchers", () => {
         });
         expect(production.status).toBe(0);
         expect(production.stderr).toBe("");
-        expect(production.stdout).toBe(
-          JSON.stringify({
-            root: "/private/tmp",
-            attested: true,
-            link: true,
-            targetRoot: true,
-            targetDirectory: true,
-            targetMode: true,
-            scavengeCalls: 1,
-            residueUnchanged: true,
-          }),
+        expect(production.stdout).toMatch(
+          /^\{"root":"\/private\/tmp\/sytui-private-runtime-\d+","attested":true,"link":true,"userRoot":true,"targetRoot":true,"targetDirectory":true,"targetMode":true,"scavengeCalls":1,"residueUnchanged":true\}$/u,
         );
         const isolated = await runConcurrentWorkerProbe(isolatedSource, {
           ...process.env,
