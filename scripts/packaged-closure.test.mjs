@@ -332,9 +332,12 @@ void test("rejects valid-byte ABA replacements against the immutable inventory",
   const original = readFileSync(archivePath);
   const expectedInventory = packagedClosureInventory(closure.directory);
   try {
-    for (const suffix of ["first", "second"]) {
+    const replacements = ["first", "second"].map((suffix) => {
       const replacement = `${archivePath}.${suffix}`;
       writeFileSync(replacement, original);
+      return replacement;
+    });
+    for (const replacement of replacements) {
       renameSync(replacement, archivePath);
     }
     assert.throws(
