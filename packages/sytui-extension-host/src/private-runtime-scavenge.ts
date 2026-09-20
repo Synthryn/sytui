@@ -11,6 +11,8 @@ import {
 import { dirname, join } from "node:path";
 import {
   PRIVATE_RUNTIME_LEGACY_QUARANTINE_PATTERN,
+  PRIVATE_RUNTIME_LEGACY_ROOT,
+  PRIVATE_RUNTIME_DIRECTORY_MODE,
   PRIVATE_RUNTIME_NOFOLLOW,
   PRIVATE_RUNTIME_OWNERLESS_RECLAIM_PATTERN,
   PRIVATE_RUNTIME_QUARANTINE_PATTERN,
@@ -28,6 +30,7 @@ import {
   type CleanupBudget,
 } from "./private-runtime-cleanup.ts";
 import {
+  canonicalPrivateRuntimePath,
   consumeCleanupBudget,
   currentUserId,
   isPrivateRuntimeRootStats,
@@ -120,7 +123,7 @@ type ScavengeAnchor =
 export function scavengePrivateRuntimeDirectories(
   scavengeRuntimeDirectory: ScavengeAction,
   scavengeRuntimeQuarantine: ScavengeAction,
-  runtimeRoot = PRIVATE_RUNTIME_ROOT,
+  runtimeRoot = defaultScavengeRuntimeRoot(),
 ): void {
   const budget = createCleanupBudget(
     PRIVATE_RUNTIME_SCAVENGE_MAX_WORK,
@@ -159,6 +162,24 @@ export function scavengePrivateRuntimeDirectories(
     if (parent.cursor?.ownsDescriptor === true)
       closePrivateRuntimeDescriptor(parent.cursor.descriptor);
     closePrivateRuntimeDescriptor(parent.descriptor);
+  }
+}
+
+function defaultScavengeRuntimeRoot(): string {
+  try {
+    lstatSync(PRIVATE_RUNTIME_ROOT);
+    return PRIVATE_RUNTIME_ROOT;
+  } catch (cause: unknown) {
+    if (!isErrno(cause, "ENOENT")) return PRIVATE_RUNTIME_ROOT;
+  }
+  try {
+    const legacyStats = lstatSync(PRIVATE_RUNTIME_LEGACY_ROOT);
+    return isPrivateRuntimeDirectoryStats(legacyStats) &&
+      (legacyStats.mode & 0o7777) === PRIVATE_RUNTIME_DIRECTORY_MODE
+      ? PRIVATE_RUNTIME_LEGACY_ROOT
+      : PRIVATE_RUNTIME_ROOT;
+  } catch {
+    return PRIVATE_RUNTIME_ROOT;
   }
 }
 
@@ -446,15 +467,16 @@ function hasScavengeScanBudget(budget: CleanupBudget): boolean {
 function openScavengeParent(runtimeRoot: string): ScavengeParent | null {
   let descriptor: number | null = null;
   try {
+    const canonicalRoot = canonicalPrivateRuntimePath(runtimeRoot);
     descriptor = openSync(
-      runtimeRoot,
+      canonicalRoot,
       constants.O_RDONLY | (constants.O_DIRECTORY ?? 0) | PRIVATE_RUNTIME_NOFOLLOW,
     );
     const stats = fstatSync(descriptor, { bigint: false });
     if (!isPrivateRuntimeScavengeParent(stats)) throw new Error("private runtime parent invalid");
-    const path = privateRuntimeDescriptorPath(runtimeRoot, descriptor);
+    const path = privateRuntimeDescriptorPath(canonicalRoot, descriptor);
     const finalStats =
-      path === runtimeRoot ? lstatSync(path) : fstatSync(descriptor, { bigint: false });
+      path === canonicalRoot ? lstatSync(path) : fstatSync(descriptor, { bigint: false });
     if (
       !isPrivateRuntimeScavengeParent(finalStats) ||
       finalStats.dev !== stats.dev ||
