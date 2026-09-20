@@ -16,6 +16,7 @@ import {
   closePrivateRuntimeDescriptor,
   closePrivateRuntimeQuarantine,
   createCleanupBudget,
+  ensurePrivateRuntimeRoot,
   hasCleanupBudget,
   isPrivateRuntimeDirectoryStats,
   isPrivateRuntimeLockStats,
@@ -73,6 +74,7 @@ export function initializePrivateRuntime(
   scavenge: PrivateRuntimeScavenge = scavengePrivateRuntimeDirectories,
 ): void {
   if (privateRuntimeInitialization !== "uninitialized") return;
+  if (!ensurePrivateRuntimeRoot()) throw new Error("private runtime root is not attested");
   privateRuntimeInitialization = "initializing";
   try {
     const processId = process.pid;

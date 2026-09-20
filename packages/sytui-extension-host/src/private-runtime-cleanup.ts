@@ -105,6 +105,7 @@ export {
   closePrivateRuntimeDescriptor,
   closePrivateRuntimeQuarantine,
   createCleanupBudget,
+  ensurePrivateRuntimeRoot,
   hasCleanupBudget,
   isPrivateRuntimeDirectoryStats,
   isPrivateRuntimeLockStats,

@@ -4,6 +4,7 @@ import {
   fstatSync,
   fsyncSync,
   lstatSync,
+  mkdirSync,
   openSync,
   readlinkSync,
   writeSync,
@@ -21,7 +22,10 @@ const CONFIGURED_PRIVATE_RUNTIME_ROOT =
     : RUNTIME_USER_ID === null
       ? tmpdir()
       : join(tmpdir(), `sytui-private-runtime-${String(RUNTIME_USER_ID)}`);
-const CANONICAL_PRIVATE_RUNTIME_ROOT = canonicalPrivateRuntimeRoot(CONFIGURED_PRIVATE_RUNTIME_ROOT);
+const CANONICAL_PRIVATE_RUNTIME_ROOT =
+  process.env.NODE_ENV === "test"
+    ? null
+    : canonicalPrivateRuntimeRootPath(CONFIGURED_PRIVATE_RUNTIME_ROOT);
 
 export const PRIVATE_RUNTIME_ROOT =
   CANONICAL_PRIVATE_RUNTIME_ROOT ?? CONFIGURED_PRIVATE_RUNTIME_ROOT;
@@ -198,6 +202,7 @@ export function openPrivateRuntimeRoot(): {
   readonly descriptor: number;
   readonly identity: PrivateRuntimeRootIdentity;
 } | null {
+  if (process.env.NODE_ENV !== "test" && CANONICAL_PRIVATE_RUNTIME_ROOT === null) return null;
   let descriptor: number | null = null;
   try {
     descriptor = openSync(
@@ -205,10 +210,10 @@ export function openPrivateRuntimeRoot(): {
       constants.O_RDONLY | (constants.O_DIRECTORY ?? 0) | PRIVATE_RUNTIME_NOFOLLOW,
     );
     const stats = fstatSync(descriptor, { bigint: false });
-    if (!isPrivateRuntimeRootStats(stats)) throw new Error("private runtime root is invalid");
+    if (!isPrivateRuntimeUserRootStats(stats)) throw new Error("private runtime root is invalid");
     const pathStats = lstatSync(PRIVATE_RUNTIME_ROOT);
     if (
-      !isPrivateRuntimeRootStats(pathStats) ||
+      !isPrivateRuntimeUserRootStats(pathStats) ||
       pathStats.dev !== stats.dev ||
       pathStats.ino !== stats.ino
     )
@@ -230,19 +235,67 @@ export function matchesPrivateRuntimeRoot(
   descriptor: number,
   identity: PrivateRuntimeRootIdentity,
 ): boolean {
+  if (process.env.NODE_ENV !== "test" && CANONICAL_PRIVATE_RUNTIME_ROOT === null) return false;
   try {
     const descriptorStats = fstatSync(descriptor, { bigint: false });
     const pathStats = lstatSync(PRIVATE_RUNTIME_ROOT);
     return (
-      isPrivateRuntimeRootStats(descriptorStats) &&
+      isPrivateRuntimeUserRootStats(descriptorStats) &&
       descriptorStats.dev === identity.device &&
       descriptorStats.ino === identity.inode &&
-      isPrivateRuntimeRootStats(pathStats) &&
+      isPrivateRuntimeUserRootStats(pathStats) &&
       pathStats.dev === identity.device &&
       pathStats.ino === identity.inode
     );
   } catch {
     return false;
+  }
+}
+
+/** Atomically create and attest the current user's private runtime root. */
+export function ensurePrivateRuntimeRoot(): boolean {
+  if (currentUserId() === null) return false;
+  if (process.env.NODE_ENV !== "test" && CANONICAL_PRIVATE_RUNTIME_ROOT === null) return false;
+  let parentDescriptor: number | null = null;
+  try {
+    const parentPath = dirname(PRIVATE_RUNTIME_ROOT);
+    const parentStats = lstatSync(parentPath);
+    if (!isPrivateRuntimeRootParentStats(parentStats)) return false;
+    parentDescriptor = openSync(
+      parentPath,
+      constants.O_RDONLY | (constants.O_DIRECTORY ?? 0) | PRIVATE_RUNTIME_NOFOLLOW,
+    );
+    const openedParentStats = fstatSync(parentDescriptor, { bigint: false });
+    if (
+      !isPrivateRuntimeRootParentStats(openedParentStats) ||
+      !samePrivateRuntimeIdentity(openedParentStats, parentStats.dev, parentStats.ino)
+    )
+      return false;
+    let created = false;
+    try {
+      mkdirSync(PRIVATE_RUNTIME_ROOT, PRIVATE_RUNTIME_DIRECTORY_MODE);
+      created = true;
+    } catch (cause: unknown) {
+      if (!isErrno(cause, "EEXIST")) return false;
+    }
+    const root = openPrivateRuntimeRoot();
+    if (root === null) return false;
+    try {
+      const finalParentStats = lstatSync(parentPath);
+      if (
+        !isPrivateRuntimeRootParentStats(finalParentStats) ||
+        !samePrivateRuntimeIdentity(finalParentStats, parentStats.dev, parentStats.ino)
+      )
+        return false;
+      if (created) fsyncSync(parentDescriptor);
+      return true;
+    } finally {
+      closePrivateRuntimeDescriptor(root.descriptor);
+    }
+  } catch {
+    return false;
+  } finally {
+    if (parentDescriptor !== null) closePrivateRuntimeDescriptor(parentDescriptor);
   }
 }
 
@@ -372,9 +425,10 @@ export function canonicalPrivateRuntimePath(path: string): string {
 
 /** Validate the configured runtime root without following a final symlink. */
 export function isPrivateRuntimeRootAttested(): boolean {
+  if (process.env.NODE_ENV !== "test" && CANONICAL_PRIVATE_RUNTIME_ROOT === null) return false;
   try {
     const stats = lstatSync(PRIVATE_RUNTIME_ROOT);
-    return isPrivateRuntimeRootStats(stats);
+    return isPrivateRuntimeUserRootStats(stats);
   } catch {
     return false;
   }
@@ -385,33 +439,43 @@ export function currentUserId(): number | null {
 }
 
 function canonicalPrivateRuntimeRoot(candidate: string): string | null {
-  if (!isAbsolute(candidate)) return null;
-  const normalized = normalize(candidate);
+  const normalized = canonicalPrivateRuntimeRootPath(candidate);
+  if (normalized === null) return null;
   try {
-    const canonical = canonicalPrivateRuntimePath(normalized);
-    if (canonical !== normalized) {
-      const stats = lstatSync(canonical);
-      return isPrivateRuntimeRootStats(stats) ? canonical : null;
-    }
     const stats = lstatSync(normalized);
-    if (stats.isSymbolicLink()) {
-      if (process.platform !== "darwin" || normalized !== "/tmp") return null;
-      const linkTarget = readlinkSync(normalized);
-      const target = normalize(
-        isAbsolute(linkTarget) ? linkTarget : join(dirname(normalized), linkTarget),
-      );
-      if (target !== "/private/tmp") return null;
-      const targetStats = lstatSync(target);
-      return isPrivateRuntimeSystemTempStats(targetStats) ? target : null;
-    }
     return isPrivateRuntimeRootStats(stats) ? normalized : null;
   } catch {
     return null;
   }
 }
 
+function canonicalPrivateRuntimeRootPath(candidate: string): string | null {
+  if (!isAbsolute(candidate)) return null;
+  const normalized = normalize(candidate);
+  if (process.platform !== "darwin" || (!normalized.startsWith("/tmp/") && normalized !== "/tmp"))
+    return normalized;
+  const canonical = canonicalPrivateRuntimePath(normalized);
+  return canonical === normalized ? null : canonical;
+}
+
 export function isPrivateRuntimeRootStats(stats: Stats): boolean {
   return isPrivateRuntimeUserDirectoryStats(stats) || isPrivateRuntimeSystemTempStats(stats);
+}
+
+function isPrivateRuntimeUserRootStats(stats: Stats): boolean {
+  const uid = currentUserId();
+  return (
+    stats.isDirectory() &&
+    uid !== null &&
+    stats.uid === uid &&
+    (stats.mode & 0o7777) === PRIVATE_RUNTIME_DIRECTORY_MODE &&
+    Number.isSafeInteger(stats.dev) &&
+    Number.isSafeInteger(stats.ino)
+  );
+}
+
+function isPrivateRuntimeRootParentStats(stats: Stats): boolean {
+  return isPrivateRuntimeSystemTempStats(stats) || isPrivateRuntimeUserRootStats(stats);
 }
 
 function isPrivateRuntimeUserDirectoryStats(stats: Stats): boolean {
@@ -442,8 +506,7 @@ function isPrivateRuntimeSystemTempStats(stats: Stats): boolean {
   return (
     stats.isDirectory() &&
     stats.uid === 0 &&
-    (stats.mode & 0o0777) === 0o777 &&
-    (stats.mode & 0o1000) !== 0 &&
+    (stats.mode & 0o7777) === 0o1777 &&
     Number.isSafeInteger(stats.dev) &&
     Number.isSafeInteger(stats.ino)
   );

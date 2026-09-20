@@ -1601,7 +1601,7 @@ pub fn ensure_private_runtime_journal_root() -> Result<PathBuf, CleanupJournalOu
     }
     let metadata = fs::symlink_metadata(&root).map_err(|_| CleanupJournalOutcome::Unknown)?;
     let uid = geteuid().as_raw();
-    if !metadata.is_dir() || metadata.uid() != uid || metadata.mode() & 0o777 != 0o700 {
+    if !metadata.is_dir() || metadata.uid() != uid || metadata.mode() & 0o7777 != 0o700 {
         return Err(CleanupJournalOutcome::Unknown);
     }
     Ok(root)
