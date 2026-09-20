@@ -15,6 +15,7 @@ const physicalMouseEvents = [];
 let app;
 let runOperation;
 let selectedReceiptSent = false;
+let teardownOperation;
 
 function json(value) {
   return JSON.stringify(value, (_key, entry) =>
@@ -24,6 +25,16 @@ function json(value) {
 
 function emit(stage, receipt) {
   process.stdout.write(`${RECEIPT_PREFIX}${json({ stage, ...receipt })}${RECEIPT_SUFFIX}`);
+}
+
+function errorMessage(value) {
+  if (value instanceof Error) return value.message;
+  if (typeof value === "string") return value;
+  try {
+    return JSON.stringify(value) ?? "unknown native probe failure";
+  } catch {
+    return "unknown native probe failure";
+  }
 }
 
 function compactPoint(point) {
@@ -187,16 +198,37 @@ function selectedReceipt() {
 
 async function closeAfterSelection() {
   await new Promise((resolve) => setTimeout(resolve, 25));
-  const close = await app.close();
-  await runOperation;
-  session.dispose();
-  emit("done", {
-    closeOutcome: close.outcome,
-    copiedText: initialSelection.copy(),
-    physicalMouseEvents: [...physicalMouseEvents],
-    sessionDisposed: session.isDisposed(),
-  });
-  setTimeout(() => process.exit(0), 10);
+  try {
+    const close = await teardown();
+    emit("done", {
+      closeOutcome: close?.outcome ?? "closed",
+      copiedText: initialSelection.copy(),
+      physicalMouseEvents: [...physicalMouseEvents],
+      sessionDisposed: session.isDisposed(),
+    });
+    setTimeout(() => process.exit(0), 10);
+  } catch (cause) {
+    emit("error", { message: errorMessage(cause) });
+    setTimeout(() => process.exit(1), 10);
+  }
+}
+
+function teardown() {
+  if (teardownOperation !== undefined) return teardownOperation;
+  teardownOperation = (async () => {
+    let close;
+    try {
+      if (app !== undefined) close = await app.close();
+    } finally {
+      try {
+        if (runOperation !== undefined) await runOperation;
+      } finally {
+        if (!session.isDisposed()) session.dispose();
+      }
+    }
+    return close;
+  })();
+  return teardownOperation;
 }
 
 initialSelection.subscribe((snapshot) => {
@@ -211,11 +243,12 @@ initialSelection.subscribe((snapshot) => {
   selectedReceiptSent = true;
   emit("selected", selectedReceipt());
   void closeAfterSelection().catch((cause) => {
-    emit("error", { message: cause instanceof Error ? cause.message : String(cause) });
-    process.exitCode = 1;
+    emit("error", { message: errorMessage(cause) });
+    setTimeout(() => process.exit(1), 10);
   });
 });
 
+let startupFailure;
 try {
   const startedEmpty =
     initialSelection.snapshot.frame === null &&
@@ -243,6 +276,7 @@ try {
   });
   await app.start();
   runOperation = app.run();
+  void runOperation.catch(() => undefined);
   const binding = frameBinding();
   const source = sourceRange(session.lastAppliedCommit?.()?.nativeFrame ?? null);
   emit("ready", {
@@ -254,12 +288,20 @@ try {
     source,
   });
 } catch (cause) {
+  startupFailure = cause;
+}
+
+if (startupFailure !== undefined) {
   try {
-    app?.close();
-  } catch {
-    // Keep the original probe failure as the machine-readable cause.
+    await teardown();
+  } catch (teardownCause) {
+    startupFailure = new AggregateError(
+      [startupFailure, teardownCause],
+      "native probe teardown failed",
+    );
   }
-  if (!session.isDisposed()) session.dispose();
-  emit("error", { message: cause instanceof Error ? cause.message : String(cause) });
+  emit("error", {
+    message: errorMessage(startupFailure),
+  });
   process.exitCode = 1;
 }

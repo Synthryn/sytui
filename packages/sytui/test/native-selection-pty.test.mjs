@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import { existsSync, writeFileSync } from "node:fs";
+import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import process from "node:process";
@@ -16,13 +18,24 @@ const CHILD = join(import.meta.dirname, "native-selection-pty-child.mjs");
 
 const supportedRuntime = process.versions.node.startsWith("22.");
 const supportedPlatform = process.platform === "darwin" && process.arch === "arm64";
-const nodePty = await loadNodePty();
+const nodePtyResult = await loadNodePty();
+const nodePty = nodePtyResult.module;
+if (supportedRuntime && supportedPlatform && nodePtyResult.error !== null) {
+  throw nodePtyResult.error;
+}
 const testOptions = Object.freeze({
   skip: skipReason() ?? undefined,
   timeout: TIMEOUT_MS + 5_000,
 });
+const noAddonsTestOptions = Object.freeze({ skip: skipReason() ?? undefined });
+const failureTestOptions = Object.freeze({
+  skip: skipReason() ?? undefined,
+  timeout: TIMEOUT_MS + 5_000,
+});
 
-test("proves published native frame to physical PTY selection and copy", testOptions, async () => {
+test("proves published native frame to physical PTY selection and copy", testOptions, async (t) => {
+  const evidenceDirectory = await mkdtemp(join(tmpdir(), "sytui-native-selection-"));
+  t.after(() => rm(evidenceDirectory, { force: true, recursive: true }));
   const host = await import("../../sytui-host-node/dist/index.js");
   const artifactPath = host.resolveNativeArtifactPath();
   assert.equal(existsSync(artifactPath), true, `native artifact is missing: ${artifactPath}`);
@@ -62,7 +75,7 @@ test("proves published native frame to physical PTY selection and copy", testOpt
   assert.equal(done.sessionDisposed, true);
   assert.match(capture.selectedScreen.join("\n"), /native PTY selection proof/u);
 
-  const evidencePath = join(tmpdir(), `sytui-native-selection-${process.pid}.json`);
+  const evidencePath = join(evidenceDirectory, "evidence.json");
   writeFileSync(
     evidencePath,
     `${JSON.stringify(
@@ -83,17 +96,58 @@ test("proves published native frame to physical PTY selection and copy", testOpt
 function skipReason() {
   if (!supportedRuntime) return "requires supported Node 22 runtime";
   if (!supportedPlatform) return "requires darwin-arm64 for the native physical witness";
-  if (nodePty === null) return "node-pty cannot allocate a local PTY";
   return null;
 }
 
 async function loadNodePty() {
   try {
     const module = await import("node-pty");
-    return module.default ?? module;
-  } catch {
-    return null;
+    const candidate = module.default ?? module;
+    if (typeof candidate.spawn !== "function") {
+      return {
+        error: new TypeError("node-pty module does not expose spawn"),
+        module: null,
+      };
+    }
+    return { error: null, module: candidate };
+  } catch (error) {
+    return { error, module: null };
   }
+}
+
+test(
+  "does not hide a native node-pty load failure on the supported target",
+  noAddonsTestOptions,
+  () => {
+    const result = spawnSync(
+      process.execPath,
+      [
+        "--input-type=module",
+        "-e",
+        'import("node-pty").then((module) => { const nodePty = module.default ?? module; nodePty.spawn(process.execPath, ["-e", ""]); process.exitCode = 2; }).catch((error) => { console.error(error?.stack ?? error); process.exitCode = 1; })',
+      ],
+      {
+        encoding: "utf8",
+        env: {
+          ...process.env,
+          NODE_OPTIONS: appendNodeOption(process.env.NODE_OPTIONS, "--no-addons"),
+        },
+      },
+    );
+    assert.notEqual(result.status, 0, result.stdout);
+    assert.match(`${result.stdout}\n${result.stderr}`, /node-pty|addon|native/iu);
+  },
+);
+
+test("cleans up the PTY when output parsing fails", failureTestOptions, async () => {
+  await assert.rejects(
+    runProbe({ failOutput: true }),
+    /forced native selection output parse failure/u,
+  );
+});
+
+function appendNodeOption(existing, option) {
+  return existing === undefined || existing.length === 0 ? option : `${existing} ${option}`;
 }
 
 function requireStage(receipts, stage) {
@@ -102,7 +156,7 @@ function requireStage(receipts, stage) {
   return receipt;
 }
 
-async function runProbe() {
+async function runProbe({ failOutput = false } = {}) {
   const terminal = nodePty.spawn(process.execPath, [CHILD], {
     cols: COLUMNS,
     cwd: join(import.meta.dirname, "../.."),
@@ -120,38 +174,70 @@ async function runProbe() {
   let scanOffset = 0;
   let selectedScreen = null;
   let pointerStarted = false;
-  let settled = false;
+  let exited = false;
 
   const result = await new Promise((resolve, reject) => {
-    const timeout = setTimeout(() => {
-      terminal.kill();
-      reject(new Error(`native selection PTY exceeded ${TIMEOUT_MS}ms`));
-    }, TIMEOUT_MS);
-    terminal.onData((chunk) => {
-      rawAnsi += chunk;
-      model.replay(chunk);
-      for (const receipt of readReceipts()) {
-        receipts.push(receipt);
-        if (receipt.stage === "ready" && !pointerStarted) {
-          pointerStarted = true;
-          void sendDrag(terminal, receipt.source).catch(reject);
+    let settled = false;
+    const timeout = setTimeout(
+      () => rejectOnce(new Error(`native selection PTY exceeded ${TIMEOUT_MS}ms`)),
+      TIMEOUT_MS,
+    );
+
+    function cleanup() {
+      clearTimeout(timeout);
+      if (!exited) {
+        try {
+          terminal.kill();
+        } catch {
+          // Preserve the original probe failure when the PTY is already gone.
         }
-        if (receipt.stage === "selected") selectedScreen = model.snapshot();
+      }
+    }
+
+    function rejectOnce(cause) {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      reject(cause);
+    }
+
+    function resolveOnce(value) {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      resolve(value);
+    }
+
+    terminal.onData((chunk) => {
+      if (settled) return;
+      try {
+        if (failOutput) throw new Error("forced native selection output parse failure");
+        rawAnsi += chunk;
+        model.replay(chunk);
+        for (const receipt of readReceipts()) {
+          receipts.push(receipt);
+          if (receipt.stage === "ready" && !pointerStarted) {
+            pointerStarted = true;
+            sendDrag(terminal, receipt.source);
+          }
+          if (receipt.stage === "selected") selectedScreen = model.snapshot();
+        }
+      } catch (cause) {
+        rejectOnce(cause);
       }
     });
     terminal.onExit(({ exitCode, signal }) => {
-      clearTimeout(timeout);
+      exited = true;
       if (settled) return;
-      settled = true;
       if (exitCode !== 0 || signal !== 0) {
-        reject(
+        rejectOnce(
           new Error(
             `native selection PTY exited with code ${String(exitCode)} signal ${String(signal)}`,
           ),
         );
         return;
       }
-      resolve({ rawAnsi, receipts, selectedScreen: selectedScreen ?? model.finalSnapshot() });
+      resolveOnce({ rawAnsi, receipts, selectedScreen: selectedScreen ?? model.finalSnapshot() });
     });
   });
   return result;
