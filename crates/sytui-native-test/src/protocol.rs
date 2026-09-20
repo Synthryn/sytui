@@ -8,6 +8,7 @@ use std::io::{self, BufRead, BufReader, Read, Write};
 use std::os::unix::fs::MetadataExt;
 #[cfg(target_os = "macos")]
 use std::process::Command;
+use std::time::Instant;
 
 use serde::Serialize;
 use serde_json::{Map, Value, json};
@@ -23,7 +24,7 @@ use sytui_native_session::{
 use sytui_protocol::{CURRENT_PROTOCOL_REVISION, MAX_BATCH_BYTES, MAX_EVENT_BYTES};
 
 const HELPER_PROTOCOL_MAJOR: u16 = 0;
-const HELPER_PROTOCOL_MINOR: u16 = 1;
+const HELPER_PROTOCOL_MINOR: u16 = 2;
 const HELPER_PROTOCOL_NAME: &str = "sytui-native-test";
 const MAX_REQUEST_BYTES: usize = 1_048_576;
 const MAX_REQUEST_ID_BYTES: usize = 128;
@@ -38,6 +39,9 @@ const MAX_MASK_BYTES: usize = MAX_EVENT_BYTES as usize;
 const MAX_MASK_DEPTH: u32 = 64;
 const MAX_MASKS: usize = 65_536;
 const MAX_DRAIN: u32 = 256;
+const MAX_READINESS_RECEIPTS: usize = 4_096;
+const READINESS_RECEIPT_RESIDENT_BYTES: usize = 256;
+const MAX_READINESS_RESIDENT_BYTES: usize = 1_048_576;
 
 const MAX_REQUESTS: usize = 1_000_000;
 #[derive(Debug)]
@@ -159,6 +163,49 @@ struct CapturedState {
     resident_bytes: usize,
 }
 
+#[derive(Clone, Debug)]
+struct ReadinessProbeReceipt {
+    transaction: String,
+    submitted_at: Instant,
+    ready_baseline: usize,
+    readiness_read_count: u64,
+    first_ready_edge_micros: Option<u64>,
+    drain_batch_count: u64,
+    drain_event_count: u64,
+    drain_decode_count: u64,
+}
+
+#[derive(Clone, Debug, Default)]
+struct ReadinessProbe {
+    enabled: bool,
+    clock: Option<ReadinessClock>,
+    receipts: Vec<ReadinessProbeReceipt>,
+    resident_bytes: usize,
+}
+
+#[derive(Clone, Debug)]
+struct ReadinessClock {
+    origin: Instant,
+}
+
+impl ReadinessClock {
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "The opt-in native-test receipt needs one process-monotonic timing origin."
+    )]
+    fn new() -> Self {
+        Self { origin: Instant::now() }
+    }
+
+    fn now(&self) -> Instant {
+        self.origin.checked_add(self.origin.elapsed()).unwrap_or(self.origin)
+    }
+
+    fn elapsed_micros(&self, started_at: Instant) -> u64 {
+        self.now().saturating_duration_since(started_at).as_micros().try_into().unwrap_or(u64::MAX)
+    }
+}
+
 struct Server {
     identity: BuildIdentity,
     session: Option<NativeSession>,
@@ -166,6 +213,7 @@ struct Server {
     last_numeric_request_id: Option<u64>,
     seen_request_ids: BTreeSet<String>,
     captured: CapturedState,
+    readiness_probe: ReadinessProbe,
     retained_targets: BTreeSet<TargetKey>,
     retained_transaction: Option<String>,
 }
@@ -625,6 +673,10 @@ fn resolve_operation(op: &str, object: &Map<String, Value>) -> Result<String, Re
             require_matching_action(action, &["diagnostics"], op)?;
             op
         }
+        "evidence.receipt" => {
+            require_matching_action(action, &["receipt", "readiness"], op)?;
+            op
+        }
         "mask" => mask_operation(action.unwrap_or("list"))?,
         "mask.list" => {
             require_matching_action(action, &["list", "get"], "mask.list")?;
@@ -717,6 +769,7 @@ fn evidence_operation(action: &str) -> Result<&'static str, RequestError> {
         "frame" | "lastApplied" => Ok("evidence.frame"),
         "hit" | "hitTest" => Ok("evidence.hit"),
         "diagnostics" => Ok("evidence.diagnostics"),
+        "receipt" | "readiness" => Ok("evidence.receipt"),
         _ => Err(RequestError::invalid("evidence action is unsupported")),
     }
 }
@@ -1006,9 +1059,7 @@ fn validate_revision(value: &Value) -> Result<(), RequestError> {
         ),
         _ => (None, None),
     };
-    if major != Some(HELPER_PROTOCOL_MAJOR)
-        || minor.is_none_or(|minor| minor > HELPER_PROTOCOL_MINOR)
-    {
+    if major != Some(HELPER_PROTOCOL_MAJOR) || minor != Some(HELPER_PROTOCOL_MINOR) {
         return Err(RequestError::invalid("request protocol revision is incompatible"));
     }
     Ok(())
@@ -1029,7 +1080,8 @@ fn dispatch(server: &mut Server, request: &Request) -> Result<Value, RequestErro
         | "evidence.events"
         | "evidence.frame"
         | "evidence.hit"
-        | "evidence.diagnostics" => evidence(server, request),
+        | "evidence.diagnostics"
+        | "evidence.receipt" => evidence(server, request),
         "mask.list" | "mask.set" => mask(server, request),
         "capture" => capture(server, request),
         "capture.pointer" => capture_pointer(server, request),
@@ -1091,6 +1143,7 @@ fn dispose(server: &mut Server, request: &Request) -> Result<Value, RequestError
     server.session_ref()?.dispose_handle().map_err(map_binding)?;
     let _ = server.session.take();
     server.captured = CapturedState::default();
+    server.readiness_probe = ReadinessProbe::default();
     server.retained_targets.clear();
     server.retained_transaction = None;
     Ok(result)
@@ -1206,6 +1259,13 @@ fn commit(server: &mut Server, request: &Request) -> Result<Value, RequestError>
             .ok_or_else(|| RequestError::invalid("commit bytes are missing"))?,
         MAX_BATCH_BYTES as usize,
     )?;
+    let readiness_enabled = server.readiness_probe.enabled();
+    server.readiness_probe.preflight_admit()?;
+    let ready_baseline = if readiness_enabled {
+        Some(session.pending_ready_events_handle().map_err(map_binding)?)
+    } else {
+        None
+    };
     let maximum = json!({ "accepted": false, "transaction": u64::MAX.to_string(), "queued": false, "woke": false });
     preflight_response(&request.id, &maximum)?;
     let acknowledgement = if let Some(context) = request.value.get("context") {
@@ -1213,6 +1273,9 @@ fn commit(server: &mut Server, request: &Request) -> Result<Value, RequestError>
     } else {
         session.commit_handle(&bytes).map_err(map_binding)?
     };
+    if acknowledgement.accepted && readiness_enabled {
+        server.readiness_probe.admit(&acknowledgement.transaction, ready_baseline.unwrap_or(0));
+    }
     Ok(commit_ack_json(&acknowledgement))
 }
 
@@ -1387,8 +1450,26 @@ fn evidence(server: &mut Server, request: &Request) -> Result<Value, RequestErro
                 .map_or(Value::Null, |value| hit_receipt_json(&value)))
         }
         "diagnostics" => diagnostics_json(server.session_ref()?),
+        "receipt" => readiness_receipt(server, request),
         _ => Err(RequestError::invalid("evidence action is unsupported")),
     }
+}
+
+fn readiness_receipt(server: &mut Server, request: &Request) -> Result<Value, RequestError> {
+    let ready_events = server.session_ref()?.pending_ready_events_handle().map_err(map_binding)?;
+    let mut candidate = server.readiness_probe.clone();
+    candidate.enable();
+    candidate.observe_ready(ready_events);
+    let receipts = candidate.receipts.iter().map(readiness_receipt_json).collect::<Vec<_>>();
+    let result = json!({
+        "schema": "sytui.native-test-readiness:0.2",
+        "artifactHash": server.identity.executable_digest,
+        "buildDigest": server.identity.build_digest,
+        "receipts": receipts,
+    });
+    preflight_response(&request.id, &result)?;
+    server.readiness_probe = candidate;
+    Ok(result)
 }
 
 fn mask(server: &mut Server, request: &Request) -> Result<Value, RequestError> {
@@ -1632,6 +1713,7 @@ fn flush(server: &mut Server, response_id: &str) -> Result<(), RequestError> {
                 "event queue changed between preview and destructive drain",
             ));
         }
+        server.readiness_probe.record_drain(&events, event_values.len());
         if let Some(preview) = input_preview.as_ref().filter(|preview| !preview.events.is_empty()) {
             let count = u32::try_from(preview.events.len())
                 .map_err(|_| RequestError::internal("input preview count exceeds uint32"))?;
@@ -1790,6 +1872,7 @@ impl Server {
             last_numeric_request_id: None,
             seen_request_ids: BTreeSet::new(),
             captured: CapturedState::default(),
+            readiness_probe: ReadinessProbe::default(),
             retained_targets: BTreeSet::new(),
             retained_transaction: None,
         }
@@ -1799,6 +1882,87 @@ impl Server {
         self.session
             .as_ref()
             .ok_or_else(|| RequestError::state("operation requires an active session"))
+    }
+}
+
+impl ReadinessProbe {
+    fn enable(&mut self) {
+        if !self.enabled {
+            self.enabled = true;
+            self.clock = Some(ReadinessClock::new());
+        }
+    }
+
+    fn enabled(&self) -> bool {
+        self.enabled
+    }
+
+    fn preflight_admit(&self) -> Result<(), RequestError> {
+        if !self.enabled {
+            return Ok(());
+        }
+        if self.receipts.len() >= MAX_READINESS_RECEIPTS {
+            return Err(RequestError::state("readiness receipt count exceeds its bound"));
+        }
+        let next = self
+            .resident_bytes
+            .checked_add(READINESS_RECEIPT_RESIDENT_BYTES)
+            .ok_or_else(|| RequestError::state("readiness receipt resident size overflowed"))?;
+        if next > MAX_READINESS_RESIDENT_BYTES {
+            return Err(RequestError::state("readiness receipt resident bytes exceed their limit"));
+        }
+        Ok(())
+    }
+
+    fn admit(&mut self, transaction: &str, ready_baseline: usize) {
+        let Some(clock) = self.clock.as_ref() else { return };
+        let submitted_at = clock.now();
+        self.receipts.push(ReadinessProbeReceipt {
+            transaction: transaction.to_owned(),
+            submitted_at,
+            ready_baseline,
+            readiness_read_count: 0,
+            first_ready_edge_micros: None,
+            drain_batch_count: 0,
+            drain_event_count: 0,
+            drain_decode_count: 0,
+        });
+        self.resident_bytes = self.resident_bytes.saturating_add(READINESS_RECEIPT_RESIDENT_BYTES);
+    }
+
+    fn observe_ready(&mut self, ready_events: usize) {
+        if !self.enabled() {
+            return;
+        }
+        let Some(clock) = self.clock.as_ref() else { return };
+        let Some(receipt) = self.receipts.last_mut() else { return };
+        if receipt.first_ready_edge_micros.is_some() {
+            return;
+        }
+        receipt.readiness_read_count = receipt.readiness_read_count.saturating_add(1);
+        if ready_events <= receipt.ready_baseline {
+            return;
+        }
+        let elapsed = clock.elapsed_micros(receipt.submitted_at);
+        receipt.first_ready_edge_micros = Some(elapsed);
+    }
+
+    fn record_drain(&mut self, events: &[NativeEvent], decoded_events: usize) {
+        if !self.enabled() {
+            return;
+        }
+        let decoded_events = u64::try_from(decoded_events).unwrap_or(u64::MAX);
+        for event in events {
+            let Some(receipt) =
+                self.receipts.iter_mut().find(|receipt| receipt.transaction == event.transaction)
+            else {
+                continue;
+            };
+            receipt.drain_batch_count = receipt.drain_batch_count.saturating_add(1);
+            receipt.drain_event_count = receipt.drain_event_count.saturating_add(1);
+            receipt.drain_decode_count =
+                receipt.drain_decode_count.saturating_add(u64::from(decoded_events > 0));
+        }
     }
 }
 
@@ -1911,6 +2075,19 @@ fn sync_retained_targets(server: &mut Server, applied: &NativeAppliedCommit) {
 fn commit_ack_json(ack: &CommitAck) -> Value {
     json!({ "accepted": ack.accepted, "transaction": ack.transaction, "queued": ack.queued, "woke": ack.woke })
 }
+
+fn readiness_receipt_json(receipt: &ReadinessProbeReceipt) -> Value {
+    json!({
+        "transaction": receipt.transaction,
+        "readinessReadCount": receipt.readiness_read_count,
+        "firstReadyEdgeCount": u64::from(receipt.first_ready_edge_micros.is_some()),
+        "firstReadyEdgeMicros": receipt.first_ready_edge_micros,
+        "drainBatchCount": receipt.drain_batch_count,
+        "drainEventCount": receipt.drain_event_count,
+        "drainDecodeCount": receipt.drain_decode_count,
+    })
+}
+
 fn feed_ack_json(ack: &sytui_native_session::InputFeedAck) -> Value {
     json!({ "count": ack.count, "admissionId": ack.admission_id })
 }
@@ -2058,6 +2235,7 @@ fn drain_events_into_capture(
             "event queue changed between preview and destructive drain",
         ));
     }
+    server.readiness_probe.record_drain(&events, values.len());
     for event in &events {
         if let Some(applied) = event.applied.as_ref() {
             sync_retained_targets(server, applied);
@@ -2818,6 +2996,20 @@ mod tests {
         assert_eq!(value["kind"], "ready");
         assert_eq!(value["protocol"], HELPER_PROTOCOL_NAME);
         assert_eq!(value["buildDigest"].as_str().map(str::len), Some(64));
+    }
+
+    #[test]
+    fn readiness_probe_preflights_bounded_receipt_residency() {
+        let mut probe = ReadinessProbe::default();
+        assert!(probe.preflight_admit().is_ok());
+        probe.enable();
+        for index in 0..MAX_READINESS_RECEIPTS {
+            probe.preflight_admit().expect("bounded receipt admission");
+            probe.admit(&index.to_string(), 0);
+        }
+        assert!(probe.preflight_admit().is_err());
+        assert_eq!(probe.receipts.len(), MAX_READINESS_RECEIPTS);
+        assert!(probe.resident_bytes <= MAX_READINESS_RESIDENT_BYTES);
     }
 
     #[test]

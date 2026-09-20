@@ -3,7 +3,7 @@ import type { JsonObject, JsonValue } from "@sytui/spec";
 
 import { BenchmarkFailure } from "./benchmarks.ts";
 
-export const NATIVE_COMPLETION_RECEIPT_REVISION = "0.1" as const;
+export const NATIVE_COMPLETION_RECEIPT_REVISION = "0.2" as const;
 
 export const NATIVE_COMPLETION_SUBPHASES = Object.freeze([
   "engine-commit",
@@ -21,8 +21,18 @@ export interface NativeCompletionDurations {
   readonly frameProjectionMicros: number;
 }
 
+export interface NativeCompletionAccounting {
+  readonly readinessReadCount: number;
+  readonly firstReadyEdgeCount: number;
+  readonly firstReadyEdgeMicros: number;
+  readonly drainBatchCount: number;
+  readonly drainEventCount: number;
+  readonly drainDecodeCount: number;
+}
+
 /** Testing-only bounded receipt for one attested native commit completion. */
-export interface NativeCompletionReceipt extends NativeCompletionDurations {
+export interface NativeCompletionReceipt
+  extends NativeCompletionDurations, NativeCompletionAccounting {
   readonly revision: typeof NATIVE_COMPLETION_RECEIPT_REVISION;
   readonly artifactHash: string;
   readonly transaction: string;
@@ -42,6 +52,7 @@ export interface NativeCompletionSummary {
   readonly totals: NativeCompletionDurations;
   readonly dominantSubphase: NativeCompletionSubphase;
   readonly dominantMicros: number;
+  readonly accounting: NativeCompletionAccounting;
 }
 
 export interface NativeCompletionProjection {
@@ -96,6 +107,106 @@ interface NativeCompletionEntryIdentity {
   readonly receiptCount: number;
 }
 
+interface NativeCompletionReceiptValidation {
+  readonly fingerprint: string;
+  readonly durations: NativeCompletionDurations;
+  readonly accounting: NativeCompletionAccounting;
+}
+
+function validateNativeCompletionReceipts(
+  receipts: readonly unknown[],
+  summaryArtifact: string,
+): NativeCompletionReceiptValidation {
+  const durations = {
+    completionDrainMicros: 0,
+    engineCommitMicros: 0,
+    frameProjectionMicros: 0,
+    schedulingWaitMicros: 0,
+  };
+  const accounting = {
+    drainBatchCount: 0,
+    drainDecodeCount: 0,
+    drainEventCount: 0,
+    firstReadyEdgeCount: 0,
+    firstReadyEdgeMicros: 0,
+    readinessReadCount: 0,
+  };
+  const invariantParts: string[] = [];
+  for (const receipt of receipts) {
+    if (!isRecord(receipt)) invalidEvidence("native completion evidence receipt is malformed");
+    const receiptArtifact = requiredString(receipt.artifactHash, "receipt artifact hash");
+    if (!SHA256.test(receiptArtifact) || receiptArtifact !== summaryArtifact) {
+      invalidEvidence("native completion evidence receipt artifact hash is inconsistent");
+    }
+    if (receipt.revision !== NATIVE_COMPLETION_RECEIPT_REVISION) {
+      invalidEvidence("native completion evidence receipt revision is invalid");
+    }
+    const transaction = requiredString(receipt.transaction, "transaction");
+    const geometryHash = requiredString(receipt.geometryHash, "geometry hash");
+    if (receipt.frameHash !== null) requiredString(receipt.frameHash, "frame hash");
+    const readyEvents = requiredCount(receipt.readyEvents, "ready event count", 1);
+    const drainedEvents = requiredCount(receipt.drainedEvents, "drained event count", 1);
+    const nodeCount = requiredCount(receipt.nodeCount, "node count");
+    const placements = requiredCount(receipt.placements, "placement count");
+    const hitRegions = requiredCount(receipt.hitRegions, "hit-region count");
+    const readinessReadCount = requiredCount(receipt.readinessReadCount, "readiness read count", 1);
+    const firstReadyEdgeCount = requiredCount(
+      receipt.firstReadyEdgeCount,
+      "first-ready edge count",
+      1,
+    );
+    const firstReadyEdgeMicros = requiredDuration(
+      receipt.firstReadyEdgeMicros,
+      "first-ready edge latency",
+    );
+    const drainBatchCount = requiredCount(receipt.drainBatchCount, "drain batch count", 1);
+    const drainEventCount = requiredCount(receipt.drainEventCount, "drain event count", 1);
+    const drainDecodeCount = requiredCount(receipt.drainDecodeCount, "drain decode count", 1);
+    if (firstReadyEdgeCount !== 1) {
+      invalidEvidence("native completion evidence must contain one first-ready edge");
+    }
+    if (drainDecodeCount !== drainEventCount) {
+      invalidEvidence("native completion evidence drain decode count is inconsistent");
+    }
+    accounting.drainBatchCount += drainBatchCount;
+    accounting.drainDecodeCount += drainDecodeCount;
+    accounting.drainEventCount += drainEventCount;
+    accounting.firstReadyEdgeCount += firstReadyEdgeCount;
+    accounting.firstReadyEdgeMicros += firstReadyEdgeMicros;
+    accounting.readinessReadCount += readinessReadCount;
+    invariantParts.push(
+      JSON.stringify([
+        receipt.revision,
+        transaction,
+        readyEvents,
+        drainedEvents,
+        nodeCount,
+        receipt.frameHash,
+        geometryHash,
+        placements,
+        hitRegions,
+        firstReadyEdgeCount,
+        drainBatchCount,
+        drainEventCount,
+        drainDecodeCount,
+      ]),
+    );
+    for (const key of [
+      "completionDrainMicros",
+      "engineCommitMicros",
+      "frameProjectionMicros",
+      "schedulingWaitMicros",
+    ] as const) {
+      durations[key] += requiredDuration(receipt[key], key);
+    }
+  }
+  return Object.freeze({
+    accounting: Object.freeze(accounting),
+    durations: Object.freeze(durations),
+    fingerprint: invariantParts.join("|"),
+  });
+}
+
 function validateNativeCompletionEntry(
   entry: unknown,
   entryIndex: number,
@@ -121,65 +232,34 @@ function validateNativeCompletionEntry(
   equalNumber(summary.commitCount, entry.receipts.length, "summary commit count");
   const totals = summary.totals;
   if (!isRecord(totals)) invalidEvidence("native completion evidence summary totals are invalid");
-  const totalDurations = {
-    completionDrainMicros: 0,
-    engineCommitMicros: 0,
-    frameProjectionMicros: 0,
-    schedulingWaitMicros: 0,
-  };
-  const invariantParts: string[] = [];
-  for (const receipt of entry.receipts) {
-    if (!isRecord(receipt)) invalidEvidence("native completion evidence receipt is malformed");
-    const receiptArtifact = requiredString(receipt.artifactHash, "receipt artifact hash");
-    if (!SHA256.test(receiptArtifact) || receiptArtifact !== summaryArtifact) {
-      invalidEvidence("native completion evidence receipt artifact hash is inconsistent");
-    }
-    if (receipt.revision !== NATIVE_COMPLETION_RECEIPT_REVISION) {
-      invalidEvidence("native completion evidence receipt revision is invalid");
-    }
-    const transaction = requiredString(receipt.transaction, "transaction");
-    const geometryHash = requiredString(receipt.geometryHash, "geometry hash");
-    if (receipt.frameHash !== null) requiredString(receipt.frameHash, "frame hash");
-    const readyEvents = requiredCount(receipt.readyEvents, "ready event count", 1);
-    const drainedEvents = requiredCount(receipt.drainedEvents, "drained event count", 1);
-    const nodeCount = requiredCount(receipt.nodeCount, "node count");
-    const placements = requiredCount(receipt.placements, "placement count");
-    const hitRegions = requiredCount(receipt.hitRegions, "hit-region count");
-    invariantParts.push(
-      JSON.stringify([
-        receipt.revision,
-        transaction,
-        readyEvents,
-        drainedEvents,
-        nodeCount,
-        receipt.frameHash,
-        geometryHash,
-        placements,
-        hitRegions,
-      ]),
-    );
-    for (const key of [
-      "completionDrainMicros",
-      "engineCommitMicros",
-      "frameProjectionMicros",
-      "schedulingWaitMicros",
-    ] as const) {
-      totalDurations[key] += requiredDuration(receipt[key], key);
-    }
+  const summaryAccounting = summary.accounting;
+  if (!isRecord(summaryAccounting)) {
+    invalidEvidence("native completion evidence summary accounting is invalid");
   }
+  const receiptValidation = validateNativeCompletionReceipts(entry.receipts, summaryArtifact);
   for (const key of [
     "completionDrainMicros",
     "engineCommitMicros",
     "frameProjectionMicros",
     "schedulingWaitMicros",
   ] as const) {
-    equalNumber(totals[key], totalDurations[key], `summary ${key}`);
+    equalNumber(totals[key], receiptValidation.durations[key], `summary ${key}`);
+  }
+  for (const key of [
+    "drainBatchCount",
+    "drainDecodeCount",
+    "drainEventCount",
+    "firstReadyEdgeCount",
+    "firstReadyEdgeMicros",
+    "readinessReadCount",
+  ] as const) {
+    equalNumber(summaryAccounting[key], receiptValidation.accounting[key], `summary ${key}`);
   }
   const candidates: readonly [NativeCompletionSubphase, number][] = [
-    ["engine-commit", totalDurations.engineCommitMicros],
-    ["scheduling-wait", totalDurations.schedulingWaitMicros],
-    ["completion-drain", totalDurations.completionDrainMicros],
-    ["frame-projection", totalDurations.frameProjectionMicros],
+    ["engine-commit", receiptValidation.durations.engineCommitMicros],
+    ["scheduling-wait", receiptValidation.durations.schedulingWaitMicros],
+    ["completion-drain", receiptValidation.durations.completionDrainMicros],
+    ["frame-projection", receiptValidation.durations.frameProjectionMicros],
   ];
   const dominant = candidates.reduce((current, candidate) =>
     candidate[1] > current[1] ? candidate : current,
@@ -191,7 +271,7 @@ function validateNativeCompletionEntry(
   }
   return Object.freeze({
     artifactHash: summaryArtifact,
-    fingerprint: invariantParts.join("|"),
+    fingerprint: receiptValidation.fingerprint,
     receiptCount: entry.receipts.length,
   });
 }
@@ -283,6 +363,7 @@ export function createNativeCompletionReceipt(
   readyEvents: number,
   drainedEvents: number,
   nodeCount: number,
+  accounting: NativeCompletionAccounting,
 ): NativeCompletionReceipt {
   if (!SHA256.test(artifactHash)) {
     throw new BenchmarkFailure(
@@ -315,8 +396,29 @@ export function createNativeCompletionReceipt(
       "native completion receipt event counts are invalid",
     );
   }
+  for (const value of Object.values(accounting)) {
+    if (!Number.isSafeInteger(value) || value < 0) {
+      throw new BenchmarkFailure(
+        "SYTUI_BENCHMARK_INVALID_MEASUREMENT",
+        "native completion receipt accounting is invalid",
+      );
+    }
+  }
+  if (
+    accounting.readinessReadCount < 1 ||
+    accounting.firstReadyEdgeCount !== 1 ||
+    accounting.drainBatchCount < 1 ||
+    accounting.drainEventCount < 1 ||
+    accounting.drainDecodeCount !== accounting.drainEventCount
+  ) {
+    throw new BenchmarkFailure(
+      "SYTUI_BENCHMARK_INVALID_MEASUREMENT",
+      "native completion receipt accounting is inconsistent",
+    );
+  }
   return Object.freeze({
     ...durations,
+    ...accounting,
     artifactHash,
     drainedEvents,
     frameHash: projection.frameHash,
@@ -346,6 +448,14 @@ export function summarizeNativeCompletions(
     frameProjectionMicros: 0,
     schedulingWaitMicros: 0,
   };
+  const accounting = {
+    drainBatchCount: 0,
+    drainDecodeCount: 0,
+    drainEventCount: 0,
+    firstReadyEdgeCount: 0,
+    firstReadyEdgeMicros: 0,
+    readinessReadCount: 0,
+  };
   for (const receipt of receipts) {
     if (receipt.artifactHash !== first.artifactHash) {
       throw new BenchmarkFailure(
@@ -357,6 +467,12 @@ export function summarizeNativeCompletions(
     totals.engineCommitMicros += receipt.engineCommitMicros;
     totals.frameProjectionMicros += receipt.frameProjectionMicros;
     totals.schedulingWaitMicros += receipt.schedulingWaitMicros;
+    accounting.drainBatchCount += receipt.drainBatchCount;
+    accounting.drainDecodeCount += receipt.drainDecodeCount;
+    accounting.drainEventCount += receipt.drainEventCount;
+    accounting.firstReadyEdgeCount += receipt.firstReadyEdgeCount;
+    accounting.firstReadyEdgeMicros += receipt.firstReadyEdgeMicros;
+    accounting.readinessReadCount += receipt.readinessReadCount;
   }
   const candidates: readonly [NativeCompletionSubphase, number][] = [
     ["engine-commit", totals.engineCommitMicros],
@@ -372,6 +488,7 @@ export function summarizeNativeCompletions(
     commitCount: receipts.length,
     dominantMicros: dominant[1],
     dominantSubphase: dominant[0],
+    accounting: Object.freeze(accounting),
     revision: NATIVE_COMPLETION_RECEIPT_REVISION,
     totals: Object.freeze(totals),
   });
@@ -383,12 +500,18 @@ export function nativeCompletionReceiptProof(
   if (receipt === undefined) return null;
   return {
     artifactHash: receipt.artifactHash,
+    drainBatchCount: receipt.drainBatchCount,
+    drainDecodeCount: receipt.drainDecodeCount,
+    drainEventCount: receipt.drainEventCount,
     drainedEvents: receipt.drainedEvents,
     frameHash: receipt.frameHash,
+    firstReadyEdgeCount: receipt.firstReadyEdgeCount,
+    firstReadyEdgeMicros: receipt.firstReadyEdgeMicros,
     geometryHash: receipt.geometryHash,
     hitRegions: receipt.hitRegions,
     nodeCount: receipt.nodeCount,
     placements: receipt.placements,
+    readinessReadCount: receipt.readinessReadCount,
     readyEvents: receipt.readyEvents,
     revision: receipt.revision,
     transaction: receipt.transaction,
@@ -423,6 +546,14 @@ export function nativeCompletionSummaryEvidence(summary: NativeCompletionSummary
       engineCommitMicros: summary.totals.engineCommitMicros,
       frameProjectionMicros: summary.totals.frameProjectionMicros,
       schedulingWaitMicros: summary.totals.schedulingWaitMicros,
+    },
+    accounting: {
+      drainBatchCount: summary.accounting.drainBatchCount,
+      drainDecodeCount: summary.accounting.drainDecodeCount,
+      drainEventCount: summary.accounting.drainEventCount,
+      firstReadyEdgeCount: summary.accounting.firstReadyEdgeCount,
+      firstReadyEdgeMicros: summary.accounting.firstReadyEdgeMicros,
+      readinessReadCount: summary.accounting.readinessReadCount,
     },
   };
 }

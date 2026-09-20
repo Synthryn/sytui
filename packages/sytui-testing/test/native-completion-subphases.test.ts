@@ -5,12 +5,13 @@ import {
   createNativeCompletionReceipt,
   nativeCompletionReceiptEvidence,
   nativeCompletionReceiptProof,
+  nativeCompletionSummaryEvidence,
   summarizeNativeCompletions,
   type NativeCompletionProjection,
   type NativeCompletionReceipt,
   validateNativeCompletionEvidence,
 } from "../src/benchmarks-native-completion.ts";
-import { runNativeW00, runNativeW08 } from "../src/benchmarks-native-workloads.ts";
+import { runNativeW00, runNativeW02, runNativeW08 } from "../src/benchmarks-native-workloads.ts";
 import {
   emptyPhases,
   nativeCommit,
@@ -32,14 +33,20 @@ function receipt(
 ): NativeCompletionReceipt {
   return Object.freeze({
     artifactHash,
+    drainBatchCount: 1,
+    drainDecodeCount: 1,
+    drainEventCount: 1,
     drainedEvents: 1,
     frameHash: "frame-hash",
+    firstReadyEdgeCount: 1,
+    firstReadyEdgeMicros: 4,
     geometryHash: "geometry-hash",
     hitRegions: 1,
     nodeCount: 2,
     placements: 2,
+    readinessReadCount: 1,
     readyEvents: 1,
-    revision: "0.1",
+    revision: "0.2",
     transaction,
     ...durations,
   });
@@ -56,14 +63,20 @@ describe("native completion subphase receipts", () => {
 
     expect(nativeCompletionReceiptProof(value)).toEqual({
       artifactHash,
+      drainBatchCount: 1,
+      drainDecodeCount: 1,
+      drainEventCount: 1,
       drainedEvents: 1,
       frameHash: "frame-hash",
+      firstReadyEdgeCount: 1,
+      firstReadyEdgeMicros: 4,
       geometryHash: "geometry-hash",
       hitRegions: 1,
       nodeCount: 2,
       placements: 2,
+      readinessReadCount: 1,
       readyEvents: 1,
-      revision: "0.1",
+      revision: "0.2",
       transaction: "1",
     });
     expect(nativeCompletionReceiptEvidence(value)).toMatchObject({
@@ -71,6 +84,12 @@ describe("native completion subphase receipts", () => {
       engineCommitMicros: 2,
       frameProjectionMicros: 3,
       schedulingWaitMicros: 5,
+      drainBatchCount: 1,
+      drainDecodeCount: 1,
+      drainEventCount: 1,
+      firstReadyEdgeCount: 1,
+      firstReadyEdgeMicros: 4,
+      readinessReadCount: 1,
     });
   });
 
@@ -98,6 +117,41 @@ describe("native completion subphase receipts", () => {
       frameProjectionMicros: 4,
       schedulingWaitMicros: 7,
     });
+    expect(summary.accounting).toEqual({
+      drainBatchCount: 2,
+      drainDecodeCount: 2,
+      drainEventCount: 2,
+      firstReadyEdgeCount: 2,
+      firstReadyEdgeMicros: 8,
+      readinessReadCount: 2,
+    });
+  });
+
+  it("keeps structural fingerprints stable across ten varying readiness counts", () => {
+    const samples = Array.from({ length: 10 }, (_, index) => {
+      const value = Object.freeze({
+        ...receipt("1", {
+          completionDrainMicros: 7,
+          engineCommitMicros: 2,
+          frameProjectionMicros: 3,
+          schedulingWaitMicros: 5,
+        }),
+        readinessReadCount: index + 1,
+      });
+      const summary = summarizeNativeCompletions([value]);
+      return [
+        {
+          receipts: [nativeCompletionReceiptEvidence(value)],
+          summary: nativeCompletionSummaryEvidence(summary),
+        },
+      ];
+    });
+    const first = validateNativeCompletionEvidence(samples[0], artifactHash);
+    for (const sample of samples.slice(1)) {
+      expect(() =>
+        validateNativeCompletionEvidence(sample, artifactHash, first.shape, first.fingerprint),
+      ).not.toThrow();
+    }
   });
 
   it("fails closed for an unverified artifact or mixed artifact receipts", () => {
@@ -130,6 +184,14 @@ describe("native completion subphase receipts", () => {
         1,
         1,
         1,
+        {
+          drainBatchCount: 1,
+          drainDecodeCount: 1,
+          drainEventCount: 1,
+          firstReadyEdgeCount: 1,
+          firstReadyEdgeMicros: 0,
+          readinessReadCount: 1,
+        },
       ),
     ).toThrow("artifact identity is invalid");
 
@@ -166,6 +228,22 @@ describe("native completion subphase receipts", () => {
     expect(execution.phases["native-completion-drain"]).toBeGreaterThan(0);
     expect(execution.phases["native-frame-projection"]).toBeGreaterThan(0);
     expect(JSON.stringify(execution.completionEvidence)).toContain('"dominantSubphase"');
+    expect(JSON.stringify(execution.completionEvidence)).toContain('"readinessReadCount"');
+    expect(JSON.stringify(execution.completionEvidence)).toContain('"drainDecodeCount"');
+  }, 120_000);
+
+  it("attests every W02 mutation interval with stable readiness and drain counts", () => {
+    const execution = runNativeW02(() => 0);
+    expect(execution.correctness).toEqual([
+      expect.objectContaining({ mutationPercent: 0 }),
+      expect.objectContaining({ mutationPercent: 1 }),
+      expect.objectContaining({ mutationPercent: 10 }),
+      expect.objectContaining({ mutationPercent: 100 }),
+    ]);
+    expect(execution.completionEvidence).toHaveLength(4);
+    expect(JSON.stringify(execution.completionEvidence)).toContain('"firstReadyEdgeCount":1');
+    expect(JSON.stringify(execution.completionEvidence)).toContain('"drainBatchCount"');
+    expect(JSON.stringify(execution.completionEvidence)).toContain('"drainEventCount"');
   }, 120_000);
 
   it("keeps receipt work disabled outside explicit evidence workloads", () => {

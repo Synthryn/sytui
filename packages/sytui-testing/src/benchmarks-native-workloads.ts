@@ -18,13 +18,13 @@ import {
   nativeGeometry,
   nativePanelBatch,
   nativeRootBatch,
-  nativeTreeSweep,
   phase,
   recordNativeCounters,
   withNativeSession,
   W02_MUTABLE_NODE_COUNT,
   W02_NODE_COUNT,
 } from "./benchmarks-native-support.ts";
+import { nativeTreeSweep } from "./benchmarks-native-sweep.ts";
 import {
   createNativeBenchmarkInteractionBridge,
   dispatchNativeInputRecord,

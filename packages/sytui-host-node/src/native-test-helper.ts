@@ -22,6 +22,7 @@ const MAX_STDERR_BYTES = 64 * 1024;
 const MAX_ARTIFACT_BYTES = 128 * 1024 * 1024;
 const MAX_PROVENANCE_BYTES = 64 * 1024;
 const MAX_REQUESTS = 1_000_000;
+const HELPER_PROTOCOL_REVISION = Object.freeze({ major: 0, minor: 2 });
 const SHA256 = /^[a-f0-9]{64}$/u;
 const ENVELOPE_FIELDS = new Set([
   "requestId",
@@ -159,7 +160,7 @@ class HelperTransport {
         requestId,
         op: operation,
         protocol: "sytui-native-test",
-        protocolRevision: { major: 0, minor: 1 },
+        protocolRevision: HELPER_PROTOCOL_REVISION,
         buildDigest,
         ...(this.#sessionId === undefined
           ? {}
@@ -353,7 +354,7 @@ function validateHandshake(
     build.profile !== provenance.profile ||
     !isRecord(revision) ||
     revision.major !== 0 ||
-    revision.minor !== 1 ||
+    revision.minor !== HELPER_PROTOCOL_REVISION.minor ||
     !isRecord(limits) ||
     limits.maxRequestBytes !== 1024 * 1024 ||
     limits.maxResponseBytes !== MAX_RESPONSE_BYTES
@@ -375,7 +376,11 @@ function expectedCargoArgs(): readonly string[] {
 }
 
 function isProtocolRevision(value: unknown): boolean {
-  return isRecord(value) && value.major === 0 && value.minor === 1;
+  return (
+    isRecord(value) &&
+    value.major === HELPER_PROTOCOL_REVISION.major &&
+    value.minor === HELPER_PROTOCOL_REVISION.minor
+  );
 }
 
 function realpath(path: string, label: string): string {

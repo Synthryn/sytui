@@ -44,7 +44,7 @@ impl Helper {
             ("requestId".to_owned(), Value::String(request_id.to_owned())),
             ("op".to_owned(), Value::String(op.to_owned())),
             ("protocol".to_owned(), Value::String("sytui-native-test".to_owned())),
-            ("protocolRevision".to_owned(), json!({ "major": 0, "minor": 1 })),
+            ("protocolRevision".to_owned(), json!({ "major": 0, "minor": 2 })),
             ("buildDigest".to_owned(), Value::String(self.digest.clone())),
         ])
     }
@@ -122,6 +122,34 @@ fn executable_protocol_emits_ready_handshake_and_request_ids() -> TestResult {
     assert_eq!(handshake["kind"], "ready");
     assert_eq!(create["requestId"], "create-1");
     assert_eq!(status["requestId"], "status-1");
+    Ok(())
+}
+
+#[test]
+fn process_rejects_non_current_helper_protocol_revisions() -> TestResult {
+    let (mut helper, _) = Helper::spawn()?;
+    assert_eq!(helper.request("create", "create", json!({}))?["ok"], true);
+
+    assert_eq!(
+        helper.request("revision-exact-string", "status", json!({ "protocolRevision": "0.2" }),)?["ok"],
+        true
+    );
+
+    for (index, revision) in [
+        ("old-string", json!("0.1")),
+        ("old-object", json!({ "major": 0, "minor": 1 })),
+        ("new-string", json!("0.3")),
+        ("new-object", json!({ "major": 0, "minor": 3 })),
+    ] {
+        let response = helper.request(
+            &format!("revision-{index}"),
+            "status",
+            json!({ "protocolRevision": revision }),
+        )?;
+        assert_eq!(response["ok"], false, "{index}");
+        assert_eq!(response["error"]["message"], "request protocol revision is incompatible");
+    }
+    assert_eq!(helper.request("still-active", "status", json!({}))?["ok"], true);
     Ok(())
 }
 
@@ -341,6 +369,58 @@ fn handshake_attests_source_compiler_and_open_executable() -> TestResult {
     let mut digest = Sha256::new();
     digest.update(&executable);
     assert_eq!(handshake["artifact"]["digest"], hex(&digest.finalize()));
+    Ok(())
+}
+
+#[test]
+fn readiness_receipt_attests_polling_publication_and_drain_counts() -> TestResult {
+    let (mut helper, handshake) = Helper::spawn()?;
+    assert_eq!(helper.request("create", "create", json!({}))?["ok"], true);
+    assert_eq!(helper.request("probe-start", "evidence.receipt", json!({}))?["ok"], true);
+    assert_eq!(
+        helper.request(
+            "commit",
+            "commit.submit",
+            json!({
+                "bytes": interactive_batch()?,
+                "context": {
+                    "sessionGeneration": "1",
+                    "sceneRevision": "1",
+                    "rootEpoch": "1",
+                    "columns": 80,
+                    "rows": 24,
+                },
+            }),
+        )?["ok"],
+        true
+    );
+
+    let mut receipt = Value::Null;
+    for attempt in 0..256 {
+        receipt = helper.request(&format!("receipt-{attempt}"), "evidence.receipt", json!({}))?;
+        let ready = receipt["result"]["receipts"]
+            .as_array()
+            .and_then(|receipts| receipts.first())
+            .and_then(|value| value["firstReadyEdgeMicros"].as_u64());
+        if ready.is_some() {
+            break;
+        }
+        std::thread::yield_now();
+    }
+    assert_eq!(receipt["ok"], true);
+    assert_eq!(receipt["result"]["schema"], "sytui.native-test-readiness:0.2");
+    assert_eq!(receipt["result"]["artifactHash"], handshake["artifact"]["digest"]);
+    let before = receipt["result"]["receipts"][0].clone();
+    assert!(before["readinessReadCount"].as_u64().is_some_and(|count| count > 0));
+    assert!(before["firstReadyEdgeMicros"].as_u64().is_some());
+
+    let events = helper.request("events", "evidence.events", json!({ "maximum": 1 }))?;
+    assert_eq!(events["ok"], true);
+    let after = helper.request("receipt-after", "evidence.receipt", json!({}))?;
+    let after = &after["result"]["receipts"][0];
+    assert_eq!(after["drainBatchCount"], 1);
+    assert_eq!(after["drainEventCount"], 1);
+    assert_eq!(after["drainDecodeCount"], 1);
     Ok(())
 }
 

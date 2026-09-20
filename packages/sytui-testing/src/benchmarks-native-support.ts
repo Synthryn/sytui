@@ -23,10 +23,15 @@ import {
   attestedNativeArtifactHash,
   createNativeCompletionReceipt,
   projectNativeCompletionFrame,
+  type NativeCompletionAccounting,
   type NativeCompletionReceipt,
   type NativeCompletionProjection,
 } from "./benchmarks-native-completion.ts";
 import { waitForNativeReadyCount } from "./benchmarks-native-interaction.ts";
+import {
+  waitForNativeReadyReceipt,
+  type NativeReadyReceipt,
+} from "./benchmarks-native-readiness.ts";
 
 export interface NativeWorkloadExecution {
   readonly variant: string;
@@ -51,7 +56,7 @@ const NATIVE_MAX_BATCH_MUTATIONS = 4_095;
 export const W02_NODE_COUNT = 5_000;
 export const W02_MUTABLE_NODE_COUNT = W02_NODE_COUNT - 1;
 
-interface NativeMutationBatch {
+export interface NativeMutationBatch {
   readonly bytes: Uint8Array;
   readonly firstHandle: number;
   readonly lastHandle: number;
@@ -222,7 +227,7 @@ export function nativeRootBatch(
   );
 }
 
-function nativeTreeBatches(
+export function nativeTreeBatches(
   nodeCount: number,
   transaction: number,
   textForNode: (node: number) => string,
@@ -254,7 +259,7 @@ function nativeTreeBatches(
   return Object.freeze(batches);
 }
 
-function nativeUpdateBatches(
+export function nativeUpdateBatches(
   mutationCount: number,
   transaction: number,
   textForNode: (node: number) => string,
@@ -415,11 +420,6 @@ function waitForNativeReady(session: NativeCommitSession, transaction: string): 
   waitForNativeReadyCount(() => nativeReadyCount(session), transaction);
 }
 
-function waitForNativeReadyReceipt(session: NativeCommitSession, transaction: string): number {
-  waitForNativeReady(session, transaction);
-  return nativeReadyCount(session);
-}
-
 interface TimedPhase<Value> {
   readonly value: Value;
   readonly micros: number;
@@ -513,6 +513,20 @@ function drainNativeOutput(
   });
 }
 
+function nativeCompletionAccounting(
+  ready: NativeReadyReceipt,
+  eventCount: number,
+): NativeCompletionAccounting {
+  return {
+    drainBatchCount: 1,
+    drainDecodeCount: eventCount,
+    drainEventCount: eventCount,
+    firstReadyEdgeCount: ready.firstReadyEdgeCount,
+    firstReadyEdgeMicros: ready.firstReadyEdgeMicros,
+    readinessReadCount: ready.readinessReadCount,
+  };
+}
+
 export function nativeCommit(
   session: NativeCommitSession,
   bytes: Uint8Array,
@@ -543,12 +557,21 @@ export function nativeCommit(
     );
   }
   const readyPhase = timedPhase(phases, "native-scheduling-wait", nowMicros, () =>
-    waitForNativeReadyReceipt(session, acknowledgement.transaction),
+    waitForNativeReadyReceipt(
+      () => nativeReadyCount(session),
+      acknowledgement.transaction,
+      nowMicros ?? (() => 0),
+    ),
   );
   const drainPhase = timedPhase(phases, "native-completion-drain", nowMicros, () => {
     const events = session.drainEvents(128);
     const event = events.find((candidate) => candidate.transaction === acknowledgement.transaction);
-    return { event, eventCount: events.length };
+    return {
+      drainBatchCount: 1,
+      drainDecodeCount: events.length,
+      event,
+      eventCount: events.length,
+    };
   });
   const event = drainPhase.value.event;
   const projectionPhase = timedPhase(phases, "native-frame-projection", nowMicros, () => {
@@ -606,9 +629,10 @@ export function nativeCommit(
       schedulingWaitMicros: readyPhase.micros,
     },
     projection,
-    readyPhase.value,
+    readyPhase.value.readyEvents,
     drainPhase.value.eventCount,
     nodeCount,
+    nativeCompletionAccounting(readyPhase.value, drainPhase.value.eventCount),
   );
   return Object.freeze({
     acknowledgement,
@@ -761,80 +785,4 @@ export function recordNativeCounters(target: MutableCounters, commit: NativeWork
   target.nodesVisited += geometry.placements.length;
   target.queuePeak = Math.max(target.queuePeak, commit.acknowledgement.queued);
   target.writeCalls += output?.chunks ?? 0;
-}
-
-export function nativeTreeSweep(
-  mutationCount: number,
-  transaction: number,
-  phases: Record<BenchmarkPhase, number>,
-  nowMicros: () => number,
-): NativeTreeSweep {
-  return withNativeSession((session) => {
-    const commits: NativeWorkloadCommit[] = [];
-    let nextTransaction = transaction;
-    const baseBatches = nativeTreeBatches(
-      W02_NODE_COUNT,
-      nextTransaction,
-      (node) => `node-${node - 1}`,
-    );
-    for (const batch of baseBatches) {
-      commits.push(
-        nativeCommit(
-          session,
-          batch,
-          nativeContext("1", "1", 120, 40, "w02-base"),
-          phases,
-          nowMicros,
-          { completionReceipts: true },
-        ),
-      );
-      nextTransaction += 1;
-    }
-    const updateBatches = nativeUpdateBatches(
-      mutationCount,
-      nextTransaction,
-      (node) => `changed-${node - 2}`,
-    );
-    let requestedMutations = 0;
-    let firstHandle: number | null = null;
-    let lastHandle: number | null = null;
-    for (const batch of updateBatches) {
-      if (
-        batch.operationCount <= 0 ||
-        batch.firstHandle !== requestedMutations + 2 ||
-        batch.lastHandle !== batch.firstHandle + batch.operationCount - 1
-      ) {
-        throw new BenchmarkFailure(
-          "SYTUI_BENCHMARK_WORKLOAD_FAILED",
-          "native W02 mutation request range was not contiguous",
-        );
-      }
-      firstHandle ??= batch.firstHandle;
-      lastHandle = batch.lastHandle;
-      requestedMutations += batch.operationCount;
-      commits.push(
-        nativeCommit(
-          session,
-          batch.bytes,
-          nativeContext("2", "1", 120, 40, "w02-mutation"),
-          phases,
-          nowMicros,
-          { completionReceipts: true },
-        ),
-      );
-      nextTransaction += 1;
-    }
-    if (requestedMutations !== mutationCount) {
-      throw new BenchmarkFailure(
-        "SYTUI_BENCHMARK_WORKLOAD_FAILED",
-        `native W02 admitted ${requestedMutations} mutations, expected ${mutationCount}`,
-      );
-    }
-    return Object.freeze({
-      baseCommitCount: baseBatches.length,
-      commits: Object.freeze(commits),
-      requestedHandleRange: Object.freeze({ first: firstHandle, last: lastHandle }),
-      requestedMutations,
-    });
-  });
 }
