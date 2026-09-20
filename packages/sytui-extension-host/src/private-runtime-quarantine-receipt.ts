@@ -506,10 +506,11 @@ function retireNamedReceipt(
       operationBudget,
     );
     if (retired.outcome !== "retired") return false;
-    const finalizationBudget = createReceiptBudget();
-    syncReceiptParent(stageDescriptor, finalizationBudget);
-    syncReceiptParent(parentDescriptor, finalizationBudget);
+    const commitBudget = createReceiptBudget();
+    syncReceiptParent(stageDescriptor, commitBudget);
+    syncReceiptParent(parentDescriptor, commitBudget);
     if (!commitPrivateRuntimeCleanupStage(journal, stageStats.dev, stageStats.ino)) return false;
+    const finalizationBudget = createReceiptBudget();
     consumeReceiptWork(finalizationBudget);
     const staged = lstatSync(stage);
     const retained = fstatSync(descriptor, { bigint: false });
