@@ -2,7 +2,10 @@ import { mkdtempSync, opendirSync } from "node:fs";
 import { basename, join } from "node:path";
 import {
   PRIVATE_RUNTIME_TRASH_INITIALIZING_PREFIX,
+  PRIVATE_RUNTIME_CLEANUP_MAX_MS,
+  PRIVATE_RUNTIME_CLEANUP_MAX_WORK,
   capturePrivateRuntimeDirectoryOwnership,
+  createCleanupBudget,
   consumeCleanupBudget,
   privateRuntimePathExists,
   samePrivateRuntimeDirectoryOwnership,
@@ -11,7 +14,11 @@ import {
   type PrivateRuntimeTrashState,
 } from "./private-runtime-shared.ts";
 import { createPrivateRuntimeTrashReceipt } from "./private-runtime-quarantine-receipt.ts";
-import { removePrivateRuntimeDirectoryEntryAttested } from "./private-runtime-staging.ts";
+import { hasPrivateRuntimeCleanupJournal } from "./private-runtime-cleanup-journal.ts";
+import {
+  removeFreshPrivateRuntimeDirectory,
+  removePrivateRuntimeDirectoryEntryAttested,
+} from "./private-runtime-staging.ts";
 import { isPrivateRuntimeDirectoryEmpty } from "./private-runtime-tree.ts";
 
 const INITIALIZING_TRASH_PATTERN = new RegExp(
@@ -26,15 +33,46 @@ export function createPrivateRuntimeTrash(
   budget: CleanupBudget | null,
 ): { readonly path: string; readonly ownership: PrivateRuntimeDirectoryOwnership } {
   if (budget !== null) consumeCleanupBudget(budget);
+  if (!hasPrivateRuntimeCleanupJournal())
+    throw new Error("private runtime cleanup journal is unavailable");
   const path = mkdtempSync(join(parent, PRIVATE_RUNTIME_TRASH_INITIALIZING_PREFIX));
   const ownership = capturePrivateRuntimeDirectoryOwnership(path);
   if (ownership === null) throw new Error("private runtime quarantine trash is invalid");
-  createPrivateRuntimeTrashReceipt(
-    parent,
-    parentDescriptor,
-    { kind: "present", ownership },
-    budget,
-  );
+  try {
+    createPrivateRuntimeTrashReceipt(
+      parent,
+      parentDescriptor,
+      { kind: "present", ownership },
+      budget,
+    );
+  } catch (cause: unknown) {
+    const cleanupBudget =
+      budget ??
+      createCleanupBudget(PRIVATE_RUNTIME_CLEANUP_MAX_WORK, PRIVATE_RUNTIME_CLEANUP_MAX_MS);
+    try {
+      if (isPrivateRuntimeDirectoryEmpty(path, cleanupBudget)) {
+        if (
+          !removeFreshPrivateRuntimeDirectory(
+            parentDescriptor,
+            basename(path),
+            ownership,
+            cleanupBudget,
+            path,
+          )
+        )
+          removePrivateRuntimeDirectoryEntryAttested(
+            parentDescriptor,
+            basename(path),
+            ownership,
+            cleanupBudget,
+            path,
+          );
+      }
+    } catch {
+      // Preserve a residue that could not be removed with its current authority.
+    }
+    throw cause;
+  }
   return { path, ownership };
 }
 

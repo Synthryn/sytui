@@ -37,6 +37,16 @@ export function reservePrivateRuntimeCleanupStage(
   return { handle, kind, closed: false };
 }
 
+/** Check journal admission before creating an untracked receipt artifact. */
+export function hasPrivateRuntimeCleanupJournal(): boolean {
+  const handle = openNativeCleanupJournal();
+  try {
+    return handle.outcome === "retained";
+  } finally {
+    handle.close();
+  }
+}
+
 /** Commit one durable stage identity without accepting its caller path. */
 export function commitPrivateRuntimeCleanupStage(
   journal: PrivateRuntimeCleanupStageJournal,

@@ -63,7 +63,7 @@ export {
   reclaimPrivateRuntimeRemovalStages,
 } from "./private-runtime-removal-recovery.ts";
 
-function removeFreshPrivateRuntimeDirectory(
+export function removeFreshPrivateRuntimeDirectory(
   parentDescriptor: number,
   name: string,
   ownership: PrivateRuntimeDirectoryOwnership,

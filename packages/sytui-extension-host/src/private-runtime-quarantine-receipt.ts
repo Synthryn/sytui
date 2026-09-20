@@ -103,7 +103,6 @@ export function createPrivateRuntimeTrashReceipt(
     if (existing !== "invalid" && sameTrashState(existing, state)) return;
     throw new Error("private runtime trash receipt is occupied");
   }
-
   const temporary = createReceiptTemporary(parent, budget);
   let retired = false;
   try {
@@ -145,7 +144,33 @@ export function createPrivateRuntimeTrashReceipt(
   } finally {
     if (!retired)
       void retireNamedReceipt(parent, parentDescriptor, temporary.name, temporary.descriptor, null);
+    if (!retired) {
+      removeCreatedReceiptLink(temporary.path, parentDescriptor, temporary.descriptor);
+      removeCreatedReceiptLink(
+        join(parent, PRIVATE_RUNTIME_TRASH_RECEIPT),
+        parentDescriptor,
+        temporary.descriptor,
+      );
+    }
     closePrivateRuntimeDescriptor(temporary.descriptor);
+  }
+}
+
+function removeCreatedReceiptLink(
+  path: string,
+  parentDescriptor: number,
+  descriptor: number,
+): void {
+  try {
+    const expected = fstatSync(descriptor, { bigint: false });
+    if (!isPrivateRuntimeLockLinkStats(expected, 1) && !isPrivateRuntimeLockLinkStats(expected, 2))
+      return;
+    const current = lstatSync(path);
+    if (!samePrivateRuntimeIdentity(current, expected.dev, expected.ino)) return;
+    unlinkSync(path);
+    syncReceiptParent(parentDescriptor, null);
+  } catch {
+    // Preserve a replaced or otherwise unattested receipt for recovery.
   }
 }
 
