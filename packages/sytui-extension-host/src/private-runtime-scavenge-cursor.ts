@@ -5,6 +5,7 @@ import {
   lstatSync,
   mkdtempSync,
   openSync,
+  opendirSync,
   readSync,
   rmdirSync,
   unlinkSync,
@@ -29,12 +30,54 @@ import {
   type PrivateRuntimeRetirementAuthority,
 } from "./private-runtime-retirement.ts";
 import { decodeUtf8, encodeUtf8 } from "./trusted-bytes.ts";
-import type {
-  ScavengeCursor,
-  ScavengeCursorEntry,
-  ScavengeCursorLocation,
-  ScavengeParent,
+import { removePrivateRuntimeDirectoryEntryAttested } from "./private-runtime-staging.ts";
+import {
+  hasScavengeScanBudget,
+  processScavengeCandidate,
+  type ScavengeAction,
+  type ScavengeCandidate,
+  type ScavengeScanState,
+  type ScavengeCursor,
+  type ScavengeCursorEntry,
+  type ScavengeCursorLocation,
+  type ScavengeParent,
 } from "./private-runtime-scavenge.ts";
+
+export function processActiveScavengeCandidate(
+  state: ScavengeScanState,
+  parent: ScavengeParent,
+  cursor: ScavengeCursor,
+  candidate: ScavengeCandidate | null,
+  scavengeRuntimeDirectory: ScavengeAction,
+  scavengeRuntimeQuarantine: ScavengeAction,
+  budget: CleanupBudget,
+): void {
+  if (candidate === null || !state.anchorFound) return;
+  const survived = processScavengeCandidate(
+    parent,
+    candidate,
+    scavengeRuntimeDirectory,
+    scavengeRuntimeQuarantine,
+    budget,
+  );
+  if (survived !== null) {
+    const nextCursor: ScavengeCursorEntry = {
+      ...survived,
+      partition: cursor.partition,
+      restarts:
+        cursor.kind === "entry" && survived.name === cursor.name
+          ? Math.min(PRIVATE_RUNTIME_CURSOR_MAX_RESTARTS, cursor.restarts + 1)
+          : cursor.kind === "entry"
+            ? cursor.restarts
+            : 0,
+    };
+    state.resumeCursor = nextCursor;
+    state.activeSurvivor = nextCursor;
+  } else if (cursor.kind === "entry" && candidate.name === cursor.name) {
+    state.activeSurvivor = null;
+    state.resumeCursor = { kind: "start", partition: cursor.partition };
+  }
+}
 
 export const PRIVATE_RUNTIME_CURSOR_FILE = ".sytui-scavenge-cursor" as const;
 export const PRIVATE_RUNTIME_CURSOR_BYTES = 512;
@@ -463,4 +506,119 @@ export function matchesScavengeCursorLocation(location: ScavengeCursorLocation):
 
 function isErrno(cause: unknown, code: string): boolean {
   return cause instanceof Error && "code" in cause && cause.code === code;
+}
+
+export function recoverScavengeCursorRetiredStages(
+  parent: ScavengeParent,
+  budget: CleanupBudget,
+): void {
+  const location = parent.cursor;
+  if (location === null || !matchesScavengeCursorLocation(location)) return;
+  let directory: ReturnType<typeof opendirSync> | null = null;
+  try {
+    directory = opendirSync(location.path, { bufferSize: 8 });
+    while (hasScavengeScanBudget(budget)) {
+      const entry = directory.readSync();
+      if (entry === null) return;
+      if (!entry.isDirectory() || !PRIVATE_RUNTIME_CURSOR_RETIRED_PATTERN.test(entry.name))
+        continue;
+      consumeCleanupBudget(budget);
+      recoverScavengeCursorRetiredStage(location, entry.name, budget);
+    }
+  } catch {
+    // Crash residue remains until a later bounded startup recovery.
+  } finally {
+    try {
+      directory?.closeSync();
+    } catch {
+      // The descriptor may already be closed after a read error.
+    }
+  }
+}
+
+function recoverScavengeCursorRetiredStage(
+  location: ScavengeCursorLocation,
+  name: string,
+  budget: CleanupBudget,
+): void {
+  const stagePath = join(location.path, name);
+  let stageDescriptor: number | null = null;
+  try {
+    const stageStats = lstatSync(stagePath);
+    if (!stageStats.isDirectory()) return;
+    stageDescriptor = openSync(
+      stagePath,
+      constants.O_RDONLY | (constants.O_DIRECTORY ?? 0) | PRIVATE_RUNTIME_NOFOLLOW,
+    );
+    const retained = fstatSync(stageDescriptor, { bigint: false });
+    if (
+      !isPrivateRuntimeDirectoryStats(retained) ||
+      retained.dev !== stageStats.dev ||
+      retained.ino !== stageStats.ino
+    )
+      return;
+    const entries = readScavengeCursorRetiredEntries(stagePath, budget);
+    if (entries === null || entries.some((entry) => entry !== PRIVATE_RUNTIME_CURSOR_FILE)) return;
+    const stagedCursor = join(stagePath, PRIVATE_RUNTIME_CURSOR_FILE);
+    const stagedStats = lstatSync(stagedCursor);
+    if (!isPrivateRuntimeLockStats(stagedStats) || stagedStats.nlink !== 1) return;
+    const canonical = inspectScavengeCursorPath(join(location.path, PRIVATE_RUNTIME_CURSOR_FILE));
+    if (canonical === "missing") {
+      const retired = retirePrivateRuntimeEntry(
+        stagedCursor,
+        stagedStats.dev,
+        stagedStats.ino,
+        join(location.path, PRIVATE_RUNTIME_CURSOR_FILE),
+        location.descriptor,
+        location.device,
+        location.inode,
+        budget,
+        { path: location.path, device: location.device, inode: location.inode },
+      );
+      if (retired.outcome !== "retired") return;
+    } else if (canonical === "valid") {
+      consumeCleanupBudget(budget);
+      const current = lstatSync(stagedCursor);
+      if (current.dev !== stagedStats.dev || current.ino !== stagedStats.ino) return;
+      unlinkSync(stagedCursor);
+    } else return;
+    closePrivateRuntimeDescriptor(stageDescriptor);
+    stageDescriptor = null;
+    removePrivateRuntimeDirectoryEntryAttested(
+      location.descriptor,
+      name,
+      { directoryDevice: retained.dev, directoryInode: retained.ino },
+      budget,
+      stagePath,
+    );
+  } catch {
+    // Preserve a stage whose identity or contents cannot be re-attested.
+  } finally {
+    if (stageDescriptor !== null) closePrivateRuntimeDescriptor(stageDescriptor);
+  }
+}
+
+function readScavengeCursorRetiredEntries(
+  stagePath: string,
+  budget: CleanupBudget,
+): readonly string[] | null {
+  let directory: ReturnType<typeof opendirSync> | null = null;
+  try {
+    directory = opendirSync(stagePath, { bufferSize: 4 });
+    const entries: string[] = [];
+    while (true) {
+      consumeCleanupBudget(budget);
+      const entry = directory.readSync();
+      if (entry === null) return entries;
+      entries.push(entry.name);
+    }
+  } catch {
+    return null;
+  } finally {
+    try {
+      directory?.closeSync();
+    } catch {
+      // The descriptor may already be closed after a read error.
+    }
+  }
 }

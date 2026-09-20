@@ -5,7 +5,6 @@ import {
   mkdirSync,
   openSync,
   opendirSync,
-  unlinkSync,
   type Stats,
 } from "node:fs";
 import { dirname, join } from "node:path";
@@ -20,8 +19,6 @@ import {
   PRIVATE_RUNTIME_SCAVENGE_MAX_WORK,
   closePrivateRuntimeDescriptor,
   createCleanupBudget,
-  isPrivateRuntimeDirectoryStats,
-  isPrivateRuntimeLockStats,
   reclaimPrivateRuntimeRemovalStage,
   reclaimPrivateRuntimeOwnerlessStaging,
   type CleanupBudget,
@@ -33,26 +30,24 @@ import {
   isPrivateRuntimeRootStats,
   privateRuntimeCursorDirectory,
 } from "./private-runtime-shared.ts";
-import { retirePrivateRuntimeEntry } from "./private-runtime-retirement.ts";
 import {
   defaultScavengeRuntimeRoot,
   ensureScavengeRootMarker,
   PRIVATE_RUNTIME_SCAVENGE_ROOT_MARKER,
   removeScavengeRootMarker,
 } from "./private-runtime-scavenge-root.ts";
-import { removePrivateRuntimeDirectoryEntryAttested } from "./private-runtime-staging.ts";
 import {
   PRIVATE_RUNTIME_CURSOR_FILE,
   PRIVATE_RUNTIME_CURSOR_MAX_RESTARTS,
   PRIVATE_RUNTIME_CURSOR_PARTITIONS,
-  PRIVATE_RUNTIME_CURSOR_RETIRED_PATTERN,
   PRIVATE_RUNTIME_CURSOR_TEMP_PREFIX,
   partitionForName,
   readScavengeCursor,
   writeScavengeCursor,
   removeScavengeCursor,
   inspectScavengeCursorPath,
-  matchesScavengeCursorLocation,
+  recoverScavengeCursorRetiredStages,
+  processActiveScavengeCandidate,
 } from "./private-runtime-scavenge-cursor.ts";
 
 const PRIVATE_RUNTIME_DIRECTORY_MAX_WORK = PRIVATE_RUNTIME_SCAVENGE_MAX_WORK;
@@ -103,7 +98,7 @@ export interface ScavengeCursorStart {
 
 export type ScavengeCursor = ScavengeCursorEntry | ScavengeCursorStart;
 
-interface ScavengeCandidate {
+export interface ScavengeCandidate {
   readonly name: string;
   readonly kind: "runtime" | "quarantine" | "ownerless-staging" | "removal-stage";
   readonly pid: number | null;
@@ -116,9 +111,19 @@ interface ScavengeScan {
   readonly resumeCursor: ScavengeCursor;
   readonly priorityRetryCursor: ScavengeCursorEntry | null;
   readonly activeSurvivor: ScavengeCursorEntry | null;
-  readonly candidateSeen: boolean;
   readonly restartFromStart: boolean;
 }
+
+export interface ScavengeScanState {
+  anchorFound: boolean;
+  resumeCursor: ScavengeCursor;
+  activeSurvivor: ScavengeCursorEntry | null;
+  priorityEntries: number;
+  priorityRetryCursor: ScavengeCursorEntry | null;
+  restartFromStart: boolean;
+}
+
+type ScavengeAnchorDecision = "skip" | "process" | "stop";
 
 type ScavengeAnchor =
   | { readonly kind: "before" }
@@ -201,45 +206,28 @@ function scanScavengeRoot(
   scavengeRuntimeQuarantine: ScavengeAction,
   budget: CleanupBudget,
 ): ScavengeScan {
-  let root: ReturnType<typeof opendirSync> | null = null;
-  let anchorFound = cursor.kind === "start";
-  let reachedEnd = false;
-  let resumeCursor: ScavengeCursor = cursor;
-  let activeSurvivor = cursor.kind === "entry" ? cursor : null;
-  let priorityRetryCursor: ScavengeCursorEntry | null = null;
-  let candidateSeen = false;
-  let restartFromStart = false;
-  let priorityEntries = 0;
+  const state: ScavengeScanState = {
+    anchorFound: cursor.kind === "start",
+    resumeCursor: cursor,
+    activeSurvivor: cursor.kind === "entry" ? cursor : null,
+    priorityEntries: 0,
+    priorityRetryCursor: null,
+    restartFromStart: false,
+  };
   const priorityBudget = createPriorityBudget(budget);
   const priorityProcessed = new Set<string>();
-  let persistedRetryResult: ScavengeCursorEntry | null = null;
-  if (persistedPriorityRetryCursor !== null) {
-    const candidate = scavengeCandidate(persistedPriorityRetryCursor.name);
-    const identity =
-      candidate === null
-        ? null
-        : readScavengeEntryIdentity(parent.path, candidate.name, priorityBudget);
-    if (
-      candidate !== null &&
-      identity !== null &&
-      identity.device64 === persistedPriorityRetryCursor.device &&
-      identity.inode64 === persistedPriorityRetryCursor.inode
-    ) {
-      priorityProcessed.add(candidate.name);
-      priorityEntries = 1;
-      persistedRetryResult = scavengeCandidateEntry(
-        parent,
-        candidate,
-        identity,
-        scavengeRuntimeDirectory,
-        scavengeRuntimeQuarantine,
-        priorityBudget,
-      );
-      budget.work += priorityBudget.work;
-      if (persistedRetryResult !== null) candidateSeen = true;
-    }
-  }
-  let retainedPriorityRetryCursor = persistedRetryResult;
+  consumePersistedPriorityRetry(
+    state,
+    parent,
+    persistedPriorityRetryCursor,
+    scavengeRuntimeDirectory,
+    scavengeRuntimeQuarantine,
+    budget,
+    priorityBudget,
+    priorityProcessed,
+  );
+  let reachedEnd = false;
+  let root: ReturnType<typeof opendirSync> | null = null;
   try {
     root = opendirSync(parent.path, { bufferSize: 16 });
     let partitionEntries = 0;
@@ -252,15 +240,9 @@ function scanScavengeRoot(
         reachedEnd = true;
         break;
       }
-      if (
-        entry.name === PRIVATE_RUNTIME_CURSOR_FILE ||
-        entry.name.startsWith(PRIVATE_RUNTIME_CURSOR_TEMP_PREFIX) ||
-        entry.name === PRIVATE_RUNTIME_SCAVENGE_ROOT_MARKER
-      )
-        continue;
+      if (isScavengeStateEntry(entry.name)) continue;
       const candidate = entry.isDirectory() ? scavengeCandidate(entry.name) : null;
-      const activePartition = partitionForName(entry.name) === cursor.partition;
-      if (!activePartition) {
+      if (partitionForName(entry.name) !== cursor.partition) {
         const priority = processPriorityScanEntry(
           parent,
           entry.name,
@@ -270,87 +252,115 @@ function scanScavengeRoot(
           budget,
           priorityBudget,
           priorityProcessed,
-          priorityEntries,
+          state.priorityEntries,
         );
-        priorityEntries = priority.nextEntries;
-        if (priority.survived !== null) {
-          retainedPriorityRetryCursor = priority.survived;
-          candidateSeen = true;
-        }
+        state.priorityEntries = priority.nextEntries;
+        if (priority.survived !== null) state.priorityRetryCursor = priority.survived;
         continue;
       }
       partitionEntries += 1;
       consumeCleanupBudget(budget);
-      if (!anchorFound && cursor.kind === "entry" && entry.name === cursor.name) {
-        const anchor = resolveScavengeAnchor(parent, cursor, entry.name, budget);
-        if (anchor.kind === "before") {
-          activeSurvivor = null;
-          if (candidate !== null) candidateSeen = true;
-          continue;
-        }
-        if (anchor.kind === "restart" || anchor.kind === "rotate") {
-          activeSurvivor = null;
-          restartFromStart = anchor.kind === "restart";
-          resumeCursor = anchor.cursor;
-          break;
-        }
-        if (anchor.cursor !== undefined) {
-          anchorFound = true;
-          resumeCursor = anchor.cursor;
-          if (anchor.kind === "anchor") continue;
-        }
-      }
-      if (!anchorFound) {
-        if (candidate !== null) candidateSeen = true;
-        continue;
-      }
-      if (candidate === null) continue;
-      candidateSeen = true;
-      const survived = processScavengeCandidate(
+      const decision = processScavengeAnchor(state, parent, cursor, entry.name, candidate, budget);
+      if (decision === "stop") break;
+      if (decision === "skip") continue;
+      processActiveScavengeCandidate(
+        state,
         parent,
+        cursor,
         candidate,
         scavengeRuntimeDirectory,
         scavengeRuntimeQuarantine,
         budget,
       );
-      if (survived !== null) {
-        resumeCursor = {
-          ...survived,
-          partition: cursor.partition,
-          restarts:
-            cursor.kind === "entry" && survived.name === cursor.name
-              ? Math.min(PRIVATE_RUNTIME_CURSOR_MAX_RESTARTS, cursor.restarts + 1)
-              : cursor.kind === "entry"
-                ? cursor.restarts
-                : 0,
-        };
-        activeSurvivor = resumeCursor;
-      } else if (cursor.kind === "entry" && candidate.name === cursor.name) {
-        activeSurvivor = null;
-        resumeCursor = { kind: "start", partition: cursor.partition };
-      }
     }
   } catch {
     // A bounded scavenger leaves unresolved entries for the next process.
   } finally {
-    if (root !== null) {
-      try {
-        root.closeSync();
-      } catch {
-        // The root descriptor may already have been closed after a read error.
-      }
+    try {
+      root?.closeSync();
+    } catch {
+      // The root descriptor may already have been closed after a read error.
     }
   }
-  if (!anchorFound && cursor.kind === "entry") activeSurvivor = null;
+  if (!state.anchorFound && cursor.kind === "entry") state.activeSurvivor = null;
   return {
-    anchorFound,
+    anchorFound: state.anchorFound,
     reachedEnd,
-    resumeCursor,
-    priorityRetryCursor: retainedPriorityRetryCursor,
-    activeSurvivor,
-    candidateSeen,
-    restartFromStart,
+    resumeCursor: state.resumeCursor,
+    priorityRetryCursor: state.priorityRetryCursor,
+    activeSurvivor: state.activeSurvivor,
+    restartFromStart: state.restartFromStart,
   };
+}
+
+function isScavengeStateEntry(name: string): boolean {
+  return (
+    name === PRIVATE_RUNTIME_CURSOR_FILE ||
+    name.startsWith(PRIVATE_RUNTIME_CURSOR_TEMP_PREFIX) ||
+    name === PRIVATE_RUNTIME_SCAVENGE_ROOT_MARKER
+  );
+}
+
+function consumePersistedPriorityRetry(
+  state: ScavengeScanState,
+  parent: ScavengeParent,
+  retry: ScavengeCursorEntry | null,
+  scavengeRuntimeDirectory: ScavengeAction,
+  scavengeRuntimeQuarantine: ScavengeAction,
+  budget: CleanupBudget,
+  priorityBudget: CleanupBudget,
+  priorityProcessed: Set<string>,
+): void {
+  if (retry === null) return;
+  const candidate = scavengeCandidate(retry.name);
+  const identity =
+    candidate === null
+      ? null
+      : readScavengeEntryIdentity(parent.path, candidate.name, priorityBudget);
+  if (
+    candidate === null ||
+    identity === null ||
+    identity.device64 !== retry.device ||
+    identity.inode64 !== retry.inode
+  )
+    return;
+  priorityProcessed.add(candidate.name);
+  state.priorityEntries = 1;
+  state.priorityRetryCursor = scavengeCandidateEntry(
+    parent,
+    candidate,
+    identity,
+    scavengeRuntimeDirectory,
+    scavengeRuntimeQuarantine,
+    priorityBudget,
+  );
+  budget.work += priorityBudget.work;
+}
+
+function processScavengeAnchor(
+  state: ScavengeScanState,
+  parent: ScavengeParent,
+  cursor: ScavengeCursor,
+  name: string,
+  candidate: ScavengeCandidate | null,
+  budget: CleanupBudget,
+): ScavengeAnchorDecision {
+  if (state.anchorFound || cursor.kind !== "entry") return "process";
+  if (name !== cursor.name) return "skip";
+  const anchor = resolveScavengeAnchor(parent, cursor, name, budget);
+  if (anchor.kind === "before") {
+    state.activeSurvivor = null;
+    return "skip";
+  }
+  if (anchor.kind === "restart" || anchor.kind === "rotate") {
+    state.activeSurvivor = null;
+    state.restartFromStart = anchor.kind === "restart";
+    state.resumeCursor = anchor.cursor;
+    return "stop";
+  }
+  state.anchorFound = true;
+  state.resumeCursor = anchor.cursor;
+  return anchor.kind === "anchor" ? "skip" : "process";
 }
 
 interface PriorityScanResult {
@@ -458,7 +468,7 @@ function resolveScavengeAnchor(
   };
 }
 
-function processScavengeCandidate(
+export function processScavengeCandidate(
   parent: ScavengeParent,
   candidate: ScavengeCandidate,
   scavengeRuntimeDirectory: ScavengeAction,
@@ -569,7 +579,7 @@ function runScavengeDirectory(
   }
 }
 
-function hasScavengeScanBudget(budget: CleanupBudget): boolean {
+export function hasScavengeScanBudget(budget: CleanupBudget): boolean {
   return (
     budget.work + PRIVATE_RUNTIME_CURSOR_RESERVE_WORK < budget.maxWork &&
     process.hrtime.bigint() + PRIVATE_RUNTIME_CURSOR_RESERVE_NS < budget.deadline
@@ -691,6 +701,10 @@ function ensurePrivateRuntimeCursorDirectory(path: string): boolean {
   }
 }
 
+function isErrno(cause: unknown, code: string): boolean {
+  return cause instanceof Error && "code" in cause && cause.code === code;
+}
+
 function isPrivateRuntimeCursorParentStats(stats: Stats): boolean {
   const uid = currentUserId();
   return (
@@ -765,128 +779,4 @@ function scavengeCandidate(name: string): ScavengeCandidate | null {
   return name.startsWith(PRIVATE_RUNTIME_REMOVE_STAGE_PREFIX)
     ? { name, kind: "removal-stage", pid: null, ownerStartToken: null }
     : null;
-}
-
-function recoverScavengeCursorRetiredStages(parent: ScavengeParent, budget: CleanupBudget): void {
-  const location = parent.cursor;
-  if (location === null || !matchesScavengeCursorLocation(location)) return;
-  let directory: ReturnType<typeof opendirSync> | null = null;
-  try {
-    directory = opendirSync(location.path, { bufferSize: 8 });
-    while (hasScavengeScanBudget(budget)) {
-      const entry = directory.readSync();
-      if (entry === null) return;
-      if (!entry.isDirectory() || !PRIVATE_RUNTIME_CURSOR_RETIRED_PATTERN.test(entry.name))
-        continue;
-      consumeCleanupBudget(budget);
-      recoverScavengeCursorRetiredStage(location, entry.name, budget);
-    }
-  } catch {
-    // Crash residue remains until a later bounded startup recovery.
-  } finally {
-    if (directory !== null) {
-      try {
-        directory.closeSync();
-      } catch {
-        // The descriptor may already be closed after a read failure.
-      }
-    }
-  }
-}
-
-function recoverScavengeCursorRetiredStage(
-  location: ScavengeCursorLocation,
-  name: string,
-  budget: CleanupBudget,
-): void {
-  const stagePath = join(location.path, name);
-  let stageDescriptor: number | null = null;
-  try {
-    const stageStats = lstatSync(stagePath);
-    if (!stageStats.isDirectory()) return;
-    stageDescriptor = openSync(
-      stagePath,
-      constants.O_RDONLY | (constants.O_DIRECTORY ?? 0) | PRIVATE_RUNTIME_NOFOLLOW,
-    );
-    const retained = fstatSync(stageDescriptor, { bigint: false });
-    if (
-      !isPrivateRuntimeDirectoryStats(retained) ||
-      retained.dev !== stageStats.dev ||
-      retained.ino !== stageStats.ino
-    )
-      return;
-    const entries = readScavengeCursorRetiredEntries(stagePath, budget);
-    if (entries === null || entries.some((entry) => entry !== PRIVATE_RUNTIME_CURSOR_FILE)) return;
-    const stagedCursor = join(stagePath, PRIVATE_RUNTIME_CURSOR_FILE);
-    if (entries.includes(PRIVATE_RUNTIME_CURSOR_FILE)) {
-      const stagedStats = lstatSync(stagedCursor);
-      if (!isPrivateRuntimeLockStats(stagedStats) || stagedStats.nlink !== 1) return;
-      const canonical = inspectScavengeCursorPath(join(location.path, PRIVATE_RUNTIME_CURSOR_FILE));
-      if (canonical === "missing") {
-        const retired = retirePrivateRuntimeEntry(
-          stagedCursor,
-          stagedStats.dev,
-          stagedStats.ino,
-          join(location.path, PRIVATE_RUNTIME_CURSOR_FILE),
-          location.descriptor,
-          location.device,
-          location.inode,
-          budget,
-          { path: location.path, device: location.device, inode: location.inode },
-        );
-        if (retired.outcome !== "retired") return;
-      } else if (canonical === "valid") {
-        consumeCleanupBudget(budget);
-        const current = lstatSync(stagedCursor);
-        if (current.dev !== stagedStats.dev || current.ino !== stagedStats.ino) return;
-        unlinkSync(stagedCursor);
-      } else {
-        return;
-      }
-    }
-    if (stageDescriptor !== null) closePrivateRuntimeDescriptor(stageDescriptor);
-    stageDescriptor = null;
-    removePrivateRuntimeDirectoryEntryAttested(
-      location.descriptor,
-      name,
-      { directoryDevice: retained.dev, directoryInode: retained.ino },
-      budget,
-      stagePath,
-    );
-  } catch {
-    // Preserve a stage whose identity or contents cannot be re-attested.
-  } finally {
-    if (stageDescriptor !== null) closePrivateRuntimeDescriptor(stageDescriptor);
-  }
-}
-
-function readScavengeCursorRetiredEntries(
-  stagePath: string,
-  budget: CleanupBudget,
-): readonly string[] | null {
-  let directory: ReturnType<typeof opendirSync> | null = null;
-  try {
-    directory = opendirSync(stagePath, { bufferSize: 4 });
-    const entries: string[] = [];
-    while (true) {
-      consumeCleanupBudget(budget);
-      const entry = directory.readSync();
-      if (entry === null) return entries;
-      entries.push(entry.name);
-    }
-  } catch {
-    return null;
-  } finally {
-    if (directory !== null) {
-      try {
-        directory.closeSync();
-      } catch {
-        // The descriptor may already be closed after a read failure.
-      }
-    }
-  }
-}
-
-function isErrno(cause: unknown, code: string): boolean {
-  return cause instanceof Error && "code" in cause && cause.code === code;
 }

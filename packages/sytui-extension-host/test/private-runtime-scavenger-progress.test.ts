@@ -79,6 +79,44 @@ describe("private runtime scavenger progress", () => {
   });
 
   it.skipIf(!supportedRuntime)(
+    "retries a partition-63 survivor instead of retaining a skipped anchor",
+    async () => {
+      const runtimeRoot = mkdtempSync(join(tmpdir(), "sytui-partition-63-retry-"));
+      const scavengeUrl = pathToFileURL(
+        fileURLToPath(new URL("../src/private-runtime-scavenge.ts", import.meta.url)),
+      ).href;
+      const cursorUrl = pathToFileURL(
+        fileURLToPath(new URL("../src/private-runtime-scavenge-cursor.ts", import.meta.url)),
+      ).href;
+      const source = [
+        'import { chmodSync, existsSync, lstatSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";',
+        'import { join } from "node:path";',
+        `const root = ${JSON.stringify(runtimeRoot)};`,
+        `const scavengeUrl = ${JSON.stringify(scavengeUrl)};`,
+        `const cursorUrl = ${JSON.stringify(cursorUrl)};`,
+        "const { partitionForName } = await import(cursorUrl);",
+        "let candidate = null; for (let index = 0; index < 100_000; index += 1) { const name = `sytui-node-worker-2000000000-tail${String(index)}`; if (partitionForName(name) === 63) { candidate = name; break; } }",
+        "if (candidate === null) process.exit(71);",
+        "const candidatePath = join(root, candidate); mkdirSync(candidatePath, 0o700);",
+        "const stats = lstatSync(candidatePath); const cursorPath = join(root, '.sytui-scavenge-cursor'); writeFileSync(cursorPath, `sytui-scavenge-cursor-v3\\npartition=63\\nstart\\n`); chmodSync(cursorPath, 0o600);",
+        "let remove = false; const { scavengePrivateRuntimeDirectories } = await import(scavengeUrl); const run = () => scavengePrivateRuntimeDirectories((directory) => { if (remove && directory.endsWith(candidate)) rmSync(directory, { recursive: true, force: true }); }, () => {}); run();",
+        "const firstCursor = readFileSync(join(root, '.sytui-scavenge-cursor'), 'utf8'); remove = true; run();",
+        "process.stdout.write(JSON.stringify({ candidate, stats: stats.ino > 0, firstRetry: firstCursor.includes('restarts=1'), removed: !existsSync(candidatePath), cursor: existsSync(join(root, '.sytui-scavenge-cursor')) }));",
+      ].join("\n");
+      try {
+        const result = await runProbe(source, testEnvironment(runtimeRoot));
+        expect(result.status).toBe(0);
+        expect(result.stderr).toBe("");
+        expect(result.stdout).toMatch(
+          /^\{"candidate":"[A-Za-z0-9._-]+","stats":true,"firstRetry":true,"removed":true,"cursor":false\}$/u,
+        );
+      } finally {
+        rmSync(runtimeRoot, { recursive: true, force: true });
+      }
+    },
+  );
+
+  it.skipIf(!supportedRuntime)(
     "publishes v3 before an EOF removal failure migrates v2",
     async () => {
       const runtimeRoot = mkdtempSync(join(tmpdir(), "sytui-cursor-v2-eof-"));
@@ -86,7 +124,7 @@ describe("private runtime scavenger progress", () => {
         fileURLToPath(new URL("../src/private-runtime-scavenge.ts", import.meta.url)),
       ).href;
       const source = [
-        'import fs, { chmodSync, existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";',
+        'import fs, { chmodSync, existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";',
         'import { syncBuiltinESMExports } from "node:module";',
         'import { join } from "node:path";',
         `const root = ${JSON.stringify(runtimeRoot)};`,
@@ -97,6 +135,7 @@ describe("private runtime scavenger progress", () => {
         "const stats = lstatSync(anchor);",
         "const cursorPath = join(realpathSync(root), '.sytui-scavenge-cursor');",
         "writeFileSync(cursorPath, `sytui-scavenge-cursor-v2\\nname=${anchorName}\\ndev=${String(stats.dev)}\\nino=${String(stats.ino)}\\n`);",
+        "rmSync(anchor, { recursive: true, force: true });",
         "chmodSync(cursorPath, 0o600);",
         "const originalUnlink = fs.unlinkSync;",
         "let blocked = false;",
