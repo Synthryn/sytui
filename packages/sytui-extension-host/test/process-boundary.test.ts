@@ -981,10 +981,11 @@ describe("production process boundary launchers", () => {
   );
 
   it.skipIf(process.platform !== "darwin")(
-    "attests the macOS temporary-root symlink without scavenging shared residue",
+    "attests a fresh private macOS temporary root without shared residue",
     async () => {
       const home = mkdtempSync(join(tmpdir(), "sytui-production-home-"));
       const runtimeRoot = mkdtempSync(join(tmpdir(), "sytui-production-scavenge-"));
+      const productionTmpRoot = mkdtempSync(join(tmpdir(), "sytui-production-tmp-"));
       const sharedUrl = pathToFileURL(
         fileURLToPath(new URL("../src/private-runtime-shared.ts", import.meta.url)),
       ).href;
@@ -993,16 +994,19 @@ describe("production process boundary launchers", () => {
       ).href;
       const productionSource = [
         'import { existsSync, lstatSync, readdirSync } from "node:fs";',
+        'import { dirname } from "node:path";',
         `const { PRIVATE_RUNTIME_ROOT, isPrivateRuntimeRootAttested } = await import(${JSON.stringify(sharedUrl)});`,
         `const { initializePrivateRuntime } = await import(${JSON.stringify(privateRuntimeUrl)});`,
-        "let before = []; try { before = readdirSync(PRIVATE_RUNTIME_ROOT).sort(); } catch {}",
+        "const beforeRoot = existsSync(PRIVATE_RUNTIME_ROOT);",
         "let scavengeCalls = 0;",
         "const noOpScavenge = () => { scavengeCalls += 1; };",
         "initializePrivateRuntime(noOpScavenge);",
-        "const after = readdirSync(PRIVATE_RUNTIME_ROOT).sort();",
         "const target = lstatSync(PRIVATE_RUNTIME_ROOT);",
-        "const link = lstatSync('/tmp');",
-        "process.stdout.write(JSON.stringify({ root: PRIVATE_RUNTIME_ROOT, attested: isPrivateRuntimeRootAttested(), link: link.isSymbolicLink(), userRoot: PRIVATE_RUNTIME_ROOT.startsWith('/private/tmp/sytui-private-runtime-'), targetRoot: target.uid === process.getuid(), targetDirectory: target.isDirectory(), targetMode: (target.mode & 0o7777) === 0o700, scavengeCalls, residueUnchanged: JSON.stringify(before) === JSON.stringify(after) }));",
+        "const configuredParent = lstatSync(process.env.TMPDIR ?? '');",
+        "const runtimeParent = lstatSync(dirname(PRIVATE_RUNTIME_ROOT));",
+        "const freshParentEntries = readdirSync(process.env.TMPDIR ?? '');",
+        "const rootName = PRIVATE_RUNTIME_ROOT.slice(PRIVATE_RUNTIME_ROOT.lastIndexOf('/') + 1);",
+        "process.stdout.write(JSON.stringify({ root: PRIVATE_RUNTIME_ROOT, attested: isPrivateRuntimeRootAttested(), beforeRoot, freshParent: configuredParent.dev === runtimeParent.dev && configuredParent.ino === runtimeParent.ino, freshParentClean: freshParentEntries.length === 1 && freshParentEntries[0] === rootName, notSharedRoot: !/^\\/private\\/tmp\\/sytui-private-runtime-\\d+$/u.test(PRIVATE_RUNTIME_ROOT), targetRoot: target.uid === process.getuid(), targetDirectory: target.isDirectory(), targetMode: (target.mode & 0o7777) === 0o700, scavengeCalls }));",
       ].join("\n");
       const isolatedSource = [
         'import { chmodSync, existsSync, mkdtempSync, writeFileSync } from "node:fs";',
@@ -1022,14 +1026,14 @@ describe("production process boundary launchers", () => {
         const production = await runConcurrentWorkerProbe(productionSource, {
           ...process.env,
           NODE_ENV: "production",
-          TMPDIR: "/tmp",
+          TMPDIR: productionTmpRoot,
           HOME: home,
           SYTUI_TEST_PRIVATE_RUNTIME_ROOT: "",
         });
         expect(production.status).toBe(0);
         expect(production.stderr).toBe("");
         expect(production.stdout).toMatch(
-          /^\{"root":"\/private\/tmp\/sytui-private-runtime-\d+","attested":true,"link":true,"userRoot":true,"targetRoot":true,"targetDirectory":true,"targetMode":true,"scavengeCalls":1,"residueUnchanged":true\}$/u,
+          /^\{"root":"\/private\/tmp\/sytui-production-tmp-[A-Za-z0-9]+\/sytui-private-runtime-\d+","attested":true,"beforeRoot":false,"freshParent":true,"freshParentClean":true,"notSharedRoot":true,"targetRoot":true,"targetDirectory":true,"targetMode":true,"scavengeCalls":1\}$/u,
         );
         const isolated = await runConcurrentWorkerProbe(isolatedSource, {
           ...process.env,
@@ -1046,6 +1050,7 @@ describe("production process boundary launchers", () => {
       } finally {
         rmSync(home, { recursive: true, force: true });
         rmSync(runtimeRoot, { recursive: true, force: true });
+        rmSync(productionTmpRoot, { recursive: true, force: true });
       }
     },
   );
