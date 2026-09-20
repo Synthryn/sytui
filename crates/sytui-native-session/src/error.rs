@@ -1,5 +1,6 @@
 //! Typed errors for the private Node-API boundary.
 
+#[cfg(feature = "napi")]
 use napi::{Error as NapiError, Status};
 use sytui_protocol::CellSurfaceErrorKind;
 
@@ -29,6 +30,7 @@ impl BindingErrorKind {
         }
     }
 
+    #[cfg(feature = "napi")]
     const fn status(self) -> Status {
         match self {
             Self::InvalidInput | Self::InvalidState => Status::InvalidArg,
@@ -112,6 +114,7 @@ impl BindingError {
     }
 }
 
+#[cfg(feature = "napi")]
 impl From<BindingError> for NapiError {
     fn from(error: BindingError) -> Self {
         let reason = format!("{}: {}", error.code(), error.message);

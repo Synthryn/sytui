@@ -1,7 +1,11 @@
 //! Shared native boundary records and frame projections.
 
+#[cfg(feature = "napi")]
 use napi::bindgen_prelude::Buffer;
+#[cfg(feature = "napi")]
 use napi_derive::napi;
+#[cfg(not(feature = "napi"))]
+type Buffer = Vec<u8>;
 use std::collections::{BTreeMap, BTreeSet};
 use sytui_engine::{
     CellRole, CommittedFrame, CursorLocation, CursorShape, LayoutPlacement, LayoutRect,
@@ -24,7 +28,7 @@ const SELECTION_BACKGROUND_CODE: u64 = 5;
 
 /// Synchronous acknowledgement returned after a mutation batch is accepted.
 #[derive(Debug)]
-#[napi(object)]
+#[cfg_attr(feature = "napi", napi(object))]
 pub struct CommitAck {
     pub accepted: bool,
     pub transaction: String,
@@ -34,7 +38,7 @@ pub struct CommitAck {
 
 /// Selects the native terminal boundary used by an opaque session.
 #[derive(Debug, Clone)]
-#[napi(object)]
+#[cfg_attr(feature = "napi", napi(object))]
 pub struct NativeSessionOptions {
     /// Use a mode-free injected boundary when another host owns process stdio.
     pub headless: Option<bool>,
@@ -42,7 +46,7 @@ pub struct NativeSessionOptions {
 
 /// Immutable terminal facts captured before the native session admits frames.
 #[derive(Debug, Clone)]
-#[napi(object)]
+#[cfg_attr(feature = "napi", napi(object))]
 pub struct NativeTerminalObservation {
     pub route: String,
     pub columns: u32,
@@ -55,7 +59,7 @@ pub struct NativeTerminalObservation {
 
 /// Authoritative metadata returned after an embedded StyleBundle is admitted.
 #[derive(Debug)]
-#[napi(object)]
+#[cfg_attr(feature = "napi", napi(object))]
 pub struct NativeStyleBundleMetadata {
     pub revision: String,
     pub bytes: u32,
@@ -64,7 +68,7 @@ pub struct NativeStyleBundleMetadata {
 
 /// Bounded output profile selected by the owning host for one native frame.
 #[derive(Debug, Clone)]
-#[napi(object)]
+#[cfg_attr(feature = "napi", napi(object))]
 pub struct NativeOutputProfile {
     pub kind: String,
     pub name: Option<String>,
@@ -75,7 +79,7 @@ pub struct NativeOutputProfile {
 
 /// One route-scoped capability observation carried across the native boundary.
 #[derive(Debug, Clone)]
-#[napi(object)]
+#[cfg_attr(feature = "napi", napi(object))]
 pub struct NativeCapabilityEvidence {
     pub feature: String,
     pub state: String,
@@ -87,7 +91,7 @@ pub struct NativeCapabilityEvidence {
 
 /// Immutable capability evidence snapshot for one route generation.
 #[derive(Debug, Clone)]
-#[napi(object)]
+#[cfg_attr(feature = "napi", napi(object))]
 pub struct NativeCapabilitySnapshot {
     /// Route kind selected by the owning host, when known.
     pub route: Option<String>,
@@ -98,7 +102,7 @@ pub struct NativeCapabilitySnapshot {
 /// One generation-scoped node-local interaction-state observation carried
 /// across a native commit boundary.
 #[derive(Debug, Clone)]
-#[napi(object)]
+#[cfg_attr(feature = "napi", napi(object))]
 pub struct NativeStyleStateEvidence {
     pub node: String,
     pub generation: String,
@@ -116,7 +120,7 @@ pub struct NativeStyleStateEvidence {
 
 /// One bounded data-state value carried with node-local style evidence.
 #[derive(Debug, Clone)]
-#[napi(object)]
+#[cfg_attr(feature = "napi", napi(object))]
 pub struct NativeStyleDataState {
     pub key: String,
     pub value: String,
@@ -124,7 +128,7 @@ pub struct NativeStyleDataState {
 
 /// One composed-screen point used by renderer-wide text selection.
 #[derive(Debug, Clone)]
-#[napi(object)]
+#[cfg_attr(feature = "napi", napi(object))]
 pub struct NativeTextSelectionPoint {
     pub column: u32,
     pub row: u32,
@@ -132,7 +136,7 @@ pub struct NativeTextSelectionPoint {
 
 /// Inclusive grapheme-safe renderer selection carried by a commit context.
 #[derive(Debug, Clone)]
-#[napi(object)]
+#[cfg_attr(feature = "napi", napi(object))]
 pub struct NativeTextSelection {
     pub anchor: NativeTextSelectionPoint,
     pub extent: NativeTextSelectionPoint,
@@ -144,7 +148,7 @@ pub struct NativeTextSelection {
     reason = "The host reports independent terminal modes, so an enum would lose evidence."
 )]
 #[derive(Debug, Clone)]
-#[napi(object)]
+#[cfg_attr(feature = "napi", napi(object))]
 pub struct NativeTerminalModes {
     pub alternate_screen: bool,
     pub bracketed_paste: bool,
@@ -154,7 +158,7 @@ pub struct NativeTerminalModes {
 
 /// Metadata binding an admitted mutation to the public scene that produced it.
 #[derive(Debug, Clone)]
-#[napi(object)]
+#[cfg_attr(feature = "napi", napi(object))]
 pub struct NativeCommitContext {
     pub session_generation: String,
     pub scene_revision: String,
@@ -194,7 +198,7 @@ pub struct NativeCommitContext {
 /// Binds a public scene target to the opaque native retained-node handle used
 /// while applying one mutation batch.
 #[derive(Debug, Clone)]
-#[napi(object)]
+#[cfg_attr(feature = "napi", napi(object))]
 pub struct NativeTargetBinding {
     pub public_node: String,
     pub native_node: String,
@@ -203,7 +207,7 @@ pub struct NativeTargetBinding {
 
 /// A bounded overlay placement solved by the native layout engine.
 #[derive(Debug, Clone)]
-#[napi(object)]
+#[cfg_attr(feature = "napi", napi(object))]
 pub struct NativeOverlay {
     pub id: String,
     pub owner: String,
@@ -226,7 +230,7 @@ pub(crate) struct TargetBinding {
 
 /// A bounded integer rectangle emitted by the native layout solver.
 #[derive(Debug, Clone)]
-#[napi(object)]
+#[cfg_attr(feature = "napi", napi(object))]
 pub struct NativeGeometryRect {
     pub column: i32,
     pub row: i32,
@@ -236,7 +240,7 @@ pub struct NativeGeometryRect {
 
 /// Scrollable extent and effective offset for one native placement.
 #[derive(Debug, Clone)]
-#[napi(object)]
+#[cfg_attr(feature = "napi", napi(object))]
 pub struct NativeGeometrySize {
     pub width: u32,
     pub height: u32,
@@ -244,7 +248,7 @@ pub struct NativeGeometrySize {
 
 /// Native cell offset applied while laying out descendants.
 #[derive(Debug, Clone)]
-#[napi(object)]
+#[cfg_attr(feature = "napi", napi(object))]
 pub struct NativeGeometryScroll {
     pub columns: u32,
     pub rows: u32,
@@ -252,7 +256,7 @@ pub struct NativeGeometryScroll {
 
 /// Generation-checked native identity retained by an applied geometry map.
 #[derive(Debug, Clone)]
-#[napi(object)]
+#[cfg_attr(feature = "napi", napi(object))]
 pub struct NativeGeometryTarget {
     pub node: String,
     pub generation: String,
@@ -261,7 +265,7 @@ pub struct NativeGeometryTarget {
 
 /// Commit identity and viewport that produced one native geometry snapshot.
 #[derive(Debug, Clone)]
-#[napi(object)]
+#[cfg_attr(feature = "napi", napi(object))]
 pub struct NativeGeometryWitness {
     pub transaction: String,
     pub session_generation: String,
@@ -273,7 +277,7 @@ pub struct NativeGeometryWitness {
 
 /// One retained placement with its generation and bounded cell geometry.
 #[derive(Debug, Clone)]
-#[napi(object)]
+#[cfg_attr(feature = "napi", napi(object))]
 pub struct NativeGeometryPlacement {
     pub node: String,
     pub generation: String,
@@ -297,7 +301,7 @@ pub struct NativeGeometryPlacement {
 
 /// Native hit geometry derived from one applied layout solve.
 #[derive(Debug, Clone)]
-#[napi(object)]
+#[cfg_attr(feature = "napi", napi(object))]
 pub struct NativeGeometryHitRegion {
     pub target: NativeGeometryTarget,
     pub owner: NativeGeometryTarget,
@@ -318,7 +322,7 @@ pub struct NativeGeometryHitRegion {
 
 /// Generation-bound binary rounded/cross-plane visibility mask.
 #[derive(Debug, Clone)]
-#[napi(object)]
+#[cfg_attr(feature = "napi", napi(object))]
 pub struct NativeGeometryMask {
     pub bounds: NativeGeometryRect,
     pub depth: u32,
@@ -326,9 +330,54 @@ pub struct NativeGeometryMask {
     pub data: Vec<u8>,
 }
 
+/// Generation-bound rounded hit mask supplied by the standalone test helper.
+#[derive(Debug, Clone)]
+pub struct NativeHitTestMask {
+    pub transaction: String,
+    pub session_generation: String,
+    pub scene_revision: String,
+    pub root_epoch: String,
+    pub columns: u32,
+    pub rows: u32,
+    pub geometry_hash: String,
+    pub region: NativeGeometryTarget,
+    pub target: NativeGeometryTarget,
+    pub mask: NativeGeometryMask,
+}
+
+/// Commit-bound pointer capture request owned by the standalone test helper.
+#[derive(Debug, Clone)]
+pub struct NativeHitTestCaptureRequest {
+    pub pointer_id: String,
+    pub transaction: String,
+    pub session_generation: String,
+    pub scene_revision: String,
+    pub root_epoch: String,
+    pub columns: u32,
+    pub rows: u32,
+    pub geometry_hash: String,
+    pub placement: NativeGeometryTarget,
+    pub target: NativeGeometryTarget,
+}
+
+/// Commit-bound pointer capture release request owned by the standalone test helper.
+#[derive(Debug, Clone)]
+pub struct NativeHitTestReleaseRequest {
+    pub pointer_id: String,
+    pub transaction: String,
+    pub session_generation: String,
+    pub scene_revision: String,
+    pub root_epoch: String,
+    pub columns: u32,
+    pub rows: u32,
+    pub geometry_hash: String,
+    pub placement: NativeGeometryTarget,
+    pub target: NativeGeometryTarget,
+}
+
 /// Receipt returned by the Rust-owned retained hit-test index.
 #[derive(Debug, Clone)]
-#[napi(object)]
+#[cfg_attr(feature = "napi", napi(object))]
 pub struct NativeHitTestReceipt {
     pub sequence: String,
     pub admission_id: Option<String>,
@@ -349,7 +398,7 @@ pub struct NativeHitTestReceipt {
 
 /// Native layout evidence captured with an applied frame.
 #[derive(Debug, Clone)]
-#[napi(object)]
+#[cfg_attr(feature = "napi", napi(object))]
 pub struct NativeInteractionGeometry {
     pub geometry_hash: String,
     pub witness: NativeGeometryWitness,
@@ -434,7 +483,7 @@ impl NativeInteractionGeometry {
 
 /// A native materialized grapheme in the composed screen.
 #[derive(Debug, Clone)]
-#[napi(object)]
+#[cfg_attr(feature = "napi", napi(object))]
 pub struct NativeFrameSpan {
     pub id: String,
     pub row: u32,
@@ -455,7 +504,7 @@ pub struct NativeFrameSpan {
 
 /// One cell in the native composed screen. The span table carries text and style data.
 #[derive(Debug, Clone)]
-#[napi(object)]
+#[cfg_attr(feature = "napi", napi(object))]
 pub struct NativeFrameCell {
     pub kind: String,
     pub span_id: Option<String>,
@@ -471,7 +520,7 @@ pub struct NativeFrameCell {
 
 /// The cursor resolved by native composition, if one is visible or requested.
 #[derive(Debug, Clone)]
-#[napi(object)]
+#[cfg_attr(feature = "napi", napi(object))]
 pub struct NativeFrameCursor {
     pub column: u32,
     pub row: u32,
@@ -481,7 +530,7 @@ pub struct NativeFrameCursor {
 
 /// Content-bound visual evidence captured from one applied native frame.
 #[derive(Debug, Clone)]
-#[napi(object)]
+#[cfg_attr(feature = "napi", napi(object))]
 pub struct NativeFrameSnapshot {
     pub frame_hash: String,
     /// Canonical Unicode profile that produced all span widths in this frame.
@@ -1132,7 +1181,7 @@ fn native_geometry_rect(rect: LayoutRect) -> NativeGeometryRect {
 
 /// One display-text range in the ANSI output for an applied native frame.
 #[derive(Debug, Clone)]
-#[napi(object)]
+#[cfg_attr(feature = "napi", napi(object))]
 pub struct NativeAnsiSpan {
     /// Screen row containing the emitted display text.
     pub row: u32,
@@ -1149,7 +1198,7 @@ pub struct NativeAnsiSpan {
 /// Witness returned only after a native frame has been executed and accepted
 /// by the native terminal output queue.
 #[derive(Debug, Clone)]
-#[napi(object)]
+#[cfg_attr(feature = "napi", napi(object))]
 pub struct NativeAppliedCommit {
     pub transaction: String,
     pub session_generation: String,
@@ -1168,7 +1217,7 @@ pub struct NativeAppliedCommit {
 
 /// One retained node exposed by the read-only native authority snapshot.
 #[derive(Debug, Clone)]
-#[napi(object)]
+#[cfg_attr(feature = "napi", napi(object))]
 pub struct NativeSceneNodeSnapshot {
     pub id: String,
     pub kind: String,
@@ -1178,7 +1227,7 @@ pub struct NativeSceneNodeSnapshot {
 
 /// The retained scene after the native engine applied a commit.
 #[derive(Debug, Clone)]
-#[napi(object)]
+#[cfg_attr(feature = "napi", napi(object))]
 pub struct NativeSceneSnapshot {
     pub root_id: Option<String>,
     pub nodes: Vec<NativeSceneNodeSnapshot>,
@@ -1186,14 +1235,14 @@ pub struct NativeSceneSnapshot {
 
 /// Authored utility classes observed by the native style boundary.
 #[derive(Debug, Clone)]
-#[napi(object)]
+#[cfg_attr(feature = "napi", napi(object))]
 pub struct NativeStyleSnapshot {
     pub classes: Vec<String>,
 }
 
 /// Deterministic focus order observed from native retained style state.
 #[derive(Debug, Clone)]
-#[napi(object)]
+#[cfg_attr(feature = "napi", napi(object))]
 pub struct NativeFocusSnapshot {
     pub focused_node_id: Option<String>,
     pub order: Vec<String>,
@@ -1201,7 +1250,7 @@ pub struct NativeFocusSnapshot {
 }
 
 #[derive(Debug, Clone)]
-#[napi(object)]
+#[cfg_attr(feature = "napi", napi(object))]
 pub struct NativeSemanticStateSnapshot {
     pub checked: Option<bool>,
     pub disabled: bool,
@@ -1210,14 +1259,14 @@ pub struct NativeSemanticStateSnapshot {
 }
 
 #[derive(Debug, Clone)]
-#[napi(object)]
+#[cfg_attr(feature = "napi", napi(object))]
 pub struct NativeSemanticTextRange {
     pub start: u32,
     pub end: u32,
 }
 
 #[derive(Debug, Clone)]
-#[napi(object)]
+#[cfg_attr(feature = "napi", napi(object))]
 pub struct NativeSemanticNodeSnapshot {
     pub actions: Vec<String>,
     pub bounds: Option<NativeGeometryRect>,
@@ -1234,7 +1283,7 @@ pub struct NativeSemanticNodeSnapshot {
 }
 
 #[derive(Debug, Clone)]
-#[napi(object)]
+#[cfg_attr(feature = "napi", napi(object))]
 pub struct NativeSemanticTextProjection {
     pub node_id: String,
     pub order: u32,
@@ -1242,7 +1291,7 @@ pub struct NativeSemanticTextProjection {
 }
 
 #[derive(Debug, Clone)]
-#[napi(object)]
+#[cfg_attr(feature = "napi", napi(object))]
 pub struct NativeSemanticLiveUpdate {
     pub node_id: String,
     pub politeness: String,
@@ -1251,7 +1300,7 @@ pub struct NativeSemanticLiveUpdate {
 
 /// Rust-owned accessibility projection for the committed retained scene.
 #[derive(Debug, Clone)]
-#[napi(object)]
+#[cfg_attr(feature = "napi", napi(object))]
 pub struct NativeSemanticSnapshot {
     pub spec_contract_id: String,
     pub spec_revision: String,
@@ -1265,7 +1314,7 @@ pub struct NativeSemanticSnapshot {
 }
 
 #[derive(Debug, Clone)]
-#[napi(object)]
+#[cfg_attr(feature = "napi", napi(object))]
 pub struct NativeInputObservation {
     pub callback_token: Option<String>,
     pub command_id: String,
@@ -1285,7 +1334,7 @@ pub struct NativeInputObservation {
 
 /// One Rust-routed semantic event used by the cross-language authority.
 #[derive(Debug, Clone)]
-#[napi(object)]
+#[cfg_attr(feature = "napi", napi(object))]
 pub struct NativeEventObservation {
     pub callback_token: Option<String>,
     pub kind: String,
@@ -1307,7 +1356,7 @@ pub struct NativeEventObservation {
 
 /// Bounded, read-only observables captured by the native session.
 #[derive(Debug, Clone)]
-#[napi(object)]
+#[cfg_attr(feature = "napi", napi(object))]
 pub struct NativeAuthoritySnapshot {
     pub scene: NativeSceneSnapshot,
     pub style: NativeStyleSnapshot,
@@ -1318,7 +1367,7 @@ pub struct NativeAuthoritySnapshot {
 }
 
 /// A bounded byte range from one commit-framed native output record.
-#[napi(object)]
+#[cfg_attr(feature = "napi", napi(object))]
 pub struct NativeOutputChunk {
     pub bytes: Buffer,
     pub transaction: String,
@@ -1330,7 +1379,7 @@ pub struct NativeOutputChunk {
 
 /// A semantic native event awaiting host-side callback routing.
 #[derive(Debug)]
-#[napi(object)]
+#[cfg_attr(feature = "napi", napi(object))]
 pub struct NativeEvent {
     pub kind: String,
     pub transaction: String,
@@ -1340,7 +1389,7 @@ pub struct NativeEvent {
 
 /// A bounded input drain with one admission watermark per semantic event.
 #[derive(Debug)]
-#[napi(object)]
+#[cfg_attr(feature = "napi", napi(object))]
 pub struct NativeInputAdmission {
     pub sequence: String,
     /// Identifier assigned atomically to the physical feed that admitted this event.
@@ -1357,7 +1406,7 @@ pub struct NativeInputAdmission {
 /// legacy consumers, while this lossless shape carries terminal controls,
 /// composition, and parser diagnostics without coercion or dropping.
 #[derive(Debug, Clone)]
-#[napi(object)]
+#[cfg_attr(feature = "napi", napi(object))]
 pub struct NativeInputTarget {
     pub session: String,
     pub node: String,
@@ -1365,7 +1414,7 @@ pub struct NativeInputTarget {
 }
 
 #[derive(Debug, Clone)]
-#[napi(object)]
+#[cfg_attr(feature = "napi", napi(object))]
 pub struct NativeInputEvent {
     pub sequence: String,
     pub route_generation: String,
@@ -1412,20 +1461,20 @@ pub struct NativeInputEvent {
 
 /// Acknowledgement returned atomically with one physical input admission.
 #[derive(Debug)]
-#[napi(object)]
+#[cfg_attr(feature = "napi", napi(object))]
 pub struct NativeInputFeedAck {
     pub count: u32,
     pub admission_id: Option<String>,
 }
 
 #[derive(Debug)]
-#[napi(object)]
+#[cfg_attr(feature = "napi", napi(object))]
 pub struct NativeInputDeadline {
     pub pending: bool,
     pub generation: String,
 }
 
-#[napi(object)]
+#[cfg_attr(feature = "napi", napi(object))]
 pub struct NativeInputDrain {
     pub bytes: Buffer,
     pub admissions: Vec<NativeInputAdmission>,
@@ -1434,7 +1483,7 @@ pub struct NativeInputDrain {
 
 /// A resize admitted to the native terminal/event boundary.
 #[derive(Debug)]
-#[napi(object)]
+#[cfg_attr(feature = "napi", napi(object))]
 pub struct NativeResizeAck {
     pub columns: u32,
     pub rows: u32,

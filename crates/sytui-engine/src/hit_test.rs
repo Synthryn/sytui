@@ -376,6 +376,36 @@ impl HitTestIndex {
         Ok(true)
     }
 
+    /// Replaces rounded masks for existing region indices in one bounded pass.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when a region is duplicated, absent, or invalid.
+    pub fn replace_rounded_masks(
+        &mut self,
+        masks: &[(usize, crate::CrossPlaneClipMask)],
+    ) -> EngineResult<bool> {
+        let mut by_region = BTreeMap::new();
+        for (index, mask) in masks {
+            if by_region.insert(*index, mask).is_some() {
+                return Err(EngineError::invalid_input("rounded hit mask regions must be unique"));
+            }
+        }
+        if by_region.is_empty() {
+            return Ok(true);
+        }
+        let mut regions = self.regions.clone();
+        for (index, mask) in by_region {
+            let Some(region) = regions.get_mut(index) else {
+                return Err(EngineError::invalid_input(
+                    "rounded hit mask region is absent from the retained index",
+                ));
+            };
+            region.rounded_mask = Some(mask.clone());
+        }
+        self.replace(&regions)
+    }
+
     /// Returns the active modal scope, if a modal surface gates background UI.
     pub const fn active_modal_scope(&self) -> Option<HostHandle> {
         self.active_modal_scope
@@ -399,6 +429,9 @@ impl HitTestIndex {
         }
         if !self.capture_target_allowed(target) {
             return Err(EngineError::invalid_input("pointer capture target is not eligible"));
+        }
+        if !self.captures.contains_key(&pointer_id) && self.captures.len() >= self.max_regions {
+            return Err(EngineError::invalid_input("pointer capture limit exceeded"));
         }
         self.captures.insert(pointer_id, target);
         Ok(())

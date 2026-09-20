@@ -31,7 +31,7 @@ use sytui_protocol::{
 use crate::{BindingError, BindingResult};
 
 #[derive(Debug, Clone)]
-#[napi(object)]
+#[cfg_attr(feature = "napi", napi(object))]
 pub struct NativeCustomPaintColor {
     pub red: u32,
     pub green: u32,
@@ -40,14 +40,14 @@ pub struct NativeCustomPaintColor {
 }
 
 #[derive(Debug, Clone)]
-#[napi(object)]
+#[cfg_attr(feature = "napi", napi(object))]
 pub struct NativeCustomPaintPoint {
     pub x: i32,
     pub y: i32,
 }
 
 #[derive(Debug, Clone, Copy)]
-#[napi(object)]
+#[cfg_attr(feature = "napi", napi(object))]
 pub struct NativeCustomPaintRect {
     pub x: i32,
     pub y: i32,
@@ -56,7 +56,7 @@ pub struct NativeCustomPaintRect {
 }
 
 #[derive(Debug, Clone)]
-#[napi(object)]
+#[cfg_attr(feature = "napi", napi(object))]
 pub struct NativeCustomPaintPathCommand {
     /// One of `move-to`, `line-to`, `quad-to`, `cubic-to`, or `close`.
     pub kind: String,
@@ -68,7 +68,7 @@ pub struct NativeCustomPaintPathCommand {
 }
 
 #[derive(Debug, Clone)]
-#[napi(object)]
+#[cfg_attr(feature = "napi", napi(object))]
 pub struct NativeCustomPaintPayload {
     /// One of `solid`, `text`, or `path`.
     pub kind: String,
@@ -79,7 +79,7 @@ pub struct NativeCustomPaintPayload {
 }
 
 #[derive(Debug, Clone)]
-#[napi(object)]
+#[cfg_attr(feature = "napi", napi(object))]
 pub struct NativeCustomPaintCellFallback {
     /// One of `solid` or `text`.
     pub kind: String,
@@ -90,7 +90,7 @@ pub struct NativeCustomPaintCellFallback {
 }
 
 #[derive(Debug, Clone)]
-#[napi(object)]
+#[cfg_attr(feature = "napi", napi(object))]
 pub struct NativeCustomPaintFallback {
     /// One of `cell` or `unsupported`.
     pub kind: String,
@@ -99,7 +99,7 @@ pub struct NativeCustomPaintFallback {
 }
 
 #[derive(Debug, Clone)]
-#[napi(object)]
+#[cfg_attr(feature = "napi", napi(object))]
 pub struct NativeCustomPaintSemantics {
     /// One of `graphic`, `text`, `status`, or `image`.
     pub role: String,
@@ -109,7 +109,7 @@ pub struct NativeCustomPaintSemantics {
 }
 
 #[derive(Debug, Clone)]
-#[napi(object)]
+#[cfg_attr(feature = "napi", napi(object))]
 pub struct NativeCustomPaintRegistrationInput {
     pub id: String,
     pub revision: String,
@@ -118,7 +118,7 @@ pub struct NativeCustomPaintRegistrationInput {
 }
 
 #[derive(Debug, Clone)]
-#[napi(object)]
+#[cfg_attr(feature = "napi", napi(object))]
 pub struct NativeCustomPaintRegistration {
     pub contract_id: String,
     pub id: String,
@@ -128,7 +128,7 @@ pub struct NativeCustomPaintRegistration {
 }
 
 #[derive(Debug, Clone)]
-#[napi(object)]
+#[cfg_attr(feature = "napi", napi(object))]
 pub struct NativeCustomPaintNodeRequest {
     pub id: String,
     pub revision: String,
@@ -141,7 +141,7 @@ pub struct NativeCustomPaintNodeRequest {
 
 /// Complete raw value carried by a retained custom-paint mutation.
 #[derive(Debug, Clone)]
-#[napi(object)]
+#[cfg_attr(feature = "napi", napi(object))]
 pub struct NativeCustomPaintNodeValue {
     pub id: String,
     pub revision: String,
@@ -260,7 +260,7 @@ pub struct RawMutation<'env> {
 }
 
 #[derive(Debug, Clone)]
-#[napi(object)]
+#[cfg_attr(feature = "napi", napi(object))]
 pub struct NativeCustomPaintUsage {
     pub payload_bytes: u32,
     pub path_commands: u32,
@@ -269,7 +269,7 @@ pub struct NativeCustomPaintUsage {
 }
 
 #[derive(Debug, Clone)]
-#[napi(object)]
+#[cfg_attr(feature = "napi", napi(object))]
 pub struct NativeCustomPaintNode {
     pub contract_id: String,
     pub id: String,

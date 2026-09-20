@@ -403,7 +403,7 @@ fn motion_phase_name(value: MotionTimelinePhase) -> &'static str {
 
 /// Compiled motion timeline returned by native admission.
 #[derive(Debug, Clone)]
-#[napi(object)]
+#[cfg_attr(feature = "napi", napi(object))]
 pub struct NativeMotionTimeline {
     pub policy: String,
     pub transitions: Vec<NativeMotionTransition>,
@@ -414,7 +414,7 @@ pub struct NativeMotionTimeline {
 
 /// Compiled transition projection.
 #[derive(Debug, Clone)]
-#[napi(object)]
+#[cfg_attr(feature = "napi", napi(object))]
 pub struct NativeMotionTransition {
     pub properties: Vec<NativeMotionProperty>,
     pub timing: NativeMotionTiming,
@@ -424,7 +424,7 @@ pub struct NativeMotionTransition {
 
 /// Compiled named keyframe projection.
 #[derive(Debug, Clone)]
-#[napi(object)]
+#[cfg_attr(feature = "napi", napi(object))]
 pub struct NativeMotionKeyframes {
     pub name: String,
     pub frames: Vec<NativeMotionKeyframe>,
@@ -434,7 +434,7 @@ pub struct NativeMotionKeyframes {
 
 /// One compiled keyframe projection.
 #[derive(Debug, Clone)]
-#[napi(object)]
+#[cfg_attr(feature = "napi", napi(object))]
 pub struct NativeMotionKeyframe {
     pub offset: u32,
     pub declarations: Vec<NativeMotionValue>,
@@ -442,7 +442,7 @@ pub struct NativeMotionKeyframe {
 
 /// Compiled animation projection.
 #[derive(Debug, Clone)]
-#[napi(object)]
+#[cfg_attr(feature = "napi", napi(object))]
 pub struct NativeMotionAnimation {
     pub name: String,
     pub timing: NativeMotionTiming,
@@ -453,7 +453,7 @@ pub struct NativeMotionAnimation {
 
 /// Resolved property metadata retained by the motion compiler.
 #[derive(Debug, Clone)]
-#[napi(object)]
+#[cfg_attr(feature = "napi", napi(object))]
 pub struct NativeMotionProperty {
     pub id: u32,
     pub name: String,
@@ -464,7 +464,7 @@ pub struct NativeMotionProperty {
 
 /// One compiled motion value with its resolved property contract.
 #[derive(Debug, Clone)]
-#[napi(object)]
+#[cfg_attr(feature = "napi", napi(object))]
 pub struct NativeMotionValue {
     pub property: NativeMotionProperty,
     pub kind: String,
@@ -484,7 +484,7 @@ pub struct NativeMotionValue {
 
 /// A typed length value in a compiled motion declaration.
 #[derive(Debug, Clone)]
-#[napi(object)]
+#[cfg_attr(feature = "napi", napi(object))]
 pub struct NativeMotionLength {
     pub kind: String,
     pub value: Option<u32>,
@@ -494,7 +494,7 @@ pub struct NativeMotionLength {
 
 /// An RGBA value in a compiled motion declaration.
 #[derive(Debug, Clone)]
-#[napi(object)]
+#[cfg_attr(feature = "napi", napi(object))]
 pub struct NativeMotionColor {
     pub red: u32,
     pub green: u32,
@@ -504,7 +504,7 @@ pub struct NativeMotionColor {
 
 /// A semantic color value in a compiled motion declaration.
 #[derive(Debug, Clone)]
-#[napi(object)]
+#[cfg_attr(feature = "napi", napi(object))]
 pub struct NativeMotionSemanticColor {
     pub kind: String,
     pub name: Option<String>,
@@ -512,7 +512,7 @@ pub struct NativeMotionSemanticColor {
 
 /// Policy or compiler diagnostic retained in deterministic declaration order.
 #[derive(Debug, Clone)]
-#[napi(object)]
+#[cfg_attr(feature = "napi", napi(object))]
 pub struct NativeMotionDiagnostic {
     pub code: String,
     pub property: Option<String>,
@@ -521,7 +521,7 @@ pub struct NativeMotionDiagnostic {
 
 /// Policy-adjusted timing metadata.
 #[derive(Debug, Clone)]
-#[napi(object)]
+#[cfg_attr(feature = "napi", napi(object))]
 pub struct NativeMotionTiming {
     pub duration_ms: u32,
     pub delay_ms: u32,
@@ -537,7 +537,7 @@ pub struct NativeMotionTiming {
 
 /// Cubic-bezier control points in the engine's signed basis-point domain.
 #[derive(Debug, Clone)]
-#[napi(object)]
+#[cfg_attr(feature = "napi", napi(object))]
 pub struct NativeMotionCubicBezier {
     pub x1: i32,
     pub y1: i32,
@@ -547,7 +547,7 @@ pub struct NativeMotionCubicBezier {
 
 /// Bounded steps easing metadata.
 #[derive(Debug, Clone)]
-#[napi(object)]
+#[cfg_attr(feature = "napi", napi(object))]
 pub struct NativeMotionSteps {
     pub count: u32,
     pub start: bool,
@@ -555,7 +555,7 @@ pub struct NativeMotionSteps {
 
 /// One pair of typed values submitted to the native transition owner.
 #[derive(Debug, Clone)]
-#[napi(object)]
+#[cfg_attr(feature = "napi", napi(object))]
 pub struct NativeMotionTransitionTrack {
     pub property: NativeMotionProperty,
     pub from: NativeMotionValue,
@@ -564,7 +564,7 @@ pub struct NativeMotionTransitionTrack {
 
 /// Request to admit one transition into a native session.
 #[derive(Debug, Clone)]
-#[napi(object)]
+#[cfg_attr(feature = "napi", napi(object))]
 pub struct NativeMotionStartRequest {
     pub identity: String,
     pub tracks: Vec<NativeMotionTransitionTrack>,
@@ -574,7 +574,7 @@ pub struct NativeMotionStartRequest {
 
 /// One sampled native transition frame ready for a host mutation commit.
 #[derive(Debug, Clone)]
-#[napi(object)]
+#[cfg_attr(feature = "napi", napi(object))]
 pub struct NativeMotionFrame {
     pub identity: String,
     pub generation: String,
@@ -589,7 +589,7 @@ pub struct NativeMotionFrame {
 
 /// Result returned after an initial or sampled frame's owning commit settles.
 #[derive(Debug, Clone)]
-#[napi(object)]
+#[cfg_attr(feature = "napi", napi(object))]
 pub struct NativeMotionCommitAcknowledgement {
     pub accepted: bool,
     pub active: bool,
@@ -600,7 +600,7 @@ pub struct NativeMotionCommitAcknowledgement {
 
 /// Result returned when one transition is admitted.
 #[derive(Debug, Clone)]
-#[napi(object)]
+#[cfg_attr(feature = "napi", napi(object))]
 pub struct NativeMotionStart {
     pub identity: String,
     pub generation: String,

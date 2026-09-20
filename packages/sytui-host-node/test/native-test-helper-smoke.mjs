@@ -1,0 +1,273 @@
+import { copyFileSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { createRequire } from "node:module";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+import { encodeSliceMutationBatch, SLICE_PROTOCOL_REVISION } from "../../sytui-jsx/dist/index.js";
+import { createNativeTestHelper } from "../dist/native-test-helper.js";
+
+function assert(condition, message) {
+  if (!condition) throw new Error(`native helper smoke: ${message}`);
+}
+
+function record(value, label) {
+  assert(value !== null && typeof value === "object" && !Array.isArray(value), `${label} object`);
+  return value;
+}
+
+function success(response, label) {
+  assert(response.ok === true, `${label} failed: ${JSON.stringify(response.error)}`);
+  return record(response.result, `${label} result`);
+}
+
+function target(value) {
+  const recordValue = record(value, "target");
+  assert(typeof recordValue.node === "string", "target node");
+  assert(typeof recordValue.generation === "string", "target generation");
+  assert(typeof recordValue.nativeNode === "string", "target native node");
+  return recordValue;
+}
+
+const handle = (node) => ({ session: 1n, node: BigInt(node), generation: 1n });
+const text = (value) => ({ kind: "text", value });
+const encoded = encodeSliceMutationBatch({
+  revision: SLICE_PROTOCOL_REVISION,
+  operations: [
+    { kind: "create-root", handle: handle(1) },
+    { kind: "set-style", handle: handle(1), name: "width", value: text("cells:4") },
+    { kind: "set-style", handle: handle(1), name: "height", value: text("cells:2") },
+    { kind: "create-view", handle: handle(2), parent: handle(1) },
+    { kind: "set-style", handle: handle(2), name: "width", value: text("cells:2") },
+    { kind: "set-style", handle: handle(2), name: "height", value: text("cells:1") },
+    { kind: "commit", transaction: 1n },
+  ],
+});
+const helper = await createNativeTestHelper();
+try {
+  const created = success(await helper.request("create"), "create");
+  assert(created.sessionId === "1", "session identity");
+
+  success(
+    await helper.request("commit", {
+      bytes: [...encoded],
+      context: {
+        sessionGeneration: "1",
+        sceneRevision: "1",
+        rootEpoch: "1",
+        columns: 4,
+        rows: 2,
+        targetBindings: [
+          { publicNode: "1", nativeNode: "1", generation: "1" },
+          { publicNode: "2", nativeNode: "2", generation: "1" },
+        ],
+      },
+    }),
+    "commit",
+  );
+
+  const capture = success(await helper.request("capture"), "capture");
+  const commits = capture.commits;
+  assert(Array.isArray(commits) && commits.length === 1, "captured commit");
+  const applied = record(record(commits[0], "commit").applied, "applied commit");
+  const geometry = record(applied.geometry, "geometry");
+  assert(typeof geometry.geometryHash === "string", "geometry hash");
+  assert(Array.isArray(geometry.hitRegions) && geometry.hitRegions.length >= 2, "hit regions");
+  assert(Array.isArray(geometry.placements), "placements");
+  const region = record(
+    geometry.hitRegions.find((value) => record(value, "hit region").target.node === "2"),
+    "child hit region",
+  );
+  const regionTarget = target(region.target);
+  const placement = record(
+    geometry.placements.find(
+      (value) => record(value, "placement").nativeNode === regionTarget.nativeNode,
+    ),
+    "child placement",
+  );
+  const placementTarget = {
+    node: placement.node,
+    generation: placement.generation,
+    nativeNode: placement.nativeNode,
+  };
+  const rect = record(region.clipRect ?? region.rect, "hit rect");
+  const witness = {
+    transaction: applied.transaction,
+    sessionGeneration: applied.sessionGeneration,
+    sceneRevision: applied.sceneRevision,
+    rootEpoch: applied.rootEpoch,
+    columns: applied.columns,
+    rows: applied.rows,
+    geometryHash: geometry.geometryHash,
+  };
+
+  success(
+    await helper.request("mask.set", {
+      masks: [
+        {
+          ...witness,
+          region: regionTarget,
+          target: regionTarget,
+          bounds: rect,
+          depth: 1,
+          shapeGeneration: "1",
+          data: Array(Number(rect.width) * Number(rect.height)).fill(255),
+        },
+      ],
+    }),
+    "mask set",
+  );
+
+  success(
+    await helper.request("capture.pointer", {
+      ...witness,
+      pointerId: "1",
+      placement: placementTarget,
+      target: regionTarget,
+    }),
+    "pointer capture",
+  );
+  const moved = success(
+    await helper.request("evidence.hit", { column: 3, row: 1, pointerId: "1" }),
+    "captured pointer move",
+  );
+  assert(moved.captured === true && moved.target.node === "2", "captured move target");
+
+  const stale = await helper.request("capture.pointer", {
+    ...witness,
+    sceneRevision: "2",
+    pointerId: "2",
+    placement: placementTarget,
+    target: regionTarget,
+  });
+  assert(!stale.ok, "stale witness rejection");
+  const foreign = await helper.request("capture.pointer", {
+    ...witness,
+    pointerId: "2",
+    placement: placementTarget,
+    target: { ...regionTarget, nativeNode: "999" },
+  });
+  assert(!foreign.ok, "forged target rejection");
+  const otherPlacement = record(
+    geometry.placements.find(
+      (value) => record(value, "placement").nativeNode !== regionTarget.nativeNode,
+    ),
+    "other placement",
+  );
+  const crossTarget = await helper.request("capture.pointer", {
+    ...witness,
+    pointerId: "2",
+    placement: {
+      node: otherPlacement.node,
+      generation: otherPlacement.generation,
+      nativeNode: otherPlacement.nativeNode,
+    },
+    target: regionTarget,
+  });
+  assert(!crossTarget.ok, "cross-target placement rejection");
+  const forgedRelease = await helper.request("release.pointer", {
+    ...witness,
+    pointerId: "1",
+    placement: {
+      node: otherPlacement.node,
+      generation: otherPlacement.generation,
+      nativeNode: otherPlacement.nativeNode,
+    },
+    target: regionTarget,
+  });
+  assert(!forgedRelease.ok, "forged release witness rejection");
+  const retainedCapture = success(
+    await helper.request("evidence.hit", { column: 3, row: 1, pointerId: "1" }),
+    "capture after forged release",
+  );
+  assert(retainedCapture.captured === true, "forged release preserved capture");
+
+  success(
+    await helper.request("release.pointer", {
+      ...witness,
+      pointerId: "1",
+      placement: placementTarget,
+      target: regionTarget,
+    }),
+    "pointer release",
+  );
+  const released = success(
+    await helper.request("evidence.hit", { column: 3, row: 1, pointerId: "1" }),
+    "released pointer move",
+  );
+  assert(released.captured === false || released.target.node !== "2", "released move target");
+
+  const malformed = await helper.send({
+    requestId: "raw-malformed",
+    request_id: "raw-duplicate",
+    op: "status",
+    protocol: "sytui-native-test",
+    protocolRevision: { major: 0, minor: 1 },
+    buildDigest: helper.buildDigest,
+    sessionId: "1",
+    sessionGeneration: "1",
+  });
+  assert(!malformed.ok, "raw envelope alias rejection");
+  const crossSession = await helper.send({
+    requestId: "raw-cross-session",
+    op: "status",
+    protocol: "sytui-native-test",
+    protocolRevision: { major: 0, minor: 1 },
+    buildDigest: helper.buildDigest,
+    sessionId: "2",
+    sessionGeneration: "2",
+  });
+  assert(!crossSession.ok, "cross-session request rejection");
+  await assertRejects(
+    helper.send({ payload: "x".repeat(1024 * 1024) }),
+    "oversized adapter request",
+  );
+  success(await helper.request("status"), "status after negatives");
+} finally {
+  await helper.close();
+}
+
+verifyAddonExports();
+
+async function assertRejects(operation, label) {
+  try {
+    await operation;
+  } catch {
+    return;
+  }
+  throw new Error(`native helper smoke: ${label} did not reject`);
+}
+
+function verifyAddonExports() {
+  const artifact = fileURLToPath(new URL("../dist/native/sytui-napi.node", import.meta.url));
+  const binding = createRequire(import.meta.url)(artifact);
+  const forbidden = [
+    "createTestCapability",
+    "create_test_capability",
+    "createNativeTestSession",
+    "create_native_test_session",
+  ];
+  for (const name of forbidden) assert(!(name in binding), `production addon exposes ${name}`);
+  const prototype = binding.NativeSession?.prototype;
+  assert(prototype !== undefined, "production NativeSession export");
+  for (const name of [
+    "setHitTestMasks",
+    "set_hit_test_masks",
+    "capturePointer",
+    "capture_pointer",
+    "releasePointerCapture",
+    "release_pointer_capture",
+  ]) {
+    assert(!(name in prototype), `production addon session exposes ${name}`);
+  }
+  const directory = mkdtempSync(join(tmpdir(), "sytui-native-addon-copy-"));
+  const copied = join(directory, process.platform === "win32" ? "copied.node" : "copied.node");
+  copyFileSync(artifact, copied);
+  try {
+    const copiedBinding = createRequire(import.meta.url)(copied);
+    for (const name of forbidden) assert(!(name in copiedBinding), `copied addon exposes ${name}`);
+  } finally {
+    rmSync(directory, { force: true, recursive: true });
+  }
+  assert(readFileSync(artifact).byteLength > 0, "production addon bytes");
+}

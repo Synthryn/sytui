@@ -5,8 +5,14 @@ use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, atomic::AtomicU64};
 
+#[cfg(feature = "napi")]
 use napi::bindgen_prelude::{ExternalRef, Uint8Array};
+#[cfg(feature = "napi")]
 use napi_derive::napi;
+#[cfg(not(feature = "napi"))]
+type Uint8Array = Vec<u8>;
+#[cfg(not(feature = "napi"))]
+type ExternalRef<T> = T;
 use sytui_engine::{
     GraphicsBudget, GraphicsFrameResource, LayoutResult, LayoutViewport, MAX_RGBA_SURFACE_BYTES,
     MAX_RGBA_SURFACE_DIMENSION, PaintResourceRef, PixelDimensions, PixelGeometry,
@@ -33,14 +39,14 @@ const MAX_SAFE_INTEGER: u64 = 9_007_199_254_740_991;
 static NEXT_SESSION_ID: AtomicU64 = AtomicU64::new(1);
 
 #[derive(Debug, Clone)]
-#[napi(object)]
+#[cfg_attr(feature = "napi", napi(object))]
 pub struct NativePixelSurfaceResource {
     pub id: f64,
     pub generation: f64,
 }
 
 #[derive(Debug, Clone, Copy)]
-#[napi(object)]
+#[cfg_attr(feature = "napi", napi(object))]
 pub struct NativePixelSurfaceRect {
     pub x: i32,
     pub y: i32,
@@ -49,7 +55,7 @@ pub struct NativePixelSurfaceRect {
 }
 
 #[derive(Debug, Clone)]
-#[napi(object)]
+#[cfg_attr(feature = "napi", napi(object))]
 pub struct NativePixelSurfaceSemantic {
     pub display_text: Option<String>,
     pub semantic_text: String,
@@ -57,7 +63,7 @@ pub struct NativePixelSurfaceSemantic {
     pub search_text: Option<String>,
 }
 
-#[napi(object)]
+#[cfg_attr(feature = "napi", napi(object))]
 pub struct NativePixelSurfaceRequest {
     pub contract_id: String,
     pub revision: String,
@@ -89,7 +95,7 @@ pub struct NativePixelSurfaceRequest {
 }
 
 #[derive(Debug, Clone)]
-#[napi(object)]
+#[cfg_attr(feature = "napi", napi(object))]
 pub struct NativePixelSurfaceRaster {
     pub kind: String,
     pub resource: NativePixelSurfaceResource,
@@ -130,13 +136,13 @@ pub struct NativePixelSurfaceAdmission {
     pub output: NativePixelSurfaceRaster,
 }
 
-#[napi(object)]
+#[cfg_attr(feature = "napi", napi(object))]
 pub struct NativePixelSurfaceAdmissionOutput {
     pub receipt: ExternalRef<NativePixelSurfaceReceipt>,
     pub output: NativePixelSurfaceRaster,
 }
 
-#[napi(object)]
+#[cfg_attr(feature = "napi", napi(object))]
 pub struct NativePixelSurfaceCapability {
     pub profile: String,
     pub state: String,
@@ -151,7 +157,7 @@ pub struct NativePixelSurfaceCapability {
     pub window_height: u32,
 }
 
-#[napi(object)]
+#[cfg_attr(feature = "napi", napi(object))]
 pub struct NativePixelSurfaceSwapAcknowledgement {
     pub prepared: bool,
     pub committed: bool,
@@ -783,7 +789,7 @@ fn admit_resource(
         reference,
         request.width,
         request.height,
-        request.rgba.as_ref(),
+        &request.rgba,
         GraphicsBudget::default_budget(),
     )
     .map_err(|error| {
@@ -902,7 +908,7 @@ fn matches_geometry(request: &NativePixelSurfaceRequest, geometry: &KittyFrameGe
         && request.window_height == geometry.window_height
 }
 
-#[cfg(test)]
+#[cfg(all(test, feature = "napi"))]
 mod tests {
     use super::*;
 

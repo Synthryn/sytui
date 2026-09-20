@@ -296,6 +296,12 @@ export function assertPackedArchive(
   if ([...files].some((file) => /(?:^|\/)src(?:\/|$)/u.test(file))) {
     throw new Error(`packed ${name} includes source files`);
   }
+  if (
+    name === "@sytui/host-node" &&
+    [...files].some((file) => /(?:^|\/)native-test(?:-helper)?(?:[./]|$)/u.test(file))
+  ) {
+    throw new Error(`packed ${name} includes the private native test helper`);
+  }
   const manifest = packedMetadata(tarball, name, environment);
   assertPackedEntryMetadata(name, sourceManifest, manifest);
   assertPackedExportTargets(name, manifest, files);

@@ -19,7 +19,7 @@ const REQUIRED_SEALS: SealFlags =
 
 /// A sealed, executable Linux file descriptor containing one complete image.
 #[derive(Debug)]
-#[napi(object)]
+#[cfg_attr(feature = "napi", napi(object))]
 pub struct NativeSealedExecutable {
     /// The descriptor remains open for the caller to transfer to a child.
     pub fd: i64,

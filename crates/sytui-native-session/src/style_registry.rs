@@ -33,7 +33,7 @@ const STYLE_REGISTRY_CONTRACT_ID: &str = "sytui.style-registry";
 
 /// A bounded extension-property range returned by native admission.
 #[derive(Debug, Clone)]
-#[napi(object)]
+#[cfg_attr(feature = "napi", napi(object))]
 pub struct NativeStyleExtensionRange {
     pub namespace: String,
     pub start: u32,
@@ -42,7 +42,7 @@ pub struct NativeStyleExtensionRange {
 
 /// A canonical typed style value schema returned by native admission.
 #[derive(Debug, Clone)]
-#[napi(object)]
+#[cfg_attr(feature = "napi", napi(object))]
 pub struct NativeStyleValueType {
     pub kind: String,
     pub min: Option<String>,
@@ -62,7 +62,7 @@ pub struct NativeStyleValueType {
 
 /// A length value returned by native admission.
 #[derive(Debug, Clone)]
-#[napi(object)]
+#[cfg_attr(feature = "napi", napi(object))]
 pub struct NativeStyleLengthValue {
     pub kind: String,
     pub value: Option<u32>,
@@ -72,7 +72,7 @@ pub struct NativeStyleLengthValue {
 
 /// An RGBA value returned by native admission.
 #[derive(Debug, Clone)]
-#[napi(object)]
+#[cfg_attr(feature = "napi", napi(object))]
 pub struct NativeStyleColor {
     pub red: u32,
     pub green: u32,
@@ -82,7 +82,7 @@ pub struct NativeStyleColor {
 
 /// A semantic color value returned by native admission.
 #[derive(Debug, Clone)]
-#[napi(object)]
+#[cfg_attr(feature = "napi", napi(object))]
 pub struct NativeStyleSemanticColor {
     pub kind: String,
     pub name: Option<String>,
@@ -94,7 +94,7 @@ pub struct NativeStyleSemanticColor {
 
 /// A canonical initial value returned by native admission.
 #[derive(Debug, Clone)]
-#[napi(object)]
+#[cfg_attr(feature = "napi", napi(object))]
 pub struct NativeStyleInitialValue {
     pub kind: String,
     pub boolean: Option<bool>,
@@ -113,7 +113,7 @@ pub struct NativeStyleInitialValue {
 
 /// Complete native metadata for one admitted style property.
 #[derive(Debug, Clone)]
-#[napi(object)]
+#[cfg_attr(feature = "napi", napi(object))]
 pub struct NativeStyleProperty {
     pub id: u32,
     pub namespace: String,
@@ -134,7 +134,7 @@ pub struct NativeStyleProperty {
 
 /// A property reference used by one admitted utility.
 #[derive(Debug, Clone)]
-#[napi(object)]
+#[cfg_attr(feature = "napi", napi(object))]
 pub struct NativeStylePropertyReference {
     pub id: Option<u32>,
     pub name: Option<String>,
@@ -142,7 +142,7 @@ pub struct NativeStylePropertyReference {
 
 /// Complete metadata for one admitted custom utility.
 #[derive(Debug, Clone)]
-#[napi(object)]
+#[cfg_attr(feature = "napi", napi(object))]
 pub struct NativeStyleUtility {
     pub name: String,
     pub property: Option<NativeStylePropertyReference>,
@@ -153,7 +153,7 @@ pub struct NativeStyleUtility {
 
 /// Declarative variant source returned by native admission.
 #[derive(Debug, Clone)]
-#[napi(object)]
+#[cfg_attr(feature = "napi", napi(object))]
 pub struct NativeStyleVariantSource {
     pub kind: String,
     pub catalog: Option<String>,
@@ -165,7 +165,7 @@ pub struct NativeStyleVariantSource {
 
 /// Complete metadata for one admitted custom variant.
 #[derive(Debug, Clone)]
-#[napi(object)]
+#[cfg_attr(feature = "napi", napi(object))]
 pub struct NativeStyleVariant {
     pub name: String,
     pub source: NativeStyleVariantSource,
@@ -179,7 +179,7 @@ pub struct NativeStyleVariant {
 
 /// Provenance tying one snapshot to the native style contracts.
 #[derive(Debug, Clone)]
-#[napi(object)]
+#[cfg_attr(feature = "napi", napi(object))]
 pub struct NativeStyleRegistryProvenance {
     pub registry_contract_id: String,
     pub extension_contract_id: String,
@@ -190,7 +190,7 @@ pub struct NativeStyleRegistryProvenance {
 }
 
 /// Immutable inspection/admission result for a declarative style registry.
-#[napi(object)]
+#[cfg_attr(feature = "napi", napi(object))]
 pub struct NativeStyleRegistrySnapshot {
     pub registry_contract_id: String,
     pub extension_contract_id: String,

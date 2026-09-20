@@ -11,11 +11,13 @@ publish.workspace = true
 crate-type = ["rlib"]
 
 [features]
-default = []
+default = ["napi"]
+napi = ["dep:napi", "dep:napi-derive"]
+standalone = []
 
 [dependencies]
-napi = { version = "3", default-features = false, features = ["napi4"] }
-napi-derive = { version = "3", default-features = false, features = ["strict"] }
+napi = { version = "3", default-features = false, features = ["napi4"], optional = true }
+napi-derive = { version = "3", default-features = false, features = ["strict"], optional = true }
 sytui-engine = { workspace = true }
 sytui-frontend = { workspace = true }
 sytui-protocol = { workspace = true }

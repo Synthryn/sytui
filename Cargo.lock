@@ -693,6 +693,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "sytui-native-test"
+version = "0.0.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "sha2",
+ "sytui-engine",
+ "sytui-native-session",
+ "sytui-protocol",
+ "sytui-terminal",
+]
+
+[[package]]
 name = "sytui-protocol"
 version = "0.0.0"
 dependencies = [

@@ -153,7 +153,7 @@ fn compact_frame_string_index(
     Ok(index)
 }
 
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 struct CompactFrameSpan {
     id: u32,
     row: u32,
@@ -200,7 +200,7 @@ fn compact_frame_cells_resident_bytes(cells: &Arc<CompactFrameCells>) -> Binding
     Ok(total)
 }
 
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub(super) struct CompactNativeFrame {
     pub(super) frame_hash: String,
     unicode_profile: String,
@@ -372,16 +372,16 @@ fn compact_native_frame_resident_bytes(frame: &CompactNativeFrame) -> BindingRes
     Ok(total)
 }
 
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub(super) struct CompactNativeAppliedCommit {
     pub(super) transaction: String,
-    session_generation: String,
-    scene_revision: String,
-    root_epoch: String,
-    columns: u32,
-    rows: u32,
-    frame: String,
-    geometry: NativeInteractionGeometry,
+    pub(super) session_generation: String,
+    pub(super) scene_revision: String,
+    pub(super) root_epoch: String,
+    pub(super) columns: u32,
+    pub(super) rows: u32,
+    pub(super) frame: String,
+    pub(super) geometry: NativeInteractionGeometry,
     pub(super) native_frame: CompactNativeFrame,
     ansi_spans: Vec<NativeAnsiSpan>,
 }
@@ -463,6 +463,15 @@ impl CompactNativeEvent {
         let applied =
             applied.map(CompactNativeAppliedCommit::from_native).transpose()?.map(Arc::new);
         Ok(Self { kind, transaction, node_count, applied })
+    }
+
+    pub(super) fn to_native(&self) -> BindingResult<NativeEvent> {
+        Ok(NativeEvent {
+            kind: self.kind.clone(),
+            transaction: self.transaction.clone(),
+            node_count: self.node_count,
+            applied: self.applied.as_ref().map(|applied| applied.to_native()).transpose()?,
+        })
     }
 
     pub(super) fn into_native(self) -> BindingResult<NativeEvent> {

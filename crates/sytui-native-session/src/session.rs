@@ -15,6 +15,7 @@ use std::sync::{
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
+#[cfg(feature = "napi")]
 use napi::{
     Status,
     bindgen_prelude::Function,
@@ -23,17 +24,18 @@ use napi::{
 #[cfg(test)]
 use sytui_engine::GraphicsFramePlan;
 use sytui_engine::{
-    AnsiCapabilities, AnsiColorDepth, CrossPlaneClipMask, CustomSurfaceRenderInput,
-    CustomSurfaceRenderOutput, Engine, FramePipelineOptions, HitRegion, HitTestIndex,
-    HitTestResult, InteractionRect, LayoutOverlay, LayoutResult, LayoutViewport,
+    AnsiCapabilities, AnsiColorDepth, CrossPlaneClipMask, Engine, FramePipelineOptions, HitRegion,
+    HitTestIndex, HitTestResult, InteractionRect, LayoutOverlay, LayoutResult, LayoutViewport,
     MAX_STYLE_DATA_STATE_ENTRIES, PaintRect, PixelDimensions, PixelGeometry, PixelGeometryEvidence,
     PixelGeometryGeneration, PixelGeometryWitness, PointerEvents, ScreenPoint, ScreenSelection,
     ScrollOffset, StyleCacheContext, StyleCacheNodeIdentity, StyleCapabilityEvidence,
     StyleCapabilityTier, StyleColorDepth, StyleEnvironment, StyleEnvironmentGenerations,
     StyleLocalStateKey, StyleLocalVariantContext, StyleMotionEvidence, StyleMotionPreference,
     StyleRouteEvidence, StyleRouteKind, UnicodeProfile, VisualLayer, default_unicode_profile,
-    render_custom_surface, unicode_profile,
+    unicode_profile,
 };
+#[cfg(feature = "napi")]
+use sytui_engine::{CustomSurfaceRenderInput, CustomSurfaceRenderOutput, render_custom_surface};
 use sytui_frontend::{
     CallbackBinding, CallbackHandle, DispatchOutcome, SemanticDispatcher, ViewId,
 };
@@ -43,11 +45,13 @@ use sytui_protocol::{
     MAX_NESTING_DEPTH, MAX_PENDING_COMMITS, MAX_TEXT_BYTES, Mutation, MutationBatch,
     NodeGeneration, NodeId, SemanticEvent as ProtocolSemanticEvent, SessionId,
 };
+#[cfg(feature = "napi")]
+use sytui_terminal::MonotonicClock;
 use sytui_terminal::{
     AssembledInput, CellDimensions, CompositionPhase, InputControlKind, InputErrorClass,
     InputErrorCode, InputEvent, InputParser, InputReplyKind, Key, KittyFrameEnvelope,
-    KittyFrameGeometry, MonotonicClock, MotionHandle, MotionOwner, MouseAction, MouseButton,
-    ProbeGeneration, TerminalEventAssembler, TerminalInputEvent, TerminalSignal,
+    KittyFrameGeometry, MouseAction, MouseButton, ProbeGeneration, TerminalEventAssembler,
+    TerminalInputEvent, TerminalSignal,
 };
 
 use frame_conversion::{
@@ -60,7 +64,9 @@ use semantic_observables::{
     semantic_focusable_node, set_focus_observables,
 };
 
+#[cfg(feature = "napi")]
 use crate::custom_paint::NativeCustomPaintMutation;
+#[cfg(feature = "napi")]
 use crate::motion::{
     motion_owner_error, motion_start_request, parse_motion_generation, parse_motion_identity,
     parse_motion_transaction, project_motion_commit, project_motion_frame, project_motion_start,
@@ -79,13 +85,20 @@ use crate::terminal::{
 use crate::{
     BindingError, BindingResult, CommitAck, NativeAnsiSpan, NativeAppliedCommit,
     NativeAuthoritySnapshot, NativeCapabilitySnapshot, NativeCommitContext, NativeEvent,
-    NativeEventObservation, NativeFrameSnapshot, NativeGeometryHitRegion, NativeGeometryPlacement,
-    NativeGeometryTarget, NativeHitTestReceipt, NativeInputAdmission, NativeInputEvent,
-    NativeInputObservation, NativeInputTarget, NativeInteractionGeometry,
-    NativeMotionCommitAcknowledgement, NativeMotionFrame, NativeMotionStart,
-    NativeMotionStartRequest, NativeOutputProfile, NativeResizeAck, NativeStyleStateEvidence,
-    NativeTerminalModes, NativeTerminalObservation, NativeTextSelection, TargetBinding,
+    NativeEventObservation, NativeFrameSnapshot, NativeGeometryHitRegion, NativeGeometryMask,
+    NativeGeometryPlacement, NativeGeometryTarget, NativeHitTestCaptureRequest, NativeHitTestMask,
+    NativeHitTestReceipt, NativeHitTestReleaseRequest, NativeInputAdmission, NativeInputEvent,
+    NativeInputObservation, NativeInputTarget, NativeInteractionGeometry, NativeOutputProfile,
+    NativeResizeAck, NativeStyleStateEvidence, NativeTerminalModes, NativeTerminalObservation,
+    NativeTextSelection, TargetBinding,
 };
+#[cfg(feature = "napi")]
+use crate::{
+    NativeMotionCommitAcknowledgement, NativeMotionFrame, NativeMotionStart,
+    NativeMotionStartRequest,
+};
+#[cfg(feature = "napi")]
+use sytui_terminal::{MotionHandle, MotionOwner};
 const WORKER_STARTUP_TIMEOUT: Duration = Duration::from_secs(5);
 const WORKER_SHUTDOWN_TIMEOUT: Duration = Duration::from_millis(100);
 const COMPLETION_WAIT_TIMEOUT: Duration = Duration::from_secs(5);
@@ -134,6 +147,7 @@ pub(super) const DEFAULT_PENDING_WORK_BYTES: usize = DEFAULT_OUTPUT_BYTES;
 // key/value pair and a few pointers.
 const BTREE_NODE_ALLOCATION_FLOOR: usize = 1_024;
 const MAX_TARGET_BINDINGS: usize = 65_536;
+const MAX_NATIVE_TEST_HIT_MASK_BYTES: usize = MAX_EVENT_BYTES as usize;
 const NATIVE_ENGINE_MAX_RECORDS: u32 = 8_192;
 const MAX_CAPABILITY_EVIDENCE: usize = 256;
 const MAX_CAPABILITY_FIELD_BYTES: usize = 128;
@@ -267,7 +281,11 @@ fn output_recovery_error() -> BindingError {
 }
 
 pub(super) enum WakeHandlerInner {
+    #[cfg(feature = "napi")]
     Native(ThreadsafeFunction<(), (), (), Status>),
+    #[cfg(not(feature = "napi"))]
+    #[expect(dead_code, reason = "The standalone boundary never installs a host wake handler.")]
+    Standalone,
     #[cfg(test)]
     Test(Arc<AtomicU64>),
 }
@@ -407,7 +425,7 @@ impl CommitContext {
         clippy::too_many_lines,
         reason = "Commit context validation keeps all bounded witness fields together."
     )]
-    pub fn from_napi(context: NativeCommitContext) -> BindingResult<Self> {
+    pub fn from_context(context: NativeCommitContext) -> BindingResult<Self> {
         let parse = |value: String, label: &str| {
             value.parse::<u64>().map_err(|_| {
                 BindingError::invalid_input(format!("{label} must be an unsigned 64-bit integer"))
@@ -559,6 +577,11 @@ impl CommitContext {
             recovery_of_transaction,
             selection,
         })
+    }
+
+    #[cfg(feature = "napi")]
+    pub fn from_napi(context: NativeCommitContext) -> BindingResult<Self> {
+        Self::from_context(context)
     }
 
     fn applied(
@@ -1362,6 +1385,53 @@ pub struct InputDrain {
     pub events: Vec<NativeInputEvent>,
 }
 
+fn input_drain_snapshot(state: &SessionState, maximum: usize) -> BindingResult<InputDrain> {
+    state.ensure_input_drain_available()?;
+    let count = maximum.min(state.completed_input.len());
+    if let Some(CompletedInput::Error(error)) = state.completed_input.front().filter(|_| count > 0)
+    {
+        return Err(error.clone());
+    }
+    let selected = state
+        .completed_input
+        .iter()
+        .take(count)
+        .map_while(|result| match result {
+            CompletedInput::Event(pending) => Some(InputDrainEntry::Event((**pending).clone())),
+            CompletedInput::Unavailable(pending) => {
+                Some(InputDrainEntry::Unavailable((**pending).clone()))
+            }
+            CompletedInput::Error(_) => None,
+        })
+        .collect::<Vec<_>>();
+    let batch = EventBatch::new(
+        CURRENT_PROTOCOL_REVISION,
+        selected.iter().filter_map(InputDrainEntry::protocol_event).collect(),
+    )
+    .map_err(|error| {
+        BindingError::internal(format!("native input event batch failed validation: {error}"))
+    })?;
+    let bytes = batch.encode().map_err(|error| {
+        BindingError::internal(format!("native input event batch failed encoding: {error}"))
+    })?;
+    let admissions = selected
+        .iter()
+        .map(|entry| {
+            let pending = entry.pending();
+            NativeInputAdmission {
+                sequence: pending.sequence.to_string(),
+                admission_id: Some(pending.admission_id.to_string()),
+                transaction: pending.transaction.to_string(),
+                scene_revision: pending.context.scene_revision.to_string(),
+                root_epoch: pending.context.root_epoch.to_string(),
+            }
+        })
+        .collect();
+    let events =
+        selected.iter().map(InputDrainEntry::native_event).collect::<BindingResult<Vec<_>>>()?;
+    Ok(InputDrain { bytes, admissions, events })
+}
+
 #[derive(Debug)]
 pub struct InputFeedAck {
     pub count: u32,
@@ -1772,6 +1842,7 @@ impl WakeNotifier {
         };
         if let Some(wake_handler) = wake_handler {
             match wake_handler.as_ref() {
+                #[cfg(feature = "napi")]
                 WakeHandlerInner::Native(wake_handler) => {
                     let _ = wake_handler.call(Ok(()), ThreadsafeFunctionCallMode::NonBlocking);
                 }
@@ -1779,6 +1850,8 @@ impl WakeNotifier {
                 WakeHandlerInner::Test(wake_count) => {
                     wake_count.fetch_add(1, Ordering::AcqRel);
                 }
+                #[cfg(not(feature = "napi"))]
+                WakeHandlerInner::Standalone => {}
             }
         }
         Ok(())
@@ -4491,10 +4564,12 @@ fn error_class_name(class: InputErrorClass) -> String {
 }
 
 #[derive(Clone, Debug)]
+#[cfg(feature = "napi")]
 struct NativeMotionClock {
     origin: Instant,
 }
 
+#[cfg(feature = "napi")]
 impl NativeMotionClock {
     #[expect(
         clippy::disallowed_methods,
@@ -4505,6 +4580,7 @@ impl NativeMotionClock {
     }
 }
 
+#[cfg(feature = "napi")]
 impl MonotonicClock for NativeMotionClock {
     fn now_micros(&self) -> u64 {
         u64::try_from(self.origin.elapsed().as_micros()).unwrap_or(u64::MAX)
@@ -4519,6 +4595,7 @@ pub struct NativeSession {
     pub(super) state: Arc<Mutex<SessionState>>,
     dispose_gate: DisposalGate,
     pub(super) pixel_surfaces: PixelSurfaceLedger,
+    #[cfg(feature = "napi")]
     motion_owner: Mutex<Option<MotionOwner<NativeMotionClock>>>,
     worker: WorkerHandle,
     wake_count: Arc<AtomicU64>,
@@ -4695,6 +4772,7 @@ impl NativeSession {
             state,
             dispose_gate: DisposalGate::default(),
             pixel_surfaces,
+            #[cfg(feature = "napi")]
             motion_owner: Mutex::new(None),
             wake_count: Arc::new(AtomicU64::new(0)),
             wake_handler,
@@ -4880,6 +4958,7 @@ impl NativeSession {
             }
             self.worker.notify();
         }
+        #[cfg(feature = "napi")]
         {
             let mut owner = self
                 .motion_owner
@@ -4914,6 +4993,7 @@ impl NativeSession {
                     *handler_slot = Some(handler);
                     return Err(error);
                 }
+                #[cfg(feature = "napi")]
                 Err(WakeHandlerAbortError::Failed(error)) => return Err(error),
             }
         }
@@ -5006,6 +5086,7 @@ impl NativeSession {
         state.ensure_worker_available()
     }
 
+    #[cfg(feature = "napi")]
     fn ensure_motion_available_handle(&self) -> BindingResult<()> {
         let state = self
             .state
@@ -5017,6 +5098,7 @@ impl NativeSession {
         state.ensure_worker_available()
     }
 
+    #[cfg(feature = "napi")]
     fn motion_owner_handle(
         &self,
     ) -> BindingResult<std::sync::MutexGuard<'_, Option<MotionOwner<NativeMotionClock>>>> {
@@ -5037,6 +5119,7 @@ impl NativeSession {
         Ok(owner)
     }
 
+    #[cfg(feature = "napi")]
     pub fn start_motion_handle(
         &self,
         request: NativeMotionStartRequest,
@@ -5052,6 +5135,7 @@ impl NativeSession {
             .map(|start| start.as_ref().map(project_motion_start))
     }
 
+    #[cfg(feature = "napi")]
     pub fn poll_motion_handle(&self, maximum: u32) -> BindingResult<Vec<NativeMotionFrame>> {
         self.ensure_motion_available_handle()?;
         let maximum = usize::try_from(maximum).map_err(|_| {
@@ -5069,6 +5153,7 @@ impl NativeSession {
         Ok(frames.into_iter().map(|frame| project_motion_frame(&frame)).collect())
     }
 
+    #[cfg(feature = "napi")]
     pub fn next_motion_wake_handle(&self) -> BindingResult<Option<String>> {
         self.ensure_motion_available_handle()?;
         let mut owner = self.motion_owner_handle()?;
@@ -5079,6 +5164,7 @@ impl NativeSession {
             .map(|value| value.to_string()))
     }
 
+    #[cfg(feature = "napi")]
     pub fn motion_wake_delay_micros_handle(&self) -> BindingResult<Option<String>> {
         self.ensure_motion_available_handle()?;
         let mut owner = self.motion_owner_handle()?;
@@ -5090,6 +5176,7 @@ impl NativeSession {
             .map(|deadline| deadline.saturating_sub(owner.now_micros()).to_string()))
     }
 
+    #[cfg(feature = "napi")]
     pub fn pending_motion_handle(&self) -> BindingResult<usize> {
         self.ensure_motion_available_handle()?;
         let mut owner = self.motion_owner_handle()?;
@@ -5099,6 +5186,7 @@ impl NativeSession {
             .len())
     }
 
+    #[cfg(feature = "napi")]
     pub fn commit_motion_frame_handle(
         &self,
         identity: &str,
@@ -5124,6 +5212,7 @@ impl NativeSession {
             .map_err(motion_owner_error)
     }
 
+    #[cfg(feature = "napi")]
     pub fn cancel_motion_handle(&self, identity: &str, generation: &str) -> BindingResult<bool> {
         self.ensure_motion_available_handle()?;
         let identity = parse_motion_identity(identity)?;
@@ -5183,10 +5272,11 @@ impl NativeSession {
         let batch = MutationBatch::decode(bytes).map_err(|error| {
             BindingError::invalid_input(format!("invalid mutation batch: {error}"))
         })?;
-        let context = CommitContext::from_napi(context)?;
+        let context = CommitContext::from_context(context)?;
         self.commit_batch_with_context_handle(batch, context)
     }
 
+    #[cfg(feature = "napi")]
     pub fn commit_custom_paint_handle(
         &self,
         mutation: NativeCustomPaintMutation,
@@ -5300,6 +5390,7 @@ impl NativeSession {
         })
     }
 
+    #[cfg(feature = "napi")]
     pub fn render_custom_surface_handle(
         &self,
         input: CustomSurfaceRenderInput,
@@ -5358,6 +5449,30 @@ impl NativeSession {
         }
         drop(state);
         self.worker.notify();
+        Ok(events)
+    }
+
+    /// Clones the next bounded commit-event drain without consuming it.
+    pub fn preview_events_handle(&self, maximum: u32) -> BindingResult<Vec<NativeEvent>> {
+        let maximum = usize::try_from(maximum)
+            .map_err(|_| BindingError::invalid_input("event preview count is out of range"))?;
+        let state = self
+            .state
+            .lock()
+            .map_err(|_| BindingError::internal("native session state lock is poisoned"))?;
+        if state.disposed {
+            return Err(BindingError::invalid_state("native session is already disposed"));
+        }
+        if let Some(CompletedCommit::Error(failure)) = state.completed.front() {
+            return Err(failure.error.clone());
+        }
+        let mut events = Vec::with_capacity(maximum.min(state.completed.len()));
+        for completed in state.completed.iter().take(maximum) {
+            match completed {
+                CompletedCommit::Event { event, .. } => events.push(event.to_native()?),
+                CompletedCommit::Error(_) => break,
+            }
+        }
         Ok(events)
     }
 
@@ -5870,55 +5985,16 @@ impl NativeSession {
         if state.disposed {
             return Err(BindingError::invalid_state("native session is already disposed"));
         }
-        state.ensure_input_drain_available()?;
-        let count = maximum.min(state.completed_input.len());
-        if count > 0 {
-            if let Some(CompletedInput::Error(error)) = state.completed_input.front() {
-                let error = error.clone();
-                let _ = state.completed_input.pop_front();
-                return Err(error);
-            }
+        if let Some(CompletedInput::Error(error)) =
+            state.completed_input.front().filter(|_| maximum > 0)
+        {
+            let error = error.clone();
+            let _ = state.completed_input.pop_front();
+            return Err(error);
         }
-        let selected = state
-            .completed_input
-            .iter()
-            .take(count)
-            .map_while(|result| match result {
-                CompletedInput::Event(pending) => Some(InputDrainEntry::Event((**pending).clone())),
-                CompletedInput::Unavailable(pending) => {
-                    Some(InputDrainEntry::Unavailable((**pending).clone()))
-                }
-                CompletedInput::Error(_) => None,
-            })
-            .collect::<Vec<_>>();
-        let batch = EventBatch::new(
-            CURRENT_PROTOCOL_REVISION,
-            selected.iter().filter_map(InputDrainEntry::protocol_event).collect(),
-        )
-        .map_err(|error| {
-            BindingError::internal(format!("native input event batch failed validation: {error}"))
-        })?;
-        let encoded = batch.encode().map_err(|error| {
-            BindingError::internal(format!("native input event batch failed encoding: {error}"))
-        })?;
-        let admissions = selected
-            .iter()
-            .map(|entry| {
-                let pending = entry.pending();
-                NativeInputAdmission {
-                    sequence: pending.sequence.to_string(),
-                    admission_id: Some(pending.admission_id.to_string()),
-                    transaction: pending.transaction.to_string(),
-                    scene_revision: pending.context.scene_revision.to_string(),
-                    root_epoch: pending.context.root_epoch.to_string(),
-                }
-            })
-            .collect();
-        let events = selected
-            .iter()
-            .map(InputDrainEntry::native_event)
-            .collect::<BindingResult<Vec<_>>>()?;
-        for _ in 0..selected.len() {
+        let drain = input_drain_snapshot(&state, maximum)?;
+        let count = drain.events.len();
+        for _ in 0..count {
             let completed = state.completed_input.pop_front().ok_or_else(|| {
                 BindingError::internal("native input completion queue changed while draining")
             })?;
@@ -5934,7 +6010,24 @@ impl NativeSession {
             };
             state.release_pending_work(resident_bytes)?;
         }
-        Ok(InputDrain { bytes: encoded, admissions, events })
+        Ok(drain)
+    }
+
+    /// Clones the next bounded provenance drain without consuming it.
+    pub fn preview_input_events_with_provenance_handle(
+        &self,
+        maximum: u32,
+    ) -> BindingResult<InputDrain> {
+        let maximum = usize::try_from(maximum)
+            .map_err(|_| BindingError::invalid_input("input preview count is out of range"))?;
+        let state = self
+            .state
+            .lock()
+            .map_err(|_| BindingError::internal("native session state lock is poisoned"))?;
+        if state.disposed {
+            return Err(BindingError::invalid_state("native session is already disposed"));
+        }
+        input_drain_snapshot(&state, maximum)
     }
 
     pub fn pending_input_events_handle(&self) -> BindingResult<usize> {
@@ -5998,6 +6091,34 @@ impl NativeSession {
             ));
         }
         state.output.front().map(output_chunk_metadata).transpose()
+    }
+
+    /// Clones the next bounded output bytes across retained records without consuming them.
+    pub fn preview_output_handle(&self, maximum: u32) -> BindingResult<Vec<u8>> {
+        let maximum = usize::try_from(maximum)
+            .map_err(|_| BindingError::invalid_input("output preview count is out of range"))?;
+        let state = self
+            .state
+            .lock()
+            .map_err(|_| BindingError::internal("native session state lock is poisoned"))?;
+        if state.disposed {
+            return Err(BindingError::invalid_state("native session is already disposed"));
+        }
+        if state.output_desynchronized {
+            return Err(BindingError::invalid_state(
+                "native terminal output is desynchronized; full repaint recovery is required",
+            ));
+        }
+        let mut output = Vec::with_capacity(maximum.min(state.pending_output_bytes()));
+        for record in &state.output {
+            let remaining = maximum.saturating_sub(output.len());
+            if remaining == 0 {
+                break;
+            }
+            let bytes = &record.bytes[record.offset..];
+            output.extend_from_slice(&bytes[..remaining.min(bytes.len())]);
+        }
+        Ok(output)
     }
 
     pub fn drain_output_with_provenance_handle(
@@ -6133,6 +6254,250 @@ impl NativeSession {
             .transpose()
     }
 
+    /// Replaces generation-bound rounded masks on the latest applied hit map.
+    #[expect(
+        clippy::too_many_lines,
+        reason = "Mask replacement keeps witness, resident-byte, and hit-map updates atomic."
+    )]
+    pub fn set_hit_test_masks_handle(&self, masks: &[NativeHitTestMask]) -> BindingResult<bool> {
+        if masks.len() > MAX_TARGET_BINDINGS {
+            return Err(BindingError::invalid_input(
+                "native rounded hit mask evidence exceeds the bounded node limit",
+            ));
+        }
+        let total_bytes = masks.iter().try_fold(0usize, |total, mask| {
+            total.checked_add(mask.mask.data.len()).ok_or_else(|| {
+                BindingError::invalid_input("native rounded hit mask evidence size overflowed")
+            })
+        })?;
+        if total_bytes > MAX_NATIVE_TEST_HIT_MASK_BYTES {
+            return Err(BindingError::invalid_input(
+                "native rounded hit mask evidence exceeds its byte limit",
+            ));
+        }
+        let mut state = self
+            .state
+            .lock()
+            .map_err(|_| BindingError::internal("native session state lock is poisoned"))?;
+        if state.disposed {
+            return Err(BindingError::invalid_state("native session is already disposed"));
+        }
+        let completed_event_bytes = state.completed_event_bytes;
+        let maximum_output = state.maximum_output;
+        let Some(applied) = state.last_applied_commit.as_mut() else {
+            return Err(BindingError::invalid_state(
+                "native rounded hit masks require an applied commit",
+            ));
+        };
+        let geometry = &applied.applied.geometry;
+        let mut parsed = Vec::with_capacity(masks.len());
+        let mut updates = Vec::with_capacity(masks.len());
+        for mask in masks {
+            ensure_hit_witness(
+                mask.transaction.as_str(),
+                mask.session_generation.as_str(),
+                mask.scene_revision.as_str(),
+                mask.root_epoch.as_str(),
+                mask.columns,
+                mask.rows,
+                mask.geometry_hash.as_str(),
+                applied,
+            )?;
+            let index = geometry
+                .hit_regions
+                .iter()
+                .position(|region| same_geometry_target(&region.target, &mask.region))
+                .ok_or_else(|| {
+                    BindingError::invalid_input("native rounded hit mask region is absent or stale")
+                })?;
+            let region = geometry.hit_regions.get(index).ok_or_else(|| {
+                BindingError::internal("native rounded hit mask region index is stale")
+            })?;
+            if !same_geometry_target(&region.target, &mask.target) {
+                return Err(BindingError::invalid_input(
+                    "native rounded hit mask target is absent or stale",
+                ));
+            }
+            let rounded = native_rounded_mask(&mask.mask, region.clip_rect.as_ref())?;
+            parsed.push((index, rounded));
+            updates.push((index, mask.mask.clone()));
+        }
+        let mut hit_test = applied.hit_test.clone();
+        hit_test.replace_rounded_masks(&parsed).map_err(|error| {
+            BindingError::invalid_input(format!(
+                "native rounded hit mask replacement failed: {error}"
+            ))
+        })?;
+        let mut next_geometry = geometry.clone();
+        for (index, mask) in updates {
+            let region = next_geometry.hit_regions.get_mut(index).ok_or_else(|| {
+                BindingError::internal("native rounded hit mask region changed during update")
+            })?;
+            region.rounded_mask = Some(mask);
+        }
+        let previous_geometry_bytes = native_interaction_geometry_resident_bytes(geometry)?;
+        let next_geometry_bytes = native_interaction_geometry_resident_bytes(&next_geometry)?;
+        let without_previous =
+            completed_event_bytes.checked_sub(applied.applied_resident_bytes).ok_or_else(|| {
+                BindingError::internal("native applied resident-byte accounting underflowed")
+            })?;
+        let next_applied_bytes = applied
+            .applied_resident_bytes
+            .checked_sub(previous_geometry_bytes)
+            .and_then(|bytes| bytes.checked_add(next_geometry_bytes))
+            .ok_or_else(|| {
+                BindingError::internal("native applied resident-byte accounting overflowed")
+            })?;
+        let next_completed_bytes =
+            without_previous.checked_add(next_applied_bytes).ok_or_else(|| {
+                BindingError::internal("native completed event resident-byte accounting overflowed")
+            })?;
+        if next_completed_bytes > maximum_output {
+            return Err(BindingError::invalid_state(
+                "native rounded hit mask evidence exceeds the resident byte limit",
+            ));
+        }
+        let applied_native = Arc::make_mut(&mut applied.applied);
+        applied_native.geometry = next_geometry;
+        applied.hit_test = hit_test;
+        applied.applied_resident_bytes = next_applied_bytes;
+        state.completed_event_bytes = next_completed_bytes;
+        Ok(true)
+    }
+
+    /// Captures a pointer against the current generation-bound hit map.
+    pub fn capture_pointer_handle(
+        &self,
+        request: &NativeHitTestCaptureRequest,
+    ) -> BindingResult<bool> {
+        let pointer_id =
+            parse_binding_id(&request.pointer_id, "pointer capture identifier", false)?;
+        let target = native_geometry_handle(&request.target, "pointer capture target")?;
+        let mut state = self
+            .state
+            .lock()
+            .map_err(|_| BindingError::internal("native session state lock is poisoned"))?;
+        if state.disposed {
+            return Err(BindingError::invalid_state("native session is already disposed"));
+        }
+        let Some(applied) = state.last_applied_commit.as_mut() else {
+            return Err(BindingError::invalid_state("pointer capture requires an applied commit"));
+        };
+        ensure_hit_witness(
+            &request.transaction,
+            &request.session_generation,
+            &request.scene_revision,
+            &request.root_epoch,
+            request.columns,
+            request.rows,
+            &request.geometry_hash,
+            applied,
+        )?;
+        if !same_geometry_target(&request.placement, &request.target) {
+            return Err(BindingError::invalid_input(
+                "native pointer capture placement does not bind its target",
+            ));
+        }
+        let placement_matches = applied.applied.geometry.placements.iter().any(|placement| {
+            placement.node == request.placement.node
+                && placement.generation == request.placement.generation
+                && placement.native_node == request.placement.native_node
+        });
+        let target_matches = applied.applied.geometry.hit_regions.iter().any(|region| {
+            same_geometry_target(&region.target, &request.target)
+                || same_geometry_target(&region.owner, &request.target)
+        });
+        if !placement_matches || !target_matches {
+            return Err(BindingError::invalid_input(
+                "native pointer capture placement or target is absent or stale",
+            ));
+        }
+        applied.hit_test.capture(pointer_id, target).map_err(|error| {
+            BindingError::invalid_input(format!("native pointer capture was rejected: {error}"))
+        })?;
+        Ok(true)
+    }
+
+    /// Releases a pointer capture only when its current witness still matches.
+    pub fn release_pointer_capture_handle(
+        &self,
+        request: &NativeHitTestReleaseRequest,
+    ) -> BindingResult<bool> {
+        let pointer_id =
+            parse_binding_id(&request.pointer_id, "pointer capture identifier", false)?;
+        let mut state = self
+            .state
+            .lock()
+            .map_err(|_| BindingError::internal("native session state lock is poisoned"))?;
+        if state.disposed {
+            return Err(BindingError::invalid_state("native session is already disposed"));
+        }
+        let Some(applied) = state.last_applied_commit.as_mut() else {
+            return Err(BindingError::invalid_state(
+                "pointer capture release requires an applied commit",
+            ));
+        };
+        ensure_hit_witness(
+            &request.transaction,
+            &request.session_generation,
+            &request.scene_revision,
+            &request.root_epoch,
+            request.columns,
+            request.rows,
+            &request.geometry_hash,
+            applied,
+        )?;
+        if !same_geometry_target(&request.placement, &request.target) {
+            return Err(BindingError::invalid_input(
+                "native pointer capture release placement does not bind its target",
+            ));
+        }
+        let expected = native_geometry_handle(&request.target, "pointer release target")?;
+        if applied.hit_test.captured(pointer_id) != Some(expected) {
+            return Err(BindingError::invalid_input(
+                "pointer capture release target does not match the retained capture",
+            ));
+        }
+        let placement_matches = applied.applied.geometry.placements.iter().any(|placement| {
+            placement.node == request.placement.node
+                && placement.generation == request.placement.generation
+                && placement.native_node == request.placement.native_node
+        });
+        let target_matches = applied.applied.geometry.hit_regions.iter().any(|region| {
+            same_geometry_target(&region.target, &request.target)
+                || same_geometry_target(&region.owner, &request.target)
+        });
+        if !placement_matches || !target_matches {
+            return Err(BindingError::invalid_input(
+                "native pointer capture release placement or target is absent or stale",
+            ));
+        }
+        Ok(applied.hit_test.release_capture(pointer_id).is_some())
+    }
+
+    /// Releases all pointer captures owned by one current generation-bound target.
+    pub fn release_target_handle(&self, target: &NativeGeometryTarget) -> BindingResult<bool> {
+        let target_handle = native_geometry_handle(target, "target release")?;
+        let mut state = self
+            .state
+            .lock()
+            .map_err(|_| BindingError::internal("native session state lock is poisoned"))?;
+        if state.disposed {
+            return Err(BindingError::invalid_state("native session is already disposed"));
+        }
+        let Some(applied) = state.last_applied_commit.as_mut() else {
+            return Err(BindingError::invalid_state("target release requires an applied commit"));
+        };
+        if !applied.applied.geometry.hit_regions.iter().any(|region| {
+            same_geometry_target(&region.target, target)
+                || same_geometry_target(&region.owner, target)
+        }) {
+            return Err(BindingError::invalid_input("target release target is absent or stale"));
+        }
+        applied.hit_test.release_target(target_handle);
+        Ok(true)
+    }
+
     /// Returns the latest Rust-owned retained-tree and interaction snapshot.
     pub fn authority_snapshot_handle(&self) -> BindingResult<Option<NativeAuthoritySnapshot>> {
         let state = self
@@ -6229,6 +6594,7 @@ impl NativeSession {
         Ok(state.completed_input.len())
     }
 
+    #[cfg(any(feature = "napi", test))]
     pub(super) fn replace_wake_handler(
         &self,
         wake_handler: Option<WakeHandler>,
@@ -6263,6 +6629,7 @@ impl NativeSession {
                         *handler = Some(previous);
                         return Err(error);
                     }
+                    #[cfg(feature = "napi")]
                     Err(WakeHandlerAbortError::Failed(error)) => return Err(error),
                 }
             }
@@ -6275,6 +6642,7 @@ impl NativeSession {
         Ok(())
     }
 
+    #[cfg(feature = "napi")]
     pub fn set_wake_handler_handle(
         &self,
         function: Option<Function<'_, (), ()>>,
@@ -6901,14 +7269,94 @@ fn native_interaction_rect(rect: &crate::NativeGeometryRect) -> InteractionRect 
     InteractionRect::new(i64::from(rect.column), i64::from(rect.row), rect.width, rect.height)
 }
 
-enum WakeHandlerAbortError {
-    StillReferenced { error: BindingError, handler: WakeHandler },
-    Failed(BindingError),
+fn same_geometry_target(left: &NativeGeometryTarget, right: &NativeGeometryTarget) -> bool {
+    left.node == right.node
+        && left.generation == right.generation
+        && left.native_node == right.native_node
 }
 
 #[expect(
-    deprecated,
-    reason = "The pinned Node-API crate exposes abort through this deprecated compatibility method."
+    clippy::too_many_arguments,
+    reason = "The witness fields are intentionally explicit at this trust boundary."
+)]
+fn ensure_hit_witness(
+    transaction: &str,
+    session_generation: &str,
+    scene_revision: &str,
+    root_epoch: &str,
+    columns: u32,
+    rows: u32,
+    geometry_hash: &str,
+    applied: &AppliedCommit,
+) -> BindingResult<()> {
+    let current = &applied.applied;
+    if transaction != current.transaction
+        || session_generation != current.session_generation
+        || scene_revision != current.scene_revision
+        || root_epoch != current.root_epoch
+        || columns != current.columns
+        || rows != current.rows
+        || geometry_hash != current.geometry.geometry_hash
+    {
+        return Err(BindingError::invalid_input("native hit-test commit witness is stale"));
+    }
+    Ok(())
+}
+
+fn native_rounded_mask(
+    mask: &NativeGeometryMask,
+    clip_rect: Option<&crate::NativeGeometryRect>,
+) -> BindingResult<CrossPlaneClipMask> {
+    let shape_generation = mask.shape_generation.parse::<u64>().map_err(|_| {
+        BindingError::invalid_input("native rounded hit mask shape generation is invalid")
+    })?;
+    if shape_generation == 0 {
+        return Err(BindingError::invalid_input(
+            "native rounded hit mask shape generation must be non-zero",
+        ));
+    }
+    if clip_rect
+        .is_some_and(|clip| native_interaction_rect(clip) != native_interaction_rect(&mask.bounds))
+    {
+        return Err(BindingError::invalid_input(
+            "native rounded hit mask bounds do not match its clip bounds",
+        ));
+    }
+    let expected_pixels = u64::from(mask.bounds.width)
+        .checked_mul(u64::from(mask.bounds.height))
+        .and_then(|pixels| usize::try_from(pixels).ok())
+        .ok_or_else(|| BindingError::invalid_input("native rounded hit mask bounds are invalid"))?;
+    if expected_pixels != mask.data.len() {
+        return Err(BindingError::invalid_input(
+            "native rounded hit mask data length does not match its bounds",
+        ));
+    }
+    let bounds =
+        PaintRect::new(mask.bounds.column, mask.bounds.row, mask.bounds.width, mask.bounds.height);
+    let depth = usize::try_from(mask.depth)
+        .map_err(|_| BindingError::invalid_input("native rounded hit mask depth is invalid"))?;
+    CrossPlaneClipMask::from_binary_data(bounds, depth, shape_generation, &mask.data).map_err(
+        |error| {
+            BindingError::invalid_input(format!("native rounded hit mask was rejected: {error}"))
+        },
+    )
+}
+
+enum WakeHandlerAbortError {
+    StillReferenced {
+        error: BindingError,
+        handler: WakeHandler,
+    },
+    #[cfg(feature = "napi")]
+    Failed(BindingError),
+}
+
+#[cfg_attr(
+    feature = "napi",
+    expect(
+        deprecated,
+        reason = "The pinned Node-API crate exposes abort through this deprecated compatibility method."
+    )
 )]
 fn abort_wake_handler(wake_handler: WakeHandler) -> Result<(), WakeHandlerAbortError> {
     let inner = Arc::try_unwrap(wake_handler).map_err(|handler| {
@@ -6918,17 +7366,20 @@ fn abort_wake_handler(wake_handler: WakeHandler) -> Result<(), WakeHandlerAbortE
         }
     })?;
     match inner {
+        #[cfg(feature = "napi")]
         WakeHandlerInner::Native(wake_handler) => wake_handler.abort().map_err(|error| {
             WakeHandlerAbortError::Failed(BindingError::internal(format!(
                 "failed to abort native wake handler: {error}"
             )))
         }),
+        #[cfg(not(feature = "napi"))]
+        WakeHandlerInner::Standalone => Ok(()),
         #[cfg(test)]
         WakeHandlerInner::Test(_) => Ok(()),
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, feature = "napi"))]
 mod viewport_tests {
     use std::sync::{
         Arc, Barrier,
@@ -7344,10 +7795,8 @@ mod viewport_tests {
 
     #[test]
     fn effective_color_depth_clamps_context_and_profile_once() {
-        let mut context = CommitContext {
-            color_depth: Some(sytui_engine::AnsiColorDepth::TrueColor),
-            ..CommitContext::default()
-        };
+        let mut context = CommitContext::default();
+        context.color_depth = Some(sytui_engine::AnsiColorDepth::TrueColor);
         context.profile = Some(ParsedOutputProfile {
             kind: OutputProfileKind::Terminfo,
             name: Some(String::from("xterm-256color")),

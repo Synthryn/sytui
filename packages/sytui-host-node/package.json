@@ -6,6 +6,8 @@
   "license": "MIT",
   "files": [
     "dist",
+    "!dist/native-test-helper.*",
+    "!dist/native-test/**",
     "native-artifacts.json",
     "native-provenance-schema.json",
     "README.md",
@@ -38,6 +40,7 @@
   "scripts": {
     "build": "npm run build:typescript && npm run build:native",
     "build:native": "node scripts/build-native.mjs",
+    "build:native-test": "node scripts/build-native-test.mjs",
     "build:typescript": "tsc -p tsconfig.build.json",
     "lint": "oxlint --type-aware --deny-warnings src test",
     "format": "oxfmt --config ../../.oxfmtrc.json --write src test",
@@ -50,6 +53,8 @@
     "runtime:smoke:slice:bun": "bun test/native-slice-smoke.mjs",
     "runtime:smoke:packed-slice:node": "node test/packed-native-slice-smoke.mjs node",
     "runtime:smoke:packed-slice:bun": "bun test/packed-native-slice-smoke.mjs bun",
+    "test:native-helper:node": "node test/native-test-helper-smoke.mjs",
+    "test:native-helper:bun": "bun test/native-test-helper-smoke.mjs",
     "test": "vitest run --config vitest.config.ts && node --test test/public-import.test.mjs"
   },
   "dependencies": {

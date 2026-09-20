@@ -1,0 +1,555 @@
+use std::error::Error;
+use std::io::{self, BufRead, BufReader, Write};
+use std::process::{Command, Stdio};
+
+use serde_json::{Map, Value, json};
+use sha2::{Digest, Sha256};
+use sytui_protocol::{
+    BoundedText, CURRENT_PROTOCOL_REVISION, HostHandle, MAX_TEXT_BYTES, Mutation, MutationBatch,
+    NodeGeneration, NodeId, PropertyValue, SessionId, TransactionId,
+};
+
+type TestResult<T = ()> = Result<T, Box<dyn Error>>;
+
+struct Helper {
+    child: std::process::Child,
+    stdin: std::process::ChildStdin,
+    stdout: BufReader<std::process::ChildStdout>,
+    digest: String,
+    scope: Option<(String, String)>,
+}
+
+impl Helper {
+    fn spawn() -> TestResult<(Self, Value)> {
+        let mut child = Command::new(env!("CARGO_BIN_EXE_sytui-native-test"))
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .spawn()?;
+        let stdin = child.stdin.take().ok_or_else(|| io::Error::other("missing helper stdin"))?;
+        let stdout =
+            child.stdout.take().ok_or_else(|| io::Error::other("missing helper stdout"))?;
+        let mut stdout = BufReader::new(stdout);
+        let mut handshake_line = String::new();
+        stdout.read_line(&mut handshake_line)?;
+        let handshake: Value = serde_json::from_str(&handshake_line)?;
+        let digest = handshake["buildDigest"]
+            .as_str()
+            .ok_or_else(|| io::Error::other("missing build digest"))?
+            .to_owned();
+        Ok((Self { child, stdin, stdout, digest, scope: None }, handshake))
+    }
+
+    fn envelope(&self, request_id: &str, op: &str) -> Map<String, Value> {
+        Map::from_iter([
+            ("requestId".to_owned(), Value::String(request_id.to_owned())),
+            ("op".to_owned(), Value::String(op.to_owned())),
+            ("protocol".to_owned(), Value::String("sytui-native-test".to_owned())),
+            ("protocolRevision".to_owned(), json!({ "major": 0, "minor": 1 })),
+            ("buildDigest".to_owned(), Value::String(self.digest.clone())),
+        ])
+    }
+
+    fn send(&mut self, request: &Value) -> TestResult<Value> {
+        serde_json::to_writer(&mut self.stdin, request)?;
+        self.stdin.write_all(b"\n")?;
+        self.stdin.flush()?;
+        let mut line = String::new();
+        self.stdout.read_line(&mut line)?;
+        Ok(serde_json::from_str(&line)?)
+    }
+
+    fn request(&mut self, request_id: &str, op: &str, payload: Value) -> TestResult<Value> {
+        let Value::Object(payload) = payload else {
+            return Err(io::Error::other("test payload must be an object").into());
+        };
+        let mut request = self.envelope(request_id, op);
+        if !matches!(op, "lifecycle" | "lifecycle.create" | "create" | "open") {
+            if let Some((session_id, generation)) = self.scope.as_ref() {
+                request.entry("sessionId").or_insert_with(|| Value::String(session_id.clone()));
+                request
+                    .entry("sessionGeneration")
+                    .or_insert_with(|| Value::String(generation.clone()));
+            }
+        }
+        request.extend(payload);
+        let response = self.send(&Value::Object(request))?;
+        if response["ok"] == true
+            && matches!(op, "lifecycle" | "lifecycle.create" | "create" | "open")
+        {
+            let session_id = response["result"]["sessionId"]
+                .as_str()
+                .ok_or_else(|| io::Error::other("create response omitted sessionId"))?;
+            let generation = response["result"]["sessionGeneration"]
+                .as_str()
+                .ok_or_else(|| io::Error::other("create response omitted sessionGeneration"))?;
+            self.scope = Some((session_id.to_owned(), generation.to_owned()));
+        }
+        Ok(response)
+    }
+
+    fn flush(&mut self) -> TestResult<Value> {
+        for attempt in 0..32 {
+            let response = self.request(&format!("flush-{attempt}"), "capture", json!({}))?;
+            if response["ok"] == true {
+                return Ok(response);
+            }
+            if response["error"]["message"]
+                != "native session did not become ready within the bounded flush budget"
+            {
+                return Err(
+                    io::Error::other(format!("unexpected flush response: {response}")).into()
+                );
+            }
+            std::thread::yield_now();
+        }
+        Err(io::Error::other("native helper did not flush within the process-test budget").into())
+    }
+}
+
+impl Drop for Helper {
+    fn drop(&mut self) {
+        let _ = self.stdin.flush();
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+    }
+}
+
+#[test]
+fn executable_protocol_emits_ready_handshake_and_request_ids() -> TestResult {
+    let (mut helper, handshake) = Helper::spawn()?;
+    let create = helper.request("create-1", "create", json!({}))?;
+    let status = helper.request("status-1", "status", json!({}))?;
+    assert_eq!(handshake["kind"], "ready");
+    assert_eq!(create["requestId"], "create-1");
+    assert_eq!(status["requestId"], "status-1");
+    Ok(())
+}
+
+#[test]
+fn stale_and_cross_target_operations_fail_closed() -> TestResult {
+    let (mut helper, _) = Helper::spawn()?;
+    assert_eq!(helper.request("create", "create", json!({}))?["ok"], true);
+    let foreign = helper.request(
+        "foreign",
+        "release.target",
+        json!({
+            "kind": "target",
+            "sessionId": "2",
+            "sessionGeneration": "2",
+            "target": { "node": "1", "generation": "1", "nativeNode": "1" },
+        }),
+    )?;
+    let mask = helper.request(
+        "mask",
+        "mask.set",
+        json!({ "sessionId": "1", "sessionGeneration": "1" }),
+    )?;
+    assert_eq!(foreign["ok"], false);
+    assert_eq!(mask["ok"], false);
+    Ok(())
+}
+
+#[test]
+fn stateful_requests_require_an_existing_exact_scope_without_lazy_creation() -> TestResult {
+    let (mut helper, _) = Helper::spawn()?;
+    let status = Value::Object(helper.envelope("scope-reuse", "status"));
+    assert_eq!(helper.send(&status)?["ok"], false);
+
+    let created = helper.request("scope-reuse", "create", json!({}))?;
+    assert_eq!(created["result"]["sessionGeneration"], "1");
+    let dispose_without_scope = Value::Object(helper.envelope("unscoped-dispose", "dispose"));
+    assert_eq!(helper.send(&dispose_without_scope)?["ok"], false);
+    assert_eq!(helper.request("still-active", "status", json!({}))?["ok"], true);
+    assert_eq!(
+        helper.request(
+            "stale-reuse",
+            "dispose",
+            json!({ "sessionId": "2", "sessionGeneration": "2" }),
+        )?["ok"],
+        false
+    );
+    assert_eq!(helper.request("stale-reuse", "status", json!({}))?["ok"], true);
+    assert_eq!(helper.request("dispose", "dispose", json!({}))?["ok"], true);
+    helper.scope = None;
+    let recreated = helper.request("recreate", "create", json!({}))?;
+    assert_eq!(recreated["result"]["sessionGeneration"], "2");
+    Ok(())
+}
+
+#[test]
+fn envelope_aliases_and_payload_envelopes_are_rejected() -> TestResult {
+    let (mut helper, _) = Helper::spawn()?;
+    let mut aliases = helper.envelope("aliases", "create");
+    aliases.insert("build_digest".to_owned(), Value::String(helper.digest.clone()));
+    let aliases = helper.send(&Value::Object(aliases))?;
+    let mut payload = helper.envelope("payload", "create");
+    payload.insert("payload".to_owned(), json!({ "buildDigest": helper.digest }));
+    let payload = helper.send(&Value::Object(payload))?;
+    assert_eq!(aliases["ok"], false);
+    assert_eq!(payload["ok"], false);
+    Ok(())
+}
+
+#[test]
+fn semantic_alias_groups_are_rejected_after_payload_flattening() -> TestResult {
+    let (mut helper, _) = Helper::spawn()?;
+    assert_eq!(helper.request("create", "create", json!({}))?["ok"], true);
+    let duplicate_bytes = helper.request(
+        "duplicate-bytes",
+        "commit.submit",
+        json!({ "payload": { "bytes": [], "mutation": [] } }),
+    )?;
+    let duplicate_maximum = helper.request(
+        "duplicate-maximum",
+        "evidence.events",
+        json!({ "maximum": 1, "max": 1 }),
+    )?;
+    let duplicate_target = helper.request(
+        "duplicate-target",
+        "release.target",
+        json!({
+            "target": { "node": "1", "generation": "1", "nativeNode": "1" },
+            "placement": { "node": "1", "generation": "1", "nativeNode": "1" },
+        }),
+    )?;
+    let duplicate_nested = helper.request(
+        "duplicate-nested",
+        "commit.submit",
+        json!({
+            "bytes": [],
+            "context": {
+                "sessionGeneration": "1",
+                "session_generation": "1",
+                "columns": 1,
+                "rows": 1,
+            },
+        }),
+    )?;
+    let duplicate_binding = helper.request(
+        "duplicate-binding",
+        "commit.submit",
+        json!({
+            "bytes": [],
+            "context": {
+                "sessionGeneration": "1",
+                "columns": 1,
+                "rows": 1,
+                "targetBindings": [{
+                    "publicNode": "1",
+                    "public_node": "1",
+                    "nativeNode": "1",
+                    "generation": "1",
+                }],
+            },
+        }),
+    )?;
+    let duplicate_target_session = helper.request(
+        "duplicate-target-session",
+        "release.target",
+        json!({
+            "target": {
+                "session": "1",
+                "sessionId": "1",
+                "node": "1",
+                "generation": "1",
+                "nativeNode": "1",
+            },
+        }),
+    )?;
+    for response in [
+        duplicate_bytes,
+        duplicate_maximum,
+        duplicate_target,
+        duplicate_nested,
+        duplicate_binding,
+        duplicate_target_session,
+    ] {
+        assert_eq!(response["ok"], false);
+    }
+    assert_eq!(helper.request("still-active", "status", json!({}))?["ok"], true);
+    Ok(())
+}
+
+#[test]
+fn conflicting_actions_cannot_route_destructive_operations() -> TestResult {
+    let (mut helper, _) = Helper::spawn()?;
+    assert_eq!(helper.request("create", "create", json!({}))?["ok"], true);
+    assert_eq!(
+        helper.request(
+            "commit",
+            "commit.submit",
+            json!({
+                "bytes": interactive_batch()?,
+                "context": {
+                    "sessionGeneration": "1",
+                    "sceneRevision": "1",
+                    "rootEpoch": "1",
+                    "columns": 80,
+                    "rows": 24,
+                },
+            }),
+        )?["ok"],
+        true
+    );
+    let mut before = None;
+    for attempt in 0..256 {
+        let status = helper.request(&format!("before-{attempt}"), "status", json!({}))?;
+        if status["result"]["pendingEvents"].as_u64().is_some_and(|count| count > 0)
+            && status["result"]["pendingOutputBytes"].as_u64().is_some_and(|count| count > 0)
+        {
+            before = Some(status["result"].clone());
+            break;
+        }
+        std::thread::yield_now();
+    }
+    let before = before.ok_or_else(|| io::Error::other("commit did not become ready"))?;
+    let conflicts = [
+        ("output.drain", json!({ "action": "peek", "maximum": 1 })),
+        ("input.drain", json!({ "action": "feed", "maximum": 1 })),
+        ("evidence.events", json!({ "action": "frame", "maximum": 1 })),
+        ("mask.set", json!({ "action": "list", "masks": [] })),
+        ("lifecycle.dispose", json!({ "action": "create" })),
+        ("release.target", json!({ "kind": "session" })),
+    ];
+    for (index, (operation, payload)) in conflicts.into_iter().enumerate() {
+        let response = helper.request(&format!("conflict-{index}"), operation, payload)?;
+        assert_eq!(response["ok"], false, "{operation}");
+    }
+    let after = helper.request("after", "status", json!({}))?["result"].clone();
+    assert_eq!(after["disposed"], false);
+    assert_eq!(after["pendingEvents"], before["pendingEvents"]);
+    assert_eq!(after["pendingInputEvents"], before["pendingInputEvents"]);
+    assert_eq!(after["pendingOutputBytes"], before["pendingOutputBytes"]);
+    Ok(())
+}
+
+#[test]
+fn handshake_attests_source_compiler_and_open_executable() -> TestResult {
+    let (_helper, handshake) = Helper::spawn()?;
+    for digest in [
+        &handshake["buildDigest"],
+        &handshake["build"]["sourceDigest"],
+        &handshake["build"]["compilerDigest"],
+        &handshake["artifact"]["digest"],
+    ] {
+        let digest = digest.as_str().ok_or_else(|| io::Error::other("missing digest"))?;
+        assert_eq!(digest.len(), 64);
+        assert!(digest.bytes().all(|byte| byte.is_ascii_hexdigit()));
+    }
+    assert!(handshake["artifact"]["bytes"].as_u64().is_some_and(|bytes| bytes > 0));
+    let executable = std::fs::read(env!("CARGO_BIN_EXE_sytui-native-test"))?;
+    let mut digest = Sha256::new();
+    digest.update(&executable);
+    assert_eq!(handshake["artifact"]["digest"], hex(&digest.finalize()));
+    Ok(())
+}
+
+fn hex(bytes: &[u8]) -> String {
+    const TABLE: &[u8; 16] = b"0123456789abcdef";
+    let mut output = String::with_capacity(bytes.len().saturating_mul(2));
+    for byte in bytes {
+        output.push(char::from(TABLE[usize::from(byte >> 4)]));
+        output.push(char::from(TABLE[usize::from(byte & 0x0f)]));
+    }
+    output
+}
+
+fn handle(node: u64) -> TestResult<HostHandle> {
+    Ok(HostHandle::new(SessionId::new(1)?, NodeId::new(node)?, NodeGeneration::new(1)?))
+}
+
+fn interactive_batch() -> TestResult<Vec<u8>> {
+    let root = handle(1)?;
+    let child = handle(2)?;
+    Ok(MutationBatch::new(
+        CURRENT_PROTOCOL_REVISION,
+        vec![
+            Mutation::CreateRoot { handle: root },
+            Mutation::SetStyle {
+                handle: root,
+                name: BoundedText::try_from_str("width", MAX_TEXT_BYTES)?,
+                value: PropertyValue::Text(BoundedText::try_from_str("cells:8", MAX_TEXT_BYTES)?),
+            },
+            Mutation::SetStyle {
+                handle: root,
+                name: BoundedText::try_from_str("height", MAX_TEXT_BYTES)?,
+                value: PropertyValue::Integer(4),
+            },
+            Mutation::CreateText {
+                handle: child,
+                parent: root,
+                text: BoundedText::try_from_str("ready", MAX_TEXT_BYTES)?,
+            },
+            Mutation::Append { parent: root, child },
+            Mutation::Commit { transaction: TransactionId::new(1)? },
+        ],
+    )?
+    .encode()?)
+}
+
+fn target(value: &Value) -> Value {
+    json!({
+        "node": value["node"],
+        "generation": value["generation"],
+        "nativeNode": value["nativeNode"],
+    })
+}
+
+struct InteractiveScene {
+    witness: Value,
+    child_placement: Value,
+    root_placement: Value,
+    child_target: Value,
+    root_target: Value,
+}
+
+fn prepare_scene(helper: &mut Helper) -> TestResult<InteractiveScene> {
+    assert_eq!(helper.request("create", "create", json!({}))?["ok"], true);
+    let commit = helper.request(
+        "commit",
+        "commit.submit",
+        json!({
+            "bytes": interactive_batch()?,
+            "context": {
+                "sessionGeneration": "1",
+                "sceneRevision": "1",
+                "rootEpoch": "1",
+                "columns": 80,
+                "rows": 24,
+                "targetBindings": [
+                    { "publicNode": "1", "nativeNode": "1", "generation": "1" },
+                    { "publicNode": "2", "nativeNode": "2", "generation": "1" },
+                ],
+            },
+        }),
+    )?;
+    assert_eq!(commit["ok"], true);
+    assert_eq!(helper.flush()?["ok"], true);
+    let frame = helper.request("frame", "evidence.frame", json!({}))?;
+    let applied = &frame["result"];
+    let placements = applied["geometry"]["placements"]
+        .as_array()
+        .ok_or_else(|| io::Error::other("missing placements"))?;
+    let regions = applied["geometry"]["hitRegions"]
+        .as_array()
+        .ok_or_else(|| io::Error::other("missing hit regions"))?;
+    let placement = |node: &str| {
+        placements
+            .iter()
+            .find(|placement| placement["node"] == node)
+            .map(target)
+            .ok_or_else(|| io::Error::other(format!("missing placement {node}")))
+    };
+    let hit_target = |node: &str| {
+        regions
+            .iter()
+            .find(|region| region["target"]["node"] == node)
+            .map(|region| target(&region["target"]))
+            .ok_or_else(|| io::Error::other(format!("missing target {node}")))
+    };
+    Ok(InteractiveScene {
+        witness: json!({
+            "sessionId": "1",
+            "sessionGeneration": applied["sessionGeneration"],
+            "transaction": applied["transaction"],
+            "sceneRevision": applied["sceneRevision"],
+            "rootEpoch": applied["rootEpoch"],
+            "columns": applied["columns"],
+            "rows": applied["rows"],
+            "geometryHash": applied["geometry"]["geometryHash"],
+        }),
+        child_placement: placement("2")?,
+        root_placement: placement("1")?,
+        child_target: hit_target("2")?,
+        root_target: hit_target("1")?,
+    })
+}
+
+fn pointer_request(scene: &InteractiveScene, pointer: &str, child: bool) -> Value {
+    let mut request = scene.witness.clone();
+    request["pointerId"] = Value::String(pointer.to_owned());
+    let (placement, target) = if child {
+        (&scene.child_placement, &scene.child_target)
+    } else {
+        (&scene.root_placement, &scene.root_target)
+    };
+    request["placement"] = placement.clone();
+    request["target"] = target.clone();
+    request
+}
+
+#[test]
+fn executable_hit_capture_and_release_fail_closed_before_mutation() -> TestResult {
+    let (mut helper, _) = Helper::spawn()?;
+    let scene = prepare_scene(&mut helper)?;
+    let hit = helper.request("hit", "evidence.hit", json!({ "column": 1, "row": 0 }))?;
+    assert_eq!(hit["ok"], true);
+    assert_eq!(hit["result"]["target"]["node"], "2");
+    let target_release = json!({
+        "sessionId": "1",
+        "sessionGeneration": "1",
+        "target": scene.child_target,
+    });
+    assert_eq!(
+        helper.request("initial-target-release", "release.target", target_release.clone())?["ok"],
+        true
+    );
+    assert_eq!(
+        helper.request("stale-target-release", "release.target", target_release)?["ok"],
+        false
+    );
+
+    assert_eq!(
+        helper.request("capture-1", "capture.pointer", pointer_request(&scene, "1", true))?["ok"],
+        true
+    );
+    assert_eq!(
+        helper.request("wrong-release", "release.pointer", pointer_request(&scene, "1", false),)?["ok"],
+        false
+    );
+    let captured = helper.request(
+        "captured-hit",
+        "evidence.hit",
+        json!({ "column": 20, "row": 10, "pointerId": "1" }),
+    )?;
+    assert_eq!(captured["result"]["target"]["node"], "2");
+    assert_eq!(captured["result"]["captured"], true);
+    assert_eq!(
+        helper.request("release-1", "release.pointer", pointer_request(&scene, "1", true))?["ok"],
+        true
+    );
+
+    assert_eq!(
+        helper.request("capture-2", "capture.pointer", pointer_request(&scene, "2", true))?["ok"],
+        true
+    );
+    let confused = helper.request(
+        "confused-release",
+        "release.target",
+        json!({
+            "kind": "session",
+            "sessionId": "1",
+            "sessionGeneration": "1",
+            "target": scene.root_target,
+        }),
+    )?;
+    assert_eq!(confused["ok"], false);
+    assert_eq!(helper.request("status", "status", json!({}))?["ok"], true);
+    let released = helper.request(
+        "target-release",
+        "release.target",
+        json!({
+            "sessionId": "1",
+            "sessionGeneration": "1",
+            "target": scene.child_target,
+        }),
+    )?;
+    assert_eq!(released["ok"], true);
+    let hit = helper.request(
+        "released-hit",
+        "evidence.hit",
+        json!({ "column": 1, "row": 0, "pointerId": "2" }),
+    )?;
+    assert_eq!(hit["result"]["captured"], false);
+    Ok(())
+}

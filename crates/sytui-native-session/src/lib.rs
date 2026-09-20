@@ -3,17 +3,22 @@
 //! The Node-API crate owns JavaScript registration and argument conversion;
 //! this crate owns the retained engine, terminal lifecycle, and session state.
 
+#[cfg(feature = "napi")]
 pub mod custom_paint;
+#[cfg(feature = "napi")]
 pub mod custom_surface;
 pub mod error;
+#[cfg(feature = "napi")]
 pub mod motion;
 pub mod pixel_surface;
-#[cfg(target_os = "linux")]
+#[cfg(all(feature = "napi", target_os = "linux"))]
 pub mod sealed_executable;
 pub mod session;
+#[cfg(feature = "napi")]
 pub mod style_registry;
 pub mod terminal;
 
+#[cfg(feature = "napi")]
 pub use custom_paint::{
     NativeCustomPaintCellFallback, NativeCustomPaintColor, NativeCustomPaintFallback,
     NativeCustomPaintMutation, NativeCustomPaintNode, NativeCustomPaintNodeRequest,
@@ -22,6 +27,7 @@ pub use custom_paint::{
     NativeCustomPaintRegistrationInput, NativeCustomPaintRegistry, NativeCustomPaintSemantics,
     NativeCustomPaintUsage,
 };
+#[cfg(feature = "napi")]
 pub use custom_surface::{
     NativeCustomSurfaceCell, NativeCustomSurfaceCellOutput, NativeCustomSurfaceLimits,
     NativeCustomSurfacePoint, NativeCustomSurfaceRect, NativeCustomSurfaceRenderOutput,
@@ -29,6 +35,7 @@ pub use custom_surface::{
     NativeCustomSurfaceSpan, NativeCustomSurfaceStyle,
 };
 pub use error::{BindingError, BindingErrorKind, BindingResult};
+#[cfg(feature = "napi")]
 pub use motion::{
     NativeMotionAnimation, NativeMotionAuthoring, NativeMotionColor,
     NativeMotionCommitAcknowledgement, NativeMotionCubicBezier, NativeMotionDiagnostic,
@@ -43,15 +50,16 @@ pub use pixel_surface::{
     NativePixelSurfaceRequest, NativePixelSurfaceResource, NativePixelSurfaceSemantic,
     NativePixelSurfaceSwapAcknowledgement,
 };
-#[cfg(target_os = "linux")]
+#[cfg(all(feature = "napi", target_os = "linux"))]
 pub use sealed_executable::{NativeSealedExecutable, create_sealed_executable};
 use session::SemanticEvent;
 pub use session::{
     CommitContext, InputDeadlineMetadata, InputDrain, InputFeedAck, NativeOutputChunkData,
     NativeSession,
 };
-#[cfg(test)]
+#[cfg(all(test, feature = "napi"))]
 pub(crate) use session::{OutputFailureHook, RenderDelayHook, WakeDispatchHook};
+#[cfg(feature = "napi")]
 pub use style_registry::{
     NativeStyleColor, NativeStyleExtensionRange, NativeStyleInitialValue, NativeStyleLengthValue,
     NativeStyleProperty, NativeStylePropertyReference, NativeStyleRegistry,
@@ -59,7 +67,7 @@ pub use style_registry::{
     NativeStyleUtility, NativeStyleValueType, NativeStyleVariant, NativeStyleVariantSource,
 };
 use sytui_engine::{MAX_STYLE_BUNDLE_BYTES, StyleBundle, canonical_style_catalog};
-#[cfg(test)]
+#[cfg(all(test, feature = "napi"))]
 pub(crate) use terminal::{OutputDelayHook, RestorationHook};
 
 pub mod types;
@@ -98,7 +106,7 @@ pub fn validate_style_bundle_bytes(bytes: &[u8]) -> BindingResult<NativeStyleBun
     })
 }
 
-#[cfg(test)]
+#[cfg(all(test, feature = "napi"))]
 mod tests {
     use std::{
         collections::BTreeSet,
@@ -960,6 +968,53 @@ mod tests {
         assert_eq!(viewport.rect.width, 80);
         assert_eq!(viewport.rect.height, 24);
         assert!(viewport.visible);
+    }
+
+    #[test]
+    fn event_preview_is_non_destructive_and_matches_the_next_drain() {
+        let session = NativeSession::with_event_limit(2);
+        session.commit_handle(&interactive_root_batch(1)).expect("commit accepted");
+        wait_for_ready_events(&session);
+
+        let preview = session.preview_events_handle(1).expect("event preview");
+        assert_eq!(preview.len(), 1);
+        assert_eq!(session.pending_ready_events_handle().expect("still pending"), 1);
+        let drained = session.drain_events_handle(1).expect("event drain");
+        assert_eq!(preview[0].transaction, drained[0].transaction);
+        assert_eq!(preview[0].node_count, drained[0].node_count);
+    }
+
+    #[test]
+    fn input_preview_is_non_destructive_and_matches_the_next_drain() {
+        let session = NativeSession::with_event_limit(2);
+        session.commit_handle(&root_batch(1)).expect("commit accepted");
+        drain_ready_events(&session, 1);
+        session.feed_input_handle(b"a").expect("input accepted");
+        wait_for_ready_input_count(&session, 1);
+
+        let preview =
+            session.preview_input_events_with_provenance_handle(1).expect("input preview");
+        assert_eq!(preview.events.len(), 1);
+        assert_eq!(session.pending_ready_input_events_handle().expect("still pending"), 1);
+        let drained = session.drain_input_events_with_provenance_handle(1).expect("input drain");
+        assert_eq!(preview.bytes, drained.bytes);
+        assert_eq!(preview.events[0].sequence, drained.events[0].sequence);
+        assert_eq!(preview.admissions[0].sequence, drained.admissions[0].sequence);
+    }
+
+    #[test]
+    fn output_preview_is_non_destructive_and_matches_the_next_drain() {
+        let session = NativeSession::with_event_limit(2);
+        session.commit_handle(&interactive_root_batch(1)).expect("commit accepted");
+        wait_for_ready_events(&session);
+        let pending = session.pending_output_handle().expect("pending output");
+        assert!(pending > 0);
+
+        let preview = session.preview_output_handle(u32::MAX).expect("output preview");
+        assert_eq!(preview.len(), pending);
+        assert_eq!(session.pending_output_handle().expect("still pending"), pending);
+        let drained = session.drain_output_handle(u32::MAX).expect("output drain");
+        assert_eq!(preview, drained);
     }
 
     #[test]

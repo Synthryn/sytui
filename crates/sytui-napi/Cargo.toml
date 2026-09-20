@@ -16,7 +16,7 @@ default = []
 [dependencies]
 napi = { version = "3", default-features = false, features = ["napi4"] }
 napi-derive = { version = "3", default-features = false, features = ["strict"] }
-sytui-native-session = { path = "../sytui-native-session", version = "0.0.0" }
+sytui-native-session = { path = "../sytui-native-session", version = "0.0.0", features = ["napi"] }
 sytui-secure-publish = { workspace = true, features = ["cleanup-journal"] }
 
 [build-dependencies]

@@ -11,14 +11,14 @@ use sytui_protocol::CellSurfaceErrorKind;
 use crate::{BindingError, BindingResult};
 
 #[derive(Debug, Clone)]
-#[napi(object)]
+#[cfg_attr(feature = "napi", napi(object))]
 pub struct NativeCustomSurfacePoint {
     pub column: i32,
     pub row: i32,
 }
 
 #[derive(Debug, Clone)]
-#[napi(object)]
+#[cfg_attr(feature = "napi", napi(object))]
 pub struct NativeCustomSurfaceRect {
     pub column: i32,
     pub row: i32,
@@ -27,7 +27,7 @@ pub struct NativeCustomSurfaceRect {
 }
 
 #[derive(Debug, Clone)]
-#[napi(object)]
+#[cfg_attr(feature = "napi", napi(object))]
 pub struct NativeCustomSurfaceStyle {
     pub foreground: Option<String>,
     pub background: Option<String>,
@@ -35,7 +35,7 @@ pub struct NativeCustomSurfaceStyle {
 }
 
 #[derive(Debug, Clone)]
-#[napi(object)]
+#[cfg_attr(feature = "napi", napi(object))]
 pub struct NativeCustomSurfaceCell {
     pub column: i32,
     pub row: i32,
@@ -49,7 +49,7 @@ pub struct NativeCustomSurfaceCell {
 }
 
 #[derive(Debug, Clone)]
-#[napi(object)]
+#[cfg_attr(feature = "napi", napi(object))]
 pub struct NativeCustomSurfaceRun {
     pub column: i32,
     pub row: i32,
@@ -64,7 +64,7 @@ pub struct NativeCustomSurfaceRun {
 }
 
 #[derive(Debug, Clone)]
-#[napi(object)]
+#[cfg_attr(feature = "napi", napi(object))]
 pub struct NativeCustomSurfaceLimits {
     pub max_cells: u32,
     pub max_output_spans: u32,
@@ -74,7 +74,7 @@ pub struct NativeCustomSurfaceLimits {
 }
 
 #[derive(Debug, Clone)]
-#[napi(object)]
+#[cfg_attr(feature = "napi", napi(object))]
 pub struct NativeCustomSurfaceRenderRequest {
     pub columns: u32,
     pub rows: u32,
@@ -87,7 +87,7 @@ pub struct NativeCustomSurfaceRenderRequest {
 }
 
 #[derive(Debug, Clone)]
-#[napi(object)]
+#[cfg_attr(feature = "napi", napi(object))]
 pub struct NativeCustomSurfaceSpan {
     pub column: i32,
     pub row: i32,
@@ -96,7 +96,7 @@ pub struct NativeCustomSurfaceSpan {
 }
 
 #[derive(Debug, Clone)]
-#[napi(object)]
+#[cfg_attr(feature = "napi", napi(object))]
 pub struct NativeCustomSurfaceCellOutput {
     pub column: i32,
     pub row: i32,
@@ -108,7 +108,7 @@ pub struct NativeCustomSurfaceCellOutput {
 }
 
 #[derive(Debug, Clone)]
-#[napi(object)]
+#[cfg_attr(feature = "napi", napi(object))]
 pub struct NativeCustomSurfaceRunOutput {
     pub column: i32,
     pub row: i32,
@@ -120,7 +120,7 @@ pub struct NativeCustomSurfaceRunOutput {
 }
 
 #[derive(Debug, Clone)]
-#[napi(object)]
+#[cfg_attr(feature = "napi", napi(object))]
 pub struct NativeCustomSurfaceRenderOutput {
     pub cells: Vec<NativeCustomSurfaceCellOutput>,
     pub runs: Vec<NativeCustomSurfaceRunOutput>,
