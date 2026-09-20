@@ -558,6 +558,19 @@ impl CleanupJournalTransaction {
         self.validate_authority()?;
         self.journal.generation =
             self.journal.generation.checked_add(1).ok_or(CleanupJournalOutcome::Conflict)?;
+        self.publish_current()
+    }
+
+    fn publish_bootstrap(&mut self) -> Result<(), CleanupJournalOutcome> {
+        if self.journal.generation != 0 {
+            return Err(CleanupJournalOutcome::Conflict);
+        }
+        self.validate_authority()?;
+        self.publish_current()?;
+        self.publish()
+    }
+
+    fn publish_current(&self) -> Result<(), CleanupJournalOutcome> {
         let slot = usize::try_from(self.journal.generation % JOURNAL_SLOT_COUNT as u64)
             .map_err(|_| CleanupJournalOutcome::Conflict)?;
         let envelope = JournalEnvelope {
@@ -726,7 +739,7 @@ fn begin_cleanup_journal_posix(root: &Path) -> Result<CleanupJournalTransaction,
         journal,
     };
     if lock_created {
-        transaction.publish().map_err(BeginError::Outcome)?;
+        transaction.publish_bootstrap().map_err(BeginError::Outcome)?;
     }
     Ok(transaction)
 }
@@ -843,12 +856,8 @@ fn load_journal(
             cursor: None,
         });
     }
-    if valid.len() == 1 {
-        let journal = valid.pop().ok_or(BeginError::Outcome(CleanupJournalOutcome::Unknown))?;
-        if journal.generation != 1 {
-            return Err(BeginError::Outcome(CleanupJournalOutcome::Unknown));
-        }
-        return Ok(journal);
+    if valid.len() != JOURNAL_SLOT_COUNT {
+        return Err(BeginError::Outcome(CleanupJournalOutcome::Unknown));
     }
     valid.sort_by_key(|journal| journal.generation);
     if valid[0].generation.checked_add(1) != Some(valid[1].generation) {
@@ -899,9 +908,7 @@ fn read_slot(
     if envelope.payload.version != JOURNAL_VERSION {
         return Err(SlotProblem::Corrupt);
     }
-    if envelope.payload.generation == 0
-        || envelope.payload.generation % JOURNAL_SLOT_COUNT as u64 != slot as u64
-    {
+    if envelope.payload.generation % JOURNAL_SLOT_COUNT as u64 != slot as u64 {
         return Err(SlotProblem::Corrupt);
     }
     if envelope.payload.root != root {
@@ -916,6 +923,11 @@ fn read_slot(
 }
 
 fn validate_journal(journal: &JournalPayload) -> Result<(), SlotProblem> {
+    if journal.generation == 0
+        && (!journal.reserved.is_empty() || !journal.live.is_empty() || journal.cursor.is_some())
+    {
+        return Err(SlotProblem::Corrupt);
+    }
     let total = journal.reserved.len().checked_add(journal.live.len()).ok_or(SlotProblem::Cap)?;
     if total > MAX_STAGE_TRANSACTIONS {
         return Err(SlotProblem::Cap);
@@ -2007,12 +2019,13 @@ mod tests {
     }
 
     #[test]
-    fn accepts_a_missing_slot_that_has_not_yet_been_published() {
-        let case = Case::new("unused-slot");
+    fn accepts_a_new_dual_slot_bootstrap_on_reopen() {
+        let case = Case::new("dual-slot-bootstrap");
         let transaction = begin_cleanup_journal(&case.root).expect("bootstrap transaction");
-        assert!(!case.root.join(journal_slot_name(0)).exists());
+        assert!(case.root.join(journal_slot_name(0)).exists());
+        assert!(case.root.join(journal_slot_name(1)).exists());
         drop(transaction);
-        let reopened = begin_cleanup_journal(&case.root).expect("reopen with unused slot");
+        let reopened = begin_cleanup_journal(&case.root).expect("reopen dual-slot bootstrap");
         assert_eq!(reopened.journal.generation, 1);
     }
 
@@ -2022,8 +2035,7 @@ mod tests {
             let case = Case::new(&format!("missing-slot-after-second-{slot}"));
             let mut transaction = begin_cleanup_journal(&case.root).expect("bootstrap transaction");
             transaction.publish().expect("publish second generation");
-            transaction.publish().expect("publish third generation");
-            assert_eq!(transaction.journal.generation, 3);
+            assert_eq!(transaction.journal.generation, 2);
             drop(transaction);
 
             fs::remove_file(case.root.join(journal_slot_name(slot))).expect("remove journal slot");
@@ -2032,6 +2044,15 @@ mod tests {
                 Some(CleanupJournalOutcome::Unknown)
             );
         }
+    }
+
+    #[test]
+    fn rejects_a_legacy_sole_generation_one_slot() {
+        let case = Case::new("legacy-sole-generation-one");
+        let transaction = begin_cleanup_journal(&case.root).expect("bootstrap transaction");
+        drop(transaction);
+        fs::remove_file(case.root.join(journal_slot_name(0))).expect("remove bootstrap slot");
+        assert_eq!(begin_cleanup_journal(&case.root).err(), Some(CleanupJournalOutcome::Unknown));
     }
 
     #[test]
