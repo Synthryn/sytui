@@ -90,8 +90,13 @@ function createRemovalForwardBudget(budget: CleanupBudget): CleanupBudget | null
     remainingWork > PRIVATE_RUNTIME_REMOVE_ROLLBACK_WORK ? PRIVATE_RUNTIME_REMOVE_ROLLBACK_WORK : 0;
   return {
     deadline: forwardDeadline,
-    maxWork: remainingWork - rollbackReserve,
-    work: 0,
+    maxWork: budget.maxWork - rollbackReserve,
+    get work(): number {
+      return budget.work;
+    },
+    set work(value: number) {
+      budget.work = value;
+    },
   };
 }
 
@@ -259,23 +264,18 @@ function removePrivateRuntimeDirectoryEntryStaged(
 ): boolean {
   const forwardBudget = createRemovalForwardBudget(budget);
   if (forwardBudget === null) return false;
-  let result = false;
-  try {
-    result = removePrivateRuntimeDirectoryEntryStagedWithBudget(
-      parentDescriptor,
-      parentPath,
-      childPath,
-      name,
-      descriptor,
-      ownership,
-      ownerDescriptor,
-      budget,
-      forwardBudget,
-    );
-    return result;
-  } finally {
-    budget.work += forwardBudget.work;
-  }
+  const rollbackBudget = forwardBudget.maxWork < budget.maxWork - budget.work ? budget : null;
+  return removePrivateRuntimeDirectoryEntryStagedWithBudget(
+    parentDescriptor,
+    parentPath,
+    childPath,
+    name,
+    descriptor,
+    ownership,
+    ownerDescriptor,
+    rollbackBudget,
+    forwardBudget,
+  );
 }
 
 function removePrivateRuntimeDirectoryEntryStagedWithBudget(
@@ -286,7 +286,7 @@ function removePrivateRuntimeDirectoryEntryStagedWithBudget(
   descriptor: number,
   ownership: RemovalOwnership,
   ownerDescriptor: number | null,
-  rollbackBudget: CleanupBudget,
+  rollbackBudget: CleanupBudget | null,
   budget: CleanupBudget,
 ): boolean {
   let parentStats: Stats;
@@ -343,7 +343,7 @@ function removePrivateRuntimeDirectoryEntryStagedWithBudget(
     return false;
   } finally {
     activeRemovalStages.delete(stage.directory);
-    if (!state.removed && state.moved) {
+    if (!state.removed && state.moved && rollbackBudget !== null) {
       const record = stageRecordFor(
         stage,
         ownership,
@@ -356,7 +356,7 @@ function removePrivateRuntimeDirectoryEntryStagedWithBudget(
       restorePrivateRuntimeDirectoryEntry(stage, childPath, record, rollbackBudget);
     }
     if (stage.descriptor !== null) closePrivateRuntimeDescriptor(stage.descriptor);
-    if (!state.moved) removeEmptyRemovalStage(stage, rollbackBudget);
+    if (!state.moved && rollbackBudget !== null) removeEmptyRemovalStage(stage, rollbackBudget);
     releasePrivateRuntimeCleanupStage(
       stage.cleanupJournal,
       { device: stage.identity.directoryDevice, inode: stage.identity.directoryInode },
@@ -375,7 +375,7 @@ function removePrivateRuntimeDirectoryEntryStagedPayload(
   ownerDescriptor: number | null,
   sourceStats: Stats,
   parentStats: Stats,
-  rollbackBudget: CleanupBudget,
+  rollbackBudget: CleanupBudget | null,
   budget: CleanupBudget,
   state: { moved: boolean; removed: boolean },
 ): boolean {
@@ -420,6 +420,7 @@ function removePrivateRuntimeDirectoryEntryStagedPayload(
   if (!matchesPrivateRuntimeDirectoryStats(removedStats, ownership) || removedStats.nlink !== 0)
     return false;
   state.removed = true;
+  if (rollbackBudget === null) return true;
 
   // The source is gone once rmdir succeeds and its retained descriptor still
   // names the attested directory (Linux also confirms that it has no links).
