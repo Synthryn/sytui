@@ -24,6 +24,7 @@ import {
   percentile,
   type WorkloadExecution,
 } from "./benchmarks-workloads.ts";
+import { validateNativeCompletionEvidence } from "./benchmarks-native-completion.ts";
 
 export const BENCHMARK_REVISION = "0.1" as const;
 /** Phase names distinguish native completion subphases from TS pipeline phases. */
@@ -49,6 +50,7 @@ export type BenchmarkPhase =
   | "composition"
   | "interaction"
   | "adapter"
+  | "native-completion"
   | "native-scheduling-wait"
   | "native-completion-drain"
   | "native-frame-projection"
@@ -70,7 +72,7 @@ export interface BenchmarkMeasurement {
   readonly workloadId: TierAWorkload;
   readonly variant: string;
   readonly result: BenchmarkResult;
-  readonly completionEvidence?: JsonValue;
+  readonly completionEvidence?: readonly JsonValue[];
   readonly phases: Readonly<Record<BenchmarkPhase, number>>;
   readonly counters: BenchmarkCounters;
   readonly samplesMicros: readonly number[];
@@ -150,6 +152,7 @@ const PHASES: readonly BenchmarkPhase[] = Object.freeze([
   "composition",
   "interaction",
   "adapter",
+  "native-completion",
   "native-scheduling-wait",
   "native-completion-drain",
   "native-frame-projection",
@@ -314,7 +317,9 @@ function measureWorkload(
   const counterTotals = emptyCounters();
   let correctnessHash: string | null = null;
   let variant = "default";
-  let completionEvidence: JsonValue | undefined;
+  let completionEvidence: JsonValue[] | undefined;
+  let completionShape: string | undefined;
+  let completionMode: "enabled" | "disabled" | undefined;
   let peakRss = 0;
   let cpuMicros = 0;
 
@@ -341,7 +346,31 @@ function measureWorkload(
     peakRss = Math.max(peakRss, beforeRss, afterRss);
     if (afterCpu !== null) cpuMicros += afterCpu.user + afterCpu.system;
     variant = execution.variant;
-    completionEvidence ??= execution.completionEvidence;
+    if (execution.completionEvidence === undefined) {
+      if (completionMode === "enabled") {
+        throw new BenchmarkFailure(
+          "SYTUI_BENCHMARK_INVALID_MEASUREMENT",
+          `${workloadId} completion evidence was missing in a later sample`,
+        );
+      }
+      completionMode = "disabled";
+    } else {
+      if (completionMode === "disabled") {
+        throw new BenchmarkFailure(
+          "SYTUI_BENCHMARK_INVALID_MEASUREMENT",
+          `${workloadId} completion evidence appeared after a disabled sample`,
+        );
+      }
+      const identity = validateNativeCompletionEvidence(
+        execution.completionEvidence,
+        artifactHash,
+        completionShape,
+      );
+      completionShape ??= identity.shape;
+      completionEvidence ??= [];
+      completionEvidence.push(execution.completionEvidence);
+      completionMode = "enabled";
+    }
     for (const phaseName of PHASES) phaseTotals[phaseName] += execution.phases[phaseName];
     addCounters(counterTotals, execution.counters);
 

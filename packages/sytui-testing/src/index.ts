@@ -153,9 +153,11 @@ export {
   nativeCompletionSummaryProof,
   projectNativeCompletionFrame,
   summarizeNativeCompletions,
+  validateNativeCompletionEvidence,
 } from "./benchmarks-native-completion.ts";
 export type {
   NativeCompletionDurations,
+  NativeCompletionEvidenceIdentity,
   NativeCompletionProjection,
   NativeCompletionReceipt,
   NativeCompletionSubphase,

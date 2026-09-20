@@ -65,6 +65,7 @@ export function emptyPhases(): Record<BenchmarkPhase, number> {
     composition: 0,
     interaction: 0,
     layout: 0,
+    "native-completion": 0,
     "native-scheduling-wait": 0,
     "native-completion-drain": 0,
     "native-frame-projection": 0,
@@ -141,6 +142,11 @@ export interface NativeWorkloadCommit {
   readonly completionReceipt?: NativeCompletionReceipt;
   readonly nodeCount: number;
   readonly output: NativeWorkloadOutputReceipt | null;
+}
+
+export interface NativeCommitOptions {
+  /** Collect attested fixed-size completion receipts for evidence workloads. */
+  readonly completionReceipts?: boolean;
 }
 
 export interface NativeTreeSweep {
@@ -498,7 +504,11 @@ export function nativeCommit(
   context: NativeCommitContext,
   phases?: Record<BenchmarkPhase, number>,
   nowMicros?: () => number,
+  options?: NativeCommitOptions,
 ): NativeWorkloadCommit {
+  if (options?.completionReceipts !== true) {
+    return nativeCommitWithoutReceipts(session, bytes, context, phases, nowMicros);
+  }
   const commitWithContext = session.commitWithContext;
   if (commitWithContext === undefined) {
     throw new BenchmarkFailure(
@@ -506,8 +516,7 @@ export function nativeCommit(
       "native benchmark artifact does not expose commit context",
     );
   }
-  const receiptEnabled = phases !== undefined && nowMicros !== undefined;
-  const artifactHash = receiptEnabled ? attestedNativeArtifactHash(session) : undefined;
+  const artifactHash = attestedNativeArtifactHash(session);
   const acknowledgementPhase = timedPhase(phases, "admission", nowMicros, () =>
     commitWithContext.call(session, bytes, context),
   );
@@ -572,28 +581,95 @@ export function nativeCommit(
       `native benchmark commit ${acknowledgement.transaction} published mismatched output`,
     );
   }
-  const completionReceipt =
-    artifactHash === undefined
-      ? undefined
-      : createNativeCompletionReceipt(
-          artifactHash,
-          acknowledgement.transaction,
-          {
-            completionDrainMicros: drainPhase.micros,
-            engineCommitMicros: acknowledgementPhase.micros,
-            frameProjectionMicros: projectionPhase.micros,
-            schedulingWaitMicros: readyPhase.micros,
-          },
-          projection,
-          readyPhase.value,
-          drainPhase.value.eventCount,
-          nodeCount,
-        );
+  const completionReceipt = createNativeCompletionReceipt(
+    artifactHash,
+    acknowledgement.transaction,
+    {
+      completionDrainMicros: drainPhase.micros,
+      engineCommitMicros: acknowledgementPhase.micros,
+      frameProjectionMicros: projectionPhase.micros,
+      schedulingWaitMicros: readyPhase.micros,
+    },
+    projection,
+    readyPhase.value,
+    drainPhase.value.eventCount,
+    nodeCount,
+  );
   return Object.freeze({
     acknowledgement,
     applied,
-    ...(completionReceipt === undefined ? {} : { completionReceipt }),
+    completionReceipt,
     nodeCount,
+    output,
+  });
+}
+
+function nativeCommitWithoutReceipts(
+  session: NativeSessionHandle,
+  bytes: Uint8Array,
+  context: NativeCommitContext,
+  phases: Record<BenchmarkPhase, number> | undefined,
+  nowMicros: (() => number) | undefined,
+): NativeWorkloadCommit {
+  const commitWithContext = session.commitWithContext;
+  if (commitWithContext === undefined) {
+    throw new BenchmarkFailure(
+      "SYTUI_BENCHMARK_WORKLOAD_FAILED",
+      "native benchmark artifact does not expose commit context",
+    );
+  }
+  const measure = <Value>(name: BenchmarkPhase, work: () => Value): Value =>
+    phases === undefined || nowMicros === undefined ? work() : phase(phases, name, nowMicros, work);
+  const acknowledgement = measure("admission", () =>
+    commitWithContext.call(session, bytes, context),
+  );
+  if (!acknowledgement.accepted) {
+    throw new BenchmarkFailure(
+      "SYTUI_BENCHMARK_WORKLOAD_FAILED",
+      `native benchmark commit ${acknowledgement.transaction} was not accepted`,
+    );
+  }
+  const event = measure("native-completion", () => {
+    waitForNativeReady(session, acknowledgement.transaction);
+    return session
+      .drainEvents(128)
+      .find((candidate) => candidate.transaction === acknowledgement.transaction);
+  });
+  const applied = event?.applied;
+  if (event === undefined || applied === undefined) {
+    throw new BenchmarkFailure(
+      "SYTUI_BENCHMARK_WORKLOAD_FAILED",
+      `native benchmark commit ${acknowledgement.transaction} did not publish applied evidence`,
+    );
+  }
+  if (
+    applied.transaction !== acknowledgement.transaction ||
+    applied.sessionGeneration !== context.sessionGeneration ||
+    applied.sceneRevision !== context.sceneRevision ||
+    applied.rootEpoch !== context.rootEpoch ||
+    applied.columns !== context.columns ||
+    applied.rows !== context.rows
+  ) {
+    throw new BenchmarkFailure(
+      "SYTUI_BENCHMARK_WORKLOAD_FAILED",
+      `native benchmark commit ${acknowledgement.transaction} published mismatched evidence`,
+    );
+  }
+  const output = measure("native-output", () => drainNativeOutput(session, applied.transaction));
+  if (
+    output !== null &&
+    ((applied.frame !== undefined && output.frame !== applied.frame) ||
+      output.rootEpoch !== applied.rootEpoch)
+  ) {
+    throw new BenchmarkFailure(
+      "SYTUI_BENCHMARK_WORKLOAD_FAILED",
+      `native benchmark commit ${acknowledgement.transaction} published mismatched output`,
+    );
+  }
+  return Object.freeze({
+    acknowledgement,
+    applied,
+    nodeCount: event.nodeCount,
     output,
   });
 }
@@ -694,6 +770,7 @@ export function nativeTreeSweep(
           nativeContext("1", "1", 120, 40, "w02-base"),
           phases,
           nowMicros,
+          { completionReceipts: true },
         ),
       );
       nextTransaction += 1;
@@ -727,6 +804,7 @@ export function nativeTreeSweep(
           nativeContext("2", "1", 120, 40, "w02-mutation"),
           phases,
           nowMicros,
+          { completionReceipts: true },
         ),
       );
       nextTransaction += 1;

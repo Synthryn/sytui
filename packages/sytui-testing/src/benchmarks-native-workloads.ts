@@ -391,6 +391,7 @@ export function runNativeW08(nowMicros: () => number): WorkloadExecution {
           ),
           phases,
           nowMicros,
+          { completionReceipts: true },
         ),
       );
       recordNativeCounters(counters, commit);

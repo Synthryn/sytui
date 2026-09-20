@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import { runTierABenchmarks } from "../src/benchmarks.ts";
 import {
   createNativeCompletionReceipt,
   nativeCompletionReceiptEvidence,
@@ -7,8 +8,9 @@ import {
   summarizeNativeCompletions,
   type NativeCompletionProjection,
   type NativeCompletionReceipt,
+  validateNativeCompletionEvidence,
 } from "../src/benchmarks-native-completion.ts";
-import { runNativeW08 } from "../src/benchmarks-native-workloads.ts";
+import { runNativeW00, runNativeW08 } from "../src/benchmarks-native-workloads.ts";
 
 const artifactHash = "a".repeat(64);
 
@@ -158,5 +160,41 @@ describe("native completion subphase receipts", () => {
     expect(execution.phases["native-completion-drain"]).toBeGreaterThan(0);
     expect(execution.phases["native-frame-projection"]).toBeGreaterThan(0);
     expect(JSON.stringify(execution.completionEvidence)).toContain('"dominantSubphase"');
+  }, 120_000);
+
+  it("keeps receipt work disabled outside explicit evidence workloads", () => {
+    let now = 0;
+    const execution = runNativeW00(() => {
+      now += 10;
+      return now;
+    });
+
+    expect(execution.completionEvidence).toBeUndefined();
+    expect(execution.phases["native-completion"]).toBeGreaterThan(0);
+    expect(execution.phases["native-scheduling-wait"]).toBe(0);
+    expect(execution.phases["native-completion-drain"]).toBe(0);
+    expect(execution.phases["native-frame-projection"]).toBe(0);
+  }, 120_000);
+
+  it("retains and validates every receipt sample with a varying clock", () => {
+    let now = 0;
+    const report = runTierABenchmarks({
+      nowMicros: () => {
+        now += 10;
+        return now;
+      },
+      sampleResources: false,
+      samples: 2,
+      warmup: 0,
+      workloads: ["W08"],
+    });
+
+    expect(report.measurements[0]?.completionEvidence).toHaveLength(2);
+    expect(() =>
+      validateNativeCompletionEvidence(
+        report.measurements[0]?.completionEvidence?.[0],
+        "b".repeat(64),
+      ),
+    ).toThrow("does not match the benchmark");
   }, 120_000);
 });
