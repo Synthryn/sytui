@@ -11,6 +11,12 @@ import {
   validateNativeCompletionEvidence,
 } from "../src/benchmarks-native-completion.ts";
 import { runNativeW00, runNativeW08 } from "../src/benchmarks-native-workloads.ts";
+import {
+  emptyPhases,
+  nativeCommit,
+  nativeContext,
+  type NativeCommitSession,
+} from "../src/benchmarks-native-support.ts";
 
 const artifactHash = "a".repeat(64);
 
@@ -196,5 +202,61 @@ describe("native completion subphase receipts", () => {
         "b".repeat(64),
       ),
     ).toThrow("does not match the benchmark");
+    expect(() =>
+      validateNativeCompletionEvidence(
+        report.measurements[0]?.completionEvidence?.[0],
+        report.measurements[0]?.result.artifactHash,
+        undefined,
+        "later-sample-fingerprint",
+      ),
+    ).toThrow("fingerprint changed across samples");
   }, 120_000);
+
+  it("keeps disabled commits free of artifact access and extra readiness reads", () => {
+    let readinessReads = 0;
+    const session = {
+      commitWithContext: () => ({ accepted: true, queued: 0, transaction: "1", woke: false }),
+      drainEvents: () => [
+        {
+          applied: {
+            columns: 1,
+            geometry: { geometryHash: "geometry", placements: [] },
+            rootEpoch: "1",
+            rows: 1,
+            sceneRevision: "1",
+            sessionGeneration: "1",
+            transaction: "1",
+          },
+          kind: "commit" as const,
+          nodeCount: 1,
+          transaction: "1",
+        },
+      ],
+      drainOutputWithProvenance: () => null,
+      pendingEvents: () => {
+        readinessReads += 1;
+        return 1;
+      },
+      pendingOutput: () => 0,
+    } satisfies NativeCommitSession;
+    Object.defineProperty(session, "artifactIdentity", {
+      get: () => {
+        throw new Error("disabled receipt path accessed artifact identity");
+      },
+    });
+    let now = 0;
+    const commit = nativeCommit(
+      session,
+      new Uint8Array(),
+      nativeContext("1", "1", 1, 1, "disabled"),
+      emptyPhases(),
+      () => {
+        now += 10;
+        return now;
+      },
+    );
+
+    expect(commit.completionReceipt).toBeUndefined();
+    expect(readinessReads).toBe(1);
+  });
 });

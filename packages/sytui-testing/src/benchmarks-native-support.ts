@@ -149,6 +149,17 @@ export interface NativeCommitOptions {
   readonly completionReceipts?: boolean;
 }
 
+export type NativeCommitSession = Pick<
+  NativeSessionHandle,
+  | "artifactIdentity"
+  | "commitWithContext"
+  | "pendingEvents"
+  | "pendingReadyEvents"
+  | "drainEvents"
+  | "pendingOutput"
+  | "drainOutputWithProvenance"
+>;
+
 export interface NativeTreeSweep {
   readonly baseCommitCount: number;
   readonly commits: readonly NativeWorkloadCommit[];
@@ -396,12 +407,16 @@ export function nativeContext(
   });
 }
 
-function nativeReadyCount(session: NativeSessionHandle): number {
+function nativeReadyCount(session: NativeCommitSession): number {
   return session.pendingReadyEvents?.() ?? session.pendingEvents();
 }
 
-function waitForNativeReady(session: NativeSessionHandle, transaction: string): number {
+function waitForNativeReady(session: NativeCommitSession, transaction: string): void {
   waitForNativeReadyCount(() => nativeReadyCount(session), transaction);
+}
+
+function waitForNativeReadyReceipt(session: NativeCommitSession, transaction: string): number {
+  waitForNativeReady(session, transaction);
   return nativeReadyCount(session);
 }
 
@@ -432,7 +447,7 @@ function timedPhase<Value>(
 }
 
 function drainNativeOutput(
-  session: NativeSessionHandle,
+  session: NativeCommitSession,
   transaction: string,
 ): NativeWorkloadOutputReceipt | null {
   const drain = session.drainOutputWithProvenance;
@@ -499,7 +514,7 @@ function drainNativeOutput(
 }
 
 export function nativeCommit(
-  session: NativeSessionHandle,
+  session: NativeCommitSession,
   bytes: Uint8Array,
   context: NativeCommitContext,
   phases?: Record<BenchmarkPhase, number>,
@@ -528,7 +543,7 @@ export function nativeCommit(
     );
   }
   const readyPhase = timedPhase(phases, "native-scheduling-wait", nowMicros, () =>
-    waitForNativeReady(session, acknowledgement.transaction),
+    waitForNativeReadyReceipt(session, acknowledgement.transaction),
   );
   const drainPhase = timedPhase(phases, "native-completion-drain", nowMicros, () => {
     const events = session.drainEvents(128);
@@ -605,7 +620,7 @@ export function nativeCommit(
 }
 
 function nativeCommitWithoutReceipts(
-  session: NativeSessionHandle,
+  session: NativeCommitSession,
   bytes: Uint8Array,
   context: NativeCommitContext,
   phases: Record<BenchmarkPhase, number> | undefined,

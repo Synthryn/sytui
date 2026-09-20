@@ -54,6 +54,7 @@ export interface NativeCompletionProjection {
 
 export interface NativeCompletionEvidenceIdentity {
   readonly artifactHash: string;
+  readonly fingerprint: string;
   readonly shape: string;
 }
 
@@ -89,112 +90,155 @@ function equalNumber(actual: unknown, expected: number, label: string): void {
   if (actual !== expected) invalidEvidence(`native completion evidence ${label} is inconsistent`);
 }
 
-/** Validate one workload's bounded evidence and return its cross-sample identity. */
-export function validateNativeCompletionEvidence(
-  value: JsonValue | undefined,
-  expectedArtifactHash?: string,
-  expectedShape?: string,
-): NativeCompletionEvidenceIdentity {
-  if (!Array.isArray(value) || value.length === 0) {
-    invalidEvidence("native completion evidence must contain entries");
+interface NativeCompletionEntryIdentity {
+  readonly artifactHash: string;
+  readonly fingerprint: string;
+  readonly receiptCount: number;
+}
+
+function validateNativeCompletionEntry(
+  entry: unknown,
+  entryIndex: number,
+  artifactHash: string | undefined,
+): NativeCompletionEntryIdentity {
+  if (!isRecord(entry) || !Array.isArray(entry.receipts) || !isRecord(entry.summary)) {
+    invalidEvidence(`native completion evidence entry ${entryIndex} is malformed`);
   }
-  let artifactHash: string | undefined;
-  const receiptShape: number[] = [];
-  for (const [entryIndex, entry] of value.entries()) {
-    if (!isRecord(entry) || !Array.isArray(entry.receipts) || !isRecord(entry.summary)) {
-      invalidEvidence(`native completion evidence entry ${entryIndex} is malformed`);
+  if (entry.receipts.length === 0) {
+    invalidEvidence(`native completion evidence entry ${entryIndex} has no receipts`);
+  }
+  const summary = entry.summary;
+  if (summary.revision !== NATIVE_COMPLETION_RECEIPT_REVISION) {
+    invalidEvidence(`native completion evidence entry ${entryIndex} revision is invalid`);
+  }
+  const summaryArtifact = requiredString(summary.artifactHash, "summary artifact hash");
+  if (!SHA256.test(summaryArtifact)) {
+    invalidEvidence("native completion evidence summary artifact hash is invalid");
+  }
+  if (artifactHash !== undefined && artifactHash !== summaryArtifact) {
+    invalidEvidence("native completion evidence contains multiple artifacts");
+  }
+  equalNumber(summary.commitCount, entry.receipts.length, "summary commit count");
+  const totals = summary.totals;
+  if (!isRecord(totals)) invalidEvidence("native completion evidence summary totals are invalid");
+  const totalDurations = {
+    completionDrainMicros: 0,
+    engineCommitMicros: 0,
+    frameProjectionMicros: 0,
+    schedulingWaitMicros: 0,
+  };
+  const invariantParts: string[] = [];
+  for (const receipt of entry.receipts) {
+    if (!isRecord(receipt)) invalidEvidence("native completion evidence receipt is malformed");
+    const receiptArtifact = requiredString(receipt.artifactHash, "receipt artifact hash");
+    if (!SHA256.test(receiptArtifact) || receiptArtifact !== summaryArtifact) {
+      invalidEvidence("native completion evidence receipt artifact hash is inconsistent");
     }
-    if (entry.receipts.length === 0) {
-      invalidEvidence(`native completion evidence entry ${entryIndex} has no receipts`);
+    if (receipt.revision !== NATIVE_COMPLETION_RECEIPT_REVISION) {
+      invalidEvidence("native completion evidence receipt revision is invalid");
     }
-    const summary = entry.summary;
-    if (summary.revision !== NATIVE_COMPLETION_RECEIPT_REVISION) {
-      invalidEvidence(`native completion evidence entry ${entryIndex} revision is invalid`);
-    }
-    const summaryArtifact = requiredString(summary.artifactHash, "summary artifact hash");
-    if (!SHA256.test(summaryArtifact)) {
-      invalidEvidence("native completion evidence summary artifact hash is invalid");
-    }
-    if (expectedArtifactHash !== undefined && summaryArtifact !== expectedArtifactHash) {
-      invalidEvidence("native completion evidence artifact hash does not match the benchmark");
-    }
-    artifactHash ??= summaryArtifact;
-    if (artifactHash !== summaryArtifact) {
-      invalidEvidence("native completion evidence contains multiple artifacts");
-    }
-    equalNumber(summary.commitCount, entry.receipts.length, "summary commit count");
-    const totals = summary.totals;
-    if (!isRecord(totals)) invalidEvidence("native completion evidence summary totals are invalid");
-    const totalDurations = {
-      completionDrainMicros: 0,
-      engineCommitMicros: 0,
-      frameProjectionMicros: 0,
-      schedulingWaitMicros: 0,
-    };
-    for (const receipt of entry.receipts) {
-      if (!isRecord(receipt)) invalidEvidence("native completion evidence receipt is malformed");
-      const receiptArtifact = requiredString(receipt.artifactHash, "receipt artifact hash");
-      if (!SHA256.test(receiptArtifact) || receiptArtifact !== artifactHash) {
-        invalidEvidence("native completion evidence receipt artifact hash is inconsistent");
-      }
-      if (receipt.revision !== NATIVE_COMPLETION_RECEIPT_REVISION) {
-        invalidEvidence("native completion evidence receipt revision is invalid");
-      }
-      requiredString(receipt.transaction, "transaction");
-      requiredString(receipt.geometryHash, "geometry hash");
-      if (receipt.frameHash !== null) requiredString(receipt.frameHash, "frame hash");
-      requiredCount(receipt.readyEvents, "ready event count", 1);
-      requiredCount(receipt.drainedEvents, "drained event count", 1);
-      requiredCount(receipt.nodeCount, "node count");
-      requiredCount(receipt.placements, "placement count");
-      requiredCount(receipt.hitRegions, "hit-region count");
-      for (const key of [
-        "completionDrainMicros",
-        "engineCommitMicros",
-        "frameProjectionMicros",
-        "schedulingWaitMicros",
-      ] as const) {
-        totalDurations[key] += requiredDuration(receipt[key], key);
-      }
-    }
+    const transaction = requiredString(receipt.transaction, "transaction");
+    const geometryHash = requiredString(receipt.geometryHash, "geometry hash");
+    if (receipt.frameHash !== null) requiredString(receipt.frameHash, "frame hash");
+    const readyEvents = requiredCount(receipt.readyEvents, "ready event count", 1);
+    const drainedEvents = requiredCount(receipt.drainedEvents, "drained event count", 1);
+    const nodeCount = requiredCount(receipt.nodeCount, "node count");
+    const placements = requiredCount(receipt.placements, "placement count");
+    const hitRegions = requiredCount(receipt.hitRegions, "hit-region count");
+    invariantParts.push(
+      JSON.stringify([
+        receipt.revision,
+        transaction,
+        readyEvents,
+        drainedEvents,
+        nodeCount,
+        receipt.frameHash,
+        geometryHash,
+        placements,
+        hitRegions,
+      ]),
+    );
     for (const key of [
       "completionDrainMicros",
       "engineCommitMicros",
       "frameProjectionMicros",
       "schedulingWaitMicros",
     ] as const) {
-      equalNumber(totals[key], totalDurations[key], `summary ${key}`);
+      totalDurations[key] += requiredDuration(receipt[key], key);
     }
-    const candidates: readonly [NativeCompletionSubphase, number][] = [
-      ["engine-commit", totalDurations.engineCommitMicros],
-      ["scheduling-wait", totalDurations.schedulingWaitMicros],
-      ["completion-drain", totalDurations.completionDrainMicros],
-      ["frame-projection", totalDurations.frameProjectionMicros],
-    ];
-    const dominant = candidates.reduce((current, candidate) =>
-      candidate[1] > current[1] ? candidate : current,
+  }
+  for (const key of [
+    "completionDrainMicros",
+    "engineCommitMicros",
+    "frameProjectionMicros",
+    "schedulingWaitMicros",
+  ] as const) {
+    equalNumber(totals[key], totalDurations[key], `summary ${key}`);
+  }
+  const candidates: readonly [NativeCompletionSubphase, number][] = [
+    ["engine-commit", totalDurations.engineCommitMicros],
+    ["scheduling-wait", totalDurations.schedulingWaitMicros],
+    ["completion-drain", totalDurations.completionDrainMicros],
+    ["frame-projection", totalDurations.frameProjectionMicros],
+  ];
+  const dominant = candidates.reduce((current, candidate) =>
+    candidate[1] > current[1] ? candidate : current,
+  );
+  if (summary.dominantSubphase !== dominant[0] || summary.dominantMicros !== dominant[1]) {
+    invalidEvidence(
+      `native completion evidence entry ${entryIndex} dominant phase is inconsistent`,
     );
-    if (summary.dominantSubphase !== dominant[0] || summary.dominantMicros !== dominant[1]) {
-      invalidEvidence(
-        `native completion evidence entry ${entryIndex} dominant phase is inconsistent`,
-      );
+  }
+  return Object.freeze({
+    artifactHash: summaryArtifact,
+    fingerprint: invariantParts.join("|"),
+    receiptCount: entry.receipts.length,
+  });
+}
+
+/** Validate one workload's bounded evidence and return its cross-sample identity. */
+export function validateNativeCompletionEvidence(
+  value: JsonValue | undefined,
+  expectedArtifactHash?: string,
+  expectedShape?: string,
+  expectedFingerprint?: string,
+): NativeCompletionEvidenceIdentity {
+  if (!Array.isArray(value) || value.length === 0) {
+    invalidEvidence("native completion evidence must contain entries");
+  }
+  let artifactHash: string | undefined;
+  const receiptShape: number[] = [];
+  const invariantParts: string[] = [];
+  for (const [entryIndex, entry] of value.entries()) {
+    const identity = validateNativeCompletionEntry(entry, entryIndex, artifactHash);
+    const summaryArtifact = identity.artifactHash;
+    if (expectedArtifactHash !== undefined && summaryArtifact !== expectedArtifactHash) {
+      invalidEvidence("native completion evidence artifact hash does not match the benchmark");
     }
-    receiptShape.push(entry.receipts.length);
+    artifactHash ??= summaryArtifact;
+    invariantParts.push(identity.fingerprint);
+    receiptShape.push(identity.receiptCount);
   }
   if (artifactHash === undefined) {
     return invalidEvidence("native completion evidence has no artifact hash");
   }
   const identity = Object.freeze({
     artifactHash,
+    fingerprint: invariantParts.join("|"),
     shape: `${value.length}:${receiptShape.join(",")}`,
   });
   if (expectedShape !== undefined && identity.shape !== expectedShape) {
     invalidEvidence("native completion evidence shape changed across samples");
   }
+  if (expectedFingerprint !== undefined && identity.fingerprint !== expectedFingerprint) {
+    invalidEvidence("native completion evidence receipt fingerprint changed across samples");
+  }
   return identity;
 }
 
-export function attestedNativeArtifactHash(session: NativeSessionHandle): string {
+export function attestedNativeArtifactHash(
+  session: Pick<NativeSessionHandle, "artifactIdentity">,
+): string {
   const artifactHash = session.artifactIdentity?.sha256;
   if (artifactHash === undefined || !SHA256.test(artifactHash)) {
     throw new BenchmarkFailure(

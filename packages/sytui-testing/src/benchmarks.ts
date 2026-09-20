@@ -298,6 +298,48 @@ export function runTierABenchmarks(options: BenchmarkRunOptions = {}): TierABenc
   });
 }
 
+interface CompletionEvidenceState {
+  evidence?: JsonValue[];
+  fingerprint?: string;
+  mode?: "enabled" | "disabled";
+  shape?: string;
+}
+
+function recordCompletionEvidence(
+  workloadId: TierAWorkload,
+  execution: WorkloadExecution,
+  artifactHash: string,
+  state: CompletionEvidenceState,
+): void {
+  if (execution.completionEvidence === undefined) {
+    if (state.mode === "enabled") {
+      throw new BenchmarkFailure(
+        "SYTUI_BENCHMARK_INVALID_MEASUREMENT",
+        `${workloadId} completion evidence was missing in a later sample`,
+      );
+    }
+    state.mode = "disabled";
+    return;
+  }
+  if (state.mode === "disabled") {
+    throw new BenchmarkFailure(
+      "SYTUI_BENCHMARK_INVALID_MEASUREMENT",
+      `${workloadId} completion evidence appeared after a disabled sample`,
+    );
+  }
+  const identity = validateNativeCompletionEvidence(
+    execution.completionEvidence,
+    artifactHash,
+    state.shape,
+    state.fingerprint,
+  );
+  state.shape ??= identity.shape;
+  state.fingerprint ??= identity.fingerprint;
+  state.evidence ??= [];
+  state.evidence.push(execution.completionEvidence);
+  state.mode = "enabled";
+}
+
 function measureWorkload(
   workloadId: TierAWorkload,
   samples: number,
@@ -317,9 +359,7 @@ function measureWorkload(
   const counterTotals = emptyCounters();
   let correctnessHash: string | null = null;
   let variant = "default";
-  let completionEvidence: JsonValue[] | undefined;
-  let completionShape: string | undefined;
-  let completionMode: "enabled" | "disabled" | undefined;
+  const completionState: CompletionEvidenceState = {};
   let peakRss = 0;
   let cpuMicros = 0;
 
@@ -346,31 +386,7 @@ function measureWorkload(
     peakRss = Math.max(peakRss, beforeRss, afterRss);
     if (afterCpu !== null) cpuMicros += afterCpu.user + afterCpu.system;
     variant = execution.variant;
-    if (execution.completionEvidence === undefined) {
-      if (completionMode === "enabled") {
-        throw new BenchmarkFailure(
-          "SYTUI_BENCHMARK_INVALID_MEASUREMENT",
-          `${workloadId} completion evidence was missing in a later sample`,
-        );
-      }
-      completionMode = "disabled";
-    } else {
-      if (completionMode === "disabled") {
-        throw new BenchmarkFailure(
-          "SYTUI_BENCHMARK_INVALID_MEASUREMENT",
-          `${workloadId} completion evidence appeared after a disabled sample`,
-        );
-      }
-      const identity = validateNativeCompletionEvidence(
-        execution.completionEvidence,
-        artifactHash,
-        completionShape,
-      );
-      completionShape ??= identity.shape;
-      completionEvidence ??= [];
-      completionEvidence.push(execution.completionEvidence);
-      completionMode = "enabled";
-    }
+    recordCompletionEvidence(workloadId, execution, artifactHash, completionState);
     for (const phaseName of PHASES) phaseTotals[phaseName] += execution.phases[phaseName];
     addCounters(counterTotals, execution.counters);
 
@@ -414,7 +430,9 @@ function measureWorkload(
   return Object.freeze({
     phaseRevision: BENCHMARK_PHASE_REVISION,
     counters: averageCounters(counterTotals, samples),
-    ...(completionEvidence === undefined ? {} : { completionEvidence }),
+    ...(completionState.evidence === undefined
+      ? {}
+      : { completionEvidence: completionState.evidence }),
     phases: averagePhases(phaseTotals, samples),
     result,
     samplesMicros: Object.freeze([...timings]),
