@@ -161,6 +161,7 @@ function narrowSemantics(
     role: source?.role ?? "log",
     name: source?.name ?? label,
     value: source?.value ?? `${String(logicalCount)} ${logicalCount === 1 ? "entry" : "entries"}`,
+    live: source?.live ?? "polite",
   };
 }
 

@@ -157,6 +157,39 @@ describe("agent workflow catalogue", () => {
     expect(descendants(view).some((candidate) => semanticRole(candidate) === "button")).toBe(false);
   });
 
+  it("keeps live-region semantics consistent across narrow and wide streams", () => {
+    const controller = new AgentStreamController({
+      entries: [{ id: "live", kind: "assistant", status: "running", content: "first" }],
+    });
+    const narrow = AgentStream({ id: "narrow", columns: 20, controller });
+    const wide = AgentStream({ id: "wide", columns: 80, controller });
+    expect(narrow.props.semantics).toMatchObject({ live: "polite" });
+    expect(wide.props.semantics).toMatchObject({ live: "polite" });
+
+    expect(controller.update("live", { content: "updated" })).toMatchObject({ ok: true });
+    const updatedNarrow = AgentStream({ id: "narrow", columns: 20, controller });
+    const updatedWide = AgentStream({ id: "wide", columns: 80, controller });
+    expect(updatedNarrow.props.semantics).toMatchObject({ live: "polite" });
+    expect(updatedWide.props.semantics).toMatchObject({ live: "polite" });
+
+    const custom = AgentStream({
+      id: "custom",
+      columns: 20,
+      entries: [{ id: "custom", kind: "assistant", status: "completed", content: "done" }],
+      semantics: { role: "log", live: "off" },
+    });
+    expect(custom.props.semantics).toMatchObject({ live: "off" });
+
+    const error = AgentStream({
+      id: "error",
+      columns: 20,
+      entries: [{ id: "error", kind: "assistant", status: "completed", content: "done" }],
+      status: "error",
+      message: "stream failed",
+    });
+    expect(error.props.semantics).toMatchObject({ live: "assertive" });
+  });
+
   it("keeps narrow controller streams anchored to the newest tail", () => {
     const controller = new AgentStreamController({
       entries: [
