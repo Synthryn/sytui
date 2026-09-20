@@ -38,7 +38,7 @@ import { retirePrivateRuntimeEntry } from "./private-runtime-retirement.ts";
 import {
   commitPrivateRuntimeCleanupStage,
   closePrivateRuntimeCleanupStage,
-  finalizeHeldPrivateRuntimeCleanupStage,
+  finalizePrivateRuntimeCleanupStage,
   reservePrivateRuntimeCleanupStage,
   rollbackPrivateRuntimeCleanupStage,
   type PrivateRuntimeCleanupStageJournal,
@@ -476,6 +476,7 @@ function retireNamedReceipt(
   const journal = cleanupJournal ?? reservePrivateRuntimeCleanupStage("trash-receipt");
   if (journal === null) return false;
   const ownsJournal = cleanupJournal === null;
+  let journalClosedForStageCleanup = false;
   let completed = false;
   try {
     consumeReceiptWork(budget);
@@ -518,6 +519,11 @@ function retireNamedReceipt(
       !samePrivateRuntimeIdentity(retained, expected.dev, expected.ino)
     )
       return false;
+    // Do not hold the receipt reservation while any stage cleanup needs to
+    // acquire the journal. A missing finalization is recoverable from the
+    // committed stage record after the attested unlink.
+    closePrivateRuntimeCleanupStage(journal);
+    journalClosedForStageCleanup = true;
     if (
       !unlinkAuthorizedStage(
         stage,
@@ -530,23 +536,24 @@ function retireNamedReceipt(
     )
       return false;
     stageDirectory = null;
-    if (!finalizeHeldPrivateRuntimeCleanupStage(journal, stageStats.dev, stageStats.ino))
-      return false;
+    if (!finalizePrivateRuntimeCleanupStage(journal, stageStats.dev, stageStats.ino)) return false;
     completed = true;
     return true;
   } catch {
     return false;
   } finally {
     if (!completed) {
-      const rollbackBudget = createReceiptBudget();
-      rollbackReceiptStage(
-        stageDirectory,
-        stageDescriptor,
-        parentDescriptor,
-        descriptor,
-        rollbackBudget,
-      );
-      if (ownsJournal) rollbackPrivateRuntimeCleanupStage(journal);
+      if (!journalClosedForStageCleanup) {
+        const rollbackBudget = createReceiptBudget();
+        rollbackReceiptStage(
+          stageDirectory,
+          stageDescriptor,
+          parentDescriptor,
+          descriptor,
+          rollbackBudget,
+        );
+        if (ownsJournal) rollbackPrivateRuntimeCleanupStage(journal);
+      }
     }
     if (stageDescriptor !== null) closePrivateRuntimeDescriptor(stageDescriptor);
     if (ownsJournal) closePrivateRuntimeCleanupStage(journal);

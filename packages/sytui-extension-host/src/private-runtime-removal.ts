@@ -81,11 +81,16 @@ export function syncPrivateRuntimeDirectory(descriptor: number, budget: CleanupB
 function createRemovalForwardBudget(budget: CleanupBudget): CleanupBudget | null {
   const remainingWork = budget.maxWork - budget.work;
   const forwardDeadline = budget.deadline - PRIVATE_RUNTIME_REMOVE_ROLLBACK_NS;
-  if (remainingWork <= PRIVATE_RUNTIME_REMOVE_ROLLBACK_WORK) return null;
+  if (remainingWork <= 0) return null;
   if (forwardDeadline <= process.hrtime.bigint()) return null;
+  // A tiny budget must still be allowed to publish the identity-bound move.
+  // If rollback cannot be afforded afterward, the committed stage remains the
+  // retry authority instead of restoring through an exhausted budget.
+  const rollbackReserve =
+    remainingWork > PRIVATE_RUNTIME_REMOVE_ROLLBACK_WORK ? PRIVATE_RUNTIME_REMOVE_ROLLBACK_WORK : 0;
   return {
     deadline: forwardDeadline,
-    maxWork: remainingWork - PRIVATE_RUNTIME_REMOVE_ROLLBACK_WORK,
+    maxWork: remainingWork - rollbackReserve,
     work: 0,
   };
 }
