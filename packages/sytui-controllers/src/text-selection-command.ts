@@ -1,0 +1,391 @@
+import { normalizeFrame, type TextSelectionFrame } from "./text-selection-frame.ts";
+import {
+  adjacentPoint,
+  firstPoint,
+  firstPointOnRow,
+  lastPoint,
+  lastPointOnRow,
+  selectionAt,
+  selectionBetween,
+  selectionRow,
+  unitAt,
+} from "./text-selection-geometry.ts";
+import {
+  commitTextSelection,
+  createTextSelectionSnapshot,
+  type TextSelectionDispatch,
+  type TextSelectionGranularity,
+  type TextSelectionKeyboardInput,
+  type TextSelectionPoint,
+  type TextSelectionPointerInput,
+  type TextSelectionRange,
+  type TextSelectionSnapshot,
+} from "./text-selection-snapshot.ts";
+import type { TextSelectionRuntime } from "./text-selection-state.ts";
+import {
+  checkedPoint,
+  normalizeGranularity,
+  normalizeSelection,
+  validPointer,
+} from "./text-selection-validation.ts";
+
+export function focusTextSelection(state: TextSelectionRuntime): TextSelectionSnapshot {
+  if (state.disposed) return createTextSelectionSnapshot(state);
+  if (state.active && state.focused) return createTextSelectionSnapshot(state);
+  state.active = true;
+  state.focused = true;
+  return commitTextSelection(state);
+}
+
+export function blurTextSelection(state: TextSelectionRuntime): TextSelectionSnapshot {
+  if (state.disposed) return createTextSelectionSnapshot(state);
+  if (!state.active && !state.focused && !state.dragging) {
+    return createTextSelectionSnapshot(state);
+  }
+  state.active = false;
+  state.focused = false;
+  state.dragAnchor = null;
+  state.dragRange = null;
+  state.dragging = false;
+  return commitTextSelection(state);
+}
+
+export function activateTextSelection(state: TextSelectionRuntime): TextSelectionSnapshot {
+  if (state.disposed) return createTextSelectionSnapshot(state);
+  if (state.active) return createTextSelectionSnapshot(state);
+  state.active = true;
+  return commitTextSelection(state);
+}
+
+export function deactivateTextSelection(state: TextSelectionRuntime): TextSelectionSnapshot {
+  if (state.disposed) return createTextSelectionSnapshot(state);
+  if (!state.active && !state.focused) return createTextSelectionSnapshot(state);
+  state.active = false;
+  state.focused = false;
+  state.dragAnchor = null;
+  state.dragRange = null;
+  state.dragging = false;
+  return commitTextSelection(state);
+}
+
+export function setTextSelectionFrame(
+  state: TextSelectionRuntime,
+  frame: TextSelectionFrame | null,
+): TextSelectionSnapshot {
+  if (state.disposed) return createTextSelectionSnapshot(state);
+  const normalized = normalizeFrame(frame);
+  state.frame = normalized;
+  state.selection = normalizeSelection(state.selection, normalized);
+  state.dragAnchor = null;
+  state.dragRange = null;
+  state.dragging = false;
+  return commitTextSelection(state);
+}
+
+export function setTextSelectionGranularity(
+  state: TextSelectionRuntime,
+  granularity: TextSelectionGranularity,
+): TextSelectionSnapshot {
+  if (state.disposed) return createTextSelectionSnapshot(state);
+  const normalized = normalizeGranularity(granularity);
+  if (normalized === state.granularity) return createTextSelectionSnapshot(state);
+  state.granularity = normalized;
+  return commitTextSelection(state);
+}
+
+export function setTextSelection(
+  state: TextSelectionRuntime,
+  selection: TextSelectionRange | null,
+): TextSelectionSnapshot {
+  if (state.disposed) return createTextSelectionSnapshot(state);
+  state.selection = normalizeSelection(selection, state.frame);
+  state.dragAnchor = null;
+  state.dragRange = null;
+  state.dragging = false;
+  if (state.selection !== null) state.active = true;
+  return commitTextSelection(state);
+}
+
+export function clearTextSelection(state: TextSelectionRuntime): TextSelectionSnapshot {
+  if (state.disposed) return createTextSelectionSnapshot(state);
+  if (state.selection === null && !state.dragging && !state.active && !state.focused) {
+    return createTextSelectionSnapshot(state);
+  }
+  state.selection = null;
+  state.dragAnchor = null;
+  state.dragRange = null;
+  state.dragging = false;
+  state.active = false;
+  state.focused = false;
+  return commitTextSelection(state);
+}
+
+export function copyTextSelection(state: TextSelectionRuntime): string {
+  return createTextSelectionSnapshot(state).selectedText;
+}
+
+export function selectTextSelection(
+  state: TextSelectionRuntime,
+  point: TextSelectionPoint,
+  granularity = state.granularity,
+): TextSelectionSnapshot {
+  if (state.disposed) return createTextSelectionSnapshot(state);
+  const checked = checkedPoint(point, state.frame);
+  if (state.frame === null || checked === null) return createTextSelectionSnapshot(state);
+  state.granularity = normalizeGranularity(granularity);
+  const clickedUnit = unitAt(selectionRow(state.frame, checked.row).units, checked.column);
+  if (clickedUnit === undefined || !clickedUnit.unit.selectable) {
+    return createTextSelectionSnapshot(state);
+  }
+  state.selection = selectionAt(state.frame, checked, state.granularity, state.wordPolicy);
+  state.dragAnchor = state.selection.anchor;
+  state.dragRange = state.selection;
+  state.dragging = false;
+  state.active = true;
+  return commitTextSelection(state);
+}
+
+export function extendTextSelection(
+  state: TextSelectionRuntime,
+  point: TextSelectionPoint,
+): TextSelectionSnapshot {
+  if (state.disposed) return createTextSelectionSnapshot(state);
+  const checked = checkedPoint(point, state.frame);
+  if (state.frame === null || checked === null) return createTextSelectionSnapshot(state);
+  const anchor = state.selection?.anchor ?? checked;
+  state.selection = selectionBetween(
+    state.frame,
+    anchor,
+    checked,
+    state.granularity,
+    state.wordPolicy,
+  );
+  state.active = true;
+  return commitTextSelection(state);
+}
+
+export function dispatchTextSelectionPointer(
+  state: TextSelectionRuntime,
+  input: TextSelectionPointerInput,
+): TextSelectionDispatch {
+  const before = createTextSelectionSnapshot(state);
+  if (state.disposed) return Object.freeze({ handled: false, changed: false, snapshot: before });
+  const after = pointerTextSelection(state, input);
+  const action = input.action ?? "release";
+  const point =
+    state.frame === null
+      ? null
+      : checkedPoint({ column: input.column, row: input.row }, state.frame);
+  const selectablePoint =
+    point !== null && state.frame !== null
+      ? unitAt(selectionRow(state.frame, point.row).units, point.column)?.unit.selectable === true
+      : false;
+  return Object.freeze({
+    handled:
+      before.frame !== null &&
+      action !== "wheel" &&
+      (action === "cancel"
+        ? before.dragging
+        : action === "move" || action === "release"
+          ? before.dragging
+          : selectablePoint) &&
+      (input.button === undefined || input.button === "none" || input.button === "primary"),
+    changed: after.revision !== before.revision,
+    snapshot: after,
+  });
+}
+
+export function pointerTextSelection(
+  state: TextSelectionRuntime,
+  input: TextSelectionPointerInput,
+): TextSelectionSnapshot {
+  if (state.disposed) return createTextSelectionSnapshot(state);
+  const action = input.action ?? "release";
+  if (state.frame === null || !validPointer(input)) return createTextSelectionSnapshot(state);
+  if (action === "cancel") {
+    state.dragAnchor = null;
+    state.dragRange = null;
+    state.dragging = false;
+    return commitTextSelection(state);
+  }
+  if (input.button !== undefined && input.button !== "none" && input.button !== "primary") {
+    return createTextSelectionSnapshot(state);
+  }
+  const point = checkedPoint({ column: input.column, row: input.row }, state.frame);
+  if (point === null) return createTextSelectionSnapshot(state);
+  if (action === "press") {
+    const clickCount = clickCountFor(input, point, state.lastClick, state.lastClickCount);
+    const granularity = clickCount >= 3 ? "line" : clickCount >= 2 ? "word" : "cell";
+    state.granularity = granularity;
+    const shift = hasModifier(input.modifiers, "shift");
+    const clickedUnit = unitAt(selectionRow(state.frame, point.row).units, point.column);
+    if (clickedUnit === undefined || !clickedUnit.unit.selectable) {
+      return createTextSelectionSnapshot(state);
+    }
+    const anchor = shift && state.selection !== null ? state.selection.anchor : null;
+    state.selection =
+      anchor === null
+        ? selectionAt(state.frame, point, granularity, state.wordPolicy)
+        : selectionBetween(state.frame, anchor, point, granularity, state.wordPolicy);
+    state.dragAnchor = state.selection.anchor;
+    state.dragRange = state.selection;
+    state.dragging = true;
+    state.active = true;
+    state.focused = true;
+    state.lastClick = point;
+    state.lastClickCount = clickCount;
+    return commitTextSelection(state);
+  }
+  if (action === "move") {
+    if (!state.dragging || state.dragAnchor === null) return createTextSelectionSnapshot(state);
+    state.lastClick = null;
+    state.lastClickCount = 0;
+    state.selection = selectionBetween(
+      state.frame,
+      state.dragRange?.anchor ?? state.dragAnchor,
+      point,
+      state.granularity,
+      state.wordPolicy,
+    );
+    return commitTextSelection(state);
+  }
+  if (action === "release") {
+    if (!state.dragging) return createTextSelectionSnapshot(state);
+    state.selection = selectionBetween(
+      state.frame,
+      state.dragRange?.anchor ?? state.dragAnchor ?? point,
+      point,
+      state.granularity,
+      state.wordPolicy,
+    );
+    state.dragging = false;
+    state.dragAnchor = null;
+    state.dragRange = null;
+    return commitTextSelection(state);
+  }
+  return createTextSelectionSnapshot(state);
+}
+
+export function dispatchTextSelectionKeyboard(
+  state: TextSelectionRuntime,
+  input: TextSelectionKeyboardInput,
+): TextSelectionDispatch {
+  const before = createTextSelectionSnapshot(state);
+  if (state.disposed) return Object.freeze({ handled: false, changed: false, snapshot: before });
+  const after = keyboardTextSelection(state, input);
+  const key = input.key.toLowerCase();
+  const handled =
+    (key === "c" || key === "insert") &&
+    input.eventType !== "release" &&
+    engaged(state) &&
+    state.selection !== null &&
+    (hasModifier(input.modifiers, "control") || hasModifier(input.modifiers, "meta"));
+  return Object.freeze({
+    handled: handled || after.revision !== before.revision,
+    changed: after.revision !== before.revision,
+    snapshot: after,
+  });
+}
+
+export function keyboardTextSelection(
+  state: TextSelectionRuntime,
+  input: TextSelectionKeyboardInput,
+): TextSelectionSnapshot {
+  if (state.disposed) return createTextSelectionSnapshot(state);
+  if (input === null || typeof input !== "object" || typeof input.key !== "string") {
+    throw new TypeError("text selection keyboard input must include a key");
+  }
+  if (input.eventType === "release") return createTextSelectionSnapshot(state);
+  const key = input.key.toLowerCase();
+  const modifiers = input.modifiers;
+  if (
+    (key === "c" || key === "insert") &&
+    (hasModifier(modifiers, "control") || hasModifier(modifiers, "meta"))
+  ) {
+    if (!engaged(state)) return createTextSelectionSnapshot(state);
+    return createTextSelectionSnapshot(state);
+  }
+  if (key === "escape")
+    return engaged(state) ? clearTextSelection(state) : createTextSelectionSnapshot(state);
+  if (state.frame === null) return createTextSelectionSnapshot(state);
+  if (!engaged(state)) return createTextSelectionSnapshot(state);
+  if (
+    (key === "a" || key === "selectall") &&
+    (hasModifier(modifiers, "control") || hasModifier(modifiers, "meta"))
+  ) {
+    return selectAllTextSelection(state);
+  }
+  return keyboardNavigate(state, key, modifiers);
+}
+
+function keyboardNavigate(
+  state: TextSelectionRuntime,
+  key: string,
+  modifiers: readonly string[] | undefined,
+): TextSelectionSnapshot {
+  const frame = state.frame;
+  if (frame === null) return createTextSelectionSnapshot(state);
+  const point = state.selection?.extent ?? firstPoint(frame);
+  if (point === null) return createTextSelectionSnapshot(state);
+  const shift = hasModifier(modifiers, "shift");
+  if (key === "home" || key === "end") {
+    const target =
+      key === "home" ? firstPointOnRow(frame, point.row) : lastPointOnRow(frame, point.row);
+    if (target === null) return createTextSelectionSnapshot(state);
+    return shift ? extendTextSelection(state, target) : selectTextSelection(state, target, "cell");
+  }
+  const direction =
+    key === "arrowleft" || key === "arrowup"
+      ? -1
+      : key === "arrowright" || key === "arrowdown"
+        ? 1
+        : 0;
+  if (direction === 0) return createTextSelectionSnapshot(state);
+  const target = adjacentPoint(frame, point, key, direction);
+  if (target === null) return createTextSelectionSnapshot(state);
+  if (shift) return extendTextSelection(state, target);
+  return selectTextSelection(state, target, "cell");
+}
+
+function selectAllTextSelection(state: TextSelectionRuntime): TextSelectionSnapshot {
+  if (state.frame === null) return createTextSelectionSnapshot(state);
+  const first = firstPoint(state.frame);
+  const last = lastPoint(state.frame);
+  if (first === null || last === null) return createTextSelectionSnapshot(state);
+  state.granularity = "cell";
+  state.selection = Object.freeze({ anchor: first, extent: last });
+  state.active = true;
+  return commitTextSelection(state);
+}
+
+function engaged(state: TextSelectionRuntime): boolean {
+  return state.active || state.focused;
+}
+
+function clickCountFor(
+  input: TextSelectionPointerInput,
+  point: TextSelectionPoint,
+  previous: TextSelectionPoint | null,
+  previousCount: number,
+): number {
+  if (input.clickCount !== undefined) {
+    if (!Number.isSafeInteger(input.clickCount) || input.clickCount < 1) {
+      throw new RangeError("text selection click count must be positive");
+    }
+    return input.clickCount;
+  }
+  if (previous !== null && thisPointEqual(point, previous)) return Math.min(3, previousCount + 1);
+  return 1;
+}
+
+function thisPointEqual(left: TextSelectionPoint, right: TextSelectionPoint): boolean {
+  return left.column === right.column && left.row === right.row;
+}
+
+function hasModifier(modifiers: readonly string[] | undefined, value: string): boolean {
+  return (
+    modifiers?.some(
+      (modifier) => modifier === value || (value === "control" && modifier === "ctrl"),
+    ) ?? false
+  );
+}
