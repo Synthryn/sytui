@@ -1,5 +1,5 @@
 import type { ContractErrorCode } from "./errors.ts";
-import type { CssParseError, CssResult, CssSourceInfo, CssToken } from "./css-syntax.ts";
+import type { CssParseError, CssResult, CssSourceInfo, CssToken } from "./css-syntax-tokens.ts";
 
 const ERROR_MESSAGES: Readonly<Record<string, string>> = Object.freeze({
   SYTUI_STYLE_SOURCE_TOO_LONG: "CSS source exceeds its byte limit",
