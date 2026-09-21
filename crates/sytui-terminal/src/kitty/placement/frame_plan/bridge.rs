@@ -1,0 +1,497 @@
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    sync::Arc,
+};
+
+use super::model::{
+    KittyFramePlan, MAX_KITTY_ENCODED_BYTES, MAX_KITTY_FRAME_OUTPUT_BYTES,
+    MAX_KITTY_IN_FLIGHT_UPLOADS,
+};
+use super::validation::{
+    KittyFramePlanError, KittyFramePlanErrorKind, bounded_output_budget, ensure_output_budget,
+    failure_cleanup_commands, preflight_cleanup_budget, preflight_output_budget, proof_matches,
+    validate_encoded_budget, validate_plan,
+};
+use crate::kitty_crop::KittyCropResult;
+use crate::{
+    GraphicsResourceKey, GraphicsResourceLedger, KittyFrameEnvelope, KittyGraphicsCapabilities,
+    TerminalImageResidencyLedger, TerminalPlacementLedger, TerminalTextGeometryCapabilities,
+};
+
+mod supported;
+/// A session-local retained graphics bridge for frame-to-frame reuse.
+///
+/// The bridge owns terminal image and placement identities, while the input
+/// plan remains immutable application/engine data. A prepared candidate is
+/// committed by the caller only after its complete cell-plus-graphics envelope
+/// is accepted by the terminal session.
+#[derive(Clone, Debug)]
+pub struct KittyFrameBridge {
+    pub(super) generation: Option<(u64, String)>,
+    pub(super) resize_generation: u64,
+    pub(super) resources: Arc<GraphicsResourceLedger>,
+    pub(super) images: TerminalImageResidencyLedger,
+    pub(super) placements: TerminalPlacementLedger,
+    pub(super) resource_keys: BTreeMap<(u64, u64), GraphicsResourceKey>,
+    pub(super) resource_ids: BTreeSet<u64>,
+    pub(super) placement_tokens: BTreeMap<u64, crate::TerminalPlacement>,
+    pub(super) placement_geometry: BTreeMap<u64, KittyCropResult>,
+    pub(super) last_cell_bytes: Option<Vec<u8>>,
+}
+
+#[derive(Clone, Copy, Debug, Default)]
+pub(super) struct KittyUploadSlots {
+    pub(super) in_flight: usize,
+}
+
+impl KittyUploadSlots {
+    pub(super) fn reserve(&mut self) -> Result<(), KittyFramePlanError> {
+        let next = self.in_flight.checked_add(1).ok_or_else(|| {
+            KittyFramePlanError::new(
+                KittyFramePlanErrorKind::LimitExceeded,
+                "Kitty in-flight upload count overflowed",
+            )
+        })?;
+        if next > MAX_KITTY_IN_FLIGHT_UPLOADS {
+            return Err(KittyFramePlanError::new(
+                KittyFramePlanErrorKind::LimitExceeded,
+                format!(
+                    "Kitty in-flight upload count {next} exceeds maximum {MAX_KITTY_IN_FLIGHT_UPLOADS}"
+                ),
+            ));
+        }
+        self.in_flight = next;
+        Ok(())
+    }
+
+    pub(super) fn release(&mut self) {
+        self.in_flight = self.in_flight.saturating_sub(1);
+    }
+}
+
+impl Default for KittyFrameBridge {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl KittyFrameBridge {
+    /// Construct an empty bridge with no terminal-side identities.
+    #[must_use]
+    pub fn new() -> Self {
+        Self {
+            generation: None,
+            resize_generation: 0,
+            resources: Arc::new(GraphicsResourceLedger::new()),
+            images: TerminalImageResidencyLedger::new(),
+            placements: TerminalPlacementLedger::new(),
+            resource_keys: BTreeMap::new(),
+            resource_ids: BTreeSet::new(),
+            placement_tokens: BTreeMap::new(),
+            placement_geometry: BTreeMap::new(),
+            last_cell_bytes: None,
+        }
+    }
+
+    /// Return the number of active application resources.
+    #[must_use]
+    pub fn resource_count(&self) -> usize {
+        self.resources.len()
+    }
+
+    /// Return the number of active terminal image residencies.
+    #[must_use]
+    pub fn residency_count(&self) -> usize {
+        self.images.len()
+    }
+
+    /// Return the number of active terminal placements.
+    #[must_use]
+    pub fn placement_count(&mut self) -> usize {
+        self.placements.len(&self.images)
+    }
+
+    /// Prepare one complete frame without publishing bridge state.
+    ///
+    /// The returned candidate must replace this bridge only after the caller
+    /// has successfully written the returned envelope. Missing or stale proof
+    /// uses unchanged cell bytes. Call
+    /// [`Self::prepare_cleanup_for_generation`] with the trusted current
+    /// endpoint when a downgrade must retire existing graphics.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when current positive capability evidence cannot admit
+    /// the neutral plan.
+    pub fn prepare(
+        &self,
+        cell_bytes: &[u8],
+        plan: &KittyFramePlan,
+        geometry: Option<&TerminalTextGeometryCapabilities>,
+        graphics: Option<&KittyGraphicsCapabilities>,
+    ) -> Result<(Self, KittyFrameEnvelope), KittyFramePlanError> {
+        self.prepare_with_budget(cell_bytes, plan, geometry, graphics, MAX_KITTY_FRAME_OUTPUT_BYTES)
+    }
+
+    /// Prepare one frame after checking the caller's terminal output budget.
+    ///
+    /// The byte preflight runs before candidate cloning, resource reservation,
+    /// or transfer framing. Unsupported/stale evidence returns changed cell
+    /// bytes and shares the immutable resident resource ledger.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the plan or conservative output bound is invalid.
+    pub fn prepare_with_budget(
+        &self,
+        cell_bytes: &[u8],
+        plan: &KittyFramePlan,
+        geometry: Option<&TerminalTextGeometryCapabilities>,
+        graphics: Option<&KittyGraphicsCapabilities>,
+        maximum_output: usize,
+    ) -> Result<(Self, KittyFrameEnvelope), KittyFramePlanError> {
+        self.prepare_with_graphics_budget(
+            cell_bytes,
+            plan,
+            geometry,
+            graphics,
+            maximum_output,
+            MAX_KITTY_ENCODED_BYTES,
+        )
+    }
+
+    /// Prepare one frame with explicit output and encoded-graphics budgets.
+    ///
+    /// The encoded budget is checked before transfer framing and again against
+    /// the actual framed bytes before the candidate can be published.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when either budget or the plan is invalid.
+    pub fn prepare_with_graphics_budget(
+        &self,
+        cell_bytes: &[u8],
+        plan: &KittyFramePlan,
+        geometry: Option<&TerminalTextGeometryCapabilities>,
+        graphics: Option<&KittyGraphicsCapabilities>,
+        maximum_output: usize,
+        maximum_encoded_bytes: usize,
+    ) -> Result<(Self, KittyFrameEnvelope), KittyFramePlanError> {
+        let maximum_output = bounded_output_budget(maximum_output);
+        validate_encoded_budget(maximum_encoded_bytes)?;
+        if cell_bytes.len() > maximum_output {
+            return Err(KittyFramePlanError::new(
+                KittyFramePlanErrorKind::LimitExceeded,
+                "Kitty frame cell bytes exceed the terminal output budget",
+            ));
+        }
+        validate_plan(plan)?;
+        if self.generation.as_ref().is_some_and(|generation| {
+            generation.0 == plan.geometry.session_generation
+                && generation.1 == plan.geometry.route_generation
+                && plan.geometry.resize_generation < self.resize_generation
+        }) {
+            return Ok(self.prepare_cell_only(cell_bytes));
+        }
+        if self
+            .generation
+            .as_ref()
+            .is_some_and(|generation| generation.0 > plan.geometry.session_generation)
+        {
+            return Ok(self.prepare_cell_only(cell_bytes));
+        }
+        if !proof_matches(plan, geometry, graphics) {
+            return Ok(self.prepare_without_proof(cell_bytes, plan));
+        }
+        preflight_output_budget(self, cell_bytes, plan, maximum_output, maximum_encoded_bytes)?;
+        let stale_cleanup = self
+            .generation
+            .as_ref()
+            .filter(|current| {
+                current.1 == plan.geometry.route_generation
+                    && plan.geometry.session_generation > current.0
+            })
+            .map(|_| self.prepare_cleanup(&[], maximum_output))
+            .transpose()?
+            .map(|(_, envelope)| envelope);
+        let mut candidate = self.for_plan_generation(plan);
+        let mut envelope = candidate.prepare_supported(
+            cell_bytes,
+            plan,
+            geometry,
+            graphics,
+            maximum_encoded_bytes,
+        )?;
+        if let Some(stale_cleanup) = stale_cleanup {
+            envelope.prepend_graphics(stale_cleanup.as_bytes());
+        }
+        if envelope.len() > maximum_output {
+            return Err(KittyFramePlanError::new(
+                KittyFramePlanErrorKind::LimitExceeded,
+                "Kitty frame exceeds the terminal output budget",
+            ));
+        }
+        Ok((candidate, envelope))
+    }
+
+    /// Prepare a cell frame that retires graphics state when the current
+    /// session deliberately downgraded to cells.
+    ///
+    /// The returned bridge is empty only after the caller successfully writes
+    /// the delete envelope. A failed write leaves the original ownership
+    /// untouched so recovery can retry the exact cleanup.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the cleanup exceeds the bounded output budget or
+    /// a retained placement/image cannot be retired.
+    fn prepare_cleanup(
+        &self,
+        cell_bytes: &[u8],
+        maximum_output: usize,
+    ) -> Result<(Self, KittyFrameEnvelope), KittyFramePlanError> {
+        if self.resources.is_empty() && self.images.is_empty() && self.placement_tokens.is_empty() {
+            return Ok(self.prepare_cell_only(cell_bytes));
+        }
+        preflight_cleanup_budget(cell_bytes, self, maximum_output)?;
+        let mut candidate = self.clone();
+        let cells_changed = candidate.last_cell_bytes.as_deref() != Some(cell_bytes);
+        let mut envelope = KittyFrameEnvelope::new(Vec::new());
+        candidate.retire_missing_resources(&BTreeMap::new(), &mut envelope)?;
+        candidate.cleanup_all_images(&mut envelope)?;
+        if cells_changed {
+            envelope.push_cells_after_graphics(cell_bytes);
+            candidate.last_cell_bytes = Some(cell_bytes.to_vec());
+        }
+        if envelope.len() > maximum_output {
+            return Err(KittyFramePlanError::new(
+                KittyFramePlanErrorKind::LimitExceeded,
+                "Kitty cleanup exceeds the terminal output budget",
+            ));
+        }
+        Ok((candidate, envelope))
+    }
+
+    /// Prepare cleanup for an output candidate while retaining every image or
+    /// placement that could have reached the terminal in the failed write.
+    ///
+    /// `candidate` must belong to the current route endpoint. A route change
+    /// abandons source-state cleanup but still retires candidate ids that may
+    /// have reached the replacement endpoint.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when cleanup cannot be framed within the output bound
+    /// or generated cleanup bytes are malformed.
+    pub fn prepare_cleanup_after_failure(
+        &self,
+        candidate: &Self,
+        cell_bytes: &[u8],
+        maximum_output: usize,
+        generation: &crate::ProbeGeneration,
+    ) -> Result<(Self, KittyFrameEnvelope), KittyFramePlanError> {
+        let maximum_output = bounded_output_budget(maximum_output);
+        let endpoint = (generation.session(), generation.route());
+        let source_matches = |bridge: &Self| {
+            bridge
+                .generation
+                .as_ref()
+                .is_none_or(|current| current.1 == endpoint.1 && endpoint.0 >= current.0)
+        };
+        let candidate_matches = candidate
+            .generation
+            .as_ref()
+            .is_some_and(|current| current.0 == endpoint.0 && current.1 == endpoint.1);
+        if !candidate_matches {
+            if cell_bytes.len() > maximum_output {
+                return Err(KittyFramePlanError::new(
+                    KittyFramePlanErrorKind::LimitExceeded,
+                    "Kitty failure cleanup cell bytes exceed the terminal output budget",
+                ));
+            }
+            let replacement = Self::for_generation(endpoint.0, endpoint.1.to_owned())
+                .without_state()
+                .with_cell_bytes(cell_bytes);
+            return Ok((replacement, KittyFrameEnvelope::new(cell_bytes.to_vec())));
+        }
+        let graphics = if source_matches(self) {
+            failure_cleanup_commands(self, candidate)?
+        } else {
+            failure_cleanup_commands(candidate, candidate)?
+        };
+        let mut envelope = KittyFrameEnvelope::new(Vec::new());
+        for command in graphics {
+            envelope.push_command(&command).map_err(|error| {
+                KittyFramePlanError::new(KittyFramePlanErrorKind::Geometry, error.to_string())
+            })?;
+        }
+        if self.last_cell_bytes.as_deref() != Some(cell_bytes) {
+            envelope.push_cells_after_graphics(cell_bytes);
+        }
+        ensure_output_budget(
+            &envelope,
+            maximum_output,
+            "Kitty failure cleanup exceeds the terminal output budget",
+        )?;
+        let replacement =
+            Self::for_generation(endpoint.0, endpoint.1.to_owned()).with_cell_bytes(cell_bytes);
+        Ok((replacement, envelope))
+    }
+
+    /// Prepare cleanup against a trusted current terminal endpoint.
+    ///
+    /// Same-route cleanup emits bounded delete commands even when a resize has
+    /// advanced the session generation. A changed route cannot safely address
+    /// the old Kitty ids, so the returned empty candidate abandons them.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when same-route cleanup exceeds the bounded output
+    /// budget or a retained identity cannot be retired.
+    pub fn prepare_cleanup_for_generation(
+        &self,
+        cell_bytes: &[u8],
+        maximum_output: usize,
+        generation: &crate::ProbeGeneration,
+    ) -> Result<(Self, KittyFrameEnvelope), KittyFramePlanError> {
+        let maximum_output = bounded_output_budget(maximum_output);
+        let same_route = self.generation.as_ref().is_some_and(|current| {
+            current.1 == generation.route() && generation.session() >= current.0
+        });
+        if same_route
+            && self.generation.as_ref().is_some_and(|current| current.0 == generation.session())
+        {
+            return self.prepare_cleanup(cell_bytes, maximum_output);
+        }
+        if cell_bytes.len() > maximum_output {
+            return Err(KittyFramePlanError::new(
+                KittyFramePlanErrorKind::LimitExceeded,
+                "Kitty cleanup cell bytes exceed the terminal output budget",
+            ));
+        }
+        let old_cleanup = if same_route {
+            self.prepare_cleanup(&[], maximum_output)?.1
+        } else {
+            KittyFrameEnvelope::new(Vec::new())
+        };
+        let same_endpoint = self.generation.as_ref().is_some_and(|current| {
+            current.0 == generation.session() && current.1 == generation.route()
+        });
+        let cells_changed = !same_endpoint || self.last_cell_bytes.as_deref() != Some(cell_bytes);
+        let candidate = Self::for_generation(generation.session(), generation.route().to_owned())
+            .without_state()
+            .with_cell_bytes(cell_bytes);
+        let mut envelope = KittyFrameEnvelope::new(Vec::new());
+        envelope.push_graphics(old_cleanup.into_bytes());
+        if cells_changed {
+            envelope.push_cells_after_graphics(cell_bytes);
+        }
+        ensure_output_budget(
+            &envelope,
+            maximum_output,
+            "Kitty cleanup exceeds the terminal output budget",
+        )?;
+        Ok((candidate, envelope))
+    }
+
+    /// Return whether the bridge retains any terminal-side identity.
+    #[must_use]
+    pub fn has_state(&self) -> bool {
+        !self.resources.is_empty()
+            || !self.images.is_empty()
+            || !self.placement_tokens.is_empty()
+            || !self.placement_geometry.is_empty()
+    }
+
+    /// Record a successfully written cell frame for idle-frame suppression.
+    ///
+    /// Cell-only callers bypass graphics preparation, so they use this small
+    /// commit hook to keep the bridge's output cache aligned with the terminal.
+    pub fn commit_cell_bytes(&mut self, cell_bytes: &[u8]) {
+        self.last_cell_bytes = Some(cell_bytes.to_vec());
+    }
+
+    /// Invalidate the retained cell frame without retiring graphics state.
+    ///
+    /// A successful resize changes the terminal cell viewport while existing
+    /// Kitty identities still require explicit cleanup by the next frame.
+    pub fn invalidate_cell_cache(&mut self) {
+        self.last_cell_bytes = None;
+    }
+
+    fn prepare_without_proof(
+        &self,
+        cell_bytes: &[u8],
+        plan: &KittyFramePlan,
+    ) -> (Self, KittyFrameEnvelope) {
+        let generation = (plan.geometry.session_generation, plan.geometry.route_generation.clone());
+        let newer_generation = self.generation.as_ref().is_some_and(|current| {
+            generation.0 > current.0 || generation.0 == current.0 && generation.1 != current.1
+        });
+        if newer_generation {
+            // A session/route replacement cannot prove the old endpoint still
+            // owns these ids. Do not emit stale deletes on the new route; the
+            // empty candidate is published only after its cell envelope
+            // succeeds.
+            let candidate =
+                self.for_plan_generation(plan).without_state().with_cell_bytes(cell_bytes);
+            return (candidate, KittyFrameEnvelope::new(cell_bytes.to_vec()));
+        }
+        self.prepare_cell_only(cell_bytes)
+    }
+
+    fn prepare_cell_only(&self, cell_bytes: &[u8]) -> (Self, KittyFrameEnvelope) {
+        let changed = self.last_cell_bytes.as_deref() != Some(cell_bytes);
+        let mut candidate = self.clone();
+        if changed {
+            candidate.last_cell_bytes = Some(cell_bytes.to_vec());
+        }
+        let envelope = if changed {
+            KittyFrameEnvelope::new(cell_bytes.to_vec())
+        } else {
+            KittyFrameEnvelope::new(Vec::new())
+        };
+        (candidate, envelope)
+    }
+
+    fn with_cell_bytes(mut self, cell_bytes: &[u8]) -> Self {
+        self.last_cell_bytes = Some(cell_bytes.to_vec());
+        self
+    }
+
+    fn without_state(mut self) -> Self {
+        let session_generation = self.generation.as_ref().map_or(0, |generation| generation.0);
+        self.resources = Arc::new(GraphicsResourceLedger::new());
+        self.images = TerminalImageResidencyLedger::for_session(session_generation);
+        self.placements = TerminalPlacementLedger::for_session(session_generation);
+        self.resource_keys.clear();
+        self.resource_ids.clear();
+        self.placement_tokens.clear();
+        self.placement_geometry.clear();
+        self.last_cell_bytes = None;
+        self
+    }
+
+    fn for_plan_generation(&self, plan: &KittyFramePlan) -> Self {
+        let generation = (plan.geometry.session_generation, plan.geometry.route_generation.clone());
+        if self.generation.as_ref() == Some(&generation) {
+            return self.clone();
+        }
+        Self::for_generation(generation.0, generation.1)
+    }
+
+    fn for_generation(session_generation: u64, route_generation: String) -> Self {
+        Self {
+            generation: Some((session_generation, route_generation)),
+            resize_generation: 0,
+            resources: Arc::new(GraphicsResourceLedger::new()),
+            images: TerminalImageResidencyLedger::for_session(session_generation),
+            placements: TerminalPlacementLedger::for_session(session_generation),
+            resource_keys: BTreeMap::new(),
+            resource_ids: BTreeSet::new(),
+            placement_tokens: BTreeMap::new(),
+            placement_geometry: BTreeMap::new(),
+            last_cell_bytes: None,
+        }
+    }
+}

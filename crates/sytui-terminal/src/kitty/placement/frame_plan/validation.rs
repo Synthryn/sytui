@@ -1,3 +1,24 @@
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    fmt,
+};
+
+use sytui_protocol::ClipRect;
+
+use super::bridge::KittyFrameBridge;
+use super::model::{
+    DEFAULT_KITTY_NEAR_VISIBLE_CELLS, KittyFrameGeometry, KittyFramePlacement, KittyFramePlan,
+    KittyFrameResource, MAX_KITTY_ENCODED_BYTES, MAX_KITTY_FRAME_OUTPUT_BYTES,
+};
+use crate::kitty_crop::{KittyCropRequest, KittyCropResult, KittyPixelGeometry, lower_crop};
+use crate::kitty_delete::KittyDeletePlan;
+use crate::{
+    GraphicsDimensions, GraphicsResourceKey, KittyCommand, KittyFormat, KittyFrameEnvelope,
+    KittyFramingError, KittyGraphicsCapabilities, KittyStaticFeature, TerminalImageResidency,
+    TerminalImageResidencyKey, TerminalPlacement, TerminalPlacementGeometry,
+    TerminalTextGeometryCapabilities, TransferMedia,
+};
+
 /// Stable classifications for frame-plan lowering failures.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum KittyFramePlanErrorKind {
@@ -21,7 +42,7 @@ pub struct KittyFramePlanError {
 }
 
 impl KittyFramePlanError {
-    fn new(kind: KittyFramePlanErrorKind, message: impl Into<String>) -> Self {
+    pub(super) fn new(kind: KittyFramePlanErrorKind, message: impl Into<String>) -> Self {
         Self { kind, message: message.into() }
     }
 
@@ -52,7 +73,7 @@ impl From<KittyFramingError> for KittyFramePlanError {
     }
 }
 
-fn validate_plan(plan: &KittyFramePlan) -> Result<(), KittyFramePlanError> {
+pub(super) fn validate_plan(plan: &KittyFramePlan) -> Result<(), KittyFramePlanError> {
     if plan.geometry.session_generation == 0
         || plan.geometry.route_generation.is_empty()
         || plan.geometry.route_generation.len() > 64
@@ -138,7 +159,7 @@ fn validate_plan(plan: &KittyFramePlan) -> Result<(), KittyFramePlanError> {
     Ok(())
 }
 
-fn preflight_output_budget(
+pub(super) fn preflight_output_budget(
     bridge: &KittyFrameBridge,
     cell_bytes: &[u8],
     plan: &KittyFramePlan,
@@ -249,7 +270,7 @@ fn preflight_output_budget(
     Ok(())
 }
 
-fn validate_encoded_budget(maximum: usize) -> Result<(), KittyFramePlanError> {
+pub(super) fn validate_encoded_budget(maximum: usize) -> Result<(), KittyFramePlanError> {
     if maximum == 0 || maximum > MAX_KITTY_ENCODED_BYTES {
         return Err(KittyFramePlanError::new(
             KittyFramePlanErrorKind::LimitExceeded,
@@ -261,7 +282,10 @@ fn validate_encoded_budget(maximum: usize) -> Result<(), KittyFramePlanError> {
     Ok(())
 }
 
-fn check_encoded_budget(bytes: usize, maximum: usize) -> Result<(), KittyFramePlanError> {
+pub(super) fn check_encoded_budget(
+    bytes: usize,
+    maximum: usize,
+) -> Result<(), KittyFramePlanError> {
     if bytes > maximum {
         return Err(KittyFramePlanError::new(
             KittyFramePlanErrorKind::LimitExceeded,
@@ -273,7 +297,7 @@ fn check_encoded_budget(bytes: usize, maximum: usize) -> Result<(), KittyFramePl
 
 /// Keep one cell of overscan around the terminal viewport. This admits the
 /// next virtualized item without retaining an unbounded offscreen list.
-fn resident_resource_keys(plan: &KittyFramePlan) -> BTreeSet<(u64, u64)> {
+pub(super) fn resident_resource_keys(plan: &KittyFramePlan) -> BTreeSet<(u64, u64)> {
     let window = ClipRect::new(0, 0, plan.geometry.window_width, plan.geometry.window_height);
     plan.placements
         .iter()
@@ -309,7 +333,7 @@ fn intersects_near_window(destination: ClipRect, geometry: &KittyFrameGeometry) 
         && destination_bottom > top
 }
 
-fn preflight_cleanup_budget(
+pub(super) fn preflight_cleanup_budget(
     cell_bytes: &[u8],
     bridge: &KittyFrameBridge,
     maximum_output: usize,
@@ -352,7 +376,7 @@ fn contains_rect(destination: ClipRect, visible: ClipRect) -> bool {
         && visible_bottom <= destination_bottom
 }
 
-fn resource_identity(resource: GraphicsResourceKey) -> (u64, u64) {
+pub(super) fn resource_identity(resource: GraphicsResourceKey) -> (u64, u64) {
     (resource.id().get(), resource.generation())
 }
 
@@ -390,7 +414,7 @@ fn contains_window(width: u32, height: u32, visible: ClipRect) -> bool {
     visible.x >= 0 && visible.y >= 0 && right <= i64::from(width) && bottom <= i64::from(height)
 }
 
-fn absolute_cursor_position(
+pub(super) fn absolute_cursor_position(
     footprint: TerminalPlacementGeometry,
 ) -> Result<Vec<u8>, KittyFramePlanError> {
     if footprint.x < 0 || footprint.y < 0 {
@@ -426,7 +450,7 @@ fn absolute_cursor_position(
     Ok(bytes)
 }
 
-fn ensure_output_budget(
+pub(super) fn ensure_output_budget(
     envelope: &KittyFrameEnvelope,
     maximum_output: usize,
     message: &'static str,
@@ -437,11 +461,11 @@ fn ensure_output_budget(
     Ok(())
 }
 
-fn bounded_output_budget(maximum_output: usize) -> usize {
+pub(super) fn bounded_output_budget(maximum_output: usize) -> usize {
     if maximum_output == usize::MAX { MAX_KITTY_FRAME_OUTPUT_BYTES } else { maximum_output }
 }
 
-fn failure_cleanup_commands(
+pub(super) fn failure_cleanup_commands(
     source: &KittyFrameBridge,
     candidate: &KittyFrameBridge,
 ) -> Result<Vec<KittyCommand>, KittyFramePlanError> {
@@ -485,7 +509,10 @@ fn failure_cleanup_commands(
     Ok(commands)
 }
 
-fn supports_in_place_update(plan: &KittyFramePlan, graphics: &KittyGraphicsCapabilities) -> bool {
+pub(super) fn supports_in_place_update(
+    plan: &KittyFramePlan,
+    graphics: &KittyGraphicsCapabilities,
+) -> bool {
     graphics.generation.session() == plan.geometry.session_generation
         && graphics.generation.route() == plan.geometry.route_generation
         && graphics.composition.supports(crate::CompositionFeature::InteractivePlacement)
@@ -494,7 +521,7 @@ fn supports_in_place_update(plan: &KittyFramePlan, graphics: &KittyGraphicsCapab
             || graphics.transfer.supports(TransferMedia::Chunked))
 }
 
-fn proof_matches(
+pub(super) fn proof_matches(
     plan: &KittyFramePlan,
     geometry: Option<&TerminalTextGeometryCapabilities>,
     graphics: Option<&KittyGraphicsCapabilities>,
@@ -559,7 +586,7 @@ fn placement_requires_offset(
         || visible.y.rem_euclid(i32::try_from(cell.height).unwrap_or(i32::MAX)) != 0
 }
 
-fn lower_plan_placement(
+pub(super) fn lower_plan_placement(
     plan: &KittyFramePlan,
     placement: &KittyFramePlacement,
     resource: &KittyFrameResource,
