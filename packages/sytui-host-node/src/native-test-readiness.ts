@@ -23,6 +23,10 @@ export interface NativeTestReadinessReceipt {
   readonly workerPhases?: NativeTestWorkerCompletionPhases;
 }
 
+export type NativeTestFinalizedReadinessReceipt = NativeTestReadinessReceipt & {
+  readonly workerPhases: NativeTestWorkerCompletionPhases;
+};
+
 export interface NativeTestWorkerCompletionPhases {
   readonly acceptedMutationMicros: number;
   readonly styleLayoutMicros: number;
@@ -70,7 +74,7 @@ export interface NativeTestReadinessStream {
   readonly schema: typeof NATIVE_TEST_READINESS_SCHEMA;
   readonly artifactHash: string;
   readonly buildDigest: string;
-  readonly receipts: readonly NativeTestReadinessReceipt[];
+  readonly receipts: readonly NativeTestFinalizedReadinessReceipt[];
   readonly pageCount: number;
   readonly streamHash: string;
   readonly counters: NativeTestReadinessCounters;
@@ -164,6 +168,7 @@ async function collectReadinessReceipts(
       `readiness receipt stream ended after ${String(state.receipts.length)} of ${String(expectedTotal)} receipts`,
     );
   }
+  assertFinalizedWorkerPhases(state.receipts);
   const aggregateHash = hashReadinessStructure(state.receipts);
   if (state.streamHash === undefined || state.streamHash !== aggregateHash) {
     throw new NativeTestHelperError("readiness receipt stream hash does not match its receipts");
@@ -223,7 +228,8 @@ async function collectRetiredReadinessReceipts(
         (receipt) =>
           receipt.workerReadyPublicationCount !== 1 ||
           receipt.drainEventCount !== 1 ||
-          receipt.drainDecodeCount !== 1,
+          receipt.drainDecodeCount !== 1 ||
+          receipt.workerPhases === undefined,
       )
     ) {
       throw new NativeTestHelperError(
@@ -324,6 +330,7 @@ function finalizeReadinessReceipts(
   expectedBuildDigest: string,
   expectedArtifactHash: string,
 ): NativeTestReadinessStream {
+  assertFinalizedWorkerPhases(state.receipts);
   const streamHash = hashReadinessStructure(state.receipts);
   const counters = sumReadinessCounters(state.receipts);
   return Object.freeze({
@@ -335,6 +342,14 @@ function finalizeReadinessReceipts(
     streamHash,
     counters: Object.freeze(counters),
   });
+}
+
+function assertFinalizedWorkerPhases(
+  receipts: readonly NativeTestReadinessReceipt[],
+): asserts receipts is readonly NativeTestFinalizedReadinessReceipt[] {
+  if (receipts.some((receipt) => receipt.workerPhases === undefined)) {
+    throw new NativeTestHelperError("readiness receipt worker phases are incomplete");
+  }
 }
 
 async function requestReadinessReceiptPage(
@@ -708,6 +723,7 @@ function hashReadinessStructure(receipts: readonly NativeTestReadinessReceipt[])
       drainDecodeCount: receipt.drainDecodeCount,
       drainEventCount: receipt.drainEventCount,
       transaction: receipt.transaction,
+      workerPhases: receipt.workerPhases ?? null,
     })),
   );
 }

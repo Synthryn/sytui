@@ -73,6 +73,7 @@ function hash(receipts: readonly NativeTestReadinessReceipt[]): string {
           drainDecodeCount: value.drainDecodeCount,
           drainEventCount: value.drainEventCount,
           transaction: value.transaction,
+          workerPhases: value.workerPhases ?? null,
         })),
       ),
     )
@@ -148,5 +149,43 @@ describe("native readiness receipt pagination", () => {
         pageSize: 1,
       }),
     ).rejects.toThrow("readiness receipt readinessReadCount changed while paging");
+  });
+
+  it("rejects a finalized stream that omits worker phases", async () => {
+    const omitted = { ...receipt("1"), workerPhases: undefined };
+    const page = response([omitted], "0", 1, [omitted]);
+    const request = () => Promise.resolve(page);
+    await expect(
+      collectNativeTestReadinessReceipts(request, BUILD, ARTIFACT, {
+        acknowledge: false,
+        pageSize: 1,
+      }),
+    ).rejects.toThrow("worker phases are incomplete");
+  });
+
+  it("binds worker phase content into the stream hash", async () => {
+    const all = [receipt("1"), receipt("2")];
+    const changed = {
+      ...receipt("2"),
+      workerPhases: {
+        ...receipt("2").workerPhases,
+        acceptedMutationMicros: 9,
+        totalMicros: 23,
+        dominantSubphase: "accepted-mutation" as const,
+        dominantMicros: 9,
+      },
+    };
+    const pages: Record<string, NativeTestHelperResponse> = {
+      "0": response([all[0]], "0", 2, all),
+      "1": response([changed], "1", 2, [all[0], changed]),
+    };
+    const request = (_operation: string, payload: Readonly<Record<string, unknown>>) =>
+      Promise.resolve(pages[String(payload.cursor)]);
+    await expect(
+      collectNativeTestReadinessReceipts(request, BUILD, ARTIFACT, {
+        acknowledge: false,
+        pageSize: 1,
+      }),
+    ).rejects.toThrow("stream hash changed while paging");
   });
 });

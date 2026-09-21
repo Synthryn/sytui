@@ -600,8 +600,27 @@ fn readiness_ack_retires_exact_prefix_and_retries_after_injected_failure() -> Te
         )?["ok"],
         true
     );
-    let pending =
-        helper.request("pending", "evidence.receipt", json!({ "maximum": 1, "cursor": "0" }))?;
+    let mut pending = None;
+    for attempt in 0..256 {
+        let response = helper.request(
+            &format!("pending-{attempt}"),
+            "evidence.receipt",
+            json!({ "maximum": 2, "cursor": "0" }),
+        )?;
+        if response["result"]["receipts"].as_array().is_some_and(|receipts| {
+            receipts.len() == 2
+                && receipts.iter().all(|receipt| receipt["workerPhases"].is_object())
+        }) {
+            pending = Some(helper.request(
+                "pending-prefix",
+                "evidence.receipt",
+                json!({ "maximum": 1, "cursor": "0" }),
+            )?);
+            break;
+        }
+        std::thread::yield_now();
+    }
+    let pending = pending.ok_or_else(|| io::Error::other("readiness did not finalize commit 3"))?;
     assert_eq!(pending["result"]["page"]["total"], 2);
     let page_hash = pending["result"]["page"]["pageHash"].clone();
     let stream_hash = pending["result"]["page"]["streamHash"].clone();
@@ -665,9 +684,6 @@ fn readiness_ack_preflights_tail_and_rejects_oversized_ranges_without_mutation()
             true
         );
     }
-    let page = helper.request("page", "evidence.receipt", json!({ "maximum": 1 }))?;
-    let page_hash = page["result"]["page"]["pageHash"].clone();
-    let stream_hash = page["result"]["page"]["streamHash"].clone();
     for attempt in 0..256 {
         let settled = helper.request(
             &format!("settled-{attempt}"),
@@ -685,6 +701,9 @@ fn readiness_ack_preflights_tail_and_rejects_oversized_ranges_without_mutation()
         }
         std::thread::yield_now();
     }
+    let settled = helper.request("settled-final", "evidence.receipt", json!({ "maximum": 1 }))?;
+    let page_hash = settled["result"]["page"]["pageHash"].clone();
+    let stream_hash = settled["result"]["page"]["streamHash"].clone();
     let before = helper.request("before", "status", json!({}))?["result"].clone();
     let forged = helper.request(
         "forged",

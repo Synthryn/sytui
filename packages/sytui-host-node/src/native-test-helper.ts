@@ -28,6 +28,7 @@ export {
   collectNativeTestReadinessReceipts,
   NATIVE_TEST_READINESS_SCHEMA,
   type NativeTestReadinessOptions,
+  type NativeTestFinalizedReadinessReceipt,
   type NativeTestReadinessReceipt,
   type NativeTestReadinessReceiptPage,
   type NativeTestReadinessStream,

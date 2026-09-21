@@ -2926,6 +2926,7 @@ fn readiness_receipt_structural_json(receipt: &Value) -> Value {
         "drainBatchCount": receipt["drainBatchCount"],
         "drainEventCount": receipt["drainEventCount"],
         "drainDecodeCount": receipt["drainDecodeCount"],
+        "workerPhases": receipt["workerPhases"],
     })
 }
 
