@@ -191,11 +191,28 @@ struct ReadinessAckIdentity {
     stream_hash: String,
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 struct ReadinessEventWitness {
     kind: String,
     transaction: String,
     node_count: u32,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct ReadinessOutputWitness {
+    bytes: Vec<u8>,
+    transaction: String,
+    frame: String,
+    root_epoch: String,
+    offset: u32,
+    total: u32,
+}
+
+#[derive(Clone, Debug)]
+struct ReadinessAckEvidencePlan {
+    candidate: ReadinessProbe,
+    event_batches: Vec<Vec<ReadinessEventWitness>>,
+    output_records: Vec<ReadinessOutputWitness>,
 }
 
 #[derive(Clone, Debug)]
@@ -205,8 +222,8 @@ struct ReadinessAckProgress {
     response: Value,
     event_batches: Vec<Vec<ReadinessEventWitness>>,
     next_event_batch: usize,
-    output: Vec<u8>,
-    output_offset: usize,
+    output_records: Vec<ReadinessOutputWitness>,
+    next_output_record: usize,
     failure_after_batches: Option<usize>,
 }
 
@@ -1666,7 +1683,10 @@ fn validate_readiness_ack(
     probe: &ReadinessProbe,
     identity: &ReadinessAckIdentity,
 ) -> Result<(), RequestError> {
-    if identity.cursor == 0 || identity.cursor > probe.receipts.len() {
+    if identity.cursor == 0 || identity.cursor > MAX_DRAIN as usize {
+        return Err(RequestError::invalid("readiness acknowledgement range exceeds its bound"));
+    }
+    if identity.cursor > probe.receipts.len() {
         return Err(RequestError::invalid("readiness acknowledgement range is invalid"));
     }
     let page_hash = readiness_prefix_hash(probe, identity.cursor)?;
@@ -1690,36 +1710,8 @@ fn build_readiness_ack_progress(
     response_id: &str,
 ) -> Result<ReadinessAckProgress, RequestError> {
     validate_readiness_ack(probe, &identity)?;
-    let mut candidate = probe.clone();
-    let mut event_batches = Vec::new();
-    let (pending_events, _, pending_output) = diagnostics_counts(server.session_ref()?)?;
-    if pending_events > MAX_DRAIN as usize {
-        return Err(RequestError::state(
-            "readiness acknowledgement requires a periodic drain before the event queue bound",
-        ));
-    }
-    if pending_events > 0 {
-        let preview = server
-            .session_ref()?
-            .preview_events_handle(
-                u32::try_from(pending_events)
-                    .map_err(|_| RequestError::internal("readiness event count exceeds uint32"))?,
-            )
-            .map_err(map_binding)?;
-        candidate.record_drain(&preview, preview.len());
-        event_batches.push(preview.iter().map(event_witness).collect());
-    }
-    let output = if pending_output > 0 {
-        let maximum = u32::try_from(pending_output.min(MAX_CAPTURE_BYTES))
-            .map_err(|_| RequestError::internal("readiness output size exceeds uint32"))?;
-        let preview = server.session_ref()?.preview_output_handle(maximum).map_err(map_binding)?;
-        if preview.len() != pending_output {
-            return Err(RequestError::state("readiness output exceeds its bounded plan"));
-        }
-        preview
-    } else {
-        Vec::new()
-    };
+    let plan = preflight_readiness_ack_evidence(server, probe, identity.cursor)?;
+    let mut candidate = plan.candidate;
     let acknowledged = candidate.retire_prefix(identity.cursor)?;
     let response = readiness_ack_response(server, &identity, &acknowledged)?;
     preflight_response(response_id, &response)?;
@@ -1727,11 +1719,110 @@ fn build_readiness_ack_progress(
         identity,
         candidate,
         response,
-        event_batches,
+        event_batches: plan.event_batches,
         next_event_batch: 0,
-        output,
-        output_offset: 0,
+        output_records: plan.output_records,
+        next_output_record: 0,
         failure_after_batches,
+    })
+}
+
+fn preflight_readiness_ack_evidence(
+    server: &Server,
+    probe: &ReadinessProbe,
+    count: usize,
+) -> Result<ReadinessAckEvidencePlan, RequestError> {
+    wait_for_missing_readiness_events(server, probe)?;
+    let first = snapshot_readiness_ack_evidence(server, probe)?;
+    std::thread::yield_now();
+    let second = snapshot_readiness_ack_evidence(server, probe)?;
+    if !readiness_ack_plans_match(&first, &second)
+        || !readiness_event_counts_are_exact(&second.candidate)
+    {
+        return Err(RequestError::state(
+            "readiness acknowledgement preflight changed; retry the same acknowledgement",
+        ));
+    }
+    validate_readiness_ack_evidence(&second.candidate, count)?;
+    Ok(second)
+}
+
+fn wait_for_missing_readiness_events(
+    server: &Server,
+    probe: &ReadinessProbe,
+) -> Result<(), RequestError> {
+    for receipt in &probe.receipts {
+        if receipt.drain_event_count != 0 {
+            continue;
+        }
+        let completed = server
+            .session_ref()?
+            .wait_for_commit_handle(&receipt.transaction)
+            .map_err(map_binding)?;
+        if !completed {
+            return Err(RequestError::state(
+                "readiness acknowledgement completion deadline expired; retry the same acknowledgement",
+            ));
+        }
+    }
+    Ok(())
+}
+
+fn snapshot_readiness_ack_evidence(
+    server: &Server,
+    probe: &ReadinessProbe,
+) -> Result<ReadinessAckEvidencePlan, RequestError> {
+    let (pending_events, _, pending_output) = diagnostics_counts(server.session_ref()?)?;
+    if pending_events > MAX_DRAIN as usize {
+        return Err(RequestError::state(
+            "readiness acknowledgement event queue exceeds its bounded drain",
+        ));
+    }
+    let mut candidate = probe.clone();
+    let events = if pending_events == 0 {
+        Vec::new()
+    } else {
+        let events = server
+            .session_ref()?
+            .preview_events_handle(
+                u32::try_from(pending_events)
+                    .map_err(|_| RequestError::internal("readiness event count exceeds uint32"))?,
+            )
+            .map_err(map_binding)?;
+        validate_readiness_event_mapping(&candidate, &events)?;
+        candidate.record_drain(&events, events.len());
+        events
+    };
+    let event_batches = events
+        .chunks(MAX_DRAIN as usize)
+        .map(|batch| batch.iter().map(event_witness).collect())
+        .collect();
+    let output_records = server
+        .session_ref()?
+        .preview_output_records_with_provenance_handle(
+            u32::try_from(MAX_CAPTURE_BYTES)
+                .map_err(|_| RequestError::internal("readiness output size exceeds uint32"))?,
+        )
+        .map_err(map_binding)?
+        .into_iter()
+        .map(readiness_output_witness)
+        .collect::<Vec<_>>();
+    validate_readiness_output_plan(&candidate, &output_records, pending_output)?;
+    Ok(ReadinessAckEvidencePlan { candidate, event_batches, output_records })
+}
+
+fn readiness_ack_plans_match(
+    left: &ReadinessAckEvidencePlan,
+    right: &ReadinessAckEvidencePlan,
+) -> bool {
+    left.event_batches == right.event_batches && left.output_records == right.output_records
+}
+
+fn readiness_event_counts_are_exact(probe: &ReadinessProbe) -> bool {
+    probe.receipts.iter().all(|receipt| {
+        receipt.drain_event_count == 1
+            && receipt.drain_decode_count == 1
+            && receipt.first_ready_edge_micros.is_some()
     })
 }
 
@@ -1739,55 +1830,65 @@ fn apply_readiness_ack_progress(
     server: &mut Server,
     progress: &mut ReadinessAckProgress,
 ) -> Result<Option<Value>, RequestError> {
-    while progress.next_event_batch < progress.event_batches.len() {
-        let witnesses = &progress.event_batches[progress.next_event_batch];
-        let count = u32::try_from(witnesses.len())
-            .map_err(|_| RequestError::internal("readiness event count exceeds uint32"))?;
-        let preview = server.session_ref()?.preview_events_handle(count).map_err(map_binding)?;
-        if !event_witnesses_match(&preview, witnesses) {
-            return Err(RequestError::internal(
-                "event queue changed during readiness acknowledgement",
-            ));
-        }
-        let events = server.session_ref()?.drain_events_handle(count).map_err(map_binding)?;
-        if !event_witnesses_match(&events, witnesses) {
-            return Err(RequestError::internal(
-                "event queue changed during readiness acknowledgement",
-            ));
-        }
-        for event in &events {
-            if let Some(applied) = event.applied.as_ref() {
-                sync_retained_targets(server, applied);
-            }
-        }
-        progress.next_event_batch += 1;
-        if let Some(remaining) = progress.failure_after_batches.as_mut() {
-            if *remaining == 1 {
-                progress.failure_after_batches = None;
-                return Err(RequestError::state(
-                    "injected readiness acknowledgement failure; retry the same acknowledgement",
+    loop {
+        while progress.next_event_batch < progress.event_batches.len() {
+            let witnesses = &progress.event_batches[progress.next_event_batch];
+            let count = u32::try_from(witnesses.len())
+                .map_err(|_| RequestError::internal("readiness event count exceeds uint32"))?;
+            let preview =
+                server.session_ref()?.preview_events_handle(count).map_err(map_binding)?;
+            if !event_witnesses_match(&preview, witnesses) {
+                return Err(RequestError::internal(
+                    "event queue changed during readiness acknowledgement",
                 ));
             }
-            *remaining -= 1;
+            let events = server.session_ref()?.drain_events_handle(count).map_err(map_binding)?;
+            if !event_witnesses_match(&events, witnesses) {
+                return Err(RequestError::internal(
+                    "event queue changed during readiness acknowledgement",
+                ));
+            }
+            for event in &events {
+                if let Some(applied) = event.applied.as_ref() {
+                    sync_retained_targets(server, applied);
+                }
+            }
+            progress.next_event_batch += 1;
+            if let Some(remaining) = progress.failure_after_batches.as_mut() {
+                if *remaining == 1 {
+                    progress.failure_after_batches = None;
+                    return Err(RequestError::state(
+                        "injected readiness acknowledgement failure; retry the same acknowledgement",
+                    ));
+                }
+                *remaining -= 1;
+            }
         }
-    }
-    while progress.output_offset < progress.output.len() {
-        let remaining = progress.output.len().saturating_sub(progress.output_offset);
-        let maximum = u32::try_from(remaining.min(MAX_CAPTURE_BYTES))
-            .map_err(|_| RequestError::internal("readiness output size exceeds uint32"))?;
-        let bytes = server.session_ref()?.drain_output_handle(maximum).map_err(map_binding)?;
-        if bytes.is_empty() || bytes.len() > remaining {
-            return Err(RequestError::internal(
-                "output queue changed during readiness acknowledgement",
-            ));
+        while progress.next_output_record < progress.output_records.len() {
+            let expected = &progress.output_records[progress.next_output_record];
+            let maximum = u32::try_from(expected.bytes.len())
+                .map_err(|_| RequestError::internal("readiness output size exceeds uint32"))?;
+            let actual = server
+                .session_ref()?
+                .drain_output_with_provenance_handle(maximum)
+                .map_err(map_binding)?
+                .ok_or_else(|| {
+                    RequestError::internal("output queue changed during readiness acknowledgement")
+                })?;
+            if readiness_output_witness(actual) != *expected {
+                return Err(RequestError::internal(
+                    "output provenance changed during readiness acknowledgement",
+                ));
+            }
+            progress.next_output_record += 1;
         }
-        let start = progress.output_offset;
-        if bytes != progress.output[start..start + bytes.len()] {
-            return Err(RequestError::internal(
-                "output queue changed during readiness acknowledgement",
-            ));
+        let (pending_events, _, pending_output) = diagnostics_counts(server.session_ref()?)?;
+        if pending_events == 0 && pending_output == 0 {
+            break;
         }
-        progress.output_offset += bytes.len();
+        return Err(RequestError::state(
+            "readiness acknowledgement observed unplanned native evidence",
+        ));
     }
     server.readiness_probe = progress.candidate.clone();
     Ok(Some(progress.response.clone()))
@@ -2574,6 +2675,101 @@ fn event_witness(event: &NativeEvent) -> ReadinessEventWitness {
         transaction: event.transaction.clone(),
         node_count: event.node_count,
     }
+}
+
+fn readiness_output_witness(value: NativeOutputChunkData) -> ReadinessOutputWitness {
+    ReadinessOutputWitness {
+        bytes: value.bytes,
+        transaction: value.transaction,
+        frame: value.frame,
+        root_epoch: value.root_epoch,
+        offset: value.offset,
+        total: value.total,
+    }
+}
+
+fn validate_readiness_event_mapping(
+    probe: &ReadinessProbe,
+    events: &[NativeEvent],
+) -> Result<(), RequestError> {
+    let mut previous_index = None;
+    for event in events {
+        let Some(index) =
+            probe.receipts.iter().position(|receipt| receipt.transaction == event.transaction)
+        else {
+            return Err(RequestError::state(
+                "readiness acknowledgement found an event without a receipt",
+            ));
+        };
+        if previous_index.is_some_and(|previous| index <= previous) {
+            return Err(RequestError::state(
+                "readiness acknowledgement event order is stale or duplicated",
+            ));
+        }
+        previous_index = Some(index);
+    }
+    Ok(())
+}
+
+fn validate_readiness_output_plan(
+    probe: &ReadinessProbe,
+    records: &[ReadinessOutputWitness],
+    pending_output: usize,
+) -> Result<(), RequestError> {
+    if records.len() > MAX_READINESS_RECEIPTS {
+        return Err(RequestError::state(
+            "readiness acknowledgement output record count exceeds its bound",
+        ));
+    }
+    let total = records.iter().try_fold(0_usize, |used, record| {
+        if record.bytes.is_empty() || record.offset > record.total {
+            return Err(RequestError::state("readiness output provenance is invalid"));
+        }
+        let remaining = usize::try_from(record.total - record.offset)
+            .map_err(|_| RequestError::internal("readiness output size exceeds usize"))?;
+        if record.bytes.len() != remaining {
+            return Err(RequestError::state("readiness output provenance is truncated"));
+        }
+        used.checked_add(record.bytes.len())
+            .ok_or_else(|| RequestError::state("readiness output resident size overflowed"))
+    })?;
+    if total != pending_output {
+        return Err(RequestError::state(
+            "readiness output preview does not cover the pending queue",
+        ));
+    }
+    let mut previous_index = None;
+    for record in records {
+        let Some(index) =
+            probe.receipts.iter().position(|receipt| receipt.transaction == record.transaction)
+        else {
+            return Err(RequestError::state(
+                "readiness acknowledgement found output without a receipt",
+            ));
+        };
+        if previous_index.is_some_and(|previous| index <= previous) {
+            return Err(RequestError::state("readiness output provenance is stale or duplicated"));
+        }
+        previous_index = Some(index);
+    }
+    Ok(())
+}
+
+fn validate_readiness_ack_evidence(
+    probe: &ReadinessProbe,
+    count: usize,
+) -> Result<(), RequestError> {
+    for receipt in &probe.receipts[..count] {
+        if receipt.first_ready_edge_micros.is_none()
+            || receipt.drain_event_count != 1
+            || receipt.drain_decode_count != 1
+        {
+            return Err(RequestError::state(
+                "readiness acknowledgement range does not have exact event evidence",
+            ));
+        }
+    }
+    Ok(())
 }
 
 fn event_witnesses_match(events: &[NativeEvent], witnesses: &[ReadinessEventWitness]) -> bool {
@@ -3539,6 +3735,25 @@ mod tests {
         assert!(probe.preflight_admit().is_err());
         assert_eq!(probe.receipts.len(), MAX_READINESS_RECEIPTS);
         assert!(probe.resident_bytes <= MAX_READINESS_RESIDENT_BYTES);
+    }
+
+    #[test]
+    fn readiness_ack_rejects_a_range_above_the_bounded_page() {
+        let mut probe = ReadinessProbe::default();
+        probe.enable();
+        for index in 0..=MAX_DRAIN {
+            probe.admit(&index.to_string(), 0);
+        }
+        let cursor = MAX_DRAIN as usize + 1;
+        let identity = ReadinessAckIdentity {
+            cursor,
+            page_hash: readiness_prefix_hash(&probe, cursor).expect("page hash"),
+            stream_hash: readiness_receipt_hash(
+                &probe.receipts.iter().map(readiness_receipt_json).collect::<Vec<_>>(),
+            )
+            .expect("stream hash"),
+        };
+        assert!(validate_readiness_ack(&probe, &identity).is_err());
     }
 
     #[test]

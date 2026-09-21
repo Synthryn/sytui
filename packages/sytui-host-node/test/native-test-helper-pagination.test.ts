@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
 import {
@@ -10,6 +11,20 @@ import {
 
 const BUILD = "b".repeat(64);
 const ARTIFACT = "a".repeat(64);
+
+function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+
+function packedFiles(): readonly unknown[] {
+  const manifest: unknown = JSON.parse(
+    readFileSync(new URL("../package.json", import.meta.url), "utf8"),
+  );
+  if (!isRecord(manifest) || !Array.isArray(manifest.files)) {
+    throw new Error("host package files allowlist is malformed");
+  }
+  return manifest.files;
+}
 
 function receipt(transaction: string): NativeTestReadinessReceipt {
   return {
@@ -81,6 +96,10 @@ function response(
 }
 
 describe("native readiness receipt pagination", () => {
+  it("excludes the readiness collector from packed host files", () => {
+    expect(packedFiles()).toContain("!dist/native-test-readiness.*");
+  });
+
   it("checks every page counters and rejects a middle-page stream mutation", async () => {
     const all = [receipt("1"), receipt("2"), receipt("3")];
     const firstPage = response(all.slice(0, 2), "0", 3, all);

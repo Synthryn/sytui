@@ -8,6 +8,7 @@
     "dist",
     "!dist/native-test-helper.*",
     "!dist/native-test-helper-provenance.*",
+    "!dist/native-test-readiness.*",
     "!dist/native-test/**",
     "native-artifacts.json",
     "native-provenance-schema.json",

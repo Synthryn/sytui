@@ -494,8 +494,28 @@ fn readiness_ack_retires_exact_prefix_and_retries_after_injected_failure() -> Te
             true
         );
     }
-    let page =
-        helper.request("page", "evidence.receipt", json!({ "maximum": 1, "cursor": "0" }))?;
+    let mut page = None;
+    for attempt in 0..256 {
+        let response = helper.request(
+            &format!("page-{attempt}"),
+            "evidence.receipt",
+            json!({ "maximum": 2, "cursor": "0" }),
+        )?;
+        if response["result"]["receipts"].as_array().is_some_and(|receipts| {
+            receipts.len() == 2
+                && receipts.iter().all(|receipt| receipt["firstReadyEdgeCount"] == 1)
+        }) {
+            page = Some(response);
+            break;
+        }
+        std::thread::yield_now();
+    }
+    page.ok_or_else(|| io::Error::other("readiness did not become ready"))?;
+    let page = helper.request(
+        "page-prefix",
+        "evidence.receipt",
+        json!({ "maximum": 1, "cursor": "0" }),
+    )?;
     let page_hash = page["result"]["page"]["pageHash"].clone();
     let stream_hash = page["result"]["page"]["streamHash"].clone();
     let acknowledge = json!({
@@ -507,6 +527,9 @@ fn readiness_ack_retires_exact_prefix_and_retries_after_injected_failure() -> Te
     assert_eq!(ack["ok"], true);
     assert_eq!(ack["result"]["acknowledged"], true);
     assert_eq!(ack["result"]["receipts"].as_array().map(Vec::len), Some(1));
+    let drained = helper.request("drained", "status", json!({}))?;
+    assert_eq!(drained["result"]["pendingEvents"], 0);
+    assert_eq!(drained["result"]["pendingOutputBytes"], 0);
     let remaining =
         helper.request("remaining", "evidence.receipt", json!({ "maximum": 2, "cursor": "0" }))?;
     assert_eq!(remaining["result"]["page"]["total"], 1);
@@ -566,6 +589,10 @@ fn readiness_ack_retires_exact_prefix_and_retries_after_injected_failure() -> Te
         }),
     )?;
     assert_eq!(injected["ok"], false);
+    assert_eq!(
+        injected["error"]["message"],
+        "injected readiness acknowledgement failure; retry the same acknowledgement"
+    );
     let retry = helper.request(
         "retry",
         "evidence.receipt",
@@ -579,6 +606,89 @@ fn readiness_ack_retires_exact_prefix_and_retries_after_injected_failure() -> Te
     )?;
     assert_eq!(retry["ok"], true);
     assert_eq!(retry["result"]["acknowledged"], true);
+    let retry_drained = helper.request("retry-drained", "status", json!({}))?;
+    assert_eq!(retry_drained["result"]["pendingEvents"], 0);
+    assert_eq!(retry_drained["result"]["pendingOutputBytes"], 0);
+    Ok(())
+}
+
+#[test]
+fn readiness_ack_preflights_tail_and_rejects_oversized_ranges_without_mutation() -> TestResult {
+    let (mut helper, _) = Helper::spawn()?;
+    assert_eq!(helper.request("create", "create", json!({}))?["ok"], true);
+    assert_eq!(helper.request("probe", "evidence.receipt", json!({}))?["ok"], true);
+    for transaction in 1..=2 {
+        assert_eq!(
+            helper.request(
+                &format!("commit-{transaction}"),
+                "commit.submit",
+                json!({
+                    "bytes": if transaction == 1 { interactive_batch()? } else { commit_batch(2)? },
+                    "context": {
+                        "sessionGeneration": "1",
+                        "sceneRevision": transaction.to_string(),
+                        "rootEpoch": "1",
+                        "columns": 80,
+                        "rows": 24,
+                    },
+                }),
+            )?["ok"],
+            true
+        );
+    }
+    let page = helper.request("page", "evidence.receipt", json!({ "maximum": 1 }))?;
+    let page_hash = page["result"]["page"]["pageHash"].clone();
+    let stream_hash = page["result"]["page"]["streamHash"].clone();
+    for attempt in 0..256 {
+        let settled = helper.request(
+            &format!("settled-{attempt}"),
+            "evidence.receipt",
+            json!({ "maximum": 2, "cursor": "0" }),
+        )?;
+        if settled["result"]["receipts"].as_array().is_some_and(|receipts| {
+            receipts.len() == 2
+                && receipts.iter().all(|receipt| receipt["firstReadyEdgeCount"] == 1)
+        }) {
+            break;
+        }
+        std::thread::yield_now();
+    }
+    let before = helper.request("before", "status", json!({}))?["result"].clone();
+    let forged = helper.request(
+        "forged",
+        "evidence.receipt",
+        json!({
+            "acknowledge": {
+                "cursor": "257",
+                "pageHash": page_hash.clone(),
+                "streamHash": stream_hash.clone(),
+            },
+        }),
+    )?;
+    assert_eq!(forged["ok"], false);
+    let after = helper.request("after", "status", json!({}))?["result"].clone();
+    assert_eq!(after["pendingEvents"], before["pendingEvents"]);
+    assert_eq!(after["pendingOutputBytes"], before["pendingOutputBytes"]);
+
+    let acknowledged = helper.request(
+        "ack",
+        "evidence.receipt",
+        json!({
+            "acknowledge": {
+                "cursor": "1",
+                "pageHash": page_hash,
+                "streamHash": stream_hash,
+            },
+        }),
+    )?;
+    assert_eq!(acknowledged["ok"], true);
+    let drained = helper.request("drained", "status", json!({}))?["result"].clone();
+    assert_eq!(drained["pendingEvents"], 0);
+    assert_eq!(drained["pendingOutputBytes"], 0);
+    let remaining = helper.request("remaining", "evidence.receipt", json!({}))?;
+    assert_eq!(remaining["result"]["page"]["total"], 1);
+    assert_eq!(remaining["result"]["receipts"][0]["drainEventCount"], 1);
+    assert_eq!(remaining["result"]["receipts"][0]["drainDecodeCount"], 1);
     Ok(())
 }
 
