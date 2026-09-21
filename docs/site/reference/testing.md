@@ -14,7 +14,6 @@ lifecycle or bytes are the risk.
 | Native lifecycle and frames     | `createNativeTestHarness`                                                   | Virtual clock, injected terminal input, canonical JSON, and digest |
 | Replay and diagnostics          | `loadScenario`, `replayScenario`, minimization, and diagnostic helpers      | Bounded, redacted artifacts with an explicit contract revision     |
 | Physical terminal behavior      | A real PTY or host smoke check                                              | Route, mode restoration, and physical output evidence              |
-| Performance                     | `runTierABenchmarks`                                                        | Diagnostic trend only; not a release claim                         |
 
 ## Test hygiene
 
@@ -23,7 +22,6 @@ lifecycle or bytes are the risk.
 - Dispose component renderers, native harnesses, and retained controllers.
 - Prefer semantic user events over scene coordinates or implementation details.
 - Keep golden updates explicit: reason, contract revision, profile, and review.
-- Treat benchmark measurements as diagnostics, separate from correctness.
 
 ## Canonical documents
 

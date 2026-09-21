@@ -31,8 +31,7 @@
     "test:fast": "vitest run --config vitest.config.ts",
     "test:stress": "SYTUI_TEST_PROFILE=stress vitest run --config vitest.config.ts",
     "test:all": "SYTUI_TEST_PROFILE=all vitest run --config vitest.config.ts",
-    "golden:update": "tsx scripts/update-golden.ts",
-    "benchmark": "tsx ../../benchmarks/run.ts"
+    "golden:update": "tsx scripts/update-golden.ts"
   },
   "dependencies": {
     "@sytui/controllers": "0.0.0",

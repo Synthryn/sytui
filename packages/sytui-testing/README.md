@@ -10,7 +10,6 @@ The package provides five complementary layers:
   keyboard, pointer, text, paste, resize, and command assertions
 - bounded diagnostics and privacy-safe replay artifacts
 - the native Rust session harness used by product tests
-- the Tier A benchmark harness used by the standalone benchmark entrypoint
 
 All test helpers use injected clocks, routes, capabilities, and observations.
 They do not open a terminal, start a PTY, sleep on wall time, or depend on
@@ -179,32 +178,6 @@ npm run golden:update -- --input scenario.json --output golden.json \
   --reason "reviewed behavior change" --contract scenarios:0.2 \
   --profile default --reviewed-diff
 ```
-
-## Benchmarks
-
-The package exports `runTierABenchmarks` for deterministic diagnostics. Run the
-single reusable suite from the repository root with:
-
-```sh
-npm run benchmark
-```
-
-The benchmark covers initial render, small and large updates, input-to-visible
-updates, Unicode-heavy layout, and bounded long-session memory behavior. Its
-measurements are diagnostic; they are not release claims.
-
-The hit-test diagnostic is opt-in:
-
-```sh
-npm run benchmark --workspace=@sytui/testing -- --hit-test --focused
-```
-
-It compares native hit-test receipts with the fallback map at 1,000 and 10,000
-logical regions. Native sessions are partitioned to stay within the fixture
-limit, rounded-mask evidence is fallback-only, and timing is explicitly not
-directly comparable. The report remains inconclusive when native capture or
-pointer-capture witnesses are unavailable; both workloads must report zero
-parity mismatches.
 
 ## Tailwind compatibility corpus
 

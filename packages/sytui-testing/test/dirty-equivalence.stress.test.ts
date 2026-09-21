@@ -4,9 +4,9 @@ import {
   DIRTY_EQUIVALENCE_CORPUS,
   DIRTY_TRANSITION_COUNT,
   runDirtyEquivalence,
-} from "../src/index.ts";
+} from "./support/dirty-equivalence.ts";
 
-describe("SyTUI dirty equivalence stress coverage", () => {
+describe("dirty equivalence stress coverage", () => {
   it("matches the clean renderer across one million generated transitions", () => {
     const first = runDirtyEquivalence();
     const second = runDirtyEquivalence();
@@ -17,8 +17,5 @@ describe("SyTUI dirty equivalence stress coverage", () => {
     expect(first.generated.mismatches).toBe(0);
     expect(first.generated.cleanHash).toBe(first.generated.dirtyHash);
     expect(first.generated.cleanHash).toBe(second.generated.cleanHash);
-    expect(first.implementationBound).toBe(false);
-    expect(first.implementationStatus).toBe("unavailable");
-    expect(first.unavailablePaths).toEqual(["layout", "cache", "composition", "scroll", "patch"]);
   }, 120_000);
 });

@@ -4,7 +4,6 @@
     "**/node_modules/**",
     "**/dist/**",
     ".git/**",
-    "benchmarks/**/results/**",
     "**/*.rs",
     "**/Cargo.toml",
     "rust-toolchain.toml",

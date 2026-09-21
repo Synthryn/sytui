@@ -10,7 +10,7 @@ import {
   createPersistentWorkerTransportForTests,
   PERSISTENT_HELPER_WORKER_SOURCE,
   syncResponse,
-} from "../src/benchmarks-native-worker.ts";
+} from "./support/persistent-worker.ts";
 
 interface WorkerResponse {
   readonly error?: unknown;

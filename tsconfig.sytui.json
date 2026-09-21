@@ -44,8 +44,7 @@
     "packages/**/*.tsx",
     "examples/**/*.ts",
     "examples/**/*.tsx",
-    "scripts/**/*.ts",
-    "benchmarks/**/*.ts"
+    "scripts/**/*.ts"
   ],
   "exclude": ["**/dist/**", "**/node_modules/**", "packages/sytui-testing/fixtures/**/*.tsx"]
 }

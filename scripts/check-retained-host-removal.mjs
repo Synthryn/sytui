@@ -99,8 +99,8 @@ const RETIRED_PACKAGE_SPECIFIERS = new Map(
   RETIRED_MODULE_NAMES.map((name) => [`@sytui/core/${name}`, name]),
 );
 
-const SOURCE_ROOTS = Object.freeze(["benchmarks", "examples", "packages", "scripts"]);
-const ARTIFACT_ROOTS = Object.freeze(["benchmarks", "examples", "packages"]);
+const SOURCE_ROOTS = Object.freeze(["examples", "packages", "scripts"]);
+const ARTIFACT_ROOTS = Object.freeze(["examples", "packages"]);
 const SOURCE_FILE_PATTERN = /\.(?:[cm]?(?:js|ts|jsx|tsx))$/u;
 const IGNORED_DIRECTORY_NAMES = new Set(["node_modules"]);
 const NPM_COMMAND = process.platform === "win32" ? "npm.cmd" : "npm";
@@ -212,11 +212,6 @@ function artifactDirectories(root) {
   for (const rootName of ARTIFACT_ROOTS) {
     const workspaceRoot = join(root, rootName);
     if (!existsSync(workspaceRoot)) continue;
-    if (rootName === "benchmarks") {
-      const benchmarkDist = join(workspaceRoot, "dist");
-      if (existsSync(benchmarkDist)) directories.push(benchmarkDist);
-      continue;
-    }
     for (const entry of sortedEntries(workspaceRoot)) {
       if (!entry.isDirectory() || entry.name === "node_modules") continue;
       const dist = join(workspaceRoot, entry.name, "dist");

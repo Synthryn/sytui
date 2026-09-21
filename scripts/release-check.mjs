@@ -63,7 +63,6 @@ const GENERATED_OUTPUT_PATHS = Object.freeze([
   "examples/*/node_modules/",
   "examples/*/dist/",
   "examples/*/coverage/",
-  "benchmarks/*/results/",
 ]);
 const PRIVATE_LOCAL_PATHS = Object.freeze(["AGENTS.md", "PLAN.md"]);
 const RELEASE_GIT_CONFIG_KEY_PATTERN =

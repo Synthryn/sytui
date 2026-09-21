@@ -9,7 +9,6 @@ coverage/
 *.tgz
 .DS_Store
 .env*
-benchmarks/**/results/
 
 **/*.rs.bk
 debug
