@@ -108,7 +108,6 @@ The root scripts are intentionally small:
 | `npm run test:release`     | Test the reusable release gate                           |
 | `npm run release:check`    | Validate an existing aggregate release candidate         |
 | `npm run publish:dry-run`  | Run the gate without publishing; npm registry is offline |
-| `npm run bench`            | Run the retained representative harness, when present    |
 
 Native Rust development uses the pinned toolchain in `rust-toolchain.toml`.
 Cargo resolves dependencies from its configured registry as needed, while

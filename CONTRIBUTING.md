@@ -122,5 +122,5 @@ before integration; do not push or publish from a task worktree.
 For a release-bound handoff, use this aggregate command after rebasing:
 
 ```sh
-git rebase dev && npm run check && npm run check:rust && npm run bench && npm run pack:check --workspaces --if-present
+git rebase dev && npm run check && npm run check:rust && npm run pack:check --workspaces --if-present
 ```

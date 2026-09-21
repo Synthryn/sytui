@@ -236,7 +236,7 @@ For a release-bound branch, rebase first and rerun the complete aggregate
 command before handoff:
 
 ```sh
-git rebase dev && npm run check && npm run check:rust && npm run bench && npm run pack:check --workspaces --if-present
+git rebase dev && npm run check && npm run check:rust && npm run pack:check --workspaces --if-present
 ```
 
 See [Contributing](../CONTRIBUTING.md) for the short checklist and

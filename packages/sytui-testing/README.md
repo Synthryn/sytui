@@ -2,7 +2,7 @@
 
 Deterministic testing utilities for SyTUI applications and adapters.
 
-The package provides five complementary layers:
+The package provides four complementary layers:
 
 - scenario loading, replay, seeded clocks, minimization, structural diffs, and
   reviewed golden artifacts
