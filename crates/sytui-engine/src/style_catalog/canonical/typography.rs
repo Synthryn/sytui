@@ -1,0 +1,156 @@
+use super::super::{
+    CatalogBuilder, StyleFallbackCategory, StyleInheritance, StyleInvalidation,
+    StylePropertyFamily, StyleValue, push_enum, push_fixed_point, push_integer,
+};
+
+#[expect(
+    clippy::too_many_lines,
+    reason = "The canonical typography family keeps its closed property rows ordered."
+)]
+pub(super) fn add(builder: &mut CatalogBuilder) {
+    // Typography that has deterministic terminal-cell semantics.
+    push_enum(
+        builder,
+        "font-weight",
+        StylePropertyFamily::Typography,
+        StyleInvalidation::LayoutTextPaint,
+        &["bold", "normal"],
+        "normal",
+        StyleInheritance::Inherited,
+        StyleFallbackCategory::Cell,
+    );
+    push_enum(
+        builder,
+        "font-style",
+        StylePropertyFamily::Typography,
+        StyleInvalidation::LayoutTextPaint,
+        &["italic", "normal"],
+        "normal",
+        StyleInheritance::Inherited,
+        StyleFallbackCategory::EnhancedCell,
+    );
+    push_fixed_point(
+        builder,
+        "line-height",
+        StylePropertyFamily::Typography,
+        StyleInvalidation::LayoutText,
+        2,
+        1,
+        100_000,
+        StyleValue::fixed_point(100, 2),
+        StyleInheritance::Inherited,
+        StyleFallbackCategory::Cell,
+    );
+    push_integer(
+        builder,
+        "letter-spacing",
+        StylePropertyFamily::Typography,
+        StyleInvalidation::LayoutText,
+        -i64::from(crate::style_ir::MAX_STYLE_DIMENSION),
+        i64::from(crate::style_ir::MAX_STYLE_DIMENSION),
+        StyleValue::Integer(0),
+        StyleInheritance::Inherited,
+        StyleFallbackCategory::Cell,
+    );
+    push_enum(
+        builder,
+        "text-align",
+        StylePropertyFamily::Typography,
+        StyleInvalidation::LayoutText,
+        &["center", "end", "start"],
+        "start",
+        StyleInheritance::Inherited,
+        StyleFallbackCategory::Cell,
+    );
+    push_enum(
+        builder,
+        "text-wrap",
+        StylePropertyFamily::Typography,
+        StyleInvalidation::LayoutText,
+        &["nowrap", "wrap"],
+        "wrap",
+        StyleInheritance::Inherited,
+        StyleFallbackCategory::Cell,
+    );
+    push_enum(
+        builder,
+        "white-space",
+        StylePropertyFamily::Typography,
+        StyleInvalidation::LayoutText,
+        &["normal", "nowrap", "pre", "pre-wrap"],
+        "normal",
+        StyleInheritance::Inherited,
+        StyleFallbackCategory::Cell,
+    );
+    push_enum(
+        builder,
+        "text-overflow",
+        StylePropertyFamily::Typography,
+        StyleInvalidation::LayoutTextPaint,
+        &["clip", "ellipsis"],
+        "clip",
+        StyleInheritance::Inherited,
+        StyleFallbackCategory::Cell,
+    );
+    push_enum(
+        builder,
+        "text-transform",
+        StylePropertyFamily::Typography,
+        StyleInvalidation::LayoutText,
+        &["lowercase", "none", "uppercase"],
+        "none",
+        StyleInheritance::Inherited,
+        StyleFallbackCategory::Cell,
+    );
+    push_enum(
+        builder,
+        "text-decoration",
+        StylePropertyFamily::Typography,
+        StyleInvalidation::Paint,
+        &["line-through", "none", "overline", "underline"],
+        "none",
+        StyleInheritance::Inherited,
+        StyleFallbackCategory::EnhancedCell,
+    );
+    push_enum(
+        builder,
+        "vertical-align",
+        StylePropertyFamily::Typography,
+        StyleInvalidation::LayoutText,
+        &["baseline", "bottom", "middle", "top"],
+        "baseline",
+        StyleInheritance::Inherited,
+        StyleFallbackCategory::Cell,
+    );
+    push_integer(
+        builder,
+        "tab-size",
+        StylePropertyFamily::Typography,
+        StyleInvalidation::LayoutText,
+        4,
+        4,
+        StyleValue::Integer(4),
+        StyleInheritance::Inherited,
+        StyleFallbackCategory::Cell,
+    );
+    push_enum(
+        builder,
+        "word-break",
+        StylePropertyFamily::Typography,
+        StyleInvalidation::LayoutText,
+        &["break-all", "normal"],
+        "normal",
+        StyleInheritance::Inherited,
+        StyleFallbackCategory::Cell,
+    );
+    push_enum(
+        builder,
+        "overflow-wrap",
+        StylePropertyFamily::Typography,
+        StyleInvalidation::LayoutText,
+        &["anywhere", "normal"],
+        "normal",
+        StyleInheritance::Inherited,
+        StyleFallbackCategory::Cell,
+    );
+}
