@@ -1,0 +1,243 @@
+use super::{prelude::*, support::*};
+
+#[test]
+fn input_and_resize_share_the_bounded_native_event_boundary() {
+    let session = NativeSession::with_event_limit(4);
+
+    assert_eq!(session.feed_input_handle(b"\x1b[A").expect("arrow input"), 1);
+    assert_eq!(session.feed_input_handle(b"\x1b[<0;2;3M").expect("mouse input"), 1);
+    let resize = session.resize_handle(100, 30).expect("resize input");
+    assert_eq!(resize.columns, 100);
+    assert_eq!(resize.rows, 30);
+    assert_eq!(session.pending_input_events_handle().expect("pending input"), 3);
+
+    let encoded = drain_ready_input(&session, 3).bytes;
+    let batch = EventBatch::decode(&encoded).expect("protocol event batch");
+    assert_eq!(batch.events().len(), 3);
+    assert!(matches!(batch.events()[0], SemanticEvent::Key { .. }));
+    assert!(matches!(batch.events()[1], SemanticEvent::Pointer { target: None, .. }));
+    assert!(matches!(batch.events()[2], SemanticEvent::Resize { columns: 100, rows: 30, .. }));
+    assert_eq!(session.pending_input_events_handle().expect("empty input"), 0);
+}
+
+#[test]
+fn explicit_deadline_advance_flushes_a_lone_escape_without_fabricating_bytes() {
+    let session = NativeSession::with_event_limit(4);
+
+    assert_eq!(session.feed_input_handle(b"\x1b").expect("escape input"), 0);
+    let deadline = session.pending_input_deadline_handle().expect("escape deadline");
+    assert!(deadline.pending);
+    assert_eq!(session.feed_input_handle(b"").expect("empty input"), 0);
+    assert_eq!(session.advance_input_handle("0").expect("stale timeout").count, 0);
+    assert_eq!(
+        session
+            .advance_input_handle(&deadline.generation.to_string())
+            .expect("escape timeout")
+            .count,
+        1
+    );
+
+    let drain = drain_ready_input(&session, 1);
+    let batch = EventBatch::decode(&drain.bytes).expect("escape event batch");
+    assert_eq!(batch.events().len(), 1);
+    assert!(matches!(batch.events()[0], SemanticEvent::Key { .. }));
+}
+
+#[test]
+fn mixed_input_provenance_tracks_native_event_sequences_across_bounded_drains() {
+    let session = NativeSession::with_event_limit(8);
+    session
+        .commit_with_context_handle(
+            &root_batch(1),
+            crate::NativeCommitContext {
+                session_generation: String::from("7"),
+                scene_revision: String::from("9"),
+                root_epoch: String::from("4"),
+                columns: 100,
+                rows: 30,
+                frame: None,
+                unicode_profile: None,
+                style_states: None,
+                target_bindings: None,
+                overlays: None,
+                color_depth: None,
+                no_color: None,
+                profile: None,
+                capability_snapshot: None,
+                reduced_motion: None,
+                modes: None,
+                full_frame: None,
+                recovery_of_transaction: None,
+                selection: None,
+            },
+        )
+        .expect("contextual root accepted");
+    drain_ready_events(&session, 1);
+    let key_admission = session.feed_input_with_admission_handle(b"\x1b[A").expect("key input");
+    assert_eq!(key_admission.count, 1);
+    assert_eq!(key_admission.admission_id.as_deref(), Some("1"));
+    session.resize_handle(100, 30).expect("resize input");
+    let text_admission = session.feed_input_with_admission_handle(b"x").expect("text input");
+    assert_eq!(text_admission.count, 1);
+    assert_eq!(text_admission.admission_id.as_deref(), Some("3"));
+
+    let first = drain_ready_input(&session, 2);
+    let first_batch = EventBatch::decode(&first.bytes).expect("first event batch");
+    assert_eq!(first_batch.events().len(), 2);
+    assert_eq!(first.admissions.len(), 2);
+    assert_eq!(
+        first.admissions.iter().map(|admission| admission.sequence.clone()).collect::<Vec<_>>(),
+        first_batch
+            .events()
+            .iter()
+            .map(|event| event.sequence().get().to_string())
+            .collect::<Vec<_>>()
+    );
+    assert_eq!(
+        first
+            .admissions
+            .iter()
+            .map(|admission| admission.admission_id.as_deref())
+            .collect::<Vec<_>>(),
+        [Some("1"), Some("2")]
+    );
+    assert!(first.admissions.iter().all(|admission| {
+        admission.transaction == "1"
+            && admission.scene_revision == "9"
+            && admission.root_epoch == "4"
+    }));
+
+    wait_for_ready_input_count(&session, 1);
+    let second =
+        session.drain_input_events_with_provenance_handle(2).expect("second bounded drain");
+    let second_batch = EventBatch::decode(&second.bytes).expect("second event batch");
+    assert!(second_batch.events().is_empty());
+    assert_eq!(second.admissions.len(), 1);
+    assert_eq!(second.events.len(), 1);
+    assert_eq!(second.events[0].sequence, second.admissions[0].sequence);
+    assert_eq!(second.events[0].kind, "text");
+    assert_eq!(second.admissions[0].admission_id.as_deref(), Some("3"));
+    assert_eq!(session.pending_input_events_handle().expect("empty input"), 0);
+}
+
+#[test]
+fn native_provenance_drain_preserves_rich_terminal_records() {
+    let session = NativeSession::with_event_limit(16);
+
+    assert_eq!(session.feed_input_handle(b"x").expect("text input"), 1);
+    assert_eq!(session.feed_input_handle(b"\x1b[200~draft\x1b[201~").expect("paste input"), 1);
+    assert_eq!(session.feed_input_handle(b"\x1b[1;2R").expect("reply input"), 1);
+    assert_eq!(session.feed_input_handle(b"\x1b[1;17A").expect("control input"), 1);
+    assert_eq!(session.feed_input_handle(b"\xff").expect("parser error input"), 1);
+    assert_eq!(session.signal_handle("suspend").expect("signal input").count, 1);
+    assert_eq!(
+        session
+            .composition_handle("start", String::from("かな"), 2)
+            .expect("composition input")
+            .count,
+        1
+    );
+    assert_eq!(session.eof_handle().expect("EOF input").count, 2);
+
+    let drain = drain_ready_input(&session, 9);
+    assert_eq!(drain.admissions.len(), 9);
+    assert_eq!(
+        drain.events.iter().map(|event| event.kind.as_str()).collect::<Vec<_>>(),
+        [
+            "text",
+            "paste",
+            "reply",
+            "control",
+            "error",
+            "signal",
+            "composition",
+            "composition",
+            "eof",
+        ]
+    );
+    assert_eq!(drain.events[0].text.as_deref(), Some("x"));
+    assert_eq!(drain.events[1].text.as_deref(), Some("draft"));
+    assert_eq!(drain.events[2].reply_kind.as_deref(), Some("csi"));
+    assert_eq!(drain.events[2].command.as_deref(), Some("R"));
+    assert_eq!(drain.events[3].control_kind.as_deref(), Some("csi"));
+    assert_eq!(drain.events[4].error_code.as_deref(), Some("SYTUI_INPUT_MALFORMED_UTF8"));
+    assert_eq!(drain.events[5].signal.as_deref(), Some("suspend"));
+    assert_eq!(drain.events[6].composition.as_deref(), Some("start"));
+    assert_eq!(drain.events[7].composition.as_deref(), Some("cancel"));
+    assert_eq!(drain.events[8].kind, "eof");
+    assert_eq!(
+        drain.events.iter().map(|event| event.sequence.as_str()).collect::<Vec<_>>(),
+        ["1", "2", "3", "4", "5", "6", "7", "8", "9"]
+    );
+}
+
+#[test]
+fn native_provenance_drain_preserves_protocol_key_pointer_focus_and_resize_metadata() {
+    let session = NativeSession::with_event_limit(8);
+    let bytes = b"\x1b[1;5A\x1b[97:65:99;6:2u\x1b[<0;2;1M\x1b[I\x1b[8;30;100t";
+    assert_eq!(session.feed_input_handle(bytes).expect("rich protocol input"), 5);
+
+    let drain = drain_ready_input(&session, 5);
+    assert_eq!(
+        drain.events.iter().map(|event| event.kind.as_str()).collect::<Vec<_>>(),
+        ["key", "key", "mouse", "focus", "resize"]
+    );
+    assert_eq!(drain.events[0].key.as_deref(), Some("ArrowUp"));
+    assert_eq!(drain.events[0].modifiers.as_deref(), Some([String::from("ctrl")].as_slice()));
+    assert_eq!(drain.events[0].event_type.as_deref(), Some("press"));
+    assert_eq!(drain.events[1].key.as_deref(), Some("a"));
+    assert_eq!(
+        drain.events[1].modifiers.as_deref(),
+        Some([String::from("shift"), String::from("ctrl")].as_slice())
+    );
+    assert_eq!(drain.events[1].event_type.as_deref(), Some("repeat"));
+    assert_eq!(drain.events[1].shifted_key.as_deref(), Some("A"));
+    assert_eq!(drain.events[1].base_layout_key.as_deref(), Some("c"));
+    assert_eq!(drain.events[2].action.as_deref(), Some("press"));
+    assert_eq!(drain.events[2].button.as_deref(), Some("primary"));
+    assert_eq!(drain.events[2].column, Some(1));
+    assert_eq!(drain.events[2].row, Some(0));
+    assert_eq!(drain.events[3].focused, Some(true));
+    assert_eq!(drain.events[4].columns, Some(100));
+    assert_eq!(drain.events[4].rows, Some(30));
+}
+
+#[test]
+fn native_signal_boundary_accepts_public_signals_and_rejects_continue() {
+    let session = NativeSession::with_event_limit(8);
+    for signal in ["interrupt", "terminate", "quit", "hangup", "suspend", "window-change"] {
+        assert_eq!(session.signal_handle(signal).expect("supported signal").count, 1);
+    }
+    assert!(session.signal_handle("continue").is_err());
+
+    let drain = drain_ready_input(&session, 6);
+    assert_eq!(
+        drain.events.iter().map(|event| event.signal.as_deref()).collect::<Vec<_>>(),
+        [
+            Some("interrupt"),
+            Some("terminate"),
+            Some("quit"),
+            Some("hangup"),
+            Some("suspend"),
+            Some("window-change"),
+        ]
+    );
+}
+
+#[test]
+fn input_completion_error_is_consumed_once_before_later_records() {
+    let session = NativeSession::with_event_limit(4);
+    session.enqueue_input_error_for_test(BindingError::invalid_input("input completion failed"));
+    session.feed_input_handle(b"x").expect("later input is admitted");
+    wait_for_ready_input_count(&session, 2);
+
+    let error = session
+        .drain_input_events_with_provenance_handle(2)
+        .expect_err("leading input completion error is reported");
+    assert_eq!(error.message(), "input completion failed");
+    assert_eq!(session.pending_ready_input_events_handle().expect("later input remains"), 1);
+
+    let drain = drain_ready_input(&session, 1);
+    assert_eq!(drain.events[0].kind, "text");
+    assert_eq!(session.pending_ready_input_events_handle().expect("error consumed once"), 0);
+}

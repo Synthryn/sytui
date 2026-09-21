@@ -1,0 +1,532 @@
+use super::{prelude::*, support::*};
+
+#[test]
+fn disposal_cancels_input_output_and_rejects_late_native_work() {
+    let session = NativeSession::with_event_limit(3);
+    session.commit_handle(&root_batch(1)).expect("commit accepted");
+    session.feed_input_handle(b"x").expect("input accepted");
+    session.dispose_handle().expect("dispose");
+
+    assert_eq!(session.wake_count_handle(), 0);
+    assert!(session.commit_handle(&batch(2)).is_err());
+    assert!(session.feed_input_handle(b"y").is_err());
+    assert!(session.drain_output_handle(10).is_err());
+}
+
+#[test]
+fn deferred_execution_preserves_admission_order() {
+    let session = NativeSession::with_event_limit(3);
+
+    session.commit_handle(&root_batch(1)).expect("root accepted");
+    session.commit_handle(&child_batch(2)).expect("child accepted");
+    wait_for_ready_events_count(&session, 2);
+    let events = session.drain_events_handle(2).expect("ordered drain");
+
+    assert_eq!(
+        events.iter().map(|event| event.transaction.as_str()).collect::<Vec<_>>(),
+        ["1", "2"]
+    );
+    assert_eq!(events[0].node_count, 1);
+    assert_eq!(events[1].node_count, 2);
+}
+
+#[test]
+fn failed_execution_keeps_later_admitted_work_draining() {
+    let session = NativeSession::with_event_limit(2);
+
+    session.commit_handle(&invalid_batch(1)).expect("invalid engine batch admitted");
+    session.commit_handle(&root_batch(2)).expect("valid batch admitted");
+
+    wait_for_ready_events(&session);
+    let error = session.drain_events_handle(1).expect_err("invalid batch fails during execution");
+    assert_eq!(error.kind(), BindingErrorKind::InvalidInput);
+    assert!(
+        !session
+            .failed_commit_requires_recovery_handle()
+            .expect("execution failure does not require output recovery")
+    );
+    assert_eq!(
+        session.failed_commit_transaction_handle().expect("failed execution transaction witness"),
+        Some(String::from("1"))
+    );
+    assert_eq!(session.pending_events_handle().expect("remaining queue"), 1);
+
+    let events = drain_ready_events(&session, 1);
+    assert_eq!(events.len(), 1);
+    assert_eq!(events[0].transaction, "2");
+    assert_eq!(events[0].node_count, 1);
+    assert_eq!(session.pending_events_handle().expect("empty queue"), 0);
+}
+
+#[test]
+fn multi_event_drain_preserves_completion_order_when_later_execution_fails() {
+    let session = NativeSession::with_event_limit(2);
+
+    session.commit_handle(&root_batch(1)).expect("valid batch admitted");
+    session.commit_handle(&invalid_after_root_batch(2)).expect("invalid engine batch admitted");
+
+    wait_for_ready_events_count(&session, 2);
+    let events =
+        session.drain_events_handle(2).expect("successful completion drains before a later error");
+    assert_eq!(events.len(), 1);
+    assert_eq!(events[0].transaction, "1");
+    assert_eq!(session.pending_events_handle().expect("later error remains queued"), 1);
+    assert_eq!(session.last_frame_revision_handle().expect("revision query"), Some(1));
+
+    assert_eq!(
+        session.drain_events_handle(1).expect_err("invalid batch still fails").kind(),
+        BindingErrorKind::InvalidInput
+    );
+    assert_eq!(session.pending_ready_events_handle().expect("error is consumed once"), 0);
+}
+
+#[test]
+fn bounded_queue_rejects_before_engine_mutation() {
+    let session = NativeSession::with_event_limit(1);
+
+    session.commit_handle(&batch(1)).expect("first commit accepted");
+    let error = session.commit_handle(&batch(2)).expect_err("full queue rejects");
+    assert_eq!(error.kind(), BindingErrorKind::InvalidState);
+    assert_eq!(drain_ready_events(&session, 1).len(), 1);
+    assert!(session.commit_handle(&batch(2)).is_ok());
+}
+
+#[test]
+fn concurrent_admissions_are_serialized_and_bounded() {
+    let render_hook = crate::RenderDelayHook::new();
+    let session =
+        Arc::new(NativeSession::with_event_limit_and_render_hook(4, Arc::clone(&render_hook)));
+    session.commit_handle(&batch(1)).expect("initial commit accepted");
+    render_hook.entered.wait();
+
+    let start = Arc::new(Barrier::new(9));
+    let outcomes = Arc::new(Mutex::new(Vec::new()));
+    let mut workers = Vec::new();
+    for transaction in 2..=9 {
+        let session = Arc::clone(&session);
+        let start = Arc::clone(&start);
+        let outcomes = Arc::clone(&outcomes);
+        workers.push(std::thread::spawn(move || {
+            start.wait();
+            let outcome = session
+                .commit_handle(&batch(transaction))
+                .map(|acknowledgement| acknowledgement.transaction)
+                .map_err(|error| error.kind());
+            outcomes.lock().expect("outcome lock").push((transaction, outcome));
+        }));
+    }
+    start.wait();
+    for worker in workers {
+        worker.join().expect("admission worker does not panic");
+    }
+
+    let outcomes = outcomes.lock().expect("outcomes lock").clone();
+    let accepted =
+        outcomes.iter().filter_map(|(_, result)| result.as_ref().ok()).cloned().collect::<Vec<_>>();
+    assert_eq!(accepted.len(), 3);
+    assert!(outcomes.iter().filter(|(_, result)| result.is_err()).all(|(_, result)| {
+        result.as_ref().expect_err("rejected admission").eq(&BindingErrorKind::InvalidState)
+    }));
+
+    render_hook.release.wait();
+    wait_for_ready_events_count(&session, accepted.len() + 1);
+    let mut events = Vec::new();
+    let mut canceled = Vec::new();
+    for _ in 0..=accepted.len() {
+        wait_for_ready_events(&session);
+        match session.drain_events_handle(1) {
+            Ok(mut completed) => events.append(&mut completed),
+            Err(error) => {
+                assert_eq!(error.kind(), BindingErrorKind::InvalidState);
+                canceled.push(
+                    session
+                        .failed_commit_transaction_handle()
+                        .expect("canceled transaction witness")
+                        .expect("canceled commit transaction"),
+                );
+            }
+        }
+    }
+    assert_eq!(events[0].transaction, "1");
+    let mut completed =
+        events.iter().skip(1).map(|event| event.transaction.clone()).collect::<Vec<_>>();
+    completed.extend(canceled);
+    let mut expected = accepted;
+    expected.sort_unstable();
+    completed.sort_unstable();
+    assert_eq!(completed, expected);
+}
+
+#[test]
+fn default_queue_capacity_matches_protocol_limit() {
+    let session = NativeSession::new_headless_handle();
+
+    for transaction in 1..=u64::from(MAX_PENDING_COMMITS) {
+        session.commit_handle(&batch(transaction)).expect("protocol limit is admitted");
+    }
+    let error = session
+        .commit_handle(&batch(u64::from(MAX_PENDING_COMMITS) + 1))
+        .expect_err("commits beyond the protocol limit are rejected");
+
+    assert_eq!(error.kind(), BindingErrorKind::InvalidState);
+    assert_eq!(
+        session.pending_events_handle().expect("pending events"),
+        usize::from(MAX_PENDING_COMMITS)
+    );
+}
+
+#[test]
+fn pending_work_byte_budget_rejects_stalled_large_input_before_count_limit() {
+    let render_hook = crate::RenderDelayHook::new();
+    let session = NativeSession::with_event_limit_and_render_hook(
+        usize::from(MAX_PENDING_COMMITS),
+        Arc::clone(&render_hook),
+    );
+    session.commit_handle(&batch(1)).expect("initial commit accepted");
+    render_hook.entered.wait();
+
+    let payload = vec![b'x'; 60_000];
+    let mut input = Vec::with_capacity(payload.len() + 12);
+    input.extend_from_slice(b"\x1b[200~");
+    input.extend_from_slice(&payload);
+    input.extend_from_slice(b"\x1b[201~");
+
+    let mut accepted = 0usize;
+    let error = loop {
+        match session.feed_input_handle(&input) {
+            Ok(count) => {
+                assert_eq!(count, 1);
+                accepted = accepted.saturating_add(1);
+                assert!(accepted < usize::from(MAX_PENDING_COMMITS));
+            }
+            Err(error) => break error,
+        }
+    };
+    assert_eq!(error.kind(), BindingErrorKind::InvalidState);
+    assert!(error.message().contains("pending work"));
+    assert!(accepted > 0);
+    assert!(accepted < usize::from(MAX_PENDING_COMMITS));
+    assert_eq!(session.pending_input_events_handle().expect("pending input count"), accepted);
+
+    render_hook.release.wait();
+    let drained = drain_ready_input(
+        &session,
+        u32::try_from(accepted).expect("accepted input count fits Node-API range"),
+    );
+    assert_eq!(drained.events.len(), accepted);
+    assert_eq!(session.pending_input_events_handle().expect("input budget released"), 0);
+    assert_eq!(session.feed_input_handle(&input).expect("released input budget"), 1);
+}
+
+#[test]
+fn pending_work_byte_budget_rejects_oversized_commit_context_without_admission() {
+    let session = NativeSession::new_headless_handle();
+    let context = crate::NativeCommitContext {
+        session_generation: String::from("1"),
+        scene_revision: String::from("0"),
+        root_epoch: String::from("0"),
+        columns: 80,
+        rows: 24,
+        frame: Some("x".repeat(crate::session::DEFAULT_PENDING_WORK_BYTES + 1)),
+        target_bindings: None,
+        overlays: None,
+        color_depth: None,
+        no_color: None,
+        profile: None,
+        unicode_profile: None,
+        capability_snapshot: None,
+        style_states: None,
+        selection: None,
+        reduced_motion: None,
+        modes: None,
+        full_frame: None,
+        recovery_of_transaction: None,
+    };
+
+    let error = session
+        .commit_with_context_handle(&batch(1), context)
+        .expect_err("oversized context must fail closed");
+    assert_eq!(error.kind(), BindingErrorKind::InvalidState);
+    assert!(error.message().contains("pending work"));
+    assert_eq!(session.pending_events_handle().expect("no context admission"), 0);
+}
+
+#[test]
+fn pending_work_byte_budget_rejects_many_sparse_style_state_maps() {
+    let session = NativeSession::new_headless_handle();
+    let style_states = (1..=8_192)
+        .map(|node| crate::NativeStyleStateEvidence {
+            node: node.to_string(),
+            generation: String::from("1"),
+            hover: None,
+            focus: None,
+            focus_visible: None,
+            focus_within: None,
+            active: None,
+            selected: None,
+            disabled: None,
+            checked: None,
+            expanded: None,
+            data_states: Some(vec![crate::NativeStyleDataState {
+                key: String::from("k"),
+                value: String::from("v"),
+            }]),
+        })
+        .collect();
+    let context = crate::NativeCommitContext {
+        session_generation: String::from("1"),
+        scene_revision: String::from("0"),
+        root_epoch: String::from("0"),
+        columns: 80,
+        rows: 24,
+        frame: None,
+        target_bindings: None,
+        overlays: None,
+        color_depth: None,
+        no_color: None,
+        profile: None,
+        unicode_profile: None,
+        capability_snapshot: None,
+        style_states: Some(style_states),
+        selection: None,
+        reduced_motion: None,
+        modes: None,
+        full_frame: None,
+        recovery_of_transaction: None,
+    };
+
+    let error = session
+        .commit_with_context_handle(&batch(1), context)
+        .expect_err("sparse style-state maps must fail closed before admission");
+    assert_eq!(error.kind(), BindingErrorKind::InvalidState);
+    assert!(error.message().contains("pending work"));
+    assert_eq!(session.pending_events_handle().expect("no style-state admission"), 0);
+}
+
+#[test]
+fn pending_work_byte_budget_rejects_maximum_batches_before_count_limit() {
+    let render_hook = crate::RenderDelayHook::new();
+    let session = NativeSession::with_event_limit_and_render_hook(
+        usize::from(MAX_PENDING_COMMITS),
+        Arc::clone(&render_hook),
+    );
+    session.commit_handle(&batch(1)).expect("initial commit accepted");
+    render_hook.entered.wait();
+
+    let large_batch = |transaction| {
+        let source = BoundedText::try_from_str(&"x".repeat(60_000), MAX_TEXT_BYTES)
+            .expect("bounded style class source");
+        let mut operations = vec![Mutation::SetStyleClasses { handle: handle(1), source }];
+        operations.extend((0..3_500).map(|_| Mutation::Delete { handle: handle(1) }));
+        operations.push(Mutation::Commit {
+            transaction: TransactionId::new(transaction).expect("transaction"),
+        });
+        MutationBatch::new(CURRENT_PROTOCOL_REVISION, operations)
+            .expect("large batch")
+            .encode()
+            .expect("large batch encoding")
+    };
+
+    let mut accepted = 0usize;
+    let error = loop {
+        match session.commit_handle(&large_batch(accepted as u64 + 2)) {
+            Ok(_) => {
+                accepted = accepted.saturating_add(1);
+                assert!(accepted < usize::from(MAX_PENDING_COMMITS));
+            }
+            Err(error) => break error,
+        }
+    };
+    assert_eq!(error.kind(), BindingErrorKind::InvalidState);
+    assert!(error.message().contains("pending work"));
+    assert!(accepted > 0);
+    assert!(accepted < usize::from(MAX_PENDING_COMMITS));
+
+    render_hook.release.wait();
+}
+
+#[test]
+fn disposal_rejects_commit_and_drain() {
+    let session = NativeSession::with_event_limit(2);
+    session.dispose_handle().expect("dispose");
+
+    assert_eq!(
+        session.commit_handle(&batch(1)).expect_err("commit rejected").kind(),
+        BindingErrorKind::InvalidState
+    );
+    assert_eq!(
+        session.drain_events_handle(1).expect_err("drain rejected").kind(),
+        BindingErrorKind::InvalidState
+    );
+}
+
+#[test]
+fn disposal_releases_queued_events_and_wake_state() {
+    let session = NativeSession::with_event_limit(2);
+    session.commit_handle(&batch(1)).expect("commit accepted");
+    assert_eq!(session.pending_events_handle().expect("pending events"), 1);
+    assert_eq!(session.wake_count_handle(), 1);
+
+    session.dispose_handle().expect("dispose");
+    assert_eq!(session.wake_count_handle(), 0);
+    assert_eq!(
+        session.pending_events_handle().expect_err("disposed pending query"),
+        BindingError::invalid_state("native session is already disposed")
+    );
+}
+
+#[test]
+fn disposal_retries_after_a_referenced_wake_handler_is_released() {
+    let session = NativeSession::with_event_limit(2);
+    session.replace_test_wake_handler(Arc::new(AtomicU64::new(0))).expect("wake handler installs");
+    let retained = session
+        .wake_handler
+        .lock()
+        .expect("wake handler lock")
+        .as_ref()
+        .cloned()
+        .expect("wake handler retained");
+
+    let error =
+        session.dispose_handle().expect_err("referenced wake handler defers disposal completion");
+    assert_eq!(error.kind(), BindingErrorKind::Internal);
+    assert!(!session.is_disposed_handle().expect("cleanup is not complete"));
+
+    drop(retained);
+    session.dispose_handle().expect("disposal retries after the handler reference is released");
+    assert!(session.wake_handler.lock().expect("wake handler lock").is_none());
+    session.dispose_handle().expect("completed disposal is a no-op");
+}
+
+#[test]
+fn disposal_retries_after_final_pixel_cleanup_failure() {
+    let session = NativeSession::with_event_limit(2);
+    session.pixel_surfaces.fail_next_clear();
+
+    let error = session.dispose_handle().expect_err("injected pixel cleanup failure");
+    assert_eq!(error.kind(), BindingErrorKind::Internal);
+    assert!(!session.is_disposed_handle().expect("failed cleanup remains active"));
+
+    session.dispose_handle().expect("pixel cleanup retry succeeds");
+    assert!(session.is_disposed_handle().expect("cleanup completed"));
+    session.dispose_handle().expect("completed disposal is a no-op");
+}
+
+fn blocked_dispatch_hook() -> Arc<crate::WakeDispatchHook> {
+    Arc::new(crate::WakeDispatchHook {
+        armed: AtomicBool::new(true),
+        entered: Arc::new(Barrier::new(2)),
+        release: Arc::new(Barrier::new(2)),
+    })
+}
+
+#[test]
+fn commit_admission_serializes_with_wake_handler_replacement() {
+    let hook = blocked_dispatch_hook();
+    let session = Arc::new(NativeSession::with_event_limit_and_wake_hook(2, Arc::clone(&hook)));
+    let old_wake_count = Arc::new(AtomicU64::new(0));
+    session
+        .replace_test_wake_handler(Arc::clone(&old_wake_count))
+        .expect("initial wake handler installs");
+    drop(old_wake_count);
+
+    let commit_session = Arc::clone(&session);
+    let commit = std::thread::spawn(move || commit_session.commit_handle(&batch(1)));
+    hook.entered.wait();
+
+    let replacement_started = Arc::new(Barrier::new(2));
+    let replacement_session = Arc::clone(&session);
+    let replacement_wake_count = Arc::new(AtomicU64::new(0));
+    let replacement_wake_count_for_thread = Arc::clone(&replacement_wake_count);
+    let replacement_started_for_thread = Arc::clone(&replacement_started);
+    let replacement = std::thread::spawn(move || {
+        replacement_started_for_thread.wait();
+        replacement_session.replace_test_wake_handler(replacement_wake_count_for_thread)
+    });
+    replacement_started.wait();
+
+    hook.release.wait();
+    let acknowledgement =
+        commit.join().expect("commit thread does not panic").expect("commit succeeds");
+    assert!(acknowledgement.accepted);
+    assert!(acknowledgement.woke);
+    replacement
+        .join()
+        .expect("replacement thread does not panic")
+        .expect("replacement succeeds after admission");
+    wait_for_wake_count(&replacement_wake_count, 1);
+    assert_eq!(session.pending_events_handle().expect("pending event"), 1);
+    assert_eq!(session.wake_count_handle(), 1);
+    assert_eq!(replacement_wake_count.load(Ordering::Acquire), 1);
+
+    drop(replacement_wake_count);
+    session.dispose_handle().expect("cleanup succeeds");
+    assert!(session.is_disposed_handle().expect("cleanup completed"));
+    assert_eq!(session.wake_count_handle(), 0);
+}
+
+#[test]
+fn commit_admission_serializes_with_disposal_cleanup() {
+    let hook = blocked_dispatch_hook();
+    let session = Arc::new(NativeSession::with_event_limit_and_wake_hook(2, Arc::clone(&hook)));
+    let wake_count = Arc::new(AtomicU64::new(0));
+    session.replace_test_wake_handler(wake_count).expect("wake handler installs");
+
+    let commit_session = Arc::clone(&session);
+    let commit = std::thread::spawn(move || commit_session.commit_handle(&batch(1)));
+    hook.entered.wait();
+
+    let dispose_started = Arc::new(Barrier::new(2));
+    let dispose_session = Arc::clone(&session);
+    let dispose_started_for_thread = Arc::clone(&dispose_started);
+    let dispose = std::thread::spawn(move || {
+        dispose_started_for_thread.wait();
+        dispose_session.dispose_handle()
+    });
+    dispose_started.wait();
+
+    hook.release.wait();
+    let acknowledgement =
+        commit.join().expect("commit thread does not panic").expect("commit succeeds");
+    assert!(acknowledgement.accepted);
+    assert!(acknowledgement.woke);
+    dispose
+        .join()
+        .expect("dispose thread does not panic")
+        .expect("dispose succeeds after admission");
+    assert!(session.is_disposed_handle().expect("cleanup completed"));
+    assert_eq!(session.wake_count_handle(), 0);
+    assert_eq!(
+        session.pending_events_handle().expect_err("disposed queue is inaccessible").kind(),
+        BindingErrorKind::InvalidState
+    );
+}
+
+#[test]
+fn bounded_commit_close_corpus_has_no_late_wake_or_panic() {
+    for transaction in 1..=32 {
+        let session = Arc::new(NativeSession::with_event_limit(2));
+        let barrier = Arc::new(Barrier::new(2));
+        let writer = Arc::clone(&session);
+        let ready = Arc::clone(&barrier);
+        let bytes = batch(transaction);
+        let join = std::thread::spawn(move || {
+            ready.wait();
+            let _ = writer.commit_handle(&bytes);
+        });
+
+        barrier.wait();
+        session.dispose_handle().expect("close succeeds");
+        join.join().expect("commit/close worker does not panic");
+        assert!(session.is_disposed_handle().expect("disposed state"));
+        assert_eq!(session.wake_count_handle(), 0);
+    }
+}
+
+#[test]
+fn bounded_commit_drain_handler_replacement_dispose_corpus_has_no_panics() {
+    for sequence in 0..3_125 {
+        let result = catch_unwind(AssertUnwindSafe(|| run_bounded_interleaving(sequence)));
+        assert!(result.is_ok(), "interleaving {sequence} panicked");
+    }
+}
