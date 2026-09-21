@@ -120,6 +120,13 @@ export class SshRemoteSessionError extends Error {
   }
 }
 
+export function createSshRemoteSessionError(
+  code: SshRemoteSessionErrorCode,
+  received: unknown,
+): SshRemoteSessionError {
+  return new SshRemoteSessionError(code, describeCause(received));
+}
+
 export function validateStream(stream: SshDuplexStream): SshDuplexStream {
   if (
     stream === null ||
