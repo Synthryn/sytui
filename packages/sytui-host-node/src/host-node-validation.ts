@@ -43,7 +43,19 @@ import {
   type NodeTerminalHandleReadResult,
   NodeTerminalHostError,
   type NodeTerminalHostErrorCode,
+  type NodeTerminalHostState,
 } from "./host-node-contracts.ts";
+
+export function assertActiveHost(state: NodeTerminalHostState): void {
+  if (state !== "active") {
+    throw new NodeTerminalHostError(
+      "SYTUI_HOST_INVALID_STATE",
+      "an active terminal host",
+      state,
+      "open the host before terminal I/O or create a fresh route after close",
+    );
+  }
+}
 
 export function requireHandleOpenResult(value: unknown): NodeTerminalHandleOpenResult {
   if (!isRecord(value)) throw invalidHandleResult("open");
