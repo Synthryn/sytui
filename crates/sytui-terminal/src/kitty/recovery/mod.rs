@@ -6,7 +6,7 @@
 //! stable order, and leaves hidden resources for an explicit lazy upload.
 
 include!("model.rs");
-include!("operations.rs");
+mod operations;
 
 #[cfg(test)]
 #[path = "tests.rs"]
