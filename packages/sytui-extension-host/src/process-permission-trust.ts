@@ -298,6 +298,7 @@ function privateLinuxNodeWorkerImage(
     if (
       !isExecutableStats(privateStats) ||
       privateStats.size !== sourceStats.size ||
+      (privateStats.mode & 0o222) !== 0 ||
       (privateStats.dev === sourceStats.dev && privateStats.ino === sourceStats.ino) ||
       sealed.size !== sourceStats.size
     ) {
