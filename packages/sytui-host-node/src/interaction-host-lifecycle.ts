@@ -8,6 +8,28 @@ import type { InputInteractionArtifactSnapshot } from "./interaction-artifacts.t
 import type { InputInteractionReceipt } from "./interaction-host.ts";
 import { hoverOwnerFor } from "./interaction-mouse.ts";
 import type { InputInteractionElementLifecycle } from "./interaction-element-lifecycle.ts";
+import type { LifecycleContext } from "./interaction-lifecycle.ts";
+
+export type InteractionHostLifecycleContextOptions = Omit<
+  LifecycleContext,
+  "compositionActive" | "routeGeneration" | "isCurrent"
+> & {
+  readonly compositionActive: () => boolean;
+  readonly routeGeneration: () => string | null;
+  readonly isCurrent: (dispatchGeneration: number) => boolean;
+};
+
+export function createInteractionHostLifecycleContext(
+  options: InteractionHostLifecycleContextOptions,
+  dispatchGeneration: number,
+): LifecycleContext {
+  return {
+    ...options,
+    compositionActive: options.compositionActive(),
+    routeGeneration: options.routeGeneration(),
+    isCurrent: () => options.isCurrent(dispatchGeneration),
+  };
+}
 
 export function finishInteractionLifecycle(
   lifecycle: InputInteractionElementLifecycle,
