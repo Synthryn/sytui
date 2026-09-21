@@ -1,0 +1,257 @@
+import type { SemanticRole, SemanticRoleSemantics } from "@sytui/spec";
+import type { StyleTheme } from "@sytui/core";
+import type { UIStyle, UIStyleForTheme, UILifecycleMotion } from "./types-style.ts";
+
+export type UIKey = string | number | bigint;
+export type UIThemeGlyphName =
+  | "horizontal"
+  | "vertical"
+  | "corner"
+  | "bullet"
+  | "border"
+  | "selection"
+  | (string & Readonly<Record<never, never>>);
+
+/** Terminal cell dimensions supplied to an application source render. */
+export interface UIViewport {
+  readonly columns: number;
+  readonly rows: number;
+}
+
+/** Host-neutral context for source renders. */
+export interface RenderContext {
+  readonly viewport: UIViewport;
+}
+
+/** Familiar alias for callers that prefer an app-specific name. */
+export type AppRenderContext = RenderContext;
+/** Public role vocabulary kept in lockstep with the framework-neutral spec. */
+export type UISemanticRole = SemanticRole;
+
+/** Role-specific state and live-region guidance for component authors. */
+export type UISemanticRoleSemantics = SemanticRoleSemantics;
+
+export interface UISemanticState {
+  readonly checked?: boolean | null;
+  readonly disabled?: boolean;
+  readonly expanded?: boolean | null;
+  readonly selected?: boolean;
+}
+
+export interface UISemantics {
+  readonly role: UISemanticRole;
+  readonly name?: string;
+  readonly description?: string;
+  readonly value?: string;
+  readonly state?: UISemanticState;
+  readonly relationships?: readonly UIKey[];
+  readonly live?: "assertive" | "off" | "polite";
+  readonly sensitive?: boolean;
+}
+
+export interface UIKeyboardRoute {
+  readonly keys: readonly string[];
+}
+
+export interface UIPointerRoute {
+  readonly gesture: "activate" | "context" | "drag" | "scroll";
+  readonly button?: "auxiliary" | "primary" | "secondary" | null;
+}
+
+export interface UIActionBinding {
+  readonly actionId?: UIKey;
+  readonly actionKey?: UIKey;
+  readonly commandId: string;
+  readonly title?: string;
+  readonly disabled?: boolean;
+  readonly keyboardRoutes?: readonly UIKeyboardRoute[];
+  readonly pointerRoutes?: readonly UIPointerRoute[];
+}
+
+export type UIElementKind =
+  | "custom-paint"
+  | "custom-surface"
+  | "fragment"
+  | "input"
+  | "overlay"
+  | "portal"
+  | "scroll-area"
+  | "text"
+  | "view";
+
+export type UIPropValue =
+  | boolean
+  | bigint
+  | null
+  | number
+  | string
+  | readonly UIPropValue[]
+  | Readonly<{ readonly [key: string]: UIPropValue }>;
+
+export type UIChild = UIElement | boolean | null | number | string | bigint | readonly UIChild[];
+
+export interface UIElement {
+  readonly kind: UIElementKind;
+  readonly key: string | null;
+  readonly props: Readonly<{ readonly [key: string]: UIPropValue }>;
+  readonly children: readonly UIElement[];
+}
+
+export interface UICommonProps {
+  readonly children?: UIChild;
+  /** Tailwind-like utility shorthand lowered by the canonical style compiler. */
+  readonly className?: string;
+  /** Opt-in native lifecycle motion; omission keeps ordinary immediate reconciliation. */
+  readonly lifecycleMotion?: UILifecycleMotion;
+  readonly id?: UIKey;
+  /** Explicit native overlay stacking evidence for a passive backdrop. */
+  readonly stacking?: "content" | "backdrop";
+  readonly style?: UIStyle;
+  readonly semantics?: UISemantics;
+  readonly bindings?: readonly UIActionBinding[];
+}
+
+/** Common props specialized for a literal theme's style metadata. */
+export type UICommonPropsForTheme<Theme extends StyleTheme> = Omit<
+  UICommonProps,
+  "className" | "style"
+> & {
+  readonly className?: string;
+  readonly style?: UIStyleForTheme<Theme>;
+};
+
+/** Replace the common style surface of a catalogue props shape with a theme vocabulary. */
+export type UIPropsForTheme<Props extends UICommonProps, Theme extends StyleTheme> = Omit<
+  Props,
+  keyof UICommonProps
+> &
+  UICommonPropsForTheme<Theme>;
+
+/** Optional narrow and wide labels/text values selected by the active viewport. */
+export interface UIResponsiveProps {
+  readonly responsive?: Readonly<{
+    readonly narrowLabel?: string;
+    readonly wideLabel?: string;
+    readonly narrowText?: string;
+    readonly wideText?: string;
+    readonly narrowValue?: string;
+    readonly wideValue?: string;
+  }>;
+}
+
+export interface ViewProps extends UICommonProps, UIResponsiveProps {
+  readonly label?: string;
+}
+
+export interface TextProps extends UICommonProps, UIResponsiveProps {
+  readonly text?: string;
+  readonly selectable?: boolean;
+  /** Name of a theme glyph when the text is semantic UI decoration. */
+  readonly glyph?: UIThemeGlyphName;
+}
+
+export interface InputProps extends UICommonProps, UIResponsiveProps {
+  readonly value?: string;
+  /** Mark the text as read-only in the native projection. */
+  readonly readOnly?: boolean;
+  readonly placeholder?: string;
+  readonly multiline?: boolean;
+  /** UTF-16 caret offset used to project the focused terminal cursor. */
+  readonly cursor?: number;
+  /** Optional UTF-16 selection bounds; the frame renders the active endpoint as a caret. */
+  readonly selectionStart?: number;
+  readonly selectionEnd?: number;
+  readonly selection?: Readonly<{ readonly start?: number; readonly end?: number }>;
+}
+
+export interface ScrollAreaProps extends UICommonProps {
+  readonly children?: UIChild;
+  readonly offsetColumn?: number;
+  readonly offsetRow?: number;
+}
+
+export interface PortalProps extends UICommonProps {
+  readonly children?: UIChild;
+  readonly target?: string;
+}
+
+export interface OverlayProps extends UICommonProps {
+  readonly layer?: "chrome" | "popover" | "modal" | "system";
+  /** Explicit visual anchor admitted only for nested popover surfaces. */
+  readonly anchorId?: UIKey;
+  readonly anchorKey?: UIKey;
+  /** Owner-relative leading placement in cells. */
+  readonly placementColumn?: number;
+  /** Owner-relative leading placement in cells. */
+  readonly placementRow?: number;
+  /** Owner-relative trailing placement in cells. */
+  readonly placementRight?: number;
+  /** Owner-relative trailing placement in cells. */
+  readonly placementBottom?: number;
+}
+
+export interface CustomSurfaceProps extends UICommonProps {
+  readonly children?: UIChild;
+  readonly protocol?: string;
+  readonly alt?: string;
+}
+
+/**
+ * Add an exactness check to a component's inferred props.
+ *
+ * TypeScript's excess-property checking only applies to object literals. A
+ * typo on a caller-owned variable can otherwise slip through a component
+ * whose props are all optional. The generic input retains inference for
+ * valid extensions while assigning every unknown key to `never`; components
+ * backed by an open record (the low-level normalizer) remain open.
+ */
+export type UIComponentProps<Shape extends object, Input extends Shape = Shape> = Input &
+  ([keyof Shape] extends [never]
+    ? Readonly<Record<string, unknown>>
+    : [string] extends [keyof Input]
+      ? Readonly<Record<string, unknown>>
+      : { readonly [Key in Exclude<keyof Input, keyof Shape>]: never });
+
+/** A typed, exact component authoring function. Define a props object first. */
+export type UIComponent<Props extends object = Readonly<Record<string, unknown>>> = <
+  Input extends Props,
+>(
+  props: UIComponentProps<Props, Input>,
+) => UIElement;
+/** Recover a component's declared shape for JSX factory calls. */
+export type UIComponentShape<Component extends (...args: never[]) => UIElement> =
+  Component extends (props: infer Props) => UIElement
+    ? Props extends object
+      ? Props
+      : never
+    : never;
+
+/**
+ * Explicitly bind a catalogue component to a literal theme's style contract.
+ * The runtime component is unchanged; this type only supplies the authoring
+ * vocabulary for custom tokens and utility aliases.
+ */
+export type UIComponentForTheme<
+  Component extends (...args: never[]) => UIElement,
+  Theme extends StyleTheme,
+> = UIComponent<UIPropsForTheme<UIComponentShape<Component>, Theme>>;
+export type UIElementType = UIElementKind | UIComponent<never>;
+
+export namespace JSX {
+  export type Element = UIElement;
+  export interface ElementChildrenAttribute {
+    readonly children: UIChild;
+  }
+  export interface IntrinsicAttributes {
+    readonly key?: UIKey;
+  }
+  export interface IntrinsicElements {
+    readonly "custom-surface": CustomSurfaceProps;
+    readonly input: InputProps;
+    readonly overlay: OverlayProps;
+    readonly portal: PortalProps;
+    readonly "scroll-area": ScrollAreaProps;
+    readonly text: TextProps;
+    readonly view: ViewProps;
+  }
+}
