@@ -1,0 +1,106 @@
+use core::fmt;
+
+use super::model::{InputEvent, Key, KeyParseError};
+use super::parsing::InputParser;
+
+impl fmt::Display for KeyParseError {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str(match self {
+            Self::Empty => "terminal key input is empty",
+            Self::TooLong => "terminal key input exceeds the bounded record size",
+            Self::InvalidUtf8 => "terminal key input is not valid UTF-8",
+            Self::UnsupportedSequence => "terminal key escape sequence is unsupported",
+            Self::InvalidConfiguration => "terminal input parser limits are invalid",
+        })
+    }
+}
+
+impl std::error::Error for KeyParseError {}
+
+/// Parse one bounded key record from raw terminal bytes.
+///
+/// # Errors
+///
+/// Returns [`KeyParseError`] when the record is empty, exceeds the bounded
+/// input size, is not valid UTF-8, or uses an unsupported escape sequence.
+pub fn parse_key(bytes: &[u8]) -> Result<Key, KeyParseError> {
+    if bytes.is_empty() {
+        return Err(KeyParseError::Empty);
+    }
+    if bytes.len() > 8 {
+        return Err(KeyParseError::TooLong);
+    }
+    if bytes == [0x1b] {
+        return Ok(Key::Escape);
+    }
+    let mut parser = InputParser::new();
+    let result = parser.feed(bytes, 0);
+    if result.remainder.is_empty() && result.events.len() == 1 {
+        match &result.events[0].event {
+            InputEvent::Key(event) => return Ok(event.key.clone()),
+            InputEvent::Text(text) => {
+                let mut characters = text.chars();
+                if let (Some(character), None) = (characters.next(), characters.next()) {
+                    return Ok(Key::Character(character));
+                }
+            }
+            _ => {}
+        }
+    }
+    if bytes.iter().any(|byte| *byte >= 0x80) && core::str::from_utf8(bytes).is_err() {
+        return Err(KeyParseError::InvalidUtf8);
+    }
+    Err(KeyParseError::UnsupportedSequence)
+}
+
+pub(super) fn utf8_expected_length(byte: u8) -> usize {
+    if (0xc2..=0xdf).contains(&byte) {
+        2
+    } else if (0xe0..=0xef).contains(&byte) {
+        3
+    } else if (0xf0..=0xf4).contains(&byte) {
+        4
+    } else {
+        0
+    }
+}
+
+pub(super) fn is_utf8_continuation(byte: u8) -> bool {
+    (0x80..=0xbf).contains(&byte)
+}
+
+pub(super) fn is_prefix(candidate: &[u8], pattern: &[u8]) -> bool {
+    candidate.len() <= pattern.len()
+        && candidate.iter().zip(pattern).all(|(left, right)| left == right)
+}
+
+pub(super) fn valid_utf16_offset(text: &str, offset: usize) -> bool {
+    if offset == 0 {
+        return true;
+    }
+    let mut utf16 = 0;
+    for character in text.chars() {
+        utf16 += character.len_utf16();
+        if utf16 == offset {
+            return true;
+        }
+        if utf16 > offset {
+            return false;
+        }
+    }
+    utf16 == offset
+}
+
+pub(super) fn safe_payload(bytes: &[u8]) -> String {
+    let mut output = String::new();
+    for byte in bytes {
+        if (0x20..=0x7e).contains(byte) && *byte != 0x1b {
+            output.push(char::from(*byte));
+        } else if *byte == 0x09 {
+            output.push_str("\\t");
+        } else {
+            output.push_str(&format!("\\x{byte:02x}"));
+        }
+    }
+    output
+}
