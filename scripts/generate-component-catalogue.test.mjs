@@ -96,5 +96,9 @@ function listFiles(directory, prefix = "") {
     if (entry.isDirectory()) files.push(...listFiles(path, name));
     else if (entry.isFile()) files.push(name);
   }
-  return files.toSorted();
+  return files.toSorted(compareStrings);
+}
+
+function compareStrings(left, right) {
+  return left < right ? -1 : left > right ? 1 : 0;
 }

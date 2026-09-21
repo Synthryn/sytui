@@ -166,7 +166,7 @@ function staleRustProjectionFiles(repositoryRoot, generated) {
     if (generated.has(relativePath)) continue;
     if (readFileSync(path, "utf8").startsWith(GENERATED_HEADER)) stale.push(relativePath);
   }
-  return stale.toSorted();
+  return stale.toSorted(compareStrings);
 }
 
 function normalizeRelativePath(path) {
