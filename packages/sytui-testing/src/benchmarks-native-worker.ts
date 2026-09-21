@@ -489,6 +489,8 @@ interface PersistentWorkerState {
   readonly worker: Worker;
   readonly lateResponseIds: Set<string>;
   closed: boolean;
+  workerGone: boolean;
+  terminationStarted: boolean;
   terminated: boolean;
   pendingRequestId: string | undefined;
   stopIntent: { readonly deadlineNs: bigint; readonly requestId: string } | undefined;
@@ -563,7 +565,7 @@ export function syncResponse(
 }
 
 function publishPersistentWorkerError(state: PersistentWorkerState, cause: unknown): void {
-  if (state.terminated) return;
+  if (state.terminated || state.terminationStarted) return;
   const messageText = cause instanceof Error ? cause.message : "persistent worker failed";
   const message = Buffer.from(
     JSON.stringify({
@@ -662,13 +664,26 @@ function isHelperTimeout(cause: unknown): boolean {
 }
 
 function finalizePersistentWorker(state: PersistentWorkerState): void {
-  if (state.terminated || !state.stopConfirmed) return;
-  state.terminated = true;
-  void state.worker.terminate();
+  if (state.terminated || state.terminationStarted || !state.stopConfirmed) return;
+  state.terminationStarted = true;
+  void state.worker.terminate().then(
+    () => {
+      state.workerGone = true;
+      state.terminated = true;
+      return undefined;
+    },
+    (cause: unknown) => {
+      state.stopFailure ??= new BenchmarkFailure(
+        "SYTUI_BENCHMARK_ADAPTER_UNAVAILABLE",
+        `persistent worker termination failed (${cause instanceof Error ? cause.message : "unknown error"})`,
+      );
+      return undefined;
+    },
+  );
 }
 
 function terminatePersistentWorker(state: PersistentWorkerState): BenchmarkFailure | undefined {
-  if (state.terminated) return undefined;
+  if (state.terminated || state.terminationStarted) return undefined;
   try {
     requestWorkerStop(state, "terminate", true);
   } catch (cause: unknown) {
@@ -710,6 +725,7 @@ function requestPersistentWorker(
 }
 
 function closePersistentWorker(state: PersistentWorkerState): void {
+  if (state.stopFailure !== undefined) throw state.stopFailure;
   if (state.terminated) return;
   requestWorkerStop(state, "shutdown", false);
   finalizePersistentWorker(state);
@@ -728,7 +744,9 @@ function createPersistentWorkerTransport(artifact: HelperArtifact): PersistentWo
     stopConfirmed: false,
     stopFailure: undefined,
     stopRequested: false,
+    terminationStarted: false,
     terminated: false,
+    workerGone: false,
     worker: new Worker(PERSISTENT_HELPER_WORKER_SOURCE, {
       eval: true,
       // The source is intentionally evaluated in an isolated worker.
@@ -741,6 +759,10 @@ function createPersistentWorkerTransport(artifact: HelperArtifact): PersistentWo
       },
     }),
   };
+  state.worker.once("exit", () => {
+    state.workerGone = true;
+    if (state.terminationStarted) state.terminated = true;
+  });
   state.worker.on("error", (cause) => publishPersistentWorkerError(state, cause));
   try {
     const handshake = syncResponse(state.control, state.bytes, "startup", "0");
