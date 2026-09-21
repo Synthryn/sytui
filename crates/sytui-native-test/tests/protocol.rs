@@ -503,8 +503,7 @@ fn readiness_ack_retires_exact_prefix_and_retries_after_injected_failure() -> Te
         "pageHash": page_hash,
         "streamHash": stream_hash,
     });
-    let ack =
-        helper.request("ack", "evidence.receipt", json!({ "acknowledge": acknowledge.clone() }))?;
+    let ack = helper.request("ack", "evidence.receipt", json!({ "acknowledge": acknowledge }))?;
     assert_eq!(ack["ok"], true);
     assert_eq!(ack["result"]["acknowledged"], true);
     assert_eq!(ack["result"]["receipts"].as_array().map(Vec::len), Some(1));
@@ -513,11 +512,8 @@ fn readiness_ack_retires_exact_prefix_and_retries_after_injected_failure() -> Te
     assert_eq!(remaining["result"]["page"]["total"], 1);
     assert_eq!(remaining["result"]["receipts"][0]["transaction"], "2");
 
-    let duplicate = helper.request(
-        "duplicate",
-        "evidence.receipt",
-        json!({ "acknowledge": acknowledge.clone() }),
-    )?;
+    let duplicate =
+        helper.request("duplicate", "evidence.receipt", json!({ "acknowledge": acknowledge }))?;
     assert_eq!(duplicate["ok"], false);
     let foreign = helper.request(
         "foreign",
