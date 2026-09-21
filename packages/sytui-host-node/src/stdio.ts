@@ -5,72 +5,33 @@ import type {
   NodeTerminalHandleReadResult,
 } from "./host-node.ts";
 import {
-  DEFAULT_TERMINAL_DIMENSIONS,
-  parseTerminalDimensions,
-  readStreamDimensions,
-  type PlatformOpenPlan,
-  type PlatformTeardownPlan,
-  type TerminalDimensions,
-} from "./platform-adapter.ts";
-import { resizeDimensions, sameDimensions } from "./stdio-dimensions.ts";
-import { ModeLeaseManager, type ModeLeaseError, type ModeController } from "./mode-lease.ts";
-import type { StdioTerminalMode } from "./stdio-mode.ts";
+  resizeDimensions,
+  sameDimensions,
+} from "./stdio-dimensions.ts";
 import { StdioInputLifecycle } from "./stdio-input-lifecycle.ts";
-import { createStdioWriter } from "./stdio-writer.ts";
-import type { WriterSink } from "./writer.ts";
+import { StdioInputFraming } from "./stdio-framing.ts";
+import { StdioLifecycle } from "./stdio-lifecycle.ts";
+import { StdioOutputIo } from "./stdio-io.ts";
 import type { StdioProcessSignal } from "./stdio-signals.ts";
-import { CapturedOutput, createOutputWriter } from "./captured-output.ts";
 import {
-  admittedInput,
-  asJobControlSignalSource,
-  concatBytes,
-  describeCause,
-  describeCleanupFailures,
-  describeModeReport,
-  enabledModes,
-  fromTerminalMode,
-  inputRemainderByteLengthWithOverflow,
-  isInputRemainderEmpty,
-  modeReportError,
-  providedBoolean,
-  recordCleanupFailure,
-  streamIsRaw,
-  streamIsTTY,
-  supportedSignals,
-  toInputRemainder,
-  toInputRemainderValue,
-  toTerminalMode,
-  MAX_QUEUED_INPUT_BYTES,
-  type CleanupFailure,
-  type InputRemainder,
-  type QueuedInput,
-  type QueuedRead,
-} from "./stdio-utils.ts";
+  resolveStdioTerminalConfiguration,
+} from "./stdio-validation.ts";
 import {
-  resolveScreenOptions,
   screenGeometry,
   type ExternalOutputMode,
   type ScreenMode,
   type TerminalScreenGeometry,
   type TerminalScreenOptions,
 } from "./screen.ts";
+import type { WriterSink } from "./writer.ts";
+import type {
+  PlatformOpenPlan,
+  PlatformTeardownPlan,
+  TerminalDimensions,
+} from "./platform-adapter.ts";
+import { ModeLeaseManager } from "./mode-lease.ts";
 
 export type { StdioProcessSignal } from "./stdio-signals.ts";
-
-const MODE_SEQUENCES: Readonly<
-  Record<StdioTerminalMode, Readonly<{ readonly disable: string; readonly enable: string }>>
-> = Object.freeze({
-  alternateScreen: Object.freeze({ disable: "\u001b[?1049l", enable: "\u001b[?1049h" }),
-  bracketedPaste: Object.freeze({ disable: "\u001b[?2004l", enable: "\u001b[?2004h" }),
-  cursor: Object.freeze({ disable: "\u001b[?25h", enable: "\u001b[?25l" }),
-  mouse: Object.freeze({
-    disable: "\u001b[?1006l\u001b[?1002l",
-    enable: "\u001b[?1002h\u001b[?1006h",
-  }),
-});
-
-const MAX_QUEUED_READS = 256;
-const INPUT_QUEUE_OVERFLOW_REASON = "stdio input queue capacity exceeded";
 
 export interface StdioInputStream {
   readonly columns?: number;
@@ -188,182 +149,66 @@ export interface StdioTerminal {
   readonly sink: WriterSink;
 }
 
-type StdioHandleState = "closed" | "closing" | "new" | "open";
-type PendingRead = (result: NodeTerminalHandleReadResult) => void;
 export class StdioTerminalHandle implements NodeTerminalHandle {
   readonly #input: StdioInputStream;
   readonly #inputFlow: StdioInputLifecycle;
   readonly #inputIsTTY: boolean;
-  readonly #modes: readonly StdioTerminalMode[];
-  readonly #modeManager: ModeLeaseManager;
-  readonly #surfaceId: string;
+  readonly #framing: StdioInputFraming;
+  readonly #lifecycle: StdioLifecycle;
   readonly #output: StdioOutputStream;
   readonly #outputIsTTY: boolean;
+  readonly #outputIo: StdioOutputIo;
   readonly #screen: TerminalScreenOptions;
-  readonly #rawMode: boolean;
   readonly #signalSource: StdioSignalSource | null;
-  readonly #jobControlSource: StdioJobControlSignalSource | null;
   readonly #jobControl: boolean;
   readonly #jobControlStop: (() => void) | null;
-  readonly #jobControlResume: (() => void) | null;
   readonly #resizeSource: StdioResizeSource | null;
   readonly #sink: WriterSink;
-  readonly #queuedReads: QueuedRead[] = [];
-  readonly #pendingReads: PendingRead[] = [];
-  #activeModes: readonly StdioTerminalMode[] = [];
-  #closeResult: NodeTerminalHandleCloseResult | null = null;
-  #eof = false;
-  #queueFailure: string | null = null;
-  #openedModes = false;
-  #openedRaw = false;
-  #openRawMode = false;
-  #queuedLosslessReads = 0;
-  #queuedResizeIndex = -1;
-  #queuedInputBytes = 0;
-  #resizeGeneration = 0;
   #dimensions: TerminalDimensions;
   #geometry: TerminalScreenGeometry;
-  #capturedOutput: CapturedOutput;
-  #outputResizeAttached = false;
-  #resizeSourceAttached = false;
-  readonly #attachedSignals = new Set<StdioProcessSignal>();
-  #jobControlAttached = false;
-  #jobControlPhase: "active" | "suspended" | "suspending" | "resuming" = "active";
-  #modeBatch: Uint8Array[] | null = null;
-  #state: StdioHandleState = "new";
-
-  readonly #onData = (chunk: unknown): void => {
-    const input = toInputRemainderValue(chunk);
-    if (input === null) {
-      this.enqueue({ outcome: "unavailable", reason: "stdio input was not bytes or text" });
-      return;
-    }
-    this.#enqueueInput(input);
-  };
-
-  readonly #onEnd = (): void => {
-    this.enqueue({ outcome: "eof" });
-  };
-
-  readonly #onError = (): void => {
-    if (this.#state === "open") {
-      this.#failAndClose("stdio input failed");
-      return;
-    }
-    if (this.#state === "new") this.#queueFailure ??= "stdio input failed";
-  };
-
-  readonly #onClose = (): void => {
-    if (this.#state === "open" && !this.#eof) this.enqueue({ outcome: "eof" });
-  };
-
-  readonly #onOutputError = (): void => {
-    if (this.#state === "open") {
-      this.#failAndClose("stdio output failed");
-      return;
-    }
-    if (this.#state === "new") this.#queueFailure ??= "stdio output failed";
-  };
-
-  readonly #onOutputClose = (): void => {
-    if (this.#state === "open") {
-      this.#failAndClose("stdio output closed");
-      return;
-    }
-    if (this.#state === "new") this.#queueFailure ??= "stdio output closed";
-  };
-
-  readonly #onSignal = (): void => {
-    if (this.#state === "open") this.#failAndClose("stdio interrupted");
-  };
-
-  readonly #onSuspendSignal = (): void => {
-    if (this.#state !== "open" || this.#jobControlPhase !== "active") return;
-    this.#jobControlPhase = "suspending";
-    try {
-      const report = this.#modeManager.suspendSync();
-      if (report.errors.length > 0)
-        return this.#failAndClose(describeModeReport("stdio suspend failed", report));
-      this.#input.pause();
-      // Mark the physical boundary suspended before invoking the owner. The
-      // owner may synchronously deliver another signal while it stops the
-      // process; that signal must not replay session restoration.
-      this.#jobControlPhase = "suspended";
-      this.#jobControlStop?.();
-    } catch (cause: unknown) {
-      this.#failAndClose(`stdio suspend failed: ${describeCause(cause)}`);
-    }
-  };
-
-  readonly #onContinueSignal = (): void => {
-    if (this.#state !== "open" || this.#jobControlPhase !== "suspended") return;
-    this.#jobControlPhase = "resuming";
-    try {
-      const report = this.#modeManager.resumeSync();
-      if (report.errors.length > 0)
-        return this.#failAndClose(describeModeReport("stdio resume failed", report));
-      this.#jobControlResume?.();
-      this.#input.resume();
-      this.#jobControlPhase = "active";
-    } catch (cause: unknown) {
-      this.#failAndClose(`stdio resume failed: ${describeCause(cause)}`);
-    }
-  };
-
-  readonly #onResize = (...arguments_: unknown[]): void => {
-    const dimensions = resizeDimensions(
-      arguments_,
-      this.#output,
-      this.#input,
-      this.#resizeSource,
-      this.#outputIsTTY,
-      this.#inputIsTTY,
-      this.#dimensions,
-    );
-    if (dimensions === null || sameDimensions(this.#dimensions, dimensions)) return;
-    this.#dimensions = dimensions;
-    this.#geometry = screenGeometry(this.#screen, dimensions);
-    if (this.#resizeGeneration >= 0) this.#resizeGeneration += 1;
-    this.enqueue({ outcome: "resize", ...dimensions });
-  };
 
   constructor(options: StdioTerminalOptions = {}) {
-    this.#input = options.input ?? process.stdin;
-    this.#inputFlow = new StdioInputLifecycle(this.#input, options.inputOwnership);
-    this.#output = options.output ?? process.stdout;
-    const inputIsTTY = providedBoolean(options.inputIsTTY, streamIsTTY(this.#input));
-    const outputIsTTY = providedBoolean(options.outputIsTTY, streamIsTTY(this.#output));
-    this.#inputIsTTY = inputIsTTY;
-    this.#outputIsTTY = outputIsTTY;
-    const interactive = inputIsTTY && outputIsTTY;
-    this.#modes = enabledModes(options.modes, interactive);
-    this.#surfaceId = options.surfaceId ?? "stdio-terminal";
-    this.#screen = resolveScreenOptions(
-      options.screenMode,
-      options.footerHeight,
-      options.externalOutputMode,
-    );
-    this.#rawMode = interactive && providedBoolean(options.rawMode, true);
-    this.#signalSource = options.signalSource ?? null;
-    this.#jobControlSource = options.jobControlSource ?? null;
-    this.#jobControl = options.jobControl === true;
-    this.#jobControlStop = options.jobControlStop ?? null;
-    this.#jobControlResume = options.jobControlResume ?? null;
-    this.#resizeSource = options.resizeSource ?? null;
-    this.#dimensions =
-      parseTerminalDimensions(options.dimensions) ??
-      (outputIsTTY ? readStreamDimensions(this.#output) : null) ??
-      (inputIsTTY ? readStreamDimensions(this.#input) : null) ??
-      DEFAULT_TERMINAL_DIMENSIONS;
-    this.#geometry = screenGeometry(this.#screen, this.#dimensions);
-    this.#capturedOutput = new CapturedOutput(
-      createOutputWriter(this.#output),
-      () => this.#geometry,
-      this.#screen,
-      this.#output,
-    );
-    this.#sink = createStdioWriter(this.#output, (bytes) => this.#writeFrame(bytes));
-    this.#modeManager = new ModeLeaseManager(this.createModeController());
+    const configuration = resolveStdioTerminalConfiguration(options);
+    this.#input = configuration.input;
+    this.#inputFlow = new StdioInputLifecycle(this.#input, configuration.inputOwnership);
+    this.#inputIsTTY = configuration.inputIsTTY;
+    this.#output = configuration.output;
+    this.#outputIsTTY = configuration.outputIsTTY;
+    this.#screen = configuration.screen;
+    this.#signalSource = configuration.signalSource;
+    this.#jobControl = configuration.jobControl;
+    this.#jobControlStop = configuration.jobControlStop;
+    this.#resizeSource = configuration.resizeSource;
+    this.#dimensions = configuration.dimensions;
+    this.#geometry = configuration.geometry;
+    this.#framing = new StdioInputFraming();
+    this.#outputIo = new StdioOutputIo({
+      getGeometry: () => this.#geometry,
+      input: this.#input,
+      output: this.#output,
+      screen: this.#screen,
+    });
+    this.#sink = this.#outputIo.sink;
+    this.#lifecycle = new StdioLifecycle({
+      framing: this.#framing,
+      input: this.#input,
+      inputFlow: this.#inputFlow,
+      inputIsTTY: this.#inputIsTTY,
+      jobControl: configuration.jobControl,
+      jobControlResume: configuration.jobControlResume,
+      jobControlSource: configuration.jobControlSource,
+      jobControlStop: configuration.jobControlStop,
+      modes: configuration.modes,
+      onResize: (...arguments_) => this.#onResize(arguments_),
+      output: this.#output,
+      outputIo: this.#outputIo,
+      outputIsTTY: this.#outputIsTTY,
+      rawMode: configuration.rawMode,
+      resizeSource: this.#resizeSource,
+      screenMode: this.#screen.screenMode,
+      signalSource: this.#signalSource,
+      surfaceId: configuration.surfaceId,
+    });
   }
 
   get sink(): WriterSink {
@@ -375,7 +220,7 @@ export class StdioTerminalHandle implements NodeTerminalHandle {
   }
 
   get modes(): ModeLeaseManager {
-    return this.#modeManager;
+    return this.#outputIo.modes;
   }
 
   get screenMode(): ScreenMode {
@@ -422,451 +267,48 @@ export class StdioTerminalHandle implements NodeTerminalHandle {
     const changed = !sameDimensions(this.#dimensions, dimensions);
     this.#dimensions = dimensions;
     this.#geometry = screenGeometry(this.#screen, dimensions);
-    this.#consumeStartupResizeEvidence(dimensions);
+    this.#framing.consumeStartupResizeEvidence(this.#lifecycle.state);
     return changed;
   }
 
   open(plan: PlatformOpenPlan): NodeTerminalHandleOpenResult {
-    if (this.#state !== "new") {
-      return Object.freeze({ outcome: "refused", reason: "stdio terminal handle is not new" });
-    }
-    if (
-      this.#screen.screenMode === "split-footer" &&
-      (!this.#inputIsTTY || !this.#outputIsTTY || plan.kind === "open-plain")
-    ) {
-      return Object.freeze({
-        outcome: "refused",
-        reason: "split-footer requires an interactive TTY",
-      });
-    }
-    this.#activeModes =
-      plan.kind === "open-plain"
-        ? []
-        : this.#screen.screenMode === "alternate-screen"
-          ? this.#modes
-          : this.#modes.filter((mode) => mode !== "alternateScreen");
-    this.#openRawMode = plan.kind !== "open-plain" && this.#rawMode;
-    try {
-      this.#openedModes = this.#activeModes.length > 0;
-      if (this.#signalSource !== null) {
-        for (const signal of supportedSignals(this.#signalSource)) {
-          this.#signalSource.on(signal, this.#onSignal);
-          this.#attachedSignals.add(signal);
-        }
-      }
-      const jobControlSource = this.#resolveJobControlSource();
-      if (this.#jobControl && jobControlSource !== null) {
-        jobControlSource.on("SIGTSTP", this.#onSuspendSignal);
-        this.#jobControlAttached = true;
-        jobControlSource.on("SIGCONT", this.#onContinueSignal);
-      }
-      this.#capturedOutput.patch(this.#output);
-      this.#capturedOutput.activate();
-      this.#output.on("error", this.#onOutputError);
-      this.#output.on("close", this.#onOutputClose);
-      this.#modeBatch = [];
-      for (const mode of this.#activeModes) {
-        this.#modeManager.acquireSync(toTerminalMode(mode), {
-          surfaceId: this.#surfaceId,
-          surfaceKind: "fullscreen",
-        });
-      }
-      this.#flushModeBatch();
-      if (this.#queueFailure !== null) throw new Error(this.#queueFailure);
-      if (this.#openRawMode && typeof this.#input.setRawMode === "function") {
-        this.#modeManager.acquireSync("raw", {
-          surfaceId: this.#surfaceId,
-          surfaceKind: "fullscreen",
-        });
-        this.#openedRaw = true;
-      }
-      this.#input.on("data", this.#onData);
-      this.#input.on("end", this.#onEnd);
-      this.#input.on("error", this.#onError);
-      this.#input.on("close", this.#onClose);
-      if (this.#outputIsTTY) {
-        this.#output.on("resize", this.#onResize);
-        this.#outputResizeAttached = true;
-      }
-      if (this.#resizeSource !== null) {
-        this.#resizeSource.on("SIGWINCH", this.#onResize);
-        this.#resizeSourceAttached = true;
-      }
-      this.#inputFlow.start();
-      if (this.#queueFailure !== null) throw new Error(this.#queueFailure);
-      this.#state = "open";
-      return Object.freeze({ outcome: "opened" });
-    } catch (cause: unknown) {
-      const failures: CleanupFailure[] = [];
-      this.#detachSignal(failures);
-      this.#detachStreams(failures);
-      recordCleanupFailure(failures, "pause", () => this.#inputFlow.release());
-      this.#restoreAfterOutput(failures);
-      failures.push({ cause, stage: "open" });
-      this.#state = "closed";
-      return Object.freeze({
-        outcome: "refused",
-        reason: describeCleanupFailures(failures),
-      });
-    }
+    return this.#lifecycle.open(plan);
   }
 
   read(): Promise<NodeTerminalHandleReadResult> {
-    if (this.#queueFailure !== null) {
-      return Promise.resolve({ outcome: "unavailable", reason: this.#queueFailure });
-    }
-    if (this.#state !== "open") {
-      return Promise.resolve({ outcome: "unavailable", reason: "stdio terminal handle is closed" });
-    }
-    const queued = this.#queuedReads.shift();
-    if (queued !== undefined) {
-      if (this.#queuedResizeIndex >= 0) this.#queuedResizeIndex -= 1;
-      if (queued.outcome === "resize") this.#queuedResizeIndex = -1;
-      if (queued.outcome !== "resize") this.#queuedLosslessReads -= 1;
-      if (queued.outcome !== "input") return Promise.resolve(queued);
-      this.#queuedInputBytes -= queued.retainedBytes;
-      if (!isInputRemainderEmpty(queued.remainder)) {
-        const continuation = admittedInput(
-          queued.remainder,
-          queued.retainedBytes - queued.input.byteLength,
-        );
-        if (continuation !== null) {
-          this.#queuedReads.unshift(continuation);
-          this.#queuedInputBytes += continuation.retainedBytes;
-          this.#queuedLosslessReads += 1;
-          if (this.#queuedResizeIndex >= 0) this.#queuedResizeIndex += 1;
-        }
-      }
-      return Promise.resolve({ outcome: "input", input: queued.input });
-    }
-    if (this.#eof) return Promise.resolve({ outcome: "eof" });
-    return new Promise<NodeTerminalHandleReadResult>((resolve) => {
-      this.#pendingReads.push(resolve);
-    });
+    return this.#framing.read(this.#lifecycle.state);
   }
 
-  close(_plan: PlatformTeardownPlan): NodeTerminalHandleCloseResult {
-    if (this.#closeResult !== null) return this.#closeResult;
-    if (this.#state === "new") {
-      this.#state = "closed";
-      this.#closeResult = Object.freeze({ outcome: "closed" });
-      return this.#closeResult;
-    }
-    return this.#closeInternal();
-  }
-
-  #closeInternal(): NodeTerminalHandleCloseResult {
-    this.#state = "closing";
-    const failures: CleanupFailure[] = [];
-    this.#detachSignal(failures);
-    this.#detachStreams(failures, this.#screen.screenMode === "split-footer");
-    recordCleanupFailure(failures, "output", () => this.#capturedOutput.flush());
-    recordCleanupFailure(failures, "pause", () => this.#inputFlow.release());
-    this.#restoreAfterOutput(failures);
-    if (this.#capturedOutput.restoreError !== null) {
-      failures.push({ cause: this.#capturedOutput.restoreError, stage: "output" });
-    }
-    if (this.#capturedOutput.pending) {
-      failures.push({
-        cause: new Error("stdio captured output is waiting for write settlement"),
-        stage: "output",
-      });
-    }
-    const result: NodeTerminalHandleCloseResult =
-      failures.length === 0
-        ? Object.freeze({ outcome: "closed" })
-        : Object.freeze({ outcome: "uncertain", reason: describeCleanupFailures(failures) });
-    this.#state = "closed";
-    if (result.outcome === "closed") this.#closeResult = result;
-    this.resolvePending({ outcome: "unavailable", reason: "stdio terminal handle is closed" });
-    this.#queuedReads.length = 0;
-    this.#queuedInputBytes = this.#queuedLosslessReads = 0;
-    this.#queuedResizeIndex = -1;
-    return result;
-  }
-
-  #restoreAfterOutput(failures: CleanupFailure[]): void {
-    if (this.#screen.screenMode !== "split-footer") {
-      recordCleanupFailure(failures, "mode", () => this.#restoreModes());
-      recordCleanupFailure(failures, "raw", () => this.#restoreInput());
-      return;
-    }
-    this.#capturedOutput.restoreWhenSettled(
-      this.#output,
-      () => {
-        this.#detachResize(failures);
-        return this.#restoreModes();
-      },
-      () => this.#restoreInput(),
-    );
-  }
-
-  #failAndClose(reason: string): void {
-    if (this.#state !== "open") return;
-    this.#fail(reason);
-    this.#closeInternal();
-  }
-
-  #detachStreams(failures: CleanupFailure[], keepResize = false): void {
-    for (const [stream, event, listener] of [
-      [this.#input, "data", this.#onData],
-      [this.#input, "end", this.#onEnd],
-      [this.#input, "error", this.#onError],
-      [this.#input, "close", this.#onClose],
-      [this.#output, "error", this.#onOutputError],
-      [this.#output, "close", this.#onOutputClose],
-    ] as const) {
-      try {
-        stream.removeListener(event, listener);
-      } catch (cause: unknown) {
-        failures.push({ cause, stage: "detach" });
-      }
-    }
-    if (!keepResize) this.#detachResize(failures);
-  }
-
-  #detachResize(failures: CleanupFailure[]): void {
-    if (this.#outputResizeAttached) {
-      recordCleanupFailure(failures, "detach", () => {
-        this.#output.removeListener("resize", this.#onResize);
-        this.#outputResizeAttached = false;
-      });
-    }
-    const resizeSource = this.#resizeSource;
-    if (this.#resizeSourceAttached && resizeSource !== null) {
-      recordCleanupFailure(failures, "detach", () => {
-        resizeSource.removeListener("SIGWINCH", this.#onResize);
-        this.#resizeSourceAttached = false;
-      });
-    }
-  }
-
-  #detachSignal(failures: CleanupFailure[]): void {
-    const signalSource = this.#signalSource;
-    const jobControlSource = this.#resolveJobControlSource();
-    if (this.#attachedSignals.size === 0 && !this.#jobControlAttached) return;
-    if (signalSource !== null) {
-      for (const signal of this.#attachedSignals) {
-        try {
-          signalSource.removeListener(signal, this.#onSignal);
-          this.#attachedSignals.delete(signal);
-        } catch (cause: unknown) {
-          failures.push({ cause, stage: "detach" });
-        }
-      }
-    }
-    if (this.#jobControlAttached && jobControlSource !== null) {
-      try {
-        jobControlSource.removeListener("SIGTSTP", this.#onSuspendSignal);
-        jobControlSource.removeListener("SIGCONT", this.#onContinueSignal);
-        this.#jobControlAttached = false;
-      } catch (cause: unknown) {
-        failures.push({ cause, stage: "detach" });
-      }
-    }
-  }
-
-  #restoreInput(): Error | undefined {
-    if (!this.#openedRaw) {
-      this.#closeModeManagerIfIdle();
-      return undefined;
-    }
-    try {
-      const report = this.#modeManager.restoreModeSync("raw");
-      if (report.errors.length > 0) throw modeReportError(report);
-      this.#openedRaw = false;
-      this.#closeModeManagerIfIdle();
-    } catch (cause: unknown) {
-      return cause instanceof Error ? cause : new Error(describeCause(cause));
-    }
-  }
-
-  #resolveJobControlSource(): StdioJobControlSignalSource | null {
-    if (this.#jobControlSource !== null) return this.#jobControlSource;
-    if (this.#signalSource === null) return null;
-    return asJobControlSignalSource(this.#signalSource);
-  }
-
-  #restoreModes(): Error | undefined {
-    if (!this.#openedModes) return undefined;
-    try {
-      const failures: ModeLeaseError[] = [];
-      for (const mode of this.#activeModes.toReversed()) {
-        const report = this.#modeManager.restoreModeSync(toTerminalMode(mode));
-        failures.push(...report.errors);
-      }
-      if (failures.length > 0) throw modeReportError({ restored: [], errors: failures });
-      this.#openedModes = false;
-    } catch (cause: unknown) {
-      return cause instanceof Error ? cause : new Error(describeCause(cause));
-    }
-  }
-
-  #writeFrame(bytes: Uint8Array): boolean | Promise<void> {
-    return this.#capturedOutput.writeFrame(bytes);
-  }
-
-  private createModeController(): ModeController {
-    return {
-      read: (mode) => {
-        if (mode === "raw") return streamIsRaw(this.#input) ? "enabled" : "disabled";
-        return "unknown";
-      },
-      set: (mode, enabled) => {
-        if (mode === "raw") {
-          if (typeof this.#input.setRawMode !== "function") {
-            throw new Error("stdio input does not support raw mode");
-          }
-          this.#input.setRawMode(enabled);
-          return;
-        }
-        const stdioMode = fromTerminalMode(mode);
-        if (stdioMode === null) throw new Error(`stdio mode is not supported: ${mode}`);
-        const sequence = MODE_SEQUENCES[stdioMode][enabled ? "enable" : "disable"];
-        const bytes = new TextEncoder().encode(sequence);
-        if (this.#modeBatch !== null) {
-          this.#modeBatch.push(bytes);
-          return;
-        }
-        this.#capturedOutput.writeControl(bytes);
-      },
-    };
-  }
-
-  #flushModeBatch(): void {
-    const batch = this.#modeBatch;
-    this.#modeBatch = null;
-    if (batch === null) return;
-    const bytes = concatBytes(batch);
-    if (bytes.byteLength > 0) this.#capturedOutput.writeControl(bytes);
-  }
-
-  #closeModeManagerIfIdle(): void {
-    if (
-      this.#modeManager.snapshot.leases.some(
-        (lease) => lease.count > 0 || lease.state === "restoring",
-      )
-    ) {
-      return;
-    }
-    const report = this.#modeManager.closeSync();
-    if (report.errors.length > 0) throw modeReportError(report);
+  close(plan: PlatformTeardownPlan): NodeTerminalHandleCloseResult {
+    return this.#lifecycle.close(plan);
   }
 
   enqueue(result: NodeTerminalHandleReadResult): void {
-    if (this.#queueFailure !== null || this.#state === "closing" || this.#state === "closed") {
-      return;
-    }
-    if (this.#eof && result.outcome !== "eof") return;
-    if (result.outcome === "eof") this.#eof = true;
-    if (result.outcome === "input") {
-      this.#enqueueInput(toInputRemainder(result.input));
-      return;
-    }
-    if (result.outcome === "resize") {
-      this.#enqueueResize(result);
-      return;
-    }
-    const normalized = Object.freeze(result);
-    const pending = this.#pendingReads.shift();
-    if (pending !== undefined) {
-      pending(normalized);
-      return;
-    }
-    if (this.#queuedLosslessReads >= MAX_QUEUED_READS) {
-      this.#queuedReads.length = 0;
-      this.#queuedInputBytes = this.#queuedLosslessReads = 0;
-      this.#queuedResizeIndex = -1;
-      this.#queueFailure = INPUT_QUEUE_OVERFLOW_REASON;
-      return;
-    }
-    this.#queuedReads.push(normalized);
-    this.#queuedLosslessReads += 1;
-  }
-
-  #enqueueResize(
-    result: Extract<NodeTerminalHandleReadResult, { readonly outcome: "resize" }>,
-  ): void {
-    const normalized = Object.freeze(result);
-    if (this.#queuedResizeIndex >= 0) {
-      this.#queuedReads[this.#queuedResizeIndex] = normalized;
-      return;
-    }
-    const pending = this.#pendingReads.shift();
-    if (pending !== undefined) {
-      pending(normalized);
-      return;
-    }
-    this.#queuedResizeIndex = this.#queuedReads.length;
-    this.#queuedReads.push(normalized);
-  }
-
-  #consumeStartupResizeEvidence(_dimensions: TerminalDimensions): void {
-    if (this.#state !== "open" || this.#resizeGeneration < 0) return;
-    this.#resizeGeneration = -this.#resizeGeneration - 1;
-    const queued = this.#queuedReads[this.#queuedResizeIndex];
-    if (queued?.outcome !== "resize") return;
-    this.#queuedReads.splice(this.#queuedResizeIndex, 1);
-    this.#queuedResizeIndex = -1;
-  }
-
-  #enqueueQueuedInput(input: QueuedInput): void {
-    if (
-      this.#queuedLosslessReads >= MAX_QUEUED_READS ||
-      this.#queuedInputBytes + input.retainedBytes > MAX_QUEUED_INPUT_BYTES
-    ) {
-      this.#fail(INPUT_QUEUE_OVERFLOW_REASON);
-      return;
-    }
-    this.#queuedReads.push(input);
-    this.#queuedInputBytes += input.retainedBytes;
-    this.#queuedLosslessReads += 1;
-  }
-
-  #enqueueInput(input: InputRemainder): void {
-    if (
-      this.#queueFailure !== null ||
-      this.#state === "closing" ||
-      this.#state === "closed" ||
-      this.#eof
-    ) {
-      return;
-    }
-    const retainedBytes = inputRemainderByteLengthWithOverflow(input, MAX_QUEUED_INPUT_BYTES);
-    if (retainedBytes > MAX_QUEUED_INPUT_BYTES) {
-      this.#fail(INPUT_QUEUE_OVERFLOW_REASON);
-      return;
-    }
-    const admitted = admittedInput(input, retainedBytes);
-    if (admitted === null) return;
-    const pending = this.#pendingReads.shift();
-    if (pending !== undefined) {
-      pending(Object.freeze({ outcome: "input", input: admitted.input }));
-      if (!isInputRemainderEmpty(admitted.remainder)) {
-        const continuation = admittedInput(
-          admitted.remainder,
-          admitted.retainedBytes - admitted.input.byteLength,
-        );
-        if (continuation !== null) this.#enqueueQueuedInput(continuation);
-      }
-      return;
-    }
-    this.#enqueueQueuedInput(admitted);
-  }
-
-  #fail(reason: string): void {
-    if (this.#queueFailure !== null || this.#eof) return;
-    this.#queueFailure = reason;
-    this.#queuedReads.length = 0;
-    this.resolvePending({ outcome: "unavailable", reason });
-    this.#queuedInputBytes = this.#queuedLosslessReads = 0;
-    this.#queuedResizeIndex = -1;
+    this.#framing.enqueue(result, this.#lifecycle.state);
   }
 
   resolvePending(result: NodeTerminalHandleReadResult): void {
-    while (this.#pendingReads.length > 0) {
-      this.#pendingReads.shift()?.(result);
-    }
+    this.#framing.resolvePending(result);
+  }
+
+  #onResize(arguments_: unknown[]): void {
+    const dimensions = resizeDimensions(
+      arguments_,
+      this.#output,
+      this.#input,
+      this.#resizeSource,
+      this.#outputIsTTY,
+      this.#inputIsTTY,
+      this.#dimensions,
+    );
+    if (dimensions === null || sameDimensions(this.#dimensions, dimensions)) return;
+    this.#dimensions = dimensions;
+    this.#geometry = screenGeometry(this.#screen, dimensions);
+    this.#framing.noteResize();
+    this.#framing.enqueue(
+      { outcome: "resize", ...dimensions },
+      this.#lifecycle.state,
+    );
   }
 }
 

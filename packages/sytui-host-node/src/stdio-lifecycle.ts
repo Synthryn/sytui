@@ -1,0 +1,383 @@
+import type {
+  NodeTerminalHandleCloseResult,
+  NodeTerminalHandleOpenResult,
+} from "./host-node-contracts.ts";
+import type { PlatformOpenPlan, PlatformTeardownPlan } from "./platform-adapter.ts";
+import { StdioInputLifecycle } from "./stdio-input-lifecycle.ts";
+import { StdioInputFraming } from "./stdio-framing.ts";
+import { StdioOutputIo } from "./stdio-io.ts";
+import {
+  asJobControlSignalSource,
+  describeCause,
+  describeCleanupFailures,
+  describeModeReport,
+  modeReportError,
+  recordCleanupFailure,
+  supportedSignals,
+  type CleanupFailure,
+} from "./stdio-utils.ts";
+import type {
+  StdioInputStream,
+  StdioJobControlSignalSource,
+  StdioOutputStream,
+  StdioResizeSource,
+  StdioSignalSource,
+} from "./stdio.ts";
+import type { StdioProcessSignal } from "./stdio-signals.ts";
+import type { StdioTerminalMode } from "./stdio-mode.ts";
+import type { ScreenMode } from "./screen.ts";
+
+export type StdioHandleState = "closed" | "closing" | "new" | "open";
+
+export interface StdioLifecycleOptions {
+  readonly input: StdioInputStream;
+  readonly inputFlow: StdioInputLifecycle;
+  readonly inputIsTTY: boolean;
+  readonly framing: StdioInputFraming;
+  readonly jobControl: boolean;
+  readonly jobControlResume: (() => void) | null;
+  readonly jobControlSource: StdioJobControlSignalSource | null;
+  readonly jobControlStop: (() => void) | null;
+  readonly modes: readonly StdioTerminalMode[];
+  readonly onResize: (...arguments_: unknown[]) => void;
+  readonly output: StdioOutputStream;
+  readonly outputIo: StdioOutputIo;
+  readonly outputIsTTY: boolean;
+  readonly rawMode: boolean;
+  readonly resizeSource: StdioResizeSource | null;
+  readonly screenMode: ScreenMode;
+  readonly signalSource: StdioSignalSource | null;
+  readonly surfaceId: string;
+}
+
+/** Owns stream listeners, terminal mode transitions, and close restoration. */
+export class StdioLifecycle {
+  readonly #input: StdioInputStream;
+  readonly #inputFlow: StdioInputLifecycle;
+  readonly #inputIsTTY: boolean;
+  readonly #framing: StdioInputFraming;
+  readonly #jobControlSource: StdioJobControlSignalSource | null;
+  readonly #jobControl: boolean;
+  readonly #jobControlStop: (() => void) | null;
+  readonly #jobControlResume: (() => void) | null;
+  readonly #modes: readonly StdioTerminalMode[];
+  readonly #onResizeCallback: (...arguments_: unknown[]) => void;
+  readonly #output: StdioOutputStream;
+  readonly #outputIo: StdioOutputIo;
+  readonly #outputIsTTY: boolean;
+  readonly #rawMode: boolean;
+  readonly #resizeSource: StdioResizeSource | null;
+  readonly #screenMode: ScreenMode;
+  readonly #signalSource: StdioSignalSource | null;
+  readonly #surfaceId: string;
+  readonly #attachedSignals = new Set<StdioProcessSignal>();
+  #activeModes: readonly StdioTerminalMode[] = [];
+  #closeResult: NodeTerminalHandleCloseResult | null = null;
+  #jobControlAttached = false;
+  #jobControlPhase: "active" | "suspended" | "suspending" | "resuming" = "active";
+  #openRawMode = false;
+  #state: StdioHandleState = "new";
+  #outputResizeAttached = false;
+  #resizeSourceAttached = false;
+
+  readonly #onData = (chunk: unknown): void => {
+    this.#framing.acceptChunk(chunk, this.#state);
+  };
+
+  readonly #onEnd = (): void => {
+    this.#framing.enqueue({ outcome: "eof" }, this.#state);
+  };
+
+  readonly #onError = (): void => {
+    if (this.#state === "open") {
+      this.#failAndClose("stdio input failed");
+      return;
+    }
+    if (this.#state === "new") this.#framing.recordFailure("stdio input failed");
+  };
+
+  readonly #onClose = (): void => {
+    if (this.#state === "open" && !this.#framing.eof) {
+      this.#framing.enqueue({ outcome: "eof" }, this.#state);
+    }
+  };
+
+  readonly #onOutputError = (): void => {
+    if (this.#state === "open") {
+      this.#failAndClose("stdio output failed");
+      return;
+    }
+    if (this.#state === "new") this.#framing.recordFailure("stdio output failed");
+  };
+
+  readonly #onOutputClose = (): void => {
+    if (this.#state === "open") {
+      this.#failAndClose("stdio output closed");
+      return;
+    }
+    if (this.#state === "new") this.#framing.recordFailure("stdio output closed");
+  };
+
+  readonly #onSignal = (): void => {
+    if (this.#state === "open") this.#failAndClose("stdio interrupted");
+  };
+
+  readonly #onSuspendSignal = (): void => {
+    if (this.#state !== "open" || this.#jobControlPhase !== "active") return;
+    this.#jobControlPhase = "suspending";
+    try {
+      const report = this.#outputIo.modes.suspendSync();
+      if (report.errors.length > 0)
+        return this.#failAndClose(describeModeReport("stdio suspend failed", report));
+      this.#input.pause();
+      // Mark the physical boundary suspended before invoking the owner. The
+      // owner may synchronously deliver another signal while it stops the
+      // process; that signal must not replay session restoration.
+      this.#jobControlPhase = "suspended";
+      this.#jobControlStop?.();
+    } catch (cause: unknown) {
+      this.#failAndClose(`stdio suspend failed: ${describeCause(cause)}`);
+    }
+  };
+
+  readonly #onContinueSignal = (): void => {
+    if (this.#state !== "open" || this.#jobControlPhase !== "suspended") return;
+    this.#jobControlPhase = "resuming";
+    try {
+      const report = this.#outputIo.modes.resumeSync();
+      if (report.errors.length > 0)
+        return this.#failAndClose(describeModeReport("stdio resume failed", report));
+      this.#jobControlResume?.();
+      this.#input.resume();
+      this.#jobControlPhase = "active";
+    } catch (cause: unknown) {
+      this.#failAndClose(`stdio resume failed: ${describeCause(cause)}`);
+    }
+  };
+
+  readonly #onResize = (...arguments_: unknown[]): void => {
+    this.#onResizeCallback(...arguments_);
+  };
+
+  constructor(options: StdioLifecycleOptions) {
+    this.#input = options.input;
+    this.#inputFlow = options.inputFlow;
+    this.#inputIsTTY = options.inputIsTTY;
+    this.#framing = options.framing;
+    this.#jobControlSource = options.jobControlSource;
+    this.#jobControl = options.jobControl;
+    this.#jobControlStop = options.jobControlStop;
+    this.#jobControlResume = options.jobControlResume;
+    this.#modes = options.modes;
+    this.#onResizeCallback = options.onResize;
+    this.#output = options.output;
+    this.#outputIo = options.outputIo;
+    this.#outputIsTTY = options.outputIsTTY;
+    this.#rawMode = options.rawMode;
+    this.#resizeSource = options.resizeSource;
+    this.#screenMode = options.screenMode;
+    this.#signalSource = options.signalSource;
+    this.#surfaceId = options.surfaceId;
+  }
+
+  get state(): StdioHandleState {
+    return this.#state;
+  }
+
+  open(plan: PlatformOpenPlan): NodeTerminalHandleOpenResult {
+    if (this.#state !== "new") {
+      return Object.freeze({ outcome: "refused", reason: "stdio terminal handle is not new" });
+    }
+    if (
+      this.#screenMode === "split-footer" &&
+      (!this.#inputIsTTY || !this.#outputIsTTY || plan.kind === "open-plain")
+    ) {
+      return Object.freeze({
+        outcome: "refused",
+        reason: "split-footer requires an interactive TTY",
+      });
+    }
+    this.#activeModes =
+      plan.kind === "open-plain"
+        ? []
+        : this.#screenMode === "alternate-screen"
+          ? this.#modes
+          : this.#modes.filter((mode) => mode !== "alternateScreen");
+    this.#openRawMode = plan.kind !== "open-plain" && this.#rawMode;
+    this.#outputIo.beginModeOpen(this.#activeModes);
+    try {
+      if (this.#signalSource !== null) {
+        for (const signal of supportedSignals(this.#signalSource)) {
+          this.#signalSource.on(signal, this.#onSignal);
+          this.#attachedSignals.add(signal);
+        }
+      }
+      const jobControlSource = this.#resolveJobControlSource();
+      if (this.#jobControl && jobControlSource !== null) {
+        jobControlSource.on("SIGTSTP", this.#onSuspendSignal);
+        this.#jobControlAttached = true;
+        jobControlSource.on("SIGCONT", this.#onContinueSignal);
+      }
+      this.#outputIo.activateOutput();
+      this.#output.on("error", this.#onOutputError);
+      this.#output.on("close", this.#onOutputClose);
+      this.#outputIo.startModeBatch();
+      this.#outputIo.acquireModes(this.#activeModes, this.#surfaceId);
+      if (this.#framing.queueFailure !== null) throw new Error(this.#framing.queueFailure);
+      if (this.#openRawMode) this.#outputIo.acquireRaw(this.#surfaceId);
+      this.#input.on("data", this.#onData);
+      this.#input.on("end", this.#onEnd);
+      this.#input.on("error", this.#onError);
+      this.#input.on("close", this.#onClose);
+      if (this.#outputIsTTY) {
+        this.#output.on("resize", this.#onResize);
+        this.#outputResizeAttached = true;
+      }
+      if (this.#resizeSource !== null) {
+        this.#resizeSource.on("SIGWINCH", this.#onResize);
+        this.#resizeSourceAttached = true;
+      }
+      this.#inputFlow.start();
+      if (this.#framing.queueFailure !== null) throw new Error(this.#framing.queueFailure);
+      this.#state = "open";
+      return Object.freeze({ outcome: "opened" });
+    } catch (cause: unknown) {
+      const failures: CleanupFailure[] = [];
+      this.#detachSignal(failures);
+      this.#detachStreams(failures);
+      recordCleanupFailure(failures, "pause", () => this.#inputFlow.release());
+      this.#restoreAfterOutput(failures);
+      failures.push({ cause, stage: "open" });
+      this.#state = "closed";
+      return Object.freeze({
+        outcome: "refused",
+        reason: describeCleanupFailures(failures),
+      });
+    }
+  }
+
+  close(_plan: PlatformTeardownPlan): NodeTerminalHandleCloseResult {
+    if (this.#closeResult !== null) return this.#closeResult;
+    if (this.#state === "new") {
+      this.#state = "closed";
+      this.#closeResult = Object.freeze({ outcome: "closed" });
+      return this.#closeResult;
+    }
+    return this.#closeInternal();
+  }
+
+  #closeInternal(): NodeTerminalHandleCloseResult {
+    this.#state = "closing";
+    const failures: CleanupFailure[] = [];
+    this.#detachSignal(failures);
+    this.#detachStreams(failures, this.#screenMode === "split-footer");
+    recordCleanupFailure(failures, "output", () => this.#outputIo.flush());
+    recordCleanupFailure(failures, "pause", () => this.#inputFlow.release());
+    this.#restoreAfterOutput(failures);
+    if (this.#outputIo.restoreError !== null) {
+      failures.push({ cause: this.#outputIo.restoreError, stage: "output" });
+    }
+    if (this.#outputIo.pending) {
+      failures.push({
+        cause: new Error("stdio captured output is waiting for write settlement"),
+        stage: "output",
+      });
+    }
+    const result: NodeTerminalHandleCloseResult =
+      failures.length === 0
+        ? Object.freeze({ outcome: "closed" })
+        : Object.freeze({ outcome: "uncertain", reason: describeCleanupFailures(failures) });
+    this.#state = "closed";
+    if (result.outcome === "closed") this.#closeResult = result;
+    this.#framing.close();
+    return result;
+  }
+
+  #restoreAfterOutput(failures: CleanupFailure[]): void {
+    if (this.#screenMode !== "split-footer") {
+      recordCleanupFailure(failures, "mode", () =>
+        this.#outputIo.restoreModes(this.#activeModes),
+      );
+      recordCleanupFailure(failures, "raw", () => this.#outputIo.restoreInput());
+      return;
+    }
+    this.#outputIo.restoreWhenSettled(
+      () => {
+        this.#detachResize(failures);
+        return this.#outputIo.restoreModes(this.#activeModes);
+      },
+      () => this.#outputIo.restoreInput(),
+    );
+  }
+
+  #failAndClose(reason: string): void {
+    if (this.#state !== "open") return;
+    this.#framing.fail(reason);
+    this.#closeInternal();
+  }
+
+  #detachStreams(failures: CleanupFailure[], keepResize = false): void {
+    for (const [stream, event, listener] of [
+      [this.#input, "data", this.#onData],
+      [this.#input, "end", this.#onEnd],
+      [this.#input, "error", this.#onError],
+      [this.#input, "close", this.#onClose],
+      [this.#output, "error", this.#onOutputError],
+      [this.#output, "close", this.#onOutputClose],
+    ] as const) {
+      try {
+        stream.removeListener(event, listener);
+      } catch (cause: unknown) {
+        failures.push({ cause, stage: "detach" });
+      }
+    }
+    if (!keepResize) this.#detachResize(failures);
+  }
+
+  #detachResize(failures: CleanupFailure[]): void {
+    if (this.#outputResizeAttached) {
+      recordCleanupFailure(failures, "detach", () => {
+        this.#output.removeListener("resize", this.#onResize);
+        this.#outputResizeAttached = false;
+      });
+    }
+    const resizeSource = this.#resizeSource;
+    if (this.#resizeSourceAttached && resizeSource !== null) {
+      recordCleanupFailure(failures, "detach", () => {
+        resizeSource.removeListener("SIGWINCH", this.#onResize);
+        this.#resizeSourceAttached = false;
+      });
+    }
+  }
+
+  #detachSignal(failures: CleanupFailure[]): void {
+    const signalSource = this.#signalSource;
+    const jobControlSource = this.#resolveJobControlSource();
+    if (this.#attachedSignals.size === 0 && !this.#jobControlAttached) return;
+    if (signalSource !== null) {
+      for (const signal of this.#attachedSignals) {
+        try {
+          signalSource.removeListener(signal, this.#onSignal);
+          this.#attachedSignals.delete(signal);
+        } catch (cause: unknown) {
+          failures.push({ cause, stage: "detach" });
+        }
+      }
+    }
+    if (this.#jobControlAttached && jobControlSource !== null) {
+      try {
+        jobControlSource.removeListener("SIGTSTP", this.#onSuspendSignal);
+        jobControlSource.removeListener("SIGCONT", this.#onContinueSignal);
+        this.#jobControlAttached = false;
+      } catch (cause: unknown) {
+        failures.push({ cause, stage: "detach" });
+      }
+    }
+  }
+
+  #resolveJobControlSource(): StdioJobControlSignalSource | null {
+    if (this.#jobControlSource !== null) return this.#jobControlSource;
+    if (this.#signalSource === null) return null;
+    return asJobControlSignalSource(this.#signalSource);
+  }
+}

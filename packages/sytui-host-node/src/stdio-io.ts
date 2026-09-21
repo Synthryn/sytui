@@ -1,0 +1,201 @@
+import { CapturedOutput, createOutputWriter } from "./captured-output.ts";
+import { ModeLeaseManager, type ModeController, type ModeLeaseError } from "./mode-lease.ts";
+import type { StdioTerminalMode } from "./stdio-mode.ts";
+import {
+  concatBytes,
+  describeCause,
+  fromTerminalMode,
+  modeReportError,
+  streamIsRaw,
+  toTerminalMode,
+} from "./stdio-utils.ts";
+import type { StdioInputStream, StdioOutputStream } from "./stdio.ts";
+import type { TerminalScreenGeometry, TerminalScreenOptions } from "./screen.ts";
+import { createStdioWriter } from "./stdio-writer.ts";
+import type { WriterSink } from "./writer.ts";
+
+const MODE_SEQUENCES: Readonly<
+  Record<StdioTerminalMode, Readonly<{ readonly disable: string; readonly enable: string }>>
+> = Object.freeze({
+  alternateScreen: Object.freeze({ disable: "\u001b[?1049l", enable: "\u001b[?1049h" }),
+  bracketedPaste: Object.freeze({ disable: "\u001b[?2004l", enable: "\u001b[?2004h" }),
+  cursor: Object.freeze({ disable: "\u001b[?25h", enable: "\u001b[?25l" }),
+  mouse: Object.freeze({
+    disable: "\u001b[?1006l\u001b[?1002l",
+    enable: "\u001b[?1002h\u001b[?1006h",
+  }),
+});
+
+export interface StdioOutputIoOptions {
+  readonly getGeometry: () => TerminalScreenGeometry;
+  readonly input: StdioInputStream;
+  readonly output: StdioOutputStream;
+  readonly screen: TerminalScreenOptions;
+}
+
+/** Owns terminal bytes, mode leases, and captured output restoration. */
+export class StdioOutputIo {
+  readonly #input: StdioInputStream;
+  readonly #output: StdioOutputStream;
+  readonly #screen: TerminalScreenOptions;
+  readonly #capturedOutput: CapturedOutput;
+  readonly #sink: WriterSink;
+  readonly #modeManager: ModeLeaseManager;
+  #modeBatch: Uint8Array[] | null = null;
+  #openedModes = false;
+  #openedRaw = false;
+
+  constructor(options: StdioOutputIoOptions) {
+    this.#input = options.input;
+    this.#output = options.output;
+    this.#screen = options.screen;
+    this.#capturedOutput = new CapturedOutput(
+      createOutputWriter(this.#output),
+      options.getGeometry,
+      this.#screen,
+      this.#output,
+    );
+    this.#sink = createStdioWriter(this.#output, (bytes) => this.writeFrame(bytes));
+    this.#modeManager = new ModeLeaseManager(this.#createModeController());
+  }
+
+  get modes(): ModeLeaseManager {
+    return this.#modeManager;
+  }
+
+  get sink(): WriterSink {
+    return this.#sink;
+  }
+
+  beginModeOpen(activeModes: readonly StdioTerminalMode[]): void {
+    this.#openedModes = activeModes.length > 0;
+  }
+
+  startModeBatch(): void {
+    this.#modeBatch = [];
+  }
+
+  activateOutput(): void {
+    this.#capturedOutput.patch(this.#output);
+    this.#capturedOutput.activate();
+  }
+
+  acquireModes(activeModes: readonly StdioTerminalMode[], surfaceId: string): void {
+    for (const mode of activeModes) {
+      this.#modeManager.acquireSync(toTerminalMode(mode), {
+        surfaceId,
+        surfaceKind: "fullscreen",
+      });
+    }
+    this.#flushModeBatch();
+  }
+
+  acquireRaw(surfaceId: string): void {
+    if (typeof this.#input.setRawMode !== "function") return;
+    this.#modeManager.acquireSync("raw", {
+      surfaceId,
+      surfaceKind: "fullscreen",
+    });
+    this.#openedRaw = true;
+  }
+
+  restoreModes(activeModes: readonly StdioTerminalMode[]): Error | undefined {
+    if (!this.#openedModes) return undefined;
+    try {
+      const failures: ModeLeaseError[] = [];
+      for (const mode of activeModes.toReversed()) {
+        const report = this.#modeManager.restoreModeSync(toTerminalMode(mode));
+        failures.push(...report.errors);
+      }
+      if (failures.length > 0) throw modeReportError({ restored: [], errors: failures });
+      this.#openedModes = false;
+    } catch (cause: unknown) {
+      return cause instanceof Error ? cause : new Error(describeCause(cause));
+    }
+  }
+
+  restoreInput(): Error | undefined {
+    if (!this.#openedRaw) {
+      this.#closeModeManagerIfIdle();
+      return undefined;
+    }
+    try {
+      const report = this.#modeManager.restoreModeSync("raw");
+      if (report.errors.length > 0) throw modeReportError(report);
+      this.#openedRaw = false;
+      this.#closeModeManagerIfIdle();
+    } catch (cause: unknown) {
+      return cause instanceof Error ? cause : new Error(describeCause(cause));
+    }
+  }
+
+  restoreWhenSettled(
+    restoreModes: () => Error | undefined,
+    restoreInput: () => Error | undefined,
+  ): void {
+    this.#capturedOutput.restoreWhenSettled(this.#output, restoreModes, restoreInput);
+  }
+
+  flush(): void {
+    this.#capturedOutput.flush();
+  }
+
+  writeFrame(bytes: Uint8Array): boolean | Promise<void> {
+    return this.#capturedOutput.writeFrame(bytes);
+  }
+
+  get pending(): boolean {
+    return this.#capturedOutput.pending;
+  }
+
+  get restoreError(): unknown {
+    return this.#capturedOutput.restoreError;
+  }
+
+  #createModeController(): ModeController {
+    return {
+      read: (mode) => {
+        if (mode === "raw") return streamIsRaw(this.#input) ? "enabled" : "disabled";
+        return "unknown";
+      },
+      set: (mode, enabled) => {
+        if (mode === "raw") {
+          if (typeof this.#input.setRawMode !== "function") {
+            throw new Error("stdio input does not support raw mode");
+          }
+          this.#input.setRawMode(enabled);
+          return;
+        }
+        const stdioMode = fromTerminalMode(mode);
+        if (stdioMode === null) throw new Error(`stdio mode is not supported: ${mode}`);
+        const sequence = MODE_SEQUENCES[stdioMode][enabled ? "enable" : "disable"];
+        const bytes = new TextEncoder().encode(sequence);
+        if (this.#modeBatch !== null) {
+          this.#modeBatch.push(bytes);
+          return;
+        }
+        this.#capturedOutput.writeControl(bytes);
+      },
+    };
+  }
+
+  #flushModeBatch(): void {
+    const batch = this.#modeBatch;
+    this.#modeBatch = null;
+    if (batch === null) return;
+    const bytes = concatBytes(batch);
+    if (bytes.byteLength > 0) this.#capturedOutput.writeControl(bytes);
+  }
+
+  #closeModeManagerIfIdle(): void {
+    if (
+      this.#modeManager.snapshot.leases.some(
+        (lease) => lease.count > 0 || lease.state === "restoring",
+      )
+    ) {
+      return;
+    }
+    const report = this.#modeManager.closeSync();
+    if (report.errors.length > 0) throw modeReportError(report);
+  }
+}

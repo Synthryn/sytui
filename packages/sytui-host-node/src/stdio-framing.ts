@@ -1,0 +1,212 @@
+import type { NodeTerminalHandleReadResult } from "./host-node-contracts.ts";
+import {
+  admittedInput,
+  inputRemainderByteLengthWithOverflow,
+  isInputRemainderEmpty,
+  toInputRemainder,
+  toInputRemainderValue,
+  MAX_QUEUED_INPUT_BYTES,
+  type InputRemainder,
+  type QueuedInput,
+  type QueuedRead,
+} from "./stdio-utils.ts";
+import type { StdioHandleState } from "./stdio-lifecycle.ts";
+
+const MAX_QUEUED_READS = 256;
+const INPUT_QUEUE_OVERFLOW_REASON = "stdio input queue capacity exceeded";
+
+type PendingRead = (result: NodeTerminalHandleReadResult) => void;
+
+/** Frames input chunks and terminal events into bounded, ordered reads. */
+export class StdioInputFraming {
+  readonly #queuedReads: QueuedRead[] = [];
+  readonly #pendingReads: PendingRead[] = [];
+  #eof = false;
+  #queueFailure: string | null = null;
+  #queuedLosslessReads = 0;
+  #queuedResizeIndex = -1;
+  #queuedInputBytes = 0;
+  #resizeGeneration = 0;
+
+  get eof(): boolean {
+    return this.#eof;
+  }
+
+  get queueFailure(): string | null {
+    return this.#queueFailure;
+  }
+
+  /** Preserve a pre-open stream failure without resolving or clearing reads. */
+  recordFailure(reason: string): void {
+    this.#queueFailure ??= reason;
+  }
+
+  read(state: StdioHandleState): Promise<NodeTerminalHandleReadResult> {
+    if (this.#queueFailure !== null) {
+      return Promise.resolve({ outcome: "unavailable", reason: this.#queueFailure });
+    }
+    if (state !== "open") {
+      return Promise.resolve({ outcome: "unavailable", reason: "stdio terminal handle is closed" });
+    }
+    const queued = this.#queuedReads.shift();
+    if (queued !== undefined) {
+      if (this.#queuedResizeIndex >= 0) this.#queuedResizeIndex -= 1;
+      if (queued.outcome === "resize") this.#queuedResizeIndex = -1;
+      if (queued.outcome !== "resize") this.#queuedLosslessReads -= 1;
+      if (queued.outcome !== "input") return Promise.resolve(queued);
+      this.#queuedInputBytes -= queued.retainedBytes;
+      if (!isInputRemainderEmpty(queued.remainder)) {
+        const continuation = admittedInput(
+          queued.remainder,
+          queued.retainedBytes - queued.input.byteLength,
+        );
+        if (continuation !== null) {
+          this.#queuedReads.unshift(continuation);
+          this.#queuedInputBytes += continuation.retainedBytes;
+          this.#queuedLosslessReads += 1;
+          if (this.#queuedResizeIndex >= 0) this.#queuedResizeIndex += 1;
+        }
+      }
+      return Promise.resolve({ outcome: "input", input: queued.input });
+    }
+    if (this.#eof) return Promise.resolve({ outcome: "eof" });
+    return new Promise<NodeTerminalHandleReadResult>((resolve) => {
+      this.#pendingReads.push(resolve);
+    });
+  }
+
+  enqueue(result: NodeTerminalHandleReadResult, state: StdioHandleState): void {
+    if (this.#queueFailure !== null || state === "closing" || state === "closed") return;
+    if (this.#eof && result.outcome !== "eof") return;
+    if (result.outcome === "eof") this.#eof = true;
+    if (result.outcome === "input") {
+      this.#enqueueInput(toInputRemainder(result.input), state);
+      return;
+    }
+    if (result.outcome === "resize") {
+      this.#enqueueResize(result);
+      return;
+    }
+    const normalized = Object.freeze(result);
+    const pending = this.#pendingReads.shift();
+    if (pending !== undefined) {
+      pending(normalized);
+      return;
+    }
+    if (this.#queuedLosslessReads >= MAX_QUEUED_READS) {
+      this.#queuedReads.length = 0;
+      this.#queuedInputBytes = this.#queuedLosslessReads = 0;
+      this.#queuedResizeIndex = -1;
+      this.#queueFailure = INPUT_QUEUE_OVERFLOW_REASON;
+      return;
+    }
+    this.#queuedReads.push(normalized);
+    this.#queuedLosslessReads += 1;
+  }
+
+  acceptChunk(value: unknown, state: StdioHandleState): void {
+    const input = toInputRemainderValue(value);
+    if (input === null) {
+      this.enqueue({ outcome: "unavailable", reason: "stdio input was not bytes or text" }, state);
+      return;
+    }
+    this.#enqueueInput(input, state);
+  }
+
+  noteResize(): void {
+    if (this.#resizeGeneration >= 0) this.#resizeGeneration += 1;
+  }
+
+  consumeStartupResizeEvidence(state: StdioHandleState): void {
+    if (state !== "open" || this.#resizeGeneration < 0) return;
+    this.#resizeGeneration = -this.#resizeGeneration - 1;
+    const queued = this.#queuedReads[this.#queuedResizeIndex];
+    if (queued?.outcome !== "resize") return;
+    this.#queuedReads.splice(this.#queuedResizeIndex, 1);
+    this.#queuedResizeIndex = -1;
+  }
+
+  /** Resolve waiters and discard buffered events after a terminal closes. */
+  close(): void {
+    this.resolvePending({ outcome: "unavailable", reason: "stdio terminal handle is closed" });
+    this.#queuedReads.length = 0;
+    this.#queuedInputBytes = this.#queuedLosslessReads = 0;
+    this.#queuedResizeIndex = -1;
+  }
+
+  resolvePending(result: NodeTerminalHandleReadResult): void {
+    while (this.#pendingReads.length > 0) {
+      this.#pendingReads.shift()?.(result);
+    }
+  }
+
+  fail(reason: string): void {
+    if (this.#queueFailure !== null || this.#eof) return;
+    this.#queueFailure = reason;
+    this.#queuedReads.length = 0;
+    this.resolvePending({ outcome: "unavailable", reason });
+    this.#queuedInputBytes = this.#queuedLosslessReads = 0;
+    this.#queuedResizeIndex = -1;
+  }
+
+  #enqueueQueuedInput(input: QueuedInput): void {
+    if (
+      this.#queuedLosslessReads >= MAX_QUEUED_READS ||
+      this.#queuedInputBytes + input.retainedBytes > MAX_QUEUED_INPUT_BYTES
+    ) {
+      this.fail(INPUT_QUEUE_OVERFLOW_REASON);
+      return;
+    }
+    this.#queuedReads.push(input);
+    this.#queuedInputBytes += input.retainedBytes;
+    this.#queuedLosslessReads += 1;
+  }
+
+  #enqueueInput(input: InputRemainder, state: StdioHandleState): void {
+    if (
+      this.#queueFailure !== null ||
+      state === "closing" ||
+      state === "closed" ||
+      this.#eof
+    ) {
+      return;
+    }
+    const retainedBytes = inputRemainderByteLengthWithOverflow(input, MAX_QUEUED_INPUT_BYTES);
+    if (retainedBytes > MAX_QUEUED_INPUT_BYTES) {
+      this.fail(INPUT_QUEUE_OVERFLOW_REASON);
+      return;
+    }
+    const admitted = admittedInput(input, retainedBytes);
+    if (admitted === null) return;
+    const pending = this.#pendingReads.shift();
+    if (pending !== undefined) {
+      pending(Object.freeze({ outcome: "input", input: admitted.input }));
+      if (!isInputRemainderEmpty(admitted.remainder)) {
+        const continuation = admittedInput(
+          admitted.remainder,
+          admitted.retainedBytes - admitted.input.byteLength,
+        );
+        if (continuation !== null) this.#enqueueQueuedInput(continuation);
+      }
+      return;
+    }
+    this.#enqueueQueuedInput(admitted);
+  }
+
+  #enqueueResize(
+    result: Extract<NodeTerminalHandleReadResult, { readonly outcome: "resize" }>,
+  ): void {
+    const normalized = Object.freeze(result);
+    if (this.#queuedResizeIndex >= 0) {
+      this.#queuedReads[this.#queuedResizeIndex] = normalized;
+      return;
+    }
+    const pending = this.#pendingReads.shift();
+    if (pending !== undefined) {
+      pending(normalized);
+      return;
+    }
+    this.#queuedResizeIndex = this.#queuedReads.length;
+    this.#queuedReads.push(normalized);
+  }
+}
