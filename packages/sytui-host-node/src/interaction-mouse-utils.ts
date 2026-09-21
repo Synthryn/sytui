@@ -12,7 +12,7 @@ import {
   success,
 } from "./interaction-dispatch-support.ts";
 import type { ActivePointerState } from "./interaction-pointer-state.ts";
-import type { MouseDispatchOptions, PreparedMouseEvent } from "./interaction-mouse.ts";
+import type { MouseDispatchOptions, PreparedMouseEvent } from "./interaction-mouse-model.ts";
 
 export function pointerCommandTarget(prepared: PreparedMouseEvent): bigint | null {
   if (
