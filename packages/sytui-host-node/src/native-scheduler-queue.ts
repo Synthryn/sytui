@@ -15,7 +15,7 @@ import {
   type NativeSliceDrainReport,
   type NativeSlicePriority,
 } from "./native-scheduler-validation.ts";
-import { isNativeUint8Array } from "./native-safe.ts";
+import { isNativeUint8Array, nativeFailure } from "./native-safe.ts";
 import type { NativeSliceSchedulerState } from "./native-scheduler-state.ts";
 import type { NativeSliceCommitSubmission } from "./native-scheduler-types.ts";
 
@@ -262,9 +262,7 @@ export class NativeSliceSchedulerQueue {
     try {
       transaction = acknowledgement.transaction;
     } catch (error: unknown) {
-      const failure = new Error("native commit acknowledgement transaction is invalid", {
-        cause: error,
-      });
+      const failure = nativeFailure(error, "native commit acknowledgement transaction is invalid");
       this.#handlers.failTerminal(failure);
       throw failure;
     }

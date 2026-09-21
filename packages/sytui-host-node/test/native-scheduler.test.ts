@@ -1227,6 +1227,32 @@ describe("native slice scheduler", () => {
     expect(fixture.disposed()).toBe(true);
   });
 
+  it("preserves an acknowledgement transaction getter failure", async () => {
+    const fixture = fakeSession([{ kind: "commit", transaction: "seed", nodeCount: 0 }]);
+    const sentinel = new Error("transaction getter failed");
+    const acknowledgement = {
+      accepted: true,
+      get transaction(): string {
+        throw sentinel;
+      },
+      queued: 1,
+      woke: true,
+    };
+    const terminalFailures: unknown[] = [];
+    const scheduler = new NativeSliceScheduler({
+      session: {
+        ...fixture.session,
+        commit: () => acknowledgement,
+      },
+      onTerminalFailure: (error) => terminalFailures.push(error),
+      reconcile: () => Uint8Array.of(1),
+    });
+
+    await expect(scheduler.wake()).rejects.toBe(sentinel);
+    expect(terminalFailures).toEqual([sentinel]);
+    await expect(scheduler.disposeAsync()).rejects.toBe(sentinel);
+  });
+
   it("recovers an identified ordinary admission while a full-frame admission is pending", async () => {
     const failure = new Error("native ordinary worker failed beside a full-frame admission");
     const fixture = concurrentAdmissionFailureFixture(failure);
