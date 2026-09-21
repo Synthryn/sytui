@@ -1,0 +1,302 @@
+use super::types::*;
+use super::*;
+
+impl NativeSession {
+    pub fn commit_handle(&self, bytes: &[u8]) -> BindingResult<CommitAck> {
+        let viewport = {
+            let state = self
+                .state
+                .lock()
+                .map_err(|_| BindingError::internal("native session state lock is poisoned"))?;
+            if state.disposed {
+                return Err(BindingError::invalid_state("native session is already disposed"));
+            }
+            state.ensure_worker_available()?;
+            ViewportSnapshot { columns: state.frame_columns, rows: state.frame_rows }
+        };
+        self.commit_with_context_handle(
+            bytes,
+            NativeCommitContext {
+                session_generation: String::from("1"),
+                scene_revision: String::from("0"),
+                root_epoch: String::from("0"),
+                columns: u32::from(viewport.columns),
+                rows: u32::from(viewport.rows),
+                frame: None,
+                style_states: None,
+                target_bindings: None,
+                overlays: None,
+                color_depth: None,
+                no_color: None,
+                profile: None,
+                unicode_profile: None,
+                capability_snapshot: None,
+                reduced_motion: None,
+                modes: None,
+                full_frame: None,
+                recovery_of_transaction: None,
+                selection: None,
+            },
+        )
+    }
+
+    pub fn commit_with_context_handle(
+        &self,
+        bytes: &[u8],
+        context: NativeCommitContext,
+    ) -> BindingResult<CommitAck> {
+        let batch = MutationBatch::decode(bytes).map_err(|error| {
+            BindingError::invalid_input(format!("invalid mutation batch: {error}"))
+        })?;
+        let context = CommitContext::from_context(context)?;
+        self.commit_batch_with_context_handle(batch, context)
+    }
+
+    #[cfg(feature = "napi")]
+    pub fn commit_custom_paint_handle(
+        &self,
+        mutation: NativeCustomPaintMutation,
+        context: CommitContext,
+    ) -> BindingResult<CommitAck> {
+        let NativeCustomPaintMutation { handle, transaction, value } = mutation;
+        let batch = MutationBatch::new(
+            CURRENT_PROTOCOL_REVISION,
+            vec![Mutation::SetCustomPaint { handle, value }, Mutation::Commit { transaction }],
+        )
+        .map_err(|error| {
+            BindingError::invalid_input(format!("invalid custom paint mutation: {error}"))
+        })?;
+        self.commit_batch_with_context_handle(batch, context)
+    }
+
+    fn commit_batch_with_context_handle(
+        &self,
+        batch: MutationBatch,
+        context: CommitContext,
+    ) -> BindingResult<CommitAck> {
+        let transaction = batch
+            .operations()
+            .iter()
+            .find_map(|operation| match operation {
+                Mutation::Commit { transaction } => Some(transaction.get()),
+                _ => None,
+            })
+            .ok_or_else(|| BindingError::invalid_input("mutation batch has no commit"))?;
+        let resident_bytes = pending_commit_resident_bytes(&batch, &context)?;
+
+        let _dispatch = self
+            .wake_dispatch
+            .lock()
+            .map_err(|_| BindingError::internal("native session wake dispatch lock is poisoned"))?;
+        let (queued, should_wake) = {
+            let mut state = self
+                .state
+                .lock()
+                .map_err(|_| BindingError::internal("native session state lock is poisoned"))?;
+            if state.disposed {
+                return Err(BindingError::invalid_state("native session is already disposed"));
+            }
+            state.ensure_worker_available()?;
+            let recovery_transaction = state.recovery_transaction;
+            let recovery = if state.output_desynchronized {
+                if !context.full_frame
+                    || context.recovery_of_transaction != recovery_transaction
+                    || recovery_transaction.is_none()
+                {
+                    return Err(output_recovery_error());
+                }
+                if context.recovery_of_transaction == Some(transaction) {
+                    return Err(BindingError::invalid_input(
+                        "native recovery commit must use a new transaction",
+                    ));
+                }
+                true
+            } else {
+                if context.recovery_of_transaction.is_some() {
+                    return Err(BindingError::invalid_state(
+                        "native recovery commit has no desynchronized output to recover",
+                    ));
+                }
+                false
+            };
+            if recovery && state.full_frame_pending {
+                return Err(output_recovery_error());
+            }
+            // Keep one bounded slot available for the recovery witness. Work
+            // admitted before the failure may already fill the ordinary
+            // queue, but recovery must still be able to cross the barrier.
+            let queue_limit =
+                if recovery { state.event_limit.saturating_add(1) } else { state.event_limit };
+            if state.pending_work_len() >= queue_limit {
+                return Err(BindingError::invalid_state("native session event queue is full"));
+            }
+            let next_pending_work_bytes = state.checked_pending_work_total(resident_bytes)?;
+            let was_empty = !state.has_pending_work();
+            let viewport = context.viewport();
+            let pixel_authority_epoch = self.pixel_surfaces.invalidate_authority(1)?;
+            if recovery {
+                state.full_frame_pending = true;
+            }
+            state.work.push_back(PendingWork::Commit(PendingCommit {
+                batch,
+                context,
+                viewport,
+                transaction,
+                recovery_for: recovery_transaction.filter(|_| recovery),
+                pixel_authority_epoch,
+                resident_bytes,
+            }));
+            state.pending_work_bytes = next_pending_work_bytes;
+            // A recovery commit is the only work that can run while output is
+            // desynchronized. It must publish a fresh wake edge even though
+            // the failed completion or queued work keeps the session non-empty.
+            (state.pending_commit_len(), was_empty || recovery)
+        };
+        self.worker.notify();
+        if should_wake {
+            self.wake_count.fetch_add(1, Ordering::AcqRel);
+            self.dispatch_wake_locked()?;
+        }
+
+        Ok(CommitAck {
+            accepted: true,
+            transaction: transaction.to_string(),
+            queued: u32::try_from(queued).unwrap_or(u32::MAX),
+            woke: should_wake,
+        })
+    }
+
+    #[cfg(feature = "napi")]
+    pub fn render_custom_surface_handle(
+        &self,
+        input: CustomSurfaceRenderInput,
+    ) -> BindingResult<CustomSurfaceRenderOutput> {
+        {
+            let state = self
+                .state
+                .lock()
+                .map_err(|_| BindingError::internal("native session state lock is poisoned"))?;
+            if state.disposed {
+                return Err(BindingError::invalid_state("native session is already disposed"));
+            }
+            state.ensure_worker_available()?;
+        }
+        render_custom_surface(input)
+            .map_err(|error| BindingError::cell_surface(error.kind(), error.message()))
+    }
+
+    pub fn drain_events_handle(&self, maximum: u32) -> BindingResult<Vec<NativeEvent>> {
+        let maximum = usize::try_from(maximum)
+            .map_err(|_| BindingError::invalid_input("event drain count is out of range"))?;
+        let mut state = self
+            .state
+            .lock()
+            .map_err(|_| BindingError::internal("native session state lock is poisoned"))?;
+        if state.disposed {
+            return Err(BindingError::invalid_state("native session is already disposed"));
+        }
+        state.last_failed_commit_transaction = None;
+        state.last_failed_commit_requires_recovery = false;
+        let count = maximum.min(state.completed_event_visible_len());
+        if count == 0 {
+            return Ok(Vec::new());
+        }
+        if let Some(CompletedCommit::Error(failure)) = state.completed.front() {
+            let failure = failure.clone();
+            state.take_completed_front()?;
+            state.last_failed_commit_transaction = failure.transaction;
+            state.last_failed_commit_requires_recovery = failure.recovery_required;
+            drop(state);
+            self.worker.notify();
+            return Err(failure.error);
+        }
+        let mut events = Vec::with_capacity(count);
+        while events.len() < count {
+            match state.take_completed_front()? {
+                Some(CompletedCommit::Event { event, .. }) => events.push(event.into_native()?),
+                Some(CompletedCommit::Error(failure)) => {
+                    state.completed.push_front(CompletedCommit::Error(failure));
+                    break;
+                }
+                None => {
+                    return Err(BindingError::internal("native commit completion queue changed"));
+                }
+            }
+        }
+        drop(state);
+        self.worker.notify();
+        Ok(events)
+    }
+
+    /// Clones the next bounded commit-event drain without consuming it.
+    pub fn preview_events_handle(&self, maximum: u32) -> BindingResult<Vec<NativeEvent>> {
+        let maximum = usize::try_from(maximum)
+            .map_err(|_| BindingError::invalid_input("event preview count is out of range"))?;
+        let state = self
+            .state
+            .lock()
+            .map_err(|_| BindingError::internal("native session state lock is poisoned"))?;
+        if state.disposed {
+            return Err(BindingError::invalid_state("native session is already disposed"));
+        }
+        if let Some(CompletedCommit::Error(failure)) = state.completed.front() {
+            return Err(failure.error.clone());
+        }
+        let mut events = Vec::with_capacity(maximum.min(state.completed_event_visible_len()));
+        for completed in state.completed.iter().take(maximum) {
+            if !SessionState::completed_event_visible(&state, completed) {
+                break;
+            }
+            match completed {
+                CompletedCommit::Event { event, .. } => events.push(event.to_native()?),
+                CompletedCommit::Error(_) => break,
+            }
+        }
+        Ok(events)
+    }
+
+    /// Returns the transaction associated with the most recently drained
+    /// commit failure, if the failure came from an admitted mutation batch.
+    /// The value is consumed so a later drain error cannot be mistaken for the
+    /// same failed admission.
+    pub fn failed_commit_transaction_handle(&self) -> BindingResult<Option<String>> {
+        let mut state = self
+            .state
+            .lock()
+            .map_err(|_| BindingError::internal("native session state lock is poisoned"))?;
+        if state.disposed {
+            return Err(BindingError::invalid_state("native session is already disposed"));
+        }
+        let transaction = state.last_failed_commit_transaction.take();
+        state.last_failed_commit_requires_recovery = false;
+        Ok(transaction.map(|transaction| transaction.to_string()))
+    }
+
+    /// Returns whether the most recently drained commit failure needs a full
+    /// frame before native output can resume. The witness is consumed by
+    /// `failed_commit_transaction_handle` after the host reads this flag.
+    pub fn failed_commit_requires_recovery_handle(&self) -> BindingResult<bool> {
+        let state = self
+            .state
+            .lock()
+            .map_err(|_| BindingError::internal("native session state lock is poisoned"))?;
+        if state.disposed {
+            return Err(BindingError::invalid_state("native session is already disposed"));
+        }
+        Ok(state.last_failed_commit_requires_recovery)
+    }
+
+    /// Returns the transaction whose output requires a full-frame recovery,
+    /// without consuming the failure witness. Hosts use this live barrier
+    /// witness to queue work admitted between native failure and its wake.
+    pub fn output_recovery_transaction_handle(&self) -> BindingResult<Option<String>> {
+        let state = self
+            .state
+            .lock()
+            .map_err(|_| BindingError::internal("native session state lock is poisoned"))?;
+        if state.disposed {
+            return Err(BindingError::invalid_state("native session is already disposed"));
+        }
+        Ok(state.recovery_transaction.map(|transaction| transaction.to_string()))
+    }
+}

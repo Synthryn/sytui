@@ -17,10 +17,9 @@ use crate::{
     NativeSemanticTextProjection, NativeSemanticTextRange, NativeStyleSnapshot,
 };
 
-use super::{
-    CommitContext, EmittedCommand, NativeInputDispatch, NativeInputDispatcher, PendingInput,
-    SessionState, key_name, modifier_names,
-};
+use super::input::{key_name, modifier_names};
+use super::types::{CommitContext, PendingInput, SessionState};
+use super::worker::{EmittedCommand, NativeInputDispatch, NativeInputDispatcher};
 
 pub(super) fn focusable_node(engine: &Engine, handle: HostHandle) -> bool {
     engine.node(handle).ok().is_some_and(|node| {

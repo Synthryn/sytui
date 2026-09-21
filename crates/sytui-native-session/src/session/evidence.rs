@@ -1,0 +1,533 @@
+use super::input::*;
+use super::types::*;
+use super::*;
+
+impl NativeSession {
+    pub fn last_frame_revision_handle(&self) -> BindingResult<Option<u64>> {
+        let state = self
+            .state
+            .lock()
+            .map_err(|_| BindingError::internal("native session state lock is poisoned"))?;
+        if state.disposed {
+            return Err(BindingError::invalid_state("native session is already disposed"));
+        }
+        Ok(state.last_frame_revision)
+    }
+
+    pub fn last_applied_commit_handle(&self) -> BindingResult<Option<NativeAppliedCommit>> {
+        let state = self
+            .state
+            .lock()
+            .map_err(|_| BindingError::internal("native session state lock is poisoned"))?;
+        if state.disposed {
+            return Err(BindingError::invalid_state("native session is already disposed"));
+        }
+        state.last_applied_commit.as_ref().map(|applied| applied.applied.to_native()).transpose()
+    }
+
+    pub fn terminal_observation_handle(&self) -> BindingResult<Option<NativeTerminalObservation>> {
+        let state = self
+            .state
+            .lock()
+            .map_err(|_| BindingError::internal("native session state lock is poisoned"))?;
+        if state.disposed {
+            return Err(BindingError::invalid_state("native session is already disposed"));
+        }
+        Ok(state.terminal_observation.clone())
+    }
+
+    /// Resolves one cell through the Rust-owned retained hit-test index.
+    pub fn hit_test_handle(
+        &self,
+        column: u32,
+        row: u32,
+        pointer_id: Option<&str>,
+    ) -> BindingResult<Option<NativeHitTestReceipt>> {
+        let pointer_id = pointer_id
+            .map(|value| parse_binding_id(value, "hit-test pointer identifier", true))
+            .transpose()?;
+        let state = self
+            .state
+            .lock()
+            .map_err(|_| BindingError::internal("native session state lock is poisoned"))?;
+        if state.disposed {
+            return Err(BindingError::invalid_state("native session is already disposed"));
+        }
+        let Some(applied) = state.last_applied_commit.as_ref() else {
+            return Ok(None);
+        };
+        let witness = NativeHitTestWitness {
+            sequence: 0,
+            admission_id: None,
+            transaction: applied.transaction,
+            session_generation: applied.context.session_generation,
+            scene_revision: applied.context.scene_revision,
+            root_epoch: applied.context.root_epoch,
+            pointer_id: pointer_id.unwrap_or(0),
+        };
+        applied
+            .hit_test
+            .resolve_pointer_hit(pointer_id.unwrap_or(0), i64::from(column), i64::from(row))
+            .map_err(|error| {
+                BindingError::invalid_input(format!("native hit-test query failed: {error}"))
+            })?
+            .map(|result| {
+                native_hit_test_receipt(&result, &applied.context.target_bindings, witness)
+            })
+            .transpose()
+    }
+
+    /// Replaces generation-bound rounded masks on the latest applied hit map.
+    #[expect(
+        clippy::too_many_lines,
+        reason = "Mask replacement keeps witness, resident-byte, and hit-map updates atomic."
+    )]
+    pub fn set_hit_test_masks_handle(&self, masks: &[NativeHitTestMask]) -> BindingResult<bool> {
+        if masks.len() > MAX_TARGET_BINDINGS {
+            return Err(BindingError::invalid_input(
+                "native rounded hit mask evidence exceeds the bounded node limit",
+            ));
+        }
+        let total_bytes = masks.iter().try_fold(0usize, |total, mask| {
+            total.checked_add(mask.mask.data.len()).ok_or_else(|| {
+                BindingError::invalid_input("native rounded hit mask evidence size overflowed")
+            })
+        })?;
+        if total_bytes > MAX_NATIVE_TEST_HIT_MASK_BYTES {
+            return Err(BindingError::invalid_input(
+                "native rounded hit mask evidence exceeds its byte limit",
+            ));
+        }
+        let mut state = self
+            .state
+            .lock()
+            .map_err(|_| BindingError::internal("native session state lock is poisoned"))?;
+        if state.disposed {
+            return Err(BindingError::invalid_state("native session is already disposed"));
+        }
+        let completed_event_bytes = state.completed_event_bytes;
+        let maximum_output = state.maximum_output;
+        let applied_shared_by_completion =
+            state.last_applied_commit.as_ref().is_some_and(|applied| {
+                state.completed.iter().any(|completion| {
+                    completion
+                        .applied()
+                        .is_some_and(|candidate| Arc::ptr_eq(&applied.applied, candidate))
+                })
+            });
+        let Some(applied) = state.last_applied_commit.as_mut() else {
+            return Err(BindingError::invalid_state(
+                "native rounded hit masks require an applied commit",
+            ));
+        };
+        let geometry = &applied.applied.geometry;
+        let mut parsed = Vec::with_capacity(masks.len());
+        let mut updates = Vec::with_capacity(masks.len());
+        for mask in masks {
+            ensure_hit_witness(
+                mask.transaction.as_str(),
+                mask.session_generation.as_str(),
+                mask.scene_revision.as_str(),
+                mask.root_epoch.as_str(),
+                mask.columns,
+                mask.rows,
+                mask.geometry_hash.as_str(),
+                applied,
+            )?;
+            let index = geometry
+                .hit_regions
+                .iter()
+                .position(|region| same_geometry_target(&region.target, &mask.region))
+                .ok_or_else(|| {
+                    BindingError::invalid_input("native rounded hit mask region is absent or stale")
+                })?;
+            let region = geometry.hit_regions.get(index).ok_or_else(|| {
+                BindingError::internal("native rounded hit mask region index is stale")
+            })?;
+            if !same_geometry_target(&region.target, &mask.target) {
+                return Err(BindingError::invalid_input(
+                    "native rounded hit mask target is absent or stale",
+                ));
+            }
+            let rounded = native_rounded_mask(&mask.mask, region.clip_rect.as_ref())?;
+            parsed.push((index, rounded));
+            updates.push((index, mask.mask.clone()));
+        }
+        let mut hit_test = applied.hit_test.clone();
+        hit_test.replace_rounded_masks(&parsed).map_err(|error| {
+            BindingError::invalid_input(format!(
+                "native rounded hit mask replacement failed: {error}"
+            ))
+        })?;
+        let mut next_geometry = geometry.clone();
+        for (index, mask) in updates {
+            let region = next_geometry.hit_regions.get_mut(index).ok_or_else(|| {
+                BindingError::internal("native rounded hit mask region changed during update")
+            })?;
+            region.rounded_mask = Some(mask);
+        }
+        let previous_geometry_bytes = native_interaction_geometry_resident_bytes(geometry)?;
+        let next_geometry_bytes = native_interaction_geometry_resident_bytes(&next_geometry)?;
+        let next_applied_bytes = applied
+            .applied_resident_bytes
+            .checked_sub(previous_geometry_bytes)
+            .and_then(|bytes| bytes.checked_add(next_geometry_bytes))
+            .ok_or_else(|| {
+                BindingError::internal("native applied resident-byte accounting overflowed")
+            })?;
+        // `Arc::make_mut` splits the retained snapshot from an undrained
+        // completion. Keep the queued snapshot charged and add the new copy;
+        // after the completion drains, `take_completed_front` leaves exactly
+        // the new retained charge.
+        let next_completed_bytes = if applied_shared_by_completion {
+            completed_event_bytes.checked_add(next_applied_bytes).ok_or_else(|| {
+                BindingError::internal("native completed event resident-byte accounting overflowed")
+            })?
+        } else {
+            let without_previous = completed_event_bytes
+                .checked_sub(applied.applied_resident_bytes)
+                .ok_or_else(|| {
+                    BindingError::internal("native applied resident-byte accounting underflowed")
+                })?;
+            without_previous.checked_add(next_applied_bytes).ok_or_else(|| {
+                BindingError::internal("native completed event resident-byte accounting overflowed")
+            })?
+        };
+        if next_completed_bytes > maximum_output {
+            return Err(BindingError::invalid_state(
+                "native rounded hit mask evidence exceeds the resident byte limit",
+            ));
+        }
+        let applied_native = Arc::make_mut(&mut applied.applied);
+        applied_native.geometry = next_geometry;
+        applied.hit_test = hit_test;
+        applied.applied_resident_bytes = next_applied_bytes;
+        state.completed_event_bytes = next_completed_bytes;
+        Ok(true)
+    }
+
+    /// Captures a pointer against the current generation-bound hit map.
+    pub fn capture_pointer_handle(
+        &self,
+        request: &NativeHitTestCaptureRequest,
+    ) -> BindingResult<bool> {
+        let pointer_id =
+            parse_binding_id(&request.pointer_id, "pointer capture identifier", false)?;
+        let target = native_geometry_handle(&request.target, "pointer capture target")?;
+        let mut state = self
+            .state
+            .lock()
+            .map_err(|_| BindingError::internal("native session state lock is poisoned"))?;
+        if state.disposed {
+            return Err(BindingError::invalid_state("native session is already disposed"));
+        }
+        let Some(applied) = state.last_applied_commit.as_mut() else {
+            return Err(BindingError::invalid_state("pointer capture requires an applied commit"));
+        };
+        ensure_hit_witness(
+            &request.transaction,
+            &request.session_generation,
+            &request.scene_revision,
+            &request.root_epoch,
+            request.columns,
+            request.rows,
+            &request.geometry_hash,
+            applied,
+        )?;
+        if !same_geometry_target(&request.placement, &request.target) {
+            return Err(BindingError::invalid_input(
+                "native pointer capture placement does not bind its target",
+            ));
+        }
+        let placement_matches = applied.applied.geometry.placements.iter().any(|placement| {
+            placement.node == request.placement.node
+                && placement.generation == request.placement.generation
+                && placement.native_node == request.placement.native_node
+        });
+        let target_matches = applied.applied.geometry.hit_regions.iter().any(|region| {
+            same_geometry_target(&region.target, &request.target)
+                || same_geometry_target(&region.owner, &request.target)
+        });
+        if !placement_matches || !target_matches {
+            return Err(BindingError::invalid_input(
+                "native pointer capture placement or target is absent or stale",
+            ));
+        }
+        applied.hit_test.capture(pointer_id, target).map_err(|error| {
+            BindingError::invalid_input(format!("native pointer capture was rejected: {error}"))
+        })?;
+        Ok(true)
+    }
+
+    /// Releases a pointer capture only when its current witness still matches.
+    pub fn release_pointer_capture_handle(
+        &self,
+        request: &NativeHitTestReleaseRequest,
+    ) -> BindingResult<bool> {
+        let pointer_id =
+            parse_binding_id(&request.pointer_id, "pointer capture identifier", false)?;
+        let mut state = self
+            .state
+            .lock()
+            .map_err(|_| BindingError::internal("native session state lock is poisoned"))?;
+        if state.disposed {
+            return Err(BindingError::invalid_state("native session is already disposed"));
+        }
+        let Some(applied) = state.last_applied_commit.as_mut() else {
+            return Err(BindingError::invalid_state(
+                "pointer capture release requires an applied commit",
+            ));
+        };
+        ensure_hit_witness(
+            &request.transaction,
+            &request.session_generation,
+            &request.scene_revision,
+            &request.root_epoch,
+            request.columns,
+            request.rows,
+            &request.geometry_hash,
+            applied,
+        )?;
+        if !same_geometry_target(&request.placement, &request.target) {
+            return Err(BindingError::invalid_input(
+                "native pointer capture release placement does not bind its target",
+            ));
+        }
+        let expected = native_geometry_handle(&request.target, "pointer release target")?;
+        if applied.hit_test.captured(pointer_id) != Some(expected) {
+            return Err(BindingError::invalid_input(
+                "pointer capture release target does not match the retained capture",
+            ));
+        }
+        let placement_matches = applied.applied.geometry.placements.iter().any(|placement| {
+            placement.node == request.placement.node
+                && placement.generation == request.placement.generation
+                && placement.native_node == request.placement.native_node
+        });
+        let target_matches = applied.applied.geometry.hit_regions.iter().any(|region| {
+            same_geometry_target(&region.target, &request.target)
+                || same_geometry_target(&region.owner, &request.target)
+        });
+        if !placement_matches || !target_matches {
+            return Err(BindingError::invalid_input(
+                "native pointer capture release placement or target is absent or stale",
+            ));
+        }
+        Ok(applied.hit_test.release_capture(pointer_id).is_some())
+    }
+
+    /// Releases all pointer captures owned by one current generation-bound target.
+    pub fn release_target_handle(&self, target: &NativeGeometryTarget) -> BindingResult<bool> {
+        let target_handle = native_geometry_handle(target, "target release")?;
+        let mut state = self
+            .state
+            .lock()
+            .map_err(|_| BindingError::internal("native session state lock is poisoned"))?;
+        if state.disposed {
+            return Err(BindingError::invalid_state("native session is already disposed"));
+        }
+        let Some(applied) = state.last_applied_commit.as_mut() else {
+            return Err(BindingError::invalid_state("target release requires an applied commit"));
+        };
+        if !applied.applied.geometry.hit_regions.iter().any(|region| {
+            same_geometry_target(&region.target, target)
+                || same_geometry_target(&region.owner, target)
+        }) {
+            return Err(BindingError::invalid_input("target release target is absent or stale"));
+        }
+        applied.hit_test.release_target(target_handle);
+        Ok(true)
+    }
+
+    /// Returns the latest Rust-owned retained-tree and interaction snapshot.
+    pub fn authority_snapshot_handle(&self) -> BindingResult<Option<NativeAuthoritySnapshot>> {
+        let state = self
+            .state
+            .lock()
+            .map_err(|_| BindingError::internal("native session state lock is poisoned"))?;
+        if state.disposed {
+            return Err(BindingError::invalid_state("native session is already disposed"));
+        }
+        Ok(state.last_applied_commit.as_ref().map(|applied| {
+            let mut snapshot = applied.observables.clone();
+            snapshot.input.clone_from(&state.last_input_observation);
+            snapshot.events.clone_from(&state.last_event_observations);
+            snapshot
+        }))
+    }
+
+    pub fn wake_count_handle(&self) -> u64 {
+        self.wake_count.load(Ordering::Acquire)
+    }
+
+    pub fn pending_events_handle(&self) -> BindingResult<usize> {
+        let state = self
+            .state
+            .lock()
+            .map_err(|_| BindingError::internal("native session state lock is poisoned"))?;
+        if state.disposed {
+            return Err(BindingError::invalid_state("native session is already disposed"));
+        }
+        Ok(state.pending_commit_len())
+    }
+
+    pub fn pending_ready_events_handle(&self) -> BindingResult<usize> {
+        let state = self
+            .state
+            .lock()
+            .map_err(|_| BindingError::internal("native session state lock is poisoned"))?;
+        if state.disposed {
+            return Err(BindingError::invalid_state("native session is already disposed"));
+        }
+        Ok(state.completed_event_visible_len())
+    }
+
+    /// Wait for one exact commit completion without spinning on the state
+    /// mutex. This is used only by the synchronous component-test compatibility
+    /// boundary; production hosts use the wake-driven asynchronous scheduler.
+    pub fn wait_for_commit_handle(&self, transaction: &str) -> BindingResult<bool> {
+        let transaction = parse_binding_id(transaction, "commit transaction", false)?;
+        let transaction = transaction.to_string();
+        let deadline = completion_deadline();
+        let mut state = self
+            .state
+            .lock()
+            .map_err(|_| BindingError::internal("native session state lock is poisoned"))?;
+        loop {
+            if state.disposed {
+                return Err(BindingError::invalid_state("native session is already disposed"));
+            }
+            if state.completed.iter().any(|completion| match completion {
+                CompletedCommit::Event { event, .. } => {
+                    event.transaction == transaction
+                        && SessionState::completed_event_visible(&state, completion)
+                }
+                // An error is always the next drainable completion. Let the
+                // caller drain it so the original failure remains observable.
+                CompletedCommit::Error(_) => true,
+            }) {
+                return Ok(true);
+            }
+            let remaining = remaining_completion_time(deadline);
+            if remaining.is_zero() {
+                return Ok(false);
+            }
+            let (next_state, wait_result) = self
+                .worker
+                .signal
+                .wait_timeout(state, remaining)
+                .map_err(|_| BindingError::internal("native session state lock is poisoned"))?;
+            state = next_state;
+            if wait_result.timed_out() {
+                return Ok(false);
+            }
+        }
+    }
+
+    pub fn pending_ready_input_events_handle(&self) -> BindingResult<usize> {
+        let state = self
+            .state
+            .lock()
+            .map_err(|_| BindingError::internal("native session state lock is poisoned"))?;
+        if state.disposed {
+            return Err(BindingError::invalid_state("native session is already disposed"));
+        }
+        if state.output_desynchronized && state.worker_failure.is_none() {
+            return Ok(0);
+        }
+        Ok(state.completed_input.len())
+    }
+
+    #[cfg(any(feature = "napi", test))]
+    pub(super) fn replace_wake_handler(
+        &self,
+        wake_handler: Option<WakeHandler>,
+    ) -> BindingResult<()> {
+        let _dispatch = self
+            .wake_dispatch
+            .lock()
+            .map_err(|_| BindingError::internal("native session wake dispatch lock is poisoned"))?;
+        let should_rearm = {
+            let state = self
+                .state
+                .lock()
+                .map_err(|_| BindingError::internal("native session state lock is poisoned"))?;
+            if state.disposed && wake_handler.is_some() {
+                return Err(BindingError::invalid_state(
+                    "cannot install a wake handler on a disposed native session",
+                ));
+            }
+            if state.worker_failure.is_some() && wake_handler.is_some() {
+                return Err(BindingError::invalid_state(
+                    "cannot install a wake handler on a failed native session",
+                ));
+            }
+            let mut handler = self
+                .wake_handler
+                .lock()
+                .map_err(|_| BindingError::internal("native session wake lock is poisoned"))?;
+            if let Some(previous) = handler.take() {
+                match abort_wake_handler(previous) {
+                    Ok(()) => {}
+                    Err(WakeHandlerAbortError::StillReferenced { error, handler: previous }) => {
+                        *handler = Some(previous);
+                        return Err(error);
+                    }
+                    #[cfg(feature = "napi")]
+                    Err(WakeHandlerAbortError::Failed(error)) => return Err(error),
+                }
+            }
+            *handler = wake_handler;
+            state.has_ready_work() && handler.is_some()
+        };
+        if should_rearm {
+            self.dispatch_wake_locked()?;
+        }
+        Ok(())
+    }
+
+    #[cfg(feature = "napi")]
+    pub fn set_wake_handler_handle(
+        &self,
+        function: Option<Function<'_, (), ()>>,
+    ) -> napi::Result<()> {
+        let wake_handler: Option<WakeHandler> = function
+            .map(|function| {
+                function
+                    .build_threadsafe_function::<()>()
+                    .callee_handled::<true>()
+                    .build_callback(|_| Ok(()))
+            })
+            .transpose()?
+            .map(|wake_handler| Arc::new(WakeHandlerInner::Native(wake_handler)));
+        self.replace_wake_handler(wake_handler).map_err(Into::into)
+    }
+
+    #[cfg(test)]
+    pub(crate) fn replace_test_wake_handler(
+        &self,
+        wake_count: Arc<AtomicU64>,
+    ) -> BindingResult<()> {
+        self.replace_wake_handler(Some(Arc::new(WakeHandlerInner::Test(wake_count))))
+    }
+
+    #[cfg(test)]
+    pub(crate) fn enqueue_input_error_for_test(&self, error: BindingError) {
+        if let Ok(mut state) = self.state.lock() {
+            state.completed_input.push_back(CompletedInput::Error(error));
+        }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn output_desynchronized_for_test(&self) -> bool {
+        self.state.lock().map_or(true, |state| state.output_desynchronized)
+    }
+
+    #[cfg(test)]
+    pub(crate) fn last_graphics_plan_for_test(&self) -> BindingResult<Option<GraphicsFramePlan>> {
+        self.state
+            .lock()
+            .map_err(|_| BindingError::internal("native session state lock is poisoned"))
+            .map(|state| state.last_graphics.clone())
+    }
+}

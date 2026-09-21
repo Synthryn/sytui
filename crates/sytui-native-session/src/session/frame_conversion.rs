@@ -9,7 +9,7 @@ use crate::{
     NativeFrameSnapshot, NativeFrameSpan, NativeInteractionGeometry,
 };
 
-use super::{
+use super::types::{
     add_capacity, add_resident_bytes, add_string_capacity,
     native_interaction_geometry_resident_bytes,
 };
@@ -201,8 +201,8 @@ fn compact_frame_cells_resident_bytes(cells: &Arc<CompactFrameCells>) -> Binding
 }
 
 #[derive(Debug, Clone)]
-pub(super) struct CompactNativeFrame {
-    pub(super) frame_hash: String,
+pub(crate) struct CompactNativeFrame {
+    pub(crate) frame_hash: String,
     unicode_profile: String,
     columns: u32,
     rows: u32,
@@ -373,16 +373,16 @@ fn compact_native_frame_resident_bytes(frame: &CompactNativeFrame) -> BindingRes
 }
 
 #[derive(Debug, Clone)]
-pub(super) struct CompactNativeAppliedCommit {
-    pub(super) transaction: String,
-    pub(super) session_generation: String,
-    pub(super) scene_revision: String,
-    pub(super) root_epoch: String,
-    pub(super) columns: u32,
-    pub(super) rows: u32,
-    pub(super) frame: String,
-    pub(super) geometry: NativeInteractionGeometry,
-    pub(super) native_frame: CompactNativeFrame,
+pub(crate) struct CompactNativeAppliedCommit {
+    pub(crate) transaction: String,
+    pub(crate) session_generation: String,
+    pub(crate) scene_revision: String,
+    pub(crate) root_epoch: String,
+    pub(crate) columns: u32,
+    pub(crate) rows: u32,
+    pub(crate) frame: String,
+    pub(crate) geometry: NativeInteractionGeometry,
+    pub(crate) native_frame: CompactNativeFrame,
     ansi_spans: Vec<NativeAnsiSpan>,
 }
 
@@ -414,7 +414,7 @@ impl CompactNativeAppliedCommit {
         })
     }
 
-    pub(super) fn to_native(&self) -> BindingResult<NativeAppliedCommit> {
+    pub(crate) fn to_native(&self) -> BindingResult<NativeAppliedCommit> {
         Ok(NativeAppliedCommit {
             transaction: self.transaction.clone(),
             session_generation: self.session_generation.clone(),
@@ -430,7 +430,7 @@ impl CompactNativeAppliedCommit {
     }
 }
 
-pub(super) fn compact_native_applied_resident_bytes(
+pub(crate) fn compact_native_applied_resident_bytes(
     applied: &CompactNativeAppliedCommit,
 ) -> BindingResult<usize> {
     let mut total = arc_allocation_size::<CompactNativeAppliedCommit>()?;
@@ -450,17 +450,17 @@ pub(super) fn compact_native_applied_resident_bytes(
 }
 
 #[derive(Debug)]
-pub(super) struct CompactNativeEvent {
+pub(crate) struct CompactNativeEvent {
     kind: String,
-    pub(super) transaction: String,
+    pub(crate) transaction: String,
     node_count: u32,
-    pub(super) applied: Option<Arc<CompactNativeAppliedCommit>>,
+    pub(crate) applied: Option<Arc<CompactNativeAppliedCommit>>,
     #[cfg(feature = "standalone")]
-    pub(super) ready_publication_micros: Option<u64>,
+    pub(crate) ready_publication_micros: Option<u64>,
 }
 
 impl CompactNativeEvent {
-    pub(super) fn from_native(event: NativeEvent) -> BindingResult<Self> {
+    pub(crate) fn from_native(event: NativeEvent) -> BindingResult<Self> {
         let NativeEvent { kind, transaction, node_count, applied } = event;
         let applied =
             applied.map(CompactNativeAppliedCommit::from_native).transpose()?.map(Arc::new);
@@ -474,7 +474,7 @@ impl CompactNativeEvent {
         })
     }
 
-    pub(super) fn to_native(&self) -> BindingResult<NativeEvent> {
+    pub(crate) fn to_native(&self) -> BindingResult<NativeEvent> {
         Ok(NativeEvent {
             kind: self.kind.clone(),
             transaction: self.transaction.clone(),
@@ -483,7 +483,7 @@ impl CompactNativeEvent {
         })
     }
 
-    pub(super) fn into_native(self) -> BindingResult<NativeEvent> {
+    pub(crate) fn into_native(self) -> BindingResult<NativeEvent> {
         Ok(NativeEvent {
             kind: self.kind,
             transaction: self.transaction,
@@ -493,7 +493,7 @@ impl CompactNativeEvent {
     }
 }
 
-pub(super) fn compact_native_event_resident_bytes(
+pub(crate) fn compact_native_event_resident_bytes(
     event: &CompactNativeEvent,
 ) -> BindingResult<usize> {
     let mut total = size_of::<CompactNativeEvent>();
