@@ -1,4 +1,4 @@
-import type { AgentStreamEntry } from "./agent-stream.ts";
+import type { AgentStreamEntry } from "./agent-stream-types.ts";
 
 const AGENT_STREAM_BLOCK_SIZE = 64;
 
