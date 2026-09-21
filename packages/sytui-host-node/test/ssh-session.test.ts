@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import type { RouteEvidence } from "@sytui/spec";
 
 import {
+  CapabilityLedger,
   createSshRemoteSession,
   ensureSshResourceLease,
   InputParser,
@@ -221,6 +222,50 @@ describe("caller-owned SSH remote sessions", () => {
       }),
     ).toThrow(/SYTUI_SSH_STREAM_IN_USE/u);
     await first.close();
+  });
+
+  it("does not leak resource claims when a callback accessor throws", async () => {
+    const stream = new FakeSshStream();
+    const capabilities = new CapabilityLedger({
+      route: "ssh-callback-accessor",
+      routeGeneration: "1",
+    });
+    const modes = new ModeLeaseManager();
+    const parser = new InputParser({ routeGeneration: "1" });
+    const leases = [
+      ensureSshResourceLease(stream),
+      ensureSshResourceLease(capabilities),
+      ensureSshResourceLease(modes),
+      ensureSshResourceLease(parser),
+    ];
+    const options = {
+      route: route("ssh-callback-accessor", "1"),
+      stream,
+      capabilities,
+      modes,
+      parser,
+      get onEvent(): never {
+        throw new Error("onEvent accessor failed");
+      },
+    };
+
+    expect(() => createSshRemoteSession(options)).toThrow(/onEvent accessor failed/u);
+    expect(leases.map((lease) => [lease.claimed, lease.retired])).toEqual([
+      [false, false],
+      [false, false],
+      [false, false],
+      [false, false],
+    ]);
+
+    const session = createSshRemoteSession({
+      route: route("ssh-callback-accessor", "1"),
+      stream,
+      capabilities,
+      modes,
+      parser,
+    });
+    await expect(session.open()).resolves.toMatchObject({ state: "active" });
+    await session.close();
   });
 
   it("does not close a mode manager shared with another live session", async () => {

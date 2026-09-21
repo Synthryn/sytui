@@ -118,6 +118,8 @@ export function createSshRemoteSessionContext(
     options.modes ?? new ModeLeaseManager(options.modeController ?? NOOP_MODE_CONTROLLER);
   const parser: SessionParser =
     options.parser ?? new InputParser({ routeGeneration: route.routeGeneration });
+  const onEvent = options.onEvent;
+  const onDisconnect = options.onDisconnect;
   const owner = Object.freeze({});
   const claims: SshResourceLease[] = [];
   let streamLease: SshResourceLease;
@@ -166,8 +168,8 @@ export function createSshRemoteSessionContext(
     modesLease,
     resize,
     clock,
-    onEvent: options.onEvent,
-    onDisconnect: options.onDisconnect,
+    onEvent,
+    onDisconnect,
     environment,
     subscribers: new Set<(event: InputParserEvent) => void>(),
     resizeAbortControllers: new Set<AbortController>(),
