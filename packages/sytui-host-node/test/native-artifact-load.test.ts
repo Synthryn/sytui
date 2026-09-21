@@ -194,6 +194,10 @@ function runPatchedMapCacheChild() {
         const value = Object.freeze({ id: 1 });
         cache.set("selection", value, fingerprints);
         const originalMap = globalThis.Map;
+        const iteratorPrototype = Object.getPrototypeOf(
+          originalMap.prototype.keys.call(new originalMap()),
+        );
+        const iteratorNextDescriptor = Object.getOwnPropertyDescriptor(iteratorPrototype, "next");
         const descriptors = Object.fromEntries(
           ["get", "set", "delete", "keys", "size"].map((name) => [
             name,
@@ -212,6 +216,11 @@ function runPatchedMapCacheChild() {
             configurable: true,
             get: () => { throw new Error("patched Map size"); },
           });
+          Object.defineProperty(iteratorPrototype, "next", {
+            configurable: true,
+            value: () => { throw new Error("patched Map iterator next"); },
+            writable: true,
+          });
           globalThis.Map = class PatchedMap {
             constructor() { throw new Error("replaced Map constructor"); }
           };
@@ -222,6 +231,7 @@ function runPatchedMapCacheChild() {
           for (const [name, descriptor] of Object.entries(descriptors)) {
             Object.defineProperty(originalMap.prototype, name, descriptor);
           }
+          Object.defineProperty(iteratorPrototype, "next", iteratorNextDescriptor);
           rmSync(directory, { force: true, recursive: true });
         }
       `,
@@ -252,6 +262,25 @@ describe("native artifact snapshot loading", () => {
       renameSync(input, `${input}-replaced`);
       writeFileSync(input, "replacement");
       expect(cache.get("selection")).toBeUndefined();
+    } finally {
+      rmSync(directory, { force: true, recursive: true });
+    }
+  });
+
+  it("evicts the oldest entry while refreshing a warm cache hit", () => {
+    const directory = mkdtempSync(join(tmpdir(), "sytui-native-binding-cache-lru-"));
+    const input = join(directory, "input");
+    try {
+      writeFileSync(input, "verified");
+      const cache = createNativeBindingCache<{ readonly id: string }>(2);
+      const fingerprints = requiredNativeBindingFingerprints([input]);
+      cache.set("a", { id: "a" }, fingerprints);
+      cache.set("b", { id: "b" }, fingerprints);
+      expect(cache.get("a")).toEqual({ id: "a" });
+      cache.set("c", { id: "c" }, fingerprints);
+      expect(cache.get("b")).toBeUndefined();
+      expect(cache.get("a")).toEqual({ id: "a" });
+      expect(cache.get("c")).toEqual({ id: "c" });
     } finally {
       rmSync(directory, { force: true, recursive: true });
     }

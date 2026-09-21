@@ -27,7 +27,16 @@ import {
   type NativeArtifactDescriptor,
   type NativeArtifactErrorCode,
 } from "./native-artifact.ts";
-import { mapDelete, mapGet, mapKeys, mapSet, mapSize, nativeMap } from "./native-map.ts";
+import {
+  mapDelete,
+  mapGet,
+  mapKeys,
+  mapSet,
+  mapSize,
+  mapValuesMatch,
+  nativeMap,
+  stringKeys,
+} from "./native-map.ts";
 import { NATIVE_PROVENANCE_SCHEMA } from "./native-provenance.ts";
 
 export { nativeBindingCacheKey } from "./native-cache-key.ts";
@@ -39,6 +48,15 @@ type NativeArtifactLoadFailure = (
   message: string,
   artifactPath?: string,
 ) => Error;
+
+interface NativeBindingCacheEntry<Value> {
+  readonly value: Value;
+  readonly fingerprints: ReadonlyMap<string, string>;
+}
+
+function isNativeBindingCacheEntry<Value>(value: unknown): value is NativeBindingCacheEntry<Value> {
+  return value !== null && typeof value === "object" && "value" in value && "fingerprints" in value;
+}
 
 interface NativeSnapshotOwner {
   readonly device: string;
@@ -72,15 +90,6 @@ interface WindowsSnapshotRoot {
 }
 
 const loadedNativeArtifacts = nativeMap<string, unknown>();
-
-interface NativeBindingCacheEntry<Value> {
-  readonly value: Value;
-  readonly fingerprints: ReadonlyMap<string, string>;
-}
-
-function isNativeBindingCacheEntry<Value>(value: unknown): value is NativeBindingCacheEntry<Value> {
-  return value !== null && typeof value === "object" && "value" in value && "fingerprints" in value;
-}
 
 export interface NativeBindingAdmissionSnapshot {
   readonly paths: readonly string[];
@@ -184,17 +193,7 @@ export function nativeBindingFileFingerprints(
   return fingerprints;
 }
 
-export function nativeBindingFingerprintsMatch(
-  expected: ReadonlyMap<string, string>,
-  actual: ReadonlyMap<string, string> | null,
-): boolean {
-  if (actual === null || mapSize(expected) !== mapSize(actual)) return false;
-  for (const path of mapKeys(expected)) {
-    if (typeof path !== "string") return false;
-    if (mapGet(actual, path) !== mapGet(expected, path)) return false;
-  }
-  return true;
-}
+export const nativeBindingFingerprintsMatch = mapValuesMatch;
 
 /** Reuse a verified binding only while every verified input keeps its filesystem identity. */
 export function createNativeBindingCache<Value>(limit: number): {
@@ -216,7 +215,9 @@ export function createNativeBindingCache<Value>(limit: number): {
     if (key === null) return;
     mapDelete(entries, key);
     const copiedFingerprints = nativeMap<string, string>();
-    for (const path of mapKeys(fingerprints)) {
+    const fingerprintKeys = mapKeys(fingerprints);
+    for (let index = 0; index < fingerprintKeys.length; index += 1) {
+      const path = fingerprintKeys[index];
       if (typeof path !== "string") continue;
       const fingerprint = mapGet(fingerprints, path);
       if (typeof fingerprint !== "string") continue;
@@ -224,7 +225,7 @@ export function createNativeBindingCache<Value>(limit: number): {
     }
     mapSet(entries, key, { value, fingerprints: copiedFingerprints });
     while (mapSize(entries) > limit) {
-      const oldestKey: unknown = mapKeys(entries).next().value;
+      const oldestKey: unknown = mapKeys(entries)[0];
       if (typeof oldestKey !== "string") break;
       mapDelete(entries, oldestKey);
     }
@@ -237,11 +238,7 @@ export function createNativeBindingCache<Value>(limit: number): {
       if (
         !nativeBindingFingerprintsMatch(
           entry.fingerprints,
-          nativeBindingFileFingerprints(
-            [...mapKeys(entry.fingerprints)].filter(
-              (path): path is string => typeof path === "string",
-            ),
-          ),
+          nativeBindingFileFingerprints(stringKeys(mapKeys(entry.fingerprints))),
         )
       ) {
         mapDelete(entries, key);
