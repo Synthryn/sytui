@@ -5,7 +5,7 @@ import { Worker } from "node:worker_threads";
 
 import { describe, expect, it } from "vitest";
 
-import { PERSISTENT_HELPER_WORKER_SOURCE } from "../src/benchmarks-native-worker.ts";
+import { PERSISTENT_HELPER_WORKER_SOURCE, syncResponse } from "../src/benchmarks-native-worker.ts";
 
 interface WorkerResponse {
   readonly error?: unknown;
@@ -131,10 +131,20 @@ function pidIsAlive(directory: string): boolean {
   }
 }
 
+function writeResponseAfterDrain(
+  sharedBuffer: SharedArrayBuffer,
+  response: Readonly<Record<string, unknown>>,
+): Worker {
+  return new Worker(
+    `const { parentPort, workerData } = require("node:worker_threads");\nconst control = new Int32Array(workerData.sharedBuffer, 0, 2);\nconst bytes = new Uint8Array(workerData.sharedBuffer, 8);\nAtomics.wait(control, 0, 1);\nconst encoded = Buffer.from(JSON.stringify(workerData.response), "utf8");\nbytes.set(encoded);\nAtomics.store(control, 1, encoded.length);\nAtomics.store(control, 0, 1);\nAtomics.notify(control, 0);\nparentPort.close();`,
+    { eval: true, workerData: { response, sharedBuffer } },
+  );
+}
+
 describe("persistent helper shutdown", () => {
   it("serializes concurrent stop requests and preserves exact response IDs", () => {
     const harness = helperHarness(
-      `process.stdin.resume(); process.stdin.on("end", () => { setInterval(() => undefined, 1000); });`,
+      `process.stdin.resume(); process.on("SIGTERM", () => { writeFileSync("term.signal", "seen"); }); process.stdin.on("end", () => { setInterval(() => undefined, 1000); });`,
       500,
     );
     try {
@@ -156,6 +166,8 @@ describe("persistent helper shutdown", () => {
       );
       expect(first).toMatchObject({ ok: true, result: { exited: true, forced: true } });
       expect(second).toMatchObject({ ok: true, result: { exited: true, forced: true } });
+      expect(readFileSync(join(harness.directory, "term.signal"), "utf8")).toBe("seen");
+      expect(pidIsAlive(harness.directory)).toBe(false);
     } finally {
       harness.close();
     }
@@ -163,7 +175,7 @@ describe("persistent helper shutdown", () => {
 
   it("falls through ignored EOF to TERM and KILL under one deadline", () => {
     const harness = helperHarness(
-      `process.stdin.resume(); process.stdin.on("end", () => { setInterval(() => undefined, 1000); });`,
+      `process.stdin.resume(); process.on("SIGTERM", () => { writeFileSync("term.signal", "seen"); }); process.stdin.on("end", () => { setInterval(() => undefined, 1000); });`,
       500,
     );
     try {
@@ -174,6 +186,7 @@ describe("persistent helper shutdown", () => {
         result: { exited: true, forced: true, shutdown: true },
       });
       expect(Date.now() - started).toBeLessThan(1_000);
+      expect(readFileSync(join(harness.directory, "term.signal"), "utf8")).toBe("seen");
       expect(pidIsAlive(harness.directory)).toBe(false);
     } finally {
       harness.close();
@@ -225,6 +238,52 @@ describe("persistent helper shutdown", () => {
       expect(stopped).toMatchObject({ ok: true, result: { exited: true, terminated: true } });
     } finally {
       harness.close();
+    }
+  });
+
+  it("drains a known late response before accepting the exact stop ID", () => {
+    const sharedBuffer = new SharedArrayBuffer(8 + 1024);
+    const control = new Int32Array(sharedBuffer, 0, 2);
+    const bytes = new Uint8Array(sharedBuffer, 8);
+    const late = { ok: true, requestId: "timed-out", result: { value: "late" } };
+    const stop = { ok: true, requestId: "terminate", result: { exited: true } };
+    const first = Buffer.from(JSON.stringify(late), "utf8");
+    bytes.set(first);
+    Atomics.store(control, 1, first.length);
+    Atomics.store(control, 0, 1);
+    const writer = writeResponseAfterDrain(sharedBuffer, stop);
+    try {
+      const response = syncResponse(
+        control,
+        bytes,
+        "terminate",
+        "terminate",
+        500,
+        process.hrtime.bigint() + 500000000n,
+        new Set(["timed-out"]),
+      );
+      expect(response).toEqual(stop);
+    } finally {
+      void writer.terminate();
+    }
+  });
+
+  it("parses a private copy before a drained response can tear the shared bytes", () => {
+    const sharedBuffer = new SharedArrayBuffer(8 + 1024);
+    const control = new Int32Array(sharedBuffer, 0, 2);
+    const bytes = new Uint8Array(sharedBuffer, 8);
+    const original = { ok: true, requestId: "request", result: { value: "original" } };
+    const replacement = { ok: true, requestId: "request", result: { value: "replacement" } };
+    const first = Buffer.from(JSON.stringify(original), "utf8");
+    bytes.set(first);
+    Atomics.store(control, 1, first.length);
+    Atomics.store(control, 0, 1);
+    const writer = writeResponseAfterDrain(sharedBuffer, replacement);
+    try {
+      const response = syncResponse(control, bytes, "request", "request");
+      expect(response).toEqual(original);
+    } finally {
+      void writer.terminate();
     }
   });
 });

@@ -479,9 +479,11 @@ interface PersistentWorkerState {
   readonly control: Int32Array;
   readonly bytes: Uint8Array;
   readonly worker: Worker;
+  readonly lateResponseIds: Set<string>;
   closed: boolean;
   terminated: boolean;
   pendingRequestId: string | undefined;
+  stopIntent: { readonly deadlineNs: bigint; readonly requestId: string } | undefined;
   stopFailure: BenchmarkFailure | undefined;
   stopRequested: boolean;
   stopConfirmed: boolean;
@@ -497,55 +499,58 @@ interface PersistentWorkerCampaignCursor {
   nextSessionGeneration: number;
 }
 
-function syncResponse(
+/** @internal Exposed for deterministic late-response transport tests. */
+export function syncResponse(
   control: Int32Array,
   bytes: Uint8Array,
   label: string,
   expectedRequestId: string,
   timeoutMs = HELPER_TIMEOUT_MS,
   absoluteDeadlineNs?: bigint,
+  ignoredRequestIds: ReadonlySet<string> = new Set<string>(),
 ): HelperResponse {
   const deadlineNs = absoluteDeadlineNs ?? process.hrtime.bigint() + BigInt(timeoutMs) * 1000000n;
-  while (Atomics.load(control, 0) === 0) {
-    const remainingNs = deadlineNs - process.hrtime.bigint();
-    if (remainingNs <= 0n) return unavailable(`persistent helper timed out during ${label}`);
-    const remainingMs = Number((remainingNs + 999999n) / 1000000n);
-    if (!Number.isSafeInteger(remainingMs) || remainingMs <= 0) {
+  for (;;) {
+    while (Atomics.load(control, 0) === 0) {
+      const remainingNs = deadlineNs - process.hrtime.bigint();
+      if (remainingNs <= 0n) return unavailable(`persistent helper timed out during ${label}`);
+      const remainingMs = Number((remainingNs + 999999n) / 1000000n);
+      if (!Number.isSafeInteger(remainingMs) || remainingMs <= 0) {
+        return unavailable(`persistent helper timed out during ${label}`);
+      }
+      Atomics.wait(control, 0, 0, remainingMs);
+    }
+    if (absoluteDeadlineNs !== undefined && process.hrtime.bigint() >= absoluteDeadlineNs) {
       return unavailable(`persistent helper timed out during ${label}`);
     }
-    Atomics.wait(control, 0, 0, remainingMs);
-  }
-  if (absoluteDeadlineNs !== undefined && process.hrtime.bigint() >= absoluteDeadlineNs) {
-    return unavailable(`persistent helper timed out during ${label}`);
-  }
-  const length = Atomics.load(control, 1);
-  Atomics.store(control, 0, 0);
-  Atomics.notify(control, 0);
-  if (length < 1 || length > bytes.byteLength) {
-    return unavailable(`persistent helper returned an invalid response during ${label}`);
-  }
-  try {
-    const response = record(
-      JSON.parse(Buffer.from(bytes.subarray(0, length)).toString("utf8")),
-      label,
-    );
-    const requestId = requiredString(response.requestId, `${label} response ID`);
-    if (requestId !== expectedRequestId) {
+    const length = Atomics.load(control, 1);
+    const payload = Buffer.from(bytes.subarray(0, length));
+    Atomics.store(control, 0, 0);
+    Atomics.notify(control, 0);
+    if (length < 1 || length > bytes.byteLength) {
+      return unavailable(`persistent helper returned an invalid response during ${label}`);
+    }
+    try {
+      const response = record(JSON.parse(payload.toString("utf8")), label);
+      const requestId = requiredString(response.requestId, `${label} response ID`);
+      if (requestId !== expectedRequestId) {
+        if (ignoredRequestIds.has(requestId)) continue;
+        return unavailable(
+          `persistent helper response ID mismatch during ${label} (expected ${expectedRequestId}, received ${requestId})`,
+        );
+      }
+      return {
+        error: response.error,
+        ok: requiredBoolean(response.ok, `${label} status`),
+        result: response.result,
+        requestId,
+      };
+    } catch (cause: unknown) {
+      if (cause instanceof BenchmarkFailure) throw cause;
       return unavailable(
-        `persistent helper response ID mismatch during ${label} (expected ${expectedRequestId}, received ${requestId})`,
+        `persistent helper response was not JSON during ${label} (${cause instanceof Error ? cause.message : "parse failed"})`,
       );
     }
-    return {
-      error: response.error,
-      ok: requiredBoolean(response.ok, `${label} status`),
-      result: response.result,
-      requestId,
-    };
-  } catch (cause: unknown) {
-    if (cause instanceof BenchmarkFailure) throw cause;
-    return unavailable(
-      `persistent helper response was not JSON during ${label} (${cause instanceof Error ? cause.message : "parse failed"})`,
-    );
   }
 }
 
@@ -555,7 +560,7 @@ function publishPersistentWorkerError(state: PersistentWorkerState, cause: unkno
   const message = Buffer.from(
     JSON.stringify({
       ok: false,
-      requestId: state.pendingRequestId ?? "0",
+      requestId: state.stopIntent?.requestId ?? state.pendingRequestId ?? "0",
       error: { message: messageText },
     }),
     "utf8",
@@ -580,11 +585,12 @@ function requestWorkerStop(
       `persistent helper stop is already in flight during ${requestId}`,
     );
   }
+  const deadlineNs = process.hrtime.bigint() + BigInt(HELPER_CLOSE_TIMEOUT_MS) * 1000000n;
+  state.stopIntent = { deadlineNs, requestId };
   state.stopRequested = true;
   state.closed = true;
   state.pendingRequestId = requestId;
   // EOF, TERM, and KILL share one monotonic deadline; no stage gets a fresh timeout.
-  const deadlineNs = process.hrtime.bigint() + BigInt(HELPER_CLOSE_TIMEOUT_MS) * 1000000n;
   try {
     state.worker.postMessage(
       {
@@ -601,6 +607,7 @@ function requestWorkerStop(
       requestId,
       HELPER_CLOSE_TIMEOUT_MS,
       deadlineNs,
+      state.lateResponseIds,
     );
     if (!response.ok) {
       const error = record(response.error, `${requestId} error`);
@@ -630,6 +637,14 @@ function requestWorkerStop(
   } finally {
     state.pendingRequestId = undefined;
   }
+}
+
+function isHelperTimeout(cause: unknown): boolean {
+  return (
+    cause instanceof BenchmarkFailure &&
+    cause.code === "SYTUI_BENCHMARK_ADAPTER_UNAVAILABLE" &&
+    cause.message.startsWith("persistent helper timed out during ")
+  );
 }
 
 function finalizePersistentWorker(state: PersistentWorkerState): void {
@@ -672,6 +687,7 @@ function requestPersistentWorker(
     }
     return response;
   } catch (cause: unknown) {
+    if (isHelperTimeout(cause)) state.lateResponseIds.add(requestId);
     const cleanupFailure = terminatePersistentWorker(state);
     throw cleanupFailure ?? cause;
   } finally {
@@ -691,8 +707,10 @@ function createPersistentWorkerTransport(artifact: HelperArtifact): PersistentWo
     bytes: new Uint8Array(sharedBuffer, 8),
     closed: false,
     control: new Int32Array(sharedBuffer, 0, 2),
+    lateResponseIds: new Set<string>(),
     pendingRequestId: "0",
     sharedBuffer,
+    stopIntent: undefined,
     stopConfirmed: false,
     stopFailure: undefined,
     stopRequested: false,
