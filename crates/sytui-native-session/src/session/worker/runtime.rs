@@ -1,0 +1,147 @@
+#[cfg(any(feature = "standalone", test))]
+use std::sync::Arc;
+#[cfg(feature = "standalone")]
+use std::sync::Mutex;
+
+#[cfg(test)]
+use std::sync::atomic::Ordering;
+
+use super::super::types::NATIVE_ENGINE_MAX_RECORDS;
+use super::super::{
+    HostHandle, Limits, MAX_BATCH_BYTES, MAX_DIAGNOSTIC_BYTES, MAX_EVENT_BYTES, MAX_NESTING_DEPTH,
+    MAX_PENDING_COMMITS, MAX_TEXT_BYTES,
+};
+#[cfg(feature = "standalone")]
+use super::clocks::NativeReadyPublicationClock;
+use super::dispatch::NativeInputDispatcher;
+#[cfg(test)]
+use super::lifecycle::{OutputFailureHook, RenderDelayHook};
+use crate::pixel_surface::PixelSurfaceLedger;
+#[cfg(test)]
+use crate::terminal::OutputDelayHook;
+use crate::terminal::{
+    DEFAULT_COLUMNS, DEFAULT_OUTPUT_BYTES, DEFAULT_ROWS, NativeTerminal, NativeTerminalMode,
+};
+use crate::{BindingError, BindingResult};
+use sytui_engine::Engine;
+
+pub(crate) struct WorkerRuntime {
+    pub(crate) engine: Engine,
+    pub(crate) input_dispatcher: NativeInputDispatcher,
+    pub(crate) terminal: NativeTerminal,
+    pub(crate) pixel_surfaces: PixelSurfaceLedger,
+    pub(crate) frame_columns: u16,
+    pub(crate) frame_rows: u16,
+    /// The last focus target admitted by the native interaction authority.
+    /// Focus is explicit; an eligible node is never selected implicitly.
+    pub(crate) focused_node: Option<HostHandle>,
+    #[cfg(feature = "standalone")]
+    pub(crate) ready_publication_clock: Arc<Mutex<Option<NativeReadyPublicationClock>>>,
+    #[cfg(test)]
+    pub(crate) render_delay_hook: Option<Arc<RenderDelayHook>>,
+    #[cfg(test)]
+    pub(crate) output_failure_hook: Option<Arc<OutputFailureHook>>,
+}
+
+impl WorkerRuntime {
+    #[cfg_attr(
+        test,
+        expect(
+            clippy::too_many_arguments,
+            reason = "The test boundary carries the ledger and independent terminal fault hooks."
+        )
+    )]
+    pub(crate) fn new(
+        terminal_mode: NativeTerminalMode,
+        pixel_surfaces: PixelSurfaceLedger,
+        #[cfg(feature = "standalone")] ready_publication_clock: Arc<
+            Mutex<Option<NativeReadyPublicationClock>>,
+        >,
+        #[cfg(test)] render_delay_hook: Option<Arc<RenderDelayHook>>,
+        #[cfg(test)] output_failure_hook: Option<Arc<OutputFailureHook>>,
+        #[cfg(test)] output_delay_hook: Option<&Arc<OutputDelayHook>>,
+        #[cfg(test)] restoration_hook: Option<Arc<crate::terminal::RestorationHook>>,
+        #[cfg(test)] startup_error: Option<BindingError>,
+        #[cfg(test)] trusted_graphics: bool,
+    ) -> BindingResult<Self> {
+        #[cfg(test)]
+        if let Some(error) = startup_error {
+            return Err(error);
+        }
+        let terminal = match terminal_mode {
+            NativeTerminalMode::Physical => {
+                NativeTerminal::new(DEFAULT_COLUMNS, DEFAULT_ROWS, DEFAULT_OUTPUT_BYTES)?
+            }
+            NativeTerminalMode::Headless => {
+                NativeTerminal::new_headless(DEFAULT_COLUMNS, DEFAULT_ROWS, DEFAULT_OUTPUT_BYTES)?
+            }
+        };
+        #[cfg(test)]
+        let terminal = if trusted_graphics {
+            let mut terminal = terminal;
+            terminal.enable_trusted_graphics_for_worker()?;
+            terminal
+        } else {
+            terminal
+        };
+        #[cfg(test)]
+        if let Some(hook) = restoration_hook {
+            terminal.set_restoration_hook(hook);
+        }
+        #[cfg(test)]
+        if let Some(hook) = output_delay_hook {
+            terminal.set_output_delay_hook(Arc::clone(hook));
+        }
+        let engine_limits = Limits::new(
+            MAX_BATCH_BYTES,
+            NATIVE_ENGINE_MAX_RECORDS,
+            MAX_NESTING_DEPTH,
+            MAX_TEXT_BYTES,
+            MAX_EVENT_BYTES,
+            MAX_DIAGNOSTIC_BYTES,
+            MAX_PENDING_COMMITS,
+        )
+        .map_err(|error| {
+            BindingError::internal(format!("native engine limits are invalid: {error}"))
+        })?;
+        let mut runtime = Self {
+            engine: Engine::with_limits(engine_limits),
+            input_dispatcher: NativeInputDispatcher::new(),
+            terminal,
+            pixel_surfaces,
+            frame_columns: DEFAULT_COLUMNS,
+            frame_rows: DEFAULT_ROWS,
+            focused_node: None,
+            #[cfg(feature = "standalone")]
+            ready_publication_clock,
+            #[cfg(test)]
+            render_delay_hook,
+            #[cfg(test)]
+            output_failure_hook,
+        };
+        let initial_epoch = runtime.pixel_surfaces.invalidate_authority(1)?;
+        runtime.refresh_pixel_surface_authority(initial_epoch)?;
+        Ok(runtime)
+    }
+
+    pub(crate) fn refresh_pixel_surface_authority(&mut self, epoch: u64) -> BindingResult<()> {
+        let _ = self
+            .pixel_surfaces
+            .complete_authority_operation(epoch, self.terminal.trusted_pixel_surface_authority())?;
+        Ok(())
+    }
+
+    #[cfg(test)]
+    pub(crate) fn wait_for_render_release(&self) {
+        if let Some(hook) = self.render_delay_hook.as_ref() {
+            hook.wait_if_armed();
+        }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn should_fail_output(&self) -> bool {
+        self.output_failure_hook
+            .as_ref()
+            .is_some_and(|hook| hook.armed.swap(false, Ordering::AcqRel))
+    }
+}

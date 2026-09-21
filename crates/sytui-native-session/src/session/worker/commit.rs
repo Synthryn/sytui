@@ -1,0 +1,577 @@
+use std::sync::{Arc, Condvar, Mutex, atomic::AtomicBool};
+
+use super::super::apply_pending_commit;
+#[cfg(feature = "standalone")]
+use super::super::types::WorkerCompletionReceiptState;
+use super::super::types::{
+    AppliedCommit, CompletedCommit, CompletedInput, OutputRecord, PendingCommit, SessionState,
+};
+use super::super::{
+    CellDimensions, CommittedFrameError, CompactNativeEvent, DEFAULT_OUTPUT_BYTES,
+    KittyFrameEnvelope, ProbeGeneration, compact_native_applied_resident_bytes,
+    compact_native_event_resident_bytes,
+};
+#[cfg(feature = "standalone")]
+use super::clocks::{
+    NativeReadyPublicationClock, NativeWorkerCompletionPhase, NativeWorkerCompletionRecorder,
+};
+use super::dispatch::WakeNotifier;
+use super::outcome::{
+    WorkerOutcome, commit_is_stale, finish_in_flight, publish_output_failure,
+    publish_worker_outcome, release_reserved_completed_event,
+};
+use super::runtime::WorkerRuntime;
+use super::witness::{refresh_completed_input_witness, refresh_pending_input_witness};
+use crate::BindingError;
+
+#[expect(
+    clippy::too_many_lines,
+    reason = "Commit execution keeps candidate rendering and bounded output publication atomic."
+)]
+pub(crate) fn execute_commit(
+    state: &Arc<Mutex<SessionState>>,
+    signal: &Arc<Condvar>,
+    notifier: &WakeNotifier,
+    runtime: &mut WorkerRuntime,
+    pending: PendingCommit,
+    cancel: &Arc<AtomicBool>,
+) {
+    let full_frame = pending.context.full_frame;
+    let recovery_for = pending.recovery_for;
+    let transaction = pending.transaction;
+    let pending_resident_bytes = pending.resident_bytes;
+    #[cfg(feature = "standalone")]
+    let mut completion = runtime
+        .ready_publication_clock
+        .lock()
+        .ok()
+        .and_then(|clock| clock.clone())
+        .map(NativeWorkerCompletionRecorder::new);
+    if commit_is_stale(state, transaction, &pending.context) {
+        publish_worker_outcome(
+            state,
+            signal,
+            notifier,
+            WorkerOutcome::StaleCommit {
+                transaction,
+                recovery: recovery_for.is_some(),
+                resident_bytes: pending_resident_bytes,
+            },
+        );
+        return;
+    }
+
+    #[cfg(test)]
+    runtime.wait_for_render_release();
+
+    #[cfg(feature = "standalone")]
+    if let Some(trace) = completion.as_mut() {
+        trace.start(NativeWorkerCompletionPhase::AcceptedMutation);
+    }
+    let mut candidate = runtime.engine.clone();
+    if full_frame {
+        candidate.reset_frame_baseline();
+    }
+    let applied = apply_pending_commit(
+        &mut candidate,
+        &pending,
+        &runtime.terminal,
+        runtime.focused_node,
+        #[cfg(feature = "standalone")]
+        completion.as_mut(),
+    );
+    let (event, frame, observables, input_dispatcher, hit_test, focused_node) = match applied {
+        Ok(applied) => applied,
+        Err(error) => {
+            publish_worker_outcome(
+                state,
+                signal,
+                notifier,
+                WorkerOutcome::Commit {
+                    error,
+                    transaction,
+                    full_frame,
+                    resident_bytes: pending_resident_bytes,
+                },
+            );
+            return;
+        }
+    };
+    let event = match CompactNativeEvent::from_native(event) {
+        Ok(event) => event,
+        Err(error) => {
+            publish_worker_outcome(
+                state,
+                signal,
+                notifier,
+                WorkerOutcome::Commit {
+                    error,
+                    transaction,
+                    full_frame,
+                    resident_bytes: pending_resident_bytes,
+                },
+            );
+            return;
+        }
+    };
+    let applied_witness = event.applied.clone();
+    let applied_resident_bytes = event
+        .applied
+        .as_ref()
+        .map(|applied| compact_native_applied_resident_bytes(applied))
+        .transpose()
+        .map(|bytes| bytes.unwrap_or(0));
+    let applied_resident_bytes = match applied_resident_bytes {
+        Ok(bytes) => bytes,
+        Err(error) => {
+            publish_worker_outcome(
+                state,
+                signal,
+                notifier,
+                WorkerOutcome::Commit {
+                    error,
+                    transaction,
+                    full_frame,
+                    resident_bytes: pending_resident_bytes,
+                },
+            );
+            return;
+        }
+    };
+    let completed_event_bytes = match compact_native_event_resident_bytes(&event) {
+        Ok(bytes) => bytes,
+        Err(error) => {
+            publish_worker_outcome(
+                state,
+                signal,
+                notifier,
+                WorkerOutcome::Commit {
+                    error,
+                    transaction,
+                    full_frame,
+                    resident_bytes: pending_resident_bytes,
+                },
+            );
+            return;
+        }
+    };
+    loop {
+        let Ok(mut guard) = state.lock() else { return };
+        if guard.disposed {
+            finish_in_flight(&mut guard, true, pending_resident_bytes, false);
+            signal.notify_all();
+            return;
+        }
+        if completed_event_bytes > guard.maximum_output {
+            let error = BindingError::invalid_state(format!(
+                "native completed frame payload exceeds resident byte limit ({} > {})",
+                completed_event_bytes, guard.maximum_output
+            ));
+            drop(guard);
+            publish_worker_outcome(
+                state,
+                signal,
+                notifier,
+                WorkerOutcome::Commit {
+                    error,
+                    transaction,
+                    full_frame,
+                    resident_bytes: pending_resident_bytes,
+                },
+            );
+            return;
+        }
+        if completed_event_bytes <= guard.maximum_output.saturating_sub(guard.completed_event_bytes)
+        {
+            if let Err(error) = guard.reserve_completed_event(completed_event_bytes) {
+                drop(guard);
+                publish_worker_outcome(
+                    state,
+                    signal,
+                    notifier,
+                    WorkerOutcome::Commit {
+                        error,
+                        transaction,
+                        full_frame,
+                        resident_bytes: pending_resident_bytes,
+                    },
+                );
+                return;
+            }
+            break;
+        }
+        if guard.completed.is_empty() {
+            let error = guard
+                .completed_event_bytes
+                .checked_add(completed_event_bytes)
+                .map_or_else(
+                    || {
+                        BindingError::internal(
+                            "native completed event resident-byte accounting overflowed",
+                        )
+                    },
+                    |required| {
+                        BindingError::invalid_state(format!(
+                            "native completed frame payload plus retained applied frame exceeds resident byte limit ({} > {})",
+                            required, guard.maximum_output
+                        ))
+                    },
+                );
+            drop(guard);
+            publish_worker_outcome(
+                state,
+                signal,
+                notifier,
+                WorkerOutcome::Commit {
+                    error,
+                    transaction,
+                    full_frame,
+                    resident_bytes: pending_resident_bytes,
+                },
+            );
+            return;
+        }
+        let Ok(guard) = signal.wait(guard) else {
+            return;
+        };
+        drop(guard);
+    }
+    let output_result = write_commit_output(
+        state,
+        signal,
+        notifier,
+        runtime,
+        &frame,
+        cancel,
+        CommitOutputContext { full_frame, transaction, resident_bytes: pending_resident_bytes },
+    );
+    let output = if let Ok(output) = output_result {
+        output
+    } else {
+        release_reserved_completed_event(state, signal, completed_event_bytes);
+        return;
+    };
+    #[cfg(feature = "standalone")]
+    if let Some(trace) = completion.as_mut() {
+        trace.finish(NativeWorkerCompletionPhase::CompositionDamageOutput);
+        trace.start(NativeWorkerCompletionPhase::QueuePublication);
+    }
+    let revision = frame.revision();
+    let recovery_context = recovery_for.map(|_| pending.context.clone());
+    let applied_context = pending.context.clone();
+    let pixel_mouse_geometry = runtime.terminal.trusted_graphics_geometry();
+
+    let output_len = output.len();
+    let output_frame = pending.context.frame.clone().map_or_else(
+        || {
+            applied_witness.as_ref().map_or_else(
+                || format!("native-{transaction}"),
+                |applied| applied.native_frame.frame_hash.clone(),
+            )
+        },
+        |frame| frame,
+    );
+    let output_root_epoch = pending.context.root_epoch;
+    let mut output = Some(output);
+    loop {
+        let output_available = {
+            let Ok(mut guard) = state.lock() else {
+                release_reserved_completed_event(state, signal, completed_event_bytes);
+                return;
+            };
+            if guard.disposed {
+                finish_in_flight(&mut guard, true, pending_resident_bytes, false);
+                signal.notify_all();
+                return;
+            }
+            if output_len > guard.maximum_output.saturating_sub(guard.pending_output_bytes()) {
+                let Ok(guard) = signal.wait(guard) else {
+                    release_reserved_completed_event(state, signal, completed_event_bytes);
+                    return;
+                };
+                drop(guard);
+                false
+            } else {
+                true
+            }
+        };
+        if !output_available {
+            continue;
+        }
+
+        // Serialize publication of the ready edge with handler replacement.
+        // The capacity check above may release the state lock while waiting;
+        // reacquiring both locks in this order prevents a replacement from
+        // rearming the same completion just before its worker wake.
+        let Ok(_dispatch) = notifier.dispatch.lock() else {
+            release_reserved_completed_event(state, signal, completed_event_bytes);
+            return;
+        };
+        let Ok(mut guard) = state.lock() else {
+            release_reserved_completed_event(state, signal, completed_event_bytes);
+            return;
+        };
+        if guard.disposed {
+            finish_in_flight(&mut guard, true, pending_resident_bytes, false);
+            signal.notify_all();
+            return;
+        }
+        let ready_edge = !guard.has_ready_work();
+        if let Some(output) = output.take() {
+            if !output.is_empty() {
+                guard.output.push_back(OutputRecord {
+                    transaction,
+                    frame: output_frame,
+                    root_epoch: output_root_epoch,
+                    bytes: output,
+                    offset: 0,
+                });
+            }
+        }
+        #[cfg(feature = "standalone")]
+        if let Some(trace) = completion.as_ref() {
+            guard.worker_completion_receipts.insert(
+                transaction,
+                WorkerCompletionReceiptState {
+                    receipt: trace.snapshot(),
+                    ready_signaled: false,
+                    ready_publication_micros: None,
+                },
+            );
+        }
+        guard.completed.push_back(CompletedCommit::Event {
+            event: Box::new(event),
+            resident_bytes: completed_event_bytes,
+            applied_resident_bytes,
+        });
+        #[cfg(feature = "standalone")]
+        if let Some(trace) = completion.as_mut() {
+            trace.finish(NativeWorkerCompletionPhase::QueuePublication);
+            trace.start(NativeWorkerCompletionPhase::ReadySignaling);
+        }
+        guard.last_frame_revision = Some(revision);
+        if let Some(applied) = applied_witness {
+            let next = AppliedCommit {
+                transaction,
+                context: pending.context,
+                hit_test,
+                applied,
+                applied_resident_bytes,
+                observables,
+            };
+            if let Err(error) = guard.replace_last_applied_commit(next) {
+                guard.worker_failure = Some(error);
+                finish_in_flight(&mut guard, true, pending_resident_bytes, false);
+                signal.notify_all();
+                return;
+            }
+            guard.last_input_observation = None;
+            guard.last_event_observations.clear();
+            #[cfg(test)]
+            {
+                guard.last_graphics = Some(frame.graphics().clone());
+            }
+        }
+        if let Some(assembler) = guard.assembler.as_mut() {
+            if let Some(geometry) = pixel_mouse_geometry.as_ref() {
+                if let Ok(generation) = ProbeGeneration::new(
+                    geometry.session_generation,
+                    geometry.route_generation.clone(),
+                ) {
+                    assembler.set_mouse_geometry(
+                        generation,
+                        CellDimensions::new(geometry.cell_width, geometry.cell_height),
+                    );
+                } else {
+                    assembler.clear_mouse_geometry();
+                }
+            } else {
+                assembler.clear_mouse_geometry();
+            }
+        }
+        if recovery_for.is_some() {
+            guard.output_desynchronized = false;
+            guard.full_frame_pending = false;
+            guard.recovery_transaction = None;
+            if let Some(context) = recovery_context.as_ref() {
+                // Recovery retags input admitted while the output edge was uncertain,
+                // including completions that were already published to native state.
+                if let Err(error) = refresh_pending_input_witness(
+                    &mut guard,
+                    &candidate,
+                    transaction,
+                    context,
+                    focused_node,
+                ) {
+                    guard.completed_input.push_back(CompletedInput::Error(error));
+                }
+                if let Err(error) = refresh_completed_input_witness(
+                    &mut guard,
+                    &candidate,
+                    transaction,
+                    context,
+                    focused_node,
+                ) {
+                    guard.completed_input.push_back(CompletedInput::Error(error));
+                }
+            }
+        } else if let Err(error) = refresh_pending_input_witness(
+            &mut guard,
+            &candidate,
+            transaction,
+            &applied_context,
+            focused_node,
+        ) {
+            guard.completed_input.push_back(CompletedInput::Error(error));
+        }
+        runtime.engine = candidate;
+        runtime.input_dispatcher = input_dispatcher;
+        runtime.focused_node = focused_node;
+        finish_in_flight(&mut guard, true, pending_resident_bytes, false);
+        #[cfg(not(feature = "standalone"))]
+        {
+            drop(guard);
+            signal.notify_all();
+            if ready_edge {
+                let _ = notifier.dispatch_held();
+            }
+        }
+        #[cfg(feature = "standalone")]
+        {
+            drop(guard);
+            if ready_edge {
+                let _ = notifier.dispatch_held();
+            }
+            if let Some(trace) = completion.as_mut() {
+                let ready_publication_micros =
+                    runtime.ready_publication_clock.lock().ok().and_then(|clock| {
+                        clock.as_ref().map(NativeReadyPublicationClock::now_micros)
+                    });
+                if let Ok(mut guard) = state.lock() {
+                    trace.finish(NativeWorkerCompletionPhase::ReadySignaling);
+                    let receipt = trace.snapshot();
+                    if let Some(state) = guard.worker_completion_receipts.get_mut(&transaction) {
+                        state.receipt = receipt;
+                        state.ready_signaled = true;
+                        state.ready_publication_micros = ready_publication_micros;
+                    }
+                }
+            }
+            signal.notify_all();
+        }
+        return;
+    }
+}
+
+#[derive(Clone, Copy)]
+pub(crate) struct CommitOutputContext {
+    pub(crate) full_frame: bool,
+    pub(crate) transaction: u64,
+    pub(crate) resident_bytes: usize,
+}
+
+pub(crate) fn write_commit_output(
+    state: &Arc<Mutex<SessionState>>,
+    signal: &Arc<Condvar>,
+    notifier: &WakeNotifier,
+    runtime: &mut WorkerRuntime,
+    frame: &sytui_engine::CommittedFrame,
+    cancel: &Arc<AtomicBool>,
+    context: CommitOutputContext,
+) -> Result<Vec<u8>, ()> {
+    #[cfg(test)]
+    let force_failure = runtime.should_fail_output();
+    #[cfg(not(test))]
+    let force_failure = false;
+    let (write_result, expected_bytes) = if force_failure {
+        (
+            Err(CommittedFrameError::Output(BindingError::invalid_state(
+                "native terminal output made partial progress",
+            ))),
+            None,
+        )
+    } else if frame.graphics().is_empty() && !runtime.terminal.has_graphics_state() {
+        let envelope = KittyFrameEnvelope::new(frame.ansi().bytes().to_vec());
+        let maximum_writes = envelope.len().max(1);
+        (
+            runtime
+                .terminal
+                .write_frame_envelope(&envelope, None, maximum_writes, cancel)
+                .map_err(CommittedFrameError::Output),
+            Some(envelope.len()),
+        )
+    } else {
+        (
+            runtime.terminal.write_committed_graphics_frame(
+                frame.ansi().bytes(),
+                Some(frame.graphics()),
+                DEFAULT_OUTPUT_BYTES,
+                cancel,
+            ),
+            None,
+        )
+    };
+    let receipt = match write_result {
+        Ok(receipt) => receipt,
+        Err(CommittedFrameError::Preparation(error)) => {
+            publish_worker_outcome(
+                state,
+                signal,
+                notifier,
+                WorkerOutcome::Commit {
+                    error,
+                    transaction: context.transaction,
+                    full_frame: context.full_frame,
+                    resident_bytes: context.resident_bytes,
+                },
+            );
+            return Err(());
+        }
+        Err(CommittedFrameError::Output(error)) => {
+            let _ = runtime.terminal.take_output(usize::MAX);
+            publish_output_failure(
+                state,
+                signal,
+                notifier,
+                error,
+                context.full_frame,
+                context.transaction,
+                context.resident_bytes,
+            );
+            return Err(());
+        }
+    };
+    if expected_bytes.is_some_and(|expected| receipt.bytes != expected) {
+        let _ = runtime.terminal.take_output(usize::MAX);
+        publish_output_failure(
+            state,
+            signal,
+            notifier,
+            BindingError::invalid_state("native terminal output made partial progress"),
+            context.full_frame,
+            context.transaction,
+            context.resident_bytes,
+        );
+        return Err(());
+    }
+    match runtime.terminal.take_output(usize::MAX) {
+        Ok(output) => {
+            if expected_bytes.is_some() {
+                runtime.terminal.commit_cell_bytes(frame.ansi().bytes());
+            }
+            Ok(output)
+        }
+        Err(error) => {
+            publish_output_failure(
+                state,
+                signal,
+                notifier,
+                error,
+                context.full_frame,
+                context.transaction,
+                context.resident_bytes,
+            );
+            Err(())
+        }
+    }
+}

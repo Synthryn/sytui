@@ -1,0 +1,219 @@
+use std::sync::{Arc, Condvar, Mutex};
+
+use super::super::semantic_observables::semantic_focusable_node;
+use super::super::types::{InputTarget, PendingInput, SessionState};
+use super::super::{
+    focusable_node, native_input_dispatch, native_input_observation, set_focus_observables,
+};
+use super::dispatch::WakeNotifier;
+use super::outcome::{publish_input_error, publish_input_event};
+use super::runtime::WorkerRuntime;
+use crate::{BindingError, BindingResult, TargetBinding};
+use sytui_engine::{Engine, HitTestResult};
+use sytui_protocol::{HostHandle, NodeGeneration, NodeId, SemanticEvent as ProtocolSemanticEvent};
+
+pub(crate) fn execute_input(
+    state: &Arc<Mutex<SessionState>>,
+    signal: &Arc<Condvar>,
+    notifier: &WakeNotifier,
+    runtime: &mut WorkerRuntime,
+    mut pending: PendingInput,
+) {
+    if runtime.terminal.observe_probe_record(&pending.record, pending.sequence).is_err() {
+        runtime.terminal.disable_graphics_probes();
+    }
+    let native_focus_target = pending.protocol_event.as_ref().and_then(|event| match event {
+        ProtocolSemanticEvent::Focus { target, .. } => *target,
+        _ => None,
+    });
+    if let Some(event) = pending.protocol_event.as_mut() {
+        match resolve_input_target(
+            &runtime.engine,
+            event,
+            &pending.context.target_bindings,
+            runtime.focused_node,
+        ) {
+            Ok(target) => pending.target = target,
+            Err(error) => {
+                publish_input_error(state, signal, notifier, error, pending.resident_bytes);
+                return;
+            }
+        }
+    }
+    pending.hit_test = match pending.protocol_event.as_ref() {
+        Some(event) => match resolve_hit_test(&runtime.engine, event) {
+            Ok(hit_test) => hit_test,
+            Err(error) => {
+                publish_input_error(state, signal, notifier, error, pending.resident_bytes);
+                return;
+            }
+        },
+        None => None,
+    };
+    if let Some(ProtocolSemanticEvent::Focus { focused, .. }) = pending.protocol_event.as_ref() {
+        if *focused {
+            if let Some(target) = native_focus_target {
+                runtime.focused_node = Some(target);
+            }
+        } else {
+            runtime.focused_node = None;
+        }
+        if let Ok(mut guard) = state.lock() {
+            if let Some(applied) = guard.last_applied_commit.as_mut() {
+                set_focus_observables(&mut applied.observables, runtime.focused_node);
+            }
+        }
+    }
+    let dispatch = match native_input_dispatch(state, &runtime.input_dispatcher, &pending) {
+        Ok(dispatch) => dispatch,
+        Err(error) => {
+            publish_input_error(state, signal, notifier, error, pending.resident_bytes);
+            return;
+        }
+    };
+    if let Some(dispatch) = dispatch {
+        if let Some((input, events)) =
+            native_input_observation(&runtime.input_dispatcher, &pending, &dispatch)
+        {
+            if let Ok(mut guard) = state.lock() {
+                guard.last_input_observation = Some(input);
+                guard.last_event_observations = events;
+            }
+        }
+    }
+    publish_input_event(state, signal, notifier, pending);
+}
+
+pub(crate) fn execute_resize(
+    state: &Arc<Mutex<SessionState>>,
+    signal: &Arc<Condvar>,
+    notifier: &WakeNotifier,
+    runtime: &mut WorkerRuntime,
+    pending: PendingInput,
+    columns: u16,
+    rows: u16,
+) {
+    if let Err(error) = runtime.terminal.resize(columns, rows) {
+        publish_input_error(state, signal, notifier, error, pending.resident_bytes);
+        return;
+    }
+    runtime.frame_columns = columns;
+    runtime.frame_rows = rows;
+    publish_input_event(state, signal, notifier, pending);
+}
+
+pub(crate) fn resolve_input_target(
+    engine: &Engine,
+    event: &mut ProtocolSemanticEvent,
+    target_bindings: &[TargetBinding],
+    focused_node: Option<HostHandle>,
+) -> BindingResult<Option<InputTarget>> {
+    if let ProtocolSemanticEvent::Key { target, token, .. } = event {
+        let Some(focused) = focused_node.filter(|handle| focusable_node(engine, *handle)) else {
+            *target = None;
+            *token = None;
+            return Ok(None);
+        };
+        let public_target = if target_bindings.is_empty() {
+            focused
+        } else {
+            bound_target_handle(focused, target_bindings)?
+        };
+        *target = Some(public_target);
+        *token = engine.node(focused).ok().and_then(|node| node.callback_token());
+        return Ok(Some(InputTarget {
+            session: public_target.session().get(),
+            node: public_target.node().get(),
+            generation: public_target.generation().get(),
+        }));
+    }
+    if let ProtocolSemanticEvent::Focus { target, focused, .. } = event {
+        let Some(native_target) = *target else { return Ok(None) };
+        if engine.node(native_target).is_err() {
+            return Err(BindingError::invalid_input("focus target is stale"));
+        }
+        if *focused && !semantic_focusable_node(engine, native_target) {
+            return Err(BindingError::invalid_input("focus target is ineligible"));
+        }
+        let public_target = if target_bindings.is_empty() {
+            native_target
+        } else {
+            bound_target_handle(native_target, target_bindings)?
+        };
+        *target = Some(public_target);
+        return Ok(Some(InputTarget {
+            session: public_target.session().get(),
+            node: public_target.node().get(),
+            generation: public_target.generation().get(),
+        }));
+    }
+    if let ProtocolSemanticEvent::Pointer { target, pointer, column, row, .. } = event {
+        let resolved = engine
+            .resolve_pointer_target(pointer.get(), i64::from(*column), i64::from(*row))
+            .map_err(|error| {
+                BindingError::invalid_input(format!("pointer targeting failed: {error}"))
+            })?;
+        let public_target =
+            resolved.map(|target| bound_target_handle(target, target_bindings)).transpose()?;
+        *target = public_target;
+        return Ok(public_target.map(|target| InputTarget {
+            session: target.session().get(),
+            node: target.node().get(),
+            generation: target.generation().get(),
+        }));
+    }
+    Ok(None)
+}
+
+pub(crate) fn resolve_hit_test(
+    engine: &Engine,
+    event: &ProtocolSemanticEvent,
+) -> BindingResult<Option<HitTestResult>> {
+    match event {
+        ProtocolSemanticEvent::Pointer { pointer, column, row, .. } => engine
+            .resolve_pointer_hit(pointer.get(), i64::from(*column), i64::from(*row))
+            .map_err(|error| {
+                BindingError::invalid_input(format!("pointer receipt query failed: {error}"))
+            }),
+        _ => Ok(None),
+    }
+}
+
+pub(crate) fn bound_target_handle(
+    target: HostHandle,
+    target_bindings: &[TargetBinding],
+) -> BindingResult<HostHandle> {
+    let native_node = target.node().get();
+    let Some(binding) = target_bindings.iter().find(|binding| binding.native_node == native_node)
+    else {
+        return Err(BindingError::invalid_input(format!(
+            "pointer target native node {native_node} has no public target binding"
+        )));
+    };
+    if binding.generation != target.generation().get() {
+        return Err(BindingError::invalid_input(format!(
+            "pointer target generation mismatch for native node {native_node}"
+        )));
+    }
+    let node = NodeId::new(binding.public_node)
+        .map_err(|_| BindingError::invalid_input("public pointer target node is invalid"))?;
+    let generation = NodeGeneration::new(binding.generation)
+        .map_err(|_| BindingError::invalid_input("public pointer target generation is invalid"))?;
+    Ok(HostHandle::new(target.session(), node, generation))
+}
+
+pub(crate) fn refresh_input_target(
+    engine: &Engine,
+    event: &mut ProtocolSemanticEvent,
+    target_bindings: &[TargetBinding],
+    focused_node: Option<HostHandle>,
+) -> BindingResult<Option<InputTarget>> {
+    match event {
+        ProtocolSemanticEvent::Pointer { target, .. }
+        | ProtocolSemanticEvent::Key { target, .. } => {
+            *target = None;
+        }
+        _ => {}
+    }
+    resolve_input_target(engine, event, target_bindings, focused_node)
+}
