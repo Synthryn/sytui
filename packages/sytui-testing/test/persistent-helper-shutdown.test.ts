@@ -1,0 +1,235 @@
+import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { Worker } from "node:worker_threads";
+
+import { describe, expect, it } from "vitest";
+
+import { PERSISTENT_HELPER_WORKER_SOURCE } from "../src/benchmarks-native-worker.ts";
+
+interface WorkerResponse {
+  readonly error?: unknown;
+  readonly ok: boolean;
+  readonly requestId: string;
+  readonly result?: unknown;
+}
+
+interface HelperHarness {
+  readonly directory: string;
+  readonly worker: Worker;
+  readonly control: Int32Array;
+  readonly bytes: Uint8Array;
+  receive(expectedRequestId: string, timeoutMs?: number): WorkerResponse;
+  receiveAny(expectedRequestIds: readonly string[], timeoutMs?: number): WorkerResponse;
+  stop(requestId: string, mode: "shutdown" | "terminate", timeoutMs?: number): WorkerResponse;
+  close(): void;
+}
+
+function parseResponse(value: unknown): WorkerResponse {
+  if (!isWorkerResponse(value)) throw new Error("invalid helper response");
+  return value;
+}
+
+function errorMessage(value: unknown): string {
+  if (!isRecord(value)) return "";
+  if (!("message" in value) || typeof value.message !== "string") return "";
+  return value.message;
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+
+function isWorkerResponse(value: unknown): value is WorkerResponse {
+  return isRecord(value) && typeof value.requestId === "string" && typeof value.ok === "boolean";
+}
+
+function helperHarness(body: string, closeTimeoutMs = 150): HelperHarness {
+  const directory = mkdtempSync(join(tmpdir(), "sytui-native-helper-"));
+  const artifact = join(directory, "helper");
+  writeFileSync(
+    artifact,
+    `#!/usr/bin/env node\nconst { writeFileSync } = require("node:fs");\nwriteFileSync("helper.pid", String(process.pid));\nprocess.stdout.write(JSON.stringify({ kind: "ready" }) + "\\n");\n${body}\n`,
+    "utf8",
+  );
+  chmodSync(artifact, 0o755);
+  const sharedBuffer = new SharedArrayBuffer(8 + 1024 * 1024);
+  const control = new Int32Array(sharedBuffer, 0, 2);
+  const bytes = new Uint8Array(sharedBuffer, 8);
+  const worker = new Worker(PERSISTENT_HELPER_WORKER_SOURCE, {
+    eval: true,
+    workerData: { artifact, closeTimeoutMs, cwd: directory, sharedBuffer },
+  });
+  worker.on("error", () => undefined);
+  const send = (message: Readonly<Record<string, unknown>>): void => {
+    // oxlint-disable-next-line unicorn/require-post-message-target-origin -- Node Worker uses a transfer list, not a browser origin.
+    worker.postMessage(message, []);
+  };
+  const receive = (expectedRequestId: string, timeoutMs = closeTimeoutMs + 500): WorkerResponse => {
+    const deadline = Date.now() + timeoutMs;
+    while (Atomics.load(control, 0) === 0) {
+      const remaining = deadline - Date.now();
+      if (remaining <= 0) throw new Error(`timed out waiting for ${expectedRequestId}`);
+      Atomics.wait(control, 0, 0, remaining);
+    }
+    const length = Atomics.load(control, 1);
+    Atomics.store(control, 0, 0);
+    Atomics.notify(control, 0);
+    if (length < 1 || length > bytes.byteLength) throw new Error("invalid helper response length");
+    const parsed: unknown = JSON.parse(Buffer.from(bytes.subarray(0, length)).toString("utf8"));
+    const response = parseResponse(parsed);
+    expect(response.requestId).toBe(expectedRequestId);
+    return response;
+  };
+  const receiveAny = (
+    expectedRequestIds: readonly string[],
+    timeoutMs = closeTimeoutMs + 500,
+  ): WorkerResponse => {
+    const deadline = Date.now() + timeoutMs;
+    while (Atomics.load(control, 0) === 0) {
+      const remaining = deadline - Date.now();
+      if (remaining <= 0) throw new Error(`timed out waiting for ${expectedRequestIds.join(", ")}`);
+      Atomics.wait(control, 0, 0, remaining);
+    }
+    const length = Atomics.load(control, 1);
+    Atomics.store(control, 0, 0);
+    Atomics.notify(control, 0);
+    if (length < 1 || length > bytes.byteLength) throw new Error("invalid helper response length");
+    const parsed: unknown = JSON.parse(Buffer.from(bytes.subarray(0, length)).toString("utf8"));
+    const response = parseResponse(parsed);
+    expect(expectedRequestIds).toContain(response.requestId);
+    return response;
+  };
+  const handshake = receive("0", 5_000);
+  expect(handshake).toMatchObject({ ok: true, result: { kind: "ready" }, requestId: "0" });
+  return {
+    bytes,
+    close: (): void => {
+      void worker.terminate();
+      rmSync(directory, { force: true, recursive: true });
+    },
+    control,
+    directory,
+    receive,
+    receiveAny,
+    stop: (requestId, mode, timeoutMs = closeTimeoutMs + 500): WorkerResponse => {
+      const deadlineNs = process.hrtime.bigint() + BigInt(closeTimeoutMs) * 1000000n;
+      send({ deadlineNs: deadlineNs.toString(10), [mode]: true, requestId });
+      return receive(requestId, timeoutMs);
+    },
+    worker,
+  };
+}
+
+function pidIsAlive(directory: string): boolean {
+  const pid = Number(readFileSync(join(directory, "helper.pid"), "utf8"));
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+describe("persistent helper shutdown", () => {
+  it("serializes concurrent stop requests and preserves exact response IDs", () => {
+    const harness = helperHarness(
+      `process.stdin.resume(); process.stdin.on("end", () => { setInterval(() => undefined, 1000); });`,
+      500,
+    );
+    try {
+      const deadlineNs = process.hrtime.bigint() + 500000000n;
+      sendWorkerMessage(harness.worker, {
+        deadlineNs: deadlineNs.toString(10),
+        requestId: "shutdown-1",
+        shutdown: true,
+      });
+      sendWorkerMessage(harness.worker, {
+        deadlineNs: deadlineNs.toString(10),
+        requestId: "terminate-2",
+        terminate: true,
+      });
+      const first = harness.receiveAny(["shutdown-1", "terminate-2"]);
+      const second = harness.receiveAny(["shutdown-1", "terminate-2"]);
+      expect(new Set([first.requestId, second.requestId])).toEqual(
+        new Set(["shutdown-1", "terminate-2"]),
+      );
+      expect(first).toMatchObject({ ok: true, result: { exited: true, forced: true } });
+      expect(second).toMatchObject({ ok: true, result: { exited: true, forced: true } });
+    } finally {
+      harness.close();
+    }
+  });
+
+  it("falls through ignored EOF to TERM and KILL under one deadline", () => {
+    const harness = helperHarness(
+      `process.stdin.resume(); process.stdin.on("end", () => { setInterval(() => undefined, 1000); });`,
+      500,
+    );
+    try {
+      const started = Date.now();
+      const response = harness.stop("shutdown", "shutdown");
+      expect(response).toMatchObject({
+        ok: true,
+        result: { exited: true, forced: true, shutdown: true },
+      });
+      expect(Date.now() - started).toBeLessThan(1_000);
+      expect(pidIsAlive(harness.directory)).toBe(false);
+    } finally {
+      harness.close();
+    }
+  });
+
+  it("accepts a delayed EOF exit without escalating", () => {
+    const harness = helperHarness(
+      `process.stdin.on("end", () => { setTimeout(() => process.exit(0), 20); });`,
+      150,
+    );
+    try {
+      const response = harness.stop("shutdown", "shutdown");
+      expect(response).toMatchObject({
+        ok: true,
+        result: { exited: true, forced: false, shutdown: true },
+      });
+      expect(pidIsAlive(harness.directory)).toBe(false);
+    } finally {
+      harness.close();
+    }
+  });
+
+  it("treats an early helper exit as a confirmed stop", () => {
+    const harness = helperHarness(`setTimeout(() => process.exit(0), 10);`, 150);
+    try {
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 40);
+      const response = harness.stop("shutdown", "shutdown");
+      expect(response).toMatchObject({
+        ok: true,
+        result: { exited: true, forced: false, shutdown: true },
+      });
+    } finally {
+      harness.close();
+    }
+  });
+
+  it("returns the active request ID when the helper responds with a stale ID", () => {
+    const harness = helperHarness(
+      `process.stdin.on("data", (chunk) => { for (const line of chunk.toString().split("\\n").filter(Boolean)) process.stdout.write(JSON.stringify({ requestId: "stale", ok: true, result: {} }) + "\\n"); });`,
+      150,
+    );
+    try {
+      sendWorkerMessage(harness.worker, { op: "probe", requestId: "request-1" });
+      const response = harness.receive("request-1");
+      expect(response).toMatchObject({ ok: false, requestId: "request-1" });
+      expect(errorMessage(response.error)).toContain("response ID mismatch");
+      const stopped = harness.stop("terminate", "terminate");
+      expect(stopped).toMatchObject({ ok: true, result: { exited: true, terminated: true } });
+    } finally {
+      harness.close();
+    }
+  });
+});
+
+function sendWorkerMessage(worker: Worker, message: Readonly<Record<string, unknown>>): void {
+  // oxlint-disable-next-line unicorn/require-post-message-target-origin -- Node Worker uses a transfer list, not a browser origin.
+  worker.postMessage(message, []);
+}

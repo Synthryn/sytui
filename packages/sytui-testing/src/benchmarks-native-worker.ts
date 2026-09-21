@@ -150,71 +150,144 @@ const HELPER_CLOSE_TIMEOUT_MS = 5_000;
 const MAX_SYNC_RESPONSE_BYTES = 8 * 1024 * 1024;
 const REPOSITORY_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
 
-const PERSISTENT_HELPER_WORKER = String.raw`
+/** @internal Exposed for deterministic transport teardown tests only. */
+export const PERSISTENT_HELPER_WORKER_SOURCE = String.raw`
 import { spawn } from "node:child_process";
 import { parentPort, workerData } from "node:worker_threads";
-const control = new Int32Array(workerData.sharedBuffer, 0, 3);
-const bytes = new Uint8Array(workerData.sharedBuffer, 12);
+const control = new Int32Array(workerData.sharedBuffer, 0, 2);
+const bytes = new Uint8Array(workerData.sharedBuffer, 8);
 const iterator = { current: null };
 let child = null;
 let activeRequestId = null;
 let stopping = false;
+let stopPromise = null;
+let childExit = null;
+let childError = null;
+let publishTail = Promise.resolve();
 let buffer = Buffer.alloc(0);
+const SIGNAL_SETTLE_NS = 50000000n;
 function publish(value) {
-  const encoded = Buffer.from(JSON.stringify(value), "utf8");
-  if (encoded.length > bytes.length) {
-    control[1] = 0;
-    Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength).fill(0);
-    const error = Buffer.from(JSON.stringify({ ok: false, requestId: activeRequestId ?? "0", error: { message: "persistent helper response exceeds bound" } }), "utf8");
-    new Uint8Array(bytes.buffer, bytes.byteOffset, error.length).set(error);
-    Atomics.store(control, 1, error.length);
-  } else {
-    new Uint8Array(bytes.buffer, bytes.byteOffset, encoded.length).set(encoded);
-    Atomics.store(control, 1, encoded.length);
-  }
-  Atomics.store(control, 0, 1);
-  Atomics.notify(control, 0);
+  const task = publishTail.then(async () => {
+    while (Atomics.load(control, 0) !== 0) {
+      const wait = Atomics.waitAsync(control, 0, 1);
+      if (wait.async) await wait.value;
+    }
+    const encoded = Buffer.from(JSON.stringify(value), "utf8");
+    if (encoded.length > bytes.length) {
+      control[1] = 0;
+      Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength).fill(0);
+      const error = Buffer.from(JSON.stringify({ ok: false, requestId: activeRequestId ?? "0", error: { message: "persistent helper response exceeds bound" } }), "utf8");
+      new Uint8Array(bytes.buffer, bytes.byteOffset, error.length).set(error);
+      Atomics.store(control, 1, error.length);
+    } else {
+      new Uint8Array(bytes.buffer, bytes.byteOffset, encoded.length).set(encoded);
+      Atomics.store(control, 1, encoded.length);
+    }
+    Atomics.store(control, 0, 1);
+    Atomics.notify(control, 0);
+  });
+  publishTail = task.catch(() => undefined);
+  return task;
 }
 function ownChild(next) {
   child = next;
-  Atomics.store(control, 2, next.pid ?? 0);
-  next.on("error", () => {});
+  next.on("error", (cause) => {
+    childError = childError ?? cause;
+  });
   next.once("exit", () => {
-    if (child === next) {
-      child = null;
-      Atomics.store(control, 2, 0);
-    }
+    childExit = childExit ?? {};
   });
 }
-async function waitForExit(owned, timeoutMs) {
-  if (owned.exitCode !== null || owned.signalCode !== null) return true;
-  let timer;
-  const exited = new Promise((resolve) => owned.once("exit", () => resolve(true)));
-  const timeout = new Promise((resolve) => {
-    timer = setTimeout(() => resolve(false), timeoutMs);
-  });
-  const result = await Promise.race([exited, timeout]);
-  clearTimeout(timer);
-  return result === true;
+function hasExited(owned) {
+  return childExit !== null || owned.exitCode !== null || owned.signalCode !== null;
 }
-async function stopChild(force) {
+function remainingMs(deadlineNs) {
+  const remaining = BigInt(deadlineNs) - process.hrtime.bigint();
+  if (remaining <= 0n) return 0;
+  const milliseconds = Number((remaining + 999999n) / 1000000n);
+  return Number.isSafeInteger(milliseconds) ? milliseconds : 0;
+}
+function waitForExit(owned, deadlineNs) {
+  if (hasExited(owned)) return Promise.resolve(true);
+  const timeoutMs = remainingMs(deadlineNs);
+  if (timeoutMs <= 0) return Promise.resolve(hasExited(owned));
+  return new Promise((resolve) => {
+    let settled = false;
+    let timer;
+    const finish = (exited) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      resolve(exited || hasExited(owned));
+    };
+    const onExit = () => finish(true);
+    owned.once("exit", onExit);
+    timer = setTimeout(() => finish(false), timeoutMs);
+  });
+}
+function sendSignal(owned, signal) {
+  if (hasExited(owned)) return;
+  try {
+    owned.kill(signal);
+  } catch (cause) {
+    childError = childError ?? cause;
+  }
+}
+function releaseChild(owned) {
+  if (child === owned) child = null;
+  childExit = null;
+  childError = null;
+  buffer = Buffer.alloc(0);
+}
+async function runStopStateMachine(mode, deadlineNs) {
   const owned = child;
-  if (owned === null) return { forced: false };
-  if (!force) {
+  if (owned === null) return { ok: true, exited: true, forced: false };
+  if (hasExited(owned)) {
+    releaseChild(owned);
+    return { ok: true, exited: true, forced: false };
+  }
+  const finalDeadlineNs = BigInt(deadlineNs);
+  // Reserve bounded signal-delivery time while retaining the parent's deadline.
+  const termDeadlineNs = finalDeadlineNs - SIGNAL_SETTLE_NS;
+  const eofDeadlineNs = finalDeadlineNs - SIGNAL_SETTLE_NS * 2n;
+  if (mode === "shutdown") {
     try {
       owned.stdin.end();
-    } catch {}
-    if (await waitForExit(owned, workerData.closeTimeoutMs)) return { forced: false };
+    } catch (cause) {
+      childError = childError ?? cause;
+    }
+    if (await waitForExit(owned, eofDeadlineNs)) {
+      releaseChild(owned);
+      return { ok: true, exited: true, forced: false };
+    }
   }
-  if (child === owned && owned.exitCode === null && owned.signalCode === null) {
-    owned.kill("SIGKILL");
+  sendSignal(owned, "SIGTERM");
+  if (await waitForExit(owned, termDeadlineNs)) {
+    releaseChild(owned);
+    return { ok: true, exited: true, forced: true };
   }
-  await waitForExit(owned, workerData.closeTimeoutMs);
-  if (child === owned && (owned.exitCode !== null || owned.signalCode !== null)) {
-    child = null;
-    Atomics.store(control, 2, 0);
+  sendSignal(owned, "SIGKILL");
+  if (await waitForExit(owned, deadlineNs)) {
+    releaseChild(owned);
+    return { ok: true, exited: true, forced: true };
   }
-  return { forced: true };
+  return {
+    error: {
+      message:
+        "persistent helper did not exit after SIGKILL" +
+        (childError instanceof Error ? " (" + childError.message + ")" : ""),
+    },
+    exited: false,
+    forced: true,
+    ok: false,
+  };
+}
+function stopChild(mode, deadlineNs) {
+  if (stopPromise === null) {
+    stopping = true;
+    stopPromise = runStopStateMachine(mode, deadlineNs);
+  }
+  return stopPromise;
 }
 async function readLine(child) {
   for (;;) {
@@ -236,13 +309,38 @@ async function main() {
   publish({ ok: true, result: handshake, requestId: "0" });
   parentPort.on("message", async (request) => {
     if (request.terminate === true || request.shutdown === true) {
-      stopping = true;
-      const stopped = await stopChild(request.terminate === true);
+      const requestId = String(request.requestId);
+      let stopped;
+      try {
+        stopped = await stopChild(
+          request.terminate === true ? "terminate" : "shutdown",
+          request.deadlineNs,
+        );
+      } catch (cause) {
+        stopped = {
+          error: { message: cause instanceof Error ? cause.message : "persistent helper stop failed" },
+          exited: false,
+          forced: request.terminate === true,
+          ok: false,
+        };
+      }
       publish({
-        ok: true,
-        result: request.terminate === true ? { terminated: true, forced: stopped.forced } : { shutdown: true, forced: stopped.forced },
-        requestId: String(request.requestId),
+        ok: stopped.ok,
+        ...(stopped.ok
+          ? {
+              result:
+                request.terminate === true
+                  ? { exited: true, forced: stopped.forced, terminated: true }
+                  : { exited: true, forced: stopped.forced, shutdown: true },
+            }
+          : { error: stopped.error }),
+        requestId,
       });
+      return;
+    }
+    if (stopping) {
+      if (stopPromise !== null) await stopPromise;
+      publish({ ok: false, requestId: String(request.requestId), error: { message: "persistent helper is stopping" } });
       return;
     }
     if (activeRequestId !== null) {
@@ -256,7 +354,7 @@ async function main() {
       if (String(response.requestId) !== activeRequestId) {
         throw new Error("persistent helper response ID mismatch (expected " + activeRequestId + ", received " + String(response.requestId) + ")");
       }
-      publish(response);
+      if (!stopping) publish(response);
     } catch (cause) {
       if (!stopping) {
         publish({ ok: false, requestId: activeRequestId, error: { message: cause instanceof Error ? cause.message : "persistent helper failed" } });
@@ -268,7 +366,8 @@ async function main() {
 }
 main().catch(async (cause) => {
   stopping = true;
-  await stopChild(true);
+  const deadlineNs = process.hrtime.bigint() + BigInt(workerData.closeTimeoutMs) * 1000000n;
+  await stopChild("terminate", deadlineNs);
   publish({ ok: false, requestId: activeRequestId ?? "0", error: { message: cause instanceof Error ? cause.message : "persistent helper startup failed" } });
 });
 `;
@@ -383,6 +482,9 @@ interface PersistentWorkerState {
   closed: boolean;
   terminated: boolean;
   pendingRequestId: string | undefined;
+  stopFailure: BenchmarkFailure | undefined;
+  stopRequested: boolean;
+  stopConfirmed: boolean;
 }
 
 interface PersistentWorkerTransport {
@@ -401,15 +503,24 @@ function syncResponse(
   label: string,
   expectedRequestId: string,
   timeoutMs = HELPER_TIMEOUT_MS,
+  absoluteDeadlineNs?: bigint,
 ): HelperResponse {
-  const deadline = Date.now() + timeoutMs;
+  const deadlineNs = absoluteDeadlineNs ?? process.hrtime.bigint() + BigInt(timeoutMs) * 1000000n;
   while (Atomics.load(control, 0) === 0) {
-    const remaining = deadline - Date.now();
-    if (remaining <= 0) return unavailable(`persistent helper timed out during ${label}`);
-    Atomics.wait(control, 0, 0, remaining);
+    const remainingNs = deadlineNs - process.hrtime.bigint();
+    if (remainingNs <= 0n) return unavailable(`persistent helper timed out during ${label}`);
+    const remainingMs = Number((remainingNs + 999999n) / 1000000n);
+    if (!Number.isSafeInteger(remainingMs) || remainingMs <= 0) {
+      return unavailable(`persistent helper timed out during ${label}`);
+    }
+    Atomics.wait(control, 0, 0, remainingMs);
+  }
+  if (absoluteDeadlineNs !== undefined && process.hrtime.bigint() >= absoluteDeadlineNs) {
+    return unavailable(`persistent helper timed out during ${label}`);
   }
   const length = Atomics.load(control, 1);
   Atomics.store(control, 0, 0);
+  Atomics.notify(control, 0);
   if (length < 1 || length > bytes.byteLength) {
     return unavailable(`persistent helper returned an invalid response during ${label}`);
   }
@@ -461,27 +572,86 @@ function requestWorkerStop(
   requestId: "shutdown" | "terminate",
   force: boolean,
 ): boolean {
+  if (state.stopConfirmed) return true;
+  if (state.stopFailure !== undefined) throw state.stopFailure;
+  if (state.stopRequested) {
+    throw new BenchmarkFailure(
+      "SYTUI_BENCHMARK_ADAPTER_UNAVAILABLE",
+      `persistent helper stop is already in flight during ${requestId}`,
+    );
+  }
+  state.stopRequested = true;
   state.closed = true;
   state.pendingRequestId = requestId;
+  // EOF, TERM, and KILL share one monotonic deadline; no stage gets a fresh timeout.
+  const deadlineNs = process.hrtime.bigint() + BigInt(HELPER_CLOSE_TIMEOUT_MS) * 1000000n;
   try {
     state.worker.postMessage(
-      force ? { requestId, terminate: true } : { requestId, shutdown: true },
+      {
+        deadlineNs: deadlineNs.toString(10),
+        requestId,
+        ...(force ? { terminate: true } : { shutdown: true }),
+      },
       [],
     );
-    return syncResponse(state.control, state.bytes, requestId, requestId, HELPER_CLOSE_TIMEOUT_MS)
-      .ok;
-  } catch {
-    return false;
+    const response = syncResponse(
+      state.control,
+      state.bytes,
+      requestId,
+      requestId,
+      HELPER_CLOSE_TIMEOUT_MS,
+      deadlineNs,
+    );
+    if (!response.ok) {
+      const error = record(response.error, `${requestId} error`);
+      throw new BenchmarkFailure(
+        "SYTUI_BENCHMARK_ADAPTER_UNAVAILABLE",
+        `persistent helper stop failed during ${requestId}: ${typeof error.message === "string" ? error.message : "unknown error"}`,
+      );
+    }
+    if (!isRecord(response.result) || response.result.exited !== true) {
+      throw new BenchmarkFailure(
+        "SYTUI_BENCHMARK_ADAPTER_UNAVAILABLE",
+        `persistent helper stop did not confirm exit during ${requestId}`,
+      );
+    }
+    state.stopConfirmed = true;
+    return true;
+  } catch (cause: unknown) {
+    const failure =
+      cause instanceof BenchmarkFailure
+        ? cause
+        : new BenchmarkFailure(
+            "SYTUI_BENCHMARK_ADAPTER_UNAVAILABLE",
+            `persistent helper stop failed during ${requestId} (${cause instanceof Error ? cause.message : "unknown error"})`,
+          );
+    state.stopFailure = failure;
+    throw failure;
   } finally {
     state.pendingRequestId = undefined;
   }
 }
 
-function terminatePersistentWorker(state: PersistentWorkerState): void {
-  if (state.terminated) return;
-  requestWorkerStop(state, "terminate", true);
+function finalizePersistentWorker(state: PersistentWorkerState): void {
+  if (state.terminated || !state.stopConfirmed) return;
   state.terminated = true;
   void state.worker.terminate();
+}
+
+function terminatePersistentWorker(state: PersistentWorkerState): BenchmarkFailure | undefined {
+  if (state.terminated) return undefined;
+  try {
+    requestWorkerStop(state, "terminate", true);
+  } catch (cause: unknown) {
+    return cause instanceof BenchmarkFailure
+      ? cause
+      : new BenchmarkFailure(
+          "SYTUI_BENCHMARK_ADAPTER_UNAVAILABLE",
+          `persistent helper termination failed (${cause instanceof Error ? cause.message : "unknown error"})`,
+        );
+  }
+  finalizePersistentWorker(state);
+  return undefined;
 }
 
 function requestPersistentWorker(
@@ -496,13 +666,14 @@ function requestPersistentWorker(
     state.worker.postMessage(envelope, []);
     const response = syncResponse(state.control, state.bytes, label, requestId);
     if (!response.ok) {
-      terminatePersistentWorker(state);
+      const cleanupFailure = terminatePersistentWorker(state);
+      if (cleanupFailure !== undefined) throw cleanupFailure;
       success(response, label);
     }
     return response;
   } catch (cause: unknown) {
-    terminatePersistentWorker(state);
-    throw cause;
+    const cleanupFailure = terminatePersistentWorker(state);
+    throw cleanupFailure ?? cause;
   } finally {
     state.pendingRequestId = undefined;
   }
@@ -510,26 +681,25 @@ function requestPersistentWorker(
 
 function closePersistentWorker(state: PersistentWorkerState): void {
   if (state.terminated) return;
-  if (state.closed) {
-    terminatePersistentWorker(state);
-    return;
-  }
-  if (!requestWorkerStop(state, "shutdown", false)) terminatePersistentWorker(state);
-  state.terminated = true;
-  void state.worker.terminate();
+  requestWorkerStop(state, "shutdown", false);
+  finalizePersistentWorker(state);
 }
 
 function createPersistentWorkerTransport(artifact: HelperArtifact): PersistentWorkerTransport {
-  const sharedBuffer = new SharedArrayBuffer(12 + MAX_SYNC_RESPONSE_BYTES);
+  const sharedBuffer = new SharedArrayBuffer(8 + MAX_SYNC_RESPONSE_BYTES);
   const state: PersistentWorkerState = {
-    bytes: new Uint8Array(sharedBuffer, 12),
+    bytes: new Uint8Array(sharedBuffer, 8),
     closed: false,
-    control: new Int32Array(sharedBuffer, 0, 3),
+    control: new Int32Array(sharedBuffer, 0, 2),
     pendingRequestId: "0",
     sharedBuffer,
+    stopConfirmed: false,
+    stopFailure: undefined,
+    stopRequested: false,
     terminated: false,
-    worker: new Worker(PERSISTENT_HELPER_WORKER, {
+    worker: new Worker(PERSISTENT_HELPER_WORKER_SOURCE, {
       eval: true,
+      // The source is intentionally evaluated in an isolated worker.
       workerData: {
         artifact: artifact.path,
         closeTimeoutMs: HELPER_CLOSE_TIMEOUT_MS,
@@ -560,8 +730,8 @@ function createPersistentWorkerTransport(artifact: HelperArtifact): PersistentWo
         requestPersistentWorker(state, envelope, label),
     });
   } catch (cause: unknown) {
-    terminatePersistentWorker(state);
-    throw cause;
+    const cleanupFailure = terminatePersistentWorker(state);
+    throw cleanupFailure ?? cause;
   }
 }
 
