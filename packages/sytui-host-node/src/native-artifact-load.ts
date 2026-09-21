@@ -301,10 +301,10 @@ export function nativeBindingCacheKey(
     readonly runtime: string;
     readonly runtimeVersion: string;
   }>,
-): string | null {
-  if (requestedArtifactPath === undefined) return null;
+): string {
+  // A missing artifact path selects the packaged artifact; keep that choice cacheable.
   return JSON.stringify([
-    requestedArtifactPath,
+    requestedArtifactPath ?? null,
     selection.platform,
     selection.arch,
     selection.libc ?? null,

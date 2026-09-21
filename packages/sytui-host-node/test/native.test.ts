@@ -848,6 +848,32 @@ describe("host native loader", () => {
     expect(loadNativeBinding({ runtimeVersion: "22.0.0" })).not.toBe(first);
   });
 
+  it("keeps cached binding reuse separate from fresh session state", () => {
+    const binding = loadNativeBinding({ runtimeVersion: "22.23.2" });
+    const first = binding.create({ headless: true });
+    const second = binding.create({ headless: true });
+    try {
+      expect(second).not.toBe(first);
+      expect(first.diagnostics()).toMatchObject({
+        disposed: false,
+        pendingEvents: 0,
+        pendingInputEvents: 0,
+        pendingOutputBytes: 0,
+      });
+      expect(second.diagnostics()).toMatchObject({
+        disposed: false,
+        pendingEvents: 0,
+        pendingInputEvents: 0,
+        pendingOutputBytes: 0,
+      });
+      first.dispose();
+      expect(second.isDisposed()).toBe(false);
+    } finally {
+      first.dispose();
+      second.dispose();
+    }
+  });
+
   it("keeps both session creation routes hardened after primordials are patched", () => {
     const options = nativeOptionsForCell(currentNativeArtifactCell());
     const originalDefineProperty = Object.defineProperty;
