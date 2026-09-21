@@ -3,9 +3,9 @@ import type {
   NodeTerminalHandleOpenResult,
 } from "./host-node-contracts.ts";
 import type { PlatformOpenPlan, PlatformTeardownPlan } from "./platform-adapter.ts";
-import { StdioInputLifecycle } from "./stdio-input-lifecycle.ts";
-import { StdioInputFraming } from "./stdio-framing.ts";
-import { StdioOutputIo } from "./stdio-io.ts";
+import type { StdioInputLifecycle } from "./stdio-input-lifecycle.ts";
+import type { StdioInputFraming } from "./stdio-framing.ts";
+import type { StdioOutputIo } from "./stdio-io.ts";
 import {
   asJobControlSignalSource,
   describeCause,
@@ -294,9 +294,7 @@ export class StdioLifecycle {
 
   #restoreAfterOutput(failures: CleanupFailure[]): void {
     if (this.#screenMode !== "split-footer") {
-      recordCleanupFailure(failures, "mode", () =>
-        this.#outputIo.restoreModes(this.#activeModes),
-      );
+      recordCleanupFailure(failures, "mode", () => this.#outputIo.restoreModes(this.#activeModes));
       recordCleanupFailure(failures, "raw", () => this.#outputIo.restoreInput());
       return;
     }

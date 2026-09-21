@@ -4,11 +4,7 @@ import {
   readStreamDimensions,
   type TerminalDimensions,
 } from "./platform-adapter.ts";
-import {
-  enabledModes,
-  providedBoolean,
-  streamIsTTY,
-} from "./stdio-utils.ts";
+import { enabledModes, providedBoolean, streamIsTTY } from "./stdio-utils.ts";
 import {
   resolveScreenOptions,
   screenGeometry,

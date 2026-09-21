@@ -163,12 +163,7 @@ export class StdioInputFraming {
   }
 
   #enqueueInput(input: InputRemainder, state: StdioHandleState): void {
-    if (
-      this.#queueFailure !== null ||
-      state === "closing" ||
-      state === "closed" ||
-      this.#eof
-    ) {
+    if (this.#queueFailure !== null || state === "closing" || state === "closed" || this.#eof) {
       return;
     }
     const retainedBytes = inputRemainderByteLengthWithOverflow(input, MAX_QUEUED_INPUT_BYTES);

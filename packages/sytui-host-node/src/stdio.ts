@@ -4,18 +4,13 @@ import type {
   NodeTerminalHandleOpenResult,
   NodeTerminalHandleReadResult,
 } from "./host-node.ts";
-import {
-  resizeDimensions,
-  sameDimensions,
-} from "./stdio-dimensions.ts";
+import { resizeDimensions, sameDimensions } from "./stdio-dimensions.ts";
 import { StdioInputLifecycle } from "./stdio-input-lifecycle.ts";
 import { StdioInputFraming } from "./stdio-framing.ts";
 import { StdioLifecycle } from "./stdio-lifecycle.ts";
 import { StdioOutputIo } from "./stdio-io.ts";
 import type { StdioProcessSignal } from "./stdio-signals.ts";
-import {
-  resolveStdioTerminalConfiguration,
-} from "./stdio-validation.ts";
+import { resolveStdioTerminalConfiguration } from "./stdio-validation.ts";
 import {
   screenGeometry,
   type ExternalOutputMode,
@@ -305,10 +300,7 @@ export class StdioTerminalHandle implements NodeTerminalHandle {
     this.#dimensions = dimensions;
     this.#geometry = screenGeometry(this.#screen, dimensions);
     this.#framing.noteResize();
-    this.#framing.enqueue(
-      { outcome: "resize", ...dimensions },
-      this.#lifecycle.state,
-    );
+    this.#framing.enqueue({ outcome: "resize", ...dimensions }, this.#lifecycle.state);
   }
 }
 
