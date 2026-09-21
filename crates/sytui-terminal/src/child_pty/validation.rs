@@ -378,7 +378,7 @@ pub struct ChildPtySnapshot {
     pub input_poisoned: bool,
 }
 
-/// Progress made by one non-blocking [`ChildPty::poll`] call.
+/// Progress made by one non-blocking [`crate::ChildPty::poll`] call.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub struct ChildPtyPoll {
     /// Number of task events consumed.

@@ -15,6 +15,7 @@ use super::validation::{
     MAX_CHILD_PTY_INTERRUPTED_WRITES,
 };
 
+/// Control contract supplied by a PTY backend for interrupting its reader.
 pub trait ChildPtyReaderControl: Send + Sync {
     /// Interrupt a read that may currently be blocked.
     ///
