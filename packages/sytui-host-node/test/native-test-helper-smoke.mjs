@@ -76,6 +76,13 @@ try {
     readiness.pageCount === 1 && readiness.counters.drainEventCount === 1,
     "readiness accounting",
   );
+  assert(
+    readiness.counters.workerReadyPublicationCount === 1 &&
+      readiness.receipts[0].workerReadyPublicationCount === 1 &&
+      Number.isSafeInteger(readiness.receipts[0].workerReadyPublicationMicros) &&
+      readiness.receipts[0].workerReadyPublicationMicros >= 0,
+    "worker publication timing",
+  );
   assert(readiness.streamHash.length === 64, "readiness stream hash");
   const applied = record(record(commits[0], "commit").applied, "applied commit");
   const geometry = record(applied.geometry, "geometry");
@@ -210,7 +217,7 @@ try {
     request_id: "raw-duplicate",
     op: "status",
     protocol: "sytui-native-test",
-    protocolRevision: { major: 0, minor: 2 },
+    protocolRevision: { major: 0, minor: 3 },
     buildDigest: helper.buildDigest,
     sessionId: "1",
     sessionGeneration: "1",
@@ -220,7 +227,7 @@ try {
     requestId: "raw-cross-session",
     op: "status",
     protocol: "sytui-native-test",
-    protocolRevision: { major: 0, minor: 2 },
+    protocolRevision: { major: 0, minor: 3 },
     buildDigest: helper.buildDigest,
     sessionId: "2",
     sessionGeneration: "2",

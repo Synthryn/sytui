@@ -52,6 +52,8 @@ pub use pixel_surface::{
 };
 #[cfg(all(feature = "napi", target_os = "linux"))]
 pub use sealed_executable::{NativeSealedExecutable, create_sealed_executable};
+#[cfg(feature = "standalone")]
+pub use session::NativeReadyPublicationClock;
 use session::SemanticEvent;
 pub use session::{
     CommitContext, InputDeadlineMetadata, InputDrain, InputFeedAck, NativeOutputChunkData,

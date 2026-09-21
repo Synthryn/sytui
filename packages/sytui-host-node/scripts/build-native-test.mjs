@@ -12,7 +12,7 @@ const PROFILE = process.env.SYTUI_NATIVE_TEST_PROFILE === "release" ? "release" 
 const TARGET = process.env.CARGO_BUILD_TARGET?.trim();
 const TARGET_ROOT = resolve(REPOSITORY_ROOT, process.env.CARGO_TARGET_DIR?.trim() || "target");
 const EXECUTABLE = process.platform === "win32" ? "sytui-native-test.exe" : "sytui-native-test";
-const HELPER_PROTOCOL_REVISION = Object.freeze({ major: 0, minor: 2 });
+const HELPER_PROTOCOL_REVISION = Object.freeze({ major: 0, minor: 3 });
 const ARTIFACT = join(TARGET_ROOT, ...(TARGET === undefined ? [] : [TARGET]), PROFILE, EXECUTABLE);
 const PROVENANCE = `${ARTIFACT}.provenance.json`;
 const SHA256 = /^[a-f0-9]{64}$/u;

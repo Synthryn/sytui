@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { lstatSync, readFileSync, realpathSync } from "node:fs";
 
-export const HELPER_PROTOCOL_REVISION = Object.freeze({ major: 0, minor: 2 });
+export const HELPER_PROTOCOL_REVISION = Object.freeze({ major: 0, minor: 3 });
 export const SHA256 = /^[a-f0-9]{64}$/u;
 
 export interface NativeTestHelperResponse {

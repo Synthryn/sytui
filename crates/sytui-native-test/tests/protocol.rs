@@ -44,7 +44,7 @@ impl Helper {
             ("requestId".to_owned(), Value::String(request_id.to_owned())),
             ("op".to_owned(), Value::String(op.to_owned())),
             ("protocol".to_owned(), Value::String("sytui-native-test".to_owned())),
-            ("protocolRevision".to_owned(), json!({ "major": 0, "minor": 2 })),
+            ("protocolRevision".to_owned(), json!({ "major": 0, "minor": 3 })),
             ("buildDigest".to_owned(), Value::String(self.digest.clone())),
         ])
     }
@@ -131,15 +131,15 @@ fn process_rejects_non_current_helper_protocol_revisions() -> TestResult {
     assert_eq!(helper.request("create", "create", json!({}))?["ok"], true);
 
     assert_eq!(
-        helper.request("revision-exact-string", "status", json!({ "protocolRevision": "0.2" }),)?["ok"],
+        helper.request("revision-exact-string", "status", json!({ "protocolRevision": "0.3" }),)?["ok"],
         true
     );
 
     for (index, revision) in [
-        ("old-string", json!("0.1")),
-        ("old-object", json!({ "major": 0, "minor": 1 })),
-        ("new-string", json!("0.3")),
-        ("new-object", json!({ "major": 0, "minor": 3 })),
+        ("old-string", json!("0.2")),
+        ("old-object", json!({ "major": 0, "minor": 2 })),
+        ("new-string", json!("0.4")),
+        ("new-object", json!({ "major": 0, "minor": 4 })),
     ] {
         let response = helper.request(
             &format!("revision-{index}"),
@@ -401,18 +401,23 @@ fn readiness_receipt_attests_polling_publication_and_drain_counts() -> TestResul
         let ready = receipt["result"]["receipts"]
             .as_array()
             .and_then(|receipts| receipts.first())
-            .and_then(|value| value["firstReadyEdgeMicros"].as_u64());
+            .and_then(|value| value["workerReadyPublicationMicros"].as_u64());
         if ready.is_some() {
             break;
         }
         std::thread::yield_now();
     }
     assert_eq!(receipt["ok"], true);
-    assert_eq!(receipt["result"]["schema"], "sytui.native-test-readiness:0.2");
+    assert_eq!(receipt["result"]["schema"], "sytui.native-test-readiness:0.3");
     assert_eq!(receipt["result"]["artifactHash"], handshake["artifact"]["digest"]);
     let before = receipt["result"]["receipts"][0].clone();
     assert!(before["readinessReadCount"].as_u64().is_some_and(|count| count > 0));
     assert!(before["firstReadyEdgeMicros"].as_u64().is_some());
+    assert!(before["workerReadyPublicationMicros"].as_u64().is_some());
+    assert_eq!(before["workerReadyPublicationCount"], 1);
+    let worker_micros = before["workerReadyPublicationMicros"].as_u64().expect("worker latency");
+    let observation_micros = before["firstReadyEdgeMicros"].as_u64().expect("observation latency");
+    assert!(worker_micros <= observation_micros);
 
     let events = helper.request("events", "evidence.events", json!({ "maximum": 1 }))?;
     assert_eq!(events["ok"], true);
@@ -441,7 +446,10 @@ fn readiness_receipt_attests_polling_publication_and_drain_counts() -> TestResul
         let receipt =
             helper.request(&format!("page-ready-{attempt}"), "evidence.receipt", json!({}))?;
         let all_ready = receipt["result"]["receipts"].as_array().is_some_and(|receipts| {
-            receipts.len() == 2 && receipts.iter().all(|value| value["firstReadyEdgeCount"] == 1)
+            receipts.len() == 2
+                && receipts.iter().all(|value| {
+                    value["firstReadyEdgeCount"] == 1 && value["workerReadyPublicationCount"] == 1
+                })
         });
         if receipt["result"]["page"]["total"] == 2 && all_ready {
             break;
@@ -503,7 +511,10 @@ fn readiness_ack_retires_exact_prefix_and_retries_after_injected_failure() -> Te
         )?;
         if response["result"]["receipts"].as_array().is_some_and(|receipts| {
             receipts.len() == 2
-                && receipts.iter().all(|receipt| receipt["firstReadyEdgeCount"] == 1)
+                && receipts.iter().all(|receipt| {
+                    receipt["firstReadyEdgeCount"] == 1
+                        && receipt["workerReadyPublicationCount"] == 1
+                })
         }) {
             page = Some(response);
             break;
@@ -647,7 +658,10 @@ fn readiness_ack_preflights_tail_and_rejects_oversized_ranges_without_mutation()
         )?;
         if settled["result"]["receipts"].as_array().is_some_and(|receipts| {
             receipts.len() == 2
-                && receipts.iter().all(|receipt| receipt["firstReadyEdgeCount"] == 1)
+                && receipts.iter().all(|receipt| {
+                    receipt["firstReadyEdgeCount"] == 1
+                        && receipt["workerReadyPublicationCount"] == 1
+                })
         }) {
             break;
         }

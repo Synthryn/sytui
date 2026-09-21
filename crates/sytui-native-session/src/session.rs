@@ -1995,6 +1995,8 @@ struct WorkerRuntime {
     /// The last focus target admitted by the native interaction authority.
     /// Focus is explicit; an eligible node is never selected implicitly.
     focused_node: Option<HostHandle>,
+    #[cfg(feature = "standalone")]
+    ready_publication_clock: Arc<Mutex<Option<NativeReadyPublicationClock>>>,
     #[cfg(test)]
     render_delay_hook: Option<Arc<RenderDelayHook>>,
     #[cfg(test)]
@@ -2012,6 +2014,9 @@ impl WorkerRuntime {
     fn new(
         terminal_mode: NativeTerminalMode,
         pixel_surfaces: PixelSurfaceLedger,
+        #[cfg(feature = "standalone")] ready_publication_clock: Arc<
+            Mutex<Option<NativeReadyPublicationClock>>,
+        >,
         #[cfg(test)] render_delay_hook: Option<Arc<RenderDelayHook>>,
         #[cfg(test)] output_failure_hook: Option<Arc<OutputFailureHook>>,
         #[cfg(test)] output_delay_hook: Option<&Arc<OutputDelayHook>>,
@@ -2067,6 +2072,8 @@ impl WorkerRuntime {
             frame_columns: DEFAULT_COLUMNS,
             frame_rows: DEFAULT_ROWS,
             focused_node: None,
+            #[cfg(feature = "standalone")]
+            ready_publication_clock,
             #[cfg(test)]
             render_delay_hook,
             #[cfg(test)]
@@ -2121,6 +2128,9 @@ impl WorkerHandle {
         notifier: &WakeNotifier,
         terminal_mode: NativeTerminalMode,
         pixel_surfaces: PixelSurfaceLedger,
+        #[cfg(feature = "standalone")] ready_publication_clock: Arc<
+            Mutex<Option<NativeReadyPublicationClock>>,
+        >,
         #[cfg(test)] render_delay_hook: Option<Arc<RenderDelayHook>>,
         #[cfg(test)] output_failure_hook: Option<Arc<OutputFailureHook>>,
         #[cfg(test)] output_delay_hook: Option<Arc<OutputDelayHook>>,
@@ -2141,6 +2151,8 @@ impl WorkerHandle {
             let runtime = WorkerRuntime::new(
                 terminal_mode,
                 pixel_surfaces,
+                #[cfg(feature = "standalone")]
+                ready_publication_clock,
                 #[cfg(test)]
                 render_delay_hook,
                 #[cfg(test)]
@@ -2610,6 +2622,8 @@ fn execute_commit(
             return;
         }
     };
+    #[cfg(feature = "standalone")]
+    let mut event = event;
     let applied_witness = event.applied.clone();
     let applied_resident_bytes = event
         .applied
@@ -2818,6 +2832,14 @@ fn execute_commit(
                     offset: 0,
                 });
             }
+        }
+        #[cfg(feature = "standalone")]
+        {
+            event.ready_publication_micros = runtime
+                .ready_publication_clock
+                .lock()
+                .ok()
+                .and_then(|clock| clock.as_ref().map(NativeReadyPublicationClock::now_micros));
         }
         guard.completed.push_back(CompletedCommit::Event {
             event: Box::new(event),
@@ -4587,6 +4609,31 @@ impl MonotonicClock for NativeMotionClock {
     }
 }
 
+/// Process-local monotonic clock used only by the standalone native test
+/// helper. The same origin is shared by admission, worker publication, and
+/// observation so reported intervals never subtract unrelated clocks.
+#[cfg(feature = "standalone")]
+#[derive(Clone, Debug)]
+pub struct NativeReadyPublicationClock {
+    origin: Instant,
+}
+
+#[cfg(feature = "standalone")]
+impl NativeReadyPublicationClock {
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "The standalone readiness probe owns one process-monotonic timing origin."
+    )]
+    fn new() -> Self {
+        Self { origin: Instant::now() }
+    }
+
+    /// Return elapsed microseconds from this probe's shared monotonic origin.
+    pub fn now_micros(&self) -> u64 {
+        u64::try_from(self.origin.elapsed().as_micros()).unwrap_or(u64::MAX)
+    }
+}
+
 /// Opaque native session handle exposed to Node-API.
 ///
 /// The state is intentionally private. JavaScript receives only the handle's
@@ -4602,6 +4649,8 @@ pub struct NativeSession {
     pub(super) wake_handler: Arc<Mutex<Option<WakeHandler>>>,
     wake_dispatch: Arc<Mutex<()>>,
     wake_cleanup_complete: Arc<AtomicBool>,
+    #[cfg(feature = "standalone")]
+    ready_publication_clock: Arc<Mutex<Option<NativeReadyPublicationClock>>>,
     #[cfg(test)]
     wake_dispatch_hook: Option<Arc<WakeDispatchHook>>,
 }
@@ -4750,12 +4799,16 @@ impl NativeSession {
             hook: wake_dispatch_hook.clone(),
         };
         let pixel_surfaces = PixelSurfaceLedger::new(PixelSurfaceLedger::next_session_id());
+        #[cfg(feature = "standalone")]
+        let ready_publication_clock = Arc::new(Mutex::new(None));
         Self {
             worker: WorkerHandle::start(
                 Arc::clone(&state),
                 &notifier,
                 terminal_mode,
                 pixel_surfaces.clone(),
+                #[cfg(feature = "standalone")]
+                Arc::clone(&ready_publication_clock),
                 #[cfg(test)]
                 render_delay_hook,
                 #[cfg(test)]
@@ -4778,6 +4831,8 @@ impl NativeSession {
             wake_handler,
             wake_dispatch,
             wake_cleanup_complete: Arc::new(AtomicBool::new(false)),
+            #[cfg(feature = "standalone")]
+            ready_publication_clock,
             #[cfg(test)]
             wake_dispatch_hook,
         }
@@ -4926,6 +4981,55 @@ impl NativeSession {
             hook: self.wake_dispatch_hook.clone(),
         }
         .dispatch_held()
+    }
+
+    /// Arm the standalone helper's worker-publication clock and return the
+    /// shared same-domain clock used for admission and observation intervals.
+    #[cfg(feature = "standalone")]
+    pub fn enable_ready_publication_probe_handle(
+        &self,
+    ) -> BindingResult<NativeReadyPublicationClock> {
+        let state = self
+            .state
+            .lock()
+            .map_err(|_| BindingError::internal("native session state lock is poisoned"))?;
+        if state.disposed {
+            return Err(BindingError::invalid_state("native session is already disposed"));
+        }
+        state.ensure_worker_available()?;
+        drop(state);
+        let mut clock = self.ready_publication_clock.lock().map_err(|_| {
+            BindingError::internal("native readiness publication clock lock is poisoned")
+        })?;
+        if clock.is_none() {
+            *clock = Some(NativeReadyPublicationClock::new());
+        }
+        clock
+            .as_ref()
+            .cloned()
+            .ok_or_else(|| BindingError::internal("native readiness publication clock is missing"))
+    }
+
+    /// Return a completed commit's worker publication timestamp without
+    /// draining the event. This is a standalone-helper-only observation seam.
+    #[cfg(feature = "standalone")]
+    pub fn ready_publication_timestamp_handle(
+        &self,
+        transaction: &str,
+    ) -> BindingResult<Option<u64>> {
+        let state = self
+            .state
+            .lock()
+            .map_err(|_| BindingError::internal("native session state lock is poisoned"))?;
+        if state.disposed {
+            return Err(BindingError::invalid_state("native session is already disposed"));
+        }
+        Ok(state.completed.iter().find_map(|completion| match completion {
+            CompletedCommit::Event { event, .. } if event.transaction == transaction => {
+                event.ready_publication_micros
+            }
+            CompletedCommit::Event { .. } | CompletedCommit::Error(_) => None,
+        }))
     }
 
     fn ensure_input_admission_available(&self) -> BindingResult<()> {

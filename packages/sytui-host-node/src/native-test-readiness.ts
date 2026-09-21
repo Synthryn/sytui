@@ -7,7 +7,7 @@ import {
   type NativeTestHelperResponse,
 } from "./native-test-helper-provenance.ts";
 
-export const NATIVE_TEST_READINESS_SCHEMA = "sytui.native-test-readiness:0.2" as const;
+export const NATIVE_TEST_READINESS_SCHEMA = "sytui.native-test-readiness:0.3" as const;
 const MAX_READINESS_PAGE = 256;
 
 export interface NativeTestReadinessReceipt {
@@ -15,6 +15,8 @@ export interface NativeTestReadinessReceipt {
   readonly readinessReadCount: number;
   readonly firstReadyEdgeCount: number;
   readonly firstReadyEdgeMicros: number | null;
+  readonly workerReadyPublicationCount: number;
+  readonly workerReadyPublicationMicros: number | null;
   readonly drainBatchCount: number;
   readonly drainEventCount: number;
   readonly drainDecodeCount: number;
@@ -23,6 +25,7 @@ export interface NativeTestReadinessReceipt {
 export interface NativeTestReadinessCounters {
   readonly readinessReadCount: number;
   readonly firstReadyEdgeCount: number;
+  readonly workerReadyPublicationCount: number;
   readonly drainBatchCount: number;
   readonly drainEventCount: number;
   readonly drainDecodeCount: number;
@@ -200,7 +203,10 @@ async function collectRetiredReadinessReceipts(
     assertReadinessPageCounters(ack);
     if (
       ack.receipts.some(
-        (receipt) => receipt.drainEventCount !== 1 || receipt.drainDecodeCount !== 1,
+        (receipt) =>
+          receipt.workerReadyPublicationCount !== 1 ||
+          receipt.drainEventCount !== 1 ||
+          receipt.drainDecodeCount !== 1,
       )
     ) {
       throw new NativeTestHelperError(
@@ -489,18 +495,34 @@ function parseReadinessReceipt(value: unknown): NativeTestReadinessReceipt {
     value.firstReadyEdgeMicros === null
       ? null
       : requiredCount(value.firstReadyEdgeMicros, "first-ready edge latency");
+  const workerReadyPublicationMicros =
+    value.workerReadyPublicationMicros === null
+      ? null
+      : requiredCount(value.workerReadyPublicationMicros, "worker-ready publication latency");
   const receipt = {
     drainBatchCount: requiredCount(value.drainBatchCount, "drain batch count"),
     drainDecodeCount: requiredCount(value.drainDecodeCount, "drain decode count"),
     drainEventCount: requiredCount(value.drainEventCount, "drain event count"),
     firstReadyEdgeCount: requiredCount(value.firstReadyEdgeCount, "first-ready edge count"),
     firstReadyEdgeMicros,
+    workerReadyPublicationCount: requiredCount(
+      value.workerReadyPublicationCount,
+      "worker-ready publication count",
+    ),
+    workerReadyPublicationMicros,
     readinessReadCount: requiredCount(value.readinessReadCount, "readiness read count"),
     transaction,
   };
   if (receipt.firstReadyEdgeCount !== Number(receipt.firstReadyEdgeMicros !== null)) {
     throw new NativeTestHelperError(
       `readiness receipt ${transaction} first-ready edge accounting is inconsistent`,
+    );
+  }
+  if (
+    receipt.workerReadyPublicationCount !== Number(receipt.workerReadyPublicationMicros !== null)
+  ) {
+    throw new NativeTestHelperError(
+      `readiness receipt ${transaction} worker-ready publication accounting is inconsistent`,
     );
   }
   if (receipt.drainDecodeCount !== receipt.drainEventCount) {
@@ -516,6 +538,10 @@ function parseReadinessCounters(value: unknown): NativeTestReadinessCounters {
   return Object.freeze({
     readinessReadCount: requiredCount(value.readinessReadCount, "readiness read total"),
     firstReadyEdgeCount: requiredCount(value.firstReadyEdgeCount, "first-ready edge total"),
+    workerReadyPublicationCount: requiredCount(
+      value.workerReadyPublicationCount,
+      "worker-ready publication total",
+    ),
     drainBatchCount: requiredCount(value.drainBatchCount, "drain batch total"),
     drainEventCount: requiredCount(value.drainEventCount, "drain event total"),
     drainDecodeCount: requiredCount(value.drainDecodeCount, "drain decode total"),
@@ -531,6 +557,10 @@ function sumReadinessCounters(
       (total, receipt) => total + receipt.firstReadyEdgeCount,
       0,
     ),
+    workerReadyPublicationCount: receipts.reduce(
+      (total, receipt) => total + receipt.workerReadyPublicationCount,
+      0,
+    ),
     drainBatchCount: receipts.reduce((total, receipt) => total + receipt.drainBatchCount, 0),
     drainEventCount: receipts.reduce((total, receipt) => total + receipt.drainEventCount, 0),
     drainDecodeCount: receipts.reduce((total, receipt) => total + receipt.drainDecodeCount, 0),
@@ -544,6 +574,7 @@ function assertReadinessCountersEqual(
   for (const key of [
     "readinessReadCount",
     "firstReadyEdgeCount",
+    "workerReadyPublicationCount",
     "drainBatchCount",
     "drainEventCount",
     "drainDecodeCount",
@@ -589,7 +620,7 @@ function hashJson(value: unknown): string {
 }
 
 function hashReadinessStructure(receipts: readonly NativeTestReadinessReceipt[]): string {
-  // Polling counts and edge latency remain per-receipt evidence, not stream identity.
+  // Polling counts and both latency intervals remain per-receipt evidence, not stream identity.
   return hashJson(
     receipts.map((receipt) => ({
       drainBatchCount: receipt.drainBatchCount,

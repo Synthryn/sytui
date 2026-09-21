@@ -455,6 +455,8 @@ pub(super) struct CompactNativeEvent {
     pub(super) transaction: String,
     node_count: u32,
     pub(super) applied: Option<Arc<CompactNativeAppliedCommit>>,
+    #[cfg(feature = "standalone")]
+    pub(super) ready_publication_micros: Option<u64>,
 }
 
 impl CompactNativeEvent {
@@ -462,7 +464,14 @@ impl CompactNativeEvent {
         let NativeEvent { kind, transaction, node_count, applied } = event;
         let applied =
             applied.map(CompactNativeAppliedCommit::from_native).transpose()?.map(Arc::new);
-        Ok(Self { kind, transaction, node_count, applied })
+        Ok(Self {
+            kind,
+            transaction,
+            node_count,
+            applied,
+            #[cfg(feature = "standalone")]
+            ready_publication_micros: None,
+        })
     }
 
     pub(super) fn to_native(&self) -> BindingResult<NativeEvent> {

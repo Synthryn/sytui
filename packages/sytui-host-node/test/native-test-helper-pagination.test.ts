@@ -33,6 +33,8 @@ function receipt(transaction: string): NativeTestReadinessReceipt {
     drainEventCount: 1,
     firstReadyEdgeCount: 1,
     firstReadyEdgeMicros: 1,
+    workerReadyPublicationCount: 1,
+    workerReadyPublicationMicros: 1,
     readinessReadCount: 2,
     transaction,
   };
@@ -42,6 +44,10 @@ function counters(receipts: readonly NativeTestReadinessReceipt[]) {
   return {
     readinessReadCount: receipts.reduce((sum, value) => sum + value.readinessReadCount, 0),
     firstReadyEdgeCount: receipts.reduce((sum, value) => sum + value.firstReadyEdgeCount, 0),
+    workerReadyPublicationCount: receipts.reduce(
+      (sum, value) => sum + value.workerReadyPublicationCount,
+      0,
+    ),
     drainBatchCount: receipts.length,
     drainEventCount: receipts.length,
     drainDecodeCount: receipts.length,
