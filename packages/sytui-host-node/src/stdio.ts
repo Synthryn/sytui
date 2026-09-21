@@ -29,7 +29,7 @@ import type {
   PlatformTeardownPlan,
   TerminalDimensions,
 } from "./platform-adapter.ts";
-import { ModeLeaseManager } from "./mode-lease.ts";
+import type { ModeLeaseManager } from "./mode-lease.ts";
 
 export type { StdioProcessSignal } from "./stdio-signals.ts";
 

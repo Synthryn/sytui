@@ -11,7 +11,6 @@ import {
   describeCause,
   describeCleanupFailures,
   describeModeReport,
-  modeReportError,
   recordCleanupFailure,
   supportedSignals,
   type CleanupFailure,
