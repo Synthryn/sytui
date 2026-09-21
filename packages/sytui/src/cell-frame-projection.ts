@@ -17,9 +17,7 @@ import {
 } from "@sytui/host-node";
 import { resolveViewportTree } from "@sytui/jsx";
 import {
-  normalizeJsonValue,
-  serializeCanonicalJson,
-  sha256Text,
+  sha256CanonicalJson,
   validateContractValue,
   type CellFrame,
   type CellLinkRecord,
@@ -383,10 +381,8 @@ function unicodeProfileHash(profile: string): string {
   return hash;
 }
 
-function canonicalJsonHash(value: unknown): string {
-  const normalized = normalizeJsonValue(value);
-  if (!normalized.ok) throw new Error(normalized.error.code);
-  return sha256Text(serializeCanonicalJson(normalized.value));
+function canonicalJsonHash(value: object): string {
+  return sha256CanonicalJson(value);
 }
 
 function internNativeStyle(

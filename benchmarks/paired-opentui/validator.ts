@@ -1,5 +1,7 @@
 import { createHash } from "node:crypto";
 
+import { sha256CanonicalJson } from "@sytui/spec";
+
 import type {
   PairedExpectedInput,
   PairedExpectedLayoutNode,
@@ -351,7 +353,7 @@ function semanticHash(
       .toSorted((left, right) => left.id.localeCompare(right.id)),
     viewport: { columns: render.columns, rows: render.rows },
   };
-  return createHash("sha256").update(canonicalJson(witness), "utf8").digest("hex");
+  return sha256CanonicalJson(witness);
 }
 
 export function canonicalJson(value: PairedJsonValue): string {

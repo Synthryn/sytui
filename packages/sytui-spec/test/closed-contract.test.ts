@@ -11,12 +11,14 @@ import {
   SCHEMA_DOCUMENTS,
   SCHEMA_ENTRYPOINTS,
   SEMANTIC_ROLE_VALUES,
+  sha256CanonicalJson,
   sha256Text,
   verifyManifest,
   type ContractError,
   type ContractManifest,
   type ContractResult,
   type ContractSchemaId,
+  type JsonValue,
 } from "../src/index.ts";
 import { contractFailure } from "../src/errors.ts";
 import { normalizeJsonValue, parseJsonStrict, serializeCanonicalJson } from "../src/json.ts";
@@ -30,6 +32,20 @@ const previousManifestUrl = new URL("manifest-0.10.json", artifactRoot);
 
 interface UnknownObject {
   readonly [key: string]: unknown;
+}
+
+function replacementDescriptor(
+  original: typeof Object.getOwnPropertyDescriptor,
+  target: object,
+  key: PropertyKey,
+  replacementTarget: object,
+): PropertyDescriptor | undefined {
+  const descriptor = original(target, key);
+  if (target !== replacementTarget || key !== "stable" || descriptor === undefined) {
+    return descriptor;
+  }
+  if (!("value" in descriptor)) return descriptor;
+  return { ...descriptor, value: 2 };
 }
 
 interface ValidVector {
@@ -525,6 +541,100 @@ describe("SyTUI canonical boundary values", () => {
     expect(serializeCanonicalJson(parsed)).toBe(
       '{"\\r":"carriage","1":"one","numbers":[1e-7,4.5,0.002,0],"€":"euro"}',
     );
+  });
+
+  it("streams exact canonical hash bytes across Unicode and chunk boundaries", () => {
+    const values: JsonValue[] = [
+      null,
+      false,
+      1e-7,
+      { "\r": "carriage", "1": "one", "€": "euro" },
+      ["\u0000\b\t\n\f\r\u001f", "😀", "a😀b"],
+    ];
+    for (const length of [8_190, 8_191, 8_192, 8_193]) {
+      values.push(`${"x".repeat(length)}😀${"y".repeat(length)}`);
+    }
+    for (const value of values) {
+      const normalized = requireSuccess(normalizeJsonValue(value));
+      const canonicalJson = serializeCanonicalJson(normalized);
+      expect(sha256CanonicalJson(normalized)).toBe(sha256Text(canonicalJson));
+    }
+    for (let seed = 0; seed < 256; seed += 1) {
+      const value: JsonValue = {
+        array: Array.from({ length: seed % 8 }, () => `😀${String.fromCharCode(seed % 32)}`),
+        object: {
+          [`key-${seed}`]: `value-${seed}\u0000😀`,
+          "\u0000": seed,
+        },
+      };
+      const normalized = requireSuccess(normalizeJsonValue(value));
+      expect(sha256CanonicalJson(normalized)).toBe(sha256Text(serializeCanonicalJson(normalized)));
+    }
+  });
+
+  it("keeps mixed large Unicode and control hashes byte-identical", () => {
+    const unicodeControl = '😀\u0000\u0001\b\t\n\f\r\u001f\\"'.repeat(8_192);
+    expect(unicodeControl.length).toBeGreaterThanOrEqual(65_536);
+    const value: JsonValue = {
+      mixed: `${unicodeControl}${"x".repeat(1_000_000 - unicodeControl.length)}`,
+      nested: [unicodeControl, "plain😀text"],
+    };
+    const normalized = requireSuccess(normalizeJsonValue(value));
+    const canonicalJson = serializeCanonicalJson(normalized);
+    expect(sha256CanonicalJson(normalized)).toBe(sha256Text(canonicalJson));
+  });
+
+  it("rejects effectful and non-JSON hash inputs without reading accessors", () => {
+    let getterReads = 0;
+    const getter = Object.defineProperty({}, "value", {
+      enumerable: true,
+      get: () => {
+        getterReads += 1;
+        return "secret";
+      },
+    });
+    const cycle: { self?: unknown } = {};
+    cycle.self = cycle;
+    const sparse: unknown[] = [];
+    sparse.length = 2;
+    sparse[1] = 1;
+    const proxy = new Proxy(
+      { value: 1 },
+      {
+        getPrototypeOf: () => {
+          throw new Error("proxy trap");
+        },
+        ownKeys: () => {
+          throw new Error("proxy trap");
+        },
+      },
+    );
+    const invalidValues: readonly unknown[] = [
+      new Date(),
+      new Map([["value", 1]]),
+      proxy,
+      getter,
+      cycle,
+      { value: undefined },
+      { [Symbol("value")]: 1 },
+      Object.create({ inherited: true }),
+      sparse,
+      "\ud800",
+    ];
+    for (const value of invalidValues) expect(() => sha256CanonicalJson(value)).toThrow(TypeError);
+    expect(getterReads).toBe(0);
+  });
+
+  it("emits validated descriptor values without rereading caller properties", () => {
+    const value = { stable: 1 };
+    const original = Object.getOwnPropertyDescriptor;
+    Object.getOwnPropertyDescriptor = (target: object, key: PropertyKey) =>
+      replacementDescriptor(original, target, key, value);
+    try {
+      expect(sha256CanonicalJson(value)).toBe(sha256Text(serializeCanonicalJson({ stable: 2 })));
+    } finally {
+      Object.getOwnPropertyDescriptor = original;
+    }
   });
 });
 

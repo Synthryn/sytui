@@ -19,8 +19,8 @@ import {
 } from "@sytui/jsx";
 import { createBenchmarkEnvironment, type BenchmarkEnvironmentOptions } from "@sytui/testing";
 import {
+  sha256CanonicalJson,
   serializeCanonicalJson,
-  sha256Text,
   validateContractValue,
   type BenchmarkEnvironment,
   type JsonValue,
@@ -326,7 +326,7 @@ function operationPayload(operation: LargeListControlOperation): JsonValue {
 }
 
 function fixtureDigest(fixture: LargeListFixture): string {
-  return sha256Text(serializeCanonicalJson(fixturePayload(fixture)));
+  return sha256CanonicalJson(fixturePayload(fixture));
 }
 
 function snapshotFixture(fixture: LargeListFixture): LargeListFixture {
@@ -348,7 +348,7 @@ function snapshotFixture(fixture: LargeListFixture): LargeListFixture {
 }
 
 function operationsDigest(operations: readonly LargeListControlOperation[]): string {
-  return sha256Text(serializeCanonicalJson(operations.map(operationPayload)));
+  return sha256CanonicalJson(operations.map(operationPayload));
 }
 
 function bindingPayload(binding: LargeListControlExecutableBinding): JsonValue {
@@ -385,18 +385,16 @@ function requestId(
   sampleResources: boolean,
   environment: BenchmarkEnvironmentOptions | undefined,
 ): string {
-  return sha256Text(
-    serializeCanonicalJson({
-      binding: bindingPayload(binding),
-      fixtureDigest: fixtureDigest(fixture),
-      operationsDigest: operationsDigest(operations),
-      protocolRevision: LARGE_LIST_CONTROL_PROTOCOL_REVISION,
-      sampleResources,
-      samples,
-      environment: environmentOptionsPayload(environment),
-      warmup,
-    }),
-  );
+  return sha256CanonicalJson({
+    binding: bindingPayload(binding),
+    fixtureDigest: fixtureDigest(fixture),
+    operationsDigest: operationsDigest(operations),
+    protocolRevision: LARGE_LIST_CONTROL_PROTOCOL_REVISION,
+    sampleResources,
+    samples,
+    environment: environmentOptionsPayload(environment),
+    warmup,
+  });
 }
 
 function boundedControlTimeout(value: number | undefined): number {
@@ -1144,7 +1142,7 @@ function frameFromNative(
     ...frameData,
     frameHash: largeListFrameHash(frameData),
     nativeFrameHash: largeListNativeFrameHash(native),
-    semanticHash: sha256Text(serializeCanonicalJson(semanticPayload(state, fixture, rows))),
+    semanticHash: sha256CanonicalJson(semanticPayload(state, fixture, rows)),
     textHash: largeListTextHash(text),
   });
 }

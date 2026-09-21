@@ -1,4 +1,4 @@
-import { serializeCanonicalJson, sha256Text, type JsonValue } from "@sytui/spec";
+import { sha256CanonicalJson, sha256Text, type JsonValue } from "@sytui/spec";
 
 export const LARGE_LIST_FIXTURE_REVISION = "0.1" as const;
 export const LARGE_LIST_CONTROL_INTERFACE_REVISION = "0.3" as const;
@@ -629,7 +629,7 @@ function framePayload(frame: LargeListControlFrameData): JsonValue {
 }
 
 function canonicalHash(value: JsonValue): string {
-  return sha256Text(serializeCanonicalJson(value));
+  return sha256CanonicalJson(value);
 }
 
 function containsInitialVisibleRows(text: string, rows: readonly LargeListControlRow[]): boolean {
@@ -735,9 +735,7 @@ function normalizedFrame(
   }
 
   const semanticHash = readHash(value, "semanticHash", label);
-  const expectedSemanticHash = sha256Text(
-    serializeCanonicalJson(semanticPayload(expected, fixture, rows)),
-  );
+  const expectedSemanticHash = sha256CanonicalJson(semanticPayload(expected, fixture, rows));
   if (semanticHash !== expectedSemanticHash) {
     return invalidControl(`${label}.semanticHash does not match its semantic witness`);
   }

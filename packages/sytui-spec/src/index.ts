@@ -29,6 +29,7 @@ export {
 export {
   normalizeJsonValue,
   parseJsonStrict,
+  sha256CanonicalJson,
   serializeCanonicalJson,
   type JsonObject,
   type JsonValue,

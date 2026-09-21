@@ -16,8 +16,7 @@ import {
   type VirtualizedListModel,
 } from "@sytui/ui";
 import {
-  serializeCanonicalJson,
-  sha256Text,
+  sha256CanonicalJson,
   type BenchmarkEnvironment,
   type JsonValue,
   type SceneNode,
@@ -256,7 +255,7 @@ function sourceFor(
 }
 
 function semanticHash(value: JsonValue): string {
-  return sha256Text(serializeCanonicalJson(value));
+  return sha256CanonicalJson(value);
 }
 
 function percentile(values: readonly number[], ratio: number): number {

@@ -359,6 +359,8 @@ export function serializeCanonicalJson(value: JsonValue): string {
   return `{${entries.join(",")}}`;
 }
 
+export { sha256CanonicalJson } from "./canonical-hash.ts";
+
 function normalizeValue(
   value: unknown,
   active: WeakSet<object>,
@@ -527,6 +529,7 @@ function malformedValue(path: string): never {
 }
 
 function assertValidUnicode(value: string, path: string): void {
+  if (value.indexOf("\ud800") === -1 && value.indexOf("\udc00") === -1) return;
   for (let index = 0; index < value.length; index += 1) {
     const codeUnit = value.charCodeAt(index);
     if (isHighSurrogate(codeUnit)) {

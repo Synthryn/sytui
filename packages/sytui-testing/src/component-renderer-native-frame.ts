@@ -4,7 +4,7 @@ import {
   MAX_HYPERLINK_METADATA_BYTES,
 } from "@sytui/core";
 import {
-  normalizeJsonValue,
+  sha256CanonicalJson,
   serializeCanonicalJson,
   sha256Text,
   validateContractValue,
@@ -437,14 +437,8 @@ function hitOwnerForSpan(
   return regions?.[0]?.owner.node ?? null;
 }
 
-function canonicalJsonHash(value: unknown): string {
-  const normalized = normalizeJsonValue(value);
-  if (!normalized.ok) {
-    throw new Error(
-      `native component frame evidence could not be canonicalized: ${normalized.error.code}`,
-    );
-  }
-  return sha256Text(serializeCanonicalJson(normalized.value));
+function canonicalJsonHash(value: object): string {
+  return sha256CanonicalJson(value);
 }
 
 interface NativeStyleInput {
