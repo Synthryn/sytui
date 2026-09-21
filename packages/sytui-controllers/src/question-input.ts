@@ -1,4 +1,4 @@
-import type { QuestionAnswer, QuestionRequestSnapshot } from "./question.ts";
+import type { QuestionAnswer, QuestionRequestSnapshot } from "./question-snapshot.ts";
 
 export function questionCustomActionId(
   request: QuestionRequestSnapshot,
@@ -50,11 +50,4 @@ export function freezeQuestionAnswers(
 
 export function emptyQuestionAnswers(request: QuestionRequestSnapshot): readonly QuestionAnswer[] {
   return Object.freeze(request.questions.map(() => Object.freeze([])));
-}
-
-export function defaultQuestionInstanceToken(): string {
-  if (typeof globalThis.crypto?.randomUUID === "function") {
-    return `question-${globalThis.crypto.randomUUID()}`;
-  }
-  return `question-${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
 }
