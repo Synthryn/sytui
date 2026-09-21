@@ -22,6 +22,8 @@ export interface WorkloadExecution {
   readonly completionEvidence?: JsonValue;
   readonly phases: Readonly<Record<BenchmarkPhase, number>>;
   readonly counters: BenchmarkCounters;
+  /** Helper process startup/shutdown excluded from timed samples. */
+  readonly excludedMicros?: number;
 }
 
 interface MutableCounters {

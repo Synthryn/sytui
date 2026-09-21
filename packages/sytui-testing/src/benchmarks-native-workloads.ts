@@ -19,10 +19,10 @@ import {
   W02_MUTABLE_NODE_COUNT,
   W02_NODE_COUNT,
 } from "./benchmarks-native-support.ts";
-import { nativeTreeSweep } from "./benchmarks-native-sweep.ts";
+import { nativeTreeSweepCampaign } from "./benchmarks-native-sweep.ts";
 import {
   createNativeWorkerEvidence,
-  runAttestedNativeWorkerScenario,
+  runAttestedNativeWorkerCampaign,
 } from "./benchmarks-native-worker.ts";
 import {
   createNativeBenchmarkInteractionBridge,
@@ -257,18 +257,28 @@ export function runNativeW01(nowMicros: () => number): WorkloadExecution {
   );
 }
 
-export function runNativeW02(nowMicros: () => number): WorkloadExecution {
+export function runNativeW02(_nowMicros: () => number): WorkloadExecution {
   const phases = emptyPhases();
   const counters = baseCounters();
   const outcomes: JsonValue[] = [];
   const completionEvidence: JsonValue[] = [];
   const mutationPercentages = [0, 1, 10, 100];
-  for (const percentage of mutationPercentages) {
+  const mutationCounts = mutationPercentages.map((percentage) =>
+    Math.min(W02_MUTABLE_NODE_COUNT, Math.floor((W02_NODE_COUNT * percentage) / 100)),
+  );
+  const sweeps = nativeTreeSweepCampaign(mutationCounts, 1, phases);
+  for (const [index, percentage] of mutationPercentages.entries()) {
     const mutationCount = Math.min(
       W02_MUTABLE_NODE_COUNT,
       Math.floor((W02_NODE_COUNT * percentage) / 100),
     );
-    const result = nativeTreeSweep(mutationCount, 1, phases, nowMicros);
+    const result = sweeps[index];
+    if (result === undefined) {
+      throw new BenchmarkFailure(
+        "SYTUI_BENCHMARK_INVALID_MEASUREMENT",
+        "native W02 worker campaign omitted a mutation interval",
+      );
+    }
     for (const commit of result.commits) recordNativeCounters(counters, commit);
     const finalCommit = result.commits[result.commits.length - 1];
     if (finalCommit === undefined) {
@@ -284,11 +294,12 @@ export function runNativeW02(nowMicros: () => number): WorkloadExecution {
       result.requestedHandleRange.last !== expectedLastMutationHandle ||
       finalCommit.nodeCount !== W02_NODE_COUNT ||
       result.commits.some(
-        (commit, index) =>
+        (commit, commitIndex) =>
           commit.nodeCount < 1 ||
           commit.nodeCount > W02_NODE_COUNT ||
-          (index > 0 && commit.nodeCount < (result.commits[index - 1]?.nodeCount ?? 0)) ||
-          (index >= result.baseCommitCount && commit.nodeCount !== W02_NODE_COUNT),
+          (commitIndex > 0 &&
+            commit.nodeCount < (result.commits[commitIndex - 1]?.nodeCount ?? 0)) ||
+          (commitIndex >= result.baseCommitCount && commit.nodeCount !== W02_NODE_COUNT),
       )
     ) {
       throw new BenchmarkFailure(
@@ -324,7 +335,14 @@ export function runNativeW02(nowMicros: () => number): WorkloadExecution {
       revision: finalCommit.applied.sceneRevision,
     });
   }
-  return finish("5k-retained-tree-mutation-sweep", outcomes, phases, counters, completionEvidence);
+  return finish(
+    "5k-retained-tree-mutation-sweep",
+    outcomes,
+    phases,
+    counters,
+    completionEvidence,
+    sweeps.reduce((total, sweep) => total + sweep.excludedMicros, 0),
+  );
 }
 
 /** Exercise Unicode through the native frame witness, not a TypeScript renderer. */
@@ -362,10 +380,10 @@ export function runNativeW04(nowMicros: () => number): WorkloadExecution {
 }
 
 /** Exercise native composition across the sparse/full route dimensions. */
-export function runNativeW08(nowMicros: () => number): WorkloadExecution {
+export function runNativeW08(_nowMicros: () => number): WorkloadExecution {
   const phases = emptyPhases();
   const counters = baseCounters();
-  const routes: JsonValue[] = [];
+  const routeRecords: JsonValue[] = [];
   const completionEvidence: JsonValue[] = [];
   const dimensions = [
     { columns: 1, rows: 1, spans: 0 },
@@ -373,46 +391,63 @@ export function runNativeW08(nowMicros: () => number): WorkloadExecution {
     { columns: 80, rows: 24, spans: 6 },
     { columns: 120, rows: 40, spans: 80 },
   ] as const;
-  for (const route of ["direct", "multiplexer", "ssh-shaped"] as const) {
-    for (const size of dimensions) {
-      const started = nowMicros();
-      const scenario = runAttestedNativeWorkerScenario([
-        {
-          bytes: nativeRootBatch(1, `${route}:${String(size.spans)}`, size.columns, size.rows),
-          context: nativeContext(
-            "1",
-            "1",
-            size.columns,
-            size.rows,
-            `w08-${route}-${String(size.columns)}x${String(size.rows)}`,
-          ),
-        },
-      ]);
-      phases["native-completion"] += Math.max(0, Math.round(nowMicros() - started));
-      const commit = scenario.commits[0];
-      if (commit === undefined || scenario.workerEvidence.length !== 1) {
-        throw new BenchmarkFailure(
-          "SYTUI_BENCHMARK_INVALID_MEASUREMENT",
-          "native W08 worker phase evidence did not cover its commit",
-        );
-      }
-      recordNativeCounters(counters, commit);
-      const geometry = nativeGeometry(commit);
-      completionEvidence.push(scenario.evidence);
-      routes.push({
-        dimensions: size,
-        frame: commit.nativeFrameHash ?? null,
-        geometryHash: geometry.geometryHash,
-        route,
-      });
+  const routeKinds = ["direct", "multiplexer", "ssh-shaped"] as const;
+  const inputs = routeKinds.flatMap((route) =>
+    dimensions.map((size) => ({
+      bytes: nativeRootBatch(1, `${route}:${String(size.spans)}`, size.columns, size.rows),
+      context: nativeContext(
+        "1",
+        "1",
+        size.columns,
+        size.rows,
+        `w08-${route}-${String(size.columns)}x${String(size.rows)}`,
+      ),
+    })),
+  );
+  const scenarios = runAttestedNativeWorkerCampaign(
+    inputs.map((input) => [input]),
+    "W08",
+  );
+  let excludedMicros = 0;
+  for (const [scenarioIndex, [currentRoute, currentSize]] of routeKinds
+    .flatMap((route) => dimensions.map((size) => [route, size] as const))
+    .entries()) {
+    const scenario = scenarios[scenarioIndex];
+    if (scenario === undefined) {
+      throw new BenchmarkFailure(
+        "SYTUI_BENCHMARK_INVALID_MEASUREMENT",
+        "native W08 worker campaign did not return every scenario",
+      );
     }
+    phases["native-completion"] += scenario.workerEvidence.reduce(
+      (total, evidence) => total + evidence.workerPhases.totalMicros,
+      0,
+    );
+    excludedMicros += scenario.excludedMicros;
+    const commit = scenario.commits[0];
+    if (commit === undefined || scenario.workerEvidence.length !== 1) {
+      throw new BenchmarkFailure(
+        "SYTUI_BENCHMARK_INVALID_MEASUREMENT",
+        "native W08 worker phase evidence did not cover its commit",
+      );
+    }
+    recordNativeCounters(counters, commit);
+    const geometry = nativeGeometry(commit);
+    completionEvidence.push(scenario.evidence);
+    routeRecords.push({
+      dimensions: currentSize,
+      frame: commit.nativeFrameHash ?? null,
+      geometryHash: geometry.geometryHash,
+      route: currentRoute,
+    });
   }
   return finish(
     "native-sparse-full-composition-across-routes",
-    routes,
+    routeRecords,
     phases,
     counters,
     completionEvidence,
+    excludedMicros,
   );
 }
 

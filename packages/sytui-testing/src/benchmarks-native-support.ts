@@ -40,6 +40,7 @@ export interface NativeWorkloadExecution {
   readonly completionEvidence?: JsonValue;
   readonly phases: Readonly<Record<BenchmarkPhase, number>>;
   readonly counters: BenchmarkCounters;
+  readonly excludedMicros?: number;
 }
 export interface MutableCounters {
   nodesVisited: number;
@@ -123,10 +124,12 @@ export function finish(
   phases: Record<BenchmarkPhase, number>,
   counters: MutableCounters,
   completionEvidence?: JsonValue,
+  excludedMicros?: number,
 ): NativeWorkloadExecution {
   return Object.freeze({
     counters: Object.freeze({ ...counters }),
     ...(completionEvidence === undefined ? {} : { completionEvidence }),
+    ...(excludedMicros === undefined ? {} : { excludedMicros }),
     correctness,
     phases: Object.freeze({ ...phases }),
     variant,
@@ -185,6 +188,7 @@ export interface NativeTreeSweep {
   readonly workerArtifactHash: string;
   readonly workerBuildDigest: string;
   readonly workerEvidence: readonly NativeWorkerCommitEvidence[];
+  readonly excludedMicros: number;
 }
 
 function nativeHandle(node: number): SliceHandle {

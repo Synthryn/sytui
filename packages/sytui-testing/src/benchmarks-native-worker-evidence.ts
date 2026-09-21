@@ -77,6 +77,9 @@ function validateNativeWorkerDocument(value: unknown): NativeWorkerEvidenceIdent
   if (document.schema !== NATIVE_WORKER_COMPLETION_SCHEMA) {
     return invalid("native worker evidence schema is invalid");
   }
+  if (document.campaignOverheadMicros !== undefined) {
+    requiredCount(document.campaignOverheadMicros, "worker campaign overhead");
+  }
   const artifactHash = requiredDigest(document.artifactHash, "worker artifact hash");
   const buildDigest = requiredDigest(document.buildDigest, "worker build digest");
   if (!Array.isArray(document.commits) || document.commits.length === 0) {

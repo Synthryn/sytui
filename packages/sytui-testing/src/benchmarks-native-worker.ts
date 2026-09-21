@@ -2,6 +2,7 @@ import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { readFileSync, realpathSync, statSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
+import { performance } from "node:perf_hooks";
 import { fileURLToPath } from "node:url";
 
 import type { NativeAppliedCommit, NativeCommitContext } from "@sytui/host-node";
@@ -74,6 +75,7 @@ export interface NativeWorkerScenario {
   readonly commits: readonly NativeWorkloadCommit[];
   readonly evidence: JsonObject;
   readonly workerEvidence: readonly NativeWorkerCommitEvidence[];
+  readonly excludedMicros: number;
 }
 
 interface HelperArtifact {
@@ -140,6 +142,7 @@ interface CompactEvent {
 const SHA256 = /^[a-f0-9]{64}$/u;
 const HELPER_PROTOCOL_REVISION = Object.freeze({ major: 0, minor: 3 });
 const MAX_HELPER_OUTPUT = 128 * 1024 * 1024;
+const HELPER_TIMEOUT_MS = 120_000;
 const REPOSITORY_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
 
 export function invalid(message: string): never {
@@ -251,43 +254,57 @@ function requestLine(
 
 function runHelper(
   artifact: HelperArtifact,
-  batches: readonly Readonly<{
+  campaigns: readonly (readonly Readonly<{
     readonly bytes: Uint8Array;
     readonly context: NativeCommitContext;
-  }>[],
-): readonly HelperResponse[] {
-  const lines: string[] = [requestLine(1, "create", artifact.buildDigest)];
-  lines.push(requestLine(2, "evidence.receipt", artifact.buildDigest, {}, "1"));
-  let requestId = 3;
-  for (const batch of batches) {
-    lines.push(
-      requestLine(
-        requestId,
-        "commit",
-        artifact.buildDigest,
-        {
-          awaitCompletion: true,
-          bytes: [...batch.bytes],
-          compactEvidence: true,
-          context: batch.context,
-        },
-        "1",
-      ),
-    );
+  }>[])[],
+  label: string,
+): { readonly excludedMicros: number; readonly responses: readonly HelperResponse[] } {
+  const lines: string[] = [];
+  let requestId = 1;
+  for (const [campaignIndex, batches] of campaigns.entries()) {
+    const sessionId = String(campaignIndex + 1);
+    lines.push(requestLine(requestId, "create", artifact.buildDigest));
+    requestId += 1;
+    lines.push(requestLine(requestId, "evidence.receipt", artifact.buildDigest, {}, sessionId));
+    requestId += 1;
+    for (const batch of batches) {
+      lines.push(
+        requestLine(
+          requestId,
+          "commit",
+          artifact.buildDigest,
+          {
+            awaitCompletion: true,
+            bytes: [...batch.bytes],
+            compactEvidence: true,
+            context: { ...batch.context, sessionGeneration: sessionId },
+          },
+          sessionId,
+        ),
+      );
+      requestId += 1;
+    }
+    lines.push(requestLine(requestId, "dispose", artifact.buildDigest, {}, sessionId));
     requestId += 1;
   }
-  lines.push(requestLine(requestId, "dispose", artifact.buildDigest, {}, "1"));
+  const started = performance.now();
   const child = spawnSync(artifact.path, [], {
     cwd: REPOSITORY_ROOT,
     encoding: "utf8",
     input: `${lines.join("\n")}\n`,
     maxBuffer: MAX_HELPER_OUTPUT,
+    timeout: HELPER_TIMEOUT_MS,
   });
+  const excludedMicros = Math.max(0, Math.round((performance.now() - started) * 1_000));
   if (child.error !== undefined || child.status !== 0) {
+    if (child.error?.message.includes("ETIMEDOUT") === true) {
+      return unavailable(`native worker helper timed out during ${label}`);
+    }
     const detail =
       child.error?.message ??
       (child.stderr.trim() === "" ? `exit ${String(child.status)}` : child.stderr.trim());
-    return unavailable(`native worker helper failed (${detail})`);
+    return unavailable(`native worker helper failed during ${label} (${detail})`);
   }
   const output = child.stdout
     .trim()
@@ -306,7 +323,7 @@ function runHelper(
   ) {
     return unavailable("native worker helper handshake does not match provenance");
   }
-  return Object.freeze(
+  const responses = Object.freeze(
     output.slice(1).map((line) => {
       const response = record(JSON.parse(line) as unknown, "helper response");
       return Object.freeze({
@@ -316,6 +333,7 @@ function runHelper(
       });
     }),
   );
+  return Object.freeze({ excludedMicros, responses });
 }
 
 function success(response: HelperResponse, label: string): HelperRecord {
@@ -619,6 +637,7 @@ export function createNativeWorkerEvidence(
   artifactHash: string,
   buildDigest: string,
   commits: readonly NativeWorkerCommitEvidence[],
+  campaignOverheadMicros = 0,
 ): JsonObject {
   const totals = {
     acceptedMutationMicros: 0,
@@ -666,6 +685,7 @@ export function createNativeWorkerEvidence(
   return {
     artifactHash,
     buildDigest,
+    campaignOverheadMicros,
     commits: commits.map(workerCommitJson),
     schema: NATIVE_WORKER_COMPLETION_SCHEMA,
     streamHash,
@@ -688,36 +708,74 @@ export function createNativeWorkerEvidence(
   };
 }
 
+export function runAttestedNativeWorkerCampaign(
+  campaigns: readonly (readonly Readonly<{
+    readonly bytes: Uint8Array;
+    readonly context: NativeCommitContext;
+  }>[])[],
+  label = "worker",
+): readonly NativeWorkerScenario[] {
+  if (campaigns.length === 0) return invalid("native worker campaign requires a scenario");
+  if (campaigns.some((campaign) => campaign.length === 0)) {
+    return invalid("native worker campaign contains an empty scenario");
+  }
+  const artifact = helperArtifact();
+  const helperRun = runHelper(
+    artifact,
+    campaigns,
+    `${label} campaign (${String(campaigns.length)} scenarios)`,
+  );
+  const responses = helperRun.responses;
+  const scenarios: NativeWorkerScenario[] = [];
+  let cursor = 0;
+  for (const [campaignIndex, batches] of campaigns.entries()) {
+    const sessionId = String(campaignIndex + 1);
+    const create = success(responseAt(responses, cursor, "create"), "create");
+    cursor += 1;
+    if (create.sessionId !== sessionId) {
+      return invalid("native worker helper session identity changed");
+    }
+    success(responseAt(responses, cursor, "readiness probe"), "readiness probe");
+    cursor += 1;
+    const commits: NativeWorkloadCommit[] = [];
+    const evidence: NativeWorkerCommitEvidence[] = [];
+    for (let index = 0; index < batches.length; index += 1) {
+      const item = helperCommit(responseAt(responses, cursor, "completion"), artifact.artifactHash);
+      cursor += 1;
+      commits.push(item.commit);
+      evidence.push(item.evidence);
+    }
+    success(responseAt(responses, cursor, "dispose"), "dispose");
+    cursor += 1;
+    scenarios.push(
+      Object.freeze({
+        artifactHash: artifact.artifactHash,
+        buildDigest: artifact.buildDigest,
+        commits: Object.freeze(commits),
+        evidence: createNativeWorkerEvidence(
+          artifact.artifactHash,
+          artifact.buildDigest,
+          evidence,
+          campaignIndex === 0 ? helperRun.excludedMicros : 0,
+        ),
+        excludedMicros: campaignIndex === 0 ? helperRun.excludedMicros : 0,
+        workerEvidence: Object.freeze(evidence),
+      }),
+    );
+  }
+  if (cursor !== responses.length) return invalid("native worker helper returned extra responses");
+  return Object.freeze(scenarios);
+}
+
 export function runAttestedNativeWorkerScenario(
   batches: readonly Readonly<{
     readonly bytes: Uint8Array;
     readonly context: NativeCommitContext;
   }>[],
 ): NativeWorkerScenario {
-  if (batches.length === 0) return invalid("native worker scenario requires a commit");
-  const artifact = helperArtifact();
-  const responses = runHelper(artifact, batches);
-  const create = success(responseAt(responses, 0, "create"), "create");
-  if (create.sessionId !== "1") return invalid("native worker helper session identity changed");
-  success(responseAt(responses, 1, "readiness probe"), "readiness probe");
-  const commits: NativeWorkloadCommit[] = [];
-  const evidence: NativeWorkerCommitEvidence[] = [];
-  for (let index = 0; index < batches.length; index += 1) {
-    const item = helperCommit(
-      responseAt(responses, index + 2, "completion"),
-      artifact.artifactHash,
-    );
-    commits.push(item.commit);
-    evidence.push(item.evidence);
-  }
-  success(responseAt(responses, responses.length - 1, "dispose"), "dispose");
-  return Object.freeze({
-    artifactHash: artifact.artifactHash,
-    buildDigest: artifact.buildDigest,
-    commits: Object.freeze(commits),
-    evidence: createNativeWorkerEvidence(artifact.artifactHash, artifact.buildDigest, evidence),
-    workerEvidence: Object.freeze(evidence),
-  });
+  const scenario = runAttestedNativeWorkerCampaign([batches])[0];
+  if (scenario === undefined) return invalid("native worker scenario did not complete");
+  return scenario;
 }
 
 export { validateNativeWorkerEvidence } from "./benchmarks-native-worker-evidence.ts";

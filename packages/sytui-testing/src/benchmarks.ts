@@ -29,7 +29,7 @@ import { validateNativeWorkerEvidence } from "./benchmarks-native-worker.ts";
 
 export const BENCHMARK_REVISION = "0.1" as const;
 /** Phase names distinguish native completion subphases from TS pipeline phases. */
-export const BENCHMARK_PHASE_REVISION = "0.3" as const;
+export const BENCHMARK_PHASE_REVISION = "0.4" as const;
 
 export type TierAWorkload = "W00" | "W01" | "W02" | "W03" | "W04" | "W07" | "W08" | "W09";
 
@@ -77,6 +77,8 @@ export interface BenchmarkMeasurement {
   readonly phases: Readonly<Record<BenchmarkPhase, number>>;
   readonly counters: BenchmarkCounters;
   readonly samplesMicros: readonly number[];
+  /** Startup/shutdown time excluded from sample timings. */
+  readonly excludedMicros: number;
 }
 
 export type BenchmarkRecord = BenchmarkResult;
@@ -383,6 +385,7 @@ function measureWorkload(
   const completionState: CompletionEvidenceState = {};
   let peakRss = 0;
   let cpuMicros = 0;
+  let excludedMicros = 0;
 
   for (let index = 0; index < samples; index += 1) {
     const beforeCpu = sampleResources ? process.cpuUsage() : undefined;
@@ -399,7 +402,15 @@ function measureWorkload(
         `${workloadId} failed: ${detail}`,
       );
     }
-    const elapsed = Math.max(0, Math.round(nowMicros() - started));
+    const excludedSampleMicros = execution.excludedMicros ?? 0;
+    if (!Number.isSafeInteger(excludedSampleMicros) || excludedSampleMicros < 0) {
+      throw new BenchmarkFailure(
+        "SYTUI_BENCHMARK_INVALID_MEASUREMENT",
+        `${workloadId} reported invalid excluded startup time`,
+      );
+    }
+    const elapsed = Math.max(0, Math.round(nowMicros() - started - excludedSampleMicros));
+    excludedMicros += excludedSampleMicros;
     const afterCpu =
       sampleResources && beforeCpu !== undefined ? process.cpuUsage(beforeCpu) : null;
     const afterRss = sampleResources ? process.memoryUsage().rss : 0;
@@ -457,6 +468,7 @@ function measureWorkload(
     phases: averagePhases(phaseTotals, samples),
     result,
     samplesMicros: Object.freeze([...timings]),
+    excludedMicros,
     variant,
     workloadId,
   });

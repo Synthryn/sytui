@@ -1385,19 +1385,6 @@ fn await_commit_completion(
             ReadinessProbe::completion_receipts(server.session_ref()?, &preview)?;
         let count = u32::try_from(preview.len())
             .map_err(|_| RequestError::internal("event preview count exceeds uint32"))?;
-        let events = server.session_ref()?.drain_events_handle(count).map_err(map_binding)?;
-        if !same_events(&preview, &events) {
-            return Err(RequestError::internal(
-                "event queue changed between completion preview and destructive drain",
-            ));
-        }
-        server.readiness_probe.record_drain(
-            &events,
-            preview.len(),
-            &publication_micros,
-            &worker_completions,
-        );
-        let output = drain_output_metadata(server, &acknowledgement.transaction)?;
         let receipt = server
             .readiness_probe
             .receipts
@@ -1409,71 +1396,153 @@ fn await_commit_completion(
                 "completion evidence worker phases were not published",
             ));
         };
+        let output_preview =
+            preview_output_metadata(server.session_ref()?, &acknowledgement.transaction)?;
+        let projected_receipt = projected_readiness_receipt(receipt, preview.len());
         let result = json!({
             "acknowledgement": commit_ack_json(acknowledgement),
             "event": event_value,
-            "readiness": readiness_receipt_json(receipt),
+            "readiness": readiness_receipt_json(&projected_receipt),
             "workerPhases": worker_completion_json(worker),
-            "output": output,
+            "output": output_preview.as_ref().map(output_metadata_json).unwrap_or(Value::Null),
         });
         preflight_response(response_id, &result)?;
+        let events = server.session_ref()?.drain_events_handle(count).map_err(map_binding)?;
+        if !same_events(&preview, &events) {
+            return Err(RequestError::internal(
+                "event queue changed between completion preview and destructive drain",
+            ));
+        }
+        let output =
+            drain_output_metadata(server, &acknowledgement.transaction, output_preview.as_ref())?;
+        if output != output_preview {
+            return Err(RequestError::internal(
+                "completion output changed between preview and destructive drain",
+            ));
+        }
+        server.readiness_probe.record_drain(
+            &events,
+            preview.len(),
+            &publication_micros,
+            &worker_completions,
+        );
+        let actual_receipt = server
+            .readiness_probe
+            .receipts
+            .iter()
+            .find(|candidate| candidate.transaction == acknowledgement.transaction)
+            .ok_or_else(|| RequestError::internal("completion evidence receipt disappeared"))?;
+        if readiness_receipt_json(actual_receipt) != readiness_receipt_json(&projected_receipt) {
+            return Err(RequestError::internal(
+                "completion readiness receipt changed during destructive drain",
+            ));
+        }
         return Ok(result);
     }
     Err(RequestError::state("native session did not publish bounded completion evidence"))
 }
 
-fn drain_output_metadata(server: &mut Server, transaction: &str) -> Result<Value, RequestError> {
-    let mut first: Option<NativeOutputChunkData> = None;
-    let mut bytes = 0_u32;
-    let mut chunks = 0_u32;
-    loop {
-        let Some(preview) =
-            server.session_ref()?.peek_output_with_provenance_handle().map_err(map_binding)?
-        else {
-            break;
-        };
-        if preview.transaction != transaction {
-            return Err(RequestError::state(
-                "completion evidence output belongs to another transaction",
-            ));
-        }
-        let maximum = u32::try_from(preview.bytes.len())
-            .map_err(|_| RequestError::internal("completion output exceeds uint32"))?;
-        if maximum == 0 {
-            return Err(RequestError::internal(
-                "completion evidence output contained an empty chunk",
-            ));
-        }
-        let drained = server
-            .session_ref()?
-            .drain_output_with_provenance_handle(maximum)
-            .map_err(map_binding)?
-            .ok_or_else(|| RequestError::internal("completion output disappeared during drain"))?;
-        if !same_output_chunk(&preview, &drained) {
-            return Err(RequestError::internal(
-                "completion output changed between preview and drain",
-            ));
-        }
-        if first.is_none() {
-            first = Some(drained);
-        }
-        bytes = bytes
-            .checked_add(
-                u32::try_from(preview.bytes.len())
-                    .map_err(|_| RequestError::internal("completion output size exceeds uint32"))?,
-            )
-            .ok_or_else(|| RequestError::internal("completion output size overflowed"))?;
-        chunks = chunks.saturating_add(1);
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct OutputMetadata {
+    bytes: u32,
+    chunks: u32,
+    frame: String,
+    root_epoch: String,
+    total: u32,
+    transaction: String,
+}
+
+fn output_metadata_json(metadata: &OutputMetadata) -> Value {
+    json!({
+        "bytes": metadata.bytes,
+        "chunks": metadata.chunks,
+        "frame": metadata.frame,
+        "rootEpoch": metadata.root_epoch,
+        "total": metadata.total,
+        "transaction": metadata.transaction,
+    })
+}
+
+fn preview_output_metadata(
+    session: &NativeSession,
+    transaction: &str,
+) -> Result<Option<OutputMetadata>, RequestError> {
+    let Some(preview) = session.peek_output_with_provenance_handle().map_err(map_binding)? else {
+        return Ok(None);
+    };
+    if preview.transaction != transaction {
+        return Err(RequestError::state(
+            "completion evidence output belongs to another transaction",
+        ));
     }
-    let Some(first) = first else { return Ok(Value::Null) };
-    Ok(json!({
-        "bytes": bytes,
-        "chunks": chunks,
-        "frame": first.frame,
-        "rootEpoch": first.root_epoch,
-        "total": first.total,
-        "transaction": first.transaction,
+    let bytes = u32::try_from(preview.bytes.len())
+        .map_err(|_| RequestError::internal("completion output size exceeds uint32"))?;
+    if bytes == 0 {
+        return Err(RequestError::internal("completion evidence output contained an empty chunk"));
+    }
+    Ok(Some(OutputMetadata {
+        bytes,
+        chunks: 1,
+        frame: preview.frame,
+        root_epoch: preview.root_epoch,
+        total: preview.total,
+        transaction: preview.transaction,
     }))
+}
+
+fn drain_output_metadata(
+    server: &mut Server,
+    transaction: &str,
+    expected: Option<&OutputMetadata>,
+) -> Result<Option<OutputMetadata>, RequestError> {
+    let Some(preview) =
+        server.session_ref()?.peek_output_with_provenance_handle().map_err(map_binding)?
+    else {
+        if expected.is_some() {
+            return Err(RequestError::internal("completion output disappeared during drain"));
+        }
+        return Ok(None);
+    };
+    if preview.transaction != transaction {
+        return Err(RequestError::state(
+            "completion evidence output belongs to another transaction",
+        ));
+    }
+    let maximum = u32::try_from(preview.bytes.len())
+        .map_err(|_| RequestError::internal("completion output size exceeds uint32"))?;
+    let drained = server
+        .session_ref()?
+        .drain_output_with_provenance_handle(maximum)
+        .map_err(map_binding)?
+        .ok_or_else(|| RequestError::internal("completion output disappeared during drain"))?;
+    if !same_output_chunk(&preview, &drained) {
+        return Err(RequestError::internal("completion output changed between preview and drain"));
+    }
+    let actual = OutputMetadata {
+        bytes: u32::try_from(preview.bytes.len())
+            .map_err(|_| RequestError::internal("completion output size exceeds uint32"))?,
+        chunks: 1,
+        frame: preview.frame,
+        root_epoch: preview.root_epoch,
+        total: preview.total,
+        transaction: preview.transaction,
+    };
+    if expected.is_none_or(|expected| expected != &actual) {
+        return Err(RequestError::internal("completion output changed during drain"));
+    }
+    Ok(Some(actual))
+}
+
+fn projected_readiness_receipt(
+    receipt: &ReadinessProbeReceipt,
+    event_count: usize,
+) -> ReadinessProbeReceipt {
+    let mut projected = receipt.clone();
+    projected.drain_batch_count = projected.drain_batch_count.saturating_add(1);
+    projected.drain_event_count = projected.drain_event_count.saturating_add(1);
+    projected.drain_decode_count =
+        projected.drain_decode_count.saturating_add(u64::from(event_count > 0));
+    projected
 }
 
 fn input(server: &mut Server, request: &Request) -> Result<Value, RequestError> {
