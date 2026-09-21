@@ -166,18 +166,6 @@ export function runAttestedNativeAdapterProbe(
   const nativeCounters = aggregateNativeCounters(freshSession, reusedSession, resetSession);
   const correctness: JsonValue = {
     adapterRevision: NATIVE_ADAPTER_PROBE_REVISION,
-    identity: {
-      artifactHash: identity.artifactHash,
-      cell: identity.cell,
-      compiler: identity.compiler,
-      profile: identity.profile,
-      routeHash: identity.routeHash,
-      runtime: identity.runtime,
-      runtimeAbi: identity.runtimeAbi,
-      sourceRevision: identity.sourceRevision,
-      sourceTreeSha256: identity.sourceTreeSha256,
-      target: identity.target,
-    },
     js: js.correctness,
     jsCounters: { ...js.counters },
     native: {

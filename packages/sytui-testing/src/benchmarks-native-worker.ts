@@ -87,9 +87,11 @@ interface HelperArtifact {
 }
 
 interface HelperResponse {
+  readonly requestId: string;
   readonly ok: boolean;
   readonly result?: unknown;
   readonly error?: unknown;
+  readonly helperPid?: number;
 }
 
 export interface HelperRecord {
@@ -145,22 +147,26 @@ const SHA256 = /^[a-f0-9]{64}$/u;
 const HELPER_PROTOCOL_REVISION = Object.freeze({ major: 0, minor: 3 });
 const MAX_HELPER_OUTPUT = 128 * 1024 * 1024;
 const HELPER_TIMEOUT_MS = 120_000;
+const HELPER_CLOSE_TIMEOUT_MS = 5_000;
 const MAX_SYNC_RESPONSE_BYTES = 8 * 1024 * 1024;
 const REPOSITORY_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
 
 const PERSISTENT_HELPER_WORKER = String.raw`
 import { spawn } from "node:child_process";
 import { parentPort, workerData } from "node:worker_threads";
-const control = new Int32Array(workerData.sharedBuffer, 0, 2);
-const bytes = new Uint8Array(workerData.sharedBuffer, 8);
+const control = new Int32Array(workerData.sharedBuffer, 0, 3);
+const bytes = new Uint8Array(workerData.sharedBuffer, 12);
 const iterator = { current: null };
+let child = null;
+let activeRequestId = null;
 let buffer = Buffer.alloc(0);
-function publish(value) {
-  const encoded = Buffer.from(JSON.stringify(value), "utf8");
+function publish(value, helperPid = child?.pid) {
+  const envelope = helperPid === undefined ? value : { ...value, helperPid };
+  const encoded = Buffer.from(JSON.stringify(envelope), "utf8");
   if (encoded.length > bytes.length) {
     control[1] = 0;
     Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength).fill(0);
-    const error = Buffer.from(JSON.stringify({ ok: false, error: { message: "persistent helper response exceeds bound" } }), "utf8");
+    const error = Buffer.from(JSON.stringify({ ok: false, requestId: activeRequestId ?? "0", error: { message: "persistent helper response exceeds bound" } }), "utf8");
     new Uint8Array(bytes.buffer, bytes.byteOffset, error.length).set(error);
     Atomics.store(control, 1, error.length);
   } else {
@@ -184,26 +190,39 @@ async function readLine(child) {
   }
 }
 async function main() {
-  const child = spawn(workerData.artifact, [], { cwd: workerData.cwd, stdio: ["pipe", "pipe", "pipe"] });
+  child = spawn(workerData.artifact, [], { cwd: workerData.cwd, stdio: ["pipe", "pipe", "pipe"] });
+  Atomics.store(control, 2, child.pid ?? 0);
   iterator.current = child.stdout[Symbol.asyncIterator]();
   const handshake = JSON.parse(await readLine(child));
   publish({ ok: true, result: handshake, requestId: "0" });
   parentPort.on("message", async (request) => {
+    if (activeRequestId !== null) {
+      publish({ ok: false, requestId: request.requestId, error: { message: "persistent helper request is already in flight" } });
+      return;
+    }
+    activeRequestId = String(request.requestId);
     try {
       if (request.shutdown === true) {
         child.stdin.end();
         await new Promise((resolve) => child.once("exit", resolve));
-        publish({ ok: true, result: { shutdown: true }, requestId: request.requestId });
+        Atomics.store(control, 2, 0);
+        publish({ ok: true, result: { shutdown: true }, requestId: activeRequestId });
         return;
       }
       child.stdin.write(JSON.stringify(request) + "\n");
-      publish(JSON.parse(await readLine(child)));
+      const response = JSON.parse(await readLine(child));
+      if (String(response.requestId) !== activeRequestId) {
+        throw new Error("persistent helper response ID mismatch (expected " + activeRequestId + ", received " + String(response.requestId) + ")");
+      }
+      publish(response);
     } catch (cause) {
-      publish({ ok: false, requestId: request.requestId, error: { message: cause instanceof Error ? cause.message : "persistent helper failed" } });
+      publish({ ok: false, requestId: activeRequestId, error: { message: cause instanceof Error ? cause.message : "persistent helper failed" } });
+    } finally {
+      activeRequestId = null;
     }
   });
 }
-main().catch((cause) => publish({ ok: false, error: { message: cause instanceof Error ? cause.message : "persistent helper startup failed" } }));
+main().catch((cause) => publish({ ok: false, requestId: activeRequestId ?? "0", error: { message: cause instanceof Error ? cause.message : "persistent helper startup failed" } }));
 `;
 
 export function invalid(message: string): never {
@@ -308,8 +327,35 @@ export interface NativeWorkerCampaignManager {
   close(): void;
 }
 
-function syncResponse(control: Int32Array, bytes: Uint8Array, label: string): HelperResponse {
-  const deadline = Date.now() + HELPER_TIMEOUT_MS;
+interface PersistentWorkerState {
+  readonly sharedBuffer: SharedArrayBuffer;
+  readonly control: Int32Array;
+  readonly bytes: Uint8Array;
+  readonly worker: Worker;
+  helperPid: number | undefined;
+  closed: boolean;
+  terminated: boolean;
+  pendingRequestId: string | undefined;
+}
+
+interface PersistentWorkerTransport {
+  readonly request: (envelope: Readonly<Record<string, unknown>>, label: string) => HelperResponse;
+  readonly close: () => void;
+}
+
+interface PersistentWorkerCampaignCursor {
+  nextRequestId: number;
+  nextSessionGeneration: number;
+}
+
+function syncResponse(
+  control: Int32Array,
+  bytes: Uint8Array,
+  label: string,
+  expectedRequestId: string,
+  timeoutMs = HELPER_TIMEOUT_MS,
+): HelperResponse {
+  const deadline = Date.now() + timeoutMs;
   while (Atomics.load(control, 0) === 0) {
     const remaining = deadline - Date.now();
     if (remaining <= 0) return unavailable(`persistent helper timed out during ${label}`);
@@ -325,109 +371,257 @@ function syncResponse(control: Int32Array, bytes: Uint8Array, label: string): He
       JSON.parse(Buffer.from(bytes.subarray(0, length)).toString("utf8")),
       label,
     );
+    const requestId = requiredString(response.requestId, `${label} response ID`);
+    if (requestId !== expectedRequestId) {
+      return unavailable(
+        `persistent helper response ID mismatch during ${label} (expected ${expectedRequestId}, received ${requestId})`,
+      );
+    }
+    const helperPidValue = response.helperPid;
+    let helperPid: number | undefined;
+    if (helperPidValue !== undefined) {
+      if (
+        typeof helperPidValue !== "number" ||
+        !Number.isSafeInteger(helperPidValue) ||
+        helperPidValue <= 0
+      ) {
+        return unavailable(`persistent helper PID is invalid during ${label}`);
+      }
+      helperPid = helperPidValue;
+    }
     return {
       error: response.error,
+      helperPid,
       ok: requiredBoolean(response.ok, `${label} status`),
       result: response.result,
+      requestId,
     };
   } catch (cause: unknown) {
+    if (cause instanceof BenchmarkFailure) throw cause;
     return unavailable(
       `persistent helper response was not JSON during ${label} (${cause instanceof Error ? cause.message : "parse failed"})`,
     );
   }
 }
 
+function helperPidFromControl(state: PersistentWorkerState): number | undefined {
+  const pid = Atomics.load(state.control, 2);
+  return pid > 0 ? pid : undefined;
+}
+
+function killPersistentHelper(state: PersistentWorkerState): void {
+  if (state.helperPid === undefined) return;
+  for (const signal of ["SIGTERM", "SIGKILL"] as const) {
+    try {
+      process.kill(state.helperPid, signal);
+    } catch {
+      // The helper may have exited between the two bounded cleanup signals.
+    }
+  }
+  state.helperPid = undefined;
+}
+
+function terminatePersistentWorker(state: PersistentWorkerState): void {
+  state.closed = true;
+  killPersistentHelper(state);
+  if (!state.terminated) {
+    state.terminated = true;
+    void state.worker.terminate();
+  }
+}
+
+function publishPersistentWorkerError(state: PersistentWorkerState, cause: unknown): void {
+  if (state.terminated) return;
+  const messageText = cause instanceof Error ? cause.message : "persistent worker failed";
+  const message = Buffer.from(
+    JSON.stringify({
+      ok: false,
+      requestId: state.pendingRequestId ?? "0",
+      error: { message: messageText },
+    }),
+    "utf8",
+  );
+  if (message.length > state.bytes.byteLength) return;
+  state.bytes.set(message.subarray(0, state.bytes.byteLength));
+  Atomics.store(state.control, 1, message.length);
+  Atomics.store(state.control, 0, 1);
+  Atomics.notify(state.control, 0);
+}
+
+function requestPersistentWorker(
+  state: PersistentWorkerState,
+  envelope: Readonly<Record<string, unknown>>,
+  label: string,
+): HelperResponse {
+  if (state.closed) return unavailable("persistent helper campaign manager is closed");
+  const requestId = requiredString(envelope.requestId, `${label} request ID`);
+  state.helperPid = helperPidFromControl(state) ?? state.helperPid;
+  state.pendingRequestId = requestId;
+  try {
+    state.worker.postMessage(envelope, []);
+    const response = syncResponse(state.control, state.bytes, label, requestId);
+    state.helperPid = response.helperPid ?? state.helperPid;
+    if (!response.ok) {
+      terminatePersistentWorker(state);
+      success(response, label);
+    }
+    return response;
+  } catch (cause: unknown) {
+    terminatePersistentWorker(state);
+    throw cause;
+  } finally {
+    state.pendingRequestId = undefined;
+  }
+}
+
+function closePersistentWorker(state: PersistentWorkerState): void {
+  if (state.closed) {
+    terminatePersistentWorker(state);
+    return;
+  }
+  state.closed = true;
+  state.pendingRequestId = "shutdown";
+  try {
+    state.worker.postMessage({ requestId: "shutdown", shutdown: true }, []);
+    const response = syncResponse(
+      state.control,
+      state.bytes,
+      "shutdown",
+      "shutdown",
+      HELPER_CLOSE_TIMEOUT_MS,
+    );
+    state.helperPid = response.helperPid ?? helperPidFromControl(state) ?? state.helperPid;
+    if (
+      response.result !== undefined &&
+      record(response.result, "shutdown result").shutdown === true
+    ) {
+      state.helperPid = undefined;
+    }
+  } catch {
+    // Cleanup must not mask the benchmark failure that triggered close.
+  } finally {
+    state.pendingRequestId = undefined;
+    terminatePersistentWorker(state);
+  }
+}
+
+function createPersistentWorkerTransport(artifact: HelperArtifact): PersistentWorkerTransport {
+  const sharedBuffer = new SharedArrayBuffer(12 + MAX_SYNC_RESPONSE_BYTES);
+  const state: PersistentWorkerState = {
+    bytes: new Uint8Array(sharedBuffer, 12),
+    closed: false,
+    control: new Int32Array(sharedBuffer, 0, 3),
+    helperPid: undefined,
+    pendingRequestId: "0",
+    sharedBuffer,
+    terminated: false,
+    worker: new Worker(PERSISTENT_HELPER_WORKER, {
+      eval: true,
+      workerData: { artifact: artifact.path, cwd: REPOSITORY_ROOT, sharedBuffer },
+    }),
+  };
+  state.worker.on("error", (cause) => publishPersistentWorkerError(state, cause));
+  try {
+    state.helperPid = helperPidFromControl(state);
+    const handshake = syncResponse(state.control, state.bytes, "startup", "0");
+    state.helperPid = handshake.helperPid ?? helperPidFromControl(state) ?? state.helperPid;
+    const handshakeResult = success(handshake, "startup");
+    if (
+      handshakeResult.kind !== "ready" ||
+      record(handshakeResult.artifact, "persistent helper artifact").digest !==
+        artifact.artifactHash ||
+      handshakeResult.buildDigest !== artifact.buildDigest
+    ) {
+      throw new BenchmarkFailure(
+        "SYTUI_BENCHMARK_ADAPTER_UNAVAILABLE",
+        "persistent helper handshake does not match provenance",
+      );
+    }
+    state.pendingRequestId = undefined;
+    return Object.freeze({
+      close: (): void => closePersistentWorker(state),
+      request: (envelope: Readonly<Record<string, unknown>>, label: string): HelperResponse =>
+        requestPersistentWorker(state, envelope, label),
+    });
+  } catch (cause: unknown) {
+    state.helperPid = helperPidFromControl(state) ?? state.helperPid;
+    terminatePersistentWorker(state);
+    throw cause;
+  }
+}
+
+function runPersistentWorkerCampaign(
+  request: PersistentWorkerTransport["request"],
+  campaigns: readonly NativeWorkerCampaignInput[],
+  label: string,
+  artifact: HelperArtifact,
+  cursor: PersistentWorkerCampaignCursor,
+): readonly NativeWorkerScenario[] {
+  const responses: HelperResponse[] = [];
+  for (const batches of campaigns) {
+    const sessionId = String(cursor.nextSessionGeneration++);
+    responses.push(
+      request(
+        requestEnvelope(cursor.nextRequestId++, "create", artifact.buildDigest),
+        `${label} create`,
+      ),
+    );
+    responses.push(
+      request(
+        requestEnvelope(
+          cursor.nextRequestId++,
+          "evidence.receipt",
+          artifact.buildDigest,
+          {},
+          sessionId,
+        ),
+        `${label} readiness`,
+      ),
+    );
+    for (const batch of batches) {
+      responses.push(
+        request(
+          requestEnvelope(
+            cursor.nextRequestId++,
+            "commit",
+            artifact.buildDigest,
+            {
+              awaitCompletion: true,
+              bytes: [...batch.bytes],
+              compactEvidence: true,
+              context: { ...batch.context, sessionGeneration: sessionId },
+            },
+            sessionId,
+          ),
+          `${label} completion`,
+        ),
+      );
+    }
+    responses.push(
+      request(
+        requestEnvelope(cursor.nextRequestId++, "dispose", artifact.buildDigest, {}, sessionId),
+        `${label} dispose`,
+      ),
+    );
+  }
+  return buildWorkerScenarios(responses, campaigns, artifact, 0);
+}
+
 export function createNativeWorkerCampaignManager(): NativeWorkerCampaignManager {
   const artifact = helperArtifact();
-  const sharedBuffer = new SharedArrayBuffer(8 + MAX_SYNC_RESPONSE_BYTES);
-  const control = new Int32Array(sharedBuffer, 0, 2);
-  const bytes = new Uint8Array(sharedBuffer, 8);
-  const worker = new Worker(PERSISTENT_HELPER_WORKER, {
-    eval: true,
-    workerData: { artifact: artifact.path, cwd: REPOSITORY_ROOT, sharedBuffer },
-  });
-  worker.on("error", (cause) => {
-    const messageText = cause instanceof Error ? cause.message : "persistent worker failed";
-    const message = Buffer.from(
-      JSON.stringify({ ok: false, error: { message: messageText } }),
-      "utf8",
-    );
-    new Uint8Array(sharedBuffer, 8, message.length).set(message);
-    Atomics.store(control, 1, message.length);
-    Atomics.store(control, 0, 1);
-    Atomics.notify(control, 0);
-  });
-  const handshake = syncResponse(control, bytes, "startup");
-  const handshakeResult = success(handshake, "startup");
-  if (
-    handshakeResult.kind !== "ready" ||
-    record(handshakeResult.artifact, "persistent helper artifact").digest !==
-      artifact.artifactHash ||
-    handshakeResult.buildDigest !== artifact.buildDigest
-  ) {
-    void worker.terminate();
-    return unavailable("persistent helper handshake does not match provenance");
-  }
-  const request = (envelope: Readonly<Record<string, unknown>>, label: string): HelperResponse => {
-    worker.postMessage(envelope, []);
-    return syncResponse(control, bytes, label);
+  const transport = createPersistentWorkerTransport(artifact);
+  const cursor: PersistentWorkerCampaignCursor = {
+    nextRequestId: 1,
+    nextSessionGeneration: 1,
   };
-  let nextRequestId = 1;
-  let nextSessionGeneration = 1;
-  const manager: NativeWorkerCampaignManager = Object.freeze({
-    close(): void {
-      try {
-        request({ requestId: "shutdown", shutdown: true }, "shutdown");
-      } finally {
-        void worker.terminate();
-      }
-    },
-    runCampaign(
+  return Object.freeze({
+    close: transport.close,
+    runCampaign: (
       campaigns: readonly NativeWorkerCampaignInput[],
       label: string,
-    ): readonly NativeWorkerScenario[] {
-      const responses: HelperResponse[] = [];
-      for (const batches of campaigns) {
-        const sessionId = String(nextSessionGeneration++);
-        responses.push(
-          request(requestEnvelope(nextRequestId++, "create", artifact.buildDigest), `${label} create`),
-        );
-        responses.push(
-          request(
-            requestEnvelope(nextRequestId++, "evidence.receipt", artifact.buildDigest, {}, sessionId),
-            `${label} readiness`,
-          ),
-        );
-        for (const batch of batches) {
-          responses.push(
-            request(
-              requestEnvelope(
-                nextRequestId++,
-                "commit",
-                artifact.buildDigest,
-                {
-                  awaitCompletion: true,
-                  bytes: [...batch.bytes],
-                  compactEvidence: true,
-                  context: { ...batch.context, sessionGeneration: sessionId },
-                },
-                sessionId,
-              ),
-              `${label} completion`,
-            ),
-          );
-        }
-        responses.push(
-          request(
-            requestEnvelope(nextRequestId++, "dispose", artifact.buildDigest, {}, sessionId),
-            `${label} dispose`,
-          ),
-        );
-      }
-      return buildWorkerScenarios(responses, campaigns, artifact, 0);
-    },
+    ): readonly NativeWorkerScenario[] =>
+      runPersistentWorkerCampaign(transport.request, campaigns, label, artifact, cursor),
   });
-  return manager;
 }
 
 function requestLine(
@@ -530,12 +724,20 @@ function runHelper(
     return unavailable("native worker helper handshake does not match provenance");
   }
   const responses = Object.freeze(
-    output.slice(1).map((line) => {
+    output.slice(1).map((line, index) => {
       const response = record(JSON.parse(line) as unknown, "helper response");
+      const responseId = requiredString(response.requestId, "helper response ID");
+      const expectedRequestId = String(index + 1);
+      if (responseId !== expectedRequestId) {
+        return invalid(
+          `native worker helper response ID mismatch (expected ${expectedRequestId}, received ${responseId})`,
+        );
+      }
       return Object.freeze({
         error: response.error,
         ok: requiredBoolean(response.ok, "response status"),
         result: response.result,
+        requestId: responseId,
       });
     }),
   );

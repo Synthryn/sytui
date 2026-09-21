@@ -15,11 +15,11 @@ use sha2::{Digest, Sha256};
 use sytui_native_session::InputDrain;
 use sytui_native_session::{
     BindingError, BindingErrorKind, CommitAck, NativeAppliedCommit, NativeAuthoritySnapshot,
-    NativeCommitContext, NativeEvent, NativeFrameSnapshot, NativeGeometryMask, NativeGeometryRect,
-    NativeGeometryTarget, NativeHitTestCaptureRequest, NativeHitTestMask,
-    NativeHitTestReleaseRequest, NativeInputAdmission, NativeInputEvent, NativeInputObservation,
-    NativeOutputChunkData, NativeReadyPublicationClock, NativeSession, NativeTargetBinding,
-    NativeTerminalObservation, NativeWorkerCompletionReceipt,
+    NativeCommitContext, NativeEvent, NativeFrameCell, NativeFrameSnapshot, NativeGeometryMask,
+    NativeGeometryRect, NativeGeometryTarget, NativeGeometryWitness, NativeHitTestCaptureRequest,
+    NativeHitTestMask, NativeHitTestReleaseRequest, NativeInputAdmission, NativeInputEvent,
+    NativeInputObservation, NativeOutputChunkData, NativeReadyPublicationClock, NativeSession,
+    NativeTargetBinding, NativeTerminalObservation, NativeWorkerCompletionReceipt,
 };
 use sytui_protocol::{CURRENT_PROTOCOL_REVISION, MAX_BATCH_BYTES, MAX_EVENT_BYTES};
 
@@ -198,6 +198,7 @@ struct ReadinessEventWitness {
     kind: String,
     transaction: String,
     node_count: u32,
+    applied: Option<Value>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -1415,7 +1416,7 @@ fn await_commit_completion(
         });
         preflight_response(response_id, &result)?;
         let events = server.session_ref()?.drain_events_handle(count).map_err(map_binding)?;
-        if !same_events(&preview, &events) {
+        if !same_events(&preview, &events)? {
             return Err(RequestError::internal(
                 "event queue changed between completion preview and destructive drain",
             ));
@@ -2014,8 +2015,8 @@ fn snapshot_readiness_ack_evidence(
     };
     let event_batches = events
         .chunks(MAX_DRAIN as usize)
-        .map(|batch| batch.iter().map(event_witness).collect())
-        .collect();
+        .map(|batch| batch.iter().map(event_witness).collect::<Result<Vec<_>, _>>())
+        .collect::<Result<Vec<_>, _>>()?;
     let output_records = server
         .session_ref()?
         .preview_output_records_with_provenance_handle(
@@ -2058,13 +2059,13 @@ fn apply_readiness_ack_progress(
                 .map_err(|_| RequestError::internal("readiness event count exceeds uint32"))?;
             let preview =
                 server.session_ref()?.preview_events_handle(count).map_err(map_binding)?;
-            if !event_witnesses_match(&preview, witnesses) {
+            if !event_witnesses_match(&preview, witnesses)? {
                 return Err(RequestError::internal(
                     "event queue changed during readiness acknowledgement",
                 ));
             }
             let events = server.session_ref()?.drain_events_handle(count).map_err(map_binding)?;
-            if !event_witnesses_match(&events, witnesses) {
+            if !event_witnesses_match(&events, witnesses)? {
                 return Err(RequestError::internal(
                     "event queue changed during readiness acknowledgement",
                 ));
@@ -2137,7 +2138,7 @@ fn acknowledge_readiness(
                         RequestError::internal("readiness event count exceeds uint32")
                     })?)
                     .map_err(map_binding)?;
-            if !same_events(&preview, &events) {
+            if !same_events(&preview, &events)? {
                 return Err(RequestError::internal(
                     "event queue changed between readiness preview and drain",
                 ));
@@ -2409,7 +2410,7 @@ fn flush(server: &mut Server, response_id: &str) -> Result<(), RequestError> {
                 .map_err(|_| RequestError::internal("event preview count exceeds uint32"))?;
             server.session_ref()?.drain_events_handle(event_count).map_err(map_binding)?
         };
-        if !same_events(&event_preview, &events) {
+        if !same_events(&event_preview, &events)? {
             return Err(RequestError::internal(
                 "event queue changed between preview and destructive drain",
             ));
@@ -3019,12 +3020,13 @@ fn readiness_prefix_hash(probe: &ReadinessProbe, count: usize) -> Result<String,
     readiness_receipt_hash(&values)
 }
 
-fn event_witness(event: &NativeEvent) -> ReadinessEventWitness {
-    ReadinessEventWitness {
+fn event_witness(event: &NativeEvent) -> Result<ReadinessEventWitness, RequestError> {
+    Ok(ReadinessEventWitness {
         kind: event.kind.clone(),
         transaction: event.transaction.clone(),
         node_count: event.node_count,
-    }
+        applied: event.applied.as_ref().map(applied_json).transpose()?,
+    })
 }
 
 fn readiness_output_witness(value: NativeOutputChunkData) -> ReadinessOutputWitness {
@@ -3124,13 +3126,19 @@ fn validate_readiness_ack_evidence(
     Ok(())
 }
 
-fn event_witnesses_match(events: &[NativeEvent], witnesses: &[ReadinessEventWitness]) -> bool {
-    events.len() == witnesses.len()
-        && events.iter().zip(witnesses).all(|(event, witness)| {
-            event.kind == witness.kind
-                && event.transaction == witness.transaction
-                && event.node_count == witness.node_count
-        })
+fn event_witnesses_match(
+    events: &[NativeEvent],
+    witnesses: &[ReadinessEventWitness],
+) -> Result<bool, RequestError> {
+    if events.len() != witnesses.len() {
+        return Ok(false);
+    }
+    for (event, witness) in events.iter().zip(witnesses) {
+        if event_witness(event)? != *witness {
+            return Ok(false);
+        }
+    }
+    Ok(true)
 }
 
 fn readiness_receipt_structural_json(receipt: &Value) -> Value {
@@ -3316,13 +3324,16 @@ fn event_values(events: &[NativeEvent]) -> Result<Vec<Value>, RequestError> {
     Ok(values)
 }
 
-fn same_events(left: &[NativeEvent], right: &[NativeEvent]) -> bool {
-    left.len() == right.len()
-        && left.iter().zip(right).all(|(left, right)| {
-            left.kind == right.kind
-                && left.transaction == right.transaction
-                && left.node_count == right.node_count
-        })
+fn same_events(left: &[NativeEvent], right: &[NativeEvent]) -> Result<bool, RequestError> {
+    if left.len() != right.len() {
+        return Ok(false);
+    }
+    for (left, right) in left.iter().zip(right) {
+        if event_witness(left)? != event_witness(right)? {
+            return Ok(false);
+        }
+    }
+    Ok(true)
 }
 
 fn drain_events_into_capture(
@@ -3342,7 +3353,7 @@ fn drain_events_into_capture(
         ReadinessProbe::publication_timestamps(server.session_ref()?, &preview)?;
     let worker_completions = ReadinessProbe::completion_receipts(server.session_ref()?, &preview)?;
     let events = server.session_ref()?.drain_events_handle(count).map_err(map_binding)?;
-    if !same_events(&preview, &events) {
+    if !same_events(&preview, &events)? {
         return Err(RequestError::internal(
             "event queue changed between preview and destructive drain",
         ));
@@ -4361,6 +4372,67 @@ mod tests {
         assert_eq!(server.captured.output, captured_output);
         assert_eq!(server.captured.resident_bytes, captured_bytes);
         assert_eq!(server.retained_targets, retained);
+    }
+
+    fn applied_identity(geometry_hash: &str) -> NativeAppliedCommit {
+        NativeAppliedCommit {
+            transaction: String::from("1"),
+            session_generation: String::from("1"),
+            scene_revision: String::from("1"),
+            root_epoch: String::from("1"),
+            columns: 1,
+            rows: 1,
+            frame: String::from("frame"),
+            geometry: sytui_native_session::NativeInteractionGeometry {
+                geometry_hash: geometry_hash.to_owned(),
+                witness: NativeGeometryWitness {
+                    transaction: String::from("1"),
+                    session_generation: String::from("1"),
+                    scene_revision: String::from("1"),
+                    root_epoch: String::from("1"),
+                    columns: 1,
+                    rows: 1,
+                },
+                active_conditions: Vec::new(),
+                placements: Vec::new(),
+                hit_regions: Vec::new(),
+            },
+            native_frame: NativeFrameSnapshot {
+                frame_hash: String::from("native-frame"),
+                unicode_profile: String::from("profile"),
+                columns: 1,
+                rows: 1,
+                spans: Vec::new(),
+                cells: vec![NativeFrameCell {
+                    kind: String::from("empty"),
+                    span_id: None,
+                    head_offset: None,
+                    style_id: String::from("default"),
+                    selectable: false,
+                    selected: false,
+                    renderer_selected: false,
+                }],
+                cursor: None,
+            },
+            ansi_spans: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn event_compare_rejects_same_headers_with_different_applied_identity() {
+        let left = NativeEvent {
+            kind: String::from("commit"),
+            transaction: String::from("1"),
+            node_count: 1,
+            applied: Some(applied_identity("left")),
+        };
+        let right = NativeEvent {
+            kind: String::from("commit"),
+            transaction: String::from("1"),
+            node_count: 1,
+            applied: Some(applied_identity("right")),
+        };
+        assert!(!same_events(&[left], &[right]).expect("event compare"));
     }
 
     #[cfg(target_os = "macos")]

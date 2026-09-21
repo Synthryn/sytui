@@ -261,57 +261,61 @@ export function runTierABenchmarks(options: BenchmarkRunOptions = {}): TierABenc
     );
   }
   const measurements: BenchmarkMeasurement[] = [];
-  const workerManager = workloads.some((workload) => workload === "W02" || workload === "W08")
-    ? createNativeWorkerCampaignManager()
-    : undefined;
+  let workerManager: NativeWorkerCampaignManager | undefined;
+  try {
+    workerManager = workloads.some((workload) => workload === "W02" || workload === "W08")
+      ? createNativeWorkerCampaignManager()
+      : undefined;
 
-  for (const workloadId of workloads) {
-    if (!TIER_A_WORKLOADS.includes(workloadId)) {
-      throw new BenchmarkFailure(
-        "SYTUI_BENCHMARK_INVALID_MEASUREMENT",
-        `unsupported Tier A workload ${workloadId}`,
+    for (const workloadId of workloads) {
+      if (!TIER_A_WORKLOADS.includes(workloadId)) {
+        throw new BenchmarkFailure(
+          "SYTUI_BENCHMARK_INVALID_MEASUREMENT",
+          `unsupported Tier A workload ${workloadId}`,
+        );
+      }
+      if (workloadId === "W09" && options.adapterProbe === undefined) {
+        throw new BenchmarkFailure(
+          "SYTUI_BENCHMARK_ADAPTER_UNAVAILABLE",
+          "W09 requires the native JSX adapter probe",
+        );
+      }
+      measurements.push(
+        measureWorkload(
+          workloadId,
+          samples,
+          warmup,
+          options.adapterProbe,
+          environment.environmentId,
+          environment.artifactHash,
+          nowMicros,
+          sampleResources,
+          workerManager,
+        ),
       );
     }
-    if (workloadId === "W09" && options.adapterProbe === undefined) {
-      throw new BenchmarkFailure(
-        "SYTUI_BENCHMARK_ADAPTER_UNAVAILABLE",
-        "W09 requires the native JSX adapter probe",
-      );
-    }
-    measurements.push(
-      measureWorkload(
-        workloadId,
-        samples,
-        warmup,
-        options.adapterProbe,
-        environment.environmentId,
-        environment.artifactHash,
-        nowMicros,
-        sampleResources,
-        workerManager,
-      ),
-    );
+
+    const correctnessPayload: JsonValue = measurements.map((measurement) => ({
+      result: measurement.result.correctnessHash,
+      workloadId: measurement.workloadId,
+      variant: measurement.variant,
+    }));
+    const correctnessHash = sha256Text(serializeCanonicalJson(correctnessPayload));
+    return Object.freeze({
+      benchmarkRevision: BENCHMARK_REVISION,
+      phaseRevision: BENCHMARK_PHASE_REVISION,
+      tier: "A",
+      environment,
+      dedicatedHost: false,
+      wallTimeBudgetsEnforced: false,
+      artifactHash: environment.artifactHash,
+      correctnessHash,
+      measurements: Object.freeze(measurements),
+      resourceScope: BENCHMARK_RESOURCE_SCOPE,
+    });
+  } finally {
+    workerManager?.close();
   }
-  workerManager?.close();
-
-  const correctnessPayload: JsonValue = measurements.map((measurement) => ({
-    result: measurement.result.correctnessHash,
-    workloadId: measurement.workloadId,
-    variant: measurement.variant,
-  }));
-  const correctnessHash = sha256Text(serializeCanonicalJson(correctnessPayload));
-  return Object.freeze({
-    benchmarkRevision: BENCHMARK_REVISION,
-    phaseRevision: BENCHMARK_PHASE_REVISION,
-    tier: "A",
-    environment,
-    dedicatedHost: false,
-    wallTimeBudgetsEnforced: false,
-    artifactHash: environment.artifactHash,
-    correctnessHash,
-    measurements: Object.freeze(measurements),
-    resourceScope: BENCHMARK_RESOURCE_SCOPE,
-  });
 }
 
 interface CompletionEvidenceState {
