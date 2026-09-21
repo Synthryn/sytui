@@ -3,11 +3,6 @@ import type { JsonValue } from "@sytui/spec";
 
 import { BenchmarkFailure, type BenchmarkPhase } from "./benchmarks.ts";
 import {
-  nativeCompletionReceiptEvidence,
-  nativeCompletionSummaryEvidence,
-  summarizeNativeCompletions,
-} from "./benchmarks-native-completion.ts";
-import {
   baseCounters,
   emptyPhases,
   finish,
@@ -25,6 +20,10 @@ import {
   W02_NODE_COUNT,
 } from "./benchmarks-native-support.ts";
 import { nativeTreeSweep } from "./benchmarks-native-sweep.ts";
+import {
+  createNativeWorkerEvidence,
+  runAttestedNativeWorkerScenario,
+} from "./benchmarks-native-worker.ts";
 import {
   createNativeBenchmarkInteractionBridge,
   dispatchNativeInputRecord,
@@ -298,21 +297,19 @@ export function runNativeW02(nowMicros: () => number): WorkloadExecution {
       );
     }
     const finalGeometry = nativeGeometry(finalCommit);
-    const completionReceipts = result.commits.map((commit) => commit.completionReceipt);
-    if (completionReceipts.some((receipt) => receipt === undefined)) {
+    if (result.workerEvidence.length !== result.commits.length) {
       throw new BenchmarkFailure(
         "SYTUI_BENCHMARK_INVALID_MEASUREMENT",
-        "native W02 completion evidence was not attested",
+        "native W02 worker phase evidence did not cover every commit",
       );
     }
-    const attestedReceipts = completionReceipts.filter(
-      (receipt): receipt is NonNullable<typeof receipt> => receipt !== undefined,
+    completionEvidence.push(
+      createNativeWorkerEvidence(
+        result.workerArtifactHash,
+        result.workerBuildDigest,
+        result.workerEvidence,
+      ),
     );
-    const completionSummary = summarizeNativeCompletions(attestedReceipts);
-    completionEvidence.push({
-      receipts: attestedReceipts.map(nativeCompletionReceiptEvidence),
-      summary: nativeCompletionSummaryEvidence(completionSummary),
-    });
     outcomes.push({
       mutableNodeCount: W02_MUTABLE_NODE_COUNT,
       mutationPercent: percentage,
@@ -378,38 +375,33 @@ export function runNativeW08(nowMicros: () => number): WorkloadExecution {
   ] as const;
   for (const route of ["direct", "multiplexer", "ssh-shaped"] as const) {
     for (const size of dimensions) {
-      const commit = withNativeSession((session) =>
-        nativeCommit(
-          session,
-          nativeRootBatch(1, `${route}:${String(size.spans)}`, size.columns, size.rows),
-          nativeContext(
+      const started = nowMicros();
+      const scenario = runAttestedNativeWorkerScenario([
+        {
+          bytes: nativeRootBatch(1, `${route}:${String(size.spans)}`, size.columns, size.rows),
+          context: nativeContext(
             "1",
             "1",
             size.columns,
             size.rows,
             `w08-${route}-${String(size.columns)}x${String(size.rows)}`,
           ),
-          phases,
-          nowMicros,
-          { completionReceipts: true },
-        ),
-      );
-      recordNativeCounters(counters, commit);
-      const geometry = nativeGeometry(commit);
-      if (commit.completionReceipt === undefined) {
+        },
+      ]);
+      phases["native-completion"] += Math.max(0, Math.round(nowMicros() - started));
+      const commit = scenario.commits[0];
+      if (commit === undefined || scenario.workerEvidence.length !== 1) {
         throw new BenchmarkFailure(
           "SYTUI_BENCHMARK_INVALID_MEASUREMENT",
-          "native W08 completion evidence was not attested",
+          "native W08 worker phase evidence did not cover its commit",
         );
       }
-      const completionSummary = summarizeNativeCompletions([commit.completionReceipt]);
-      completionEvidence.push({
-        receipts: [nativeCompletionReceiptEvidence(commit.completionReceipt)],
-        summary: nativeCompletionSummaryEvidence(completionSummary),
-      });
+      recordNativeCounters(counters, commit);
+      const geometry = nativeGeometry(commit);
+      completionEvidence.push(scenario.evidence);
       routes.push({
         dimensions: size,
-        frame: commit.applied.nativeFrame?.frameHash ?? null,
+        frame: commit.nativeFrameHash ?? null,
         geometryHash: geometry.geometryHash,
         route,
       });

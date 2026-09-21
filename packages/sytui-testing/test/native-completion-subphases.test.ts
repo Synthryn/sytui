@@ -12,6 +12,8 @@ import {
   validateNativeCompletionEvidence,
 } from "../src/benchmarks-native-completion.ts";
 import { runNativeW00, runNativeW02, runNativeW08 } from "../src/benchmarks-native-workloads.ts";
+import { validateNativeWorkerEvidence } from "../src/benchmarks-native-worker.ts";
+import type { JsonObject, JsonValue } from "@sytui/spec";
 import {
   emptyPhases,
   nativeCommit,
@@ -20,6 +22,21 @@ import {
 } from "../src/benchmarks-native-support.ts";
 
 const artifactHash = "a".repeat(64);
+
+function firstWorkerEvidence(value: JsonValue | undefined): JsonObject {
+  if (!isJsonArray(value)) throw new Error("worker evidence is not an array");
+  const first = value[0];
+  if (!jsonObject(first)) throw new Error("worker evidence document is missing");
+  return first;
+}
+
+function isJsonArray(value: JsonValue | undefined): value is readonly JsonValue[] {
+  return Array.isArray(value);
+}
+
+function jsonObject(value: unknown): value is JsonObject {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
+}
 
 function receipt(
   transaction: string,
@@ -224,12 +241,14 @@ describe("native completion subphase receipts", () => {
     });
 
     expect(execution.completionEvidence).toHaveLength(12);
-    expect(execution.phases["native-scheduling-wait"]).toBeGreaterThan(0);
-    expect(execution.phases["native-completion-drain"]).toBeGreaterThan(0);
-    expect(execution.phases["native-frame-projection"]).toBeGreaterThan(0);
-    expect(JSON.stringify(execution.completionEvidence)).toContain('"dominantSubphase"');
-    expect(JSON.stringify(execution.completionEvidence)).toContain('"readinessReadCount"');
-    expect(JSON.stringify(execution.completionEvidence)).toContain('"drainDecodeCount"');
+    expect(execution.phases["native-completion"]).toBeGreaterThan(0);
+    expect(JSON.stringify(execution.completionEvidence)).toContain(
+      '"schema":"sytui.native-worker-completion:0.1"',
+    );
+    expect(JSON.stringify(execution.completionEvidence)).toContain('"workerPhases"');
+    expect(JSON.stringify(execution.completionEvidence)).toContain('"fingerprint"');
+    expect(JSON.stringify(execution.completionEvidence)).toContain('"counters"');
+    expect(JSON.stringify(execution.completionEvidence)).toContain('"hashes"');
   }, 120_000);
 
   it("attests every W02 mutation interval with stable readiness and drain counts", () => {
@@ -241,9 +260,11 @@ describe("native completion subphase receipts", () => {
       expect.objectContaining({ mutationPercent: 100 }),
     ]);
     expect(execution.completionEvidence).toHaveLength(4);
-    expect(JSON.stringify(execution.completionEvidence)).toContain('"firstReadyEdgeCount":1');
-    expect(JSON.stringify(execution.completionEvidence)).toContain('"drainBatchCount"');
-    expect(JSON.stringify(execution.completionEvidence)).toContain('"drainEventCount"');
+    expect(JSON.stringify(execution.completionEvidence)).toContain(
+      '"workerReadyPublicationCount":1',
+    );
+    expect(JSON.stringify(execution.completionEvidence)).toContain('"workerPhases"');
+    expect(JSON.stringify(execution.completionEvidence)).toContain('"streamHash"');
   }, 120_000);
 
   it("keeps receipt work disabled outside explicit evidence workloads", () => {
@@ -274,19 +295,14 @@ describe("native completion subphase receipts", () => {
     });
 
     expect(report.measurements[0]?.completionEvidence).toHaveLength(2);
+    const evidence = report.measurements[0]?.completionEvidence?.[0];
     expect(() =>
-      validateNativeCompletionEvidence(
-        report.measurements[0]?.completionEvidence?.[0],
-        "b".repeat(64),
-      ),
-    ).toThrow("does not match the benchmark");
+      validateNativeWorkerEvidence([
+        { ...firstWorkerEvidence(evidence), artifactHash: "b".repeat(64) },
+      ]),
+    ).toThrow("artifact changed");
     expect(() =>
-      validateNativeCompletionEvidence(
-        report.measurements[0]?.completionEvidence?.[0],
-        report.measurements[0]?.result.artifactHash,
-        undefined,
-        "later-sample-fingerprint",
-      ),
+      validateNativeWorkerEvidence(evidence, undefined, "later-sample-fingerprint"),
     ).toThrow("fingerprint changed across samples");
   }, 120_000);
 

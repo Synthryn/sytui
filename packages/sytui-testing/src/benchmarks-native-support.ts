@@ -27,6 +27,7 @@ import {
   type NativeCompletionReceipt,
   type NativeCompletionProjection,
 } from "./benchmarks-native-completion.ts";
+import type { NativeWorkerCommitEvidence } from "./benchmarks-native-worker.ts";
 import { waitForNativeReadyCount } from "./benchmarks-native-interaction.ts";
 import {
   waitForNativeReadyReceipt,
@@ -145,8 +146,16 @@ export interface NativeWorkloadCommit {
   readonly acknowledgement: NativeCommitAcknowledgement;
   readonly applied: NativeAppliedCommit;
   readonly completionReceipt?: NativeCompletionReceipt;
+  readonly geometrySummary?: Readonly<{
+    readonly cellsScanned: number;
+    readonly hitRegionCount: number;
+    readonly placementCount: number;
+    readonly visiblePlacementCount: number;
+  }>;
+  readonly nativeFrameHash?: string | null;
   readonly nodeCount: number;
   readonly output: NativeWorkloadOutputReceipt | null;
+  readonly workerEvidence?: NativeWorkerCommitEvidence;
 }
 
 export interface NativeCommitOptions {
@@ -173,6 +182,9 @@ export interface NativeTreeSweep {
     readonly last: number | null;
   }>;
   readonly requestedMutations: number;
+  readonly workerArtifactHash: string;
+  readonly workerBuildDigest: string;
+  readonly workerEvidence: readonly NativeWorkerCommitEvidence[];
 }
 
 function nativeHandle(node: number): SliceHandle {
@@ -727,9 +739,9 @@ export function nativeCommitProof(commit: NativeWorkloadCommit): JsonValue {
       columns: applied.columns,
       frame: applied.frame ?? null,
       geometryHash: geometry.geometryHash,
-      hitRegions: geometry.hitRegions?.length ?? 0,
-      nativeFrameHash: applied.nativeFrame?.frameHash ?? null,
-      placements: geometry.placements.length,
+      hitRegions: commit.geometrySummary?.hitRegionCount ?? geometry.hitRegions?.length ?? 0,
+      nativeFrameHash: commit.nativeFrameHash ?? applied.nativeFrame?.frameHash ?? null,
+      placements: commit.geometrySummary?.placementCount ?? geometry.placements.length,
       rootEpoch: applied.rootEpoch,
       rows: applied.rows,
       sceneRevision: applied.sceneRevision,
@@ -772,17 +784,22 @@ export function nativeGeometry(commit: NativeWorkloadCommit): NativeInteractionG
 
 export function recordNativeCounters(target: MutableCounters, commit: NativeWorkloadCommit): void {
   const geometry = nativeGeometry(commit);
-  const area = geometry.placements.reduce(
-    (total, placement) => total + placement.rect.width * placement.rect.height,
-    0,
-  );
-  const visiblePlacements = geometry.placements.filter((placement) => placement.visible).length;
+  const area =
+    commit.geometrySummary?.cellsScanned ??
+    geometry.placements.reduce(
+      (total, placement) => total + placement.rect.width * placement.rect.height,
+      0,
+    );
+  const visiblePlacements =
+    commit.geometrySummary?.visiblePlacementCount ??
+    geometry.placements.filter((placement) => placement.visible).length;
   const output = commit.output;
-  target.allocations += geometry.placements.length + (output?.chunks ?? 0);
+  const placementCount = commit.geometrySummary?.placementCount ?? geometry.placements.length;
+  target.allocations += placementCount + (output?.chunks ?? 0);
   target.bytes += output?.bytes ?? 0;
   target.cellsScanned += area;
   target.changedCells += visiblePlacements;
-  target.nodesVisited += geometry.placements.length;
+  target.nodesVisited += placementCount;
   target.queuePeak = Math.max(target.queuePeak, commit.acknowledgement.queued);
   target.writeCalls += output?.chunks ?? 0;
 }

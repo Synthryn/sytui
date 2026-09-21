@@ -25,6 +25,7 @@ import {
   type WorkloadExecution,
 } from "./benchmarks-workloads.ts";
 import { validateNativeCompletionEvidence } from "./benchmarks-native-completion.ts";
+import { validateNativeWorkerEvidence } from "./benchmarks-native-worker.ts";
 
 export const BENCHMARK_REVISION = "0.1" as const;
 /** Phase names distinguish native completion subphases from TS pipeline phases. */
@@ -327,17 +328,37 @@ function recordCompletionEvidence(
       `${workloadId} completion evidence appeared after a disabled sample`,
     );
   }
-  const identity = validateNativeCompletionEvidence(
-    execution.completionEvidence,
-    artifactHash,
-    state.shape,
-    state.fingerprint,
-  );
+  const workerEvidence = isWorkerEvidence(execution.completionEvidence);
+  const identity = workerEvidence
+    ? validateNativeWorkerEvidence(execution.completionEvidence, state.shape, state.fingerprint)
+    : validateNativeCompletionEvidence(
+        execution.completionEvidence,
+        artifactHash,
+        state.shape,
+        state.fingerprint,
+      );
   state.shape ??= identity.shape;
   state.fingerprint ??= identity.fingerprint;
   state.evidence ??= [];
   state.evidence.push(execution.completionEvidence);
   state.mode = "enabled";
+}
+
+function isWorkerEvidence(value: JsonValue | undefined): boolean {
+  if (!isJsonArray(value) || value.length === 0) return false;
+  return jsonSchema(value[0]) === "sytui.native-worker-completion:0.1";
+}
+
+function isJsonArray(value: JsonValue | undefined): value is readonly JsonValue[] {
+  return Array.isArray(value);
+}
+
+function jsonSchema(value: unknown): string | undefined {
+  if (value === undefined || value === null || typeof value !== "object") return undefined;
+  if (Array.isArray(value)) return undefined;
+  if (!("schema" in value)) return undefined;
+  const schema = value.schema;
+  return typeof schema === "string" ? schema : undefined;
 }
 
 function measureWorkload(

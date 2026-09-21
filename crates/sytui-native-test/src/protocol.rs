@@ -961,6 +961,10 @@ fn is_known_request_field(value: &str) -> bool {
             | "bytes"
             | "mutation"
             | "context"
+            | "awaitCompletion"
+            | "await_completion"
+            | "compactEvidence"
+            | "compact_evidence"
             | "input"
             | "maximum"
             | "max"
@@ -1336,7 +1340,140 @@ fn commit(server: &mut Server, request: &Request) -> Result<Value, RequestError>
             submitted_at_micros.unwrap_or(0),
         );
     }
+    let await_completion =
+        optional_bool_alias(&request.value, "awaitCompletion", "await_completion")?
+            .unwrap_or(false);
+    if await_completion {
+        let compact = optional_bool_alias(&request.value, "compactEvidence", "compact_evidence")?
+            .unwrap_or(false);
+        return await_commit_completion(server, &request.id, &acknowledgement, compact);
+    }
     Ok(commit_ack_json(&acknowledgement))
+}
+
+const MAX_COMMIT_COMPLETION_ATTEMPTS: usize = 1_000;
+
+fn await_commit_completion(
+    server: &mut Server,
+    response_id: &str,
+    acknowledgement: &CommitAck,
+    compact: bool,
+) -> Result<Value, RequestError> {
+    if !acknowledgement.accepted {
+        return Err(RequestError::state("completion evidence requires an accepted commit"));
+    }
+    for _ in 0..MAX_COMMIT_COMPLETION_ATTEMPTS {
+        let session = server
+            .session
+            .as_ref()
+            .ok_or_else(|| RequestError::state("operation requires an active session"))?;
+        let ready_events = session.pending_ready_events_handle().map_err(map_binding)?;
+        server.readiness_probe.enable(session)?;
+        server.readiness_probe.observe_ready(session, ready_events)?;
+        let preview =
+            server.session_ref()?.preview_events_handle(MAX_DRAIN).map_err(map_binding)?;
+        let Some(event) =
+            preview.iter().find(|event| event.transaction == acknowledgement.transaction)
+        else {
+            std::thread::sleep(std::time::Duration::from_millis(1));
+            continue;
+        };
+        let event_value = if compact { compact_event_json(event)? } else { event_json(event)? };
+        let publication_micros =
+            ReadinessProbe::publication_timestamps(server.session_ref()?, &preview)?;
+        let worker_completions =
+            ReadinessProbe::completion_receipts(server.session_ref()?, &preview)?;
+        let count = u32::try_from(preview.len())
+            .map_err(|_| RequestError::internal("event preview count exceeds uint32"))?;
+        let events = server.session_ref()?.drain_events_handle(count).map_err(map_binding)?;
+        if !same_events(&preview, &events) {
+            return Err(RequestError::internal(
+                "event queue changed between completion preview and destructive drain",
+            ));
+        }
+        server.readiness_probe.record_drain(
+            &events,
+            preview.len(),
+            &publication_micros,
+            &worker_completions,
+        );
+        let output = drain_output_metadata(server, &acknowledgement.transaction)?;
+        let receipt = server
+            .readiness_probe
+            .receipts
+            .iter()
+            .find(|receipt| receipt.transaction == acknowledgement.transaction)
+            .ok_or_else(|| RequestError::internal("completion evidence receipt disappeared"))?;
+        let Some(worker) = receipt.worker_completion.as_ref() else {
+            return Err(RequestError::state(
+                "completion evidence worker phases were not published",
+            ));
+        };
+        let result = json!({
+            "acknowledgement": commit_ack_json(acknowledgement),
+            "event": event_value,
+            "readiness": readiness_receipt_json(receipt),
+            "workerPhases": worker_completion_json(worker),
+            "output": output,
+        });
+        preflight_response(response_id, &result)?;
+        return Ok(result);
+    }
+    Err(RequestError::state("native session did not publish bounded completion evidence"))
+}
+
+fn drain_output_metadata(server: &mut Server, transaction: &str) -> Result<Value, RequestError> {
+    let mut first: Option<NativeOutputChunkData> = None;
+    let mut bytes = 0_u32;
+    let mut chunks = 0_u32;
+    loop {
+        let Some(preview) =
+            server.session_ref()?.peek_output_with_provenance_handle().map_err(map_binding)?
+        else {
+            break;
+        };
+        if preview.transaction != transaction {
+            return Err(RequestError::state(
+                "completion evidence output belongs to another transaction",
+            ));
+        }
+        let maximum = u32::try_from(preview.bytes.len())
+            .map_err(|_| RequestError::internal("completion output exceeds uint32"))?;
+        if maximum == 0 {
+            return Err(RequestError::internal(
+                "completion evidence output contained an empty chunk",
+            ));
+        }
+        let drained = server
+            .session_ref()?
+            .drain_output_with_provenance_handle(maximum)
+            .map_err(map_binding)?
+            .ok_or_else(|| RequestError::internal("completion output disappeared during drain"))?;
+        if !same_output_chunk(&preview, &drained) {
+            return Err(RequestError::internal(
+                "completion output changed between preview and drain",
+            ));
+        }
+        if first.is_none() {
+            first = Some(drained);
+        }
+        bytes = bytes
+            .checked_add(
+                u32::try_from(preview.bytes.len())
+                    .map_err(|_| RequestError::internal("completion output size exceeds uint32"))?,
+            )
+            .ok_or_else(|| RequestError::internal("completion output size overflowed"))?;
+        chunks = chunks.saturating_add(1);
+    }
+    let Some(first) = first else { return Ok(Value::Null) };
+    Ok(json!({
+        "bytes": bytes,
+        "chunks": chunks,
+        "frame": first.frame,
+        "rootEpoch": first.root_epoch,
+        "total": first.total,
+        "transaction": first.transaction,
+    }))
 }
 
 fn input(server: &mut Server, request: &Request) -> Result<Value, RequestError> {
@@ -3081,6 +3218,19 @@ fn event_json(value: &NativeEvent) -> Result<Value, RequestError> {
     )
 }
 
+fn compact_event_json(value: &NativeEvent) -> Result<Value, RequestError> {
+    Ok(json!({
+        "kind": value.kind,
+        "transaction": value.transaction,
+        "nodeCount": value.node_count,
+        "applied": value
+            .applied
+            .as_ref()
+            .map(compact_applied_json)
+            .transpose()?,
+    }))
+}
+
 fn event_values(events: &[NativeEvent]) -> Result<Vec<Value>, RequestError> {
     let mut values = Vec::with_capacity(events.len());
     let mut used = 2_usize;
@@ -3161,6 +3311,36 @@ fn applied_json(value: &NativeAppliedCommit) -> Result<Value, RequestError> {
     Ok(
         json!({ "transaction": value.transaction, "sessionGeneration": value.session_generation, "sceneRevision": value.scene_revision, "rootEpoch": value.root_epoch, "columns": value.columns, "rows": value.rows, "frame": value.frame, "geometry": geometry_json(&value.geometry), "nativeFrame": frame_json(&value.native_frame), "ansiSpans": value.ansi_spans.iter().map(|span| json!({ "row": span.row, "column": span.column, "width": span.width, "start": span.start, "end": span.end })).collect::<Vec<_>>() }),
     )
+}
+
+fn compact_applied_json(value: &NativeAppliedCommit) -> Result<Value, RequestError> {
+    let cells_scanned = value.geometry.placements.iter().try_fold(0_u64, |total, placement| {
+        let area = u64::from(placement.rect.width)
+            .checked_mul(u64::from(placement.rect.height))
+            .ok_or_else(|| RequestError::state("native geometry area overflowed"))?;
+        total
+            .checked_add(area)
+            .ok_or_else(|| RequestError::state("native geometry area overflowed"))
+    })?;
+    let visible_placements =
+        value.geometry.placements.iter().filter(|placement| placement.visible).count();
+    Ok(json!({
+        "transaction": value.transaction,
+        "sessionGeneration": value.session_generation,
+        "sceneRevision": value.scene_revision,
+        "rootEpoch": value.root_epoch,
+        "columns": value.columns,
+        "rows": value.rows,
+        "frame": value.frame,
+        "geometry": {
+            "geometryHash": value.geometry.geometry_hash,
+            "placementCount": value.geometry.placements.len(),
+            "hitRegionCount": value.geometry.hit_regions.len(),
+            "visiblePlacementCount": visible_placements,
+            "cellsScanned": cells_scanned,
+        },
+        "nativeFrameHash": value.native_frame.frame_hash,
+    }))
 }
 
 fn geometry_json(value: &sytui_native_session::NativeInteractionGeometry) -> Value {

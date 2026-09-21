@@ -1,0 +1,723 @@
+import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
+import { readFileSync, realpathSync, statSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+
+import type { NativeAppliedCommit, NativeCommitContext } from "@sytui/host-node";
+import { serializeCanonicalJson, sha256Text, type JsonObject } from "@sytui/spec";
+
+import { BenchmarkFailure } from "./benchmarks.ts";
+import type {
+  NativeWorkloadCommit,
+  NativeWorkloadOutputReceipt,
+} from "./benchmarks-native-support.ts";
+
+export const NATIVE_WORKER_COMPLETION_SCHEMA = "sytui.native-worker-completion:0.1" as const;
+
+export const NATIVE_WORKER_PHASES = Object.freeze([
+  "accepted-mutation",
+  "style-layout",
+  "composition-damage-output",
+  "queue-publication",
+  "ready-signaling",
+] as const);
+
+export type NativeWorkerPhase = (typeof NATIVE_WORKER_PHASES)[number];
+
+export interface NativeWorkerPhases {
+  readonly acceptedMutationMicros: number;
+  readonly styleLayoutMicros: number;
+  readonly compositionDamageOutputMicros: number;
+  readonly queuePublicationMicros: number;
+  readonly readySignalingMicros: number;
+  readonly totalMicros: number;
+  readonly dominantSubphase: NativeWorkerPhase;
+  readonly dominantMicros: number;
+}
+
+export interface NativeWorkerReadinessCounters {
+  readonly readinessReadCount: number;
+  readonly firstReadyEdgeCount: number;
+  readonly workerReadyPublicationCount: number;
+  readonly drainBatchCount: number;
+  readonly drainEventCount: number;
+  readonly drainDecodeCount: number;
+}
+
+export interface NativeWorkerHashes {
+  readonly artifactHash: string;
+  readonly geometryHash: string;
+  readonly frameHash: string | null;
+  readonly semanticHash: string;
+}
+
+export interface NativeWorkerCommitEvidence {
+  readonly transaction: string;
+  readonly nodeCount: number;
+  readonly workerPhases: NativeWorkerPhases;
+  readonly counters: NativeWorkerReadinessCounters;
+  readonly hashes: NativeWorkerHashes;
+  readonly fingerprint: string;
+}
+
+export interface NativeWorkerEvidenceIdentity {
+  readonly artifactHash: string;
+  readonly buildDigest: string;
+  readonly fingerprint: string;
+  readonly shape: string;
+}
+
+export interface NativeWorkerScenario {
+  readonly artifactHash: string;
+  readonly buildDigest: string;
+  readonly commits: readonly NativeWorkloadCommit[];
+  readonly evidence: JsonObject;
+  readonly workerEvidence: readonly NativeWorkerCommitEvidence[];
+}
+
+interface HelperArtifact {
+  readonly path: string;
+  readonly artifactHash: string;
+  readonly buildDigest: string;
+}
+
+interface HelperResponse {
+  readonly ok: boolean;
+  readonly result?: unknown;
+  readonly error?: unknown;
+}
+
+export interface HelperRecord {
+  readonly [key: string]: unknown;
+}
+
+export const WORKER_TOTAL_KEYS = [
+  "acceptedMutationMicros",
+  "compositionDamageOutputMicros",
+  "queuePublicationMicros",
+  "readySignalingMicros",
+  "styleLayoutMicros",
+  "totalMicros",
+] as const;
+
+export const WORKER_COUNTER_KEYS = [
+  "drainBatchCount",
+  "drainDecodeCount",
+  "drainEventCount",
+  "firstReadyEdgeCount",
+  "readinessReadCount",
+  "workerReadyPublicationCount",
+] as const;
+
+interface CompactGeometry {
+  readonly geometryHash: string;
+  readonly placementCount: number;
+  readonly hitRegionCount: number;
+  readonly visiblePlacementCount: number;
+  readonly cellsScanned: number;
+}
+
+interface CompactAppliedCommit {
+  readonly transaction: string;
+  readonly sessionGeneration: string;
+  readonly sceneRevision: string;
+  readonly rootEpoch: string;
+  readonly columns: number;
+  readonly rows: number;
+  readonly frame: string | null;
+  readonly geometry: CompactGeometry;
+  readonly nativeFrameHash: string | null;
+}
+
+interface CompactEvent {
+  readonly kind: string;
+  readonly transaction: string;
+  readonly nodeCount: number;
+  readonly applied: CompactAppliedCommit;
+}
+
+const SHA256 = /^[a-f0-9]{64}$/u;
+const HELPER_PROTOCOL_REVISION = Object.freeze({ major: 0, minor: 3 });
+const MAX_HELPER_OUTPUT = 128 * 1024 * 1024;
+const REPOSITORY_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
+
+export function invalid(message: string): never {
+  throw new BenchmarkFailure("SYTUI_BENCHMARK_INVALID_MEASUREMENT", message);
+}
+
+function unavailable(message: string): never {
+  throw new BenchmarkFailure("SYTUI_BENCHMARK_ADAPTER_UNAVAILABLE", message);
+}
+
+export function record(value: unknown, label: string): HelperRecord {
+  if (!isRecord(value)) {
+    return invalid(`native worker ${label} is malformed`);
+  }
+  return value;
+}
+
+function isRecord(value: unknown): value is HelperRecord {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+
+export function requiredString(value: unknown, label: string): string {
+  if (typeof value !== "string" || value.length === 0)
+    return invalid(`native worker ${label} is invalid`);
+  return value;
+}
+
+export function requiredDigest(value: unknown, label: string): string {
+  const result = requiredString(value, label);
+  if (!SHA256.test(result)) return invalid(`native worker ${label} is not a SHA-256 digest`);
+  return result;
+}
+
+export function requiredCount(value: unknown, label: string): number {
+  if (typeof value !== "number" || !Number.isSafeInteger(value) || value < 0) {
+    return invalid(`native worker ${label} is invalid`);
+  }
+  return value;
+}
+
+function requiredBoolean(value: unknown, label: string): boolean {
+  if (typeof value !== "boolean") return invalid(`native worker ${label} is invalid`);
+  return value;
+}
+
+function hashBytes(value: Uint8Array): string {
+  return createHash("sha256").update(value).digest("hex");
+}
+
+function helperArtifact(): HelperArtifact {
+  const profile = process.env.SYTUI_NATIVE_TEST_PROFILE === "release" ? "release" : "debug";
+  const target = process.env.CARGO_BUILD_TARGET?.trim();
+  const targetRoot = resolve(REPOSITORY_ROOT, process.env.CARGO_TARGET_DIR?.trim() || "target");
+  const executable = process.platform === "win32" ? "sytui-native-test.exe" : "sytui-native-test";
+  const artifactPath = join(
+    targetRoot,
+    ...(target === undefined ? [] : [target]),
+    profile,
+    executable,
+  );
+  let artifact: string;
+  let provenance: HelperRecord;
+  try {
+    artifact = realpathSync(artifactPath);
+    provenance = record(
+      JSON.parse(readFileSync(`${artifact}.provenance.json`, "utf8")) as unknown,
+      "helper provenance",
+    );
+  } catch (cause: unknown) {
+    return unavailable(
+      `native worker helper is unavailable (${cause instanceof Error ? cause.message : "not built"})`,
+    );
+  }
+  const metadata = statSync(artifact);
+  const bytes = readFileSync(artifact);
+  const artifactHash = hashBytes(bytes);
+  if (
+    provenance.artifact !== artifact ||
+    provenance.profile !== profile ||
+    provenance.bytes !== metadata.size ||
+    provenance.sha256 !== artifactHash
+  ) {
+    return unavailable("native worker helper provenance does not attest its executable");
+  }
+  return Object.freeze({
+    path: artifact,
+    artifactHash: requiredDigest(provenance.sha256, "helper artifact hash"),
+    buildDigest: requiredDigest(provenance.buildDigest, "helper build digest"),
+  });
+}
+
+function requestLine(
+  requestId: number,
+  operation: string,
+  buildDigest: string,
+  payload: Readonly<Record<string, unknown>> = {},
+  sessionId?: string,
+): string {
+  return JSON.stringify({
+    ...payload,
+    requestId: String(requestId),
+    op: operation,
+    protocol: "sytui-native-test",
+    protocolRevision: HELPER_PROTOCOL_REVISION,
+    buildDigest,
+    ...(sessionId === undefined ? {} : { sessionId, sessionGeneration: sessionId }),
+  });
+}
+
+function runHelper(
+  artifact: HelperArtifact,
+  batches: readonly Readonly<{
+    readonly bytes: Uint8Array;
+    readonly context: NativeCommitContext;
+  }>[],
+): readonly HelperResponse[] {
+  const lines: string[] = [requestLine(1, "create", artifact.buildDigest)];
+  lines.push(requestLine(2, "evidence.receipt", artifact.buildDigest, {}, "1"));
+  let requestId = 3;
+  for (const batch of batches) {
+    lines.push(
+      requestLine(
+        requestId,
+        "commit",
+        artifact.buildDigest,
+        {
+          awaitCompletion: true,
+          bytes: [...batch.bytes],
+          compactEvidence: true,
+          context: batch.context,
+        },
+        "1",
+      ),
+    );
+    requestId += 1;
+  }
+  lines.push(requestLine(requestId, "dispose", artifact.buildDigest, {}, "1"));
+  const child = spawnSync(artifact.path, [], {
+    cwd: REPOSITORY_ROOT,
+    encoding: "utf8",
+    input: `${lines.join("\n")}\n`,
+    maxBuffer: MAX_HELPER_OUTPUT,
+  });
+  if (child.error !== undefined || child.status !== 0) {
+    const detail =
+      child.error?.message ??
+      (child.stderr.trim() === "" ? `exit ${String(child.status)}` : child.stderr.trim());
+    return unavailable(`native worker helper failed (${detail})`);
+  }
+  const output = child.stdout
+    .trim()
+    .split(/\r?\n/u)
+    .filter((line) => line.length > 0);
+  if (output.length !== lines.length + 1) {
+    return unavailable("native worker helper returned an incomplete response stream");
+  }
+  const handshakeLine = output[0];
+  if (handshakeLine === undefined) return unavailable("native worker helper handshake is missing");
+  const handshake = record(JSON.parse(handshakeLine) as unknown, "helper handshake");
+  if (
+    handshake.kind !== "ready" ||
+    record(handshake.artifact, "helper handshake artifact").digest !== artifact.artifactHash ||
+    handshake.buildDigest !== artifact.buildDigest
+  ) {
+    return unavailable("native worker helper handshake does not match provenance");
+  }
+  return Object.freeze(
+    output.slice(1).map((line) => {
+      const response = record(JSON.parse(line) as unknown, "helper response");
+      return Object.freeze({
+        error: response.error,
+        ok: requiredBoolean(response.ok, "response status"),
+        result: response.result,
+      });
+    }),
+  );
+}
+
+function success(response: HelperResponse, label: string): HelperRecord {
+  if (!response.ok) {
+    const error = record(response.error, `${label} error`);
+    const detail = typeof error.message === "string" ? error.message : "unknown error";
+    throw new BenchmarkFailure(
+      "SYTUI_BENCHMARK_WORKLOAD_FAILED",
+      `native worker ${label} failed: ${detail}`,
+    );
+  }
+  return record(response.result, `${label} result`);
+}
+
+function responseAt(
+  responses: readonly HelperResponse[],
+  index: number,
+  label: string,
+): HelperResponse {
+  const response = responses[index];
+  if (response === undefined) return invalid(`native worker ${label} response is missing`);
+  return response;
+}
+
+function compactGeometry(value: unknown): CompactGeometry {
+  const geometry = record(value, "geometry");
+  return Object.freeze({
+    cellsScanned: requiredCount(geometry.cellsScanned, "geometry cells scanned"),
+    geometryHash: requiredString(geometry.geometryHash, "geometry hash"),
+    hitRegionCount: requiredCount(geometry.hitRegionCount, "geometry hit-region count"),
+    placementCount: requiredCount(geometry.placementCount, "geometry placement count"),
+    visiblePlacementCount: requiredCount(
+      geometry.visiblePlacementCount,
+      "geometry visible placement count",
+    ),
+  });
+}
+
+function compactApplied(value: unknown): CompactAppliedCommit {
+  const applied = record(value, "applied commit");
+  const frame = applied.frame;
+  if (frame !== null && typeof frame !== "string") return invalid("native worker frame is invalid");
+  const nativeFrameHash = applied.nativeFrameHash;
+  if (nativeFrameHash !== null && typeof nativeFrameHash !== "string") {
+    return invalid("native worker native frame hash is invalid");
+  }
+  return Object.freeze({
+    columns: requiredCount(applied.columns, "applied columns"),
+    frame,
+    geometry: compactGeometry(applied.geometry),
+    nativeFrameHash,
+    rootEpoch: requiredString(applied.rootEpoch, "applied root epoch"),
+    rows: requiredCount(applied.rows, "applied rows"),
+    sceneRevision: requiredString(applied.sceneRevision, "applied scene revision"),
+    sessionGeneration: requiredString(applied.sessionGeneration, "applied session generation"),
+    transaction: requiredString(applied.transaction, "applied transaction"),
+  });
+}
+
+function compactEvent(value: unknown): CompactEvent {
+  const event = record(value, "event");
+  return Object.freeze({
+    applied: compactApplied(event.applied),
+    kind: requiredString(event.kind, "event kind"),
+    nodeCount: requiredCount(event.nodeCount, "event node count"),
+    transaction: requiredString(event.transaction, "event transaction"),
+  });
+}
+
+export function workerPhases(value: unknown): NativeWorkerPhases {
+  const phases = record(value, "worker phases");
+  const phaseValues = {
+    acceptedMutationMicros: requiredCount(phases.acceptedMutationMicros, "accepted mutation phase"),
+    compositionDamageOutputMicros: requiredCount(
+      phases.compositionDamageOutputMicros,
+      "composition damage output phase",
+    ),
+    queuePublicationMicros: requiredCount(phases.queuePublicationMicros, "queue publication phase"),
+    readySignalingMicros: requiredCount(phases.readySignalingMicros, "ready signaling phase"),
+    styleLayoutMicros: requiredCount(phases.styleLayoutMicros, "style layout phase"),
+    totalMicros: requiredCount(phases.totalMicros, "worker phase total"),
+  };
+  const total =
+    phaseValues.acceptedMutationMicros +
+    phaseValues.styleLayoutMicros +
+    phaseValues.compositionDamageOutputMicros +
+    phaseValues.queuePublicationMicros +
+    phaseValues.readySignalingMicros;
+  if (phaseValues.totalMicros !== total)
+    return invalid("native worker phase total is inconsistent");
+  const candidates: readonly [NativeWorkerPhase, number][] = [
+    ["accepted-mutation", phaseValues.acceptedMutationMicros],
+    ["style-layout", phaseValues.styleLayoutMicros],
+    ["composition-damage-output", phaseValues.compositionDamageOutputMicros],
+    ["queue-publication", phaseValues.queuePublicationMicros],
+    ["ready-signaling", phaseValues.readySignalingMicros],
+  ];
+  const dominant = candidates.reduce((current, candidate) =>
+    candidate[1] > current[1] ? candidate : current,
+  );
+  if (phases.dominantSubphase !== dominant[0] || phases.dominantMicros !== dominant[1]) {
+    return invalid("native worker dominant phase is inconsistent");
+  }
+  return Object.freeze({
+    ...phaseValues,
+    dominantMicros: dominant[1],
+    dominantSubphase: dominant[0],
+  });
+}
+
+export function readinessCounters(value: unknown): NativeWorkerReadinessCounters {
+  const readiness = record(value, "readiness receipt");
+  return Object.freeze({
+    drainBatchCount: requiredCount(readiness.drainBatchCount, "drain batch count"),
+    drainDecodeCount: requiredCount(readiness.drainDecodeCount, "drain decode count"),
+    drainEventCount: requiredCount(readiness.drainEventCount, "drain event count"),
+    firstReadyEdgeCount: requiredCount(readiness.firstReadyEdgeCount, "first-ready edge count"),
+    readinessReadCount: requiredCount(readiness.readinessReadCount, "readiness read count"),
+    workerReadyPublicationCount: requiredCount(
+      readiness.workerReadyPublicationCount,
+      "worker-ready publication count",
+    ),
+  });
+}
+
+function workerPhasesJson(phases: NativeWorkerPhases): JsonObject {
+  return {
+    acceptedMutationMicros: phases.acceptedMutationMicros,
+    compositionDamageOutputMicros: phases.compositionDamageOutputMicros,
+    dominantMicros: phases.dominantMicros,
+    dominantSubphase: phases.dominantSubphase,
+    queuePublicationMicros: phases.queuePublicationMicros,
+    readySignalingMicros: phases.readySignalingMicros,
+    styleLayoutMicros: phases.styleLayoutMicros,
+    totalMicros: phases.totalMicros,
+  };
+}
+
+function workerCountersJson(counters: NativeWorkerReadinessCounters): JsonObject {
+  return {
+    drainBatchCount: counters.drainBatchCount,
+    drainDecodeCount: counters.drainDecodeCount,
+    drainEventCount: counters.drainEventCount,
+    firstReadyEdgeCount: counters.firstReadyEdgeCount,
+    readinessReadCount: counters.readinessReadCount,
+    workerReadyPublicationCount: counters.workerReadyPublicationCount,
+  };
+}
+
+function workerHashesJson(hashes: NativeWorkerHashes): JsonObject {
+  return {
+    artifactHash: hashes.artifactHash,
+    frameHash: hashes.frameHash,
+    geometryHash: hashes.geometryHash,
+    semanticHash: hashes.semanticHash,
+  };
+}
+
+function workerCommitJson(commit: NativeWorkerCommitEvidence): JsonObject {
+  return {
+    counters: workerCountersJson(commit.counters),
+    fingerprint: commit.fingerprint,
+    hashes: workerHashesJson(commit.hashes),
+    nodeCount: commit.nodeCount,
+    transaction: commit.transaction,
+    workerPhases: workerPhasesJson(commit.workerPhases),
+  };
+}
+
+export function workerStreamCommitJson(commit: NativeWorkerCommitEvidence): JsonObject {
+  return {
+    counters: workerCountersJson(commit.counters),
+    fingerprint: commit.fingerprint,
+    hashes: workerHashesJson(commit.hashes),
+    nodeCount: commit.nodeCount,
+    transaction: commit.transaction,
+  };
+}
+
+function outputReceipt(value: unknown): NativeWorkloadOutputReceipt | null {
+  if (value === null) return null;
+  const output = record(value, "output receipt");
+  return Object.freeze({
+    bytes: requiredCount(output.bytes, "output byte count"),
+    chunks: requiredCount(output.chunks, "output chunk count"),
+    frame: requiredString(output.frame, "output frame"),
+    rootEpoch: requiredString(output.rootEpoch, "output root epoch"),
+    total: requiredCount(output.total, "output total"),
+    transaction: requiredString(output.transaction, "output transaction"),
+  });
+}
+
+function helperCommit(
+  response: HelperResponse,
+  artifactHash: string,
+): { readonly commit: NativeWorkloadCommit; readonly evidence: NativeWorkerCommitEvidence } {
+  const result = success(response, "completion");
+  const acknowledgement = record(result.acknowledgement, "acknowledgement");
+  const event = compactEvent(result.event);
+  const readiness = readinessCounters(result.readiness);
+  const phases = workerPhases(result.workerPhases);
+  const output = outputReceipt(result.output);
+  const transaction = requiredString(acknowledgement.transaction, "transaction");
+  if (!requiredBoolean(acknowledgement.accepted, "accepted") || event.transaction !== transaction) {
+    return invalid("native worker completion acknowledgement is inconsistent");
+  }
+  if (event.applied.transaction !== transaction) {
+    return invalid("native worker applied transaction is inconsistent");
+  }
+  if (readiness.firstReadyEdgeCount !== 1 || readiness.workerReadyPublicationCount !== 1) {
+    return invalid("native worker readiness counts are incomplete");
+  }
+  if (
+    readiness.drainBatchCount !== 1 ||
+    readiness.drainEventCount !== 1 ||
+    readiness.drainDecodeCount !== 1
+  ) {
+    return invalid("native worker drain counts are incomplete");
+  }
+  if (
+    output !== null &&
+    (output.transaction !== transaction || output.rootEpoch !== event.applied.rootEpoch)
+  ) {
+    return invalid("native worker output receipt is inconsistent");
+  }
+  const frameHash = event.applied.nativeFrameHash;
+  const semanticHash = sha256Text(
+    serializeCanonicalJson({
+      frameHash,
+      geometryHash: event.applied.geometry.geometryHash,
+      nodeCount: event.nodeCount,
+      transaction,
+    }),
+  );
+  const fingerprint = sha256Text(
+    serializeCanonicalJson({
+      counters: {
+        drainBatchCount: readiness.drainBatchCount,
+        drainDecodeCount: readiness.drainDecodeCount,
+        drainEventCount: readiness.drainEventCount,
+        firstReadyEdgeCount: readiness.firstReadyEdgeCount,
+        workerReadyPublicationCount: readiness.workerReadyPublicationCount,
+      },
+      frameHash,
+      geometryHash: event.applied.geometry.geometryHash,
+      nodeCount: event.nodeCount,
+      transaction,
+    }),
+  );
+  const hashes = Object.freeze({
+    artifactHash,
+    frameHash,
+    geometryHash: event.applied.geometry.geometryHash,
+    semanticHash,
+  });
+  const evidence = Object.freeze({
+    counters: readiness,
+    fingerprint,
+    hashes,
+    nodeCount: event.nodeCount,
+    transaction,
+    workerPhases: phases,
+  });
+  const applied: NativeAppliedCommit = {
+    columns: event.applied.columns,
+    frame: event.applied.frame ?? undefined,
+    geometry: {
+      geometryHash: event.applied.geometry.geometryHash,
+      hitRegions: [],
+      placements: [],
+    },
+    rootEpoch: event.applied.rootEpoch,
+    rows: event.applied.rows,
+    sceneRevision: event.applied.sceneRevision,
+    sessionGeneration: event.applied.sessionGeneration,
+    transaction,
+  };
+  const commit = Object.freeze({
+    acknowledgement: {
+      accepted: true,
+      queued: requiredCount(acknowledgement.queued, "queued count"),
+      transaction,
+      woke: requiredBoolean(acknowledgement.woke, "woke flag"),
+    },
+    applied,
+    geometrySummary: Object.freeze({
+      cellsScanned: event.applied.geometry.cellsScanned,
+      hitRegionCount: event.applied.geometry.hitRegionCount,
+      placementCount: event.applied.geometry.placementCount,
+      visiblePlacementCount: event.applied.geometry.visiblePlacementCount,
+    }),
+    nativeFrameHash: frameHash,
+    nodeCount: event.nodeCount,
+    output,
+    workerEvidence: evidence,
+  }) as NativeWorkloadCommit;
+  return Object.freeze({ commit, evidence });
+}
+
+export function createNativeWorkerEvidence(
+  artifactHash: string,
+  buildDigest: string,
+  commits: readonly NativeWorkerCommitEvidence[],
+): JsonObject {
+  const totals = {
+    acceptedMutationMicros: 0,
+    compositionDamageOutputMicros: 0,
+    queuePublicationMicros: 0,
+    readySignalingMicros: 0,
+    styleLayoutMicros: 0,
+    totalMicros: 0,
+  };
+  const counters = {
+    drainBatchCount: 0,
+    drainDecodeCount: 0,
+    drainEventCount: 0,
+    firstReadyEdgeCount: 0,
+    readinessReadCount: 0,
+    workerReadyPublicationCount: 0,
+  };
+  for (const commit of commits) {
+    for (const key of WORKER_TOTAL_KEYS) {
+      totals[key] += commit.workerPhases[key];
+    }
+    for (const key of WORKER_COUNTER_KEYS) {
+      counters[key] += commit.counters[key];
+    }
+  }
+  const candidates: readonly [NativeWorkerPhase, number][] = [
+    ["accepted-mutation", totals.acceptedMutationMicros],
+    ["style-layout", totals.styleLayoutMicros],
+    ["composition-damage-output", totals.compositionDamageOutputMicros],
+    ["queue-publication", totals.queuePublicationMicros],
+    ["ready-signaling", totals.readySignalingMicros],
+  ];
+  const dominant = candidates.reduce((current, candidate) =>
+    candidate[1] > current[1] ? candidate : current,
+  );
+  const fingerprint = sha256Text(
+    serializeCanonicalJson(commits.map((commit) => commit.fingerprint)),
+  );
+  const streamHash = sha256Text(
+    serializeCanonicalJson({
+      artifactHash,
+      commits: commits.map(workerStreamCommitJson),
+    }),
+  );
+  return {
+    artifactHash,
+    buildDigest,
+    commits: commits.map(workerCommitJson),
+    schema: NATIVE_WORKER_COMPLETION_SCHEMA,
+    streamHash,
+    summary: {
+      counters: workerCountersJson(counters),
+      dominantMicros: dominant[1],
+      dominantSubphase: dominant[0],
+      fingerprint,
+      totalMicros: totals.totalMicros,
+      totals: {
+        acceptedMutationMicros: totals.acceptedMutationMicros,
+        compositionDamageOutputMicros: totals.compositionDamageOutputMicros,
+        queuePublicationMicros: totals.queuePublicationMicros,
+        readySignalingMicros: totals.readySignalingMicros,
+        styleLayoutMicros: totals.styleLayoutMicros,
+        totalMicros: totals.totalMicros,
+      },
+      commitCount: commits.length,
+    },
+  };
+}
+
+export function runAttestedNativeWorkerScenario(
+  batches: readonly Readonly<{
+    readonly bytes: Uint8Array;
+    readonly context: NativeCommitContext;
+  }>[],
+): NativeWorkerScenario {
+  if (batches.length === 0) return invalid("native worker scenario requires a commit");
+  const artifact = helperArtifact();
+  const responses = runHelper(artifact, batches);
+  const create = success(responseAt(responses, 0, "create"), "create");
+  if (create.sessionId !== "1") return invalid("native worker helper session identity changed");
+  success(responseAt(responses, 1, "readiness probe"), "readiness probe");
+  const commits: NativeWorkloadCommit[] = [];
+  const evidence: NativeWorkerCommitEvidence[] = [];
+  for (let index = 0; index < batches.length; index += 1) {
+    const item = helperCommit(
+      responseAt(responses, index + 2, "completion"),
+      artifact.artifactHash,
+    );
+    commits.push(item.commit);
+    evidence.push(item.evidence);
+  }
+  success(responseAt(responses, responses.length - 1, "dispose"), "dispose");
+  return Object.freeze({
+    artifactHash: artifact.artifactHash,
+    buildDigest: artifact.buildDigest,
+    commits: Object.freeze(commits),
+    evidence: createNativeWorkerEvidence(artifact.artifactHash, artifact.buildDigest, evidence),
+    workerEvidence: Object.freeze(evidence),
+  });
+}
+
+export { validateNativeWorkerEvidence } from "./benchmarks-native-worker-evidence.ts";
