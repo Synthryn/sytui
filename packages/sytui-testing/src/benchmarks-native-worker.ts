@@ -164,6 +164,7 @@ let stopping = false;
 let stopPromise = null;
 let childExit = null;
 let childError = null;
+let failedStopCleanup = null;
 let publishTail = Promise.resolve();
 let buffer = Buffer.alloc(0);
 const SIGNAL_SETTLE_NS = 50000000n;
@@ -230,6 +231,12 @@ function waitForExit(owned, deadlineNs) {
     timer = setTimeout(() => finish(false), timeoutMs);
   });
 }
+function waitForChildExit(owned) {
+  if (hasExited(owned)) return Promise.resolve(true);
+  return new Promise((resolve) => {
+    owned.once("exit", () => resolve(true));
+  });
+}
 function sendSignal(owned, signal) {
   if (hasExited(owned)) return;
   try {
@@ -250,6 +257,16 @@ async function runStopStateMachine(mode, deadlineNs) {
   if (hasExited(owned)) {
     releaseChild(owned);
     return { ok: true, exited: true, forced: false };
+  }
+  if (workerData.forceStopFailure === true) {
+    const delayMs = Number(workerData.forceStopFailureDelayMs ?? 100);
+    setTimeout(() => sendSignal(owned, "SIGKILL"), Number.isSafeInteger(delayMs) ? delayMs : 100);
+    return {
+      error: { message: "persistent helper stop failed before child exit confirmation" },
+      exited: false,
+      forced: true,
+      ok: false,
+    };
   }
   const finalDeadlineNs = BigInt(deadlineNs);
   // Reserve bounded signal-delivery time while retaining the parent's deadline.
@@ -294,6 +311,17 @@ function stopChild(mode, deadlineNs) {
   }
   return stopPromise;
 }
+function closeAfterFailedStop(owned, publication) {
+  if (failedStopCleanup !== null) return;
+  failedStopCleanup = (async () => {
+    if (owned !== null) {
+      await waitForChildExit(owned);
+      if (hasExited(owned)) releaseChild(owned);
+    }
+    await publication;
+    parentPort.close();
+  })();
+}
 async function readLine(child) {
   for (;;) {
     const newline = buffer.indexOf(10);
@@ -329,7 +357,7 @@ async function main() {
           ok: false,
         };
       }
-      publish({
+      const response = {
         ok: stopped.ok,
         ...(stopped.ok
           ? {
@@ -340,7 +368,9 @@ async function main() {
             }
           : { error: stopped.error }),
         requestId,
-      });
+      };
+      const publication = publish(response);
+      if (!stopped.ok) closeAfterFailedStop(child, publication);
       return;
     }
     if (stopping) {
@@ -375,8 +405,9 @@ main().catch(async (cause) => {
     process.hrtime.bigint() +
     BigInt(Math.max(0, workerData.closeTimeoutMs - (workerData.responseMarginMs ?? 0))) *
       1000000n;
-  await stopChild("terminate", deadlineNs);
-  publish({ ok: false, requestId: activeRequestId ?? "0", error: { message: cause instanceof Error ? cause.message : "persistent helper startup failed" } });
+  const stopped = await stopChild("terminate", deadlineNs);
+  const publication = publish({ ok: false, requestId: activeRequestId ?? "0", error: { message: cause instanceof Error ? cause.message : "persistent helper startup failed" } });
+  if (!stopped.ok) closeAfterFailedStop(child, publication);
 });
 `;
 
@@ -488,6 +519,8 @@ interface PersistentWorkerState {
   readonly bytes: Uint8Array;
   readonly worker: Worker;
   readonly lateResponseIds: Set<string>;
+  readonly closeTimeoutMs: number;
+  readonly closeResponseMarginMs: number;
   closed: boolean;
   workerGone: boolean;
   terminationStarted: boolean;
@@ -502,6 +535,27 @@ interface PersistentWorkerState {
 interface PersistentWorkerTransport {
   readonly request: (envelope: Readonly<Record<string, unknown>>, label: string) => HelperResponse;
   readonly close: () => void;
+}
+
+/** @internal Exposed only for deterministic persistent-worker teardown tests. */
+export interface PersistentWorkerTransportTestOptions {
+  readonly closeTimeoutMs?: number;
+  readonly closeResponseMarginMs?: number;
+  readonly forceStopFailure?: boolean;
+  readonly forceStopFailureDelayMs?: number;
+}
+
+/** @internal Exposed only for deterministic persistent-worker teardown tests. */
+export interface PersistentWorkerTransportTestHandle {
+  readonly bytes: Uint8Array;
+  readonly control: Int32Array;
+  readonly worker: Worker;
+  readonly close: () => void;
+}
+
+interface PersistentWorkerTransportHandle {
+  readonly state: PersistentWorkerState;
+  readonly transport: PersistentWorkerTransport;
 }
 
 interface PersistentWorkerCampaignCursor {
@@ -597,8 +651,8 @@ function requestWorkerStop(
       `persistent helper stop is already in flight during ${requestId}`,
     );
   }
-  const parentDeadlineNs = process.hrtime.bigint() + BigInt(HELPER_CLOSE_TIMEOUT_MS) * 1000000n;
-  const responseMarginNs = BigInt(HELPER_CLOSE_RESPONSE_MARGIN_MS) * 1000000n;
+  const parentDeadlineNs = process.hrtime.bigint() + BigInt(state.closeTimeoutMs) * 1000000n;
+  const responseMarginNs = BigInt(state.closeResponseMarginMs) * 1000000n;
   const childDeadlineNs = parentDeadlineNs - responseMarginNs;
   state.stopIntent = { deadlineNs: parentDeadlineNs, requestId };
   state.stopRequested = true;
@@ -619,7 +673,7 @@ function requestWorkerStop(
       state.bytes,
       requestId,
       requestId,
-      HELPER_CLOSE_TIMEOUT_MS,
+      state.closeTimeoutMs,
       parentDeadlineNs,
       state.lateResponseIds,
     );
@@ -666,7 +720,7 @@ function isHelperTimeout(cause: unknown): boolean {
 }
 
 function finalizePersistentWorker(state: PersistentWorkerState): void {
-  if (state.terminated || state.terminationStarted) return;
+  if (state.terminated || state.terminationStarted || !state.stopConfirmed) return;
   state.terminationStarted = true;
   void state.worker.terminate().then(
     () => {
@@ -698,7 +752,7 @@ function terminatePersistentWorker(state: PersistentWorkerState): BenchmarkFailu
             `persistent helper termination failed (${cause instanceof Error ? cause.message : "unknown error"})`,
           );
   }
-  finalizePersistentWorker(state);
+  if (state.stopConfirmed) finalizePersistentWorker(state);
   return failure;
 }
 
@@ -731,23 +785,29 @@ function requestPersistentWorker(
 function closePersistentWorker(state: PersistentWorkerState): void {
   if (state.terminated) return;
   if (state.stopFailure !== undefined) {
-    finalizePersistentWorker(state);
     throw state.stopFailure;
   }
   try {
     requestWorkerStop(state, "shutdown", false);
   } catch (cause: unknown) {
-    finalizePersistentWorker(state);
+    if (state.stopConfirmed) finalizePersistentWorker(state);
     throw cause;
   }
   finalizePersistentWorker(state);
 }
 
-function createPersistentWorkerTransport(artifact: HelperArtifact): PersistentWorkerTransport {
+function createPersistentWorkerTransport(
+  artifact: HelperArtifact,
+  options: PersistentWorkerTransportTestOptions = {},
+): PersistentWorkerTransportHandle {
+  const closeTimeoutMs = options.closeTimeoutMs ?? HELPER_CLOSE_TIMEOUT_MS;
+  const closeResponseMarginMs = options.closeResponseMarginMs ?? HELPER_CLOSE_RESPONSE_MARGIN_MS;
   const sharedBuffer = new SharedArrayBuffer(8 + MAX_SYNC_RESPONSE_BYTES);
   const state: PersistentWorkerState = {
     bytes: new Uint8Array(sharedBuffer, 8),
     closed: false,
+    closeResponseMarginMs,
+    closeTimeoutMs,
     control: new Int32Array(sharedBuffer, 0, 2),
     lateResponseIds: new Set<string>(),
     pendingRequestId: "0",
@@ -764,8 +824,10 @@ function createPersistentWorkerTransport(artifact: HelperArtifact): PersistentWo
       // The source is intentionally evaluated in an isolated worker.
       workerData: {
         artifact: artifact.path,
-        closeTimeoutMs: HELPER_CLOSE_TIMEOUT_MS,
-        responseMarginMs: HELPER_CLOSE_RESPONSE_MARGIN_MS,
+        closeTimeoutMs,
+        forceStopFailure: options.forceStopFailure ?? false,
+        forceStopFailureDelayMs: options.forceStopFailureDelayMs,
+        responseMarginMs: closeResponseMarginMs,
         cwd: REPOSITORY_ROOT,
         sharedBuffer,
       },
@@ -773,7 +835,11 @@ function createPersistentWorkerTransport(artifact: HelperArtifact): PersistentWo
   };
   state.worker.once("exit", () => {
     state.workerGone = true;
-    if (state.terminationStarted) state.terminated = true;
+    if (state.stopFailure !== undefined) {
+      Atomics.store(state.control, 0, 0);
+      Atomics.notify(state.control, 0);
+    }
+    if (state.terminationStarted || state.stopFailure !== undefined) state.terminated = true;
   });
   state.worker.on("error", (cause) => publishPersistentWorkerError(state, cause));
   try {
@@ -792,14 +858,35 @@ function createPersistentWorkerTransport(artifact: HelperArtifact): PersistentWo
     }
     state.pendingRequestId = undefined;
     return Object.freeze({
-      close: (): void => closePersistentWorker(state),
-      request: (envelope: Readonly<Record<string, unknown>>, label: string): HelperResponse =>
-        requestPersistentWorker(state, envelope, label),
+      state,
+      transport: Object.freeze({
+        close: (): void => closePersistentWorker(state),
+        request: (envelope: Readonly<Record<string, unknown>>, label: string): HelperResponse =>
+          requestPersistentWorker(state, envelope, label),
+      }),
     });
   } catch (cause: unknown) {
     const cleanupFailure = terminatePersistentWorker(state);
     throw cleanupFailure ?? cause;
   }
+}
+
+/** @internal Exposed only for deterministic persistent-worker teardown tests. */
+export function createPersistentWorkerTransportForTests(
+  artifact: Readonly<{
+    readonly path: string;
+    readonly artifactHash: string;
+    readonly buildDigest: string;
+  }>,
+  options: PersistentWorkerTransportTestOptions = {},
+): PersistentWorkerTransportTestHandle {
+  const handle = createPersistentWorkerTransport(artifact, options);
+  return Object.freeze({
+    bytes: handle.state.bytes,
+    close: handle.transport.close,
+    control: handle.state.control,
+    worker: handle.state.worker,
+  });
 }
 
 function runPersistentWorkerCampaign(
@@ -861,7 +948,7 @@ function runPersistentWorkerCampaign(
 
 export function createNativeWorkerCampaignManager(): NativeWorkerCampaignManager {
   const artifact = helperArtifact();
-  const transport = createPersistentWorkerTransport(artifact);
+  const transport = createPersistentWorkerTransport(artifact).transport;
   const cursor: PersistentWorkerCampaignCursor = {
     nextRequestId: 1,
     nextSessionGeneration: 1,

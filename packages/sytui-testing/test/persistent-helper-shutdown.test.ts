@@ -1,11 +1,16 @@
 import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { createHash } from "node:crypto";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Worker } from "node:worker_threads";
 
 import { describe, expect, it } from "vitest";
 
-import { PERSISTENT_HELPER_WORKER_SOURCE, syncResponse } from "../src/benchmarks-native-worker.ts";
+import {
+  createPersistentWorkerTransportForTests,
+  PERSISTENT_HELPER_WORKER_SOURCE,
+  syncResponse,
+} from "../src/benchmarks-native-worker.ts";
 
 interface WorkerResponse {
   readonly error?: unknown;
@@ -353,6 +358,62 @@ describe("persistent helper shutdown", () => {
       expect(workerExited).toBe(true);
     } finally {
       harness.close();
+    }
+  });
+
+  it("keeps the owner worker until a failed stop child exits", async () => {
+    const directory = mkdtempSync(join(tmpdir(), "sytui-native-helper-failure-"));
+    const artifact = join(directory, "helper");
+    const buildDigest = "b".repeat(64);
+    writeFileSync(
+      artifact,
+      `#!/usr/bin/env node
+const { createHash } = require("node:crypto");
+const { readFileSync, writeFileSync } = require("node:fs");
+const { join } = require("node:path");
+const bytes = readFileSync(__filename);
+writeFileSync(join(__dirname, "helper.pid"), String(process.pid));
+process.stdout.write(JSON.stringify({ kind: "ready", artifact: { digest: createHash("sha256").update(bytes).digest("hex") }, buildDigest: "${buildDigest}" }) + "\\n");
+process.stdin.resume();
+setInterval(() => undefined, 1000);
+`,
+      "utf8",
+    );
+    chmodSync(artifact, 0o755);
+    const artifactHash = createHash("sha256").update(readFileSync(artifact)).digest("hex");
+    const handle = createPersistentWorkerTransportForTests(
+      { path: artifact, artifactHash, buildDigest },
+      {
+        closeResponseMarginMs: 50,
+        closeTimeoutMs: 1_000,
+        forceStopFailure: true,
+        forceStopFailureDelayMs: 500,
+      },
+    );
+    let workerExited = false;
+    const workerExit = new Promise<void>((resolve) => {
+      handle.worker.once("exit", () => {
+        workerExited = true;
+        resolve();
+      });
+    });
+    try {
+      expect(() => handle.close()).toThrow("persistent helper stop failed during shutdown");
+      expect(Atomics.load(handle.control, 0)).toBe(0);
+      expect(pidIsAlive(directory)).toBe(true);
+
+      const repeatedStart = Date.now();
+      expect(() => handle.close()).toThrow("persistent helper stop failed during shutdown");
+      expect(Date.now() - repeatedStart).toBeLessThan(100);
+
+      await workerExit;
+      expect(workerExited).toBe(true);
+      expect(pidIsAlive(directory)).toBe(false);
+      expect(Atomics.load(handle.control, 0)).toBe(0);
+      expect(() => handle.close()).not.toThrow();
+    } finally {
+      await handle.worker.terminate();
+      rmSync(directory, { force: true, recursive: true });
     }
   });
 
