@@ -257,6 +257,33 @@ describe("native component frame source ownership", () => {
   });
 });
 
+describe("native component frame projection cache", () => {
+  it("reuses immutable projections and invalidates a changed native frame", () => {
+    const semantic = requiredSemantic(View({ id: 151n, children: Text({ id: 152n, text: "x" }) }));
+    const geometry = nativeGeometry([placement("151", "601"), placement("152", "602")]);
+    const immutableNative = nativeFrame("602");
+    const first = nativeCellFrame(semantic, immutableNative, "1", HASH, HASH, geometry);
+    const repeated = nativeCellFrame(semantic, immutableNative, "1", HASH, HASH, geometry);
+    expect(repeated).toBe(first);
+
+    const changed = nativeCellFrame(semantic, nativeFrame("602", "y"), "1", HASH, HASH, geometry);
+    expect(changed).not.toBe(first);
+    expect(changed.frameHash).not.toBe(first.frameHash);
+  });
+
+  it("does not retain a hash for mutable evidence", () => {
+    const semantic = requiredSemantic(View({ id: 161n, children: Text({ id: 162n, text: "x" }) }));
+    const geometry = nativeGeometry([placement("161", "701"), placement("162", "702")]);
+    const mutable = structuredClone(nativeFrame("702"));
+    const first = nativeCellFrame(semantic, mutable, "1", HASH, HASH, geometry);
+    expect(Reflect.set(mutable.spans[0], "text", "y")).toBe(true);
+    const changed = nativeCellFrame(semantic, mutable, "1", HASH, HASH, geometry);
+
+    expect(changed).not.toBe(first);
+    expect(changed.frameHash).not.toBe(first.frameHash);
+  });
+});
+
 const HASH = "a".repeat(64);
 const VIEWPORT = Object.freeze({ columns: 20, rows: 1 });
 

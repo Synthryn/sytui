@@ -24,6 +24,7 @@ import {
   registerFrameCaptureOverlays,
   type FrameCaptureOverlay,
 } from "./component-renderer-screen.ts";
+import { cachedNativeCellFrame } from "./component-renderer-native-frame-cache.ts";
 
 /** A placement copied from the native geometry witness for diagnostics. */
 export interface NativeLayoutPlacement {
@@ -70,6 +71,33 @@ export interface NativeLayoutEvidence {
 }
 
 export function nativeCellFrame(
+  semantic: ComponentSemanticRender,
+  native: NativeFrameSnapshot,
+  sceneRevision: string,
+  unicodeProfileHash: string,
+  themeProfileHash: string,
+  geometry: NativeInteractionGeometry,
+): CellFrame {
+  return cachedNativeCellFrame(
+    semantic.scene,
+    native,
+    sceneRevision,
+    unicodeProfileHash,
+    themeProfileHash,
+    geometry,
+    () =>
+      buildNativeCellFrame(
+        semantic,
+        native,
+        sceneRevision,
+        unicodeProfileHash,
+        themeProfileHash,
+        geometry,
+      ),
+  );
+}
+
+function buildNativeCellFrame(
   semantic: ComponentSemanticRender,
   native: NativeFrameSnapshot,
   sceneRevision: string,
