@@ -1,0 +1,371 @@
+use std::cell::RefCell;
+use std::collections::BTreeSet;
+
+use super::context::SolveContext;
+use super::limits::{
+    IntrinsicMeasurementLimits, IntrinsicMeasurementStats, LayoutError, LayoutLimits,
+};
+use super::measurement::{IntrinsicConstraints, IntrinsicMeasurementCache};
+use super::model::{
+    LayoutCondition, LayoutRect, LayoutRequest, LayoutResult, LayoutViewport, MAX_LAYOUT_DEPTH,
+    MAX_LAYOUT_DIMENSION, MAX_LAYOUT_NODES,
+};
+use super::paths::{build_node_paths, build_placement_ranges};
+use super::rat::Rat;
+use super::types::{NodeBox, NodePlacement, SolveOutput};
+use super::work::{LayoutCache, LayoutSnapshot};
+
+/// The owned exact layout seam selected for the native engine.
+#[derive(Clone, Debug)]
+pub struct LayoutAdapter {
+    limits: LayoutLimits,
+    measurement_limits: IntrinsicMeasurementLimits,
+    measurement_cache: RefCell<IntrinsicMeasurementCache>,
+}
+
+impl LayoutAdapter {
+    /// Construct an adapter with the default protocol-aligned bounds.
+    pub fn new() -> Self {
+        Self {
+            limits: LayoutLimits {
+                max_nodes: MAX_LAYOUT_NODES,
+                max_depth: MAX_LAYOUT_DEPTH,
+                max_dimension: MAX_LAYOUT_DIMENSION,
+            },
+            measurement_limits: IntrinsicMeasurementLimits::default(),
+            measurement_cache: RefCell::new(IntrinsicMeasurementCache::unvalidated(
+                IntrinsicMeasurementLimits::default(),
+            )),
+        }
+    }
+
+    /// Construct an adapter with injected bounds.
+    pub fn with_limits(limits: LayoutLimits) -> Self {
+        Self {
+            limits,
+            measurement_limits: IntrinsicMeasurementLimits::default(),
+            measurement_cache: RefCell::new(IntrinsicMeasurementCache::unvalidated(
+                IntrinsicMeasurementLimits::default(),
+            )),
+        }
+    }
+
+    /// Construct an adapter with injected intrinsic measurement budgets.
+    pub fn with_measurement_limits(measurement_limits: IntrinsicMeasurementLimits) -> Self {
+        Self {
+            limits: LayoutLimits::default(),
+            measurement_limits,
+            measurement_cache: RefCell::new(IntrinsicMeasurementCache::unvalidated(
+                measurement_limits,
+            )),
+        }
+    }
+
+    /// Construct an adapter with injected layout and intrinsic budgets.
+    pub fn with_limits_and_measurement_limits(
+        limits: LayoutLimits,
+        measurement_limits: IntrinsicMeasurementLimits,
+    ) -> Self {
+        Self {
+            limits,
+            measurement_limits,
+            measurement_cache: RefCell::new(IntrinsicMeasurementCache::unvalidated(
+                measurement_limits,
+            )),
+        }
+    }
+
+    /// Return the budgets used for the next solve.
+    pub const fn limits(&self) -> LayoutLimits {
+        self.limits
+    }
+
+    /// Return the intrinsic budgets used for the next solve.
+    pub const fn measurement_limits(&self) -> IntrinsicMeasurementLimits {
+        self.measurement_limits
+    }
+
+    /// Return intrinsic cache counters for this adapter.
+    pub fn measurement_stats(&self) -> IntrinsicMeasurementStats {
+        self.measurement_cache.borrow().stats()
+    }
+
+    /// Clear retained intrinsic results without changing configured budgets.
+    pub fn clear_measurement_cache(&self) {
+        self.measurement_cache.borrow_mut().clear();
+    }
+
+    /// Validate and solve one bounded request.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the request violates layout limits or cannot be solved.
+    pub fn solve(&self, request: &LayoutRequest) -> Result<LayoutResult, LayoutError> {
+        let mut cache = self.measurement_cache.borrow_mut();
+        self.solve_with_cache(request, &mut cache)
+    }
+
+    /// Incrementally solve one request against a retained layout result.
+    ///
+    /// `dirty_ids` contains stable node identities whose geometry or intrinsic
+    /// inputs changed. Ancestors may be included by the retained invalidation
+    /// layer; the adapter still checks subtree fingerprints before reusing a
+    /// placement, so an incomplete hint fails closed to fresh geometry rather
+    /// than returning stale coordinates.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the request or retained cache state cannot be solved.
+    pub fn solve_incremental(
+        &self,
+        request: &LayoutRequest,
+        layout_cache: &mut LayoutCache,
+        dirty_ids: &[u64],
+    ) -> Result<LayoutResult, LayoutError> {
+        let mut measurement_cache = self.measurement_cache.borrow_mut();
+        self.solve_incremental_with_cache(request, layout_cache, dirty_ids, &mut measurement_cache)
+    }
+
+    /// Alias emphasizing that only invalidated retained work is recomputed.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the request or retained cache state cannot be solved.
+    pub fn solve_partial(
+        &self,
+        request: &LayoutRequest,
+        layout_cache: &mut LayoutCache,
+        dirty_ids: &[u64],
+    ) -> Result<LayoutResult, LayoutError> {
+        self.solve_incremental(request, layout_cache, dirty_ids)
+    }
+
+    /// Validate and solve one request using caller-owned retained cache state.
+    pub(crate) fn solve_with_cache(
+        &self,
+        request: &LayoutRequest,
+        cache: &mut IntrinsicMeasurementCache,
+    ) -> Result<LayoutResult, LayoutError> {
+        self.solve_internal(request, cache, None, &BTreeSet::new(), false)
+            .map(|output| output.result)
+    }
+
+    pub(crate) fn solve_incremental_with_cache(
+        &self,
+        request: &LayoutRequest,
+        layout_cache: &mut LayoutCache,
+        dirty_ids: &[u64],
+        measurement_cache: &mut IntrinsicMeasurementCache,
+    ) -> Result<LayoutResult, LayoutError> {
+        let (dirty_ids, validated_nodes) = self.validate_dirty_ids(request, dirty_ids)?;
+        if dirty_ids.is_empty() {
+            if let Some(result) = layout_cache.no_op_result_for_request(request, validated_nodes) {
+                return Ok(result);
+            }
+        }
+
+        let previous = layout_cache.snapshot.as_ref();
+        let allow_reuse =
+            previous.is_some_and(|snapshot| snapshot.request.viewport == request.viewport);
+        let mut measurement_candidate = measurement_cache.clone();
+        let mut output = self.solve_internal(
+            request,
+            &mut measurement_candidate,
+            previous,
+            &dirty_ids,
+            allow_reuse,
+        )?;
+        output.work.validated_nodes = output.work.validated_nodes.saturating_add(validated_nodes);
+        output.work.snapshot_nodes = validated_nodes;
+        output.work.result_copy_nodes = output.result.placements.len();
+        let snapshot = LayoutSnapshot {
+            request: request.clone(),
+            result: output.result.clone(),
+            fingerprints: output.fingerprints,
+            node_paths: build_node_paths(&request.root)?,
+            placement_ranges: build_placement_ranges(&request.root, &output.result.placements)?,
+            inherited_clips: output.inherited_clips,
+            containing_blocks: output.containing_blocks,
+        };
+        *measurement_cache = measurement_candidate;
+        layout_cache.snapshot = Some(snapshot);
+        layout_cache.stats.record(output.work);
+        Ok(output.result)
+    }
+
+    fn validate_dirty_ids(
+        &self,
+        request: &LayoutRequest,
+        dirty_ids: &[u64],
+    ) -> Result<(BTreeSet<u64>, usize), LayoutError> {
+        self.limits.validate()?;
+
+        let mut admitted_ids = BTreeSet::new();
+        let mut stack = vec![(&request.root, 0_usize)];
+        let mut admitted_nodes = 0_usize;
+        while let Some((node, depth)) = stack.pop() {
+            if depth >= self.limits.max_depth {
+                return Err(LayoutError::limit(
+                    "layout depth",
+                    depth.saturating_add(1),
+                    self.limits.max_depth,
+                ));
+            }
+            admitted_nodes = admitted_nodes.checked_add(1).ok_or_else(LayoutError::overflow)?;
+            if admitted_nodes > self.limits.max_nodes {
+                return Err(LayoutError::limit(
+                    "layout node count",
+                    admitted_nodes,
+                    self.limits.max_nodes,
+                ));
+            }
+            if node.id == 0 {
+                return Err(LayoutError::invalid("layout node IDs must be non-zero"));
+            }
+            if node.generation == 0 {
+                return Err(LayoutError::invalid("layout node generations must be non-zero"));
+            }
+            if !admitted_ids.insert(node.id) {
+                return Err(LayoutError::invalid_owned(format!(
+                    "layout node ID {} is duplicated",
+                    node.id
+                )));
+            }
+
+            let child_depth = depth.saturating_add(1);
+            if !node.children.is_empty() && child_depth >= self.limits.max_depth {
+                return Err(LayoutError::limit(
+                    "layout depth",
+                    child_depth.saturating_add(1),
+                    self.limits.max_depth,
+                ));
+            }
+            let remaining_nodes = self.limits.max_nodes.saturating_sub(admitted_nodes);
+            if node.children.len() > remaining_nodes {
+                return Err(LayoutError::limit(
+                    "layout node count",
+                    admitted_nodes.saturating_add(node.children.len()),
+                    self.limits.max_nodes,
+                ));
+            }
+            for child in node.children.iter().rev() {
+                stack.push((child, child_depth));
+            }
+        }
+
+        if dirty_ids.len() > self.limits.max_nodes {
+            return Err(LayoutError::limit(
+                "layout dirty ID count",
+                dirty_ids.len(),
+                self.limits.max_nodes,
+            ));
+        }
+        let mut ids = BTreeSet::new();
+        for id in dirty_ids {
+            if *id == 0 {
+                return Err(LayoutError::invalid("layout dirty IDs must be non-zero"));
+            }
+            if !admitted_ids.contains(id) {
+                return Err(LayoutError::invalid_owned(format!(
+                    "layout dirty ID {id} is not present in the request"
+                )));
+            }
+            if !ids.insert(*id) {
+                return Err(LayoutError::invalid_owned(format!(
+                    "layout dirty ID {id} is duplicated"
+                )));
+            }
+        }
+        Ok((ids, admitted_nodes))
+    }
+
+    fn solve_internal(
+        &self,
+        request: &LayoutRequest,
+        cache: &mut IntrinsicMeasurementCache,
+        previous: Option<&LayoutSnapshot>,
+        dirty_ids: &BTreeSet<u64>,
+        allow_reuse: bool,
+    ) -> Result<SolveOutput, LayoutError> {
+        self.limits.validate()?;
+        cache.limits().validate()?;
+        let mut context = SolveContext::new(
+            self.limits,
+            cache,
+            request.viewport,
+            previous,
+            dirty_ids,
+            allow_reuse,
+        )?;
+        context.validate_node(&request.root, 0)?;
+        context.validate_conditions(&request.conditions)?;
+        context.validate_overlays(&request.overlays)?;
+        let intrinsic = context.intrinsic_size(
+            &request.root,
+            IntrinsicConstraints {
+                width: Rat::integer(request.viewport.columns),
+                height: Rat::integer(request.viewport.rows),
+            },
+            0,
+        )?;
+        let width = SolveContext::root_dimension(
+            request.root.width,
+            request.viewport.columns,
+            intrinsic.width,
+            request.root.min_width,
+            request.root.max_width,
+        )?;
+        let height = SolveContext::root_dimension(
+            request.root.height,
+            request.viewport.rows,
+            intrinsic.height,
+            request.root.min_height,
+            request.root.max_height,
+        )?;
+        let viewport_clip = Some(LayoutRect {
+            x: 0,
+            y: 0,
+            width: request.viewport.columns,
+            height: request.viewport.rows,
+        });
+        context.place_or_reuse(
+            &request.root,
+            NodeBox { x: Rat::zero(), y: Rat::zero(), width, height },
+            NodePlacement { owner_id: None, inherited_clip: viewport_clip, containing_block: None },
+        )?;
+        context.place_overlays(&request.overlays, viewport_clip)?;
+        let active_conditions = request
+            .conditions
+            .iter()
+            .filter(|condition| condition.matches(request.viewport))
+            .map(|condition| condition.name.clone())
+            .collect();
+        let result = LayoutResult {
+            viewport: request.viewport,
+            placements: context.placements,
+            active_conditions,
+        };
+        Ok(SolveOutput {
+            result,
+            work: context.work,
+            fingerprints: context.subtree_fingerprints,
+            inherited_clips: context.inherited_clips,
+            containing_blocks: context.containing_blocks,
+        })
+    }
+}
+
+impl Default for LayoutAdapter {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl LayoutCondition {
+    fn matches(&self, viewport: LayoutViewport) -> bool {
+        self.min_columns.is_none_or(|minimum| viewport.columns >= minimum)
+            && self.max_columns.is_none_or(|maximum| viewport.columns <= maximum)
+            && self.min_rows.is_none_or(|minimum| viewport.rows >= minimum)
+            && self.max_rows.is_none_or(|maximum| viewport.rows <= maximum)
+    }
+}

@@ -1,0 +1,159 @@
+use super::measurement::{IntrinsicConstraints, IntrinsicMeasurementKey};
+use super::rat::Rat;
+
+use super::*;
+
+fn collision_request(child_width: u32) -> LayoutRequest {
+    let mut root = LayoutNode::new(1);
+    root.width = LayoutLength::fixed(4);
+    root.height = LayoutLength::fixed(1);
+    root.direction = LayoutAxis::Row;
+    let mut child = LayoutNode::new(2);
+    child.width = LayoutLength::fixed(child_width);
+    child.height = LayoutLength::fixed(1);
+    root.children.push(child);
+    LayoutRequest::new(LayoutViewport { columns: 4, rows: 1 }, root)
+}
+
+#[test]
+fn equal_fingerprint_does_not_authorize_structurally_stale_reuse() {
+    let adapter = LayoutAdapter::new();
+    let mut cache = LayoutCache::new();
+    let initial = collision_request(1);
+    adapter
+        .solve_incremental(&initial, &mut cache, &[1, 2])
+        .expect("initial collision fixture solve");
+
+    let changed = collision_request(2);
+    let mut changed_cache = LayoutCache::new();
+    adapter
+        .solve_incremental(&changed, &mut changed_cache, &[1, 2])
+        .expect("changed collision fixture solve");
+    let changed_fingerprints =
+        changed_cache.snapshot.as_ref().expect("changed snapshot").fingerprints.clone();
+    let initial_fingerprint = cache
+        .snapshot
+        .as_ref()
+        .expect("initial snapshot")
+        .fingerprints
+        .get(&(2, 1))
+        .copied()
+        .expect("initial child fingerprint");
+    assert_ne!(initial_fingerprint, changed_fingerprints[&(2, 1)]);
+
+    let snapshot = cache.snapshot.as_mut().expect("mutable initial snapshot");
+    for key in [(1, 1), (2, 1)] {
+        snapshot.fingerprints.insert(key, changed_fingerprints[&key]);
+    }
+
+    let result =
+        adapter.solve_incremental(&changed, &mut cache, &[]).expect("collision-safe changed solve");
+    assert_eq!(result.placements[1].rect.width, 2);
+    assert_eq!(cache.stats().reused_nodes, 0);
+}
+
+#[test]
+fn absolute_children_leave_flow_and_intrinsic_geometry_untouched() {
+    let mut flow = LayoutNode::new(2);
+    flow.width = LayoutLength::fixed(3);
+    flow.height = LayoutLength::fixed(1);
+
+    let mut absolute = LayoutNode::new(3);
+    absolute.position = LayoutPosition::Absolute;
+    absolute.width = LayoutLength::fixed(4);
+    absolute.height = LayoutLength::fixed(2);
+    absolute.inset.left = LayoutInset::fixed(5);
+    absolute.inset.top = LayoutInset::fixed(2);
+
+    let mut root = LayoutNode::new(1);
+    root.width = LayoutLength::fixed(12);
+    root.height = LayoutLength::fixed(6);
+    root.children = vec![flow, absolute];
+
+    let result = LayoutAdapter::new()
+        .solve(&LayoutRequest::new(LayoutViewport { columns: 12, rows: 6 }, root))
+        .expect("absolute layout should solve");
+    assert_eq!(result.placements[1].rect, LayoutRect { x: 0, y: 0, width: 3, height: 1 });
+    assert_eq!(result.placements[2].rect, LayoutRect { x: 5, y: 2, width: 4, height: 2 });
+}
+
+#[test]
+fn absolute_insets_use_percentage_basis_and_deterministic_size_precedence() {
+    let mut absolute = LayoutNode::new(2);
+    absolute.position = LayoutPosition::Absolute;
+    absolute.width = LayoutLength::fixed(4);
+    absolute.height = LayoutLength::auto();
+    absolute.inset.left = LayoutInset::percent(2_500);
+    absolute.inset.right = LayoutInset::percent(2_500);
+    absolute.inset.top = LayoutInset::percent(5_000);
+    absolute.inset.bottom = LayoutInset::fixed(1);
+    absolute.min_height = Some(3);
+    absolute.max_height = Some(4);
+
+    let mut root = LayoutNode::new(1);
+    root.width = LayoutLength::fixed(20);
+    root.height = LayoutLength::fixed(10);
+    root.children.push(absolute);
+
+    let result = LayoutAdapter::new()
+        .solve(&LayoutRequest::new(LayoutViewport { columns: 20, rows: 10 }, root))
+        .expect("absolute inset layout should solve");
+    assert_eq!(result.placements[1].rect, LayoutRect { x: 5, y: 5, width: 4, height: 4 });
+}
+
+#[test]
+fn absolute_descendants_use_the_nearest_positioned_content_box() {
+    let mut absolute = LayoutNode::new(3);
+    absolute.position = LayoutPosition::Absolute;
+    absolute.width = LayoutLength::fixed(2);
+    absolute.height = LayoutLength::fixed(1);
+    absolute.inset.left = LayoutInset::fixed(1);
+    absolute.inset.top = LayoutInset::fixed(1);
+
+    let mut positioned = LayoutNode::new(2);
+    positioned.position = LayoutPosition::Relative;
+    positioned.width = LayoutLength::fixed(8);
+    positioned.height = LayoutLength::fixed(5);
+    positioned.padding.left = 2;
+    positioned.padding.top = 1;
+    positioned.children.push(absolute);
+
+    let mut root = LayoutNode::new(1);
+    root.width = LayoutLength::fixed(20);
+    root.height = LayoutLength::fixed(10);
+    root.padding.left = 3;
+    root.padding.top = 2;
+    root.children.push(positioned);
+
+    let result = LayoutAdapter::new()
+        .solve(&LayoutRequest::new(LayoutViewport { columns: 20, rows: 10 }, root))
+        .expect("nested absolute layout should solve");
+    assert_eq!(result.placements[1].rect, LayoutRect { x: 3, y: 2, width: 8, height: 5 });
+    assert_eq!(result.placements[2].rect, LayoutRect { x: 6, y: 4, width: 2, height: 1 });
+}
+
+#[test]
+fn intrinsic_cache_index_preserves_lru_and_invalidation() {
+    let limits = IntrinsicMeasurementLimits::new(2, 8, 8, 8).expect("cache limits");
+    let mut cache = IntrinsicMeasurementCache::with_limits(limits).expect("cache");
+    let constraints = IntrinsicConstraints { width: Rat::integer(20), height: Rat::integer(2) };
+    let nodes = [LayoutNode::new(1), LayoutNode::new(2), LayoutNode::new(3)];
+    let keys = nodes.map(|node| IntrinsicMeasurementKey::from_node(&node, constraints, node.id));
+
+    for (key, width) in keys.iter().zip(1..=2) {
+        cache.insert(key, LayoutSize { width, height: 1 }, 1);
+    }
+    assert_eq!(cache.get(&keys[0]).expect("first entry").width, 1);
+    cache.insert(&keys[2], LayoutSize { width: 3, height: 1 }, 1);
+
+    assert!(cache.get(&keys[0]).is_some());
+    assert!(cache.get(&keys[1]).is_none());
+    assert!(cache.get(&keys[2]).is_some());
+
+    cache.invalidate_identity(1);
+    assert_eq!(cache.stats().entries, 1);
+    assert_eq!(cache.stats().weight, 1);
+    cache.clear();
+    assert_eq!(cache.stats().entries, 0);
+    assert_eq!(cache.stats().weight, 0);
+}
