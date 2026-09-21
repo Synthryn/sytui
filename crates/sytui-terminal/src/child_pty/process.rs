@@ -1,0 +1,222 @@
+use std::io;
+use std::sync::{Arc, Mutex};
+use std::thread;
+
+use crate::TerminalSize;
+
+use super::CHILD_PTY_POLL_INTERVAL;
+use super::io::{
+    ChildPtyKiller, ChildPtyParts, ChildPtyProcess, ChildPtyReader, ChildPtyResizer,
+    ChildPtySpawner,
+};
+use super::validation::{ChildPtyCommand, ChildPtyError, ChildPtyExit};
+
+#[cfg(all(not(unix), not(windows)))]
+pub(super) const fn unsupported_platform_name() -> &'static str {
+    "unsupported"
+}
+
+#[cfg(windows)]
+pub(super) const fn unsupported_platform_name() -> &'static str {
+    "windows"
+}
+
+#[cfg(unix)]
+#[derive(Clone, Copy, Debug, Default)]
+pub struct PosixChildPtySpawner;
+
+#[cfg(unix)]
+impl ChildPtySpawner for PosixChildPtySpawner {
+    fn spawn(
+        &self,
+        command: &ChildPtyCommand,
+        size: TerminalSize,
+    ) -> Result<ChildPtyParts, ChildPtyError> {
+        spawn_posix(command, size)
+    }
+}
+
+#[cfg(unix)]
+#[expect(
+    unsafe_code,
+    reason = "std::process::Command::pre_exec is the POSIX child-session boundary."
+)]
+fn spawn_posix(
+    command: &ChildPtyCommand,
+    size: TerminalSize,
+) -> Result<ChildPtyParts, ChildPtyError> {
+    use std::fs::File;
+    use std::os::unix::process::CommandExt;
+    use std::process::{Command, Stdio};
+
+    use rustix::fs::{Mode, OFlags, open};
+    use rustix::process::{ioctl_tiocsctty, setsid};
+    use rustix::pty::{OpenptFlags, grantpt, openpt, ptsname, unlockpt};
+    use rustix::termios::{Winsize, tcsetwinsize};
+
+    let master = openpt(OpenptFlags::RDWR | OpenptFlags::NOCTTY)
+        .map_err(|error| ChildPtyError::Spawn(error.kind()))?;
+    mark_cloexec(&master).map_err(|error| ChildPtyError::Spawn(error.kind()))?;
+    grantpt(&master).map_err(|error| ChildPtyError::Spawn(error.kind()))?;
+    unlockpt(&master).map_err(|error| ChildPtyError::Spawn(error.kind()))?;
+    let slave_name =
+        ptsname(&master, Vec::new()).map_err(|error| ChildPtyError::Spawn(error.kind()))?;
+    let slave = open(&slave_name, OFlags::RDWR | OFlags::NOCTTY, Mode::empty())
+        .map_err(|error| ChildPtyError::Spawn(error.kind()))?;
+    let window = Winsize { ws_row: size.rows, ws_col: size.columns, ws_xpixel: 0, ws_ypixel: 0 };
+    tcsetwinsize(&master, window)
+        .or_else(|_| tcsetwinsize(&slave, window))
+        .map_err(|error| ChildPtyError::Spawn(error.kind()))?;
+    let slave = File::from(slave);
+    let ctty = slave.try_clone().map_err(|error| ChildPtyError::Spawn(error.kind()))?;
+    mark_cloexec(&ctty).map_err(|error| ChildPtyError::Spawn(error.kind()))?;
+    let stdin = slave.try_clone().map_err(|error| ChildPtyError::Spawn(error.kind()))?;
+    let stdout = slave.try_clone().map_err(|error| ChildPtyError::Spawn(error.kind()))?;
+    let stderr = slave;
+    let master = File::from(master);
+    let reader = master.try_clone().map_err(|error| ChildPtyError::Spawn(error.kind()))?;
+    set_nonblocking(&reader).map_err(|error| ChildPtyError::Spawn(error.kind()))?;
+    let resize_master = master.try_clone().map_err(|error| ChildPtyError::Spawn(error.kind()))?;
+    let writer = master;
+
+    let mut process = Command::new(&command.executable);
+    process.args(&command.args);
+    if let Some(cwd) = &command.cwd {
+        process.current_dir(cwd);
+    }
+    process.stdin(Stdio::from(stdin)).stdout(Stdio::from(stdout)).stderr(Stdio::from(stderr));
+    // SAFETY: the closure only invokes async-signal-safe POSIX setup before
+    // exec. It owns the cloned slave descriptor and does not touch parent
+    // state.
+    unsafe {
+        process.pre_exec(move || {
+            setsid().map_err(io::Error::from)?;
+            ioctl_tiocsctty(&ctty).map_err(io::Error::from)?;
+            Ok(())
+        });
+    }
+    let child = process.spawn().map_err(|error| ChildPtyError::Spawn(error.kind()))?;
+    let pid = rustix::process::Pid::from_child(&child);
+    let process = PosixChildProcess {
+        state: Arc::new(Mutex::new(PosixChildState { child, pid, reaped: false })),
+        resize_master: Arc::new(resize_master),
+    };
+    Ok(ChildPtyParts {
+        reader: ChildPtyReader::nonblocking(reader),
+        writer: Box::new(writer),
+        process: Box::new(process),
+    })
+}
+
+#[cfg(unix)]
+fn mark_cloexec<Fd: rustix::fd::AsFd>(fd: Fd) -> io::Result<()> {
+    let mut flags = rustix::io::fcntl_getfd(&fd)?;
+    flags.insert(rustix::io::FdFlags::CLOEXEC);
+    Ok(rustix::io::fcntl_setfd(&fd, flags)?)
+}
+
+#[cfg(unix)]
+fn set_nonblocking<Fd: rustix::fd::AsFd>(fd: Fd) -> io::Result<()> {
+    let mut flags = rustix::fs::fcntl_getfl(&fd)?;
+    flags.insert(rustix::fs::OFlags::NONBLOCK);
+    Ok(rustix::fs::fcntl_setfl(&fd, flags)?)
+}
+
+#[cfg(unix)]
+#[derive(Debug)]
+pub(super) struct PosixChildProcess {
+    pub(super) state: Arc<Mutex<PosixChildState>>,
+    pub(super) resize_master: Arc<std::fs::File>,
+}
+
+#[cfg(unix)]
+#[derive(Debug)]
+pub(super) struct PosixChildState {
+    pub(super) child: std::process::Child,
+    pub(super) pid: rustix::process::Pid,
+    pub(super) reaped: bool,
+}
+
+#[cfg(unix)]
+impl ChildPtyProcess for PosixChildProcess {
+    fn try_wait(&mut self) -> io::Result<Option<ChildPtyExit>> {
+        use std::os::unix::process::ExitStatusExt;
+
+        let mut state = self
+            .state
+            .lock()
+            .map_err(|_| io::Error::other("child PTY process state lock poisoned"))?;
+        if state.reaped {
+            return Err(io::Error::from(io::ErrorKind::NotFound));
+        }
+        let status = match state.child.try_wait() {
+            Ok(status) => status,
+            Err(error) if error.kind() == io::ErrorKind::Interrupted => return Ok(None),
+            Err(error) if error.kind() == io::ErrorKind::NotFound => {
+                state.reaped = true;
+                return Err(error);
+            }
+            Err(error) => return Err(error),
+        };
+        let Some(status) = status else { return Ok(None) };
+        state.reaped = true;
+        Ok(Some(ChildPtyExit { code: status.code(), signal: status.signal() }))
+    }
+
+    fn wait(&mut self) -> io::Result<ChildPtyExit> {
+        loop {
+            if let Some(exit) = self.try_wait()? {
+                return Ok(exit);
+            }
+            thread::park_timeout(CHILD_PTY_POLL_INTERVAL);
+        }
+    }
+
+    fn killer(&self) -> Box<dyn ChildPtyKiller> {
+        Box::new(PosixChildKiller { state: Arc::clone(&self.state) })
+    }
+
+    fn resizer(&self) -> Box<dyn ChildPtyResizer> {
+        Box::new(PosixChildPtyResizer { master: Arc::clone(&self.resize_master) })
+    }
+}
+
+#[cfg(unix)]
+#[derive(Debug)]
+struct PosixChildPtyResizer {
+    master: Arc<std::fs::File>,
+}
+
+#[cfg(unix)]
+impl ChildPtyResizer for PosixChildPtyResizer {
+    fn resize(&self, size: TerminalSize) -> io::Result<()> {
+        use rustix::termios::{Winsize, tcsetwinsize};
+
+        let window =
+            Winsize { ws_row: size.rows, ws_col: size.columns, ws_xpixel: 0, ws_ypixel: 0 };
+        tcsetwinsize(self.master.as_ref(), window).map_err(io::Error::from)
+    }
+}
+
+#[cfg(unix)]
+#[derive(Debug)]
+struct PosixChildKiller {
+    state: Arc<Mutex<PosixChildState>>,
+}
+
+#[cfg(unix)]
+impl ChildPtyKiller for PosixChildKiller {
+    fn kill(&self) -> io::Result<()> {
+        let mut state = self
+            .state
+            .lock()
+            .map_err(|_| io::Error::other("child PTY process state lock poisoned"))?;
+        if state.reaped {
+            return Err(io::Error::from(io::ErrorKind::NotFound));
+        }
+        match rustix::process::kill_process_group(state.pid, rustix::process::Signal::KILL) {
+            Ok(()) => Ok(()),
+            Err(group_error) => state.child.kill().map_err(|_| io::Error::from(group_error)),
+        }
+    }
+}
