@@ -1,8 +1,10 @@
+/* eslint-disable max-lines -- This private bridge owns persistent transport and attested evidence. */
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { readFileSync, realpathSync, statSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { performance } from "node:perf_hooks";
+import { Worker } from "node:worker_threads";
 import { fileURLToPath } from "node:url";
 
 import type { NativeAppliedCommit, NativeCommitContext } from "@sytui/host-node";
@@ -143,7 +145,66 @@ const SHA256 = /^[a-f0-9]{64}$/u;
 const HELPER_PROTOCOL_REVISION = Object.freeze({ major: 0, minor: 3 });
 const MAX_HELPER_OUTPUT = 128 * 1024 * 1024;
 const HELPER_TIMEOUT_MS = 120_000;
+const MAX_SYNC_RESPONSE_BYTES = 8 * 1024 * 1024;
 const REPOSITORY_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
+
+const PERSISTENT_HELPER_WORKER = String.raw`
+import { spawn } from "node:child_process";
+import { parentPort, workerData } from "node:worker_threads";
+const control = new Int32Array(workerData.sharedBuffer, 0, 2);
+const bytes = new Uint8Array(workerData.sharedBuffer, 8);
+const iterator = { current: null };
+let buffer = Buffer.alloc(0);
+function publish(value) {
+  const encoded = Buffer.from(JSON.stringify(value), "utf8");
+  if (encoded.length > bytes.length) {
+    control[1] = 0;
+    Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength).fill(0);
+    const error = Buffer.from(JSON.stringify({ ok: false, error: { message: "persistent helper response exceeds bound" } }), "utf8");
+    new Uint8Array(bytes.buffer, bytes.byteOffset, error.length).set(error);
+    Atomics.store(control, 1, error.length);
+  } else {
+    new Uint8Array(bytes.buffer, bytes.byteOffset, encoded.length).set(encoded);
+    Atomics.store(control, 1, encoded.length);
+  }
+  Atomics.store(control, 0, 1);
+  Atomics.notify(control, 0);
+}
+async function readLine(child) {
+  for (;;) {
+    const newline = buffer.indexOf(10);
+    if (newline !== -1) {
+      const line = buffer.subarray(0, newline);
+      buffer = buffer.subarray(newline + 1);
+      return line.toString("utf8");
+    }
+    const chunk = await iterator.current.next();
+    if (chunk.done) throw new Error("persistent helper closed before responding");
+    buffer = Buffer.concat([buffer, Buffer.from(chunk.value)]);
+  }
+}
+async function main() {
+  const child = spawn(workerData.artifact, [], { cwd: workerData.cwd, stdio: ["pipe", "pipe", "pipe"] });
+  iterator.current = child.stdout[Symbol.asyncIterator]();
+  const handshake = JSON.parse(await readLine(child));
+  publish({ ok: true, result: handshake, requestId: "0" });
+  parentPort.on("message", async (request) => {
+    try {
+      if (request.shutdown === true) {
+        child.stdin.end();
+        await new Promise((resolve) => child.once("exit", resolve));
+        publish({ ok: true, result: { shutdown: true }, requestId: request.requestId });
+        return;
+      }
+      child.stdin.write(JSON.stringify(request) + "\n");
+      publish(JSON.parse(await readLine(child)));
+    } catch (cause) {
+      publish({ ok: false, requestId: request.requestId, error: { message: cause instanceof Error ? cause.message : "persistent helper failed" } });
+    }
+  });
+}
+main().catch((cause) => publish({ ok: false, error: { message: cause instanceof Error ? cause.message : "persistent helper startup failed" } }));
+`;
 
 export function invalid(message: string): never {
   throw new BenchmarkFailure("SYTUI_BENCHMARK_INVALID_MEASUREMENT", message);
@@ -234,6 +295,141 @@ function helperArtifact(): HelperArtifact {
   });
 }
 
+type NativeWorkerCampaignInput = readonly Readonly<{
+  readonly bytes: Uint8Array;
+  readonly context: NativeCommitContext;
+}>[];
+
+export interface NativeWorkerCampaignManager {
+  runCampaign(
+    campaigns: readonly NativeWorkerCampaignInput[],
+    label: string,
+  ): readonly NativeWorkerScenario[];
+  close(): void;
+}
+
+function syncResponse(control: Int32Array, bytes: Uint8Array, label: string): HelperResponse {
+  const deadline = Date.now() + HELPER_TIMEOUT_MS;
+  while (Atomics.load(control, 0) === 0) {
+    const remaining = deadline - Date.now();
+    if (remaining <= 0) return unavailable(`persistent helper timed out during ${label}`);
+    Atomics.wait(control, 0, 0, remaining);
+  }
+  const length = Atomics.load(control, 1);
+  Atomics.store(control, 0, 0);
+  if (length < 1 || length > bytes.byteLength) {
+    return unavailable(`persistent helper returned an invalid response during ${label}`);
+  }
+  try {
+    const response = record(
+      JSON.parse(Buffer.from(bytes.subarray(0, length)).toString("utf8")),
+      label,
+    );
+    return {
+      error: response.error,
+      ok: requiredBoolean(response.ok, `${label} status`),
+      result: response.result,
+    };
+  } catch (cause: unknown) {
+    return unavailable(
+      `persistent helper response was not JSON during ${label} (${cause instanceof Error ? cause.message : "parse failed"})`,
+    );
+  }
+}
+
+export function createNativeWorkerCampaignManager(): NativeWorkerCampaignManager {
+  const artifact = helperArtifact();
+  const sharedBuffer = new SharedArrayBuffer(8 + MAX_SYNC_RESPONSE_BYTES);
+  const control = new Int32Array(sharedBuffer, 0, 2);
+  const bytes = new Uint8Array(sharedBuffer, 8);
+  const worker = new Worker(PERSISTENT_HELPER_WORKER, {
+    eval: true,
+    workerData: { artifact: artifact.path, cwd: REPOSITORY_ROOT, sharedBuffer },
+  });
+  worker.on("error", (cause) => {
+    const messageText = cause instanceof Error ? cause.message : "persistent worker failed";
+    const message = Buffer.from(
+      JSON.stringify({ ok: false, error: { message: messageText } }),
+      "utf8",
+    );
+    new Uint8Array(sharedBuffer, 8, message.length).set(message);
+    Atomics.store(control, 1, message.length);
+    Atomics.store(control, 0, 1);
+    Atomics.notify(control, 0);
+  });
+  const handshake = syncResponse(control, bytes, "startup");
+  const handshakeResult = success(handshake, "startup");
+  if (
+    handshakeResult.kind !== "ready" ||
+    record(handshakeResult.artifact, "persistent helper artifact").digest !==
+      artifact.artifactHash ||
+    handshakeResult.buildDigest !== artifact.buildDigest
+  ) {
+    void worker.terminate();
+    return unavailable("persistent helper handshake does not match provenance");
+  }
+  const request = (envelope: Readonly<Record<string, unknown>>, label: string): HelperResponse => {
+    worker.postMessage(envelope, []);
+    return syncResponse(control, bytes, label);
+  };
+  let nextRequestId = 1;
+  let nextSessionGeneration = 1;
+  const manager: NativeWorkerCampaignManager = Object.freeze({
+    close(): void {
+      try {
+        request({ requestId: "shutdown", shutdown: true }, "shutdown");
+      } finally {
+        void worker.terminate();
+      }
+    },
+    runCampaign(
+      campaigns: readonly NativeWorkerCampaignInput[],
+      label: string,
+    ): readonly NativeWorkerScenario[] {
+      const responses: HelperResponse[] = [];
+      for (const batches of campaigns) {
+        const sessionId = String(nextSessionGeneration++);
+        responses.push(
+          request(requestEnvelope(nextRequestId++, "create", artifact.buildDigest), `${label} create`),
+        );
+        responses.push(
+          request(
+            requestEnvelope(nextRequestId++, "evidence.receipt", artifact.buildDigest, {}, sessionId),
+            `${label} readiness`,
+          ),
+        );
+        for (const batch of batches) {
+          responses.push(
+            request(
+              requestEnvelope(
+                nextRequestId++,
+                "commit",
+                artifact.buildDigest,
+                {
+                  awaitCompletion: true,
+                  bytes: [...batch.bytes],
+                  compactEvidence: true,
+                  context: { ...batch.context, sessionGeneration: sessionId },
+                },
+                sessionId,
+              ),
+              `${label} completion`,
+            ),
+          );
+        }
+        responses.push(
+          request(
+            requestEnvelope(nextRequestId++, "dispose", artifact.buildDigest, {}, sessionId),
+            `${label} dispose`,
+          ),
+        );
+      }
+      return buildWorkerScenarios(responses, campaigns, artifact, 0);
+    },
+  });
+  return manager;
+}
+
 function requestLine(
   requestId: number,
   operation: string,
@@ -241,7 +437,17 @@ function requestLine(
   payload: Readonly<Record<string, unknown>> = {},
   sessionId?: string,
 ): string {
-  return JSON.stringify({
+  return JSON.stringify(requestEnvelope(requestId, operation, buildDigest, payload, sessionId));
+}
+
+function requestEnvelope(
+  requestId: number | string,
+  operation: string,
+  buildDigest: string,
+  payload: Readonly<Record<string, unknown>> = {},
+  sessionId?: string,
+): Readonly<Record<string, unknown>> {
+  return {
     ...payload,
     requestId: String(requestId),
     op: operation,
@@ -249,7 +455,7 @@ function requestLine(
     protocolRevision: HELPER_PROTOCOL_REVISION,
     buildDigest,
     ...(sessionId === undefined ? {} : { sessionId, sessionGeneration: sessionId }),
-  });
+  };
 }
 
 function runHelper(
@@ -725,16 +931,22 @@ export function runAttestedNativeWorkerCampaign(
     campaigns,
     `${label} campaign (${String(campaigns.length)} scenarios)`,
   );
-  const responses = helperRun.responses;
+  return buildWorkerScenarios(helperRun.responses, campaigns, artifact, helperRun.excludedMicros);
+}
+
+function buildWorkerScenarios(
+  responses: readonly HelperResponse[],
+  campaigns: readonly NativeWorkerCampaignInput[],
+  artifact: HelperArtifact,
+  excludedMicros: number,
+): readonly NativeWorkerScenario[] {
   const scenarios: NativeWorkerScenario[] = [];
   let cursor = 0;
-  for (const [campaignIndex, batches] of campaigns.entries()) {
-    const sessionId = String(campaignIndex + 1);
+  let campaignIndex = 0;
+  for (const batches of campaigns) {
     const create = success(responseAt(responses, cursor, "create"), "create");
     cursor += 1;
-    if (create.sessionId !== sessionId) {
-      return invalid("native worker helper session identity changed");
-    }
+    requiredString(create.sessionId, "native worker helper session identity");
     success(responseAt(responses, cursor, "readiness probe"), "readiness probe");
     cursor += 1;
     const commits: NativeWorkloadCommit[] = [];
@@ -756,12 +968,13 @@ export function runAttestedNativeWorkerCampaign(
           artifact.artifactHash,
           artifact.buildDigest,
           evidence,
-          campaignIndex === 0 ? helperRun.excludedMicros : 0,
+          campaignIndex === 0 ? excludedMicros : 0,
         ),
-        excludedMicros: campaignIndex === 0 ? helperRun.excludedMicros : 0,
+        excludedMicros: campaignIndex === 0 ? excludedMicros : 0,
         workerEvidence: Object.freeze(evidence),
       }),
     );
+    campaignIndex += 1;
   }
   if (cursor !== responses.length) return invalid("native worker helper returned extra responses");
   return Object.freeze(scenarios);

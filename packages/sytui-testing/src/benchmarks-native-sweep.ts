@@ -6,7 +6,10 @@ import {
   W02_NODE_COUNT,
   type NativeTreeSweep,
 } from "./benchmarks-native-support.ts";
-import { runAttestedNativeWorkerCampaign } from "./benchmarks-native-worker.ts";
+import {
+  runAttestedNativeWorkerCampaign,
+  type NativeWorkerCampaignManager,
+} from "./benchmarks-native-worker.ts";
 
 interface NativeTreeSweepPlan {
   readonly baseCommitCount: number;
@@ -101,14 +104,20 @@ export function nativeTreeSweepCampaign(
   mutationCounts: readonly number[],
   transaction: number,
   phases: Record<BenchmarkPhase, number>,
+  workerManager?: NativeWorkerCampaignManager,
 ): readonly NativeTreeSweep[] {
   const plans = mutationCounts.map((mutationCount) =>
     planNativeTreeSweep(mutationCount, transaction),
   );
-  const scenarios = runAttestedNativeWorkerCampaign(
-    plans.map((plan) => plan.batches),
-    "W02",
-  );
+  const scenarios =
+    workerManager?.runCampaign(
+      plans.map((plan) => plan.batches),
+      "W02",
+    ) ??
+    runAttestedNativeWorkerCampaign(
+      plans.map((plan) => plan.batches),
+      "W02",
+    );
   phases["native-completion"] += scenarios.reduce(
     (total, scenario) =>
       total +

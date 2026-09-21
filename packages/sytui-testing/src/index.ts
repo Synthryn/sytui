@@ -116,6 +116,7 @@ export type {
 export {
   BENCHMARK_PHASE_REVISION,
   BENCHMARK_REVISION,
+  BENCHMARK_RESOURCE_SCOPE,
   BenchmarkFailure,
   TIER_A_WORKLOADS,
   createBenchmarkEnvironment,

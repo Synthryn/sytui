@@ -15,6 +15,7 @@ import {
   runNativeW07,
   runNativeW08,
 } from "./benchmarks-native-workloads.ts";
+import type { NativeWorkerCampaignManager } from "./benchmarks-native-worker.ts";
 
 export interface WorkloadExecution {
   readonly variant: string;
@@ -55,6 +56,7 @@ export function executeWorkload(
   workloadId: TierAWorkload,
   adapterProbe: BenchmarkAdapterProbe | undefined,
   nowMicros: () => number,
+  workerManager?: NativeWorkerCampaignManager,
 ): WorkloadExecution {
   switch (workloadId) {
     case "W00":
@@ -62,7 +64,7 @@ export function executeWorkload(
     case "W01":
       return runNativeW01(nowMicros);
     case "W02":
-      return runNativeW02(nowMicros);
+      return runNativeW02(nowMicros, workerManager);
     case "W03":
       return runW03(nowMicros);
     case "W04":
@@ -70,7 +72,7 @@ export function executeWorkload(
     case "W07":
       return runNativeW07(nowMicros);
     case "W08":
-      return runW08(nowMicros);
+      return runW08(nowMicros, workerManager);
     case "W09":
       return runW09(adapterProbe, nowMicros);
   }
@@ -235,8 +237,11 @@ function runW04(nowMicros: () => number): WorkloadExecution {
   return runNativeW04(nowMicros);
 }
 
-function runW08(nowMicros: () => number): WorkloadExecution {
-  return runNativeW08(nowMicros);
+function runW08(
+  nowMicros: () => number,
+  workerManager?: NativeWorkerCampaignManager,
+): WorkloadExecution {
+  return runNativeW08(nowMicros, workerManager);
 }
 
 function runW09(

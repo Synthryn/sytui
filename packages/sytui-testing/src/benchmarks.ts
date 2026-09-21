@@ -25,11 +25,17 @@ import {
   type WorkloadExecution,
 } from "./benchmarks-workloads.ts";
 import { validateNativeCompletionEvidence } from "./benchmarks-native-completion.ts";
-import { validateNativeWorkerEvidence } from "./benchmarks-native-worker.ts";
+import {
+  createNativeWorkerCampaignManager,
+  validateNativeWorkerEvidence,
+  type NativeWorkerCampaignManager,
+} from "./benchmarks-native-worker.ts";
 
 export const BENCHMARK_REVISION = "0.1" as const;
 /** Phase names distinguish native completion subphases from TS pipeline phases. */
 export const BENCHMARK_PHASE_REVISION = "0.4" as const;
+/** Resource counters remain host-process scoped; helper work is attested separately. */
+export const BENCHMARK_RESOURCE_SCOPE = "host-process-only" as const;
 
 export type TierAWorkload = "W00" | "W01" | "W02" | "W03" | "W04" | "W07" | "W08" | "W09";
 
@@ -93,6 +99,7 @@ export interface TierABenchmarkReport {
   readonly artifactHash: string;
   readonly correctnessHash: string;
   readonly measurements: readonly BenchmarkMeasurement[];
+  readonly resourceScope: typeof BENCHMARK_RESOURCE_SCOPE;
 }
 
 export interface BenchmarkEnvironmentOptions {
@@ -254,6 +261,9 @@ export function runTierABenchmarks(options: BenchmarkRunOptions = {}): TierABenc
     );
   }
   const measurements: BenchmarkMeasurement[] = [];
+  const workerManager = workloads.some((workload) => workload === "W02" || workload === "W08")
+    ? createNativeWorkerCampaignManager()
+    : undefined;
 
   for (const workloadId of workloads) {
     if (!TIER_A_WORKLOADS.includes(workloadId)) {
@@ -278,9 +288,11 @@ export function runTierABenchmarks(options: BenchmarkRunOptions = {}): TierABenc
         environment.artifactHash,
         nowMicros,
         sampleResources,
+        workerManager,
       ),
     );
   }
+  workerManager?.close();
 
   const correctnessPayload: JsonValue = measurements.map((measurement) => ({
     result: measurement.result.correctnessHash,
@@ -298,6 +310,7 @@ export function runTierABenchmarks(options: BenchmarkRunOptions = {}): TierABenc
     artifactHash: environment.artifactHash,
     correctnessHash,
     measurements: Object.freeze(measurements),
+    resourceScope: BENCHMARK_RESOURCE_SCOPE,
   });
 }
 
@@ -372,9 +385,10 @@ function measureWorkload(
   artifactHash: string,
   nowMicros: () => number,
   sampleResources: boolean,
+  workerManager: NativeWorkerCampaignManager | undefined,
 ): BenchmarkMeasurement {
   for (let index = 0; index < warmup; index += 1) {
-    executeWorkload(workloadId, adapterProbe, nowMicros);
+    executeWorkload(workloadId, adapterProbe, nowMicros, workerManager);
   }
 
   const timings: number[] = [];
@@ -393,7 +407,7 @@ function measureWorkload(
     const started = nowMicros();
     let execution: WorkloadExecution;
     try {
-      execution = executeWorkload(workloadId, adapterProbe, nowMicros);
+      execution = executeWorkload(workloadId, adapterProbe, nowMicros, workerManager);
     } catch (cause: unknown) {
       if (cause instanceof BenchmarkFailure) throw cause;
       const detail = cause instanceof Error ? cause.message : "unknown failure";

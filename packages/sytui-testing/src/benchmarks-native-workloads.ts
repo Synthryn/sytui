@@ -23,6 +23,7 @@ import { nativeTreeSweepCampaign } from "./benchmarks-native-sweep.ts";
 import {
   createNativeWorkerEvidence,
   runAttestedNativeWorkerCampaign,
+  type NativeWorkerCampaignManager,
 } from "./benchmarks-native-worker.ts";
 import {
   createNativeBenchmarkInteractionBridge,
@@ -257,7 +258,10 @@ export function runNativeW01(nowMicros: () => number): WorkloadExecution {
   );
 }
 
-export function runNativeW02(_nowMicros: () => number): WorkloadExecution {
+export function runNativeW02(
+  _nowMicros: () => number,
+  workerManager?: NativeWorkerCampaignManager,
+): WorkloadExecution {
   const phases = emptyPhases();
   const counters = baseCounters();
   const outcomes: JsonValue[] = [];
@@ -266,7 +270,7 @@ export function runNativeW02(_nowMicros: () => number): WorkloadExecution {
   const mutationCounts = mutationPercentages.map((percentage) =>
     Math.min(W02_MUTABLE_NODE_COUNT, Math.floor((W02_NODE_COUNT * percentage) / 100)),
   );
-  const sweeps = nativeTreeSweepCampaign(mutationCounts, 1, phases);
+  const sweeps = nativeTreeSweepCampaign(mutationCounts, 1, phases, workerManager);
   for (const [index, percentage] of mutationPercentages.entries()) {
     const mutationCount = Math.min(
       W02_MUTABLE_NODE_COUNT,
@@ -380,7 +384,10 @@ export function runNativeW04(nowMicros: () => number): WorkloadExecution {
 }
 
 /** Exercise native composition across the sparse/full route dimensions. */
-export function runNativeW08(_nowMicros: () => number): WorkloadExecution {
+export function runNativeW08(
+  _nowMicros: () => number,
+  workerManager?: NativeWorkerCampaignManager,
+): WorkloadExecution {
   const phases = emptyPhases();
   const counters = baseCounters();
   const routeRecords: JsonValue[] = [];
@@ -404,10 +411,15 @@ export function runNativeW08(_nowMicros: () => number): WorkloadExecution {
       ),
     })),
   );
-  const scenarios = runAttestedNativeWorkerCampaign(
-    inputs.map((input) => [input]),
-    "W08",
-  );
+  const scenarios =
+    workerManager?.runCampaign(
+      inputs.map((input) => [input]),
+      "W08",
+    ) ??
+    runAttestedNativeWorkerCampaign(
+      inputs.map((input) => [input]),
+      "W08",
+    );
   let excludedMicros = 0;
   for (const [scenarioIndex, [currentRoute, currentSize]] of routeKinds
     .flatMap((route) => dimensions.map((size) => [route, size] as const))
