@@ -1383,6 +1383,13 @@ fn await_commit_completion(
             ReadinessProbe::publication_timestamps(server.session_ref()?, &preview)?;
         let worker_completions =
             ReadinessProbe::completion_receipts(server.session_ref()?, &preview)?;
+        if !worker_completions
+            .iter()
+            .any(|(transaction, _)| transaction == &acknowledgement.transaction)
+        {
+            std::thread::sleep(std::time::Duration::from_millis(1));
+            continue;
+        }
         let count = u32::try_from(preview.len())
             .map_err(|_| RequestError::internal("event preview count exceeds uint32"))?;
         let receipt = server
