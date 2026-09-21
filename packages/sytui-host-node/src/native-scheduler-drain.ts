@@ -10,12 +10,14 @@ import type {
   NativeSlicePendingAdmission,
   NativeSliceCommitSubmission,
 } from "./native-scheduler-types.ts";
-import type {
-  NativeSliceInputHandler,
-  NativeSliceInputRecordHandler,
-  NativeSlicePriority,
-} from "./native-scheduler.ts";
-import { isNativeUint8Array, nativeFailure } from "./native-safe.ts";
+import {
+  isFullFrameSubmission,
+  normalizeNativeSliceRecovery,
+  type NativeSliceInputHandler,
+  type NativeSliceInputRecordHandler,
+  type NativeSlicePriority,
+} from "./native-scheduler-validation.ts";
+import { nativeFailure } from "./native-safe.ts";
 
 export interface NativeSliceSourceDrainResult {
   readonly source: NativeSlicePriority | null;
@@ -178,43 +180,6 @@ export async function drainNativeInputSource(
   };
 }
 
-function isRecoveryEnvelope(value: NativeSliceCommitRecovery): value is Readonly<{
-  readonly submission: NativeSliceCommitSubmission;
-  readonly recoveryFor: string;
-}> {
-  try {
-    return (
-      typeof value === "object" &&
-      value !== null &&
-      !isNativeUint8Array(value) &&
-      "submission" in value &&
-      "recoveryFor" in value &&
-      typeof value.recoveryFor === "string" &&
-      isCommitSubmission(value.submission)
-    );
-  } catch {
-    return false;
-  }
-}
-
-function isCommitSubmission(value: unknown): value is NativeSliceCommitSubmission {
-  try {
-    if (isNativeUint8Array(value)) return true;
-    if (typeof value !== "object" || value === null || !("bytes" in value)) return false;
-    return isNativeUint8Array(value.bytes);
-  } catch {
-    return false;
-  }
-}
-
-export function isFullFrameSubmission(submission: NativeSliceCommitSubmission): boolean {
-  try {
-    return !isNativeUint8Array(submission) && submission.context?.fullFrame === true;
-  } catch {
-    return false;
-  }
-}
-
 export function admitNativeReconciliation(
   submission: NativeSliceCommitSubmission,
   commit: (submission: NativeSliceCommitSubmission) => NativeCommitAcknowledgement,
@@ -241,28 +206,6 @@ export function admitNativeReconciliation(
   }
 }
 
-function normalizeRecovery(
-  recovery: NativeSliceCommitRecovery,
-  transaction: string | null,
-): Readonly<{ readonly submission: NativeSliceCommitSubmission; readonly recoveryFor: string }> {
-  if (isRecoveryEnvelope(recovery)) {
-    if (transaction === null || recovery.recoveryFor !== transaction) {
-      throw new Error("native recovery submission is linked to a different transaction");
-    }
-    return Object.freeze({
-      submission: recovery.submission,
-      recoveryFor: recovery.recoveryFor,
-    });
-  }
-  if (!isCommitSubmission(recovery)) {
-    throw new Error("native recovery submission is malformed");
-  }
-  if (transaction === null) {
-    throw new Error("native recovery submission has no failed transaction");
-  }
-  return Object.freeze({ submission: recovery, recoveryFor: transaction });
-}
-
 function submitRecovery(
   options: NativeSliceCommitDrainOptions,
   recovery: NativeSliceCommitRecovery,
@@ -274,7 +217,7 @@ function submitRecovery(
     readonly recoveryFor: string;
   }>;
   try {
-    normalized = normalizeRecovery(recovery, transaction);
+    normalized = normalizeNativeSliceRecovery(recovery, transaction);
     const acknowledgement = options.commit(normalized.submission);
     if (!acknowledgement.accepted) {
       throw new Error("native session rejected the recovery commit", { cause: error });
