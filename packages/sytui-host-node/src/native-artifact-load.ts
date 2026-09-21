@@ -27,7 +27,10 @@ import {
   type NativeArtifactDescriptor,
   type NativeArtifactErrorCode,
 } from "./native-artifact.ts";
+import { mapDelete, mapGet, mapKeys, mapSet, mapSize, nativeMap } from "./native-map.ts";
 import { NATIVE_PROVENANCE_SCHEMA } from "./native-provenance.ts";
+
+export { nativeBindingCacheKey } from "./native-cache-key.ts";
 
 type NativeArtifactLoadErrorCode = NativeArtifactErrorCode | "SYTUI_NATIVE_ARTIFACT_MISSING";
 
@@ -68,11 +71,15 @@ interface WindowsSnapshotRoot {
   readonly processStartedAt: string;
 }
 
-const loadedNativeArtifacts = new Map<string, unknown>();
+const loadedNativeArtifacts = nativeMap<string, unknown>();
 
 interface NativeBindingCacheEntry<Value> {
   readonly value: Value;
   readonly fingerprints: ReadonlyMap<string, string>;
+}
+
+function isNativeBindingCacheEntry<Value>(value: unknown): value is NativeBindingCacheEntry<Value> {
+  return value !== null && typeof value === "object" && "value" in value && "fingerprints" in value;
 }
 
 export interface NativeBindingAdmissionSnapshot {
@@ -97,12 +104,13 @@ function nativeBindingAdmissionFingerprints(paths: readonly string[]): {
   readonly fingerprints: ReadonlyMap<string, string> | null;
   readonly symlinkPath: string | null;
 } {
-  const fingerprints = new Map<string, string>();
+  const fingerprints = nativeMap<string, string>();
   for (const path of paths) {
     try {
       const stats = lstatSync(path, { bigint: true });
       if (stats.isSymbolicLink()) return { fingerprints: null, symlinkPath: path };
-      fingerprints.set(
+      mapSet(
+        fingerprints,
         path,
         [stats.dev, stats.ino, stats.mode, stats.size, stats.mtimeNs, stats.ctimeNs]
           .map(String)
@@ -167,11 +175,11 @@ export function nativeBindingManifestAdmissionSnapshot(
 export function nativeBindingFileFingerprints(
   paths: readonly string[],
 ): ReadonlyMap<string, string> | null {
-  const fingerprints = new Map<string, string>();
+  const fingerprints = nativeMap<string, string>();
   for (const path of paths) {
     const fingerprint = nativeFileFingerprint(path);
     if (fingerprint === null) return null;
-    fingerprints.set(path, fingerprint);
+    mapSet(fingerprints, path, fingerprint);
   }
   return fingerprints;
 }
@@ -180,9 +188,10 @@ export function nativeBindingFingerprintsMatch(
   expected: ReadonlyMap<string, string>,
   actual: ReadonlyMap<string, string> | null,
 ): boolean {
-  if (actual === null || expected.size !== actual.size) return false;
-  for (const [path, fingerprint] of expected) {
-    if (actual.get(path) !== fingerprint) return false;
+  if (actual === null || mapSize(expected) !== mapSize(actual)) return false;
+  for (const path of mapKeys(expected)) {
+    if (typeof path !== "string") return false;
+    if (mapGet(actual, path) !== mapGet(expected, path)) return false;
   }
   return true;
 }
@@ -202,33 +211,44 @@ export function createNativeBindingCache<Value>(limit: number): {
     paths: readonly string[],
   ) => void;
 } {
-  const entries = new Map<string, NativeBindingCacheEntry<Value>>();
+  const entries = nativeMap<string, NativeBindingCacheEntry<Value>>();
   const set = (key: string | null, value: Value, fingerprints: ReadonlyMap<string, string>) => {
     if (key === null) return;
-    entries.delete(key);
-    entries.set(key, { value, fingerprints: new Map(fingerprints) });
-    while (entries.size > limit) {
-      const oldestKey = entries.keys().next().value;
-      if (oldestKey === undefined) break;
-      entries.delete(oldestKey);
+    mapDelete(entries, key);
+    const copiedFingerprints = nativeMap<string, string>();
+    for (const path of mapKeys(fingerprints)) {
+      if (typeof path !== "string") continue;
+      const fingerprint = mapGet(fingerprints, path);
+      if (typeof fingerprint !== "string") continue;
+      mapSet(copiedFingerprints, path, fingerprint);
+    }
+    mapSet(entries, key, { value, fingerprints: copiedFingerprints });
+    while (mapSize(entries) > limit) {
+      const oldestKey: unknown = mapKeys(entries).next().value;
+      if (typeof oldestKey !== "string") break;
+      mapDelete(entries, oldestKey);
     }
   };
   return {
     get(key): Value | undefined {
       if (key === null) return undefined;
-      const entry = entries.get(key);
-      if (entry === undefined) return undefined;
+      const entry = mapGet(entries, key);
+      if (!isNativeBindingCacheEntry<Value>(entry)) return undefined;
       if (
         !nativeBindingFingerprintsMatch(
           entry.fingerprints,
-          nativeBindingFileFingerprints([...entry.fingerprints.keys()]),
+          nativeBindingFileFingerprints(
+            [...mapKeys(entry.fingerprints)].filter(
+              (path): path is string => typeof path === "string",
+            ),
+          ),
         )
       ) {
-        entries.delete(key);
+        mapDelete(entries, key);
         return undefined;
       }
-      entries.delete(key);
-      entries.set(key, entry);
+      mapDelete(entries, key);
+      mapSet(entries, key, entry);
       return entry.value;
     },
     set,
@@ -290,27 +310,6 @@ export function nativeBindingAdmissionSnapshot(
 ): NativeBindingAdmissionSnapshot {
   const paths = nativeBindingFingerprintPaths(packageRoot, artifactPath, descriptor);
   return nativeBindingAdmissionSnapshotForPaths(paths, failure);
-}
-
-export function nativeBindingCacheKey(
-  requestedArtifactPath: string | null | undefined,
-  selection: Readonly<{
-    readonly platform: string;
-    readonly arch: string;
-    readonly libc?: string;
-    readonly runtime: string;
-    readonly runtimeVersion: string;
-  }>,
-): string {
-  // A missing artifact path selects the packaged artifact; keep that choice cacheable.
-  return JSON.stringify([
-    requestedArtifactPath ?? null,
-    selection.platform,
-    selection.arch,
-    selection.libc ?? null,
-    selection.runtime,
-    selection.runtimeVersion,
-  ]);
 }
 
 export function nativeBindingRequestPath(
@@ -812,7 +811,7 @@ export function loadVerifiedNativeArtifact(
   bytes: Uint8Array,
   options: NativeArtifactLoadOptions = {},
 ): unknown {
-  const cached = loadedNativeArtifacts.get(cacheKey);
+  const cached = mapGet(loadedNativeArtifacts, cacheKey);
   if (cached !== undefined) return cached;
 
   const platform = options.platform ?? process.platform;
@@ -840,7 +839,7 @@ export function loadVerifiedNativeArtifact(
       }
     }
     retainSnapshot = platform === "win32";
-    loadedNativeArtifacts.set(cacheKey, module.exports);
+    mapSet(loadedNativeArtifacts, cacheKey, module.exports);
     return module.exports;
   } finally {
     closeSync(snapshot.fileDescriptor);

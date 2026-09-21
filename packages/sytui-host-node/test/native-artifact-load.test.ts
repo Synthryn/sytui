@@ -172,7 +172,72 @@ function requiredNativeBindingFingerprints(paths: readonly string[]): ReadonlyMa
   return fingerprints;
 }
 
+function runPatchedMapCacheChild() {
+  const artifactLoadUrl = new URL("../src/native-artifact-load.ts", import.meta.url).href;
+  return spawnSync(
+    process.execPath,
+    [
+      "--input-type=module",
+      "--eval",
+      `
+        import assert from "node:assert/strict";
+        import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+        import { join } from "node:path";
+        import { tmpdir } from "node:os";
+        const artifactLoad = await import(${JSON.stringify(artifactLoadUrl)});
+        const directory = mkdtempSync(join(tmpdir(), "sytui-native-map-authority-"));
+        const input = join(directory, "input");
+        writeFileSync(input, "trusted");
+        const cache = artifactLoad.createNativeBindingCache(2);
+        const fingerprints = artifactLoad.nativeBindingFileFingerprints([input]);
+        assert.notEqual(fingerprints, null);
+        const value = Object.freeze({ id: 1 });
+        cache.set("selection", value, fingerprints);
+        const originalMap = globalThis.Map;
+        const descriptors = Object.fromEntries(
+          ["get", "set", "delete", "keys", "size"].map((name) => [
+            name,
+            Object.getOwnPropertyDescriptor(originalMap.prototype, name),
+          ]),
+        );
+        try {
+          for (const name of ["get", "set", "delete", "keys"]) {
+            Object.defineProperty(originalMap.prototype, name, {
+              configurable: true,
+              value: () => { throw new Error("patched Map method"); },
+              writable: true,
+            });
+          }
+          Object.defineProperty(originalMap.prototype, "size", {
+            configurable: true,
+            get: () => { throw new Error("patched Map size"); },
+          });
+          globalThis.Map = class PatchedMap {
+            constructor() { throw new Error("replaced Map constructor"); }
+          };
+          assert.equal(cache.get("selection"), value);
+          process.stdout.write("patched-map-safe");
+        } finally {
+          globalThis.Map = originalMap;
+          for (const [name, descriptor] of Object.entries(descriptors)) {
+            Object.defineProperty(originalMap.prototype, name, descriptor);
+          }
+          rmSync(directory, { force: true, recursive: true });
+        }
+      `,
+    ],
+    { encoding: "utf8" },
+  );
+}
+
 describe("native artifact snapshot loading", () => {
+  it("keeps a warmed cache authoritative when Map is replaced or patched", () => {
+    const result = runPatchedMapCacheChild();
+
+    expect(result.status, result.stderr).toBe(0);
+    expect(result.stdout).toBe("patched-map-safe");
+  });
+
   it("invalidates the bounded binding cache when a verified input is replaced", () => {
     const directory = mkdtempSync(join(tmpdir(), "sytui-native-binding-cache-"));
     const input = join(directory, "input");
