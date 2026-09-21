@@ -52,13 +52,13 @@ pub use pixel_surface::{
 };
 #[cfg(all(feature = "napi", target_os = "linux"))]
 pub use sealed_executable::{NativeSealedExecutable, create_sealed_executable};
-#[cfg(feature = "standalone")]
-pub use session::NativeReadyPublicationClock;
 use session::SemanticEvent;
 pub use session::{
     CommitContext, InputDeadlineMetadata, InputDrain, InputFeedAck, NativeOutputChunkData,
     NativeSession,
 };
+#[cfg(feature = "standalone")]
+pub use session::{NativeReadyPublicationClock, NativeWorkerCompletionReceipt};
 #[cfg(all(test, feature = "napi"))]
 pub(crate) use session::{OutputFailureHook, RenderDelayHook, WakeDispatchHook};
 #[cfg(feature = "napi")]

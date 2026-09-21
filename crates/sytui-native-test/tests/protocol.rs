@@ -418,6 +418,24 @@ fn readiness_receipt_attests_polling_publication_and_drain_counts() -> TestResul
     let worker_micros = before["workerReadyPublicationMicros"].as_u64().expect("worker latency");
     let observation_micros = before["firstReadyEdgeMicros"].as_u64().expect("observation latency");
     assert!(worker_micros <= observation_micros);
+    let phases = &before["workerPhases"];
+    let phase_names = [
+        "acceptedMutationMicros",
+        "styleLayoutMicros",
+        "compositionDamageOutputMicros",
+        "queuePublicationMicros",
+        "readySignalingMicros",
+    ];
+    let phase_total = phase_names
+        .iter()
+        .map(|name| phases[*name].as_u64().expect("worker phase duration"))
+        .sum::<u64>();
+    assert_eq!(phases["totalMicros"].as_u64(), Some(phase_total));
+    assert!(phases["dominantSubphase"].as_str().is_some());
+    assert_eq!(
+        phases["dominantMicros"].as_u64(),
+        phase_names.iter().map(|name| phases[*name].as_u64().expect("worker phase duration")).max()
+    );
 
     let events = helper.request("events", "evidence.events", json!({ "maximum": 1 }))?;
     assert_eq!(events["ok"], true);

@@ -31,6 +31,7 @@ export {
   type NativeTestReadinessReceipt,
   type NativeTestReadinessReceiptPage,
   type NativeTestReadinessStream,
+  type NativeTestWorkerCompletionPhases,
 } from "./native-test-readiness.ts";
 
 const PACKAGE_ROOT = resolvePath(dirname(fileURLToPath(import.meta.url)), "..");

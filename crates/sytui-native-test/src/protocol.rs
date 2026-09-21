@@ -13,13 +13,13 @@ use serde::Serialize;
 use serde_json::{Map, Value, json};
 use sha2::{Digest, Sha256};
 use sytui_native_session::InputDrain;
-use sytui_native_session::NativeReadyPublicationClock;
 use sytui_native_session::{
     BindingError, BindingErrorKind, CommitAck, NativeAppliedCommit, NativeAuthoritySnapshot,
     NativeCommitContext, NativeEvent, NativeFrameSnapshot, NativeGeometryMask, NativeGeometryRect,
     NativeGeometryTarget, NativeHitTestCaptureRequest, NativeHitTestMask,
     NativeHitTestReleaseRequest, NativeInputAdmission, NativeInputEvent, NativeInputObservation,
-    NativeOutputChunkData, NativeSession, NativeTargetBinding, NativeTerminalObservation,
+    NativeOutputChunkData, NativeReadyPublicationClock, NativeSession, NativeTargetBinding,
+    NativeTerminalObservation, NativeWorkerCompletionReceipt,
 };
 use sytui_protocol::{CURRENT_PROTOCOL_REVISION, MAX_BATCH_BYTES, MAX_EVENT_BYTES};
 
@@ -172,6 +172,7 @@ struct ReadinessProbeReceipt {
     readiness_read_count: u64,
     first_ready_edge_micros: Option<u64>,
     worker_ready_publication_micros: Option<u64>,
+    worker_completion: Option<NativeWorkerCompletionReceipt>,
     drain_batch_count: u64,
     drain_event_count: u64,
     drain_decode_count: u64,
@@ -1794,7 +1795,8 @@ fn snapshot_readiness_ack_evidence(
             .map_err(map_binding)?;
         validate_readiness_event_mapping(&candidate, &events)?;
         let publication_micros = ReadinessProbe::publication_timestamps(session, &events)?;
-        candidate.record_drain(&events, events.len(), &publication_micros);
+        let worker_completions = ReadinessProbe::completion_receipts(session, &events)?;
+        candidate.record_drain(&events, events.len(), &publication_micros, &worker_completions);
         events
     };
     let event_batches = events
@@ -1828,6 +1830,7 @@ fn readiness_event_counts_are_exact(probe: &ReadinessProbe) -> bool {
             && receipt.drain_decode_count == 1
             && receipt.first_ready_edge_micros.is_some()
             && receipt.worker_ready_publication_micros.is_some()
+            && receipt.worker_completion.is_some()
     })
 }
 
@@ -1914,6 +1917,7 @@ fn acknowledge_readiness(
             let session = server.session_ref()?;
             let preview = session.preview_events_handle(maximum).map_err(map_binding)?;
             let publication_micros = ReadinessProbe::publication_timestamps(session, &preview)?;
+            let worker_completions = ReadinessProbe::completion_receipts(session, &preview)?;
             let events =
                 session
                     .drain_events_handle(u32::try_from(preview.len()).map_err(|_| {
@@ -1930,7 +1934,7 @@ fn acknowledge_readiness(
                     sync_retained_targets(server, applied);
                 }
             }
-            probe.record_drain(&events, events.len(), &publication_micros);
+            probe.record_drain(&events, events.len(), &publication_micros, &worker_completions);
         }
         if pending_output > 0 {
             let maximum = u32::try_from(pending_output.min(MAX_CAPTURE_BYTES))
@@ -2180,6 +2184,11 @@ fn flush(server: &mut Server, response_id: &str) -> Result<(), RequestError> {
         } else {
             ReadinessProbe::publication_timestamps(server.session_ref()?, &event_preview)?
         };
+        let worker_completions = if event_preview.is_empty() {
+            Vec::new()
+        } else {
+            ReadinessProbe::completion_receipts(server.session_ref()?, &event_preview)?
+        };
         let events = if event_preview.is_empty() {
             Vec::new()
         } else {
@@ -2192,7 +2201,12 @@ fn flush(server: &mut Server, response_id: &str) -> Result<(), RequestError> {
                 "event queue changed between preview and destructive drain",
             ));
         }
-        server.readiness_probe.record_drain(&events, event_values.len(), &publication_micros);
+        server.readiness_probe.record_drain(
+            &events,
+            event_values.len(),
+            &publication_micros,
+            &worker_completions,
+        );
         if let Some(preview) = input_preview.as_ref().filter(|preview| !preview.events.is_empty()) {
             let count = u32::try_from(preview.events.len())
                 .map_err(|_| RequestError::internal("input preview count exceeds uint32"))?;
@@ -2411,6 +2425,7 @@ impl ReadinessProbe {
             readiness_read_count: 0,
             first_ready_edge_micros: None,
             worker_ready_publication_micros: None,
+            worker_completion: None,
             drain_batch_count: 0,
             drain_event_count: 0,
             drain_decode_count: 0,
@@ -2441,10 +2456,17 @@ impl ReadinessProbe {
             else {
                 continue;
             };
+            let Some(worker_completion) = session
+                .worker_completion_receipt_handle(&receipt.transaction)
+                .map_err(map_binding)?
+            else {
+                continue;
+            };
             if let Some(elapsed) =
                 clock.interval_micros(receipt.submitted_at_micros, publication_micros)
             {
                 receipt.worker_ready_publication_micros = Some(elapsed);
+                receipt.worker_completion = Some(worker_completion);
                 if receipt.first_ready_edge_micros.is_none() {
                     receipt.first_ready_edge_micros =
                         clock.interval_micros(receipt.submitted_at_micros, clock.now_micros());
@@ -2469,11 +2491,26 @@ impl ReadinessProbe {
         })
     }
 
+    fn completion_receipts(
+        session: &NativeSession,
+        events: &[NativeEvent],
+    ) -> Result<Vec<(String, NativeWorkerCompletionReceipt)>, RequestError> {
+        events.iter().try_fold(Vec::new(), |mut receipts, event| {
+            if let Some(receipt) =
+                session.worker_completion_receipt_handle(&event.transaction).map_err(map_binding)?
+            {
+                receipts.push((event.transaction.clone(), receipt));
+            }
+            Ok(receipts)
+        })
+    }
+
     fn record_drain(
         &mut self,
         events: &[NativeEvent],
         decoded_events: usize,
         publication_micros: &[(String, u64)],
+        worker_completions: &[(String, NativeWorkerCompletionReceipt)],
     ) {
         if !self.enabled() {
             return;
@@ -2498,6 +2535,12 @@ impl ReadinessProbe {
                     receipt.worker_ready_publication_micros =
                         clock.interval_micros(receipt.submitted_at_micros, *publication_micros);
                 }
+            }
+            if receipt.worker_completion.is_none() {
+                receipt.worker_completion = worker_completions
+                    .iter()
+                    .find(|(transaction, _)| transaction == &event.transaction)
+                    .map(|(_, completion)| *completion);
             }
             if receipt.first_ready_edge_micros.is_none() {
                 receipt.first_ready_edge_micros =
@@ -2642,6 +2685,31 @@ fn readiness_receipt_json(receipt: &ReadinessProbeReceipt) -> Value {
         "drainBatchCount": receipt.drain_batch_count,
         "drainEventCount": receipt.drain_event_count,
         "drainDecodeCount": receipt.drain_decode_count,
+        "workerPhases": receipt.worker_completion.as_ref().map(worker_completion_json),
+    })
+}
+
+fn worker_completion_json(receipt: &NativeWorkerCompletionReceipt) -> Value {
+    let candidates = [
+        ("accepted-mutation", receipt.accepted_mutation_micros),
+        ("style-layout", receipt.style_layout_micros),
+        ("composition-damage-output", receipt.composition_damage_output_micros),
+        ("queue-publication", receipt.queue_publication_micros),
+        ("ready-signaling", receipt.ready_signaling_micros),
+    ];
+    let dominant = candidates
+        .into_iter()
+        .reduce(|current, candidate| if candidate.1 > current.1 { candidate } else { current })
+        .unwrap_or(("accepted-mutation", 0));
+    json!({
+        "acceptedMutationMicros": receipt.accepted_mutation_micros,
+        "styleLayoutMicros": receipt.style_layout_micros,
+        "compositionDamageOutputMicros": receipt.composition_damage_output_micros,
+        "queuePublicationMicros": receipt.queue_publication_micros,
+        "readySignalingMicros": receipt.ready_signaling_micros,
+        "totalMicros": receipt.total_micros(),
+        "dominantSubphase": dominant.0,
+        "dominantMicros": dominant.1,
     })
 }
 
@@ -2831,6 +2899,7 @@ fn validate_readiness_ack_evidence(
     for receipt in &probe.receipts[..count] {
         if receipt.first_ready_edge_micros.is_none()
             || receipt.worker_ready_publication_micros.is_none()
+            || receipt.worker_completion.is_none()
             || receipt.drain_event_count != 1
             || receipt.drain_decode_count != 1
         {
@@ -3030,13 +3099,19 @@ fn drain_events_into_capture(
         .map_err(|_| RequestError::internal("event preview count exceeds uint32"))?;
     let publication_micros =
         ReadinessProbe::publication_timestamps(server.session_ref()?, &preview)?;
+    let worker_completions = ReadinessProbe::completion_receipts(server.session_ref()?, &preview)?;
     let events = server.session_ref()?.drain_events_handle(count).map_err(map_binding)?;
     if !same_events(&preview, &events) {
         return Err(RequestError::internal(
             "event queue changed between preview and destructive drain",
         ));
     }
-    server.readiness_probe.record_drain(&events, values.len(), &publication_micros);
+    server.readiness_probe.record_drain(
+        &events,
+        values.len(),
+        &publication_micros,
+        &worker_completions,
+    );
     for event in &events {
         if let Some(applied) = event.applied.as_ref() {
             sync_retained_targets(server, applied);

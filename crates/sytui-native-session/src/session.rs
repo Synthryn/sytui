@@ -1318,6 +1318,13 @@ struct CommitFailure {
     recovery_required: bool,
 }
 
+#[cfg(feature = "standalone")]
+#[derive(Clone, Copy, Debug)]
+struct WorkerCompletionReceiptState {
+    receipt: NativeWorkerCompletionReceipt,
+    ready_signaled: bool,
+}
+
 #[derive(Debug)]
 enum CompletedCommit {
     Event { event: Box<CompactNativeEvent>, resident_bytes: usize, applied_resident_bytes: usize },
@@ -1450,6 +1457,8 @@ pub(super) struct SessionState {
     recovery_transaction: Option<u64>,
     work: VecDeque<PendingWork>,
     completed: VecDeque<CompletedCommit>,
+    #[cfg(feature = "standalone")]
+    worker_completion_receipts: BTreeMap<u64, WorkerCompletionReceiptState>,
     completed_input: VecDeque<CompletedInput>,
     in_flight: usize,
     in_flight_commits: usize,
@@ -1496,6 +1505,8 @@ impl SessionState {
             recovery_transaction: None,
             work: VecDeque::new(),
             completed: VecDeque::new(),
+            #[cfg(feature = "standalone")]
+            worker_completion_receipts: BTreeMap::new(),
             completed_input: VecDeque::new(),
             in_flight: 0,
             in_flight_commits: 0,
@@ -1564,6 +1575,8 @@ impl SessionState {
 
     fn clear_completed(&mut self) {
         self.completed.clear();
+        #[cfg(feature = "standalone")]
+        self.worker_completion_receipts.clear();
         self.completed_event_bytes =
             self.last_applied_commit.as_ref().map_or(0, |applied| applied.applied_resident_bytes);
     }
@@ -1599,6 +1612,12 @@ impl SessionState {
         let completed = self.completed.pop_front().ok_or_else(|| {
             BindingError::internal("native completion queue changed while draining")
         })?;
+        #[cfg(feature = "standalone")]
+        if let CompletedCommit::Event { event, .. } = &completed {
+            if let Ok(transaction) = event.transaction.parse::<u64>() {
+                self.worker_completion_receipts.remove(&transaction);
+            }
+        }
         self.completed_event_bytes = remaining;
         Ok(Some(completed))
     }
@@ -2565,6 +2584,13 @@ fn execute_commit(
     let recovery_for = pending.recovery_for;
     let transaction = pending.transaction;
     let pending_resident_bytes = pending.resident_bytes;
+    #[cfg(feature = "standalone")]
+    let mut completion = runtime
+        .ready_publication_clock
+        .lock()
+        .ok()
+        .and_then(|clock| clock.clone())
+        .map(NativeWorkerCompletionRecorder::new);
     if commit_is_stale(state, transaction, &pending.context) {
         publish_worker_outcome(
             state,
@@ -2582,12 +2608,24 @@ fn execute_commit(
     #[cfg(test)]
     runtime.wait_for_render_release();
 
+    #[cfg(feature = "standalone")]
+    let candidate_started = completion.as_ref().map(NativeWorkerCompletionRecorder::now_micros);
     let mut candidate = runtime.engine.clone();
     if full_frame {
         candidate.reset_frame_baseline();
     }
-    let applied =
-        apply_pending_commit(&mut candidate, &pending, &runtime.terminal, runtime.focused_node);
+    #[cfg(feature = "standalone")]
+    if let (Some(started), Some(trace)) = (candidate_started, completion.as_mut()) {
+        trace.add_elapsed(NativeWorkerCompletionPhase::AcceptedMutation, started);
+    }
+    let applied = apply_pending_commit(
+        &mut candidate,
+        &pending,
+        &runtime.terminal,
+        runtime.focused_node,
+        #[cfg(feature = "standalone")]
+        completion.as_mut(),
+    );
     let (event, frame, observables, input_dispatcher, hit_test, focused_node) = match applied {
         Ok(applied) => applied,
         Err(error) => {
@@ -2605,6 +2643,8 @@ fn execute_commit(
             return;
         }
     };
+    #[cfg(feature = "standalone")]
+    let event_receipt_started = completion.as_ref().map(NativeWorkerCompletionRecorder::now_micros);
     let event = match CompactNativeEvent::from_native(event) {
         Ok(event) => event,
         Err(error) => {
@@ -2622,6 +2662,10 @@ fn execute_commit(
             return;
         }
     };
+    #[cfg(feature = "standalone")]
+    if let (Some(started), Some(trace)) = (event_receipt_started, completion.as_mut()) {
+        trace.add_elapsed(NativeWorkerCompletionPhase::CompositionDamageOutput, started);
+    }
     #[cfg(feature = "standalone")]
     let mut event = event;
     let applied_witness = event.applied.clone();
@@ -2665,6 +2709,9 @@ fn execute_commit(
             return;
         }
     };
+    #[cfg(feature = "standalone")]
+    let completed_queue_started =
+        completion.as_ref().map(NativeWorkerCompletionRecorder::now_micros);
     loop {
         let Ok(mut guard) = state.lock() else { return };
         if guard.disposed {
@@ -2746,7 +2793,40 @@ fn execute_commit(
         };
         drop(guard);
     }
-    let output = match write_commit_output(
+    #[cfg(feature = "standalone")]
+    if let (Some(started), Some(trace)) = (completed_queue_started, completion.as_mut()) {
+        trace.add_elapsed(NativeWorkerCompletionPhase::QueuePublication, started);
+    }
+    #[cfg(feature = "standalone")]
+    let output_result = if let Some(trace) = completion.as_mut() {
+        trace.measure(NativeWorkerCompletionPhase::CompositionDamageOutput, || {
+            write_commit_output(
+                state,
+                signal,
+                notifier,
+                runtime,
+                &frame,
+                cancel,
+                CommitOutputContext {
+                    full_frame,
+                    transaction,
+                    resident_bytes: pending_resident_bytes,
+                },
+            )
+        })
+    } else {
+        write_commit_output(
+            state,
+            signal,
+            notifier,
+            runtime,
+            &frame,
+            cancel,
+            CommitOutputContext { full_frame, transaction, resident_bytes: pending_resident_bytes },
+        )
+    };
+    #[cfg(not(feature = "standalone"))]
+    let output_result = write_commit_output(
         state,
         signal,
         notifier,
@@ -2754,12 +2834,12 @@ fn execute_commit(
         &frame,
         cancel,
         CommitOutputContext { full_frame, transaction, resident_bytes: pending_resident_bytes },
-    ) {
-        Ok(output) => output,
-        Err(()) => {
-            release_reserved_completed_event(state, signal, completed_event_bytes);
-            return;
-        }
+    );
+    let output = if let Ok(output) = output_result {
+        output
+    } else {
+        release_reserved_completed_event(state, signal, completed_event_bytes);
+        return;
     };
     let revision = frame.revision();
     let recovery_context = recovery_for.map(|_| pending.context.clone());
@@ -2778,6 +2858,8 @@ fn execute_commit(
     );
     let output_root_epoch = pending.context.root_epoch;
     let mut output = Some(output);
+    #[cfg(feature = "standalone")]
+    let output_queue_started = completion.as_ref().map(NativeWorkerCompletionRecorder::now_micros);
     loop {
         let output_available = {
             let Ok(mut guard) = state.lock() else {
@@ -2840,6 +2922,13 @@ fn execute_commit(
                 .lock()
                 .ok()
                 .and_then(|clock| clock.as_ref().map(NativeReadyPublicationClock::now_micros));
+        }
+        #[cfg(feature = "standalone")]
+        if let Some(trace) = completion.as_ref() {
+            guard.worker_completion_receipts.insert(
+                transaction,
+                WorkerCompletionReceiptState { receipt: trace.snapshot(), ready_signaled: false },
+            );
         }
         guard.completed.push_back(CompletedCommit::Event {
             event: Box::new(event),
@@ -2925,10 +3014,32 @@ fn execute_commit(
         runtime.input_dispatcher = input_dispatcher;
         runtime.focused_node = focused_node;
         finish_in_flight(&mut guard, true, pending_resident_bytes, false);
+        #[cfg(feature = "standalone")]
+        if let (Some(started), Some(trace)) = (output_queue_started, completion.as_mut()) {
+            trace.add_elapsed(NativeWorkerCompletionPhase::QueuePublication, started);
+        }
         drop(guard);
         signal.notify_all();
         if ready_edge {
+            #[cfg(feature = "standalone")]
+            if let Some(trace) = completion.as_mut() {
+                let _ = trace.measure(NativeWorkerCompletionPhase::ReadySignaling, || {
+                    notifier.dispatch_held()
+                });
+            } else {
+                let _ = notifier.dispatch_held();
+            }
+            #[cfg(not(feature = "standalone"))]
             let _ = notifier.dispatch_held();
+        }
+        #[cfg(feature = "standalone")]
+        if let Some(trace) = completion.as_ref() {
+            if let Ok(mut guard) = state.lock() {
+                if let Some(state) = guard.worker_completion_receipts.get_mut(&transaction) {
+                    state.receipt = trace.snapshot();
+                    state.ready_signaled = true;
+                }
+            }
         }
         return;
     }
@@ -4634,6 +4745,106 @@ impl NativeReadyPublicationClock {
     }
 }
 
+/// Fixed-size worker completion evidence used only by the standalone helper.
+///
+/// Every duration is measured from the readiness probe's shared monotonic
+/// clock. The phases are recorded sequentially, so their sum is a bounded
+/// non-overlapping witness for the worker's accepted-completion path.
+#[cfg(feature = "standalone")]
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct NativeWorkerCompletionReceipt {
+    /// Accepted mutation processing before style and layout work.
+    pub accepted_mutation_micros: u64,
+    /// Style-state resolution, layout, and interaction geometry work.
+    pub style_layout_micros: u64,
+    /// Frame composition, damage calculation, and terminal output work.
+    pub composition_damage_output_micros: u64,
+    /// Completion/output queue capacity waits and publication.
+    pub queue_publication_micros: u64,
+    /// Ready-edge calculation and wake signaling.
+    pub ready_signaling_micros: u64,
+}
+
+#[cfg(feature = "standalone")]
+impl NativeWorkerCompletionReceipt {
+    /// Return the sum of the fixed, non-overlapping phase durations.
+    #[must_use]
+    pub fn total_micros(self) -> u64 {
+        self.accepted_mutation_micros
+            .saturating_add(self.style_layout_micros)
+            .saturating_add(self.composition_damage_output_micros)
+            .saturating_add(self.queue_publication_micros)
+            .saturating_add(self.ready_signaling_micros)
+    }
+}
+
+#[cfg(feature = "standalone")]
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum NativeWorkerCompletionPhase {
+    AcceptedMutation,
+    StyleLayout,
+    CompositionDamageOutput,
+    QueuePublication,
+    ReadySignaling,
+}
+
+#[cfg(feature = "standalone")]
+#[derive(Clone, Debug)]
+struct NativeWorkerCompletionRecorder {
+    clock: NativeReadyPublicationClock,
+    receipt: NativeWorkerCompletionReceipt,
+}
+
+#[cfg(feature = "standalone")]
+impl NativeWorkerCompletionRecorder {
+    fn new(clock: NativeReadyPublicationClock) -> Self {
+        Self { clock, receipt: NativeWorkerCompletionReceipt::default() }
+    }
+
+    fn measure<T>(
+        &mut self,
+        phase: NativeWorkerCompletionPhase,
+        operation: impl FnOnce() -> T,
+    ) -> T {
+        let started = self.clock.now_micros();
+        let value = operation();
+        let elapsed = self.clock.now_micros().saturating_sub(started);
+        let duration = self.duration_mut(phase);
+        *duration = duration.saturating_add(elapsed);
+        value
+    }
+
+    fn snapshot(&self) -> NativeWorkerCompletionReceipt {
+        self.receipt
+    }
+
+    fn now_micros(&self) -> u64 {
+        self.clock.now_micros()
+    }
+
+    fn add_elapsed(&mut self, phase: NativeWorkerCompletionPhase, started: u64) {
+        let elapsed = self.now_micros().saturating_sub(started);
+        let duration = self.duration_mut(phase);
+        *duration = duration.saturating_add(elapsed);
+    }
+
+    fn duration_mut(&mut self, phase: NativeWorkerCompletionPhase) -> &mut u64 {
+        match phase {
+            NativeWorkerCompletionPhase::AcceptedMutation => {
+                &mut self.receipt.accepted_mutation_micros
+            }
+            NativeWorkerCompletionPhase::StyleLayout => &mut self.receipt.style_layout_micros,
+            NativeWorkerCompletionPhase::CompositionDamageOutput => {
+                &mut self.receipt.composition_damage_output_micros
+            }
+            NativeWorkerCompletionPhase::QueuePublication => {
+                &mut self.receipt.queue_publication_micros
+            }
+            NativeWorkerCompletionPhase::ReadySignaling => &mut self.receipt.ready_signaling_micros,
+        }
+    }
+}
+
 /// Opaque native session handle exposed to Node-API.
 ///
 /// The state is intentionally private. JavaScript receives only the handle's
@@ -5030,6 +5241,30 @@ impl NativeSession {
             }
             CompletedCommit::Event { .. } | CompletedCommit::Error(_) => None,
         }))
+    }
+
+    /// Return the fixed worker-phase receipt for a completed standalone
+    /// commit without draining its event.
+    #[cfg(feature = "standalone")]
+    pub fn worker_completion_receipt_handle(
+        &self,
+        transaction: &str,
+    ) -> BindingResult<Option<NativeWorkerCompletionReceipt>> {
+        let state = self
+            .state
+            .lock()
+            .map_err(|_| BindingError::internal("native session state lock is poisoned"))?;
+        if state.disposed {
+            return Err(BindingError::invalid_state("native session is already disposed"));
+        }
+        let transaction = transaction
+            .parse::<u64>()
+            .map_err(|_| BindingError::invalid_input("native completion transaction is invalid"))?;
+        Ok(state
+            .worker_completion_receipts
+            .get(&transaction)
+            .filter(|state| state.ready_signaled)
+            .map(|state| state.receipt))
     }
 
     fn ensure_input_admission_available(&self) -> BindingResult<()> {
@@ -7140,6 +7375,7 @@ fn apply_pending_commit(
     pending: &PendingCommit,
     terminal: &NativeTerminal,
     previous_focused_node: Option<HostHandle>,
+    #[cfg(feature = "standalone")] mut completion: Option<&mut NativeWorkerCompletionRecorder>,
 ) -> BindingResult<(
     NativeEvent,
     sytui_engine::CommittedFrame,
@@ -7153,9 +7389,29 @@ fn apply_pending_commit(
     candidate.set_style_state_evidence(&pending.context.style_states).map_err(|error| {
         BindingError::invalid_input(format!("native style state evidence was rejected: {error}"))
     })?;
+    #[cfg(feature = "standalone")]
+    if let Some(trace) = completion.as_deref_mut() {
+        trace.measure(NativeWorkerCompletionPhase::AcceptedMutation, || {
+            candidate.apply_batch(&pending.batch).map_err(|error| {
+                BindingError::invalid_input(format!(
+                    "mutation batch rejected during execution: {error}"
+                ))
+            })
+        })?;
+    } else {
+        candidate.apply_batch(&pending.batch).map_err(|error| {
+            BindingError::invalid_input(format!(
+                "mutation batch rejected during execution: {error}"
+            ))
+        })?;
+    }
+    #[cfg(not(feature = "standalone"))]
     candidate.apply_batch(&pending.batch).map_err(|error| {
         BindingError::invalid_input(format!("mutation batch rejected during execution: {error}"))
     })?;
+
+    #[cfg(feature = "standalone")]
+    let style_layout_started = completion.as_ref().map(|trace| trace.now_micros());
     let layout = if pending.context.overlays.is_empty() {
         candidate.layout(pending.viewport.layout())
     } else {
@@ -7181,6 +7437,13 @@ fn apply_pending_commit(
     candidate.replace_hit_regions(&hit_regions).map_err(|error| {
         BindingError::invalid_input(format!("native hit geometry assembly failed: {error}"))
     })?;
+    #[cfg(feature = "standalone")]
+    if let (Some(started), Some(trace)) = (style_layout_started, completion.as_mut()) {
+        trace.add_elapsed(NativeWorkerCompletionPhase::StyleLayout, started);
+    }
+
+    #[cfg(feature = "standalone")]
+    let composition_started = completion.as_ref().map(|trace| trace.now_micros());
     let options = frame_options(terminal, pending.viewport.columns, &pending.context)?;
     let pixel_geometry = terminal
         .trusted_graphics_geometry()
@@ -7208,6 +7471,10 @@ fn apply_pending_commit(
     let observables = authority_snapshot(candidate, transaction, &pending.context, focused_node)?;
     let input_dispatcher =
         NativeInputDispatcher::from_engine(candidate, &pending.context.target_bindings)?;
+    #[cfg(feature = "standalone")]
+    if let (Some(started), Some(trace)) = (composition_started, completion.as_mut()) {
+        trace.add_elapsed(NativeWorkerCompletionPhase::CompositionDamageOutput, started);
+    }
     Ok((event, frame, observables, input_dispatcher, candidate.hit_test_snapshot(), focused_node))
 }
 

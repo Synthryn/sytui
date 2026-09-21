@@ -37,6 +37,16 @@ function receipt(transaction: string): NativeTestReadinessReceipt {
     workerReadyPublicationMicros: 1,
     readinessReadCount: 2,
     transaction,
+    workerPhases: {
+      acceptedMutationMicros: 1,
+      styleLayoutMicros: 2,
+      compositionDamageOutputMicros: 3,
+      queuePublicationMicros: 4,
+      readySignalingMicros: 5,
+      totalMicros: 15,
+      dominantSubphase: "ready-signaling",
+      dominantMicros: 5,
+    },
   };
 }
 

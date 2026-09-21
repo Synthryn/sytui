@@ -20,6 +20,23 @@ export interface NativeTestReadinessReceipt {
   readonly drainBatchCount: number;
   readonly drainEventCount: number;
   readonly drainDecodeCount: number;
+  readonly workerPhases?: NativeTestWorkerCompletionPhases;
+}
+
+export interface NativeTestWorkerCompletionPhases {
+  readonly acceptedMutationMicros: number;
+  readonly styleLayoutMicros: number;
+  readonly compositionDamageOutputMicros: number;
+  readonly queuePublicationMicros: number;
+  readonly readySignalingMicros: number;
+  readonly totalMicros: number;
+  readonly dominantSubphase:
+    | "accepted-mutation"
+    | "style-layout"
+    | "composition-damage-output"
+    | "queue-publication"
+    | "ready-signaling";
+  readonly dominantMicros: number;
 }
 
 export interface NativeTestReadinessCounters {
@@ -499,6 +516,7 @@ function parseReadinessReceipt(value: unknown): NativeTestReadinessReceipt {
     value.workerReadyPublicationMicros === null
       ? null
       : requiredCount(value.workerReadyPublicationMicros, "worker-ready publication latency");
+  const workerPhases = parseWorkerCompletionPhases(value.workerPhases);
   const receipt = {
     drainBatchCount: requiredCount(value.drainBatchCount, "drain batch count"),
     drainDecodeCount: requiredCount(value.drainDecodeCount, "drain decode count"),
@@ -512,6 +530,7 @@ function parseReadinessReceipt(value: unknown): NativeTestReadinessReceipt {
     workerReadyPublicationMicros,
     readinessReadCount: requiredCount(value.readinessReadCount, "readiness read count"),
     transaction,
+    ...(workerPhases === undefined ? {} : { workerPhases }),
   };
   if (receipt.firstReadyEdgeCount !== Number(receipt.firstReadyEdgeMicros !== null)) {
     throw new NativeTestHelperError(
@@ -531,6 +550,68 @@ function parseReadinessReceipt(value: unknown): NativeTestReadinessReceipt {
     );
   }
   return Object.freeze(receipt);
+}
+
+function parseWorkerCompletionPhases(value: unknown): NativeTestWorkerCompletionPhases | undefined {
+  if (value === undefined || value === null) return undefined;
+  if (!isRecord(value)) {
+    throw new NativeTestHelperError("readiness worker phases are malformed");
+  }
+  const dominantSubphases = [
+    "accepted-mutation",
+    "style-layout",
+    "composition-damage-output",
+    "queue-publication",
+    "ready-signaling",
+  ] as const;
+  const dominantSubphase = dominantSubphases.find(
+    (candidate) => candidate === value.dominantSubphase,
+  );
+  if (dominantSubphase === undefined) {
+    throw new NativeTestHelperError("readiness dominant worker phase is invalid");
+  }
+  const phases = {
+    acceptedMutationMicros: requiredCount(
+      value.acceptedMutationMicros,
+      "accepted mutation duration",
+    ),
+    styleLayoutMicros: requiredCount(value.styleLayoutMicros, "style/layout duration"),
+    compositionDamageOutputMicros: requiredCount(
+      value.compositionDamageOutputMicros,
+      "composition/damage/output duration",
+    ),
+    queuePublicationMicros: requiredCount(
+      value.queuePublicationMicros,
+      "queue publication duration",
+    ),
+    readySignalingMicros: requiredCount(value.readySignalingMicros, "ready signaling duration"),
+    totalMicros: requiredCount(value.totalMicros, "worker completion total duration"),
+    dominantSubphase,
+    dominantMicros: requiredCount(value.dominantMicros, "dominant worker phase duration"),
+  };
+  const total =
+    phases.acceptedMutationMicros +
+    phases.styleLayoutMicros +
+    phases.compositionDamageOutputMicros +
+    phases.queuePublicationMicros +
+    phases.readySignalingMicros;
+  if (total !== phases.totalMicros) {
+    throw new NativeTestHelperError("readiness worker phase total is inconsistent");
+  }
+  const candidates = [
+    ["accepted-mutation", phases.acceptedMutationMicros],
+    ["style-layout", phases.styleLayoutMicros],
+    ["composition-damage-output", phases.compositionDamageOutputMicros],
+    ["queue-publication", phases.queuePublicationMicros],
+    ["ready-signaling", phases.readySignalingMicros],
+  ] as const;
+  const dominant = candidates.reduce((current, candidate) =>
+    candidate[1] > current[1] ? candidate : current,
+  );
+  if (phases.dominantSubphase !== dominant[0] || phases.dominantMicros !== dominant[1]) {
+    throw new NativeTestHelperError("readiness worker dominant phase is inconsistent");
+  }
+  return Object.freeze(phases);
 }
 
 function parseReadinessCounters(value: unknown): NativeTestReadinessCounters {

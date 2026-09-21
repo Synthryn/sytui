@@ -83,6 +83,9 @@ try {
       readiness.receipts[0].workerReadyPublicationMicros >= 0,
     "worker publication timing",
   );
+  const workerPhases = record(readiness.receipts[0].workerPhases, "worker phases");
+  assert(workerPhases.totalMicros >= 0, "worker phase total");
+  assert(typeof workerPhases.dominantSubphase === "string", "worker dominant phase");
   assert(readiness.streamHash.length === 64, "readiness stream hash");
   const applied = record(record(commits[0], "commit").applied, "applied commit");
   const geometry = record(applied.geometry, "geometry");
