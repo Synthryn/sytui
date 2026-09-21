@@ -230,19 +230,19 @@ export class CommandRegistryModel {
     return Object.freeze(this.#conflicts.map((diagnostic) => Object.freeze({ ...diagnostic })));
   }
 
-  private commit(commandId: string, command: StoredCommand): void {
+  commit(commandId: string, command: StoredCommand): void {
     this.#commands.set(commandId, command);
     this.#revision += 1;
   }
 
-  private totalBindingCount(): number {
+  totalBindingCount(): number {
     let count = 0;
     for (const stored of this.#commands.values())
       count += stored.keyboard.length + stored.pointer.length;
     return count;
   }
 
-  private conflict(
+  conflict(
     input: "keyboard" | "pointer",
     signature: string,
     existing: CommandDefinition,
@@ -259,7 +259,7 @@ export class CommandRegistryModel {
     });
   }
 
-  private prefixConflict(
+  prefixConflict(
     signature: string,
     conflictingSignature: string,
     existing: CommandDefinition,
@@ -281,7 +281,7 @@ export class CommandRegistryModel {
     });
   }
 
-  private keyboardPrefixConflicts(
+  keyboardPrefixConflicts(
     existing: CommandDefinition,
     incoming: CommandDefinition,
     incomingKeyboard: readonly string[],
