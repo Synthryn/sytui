@@ -7,6 +7,7 @@ import type {
 import { Overlay, Portal, Text, View, type UIElement } from "@sytui/jsx";
 
 import { prepareComponentRender } from "../src/component-renderer-commit.ts";
+import { cachedNativeCellFrame } from "../src/component-renderer-native-frame-cache.ts";
 import { allocateNativeLinkIds, nativeCellFrame } from "../src/component-renderer-native-frame.ts";
 import { testRender } from "../src/component-renderer.ts";
 
@@ -257,30 +258,44 @@ describe("native component frame source ownership", () => {
   });
 });
 
-describe("native component frame projection cache", () => {
-  it("reuses immutable projections and invalidates a changed native frame", () => {
+describe("applied native frame cache", () => {
+  it("does not cache projections with mutable mask bytes", () => {
     const semantic = requiredSemantic(View({ id: 151n, children: Text({ id: 152n, text: "x" }) }));
     const geometry = nativeGeometry([placement("151", "601"), placement("152", "602")]);
-    const immutableNative = nativeFrame("602");
-    const first = nativeCellFrame(semantic, immutableNative, "1", HASH, HASH, geometry);
-    const repeated = nativeCellFrame(semantic, immutableNative, "1", HASH, HASH, geometry);
-    expect(repeated).toBe(first);
+    const maskGeometry: NativeInteractionGeometry = Object.freeze({
+      ...geometry,
+      hitRegions: Object.freeze([
+        Object.freeze({
+          target: Object.freeze({ node: "152", generation: "1", nativeNode: "602" }),
+          owner: Object.freeze({ node: "152", generation: "1", nativeNode: "602" }),
+          rect: Object.freeze({ column: 0, row: 0, width: 1, height: 1 }),
+          clipRect: null,
+          ownerSpan: null,
+          scrollOffset: Object.freeze({ columns: 0, rows: 0 }),
+          visible: true,
+          paintOrder: 0,
+          roundedMask: Object.freeze({
+            bounds: Object.freeze({ column: 0, row: 0, width: 1, height: 1 }),
+            depth: 0,
+            shapeGeneration: "1",
+            data: new Uint8Array([1]),
+          }),
+        }),
+      ]),
+    });
+    const owner = Object.freeze({});
+    const native = nativeFrame("602");
+    let builds = 0;
+    const project = (): ReturnType<typeof nativeCellFrame> => {
+      builds += 1;
+      return nativeCellFrame(semantic, native, "1", HASH, HASH, maskGeometry);
+    };
 
-    const changed = nativeCellFrame(semantic, nativeFrame("602", "y"), "1", HASH, HASH, geometry);
-    expect(changed).not.toBe(first);
-    expect(changed.frameHash).not.toBe(first.frameHash);
-  });
+    cachedNativeCellFrame(owner, semantic.scene, native, "1", HASH, HASH, maskGeometry, project);
+    maskGeometry.hitRegions?.[0]?.roundedMask?.data.fill(2);
+    cachedNativeCellFrame(owner, semantic.scene, native, "1", HASH, HASH, maskGeometry, project);
 
-  it("does not retain a hash for mutable evidence", () => {
-    const semantic = requiredSemantic(View({ id: 161n, children: Text({ id: 162n, text: "x" }) }));
-    const geometry = nativeGeometry([placement("161", "701"), placement("162", "702")]);
-    const mutable = structuredClone(nativeFrame("702"));
-    const first = nativeCellFrame(semantic, mutable, "1", HASH, HASH, geometry);
-    expect(Reflect.set(mutable.spans[0], "text", "y")).toBe(true);
-    const changed = nativeCellFrame(semantic, mutable, "1", HASH, HASH, geometry);
-
-    expect(changed).not.toBe(first);
-    expect(changed.frameHash).not.toBe(first.frameHash);
+    expect(builds).toBe(2);
   });
 });
 

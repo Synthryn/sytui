@@ -299,9 +299,11 @@ describe("component renderer authority", () => {
         viewport,
       });
       const projected = projectNativeComponentRender(semantic, artifacts, commit);
+      const repeated = projectNativeComponentRender(semantic, artifacts, commit);
       const output = outputFor(projected.rendered, [], null, commit);
       const { geometry, nativeFrame } = nativeVisualEvidenceFromCommit(commit);
 
+      expect(repeated.rendered.cellFrame).toBe(projected.rendered.cellFrame);
       expect(captureCellFrameText(projected.rendered.cellFrame)).toBe("native s");
       expect(captureCellFrameText(projected.rendered.cellFrame)).not.toContain("typescript");
       expect(output.frame).toBe(output.cellFrame);

@@ -10,12 +10,12 @@ interface NativeCellFrameCacheEntry {
   readonly frame: CellFrame;
 }
 
-// Native snapshots, scenes, and geometry are immutable boundary evidence. Keep
-// the cache keyed by their identities so a changed snapshot cannot reuse an
-// attestation from a previous frame.
-const nativeCellFrameCache = new WeakMap<NativeFrameSnapshot, NativeCellFrameCacheEntry[]>();
+// One entry per applied native commit. The weak key keeps this caller-bound
+// cache from retaining completed renderer commits.
+const nativeCellFrameCache = new WeakMap<object, NativeCellFrameCacheEntry>();
 
 export function cachedNativeCellFrame(
+  owner: object,
   scene: SceneSnapshot,
   native: NativeFrameSnapshot,
   sceneRevision: string,
@@ -24,22 +24,22 @@ export function cachedNativeCellFrame(
   geometry: NativeInteractionGeometry,
   build: () => CellFrame,
 ): CellFrame {
-  const cached = nativeCellFrameCache
-    .get(native)
-    ?.find(
-      (entry) =>
-        entry.scene === scene &&
-        entry.geometry === geometry &&
-        entry.sceneRevision === sceneRevision &&
-        entry.unicodeProfileHash === unicodeProfileHash &&
-        entry.themeProfileHash === themeProfileHash,
-    );
-  if (cached !== undefined) return cached.frame;
+  const cached = nativeCellFrameCache.get(owner);
+  if (
+    cached !== undefined &&
+    cached.scene === scene &&
+    cached.geometry === geometry &&
+    cached.sceneRevision === sceneRevision &&
+    cached.unicodeProfileHash === unicodeProfileHash &&
+    cached.themeProfileHash === themeProfileHash
+  ) {
+    return cached.frame;
+  }
 
   const frame = build();
-  if (isImmutableFrameEvidence(scene, native, geometry)) {
-    const entries = nativeCellFrameCache.get(native) ?? [];
-    entries.push(
+  if (cacheableFrameEvidence(owner, scene, native, geometry)) {
+    nativeCellFrameCache.set(
+      owner,
       Object.freeze({
         frame,
         geometry,
@@ -49,33 +49,35 @@ export function cachedNativeCellFrame(
         unicodeProfileHash,
       }),
     );
-    nativeCellFrameCache.set(native, entries);
   }
   return frame;
 }
 
-function isImmutableFrameEvidence(
+function cacheableFrameEvidence(
+  owner: object,
   scene: SceneSnapshot,
   native: NativeFrameSnapshot,
   geometry: NativeInteractionGeometry,
 ): boolean {
-  return isDeeplyFrozen(scene) && isDeeplyFrozen(native) && isDeeplyFrozen(geometry);
-}
-
-function isDeeplyFrozen(value: unknown, seen = new WeakSet<object>()): boolean {
-  if (value === null || typeof value !== "object") return true;
-  if (value instanceof Uint8Array) return true;
-  if (seen.has(value)) return true;
-  try {
-    if (!Object.isFrozen(value)) return false;
-    seen.add(value);
-    for (const key of Reflect.ownKeys(value)) {
-      const descriptor = Object.getOwnPropertyDescriptor(value, key);
-      if (descriptor === undefined || !("value" in descriptor)) return false;
-      if (!isDeeplyFrozen(descriptor.value, seen)) return false;
-    }
-    return true;
-  } catch {
+  if (
+    !Object.isFrozen(owner) ||
+    !Object.isFrozen(scene) ||
+    !Object.isFrozen(scene.nodes) ||
+    !Object.isFrozen(native) ||
+    !Object.isFrozen(native.spans) ||
+    !Object.isFrozen(native.cells) ||
+    !Object.isFrozen(geometry) ||
+    !Object.isFrozen(geometry.placements)
+  ) {
     return false;
   }
+  const hitRegions = geometry.hitRegions;
+  if (
+    hitRegions !== undefined &&
+    (!Object.isFrozen(hitRegions) ||
+      hitRegions.some((region) => (region.roundedMask?.data.byteLength ?? 0) > 0))
+  ) {
+    return false;
+  }
+  return native.cursor === null || Object.isFrozen(native.cursor);
 }

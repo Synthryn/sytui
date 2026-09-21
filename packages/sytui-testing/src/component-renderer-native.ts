@@ -35,6 +35,7 @@ import type {
 } from "./component-renderer-types.ts";
 import type { ComponentSemanticRender } from "./component-renderer-commit.ts";
 import { nativeCellFrame, nativeLayoutEvidence } from "./component-renderer-native-frame.ts";
+import { cachedNativeCellFrame } from "./component-renderer-native-frame-cache.ts";
 import { createNativeSurfaceAdmission } from "./component-renderer-native-admission.ts";
 import {
   buildNativeOverlayPlan,
@@ -517,13 +518,23 @@ export function projectNativeComponentRender(
       `native component frame Unicode profile ${nativeFrame.unicodeProfile} does not match ${expectedUnicodeProfile}`,
     );
   }
-  const frame = nativeCellFrame(
-    semantic,
+  const frame = cachedNativeCellFrame(
+    native,
+    semantic.scene,
     nativeFrame,
     native.applied.sceneRevision,
     nativeUnicodeProfileHash(nativeFrame.unicodeProfile),
     presentation.themeProfileHash,
     geometry,
+    () =>
+      nativeCellFrame(
+        semantic,
+        nativeFrame,
+        native.applied.sceneRevision,
+        nativeUnicodeProfileHash(nativeFrame.unicodeProfile),
+        presentation.themeProfileHash,
+        geometry,
+      ),
   );
   const projectedAccessibility = projectNativeAccessibility(semantic.accessibility, geometry);
   const interaction = projectNativeInteraction(semantic.interaction, geometry);
