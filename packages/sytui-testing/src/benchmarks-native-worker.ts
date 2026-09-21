@@ -164,7 +164,10 @@ let stopping = false;
 let stopPromise = null;
 let childExit = null;
 let childError = null;
-let failedStopCleanup = null;
+let terminalStopRequestCount = 0;
+let terminalStopPublications = [];
+let terminalStopChild = null;
+let terminalStopCloseScheduled = false;
 let publishTail = Promise.resolve();
 let buffer = Buffer.alloc(0);
 const SIGNAL_SETTLE_NS = 50000000n;
@@ -311,16 +314,23 @@ function stopChild(mode, deadlineNs) {
   }
   return stopPromise;
 }
-function closeAfterFailedStop(owned, publication) {
-  if (failedStopCleanup !== null) return;
-  failedStopCleanup = (async () => {
+function closeAfterTerminalStop() {
+  if (terminalStopCloseScheduled) return;
+  terminalStopCloseScheduled = true;
+  setImmediate(async () => {
+    terminalStopCloseScheduled = false;
+    if (terminalStopRequestCount !== 0) {
+      closeAfterTerminalStop();
+      return;
+    }
+    const owned = terminalStopChild;
     if (owned !== null) {
       await waitForChildExit(owned);
       if (hasExited(owned)) releaseChild(owned);
     }
-    await publication;
+    await Promise.all(terminalStopPublications);
     parentPort.close();
-  })();
+  });
 }
 async function readLine(child) {
   for (;;) {
@@ -342,6 +352,7 @@ async function main() {
   publish({ ok: true, result: handshake, requestId: "0" });
   parentPort.on("message", async (request) => {
     if (request.terminate === true || request.shutdown === true) {
+      terminalStopRequestCount += 1;
       const requestId = String(request.requestId);
       let stopped;
       try {
@@ -357,6 +368,12 @@ async function main() {
           ok: false,
         };
       }
+      if (stopped.ok) {
+        const delayMs = Number(workerData.delayStopResponseMs ?? 0);
+        if (Number.isSafeInteger(delayMs) && delayMs > 0) {
+          await new Promise((resolve) => setTimeout(resolve, delayMs));
+        }
+      }
       const response = {
         ok: stopped.ok,
         ...(stopped.ok
@@ -369,8 +386,11 @@ async function main() {
           : { error: stopped.error }),
         requestId,
       };
+      if (!stopped.ok) terminalStopChild = terminalStopChild ?? child;
       const publication = publish(response);
-      if (!stopped.ok) closeAfterFailedStop(child, publication);
+      terminalStopPublications.push(publication);
+      terminalStopRequestCount -= 1;
+      closeAfterTerminalStop();
       return;
     }
     if (stopping) {
@@ -407,7 +427,9 @@ main().catch(async (cause) => {
       1000000n;
   const stopped = await stopChild("terminate", deadlineNs);
   const publication = publish({ ok: false, requestId: activeRequestId ?? "0", error: { message: cause instanceof Error ? cause.message : "persistent helper startup failed" } });
-  if (!stopped.ok) closeAfterFailedStop(child, publication);
+  if (!stopped.ok) terminalStopChild = child;
+  terminalStopPublications.push(publication);
+  closeAfterTerminalStop();
 });
 `;
 
@@ -541,6 +563,7 @@ interface PersistentWorkerTransport {
 export interface PersistentWorkerTransportTestOptions {
   readonly closeTimeoutMs?: number;
   readonly closeResponseMarginMs?: number;
+  readonly delayStopResponseMs?: number;
   readonly forceStopFailure?: boolean;
   readonly forceStopFailureDelayMs?: number;
 }
@@ -705,6 +728,7 @@ function requestWorkerStop(
             `persistent helper stop failed during ${requestId} (${cause instanceof Error ? cause.message : "unknown error"})`,
           );
     state.stopFailure = failure;
+    if (state.workerGone) state.terminated = true;
     throw failure;
   } finally {
     state.pendingRequestId = undefined;
@@ -825,6 +849,7 @@ function createPersistentWorkerTransport(
       workerData: {
         artifact: artifact.path,
         closeTimeoutMs,
+        delayStopResponseMs: options.delayStopResponseMs,
         forceStopFailure: options.forceStopFailure ?? false,
         forceStopFailureDelayMs: options.forceStopFailureDelayMs,
         responseMarginMs: closeResponseMarginMs,

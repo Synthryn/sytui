@@ -138,6 +138,40 @@ function pidIsAlive(directory: string): boolean {
   }
 }
 
+interface TestArtifact {
+  readonly artifact: string;
+  readonly artifactHash: string;
+  readonly buildDigest: string;
+  readonly directory: string;
+}
+
+function testArtifact(): TestArtifact {
+  const directory = mkdtempSync(join(tmpdir(), "sytui-native-helper-failure-"));
+  const artifact = join(directory, "helper");
+  const buildDigest = "b".repeat(64);
+  writeFileSync(
+    artifact,
+    `#!/usr/bin/env node
+const { createHash } = require("node:crypto");
+const { readFileSync, writeFileSync } = require("node:fs");
+const { join } = require("node:path");
+const bytes = readFileSync(__filename);
+writeFileSync(join(__dirname, "helper.pid"), String(process.pid));
+process.stdout.write(JSON.stringify({ kind: "ready", artifact: { digest: createHash("sha256").update(bytes).digest("hex") }, buildDigest: "${buildDigest}" }) + "\\n");
+process.stdin.resume();
+setInterval(() => undefined, 1000);
+`,
+    "utf8",
+  );
+  chmodSync(artifact, 0o755);
+  return {
+    artifact,
+    artifactHash: createHash("sha256").update(readFileSync(artifact)).digest("hex"),
+    buildDigest,
+    directory,
+  };
+}
+
 function writeResponseAfterDrain(
   sharedBuffer: SharedArrayBuffer,
   response: Readonly<Record<string, unknown>>,
@@ -362,25 +396,7 @@ describe("persistent helper shutdown", () => {
   });
 
   it("keeps the owner worker until a failed stop child exits", async () => {
-    const directory = mkdtempSync(join(tmpdir(), "sytui-native-helper-failure-"));
-    const artifact = join(directory, "helper");
-    const buildDigest = "b".repeat(64);
-    writeFileSync(
-      artifact,
-      `#!/usr/bin/env node
-const { createHash } = require("node:crypto");
-const { readFileSync, writeFileSync } = require("node:fs");
-const { join } = require("node:path");
-const bytes = readFileSync(__filename);
-writeFileSync(join(__dirname, "helper.pid"), String(process.pid));
-process.stdout.write(JSON.stringify({ kind: "ready", artifact: { digest: createHash("sha256").update(bytes).digest("hex") }, buildDigest: "${buildDigest}" }) + "\\n");
-process.stdin.resume();
-setInterval(() => undefined, 1000);
-`,
-      "utf8",
-    );
-    chmodSync(artifact, 0o755);
-    const artifactHash = createHash("sha256").update(readFileSync(artifact)).digest("hex");
+    const { artifact, artifactHash, buildDigest, directory } = testArtifact();
     const handle = createPersistentWorkerTransportForTests(
       { path: artifact, artifactHash, buildDigest },
       {
@@ -404,6 +420,43 @@ setInterval(() => undefined, 1000);
 
       const repeatedStart = Date.now();
       expect(() => handle.close()).toThrow("persistent helper stop failed during shutdown");
+      expect(Date.now() - repeatedStart).toBeLessThan(100);
+
+      await workerExit;
+      expect(workerExited).toBe(true);
+      expect(pidIsAlive(directory)).toBe(false);
+      expect(Atomics.load(handle.control, 0)).toBe(0);
+      expect(() => handle.close()).not.toThrow();
+    } finally {
+      await handle.worker.terminate();
+      rmSync(directory, { force: true, recursive: true });
+    }
+  });
+
+  it("self-closes after a successful stop response misses the parent deadline", async () => {
+    const { artifact, artifactHash, buildDigest, directory } = testArtifact();
+    const handle = createPersistentWorkerTransportForTests(
+      { path: artifact, artifactHash, buildDigest },
+      {
+        closeResponseMarginMs: 50,
+        closeTimeoutMs: 100,
+        delayStopResponseMs: 200,
+      },
+    );
+    let workerExited = false;
+    const workerExit = new Promise<void>((resolve) => {
+      handle.worker.once("exit", () => {
+        workerExited = true;
+        resolve();
+      });
+    });
+    try {
+      expect(() => handle.close()).toThrow("persistent helper timed out during shutdown");
+      expect(Atomics.load(handle.control, 0)).toBe(0);
+      expect(pidIsAlive(directory)).toBe(false);
+
+      const repeatedStart = Date.now();
+      expect(() => handle.close()).toThrow("persistent helper timed out during shutdown");
       expect(Date.now() - repeatedStart).toBeLessThan(100);
 
       await workerExit;
