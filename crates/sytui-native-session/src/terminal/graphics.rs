@@ -1,0 +1,284 @@
+#[cfg(test)]
+use sytui_terminal::TerminalSize;
+use sytui_terminal::{
+    CompositionFeature, GraphicsEncoding, KittyFrameBridge, KittyFrameGeometry,
+    KittyGraphicsCapabilities, KittyStaticFeature, MAX_KITTY_IN_FLIGHT_UPLOADS,
+    TerminalTextGeometryCapabilities, TransferMedia,
+};
+
+use super::{NativeTerminal, NativeTerminalBackend};
+use crate::{BindingError, BindingResult};
+
+#[derive(Clone, Debug)]
+pub(super) struct TrustedGraphicsEvidence {
+    pub(super) geometry: TerminalTextGeometryCapabilities,
+    pub(super) graphics: KittyGraphicsCapabilities,
+    pub(super) resize_generation: u64,
+}
+
+#[derive(Clone, Debug)]
+pub(super) struct KittyGraphicsCleanup {
+    pub(super) source_route_generation: String,
+    pub(super) candidate: KittyFrameBridge,
+    pub(super) envelope: sytui_terminal::KittyFrameEnvelope,
+}
+
+impl NativeTerminal {
+    /// Return graphics evidence captured by the native terminal probe path.
+    ///
+    /// The host context may carry advisory capability metadata, but it never
+    /// populates this record. Only the terminal owner can install evidence
+    /// after a correlated probe and current-session geometry observation.
+    pub(super) fn trusted_graphics_evidence(&self) -> Option<&TrustedGraphicsEvidence> {
+        let evidence = self.trusted_graphics.as_ref()?;
+        let generation = self.probe_generation();
+        if generation.session() == 0 {
+            return None;
+        }
+        let size = self.session_size();
+        let cell = evidence.geometry.observed.cell_dimensions?;
+        let window = evidence.geometry.observed.window_pixels?;
+        let expected_window = (
+            u32::from(size.columns).checked_mul(cell.width)?,
+            u32::from(size.rows).checked_mul(cell.height)?,
+        );
+        if evidence.graphics.generation != generation
+            || evidence.geometry.session_generation() != generation.session()
+            || evidence.resize_generation != self.resize_generation
+            || !evidence.geometry.supports_compositing()
+            || !evidence.graphics.supports_media()
+            || window.width != expected_window.0
+            || window.height != expected_window.1
+        {
+            return None;
+        }
+        Some(evidence)
+    }
+
+    pub(crate) fn trusted_graphics_geometry(&self) -> Option<KittyFrameGeometry> {
+        let evidence = self.trusted_graphics_evidence()?;
+        let generation = self.probe_generation();
+        let size = self.session_size();
+        let cell = evidence.geometry.observed.cell_dimensions?;
+        let window = evidence.geometry.observed.window_pixels?;
+        Some(KittyFrameGeometry {
+            session_generation: generation.session(),
+            route_generation: generation.route().to_owned(),
+            resize_generation: evidence.resize_generation,
+            columns: size.columns,
+            rows: size.rows,
+            cell_width: cell.width,
+            cell_height: cell.height,
+            window_width: window.width,
+            window_height: window.height,
+        })
+    }
+
+    /// Return the stricter evidence required by a retained RGBA placement.
+    pub(crate) fn trusted_pixel_surface_geometry(&self) -> Option<KittyFrameGeometry> {
+        let evidence = self.trusted_graphics_evidence()?;
+        if !evidence.graphics.encoding.supports_encoding(GraphicsEncoding::RawRgba)
+            || !evidence.graphics.transfer.supports(TransferMedia::Direct)
+            || !evidence.graphics.composition.supports(CompositionFeature::StaticComposition)
+            || !KittyStaticFeature::ALL
+                .into_iter()
+                .all(|feature| evidence.graphics.supports_static_feature(feature))
+        {
+            return None;
+        }
+        #[cfg(test)]
+        if self.is_headless() && !self.test_graphics {
+            return None;
+        }
+        #[cfg(not(test))]
+        if self.is_headless() {
+            return None;
+        }
+        self.trusted_graphics_geometry()
+    }
+
+    /// Return the current geometry together with the independently observed
+    /// static Kitty evidence required by the pixel-surface authority.
+    pub(crate) fn trusted_pixel_surface_authority(
+        &self,
+    ) -> Option<(KittyFrameGeometry, KittyGraphicsCapabilities)> {
+        let evidence = self.trusted_graphics_evidence()?;
+        let geometry = self.trusted_pixel_surface_geometry()?;
+        Some((geometry, evidence.graphics.clone()))
+    }
+
+    #[cfg(test)]
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "The test-only evidence fixture spells out the complete trusted geometry witness."
+    )]
+    pub(crate) fn install_trusted_graphics_for_test(
+        &mut self,
+        session_generation: u64,
+        route_generation: &str,
+        columns: u16,
+        rows: u16,
+        cell_width: u32,
+        cell_height: u32,
+        window_width: u32,
+        window_height: u32,
+    ) -> BindingResult<()> {
+        let generation =
+            sytui_terminal::ProbeGeneration::new(session_generation, route_generation.to_owned())
+                .map_err(|_| BindingError::invalid_input("test graphics generation is invalid"))?;
+        match &mut self.backend {
+            NativeTerminalBackend::Physical { session, .. } => {
+                session.reconnect_probes(generation.clone(), 0).map_err(|error| {
+                    BindingError::invalid_state(format!("test graphics generation failed: {error}"))
+                })?;
+            }
+            NativeTerminalBackend::Injected { session, .. } => {
+                session.reconnect_probes(generation.clone(), 0).map_err(|error| {
+                    BindingError::invalid_state(format!("test graphics generation failed: {error}"))
+                })?;
+            }
+        }
+        let mut geometry = TerminalTextGeometryCapabilities::new(session_generation);
+        geometry
+            .observe_cell_dimensions(sytui_terminal::CellDimensions::new(cell_width, cell_height));
+        geometry
+            .observe_window_pixels(sytui_terminal::WindowPixels::new(window_width, window_height));
+        let _ = geometry.reconcile_with_size(TerminalSize::new(columns, rows));
+        let evidence = sytui_terminal::CapabilityEvidenceRecord::new(
+            sytui_terminal::CapabilityEvidence::Supported,
+            sytui_terminal::CapabilityEvidenceSource::ProbeReply,
+            sytui_terminal::CapabilityConfidence::Confirmed,
+            session_generation,
+            1,
+        );
+        let graphics = KittyGraphicsCapabilities::supported(
+            generation.clone(),
+            sytui_terminal::TransferRouteEvidence::new(
+                sytui_terminal::TransferRoute::Local,
+                evidence,
+            ),
+        );
+        let static_evidence = evidence;
+        let mut graphics = graphics;
+        graphics.encoding =
+            sytui_terminal::GraphicsCapabilityProfile::partial(generation.session());
+        graphics.static_profile = KittyStaticFeature::ALL
+            .into_iter()
+            .fold(sytui_terminal::KittyStaticProfile::unknown(generation), |profile, feature| {
+                profile.with_evidence(feature, static_evidence)
+            });
+        // Test plans use resize generation one; keep the injected fixture
+        // aligned with that explicit geometry witness.
+        self.resize_generation = 1;
+        self.trusted_graphics =
+            Some(TrustedGraphicsEvidence { geometry, graphics, resize_generation: 1 });
+        Ok(())
+    }
+
+    #[cfg(test)]
+    pub(crate) fn enable_trusted_graphics_for_worker(&mut self) -> BindingResult<()> {
+        self.test_graphics = true;
+        let generation = sytui_terminal::ProbeGeneration::new(7, "kitty")
+            .map_err(|_| BindingError::invalid_input("test graphics generation is invalid"))?;
+        match &mut self.backend {
+            NativeTerminalBackend::Physical { session, .. } => {
+                session.reconnect_probes(generation, 0).map_err(|error| {
+                    BindingError::invalid_state(format!("test graphics generation failed: {error}"))
+                })?;
+            }
+            NativeTerminalBackend::Injected { session, .. } => {
+                session.reconnect_probes(generation, 0).map_err(|error| {
+                    BindingError::invalid_state(format!("test graphics generation failed: {error}"))
+                })?;
+            }
+        }
+        self.refresh_trusted_graphics_for_worker()
+    }
+
+    #[cfg(test)]
+    pub(crate) fn refresh_trusted_graphics_for_worker(&mut self) -> BindingResult<()> {
+        let generation = self.probe_generation();
+        let size = self.session_size();
+        let mut geometry = TerminalTextGeometryCapabilities::new(generation.session());
+        geometry.observe_cell_dimensions(sytui_terminal::CellDimensions::new(8, 16));
+        geometry.observe_window_pixels(sytui_terminal::WindowPixels::new(
+            u32::from(size.columns).saturating_mul(8),
+            u32::from(size.rows).saturating_mul(16),
+        ));
+        let _ = geometry.reconcile_with_size(size);
+        let evidence = sytui_terminal::CapabilityEvidenceRecord::new(
+            sytui_terminal::CapabilityEvidence::Supported,
+            sytui_terminal::CapabilityEvidenceSource::ProbeReply,
+            sytui_terminal::CapabilityConfidence::Confirmed,
+            generation.session(),
+            1,
+        );
+        let graphics = KittyGraphicsCapabilities::supported(
+            generation.clone(),
+            sytui_terminal::TransferRouteEvidence::new(
+                sytui_terminal::TransferRoute::Local,
+                evidence,
+            ),
+        );
+        let static_evidence = evidence;
+        let mut graphics = graphics;
+        graphics.static_profile = KittyStaticFeature::ALL.into_iter().fold(
+            sytui_terminal::KittyStaticProfile::unknown(generation.clone()),
+            |profile, feature| profile.with_evidence(feature, static_evidence),
+        );
+        match &mut self.backend {
+            NativeTerminalBackend::Physical { session, .. } => {
+                session.reconnect_probes(generation.clone(), 0).map_err(|error| {
+                    BindingError::invalid_state(format!("test graphics generation failed: {error}"))
+                })?;
+            }
+            NativeTerminalBackend::Injected { session, .. } => {
+                session.reconnect_probes(generation.clone(), 0).map_err(|error| {
+                    BindingError::invalid_state(format!("test graphics generation failed: {error}"))
+                })?;
+            }
+        }
+        self.trusted_graphics = Some(TrustedGraphicsEvidence {
+            geometry,
+            graphics: {
+                let mut graphics = graphics;
+                graphics.encoding =
+                    sytui_terminal::GraphicsCapabilityProfile::partial(generation.session());
+                graphics.composition =
+                    sytui_terminal::CompositionCapabilities::supported(generation.session());
+                graphics
+            },
+            resize_generation: self.resize_generation,
+        });
+        Ok(())
+    }
+
+    pub(crate) fn is_headless(&self) -> bool {
+        matches!(&self.backend, NativeTerminalBackend::Injected { .. })
+    }
+
+    pub(crate) fn has_graphics_state(&self) -> bool {
+        self.graphics.has_state() || self.graphics_cleanup.is_some()
+    }
+
+    pub(super) fn reserve_graphics_upload(&mut self) -> BindingResult<()> {
+        let next = self.graphics_uploads_in_flight.checked_add(1).ok_or_else(|| {
+            BindingError::invalid_state("native graphics upload count overflowed")
+        })?;
+        if next > MAX_KITTY_IN_FLIGHT_UPLOADS {
+            return Err(BindingError::invalid_state(
+                "native graphics in-flight upload budget exceeded",
+            ));
+        }
+        self.graphics_uploads_in_flight = next;
+        Ok(())
+    }
+
+    pub(super) fn release_graphics_upload(&mut self) {
+        self.graphics_uploads_in_flight = self.graphics_uploads_in_flight.saturating_sub(1);
+    }
+
+    pub(crate) fn commit_cell_bytes(&mut self, cell_bytes: &[u8]) {
+        self.graphics.commit_cell_bytes(cell_bytes);
+    }
+}

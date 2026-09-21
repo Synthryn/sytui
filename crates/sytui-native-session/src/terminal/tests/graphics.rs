@@ -1,0 +1,622 @@
+use std::sync::{
+    Arc,
+    atomic::{AtomicBool, Ordering},
+};
+
+use sytui_engine::{
+    Engine, FramePipelineOptions, GraphicsBudget, LayoutViewport, PixelDimensions, PixelGeometry,
+    PixelGeometryEvidence, PixelGeometryGeneration, PixelGeometryWitness,
+};
+use sytui_protocol::{
+    CURRENT_PROTOCOL_REVISION, Mutation, MutationBatch, PropertyValue, TransactionId,
+};
+use sytui_terminal::TerminalIoError;
+
+use super::super::runtime_protocol::runtime_kitty_reply_expectations;
+use super::super::{
+    CommittedFrameError, MAX_RUNTIME_KITTY_REPLIES, NativeTerminal, RUNTIME_KITTY_REPLY_DEADLINE_MS,
+};
+use super::support::*;
+use crate::pixel_surface::PixelSurfaceLedger;
+
+#[test]
+fn retained_engine_graphics_are_consumed_by_the_native_bridge() {
+    let root = handle(1);
+    let label = handle(2);
+    let batch = MutationBatch::new(
+        CURRENT_PROTOCOL_REVISION,
+        vec![
+            Mutation::CreateRoot { handle: root },
+            Mutation::CreateText { handle: label, parent: root, text: text("label") },
+            Mutation::SetStyle {
+                handle: root,
+                name: text("width"),
+                value: PropertyValue::Integer(4),
+            },
+            Mutation::SetStyle {
+                handle: root,
+                name: text("height"),
+                value: PropertyValue::Integer(1),
+            },
+            Mutation::SetStyle {
+                handle: root,
+                name: text("background"),
+                value: PropertyValue::Text(text("blue")),
+            },
+            Mutation::SetStyle {
+                handle: root,
+                name: text("shadow"),
+                value: PropertyValue::Text(text("0,0,1,0,black")),
+            },
+            Mutation::SetStyle {
+                handle: root,
+                name: text("opacity"),
+                value: PropertyValue::Integer(128),
+            },
+            Mutation::Append { parent: root, child: label },
+            Mutation::Commit { transaction: TransactionId::new(1).expect("transaction") },
+        ],
+    )
+    .expect("batch");
+    let mut engine = Engine::new();
+    engine.apply_batch(&batch).expect("batch applies");
+    let layout = engine.layout(LayoutViewport { columns: 4, rows: 1 }).expect("layout");
+    let generation = PixelGeometryGeneration::new(7, "kitty", 1).expect("generation");
+    let cell = PixelDimensions::try_new(8, 16).expect("cell");
+    let window = PixelDimensions::try_new(32, 16).expect("window");
+    let witness = PixelGeometryWitness::try_new(
+        layout.viewport,
+        generation.clone(),
+        PixelGeometryEvidence::observed(cell, generation.clone()),
+        PixelGeometryEvidence::observed(window, generation.clone()),
+    )
+    .expect("witness");
+    let geometry = PixelGeometry::from_observed(&layout, Some(&witness), &generation)
+        .expect("projection")
+        .expect("geometry");
+    let frame = engine
+        .commit_frame_with_pixel_geometry(FramePipelineOptions::new(4), geometry)
+        .expect("frame");
+    assert!(!frame.graphics().resources().is_empty());
+
+    let mut terminal = NativeTerminal::new_injected(4, 1, 4 * 1024 * 1024).expect("terminal");
+    terminal
+        .install_trusted_graphics_for_test(7, "kitty", 4, 1, 8, 16, 32, 16)
+        .expect("graphics evidence");
+    terminal
+        .write_committed_graphics_frame(
+            frame.ansi().bytes(),
+            Some(frame.graphics()),
+            8,
+            &AtomicBool::new(false),
+        )
+        .expect("graphics output");
+    assert_eq!(terminal.graphics_uploads_in_flight, 0);
+    let output = terminal.take_output(usize::MAX).expect("output");
+    assert!(output.windows(4).any(|window| window == b"a=t,"));
+}
+
+#[test]
+fn unproven_graphics_fall_back_to_cells_without_kitty_controls() {
+    let mut terminal =
+        NativeTerminal::new_injected(10, 5, 4 * 1024 * 1024).expect("injected terminal");
+    let plan = committed_graphics_fixture(0);
+
+    terminal
+        .write_committed_graphics_frame(b"cells", Some(&plan), 8, &AtomicBool::new(false))
+        .expect("cell fallback");
+    let output = terminal.take_output(usize::MAX).expect("output");
+
+    assert_eq!(output, b"cells");
+    assert!(!output.windows(3).any(|window| window == b"\x1b_G"));
+}
+
+#[test]
+fn zero_session_graphics_evidence_falls_back_to_cells() {
+    let mut terminal =
+        NativeTerminal::new_injected(10, 5, 4 * 1024 * 1024).expect("injected terminal");
+    terminal
+        .install_trusted_graphics_for_test(0, "kitty", 10, 5, 8, 16, 80, 80)
+        .expect("zero-generation test evidence");
+    terminal.test_graphics = true;
+    let evidence = terminal.trusted_graphics.as_mut().expect("trusted graphics");
+    evidence.graphics.encoding = sytui_terminal::GraphicsCapabilityProfile::partial(0);
+    evidence.graphics.composition = sytui_terminal::CompositionCapabilities::supported(0);
+
+    assert!(terminal.trusted_graphics_geometry().is_none());
+    terminal
+        .write_committed_graphics_frame(
+            b"cells",
+            Some(&committed_graphics_fixture(0)),
+            8,
+            &AtomicBool::new(false),
+        )
+        .expect("cell fallback");
+    let output = terminal.take_output(usize::MAX).expect("output");
+    assert_eq!(output, b"cells");
+    assert!(!output.windows(3).any(|window| window == b"\x1b_G"));
+}
+
+#[test]
+fn failed_graphics_output_releases_the_upload_slot() {
+    let mut terminal =
+        NativeTerminal::new_injected(10, 5, 4 * 1024 * 1024).expect("injected terminal");
+    terminal
+        .install_trusted_graphics_for_test(7, "kitty", 10, 5, 8, 16, 80, 80)
+        .expect("trusted test evidence");
+    let plan = committed_graphics_fixture(0);
+    queue_write_results(&terminal, [Err(TerminalIoError::Failed)]);
+
+    let result =
+        terminal.write_committed_graphics_frame(b"cells", Some(&plan), 8, &AtomicBool::new(false));
+    assert!(result.is_err());
+    assert_eq!(terminal.graphics_uploads_in_flight, 0);
+}
+
+#[test]
+fn kitty_upload_error_downgrades_and_cleans_before_cells() {
+    let mut terminal =
+        NativeTerminal::new_injected(10, 5, 4 * 1024 * 1024).expect("injected terminal");
+    terminal
+        .install_trusted_graphics_for_test(7, "kitty", 10, 5, 8, 16, 80, 80)
+        .expect("trusted test evidence");
+    let plan = committed_graphics_fixture(0);
+    terminal
+        .write_committed_graphics_frame(b"", Some(&plan), 8, &AtomicBool::new(false))
+        .expect("graphics frame");
+    let initial = terminal.take_output(usize::MAX).expect("initial output");
+    assert!(initial.windows(4).any(|window| window == b"a=t,"));
+
+    let error = terminal
+        .observe_probe_record(&kitty_reply(7, "kitty", "Gi=1", "EINVAL: upload rejected"), 1)
+        .expect_err("upload error reply");
+    assert!(error.message().contains("upload"));
+    assert!(terminal.trusted_graphics.is_none());
+    assert!(terminal.graphics_cleanup.is_some());
+
+    terminal
+        .write_committed_graphics_frame(b"cells", None, 8, &AtomicBool::new(false))
+        .expect("cell fallback");
+    let output = terminal.take_output(usize::MAX).expect("fallback output");
+    assert!(output.windows(4).any(|window| window == b"a=d,"));
+    assert!(!output.windows(4).any(|window| window == b"a=t,"));
+    assert!(output.ends_with(b"cells"));
+    assert!(terminal.graphics_cleanup.is_none());
+}
+
+#[test]
+fn kitty_malformed_upload_reply_downgrades_without_emitting_more_graphics() {
+    let mut terminal =
+        NativeTerminal::new_injected(10, 5, 4 * 1024 * 1024).expect("injected terminal");
+    terminal
+        .install_trusted_graphics_for_test(7, "kitty", 10, 5, 8, 16, 80, 80)
+        .expect("trusted test evidence");
+    terminal
+        .write_committed_graphics_frame(
+            b"",
+            Some(&committed_graphics_fixture(0)),
+            8,
+            &AtomicBool::new(false),
+        )
+        .expect("graphics frame");
+    let _ = terminal.take_output(usize::MAX).expect("initial output");
+
+    let error = terminal
+        .observe_probe_record(&kitty_reply(7, "kitty", "Gi=1", ""), 1)
+        .expect_err("malformed upload reply");
+    assert!(error.message().contains("malformed"));
+    assert!(terminal.trusted_graphics.is_none());
+    assert!(terminal.graphics_cleanup.is_some());
+
+    terminal
+        .write_committed_graphics_frame(b"cells", None, 8, &AtomicBool::new(false))
+        .expect("cell fallback");
+    let output = terminal.take_output(usize::MAX).expect("fallback output");
+    assert!(output.windows(4).any(|window| window == b"a=d,"));
+    assert!(!output.windows(4).any(|window| window == b"a=t,"));
+    assert!(output.ends_with(b"cells"));
+}
+
+#[test]
+fn kitty_placement_error_downgrades_and_cleans_before_cells() {
+    let mut terminal =
+        NativeTerminal::new_injected(10, 5, 4 * 1024 * 1024).expect("injected terminal");
+    terminal
+        .install_trusted_graphics_for_test(7, "kitty", 10, 5, 8, 16, 80, 80)
+        .expect("trusted test evidence");
+    let plan = committed_graphics_fixture(0);
+    terminal
+        .write_committed_graphics_frame(b"", Some(&plan), 8, &AtomicBool::new(false))
+        .expect("graphics frame");
+    let _ = terminal.take_output(usize::MAX).expect("initial output");
+    terminal
+        .observe_probe_record(&kitty_reply(7, "kitty", "Gi=1", "OK"), 1)
+        .expect("upload acknowledgement");
+
+    let error = terminal
+        .observe_probe_record(&kitty_reply(7, "kitty", "Gi=1,p=1", "EINVAL: placement rejected"), 2)
+        .expect_err("placement error reply");
+    assert!(error.message().contains("placement"));
+    assert!(terminal.trusted_graphics.is_none());
+    assert!(terminal.graphics_cleanup.is_some());
+
+    terminal
+        .write_committed_graphics_frame(b"cells", None, 8, &AtomicBool::new(false))
+        .expect("cell fallback");
+    let output = terminal.take_output(usize::MAX).expect("fallback output");
+    assert!(output.windows(4).any(|window| window == b"a=d,"));
+    assert!(!output.windows(4).any(|window| window == b"a=t,"));
+    assert!(output.ends_with(b"cells"));
+    assert!(terminal.graphics_cleanup.is_none());
+}
+
+#[test]
+fn kitty_delete_error_retains_ownership_for_retry_and_close() {
+    let mut terminal =
+        NativeTerminal::new_injected(10, 5, 4 * 1024 * 1024).expect("injected terminal");
+    terminal
+        .install_trusted_graphics_for_test(7, "kitty", 10, 5, 8, 16, 80, 80)
+        .expect("trusted test evidence");
+    let plan = committed_graphics_fixture(0);
+    terminal
+        .write_committed_graphics_frame(b"", Some(&plan), 8, &AtomicBool::new(false))
+        .expect("graphics frame");
+    let _ = terminal.take_output(usize::MAX).expect("initial output");
+    terminal
+        .observe_probe_record(&kitty_reply(7, "kitty", "Gi=1", "OK"), 1)
+        .expect("upload acknowledgement");
+    terminal
+        .observe_probe_record(&kitty_reply(7, "kitty", "Gi=1,p=1", "OK"), 2)
+        .expect("placement acknowledgement");
+
+    terminal
+        .write_committed_graphics_frame(b"cells", None, 8, &AtomicBool::new(false))
+        .expect("initial cell cleanup");
+    let _ = terminal.take_output(usize::MAX).expect("initial cleanup output");
+    assert!(!terminal.graphics.has_state());
+
+    let error = terminal
+        .observe_probe_record(&kitty_reply(7, "kitty", "Gi=1,p=1", "ENOENT: placement missing"), 3)
+        .expect_err("delete error reply");
+    assert!(error.message().contains("delete"));
+    assert!(terminal.graphics_cleanup.is_some());
+
+    terminal
+        .write_committed_graphics_frame(b"retry", None, 8, &AtomicBool::new(false))
+        .expect("delete retry and cell fallback");
+    let output = terminal.take_output(usize::MAX).expect("retry output");
+    assert!(output.windows(4).any(|window| window == b"a=d,"));
+    assert!(output.ends_with(b"retry"));
+    assert!(terminal.graphics_cleanup.is_none());
+
+    terminal.close().expect("close after delete error");
+    terminal.close().expect("idempotent close");
+}
+
+#[test]
+fn kitty_required_reply_timeout_downgrades_before_cells() {
+    let mut terminal =
+        NativeTerminal::new_injected(10, 5, 4 * 1024 * 1024).expect("injected terminal");
+    terminal
+        .install_trusted_graphics_for_test(7, "kitty", 10, 5, 8, 16, 80, 80)
+        .expect("trusted test evidence");
+    terminal
+        .write_committed_graphics_frame(
+            b"",
+            Some(&committed_graphics_fixture(0)),
+            8,
+            &AtomicBool::new(false),
+        )
+        .expect("graphics frame");
+    let _ = terminal.take_output(usize::MAX).expect("initial output");
+
+    terminal.set_runtime_kitty_time_for_test(RUNTIME_KITTY_REPLY_DEADLINE_MS + 1);
+    terminal.poll_runtime_kitty_replies_now().expect("required reply timeout poll");
+    assert!(terminal.trusted_graphics.is_none());
+    assert!(terminal.graphics_cleanup.is_some());
+}
+
+#[test]
+fn commit_time_kitty_timeout_revokes_pixel_surface_authority() {
+    let mut terminal =
+        NativeTerminal::new_injected(10, 5, 4 * 1024 * 1024).expect("injected terminal");
+    terminal.test_graphics = true;
+    terminal
+        .install_trusted_graphics_for_test(7, "kitty", 10, 5, 8, 16, 80, 80)
+        .expect("trusted test evidence");
+    let evidence = terminal.trusted_graphics.as_mut().expect("trusted graphics");
+    evidence.graphics.encoding = sytui_terminal::GraphicsCapabilityProfile::partial(7);
+    evidence.graphics.composition = sytui_terminal::CompositionCapabilities::supported(7);
+
+    let ledger = PixelSurfaceLedger::new(1);
+    ledger.update_authority(terminal.trusted_pixel_surface_geometry()).expect("initial authority");
+    assert!(ledger.capability().is_ok());
+    let commit_epoch = ledger.invalidate_authority(1).expect("commit invalidation");
+    terminal
+        .write_committed_graphics_frame(
+            b"",
+            Some(&committed_graphics_fixture(0)),
+            8,
+            &AtomicBool::new(false),
+        )
+        .expect("graphics frame");
+    let _ = terminal.take_output(usize::MAX).expect("initial output");
+    assert!(
+        ledger
+            .complete_authority_operation(commit_epoch, terminal.trusted_pixel_surface_authority(),)
+            .expect("commit publication")
+    );
+    assert!(ledger.capability().is_ok());
+
+    let timeout_epoch = ledger.invalidate_authority(1).expect("timeout invalidation");
+    terminal.set_runtime_kitty_time_for_test(RUNTIME_KITTY_REPLY_DEADLINE_MS + 1);
+    terminal.poll_runtime_kitty_replies_now().expect("required reply timeout poll");
+    assert!(
+        ledger
+            .complete_authority_operation(
+                timeout_epoch,
+                terminal.trusted_pixel_surface_authority(),
+            )
+            .expect("timeout publication")
+    );
+    assert!(ledger.capability().is_err());
+}
+
+#[test]
+fn earlier_runtime_kitty_failure_cleans_later_frame_candidates() {
+    let mut terminal =
+        NativeTerminal::new_injected(10, 5, 4 * 1024 * 1024).expect("injected terminal");
+    terminal
+        .install_trusted_graphics_for_test(7, "kitty", 10, 5, 8, 16, 80, 80)
+        .expect("trusted test evidence");
+    let initial = committed_graphics_fixture(0);
+    terminal
+        .write_committed_graphics_frame(b"", Some(&initial), 8, &AtomicBool::new(false))
+        .expect("initial graphics frame");
+    let _ = terminal.take_output(usize::MAX).expect("initial output");
+
+    let moved = committed_graphics_fixture_at(
+        0,
+        sytui_engine::PaintRect::new(8, 0, 8, 16),
+        Some(sytui_engine::PaintRect::new(8, 0, 8, 16)),
+    );
+    terminal
+        .write_committed_graphics_frame(b"", Some(&moved), 8, &AtomicBool::new(false))
+        .expect("moved graphics frame");
+    let _ = terminal.take_output(usize::MAX).expect("moved output");
+
+    terminal
+        .observe_probe_record(
+            &kitty_reply(7, "kitty", "Gi=1", "EINVAL: initial upload rejected"),
+            1,
+        )
+        .expect_err("initial upload error");
+    assert!(terminal.graphics_cleanup.is_some());
+
+    terminal
+        .write_committed_graphics_frame(b"cells", None, 8, &AtomicBool::new(false))
+        .expect("ordered cleanup and cell fallback");
+    let output = terminal.take_output(usize::MAX).expect("cleanup output");
+    let first_placement =
+        output.windows(6).position(|window| window == b"p=1,d=").expect("first placement delete");
+    let second_placement =
+        output.windows(6).position(|window| window == b"p=2,d=").expect("second placement delete");
+    let image_free = output.windows(3).position(|window| window == b"d=I").expect("image delete");
+    assert!(first_placement < second_placement);
+    assert!(second_placement < image_free);
+    assert!(output.ends_with(b"cells"));
+    assert!(!terminal.has_graphics_state());
+}
+
+#[test]
+fn quiet_runtime_kitty_replies_expire_without_queue_growth_or_trust_loss() {
+    let mut terminal =
+        NativeTerminal::new_injected(10, 5, 4 * 1024 * 1024).expect("injected terminal");
+    terminal
+        .install_trusted_graphics_for_test(7, "kitty", 10, 5, 8, 16, 80, 80)
+        .expect("trusted test evidence");
+
+    for index in 0..MAX_RUNTIME_KITTY_REPLIES.saturating_add(64) {
+        let now = u64::try_from(index).expect("test timestamp");
+        terminal.set_runtime_kitty_time_for_test(now);
+        let id = index.saturating_add(1);
+        let envelope = sytui_terminal::KittyFrameEnvelope::new(
+            format!("\x1b_Ga=t,q=1,i={id};payload\x1b\\").into_bytes(),
+        );
+        terminal
+            .retain_runtime_kitty_frame(
+                &envelope,
+                sytui_terminal::KittyFrameBridge::new(),
+                sytui_terminal::KittyFrameBridge::new(),
+            )
+            .expect("quiet reply tracking");
+        terminal
+            .set_runtime_kitty_time_for_test(now.saturating_add(RUNTIME_KITTY_REPLY_DEADLINE_MS));
+        terminal.poll_runtime_kitty_replies_now().expect("quiet reply expiry");
+        assert!(terminal.next_runtime_kitty_reply_deadline().is_none());
+    }
+    assert!(terminal.trusted_graphics.is_some());
+    assert!(terminal.runtime_kitty_frames.is_empty());
+}
+
+#[test]
+fn quiet_runtime_kitty_reply_still_accepts_negative_acknowledgements() {
+    let mut terminal =
+        NativeTerminal::new_injected(10, 5, 4 * 1024 * 1024).expect("injected terminal");
+    terminal
+        .install_trusted_graphics_for_test(7, "kitty", 10, 5, 8, 16, 80, 80)
+        .expect("trusted test evidence");
+    let envelope =
+        sytui_terminal::KittyFrameEnvelope::new("\x1b_Ga=t,q=1,i=99;payload\x1b\\".to_owned());
+    terminal
+        .retain_runtime_kitty_frame(
+            &envelope,
+            sytui_terminal::KittyFrameBridge::new(),
+            sytui_terminal::KittyFrameBridge::new(),
+        )
+        .expect("quiet reply tracking");
+    let error = terminal
+        .observe_probe_record(&kitty_reply(7, "kitty", "Gi=99", "EINVAL"), 1)
+        .expect_err("quiet reply error");
+    assert!(error.message().contains("upload"));
+    assert!(terminal.trusted_graphics.is_none());
+}
+
+#[test]
+fn silent_runtime_kitty_q2_has_no_expectations_or_reply_deadline() {
+    let envelope =
+        sytui_terminal::KittyFrameEnvelope::new("\x1b_Ga=t,q=2,i=99;payload\x1b\\".to_owned());
+    assert!(
+        runtime_kitty_reply_expectations(envelope.as_bytes())
+            .expect("silent q2 expectation parsing")
+            .is_empty()
+    );
+
+    for payload in ["OK", "EINVAL"] {
+        let mut terminal =
+            NativeTerminal::new_injected(10, 5, 4 * 1024 * 1024).expect("injected terminal");
+        terminal
+            .install_trusted_graphics_for_test(7, "kitty", 10, 5, 8, 16, 80, 80)
+            .expect("trusted test evidence");
+        terminal
+            .retain_runtime_kitty_frame(
+                &envelope,
+                sytui_terminal::KittyFrameBridge::new(),
+                sytui_terminal::KittyFrameBridge::new(),
+            )
+            .expect("silent q2 tracking");
+        assert!(terminal.runtime_kitty_frames.is_empty());
+        assert!(terminal.next_runtime_kitty_reply_deadline().is_none());
+        terminal.set_runtime_kitty_time_for_test(RUNTIME_KITTY_REPLY_DEADLINE_MS + 1);
+        terminal.poll_runtime_kitty_replies_now().expect("silent q2 expiry poll");
+        assert!(terminal.trusted_graphics.is_some());
+        assert!(
+            terminal.observe_probe_record(&kitty_reply(7, "kitty", "Gi=99", payload), 1).is_ok()
+        );
+        assert!(terminal.trusted_graphics.is_some());
+    }
+}
+
+#[test]
+fn graphics_preparation_failure_does_not_publish_bridge_state() {
+    let mut terminal =
+        NativeTerminal::new_injected(10, 5, 4 * 1024 * 1024).expect("injected terminal");
+    terminal
+        .install_trusted_graphics_for_test(7, "kitty", 10, 5, 8, 16, 80, 80)
+        .expect("trusted test evidence");
+    let mut budget = GraphicsBudget::default_budget();
+    budget.max_encoded_bytes = 1;
+    let plan = committed_graphics_fixture(0)
+        .with_budget(budget)
+        .expect("small graphics budget remains a valid plan");
+
+    let result =
+        terminal.write_committed_graphics_frame(b"cells", Some(&plan), 8, &AtomicBool::new(false));
+    assert!(matches!(result, Err(CommittedFrameError::Preparation(_))));
+    assert_eq!(terminal.graphics.resource_count(), 0);
+    assert_eq!(terminal.graphics.residency_count(), 0);
+    assert_eq!(terminal.graphics.placement_count(), 0);
+    assert_eq!(terminal.graphics_uploads_in_flight, 0);
+    assert!(!terminal.has_graphics_state());
+    assert!(terminal.take_output(usize::MAX).expect("output").is_empty());
+}
+
+#[test]
+fn cleanup_preparation_failure_emits_no_graphics_bytes() {
+    let mut terminal =
+        NativeTerminal::new_injected(10, 5, 4 * 1024 * 1024).expect("injected terminal");
+    terminal
+        .install_trusted_graphics_for_test(7, "kitty", 10, 5, 8, 16, 80, 80)
+        .expect("trusted test evidence");
+    let hook = Arc::new(AtomicBool::new(true));
+    terminal.set_cleanup_preparation_failure_hook(Arc::clone(&hook));
+    let failure = terminal
+        .write_committed_graphics_frame(
+            b"cells",
+            Some(&committed_graphics_fixture(0)),
+            8,
+            &AtomicBool::new(false),
+        )
+        .expect_err("cleanup preparation failure");
+    assert!(matches!(failure, CommittedFrameError::Preparation(_)));
+    assert!(!hook.load(Ordering::Acquire));
+    assert!(terminal.take_output(usize::MAX).expect("output").is_empty());
+    assert_eq!(terminal.graphics.resource_count(), 0);
+    assert_eq!(terminal.graphics.residency_count(), 0);
+    assert_eq!(terminal.graphics.placement_count(), 0);
+    assert!(!terminal.has_graphics_state());
+}
+
+#[test]
+fn injected_frame_failure_matrix_preserves_atomic_planes_and_recovers() {
+    let plan = committed_graphics_fixture(0);
+    let mut baseline =
+        NativeTerminal::new_injected(10, 5, 4 * 1024 * 1024).expect("injected terminal");
+    baseline
+        .install_trusted_graphics_for_test(7, "kitty", 10, 5, 8, 16, 80, 80)
+        .expect("trusted test evidence");
+    baseline
+        .write_committed_graphics_frame(b"cells", Some(&plan), 8, &AtomicBool::new(false))
+        .expect("baseline frame");
+    let baseline_output = baseline.take_output(usize::MAX).expect("baseline output");
+    let graphics_prefixes =
+        [0, 1, baseline_output.len() / 2, baseline_output.len().saturating_sub(1)];
+
+    for prefix in graphics_prefixes {
+        let mut terminal =
+            NativeTerminal::new_injected(10, 5, 4 * 1024 * 1024).expect("injected terminal");
+        terminal
+            .install_trusted_graphics_for_test(7, "kitty", 10, 5, 8, 16, 80, 80)
+            .expect("trusted test evidence");
+        if prefix == 0 {
+            queue_write_results(&terminal, [Ok(0)]);
+        } else {
+            queue_write_results(&terminal, [Ok(prefix), Err(TerminalIoError::Failed)]);
+        }
+        let failure = terminal
+            .write_committed_graphics_frame(b"cells", Some(&plan), 8, &AtomicBool::new(false))
+            .expect_err("graphics write failure");
+        assert!(matches!(failure, CommittedFrameError::Output(_)));
+        assert_eq!(terminal.graphics.resource_count(), 0);
+        assert_eq!(terminal.graphics.residency_count(), 0);
+        assert_eq!(terminal.graphics.placement_count(), 0);
+        assert!(terminal.graphics_cleanup.is_some());
+        let _ = terminal.take_output(usize::MAX).expect("partial graphics output");
+
+        terminal
+            .write_committed_graphics_frame(b"recovered", None, 8, &AtomicBool::new(false))
+            .expect("recovery frame");
+        let output = terminal.take_output(usize::MAX).expect("recovery output");
+        assert!(output.ends_with(b"recovered"));
+        assert_eq!(terminal.graphics.resource_count(), 0);
+        assert_eq!(terminal.graphics.residency_count(), 0);
+        assert_eq!(terminal.graphics.placement_count(), 0);
+        assert!(terminal.graphics_cleanup.is_none());
+    }
+
+    for prefix in [0, 1, 3, 4] {
+        let mut terminal =
+            NativeTerminal::new_injected(10, 5, 4 * 1024 * 1024).expect("injected terminal");
+        if prefix == 0 {
+            queue_write_results(&terminal, [Ok(0)]);
+        } else {
+            queue_write_results(&terminal, [Ok(prefix), Err(TerminalIoError::Failed)]);
+        }
+        let failure = terminal
+            .write_committed_graphics_frame(b"cells", None, 8, &AtomicBool::new(false))
+            .expect_err("cell write failure");
+        assert!(matches!(failure, CommittedFrameError::Output(_)));
+        assert_eq!(terminal.graphics.resource_count(), 0);
+        assert_eq!(terminal.graphics.residency_count(), 0);
+        assert!(terminal.graphics_cleanup.is_some());
+        let _ = terminal.take_output(usize::MAX).expect("partial cell output");
+
+        terminal
+            .write_committed_graphics_frame(b"recovered", None, 8, &AtomicBool::new(false))
+            .expect("cell recovery frame");
+        let output = terminal.take_output(usize::MAX).expect("cell recovery output");
+        assert!(output.ends_with(b"recovered"));
+        assert!(!output.windows(b"cells".len()).any(|window| window == b"cells"));
+        assert!(terminal.graphics_cleanup.is_none());
+    }
+}

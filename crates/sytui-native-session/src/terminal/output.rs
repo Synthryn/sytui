@@ -1,0 +1,204 @@
+use std::sync::atomic::{AtomicBool, Ordering};
+
+use sytui_terminal::{
+    KittyFrameEnvelope, SessionError, TerminalIoError, TerminalSize, WritePolicy, WriteReceipt,
+};
+
+use super::{
+    KittyGraphicsCleanup, NativeTerminal, NativeTerminalBackend, PHYSICAL_WRITE_RETRY_DEADLINE_MS,
+};
+use crate::{BindingError, BindingResult};
+
+impl NativeTerminal {
+    #[cfg(test)]
+    pub(crate) fn write_frame(
+        &mut self,
+        bytes: &[u8],
+        maximum_writes: usize,
+        cancel: &AtomicBool,
+    ) -> BindingResult<WriteReceipt> {
+        let envelope = KittyFrameEnvelope::new(bytes.to_vec());
+        self.write_frame_envelope(&envelope, None, maximum_writes, cancel)
+    }
+
+    pub(crate) fn write_frame_envelope(
+        &mut self,
+        envelope: &KittyFrameEnvelope,
+        capability: Option<sytui_terminal::SynchronizedOutputCapability>,
+        maximum_writes: usize,
+        cancel: &AtomicBool,
+    ) -> BindingResult<WriteReceipt> {
+        let maximum_bytes = match &self.backend {
+            NativeTerminalBackend::Physical { maximum_output, .. } => *maximum_output,
+            NativeTerminalBackend::Injected { io, .. } => io.maximum_output()?,
+        };
+        if envelope.len() > maximum_bytes || maximum_writes == 0 {
+            return Err(BindingError::invalid_state(
+                "native terminal output write budget exhausted",
+            ));
+        }
+
+        let policy = WritePolicy::new(maximum_bytes, maximum_writes);
+        let policy = if matches!(self.backend, NativeTerminalBackend::Physical { .. }) {
+            policy.with_retry_deadline_ms(PHYSICAL_WRITE_RETRY_DEADLINE_MS)
+        } else {
+            policy
+        };
+        let result: Result<WriteReceipt, SessionError> = match &mut self.backend {
+            NativeTerminalBackend::Physical { session, .. } => envelope
+                .write_to_with_policy_cancellable(session, capability, policy, || {
+                    cancel.load(Ordering::Acquire)
+                }),
+            NativeTerminalBackend::Injected { session, .. } => envelope
+                .write_to_with_policy_cancellable(session, capability, policy, || {
+                    cancel.load(Ordering::Acquire)
+                }),
+        };
+        let output_fenced = match &self.backend {
+            NativeTerminalBackend::Physical { session, .. } => session.output_is_fenced(),
+            NativeTerminalBackend::Injected { session, .. } => session.output_is_fenced(),
+        };
+        let receipt = result.map_err(|error| match error {
+            SessionError::OutputFenced => BindingError::output_fenced(
+                "native terminal output is fenced; recovery is required",
+            ),
+            _ if output_fenced => BindingError::output_fenced(
+                "native terminal output is fenced; recovery is required",
+            ),
+            SessionError::WriteCancelled => {
+                BindingError::invalid_state("native terminal output cancelled during disposal")
+            }
+            SessionError::WriteLimitExceeded { .. } => {
+                BindingError::invalid_state("native terminal output write budget exhausted")
+            }
+            SessionError::Io(TerminalIoError::WouldBlock) => {
+                BindingError::invalid_state("native terminal output made no progress")
+            }
+            error => BindingError::invalid_state(format!("native terminal output failed: {error}")),
+        })?;
+        if receipt.bytes != envelope.len() {
+            return Err(BindingError::invalid_state(
+                "native terminal output byte count did not match the prepared frame",
+            ));
+        }
+        Ok(receipt)
+    }
+
+    pub(crate) fn clear_output_fence_after_cleanup(&mut self) -> BindingResult<()> {
+        let result = match &mut self.backend {
+            NativeTerminalBackend::Physical { session, .. } => {
+                session.clear_output_fence_after_cleanup()
+            }
+            NativeTerminalBackend::Injected { session, .. } => {
+                session.clear_output_fence_after_cleanup()
+            }
+        };
+        result.map_err(|error| match error {
+            SessionError::OutputFenced => {
+                BindingError::output_fenced("native terminal output cleanup remains fenced")
+            }
+            error => BindingError::invalid_state(format!(
+                "native terminal output cleanup failed: {error}"
+            )),
+        })
+    }
+
+    pub(crate) fn resize(&mut self, columns: u16, rows: u16) -> BindingResult<TerminalSize> {
+        if columns == 0 || rows == 0 {
+            return Err(BindingError::invalid_input("native terminal dimensions must be non-zero"));
+        }
+        let result = match &mut self.backend {
+            NativeTerminalBackend::Physical { session, .. } => session.resize().map_err(|error| {
+                BindingError::invalid_state(format!(
+                    "native physical terminal resize failed: {error}"
+                ))
+            }),
+            NativeTerminalBackend::Injected { session, platform, .. } => {
+                platform.set_size(TerminalSize::new(columns, rows))?;
+                session.resize().map_err(|error| {
+                    BindingError::invalid_state(format!(
+                        "injected native terminal resize failed: {error}"
+                    ))
+                })
+            }
+        };
+        if result.is_ok() {
+            self.trusted_graphics = None;
+            self.runtime_kitty_frames.clear();
+            self.graphics.invalidate_cell_cache();
+            self.resize_generation = self.resize_generation.saturating_add(1);
+            #[cfg(test)]
+            if self.test_graphics {
+                self.refresh_trusted_graphics_for_worker()?;
+            }
+            if (self.geometry_probe.is_some() || self.kitty_probe.is_some())
+                && self.reset_graphics_probes_after_resize().is_err()
+            {
+                self.disable_graphics_probes();
+            }
+        }
+        result
+    }
+
+    pub(crate) fn take_output(&self, maximum: usize) -> BindingResult<Vec<u8>> {
+        match &self.backend {
+            NativeTerminalBackend::Physical { .. } => Ok(Vec::new()),
+            NativeTerminalBackend::Injected { io, .. } => io.take_output(maximum),
+        }
+    }
+
+    pub(crate) fn maximum_output(&self) -> BindingResult<usize> {
+        match &self.backend {
+            NativeTerminalBackend::Physical { maximum_output, .. } => Ok(*maximum_output),
+            NativeTerminalBackend::Injected { io, .. } => io.maximum_output(),
+        }
+    }
+
+    pub(crate) fn close(&mut self) -> BindingResult<()> {
+        let cancel = AtomicBool::new(false);
+        let maximum_writes = self.maximum_output()?.max(1);
+        self.recover_graphics_cleanup(maximum_writes, &cancel)?;
+        if self.graphics.has_state() {
+            let maximum_output = self.maximum_output()?;
+            let generation = self.probe_generation();
+            let (candidate, envelope) = self
+                .graphics
+                .prepare_cleanup_for_generation(&[], maximum_output, &generation)
+                .map_err(|error| {
+                    BindingError::invalid_input(format!("native graphics cleanup failed: {error}"))
+                })?;
+            match self.write_frame_envelope(&envelope, None, maximum_writes, &cancel) {
+                Ok(_) => self.graphics = candidate,
+                Err(error) => {
+                    let generation = self.probe_generation();
+                    self.graphics_cleanup = Some(KittyGraphicsCleanup {
+                        source_route_generation: generation.route().to_owned(),
+                        candidate,
+                        envelope,
+                    });
+                    return Err(error);
+                }
+            }
+        }
+        match &mut self.backend {
+            NativeTerminalBackend::Physical { session, .. } => session
+                .close()
+                .map_err(|error| {
+                    BindingError::internal(format!(
+                        "native physical terminal restore failed: {error}"
+                    ))
+                })
+                .map(|_| ()),
+            NativeTerminalBackend::Injected { session, io, platform } => {
+                session.close().map_err(|error| {
+                    BindingError::internal(format!(
+                        "injected native terminal restore failed: {error}"
+                    ))
+                })?;
+                io.close()?;
+                platform.close()?;
+                Ok(())
+            }
+        }
+    }
+}

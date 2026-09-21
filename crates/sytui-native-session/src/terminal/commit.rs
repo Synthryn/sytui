@@ -1,0 +1,255 @@
+use std::sync::atomic::AtomicBool;
+
+use sytui_terminal::{
+    KittyFrameGeometry, KittyFramePlacement, KittyFramePlan, KittyFrameResource, WriteReceipt,
+};
+
+use super::{CommittedFrameError, KittyGraphicsCleanup, NativeTerminal};
+use crate::BindingError;
+
+impl NativeTerminal {
+    pub(crate) fn lower_committed_graphics(
+        &self,
+        graphics: &sytui_engine::GraphicsFramePlan,
+        cell_bytes: usize,
+        maximum_output: usize,
+    ) -> Option<KittyFramePlan> {
+        let evidence = self.trusted_graphics_evidence()?;
+        let identity = graphics.geometry()?;
+        let pixel_geometry = graphics.pixel_geometry()?;
+        let generation = self.probe_generation();
+        let size = self.session_size();
+        let cell = evidence.geometry.observed.cell_dimensions?;
+        let window = evidence.geometry.observed.window_pixels?;
+        if identity.generation().session() != generation.session()
+            || identity.generation().route() != generation.route()
+            || identity.generation().resize() != evidence.resize_generation
+            || identity.viewport().columns != u32::from(size.columns)
+            || identity.viewport().rows != u32::from(size.rows)
+            || identity.cell_dimensions().width() != cell.width
+            || identity.cell_dimensions().height() != cell.height
+            || identity.window_pixels().width() != window.width
+            || identity.window_pixels().height() != window.height
+            || pixel_geometry.identity() != identity.clone()
+        {
+            return None;
+        }
+        let mut plan = KittyFramePlan {
+            geometry: KittyFrameGeometry {
+                session_generation: generation.session(),
+                route_generation: generation.route().to_owned(),
+                resize_generation: identity.generation().resize(),
+                columns: u16::try_from(identity.viewport().columns).ok()?,
+                rows: u16::try_from(identity.viewport().rows).ok()?,
+                cell_width: cell.width,
+                cell_height: cell.height,
+                window_width: window.width,
+                window_height: window.height,
+            },
+            resources: Vec::new(),
+            placements: Vec::with_capacity(graphics.placements().len()),
+        };
+        for placement in graphics.placements() {
+            let destination = placement.destination();
+            let visible_destination =
+                if graphics.admits_placement_source_order(placement.source_order()) {
+                    placement.visible_destination()
+                } else {
+                    None
+                };
+            plan.placements.push(KittyFramePlacement {
+                id: placement.id(),
+                resource_id: placement.resource().get(),
+                resource_generation: placement.resource().generation(),
+                destination: sytui_protocol::ClipRect::new(
+                    destination.x,
+                    destination.y,
+                    destination.width,
+                    destination.height,
+                ),
+                visible_destination: visible_destination.map(|visible| {
+                    sytui_protocol::ClipRect::new(
+                        visible.x,
+                        visible.y,
+                        visible.width,
+                        visible.height,
+                    )
+                }),
+                crop: placement.crop().map(|crop| {
+                    sytui_terminal::CropRect::new(crop.x, crop.y, crop.width, crop.height)
+                }),
+                z_index: placement.z_index(),
+                source_order: u64::try_from(placement.source_order()).ok()?,
+                alpha: 255,
+                text_layer: sytui_terminal::PlacementTextLayer::BelowText,
+            });
+        }
+        let (resources, aggregate) = resident_graphics_resources(graphics, &plan)?;
+        let estimate = aggregate.checked_mul(2)?.checked_add(cell_bytes)?.checked_add(
+            plan.placements
+                .iter()
+                .filter(|placement| placement.visible_destination.is_some())
+                .count()
+                .checked_mul(512)?,
+        )?;
+        if estimate > maximum_output {
+            return None;
+        }
+        plan.resources = resources;
+        Some(plan)
+    }
+
+    pub(crate) fn write_committed_graphics_frame(
+        &mut self,
+        cell_bytes: &[u8],
+        graphics: Option<&sytui_engine::GraphicsFramePlan>,
+        maximum_writes: usize,
+        cancel: &AtomicBool,
+    ) -> Result<WriteReceipt, CommittedFrameError> {
+        self.poll_runtime_kitty_replies().map_err(CommittedFrameError::Output)?;
+        self.recover_graphics_cleanup(maximum_writes, cancel)
+            .map_err(CommittedFrameError::Output)?;
+        let maximum_output = self.maximum_output().map_err(CommittedFrameError::Preparation)?;
+        let maximum_encoded_bytes = graphics
+            .map_or(sytui_terminal::MAX_KITTY_ENCODED_BYTES, |graphics| {
+                graphics.budget().max_encoded_bytes
+            });
+        let plan = graphics.and_then(|graphics| {
+            if graphics.is_cell_only_fallback() {
+                return None;
+            }
+            // A plan with only near-visible resources has no immediate
+            // placement output but still needs the bridge to warm its
+            // bounded image residency for the next virtualized scroll.
+            if graphics.is_noop() && graphics.resources().is_empty() {
+                None
+            } else {
+                self.lower_committed_graphics(graphics, cell_bytes.len(), maximum_output)
+            }
+        });
+        let Some(plan) = plan else {
+            let source = self.graphics.clone();
+            let generation = self.probe_generation();
+            let (candidate, envelope) = self
+                .graphics
+                .prepare_cleanup_for_generation(cell_bytes, maximum_output, &generation)
+                .map_err(|error| {
+                    CommittedFrameError::Preparation(BindingError::invalid_input(format!(
+                        "native graphics cleanup failed: {error}"
+                    )))
+                })?;
+            // A failed cell write cannot be repaired by replaying the same
+            // bytes before a full recovery frame. Retain only graphics
+            // cleanup; the next attempted frame supplies its own cells.
+            let (failure_candidate, failure_envelope) = self
+                .graphics
+                .prepare_cleanup_for_generation(&[], maximum_output, &generation)
+                .map_err(|error| {
+                    CommittedFrameError::Preparation(BindingError::invalid_input(format!(
+                        "native graphics failure cleanup failed: {error}"
+                    )))
+                })?;
+            let receipt = match self.write_frame_envelope(&envelope, None, maximum_writes, cancel) {
+                Ok(receipt) => receipt,
+                Err(error) => {
+                    let generation = self.probe_generation();
+                    self.graphics_cleanup = Some(KittyGraphicsCleanup {
+                        source_route_generation: generation.route().to_owned(),
+                        candidate: failure_candidate,
+                        envelope: failure_envelope,
+                    });
+                    return Err(CommittedFrameError::Output(error));
+                }
+            };
+            self.graphics = candidate;
+            self.retain_runtime_kitty_frame(&envelope, source, self.graphics.clone())
+                .map_err(CommittedFrameError::Output)?;
+            return Ok(receipt);
+        };
+        let Some(trusted) = self.trusted_graphics_evidence() else {
+            return Err(CommittedFrameError::Preparation(BindingError::invalid_state(
+                "native terminal graphics evidence is unavailable",
+            )));
+        };
+        let trusted_geometry = trusted.geometry.clone();
+        let trusted_graphics = trusted.graphics.clone();
+        let source = self.graphics.clone();
+        self.reserve_graphics_upload().map_err(CommittedFrameError::Preparation)?;
+        let result = (|| -> Result<WriteReceipt, CommittedFrameError> {
+            let (candidate, envelope) = self
+                .graphics
+                .prepare_with_graphics_budget(
+                    cell_bytes,
+                    &plan,
+                    Some(&trusted_geometry),
+                    Some(&trusted_graphics),
+                    maximum_output,
+                    maximum_encoded_bytes,
+                )
+                .map_err(|error| {
+                    CommittedFrameError::Preparation(BindingError::invalid_input(format!(
+                        "native graphics frame assembly failed: {error}"
+                    )))
+                })?;
+            let failure_cleanup = self
+                .prepare_graphics_failure_cleanup(&candidate, maximum_output)
+                .map_err(CommittedFrameError::Preparation)?;
+            let receipt = match self.write_frame_envelope(&envelope, None, maximum_writes, cancel) {
+                Ok(receipt) => receipt,
+                Err(error) => {
+                    // A one-chunk transfer can fail without setting the session
+                    // fence even though the terminal may retain its image id.
+                    // Retain a bounded delete candidate for every failed frame;
+                    // the next write clears it only after cleanup succeeds.
+                    if let Some(cleanup) = failure_cleanup {
+                        self.graphics_cleanup = Some(cleanup);
+                    }
+                    return Err(CommittedFrameError::Output(error));
+                }
+            };
+            self.graphics = candidate;
+            self.retain_runtime_kitty_frame(&envelope, source, self.graphics.clone())
+                .map_err(CommittedFrameError::Output)?;
+            Ok(receipt)
+        })();
+        self.release_graphics_upload();
+        result
+    }
+}
+
+fn resident_graphics_resources(
+    graphics: &sytui_engine::GraphicsFramePlan,
+    plan: &KittyFramePlan,
+) -> Option<(Vec<KittyFrameResource>, usize)> {
+    let resident_resource_keys = plan.resident_resource_keys();
+    let resident_resources = plan
+        .placements
+        .iter()
+        .filter(|placement| {
+            resident_resource_keys.contains(&(placement.resource_id, placement.resource_generation))
+                && graphics.placements().iter().any(|source| {
+                    source.id() == placement.id
+                        && graphics.admits_placement_source_order(source.source_order())
+                })
+        })
+        .map(|placement| (placement.resource_id, placement.resource_generation))
+        .collect::<std::collections::BTreeSet<_>>();
+    let mut resources = Vec::new();
+    let mut bytes = 0_usize;
+    for resource in graphics.resources() {
+        if !resident_resources
+            .contains(&(resource.resource().get(), resource.resource().generation()))
+        {
+            continue;
+        }
+        bytes = bytes.checked_add(resource.rgba().len())?;
+        resources.push(KittyFrameResource {
+            id: resource.resource().get(),
+            generation: resource.resource().generation(),
+            width: resource.width(),
+            height: resource.height(),
+            rgba: resource.rgba().to_owned(),
+        });
+    }
+    Some((resources, bytes))
+}
