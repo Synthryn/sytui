@@ -259,6 +259,42 @@ describe("native component frame source ownership", () => {
 });
 
 describe("applied native frame cache", () => {
+  it("builds one frame for a reused applied commit", () => {
+    const semantic = requiredSemantic(View({ id: 141n, children: Text({ id: 142n, text: "x" }) }));
+    const geometry = nativeGeometry([placement("141", "501"), placement("142", "502")]);
+    const owner = Object.freeze({});
+    const native = nativeFrame("502");
+    let builds = 0;
+    const project = (): ReturnType<typeof nativeCellFrame> => {
+      builds += 1;
+      return nativeCellFrame(semantic, native, "1", HASH, HASH, geometry);
+    };
+
+    const first = cachedNativeCellFrame(
+      owner,
+      semantic.scene,
+      native,
+      "1",
+      HASH,
+      HASH,
+      geometry,
+      project,
+    );
+    const repeated = cachedNativeCellFrame(
+      owner,
+      semantic.scene,
+      native,
+      "1",
+      HASH,
+      HASH,
+      geometry,
+      project,
+    );
+
+    expect(repeated).toBe(first);
+    expect(builds).toBe(1);
+  });
+
   it("does not cache projections with mutable mask bytes", () => {
     const semantic = requiredSemantic(View({ id: 151n, children: Text({ id: 152n, text: "x" }) }));
     const geometry = nativeGeometry([placement("151", "601"), placement("152", "602")]);
