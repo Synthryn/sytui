@@ -1,0 +1,217 @@
+use super::super::*;
+
+pub(crate) const WORKER_STARTUP_TIMEOUT: Duration = Duration::from_secs(5);
+pub(crate) const WORKER_SHUTDOWN_TIMEOUT: Duration = Duration::from_millis(100);
+pub(crate) const COMPLETION_WAIT_TIMEOUT: Duration = Duration::from_secs(5);
+
+#[expect(
+    clippy::disallowed_methods,
+    reason = "The synchronous compatibility wait needs a real monotonic deadline for Condvar timeouts."
+)]
+pub(crate) fn completion_deadline() -> Instant {
+    Instant::now() + COMPLETION_WAIT_TIMEOUT
+}
+
+#[expect(
+    clippy::disallowed_methods,
+    reason = "The synchronous compatibility wait needs a real monotonic deadline for Condvar timeouts."
+)]
+pub(crate) fn remaining_completion_time(deadline: Instant) -> Duration {
+    deadline.saturating_duration_since(Instant::now())
+}
+
+#[expect(
+    clippy::disallowed_methods,
+    reason = "The worker shutdown boundary needs a real monotonic deadline for Condvar timeouts."
+)]
+pub(crate) fn shutdown_deadline() -> Instant {
+    Instant::now() + WORKER_SHUTDOWN_TIMEOUT
+}
+
+#[expect(
+    clippy::disallowed_methods,
+    reason = "The worker shutdown boundary needs a real monotonic deadline for Condvar timeouts."
+)]
+pub(crate) fn remaining_shutdown_time(deadline: Instant) -> Duration {
+    deadline.saturating_duration_since(Instant::now())
+}
+
+pub(crate) const DEFAULT_EVENT_LIMIT: usize = MAX_PENDING_COMMITS as usize;
+/// Maximum resident payload retained by admitted, not-yet-settled work.
+///
+/// Completed commit payloads use the terminal output budget separately. Keep
+/// pending work on the same bounded native-memory scale without changing the
+/// protocol's count limits.
+pub(crate) const DEFAULT_PENDING_WORK_BYTES: usize = DEFAULT_OUTPUT_BYTES;
+// A standard-library BTree node is allocated in partially filled chunks. A
+// per-entry floor keeps sparse maps conservative instead of charging only the
+// key/value pair and a few pointers.
+pub(crate) const BTREE_NODE_ALLOCATION_FLOOR: usize = 1_024;
+pub(crate) const MAX_TARGET_BINDINGS: usize = 65_536;
+pub(crate) const MAX_NATIVE_TEST_HIT_MASK_BYTES: usize = MAX_EVENT_BYTES as usize;
+pub(crate) const NATIVE_ENGINE_MAX_RECORDS: u32 = 8_192;
+pub(crate) const MAX_CAPABILITY_EVIDENCE: usize = 256;
+pub(crate) const MAX_CAPABILITY_FIELD_BYTES: usize = 128;
+pub(crate) const MAX_PROFILE_NAME_BYTES: usize = 128;
+#[cfg(test)]
+pub(crate) static PHYSICAL_TERMINAL_TEST_LOCK: Mutex<()> = Mutex::new(());
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum DisposalPhase {
+    Open,
+    Closing { attempt: u64, owner: std::thread::ThreadId },
+    Closed,
+}
+
+#[derive(Debug)]
+pub(crate) struct DisposalState {
+    pub(crate) phase: DisposalPhase,
+    pub(crate) next_attempt: u64,
+    pub(crate) last_outcome: Option<(u64, BindingResult<()>)>,
+    pub(crate) waiters: usize,
+}
+
+#[derive(Debug)]
+pub(crate) struct DisposalGate {
+    pub(crate) state: Mutex<DisposalState>,
+    pub(crate) changed: Condvar,
+}
+
+impl Default for DisposalGate {
+    fn default() -> Self {
+        Self {
+            state: Mutex::new(DisposalState {
+                phase: DisposalPhase::Open,
+                next_attempt: 0,
+                last_outcome: None,
+                waiters: 0,
+            }),
+            changed: Condvar::new(),
+        }
+    }
+}
+
+impl DisposalGate {
+    pub(crate) fn run<F>(&self, cleanup: F) -> BindingResult<()>
+    where
+        F: FnOnce() -> BindingResult<()>,
+    {
+        let owner = std::thread::current().id();
+        let mut waiting_for = None;
+        let attempt = {
+            let mut state = self
+                .state
+                .lock()
+                .map_err(|_| BindingError::internal("native session disposal lock is poisoned"))?;
+            loop {
+                match state.phase {
+                    DisposalPhase::Closed => return Ok(()),
+                    DisposalPhase::Open => {
+                        if state.waiters != 0 {
+                            if let Some((completed, outcome)) = state.last_outcome.as_ref() {
+                                if *completed == state.next_attempt {
+                                    return outcome.clone();
+                                }
+                            }
+                        }
+                        let attempt = state.next_attempt.checked_add(1).ok_or_else(|| {
+                            BindingError::internal("native session disposal attempt was exhausted")
+                        })?;
+                        state.next_attempt = attempt;
+                        state.phase = DisposalPhase::Closing { attempt, owner };
+                        break attempt;
+                    }
+                    DisposalPhase::Closing { attempt, owner: active_owner } => {
+                        if active_owner == owner {
+                            return Ok(());
+                        }
+                        if waiting_for.is_none() {
+                            state.waiters = state.waiters.saturating_add(1);
+                            waiting_for = Some(attempt);
+                        }
+                        state = self.changed.wait(state).map_err(|_| {
+                            BindingError::internal("native session disposal lock is poisoned")
+                        })?;
+                        if let Some((completed, outcome)) = state.last_outcome.as_ref() {
+                            if *completed == attempt {
+                                let outcome = outcome.clone();
+                                state.waiters = state.waiters.saturating_sub(1);
+                                return outcome;
+                            }
+                        }
+                    }
+                }
+            }
+        };
+
+        let outcome = cleanup();
+        let mut state = self
+            .state
+            .lock()
+            .map_err(|_| BindingError::internal("native session disposal lock is poisoned"))?;
+        state.last_outcome = Some((attempt, outcome.clone()));
+        state.phase = if outcome.is_ok() { DisposalPhase::Closed } else { DisposalPhase::Open };
+        self.changed.notify_all();
+        outcome
+    }
+}
+
+#[cfg(test)]
+mod disposal_gate_tests {
+    use std::sync::Arc;
+
+    use super::DisposalGate;
+
+    #[test]
+    fn reentrant_disposal_is_a_noop_for_the_active_owner() {
+        let gate = Arc::new(DisposalGate::default());
+        let nested = Arc::clone(&gate);
+        let result = gate.run(|| {
+            assert_eq!(nested.run(|| Ok(())), Ok(()));
+            Ok(())
+        });
+
+        assert_eq!(result, Ok(()));
+    }
+}
+
+pub(crate) fn output_recovery_error() -> BindingError {
+    BindingError::invalid_state(
+        "native terminal output is desynchronized; submit a full-frame recovery commit",
+    )
+}
+
+pub(crate) enum WakeHandlerInner {
+    #[cfg(feature = "napi")]
+    Native(ThreadsafeFunction<(), (), (), Status>),
+    #[cfg(not(feature = "napi"))]
+    #[expect(dead_code, reason = "The standalone boundary never installs a host wake handler.")]
+    Standalone,
+    #[cfg(test)]
+    Test(Arc<AtomicU64>),
+}
+
+pub(crate) type WakeHandler = Arc<WakeHandlerInner>;
+
+#[cfg(test)]
+pub(crate) struct WakeDispatchHook {
+    pub(crate) armed: AtomicBool,
+    pub(crate) entered: Arc<std::sync::Barrier>,
+    pub(crate) release: Arc<std::sync::Barrier>,
+}
+
+#[cfg(test)]
+impl WakeDispatchHook {
+    pub(crate) fn wait_if_armed(&self) {
+        if self.armed.swap(false, Ordering::AcqRel) {
+            self.entered.wait();
+            self.release.wait();
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct SemanticEvent {
+    pub(crate) transaction: u64,
+    pub(crate) node_count: usize,
+}

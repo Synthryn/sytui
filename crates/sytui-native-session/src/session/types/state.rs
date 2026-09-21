@@ -1,0 +1,416 @@
+use super::super::*;
+use super::*;
+
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "Session admission and lifecycle gates are independent state bits."
+)]
+pub(crate) struct SessionState {
+    pub(crate) disposed: bool,
+    pub(crate) worker_failure: Option<BindingError>,
+    pub(crate) output_desynchronized: bool,
+    pub(crate) full_frame_pending: bool,
+    pub(crate) recovery_transaction: Option<u64>,
+    pub(crate) work: VecDeque<PendingWork>,
+    pub(crate) completed: VecDeque<CompletedCommit>,
+    #[cfg(feature = "standalone")]
+    pub(crate) worker_completion_receipts: BTreeMap<u64, WorkerCompletionReceiptState>,
+    #[cfg(feature = "standalone")]
+    pub(crate) worker_completion_probe_enabled: bool,
+    pub(crate) completed_input: VecDeque<CompletedInput>,
+    pub(crate) in_flight: usize,
+    pub(crate) in_flight_commits: usize,
+    pub(crate) in_flight_input: usize,
+    pub(crate) event_limit: usize,
+    pub(crate) input_parser: InputParser,
+    pub(crate) assembler: Option<TerminalEventAssembler>,
+    pub(crate) frame_columns: u16,
+    pub(crate) frame_rows: u16,
+    pub(crate) next_input_timestamp: u64,
+    pub(crate) input_deadline_generation: u64,
+    pub(crate) next_input_admission: u64,
+    pub(crate) last_frame_revision: Option<u64>,
+    pub(crate) last_applied_commit: Option<AppliedCommit>,
+    pub(crate) last_input_observation: Option<NativeInputObservation>,
+    pub(crate) last_event_observations: Vec<NativeEventObservation>,
+    pub(crate) terminal_observation: Option<NativeTerminalObservation>,
+    #[cfg(test)]
+    pub(crate) last_graphics: Option<GraphicsFramePlan>,
+    pub(crate) last_failed_commit_transaction: Option<u64>,
+    pub(crate) last_failed_commit_requires_recovery: bool,
+    pub(crate) output: VecDeque<OutputRecord>,
+    pub(crate) maximum_output: usize,
+    pub(crate) completed_event_bytes: usize,
+    pub(crate) maximum_pending_work_bytes: usize,
+    pub(crate) pending_work_bytes: usize,
+}
+
+impl Default for SessionState {
+    fn default() -> Self {
+        Self::with_event_limit(DEFAULT_EVENT_LIMIT)
+    }
+}
+
+impl SessionState {
+    pub(crate) fn with_event_limit(event_limit: usize) -> Self {
+        let assembler =
+            SessionId::new(1).ok().and_then(|session| TerminalEventAssembler::new(session).ok());
+        Self {
+            disposed: false,
+            worker_failure: None,
+            output_desynchronized: false,
+            full_frame_pending: false,
+            recovery_transaction: None,
+            work: VecDeque::new(),
+            completed: VecDeque::new(),
+            #[cfg(feature = "standalone")]
+            worker_completion_receipts: BTreeMap::new(),
+            #[cfg(feature = "standalone")]
+            worker_completion_probe_enabled: false,
+            completed_input: VecDeque::new(),
+            in_flight: 0,
+            in_flight_commits: 0,
+            in_flight_input: 0,
+            event_limit: event_limit.max(1),
+            input_parser: InputParser::new(),
+            assembler,
+            frame_columns: DEFAULT_COLUMNS,
+            frame_rows: DEFAULT_ROWS,
+            next_input_timestamp: 1,
+            input_deadline_generation: 0,
+            next_input_admission: 1,
+            last_frame_revision: None,
+            last_applied_commit: None,
+            last_input_observation: None,
+            last_event_observations: Vec::new(),
+            terminal_observation: None,
+            #[cfg(test)]
+            last_graphics: None,
+            last_failed_commit_transaction: None,
+            last_failed_commit_requires_recovery: false,
+            output: VecDeque::new(),
+            maximum_output: DEFAULT_OUTPUT_BYTES,
+            completed_event_bytes: 0,
+            maximum_pending_work_bytes: DEFAULT_PENDING_WORK_BYTES,
+            pending_work_bytes: 0,
+        }
+    }
+}
+
+impl SessionState {
+    pub(crate) fn dispose(&mut self) -> BindingResult<()> {
+        if self.disposed {
+            return Err(BindingError::invalid_state("native session is already disposed"));
+        }
+
+        self.disposed = true;
+        self.work.clear();
+        self.last_applied_commit = None;
+        self.clear_completed();
+        self.completed_input.clear();
+        self.pending_work_bytes = 0;
+        self.in_flight = 0;
+        self.in_flight_commits = 0;
+        self.in_flight_input = 0;
+        self.input_parser.clear();
+        self.assembler = None;
+        self.last_frame_revision = None;
+        self.last_input_observation = None;
+        self.last_event_observations.clear();
+        self.terminal_observation = None;
+        #[cfg(test)]
+        {
+            self.last_graphics = None;
+        }
+        self.next_input_timestamp = 1;
+        self.input_deadline_generation = 0;
+        self.next_input_admission = 1;
+        self.output.clear();
+        self.full_frame_pending = false;
+        self.recovery_transaction = None;
+        self.last_failed_commit_transaction = None;
+        self.last_failed_commit_requires_recovery = false;
+        Ok(())
+    }
+
+    pub(crate) fn clear_completed(&mut self) {
+        self.completed.clear();
+        #[cfg(feature = "standalone")]
+        self.worker_completion_receipts.clear();
+        #[cfg(feature = "standalone")]
+        {
+            self.worker_completion_probe_enabled = false;
+        }
+        self.completed_event_bytes =
+            self.last_applied_commit.as_ref().map_or(0, |applied| applied.applied_resident_bytes);
+    }
+
+    pub(crate) fn take_completed_front(&mut self) -> BindingResult<Option<CompletedCommit>> {
+        let Some(completed) = self.completed.front() else { return Ok(None) };
+        let resident_bytes = completed.resident_bytes();
+        let retained_applied_bytes = match completed {
+            CompletedCommit::Event { event, applied_resident_bytes, .. }
+                if self.last_applied_commit.as_ref().is_some_and(|applied| {
+                    event
+                        .applied
+                        .as_ref()
+                        .is_some_and(|candidate| Arc::ptr_eq(&applied.applied, candidate))
+                }) =>
+            {
+                *applied_resident_bytes
+            }
+            CompletedCommit::Event { .. } | CompletedCommit::Error(_) => 0,
+        };
+        let released_bytes =
+            resident_bytes.checked_sub(retained_applied_bytes).ok_or_else(|| {
+                BindingError::internal(
+                    "native completed event resident-byte accounting underflowed",
+                )
+            })?;
+        let remaining =
+            self.completed_event_bytes.checked_sub(released_bytes).ok_or_else(|| {
+                BindingError::internal(
+                    "native completed event resident-byte accounting underflowed",
+                )
+            })?;
+        let completed = self.completed.pop_front().ok_or_else(|| {
+            BindingError::internal("native completion queue changed while draining")
+        })?;
+        #[cfg(feature = "standalone")]
+        if let CompletedCommit::Event { event, .. } = &completed {
+            if let Ok(transaction) = event.transaction.parse::<u64>() {
+                self.worker_completion_receipts.remove(&transaction);
+            }
+        }
+        self.completed_event_bytes = remaining;
+        Ok(Some(completed))
+    }
+
+    pub(crate) fn reserve_completed_event(&mut self, resident_bytes: usize) -> BindingResult<()> {
+        let next = self.completed_event_bytes.checked_add(resident_bytes).ok_or_else(|| {
+            BindingError::internal("native completed event resident-byte accounting overflowed")
+        })?;
+        if next > self.maximum_output {
+            return Err(BindingError::invalid_state(format!(
+                "native completed frame payload exceeds resident byte limit ({} > {})",
+                next, self.maximum_output
+            )));
+        }
+        self.completed_event_bytes = next;
+        Ok(())
+    }
+
+    pub(crate) fn release_completed_event(&mut self, resident_bytes: usize) -> BindingResult<()> {
+        self.completed_event_bytes =
+            self.completed_event_bytes.checked_sub(resident_bytes).ok_or_else(|| {
+                BindingError::internal(
+                    "native completed event resident-byte accounting underflowed",
+                )
+            })?;
+        Ok(())
+    }
+
+    pub(crate) fn checked_pending_work_total(&self, additional: usize) -> BindingResult<usize> {
+        let next = self.pending_work_bytes.checked_add(additional).ok_or_else(|| {
+            BindingError::internal("native pending work resident-byte accounting overflowed")
+        })?;
+        if next > self.maximum_pending_work_bytes {
+            return Err(BindingError::invalid_state(format!(
+                "native pending work exceeds resident byte limit ({} > {})",
+                next, self.maximum_pending_work_bytes
+            )));
+        }
+        Ok(next)
+    }
+
+    pub(crate) fn release_pending_work(&mut self, resident_bytes: usize) -> BindingResult<()> {
+        self.pending_work_bytes =
+            self.pending_work_bytes.checked_sub(resident_bytes).ok_or_else(|| {
+                BindingError::internal("native pending work resident-byte accounting underflowed")
+            })?;
+        Ok(())
+    }
+
+    pub(crate) fn replace_pending_work_resident(
+        &mut self,
+        previous_bytes: usize,
+        next_bytes: usize,
+    ) -> BindingResult<()> {
+        let without_previous =
+            self.pending_work_bytes.checked_sub(previous_bytes).ok_or_else(|| {
+                BindingError::internal("native pending work resident-byte accounting underflowed")
+            })?;
+        let next = without_previous.checked_add(next_bytes).ok_or_else(|| {
+            BindingError::internal("native pending work resident-byte accounting overflowed")
+        })?;
+        if next > self.maximum_pending_work_bytes {
+            return Err(BindingError::invalid_state(format!(
+                "native pending work exceeds resident byte limit ({} > {})",
+                next, self.maximum_pending_work_bytes
+            )));
+        }
+        self.pending_work_bytes = next;
+        Ok(())
+    }
+
+    pub(crate) fn replace_last_applied_commit(&mut self, next: AppliedCommit) -> BindingResult<()> {
+        let previous_bytes = self.last_applied_commit.as_ref().and_then(|previous| {
+            let retained_by_completion = self.completed.iter().any(|completion| {
+                completion.applied().is_some_and(|applied| Arc::ptr_eq(&previous.applied, applied))
+            });
+            (!retained_by_completion).then_some(previous.applied_resident_bytes)
+        });
+        if let Some(previous_bytes) = previous_bytes {
+            self.release_completed_event(previous_bytes)?;
+        }
+        self.last_applied_commit = Some(next);
+        Ok(())
+    }
+
+    pub(crate) fn has_pending_work(&self) -> bool {
+        self.pending_work_len() > 0
+    }
+
+    pub(crate) fn pending_work_len(&self) -> usize {
+        self.work
+            .len()
+            .saturating_add(self.in_flight)
+            .saturating_add(self.completed.len())
+            .saturating_add(self.completed_input.len())
+    }
+
+    pub(crate) fn pending_commit_len(&self) -> usize {
+        self.work
+            .iter()
+            .filter(|work| matches!(work, PendingWork::Commit(_)))
+            .count()
+            .saturating_add(self.in_flight_commits)
+            .saturating_add(self.completed.len())
+    }
+
+    #[cfg(feature = "standalone")]
+    pub(crate) fn completed_event_visible(&self, completion: &CompletedCommit) -> bool {
+        match completion {
+            CompletedCommit::Error(_) => true,
+            CompletedCommit::Event { event, .. } => {
+                if !self.worker_completion_probe_enabled {
+                    return true;
+                }
+                event.transaction.parse::<u64>().ok().is_some_and(|transaction| {
+                    self.worker_completion_receipts
+                        .get(&transaction)
+                        .is_some_and(|state| state.ready_signaled)
+                })
+            }
+        }
+    }
+
+    #[cfg(not(feature = "standalone"))]
+    pub(crate) fn completed_event_visible(_: &Self, _: &CompletedCommit) -> bool {
+        true
+    }
+
+    pub(crate) fn completed_event_visible_len(&self) -> usize {
+        self.completed
+            .iter()
+            .take_while(|completion| Self::completed_event_visible(self, completion))
+            .count()
+    }
+
+    pub(crate) fn pending_input_len(&self) -> usize {
+        self.work
+            .iter()
+            .filter(|work| matches!(work, PendingWork::Input(_) | PendingWork::Resize { .. }))
+            .count()
+            .saturating_add(self.in_flight_input)
+            .saturating_add(self.completed_input.len())
+    }
+
+    pub(crate) fn pending_output_bytes(&self) -> usize {
+        self.output.iter().fold(0usize, |total, record| {
+            total.saturating_add(record.bytes.len().saturating_sub(record.offset))
+        })
+    }
+
+    pub(crate) fn assembler(&self) -> BindingResult<&TerminalEventAssembler> {
+        self.assembler
+            .as_ref()
+            .ok_or_else(|| BindingError::internal("native event assembler is unavailable"))
+    }
+
+    pub(crate) fn has_ready_work(&self) -> bool {
+        !self.completed.is_empty() || !self.completed_input.is_empty()
+    }
+
+    pub(crate) fn ensure_worker_available(&self) -> BindingResult<()> {
+        self.worker_failure.clone().map_or(Ok(()), Err)
+    }
+
+    pub(crate) fn ensure_output_synchronized(&self) -> BindingResult<()> {
+        if self.output_desynchronized { Err(output_recovery_error()) } else { Ok(()) }
+    }
+
+    pub(crate) fn ensure_input_drain_available(&self) -> BindingResult<()> {
+        if self.output_desynchronized
+            && (self.worker_failure.is_none()
+                || self
+                    .completed_input
+                    .iter()
+                    .any(|result| matches!(result, CompletedInput::Event(_))))
+        {
+            return Err(output_recovery_error());
+        }
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod pending_work_accounting_tests {
+    use super::super::super::worker::replace_pending_input_context;
+    use super::{
+        CommitContext, DEFAULT_PENDING_WORK_BYTES, InputEvent, PendingInput, SessionState,
+        TerminalInputEvent, pending_input_resident_bytes,
+    };
+
+    fn pending_input(context: CommitContext) -> PendingInput {
+        let mut pending = PendingInput {
+            protocol_event: None,
+            record: TerminalInputEvent {
+                session_generation: 1,
+                route_generation: String::from("1"),
+                event: InputEvent::Eof,
+            },
+            sequence: 1,
+            target: None,
+            hit_test: None,
+            admission_id: 1,
+            transaction: 0,
+            context,
+            pixel_authority_epoch: 1,
+            resident_bytes: 0,
+        };
+        pending.resident_bytes = pending_input_resident_bytes(&pending).expect("resident bytes");
+        pending
+    }
+
+    #[test]
+    fn replacement_budget_rejects_before_context_installation() {
+        let mut state = SessionState::with_event_limit(2);
+        let mut pending = pending_input(CommitContext::default());
+        let previous_bytes = pending.resident_bytes;
+        let previous_context = pending.context.clone();
+        state.pending_work_bytes = previous_bytes;
+        let oversized = CommitContext {
+            frame: Some("x".repeat(DEFAULT_PENDING_WORK_BYTES + 1)),
+            ..CommitContext::default()
+        };
+
+        let error = replace_pending_input_context(&mut state, &mut pending, &oversized)
+            .expect_err("replacement must fail before admission");
+
+        assert!(error.message().contains("pending work"));
+        assert_eq!(state.pending_work_bytes, previous_bytes);
+        assert_eq!(pending.resident_bytes, previous_bytes);
+        assert_eq!(pending.context.frame, previous_context.frame);
+    }
+}
