@@ -1,0 +1,151 @@
+import { resolveThemePaint, type CompiledDeclaredStyle, type StyleRichPaintIR } from "@sytui/core";
+import type { DeclaredStyle } from "@sytui/spec";
+
+import { borderWidthsForNative } from "./style-rich.ts";
+import { recordValue } from "./semantic-values.ts";
+import type { SemanticNativePresentation } from "./semantic-native-source.ts";
+import type { UIPropValue } from "./types.ts";
+
+export function lowerNativeStyle(
+  value: UIPropValue | undefined,
+  presentation: SemanticNativePresentation,
+): UIPropValue | undefined {
+  const source = recordValue(value);
+  const paint = recordValue(source?.paint);
+  if (source === null || paint === null) return value;
+  const foreground = typeof paint.foreground === "string" ? paint.foreground : null;
+  const background = typeof paint.background === "string" ? paint.background : null;
+  if (foreground === null || background === null) return value;
+  const emphasis = emphasisValues(paint.emphasis);
+  const resolvedPaint = resolveThemePaint(
+    { foreground, background, emphasis },
+    presentation.styleEnvironment,
+    presentation.theme,
+  );
+  const nextPaint = Object.freeze({
+    ...paint,
+    foreground: resolvedPaint.foreground,
+    background: resolvedPaint.background,
+  });
+  return Object.freeze({ ...source, paint: nextPaint });
+}
+
+/** Keep renderer-only padding edges out of the public scene contract. */
+export function sceneStyleFor(style: CompiledDeclaredStyle): DeclaredStyle {
+  return Object.freeze({
+    layout: Object.freeze({
+      direction: style.layout.direction,
+      width: style.layout.width,
+      height: style.layout.height,
+      gap: style.layout.gap,
+      padding: style.layout.padding,
+      overflow: style.layout.overflow,
+      overflowX: style.layout.overflowX,
+      overflowY: style.layout.overflowY,
+      scrollbarWidth: style.layout.scrollbarWidth,
+    }),
+    paint: style.paint,
+    interaction: style.interaction,
+  });
+}
+
+export function styleForNative(
+  style: CompiledDeclaredStyle,
+  richPaint?: StyleRichPaintIR,
+): UIPropValue {
+  const paint = {
+    foreground: style.paint.foreground,
+    background: style.paint.background,
+    emphasis: Object.freeze([...style.paint.emphasis]),
+    ...(richPaint === undefined
+      ? {}
+      : {
+          ...(richPaint.border === null ? {} : { border: richPaint.border }),
+          ...borderWidthsForNative(richPaint),
+          truncate: richPaint.truncate,
+          radius: richPaint.radius,
+          opacity: richPaint.opacity,
+          ...(richPaint.gradient === null
+            ? {}
+            : { gradient: gradientForNative(richPaint.gradient) }),
+          ...(richPaint.shadow === null ? {} : { shadow: shadowForNative(richPaint.shadow) }),
+        }),
+  };
+  return Object.freeze({
+    layout: Object.freeze({
+      direction: style.layout.direction,
+      width: lengthForNative(style.layout.width),
+      height: lengthForNative(style.layout.height),
+      gap: style.layout.gap,
+      padding: style.layout.padding,
+      justify: style.layout.justify,
+      align: style.layout.align,
+      textAlign: style.layout.textAlign,
+      paddingTop: style.layout.paddingTop,
+      paddingRight: style.layout.paddingRight,
+      paddingBottom: style.layout.paddingBottom,
+      paddingLeft: style.layout.paddingLeft,
+      overflow: style.layout.overflow,
+      overflowX: style.layout.overflowX,
+      overflowY: style.layout.overflowY,
+      scrollbarWidth: style.layout.scrollbarWidth,
+      ...(style.layout.minWidth === null ? {} : { minWidth: style.layout.minWidth }),
+      ...(style.layout.minHeight === null ? {} : { minHeight: style.layout.minHeight }),
+    }),
+    paint: Object.freeze(paint),
+    interaction: Object.freeze({
+      disabled: style.interaction.disabled,
+      focusable: style.interaction.focusable,
+      pointerEvents: style.interaction.pointerEvents,
+    }),
+  });
+}
+
+function emphasisValues(value: UIPropValue | undefined): DeclaredStyle["paint"]["emphasis"] {
+  if (!Array.isArray(value)) return Object.freeze([]);
+  const emphasis: DeclaredStyle["paint"]["emphasis"][number][] = [];
+  for (const item of value) {
+    if (
+      typeof item === "string" &&
+      (item === "bold" ||
+        item === "dim" ||
+        item === "inverse" ||
+        item === "italic" ||
+        item === "underline")
+    ) {
+      emphasis.push(item);
+    }
+  }
+  return Object.freeze(emphasis);
+}
+
+function gradientForNative(value: StyleRichPaintIR["gradient"]): UIPropValue {
+  if (value === null) return null;
+  return Object.freeze({
+    stops: Object.freeze(
+      value.stops.map((stop) => Object.freeze({ color: stop.color, position: stop.position })),
+    ),
+  });
+}
+
+function shadowForNative(value: NonNullable<StyleRichPaintIR["shadow"]>): UIPropValue {
+  return Object.freeze({
+    blurRadius: value.blurRadius,
+    color: value.color,
+    offset: Object.freeze({ x: value.offset.x, y: value.offset.y }),
+    spread: value.spread,
+  });
+}
+
+function lengthForNative(value: DeclaredStyle["layout"]["width"]): UIPropValue {
+  switch (value.kind) {
+    case "auto":
+      return Object.freeze({ kind: "auto" });
+    case "cells":
+      return Object.freeze({ kind: "cells", value: value.value });
+    case "percent":
+      return Object.freeze({ kind: "percent", basisPoints: value.basisPoints });
+    case "fraction":
+      return Object.freeze({ kind: "fraction", weight: value.weight });
+  }
+}
