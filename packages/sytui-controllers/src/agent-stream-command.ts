@@ -37,6 +37,15 @@ export interface AgentStreamCommandHost {
   ): ControllerResult<AgentStreamSnapshot>;
 }
 
+export function createAgentStreamCommandHost(
+  snapshot: AgentStreamSnapshot,
+  state: AgentStreamState,
+  active: AgentStreamCommandHost["active"],
+  commitBatch: AgentStreamCommandHost["commitBatch"],
+): AgentStreamCommandHost {
+  return { snapshot, state, active, commitBatch };
+}
+
 export function updateAgentStreamEntries(
   host: AgentStreamCommandHost,
   operation: string,

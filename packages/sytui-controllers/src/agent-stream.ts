@@ -15,9 +15,9 @@ import {
   retainAgentStreamEntries,
 } from "./agent-stream-anchoring.ts";
 import {
+  createAgentStreamCommandHost,
   dispatchAgentStreamCommand,
   updateAgentStreamEntries,
-  type AgentStreamCommandHost,
 } from "./agent-stream-command.ts";
 import { createAgentStreamSnapshot, initialAgentStreamSnapshot } from "./agent-stream-snapshot.ts";
 import { AgentStreamState, type AgentStreamStateChange } from "./agent-stream-state.ts";
@@ -128,7 +128,7 @@ export class AgentStreamController extends ControllerBase<AgentStreamSnapshot> {
       removedIds.push(removal.removed.entry.id);
       trimmed += 1;
     }
-    const nextActiveId = nextActiveIdFor(this.#state.activeId, store, normalized.value, removedIds);
+    const nextActiveId = this.nextActiveId(store, normalized.value, removedIds);
     return this.commitEntries(
       "agentStream.append",
       store,
@@ -238,12 +238,12 @@ export class AgentStreamController extends ControllerBase<AgentStreamSnapshot> {
   }
 
   update(id: string, patch: AgentStreamPatch): ControllerResult<AgentStreamSnapshot> {
-    return updateAgentStreamEntries(this.commandHost(), "agentStream.update", [{ id, patch }]);
+    return this.updateEntries("agentStream.update", [{ id, patch }]);
   }
 
   /** Apply keyed mutations with one immutable snapshot and listener delivery. */
   updateMany(updates: readonly AgentStreamUpdate[]): ControllerResult<AgentStreamSnapshot> {
-    return updateAgentStreamEntries(this.commandHost(), "agentStream.update-many", updates);
+    return this.updateEntries("agentStream.update-many", updates);
   }
 
   /** Append bounded text to a running entry and retain the newest tail. */
@@ -376,6 +376,23 @@ export class AgentStreamController extends ControllerBase<AgentStreamSnapshot> {
     return this.replaceText(id, text);
   }
 
+  private updateEntries(
+    operation: string,
+    updates: readonly AgentStreamUpdate[],
+  ): ControllerResult<AgentStreamSnapshot> {
+    return updateAgentStreamEntries(
+      createAgentStreamCommandHost(
+        this.snapshot,
+        this.#state,
+        (activeOperation) => this.active(activeOperation),
+        (commitOperation, store, bytes, trimmed, changed, activeId, removedIds) =>
+          this.commitBatch(commitOperation, store, bytes, trimmed, changed, activeId, removedIds),
+      ),
+      operation,
+      updates,
+    );
+  }
+
   complete(id: string, content?: string): ControllerResult<AgentStreamSnapshot> {
     return this.update(id, { status: "completed", ...(content === undefined ? {} : { content }) });
   }
@@ -390,21 +407,17 @@ export class AgentStreamController extends ControllerBase<AgentStreamSnapshot> {
 
   dispatch(input: ControllerInput): ControllerResult<ControllerDispatch<AgentStreamSnapshot>> {
     return dispatchAgentStreamCommand(
-      this.commandHost(),
+      createAgentStreamCommandHost(
+        this.snapshot,
+        this.#state,
+        (operation) => this.active(operation),
+        (operation, store, bytes, trimmed, changed, activeId, removedIds) =>
+          this.commitBatch(operation, store, bytes, trimmed, changed, activeId, removedIds),
+      ),
       input,
       (id) => this.complete(id),
       (id) => this.cancel(id),
     );
-  }
-
-  private commandHost(): AgentStreamCommandHost {
-    return {
-      snapshot: this.snapshot,
-      state: this.#state,
-      active: (operation) => this.active(operation),
-      commitBatch: (operation, store, bytes, trimmed, changed, activeId, removedIds) =>
-        this.commitBatch(operation, store, bytes, trimmed, changed, activeId, removedIds),
-    };
   }
 
   private commitEntries(
@@ -452,5 +465,13 @@ export class AgentStreamController extends ControllerBase<AgentStreamSnapshot> {
     if (!committed.ok) return failure({ ...committed.error, operation });
     this.#state.commitBatch(store, changed, nextActiveId, removedIds);
     return committed;
+  }
+
+  private nextActiveId(
+    store: EntryStore,
+    changedEntry: AgentStreamEntry,
+    removedIds: readonly string[],
+  ): string | null {
+    return nextActiveIdFor(this.#state.activeId, store, changedEntry, removedIds);
   }
 }
