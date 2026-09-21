@@ -1,0 +1,523 @@
+use super::{
+    commands::PaintNode,
+    geometry::{
+        GradientStop, PaintClipChain, PaintColor, PaintPoint, PaintRect, PaintTransform,
+        StackingMetadata,
+    },
+    text::{NativeTextPolicy, NativeTextSource, RasterPromotionMetadata, RasterPromotionReason},
+    types::{PaintError, PaintResourceRef},
+};
+
+/// A reference to native text positioned in the paint stream.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct NativeTextAnchor {
+    /// Stable text resource reference.
+    pub resource: PaintResourceRef,
+    /// Bounds reserved by the text resource.
+    pub bounds: PaintRect,
+    /// Baseline in paint coordinates.
+    pub baseline: i32,
+    /// Native-versus-raster policy for this text.
+    pub policy: NativeTextPolicy,
+    /// Semantic text retained separately from native glyphs or raster pixels.
+    pub source: Option<NativeTextSource>,
+    /// Explicit reason data supplied when this text is raster-promoted.
+    pub promotion: Option<RasterPromotionMetadata>,
+    /// Metadata for a later stacking resolver.
+    pub stacking: StackingMetadata,
+}
+
+impl NativeTextAnchor {
+    /// Construct an anchor with default baseline and stacking metadata.
+    #[must_use]
+    pub const fn new(resource: PaintResourceRef, bounds: PaintRect) -> Self {
+        Self {
+            resource,
+            bounds,
+            baseline: 0,
+            policy: NativeTextPolicy::Preferred,
+            source: None,
+            promotion: None,
+            stacking: StackingMetadata { z_index: 0, order: 0, context: false },
+        }
+    }
+
+    /// Replace the baseline.
+    #[must_use]
+    pub const fn with_baseline(mut self, baseline: i32) -> Self {
+        self.baseline = baseline;
+        self
+    }
+
+    /// Replace the native-versus-raster policy.
+    #[must_use]
+    pub const fn with_policy(mut self, policy: NativeTextPolicy) -> Self {
+        self.policy = policy;
+        self
+    }
+
+    /// Alias for [`Self::with_policy`].
+    #[must_use]
+    pub const fn with_native_policy(self, policy: NativeTextPolicy) -> Self {
+        self.with_policy(policy)
+    }
+
+    /// Alias for [`Self::with_policy`].
+    #[must_use]
+    pub const fn with_preference(self, preference: NativeTextPolicy) -> Self {
+        self.with_policy(preference)
+    }
+
+    /// Attach semantic/source text metadata.
+    #[must_use]
+    pub fn with_source(mut self, source: NativeTextSource) -> Self {
+        self.source = Some(source);
+        self
+    }
+
+    /// Alias for [`Self::with_source`].
+    #[must_use]
+    pub fn with_text_source(self, source: NativeTextSource) -> Self {
+        self.with_source(source)
+    }
+
+    /// Attach semantic, copy, and search text inherited from one source string.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the source text exceeds the retained metadata
+    /// bound.
+    pub fn with_source_text<T: AsRef<str>>(mut self, source_text: T) -> Result<Self, PaintError> {
+        self.source = Some(NativeTextSource::new(source_text)?);
+        Ok(self)
+    }
+
+    /// Attach explicit raster-promotion metadata.
+    #[must_use]
+    pub fn with_promotion(mut self, promotion: RasterPromotionMetadata) -> Self {
+        self.promotion = Some(promotion);
+        self
+    }
+
+    /// Alias for [`Self::with_promotion`].
+    #[must_use]
+    pub fn with_raster_promotion(self, promotion: RasterPromotionMetadata) -> Self {
+        self.with_promotion(promotion)
+    }
+
+    /// Attach one raster-promotion reason.
+    #[must_use]
+    pub fn with_promotion_reason(mut self, reason: RasterPromotionReason) -> Self {
+        let promotion = self.promotion.take().unwrap_or_default().with_reason(reason);
+        self.promotion = Some(promotion);
+        self
+    }
+
+    /// Attach bounded promotion metadata from a reason sequence.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the reason sequence exceeds its bound.
+    pub fn with_promotion_reasons<I>(mut self, reasons: I) -> Result<Self, PaintError>
+    where
+        I: IntoIterator<Item = RasterPromotionReason>,
+    {
+        self.promotion = Some(RasterPromotionMetadata::from_reasons(reasons)?);
+        Ok(self)
+    }
+
+    /// Replace stacking metadata.
+    #[must_use]
+    pub const fn with_stacking(mut self, stacking: StackingMetadata) -> Self {
+        self.stacking = stacking;
+        self
+    }
+
+    /// Return this text's native-versus-raster policy.
+    #[must_use]
+    pub const fn policy(&self) -> NativeTextPolicy {
+        self.policy
+    }
+
+    /// Alias for [`Self::policy`].
+    #[must_use]
+    pub const fn native_policy(&self) -> NativeTextPolicy {
+        self.policy()
+    }
+
+    /// Return semantic/source text metadata, if supplied.
+    #[must_use]
+    pub const fn source(&self) -> Option<&NativeTextSource> {
+        self.source.as_ref()
+    }
+
+    /// Return explicit raster-promotion metadata, if supplied.
+    #[must_use]
+    pub const fn promotion(&self) -> Option<&RasterPromotionMetadata> {
+        self.promotion.as_ref()
+    }
+
+    /// Alias for [`Self::promotion`].
+    #[must_use]
+    pub const fn raster_promotion(&self) -> Option<&RasterPromotionMetadata> {
+        self.promotion()
+    }
+
+    /// Return whether this anchor carries an explicit raster-promotion reason.
+    #[must_use]
+    pub fn is_promoted(&self) -> bool {
+        self.promotion.as_ref().is_some_and(RasterPromotionMetadata::is_promoted)
+    }
+}
+
+/// A native cell surface referenced from the paint stream.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct CellSurface {
+    /// Stable cell-surface resource reference.
+    pub resource: PaintResourceRef,
+    /// Bounds reserved by the surface.
+    pub bounds: PaintRect,
+    /// Metadata for a later stacking resolver.
+    pub stacking: StackingMetadata,
+}
+
+impl CellSurface {
+    /// Construct a cell surface with default stacking metadata.
+    #[must_use]
+    pub const fn new(resource: PaintResourceRef, bounds: PaintRect) -> Self {
+        Self {
+            resource,
+            bounds,
+            stacking: StackingMetadata { z_index: 0, order: 0, context: false },
+        }
+    }
+
+    /// Replace stacking metadata.
+    #[must_use]
+    pub const fn with_stacking(mut self, stacking: StackingMetadata) -> Self {
+        self.stacking = stacking;
+        self
+    }
+}
+
+/// A solid rectangle paint node.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Rect {
+    /// Rectangle geometry.
+    pub bounds: PaintRect,
+    /// Fill color.
+    pub fill: PaintColor,
+    /// Metadata for a later stacking resolver.
+    pub stacking: StackingMetadata,
+}
+
+impl Rect {
+    /// Construct a rectangle with default stacking metadata.
+    #[must_use]
+    pub const fn new(bounds: PaintRect, fill: PaintColor) -> Self {
+        Self { bounds, fill, stacking: StackingMetadata { z_index: 0, order: 0, context: false } }
+    }
+
+    /// Replace stacking metadata.
+    #[must_use]
+    pub const fn with_stacking(mut self, stacking: StackingMetadata) -> Self {
+        self.stacking = stacking;
+        self
+    }
+}
+
+/// A rounded solid rectangle paint node.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct RoundedRect {
+    /// Rectangle geometry.
+    pub bounds: PaintRect,
+    /// Radius shared by all four corners.
+    pub radius: u32,
+    /// Fill color.
+    pub fill: PaintColor,
+    /// Metadata for a later stacking resolver.
+    pub stacking: StackingMetadata,
+}
+
+impl RoundedRect {
+    /// Construct a rounded rectangle with default stacking metadata.
+    #[must_use]
+    pub const fn new(bounds: PaintRect, radius: u32, fill: PaintColor) -> Self {
+        Self {
+            bounds,
+            radius,
+            fill,
+            stacking: StackingMetadata { z_index: 0, order: 0, context: false },
+        }
+    }
+
+    /// Replace stacking metadata.
+    #[must_use]
+    pub const fn with_stacking(mut self, stacking: StackingMetadata) -> Self {
+        self.stacking = stacking;
+        self
+    }
+}
+
+/// A linear gradient paint node.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Gradient {
+    /// Gradient output geometry.
+    pub bounds: PaintRect,
+    /// Start point.
+    pub start: PaintPoint,
+    /// End point.
+    pub end: PaintPoint,
+    /// Ordered normalized stops.
+    pub stops: Vec<GradientStop>,
+    /// Metadata for a later stacking resolver.
+    pub stacking: StackingMetadata,
+}
+
+impl Gradient {
+    /// Construct a linear gradient with default stacking metadata.
+    #[must_use]
+    pub fn new(
+        bounds: PaintRect,
+        start: PaintPoint,
+        end: PaintPoint,
+        stops: Vec<GradientStop>,
+    ) -> Self {
+        Self { bounds, start, end, stops, stacking: StackingMetadata::default() }
+    }
+
+    /// Replace stacking metadata.
+    #[must_use]
+    pub const fn with_stacking(mut self, stacking: StackingMetadata) -> Self {
+        self.stacking = stacking;
+        self
+    }
+}
+
+/// A shadow paint node.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Shadow {
+    /// Source geometry to shadow.
+    pub bounds: PaintRect,
+    /// Signed shadow translation.
+    pub offset: PaintPoint,
+    /// Blur radius in paint units.
+    pub blur_radius: u32,
+    /// Expansion around source geometry.
+    pub spread: u32,
+    /// Shadow color.
+    pub color: PaintColor,
+    /// Metadata for a later stacking resolver.
+    pub stacking: StackingMetadata,
+}
+
+impl Shadow {
+    /// Construct a shadow with default stacking metadata.
+    #[must_use]
+    pub const fn new(
+        bounds: PaintRect,
+        offset: PaintPoint,
+        blur_radius: u32,
+        spread: u32,
+        color: PaintColor,
+    ) -> Self {
+        Self {
+            bounds,
+            offset,
+            blur_radius,
+            spread,
+            color,
+            stacking: StackingMetadata { z_index: 0, order: 0, context: false },
+        }
+    }
+
+    /// Replace stacking metadata.
+    #[must_use]
+    pub const fn with_stacking(mut self, stacking: StackingMetadata) -> Self {
+        self.stacking = stacking;
+        self
+    }
+}
+
+/// Paint-prefixed spelling for Shadow.
+pub type PaintShadow = Shadow;
+
+/// An image resource paint node.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Image {
+    /// Stable image resource reference.
+    pub resource: PaintResourceRef,
+    /// Destination geometry.
+    pub bounds: PaintRect,
+    /// Optional source crop in resource coordinates.
+    pub source: Option<PaintRect>,
+    /// Opacity (0 is transparent and 255 is opaque).
+    pub opacity: u8,
+    /// Metadata for a later stacking resolver.
+    pub stacking: StackingMetadata,
+}
+
+impl Image {
+    /// Construct an image with full opacity and default stacking metadata.
+    #[must_use]
+    pub const fn new(resource: PaintResourceRef, bounds: PaintRect) -> Self {
+        Self {
+            resource,
+            bounds,
+            source: None,
+            opacity: u8::MAX,
+            stacking: StackingMetadata { z_index: 0, order: 0, context: false },
+        }
+    }
+
+    /// Set an optional source crop.
+    #[must_use]
+    pub const fn with_source(mut self, source: PaintRect) -> Self {
+        self.source = Some(source);
+        self
+    }
+
+    /// Set opacity.
+    #[must_use]
+    pub const fn with_opacity(mut self, opacity: u8) -> Self {
+        self.opacity = opacity;
+        self
+    }
+
+    /// Replace stacking metadata.
+    #[must_use]
+    pub const fn with_stacking(mut self, stacking: StackingMetadata) -> Self {
+        self.stacking = stacking;
+        self
+    }
+}
+
+/// A clip node containing an ordered child sequence.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Clip {
+    /// Clip rectangle.
+    pub rect: PaintRect,
+    /// Nodes painted within the clip.
+    pub children: Vec<PaintNode>,
+    /// Metadata for a later stacking resolver.
+    pub stacking: StackingMetadata,
+}
+
+impl Clip {
+    /// Construct a clip with default stacking metadata.
+    #[must_use]
+    pub fn new(rect: PaintRect, children: Vec<PaintNode>) -> Self {
+        Self { rect, children, stacking: StackingMetadata { z_index: 0, order: 0, context: false } }
+    }
+
+    /// Replace stacking metadata.
+    #[must_use]
+    pub const fn with_stacking(mut self, stacking: StackingMetadata) -> Self {
+        self.stacking = stacking;
+        self
+    }
+}
+
+/// A paint node containing children under an immutable clip chain.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct PaintClipChainNode {
+    /// Rectangular or rounded clips applied to every child.
+    pub chain: PaintClipChain,
+    /// Nodes painted under the chain.
+    pub children: Vec<PaintNode>,
+    /// Metadata for a later stacking resolver.
+    pub stacking: StackingMetadata,
+}
+
+impl PaintClipChainNode {
+    /// Construct a clip-chain node with default stacking metadata.
+    #[must_use]
+    pub fn new(chain: PaintClipChain, children: Vec<PaintNode>) -> Self {
+        Self { chain, children, stacking: StackingMetadata::default() }
+    }
+
+    /// Replace stacking metadata.
+    #[must_use]
+    pub const fn with_stacking(mut self, stacking: StackingMetadata) -> Self {
+        self.stacking = stacking;
+        self
+    }
+}
+
+/// Short spelling for [`PaintClipChainNode`].
+pub type ClipChainNode = PaintClipChainNode;
+
+/// A transform node containing an ordered child sequence.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Transform {
+    /// Bounds reserved by transformed content.
+    pub bounds: PaintRect,
+    /// Affine transform applied to children.
+    pub transform: PaintTransform,
+    /// Nodes painted under the transform.
+    pub children: Vec<PaintNode>,
+    /// Metadata for a later stacking resolver.
+    pub stacking: StackingMetadata,
+}
+
+impl Transform {
+    /// Construct a transform with default stacking metadata.
+    #[must_use]
+    pub fn new(bounds: PaintRect, transform: PaintTransform, children: Vec<PaintNode>) -> Self {
+        Self {
+            bounds,
+            transform,
+            children,
+            stacking: StackingMetadata { z_index: 0, order: 0, context: false },
+        }
+    }
+
+    /// Replace stacking metadata.
+    #[must_use]
+    pub const fn with_stacking(mut self, stacking: StackingMetadata) -> Self {
+        self.stacking = stacking;
+        self
+    }
+}
+
+/// A composited group whose children share one opacity.
+///
+/// Opacity groups remain structural `PaintIR` nodes. They are not rasterized or
+/// lowered here; a renderer can decide whether it supports the group while
+/// retaining the ordered child context and its source metadata.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct OpacityGroup {
+    /// Bounds reserved by the group.
+    pub bounds: PaintRect,
+    /// Group opacity (0 is transparent and 255 is opaque).
+    pub opacity: u8,
+    /// Nodes composited into the group in source order.
+    pub children: Vec<PaintNode>,
+    /// Metadata for the group's placement in its parent context.
+    pub stacking: StackingMetadata,
+}
+
+impl OpacityGroup {
+    /// Construct an opacity group with default stacking metadata.
+    #[must_use]
+    pub fn new(bounds: PaintRect, opacity: u8, children: Vec<PaintNode>) -> Self {
+        Self { bounds, opacity, children, stacking: StackingMetadata::default() }
+    }
+
+    /// Replace the group opacity.
+    #[must_use]
+    pub const fn with_opacity(mut self, opacity: u8) -> Self {
+        self.opacity = opacity;
+        self
+    }
+
+    /// Replace stacking metadata.
+    #[must_use]
+    pub const fn with_stacking(mut self, stacking: StackingMetadata) -> Self {
+        self.stacking = stacking;
+        self
+    }
+}
+
+/// Short spelling for [`OpacityGroup`].
+pub type Opacity = OpacityGroup;
