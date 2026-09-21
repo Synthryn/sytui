@@ -2921,13 +2921,27 @@ fn event_witnesses_match(events: &[NativeEvent], witnesses: &[ReadinessEventWitn
 }
 
 fn readiness_receipt_structural_json(receipt: &Value) -> Value {
-    json!({
-        "transaction": receipt["transaction"],
-        "drainBatchCount": receipt["drainBatchCount"],
-        "drainEventCount": receipt["drainEventCount"],
-        "drainDecodeCount": receipt["drainDecodeCount"],
-        "workerPhases": receipt["workerPhases"],
-    })
+    json!([
+        receipt["transaction"],
+        receipt["drainBatchCount"],
+        receipt["drainEventCount"],
+        receipt["drainDecodeCount"],
+        readiness_worker_phase_structural_json(&receipt["workerPhases"]),
+    ])
+}
+
+fn readiness_worker_phase_structural_json(value: &Value) -> Value {
+    let Some(object) = value.as_object() else { return Value::Null };
+    json!([
+        object.get("acceptedMutationMicros"),
+        object.get("styleLayoutMicros"),
+        object.get("compositionDamageOutputMicros"),
+        object.get("queuePublicationMicros"),
+        object.get("readySignalingMicros"),
+        object.get("totalMicros"),
+        object.get("dominantSubphase"),
+        object.get("dominantMicros"),
+    ])
 }
 
 fn readiness_receipt_counters(receipts: &[ReadinessProbeReceipt]) -> Value {

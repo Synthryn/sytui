@@ -7,6 +7,7 @@ import {
   NATIVE_TEST_READINESS_SCHEMA,
   type NativeTestHelperResponse,
   type NativeTestReadinessReceipt,
+  type NativeTestWorkerCompletionPhases,
 } from "../src/native-test-helper.ts";
 
 const BUILD = "b".repeat(64);
@@ -50,6 +51,14 @@ function receipt(transaction: string): NativeTestReadinessReceipt {
   };
 }
 
+function workerPhasesFixture(
+  receiptValue: NativeTestReadinessReceipt,
+): NativeTestWorkerCompletionPhases {
+  const phases = receiptValue.workerPhases;
+  if (phases === undefined) throw new Error("worker phases fixture is incomplete");
+  return phases;
+}
+
 function counters(receipts: readonly NativeTestReadinessReceipt[]) {
   return {
     readinessReadCount: receipts.reduce((sum, value) => sum + value.readinessReadCount, 0),
@@ -68,13 +77,24 @@ function hash(receipts: readonly NativeTestReadinessReceipt[]): string {
   return createHash("sha256")
     .update(
       JSON.stringify(
-        receipts.map((value) => ({
-          drainBatchCount: value.drainBatchCount,
-          drainDecodeCount: value.drainDecodeCount,
-          drainEventCount: value.drainEventCount,
-          transaction: value.transaction,
-          workerPhases: value.workerPhases ?? null,
-        })),
+        receipts.map((value) => [
+          value.transaction,
+          value.drainBatchCount,
+          value.drainEventCount,
+          value.drainDecodeCount,
+          value.workerPhases === undefined
+            ? null
+            : [
+                value.workerPhases.acceptedMutationMicros,
+                value.workerPhases.styleLayoutMicros,
+                value.workerPhases.compositionDamageOutputMicros,
+                value.workerPhases.queuePublicationMicros,
+                value.workerPhases.readySignalingMicros,
+                value.workerPhases.totalMicros,
+                value.workerPhases.dominantSubphase,
+                value.workerPhases.dominantMicros,
+              ],
+        ]),
       ),
     )
     .digest("hex");
@@ -165,10 +185,11 @@ describe("native readiness receipt pagination", () => {
 
   it("binds worker phase content into the stream hash", async () => {
     const all = [receipt("1"), receipt("2")];
+    const workerPhases = workerPhasesFixture(all[1]);
     const changed = {
       ...receipt("2"),
       workerPhases: {
-        ...receipt("2").workerPhases,
+        ...workerPhases,
         acceptedMutationMicros: 9,
         totalMicros: 23,
         dominantSubphase: "accepted-mutation" as const,

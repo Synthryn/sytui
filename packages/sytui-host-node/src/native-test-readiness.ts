@@ -718,13 +718,24 @@ function hashJson(value: unknown): string {
 function hashReadinessStructure(receipts: readonly NativeTestReadinessReceipt[]): string {
   // Polling counts and both latency intervals remain per-receipt evidence, not stream identity.
   return hashJson(
-    receipts.map((receipt) => ({
-      drainBatchCount: receipt.drainBatchCount,
-      drainDecodeCount: receipt.drainDecodeCount,
-      drainEventCount: receipt.drainEventCount,
-      transaction: receipt.transaction,
-      workerPhases: receipt.workerPhases ?? null,
-    })),
+    receipts.map((receipt) => [
+      receipt.transaction,
+      receipt.drainBatchCount,
+      receipt.drainEventCount,
+      receipt.drainDecodeCount,
+      receipt.workerPhases === undefined
+        ? null
+        : [
+            receipt.workerPhases.acceptedMutationMicros,
+            receipt.workerPhases.styleLayoutMicros,
+            receipt.workerPhases.compositionDamageOutputMicros,
+            receipt.workerPhases.queuePublicationMicros,
+            receipt.workerPhases.readySignalingMicros,
+            receipt.workerPhases.totalMicros,
+            receipt.workerPhases.dominantSubphase,
+            receipt.workerPhases.dominantMicros,
+          ],
+    ]),
   );
 }
 
