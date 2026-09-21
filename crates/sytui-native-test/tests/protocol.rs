@@ -497,6 +497,61 @@ fn readiness_receipt_attests_polling_publication_and_drain_counts() -> TestResul
 }
 
 #[test]
+fn compact_completion_handles_1000_by_100_frames_and_preserves_retry_integrity() -> TestResult {
+    let (mut helper, _) = Helper::spawn()?;
+    assert_eq!(helper.request("create", "create", json!({}))?["ok"], true);
+    assert_eq!(helper.request("probe", "evidence.receipt", json!({}))?["ok"], true);
+
+    let compact = helper.request(
+        "large-compact",
+        "commit.submit",
+        json!({
+            "awaitCompletion": true,
+            "compactEvidence": true,
+            "bytes": large_frame_batch()?,
+            "context": {
+                "sessionGeneration": "1",
+                "sceneRevision": "1",
+                "rootEpoch": "1",
+                "columns": 1000,
+                "rows": 100,
+            },
+        }),
+    )?;
+    assert_eq!(compact["ok"], true, "{compact}");
+    assert!(
+        compact["result"]["event"]["applied"]["geometry"]["placementCount"]
+            .as_u64()
+            .is_some_and(|count| count > 0)
+    );
+    let drained = helper.request("large-drained", "status", json!({}))?;
+    assert_eq!(drained["result"]["pendingEvents"], 0);
+    assert_eq!(drained["result"]["pendingOutputBytes"], 0);
+
+    let retry = helper.request(
+        "large-retry",
+        "commit.submit",
+        json!({
+            "awaitCompletion": true,
+            "compactEvidence": true,
+            "bytes": commit_batch(2)?,
+            "context": {
+                "sessionGeneration": "1",
+                "sceneRevision": "2",
+                "rootEpoch": "1",
+                "columns": 80,
+                "rows": 24,
+            },
+        }),
+    )?;
+    assert_eq!(retry["ok"], true, "{retry}");
+    let retry_drained = helper.request("large-retry-drained", "status", json!({}))?;
+    assert_eq!(retry_drained["result"]["pendingEvents"], 0);
+    assert_eq!(retry_drained["result"]["pendingOutputBytes"], 0);
+    Ok(())
+}
+
+#[test]
 fn readiness_ack_retires_exact_prefix_and_retries_after_injected_failure() -> TestResult {
     let (mut helper, _) = Helper::spawn()?;
     assert_eq!(helper.request("create", "create", json!({}))?["ok"], true);
@@ -790,6 +845,38 @@ fn commit_batch(transaction: u64) -> TestResult<Vec<u8>> {
     Ok(MutationBatch::new(
         CURRENT_PROTOCOL_REVISION,
         vec![Mutation::Commit { transaction: TransactionId::new(transaction)? }],
+    )?
+    .encode()?)
+}
+
+fn large_frame_batch() -> TestResult<Vec<u8>> {
+    let root = handle(1)?;
+    let child = handle(2)?;
+    Ok(MutationBatch::new(
+        CURRENT_PROTOCOL_REVISION,
+        vec![
+            Mutation::CreateRoot { handle: root },
+            Mutation::SetStyle {
+                handle: root,
+                name: BoundedText::try_from_str("width", MAX_TEXT_BYTES)?,
+                value: PropertyValue::Text(BoundedText::try_from_str(
+                    "cells:1000",
+                    MAX_TEXT_BYTES,
+                )?),
+            },
+            Mutation::SetStyle {
+                handle: root,
+                name: BoundedText::try_from_str("height", MAX_TEXT_BYTES)?,
+                value: PropertyValue::Integer(100),
+            },
+            Mutation::CreateText {
+                handle: child,
+                parent: root,
+                text: BoundedText::try_from_str("compact", MAX_TEXT_BYTES)?,
+            },
+            Mutation::Append { parent: root, child },
+            Mutation::Commit { transaction: TransactionId::new(1)? },
+        ],
     )?
     .encode()?)
 }

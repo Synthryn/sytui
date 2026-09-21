@@ -15,11 +15,11 @@ use sha2::{Digest, Sha256};
 use sytui_native_session::InputDrain;
 use sytui_native_session::{
     BindingError, BindingErrorKind, CommitAck, NativeAppliedCommit, NativeAuthoritySnapshot,
-    NativeCommitContext, NativeEvent, NativeFrameCell, NativeFrameSnapshot, NativeGeometryMask,
-    NativeGeometryRect, NativeGeometryTarget, NativeGeometryWitness, NativeHitTestCaptureRequest,
-    NativeHitTestMask, NativeHitTestReleaseRequest, NativeInputAdmission, NativeInputEvent,
-    NativeInputObservation, NativeOutputChunkData, NativeReadyPublicationClock, NativeSession,
-    NativeTargetBinding, NativeTerminalObservation, NativeWorkerCompletionReceipt,
+    NativeCommitContext, NativeEvent, NativeFrameSnapshot, NativeGeometryMask, NativeGeometryRect,
+    NativeGeometryTarget, NativeHitTestCaptureRequest, NativeHitTestMask,
+    NativeHitTestReleaseRequest, NativeInputAdmission, NativeInputEvent, NativeInputObservation,
+    NativeOutputChunkData, NativeReadyPublicationClock, NativeSession, NativeTargetBinding,
+    NativeTerminalObservation, NativeWorkerCompletionReceipt,
 };
 use sytui_protocol::{CURRENT_PROTOCOL_REVISION, MAX_BATCH_BYTES, MAX_EVENT_BYTES};
 
@@ -194,11 +194,24 @@ struct ReadinessAckIdentity {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
+struct ReadinessAppliedWitness {
+    transaction: String,
+    session_generation: String,
+    scene_revision: String,
+    root_epoch: String,
+    columns: u32,
+    rows: u32,
+    frame: String,
+    geometry_hash: String,
+    native_frame_hash: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
 struct ReadinessEventWitness {
     kind: String,
     transaction: String,
     node_count: u32,
-    applied: Option<Value>,
+    applied: Option<ReadinessAppliedWitness>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -1380,6 +1393,7 @@ fn await_commit_completion(
             continue;
         };
         let event_value = if compact { compact_event_json(event)? } else { event_json(event)? };
+        let preview_witnesses = event_witnesses(&preview);
         let publication_micros =
             ReadinessProbe::publication_timestamps(server.session_ref()?, &preview)?;
         let worker_completions =
@@ -1416,7 +1430,7 @@ fn await_commit_completion(
         });
         preflight_response(response_id, &result)?;
         let events = server.session_ref()?.drain_events_handle(count).map_err(map_binding)?;
-        if !same_events(&preview, &events)? {
+        if !event_witnesses_match(&events, &preview_witnesses) {
             return Err(RequestError::internal(
                 "event queue changed between completion preview and destructive drain",
             ));
@@ -2013,10 +2027,7 @@ fn snapshot_readiness_ack_evidence(
         candidate.record_drain(&events, events.len(), &publication_micros, &worker_completions);
         events
     };
-    let event_batches = events
-        .chunks(MAX_DRAIN as usize)
-        .map(|batch| batch.iter().map(event_witness).collect::<Result<Vec<_>, _>>())
-        .collect::<Result<Vec<_>, _>>()?;
+    let event_batches = events.chunks(MAX_DRAIN as usize).map(event_witnesses).collect();
     let output_records = server
         .session_ref()?
         .preview_output_records_with_provenance_handle(
@@ -2059,13 +2070,13 @@ fn apply_readiness_ack_progress(
                 .map_err(|_| RequestError::internal("readiness event count exceeds uint32"))?;
             let preview =
                 server.session_ref()?.preview_events_handle(count).map_err(map_binding)?;
-            if !event_witnesses_match(&preview, witnesses)? {
+            if !event_witnesses_match(&preview, witnesses) {
                 return Err(RequestError::internal(
                     "event queue changed during readiness acknowledgement",
                 ));
             }
             let events = server.session_ref()?.drain_events_handle(count).map_err(map_binding)?;
-            if !event_witnesses_match(&events, witnesses)? {
+            if !event_witnesses_match(&events, witnesses) {
                 return Err(RequestError::internal(
                     "event queue changed during readiness acknowledgement",
                 ));
@@ -2130,6 +2141,7 @@ fn acknowledge_readiness(
                 .map_err(|_| RequestError::internal("readiness drain size exceeds uint32"))?;
             let session = server.session_ref()?;
             let preview = session.preview_events_handle(maximum).map_err(map_binding)?;
+            let preview_witnesses = event_witnesses(&preview);
             let publication_micros = ReadinessProbe::publication_timestamps(session, &preview)?;
             let worker_completions = ReadinessProbe::completion_receipts(session, &preview)?;
             let events =
@@ -2138,7 +2150,7 @@ fn acknowledge_readiness(
                         RequestError::internal("readiness event count exceeds uint32")
                     })?)
                     .map_err(map_binding)?;
-            if !same_events(&preview, &events)? {
+            if !event_witnesses_match(&events, &preview_witnesses) {
                 return Err(RequestError::internal(
                     "event queue changed between readiness preview and drain",
                 ));
@@ -2403,6 +2415,7 @@ fn flush(server: &mut Server, response_id: &str) -> Result<(), RequestError> {
         } else {
             ReadinessProbe::completion_receipts(server.session_ref()?, &event_preview)?
         };
+        let expected_event_witnesses = event_witnesses(&event_preview);
         let events = if event_preview.is_empty() {
             Vec::new()
         } else {
@@ -2410,7 +2423,7 @@ fn flush(server: &mut Server, response_id: &str) -> Result<(), RequestError> {
                 .map_err(|_| RequestError::internal("event preview count exceeds uint32"))?;
             server.session_ref()?.drain_events_handle(event_count).map_err(map_binding)?
         };
-        if !same_events(&event_preview, &events)? {
+        if !event_witnesses_match(&events, &expected_event_witnesses) {
             return Err(RequestError::internal(
                 "event queue changed between preview and destructive drain",
             ));
@@ -3020,13 +3033,31 @@ fn readiness_prefix_hash(probe: &ReadinessProbe, count: usize) -> Result<String,
     readiness_receipt_hash(&values)
 }
 
-fn event_witness(event: &NativeEvent) -> Result<ReadinessEventWitness, RequestError> {
-    Ok(ReadinessEventWitness {
+fn applied_witness(value: &NativeAppliedCommit) -> ReadinessAppliedWitness {
+    ReadinessAppliedWitness {
+        transaction: value.transaction.clone(),
+        session_generation: value.session_generation.clone(),
+        scene_revision: value.scene_revision.clone(),
+        root_epoch: value.root_epoch.clone(),
+        columns: value.columns,
+        rows: value.rows,
+        frame: value.frame.clone(),
+        geometry_hash: value.geometry.geometry_hash.clone(),
+        native_frame_hash: value.native_frame.frame_hash.clone(),
+    }
+}
+
+fn event_witness(event: &NativeEvent) -> ReadinessEventWitness {
+    ReadinessEventWitness {
         kind: event.kind.clone(),
         transaction: event.transaction.clone(),
         node_count: event.node_count,
-        applied: event.applied.as_ref().map(applied_json).transpose()?,
-    })
+        applied: event.applied.as_ref().map(applied_witness),
+    }
+}
+
+fn event_witnesses(events: &[NativeEvent]) -> Vec<ReadinessEventWitness> {
+    events.iter().map(event_witness).collect()
 }
 
 fn readiness_output_witness(value: NativeOutputChunkData) -> ReadinessOutputWitness {
@@ -3126,19 +3157,16 @@ fn validate_readiness_ack_evidence(
     Ok(())
 }
 
-fn event_witnesses_match(
-    events: &[NativeEvent],
-    witnesses: &[ReadinessEventWitness],
-) -> Result<bool, RequestError> {
+fn event_witnesses_match(events: &[NativeEvent], witnesses: &[ReadinessEventWitness]) -> bool {
     if events.len() != witnesses.len() {
-        return Ok(false);
+        return false;
     }
     for (event, witness) in events.iter().zip(witnesses) {
-        if event_witness(event)? != *witness {
-            return Ok(false);
+        if event_witness(event) != *witness {
+            return false;
         }
     }
-    Ok(true)
+    true
 }
 
 fn readiness_receipt_structural_json(receipt: &Value) -> Value {
@@ -3324,18 +3352,6 @@ fn event_values(events: &[NativeEvent]) -> Result<Vec<Value>, RequestError> {
     Ok(values)
 }
 
-fn same_events(left: &[NativeEvent], right: &[NativeEvent]) -> Result<bool, RequestError> {
-    if left.len() != right.len() {
-        return Ok(false);
-    }
-    for (left, right) in left.iter().zip(right) {
-        if event_witness(left)? != event_witness(right)? {
-            return Ok(false);
-        }
-    }
-    Ok(true)
-}
-
 fn drain_events_into_capture(
     server: &mut Server,
     maximum: u32,
@@ -3347,13 +3363,14 @@ fn drain_events_into_capture(
     preflight_response(response_id, &result)?;
     let charge = capture_values_resident_bytes(&values)?;
     preflight_capture_update(server, &values, &[], &[], &[])?;
+    let preview_witnesses = event_witnesses(&preview);
     let count = u32::try_from(preview.len())
         .map_err(|_| RequestError::internal("event preview count exceeds uint32"))?;
     let publication_micros =
         ReadinessProbe::publication_timestamps(server.session_ref()?, &preview)?;
     let worker_completions = ReadinessProbe::completion_receipts(server.session_ref()?, &preview)?;
     let events = server.session_ref()?.drain_events_handle(count).map_err(map_binding)?;
-    if !same_events(&preview, &events)? {
+    if !event_witnesses_match(&events, &preview_witnesses) {
         return Err(RequestError::internal(
             "event queue changed between preview and destructive drain",
         ));
@@ -4070,6 +4087,7 @@ fn check_dimensions(columns: u32, rows: u32) -> Result<(), RequestError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use sytui_native_session::{NativeFrameCell, NativeGeometryWitness};
     use sytui_protocol::{
         BoundedText, HostHandle, MAX_TEXT_BYTES, Mutation, MutationBatch, NodeGeneration, NodeId,
         PropertyValue, SessionId, TransactionId,
@@ -4432,7 +4450,8 @@ mod tests {
             node_count: 1,
             applied: Some(applied_identity("right")),
         };
-        assert!(!same_events(&[left], &[right]).expect("event compare"));
+        let expected = event_witnesses(&[left]);
+        assert!(!event_witnesses_match(&[right], &expected));
     }
 
     #[cfg(target_os = "macos")]
