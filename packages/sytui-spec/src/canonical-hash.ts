@@ -1,11 +1,15 @@
 import { createHash } from "node:crypto";
 import { isProxy } from "node:util/types";
 
+const ORIGINAL_GET_OWN_PROPERTY_DESCRIPTOR = Object.getOwnPropertyDescriptor;
 const CANONICAL_HASH_CHUNK_SIZE = 8_192;
 const MAX_JSON_DEPTH = 512;
 const MAX_JSON_CONTAINER_ENTRIES = 1_048_576;
 const MAX_JSON_TRAVERSAL_NODES = 1_048_576;
 const MAX_CANONICAL_STRING_CACHE_ENTRIES = 256;
+const MAX_NATIVE_CANONICAL_ENTRIES = 32;
+const MAX_NATIVE_CANONICAL_STRING_LENGTH = 256;
+const MAX_NATIVE_CANONICAL_NODES = 256;
 
 interface CanonicalHashSink {
   write(value: string): void;
@@ -30,12 +34,28 @@ class CanonicalHashWriter implements CanonicalHashSink {
 
   write(value: string): void {
     if (value.length === 0) return;
-    if (this.#buffer.length + value.length > CANONICAL_HASH_CHUNK_SIZE) this.#flush();
-    if (value.length > CANONICAL_HASH_CHUNK_SIZE) {
-      this.#hash.update(value, "utf8");
+    if (this.#buffer.length + value.length <= CANONICAL_HASH_CHUNK_SIZE) {
+      this.#buffer += value;
       return;
     }
-    this.#buffer += value;
+    let start = 0;
+    while (start < value.length) {
+      if (this.#buffer.length === CANONICAL_HASH_CHUNK_SIZE) this.#flush();
+      let end = Math.min(start + CANONICAL_HASH_CHUNK_SIZE - this.#buffer.length, value.length);
+      if (
+        end < value.length &&
+        isHighSurrogate(value.charCodeAt(end - 1)) &&
+        isLowSurrogate(value.charCodeAt(end))
+      ) {
+        end -= 1;
+      }
+      if (end === start) {
+        this.#flush();
+        continue;
+      }
+      this.#buffer += value.slice(start, end);
+      start = end;
+    }
   }
 
   finish(): void {
@@ -214,15 +234,27 @@ function writeCanonicalObject(
       break;
     }
   }
+  const nativeNodeCount = nativeCanonicalNodeCount(sortedKeys, values);
+  if (nativeNodeCount !== undefined) {
+    if (budget.remainingNodes < nativeNodeCount) {
+      throw canonicalHashValidationError("JSON value exceeds the canonical hash limit");
+    }
+    budget.remainingNodes -= nativeNodeCount;
+    const nativeValue = sorted ? value : nativeCanonicalObject(sortedKeys, values);
+    const encoded = JSON.stringify(nativeValue);
+    if (encoded === undefined) throw new Error("canonical JSON object did not serialize");
+    writer.write(encoded);
+    return;
+  }
   if (sorted && values.every(isCanonicalPrimitive)) {
     writer.write("{");
     for (let index = 0; index < sortedKeys.length; index += 1) {
       if (index > 0) writer.write(",");
       const key = sortedKeys[index];
       if (key === undefined) throw new Error("canonical JSON key missing");
-      const encoded = canonicalPrimitive(values[index]);
-      if (encoded === undefined) throw new Error("canonical JSON primitive is missing");
-      writer.write(`${JSON.stringify(key)}:${encoded}`);
+      writeCanonicalString(key, writer, stringCache);
+      writer.write(":");
+      writeCanonicalPrimitive(values[index], writer, budget, stringCache);
     }
     writer.write("}");
     return;
@@ -264,19 +296,158 @@ function isCanonicalPrimitive(value: unknown): boolean {
   );
 }
 
-function canonicalPrimitive(value: unknown): string | undefined {
-  if (value === null || typeof value === "boolean") return JSON.stringify(value);
+function nativeCanonicalNodeCount(
+  keys: readonly string[],
+  values: readonly unknown[],
+): number | undefined {
+  if (Object.getOwnPropertyDescriptor !== ORIGINAL_GET_OWN_PROPERTY_DESCRIPTOR) return undefined;
+  if (hasNativeJsonHook() || keys.length > MAX_NATIVE_CANONICAL_ENTRIES) return undefined;
+  for (const key of keys) {
+    if (key.length > MAX_NATIVE_CANONICAL_STRING_LENGTH || isNativeJsonIntegerKey(key)) {
+      return undefined;
+    }
+  }
+  let nodes = 0;
+  for (const value of values) {
+    const childNodes = nativeCanonicalChildNodeCount(value);
+    if (childNodes === undefined || nodes + childNodes > MAX_NATIVE_CANONICAL_NODES) {
+      return undefined;
+    }
+    nodes += childNodes;
+  }
+  return nodes;
+}
+
+function nativeCanonicalObject(
+  keys: readonly string[],
+  values: readonly unknown[],
+): { [key: string]: unknown } {
+  const output: { [key: string]: unknown } = {};
+  Object.setPrototypeOf(output, null);
+  const entries: CanonicalObjectEntry[] = keys.map((key, index) => ({
+    key,
+    value: values[index],
+  }));
+  entries.sort((left, right) => compareUtf16(left.key, right.key));
+  for (const entry of entries) {
+    output[entry.key] = entry.value;
+  }
+  return output;
+}
+
+function isNativeJsonIntegerKey(key: string): boolean {
+  if (!/^(0|[1-9][0-9]*)$/u.test(key)) return false;
+  const value = Number(key);
+  return Number.isSafeInteger(value) && value >= 0 && value < 4_294_967_295;
+}
+
+function hasNativeJsonHook(): boolean {
+  return (
+    ORIGINAL_GET_OWN_PROPERTY_DESCRIPTOR(Object.prototype, "toJSON") !== undefined ||
+    ORIGINAL_GET_OWN_PROPERTY_DESCRIPTOR(Array.prototype, "toJSON") !== undefined
+  );
+}
+
+function nativeCanonicalChildNodeCount(value: unknown): number | undefined {
+  const primitiveNodes = nativeCanonicalPrimitiveNodeCount(value);
+  if (primitiveNodes !== undefined) return primitiveNodes;
+  if (typeof value !== "object" || isProxy(value) || !Array.isArray(value)) return undefined;
+  const prototype: unknown = Object.getPrototypeOf(value);
+  if (prototype !== Array.prototype && prototype !== null) return undefined;
+  return nativeCanonicalArrayNodeCount(value);
+}
+
+function nativeCanonicalPrimitiveNodeCount(value: unknown): number | undefined {
+  if (value === null || typeof value === "boolean") return 1;
+  if (typeof value === "number") {
+    return Number.isFinite(value) && (!Number.isInteger(value) || Number.isSafeInteger(value))
+      ? 1
+      : undefined;
+  }
+  if (typeof value !== "string") return undefined;
+  if (value.length > MAX_NATIVE_CANONICAL_STRING_LENGTH) return undefined;
+  assertCanonicalHashUnicode(value);
+  return 1;
+}
+
+function nativeCanonicalArrayNodeCount(value: object): number | undefined {
+  const keys = Reflect.ownKeys(value);
+  const lengthDescriptor = ORIGINAL_GET_OWN_PROPERTY_DESCRIPTOR(value, "length");
+  if (
+    lengthDescriptor === undefined ||
+    !("value" in lengthDescriptor) ||
+    typeof lengthDescriptor.value !== "number" ||
+    !Number.isSafeInteger(lengthDescriptor.value) ||
+    lengthDescriptor.value < 0 ||
+    lengthDescriptor.value > MAX_NATIVE_CANONICAL_ENTRIES ||
+    keys.length !== lengthDescriptor.value + 1
+  ) {
+    return undefined;
+  }
+  const length = lengthDescriptor.value;
+  for (const key of keys) {
+    if (key !== "length" && (typeof key !== "string" || !isCanonicalArrayIndex(key, length))) {
+      return undefined;
+    }
+  }
+  for (let index = 0; index < length; index += 1) {
+    const descriptor = ORIGINAL_GET_OWN_PROPERTY_DESCRIPTOR(value, String(index));
+    if (!isNativeCanonicalDataDescriptor(descriptor)) return undefined;
+    if (!isCanonicalPrimitive(descriptor.value)) return undefined;
+    if (typeof descriptor.value === "string") {
+      if (descriptor.value.length > MAX_NATIVE_CANONICAL_STRING_LENGTH) return undefined;
+      assertCanonicalHashUnicode(descriptor.value);
+    }
+    if (
+      typeof descriptor.value === "number" &&
+      (!Number.isFinite(descriptor.value) ||
+        (Number.isInteger(descriptor.value) && !Number.isSafeInteger(descriptor.value)))
+    ) {
+      return undefined;
+    }
+  }
+  return length + 1;
+}
+
+function isNativeCanonicalDataDescriptor(
+  descriptor: PropertyDescriptor | undefined,
+): descriptor is PropertyDescriptor & { readonly value: unknown } {
+  return (
+    descriptor !== undefined &&
+    descriptor.enumerable === true &&
+    "value" in descriptor &&
+    descriptor.get === undefined &&
+    descriptor.set === undefined
+  );
+}
+
+function writeCanonicalPrimitive(
+  value: unknown,
+  writer: CanonicalHashSink,
+  budget: CanonicalHashBudget,
+  stringCache: Map<string, string>,
+): void {
+  if (budget.remainingNodes <= 0) {
+    throw canonicalHashValidationError("JSON value exceeds the canonical hash limit");
+  }
+  budget.remainingNodes -= 1;
+  if (value === null || typeof value === "boolean") {
+    writer.write(JSON.stringify(value));
+    return;
+  }
   if (typeof value === "number") {
     if (!Number.isFinite(value) || (Number.isInteger(value) && !Number.isSafeInteger(value))) {
       throw canonicalHashValidationError("JSON number is not canonical");
     }
-    return JSON.stringify(value);
+    writer.write(JSON.stringify(value));
+    return;
   }
   if (typeof value === "string") {
     assertCanonicalHashUnicode(value);
-    return JSON.stringify(value);
+    writeCanonicalString(value, writer, stringCache);
+    return;
   }
-  return undefined;
+  throw canonicalHashValidationError("JSON value is not a primitive");
 }
 
 function writeCanonicalString(
@@ -329,7 +500,7 @@ function assertCanonicalHashUnicode(value: string): void {
 }
 
 function assertValidUnicode(value: string): void {
-  if (value.indexOf("\ud800") === -1 && value.indexOf("\udc00") === -1) return;
+  if (!/[\ud800-\udfff]/u.test(value)) return;
   for (let index = 0; index < value.length; index += 1) {
     const codeUnit = value.charCodeAt(index);
     if (isHighSurrogate(codeUnit)) {

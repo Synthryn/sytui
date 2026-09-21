@@ -1,3 +1,4 @@
+import { createHash, type Hash } from "node:crypto";
 import { readFileSync } from "node:fs";
 
 import { describe, expect, it } from "vitest";
@@ -32,6 +33,24 @@ const previousManifestUrl = new URL("manifest-0.10.json", artifactRoot);
 
 interface UnknownObject {
   readonly [key: string]: unknown;
+}
+
+function hasHashUpdate(value: unknown): value is { update: Hash["update"] } {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    "update" in value &&
+    typeof value.update === "function"
+  );
+}
+
+function requireHashPrototype(value: unknown): { update: Hash["update"] } {
+  if (!hasHashUpdate(value)) throw new Error("hash prototype does not expose update");
+  return value;
+}
+
+function hashChunkLength(chunk: Parameters<Hash["update"]>[0]): number {
+  return typeof chunk === "string" ? chunk.length : chunk.byteLength;
 }
 
 function replacementDescriptor(
@@ -543,6 +562,25 @@ describe("SyTUI canonical boundary values", () => {
     );
   });
 
+  it("accepts every valid surrogate pair and rejects every unpaired range", () => {
+    const pairs = [
+      String.fromCharCode(0xd800, 0xdc00),
+      String.fromCharCode(0xd801, 0xdc01),
+      String.fromCharCode(0xdbff, 0xdfff),
+    ];
+    for (const pair of pairs) {
+      const value: JsonValue = { [pair]: pair };
+      const normalized = requireSuccess(normalizeJsonValue(value));
+      expect(sha256CanonicalJson(normalized)).toBe(sha256Text(serializeCanonicalJson(normalized)));
+    }
+
+    for (const codeUnit of [0xd800, 0xd801, 0xdbff, 0xdc00, 0xdc01, 0xdfff]) {
+      const value: JsonValue = { [String.fromCharCode(codeUnit)]: String.fromCharCode(codeUnit) };
+      expect(() => sha256CanonicalJson(value)).toThrow(TypeError);
+      expect(normalizeJsonValue(value).ok).toBe(false);
+    }
+  });
+
   it("streams exact canonical hash bytes across Unicode and chunk boundaries", () => {
     const values: JsonValue[] = [
       null,
@@ -582,6 +620,26 @@ describe("SyTUI canonical boundary values", () => {
     const normalized = requireSuccess(normalizeJsonValue(value));
     const canonicalJson = serializeCanonicalJson(normalized);
     expect(sha256CanonicalJson(normalized)).toBe(sha256Text(canonicalJson));
+  });
+
+  it("keeps every native hash update within the bounded chunk size", () => {
+    const sampleHash = createHash("sha256");
+    const prototype: unknown = Object.getPrototypeOf(sampleHash);
+    const hashPrototype = requireHashPrototype(prototype);
+    const originalUpdate = hashPrototype.update;
+    const chunks: number[] = [];
+    hashPrototype.update = function (this: Hash, ...args: Parameters<typeof originalUpdate>) {
+      chunks.push(hashChunkLength(args[0]));
+      return originalUpdate.apply(this, args);
+    };
+    try {
+      const escaped = "\u0001".repeat(100_000);
+      sha256CanonicalJson({ [escaped]: escaped });
+    } finally {
+      hashPrototype.update = originalUpdate;
+    }
+    expect(chunks.length).toBeGreaterThan(1);
+    expect(Math.max(...chunks)).toBeLessThanOrEqual(8_192);
   });
 
   it("rejects effectful and non-JSON hash inputs without reading accessors", () => {
