@@ -195,15 +195,7 @@ struct ReadinessAckIdentity {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct ReadinessAppliedWitness {
-    transaction: String,
-    session_generation: String,
-    scene_revision: String,
-    root_epoch: String,
-    columns: u32,
-    rows: u32,
-    frame: String,
-    geometry_hash: String,
-    native_frame_hash: String,
+    fingerprint: [u8; 32],
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -3033,18 +3025,218 @@ fn readiness_prefix_hash(probe: &ReadinessProbe, count: usize) -> Result<String,
     readiness_receipt_hash(&values)
 }
 
-fn applied_witness(value: &NativeAppliedCommit) -> ReadinessAppliedWitness {
-    ReadinessAppliedWitness {
-        transaction: value.transaction.clone(),
-        session_generation: value.session_generation.clone(),
-        scene_revision: value.scene_revision.clone(),
-        root_epoch: value.root_epoch.clone(),
-        columns: value.columns,
-        rows: value.rows,
-        frame: value.frame.clone(),
-        geometry_hash: value.geometry.geometry_hash.clone(),
-        native_frame_hash: value.native_frame.frame_hash.clone(),
+fn fingerprint_bytes(hasher: &mut Sha256, value: &[u8]) {
+    hasher.update((value.len() as u64).to_be_bytes());
+    hasher.update(value);
+}
+
+fn fingerprint_string(hasher: &mut Sha256, value: &str) {
+    fingerprint_bytes(hasher, value.as_bytes());
+}
+
+fn fingerprint_u32(hasher: &mut Sha256, value: u32) {
+    hasher.update(value.to_be_bytes());
+}
+
+fn fingerprint_i32(hasher: &mut Sha256, value: i32) {
+    hasher.update(value.to_be_bytes());
+}
+
+fn fingerprint_bool(hasher: &mut Sha256, value: bool) {
+    hasher.update([u8::from(value)]);
+}
+
+fn fingerprint_len(hasher: &mut Sha256, value: usize) {
+    hasher.update((value as u64).to_be_bytes());
+}
+
+fn fingerprint_optional_string(hasher: &mut Sha256, value: Option<&String>) {
+    match value {
+        Some(value) => {
+            hasher.update([1]);
+            fingerprint_string(hasher, value);
+        }
+        None => hasher.update([0]),
     }
+}
+
+fn fingerprint_optional_u32(hasher: &mut Sha256, value: Option<u32>) {
+    match value {
+        Some(value) => {
+            hasher.update([1]);
+            fingerprint_u32(hasher, value);
+        }
+        None => hasher.update([0]),
+    }
+}
+
+fn fingerprint_rect(hasher: &mut Sha256, value: &NativeGeometryRect) {
+    fingerprint_i32(hasher, value.column);
+    fingerprint_i32(hasher, value.row);
+    fingerprint_u32(hasher, value.width);
+    fingerprint_u32(hasher, value.height);
+}
+
+fn fingerprint_optional_rect(hasher: &mut Sha256, value: Option<&NativeGeometryRect>) {
+    match value {
+        Some(value) => {
+            hasher.update([1]);
+            fingerprint_rect(hasher, value);
+        }
+        None => hasher.update([0]),
+    }
+}
+
+fn fingerprint_target(hasher: &mut Sha256, value: &NativeGeometryTarget) {
+    fingerprint_string(hasher, &value.node);
+    fingerprint_string(hasher, &value.generation);
+    fingerprint_string(hasher, &value.native_node);
+}
+
+fn fingerprint_optional_target(hasher: &mut Sha256, value: Option<&NativeGeometryTarget>) {
+    match value {
+        Some(value) => {
+            hasher.update([1]);
+            fingerprint_target(hasher, value);
+        }
+        None => hasher.update([0]),
+    }
+}
+
+fn fingerprint_mask(hasher: &mut Sha256, value: &NativeGeometryMask) {
+    fingerprint_rect(hasher, &value.bounds);
+    fingerprint_u32(hasher, value.depth);
+    fingerprint_string(hasher, &value.shape_generation);
+    fingerprint_bytes(hasher, &value.data);
+}
+
+fn fingerprint_optional_mask(hasher: &mut Sha256, value: Option<&NativeGeometryMask>) {
+    match value {
+        Some(value) => {
+            hasher.update([1]);
+            fingerprint_mask(hasher, value);
+        }
+        None => hasher.update([0]),
+    }
+}
+
+fn fingerprint_geometry(
+    hasher: &mut Sha256,
+    value: &sytui_native_session::NativeInteractionGeometry,
+) {
+    fingerprint_string(hasher, &value.geometry_hash);
+    fingerprint_string(hasher, &value.witness.transaction);
+    fingerprint_string(hasher, &value.witness.session_generation);
+    fingerprint_string(hasher, &value.witness.scene_revision);
+    fingerprint_string(hasher, &value.witness.root_epoch);
+    fingerprint_u32(hasher, value.witness.columns);
+    fingerprint_u32(hasher, value.witness.rows);
+    fingerprint_len(hasher, value.active_conditions.len());
+    for condition in &value.active_conditions {
+        fingerprint_string(hasher, condition);
+    }
+    fingerprint_len(hasher, value.placements.len());
+    for placement in &value.placements {
+        fingerprint_string(hasher, &placement.node);
+        fingerprint_string(hasher, &placement.generation);
+        fingerprint_optional_string(hasher, placement.owner.as_ref());
+        fingerprint_string(hasher, &placement.native_node);
+        fingerprint_optional_string(hasher, placement.native_owner.as_ref());
+        fingerprint_rect(hasher, &placement.rect);
+        fingerprint_rect(hasher, &placement.content_rect);
+        fingerprint_optional_rect(hasher, placement.clipped_rect.as_ref());
+        fingerprint_u32(hasher, placement.scroll_extent.width);
+        fingerprint_u32(hasher, placement.scroll_extent.height);
+        fingerprint_u32(hasher, placement.scroll_offset.columns);
+        fingerprint_u32(hasher, placement.scroll_offset.rows);
+        fingerprint_bool(hasher, placement.visible);
+        fingerprint_bool(hasher, placement.is_overlay);
+        fingerprint_i32(hasher, placement.z_index);
+        fingerprint_u32(hasher, placement.source_order);
+        fingerprint_bool(hasher, placement.backdrop);
+        fingerprint_optional_target(hasher, placement.modal_scope.as_ref());
+    }
+    fingerprint_len(hasher, value.hit_regions.len());
+    for region in &value.hit_regions {
+        fingerprint_target(hasher, &region.target);
+        fingerprint_target(hasher, &region.owner);
+        fingerprint_rect(hasher, &region.rect);
+        fingerprint_optional_rect(hasher, region.clip_rect.as_ref());
+        fingerprint_optional_rect(hasher, region.owner_span.as_ref());
+        fingerprint_u32(hasher, region.scroll_offset.columns);
+        fingerprint_u32(hasher, region.scroll_offset.rows);
+        fingerprint_bool(hasher, region.visible);
+        fingerprint_u32(hasher, region.paint_order);
+        fingerprint_bool(hasher, region.backdrop);
+        fingerprint_optional_target(hasher, region.modal_scope.as_ref());
+        fingerprint_string(hasher, &region.pointer_events);
+        fingerprint_bool(hasher, region.disabled);
+        fingerprint_optional_mask(hasher, region.rounded_mask.as_ref());
+    }
+}
+
+fn fingerprint_frame(hasher: &mut Sha256, value: &NativeFrameSnapshot) {
+    fingerprint_string(hasher, &value.frame_hash);
+    fingerprint_string(hasher, &value.unicode_profile);
+    fingerprint_u32(hasher, value.columns);
+    fingerprint_u32(hasher, value.rows);
+    fingerprint_len(hasher, value.spans.len());
+    for span in &value.spans {
+        fingerprint_string(hasher, &span.id);
+        fingerprint_u32(hasher, span.row);
+        fingerprint_u32(hasher, span.column);
+        fingerprint_u32(hasher, span.width);
+        fingerprint_string(hasher, &span.text);
+        fingerprint_string(hasher, &span.style_id);
+        fingerprint_optional_u32(hasher, span.source_start);
+        fingerprint_optional_u32(hasher, span.source_end);
+        fingerprint_optional_string(hasher, span.source_node.as_ref());
+        fingerprint_bool(hasher, span.selectable);
+        fingerprint_bool(hasher, span.selected);
+        fingerprint_bool(hasher, span.renderer_selected);
+    }
+    fingerprint_len(hasher, value.cells.len());
+    for cell in &value.cells {
+        fingerprint_string(hasher, &cell.kind);
+        fingerprint_optional_string(hasher, cell.span_id.as_ref());
+        fingerprint_optional_u32(hasher, cell.head_offset);
+        fingerprint_string(hasher, &cell.style_id);
+        fingerprint_bool(hasher, cell.selectable);
+        fingerprint_bool(hasher, cell.selected);
+        fingerprint_bool(hasher, cell.renderer_selected);
+    }
+    match value.cursor.as_ref() {
+        Some(cursor) => {
+            hasher.update([1]);
+            fingerprint_u32(hasher, cursor.column);
+            fingerprint_u32(hasher, cursor.row);
+            fingerprint_bool(hasher, cursor.visible);
+            fingerprint_string(hasher, &cursor.shape);
+        }
+        None => hasher.update([0]),
+    }
+}
+
+fn applied_witness(value: &NativeAppliedCommit) -> ReadinessAppliedWitness {
+    let mut hasher = Sha256::new();
+    fingerprint_string(&mut hasher, &value.transaction);
+    fingerprint_string(&mut hasher, &value.session_generation);
+    fingerprint_string(&mut hasher, &value.scene_revision);
+    fingerprint_string(&mut hasher, &value.root_epoch);
+    fingerprint_u32(&mut hasher, value.columns);
+    fingerprint_u32(&mut hasher, value.rows);
+    fingerprint_string(&mut hasher, &value.frame);
+    fingerprint_geometry(&mut hasher, &value.geometry);
+    fingerprint_frame(&mut hasher, &value.native_frame);
+    fingerprint_len(&mut hasher, value.ansi_spans.len());
+    for span in &value.ansi_spans {
+        fingerprint_u32(&mut hasher, span.row);
+        fingerprint_u32(&mut hasher, span.column);
+        fingerprint_u32(&mut hasher, span.width);
+        fingerprint_u32(&mut hasher, span.start);
+        fingerprint_u32(&mut hasher, span.end);
+    }
+    ReadinessAppliedWitness { fingerprint: hasher.finalize().into() }
 }
 
 fn event_witness(event: &NativeEvent) -> ReadinessEventWitness {
@@ -4087,7 +4279,10 @@ fn check_dimensions(columns: u32, rows: u32) -> Result<(), RequestError> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use sytui_native_session::{NativeFrameCell, NativeGeometryWitness};
+    use sytui_native_session::{
+        NativeAnsiSpan, NativeFrameCell, NativeGeometryHitRegion, NativeGeometryPlacement,
+        NativeGeometryScroll, NativeGeometrySize, NativeGeometryTarget, NativeGeometryWitness,
+    };
     use sytui_protocol::{
         BoundedText, HostHandle, MAX_TEXT_BYTES, Mutation, MutationBatch, NodeGeneration, NodeId,
         PropertyValue, SessionId, TransactionId,
@@ -4436,6 +4631,55 @@ mod tests {
         }
     }
 
+    fn witness_target(node: &str) -> NativeGeometryTarget {
+        NativeGeometryTarget {
+            node: node.to_owned(),
+            generation: String::from("1"),
+            native_node: node.to_owned(),
+        }
+    }
+
+    fn witness_placement() -> NativeGeometryPlacement {
+        let rect = NativeGeometryRect { column: 0, row: 0, width: 1, height: 1 };
+        NativeGeometryPlacement {
+            node: String::from("1"),
+            generation: String::from("1"),
+            owner: None,
+            native_node: String::from("1"),
+            native_owner: None,
+            rect: rect.clone(),
+            content_rect: rect,
+            clipped_rect: None,
+            scroll_extent: NativeGeometrySize { width: 1, height: 1 },
+            scroll_offset: NativeGeometryScroll { columns: 0, rows: 0 },
+            visible: true,
+            is_overlay: false,
+            z_index: 0,
+            source_order: 0,
+            backdrop: false,
+            modal_scope: None,
+        }
+    }
+
+    fn witness_hit_region() -> NativeGeometryHitRegion {
+        let target = witness_target("1");
+        NativeGeometryHitRegion {
+            target: target.clone(),
+            owner: target,
+            rect: NativeGeometryRect { column: 0, row: 0, width: 1, height: 1 },
+            clip_rect: None,
+            owner_span: None,
+            scroll_offset: NativeGeometryScroll { columns: 0, rows: 0 },
+            visible: true,
+            paint_order: 0,
+            backdrop: false,
+            modal_scope: None,
+            pointer_events: String::from("auto"),
+            disabled: false,
+            rounded_mask: None,
+        }
+    }
+
     #[test]
     fn event_compare_rejects_same_headers_with_different_applied_identity() {
         let left = NativeEvent {
@@ -4452,6 +4696,48 @@ mod tests {
         };
         let expected = event_witnesses(&[left]);
         assert!(!event_witnesses_match(&[right], &expected));
+    }
+
+    #[test]
+    fn applied_fingerprint_rejects_equal_hashes_with_changed_bound_observables() {
+        let baseline = applied_identity("same");
+        for variant in [
+            {
+                let mut value = baseline.clone();
+                value.geometry.placements.push(witness_placement());
+                value
+            },
+            {
+                let mut value = baseline.clone();
+                value.geometry.hit_regions.push(witness_hit_region());
+                value
+            },
+            {
+                let mut value = baseline.clone();
+                value.ansi_spans.push(NativeAnsiSpan {
+                    row: 0,
+                    column: 0,
+                    width: 1,
+                    start: 0,
+                    end: 1,
+                });
+                value
+            },
+        ] {
+            let expected = event_witnesses(&[NativeEvent {
+                kind: String::from("commit"),
+                transaction: String::from("1"),
+                node_count: 1,
+                applied: Some(baseline.clone()),
+            }]);
+            let actual = [NativeEvent {
+                kind: String::from("commit"),
+                transaction: String::from("1"),
+                node_count: 1,
+                applied: Some(variant),
+            }];
+            assert!(!event_witnesses_match(&actual, &expected));
+        }
     }
 
     #[cfg(target_os = "macos")]
