@@ -7,6 +7,7 @@
 
 mod evidence;
 mod merge;
+mod model;
 mod selection;
 mod validation;
 
@@ -19,11 +20,12 @@ pub use merge::{
     COMPOSITION_STATIC_COMPOSITION, COMPOSITION_STATIC_MEDIA, CompositionCapabilities,
     CompositionCapabilityError, CompositionFeature, CompositionTier,
 };
+pub use model::{Composition, CompositionModel};
 pub use selection::KittyAnimationCapabilityContext;
 pub use validation::{
-    AnimationId, AnimationLoop, AnimationSpec, Composition, CompositionError, CompositionId,
-    CompositionModel, CompositionPlaceholder, CompositionPlacement, CompositionResult, CropRect,
-    GraphicsOffset, GraphicsPlacement, GraphicsResource, GraphicsResourceId, GraphicsResourceKind,
+    AnimationId, AnimationLoop, AnimationSpec, CompositionError, CompositionId,
+    CompositionPlaceholder, CompositionPlacement, CompositionResult, CropRect, GraphicsOffset,
+    GraphicsPlacement, GraphicsResource, GraphicsResourceId, GraphicsResourceKind,
     GraphicsResourceState, MAX_COMPOSITION_ANIMATION_FRAMES, MAX_COMPOSITION_PLACEHOLDER_BYTES,
     MAX_COMPOSITION_PLACEMENTS, MAX_COMPOSITION_RESOURCES, Offset, Placeholder, Placement,
     PlacementAnchor, PlacementCrop, PlacementId, PlacementOffset, PlacementSize,
