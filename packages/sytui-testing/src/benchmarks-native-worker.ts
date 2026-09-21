@@ -530,13 +530,15 @@ export function syncResponse(
       }
       Atomics.wait(control, 0, 0, remainingMs);
     }
+    const length = Atomics.load(control, 1);
+    const payload = Buffer.from(
+      bytes.subarray(0, length >= 0 && length <= bytes.byteLength ? length : 0),
+    );
+    Atomics.store(control, 0, 0);
+    Atomics.notify(control, 0);
     if (absoluteDeadlineNs !== undefined && process.hrtime.bigint() >= absoluteDeadlineNs) {
       return unavailable(`persistent helper timed out during ${label}`);
     }
-    const length = Atomics.load(control, 1);
-    const payload = Buffer.from(bytes.subarray(0, length));
-    Atomics.store(control, 0, 0);
-    Atomics.notify(control, 0);
     if (length < 1 || length > bytes.byteLength) {
       return unavailable(`persistent helper returned an invalid response during ${label}`);
     }
@@ -664,7 +666,7 @@ function isHelperTimeout(cause: unknown): boolean {
 }
 
 function finalizePersistentWorker(state: PersistentWorkerState): void {
-  if (state.terminated || state.terminationStarted || !state.stopConfirmed) return;
+  if (state.terminated || state.terminationStarted) return;
   state.terminationStarted = true;
   void state.worker.terminate().then(
     () => {
@@ -684,18 +686,20 @@ function finalizePersistentWorker(state: PersistentWorkerState): void {
 
 function terminatePersistentWorker(state: PersistentWorkerState): BenchmarkFailure | undefined {
   if (state.terminated || state.terminationStarted) return undefined;
+  let failure: BenchmarkFailure | undefined;
   try {
     requestWorkerStop(state, "terminate", true);
   } catch (cause: unknown) {
-    return cause instanceof BenchmarkFailure
-      ? cause
-      : new BenchmarkFailure(
-          "SYTUI_BENCHMARK_ADAPTER_UNAVAILABLE",
-          `persistent helper termination failed (${cause instanceof Error ? cause.message : "unknown error"})`,
-        );
+    failure =
+      cause instanceof BenchmarkFailure
+        ? cause
+        : new BenchmarkFailure(
+            "SYTUI_BENCHMARK_ADAPTER_UNAVAILABLE",
+            `persistent helper termination failed (${cause instanceof Error ? cause.message : "unknown error"})`,
+          );
   }
   finalizePersistentWorker(state);
-  return undefined;
+  return failure;
 }
 
 function requestPersistentWorker(
@@ -725,9 +729,17 @@ function requestPersistentWorker(
 }
 
 function closePersistentWorker(state: PersistentWorkerState): void {
-  if (state.stopFailure !== undefined) throw state.stopFailure;
   if (state.terminated) return;
-  requestWorkerStop(state, "shutdown", false);
+  if (state.stopFailure !== undefined) {
+    finalizePersistentWorker(state);
+    throw state.stopFailure;
+  }
+  try {
+    requestWorkerStop(state, "shutdown", false);
+  } catch (cause: unknown) {
+    finalizePersistentWorker(state);
+    throw cause;
+  }
   finalizePersistentWorker(state);
 }
 

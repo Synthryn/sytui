@@ -73,10 +73,11 @@ function helperHarness(body: string, closeTimeoutMs = 150): HelperHarness {
       Atomics.wait(control, 0, 0, remaining);
     }
     const length = Atomics.load(control, 1);
+    const payload = Buffer.from(bytes.subarray(0, length));
     Atomics.store(control, 0, 0);
     Atomics.notify(control, 0);
     if (length < 1 || length > bytes.byteLength) throw new Error("invalid helper response length");
-    const parsed: unknown = JSON.parse(Buffer.from(bytes.subarray(0, length)).toString("utf8"));
+    const parsed: unknown = JSON.parse(payload.toString("utf8"));
     const response = parseResponse(parsed);
     expect(response.requestId).toBe(expectedRequestId);
     return response;
@@ -92,10 +93,11 @@ function helperHarness(body: string, closeTimeoutMs = 150): HelperHarness {
       Atomics.wait(control, 0, 0, remaining);
     }
     const length = Atomics.load(control, 1);
+    const payload = Buffer.from(bytes.subarray(0, length));
     Atomics.store(control, 0, 0);
     Atomics.notify(control, 0);
     if (length < 1 || length > bytes.byteLength) throw new Error("invalid helper response length");
-    const parsed: unknown = JSON.parse(Buffer.from(bytes.subarray(0, length)).toString("utf8"));
+    const parsed: unknown = JSON.parse(payload.toString("utf8"));
     const response = parseResponse(parsed);
     expect(expectedRequestIds).toContain(response.requestId);
     return response;
@@ -282,6 +284,75 @@ describe("persistent helper shutdown", () => {
       expect(response).toEqual(stop);
     } finally {
       void writer.terminate();
+    }
+  });
+
+  it("drains an occupied terminal slot before enforcing its deadline", () => {
+    const sharedBuffer = new SharedArrayBuffer(8 + 1024);
+    const control = new Int32Array(sharedBuffer, 0, 2);
+    const bytes = new Uint8Array(sharedBuffer, 8);
+    const terminal = { ok: true, requestId: "terminate", result: { exited: true } };
+    const encoded = Buffer.from(JSON.stringify(terminal), "utf8");
+    bytes.set(encoded);
+    Atomics.store(control, 1, encoded.length);
+    Atomics.store(control, 0, 1);
+
+    expect(() =>
+      syncResponse(control, bytes, "terminate", "terminate", 500, process.hrtime.bigint() - 1n),
+    ).toThrow("persistent helper timed out during terminate");
+    expect(Atomics.load(control, 0)).toBe(0);
+  });
+
+  it("keeps child and worker teardown confirmable after a terminal deadline", async () => {
+    const harness = helperHarness(
+      `process.stdin.resume(); process.on("SIGTERM", () => { writeFileSync("term.signal", "seen"); }); process.stdin.on("end", () => { setInterval(() => undefined, 1000); });`,
+      500,
+    );
+    let workerExited = false;
+    harness.worker.once("exit", () => {
+      workerExited = true;
+    });
+    try {
+      const late = { ok: true, requestId: "timed-out", result: { value: "late" } };
+      const encoded = Buffer.from(JSON.stringify(late), "utf8");
+      harness.bytes.set(encoded);
+      Atomics.store(harness.control, 1, encoded.length);
+      Atomics.store(harness.control, 0, 1);
+      sendWorkerMessage(harness.worker, {
+        deadlineNs: (process.hrtime.bigint() + 500000000n).toString(10),
+        requestId: "terminate",
+        terminate: true,
+      });
+
+      expect(() =>
+        syncResponse(
+          harness.control,
+          harness.bytes,
+          "terminate",
+          "terminate",
+          500,
+          process.hrtime.bigint() - 1n,
+        ),
+      ).toThrow("persistent helper timed out during terminate");
+      expect(Atomics.load(harness.control, 0)).toBe(0);
+
+      const response = syncResponse(
+        harness.control,
+        harness.bytes,
+        "terminate",
+        "terminate",
+        500,
+        process.hrtime.bigint() + 500000000n,
+      );
+      expect(response).toMatchObject({
+        ok: true,
+        result: { exited: true, terminated: true },
+      });
+      expect(pidIsAlive(harness.directory)).toBe(false);
+      await harness.worker.terminate();
+      expect(workerExited).toBe(true);
+    } finally {
+      harness.close();
     }
   });
 
