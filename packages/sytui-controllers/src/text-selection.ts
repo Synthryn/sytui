@@ -11,6 +11,7 @@ import {
   keyboardTextSelection,
   pointerTextSelection,
   selectTextSelection,
+  selectAllTextSelection,
   setTextSelection,
   setTextSelectionFrame,
   setTextSelectionGranularity,
@@ -148,11 +149,15 @@ export class TextSelectionController {
   }
 
   dispatchKeyboard(input: TextSelectionKeyboardInput): TextSelectionDispatch {
-    return dispatchTextSelectionKeyboard(this.#state, input);
+    return dispatchTextSelectionKeyboard(this.#state, input, () => this.selectAll());
   }
 
   keyboard(input: TextSelectionKeyboardInput): TextSelectionSnapshot {
-    return keyboardTextSelection(this.#state, input);
+    return keyboardTextSelection(this.#state, input, () => this.selectAll());
+  }
+
+  private selectAll(): TextSelectionSnapshot {
+    return selectAllTextSelection(this.#state);
   }
 }
 

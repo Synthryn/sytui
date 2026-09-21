@@ -269,10 +269,12 @@ export function pointerTextSelection(
 export function dispatchTextSelectionKeyboard(
   state: TextSelectionRuntime,
   input: TextSelectionKeyboardInput,
+  selectAll: () => TextSelectionSnapshot = (): TextSelectionSnapshot =>
+    selectAllTextSelection(state),
 ): TextSelectionDispatch {
   const before = createTextSelectionSnapshot(state);
   if (state.disposed) return Object.freeze({ handled: false, changed: false, snapshot: before });
-  const after = keyboardTextSelection(state, input);
+  const after = keyboardTextSelection(state, input, selectAll);
   const key = input.key.toLowerCase();
   const handled =
     (key === "c" || key === "insert") &&
@@ -290,6 +292,8 @@ export function dispatchTextSelectionKeyboard(
 export function keyboardTextSelection(
   state: TextSelectionRuntime,
   input: TextSelectionKeyboardInput,
+  selectAll: () => TextSelectionSnapshot = (): TextSelectionSnapshot =>
+    selectAllTextSelection(state),
 ): TextSelectionSnapshot {
   if (state.disposed) return createTextSelectionSnapshot(state);
   if (input === null || typeof input !== "object" || typeof input.key !== "string") {
@@ -313,7 +317,7 @@ export function keyboardTextSelection(
     (key === "a" || key === "selectall") &&
     (hasModifier(modifiers, "control") || hasModifier(modifiers, "meta"))
   ) {
-    return selectAllTextSelection(state);
+    return selectAll();
   }
   return keyboardNavigate(state, key, modifiers);
 }
@@ -347,7 +351,7 @@ function keyboardNavigate(
   return selectTextSelection(state, target, "cell");
 }
 
-function selectAllTextSelection(state: TextSelectionRuntime): TextSelectionSnapshot {
+export function selectAllTextSelection(state: TextSelectionRuntime): TextSelectionSnapshot {
   if (state.frame === null) return createTextSelectionSnapshot(state);
   const first = firstPoint(state.frame);
   const last = lastPoint(state.frame);
