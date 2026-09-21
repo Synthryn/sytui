@@ -16,8 +16,8 @@ use crate::{
     TransferLimits,
 };
 
-use crate::kitty_animation_lifecycle as lifecycle;
-use crate::kitty_animation_protocol as protocol;
+pub(crate) mod lifecycle;
+pub(crate) mod protocol;
 
 /// Maximum raw RGBA bytes admitted by one animation frame.
 pub const MAX_KITTY_ANIMATION_FRAME_BYTES: usize = MAX_GRAPHICS_RESOURCE_PAYLOAD_BYTES;
@@ -1119,5 +1119,5 @@ impl From<KittyCommandError> for KittyAnimationError {
 }
 
 #[cfg(test)]
-#[path = "kitty_animation_tests.rs"]
+#[path = "tests.rs"]
 mod tests;

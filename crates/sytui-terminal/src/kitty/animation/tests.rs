@@ -29,7 +29,7 @@ fn request(frame: u32, final_frame: bool, handle_id: u64) -> AnimationFrameReque
 
 fn context() -> (CompositionCapabilities, KittyAnimationCapabilityContext) {
     let capture = KittyAnimationPhysicalCapture::from_transcript(include_bytes!(
-        "../tests/fixtures/kitty-animation-physical.transcript"
+        "../../../tests/fixtures/kitty-animation-physical.transcript"
     ))
     .expect("capture");
     let generation = ProbeGeneration::new(7, "kitty-reference").expect("generation");
