@@ -147,6 +147,7 @@ const HELPER_PROTOCOL_REVISION = Object.freeze({ major: 0, minor: 3 });
 const MAX_HELPER_OUTPUT = 128 * 1024 * 1024;
 const HELPER_TIMEOUT_MS = 120_000;
 const HELPER_CLOSE_TIMEOUT_MS = 5_000;
+const HELPER_CLOSE_RESPONSE_MARGIN_MS = 250;
 const MAX_SYNC_RESPONSE_BYTES = 8 * 1024 * 1024;
 const REPOSITORY_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
 
@@ -167,6 +168,10 @@ let publishTail = Promise.resolve();
 let buffer = Buffer.alloc(0);
 const SIGNAL_SETTLE_NS = 50000000n;
 function publish(value) {
+  const responseRequestId =
+    value !== null && typeof value === "object" && value.requestId !== undefined
+      ? String(value.requestId)
+      : activeRequestId ?? "0";
   const task = publishTail.then(async () => {
     while (Atomics.load(control, 0) !== 0) {
       const wait = Atomics.waitAsync(control, 0, 1);
@@ -176,7 +181,7 @@ function publish(value) {
     if (encoded.length > bytes.length) {
       control[1] = 0;
       Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength).fill(0);
-      const error = Buffer.from(JSON.stringify({ ok: false, requestId: activeRequestId ?? "0", error: { message: "persistent helper response exceeds bound" } }), "utf8");
+      const error = Buffer.from(JSON.stringify({ ok: false, requestId: responseRequestId, error: { message: "persistent helper response exceeds bound" } }), "utf8");
       new Uint8Array(bytes.buffer, bytes.byteOffset, error.length).set(error);
       Atomics.store(control, 1, error.length);
     } else {
@@ -366,7 +371,10 @@ async function main() {
 }
 main().catch(async (cause) => {
   stopping = true;
-  const deadlineNs = process.hrtime.bigint() + BigInt(workerData.closeTimeoutMs) * 1000000n;
+  const deadlineNs =
+    process.hrtime.bigint() +
+    BigInt(Math.max(0, workerData.closeTimeoutMs - (workerData.responseMarginMs ?? 0))) *
+      1000000n;
   await stopChild("terminate", deadlineNs);
   publish({ ok: false, requestId: activeRequestId ?? "0", error: { message: cause instanceof Error ? cause.message : "persistent helper startup failed" } });
 });
@@ -585,8 +593,10 @@ function requestWorkerStop(
       `persistent helper stop is already in flight during ${requestId}`,
     );
   }
-  const deadlineNs = process.hrtime.bigint() + BigInt(HELPER_CLOSE_TIMEOUT_MS) * 1000000n;
-  state.stopIntent = { deadlineNs, requestId };
+  const parentDeadlineNs = process.hrtime.bigint() + BigInt(HELPER_CLOSE_TIMEOUT_MS) * 1000000n;
+  const responseMarginNs = BigInt(HELPER_CLOSE_RESPONSE_MARGIN_MS) * 1000000n;
+  const childDeadlineNs = parentDeadlineNs - responseMarginNs;
+  state.stopIntent = { deadlineNs: parentDeadlineNs, requestId };
   state.stopRequested = true;
   state.closed = true;
   state.pendingRequestId = requestId;
@@ -594,7 +604,7 @@ function requestWorkerStop(
   try {
     state.worker.postMessage(
       {
-        deadlineNs: deadlineNs.toString(10),
+        deadlineNs: childDeadlineNs.toString(10),
         requestId,
         ...(force ? { terminate: true } : { shutdown: true }),
       },
@@ -606,7 +616,7 @@ function requestWorkerStop(
       requestId,
       requestId,
       HELPER_CLOSE_TIMEOUT_MS,
-      deadlineNs,
+      parentDeadlineNs,
       state.lateResponseIds,
     );
     if (!response.ok) {
@@ -616,10 +626,14 @@ function requestWorkerStop(
         `persistent helper stop failed during ${requestId}: ${typeof error.message === "string" ? error.message : "unknown error"}`,
       );
     }
-    if (!isRecord(response.result) || response.result.exited !== true) {
+    if (
+      !isRecord(response.result) ||
+      response.result.exited !== true ||
+      (force ? response.result.terminated !== true : response.result.shutdown !== true)
+    ) {
       throw new BenchmarkFailure(
         "SYTUI_BENCHMARK_ADAPTER_UNAVAILABLE",
-        `persistent helper stop did not confirm exit during ${requestId}`,
+        `persistent helper stop did not confirm worker and child exit during ${requestId}`,
       );
     }
     state.stopConfirmed = true;
@@ -721,6 +735,7 @@ function createPersistentWorkerTransport(artifact: HelperArtifact): PersistentWo
       workerData: {
         artifact: artifact.path,
         closeTimeoutMs: HELPER_CLOSE_TIMEOUT_MS,
+        responseMarginMs: HELPER_CLOSE_RESPONSE_MARGIN_MS,
         cwd: REPOSITORY_ROOT,
         sharedBuffer,
       },

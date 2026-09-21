@@ -241,6 +241,23 @@ describe("persistent helper shutdown", () => {
     }
   });
 
+  it("keeps the queued oversized-response error bound to its request ID", () => {
+    const harness = helperHarness(
+      `process.stdin.on("data", (chunk) => { for (const line of chunk.toString().split("\\n").filter(Boolean)) { const request = JSON.parse(line); process.stdout.write(JSON.stringify({ requestId: request.requestId, ok: true, result: "x".repeat(2 * 1024 * 1024) }) + "\\n"); } });`,
+      500,
+    );
+    try {
+      sendWorkerMessage(harness.worker, { op: "oversized", requestId: "oversized-request" });
+      const response = harness.receive("oversized-request", 5_000);
+      expect(response).toMatchObject({ ok: false, requestId: "oversized-request" });
+      expect(errorMessage(response.error)).toBe("persistent helper response exceeds bound");
+      const stopped = harness.stop("terminate", "terminate");
+      expect(stopped).toMatchObject({ ok: true, result: { exited: true, terminated: true } });
+    } finally {
+      harness.close();
+    }
+  });
+
   it("drains a known late response before accepting the exact stop ID", () => {
     const sharedBuffer = new SharedArrayBuffer(8 + 1024);
     const control = new Int32Array(sharedBuffer, 0, 2);
