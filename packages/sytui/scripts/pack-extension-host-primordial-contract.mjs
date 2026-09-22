@@ -522,17 +522,17 @@ try {
   observeForgedBoundaryCopies();
   const legitimateStart = await legitimateHost.start();
   assert.equal(legitimateStart.ok, true, "packed legitimate primordial start failed");
-  const legitimateTurn = await legitimateHost.dispatch({
-    instanceId: "packed.primordial.instance",
-    generation: "1",
-    expectedRevision: null,
-    payload: { command: "trap" },
-  });
-  assert.equal(
-    legitimateTurn.ok,
-    false,
-    "packed legitimate primordial turn did not fail closed",
+  const legitimateTurn = await legitimateHost.dispatch(
+    serializeCanonicalJson({
+      instanceId: "packed.primordial.instance",
+      generation: "1",
+      expectedRevision: null,
+      payload: { command: "trap" },
+    }),
   );
+  assert.equal(legitimateTurn.ok, false, "packed legitimate primordial turn did not fail closed");
+  assert.equal(legitimateTurn.error.code, "SYTUI_COMPONENT_TRAP");
+  assert.equal(legitimateHost.snapshot.phase, "failed");
   function observeForgedBoundaryCopies() {
     const boundary = boundaryModule.processBoundaryAvailability();
     const runtime = permissionModule.resolveNodeWorkerRuntime();

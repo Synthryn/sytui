@@ -477,4 +477,16 @@ test("packed primordial admission does not serialize a successful supervisor", (
     PACKED_EXTENSION_HOST_PRIMORDIAL_CONTRACT,
     /serializeCanonicalJson\(\{\s*code: legitimateResult\.error\.code,/u,
   );
+  assert.match(
+    PACKED_EXTENSION_HOST_PRIMORDIAL_CONTRACT,
+    /legitimateHost\.dispatch\(\s*serializeCanonicalJson\(\{/u,
+  );
+  assert.match(
+    PACKED_EXTENSION_HOST_PRIMORDIAL_CONTRACT,
+    /assert\.equal\(legitimateTurn\.error\.code, "SYTUI_COMPONENT_TRAP"\)/u,
+  );
+  assert.match(
+    PACKED_EXTENSION_HOST_PRIMORDIAL_CONTRACT,
+    /assert\.equal\(legitimateHost\.snapshot\.phase, "failed"\)/u,
+  );
 });
