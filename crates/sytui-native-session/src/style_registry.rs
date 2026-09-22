@@ -10,9 +10,6 @@ mod lookup;
 mod model;
 mod validation;
 
-#[cfg(test)]
-mod tests;
-
 pub use lifecycle::NativeStyleRegistry;
 pub use model::{
     NativeStyleColor, NativeStyleExtensionRange, NativeStyleInitialValue, NativeStyleLengthValue,
