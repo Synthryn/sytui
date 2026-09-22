@@ -10,19 +10,6 @@ mod parsing;
 mod selection;
 mod validation;
 
-#[cfg(test)]
-include!("capability_input/tests.rs");
-
-#[cfg(test)]
-use crate::{
-    CapabilityConfidence, CapabilityEvidence, CapabilityEvidenceRecord, CapabilityEvidenceSource,
-    CapabilityLedger,
-};
-#[cfg(test)]
-use evidence::evidence;
-#[cfg(test)]
-use sytui_protocol::KeyPhase;
-
 pub use model::{
     INPUT_BRACKETED_PASTE, INPUT_FOCUS, INPUT_KEYBOARD_ALTERNATES, INPUT_KEYBOARD_ASSOCIATED_TEXT,
     INPUT_KEYBOARD_BASE_CODE, INPUT_KEYBOARD_BASE_LAYOUT, INPUT_KEYBOARD_CLASSIC,
@@ -34,3 +21,16 @@ pub use model::{
     KeyboardProtocolVersion, KeyboardVersion, MouseCapabilities, MouseProtocol,
     TerminalInputCapabilities,
 };
+
+#[cfg(test)]
+use crate::{
+    CapabilityConfidence, CapabilityEvidence, CapabilityEvidenceRecord, CapabilityEvidenceSource,
+    CapabilityLedger,
+};
+#[cfg(test)]
+use evidence::evidence;
+#[cfg(test)]
+use sytui_protocol::KeyPhase;
+
+#[cfg(test)]
+include!("capability_input/tests.rs");
