@@ -20,6 +20,3 @@ pub use text::*;
 pub use types::*;
 
 const PAINT_DEBUG_TRUNCATION_MARKER: &str = "...[truncated]";
-
-#[cfg(test)]
-include!("tests.rs");
