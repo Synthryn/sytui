@@ -132,6 +132,17 @@ function runMalformedParsedValueChecks(): void {
 }
 
 describe("bounded style cascade", () => {
+  it("validates CSS length units through the spec parser", () => {
+    const length = parseCssValueOrThrow("2Q");
+    expect(length.kind).toBe("length");
+    const declaration = { property: "color", value: "2Q", parsed: length };
+    expect(() => cascadeStyleDeclarations([declaration])).not.toThrow();
+
+    const dimension = parseCssValueOrThrow("2fr");
+    expect(dimension.kind).toBe("dimension");
+    expectInvalidParsedValue("2fr", { ...dimension, kind: "length" });
+  });
+
   it("orders selectors by CSS specificity", () => {
     expect(selectorSpecificity("#app .card:hover")).toEqual({ id: 1, classLike: 2, type: 0 });
     expect(selectorSpecificity(":where(#app) .card")).toEqual({ id: 0, classLike: 1, type: 0 });
