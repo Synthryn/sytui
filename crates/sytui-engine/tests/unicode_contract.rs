@@ -1,3 +1,5 @@
+use std::fmt::Write as _;
+
 use sytui_engine::{
     CJK_WIDE_UNICODE_PROFILE, DEFAULT_UNICODE_PROFILE, MAX_UNICODE_INPUT_BYTES,
     REJECTED_LINE_BREAK_CRATE, REJECTED_LINE_BREAK_UNICODE_VERSION,
@@ -123,13 +125,11 @@ fn bidi_controls_are_escaped_without_changing_rtl_letters() {
     ];
     let source = format!("א{}م", controls.iter().collect::<String>());
     let value = segment_utf8(source.as_bytes(), default_unicode_profile());
-    let expected = format!(
-        "א{}م",
-        controls
-            .iter()
-            .map(|character| format!("\\u{{{:X}}}", u32::from(*character)))
-            .collect::<String>()
-    );
+    let mut expected = String::from("א");
+    for control in controls {
+        let _ = write!(&mut expected, "\\u{{{:X}}}", u32::from(control));
+    }
+    expected.push('م');
 
     assert_eq!(
         value.clusters().iter().map(|cluster| cluster.text.as_str()).collect::<String>(),

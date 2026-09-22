@@ -268,7 +268,7 @@ impl<'catalog> StyleCache<'catalog> {
         let (interned, mut cacheable) = self.intern_source(source)?;
         let key = self.key(&interned, context);
         if cacheable {
-            if let Some(program) = self.get_program(key, theme) {
+            if let Some(program) = self.get_program(&key, theme) {
                 return Ok(program);
             }
         }
@@ -278,7 +278,7 @@ impl<'catalog> StyleCache<'catalog> {
         cacheable = cacheable && compilation_cacheable;
         let program = StyleProgram::compile(self.catalog, theme, &compilation)?;
         if cacheable {
-            self.insert(key, program.clone(), None);
+            self.insert(&key, program.clone(), None);
         }
         Ok(program)
     }
@@ -296,7 +296,7 @@ impl<'catalog> StyleCache<'catalog> {
     ) -> Result<StyleProgram, StyleCacheError> {
         let key = self.key(interned, context);
         if self.interned.contains_key(&interned.id()) {
-            if let Some(program) = self.get_program(key, theme) {
+            if let Some(program) = self.get_program(&key, theme) {
                 return Ok(program);
             }
         }
@@ -307,7 +307,7 @@ impl<'catalog> StyleCache<'catalog> {
         let cacheable = cacheable && compilation_cacheable;
         let program = StyleProgram::compile(self.catalog, theme, &compilation)?;
         if cacheable {
-            self.insert(key, program.clone(), None);
+            self.insert(&key, program.clone(), None);
         }
         Ok(program)
     }
@@ -369,7 +369,7 @@ impl<'catalog> StyleCache<'catalog> {
         };
         self.resident_weight =
             self.resident_weight.saturating_sub(old_weight).saturating_add(new_weight);
-        self.touch(key);
+        self.touch(&key);
         Ok(invalidation)
     }
 
@@ -406,10 +406,10 @@ impl<'catalog> StyleCache<'catalog> {
         if cacheable {
             if let Some(entry) = self.entries.get(&key) {
                 if entry.program.is_stale(theme) {
-                    self.remove(key);
+                    self.remove(&key);
                 } else if let Some(style_ir) = entry.style_ir.clone() {
                     self.stats.hits = self.stats.hits.saturating_add(1);
-                    self.touch(key);
+                    self.touch(&key);
                     return Ok(style_ir);
                 }
             }
@@ -421,7 +421,7 @@ impl<'catalog> StyleCache<'catalog> {
         let style_ir = StyleIR::try_from_theme(self.catalog, program.computed())
             .map_err(|error| StyleCacheError::Style(error.to_string()))?;
         if cacheable {
-            self.insert(key, program, Some(style_ir.clone()));
+            self.insert(&key, program, Some(style_ir.clone()));
         }
         Ok(style_ir)
     }
@@ -442,7 +442,7 @@ impl<'catalog> StyleCache<'catalog> {
             .collect::<Vec<_>>();
         let count = keys.len();
         for key in keys {
-            self.remove(key);
+            self.remove(&key);
         }
         self.stats.invalidations = self.stats.invalidations.saturating_add(count);
         count
@@ -458,7 +458,7 @@ impl<'catalog> StyleCache<'catalog> {
             .collect::<Vec<_>>();
         let count = keys.len();
         for key in keys {
-            self.remove(key);
+            self.remove(&key);
         }
         self.stats.invalidations = self.stats.invalidations.saturating_add(count);
         count
@@ -474,7 +474,7 @@ impl<'catalog> StyleCache<'catalog> {
             .collect::<Vec<_>>();
         let count = keys.len();
         for key in keys {
-            self.remove(key);
+            self.remove(&key);
         }
         self.stats.invalidations = self.stats.invalidations.saturating_add(count);
         count
@@ -502,7 +502,7 @@ impl<'catalog> StyleCache<'catalog> {
             .parsed()
             .iter()
             .map(|token| activate_token(self.catalog, token, context))
-            .collect::<Result<Vec<_>, _>>()?;
+            .collect::<Vec<_>>();
         if active.iter().all(|active| *active) {
             return self.compilation_for(interned, cacheable);
         }
@@ -576,15 +576,15 @@ impl<'catalog> StyleCache<'catalog> {
 
     fn get_program(
         &mut self,
-        key: (UtilityInternId, ContextKey),
+        key: &(UtilityInternId, ContextKey),
         theme: &StyleTheme,
     ) -> Option<StyleProgram> {
-        let stale = self.entries.get(&key).is_some_and(|entry| entry.program.is_stale(theme));
+        let stale = self.entries.get(key).is_some_and(|entry| entry.program.is_stale(theme));
         if stale {
             self.remove(key);
             return None;
         }
-        let program = self.entries.get(&key).map(|entry| entry.program.clone());
+        let program = self.entries.get(key).map(|entry| entry.program.clone());
         if program.is_some() {
             self.stats.hits = self.stats.hits.saturating_add(1);
             self.touch(key);
@@ -611,7 +611,7 @@ impl<'catalog> StyleCache<'catalog> {
 
     fn insert(
         &mut self,
-        key: (UtilityInternId, ContextKey),
+        key: &(UtilityInternId, ContextKey),
         program: StyleProgram,
         style_ir: Option<StyleIR>,
     ) -> bool {
@@ -636,22 +636,22 @@ impl<'catalog> StyleCache<'catalog> {
         let stamp = self.allocate_stamp();
         self.lru.insert((stamp, key.0, key.1));
         self.resident_weight = self.resident_weight.saturating_add(weight);
-        self.entries.insert(key, CacheEntry { program, style_ir, weight, stamp });
+        self.entries.insert(*key, CacheEntry { program, style_ir, weight, stamp });
         true
     }
 
-    fn touch(&mut self, key: (UtilityInternId, ContextKey)) {
-        let Some(old_stamp) = self.entries.get(&key).map(|entry| entry.stamp) else { return };
+    fn touch(&mut self, key: &(UtilityInternId, ContextKey)) {
+        let Some(old_stamp) = self.entries.get(key).map(|entry| entry.stamp) else { return };
         self.lru.remove(&(old_stamp, key.0, key.1));
         let stamp = self.allocate_stamp();
-        if let Some(entry) = self.entries.get_mut(&key) {
+        if let Some(entry) = self.entries.get_mut(key) {
             entry.stamp = stamp;
         }
         self.lru.insert((stamp, key.0, key.1));
     }
 
-    fn remove(&mut self, key: (UtilityInternId, ContextKey)) {
-        if let Some(entry) = self.entries.remove(&key) {
+    fn remove(&mut self, key: &(UtilityInternId, ContextKey)) {
+        if let Some(entry) = self.entries.remove(key) {
             self.lru.remove(&(entry.stamp, key.0, key.1));
             self.resident_weight = self.resident_weight.saturating_sub(entry.weight);
         }

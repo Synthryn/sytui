@@ -1,8 +1,3 @@
-#![expect(
-    clippy::too_many_lines,
-    reason = "The reference scene keeps graphics-plan and cell assertions together."
-)]
-
 use std::collections::BTreeMap;
 
 use super::*;

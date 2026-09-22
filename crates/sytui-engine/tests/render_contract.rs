@@ -3,6 +3,8 @@
     reason = "Contract fixtures use immediate-failure setup assertions in actual tests."
 )]
 
+use std::fmt::Write as _;
+
 use sytui_engine::{
     CJK_WIDE_UNICODE_PROFILE, Engine, NodeKind, default_unicode_profile, hard_bound, truncate_text,
     wrap_text,
@@ -101,13 +103,11 @@ fn ansi_output_escapes_bidi_controls_and_preserves_rtl_text() {
         '\u{202e}', '\u{2066}', '\u{2067}', '\u{2068}', '\u{2069}',
     ];
     let text = format!("עברית{}عربي", controls.iter().collect::<String>());
-    let escaped = format!(
-        "עברית{}عربي",
-        controls
-            .iter()
-            .map(|character| format!("\\u{{{:X}}}", u32::from(*character)))
-            .collect::<String>()
-    );
+    let mut escaped = String::from("עברית");
+    for control in controls {
+        let _ = write!(&mut escaped, "\\u{{{:X}}}", u32::from(control));
+    }
+    escaped.push_str("عربي");
     let mut engine = Engine::new();
     engine.apply_batch(&first_frame(&text)).expect("first frame");
 
