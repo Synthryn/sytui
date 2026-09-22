@@ -21,7 +21,7 @@ import {
   withRole,
   withValue,
 } from "./component-helpers.ts";
-import { actionBindings, applyPartStyle, cleanProps, sameKey } from "./component-utils.ts";
+import { actionBindings, applyPartStyle, cleanProps } from "./component-utils.ts";
 import { Button, Text } from "./controls.ts";
 import { List, type ListProps } from "./list.ts";
 import { Menu } from "./menu.ts";
@@ -103,14 +103,12 @@ export interface SelectProps extends UICommonProps {
   readonly partStyles?: SelectPartStyles;
 }
 
-interface SelectModel {
+interface SelectModelBase {
   readonly id: UIKey | undefined;
   readonly label: string;
   readonly emptyLabel: string;
   readonly error: string | undefined;
-  readonly items: readonly NormalizedSelectItem[];
-  readonly listItems: ListProps["items"];
-  readonly menuItems: readonly MenuItem[];
+  readonly rich: boolean;
   readonly activeId: UIKey | undefined;
   readonly selectedId: UIKey | undefined;
   readonly selectedIds: readonly string[];
@@ -126,6 +124,12 @@ interface SelectModel {
   readonly clearCommandId: string;
   readonly partStyles: SelectPartStyles | undefined;
 }
+
+type SelectModel = SelectModelBase &
+  (
+    | { readonly rich: true; readonly menuItems: readonly MenuItem[] }
+    | { readonly rich: false; readonly listItems: ListProps["items"] }
+  );
 
 type NormalizedSelectItem = Omit<SelectItem, "items" | "label"> & {
   readonly label: string;
@@ -180,12 +184,13 @@ function selectModel(options: {
     selection,
     selectionMode,
   );
+  const selectedIdSet = new Set(effectiveSelectedIds);
   const selectionProvided =
     selection !== undefined ||
     options.selectedId !== undefined ||
     options.selectedIds !== undefined;
   const selectedLabels = actionableSelectItems(items)
-    .filter((item) => effectiveSelectedIds.includes(String(item.id)))
+    .filter((item) => selectedIdSet.has(String(item.id)))
     .map((item) => item.label);
   const triggerValue = selectedLabels.length
     ? boundedText(selectedLabels.join(", "), placeholder)
@@ -197,26 +202,13 @@ function selectModel(options: {
   const unavailable = options.disabled || triggerStyle?.interaction?.disabled === true;
   const triggerDisabled =
     unavailable || actionableSelectItems(items).every((item) => item.disabled === true);
-  const listItems = items.map((item) => ({
-    ...item,
-    commandId: item.commandId ?? options.selectCommandId,
-    selected:
-      effectiveSelectedIds.includes(String(item.id)) ||
-      (!selectionProvided && item.selected === true),
-  }));
-  return {
+  const rich = options.typeahead || selectionMode === "multiple" || hasRichItems(items);
+  const common = {
     id: options.id,
     label,
     emptyLabel,
     error,
-    items,
-    listItems,
-    menuItems: menuItemsFor(
-      items,
-      effectiveSelectedIds,
-      options.selectCommandId,
-      selectionMode === "multiple",
-    ),
+    rich,
     activeId: selection?.activeId ?? effectiveSelectedIds[0],
     selectedId: effectiveSelectedIds[0],
     selectedIds: effectiveSelectedIds,
@@ -231,6 +223,28 @@ function selectModel(options: {
     clearable: options.clearable,
     clearCommandId: options.clearCommandId,
     partStyles: options.partStyles,
+  };
+  if (rich) {
+    return {
+      ...common,
+      rich: true,
+      menuItems: menuItemsFor(
+        items,
+        selectedIdSet,
+        options.selectCommandId,
+        selectionMode === "multiple",
+      ),
+    };
+  }
+  return {
+    ...common,
+    rich: false,
+    listItems: items.map((item) => ({
+      ...item,
+      commandId: item.commandId ?? options.selectCommandId,
+      selected:
+        selectedIdSet.has(String(item.id)) || (!selectionProvided && item.selected === true),
+    })),
   };
 }
 
@@ -417,8 +431,7 @@ function renderOptions(
   controller: SelectionController | undefined,
   emptyLabel: string,
 ): UIElement {
-  const rich = model.typeahead || model.selectionMode === "multiple" || hasRichItems(model.items);
-  const options = rich
+  const options = model.rich
     ? applyGroupPartStyle(
         Menu({
           id: suffixedId(model.id, "options"),
@@ -495,7 +508,7 @@ function renderOptions(
     dismissible: true,
     closeCommandId: model.closeCommandId,
     anchorId,
-    role: rich ? "listbox" : "menu",
+    role: model.rich ? "listbox" : "menu",
     layer: "popover",
     partStyles:
       model.partStyles?.popover === undefined ? undefined : { root: model.partStyles.popover },
@@ -594,13 +607,27 @@ function selectedIdsFor(
   const actionable = actionableSelectItems(items);
   const requested = selectedIds ?? (selectedId === undefined ? undefined : [selectedId]);
   if (requested !== undefined) {
+    if (requested.length === 0) return [];
+    if (requested.length === 1) {
+      const id = requested[0];
+      const item = actionable.find((candidate) => String(candidate.id) === String(id));
+      return item === undefined || item.disabled === true ? [] : [String(item.id)];
+    }
+    const itemsById = new Map<string, NormalizedSelectItem>();
+    for (const item of actionable) {
+      const key = String(item.id);
+      if (!itemsById.has(key)) itemsById.set(key, item);
+    }
     const result: string[] = [];
+    const selected = new Set<string>();
     for (const id of requested) {
-      const item = actionable.find((candidate) => sameKey(candidate.id, id));
-      if (item !== undefined && item.disabled !== true && !result.includes(String(item.id))) {
-        result.push(String(item.id));
-        if (mode === "single") break;
-      }
+      const key = String(id);
+      const item = itemsById.get(key);
+      if (item === undefined || item.disabled === true) continue;
+      if (mode === "single") return [key];
+      if (selected.has(key)) continue;
+      result.push(key);
+      selected.add(key);
     }
     return result;
   }
@@ -649,7 +676,7 @@ function normalizeItems(items: readonly SelectItem[]): readonly NormalizedSelect
 
 function menuItemsFor(
   items: readonly NormalizedSelectItem[],
-  selectedIds: readonly string[],
+  selectedIds: ReadonlySet<string>,
   commandId: string,
   multiple: boolean,
   parentDisabled = false,
@@ -674,16 +701,17 @@ function menuItemsFor(
       groupName = boundedText(item.group, "group");
     }
     if (item.group === undefined) flushGroup();
+    const selected = selectedIds.has(String(item.id));
     const mapped: MenuItem = {
       ...item,
       ...(parentDisabled ? { disabled: true } : {}),
       label: item.label,
       commandId: item.commandId ?? commandId,
-      selected: selectedIds.includes(String(item.id)),
+      selected,
       ...(multiple
         ? {
             checkbox: true,
-            checked: selectedIds.includes(String(item.id)),
+            checked: selected,
           }
         : {}),
       ...(item.displayLabel === undefined || item.content !== undefined

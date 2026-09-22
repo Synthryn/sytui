@@ -1,9 +1,20 @@
 import { childAt, projectUi, renderNative, requireRender } from "./helpers.ts";
 import { ListController, SelectionController } from "@sytui/controllers";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { Select } from "../src/select.ts";
 import { Text } from "../src/controls.ts";
+
+function trackedString(target: StringConstructor, onCall: () => void): StringConstructor {
+  return new Proxy(target, {
+    apply(stringTarget, thisArgument, argumentsList: unknown[]) {
+      onCall();
+      const result: unknown = Reflect.apply(stringTarget, thisArgument, argumentsList);
+      if (typeof result !== "string") throw new TypeError("String call returned a non-string");
+      return result;
+    },
+  });
+}
 
 const items = [
   { id: "summary", label: "Summary" },
@@ -267,6 +278,34 @@ describe("@sytui/ui select", () => {
     expect(
       options.find((node) => node.semantics?.name === "Option 50")?.style.interaction.focusable,
     ).toBe(true);
+  });
+
+  it("keeps large multiple-selection key lookup linear", () => {
+    const count = 256;
+    const ids = Array.from({ length: count }, (_, index) => `option-${index}`);
+    let keyConversions = 0;
+
+    try {
+      vi.stubGlobal(
+        "String",
+        trackedString(globalThis.String, () => {
+          keyConversions += 1;
+        }),
+      );
+      const select = Select({
+        items: ids.map((id, index) => ({ id, label: `Option ${index}` })),
+        selectedIds: ids,
+        selectionMode: "multiple",
+      });
+
+      expect(select.props).toMatchObject({
+        semantics: { value: ids.map((_, index) => `Option ${index}`).join(", ") },
+      });
+    } finally {
+      vi.unstubAllGlobals();
+    }
+
+    expect(keyConversions).toBeLessThanOrEqual(count * 10);
   });
 
   it.each([20, 40, 80, 120])("keeps the select render bounded at %i columns", (columns) => {
