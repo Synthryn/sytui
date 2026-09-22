@@ -1,0 +1,337 @@
+use super::validation::TextRunError;
+
+mod cells;
+pub use cells::{CellGrid, CellRole, CellSpan, CursorLocation, TextCell, TextFrame};
+
+/// A renderer-owned style identity.
+///
+/// The engine does not expose protocol or terminal style records here.  A
+/// host resolves its style table to a stable identity before constructing a
+/// run, and every cell produced from that run retains the identity.
+#[derive(Clone, Copy, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub struct TextStyle {
+    id: u64,
+}
+
+impl TextStyle {
+    /// Construct a style from a stable host-owned identity.
+    pub const fn new(id: u64) -> Self {
+        Self { id }
+    }
+
+    /// Return the stable style identity.
+    pub const fn id(self) -> u64 {
+        self.id
+    }
+}
+
+/// A shaped input run before Unicode segmentation.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct TextRun {
+    pub(super) text: Vec<u8>,
+    pub(super) style: TextStyle,
+    pub(super) selectable: bool,
+    source: TextRunSource,
+    pub(super) source_owner: Option<u64>,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+enum TextRunSource {
+    SelfText { tracked: bool },
+    Mapped { text: Vec<u8>, ranges: Vec<SourceMapRange> },
+}
+
+/// A display-text replacement and its authoritative source range.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) struct SourceMapRange {
+    pub(crate) display_start: usize,
+    pub(crate) display_end: usize,
+    pub(crate) source_start: usize,
+    pub(crate) source_end: usize,
+}
+
+impl TextRun {
+    /// Construct a bounded run from UTF-8 or arbitrary bytes.
+    ///
+    /// Invalid UTF-8 is admitted and receives the same one-byte replacement
+    /// policy as [`crate::segment_utf8`].
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when `text` exceeds the retained input bound.
+    pub fn new<T: AsRef<[u8]>>(text: T, style: TextStyle) -> Result<Self, TextRunError> {
+        let text = text.as_ref();
+        if text.len() > crate::MAX_UNICODE_INPUT_BYTES {
+            return Err(TextRunError::InputTooLarge {
+                actual: text.len(),
+                maximum: crate::MAX_UNICODE_INPUT_BYTES,
+            });
+        }
+        Ok(Self {
+            text: text.to_vec(),
+            style,
+            selectable: true,
+            source: TextRunSource::SelfText { tracked: true },
+            source_owner: None,
+        })
+    }
+
+    pub(crate) fn new_untracked<T: AsRef<[u8]>>(
+        text: T,
+        style: TextStyle,
+    ) -> Result<Self, TextRunError> {
+        let text = text.as_ref();
+        if text.len() > crate::MAX_UNICODE_INPUT_BYTES {
+            return Err(TextRunError::InputTooLarge {
+                actual: text.len(),
+                maximum: crate::MAX_UNICODE_INPUT_BYTES,
+            });
+        }
+        Ok(Self {
+            text: text.to_vec(),
+            style,
+            selectable: true,
+            source: TextRunSource::SelfText { tracked: false },
+            source_owner: None,
+        })
+    }
+
+    pub(crate) fn new_with_source_map<T: AsRef<[u8]>, S: AsRef<[u8]>>(
+        text: T,
+        source: S,
+        ranges: Vec<SourceMapRange>,
+        style: TextStyle,
+    ) -> Result<Self, TextRunError> {
+        let text = text.as_ref();
+        let source = source.as_ref();
+        if text.len() > crate::MAX_UNICODE_INPUT_BYTES {
+            return Err(TextRunError::InputTooLarge {
+                actual: text.len(),
+                maximum: crate::MAX_UNICODE_INPUT_BYTES,
+            });
+        }
+        if source.len() > crate::MAX_UNICODE_INPUT_BYTES {
+            return Err(TextRunError::InputTooLarge {
+                actual: source.len(),
+                maximum: crate::MAX_UNICODE_INPUT_BYTES,
+            });
+        }
+        Ok(Self {
+            text: text.to_vec(),
+            style,
+            selectable: true,
+            source: TextRunSource::Mapped { text: source.to_vec(), ranges },
+            source_owner: None,
+        })
+    }
+
+    pub(crate) fn with_source_owner(mut self, owner: u64) -> Self {
+        self.source_owner = Some(owner);
+        self
+    }
+
+    /// Return the original run bytes.
+    pub fn bytes(&self) -> &[u8] {
+        &self.text
+    }
+
+    /// Return the original text when it is valid UTF-8.
+    pub fn text(&self) -> Option<&str> {
+        std::str::from_utf8(&self.text).ok()
+    }
+
+    /// Return the style identity retained by this run.
+    pub const fn style(&self) -> TextStyle {
+        self.style
+    }
+
+    /// Return whether this run participates in renderer text selection.
+    pub const fn selectable(&self) -> bool {
+        self.selectable
+    }
+
+    /// Mark this run as selectable or selection-excluded.
+    #[must_use]
+    pub const fn with_selectable(mut self, selectable: bool) -> Self {
+        self.selectable = selectable;
+        self
+    }
+
+    pub(crate) fn source_bytes(&self) -> &[u8] {
+        match &self.source {
+            TextRunSource::SelfText { .. } => &self.text,
+            TextRunSource::Mapped { text, .. } => text,
+        }
+    }
+
+    pub(crate) fn append_cache_key(&self, payload: &mut Vec<u8>) {
+        payload.push(u8::from(self.selectable));
+        match self.source_owner {
+            Some(owner) => {
+                payload.push(1);
+                payload.extend_from_slice(&owner.to_le_bytes());
+            }
+            None => payload.push(0),
+        }
+        match &self.source {
+            TextRunSource::SelfText { tracked } => {
+                payload.push(0);
+                payload.push(u8::from(*tracked));
+            }
+            TextRunSource::Mapped { text, ranges } => {
+                payload.push(1);
+                payload.extend_from_slice(&(text.len() as u64).to_le_bytes());
+                payload.extend_from_slice(text);
+                payload.extend_from_slice(&(ranges.len() as u64).to_le_bytes());
+                for range in ranges {
+                    for value in [
+                        range.display_start,
+                        range.display_end,
+                        range.source_start,
+                        range.source_end,
+                    ] {
+                        payload.extend_from_slice(&(value as u64).to_le_bytes());
+                    }
+                }
+            }
+        }
+    }
+
+    pub(super) fn source_utf16_length(&self) -> Result<usize, TextRunError> {
+        match &self.source {
+            TextRunSource::SelfText { .. } => {
+                Ok(crate::unicode::decode_utf8(&self.text).text.encode_utf16().count())
+            }
+            TextRunSource::Mapped { text, .. } => {
+                let source =
+                    std::str::from_utf8(text).map_err(|_| TextRunError::InvalidSourceMap)?;
+                Ok(source.encode_utf16().count())
+            }
+        }
+    }
+
+    pub(super) fn source_tracked(&self) -> bool {
+        match self.source {
+            TextRunSource::SelfText { tracked } => tracked,
+            TextRunSource::Mapped { .. } => true,
+        }
+    }
+
+    pub(crate) fn source_map(&self) -> Option<&[SourceMapRange]> {
+        match &self.source {
+            TextRunSource::SelfText { .. } => None,
+            TextRunSource::Mapped { ranges, .. } => Some(ranges),
+        }
+    }
+
+    pub(crate) const fn source_owner(&self) -> Option<u64> {
+        self.source_owner
+    }
+}
+
+/// A source selection in concatenated run-byte offsets.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct TextSelection {
+    pub(super) start: usize,
+    pub(super) end: usize,
+}
+
+impl TextSelection {
+    /// Construct a non-empty, ordered source range.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when `start` is greater than `end`.
+    pub const fn new(start: usize, end: usize) -> Result<Self, TextRunError> {
+        if start > end {
+            return Err(TextRunError::InvalidSelection { start, end });
+        }
+        Ok(Self { start, end })
+    }
+
+    /// Return the inclusive lower source offset.
+    pub const fn start(self) -> usize {
+        self.start
+    }
+
+    /// Return the exclusive upper source offset.
+    pub const fn end(self) -> usize {
+        self.end
+    }
+
+    pub(super) fn intersects(self, start: usize, end: usize) -> bool {
+        self.start < end && start < self.end
+    }
+}
+
+/// Cursor shapes supported by the native cell model.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum CursorShape {
+    /// A one-cell vertical bar.
+    Bar,
+    /// A full-cell block.
+    Block,
+    /// A one-cell underline.
+    Underline,
+}
+
+/// A logical cursor in concatenated run-byte offsets.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct TextCursor {
+    pub(super) offset: usize,
+    pub(super) shape: CursorShape,
+    pub(super) visible: bool,
+}
+
+impl TextCursor {
+    /// Construct a cursor at a source boundary.
+    pub const fn new(offset: usize, shape: CursorShape, visible: bool) -> Self {
+        Self { offset, shape, visible }
+    }
+
+    /// Return the source offset requested by the host.
+    pub const fn offset(self) -> usize {
+        self.offset
+    }
+
+    /// Return the requested cursor shape.
+    pub const fn shape(self) -> CursorShape {
+        self.shape
+    }
+
+    /// Return whether the cursor should be painted.
+    pub const fn visible(self) -> bool {
+        self.visible
+    }
+}
+
+/// Options applied while materializing a run buffer into terminal cells.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct TextLayoutOptions {
+    /// A source range that receives selection metadata.
+    pub selection: Option<TextSelection>,
+    /// Logical cursor metadata and source position.
+    pub cursor: Option<TextCursor>,
+}
+
+/// Stable identity for one materialized grapheme.
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub struct GlyphId(pub(super) u64);
+
+impl GlyphId {
+    /// Return the stable numeric identity.
+    pub const fn value(self) -> u64 {
+        self.0
+    }
+
+    pub(crate) fn restyled(self, style: TextStyle) -> Self {
+        let mut hash = 0xcbf2_9ce4_8422_2325_u64;
+        for value in [self.0, style.id()] {
+            for byte in value.to_le_bytes() {
+                hash ^= u64::from(byte);
+                hash = hash.wrapping_mul(0x0100_0000_01b3);
+            }
+        }
+        Self(if hash == 0 { 1 } else { hash })
+    }
+}

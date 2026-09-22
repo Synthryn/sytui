@@ -1,0 +1,387 @@
+use std::sync::Arc;
+
+use super::{
+    CellGrid, CellRole, CellSpan, CursorShape, TextCursor, TextLayoutOptions, TextRun,
+    TextRunBuffer, TextSelection, TextStyle,
+};
+use crate::default_unicode_profile;
+
+fn run(value: &str, style: u64) -> TextRun {
+    TextRun::new(value, TextStyle::new(style)).expect("bounded run")
+}
+
+#[test]
+fn style_boundaries_remain_distinct_materialized_spans() {
+    let buffer =
+        TextRunBuffer::new(&[run("a", 1), run("b", 2)], default_unicode_profile()).expect("buffer");
+    let frame = buffer.layout(4, TextLayoutOptions::default()).expect("layout");
+
+    assert_eq!(frame.spans().len(), 2);
+    assert_eq!(frame.spans()[0].style(), TextStyle::new(1));
+    assert_eq!(frame.spans()[1].style(), TextStyle::new(2));
+    assert_ne!(frame.spans()[0].glyph_id(), frame.spans()[1].glyph_id());
+    assert_eq!(frame.cells()[0].style(), TextStyle::new(1));
+    assert_eq!(frame.cells()[1].style(), TextStyle::new(2));
+}
+
+#[test]
+fn graphemes_crossing_style_boundaries_stay_atomic() {
+    let buffer = TextRunBuffer::new(&[run("👩‍", 1), run("🔬", 2)], default_unicode_profile())
+        .expect("buffer");
+    let frame = buffer.layout(8, TextLayoutOptions::default()).expect("layout");
+
+    assert_eq!(frame.spans().len(), 1);
+    assert_eq!(frame.spans()[0].text(), "👩‍🔬");
+    assert_eq!(frame.spans()[0].source_range(), (0, 11));
+    assert_eq!(frame.spans()[0].source_utf16_range(), (0, 5));
+    assert_eq!(frame.spans()[0].style(), TextStyle::new(1));
+    assert_eq!(buffer.runs()[1].style(), TextStyle::new(2));
+}
+
+#[test]
+fn combining_and_crlf_crossing_style_boundaries_keep_source_offsets() {
+    let buffer = TextRunBuffer::new(
+        &[run("e", 1), run("\u{301}", 2), run("\r", 3), run("\n", 4), run("b", 5)],
+        default_unicode_profile(),
+    )
+    .expect("buffer");
+    let frame = buffer.layout(8, TextLayoutOptions::default()).expect("layout");
+
+    assert_eq!(frame.rows(), 2);
+    assert_eq!(frame.spans().len(), 2);
+    assert_eq!(frame.spans()[0].text(), "e\u{301}");
+    assert_eq!(frame.spans()[0].source_range(), (0, 3));
+    assert_eq!(frame.spans()[0].source_utf16_range(), (0, 2));
+    assert_eq!(frame.spans()[0].style(), TextStyle::new(1));
+    assert_eq!(frame.spans()[1].text(), "b");
+    assert_eq!(frame.spans()[1].source_range(), (5, 6));
+    assert_eq!(frame.spans()[1].source_utf16_range(), (4, 5));
+    assert_eq!(frame.spans()[1].style(), TextStyle::new(5));
+}
+
+#[test]
+fn row_limited_layout_stops_before_an_unpaintable_row() {
+    let buffer =
+        TextRunBuffer::new(&[run("a\nb\nc", 1)], default_unicode_profile()).expect("buffer");
+    let frame =
+        buffer.layout_with_row_limit(4, TextLayoutOptions::default(), 2).expect("bounded layout");
+
+    assert_eq!(frame.rows(), 2);
+    assert_eq!(frame.spans().iter().map(CellSpan::text).collect::<Vec<_>>(), ["a", "b"]);
+}
+
+#[test]
+fn wrapped_input_viewport_slices_visual_rows_with_native_cursor_mapping() {
+    let buffer =
+        TextRunBuffer::new(&[run("abcdef\nxy", 1)], default_unicode_profile()).expect("buffer");
+    let options = TextLayoutOptions {
+        selection: Some(TextSelection::new(3, 8).expect("selection")),
+        cursor: Some(TextCursor::new(7, CursorShape::Bar, true)),
+    };
+    let frame =
+        buffer.layout_with_input_viewport(3, 2, 1, 0, true, options).expect("wrapped input layout");
+
+    assert_eq!(frame.rows(), 2);
+    assert_eq!(
+        frame.spans().iter().map(CellSpan::text).collect::<Vec<_>>(),
+        ["d", "e", "f", "x", "y"]
+    );
+    assert!(frame.spans().iter().any(CellSpan::selected));
+    let cursor = frame.cursor().expect("visible cursor");
+    assert_eq!(cursor.row(), 1);
+    assert_eq!(cursor.column(), 0);
+
+    let boundary = buffer
+        .layout_with_input_viewport(
+            3,
+            2,
+            0,
+            0,
+            true,
+            TextLayoutOptions {
+                cursor: Some(TextCursor::new(3, CursorShape::Bar, true)),
+                ..TextLayoutOptions::default()
+            },
+        )
+        .expect("wrapped boundary layout")
+        .cursor()
+        .expect("boundary cursor");
+    assert_eq!(boundary.row(), 0);
+    assert_eq!(boundary.column(), 3);
+}
+
+#[test]
+fn wrapped_input_viewport_matches_controller_tab_and_overflow_rows() {
+    for (value, expected_rows) in [
+        ("ab cd", ["ab c", "d"]),
+        ("a\tb", ["a   ", "b"]),
+        ("ab\tc", ["ab  ", "c"]),
+        ("abc\td", ["abc ", "d"]),
+    ] {
+        let buffer =
+            TextRunBuffer::new(&[run(value, 1)], default_unicode_profile()).expect("buffer");
+        let frame = buffer
+            .layout_with_input_viewport(4, 2, 0, 0, true, TextLayoutOptions::default())
+            .expect("wrapped input layout");
+        let rows = (0..2)
+            .map(|row| {
+                frame
+                    .spans()
+                    .iter()
+                    .filter(|span| span.row() == row)
+                    .map(CellSpan::text)
+                    .collect::<String>()
+            })
+            .collect::<Vec<_>>();
+        assert_eq!(rows, expected_rows);
+    }
+}
+
+#[test]
+fn input_viewport_continues_with_later_rows_after_over_width_line() {
+    let buffer =
+        TextRunBuffer::new(&[run("界a\nb", 1)], default_unicode_profile()).expect("buffer");
+    let frame = buffer
+        .layout_with_input_viewport(1, 2, 0, 0, false, TextLayoutOptions::default())
+        .expect("input layout");
+
+    assert_eq!(frame.spans().iter().map(CellSpan::text).collect::<Vec<_>>(), ["b"]);
+    assert_eq!(frame.spans()[0].row(), 1);
+}
+
+#[test]
+fn input_viewport_scrolls_to_requested_logical_line() {
+    let buffer =
+        TextRunBuffer::new(&[run("a\nb\nc", 1)], default_unicode_profile()).expect("buffer");
+    let frame = buffer
+        .layout_with_input_viewport(1, 1, 1, 0, false, TextLayoutOptions::default())
+        .expect("input layout");
+
+    assert_eq!(frame.spans().iter().map(CellSpan::text).collect::<Vec<_>>(), ["b"]);
+    assert_eq!(frame.spans()[0].row(), 0);
+    assert_eq!(frame.spans()[0].source_range(), (2, 3));
+}
+
+#[test]
+fn input_viewport_clips_left_graphemes_without_changing_source_offsets() {
+    let buffer = TextRunBuffer::new(&[run("abc", 1)], default_unicode_profile()).expect("buffer");
+    let frame = buffer
+        .layout_with_input_viewport(2, 1, 0, 1, false, TextLayoutOptions::default())
+        .expect("input layout");
+
+    assert_eq!(frame.spans().iter().map(CellSpan::text).collect::<Vec<_>>(), ["b", "c"]);
+    assert_eq!(frame.spans()[0].column(), 0);
+    assert_eq!(frame.spans()[0].source_range(), (1, 2));
+    assert_eq!(frame.spans()[1].column(), 1);
+    assert_eq!(frame.spans()[1].source_range(), (2, 3));
+}
+
+#[test]
+fn input_viewport_resolves_cursor_at_the_visible_source_boundary() {
+    let buffer = TextRunBuffer::new(&[run("abc", 1)], default_unicode_profile()).expect("buffer");
+    let options = TextLayoutOptions {
+        cursor: Some(TextCursor::new(2, CursorShape::Underline, true)),
+        ..TextLayoutOptions::default()
+    };
+    let frame =
+        buffer.layout_with_input_viewport(2, 1, 0, 1, false, options).expect("input layout");
+
+    let cursor = frame.cursor().expect("visible cursor");
+    assert_eq!(cursor.row(), 0);
+    assert_eq!(cursor.column(), 1);
+    assert_eq!(cursor.shape(), CursorShape::Underline);
+}
+
+#[test]
+fn wide_spans_produce_shared_glyph_continuation_cells() {
+    let buffer = TextRunBuffer::new(&[run("界", 3)], default_unicode_profile()).expect("buffer");
+    let frame = buffer.layout(4, TextLayoutOptions::default()).expect("layout");
+    let span = &frame.spans()[0];
+
+    assert_eq!(span.width(), 2);
+    assert_eq!(frame.cells()[0].role(), CellRole::Head);
+    assert_eq!(frame.cells()[1].role(), CellRole::Continuation { head_column: 0 });
+    assert_eq!(frame.cells()[0].glyph_id(), frame.cells()[1].glyph_id());
+}
+
+#[test]
+fn wide_head_overwrite_clears_previous_continuation() {
+    let buffer = TextRunBuffer::new(&[run("界", 1)], default_unicode_profile()).expect("buffer");
+    let frame = buffer.layout(4, TextLayoutOptions::default()).expect("layout");
+    let mut grid = CellGrid::new(4, 1).expect("grid");
+    grid.write_span(&frame.spans()[0]).expect("wide write");
+    let overwrite = super::CellSpan {
+        row: 0,
+        column: 0,
+        width: 1,
+        text: Arc::from("x"),
+        source_start: 0,
+        source_end: 1,
+        source_utf16_start: 0,
+        source_utf16_end: 1,
+        source_tracked: true,
+        source_owner: None,
+        glyph: frame.spans()[0].glyph_id(),
+        style: TextStyle::new(2),
+        selected: false,
+        selectable: true,
+        cursor: false,
+    };
+    grid.write_span(&overwrite).expect("narrow overwrite");
+
+    assert_eq!(grid.cell(0, 0).expect("cell").role(), CellRole::Head);
+    assert_eq!(grid.cell(0, 1).expect("cell").role(), CellRole::Empty);
+}
+
+#[test]
+fn wide_continuation_overwrite_clears_previous_head() {
+    let buffer = TextRunBuffer::new(&[run("界", 1)], default_unicode_profile()).expect("buffer");
+    let frame = buffer.layout(4, TextLayoutOptions::default()).expect("layout");
+    let mut grid = CellGrid::new(4, 1).expect("grid");
+    grid.write_span(&frame.spans()[0]).expect("wide write");
+    let overwrite = super::CellSpan {
+        row: 0,
+        column: 1,
+        width: 1,
+        text: Arc::from("x"),
+        source_start: 1,
+        source_end: 2,
+        source_utf16_start: 1,
+        source_utf16_end: 2,
+        source_tracked: true,
+        source_owner: None,
+        glyph: frame.spans()[0].glyph_id(),
+        style: TextStyle::new(2),
+        selected: false,
+        selectable: true,
+        cursor: false,
+    };
+    grid.write_span(&overwrite).expect("narrow overwrite");
+
+    assert_eq!(grid.cell(0, 0).expect("cell").role(), CellRole::Empty);
+    assert_eq!(grid.cell(0, 1).expect("cell").role(), CellRole::Head);
+}
+
+#[test]
+fn selection_and_cursor_resolve_to_grapheme_cells() {
+    let buffer = TextRunBuffer::new(&[run("a界b", 7)], default_unicode_profile()).expect("buffer");
+    let options = TextLayoutOptions {
+        selection: Some(TextSelection::new(1, 4).expect("selection")),
+        cursor: Some(TextCursor::new(1, CursorShape::Bar, true)),
+    };
+    let frame = buffer.layout(8, options).expect("layout");
+
+    assert_eq!(frame.spans()[1].source_range(), (1, 4));
+    assert_eq!(frame.spans()[1].source_utf16_range(), (1, 2));
+    assert!(frame.spans()[1].selected());
+    assert!(frame.spans()[1].cursor());
+    assert_eq!(frame.cursor().expect("cursor").column(), 1);
+    assert_eq!(frame.cursor().expect("cursor").shape(), CursorShape::Bar);
+}
+
+#[test]
+fn wrapping_reuses_materialized_atoms_and_tabs_follow_layout_columns() {
+    let buffer = TextRunBuffer::new(&[run("a\tb", 1)], default_unicode_profile()).expect("buffer");
+    let frame = buffer.layout(4, TextLayoutOptions::default()).expect("layout");
+
+    assert_eq!(
+        frame.spans().iter().map(super::CellSpan::text).collect::<Vec<_>>(),
+        ["a", "   ", "b"]
+    );
+    assert_eq!(frame.spans()[1].width(), 3);
+    assert_eq!(frame.spans()[2].row(), 1);
+}
+
+#[test]
+fn mapped_display_ranges_retain_utf16_source_offsets() {
+    let mapped = TextRun::new_with_source_map(
+        "x",
+        "界",
+        vec![super::SourceMapRange {
+            display_start: 0,
+            display_end: 1,
+            source_start: 0,
+            source_end: 3,
+        }],
+        TextStyle::new(9),
+    )
+    .expect("mapped run");
+    let buffer = TextRunBuffer::new(&[mapped], default_unicode_profile()).expect("buffer");
+    let frame = buffer.layout(4, TextLayoutOptions::default()).expect("layout");
+
+    assert_eq!(frame.spans()[0].source_range(), (0, 3));
+    assert_eq!(frame.spans()[0].source_utf16_range(), (0, 1));
+}
+
+#[test]
+fn alternating_mapped_ranges_preserve_offsets_at_scale() {
+    const PAIRS: usize = 8_192;
+    let mut display = Vec::with_capacity(PAIRS * 2);
+    let mut source = Vec::with_capacity(PAIRS * 5);
+    let mut ranges = Vec::with_capacity(PAIRS);
+    for pair in 0..PAIRS {
+        display.push(b'a');
+        source.push(b'a');
+        let display_start = pair * 4 + 1;
+        let source_start = pair * 5 + 1;
+        display.push(0xff);
+        source.extend_from_slice("😀".as_bytes());
+        ranges.push(super::SourceMapRange {
+            display_start,
+            display_end: display_start + 3,
+            source_start,
+            source_end: source_start + 4,
+        });
+    }
+    let mapped = TextRun::new_with_source_map(display, source, ranges, TextStyle::new(10))
+        .expect("mapped run");
+    let buffer = TextRunBuffer::new(&[mapped], default_unicode_profile()).expect("buffer");
+    let frame = buffer.layout(PAIRS * 4, TextLayoutOptions::default()).expect("layout");
+
+    assert_eq!(frame.spans().len(), PAIRS * 2);
+    for pair in 0..PAIRS {
+        let source_start = pair * 5;
+        let source_utf16_start = pair * 3;
+        let identity = &frame.spans()[pair * 2];
+        assert_eq!(identity.text(), "a");
+        assert_eq!(identity.source_range(), (source_start, source_start + 1));
+        assert_eq!(identity.source_utf16_range(), (source_utf16_start, source_utf16_start + 1));
+
+        let replacement = &frame.spans()[pair * 2 + 1];
+        assert_eq!(replacement.text(), "�");
+        assert_eq!(replacement.source_range(), (source_start + 1, source_start + 5));
+        assert_eq!(
+            replacement.source_utf16_range(),
+            (source_utf16_start + 1, source_utf16_start + 3)
+        );
+    }
+}
+
+#[test]
+fn concatenated_runs_accumulate_utf16_offsets_independently_of_utf8_width() {
+    let buffer = TextRunBuffer::new(&[run("a", 1), run("👩", 2)], default_unicode_profile())
+        .expect("buffer");
+    let frame = buffer.layout(8, TextLayoutOptions::default()).expect("layout");
+
+    assert_eq!(frame.spans()[0].source_range(), (0, 1));
+    assert_eq!(frame.spans()[0].source_utf16_range(), (0, 1));
+    assert_eq!(frame.spans()[1].source_range(), (1, 5));
+    assert_eq!(frame.spans()[1].source_utf16_range(), (1, 3));
+}
+
+#[test]
+fn glyph_identity_includes_source_metadata() {
+    let tracked = TextRunBuffer::new(&[run("x", 1)], default_unicode_profile())
+        .expect("tracked buffer")
+        .layout(4, TextLayoutOptions::default())
+        .expect("tracked layout");
+    let untracked = TextRunBuffer::new(
+        &[TextRun::new_untracked("x", TextStyle::new(1)).expect("untracked run")],
+        default_unicode_profile(),
+    )
+    .expect("untracked buffer")
+    .layout(4, TextLayoutOptions::default())
+    .expect("untracked layout");
+
+    assert_ne!(tracked.spans()[0].glyph_id(), untracked.spans()[0].glyph_id());
+}
