@@ -138,6 +138,7 @@ export function emitOrder(
   for (const [identity, nextParent] of nextRecords) {
     if (nextParent.childIdentities.length === 0) continue;
     const previousParent = previousRecords.get(identity);
+    if (hasStableHostOrder(previousRecords, nextRecords, previousParent, nextParent)) continue;
     const state = createHostOrderState(
       currentChildren(previousRecords, previousParent, nextParent, nextRecords),
     );
@@ -171,6 +172,34 @@ export function emitOrder(
       insertHostOrderBefore(state, child.handle, before.handle);
     }
   }
+}
+
+function hasStableHostOrder(
+  previousRecords: ReadonlyMap<string, HostRecord>,
+  nextRecords: ReadonlyMap<string, HostRecord>,
+  previousParent: HostRecord | undefined,
+  nextParent: HostRecord,
+): boolean {
+  if (
+    previousParent === undefined ||
+    previousParent.handle !== nextParent.handle ||
+    previousParent.childIdentities.length !== nextParent.childIdentities.length
+  )
+    return false;
+
+  for (let index = 0; index < nextParent.childIdentities.length; index += 1) {
+    const identity = nextParent.childIdentities[index];
+    if (identity === undefined || previousParent.childIdentities[index] !== identity) return false;
+    const previousChild = previousRecords.get(identity);
+    const nextChild = nextRecords.get(identity);
+    if (
+      previousChild === undefined ||
+      nextChild === undefined ||
+      previousChild.handle !== nextChild.handle
+    )
+      return false;
+  }
+  return true;
 }
 
 function currentChildren(

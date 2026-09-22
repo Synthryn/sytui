@@ -221,6 +221,10 @@ describe("host identity reconciliation", () => {
       false,
     );
     expect(updated.batch.operations.some((operation) => operation.kind === "append")).toBe(false);
+    expect(updated.batch.operations.map((operation) => operation.kind)).toEqual([
+      "set-text",
+      "commit",
+    ]);
 
     const replacement = reconciler.reconcile(
       jsx("view", { children: [jsx("view", { children: "replacement" }, "status")] }),
@@ -246,6 +250,15 @@ describe("host identity reconciliation", () => {
     );
     expect(reordered.handles.get("root/key:second")).toEqual(secondHandle);
     expect(reordered.handles.get("root/key:first")).toEqual(firstHandle);
+    expect(reordered.batch.operations).toEqual([
+      {
+        kind: "insert-before",
+        parent: first.handles.get("root"),
+        child: secondHandle,
+        before: firstHandle,
+      },
+      { kind: "commit", transaction: 2n },
+    ]);
     expect(new TextDecoder().decode(reordered.encoded)).not.toContain("first");
     expect(new TextDecoder().decode(reordered.encoded)).not.toContain("second");
   });
