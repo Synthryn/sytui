@@ -1,11 +1,9 @@
 use std::{mem::MaybeUninit, slice};
 
-use sytui_engine::{
-    CJK_WIDE_UNICODE_PROFILE, DEFAULT_UNICODE_PROFILE, Engine, UnicodeClusterKind, UnicodeProfile,
-    try_segment_utf8,
-};
+use sytui_engine::{CJK_WIDE_UNICODE_PROFILE, DEFAULT_UNICODE_PROFILE, Engine, UnicodeProfile};
 use sytui_frontend::HostHandle;
 use sytui_protocol::{semantic_property_bool, semantic_role};
+use unicode_segmentation::UnicodeSegmentation;
 
 use crate::{
     Failure, SYTUI_C_ABI_MAJOR, SYTUI_C_ABI_MIN_MINOR, SYTUI_C_ABI_MINOR, SYTUI_C_ABI_VERSION,
@@ -126,18 +124,32 @@ fn validate_cell_frame_grapheme(
     width: u8,
     profile: UnicodeProfile,
 ) -> Result<(), Failure> {
-    let segmented = try_segment_utf8(text.as_bytes(), profile)
-        .map_err(|_| Failure::new(SYTUI_STATUS_PROTOCOL_ERROR))?;
-    let Some(cluster) = segmented.clusters().first() else {
+    let mut graphemes = text.graphemes(true);
+    let Some(grapheme) = graphemes.next() else {
         return Err(Failure::new(SYTUI_STATUS_PROTOCOL_ERROR));
     };
-    if segmented.clusters().len() != 1
-        || cluster.kind != UnicodeClusterKind::Text
-        || cluster.width != usize::from(width)
+    if graphemes.next().is_some()
+        || is_hard_break(grapheme)
+        || grapheme.chars().all(|character| character.is_control() || is_bidi_control(character))
+        || profile.cell_width(grapheme).max(1) != usize::from(width)
     {
         return Err(Failure::new(SYTUI_STATUS_PROTOCOL_ERROR));
     }
     Ok(())
+}
+
+fn is_hard_break(grapheme: &str) -> bool {
+    matches!(
+        grapheme,
+        "\r\n" | "\r" | "\n" | "\u{0085}" | "\u{2028}" | "\u{2029}" | "\u{000b}" | "\u{000c}"
+    )
+}
+
+fn is_bidi_control(character: char) -> bool {
+    matches!(
+        character,
+        '\u{061c}' | '\u{200e}' | '\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}'
+    )
 }
 
 pub(crate) fn validate_cell_frame(bytes: &[u8]) -> Result<CellFrameHeader, Failure> {

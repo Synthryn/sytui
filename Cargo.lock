@@ -648,6 +648,7 @@ dependencies = [
  "sytui-engine",
  "sytui-frontend",
  "sytui-protocol",
+ "unicode-segmentation",
 ]
 
 [[package]]

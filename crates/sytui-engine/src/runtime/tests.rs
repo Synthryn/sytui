@@ -195,3 +195,21 @@ fn semantic_and_external_frames_share_one_transaction_authority() {
         runtime.drain_cell_frame(session).expect("second frame").expect("second frame record");
     assert_eq!(second_frame.transaction().get(), 4);
 }
+
+#[test]
+fn external_cell_frame_commit_owns_and_drains_exact_bytes() {
+    let mut runtime = Runtime::new();
+    let domain = runtime.create_domain().expect("domain");
+    let session = runtime.create_session(domain).expect("session");
+    let mut bytes = b"SYTC\0frame".to_vec();
+    let expected = bytes.clone();
+
+    runtime
+        .submit_cell_frame(session, TransactionId::new(1).expect("transaction"), 3, 1, 1, &bytes)
+        .expect("external frame");
+    bytes.fill(0xff);
+
+    let frame = runtime.drain_cell_frame(session).expect("frame drain").expect("queued frame");
+    assert_eq!(frame.bytes(), expected);
+    assert_eq!(frame.total(), expected.len());
+}
