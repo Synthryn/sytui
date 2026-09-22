@@ -80,9 +80,13 @@ export class SupervisedComponent extends SupervisedComponentBase {
     this.#pendingDispatchFrames += 1;
     this.#pendingDispatchBytes += frameBytes;
     try {
-      return this.enqueueLifecycle((token) => this.dispatchOperation(token, value)).finally(() => {
-        this.#pendingDispatchFrames -= 1;
-        this.#pendingDispatchBytes -= frameBytes;
+      return this.enqueueLifecycle(async (token) => {
+        try {
+          return await this.dispatchOperation(token, value);
+        } finally {
+          this.#pendingDispatchFrames -= 1;
+          this.#pendingDispatchBytes -= frameBytes;
+        }
       });
     } catch (cause: unknown) {
       this.#pendingDispatchFrames -= 1;

@@ -9,7 +9,7 @@ import {
   DeterministicExecutionGate,
   HostileComponentRunner,
 } from "./fixtures/hostile-component.ts";
-import { preflightDispatchFrame } from "../src/protocol.ts";
+import { dispatchTextByteLength, preflightDispatchFrame } from "../src/protocol.ts";
 
 function resourceProfile(messageBytes: number): Readonly<Record<string, unknown>> {
   return {
@@ -87,6 +87,61 @@ function requireSuccess<Value>(result: ComponentHostResult<Value>): Value {
   return result.value;
 }
 
+function requirePropertyDescriptor(
+  value: PropertyDescriptor | undefined,
+  message: string,
+): PropertyDescriptor {
+  if (value === undefined || typeof value.value !== "function") throw new Error(message);
+  return value;
+}
+
+function countUtf8WithPoisonedCall(value: string, limit: number): number | null {
+  const descriptor = requirePropertyDescriptor(
+    Object.getOwnPropertyDescriptor(Function.prototype, "call"),
+    "expected Function.prototype.call data property",
+  );
+  // Deliberately poison a language intrinsic to verify byte counting uses captured primordials.
+  // oxlint-disable-next-line no-extend-native
+  Object.defineProperty(Function.prototype, "call", {
+    ...descriptor,
+    value: () => {
+      throw new Error("poisoned Function.prototype.call");
+    },
+  });
+  try {
+    return dispatchTextByteLength(value, limit);
+  } finally {
+    // oxlint-disable-next-line no-extend-native
+    Object.defineProperty(Function.prototype, "call", descriptor);
+  }
+}
+
+function dispatchWithPoisonedFinally<Value>(operation: () => Value): {
+  readonly result: Value;
+  readonly calls: number;
+} {
+  const descriptor = requirePropertyDescriptor(
+    Object.getOwnPropertyDescriptor(Promise.prototype, "finally"),
+    "expected Promise.prototype.finally data property",
+  );
+  let calls = 0;
+  // Deliberately suppress Promise.finally callbacks to verify accounting does not depend on them.
+  // oxlint-disable-next-line no-extend-native
+  void Object.defineProperty(Promise.prototype, "finally", {
+    ...descriptor,
+    value: function <Result>(this: Promise<Result>): Promise<Result> {
+      calls += 1;
+      return this;
+    },
+  });
+  try {
+    return { result: operation(), calls };
+  } finally {
+    // oxlint-disable-next-line no-extend-native
+    void Object.defineProperty(Promise.prototype, "finally", descriptor);
+  }
+}
+
 function dispatchInput(
   host: ComponentSupervisor,
   payload: unknown = { command: "refresh" },
@@ -139,6 +194,10 @@ describe("Component dispatch admission", () => {
       },
     });
     expect(ownKeysCalls).toBe(0);
+  });
+
+  it("counts UTF-8 bytes without depending on Function.prototype.call", () => {
+    expect(countUtf8WithPoisonedCall("漢".repeat(10), 30)).toBe(30);
   });
 
   it("preflights multibyte frame size before parsing or running", async () => {
@@ -222,6 +281,28 @@ describe("Component dispatch admission", () => {
     expect(requireFailure(await host.dispatch(input)).error.code).toBe(
       "SYTUI_COMPONENT_INVALID_STATE",
     );
+    requireSuccess(await host.close());
+  });
+
+  it("releases dispatch reservations without Promise.prototype.finally", async () => {
+    const runner = new DeferredComponentRunner();
+    const host = createHost(runner);
+    await startDeferredHost(host, runner);
+    const input = dispatchInput(host);
+    const poisoned = dispatchWithPoisonedFinally(() => host.dispatch(input));
+    await flushLifecycle();
+    expect(runner.turns).toHaveLength(1);
+    runner.resolveTurn({ kind: "trap", trapCode: "guest.finally" });
+    expect(requireFailure(await poisoned.result).error.code).toBe("SYTUI_COMPONENT_TRAP");
+    expect(poisoned.calls).toBe(0);
+
+    const afterFirstTurn = Array.from({ length: 16 }, () => host.dispatch(input));
+    expect(requireFailure(await host.dispatch(input)).error.code).toBe(
+      "SYTUI_COMPONENT_RESOURCE_LIMIT",
+    );
+    for (const result of await Promise.all(afterFirstTurn)) {
+      expect(requireFailure(result).error.code).toBe("SYTUI_COMPONENT_INVALID_STATE");
+    }
     requireSuccess(await host.close());
   });
 

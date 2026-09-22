@@ -49,6 +49,7 @@ const MAX_DIAGNOSTIC_MESSAGE = 256;
 const UINT64_MAX = 18_446_744_073_709_551_615n;
 const TEXT_ENCODER = new TextEncoder();
 const STRING_CHAR_CODE_AT = String.prototype["charCodeAt"];
+const REFLECT_APPLY = Reflect.apply;
 const MAX_PENDING_DISPATCH_FRAMES = 16;
 
 export function preflightDispatchFrame(
@@ -464,18 +465,19 @@ export function dispatchTextByteLength(value: string, limit: number): number | n
   // UTF-8 text cannot be shorter than its UTF-16 code-unit count.
   if (value.length > limit) return null;
   let bytes = 0;
+  const charCodeArguments: [number] = [0];
   for (let index = 0; index < value.length; index += 1) {
-    const code = STRING_CHAR_CODE_AT.call(value, index);
+    charCodeArguments[0] = index;
+    const code = REFLECT_APPLY(STRING_CHAR_CODE_AT, value, charCodeArguments);
     if (code <= 0x7f) bytes += 1;
     else if (code <= 0x7ff) bytes += 2;
-    else if (
-      code >= 0xd800 &&
-      code <= 0xdbff &&
-      STRING_CHAR_CODE_AT.call(value, index + 1) >= 0xdc00 &&
-      STRING_CHAR_CODE_AT.call(value, index + 1) <= 0xdfff
-    ) {
-      bytes += 4;
-      index += 1;
+    else if (code >= 0xd800 && code <= 0xdbff) {
+      charCodeArguments[0] = index + 1;
+      const nextCode = REFLECT_APPLY(STRING_CHAR_CODE_AT, value, charCodeArguments);
+      if (nextCode >= 0xdc00 && nextCode <= 0xdfff) {
+        bytes += 4;
+        index += 1;
+      } else bytes += 3;
     } else bytes += 3;
     if (bytes > limit) return null;
   }
