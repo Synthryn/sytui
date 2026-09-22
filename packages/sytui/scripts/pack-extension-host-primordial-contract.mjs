@@ -2,8 +2,25 @@ export const PACKED_EXTENSION_HOST_PRIMORDIAL_CONTRACT = String.raw`
 {
 const { createHash: createPrimordialHash } = await import("node:crypto");
 const { Buffer: primordialBuffer } = await import("node:buffer");
+const { lstatSync: primordialLstatSync } = await import("node:fs");
 const { runInNewContext } = await import("node:vm");
 const { serializeCanonicalJson } = await import("@sytui/spec");
+const expectedPrivateRuntimeRoot = process.env.SYTUI_TEST_PRIVATE_RUNTIME_ROOT;
+if (
+  process.env.NODE_ENV !== "test" ||
+  typeof expectedPrivateRuntimeRoot !== "string" ||
+  expectedPrivateRuntimeRoot.length === 0
+) {
+  throw new Error("packed extension host requires its test-owned private runtime root");
+}
+const privateRuntimeRootEntry = primordialLstatSync(expectedPrivateRuntimeRoot);
+if (
+  !privateRuntimeRootEntry.isDirectory() ||
+  privateRuntimeRootEntry.isSymbolicLink() ||
+  (privateRuntimeRootEntry.mode & 0o7777) !== 0o700
+) {
+  throw new Error("packed extension host test runtime root is not private");
+}
 
 const bufferFromDescriptor = Object.getOwnPropertyDescriptor(primordialBuffer, "from");
 const bufferAllocDescriptor = Object.getOwnPropertyDescriptor(primordialBuffer, "alloc");
@@ -271,6 +288,12 @@ try {
   const extensionHost = await import("@sytui/extension-host");
   const extensionHostModuleUrl = await import.meta.resolve("@sytui/extension-host");
   const privateRuntimeModule = await import(new URL("./private-runtime.js", extensionHostModuleUrl));
+  const privateRuntimeSharedModule = await import(
+    new URL("./private-runtime-shared.js", extensionHostModuleUrl),
+  );
+  if (privateRuntimeSharedModule.PRIVATE_RUNTIME_ROOT !== expectedPrivateRuntimeRoot) {
+    throw new Error("packed extension host resolved a different private runtime root");
+  }
   promiseRaceDescriptor = Object.getOwnPropertyDescriptor(Promise, "race");
   if (promiseRaceDescriptor === undefined || typeof promiseRaceDescriptor.value !== "function") {
     throw new Error("Promise.race descriptor is unavailable");
@@ -549,7 +572,20 @@ try {
     "the restart boundary observations were not tampered with at capture time",
   );
   const legitimateRestart = await legitimateHost.restart();
-  assert.equal(legitimateRestart.ok, true, "packed legitimate primordial restart failed");
+  assert.equal(
+    legitimateRestart.ok,
+    true,
+    legitimateRestart.ok
+      ? "packed legitimate primordial restart unexpectedly succeeded"
+      : "packed legitimate primordial restart failed: " +
+        serializeCanonicalJson({
+          code: legitimateRestart.error.code,
+          operation: legitimateRestart.error.operation,
+          expected: legitimateRestart.error.expected,
+          received: legitimateRestart.error.received,
+          remedy: legitimateRestart.error.remedy,
+        }),
+  );
   const legitimateClose = await legitimateHost.close();
   assert.equal(legitimateClose.ok, true, "packed legitimate primordial close failed");
   restorePromiseRace();
