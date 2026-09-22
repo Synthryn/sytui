@@ -1,35 +1,67 @@
 # Responsive layout
 
-## Put a screen in a shell
+## Build a responsive navigation drawer
 
-Start with a measured `AppShell`. Its catalogue layout responds to the
-viewport in terminal cells, so application state does not need a browser-sized
-breakpoint system.
+`AppShell` keeps the sidebar visible from 40 columns up. Below 40 columns it
+uses a controlled drawer by default. Keep its state and two command handlers in
+the app; the generated toggle and a Cancel button use the same keyboard and
+pointer routes, while Escape and the drawer backdrop use the close command.
 
 ```tsx
-/** @jsxImportSource sytui */
+import { createAppSource } from "sytui";
+import { AppShell, Button, Stack, Text } from "sytui/ui";
 
-import type { UIElement } from "sytui";
-import { AppShell, List, Panel, Stack, Text } from "sytui/ui";
-
-export function Dashboard({ columns }: { columns: number }): UIElement {
-  return (
-    <AppShell
-      columns={columns}
-      label="build dashboard"
-      navbar={<Text className="fg-accent bold" text="builds" />}
-      sidebar={<List label="sections" items={[{ id: "home", label: "Overview" }]} />}
-    >
-      <Stack className="col gap-1" direction="column">
-        <Panel className="col gap-1 p-1" label="status">
-          <Text text={`viewport: ${columns} columns`} />
-          <Text className="fg-muted" text="The shell owns terminal layout." />
-        </Panel>
-      </Stack>
-    </AppShell>
-  );
+interface NavigationState {
+  readonly drawerOpen: boolean;
 }
+
+export const source = createAppSource<NavigationState>({
+  initialState: { drawerOpen: false },
+  render: (state, context) => {
+    const columns = context?.viewport.columns ?? 80;
+    const navItems = [
+      Text({ text: "Projects" }),
+      ...(columns < 40
+        ? [Button({ commandId: "navigation.drawer.close", label: "close nav", children: "Cancel" })]
+        : []),
+    ];
+    return AppShell({
+      columns,
+      rows: context?.viewport.rows ?? 24,
+      label: "workspace",
+      className: "w-full",
+      navbar: Text({ text: "Workspace" }),
+      sidebarLabel: "nav",
+      sidebarWidth: 24,
+      sidebarOpen: state.drawerOpen,
+      sidebarToggleCommandId: "navigation.drawer.toggle",
+      sidebarCloseCommandId: "navigation.drawer.close",
+      sidebar: Stack({ direction: "column", gap: 1, children: navItems }),
+      children: Text({ text: columns < 40 ? "Workspace" : "Workspace overview" }),
+    });
+  },
+});
+
+export const actions = {
+  "navigation.drawer.toggle": (): void => {
+    source.updateState((state) => ({ ...state, drawerOpen: !state.drawerOpen }));
+  },
+  "navigation.drawer.close": (): void => {
+    source.updateState((state) => (state.drawerOpen ? { ...state, drawerOpen: false } : state));
+  },
+};
 ```
+
+The generated `open nav` button owns Enter/Space and primary-click routes for
+`navigation.drawer.toggle`. The modal drawer keeps focus inside while open;
+Escape, an outside click, and Cancel all dispatch
+`navigation.drawer.close`. Pass `source` and `actions` to `createApp` at the
+terminal entry point. At 20 columns the sidebar is a closed-by-default drawer;
+at 80 and 120 it remains a persistent sidebar and the narrow toggle is absent.
+
+Render the same source at 20, 80, and 120 columns. Confirm open/close through
+both input routes and keep navigation reachable without a browser breakpoint
+system.
 
 ## Add live responsive conditions to custom styles
 
