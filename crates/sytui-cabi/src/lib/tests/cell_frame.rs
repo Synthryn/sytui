@@ -1,8 +1,60 @@
 use super::common::*;
 use super::*;
 
-#[test]
-fn cell_frame_width_matches_native_graphemes_before_queueing() {
+fn open_runtime_session(
+    columns: u16,
+    rows: u16,
+) -> (*mut SytuiRuntime, *mut SytuiSession, SytuiError) {
+    let mut runtime = ptr::null_mut();
+    let mut session = ptr::null_mut();
+    let mut error = SytuiError::default();
+    // SAFETY: Output and error pointers refer to local storage; returned owners
+    // remain live until the caller releases them.
+    unsafe {
+        assert_eq!(
+            sytui_runtime_create(SYTUI_C_ABI_VERSION, &mut runtime, &mut error),
+            SYTUI_STATUS_OK
+        );
+        assert_eq!(
+            sytui_runtime_open_session_with_size(runtime, columns, rows, &mut session, &mut error),
+            SYTUI_STATUS_OK
+        );
+    }
+    (runtime, session, error)
+}
+
+fn submit_cell_frame(
+    session: *mut SytuiSession,
+    frame: &[u8],
+    receipt: &mut SytuiCommitReceipt,
+    error: &mut SytuiError,
+) -> SytuiStatus {
+    // SAFETY: `frame` remains borrowed for this synchronous call, and output
+    // and error pointers refer to writable local storage.
+    unsafe {
+        sytui_session_submit_cell_frame(
+            session,
+            frame.as_ptr(),
+            u64::try_from(frame.len()).unwrap_or_else(|_| unreachable!()),
+            receipt,
+            error,
+        )
+    }
+}
+
+fn release_runtime_session(
+    runtime: &mut *mut SytuiRuntime,
+    session: &mut *mut SytuiSession,
+    error: &mut SytuiError,
+) {
+    // SAFETY: Both slots contain owners returned by this crate.
+    unsafe {
+        assert_eq!(sytui_session_release(session, error), SYTUI_STATUS_OK);
+        assert_eq!(sytui_runtime_release(runtime, error), SYTUI_STATUS_OK);
+    }
+}
+
+fn width_validation_frames() -> (Vec<u8>, Vec<u8>, Vec<u8>) {
     let invalid =
         cell_frame_with_profile(1, DEFAULT_UNICODE_PROFILE.hash.as_bytes(), 1, 1, &[(1, 1, b"ab")]);
     assert_eq!(validate_cell_frame(&invalid), Err(Failure::new(SYTUI_STATUS_PROTOCOL_ERROR)));
@@ -41,22 +93,13 @@ fn cell_frame_width_matches_native_graphemes_before_queueing() {
         Err(Failure::new(SYTUI_STATUS_PROTOCOL_ERROR))
     );
 
-    let mut runtime = ptr::null_mut();
-    let mut session = ptr::null_mut();
-    let mut error = SytuiError::default();
-    // SAFETY: Output and error pointers refer to local storage and owners
-    // remain live until the final release calls below.
-    unsafe {
-        assert_eq!(
-            sytui_runtime_create(SYTUI_C_ABI_VERSION, &mut runtime, &mut error),
-            SYTUI_STATUS_OK
-        );
-        assert_eq!(
-            sytui_runtime_open_session_with_size(runtime, 2, 1, &mut session, &mut error),
-            SYTUI_STATUS_OK
-        );
-    }
+    (invalid, combining, wide)
+}
 
+#[test]
+fn cell_frame_width_matches_native_graphemes_before_queueing() {
+    let (invalid, combining, wide) = width_validation_frames();
+    let (mut runtime, mut session, mut error) = open_runtime_session(2, 1);
     let sentinel = SytuiCommitReceipt {
         accepted: 0xa5,
         woke: 0x5a,
@@ -65,52 +108,15 @@ fn cell_frame_width_matches_native_graphemes_before_queueing() {
         transaction: 0x0123_4567_89ab_cdef,
     };
     let mut receipt = sentinel;
-    // SAFETY: The invalid frame is borrowed only for this synchronous call;
-    // output/error are writable local storage and the session is live.
     assert_eq!(
-        unsafe {
-            sytui_session_submit_cell_frame(
-                session,
-                invalid.as_ptr(),
-                u64::try_from(invalid.len()).unwrap_or_else(|_| unreachable!()),
-                &mut receipt,
-                &mut error,
-            )
-        },
+        submit_cell_frame(session, &invalid, &mut receipt, &mut error),
         SYTUI_STATUS_PROTOCOL_ERROR
     );
     assert_eq!(receipt, sentinel);
 
-    // SAFETY: The combining frame is borrowed only for this synchronous
-    // call; output/error are writable local storage and the session is live.
-    assert_eq!(
-        unsafe {
-            sytui_session_submit_cell_frame(
-                session,
-                combining.as_ptr(),
-                u64::try_from(combining.len()).unwrap_or_else(|_| unreachable!()),
-                &mut receipt,
-                &mut error,
-            )
-        },
-        SYTUI_STATUS_OK
-    );
+    assert_eq!(submit_cell_frame(session, &combining, &mut receipt, &mut error), SYTUI_STATUS_OK);
     assert_eq!(receipt.transaction, 1);
-
-    // SAFETY: The wide frame is borrowed only for this synchronous call;
-    // output/error are writable local storage and the session is live.
-    assert_eq!(
-        unsafe {
-            sytui_session_submit_cell_frame(
-                session,
-                wide.as_ptr(),
-                u64::try_from(wide.len()).unwrap_or_else(|_| unreachable!()),
-                &mut receipt,
-                &mut error,
-            )
-        },
-        SYTUI_STATUS_OK
-    );
+    assert_eq!(submit_cell_frame(session, &wide, &mut receipt, &mut error), SYTUI_STATUS_OK);
     assert_eq!(receipt.transaction, 2);
 
     let cjk_wide = cell_frame_with_profile(
@@ -121,25 +127,15 @@ fn cell_frame_width_matches_native_graphemes_before_queueing() {
         &[(1, 2, "·".as_bytes()), (2, 0, b"")],
     );
     let sentinel = receipt;
-    // SAFETY: The CJK-wide frame is borrowed only for this synchronous
-    // call; output/error are writable local storage and the session is live.
     assert_eq!(
-        unsafe {
-            sytui_session_submit_cell_frame(
-                session,
-                cjk_wide.as_ptr(),
-                u64::try_from(cjk_wide.len()).unwrap_or_else(|_| unreachable!()),
-                &mut receipt,
-                &mut error,
-            )
-        },
+        submit_cell_frame(session, &cjk_wide, &mut receipt, &mut error),
         SYTUI_STATUS_PROTOCOL_ERROR
     );
     assert_eq!(receipt, sentinel);
 
     let mut events = SytuiEventDrain::default();
-    // SAFETY: The descriptor/error pointers are writable local storage and
-    // the session remains live until cleanup below.
+    // SAFETY: The descriptor/error pointers are writable local storage and the
+    // session remains live until cleanup below.
     assert_eq!(
         unsafe { sytui_session_drain_events(session, 2, &mut events, &mut error) },
         SYTUI_STATUS_OK
@@ -148,63 +144,23 @@ fn cell_frame_width_matches_native_graphemes_before_queueing() {
     // SAFETY: The descriptor was returned by the preceding drain and is
     // released exactly once.
     assert_eq!(unsafe { sytui_event_drain_release(&mut events, &mut error) }, SYTUI_STATUS_OK);
-
-    // SAFETY: Both slots contain owners returned by this crate.
-    unsafe {
-        assert_eq!(sytui_session_release(&mut session, &mut error), SYTUI_STATUS_OK);
-        assert_eq!(sytui_runtime_release(&mut runtime, &mut error), SYTUI_STATUS_OK);
-    }
+    release_runtime_session(&mut runtime, &mut session, &mut error);
 }
+
 #[test]
 fn cell_frame_ingestion_is_bounded_monotonic_and_owned() {
-    let mut runtime = ptr::null_mut();
-    let mut session = ptr::null_mut();
-    let mut error = SytuiError::default();
-    // SAFETY: Output and error pointers refer to local storage and owners
-    // remain live until the final release calls below.
-    unsafe {
-        assert_eq!(
-            sytui_runtime_create(SYTUI_C_ABI_VERSION, &mut runtime, &mut error),
-            SYTUI_STATUS_OK
-        );
-        assert_eq!(
-            sytui_runtime_open_session_with_size(runtime, 1, 1, &mut session, &mut error,),
-            SYTUI_STATUS_OK
-        );
-    }
-
+    let (mut runtime, mut session, mut error) = open_runtime_session(1, 1);
     let mut receipt = SytuiCommitReceipt::default();
     let zero_frame = cell_frame(0);
-    // SAFETY: The zero-ID frame is borrowed only for this call; out/error
-    // are writable local storage and the session is live.
+    // SAFETY: The zero-ID frame is borrowed only for this call; out/error are
+    // writable local storage and the session is live.
     assert_eq!(
-        unsafe {
-            sytui_session_submit_cell_frame(
-                session,
-                zero_frame.as_ptr(),
-                u64::try_from(zero_frame.len()).unwrap_or_else(|_| unreachable!()),
-                &mut receipt,
-                &mut error,
-            )
-        },
+        submit_cell_frame(session, &zero_frame, &mut receipt, &mut error),
         SYTUI_STATUS_PROTOCOL_ERROR
     );
 
     let frame = cell_frame(1);
-    // SAFETY: `frame` remains alive for the synchronous call; out/error are
-    // writable local storage and session is a live owner.
-    assert_eq!(
-        unsafe {
-            sytui_session_submit_cell_frame(
-                session,
-                frame.as_ptr(),
-                u64::try_from(frame.len()).unwrap_or_else(|_| unreachable!()),
-                &mut receipt,
-                &mut error,
-            )
-        },
-        SYTUI_STATUS_OK
-    );
+    assert_eq!(submit_cell_frame(session, &frame, &mut receipt, &mut error), SYTUI_STATUS_OK);
     assert_eq!(receipt.accepted, 1);
     assert_eq!(receipt.transaction, 1);
 
@@ -212,22 +168,14 @@ fn cell_frame_ingestion_is_bounded_monotonic_and_owned() {
     let duplicate = cell_frame(1);
     // SAFETY: The duplicate frame is borrowed only for this call.
     assert_eq!(
-        unsafe {
-            sytui_session_submit_cell_frame(
-                session,
-                duplicate.as_ptr(),
-                u64::try_from(duplicate.len()).unwrap_or_else(|_| unreachable!()),
-                &mut receipt,
-                &mut error,
-            )
-        },
+        submit_cell_frame(session, &duplicate, &mut receipt, &mut error),
         SYTUI_STATUS_INVALID_ARGUMENT
     );
     assert_eq!(receipt, sentinel);
 
     let mut events = SytuiEventDrain::default();
-    // SAFETY: The descriptor/error pointers are writable local storage and
-    // the session remains live until cleanup below.
+    // SAFETY: The descriptor/error pointers are writable local storage and the
+    // session remains live until cleanup below.
     assert_eq!(
         unsafe { sytui_session_drain_events(session, 1, &mut events, &mut error) },
         SYTUI_STATUS_OK
@@ -256,9 +204,5 @@ fn cell_frame_ingestion_is_bounded_monotonic_and_owned() {
     assert_eq!(unsafe { sytui_output_release(&mut output, &mut error) }, SYTUI_STATUS_OK);
     assert!(output.bytes.is_null());
 
-    // SAFETY: Both slots contain owners returned by this crate.
-    unsafe {
-        assert_eq!(sytui_session_release(&mut session, &mut error), SYTUI_STATUS_OK);
-        assert_eq!(sytui_runtime_release(&mut runtime, &mut error), SYTUI_STATUS_OK);
-    }
+    release_runtime_session(&mut runtime, &mut session, &mut error);
 }

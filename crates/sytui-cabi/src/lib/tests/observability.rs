@@ -1,71 +1,115 @@
 use super::common::*;
 use super::*;
 
-#[test]
-fn snapshots_are_rust_owned_and_dispatcher_backed() {
-    let mut runtime = ptr::null_mut();
-    let mut session = ptr::null_mut();
-    let mut error = SytuiError::default();
-    // SAFETY: Output and error pointers refer to local storage and the
-    // returned owners remain live until the final release calls.
-    unsafe {
-        assert_eq!(
-            sytui_runtime_create(SYTUI_C_ABI_VERSION, &mut runtime, &mut error),
-            SYTUI_STATUS_OK
-        );
-        assert_eq!(sytui_runtime_open_session(runtime, &mut session, &mut error), SYTUI_STATUS_OK);
-    }
-    let mut session_id = 0_u64;
-    // SAFETY: The session and output/error pointers refer to live local
-    // storage for the duration of this call.
-    assert_eq!(unsafe { sytui_session_id(session, &mut session_id, &mut error) }, SYTUI_STATUS_OK);
-    let bytes = observability_batch(SessionId::new(session_id).unwrap_or_else(|_| unreachable!()));
-    let mut receipt = SytuiCommitReceipt::default();
-    // SAFETY: The batch is borrowed for this synchronous call and output
-    // and error pointers refer to local storage.
+fn submit_batch(
+    session: *mut SytuiSession,
+    batch: &[u8],
+    receipt: &mut SytuiCommitReceipt,
+    error: &mut SytuiError,
+) {
+    // SAFETY: The batch is borrowed for this synchronous call and output and
+    // error pointers refer to writable local storage.
     assert_eq!(
         unsafe {
             sytui_session_submit(
                 session,
-                bytes.as_ptr(),
-                u64::try_from(bytes.len()).unwrap_or_else(|_| unreachable!()),
-                &mut receipt,
-                &mut error,
+                batch.as_ptr(),
+                u64::try_from(batch.len()).unwrap_or_else(|_| unreachable!()),
+                receipt,
+                error,
             )
         },
         SYTUI_STATUS_OK
     );
+}
+
+fn drain_and_release_events(session: *mut SytuiSession, maximum: u32, error: &mut SytuiError) {
+    let mut events = SytuiEventDrain::default();
+    // SAFETY: The descriptor and error pointers are writable local storage;
+    // the session remains live for the duration of the call.
+    assert_eq!(
+        unsafe { sytui_session_drain_events(session, maximum, &mut events, error) },
+        SYTUI_STATUS_OK
+    );
+    // SAFETY: The descriptor was returned by the preceding drain and is
+    // released exactly once.
+    assert_eq!(unsafe { sytui_event_drain_release(&mut events, error) }, SYTUI_STATUS_OK);
+}
+
+fn session_snapshot(session: *mut SytuiSession, error: &mut SytuiError) -> SytuiSnapshot {
     let mut snapshot = SytuiSnapshot::default();
-    // SAFETY: The session is live and the snapshot/error descriptors are
-    // writable local storage.
+    // SAFETY: The session is live and snapshot/error descriptors are writable
+    // local storage.
+    assert_eq!(unsafe { sytui_session_snapshot(session, &mut snapshot, error) }, SYTUI_STATUS_OK);
+    snapshot
+}
+
+fn dispatch_focus(
+    session: *mut SytuiSession,
+    node: u64,
+    generation: u64,
+    focused: u8,
+    error: &mut SytuiError,
+) -> SytuiSnapshot {
+    let mut snapshot = SytuiSnapshot::default();
+    // SAFETY: The session is live and snapshot/error descriptors are writable
+    // local storage.
     assert_eq!(
-        unsafe { sytui_session_snapshot(session, &mut snapshot, &mut error) },
+        unsafe {
+            sytui_session_dispatch_focus(session, node, generation, focused, &mut snapshot, error)
+        },
         SYTUI_STATUS_OK
     );
-    let snapshot_bytes = unsafe {
+    snapshot
+}
+
+fn snapshot_value(snapshot: &SytuiSnapshot) -> serde_json::Value {
+    // SAFETY: The live snapshot descriptor owns this byte range until released.
+    let bytes = unsafe {
         std::slice::from_raw_parts(snapshot.bytes, usize::try_from(snapshot.len).unwrap())
     };
-    let value: serde_json::Value = serde_json::from_slice(snapshot_bytes).unwrap();
-    assert_eq!(value["focus"]["focusedNodeId"], serde_json::Value::Null);
-    assert_eq!(value["semanticSnapshot"]["focusedNodeId"], serde_json::Value::Null);
-    assert_eq!(value["semanticSnapshot"]["nodes"][0]["role"], "button");
-    // SAFETY: The descriptor was returned by the preceding snapshot call
-    // and is released exactly once.
-    assert_eq!(unsafe { sytui_snapshot_release(&mut snapshot, &mut error) }, SYTUI_STATUS_OK);
+    serde_json::from_slice(bytes).unwrap()
+}
 
-    assert_eq!(
-        unsafe { sytui_session_dispatch_focus(session, 2, 1, 1, &mut snapshot, &mut error) },
-        SYTUI_STATUS_OK
-    );
-    let snapshot_bytes = unsafe {
-        std::slice::from_raw_parts(snapshot.bytes, usize::try_from(snapshot.len).unwrap())
-    };
-    let value: serde_json::Value = serde_json::from_slice(snapshot_bytes).unwrap();
-    assert_eq!(value["focus"]["focusedNodeId"], "2");
-    assert_eq!(value["semanticSnapshot"]["focusedNodeId"], "2");
-    assert_eq!(unsafe { sytui_snapshot_release(&mut snapshot, &mut error) }, SYTUI_STATUS_OK);
+fn assert_snapshot_focus(value: &serde_json::Value, expected: Option<&str>) {
+    let expected =
+        expected.map_or(serde_json::Value::Null, |node| serde_json::Value::String(node.to_owned()));
+    assert_eq!(value["focus"]["focusedNodeId"], expected);
+    assert_eq!(value["semanticSnapshot"]["focusedNodeId"], expected);
+}
 
-    let key = b"Enter";
+fn release_snapshot(snapshot: &mut SytuiSnapshot, error: &mut SytuiError) {
+    // SAFETY: The descriptor was returned by a successful snapshot call.
+    assert_eq!(unsafe { sytui_snapshot_release(snapshot, error) }, SYTUI_STATUS_OK);
+}
+
+fn assert_session_focus(
+    session: *mut SytuiSession,
+    expected: Option<&str>,
+    error: &mut SytuiError,
+) {
+    let mut snapshot = session_snapshot(session, error);
+    assert_snapshot_focus(&snapshot_value(&snapshot), expected);
+    release_snapshot(&mut snapshot, error);
+}
+
+fn assert_dispatched_focus(
+    session: *mut SytuiSession,
+    node: u64,
+    generation: u64,
+    focused: u8,
+    expected: Option<&str>,
+    error: &mut SytuiError,
+) {
+    let mut snapshot = dispatch_focus(session, node, generation, focused, error);
+    assert_snapshot_focus(&snapshot_value(&snapshot), expected);
+    release_snapshot(&mut snapshot, error);
+}
+
+fn assert_key_dispatch(session: *mut SytuiSession, key: &[u8], error: &mut SytuiError) {
+    let mut snapshot = SytuiSnapshot::default();
+    // SAFETY: `key` remains borrowed for this synchronous call; output and
+    // error pointers refer to writable local storage.
     assert_eq!(
         unsafe {
             sytui_session_dispatch_key(
@@ -74,101 +118,66 @@ fn snapshots_are_rust_owned_and_dispatcher_backed() {
                 u64::try_from(key.len()).unwrap_or_else(|_| unreachable!()),
                 0,
                 &mut snapshot,
-                &mut error,
+                error,
             )
         },
         SYTUI_STATUS_OK
     );
-    let snapshot_bytes = unsafe {
-        std::slice::from_raw_parts(snapshot.bytes, usize::try_from(snapshot.len).unwrap())
-    };
-    let value: serde_json::Value = serde_json::from_slice(snapshot_bytes).unwrap();
+    let value = snapshot_value(&snapshot);
     assert_eq!(value["input"]["outcome"], "completed");
     assert_eq!(value["events"].as_array().unwrap().len(), 2);
     assert_eq!(value["events"][0]["sequence"], "2");
     assert_eq!(value["events"][1]["sequence"], "3");
-    assert_eq!(unsafe { sytui_snapshot_release(&mut snapshot, &mut error) }, SYTUI_STATUS_OK);
+    release_snapshot(&mut snapshot, error);
+}
+
+#[test]
+fn snapshots_are_rust_owned_and_dispatcher_backed() {
+    let mut runtime = ptr::null_mut();
+    let mut session = ptr::null_mut();
+    let mut error = SytuiError::default();
+    // SAFETY: Output and error pointers refer to local storage and the returned
+    // owners remain live until the final release calls.
+    unsafe {
+        assert_eq!(
+            sytui_runtime_create(SYTUI_C_ABI_VERSION, &mut runtime, &mut error),
+            SYTUI_STATUS_OK
+        );
+        assert_eq!(sytui_runtime_open_session(runtime, &mut session, &mut error), SYTUI_STATUS_OK);
+    }
+    let mut session_id = 0_u64;
+    // SAFETY: The session and output/error pointers refer to live local storage
+    // for the duration of this call.
+    assert_eq!(unsafe { sytui_session_id(session, &mut session_id, &mut error) }, SYTUI_STATUS_OK);
+    let batch = observability_batch(SessionId::new(session_id).unwrap_or_else(|_| unreachable!()));
+    let mut receipt = SytuiCommitReceipt::default();
+    submit_batch(session, &batch, &mut receipt, &mut error);
+
+    let mut snapshot = session_snapshot(session, &mut error);
+    let value = snapshot_value(&snapshot);
+    assert_snapshot_focus(&value, None);
+    assert_eq!(value["semanticSnapshot"]["nodes"][0]["role"], "button");
+    release_snapshot(&mut snapshot, &mut error);
+
+    assert_dispatched_focus(session, 2, 1, 1, Some("2"), &mut error);
+    assert_key_dispatch(session, b"Enter", &mut error);
 
     let second =
         add_second_status_batch(SessionId::new(session_id).unwrap_or_else(|_| unreachable!()));
-    assert_eq!(
-        unsafe {
-            sytui_session_submit(
-                session,
-                second.as_ptr(),
-                u64::try_from(second.len()).unwrap_or_else(|_| unreachable!()),
-                &mut receipt,
-                &mut error,
-            )
-        },
-        SYTUI_STATUS_OK
-    );
-    let mut drained = SytuiEventDrain::default();
-    assert_eq!(
-        unsafe { sytui_session_drain_events(session, 1, &mut drained, &mut error) },
-        SYTUI_STATUS_OK
-    );
-    assert_eq!(unsafe { sytui_event_drain_release(&mut drained, &mut error) }, SYTUI_STATUS_OK);
-    assert_eq!(
-        unsafe { sytui_session_dispatch_focus(session, 3, 1, 1, &mut snapshot, &mut error) },
-        SYTUI_STATUS_OK
-    );
-    let snapshot_bytes = unsafe {
-        std::slice::from_raw_parts(snapshot.bytes, usize::try_from(snapshot.len).unwrap())
-    };
-    let value: serde_json::Value = serde_json::from_slice(snapshot_bytes).unwrap();
-    assert_eq!(value["focus"]["focusedNodeId"], "3");
-    assert_eq!(value["semanticSnapshot"]["focusedNodeId"], "3");
-    assert_eq!(unsafe { sytui_snapshot_release(&mut snapshot, &mut error) }, SYTUI_STATUS_OK);
+    submit_batch(session, &second, &mut receipt, &mut error);
+    drain_and_release_events(session, 1, &mut error);
+    assert_dispatched_focus(session, 3, 1, 1, Some("3"), &mut error);
+    assert_dispatched_focus(session, 0, 0, 0, None, &mut error);
 
-    assert_eq!(
-        unsafe { sytui_session_dispatch_focus(session, 0, 0, 0, &mut snapshot, &mut error) },
-        SYTUI_STATUS_OK
-    );
-    let snapshot_bytes = unsafe {
-        std::slice::from_raw_parts(snapshot.bytes, usize::try_from(snapshot.len).unwrap())
-    };
-    let value: serde_json::Value = serde_json::from_slice(snapshot_bytes).unwrap();
-    assert_eq!(value["focus"]["focusedNodeId"], serde_json::Value::Null);
-    assert_eq!(value["semanticSnapshot"]["focusedNodeId"], serde_json::Value::Null);
-    assert_eq!(unsafe { sytui_snapshot_release(&mut snapshot, &mut error) }, SYTUI_STATUS_OK);
-
-    assert_eq!(
-        unsafe { sytui_session_dispatch_focus(session, 2, 1, 1, &mut snapshot, &mut error) },
-        SYTUI_STATUS_OK
-    );
-    assert_eq!(unsafe { sytui_snapshot_release(&mut snapshot, &mut error) }, SYTUI_STATUS_OK);
+    let mut snapshot = dispatch_focus(session, 2, 1, 1, &mut error);
+    release_snapshot(&mut snapshot, &mut error);
     let removal =
         remove_status_batch(SessionId::new(session_id).unwrap_or_else(|_| unreachable!()));
-    assert_eq!(
-        unsafe {
-            sytui_session_submit(
-                session,
-                removal.as_ptr(),
-                u64::try_from(removal.len()).unwrap_or_else(|_| unreachable!()),
-                &mut receipt,
-                &mut error,
-            )
-        },
-        SYTUI_STATUS_OK
-    );
-    let mut drained = SytuiEventDrain::default();
-    assert_eq!(
-        unsafe { sytui_session_drain_events(session, 1, &mut drained, &mut error) },
-        SYTUI_STATUS_OK
-    );
-    assert_eq!(unsafe { sytui_event_drain_release(&mut drained, &mut error) }, SYTUI_STATUS_OK);
-    assert_eq!(
-        unsafe { sytui_session_snapshot(session, &mut snapshot, &mut error) },
-        SYTUI_STATUS_OK
-    );
-    let snapshot_bytes = unsafe {
-        std::slice::from_raw_parts(snapshot.bytes, usize::try_from(snapshot.len).unwrap())
-    };
-    let value: serde_json::Value = serde_json::from_slice(snapshot_bytes).unwrap();
-    assert_eq!(value["focus"]["focusedNodeId"], serde_json::Value::Null);
-    assert_eq!(value["semanticSnapshot"]["focusedNodeId"], serde_json::Value::Null);
-    assert_eq!(unsafe { sytui_snapshot_release(&mut snapshot, &mut error) }, SYTUI_STATUS_OK);
+    submit_batch(session, &removal, &mut receipt, &mut error);
+    drain_and_release_events(session, 1, &mut error);
+    assert_session_focus(session, None, &mut error);
+
+    let mut snapshot = SytuiSnapshot::default();
     assert_eq!(
         unsafe { sytui_session_dispatch_focus(session, 2, 1, 1, &mut snapshot, &mut error) },
         SYTUI_STATUS_INVALID_ARGUMENT
@@ -180,6 +189,7 @@ fn snapshots_are_rust_owned_and_dispatcher_backed() {
         assert_eq!(sytui_runtime_release(&mut runtime, &mut error), SYTUI_STATUS_OK);
     }
 }
+
 #[test]
 fn transient_focus_registrations_do_not_exhaust_callback_bound() {
     let session = SessionId::new(1).unwrap_or_else(|_| unreachable!());
@@ -233,80 +243,24 @@ fn accepted_mutations_prune_superseded_dispatch_targets() {
     assert!(dispatcher.registrations.is_empty());
     assert!(dispatcher.registration_targets.is_empty());
 }
-#[test]
-fn concurrent_focus_and_removal_preserve_the_actual_current_target() {
+fn concurrent_focus_and_removal(
+    session: *mut SytuiSession,
+    session_id: SessionId,
+) -> (SytuiStatus, SytuiStatus) {
     use std::sync::atomic::{AtomicPtr, Ordering};
     use std::sync::{Arc, Barrier};
 
-    let mut runtime = ptr::null_mut();
-    let mut session = ptr::null_mut();
-    let mut error = SytuiError::default();
-    // SAFETY: Output and error pointers refer to local storage, and the
-    // owners remain allocated until every worker has returned.
-    unsafe {
-        assert_eq!(
-            sytui_runtime_create(SYTUI_C_ABI_VERSION, &mut runtime, &mut error),
-            SYTUI_STATUS_OK
-        );
-        assert_eq!(sytui_runtime_open_session(runtime, &mut session, &mut error), SYTUI_STATUS_OK);
-    }
-    let mut session_id = 0_u64;
-    // SAFETY: The live session and local output/error storage remain
-    // valid for this synchronous call.
-    assert_eq!(unsafe { sytui_session_id(session, &mut session_id, &mut error) }, SYTUI_STATUS_OK);
-    let session_id = SessionId::new(session_id).unwrap_or_else(|_| unreachable!());
-    let mut receipt = SytuiCommitReceipt::default();
-    let scene = observability_batch(session_id);
-    // SAFETY: The encoded batch remains borrowed for the synchronous
-    // submission and all output pointers are writable locals.
-    assert_eq!(
-        unsafe {
-            sytui_session_submit(
-                session,
-                scene.as_ptr(),
-                u64::try_from(scene.len()).unwrap_or_else(|_| unreachable!()),
-                &mut receipt,
-                &mut error,
-            )
-        },
-        SYTUI_STATUS_OK
-    );
-    let second = add_second_status_batch(session_id);
-    // SAFETY: The encoded batch remains borrowed for the synchronous
-    // submission and all output pointers are writable locals.
-    assert_eq!(
-        unsafe {
-            sytui_session_submit(
-                session,
-                second.as_ptr(),
-                u64::try_from(second.len()).unwrap_or_else(|_| unreachable!()),
-                &mut receipt,
-                &mut error,
-            )
-        },
-        SYTUI_STATUS_OK
-    );
-    let mut snapshot = SytuiSnapshot::default();
-    // SAFETY: The snapshot descriptor and error storage are writable
-    // locals, and the session remains live until cleanup below.
-    assert_eq!(
-        unsafe { sytui_session_dispatch_focus(session, 2, 1, 1, &mut snapshot, &mut error) },
-        SYTUI_STATUS_OK
-    );
-    // SAFETY: The descriptor was returned by the preceding dispatch.
-    assert_eq!(unsafe { sytui_snapshot_release(&mut snapshot, &mut error) }, SYTUI_STATUS_OK);
-
     let start = Arc::new(Barrier::new(3));
     let shared_session = Arc::new(AtomicPtr::new(session));
-    let (focus_status, removal_status) = std::thread::scope(|scope| {
+    std::thread::scope(|scope| {
         let focus_barrier = Arc::clone(&start);
         let focus_session = Arc::clone(&shared_session);
         let focus = scope.spawn(move || {
             let mut snapshot = SytuiSnapshot::default();
             let mut error = SytuiError::default();
             focus_barrier.wait();
-            // SAFETY: The owner remains allocated until the enclosing
-            // scope joins this worker.
+            // SAFETY: The owner remains allocated until the enclosing scope
+            // joins this worker.
             let status = unsafe {
                 sytui_session_dispatch_focus(
                     focus_session.load(Ordering::Acquire),
@@ -335,9 +289,8 @@ fn concurrent_focus_and_removal_preserve_the_actual_current_target() {
             let removal_batch = remove_status_batch(session_id);
             let mut receipt = SytuiCommitReceipt::default();
             let mut error = SytuiError::default();
-            // SAFETY: The owner remains allocated until the enclosing
-            // scope joins this worker; the batch remains borrowed for
-            // this synchronous submission.
+            // SAFETY: The owner remains allocated until the enclosing scope
+            // joins this worker; the batch remains borrowed for this call.
             unsafe {
                 sytui_session_submit(
                     removal_session.load(Ordering::Acquire),
@@ -349,32 +302,49 @@ fn concurrent_focus_and_removal_preserve_the_actual_current_target() {
             }
         });
 
-        // Both operations start from the same barrier. Whichever obtains
-        // the focus/runtime critical section first must leave node 3
-        // focused: removal clears only the deleted node, and focus routes
-        // only against the post-removal engine.
+        // Both operations start from the same barrier. Whichever obtains the
+        // focus/runtime critical section first must leave node 3 focused:
+        // removal clears only the deleted node, and focus routes only against
+        // the post-removal engine.
         start.wait();
         (
             focus.join().unwrap_or_else(|_| unreachable!()),
             removal.join().unwrap_or_else(|_| unreachable!()),
         )
-    });
+    })
+}
+
+#[test]
+fn concurrent_focus_and_removal_preserve_the_actual_current_target() {
+    let mut runtime = ptr::null_mut();
+    let mut session = ptr::null_mut();
+    let mut error = SytuiError::default();
+    // SAFETY: Output and error pointers refer to local storage, and the owners
+    // remain allocated until every worker has returned.
+    unsafe {
+        assert_eq!(
+            sytui_runtime_create(SYTUI_C_ABI_VERSION, &mut runtime, &mut error),
+            SYTUI_STATUS_OK
+        );
+        assert_eq!(sytui_runtime_open_session(runtime, &mut session, &mut error), SYTUI_STATUS_OK);
+    }
+    let mut session_id = 0_u64;
+    // SAFETY: The live session and local output/error storage remain valid for
+    // this synchronous call.
+    assert_eq!(unsafe { sytui_session_id(session, &mut session_id, &mut error) }, SYTUI_STATUS_OK);
+    let session_id = SessionId::new(session_id).unwrap_or_else(|_| unreachable!());
+    let mut receipt = SytuiCommitReceipt::default();
+    let scene = observability_batch(session_id);
+    submit_batch(session, &scene, &mut receipt, &mut error);
+    let second = add_second_status_batch(session_id);
+    submit_batch(session, &second, &mut receipt, &mut error);
+    let mut snapshot = dispatch_focus(session, 2, 1, 1, &mut error);
+    release_snapshot(&mut snapshot, &mut error);
+
+    let (focus_status, removal_status) = concurrent_focus_and_removal(session, session_id);
     assert_eq!(focus_status, SYTUI_STATUS_OK);
     assert_eq!(removal_status, SYTUI_STATUS_OK);
-
-    // SAFETY: The session remains live and output/error storage is local.
-    assert_eq!(
-        unsafe { sytui_session_snapshot(session, &mut snapshot, &mut error) },
-        SYTUI_STATUS_OK
-    );
-    let bytes = unsafe {
-        std::slice::from_raw_parts(snapshot.bytes, usize::try_from(snapshot.len).unwrap())
-    };
-    let value: serde_json::Value = serde_json::from_slice(bytes).unwrap();
-    assert_eq!(value["focus"]["focusedNodeId"], "3");
-    assert_eq!(value["semanticSnapshot"]["focusedNodeId"], "3");
-    // SAFETY: The descriptor was returned by the preceding snapshot.
-    assert_eq!(unsafe { sytui_snapshot_release(&mut snapshot, &mut error) }, SYTUI_STATUS_OK);
+    assert_session_focus(session, Some("3"), &mut error);
 
     // SAFETY: Both slots contain owners returned by this crate.
     unsafe {
