@@ -1,9 +1,9 @@
 {
   "contractId": "sytui.component-catalogue",
-  "revision": "0.35",
+  "revision": "0.36",
   "hashAlgorithm": "sha256",
   "digestScope": "canonical-json-with-hash-omitted",
-  "hash": "62fa221fa0368206536e59c81cb31ab45465833bf6a6fa401657b5351080f960",
+  "hash": "a08636d3f00b99a0c6bedf8da8ba0b3689e7b69d1afc5214bfab0cc05d68f0fc",
   "components": [
     {
       "name": "Accordion",
@@ -181,9 +181,16 @@
         "forceCell",
         "partStyles"
       ],
-      "states": ["default", "empty", "truncated"],
+      "states": ["default", "empty", "truncated", "loading", "failure"],
       "parts": ["root", "image", "fallback", "status", "badge"],
-      "dataAttributes": ["data-part", "data-state", "data-empty", "data-truncated"],
+      "dataAttributes": [
+        "data-part",
+        "data-state",
+        "data-empty",
+        "data-truncated",
+        "data-loading",
+        "data-failure"
+      ],
       "events": ["update"],
       "semantics": ["region"],
       "recipes": {
@@ -192,10 +199,36 @@
       },
       "examples": [
         {
-          "id": "default",
-          "props": {},
-          "source": "<Avatar />",
-          "title": "Avatar"
+          "id": "empty",
+          "props": {
+            "alt": "Alex Kim",
+            "initials": "AK",
+            "size": 2
+          },
+          "source": "<Avatar alt=\"Alex Kim\" initials=\"AK\" size={2} />",
+          "title": "Fallback initials"
+        },
+        {
+          "id": "loading",
+          "props": {
+            "alt": "Alex Kim",
+            "loading": true,
+            "loadingLabel": "Loading profile...",
+            "size": 2
+          },
+          "source": "<Avatar alt=\"Alex Kim\" loading={true} loadingLabel=\"Loading profile...\" size={2} />",
+          "title": "Loading profile"
+        },
+        {
+          "id": "failure",
+          "props": {
+            "alt": "Alex Kim",
+            "error": "image decoder unavailable",
+            "errorLabel": "Profile image unavailable",
+            "size": 2
+          },
+          "source": "<Avatar alt=\"Alex Kim\" error=\"image decoder unavailable\" errorLabel=\"Profile image unavailable\" size={2} />",
+          "title": "Unavailable profile"
         }
       ]
     },
@@ -799,9 +832,16 @@
         "columnResizeCommandId",
         "columnResizeStep"
       ],
-      "states": ["default", "selected", "empty"],
+      "states": ["default", "selected", "empty", "loading", "failure"],
       "parts": ["root", "item"],
-      "dataAttributes": ["data-part", "data-state", "data-selected", "data-empty"],
+      "dataAttributes": [
+        "data-part",
+        "data-state",
+        "data-selected",
+        "data-empty",
+        "data-loading",
+        "data-failure"
+      ],
       "events": ["select"],
       "semantics": ["grid", "region", "row", "columnheader", "cell", "separator", "status"],
       "recipes": {
@@ -810,10 +850,53 @@
       },
       "examples": [
         {
-          "id": "default",
-          "props": {},
-          "source": "<DataGrid />",
-          "title": "DataGrid"
+          "id": "empty",
+          "props": {
+            "columns": [
+              {
+                "id": "job",
+                "label": "Job"
+              }
+            ],
+            "rows": [],
+            "label": "jobs",
+            "emptyLabel": "No jobs found",
+            "viewportColumns": 20
+          },
+          "source": "<DataGrid columns={[{ id: \"job\", label: \"Job\" }]} emptyLabel=\"No jobs found\" label=\"jobs\" rows={[]} viewportColumns={20} />",
+          "title": "Empty jobs"
+        },
+        {
+          "id": "loading",
+          "props": {
+            "columns": [
+              {
+                "id": "job",
+                "label": "Job"
+              }
+            ],
+            "label": "jobs",
+            "loadingLabel": "Loading jobs...",
+            "viewportColumns": 20
+          },
+          "source": "import { createDataGridQueryResource } from \"sytui/ui\";\nconst queryResource = createDataGridQueryResource({\n  reader: async () => ({ rows: [], totalCount: 0, start: 0 }),\n});\nvoid queryResource.request();\n<DataGrid columns={[{ id: \"job\", label: \"Job\" }]} label=\"jobs\" loadingLabel=\"Loading jobs...\" queryResource={queryResource} viewportColumns={20} />",
+          "title": "Loading jobs"
+        },
+        {
+          "id": "failure",
+          "props": {
+            "columns": [
+              {
+                "id": "job",
+                "label": "Job"
+              }
+            ],
+            "label": "jobs",
+            "errorLabel": "Jobs unavailable",
+            "viewportColumns": 20
+          },
+          "source": "import { createDataGridQueryResource } from \"sytui/ui\";\nconst queryResource = createDataGridQueryResource({\n  reader: () => { throw new Error(\"query unavailable\"); },\n});\nvoid queryResource.request();\n<DataGrid columns={[{ id: \"job\", label: \"Job\" }]} errorLabel=\"Jobs unavailable\" label=\"jobs\" queryResource={queryResource} viewportColumns={20} />",
+          "title": "Failed jobs"
         }
       ]
     },
@@ -1329,9 +1412,16 @@
         "lease",
         "partStyles"
       ],
-      "states": ["default", "empty", "truncated"],
+      "states": ["default", "empty", "truncated", "loading", "failure"],
       "parts": ["root", "content", "placeholder"],
-      "dataAttributes": ["data-part", "data-state", "data-empty", "data-truncated"],
+      "dataAttributes": [
+        "data-part",
+        "data-state",
+        "data-empty",
+        "data-truncated",
+        "data-loading",
+        "data-failure"
+      ],
       "events": ["update"],
       "semantics": ["region"],
       "recipes": {
@@ -1340,10 +1430,45 @@
       },
       "examples": [
         {
-          "id": "default",
-          "props": {},
-          "source": "<Image />",
-          "title": "Image"
+          "id": "empty",
+          "props": {
+            "alt": "Build preview",
+            "bounds": {
+              "columns": 8,
+              "rows": 3
+            },
+            "fallback": "No preview"
+          },
+          "source": "<Image alt=\"Build preview\" bounds={{ columns: 8, rows: 3 }} fallback=\"No preview\" />",
+          "title": "Empty preview"
+        },
+        {
+          "id": "loading",
+          "props": {
+            "alt": "Build preview",
+            "bounds": {
+              "columns": 8,
+              "rows": 3
+            },
+            "loading": true,
+            "loadingLabel": "Loading preview..."
+          },
+          "source": "<Image alt=\"Build preview\" bounds={{ columns: 8, rows: 3 }} loading={true} loadingLabel=\"Loading preview...\" />",
+          "title": "Loading preview"
+        },
+        {
+          "id": "failure",
+          "props": {
+            "alt": "Build preview",
+            "bounds": {
+              "columns": 8,
+              "rows": 3
+            },
+            "error": "decoder unavailable",
+            "errorLabel": "Preview unavailable"
+          },
+          "source": "<Image alt=\"Build preview\" bounds={{ columns: 8, rows: 3 }} error=\"decoder unavailable\" errorLabel=\"Preview unavailable\" />",
+          "title": "Failed preview"
         }
       ]
     },
@@ -1723,9 +1848,16 @@
         "lease",
         "partStyles"
       ],
-      "states": ["default", "empty", "truncated"],
+      "states": ["default", "empty", "truncated", "loading", "failure"],
       "parts": ["root"],
-      "dataAttributes": ["data-part", "data-state", "data-empty", "data-truncated"],
+      "dataAttributes": [
+        "data-part",
+        "data-state",
+        "data-empty",
+        "data-truncated",
+        "data-loading",
+        "data-failure"
+      ],
       "events": [],
       "semantics": ["region"],
       "recipes": {
@@ -1734,10 +1866,45 @@
       },
       "examples": [
         {
-          "id": "default",
-          "props": {},
-          "source": "<Media />",
-          "title": "Media"
+          "id": "empty",
+          "props": {
+            "alt": "Build preview",
+            "bounds": {
+              "columns": 8,
+              "rows": 3
+            },
+            "fallback": "No preview"
+          },
+          "source": "<Media alt=\"Build preview\" bounds={{ columns: 8, rows: 3 }} fallback=\"No preview\" />",
+          "title": "Empty preview"
+        },
+        {
+          "id": "loading",
+          "props": {
+            "alt": "Build preview",
+            "bounds": {
+              "columns": 8,
+              "rows": 3
+            },
+            "loading": true,
+            "loadingLabel": "Loading preview..."
+          },
+          "source": "<Media alt=\"Build preview\" bounds={{ columns: 8, rows: 3 }} loading={true} loadingLabel=\"Loading preview...\" />",
+          "title": "Loading preview"
+        },
+        {
+          "id": "failure",
+          "props": {
+            "alt": "Build preview",
+            "bounds": {
+              "columns": 8,
+              "rows": 3
+            },
+            "error": "decoder unavailable",
+            "errorLabel": "Preview unavailable"
+          },
+          "source": "<Media alt=\"Build preview\" bounds={{ columns: 8, rows: 3 }} error=\"decoder unavailable\" errorLabel=\"Preview unavailable\" />",
+          "title": "Failed preview"
         }
       ]
     },
@@ -2918,9 +3085,9 @@
       "group": "feedback",
       "description": "StatusState component.",
       "props": ["kind", "label", "message", "description", "partStyles"],
-      "states": ["default", "loading", "failure"],
+      "states": ["default", "empty", "loading", "failure"],
       "parts": ["root", "message", "description"],
-      "dataAttributes": ["data-part", "data-state", "data-loading", "data-failure"],
+      "dataAttributes": ["data-part", "data-state", "data-empty", "data-loading", "data-failure"],
       "events": ["update"],
       "semantics": ["status"],
       "recipes": {
@@ -2929,10 +3096,36 @@
       },
       "examples": [
         {
-          "id": "default",
-          "props": {},
-          "source": "<StatusState />",
-          "title": "StatusState"
+          "id": "empty",
+          "props": {
+            "kind": "empty",
+            "label": "Job results",
+            "message": "No matching jobs",
+            "description": "Try removing filters"
+          },
+          "source": "<StatusState kind=\"empty\" label=\"Job results\" message=\"No matching jobs\" description=\"Try removing filters\" />",
+          "title": "Empty results"
+        },
+        {
+          "id": "loading",
+          "props": {
+            "kind": "loading",
+            "label": "Job results",
+            "message": "Loading jobs..."
+          },
+          "source": "<StatusState kind=\"loading\" label=\"Job results\" message=\"Loading jobs...\" />",
+          "title": "Loading results"
+        },
+        {
+          "id": "failure",
+          "props": {
+            "kind": "failure",
+            "label": "Job results",
+            "message": "Jobs unavailable",
+            "description": "Retry the request"
+          },
+          "source": "<StatusState kind=\"failure\" label=\"Job results\" message=\"Jobs unavailable\" description=\"Retry the request\" />",
+          "title": "Failed results"
         }
       ]
     },

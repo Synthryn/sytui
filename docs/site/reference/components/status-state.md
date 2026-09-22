@@ -6,7 +6,7 @@
 
 StatusState component.
 
-- **Catalogue revision:** `0.35`
+- **Catalogue revision:** `0.36`
 - **Group:** `feedback`
 
 ## Aliases
@@ -24,6 +24,7 @@ StatusState component.
 ## States
 
 - `default`
+- `empty`
 - `loading`
 - `failure`
 
@@ -37,6 +38,7 @@ StatusState component.
 
 - `data-part`
 - `data-state`
+- `data-empty`
 - `data-loading`
 - `data-failure`
 
@@ -55,14 +57,52 @@ StatusState component.
 
 ## Examples
 
-### StatusState
+### Empty results
 
 ```tsx
-<StatusState />
+<StatusState kind="empty" label="Job results" message="No matching jobs" description="Try removing filters" />
 ```
 
 Props:
 
 ```json
-{}
+{
+  "kind": "empty",
+  "label": "Job results",
+  "message": "No matching jobs",
+  "description": "Try removing filters"
+}
+```
+
+### Loading results
+
+```tsx
+<StatusState kind="loading" label="Job results" message="Loading jobs..." />
+```
+
+Props:
+
+```json
+{
+  "kind": "loading",
+  "label": "Job results",
+  "message": "Loading jobs..."
+}
+```
+
+### Failed results
+
+```tsx
+<StatusState kind="failure" label="Job results" message="Jobs unavailable" description="Retry the request" />
+```
+
+Props:
+
+```json
+{
+  "kind": "failure",
+  "label": "Job results",
+  "message": "Jobs unavailable",
+  "description": "Retry the request"
+}
 ```

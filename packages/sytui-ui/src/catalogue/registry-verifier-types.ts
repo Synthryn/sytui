@@ -80,7 +80,7 @@ export const CATALOGUE_EVENTS = new Set([
   "update",
 ]);
 export const LEGACY_CATALOGUE_REVISION = "0.24";
-export const CURRENT_CATALOGUE_REVISION = "0.35";
+export const CURRENT_CATALOGUE_REVISION = "0.36";
 export const MAX_SNAPSHOT_ARRAY_LENGTH = 256;
 export const MAX_SNAPSHOT_NODES = 16_384;
 export const MAX_SNAPSHOT_STRINGS = 65_536;

@@ -6,7 +6,7 @@
 
 Image component.
 
-- **Catalogue revision:** `0.35`
+- **Catalogue revision:** `0.36`
 - **Group:** `content`
 
 ## Aliases
@@ -37,6 +37,8 @@ Image component.
 - `default`
 - `empty`
 - `truncated`
+- `loading`
+- `failure`
 
 ## Parts
 
@@ -50,6 +52,8 @@ Image component.
 - `data-state`
 - `data-empty`
 - `data-truncated`
+- `data-loading`
+- `data-failure`
 
 ## Events
 
@@ -66,14 +70,61 @@ Image component.
 
 ## Examples
 
-### Image
+### Empty preview
 
 ```tsx
-<Image />
+<Image alt="Build preview" bounds={{ columns: 8, rows: 3 }} fallback="No preview" />
 ```
 
 Props:
 
 ```json
-{}
+{
+  "alt": "Build preview",
+  "bounds": {
+    "columns": 8,
+    "rows": 3
+  },
+  "fallback": "No preview"
+}
+```
+
+### Loading preview
+
+```tsx
+<Image alt="Build preview" bounds={{ columns: 8, rows: 3 }} loading={true} loadingLabel="Loading preview..." />
+```
+
+Props:
+
+```json
+{
+  "alt": "Build preview",
+  "bounds": {
+    "columns": 8,
+    "rows": 3
+  },
+  "loading": true,
+  "loadingLabel": "Loading preview..."
+}
+```
+
+### Failed preview
+
+```tsx
+<Image alt="Build preview" bounds={{ columns: 8, rows: 3 }} error="decoder unavailable" errorLabel="Preview unavailable" />
+```
+
+Props:
+
+```json
+{
+  "alt": "Build preview",
+  "bounds": {
+    "columns": 8,
+    "rows": 3
+  },
+  "error": "decoder unavailable",
+  "errorLabel": "Preview unavailable"
+}
 ```

@@ -4,11 +4,11 @@
 /// Stable identity of the component catalogue contract.
 pub const COMPONENT_CATALOGUE_CONTRACT_ID: &str = "sytui.component-catalogue";
 /// Immutable major.minor component catalogue revision.
-pub const COMPONENT_CATALOGUE_REVISION: &str = "0.35";
+pub const COMPONENT_CATALOGUE_REVISION: &str = "0.36";
 /// Digest algorithm used by the canonical component catalogue bytes.
 pub const COMPONENT_CATALOGUE_HASH_ALGORITHM: &str = "sha256";
 /// Digest scope used by the canonical component catalogue bytes.
 pub const COMPONENT_CATALOGUE_DIGEST_SCOPE: &str = "canonical-json-with-hash-omitted";
 /// SHA-256 digest of the canonical component catalogue bytes.
 pub const COMPONENT_CATALOGUE_HASH: &str =
-    "62fa221fa0368206536e59c81cb31ab45465833bf6a6fa401657b5351080f960";
+    "a08636d3f00b99a0c6bedf8da8ba0b3689e7b69d1afc5214bfab0cc05d68f0fc";

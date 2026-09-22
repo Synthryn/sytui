@@ -6,7 +6,7 @@
 
 DataGrid component.
 
-- **Catalogue revision:** `0.35`
+- **Catalogue revision:** `0.36`
 - **Group:** `data`
 
 ## Aliases
@@ -63,6 +63,8 @@ DataGrid component.
 - `default`
 - `selected`
 - `empty`
+- `loading`
+- `failure`
 
 ## Parts
 
@@ -75,6 +77,8 @@ DataGrid component.
 - `data-state`
 - `data-selected`
 - `data-empty`
+- `data-loading`
+- `data-failure`
 
 ## Events
 
@@ -97,14 +101,79 @@ DataGrid component.
 
 ## Examples
 
-### DataGrid
+### Empty jobs
 
 ```tsx
-<DataGrid />
+<DataGrid columns={[{ id: "job", label: "Job" }]} emptyLabel="No jobs found" label="jobs" rows={[]} viewportColumns={20} />
 ```
 
 Props:
 
 ```json
-{}
+{
+  "columns": [
+    {
+      "id": "job",
+      "label": "Job"
+    }
+  ],
+  "rows": [],
+  "label": "jobs",
+  "emptyLabel": "No jobs found",
+  "viewportColumns": 20
+}
+```
+
+### Loading jobs
+
+```tsx
+import { createDataGridQueryResource } from "sytui/ui";
+const queryResource = createDataGridQueryResource({
+  reader: async () => ({ rows: [], totalCount: 0, start: 0 }),
+});
+void queryResource.request();
+<DataGrid columns={[{ id: "job", label: "Job" }]} label="jobs" loadingLabel="Loading jobs..." queryResource={queryResource} viewportColumns={20} />
+```
+
+Props:
+
+```json
+{
+  "columns": [
+    {
+      "id": "job",
+      "label": "Job"
+    }
+  ],
+  "label": "jobs",
+  "loadingLabel": "Loading jobs...",
+  "viewportColumns": 20
+}
+```
+
+### Failed jobs
+
+```tsx
+import { createDataGridQueryResource } from "sytui/ui";
+const queryResource = createDataGridQueryResource({
+  reader: () => { throw new Error("query unavailable"); },
+});
+void queryResource.request();
+<DataGrid columns={[{ id: "job", label: "Job" }]} errorLabel="Jobs unavailable" label="jobs" queryResource={queryResource} viewportColumns={20} />
+```
+
+Props:
+
+```json
+{
+  "columns": [
+    {
+      "id": "job",
+      "label": "Job"
+    }
+  ],
+  "label": "jobs",
+  "errorLabel": "Jobs unavailable",
+  "viewportColumns": 20
+}
 ```

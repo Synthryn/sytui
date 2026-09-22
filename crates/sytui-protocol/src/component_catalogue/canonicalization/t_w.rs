@@ -44,21 +44,35 @@ pub(super) const ENTRIES: &[ComponentCatalogueMetadata] = &[
         group: "feedback",
         description: "StatusState component.",
         props: &["kind", "label", "message", "description", "partStyles"],
-        states: &["default", "loading", "failure"],
+        states: &["default", "empty", "loading", "failure"],
         parts: &["root", "message", "description"],
-        data_attributes: &["data-part", "data-state", "data-loading", "data-failure"],
+        data_attributes: &["data-part", "data-state", "data-empty", "data-loading", "data-failure"],
         events: &["update"],
         semantics: &["status"],
         recipes: ComponentCatalogueRecipes {
             default: None,
             precedence: &["defaultRecipe", "className", "style", "partStyles"],
         },
-        examples: &[ComponentCatalogueExample {
-            id: "default",
-            title: "StatusState",
-            source: "<StatusState />",
-            props: "{}",
-        }],
+        examples: &[
+            ComponentCatalogueExample {
+                id: "empty",
+                title: "Empty results",
+                source: "<StatusState kind=\"empty\" label=\"Job results\" message=\"No matching jobs\" description=\"Try removing filters\" />",
+                props: "{\"kind\":\"empty\",\"label\":\"Job results\",\"message\":\"No matching jobs\",\"description\":\"Try removing filters\"}",
+            },
+            ComponentCatalogueExample {
+                id: "loading",
+                title: "Loading results",
+                source: "<StatusState kind=\"loading\" label=\"Job results\" message=\"Loading jobs...\" />",
+                props: "{\"kind\":\"loading\",\"label\":\"Job results\",\"message\":\"Loading jobs...\"}",
+            },
+            ComponentCatalogueExample {
+                id: "failure",
+                title: "Failed results",
+                source: "<StatusState kind=\"failure\" label=\"Job results\" message=\"Jobs unavailable\" description=\"Retry the request\" />",
+                props: "{\"kind\":\"failure\",\"label\":\"Job results\",\"message\":\"Jobs unavailable\",\"description\":\"Retry the request\"}",
+            },
+        ],
     },
     ComponentCatalogueMetadata {
         name: "StructuredToolParts",

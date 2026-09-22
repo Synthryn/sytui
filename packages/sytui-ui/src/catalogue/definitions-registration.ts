@@ -14,7 +14,7 @@ import { StatusBar } from "./status.ts";
 import { Tree } from "./tree.ts";
 import { Radio, Switch, Text } from "../controls.ts";
 import { Editor, Popover } from "../overlays.ts";
-import { EmptyState, FailureState, LoadingState, StatusState } from "../states.ts";
+import { EmptyState, FailureState, LoadingState } from "../states.ts";
 import { KeyboardLegend } from "../legend.ts";
 import { Keymap } from "../keymap.ts";
 import { KeyHint } from "../key-hint.ts";
@@ -51,7 +51,13 @@ import {
   Spinner,
   Tooltip,
 } from "../catalogue-phase2.ts";
-import { component, createCatalogueContract, definition, example } from "./registry-support.ts";
+import {
+  component,
+  createCatalogueContract,
+  definition,
+  example,
+  withCatalogueStateMetadata,
+} from "./registry-support.ts";
 import {
   APP_SHELL_DEFINITION,
   BUTTON_DEFINITION,
@@ -65,7 +71,6 @@ import {
   CHART_PROPS,
   GAUGE_PROPS,
   MARKDOWN_PROPS,
-  MEDIA_PROPS,
   PROGRESS_PROPS,
   RICH_TEXT_PROPS,
 } from "./rich-content-props.ts";
@@ -92,7 +97,6 @@ import {
   SECRET_INPUT_PROPS,
   SPINNER_PROPS,
   STATE_HELPER_PROPS,
-  STATUS_STATE_PROPS,
   SWITCH_PROPS,
   TABS_PROPS,
   QR_CODE_PROPS,
@@ -100,6 +104,11 @@ import {
 } from "./public-props.ts";
 import { synchronizedDefinitions } from "./synchronized-definitions.ts";
 import { agentDefinitions } from "./definitions-registration-agent.ts";
+import {
+  MEDIA_STATE_DEFINITIONS,
+  MEDIA_STATES,
+  STATUS_STATE_DEFINITION,
+} from "./lifecycle-state-definitions.ts";
 import type { CatalogueContract, CatalogueDefinition } from "./registry-types.ts";
 import {
   collectionStates,
@@ -116,12 +125,39 @@ import {
 import {
   documentEditorExample,
   drawerImplementation,
-  imageImplementation,
-  mediaImplementation,
   responsiveShellImplementation,
   sheetImplementation,
   virtualizedListImplementation,
 } from "./definitions-lookup.ts";
+
+const STATE_HELPER_DATA_ATTRIBUTES = [
+  "data-part",
+  "data-state",
+  "data-loading",
+  "data-failure",
+] as const;
+const EMPTY_STATE_CONTRACT = withCatalogueStateMetadata(
+  "EmptyState",
+  "feedback",
+  STATE_HELPER_PROPS,
+  feedbackStates,
+  STATE_HELPER_DATA_ATTRIBUTES,
+);
+const LOADING_STATE_CONTRACT = withCatalogueStateMetadata(
+  "LoadingState",
+  "feedback",
+  STATE_HELPER_PROPS,
+  feedbackStates,
+  STATE_HELPER_DATA_ATTRIBUTES,
+);
+const FAILURE_STATE_CONTRACT = withCatalogueStateMetadata(
+  "FailureState",
+  "feedback",
+  STATE_HELPER_PROPS,
+  feedbackStates,
+  STATE_HELPER_DATA_ATTRIBUTES,
+);
+
 const SPACER_PROPS = ["style", "className"] as const;
 const SPACER_EXAMPLE = Object.freeze({ className: "grow" });
 const SPACER_DEFINITION = definition(
@@ -357,14 +393,7 @@ export const DEFINITIONS: readonly CatalogueDefinition[] = Object.freeze([
       items: [{ id: "build", label: "Build", commandId: "project.build", keys: ["b"] }],
     },
   ),
-  component(mediaImplementation, "Media", "content", MEDIA_PROPS, contentStates, {
-    alt: "Preview",
-    bounds: { columns: 4, rows: 2 },
-  }),
-  component(imageImplementation, "Image", "content", MEDIA_PROPS, contentStates, {
-    alt: "Preview",
-    bounds: { columns: 4, rows: 2 },
-  }),
+  ...MEDIA_STATE_DEFINITIONS,
   component(ThemePreview, "ThemePreview", "content", ["theme", "environment"], contentStates, {
     theme,
   }),
@@ -416,7 +445,7 @@ export const DEFINITIONS: readonly CatalogueDefinition[] = Object.freeze([
   component(Select, "Select", "forms", SELECT_PROPS, collectionStates, {
     items: [],
   }),
-  ...s16FollowupDefinitions(contentStates, collectionStates),
+  ...s16FollowupDefinitions(MEDIA_STATES, collectionStates),
   component(
     SegmentedControl,
     "SegmentedControl",
@@ -582,18 +611,43 @@ export const DEFINITIONS: readonly CatalogueDefinition[] = Object.freeze([
   component(StatusBar, "StatusBar", "feedback", STATUS_BAR_PROPS, feedbackStates, {
     items: [],
   }),
-  component(StatusState, "StatusState", "feedback", STATUS_STATE_PROPS, feedbackStates, {
-    kind: "loading",
-  }),
-  component(EmptyState, "EmptyState", "feedback", STATE_HELPER_PROPS, feedbackStates, {
-    message: "Nothing here",
-  }),
-  component(LoadingState, "LoadingState", "feedback", STATE_HELPER_PROPS, feedbackStates, {
-    message: "Loading",
-  }),
-  component(FailureState, "FailureState", "feedback", STATE_HELPER_PROPS, feedbackStates, {
-    message: "Unavailable",
-  }),
+  STATUS_STATE_DEFINITION,
+  component(
+    EmptyState,
+    "EmptyState",
+    "feedback",
+    STATE_HELPER_PROPS,
+    feedbackStates,
+    { message: "Nothing here" },
+    undefined,
+    [],
+    undefined,
+    EMPTY_STATE_CONTRACT,
+  ),
+  component(
+    LoadingState,
+    "LoadingState",
+    "feedback",
+    STATE_HELPER_PROPS,
+    feedbackStates,
+    { message: "Loading" },
+    undefined,
+    [],
+    undefined,
+    LOADING_STATE_CONTRACT,
+  ),
+  component(
+    FailureState,
+    "FailureState",
+    "feedback",
+    STATE_HELPER_PROPS,
+    feedbackStates,
+    { message: "Unavailable" },
+    undefined,
+    [],
+    undefined,
+    FAILURE_STATE_CONTRACT,
+  ),
   component(
     Badge,
     "Badge",

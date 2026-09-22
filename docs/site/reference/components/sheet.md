@@ -6,7 +6,7 @@
 
 Sheet component.
 
-- **Catalogue revision:** `0.35`
+- **Catalogue revision:** `0.36`
 - **Group:** `overlays`
 
 ## Aliases

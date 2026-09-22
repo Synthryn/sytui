@@ -59,11 +59,13 @@ export function example(
   props: Readonly<Record<string, unknown>>,
   renderProps: unknown = props,
   renderPropsFactory?: () => unknown,
+  id = "default",
+  title = name,
 ): CatalogueExample {
   const render = asComponent(implementation);
   return Object.freeze({
-    id: "default",
-    title: name,
+    id,
+    title,
     source,
     props: Object.freeze({ ...props }),
     render: () => render(renderPropsFactory?.() ?? renderProps),
@@ -145,6 +147,22 @@ export function createCatalogueContract(
     semantics: Object.freeze([...new Set(semantics)]),
     defaultRecipe: null,
     recipePrecedence: CATALOGUE_RECIPE_PRECEDENCE,
+  });
+}
+
+/** Retain the generated contract while correcting its lifecycle state projection. */
+export function withCatalogueStateMetadata(
+  name: string,
+  group: CatalogueGroup,
+  props: readonly string[],
+  states: readonly string[],
+  dataAttributes: readonly string[],
+): CatalogueContract {
+  const contract = createCatalogueContract(name, group, props, states);
+  return Object.freeze({
+    ...contract,
+    states: Object.freeze([...states]),
+    dataAttributes: Object.freeze([...dataAttributes]),
   });
 }
 

@@ -6,7 +6,7 @@
 
 Avatar component.
 
-- **Catalogue revision:** `0.35`
+- **Catalogue revision:** `0.36`
 - **Group:** `content`
 
 ## Aliases
@@ -37,6 +37,8 @@ Avatar component.
 - `default`
 - `empty`
 - `truncated`
+- `loading`
+- `failure`
 
 ## Parts
 
@@ -52,6 +54,8 @@ Avatar component.
 - `data-state`
 - `data-empty`
 - `data-truncated`
+- `data-loading`
+- `data-failure`
 
 ## Events
 
@@ -68,14 +72,52 @@ Avatar component.
 
 ## Examples
 
-### Avatar
+### Fallback initials
 
 ```tsx
-<Avatar />
+<Avatar alt="Alex Kim" initials="AK" size={2} />
 ```
 
 Props:
 
 ```json
-{}
+{
+  "alt": "Alex Kim",
+  "initials": "AK",
+  "size": 2
+}
+```
+
+### Loading profile
+
+```tsx
+<Avatar alt="Alex Kim" loading={true} loadingLabel="Loading profile..." size={2} />
+```
+
+Props:
+
+```json
+{
+  "alt": "Alex Kim",
+  "loading": true,
+  "loadingLabel": "Loading profile...",
+  "size": 2
+}
+```
+
+### Unavailable profile
+
+```tsx
+<Avatar alt="Alex Kim" error="image decoder unavailable" errorLabel="Profile image unavailable" size={2} />
+```
+
+Props:
+
+```json
+{
+  "alt": "Alex Kim",
+  "error": "image decoder unavailable",
+  "errorLabel": "Profile image unavailable",
+  "size": 2
+}
 ```
