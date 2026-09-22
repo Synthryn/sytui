@@ -82,8 +82,8 @@ export function npmDependencyGraph(manifests) {
         const dependencies = new Set();
         for (const section of NPM_SECTIONS) {
           for (const [name, specifier] of Object.entries(manifest[section] ?? {})) {
-            const target = firstParty.has(name) ? name : npmAliasTarget(specifier);
-            if (target !== undefined && firstParty.has(target)) dependencies.add(target);
+            const target = npmAliasTarget(specifier) ?? name;
+            if (firstParty.has(target)) dependencies.add(target);
           }
         }
         return [

@@ -50,6 +50,28 @@ void test("npm aliases to first-party packages remain visible in the graph", () 
   );
 });
 
+void test("npm aliases cannot hide a disallowed edge behind an allowed package key", () => {
+  const graph = npmDependencyGraph([
+    { name: "@sytui/controllers", dependencies: { "@sytui/core": "npm:@sytui/ui@0.0.0" } },
+    { name: "@sytui/core", dependencies: {} },
+    { name: "@sytui/ui", dependencies: {} },
+  ]);
+  const allowed = {
+    "@sytui/controllers": ["@sytui/core"],
+    "@sytui/core": [],
+    "@sytui/ui": [],
+  };
+  assert.deepEqual(graph, {
+    "@sytui/controllers": ["@sytui/ui"],
+    "@sytui/core": [],
+    "@sytui/ui": [],
+  });
+  assert.throws(
+    () => assertDependencyEdges("npm", graph, allowed),
+    /disallowed edge: @sytui\/controllers -> @sytui\/ui/u,
+  );
+});
+
 void test("Cargo metadata paths identify only direct workspace crate dependencies", () => {
   const metadata = {
     workspace_members: ["protocol-id", "engine-id", "other-id"],
