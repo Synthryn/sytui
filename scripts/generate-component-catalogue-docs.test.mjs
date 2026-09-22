@@ -201,6 +201,13 @@ void test("publishes focused public examples with styling and cookbook recipes",
       name,
     );
   }
+
+  const mediaPage = files.get("media.md");
+  assert.ok(mediaPage, "Media reference is missing");
+  assert.match(
+    mediaPage,
+    /\[Media source and lease handoff cookbook\]\(\.\.\/\.\.\/guides\/opentui-migration\.md#host-owned-media-handoff\)/u,
+  );
 });
 
 void test("compiles every manifest example against its public component", () => {

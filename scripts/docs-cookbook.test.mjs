@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, relative, resolve, sep } from "node:path";
 import { spawnSync } from "node:child_process";
 import test from "node:test";
@@ -9,14 +9,9 @@ const SCRIPT_ROOT = dirname(new URL(import.meta.url).pathname);
 const REPOSITORY_ROOT = resolve(SCRIPT_ROOT, "..");
 const SITE_ROOT = resolve(REPOSITORY_ROOT, "docs/site");
 const GUIDE_ROOT = resolve(SITE_ROOT, "guides");
-const TYPESCRIPT_CLI = resolve(
-  createRequire(import.meta.url).resolve("typescript"),
-  "..",
-  "..",
-  "bin",
-  "tsc",
-);
-const TSX_CLI = resolve(REPOSITORY_ROOT, "node_modules/tsx/dist/cli.mjs");
+const require = createRequire(import.meta.url);
+const TYPESCRIPT_CLI = resolve(require.resolve("typescript"), "..", "..", "bin", "tsc");
+const TSX_CLI = resolve(dirname(require.resolve("tsx/package.json")), "dist/cli.mjs");
 const GUIDE_FILES = [
   "animation-and-motion.md",
   "common-workflows.md",
@@ -61,7 +56,9 @@ function snippets(document) {
 }
 
 function withScratchDirectory(prefix, callback) {
-  const scratch = mkdtempSync(resolve(REPOSITORY_ROOT, `.cache/${prefix}-`));
+  const cacheDirectory = resolve(REPOSITORY_ROOT, ".cache");
+  mkdirSync(cacheDirectory, { recursive: true });
+  const scratch = mkdtempSync(resolve(cacheDirectory, `${prefix}-`));
   try {
     return callback(scratch);
   } finally {
@@ -176,6 +173,80 @@ void test("keeps cookbook links inside the rendered guide", assertCookbookLinks)
 
 void test("executes the featured testing recipe", () =>
   withScratchDirectory("sytui-cookbook-run", executeFeaturedTestingRecipe));
+
+function executeMediaHandoffRecipe(scratch) {
+  const document = readFileSync(resolve(GUIDE_ROOT, "opentui-migration.md"), "utf8");
+  const recipe = snippets(document).find(({ source }) => source.includes("createBuildPreview"));
+  assert.ok(recipe !== undefined, "opentui-migration.md has no Media handoff recipe");
+  const fixture = resolve(scratch, "media-handoff-recipe.ts");
+  const tsconfig = resolve(scratch, "tsconfig.json");
+  writeCookbookTsconfig(tsconfig);
+  const contract = String.raw`
+import assert from "node:assert/strict";
+
+const pngBase64 = "iVBORw0KGgo=";
+let unsupportedAcquires = 0;
+const unsupported = createBuildPreview(
+  {
+    generation: "7",
+    capabilities: { images: false, profile: "cell" },
+    acquire() {
+      unsupportedAcquires += 1;
+      return null;
+    },
+  },
+  pngBase64,
+);
+assert.equal(JSON.stringify(unsupported.view).includes("No preview"), true);
+unsupported.dispose();
+assert.equal(unsupportedAcquires, 0);
+
+const releases = [];
+let requestSignal;
+const supportedRoute = {
+  generation: "8",
+  capabilities: { images: true, profile: "media" },
+  acquire(request) {
+    requestSignal = request.signal;
+    return {
+      id: "media/cookbook",
+      protocol: request.protocol,
+      release() {
+        releases.push("media/cookbook");
+      },
+    };
+  },
+};
+const cancelled = createBuildPreview(supportedRoute, pngBase64);
+cancelled.cancel();
+assert.equal(requestSignal?.aborted, true);
+assert.deepEqual(releases, ["media/cookbook"]);
+cancelled.dispose();
+assert.deepEqual(releases, ["media/cookbook"]);
+
+const closed = createBuildPreview(supportedRoute, pngBase64);
+closed.release();
+closed.dispose();
+assert.deepEqual(releases, ["media/cookbook", "media/cookbook"]);
+
+const disposed = createBuildPreview(supportedRoute, pngBase64);
+disposed.dispose();
+assert.deepEqual(releases, ["media/cookbook", "media/cookbook", "media/cookbook"]);
+`;
+  writeFileSync(fixture, `${recipe.source}\n${contract}`, "utf8");
+  const result = spawnSync(process.execPath, [TSX_CLI, "--tsconfig", tsconfig, fixture], {
+    cwd: REPOSITORY_ROOT,
+    encoding: "utf8",
+  });
+  assert.equal(
+    result.status,
+    0,
+    `Media handoff consumer contract failed:\n${result.stdout}${result.stderr}`,
+  );
+}
+
+void test("executes the public Media handoff with no-graphics and disposal paths", () =>
+  withScratchDirectory("sytui-media-handoff-run", executeMediaHandoffRecipe));
 
 function executeKeyboardPointerResponsiveRecipe(scratch) {
   const document = readFileSync(resolve(GUIDE_ROOT, "keyboard-pointer-responsive.md"), "utf8");
