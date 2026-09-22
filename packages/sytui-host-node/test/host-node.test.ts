@@ -648,6 +648,7 @@ describe("SyTUI Node host", () => {
     const followup = deferred<NodeTerminalHandleReadResult>();
     let readCalls = 0;
     let cancellations = 0;
+    let now = 10;
     const scheduled: number[] = [];
     const handleRead = oneInputThen(followup.promise);
     const harness = createHarness({
@@ -663,6 +664,7 @@ describe("SyTUI Node host", () => {
           cancellations += 1;
         },
       ),
+      clockNow: () => now,
     });
     await harness.host.open();
 
@@ -670,6 +672,7 @@ describe("SyTUI Node host", () => {
     for (let index = 0; index < 16; index += 1) await Promise.resolve();
     expect(readCalls).toBe(2);
     expect(scheduled).toEqual([10]);
+    now = 20;
     deadline.resolve(undefined);
 
     await expect(read).resolves.toMatchObject({
