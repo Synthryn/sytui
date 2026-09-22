@@ -22,6 +22,6 @@ export function validateRevisionUpdate(existingRevision, requestedRevision, cont
 }
 
 function nextRevision(revision) {
-  const [, minor] = revision.match(/^(\d+)\.(\d+)$/u) ?? [];
+  const [, , minor] = revision.match(/^(\d+)\.(\d+)$/u) ?? [];
   return `${revision.split(".")[0]}.${Number(minor) + 1}`;
 }
