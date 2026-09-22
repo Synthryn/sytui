@@ -260,6 +260,24 @@ void test("requires node-pty for job-control PTY coverage", { skip: nodePtySkipR
   assert.notEqual(nodePty, null, "node-pty is required for job-control PTY coverage");
 });
 
+void test(
+  "asserts keyboard and primary SGR pointer input in a real PTY",
+  { skip: nodePtySkipReason, timeout: TIMEOUT_MS + 2_000 },
+  async () => {
+    const result = await runPointerInteractionSmoke(nodePty);
+    assert.equal(result.error, undefined, errorMessage(result));
+    assert.equal(result.status, 0, result.stdout);
+    const visible = terminalVisible(result.stdout);
+    assert.match(visible, /keyboard enter/u);
+    assert.match(visible, /input keyboard/u);
+    assert.match(visible, /input pointer/u);
+    assert.match(visible, /viewport 20x24/u);
+    assert.ok(result.stdout.includes(MOUSE_EXTENDED_SETUP), "SGR mouse reporting was not enabled");
+    assertBalancedTerminalModes(result.stdout);
+    assert.match(result.stdout, /SYTUI_PTY_MODES_RESTORED:yes(?:\r?\n|$)/u);
+  },
+);
+
 for (const scenario of SCENARIOS) {
   void test(
     `public SyTUI facade survives ${scenario.name}, resize, first frame, and restoration`,
@@ -383,6 +401,7 @@ void test(
     assertFrameDimensions(result.firstFrameModel, FIRST_FRAME_VIEWPORT, "first");
 
     const resizedText = result.resizedFrame.join("\n");
+    assert.match(resizedText, /activation waiting/u);
     assert.match(resizedText, /resize 20x30/u);
     assert.match(resizedText, /viewport 20x30/u);
     assertFrameDimensions(result.resizedFrameModel, RESIZED_VIEWPORT, "resized");
@@ -543,6 +562,74 @@ function runInitialDimensionSmoke(module) {
         return;
       }
       settle({ signal, status: exitCode });
+    });
+  });
+}
+
+function runPointerInteractionSmoke(module) {
+  return new Promise((resolve) => {
+    const command = [
+      "stty cols 20 rows 24",
+      "before=$(stty -g)",
+      `${shellWord(process.execPath)} ${shellWord(DEMO)}`,
+      "status=$?",
+      "after=$(stty -g)",
+      "if [ \"$before\" = \"$after\" ]; then printf 'SYTUI_PTY_MODES_RESTORED:yes\\n'; else printf 'SYTUI_PTY_MODES_RESTORED:no\\n'; fi",
+      'exit "$status"',
+    ].join("; ");
+    const terminal = module.spawn("sh", ["-c", command], {
+      cols: 20,
+      cwd: EXAMPLE_ROOT,
+      env: {
+        ...process.env,
+        COLORTERM: "truecolor",
+        NO_COLOR: "",
+        SSH_TTY: "",
+        STY: "",
+        TERM: "xterm-256color",
+        TMUX: "",
+        ZELLIJ: "",
+      },
+      name: "xterm-256color",
+      rows: 24,
+    });
+    let output = "";
+    let phase = "initial";
+    let settled = false;
+    const timeout = setTimeout(() => {
+      terminal.kill();
+      settle({ error: new Error(`pointer PTY exceeded ${TIMEOUT_MS}ms during ${phase}`) });
+    }, TIMEOUT_MS);
+    const settle = (result) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timeout);
+      completePtyPromise(resolve, { ...result, stderr: "", stdout: output });
+    };
+    terminal.onData((chunk) => {
+      output += chunk;
+      const visible = completedFrameVisible(output, FRAME_END, terminalVisible);
+      if (phase === "initial" && visible.includes("viewport 20x24")) {
+        phase = "keyboard";
+        terminal.write("\r");
+      } else if (phase === "keyboard" && visible.includes("input keyboard")) {
+        phase = "pointer";
+        terminal.write("\u001b[<0;5;7M\u001b[<0;5;7m");
+      } else if (phase === "pointer" && visible.includes("input pointer")) {
+        phase = "closing";
+        terminal.write("q");
+      }
+    });
+    terminal.onExit(({ exitCode, signal }) => {
+      if (phase !== "closing") {
+        settle({
+          error: new Error(`pointer PTY stopped during ${phase}`),
+          status: exitCode,
+          signal,
+        });
+        return;
+      }
+      settle({ status: exitCode, signal });
     });
   });
 }
