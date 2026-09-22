@@ -15,16 +15,18 @@ Markdown component.
 
 ## Props
 
-- `source`
-- `chunks`
-- `controller`
-- `label`
-- `emptyLabel`
-- `streaming`
-- `highlighter`
-- `theme`
-- `partStyles`
-- `codeBlockIndent`
+| Prop | Type | Required | Default |
+| --- | --- | --- | --- |
+| `source` | `string` | No | `Not documented` |
+| `chunks` | `readonly string[]` | No | `Not documented` |
+| `controller` | `MarkdownController` | No | `Not documented` |
+| `label` | `string` | No | `Not documented` |
+| `emptyLabel` | `string` | No | `Not documented` |
+| `streaming` | `boolean` | No | `Not documented` |
+| `highlighter` | `CodeHighlighter` | No | `Not documented` |
+| `theme` | `MarkdownTheme` | No | `Not documented` |
+| `partStyles` | `Readonly<Partial<Record<"bold" &#124; "code" &#124; "codeBlock" &#124; "codeBlockBorder" &#124; "heading" &#124; "hr" &#124; "inlineCode" &#124; "italic" &#124; "item" &#124; "link" &#124; "linkUrl" &#124; "list" &#124; "listBullet" &#124; "marker" &#124; "paragraph" &#124; ... 5 more ... &#124; "underline", UIPartStyle>>>` | No | `Not documented` |
+| `codeBlockIndent` | `string` | No | `no prefix` |
 
 ## States
 

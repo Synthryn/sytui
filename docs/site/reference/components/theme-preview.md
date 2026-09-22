@@ -15,8 +15,13 @@ ThemePreview component.
 
 ## Props
 
-- `theme`
-- `environment`
+| Prop | Type | Required | Default |
+| --- | --- | --- | --- |
+| `theme` | `StyleTheme` | Yes | `Not documented` |
+| `label` | `string` | No | `Not documented` |
+| `environment` | `StyleEnvironment` | No | `Not documented` |
+| `maxTokens` | `number` | No | `Not documented` |
+| `maxGlyphs` | `number` | No | `Not documented` |
 
 ## States
 

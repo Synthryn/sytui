@@ -15,10 +15,12 @@ Spinner component.
 
 ## Props
 
-- `label`
-- `active`
-- `frame`
-- `frames`
+| Prop | Type | Required | Default |
+| --- | --- | --- | --- |
+| `label` | `string` | No | `"loading"` |
+| `active` | `boolean` | No | `true` |
+| `frame` | `number` | No | `0` |
+| `frames` | `string` | No | `"&#124;/-\\"` |
 
 ## States
 

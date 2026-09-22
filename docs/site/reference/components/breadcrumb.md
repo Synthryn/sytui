@@ -15,11 +15,13 @@ Breadcrumb component.
 
 ## Props
 
-- `items`
-- `label`
-- `currentId`
-- `separator`
-- `children`
+| Prop | Type | Required | Default |
+| --- | --- | --- | --- |
+| `items` | `readonly BreadcrumbItem[]` | Yes | `Not documented` |
+| `label` | `string` | No | `"breadcrumb"` |
+| `currentId` | `string &#124; number &#124; bigint` | No | `Not documented` |
+| `separator` | `string` | No | `"›"` |
+| `children` | `null &#124; string &#124; number &#124; bigint &#124; false &#124; true &#124; readonly UIChild[] &#124; UIElement` | No | `Not documented` |
 
 ## States
 

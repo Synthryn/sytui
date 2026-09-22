@@ -15,9 +15,18 @@ Inspector component.
 
 ## Props
 
-- `items`
-- `sections`
-- `columns`
+| Prop | Type | Required | Default |
+| --- | --- | --- | --- |
+| `items` | `readonly InspectorItem[]` | No | `[]` |
+| `sections` | `readonly InspectorSection[]` | No | `[]` |
+| `label` | `string` | No | `"inspector"` |
+| `columns` | `number` | No | `Not documented` |
+| `emptyLabel` | `string` | No | `"no properties"` |
+| `maxItems` | `number` | No | `MAX_ITEMS` |
+| `maxSections` | `number` | No | `MAX_SECTIONS` |
+| `maxDepth` | `number` | No | `MAX_DEPTH` |
+| `sensitiveValuePolicy` | `"mask" &#124; "redact" &#124; "show"` | No | `"redact"` |
+| `redactedLabel` | `string` | No | `DEFAULT_REDACTED_LABEL` |
 
 ## States
 

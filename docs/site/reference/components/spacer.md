@@ -15,8 +15,10 @@ Spacer component.
 
 ## Props
 
-- `style`
-- `className`
+| Prop | Type | Required | Default |
+| --- | --- | --- | --- |
+| `className` | `string` | No | `Not documented` |
+| `style` | `UIStyle` | No | `Not documented` |
 
 ## States
 

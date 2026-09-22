@@ -15,11 +15,31 @@ AppShell component.
 
 ## Props
 
-- `columns`
-- `rows`
-- `navbar`
-- `sidebar`
-- `children`
+| Prop | Type | Required | Default |
+| --- | --- | --- | --- |
+| `columns` | `number &#124; "auto"` | No | `Not documented` |
+| `rows` | `number &#124; "auto"` | No | `Not documented` |
+| `label` | `string` | No | `Not documented` |
+| `navbar` | `null &#124; string &#124; number &#124; bigint &#124; false &#124; true &#124; readonly UIChild[] &#124; UIElement` | No | `Not documented` |
+| `navbarLabel` | `string` | No | `Not documented` |
+| `softCommandBar` | `null &#124; string &#124; number &#124; bigint &#124; false &#124; true &#124; readonly UIChild[] &#124; UIElement` | No | `Not documented` |
+| `softCommandBarLabel` | `string` | No | `Not documented` |
+| `commandBar` | `null &#124; string &#124; number &#124; bigint &#124; false &#124; true &#124; readonly UIChild[] &#124; UIElement` | No | `Not documented` |
+| `commandBarLabel` | `string` | No | `Not documented` |
+| `legend` | `null &#124; string &#124; number &#124; bigint &#124; false &#124; true &#124; readonly UIChild[] &#124; UIElement` | No | `Not documented` |
+| `legendLabel` | `string` | No | `Not documented` |
+| `sidebar` | `null &#124; string &#124; number &#124; bigint &#124; false &#124; true &#124; readonly UIChild[] &#124; UIElement` | No | `Not documented` |
+| `sidebarLabel` | `string` | No | `Not documented` |
+| `sidebarWidth` | `number` | No | `Not documented` |
+| `sidebarNarrowMode` | `"drawer" &#124; "stack"` | No | `Not documented` |
+| `sidebarOpen` | `boolean` | No | `Not documented` |
+| `sidebarToggleCommandId` | `string` | No | `Not documented` |
+| `sidebarCloseCommandId` | `string` | No | `Not documented` |
+| `contentLabel` | `string` | No | `Not documented` |
+| `statusBar` | `null &#124; string &#124; number &#124; bigint &#124; false &#124; true &#124; readonly UIChild[] &#124; UIElement` | No | `Not documented` |
+| `statusBarLabel` | `string` | No | `Not documented` |
+| `children` | `null &#124; string &#124; number &#124; bigint &#124; false &#124; true &#124; readonly UIChild[] &#124; UIElement` | No | `Not documented` |
+| `className` | `string` | No | `Not documented` |
 
 ## States
 

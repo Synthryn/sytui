@@ -13,6 +13,7 @@ import {
 import { spawnSync } from "node:child_process";
 import { join, resolve } from "node:path";
 import test from "node:test";
+import { parseSync } from "oxc-parser";
 
 import {
   buildFiles,
@@ -68,6 +69,46 @@ void test("links every component and publishes its metadata and examples", () =>
       assert.deepEqual(JSON.parse(propBlocks[exampleIndex]?.[1] ?? "null"), example.props);
     });
   }
+});
+
+void test("references complete public props and every prop used by examples", () => {
+  const files = buildFiles(manifest);
+  for (const component of manifest.components) {
+    const page = files.get(`${slugFor(component.name)}.md`);
+    assert.ok(page, component.name);
+    const propsSection = page.split("## Props\n")[1]?.split("\n## States")[0];
+    assert.ok(propsSection, component.name);
+    const references = new Set(
+      [...propsSection.matchAll(/^\| `([^`]+)` \|/gmu)].map((match) => match[1]),
+    );
+    for (const row of propsSection.split("\n").filter((line) => line.startsWith("| `"))) {
+      const cells = row.slice(1, -1).split(" | ");
+      assert.equal(cells.length, 4, `${component.name} prop row`);
+      assert.notEqual(cells[1]?.trim(), "", `${component.name} prop type`);
+      assert.match(cells[2] ?? "", /^(Yes|No)$/u, `${component.name} prop requiredness`);
+      assert.notEqual(cells[3]?.trim(), "", `${component.name} prop default`);
+    }
+
+    for (const prop of component.props)
+      assert.ok(references.has(prop), `${component.name}.${prop}`);
+    for (const example of component.examples) {
+      for (const prop of Object.keys(example.props)) {
+        assert.ok(references.has(prop), `${component.name}.${example.id}.${prop}`);
+      }
+      for (const prop of exampleSourceProps(component.name, example.source)) {
+        assert.ok(references.has(prop), `${component.name}.${example.id}.${prop} source`);
+      }
+    }
+  }
+
+  const accordionPage = files.get("accordion.md");
+  assert.ok(accordionPage);
+  assert.match(
+    accordionPage,
+    /^\| `items` \| `readonly AccordionItem\[\]` \| Yes \| `Not documented` \|$/mu,
+  );
+  assert.match(accordionPage, /^\| `label` \| `string` \| No \| `"accordion"` \|$/mu);
+  assert.match(accordionPage, /^\| `multiple` \| `boolean` \| No \| `true` \|$/mu);
 });
 
 void test("wraps long JSX examples at Oxfmt component-attribute boundaries", () => {
@@ -224,12 +265,12 @@ void test("escapes Markdown text and sizes delimiters around backticks", () => {
 
 void test("renders padded code spans and escapes line-leading prose markers", () => {
   const spans = ["`leading", "trailing`", "```", " leading "];
-  const artifact = rehash({ props: spans });
+  const artifact = rehash({ states: spans });
   const page = buildFiles(artifact).get("accordion.md");
   assert.ok(page !== undefined);
   for (const value of spans) assert.equal(page.includes(`- ${codeSpan(value)}`), true, value);
   const whitespace = [" ", "  ", "   "];
-  const whitespacePage = buildFiles(rehash({ props: whitespace })).get("accordion.md");
+  const whitespacePage = buildFiles(rehash({ states: whitespace })).get("accordion.md");
   assert.ok(whitespacePage !== undefined);
   for (const value of whitespace) {
     assert.equal(whitespacePage.includes(`- ${codeSpan(value)}`), true, `spaces:${value.length}`);
@@ -255,11 +296,36 @@ void test("rejects unsafe names and output-path collisions", () => {
   assert.throws(() => buildFiles(rehash({ names: ["AB", "Ab"] })), /output slug collides: ab/u);
 });
 
-function rehash({ description, example, name, names, props } = {}) {
+function exampleSourceProps(componentName, source) {
+  const parsed = parseSync(`${componentName}.tsx`, source, { sourceType: "module", lang: "tsx" });
+  assert.equal(parsed.errors.length, 0, `${componentName} example must parse`);
+  const props = new Set();
+  const visit = (node) => {
+    if (node === null || typeof node !== "object") return;
+    if (node.type === "JSXElement" && node.openingElement.name.name === componentName) {
+      for (const attribute of node.openingElement.attributes) {
+        if (attribute.type === "JSXAttribute") props.add(attribute.name.name);
+      }
+      if (
+        node.children.some((child) => child.type !== "JSXText" || child.value.trim().length > 0)
+      ) {
+        props.add("children");
+      }
+    }
+    for (const value of Object.values(node)) {
+      if (Array.isArray(value)) value.forEach(visit);
+      else visit(value);
+    }
+  };
+  visit(parsed.program);
+  return props;
+}
+
+function rehash({ description, example, name, names, states } = {}) {
   const artifact = JSON.parse(JSON.stringify(manifest));
   if (name !== undefined) artifact.components[0].name = name;
   if (description !== undefined) artifact.components[0].description = description;
-  if (props !== undefined) artifact.components[0].props = props;
+  if (states !== undefined) artifact.components[0].states = states;
   if (example !== undefined)
     artifact.components[0].examples[0] = {
       id: "default",

@@ -15,8 +15,10 @@ PromptTools component.
 
 ## Props
 
-- `completion`
-- `history`
+| Prop | Type | Required | Default |
+| --- | --- | --- | --- |
+| `completion` | `PromptCompletionProps` | No | `Not documented` |
+| `history` | `PromptHistoryProps` | No | `Not documented` |
 
 ## States
 

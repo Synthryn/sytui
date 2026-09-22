@@ -15,25 +15,27 @@ Menu component.
 
 ## Props
 
-- `label`
-- `columns`
-- `items`
-- `selectedId`
-- `emptyLabel`
-- `loading`
-- `navigation`
-- `maxVisibleItems`
-- `controller`
-- `selectCommandId`
-- `closeCommandId`
-- `dismissible`
-- `submenuCommandId`
-- `submenuCloseCommandId`
-- `typeahead`
-- `submenuDelay`
-- `submenuCloseDelay`
-- `partStyles`
-- `role`
+| Prop | Type | Required | Default |
+| --- | --- | --- | --- |
+| `label` | `string` | No | `Not documented` |
+| `columns` | `number` | No | `Not documented` |
+| `items` | `readonly MenuItem[]` | Yes | `Not documented` |
+| `selectedId` | `string &#124; number &#124; bigint` | No | `Not documented` |
+| `emptyLabel` | `string` | No | `Not documented` |
+| `loading` | `boolean` | No | `Not documented` |
+| `navigation` | `boolean` | No | `Not documented` |
+| `maxVisibleItems` | `number` | No | `Not documented` |
+| `controller` | `SelectionController` | No | `Not documented` |
+| `selectCommandId` | `string` | No | `Not documented` |
+| `closeCommandId` | `string` | No | `Not documented` |
+| `dismissible` | `boolean` | No | `Not documented` |
+| `submenuCommandId` | `string` | No | `Not documented` |
+| `submenuCloseCommandId` | `string` | No | `Not documented` |
+| `typeahead` | `boolean` | No | `Not documented` |
+| `submenuDelay` | `number` | No | `Not documented` |
+| `submenuCloseDelay` | `number` | No | `Not documented` |
+| `partStyles` | `Readonly<Partial<Record<"content" &#124; "indicator" &#124; "item" &#124; "root" &#124; "shortcut" &#124; "submenu", UIPartStyle>>>` | No | `Not documented` |
+| `role` | `"listbox" &#124; "menu"` | No | `Not documented` |
 
 ## States
 

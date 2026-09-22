@@ -15,24 +15,26 @@ ScrollBar component.
 
 ## Props
 
-- `label`
-- `model`
-- `scrollbar`
-- `controller`
-- `contentSize`
-- `viewportSize`
-- `offset`
-- `trackSize`
-- `columns`
-- `rows`
-- `orientation`
-- `visibility`
-- `disabled`
-- `scrollCommandId`
-- `trackCommandId`
-- `dragCommandId`
-- `showCorner`
-- `partStyles`
+| Prop | Type | Required | Default |
+| --- | --- | --- | --- |
+| `label` | `string` | No | `Not documented` |
+| `model` | `ScrollBarModel` | No | `Not documented` |
+| `scrollbar` | `ScrollBarModel &#124; ScrollBarOptions` | No | `Not documented` |
+| `controller` | `VirtualizationController` | No | `Not documented` |
+| `contentSize` | `number` | No | `Not documented` |
+| `viewportSize` | `number` | No | `Not documented` |
+| `offset` | `number` | No | `Not documented` |
+| `trackSize` | `number` | No | `Not documented` |
+| `columns` | `number` | No | `Not documented` |
+| `rows` | `number` | No | `Not documented` |
+| `orientation` | `"horizontal" &#124; "vertical"` | No | `Not documented` |
+| `visibility` | `"always" &#124; "auto" &#124; "decorative" &#124; "hidden"` | No | `Not documented` |
+| `disabled` | `boolean` | No | `Not documented` |
+| `scrollCommandId` | `string` | No | `Not documented` |
+| `trackCommandId` | `string` | No | `Not documented` |
+| `dragCommandId` | `string` | No | `Not documented` |
+| `showCorner` | `boolean` | No | `Not documented` |
+| `partStyles` | `Readonly<Partial<Record<"corner" &#124; "root" &#124; "thumb" &#124; "track", UIPartStyle>>>` | No | `Not documented` |
 
 ## States
 

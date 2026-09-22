@@ -15,21 +15,29 @@ Table component.
 
 ## Props
 
-- `columns`
-- `rows`
-- `viewportColumns`
-- `viewportRows`
-- `offsetColumn`
-- `offsetRow`
-- `stickyHeader`
-- `stickyColumns`
-- `fixedColumns`
-- `resizeCommandId`
-- `resizeStep`
-- `selectedId`
-- `loading`
-- `loadingLabel`
-- `partStyles`
+| Prop | Type | Required | Default |
+| --- | --- | --- | --- |
+| `label` | `string` | No | `Not documented` |
+| `columns` | `readonly TableColumn[]` | Yes | `Not documented` |
+| `rows` | `readonly TableRow[]` | Yes | `Not documented` |
+| `viewportColumns` | `number` | No | `Not documented` |
+| `viewportRows` | `number` | No | `Not documented` |
+| `offsetColumn` | `number` | No | `Not documented` |
+| `offsetRow` | `number` | No | `Not documented` |
+| `stickyHeader` | `boolean` | No | `Not documented` |
+| `stickyColumns` | `number` | No | `Not documented` |
+| `fixedColumns` | `number` | No | `Not documented` |
+| `resizeCommandId` | `string` | No | `Not documented` |
+| `resizeStep` | `number` | No | `Not documented` |
+| `selectedId` | `string &#124; number &#124; bigint` | No | `Not documented` |
+| `maxVisibleItems` | `number` | No | `Not documented` |
+| `rowCommandId` | `string` | No | `Not documented` |
+| `emptyLabel` | `string` | No | `Not documented` |
+| `loading` | `boolean` | No | `Not documented` |
+| `loadingLabel` | `string` | No | `Not documented` |
+| `partStyles` | `Readonly<Partial<Record<"body" &#124; "cell" &#124; "empty" &#124; "header" &#124; "loading" &#124; "root" &#124; "row" &#124; "separator", UIPartStyle>>>` | No | `Not documented` |
+| `navigation` | `boolean` | No | `Not documented` |
+| `controller` | `TableController` | No | `Not documented` |
 
 ## States
 

@@ -15,9 +15,18 @@ PromptHistory component.
 
 ## Props
 
-- `entries`
-- `open`
-- `columns`
+| Prop | Type | Required | Default |
+| --- | --- | --- | --- |
+| `label` | `string` | No | `"prompt history"` |
+| `entries` | `readonly PromptHistoryEntry[]` | No | `[]` |
+| `controller` | `PromptHistoryController` | No | `Not documented` |
+| `open` | `boolean` | No | `Not documented` |
+| `emptyLabel` | `string` | No | `"no prompt history"` |
+| `selectCommandId` | `string` | No | `"prompt.history.select"` |
+| `acceptCommandId` | `string` | No | `"prompt.history.accept"` |
+| `closeCommandId` | `string` | No | `"prompt.history.close"` |
+| `columns` | `number` | No | `Not documented` |
+| `maxVisibleItems` | `number` | No | `Not documented` |
 
 ## States
 

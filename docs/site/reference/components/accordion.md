@@ -15,8 +15,13 @@ Accordion component.
 
 ## Props
 
-- `items`
-- `expandedIds`
+| Prop | Type | Required | Default |
+| --- | --- | --- | --- |
+| `items` | `readonly AccordionItem[]` | Yes | `Not documented` |
+| `label` | `string` | No | `"accordion"` |
+| `expandedIds` | `readonly UIKey[]` | No | `Not documented` |
+| `maxItems` | `number` | No | `Not documented` |
+| `multiple` | `boolean` | No | `true` |
 
 ## States
 

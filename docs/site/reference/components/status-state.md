@@ -15,11 +15,13 @@ StatusState component.
 
 ## Props
 
-- `kind`
-- `label`
-- `message`
-- `description`
-- `partStyles`
+| Prop | Type | Required | Default |
+| --- | --- | --- | --- |
+| `kind` | `"empty" &#124; "failure" &#124; "loading"` | Yes | `Not documented` |
+| `label` | `string` | No | `Not documented` |
+| `message` | `string` | No | `Not documented` |
+| `description` | `string` | No | `Not documented` |
+| `partStyles` | `Readonly<Partial<Record<"description" &#124; "message" &#124; "root", UIPartStyle>>>` | No | `Not documented` |
 
 ## States
 

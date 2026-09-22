@@ -15,18 +15,20 @@ ContextMenu component.
 
 ## Props
 
-- `columns`
-- `label`
-- `items`
-- `selectedId`
-- `open`
-- `emptyLabel`
-- `loading`
-- `anchorId`
-- `controller`
-- `openCommandId`
-- `closeCommandId`
-- `selectCommandId`
+| Prop | Type | Required | Default |
+| --- | --- | --- | --- |
+| `columns` | `number` | No | `Not documented` |
+| `label` | `string` | No | `"context menu"` |
+| `items` | `readonly MenuItem[]` | Yes | `Not documented` |
+| `selectedId` | `string &#124; number &#124; bigint` | No | `Not documented` |
+| `open` | `boolean` | No | `false` |
+| `emptyLabel` | `string` | No | `"no menu items"` |
+| `loading` | `boolean` | No | `false` |
+| `anchorId` | `string &#124; number &#124; bigint` | No | `Not documented` |
+| `controller` | `ContextMenuController` | No | `Not documented` |
+| `openCommandId` | `string` | No | `"context-menu.open"` |
+| `closeCommandId` | `string` | No | `"context-menu.close"` |
+| `selectCommandId` | `string` | No | `"context-menu.select"` |
 
 ## States
 

@@ -15,10 +15,12 @@ EmptyState component.
 
 ## Props
 
-- `label`
-- `message`
-- `description`
-- `partStyles`
+| Prop | Type | Required | Default |
+| --- | --- | --- | --- |
+| `label` | `string` | No | `Not documented` |
+| `message` | `string` | No | `Not documented` |
+| `description` | `string` | No | `Not documented` |
+| `partStyles` | `Readonly<Partial<Record<"description" &#124; "message" &#124; "root", UIPartStyle>>>` | No | `Not documented` |
 
 ## States
 

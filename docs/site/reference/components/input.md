@@ -15,20 +15,24 @@ Input component.
 
 ## Props
 
-- `value`
-- `placeholder`
-- `multiline`
-- `cursor`
-- `selectionStart`
-- `selectionEnd`
-- `selection`
-- `label`
-- `disabled`
-- `readOnly`
-- `error`
-- `invalid`
-- `controller`
-- `partStyles`
+| Prop | Type | Required | Default |
+| --- | --- | --- | --- |
+| `value` | `string` | No | `Not documented` |
+| `placeholder` | `string` | No | `Not documented` |
+| `multiline` | `boolean` | No | `Not documented` |
+| `label` | `string` | No | `"input"` |
+| `disabled` | `boolean` | No | `false` |
+| `readOnly` | `boolean` | No | `false` |
+| `error` | `string` | No | `Not documented` |
+| `invalid` | `boolean` | No | `false` |
+| `controller` | `TextInputController` | No | `Not documented` |
+| `partStyles` | `Readonly<Partial<Record<"input" &#124; "root", UIPartStyle>>>` | No | `Not documented` |
+| `className` | `string` | No | `Not documented` |
+| `responsive` | `Readonly<{ readonly narrowLabel?: string &#124; undefined; readonly wideLabel?: string &#124; undefined; readonly narrowText?: string &#124; undefined; readonly wideText?: string &#124; undefined; readonly narrowValue?: string &#124; undefined; readonly wideValue?: string &#124; undefined; }>` | No | `Not documented` |
+| `cursor` | `number` | No | `Not documented` |
+| `selectionStart` | `number` | No | `Not documented` |
+| `selectionEnd` | `number` | No | `Not documented` |
+| `selection` | `Readonly<{ readonly start?: number &#124; undefined; readonly end?: number &#124; undefined; }>` | No | `Not documented` |
 
 ## States
 

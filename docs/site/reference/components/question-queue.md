@@ -15,9 +15,24 @@ QuestionQueue component.
 
 ## Props
 
-- `pending`
-- `history`
-- `columns`
+| Prop | Type | Required | Default |
+| --- | --- | --- | --- |
+| `controller` | `QuestionQueueController` | No | `Not documented` |
+| `pending` | `readonly QuestionRequest[]` | No | `[]` |
+| `history` | `readonly QuestionHistoryEntry[]` | No | `[]` |
+| `label` | `string` | No | `"questions"` |
+| `emptyLabel` | `string` | No | `"no pending questions"` |
+| `loading` | `boolean` | No | `false` |
+| `error` | `string` | No | `Not documented` |
+| `maxVisible` | `number` | No | `Not documented` |
+| `maxHistoryVisible` | `number` | No | `Not documented` |
+| `showHistory` | `boolean` | No | `true` |
+| `selectCommandId` | `string` | No | `"question.select"` |
+| `customCommandId` | `string` | No | `"question.custom"` |
+| `replyCommandId` | `string` | No | `"question.reply"` |
+| `cancelCommandId` | `string` | No | `"question.cancel"` |
+| `expireCommandId` | `string` | No | `"question.expire"` |
+| `columns` | `number` | No | `Not documented` |
 
 ## States
 

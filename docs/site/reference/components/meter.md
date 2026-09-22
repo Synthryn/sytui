@@ -15,14 +15,16 @@ Meter component.
 
 ## Props
 
-- `value`
-- `min`
-- `max`
-- `label`
-- `columns`
-- `width`
-- `unit`
-- `showValue`
+| Prop | Type | Required | Default |
+| --- | --- | --- | --- |
+| `value` | `number` | Yes | `Not documented` |
+| `min` | `number` | No | `0` |
+| `max` | `number` | No | `100` |
+| `label` | `string` | No | `"meter"` |
+| `columns` | `number` | No | `Not documented` |
+| `width` | `number` | No | `DEFAULT_METER_WIDTH` |
+| `unit` | `string` | No | `""` |
+| `showValue` | `boolean` | No | `true` |
 
 ## States
 

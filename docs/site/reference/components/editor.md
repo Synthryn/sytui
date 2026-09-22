@@ -15,23 +15,25 @@ Editor component.
 
 ## Props
 
-- `label`
-- `value`
-- `placeholder`
-- `disabled`
-- `height`
-- `columns`
-- `saveCommandId`
-- `cancelCommandId`
-- `loading`
-- `status`
-- `statusMessage`
-- `error`
-- `controller`
-- `cursor`
-- `selectionStart`
-- `selectionEnd`
-- `selection`
+| Prop | Type | Required | Default |
+| --- | --- | --- | --- |
+| `label` | `string` | No | `"editor"` |
+| `value` | `string` | No | `Not documented` |
+| `placeholder` | `string` | No | `Not documented` |
+| `disabled` | `boolean` | No | `false` |
+| `height` | `number` | No | `Not documented` |
+| `columns` | `number` | No | `Not documented` |
+| `saveCommandId` | `string` | No | `"editor.save"` |
+| `cancelCommandId` | `string` | No | `"editor.cancel"` |
+| `loading` | `boolean` | No | `false` |
+| `status` | `"cancelled" &#124; "error" &#124; "idle" &#124; "loading" &#124; "success"` | No | `"idle"` |
+| `statusMessage` | `string` | No | `Not documented` |
+| `error` | `string` | No | `Not documented` |
+| `controller` | `TextInputController` | No | `Not documented` |
+| `cursor` | `number` | No | `Not documented` |
+| `selectionStart` | `number` | No | `Not documented` |
+| `selectionEnd` | `number` | No | `Not documented` |
+| `selection` | `Readonly<{ readonly start?: number &#124; undefined; readonly end?: number &#124; undefined; }>` | No | `Not documented` |
 
 ## States
 

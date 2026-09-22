@@ -15,11 +15,28 @@ CompactActions component.
 
 ## Props
 
-- `items`
-- `columns`
-- `rows`
-- `expanded`
-- `open`
+| Prop | Type | Required | Default |
+| --- | --- | --- | --- |
+| `items` | `readonly CompactActionItem[]` | Yes | `Not documented` |
+| `columns` | `number` | No | `Not documented` |
+| `rows` | `number` | No | `Not documented` |
+| `label` | `string` | No | `Not documented` |
+| `expanded` | `boolean` | No | `Not documented` |
+| `focused` | `boolean` | No | `Not documented` |
+| `open` | `boolean` | No | `Not documented` |
+| `drawerController` | `DialogController` | No | `Not documented` |
+| `invokerId` | `string &#124; number &#124; bigint` | No | `the trigger` |
+| `selectedId` | `string &#124; number &#124; bigint` | No | `Not documented` |
+| `controller` | `ListController` | No | `Not documented` |
+| `maxVisibleItems` | `number` | No | `Not documented` |
+| `toggleCommandId` | `string` | No | `Not documented` |
+| `closeCommandId` | `string` | No | `Not documented` |
+| `executeCommandId` | `string` | No | `Not documented` |
+| `scrollCommandId` | `string` | No | `Not documented` |
+| `overflowLabel` | `string` | No | `Not documented` |
+| `emptyLabel` | `string` | No | `Not documented` |
+| `legendLabel` | `string` | No | `Not documented` |
+| `showLegend` | `boolean` | No | `Not documented` |
 
 ## States
 

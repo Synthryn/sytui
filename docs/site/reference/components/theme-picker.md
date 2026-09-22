@@ -15,9 +15,17 @@ ThemePicker component.
 
 ## Props
 
-- `themes`
-- `selectedId`
-- `columns`
+| Prop | Type | Required | Default |
+| --- | --- | --- | --- |
+| `themes` | `readonly ThemePickerOption[]` | Yes | `Not documented` |
+| `selectedId` | `string` | No | `Not documented` |
+| `label` | `string` | No | `"themes"` |
+| `columns` | `number` | No | `Not documented` |
+| `maxItems` | `number` | No | `Not documented` |
+| `selectCommandId` | `string` | No | `"theme.select"` |
+| `showPreview` | `boolean` | No | `true` |
+| `environment` | `StyleEnvironment` | No | `Not documented` |
+| `reducedMotion` | `boolean` | No | `environment?.reducedMotion === true` |
 
 ## States
 

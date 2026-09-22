@@ -15,16 +15,18 @@ Radio component.
 
 ## Props
 
-- `label`
-- `checked`
-- `selected`
-- `disabled`
-- `loading`
-- `error`
-- `columns`
-- `unicodeProfile`
-- `commandId`
-- `value`
+| Prop | Type | Required | Default |
+| --- | --- | --- | --- |
+| `label` | `string` | No | `"radio"` |
+| `checked` | `boolean` | No | `Not documented` |
+| `selected` | `boolean` | No | `Not documented` |
+| `disabled` | `boolean` | No | `false` |
+| `loading` | `boolean` | No | `false` |
+| `error` | `string` | No | `Not documented` |
+| `columns` | `number` | No | `Not documented` |
+| `unicodeProfile` | `"sytui-unicode-17-cjk-wide-v1" &#124; "sytui-unicode-17-narrow-v1"` | No | `Not documented` |
+| `commandId` | `string` | No | `"radio.select"` |
+| `value` | `string` | No | `Not documented` |
 
 ## States
 

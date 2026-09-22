@@ -15,9 +15,20 @@ DocumentEditor component.
 
 ## Props
 
-- `controller`
-- `viewport`
-- `selection`
+| Prop | Type | Required | Default |
+| --- | --- | --- | --- |
+| `controller` | `DocumentEditorController &#124; DocumentEditorInputController` | Yes | `Not documented` |
+| `label` | `string` | No | `"document editor"` |
+| `placeholder` | `string` | No | `Not documented` |
+| `disabled` | `boolean` | No | `false` |
+| `viewport` | `DocumentEditorViewportInput` | No | `Not documented` |
+| `caret` | `DocumentEditorPosition` | No | `Not documented` |
+| `selection` | `DocumentEditorSelection` | No | `Not documented` |
+| `undoCommandId` | `string` | No | `Not documented` |
+| `redoCommandId` | `string` | No | `Not documented` |
+| `scrollCommandId` | `string` | No | `"document-editor.scroll"` |
+| `saveCommandId` | `string` | No | `"document-editor.save"` |
+| `cancelCommandId` | `string` | No | `"document-editor.cancel"` |
 
 ## States
 

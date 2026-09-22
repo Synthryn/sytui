@@ -15,17 +15,19 @@ Pagination component.
 
 ## Props
 
-- `page`
-- `pageCount`
-- `label`
-- `columns`
-- `disabled`
-- `showEdges`
-- `selectCommandId`
-- `previousCommandId`
-- `nextCommandId`
-- `firstCommandId`
-- `lastCommandId`
+| Prop | Type | Required | Default |
+| --- | --- | --- | --- |
+| `page` | `number` | Yes | `Not documented` |
+| `pageCount` | `number` | Yes | `Not documented` |
+| `label` | `string` | No | `"pagination"` |
+| `columns` | `number` | No | `Not documented` |
+| `disabled` | `boolean` | No | `false` |
+| `showEdges` | `boolean` | No | `true` |
+| `selectCommandId` | `string` | No | `"pagination.select"` |
+| `previousCommandId` | `string` | No | `"pagination.previous"` |
+| `nextCommandId` | `string` | No | `"pagination.next"` |
+| `firstCommandId` | `string` | No | `"pagination.first"` |
+| `lastCommandId` | `string` | No | `"pagination.last"` |
 
 ## States
 

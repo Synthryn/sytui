@@ -15,9 +15,16 @@ ApprovalQueue component.
 
 ## Props
 
-- `requests`
-- `maxVisible`
-- `emptyLabel`
+| Prop | Type | Required | Default |
+| --- | --- | --- | --- |
+| `controller` | `ApprovalQueueController` | No | `Not documented` |
+| `requests` | `readonly ApprovalRequest[]` | No | `Not documented` |
+| `label` | `string` | No | `"pending approvals"` |
+| `emptyLabel` | `string` | No | `"no approvals pending"` |
+| `maxVisible` | `number` | No | `64` |
+| `approveCommandId` | `string` | No | `"approval.approve"` |
+| `rejectCommandId` | `string` | No | `"approval.reject"` |
+| `deferCommandId` | `string` | No | `"approval.defer"` |
 
 ## States
 

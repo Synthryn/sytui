@@ -15,12 +15,17 @@ Tooltip component.
 
 ## Props
 
-- `content`
-- `label`
-- `open`
-- `controller`
-- `reducedMotion`
-- `children`
+| Prop | Type | Required | Default |
+| --- | --- | --- | --- |
+| `content` | `string` | Yes | `Not documented` |
+| `columns` | `number` | No | `Not documented` |
+| `label` | `string` | No | `"tooltip"` |
+| `open` | `boolean` | No | `false` |
+| `controller` | `TooltipTimingController` | No | `Not documented` |
+| `reducedMotion` | `boolean` | No | `Not documented` |
+| `openCommandId` | `string` | No | `"tooltip.open"` |
+| `closeCommandId` | `string` | No | `"tooltip.close"` |
+| `children` | `null &#124; string &#124; number &#124; bigint &#124; false &#124; true &#124; readonly UIChild[] &#124; UIElement` | No | `Not documented` |
 
 ## States
 

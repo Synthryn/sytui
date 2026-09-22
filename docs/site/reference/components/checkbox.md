@@ -15,18 +15,20 @@ Checkbox component.
 
 ## Props
 
-- `label`
-- `checked`
-- `defaultChecked`
-- `indeterminate`
-- `disabled`
-- `loading`
-- `error`
-- `noColor`
-- `columns`
-- `unicodeProfile`
-- `commandId`
-- `partStyles`
+| Prop | Type | Required | Default |
+| --- | --- | --- | --- |
+| `label` | `string` | No | `Not documented` |
+| `checked` | `boolean` | No | `Not documented` |
+| `defaultChecked` | `boolean` | No | `Not documented` |
+| `indeterminate` | `boolean` | No | `Not documented` |
+| `disabled` | `boolean` | No | `Not documented` |
+| `loading` | `boolean` | No | `Not documented` |
+| `error` | `string` | No | `Not documented` |
+| `noColor` | `boolean` | No | `Not documented` |
+| `columns` | `number` | No | `Not documented` |
+| `unicodeProfile` | `"sytui-unicode-17-cjk-wide-v1" &#124; "sytui-unicode-17-narrow-v1"` | No | `Not documented` |
+| `commandId` | `string` | No | `Not documented` |
+| `partStyles` | `Readonly<Partial<Record<"content" &#124; "root", UIPartStyle>>>` | No | `Not documented` |
 
 ## States
 

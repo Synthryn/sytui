@@ -15,7 +15,9 @@ ScrollBarCorner component.
 
 ## Props
 
-- `semantics`
+| Prop | Type | Required | Default |
+| --- | --- | --- | --- |
+| `semantics` | `UISemantics` | No | `Not documented` |
 
 ## States
 

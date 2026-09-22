@@ -15,16 +15,24 @@ VirtualizedList component.
 
 ## Props
 
-- `source`
-- `viewport`
-- `renderItem`
-- `selection`
-- `selectionController`
-- `activeId`
-- `focusedId`
-- `selectedIds`
-- `selectionAnchorId`
-- `partStyles`
+| Prop | Type | Required | Default |
+| --- | --- | --- | --- |
+| `source` | `VirtualListDataSource<Item>` | Yes | `Not documented` |
+| `viewport` | `VirtualListViewport` | Yes | `Not documented` |
+| `renderItem` | `VirtualizedListRenderItem<Item>` | Yes | `Not documented` |
+| `overscan` | `number` | No | `Not documented` |
+| `rowHeight` | `number` | No | `Not documented` |
+| `selectionController` | `SelectionController` | No | `Not documented` |
+| `activeId` | `null &#124; string &#124; number &#124; bigint` | No | `Not documented` |
+| `focusedId` | `null &#124; string &#124; number &#124; bigint` | No | `Not documented` |
+| `selectedId` | `null &#124; string &#124; number &#124; bigint` | No | `Not documented` |
+| `selectedIds` | `readonly VirtualizedListKey[]` | No | `Not documented` |
+| `selectionAnchorId` | `null &#124; string &#124; number &#124; bigint` | No | `Not documented` |
+| `partStyles` | `VirtualizedListPartStyles` | No | `Not documented` |
+| `label` | `string` | No | `Not documented` |
+| `emptyLabel` | `string` | No | `Not documented` |
+| `controller` | `SelectionController &#124; VirtualizationController` | No | `Not documented` |
+| `selection` | `SelectionController &#124; VirtualizedListSelectionState` | No | `Not documented` |
 
 ## States
 

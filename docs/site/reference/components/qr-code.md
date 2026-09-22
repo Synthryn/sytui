@@ -15,13 +15,15 @@ QRCode component.
 
 ## Props
 
-- `content`
-- `errorCorrectionLevel`
-- `quietZone`
-- `scale`
-- `columns`
-- `fallbackContent`
-- `label`
+| Prop | Type | Required | Default |
+| --- | --- | --- | --- |
+| `content` | `string` | No | `""` |
+| `errorCorrectionLevel` | `"H" &#124; "L" &#124; "M" &#124; "Q"` | No | `DEFAULT_QR_CODE_ERROR_CORRECTION` |
+| `quietZone` | `number` | No | `DEFAULT_QR_CODE_QUIET_ZONE` |
+| `scale` | `number` | No | `DEFAULT_QR_CODE_SCALE` |
+| `columns` | `number` | No | `Not documented` |
+| `fallbackContent` | `string` | No | `DEFAULT_QR_CODE_FALLBACK` |
+| `label` | `string` | No | `"QR code"` |
 
 ## States
 

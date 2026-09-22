@@ -15,24 +15,26 @@ CodeBlock component.
 
 ## Props
 
-- `code`
-- `language`
-- `label`
-- `maxLines`
-- `columns`
-- `wrap`
-- `lineNumberStart`
-- `linePrefix`
-- `showLineNumbers`
-- `selectable`
-- `focusCommandId`
-- `offsetColumn`
-- `offsetRow`
-- `copyCommandId`
-- `partStyles`
-- `truncated`
-- `highlighter`
-- `noColor`
+| Prop | Type | Required | Default |
+| --- | --- | --- | --- |
+| `code` | `string` | Yes | `Not documented` |
+| `language` | `string` | No | `Not documented` |
+| `label` | `string` | No | `Not documented` |
+| `maxLines` | `number` | No | `Not documented` |
+| `columns` | `number` | No | `Not documented` |
+| `wrap` | `boolean` | No | `Not documented` |
+| `lineNumberStart` | `number` | No | `Not documented` |
+| `linePrefix` | `string` | No | `Not documented` |
+| `showLineNumbers` | `boolean` | No | `Not documented` |
+| `selectable` | `boolean` | No | `Not documented` |
+| `focusCommandId` | `string` | No | `Not documented` |
+| `copyCommandId` | `string` | No | `Not documented` |
+| `offsetColumn` | `number` | No | `Not documented` |
+| `offsetRow` | `number` | No | `Not documented` |
+| `partStyles` | `Readonly<Partial<Record<"line" &#124; "lineNumber" &#124; "root" &#124; "token", UIPartStyle>>>` | No | `Not documented` |
+| `truncated` | `boolean` | No | `Not documented` |
+| `highlighter` | `CodeHighlighter` | No | `Not documented` |
+| `noColor` | `boolean` | No | `Not documented` |
 
 ## States
 

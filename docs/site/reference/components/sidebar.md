@@ -15,9 +15,13 @@ Sidebar component.
 
 ## Props
 
-- `children`
-- `width`
-- `expanded`
+| Prop | Type | Required | Default |
+| --- | --- | --- | --- |
+| `label` | `string` | No | `"sidebar"` |
+| `width` | `number` | No | `24` |
+| `expanded` | `boolean` | No | `Not documented` |
+| `collapsedWidth` | `number` | No | `3` |
+| `children` | `null &#124; string &#124; number &#124; bigint &#124; false &#124; true &#124; readonly UIChild[] &#124; UIElement` | No | `Not documented` |
 
 ## States
 

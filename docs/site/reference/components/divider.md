@@ -15,9 +15,12 @@ Divider component.
 
 ## Props
 
-- `orientation`
-- `length`
-- `columns`
+| Prop | Type | Required | Default |
+| --- | --- | --- | --- |
+| `label` | `string` | No | `"separator"` |
+| `orientation` | `"horizontal" &#124; "vertical"` | No | `"horizontal"` |
+| `length` | `number` | No | `Not documented` |
+| `columns` | `number` | No | `Not documented` |
 
 ## States
 

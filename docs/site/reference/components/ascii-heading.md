@@ -15,11 +15,13 @@ AsciiHeading component.
 
 ## Props
 
-- `text`
-- `label`
-- `font`
-- `columns`
-- `noColor`
+| Prop | Type | Required | Default |
+| --- | --- | --- | --- |
+| `text` | `string` | No | `Not documented` |
+| `label` | `string` | No | `Not documented` |
+| `font` | `"compact" &#124; "standard"` | No | `DEFAULT_ASCII_HEADING_FONT` |
+| `columns` | `number` | No | `Not documented` |
+| `noColor` | `boolean` | No | `false` |
 
 ## States
 

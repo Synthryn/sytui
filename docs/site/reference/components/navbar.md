@@ -15,9 +15,11 @@ Navbar component.
 
 ## Props
 
-- `children`
-- `columns`
-- `label`
+| Prop | Type | Required | Default |
+| --- | --- | --- | --- |
+| `label` | `string` | No | `"navigation"` |
+| `columns` | `number` | No | `Not documented` |
+| `children` | `null &#124; string &#124; number &#124; bigint &#124; false &#124; true &#124; readonly UIChild[] &#124; UIElement` | No | `Not documented` |
 
 ## States
 

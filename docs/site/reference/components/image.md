@@ -15,22 +15,25 @@ Image component.
 
 ## Props
 
-- `source`
-- `alt`
-- `bounds`
-- `fallback`
-- `fit`
-- `crop`
-- `loading`
-- `error`
-- `loadingLabel`
-- `errorLabel`
-- `forceCell`
-- `profile`
-- `capabilities`
-- `generation`
-- `lease`
-- `partStyles`
+| Prop | Type | Required | Default |
+| --- | --- | --- | --- |
+| `columns` | `number` | No | `Not documented` |
+| `capabilities` | `MediaCapabilities` | No | `Not documented` |
+| `generation` | `string` | No | `Not documented` |
+| `lease` | `MediaLease` | No | `Not documented` |
+| `partStyles` | `Readonly<Partial<Record<"content" &#124; "placeholder" &#124; "root", UIPartStyle>>>` | No | `Not documented` |
+| `alt` | `string` | Yes | `Not documented` |
+| `bounds` | `MediaBounds` | Yes | `Not documented` |
+| `fallback` | `string` | No | `Not documented` |
+| `fit` | `"contain" &#124; "cover" &#124; "fill" &#124; "none" &#124; "scale-down"` | No | `Not documented` |
+| `crop` | `ImageCrop` | No | `Not documented` |
+| `loading` | `boolean` | No | `Not documented` |
+| `error` | `string` | No | `Not documented` |
+| `loadingLabel` | `string` | No | `Not documented` |
+| `errorLabel` | `string` | No | `Not documented` |
+| `forceCell` | `boolean` | No | `Not documented` |
+| `profile` | `"cell" &#124; "media"` | No | `Not documented` |
+| `source` | `MediaSource` | No | `Not documented` |
 
 ## States
 

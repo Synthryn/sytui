@@ -15,9 +15,18 @@ WhichKey component.
 
 ## Props
 
-- `inspection`
-- `prefix`
-- `columns`
+| Prop | Type | Required | Default |
+| --- | --- | --- | --- |
+| `inspection` | `WhichKeyInspection` | Yes | `Not documented` |
+| `prefix` | `string` | No | `Not documented` |
+| `label` | `string` | No | `"which-key shortcuts"` |
+| `columns` | `number` | No | `Not documented` |
+| `maxItems` | `number` | No | `Not documented` |
+| `selectCommandId` | `string` | No | `"which-key.select"` |
+| `closeCommandId` | `string` | No | `"which-key.close"` |
+| `activeCommandId` | `string` | No | `the first enabled route` |
+| `showLayers` | `boolean` | No | `true` |
+| `reducedMotion` | `boolean` | No | `false` |
 
 ## States
 

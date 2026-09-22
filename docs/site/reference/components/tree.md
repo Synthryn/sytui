@@ -15,12 +15,18 @@ Tree component.
 
 ## Props
 
-- `items`
-- `selectedId`
-- `selectedIds`
-- `maxVisibleItems`
-- `controller`
-- `partStyles`
+| Prop | Type | Required | Default |
+| --- | --- | --- | --- |
+| `items` | `readonly TreeItem[]` | Yes | `Not documented` |
+| `label` | `string` | No | `"tree"` |
+| `selectedId` | `string &#124; number &#124; bigint` | No | `Not documented` |
+| `selectedIds` | `readonly UIKey[]` | No | `Not documented` |
+| `emptyLabel` | `string` | No | `"no items"` |
+| `selectCommandId` | `string` | No | `"tree.select"` |
+| `toggleCommandId` | `string` | No | `"tree.toggle"` |
+| `maxVisibleItems` | `number` | No | `Not documented` |
+| `partStyles` | `Readonly<Partial<Record<"disclosure" &#124; "empty" &#124; "icon" &#124; "indent" &#124; "label" &#124; "node" &#124; "root", UIPartStyle>>>` | No | `Not documented` |
+| `controller` | `OutlineController &#124; TreeController` | No | `Not documented` |
 
 ## States
 

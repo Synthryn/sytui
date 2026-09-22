@@ -15,9 +15,15 @@ Text component.
 
 ## Props
 
-- `text`
-- `tone`
-- `style`
+| Prop | Type | Required | Default |
+| --- | --- | --- | --- |
+| `text` | `string` | No | `Not documented` |
+| `selectable` | `boolean` | No | `true` |
+| `glyph` | `"border" &#124; "selection" &#124; Readonly<Record<never, never>> & "border" &#124; Readonly<Record<never, never>> & "selection"` | No | `Not documented` |
+| `style` | `UIStyle` | No | `Not documented` |
+| `responsive` | `Readonly<{ readonly narrowLabel?: string &#124; undefined; readonly wideLabel?: string &#124; undefined; readonly narrowText?: string &#124; undefined; readonly wideText?: string &#124; undefined; readonly narrowValue?: string &#124; undefined; readonly wideValue?: string &#124; undefined; }>` | No | `Not documented` |
+| `label` | `string` | No | `Not documented` |
+| `tone` | `"accent" &#124; "danger" &#124; "default" &#124; "muted" &#124; "success"` | No | `"default"` |
 
 ## States
 

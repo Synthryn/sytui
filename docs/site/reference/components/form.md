@@ -15,8 +15,17 @@ Form component.
 
 ## Props
 
-- `children`
-- `label`
+| Prop | Type | Required | Default |
+| --- | --- | --- | --- |
+| `label` | `string` | No | `Not documented` |
+| `description` | `string` | No | `Not documented` |
+| `error` | `string` | No | `Not documented` |
+| `invalid` | `boolean` | No | `false` |
+| `disabled` | `boolean` | No | `false` |
+| `submitLabel` | `string` | No | `Not documented` |
+| `submitCommandId` | `string` | No | `"form.submit"` |
+| `submit` | `null &#124; string &#124; number &#124; bigint &#124; false &#124; true &#124; readonly UIChild[] &#124; UIElement` | No | `Not documented` |
+| `children` | `null &#124; string &#124; number &#124; bigint &#124; false &#124; true &#124; readonly UIChild[] &#124; UIElement` | No | `Not documented` |
 
 ## States
 

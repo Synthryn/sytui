@@ -15,10 +15,24 @@ ResponsiveShell component.
 
 ## Props
 
-- `columns`
-- `sidebar`
-- `children`
-- `narrowMode`
+| Prop | Type | Required | Default |
+| --- | --- | --- | --- |
+| `columns` | `number` | Yes | `Not documented` |
+| `label` | `string` | No | `"application"` |
+| `sidebar` | `null &#124; string &#124; number &#124; bigint &#124; false &#124; true &#124; readonly UIChild[] &#124; UIElement` | No | `Not documented` |
+| `sidebarLabel` | `string` | No | `"sidebar"` |
+| `sidebarWidth` | `number` | No | `24` |
+| `sidebarExpanded` | `boolean` | No | `Not documented` |
+| `sidebarCollapsedWidth` | `number` | No | `Not documented` |
+| `contentLabel` | `string` | No | `Not documented` |
+| `narrowMode` | `"drawer" &#124; "stack"` | No | `"drawer"` |
+| `drawerOpen` | `boolean` | No | `false` |
+| `drawerLabel` | `string` | No | `` `open ${sidebarLabel}` `` |
+| `drawerCommandId` | `string` | No | `"shell.drawer.toggle"` |
+| `drawerCloseCommandId` | `string` | No | `"shell.drawer.close"` |
+| `drawerBindings` | `readonly UIActionBinding[]` | No | `Not documented` |
+| `drawerController` | `DialogController` | No | `Not documented` |
+| `children` | `null &#124; string &#124; number &#124; bigint &#124; false &#124; true &#124; readonly UIChild[] &#124; UIElement` | No | `Not documented` |
 
 ## States
 

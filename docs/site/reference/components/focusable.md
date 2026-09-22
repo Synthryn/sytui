@@ -15,9 +15,12 @@ Focusable component.
 
 ## Props
 
-- `children`
-- `role`
-- `disabled`
+| Prop | Type | Required | Default |
+| --- | --- | --- | --- |
+| `label` | `string` | No | `"focusable"` |
+| `role` | `"alert" &#124; "application" &#124; "button" &#124; "cell" &#124; "chart" &#124; "checkbox" &#124; "columnheader" &#124; "combobox" &#124; "dialog" &#124; "document" &#124; "form" &#124; "grid" &#124; "heading" &#124; "link" &#124; "list" &#124; "listbox" &#124; "listitem" &#124; "log" &#124; "menu" &#124; "menuitem" &#124; "option" &#124; "progressbar" &#124; "radio" &#124; "region" &#124; "row" &#124; "separator" &#124; "status" &#124; "switch" &#124; "tab" &#124; "tablist" &#124; "tabpanel" &#124; "textbox" &#124; "toolbar" &#124; "tree" &#124; "treeitem"` | No | `"region"` |
+| `disabled` | `boolean` | No | `false` |
+| `children` | `null &#124; string &#124; number &#124; bigint &#124; false &#124; true &#124; readonly UIChild[] &#124; UIElement` | No | `Not documented` |
 
 ## States
 

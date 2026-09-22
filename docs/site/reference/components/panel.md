@@ -15,8 +15,11 @@ Panel component.
 
 ## Props
 
-- `children`
-- `label`
+| Prop | Type | Required | Default |
+| --- | --- | --- | --- |
+| `label` | `string` | No | `"panel"` |
+| `children` | `null &#124; string &#124; number &#124; bigint &#124; false &#124; true &#124; readonly UIChild[] &#124; UIElement` | No | `Not documented` |
+| `className` | `string` | No | `Not documented` |
 
 ## States
 

@@ -15,18 +15,20 @@ FormField component.
 
 ## Props
 
-- `children`
-- `label`
-- `description`
-- `help`
-- `required`
-- `error`
-- `warning`
-- `success`
-- `pending`
-- `invalid`
-- `disabled`
-- `partStyles`
+| Prop | Type | Required | Default |
+| --- | --- | --- | --- |
+| `label` | `string` | Yes | `Not documented` |
+| `description` | `string` | No | `Not documented` |
+| `help` | `string` | No | `Not documented` |
+| `required` | `boolean` | No | `false` |
+| `error` | `string` | No | `Not documented` |
+| `warning` | `string` | No | `Not documented` |
+| `success` | `string` | No | `Not documented` |
+| `pending` | `string &#124; false &#124; true` | No | `false` |
+| `invalid` | `boolean` | No | `false` |
+| `disabled` | `boolean` | No | `false` |
+| `partStyles` | `Readonly<Partial<Record<"control" &#124; "description" &#124; "error" &#124; "help" &#124; "label" &#124; "pending" &#124; "root" &#124; "success" &#124; "warning", UIPartStyle>>>` | No | `Not documented` |
+| `children` | `null &#124; string &#124; number &#124; bigint &#124; false &#124; true &#124; readonly UIChild[] &#124; UIElement` | No | `Not documented` |
 
 ## States
 

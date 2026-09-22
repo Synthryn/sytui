@@ -15,9 +15,20 @@ PromptCompletion component.
 
 ## Props
 
-- `items`
-- `open`
-- `columns`
+| Prop | Type | Required | Default |
+| --- | --- | --- | --- |
+| `label` | `string` | No | `"prompt completions"` |
+| `items` | `readonly PromptCompletionItem[]` | No | `[]` |
+| `controller` | `PromptCompletionController` | No | `Not documented` |
+| `open` | `boolean` | No | `Not documented` |
+| `loading` | `boolean` | No | `false` |
+| `error` | `string` | No | `Not documented` |
+| `emptyLabel` | `string` | No | `"no completions"` |
+| `selectCommandId` | `string` | No | `"prompt.completion.select"` |
+| `acceptCommandId` | `string` | No | `"prompt.completion.accept"` |
+| `closeCommandId` | `string` | No | `"prompt.completion.close"` |
+| `columns` | `number` | No | `Not documented` |
+| `maxVisibleItems` | `number` | No | `Not documented` |
 
 ## States
 

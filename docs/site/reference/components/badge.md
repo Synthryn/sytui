@@ -15,18 +15,30 @@ Badge component.
 
 ## Props
 
-- `children`
-- `label`
-- `count`
-- `maxCount`
-- `tone`
-- `status`
-- `variant`
-- `removable`
-- `disabled`
-- `focusable`
-- `noColor`
-- `partStyles`
+| Prop | Type | Required | Default |
+| --- | --- | --- | --- |
+| `label` | `string` | No | `Not documented` |
+| `count` | `number &#124; bigint` | No | `Not documented` |
+| `maxCount` | `number` | No | `Not documented` |
+| `tone` | `"accent" &#124; "danger" &#124; "default" &#124; "success" &#124; "warning"` | No | `Not documented` |
+| `status` | `"accent" &#124; "danger" &#124; "default" &#124; "info" &#124; "success" &#124; "warning"` | No | `Not documented` |
+| `variant` | `"accent" &#124; "count" &#124; "danger" &#124; "default" &#124; "info" &#124; "status" &#124; "success" &#124; "text" &#124; "warning"` | No | `Not documented` |
+| `icon` | `null &#124; string &#124; number &#124; bigint &#124; false &#124; true &#124; readonly UIChild[] &#124; UIElement` | No | `a plain ASCII cue for status tones` |
+| `actionCommandId` | `string` | No | `Not documented` |
+| `actionLabel` | `string` | No | `Not documented` |
+| `actionId` | `string &#124; number &#124; bigint` | No | `Not documented` |
+| `removeCommandId` | `string` | No | `Not documented` |
+| `removeLabel` | `string` | No | `Not documented` |
+| `removeBindings` | `readonly UIActionBinding[]` | No | `Not documented` |
+| `removeActionId` | `string &#124; number &#124; bigint` | No | `Not documented` |
+| `removable` | `boolean` | No | `Not documented` |
+| `disabled` | `boolean` | No | `Not documented` |
+| `focusable` | `boolean` | No | `Not documented` |
+| `focused` | `boolean` | No | `Not documented` |
+| `noColor` | `boolean` | No | `Not documented` |
+| `columns` | `number` | No | `Not documented` |
+| `partStyles` | `Readonly<Partial<Record<"count" &#124; "icon" &#124; "label" &#124; "remove" &#124; "root", UIPartStyle>>>` | No | `Not documented` |
+| `children` | `null &#124; string &#124; number &#124; bigint &#124; false &#124; true &#124; readonly UIChild[] &#124; UIElement` | No | `Not documented` |
 
 ## States
 

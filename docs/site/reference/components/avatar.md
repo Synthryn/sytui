@@ -15,22 +15,32 @@ Avatar component.
 
 ## Props
 
-- `source`
-- `alt`
-- `label`
-- `fallback`
-- `initials`
-- `icon`
-- `status`
-- `statusLabel`
-- `badge`
-- `size`
-- `shape`
-- `noColor`
-- `loading`
-- `error`
-- `forceCell`
-- `partStyles`
+| Prop | Type | Required | Default |
+| --- | --- | --- | --- |
+| `alt` | `string` | No | `Not documented` |
+| `label` | `string` | No | `Not documented` |
+| `source` | `MediaSource` | No | `Not documented` |
+| `capabilities` | `MediaCapabilities` | No | `Not documented` |
+| `generation` | `string` | No | `Not documented` |
+| `lease` | `MediaLease` | No | `Not documented` |
+| `fit` | `"contain" &#124; "cover" &#124; "fill" &#124; "none" &#124; "scale-down"` | No | `Not documented` |
+| `crop` | `ImageCrop` | No | `Not documented` |
+| `loading` | `boolean` | No | `false` |
+| `error` | `string` | No | `Not documented` |
+| `loadingLabel` | `string` | No | `Not documented` |
+| `errorLabel` | `string` | No | `Not documented` |
+| `forceCell` | `boolean` | No | `Not documented` |
+| `profile` | `"cell" &#124; "media"` | No | `Not documented` |
+| `fallback` | `string` | No | `Not documented` |
+| `initials` | `string` | No | `Not documented` |
+| `icon` | `null &#124; string &#124; number &#124; bigint &#124; false &#124; true &#124; readonly UIChild[] &#124; UIElement` | No | `Not documented` |
+| `status` | `"accent" &#124; "away" &#124; "busy" &#124; "danger" &#124; "default" &#124; "info" &#124; "offline" &#124; "online" &#124; "success" &#124; "unknown" &#124; "warning"` | No | `Not documented` |
+| `statusLabel` | `string` | No | `Not documented` |
+| `badge` | `null &#124; string &#124; number &#124; bigint &#124; false &#124; true &#124; readonly UIChild[] &#124; UIElement` | No | `Not documented` |
+| `size` | `number` | No | `Not documented` |
+| `shape` | `"circle" &#124; "square"` | No | `"circle"` |
+| `noColor` | `boolean` | No | `false` |
+| `partStyles` | `Readonly<Partial<Record<"badge" &#124; "fallback" &#124; "image" &#124; "root" &#124; "status", UIPartStyle>>>` | No | `Not documented` |
 
 ## States
 

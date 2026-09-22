@@ -15,32 +15,34 @@ LogViewer component.
 
 ## Props
 
-- `entries`
-- `lines`
-- `label`
-- `maxMaterialized`
-- `offset`
-- `followTail`
-- `controller`
-- `paused`
-- `filter`
-- `selection`
-- `activeId`
-- `focusedId`
-- `selectedId`
-- `selectedIds`
-- `selectionAnchorId`
-- `selectable`
-- `search`
-- `query`
-- `caseSensitive`
-- `columns`
-- `status`
-- `emptyLabel`
-- `loadingLabel`
-- `errorLabel`
-- `noColor`
-- `navigation`
+| Prop | Type | Required | Default |
+| --- | --- | --- | --- |
+| `entries` | `readonly LogViewerEntry[]` | No | `Not documented` |
+| `lines` | `readonly string[]` | No | `Not documented` |
+| `label` | `string` | No | `Not documented` |
+| `maxMaterialized` | `number` | No | `Not documented` |
+| `offset` | `number` | No | `Not documented` |
+| `followTail` | `boolean` | No | `Not documented` |
+| `controller` | `LogViewerController` | No | `Not documented` |
+| `paused` | `boolean` | No | `Not documented` |
+| `filter` | `LogViewerFilter` | No | `Not documented` |
+| `selection` | `LogViewerSelection &#124; SelectionController` | No | `Not documented` |
+| `activeId` | `null &#124; string &#124; number &#124; bigint` | No | `Not documented` |
+| `focusedId` | `null &#124; string &#124; number &#124; bigint` | No | `Not documented` |
+| `selectedId` | `null &#124; string &#124; number &#124; bigint` | No | `Not documented` |
+| `selectedIds` | `readonly UIKey[]` | No | `Not documented` |
+| `selectionAnchorId` | `null &#124; string &#124; number &#124; bigint` | No | `Not documented` |
+| `selectable` | `boolean` | No | `Not documented` |
+| `search` | `string` | No | `Not documented` |
+| `query` | `string` | No | `Not documented` |
+| `caseSensitive` | `boolean` | No | `case-insensitive matching for terminal-friendly search` |
+| `columns` | `number` | No | `Not documented` |
+| `status` | `"error" &#124; "loading" &#124; "ready"` | No | `Not documented` |
+| `emptyLabel` | `string` | No | `Not documented` |
+| `loadingLabel` | `string` | No | `Not documented` |
+| `errorLabel` | `string` | No | `Not documented` |
+| `noColor` | `boolean` | No | `Not documented` |
+| `navigation` | `boolean` | No | `Not documented` |
 
 ## States
 

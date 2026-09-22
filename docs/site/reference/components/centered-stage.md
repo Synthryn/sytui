@@ -15,9 +15,11 @@ CenteredStage component.
 
 ## Props
 
-- `children`
-- `label`
-- `maxWidth`
+| Prop | Type | Required | Default |
+| --- | --- | --- | --- |
+| `label` | `string` | No | `"centered stage"` |
+| `maxWidth` | `number` | No | `DEFAULT_CENTERED_STAGE_MAX_WIDTH` |
+| `children` | `null &#124; string &#124; number &#124; bigint &#124; false &#124; true &#124; readonly UIChild[] &#124; UIElement` | No | `Not documented` |
 
 ## States
 

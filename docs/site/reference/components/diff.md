@@ -15,9 +15,38 @@ Diff component.
 
 ## Props
 
-- `source`
-- `label`
-- `maxLines`
+| Prop | Type | Required | Default |
+| --- | --- | --- | --- |
+| `lines` | `readonly DiffLineInput[]` | No | `Not documented` |
+| `source` | `string` | No | `Not documented` |
+| `patch` | `string` | No | `Not documented` |
+| `diff` | `string` | No | `Not documented` |
+| `before` | `string &#124; readonly string[]` | No | `Not documented` |
+| `after` | `string &#124; readonly string[]` | No | `Not documented` |
+| `old` | `string &#124; readonly string[]` | No | `Not documented` |
+| `new` | `string &#124; readonly string[]` | No | `Not documented` |
+| `oldText` | `string` | No | `Not documented` |
+| `newText` | `string` | No | `Not documented` |
+| `oldLines` | `readonly string[]` | No | `Not documented` |
+| `newLines` | `readonly string[]` | No | `Not documented` |
+| `label` | `string` | No | `Not documented` |
+| `columns` | `number` | No | `Not documented` |
+| `mode` | `"side-by-side" &#124; "split" &#124; "unified"` | No | `Not documented` |
+| `sideBySide` | `boolean` | No | `Not documented` |
+| `view` | `"side-by-side" &#124; "split" &#124; "unified"` | No | `Not documented` |
+| `maxLines` | `number` | No | `Not documented` |
+| `maxMaterialized` | `number` | No | `Not documented` |
+| `offsetRow` | `number` | No | `Not documented` |
+| `showLineNumbers` | `boolean` | No | `Not documented` |
+| `selectable` | `boolean` | No | `Not documented` |
+| `focusCommandId` | `string` | No | `Not documented` |
+| `copyCommandId` | `string` | No | `Not documented` |
+| `hunkNavigation` | `boolean` | No | `Not documented` |
+| `previousHunkCommandId` | `string` | No | `Not documented` |
+| `nextHunkCommandId` | `string` | No | `Not documented` |
+| `noColor` | `boolean` | No | `Not documented` |
+| `intraline` | `boolean` | No | `Not documented` |
+| `emptyLabel` | `string` | No | `Not documented` |
 
 ## States
 

@@ -15,14 +15,16 @@ DataGridColumnHeader component.
 
 ## Props
 
-- `column`
-- `viewportColumns`
-- `compact`
-- `disabled`
-- `focusable`
-- `resizeCommandId`
-- `resizeStep`
-- `label`
+| Prop | Type | Required | Default |
+| --- | --- | --- | --- |
+| `column` | `DataGridColumnLayout &#124; DataGridColumnDefinition` | Yes | `Not documented` |
+| `viewportColumns` | `number` | No | `Not documented` |
+| `compact` | `boolean` | No | `responsiveMode(boundedColumns(viewportColumns)) === "narrow"` |
+| `disabled` | `boolean` | No | `false` |
+| `focusable` | `boolean` | No | `false` |
+| `resizeCommandId` | `string` | No | `"data-grid.column.resize"` |
+| `resizeStep` | `number` | No | `1` |
+| `label` | `string` | No | `Not documented` |
 
 ## States
 

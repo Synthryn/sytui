@@ -15,9 +15,21 @@ Alert component.
 
 ## Props
 
-- `message`
-- `tone`
-- `label`
+| Prop | Type | Required | Default |
+| --- | --- | --- | --- |
+| `label` | `string` | No | `Not documented` |
+| `title` | `string` | No | `Not documented` |
+| `message` | `string` | No | `Not documented` |
+| `description` | `string` | No | `Not documented` |
+| `tone` | `"danger" &#124; "info" &#124; "success" &#124; "warning"` | No | `"info"` |
+| `columns` | `number` | No | `Not documented` |
+| `dismissible` | `boolean` | No | `false` |
+| `dismissLabel` | `string` | No | `Not documented` |
+| `closeCommandId` | `string` | No | `"alert.dismiss"` |
+| `disabled` | `boolean` | No | `false` |
+| `loading` | `boolean` | No | `false` |
+| `partStyles` | `Readonly<Partial<Record<"content" &#124; "description" &#124; "dismiss" &#124; "message" &#124; "root" &#124; "title", UIPartStyle>>>` | No | `Not documented` |
+| `reducedMotion` | `boolean` | No | `Not documented` |
 
 ## States
 

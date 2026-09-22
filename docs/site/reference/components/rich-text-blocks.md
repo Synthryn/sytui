@@ -15,16 +15,18 @@ RichTextBlocks component.
 
 ## Props
 
-- `blocks`
-- `label`
-- `selectable`
-- `selection`
-- `search`
-- `columns`
-- `gap`
-- `wrap`
-- `noColor`
-- `partStyles`
+| Prop | Type | Required | Default |
+| --- | --- | --- | --- |
+| `blocks` | `readonly RichTextBlockBase[]` | Yes | `Not documented` |
+| `label` | `string` | No | `Not documented` |
+| `selectable` | `boolean` | No | `Not documented` |
+| `selection` | `RichTextSourceRange` | No | `Not documented` |
+| `search` | `string &#124; RichTextSearchOptions` | No | `Not documented` |
+| `columns` | `number` | No | `Not documented` |
+| `gap` | `number` | No | `Not documented` |
+| `wrap` | `boolean` | No | `Not documented` |
+| `noColor` | `boolean` | No | `Not documented` |
+| `partStyles` | `Readonly<Partial<Record<"item" &#124; "list" &#124; "marker" &#124; "paragraph" &#124; "quote" &#124; "root", UIPartStyle>>>` | No | `Not documented` |
 
 ## States
 

@@ -15,9 +15,17 @@ StructuredToolParts component.
 
 ## Props
 
-- `parts`
-- `entries`
-- `followTail`
+| Prop | Type | Required | Default |
+| --- | --- | --- | --- |
+| `controller` | `StructuredToolPartController` | No | `Not documented` |
+| `parts` | `readonly StructuredToolPart[]` | No | `Not documented` |
+| `entries` | `readonly AgentStreamEntry[]` | No | `Not documented` |
+| `label` | `string` | No | `"tool parts"` |
+| `maxMaterialized` | `number` | No | `DEFAULT_STRUCTURED_TOOL_PART_MATERIALIZED` |
+| `offset` | `number` | No | `0` |
+| `followTail` | `boolean` | No | `true` |
+| `emptyLabel` | `string` | No | `"no tool parts"` |
+| `columns` | `number` | No | `Not documented` |
 
 ## States
 
