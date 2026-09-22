@@ -296,7 +296,7 @@ impl TierDecision {
     }
 }
 
-/// Result for one tier predicate in [`TierPolicy::evaluate_all`].
+/// Result for one tier predicate in [`TierPolicy::evaluate_all`](crate::TierPolicy::evaluate_all).
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct TierEvaluation {
     /// Tier that was evaluated.
