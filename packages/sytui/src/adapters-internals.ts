@@ -14,12 +14,12 @@ import type {
   SytuiExternalEditorRequest,
 } from "./adapters.ts";
 
-export const MAX_ADAPTER_ID_LENGTH = 128;
+const MAX_ADAPTER_ID_LENGTH = 128;
 export const MAX_ADAPTER_LABEL_LENGTH = 256;
-export const MAX_EDITOR_CONTENT_BYTES = 4 * 1024 * 1024;
-export const DEFAULT_EDITOR_CONTENT_BYTES = 1024 * 1024;
+const MAX_EDITOR_CONTENT_BYTES = 4 * 1024 * 1024;
+const DEFAULT_EDITOR_CONTENT_BYTES = 1024 * 1024;
 export const DEFAULT_EDITOR_TIMEOUT_MS = 120_000;
-export const MAX_EDITOR_TIMEOUT_MS = 300_000;
+const MAX_EDITOR_TIMEOUT_MS = 300_000;
 export type EditorAbortReason = "cancelled" | "disposed" | "timeout";
 
 export interface ActiveEditorHandoff {
@@ -185,9 +185,7 @@ export async function runAuthDispatch(
   }
 }
 
-export function readAuthDispatchOptions(
-  value: unknown,
-): SytuiAdapterResult<SytuiAuthDispatchOptions> {
+function readAuthDispatchOptions(value: unknown): SytuiAdapterResult<SytuiAuthDispatchOptions> {
   try {
     if (!isRecord(value)) return malformed("auth dispatch options");
     const signal = value.signal;
@@ -212,7 +210,7 @@ export function readAuthDispatchOptions(
   }
 }
 
-export function authAdapterClosed<Value = never>(): SytuiAdapterResult<Value> {
+function authAdapterClosed<Value = never>(): SytuiAdapterResult<Value> {
   return adapterFailure(
     "SYTUI_AUTH_ADAPTER_CLOSED",
     "sytui auth adapter is closed",
@@ -220,7 +218,7 @@ export function authAdapterClosed<Value = never>(): SytuiAdapterResult<Value> {
   );
 }
 
-export function authCancelled(
+function authCancelled(
   action: SytuiAuthAction,
   revision: number,
 ): SytuiAdapterResult<SytuiAuthActionReceipt> {
@@ -243,7 +241,7 @@ export function sameAuthSnapshot(left: SytuiAuthSnapshot, right: SytuiAuthSnapsh
   );
 }
 
-export function sameAuthPrincipal(
+function sameAuthPrincipal(
   left: SytuiAuthPrincipal | null,
   right: SytuiAuthPrincipal | null,
 ): boolean {
@@ -257,7 +255,7 @@ export function sameAuthPrincipal(
   );
 }
 
-export function samePublicError(left: SytuiError | null, right: SytuiError | null): boolean {
+function samePublicError(left: SytuiError | null, right: SytuiError | null): boolean {
   return (
     left === right ||
     (left !== null &&
@@ -463,7 +461,7 @@ export function readAuthSnapshot(value: unknown): SytuiAdapterResult<SytuiAuthSn
   }
 }
 
-export function readPrincipal(value: unknown): SytuiAdapterResult<SytuiAuthPrincipal> {
+function readPrincipal(value: unknown): SytuiAdapterResult<SytuiAuthPrincipal> {
   try {
     if (!isRecord(value)) return malformed("auth principal");
     if (!isSafeIdentifier(value.id) || !isBoundedText(value.label, MAX_ADAPTER_LABEL_LENGTH, true))
@@ -482,7 +480,7 @@ export function readPrincipal(value: unknown): SytuiAdapterResult<SytuiAuthPrinc
   }
 }
 
-export function readAuthAction(value: unknown): SytuiAdapterResult<SytuiAuthAction> {
+function readAuthAction(value: unknown): SytuiAdapterResult<SytuiAuthAction> {
   try {
     if (!isRecord(value)) return malformed("auth action");
     if (value.type !== "cancel-login" && value.type !== "login" && value.type !== "logout") {
@@ -499,7 +497,7 @@ export function readAuthAction(value: unknown): SytuiAdapterResult<SytuiAuthActi
   }
 }
 
-export function readAuthDecision(value: unknown): SytuiAdapterResult<SytuiAuthActionDecision> {
+function readAuthDecision(value: unknown): SytuiAdapterResult<SytuiAuthActionDecision> {
   try {
     if (!isRecord(value)) return malformed("auth decision");
     const outcome = value.outcome;
@@ -556,7 +554,7 @@ export function readEditorRequest(value: unknown): SytuiAdapterResult<SytuiExter
   }
 }
 
-export function invalidEditorRequest(): SytuiAdapterResult<never> {
+function invalidEditorRequest(): SytuiAdapterResult<never> {
   return adapterFailure(
     "SYTUI_EDITOR_REQUEST_INVALID",
     "sytui external editor request is invalid",
@@ -564,7 +562,7 @@ export function invalidEditorRequest(): SytuiAdapterResult<never> {
   );
 }
 
-export function readEditorCompletion(
+function readEditorCompletion(
   value: unknown,
   maxBytes: number,
 ): SytuiAdapterResult<SytuiExternalEditorCompletion> {
@@ -671,11 +669,11 @@ export function isBoundedText(
   );
 }
 
-export function isSafeContent(value: unknown, maxBytes: number): value is string {
+function isSafeContent(value: unknown, maxBytes: number): value is string {
   return typeof value === "string" && isSafeText(value, true) && utf8Bytes(value) <= maxBytes;
 }
 
-export function isSafeText(value: string, allowWhitespace: boolean): boolean {
+function isSafeText(value: string, allowWhitespace: boolean): boolean {
   if (!isWellFormedText(value)) return false;
   for (let index = 0; index < value.length; index += 1) {
     const code = value.charCodeAt(index);
@@ -687,7 +685,7 @@ export function isSafeText(value: string, allowWhitespace: boolean): boolean {
   return true;
 }
 
-export function isWellFormedText(value: string): boolean {
+function isWellFormedText(value: string): boolean {
   for (let index = 0; index < value.length; index += 1) {
     const code = value.charCodeAt(index);
     if (code >= 0xd800 && code <= 0xdbff) {
@@ -701,4 +699,4 @@ export function isWellFormedText(value: string): boolean {
   return true;
 }
 
-export const utf8Bytes = (value: string): number => new TextEncoder().encode(value).byteLength;
+const utf8Bytes = (value: string): number => new TextEncoder().encode(value).byteLength;
