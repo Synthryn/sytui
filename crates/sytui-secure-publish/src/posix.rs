@@ -7,7 +7,7 @@ use std::sync::Arc;
 use rustix::fd::OwnedFd;
 use rustix::fs::{
     AtFlags, Dir, FileType, Mode, OFlags, RenameFlags, SeekFrom, fstat, mkdirat, openat,
-    renameat_with, seek, statat,
+    renameat_with, seek, statat, unlinkat,
 };
 use rustix::io::{Errno, read, write};
 use serde::Deserialize;
@@ -287,6 +287,48 @@ fn stage_name(destination_name: &CStr) -> Result<CString, String> {
     CString::new(bytes).map_err(|_| integrity("private staging name contains NUL bytes"))
 }
 
+fn remove_private_directory_contents(directory: &Directory) -> Result<(), String> {
+    for name in read_entries(directory)? {
+        directory.ensure()?;
+        let stat = stat_entry(directory, &name, "checking private staging entry")?;
+        let identity = Identity::from_stat(&stat);
+        if identity.kind == FileType::Directory {
+            let child = directory.open_child(&name, "opening private staging directory")?;
+            if child.node.identity != identity {
+                return Err(integrity("private staging entry was replaced"));
+            }
+            remove_private_directory_contents(&child)?;
+            directory.assert_child(&name, child.node.identity)?;
+            unlinkat(directory.node.fd.as_ref(), &name, AtFlags::REMOVEDIR)
+                .map_err(|error| system("removing private staging directory", error))?;
+        } else {
+            directory.assert_child(&name, identity)?;
+            unlinkat(directory.node.fd.as_ref(), &name, AtFlags::empty())
+                .map_err(|error| system("removing private staging entry", error))?;
+        }
+    }
+    directory.ensure()
+}
+
+fn remove_private_stage(parent: &Directory, name: &CStr, stage: &Directory) -> Result<(), String> {
+    parent.ensure()?;
+    parent.assert_child(name, stage.node.identity)?;
+    remove_private_directory_contents(stage)?;
+    stage.ensure()?;
+    parent.assert_child(name, stage.node.identity)?;
+    unlinkat(parent.node.fd.as_ref(), name, AtFlags::REMOVEDIR)
+        .map_err(|error| system("removing private destination staging", error))
+}
+
+fn cleanup_error(error: String, cleanup: Result<(), String>) -> String {
+    match cleanup {
+        Ok(()) => error,
+        Err(cleanup_error) => {
+            format!("{error}; private staging cleanup failed: {cleanup_error}")
+        }
+    }
+}
+
 fn entry_absent(directory: &Directory, name: &CStr, label: &str) -> Result<(), String> {
     match statat(directory.node.fd.as_ref(), name, AtFlags::SYMLINK_NOFOLLOW) {
         Ok(_) => Err(integrity(label)),
@@ -315,7 +357,9 @@ fn prepare_destination(
     mkdirat(parent.node.fd.as_ref(), &private_name, directory_mode())
         .map_err(|error| system("creating private destination staging", error))?;
     let private = parent.open_child(&private_name, "opening private destination staging")?;
-    parent.assert_child(&private_name, private.node.identity)?;
+    if let Err(error) = parent.assert_child(&private_name, private.node.identity) {
+        return Err(cleanup_error(error, remove_private_stage(&parent, &private_name, &private)));
+    }
     Ok((private, parent, destination_name, private_name))
 }
 
@@ -378,15 +422,27 @@ fn hash_fd(fd: &OwnedFd, action: &str) -> Result<([u8; 32], u64), String> {
     Ok((hasher.finalize().into(), bytes_read))
 }
 
+fn hex_nibble(byte: u8) -> Option<u8> {
+    match byte {
+        b'0'..=b'9' => Some(byte - b'0'),
+        b'a'..=b'f' => Some(byte - b'a' + 10),
+        b'A'..=b'F' => Some(byte - b'A' + 10),
+        _ => None,
+    }
+}
+
 fn parse_digest(value: &str) -> Result<[u8; 32], String> {
-    if value.len() != 64 {
+    let bytes = value.as_bytes();
+    if bytes.len() != 64 {
         return Err(integrity("expected inventory digest is not SHA-256"));
     }
     let mut digest = [0_u8; 32];
-    for (index, slot) in digest.iter_mut().enumerate() {
-        let offset = index * 2;
-        *slot = u8::from_str_radix(&value[offset..offset + 2], 16)
-            .map_err(|_| integrity("expected inventory digest is not hexadecimal"))?;
+    for (slot, pair) in digest.iter_mut().zip(bytes.chunks_exact(2)) {
+        let high = hex_nibble(pair[0])
+            .ok_or_else(|| integrity("expected inventory digest is not hexadecimal"))?;
+        let low = hex_nibble(pair[1])
+            .ok_or_else(|| integrity("expected inventory digest is not hexadecimal"))?;
+        *slot = (high << 4) | low;
     }
     Ok(digest)
 }
@@ -716,20 +772,27 @@ pub(crate) fn publish(
     compare_inventory(&observed, &expected, true)?;
     let (private, parent, destination_name, private_name) =
         prepare_destination(destination, expected_parent)?;
-    copy_directory(&source, &private, "", &observed)?;
-    verify_destination(&private, &expected)?;
-    private.ensure()?;
-    parent.ensure()?;
-    parent.assert_child(&private_name, private.node.identity)?;
-    verify_destination(&private, &expected)?;
-    entry_absent(&parent, &destination_name, "destination was replaced before publication")?;
-    renameat_with(
-        parent.node.fd.as_ref(),
-        &private_name,
-        parent.node.fd.as_ref(),
-        &destination_name,
-        RenameFlags::NOREPLACE,
-    )
-    .map_err(|error| system("publishing final destination", error))?;
-    Ok(())
+    let result = (|| {
+        copy_directory(&source, &private, "", &observed)?;
+        verify_destination(&private, &expected)?;
+        private.ensure()?;
+        parent.ensure()?;
+        parent.assert_child(&private_name, private.node.identity)?;
+        verify_destination(&private, &expected)?;
+        entry_absent(&parent, &destination_name, "destination was replaced before publication")?;
+        renameat_with(
+            parent.node.fd.as_ref(),
+            &private_name,
+            parent.node.fd.as_ref(),
+            &destination_name,
+            RenameFlags::NOREPLACE,
+        )
+        .map_err(|error| system("publishing final destination", error))
+    })();
+    match result {
+        Ok(()) => Ok(()),
+        Err(error) => {
+            Err(cleanup_error(error, remove_private_stage(&parent, &private_name, &private)))
+        }
+    }
 }

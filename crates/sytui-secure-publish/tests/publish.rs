@@ -5,17 +5,20 @@
 )]
 
 use std::fs::{self, File};
-use std::io::Read;
+use std::io::{Read, Write};
 use std::os::fd::AsRawFd;
 use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::process::{Child, Command, Output};
+use std::sync::Mutex;
 use std::sync::atomic::{AtomicUsize, Ordering};
+use std::thread;
 
 use serde_json::json;
 use sha2::{Digest, Sha256};
 
 static CASE: AtomicUsize = AtomicUsize::new(0);
+static RACE_TESTS: Mutex<()> = Mutex::new(());
 
 fn case_directory() -> PathBuf {
     let parent = fs::canonicalize(std::env::temp_dir()).expect("canonical temp directory");
@@ -63,16 +66,18 @@ fn inventory_entries(root: &Path, prefix: &str, entries: &mut Vec<serde_json::Va
     }
 }
 
-fn invoke(staging: &Path, destination: &Path) -> std::process::Output {
+fn inventory_json(staging: &Path) -> String {
+    let mut entries = Vec::new();
+    inventory_entries(staging, "", &mut entries);
+    serde_json::to_string(&json!({ "entries": entries })).expect("serialize expected inventory")
+}
+
+fn publisher_command(staging: &Path, destination: &Path, inventory: String) -> Command {
     use std::os::unix::fs::MetadataExt;
 
     let staging_metadata = fs::symlink_metadata(staging).expect("read staging identity");
     let parent = staging.parent().expect("staging parent");
     let parent_metadata = fs::symlink_metadata(parent).expect("read parent identity");
-    let mut entries = Vec::new();
-    inventory_entries(staging, "", &mut entries);
-    let inventory = serde_json::to_string(&json!({ "entries": entries }))
-        .expect("serialize expected inventory");
     let arguments = [
         "publish".to_owned(),
         staging.to_string_lossy().into_owned(),
@@ -83,10 +88,40 @@ fn invoke(staging: &Path, destination: &Path) -> std::process::Output {
         parent_metadata.ino().to_string(),
         inventory,
     ];
-    Command::new(env!("CARGO_BIN_EXE_sytui-secure-publish"))
-        .args(arguments)
-        .output()
-        .expect("run secure publisher")
+    let mut command = Command::new(env!("CARGO_BIN_EXE_sytui-secure-publish"));
+    command.args(arguments);
+    command
+}
+
+fn invoke_inventory(staging: &Path, destination: &Path, inventory: String) -> Output {
+    publisher_command(staging, destination, inventory).output().expect("run secure publisher")
+}
+
+fn invoke(staging: &Path, destination: &Path) -> Output {
+    invoke_inventory(staging, destination, inventory_json(staging))
+}
+
+fn write_large_payload(path: &Path) {
+    let mut file = File::create(path).expect("create large payload");
+    let block = [b'x'; 8 * 1024];
+    for _ in 0..128 {
+        file.write_all(&block).expect("write large payload");
+    }
+}
+
+fn wait_for_private_stage(child: &mut Child, private_stage: &Path) -> bool {
+    for _ in 0..5_000_000 {
+        if private_stage.exists() {
+            return true;
+        }
+        if child.try_wait().expect("check publisher process").is_some() {
+            return false;
+        }
+        thread::yield_now();
+    }
+    let _ = child.kill();
+    let _ = child.wait();
+    false
 }
 
 #[test]
@@ -105,6 +140,98 @@ fn copies_descriptor_bound_tree_and_retains_staging_for_explicit_cleanup() {
         b"archive"
     );
     assert!(staging.exists(), "successful publication retains staging");
+    fs::remove_dir_all(root).expect("remove test directory");
+}
+
+#[test]
+fn rejects_unicode_digest_without_panicking() {
+    let root = case_directory();
+    let staging = root.join("staging");
+    let destination = root.join("destination");
+    fs::create_dir(&staging).expect("create staging");
+    fs::write(staging.join("manifest.json"), b"manifest\n").expect("write manifest");
+    let mut inventory: serde_json::Value =
+        serde_json::from_str(&inventory_json(&staging)).expect("parse inventory");
+    let unicode_digest = format!("{}éa", "a".repeat(61));
+    assert_eq!(unicode_digest.len(), 64);
+    inventory["entries"][0]["sha256"] = json!(unicode_digest);
+
+    let result = invoke_inventory(
+        &staging,
+        &destination,
+        serde_json::to_string(&inventory).expect("serialize malformed inventory"),
+    );
+    assert!(!result.status.success());
+    assert!(String::from_utf8_lossy(&result.stderr).contains("not hexadecimal"));
+    assert!(staging.exists());
+    assert!(!destination.exists());
+    fs::remove_dir_all(root).expect("remove test directory");
+}
+
+#[test]
+fn removes_owned_private_stage_after_pre_rename_failure_and_allows_retry() {
+    let _guard = RACE_TESTS.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    let root = case_directory();
+    let staging = root.join("staging");
+    let destination = root.join("destination");
+    let private_stage = root.join(".destination.sytui-secure-stage");
+    fs::create_dir(&staging).expect("create staging");
+    write_large_payload(&staging.join("payload"));
+
+    let mut child = publisher_command(&staging, &destination, inventory_json(&staging))
+        .spawn()
+        .expect("spawn publisher");
+    assert!(
+        wait_for_private_stage(&mut child, &private_stage),
+        "publisher did not create its private stage"
+    );
+    fs::create_dir(&destination).expect("race in destination before publication");
+    let result = child.wait_with_output().expect("wait for publisher");
+
+    assert!(!result.status.success(), "destination race must reject publication");
+    assert!(destination.is_dir(), "the competing destination must survive");
+    assert!(!private_stage.exists(), "the owned temporary stage must be cleaned");
+    fs::remove_dir(&destination).expect("remove competing destination");
+
+    let retry = invoke(&staging, &destination);
+    assert!(retry.status.success(), "retry failed: {retry:?}");
+    assert_eq!(
+        fs::metadata(destination.join("payload")).expect("read published payload").len(),
+        1024 * 1024
+    );
+    fs::remove_dir_all(root).expect("remove test directory");
+}
+
+#[test]
+fn leaves_replaced_private_stage_path_untouched() {
+    let _guard = RACE_TESTS.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    let root = case_directory();
+    let staging = root.join("staging");
+    let destination = root.join("destination");
+    let private_stage = root.join(".destination.sytui-secure-stage");
+    let detached_stage = root.join("detached-stage");
+    fs::create_dir(&staging).expect("create staging");
+    write_large_payload(&staging.join("payload"));
+
+    let mut child = publisher_command(&staging, &destination, inventory_json(&staging))
+        .spawn()
+        .expect("spawn publisher");
+    assert!(
+        wait_for_private_stage(&mut child, &private_stage),
+        "publisher did not create its private stage"
+    );
+    fs::rename(&private_stage, &detached_stage).expect("detach publisher stage");
+    fs::create_dir(&private_stage).expect("replace publisher stage path");
+    fs::write(private_stage.join("sentinel"), b"preserve").expect("write replacement marker");
+    let result = child.wait_with_output().expect("wait for publisher");
+
+    assert!(!result.status.success(), "replaced private stage must reject publication");
+    assert_eq!(
+        fs::read(private_stage.join("sentinel")).expect("read replacement marker"),
+        b"preserve"
+    );
+    assert!(detached_stage.is_dir(), "detached original stage must not be path-deleted");
+    assert!(!destination.exists());
     fs::remove_dir_all(root).expect("remove test directory");
 }
 
