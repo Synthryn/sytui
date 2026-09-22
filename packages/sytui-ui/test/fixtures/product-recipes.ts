@@ -28,6 +28,8 @@ import {
   createSytuiExternalEditorAdapter,
   createSytuiSettingsForm,
   createSytuiSettingsSource,
+  runApp,
+  staticSource,
   type SytuiAdapterResult,
   type SytuiAuthSnapshot,
 } from "sytui";
@@ -93,11 +95,13 @@ import {
   createMediaSource,
   createExtensionScope,
   CATALOGUE,
+  UI_THEME_PRESETS,
   verifyCatalogueHash,
   withUIThemeGlyphs,
 } from "@sytui/ui";
 
 const theme = defineTheme({ ...DEFAULT_THEME, id: "product-recipes" });
+const chartTheme = withUIThemeGlyphs(UI_THEME_PRESETS.dark);
 const provider = createThemeProvider(theme);
 const actions = createActionRegistry();
 actions.register("project.build", ({ inputRoute }) => {
@@ -227,6 +231,26 @@ const catalogueRecipes: readonly UIElement[] = CATALOGUE.flatMap((entry) => {
   return example === undefined ? [] : [example.render()];
 });
 const catalogueIsIntact = verifyCatalogueHash();
+const weeklyBuilds = Chart({
+  label: "weekly builds",
+  className: "w-full bg-surface border-border",
+  width: 32,
+  profile: "ascii",
+  series: [
+    {
+      id: "builds",
+      label: "Builds",
+      kind: "bar",
+      points: [
+        { id: "mon", label: "Mon", value: 12 },
+        { id: "tue", label: "Tue", value: 18 },
+        { id: "wed", label: "Wed", value: 9 },
+        { id: "thu", label: "Thu", value: 21 },
+      ],
+    },
+  ],
+});
+const launchWeeklyBuilds = () => runApp({ source: staticSource(weeklyBuilds), theme: chartTheme });
 
 const componentRecipes: readonly UIElement[] = [
   AppShell({
@@ -265,7 +289,7 @@ const componentRecipes: readonly UIElement[] = [
         Markdown({ source: "# Product\n\nDocumentation" }),
         CodeBlock({ code: "const ready = true;", language: "ts" }),
         Diff({ before: ["old"], after: ["new"], columns: 20 }),
-        Chart({ points: [{ id: "build", label: "build", value: 1 }], columns: 20 }),
+        weeklyBuilds,
         DataGrid({
           columns: [{ id: "name", label: "Name" }],
           rows: [{ id: "build", cells: ["ready"] }],
@@ -511,6 +535,8 @@ void [
   deniedMediaLease,
   redactedJson,
   redactedText,
+  chartTheme,
+  launchWeeklyBuilds,
   withUIThemeGlyphs(theme),
   actions,
 ];

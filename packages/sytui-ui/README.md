@@ -42,6 +42,50 @@ keyboard and accessibility friendly without colour, mouse, or Unicode glyphs.
 unless explicitly shown, and switches to stacked properties below forty
 columns so values remain visible on narrow terminals.
 
+### Chart recipe
+
+Pass one `series` entry per line, bar, or area series. Each entry has an `id`,
+`kind`, and `points`; each point has a stable `id`, display `label`, and numeric
+`value`. The chart below follows the live terminal width because `columns` is
+omitted:
+
+```ts
+import { runApp, staticSource } from "sytui";
+import { Chart, UI_THEME_PRESETS, withUIThemeGlyphs } from "@sytui/ui";
+
+const theme = withUIThemeGlyphs(UI_THEME_PRESETS.dark);
+const chart = Chart({
+  label: "weekly builds",
+  className: "w-full bg-surface border-border",
+  width: 32,
+  profile: "ascii",
+  series: [
+    {
+      id: "builds",
+      label: "Builds",
+      kind: "bar",
+      points: [
+        { id: "mon", label: "Mon", value: 12 },
+        { id: "tue", label: "Tue", value: 18 },
+        { id: "wed", label: "Wed", value: 9 },
+        { id: "thu", label: "Thu", value: 21 },
+      ],
+    },
+  ],
+});
+
+await runApp({ source: staticSource(chart), theme });
+```
+
+`columns` is terminal-cell width, not pixels; omit it for resize-aware sizing or
+set it to an explicit region width such as `20`, `80`, or `120`. At fewer than
+40 columns the visible rows collapse to label/value summaries; wider terminals
+show the bars. `width` caps the bar width (32 cells here, 24 by default).
+`profile="ascii"` keeps the visual legible on monochrome terminals. The chart's
+accessible `chart` value always retains the full label/value summary. The
+`bg-surface` class resolves against the active theme; see the
+[theme recipes](#theme-recipes).
+
 `QRCode` encodes text or URLs as a deterministic QR Model 2 matrix. The
 component keeps the standard four-module quiet zone by default, accepts
 `errorCorrectionLevel: "L" | "M" | "Q" | "H"`, and uses `fallbackContent` when
