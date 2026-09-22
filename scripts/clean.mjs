@@ -23,5 +23,6 @@ for (const target of TARGETS) {
   }
 }
 
+removeIfPresent(join(ROOT, "dist", "packaged-closure"));
 removeIfPresent(join(ROOT, ".cache"));
 removeIfPresent(join(ROOT, "coverage"));
