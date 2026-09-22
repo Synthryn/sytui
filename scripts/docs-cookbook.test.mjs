@@ -20,6 +20,7 @@ const TSX_CLI = resolve(REPOSITORY_ROOT, "node_modules/tsx/dist/cli.mjs");
 const GUIDE_FILES = [
   "animation-and-motion.md",
   "common-workflows.md",
+  "opentui-migration.md",
   "keyboard-pointer-responsive.md",
   "responsive-layout.md",
   "website-chat.md",

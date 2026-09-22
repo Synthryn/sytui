@@ -1,0 +1,183 @@
+# Migrate from OpenTUI
+
+Port behavior, not renderable names. OpenTUI Core and OpenTUI React both render
+terminal-cell trees, but they put composition and lifecycle at different
+boundaries. SyTUI's supported application path is `sytui` plus `sytui/ui`: the
+facade owns terminal interaction and lifecycle, and the catalogue defines
+component behavior.
+
+Use this matrix to choose the new boundary before translating individual
+components. OpenTUI details below follow its current [OpenTUI quickstart],
+[renderables], [layout], [React bindings], [OpenTUI lifecycle], [keyboard input],
+and [colors] documentation. Recheck those references when upgrading OpenTUI;
+its component inventory and package support can change.
+
+## Migration matrix
+
+| Concern                   | OpenTUI Core                                                                                                                            | OpenTUI React                                                                                                                                                                                                                     | SyTUI public destination                                                                                                                                                                                                                                                                        |
+| ------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Lifecycle**             | The app creates `createCliRenderer()`, adds nodes to `renderer.root`, and owns `renderer.destroy()` on every exit path.                 | The app creates the renderer, adopts it with `createRoot(renderer)`, and renders React. `root.unmount()` runs React cleanup but leaves the renderer alive; `renderer.destroy()` releases the renderer and also unmounts the root. | Use `runApp({ source })` for a simple run, or `createApp()` when the caller owns shutdown, stepping, or embedding. `app.close()`/`dispose()` releases the SyTUI-owned host resources. Do not wrap the app in another raw-mode renderer.                                                         |
+| **State and tree**        | Retain `Renderable` instances and mutate their properties; parent nodes own the renderable tree.                                        | React state/hooks reconcile intrinsic elements such as `<box>` and `<text>` into Core renderables. Hook subscriptions clean up on unmount.                                                                                        | Keep state in the caller or a `createAppSource`; render catalogue components from that snapshot. The app action updates state and the same native render path draws the next frame.                                                                                                             |
+| **Layout and components** | `BoxRenderable` and other renderables use OpenTUI's cell-grid, Yoga-based layout.                                                       | Intrinsic JSX elements map to registered renderables; component names and availability are framework-specific.                                                                                                                    | Select semantic components from the versioned [`sytui/ui` catalogue]. For example, start with `Text` for text, `Panel`/`Box` for a labeled surface, and `Stack`/`Row`/`Column` for composition. Similar purpose is not a promise of equal sizing, focus, or defaults.                           |
+| **Input and actions**     | Attach parsed keyboard listeners to the renderer or local bindings to focusable renderables; route mouse events on renderables.         | Use hooks such as `useKeyboard` or component callbacks; hook subscriptions are tied to React mount/unmount.                                                                                                                       | Give an interactive component a `commandId`, register that command once in `createApp({ actions })`, and describe shortcuts with `compileKeymap`. Keyboard and pointer activation reach the same action. Do not carry over raw escape-sequence parsing or add a second component-local handler. |
+| **Styling**               | Set renderable options such as `backgroundColor`, `fg`, border, and flex properties; colors accept the documented terminal color forms. | Use renderable props or the JSX `style` prop; this is OpenTUI styling, not browser CSS.                                                                                                                                           | Re-express only needed values with bounded `className`, typed terminal `style`, `partStyles`, and semantic theme tokens. CSS units, DOM selectors, font stacks, and browser paint do not become valid because the property spelling looks familiar.                                             |
+| **Verification**          | OpenTUI supplies Core test-renderer facilities; React has its own test wrapper over Core's test renderer.                               | Render and exercise the component through the React test root, then destroy the renderer.                                                                                                                                         | Compile the public recipe, then verify the user-visible command, focus/keyboard and pointer routes, narrow cell widths, and close receipt with the SyTUI test renderer.                                                                                                                         |
+
+The table is a decision aid, not a compatibility promise. Check the catalogue
+contract for the SyTUI version you ship, especially component props, parts,
+focus behavior, and whether a controller owns retained state. See [lifecycle],
+[common workflows], [keyboard and pointer routing], and [testing] for the
+SyTUI details.
+
+## Common component starting points
+
+| OpenTUI intent                                             | SyTUI starting point                                       | Migration check                                                                                                                    |
+| ---------------------------------------------------------- | ---------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| `TextRenderable` / `<text>`                                | `Text`                                                     | Move text and emphasis into the component contract; do not copy browser-anchor expectations from terminal hyperlink metadata.      |
+| `BoxRenderable` / `<box>`                                  | `Box`, `Panel`, `Stack`, `Row`, or `Column`                | Choose by semantic role and layout intent; compare cell measurements and border behavior rather than mapping every `Box` to `Box`. |
+| `InputRenderable` / `TextareaRenderable`                   | `Input`, `Composer`, `Editor`, `FormField`                 | Preserve controlled state, validation, editing, submit, and focus rules using the selected component's documented contract.        |
+| `SelectRenderable` / `TabSelectRenderable`                 | `List`, `Combobox`, `RadioGroup`, or `Tabs`                | Choose by whether the user is choosing, filtering, or switching a view. These are not interchangeable aliases.                     |
+| `ScrollBoxRenderable`                                      | `ScrollArea` or a component with its own scroll controller | Preserve scroll ownership, keyboard behavior, and viewport bounds. `overflow: scroll` alone is not a scroll model.                 |
+| `MarkdownRenderable` / `CodeRenderable` / `DiffRenderable` | `Markdown`, `CodeBlock`, or `Diff`                         | Confirm syntax, wrapping, selection, and output fallback against the local catalogue before porting options.                       |
+
+These are candidate concepts, not drop-in replacements. The generated
+[`sytui/ui` catalogue] is authoritative for the current names and contracts;
+use its linked component pages rather than guessing from an OpenTUI class name.
+
+## Unsupported and deferred mappings
+
+- **React package status:** `@sytui/react` is a private `0.0.0` authoring
+  experiment, not a supported or public migration target. It does not grant a
+  DOM, browser events, browser layout, or a stable published package contract.
+  Use the `sytui` and `sytui/ui` path for migrated applications; do not publish
+  or recommend the private adapter.
+- **Custom renderables and renderer internals:** OpenTUI subclasses, direct
+  access to `renderer.root`, native buffers, and renderer-specific services do
+  not have an automatic SyTUI equivalent. Rebuild the behavior behind a public
+  catalogue or host contract; otherwise keep it deferred instead of reaching
+  through private SyTUI internals.
+- **Browser assumptions:** OpenTUI's React renderer is for a terminal, not a
+  browser DOM. SyTUI's `className`, dimensions, focus, and paint likewise have
+  terminal contracts; browser selectors, CSS layout/units, DOM refs, and
+  browser event propagation are not migration shortcuts.
+- **Rich terminal routes:** Re-check the SyTUI [terminal model] and component
+  contract for each rich protocol or device-dependent feature. Keep a useful
+  cell/text fallback where that contract requires it; an OpenTUI feature name
+  or local terminal emulator is not capability evidence.
+- **No one-to-one guarantee:** Specialized widgets and extension APIs can have
+  different selection, editing, ownership, and cleanup behavior. If the needed
+  SyTUI behavior is absent from the current catalogue and public host facade,
+  record the gap and defer that slice rather than claiming parity.
+
+## One behavior, before and after
+
+This counter keeps the same interactive action: Right increments the count.
+The Core version follows the [OpenTUI quickstart] pattern and also illustrates
+renderer shutdown on `q`; SyTUI keeps shutdown with its app owner. The SyTUI
+version moves the counter into app-owned state, and the key and button share one
+command. Its `tsx` recipe is compiled against the public workspace packages by
+`node --test scripts/docs-cookbook.test.mjs`.
+
+### Before: OpenTUI Core
+
+```js
+import { TextRenderable, createCliRenderer } from "@opentui/core";
+
+const renderer = await createCliRenderer({ exitOnCtrlC: true });
+let count = 0;
+const counter = new TextRenderable(renderer, { content: "Count 0" });
+renderer.root.add(counter);
+
+renderer.keyInput.on("keypress", (key) => {
+  if (key.name === "q") {
+    renderer.destroy();
+  } else if (key.name === "right") {
+    counter.content = `Count ${++count}`;
+  }
+});
+```
+
+The renderer owner must also destroy it if startup, another input path, or
+application work fails; the `q` handler is not a substitute for complete
+shutdown handling.
+
+### After: SyTUI public API
+
+```tsx
+/** @jsxImportSource sytui */
+
+import { compileKeymap, createApp, createAppSource } from "sytui";
+import { Button, Panel, Text } from "sytui/ui";
+
+type CounterState = Readonly<{ count: number }>;
+
+const source = createAppSource<CounterState>({
+  initialState: { count: 0 },
+  render: (state) => (
+    <Panel label="counter" className="col gap-1 p-1">
+      <Text text={`Count ${state.count}`} />
+      <Button commandId="counter.increment" label="increment">
+        Add one
+      </Button>
+    </Panel>
+  ),
+});
+
+const keymap = compileKeymap([
+  {
+    id: "counter.increment",
+    title: "increment",
+    source: "application",
+    keys: "Right",
+    pointerRoutes: [{ gesture: "activate", button: "primary" }],
+  },
+]);
+if (!keymap.ok) throw new Error(keymap.error.code);
+
+const app = createApp({
+  source,
+  keymap: keymap.value,
+  actions: {
+    "counter.increment": (): void => {
+      source.updateState((state) => ({ count: state.count + 1 }));
+    },
+  },
+});
+
+try {
+  await app.run();
+} finally {
+  await app.close();
+}
+```
+
+One action now handles both input routes, and the app owner closes the same
+lifecycle on normal exit or failure. For embedded callers that must own every
+host step, replace `run()`/`close()` with the `start()`/`step()`/`dispose()`
+flow documented in [lifecycle].
+
+## Checks before calling a slice migrated
+
+- [ ] The app has exactly one terminal lifecycle owner and closes it on failure.
+- [ ] Each retained widget has a matching public catalogue component or an
+      explicitly deferred gap.
+- [ ] Keyboard and pointer routes invoke the same semantic action; focus and
+      disabled behavior remain observable.
+- [ ] Layout and styles were checked at 20, 40, and 80 terminal columns, not
+      inferred from browser pixels or familiar property names.
+- [ ] The migrated TSX compiles and tests its public behavior, including the
+      reduced-capability cell fallback when applicable.
+
+[OpenTUI quickstart]: https://opentui.com/docs/getting-started/quickstart/
+[renderables]: https://opentui.com/docs/core-concepts/renderables/
+[layout]: https://opentui.com/docs/core-concepts/layout/
+[React bindings]: https://opentui.com/docs/bindings/react/
+[lifecycle]: ../concepts/lifecycle.md
+[OpenTUI lifecycle]: https://opentui.com/docs/core-concepts/lifecycle/
+[keyboard input]: https://opentui.com/docs/core-concepts/keyboard/
+[colors]: https://opentui.com/docs/core-concepts/colors/
+[`sytui/ui` catalogue]: ../reference/ui.md
+[terminal model]: ../concepts/terminal-model.md
+[common workflows]: common-workflows.md
+[keyboard and pointer routing]: keyboard-pointer-responsive.md
+[testing]: testing.md

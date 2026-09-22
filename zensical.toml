@@ -17,6 +17,7 @@ nav = [
   { "Guides" = [
     "guides/index.md",
     "guides/common-workflows.md",
+    "guides/opentui-migration.md",
     "guides/keyboard-pointer-responsive.md",
     "guides/website-chat.md",
     "guides/agent-integration.md",

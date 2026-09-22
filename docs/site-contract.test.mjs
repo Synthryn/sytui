@@ -38,6 +38,24 @@ void test("ships the concepts and support pages", () => {
   }
 });
 
+void test("navigates the OpenTUI migration guide and keeps React status explicit", () => {
+  const source = readFileSync(ZENSICAL, "utf8");
+  const guide = readFileSync(resolve(SITE, "guides/opentui-migration.md"), "utf8");
+  const index = readFileSync(resolve(SITE, "guides/index.md"), "utf8");
+  assert.match(source, /guides\/opentui-migration\.md/u);
+  assert.match(index, /\[Core and React migration matrix\]\(opentui-migration\.md\)/u);
+  for (const section of [
+    "Migration matrix",
+    "Common component starting points",
+    "Unsupported and deferred mappings",
+    "One behavior, before and after",
+  ]) {
+    assert.match(guide, new RegExp(`## ${section.replaceAll(" ", "\\s+")}`, "u"));
+  }
+  assert.match(guide, /`@sytui\/react` is a private `0\.0\.0` authoring\s+experiment/u);
+  assert.match(guide, /do not publish\s+or recommend the private adapter/u);
+});
+
 void test("keeps site-relative Markdown links resolvable", () => {
   const markdownLink = /\[[^\]]+\]\(([^)]+)\)/gu;
   const broken = markdownFiles(SITE).flatMap((documentPath) => {
