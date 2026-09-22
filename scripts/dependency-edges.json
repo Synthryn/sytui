@@ -1,0 +1,59 @@
+{
+  "npm": {
+    "@example/sytui-agent-console": ["@sytui/testing", "sytui"],
+    "@example/sytui-pty-smoke": ["sytui"],
+    "@example/sytui-showcase": ["@sytui/testing", "sytui"],
+    "@sytui/controllers": ["@sytui/core"],
+    "@sytui/core": ["@sytui/spec"],
+    "@sytui/extension-host": [
+      "@sytui/core",
+      "@sytui/extension-sdk",
+      "@sytui/host-node",
+      "@sytui/spec"
+    ],
+    "@sytui/extension-sdk": ["@sytui/spec"],
+    "@sytui/host-node": ["@sytui/core", "@sytui/jsx", "@sytui/spec"],
+    "@sytui/jsx": ["@sytui/core", "@sytui/spec"],
+    "@sytui/primitives": ["@sytui/controllers", "@sytui/core", "@sytui/spec"],
+    "@sytui/react": ["@sytui/jsx"],
+    "@sytui/spec": [],
+    "@sytui/testing": [
+      "@sytui/controllers",
+      "@sytui/core",
+      "@sytui/host-node",
+      "@sytui/jsx",
+      "@sytui/spec",
+      "@sytui/ui"
+    ],
+    "@sytui/ui": ["@sytui/controllers", "@sytui/core", "@sytui/jsx", "@sytui/spec"],
+    "sytui": [
+      "@sytui/controllers",
+      "@sytui/core",
+      "@sytui/extension-host",
+      "@sytui/host-node",
+      "@sytui/jsx",
+      "@sytui/spec",
+      "@sytui/ui"
+    ],
+    "sytui-workspace": []
+  },
+  "rust": {
+    "sytui-cabi": ["sytui-engine", "sytui-frontend", "sytui-protocol"],
+    "sytui-engine": ["sytui-protocol"],
+    "sytui-frontend": ["sytui-engine", "sytui-protocol"],
+    "sytui-napi": ["sytui-native-session", "sytui-secure-publish"],
+    "sytui-native-session": ["sytui-engine", "sytui-frontend", "sytui-protocol", "sytui-terminal"],
+    "sytui-native-test": [
+      "sytui-engine",
+      "sytui-native-session",
+      "sytui-protocol",
+      "sytui-terminal"
+    ],
+    "sytui-pyo3": ["sytui-engine", "sytui-protocol"],
+    "sytui-protocol": [],
+    "sytui-ratatui": ["sytui-engine", "sytui-protocol"],
+    "sytui-runner": ["sytui-engine", "sytui-frontend", "sytui-protocol", "sytui-terminal"],
+    "sytui-secure-publish": [],
+    "sytui-terminal": ["sytui-engine", "sytui-protocol"]
+  }
+}

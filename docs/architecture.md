@@ -81,6 +81,13 @@ engine or terminal implementation details. Their focused check is
 `npm --workspace=@sytui/extension-host run test` or
 `npm --workspace=@sytui/extension-sdk run test` as appropriate.
 
+First-party package and crate edges are allowlisted in
+[`scripts/dependency-edges.json`](../scripts/dependency-edges.json). The
+`npm run check:dependencies` gate reads root/workspace npm manifests and Cargo
+workspace metadata; unlisted or stale edges fail, including acyclic edges that
+cross an ownership boundary. Review architecture changes before updating this
+policy.
+
 ## Renderer seams: shipped and gated
 
 The current renderer is cell-native and has two additive input paths: the

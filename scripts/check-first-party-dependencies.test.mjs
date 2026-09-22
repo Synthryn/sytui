@@ -1,0 +1,103 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { dirname, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import { test } from "node:test";
+import {
+  assertDependencyEdges,
+  npmDependencyGraph,
+  readNpmWorkspaceManifests,
+  rustDependencyGraph,
+} from "./check-first-party-dependencies.mjs";
+
+const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+const POLICY = JSON.parse(readFileSync(resolve(ROOT, "scripts/dependency-edges.json"), "utf8"));
+
+function hasCycle(graph) {
+  const visiting = new Set();
+  const visited = new Set();
+  function visit(source) {
+    if (visiting.has(source)) return true;
+    if (visited.has(source)) return false;
+    visiting.add(source);
+    for (const target of graph[source] ?? []) {
+      if (visit(target)) return true;
+    }
+    visiting.delete(source);
+    visited.add(source);
+    return false;
+  }
+  return Object.keys(graph).some(visit);
+}
+
+void test("root and workspace npm manifests match the canonical first-party policy", () => {
+  const manifests = readNpmWorkspaceManifests(ROOT);
+  const rootManifest = manifests.find(({ name }) => name === "sytui-workspace");
+  assert.ok(rootManifest);
+  assert.ok(manifests.some(({ name }) => name === "@sytui/spec"));
+  assert.match(rootManifest.scripts.check, /npm run check:dependencies/u);
+  assert.match(rootManifest.scripts["check:dependencies"], /check-first-party-dependencies/u);
+  assertDependencyEdges("npm", npmDependencyGraph(manifests), POLICY.npm);
+});
+
+void test("npm aliases to first-party packages remain visible in the graph", () => {
+  assert.deepEqual(
+    npmDependencyGraph([
+      { name: "consumer", dependencies: { "local-ui": "npm:@sytui/ui@0.0.0" } },
+      { name: "@sytui/ui", dependencies: {} },
+    ]),
+    { "@sytui/ui": [], consumer: ["@sytui/ui"] },
+  );
+});
+
+void test("Cargo metadata paths identify only direct workspace crate dependencies", () => {
+  const metadata = {
+    workspace_members: ["protocol-id", "engine-id", "other-id"],
+    packages: [
+      {
+        id: "protocol-id",
+        name: "sytui-protocol",
+        manifest_path: "/repo/crates/sytui-protocol/Cargo.toml",
+        dependencies: [],
+      },
+      {
+        id: "engine-id",
+        name: "sytui-engine",
+        manifest_path: "/repo/crates/sytui-engine/Cargo.toml",
+        dependencies: [
+          { name: "sytui-protocol", path: "/repo/crates/sytui-protocol" },
+          { name: "serde" },
+        ],
+      },
+      {
+        id: "other-id",
+        name: "fixture-only",
+        manifest_path: "/repo/crates/fixture-only/Cargo.toml",
+        dependencies: [{ name: "sytui-protocol", path: "/external/sytui-protocol" }],
+      },
+    ],
+  };
+  assert.deepEqual(rustDependencyGraph(metadata, "/repo"), {
+    "fixture-only": [],
+    "sytui-engine": ["sytui-protocol"],
+    "sytui-protocol": [],
+  });
+});
+
+void test("synthetic disallowed npm and Rust edges fail without creating cycles", () => {
+  const npm = structuredClone(POLICY.npm);
+  npm["@sytui/extension-sdk"].push("@sytui/ui");
+  assert.equal(hasCycle(npm), false);
+  assert.throws(
+    () => assertDependencyEdges("npm", npm, POLICY.npm),
+    /disallowed edge: @sytui\/extension-sdk -> @sytui\/ui/u,
+  );
+
+  const rust = structuredClone(POLICY.rust);
+  rust["sytui-secure-publish"].push("sytui-protocol");
+  assert.equal(hasCycle(rust), false);
+  assert.throws(
+    () => assertDependencyEdges("Rust", rust, POLICY.rust),
+    /disallowed edge: sytui-secure-publish -> sytui-protocol/u,
+  );
+});
