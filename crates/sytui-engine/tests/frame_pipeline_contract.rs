@@ -4,17 +4,26 @@
 )]
 
 use sytui_engine::{
-    AnsiCapabilities, AnsiEncodeOptions, CellRole, DiffOperation, Engine, EngineErrorKind,
-    FramePipelineError, FramePipelineOptions, GraphicsBudget, GraphicsBudgetLimit, LayoutErrorKind,
-    LayoutOverlay, LayoutRect, LayoutViewport, MAX_GRAPHICS_HEIGHT, MAX_GRAPHICS_PIXELS,
-    MAX_GRAPHICS_PLACEMENTS, MAX_GRAPHICS_RESOURCES, MAX_GRAPHICS_SURFACES, MAX_GRAPHICS_WIDTH,
-    PaintNode, PixelDimensions, PixelGeometry, PixelGeometryEvidence, PixelGeometryGeneration,
-    PixelGeometryWitness, RasterPromotionProfile, ScreenPoint, ScreenSelection,
+    AnsiCapabilities, AnsiEncodeOptions, CellRole, CommittedFrame, CompositeFrame, DiffOperation,
+    Engine, EngineErrorKind, FramePipelineError, FramePipelineOptions, GraphicsBudget,
+    GraphicsBudgetLimit, LayoutErrorKind, LayoutOverlay, LayoutRect, LayoutViewport,
+    MAX_GRAPHICS_HEIGHT, MAX_GRAPHICS_PIXELS, MAX_GRAPHICS_PLACEMENTS, MAX_GRAPHICS_RESOURCES,
+    MAX_GRAPHICS_SURFACES, MAX_GRAPHICS_WIDTH, PaintNode, PixelDimensions, PixelGeometry,
+    PixelGeometryEvidence, PixelGeometryGeneration, PixelGeometryWitness, RasterPromotionProfile,
+    ScreenBuffer, ScreenPoint, ScreenSelection,
 };
 use sytui_protocol::{
     BoundedText, CURRENT_PROTOCOL_REVISION, HostHandle, MAX_TEXT_BYTES, Mutation, MutationBatch,
     NodeGeneration, NodeId, PropertyValue, SessionId, TransactionId,
 };
+
+const fn composite_screen(frame: &CompositeFrame) -> &ScreenBuffer {
+    frame.screen()
+}
+
+const fn committed_screen(frame: &CommittedFrame) -> &ScreenBuffer {
+    frame.screen()
+}
 
 fn handle(node: u64) -> HostHandle {
     HostHandle::new(
@@ -22,6 +31,23 @@ fn handle(node: u64) -> HostHandle {
         NodeId::new(node).expect("node"),
         NodeGeneration::new(1).expect("generation"),
     )
+}
+
+fn without_csi_sequences(value: &str) -> String {
+    let mut visible = String::with_capacity(value.len());
+    let mut characters = value.chars();
+    while let Some(character) = characters.next() {
+        if character == '\x1b' && characters.next() == Some('[') {
+            for sequence_character in characters.by_ref() {
+                if ('@'..='~').contains(&sequence_character) {
+                    break;
+                }
+            }
+        } else {
+            visible.push(character);
+        }
+    }
+    visible
 }
 
 fn text(value: &str) -> BoundedText {
@@ -51,6 +77,16 @@ fn first_frame(value: &str) -> MutationBatch {
         ],
     )
     .expect("batch")
+}
+
+#[test]
+fn public_screen_accessors_remain_const_callable() {
+    let mut engine = Engine::new();
+    engine.apply_batch(&first_frame("ready")).expect("batch");
+    let frame = engine.commit_frame(8).expect("frame");
+
+    assert_eq!(composite_screen(frame.composite()).text_at(0, 0), Some("r"));
+    assert_eq!(committed_screen(&frame).text_at(0, 4), Some("y"));
 }
 
 #[test]
@@ -233,8 +269,10 @@ fn full_frame_option_still_clears_an_unchanged_cached_screen() {
 
     let repaint = engine.commit_frame_with_options(options).expect("full frame");
 
-    assert!(repaint.is_noop());
+    assert!(!repaint.is_noop());
+    assert_eq!(repaint.screen().text_at(0, 0), Some("r"));
     assert!(repaint.ansi().as_str().starts_with("\x1b[2J\x1b[H"));
+    assert!(without_csi_sequences(repaint.ansi().as_str()).contains("ready"));
 }
 
 #[test]

@@ -9,6 +9,7 @@ use std::{
     collections::{HashMap, HashSet},
     fmt,
     mem::size_of,
+    ops::{Deref, DerefMut},
     sync::Arc,
 };
 
@@ -134,6 +135,41 @@ pub struct ScreenCell {
     renderer_selected: bool,
     selectable: bool,
     cursor: bool,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+struct Shared<T>(Arc<T>);
+
+impl<T> Shared<T> {
+    fn new(value: T) -> Self {
+        Self(Arc::new(value))
+    }
+
+    fn shares(&self, other: &Self) -> bool {
+        Arc::ptr_eq(&self.0, &other.0)
+    }
+}
+
+impl<T> Deref for Shared<T> {
+    type Target = T;
+
+    fn deref(&self) -> &Self::Target {
+        &self.0
+    }
+}
+
+impl<T: Clone> DerefMut for Shared<T> {
+    fn deref_mut(&mut self) -> &mut Self::Target {
+        Arc::make_mut(&mut self.0)
+    }
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+struct ScreenStorage {
+    cells: Vec<ScreenCell>,
+    glyphs: Vec<Option<ScreenGlyph>>,
+    glyph_indexes: HashMap<GlyphId, usize>,
+    free_glyph_indexes: Vec<usize>,
 }
 
 struct ScreenGlyphInput<'a> {
@@ -358,10 +394,7 @@ impl std::error::Error for ScreenBufferError {}
 pub struct ScreenBuffer {
     columns: usize,
     rows: usize,
-    cells: Vec<ScreenCell>,
-    glyphs: Vec<Option<ScreenGlyph>>,
-    glyph_indexes: HashMap<GlyphId, usize>,
-    free_glyph_indexes: Vec<usize>,
+    storage: Shared<ScreenStorage>,
     glyph_bytes: usize,
 }
 
@@ -373,16 +406,13 @@ impl ScreenBuffer {
     /// Returns an error when the dimensions are zero or exceed screen bounds.
     pub fn new(columns: usize, rows: usize) -> Result<Self, ScreenBufferError> {
         let cell_count = checked_dimensions(columns, rows)?;
-        let cells = vec![ScreenCell::empty(); cell_count];
-        Ok(Self {
-            columns,
-            rows,
-            cells,
+        let storage = ScreenStorage {
+            cells: vec![ScreenCell::empty(); cell_count],
             glyphs: Vec::new(),
             glyph_indexes: HashMap::new(),
             free_glyph_indexes: Vec::new(),
-            glyph_bytes: 0,
-        })
+        };
+        Ok(Self { columns, rows, storage: Shared::new(storage), glyph_bytes: 0 })
     }
 
     /// Construct an empty screen sized to a materialized text frame.
@@ -406,25 +436,32 @@ impl ScreenBuffer {
         self.rows
     }
 
+    pub(crate) fn shares_storage_with(&self, other: &Self) -> bool {
+        self.columns == other.columns
+            && self.rows == other.rows
+            && self.glyph_bytes == other.glyph_bytes
+            && self.storage.shares(&other.storage)
+    }
+
     /// Return the number of cells in the screen.
     pub fn cell_count(&self) -> usize {
-        self.cells.len()
+        self.storage.cells.len()
     }
 
     /// Return all cells in row-major order.
     pub fn cells(&self) -> &[ScreenCell] {
-        &self.cells
+        &self.storage.cells
     }
 
     /// Return one cell by row and column.
     pub fn cell(&self, row: usize, column: usize) -> Option<ScreenCell> {
-        self.index(row, column).and_then(|index| self.cells.get(index).copied())
+        self.index(row, column).and_then(|index| self.storage.cells.get(index).copied())
     }
 
     /// Resolve a retained glyph identity.
     pub fn glyph(&self, id: GlyphId) -> Option<&ScreenGlyph> {
-        let index = self.glyph_indexes.get(&id).copied()?;
-        self.glyphs.get(index).and_then(Option::as_ref)
+        let index = self.storage.glyph_indexes.get(&id).copied()?;
+        self.storage.glyphs.get(index).and_then(Option::as_ref)
     }
 
     /// Resolve the display text for a cell's glyph.
@@ -450,7 +487,7 @@ impl ScreenBuffer {
     /// an input's UTF-16 selection) remain selected while the renderer-wide
     /// range is replaced.
     pub fn apply_selection(&mut self, selection: Option<ScreenSelection>) {
-        for cell in &mut self.cells {
+        for cell in &mut self.storage.cells {
             cell.selected = cell.source_selected;
             cell.renderer_selected = false;
         }
@@ -482,7 +519,7 @@ impl ScreenBuffer {
             let mut column = head_column;
             while column < self.columns {
                 let Some(index) = self.index(row, column) else { break };
-                let cell = self.cells[index];
+                let cell = self.storage.cells[index];
                 let belongs_to_head = match cell.role {
                     CellRole::Head => column == head_column,
                     CellRole::Continuation { head_column: owner } => owner == head_column,
@@ -492,8 +529,8 @@ impl ScreenBuffer {
                     break;
                 }
                 if cell.selectable {
-                    self.cells[index].renderer_selected = true;
-                    self.cells[index].selected = true;
+                    self.storage.cells[index].renderer_selected = true;
+                    self.storage.cells[index].selected = true;
                 }
                 column = column.saturating_add(1);
             }
@@ -547,7 +584,7 @@ impl ScreenBuffer {
 
     /// Return the number of live distinct glyphs.
     pub fn glyph_count(&self) -> usize {
-        self.glyph_indexes.len()
+        self.storage.glyph_indexes.len()
     }
 
     /// Return the UTF-8 bytes retained by unique glyphs.
@@ -557,14 +594,19 @@ impl ScreenBuffer {
 
     /// Return an estimate of resident storage, including vector capacities.
     pub fn memory_bytes(&self) -> usize {
-        self.cells
+        self.storage
+            .cells
             .capacity()
             .saturating_mul(size_of::<ScreenCell>())
-            .saturating_add(self.glyphs.capacity().saturating_mul(size_of::<Option<ScreenGlyph>>()))
             .saturating_add(
-                self.glyph_indexes.capacity().saturating_mul(size_of::<(GlyphId, usize)>()),
+                self.storage.glyphs.capacity().saturating_mul(size_of::<Option<ScreenGlyph>>()),
             )
-            .saturating_add(self.free_glyph_indexes.capacity().saturating_mul(size_of::<usize>()))
+            .saturating_add(
+                self.storage.glyph_indexes.capacity().saturating_mul(size_of::<(GlyphId, usize)>()),
+            )
+            .saturating_add(
+                self.storage.free_glyph_indexes.capacity().saturating_mul(size_of::<usize>()),
+            )
             .saturating_add(self.glyph_bytes)
     }
 
@@ -577,15 +619,15 @@ impl ScreenBuffer {
         let cell_count = checked_dimensions(columns, rows)?;
         self.columns = columns;
         self.rows = rows;
-        self.cells.clear();
-        self.cells.resize(cell_count, ScreenCell::empty());
+        self.storage.cells.clear();
+        self.storage.cells.resize(cell_count, ScreenCell::empty());
         self.clear_glyphs();
         Ok(())
     }
 
     /// Clear all cells while retaining allocations for reuse.
     pub fn clear(&mut self) {
-        for cell in &mut self.cells {
+        for cell in &mut self.storage.cells {
             *cell = ScreenCell::empty();
         }
         self.clear_glyphs();
@@ -657,7 +699,7 @@ impl ScreenBuffer {
             } else {
                 CellRole::Continuation { head_column: column }
             };
-            self.cells[index] = ScreenCell {
+            self.storage.cells[index] = ScreenCell {
                 glyph: Some(glyph_input.id),
                 style,
                 role,
@@ -667,7 +709,7 @@ impl ScreenBuffer {
                 selectable: glyph_input.selectable,
                 cursor: span.cursor(),
             };
-            if let Some(glyph) = self.glyphs.get_mut(glyph_index).and_then(Option::as_mut) {
+            if let Some(glyph) = self.storage.glyphs.get_mut(glyph_index).and_then(Option::as_mut) {
                 glyph.references = glyph.references.saturating_add(1);
             }
         }
@@ -682,7 +724,7 @@ impl ScreenBuffer {
     ) -> Result<(), ScreenBufferError> {
         let index = self.checked_index(row, column)?;
         self.clear_index(index);
-        self.cells[index] = ScreenCell { style, ..ScreenCell::empty() };
+        self.storage.cells[index] = ScreenCell { style, ..ScreenCell::empty() };
         Ok(())
     }
 
@@ -720,14 +762,16 @@ impl ScreenBuffer {
                 }
             } else {
                 incoming.insert(glyph_input.id, span_index);
-                if self.glyph_indexes.contains_key(&glyph_input.id) {
+                if self.storage.glyph_indexes.contains_key(&glyph_input.id) {
                     self.validate_glyph(&glyph_input)?;
                 } else {
                     new_glyphs = new_glyphs.saturating_add(1);
                     new_glyph_bytes = new_glyph_bytes.saturating_add(span.text().len());
-                    if self.glyph_indexes.len().saturating_add(new_glyphs) > MAX_SCREEN_GLYPHS {
+                    if self.storage.glyph_indexes.len().saturating_add(new_glyphs)
+                        > MAX_SCREEN_GLYPHS
+                    {
                         return Err(ScreenBufferError::GlyphLimitExceeded {
-                            actual: self.glyph_indexes.len().saturating_add(new_glyphs),
+                            actual: self.storage.glyph_indexes.len().saturating_add(new_glyphs),
                             maximum: MAX_SCREEN_GLYPHS,
                         });
                     }
@@ -760,8 +804,8 @@ impl ScreenBuffer {
     }
 
     fn validate_glyph(&self, input: &ScreenGlyphInput<'_>) -> Result<(), ScreenBufferError> {
-        if let Some(index) = self.glyph_indexes.get(&input.id).copied() {
-            let Some(glyph) = self.glyphs.get(index).and_then(Option::as_ref) else {
+        if let Some(index) = self.storage.glyph_indexes.get(&input.id).copied() {
+            let Some(glyph) = self.storage.glyphs.get(index).and_then(Option::as_ref) else {
                 return Err(ScreenBufferError::MissingGlyph { id: input.id });
             };
             let text_conflicts =
@@ -786,7 +830,7 @@ impl ScreenBuffer {
                 maximum: MAX_SCREEN_GLYPH_BYTES,
             });
         }
-        let actual_glyphs = self.glyph_indexes.len().saturating_add(1);
+        let actual_glyphs = self.storage.glyph_indexes.len().saturating_add(1);
         if actual_glyphs > MAX_SCREEN_GLYPHS {
             return Err(ScreenBufferError::GlyphLimitExceeded {
                 actual: actual_glyphs,
@@ -797,7 +841,7 @@ impl ScreenBuffer {
     }
 
     fn ensure_glyph(&mut self, input: &ScreenGlyphInput<'_>) -> usize {
-        if let Some(index) = self.glyph_indexes.get(&input.id).copied() {
+        if let Some(index) = self.storage.glyph_indexes.get(&input.id).copied() {
             return index;
         }
         let glyph = ScreenGlyph {
@@ -814,15 +858,15 @@ impl ScreenBuffer {
             selectable: input.selectable,
             references: 0,
         };
-        let index = if let Some(index) = self.free_glyph_indexes.pop() {
-            self.glyphs[index] = Some(glyph);
+        let index = if let Some(index) = self.storage.free_glyph_indexes.pop() {
+            self.storage.glyphs[index] = Some(glyph);
             index
         } else {
-            let index = self.glyphs.len();
-            self.glyphs.push(Some(glyph));
+            let index = self.storage.glyphs.len();
+            self.storage.glyphs.push(Some(glyph));
             index
         };
-        self.glyph_indexes.insert(input.id, index);
+        self.storage.glyph_indexes.insert(input.id, index);
         self.glyph_bytes = self.glyph_bytes.saturating_add(input.text.len());
         index
     }
@@ -836,12 +880,12 @@ impl ScreenBuffer {
     }
 
     fn clear_index(&mut self, index: usize) {
-        let old = self.cells[index];
+        let old = self.storage.cells[index];
         let Some(id) = old.glyph else {
             return;
         };
-        let Some(glyph_index) = self.glyph_indexes.get(&id).copied() else {
-            self.cells[index] = ScreenCell::empty();
+        let Some(glyph_index) = self.storage.glyph_indexes.get(&id).copied() else {
+            self.storage.cells[index] = ScreenCell::empty();
             return;
         };
         let row = index / self.columns;
@@ -854,39 +898,39 @@ impl ScreenBuffer {
         let mut cursor = head_column;
         while cursor < self.columns {
             let candidate_index = row * self.columns + cursor;
-            let candidate = self.cells[candidate_index];
+            let candidate = self.storage.cells[candidate_index];
             let belongs_to_span = candidate.glyph == Some(id)
                 && (cursor == head_column && matches!(candidate.role, CellRole::Head)
                     || matches!(candidate.role, CellRole::Continuation { head_column: owner } if owner == head_column));
             if !belongs_to_span {
                 break;
             }
-            self.cells[candidate_index] = ScreenCell::empty();
+            self.storage.cells[candidate_index] = ScreenCell::empty();
             removed = removed.saturating_add(1);
             cursor = cursor.saturating_add(1);
         }
         if removed == 0 {
-            self.cells[index] = ScreenCell::empty();
+            self.storage.cells[index] = ScreenCell::empty();
             removed = 1;
         }
         let mut release = false;
-        if let Some(glyph) = self.glyphs.get_mut(glyph_index).and_then(Option::as_mut) {
+        if let Some(glyph) = self.storage.glyphs.get_mut(glyph_index).and_then(Option::as_mut) {
             glyph.references = glyph.references.saturating_sub(removed);
             release = glyph.references == 0;
         }
         if release {
-            if let Some(glyph) = self.glyphs[glyph_index].take() {
+            if let Some(glyph) = self.storage.glyphs[glyph_index].take() {
                 self.glyph_bytes = self.glyph_bytes.saturating_sub(glyph.text.len());
             }
-            self.glyph_indexes.remove(&id);
-            self.free_glyph_indexes.push(glyph_index);
+            self.storage.glyph_indexes.remove(&id);
+            self.storage.free_glyph_indexes.push(glyph_index);
         }
     }
 
     fn clear_glyphs(&mut self) {
-        self.glyphs.clear();
-        self.glyph_indexes.clear();
-        self.free_glyph_indexes.clear();
+        self.storage.glyphs.clear();
+        self.storage.glyph_indexes.clear();
+        self.storage.free_glyph_indexes.clear();
         self.glyph_bytes = 0;
     }
 

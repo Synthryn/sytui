@@ -120,7 +120,7 @@ impl CommittedFrame {
 
     /// Return the composed screen.
     #[must_use]
-    pub fn screen(&self) -> &ScreenBuffer {
+    pub const fn screen(&self) -> &ScreenBuffer {
         self.composite.screen()
     }
 
@@ -959,18 +959,28 @@ pub(crate) fn finish_frame(
     // Control-free output cannot seek back to a changed cell. Rebuild the
     // complete screen for plain or cursor-less routes so the stream remains a
     // usable snapshot instead of a sparse patch.
-    let diff = if options.ansi.plain_output || !options.ansi.capabilities.cursor {
+    let diff = if options.ansi.full_frame
+        || options.ansi.plain_output
+        || !options.ansi.capabilities.cursor
+    {
         diff_frames(None, screen)?
     } else if previous.is_some_and(|frame| frame.shares_screen_with(&composite)) {
         crate::FrameDiff::no_op(screen.columns(), screen.rows())
     } else {
         diff_frames(previous_screen, screen)?
     };
-    let mut ansi_options = options.ansi.clone();
-    if previous.is_none() && !diff.is_noop() {
+    let ansi = if previous.is_none()
+        && !diff.is_noop()
+        && !options.ansi.full_frame
+        && !options.ansi.plain_output
+        && options.ansi.capabilities.cursor
+    {
+        let mut ansi_options = options.ansi.clone();
         ansi_options.full_frame = true;
-    }
-    let ansi = crate::encode_frame_diff_with_options(&diff, &ansi_options)?;
+        crate::encode_frame_diff_with_options(&diff, &ansi_options)?
+    } else {
+        crate::encode_frame_diff_with_options(&diff, &options.ansi)?
+    };
     Ok(CommittedFrame {
         revision,
         composite,
