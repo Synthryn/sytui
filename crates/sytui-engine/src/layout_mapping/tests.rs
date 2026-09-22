@@ -1,0 +1,217 @@
+use std::collections::BTreeMap;
+
+use crate::layout::{
+    LayoutAxis, LayoutInset, LayoutLength, LayoutLimits, LayoutNode, LayoutOverflow,
+    LayoutPosition, LayoutViewport,
+};
+use crate::node::RetainedNode;
+use crate::tree::EngineState;
+use sytui_protocol::{BoundedText, HostHandle, NodeGeneration, NodeId, PropertyValue, SessionId};
+
+use super::input::{
+    STYLE_BORDER_BOTTOM_WIDTH, STYLE_BORDER_LEFT_WIDTH, STYLE_BORDER_RIGHT_WIDTH,
+    STYLE_BORDER_TOP_WIDTH, STYLE_BORDER_WIDTH, STYLE_BOTTOM, STYLE_DIRECTION, STYLE_GAP,
+    STYLE_HEIGHT, STYLE_INSET, STYLE_INSET_BLOCK, STYLE_INSET_INLINE, STYLE_LEFT, STYLE_OVERFLOW,
+    STYLE_OVERFLOW_X, STYLE_PADDING, STYLE_PADDING_BOTTOM, STYLE_PADDING_LEFT, STYLE_PADDING_RIGHT,
+    STYLE_POSITION, STYLE_WIDTH,
+};
+use super::{LayoutMapper, LayoutMappingErrorKind, SYNTHETIC_LAYOUT_ROOT_ID};
+
+fn text(value: &str) -> PropertyValue {
+    PropertyValue::Text(
+        BoundedText::try_from_str(value, sytui_protocol::MAX_TEXT_BYTES)
+            .expect("bounded style text"),
+    )
+}
+
+fn mapper() -> LayoutMapper {
+    LayoutMapper::new(LayoutLimits::new(32, 8, 20).expect("bounded mapping limits"))
+}
+
+#[test]
+fn maps_canonical_style_values_without_float_conversion() {
+    let styles = BTreeMap::from([
+        (String::from(STYLE_DIRECTION), text("row")),
+        (String::from(STYLE_WIDTH), text("percent:10000")),
+        (String::from(STYLE_HEIGHT), text("fraction:3")),
+        (String::from(STYLE_GAP), PropertyValue::Integer(2)),
+        (String::from(STYLE_OVERFLOW), text("clip")),
+    ]);
+    let mut node = LayoutNode::new(2);
+    mapper()
+        .map_styles_for_parent(&styles, &mut node, LayoutAxis::Row)
+        .expect("canonical styles map");
+    assert_eq!(node.direction, LayoutAxis::Row);
+    assert_eq!(node.width, LayoutLength::percent(10_000));
+    assert_eq!(node.height, LayoutLength::percent(10_000));
+    assert_eq!(node.gap, 2);
+    assert_eq!(node.overflow, LayoutOverflow::Clip);
+}
+
+#[test]
+fn maps_hidden_and_axis_overflow_with_shorthand_fallback() {
+    let styles = BTreeMap::from([
+        (String::from(STYLE_OVERFLOW), text("scroll")),
+        (String::from(STYLE_OVERFLOW_X), text("hidden")),
+    ]);
+    let mut node = LayoutNode::new(2);
+    mapper()
+        .map_styles_for_parent(&styles, &mut node, LayoutAxis::Row)
+        .expect("axis overflow styles map");
+    assert_eq!(node.overflow, LayoutOverflow::Scroll);
+    assert_eq!(node.overflow_x, Some(LayoutOverflow::Hidden));
+    assert_eq!(node.overflow_y, None);
+
+    let hidden = BTreeMap::from([(String::from(STYLE_OVERFLOW), text("hidden"))]);
+    mapper()
+        .map_styles_for_parent(&hidden, &mut node, LayoutAxis::Row)
+        .expect("hidden overflow maps");
+    assert_eq!(node.overflow, LayoutOverflow::Hidden);
+    assert_eq!(node.overflow_x, None);
+    assert_eq!(node.overflow_y, None);
+}
+
+#[test]
+fn maps_padding_edges_without_collapsing_to_uniform_padding() {
+    let styles = BTreeMap::from([
+        (String::from(STYLE_PADDING), PropertyValue::Integer(1)),
+        (String::from("paddingTop"), PropertyValue::Integer(2)),
+        (String::from(STYLE_PADDING_RIGHT), PropertyValue::Integer(3)),
+        (String::from(STYLE_PADDING_BOTTOM), PropertyValue::Integer(4)),
+        (String::from(STYLE_PADDING_LEFT), PropertyValue::Integer(5)),
+    ]);
+    let mut node = LayoutNode::new(2);
+    mapper()
+        .map_styles_for_parent(&styles, &mut node, LayoutAxis::Row)
+        .expect("padding edge styles map");
+    assert_eq!(node.padding.top, 2);
+    assert_eq!(node.padding.right, 3);
+    assert_eq!(node.padding.bottom, 4);
+    assert_eq!(node.padding.left, 5);
+}
+
+#[test]
+fn maps_border_edges_without_rejecting_native_paint_widths() {
+    let styles = BTreeMap::from([
+        (String::from(STYLE_BORDER_WIDTH), PropertyValue::Integer(1)),
+        (String::from(STYLE_BORDER_TOP_WIDTH), PropertyValue::Integer(2)),
+        (String::from(STYLE_BORDER_RIGHT_WIDTH), PropertyValue::Integer(3)),
+        (String::from(STYLE_BORDER_BOTTOM_WIDTH), PropertyValue::Integer(4)),
+        (String::from(STYLE_BORDER_LEFT_WIDTH), PropertyValue::Integer(5)),
+    ]);
+    let mut node = LayoutNode::new(2);
+    mapper()
+        .map_styles_for_parent(&styles, &mut node, LayoutAxis::Row)
+        .expect("border edge styles map");
+    assert_eq!(node.border.top, 2);
+    assert_eq!(node.border.right, 3);
+    assert_eq!(node.border.bottom, 4);
+    assert_eq!(node.border.left, 5);
+}
+
+#[test]
+fn maps_position_and_typed_inset_values() {
+    let styles = BTreeMap::from([
+        (String::from(STYLE_DIRECTION), text("row")),
+        (String::from(STYLE_POSITION), text("absolute")),
+        (String::from(STYLE_INSET), text("percent:2500")),
+        (String::from(STYLE_INSET_INLINE), text("percent:3000")),
+        (String::from(STYLE_INSET_BLOCK), text("percent:4000")),
+        (String::from(STYLE_LEFT), text("cells:1")),
+        (String::from(STYLE_BOTTOM), text("cells:2")),
+    ]);
+    let mut node = LayoutNode::new(2);
+    mapper()
+        .map_styles_for_parent(&styles, &mut node, LayoutAxis::Row)
+        .expect("positioning styles map");
+    assert_eq!(node.position, LayoutPosition::Absolute);
+    assert_eq!(node.direction, LayoutAxis::Row);
+    assert_eq!(node.inset.left, LayoutInset::Fixed(1));
+    assert_eq!(node.inset.right, LayoutInset::Percent(3_000));
+    assert_eq!(node.inset.top, LayoutInset::Percent(4_000));
+    assert_eq!(node.inset.bottom, LayoutInset::Fixed(2));
+}
+
+#[test]
+fn rejects_display_without_a_retained_layout_field() {
+    let styles = BTreeMap::from([(String::from("display"), text("block"))]);
+    let mut node = LayoutNode::new(2);
+    assert_eq!(
+        mapper().map_styles_for_parent(&styles, &mut node, LayoutAxis::Row).unwrap_err().kind,
+        LayoutMappingErrorKind::InvalidInput
+    );
+}
+
+#[test]
+fn rejects_negative_or_flex_positioning_insets() {
+    let mut node = LayoutNode::new(2);
+    let negative = BTreeMap::from([(String::from(STYLE_LEFT), PropertyValue::Integer(-1))]);
+    assert_eq!(
+        mapper().map_styles_for_parent(&negative, &mut node, LayoutAxis::Row).unwrap_err().kind,
+        LayoutMappingErrorKind::InvalidInput
+    );
+    let flex = BTreeMap::from([(String::from(STYLE_LEFT), text("fraction:1"))]);
+    assert_eq!(
+        mapper().map_styles_for_parent(&flex, &mut node, LayoutAxis::Row).unwrap_err().kind,
+        LayoutMappingErrorKind::InvalidInput
+    );
+}
+
+#[test]
+fn rejects_unknown_keys_and_malformed_typed_values() {
+    let unknown = BTreeMap::from([(String::from("z-index"), PropertyValue::Integer(1))]);
+    let malformed = BTreeMap::from([(
+        String::from(STYLE_WIDTH),
+        PropertyValue::Bytes(
+            sytui_protocol::BoundedBytes::try_from_slice(&[1], sytui_protocol::MAX_TEXT_BYTES)
+                .expect("bounded bytes"),
+        ),
+    )]);
+    let mut node = LayoutNode::new(2);
+    assert_eq!(
+        mapper().map_styles_for_parent(&unknown, &mut node, LayoutAxis::Row).unwrap_err().kind,
+        LayoutMappingErrorKind::InvalidInput
+    );
+    assert_eq!(
+        mapper().map_styles_for_parent(&malformed, &mut node, LayoutAxis::Row).unwrap_err().kind,
+        LayoutMappingErrorKind::InvalidInput
+    );
+}
+
+#[test]
+fn rejects_out_of_bounds_percent_and_integer_values() {
+    let styles = BTreeMap::from([(String::from(STYLE_WIDTH), text("percent:100001"))]);
+    let mut node = LayoutNode::new(2);
+    assert_eq!(
+        mapper().map_styles_for_parent(&styles, &mut node, LayoutAxis::Row).unwrap_err().kind,
+        LayoutMappingErrorKind::LimitExceeded
+    );
+
+    let styles = BTreeMap::from([(String::from(STYLE_GAP), PropertyValue::Integer(21))]);
+    assert_eq!(
+        mapper().map_styles_for_parent(&styles, &mut node, LayoutAxis::Row).unwrap_err().kind,
+        LayoutMappingErrorKind::LimitExceeded
+    );
+}
+
+#[test]
+fn maps_measurement_tokens_and_synthetic_root() {
+    let session = SessionId::new(1).expect("session");
+    let generation = NodeGeneration::new(1).expect("generation");
+    let root_id = NodeId::new(1).expect("root");
+    let root = RetainedNode::new(
+        HostHandle::new(session, root_id, generation),
+        crate::NodeKind::Root,
+        None,
+    );
+    let mut state = EngineState::default();
+    state.nodes.insert(root_id, root);
+    state.roots.push(root_id);
+    let mapped = mapper()
+        .map_state(&state, &BTreeMap::new(), LayoutViewport { columns: 20, rows: 8 })
+        .expect("root maps");
+    assert_eq!(mapped.id, SYNTHETIC_LAYOUT_ROOT_ID);
+    assert_eq!(mapped.direction, LayoutAxis::Row);
+    assert_eq!(mapped.children.len(), 1);
+    assert_eq!(mapped.children[0].id, 1);
+}
