@@ -1,0 +1,481 @@
+use std::collections::HashSet;
+use std::fs;
+use std::os::unix::fs::MetadataExt;
+use std::path::Path;
+
+use rustix::fs::fsync;
+use rustix::process::geteuid;
+
+use super::encoding::journal_slot_name;
+use super::model::{
+    CleanupBudget, CleanupCursor, CleanupJournalOutcome, CleanupJournalResult,
+    CleanupJournalTransaction, CleanupStageKind, JOURNAL_TEMP_PREFIX, LOCK_FILE, LOCK_TEMP_PREFIX,
+    LiveStage, MAX_BOOTSTRAP_TEMPS, MAX_STAGE_TRANSACTIONS, QUARANTINE_PREFIX, RUNTIME_PREFIX,
+    StageCandidate, TRASH_RECEIPT_STAGE_PREFIX,
+};
+use super::validation::{
+    metadata_matches_stage, nested_stage_kind, root_stage_kind, valid_protocol_temp_name,
+    valid_relative_stage_path, valid_trash_stage_name, validate_stage_contents,
+};
+
+pub(super) fn protocol_root_entry(name: &str) -> bool {
+    name == LOCK_FILE
+        || name == journal_slot_name(0)
+        || name == journal_slot_name(1)
+        || valid_protocol_temp_name(name)
+}
+impl CleanupJournalTransaction {
+    /// Return the attested root used by this transaction.
+    #[must_use]
+    pub fn root(&self) -> &Path {
+        &self.root_path
+    }
+
+    /// Reconcile crash residue and finish recorded stages within the fixed budget.
+    pub fn reconcile(&mut self) -> CleanupJournalResult {
+        let outcome = self.reconcile_inner();
+        self.result(outcome)
+    }
+
+    /// Reserve capacity before one recognized stage is created.
+    pub fn reserve(&mut self, kind: CleanupStageKind) -> CleanupJournalResult {
+        let reconciled = self.reconcile_inner();
+        if !matches!(reconciled, CleanupJournalOutcome::Disposed | CleanupJournalOutcome::Retained)
+        {
+            return self.result(reconciled);
+        }
+        let Some(total) = self.journal.reserved.len().checked_add(self.journal.live.len()) else {
+            return self.result(CleanupJournalOutcome::Cap);
+        };
+        if total >= MAX_STAGE_TRANSACTIONS {
+            return self.result(CleanupJournalOutcome::Cap);
+        }
+        self.journal.reserved.push(kind);
+        match self.publish() {
+            Ok(()) => self.result(CleanupJournalOutcome::Retained),
+            Err(outcome) => self.result(outcome),
+        }
+    }
+
+    /// Transition one durable recognized stage from reserved to live.
+    pub fn commit(
+        &mut self,
+        kind: CleanupStageKind,
+        device: u64,
+        inode: u64,
+    ) -> CleanupJournalResult {
+        let mut budget = CleanupBudget::new();
+        let candidates = match self.scan_candidates(&budget) {
+            Ok(candidates) => candidates,
+            Err(outcome) => return self.result(outcome),
+        };
+        let mut matches = candidates
+            .into_iter()
+            .filter(|candidate| {
+                candidate.record.kind == kind
+                    && candidate.record.device == device
+                    && candidate.record.inode == inode
+            })
+            .collect::<Vec<_>>();
+        if matches.len() != 1 {
+            return self.result(if matches.is_empty() {
+                CleanupJournalOutcome::Unknown
+            } else {
+                CleanupJournalOutcome::Conflict
+            });
+        }
+        let Some(candidate) = matches.pop() else {
+            return self.result(CleanupJournalOutcome::Unknown);
+        };
+        if self.journal.live.iter().any(|stage| {
+            stage.device == device
+                && stage.inode == inode
+                && stage.relative_path != candidate.record.relative_path
+        }) {
+            return self.result(CleanupJournalOutcome::Conflict);
+        }
+        if self.journal.live.iter().any(|stage| stage.device == device && stage.inode == inode) {
+            return self.result(CleanupJournalOutcome::Retained);
+        }
+        let Some(reservation) = self.journal.reserved.iter().position(|value| *value == kind)
+        else {
+            return self.result(CleanupJournalOutcome::Conflict);
+        };
+        if budget.consume().is_err() {
+            return self.result(CleanupJournalOutcome::Budget);
+        }
+        self.journal.reserved.remove(reservation);
+        self.journal.live.push(candidate.record);
+        match self.publish() {
+            Ok(()) => self.result(CleanupJournalOutcome::Retained),
+            Err(outcome) => self.result(outcome),
+        }
+    }
+
+    /// Finish one exact recorded stage. Missing stages are finalized durably.
+    pub fn finalize(&mut self, device: u64, inode: u64) -> CleanupJournalResult {
+        let Some(index) = self
+            .journal
+            .live
+            .iter()
+            .position(|stage| stage.device == device && stage.inode == inode)
+        else {
+            return self.result(CleanupJournalOutcome::Conflict);
+        };
+        let mut budget = CleanupBudget::new();
+        let outcome = self.finish_stage(index, &mut budget);
+        self.result(outcome)
+    }
+
+    fn reconcile_inner(&mut self) -> CleanupJournalOutcome {
+        if self.validate_authority().is_err() {
+            return CleanupJournalOutcome::Unknown;
+        }
+        let mut budget = CleanupBudget::new();
+        if let Err(outcome) = self.cleanup_temporary_files(&mut budget) {
+            return outcome;
+        }
+        let candidates = match self.scan_candidates(&budget) {
+            Ok(candidates) => candidates,
+            Err(outcome) => return outcome,
+        };
+        let live_keys = self
+            .journal
+            .live
+            .iter()
+            .map(|stage| (stage.device, stage.inode))
+            .collect::<HashSet<_>>();
+        let untracked = candidates
+            .iter()
+            .filter(|candidate| {
+                !live_keys.contains(&(candidate.record.device, candidate.record.inode))
+            })
+            .collect::<Vec<_>>();
+        if untracked.len() > 1 {
+            // Migrate one exact legacy stage per durable transaction.
+            return self.migrate_candidate(untracked[0], &mut budget, true);
+        }
+        if let Some(candidate) = untracked.first() {
+            return self.migrate_candidate(candidate, &mut budget, false);
+        }
+        if !self.journal.reserved.is_empty() {
+            self.journal.reserved.clear();
+            if let Err(outcome) = self.publish() {
+                return outcome;
+            }
+        }
+        let mut changed = false;
+        while !self.journal.live.is_empty() {
+            let index = self
+                .journal
+                .live
+                .iter()
+                .enumerate()
+                .max_by_key(|(_, stage)| Path::new(&stage.relative_path).components().count())
+                .map_or(0, |(index, _)| index);
+            if let Err(outcome) = budget.consume() {
+                return if changed { self.publish().err().unwrap_or(outcome) } else { outcome };
+            }
+            let stage = self.journal.live[index].clone();
+            let path = self.root_path.join(&stage.relative_path);
+            match fs::symlink_metadata(&path) {
+                Ok(metadata) => {
+                    if !metadata_matches_stage(&metadata, &stage) {
+                        return CleanupJournalOutcome::Conflict;
+                    }
+                    if let Err(outcome) = validate_stage_contents(&path, &stage, &budget) {
+                        return outcome;
+                    }
+                    self.journal.cursor =
+                        Some(CleanupCursor { device: stage.device, inode: stage.inode });
+                    if changed && self.publish().is_err() {
+                        return CleanupJournalOutcome::Retained;
+                    }
+                    return CleanupJournalOutcome::Retained;
+                }
+                Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+                    self.journal.live.remove(index);
+                    self.journal.cursor = None;
+                    changed = true;
+                }
+                Err(_) => return CleanupJournalOutcome::Retained,
+            }
+        }
+        if changed {
+            match self.publish() {
+                Ok(()) => CleanupJournalOutcome::Disposed,
+                Err(outcome) => outcome,
+            }
+        } else {
+            CleanupJournalOutcome::Disposed
+        }
+    }
+
+    fn migrate_candidate(
+        &mut self,
+        candidate: &StageCandidate,
+        budget: &mut CleanupBudget,
+        more_pending: bool,
+    ) -> CleanupJournalOutcome {
+        let Some(total) = self.journal.reserved.len().checked_add(self.journal.live.len()) else {
+            return CleanupJournalOutcome::Cap;
+        };
+        if total >= MAX_STAGE_TRANSACTIONS {
+            return CleanupJournalOutcome::Cap;
+        }
+        if budget.consume().is_err() {
+            return CleanupJournalOutcome::Budget;
+        }
+        if let Some(reservation) =
+            self.journal.reserved.iter().position(|kind| *kind == candidate.record.kind)
+        {
+            self.journal.reserved.remove(reservation);
+        }
+        self.journal.live.push(candidate.record.clone());
+        match self.publish() {
+            Ok(()) if more_pending => CleanupJournalOutcome::Budget,
+            Ok(()) => CleanupJournalOutcome::Retained,
+            Err(outcome) => outcome,
+        }
+    }
+
+    fn finish_stage(&mut self, index: usize, budget: &mut CleanupBudget) -> CleanupJournalOutcome {
+        let Some(stage) = self.journal.live.get(index).cloned() else {
+            return CleanupJournalOutcome::Conflict;
+        };
+        self.journal.cursor = Some(CleanupCursor { device: stage.device, inode: stage.inode });
+        if let Err(outcome) = self.publish() {
+            return outcome;
+        }
+        let path = self.root_path.join(&stage.relative_path);
+        match fs::symlink_metadata(&path) {
+            Ok(metadata) => {
+                if !metadata_matches_stage(&metadata, &stage) {
+                    return CleanupJournalOutcome::Conflict;
+                }
+                if let Err(outcome) = validate_stage_contents(&path, &stage, budget) {
+                    return outcome;
+                }
+                return CleanupJournalOutcome::Retained;
+            }
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+            Err(_) => return CleanupJournalOutcome::Retained,
+        }
+        self.journal.live.remove(index);
+        self.journal.cursor = None;
+        match self.publish() {
+            Ok(()) => CleanupJournalOutcome::Disposed,
+            Err(outcome) => outcome,
+        }
+    }
+
+    fn cleanup_temporary_files(
+        &self,
+        budget: &mut CleanupBudget,
+    ) -> Result<(), CleanupJournalOutcome> {
+        let mut temporaries = Vec::new();
+        for entry in fs::read_dir(&self.root_path).map_err(|_| CleanupJournalOutcome::Unknown)? {
+            budget.check_time()?;
+            let entry = entry.map_err(|_| CleanupJournalOutcome::Unknown)?;
+            let name = entry.file_name();
+            let Some(name) = name.to_str() else {
+                return Err(CleanupJournalOutcome::Unknown);
+            };
+            if name.starts_with(LOCK_TEMP_PREFIX) || name.starts_with(JOURNAL_TEMP_PREFIX) {
+                if !valid_protocol_temp_name(name) {
+                    return Err(CleanupJournalOutcome::Unknown);
+                }
+                temporaries.push(entry.path());
+            }
+        }
+        if temporaries.len() > MAX_BOOTSTRAP_TEMPS {
+            return Err(CleanupJournalOutcome::Budget);
+        }
+        for path in temporaries {
+            budget.consume()?;
+            let metadata =
+                fs::symlink_metadata(&path).map_err(|_| CleanupJournalOutcome::Unknown)?;
+            if !metadata.file_type().is_file()
+                || metadata.uid() != self.root_identity.uid
+                || metadata.nlink() != 1
+            {
+                return Err(CleanupJournalOutcome::Unknown);
+            }
+            fs::remove_file(path).map_err(|_| CleanupJournalOutcome::Retained)?;
+            fsync(&self.root_fd).map_err(|_| CleanupJournalOutcome::Retained)?;
+        }
+        Ok(())
+    }
+
+    fn scan_candidates(
+        &self,
+        budget: &CleanupBudget,
+    ) -> Result<Vec<StageCandidate>, CleanupJournalOutcome> {
+        let mut candidates = Vec::new();
+        for entry in fs::read_dir(&self.root_path).map_err(|_| CleanupJournalOutcome::Unknown)? {
+            budget.check_time()?;
+            let entry = entry.map_err(|_| CleanupJournalOutcome::Unknown)?;
+            let name = entry.file_name();
+            let Some(name) = name.to_str() else {
+                return Err(CleanupJournalOutcome::Unknown);
+            };
+            if protocol_root_entry(name) {
+                continue;
+            }
+            if let Some(kind) = root_stage_kind(name)? {
+                let candidate = stage_candidate(&self.root_path, &entry.path(), kind)?;
+                admit_candidate(candidate.clone(), budget, &mut candidates)?;
+                if kind == CleanupStageKind::Ownerless {
+                    scan_ownerless_nested_removals(
+                        &self.root_path,
+                        &candidate.path,
+                        budget,
+                        &mut candidates,
+                    )?;
+                }
+                continue;
+            }
+            if name.starts_with(RUNTIME_PREFIX)
+                && entry.file_type().map_err(|_| CleanupJournalOutcome::Unknown)?.is_dir()
+            {
+                scan_nested_stages(
+                    &self.root_path,
+                    &entry.path(),
+                    budget,
+                    &mut candidates,
+                    0,
+                    name.starts_with(QUARANTINE_PREFIX),
+                )?;
+            }
+        }
+        let mut identities = HashSet::new();
+        let mut paths = HashSet::new();
+        for candidate in &candidates {
+            if !identities.insert((candidate.record.device, candidate.record.inode))
+                || !paths.insert(candidate.record.relative_path.clone())
+            {
+                return Err(CleanupJournalOutcome::Conflict);
+            }
+        }
+        Ok(candidates)
+    }
+}
+pub(super) fn scan_nested_stages(
+    root: &Path,
+    directory: &Path,
+    budget: &CleanupBudget,
+    candidates: &mut Vec<StageCandidate>,
+    depth: usize,
+    quarantine: bool,
+) -> Result<(), CleanupJournalOutcome> {
+    if depth > 64 {
+        return Err(CleanupJournalOutcome::Unknown);
+    }
+    let metadata = fs::symlink_metadata(directory).map_err(|_| CleanupJournalOutcome::Unknown)?;
+    if !metadata.is_dir() {
+        return Err(CleanupJournalOutcome::Unknown);
+    }
+    for entry in fs::read_dir(directory).map_err(|_| CleanupJournalOutcome::Unknown)? {
+        budget.check_time()?;
+        let entry = entry.map_err(|_| CleanupJournalOutcome::Unknown)?;
+        let name = entry.file_name();
+        let Some(name) = name.to_str() else {
+            return Err(CleanupJournalOutcome::Unknown);
+        };
+        if let Some(kind) = nested_stage_kind(name, quarantine && depth == 0)? {
+            admit_candidate(stage_candidate(root, &entry.path(), kind)?, budget, candidates)?;
+        } else if name.starts_with(TRASH_RECEIPT_STAGE_PREFIX) {
+            if !quarantine || depth != 0 || !valid_trash_stage_name(name) {
+                return Err(CleanupJournalOutcome::Unknown);
+            }
+            admit_candidate(
+                stage_candidate(root, &entry.path(), CleanupStageKind::TrashReceipt)?,
+                budget,
+                candidates,
+            )?;
+        } else {
+            let entry_metadata =
+                fs::symlink_metadata(entry.path()).map_err(|_| CleanupJournalOutcome::Unknown)?;
+            if depth == 0 && entry_metadata.is_dir() && matches!(name, "payload" | ".sytui-trash") {
+                scan_nested_stages(root, &entry.path(), budget, candidates, depth + 1, quarantine)?;
+            }
+        }
+    }
+    Ok(())
+}
+
+pub(super) fn scan_ownerless_nested_removals(
+    root: &Path,
+    ownerless: &Path,
+    budget: &CleanupBudget,
+    candidates: &mut Vec<StageCandidate>,
+) -> Result<(), CleanupJournalOutcome> {
+    let directory = ownerless.join("directory");
+    let metadata = match fs::symlink_metadata(&directory) {
+        Ok(metadata) if metadata.is_dir() => metadata,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+        Ok(_) | Err(_) => return Err(CleanupJournalOutcome::Unknown),
+    };
+    if metadata.uid() != geteuid().as_raw() {
+        return Err(CleanupJournalOutcome::Unknown);
+    }
+    for entry in fs::read_dir(&directory).map_err(|_| CleanupJournalOutcome::Unknown)? {
+        budget.check_time()?;
+        let entry = entry.map_err(|_| CleanupJournalOutcome::Unknown)?;
+        let name = entry.file_name();
+        let Some(name) = name.to_str() else {
+            return Err(CleanupJournalOutcome::Unknown);
+        };
+        let Some(kind) = nested_stage_kind(name, false)? else {
+            return Err(CleanupJournalOutcome::Unknown);
+        };
+        if kind != CleanupStageKind::Remove {
+            return Err(CleanupJournalOutcome::Unknown);
+        }
+        admit_candidate(stage_candidate(root, &entry.path(), kind)?, budget, candidates)?;
+    }
+    Ok(())
+}
+
+pub(super) fn stage_candidate(
+    root: &Path,
+    path: &Path,
+    kind: CleanupStageKind,
+) -> Result<StageCandidate, CleanupJournalOutcome> {
+    let metadata = fs::symlink_metadata(path).map_err(|_| CleanupJournalOutcome::Unknown)?;
+    let directory = metadata.file_type().is_dir();
+    if !directory && !metadata.file_type().is_file() {
+        return Err(CleanupJournalOutcome::Unknown);
+    }
+    if metadata.uid() != geteuid().as_raw() {
+        return Err(CleanupJournalOutcome::Unknown);
+    }
+    let relative = path.strip_prefix(root).map_err(|_| CleanupJournalOutcome::Unknown)?;
+    let relative_path = relative.to_str().ok_or(CleanupJournalOutcome::Unknown)?.to_owned();
+    if !valid_relative_stage_path(&relative_path, kind) {
+        return Err(CleanupJournalOutcome::Unknown);
+    }
+    Ok(StageCandidate {
+        path: path.to_path_buf(),
+        record: LiveStage {
+            kind,
+            relative_path,
+            device: metadata.dev(),
+            inode: metadata.ino(),
+            directory,
+        },
+    })
+}
+
+pub(super) fn admit_candidate(
+    candidate: StageCandidate,
+    budget: &CleanupBudget,
+    candidates: &mut Vec<StageCandidate>,
+) -> Result<(), CleanupJournalOutcome> {
+    match validate_stage_contents(&candidate.path, &candidate.record, budget) {
+        Ok(()) => candidates.push(candidate),
+        Err(CleanupJournalOutcome::Retained) => {}
+        Err(outcome) => return Err(outcome),
+    }
+    Ok(())
+}

@@ -1,0 +1,512 @@
+#![allow(
+    clippy::expect_used,
+    clippy::unwrap_used,
+    reason = "focused filesystem contract tests require concise setup assertions"
+)]
+
+use std::fs;
+use std::io::{BufRead, BufReader, Write};
+use std::os::unix::fs::{MetadataExt, PermissionsExt, symlink};
+use std::os::unix::process::CommandExt;
+use std::path::{Path, PathBuf};
+use std::process::{Child, Command, Stdio};
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Mutex, MutexGuard};
+use std::time::Duration;
+
+use rustix::process::geteuid;
+
+use super::{encoding::*, model::*, persistence::*, validation::*};
+
+static CASE: AtomicUsize = AtomicUsize::new(0);
+static TEST_MUTEX: Mutex<()> = Mutex::new(());
+
+struct Case {
+    _guard: MutexGuard<'static, ()>,
+    root: PathBuf,
+}
+
+impl Case {
+    fn new(label: &str) -> Self {
+        let guard = TEST_MUTEX.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        let root = std::env::temp_dir().join(format!(
+            "sytui-cleanup-journal-{label}-{}-{}",
+            std::process::id(),
+            CASE.fetch_add(1, Ordering::Relaxed)
+        ));
+        fs::create_dir(&root).expect("create case root");
+        fs::set_permissions(&root, fs::Permissions::from_mode(0o700)).expect("set case root mode");
+        Self { _guard: guard, root }
+    }
+
+    fn remove_stage(&self, suffix: &str) -> PathBuf {
+        let stage = self.root.join(format!("{REMOVE_PREFIX}{suffix}"));
+        fs::create_dir(&stage).expect("create removal stage");
+        let entry = stage.join("entry");
+        fs::create_dir(&entry).expect("create removal entry");
+        let identity = fs::metadata(&entry).expect("removal entry identity");
+        fs::write(stage.join(REMOVE_RECORD), terminal_remove_record(&identity))
+            .expect("write removal record");
+        stage
+    }
+}
+
+fn terminal_remove_record(identity: &fs::Metadata) -> String {
+    format!(
+        "{REMOVE_RECORD_HEADER}\nstate=moved\nowner-pid=1\nowner-start=test\nparent-dev=1\nparent-ino=1\nsource-name=source\nsource-dev={}\nsource-ino={}\nsource-owner=detached\nsource-lock=none\n",
+        identity.dev(),
+        identity.ino()
+    )
+}
+
+impl Drop for Case {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.root);
+    }
+}
+
+fn spawn_helper(mode: &str, root: &Path) -> (Child, BufReader<std::process::ChildStdout>) {
+    let mut child = Command::new(std::env::current_exe().expect("current test executable"))
+        .args(["--exact", "cleanup_journal::tests::subprocess_lock_helper", "--nocapture"])
+        .env("SYTUI_CLEANUP_JOURNAL_HELPER", mode)
+        .env("SYTUI_CLEANUP_JOURNAL_ROOT", root)
+        .stdout(Stdio::piped())
+        .spawn()
+        .expect("spawn cleanup journal helper");
+    let stdout = child.stdout.take().expect("helper stdout");
+    (child, BufReader::new(stdout))
+}
+
+fn read_marker(reader: &mut impl BufRead, marker: &str) {
+    let mut line = String::new();
+    for _ in 0..16 {
+        line.clear();
+        let count = reader.read_line(&mut line).expect("read helper output");
+        assert_ne!(count, 0, "helper exited before marker {marker}");
+        if line.contains(marker) {
+            return;
+        }
+    }
+    panic!("helper did not emit marker {marker}");
+}
+
+#[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the subprocess fixture must publish synchronization markers"
+)]
+fn subprocess_lock_helper() {
+    let Some(mode) = std::env::var_os("SYTUI_CLEANUP_JOURNAL_HELPER") else {
+        return;
+    };
+    let root = PathBuf::from(std::env::var_os("SYTUI_CLEANUP_JOURNAL_ROOT").expect("helper root"));
+    if mode == "try" {
+        let outcome =
+            begin_cleanup_journal(&root).err().map_or("acquired", CleanupJournalOutcome::as_str);
+        println!("OUTCOME:{outcome}");
+        return;
+    }
+    let transaction = begin_cleanup_journal(&root).expect("helper transaction");
+    if mode == "exec" {
+        println!("EXEC");
+        std::io::stdout().flush().expect("flush exec marker");
+        let error = Command::new("/bin/sleep").arg("2").exec();
+        panic!("exec failed: {error}");
+    }
+    println!("HELD");
+    std::io::stdout().flush().expect("flush held marker");
+    std::thread::sleep(Duration::from_secs(30));
+    drop(transaction);
+}
+
+#[test]
+fn same_process_transaction_is_nonblocking_and_reopens_after_drop() {
+    let case = Case::new("same-process");
+    let first = begin_cleanup_journal(&case.root).expect("open first transaction");
+    assert_eq!(begin_cleanup_journal(&case.root).err(), Some(CleanupJournalOutcome::Busy));
+    drop(first);
+    let reopened = begin_cleanup_journal(&case.root).expect("reopen transaction");
+    assert_eq!(reopened.journal.generation, 1);
+}
+
+#[test]
+fn two_and_three_process_contention_releases_after_crash() {
+    let case = Case::new("processes");
+    let (mut holder, mut holder_output) = spawn_helper("hold", &case.root);
+    read_marker(&mut holder_output, "HELD");
+    assert_eq!(begin_cleanup_journal(&case.root).err(), Some(CleanupJournalOutcome::Busy));
+    let (mut contender, mut contender_output) = spawn_helper("try", &case.root);
+    read_marker(&mut contender_output, "OUTCOME:busy");
+    assert!(contender.wait().expect("wait contender").success());
+    holder.kill().expect("crash lock holder");
+    let _ = holder.wait().expect("wait crashed holder");
+    let reopened = begin_cleanup_journal(&case.root).expect("lock released after crash");
+    drop(reopened);
+}
+
+#[test]
+fn close_on_exec_prevents_child_lock_inheritance() {
+    let case = Case::new("cloexec");
+    let (mut child, mut output) = spawn_helper("exec", &case.root);
+    read_marker(&mut output, "EXEC");
+    let mut acquired = None;
+    for _ in 0..100_000 {
+        match begin_cleanup_journal(&case.root) {
+            Ok(transaction) => {
+                acquired = Some(transaction);
+                break;
+            }
+            Err(CleanupJournalOutcome::Busy) => {
+                std::thread::yield_now();
+            }
+            Err(outcome) => panic!("unexpected exec contention outcome: {outcome:?}"),
+        }
+    }
+    assert!(acquired.is_some(), "exec child inherited the cleanup lock");
+    drop(acquired);
+    assert!(child.wait().expect("wait exec child").success());
+}
+
+#[test]
+fn reserve_commit_and_finalize_are_durable() {
+    let case = Case::new("lifecycle");
+    let mut transaction = begin_cleanup_journal(&case.root).expect("open transaction");
+    assert_eq!(
+        transaction.reserve(CleanupStageKind::Remove).outcome,
+        CleanupJournalOutcome::Retained
+    );
+    let stage = case.remove_stage("lifecycle");
+    let identity = fs::metadata(&stage).expect("stage metadata");
+    assert_eq!(
+        transaction.commit(CleanupStageKind::Remove, identity.dev(), identity.ino()).outcome,
+        CleanupJournalOutcome::Retained
+    );
+    assert_eq!(
+        transaction.finalize(identity.dev(), identity.ino()).outcome,
+        CleanupJournalOutcome::Retained
+    );
+    fs::remove_dir(stage.join("entry")).expect("family finalizer removes entry");
+    fs::remove_file(stage.join(REMOVE_RECORD)).expect("family finalizer removes record");
+    fs::remove_dir(&stage).expect("family finalizer removes stage");
+    assert_eq!(
+        transaction.finalize(identity.dev(), identity.ino()).outcome,
+        CleanupJournalOutcome::Disposed
+    );
+    assert!(!stage.exists());
+    drop(transaction);
+    let mut reopened = begin_cleanup_journal(&case.root).expect("reopen transaction");
+    assert_eq!(reopened.reconcile().outcome, CleanupJournalOutcome::Disposed);
+    assert_eq!(reopened.journal.live.len(), 0);
+}
+
+#[test]
+fn migrates_one_recognized_stage_per_durable_pass() {
+    let case = Case::new("migration");
+    let first = case.remove_stage("first");
+    let second = case.remove_stage("second");
+    let mut transaction = begin_cleanup_journal(&case.root).expect("open transaction");
+    assert_eq!(transaction.reconcile().outcome, CleanupJournalOutcome::Budget);
+    assert_eq!(transaction.journal.live.len(), 1);
+    drop(transaction);
+    fs::remove_dir_all(&first).expect("first family finalizer");
+    fs::remove_dir_all(&second).expect("second family finalizer");
+    for _ in 0..4 {
+        let mut pass = begin_cleanup_journal(&case.root).expect("resume transaction");
+        let outcome = pass.reconcile().outcome;
+        drop(pass);
+        if outcome == CleanupJournalOutcome::Disposed {
+            break;
+        }
+    }
+    assert!(!first.exists());
+    assert!(!second.exists());
+}
+
+#[test]
+fn rejects_malformed_or_foreign_entries_without_mutation() {
+    let case = Case::new("foreign");
+    let malformed = case.root.join(format!("{REMOVE_PREFIX}bad-name"));
+    fs::create_dir(&malformed).expect("create malformed stage");
+    fs::write(case.root.join("foreign"), b"preserve").expect("write foreign entry");
+    let mut transaction = begin_cleanup_journal(&case.root).expect("open transaction");
+    assert_eq!(transaction.reconcile().outcome, CleanupJournalOutcome::Unknown);
+    assert!(malformed.exists());
+    assert!(case.root.join("foreign").exists());
+}
+
+#[test]
+fn leaves_stage_shaped_content_outside_exact_legacy_locations_untouched() {
+    let case = Case::new("nested-malicious");
+    let nested = case
+        .root
+        .join("sytui-node-worker-2000000000-runtime")
+        .join("payload")
+        .join("user")
+        .join(format!("{REMOVE_PREFIX}malicious"));
+    fs::create_dir_all(&nested).expect("create nested stage-shaped content");
+    fs::write(nested.join("marker"), b"preserve").expect("write nested marker");
+    let mut transaction = begin_cleanup_journal(&case.root).expect("open transaction");
+    assert_eq!(transaction.reconcile().outcome, CleanupJournalOutcome::Disposed);
+    assert_eq!(fs::read(nested.join("marker")).expect("read nested marker"), b"preserve");
+}
+
+#[test]
+fn rejects_symlinked_stage_entries_without_following_them() {
+    let case = Case::new("symlink-stage");
+    let target = case.root.join("target");
+    fs::create_dir(&target).expect("create symlink target");
+    let target_identity = fs::metadata(&target).expect("target identity");
+    let stage = case.root.join(format!("{REMOVE_PREFIX}symlink"));
+    fs::create_dir(&stage).expect("create symlink stage");
+    symlink(&target, stage.join("entry")).expect("create staged symlink");
+    fs::write(stage.join(REMOVE_RECORD), terminal_remove_record(&target_identity))
+        .expect("write symlink record");
+    let mut transaction = begin_cleanup_journal(&case.root).expect("open transaction");
+    assert_eq!(transaction.reconcile().outcome, CleanupJournalOutcome::Unknown);
+    assert!(
+        stage.join("entry").symlink_metadata().expect("symlink metadata").file_type().is_symlink()
+    );
+    assert!(target.exists());
+}
+
+#[test]
+fn rejects_malformed_temporary_and_unterminated_records() {
+    let malformed = Case::new("malformed-temp");
+    let stage = malformed.remove_stage("temporary");
+    fs::write(stage.join(format!("{REMOVE_RECORD_TEMP_PREFIX}bad")), b"residue")
+        .expect("write malformed temporary");
+    let mut transaction = begin_cleanup_journal(&malformed.root).expect("open transaction");
+    assert_eq!(transaction.reconcile().outcome, CleanupJournalOutcome::Unknown);
+    drop(transaction);
+    drop(malformed);
+
+    let unterminated = Case::new("unterminated-record");
+    let stage = unterminated.remove_stage("unterminated");
+    let record = fs::read_to_string(stage.join(REMOVE_RECORD)).expect("read record");
+    fs::write(stage.join(REMOVE_RECORD), record.trim_end()).expect("truncate record newline");
+    let mut transaction =
+        begin_cleanup_journal(&unterminated.root).expect("open unterminated transaction");
+    assert_eq!(transaction.reconcile().outcome, CleanupJournalOutcome::Unknown);
+}
+
+#[test]
+fn resumes_nested_ownerless_removal_before_finalizing_its_container() {
+    let case = Case::new("ownerless-crash");
+    let source = case.root.join("source");
+    fs::create_dir(&source).expect("create ownerless source");
+    let source_identity = fs::metadata(&source).expect("ownerless source identity");
+    let ownerless = case.root.join(format!(
+        "{OWNERLESS_PREFIX}{}-{}-crash",
+        source_identity.dev(),
+        source_identity.ino()
+    ));
+    let mut ownerless_transaction =
+        begin_cleanup_journal(&case.root).expect("open ownerless transaction");
+    assert_eq!(
+        ownerless_transaction.reserve(CleanupStageKind::Ownerless).outcome,
+        CleanupJournalOutcome::Retained
+    );
+    fs::create_dir(&ownerless).expect("create ownerless stage");
+    fs::rename(&source, ownerless.join("directory")).expect("stage ownerless directory");
+    let ownerless_identity = fs::metadata(&ownerless).expect("ownerless stage identity");
+    assert_eq!(
+            ownerless_transaction
+                .commit(
+                    CleanupStageKind::Ownerless,
+                    ownerless_identity.dev(),
+                    ownerless_identity.ino(),
+                )
+                .outcome,
+            CleanupJournalOutcome::Retained
+        );
+    drop(ownerless_transaction);
+
+    let mut removal_transaction =
+        begin_cleanup_journal(&case.root).expect("open nested removal transaction");
+    assert_eq!(
+        removal_transaction.reserve(CleanupStageKind::Remove).outcome,
+        CleanupJournalOutcome::Retained
+    );
+    let nested = ownerless.join("directory").join(format!("{REMOVE_PREFIX}nested"));
+    fs::create_dir(&nested).expect("create nested removal stage");
+    let nested_entry = nested.join("entry");
+    fs::create_dir(&nested_entry).expect("create nested removal entry");
+    let nested_source = fs::metadata(&nested_entry).expect("nested source identity");
+    fs::write(nested.join(REMOVE_RECORD), terminal_remove_record(&nested_source))
+        .expect("write nested removal record");
+    let nested_identity = fs::metadata(&nested).expect("nested stage identity");
+    assert_eq!(
+        removal_transaction
+            .commit(CleanupStageKind::Remove, nested_identity.dev(), nested_identity.ino(),)
+            .outcome,
+        CleanupJournalOutcome::Retained
+    );
+    drop(removal_transaction);
+
+    let mut resumed = begin_cleanup_journal(&case.root).expect("resume crashed transaction");
+    assert_eq!(resumed.reconcile().outcome, CleanupJournalOutcome::Retained);
+    assert_eq!(
+        resumed.journal.cursor,
+        Some(CleanupCursor { device: nested_identity.dev(), inode: nested_identity.ino() })
+    );
+    fs::remove_dir(&nested_entry).expect("finalize nested entry");
+    fs::remove_file(nested.join(REMOVE_RECORD)).expect("finalize nested record");
+    fs::remove_dir(&nested).expect("finalize nested stage");
+    assert_eq!(
+        resumed.finalize(nested_identity.dev(), nested_identity.ino()).outcome,
+        CleanupJournalOutcome::Disposed
+    );
+    fs::remove_dir(ownerless.join("directory")).expect("finalize ownerless payload");
+    fs::remove_dir(&ownerless).expect("finalize ownerless container");
+    assert_eq!(
+        resumed.finalize(ownerless_identity.dev(), ownerless_identity.ino()).outcome,
+        CleanupJournalOutcome::Disposed
+    );
+}
+
+#[test]
+fn resumes_a_journal_larger_than_one_operation_budget() {
+    let case = Case::new("budget");
+    let mut transaction = begin_cleanup_journal(&case.root).expect("open transaction");
+    transaction.journal.live = (0..(MAX_CLEANUP_OPERATIONS + 32))
+        .map(|index| LiveStage {
+            kind: CleanupStageKind::Remove,
+            relative_path: format!("{REMOVE_PREFIX}missing{index}"),
+            device: index as u64 + 1,
+            inode: index as u64 + 1,
+            directory: true,
+        })
+        .collect();
+    transaction.publish().expect("publish oversized journal");
+    drop(transaction);
+    let mut outcome = CleanupJournalOutcome::Budget;
+    for _ in 0..4 {
+        let mut resumed = begin_cleanup_journal(&case.root).expect("resume transaction");
+        outcome = resumed.reconcile().outcome;
+        drop(resumed);
+        if outcome == CleanupJournalOutcome::Disposed {
+            break;
+        }
+    }
+    assert_eq!(outcome, CleanupJournalOutcome::Disposed);
+}
+
+#[test]
+fn rejects_any_existing_corrupt_generation() {
+    let case = Case::new("corruption");
+    let mut transaction = begin_cleanup_journal(&case.root).expect("open transaction");
+    transaction.journal.reserved.push(CleanupStageKind::Remove);
+    transaction.publish().expect("publish second generation");
+    let newest = transaction.journal.generation;
+    drop(transaction);
+    fs::write(case.root.join(journal_slot_name((newest % 2) as usize)), b"corrupt\n")
+        .expect("corrupt newest slot");
+    assert_eq!(begin_cleanup_journal(&case.root).err(), Some(CleanupJournalOutcome::Unknown));
+}
+
+#[test]
+fn accepts_a_new_dual_slot_bootstrap_on_reopen() {
+    let case = Case::new("dual-slot-bootstrap");
+    let transaction = begin_cleanup_journal(&case.root).expect("bootstrap transaction");
+    assert!(case.root.join(journal_slot_name(0)).exists());
+    assert!(case.root.join(journal_slot_name(1)).exists());
+    drop(transaction);
+    let reopened = begin_cleanup_journal(&case.root).expect("reopen dual-slot bootstrap");
+    assert_eq!(reopened.journal.generation, 1);
+}
+
+#[test]
+fn rejects_either_missing_slot_after_second_generation() {
+    for slot in 0..JOURNAL_SLOT_COUNT {
+        let case = Case::new(&format!("missing-slot-after-second-{slot}"));
+        let mut transaction = begin_cleanup_journal(&case.root).expect("bootstrap transaction");
+        transaction.publish().expect("publish second generation");
+        assert_eq!(transaction.journal.generation, 2);
+        drop(transaction);
+
+        fs::remove_file(case.root.join(journal_slot_name(slot))).expect("remove journal slot");
+        assert_eq!(begin_cleanup_journal(&case.root).err(), Some(CleanupJournalOutcome::Unknown));
+    }
+}
+
+#[test]
+fn rejects_a_legacy_sole_generation_one_slot() {
+    let case = Case::new("legacy-sole-generation-one");
+    let transaction = begin_cleanup_journal(&case.root).expect("bootstrap transaction");
+    drop(transaction);
+    fs::remove_file(case.root.join(journal_slot_name(0))).expect("remove bootstrap slot");
+    assert_eq!(begin_cleanup_journal(&case.root).err(), Some(CleanupJournalOutcome::Unknown));
+}
+
+#[test]
+fn rejects_newer_schema_and_root_mismatch() {
+    let case = Case::new("schema");
+    let transaction = begin_cleanup_journal(&case.root).expect("open transaction");
+    let mut newer = transaction.journal.clone();
+    newer.version = JOURNAL_VERSION + 1;
+    let envelope = JournalEnvelope {
+        checksum: payload_checksum(&newer).expect("checksum newer journal"),
+        payload: newer,
+    };
+    let newer_path = case.root.join(journal_slot_name(0));
+    fs::write(&newer_path, serde_json::to_vec(&envelope).expect("serialize newer journal"))
+        .expect("write newer journal");
+    fs::set_permissions(&newer_path, fs::Permissions::from_mode(0o600))
+        .expect("set newer journal mode");
+    drop(transaction);
+    assert_eq!(begin_cleanup_journal(&case.root).err(), Some(CleanupJournalOutcome::Unknown));
+}
+
+#[test]
+fn enforces_checked_reserved_and_live_capacity() {
+    let case = Case::new("capacity");
+    let mut transaction = begin_cleanup_journal(&case.root).expect("open transaction");
+    transaction.journal.reserved = vec![CleanupStageKind::Remove; MAX_STAGE_TRANSACTIONS - 1];
+    assert_eq!(validate_journal(&transaction.journal), Ok(()));
+    transaction.journal.reserved.push(CleanupStageKind::Ownerless);
+    assert_eq!(validate_journal(&transaction.journal), Ok(()));
+    transaction.journal.reserved.push(CleanupStageKind::OwnerBackup);
+    assert_eq!(validate_journal(&transaction.journal), Err(SlotProblem::Cap));
+}
+
+#[test]
+fn lock_and_journal_files_have_fixed_private_modes() {
+    let case = Case::new("modes");
+    let transaction = begin_cleanup_journal(&case.root).expect("open transaction");
+    let lock = fs::symlink_metadata(case.root.join(LOCK_FILE)).expect("lock metadata");
+    let slot =
+        fs::symlink_metadata(case.root.join(journal_slot_name(1))).expect("journal metadata");
+    assert_eq!(lock.mode() & 0o777, 0o600);
+    assert_eq!(lock.nlink(), 1);
+    assert_eq!(slot.mode() & 0o777, 0o600);
+    assert_eq!(slot.nlink(), 1);
+    assert_eq!(lock.uid(), geteuid().as_raw());
+    drop(transaction);
+}
+
+#[test]
+fn recovers_bounded_bootstrap_temps_only_after_lock_acquisition() {
+    let case = Case::new("bootstrap-temp");
+    let temporary = case.root.join(format!("{LOCK_TEMP_PREFIX}999-1"));
+    fs::write(&temporary, b"interrupted bootstrap").expect("write bootstrap temp");
+    fs::set_permissions(&temporary, fs::Permissions::from_mode(0o600))
+        .expect("set bootstrap temp mode");
+    let mut transaction = begin_cleanup_journal(&case.root).expect("bootstrap transaction");
+    assert!(temporary.exists(), "begin must not mutate residue before reconcile");
+    assert_eq!(transaction.reconcile().outcome, CleanupJournalOutcome::Disposed);
+    assert!(!temporary.exists());
+}
+
+#[test]
+fn never_reinitializes_an_existing_lock_after_both_slots_disappear() {
+    let case = Case::new("missing-slots");
+    let transaction = begin_cleanup_journal(&case.root).expect("bootstrap transaction");
+    drop(transaction);
+    for slot in 0..JOURNAL_SLOT_COUNT {
+        let path = case.root.join(journal_slot_name(slot));
+        if path.exists() {
+            fs::remove_file(path).expect("remove journal slot");
+        }
+    }
+    assert_eq!(begin_cleanup_journal(&case.root).err(), Some(CleanupJournalOutcome::Unknown));
+}
