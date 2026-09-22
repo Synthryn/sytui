@@ -10,6 +10,7 @@ import { graphemeMetrics, graphemeSegments } from "@sytui/controllers";
 import { supportsCanonicalNodeVersion } from "../../../scripts/release-package-contract.mjs";
 import { isSuccessfulConptyExit } from "./packed-conpty-exit.mjs";
 import {
+  completedFrameVisible,
   createPtyResizePipe,
   createPtyResizeWriter,
   expectAnsiVisibleText,
@@ -311,9 +312,14 @@ void test("Expect text matching stops at synchronized frame boundaries", () => {
   assert.equal(result.status, 0, result.stderr);
 });
 
-void test("completed frame matching does not reuse text from the previous frame", () => {
-  const output = `viewport 40x8${FRAME_END}keyboard waiting${FRAME_END}`;
-  assert.doesNotMatch(latestCompletedTerminalFrameVisible(output), /viewport 40x8/u);
+void test("PTY phase matching cannot assemble visible text across completed frames", () => {
+  const splitViewport = `view${FRAME_END}port${FRAME_END}`;
+  assert.doesNotMatch(
+    completedFrameVisible(splitViewport, FRAME_END, terminalVisible),
+    /viewport/u,
+  );
+  const ansiViewport = `v\u001b[3;4Hi\u001b[0;31mewport${FRAME_END}`;
+  assert.match(completedFrameVisible(ansiViewport, FRAME_END, terminalVisible), /viewport/u);
 });
 
 void test(
@@ -957,7 +963,7 @@ function runWithNodePty(module, scenario) {
     }, TIMEOUT_MS);
     terminal.onData((chunk) => {
       output += chunk;
-      const visible = completedTerminalVisible(output);
+      const visible = completedFrameVisible(output, FRAME_END, terminalVisible);
       if (phase === "initial" && visible.includes("viewport 80x24")) {
         phase = "resize";
         terminal.resize(40, 8);
@@ -1000,7 +1006,7 @@ function runWithNodePty(module, scenario) {
         scenario.mode === "job-control" &&
         phase === "resumed" &&
         countOccurrences(output, FRAME_END) > resumeFrameBaseline &&
-        latestCompletedTerminalFrameVisible(output).includes("viewport 40x8")
+        visible.includes("viewport 40x8")
       ) {
         phase = "second-resize";
         terminal.resize(20, 30);
@@ -1054,20 +1060,32 @@ function runWithExpect(scenario, resizePipe) {
 
 function runWithScript(scenario, scriptExecutable = "script", timeoutMs = TIMEOUT_MS) {
   const temporaryDirectory = mkdtempSync(join(tmpdir(), "sytui-pty-smoke-"));
-  const resizePipe = createPtyResizePipe(temporaryDirectory);
+  let resizePipe;
   let resizeWriter;
   try {
+    resizePipe = createPtyResizePipe(temporaryDirectory);
     resizeWriter = createPtyResizeWriter(resizePipe);
   } catch (error) {
     rmSync(temporaryDirectory, { force: true, recursive: true });
     return Promise.resolve({ error, signal: null, status: null, stderr: "", stdout: "" });
   }
   return new Promise((resolve) => {
-    const child = spawn(scriptExecutable, scriptArguments(scenario, resizePipe), {
-      cwd: EXAMPLE_ROOT,
-      env: { ...process.env, COLORTERM: "", NO_COLOR: "", TERM: "xterm-256color" },
-      stdio: ["pipe", "pipe", "pipe"],
-    });
+    let child;
+    try {
+      child = spawn(scriptExecutable, scriptArguments(scenario, resizePipe), {
+        cwd: EXAMPLE_ROOT,
+        env: { ...process.env, COLORTERM: "", NO_COLOR: "", TERM: "xterm-256color" },
+        stdio: ["pipe", "pipe", "pipe"],
+      });
+    } catch (error) {
+      try {
+        resizeWriter.destroy();
+      } finally {
+        rmSync(temporaryDirectory, { force: true, recursive: true });
+      }
+      resolve({ error, signal: null, status: null, stderr: "", stdout: "" });
+      return;
+    }
     let stdout = "";
     let stderr = "";
     let phase = "first-frame";
@@ -1095,7 +1113,7 @@ function runWithScript(scenario, scriptExecutable = "script", timeoutMs = TIMEOU
     child.stderr.setEncoding("utf8");
     child.stdout.on("data", (chunk) => {
       stdout += chunk;
-      const visible = completedTerminalVisible(stdout);
+      const visible = completedFrameVisible(stdout, FRAME_END, terminalVisible);
       if (phase === "first-frame" && visible.includes("viewport 80x24")) {
         phase = "resize";
         writeResize("40 8\n");
@@ -1216,20 +1234,6 @@ function ptyAppCommand(mode) {
   if (mode !== "q") commandArguments.push(`--${mode}`);
   const command = commandArguments.map(shellWord).join(" ");
   return `exec ${command}`;
-}
-
-function completedTerminalVisible(output) {
-  const end = output.lastIndexOf(FRAME_END);
-  return end < 0 ? "" : terminalVisible(output.slice(0, end + FRAME_END.length));
-}
-
-function latestCompletedTerminalFrameVisible(output) {
-  const end = output.lastIndexOf(FRAME_END);
-  if (end < 0) return "";
-  const previousEnd = output.lastIndexOf(FRAME_END, end - FRAME_END.length);
-  return terminalVisible(
-    output.slice(previousEnd < 0 ? 0 : previousEnd + FRAME_END.length, end + FRAME_END.length),
-  );
 }
 
 function stripTerminalBytes(value) {

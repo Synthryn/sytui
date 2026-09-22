@@ -13,18 +13,30 @@ export function createPtyResizePipe(directory) {
 }
 
 export function createPtyResizeWriter(path) {
-  // An O_RDWR nonblocking open cannot wait for a reader that may never start.
-  let descriptor = openSync(path, constants.O_RDWR | constants.O_NONBLOCK);
+  let reader = openSync(path, constants.O_RDONLY | constants.O_NONBLOCK);
+  let writer;
+  try {
+    writer = openSync(path, constants.O_WRONLY | constants.O_NONBLOCK);
+  } catch (error) {
+    closeSync(reader);
+    reader = undefined;
+    throw error;
+  }
   const close = () => {
-    if (descriptor === undefined) return;
-    const current = descriptor;
-    descriptor = undefined;
-    closeSync(current);
+    const currentWriter = writer;
+    const currentReader = reader;
+    writer = undefined;
+    reader = undefined;
+    try {
+      if (currentWriter !== undefined) closeSync(currentWriter);
+    } finally {
+      if (currentReader !== undefined) closeSync(currentReader);
+    }
   };
   const write = (value) => {
-    if (descriptor === undefined) throw new Error("PTY resize writer is closed");
+    if (writer === undefined) throw new Error("PTY resize writer is closed");
     const bytes = Buffer.from(value);
-    const written = writeSync(descriptor, bytes);
+    const written = writeSync(writer, bytes);
     if (written !== bytes.length) throw new Error("PTY resize command was not fully written");
   };
   return {
@@ -38,6 +50,16 @@ export function createPtyResizeWriter(path) {
     },
     write,
   };
+}
+
+export function completedFrameVisible(output, frameEnd, visibleText) {
+  const frameEndIndex = output.lastIndexOf(frameEnd);
+  if (frameEndIndex < 0) return "";
+  let previousFrameEnd = output.lastIndexOf(frameEnd, frameEndIndex - frameEnd.length);
+  if (previousFrameEnd === frameEndIndex) previousFrameEnd = -1;
+  const frameStart = previousFrameEnd < 0 ? 0 : previousFrameEnd + frameEnd.length;
+  const completedFrame = output.slice(frameStart, frameEndIndex + frameEnd.length);
+  return visibleText(completedFrame);
 }
 
 export function ptyResizeCommand(path, count) {

@@ -7,6 +7,7 @@ import { promisify } from "node:util";
 import { fileURLToPath } from "node:url";
 import { packagedClosureArchives } from "../../../scripts/packaged-closure.mjs";
 import {
+  completedFrameVisible,
   createPtyResizePipe,
   createPtyResizeWriter,
   expectAnsiVisibleText,
@@ -265,7 +266,7 @@ function runPackedNodePty(temporaryDirectory, installedProgram, runtimeCommand) 
     };
     terminal.onData((chunk) => {
       output += chunk;
-      const visible = completedTerminalVisible(output);
+      const visible = completedFrameVisible(output, FRAME_END, stripTerminalBytes);
       if (phase === "first-frame" && visible.includes("viewport 80x24")) {
         phase = "resized";
         terminal.resize(40, 8);
@@ -334,11 +335,18 @@ function runPackedScript(temporaryDirectory, installedProgram, runtimeCommand) {
       ? ["-qefc", command, "/dev/null"]
       : ["-q", "/dev/null", "sh", "-c", command];
   return new Promise((resolvePromise, reject) => {
-    const child = spawn("script", argumentsForScript, {
-      cwd: temporaryDirectory,
-      env: { ...process.env, COLORTERM: "", NO_COLOR: "", TERM: "xterm-256color" },
-      stdio: ["pipe", "pipe", "pipe"],
-    });
+    let child;
+    try {
+      child = spawn("script", argumentsForScript, {
+        cwd: temporaryDirectory,
+        env: { ...process.env, COLORTERM: "", NO_COLOR: "", TERM: "xterm-256color" },
+        stdio: ["pipe", "pipe", "pipe"],
+      });
+    } catch (error) {
+      resizeWriter.destroy();
+      reject(error);
+      return;
+    }
     let output = "";
     let phase = "first-frame";
     let settled = false;
@@ -372,7 +380,7 @@ function runPackedScript(temporaryDirectory, installedProgram, runtimeCommand) {
     child.stderr.setEncoding("utf8");
     child.stdout.on("data", (chunk) => {
       output += chunk;
-      const visible = completedTerminalVisible(output);
+      const visible = completedFrameVisible(output, FRAME_END, stripTerminalBytes);
       if (phase === "first-frame" && visible.includes("viewport 80x24")) {
         phase = "resized";
         writeResize("40 8\n", true);
@@ -701,11 +709,6 @@ process.stdout.write(JSON.stringify(records));
 
 function stripTerminalBytes(value) {
   return value.replaceAll(ANSI_CSI, "").replaceAll("\r", "");
-}
-
-function completedTerminalVisible(output) {
-  const end = output.lastIndexOf(FRAME_END);
-  return end < 0 ? "" : stripTerminalBytes(output.slice(0, end + FRAME_END.length));
 }
 
 function ambientRoute() {
