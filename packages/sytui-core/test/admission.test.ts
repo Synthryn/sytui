@@ -41,14 +41,9 @@ class IterationCountingSet extends Set<string> {
   iteratedIds = 0;
 
   override [Symbol.iterator](): SetIterator<string> {
-    const iterator = super[Symbol.iterator]();
-    const next = iterator.next.bind(iterator);
-    iterator.next = () => {
-      const result = next();
-      if (!result.done) this.iteratedIds += 1;
-      return result;
-    };
-    return iterator;
+    return countIteratorVisits(super[Symbol.iterator](), () => {
+      this.iteratedIds += 1;
+    });
   }
 
   override values(): SetIterator<string> {
@@ -58,6 +53,35 @@ class IterationCountingSet extends Set<string> {
   override keys(): SetIterator<string> {
     return this[Symbol.iterator]();
   }
+
+  override entries(): SetIterator<[string, string]> {
+    return countIteratorVisits(super.entries(), () => {
+      this.iteratedIds += 1;
+    });
+  }
+
+  override forEach(
+    callbackfn: (value: string, key: string, set: Set<string>) => void,
+    thisArg?: unknown,
+  ): void {
+    super.forEach((value, key) => {
+      this.iteratedIds += 1;
+      callbackfn.call(thisArg, value, key, this);
+    });
+  }
+}
+
+function countIteratorVisits<Value>(
+  iterator: SetIterator<Value>,
+  onVisit: () => void,
+): SetIterator<Value> {
+  const next = iterator.next.bind(iterator);
+  iterator.next = () => {
+    const result = next();
+    if (!result.done) onVisit();
+    return result;
+  };
+  return iterator;
 }
 
 function isRecord(value: unknown): value is FixtureRecord {
@@ -165,6 +189,25 @@ function requireSuccess<Value>(result: ContractResult<Value>): Value {
 }
 
 describe("SyTUI semantic admission", () => {
+  it("counts historical IDs traversed through Set materialization, entries, and forEach", () => {
+    const materialized = new IterationCountingSet(["1", "2"]);
+    expect([...materialized]).toEqual(["1", "2"]);
+    expect(materialized.iteratedIds).toBe(2);
+
+    const entries = new IterationCountingSet(["1", "2"]);
+    expect([...entries.entries()]).toEqual([
+      ["1", "1"],
+      ["2", "2"],
+    ]);
+    expect(entries.iteratedIds).toBe(2);
+
+    const visited = new IterationCountingSet(["1", "2"]);
+    const values: string[] = [];
+    visited.forEach((value) => values.push(value));
+    expect(values).toEqual(["1", "2"]);
+    expect(visited.iteratedIds).toBe(2);
+  });
+
   it("accepts the current core revision and rejects a stale scene revision", () => {
     expect(baseScene.spec).toEqual({
       contractId: "sytui.core",
