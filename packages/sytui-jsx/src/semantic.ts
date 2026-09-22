@@ -613,6 +613,7 @@ function declaredStyle(
     focusWithin: committed?.focusWithin ?? (state.focusedNodeId === null ? false : focusWithin),
     hover: committed?.hover ?? false,
     selected: semanticSelected ?? committed?.selected ?? false,
+    checked: semanticStateBoolean(element, "checked") ?? committed?.checked ?? false,
   });
   const resolved = hasStatefulStyle(styleState) ? compile(styleState) : baseline;
   if (resolved === undefined) return [DEFAULT_STYLE, undefined, Object.freeze([]), styleState];
@@ -628,6 +629,7 @@ function declaredStyle(
 const hasStatefulStyle = (state: StyleState): boolean =>
   state.focus ||
   state.focusWithin ||
+  state.checked === true ||
   state.hover ||
   state.selected ||
   state.active ||
@@ -683,7 +685,7 @@ function semanticStateValue(
 
 function semanticStateBoolean(
   element: UIElement,
-  key: "disabled" | "selected",
+  key: "checked" | "disabled" | "selected",
 ): boolean | undefined {
   const source = recordValue(element.props.semantics);
   const state = recordValue(source?.state);

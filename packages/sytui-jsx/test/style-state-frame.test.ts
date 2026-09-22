@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 
-import { DEFAULT_THEME, createStyleStateSnapshot, type StyleTheme } from "@sytui/core";
+import {
+  compileStyle,
+  DEFAULT_THEME,
+  createStyleStateSnapshot,
+  type StyleTheme,
+} from "@sytui/core";
 import {
   Overlay,
   Text,
@@ -91,7 +96,37 @@ function requireSemanticArtifacts(result: ReturnType<typeof semanticArtifactsFor
   return result.value;
 }
 
+function requireCompiledStyle(result: ReturnType<typeof compileStyle>) {
+  if (!result.ok) throw new Error(result.error.code);
+  return result.value.style;
+}
+
 describe("stateful semantic style projection", () => {
+  it.each([true, false])(
+    "matches core checked utility compilation for semantic state %s",
+    (checked) => {
+      const className = "bg-surface checked:bg-accent";
+      const projection = requireProjection(
+        lowerSemanticTreeWithMetadata(
+          jsx(Text, {
+            id: "checked",
+            text: "checked",
+            className,
+            semantics: { role: "checkbox", state: { checked } },
+          }),
+          { ...options, theme },
+        ),
+      );
+      const projected = required(
+        projection.scene.nodes.find((node) => node.semantics?.role === "checkbox"),
+        "checkbox semantic node",
+      );
+      const direct = requireCompiledStyle(compileStyle({ className, state: { checked }, theme }));
+
+      expect(projected.style.paint).toEqual(direct.paint);
+    },
+  );
+
   it("lowers committed interaction state into focus, selected, and disabled paints", () => {
     const baseline = requireProjection(lowerSemanticTreeWithMetadata(element, options));
     const focusId = nodeId(baseline, "focus");
