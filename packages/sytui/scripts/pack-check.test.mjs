@@ -509,6 +509,6 @@ test("packed lifecycle contract serializes trapped and restarted turns", () => {
   );
   assert.match(
     PACKED_EXTENSION_HOST_CONTRACT,
-    /lifecycleHost\.dispatch\(\s*serializeCanonicalJson\(\{[\s\S]*generation: "2"/u,
+    /const lifecycleSecondTurn = await lifecycleHost\.dispatch\(\s*serializeCanonicalJson\(\{\s*instanceId: "packed\.instance",\s*generation: "2"/u,
   );
 });
