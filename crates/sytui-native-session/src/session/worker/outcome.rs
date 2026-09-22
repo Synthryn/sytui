@@ -343,7 +343,7 @@ pub(crate) fn publish_worker_panic(
             take_queued_worker_panic_outcomes(&mut guard, &error).unwrap_or_default();
         if let Some(transaction) = active_commit {
             guard.completed.push_back(CompletedCommit::Error(CommitFailure {
-                error: error.clone(),
+                error,
                 transaction: Some(transaction),
                 recovery_required: false,
             }));

@@ -274,7 +274,6 @@ impl WakeDispatchHook {
     }
 
     #[cfg(test)]
-    #[cfg(test)]
     pub(crate) fn panic_worker_at(&self, operation: WorkerOperationKind, point: WorkerPanicPoint) {
         if let Some(hook) = self.worker_panic.as_ref() {
             hook.panic_at(operation, point);

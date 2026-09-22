@@ -14,6 +14,12 @@ fn worker_panic_session(
     (NativeSession::with_event_limit_and_wake_hook(8, wake_hook), worker_panic)
 }
 
+#[expect(
+    clippy::expect_used,
+    clippy::unwrap_used,
+    clippy::too_many_lines,
+    reason = "The fault matrix keeps settlement assertions together for each injected operation and phase."
+)]
 fn assert_worker_panic_settlement(
     operation: crate::WorkerOperationKind,
     point: crate::WorkerPanicPoint,
@@ -95,20 +101,20 @@ fn assert_worker_panic_settlement(
     }
     assert_eq!(session.pending_events_handle().expect("no extra commit outcome"), 0);
 
-    let input_count = match operation {
-        crate::WorkerOperationKind::Commit => 2,
-        crate::WorkerOperationKind::Input | crate::WorkerOperationKind::Resize => 3,
+    let (input_count, input_limit) = match operation {
+        crate::WorkerOperationKind::Commit => (2_usize, 2_u32),
+        crate::WorkerOperationKind::Input | crate::WorkerOperationKind::Resize => (3_usize, 3_u32),
     };
     wait_for_ready_input_count(&session, input_count);
     let input = session
-        .drain_input_events_with_provenance_handle(input_count as u32)
+        .drain_input_events_with_provenance_handle(input_limit)
         .expect("every input admission has one outcome");
     assert_eq!(input.events.len(), input_count);
     assert_eq!(input.admissions.len(), input_count);
     let unavailable_count = match (operation, point) {
-        (crate::WorkerOperationKind::Commit, _) => 2,
+        (crate::WorkerOperationKind::Commit, _)
+        | (_, crate::WorkerPanicPoint::AfterPublication | crate::WorkerPanicPoint::DuringWake) => 2,
         (_, crate::WorkerPanicPoint::BeforePublication) => 3,
-        (_, crate::WorkerPanicPoint::AfterPublication | crate::WorkerPanicPoint::DuringWake) => 2,
     };
     assert_eq!(
         input

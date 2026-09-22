@@ -55,16 +55,13 @@ pub(crate) fn worker_loop(
                             resident_bytes: pending.resident_bytes,
                             published: false,
                         },
-                        PendingWork::Input(pending) => InFlightWork::Input {
-                            identity: InFlightInputIdentity::from_pending(pending),
-                            published: false,
-                            retain_pending: false,
-                        },
-                        PendingWork::Resize { pending, .. } => InFlightWork::Input {
-                            identity: InFlightInputIdentity::from_pending(pending),
-                            published: false,
-                            retain_pending: false,
-                        },
+                        PendingWork::Input(pending) | PendingWork::Resize { pending, .. } => {
+                            InFlightWork::Input {
+                                identity: InFlightInputIdentity::from_pending(pending),
+                                published: false,
+                                retain_pending: false,
+                            }
+                        }
                     });
                     guard.in_flight = guard.in_flight.saturating_add(1);
                     match work {
@@ -139,6 +136,7 @@ pub(crate) fn worker_loop(
             PendingWork::Input(_) => WorkerOperationKind::Input,
             PendingWork::Resize { .. } => WorkerOperationKind::Resize,
         };
+        #[cfg(test)]
         notifier.pause_worker_before_execution(operation_kind);
         if let Err(error) = runtime.pixel_surfaces.clear_authority() {
             match work {

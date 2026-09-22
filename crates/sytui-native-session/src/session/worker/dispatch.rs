@@ -73,13 +73,11 @@ impl WakeNotifier {
         Ok(())
     }
 
+    #[cfg(test)]
     pub(crate) fn pause_worker_before_execution(&self, operation: WorkerOperationKind) {
-        #[cfg(test)]
         if let Some(hook) = self.hook.as_ref() {
             hook.pause_worker_before_execution(operation);
         }
-        #[cfg(not(test))]
-        let _ = operation;
     }
 
     #[cfg(test)]
