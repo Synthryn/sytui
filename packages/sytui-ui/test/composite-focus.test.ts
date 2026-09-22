@@ -1,4 +1,4 @@
-import { renderNative, type NativeRendered } from "./helpers.ts";
+import { childAt, renderNative, type NativeRendered } from "./helpers.ts";
 import { describe, expect, it } from "vitest";
 
 import { FocusManager } from "@sytui/core";
@@ -151,6 +151,53 @@ describe("@sytui/ui composite focus contracts", () => {
     expect(focus.replaceScopes(rendered.interaction.focusScopes)).toMatchObject({ ok: true });
     expect(focus.focus(BigInt(active.id))).toMatchObject({ ok: true, value: BigInt(active.id) });
     expect(focus.move("next")).toMatchObject({ ok: true, value: BigInt(panel.id) });
+  });
+
+  it("keeps manually focused tabs visible at 20 columns", () => {
+    const items = [
+      { id: "active", label: "Selected" },
+      { id: "second", label: "Second" },
+      { id: "third", label: "Third" },
+      { id: "focused", label: "Focused" },
+      { id: "fourth", label: "Fourth" },
+      { id: "fifth", label: "Fifth" },
+    ] as const;
+    const controller = new TabsController({ activationMode: "manual", items });
+    expect(controller.dispatch({ kind: "keyboard", key: "ArrowRight" })).toMatchObject({
+      ok: true,
+    });
+    expect(controller.dispatch({ kind: "keyboard", key: "ArrowRight" })).toMatchObject({
+      ok: true,
+    });
+    expect(controller.dispatch({ kind: "keyboard", key: "ArrowRight" })).toMatchObject({
+      ok: true,
+    });
+
+    const element = Tabs({ controller, items, columns: 20 });
+    const tabList = childAt(element, 0);
+    expect(tabList.props.offsetColumn).toBe(24);
+    expect(tabList.children[0]?.props.style).toMatchObject({
+      layout: { width: { kind: "cells", value: 9 } },
+    });
+    expect(tabList.children[1]?.props.style).toMatchObject({
+      layout: { width: { kind: "cells", value: 7 } },
+    });
+
+    const rendered = renderNative(element, {
+      sessionGeneration: 1n,
+      revision: 1n,
+      baseRevision: null,
+      viewport: { columns: 20, rows: 20 },
+    }).value;
+    const focused = requireFirstNode(
+      roleNodes(rendered.scene, "tab").filter((node) => node.semantics?.name === "Focused"),
+    );
+    const panel = requireRoleNode(rendered.scene, "tabpanel");
+
+    expect(focused.style.interaction.focusable).toBe(true);
+    expect(rendered.interaction.focusOrder).toContain(BigInt(focused.id));
+    expect(rendered.result.frame.spans.map((span) => span.text).join("")).toContain("Focused");
+    expect(rendered.interaction.focusOrder).toContain(BigInt(panel.id));
   });
 
   it("keeps Tab and Shift+Tab on the composite's single stop", () => {
