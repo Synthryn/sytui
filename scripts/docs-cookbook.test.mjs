@@ -416,6 +416,7 @@ try {
     assert.equal(renderer.screen.queryByRole("button", { name: "open nav" }), null);
     assert.equal(renderer.screen.queryByRole("menu", { name: "nav" }), null);
     assert.equal(renderer.screen.text.split("Projects").length - 1, 1);
+    assert.equal(renderer.screen.text.includes("Workspace overview"), true);
   }
 } finally {
   assert.equal(renderer.dispose().ok, true);

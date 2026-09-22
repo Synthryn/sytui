@@ -29,6 +29,7 @@ export const source = createAppSource<NavigationState>({
       columns,
       rows: context?.viewport.rows ?? 24,
       label: "workspace",
+      className: "w-full",
       navbar: Text({ text: "Workspace" }),
       sidebarLabel: "nav",
       sidebarWidth: 24,
