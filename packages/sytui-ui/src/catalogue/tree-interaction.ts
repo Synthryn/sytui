@@ -3,7 +3,13 @@ import type { UIKey } from "@sytui/jsx";
 import { createActionBinding } from "../actions.ts";
 import { collectionActionId } from "../component-utils.ts";
 import type { TreeItem } from "./tree.ts";
-import { TREE_TYPEAHEAD_KEYS } from "./tree-examples.ts";
+
+const TREE_TYPEAHEAD_KEYS = Object.freeze(
+  "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
+    .split("")
+    .filter((key) => key.toLowerCase() !== "j" && key.toLowerCase() !== "k")
+    .map((key) => ({ keys: [key] })),
+);
 
 export function treeExpansionBindings(
   item: TreeItem,
