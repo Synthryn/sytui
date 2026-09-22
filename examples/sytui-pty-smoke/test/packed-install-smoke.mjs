@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
 import { execFile, spawn, spawnSync } from "node:child_process";
-import { createWriteStream } from "node:fs";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
@@ -9,6 +8,7 @@ import { fileURLToPath } from "node:url";
 import { packagedClosureArchives } from "../../../scripts/packaged-closure.mjs";
 import {
   createPtyResizePipe,
+  createPtyResizeWriter,
   expectAnsiVisibleText,
   ptyResizeCommand,
 } from "./pty-resize-sync.mjs";
@@ -327,7 +327,7 @@ function runPackedExpect(temporaryDirectory, installedProgram, runtimeCommand) {
 
 function runPackedScript(temporaryDirectory, installedProgram, runtimeCommand) {
   const resizePipe = createPtyResizePipe(temporaryDirectory);
-  const resizeStream = createWriteStream(resizePipe);
+  const resizeWriter = createPtyResizeWriter(resizePipe);
   const command = packedScriptCommand(runtimeCommand, installedProgram, resizePipe);
   const argumentsForScript =
     process.platform === "linux"
@@ -342,6 +342,7 @@ function runPackedScript(temporaryDirectory, installedProgram, runtimeCommand) {
     let output = "";
     let phase = "first-frame";
     let settled = false;
+    let resizeError;
     const timeout = setTimeout(() => {
       child.kill("SIGKILL");
       settle(
@@ -354,9 +355,18 @@ function runPackedScript(temporaryDirectory, installedProgram, runtimeCommand) {
       if (settled) return;
       settled = true;
       clearTimeout(timeout);
-      resizeStream.destroy();
+      resizeWriter.destroy();
       if (error !== null) reject(error);
       else resolvePromise(value);
+    };
+    const writeResize = (value, end = false) => {
+      try {
+        if (end) resizeWriter.end(value);
+        else resizeWriter.write(value);
+      } catch (cause) {
+        resizeError = cause instanceof Error ? cause : new Error(String(cause));
+        child.kill("SIGTERM");
+      }
     };
     child.stdout.setEncoding("utf8");
     child.stderr.setEncoding("utf8");
@@ -365,7 +375,7 @@ function runPackedScript(temporaryDirectory, installedProgram, runtimeCommand) {
       const visible = completedTerminalVisible(output);
       if (phase === "first-frame" && visible.includes("viewport 80x24")) {
         phase = "resized";
-        resizeStream.end("40 8\n");
+        writeResize("40 8\n", true);
       } else if (phase === "resized" && visible.includes("viewport 40x8")) {
         phase = "input";
         if (!child.stdin.destroyed) child.stdin.write("\r");
@@ -379,6 +389,10 @@ function runPackedScript(temporaryDirectory, installedProgram, runtimeCommand) {
     });
     child.once("error", (error) => settle(error));
     child.once("close", (status, signal) => {
+      if (resizeError !== undefined) {
+        settle(resizeError);
+        return;
+      }
       if (status !== 0 || signal !== null) {
         settle(
           new Error(
