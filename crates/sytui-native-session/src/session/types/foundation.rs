@@ -8,8 +8,8 @@ pub(crate) const COMPLETION_WAIT_TIMEOUT: Duration = Duration::from_secs(5);
     clippy::disallowed_methods,
     reason = "The synchronous compatibility wait needs a real monotonic deadline for Condvar timeouts."
 )]
-pub(crate) fn completion_deadline() -> Instant {
-    Instant::now() + COMPLETION_WAIT_TIMEOUT
+pub(crate) fn completion_deadline(timeout: Duration) -> Instant {
+    Instant::now() + timeout
 }
 
 #[expect(

@@ -386,9 +386,29 @@ impl NativeSession {
     /// mutex. This is used only by the synchronous component-test compatibility
     /// boundary; production hosts use the wake-driven asynchronous scheduler.
     pub fn wait_for_commit_handle(&self, transaction: &str) -> BindingResult<bool> {
+        self.wait_for_commit_until(transaction, COMPLETION_WAIT_TIMEOUT)
+    }
+
+    /// Wait for one exact commit completion with a bounded standalone-helper
+    /// timeout. Production hosts use `wait_for_commit_handle` instead.
+    ///
+    /// # Errors
+    ///
+    /// Returns a binding error when the transaction is malformed or session
+    /// state cannot be read.
+    #[cfg(feature = "standalone")]
+    pub fn wait_for_commit_with_timeout_handle(
+        &self,
+        transaction: &str,
+        timeout: Duration,
+    ) -> BindingResult<bool> {
+        self.wait_for_commit_until(transaction, timeout)
+    }
+
+    fn wait_for_commit_until(&self, transaction: &str, timeout: Duration) -> BindingResult<bool> {
         let transaction = parse_binding_id(transaction, "commit transaction", false)?;
         let transaction = transaction.to_string();
-        let deadline = completion_deadline();
+        let deadline = completion_deadline(timeout);
         let mut state = self
             .state
             .lock()

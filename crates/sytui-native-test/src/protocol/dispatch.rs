@@ -291,8 +291,6 @@ pub(crate) fn commit(server: &mut Server, request: &Request) -> Result<Value, Re
     Ok(commit_ack_json(&acknowledgement))
 }
 
-const MAX_COMMIT_COMPLETION_ATTEMPTS: usize = 1_000;
-
 pub(crate) fn await_commit_completion(
     server: &mut Server,
     response_id: &str,
@@ -302,92 +300,95 @@ pub(crate) fn await_commit_completion(
     if !acknowledgement.accepted {
         return Err(RequestError::state("completion evidence requires an accepted commit"));
     }
-    for _ in 0..MAX_COMMIT_COMPLETION_ATTEMPTS {
-        let session = server
-            .session
-            .as_ref()
-            .ok_or_else(|| RequestError::state("operation requires an active session"))?;
-        let ready_events = session.pending_ready_events_handle().map_err(map_binding)?;
-        server.readiness_probe.enable(session)?;
-        server.readiness_probe.observe_ready(session, ready_events)?;
-        let preview =
-            server.session_ref()?.preview_events_handle(MAX_DRAIN).map_err(map_binding)?;
-        let Some(event) =
-            preview.iter().find(|event| event.transaction == acknowledgement.transaction)
-        else {
-            std::thread::sleep(std::time::Duration::from_millis(1));
-            continue;
-        };
-        let event_value = if compact { compact_event_json(event)? } else { event_json(event)? };
-        let preview_witnesses = event_witnesses(&preview);
-        let publication_micros =
-            ReadinessProbe::publication_timestamps(server.session_ref()?, &preview)?;
-        let worker_completions =
-            ReadinessProbe::completion_receipts(server.session_ref()?, &preview)?;
-        if !worker_completions
-            .iter()
-            .any(|(transaction, _)| transaction == &acknowledgement.transaction)
-        {
-            std::thread::sleep(std::time::Duration::from_millis(1));
-            continue;
-        }
-        let count = u32::try_from(preview.len())
-            .map_err(|_| RequestError::internal("event preview count exceeds uint32"))?;
-        let receipt = server
-            .readiness_probe
-            .receipts
-            .iter()
-            .find(|receipt| receipt.transaction == acknowledgement.transaction)
-            .ok_or_else(|| RequestError::internal("completion evidence receipt disappeared"))?;
-        let Some(worker) = receipt.worker_completion.as_ref() else {
-            return Err(RequestError::state(
-                "completion evidence worker phases were not published",
-            ));
-        };
-        let output_preview =
-            preview_output_metadata(server.session_ref()?, &acknowledgement.transaction)?;
-        let projected_receipt = projected_readiness_receipt(receipt, preview.len());
-        let result = json!({
-            "acknowledgement": commit_ack_json(acknowledgement),
-            "event": event_value,
-            "readiness": readiness_receipt_json(&projected_receipt),
-            "workerPhases": worker_completion_json(worker),
-            "output": output_preview.as_ref().map(output_metadata_json).unwrap_or(Value::Null),
-        });
-        preflight_response(response_id, &result)?;
-        let events = server.session_ref()?.drain_events_handle(count).map_err(map_binding)?;
-        if !event_witnesses_match(&events, &preview_witnesses) {
-            return Err(RequestError::internal(
-                "event queue changed between completion preview and destructive drain",
-            ));
-        }
-        let output =
-            drain_output_metadata(server, &acknowledgement.transaction, output_preview.as_ref())?;
-        if output != output_preview {
-            return Err(RequestError::internal(
-                "completion output changed between preview and destructive drain",
-            ));
-        }
-        server.readiness_probe.record_drain(
-            &events,
-            preview.len(),
-            &publication_micros,
-            &worker_completions,
-        );
-        let actual_receipt = server
-            .readiness_probe
-            .receipts
-            .iter()
-            .find(|candidate| candidate.transaction == acknowledgement.transaction)
-            .ok_or_else(|| RequestError::internal("completion evidence receipt disappeared"))?;
-        if readiness_receipt_json(actual_receipt) != readiness_receipt_json(&projected_receipt) {
-            return Err(RequestError::internal(
-                "completion readiness receipt changed during destructive drain",
-            ));
-        }
-        return Ok(result);
+    let session = server
+        .session
+        .as_ref()
+        .ok_or_else(|| RequestError::state("operation requires an active session"))?;
+    server.readiness_probe.enable(session)?;
+    if !session
+        .wait_for_commit_with_timeout_handle(
+            &acknowledgement.transaction,
+            std::time::Duration::from_secs(1),
+        )
+        .map_err(map_binding)?
+    {
+        return Err(RequestError::state(
+            "native session did not publish bounded completion evidence",
+        ));
     }
-    Err(RequestError::state("native session did not publish bounded completion evidence"))
+    let ready_events = session.pending_ready_events_handle().map_err(map_binding)?;
+    server.readiness_probe.observe_ready(session, ready_events)?;
+    let preview = session.preview_events_handle(MAX_DRAIN).map_err(map_binding)?;
+    let Some(event) = preview.iter().find(|event| event.transaction == acknowledgement.transaction)
+    else {
+        return Err(RequestError::state(
+            "native session did not publish bounded completion evidence",
+        ));
+    };
+    let event_value = if compact { compact_event_json(event)? } else { event_json(event)? };
+    let preview_witnesses = event_witnesses(&preview);
+    let publication_micros = ReadinessProbe::publication_timestamps(session, &preview)?;
+    let worker_completions = ReadinessProbe::completion_receipts(session, &preview)?;
+    if !worker_completions
+        .iter()
+        .any(|(transaction, _)| transaction == &acknowledgement.transaction)
+    {
+        return Err(RequestError::state(
+            "native session did not publish bounded completion evidence",
+        ));
+    }
+    let count = u32::try_from(preview.len())
+        .map_err(|_| RequestError::internal("event preview count exceeds uint32"))?;
+    let receipt = server
+        .readiness_probe
+        .receipts
+        .iter()
+        .find(|receipt| receipt.transaction == acknowledgement.transaction)
+        .ok_or_else(|| RequestError::internal("completion evidence receipt disappeared"))?;
+    let Some(worker) = receipt.worker_completion.as_ref() else {
+        return Err(RequestError::state("completion evidence worker phases were not published"));
+    };
+    let output_preview = preview_output_metadata(session, &acknowledgement.transaction)?;
+    let projected_receipt = projected_readiness_receipt(receipt, preview.len());
+    let result = json!({
+        "acknowledgement": commit_ack_json(acknowledgement),
+        "event": event_value,
+        "readiness": readiness_receipt_json(&projected_receipt),
+        "workerPhases": worker_completion_json(worker),
+        "output": output_preview.as_ref().map_or(Value::Null, output_metadata_json),
+    });
+    preflight_response(response_id, &result)?;
+    let events = session.drain_events_handle(count).map_err(map_binding)?;
+    if !event_witnesses_match(&events, &preview_witnesses) {
+        return Err(RequestError::internal(
+            "event queue changed between completion preview and destructive drain",
+        ));
+    }
+    let output =
+        drain_output_metadata(server, &acknowledgement.transaction, output_preview.as_ref())?;
+    if output != output_preview {
+        return Err(RequestError::internal(
+            "completion output changed between preview and destructive drain",
+        ));
+    }
+    server.readiness_probe.record_drain(
+        &events,
+        preview.len(),
+        &publication_micros,
+        &worker_completions,
+    );
+    let actual_receipt = server
+        .readiness_probe
+        .receipts
+        .iter()
+        .find(|candidate| candidate.transaction == acknowledgement.transaction)
+        .ok_or_else(|| RequestError::internal("completion evidence receipt disappeared"))?;
+    if readiness_receipt_json(actual_receipt) != readiness_receipt_json(&projected_receipt) {
+        return Err(RequestError::internal(
+            "completion readiness receipt changed during destructive drain",
+        ));
+    }
+    Ok(result)
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
