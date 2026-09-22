@@ -373,6 +373,8 @@ function createSytuiRenderRootWithProvider(
       }
       const missingThemeTokens = Object.keys(DEFAULT_THEME.tokens).filter(
         (name) =>
+          // `default` is a terminal literal, not a theme token every theme needs to declare.
+          name !== "default" &&
           !Object.hasOwn(themeResult.value.tokens, name) &&
           !Object.hasOwn(themeResult.value.tokenAliases, name),
       );
@@ -403,7 +405,6 @@ function createSytuiRenderRootWithProvider(
           code: "SYTUI_APP_RENDER_FAILURE",
           message: projected.error.code,
           remedy: projected.error.remedy,
-          cause: projected.error.received.join(", "),
         });
       }
       const semantic = semanticArtifactsForScene(
@@ -416,7 +417,6 @@ function createSytuiRenderRootWithProvider(
           code: "SYTUI_APP_RENDER_FAILURE",
           message: semantic.error.code,
           remedy: semantic.error.remedy,
-          cause: semantic.error.received.join(", "),
         });
       }
       revision = nextRevision;
