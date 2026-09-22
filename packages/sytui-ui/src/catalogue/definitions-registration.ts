@@ -190,7 +190,7 @@ export const DEFINITIONS: readonly CatalogueDefinition[] = Object.freeze([
     ["columns", "sidebar", "children", "narrowMode"],
     layoutStates,
     { columns: 80, sidebar: sampleText, children: sampleText },
-    { columns: 80, sidebar: sampleText, children: sampleText },
+    { columns: 80, sidebar: structuredClone(sampleText), children: structuredClone(sampleText) },
   ),
   component(
     Stack,
@@ -454,7 +454,7 @@ export const DEFINITIONS: readonly CatalogueDefinition[] = Object.freeze([
     ],
     interactiveStates,
     { label: "Name", children: sampleText },
-    { label: "Name", children: sampleText },
+    { label: "Name", children: structuredClone(sampleText) },
   ),
   component(Checkbox, "Checkbox", "forms", CHECKBOX_PROPS, interactiveStates, {
     label: "Enabled",
@@ -771,7 +771,7 @@ export const DEFINITIONS: readonly CatalogueDefinition[] = Object.freeze([
     ["content", "label", "open", "controller", "reducedMotion", "children"],
     interactiveStates,
     { id: "tooltip-example", content: "Help", open: true, children: sampleText },
-    { id: "tooltip-example", content: "Help", open: true, children: sampleText },
+    { id: "tooltip-example", content: "Help", open: true, children: structuredClone(sampleText) },
   ),
   ...agentDefinitions,
   ...synchronizedDefinitions(collectionStates),
