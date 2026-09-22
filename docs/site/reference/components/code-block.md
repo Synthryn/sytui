@@ -6,7 +6,7 @@
 
 CodeBlock component.
 
-- **Catalogue revision:** `0.36`
+- **Catalogue revision:** `0.37`
 - **Group:** `content`
 
 ## Aliases
@@ -15,26 +15,28 @@ CodeBlock component.
 
 ## Props
 
-| Prop | Type | Required | Default |
-| --- | --- | --- | --- |
-| `code` | `string` | Yes | `Not documented` |
-| `language` | `string` | No | `Not documented` |
-| `label` | `string` | No | `Not documented` |
-| `maxLines` | `number` | No | `Not documented` |
-| `columns` | `number` | No | `Not documented` |
-| `wrap` | `boolean` | No | `Not documented` |
-| `lineNumberStart` | `number` | No | `Not documented` |
-| `linePrefix` | `string` | No | `Not documented` |
-| `showLineNumbers` | `boolean` | No | `Not documented` |
-| `selectable` | `boolean` | No | `Not documented` |
-| `focusCommandId` | `string` | No | `Not documented` |
-| `copyCommandId` | `string` | No | `Not documented` |
-| `offsetColumn` | `number` | No | `Not documented` |
-| `offsetRow` | `number` | No | `Not documented` |
-| `partStyles` | `Readonly<Partial<Record<"line" &#124; "lineNumber" &#124; "root" &#124; "token", UIPartStyle>>>` | No | `Not documented` |
-| `truncated` | `boolean` | No | `Not documented` |
-| `highlighter` | `CodeHighlighter` | No | `Not documented` |
-| `noColor` | `boolean` | No | `Not documented` |
+| Prop              | Type                                                                                              | Required | Default          |
+| ----------------- | ------------------------------------------------------------------------------------------------- | -------- | ---------------- |
+| `code`            | `string`                                                                                          | Yes      | `Not documented` |
+| `language`        | `string`                                                                                          | No       | `Not documented` |
+| `label`           | `string`                                                                                          | No       | `Not documented` |
+| `maxLines`        | `number`                                                                                          | No       | `Not documented` |
+| `columns`         | `number`                                                                                          | No       | `Not documented` |
+| `wrap`            | `boolean`                                                                                         | No       | `Not documented` |
+| `lineNumberStart` | `number`                                                                                          | No       | `Not documented` |
+| `linePrefix`      | `string`                                                                                          | No       | `Not documented` |
+| `showLineNumbers` | `boolean`                                                                                         | No       | `Not documented` |
+| `selectable`      | `boolean`                                                                                         | No       | `Not documented` |
+| `focusCommandId`  | `string`                                                                                          | No       | `Not documented` |
+| `copyCommandId`   | `string`                                                                                          | No       | `Not documented` |
+| `offsetColumn`    | `number`                                                                                          | No       | `Not documented` |
+| `offsetRow`       | `number`                                                                                          | No       | `Not documented` |
+| `partStyles`      | `Readonly<Partial<Record<"line" &#124; "lineNumber" &#124; "root" &#124; "token", UIPartStyle>>>` | No       | `Not documented` |
+| `truncated`       | `boolean`                                                                                         | No       | `Not documented` |
+| `highlighter`     | `CodeHighlighter`                                                                                 | No       | `Not documented` |
+| `noColor`         | `boolean`                                                                                         | No       | `Not documented` |
+
+All components also accept the [shared UI props](index.md#shared-ui-props).
 
 ## States
 
@@ -74,11 +76,13 @@ CodeBlock component.
 ### CodeBlock
 
 ```tsx
-<CodeBlock />
+<CodeBlock code={"const value = 1;"} />
 ```
 
 Props:
 
 ```json
-{}
+{
+  "code": "const value = 1;"
+}
 ```

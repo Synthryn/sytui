@@ -6,7 +6,7 @@
 
 Tree component.
 
-- **Catalogue revision:** `0.36`
+- **Catalogue revision:** `0.37`
 - **Group:** `navigation`
 
 ## Aliases
@@ -15,18 +15,20 @@ Tree component.
 
 ## Props
 
-| Prop | Type | Required | Default |
-| --- | --- | --- | --- |
-| `items` | `readonly TreeItem[]` | Yes | `Not documented` |
-| `label` | `string` | No | `"tree"` |
-| `selectedId` | `string &#124; number &#124; bigint` | No | `Not documented` |
-| `selectedIds` | `readonly UIKey[]` | No | `Not documented` |
-| `emptyLabel` | `string` | No | `"no items"` |
-| `selectCommandId` | `string` | No | `"tree.select"` |
-| `toggleCommandId` | `string` | No | `"tree.toggle"` |
-| `maxVisibleItems` | `number` | No | `Not documented` |
-| `partStyles` | `Readonly<Partial<Record<"disclosure" &#124; "empty" &#124; "icon" &#124; "indent" &#124; "label" &#124; "node" &#124; "root", UIPartStyle>>>` | No | `Not documented` |
-| `controller` | `OutlineController &#124; TreeController` | No | `Not documented` |
+| Prop              | Type                                                                                                                                           | Required | Default          |
+| ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- | -------- | ---------------- |
+| `items`           | `readonly TreeItem[]`                                                                                                                          | Yes      | `Not documented` |
+| `label`           | `string`                                                                                                                                       | No       | `"tree"`         |
+| `selectedId`      | `string &#124; number &#124; bigint`                                                                                                           | No       | `Not documented` |
+| `selectedIds`     | `readonly UIKey[]`                                                                                                                             | No       | `Not documented` |
+| `emptyLabel`      | `string`                                                                                                                                       | No       | `"no items"`     |
+| `selectCommandId` | `string`                                                                                                                                       | No       | `"tree.select"`  |
+| `toggleCommandId` | `string`                                                                                                                                       | No       | `"tree.toggle"`  |
+| `maxVisibleItems` | `number`                                                                                                                                       | No       | `Not documented` |
+| `partStyles`      | `Readonly<Partial<Record<"disclosure" &#124; "empty" &#124; "icon" &#124; "indent" &#124; "label" &#124; "node" &#124; "root", UIPartStyle>>>` | No       | `Not documented` |
+| `controller`      | `OutlineController &#124; TreeController`                                                                                                      | No       | `Not documented` |
+
+All components also accept the [shared UI props](index.md#shared-ui-props).
 
 ## States
 
@@ -74,11 +76,13 @@ Tree component.
 ### Tree
 
 ```tsx
-<Tree />
+<Tree items={[]} />
 ```
 
 Props:
 
 ```json
-{}
+{
+  "items": []
+}
 ```

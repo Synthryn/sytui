@@ -6,7 +6,7 @@
 
 ConfirmDialog component.
 
-- **Catalogue revision:** `0.36`
+- **Catalogue revision:** `0.37`
 - **Group:** `feedback`
 
 ## Aliases
@@ -15,35 +15,37 @@ ConfirmDialog component.
 
 ## Props
 
-| Prop | Type | Required | Default |
-| --- | --- | --- | --- |
-| `label` | `string` | No | `Not documented` |
-| `title` | `string` | No | `Not documented` |
-| `message` | `string` | No | `Not documented` |
-| `description` | `string` | No | `Not documented` |
-| `details` | `string &#124; readonly string[]` | No | `Not documented` |
-| `tone` | `"danger" &#124; "info" &#124; "success" &#124; "warning"` | No | `Not documented` |
-| `severity` | `"destructive" &#124; "permission" &#124; "reversible"` | No | `"reversible"` |
-| `open` | `boolean` | No | `false` |
-| `transparent` | `boolean` | No | `Not documented` |
-| `columns` | `number` | No | `Not documented` |
-| `controller` | `DialogController` | No | `Not documented` |
-| `invokerId` | `string &#124; number &#124; bigint` | No | `Not documented` |
-| `layer` | `"chrome" &#124; "modal" &#124; "popover" &#124; "system"` | No | `"modal"` |
-| `dismissible` | `boolean` | No | `true` |
-| `disabled` | `boolean` | No | `false` |
-| `loading` | `boolean` | No | `false` |
-| `confirmDisabled` | `boolean` | No | `false` |
-| `cancelDisabled` | `boolean` | No | `false` |
-| `confirmLabel` | `string` | No | `Not documented` |
-| `cancelLabel` | `string` | No | `Not documented` |
-| `dismissLabel` | `string` | No | `Not documented` |
-| `confirmCommandId` | `string` | No | `"confirm-dialog.confirm"` |
-| `cancelCommandId` | `string` | No | `"confirm-dialog.cancel"` |
-| `closeCommandId` | `string` | No | `cancelCommandId` |
-| `confirmId` | `string &#124; number &#124; bigint` | No | `Not documented` |
-| `cancelId` | `string &#124; number &#124; bigint` | No | `Not documented` |
-| `defaultAction` | `"cancel" &#124; "confirm"` | No | `"cancel"` |
+| Prop               | Type                                                       | Required | Default                    |
+| ------------------ | ---------------------------------------------------------- | -------- | -------------------------- |
+| `label`            | `string`                                                   | No       | `Not documented`           |
+| `title`            | `string`                                                   | No       | `Not documented`           |
+| `message`          | `string`                                                   | No       | `Not documented`           |
+| `description`      | `string`                                                   | No       | `Not documented`           |
+| `details`          | `string &#124; readonly string[]`                          | No       | `Not documented`           |
+| `tone`             | `"danger" &#124; "info" &#124; "success" &#124; "warning"` | No       | `Not documented`           |
+| `severity`         | `"destructive" &#124; "permission" &#124; "reversible"`    | No       | `"reversible"`             |
+| `open`             | `boolean`                                                  | No       | `false`                    |
+| `transparent`      | `boolean`                                                  | No       | `Not documented`           |
+| `columns`          | `number`                                                   | No       | `Not documented`           |
+| `controller`       | `DialogController`                                         | No       | `Not documented`           |
+| `invokerId`        | `string &#124; number &#124; bigint`                       | No       | `Not documented`           |
+| `layer`            | `"chrome" &#124; "modal" &#124; "popover" &#124; "system"` | No       | `"modal"`                  |
+| `dismissible`      | `boolean`                                                  | No       | `true`                     |
+| `disabled`         | `boolean`                                                  | No       | `false`                    |
+| `loading`          | `boolean`                                                  | No       | `false`                    |
+| `confirmDisabled`  | `boolean`                                                  | No       | `false`                    |
+| `cancelDisabled`   | `boolean`                                                  | No       | `false`                    |
+| `confirmLabel`     | `string`                                                   | No       | `Not documented`           |
+| `cancelLabel`      | `string`                                                   | No       | `Not documented`           |
+| `dismissLabel`     | `string`                                                   | No       | `Not documented`           |
+| `confirmCommandId` | `string`                                                   | No       | `"confirm-dialog.confirm"` |
+| `cancelCommandId`  | `string`                                                   | No       | `"confirm-dialog.cancel"`  |
+| `closeCommandId`   | `string`                                                   | No       | `Not documented`           |
+| `confirmId`        | `string &#124; number &#124; bigint`                       | No       | `Not documented`           |
+| `cancelId`         | `string &#124; number &#124; bigint`                       | No       | `Not documented`           |
+| `defaultAction`    | `"cancel" &#124; "confirm"`                                | No       | `"cancel"`                 |
+
+All components also accept the [shared UI props](index.md#shared-ui-props).
 
 ## States
 

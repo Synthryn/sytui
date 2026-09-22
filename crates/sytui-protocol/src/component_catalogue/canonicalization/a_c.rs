@@ -22,8 +22,8 @@ pub(super) const ENTRIES: &[ComponentCatalogueMetadata] = &[
         examples: &[ComponentCatalogueExample {
             id: "default",
             title: "Accordion",
-            source: "<Accordion />",
-            props: "{}",
+            source: "<Accordion items={[]} />",
+            props: "{\"items\":[]}",
         }],
     },
     ComponentCatalogueMetadata {
@@ -132,7 +132,7 @@ pub(super) const ENTRIES: &[ComponentCatalogueMetadata] = &[
         examples: &[ComponentCatalogueExample {
             id: "default",
             title: "AsciiHeading",
-            source: "<AsciiHeading />",
+            source: "<AsciiHeading text={\"SyTUI\"} columns={80} />",
             props: "{\"text\":\"SyTUI\",\"columns\":80}",
         }],
     },
@@ -271,8 +271,8 @@ pub(super) const ENTRIES: &[ComponentCatalogueMetadata] = &[
         examples: &[ComponentCatalogueExample {
             id: "default",
             title: "Breadcrumb",
-            source: "<Breadcrumb />",
-            props: "{}",
+            source: "<Breadcrumb items={[{\"id\":\"home\",\"label\":\"Home\",\"current\":true}]} />",
+            props: "{\"items\":[{\"id\":\"home\",\"label\":\"Home\",\"current\":true}]}",
         }],
     },
     ComponentCatalogueMetadata {
@@ -466,8 +466,8 @@ pub(super) const ENTRIES: &[ComponentCatalogueMetadata] = &[
         examples: &[ComponentCatalogueExample {
             id: "default",
             title: "CodeBlock",
-            source: "<CodeBlock />",
-            props: "{}",
+            source: "<CodeBlock code={\"const value = 1;\"} />",
+            props: "{\"code\":\"const value = 1;\"}",
         }],
     },
     ComponentCatalogueMetadata {
@@ -527,8 +527,8 @@ pub(super) const ENTRIES: &[ComponentCatalogueMetadata] = &[
         examples: &[ComponentCatalogueExample {
             id: "default",
             title: "Combobox",
-            source: "<Combobox />",
-            props: "{}",
+            source: "<Combobox items={[]} columns={80} />",
+            props: "{\"items\":[],\"columns\":80}",
         }],
     },
     ComponentCatalogueMetadata {
@@ -596,8 +596,8 @@ pub(super) const ENTRIES: &[ComponentCatalogueMetadata] = &[
         examples: &[ComponentCatalogueExample {
             id: "default",
             title: "CompactActions",
-            source: "<CompactActions />",
-            props: "{}",
+            source: "<CompactActions columns={80} rows={8} items={[{\"id\":\"build\",\"label\":\"Build\",\"commandId\":\"project.build\",\"keys\":[\"b\"]}]} />",
+            props: "{\"columns\":80,\"rows\":8,\"items\":[{\"id\":\"build\",\"label\":\"Build\",\"commandId\":\"project.build\",\"keys\":[\"b\"]}]}",
         }],
     },
     ComponentCatalogueMetadata {
@@ -618,7 +618,7 @@ pub(super) const ENTRIES: &[ComponentCatalogueMetadata] = &[
         examples: &[ComponentCatalogueExample {
             id: "default",
             title: "Composer",
-            source: "import { TextInputController } from \"sytui/ui\";\n\nconst controller = new TextInputController({ value: \"Review the latest build\" });\n\nconst composerExample = [\n  <Composer\n    className=\"bg-surface border-border\"\n    controller={controller}\n    label=\"assistant message\"\n    partStyles={{ editor: { className: \"focus:underline\" } }}\n    placeholder=\"Ask about this build\"\n    submitCommandId=\"message.send\"\n  />,\n];",
+            source: "import { TextInputController } from \"sytui/ui\";\n\nconst controller = new TextInputController({ value: \"Review the latest build\" });\n\nconst composerExample = [\n  <Composer\n    className=\"bg-surface border-border\"\n    controller={controller}\n    label=\"assistant message\"\n    partStyles={{ editor: { className: \"focus:underline\" } }}\n    placeholder=\"Ask about this build\"\n    submitCommandId=\"message.send\"\n    value=\"Review the latest build\"\n  />,\n];",
             props: "{\"className\":\"bg-surface border-border\",\"controller\":\"TextInputController\",\"label\":\"assistant message\",\"partStyles\":{\"editor\":{\"className\":\"focus:underline\"}},\"placeholder\":\"Ask about this build\",\"submitCommandId\":\"message.send\",\"value\":\"Review the latest build\"}",
         }],
     },
@@ -675,8 +675,8 @@ pub(super) const ENTRIES: &[ComponentCatalogueMetadata] = &[
         examples: &[ComponentCatalogueExample {
             id: "default",
             title: "ContextMenu",
-            source: "<ContextMenu />",
-            props: "{}",
+            source: "<ContextMenu items={[]} />",
+            props: "{\"items\":[]}",
         }],
     },
 ];

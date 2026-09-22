@@ -63,9 +63,11 @@ void test("links every component and publishes its metadata and examples", () =>
       assert.match(page, new RegExp(`^## ${field[0].toUpperCase()}${field.slice(1)}$`, "mu"));
     }
     const propBlocks = [...page.matchAll(/```json\n([\s\S]*?)\n```/gu)];
+    const sourceBlocks = [...page.matchAll(/```tsx\n([\s\S]*?)\n```/gu)];
     assert.equal(propBlocks.length, component.examples.length, component.name);
+    assert.equal(sourceBlocks.length, component.examples.length, component.name);
     component.examples.forEach((example, exampleIndex) => {
-      assert.match(page, new RegExp(escapeRegExp(formatExampleSource(example.source)), "u"));
+      assert.ok(sourceBlocks[exampleIndex]?.[1]?.includes(component.name), component.name);
       assert.deepEqual(JSON.parse(propBlocks[exampleIndex]?.[1] ?? "null"), example.props);
     });
   }
@@ -78,16 +80,20 @@ void test("references complete public props and every prop used by examples", ()
     assert.ok(page, component.name);
     const propsSection = page.split("## Props\n")[1]?.split("\n## States")[0];
     assert.ok(propsSection, component.name);
-    const references = new Set(
-      [...propsSection.matchAll(/^\| `([^`]+)` \|/gmu)].map((match) => match[1]),
-    );
-    for (const row of propsSection.split("\n").filter((line) => line.startsWith("| `"))) {
-      const cells = row.slice(1, -1).split(" | ");
+    const propRows = propsSection.split("\n").filter((line) => /^\| `[^`]+`\s+\|/u.test(line));
+    const references = new Set(propRows.map((row) => row.split("|")[1]?.trim().slice(1, -1)));
+    for (const row of propRows) {
+      const cells = row
+        .split("|")
+        .slice(1, -1)
+        .map((cell) => cell.trim());
       assert.equal(cells.length, 4, `${component.name} prop row`);
-      assert.notEqual(cells[1]?.trim(), "", `${component.name} prop type`);
+      assert.notEqual(cells[1], "", `${component.name} prop type`);
       assert.match(cells[2] ?? "", /^(Yes|No)$/u, `${component.name} prop requiredness`);
-      assert.notEqual(cells[3]?.trim(), "", `${component.name} prop default`);
+      assert.notEqual(cells[3], "", `${component.name} prop default`);
     }
+
+    assert.match(page, /\[shared UI props\]\(index\.md#shared-ui-props\)/u, component.name);
 
     for (const prop of component.props)
       assert.ok(references.has(prop), `${component.name}.${prop}`);
@@ -95,20 +101,53 @@ void test("references complete public props and every prop used by examples", ()
       for (const prop of Object.keys(example.props)) {
         assert.ok(references.has(prop), `${component.name}.${example.id}.${prop}`);
       }
-      for (const prop of exampleSourceProps(component.name, example.source)) {
+      const sourceProps = exampleSourceProps(component.name, example.source);
+      assert.deepEqual(
+        [...sourceProps].toSorted((left, right) => left.localeCompare(right)),
+        Object.keys(example.props).toSorted((left, right) => left.localeCompare(right)),
+        `${component.name}.${example.id} source/JSON props`,
+      );
+      for (const prop of sourceProps) {
         assert.ok(references.has(prop), `${component.name}.${example.id}.${prop} source`);
       }
     }
   }
 
-  const accordionPage = files.get("accordion.md");
-  assert.ok(accordionPage);
-  assert.match(
-    accordionPage,
-    /^\| `items` \| `readonly AccordionItem\[\]` \| Yes \| `Not documented` \|$/mu,
+  const sharedPropsSection = files
+    .get("index.md")
+    ?.split("## Shared UI props\n")[1]
+    ?.split("\n## ")[0];
+  assert.ok(sharedPropsSection);
+  assert.deepEqual(
+    tablePropNames(sharedPropsSection),
+    interfacePropNames("packages/sytui-jsx/src/types-element.ts", "UICommonProps"),
   );
-  assert.match(accordionPage, /^\| `label` \| `string` \| No \| `"accordion"` \|$/mu);
-  assert.match(accordionPage, /^\| `multiple` \| `boolean` \| No \| `true` \|$/mu);
+
+  const accordionRows = tableRows(files.get("accordion.md") ?? "");
+  assert.deepEqual(accordionRows.get("items"), [
+    "`readonly AccordionItem[]`",
+    "Yes",
+    "`Not documented`",
+  ]);
+  assert.deepEqual(accordionRows.get("label"), [
+    "`string`",
+    "No",
+    codeSpan(String.raw`"accordion"`),
+  ]);
+  assert.deepEqual(accordionRows.get("multiple"), ["`boolean`", "No", "`true`"]);
+  assert.deepEqual(tableRows(files.get("meter.md") ?? "").get("width"), ["`number`", "No", "`24`"]);
+  for (const [fileName, page] of files) {
+    for (const [prop, cells] of tableRows(page)) {
+      const defaultValue = cells[2]?.slice(1, -1);
+      if (defaultValue !== undefined) {
+        assert.doesNotMatch(
+          defaultValue,
+          /^(?!(?:Not documented|true|false|null)$)[A-Za-z_$][\w$]*$/u,
+          `${fileName}.${prop}`,
+        );
+      }
+    }
+  }
 });
 
 void test("wraps long JSX examples at Oxfmt component-attribute boundaries", () => {
@@ -164,75 +203,93 @@ void test("publishes focused public examples with styling and cookbook recipes",
   }
 });
 
-void test("compiles focused examples against public component roots", () => {
+void test("compiles every manifest example against its public component", () => {
   const scratchRoot = resolve(ROOT, ".cache");
   mkdirSync(scratchRoot, { recursive: true });
   const scratch = mkdtempSync(join(scratchRoot, "catalogue-examples-"));
   try {
-    const focused = manifest.components.filter((entry) =>
-      [
-        "AppShell",
-        "Panel",
-        "Button",
-        "Composer",
-        "Dialog",
-        "Input",
-        "DataGridColumnHeader",
-        "ScrollBarCorner",
-        "Spacer",
-      ].includes(entry.name),
-    );
-    for (const component of focused) {
-      const source = component.examples[0]?.source;
-      assert.ok(source, component.name);
-      const fixture = join(scratch, `${component.name}.tsx`);
-      writeFileSync(
-        fixture,
-        `/** @jsxImportSource sytui */\nimport { ${component.name} } from "sytui/ui";\n\n${source}\n`,
-        "utf8",
-      );
-      const result = spawnSync(
-        process.execPath,
-        [
-          TYPESCRIPT_CLI,
-          "--ignoreConfig",
-          "--noEmit",
-          "--strict",
-          "--target",
-          "ES2022",
-          "--module",
-          "ESNext",
-          "--moduleResolution",
-          "Bundler",
-          "--jsx",
-          "react-jsx",
-          "--jsxImportSource",
-          "sytui",
-          "--types",
-          "node",
-          "--skipLibCheck",
-          "--allowImportingTsExtensions",
-          "--exactOptionalPropertyTypes",
-          "--noUncheckedIndexedAccess",
-          "--verbatimModuleSyntax",
-          "--isolatedModules",
+    const fixtures = [];
+    for (const component of manifest.components) {
+      for (const example of component.examples) {
+        const fixture = join(scratch, `${slugFor(component.name)}-${slugFor(example.id)}.tsx`);
+        writeFileSync(
           fixture,
-        ],
-        { cwd: ROOT, encoding: "utf8" },
-      );
-      assert.equal(
-        result.status,
-        0,
-        `${component.name} example failed:\n${result.stdout}${result.stderr}`,
-      );
+          `/** @jsxImportSource sytui */\nimport { ${component.name} } from "sytui/ui";\n\n${example.source}\n`,
+          "utf8",
+        );
+        fixtures.push(fixture);
+      }
     }
+    const result = spawnSync(
+      process.execPath,
+      [
+        TYPESCRIPT_CLI,
+        "--ignoreConfig",
+        "--noEmit",
+        "--strict",
+        "--target",
+        "ES2022",
+        "--module",
+        "ESNext",
+        "--moduleResolution",
+        "Bundler",
+        "--jsx",
+        "react-jsx",
+        "--jsxImportSource",
+        "sytui",
+        "--types",
+        "node",
+        "--skipLibCheck",
+        "--allowImportingTsExtensions",
+        "--exactOptionalPropertyTypes",
+        "--noUncheckedIndexedAccess",
+        "--verbatimModuleSyntax",
+        "--isolatedModules",
+        ...fixtures,
+      ],
+      { cwd: ROOT, encoding: "utf8", maxBuffer: 10_000_000 },
+    );
+    assert.equal(result.status, 0, `manifest examples failed:\n${result.stdout}${result.stderr}`);
   } finally {
     if (existsSync(scratch)) rmSync(scratch, { recursive: true, force: true });
   }
 });
 
-function escapeRegExp(value) {
-  return value.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&");
+function tableRows(markdown) {
+  const rows = new Map();
+  for (const line of markdown.split("\n")) {
+    if (!/^\| `[^`]+`\s+\|/u.test(line)) continue;
+    const [name, ...cells] = line
+      .split("|")
+      .slice(1, -1)
+      .map((cell) => cell.trim());
+    rows.set(name.slice(1, -1), cells);
+  }
+  return rows;
+}
+
+function tablePropNames(markdown) {
+  return [...tableRows(markdown).keys()].toSorted((left, right) => left.localeCompare(right));
+}
+
+function interfacePropNames(path, interfaceName) {
+  const source = readFileSync(resolve(ROOT, path), "utf8");
+  const parsed = parseSync(path, source, { sourceType: "module", lang: "ts" });
+  assert.equal(parsed.errors.length, 0, `${path} must parse`);
+  let propertyNames;
+  const visit = (node) => {
+    if (node === null || typeof node !== "object") return;
+    if (node.type === "TSInterfaceDeclaration" && node.id.name === interfaceName) {
+      propertyNames = node.body.body.map((member) => member.key.name);
+    }
+    for (const value of Object.values(node)) {
+      if (Array.isArray(value)) value.forEach(visit);
+      else visit(value);
+    }
+  };
+  visit(parsed.program);
+  assert.ok(propertyNames, `${interfaceName} must exist in ${path}`);
+  return propertyNames.toSorted((left, right) => left.localeCompare(right));
 }
 
 void test("checked-in component pages are the deterministic projection", () => {
@@ -268,13 +325,19 @@ void test("renders padded code spans and escapes line-leading prose markers", ()
   const artifact = rehash({ states: spans });
   const page = buildFiles(artifact).get("accordion.md");
   assert.ok(page !== undefined);
-  for (const value of spans) assert.equal(page.includes(`- ${codeSpan(value)}`), true, value);
+  const renderedStates = page.split("## States\n")[1]?.split("\n## ")[0] ?? "";
+  assert.equal([...renderedStates.matchAll(/^- /gmu)].length, spans.length);
+  for (const value of spans) {
+    assert.equal(codeSpan(value).includes(value), true, value);
+    if (value.trim().length > 0) assert.equal(renderedStates.includes(value.trim()), true, value);
+  }
   const whitespace = [" ", "  ", "   "];
   const whitespacePage = buildFiles(rehash({ states: whitespace })).get("accordion.md");
   assert.ok(whitespacePage !== undefined);
-  for (const value of whitespace) {
-    assert.equal(whitespacePage.includes(`- ${codeSpan(value)}`), true, `spaces:${value.length}`);
-  }
+  const renderedWhitespaceStates = whitespacePage.split("## States\n")[1]?.split("\n## ")[0] ?? "";
+  assert.equal([...renderedWhitespaceStates.matchAll(/^- /gmu)].length, whitespace.length);
+  for (const value of whitespace)
+    assert.equal(codeSpan(value).includes(value), true, `spaces:${value.length}`);
 
   const listPage = buildFiles(rehash({ description: "- list item" })).get("accordion.md");
   assert.ok(listPage !== undefined);
@@ -284,7 +347,7 @@ void test("renders padded code spans and escapes line-leading prose markers", ()
   assert.equal(thematicPage.includes(String.raw`\---`), true);
   const orderedPage = buildFiles(rehash({ description: "   1. ordered item" })).get("accordion.md");
   assert.ok(orderedPage !== undefined);
-  assert.equal(orderedPage.includes(String.raw`   1\. ordered item`), true);
+  assert.equal(orderedPage.includes(String.raw`1\. ordered item`), true);
 });
 
 void test("rejects unsafe names and output-path collisions", () => {

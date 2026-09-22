@@ -6,7 +6,7 @@
 
 ScrollBarCorner component.
 
-- **Catalogue revision:** `0.36`
+- **Catalogue revision:** `0.37`
 - **Group:** `layout`
 
 ## Aliases
@@ -15,9 +15,11 @@ ScrollBarCorner component.
 
 ## Props
 
-| Prop | Type | Required | Default |
-| --- | --- | --- | --- |
-| `semantics` | `UISemantics` | No | `Not documented` |
+| Prop        | Type          | Required | Default          |
+| ----------- | ------------- | -------- | ---------------- |
+| `semantics` | `UISemantics` | No       | `Not documented` |
+
+All components also accept the [shared UI props](index.md#shared-ui-props).
 
 ## States
 

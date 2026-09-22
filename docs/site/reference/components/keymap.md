@@ -6,7 +6,7 @@
 
 Keymap component.
 
-- **Catalogue revision:** `0.36`
+- **Catalogue revision:** `0.37`
 - **Group:** `navigation`
 
 ## Aliases
@@ -15,24 +15,26 @@ Keymap component.
 
 ## Props
 
-| Prop | Type | Required | Default |
-| --- | --- | --- | --- |
-| `inspection` | `KeymapInspection` | No | `Not documented` |
-| `commandRegistry` | `CommandRegistry` | No | `Not documented` |
-| `commandContext` | `CommandContext` | No | `Not documented` |
-| `items` | `readonly KeymapItem[]` | No | `[]` |
-| `label` | `string` | No | `"keymap help"` |
-| `description` | `string` | No | `"keyboard shortcuts and context help"` |
-| `query` | `string` | No | `""` |
-| `queryController` | `TextInputController` | No | `Not documented` |
-| `queryLabel` | `string` | No | `"keymap search"` |
-| `placeholder` | `string` | No | `"search shortcuts"` |
-| `columns` | `number` | No | `Not documented` |
-| `maxItems` | `number` | No | `Not documented` |
-| `activeOnly` | `boolean` | No | `false` |
-| `showGroups` | `boolean` | No | `true` |
-| `showContext` | `boolean` | No | `true` |
-| `protocol` | `"classic" &#124; "enhanced"` | No | `"enhanced"` |
+| Prop              | Type                          | Required | Default                                 |
+| ----------------- | ----------------------------- | -------- | --------------------------------------- |
+| `inspection`      | `KeymapInspection`            | No       | `Not documented`                        |
+| `commandRegistry` | `CommandRegistry`             | No       | `Not documented`                        |
+| `commandContext`  | `CommandContext`              | No       | `Not documented`                        |
+| `items`           | `readonly KeymapItem[]`       | No       | `Not documented`                        |
+| `label`           | `string`                      | No       | `"keymap help"`                         |
+| `description`     | `string`                      | No       | `"keyboard shortcuts and context help"` |
+| `query`           | `string`                      | No       | `""`                                    |
+| `queryController` | `TextInputController`         | No       | `Not documented`                        |
+| `queryLabel`      | `string`                      | No       | `"keymap search"`                       |
+| `placeholder`     | `string`                      | No       | `"search shortcuts"`                    |
+| `columns`         | `number`                      | No       | `Not documented`                        |
+| `maxItems`        | `number`                      | No       | `Not documented`                        |
+| `activeOnly`      | `boolean`                     | No       | `false`                                 |
+| `showGroups`      | `boolean`                     | No       | `true`                                  |
+| `showContext`     | `boolean`                     | No       | `true`                                  |
+| `protocol`        | `"classic" &#124; "enhanced"` | No       | `"enhanced"`                            |
+
+All components also accept the [shared UI props](index.md#shared-ui-props).
 
 ## States
 

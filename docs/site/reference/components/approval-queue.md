@@ -6,7 +6,7 @@
 
 ApprovalQueue component.
 
-- **Catalogue revision:** `0.36`
+- **Catalogue revision:** `0.37`
 - **Group:** `agent`
 
 ## Aliases
@@ -15,16 +15,18 @@ ApprovalQueue component.
 
 ## Props
 
-| Prop | Type | Required | Default |
-| --- | --- | --- | --- |
-| `controller` | `ApprovalQueueController` | No | `Not documented` |
-| `requests` | `readonly ApprovalRequest[]` | No | `Not documented` |
-| `label` | `string` | No | `"pending approvals"` |
-| `emptyLabel` | `string` | No | `"no approvals pending"` |
-| `maxVisible` | `number` | No | `64` |
-| `approveCommandId` | `string` | No | `"approval.approve"` |
-| `rejectCommandId` | `string` | No | `"approval.reject"` |
-| `deferCommandId` | `string` | No | `"approval.defer"` |
+| Prop               | Type                         | Required | Default                  |
+| ------------------ | ---------------------------- | -------- | ------------------------ |
+| `controller`       | `ApprovalQueueController`    | No       | `Not documented`         |
+| `requests`         | `readonly ApprovalRequest[]` | No       | `Not documented`         |
+| `label`            | `string`                     | No       | `"pending approvals"`    |
+| `emptyLabel`       | `string`                     | No       | `"no approvals pending"` |
+| `maxVisible`       | `number`                     | No       | `64`                     |
+| `approveCommandId` | `string`                     | No       | `"approval.approve"`     |
+| `rejectCommandId`  | `string`                     | No       | `"approval.reject"`      |
+| `deferCommandId`   | `string`                     | No       | `"approval.defer"`       |
+
+All components also accept the [shared UI props](index.md#shared-ui-props).
 
 ## States
 

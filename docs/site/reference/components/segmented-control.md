@@ -6,7 +6,7 @@
 
 SegmentedControl component.
 
-- **Catalogue revision:** `0.36`
+- **Catalogue revision:** `0.37`
 - **Group:** `forms`
 
 ## Aliases
@@ -15,13 +15,15 @@ SegmentedControl component.
 
 ## Props
 
-| Prop | Type | Required | Default |
-| --- | --- | --- | --- |
-| `label` | `string` | No | `"segments"` |
-| `items` | `readonly SegmentedControlItem[]` | Yes | `Not documented` |
-| `activeId` | `string &#124; number &#124; bigint` | No | `Not documented` |
-| `emptyLabel` | `string` | No | `"no segments"` |
-| `orientation` | `"horizontal" &#124; "vertical"` | No | `"horizontal"` |
+| Prop          | Type                                 | Required | Default          |
+| ------------- | ------------------------------------ | -------- | ---------------- |
+| `label`       | `string`                             | No       | `"segments"`     |
+| `items`       | `readonly SegmentedControlItem[]`    | Yes      | `Not documented` |
+| `activeId`    | `string &#124; number &#124; bigint` | No       | `Not documented` |
+| `emptyLabel`  | `string`                             | No       | `"no segments"`  |
+| `orientation` | `"horizontal" &#124; "vertical"`     | No       | `"horizontal"`   |
+
+All components also accept the [shared UI props](index.md#shared-ui-props).
 
 ## States
 
@@ -61,11 +63,13 @@ SegmentedControl component.
 ### SegmentedControl
 
 ```tsx
-<SegmentedControl />
+<SegmentedControl items={[]} />
 ```
 
 Props:
 
 ```json
-{}
+{
+  "items": []
+}
 ```

@@ -6,7 +6,7 @@
 
 Select component.
 
-- **Catalogue revision:** `0.36`
+- **Catalogue revision:** `0.37`
 - **Group:** `forms`
 
 ## Aliases
@@ -15,28 +15,30 @@ Select component.
 
 ## Props
 
-| Prop | Type | Required | Default |
-| --- | --- | --- | --- |
-| `label` | `string` | No | `DEFAULT_LABEL` |
-| `items` | `readonly SelectItem[]` | Yes | `Not documented` |
-| `selectedId` | `string &#124; number &#124; bigint` | No | `Not documented` |
-| `selectedIds` | `readonly UIKey[]` | No | `Not documented` |
-| `selectionMode` | `"multiple" &#124; "single"` | No | `Not documented` |
-| `multiple` | `boolean` | No | `false` |
-| `open` | `boolean` | No | `false` |
-| `placeholder` | `string` | No | `DEFAULT_PLACEHOLDER` |
-| `emptyLabel` | `string` | No | `DEFAULT_EMPTY_LABEL` |
-| `maxVisibleItems` | `number` | No | `Not documented` |
-| `typeahead` | `boolean` | No | `false` |
-| `clearable` | `boolean` | No | `false` |
-| `clearCommandId` | `string` | No | `"select.clear"` |
-| `error` | `string` | No | `Not documented` |
-| `disabled` | `boolean` | No | `false` |
-| `controller` | `SelectionController` | No | `Not documented` |
-| `openCommandId` | `string` | No | `"select.open"` |
-| `closeCommandId` | `string` | No | `"select.close"` |
-| `selectCommandId` | `string` | No | `"select.select"` |
-| `partStyles` | `Readonly<Partial<Record<"backdrop" &#124; "clear" &#124; "content" &#124; "error" &#124; "group" &#124; "item" &#124; "options" &#124; "panel" &#124; "popover" &#124; "root" &#124; "trigger" &#124; "triggerContent", UIPartStyle>>>` | No | `Not documented` |
+| Prop              | Type                                                                                                                                                                                                                                     | Required | Default              |
+| ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------- | -------------------- |
+| `label`           | `string`                                                                                                                                                                                                                                 | No       | `"select"`           |
+| `items`           | `readonly SelectItem[]`                                                                                                                                                                                                                  | Yes      | `Not documented`     |
+| `selectedId`      | `string &#124; number &#124; bigint`                                                                                                                                                                                                     | No       | `Not documented`     |
+| `selectedIds`     | `readonly UIKey[]`                                                                                                                                                                                                                       | No       | `Not documented`     |
+| `selectionMode`   | `"multiple" &#124; "single"`                                                                                                                                                                                                             | No       | `Not documented`     |
+| `multiple`        | `boolean`                                                                                                                                                                                                                                | No       | `false`              |
+| `open`            | `boolean`                                                                                                                                                                                                                                | No       | `false`              |
+| `placeholder`     | `string`                                                                                                                                                                                                                                 | No       | `"select an option"` |
+| `emptyLabel`      | `string`                                                                                                                                                                                                                                 | No       | `"no options"`       |
+| `maxVisibleItems` | `number`                                                                                                                                                                                                                                 | No       | `Not documented`     |
+| `typeahead`       | `boolean`                                                                                                                                                                                                                                | No       | `false`              |
+| `clearable`       | `boolean`                                                                                                                                                                                                                                | No       | `false`              |
+| `clearCommandId`  | `string`                                                                                                                                                                                                                                 | No       | `"select.clear"`     |
+| `error`           | `string`                                                                                                                                                                                                                                 | No       | `Not documented`     |
+| `disabled`        | `boolean`                                                                                                                                                                                                                                | No       | `false`              |
+| `controller`      | `SelectionController`                                                                                                                                                                                                                    | No       | `Not documented`     |
+| `openCommandId`   | `string`                                                                                                                                                                                                                                 | No       | `"select.open"`      |
+| `closeCommandId`  | `string`                                                                                                                                                                                                                                 | No       | `"select.close"`     |
+| `selectCommandId` | `string`                                                                                                                                                                                                                                 | No       | `"select.select"`    |
+| `partStyles`      | `Readonly<Partial<Record<"backdrop" &#124; "clear" &#124; "content" &#124; "error" &#124; "group" &#124; "item" &#124; "options" &#124; "panel" &#124; "popover" &#124; "root" &#124; "trigger" &#124; "triggerContent", UIPartStyle>>>` | No       | `Not documented`     |
+
+All components also accept the [shared UI props](index.md#shared-ui-props).
 
 ## States
 
@@ -96,11 +98,13 @@ Select component.
 ### Select
 
 ```tsx
-<Select />
+<Select items={[]} />
 ```
 
 Props:
 
 ```json
-{}
+{
+  "items": []
+}
 ```

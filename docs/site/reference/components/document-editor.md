@@ -6,7 +6,7 @@
 
 DocumentEditor component.
 
-- **Catalogue revision:** `0.36`
+- **Catalogue revision:** `0.37`
 - **Group:** `data`
 
 ## Aliases
@@ -15,20 +15,22 @@ DocumentEditor component.
 
 ## Props
 
-| Prop | Type | Required | Default |
-| --- | --- | --- | --- |
-| `controller` | `DocumentEditorController &#124; DocumentEditorInputController` | Yes | `Not documented` |
-| `label` | `string` | No | `"document editor"` |
-| `placeholder` | `string` | No | `Not documented` |
-| `disabled` | `boolean` | No | `false` |
-| `viewport` | `DocumentEditorViewportInput` | No | `Not documented` |
-| `caret` | `DocumentEditorPosition` | No | `Not documented` |
-| `selection` | `DocumentEditorSelection` | No | `Not documented` |
-| `undoCommandId` | `string` | No | `Not documented` |
-| `redoCommandId` | `string` | No | `Not documented` |
-| `scrollCommandId` | `string` | No | `"document-editor.scroll"` |
-| `saveCommandId` | `string` | No | `"document-editor.save"` |
-| `cancelCommandId` | `string` | No | `"document-editor.cancel"` |
+| Prop              | Type                                                            | Required | Default                    |
+| ----------------- | --------------------------------------------------------------- | -------- | -------------------------- |
+| `controller`      | `DocumentEditorController &#124; DocumentEditorInputController` | Yes      | `Not documented`           |
+| `label`           | `string`                                                        | No       | `"document editor"`        |
+| `placeholder`     | `string`                                                        | No       | `Not documented`           |
+| `disabled`        | `boolean`                                                       | No       | `false`                    |
+| `viewport`        | `DocumentEditorViewportInput`                                   | No       | `Not documented`           |
+| `caret`           | `DocumentEditorPosition`                                        | No       | `Not documented`           |
+| `selection`       | `DocumentEditorSelection`                                       | No       | `Not documented`           |
+| `undoCommandId`   | `string`                                                        | No       | `Not documented`           |
+| `redoCommandId`   | `string`                                                        | No       | `Not documented`           |
+| `scrollCommandId` | `string`                                                        | No       | `"document-editor.scroll"` |
+| `saveCommandId`   | `string`                                                        | No       | `"document-editor.save"`   |
+| `cancelCommandId` | `string`                                                        | No       | `"document-editor.cancel"` |
+
+All components also accept the [shared UI props](index.md#shared-ui-props).
 
 ## States
 
@@ -65,7 +67,11 @@ DocumentEditor component.
 ### DocumentEditor
 
 ```tsx
-<DocumentEditor />
+import { DocumentEditorController } from "sytui/ui";
+
+const controller = new DocumentEditorController("Example document");
+
+<DocumentEditor controller={controller} />;
 ```
 
 Props:

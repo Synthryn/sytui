@@ -6,7 +6,7 @@
 
 SecretInput component.
 
-- **Catalogue revision:** `0.36`
+- **Catalogue revision:** `0.37`
 - **Group:** `forms`
 
 ## Aliases
@@ -15,29 +15,31 @@ SecretInput component.
 
 ## Props
 
-| Prop | Type | Required | Default |
-| --- | --- | --- | --- |
-| `label` | `string` | No | `Not documented` |
-| `value` | `string` | No | `Not documented` |
-| `placeholder` | `string` | No | `Not documented` |
-| `disabled` | `boolean` | No | `Not documented` |
-| `error` | `string` | No | `Not documented` |
-| `controller` | `TextInputController` | No | `Not documented` |
-| `revealed` | `boolean` | No | `Not documented` |
-| `revealMode` | `"hold" &#124; "toggle"` | No | `Not documented` |
-| `revealCommandId` | `string` | No | `Not documented` |
-| `allowCopy` | `boolean` | No | `Not documented` |
-| `allowCut` | `boolean` | No | `Not documented` |
-| `copyCommandId` | `string` | No | `Not documented` |
-| `cutCommandId` | `string` | No | `Not documented` |
-| `maxLength` | `number` | No | `Not documented` |
-| `mask` | `string` | No | `Not documented` |
-| `columns` | `number` | No | `Not documented` |
-| `unicodeProfile` | `"sytui-unicode-17-cjk-wide-v1" &#124; "sytui-unicode-17-narrow-v1"` | No | `Not documented` |
-| `cursor` | `number` | No | `Not documented` |
-| `selectionStart` | `number` | No | `Not documented` |
-| `selectionEnd` | `number` | No | `Not documented` |
-| `selection` | `Readonly<{ readonly start?: number &#124; undefined; readonly end?: number &#124; undefined; }>` | No | `Not documented` |
+| Prop              | Type                                                                                              | Required | Default          |
+| ----------------- | ------------------------------------------------------------------------------------------------- | -------- | ---------------- |
+| `label`           | `string`                                                                                          | No       | `Not documented` |
+| `value`           | `string`                                                                                          | No       | `Not documented` |
+| `placeholder`     | `string`                                                                                          | No       | `Not documented` |
+| `disabled`        | `boolean`                                                                                         | No       | `Not documented` |
+| `error`           | `string`                                                                                          | No       | `Not documented` |
+| `controller`      | `TextInputController`                                                                             | No       | `Not documented` |
+| `revealed`        | `boolean`                                                                                         | No       | `Not documented` |
+| `revealMode`      | `"hold" &#124; "toggle"`                                                                          | No       | `Not documented` |
+| `revealCommandId` | `string`                                                                                          | No       | `Not documented` |
+| `allowCopy`       | `boolean`                                                                                         | No       | `Not documented` |
+| `allowCut`        | `boolean`                                                                                         | No       | `Not documented` |
+| `copyCommandId`   | `string`                                                                                          | No       | `Not documented` |
+| `cutCommandId`    | `string`                                                                                          | No       | `Not documented` |
+| `maxLength`       | `number`                                                                                          | No       | `Not documented` |
+| `mask`            | `string`                                                                                          | No       | `Not documented` |
+| `columns`         | `number`                                                                                          | No       | `Not documented` |
+| `unicodeProfile`  | `"sytui-unicode-17-cjk-wide-v1" &#124; "sytui-unicode-17-narrow-v1"`                              | No       | `Not documented` |
+| `cursor`          | `number`                                                                                          | No       | `Not documented` |
+| `selectionStart`  | `number`                                                                                          | No       | `Not documented` |
+| `selectionEnd`    | `number`                                                                                          | No       | `Not documented` |
+| `selection`       | `Readonly<{ readonly start?: number &#124; undefined; readonly end?: number &#124; undefined; }>` | No       | `Not documented` |
+
+All components also accept the [shared UI props](index.md#shared-ui-props).
 
 ## States
 

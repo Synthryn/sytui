@@ -6,7 +6,7 @@
 
 ThemePreview component.
 
-- **Catalogue revision:** `0.36`
+- **Catalogue revision:** `0.37`
 - **Group:** `content`
 
 ## Aliases
@@ -15,13 +15,15 @@ ThemePreview component.
 
 ## Props
 
-| Prop | Type | Required | Default |
-| --- | --- | --- | --- |
-| `theme` | `StyleTheme` | Yes | `Not documented` |
-| `label` | `string` | No | `Not documented` |
-| `environment` | `StyleEnvironment` | No | `Not documented` |
-| `maxTokens` | `number` | No | `Not documented` |
-| `maxGlyphs` | `number` | No | `Not documented` |
+| Prop          | Type               | Required | Default          |
+| ------------- | ------------------ | -------- | ---------------- |
+| `theme`       | `StyleTheme`       | Yes      | `Not documented` |
+| `label`       | `string`           | No       | `Not documented` |
+| `environment` | `StyleEnvironment` | No       | `Not documented` |
+| `maxTokens`   | `number`           | No       | `Not documented` |
+| `maxGlyphs`   | `number`           | No       | `Not documented` |
+
+All components also accept the [shared UI props](index.md#shared-ui-props).
 
 ## States
 
@@ -58,11 +60,21 @@ ThemePreview component.
 ### ThemePreview
 
 ```tsx
-<ThemePreview />
+<ThemePreview
+  theme={{ id: "example", mode: "dark", colorDepth: "ansi16", tokens: {}, glyphs: {} }}
+/>
 ```
 
 Props:
 
 ```json
-{}
+{
+  "theme": {
+    "id": "example",
+    "mode": "dark",
+    "colorDepth": "ansi16",
+    "tokens": {},
+    "glyphs": {}
+  }
+}
 ```

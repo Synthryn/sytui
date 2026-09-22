@@ -67,9 +67,15 @@ export function synchronizedDefinitions(
   collectionStates: readonly string[],
 ): readonly CatalogueDefinition[] {
   return [
-    component(Breadcrumb, "Breadcrumb", "navigation", BREADCRUMB_PROPS, collectionStates, {
-      items: [{ id: "home", label: "Home", current: true }],
-    }),
+    component(
+      Breadcrumb,
+      "Breadcrumb",
+      "navigation",
+      BREADCRUMB_PROPS,
+      collectionStates,
+      { items: [{ id: "home", label: "Home", current: true }] },
+      { items: [{ id: "home", label: "Home", current: true }] },
+    ),
     definition(
       DataGrid,
       "DataGrid",

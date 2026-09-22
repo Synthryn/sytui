@@ -6,7 +6,7 @@
 
 Tooltip component.
 
-- **Catalogue revision:** `0.36`
+- **Catalogue revision:** `0.37`
 - **Group:** `feedback`
 
 ## Aliases
@@ -15,17 +15,20 @@ Tooltip component.
 
 ## Props
 
-| Prop | Type | Required | Default |
-| --- | --- | --- | --- |
-| `content` | `string` | Yes | `Not documented` |
-| `columns` | `number` | No | `Not documented` |
-| `label` | `string` | No | `"tooltip"` |
-| `open` | `boolean` | No | `false` |
-| `controller` | `TooltipTimingController` | No | `Not documented` |
-| `reducedMotion` | `boolean` | No | `Not documented` |
-| `openCommandId` | `string` | No | `"tooltip.open"` |
-| `closeCommandId` | `string` | No | `"tooltip.close"` |
-| `children` | `null &#124; string &#124; number &#124; bigint &#124; false &#124; true &#124; readonly UIChild[] &#124; UIElement` | No | `Not documented` |
+| Prop             | Type                                                                                                                 | Required | Default           |
+| ---------------- | -------------------------------------------------------------------------------------------------------------------- | -------- | ----------------- |
+| `id`             | `string &#124; number &#124; bigint`                                                                                 | Yes      | `Not documented`  |
+| `content`        | `string`                                                                                                             | Yes      | `Not documented`  |
+| `columns`        | `number`                                                                                                             | No       | `Not documented`  |
+| `label`          | `string`                                                                                                             | No       | `"tooltip"`       |
+| `open`           | `boolean`                                                                                                            | No       | `false`           |
+| `controller`     | `TooltipTimingController`                                                                                            | No       | `Not documented`  |
+| `reducedMotion`  | `boolean`                                                                                                            | No       | `Not documented`  |
+| `openCommandId`  | `string`                                                                                                             | No       | `"tooltip.open"`  |
+| `closeCommandId` | `string`                                                                                                             | No       | `"tooltip.close"` |
+| `children`       | `null &#124; string &#124; number &#124; bigint &#124; false &#124; true &#124; readonly UIChild[] &#124; UIElement` | No       | `Not documented`  |
+
+All components also accept the [shared UI props](index.md#shared-ui-props).
 
 ## States
 
@@ -66,11 +69,29 @@ Tooltip component.
 ### Tooltip
 
 ```tsx
-<Tooltip />
+<Tooltip
+  id={"tooltip-example"}
+  content={"Help"}
+  open={true}
+  children={{ kind: "text", key: null, props: { text: "Example", selectable: true }, children: [] }}
+/>
 ```
 
 Props:
 
 ```json
-{}
+{
+  "id": "tooltip-example",
+  "content": "Help",
+  "open": true,
+  "children": {
+    "kind": "text",
+    "key": null,
+    "props": {
+      "text": "Example",
+      "selectable": true
+    },
+    "children": []
+  }
+}
 ```

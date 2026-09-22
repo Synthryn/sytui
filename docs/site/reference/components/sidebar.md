@@ -6,7 +6,7 @@
 
 Sidebar component.
 
-- **Catalogue revision:** `0.36`
+- **Catalogue revision:** `0.37`
 - **Group:** `layout`
 
 ## Aliases
@@ -15,13 +15,15 @@ Sidebar component.
 
 ## Props
 
-| Prop | Type | Required | Default |
-| --- | --- | --- | --- |
-| `label` | `string` | No | `"sidebar"` |
-| `width` | `number` | No | `24` |
-| `expanded` | `boolean` | No | `Not documented` |
-| `collapsedWidth` | `number` | No | `3` |
-| `children` | `null &#124; string &#124; number &#124; bigint &#124; false &#124; true &#124; readonly UIChild[] &#124; UIElement` | No | `Not documented` |
+| Prop             | Type                                                                                                                 | Required | Default          |
+| ---------------- | -------------------------------------------------------------------------------------------------------------------- | -------- | ---------------- |
+| `label`          | `string`                                                                                                             | No       | `"sidebar"`      |
+| `width`          | `number`                                                                                                             | No       | `24`             |
+| `expanded`       | `boolean`                                                                                                            | No       | `Not documented` |
+| `collapsedWidth` | `number`                                                                                                             | No       | `3`              |
+| `children`       | `null &#124; string &#124; number &#124; bigint &#124; false &#124; true &#124; readonly UIChild[] &#124; UIElement` | No       | `Not documented` |
+
+All components also accept the [shared UI props](index.md#shared-ui-props).
 
 ## States
 

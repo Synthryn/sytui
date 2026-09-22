@@ -97,7 +97,7 @@ pub(super) const ENTRIES: &[ComponentCatalogueMetadata] = &[
         examples: &[ComponentCatalogueExample {
             id: "default",
             title: "Input",
-            source: "import { TextInputController } from \"sytui/ui\";\n\nconst controller = new TextInputController({ value: \"release\" });\n\nconst inputExample = [\n  <Input\n    className=\"bg-surface border-border\"\n    controller={controller}\n    label=\"search query\"\n    partStyles={{ input: { className: \"focus:underline\" } }}\n    placeholder=\"Search builds\"\n  />,\n];",
+            source: "import { TextInputController } from \"sytui/ui\";\n\nconst controller = new TextInputController({ value: \"release\" });\n\nconst inputExample = [\n  <Input\n    className=\"bg-surface border-border\"\n    controller={controller}\n    label=\"search query\"\n    partStyles={{ input: { className: \"focus:underline\" } }}\n    placeholder=\"Search builds\"\n    value=\"release\"\n  />,\n];",
             props: "{\"className\":\"bg-surface border-border\",\"controller\":\"TextInputController\",\"label\":\"search query\",\"partStyles\":{\"input\":{\"className\":\"focus:underline\"}},\"placeholder\":\"Search builds\",\"value\":\"release\"}",
         }],
     },
@@ -242,8 +242,8 @@ pub(super) const ENTRIES: &[ComponentCatalogueMetadata] = &[
         examples: &[ComponentCatalogueExample {
             id: "default",
             title: "List",
-            source: "<List />",
-            props: "{}",
+            source: "<List items={[]} />",
+            props: "{\"items\":[]}",
         }],
     },
     ComponentCatalogueMetadata {
@@ -264,8 +264,8 @@ pub(super) const ENTRIES: &[ComponentCatalogueMetadata] = &[
         examples: &[ComponentCatalogueExample {
             id: "default",
             title: "LoadingState",
-            source: "<LoadingState />",
-            props: "{}",
+            source: "<LoadingState message={\"Loading\"} />",
+            props: "{\"message\":\"Loading\"}",
         }],
     },
     ComponentCatalogueMetadata {
@@ -313,7 +313,7 @@ pub(super) const ENTRIES: &[ComponentCatalogueMetadata] = &[
         examples: &[ComponentCatalogueExample {
             id: "default",
             title: "LogViewer",
-            source: "<LogViewer />",
+            source: "<LogViewer entries={[]} columns={80} />",
             props: "{\"entries\":[],\"columns\":80}",
         }],
     },
@@ -483,8 +483,8 @@ pub(super) const ENTRIES: &[ComponentCatalogueMetadata] = &[
         examples: &[ComponentCatalogueExample {
             id: "default",
             title: "Menu",
-            source: "<Menu />",
-            props: "{}",
+            source: "<Menu items={[]} />",
+            props: "{\"items\":[]}",
         }],
     },
     ComponentCatalogueMetadata {
@@ -505,8 +505,8 @@ pub(super) const ENTRIES: &[ComponentCatalogueMetadata] = &[
         examples: &[ComponentCatalogueExample {
             id: "default",
             title: "Meter",
-            source: "<Meter />",
-            props: "{}",
+            source: "<Meter value={0.5} columns={80} />",
+            props: "{\"value\":0.5,\"columns\":80}",
         }],
     },
     ComponentCatalogueMetadata {
@@ -583,8 +583,8 @@ pub(super) const ENTRIES: &[ComponentCatalogueMetadata] = &[
         examples: &[ComponentCatalogueExample {
             id: "default",
             title: "Pagination",
-            source: "<Pagination />",
-            props: "{}",
+            source: "<Pagination page={1} pageCount={1} columns={80} />",
+            props: "{\"page\":1,\"pageCount\":1,\"columns\":80}",
         }],
     },
 ];

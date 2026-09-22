@@ -6,7 +6,7 @@
 
 QRCode component.
 
-- **Catalogue revision:** `0.36`
+- **Catalogue revision:** `0.37`
 - **Group:** `content`
 
 ## Aliases
@@ -15,15 +15,17 @@ QRCode component.
 
 ## Props
 
-| Prop | Type | Required | Default |
-| --- | --- | --- | --- |
-| `content` | `string` | No | `""` |
-| `errorCorrectionLevel` | `"H" &#124; "L" &#124; "M" &#124; "Q"` | No | `DEFAULT_QR_CODE_ERROR_CORRECTION` |
-| `quietZone` | `number` | No | `DEFAULT_QR_CODE_QUIET_ZONE` |
-| `scale` | `number` | No | `DEFAULT_QR_CODE_SCALE` |
-| `columns` | `number` | No | `Not documented` |
-| `fallbackContent` | `string` | No | `DEFAULT_QR_CODE_FALLBACK` |
-| `label` | `string` | No | `"QR code"` |
+| Prop                   | Type                                   | Required | Default                |
+| ---------------------- | -------------------------------------- | -------- | ---------------------- |
+| `content`              | `string`                               | No       | `""`                   |
+| `errorCorrectionLevel` | `"H" &#124; "L" &#124; "M" &#124; "Q"` | No       | `"M"`                  |
+| `quietZone`            | `number`                               | No       | `4`                    |
+| `scale`                | `number`                               | No       | `1`                    |
+| `columns`              | `number`                               | No       | `Not documented`       |
+| `fallbackContent`      | `string`                               | No       | `"Resize for QR code"` |
+| `label`                | `string`                               | No       | `"QR code"`            |
+
+All components also accept the [shared UI props](index.md#shared-ui-props).
 
 ## States
 
@@ -60,7 +62,7 @@ QRCode component.
 ### QRCode
 
 ```tsx
-<QRCode />
+<QRCode content={"https://sytui.dev"} columns={80} />
 ```
 
 Props:

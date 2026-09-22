@@ -6,7 +6,7 @@
 
 Breadcrumb component.
 
-- **Catalogue revision:** `0.36`
+- **Catalogue revision:** `0.37`
 - **Group:** `navigation`
 
 ## Aliases
@@ -15,13 +15,15 @@ Breadcrumb component.
 
 ## Props
 
-| Prop | Type | Required | Default |
-| --- | --- | --- | --- |
-| `items` | `readonly BreadcrumbItem[]` | Yes | `Not documented` |
-| `label` | `string` | No | `"breadcrumb"` |
-| `currentId` | `string &#124; number &#124; bigint` | No | `Not documented` |
-| `separator` | `string` | No | `"›"` |
-| `children` | `null &#124; string &#124; number &#124; bigint &#124; false &#124; true &#124; readonly UIChild[] &#124; UIElement` | No | `Not documented` |
+| Prop        | Type                                                                                                                 | Required | Default          |
+| ----------- | -------------------------------------------------------------------------------------------------------------------- | -------- | ---------------- |
+| `items`     | `readonly BreadcrumbItem[]`                                                                                          | Yes      | `Not documented` |
+| `label`     | `string`                                                                                                             | No       | `"breadcrumb"`   |
+| `currentId` | `string &#124; number &#124; bigint`                                                                                 | No       | `Not documented` |
+| `separator` | `string`                                                                                                             | No       | `"›"`            |
+| `children`  | `null &#124; string &#124; number &#124; bigint &#124; false &#124; true &#124; readonly UIChild[] &#124; UIElement` | No       | `Not documented` |
+
+All components also accept the [shared UI props](index.md#shared-ui-props).
 
 ## States
 
@@ -62,11 +64,19 @@ Breadcrumb component.
 ### Breadcrumb
 
 ```tsx
-<Breadcrumb />
+<Breadcrumb items={[{ id: "home", label: "Home", current: true }]} />
 ```
 
 Props:
 
 ```json
-{}
+{
+  "items": [
+    {
+      "id": "home",
+      "label": "Home",
+      "current": true
+    }
+  ]
+}
 ```

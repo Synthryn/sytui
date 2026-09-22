@@ -6,7 +6,7 @@
 
 Spacer component.
 
-- **Catalogue revision:** `0.36`
+- **Catalogue revision:** `0.37`
 - **Group:** `layout`
 
 ## Aliases
@@ -15,10 +15,12 @@ Spacer component.
 
 ## Props
 
-| Prop | Type | Required | Default |
-| --- | --- | --- | --- |
-| `className` | `string` | No | `Not documented` |
-| `style` | `UIStyle` | No | `Not documented` |
+| Prop        | Type      | Required | Default          |
+| ----------- | --------- | -------- | ---------------- |
+| `className` | `string`  | No       | `Not documented` |
+| `style`     | `UIStyle` | No       | `Not documented` |
+
+All components also accept the [shared UI props](index.md#shared-ui-props).
 
 ## States
 

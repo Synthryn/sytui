@@ -6,7 +6,7 @@
 
 Spinner component.
 
-- **Catalogue revision:** `0.36`
+- **Catalogue revision:** `0.37`
 - **Group:** `feedback`
 
 ## Aliases
@@ -15,12 +15,14 @@ Spinner component.
 
 ## Props
 
-| Prop | Type | Required | Default |
-| --- | --- | --- | --- |
-| `label` | `string` | No | `"loading"` |
-| `active` | `boolean` | No | `true` |
-| `frame` | `number` | No | `0` |
-| `frames` | `string` | No | `"&#124;/-\\"` |
+| Prop     | Type      | Required | Default        |
+| -------- | --------- | -------- | -------------- |
+| `label`  | `string`  | No       | `"loading"`    |
+| `active` | `boolean` | No       | `true`         |
+| `frame`  | `number`  | No       | `0`            |
+| `frames` | `string`  | No       | `"&#124;/-\\"` |
+
+All components also accept the [shared UI props](index.md#shared-ui-props).
 
 ## States
 

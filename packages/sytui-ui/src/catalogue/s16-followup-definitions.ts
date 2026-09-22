@@ -64,12 +64,28 @@ export function s16FollowupDefinitions(
         MEDIA_DATA_ATTRIBUTES,
       ),
     ),
-    component(RadioGroup, "RadioGroup", "forms", RADIO_GROUP_PROPS, collectionStates, {
-      items: [],
-    }),
-    component(Combobox, "Combobox", "forms", COMBOBOX_PROPS, collectionStates, {
-      items: [],
-      columns: 80,
-    }),
+    component(
+      RadioGroup,
+      "RadioGroup",
+      "forms",
+      RADIO_GROUP_PROPS,
+      collectionStates,
+      {
+        items: [],
+      },
+      { items: [] },
+    ),
+    component(
+      Combobox,
+      "Combobox",
+      "forms",
+      COMBOBOX_PROPS,
+      collectionStates,
+      {
+        items: [],
+        columns: 80,
+      },
+      { items: [], columns: 80 },
+    ),
   ];
 }

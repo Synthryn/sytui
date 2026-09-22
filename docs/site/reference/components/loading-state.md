@@ -6,7 +6,7 @@
 
 LoadingState component.
 
-- **Catalogue revision:** `0.36`
+- **Catalogue revision:** `0.37`
 - **Group:** `feedback`
 
 ## Aliases
@@ -15,12 +15,14 @@ LoadingState component.
 
 ## Props
 
-| Prop | Type | Required | Default |
-| --- | --- | --- | --- |
-| `label` | `string` | No | `Not documented` |
-| `message` | `string` | No | `Not documented` |
-| `description` | `string` | No | `Not documented` |
-| `partStyles` | `Readonly<Partial<Record<"description" &#124; "message" &#124; "root", UIPartStyle>>>` | No | `Not documented` |
+| Prop          | Type                                                                                   | Required | Default          |
+| ------------- | -------------------------------------------------------------------------------------- | -------- | ---------------- |
+| `label`       | `string`                                                                               | No       | `Not documented` |
+| `message`     | `string`                                                                               | No       | `Not documented` |
+| `description` | `string`                                                                               | No       | `Not documented` |
+| `partStyles`  | `Readonly<Partial<Record<"description" &#124; "message" &#124; "root", UIPartStyle>>>` | No       | `Not documented` |
+
+All components also accept the [shared UI props](index.md#shared-ui-props).
 
 ## States
 
@@ -57,11 +59,13 @@ LoadingState component.
 ### LoadingState
 
 ```tsx
-<LoadingState />
+<LoadingState message={"Loading"} />
 ```
 
 Props:
 
 ```json
-{}
+{
+  "message": "Loading"
+}
 ```

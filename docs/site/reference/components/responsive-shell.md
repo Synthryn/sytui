@@ -6,7 +6,7 @@
 
 ResponsiveShell component.
 
-- **Catalogue revision:** `0.36`
+- **Catalogue revision:** `0.37`
 - **Group:** `layout`
 
 ## Aliases
@@ -15,24 +15,26 @@ ResponsiveShell component.
 
 ## Props
 
-| Prop | Type | Required | Default |
-| --- | --- | --- | --- |
-| `columns` | `number` | Yes | `Not documented` |
-| `label` | `string` | No | `"application"` |
-| `sidebar` | `null &#124; string &#124; number &#124; bigint &#124; false &#124; true &#124; readonly UIChild[] &#124; UIElement` | No | `Not documented` |
-| `sidebarLabel` | `string` | No | `"sidebar"` |
-| `sidebarWidth` | `number` | No | `24` |
-| `sidebarExpanded` | `boolean` | No | `Not documented` |
-| `sidebarCollapsedWidth` | `number` | No | `Not documented` |
-| `contentLabel` | `string` | No | `Not documented` |
-| `narrowMode` | `"drawer" &#124; "stack"` | No | `"drawer"` |
-| `drawerOpen` | `boolean` | No | `false` |
-| `drawerLabel` | `string` | No | `` `open ${sidebarLabel}` `` |
-| `drawerCommandId` | `string` | No | `"shell.drawer.toggle"` |
-| `drawerCloseCommandId` | `string` | No | `"shell.drawer.close"` |
-| `drawerBindings` | `readonly UIActionBinding[]` | No | `Not documented` |
-| `drawerController` | `DialogController` | No | `Not documented` |
-| `children` | `null &#124; string &#124; number &#124; bigint &#124; false &#124; true &#124; readonly UIChild[] &#124; UIElement` | No | `Not documented` |
+| Prop                    | Type                                                                                                                 | Required | Default                 |
+| ----------------------- | -------------------------------------------------------------------------------------------------------------------- | -------- | ----------------------- |
+| `columns`               | `number`                                                                                                             | Yes      | `Not documented`        |
+| `label`                 | `string`                                                                                                             | No       | `"application"`         |
+| `sidebar`               | `null &#124; string &#124; number &#124; bigint &#124; false &#124; true &#124; readonly UIChild[] &#124; UIElement` | No       | `Not documented`        |
+| `sidebarLabel`          | `string`                                                                                                             | No       | `"sidebar"`             |
+| `sidebarWidth`          | `number`                                                                                                             | No       | `24`                    |
+| `sidebarExpanded`       | `boolean`                                                                                                            | No       | `Not documented`        |
+| `sidebarCollapsedWidth` | `number`                                                                                                             | No       | `Not documented`        |
+| `contentLabel`          | `string`                                                                                                             | No       | `Not documented`        |
+| `narrowMode`            | `"drawer" &#124; "stack"`                                                                                            | No       | `"drawer"`              |
+| `drawerOpen`            | `boolean`                                                                                                            | No       | `false`                 |
+| `drawerLabel`           | `string`                                                                                                             | No       | `Not documented`        |
+| `drawerCommandId`       | `string`                                                                                                             | No       | `"shell.drawer.toggle"` |
+| `drawerCloseCommandId`  | `string`                                                                                                             | No       | `"shell.drawer.close"`  |
+| `drawerBindings`        | `readonly UIActionBinding[]`                                                                                         | No       | `Not documented`        |
+| `drawerController`      | `DialogController`                                                                                                   | No       | `Not documented`        |
+| `children`              | `null &#124; string &#124; number &#124; bigint &#124; false &#124; true &#124; readonly UIChild[] &#124; UIElement` | No       | `Not documented`        |
+
+All components also accept the [shared UI props](index.md#shared-ui-props).
 
 ## States
 
@@ -70,11 +72,35 @@ ResponsiveShell component.
 ### ResponsiveShell
 
 ```tsx
-<ResponsiveShell />
+<ResponsiveShell
+  columns={80}
+  sidebar={{ kind: "text", key: null, props: { text: "Example", selectable: true }, children: [] }}
+  children={{ kind: "text", key: null, props: { text: "Example", selectable: true }, children: [] }}
+/>
 ```
 
 Props:
 
 ```json
-{}
+{
+  "columns": 80,
+  "sidebar": {
+    "kind": "text",
+    "key": null,
+    "props": {
+      "text": "Example",
+      "selectable": true
+    },
+    "children": []
+  },
+  "children": {
+    "kind": "text",
+    "key": null,
+    "props": {
+      "text": "Example",
+      "selectable": true
+    },
+    "children": []
+  }
+}
 ```

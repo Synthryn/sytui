@@ -6,7 +6,7 @@
 
 KeyboardLegend component.
 
-- **Catalogue revision:** `0.36`
+- **Catalogue revision:** `0.37`
 - **Group:** `content`
 
 ## Aliases
@@ -15,19 +15,21 @@ KeyboardLegend component.
 
 ## Props
 
-| Prop | Type | Required | Default |
-| --- | --- | --- | --- |
-| `items` | `readonly KeyboardLegendItem[]` | No | `Not documented` |
-| `inspection` | `KeyboardLegendInspection` | No | `Not documented` |
-| `label` | `string` | No | `"keyboard shortcuts"` |
-| `columns` | `number` | No | `Not documented` |
-| `unicodeProfile` | `"sytui-unicode-17-cjk-wide-v1" &#124; "sytui-unicode-17-narrow-v1"` | No | `Not documented` |
-| `maxItems` | `number` | No | `Not documented` |
-| `expanded` | `boolean` | No | `Not documented` |
-| `focused` | `boolean` | No | `Not documented` |
-| `emptyLabel` | `string` | No | `"no shortcuts"` |
-| `truncatedLabel` | `string` | No | `"some shortcuts omitted"` |
-| `showLayers` | `boolean` | No | `false` |
+| Prop             | Type                                                                 | Required | Default                    |
+| ---------------- | -------------------------------------------------------------------- | -------- | -------------------------- |
+| `items`          | `readonly KeyboardLegendItem[]`                                      | No       | `Not documented`           |
+| `inspection`     | `KeyboardLegendInspection`                                           | No       | `Not documented`           |
+| `label`          | `string`                                                             | No       | `"keyboard shortcuts"`     |
+| `columns`        | `number`                                                             | No       | `Not documented`           |
+| `unicodeProfile` | `"sytui-unicode-17-cjk-wide-v1" &#124; "sytui-unicode-17-narrow-v1"` | No       | `Not documented`           |
+| `maxItems`       | `number`                                                             | No       | `Not documented`           |
+| `expanded`       | `boolean`                                                            | No       | `Not documented`           |
+| `focused`        | `boolean`                                                            | No       | `Not documented`           |
+| `emptyLabel`     | `string`                                                             | No       | `"no shortcuts"`           |
+| `truncatedLabel` | `string`                                                             | No       | `"some shortcuts omitted"` |
+| `showLayers`     | `boolean`                                                            | No       | `false`                    |
+
+All components also accept the [shared UI props](index.md#shared-ui-props).
 
 ## States
 

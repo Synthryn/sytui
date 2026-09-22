@@ -6,7 +6,7 @@
 
 Grid component.
 
-- **Catalogue revision:** `0.36`
+- **Catalogue revision:** `0.37`
 - **Group:** `layout`
 
 ## Aliases
@@ -15,21 +15,23 @@ Grid component.
 
 ## Props
 
-| Prop | Type | Required | Default |
-| --- | --- | --- | --- |
-| `children` | `null &#124; string &#124; number &#124; bigint &#124; false &#124; true &#124; readonly UIChild[] &#124; UIElement` | No | `Not documented` |
-| `label` | `string` | No | `Not documented` |
-| `columns` | `readonly GridTrack[]` | No | `Not documented` |
-| `rows` | `readonly GridTrack[]` | No | `Not documented` |
-| `columnTracks` | `readonly GridTrack[]` | No | `Not documented` |
-| `rowTracks` | `readonly GridTrack[]` | No | `Not documented` |
-| `gap` | `number` | No | `Not documented` |
-| `rowGap` | `number` | No | `Not documented` |
-| `columnGap` | `number` | No | `Not documented` |
-| `viewportColumns` | `number` | No | `Not documented` |
-| `viewportRows` | `number` | No | `Not documented` |
-| `items` | `readonly GridItem[]` | No | `Not documented` |
-| `partStyles` | `Readonly<Partial<Record<"cell" &#124; "item" &#124; "root" &#124; "row", UIPartStyle>>>` | No | `Not documented` |
+| Prop              | Type                                                                                                                 | Required | Default          |
+| ----------------- | -------------------------------------------------------------------------------------------------------------------- | -------- | ---------------- |
+| `children`        | `null &#124; string &#124; number &#124; bigint &#124; false &#124; true &#124; readonly UIChild[] &#124; UIElement` | No       | `Not documented` |
+| `label`           | `string`                                                                                                             | No       | `Not documented` |
+| `columns`         | `readonly GridTrack[]`                                                                                               | No       | `Not documented` |
+| `rows`            | `readonly GridTrack[]`                                                                                               | No       | `Not documented` |
+| `columnTracks`    | `readonly GridTrack[]`                                                                                               | No       | `Not documented` |
+| `rowTracks`       | `readonly GridTrack[]`                                                                                               | No       | `Not documented` |
+| `gap`             | `number`                                                                                                             | No       | `Not documented` |
+| `rowGap`          | `number`                                                                                                             | No       | `Not documented` |
+| `columnGap`       | `number`                                                                                                             | No       | `Not documented` |
+| `viewportColumns` | `number`                                                                                                             | No       | `Not documented` |
+| `viewportRows`    | `number`                                                                                                             | No       | `Not documented` |
+| `items`           | `readonly GridItem[]`                                                                                                | No       | `Not documented` |
+| `partStyles`      | `Readonly<Partial<Record<"cell" &#124; "item" &#124; "root" &#124; "row", UIPartStyle>>>`                            | No       | `Not documented` |
+
+All components also accept the [shared UI props](index.md#shared-ui-props).
 
 ## States
 
@@ -69,7 +71,16 @@ Grid component.
 ### Grid
 
 ```tsx
-<Grid />
+<Grid
+  label={"grid"}
+  columns={[8, 8]}
+  rows={[1]}
+  viewportColumns={20}
+  children={[
+    { kind: "text", key: null, props: { text: "Grid", selectable: true }, children: [] },
+    { kind: "text", key: null, props: { text: "Grid", selectable: true }, children: [] },
+  ]}
+/>
 ```
 
 Props:

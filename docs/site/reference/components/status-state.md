@@ -6,7 +6,7 @@
 
 StatusState component.
 
-- **Catalogue revision:** `0.36`
+- **Catalogue revision:** `0.37`
 - **Group:** `feedback`
 
 ## Aliases
@@ -15,13 +15,15 @@ StatusState component.
 
 ## Props
 
-| Prop | Type | Required | Default |
-| --- | --- | --- | --- |
-| `kind` | `"empty" &#124; "failure" &#124; "loading"` | Yes | `Not documented` |
-| `label` | `string` | No | `Not documented` |
-| `message` | `string` | No | `Not documented` |
-| `description` | `string` | No | `Not documented` |
-| `partStyles` | `Readonly<Partial<Record<"description" &#124; "message" &#124; "root", UIPartStyle>>>` | No | `Not documented` |
+| Prop          | Type                                                                                   | Required | Default          |
+| ------------- | -------------------------------------------------------------------------------------- | -------- | ---------------- |
+| `kind`        | `"empty" &#124; "failure" &#124; "loading"`                                            | Yes      | `Not documented` |
+| `label`       | `string`                                                                               | No       | `Not documented` |
+| `message`     | `string`                                                                               | No       | `Not documented` |
+| `description` | `string`                                                                               | No       | `Not documented` |
+| `partStyles`  | `Readonly<Partial<Record<"description" &#124; "message" &#124; "root", UIPartStyle>>>` | No       | `Not documented` |
+
+All components also accept the [shared UI props](index.md#shared-ui-props).
 
 ## States
 
@@ -62,7 +64,12 @@ StatusState component.
 ### Empty results
 
 ```tsx
-<StatusState kind="empty" label="Job results" message="No matching jobs" description="Try removing filters" />
+<StatusState
+  kind="empty"
+  label="Job results"
+  message="No matching jobs"
+  description="Try removing filters"
+/>
 ```
 
 Props:
@@ -95,7 +102,12 @@ Props:
 ### Failed results
 
 ```tsx
-<StatusState kind="failure" label="Job results" message="Jobs unavailable" description="Retry the request" />
+<StatusState
+  kind="failure"
+  label="Job results"
+  message="Jobs unavailable"
+  description="Retry the request"
+/>
 ```
 
 Props:

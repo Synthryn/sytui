@@ -6,7 +6,7 @@
 
 WhichKey component.
 
-- **Catalogue revision:** `0.36`
+- **Catalogue revision:** `0.37`
 - **Group:** `agent`
 
 ## Aliases
@@ -15,18 +15,20 @@ WhichKey component.
 
 ## Props
 
-| Prop | Type | Required | Default |
-| --- | --- | --- | --- |
-| `inspection` | `WhichKeyInspection` | Yes | `Not documented` |
-| `prefix` | `string` | No | `Not documented` |
-| `label` | `string` | No | `"which-key shortcuts"` |
-| `columns` | `number` | No | `Not documented` |
-| `maxItems` | `number` | No | `Not documented` |
-| `selectCommandId` | `string` | No | `"which-key.select"` |
-| `closeCommandId` | `string` | No | `"which-key.close"` |
-| `activeCommandId` | `string` | No | `the first enabled route` |
-| `showLayers` | `boolean` | No | `true` |
-| `reducedMotion` | `boolean` | No | `false` |
+| Prop              | Type                 | Required | Default                 |
+| ----------------- | -------------------- | -------- | ----------------------- |
+| `inspection`      | `WhichKeyInspection` | Yes      | `Not documented`        |
+| `prefix`          | `string`             | No       | `Not documented`        |
+| `label`           | `string`             | No       | `"which-key shortcuts"` |
+| `columns`         | `number`             | No       | `Not documented`        |
+| `maxItems`        | `number`             | No       | `Not documented`        |
+| `selectCommandId` | `string`             | No       | `"which-key.select"`    |
+| `closeCommandId`  | `string`             | No       | `"which-key.close"`     |
+| `activeCommandId` | `string`             | No       | `Not documented`        |
+| `showLayers`      | `boolean`            | No       | `true`                  |
+| `reducedMotion`   | `boolean`            | No       | `false`                 |
+
+All components also accept the [shared UI props](index.md#shared-ui-props).
 
 ## States
 
@@ -63,11 +65,18 @@ WhichKey component.
 ### WhichKey
 
 ```tsx
-<WhichKey />
+<WhichKey inspection={{ legend: [], layers: [], truncated: false }} columns={80} />
 ```
 
 Props:
 
 ```json
-{}
+{
+  "inspection": {
+    "legend": [],
+    "layers": [],
+    "truncated": false
+  },
+  "columns": 80
+}
 ```

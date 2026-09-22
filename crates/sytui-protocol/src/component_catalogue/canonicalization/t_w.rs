@@ -166,7 +166,7 @@ pub(super) const ENTRIES: &[ComponentCatalogueMetadata] = &[
         examples: &[ComponentCatalogueExample {
             id: "default",
             title: "Table",
-            source: "<Table />",
+            source: "<Table columns={[]} rows={[]} viewportColumns={80} viewportRows={24} />",
             props: "{\"columns\":[],\"rows\":[],\"viewportColumns\":80,\"viewportRows\":24}",
         }],
     },
@@ -188,7 +188,7 @@ pub(super) const ENTRIES: &[ComponentCatalogueMetadata] = &[
         examples: &[ComponentCatalogueExample {
             id: "default",
             title: "Tabs",
-            source: "<Tabs />",
+            source: "<Tabs items={[]} columns={80} />",
             props: "{\"items\":[],\"columns\":80}",
         }],
     },
@@ -238,7 +238,7 @@ pub(super) const ENTRIES: &[ComponentCatalogueMetadata] = &[
         examples: &[ComponentCatalogueExample {
             id: "default",
             title: "TerminalSurface",
-            source: "<TerminalSurface />",
+            source: "<TerminalSurface state={\"closed\"} columns={80} rows={24} />",
             props: "{\"state\":\"closed\",\"columns\":80,\"rows\":24}",
         }],
     },
@@ -282,8 +282,8 @@ pub(super) const ENTRIES: &[ComponentCatalogueMetadata] = &[
         examples: &[ComponentCatalogueExample {
             id: "default",
             title: "ThemePicker",
-            source: "<ThemePicker />",
-            props: "{}",
+            source: "<ThemePicker themes={[]} columns={80} />",
+            props: "{\"themes\":[],\"columns\":80}",
         }],
     },
     ComponentCatalogueMetadata {
@@ -304,8 +304,8 @@ pub(super) const ENTRIES: &[ComponentCatalogueMetadata] = &[
         examples: &[ComponentCatalogueExample {
             id: "default",
             title: "ThemePreview",
-            source: "<ThemePreview />",
-            props: "{}",
+            source: "<ThemePreview theme={{\"id\":\"example\",\"mode\":\"dark\",\"colorDepth\":\"ansi16\",\"tokens\":{},\"glyphs\":{}}} />",
+            props: "{\"theme\":{\"id\":\"example\",\"mode\":\"dark\",\"colorDepth\":\"ansi16\",\"tokens\":{},\"glyphs\":{}}}",
         }],
     },
     ComponentCatalogueMetadata {
@@ -370,8 +370,8 @@ pub(super) const ENTRIES: &[ComponentCatalogueMetadata] = &[
         examples: &[ComponentCatalogueExample {
             id: "default",
             title: "Tooltip",
-            source: "<Tooltip />",
-            props: "{}",
+            source: "<Tooltip id={\"tooltip-example\"} content={\"Help\"} open={true} children={{\"kind\":\"text\",\"key\":null,\"props\":{\"text\":\"Example\",\"selectable\":true},\"children\":[]}} />",
+            props: "{\"id\":\"tooltip-example\",\"content\":\"Help\",\"open\":true,\"children\":{\"kind\":\"text\",\"key\":null,\"props\":{\"text\":\"Example\",\"selectable\":true},\"children\":[]}}",
         }],
     },
     ComponentCatalogueMetadata {
@@ -449,8 +449,8 @@ pub(super) const ENTRIES: &[ComponentCatalogueMetadata] = &[
         examples: &[ComponentCatalogueExample {
             id: "default",
             title: "Tree",
-            source: "<Tree />",
-            props: "{}",
+            source: "<Tree items={[]} />",
+            props: "{\"items\":[]}",
         }],
     },
     ComponentCatalogueMetadata {
@@ -482,8 +482,8 @@ pub(super) const ENTRIES: &[ComponentCatalogueMetadata] = &[
         examples: &[ComponentCatalogueExample {
             id: "default",
             title: "VirtualizedList",
-            source: "<VirtualizedList />",
-            props: "{\"source\":\"virtual source\",\"viewport\":{\"columns\":80,\"rows\":8}}",
+            source: "const source = { count: 1, getKey: () => \"one\", getItem: () => \"one\" };\n\n<VirtualizedList source={source} viewport={{ columns: 80, rows: 8 }} renderItem={(value: string) => value} />",
+            props: "{\"source\":\"virtual source\",\"viewport\":{\"columns\":80,\"rows\":8},\"renderItem\":\"(value: string) => value\"}",
         }],
     },
     ComponentCatalogueMetadata {
@@ -504,8 +504,8 @@ pub(super) const ENTRIES: &[ComponentCatalogueMetadata] = &[
         examples: &[ComponentCatalogueExample {
             id: "default",
             title: "WhichKey",
-            source: "<WhichKey />",
-            props: "{}",
+            source: "<WhichKey inspection={{\"legend\":[],\"layers\":[],\"truncated\":false}} columns={80} />",
+            props: "{\"inspection\":{\"legend\":[],\"layers\":[],\"truncated\":false},\"columns\":80}",
         }],
     },
 ];

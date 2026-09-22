@@ -6,7 +6,7 @@
 
 Slider component.
 
-- **Catalogue revision:** `0.36`
+- **Catalogue revision:** `0.37`
 - **Group:** `forms`
 
 ## Aliases
@@ -15,31 +15,33 @@ Slider component.
 
 ## Props
 
-| Prop | Type | Required | Default |
-| --- | --- | --- | --- |
-| `value` | `number` | No | `Not documented` |
-| `defaultValue` | `number` | No | `Not documented` |
-| `min` | `number` | No | `Not documented` |
-| `max` | `number` | No | `Not documented` |
-| `step` | `number` | No | `Not documented` |
-| `label` | `string` | No | `Not documented` |
-| `disabled` | `boolean` | No | `Not documented` |
-| `loading` | `boolean` | No | `Not documented` |
-| `error` | `string` | No | `Not documented` |
-| `noColor` | `boolean` | No | `Not documented` |
-| `columns` | `number` | No | `Not documented` |
-| `width` | `number` | No | `Not documented` |
-| `showValue` | `boolean` | No | `Not documented` |
-| `unicodeProfile` | `"sytui-unicode-17-cjk-wide-v1" &#124; "sytui-unicode-17-narrow-v1"` | No | `Not documented` |
-| `commandId` | `string` | No | `Not documented` |
-| `decreaseCommandId` | `string` | No | `Not documented` |
-| `increaseCommandId` | `string` | No | `Not documented` |
-| `minCommandId` | `string` | No | `Not documented` |
-| `maxCommandId` | `string` | No | `Not documented` |
-| `setCommandId` | `string` | No | `Not documented` |
-| `trackCommandId` | `string` | No | `Not documented` |
-| `dragCommandId` | `string` | No | `Not documented` |
-| `partStyles` | `Readonly<Partial<Record<"fill" &#124; "root" &#124; "thumb" &#124; "track" &#124; "value", UIPartStyle>>>` | No | `Not documented` |
+| Prop                | Type                                                                                                        | Required | Default          |
+| ------------------- | ----------------------------------------------------------------------------------------------------------- | -------- | ---------------- |
+| `value`             | `number`                                                                                                    | No       | `Not documented` |
+| `defaultValue`      | `number`                                                                                                    | No       | `Not documented` |
+| `min`               | `number`                                                                                                    | No       | `Not documented` |
+| `max`               | `number`                                                                                                    | No       | `Not documented` |
+| `step`              | `number`                                                                                                    | No       | `Not documented` |
+| `label`             | `string`                                                                                                    | No       | `Not documented` |
+| `disabled`          | `boolean`                                                                                                   | No       | `Not documented` |
+| `loading`           | `boolean`                                                                                                   | No       | `Not documented` |
+| `error`             | `string`                                                                                                    | No       | `Not documented` |
+| `noColor`           | `boolean`                                                                                                   | No       | `Not documented` |
+| `columns`           | `number`                                                                                                    | No       | `Not documented` |
+| `width`             | `number`                                                                                                    | No       | `Not documented` |
+| `showValue`         | `boolean`                                                                                                   | No       | `Not documented` |
+| `unicodeProfile`    | `"sytui-unicode-17-cjk-wide-v1" &#124; "sytui-unicode-17-narrow-v1"`                                        | No       | `Not documented` |
+| `commandId`         | `string`                                                                                                    | No       | `Not documented` |
+| `decreaseCommandId` | `string`                                                                                                    | No       | `Not documented` |
+| `increaseCommandId` | `string`                                                                                                    | No       | `Not documented` |
+| `minCommandId`      | `string`                                                                                                    | No       | `Not documented` |
+| `maxCommandId`      | `string`                                                                                                    | No       | `Not documented` |
+| `setCommandId`      | `string`                                                                                                    | No       | `Not documented` |
+| `trackCommandId`    | `string`                                                                                                    | No       | `Not documented` |
+| `dragCommandId`     | `string`                                                                                                    | No       | `Not documented` |
+| `partStyles`        | `Readonly<Partial<Record<"fill" &#124; "root" &#124; "thumb" &#124; "track" &#124; "value", UIPartStyle>>>` | No       | `Not documented` |
+
+All components also accept the [shared UI props](index.md#shared-ui-props).
 
 ## States
 

@@ -8,9 +8,24 @@ and examples stay searchable and linkable without a second source of truth.
 
 ## Catalogue identity
 
-- **Revision:** `0.36`
-- **Hash:** `a08636d3f00b99a0c6bedf8da8ba0b3689e7b69d1afc5214bfab0cc05d68f0fc`
+- **Revision:** `0.37`
+- **Hash:** `2d247c62c5cf4cf09d6f92e86ceb34601f1bf6a47fee9d17fd1fd4c85531b8ed`
 - **Source:** `spec/sytui/component-catalogue.json`
+
+## Shared UI props
+
+Every component also accepts these common props from `UICommonProps`.
+
+| Prop              | Type                                                                                                                 | Required | Default          |
+| ----------------- | -------------------------------------------------------------------------------------------------------------------- | -------- | ---------------- |
+| `children`        | `null &#124; string &#124; number &#124; bigint &#124; false &#124; true &#124; readonly UIChild[] &#124; UIElement` | No       | `Not documented` |
+| `className`       | `string`                                                                                                             | No       | `Not documented` |
+| `lifecycleMotion` | `UILifecycleMotion`                                                                                                  | No       | `Not documented` |
+| `id`              | `string &#124; number &#124; bigint`                                                                                 | No       | `Not documented` |
+| `stacking`        | `"backdrop" &#124; "content"`                                                                                        | No       | `Not documented` |
+| `style`           | `UIStyle`                                                                                                            | No       | `Not documented` |
+| `semantics`       | `UISemantics`                                                                                                        | No       | `Not documented` |
+| `bindings`        | `readonly UIActionBinding[]`                                                                                         | No       | `Not documented` |
 
 ## Feedback
 

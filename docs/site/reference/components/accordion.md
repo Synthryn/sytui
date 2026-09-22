@@ -6,7 +6,7 @@
 
 Accordion component.
 
-- **Catalogue revision:** `0.36`
+- **Catalogue revision:** `0.37`
 - **Group:** `feedback`
 
 ## Aliases
@@ -15,13 +15,15 @@ Accordion component.
 
 ## Props
 
-| Prop | Type | Required | Default |
-| --- | --- | --- | --- |
-| `items` | `readonly AccordionItem[]` | Yes | `Not documented` |
-| `label` | `string` | No | `"accordion"` |
-| `expandedIds` | `readonly UIKey[]` | No | `Not documented` |
-| `maxItems` | `number` | No | `Not documented` |
-| `multiple` | `boolean` | No | `true` |
+| Prop          | Type                       | Required | Default          |
+| ------------- | -------------------------- | -------- | ---------------- |
+| `items`       | `readonly AccordionItem[]` | Yes      | `Not documented` |
+| `label`       | `string`                   | No       | `"accordion"`    |
+| `expandedIds` | `readonly UIKey[]`         | No       | `Not documented` |
+| `maxItems`    | `number`                   | No       | `Not documented` |
+| `multiple`    | `boolean`                  | No       | `true`           |
+
+All components also accept the [shared UI props](index.md#shared-ui-props).
 
 ## States
 
@@ -59,11 +61,13 @@ Accordion component.
 ### Accordion
 
 ```tsx
-<Accordion />
+<Accordion items={[]} />
 ```
 
 Props:
 
 ```json
-{}
+{
+  "items": []
+}
 ```

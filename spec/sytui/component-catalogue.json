@@ -1,9 +1,9 @@
 {
   "contractId": "sytui.component-catalogue",
-  "revision": "0.36",
+  "revision": "0.37",
   "hashAlgorithm": "sha256",
   "digestScope": "canonical-json-with-hash-omitted",
-  "hash": "a08636d3f00b99a0c6bedf8da8ba0b3689e7b69d1afc5214bfab0cc05d68f0fc",
+  "hash": "2d247c62c5cf4cf09d6f92e86ceb34601f1bf6a47fee9d17fd1fd4c85531b8ed",
   "components": [
     {
       "name": "Accordion",
@@ -23,8 +23,10 @@
       "examples": [
         {
           "id": "default",
-          "props": {},
-          "source": "<Accordion />",
+          "props": {
+            "items": []
+          },
+          "source": "<Accordion items={[]} />",
           "title": "Accordion"
         }
       ]
@@ -153,7 +155,7 @@
             "text": "SyTUI",
             "columns": 80
           },
-          "source": "<AsciiHeading />",
+          "source": "<AsciiHeading text={\"SyTUI\"} columns={80} />",
           "title": "AsciiHeading"
         }
       ]
@@ -311,8 +313,16 @@
       "examples": [
         {
           "id": "default",
-          "props": {},
-          "source": "<Breadcrumb />",
+          "props": {
+            "items": [
+              {
+                "id": "home",
+                "label": "Home",
+                "current": true
+              }
+            ]
+          },
+          "source": "<Breadcrumb items={[{\"id\":\"home\",\"label\":\"Home\",\"current\":true}]} />",
           "title": "Breadcrumb"
         }
       ]
@@ -526,8 +536,10 @@
       "examples": [
         {
           "id": "default",
-          "props": {},
-          "source": "<CodeBlock />",
+          "props": {
+            "code": "const value = 1;"
+          },
+          "source": "<CodeBlock code={\"const value = 1;\"} />",
           "title": "CodeBlock"
         }
       ]
@@ -600,8 +612,11 @@
       "examples": [
         {
           "id": "default",
-          "props": {},
-          "source": "<Combobox />",
+          "props": {
+            "items": [],
+            "columns": 80
+          },
+          "source": "<Combobox items={[]} columns={80} />",
           "title": "Combobox"
         }
       ]
@@ -680,8 +695,19 @@
       "examples": [
         {
           "id": "default",
-          "props": {},
-          "source": "<CompactActions />",
+          "props": {
+            "columns": 80,
+            "rows": 8,
+            "items": [
+              {
+                "id": "build",
+                "label": "Build",
+                "commandId": "project.build",
+                "keys": ["b"]
+              }
+            ]
+          },
+          "source": "<CompactActions columns={80} rows={8} items={[{\"id\":\"build\",\"label\":\"Build\",\"commandId\":\"project.build\",\"keys\":[\"b\"]}]} />",
           "title": "CompactActions"
         }
       ]
@@ -717,7 +743,7 @@
             "submitCommandId": "message.send",
             "value": "Review the latest build"
           },
-          "source": "import { TextInputController } from \"sytui/ui\";\n\nconst controller = new TextInputController({ value: \"Review the latest build\" });\n\nconst composerExample = [\n  <Composer\n    className=\"bg-surface border-border\"\n    controller={controller}\n    label=\"assistant message\"\n    partStyles={{ editor: { className: \"focus:underline\" } }}\n    placeholder=\"Ask about this build\"\n    submitCommandId=\"message.send\"\n  />,\n];",
+          "source": "import { TextInputController } from \"sytui/ui\";\n\nconst controller = new TextInputController({ value: \"Review the latest build\" });\n\nconst composerExample = [\n  <Composer\n    className=\"bg-surface border-border\"\n    controller={controller}\n    label=\"assistant message\"\n    partStyles={{ editor: { className: \"focus:underline\" } }}\n    placeholder=\"Ask about this build\"\n    submitCommandId=\"message.send\"\n    value=\"Review the latest build\"\n  />,\n];",
           "title": "Composer"
         }
       ]
@@ -777,8 +803,10 @@
       "examples": [
         {
           "id": "default",
-          "props": {},
-          "source": "<ContextMenu />",
+          "props": {
+            "items": []
+          },
+          "source": "<ContextMenu items={[]} />",
           "title": "ContextMenu"
         }
       ]
@@ -1057,7 +1085,7 @@
           "props": {
             "controller": "DocumentEditorController"
           },
-          "source": "<DocumentEditor />",
+          "source": "import { DocumentEditorController } from \"sytui/ui\";\n\nconst controller = new DocumentEditorController(\"Example document\");\n\n<DocumentEditor controller={controller} />",
           "title": "DocumentEditor"
         }
       ]
@@ -1160,8 +1188,10 @@
       "examples": [
         {
           "id": "default",
-          "props": {},
-          "source": "<EmptyState />",
+          "props": {
+            "message": "Nothing here"
+          },
+          "source": "<EmptyState message={\"Nothing here\"} />",
           "title": "EmptyState"
         }
       ]
@@ -1184,8 +1214,10 @@
       "examples": [
         {
           "id": "default",
-          "props": {},
-          "source": "<FailureState />",
+          "props": {
+            "message": "Unavailable"
+          },
+          "source": "<FailureState message={\"Unavailable\"} />",
           "title": "FailureState"
         }
       ]
@@ -1279,8 +1311,19 @@
       "examples": [
         {
           "id": "default",
-          "props": {},
-          "source": "<FormField />",
+          "props": {
+            "label": "Name",
+            "children": {
+              "kind": "text",
+              "key": null,
+              "props": {
+                "text": "Example",
+                "selectable": true
+              },
+              "children": []
+            }
+          },
+          "source": "<FormField label={\"Name\"} children={{\"kind\":\"text\",\"key\":null,\"props\":{\"text\":\"Example\",\"selectable\":true},\"children\":[]}} />",
           "title": "FormField"
         }
       ]
@@ -1384,7 +1427,7 @@
               }
             ]
           },
-          "source": "<Grid />",
+          "source": "<Grid label={\"grid\"} columns={[8,8]} rows={[1]} viewportColumns={20} children={[{\"kind\":\"text\",\"key\":null,\"props\":{\"text\":\"Grid\",\"selectable\":true},\"children\":[]},{\"kind\":\"text\",\"key\":null,\"props\":{\"text\":\"Grid\",\"selectable\":true},\"children\":[]}]} />",
           "title": "Grid"
         }
       ]
@@ -1517,7 +1560,7 @@
             "placeholder": "Search builds",
             "value": "release"
           },
-          "source": "import { TextInputController } from \"sytui/ui\";\n\nconst controller = new TextInputController({ value: \"release\" });\n\nconst inputExample = [\n  <Input\n    className=\"bg-surface border-border\"\n    controller={controller}\n    label=\"search query\"\n    partStyles={{ input: { className: \"focus:underline\" } }}\n    placeholder=\"Search builds\"\n  />,\n];",
+          "source": "import { TextInputController } from \"sytui/ui\";\n\nconst controller = new TextInputController({ value: \"release\" });\n\nconst inputExample = [\n  <Input\n    className=\"bg-surface border-border\"\n    controller={controller}\n    label=\"search query\"\n    partStyles={{ input: { className: \"focus:underline\" } }}\n    placeholder=\"Search builds\"\n    value=\"release\"\n  />,\n];",
           "title": "Input"
         }
       ]
@@ -1671,8 +1714,10 @@
       "examples": [
         {
           "id": "default",
-          "props": {},
-          "source": "<List />",
+          "props": {
+            "items": []
+          },
+          "source": "<List items={[]} />",
           "title": "List"
         }
       ]
@@ -1695,8 +1740,10 @@
       "examples": [
         {
           "id": "default",
-          "props": {},
-          "source": "<LoadingState />",
+          "props": {
+            "message": "Loading"
+          },
+          "source": "<LoadingState message={\"Loading\"} />",
           "title": "LoadingState"
         }
       ]
@@ -1750,7 +1797,7 @@
             "entries": [],
             "columns": 80
           },
-          "source": "<LogViewer />",
+          "source": "<LogViewer entries={[]} columns={80} />",
           "title": "LogViewer"
         }
       ]
@@ -1946,8 +1993,10 @@
       "examples": [
         {
           "id": "default",
-          "props": {},
-          "source": "<Menu />",
+          "props": {
+            "items": []
+          },
+          "source": "<Menu items={[]} />",
           "title": "Menu"
         }
       ]
@@ -1970,8 +2019,11 @@
       "examples": [
         {
           "id": "default",
-          "props": {},
-          "source": "<Meter />",
+          "props": {
+            "value": 0.5,
+            "columns": 80
+          },
+          "source": "<Meter value={0.5} columns={80} />",
           "title": "Meter"
         }
       ]
@@ -2054,8 +2106,12 @@
       "examples": [
         {
           "id": "default",
-          "props": {},
-          "source": "<Pagination />",
+          "props": {
+            "page": 1,
+            "pageCount": 1,
+            "columns": 80
+          },
+          "source": "<Pagination page={1} pageCount={1} columns={80} />",
           "title": "Pagination"
         }
       ]
@@ -2184,7 +2240,7 @@
             "status": "idle",
             "columns": 80
           },
-          "source": "<ProcessView />",
+          "source": "<ProcessView status={\"idle\"} columns={80} />",
           "title": "ProcessView"
         }
       ]
@@ -2331,7 +2387,7 @@
             "content": "https://sytui.dev",
             "columns": 80
           },
-          "source": "<QRCode />",
+          "source": "<QRCode content={\"https://sytui.dev\"} columns={80} />",
           "title": "QRCode"
         }
       ]
@@ -2423,8 +2479,10 @@
       "examples": [
         {
           "id": "default",
-          "props": {},
-          "source": "<RadioGroup />",
+          "props": {
+            "items": []
+          },
+          "source": "<RadioGroup items={[]} />",
           "title": "RadioGroup"
         }
       ]
@@ -2486,8 +2544,28 @@
       "examples": [
         {
           "id": "default",
-          "props": {},
-          "source": "<ResponsiveShell />",
+          "props": {
+            "columns": 80,
+            "sidebar": {
+              "kind": "text",
+              "key": null,
+              "props": {
+                "text": "Example",
+                "selectable": true
+              },
+              "children": []
+            },
+            "children": {
+              "kind": "text",
+              "key": null,
+              "props": {
+                "text": "Example",
+                "selectable": true
+              },
+              "children": []
+            }
+          },
+          "source": "<ResponsiveShell columns={80} sidebar={{\"kind\":\"text\",\"key\":null,\"props\":{\"text\":\"Example\",\"selectable\":true},\"children\":[]}} children={{\"kind\":\"text\",\"key\":null,\"props\":{\"text\":\"Example\",\"selectable\":true},\"children\":[]}} />",
           "title": "ResponsiveShell"
         }
       ]
@@ -2510,8 +2588,14 @@
       "examples": [
         {
           "id": "default",
-          "props": {},
-          "source": "<RichText />",
+          "props": {
+            "runs": [
+              {
+                "text": "Example"
+              }
+            ]
+          },
+          "source": "<RichText runs={[{\"text\":\"Example\"}]} />",
           "title": "RichText"
         }
       ]
@@ -2545,8 +2629,11 @@
       "examples": [
         {
           "id": "default",
-          "props": {},
-          "source": "<RichTextBlocks />",
+          "props": {
+            "blocks": [],
+            "columns": 80
+          },
+          "source": "<RichTextBlocks blocks={[]} columns={80} />",
           "title": "RichTextBlocks"
         }
       ]
@@ -2736,8 +2823,10 @@
       "examples": [
         {
           "id": "default",
-          "props": {},
-          "source": "<SegmentedControl />",
+          "props": {
+            "items": []
+          },
+          "source": "<SegmentedControl items={[]} />",
           "title": "SegmentedControl"
         }
       ]
@@ -2794,8 +2883,10 @@
       "examples": [
         {
           "id": "default",
-          "props": {},
-          "source": "<Select />",
+          "props": {
+            "items": []
+          },
+          "source": "<Select items={[]} />",
           "title": "Select"
         }
       ]
@@ -3231,7 +3322,7 @@
             "viewportColumns": 80,
             "viewportRows": 24
           },
-          "source": "<Table />",
+          "source": "<Table columns={[]} rows={[]} viewportColumns={80} viewportRows={24} />",
           "title": "Table"
         }
       ]
@@ -3258,7 +3349,7 @@
             "items": [],
             "columns": 80
           },
-          "source": "<Tabs />",
+          "source": "<Tabs items={[]} columns={80} />",
           "title": "Tabs"
         }
       ]
@@ -3314,7 +3405,7 @@
             "columns": 80,
             "rows": 24
           },
-          "source": "<TerminalSurface />",
+          "source": "<TerminalSurface state={\"closed\"} columns={80} rows={24} />",
           "title": "TerminalSurface"
         }
       ]
@@ -3361,8 +3452,11 @@
       "examples": [
         {
           "id": "default",
-          "props": {},
-          "source": "<ThemePicker />",
+          "props": {
+            "themes": [],
+            "columns": 80
+          },
+          "source": "<ThemePicker themes={[]} columns={80} />",
           "title": "ThemePicker"
         }
       ]
@@ -3385,8 +3479,16 @@
       "examples": [
         {
           "id": "default",
-          "props": {},
-          "source": "<ThemePreview />",
+          "props": {
+            "theme": {
+              "id": "example",
+              "mode": "dark",
+              "colorDepth": "ansi16",
+              "tokens": {},
+              "glyphs": {}
+            }
+          },
+          "source": "<ThemePreview theme={{\"id\":\"example\",\"mode\":\"dark\",\"colorDepth\":\"ansi16\",\"tokens\":{},\"glyphs\":{}}} />",
           "title": "ThemePreview"
         }
       ]
@@ -3457,8 +3559,21 @@
       "examples": [
         {
           "id": "default",
-          "props": {},
-          "source": "<Tooltip />",
+          "props": {
+            "id": "tooltip-example",
+            "content": "Help",
+            "open": true,
+            "children": {
+              "kind": "text",
+              "key": null,
+              "props": {
+                "text": "Example",
+                "selectable": true
+              },
+              "children": []
+            }
+          },
+          "source": "<Tooltip id={\"tooltip-example\"} content={\"Help\"} open={true} children={{\"kind\":\"text\",\"key\":null,\"props\":{\"text\":\"Example\",\"selectable\":true},\"children\":[]}} />",
           "title": "Tooltip"
         }
       ]
@@ -3540,8 +3655,10 @@
       "examples": [
         {
           "id": "default",
-          "props": {},
-          "source": "<Tree />",
+          "props": {
+            "items": []
+          },
+          "source": "<Tree items={[]} />",
           "title": "Tree"
         }
       ]
@@ -3580,9 +3697,10 @@
             "viewport": {
               "columns": 80,
               "rows": 8
-            }
+            },
+            "renderItem": "(value: string) => value"
           },
-          "source": "<VirtualizedList />",
+          "source": "const source = { count: 1, getKey: () => \"one\", getItem: () => \"one\" };\n\n<VirtualizedList source={source} viewport={{ columns: 80, rows: 8 }} renderItem={(value: string) => value} />",
           "title": "VirtualizedList"
         }
       ]
@@ -3605,8 +3723,15 @@
       "examples": [
         {
           "id": "default",
-          "props": {},
-          "source": "<WhichKey />",
+          "props": {
+            "inspection": {
+              "legend": [],
+              "layers": [],
+              "truncated": false
+            },
+            "columns": 80
+          },
+          "source": "<WhichKey inspection={{\"legend\":[],\"layers\":[],\"truncated\":false}} columns={80} />",
           "title": "WhichKey"
         }
       ]

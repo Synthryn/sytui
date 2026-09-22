@@ -6,7 +6,7 @@
 
 ProcessView component.
 
-- **Catalogue revision:** `0.36`
+- **Catalogue revision:** `0.37`
 - **Group:** `content`
 
 ## Aliases
@@ -15,47 +15,49 @@ ProcessView component.
 
 ## Props
 
-| Prop | Type | Required | Default |
-| --- | --- | --- | --- |
-| `controller` | `ProcessSession` | No | `Not documented` |
-| `snapshot` | `ProcessSessionSnapshot` | No | `Not documented` |
-| `status` | `"cancelled" &#124; "closed" &#124; "exited" &#124; "failed" &#124; "idle" &#124; "restarting" &#124; "running" &#124; "starting" &#124; "stopping"` | No | `Not documented` |
-| `state` | `"cancelled" &#124; "closed" &#124; "exited" &#124; "failed" &#124; "idle" &#124; "restarting" &#124; "running" &#124; "starting" &#124; "stopping"` | No | `Not documented` |
-| `output` | `readonly ProcessViewOutput[]` | No | `Not documented` |
-| `outputChunks` | `readonly ProcessSessionOutputChunk[]` | No | `Not documented` |
-| `entries` | `readonly LogViewerEntry[]` | No | `Not documented` |
-| `lines` | `readonly string[]` | No | `Not documented` |
-| `logController` | `LogViewerController` | No | `Not documented` |
-| `label` | `string` | No | `Not documented` |
-| `outputLabel` | `string` | No | `Not documented` |
-| `maxMaterialized` | `number` | No | `Not documented` |
-| `offset` | `number` | No | `Not documented` |
-| `followTail` | `boolean` | No | `Not documented` |
-| `paused` | `boolean` | No | `Not documented` |
-| `filter` | `LogViewerFilter` | No | `Not documented` |
-| `selection` | `LogViewerSelection &#124; SelectionController` | No | `Not documented` |
-| `activeId` | `null &#124; string &#124; number &#124; bigint` | No | `Not documented` |
-| `focusedId` | `null &#124; string &#124; number &#124; bigint` | No | `Not documented` |
-| `selectedId` | `null &#124; string &#124; number &#124; bigint` | No | `Not documented` |
-| `selectedIds` | `readonly UIKey[]` | No | `Not documented` |
-| `selectionAnchorId` | `null &#124; string &#124; number &#124; bigint` | No | `Not documented` |
-| `search` | `string` | No | `Not documented` |
-| `query` | `string` | No | `Not documented` |
-| `caseSensitive` | `boolean` | No | `Not documented` |
-| `selectable` | `boolean` | No | `Not documented` |
-| `noColor` | `boolean` | No | `Not documented` |
-| `navigation` | `boolean` | No | `Not documented` |
-| `showControls` | `boolean` | No | `Not documented` |
-| `cancelCommandId` | `string` | No | `Not documented` |
-| `restartCommandId` | `string` | No | `Not documented` |
-| `cancelLabel` | `string` | No | `Not documented` |
-| `restartLabel` | `string` | No | `Not documented` |
-| `emptyLabel` | `string` | No | `Not documented` |
-| `loadingLabel` | `string` | No | `Not documented` |
-| `errorLabel` | `string` | No | `Not documented` |
-| `message` | `string` | No | `Not documented` |
-| `partStyles` | `Readonly<Partial<Record<"cancel" &#124; "control" &#124; "controls" &#124; "empty" &#124; "error" &#124; "output" &#124; "restart" &#124; "root" &#124; "status", UIPartStyle>>>` | No | `Not documented` |
-| `columns` | `number` | No | `Not documented` |
+| Prop                | Type                                                                                                                                                                               | Required | Default          |
+| ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------- | ---------------- |
+| `controller`        | `ProcessSession`                                                                                                                                                                   | No       | `Not documented` |
+| `snapshot`          | `ProcessSessionSnapshot`                                                                                                                                                           | No       | `Not documented` |
+| `status`            | `"cancelled" &#124; "closed" &#124; "exited" &#124; "failed" &#124; "idle" &#124; "restarting" &#124; "running" &#124; "starting" &#124; "stopping"`                               | No       | `Not documented` |
+| `state`             | `"cancelled" &#124; "closed" &#124; "exited" &#124; "failed" &#124; "idle" &#124; "restarting" &#124; "running" &#124; "starting" &#124; "stopping"`                               | No       | `Not documented` |
+| `output`            | `readonly ProcessViewOutput[]`                                                                                                                                                     | No       | `Not documented` |
+| `outputChunks`      | `readonly ProcessSessionOutputChunk[]`                                                                                                                                             | No       | `Not documented` |
+| `entries`           | `readonly LogViewerEntry[]`                                                                                                                                                        | No       | `Not documented` |
+| `lines`             | `readonly string[]`                                                                                                                                                                | No       | `Not documented` |
+| `logController`     | `LogViewerController`                                                                                                                                                              | No       | `Not documented` |
+| `label`             | `string`                                                                                                                                                                           | No       | `Not documented` |
+| `outputLabel`       | `string`                                                                                                                                                                           | No       | `Not documented` |
+| `maxMaterialized`   | `number`                                                                                                                                                                           | No       | `Not documented` |
+| `offset`            | `number`                                                                                                                                                                           | No       | `Not documented` |
+| `followTail`        | `boolean`                                                                                                                                                                          | No       | `Not documented` |
+| `paused`            | `boolean`                                                                                                                                                                          | No       | `Not documented` |
+| `filter`            | `LogViewerFilter`                                                                                                                                                                  | No       | `Not documented` |
+| `selection`         | `LogViewerSelection &#124; SelectionController`                                                                                                                                    | No       | `Not documented` |
+| `activeId`          | `null &#124; string &#124; number &#124; bigint`                                                                                                                                   | No       | `Not documented` |
+| `focusedId`         | `null &#124; string &#124; number &#124; bigint`                                                                                                                                   | No       | `Not documented` |
+| `selectedId`        | `null &#124; string &#124; number &#124; bigint`                                                                                                                                   | No       | `Not documented` |
+| `selectedIds`       | `readonly UIKey[]`                                                                                                                                                                 | No       | `Not documented` |
+| `selectionAnchorId` | `null &#124; string &#124; number &#124; bigint`                                                                                                                                   | No       | `Not documented` |
+| `search`            | `string`                                                                                                                                                                           | No       | `Not documented` |
+| `query`             | `string`                                                                                                                                                                           | No       | `Not documented` |
+| `caseSensitive`     | `boolean`                                                                                                                                                                          | No       | `Not documented` |
+| `selectable`        | `boolean`                                                                                                                                                                          | No       | `Not documented` |
+| `noColor`           | `boolean`                                                                                                                                                                          | No       | `Not documented` |
+| `navigation`        | `boolean`                                                                                                                                                                          | No       | `Not documented` |
+| `showControls`      | `boolean`                                                                                                                                                                          | No       | `Not documented` |
+| `cancelCommandId`   | `string`                                                                                                                                                                           | No       | `Not documented` |
+| `restartCommandId`  | `string`                                                                                                                                                                           | No       | `Not documented` |
+| `cancelLabel`       | `string`                                                                                                                                                                           | No       | `Not documented` |
+| `restartLabel`      | `string`                                                                                                                                                                           | No       | `Not documented` |
+| `emptyLabel`        | `string`                                                                                                                                                                           | No       | `Not documented` |
+| `loadingLabel`      | `string`                                                                                                                                                                           | No       | `Not documented` |
+| `errorLabel`        | `string`                                                                                                                                                                           | No       | `Not documented` |
+| `message`           | `string`                                                                                                                                                                           | No       | `Not documented` |
+| `partStyles`        | `Readonly<Partial<Record<"cancel" &#124; "control" &#124; "controls" &#124; "empty" &#124; "error" &#124; "output" &#124; "restart" &#124; "root" &#124; "status", UIPartStyle>>>` | No       | `Not documented` |
+| `columns`           | `number`                                                                                                                                                                           | No       | `Not documented` |
+
+All components also accept the [shared UI props](index.md#shared-ui-props).
 
 ## States
 
@@ -107,7 +109,7 @@ ProcessView component.
 ### ProcessView
 
 ```tsx
-<ProcessView />
+<ProcessView status={"idle"} columns={80} />
 ```
 
 Props:

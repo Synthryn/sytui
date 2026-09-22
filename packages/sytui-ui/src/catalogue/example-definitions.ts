@@ -146,6 +146,7 @@ const inputExample = [
     label="search query"
     partStyles={{ input: { className: "focus:underline" } }}
     placeholder="Search builds"
+    value="release"
   />,
 ];`,
       {
@@ -190,6 +191,7 @@ const composerExample = [
     partStyles={{ editor: { className: "focus:underline" } }}
     placeholder="Ask about this build"
     submitCommandId="message.send"
+    value="Review the latest build"
   />,
 ];`,
       {

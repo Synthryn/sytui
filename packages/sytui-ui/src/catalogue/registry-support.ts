@@ -107,6 +107,7 @@ export function component<Props extends object>(
   aliases: readonly string[] = [],
   renderPropsFactory?: () => unknown,
   contract?: CatalogueContract,
+  exampleSource?: string,
 ): CatalogueDefinition {
   return definition(
     implementation,
@@ -115,10 +116,27 @@ export function component<Props extends object>(
     `${name} component.`,
     props,
     states,
-    [example(implementation, name, `<${name} />`, sampleProps, renderProps, renderPropsFactory)],
+    [
+      example(
+        implementation,
+        name,
+        exampleSource ?? renderExampleSource(name, sampleProps),
+        sampleProps,
+        renderProps,
+        renderPropsFactory,
+      ),
+    ],
     aliases,
     contract,
   );
+}
+
+function renderExampleSource(name: string, props: Readonly<Record<string, unknown>>): string {
+  const attributes = Object.entries(props)
+    .filter(([, value]) => value !== undefined)
+    .map(([prop, value]) => ` ${prop}={${JSON.stringify(value)}}`)
+    .join("");
+  return `<${name}${attributes} />`;
 }
 
 /** Build the stable metadata used by the public catalogue manifest. */

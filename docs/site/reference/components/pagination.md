@@ -6,7 +6,7 @@
 
 Pagination component.
 
-- **Catalogue revision:** `0.36`
+- **Catalogue revision:** `0.37`
 - **Group:** `feedback`
 
 ## Aliases
@@ -15,19 +15,21 @@ Pagination component.
 
 ## Props
 
-| Prop | Type | Required | Default |
-| --- | --- | --- | --- |
-| `page` | `number` | Yes | `Not documented` |
-| `pageCount` | `number` | Yes | `Not documented` |
-| `label` | `string` | No | `"pagination"` |
-| `columns` | `number` | No | `Not documented` |
-| `disabled` | `boolean` | No | `false` |
-| `showEdges` | `boolean` | No | `true` |
-| `selectCommandId` | `string` | No | `"pagination.select"` |
-| `previousCommandId` | `string` | No | `"pagination.previous"` |
-| `nextCommandId` | `string` | No | `"pagination.next"` |
-| `firstCommandId` | `string` | No | `"pagination.first"` |
-| `lastCommandId` | `string` | No | `"pagination.last"` |
+| Prop                | Type      | Required | Default                 |
+| ------------------- | --------- | -------- | ----------------------- |
+| `page`              | `number`  | Yes      | `Not documented`        |
+| `pageCount`         | `number`  | Yes      | `Not documented`        |
+| `label`             | `string`  | No       | `"pagination"`          |
+| `columns`           | `number`  | No       | `Not documented`        |
+| `disabled`          | `boolean` | No       | `false`                 |
+| `showEdges`         | `boolean` | No       | `true`                  |
+| `selectCommandId`   | `string`  | No       | `"pagination.select"`   |
+| `previousCommandId` | `string`  | No       | `"pagination.previous"` |
+| `nextCommandId`     | `string`  | No       | `"pagination.next"`     |
+| `firstCommandId`    | `string`  | No       | `"pagination.first"`    |
+| `lastCommandId`     | `string`  | No       | `"pagination.last"`     |
+
+All components also accept the [shared UI props](index.md#shared-ui-props).
 
 ## States
 
@@ -64,11 +66,15 @@ Pagination component.
 ### Pagination
 
 ```tsx
-<Pagination />
+<Pagination page={1} pageCount={1} columns={80} />
 ```
 
 Props:
 
 ```json
-{}
+{
+  "page": 1,
+  "pageCount": 1,
+  "columns": 80
+}
 ```

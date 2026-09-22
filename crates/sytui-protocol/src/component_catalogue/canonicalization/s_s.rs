@@ -157,8 +157,8 @@ pub(super) const ENTRIES: &[ComponentCatalogueMetadata] = &[
         examples: &[ComponentCatalogueExample {
             id: "default",
             title: "SegmentedControl",
-            source: "<SegmentedControl />",
-            props: "{}",
+            source: "<SegmentedControl items={[]} />",
+            props: "{\"items\":[]}",
         }],
     },
     ComponentCatalogueMetadata {
@@ -213,8 +213,8 @@ pub(super) const ENTRIES: &[ComponentCatalogueMetadata] = &[
         examples: &[ComponentCatalogueExample {
             id: "default",
             title: "Select",
-            source: "<Select />",
-            props: "{}",
+            source: "<Select items={[]} />",
+            props: "{\"items\":[]}",
         }],
     },
     ComponentCatalogueMetadata {

@@ -109,7 +109,7 @@ pub(super) const ENTRIES: &[ComponentCatalogueMetadata] = &[
         examples: &[ComponentCatalogueExample {
             id: "default",
             title: "ProcessView",
-            source: "<ProcessView />",
+            source: "<ProcessView status={\"idle\"} columns={80} />",
             props: "{\"status\":\"idle\",\"columns\":80}",
         }],
     },
@@ -243,7 +243,7 @@ pub(super) const ENTRIES: &[ComponentCatalogueMetadata] = &[
         examples: &[ComponentCatalogueExample {
             id: "default",
             title: "QRCode",
-            source: "<QRCode />",
+            source: "<QRCode content={\"https://sytui.dev\"} columns={80} />",
             props: "{\"content\":\"https://sytui.dev\",\"columns\":80}",
         }],
     },
@@ -330,8 +330,8 @@ pub(super) const ENTRIES: &[ComponentCatalogueMetadata] = &[
         examples: &[ComponentCatalogueExample {
             id: "default",
             title: "RadioGroup",
-            source: "<RadioGroup />",
-            props: "{}",
+            source: "<RadioGroup items={[]} />",
+            props: "{\"items\":[]}",
         }],
     },
     ComponentCatalogueMetadata {
@@ -389,8 +389,8 @@ pub(super) const ENTRIES: &[ComponentCatalogueMetadata] = &[
         examples: &[ComponentCatalogueExample {
             id: "default",
             title: "ResponsiveShell",
-            source: "<ResponsiveShell />",
-            props: "{}",
+            source: "<ResponsiveShell columns={80} sidebar={{\"kind\":\"text\",\"key\":null,\"props\":{\"text\":\"Example\",\"selectable\":true},\"children\":[]}} children={{\"kind\":\"text\",\"key\":null,\"props\":{\"text\":\"Example\",\"selectable\":true},\"children\":[]}} />",
+            props: "{\"columns\":80,\"sidebar\":{\"kind\":\"text\",\"key\":null,\"props\":{\"text\":\"Example\",\"selectable\":true},\"children\":[]},\"children\":{\"kind\":\"text\",\"key\":null,\"props\":{\"text\":\"Example\",\"selectable\":true},\"children\":[]}}",
         }],
     },
     ComponentCatalogueMetadata {
@@ -411,8 +411,8 @@ pub(super) const ENTRIES: &[ComponentCatalogueMetadata] = &[
         examples: &[ComponentCatalogueExample {
             id: "default",
             title: "RichText",
-            source: "<RichText />",
-            props: "{}",
+            source: "<RichText runs={[{\"text\":\"Example\"}]} />",
+            props: "{\"runs\":[{\"text\":\"Example\"}]}",
         }],
     },
     ComponentCatalogueMetadata {
@@ -444,8 +444,8 @@ pub(super) const ENTRIES: &[ComponentCatalogueMetadata] = &[
         examples: &[ComponentCatalogueExample {
             id: "default",
             title: "RichTextBlocks",
-            source: "<RichTextBlocks />",
-            props: "{}",
+            source: "<RichTextBlocks blocks={[]} columns={80} />",
+            props: "{\"blocks\":[],\"columns\":80}",
         }],
     },
     ComponentCatalogueMetadata {

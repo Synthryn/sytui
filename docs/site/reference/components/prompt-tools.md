@@ -6,7 +6,7 @@
 
 PromptTools component.
 
-- **Catalogue revision:** `0.36`
+- **Catalogue revision:** `0.37`
 - **Group:** `agent`
 
 ## Aliases
@@ -15,10 +15,12 @@ PromptTools component.
 
 ## Props
 
-| Prop | Type | Required | Default |
-| --- | --- | --- | --- |
-| `completion` | `PromptCompletionProps` | No | `Not documented` |
-| `history` | `PromptHistoryProps` | No | `Not documented` |
+| Prop         | Type                    | Required | Default          |
+| ------------ | ----------------------- | -------- | ---------------- |
+| `completion` | `PromptCompletionProps` | No       | `Not documented` |
+| `history`    | `PromptHistoryProps`    | No       | `Not documented` |
+
+All components also accept the [shared UI props](index.md#shared-ui-props).
 
 ## States
 

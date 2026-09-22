@@ -6,7 +6,7 @@
 
 StructuredToolParts component.
 
-- **Catalogue revision:** `0.36`
+- **Catalogue revision:** `0.37`
 - **Group:** `agent`
 
 ## Aliases
@@ -15,17 +15,19 @@ StructuredToolParts component.
 
 ## Props
 
-| Prop | Type | Required | Default |
-| --- | --- | --- | --- |
-| `controller` | `StructuredToolPartController` | No | `Not documented` |
-| `parts` | `readonly StructuredToolPart[]` | No | `Not documented` |
-| `entries` | `readonly AgentStreamEntry[]` | No | `Not documented` |
-| `label` | `string` | No | `"tool parts"` |
-| `maxMaterialized` | `number` | No | `DEFAULT_STRUCTURED_TOOL_PART_MATERIALIZED` |
-| `offset` | `number` | No | `0` |
-| `followTail` | `boolean` | No | `true` |
-| `emptyLabel` | `string` | No | `"no tool parts"` |
-| `columns` | `number` | No | `Not documented` |
+| Prop              | Type                            | Required | Default           |
+| ----------------- | ------------------------------- | -------- | ----------------- |
+| `controller`      | `StructuredToolPartController`  | No       | `Not documented`  |
+| `parts`           | `readonly StructuredToolPart[]` | No       | `Not documented`  |
+| `entries`         | `readonly AgentStreamEntry[]`   | No       | `Not documented`  |
+| `label`           | `string`                        | No       | `"tool parts"`    |
+| `maxMaterialized` | `number`                        | No       | `128`             |
+| `offset`          | `number`                        | No       | `0`               |
+| `followTail`      | `boolean`                       | No       | `true`            |
+| `emptyLabel`      | `string`                        | No       | `"no tool parts"` |
+| `columns`         | `number`                        | No       | `Not documented`  |
+
+All components also accept the [shared UI props](index.md#shared-ui-props).
 
 ## States
 

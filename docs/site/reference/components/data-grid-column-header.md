@@ -6,7 +6,7 @@
 
 DataGridColumnHeader component.
 
-- **Catalogue revision:** `0.36`
+- **Catalogue revision:** `0.37`
 - **Group:** `data`
 
 ## Aliases
@@ -15,16 +15,18 @@ DataGridColumnHeader component.
 
 ## Props
 
-| Prop | Type | Required | Default |
-| --- | --- | --- | --- |
-| `column` | `DataGridColumnLayout &#124; DataGridColumnDefinition` | Yes | `Not documented` |
-| `viewportColumns` | `number` | No | `Not documented` |
-| `compact` | `boolean` | No | `responsiveMode(boundedColumns(viewportColumns)) === "narrow"` |
-| `disabled` | `boolean` | No | `false` |
-| `focusable` | `boolean` | No | `false` |
-| `resizeCommandId` | `string` | No | `"data-grid.column.resize"` |
-| `resizeStep` | `number` | No | `1` |
-| `label` | `string` | No | `Not documented` |
+| Prop              | Type                                                   | Required | Default                     |
+| ----------------- | ------------------------------------------------------ | -------- | --------------------------- |
+| `column`          | `DataGridColumnLayout &#124; DataGridColumnDefinition` | Yes      | `Not documented`            |
+| `viewportColumns` | `number`                                               | No       | `Not documented`            |
+| `compact`         | `boolean`                                              | No       | `Not documented`            |
+| `disabled`        | `boolean`                                              | No       | `false`                     |
+| `focusable`       | `boolean`                                              | No       | `false`                     |
+| `resizeCommandId` | `string`                                               | No       | `"data-grid.column.resize"` |
+| `resizeStep`      | `number`                                               | No       | `1`                         |
+| `label`           | `string`                                               | No       | `Not documented`            |
+
+All components also accept the [shared UI props](index.md#shared-ui-props).
 
 ## States
 

@@ -6,7 +6,7 @@
 
 Text component.
 
-- **Catalogue revision:** `0.36`
+- **Catalogue revision:** `0.37`
 - **Group:** `content`
 
 ## Aliases
@@ -15,15 +15,17 @@ Text component.
 
 ## Props
 
-| Prop | Type | Required | Default |
-| --- | --- | --- | --- |
-| `text` | `string` | No | `Not documented` |
-| `selectable` | `boolean` | No | `true` |
-| `glyph` | `"border" &#124; "selection" &#124; Readonly<Record<never, never>> & "border" &#124; Readonly<Record<never, never>> & "selection"` | No | `Not documented` |
-| `style` | `UIStyle` | No | `Not documented` |
-| `responsive` | `Readonly<{ readonly narrowLabel?: string &#124; undefined; readonly wideLabel?: string &#124; undefined; readonly narrowText?: string &#124; undefined; readonly wideText?: string &#124; undefined; readonly narrowValue?: string &#124; undefined; readonly wideValue?: string &#124; undefined; }>` | No | `Not documented` |
-| `label` | `string` | No | `Not documented` |
-| `tone` | `"accent" &#124; "danger" &#124; "default" &#124; "muted" &#124; "success"` | No | `"default"` |
+| Prop         | Type                                                                                                                                                                                                                                                                                                    | Required | Default          |
+| ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------- | ---------------- |
+| `text`       | `string`                                                                                                                                                                                                                                                                                                | No       | `Not documented` |
+| `selectable` | `boolean`                                                                                                                                                                                                                                                                                               | No       | `true`           |
+| `glyph`      | `"border" &#124; "selection" &#124; Readonly<Record<never, never>> & "border" &#124; Readonly<Record<never, never>> & "selection"`                                                                                                                                                                      | No       | `Not documented` |
+| `style`      | `UIStyle`                                                                                                                                                                                                                                                                                               | No       | `Not documented` |
+| `responsive` | `Readonly<{ readonly narrowLabel?: string &#124; undefined; readonly wideLabel?: string &#124; undefined; readonly narrowText?: string &#124; undefined; readonly wideText?: string &#124; undefined; readonly narrowValue?: string &#124; undefined; readonly wideValue?: string &#124; undefined; }>` | No       | `Not documented` |
+| `label`      | `string`                                                                                                                                                                                                                                                                                                | No       | `Not documented` |
+| `tone`       | `"accent" &#124; "danger" &#124; "default" &#124; "muted" &#124; "success"`                                                                                                                                                                                                                             | No       | `"default"`      |
+
+All components also accept the [shared UI props](index.md#shared-ui-props).
 
 ## States
 

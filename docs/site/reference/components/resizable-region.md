@@ -6,7 +6,7 @@
 
 ResizableRegion component.
 
-- **Catalogue revision:** `0.36`
+- **Catalogue revision:** `0.37`
 - **Group:** `layout`
 
 ## Aliases
@@ -15,44 +15,46 @@ ResizableRegion component.
 
 ## Props
 
-| Prop | Type | Required | Default |
-| --- | --- | --- | --- |
-| `label` | `string` | No | `Not documented` |
-| `content` | `null &#124; string &#124; number &#124; bigint &#124; false &#124; true &#124; readonly UIChild[] &#124; UIElement` | No | `Not documented` |
-| `axis` | `"both" &#124; "horizontal" &#124; "vertical"` | No | `Not documented` |
-| `orientation` | `"horizontal" &#124; "vertical"` | No | `Not documented` |
-| `edge` | `"bottom" &#124; "end" &#124; "left" &#124; "right" &#124; "start" &#124; "top"` | No | `Not documented` |
-| `corner` | `"bottom-left" &#124; "bottom-right" &#124; "top-left" &#124; "top-right" &#124; false &#124; true` | No | `Not documented` |
-| `columns` | `number` | No | `Not documented` |
-| `rows` | `number` | No | `Not documented` |
-| `size` | `number` | No | `Not documented` |
-| `initialSize` | `number` | No | `Not documented` |
-| `sizeCells` | `number` | No | `Not documented` |
-| `initialSizeCells` | `number` | No | `Not documented` |
-| `width` | `number` | No | `Not documented` |
-| `height` | `number` | No | `Not documented` |
-| `initialWidth` | `number` | No | `Not documented` |
-| `initialHeight` | `number` | No | `Not documented` |
-| `minSize` | `number` | No | `Not documented` |
-| `maxSize` | `number` | No | `Not documented` |
-| `minWidth` | `number` | No | `Not documented` |
-| `maxWidth` | `number` | No | `Not documented` |
-| `minHeight` | `number` | No | `Not documented` |
-| `maxHeight` | `number` | No | `Not documented` |
-| `disabled` | `boolean` | No | `Not documented` |
-| `handleLabel` | `string` | No | `Not documented` |
-| `resizeStep` | `number` | No | `Not documented` |
-| `resizeCommandId` | `string` | No | `Not documented` |
-| `resizeDecreaseCommandId` | `string` | No | `Not documented` |
-| `resizeIncreaseCommandId` | `string` | No | `Not documented` |
-| `resizeResetCommandId` | `string` | No | `Not documented` |
-| `cancelCommandId` | `string` | No | `Not documented` |
-| `decreaseCommandId` | `string` | No | `Not documented` |
-| `increaseCommandId` | `string` | No | `Not documented` |
-| `resetCommandId` | `string` | No | `Not documented` |
-| `handleBindings` | `readonly UIActionBinding[]` | No | `Not documented` |
-| `partStyles` | `Readonly<Partial<Record<"content" &#124; "handle" &#124; "root", UIPartStyle>>>` | No | `Not documented` |
-| `children` | `null &#124; string &#124; number &#124; bigint &#124; false &#124; true &#124; readonly UIChild[] &#124; UIElement` | No | `Not documented` |
+| Prop                      | Type                                                                                                                 | Required | Default          |
+| ------------------------- | -------------------------------------------------------------------------------------------------------------------- | -------- | ---------------- |
+| `label`                   | `string`                                                                                                             | No       | `Not documented` |
+| `content`                 | `null &#124; string &#124; number &#124; bigint &#124; false &#124; true &#124; readonly UIChild[] &#124; UIElement` | No       | `Not documented` |
+| `axis`                    | `"both" &#124; "horizontal" &#124; "vertical"`                                                                       | No       | `Not documented` |
+| `orientation`             | `"horizontal" &#124; "vertical"`                                                                                     | No       | `Not documented` |
+| `edge`                    | `"bottom" &#124; "end" &#124; "left" &#124; "right" &#124; "start" &#124; "top"`                                     | No       | `Not documented` |
+| `corner`                  | `"bottom-left" &#124; "bottom-right" &#124; "top-left" &#124; "top-right" &#124; false &#124; true`                  | No       | `Not documented` |
+| `columns`                 | `number`                                                                                                             | No       | `Not documented` |
+| `rows`                    | `number`                                                                                                             | No       | `Not documented` |
+| `size`                    | `number`                                                                                                             | No       | `Not documented` |
+| `initialSize`             | `number`                                                                                                             | No       | `Not documented` |
+| `sizeCells`               | `number`                                                                                                             | No       | `Not documented` |
+| `initialSizeCells`        | `number`                                                                                                             | No       | `Not documented` |
+| `width`                   | `number`                                                                                                             | No       | `Not documented` |
+| `height`                  | `number`                                                                                                             | No       | `Not documented` |
+| `initialWidth`            | `number`                                                                                                             | No       | `Not documented` |
+| `initialHeight`           | `number`                                                                                                             | No       | `Not documented` |
+| `minSize`                 | `number`                                                                                                             | No       | `Not documented` |
+| `maxSize`                 | `number`                                                                                                             | No       | `Not documented` |
+| `minWidth`                | `number`                                                                                                             | No       | `Not documented` |
+| `maxWidth`                | `number`                                                                                                             | No       | `Not documented` |
+| `minHeight`               | `number`                                                                                                             | No       | `Not documented` |
+| `maxHeight`               | `number`                                                                                                             | No       | `Not documented` |
+| `disabled`                | `boolean`                                                                                                            | No       | `Not documented` |
+| `handleLabel`             | `string`                                                                                                             | No       | `Not documented` |
+| `resizeStep`              | `number`                                                                                                             | No       | `Not documented` |
+| `resizeCommandId`         | `string`                                                                                                             | No       | `Not documented` |
+| `resizeDecreaseCommandId` | `string`                                                                                                             | No       | `Not documented` |
+| `resizeIncreaseCommandId` | `string`                                                                                                             | No       | `Not documented` |
+| `resizeResetCommandId`    | `string`                                                                                                             | No       | `Not documented` |
+| `cancelCommandId`         | `string`                                                                                                             | No       | `Not documented` |
+| `decreaseCommandId`       | `string`                                                                                                             | No       | `Not documented` |
+| `increaseCommandId`       | `string`                                                                                                             | No       | `Not documented` |
+| `resetCommandId`          | `string`                                                                                                             | No       | `Not documented` |
+| `handleBindings`          | `readonly UIActionBinding[]`                                                                                         | No       | `Not documented` |
+| `partStyles`              | `Readonly<Partial<Record<"content" &#124; "handle" &#124; "root", UIPartStyle>>>`                                    | No       | `Not documented` |
+| `children`                | `null &#124; string &#124; number &#124; bigint &#124; false &#124; true &#124; readonly UIChild[] &#124; UIElement` | No       | `Not documented` |
+
+All components also accept the [shared UI props](index.md#shared-ui-props).
 
 ## States
 

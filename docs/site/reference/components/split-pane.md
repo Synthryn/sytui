@@ -6,7 +6,7 @@
 
 SplitPane component.
 
-- **Catalogue revision:** `0.36`
+- **Catalogue revision:** `0.37`
 - **Group:** `layout`
 
 ## Aliases
@@ -15,44 +15,46 @@ SplitPane component.
 
 ## Props
 
-| Prop | Type | Required | Default |
-| --- | --- | --- | --- |
-| `label` | `string` | No | `Not documented` |
-| `panes` | `readonly [UIChild, UIChild]` | No | `Not documented` |
-| `primary` | `null &#124; string &#124; number &#124; bigint &#124; false &#124; true &#124; readonly UIChild[] &#124; UIElement` | No | `Not documented` |
-| `secondary` | `null &#124; string &#124; number &#124; bigint &#124; false &#124; true &#124; readonly UIChild[] &#124; UIElement` | No | `Not documented` |
-| `first` | `null &#124; string &#124; number &#124; bigint &#124; false &#124; true &#124; readonly UIChild[] &#124; UIElement` | No | `Not documented` |
-| `second` | `null &#124; string &#124; number &#124; bigint &#124; false &#124; true &#124; readonly UIChild[] &#124; UIElement` | No | `Not documented` |
-| `columns` | `number` | No | `Not documented` |
-| `rows` | `number` | No | `Not documented` |
-| `orientation` | `"horizontal" &#124; "vertical"` | No | `Not documented` |
-| `split` | `number` | No | `Not documented` |
-| `splitRatio` | `number` | No | `Not documented` |
-| `initialSplit` | `number` | No | `Not documented` |
-| `splitCells` | `number` | No | `Not documented` |
-| `initialSplitCells` | `number` | No | `Not documented` |
-| `partStyles` | `Readonly<Partial<Record<"divider" &#124; "primary" &#124; "root" &#124; "secondary", UIPartStyle>>>` | No | `Not documented` |
-| `minPaneSize` | `number` | No | `Not documented` |
-| `maxPaneSize` | `number` | No | `Not documented` |
-| `collapsed` | `"primary" &#124; "secondary"` | No | `Not documented` |
-| `gap` | `number` | No | `Not documented` |
-| `compact` | `boolean` | No | `Not documented` |
-| `compactBreakpoint` | `number` | No | `Not documented` |
-| `disabled` | `boolean` | No | `Not documented` |
-| `primaryLabel` | `string` | No | `Not documented` |
-| `secondaryLabel` | `string` | No | `Not documented` |
-| `dividerLabel` | `string` | No | `Not documented` |
-| `resizeStep` | `number` | No | `Not documented` |
-| `resizeCommandId` | `string` | No | `Not documented` |
-| `resizeDecreaseCommandId` | `string` | No | `Not documented` |
-| `resizeIncreaseCommandId` | `string` | No | `Not documented` |
-| `resizeResetCommandId` | `string` | No | `Not documented` |
-| `collapsePrimaryCommandId` | `string` | No | `Not documented` |
-| `collapseSecondaryCommandId` | `string` | No | `Not documented` |
-| `restoreCommandId` | `string` | No | `Not documented` |
-| `focusPreviousCommandId` | `string` | No | `Not documented` |
-| `focusNextCommandId` | `string` | No | `Not documented` |
-| `dividerBindings` | `readonly UIActionBinding[]` | No | `Not documented` |
+| Prop                         | Type                                                                                                                 | Required | Default          |
+| ---------------------------- | -------------------------------------------------------------------------------------------------------------------- | -------- | ---------------- |
+| `label`                      | `string`                                                                                                             | No       | `Not documented` |
+| `panes`                      | `readonly [UIChild, UIChild]`                                                                                        | No       | `Not documented` |
+| `primary`                    | `null &#124; string &#124; number &#124; bigint &#124; false &#124; true &#124; readonly UIChild[] &#124; UIElement` | No       | `Not documented` |
+| `secondary`                  | `null &#124; string &#124; number &#124; bigint &#124; false &#124; true &#124; readonly UIChild[] &#124; UIElement` | No       | `Not documented` |
+| `first`                      | `null &#124; string &#124; number &#124; bigint &#124; false &#124; true &#124; readonly UIChild[] &#124; UIElement` | No       | `Not documented` |
+| `second`                     | `null &#124; string &#124; number &#124; bigint &#124; false &#124; true &#124; readonly UIChild[] &#124; UIElement` | No       | `Not documented` |
+| `columns`                    | `number`                                                                                                             | No       | `Not documented` |
+| `rows`                       | `number`                                                                                                             | No       | `Not documented` |
+| `orientation`                | `"horizontal" &#124; "vertical"`                                                                                     | No       | `Not documented` |
+| `split`                      | `number`                                                                                                             | No       | `Not documented` |
+| `splitRatio`                 | `number`                                                                                                             | No       | `Not documented` |
+| `initialSplit`               | `number`                                                                                                             | No       | `Not documented` |
+| `splitCells`                 | `number`                                                                                                             | No       | `Not documented` |
+| `initialSplitCells`          | `number`                                                                                                             | No       | `Not documented` |
+| `partStyles`                 | `Readonly<Partial<Record<"divider" &#124; "primary" &#124; "root" &#124; "secondary", UIPartStyle>>>`                | No       | `Not documented` |
+| `minPaneSize`                | `number`                                                                                                             | No       | `Not documented` |
+| `maxPaneSize`                | `number`                                                                                                             | No       | `Not documented` |
+| `collapsed`                  | `"primary" &#124; "secondary"`                                                                                       | No       | `Not documented` |
+| `gap`                        | `number`                                                                                                             | No       | `Not documented` |
+| `compact`                    | `boolean`                                                                                                            | No       | `Not documented` |
+| `compactBreakpoint`          | `number`                                                                                                             | No       | `Not documented` |
+| `disabled`                   | `boolean`                                                                                                            | No       | `Not documented` |
+| `primaryLabel`               | `string`                                                                                                             | No       | `Not documented` |
+| `secondaryLabel`             | `string`                                                                                                             | No       | `Not documented` |
+| `dividerLabel`               | `string`                                                                                                             | No       | `Not documented` |
+| `resizeStep`                 | `number`                                                                                                             | No       | `Not documented` |
+| `resizeCommandId`            | `string`                                                                                                             | No       | `Not documented` |
+| `resizeDecreaseCommandId`    | `string`                                                                                                             | No       | `Not documented` |
+| `resizeIncreaseCommandId`    | `string`                                                                                                             | No       | `Not documented` |
+| `resizeResetCommandId`       | `string`                                                                                                             | No       | `Not documented` |
+| `collapsePrimaryCommandId`   | `string`                                                                                                             | No       | `Not documented` |
+| `collapseSecondaryCommandId` | `string`                                                                                                             | No       | `Not documented` |
+| `restoreCommandId`           | `string`                                                                                                             | No       | `Not documented` |
+| `focusPreviousCommandId`     | `string`                                                                                                             | No       | `Not documented` |
+| `focusNextCommandId`         | `string`                                                                                                             | No       | `Not documented` |
+| `dividerBindings`            | `readonly UIActionBinding[]`                                                                                         | No       | `Not documented` |
+
+All components also accept the [shared UI props](index.md#shared-ui-props).
 
 ## States
 

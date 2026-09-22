@@ -6,7 +6,7 @@
 
 AgentStream component.
 
-- **Catalogue revision:** `0.36`
+- **Catalogue revision:** `0.37`
 - **Group:** `agent`
 
 ## Aliases
@@ -15,22 +15,24 @@ AgentStream component.
 
 ## Props
 
-| Prop | Type | Required | Default |
-| --- | --- | --- | --- |
-| `controller` | `AgentStreamController` | No | `Not documented` |
-| `entries` | `readonly AgentStreamEntry[]` | No | `Not documented` |
-| `partController` | `StructuredToolPartController` | No | `Not documented` |
-| `parts` | `readonly StructuredToolPart[]` | No | `Not documented` |
-| `label` | `string` | No | `"agent stream"` |
-| `maxMaterialized` | `number` | No | `Not documented` |
-| `followTail` | `boolean` | No | `Not documented` |
-| `offset` | `number` | No | `Not documented` |
-| `status` | `"error" &#124; "loading" &#124; "ready"` | No | `Not documented` |
-| `message` | `string` | No | `Not documented` |
-| `emptyLabel` | `string` | No | `Not documented` |
-| `loadingLabel` | `string` | No | `Not documented` |
-| `errorLabel` | `string` | No | `Not documented` |
-| `columns` | `number` | No | `Not documented` |
+| Prop              | Type                                      | Required | Default          |
+| ----------------- | ----------------------------------------- | -------- | ---------------- |
+| `controller`      | `AgentStreamController`                   | No       | `Not documented` |
+| `entries`         | `readonly AgentStreamEntry[]`             | No       | `Not documented` |
+| `partController`  | `StructuredToolPartController`            | No       | `Not documented` |
+| `parts`           | `readonly StructuredToolPart[]`           | No       | `Not documented` |
+| `label`           | `string`                                  | No       | `"agent stream"` |
+| `maxMaterialized` | `number`                                  | No       | `Not documented` |
+| `followTail`      | `boolean`                                 | No       | `Not documented` |
+| `offset`          | `number`                                  | No       | `Not documented` |
+| `status`          | `"error" &#124; "loading" &#124; "ready"` | No       | `Not documented` |
+| `message`         | `string`                                  | No       | `Not documented` |
+| `emptyLabel`      | `string`                                  | No       | `Not documented` |
+| `loadingLabel`    | `string`                                  | No       | `Not documented` |
+| `errorLabel`      | `string`                                  | No       | `Not documented` |
+| `columns`         | `number`                                  | No       | `Not documented` |
+
+All components also accept the [shared UI props](index.md#shared-ui-props).
 
 ## States
 

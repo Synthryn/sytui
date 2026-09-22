@@ -6,7 +6,7 @@
 
 AsciiHeading component.
 
-- **Catalogue revision:** `0.36`
+- **Catalogue revision:** `0.37`
 - **Group:** `content`
 
 ## Aliases
@@ -15,13 +15,15 @@ AsciiHeading component.
 
 ## Props
 
-| Prop | Type | Required | Default |
-| --- | --- | --- | --- |
-| `text` | `string` | No | `Not documented` |
-| `label` | `string` | No | `Not documented` |
-| `font` | `"compact" &#124; "standard"` | No | `DEFAULT_ASCII_HEADING_FONT` |
-| `columns` | `number` | No | `Not documented` |
-| `noColor` | `boolean` | No | `false` |
+| Prop      | Type                          | Required | Default          |
+| --------- | ----------------------------- | -------- | ---------------- |
+| `text`    | `string`                      | No       | `Not documented` |
+| `label`   | `string`                      | No       | `Not documented` |
+| `font`    | `"compact" &#124; "standard"` | No       | `"standard"`     |
+| `columns` | `number`                      | No       | `Not documented` |
+| `noColor` | `boolean`                     | No       | `false`          |
+
+All components also accept the [shared UI props](index.md#shared-ui-props).
 
 ## States
 
@@ -58,7 +60,7 @@ AsciiHeading component.
 ### AsciiHeading
 
 ```tsx
-<AsciiHeading />
+<AsciiHeading text={"SyTUI"} columns={80} />
 ```
 
 Props:

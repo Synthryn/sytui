@@ -6,7 +6,7 @@
 
 Drawer component.
 
-- **Catalogue revision:** `0.36`
+- **Catalogue revision:** `0.37`
 - **Group:** `overlays`
 
 ## Aliases
@@ -15,36 +15,38 @@ Drawer component.
 
 ## Props
 
-| Prop | Type | Required | Default |
-| --- | --- | --- | --- |
-| `label` | `string` | No | `Not documented` |
-| `columns` | `number` | No | `Not documented` |
-| `invokerId` | `string &#124; number &#124; bigint` | No | `Not documented` |
-| `panelWidth` | `number` | No | `Not documented` |
-| `children` | `null &#124; string &#124; number &#124; bigint &#124; false &#124; true &#124; readonly UIChild[] &#124; UIElement` | No | `Not documented` |
-| `description` | `string` | No | `Not documented` |
-| `dismissible` | `boolean` | No | `Not documented` |
-| `closeOnEscape` | `boolean` | No | `Not documented` |
-| `closeOnOutsideClick` | `boolean` | No | `Not documented` |
-| `closeCommandId` | `string` | No | `Not documented` |
-| `open` | `boolean` | No | `Not documented` |
-| `transparent` | `boolean` | No | `Not documented` |
-| `title` | `null &#124; string &#124; number &#124; bigint &#124; false &#124; true &#124; readonly UIChild[] &#124; UIElement` | No | `Not documented` |
-| `descriptionContent` | `null &#124; string &#124; number &#124; bigint &#124; false &#124; true &#124; readonly UIChild[] &#124; UIElement` | No | `Not documented` |
-| `closeLabel` | `string` | No | `Not documented` |
-| `close` | `null &#124; string &#124; number &#124; bigint &#124; false &#124; true &#124; readonly UIChild[] &#124; UIElement` | No | `Not documented` |
-| `closeId` | `string &#124; number &#124; bigint` | No | `Not documented` |
-| `controller` | `DialogController` | No | `Not documented` |
-| `partStyles` | `DialogStyleParts` | No | `Not documented` |
-| `side` | `"bottom" &#124; "left" &#124; "right" &#124; "top"` | No | `"left"` |
-| `size` | `number` | No | `Not documented` |
-| `rows` | `number` | No | `Not documented` |
-| `motion` | `"decorative" &#124; "none"` | No | `Not documented` |
-| `reducedMotion` | `boolean` | No | `Not documented` |
-| `remoteSession` | `boolean` | No | `Not documented` |
-| `role` | `"dialog" &#124; "menu" &#124; "region"` | No | `Not documented` |
-| `backdropLabel` | `string` | No | `Not documented` |
-| `backdropCommandId` | `string` | No | `Not documented` |
+| Prop                  | Type                                                                                                                 | Required | Default          |
+| --------------------- | -------------------------------------------------------------------------------------------------------------------- | -------- | ---------------- |
+| `label`               | `string`                                                                                                             | No       | `Not documented` |
+| `columns`             | `number`                                                                                                             | No       | `Not documented` |
+| `invokerId`           | `string &#124; number &#124; bigint`                                                                                 | No       | `Not documented` |
+| `panelWidth`          | `number`                                                                                                             | No       | `Not documented` |
+| `children`            | `null &#124; string &#124; number &#124; bigint &#124; false &#124; true &#124; readonly UIChild[] &#124; UIElement` | No       | `Not documented` |
+| `description`         | `string`                                                                                                             | No       | `Not documented` |
+| `dismissible`         | `boolean`                                                                                                            | No       | `Not documented` |
+| `closeOnEscape`       | `boolean`                                                                                                            | No       | `Not documented` |
+| `closeOnOutsideClick` | `boolean`                                                                                                            | No       | `Not documented` |
+| `closeCommandId`      | `string`                                                                                                             | No       | `Not documented` |
+| `open`                | `boolean`                                                                                                            | No       | `Not documented` |
+| `transparent`         | `boolean`                                                                                                            | No       | `Not documented` |
+| `title`               | `null &#124; string &#124; number &#124; bigint &#124; false &#124; true &#124; readonly UIChild[] &#124; UIElement` | No       | `Not documented` |
+| `descriptionContent`  | `null &#124; string &#124; number &#124; bigint &#124; false &#124; true &#124; readonly UIChild[] &#124; UIElement` | No       | `Not documented` |
+| `closeLabel`          | `string`                                                                                                             | No       | `Not documented` |
+| `close`               | `null &#124; string &#124; number &#124; bigint &#124; false &#124; true &#124; readonly UIChild[] &#124; UIElement` | No       | `Not documented` |
+| `closeId`             | `string &#124; number &#124; bigint`                                                                                 | No       | `Not documented` |
+| `controller`          | `DialogController`                                                                                                   | No       | `Not documented` |
+| `partStyles`          | `DialogStyleParts`                                                                                                   | No       | `Not documented` |
+| `side`                | `"bottom" &#124; "left" &#124; "right" &#124; "top"`                                                                 | No       | `"left"`         |
+| `size`                | `number`                                                                                                             | No       | `Not documented` |
+| `rows`                | `number`                                                                                                             | No       | `Not documented` |
+| `motion`              | `"decorative" &#124; "none"`                                                                                         | No       | `Not documented` |
+| `reducedMotion`       | `boolean`                                                                                                            | No       | `Not documented` |
+| `remoteSession`       | `boolean`                                                                                                            | No       | `Not documented` |
+| `role`                | `"dialog" &#124; "menu" &#124; "region"`                                                                             | No       | `Not documented` |
+| `backdropLabel`       | `string`                                                                                                             | No       | `Not documented` |
+| `backdropCommandId`   | `string`                                                                                                             | No       | `Not documented` |
+
+All components also accept the [shared UI props](index.md#shared-ui-props).
 
 ## States
 

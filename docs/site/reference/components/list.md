@@ -6,7 +6,7 @@
 
 List component.
 
-- **Catalogue revision:** `0.36`
+- **Catalogue revision:** `0.37`
 - **Group:** `navigation`
 
 ## Aliases
@@ -15,18 +15,20 @@ List component.
 
 ## Props
 
-| Prop | Type | Required | Default |
-| --- | --- | --- | --- |
-| `label` | `string` | No | `"list"` |
-| `items` | `readonly ListItem[]` | Yes | `Not documented` |
-| `selectedId` | `string &#124; number &#124; bigint` | No | `Not documented` |
-| `emptyLabel` | `string` | No | `"no items"` |
-| `maxVisibleItems` | `number` | No | `Not documented` |
-| `navigation` | `boolean` | No | `true` |
-| `focusAllItems` | `boolean` | No | `false` |
-| `scrollCommandId` | `string` | No | `Not documented` |
-| `controller` | `ListController` | No | `Not documented` |
-| `partStyles` | `Readonly<Partial<Record<"item" &#124; "root", UIPartStyle>>>` | No | `Not documented` |
+| Prop              | Type                                                           | Required | Default          |
+| ----------------- | -------------------------------------------------------------- | -------- | ---------------- |
+| `label`           | `string`                                                       | No       | `"list"`         |
+| `items`           | `readonly ListItem[]`                                          | Yes      | `Not documented` |
+| `selectedId`      | `string &#124; number &#124; bigint`                           | No       | `Not documented` |
+| `emptyLabel`      | `string`                                                       | No       | `"no items"`     |
+| `maxVisibleItems` | `number`                                                       | No       | `Not documented` |
+| `navigation`      | `boolean`                                                      | No       | `true`           |
+| `focusAllItems`   | `boolean`                                                      | No       | `false`          |
+| `scrollCommandId` | `string`                                                       | No       | `Not documented` |
+| `controller`      | `ListController`                                               | No       | `Not documented` |
+| `partStyles`      | `Readonly<Partial<Record<"item" &#124; "root", UIPartStyle>>>` | No       | `Not documented` |
+
+All components also accept the [shared UI props](index.md#shared-ui-props).
 
 ## States
 
@@ -68,11 +70,13 @@ List component.
 ### List
 
 ```tsx
-<List />
+<List items={[]} />
 ```
 
 Props:
 
 ```json
-{}
+{
+  "items": []
+}
 ```

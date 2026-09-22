@@ -6,7 +6,7 @@
 
 Overlay component.
 
-- **Catalogue revision:** `0.36`
+- **Catalogue revision:** `0.37`
 - **Group:** `layout`
 
 ## Aliases
@@ -15,16 +15,18 @@ Overlay component.
 
 ## Props
 
-| Prop | Type | Required | Default |
-| --- | --- | --- | --- |
-| `layer` | `"chrome" &#124; "modal" &#124; "popover" &#124; "system"` | No | `Not documented` |
-| `anchorId` | `string &#124; number &#124; bigint` | No | `Not documented` |
-| `anchorKey` | `string &#124; number &#124; bigint` | No | `Not documented` |
-| `placementColumn` | `number` | No | `Not documented` |
-| `placementRow` | `number` | No | `Not documented` |
-| `placementRight` | `number` | No | `Not documented` |
-| `placementBottom` | `number` | No | `Not documented` |
-| `children` | `null &#124; string &#124; number &#124; bigint &#124; false &#124; true &#124; readonly UIChild[] &#124; UIElement` | No | `Not documented` |
+| Prop              | Type                                                                                                                 | Required | Default          |
+| ----------------- | -------------------------------------------------------------------------------------------------------------------- | -------- | ---------------- |
+| `layer`           | `"chrome" &#124; "modal" &#124; "popover" &#124; "system"`                                                           | No       | `Not documented` |
+| `anchorId`        | `string &#124; number &#124; bigint`                                                                                 | No       | `Not documented` |
+| `anchorKey`       | `string &#124; number &#124; bigint`                                                                                 | No       | `Not documented` |
+| `placementColumn` | `number`                                                                                                             | No       | `Not documented` |
+| `placementRow`    | `number`                                                                                                             | No       | `Not documented` |
+| `placementRight`  | `number`                                                                                                             | No       | `Not documented` |
+| `placementBottom` | `number`                                                                                                             | No       | `Not documented` |
+| `children`        | `null &#124; string &#124; number &#124; bigint &#124; false &#124; true &#124; readonly UIChild[] &#124; UIElement` | No       | `Not documented` |
+
+All components also accept the [shared UI props](index.md#shared-ui-props).
 
 ## States
 

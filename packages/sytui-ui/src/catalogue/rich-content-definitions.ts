@@ -21,6 +21,7 @@ export function richContentDefinitions(states: readonly string[]): readonly Cata
       RICH_TEXT_BLOCK_PROPS,
       states,
       RICH_TEXT_BLOCK_EXAMPLE,
+      RICH_TEXT_BLOCK_EXAMPLE,
     ),
     component(Sparkline, "Sparkline", "content", SPARKLINE_PROPS, states, SPARKLINE_EXAMPLE),
     component(

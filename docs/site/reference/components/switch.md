@@ -6,7 +6,7 @@
 
 Switch component.
 
-- **Catalogue revision:** `0.36`
+- **Catalogue revision:** `0.37`
 - **Group:** `forms`
 
 ## Aliases
@@ -15,21 +15,23 @@ Switch component.
 
 ## Props
 
-| Prop | Type | Required | Default |
-| --- | --- | --- | --- |
-| `label` | `string` | No | `Not documented` |
-| `checked` | `boolean` | No | `Not documented` |
-| `defaultChecked` | `boolean` | No | `Not documented` |
-| `disabled` | `boolean` | No | `Not documented` |
-| `loading` | `boolean` | No | `Not documented` |
-| `error` | `string` | No | `Not documented` |
-| `noColor` | `boolean` | No | `Not documented` |
-| `forceCell` | `boolean` | No | `Not documented` |
-| `reducedMotion` | `boolean` | No | `Not documented` |
-| `columns` | `number` | No | `Not documented` |
-| `unicodeProfile` | `"sytui-unicode-17-cjk-wide-v1" &#124; "sytui-unicode-17-narrow-v1"` | No | `Not documented` |
-| `commandId` | `string` | No | `Not documented` |
-| `partStyles` | `Readonly<Partial<Record<"label" &#124; "root" &#124; "thumb" &#124; "track", UIPartStyle>>>` | No | `Not documented` |
+| Prop             | Type                                                                                          | Required | Default          |
+| ---------------- | --------------------------------------------------------------------------------------------- | -------- | ---------------- |
+| `label`          | `string`                                                                                      | No       | `Not documented` |
+| `checked`        | `boolean`                                                                                     | No       | `Not documented` |
+| `defaultChecked` | `boolean`                                                                                     | No       | `Not documented` |
+| `disabled`       | `boolean`                                                                                     | No       | `Not documented` |
+| `loading`        | `boolean`                                                                                     | No       | `Not documented` |
+| `error`          | `string`                                                                                      | No       | `Not documented` |
+| `noColor`        | `boolean`                                                                                     | No       | `Not documented` |
+| `forceCell`      | `boolean`                                                                                     | No       | `Not documented` |
+| `reducedMotion`  | `boolean`                                                                                     | No       | `Not documented` |
+| `columns`        | `number`                                                                                      | No       | `Not documented` |
+| `unicodeProfile` | `"sytui-unicode-17-cjk-wide-v1" &#124; "sytui-unicode-17-narrow-v1"`                          | No       | `Not documented` |
+| `commandId`      | `string`                                                                                      | No       | `Not documented` |
+| `partStyles`     | `Readonly<Partial<Record<"label" &#124; "root" &#124; "thumb" &#124; "track", UIPartStyle>>>` | No       | `Not documented` |
+
+All components also accept the [shared UI props](index.md#shared-ui-props).
 
 ## States
 

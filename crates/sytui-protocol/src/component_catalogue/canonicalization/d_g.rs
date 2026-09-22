@@ -222,7 +222,7 @@ pub(super) const ENTRIES: &[ComponentCatalogueMetadata] = &[
         examples: &[ComponentCatalogueExample {
             id: "default",
             title: "DocumentEditor",
-            source: "<DocumentEditor />",
+            source: "import { DocumentEditorController } from \"sytui/ui\";\n\nconst controller = new DocumentEditorController(\"Example document\");\n\n<DocumentEditor controller={controller} />",
             props: "{\"controller\":\"DocumentEditorController\"}",
         }],
     },
@@ -320,8 +320,8 @@ pub(super) const ENTRIES: &[ComponentCatalogueMetadata] = &[
         examples: &[ComponentCatalogueExample {
             id: "default",
             title: "EmptyState",
-            source: "<EmptyState />",
-            props: "{}",
+            source: "<EmptyState message={\"Nothing here\"} />",
+            props: "{\"message\":\"Nothing here\"}",
         }],
     },
     ComponentCatalogueMetadata {
@@ -342,8 +342,8 @@ pub(super) const ENTRIES: &[ComponentCatalogueMetadata] = &[
         examples: &[ComponentCatalogueExample {
             id: "default",
             title: "FailureState",
-            source: "<FailureState />",
-            props: "{}",
+            source: "<FailureState message={\"Unavailable\"} />",
+            props: "{\"message\":\"Unavailable\"}",
         }],
     },
     ComponentCatalogueMetadata {
@@ -431,8 +431,8 @@ pub(super) const ENTRIES: &[ComponentCatalogueMetadata] = &[
         examples: &[ComponentCatalogueExample {
             id: "default",
             title: "FormField",
-            source: "<FormField />",
-            props: "{}",
+            source: "<FormField label={\"Name\"} children={{\"kind\":\"text\",\"key\":null,\"props\":{\"text\":\"Example\",\"selectable\":true},\"children\":[]}} />",
+            props: "{\"label\":\"Name\",\"children\":{\"kind\":\"text\",\"key\":null,\"props\":{\"text\":\"Example\",\"selectable\":true},\"children\":[]}}",
         }],
     },
     ComponentCatalogueMetadata {
@@ -506,7 +506,7 @@ pub(super) const ENTRIES: &[ComponentCatalogueMetadata] = &[
         examples: &[ComponentCatalogueExample {
             id: "default",
             title: "Grid",
-            source: "<Grid />",
+            source: "<Grid label={\"grid\"} columns={[8,8]} rows={[1]} viewportColumns={20} children={[{\"kind\":\"text\",\"key\":null,\"props\":{\"text\":\"Grid\",\"selectable\":true},\"children\":[]},{\"kind\":\"text\",\"key\":null,\"props\":{\"text\":\"Grid\",\"selectable\":true},\"children\":[]}]} />",
             props: "{\"label\":\"grid\",\"columns\":[8,8],\"rows\":[1],\"viewportColumns\":20,\"children\":[{\"kind\":\"text\",\"key\":null,\"props\":{\"text\":\"Grid\",\"selectable\":true},\"children\":[]},{\"kind\":\"text\",\"key\":null,\"props\":{\"text\":\"Grid\",\"selectable\":true},\"children\":[]}]}",
         }],
     },

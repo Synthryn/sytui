@@ -6,7 +6,7 @@
 
 Transcript component.
 
-- **Catalogue revision:** `0.36`
+- **Catalogue revision:** `0.37`
 - **Group:** `content`
 
 ## Aliases
@@ -15,35 +15,37 @@ Transcript component.
 
 ## Props
 
-| Prop | Type | Required | Default |
-| --- | --- | --- | --- |
-| `entries` | `readonly TranscriptEntry[]` | No | `Not documented` |
-| `records` | `readonly TranscriptRecord[]` | No | `Not documented` |
-| `controller` | `TranscriptController` | No | `Not documented` |
-| `label` | `string` | No | `Not documented` |
-| `maxMaterialized` | `number` | No | `Not documented` |
-| `offset` | `number` | No | `Not documented` |
-| `followTail` | `boolean` | No | `Not documented` |
-| `status` | `"error" &#124; "loading" &#124; "ready"` | No | `Not documented` |
-| `message` | `string` | No | `Not documented` |
-| `emptyLabel` | `string` | No | `Not documented` |
-| `loadingLabel` | `string` | No | `Not documented` |
-| `errorLabel` | `string` | No | `Not documented` |
-| `columns` | `number` | No | `Not documented` |
-| `search` | `string` | No | `Not documented` |
-| `query` | `string` | No | `Not documented` |
-| `caseSensitive` | `boolean` | No | `Not documented` |
-| `selection` | `SelectionController &#124; TranscriptSelection` | No | `Not documented` |
-| `activeId` | `null &#124; string &#124; number &#124; bigint` | No | `Not documented` |
-| `focusedId` | `null &#124; string &#124; number &#124; bigint` | No | `Not documented` |
-| `selectedId` | `null &#124; string &#124; number &#124; bigint` | No | `Not documented` |
-| `selectedIds` | `readonly UIKey[]` | No | `Not documented` |
-| `selectionAnchorId` | `null &#124; string &#124; number &#124; bigint` | No | `Not documented` |
-| `selectable` | `boolean` | No | `Not documented` |
-| `navigation` | `boolean` | No | `Not documented` |
-| `renderRecord` | `TranscriptRecordRenderer` | No | `Not documented` |
-| `renderAttachment` | `TranscriptAttachmentRenderer` | No | `Not documented` |
-| `groupBy` | `"author" &#124; "status" &#124; "timestamp" &#124; (record: TranscriptRecord) => TranscriptKey &#124; null &#124; undefined` | No | `Not documented` |
+| Prop                | Type                                                                                                                          | Required | Default          |
+| ------------------- | ----------------------------------------------------------------------------------------------------------------------------- | -------- | ---------------- |
+| `entries`           | `readonly TranscriptEntry[]`                                                                                                  | No       | `Not documented` |
+| `records`           | `readonly TranscriptRecord[]`                                                                                                 | No       | `Not documented` |
+| `controller`        | `TranscriptController`                                                                                                        | No       | `Not documented` |
+| `label`             | `string`                                                                                                                      | No       | `Not documented` |
+| `maxMaterialized`   | `number`                                                                                                                      | No       | `Not documented` |
+| `offset`            | `number`                                                                                                                      | No       | `Not documented` |
+| `followTail`        | `boolean`                                                                                                                     | No       | `Not documented` |
+| `status`            | `"error" &#124; "loading" &#124; "ready"`                                                                                     | No       | `Not documented` |
+| `message`           | `string`                                                                                                                      | No       | `Not documented` |
+| `emptyLabel`        | `string`                                                                                                                      | No       | `Not documented` |
+| `loadingLabel`      | `string`                                                                                                                      | No       | `Not documented` |
+| `errorLabel`        | `string`                                                                                                                      | No       | `Not documented` |
+| `columns`           | `number`                                                                                                                      | No       | `Not documented` |
+| `search`            | `string`                                                                                                                      | No       | `Not documented` |
+| `query`             | `string`                                                                                                                      | No       | `Not documented` |
+| `caseSensitive`     | `boolean`                                                                                                                     | No       | `Not documented` |
+| `selection`         | `SelectionController &#124; TranscriptSelection`                                                                              | No       | `Not documented` |
+| `activeId`          | `null &#124; string &#124; number &#124; bigint`                                                                              | No       | `Not documented` |
+| `focusedId`         | `null &#124; string &#124; number &#124; bigint`                                                                              | No       | `Not documented` |
+| `selectedId`        | `null &#124; string &#124; number &#124; bigint`                                                                              | No       | `Not documented` |
+| `selectedIds`       | `readonly UIKey[]`                                                                                                            | No       | `Not documented` |
+| `selectionAnchorId` | `null &#124; string &#124; number &#124; bigint`                                                                              | No       | `Not documented` |
+| `selectable`        | `boolean`                                                                                                                     | No       | `Not documented` |
+| `navigation`        | `boolean`                                                                                                                     | No       | `Not documented` |
+| `renderRecord`      | `TranscriptRecordRenderer`                                                                                                    | No       | `Not documented` |
+| `renderAttachment`  | `TranscriptAttachmentRenderer`                                                                                                | No       | `Not documented` |
+| `groupBy`           | `"author" &#124; "status" &#124; "timestamp" &#124; (record: TranscriptRecord) => TranscriptKey &#124; null &#124; undefined` | No       | `Not documented` |
+
+All components also accept the [shared UI props](index.md#shared-ui-props).
 
 ## States
 

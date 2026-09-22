@@ -6,7 +6,7 @@
 
 ThemePicker component.
 
-- **Catalogue revision:** `0.36`
+- **Catalogue revision:** `0.37`
 - **Group:** `content`
 
 ## Aliases
@@ -15,17 +15,19 @@ ThemePicker component.
 
 ## Props
 
-| Prop | Type | Required | Default |
-| --- | --- | --- | --- |
-| `themes` | `readonly ThemePickerOption[]` | Yes | `Not documented` |
-| `selectedId` | `string` | No | `Not documented` |
-| `label` | `string` | No | `"themes"` |
-| `columns` | `number` | No | `Not documented` |
-| `maxItems` | `number` | No | `Not documented` |
-| `selectCommandId` | `string` | No | `"theme.select"` |
-| `showPreview` | `boolean` | No | `true` |
-| `environment` | `StyleEnvironment` | No | `Not documented` |
-| `reducedMotion` | `boolean` | No | `environment?.reducedMotion === true` |
+| Prop              | Type                           | Required | Default          |
+| ----------------- | ------------------------------ | -------- | ---------------- |
+| `themes`          | `readonly ThemePickerOption[]` | Yes      | `Not documented` |
+| `selectedId`      | `string`                       | No       | `Not documented` |
+| `label`           | `string`                       | No       | `"themes"`       |
+| `columns`         | `number`                       | No       | `Not documented` |
+| `maxItems`        | `number`                       | No       | `Not documented` |
+| `selectCommandId` | `string`                       | No       | `"theme.select"` |
+| `showPreview`     | `boolean`                      | No       | `true`           |
+| `environment`     | `StyleEnvironment`             | No       | `Not documented` |
+| `reducedMotion`   | `boolean`                      | No       | `Not documented` |
+
+All components also accept the [shared UI props](index.md#shared-ui-props).
 
 ## States
 
@@ -62,11 +64,14 @@ ThemePicker component.
 ### ThemePicker
 
 ```tsx
-<ThemePicker />
+<ThemePicker themes={[]} columns={80} />
 ```
 
 Props:
 
 ```json
-{}
+{
+  "themes": [],
+  "columns": 80
+}
 ```

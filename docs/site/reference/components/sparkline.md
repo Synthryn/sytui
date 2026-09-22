@@ -6,7 +6,7 @@
 
 Sparkline component.
 
-- **Catalogue revision:** `0.36`
+- **Catalogue revision:** `0.37`
 - **Group:** `content`
 
 ## Aliases
@@ -15,23 +15,25 @@ Sparkline component.
 
 ## Props
 
-| Prop | Type | Required | Default |
-| --- | --- | --- | --- |
-| `series` | `readonly SparklineDatum[]` | No | `Not documented` |
-| `values` | `readonly SparklineValue[]` | No | `Not documented` |
-| `label` | `string` | No | `"sparkline"` |
-| `alt` | `string` | No | `Not documented` |
-| `description` | `string` | No | `Not documented` |
-| `columns` | `number` | No | `Not documented` |
-| `width` | `number` | No | `DEFAULT_SPARKLINE_WIDTH` |
-| `min` | `number` | No | `Not documented` |
-| `max` | `number` | No | `Not documented` |
-| `mode` | `"blocks" &#124; "braille"` | No | `"blocks"` |
-| `emptyLabel` | `string` | No | `"no data"` |
-| `showSummary` | `boolean` | No | `false` |
-| `customPaint` | `null &#124; UIElement` | No | `Not documented` |
-| `forceCell` | `boolean` | No | `false` |
-| `partStyles` | `Readonly<Partial<Record<"plot" &#124; "root" &#124; "summary", UIPartStyle>>>` | No | `Not documented` |
+| Prop          | Type                                                                            | Required | Default          |
+| ------------- | ------------------------------------------------------------------------------- | -------- | ---------------- |
+| `series`      | `readonly SparklineDatum[]`                                                     | No       | `Not documented` |
+| `values`      | `readonly SparklineValue[]`                                                     | No       | `Not documented` |
+| `label`       | `string`                                                                        | No       | `"sparkline"`    |
+| `alt`         | `string`                                                                        | No       | `Not documented` |
+| `description` | `string`                                                                        | No       | `Not documented` |
+| `columns`     | `number`                                                                        | No       | `Not documented` |
+| `width`       | `number`                                                                        | No       | `32`             |
+| `min`         | `number`                                                                        | No       | `Not documented` |
+| `max`         | `number`                                                                        | No       | `Not documented` |
+| `mode`        | `"blocks" &#124; "braille"`                                                     | No       | `"blocks"`       |
+| `emptyLabel`  | `string`                                                                        | No       | `"no data"`      |
+| `showSummary` | `boolean`                                                                       | No       | `false`          |
+| `customPaint` | `null &#124; UIElement`                                                         | No       | `Not documented` |
+| `forceCell`   | `boolean`                                                                       | No       | `false`          |
+| `partStyles`  | `Readonly<Partial<Record<"plot" &#124; "root" &#124; "summary", UIPartStyle>>>` | No       | `Not documented` |
+
+All components also accept the [shared UI props](index.md#shared-ui-props).
 
 ## States
 

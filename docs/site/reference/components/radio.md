@@ -6,7 +6,7 @@
 
 Radio component.
 
-- **Catalogue revision:** `0.36`
+- **Catalogue revision:** `0.37`
 - **Group:** `forms`
 
 ## Aliases
@@ -15,18 +15,20 @@ Radio component.
 
 ## Props
 
-| Prop | Type | Required | Default |
-| --- | --- | --- | --- |
-| `label` | `string` | No | `"radio"` |
-| `checked` | `boolean` | No | `Not documented` |
-| `selected` | `boolean` | No | `Not documented` |
-| `disabled` | `boolean` | No | `false` |
-| `loading` | `boolean` | No | `false` |
-| `error` | `string` | No | `Not documented` |
-| `columns` | `number` | No | `Not documented` |
-| `unicodeProfile` | `"sytui-unicode-17-cjk-wide-v1" &#124; "sytui-unicode-17-narrow-v1"` | No | `Not documented` |
-| `commandId` | `string` | No | `"radio.select"` |
-| `value` | `string` | No | `Not documented` |
+| Prop             | Type                                                                 | Required | Default          |
+| ---------------- | -------------------------------------------------------------------- | -------- | ---------------- |
+| `label`          | `string`                                                             | No       | `"radio"`        |
+| `checked`        | `boolean`                                                            | No       | `Not documented` |
+| `selected`       | `boolean`                                                            | No       | `Not documented` |
+| `disabled`       | `boolean`                                                            | No       | `false`          |
+| `loading`        | `boolean`                                                            | No       | `false`          |
+| `error`          | `string`                                                             | No       | `Not documented` |
+| `columns`        | `number`                                                             | No       | `Not documented` |
+| `unicodeProfile` | `"sytui-unicode-17-cjk-wide-v1" &#124; "sytui-unicode-17-narrow-v1"` | No       | `Not documented` |
+| `commandId`      | `string`                                                             | No       | `"radio.select"` |
+| `value`          | `string`                                                             | No       | `Not documented` |
+
+All components also accept the [shared UI props](index.md#shared-ui-props).
 
 ## States
 

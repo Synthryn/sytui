@@ -6,7 +6,7 @@
 
 TerminalSurface component.
 
-- **Catalogue revision:** `0.36`
+- **Catalogue revision:** `0.37`
 - **Group:** `content`
 
 ## Aliases
@@ -15,35 +15,37 @@ TerminalSurface component.
 
 ## Props
 
-| Prop | Type | Required | Default |
-| --- | --- | --- | --- |
-| `frame` | `null &#124; CellFrame` | No | `Not documented` |
-| `surface` | `CellSurface` | No | `Not documented` |
-| `scrollback` | `readonly string[]` | No | `Not documented` |
-| `controller` | `TerminalSurfaceControllerLike` | No | `Not documented` |
-| `state` | `"closed" &#124; "exited" &#124; "failed" &#124; "loading" &#124; "running" &#124; "unsupported"` | No | `Not documented` |
-| `status` | `"closed" &#124; "exited" &#124; "failed" &#124; "loading" &#124; "running" &#124; "unsupported"` | No | `Not documented` |
-| `error` | `string` | No | `Not documented` |
-| `label` | `string` | No | `Not documented` |
-| `loadingLabel` | `string` | No | `Not documented` |
-| `exitedLabel` | `string` | No | `Not documented` |
-| `errorLabel` | `string` | No | `Not documented` |
-| `unsupportedLabel` | `string` | No | `Not documented` |
-| `closedLabel` | `string` | No | `Not documented` |
-| `disclosure` | `string` | No | `Not documented` |
-| `columns` | `number &#124; "auto"` | No | `Not documented` |
-| `rows` | `number &#124; "auto"` | No | `Not documented` |
-| `offsetColumn` | `number` | No | `Not documented` |
-| `offsetRow` | `number` | No | `Not documented` |
-| `selection` | `null &#124; SelectionController &#124; TerminalSurfaceSelection` | No | `Not documented` |
-| `focused` | `boolean` | No | `Not documented` |
-| `profile` | `"sytui-unicode-17-cjk-wide-v1" &#124; "sytui-unicode-17-narrow-v1"` | No | `Not documented` |
-| `nativeAdmission` | `NativeSurfaceAdmission` | No | `Not documented` |
-| `forceCell` | `boolean` | No | `Not documented` |
-| `focusCommandId` | `string` | No | `Not documented` |
-| `copyCommandId` | `string` | No | `Not documented` |
-| `captureCommandId` | `string` | No | `Not documented` |
-| `scrollCommandId` | `string` | No | `Not documented` |
+| Prop               | Type                                                                                              | Required | Default          |
+| ------------------ | ------------------------------------------------------------------------------------------------- | -------- | ---------------- |
+| `frame`            | `null &#124; CellFrame`                                                                           | No       | `Not documented` |
+| `surface`          | `CellSurface`                                                                                     | No       | `Not documented` |
+| `scrollback`       | `readonly string[]`                                                                               | No       | `Not documented` |
+| `controller`       | `TerminalSurfaceControllerLike`                                                                   | No       | `Not documented` |
+| `state`            | `"closed" &#124; "exited" &#124; "failed" &#124; "loading" &#124; "running" &#124; "unsupported"` | No       | `Not documented` |
+| `status`           | `"closed" &#124; "exited" &#124; "failed" &#124; "loading" &#124; "running" &#124; "unsupported"` | No       | `Not documented` |
+| `error`            | `string`                                                                                          | No       | `Not documented` |
+| `label`            | `string`                                                                                          | No       | `Not documented` |
+| `loadingLabel`     | `string`                                                                                          | No       | `Not documented` |
+| `exitedLabel`      | `string`                                                                                          | No       | `Not documented` |
+| `errorLabel`       | `string`                                                                                          | No       | `Not documented` |
+| `unsupportedLabel` | `string`                                                                                          | No       | `Not documented` |
+| `closedLabel`      | `string`                                                                                          | No       | `Not documented` |
+| `disclosure`       | `string`                                                                                          | No       | `Not documented` |
+| `columns`          | `number &#124; "auto"`                                                                            | No       | `Not documented` |
+| `rows`             | `number &#124; "auto"`                                                                            | No       | `Not documented` |
+| `offsetColumn`     | `number`                                                                                          | No       | `Not documented` |
+| `offsetRow`        | `number`                                                                                          | No       | `Not documented` |
+| `selection`        | `null &#124; SelectionController &#124; TerminalSurfaceSelection`                                 | No       | `Not documented` |
+| `focused`          | `boolean`                                                                                         | No       | `Not documented` |
+| `profile`          | `"sytui-unicode-17-cjk-wide-v1" &#124; "sytui-unicode-17-narrow-v1"`                              | No       | `Not documented` |
+| `nativeAdmission`  | `NativeSurfaceAdmission`                                                                          | No       | `Not documented` |
+| `forceCell`        | `boolean`                                                                                         | No       | `Not documented` |
+| `focusCommandId`   | `string`                                                                                          | No       | `Not documented` |
+| `copyCommandId`    | `string`                                                                                          | No       | `Not documented` |
+| `captureCommandId` | `string`                                                                                          | No       | `Not documented` |
+| `scrollCommandId`  | `string`                                                                                          | No       | `Not documented` |
+
+All components also accept the [shared UI props](index.md#shared-ui-props).
 
 ## States
 
@@ -87,7 +89,7 @@ TerminalSurface component.
 ### TerminalSurface
 
 ```tsx
-<TerminalSurface />
+<TerminalSurface state={"closed"} columns={80} rows={24} />
 ```
 
 Props:

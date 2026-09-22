@@ -6,7 +6,7 @@
 
 Gauge component.
 
-- **Catalogue revision:** `0.36`
+- **Catalogue revision:** `0.37`
 - **Group:** `feedback`
 
 ## Aliases
@@ -15,24 +15,26 @@ Gauge component.
 
 ## Props
 
-| Prop | Type | Required | Default |
-| --- | --- | --- | --- |
-| `value` | `number &#124; readonly [number, number]` | No | `Not documented` |
-| `range` | `readonly [number, number]` | No | `Not documented` |
-| `min` | `number` | No | `0` |
-| `max` | `number` | No | `100` |
-| `label` | `string` | No | `"gauge"` |
-| `description` | `string` | No | `Not documented` |
-| `orientation` | `"horizontal" &#124; "vertical"` | No | `"horizontal"` |
-| `columns` | `number` | No | `Not documented` |
-| `width` | `number` | No | `DEFAULT_GAUGE_WIDTH` |
-| `showValue` | `boolean` | No | `true` |
-| `tone` | `"accent" &#124; "danger" &#124; "default" &#124; "info" &#124; "success" &#124; "warning"` | No | `"default"` |
-| `thresholds` | `Readonly<Record<string, number>> &#124; readonly GaugeThresholdInput[]` | No | `Not documented` |
-| `threshold` | `number` | No | `Not documented` |
-| `noColor` | `boolean` | No | `false` |
-| `reducedMotion` | `boolean` | No | `false` |
-| `noMotion` | `boolean` | No | `false` |
+| Prop            | Type                                                                                        | Required | Default          |
+| --------------- | ------------------------------------------------------------------------------------------- | -------- | ---------------- |
+| `value`         | `number &#124; readonly [number, number]`                                                   | No       | `Not documented` |
+| `range`         | `readonly [number, number]`                                                                 | No       | `Not documented` |
+| `min`           | `number`                                                                                    | No       | `0`              |
+| `max`           | `number`                                                                                    | No       | `100`            |
+| `label`         | `string`                                                                                    | No       | `"gauge"`        |
+| `description`   | `string`                                                                                    | No       | `Not documented` |
+| `orientation`   | `"horizontal" &#124; "vertical"`                                                            | No       | `"horizontal"`   |
+| `columns`       | `number`                                                                                    | No       | `Not documented` |
+| `width`         | `number`                                                                                    | No       | `24`             |
+| `showValue`     | `boolean`                                                                                   | No       | `true`           |
+| `tone`          | `"accent" &#124; "danger" &#124; "default" &#124; "info" &#124; "success" &#124; "warning"` | No       | `"default"`      |
+| `thresholds`    | `Readonly<Record<string, number>> &#124; readonly GaugeThresholdInput[]`                    | No       | `Not documented` |
+| `threshold`     | `number`                                                                                    | No       | `Not documented` |
+| `noColor`       | `boolean`                                                                                   | No       | `false`          |
+| `reducedMotion` | `boolean`                                                                                   | No       | `false`          |
+| `noMotion`      | `boolean`                                                                                   | No       | `false`          |
+
+All components also accept the [shared UI props](index.md#shared-ui-props).
 
 ## States
 

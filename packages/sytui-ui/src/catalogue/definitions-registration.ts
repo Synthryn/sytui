@@ -5,7 +5,6 @@ import { Checkbox } from "../checkbox.ts";
 import { CodeBlock } from "../code-block.ts";
 import { ContextMenu } from "../context-menu.ts";
 import { Diff } from "../diff.ts";
-import { DocumentEditor } from "../document-editor-view.ts";
 import { Inspector } from "./inspector.ts";
 import { Chart } from "./chart.ts";
 import { CommandPalette } from "./palette.ts";
@@ -103,6 +102,7 @@ import {
   ASCII_HEADING_PROPS,
 } from "./public-props.ts";
 import { synchronizedDefinitions } from "./synchronized-definitions.ts";
+import { dataDefinitions } from "./definitions-registration-data.ts";
 import { agentDefinitions } from "./definitions-registration-agent.ts";
 import {
   MEDIA_STATE_DEFINITIONS,
@@ -120,14 +120,11 @@ import {
   MARKDOWN_CONTRACT,
   sampleText,
   theme,
-  virtualSource,
 } from "./definitions-model.ts";
 import {
-  documentEditorExample,
   drawerImplementation,
   responsiveShellImplementation,
   sheetImplementation,
-  virtualizedListImplementation,
 } from "./definitions-lookup.ts";
 
 const STATE_HELPER_DATA_ATTRIBUTES = [
@@ -192,6 +189,7 @@ export const DEFINITIONS: readonly CatalogueDefinition[] = Object.freeze([
     "layout",
     ["columns", "sidebar", "children", "narrowMode"],
     layoutStates,
+    { columns: 80, sidebar: sampleText, children: sampleText },
     { columns: 80, sidebar: sampleText, children: sampleText },
   ),
   component(
@@ -317,9 +315,17 @@ export const DEFINITIONS: readonly CatalogueDefinition[] = Object.freeze([
     { columns: 80, children: sampleText },
   ),
   component(Text, "Text", "content", ["text", "tone", "style"], contentStates, { text: "Example" }),
-  component(RichText, "RichText", "content", RICH_TEXT_PROPS, contentStates, {
-    runs: [{ text: "Example" }],
-  }),
+  component(
+    RichText,
+    "RichText",
+    "content",
+    RICH_TEXT_PROPS,
+    contentStates,
+    {
+      runs: [{ text: "Example" }],
+    },
+    { runs: [{ text: "Example" }] },
+  ),
   component(
     Markdown,
     "Markdown",
@@ -332,9 +338,17 @@ export const DEFINITIONS: readonly CatalogueDefinition[] = Object.freeze([
     undefined,
     MARKDOWN_CONTRACT,
   ),
-  component(CodeBlock, "CodeBlock", "content", CODE_BLOCK_PROPS, contentStates, {
-    code: "const value = 1;",
-  }),
+  component(
+    CodeBlock,
+    "CodeBlock",
+    "content",
+    CODE_BLOCK_PROPS,
+    contentStates,
+    {
+      code: "const value = 1;",
+    },
+    { code: "const value = 1;" },
+  ),
   component(Diff, "Diff", "content", ["source", "label", "maxLines"], contentStates, {
     source: "",
   }),
@@ -392,11 +406,24 @@ export const DEFINITIONS: readonly CatalogueDefinition[] = Object.freeze([
       rows: 8,
       items: [{ id: "build", label: "Build", commandId: "project.build", keys: ["b"] }],
     },
+    {
+      columns: 80,
+      rows: 8,
+      items: [{ id: "build", label: "Build", commandId: "project.build", keys: ["b"] }],
+    },
+  ),
+  component(
+    ThemePreview,
+    "ThemePreview",
+    "content",
+    ["theme", "environment"],
+    contentStates,
+    {
+      theme,
+    },
+    { theme },
   ),
   ...MEDIA_STATE_DEFINITIONS,
-  component(ThemePreview, "ThemePreview", "content", ["theme", "environment"], contentStates, {
-    theme,
-  }),
   BUTTON_DEFINITION,
   INPUT_DEFINITION,
   component(Editor, "Editor", "forms", EDITOR_PROPS, interactiveStates, {
@@ -427,6 +454,7 @@ export const DEFINITIONS: readonly CatalogueDefinition[] = Object.freeze([
     ],
     interactiveStates,
     { label: "Name", children: sampleText },
+    { label: "Name", children: sampleText },
   ),
   component(Checkbox, "Checkbox", "forms", CHECKBOX_PROPS, interactiveStates, {
     label: "Enabled",
@@ -442,9 +470,17 @@ export const DEFINITIONS: readonly CatalogueDefinition[] = Object.freeze([
   component(SecretInput, "SecretInput", "forms", SECRET_INPUT_PROPS, interactiveStates, {
     label: "Token",
   }),
-  component(Select, "Select", "forms", SELECT_PROPS, collectionStates, {
-    items: [],
-  }),
+  component(
+    Select,
+    "Select",
+    "forms",
+    SELECT_PROPS,
+    collectionStates,
+    {
+      items: [],
+    },
+    { items: [] },
+  ),
   ...s16FollowupDefinitions(MEDIA_STATES, collectionStates),
   component(
     SegmentedControl,
@@ -452,6 +488,7 @@ export const DEFINITIONS: readonly CatalogueDefinition[] = Object.freeze([
     "forms",
     ["items", "activeId", "orientation"],
     collectionStates,
+    { items: [] },
     { items: [] },
   ),
   component(
@@ -463,6 +500,7 @@ export const DEFINITIONS: readonly CatalogueDefinition[] = Object.freeze([
     {
       items: [],
     },
+    { items: [] },
   ),
   component(
     Table,
@@ -521,13 +559,30 @@ export const DEFINITIONS: readonly CatalogueDefinition[] = Object.freeze([
     ["items", "selectedId", "selectedIds", "maxVisibleItems", "controller", "partStyles"],
     collectionStates,
     { items: [] },
+    { items: [] },
   ),
-  component(Menu, "Menu", "navigation", MENU_PROPS, collectionStates, {
-    items: [],
-  }),
-  component(ContextMenu, "ContextMenu", "navigation", CONTEXT_MENU_PROPS, collectionStates, {
-    items: [],
-  }),
+  component(
+    Menu,
+    "Menu",
+    "navigation",
+    MENU_PROPS,
+    collectionStates,
+    {
+      items: [],
+    },
+    { items: [] },
+  ),
+  component(
+    ContextMenu,
+    "ContextMenu",
+    "navigation",
+    CONTEXT_MENU_PROPS,
+    collectionStates,
+    {
+      items: [],
+    },
+    { items: [] },
+  ),
   component(
     CommandPalette,
     "CommandPalette",
@@ -619,7 +674,7 @@ export const DEFINITIONS: readonly CatalogueDefinition[] = Object.freeze([
     STATE_HELPER_PROPS,
     feedbackStates,
     { message: "Nothing here" },
-    undefined,
+    { message: "Nothing here" },
     [],
     undefined,
     EMPTY_STATE_CONTRACT,
@@ -631,7 +686,7 @@ export const DEFINITIONS: readonly CatalogueDefinition[] = Object.freeze([
     STATE_HELPER_PROPS,
     feedbackStates,
     { message: "Loading" },
-    undefined,
+    { message: "Loading" },
     [],
     undefined,
     LOADING_STATE_CONTRACT,
@@ -643,7 +698,7 @@ export const DEFINITIONS: readonly CatalogueDefinition[] = Object.freeze([
     STATE_HELPER_PROPS,
     feedbackStates,
     { message: "Unavailable" },
-    undefined,
+    { message: "Unavailable" },
     [],
     undefined,
     FAILURE_STATE_CONTRACT,
@@ -673,18 +728,42 @@ export const DEFINITIONS: readonly CatalogueDefinition[] = Object.freeze([
     columns: 80,
   }),
   component(Spinner, "Spinner", "feedback", SPINNER_PROPS, feedbackStates, { label: "Loading" }),
-  component(Meter, "Meter", "feedback", METER_PROPS, feedbackStates, {
-    value: 0.5,
-    columns: 80,
-  }),
-  component(Pagination, "Pagination", "feedback", PAGINATION_PROPS, collectionStates, {
-    page: 1,
-    pageCount: 1,
-    columns: 80,
-  }),
-  component(Accordion, "Accordion", "feedback", ["items", "expandedIds"], collectionStates, {
-    items: [],
-  }),
+  component(
+    Meter,
+    "Meter",
+    "feedback",
+    METER_PROPS,
+    feedbackStates,
+    {
+      value: 0.5,
+      columns: 80,
+    },
+    { value: 0.5, columns: 80 },
+  ),
+  component(
+    Pagination,
+    "Pagination",
+    "feedback",
+    PAGINATION_PROPS,
+    collectionStates,
+    {
+      page: 1,
+      pageCount: 1,
+      columns: 80,
+    },
+    { page: 1, pageCount: 1, columns: 80 },
+  ),
+  component(
+    Accordion,
+    "Accordion",
+    "feedback",
+    ["items", "expandedIds"],
+    collectionStates,
+    {
+      items: [],
+    },
+    { items: [] },
+  ),
   component(
     Tooltip,
     "Tooltip",
@@ -692,44 +771,11 @@ export const DEFINITIONS: readonly CatalogueDefinition[] = Object.freeze([
     ["content", "label", "open", "controller", "reducedMotion", "children"],
     interactiveStates,
     { id: "tooltip-example", content: "Help", open: true, children: sampleText },
+    { id: "tooltip-example", content: "Help", open: true, children: sampleText },
   ),
   ...agentDefinitions,
   ...synchronizedDefinitions(collectionStates),
-  component(
-    virtualizedListImplementation,
-    "VirtualizedList",
-    "data",
-    [
-      "source",
-      "viewport",
-      "renderItem",
-      "selection",
-      "selectionController",
-      "activeId",
-      "focusedId",
-      "selectedIds",
-      "selectionAnchorId",
-      "partStyles",
-    ],
-    collectionStates,
-    {
-      source: virtualSource,
-      viewport: { columns: 80, rows: 8 },
-      renderItem: (value: string): string => value,
-    },
-    { source: "virtual source", viewport: { columns: 80, rows: 8 } },
-  ),
-  component(
-    DocumentEditor,
-    "DocumentEditor",
-    "data",
-    ["controller", "viewport", "selection"],
-    interactiveStates,
-    {},
-    { controller: "DocumentEditorController" },
-    ["DocumentEditorView"],
-    documentEditorExample,
-  ),
+  ...dataDefinitions(),
   component(
     PromptCompletion,
     "PromptCompletion",
@@ -754,9 +800,18 @@ export const DEFINITIONS: readonly CatalogueDefinition[] = Object.freeze([
     ["themes", "selectedId", "columns"],
     collectionStates,
     { themes: [], columns: 80 },
+    { themes: [], columns: 80 },
   ),
-  component(WhichKey, "WhichKey", "agent", ["inspection", "prefix", "columns"], collectionStates, {
-    inspection,
-    columns: 80,
-  }),
+  component(
+    WhichKey,
+    "WhichKey",
+    "agent",
+    ["inspection", "prefix", "columns"],
+    collectionStates,
+    {
+      inspection,
+      columns: 80,
+    },
+    { inspection, columns: 80 },
+  ),
 ]);
