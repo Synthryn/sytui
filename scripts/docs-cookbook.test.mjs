@@ -328,6 +328,115 @@ void test("renders keyboard-pointer responsive recipe at 20 columns", () =>
     executeKeyboardPointerResponsiveRecipe,
   ));
 
+function executeResponsiveAppShellRecipe(scratch) {
+  const document = readFileSync(resolve(GUIDE_ROOT, "responsive-layout.md"), "utf8");
+  const recipe = snippets(document)[0];
+  assert.ok(recipe !== undefined, "responsive-layout.md has no AppShell recipe");
+  const fixture = resolve(scratch, "responsive-appshell-recipe.tsx");
+  const tsconfig = resolve(scratch, "tsconfig.json");
+  writeFileSync(
+    tsconfig,
+    JSON.stringify({
+      compilerOptions: {
+        target: "ES2022",
+        module: "NodeNext",
+        moduleResolution: "NodeNext",
+        jsx: "react-jsx",
+        jsxImportSource: "sytui",
+      },
+    }),
+    "utf8",
+  );
+  const renderCheck = String.raw`
+import assert from "node:assert/strict";
+import { createComponentTestRenderer } from "@sytui/testing";
+
+function requireCommand(result, commandId, inputRoute, commandTargets) {
+  assert.equal(result.ok, true);
+  if (!result.ok) throw new Error("input route failed for " + commandId);
+  const command = result.value.command;
+  assert.ok(command !== null, "input route did not produce a command");
+  assert.equal(command.inputRoute, inputRoute);
+  const target = commandTargets.find((candidate) => candidate.commandId === command.commandId);
+  assert.ok(target !== undefined, "command target was not published");
+  assert.equal(target.semanticCommandId, commandId);
+  assert.equal(target.actionId.toString(), command.actionId);
+  assert.equal(target.nodeId.toString(), command.targetId.toString());
+}
+
+const renderer = createComponentTestRenderer(source, {
+  actions,
+  styleEnvironment: { mouse: true, noColor: true },
+  viewport: { columns: 20, rows: 24 },
+});
+try {
+  assert.equal(renderer.output.frame.columns, 20);
+  assert.equal(source.getSnapshot().drawerOpen, false);
+  assert.equal(renderer.screen.queryByRole("menu", { name: "nav" }), null);
+
+  const toggle = renderer.screen.getByRole("button", { name: "open nav" });
+  assert.equal((await renderer.user.keyboard("Tab")).ok, true);
+  assert.equal(renderer.screen.queryFocused(), toggle.nodeId);
+  const toggleTargets = renderer.output.interaction.commandTargets;
+  assert.equal(
+    toggleTargets.filter((target) => target.semanticCommandId === "navigation.drawer.toggle")
+      .length,
+    1,
+  );
+  const keyboardOpen = await renderer.user.keyboard("Enter");
+  requireCommand(keyboardOpen, "navigation.drawer.toggle", "keyboard", toggleTargets);
+  assert.equal(source.getSnapshot().drawerOpen, true);
+  const modalScope = renderer.output.interaction.focusScopes.findLast((scope) => scope.modal);
+  assert.ok(modalScope !== undefined, "drawer did not create a modal focus scope");
+  const focusedNodeId = renderer.screen.queryFocused();
+  assert.notEqual(focusedNodeId, null);
+  assert.ok(modalScope.nodeIds.includes(BigInt(focusedNodeId)));
+
+  const escapeTargets = renderer.output.interaction.commandTargets;
+  const escapeClose = await renderer.user.keyboard("Escape");
+  requireCommand(escapeClose, "navigation.drawer.close", "keyboard", escapeTargets);
+  assert.equal(source.getSnapshot().drawerOpen, false);
+
+  const pointerToggleTargets = renderer.output.interaction.commandTargets;
+  const pointerOpen = await renderer.user.clickTarget(
+    renderer.screen.getByRole("button", { name: "open nav" }),
+  );
+  requireCommand(pointerOpen, "navigation.drawer.toggle", "pointer", pointerToggleTargets);
+  assert.equal(source.getSnapshot().drawerOpen, true);
+  const cancelTargets = renderer.output.interaction.commandTargets;
+  const pointerCancel = await renderer.user.clickTarget(
+    renderer.screen.getByRole("button", { name: "close nav" }),
+  );
+  requireCommand(pointerCancel, "navigation.drawer.close", "pointer", cancelTargets);
+  assert.equal(source.getSnapshot().drawerOpen, false);
+
+  for (const columns of [80, 120]) {
+    assert.equal((await renderer.user.resize(columns, 24)).ok, true);
+    assert.equal(renderer.output.frame.columns, columns);
+    assert.equal(renderer.screen.queryByRole("button", { name: "open nav" }), null);
+    assert.equal(renderer.screen.queryByRole("menu", { name: "nav" }), null);
+    assert.equal(renderer.screen.text.split("Projects").length - 1, 1);
+  }
+} finally {
+  assert.equal(renderer.dispose().ok, true);
+}
+source.dispose();
+`;
+  writeFileSync(fixture, `${recipe.source}\n${renderCheck}`, "utf8");
+  const result = spawnSync(process.execPath, [TSX_CLI, "--tsconfig", tsconfig, fixture], {
+    cwd: REPOSITORY_ROOT,
+    encoding: "utf8",
+  });
+  assert.equal(
+    result.status,
+    0,
+    `AppShell drawer recipe failed:\n${result.stdout}${result.stderr}`,
+  );
+}
+
+void test("executes the controlled AppShell drawer recipe at 20, 80, and 120 columns", () =>
+  withScratchDirectory("sytui-appshell-recipe", executeResponsiveAppShellRecipe));
+
 function executeWebsiteChatRecipe(scratch) {
   const document = readFileSync(resolve(GUIDE_ROOT, "website-chat.md"), "utf8");
   const recipe = snippets(document)[0];
