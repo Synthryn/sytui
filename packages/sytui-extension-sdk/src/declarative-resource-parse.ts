@@ -128,9 +128,6 @@ export function parseResources(
     Object.freeze({ themes, tokenSets, keymaps, recipes, iconSets, sceneTemplates }),
   );
 }
-export function parseThemes(value: JsonValue): readonly DeclarativeTheme[] | null {
-  return parseThemesAt(value, "").value;
-}
 
 function parseThemesAt(
   value: JsonValue | undefined,
@@ -191,10 +188,6 @@ function parseThemesAt(
   return parsed(Object.freeze(output));
 }
 
-export function parseTokenSets(value: JsonValue): readonly DeclarativeTokenSet[] | null {
-  return parseTokenSetsAt(value, "").value;
-}
-
 function parseTokenSetsAt(
   value: JsonValue | undefined,
   path: string,
@@ -237,10 +230,6 @@ function parseTokenSetsAt(
     output.push(Object.freeze({ id, values, aliases }));
   }
   return parsed(Object.freeze(output));
-}
-
-export function parseKeymaps(value: JsonValue): readonly DeclarativeKeymap[] | null {
-  return parseKeymapsAt(value, "").value;
 }
 
 function parseKeymapsAt(
@@ -297,10 +286,6 @@ function parseKeymapsAt(
     output.push(Object.freeze({ id, bindings: Object.freeze(bindings) }));
   }
   return parsed(Object.freeze(output));
-}
-
-export function parseRecipes(value: JsonValue): readonly DeclarativeRecipe[] | null {
-  return parseRecipesAt(value, "").value;
 }
 
 function parseRecipesAt(
@@ -371,10 +356,6 @@ function parseRecipesAt(
   return parsed(Object.freeze(output));
 }
 
-export function parseIconSets(value: JsonValue): readonly DeclarativeIconSet[] | null {
-  return parseIconSetsAt(value, "").value;
-}
-
 function parseIconSetsAt(
   value: JsonValue | undefined,
   path: string,
@@ -426,10 +407,6 @@ function parseIconSetsAt(
   return parsed(Object.freeze(output));
 }
 
-export function parseSceneTemplates(value: JsonValue): readonly DeclarativeSceneTemplate[] | null {
-  return parseSceneTemplatesAt(value, "").value;
-}
-
 function parseSceneTemplatesAt(
   value: JsonValue | undefined,
   path: string,
@@ -464,14 +441,6 @@ function parseSceneTemplatesAt(
     output.push(Object.freeze({ id, root }));
   }
   return parsed(Object.freeze(output));
-}
-
-export function parseSceneNode(
-  value: JsonValue,
-  depth: number,
-  state: { count: number; ids: string[] },
-): DeclarativeSceneNode | null {
-  return parseSceneNodeAt(value, depth, state, "").value;
 }
 
 function parseSceneNodeAt(
@@ -609,7 +578,7 @@ function isSceneNodeKind(value: string): value is DeclarativeSceneNode["kind"] {
   );
 }
 
-export function validateReferences(
+function validateReferences(
   themes: readonly DeclarativeTheme[],
   tokenSets: readonly DeclarativeTokenSet[],
   keymaps: readonly DeclarativeKeymap[],
@@ -686,14 +655,4 @@ function findMissingSceneRecipePath(
     if (childPath !== undefined) return childPath;
   }
   return undefined;
-}
-
-export function sceneHasMissingRecipe(
-  node: DeclarativeSceneNode,
-  recipes: readonly DeclarativeRecipe[],
-): boolean {
-  return (
-    (node.recipeId !== null && !hasId(recipes, node.recipeId)) ||
-    node.children.some((child) => sceneHasMissingRecipe(child, recipes))
-  );
 }

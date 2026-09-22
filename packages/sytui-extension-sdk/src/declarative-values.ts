@@ -11,21 +11,7 @@ export function parseNullableDigest(value: JsonValue | undefined): string | null
   return typeof value === "string" && isSha256Digest(value) ? value : undefined;
 }
 
-export function parseStringRecord(
-  value: JsonValue,
-  maximum: number,
-): Readonly<Record<string, string>> | null {
-  const object = asObject(value);
-  if (object === null || Object.keys(object).length > maximum) return null;
-  const output: Record<string, string> = {};
-  for (const [key, child] of Object.entries(object)) {
-    if (!isIdentifier(key) || typeof child !== "string" || !isText(child)) return null;
-    output[key] = child;
-  }
-  return Object.freeze(output);
-}
-
-export function parseIdentifierArray(value: JsonValue, maximum: number): readonly string[] | null {
+function parseIdentifierArray(value: JsonValue, maximum: number): readonly string[] | null {
   const array = parseStringArray(value, maximum, "identifier list");
   if (
     array === null ||
@@ -35,7 +21,7 @@ export function parseIdentifierArray(value: JsonValue, maximum: number): readonl
   return array;
 }
 
-export function parseStringArray(
+function parseStringArray(
   value: JsonValue,
   maximum: number,
   label: string,
@@ -51,10 +37,7 @@ export function parseStringArray(
   return Object.freeze(output);
 }
 
-export function parseNullableIdentifier(
-  object: JsonObject,
-  key: string,
-): string | null | undefined {
+function parseNullableIdentifier(object: JsonObject, key: string): string | null | undefined {
   const value = object[key];
   if (value === null) return null;
   return typeof value === "string" && isIdentifier(value) ? value : undefined;
@@ -101,7 +84,7 @@ export function asObject(value: JsonValue | undefined): JsonObject | null {
   return isJsonObject(value) ? value : null;
 }
 
-export function isJsonObject(value: JsonValue | undefined): value is JsonObject {
+function isJsonObject(value: JsonValue | undefined): value is JsonObject {
   return (
     value !== undefined && value !== null && typeof value === "object" && !Array.isArray(value)
   );
@@ -117,17 +100,6 @@ export function hasExactKeys<const Keys extends readonly string[]>(
 
 export function hasOnlyKeys(object: JsonObject, keys: readonly string[]): boolean {
   return Object.keys(object).every((key) => keys.some((expected) => expected === key));
-}
-
-export function uniqueById<T extends Readonly<{ readonly id: string }>>(
-  values: readonly T[],
-): readonly T[] | null {
-  for (let index = 0; index < values.length; index += 1) {
-    const value = values[index];
-    if (value !== undefined && values.findIndex((candidate) => candidate.id === value.id) !== index)
-      return null;
-  }
-  return Object.freeze(values);
 }
 
 export function hasId(values: readonly Readonly<{ readonly id: string }>[], id: string): boolean {
@@ -158,22 +130,6 @@ export function optionalIdentifierArray(
 ): readonly string[] | undefined | null {
   if (value === undefined) return undefined;
   return parseIdentifierArray(value, maximum);
-}
-
-export function parseRevisionParts(value: string): readonly [number, number] | null {
-  const match = /^(0|[1-9]\d*)\.(0|[1-9]\d*)$/u.exec(value);
-  if (match === null || match[1] === undefined || match[2] === undefined) return null;
-  const major = Number(match[1]);
-  const minor = Number(match[2]);
-  return Number.isSafeInteger(major) && Number.isSafeInteger(minor) ? [major, minor] : null;
-}
-
-export function compareRevision(
-  left: readonly [number, number],
-  right: readonly [number, number],
-): number {
-  if (left[0] !== right[0]) return left[0] - right[0];
-  return left[1] - right[1];
 }
 
 export function isIdentifier(value: string): boolean {

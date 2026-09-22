@@ -402,7 +402,7 @@ function resolveCapabilities(
   );
 }
 
-export function validateLimits(
+function validateLimits(
   profile: ResourceProfile,
   resources: DeclarativePackageResources,
   packageBytes: number,
@@ -719,7 +719,7 @@ function expectedProvenanceFailurePath(value: JsonValue | undefined, path: strin
   );
 }
 
-export function parseResourceLimitOverrides(
+function parseResourceLimitOverrides(
   value: JsonValue | undefined,
 ): Readonly<Partial<Record<keyof DeclarativePackageLimits, number>>> | undefined | null {
   if (value === undefined) return undefined;
@@ -748,20 +748,20 @@ function resourceLimitsFailurePath(value: JsonValue | undefined, path: string): 
   return path;
 }
 
-export function isLimitField(value: string): value is keyof DeclarativePackageLimits {
+function isLimitField(value: string): value is keyof DeclarativePackageLimits {
   return (
     PACKAGE_LIMIT_FIELDS.some((field) => field === value) ||
     RESOURCE_FIELDS.some((field) => field === value)
   );
 }
 
-export function mergeLimits(
+function mergeLimits(
   overrides: Partial<DeclarativePackageLimits> | undefined,
 ): DeclarativePackageLimits {
   return Object.freeze({ ...DEFAULT_DECLARATIVE_PACKAGE_LIMITS, ...overrides });
 }
 
-export function validLimits(limits: DeclarativePackageLimits): boolean {
+function validLimits(limits: DeclarativePackageLimits): boolean {
   for (const field of PACKAGE_LIMIT_FIELDS) {
     if (!isLimitValue(limits[field])) return false;
   }
@@ -771,6 +771,6 @@ export function validLimits(limits: DeclarativePackageLimits): boolean {
   return true;
 }
 
-export function isLimitValue(value: number): boolean {
+function isLimitValue(value: number): boolean {
   return Number.isSafeInteger(value) && value >= 0;
 }

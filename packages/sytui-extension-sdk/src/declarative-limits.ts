@@ -7,7 +7,7 @@ export const CONTRACT_REVISION = SYTUI_CORE_REVISION;
 export const CONTRACT_SEMANTIC_HASH =
   "181dd5aee83d75b6c36b63d25e9ac338220f7262b02f6d31e8b591826e2fed26";
 export const MAX_STRING_LENGTH = 4_096;
-export const MAX_PACKAGE_BYTES = 1_048_576;
+const MAX_PACKAGE_BYTES = 1_048_576;
 export const MAX_THEMES = 32;
 export const MAX_TOKEN_SETS = 64;
 export const MAX_TOKEN_VALUES = 512;
