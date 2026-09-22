@@ -699,10 +699,8 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2",
- "sytui-engine",
  "sytui-native-session",
  "sytui-protocol",
- "sytui-terminal",
 ]
 
 [[package]]
