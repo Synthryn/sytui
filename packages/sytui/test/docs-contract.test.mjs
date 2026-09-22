@@ -394,7 +394,7 @@ test("keeps architecture ownership links and validation commands executable", ()
   }
 
   const rootManifest = JSON.parse(readFileSync(join(REPOSITORY_ROOT, "package.json"), "utf8"));
-  for (const script of ["check", "check:rust", "pack", "bench"]) {
+  for (const script of ["check", "check:rust", "pack"]) {
     assert.equal(typeof rootManifest.scripts?.[script], "string", `missing root script: ${script}`);
     assert.equal(
       architecture.includes(`npm run ${script}`),

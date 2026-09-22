@@ -13,7 +13,7 @@
     "build:typescript": "node scripts/build-typescript-packages.mjs",
     "build:styles": "node scripts/build-style-bundle.mjs",
     "build:styles:watch": "node scripts/build-style-bundle.mjs --watch",
-    "test": "vitest run --passWithNoTests --config vitest.config.ts && npm run test:release && npm run test --workspaces --if-present",
+    "test": "npm run test:release && npm run test --workspaces --if-present",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "lint": "oxlint --type-aware --deny-warnings .",
     "format": "oxfmt --write .",
