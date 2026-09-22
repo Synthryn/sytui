@@ -25,7 +25,8 @@ export function isUnicodeProfileId(value: unknown): value is UnicodeProfileId {
   return false;
 }
 
-const MARK_PATTERN = /^\p{Mark}$/u;
+// General_Category=Mark is too broad: spacing marks retain their native width.
+const ZERO_WIDTH_PATTERN = /^(?:\p{Grapheme_Extend}|\p{Default_Ignorable_Code_Point})$/u;
 
 interface UnicodeWidthState {
   width: number;
@@ -45,6 +46,9 @@ export function unicodeProfileCellWidth(value: string, profile: UnicodeProfileId
   if (!isUnicodeProfileId(profile) || value.length === 0) return 0;
   for (const character of value) {
     if (isLineBreak(character.codePointAt(0) ?? 0)) return 0;
+  }
+  if (value !== "\t" && isControlGrapheme(value)) {
+    return controlEscapeWidth(value);
   }
   const state = unicodeProfileStringWidth(value, profile);
   const emojiLigature =
@@ -163,27 +167,49 @@ function unicodeProfileCharacterWidth(codePoint: number, profile: UnicodeProfile
       : DEFAULT_UNICODE_WIDTH_RANGES;
   const canonicalWidth = lookupUnicodeWidth(codePoint, ranges);
   if (canonicalWidth !== undefined) return canonicalWidth;
-  if (
-    codePoint < 0x20 ||
-    (codePoint >= 0x7f && codePoint < 0xa0) ||
-    MARK_PATTERN.test(String.fromCodePoint(codePoint)) ||
-    isZeroWidthFormat(codePoint)
-  ) {
+  if (isControl(codePoint) || isZeroWidthCharacter(codePoint)) {
     return 0;
   }
   return 1;
 }
 
-function isZeroWidthFormat(codePoint: number): boolean {
+function isZeroWidthCharacter(codePoint: number): boolean {
+  // unicode-width keeps the Tifinagh Consonant Joiner at one cell.
+  if (codePoint === 0x2d7f) return false;
   return (
-    (codePoint >= 0xfe00 && codePoint <= 0xfe0f) ||
-    (codePoint >= 0xe0100 && codePoint <= 0xe01ef) ||
-    codePoint === 0x200b ||
-    codePoint === 0x200c ||
-    codePoint === 0x200d ||
-    codePoint === 0x2060 ||
-    codePoint === 0xfeff
+    ZERO_WIDTH_PATTERN.test(String.fromCodePoint(codePoint)) ||
+    (codePoint >= 0x1160 && codePoint <= 0x11a7) ||
+    (codePoint >= 0x11a8 && codePoint <= 0x11ff) ||
+    (codePoint >= 0xd7b0 && codePoint <= 0xd7c6) ||
+    (codePoint >= 0xd7cb && codePoint <= 0xd7fb) ||
+    codePoint === 0x0605 ||
+    codePoint === 0x070f ||
+    codePoint === 0x0890 ||
+    codePoint === 0x0891 ||
+    codePoint === 0x08e2 ||
+    codePoint === 0xa8fa
   );
+}
+
+function isControlGrapheme(value: string): boolean {
+  for (const character of value) {
+    const codePoint = character.codePointAt(0) ?? 0;
+    if (!isControl(codePoint)) return false;
+  }
+  return true;
+}
+
+function controlEscapeWidth(value: string): number {
+  let width = 0;
+  for (const character of value) {
+    const codePoint = character.codePointAt(0) ?? 0;
+    width += codePoint === 0x1b ? 4 : 4 + codePoint.toString(16).length;
+  }
+  return width;
+}
+
+function isControl(codePoint: number): boolean {
+  return codePoint < 0x20 || (codePoint >= 0x7f && codePoint < 0xa0);
 }
 
 function isLineBreak(codePoint: number): boolean {

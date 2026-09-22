@@ -64,7 +64,7 @@ import {
   type ActiveTextInputComposition,
   type TextHistory,
 } from "./text-input-history.ts";
-import { TextInputMetricsCache } from "./text-input-metrics.ts";
+import { TextInputMetricsCache, type UnicodeProfileId } from "./text-input-metrics.ts";
 import {
   ceilingGraphemeBoundary,
   cursorBoundary,
@@ -127,6 +127,8 @@ export interface TextInputControllerOptions {
   readonly maxHistory?: number;
   readonly maxHistoryBytes?: number;
   readonly wordPolicy?: TextInputWordPolicy;
+  /** Unicode cell-width profile used for wrapping and caret geometry. */
+  readonly unicodeProfile?: UnicodeProfileId;
 }
 
 export type TextInputClipboardWriter = (text: string) => boolean | undefined;
@@ -223,7 +225,7 @@ export class TextInputController extends ControllerBase<TextInputSnapshot> {
       throw new ControllerInputError("initial text must be well-formed UTF-16 text");
     }
     const cursor = value.length;
-    const metricsCache = new TextInputMetricsCache();
+    const metricsCache = new TextInputMetricsCache(options.unicodeProfile);
     const metrics = metricsCache.get(value);
     const navigation = new TextInputNavigationCache();
     const initial = initialTextInputViewport(

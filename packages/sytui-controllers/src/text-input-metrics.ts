@@ -5,15 +5,27 @@ import {
   spliceIndependentMetrics,
   type GraphemeMetrics,
 } from "./text-input-graphemes.ts";
+import { DEFAULT_UNICODE_PROFILE, isUnicodeProfileId, type UnicodeProfileId } from "@sytui/core";
+import { ControllerInputError } from "./shared.ts";
+
+export type { UnicodeProfileId };
 
 /** Keeps grapheme boundaries and terminal-cell widths coherent across edits. */
 export class TextInputMetricsCache {
+  readonly #profile: UnicodeProfileId;
   #value: string | undefined;
   #metrics: TextInputCachedMetrics | undefined;
 
+  constructor(profile: UnicodeProfileId = DEFAULT_UNICODE_PROFILE) {
+    if (!isUnicodeProfileId(profile)) {
+      throw new ControllerInputError("unicodeProfile must be a supported Unicode profile");
+    }
+    this.#profile = profile;
+  }
+
   get(value: string): TextInputCachedMetrics {
     if (this.#value === value && this.#metrics !== undefined) return this.#metrics;
-    const metrics = graphemeMetrics(value);
+    const metrics = graphemeMetrics(value, this.#profile);
     this.set(value, metrics);
     return this.#metrics ?? cacheMetrics(metrics, value);
   }
@@ -42,7 +54,14 @@ export class TextInputMetricsCache {
     const next =
       isIndependentAscii(previousValue) && isIndependentAscii(inserted)
         ? spliceIndependentMetrics(previous, start, end, inserted.length)
-        : incrementalGraphemeMetrics(previous, nextValue, start, end, inserted.length);
+        : incrementalGraphemeMetrics(
+            previous,
+            nextValue,
+            start,
+            end,
+            inserted.length,
+            this.#profile,
+          );
     this.set(nextValue, next);
     return next;
   }

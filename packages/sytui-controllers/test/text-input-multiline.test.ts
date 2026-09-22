@@ -67,6 +67,38 @@ describe("TextInputController multiline wrapping", () => {
     expect(controller.snapshot.value).toBe(value);
   });
 
+  it("uses the selected Unicode profile for incremental wrapping and caret reveal", () => {
+    const controller = new TextInputController({
+      value: "a",
+      multiline: true,
+      unicodeProfile: "sytui-unicode-17-cjk-wide-v1",
+      viewport: { width: 3, height: 1 },
+    });
+
+    command(controller, "input.insert", "··");
+
+    expect(controller.snapshot).toMatchObject({
+      value: "a··",
+      cursor: 3,
+      caret: { line: 1, column: 2 },
+      viewport: { topLine: 1, leftColumn: 0, width: 3, height: 1 },
+    });
+  });
+
+  it.each([
+    ["\u001b", 4],
+    ["\u0080", 6],
+  ])("uses native escaped widths for text input control %j", (value, width) => {
+    expect(graphemeMetrics(value).widths).toEqual([width]);
+    const controller = new TextInputController({
+      value,
+      multiline: true,
+      viewport: { width, height: 1 },
+    });
+
+    expect(controller.snapshot.caret).toEqual({ line: 0, column: width });
+  });
+
   it("keeps a cursor at a soft-wrap boundary on the preceding native row", () => {
     const controller = new TextInputController({
       value: "abcd",

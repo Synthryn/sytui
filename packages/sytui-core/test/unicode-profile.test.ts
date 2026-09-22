@@ -32,4 +32,16 @@ describe("Unicode profile widths", () => {
     expect(unicodeProfileGraphemeWidths(value, DEFAULT_UNICODE_PROFILE)).toEqual(narrow);
     expect(unicodeProfileGraphemeWidths(value, "sytui-unicode-17-cjk-wide-v1")).toEqual(wide);
   });
+
+  it("matches native widths for Devanagari spacing marks and decomposed Hangul", () => {
+    expect(unicodeProfileGraphemeWidths("का", DEFAULT_UNICODE_PROFILE)).toEqual([2]);
+    expect(unicodeProfileGraphemeWidths("각", DEFAULT_UNICODE_PROFILE)).toEqual([2]);
+  });
+
+  it("uses native escaped widths for C0 and C1 controls", () => {
+    expect(
+      unicodeProfileGraphemeWidths("\u0000\u001b\u007f\u0080", DEFAULT_UNICODE_PROFILE),
+    ).toEqual([5, 4, 6, 6]);
+    expect(unicodeProfileGraphemeWidths("\u0085", DEFAULT_UNICODE_PROFILE)).toEqual([0]);
+  });
 });
