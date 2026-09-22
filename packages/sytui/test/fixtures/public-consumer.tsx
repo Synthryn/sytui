@@ -12,7 +12,24 @@ import {
   type ThemeProviderCompileInput,
   type UIElement,
 } from "sytui";
-import { Input, Panel, Text } from "sytui/ui";
+import { Button, Input, Panel, Text } from "sytui/ui";
+
+type Action = Readonly<{ id: string; label: string; commandId: string }>;
+const actions: readonly Action[] = [
+  { id: "build", label: "Run build", commandId: "build.run" },
+  { id: "test", label: "Run tests", commandId: "test.run" },
+];
+
+const MappedActions = () => (
+  <Panel label="actions">
+    {actions.map(({ id, label, commandId }) => (
+      <Button id={id} commandId={commandId} label={label}>
+        <Text text={label} />
+      </Button>
+    ))}
+  </Panel>
+);
+void MappedActions;
 
 const theme = defineTheme({
   id: "public-consumer-theme",
