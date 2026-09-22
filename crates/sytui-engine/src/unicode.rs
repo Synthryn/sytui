@@ -158,7 +158,7 @@ pub enum UnicodeClusterKind {
     Tab,
     /// A mandatory line ending, represented structurally rather than visibly.
     HardBreak,
-    /// A C0/C1 control rendered as a visible escaped token.
+    /// A C0/C1 or bidi control rendered as a visible escaped token.
     Control,
     /// A malformed UTF-8 byte replaced with U+FFFD.
     Replacement,
@@ -430,7 +430,7 @@ fn materialize_cluster(
             kind: UnicodeClusterKind::Tab,
         });
     }
-    if grapheme.chars().all(char::is_control) {
+    if grapheme.chars().all(|character| character.is_control() || is_bidi_control(character)) {
         let text = grapheme.chars().map(escape_control).collect::<String>();
         let width = text.chars().count();
         *column = column.saturating_add(width);
@@ -456,6 +456,14 @@ fn is_hard_break(grapheme: &str) -> bool {
     matches!(
         grapheme,
         "\r\n" | "\r" | "\n" | "\u{0085}" | "\u{2028}" | "\u{2029}" | "\u{000b}" | "\u{000c}"
+    )
+}
+
+fn is_bidi_control(character: char) -> bool {
+    // Match the existing diagnostic sanitizer without suppressing other format characters.
+    matches!(
+        character,
+        '\u{061c}' | '\u{200e}' | '\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}'
     )
 }
 

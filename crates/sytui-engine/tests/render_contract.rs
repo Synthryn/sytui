@@ -95,6 +95,29 @@ fn render_uses_the_selected_unicode_profile_for_width_and_safe_controls() {
 }
 
 #[test]
+fn ansi_output_escapes_bidi_controls_and_preserves_rtl_text() {
+    let controls = [
+        '\u{061c}', '\u{200e}', '\u{200f}', '\u{202a}', '\u{202b}', '\u{202c}', '\u{202d}',
+        '\u{202e}', '\u{2066}', '\u{2067}', '\u{2068}', '\u{2069}',
+    ];
+    let text = format!("עברית{}عربي", controls.iter().collect::<String>());
+    let escaped = format!(
+        "עברית{}عربي",
+        controls
+            .iter()
+            .map(|character| format!("\\u{{{:X}}}", u32::from(*character)))
+            .collect::<String>()
+    );
+    let mut engine = Engine::new();
+    engine.apply_batch(&first_frame(&text)).expect("first frame");
+
+    let frame = engine.render_ansi(120).expect("render");
+
+    assert!(frame.as_str().contains(&escaped));
+    assert!(controls.iter().all(|control| !frame.as_str().contains(*control)));
+}
+
+#[test]
 fn render_splits_explicit_hard_breaks_without_emitting_terminal_controls() {
     let mut engine = Engine::new();
     engine.apply_batch(&first_frame("A\r\nB")).expect("first frame");

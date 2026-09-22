@@ -46,6 +46,26 @@ fn public_cursor_and_selection_snap_to_one_grapheme() {
 }
 
 #[test]
+fn escaped_bidi_control_width_and_cursor_follow_visible_text() {
+    let buffer =
+        TextRunBuffer::new(&[run("A\u{202E}B", 1)], default_unicode_profile()).expect("buffer");
+    let frame = buffer
+        .layout(
+            12,
+            TextLayoutOptions {
+                selection: None,
+                cursor: Some(TextCursor::new(4, CursorShape::Bar, true)),
+            },
+        )
+        .expect("frame");
+
+    assert_eq!(frame.spans()[1].text(), "\\u{202E}");
+    assert_eq!(frame.spans()[1].width(), 8);
+    assert_eq!(frame.spans()[2].column(), 9);
+    assert_eq!(frame.cursor().expect("cursor after escaped control").column(), 9);
+}
+
+#[test]
 fn layout_rejects_invalid_viewport_and_source_ranges_with_structured_errors() {
     let buffer = TextRunBuffer::new(&[run("text", 4)], default_unicode_profile()).expect("buffer");
 
