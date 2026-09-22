@@ -214,20 +214,7 @@ func encodeCustomPaint(buffer *bytes.Buffer, value CustomPaintNode) {
 		putCustomRect(buffer, *value.Clip)
 	}
 	putCustomRect(buffer, value.Damage)
-	_ = buffer.WriteByte(customSemanticRoleTag(value.Semantics.Role))
-	putText(buffer, value.Semantics.Label)
-	if value.Semantics.HasValue {
-		_ = buffer.WriteByte(OptionPresent)
-		putText(buffer, value.Semantics.Value)
-	} else {
-		_ = buffer.WriteByte(OptionAbsent)
-	}
-	if value.Semantics.HasDescription {
-		_ = buffer.WriteByte(OptionPresent)
-		putText(buffer, value.Semantics.Description)
-	} else {
-		_ = buffer.WriteByte(OptionAbsent)
-	}
+	encodeCustomPaintSemantics(buffer, value.Semantics)
 	if value.Fallback == nil {
 		_ = buffer.WriteByte(0)
 	} else if value.Fallback.Kind == PaintFallbackUnsupported {
@@ -244,19 +231,6 @@ func encodeCustomPaint(buffer *bytes.Buffer, value CustomPaintNode) {
 			putCustomColor(buffer, value.Fallback.Cell.Foreground)
 			putCustomColor(buffer, value.Fallback.Cell.Background)
 		}
-	}
-}
-
-func customSemanticRoleTag(role CustomPaintSemanticRole) byte {
-	switch role {
-	case PaintGraphic:
-		return 0
-	case PaintSemanticText:
-		return 1
-	case PaintStatus:
-		return 2
-	default:
-		return 3
 	}
 }
 

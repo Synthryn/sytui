@@ -161,23 +161,6 @@ type CustomPaintFallback struct {
 	Cell       *CustomPaintCellFallback
 }
 
-// CustomPaintSemanticRole identifies semantic metadata retained with paint.
-type CustomPaintSemanticRole string
-
-const (
-	PaintGraphic      CustomPaintSemanticRole = "graphic"
-	PaintSemanticText CustomPaintSemanticRole = "text"
-	PaintStatus       CustomPaintSemanticRole = "status"
-	PaintImage        CustomPaintSemanticRole = "image"
-)
-
-// CustomPaintSemantics is semantic metadata independent of visual pixels.
-type CustomPaintSemantics struct {
-	Role                      CustomPaintSemanticRole
-	Label, Value, Description string
-	HasValue, HasDescription  bool
-}
-
 // CustomPaintNode is the complete typed custom-paint value accepted by the
 // native tag-19 operation.
 type CustomPaintNode struct {
