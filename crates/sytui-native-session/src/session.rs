@@ -1025,15 +1025,17 @@ mod viewport_tests {
 
     #[test]
     fn effective_color_depth_clamps_context_and_profile_once() {
-        let mut context = CommitContext::default();
-        context.color_depth = Some(sytui_engine::AnsiColorDepth::TrueColor);
-        context.profile = Some(ParsedOutputProfile {
-            kind: OutputProfileKind::Terminfo,
-            name: Some(String::from("xterm-256color")),
-            color_depth: Some(sytui_engine::AnsiColorDepth::Ansi16),
-            no_color: false,
-            osc8: false,
-        });
+        let mut context = CommitContext {
+            color_depth: Some(sytui_engine::AnsiColorDepth::TrueColor),
+            profile: Some(ParsedOutputProfile {
+                kind: OutputProfileKind::Terminfo,
+                name: Some(String::from("xterm-256color")),
+                color_depth: Some(sytui_engine::AnsiColorDepth::Ansi16),
+                no_color: false,
+                osc8: false,
+            }),
+            ..CommitContext::default()
+        };
         assert_eq!(
             effective_color_depth(
                 ansi_color_depth(sytui_terminal::TerminalColorDepth::TrueColor),
@@ -3320,8 +3322,8 @@ mod standalone_worker_completion_tests {
 
     #[test]
     fn completed_event_stays_hidden_until_final_receipt_publication() {
-        let mut state = SessionState::default();
-        state.worker_completion_probe_enabled = true;
+        let mut state =
+            SessionState { worker_completion_probe_enabled: true, ..SessionState::default() };
         let event = CompactNativeEvent::from_native(NativeEvent {
             kind: String::from("commit"),
             transaction: String::from("1"),
