@@ -278,14 +278,20 @@ function dispatchInput(
   host: ComponentSupervisor,
   payload: unknown = { command: "refresh" },
   overrides: Readonly<Record<string, unknown>> = {},
-): unknown {
-  return {
+): string {
+  return canonicalJsonText({
     instanceId: host.snapshot.instanceId,
     generation: host.snapshot.generation,
     expectedRevision: host.snapshot.committedRevision,
     payload,
     ...overrides,
-  };
+  });
+}
+
+function canonicalJsonText(value: unknown): string {
+  const normalized = normalizeJsonValue(value);
+  if (!normalized.ok) throw new Error("component test input is not canonical JSON");
+  return serializeCanonicalJson(normalized.value);
 }
 
 function taskSettlement(host: ComponentSupervisor, taskId = "timer.one"): unknown {
@@ -1124,14 +1130,7 @@ describe("SyTUI supervised Component test host", () => {
         imports: [],
       });
       expect(
-        requireFailure(
-          await host.dispatch({
-            instanceId: "instance.test",
-            generation: "1",
-            expectedRevision: null,
-            payload: { command: "turn" },
-          }),
-        ),
+        requireFailure(await host.dispatch(dispatchInput(host, { command: "turn" }))),
       ).toMatchObject({ code: "SYTUI_COMPONENT_TRAP", operation: "component.turn" });
       expect(requireSuccess(await host.close())).toEqual({
         alreadyClosed: false,
@@ -1706,14 +1705,7 @@ describe("SyTUI supervised Component test host", () => {
 
       expect(requireSuccess(await host.start()).generation).toBe("1");
       expect(
-        requireFailure(
-          await host.dispatch({
-            instanceId: "instance.test",
-            generation: "1",
-            expectedRevision: null,
-            payload: { command: "trap" },
-          }),
-        ),
+        requireFailure(await host.dispatch(dispatchInput(host, { command: "trap" }))),
       ).toMatchObject({ code: "SYTUI_COMPONENT_TRAP", operation: "component.turn" });
       expect(host.snapshot.phase).toBe("failed");
 
@@ -1721,12 +1713,7 @@ describe("SyTUI supervised Component test host", () => {
         generation: "2",
         restartAttempts: 1,
       });
-      const secondTurn = await host.dispatch({
-        instanceId: "instance.test",
-        generation: "2",
-        expectedRevision: null,
-        payload: { command: "second-turn" },
-      });
+      const secondTurn = await host.dispatch(dispatchInput(host, { command: "second-turn" }));
       expect(requireSuccess(secondTurn).generation).toBe("2");
       expect(requireSuccess(await host.close())).toEqual({
         alreadyClosed: false,

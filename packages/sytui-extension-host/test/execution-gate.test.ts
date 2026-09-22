@@ -1,4 +1,4 @@
-import { SYTUI_CORE_REVISION } from "@sytui/spec";
+import { normalizeJsonValue, serializeCanonicalJson, SYTUI_CORE_REVISION } from "@sytui/spec";
 import { describe, expect, it } from "vitest";
 
 import type { ComponentExecutionGate } from "../src/contracts.ts";
@@ -275,13 +275,15 @@ describe("execution gate admission", () => {
   });
 });
 
-function dispatchInput(host: ComponentSupervisor): unknown {
-  return {
+function dispatchInput(host: ComponentSupervisor): string {
+  const normalized = normalizeJsonValue({
     instanceId: host.snapshot.instanceId,
     generation: host.snapshot.generation,
     expectedRevision: host.snapshot.committedRevision,
     payload: { command: "refresh" },
-  };
+  });
+  if (!normalized.ok) throw new Error("component dispatch fixture is not canonical JSON");
+  return serializeCanonicalJson(normalized.value);
 }
 
 describe("execution gate supervisor integration", () => {

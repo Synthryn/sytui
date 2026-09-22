@@ -78,6 +78,10 @@ later stop is acknowledged. Deadline disposal is terminal and idempotent; a
 force-disposed runner is never reused for restart, so callers must create a
 new supervisor with a fresh isolated runner.
 
+`dispatch` accepts canonical JSON text only. The host checks UTF-8 frame size
+and a bounded pending-frame budget before queueing or parsing it; JavaScript
+object input is rejected without traversal.
+
 The host also exposes an app-local component-slot scope. A scope is created
 from SDK declarations and optional JSON overrides, resolves defaults without
 executing them, and is isolated to the caller. There is no process-global slot
@@ -207,12 +211,14 @@ if (!supervisor.ok) throw new Error(supervisor.error.code);
 
 const started = await supervisor.value.start();
 if (!started.ok) throw new Error(started.error.code);
-const turn = await supervisor.value.dispatch({
-  instanceId: manifest.instanceId,
-  generation: started.value.generation,
-  expectedRevision: null,
-  payload: { command: "demo" },
-});
+const turn = await supervisor.value.dispatch(
+  serializeCanonicalJson({
+    instanceId: manifest.instanceId,
+    generation: started.value.generation,
+    expectedRevision: null,
+    payload: { command: "demo" },
+  }),
+);
 if (turn.ok || turn.error.code !== "SYTUI_COMPONENT_TRAP")
   throw new Error("unexpected turn result");
 const restarted = await supervisor.value.restart();

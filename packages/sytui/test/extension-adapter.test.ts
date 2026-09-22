@@ -399,12 +399,14 @@ describe("public extension takeover adapter", () => {
       expect(adapter.snapshot.phase).toBe("running");
       expect((await adapter.close()).ok).toBe(true);
       expect(adapter.snapshot.phase).toBe("closed");
-      const afterClose = await adapter.dispatch({
-        instanceId: "sytui.extension-test.instance",
-        generation: "1",
-        expectedRevision: null,
-        payload: { command: "ignored" },
-      });
+      const afterClose = await adapter.dispatch(
+        serializeCanonicalJson({
+          instanceId: "sytui.extension-test.instance",
+          generation: "1",
+          expectedRevision: null,
+          payload: { command: "ignored" },
+        }),
+      );
       expect(afterClose).toMatchObject({
         ok: false,
         error: { code: "SYTUI_EXTENSION_ADAPTER_CLOSED", redacted: true },

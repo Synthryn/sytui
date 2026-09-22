@@ -1,6 +1,6 @@
 import canonicalValues from "../../../spec/sytui/canonical-values.json" with { type: "json" };
 import { describe, expect, it } from "vitest";
-import { SYTUI_CORE_REVISION } from "@sytui/spec";
+import { serializeCanonicalJson, SYTUI_CORE_REVISION, type JsonValue } from "@sytui/spec";
 
 import {
   type ComponentHostError,
@@ -197,14 +197,15 @@ function completedTurn(
 
 function dispatchInput(
   host: ComponentSupervisor,
-  payload: unknown = { command: "refresh" },
-): Readonly<Record<string, unknown>> {
-  return {
-    instanceId: host.snapshot.instanceId,
+  payload: JsonValue = { command: "refresh" },
+  instanceId = host.snapshot.instanceId,
+): string {
+  return serializeCanonicalJson({
+    instanceId,
     generation: host.snapshot.generation,
     expectedRevision: host.snapshot.committedRevision,
     payload,
-  };
+  });
 }
 
 function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
@@ -275,12 +276,12 @@ describe("SyTUI adversarial security corpus", () => {
     const runner = new HostileComponentRunner();
     const host = createHost(
       runner,
-      componentManifest({ resourceProfile: resourceProfile({ messageBytes: 64 }) }),
+      componentManifest({ resourceProfile: resourceProfile({ messageBytes: 256 }) }),
     );
     requireSuccess(await host.start());
 
     const stale = requireFailure(
-      await host.dispatch({ ...dispatchInput(host), instanceId: "other.instance" }),
+      await host.dispatch(dispatchInput(host, { command: "refresh" }, "other.instance")),
     );
     expect(stale.code).toBe("SYTUI_COMPONENT_STALE");
     const flooded = requireFailure(

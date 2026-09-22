@@ -159,13 +159,15 @@ describe("production supervisor quota clock", () => {
   );
 });
 
-function dispatchInput(host: ComponentSupervisor, payload: unknown = {}): unknown {
-  return {
+function dispatchInput(host: ComponentSupervisor, payload: unknown = {}): string {
+  const normalized = normalizeJsonValue({
     instanceId: host.snapshot.instanceId,
     generation: host.snapshot.generation,
     expectedRevision: host.snapshot.committedRevision,
     payload,
-  };
+  });
+  if (!normalized.ok) throw new Error("component dispatch fixture is not canonical JSON");
+  return serializeCanonicalJson(normalized.value);
 }
 
 function canonicalDigest(value: unknown): string {

@@ -290,7 +290,9 @@ path, use the network, or install process handlers.
   `createSytuiExtensionAdapter` with an execution gate. The adapter
   refuses malformed manifests, incompatible extension API ranges, unavailable
   required capabilities, and invalid host policy before worker startup. It
-  requires a fail-closed OS/process boundary and Node permission checks on a
+  accepts dispatch requests as canonical JSON text and rejects oversized
+  frames before queueing or parsing them. It requires a fail-closed OS/process
+  boundary and Node permission checks on a
   supported POSIX runtime; unsupported platforms and runtimes are refused
   before artifact evaluation. Artifact code has no Node built-in imports or
   filesystem, network, child-process, process, or environment authority. That

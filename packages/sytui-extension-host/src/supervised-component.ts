@@ -20,11 +20,11 @@ import {
   type ComponentTurnReceipt,
 } from "./contracts.ts";
 import {
-  dispatchByteLength,
   measureScene,
   parseDispatchInput,
   parseStartResult,
   parseTurnResult,
+  preflightDispatchFrame,
   sceneRevision,
   type RunnerUsage,
 } from "./protocol.ts";
@@ -47,6 +47,8 @@ const REFLECT_DEFINE_PROPERTY = Reflect.defineProperty;
 
 export class SupervisedComponent extends SupervisedComponentBase {
   readonly #runnerFactory: ComponentRunnerFactory | undefined;
+  #pendingDispatchFrames = 0;
+  #pendingDispatchBytes = 0;
 
   constructor(
     admission: ComponentHostAdmission,
@@ -64,8 +66,29 @@ export class SupervisedComponent extends SupervisedComponentBase {
     return this.enqueueLifecycle((token) => this.startOperation(token));
   }
 
-  dispatch(value: unknown): Promise<ComponentHostResult<ComponentTurnReceipt>> {
-    return this.enqueueLifecycle((token) => this.dispatchOperation(token, value));
+  dispatch(value: string): Promise<ComponentHostResult<ComponentTurnReceipt>> {
+    const profile = this.admission.manifest.resourceProfile;
+    const preflight = preflightDispatchFrame(
+      value,
+      profile.messageBytes,
+      this.#pendingDispatchBytes,
+      this.#pendingDispatchFrames,
+      this.context(),
+    );
+    if (!preflight.ok) return Promise.resolve(preflight);
+    const frameBytes = preflight.value;
+    this.#pendingDispatchFrames += 1;
+    this.#pendingDispatchBytes += frameBytes;
+    try {
+      return this.enqueueLifecycle((token) => this.dispatchOperation(token, value)).finally(() => {
+        this.#pendingDispatchFrames -= 1;
+        this.#pendingDispatchBytes -= frameBytes;
+      });
+    } catch (cause: unknown) {
+      this.#pendingDispatchFrames -= 1;
+      this.#pendingDispatchBytes -= frameBytes;
+      throw cause;
+    }
   }
 
   async startOperation(token: LifecycleToken): Promise<ComponentHostResult<ComponentStartReceipt>> {
@@ -81,7 +104,7 @@ export class SupervisedComponent extends SupervisedComponentBase {
 
   async dispatchOperation(
     token: LifecycleToken,
-    value: unknown,
+    value: string,
   ): Promise<ComponentHostResult<ComponentTurnReceipt>> {
     if (!this.isCurrentLifecycle(token)) return this.cancelled("component.turn");
     if (this.phase === "closed") return this.closedFailure("component.turn");
@@ -96,19 +119,7 @@ export class SupervisedComponent extends SupervisedComponentBase {
       "component.turn",
     );
     if (!freshness.ok) return freshness;
-    const messageBytes = dispatchByteLength(input.value);
     const profile = this.admission.manifest.resourceProfile;
-    if (messageBytes > profile.messageBytes) {
-      return componentFailure(
-        "SYTUI_COMPONENT_RESOURCE_LIMIT",
-        "resource-limit",
-        "component.turn",
-        [`messageBytes no greater than ${profile.messageBytes}`],
-        [`messageBytes:${messageBytes}`],
-        "reduce the normalized Component input",
-        this.context(),
-      );
-    }
     const gated = await this.runGate(profile.executionMicros, () =>
       this.runner.turn({
         instanceId: input.value.instanceId,
