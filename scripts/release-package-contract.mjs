@@ -4,6 +4,8 @@ import { join, relative, sep } from "node:path";
 const CANONICAL_NODE_ENGINE = ">=22 <25";
 const CANONICAL_BUN_ENGINE = ">=1.3 <2";
 const REQUIRED_ROOT_RELEASE_SCRIPTS = Object.freeze({
+  "check:dependencies":
+    "node --test scripts/check-first-party-dependencies.test.mjs && node scripts/check-first-party-dependencies.mjs",
   "check:retained-host-removal": "node scripts/check-retained-host-removal.mjs",
   build: "node scripts/build-packages.mjs",
   "build:typescript": "node scripts/build-typescript-packages.mjs",

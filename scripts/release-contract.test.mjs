@@ -529,6 +529,7 @@ void test("rejects no-op and partial critical release scripts", () => {
     withRustExecution(fixture, (execution) => {
       const rootManifest = JSON.parse(readFileSync(rootManifestPath, "utf8"));
       for (const name of [
+        "check:dependencies",
         "build",
         "test",
         "lint",
