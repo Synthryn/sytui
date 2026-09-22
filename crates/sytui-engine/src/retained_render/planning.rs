@@ -1,0 +1,486 @@
+use std::collections::{BTreeMap, BTreeSet};
+
+use sytui_protocol::NodeId;
+
+use super::damage::{coalesce_damage, damage_regions, placement_damage_bounds};
+use super::lowering::{
+    build_paint_nodes, context_clip_until, context_has_raster_output, context_visible_bounds,
+    effective_context_opacity, opacity_owner_context, raster_graphics_group,
+    raster_promotion_context,
+};
+use super::model::{
+    DirectRasterGroup, PlacementPaint, RasterizedContext, intersect_rect, paint_rect,
+    resource_generation, source_crop, union_rect,
+};
+use super::validation::{computed_style, style_clip};
+use crate::{
+    EngineError, EngineState, FramePipelineError, GraphicsBudget, GraphicsFramePlacement,
+    GraphicsFramePlan, GraphicsFrameResource, LayoutResult, PaintNode, PaintOrder, PaintRect,
+    PaintResourceRef, PaintStackingContext, PixelGeometry, RasterPromotionContext,
+    RasterPromotionProfile,
+};
+
+/// Build a graphics artifact under an explicit renderer-neutral budget.
+#[expect(
+    clippy::too_many_lines,
+    reason = "Retained graphics admission keeps style, paint, raster, and placement order atomic."
+)]
+pub(crate) fn derive_graphics_plan_with_budget(
+    state: &EngineState,
+    layout: &LayoutResult,
+    geometry: &PixelGeometry,
+    previous: Option<&GraphicsFramePlan>,
+    profile: RasterPromotionProfile,
+    revision: u64,
+    budget: GraphicsBudget,
+) -> Result<GraphicsFramePlan, FramePipelineError> {
+    budget.validate().map_err(|error| {
+        FramePipelineError::Graphics(crate::GraphicsFramePlanError::budget(error))
+    })?;
+    geometry.require_layout(layout).map_err(|error| {
+        FramePipelineError::Engine(EngineError::invalid_input(format!(
+            "graphics geometry does not match the retained layout: {error}"
+        )))
+    })?;
+
+    let mut records = Vec::new();
+    for placement in &layout.placements {
+        let Some(pixel_placement) = geometry.placements().get(placement.source_order) else {
+            return Err(FramePipelineError::Engine(EngineError::internal(
+                "graphics geometry placement disappeared during retained frame build",
+            )));
+        };
+        let Some(source_id) = placement.paint_source_id() else { continue };
+        let Ok(node_id) = NodeId::new(source_id) else {
+            continue;
+        };
+        let Some(node) = state.nodes.get(&node_id) else {
+            continue;
+        };
+        let content_bounds = paint_rect(pixel_placement.content_rect().device());
+        let bounds = paint_rect(pixel_placement.rect().device());
+        if bounds.width == 0 || bounds.height == 0 {
+            continue;
+        }
+        let Some(clip) = pixel_placement.clipped_rect().map(|value| paint_rect(value.device()))
+        else {
+            continue;
+        };
+        let style = computed_style(node, placement)?;
+        let clip = style_clip(&style, bounds, clip)?;
+        records.push(PlacementPaint {
+            placement: *placement,
+            node_id,
+            style,
+            bounds,
+            content_bounds,
+            clip,
+        });
+    }
+    let normal_ids = records
+        .iter()
+        .filter(|record| !record.placement.is_overlay)
+        .map(|record| record.placement.id)
+        .collect::<BTreeSet<_>>();
+    let mut children = BTreeMap::<u64, Vec<usize>>::new();
+    for (index, record) in records.iter().enumerate() {
+        if record.placement.is_overlay {
+            continue;
+        }
+        if let Some(owner_id) = record.placement.owner_id {
+            if normal_ids.contains(&owner_id) {
+                children.entry(owner_id).or_default().push(index);
+            }
+        }
+    }
+    let mut paint_nodes = Vec::new();
+    for (index, record) in records.iter().enumerate() {
+        let is_child =
+            record.placement.owner_id.is_some_and(|owner_id| normal_ids.contains(&owner_id));
+        if !is_child || record.placement.is_overlay {
+            paint_nodes.extend(build_paint_nodes(&state.nodes, &records, &children, index)?);
+        }
+    }
+
+    let paint = crate::PaintIR::from_nodes(paint_nodes)
+        .map_err(|error| FramePipelineError::Graphics(error.into()))?;
+    let promotion = paint.plan_raster_promotions_with_profile(profile).map_err(|error| {
+        FramePipelineError::Graphics(crate::GraphicsFramePlanError::promotion(&error))
+    })?;
+    let order = paint.analyze_stacking().map_err(|error| {
+        FramePipelineError::Graphics(crate::GraphicsFramePlanError::invalid(error.to_string()))
+    })?;
+    let promoted_source_orders = promotion
+        .promotions()
+        .iter()
+        .flat_map(|context| context.source_orders().iter().copied())
+        .collect::<BTreeSet<_>>();
+    let direct_graphics = if profile.raster.is_supported() {
+        let mut groups = BTreeMap::new();
+        for entry in order.entries().iter().copied().filter(|entry| {
+            direct_graphics_required(*entry, &order)
+                && !promoted_source_orders.contains(&entry.source_order)
+        }) {
+            let owner = opacity_owner_context(&order, entry.context);
+            let (z_index, order_hint) =
+                order.context(owner).map_or((entry.z_index, entry.order), |context| {
+                    (context.z_index(), context.order())
+                });
+            groups.entry((owner, z_index, order_hint)).or_insert_with(Vec::new).push(entry);
+        }
+        let mut direct_groups = Vec::new();
+        for ((context, z_index, _), entries) in groups {
+            let Some(bounds) = direct_group_bounds(&entries)? else { continue };
+            direct_groups.push(DirectRasterGroup {
+                context,
+                z_index,
+                source_order: entries.iter().map(|entry| entry.source_order).min().unwrap_or(0),
+                bounds,
+                entries,
+            });
+        }
+        direct_groups
+    } else {
+        Vec::new()
+    };
+    if profile.raster.is_supported() {
+        preflight_raster_work(&promotion, &order, &direct_graphics, budget)?;
+    }
+    let mut raster_items = Vec::new();
+    if profile.raster.is_supported() {
+        for context in promotion.promotions() {
+            // A context is atomic at the graphics boundary.  If any native
+            // text in its source span fell back, retaining only the graphical
+            // subset would reorder or hide the exact cell fallback.
+            if context.source_orders().iter().any(|source_order| {
+                promotion
+                    .fallbacks()
+                    .iter()
+                    .any(|fallback| fallback.source_order() == *source_order)
+            }) {
+                continue;
+            }
+            if !context_has_raster_output(context, &order) {
+                continue;
+            }
+            let Some(surface) = raster_promotion_context(context, &order, budget)? else {
+                continue;
+            };
+            let z_index = order.context(context.context()).map_or(0, PaintStackingContext::z_index);
+            let visible = context_visible_bounds(
+                &order,
+                context.context(),
+                surface.absolute_bounds(),
+                paint_rect(geometry.device_bounds()),
+            )?;
+            raster_items.push(RasterizedContext {
+                source_order: context.source_order(),
+                z_index,
+                visible,
+                surface,
+            });
+        }
+        for group in direct_graphics {
+            let Some(surface) =
+                raster_graphics_group(&group.entries, group.context, group.bounds, &order, budget)?
+            else {
+                continue;
+            };
+            let bounds = surface.absolute_bounds();
+            let visible = context_visible_bounds(
+                &order,
+                group.context,
+                bounds,
+                paint_rect(geometry.device_bounds()),
+            )?;
+            raster_items.push(RasterizedContext {
+                source_order: group.source_order,
+                z_index: group.z_index,
+                visible,
+                surface,
+            });
+        }
+    }
+    raster_items.sort_by_key(|item| item.source_order);
+
+    let mut plan = GraphicsFramePlan::for_geometry_with_paint_profile_and_budget(
+        geometry, paint, profile, budget,
+    )
+    .map_err(FramePipelineError::Graphics)?
+    .with_revision(revision);
+
+    for item in raster_items {
+        let bounds = item.surface.absolute_bounds();
+        let resource_id = u64::try_from(item.source_order)
+            .ok()
+            .and_then(|value| value.checked_add(1))
+            .unwrap_or(u64::MAX);
+        let generation = resource_generation(&item.surface);
+        let reference = PaintResourceRef::image(resource_id, generation)
+            .map_err(|error| FramePipelineError::Graphics(error.into()))?;
+        plan.push_resource(
+            GraphicsFrameResource::from_surface_owned_with_budget(reference, item.surface, budget)
+                .map_err(FramePipelineError::Graphics)?,
+        )
+        .map_err(FramePipelineError::Graphics)?;
+        let visible = item.visible;
+        let crop = visible.and_then(|value| source_crop(bounds, value));
+        let placement = GraphicsFramePlacement::new(resource_id, reference, bounds)
+            .with_visible_destination(visible)
+            .with_z_index(item.z_index)
+            .with_source_order(item.source_order);
+        let placement = match crop {
+            Some(crop) => placement.with_crop(crop),
+            None => placement,
+        };
+        plan.push_placement(placement).map_err(FramePipelineError::Graphics)?;
+    }
+
+    let scene_damage = crate::plan_cross_plane_damage(
+        previous.and_then(GraphicsFramePlan::paint),
+        plan.paint(),
+    )
+    .map_err(|error| FramePipelineError::Engine(EngineError::invalid_input(error.message())))?;
+    let mut damage = damage_regions(previous, &plan);
+    let viewport = paint_rect(geometry.device_bounds());
+    let placement_bounds = placement_damage_bounds(previous, &plan);
+    for category in [
+        scene_damage.raster(),
+        scene_damage.effect_outset(),
+        scene_damage.placement(),
+        scene_damage.cleanup(),
+    ] {
+        damage.extend(category.regions().iter().filter_map(|region| {
+            let region = intersect_rect(*region, viewport)?;
+            match placement_bounds {
+                Some(bounds) => intersect_rect(region, bounds),
+                None => Some(region),
+            }
+        }));
+    }
+    let damage = coalesce_damage(damage);
+    plan.set_damage(damage).map_err(FramePipelineError::Graphics)?;
+    plan = plan.with_damage_plan(scene_damage);
+    plan.validate().map_err(FramePipelineError::Graphics)?;
+    Ok(plan)
+}
+
+fn direct_group_bounds(
+    entries: &[crate::PaintOrderEntry<'_>],
+) -> Result<Option<PaintRect>, FramePipelineError> {
+    entries
+        .iter()
+        .try_fold(None, |bounds, entry| Ok(union_rect(bounds, graphics_node_bounds(entry.node)?)))
+}
+
+#[expect(
+    clippy::too_many_lines,
+    reason = "One preflight pass accounts all retained raster surfaces before allocation."
+)]
+fn preflight_raster_work(
+    promotion: &crate::RasterPromotionPlan,
+    order: &PaintOrder<'_>,
+    direct_groups: &[DirectRasterGroup<'_>],
+    budget: GraphicsBudget,
+) -> Result<(), FramePipelineError> {
+    let promoted = promotion
+        .promotions()
+        .iter()
+        .filter(|context| promotion_context_admitted(context, promotion, order))
+        .collect::<Vec<_>>();
+    let count = promoted.len().checked_add(direct_groups.len()).ok_or_else(|| {
+        FramePipelineError::Graphics(crate::GraphicsFramePlanError::budget(
+            crate::GraphicsBudgetError::ArithmeticOverflow {
+                operation: crate::GraphicsBudgetArithmetic::Count,
+            },
+        ))
+    })?;
+    budget.check_resources(count).map_err(|error| {
+        FramePipelineError::Graphics(crate::GraphicsFramePlanError::budget(error))
+    })?;
+    budget.check_placements(count).map_err(|error| {
+        FramePipelineError::Graphics(crate::GraphicsFramePlanError::budget(error))
+    })?;
+    let mut pixels = 0_usize;
+    let mut bytes = 0_usize;
+    let mut work = 0_usize;
+    let mut scratch_surfaces = 0_usize;
+    for context in promoted {
+        let bounds = context.bounds();
+        let context_pixels =
+            budget.check_dimensions(bounds.width, bounds.height).map_err(|error| {
+                FramePipelineError::Graphics(crate::GraphicsFramePlanError::budget(error))
+            })?;
+        pixels =
+            checked_graphics_add(pixels, context_pixels, crate::GraphicsBudgetArithmetic::Pixels)?;
+        bytes = checked_graphics_add(
+            bytes,
+            context_pixels.checked_mul(crate::RGBA_BYTES_PER_PIXEL).ok_or_else(|| {
+                FramePipelineError::Graphics(crate::GraphicsFramePlanError::budget(
+                    crate::GraphicsBudgetError::ArithmeticOverflow {
+                        operation: crate::GraphicsBudgetArithmetic::DecodedBytes,
+                    },
+                ))
+            })?,
+            crate::GraphicsBudgetArithmetic::AggregateDecodedBytes,
+        )?;
+        work = checked_graphics_add(
+            work,
+            context_pixels.checked_mul(context.source_orders().len().max(1)).ok_or_else(|| {
+                FramePipelineError::Graphics(crate::GraphicsFramePlanError::budget(
+                    crate::GraphicsBudgetError::ArithmeticOverflow {
+                        operation: crate::GraphicsBudgetArithmetic::Count,
+                    },
+                ))
+            })?,
+            crate::GraphicsBudgetArithmetic::Count,
+        )?;
+    }
+    for group in direct_groups {
+        let bounds = group.bounds;
+        let entry_pixels =
+            budget.check_dimensions(bounds.width, bounds.height).map_err(|error| {
+                FramePipelineError::Graphics(crate::GraphicsFramePlanError::budget(error))
+            })?;
+        pixels =
+            checked_graphics_add(pixels, entry_pixels, crate::GraphicsBudgetArithmetic::Pixels)?;
+        bytes = checked_graphics_add(
+            bytes,
+            entry_pixels.checked_mul(crate::RGBA_BYTES_PER_PIXEL).ok_or_else(|| {
+                FramePipelineError::Graphics(crate::GraphicsFramePlanError::budget(
+                    crate::GraphicsBudgetError::ArithmeticOverflow {
+                        operation: crate::GraphicsBudgetArithmetic::DecodedBytes,
+                    },
+                ))
+            })?,
+            crate::GraphicsBudgetArithmetic::AggregateDecodedBytes,
+        )?;
+        work = checked_graphics_add(
+            work,
+            entry_pixels.checked_mul(group.entries.len().max(1)).ok_or_else(|| {
+                FramePipelineError::Graphics(crate::GraphicsFramePlanError::budget(
+                    crate::GraphicsBudgetError::ArithmeticOverflow {
+                        operation: crate::GraphicsBudgetArithmetic::Count,
+                    },
+                ))
+            })?,
+            crate::GraphicsBudgetArithmetic::Count,
+        )?;
+        for entry in &group.entries {
+            if context_clip_until(order, entry.context, Some(group.context))?.is_none() {
+                continue;
+            }
+            let Some(bounds) = graphics_node_bounds(entry.node)? else { continue };
+            let scratch_pixels =
+                budget.check_dimensions(bounds.width, bounds.height).map_err(|error| {
+                    FramePipelineError::Graphics(crate::GraphicsFramePlanError::budget(error))
+                })?;
+            scratch_surfaces =
+                checked_graphics_add(scratch_surfaces, 1, crate::GraphicsBudgetArithmetic::Count)?;
+            pixels = checked_graphics_add(
+                pixels,
+                scratch_pixels,
+                crate::GraphicsBudgetArithmetic::Pixels,
+            )?;
+            bytes = checked_graphics_add(
+                bytes,
+                scratch_pixels.checked_mul(crate::RGBA_BYTES_PER_PIXEL).ok_or_else(|| {
+                    FramePipelineError::Graphics(crate::GraphicsFramePlanError::budget(
+                        crate::GraphicsBudgetError::ArithmeticOverflow {
+                            operation: crate::GraphicsBudgetArithmetic::DecodedBytes,
+                        },
+                    ))
+                })?,
+                crate::GraphicsBudgetArithmetic::AggregateDecodedBytes,
+            )?;
+            work =
+                checked_graphics_add(work, scratch_pixels, crate::GraphicsBudgetArithmetic::Count)?;
+        }
+    }
+    let total_surfaces =
+        checked_graphics_add(count, scratch_surfaces, crate::GraphicsBudgetArithmetic::Count)?;
+    budget.check_surfaces(total_surfaces).map_err(|error| {
+        FramePipelineError::Graphics(crate::GraphicsFramePlanError::budget(error))
+    })?;
+    budget.check_decoded_bytes(bytes).map_err(|error| {
+        FramePipelineError::Graphics(crate::GraphicsFramePlanError::budget(error))
+    })?;
+    budget.check_pixels(pixels).map_err(|error| {
+        FramePipelineError::Graphics(crate::GraphicsFramePlanError::budget(error))
+    })?;
+    if pixels > crate::MAX_RASTER_PROMOTION_PIXELS {
+        return Err(FramePipelineError::Graphics(crate::GraphicsFramePlanError::limit(
+            "retained raster pixel count exceeds the promotion bound",
+        )));
+    }
+    if bytes > crate::MAX_RASTER_PROMOTION_BYTES {
+        return Err(FramePipelineError::Graphics(crate::GraphicsFramePlanError::limit(
+            "retained raster byte count exceeds the promotion bound",
+        )));
+    }
+    if work > crate::MAX_RASTER_PROMOTION_WORK {
+        return Err(FramePipelineError::Graphics(crate::GraphicsFramePlanError::limit(
+            "retained raster work exceeds the promotion bound",
+        )));
+    }
+    Ok(())
+}
+
+fn checked_graphics_add(
+    left: usize,
+    right: usize,
+    operation: crate::GraphicsBudgetArithmetic,
+) -> Result<usize, FramePipelineError> {
+    left.checked_add(right).ok_or_else(|| {
+        FramePipelineError::Graphics(crate::GraphicsFramePlanError::budget(
+            crate::GraphicsBudgetError::ArithmeticOverflow { operation },
+        ))
+    })
+}
+
+fn promotion_context_admitted(
+    context: &RasterPromotionContext,
+    promotion: &crate::RasterPromotionPlan,
+    order: &PaintOrder<'_>,
+) -> bool {
+    !context.source_orders().iter().any(|source_order| {
+        promotion.fallbacks().iter().any(|fallback| fallback.source_order() == *source_order)
+    }) && context_has_raster_output(context, order)
+}
+
+pub(super) fn graphics_node_bounds(
+    node: &PaintNode,
+) -> Result<Option<PaintRect>, FramePipelineError> {
+    match node {
+        PaintNode::Shadow(shadow) => crate::raster_shadow::shadow_effect_bounds(
+            shadow.bounds,
+            shadow.offset,
+            shadow.blur_radius,
+            shadow.spread,
+        )
+        .map(Some)
+        .map_err(|error| FramePipelineError::Engine(EngineError::invalid_input(error.to_string()))),
+        PaintNode::Rect(rect) => Ok(Some(rect.bounds)),
+        PaintNode::RoundedRect(rect) => Ok(Some(rect.bounds)),
+        PaintNode::Gradient(gradient) => Ok(Some(gradient.bounds)),
+        PaintNode::Image(_)
+        | PaintNode::CellSurface(_)
+        | PaintNode::NativeTextAnchor(_)
+        | PaintNode::Clip(_)
+        | PaintNode::ClipChain(_)
+        | PaintNode::Transform(_)
+        | PaintNode::OpacityGroup(_)
+        | PaintNode::Custom(_) => Ok(None),
+    }
+}
+
+fn direct_graphics_required(entry: crate::PaintOrderEntry<'_>, order: &PaintOrder<'_>) -> bool {
+    match entry.node {
+        PaintNode::Rect(rect) => {
+            rect.fill.alpha != u8::MAX || effective_context_opacity(order, entry.context) != u8::MAX
+        }
+        PaintNode::RoundedRect(rect) => rect.radius != 0,
+        PaintNode::Gradient(_) | PaintNode::Shadow(_) => true,
+        _ => false,
+    }
+}

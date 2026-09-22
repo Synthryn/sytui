@@ -1,0 +1,74 @@
+use crate::node::NodeKind;
+use sytui_protocol::{BoundedText, HostHandle, NodeGeneration, NodeId, PropertyValue, SessionId};
+
+use super::lowering::border_rects;
+use super::validation::{
+    STYLE_BORDER_BOTTOM_WIDTH_CLASS, STYLE_BORDER_LEFT_WIDTH_CLASS, STYLE_BORDER_RIGHT_WIDTH_CLASS,
+    STYLE_BORDER_TOP_WIDTH, STYLE_BORDER_WIDTH_CLASS, STYLE_PADDING_BOTTOM_CLASS,
+    STYLE_PADDING_LEFT_CLASS, STYLE_PADDING_RIGHT_CLASS, STYLE_PADDING_TOP,
+    STYLE_PADDING_TOP_CLASS, computed_style,
+};
+use crate::{LayoutInsets, PaintRect};
+
+#[test]
+fn rich_style_uses_kebab_class_padding_and_inline_native_precedence() {
+    let session = SessionId::new(1).expect("session");
+    let id = NodeId::new(1).expect("node");
+    let generation = NodeGeneration::new(1).expect("generation");
+    let mut node = crate::node::RetainedNode::new(
+        HostHandle::new(session, id, generation),
+        NodeKind::View,
+        None,
+    );
+    node.class_styles.insert(STYLE_PADDING_TOP_CLASS.to_owned(), PropertyValue::Integer(2));
+    node.class_styles.insert(STYLE_PADDING_RIGHT_CLASS.to_owned(), PropertyValue::Integer(3));
+    node.class_styles.insert(STYLE_PADDING_BOTTOM_CLASS.to_owned(), PropertyValue::Integer(4));
+    node.class_styles.insert(STYLE_PADDING_LEFT_CLASS.to_owned(), PropertyValue::Integer(5));
+    node.inline_styles.insert(STYLE_PADDING_TOP.to_owned(), PropertyValue::Integer(7));
+    node.styles.extend(node.class_styles.clone());
+    node.styles.extend(node.inline_styles.clone());
+
+    let style = computed_style(&node, &crate::LayoutPlacement::default()).expect("rich style");
+    assert_eq!(style.layout().padding(), LayoutInsets { top: 7, right: 3, bottom: 4, left: 5 });
+}
+
+#[test]
+fn rich_style_retains_physical_border_widths_and_inline_precedence() {
+    let session = SessionId::new(1).expect("session");
+    let id = NodeId::new(1).expect("node");
+    let generation = NodeGeneration::new(1).expect("generation");
+    let mut node = crate::node::RetainedNode::new(
+        HostHandle::new(session, id, generation),
+        NodeKind::View,
+        None,
+    );
+    node.class_styles.insert(STYLE_BORDER_WIDTH_CLASS.to_owned(), PropertyValue::Integer(1));
+    node.class_styles.insert(STYLE_BORDER_RIGHT_WIDTH_CLASS.to_owned(), PropertyValue::Integer(2));
+    node.class_styles.insert(STYLE_BORDER_BOTTOM_WIDTH_CLASS.to_owned(), PropertyValue::Integer(3));
+    node.class_styles.insert(STYLE_BORDER_LEFT_WIDTH_CLASS.to_owned(), PropertyValue::Integer(4));
+    node.inline_styles.insert(STYLE_BORDER_TOP_WIDTH.to_owned(), PropertyValue::Integer(5));
+    node.styles.insert(
+        "border".to_owned(),
+        PropertyValue::Text(
+            BoundedText::try_from_str("white", sytui_protocol::MAX_TEXT_BYTES)
+                .expect("border color"),
+        ),
+    );
+    node.styles.extend(node.class_styles.clone());
+    node.styles.extend(node.inline_styles.clone());
+
+    let style = computed_style(&node, &crate::LayoutPlacement::default()).expect("rich style");
+    assert_eq!(
+        style.paint().border().widths(),
+        LayoutInsets { top: 5, right: 2, bottom: 3, left: 4 }
+    );
+    assert_eq!(
+        border_rects(&style, PaintRect::new(0, 0, 10, 6)),
+        vec![
+            PaintRect::new(0, 0, 10, 5),
+            PaintRect::new(0, 3, 10, 3),
+            PaintRect::new(0, 0, 4, 6),
+            PaintRect::new(8, 0, 2, 6),
+        ]
+    );
+}
