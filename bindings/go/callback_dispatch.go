@@ -33,7 +33,11 @@ func (r *CallbackRegistry) Enqueue(bytes []byte) (DispatchReport, error) {
 			report.Dropped++
 			continue
 		}
-		r.queue = append(r.queue, callbackWork{entry: entry, event: event})
+		r.queue = append(r.queue, callbackWork{
+			entry:         entry,
+			event:         event,
+			targetVersion: entry.targetVersion,
+		})
 		report.Accepted++
 	}
 	report.Queued = len(r.queue)
@@ -50,8 +54,9 @@ func (r *CallbackRegistry) EnqueueEvents(bytes []byte) (DispatchReport, error) {
 }
 
 // Dispatch invokes at most the configured callback budget. With no argument,
-// or with zero, the configured default is used. Cancellation is checked before
-// each callback; an invocation already in progress is not interrupted.
+// or with zero, the configured default is used. Cancellation and the current
+// target are checked before each callback; an invocation already in progress
+// is not interrupted.
 func (r *CallbackRegistry) Dispatch(ctx context.Context, maximum ...int) (DispatchReport, error) {
 	if ctx == nil {
 		ctx = context.Background()
@@ -88,7 +93,12 @@ func (r *CallbackRegistry) Dispatch(ctx context.Context, maximum ...int) (Dispat
 			break
 		}
 		work.entry.invoke.Lock()
-		if work.entry.cancelled.Load() {
+		r.mu.Lock()
+		matchesCurrentTarget := work.targetVersion == work.entry.targetVersion &&
+			matchesTarget(work.entry.target, work.event.Target)
+		cancelled := work.entry.cancelled.Load()
+		r.mu.Unlock()
+		if cancelled || !matchesCurrentTarget {
 			work.entry.invoke.Unlock()
 			report.Ignored++
 			continue

@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/binary"
 	"errors"
+	"runtime"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -251,6 +253,135 @@ func TestCallbackTargetFiltersOnlyWhenRegistered(t *testing.T) {
 	}
 	if wildcard.Load() != 1 || targeted.Load() != 1 {
 		t.Fatalf("wildcard/targeted calls = %d/%d", wildcard.Load(), targeted.Load())
+	}
+}
+
+func TestCallbackRetargetDropsDequeuedContendedWork(t *testing.T) {
+	registry, err := NewCallbackRegistry(CallbackOptions{MaxPerDispatch: 2})
+	if err != nil {
+		t.Fatalf("new registry: %v", err)
+	}
+	defer registry.Close()
+
+	oldTarget := Target{Session: 1, Node: 2, Generation: 1}
+	newTarget := Target{Session: 1, Node: 3, Generation: 1}
+	delivered := make(chan uint64, 2)
+	handle, err := registry.RegisterWithToken(43, func(event Event) {
+		delivered <- event.Sequence
+	}, &oldTarget)
+	if err != nil {
+		t.Fatalf("register callback: %v", err)
+	}
+	if _, err := registry.Enqueue(targetedKeyEventBatch(1, handle.Token(), oldTarget)); err != nil {
+		t.Fatalf("enqueue old target: %v", err)
+	}
+
+	handle.entry.invoke.Lock()
+	locked := true
+	defer func() {
+		if locked {
+			handle.entry.invoke.Unlock()
+		}
+	}()
+
+	type dispatchResult struct {
+		report DispatchReport
+		err    error
+	}
+	dispatched := make(chan dispatchResult, 1)
+	go func() {
+		report, err := registry.Dispatch(context.Background(), 2)
+		dispatched <- dispatchResult{report: report, err: err}
+	}()
+
+	deadline := time.After(time.Second)
+	for registry.Pending() != 0 {
+		select {
+		case <-deadline:
+			t.Fatal("dispatch did not dequeue work")
+		default:
+			runtime.Gosched()
+		}
+	}
+	if !handle.Retarget(nil) {
+		t.Fatal("retarget callback")
+	}
+	if _, err := registry.Enqueue(targetedKeyEventBatch(2, handle.Token(), newTarget)); err != nil {
+		t.Fatalf("enqueue new target: %v", err)
+	}
+	handle.entry.invoke.Unlock()
+	locked = false
+
+	select {
+	case result := <-dispatched:
+		if result.err != nil || result.report.Ignored != 1 || result.report.Dispatched != 1 || result.report.Pending != 0 {
+			t.Fatalf("dispatch after retarget = %+v, %v", result.report, result.err)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("dispatch did not finish after releasing callback lock")
+	}
+	select {
+	case sequence := <-delivered:
+		if sequence != 2 {
+			t.Fatalf("delivered sequence = %d, want fresh target event 2", sequence)
+		}
+	default:
+		t.Fatal("fresh target callback was not delivered")
+	}
+	select {
+	case sequence := <-delivered:
+		t.Fatalf("stale callback delivered sequence %d", sequence)
+	default:
+	}
+}
+
+func TestCallbackRetargetConcurrentWithEnqueueAndDispatch(t *testing.T) {
+	registry, err := NewCallbackRegistry(CallbackOptions{MaxPending: 64, MaxPerDispatch: 16})
+	if err != nil {
+		t.Fatalf("new registry: %v", err)
+	}
+	defer registry.Close()
+
+	targets := [...]Target{
+		{Session: 1, Node: 2, Generation: 1},
+		{Session: 1, Node: 3, Generation: 1},
+	}
+	handle, err := registry.RegisterWithToken(44, func(Event) {}, &targets[0])
+	if err != nil {
+		t.Fatalf("register callback: %v", err)
+	}
+
+	start := make(chan struct{})
+	var workers sync.WaitGroup
+	workers.Add(2)
+	go func() {
+		defer workers.Done()
+		<-start
+		for i := range 1_000 {
+			if !handle.Retarget(&targets[i%len(targets)]) {
+				t.Error("retarget callback failed")
+				return
+			}
+		}
+	}()
+	go func() {
+		defer workers.Done()
+		<-start
+		for i := range 1_000 {
+			if _, err := registry.Enqueue(targetedKeyEventBatch(uint64(i+1), handle.Token(), targets[i%len(targets)])); err != nil {
+				t.Errorf("enqueue target %d: %v", i%len(targets), err)
+				return
+			}
+			if _, err := registry.Dispatch(context.Background(), 16); err != nil {
+				t.Errorf("dispatch target %d: %v", i%len(targets), err)
+				return
+			}
+		}
+	}()
+	close(start)
+	workers.Wait()
+	if report, err := registry.Dispatch(context.Background()); err != nil || report.Pending != 0 {
+		t.Fatalf("final dispatch = %+v, %v", report, err)
 	}
 }
 

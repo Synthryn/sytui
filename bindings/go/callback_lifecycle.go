@@ -153,6 +153,7 @@ func (r *CallbackRegistry) retarget(token uint64, expected *callbackEntry, targe
 		return false
 	}
 	entry.target = selected
+	entry.targetVersion++
 	// Work admitted for the previous generation must not be delivered after a
 	// retarget; callers can enqueue a fresh event for the new target.
 	r.removeQueuedLocked(entry)

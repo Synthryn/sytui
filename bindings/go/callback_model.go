@@ -32,16 +32,18 @@ type CallbackOptions struct {
 }
 
 type callbackEntry struct {
-	token     uint64
-	callback  Callback
-	target    *Target
-	cancelled atomic.Bool
-	invoke    sync.Mutex
+	token         uint64
+	callback      Callback
+	target        *Target
+	targetVersion uint64
+	cancelled     atomic.Bool
+	invoke        sync.Mutex
 }
 
 type callbackWork struct {
-	entry *callbackEntry
-	event Event
+	entry         *callbackEntry
+	event         Event
+	targetVersion uint64
 }
 
 // DispatchReport describes one bounded enqueue or dispatch operation.
