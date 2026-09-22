@@ -1,3 +1,4 @@
+mod decode_value;
 mod decoding;
 mod encoding;
 mod model;
