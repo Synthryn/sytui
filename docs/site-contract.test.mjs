@@ -182,7 +182,10 @@ void test("identifies getting started as a checkout workflow", () => {
 void test("documents showcase prerequisites, run command, and visual target", () => {
   const source = readFileSync(resolve(SITE, "guides/showcase.md"), "utf8");
   assert.match(source, /source checkout,\s+not as\s+an installable npm package/u);
-  assert.match(source, /Node\.js `>=22 <25`, npm, and the repository's pinned Rust toolchain/u);
+  assert.match(
+    source,
+    /Node\.js `>=22.22.1 <23`, npm, and the repository's pinned Rust toolchain/u,
+  );
   assert.match(
     source,
     /npm ci[\s\S]*npm run build[\s\S]*npm --prefix examples\/sytui-showcase run run/u,
@@ -383,6 +386,8 @@ void test("keeps the local catalogue identity aligned with the canonical spec", 
   assert.equal(source.includes(`revision \`${manifest.revision}\``), true);
   assert.equal(source.includes(`\`${manifest.hash}\``), true);
   assert.equal(source.includes(`\`${manifest.digestScope}\``), true);
+  assert.equal(source.includes("`" + manifest.contractId + "`"), true);
+  assert.equal(source.includes("`" + manifest.hashAlgorithm + "`"), true);
   assert.match(source, /descriptions and\s+examples as well as the contract fields/u);
   assert.match(
     source,
@@ -390,6 +395,52 @@ void test("keeps the local catalogue identity aligned with the canonical spec", 
   );
   assert.match(source, /value\?: unknown\): boolean/u);
   assert.match(source, /malformed values return `false`/u);
+});
+
+void test("keeps the catalogue inventory aligned with the canonical spec", () => {
+  const source = readFileSync(resolve(SITE, "reference/ui.md"), "utf8");
+  const manifest = JSON.parse(readFileSync(CATALOGUE_SPEC, "utf8"));
+  const inventoryStart = source.indexOf("## Complete inventory\n");
+  const inventoryEnd = source.indexOf(
+    "## Focused recipes and ownership boundaries\n",
+    inventoryStart,
+  );
+  assert.notEqual(inventoryStart, -1);
+  assert.notEqual(inventoryEnd, -1);
+
+  const codeValues = /`([^`]+)`/gu;
+  const values = (cell) => [...cell.matchAll(codeValues)].map((match) => match[1]);
+  const inventory = new Map();
+  for (const row of source.slice(inventoryStart, inventoryEnd).split("\n")) {
+    const cells = row
+      .split("|")
+      .slice(1, -1)
+      .map((value) => value.trim());
+    if (cells.length !== 4 || !cells[0]?.startsWith("`")) continue;
+    const [name, ...aliases] = values(cells[0]);
+    assert.ok(name);
+    assert.equal(inventory.has(name), false, "duplicate catalogue inventory entry: " + name);
+    inventory.set(name, {
+      aliases,
+      props: values(cells[1]),
+      states: values(cells[2]),
+      parts: values(cells[3]),
+    });
+  }
+
+  assert.equal(inventory.size, manifest.components.length);
+  for (const component of manifest.components) {
+    assert.deepEqual(
+      inventory.get(component.name),
+      {
+        aliases: component.aliases,
+        props: component.props,
+        states: component.states,
+        parts: component.parts,
+      },
+      component.name,
+    );
+  }
 });
 
 void test("documents independent dialog dismissal composition", () => {

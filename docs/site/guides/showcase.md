@@ -4,7 +4,7 @@ The [showcase example](https://github.com/Synthryn/sytui/tree/dev/examples/sytui
 uses the SyTUI facade and UI catalogue. It runs from a source checkout, not as
 an installable npm package.
 
-You need Node.js `>=22 <25`, npm, and the repository's pinned Rust toolchain to
+You need Node.js `>=22.22.1 <23`, npm, and the repository's pinned Rust toolchain to
 build the native runtime. From the repository root, install dependencies if
 needed, build the packages, then run the example:
 
