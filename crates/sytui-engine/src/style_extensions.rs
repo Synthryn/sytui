@@ -1,3 +1,10 @@
+//! Bounded, declarative extensions for the style utility grammar.
+//!
+//! Extensions only describe data.  Utilities either point at an admitted
+//! registry property or expand to other utility tokens, and variants point at
+//! an existing catalog predicate (or a bounded context/selector record).
+//! There is deliberately no callback, executable expression, or terminal
+//! output hook in this module.
 mod lowering;
 mod model;
 mod registration;
