@@ -911,6 +911,7 @@ fn matches_geometry(request: &NativePixelSurfaceRequest, geometry: &KittyFrameGe
 #[cfg(all(test, feature = "napi"))]
 mod tests {
     use super::*;
+    use crate::TestValueExt;
 
     fn geometry() -> KittyFrameGeometry {
         KittyFrameGeometry {
@@ -932,7 +933,7 @@ mod tests {
             geometry.session_generation,
             geometry.route_generation.clone(),
         )
-        .expect("generation");
+        .assert_value("generation");
         let evidence = sytui_terminal::CapabilityEvidenceRecord::new(
             sytui_terminal::CapabilityEvidence::Supported,
             sytui_terminal::CapabilityEvidenceSource::ProbeReply,

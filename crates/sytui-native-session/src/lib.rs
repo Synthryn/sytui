@@ -85,3 +85,6 @@ pub use types::*;
 #[cfg(all(test, feature = "napi"))]
 #[path = "lib/tests/mod.rs"]
 mod tests;
+
+#[cfg(all(test, feature = "napi"))]
+pub(crate) use tests::support::{TestErrorExt, TestValueExt};

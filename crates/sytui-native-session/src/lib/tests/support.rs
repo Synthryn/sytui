@@ -1,22 +1,66 @@
 use super::prelude::*;
 
+pub(crate) trait TestValueExt<T> {
+    fn assert_value(self, message: &str) -> T;
+}
+
+impl<T, E: std::fmt::Debug> TestValueExt<T> for Result<T, E> {
+    fn assert_value(self, message: &str) -> T {
+        if let Err(error) = &self {
+            assert!(self.is_ok(), "{message}: {error:?}");
+        }
+        match self {
+            Ok(value) => value,
+            Err(_) => unreachable!(),
+        }
+    }
+}
+
+impl<T> TestValueExt<T> for Option<T> {
+    fn assert_value(self, message: &str) -> T {
+        if self.is_none() {
+            assert!(self.is_some(), "{message}");
+        }
+        match self {
+            Some(value) => value,
+            None => unreachable!(),
+        }
+    }
+}
+
+pub(crate) trait TestErrorExt<E> {
+    fn assert_error(self, message: &str) -> E;
+}
+
+impl<T: std::fmt::Debug, E> TestErrorExt<E> for Result<T, E> {
+    fn assert_error(self, message: &str) -> E {
+        if let Ok(value) = &self {
+            assert!(self.is_err(), "{message}: {value:?}");
+        }
+        match self {
+            Err(error) => error,
+            Ok(_) => unreachable!(),
+        }
+    }
+}
+
 pub(super) fn batch(transaction: u64) -> Vec<u8> {
     MutationBatch::new(
         CURRENT_PROTOCOL_REVISION,
         vec![Mutation::Commit {
-            transaction: TransactionId::new(transaction).expect("transaction"),
+            transaction: TransactionId::new(transaction).assert_value("transaction"),
         }],
     )
-    .expect("valid batch")
+    .assert_value("valid batch")
     .encode()
-    .expect("encoded batch")
+    .assert_value("encoded batch")
 }
 
 pub(super) const MAX_WORKER_YIELDS: usize = 100_000;
 
 pub(super) fn drain_ready_events(session: &NativeSession, maximum: u32) -> Vec<crate::NativeEvent> {
     wait_for_ready_events(session);
-    session.drain_events_handle(maximum).expect("ready event drain")
+    session.drain_events_handle(maximum).assert_value("ready event drain")
 }
 
 pub(super) fn wait_for_ready_events(session: &NativeSession) {
@@ -25,7 +69,7 @@ pub(super) fn wait_for_ready_events(session: &NativeSession) {
 
 pub(super) fn wait_for_ready_events_count(session: &NativeSession, count: usize) {
     for _ in 0..MAX_WORKER_YIELDS {
-        if session.pending_ready_events_handle().expect("ready event query") >= count {
+        if session.pending_ready_events_handle().assert_value("ready event query") >= count {
             return;
         }
         std::thread::yield_now();
@@ -35,7 +79,7 @@ pub(super) fn wait_for_ready_events_count(session: &NativeSession, count: usize)
 
 pub(super) fn wait_for_output_capacity_backpressure(session: &NativeSession) {
     for _ in 0..MAX_WORKER_YIELDS {
-        if session.state.lock().expect("state lock").output_capacity_waiting {
+        if session.state.lock().assert_value("state lock").output_capacity_waiting {
             return;
         }
         std::thread::yield_now();
@@ -51,12 +95,12 @@ pub(super) fn drain_ready_input(
     if count > 0 {
         wait_for_ready_input_count(session, count);
     }
-    session.drain_input_events_with_provenance_handle(maximum).expect("ready input drain")
+    session.drain_input_events_with_provenance_handle(maximum).assert_value("ready input drain")
 }
 
 pub(super) fn wait_for_ready_input_count(session: &NativeSession, count: usize) {
     for _ in 0..MAX_WORKER_YIELDS {
-        if session.pending_ready_input_events_handle().expect("ready input query") >= count {
+        if session.pending_ready_input_events_handle().assert_value("ready input query") >= count {
             return;
         }
         std::thread::yield_now();
@@ -87,9 +131,9 @@ pub(super) fn handle(node: u64) -> HostHandle {
 
 pub(super) fn handle_with_generation(node: u64, generation: u64) -> HostHandle {
     HostHandle::new(
-        SessionId::new(1).expect("session"),
-        NodeId::new(node).expect("node"),
-        NodeGeneration::new(generation).expect("generation"),
+        SessionId::new(1).assert_value("session"),
+        NodeId::new(node).assert_value("node"),
+        NodeGeneration::new(generation).assert_value("generation"),
     )
 }
 
@@ -102,12 +146,14 @@ pub(super) fn root_batch_with_generation(transaction: u64, generation: u64) -> V
         CURRENT_PROTOCOL_REVISION,
         vec![
             Mutation::CreateRoot { handle: handle_with_generation(1, generation) },
-            Mutation::Commit { transaction: TransactionId::new(transaction).expect("transaction") },
+            Mutation::Commit {
+                transaction: TransactionId::new(transaction).assert_value("transaction"),
+            },
         ],
     )
-    .expect("valid root batch")
+    .assert_value("valid root batch")
     .encode()
-    .expect("encoded root batch")
+    .assert_value("encoded root batch")
 }
 
 pub(super) fn replacement_root_batch(transaction: u64, generation: u64) -> Vec<u8> {
@@ -116,12 +162,14 @@ pub(super) fn replacement_root_batch(transaction: u64, generation: u64) -> Vec<u
         vec![
             Mutation::Delete { handle: handle_with_generation(1, generation - 1) },
             Mutation::CreateRoot { handle: handle_with_generation(1, generation) },
-            Mutation::Commit { transaction: TransactionId::new(transaction).expect("transaction") },
+            Mutation::Commit {
+                transaction: TransactionId::new(transaction).assert_value("transaction"),
+            },
         ],
     )
-    .expect("valid replacement root batch")
+    .assert_value("valid replacement root batch")
     .encode()
-    .expect("encoded replacement root batch")
+    .assert_value("encoded replacement root batch")
 }
 
 pub(super) fn invalid_batch(transaction: u64) -> Vec<u8> {
@@ -129,12 +177,14 @@ pub(super) fn invalid_batch(transaction: u64) -> Vec<u8> {
         CURRENT_PROTOCOL_REVISION,
         vec![
             Mutation::CreateView { handle: handle(2), parent: handle(1) },
-            Mutation::Commit { transaction: TransactionId::new(transaction).expect("transaction") },
+            Mutation::Commit {
+                transaction: TransactionId::new(transaction).assert_value("transaction"),
+            },
         ],
     )
-    .expect("valid protocol batch")
+    .assert_value("valid protocol batch")
     .encode()
-    .expect("encoded batch")
+    .assert_value("encoded batch")
 }
 
 pub(super) fn invalid_after_root_batch(transaction: u64) -> Vec<u8> {
@@ -143,12 +193,14 @@ pub(super) fn invalid_after_root_batch(transaction: u64) -> Vec<u8> {
         vec![
             Mutation::CreateView { handle: handle(2), parent: handle(99) },
             Mutation::Append { parent: handle(1), child: handle(2) },
-            Mutation::Commit { transaction: TransactionId::new(transaction).expect("transaction") },
+            Mutation::Commit {
+                transaction: TransactionId::new(transaction).assert_value("transaction"),
+            },
         ],
     )
-    .expect("valid protocol batch")
+    .assert_value("valid protocol batch")
     .encode()
-    .expect("encoded batch")
+    .assert_value("encoded batch")
 }
 
 pub(super) fn child_batch(transaction: u64) -> Vec<u8> {
@@ -159,15 +211,17 @@ pub(super) fn child_batch(transaction: u64) -> Vec<u8> {
                 handle: handle(2),
                 parent: handle(1),
                 text: BoundedText::try_from_str("ready", sytui_protocol::MAX_TEXT_BYTES)
-                    .expect("text"),
+                    .assert_value("text"),
             },
             Mutation::Append { parent: handle(1), child: handle(2) },
-            Mutation::Commit { transaction: TransactionId::new(transaction).expect("transaction") },
+            Mutation::Commit {
+                transaction: TransactionId::new(transaction).assert_value("transaction"),
+            },
         ],
     )
-    .expect("valid child batch")
+    .assert_value("valid child batch")
     .encode()
-    .expect("encoded child batch")
+    .assert_value("encoded child batch")
 }
 
 pub(super) fn update_child_batch(transaction: u64) -> Vec<u8> {
@@ -181,14 +235,16 @@ pub(super) fn set_child_text_batch(transaction: u64, text: &str) -> Vec<u8> {
             Mutation::SetText {
                 handle: handle(2),
                 text: BoundedText::try_from_str(text, sytui_protocol::MAX_TEXT_BYTES)
-                    .expect("child text"),
+                    .assert_value("child text"),
             },
-            Mutation::Commit { transaction: TransactionId::new(transaction).expect("transaction") },
+            Mutation::Commit {
+                transaction: TransactionId::new(transaction).assert_value("transaction"),
+            },
         ],
     )
-    .expect("valid update batch")
+    .assert_value("valid update batch")
     .encode()
-    .expect("encoded update batch")
+    .assert_value("encoded update batch")
 }
 
 pub(super) fn replacement_child_batch(transaction: u64, generation: u64) -> Vec<u8> {
@@ -200,15 +256,17 @@ pub(super) fn replacement_child_batch(transaction: u64, generation: u64) -> Vec<
                 handle: handle_with_generation(2, generation),
                 parent: handle(1),
                 text: BoundedText::try_from_str("replacement", sytui_protocol::MAX_TEXT_BYTES)
-                    .expect("replacement text"),
+                    .assert_value("replacement text"),
             },
             Mutation::Append { parent: handle(1), child: handle_with_generation(2, generation) },
-            Mutation::Commit { transaction: TransactionId::new(transaction).expect("transaction") },
+            Mutation::Commit {
+                transaction: TransactionId::new(transaction).assert_value("transaction"),
+            },
         ],
     )
-    .expect("replacement child batch")
+    .assert_value("replacement child batch")
     .encode()
-    .expect("encoded replacement child batch")
+    .assert_value("encoded replacement child batch")
 }
 
 pub(super) fn recovery_child_batch(transaction: u64) -> Vec<u8> {
@@ -219,15 +277,17 @@ pub(super) fn recovery_child_batch(transaction: u64) -> Vec<u8> {
                 handle: handle_with_generation(3, 2),
                 parent: handle(1),
                 text: BoundedText::try_from_str("recovered", sytui_protocol::MAX_TEXT_BYTES)
-                    .expect("recovery text"),
+                    .assert_value("recovery text"),
             },
             Mutation::Append { parent: handle(1), child: handle_with_generation(3, 2) },
-            Mutation::Commit { transaction: TransactionId::new(transaction).expect("transaction") },
+            Mutation::Commit {
+                transaction: TransactionId::new(transaction).assert_value("transaction"),
+            },
         ],
     )
-    .expect("recovery child batch")
+    .assert_value("recovery child batch")
     .encode()
-    .expect("encoded recovery child batch")
+    .assert_value("encoded recovery child batch")
 }
 
 pub(super) fn full_frame_context(
@@ -281,25 +341,25 @@ pub(super) fn custom_paint_context() -> crate::session::CommitContext {
         recovery_of_transaction: None,
         selection: None,
     })
-    .expect("custom paint context")
+    .assert_value("custom paint context")
 }
 
 pub(super) fn assert_recovery_rejects_input_and_controls(session: &NativeSession) {
     let expected = crate::BindingError::invalid_state(
         "native terminal output is desynchronized; submit a full-frame recovery commit",
     );
-    assert_eq!(session.feed_input_handle(b"control").expect_err("input is rejected"), expected);
-    assert_eq!(session.eof_handle().expect_err("EOF is rejected"), expected);
-    assert_eq!(session.signal_handle("interrupt").expect_err("signal is rejected"), expected);
+    assert_eq!(session.feed_input_handle(b"control").assert_error("input is rejected"), expected);
+    assert_eq!(session.eof_handle().assert_error("EOF is rejected"), expected);
+    assert_eq!(session.signal_handle("interrupt").assert_error("signal is rejected"), expected);
     assert_eq!(
         session
             .composition_handle("start", String::from("draft"), 0)
-            .expect_err("composition is rejected"),
+            .assert_error("composition is rejected"),
         expected
     );
-    assert_eq!(session.resize_handle(60, 20).expect_err("resize is rejected"), expected);
-    assert_eq!(session.pending_input_events_handle().expect("queued input count"), 2);
-    assert_eq!(session.pending_ready_input_events_handle().expect("input remains hidden"), 0);
+    assert_eq!(session.resize_handle(60, 20).assert_error("resize is rejected"), expected);
+    assert_eq!(session.pending_input_events_handle().assert_value("queued input count"), 2);
+    assert_eq!(session.pending_ready_input_events_handle().assert_value("input remains hidden"), 0);
     assert!(session.drain_input_events_with_provenance_handle(2).is_err());
 }
 
@@ -311,31 +371,33 @@ pub(super) fn interactive_root_batch(transaction: u64) -> Vec<u8> {
             Mutation::SetStyle {
                 handle: handle(1),
                 name: BoundedText::try_from_str("width", sytui_protocol::MAX_TEXT_BYTES)
-                    .expect("width style"),
+                    .assert_value("width style"),
                 value: PropertyValue::Text(
                     BoundedText::try_from_str("cells:8", sytui_protocol::MAX_TEXT_BYTES)
-                        .expect("width value"),
+                        .assert_value("width value"),
                 ),
             },
             Mutation::SetStyle {
                 handle: handle(1),
                 name: BoundedText::try_from_str("height", sytui_protocol::MAX_TEXT_BYTES)
-                    .expect("height style"),
+                    .assert_value("height style"),
                 value: PropertyValue::Integer(4),
             },
             Mutation::CreateText {
                 handle: handle(2),
                 parent: handle(1),
                 text: BoundedText::try_from_str("ready", sytui_protocol::MAX_TEXT_BYTES)
-                    .expect("text"),
+                    .assert_value("text"),
             },
             Mutation::Append { parent: handle(1), child: handle(2) },
-            Mutation::Commit { transaction: TransactionId::new(transaction).expect("transaction") },
+            Mutation::Commit {
+                transaction: TransactionId::new(transaction).assert_value("transaction"),
+            },
         ],
     )
-    .expect("valid interactive root batch")
+    .assert_value("valid interactive root batch")
     .encode()
-    .expect("encoded interactive root batch")
+    .assert_value("encoded interactive root batch")
 }
 
 #[derive(Clone, Copy)]
@@ -370,7 +432,9 @@ pub(super) fn run_bounded_interleaving(sequence: usize) {
     let session = NativeSession::with_event_limit(3);
     let wake_a = Arc::new(AtomicU64::new(0));
     let wake_b = Arc::new(AtomicU64::new(0));
-    session.replace_test_wake_handler(Arc::clone(&wake_a)).expect("initial test wake handler");
+    session
+        .replace_test_wake_handler(Arc::clone(&wake_a))
+        .assert_value("initial test wake handler");
 
     let mut disposed = false;
     let mut pending = Vec::new();
@@ -385,16 +449,16 @@ pub(super) fn run_bounded_interleaving(sequence: usize) {
                 let result = session.commit_handle(&batch(transaction));
                 if disposed {
                     assert_eq!(
-                        result.expect_err("disposed commit must fail").kind(),
+                        result.assert_error("disposed commit must fail").kind(),
                         BindingErrorKind::InvalidState
                     );
                 } else if pending.len() == 3 {
                     assert_eq!(
-                        result.expect_err("full queue commit must fail").kind(),
+                        result.assert_error("full queue commit must fail").kind(),
                         BindingErrorKind::InvalidState
                     );
                 } else {
-                    let acknowledgement = result.expect("commit accepted");
+                    let acknowledgement = result.assert_value("commit accepted");
                     let woke = pending.is_empty();
                     assert!(acknowledgement.accepted);
                     assert_eq!(acknowledgement.transaction, transaction.to_string());
@@ -415,7 +479,7 @@ pub(super) fn run_bounded_interleaving(sequence: usize) {
                 if disposed {
                     let result = session.drain_events_handle(maximum);
                     assert_eq!(
-                        result.expect_err("disposed drain must fail").kind(),
+                        result.assert_error("disposed drain must fail").kind(),
                         BindingErrorKind::InvalidState
                     );
                 } else {
@@ -423,7 +487,8 @@ pub(super) fn run_bounded_interleaving(sequence: usize) {
                     if count > 0 {
                         wait_for_ready_events_count(&session, count);
                     }
-                    let mut events = session.drain_events_handle(maximum).expect("drain accepted");
+                    let mut events =
+                        session.drain_events_handle(maximum).assert_value("drain accepted");
                     assert_eq!(events.len(), count);
                     for expected_transaction in pending.drain(..count) {
                         let event = events.remove(0);
@@ -450,13 +515,13 @@ pub(super) fn run_bounded_interleaving(sequence: usize) {
                 let result = session.replace_test_wake_handler(replacement);
                 if disposed {
                     assert_eq!(
-                        result.expect_err("disposed replacement must fail").kind(),
+                        result.assert_error("disposed replacement must fail").kind(),
                         BindingErrorKind::InvalidState
                     );
                 } else {
-                    result.expect("wake handler replacement");
+                    result.assert_value("wake handler replacement");
                     expected_handler = replacement_index;
-                    if session.pending_ready_events_handle().expect("ready event query") > 0 {
+                    if session.pending_ready_events_handle().assert_value("ready event query") > 0 {
                         expected_handler_wakes[expected_handler] += 1;
                     }
                 }
@@ -464,9 +529,9 @@ pub(super) fn run_bounded_interleaving(sequence: usize) {
             InterleavingOperation::Dispose => {
                 let result = session.dispose_handle();
                 if disposed {
-                    result.expect("repeated dispose is a no-op");
+                    result.assert_value("repeated dispose is a no-op");
                 } else {
-                    result.expect("dispose succeeds");
+                    result.assert_value("dispose succeeds");
                     disposed = true;
                     pending.clear();
                     expected_wakes = 0;
@@ -479,12 +544,15 @@ pub(super) fn run_bounded_interleaving(sequence: usize) {
             assert_eq!(
                 session
                     .pending_events_handle()
-                    .expect_err("disposed pending query must fail")
+                    .assert_error("disposed pending query must fail")
                     .kind(),
                 BindingErrorKind::InvalidState
             );
         } else {
-            assert_eq!(session.pending_events_handle().expect("pending query"), pending.len());
+            assert_eq!(
+                session.pending_events_handle().assert_value("pending query"),
+                pending.len()
+            );
             assert_eq!(session.wake_count_handle(), expected_wakes);
         }
         assert!(wake_a.load(Ordering::Acquire) >= expected_handler_wakes[0]);

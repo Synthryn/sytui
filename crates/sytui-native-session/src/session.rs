@@ -623,7 +623,7 @@ mod viewport_tests {
         BindingErrorKind, NativeCapabilityEvidence, NativeCapabilitySnapshot, NativeCommitContext,
         NativeMotionProperty, NativeMotionStartRequest, NativeMotionTiming,
         NativeMotionTransitionTrack, NativeMotionValue, NativeOutputProfile, NativeStyleDataState,
-        NativeStyleStateEvidence, NativeTargetBinding,
+        NativeStyleStateEvidence, NativeTargetBinding, TestValueExt,
     };
     use sytui_protocol::{
         BoundedText, CURRENT_PROTOCOL_REVISION, HostHandle, Mutation, MutationBatch,
@@ -632,14 +632,14 @@ mod viewport_tests {
 
     fn handle(node: u64) -> HostHandle {
         HostHandle::new(
-            SessionId::new(1).expect("session"),
-            NodeId::new(node).expect("node"),
-            NodeGeneration::new(1).expect("generation"),
+            SessionId::new(1).assert_value("session"),
+            NodeId::new(node).assert_value("node"),
+            NodeGeneration::new(1).assert_value("generation"),
         )
     }
 
     fn text(value: &str) -> BoundedText {
-        BoundedText::try_from_str(value, sytui_protocol::MAX_TEXT_BYTES).expect("text")
+        BoundedText::try_from_str(value, sytui_protocol::MAX_TEXT_BYTES).assert_value("text")
     }
 
     fn root_batch(transaction: u64) -> Vec<u8> {
@@ -648,13 +648,13 @@ mod viewport_tests {
             vec![
                 Mutation::CreateRoot { handle: handle(1) },
                 Mutation::Commit {
-                    transaction: TransactionId::new(transaction).expect("transaction"),
+                    transaction: TransactionId::new(transaction).assert_value("transaction"),
                 },
             ],
         )
-        .expect("root batch")
+        .assert_value("root batch")
         .encode()
-        .expect("encoded root batch")
+        .assert_value("encoded root batch")
     }
 
     fn dense_text_batch(transaction: u64) -> Vec<u8> {
@@ -667,13 +667,13 @@ mod viewport_tests {
                 },
                 Mutation::Append { parent: handle(1), child: handle(2) },
                 Mutation::Commit {
-                    transaction: TransactionId::new(transaction).expect("transaction"),
+                    transaction: TransactionId::new(transaction).assert_value("transaction"),
                 },
             ],
         )
-        .expect("dense text batch")
+        .assert_value("dense text batch")
         .encode()
-        .expect("encoded dense text batch")
+        .assert_value("encoded dense text batch")
     }
 
     fn component_like_batch(transaction: u64, role: &str) -> Vec<u8> {
@@ -754,12 +754,12 @@ mod viewport_tests {
             }
         }
         operations.push(Mutation::Commit {
-            transaction: TransactionId::new(transaction).expect("transaction"),
+            transaction: TransactionId::new(transaction).assert_value("transaction"),
         });
         MutationBatch::new(CURRENT_PROTOCOL_REVISION, operations)
-            .expect("component-like batch")
+            .assert_value("component-like batch")
             .encode()
-            .expect("encoded component-like batch")
+            .assert_value("encoded component-like batch")
     }
 
     fn incompressible_dense_batch(transaction: u64) -> Vec<u8> {
@@ -782,12 +782,12 @@ mod viewport_tests {
             ]);
         }
         operations.push(Mutation::Commit {
-            transaction: TransactionId::new(transaction).expect("transaction"),
+            transaction: TransactionId::new(transaction).assert_value("transaction"),
         });
         MutationBatch::new(CURRENT_PROTOCOL_REVISION, operations)
-            .expect("incompressible dense batch")
+            .assert_value("incompressible dense batch")
             .encode()
-            .expect("encoded incompressible dense batch")
+            .assert_value("encoded incompressible dense batch")
     }
 
     fn long_child_batch(transaction: u64) -> Vec<u8> {
@@ -801,25 +801,25 @@ mod viewport_tests {
                         "abcdefghijklmnopqrstuvwxyz",
                         sytui_protocol::MAX_TEXT_BYTES,
                     )
-                    .expect("text"),
+                    .assert_value("text"),
                 },
                 Mutation::Append { parent: handle(1), child: handle(2) },
                 Mutation::Commit {
-                    transaction: TransactionId::new(transaction).expect("transaction"),
+                    transaction: TransactionId::new(transaction).assert_value("transaction"),
                 },
             ],
         )
-        .expect("child batch")
+        .assert_value("child batch")
         .encode()
-        .expect("encoded child batch")
+        .assert_value("encoded child batch")
     }
 
     fn geometry_heavy_batch(transaction: u64, node_count: u64) -> Vec<u8> {
-        let text =
-            BoundedText::try_from_str("x", sytui_protocol::MAX_TEXT_BYTES).expect("geometry text");
+        let text = BoundedText::try_from_str("x", sytui_protocol::MAX_TEXT_BYTES)
+            .assert_value("geometry text");
         let mut operations = Vec::with_capacity(
             usize::try_from(node_count)
-                .expect("geometry node count")
+                .assert_value("geometry node count")
                 .saturating_mul(2)
                 .saturating_add(1),
         );
@@ -832,12 +832,12 @@ mod viewport_tests {
             operations.push(Mutation::Append { parent: handle(1), child: handle(node) });
         }
         operations.push(Mutation::Commit {
-            transaction: TransactionId::new(transaction).expect("transaction"),
+            transaction: TransactionId::new(transaction).assert_value("transaction"),
         });
         MutationBatch::new(CURRENT_PROTOCOL_REVISION, operations)
-            .expect("geometry-heavy batch")
+            .assert_value("geometry-heavy batch")
             .encode()
-            .expect("encoded geometry-heavy batch")
+            .assert_value("encoded geometry-heavy batch")
     }
 
     fn ambiguous_root_batch(transaction: u64) -> Vec<u8> {
@@ -849,26 +849,26 @@ mod viewport_tests {
                     handle: handle(2),
                     parent: handle(1),
                     text: BoundedText::try_from_str("·", sytui_protocol::MAX_TEXT_BYTES)
-                        .expect("ambiguous text"),
+                        .assert_value("ambiguous text"),
                 },
                 Mutation::SetStyle {
                     handle: handle(2),
                     name: BoundedText::try_from_str("width", sytui_protocol::MAX_TEXT_BYTES)
-                        .expect("text width style"),
+                        .assert_value("text width style"),
                     value: PropertyValue::Text(
                         BoundedText::try_from_str("cells:8", sytui_protocol::MAX_TEXT_BYTES)
-                            .expect("text width"),
+                            .assert_value("text width"),
                     ),
                 },
                 Mutation::Append { parent: handle(1), child: handle(2) },
                 Mutation::Commit {
-                    transaction: TransactionId::new(transaction).expect("transaction"),
+                    transaction: TransactionId::new(transaction).assert_value("transaction"),
                 },
             ],
         )
-        .expect("ambiguous root batch")
+        .assert_value("ambiguous root batch")
         .encode()
-        .expect("encoded ambiguous root batch")
+        .assert_value("encoded ambiguous root batch")
     }
 
     fn styled_root_batch(transaction: u64) -> Vec<u8> {
@@ -886,15 +886,15 @@ mod viewport_tests {
                 handle: handle(2),
                 parent: handle(1),
                 text: BoundedText::try_from_str("styled", sytui_protocol::MAX_TEXT_BYTES)
-                    .expect("text"),
+                    .assert_value("text"),
             },
             Mutation::SetStyle {
                 handle: handle(2),
                 name: BoundedText::try_from_str("foreground", sytui_protocol::MAX_TEXT_BYTES)
-                    .expect("foreground style"),
+                    .assert_value("foreground style"),
                 value: PropertyValue::Text(
                     BoundedText::try_from_str(foreground, sytui_protocol::MAX_TEXT_BYTES)
-                        .expect("foreground value"),
+                        .assert_value("foreground value"),
                 ),
             },
         ];
@@ -902,21 +902,23 @@ mod viewport_tests {
             operations.push(Mutation::SetStyle {
                 handle: handle(2),
                 name: BoundedText::try_from_str("background", sytui_protocol::MAX_TEXT_BYTES)
-                    .expect("background style"),
+                    .assert_value("background style"),
                 value: PropertyValue::Text(
                     BoundedText::try_from_str(background, sytui_protocol::MAX_TEXT_BYTES)
-                        .expect("background value"),
+                        .assert_value("background value"),
                 ),
             });
         }
         operations.extend([
             Mutation::Append { parent: handle(1), child: handle(2) },
-            Mutation::Commit { transaction: TransactionId::new(transaction).expect("transaction") },
+            Mutation::Commit {
+                transaction: TransactionId::new(transaction).assert_value("transaction"),
+            },
         ]);
         MutationBatch::new(CURRENT_PROTOCOL_REVISION, operations)
-            .expect("styled root batch")
+            .assert_value("styled root batch")
             .encode()
-            .expect("encoded styled root batch")
+            .assert_value("encoded styled root batch")
     }
 
     fn class_root_batch(transaction: u64, source: &str) -> Vec<u8> {
@@ -928,22 +930,22 @@ mod viewport_tests {
                     handle: handle(2),
                     parent: handle(1),
                     text: BoundedText::try_from_str("styled", sytui_protocol::MAX_TEXT_BYTES)
-                        .expect("text"),
+                        .assert_value("text"),
                 },
                 Mutation::SetStyleClasses {
                     handle: handle(2),
                     source: BoundedText::try_from_str(source, sytui_protocol::MAX_TEXT_BYTES)
-                        .expect("class source"),
+                        .assert_value("class source"),
                 },
                 Mutation::Append { parent: handle(1), child: handle(2) },
                 Mutation::Commit {
-                    transaction: TransactionId::new(transaction).expect("transaction"),
+                    transaction: TransactionId::new(transaction).assert_value("transaction"),
                 },
             ],
         )
-        .expect("class root batch")
+        .assert_value("class root batch")
         .encode()
-        .expect("encoded class root batch")
+        .assert_value("encoded class root batch")
     }
 
     fn style_state(node: u64, generation: u64, focus: Option<bool>) -> NativeStyleStateEvidence {
@@ -967,12 +969,12 @@ mod viewport_tests {
         MutationBatch::new(
             CURRENT_PROTOCOL_REVISION,
             vec![Mutation::Commit {
-                transaction: TransactionId::new(transaction).expect("transaction"),
+                transaction: TransactionId::new(transaction).assert_value("transaction"),
             }],
         )
-        .expect("empty commit batch")
+        .assert_value("empty commit batch")
         .encode()
-        .expect("encoded empty commit batch")
+        .assert_value("encoded empty commit batch")
     }
 
     fn update_child_batch(transaction: u64) -> Vec<u8> {
@@ -985,16 +987,16 @@ mod viewport_tests {
                         "updated-child",
                         sytui_protocol::MAX_TEXT_BYTES,
                     )
-                    .expect("updated text"),
+                    .assert_value("updated text"),
                 },
                 Mutation::Commit {
-                    transaction: TransactionId::new(transaction).expect("transaction"),
+                    transaction: TransactionId::new(transaction).assert_value("transaction"),
                 },
             ],
         )
-        .expect("update batch")
+        .assert_value("update batch")
         .encode()
-        .expect("encoded update batch")
+        .assert_value("encoded update batch")
     }
 
     fn context(transaction: u64) -> NativeCommitContext {
@@ -1147,7 +1149,7 @@ mod viewport_tests {
 
     fn wait_for_ready_event(session: &NativeSession) {
         for _ in 0..100_000 {
-            if session.pending_ready_events_handle().expect("ready event query") > 0 {
+            if session.pending_ready_events_handle().assert_value("ready event query") > 0 {
                 return;
             }
             std::thread::yield_now();
@@ -1157,7 +1159,7 @@ mod viewport_tests {
 
     fn drain_ready_events(session: &NativeSession, maximum: u32) -> Vec<crate::NativeEvent> {
         wait_for_ready_event(session);
-        session.drain_events_handle(maximum).expect("ready event drain")
+        session.drain_events_handle(maximum).assert_value("ready event drain")
     }
 
     #[test]
@@ -1665,9 +1667,9 @@ mod viewport_tests {
         context.no_color = no_color;
         session
             .commit_with_context_handle(&styled_root_batch(1), context)
-            .expect("styled commit accepted");
+            .assert_value("styled commit accepted");
         drain_ready_events(&session, 1);
-        session.drain_output_handle(u32::MAX).expect("styled output")
+        session.drain_output_handle(u32::MAX).assert_value("styled output")
     }
 
     fn arbitrary_rgb_output(color_depth: &str) -> String {
@@ -1679,19 +1681,21 @@ mod viewport_tests {
                 &styled_root_batch_with_colors(1, "truecolor:12abef", Some("truecolor:345678")),
                 context,
             )
-            .expect("arbitrary RGB commit accepted");
+            .assert_value("arbitrary RGB commit accepted");
         drain_ready_events(&session, 1);
-        String::from_utf8(session.drain_output_handle(u32::MAX).expect("arbitrary RGB output"))
-            .expect("arbitrary RGB output UTF-8")
+        String::from_utf8(
+            session.drain_output_handle(u32::MAX).assert_value("arbitrary RGB output"),
+        )
+        .assert_value("arbitrary RGB output UTF-8")
     }
 
     fn headless_output(context: NativeCommitContext) -> Vec<u8> {
         let session = NativeSession::with_event_limit_and_mode(2, NativeTerminalMode::Headless);
         session
             .commit_with_context_handle(&styled_root_batch(1), context)
-            .expect("headless styled commit accepted");
+            .assert_value("headless styled commit accepted");
         drain_ready_events(&session, 1);
-        session.drain_output_handle(u32::MAX).expect("headless styled output")
+        session.drain_output_handle(u32::MAX).assert_value("headless styled output")
     }
 
     fn class_output(source: &str, mut context: NativeCommitContext) -> String {
@@ -1699,10 +1703,10 @@ mod viewport_tests {
         let session = NativeSession::with_event_limit_and_mode(2, NativeTerminalMode::Headless);
         session
             .commit_with_context_handle(&class_root_batch(1, source), context)
-            .expect("headless class commit accepted");
+            .assert_value("headless class commit accepted");
         drain_ready_events(&session, 1);
-        String::from_utf8(session.drain_output_handle(u32::MAX).expect("class output"))
-            .expect("class output UTF-8")
+        String::from_utf8(session.drain_output_handle(u32::MAX).assert_value("class output"))
+            .assert_value("class output UTF-8")
     }
 
     fn evidence(feature: &str) -> NativeCapabilityEvidence {

@@ -4,7 +4,7 @@ mod queue;
 mod recovery_output;
 mod recovery_state;
 mod rendering;
-mod support;
+pub(super) mod support;
 
 mod prelude {
     pub(super) use std::{
