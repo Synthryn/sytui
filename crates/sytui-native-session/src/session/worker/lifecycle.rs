@@ -309,7 +309,6 @@ impl Drop for WorkerHandle {
 #[cfg(test)]
 pub(crate) struct RenderDelayHook {
     pub(crate) armed: AtomicBool,
-    pub(crate) panic_after_release: AtomicBool,
     pub(crate) entered: Arc<std::sync::Barrier>,
     pub(crate) release: Arc<std::sync::Barrier>,
 }
@@ -319,7 +318,6 @@ impl RenderDelayHook {
     pub(crate) fn new() -> Arc<Self> {
         Arc::new(Self {
             armed: AtomicBool::new(true),
-            panic_after_release: AtomicBool::new(false),
             entered: Arc::new(std::sync::Barrier::new(2)),
             release: Arc::new(std::sync::Barrier::new(2)),
         })
