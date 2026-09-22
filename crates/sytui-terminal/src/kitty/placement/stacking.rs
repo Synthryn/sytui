@@ -10,10 +10,28 @@
 use std::{
     cmp::Ordering,
     collections::{BTreeSet, HashSet},
-    fmt,
 };
 
-include!("stacking_model.rs");
+use crate::capability_composition::PlacementTextLayer;
+
+#[path = "stacking_model/mod.rs"]
+mod stacking_model;
+pub(crate) use self::stacking_model::lower_kitty_image_only_stacking;
+pub use self::stacking_model::{
+    CellBackgroundDecision, CellBackgroundIntent, CellBackgroundProfile,
+    CellBackgroundProfileError, CellBackgroundSafeAction, KITTY_Z_INDEX_CELL_BACKGROUND_THRESHOLD,
+    KittyCellBackgroundContext, KittyCellBackgroundDecision, KittyCellBackgroundIntent,
+    KittyCellBackgroundProfile, KittyCellBackgroundProfileError, KittyCellBackgroundPromotion,
+    KittyCellBackgroundPromotionReason, KittyCellBackgroundSafeAction, KittyRasterPromotion,
+    KittyRasterPromotionReason, KittyStackingBounds, KittyStackingEntry, KittyStackingError,
+    KittyStackingErrorKind, KittyStackingKey, KittyStackingKind, KittyStackingPlan,
+    MAX_KITTY_CELL_BACKGROUND_PROFILE_BYTES, MAX_KITTY_STACKING_COMPARISONS,
+    MAX_KITTY_STACKING_ENTRIES, MAX_KITTY_STACKING_PROMOTION_REFERENCES,
+    NativeCellBackgroundIntent, NativeCellBackgroundProfile, lower_cell_background,
+    lower_cell_background_z, lower_kitty_stacking, lower_kitty_stacking_with_cell_background,
+    lower_kitty_stacking_with_profile, resolve_cell_background,
+};
+
 include!("stacking_lowering.rs");
 
 #[cfg(test)]

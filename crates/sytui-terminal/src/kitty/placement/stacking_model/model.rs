@@ -1,8 +1,10 @@
-use crate::{
-    CapabilityConfidence, CapabilityEvidence, CapabilityEvidenceRecord, CapabilityEvidenceSource,
-    CellDimensions, KittyField, ProbeGeneration, WindowPixels,
-    capability_composition::PlacementTextLayer,
+use std::fmt;
+
+use super::{
+    decisions::{KittyCellBackgroundDecision, KittyCellBackgroundPromotion, lower_cell_background},
+    evidence::KittyCellBackgroundProfile,
 };
+use crate::{KittyField, capability_composition::PlacementTextLayer};
 
 /// Maximum entries admitted by one Kitty stacking lowering.
 pub const MAX_KITTY_STACKING_ENTRIES: usize = 65_536;
@@ -80,7 +82,7 @@ impl KittyCellBackgroundIntent {
     }
 
     /// Return the profile slot used for an explicit or inherited intent.
-    const fn profile_intent(self) -> Option<Self> {
+    pub(super) const fn profile_intent(self) -> Option<Self> {
         match self {
             Self::Absent => Some(Self::Default),
             Self::Default | Self::Transparent | Self::NonDefault => Some(self),
@@ -138,7 +140,7 @@ impl KittyStackingBounds {
         self.width != 0 && self.height != 0
     }
 
-    fn overlaps(self, other: Self) -> bool {
+    pub(in crate::kitty::placement::stacking) fn overlaps(self, other: Self) -> bool {
         if !self.is_non_empty() || !other.is_non_empty() {
             return false;
         }
@@ -421,17 +423,20 @@ impl KittyStackingEntry {
             && self.effective_z_index() >= KITTY_Z_INDEX_CELL_BACKGROUND_THRESHOLD
     }
 
-    const fn with_effective_z_index(mut self, z_index: i32) -> Self {
+    pub(in crate::kitty::placement::stacking) const fn with_effective_z_index(
+        mut self,
+        z_index: i32,
+    ) -> Self {
         self.effective_z_index = Some(z_index);
         self
     }
 
-    const fn suppress_native(mut self) -> Self {
+    pub(in crate::kitty::placement::stacking) const fn suppress_native(mut self) -> Self {
         self.native_eligible = false;
         self
     }
 
-    const fn is_native_eligible(self) -> bool {
+    pub(in crate::kitty::placement::stacking) const fn is_native_eligible(self) -> bool {
         self.native_eligible
     }
 }
@@ -491,9 +496,10 @@ impl KittyRasterPromotion {
 /// Proven-native Kitty placements and explicit fallback diagnostics.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct KittyStackingPlan {
-    entries: Vec<KittyStackingEntry>,
-    promotions: Vec<KittyRasterPromotion>,
-    cell_background_promotions: Vec<KittyCellBackgroundPromotion>,
+    pub(in crate::kitty::placement::stacking) entries: Vec<KittyStackingEntry>,
+    pub(in crate::kitty::placement::stacking) promotions: Vec<KittyRasterPromotion>,
+    pub(in crate::kitty::placement::stacking) cell_background_promotions:
+        Vec<KittyCellBackgroundPromotion>,
 }
 
 impl KittyStackingPlan {

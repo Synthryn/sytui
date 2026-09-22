@@ -1,3 +1,18 @@
+use std::fmt;
+
+use super::super::{
+    build_stacking_plan, collect_stacking_entries, lower_kitty_stacking_inner,
+    remap_image_only_below_text_z,
+};
+use super::{
+    evidence::KittyCellBackgroundProfile,
+    model::{
+        KITTY_Z_INDEX_CELL_BACKGROUND_THRESHOLD, KittyCellBackgroundIntent, KittyStackingEntry,
+        KittyStackingPlan,
+    },
+    validation::KittyStackingError,
+};
+
 /// Executable safe action for an image whose native cell ordering is unsafe.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum KittyCellBackgroundSafeAction {

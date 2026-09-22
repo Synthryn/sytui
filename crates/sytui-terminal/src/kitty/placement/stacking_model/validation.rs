@@ -1,3 +1,5 @@
+use std::fmt;
+
 /// Errors returned while creating or merging cell-background profile evidence.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum KittyCellBackgroundProfileError {
@@ -35,7 +37,7 @@ pub type CellBackgroundProfileError = KittyCellBackgroundProfileError;
 /// Classification for Kitty stacking admission failures.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum KittyStackingErrorKind {
-    /// More than [`MAX_KITTY_STACKING_ENTRIES`] entries were supplied.
+    /// More than [`crate::MAX_KITTY_STACKING_ENTRIES`] entries were supplied.
     EntryLimitExceeded,
     /// Two entries use the same caller identity.
     DuplicateIdentity,

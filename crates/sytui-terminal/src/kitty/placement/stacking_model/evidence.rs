@@ -1,3 +1,12 @@
+use super::{
+    model::{KittyCellBackgroundIntent, MAX_KITTY_CELL_BACKGROUND_PROFILE_BYTES},
+    validation::KittyCellBackgroundProfileError,
+};
+use crate::{
+    CapabilityConfidence, CapabilityEvidence, CapabilityEvidenceRecord, CapabilityEvidenceSource,
+    CellDimensions, ProbeGeneration, WindowPixels,
+};
+
 /// Session, route, terminal-profile, and geometry identity for one visual
 /// cell-background observation.
 #[derive(Clone, Debug, Eq, PartialEq)]

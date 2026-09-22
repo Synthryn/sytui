@@ -1,5 +1,8 @@
 use super::*;
-use crate::KittyCommand;
+use crate::{
+    CapabilityConfidence, CapabilityEvidence, CapabilityEvidenceRecord, CapabilityEvidenceSource,
+    CellDimensions, KittyCommand, KittyField, ProbeGeneration, WindowPixels,
+};
 
 const FOOTPRINT: KittyStackingBounds = KittyStackingBounds::new(0, 0, 2, 1);
 
