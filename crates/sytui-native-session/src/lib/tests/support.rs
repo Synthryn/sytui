@@ -63,35 +63,44 @@ pub(super) fn batch(transaction: u64) -> Vec<u8> {
 
 pub(super) const MAX_WORKER_YIELDS: usize = 100_000;
 
+#[track_caller]
 pub(super) fn drain_ready_events(session: &NativeSession, maximum: u32) -> Vec<crate::NativeEvent> {
     wait_for_ready_events(session);
     session.drain_events_handle(maximum).assert_value("ready event drain")
 }
 
+#[track_caller]
 pub(super) fn wait_for_ready_events(session: &NativeSession) {
     wait_for_ready_events_count(session, 1);
 }
 
+#[track_caller]
 pub(super) fn wait_for_ready_events_count(session: &NativeSession, count: usize) {
+    let mut completed = false;
     for _ in 0..MAX_WORKER_YIELDS {
         if session.pending_ready_events_handle().assert_value("ready event query") >= count {
-            return;
+            completed = true;
+            break;
         }
         std::thread::yield_now();
     }
-    panic!("native worker did not publish commit completion");
+    assert!(completed, "native worker did not publish commit completion");
 }
 
+#[track_caller]
 pub(super) fn wait_for_output_capacity_backpressure(session: &NativeSession) {
+    let mut completed = false;
     for _ in 0..MAX_WORKER_YIELDS {
         if session.state.lock().assert_value("state lock").output_capacity_waiting {
-            return;
+            completed = true;
+            break;
         }
         std::thread::yield_now();
     }
-    panic!("native output worker did not wait for queue capacity");
+    assert!(completed, "native output worker did not wait for queue capacity");
 }
 
+#[track_caller]
 pub(super) fn drain_ready_input(
     session: &NativeSession,
     maximum: u32,
@@ -103,28 +112,36 @@ pub(super) fn drain_ready_input(
     session.drain_input_events_with_provenance_handle(maximum).assert_value("ready input drain")
 }
 
+#[track_caller]
 pub(super) fn wait_for_ready_input_count(session: &NativeSession, count: usize) {
+    let mut completed = false;
     for _ in 0..MAX_WORKER_YIELDS {
         if session.pending_ready_input_events_handle().assert_value("ready input query") >= count {
-            return;
+            completed = true;
+            break;
         }
         std::thread::yield_now();
     }
-    panic!(
+    assert!(
+        completed,
         "native worker did not publish input completion (ready={}, pending={})",
         session.pending_ready_input_events_handle().unwrap_or(usize::MAX),
         session.pending_input_events_handle().unwrap_or(usize::MAX)
     );
 }
 
+#[track_caller]
 pub(super) fn wait_for_wake_count(wake_count: &AtomicU64, count: u64) {
+    let mut completed = false;
     for _ in 0..MAX_WORKER_YIELDS {
         if wake_count.load(Ordering::Acquire) >= count {
-            return;
+            completed = true;
+            break;
         }
         std::thread::yield_now();
     }
-    panic!(
+    assert!(
+        completed,
         "native worker did not dispatch wake (actual={}, expected={count})",
         wake_count.load(Ordering::Acquire)
     );

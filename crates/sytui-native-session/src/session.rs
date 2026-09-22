@@ -1147,16 +1147,20 @@ mod viewport_tests {
         }
     }
 
+    #[track_caller]
     fn wait_for_ready_event(session: &NativeSession) {
+        let mut completed = false;
         for _ in 0..100_000 {
             if session.pending_ready_events_handle().assert_value("ready event query") > 0 {
-                return;
+                completed = true;
+                break;
             }
             std::thread::yield_now();
         }
-        panic!("native worker did not publish commit completion");
+        assert!(completed, "native worker did not publish commit completion");
     }
 
+    #[track_caller]
     fn drain_ready_events(session: &NativeSession, maximum: u32) -> Vec<crate::NativeEvent> {
         wait_for_ready_event(session);
         session.drain_events_handle(maximum).assert_value("ready event drain")
