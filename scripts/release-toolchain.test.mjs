@@ -60,6 +60,19 @@ const NATIVE_PROVENANCE_SCHEMA = JSON.parse(
 );
 const identityPath = (path) => path;
 
+function collectActionReferences(source) {
+  return [...source.matchAll(/^[ \t]*(?:-[ \t]*)?uses[ \t]*:[ \t]+([^\s#]+)/gmu)].map(
+    (match) => match[1],
+  );
+}
+
+function assertPinnedActionReferences(references) {
+  for (const reference of references) {
+    if (reference.startsWith("./")) continue;
+    assert.match(reference, /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+@[0-9a-f]{40}$/u, reference);
+  }
+}
+
 function darwinTarget() {
   return process.arch === "arm64" ? "aarch64-apple-darwin" : "x86_64-apple-darwin";
 }
@@ -1147,10 +1160,6 @@ void test("ships every pinned producer identity in the native provenance schema"
 });
 
 void test("pins CI producer actions, sanitizer, and documentation dependencies", () => {
-  const collectActionReferences = (source) =>
-    [...source.matchAll(/^[ \t]*(?:-[ \t]*)?uses[ \t]*:[ \t]+([^\s#]+)/gmu)].map(
-      (match) => match[1],
-    );
   const workflowDirectory = join(ROOT, ".github/workflows");
   const workflowFiles = readdirSync(workflowDirectory).filter((file) => /\.ya?ml$/u.test(file));
   assert.ok(workflowFiles.length > 0);
@@ -1162,18 +1171,12 @@ void test("pins CI producer actions, sanitizer, and documentation dependencies",
     return references;
   });
   assert.ok(actionReferences.length > 0);
-  const assertPinned = (references) => {
-    for (const reference of references) {
-      if (reference.startsWith("./")) continue;
-      assert.match(reference, /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+@[0-9a-f]{40}$/u, reference);
-    }
-  };
-  assertPinned(actionReferences);
+  assertPinnedActionReferences(actionReferences);
 
   const shorthandFixture = "steps:\n  - uses: actions/checkout@v4\n";
   const shorthandReferences = collectActionReferences(shorthandFixture);
   assert.deepEqual(shorthandReferences, ["actions/checkout@v4"]);
-  assert.throws(() => assertPinned(shorthandReferences));
+  assert.throws(() => assertPinnedActionReferences(shorthandReferences));
 
   const workflow = readFileSync(join(workflowDirectory, "ci.yml"), "utf8");
   const rustToolchainSteps = workflow.match(/uses: dtolnay\/rust-toolchain@[0-9a-f]{40}/gu) ?? [];
