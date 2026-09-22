@@ -1147,17 +1147,39 @@ void test("ships every pinned producer identity in the native provenance schema"
 });
 
 void test("pins CI producer actions, sanitizer, and documentation dependencies", () => {
-  const workflow = readFileSync(join(ROOT, ".github/workflows/ci.yml"), "utf8");
-  const actionReferences = [...workflow.matchAll(/^\s+uses:\s+([^\s#]+)/gmu)].map(
-    (match) => match[1],
-  );
+  const collectActionReferences = (source) =>
+    [...source.matchAll(/^[ \t]*(?:-[ \t]*)?uses[ \t]*:[ \t]+([^\s#]+)/gmu)].map(
+      (match) => match[1],
+    );
+  const workflowDirectory = join(ROOT, ".github/workflows");
+  const workflowFiles = readdirSync(workflowDirectory).filter((file) => /\.ya?ml$/u.test(file));
+  assert.ok(workflowFiles.length > 0);
+  const actionReferences = workflowFiles.flatMap((file) => {
+    const source = readFileSync(join(workflowDirectory, file), "utf8");
+    const declarations = source.match(/^[ \t]*(?:-[ \t]*)?uses[ \t]*:/gmu) ?? [];
+    const references = collectActionReferences(source);
+    assert.equal(references.length, declarations.length, file);
+    return references;
+  });
   assert.ok(actionReferences.length > 0);
+  const assertPinned = (references) => {
+    for (const reference of references) {
+      if (reference.startsWith("./")) continue;
+      assert.match(reference, /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+@[0-9a-f]{40}$/u, reference);
+    }
+  };
+  assertPinned(actionReferences);
+
+  const shorthandFixture = "steps:\n  - uses: actions/checkout@v4\n";
+  const shorthandReferences = collectActionReferences(shorthandFixture);
+  assert.deepEqual(shorthandReferences, ["actions/checkout@v4"]);
+  assert.throws(() => assertPinned(shorthandReferences));
+
+  const workflow = readFileSync(join(workflowDirectory, "ci.yml"), "utf8");
   const rustToolchainSteps = workflow.match(/uses: dtolnay\/rust-toolchain@[0-9a-f]{40}/gu) ?? [];
   const rustToolchainInputs =
     workflow.match(/uses: dtolnay\/rust-toolchain@[0-9a-f]{40}\n\s+with:\n\s+toolchain:/gu) ?? [];
   assert.equal(rustToolchainInputs.length, rustToolchainSteps.length);
-  for (const reference of actionReferences)
-    assert.match(reference, /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+@[0-9a-f]{40}$/u, reference);
 
   const sanitizerStart = workflow.indexOf("\n  rust-sanitizer:\n");
   const sanitizerEnd = workflow.indexOf("\n  host-runtime:\n", sanitizerStart);
