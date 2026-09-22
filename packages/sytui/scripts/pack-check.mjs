@@ -561,7 +561,7 @@ const stateContext = {
 const presetTheme = facade.defineTheme({
   ...UI_THEME_PRESETS.dark,
   id: "packed-preset-theme",
-  tokens: { ...UI_THEME_PRESETS.dark.tokens, accent: "magenta" },
+  tokens: { ...UI_THEME_PRESETS.dark.tokens, brand: "magenta" },
 });
 const presetRoot = facade.createSytuiRenderRoot({ theme: presetTheme });
 for (const columns of [20, 120]) {
@@ -570,7 +570,11 @@ for (const columns of [20, 120]) {
     interaction: { ...stateContext.interaction, viewport: { columns, rows: 4 } },
   });
   assert.equal(output.nativeOnly, true);
-  assert.ok(output.nativeRoot !== undefined);
+  assert.ok(
+    output.scene?.nodes.some(
+      (node) => node.kind === "Text" && node.style.paint.foreground === "magenta",
+    ),
+  );
 }
 const incompleteTheme = facade.defineTheme({
   id: "packed-incomplete-theme",

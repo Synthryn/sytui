@@ -531,6 +531,7 @@ export const STARTER_THEME = withUIThemeGlyphs(
     mode: "dark",
     colorDepth: "truecolor",
     tokens: {
+      default: "default",
       canvas: "truecolor:090b10",
       surface: "truecolor:121722",
       raised: "truecolor:1f2a3d",

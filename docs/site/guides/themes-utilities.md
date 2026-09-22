@@ -33,7 +33,8 @@ coupling a component to one terminal palette.
 Use `defineTheme` for semantic tokens and `cx` for conditional utility
 composition. Start from a built-in preset so public app themes keep every
 required semantic role, including `focus` and `selection`, when you override
-palette values. A token can be a terminal name or a truecolor `#RRGGBB` value;
+palette values. UI presets alias `accent` to `brand`, so override `brand` to
+change the accent color. A token can be a terminal name or a truecolor `#RRGGBB` value;
 keep the token name semantic so the host can lower it for the active terminal.
 The compiler lowers this bounded vocabulary to terminal layout and paint. It is
 not a DOM or browser CSS runtime, but the separate Tailwind/CSS compatibility
@@ -55,7 +56,7 @@ const theme = defineTheme({
     surface: "#101827",
     text: "#f8fafc",
     muted: "#94a3b8",
-    accent: "#22d3ee",
+    brand: "#22d3ee",
   },
 });
 
@@ -94,7 +95,6 @@ const theme = defineTheme({
   id: "console",
   tokens: {
     ...UI_THEME_PRESETS.dark.tokens,
-    accent: "#22d3ee",
     brand: "#ff4f8b",
   },
 });
