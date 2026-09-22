@@ -189,10 +189,22 @@ function requireSuccess<Value>(result: ContractResult<Value>): Value {
 }
 
 describe("SyTUI semantic admission", () => {
-  it("counts historical IDs traversed through Set materialization, entries, and forEach", () => {
+  it("counts historical IDs traversed through Set iterators and materialization", () => {
+    const spread = new IterationCountingSet(["1", "2"]);
+    expect([...spread]).toEqual(["1", "2"]);
+    expect(spread.iteratedIds).toBe(2);
+
     const materialized = new IterationCountingSet(["1", "2"]);
-    expect([...materialized]).toEqual(["1", "2"]);
+    expect(new Set(materialized)).toEqual(new Set(["1", "2"]));
     expect(materialized.iteratedIds).toBe(2);
+
+    const valueSet = new IterationCountingSet(["1", "2"]);
+    expect([...valueSet.values()]).toEqual(["1", "2"]);
+    expect(valueSet.iteratedIds).toBe(2);
+
+    const keys = new IterationCountingSet(["1", "2"]);
+    expect([...keys.keys()]).toEqual(["1", "2"]);
+    expect(keys.iteratedIds).toBe(2);
 
     const entries = new IterationCountingSet(["1", "2"]);
     expect([...entries.entries()]).toEqual([
