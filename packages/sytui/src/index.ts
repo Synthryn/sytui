@@ -1,5 +1,6 @@
 import {
   CommandRegistry,
+  DEFAULT_THEME,
   createStyleStateSnapshot,
   EventDispatcher,
   FocusManager,
@@ -368,7 +369,18 @@ function createSytuiRenderRootWithProvider(
           code: "SYTUI_APP_RENDER_FAILURE",
           message: themeResult.error.code,
           remedy: themeResult.error.remedy,
-          cause: themeResult.error.received.join(", "),
+        });
+      }
+      const missingThemeTokens = Object.keys(DEFAULT_THEME.tokens).filter(
+        (name) =>
+          !Object.hasOwn(themeResult.value.tokens, name) &&
+          !Object.hasOwn(themeResult.value.tokenAliases, name),
+      );
+      if (missingThemeTokens.length > 0) {
+        throw new SytuiAppError({
+          code: "SYTUI_APP_RENDER_FAILURE",
+          message: `theme is missing required semantic tokens: ${missingThemeTokens.join(", ")}`,
+          remedy: "start from a built-in UI theme preset and override its token values",
         });
       }
       const nextRevision = revision + 1n;

@@ -531,6 +531,7 @@ function writeConsumerRuntimeVerification(directory, target) {
       ? `
 const facade = await import(packageNames[0]);
 const { jsx, jsxs } = await import([packageNames[0], "jsx-runtime"].join("/"));
+const { UI_THEME_PRESETS } = await import([packageNames[0], "ui"].join("/"));
 const theme = facade.defineTheme({
   id: "packed-facade-theme",
   mode: "dark",
@@ -557,6 +558,61 @@ const stateContext = {
   previousFrame: null,
   reason: "initial",
 };
+const presetTheme = facade.defineTheme({
+  ...UI_THEME_PRESETS.dark,
+  id: "packed-preset-theme",
+  tokens: { ...UI_THEME_PRESETS.dark.tokens, accent: "magenta" },
+});
+const presetRoot = facade.createSytuiRenderRoot({ theme: presetTheme });
+for (const columns of [20, 120]) {
+  const output = presetRoot(jsx("text", { className: "fg-accent", text: "ready" }), {
+    ...stateContext,
+    interaction: { ...stateContext.interaction, viewport: { columns, rows: 4 } },
+  });
+  assert.equal(output.nativeOnly, true);
+  assert.ok(output.nativeRoot !== undefined);
+}
+const incompleteTheme = facade.defineTheme({
+  id: "packed-incomplete-theme",
+  mode: "dark",
+  colorDepth: "ansi16",
+  tokens: {
+    surface: "black",
+    text: "white",
+    accent: "cyan",
+    "custom-role": "untrusted-theme-value",
+  },
+  glyphs: {},
+});
+assert.throws(
+  () =>
+    facade.createSytuiRenderRoot({ theme: incompleteTheme })(
+      jsx("text", { text: "theme probe" }),
+      stateContext,
+    ),
+  (error) => {
+    assert.equal(error.code, "SYTUI_APP_RENDER_FAILURE");
+    assert.equal(
+      error.message,
+      "theme is missing required semantic tokens: default, canvas, raised, muted, heading, focus, selection, border, success, warning, danger",
+    );
+    assert.equal(error.remedy, "start from a built-in UI theme preset and override its token values");
+    assert.equal(error.redacted, true);
+    assert.equal(JSON.stringify(error).includes("untrusted-theme-value"), false);
+    return true;
+  },
+);
+const invalidThemePath = "/private/custom-theme.json";
+const invalidTheme = facade.defineTheme({ ...presetTheme, id: invalidThemePath });
+assert.throws(
+  () =>
+    facade.createSytuiRenderRoot({ theme: invalidTheme })(jsx("text", { text: "path probe" }), stateContext),
+  (error) => {
+    assert.equal(error.code, "SYTUI_APP_RENDER_FAILURE");
+    assert.equal(JSON.stringify(error).includes(invalidThemePath), false);
+    return true;
+  },
+);
 const initialStateElement = jsxs("view", {
   id: 10n,
   className: "bg-surface focus-within:bg-focus",
