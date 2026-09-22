@@ -8,7 +8,13 @@ import {
 import { describe, expect, it } from "vitest";
 
 import { createSemanticHost } from "../src/semantic-host.ts";
-import { collectSceneIdScopes } from "../src/scene-admission.ts";
+import {
+  addSceneIdMembership,
+  collectSceneIdScopes,
+  emptySceneIdMembership,
+  emptySceneIdScopes,
+  findReusedSceneId,
+} from "../src/scene-admission.ts";
 
 const sceneCase = canonicalValues.cases.find((entry) => entry.schemaId === "SceneSnapshot");
 if (sceneCase === undefined) throw new Error("canonical SceneSnapshot fixture is missing");
@@ -321,6 +327,40 @@ describe("SyTUI semantic admission", () => {
     expect(admitted.nodeIds.at(-1)).toBe(String(idCount));
     expect(admitted.actionIds).toEqual(admitted.nodeIds);
     expect(operations).toBeLessThanOrEqual(ceiling);
+  });
+
+  it("keeps historical membership work fixed across disjoint replacements", () => {
+    const history = emptySceneIdMembership();
+    let active = emptySceneIdScopes();
+    const replacementCounts: Array<readonly [number, number]> = [];
+
+    for (let revision = 2; revision < 66; revision += 1) {
+      const operations: string[] = [];
+      const probe = {
+        onOperation: (operation: string) => operations.push(operation),
+      };
+      const candidate = requireSuccess(
+        collectSceneIdScopes(
+          {
+            surfaces: [{ id: "1" }],
+            nodes: [{ id: String(revision), bindings: [{ actionId: String(revision) }] }],
+          },
+          probe,
+        ),
+      );
+
+      expect(findReusedSceneId(history, active, candidate, probe)).toBeNull();
+      addSceneIdMembership(history, candidate, probe);
+      replacementCounts.push([
+        operations.filter((operation) => operation === "history-membership-check").length,
+        operations.filter((operation) => operation === "history-insert").length,
+      ]);
+      active = candidate;
+    }
+
+    expect(replacementCounts).toEqual(Array.from({ length: 64 }, () => [3, 3]));
+    expect(history.nodeIds.size).toBe(64);
+    expect(history.actionIds.size).toBe(64);
   });
 
   it("redacts secret-like unknown input from the returned failure", () => {

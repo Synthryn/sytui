@@ -17,6 +17,10 @@ export interface CanonicalContractValue {
   readonly sha256: string;
 }
 
+export interface AdmittedCanonicalContractValue extends CanonicalContractValue {
+  readonly value: JsonValue;
+}
+
 export function canonicalizeContractValue(
   schemaId: ContractSchemaId,
   value: unknown,
@@ -24,6 +28,17 @@ export function canonicalizeContractValue(
   const validated = validateContractValue(schemaId, value);
   if (!validated.ok) return validated;
   return canonicalizeValidated(schemaId, validated.value);
+}
+
+export function admitCanonicalContractValue(
+  schemaId: ContractSchemaId,
+  value: unknown,
+): ContractResult<AdmittedCanonicalContractValue> {
+  const validated = validateContractValue(schemaId, value);
+  if (!validated.ok) return validated;
+  const canonical = canonicalizeValidated(schemaId, validated.value);
+  if (!canonical.ok) return canonical;
+  return contractSuccess(Object.freeze({ ...canonical.value, value: validated.value }));
 }
 
 export function canonicalizeContractJson(

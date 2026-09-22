@@ -1,6 +1,8 @@
 export {
+  admitCanonicalContractValue,
   canonicalizeContractJson,
   canonicalizeContractValue,
+  type AdmittedCanonicalContractValue,
   type CanonicalContractValue,
 } from "./canonical.ts";
 export {

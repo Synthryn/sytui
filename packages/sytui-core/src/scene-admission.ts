@@ -1,10 +1,9 @@
 import {
-  canonicalizeContractValue,
+  admitCanonicalContractValue,
   contractErrorContext,
   contractFailure,
   contractSuccess,
   SYTUI_CORE_REVISION,
-  validateContractValue,
   type ContractResult,
   type JsonObject,
   type JsonValue,
@@ -17,6 +16,12 @@ export interface SceneIdScopes {
   readonly actionIds: readonly string[];
 }
 
+export interface SceneIdMembership {
+  readonly surfaceIds: Set<string>;
+  readonly nodeIds: Set<string>;
+  readonly actionIds: Set<string>;
+}
+
 export interface NormalizedScene {
   readonly canonicalJson: string;
   readonly semanticHash: string;
@@ -24,7 +29,11 @@ export interface NormalizedScene {
   readonly ids: SceneIdScopes;
 }
 
-type SceneIdAdmissionOperation = "membership-check" | "sort-comparison";
+type SceneIdAdmissionOperation =
+  | "history-insert"
+  | "history-membership-check"
+  | "membership-check"
+  | "sort-comparison";
 
 interface SceneIdAdmissionProbe {
   readonly onOperation?: (operation: SceneIdAdmissionOperation) => void;
@@ -50,17 +59,15 @@ export function normalizeSceneCandidate(
   candidate: unknown,
   probe?: SceneIdAdmissionProbe,
 ): ContractResult<NormalizedScene> {
-  const validated = validateContractValue("SceneSnapshot", candidate);
-  if (!validated.ok) return validated;
-  const canonical = canonicalizeContractValue("SceneSnapshot", validated.value);
-  if (!canonical.ok) return canonical;
-  const ids = collectSceneIdScopes(validated.value, probe);
+  const admitted = admitCanonicalContractValue("SceneSnapshot", candidate);
+  if (!admitted.ok) return admitted;
+  const ids = collectSceneIdScopes(admitted.value.value, probe);
   if (!ids.ok) return ids;
   return contractSuccess(
     Object.freeze({
-      canonicalJson: canonical.value.canonicalJson,
-      semanticHash: canonical.value.sha256,
-      value: validated.value,
+      canonicalJson: admitted.value.canonicalJson,
+      semanticHash: admitted.value.sha256,
+      value: admitted.value.value,
       ids: ids.value,
     }),
   );
@@ -110,30 +117,39 @@ export function collectSceneIdScopes(
   );
 }
 
-export function mergeSceneIdScopes(
-  previous: SceneIdScopes,
-  next: SceneIdScopes,
-  probe?: SceneIdAdmissionProbe,
-): SceneIdScopes {
+export function emptySceneIdMembership(): SceneIdMembership {
   return Object.freeze({
-    surfaceIds: mergeIds(previous.surfaceIds, next.surfaceIds, probe),
-    nodeIds: mergeIds(previous.nodeIds, next.nodeIds, probe),
-    actionIds: mergeIds(previous.actionIds, next.actionIds, probe),
+    surfaceIds: new Set<string>(),
+    nodeIds: new Set<string>(),
+    actionIds: new Set<string>(),
   });
 }
 
+export function addSceneIdMembership(
+  historical: SceneIdMembership,
+  next: SceneIdScopes,
+  probe?: SceneIdAdmissionProbe,
+): void {
+  for (const scope of SCENE_ID_SCOPES) {
+    const knownIds = historical[scope];
+    for (const id of next[scope]) {
+      recordOperation(probe, "history-insert");
+      knownIds.add(id);
+    }
+  }
+}
+
 export function findReusedSceneId(
-  historical: SceneIdScopes,
+  historical: SceneIdMembership,
   active: SceneIdScopes,
   candidate: SceneIdScopes,
   probe?: SceneIdAdmissionProbe,
 ): Readonly<{ readonly scope: keyof SceneIdScopes; readonly id: string }> | null {
-  const scopes: readonly (keyof SceneIdScopes)[] = ["surfaceIds", "nodeIds", "actionIds"];
-  for (const scope of scopes) {
-    const historicalIds = new Set<string>(historical[scope]);
+  for (const scope of SCENE_ID_SCOPES) {
+    const historicalIds = historical[scope];
     const activeIds = new Set<string>(active[scope]);
     for (const id of candidate[scope]) {
-      recordOperation(probe, "membership-check");
+      recordOperation(probe, "history-membership-check");
       if (historicalIds.has(id)) {
         recordOperation(probe, "membership-check");
         if (activeIds.has(id)) continue;
@@ -143,6 +159,8 @@ export function findReusedSceneId(
   }
   return null;
 }
+
+const SCENE_ID_SCOPES: readonly (keyof SceneIdScopes)[] = ["surfaceIds", "nodeIds", "actionIds"];
 
 export function emptySceneIdScopes(): SceneIdScopes {
   return Object.freeze({ surfaceIds: [], nodeIds: [], actionIds: [] });
@@ -169,23 +187,6 @@ function collectIds(
       set: idSet,
     }),
   );
-}
-
-function mergeIds(
-  previous: readonly string[],
-  next: readonly string[],
-  probe?: SceneIdAdmissionProbe,
-): readonly string[] {
-  const merged = [...previous];
-  const mergedSet = new Set<string>(previous);
-  for (const id of next) {
-    recordOperation(probe, "membership-check");
-    if (!mergedSet.has(id)) {
-      mergedSet.add(id);
-      merged.push(id);
-    }
-  }
-  return Object.freeze(sortDecimalIds(merged, probe));
 }
 
 function sortDecimalIds(ids: readonly string[], probe?: SceneIdAdmissionProbe): string[] {
