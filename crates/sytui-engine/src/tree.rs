@@ -33,9 +33,33 @@ use crate::{
 };
 
 /// Opaque retained engine state.
-#[derive(Clone, Debug, Default)]
+#[derive(Debug, Default)]
 pub struct Engine {
     state: EngineState,
+}
+
+#[cfg(test)]
+std::thread_local! {
+    static ENGINE_STATE_CLONE_COUNT: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+impl Clone for Engine {
+    fn clone(&self) -> Self {
+        #[cfg(test)]
+        record_engine_state_clone_for_test();
+
+        Self { state: self.state.clone() }
+    }
+}
+
+#[cfg(test)]
+pub(crate) fn record_engine_state_clone_for_test() {
+    ENGINE_STATE_CLONE_COUNT.with(|count| count.set(count.get().saturating_add(1)));
+}
+
+#[cfg(test)]
+pub(crate) fn engine_state_clone_count_for_test() -> usize {
+    ENGINE_STATE_CLONE_COUNT.with(std::cell::Cell::get)
 }
 
 #[derive(Clone, Debug)]

@@ -40,9 +40,8 @@ impl Runtime {
             return Err(RuntimeError::EventQueueFull { maximum: maximum_events });
         }
 
-        let mut candidate = state.engine.clone();
-        candidate.apply_batch(batch).map_err(RuntimeError::Engine)?;
-        let (frame, bytes) = if is_commit_only(batch) {
+        // A validated commit-only batch changes only transaction metadata.
+        if is_commit_only(batch) {
             let previous = state.last_frame.unwrap_or(RuntimeFrame {
                 revision: 0,
                 columns: state.options.frame.columns,
@@ -50,29 +49,48 @@ impl Runtime {
                 output_bytes: 0,
                 noop: true,
             });
-            (
-                RuntimeFrame {
-                    revision: candidate.revision(),
-                    columns: previous.columns,
-                    rows: previous.rows,
-                    output_bytes: 0,
-                    noop: true,
-                },
-                Vec::new(),
-            )
-        } else {
-            candidate
-                .layout(LayoutViewport {
-                    columns: u32::from(state.options.frame.columns),
-                    rows: u32::from(state.options.rows),
-                })
-                .map_err(RuntimeError::Layout)?;
-            let frame = candidate
-                .commit_frame_with_options(state.options.frame.clone())
-                .map_err(RuntimeError::Frame)?;
-            let bytes = frame.ansi().bytes().to_vec();
-            (runtime_frame(&frame, bytes.len()), bytes)
-        };
+            let frame = RuntimeFrame {
+                revision: state.engine.revision(),
+                columns: previous.columns,
+                rows: previous.rows,
+                output_bytes: 0,
+                noop: true,
+            };
+            let actual = state.output_bytes;
+            if actual > state.options.maximum_output_bytes {
+                return Err(RuntimeError::OutputQueueFull {
+                    actual,
+                    maximum: state.options.maximum_output_bytes,
+                });
+            }
+
+            let woke = state.events.is_empty();
+            let node_count = state.engine.node_count();
+            state.engine.apply_commit_only(transaction);
+            state.last_transaction = Some(transaction);
+            state.events.push_back(RuntimeEvent { transaction, node_count, frame });
+            state.last_frame = Some(frame);
+            return Ok(RuntimeCommitReceipt {
+                accepted: true,
+                transaction,
+                queued: state.events.len(),
+                woke,
+            });
+        }
+
+        let mut candidate = state.engine.clone();
+        candidate.apply_batch(batch).map_err(RuntimeError::Engine)?;
+        candidate
+            .layout(LayoutViewport {
+                columns: u32::from(state.options.frame.columns),
+                rows: u32::from(state.options.rows),
+            })
+            .map_err(RuntimeError::Layout)?;
+        let frame = candidate
+            .commit_frame_with_options(state.options.frame.clone())
+            .map_err(RuntimeError::Frame)?;
+        let bytes = frame.ansi().bytes().to_vec();
+        let frame = runtime_frame(&frame, bytes.len());
         let actual = state.output_bytes.checked_add(bytes.len()).unwrap_or(usize::MAX);
         if actual > state.options.maximum_output_bytes {
             return Err(RuntimeError::OutputQueueFull {

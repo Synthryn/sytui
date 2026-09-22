@@ -115,9 +115,11 @@ fn semantic_and_external_frames_share_one_transaction_authority() {
     let mut runtime = Runtime::new();
     let domain = runtime.create_domain().expect("domain");
     let session = runtime.create_session(domain).expect("session");
+    let clones_before_mutation = crate::tree::engine_state_clone_count_for_test();
     runtime
         .submit_batch(session, &batch(session.session_id(), 1, "semantic"))
         .expect("semantic transaction");
+    assert_eq!(crate::tree::engine_state_clone_count_for_test(), clones_before_mutation + 2);
     runtime
         .submit_cell_frame(
             session,
@@ -146,9 +148,20 @@ fn semantic_and_external_frames_share_one_transaction_authority() {
             .expect_err("external regression"),
         RuntimeError::InvalidInput("commit transaction must increase")
     );
-    runtime
+    let output_bytes_before_noop = runtime.pending_output(session).expect("pending output");
+    let clones_before_noop = crate::tree::engine_state_clone_count_for_test();
+    let receipt = runtime
         .submit_batch(session, &commit_only(3))
         .expect("semantic transaction after external frame");
+    assert_eq!(crate::tree::engine_state_clone_count_for_test(), clones_before_noop);
+    assert_eq!(receipt.transaction, TransactionId::new(3).expect("transaction"));
+    assert_eq!(receipt.queued, 3);
+    assert!(!receipt.woke);
+    assert_eq!(runtime.pending_output(session).expect("pending output"), output_bytes_before_noop);
+    assert_eq!(
+        runtime.engine(session).expect("engine").last_transaction(),
+        Some(TransactionId::new(3).expect("transaction"))
+    );
     runtime
         .submit_cell_frame(
             session,
@@ -169,6 +182,12 @@ fn semantic_and_external_frames_share_one_transaction_authority() {
         events.iter().map(|event| event.transaction().get()).collect::<Vec<_>>(),
         [1, 2, 3, 4]
     );
+    assert_eq!(events[2].node_count(), events[0].node_count());
+    assert_eq!(events[2].frame().revision(), events[0].frame().revision());
+    assert_eq!(events[2].frame().columns(), events[0].frame().columns());
+    assert_eq!(events[2].frame().rows(), events[0].frame().rows());
+    assert_eq!(events[2].frame().output_bytes(), 0);
+    assert!(events[2].frame().is_noop());
     let first_frame =
         runtime.drain_cell_frame(session).expect("first frame").expect("first frame record");
     assert_eq!(first_frame.transaction().get(), 2);

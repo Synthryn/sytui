@@ -6,8 +6,17 @@ use super::{
     StyleCacheContext, StyleCacheNodeIdentity, StyleCatalog, StyleLocalVariantContext,
     StyleProgram, StyleProgramId,
 };
+use sytui_protocol::TransactionId;
 
 impl Engine {
+    /// Record a commit-only transaction on a runtime-owned, invariant-valid engine.
+    ///
+    /// The runtime calls this only after validating the complete batch and all
+    /// transaction and queue bounds.
+    pub(crate) fn apply_commit_only(&mut self, transaction: TransactionId) {
+        self.state.last_transaction = Some(transaction);
+    }
+
     /// Applies a validated mutation batch atomically.
     ///
     /// A failed operation is applied only to a cloned candidate state. The
@@ -18,6 +27,8 @@ impl Engine {
     ///
     /// Returns an error when the batch is invalid for the current retained tree.
     pub fn apply_batch(&mut self, batch: &MutationBatch) -> EngineResult<()> {
+        #[cfg(test)]
+        super::record_engine_state_clone_for_test();
         let mut candidate = self.state.clone();
         candidate.apply_batch(batch)?;
         self.state = candidate;
@@ -59,6 +70,8 @@ impl Engine {
         &mut self,
         evidence: &[(StyleCacheNodeIdentity, StyleLocalVariantContext)],
     ) -> EngineResult<()> {
+        #[cfg(test)]
+        super::record_engine_state_clone_for_test();
         let mut candidate = self.state.clone();
         candidate.replace_style_state_evidence(evidence)?;
         self.state = candidate;
