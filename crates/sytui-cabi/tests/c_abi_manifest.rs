@@ -327,6 +327,16 @@ fn header_documents_pointer_and_concurrent_session_requirements() {
         .join(" ");
     assert!(header.contains("Do not modify input-buffer bytes while a call uses them."));
     assert!(
+        header
+            .contains("True write-only output arguments need not be initialized before the call.")
+    );
+    assert!(header.contains(
+        "the `out` slots passed to `sytui_runtime_create`, `sytui_runtime_open_session`, and `sytui_runtime_open_session_with_size` must be initialized to NULL."
+    ));
+    assert!(header.contains(
+        "The `runtime` slot passed to `sytui_runtime_release` and `session` slot passed to `sytui_session_release` must be initialized to NULL or a live owner pointer returned by the matching create/open function."
+    ));
+    assert!(
         header.contains("Each input byte range must be disjoint from every writable argument.")
     );
     assert!(header.contains(

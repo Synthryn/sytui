@@ -105,6 +105,13 @@ typedef struct SytuiSession SytuiSession;
  *   another or the storage of any runtime or session handle passed to or
  *   consumed by the call. While a call is active, do not modify its input bytes
  *   or access its writable storage through another reference.
+ * - True write-only output arguments need not be initialized before the call.
+ *   Owner pointer output slots are input/output storage, not write-only: the
+ *   `out` slots passed to `sytui_runtime_create`, `sytui_runtime_open_session`,
+ *   and `sytui_runtime_open_session_with_size` must be initialized to NULL.
+ *   The `runtime` slot passed to `sytui_runtime_release` and `session` slot
+ *   passed to `sytui_session_release` must be initialized to NULL or a live
+ *   owner pointer returned by the matching create/open function.
  * - A runtime or session handle used by an operation must remain allocated
  *   until that operation returns. Its matching release call consumes the
  *   handle. Do not release a handle while another call is using it, or
