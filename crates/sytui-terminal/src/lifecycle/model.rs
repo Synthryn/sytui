@@ -1,0 +1,362 @@
+use core::fmt;
+use std::collections::VecDeque;
+use std::time::{Duration, Instant};
+
+use crate::output::OutputState;
+use crate::{
+    AsyncProbeCoordinator, KeyParseError, PlatformError, ProbeCoordinationError, ProbeLimitError,
+    TerminalCapabilities, TerminalIo, TerminalIoError, TerminalPlatform, TerminalScreenGeometry,
+    TerminalScreenMode, TerminalSize,
+};
+
+/// Explicit states used by a terminal session.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum LifecycleState {
+    /// A session has not yet entered terminal modes.
+    New,
+    /// Raw mode is active while alternate-screen setup is pending.
+    RawMode,
+    /// Alternate-screen setup completed while the session is becoming active.
+    AlternateScreen,
+    /// Input and output operations are available.
+    Active,
+    /// Restoration is currently attempting to release terminal modes.
+    Restoring,
+    /// A restore attempt failed and can be retried.
+    RestorePending,
+    /// All modes owned by this session have been restored.
+    Restored,
+    /// A lifecycle operation failed before a usable session was returned.
+    Failed,
+}
+
+/// Session operations named in invalid-state diagnostics.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Operation {
+    /// Read input bytes.
+    Read,
+    /// Write output bytes.
+    Write,
+    /// Flush output bytes.
+    Flush,
+    /// Query and cache terminal dimensions.
+    Resize,
+    /// Restore terminal modes.
+    Restore,
+    /// Reacquire terminal modes after a suspend.
+    Reacquire,
+    /// Enter or leave synchronized output mode.
+    SynchronizedOutput,
+    /// Change cursor visibility.
+    Cursor,
+    /// Admit or update a capability probe.
+    Probe,
+}
+
+/// Bounds applied to one repaint write so input work can regain ownership.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct WritePolicy {
+    /// Maximum bytes accepted by this write operation.
+    pub maximum_bytes: usize,
+    /// Maximum underlying IO write calls before yielding to the caller.
+    pub maximum_writes: usize,
+    /// Milliseconds during which `WouldBlock` writes may be retried.
+    ///
+    /// Zero preserves one underlying IO call per write attempt.
+    pub retry_deadline_ms: u64,
+}
+
+impl WritePolicy {
+    /// Construct a bounded write policy.
+    #[must_use]
+    pub const fn new(maximum_bytes: usize, maximum_writes: usize) -> Self {
+        Self { maximum_bytes, maximum_writes, retry_deadline_ms: 0 }
+    }
+
+    /// Retry `WouldBlock` writes until this bounded deadline, while retaining
+    /// the existing write-call and cancellation limits.
+    #[must_use]
+    pub const fn with_retry_deadline_ms(mut self, retry_deadline_ms: u64) -> Self {
+        self.retry_deadline_ms = retry_deadline_ms;
+        self
+    }
+}
+
+/// Counters returned after one policy-bounded frame write.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct WriteReceipt {
+    /// Number of bytes accepted by the injected IO.
+    pub bytes: usize,
+    /// Number of underlying write calls.
+    pub writes: usize,
+}
+
+#[expect(
+    clippy::disallowed_methods,
+    reason = "A bounded physical-write retry needs a monotonic deadline outside the IO adapter lock."
+)]
+pub(super) fn retry_deadline(retry_deadline_ms: u64) -> Option<Instant> {
+    (retry_deadline_ms > 0)
+        .then(|| Instant::now().checked_add(Duration::from_millis(retry_deadline_ms)))
+        .flatten()
+}
+
+#[expect(
+    clippy::disallowed_methods,
+    reason = "A bounded physical-write retry compares its deadline outside the IO adapter lock."
+)]
+pub(super) fn retry_window_open(deadline: Option<Instant>) -> bool {
+    deadline.is_some_and(|deadline| Instant::now() < deadline)
+}
+
+/// Modes that a session still owns and must restore.
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "Each restore resource is an independent ownership bit."
+)]
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct RestoreIntent {
+    /// Whether raw mode remains owned by the session.
+    pub raw_mode: bool,
+    /// Whether alternate-screen mode remains owned by the session.
+    pub alternate_screen: bool,
+    /// Whether synchronized output still needs its closing control.
+    pub synchronized_output: bool,
+    /// Whether the session hid the cursor and still needs to show it.
+    pub cursor_hidden: bool,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(super) struct SuspendSnapshot {
+    pub(super) intent: RestoreIntent,
+    pub(super) output_fenced: bool,
+}
+
+impl RestoreIntent {
+    pub(super) const fn is_empty(self) -> bool {
+        !self.raw_mode && !self.alternate_screen && !self.synchronized_output && !self.cursor_hidden
+    }
+}
+
+/// Errors while opening a terminal session.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum OpenError {
+    /// The initial size query failed.
+    Size(PlatformError),
+    /// The platform returned an unusable zero dimension.
+    InvalidSize(TerminalSize),
+    /// Raw mode could not be enabled; any failed cleanup is reported too.
+    RawMode {
+        /// The raw-mode setup failure.
+        error: PlatformError,
+        /// The raw-mode restoration failure, if any.
+        raw_mode_restore: Option<PlatformError>,
+    },
+    /// Alternate-screen setup failed; cleanup failures are reported too.
+    AlternateScreen {
+        /// The alternate-screen setup failure.
+        error: PlatformError,
+        /// The alternate-screen restoration failure, if any.
+        alternate_screen_restore: Option<PlatformError>,
+        /// The raw-mode restoration failure, if any.
+        raw_mode_restore: Option<PlatformError>,
+    },
+    /// The configured probe policy could not be admitted.
+    ProbeCoordination(ProbeCoordinationError),
+}
+
+/// Errors while restoring one or more terminal modes.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct RestoreError {
+    pub(super) alternate_screen: Option<PlatformError>,
+    pub(super) raw_mode: Option<PlatformError>,
+    pub(super) output: Option<TerminalIoError>,
+    pub(super) remaining: RestoreIntent,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(super) struct ControlWriteError {
+    pub(super) error: TerminalIoError,
+    pub(super) accepted: usize,
+}
+
+pub(super) const RETRY_SYNCHRONIZED_OUTPUT: u8 = 1;
+pub(super) const RETRY_CURSOR: u8 = 1 << 1;
+pub(super) const RETRY_OUTPUT: u8 = 1 << 2;
+pub(super) const MAX_PROBE_INPUT_QUEUE: usize = 512;
+pub(super) const MAX_PROBE_INPUT_RECORD_BYTES: usize = 16_384;
+pub(super) const MAX_PROBE_INPUT_BYTES: usize = 1_048_576;
+
+impl RestoreError {
+    /// Returns the failed alternate-screen operation, if any.
+    #[must_use]
+    pub const fn alternate_screen(self) -> Option<PlatformError> {
+        self.alternate_screen
+    }
+
+    /// Returns the failed raw-mode operation, if any.
+    #[must_use]
+    pub const fn raw_mode(self) -> Option<PlatformError> {
+        self.raw_mode
+    }
+
+    /// Returns the failed synchronized-output or cursor cleanup, if any.
+    #[must_use]
+    pub const fn output(self) -> Option<TerminalIoError> {
+        self.output
+    }
+
+    /// Returns the modes that remain owned and need a retry.
+    #[must_use]
+    pub const fn remaining(self) -> RestoreIntent {
+        self.remaining
+    }
+}
+
+/// Result of restoring a session.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum RestoreOutcome {
+    /// Both raw mode and alternate-screen ownership were restored now.
+    Restored,
+    /// The session had already restored all owned modes.
+    AlreadyRestored,
+}
+
+/// Errors from operations on an opened terminal session.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum SessionError {
+    /// The operation is not valid in the current lifecycle state.
+    InvalidState {
+        /// Operation that was attempted.
+        operation: Operation,
+        /// State that rejected the operation.
+        state: LifecycleState,
+    },
+    /// The injected byte IO failed.
+    Io(TerminalIoError),
+    /// The injected platform query failed.
+    Platform(PlatformError),
+    /// The platform or parser supplied an unusable terminal size.
+    InvalidSize(TerminalSize),
+    /// The bounded input record was not one supported key.
+    Input(KeyParseError),
+    /// A repaint exceeded its explicit byte or write-call budget.
+    WriteLimitExceeded { bytes: usize, writes: usize },
+    /// A repaint was cancelled after output had started.
+    WriteCancelled,
+    /// A capability probe exceeded its bounded resource policy.
+    Probe(ProbeLimitError),
+    /// Correlated probe coordination rejected an operation.
+    ProbeCoordination(ProbeCoordinationError),
+    /// The bounded session input queue is full.
+    InputQueueFull,
+    /// One queued input record exceeds its resident-byte bound.
+    InputRecordTooLarge { bytes: usize, maximum: usize },
+    /// The total resident input-byte bound is exhausted.
+    InputQueueBytesFull { bytes: usize, maximum: usize },
+    /// A failed multi-chunk graphics transfer fenced this session's output.
+    OutputFenced,
+}
+
+impl fmt::Display for OpenError {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Size(error) => write!(formatter, "terminal size query failed: {error:?}"),
+            Self::InvalidSize(size) => {
+                write!(formatter, "terminal size is invalid: {}x{}", size.columns, size.rows)
+            }
+            Self::RawMode { error, raw_mode_restore } => write!(
+                formatter,
+                "raw mode setup failed: {error:?}; raw restore: {raw_mode_restore:?}"
+            ),
+            Self::AlternateScreen { error, alternate_screen_restore, raw_mode_restore } => write!(
+                formatter,
+                "alternate screen setup failed: {error:?}; alternate restore: {alternate_screen_restore:?}; raw restore: {raw_mode_restore:?}"
+            ),
+            Self::ProbeCoordination(error) => {
+                write!(formatter, "probe coordinator setup failed: {error}")
+            }
+        }
+    }
+}
+
+impl std::error::Error for OpenError {}
+
+impl fmt::Display for RestoreError {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(
+            formatter,
+            "terminal restore failed: alternate={:?}, raw={:?}, output={:?}",
+            self.alternate_screen, self.raw_mode, self.output
+        )
+    }
+}
+
+impl std::error::Error for RestoreError {}
+
+pub(super) fn restore_error_to_session_error(error: RestoreError) -> SessionError {
+    if let Some(error) = error.raw_mode().or(error.alternate_screen()) {
+        SessionError::Platform(error)
+    } else if let Some(error) = error.output() {
+        SessionError::Io(error)
+    } else {
+        SessionError::Platform(PlatformError::Failed)
+    }
+}
+
+impl fmt::Display for SessionError {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::InvalidState { operation, state } => {
+                write!(formatter, "{operation:?} is invalid in {state:?}")
+            }
+            Self::Io(error) => write!(formatter, "terminal IO failed: {error:?}"),
+            Self::Platform(error) => write!(formatter, "terminal platform failed: {error:?}"),
+            Self::InvalidSize(size) => {
+                write!(formatter, "terminal size is invalid: {size:?}")
+            }
+            Self::Input(error) => write!(formatter, "terminal key failed: {error}"),
+            Self::WriteLimitExceeded { bytes, writes } => {
+                write!(
+                    formatter,
+                    "terminal write budget exhausted after {bytes} bytes and {writes} writes"
+                )
+            }
+            Self::WriteCancelled => formatter.write_str("terminal write cancelled"),
+            Self::Probe(error) => write!(formatter, "terminal capability probe rejected: {error}"),
+            Self::ProbeCoordination(error) => {
+                write!(formatter, "terminal capability probe coordination failed: {error}")
+            }
+            Self::InputQueueFull => formatter.write_str("terminal input queue is full"),
+            Self::InputRecordTooLarge { bytes, maximum } => {
+                write!(formatter, "terminal input record is too large: {bytes} > {maximum}")
+            }
+            Self::InputQueueBytesFull { bytes, maximum } => {
+                write!(formatter, "terminal input queue bytes are full: {bytes} > {maximum}")
+            }
+            Self::OutputFenced => formatter
+                .write_str("terminal output is fenced after an interrupted graphics transfer"),
+        }
+    }
+}
+
+impl std::error::Error for SessionError {}
+
+/// A terminal session with all platform and byte IO dependencies injected.
+pub struct TerminalSession<IO: TerminalIo, PLATFORM: TerminalPlatform> {
+    pub(super) io: IO,
+    pub(super) platform: PLATFORM,
+    pub(super) capabilities: TerminalCapabilities,
+    pub(super) size: TerminalSize,
+    pub(super) screen_mode: TerminalScreenMode,
+    pub(super) screen_geometry: TerminalScreenGeometry,
+    pub(super) state: LifecycleState,
+    pub(super) intent: RestoreIntent,
+    pub(super) control_retry: u8,
+    pub(super) output: OutputState,
+    pub(super) output_fenced: bool,
+    pub(super) suspend_snapshot: Option<SuspendSnapshot>,
+    pub(super) probes: Box<AsyncProbeCoordinator>,
+    pub(super) probe_input: VecDeque<crate::TerminalInputEvent>,
+    pub(super) probe_input_bytes: usize,
+}
