@@ -41,6 +41,9 @@ pub(crate) struct SessionState {
     pub(crate) last_failed_commit_requires_recovery: bool,
     pub(crate) output: VecDeque<OutputRecord>,
     pub(crate) maximum_output: usize,
+    pub(crate) maximum_output_records: usize,
+    #[cfg(test)]
+    pub(crate) output_capacity_waiting: bool,
     pub(crate) completed_event_bytes: usize,
     pub(crate) maximum_pending_work_bytes: usize,
     pub(crate) pending_work_bytes: usize,
@@ -92,6 +95,9 @@ impl SessionState {
             last_failed_commit_requires_recovery: false,
             output: VecDeque::new(),
             maximum_output: DEFAULT_OUTPUT_BYTES,
+            maximum_output_records: MAX_PENDING_OUTPUT_RECORDS,
+            #[cfg(test)]
+            output_capacity_waiting: false,
             completed_event_bytes: 0,
             maximum_pending_work_bytes: DEFAULT_PENDING_WORK_BYTES,
             pending_work_bytes: 0,

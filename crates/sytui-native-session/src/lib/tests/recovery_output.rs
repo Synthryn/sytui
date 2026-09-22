@@ -388,6 +388,55 @@ fn partial_output_failure_requires_a_full_repaint_before_incremental_work() {
 }
 
 #[test]
+fn output_queue_backpressure_recovers_after_the_stalled_record_drains() {
+    let output_failure_hook = Arc::new(crate::OutputFailureHook { armed: AtomicBool::new(false) });
+    let session = NativeSession::with_event_limit_and_output_failure_hook(
+        3,
+        Arc::clone(&output_failure_hook),
+    );
+    session.state.lock().expect("state lock").maximum_output_records = 1;
+
+    session.commit_handle(&interactive_root_batch(1)).expect("root commit accepted");
+    assert_eq!(drain_ready_events(&session, 1)[0].transaction, "1");
+    session.commit_handle(&set_child_text_batch(2, "frame two")).expect("child commit accepted");
+    wait_for_output_capacity_backpressure(&session);
+    let root_output = session
+        .drain_output_with_provenance_handle(u32::MAX)
+        .expect("root output drain")
+        .expect("root output record");
+    assert_eq!(root_output.transaction, "1");
+    assert_eq!(drain_ready_events(&session, 1)[0].transaction, "2");
+
+    output_failure_hook.armed.store(true, Ordering::Release);
+    session
+        .commit_handle(&set_child_text_batch(3, "frame three"))
+        .expect("failing commit accepted");
+    wait_for_ready_events(&session);
+    assert_eq!(
+        session.drain_events_handle(1).expect_err("output failure is surfaced").kind(),
+        BindingErrorKind::InvalidState
+    );
+    assert!(session.output_desynchronized_for_test());
+    assert_eq!(session.pending_output_handle().expect("failed queue is cleared"), 0);
+
+    let mut context = full_frame_context("4", "0", 80, 24);
+    context.recovery_of_transaction = Some(String::from("3"));
+    session
+        .commit_with_context_handle(&set_child_text_batch(4, "frame four"), context)
+        .expect("full-frame recovery accepted");
+    assert_eq!(drain_ready_events(&session, 1)[0].transaction, "4");
+    assert!(!session.output_desynchronized_for_test());
+    assert_eq!(session.output_recovery_transaction_handle().expect("recovery clears"), None);
+    let recovery_output = session
+        .drain_output_with_provenance_handle(u32::MAX)
+        .expect("recovery output drain")
+        .expect("recovery output record");
+    assert_eq!(recovery_output.transaction, "4");
+    assert!(!recovery_output.bytes.is_empty());
+    session.dispose_handle().expect("dispose");
+}
+
+#[test]
 #[expect(
     clippy::too_many_lines,
     reason = "Recovery ordering assertions keep the terminal and completion transitions visible."

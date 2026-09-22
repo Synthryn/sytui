@@ -287,11 +287,26 @@ pub(crate) fn execute_commit(
                 signal.notify_all();
                 return;
             }
-            if output_len > guard.maximum_output.saturating_sub(guard.pending_output_bytes()) {
+            if output_len > guard.maximum_output.saturating_sub(guard.pending_output_bytes())
+                || (output_len > 0 && guard.output.len() >= guard.maximum_output_records)
+            {
+                #[cfg(test)]
+                let Ok(mut guard) = signal.wait({
+                    guard.output_capacity_waiting = true;
+                    guard
+                }) else {
+                    release_reserved_completed_event(state, signal, completed_event_bytes);
+                    return;
+                };
+                #[cfg(not(test))]
                 let Ok(guard) = signal.wait(guard) else {
                     release_reserved_completed_event(state, signal, completed_event_bytes);
                     return;
                 };
+                #[cfg(test)]
+                {
+                    guard.output_capacity_waiting = false;
+                }
                 drop(guard);
                 false
             } else {

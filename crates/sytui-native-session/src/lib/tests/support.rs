@@ -33,6 +33,16 @@ pub(super) fn wait_for_ready_events_count(session: &NativeSession, count: usize)
     panic!("native worker did not publish commit completion");
 }
 
+pub(super) fn wait_for_output_capacity_backpressure(session: &NativeSession) {
+    for _ in 0..MAX_WORKER_YIELDS {
+        if session.state.lock().expect("state lock").output_capacity_waiting {
+            return;
+        }
+        std::thread::yield_now();
+    }
+    panic!("native output worker did not wait for queue capacity");
+}
+
 pub(super) fn drain_ready_input(
     session: &NativeSession,
     maximum: u32,
@@ -161,13 +171,17 @@ pub(super) fn child_batch(transaction: u64) -> Vec<u8> {
 }
 
 pub(super) fn update_child_batch(transaction: u64) -> Vec<u8> {
+    set_child_text_batch(transaction, "updated")
+}
+
+pub(super) fn set_child_text_batch(transaction: u64, text: &str) -> Vec<u8> {
     MutationBatch::new(
         CURRENT_PROTOCOL_REVISION,
         vec![
             Mutation::SetText {
                 handle: handle(2),
-                text: BoundedText::try_from_str("updated", sytui_protocol::MAX_TEXT_BYTES)
-                    .expect("updated text"),
+                text: BoundedText::try_from_str(text, sytui_protocol::MAX_TEXT_BYTES)
+                    .expect("child text"),
             },
             Mutation::Commit { transaction: TransactionId::new(transaction).expect("transaction") },
         ],
