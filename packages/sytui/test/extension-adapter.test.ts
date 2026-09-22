@@ -1,3 +1,5 @@
+// Configure an attested private runtime root before the process-boundary module loads.
+import * as privateRuntimeTestSetup from "../../sytui-extension-host/test/private-runtime-setup.ts";
 import { describe, expect, it } from "vitest";
 import { createHash } from "node:crypto";
 import {
@@ -19,6 +21,8 @@ import type {
   ComponentExecutionGate,
   ComponentExecutionGateResult,
 } from "../../sytui-extension-host/src/index.ts";
+
+void privateRuntimeTestSetup;
 
 const RESOURCE_PROFILE = Object.freeze({
   profileId: "sytui.extension-test:0.1",
