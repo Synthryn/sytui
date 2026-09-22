@@ -1,6 +1,7 @@
 export type NativeCleanupJournalOutcome =
   | "disposed"
   | "retained"
+  | "preserved"
   | "busy"
   | "budget"
   | "unknown"
@@ -27,5 +28,7 @@ export interface NativeCleanupJournalHandle {
     inode: bigint,
   ) => NativeCleanupJournalResult;
   readonly finalize: (device: bigint, inode: bigint) => NativeCleanupJournalResult;
+  readonly preserve: (device: bigint, inode: bigint) => NativeCleanupJournalResult;
+  readonly isPreserved: (device: bigint, inode: bigint) => boolean;
   readonly close: () => void;
 }

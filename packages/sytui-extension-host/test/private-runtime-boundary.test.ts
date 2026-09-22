@@ -1226,7 +1226,7 @@ describe("private runtime cleanup boundary", () => {
     },
   );
 
-  for (const phase of ["cleanup"] as const) {
+  for (const phase of ["cleanup", "retry"] as const) {
     for (const replacement of ["regular", "symlink", "hardlink"] as const) {
       it.skipIf(!supportedNodeWorkerRuntime)(
         `preserves a ${replacement} replacement raced into owner-backup ${phase} retirement`,
@@ -1250,7 +1250,7 @@ describe("private runtime cleanup boundary", () => {
             `const root = ${JSON.stringify(runtimeRoot)};`,
             `const phase = ${JSON.stringify(phase)};`,
             `const replacementKind = ${JSON.stringify(replacement)};`,
-            `const { createPrivateRuntimeLease } = await import(${JSON.stringify(runtimeUrl)});`,
+            `const { createPrivateRuntimeLease, reconcilePrivateRuntimeCleanupJournal } = await import(${JSON.stringify(runtimeUrl)});`,
             `const { closePrivateRuntimeQuarantine, createCleanupBudget, removePrivateRuntimeDirectory } = await import(${JSON.stringify(cleanupUrl)});`,
             `const { finishPrivateRuntimeQuarantine, unlinkQuarantineOwnerBackup } = await import(${JSON.stringify(quarantineUrl)});`,
             "const lease = createPrivateRuntimeLease(); if (lease === null) process.exit(71);",
@@ -1263,11 +1263,11 @@ describe("private runtime cleanup boundary", () => {
             "if (quarantine === null) process.exit(74);",
             "const replacementSurvives = !injected ? false : replacementKind === 'regular' ? readFileSync(backupPath, 'utf8') === 'regular-replacement' : replacementKind === 'symlink' ? lstatSync(backupPath).isSymbolicLink() && readlinkSync(backupPath) === sentinelPath && readFileSync(sentinelPath, 'utf8') === 'sentinel-preserved' : lstatSync(backupPath).ino === lstatSync(hardlinkSource).ino && lstatSync(hardlinkSource).nlink === 2;",
             "const stagedOriginal = findStageEntry(); const originalSurvives = (existsSync(retainedPath) && Buffer.compare(readFileSync(retainedPath), ownerBytes) === 0) || (stagedOriginal !== null && Buffer.compare(readFileSync(stagedOriginal), ownerBytes) === 0);",
-            "const racedFinishRejected = phase === 'cleanup' ? !removal.removed : !retryFinish;",
+            "const terminalReported = phase === 'cleanup' ? !removal.removed : !retryFinish; const pendingJournalOutcome = reconcilePrivateRuntimeCleanupJournal();",
             "const stageEntriesAfterRace = readdirSync(quarantine.parent).filter((name) => name.startsWith('.sytui-owner-backup-remove-')).length;",
             "fs.fstatSync = originalFstat; syncBuiltinESMExports();",
-            "unlinkSync(backupPath); if (existsSync(retainedPath)) renameSync(retainedPath, quarantine.ownerBackup); const backupFinished = unlinkQuarantineOwnerBackup(quarantine, createCleanupBudget(4096, 60_000)); const finished = phase === 'cleanup' ? finishPrivateRuntimeQuarantine(quarantine, createCleanupBudget(4096, 60_000)) : backupFinished;",
-            "const snapshot = { injected, racedFinishRejected, replacementSurvives, originalSurvives, stageEntriesAfterRace, finished, parentMissing: !existsSync(quarantine.parent), sentinel: readFileSync(sentinelPath, 'utf8'), hardlinkSourceExists: existsSync(hardlinkSource) };",
+            "unlinkSync(backupPath); if (existsSync(retainedPath)) renameSync(retainedPath, quarantine.ownerBackup); const stagedOriginal = findStageEntry(); if (stagedOriginal !== null) unlinkSync(stagedOriginal); const backupFinished = unlinkQuarantineOwnerBackup(quarantine, createCleanupBudget(4096, 60_000)); const recoveredJournalOutcome = reconcilePrivateRuntimeCleanupJournal(); const finished = phase === 'cleanup' ? finishPrivateRuntimeQuarantine(quarantine, createCleanupBudget(4096, 60_000)) : backupFinished;",
+            "const snapshot = { injected, terminalReported, pendingJournalOutcome, replacementSurvives, originalSurvives, stageEntriesAfterRace, backupFinished, recoveredJournalOutcome, finished, parentMissing: !existsSync(quarantine.parent), sentinel: readFileSync(sentinelPath, 'utf8'), hardlinkSourceExists: existsSync(hardlinkSource) };",
             "closePrivateRuntimeQuarantine(quarantine); rmSync(root, { recursive: true, force: true }); process.stdout.write(JSON.stringify(snapshot));",
           ].join("\n");
           try {
@@ -1285,12 +1285,15 @@ describe("private runtime cleanup boundary", () => {
             expect(result.stdout).toBe(
               JSON.stringify({
                 injected: true,
-                racedFinishRejected: true,
+                terminalReported: true,
+                pendingJournalOutcome: "preserved",
                 replacementSurvives: true,
                 originalSurvives: true,
                 stageEntriesAfterRace: 1,
-                finished: false,
-                parentMissing: false,
+                backupFinished: true,
+                recoveredJournalOutcome: "disposed",
+                finished: true,
+                parentMissing: phase === "cleanup",
                 sentinel: "sentinel-preserved",
                 hardlinkSourceExists: true,
               }),
@@ -1303,7 +1306,7 @@ describe("private runtime cleanup boundary", () => {
     }
   }
 
-  for (const phase of ["cleanup"] as const) {
+  for (const phase of ["cleanup", "retry"] as const) {
     for (const replacement of ["regular", "symlink", "hardlink"] as const) {
       it.skipIf(!supportedNodeWorkerRuntime)(
         `preserves a ${replacement} stage-entry replacement before native owner-backup removal during ${phase}`,
@@ -1327,7 +1330,7 @@ describe("private runtime cleanup boundary", () => {
             `const root = ${JSON.stringify(runtimeRoot)};`,
             `const phase = ${JSON.stringify(phase)};`,
             `const replacementKind = ${JSON.stringify(replacement)};`,
-            `const { createPrivateRuntimeLease } = await import(${JSON.stringify(runtimeUrl)});`,
+            `const { createPrivateRuntimeLease, reconcilePrivateRuntimeCleanupJournal } = await import(${JSON.stringify(runtimeUrl)});`,
             `const { closePrivateRuntimeQuarantine, createCleanupBudget, removePrivateRuntimeDirectory } = await import(${JSON.stringify(cleanupUrl)});`,
             `const { finishPrivateRuntimeQuarantine, unlinkQuarantineOwnerBackup } = await import(${JSON.stringify(quarantineUrl)});`,
             "const lease = createPrivateRuntimeLease(); if (lease === null) process.exit(71);",
@@ -1339,10 +1342,10 @@ describe("private runtime cleanup boundary", () => {
             "fs.fstatSync = (fd, ...args) => { const stats = originalFstat(fd, ...args); const stageEntry = findStageEntry(); if (!injected && stageEntry !== null && stats.dev === ownerIdentity.dev && stats.ino === ownerIdentity.ino) { injected = true; stageEntryPath = stageEntry; renameSync(stageEntryPath, savedOriginal); if (replacementKind === 'regular') writeFileSync(stageEntryPath, 'regular-replacement', { mode: 0o600 }); else if (replacementKind === 'symlink') symlinkSync(sentinelPath, stageEntryPath); else linkSync(hardlinkSource, stageEntryPath); } return stats; }; syncBuiltinESMExports();",
             "if (phase === 'cleanup') { removal = removePrivateRuntimeDirectory(lease.directory, lease, lease.lockDescriptor, createCleanupBudget(4096, 60_000), null, ownerBytes); quarantine = removal.quarantine; } else { retryFinish = unlinkQuarantineOwnerBackup(quarantine, createCleanupBudget(4096, 60_000)); }",
             "if (quarantine === null) process.exit(73);",
-            "const rejected = phase === 'cleanup' ? !removal.removed : !retryFinish; const replacementSurvives = replacementKind === 'regular' ? readFileSync(stageEntryPath, 'utf8') === 'regular-replacement' : replacementKind === 'symlink' ? lstatSync(stageEntryPath).isSymbolicLink() && readlinkSync(stageEntryPath) === sentinelPath && readFileSync(sentinelPath, 'utf8') === 'sentinel-preserved' : lstatSync(stageEntryPath).ino === lstatSync(hardlinkSource).ino && lstatSync(hardlinkSource).nlink === 2; const originalSurvives = existsSync(savedOriginal) && Buffer.compare(readFileSync(savedOriginal), ownerBytes) === 0;",
-            "fs.fstatSync = originalFstat; syncBuiltinESMExports(); unlinkSync(stageEntryPath); renameSync(savedOriginal, stageEntryPath);",
-            "const backupRecovered = unlinkQuarantineOwnerBackup(quarantine, createCleanupBudget(4096, 60_000)); const recovered = phase === 'cleanup' ? backupRecovered && finishPrivateRuntimeQuarantine(quarantine, createCleanupBudget(4096, 60_000)) : backupRecovered;",
-            "const snapshot = { injected, rejected, replacementSurvives, originalSurvives, backupRecovered, recovered, stageEntryRemains: existsSync(stageEntryPath), parentMissing: !existsSync(quarantine.parent), sentinel: readFileSync(sentinelPath, 'utf8'), hardlinkSourceExists: existsSync(hardlinkSource) };",
+            "const terminalReported = phase === 'cleanup' ? !removal.removed : retryFinish; const replacementSurvives = replacementKind === 'regular' ? readFileSync(stageEntryPath, 'utf8') === 'regular-replacement' : replacementKind === 'symlink' ? lstatSync(stageEntryPath).isSymbolicLink() && readlinkSync(stageEntryPath) === sentinelPath && readFileSync(sentinelPath, 'utf8') === 'sentinel-preserved' : lstatSync(stageEntryPath).ino === lstatSync(hardlinkSource).ino && lstatSync(hardlinkSource).nlink === 2; const originalSurvives = existsSync(savedOriginal) && Buffer.compare(readFileSync(savedOriginal), ownerBytes) === 0; const pendingJournalOutcome = reconcilePrivateRuntimeCleanupJournal();",
+            "fs.fstatSync = originalFstat; syncBuiltinESMExports(); unlinkSync(stageEntryPath); unlinkSync(savedOriginal);",
+            "const backupRecovered = unlinkQuarantineOwnerBackup(quarantine, createCleanupBudget(4096, 60_000)); const recoveredJournalOutcome = reconcilePrivateRuntimeCleanupJournal(); const recovered = phase === 'cleanup' ? backupRecovered && finishPrivateRuntimeQuarantine(quarantine, createCleanupBudget(4096, 60_000)) : backupRecovered;",
+            "const snapshot = { injected, terminalReported, pendingJournalOutcome, replacementSurvives, originalSurvives, backupRecovered, recoveredJournalOutcome, recovered, stageEntryRemains: existsSync(stageEntryPath), parentMissing: !existsSync(quarantine.parent), sentinel: readFileSync(sentinelPath, 'utf8'), hardlinkSourceExists: existsSync(hardlinkSource) };",
             "closePrivateRuntimeQuarantine(quarantine); rmSync(root, { recursive: true, force: true }); process.stdout.write(JSON.stringify(snapshot));",
           ].join("\n");
           try {
@@ -1360,13 +1363,15 @@ describe("private runtime cleanup boundary", () => {
             expect(result.stdout).toBe(
               JSON.stringify({
                 injected: true,
-                rejected: true,
+                terminalReported: true,
+                pendingJournalOutcome: "preserved",
                 replacementSurvives: true,
                 originalSurvives: true,
-                backupRecovered: false,
-                recovered: false,
-                stageEntryRemains: true,
-                parentMissing: false,
+                backupRecovered: true,
+                recoveredJournalOutcome: "disposed",
+                recovered: true,
+                stageEntryRemains: false,
+                parentMissing: phase === "cleanup",
                 sentinel: "sentinel-preserved",
                 hardlinkSourceExists: true,
               }),

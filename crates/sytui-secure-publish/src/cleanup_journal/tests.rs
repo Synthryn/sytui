@@ -200,6 +200,34 @@ fn reserve_commit_and_finalize_are_durable() {
 }
 
 #[test]
+fn preserved_stage_is_durable_nonblocking_and_clears_after_manual_removal() {
+    let case = Case::new("preserved");
+    let stage = case.remove_stage("preserved");
+    let identity = fs::metadata(&stage).expect("stage identity");
+    let mut transaction = begin_cleanup_journal(&case.root).expect("open transaction");
+    assert_eq!(transaction.reconcile().outcome, CleanupJournalOutcome::Retained);
+    assert_eq!(
+        transaction.preserve(identity.dev(), identity.ino()).outcome,
+        CleanupJournalOutcome::Preserved
+    );
+    assert!(transaction.is_preserved(identity.dev(), identity.ino()));
+    drop(transaction);
+
+    let mut resumed = begin_cleanup_journal(&case.root).expect("reopen preserved transaction");
+    assert_eq!(resumed.reconcile().outcome, CleanupJournalOutcome::Preserved);
+    assert_eq!(resumed.journal.live.len(), 1);
+    assert!(resumed.is_preserved(identity.dev(), identity.ino()));
+    assert_eq!(
+        resumed.reserve(CleanupStageKind::OwnerBackup).outcome,
+        CleanupJournalOutcome::Retained
+    );
+    fs::remove_dir_all(&stage).expect("manual recovery removes preserved stage");
+    assert_eq!(resumed.reconcile().outcome, CleanupJournalOutcome::Disposed);
+    assert!(resumed.journal.live.is_empty());
+    assert!(resumed.journal.reserved.is_empty());
+}
+
+#[test]
 fn migrates_one_recognized_stage_per_durable_pass() {
     let case = Case::new("migration");
     let first = case.remove_stage("first");
@@ -420,6 +448,7 @@ fn resumes_a_journal_larger_than_one_operation_budget() {
             device: index as u64 + 1,
             inode: index as u64 + 1,
             directory: true,
+            preserved: false,
         })
         .collect();
     transaction.publish().expect("publish oversized journal");

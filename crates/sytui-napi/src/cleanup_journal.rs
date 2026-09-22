@@ -110,6 +110,27 @@ impl NativeCleanupJournalTransaction {
         }
     }
 
+    /// Preserve one ambiguous stage for explicit manual recovery.
+    #[napi]
+    pub fn preserve(&mut self, device: String, inode: String) -> NativeCleanupJournalResult {
+        let (Ok(device), Ok(inode)) = (device.parse::<u64>(), inode.parse::<u64>()) else {
+            return inactive_result(CleanupJournalOutcome::Unknown);
+        };
+        match self.inner.as_mut() {
+            Some(transaction) => native_result(transaction.preserve(device, inode)),
+            None => inactive_result(self.initial),
+        }
+    }
+
+    /// Check the durable manual-recovery marker for one exact stage identity.
+    #[napi]
+    pub fn is_preserved(&self, device: String, inode: String) -> bool {
+        let (Ok(device), Ok(inode)) = (device.parse::<u64>(), inode.parse::<u64>()) else {
+            return false;
+        };
+        self.inner.as_ref().is_some_and(|transaction| transaction.is_preserved(device, inode))
+    }
+
     /// Release the held process and filesystem locks.
     #[napi]
     pub fn close(&mut self) {

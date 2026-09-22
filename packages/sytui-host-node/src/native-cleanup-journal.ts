@@ -9,6 +9,7 @@ import type {
 const OUTCOMES = new Set<string>([
   "disposed",
   "retained",
+  "preserved",
   "busy",
   "budget",
   "unknown",
@@ -87,6 +88,8 @@ export function loadedNativeCleanupJournal(
     const reserve = method(value, "reserve");
     const commit = method(value, "commit");
     const finalize = method(value, "finalize");
+    const preserve = method(value, "preserve");
+    const isPreserved = method(value, "isPreserved");
     const close = method(value, "close");
     if (
       !isOutcome(outcome) ||
@@ -95,6 +98,8 @@ export function loadedNativeCleanupJournal(
       reserve === null ||
       commit === null ||
       finalize === null ||
+      preserve === null ||
+      isPreserved === null ||
       close === null
     ) {
       throw invalidArtifact(artifactPath, "the artifact returned an invalid cleanup journal");
@@ -138,6 +143,29 @@ export function loadedNativeCleanupJournal(
           ]),
           artifactPath,
         );
+      },
+      preserve: (device: bigint, inode: bigint): NativeCleanupJournalResult => {
+        requireOpen();
+        return result(
+          Reflect.apply(preserve, value, [
+            identity(device, artifactPath),
+            identity(inode, artifactPath),
+          ]),
+          artifactPath,
+        );
+      },
+      isPreserved: (device: bigint, inode: bigint): boolean => {
+        requireOpen();
+        const answer = Reflect.apply(isPreserved, value, [
+          identity(device, artifactPath),
+          identity(inode, artifactPath),
+        ]);
+        if (typeof answer !== "boolean")
+          throw invalidArtifact(
+            artifactPath,
+            "the artifact returned an invalid preservation marker",
+          );
+        return answer;
       },
       close: (): void => {
         if (closed) return;

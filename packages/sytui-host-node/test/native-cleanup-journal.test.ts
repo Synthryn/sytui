@@ -31,6 +31,18 @@ class FakeCleanupJournal {
     };
   }
 
+  preserve(device: unknown, inode: unknown): unknown {
+    return {
+      outcome: device === "10" && inode === "20" ? "preserved" : "conflict",
+      reserved: 0,
+      live: 1,
+    };
+  }
+
+  isPreserved(device: unknown, inode: unknown): unknown {
+    return device === "10" && inode === "20";
+  }
+
   close(): void {
     this.closed = true;
   }
@@ -49,6 +61,12 @@ describe("native cleanup journal adapter", () => {
       live: 1,
     });
     expect(journal.finalize(10n, 20n)).toEqual({ outcome: "disposed", reserved: 0, live: 0 });
+    expect(journal.preserve(10n, 20n)).toEqual({
+      outcome: "preserved",
+      reserved: 0,
+      live: 1,
+    });
+    expect(journal.isPreserved(10n, 20n)).toBe(true);
     journal.close();
     expect(() => journal.reconcile()).toThrow("closed");
   });

@@ -29,6 +29,8 @@ import {
   closePrivateRuntimeCleanupStage,
   commitPrivateRuntimeCleanupStage,
   finalizeHeldPrivateRuntimeCleanupStage,
+  isPrivateRuntimeCleanupStagePreserved,
+  preservePrivateRuntimeCleanupStage,
   reservePrivateRuntimeCleanupStage,
   rollbackPrivateRuntimeCleanupStage,
 } from "./private-runtime-cleanup-journal.ts";
@@ -284,6 +286,8 @@ function removeRetiredOwnerBackupStage(
       !samePrivateRuntimeIdentity(retainedStage, stageStats.dev, stageStats.ino)
     )
       return false;
+    if (isPrivateRuntimeCleanupStagePreserved(journal, retainedStage.dev, retainedStage.ino))
+      return true;
     consumeCleanupBudget(budget);
     descriptor = openSync(stageEntry, constants.O_RDONLY | PRIVATE_RUNTIME_NOFOLLOW);
     const stats = fstatSync(descriptor, { bigint: false });
@@ -361,12 +365,17 @@ function removeRetiredOwnerBackupStageEntry(
       stageStats.ino,
       budget,
     );
-    if (
-      removal.outcome !== "removed" ||
-      removal.device !== BigInt(retained.dev) ||
-      removal.inode !== BigInt(retained.ino)
-    )
+    if (removal.outcome !== "removed") {
+      if (
+        removal.outcome === "retryable" ||
+        removal.outcome === "conflict" ||
+        removal.outcome === "unsupported"
+      )
+        return preservePrivateRuntimeCleanupStage(journal, stageStats.dev, stageStats.ino);
       return false;
+    }
+    if (removal.device !== BigInt(retained.dev) || removal.inode !== BigInt(retained.ino))
+      return preservePrivateRuntimeCleanupStage(journal, stageStats.dev, stageStats.ino);
     const removed = fstatSync(descriptor, { bigint: false });
     if (!isPrivateRuntimeLockStats(removed, true) || pathExists(stageEntry, budget)) return false;
     syncOwnerBackupDirectory(stageDirectory, stageDirectoryDescriptor, budget);

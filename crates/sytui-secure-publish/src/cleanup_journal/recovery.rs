@@ -40,8 +40,12 @@ impl CleanupJournalTransaction {
     /// Reserve capacity before one recognized stage is created.
     pub fn reserve(&mut self, kind: CleanupStageKind) -> CleanupJournalResult {
         let reconciled = self.reconcile_inner();
-        if !matches!(reconciled, CleanupJournalOutcome::Disposed | CleanupJournalOutcome::Retained)
-        {
+        if !matches!(
+            reconciled,
+            CleanupJournalOutcome::Disposed
+                | CleanupJournalOutcome::Retained
+                | CleanupJournalOutcome::Preserved
+        ) {
             return self.result(reconciled);
         }
         let Some(total) = self.journal.reserved.len().checked_add(self.journal.live.len()) else {
@@ -127,6 +131,36 @@ impl CleanupJournalTransaction {
         self.result(outcome)
     }
 
+    /// Mark one exact live stage as terminally preserved for manual recovery.
+    pub fn preserve(&mut self, device: u64, inode: u64) -> CleanupJournalResult {
+        let Some(index) = self
+            .journal
+            .live
+            .iter()
+            .position(|stage| stage.device == device && stage.inode == inode)
+        else {
+            return self.result(CleanupJournalOutcome::Conflict);
+        };
+        if self.journal.live[index].preserved {
+            return self.result(CleanupJournalOutcome::Preserved);
+        }
+        self.journal.live[index].preserved = true;
+        self.journal.cursor = None;
+        match self.publish() {
+            Ok(()) => self.result(CleanupJournalOutcome::Preserved),
+            Err(outcome) => self.result(outcome),
+        }
+    }
+
+    /// Check whether an exact live stage has a durable manual-recovery marker.
+    #[must_use]
+    pub fn is_preserved(&self, device: u64, inode: u64) -> bool {
+        self.journal
+            .live
+            .iter()
+            .any(|stage| stage.device == device && stage.inode == inode && stage.preserved)
+    }
+
     fn reconcile_inner(&mut self) -> CleanupJournalOutcome {
         if self.validate_authority().is_err() {
             return CleanupJournalOutcome::Unknown;
@@ -164,15 +198,19 @@ impl CleanupJournalTransaction {
                 return outcome;
             }
         }
-        let mut changed = false;
+        let mut changed = self.remove_missing_preserved_stages();
         while !self.journal.live.is_empty() {
             let index = self
                 .journal
                 .live
                 .iter()
                 .enumerate()
+                .filter(|(_, stage)| !stage.preserved)
                 .max_by_key(|(_, stage)| Path::new(&stage.relative_path).components().count())
-                .map_or(0, |(index, _)| index);
+                .map(|(index, _)| index);
+            let Some(index) = index else {
+                break;
+            };
             if let Err(outcome) = budget.consume() {
                 return if changed { self.publish().err().unwrap_or(outcome) } else { outcome };
             }
@@ -203,12 +241,41 @@ impl CleanupJournalTransaction {
         }
         if changed {
             match self.publish() {
+                Ok(()) if self.journal.live.iter().any(|stage| stage.preserved) => {
+                    CleanupJournalOutcome::Preserved
+                }
                 Ok(()) => CleanupJournalOutcome::Disposed,
                 Err(outcome) => outcome,
             }
+        } else if self.journal.live.iter().any(|stage| stage.preserved) {
+            CleanupJournalOutcome::Preserved
         } else {
             CleanupJournalOutcome::Disposed
         }
+    }
+
+    fn remove_missing_preserved_stages(&mut self) -> bool {
+        let mut changed = false;
+        for index in (0..self.journal.live.len()).rev() {
+            if !self.journal.live[index].preserved {
+                continue;
+            }
+            let stage = &self.journal.live[index];
+            let path = self.root_path.join(&stage.relative_path);
+            if matches!(
+                fs::symlink_metadata(path),
+                Err(error) if error.kind() == std::io::ErrorKind::NotFound
+            ) {
+                let removed = self.journal.live.remove(index);
+                if self.journal.cursor.as_ref().is_some_and(|cursor| {
+                    cursor.device == removed.device && cursor.inode == removed.inode
+                }) {
+                    self.journal.cursor = None;
+                }
+                changed = true;
+            }
+        }
+        changed
     }
 
     fn migrate_candidate(
@@ -243,6 +310,20 @@ impl CleanupJournalTransaction {
         let Some(stage) = self.journal.live.get(index).cloned() else {
             return CleanupJournalOutcome::Conflict;
         };
+        if stage.preserved {
+            let path = self.root_path.join(&stage.relative_path);
+            return match fs::symlink_metadata(path) {
+                Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+                    self.journal.live.remove(index);
+                    self.journal.cursor = None;
+                    match self.publish() {
+                        Ok(()) => CleanupJournalOutcome::Disposed,
+                        Err(outcome) => outcome,
+                    }
+                }
+                Ok(_) | Err(_) => CleanupJournalOutcome::Preserved,
+            };
+        }
         self.journal.cursor = Some(CleanupCursor { device: stage.device, inode: stage.inode });
         if let Err(outcome) = self.publish() {
             return outcome;
@@ -312,6 +393,13 @@ impl CleanupJournalTransaction {
         budget: &CleanupBudget,
     ) -> Result<Vec<StageCandidate>, CleanupJournalOutcome> {
         let mut candidates = Vec::new();
+        let preserved_paths = self
+            .journal
+            .live
+            .iter()
+            .filter(|stage| stage.preserved)
+            .map(|stage| stage.relative_path.as_str())
+            .collect::<HashSet<_>>();
         for entry in fs::read_dir(&self.root_path).map_err(|_| CleanupJournalOutcome::Unknown)? {
             budget.check_time()?;
             let entry = entry.map_err(|_| CleanupJournalOutcome::Unknown)?;
@@ -320,6 +408,9 @@ impl CleanupJournalTransaction {
                 return Err(CleanupJournalOutcome::Unknown);
             };
             if protocol_root_entry(name) {
+                continue;
+            }
+            if is_preserved_path(&self.root_path, &entry.path(), &preserved_paths) {
                 continue;
             }
             if let Some(kind) = root_stage_kind(name)? {
@@ -331,6 +422,7 @@ impl CleanupJournalTransaction {
                         &candidate.path,
                         budget,
                         &mut candidates,
+                        &preserved_paths,
                     )?;
                 }
                 continue;
@@ -345,6 +437,7 @@ impl CleanupJournalTransaction {
                     &mut candidates,
                     0,
                     name.starts_with(QUARANTINE_PREFIX),
+                    &preserved_paths,
                 )?;
             }
         }
@@ -367,6 +460,7 @@ pub(super) fn scan_nested_stages(
     candidates: &mut Vec<StageCandidate>,
     depth: usize,
     quarantine: bool,
+    preserved_paths: &HashSet<&str>,
 ) -> Result<(), CleanupJournalOutcome> {
     if depth > 64 {
         return Err(CleanupJournalOutcome::Unknown);
@@ -382,6 +476,9 @@ pub(super) fn scan_nested_stages(
         let Some(name) = name.to_str() else {
             return Err(CleanupJournalOutcome::Unknown);
         };
+        if is_preserved_path(root, &entry.path(), preserved_paths) {
+            continue;
+        }
         if let Some(kind) = nested_stage_kind(name, quarantine && depth == 0)? {
             admit_candidate(stage_candidate(root, &entry.path(), kind)?, budget, candidates)?;
         } else if name.starts_with(TRASH_RECEIPT_STAGE_PREFIX) {
@@ -397,7 +494,15 @@ pub(super) fn scan_nested_stages(
             let entry_metadata =
                 fs::symlink_metadata(entry.path()).map_err(|_| CleanupJournalOutcome::Unknown)?;
             if depth == 0 && entry_metadata.is_dir() && matches!(name, "payload" | ".sytui-trash") {
-                scan_nested_stages(root, &entry.path(), budget, candidates, depth + 1, quarantine)?;
+                scan_nested_stages(
+                    root,
+                    &entry.path(),
+                    budget,
+                    candidates,
+                    depth + 1,
+                    quarantine,
+                    preserved_paths,
+                )?;
             }
         }
     }
@@ -409,6 +514,7 @@ pub(super) fn scan_ownerless_nested_removals(
     ownerless: &Path,
     budget: &CleanupBudget,
     candidates: &mut Vec<StageCandidate>,
+    preserved_paths: &HashSet<&str>,
 ) -> Result<(), CleanupJournalOutcome> {
     let directory = ownerless.join("directory");
     let metadata = match fs::symlink_metadata(&directory) {
@@ -426,6 +532,9 @@ pub(super) fn scan_ownerless_nested_removals(
         let Some(name) = name.to_str() else {
             return Err(CleanupJournalOutcome::Unknown);
         };
+        if is_preserved_path(root, &entry.path(), preserved_paths) {
+            continue;
+        }
         let Some(kind) = nested_stage_kind(name, false)? else {
             return Err(CleanupJournalOutcome::Unknown);
         };
@@ -435,6 +544,13 @@ pub(super) fn scan_ownerless_nested_removals(
         admit_candidate(stage_candidate(root, &entry.path(), kind)?, budget, candidates)?;
     }
     Ok(())
+}
+
+fn is_preserved_path(root: &Path, path: &Path, preserved_paths: &HashSet<&str>) -> bool {
+    path.strip_prefix(root)
+        .ok()
+        .and_then(Path::to_str)
+        .is_some_and(|relative_path| preserved_paths.contains(relative_path))
 }
 
 pub(super) fn stage_candidate(
@@ -463,6 +579,7 @@ pub(super) fn stage_candidate(
             device: metadata.dev(),
             inode: metadata.ino(),
             directory,
+            preserved: false,
         },
     })
 }

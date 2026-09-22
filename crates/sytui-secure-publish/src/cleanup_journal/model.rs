@@ -43,6 +43,7 @@ pub(super) static TEMP_SEQUENCE: AtomicU64 = AtomicU64::new(0);
 pub enum CleanupJournalOutcome {
     Disposed,
     Retained,
+    Preserved,
     Busy,
     Budget,
     Unknown,
@@ -58,6 +59,7 @@ impl CleanupJournalOutcome {
         match self {
             Self::Disposed => "disposed",
             Self::Retained => "retained",
+            Self::Preserved => "preserved",
             Self::Busy => "busy",
             Self::Budget => "budget",
             Self::Unknown => "unknown",
@@ -114,6 +116,16 @@ pub(super) struct LiveStage {
     pub(super) device: u64,
     pub(super) inode: u64,
     pub(super) directory: bool,
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub(super) preserved: bool,
+}
+
+#[expect(
+    clippy::trivially_copy_pass_by_ref,
+    reason = "Serde skip predicates receive borrowed fields."
+)]
+fn is_false(value: &bool) -> bool {
+    !value
 }
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
