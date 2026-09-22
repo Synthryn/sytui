@@ -10,6 +10,7 @@ from sytui_reconciler import (
     command_event_batch,
     component,
     focus_event_batch,
+    input,
     key_event_batch,
     small_scene,
     text,
@@ -86,6 +87,33 @@ class ReconcilerTests(unittest.TestCase):
         self.assertEqual(second.handles["root/key:a"].node, 2)
         self.assertEqual([operation["kind"] for operation in second.operations], ["set-text", "append", "commit"])
         self.assertEqual(second.batch[0:4], NATIVE_WIRE_MUTATION_MAGIC)
+
+    def test_input_helper_matches_direct_element_and_uses_input_lowering(self):
+        element = input("Search", key="query", placeholder="Search")
+        direct = Element("input", {"value": "Search", "placeholder": "Search"}, (), "query")
+        self.assertEqual(element, direct)
+        self.assertEqual(input(42).props["value"], "42")
+
+        result = Reconciler(session_id=7).reconcile(view(element))
+        direct_result = Reconciler(session_id=7).reconcile(view(direct))
+        self.assertEqual(result.operations, direct_result.operations)
+
+        handle = result.handles["root/key:query"]
+        self.assertIn(
+            {
+                "kind": "create-text",
+                "handle": handle,
+                "parent": result.handles["root"],
+                "text": "Search",
+            },
+            result.operations,
+        )
+        self.assertTrue(
+            any(
+                operation["kind"] == "set-property" and operation["name"] == "placeholder"
+                for operation in result.operations
+            )
+        )
 
     def test_keyed_kind_replacement_deletes_the_old_native_handle(self):
         reconciler = Reconciler(session_id=7)
@@ -398,6 +426,22 @@ class ReconcilerTests(unittest.TestCase):
         with self.assertRaises(ReconcilerError):
             reconciler.reconcile(Element("custom-paint", {"customPaint": {}}))
         self.assertEqual(session.batches, [])
+
+    @unittest.skipUnless(_native is not None, "build the PyO3 wheel for native smoke")
+    def test_native_session_accepts_input_helper(self):
+        session = _native.create_session(80, 24)
+        result = Reconciler(session).reconcile(view(input("Search", key="query")))
+
+        self.assertTrue(result.receipt.accepted)
+        snapshot = session.snapshot()
+        self.assertIsNotNone(snapshot)
+        self.assertTrue(
+            any(
+                node["kind"] == "text" and node.get("text") == "Search"
+                for node in snapshot["scene"]["nodes"]
+            )
+        )
+        session.close()
 
     @unittest.skipUnless(_native is not None, "build the PyO3 wheel for native smoke")
     def test_native_session_accepts_fixture_and_dispatches_keyboard(self):

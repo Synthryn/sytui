@@ -53,7 +53,7 @@ mutation bytes consumed by the native session. Layout, styles, input routing,
 and cell/frame behavior remain Rust-owned:
 
 ```python
-from sytui_reconciler import Reconciler, State, small_scene, text, view
+from sytui_reconciler import Reconciler, State, input, small_scene, text, view
 
 state = State("ready")
 reconciler = Reconciler(session)
@@ -61,8 +61,10 @@ reconciler.reconcile(small_scene(state.value))
 ```
 
 The reconciler lowers bounded scalar props and structured style maps into the
-native property/style mutations. Scalar props may be `None`, booleans,
-signed 64-bit integers, or text; supported `style.layout`, `style.paint`, and
+native property/style mutations. Use `input(value, key=None, **props)` for the
+existing input-kind text lowering; direct `Element("input", {"value": ...})`
+construction remains supported. Scalar props may be `None`, booleans, signed
+64-bit integers, or text; supported `style.layout`, `style.paint`, and
 `style.interaction` fields are validated and flattened, while unknown keys and
 malformed values fail before submission:
 
@@ -70,6 +72,7 @@ malformed values fail before submission:
 reconciler.reconcile(
     view(
         text("Ready"),
+        input("Search", key="query", placeholder="Search"),
         enabled=True,
         style={
             "layout": {"direction": "row", "gap": 1},

@@ -98,6 +98,12 @@ def text(value: str, key: Optional[str] = None, **props: Any) -> Element:
     return Element("text", {"text": value, **props}, (), key)
 
 
+def input(value: str, key: Optional[str] = None, **props: Any) -> Element:
+    if not isinstance(value, str):
+        value = str(value)
+    return Element("input", {"value": value, **props}, (), key)
+
+
 def component(render: Callable[[Mapping[str, Any]], Element]) -> Callable[..., Element]:
     """Mark a Python function as a component while retaining its identity."""
 

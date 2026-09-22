@@ -20,6 +20,7 @@ from .reconciler import (
     State,
     component,
     create_component_reconciler,
+    input,
     text,
     view,
 )
@@ -84,6 +85,7 @@ __all__ = [
     "STYLE_ROOT_KEYS",
     "STYLE_SCHEMA",
     "STYLE_SCHEMA_SOURCE",
+    "input",
     "text",
     "view",
 ]
