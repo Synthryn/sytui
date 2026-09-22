@@ -66,7 +66,10 @@ DataGridColumnHeader component.
 ### DataGridColumnHeader
 
 ```tsx
-<DataGridColumnHeader column={{ id: "name", label: "Name", width: "content", resizable: true }} viewportColumns={80} />
+<DataGridColumnHeader
+  column={{ id: "name", label: "Name", width: "content", resizable: true }}
+  viewportColumns={80}
+/>
 ```
 
 Props:

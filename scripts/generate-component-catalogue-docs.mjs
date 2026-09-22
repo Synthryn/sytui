@@ -252,7 +252,7 @@ function renderComponent(component, artifact) {
     .map(
       (example) => `### ${escapeText(example.title)}
 
-${codeBlock("tsx", example.source)}
+${codeBlock("tsx", formatExampleSource(example.source))}
 
 Props:
 
@@ -378,6 +378,57 @@ function checkFiles(files) {
 
 function list(values) {
   return values.length === 0 ? "- None" : values.map((value) => `- ${codeSpan(value)}`).join("\n");
+}
+
+export function formatExampleSource(source) {
+  if (source.length <= 100 || source.includes("\n") || !source.endsWith("/>")) return source;
+  const openingTag = /^<[A-Z][A-Za-z0-9]*/u.exec(source)?.[0];
+  if (openingTag === undefined || !/\s/u.test(source[openingTag.length] ?? "")) return source;
+
+  const attributes = splitJsxAttributes(source.slice(openingTag.length, -2).trim());
+  if (attributes.length < 2) return source;
+  return `${openingTag}\n${attributes.map((attribute) => `  ${attribute}`).join("\n")}\n/>`;
+}
+
+function splitJsxAttributes(source) {
+  const attributes = [];
+  let start = 0;
+  let braceDepth = 0;
+  let quote = null;
+  let escaped = false;
+
+  for (let index = 0; index < source.length; index += 1) {
+    const character = source[index];
+    if (character === undefined) continue;
+    if (quote !== null) {
+      if (escaped) escaped = false;
+      else if (character === "\\") escaped = true;
+      else if (character === quote) quote = null;
+      continue;
+    }
+    if (character === '"' || character === "'" || character === "`") {
+      quote = character;
+      continue;
+    }
+    if (character === "{") {
+      braceDepth += 1;
+      continue;
+    }
+    if (character === "}") {
+      braceDepth -= 1;
+      continue;
+    }
+    if (braceDepth === 0 && /\s/u.test(character)) {
+      attributes.push(source.slice(start, index));
+      while (/\s/u.test(source[index + 1] ?? "")) index += 1;
+      start = index + 1;
+    }
+  }
+
+  if (braceDepth !== 0 || quote !== null) return [source];
+  const lastAttribute = source.slice(start).trim();
+  if (lastAttribute.length > 0) attributes.push(lastAttribute);
+  return attributes;
 }
 
 function codeBlock(language, source) {

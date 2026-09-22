@@ -14,7 +14,12 @@ import { spawnSync } from "node:child_process";
 import { join, resolve } from "node:path";
 import test from "node:test";
 
-import { buildFiles, codeSpan, slugFor } from "./generate-component-catalogue-docs.mjs";
+import {
+  buildFiles,
+  codeSpan,
+  formatExampleSource,
+  slugFor,
+} from "./generate-component-catalogue-docs.mjs";
 
 const ROOT = resolve(import.meta.dirname, "..");
 const COMPONENTS_DIR = resolve(ROOT, "docs/site/reference/components");
@@ -59,10 +64,21 @@ void test("links every component and publishes its metadata and examples", () =>
     const propBlocks = [...page.matchAll(/```json\n([\s\S]*?)\n```/gu)];
     assert.equal(propBlocks.length, component.examples.length, component.name);
     component.examples.forEach((example, exampleIndex) => {
-      assert.match(page, new RegExp(escapeRegExp(example.source), "u"));
+      assert.match(page, new RegExp(escapeRegExp(formatExampleSource(example.source)), "u"));
       assert.deepEqual(JSON.parse(propBlocks[exampleIndex]?.[1] ?? "null"), example.props);
     });
   }
+});
+
+void test("wraps long JSX examples at Oxfmt component-attribute boundaries", () => {
+  const component = manifest.components.find((entry) => entry.name === "DataGridColumnHeader");
+  const source = component?.examples[0]?.source;
+  assert.ok(source);
+  assert.equal(
+    formatExampleSource(source),
+    `<DataGridColumnHeader\n  column={{ id: "name", label: "Name", width: "content", resizable: true }}\n  viewportColumns={80}\n/>`,
+  );
+  assert.equal(formatExampleSource('<Spacer className="grow" />'), '<Spacer className="grow" />');
 });
 
 void test("publishes focused public examples with styling and cookbook recipes", () => {
