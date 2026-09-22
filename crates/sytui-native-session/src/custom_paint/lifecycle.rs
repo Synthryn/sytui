@@ -3,7 +3,11 @@ use super::lowering::{
     materialize_node, materialize_registration, native_node, native_registration,
 };
 use super::validation::{custom_paint_error, parse_revision};
-use super::*;
+use super::{
+    BindingError, CustomPaintGeometry, CustomPaintRegistry, Mutex, NativeCustomPaintNode,
+    NativeCustomPaintNodeRequest, NativeCustomPaintRect, NativeCustomPaintRegistration,
+    NativeCustomPaintRegistrationInput, NativeCustomPaintRegistry, Object,
+};
 
 impl NativeCustomPaintRegistry {
     /// Create an empty registry whose authority is minted by the engine.

@@ -1,4 +1,7 @@
-use super::*;
+use super::{
+    CustomPaintRegistry, HostHandle, JsNumber, JsString, Mutex, ProtocolCustomPaintNodeValue,
+    TransactionId, napi,
+};
 
 #[derive(Debug, Clone)]
 #[cfg_attr(feature = "napi", napi(object))]
