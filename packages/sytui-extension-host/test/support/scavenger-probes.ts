@@ -50,11 +50,12 @@ export async function reclaimOversizedQuarantine(
   let snapshot = initial;
   let previousPayload = scavengerPayloadCount(initial);
   for (let pass = 0; pass < 5; pass += 1) {
-    if (!snapshot.quarantine) break;
+    if (!snapshot.quarantine || previousPayload === 0) break;
     writeScavengerCursorAtPartition(runtimeRoot, partitionForName(quarantineName));
     snapshot = await runOversizedScavenger(source, environment);
     if (snapshot.source) throw new Error("oversized runtime source survived a scavenger pass");
     const payload = scavengerPayloadCount(snapshot);
+    if (payload === 0) break;
     if (payload >= previousPayload)
       throw new Error("oversized quarantine reclamation made no payload progress");
     previousPayload = payload;
@@ -154,4 +155,66 @@ export async function recoverFairScavengerPartitions(
     remaining = snapshot.remainingEntries;
   }
   return remaining;
+}
+
+export async function resolvePreservedOwnerBackupStages(
+  runtimeRoot: string,
+  privateRuntimeUrl: string,
+  cleanupJournalUrl: string,
+  environment: NodeJS.ProcessEnv,
+): Promise<{ readonly resolved: number; readonly remaining: number }> {
+  const source = [
+    'import { lstatSync, readdirSync, rmSync } from "node:fs";',
+    'import { join } from "node:path";',
+    `const root = ${JSON.stringify(runtimeRoot)};`,
+    `const { initializePrivateRuntime } = await import(${JSON.stringify(privateRuntimeUrl)});`,
+    `const { openNativeCleanupJournal } = await import(${JSON.stringify(cleanupJournalUrl)});`,
+    "const journal = openNativeCleanupJournal();",
+    'if (journal.outcome !== "retained") throw new Error("cleanup journal unavailable");',
+    "let resolved = 0;",
+    "try {",
+    "  for (const parentName of readdirSync(root).filter((name) => name.startsWith('sytui-node-worker-quarantine-'))) {",
+    "    const parent = join(root, parentName);",
+    "    for (const stageName of readdirSync(parent).filter((name) => name.startsWith('.sytui-owner-backup-remove-'))) {",
+    "      const stage = join(parent, stageName);",
+    "      const stats = lstatSync(stage);",
+    "      const device = BigInt(stats.dev); const inode = BigInt(stats.ino);",
+    '      if (journal.attestPreserved(device, inode).outcome !== "preserved") throw new Error("manual stage is not attested as preserved");',
+    "      rmSync(stage, { recursive: true });",
+    '      if (journal.finalize(device, inode).outcome !== "disposed") throw new Error("manual stage was not finalized");',
+    "      resolved += 1;",
+    "    }",
+    "  }",
+    "} finally { journal.close(); }",
+    'if (resolved === 0) throw new Error("no preserved owner-backup stage found");',
+    "initializePrivateRuntime();",
+    "const remaining = readdirSync(root).filter((name) => name.startsWith('sytui-node-worker-')).length;",
+    "process.stdout.write(JSON.stringify({ resolved, remaining }));",
+  ].join("\n");
+  const result = await runConcurrentWorkerProbe(source, environment);
+  if (result.status !== 0)
+    throw new Error(`preserved-stage resolution failed: ${describeChildResult(result)}`);
+  if (result.stderr !== "")
+    throw new Error(`preserved-stage resolution wrote stderr: ${describeChildResult(result)}`);
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(result.stdout);
+  } catch (cause: unknown) {
+    throw new Error("preserved-stage resolution returned malformed JSON", { cause });
+  }
+  if (
+    typeof parsed !== "object" ||
+    parsed === null ||
+    !("resolved" in parsed) ||
+    typeof parsed.resolved !== "number" ||
+    !Number.isSafeInteger(parsed.resolved) ||
+    parsed.resolved < 1 ||
+    !("remaining" in parsed) ||
+    typeof parsed.remaining !== "number" ||
+    !Number.isSafeInteger(parsed.remaining) ||
+    parsed.remaining < 0
+  ) {
+    throw new Error("preserved-stage resolution returned an invalid result");
+  }
+  return { resolved: parsed.resolved, remaining: parsed.remaining };
 }

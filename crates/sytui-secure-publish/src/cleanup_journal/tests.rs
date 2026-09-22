@@ -228,6 +228,10 @@ fn preserved_stage_is_durable_nonblocking_and_clears_after_manual_removal() {
         CleanupJournalOutcome::Retained
     );
     fs::remove_dir_all(&stage).expect("manual recovery removes preserved stage");
+    assert_eq!(
+        resumed.finalize(identity.dev(), identity.ino()).outcome,
+        CleanupJournalOutcome::Disposed
+    );
     assert_eq!(resumed.reconcile().outcome, CleanupJournalOutcome::Disposed);
     assert!(resumed.journal.live.is_empty());
     assert!(resumed.journal.reserved.is_empty());

@@ -8,6 +8,7 @@ import { describe, expect, it } from "vitest";
 import { supportsCanonicalNodeVersion } from "../../../scripts/release-package-contract.mjs";
 
 import { PRIVATE_RUNTIME_SCAVENGE_MAX_WORK } from "../src/private-runtime-cleanup.ts";
+import { resolvePreservedOwnerBackupStages } from "./support/scavenger-probes.ts";
 import {
   PRIVATE_RUNTIME_CURSOR_PARTITIONS,
   partitionForName,
@@ -392,17 +393,28 @@ describe("private runtime scavenger progress", () => {
       const cleanupUrl = pathToFileURL(
         fileURLToPath(new URL("../src/private-runtime-cleanup.ts", import.meta.url)),
       ).href;
+      const cleanupJournalUrl = pathToFileURL(
+        fileURLToPath(
+          new URL("../../sytui-host-node/src/native-cleanup-journal-private.ts", import.meta.url),
+        ),
+      ).href;
+      const cleanupProgressUrl = pathToFileURL(
+        fileURLToPath(new URL("../src/private-runtime-cleanup-journal.ts", import.meta.url)),
+      ).href;
       const source = [
         'import fs, { existsSync, readFileSync, writeFileSync } from "node:fs";',
         'import { syncBuiltinESMExports } from "node:module";',
         `const runtimeUrl = ${JSON.stringify(runtimeUrl)};`,
         `const cleanupUrl = ${JSON.stringify(cleanupUrl)};`,
+        `const cleanupJournalUrl = ${JSON.stringify(cleanupJournalUrl)};`,
+        `const cleanupProgressUrl = ${JSON.stringify(cleanupProgressUrl)};`,
         "const originalFsync = fs.fsyncSync;",
         "let allowFailure = false; let forced = false;",
         "fs.fsyncSync = (descriptor) => { if (allowFailure) { forced = true; const cause = new Error('forced resumed cleanup failure'); cause.code = 'EIO'; throw cause; } return originalFsync(descriptor); };",
         "syncBuiltinESMExports();",
-        "const { createPrivateRuntimeLease } = await import(runtimeUrl);",
+        "const { createPrivateRuntimeLease, initializePrivateRuntime } = await import(runtimeUrl);",
         "const { closePrivateRuntimeQuarantine, createCleanupBudget, reclaimPrivateRuntimeQuarantine, removePrivateRuntimeDirectory } = await import(cleanupUrl);",
+        "const { reconcilePrivateRuntimeCleanupJournal } = await import(cleanupProgressUrl);",
         "const lease = createPrivateRuntimeLease();",
         "if (lease === null) process.exit(71);",
         "writeFileSync(`${lease.directory}/entry`, 'x');",
@@ -418,16 +430,18 @@ describe("private runtime scavenger progress", () => {
         "if (failed.quarantine !== null) closePrivateRuntimeQuarantine(failed.quarantine);",
         "const authority = retainedAuthority && failed.quarantine?.parentDirectoryDescriptor === null && failed.quarantine.parentLockDescriptor === null;",
         "allowFailure = false;",
-        "let retried = reclaimPrivateRuntimeQuarantine(quarantinePath, owner, ownerBytes, createCleanupBudget(4096, 60_000));",
-        "let attempts = 1;",
-        "while (!retried.removed && attempts < 8) { if (retried.quarantine !== null) closePrivateRuntimeQuarantine(retried.quarantine); retried = reclaimPrivateRuntimeQuarantine(quarantinePath, owner, ownerBytes, createCleanupBudget(4096, 60_000)); attempts += 1; }",
-        "const result = { firstMoved: first.quarantine.payloadMoved, forced, failedRemoved: failed.removed, failedQuarantine: failed.quarantine !== null, authority, retriedRemoved: retried.removed, retriedQuarantine: retried.quarantine !== null, attempts, parent: existsSync(quarantinePath) };",
+        "const afterFailure = reconcilePrivateRuntimeCleanupJournal();",
+        "const retried = reclaimPrivateRuntimeQuarantine(quarantinePath, owner, ownerBytes, createCleanupBudget(4096, 60_000));",
+        "const retriedRemoved = retried.removed; const retriedQuarantine = retried.quarantine !== null; const parent = existsSync(quarantinePath);",
         "if (retried.quarantine !== null) closePrivateRuntimeQuarantine(retried.quarantine);",
+        "const retryJournalOutcome = reconcilePrivateRuntimeCleanupJournal();",
+        "initializePrivateRuntime();",
+        "const result = { firstMoved: first.quarantine.payloadMoved, forced, failedRemoved: failed.removed, failedQuarantine: failed.quarantine !== null, authority, afterFailure, retriedRemoved, retriedQuarantine, retryJournalOutcome, startupAccepted: true, attempts: 1, parent };",
         "process.stdout.write(JSON.stringify(result));",
       ].join("\n");
       try {
         const result = await runProbe(source, testEnvironment(runtimeRoot));
-        expect(result.status).toBe(0);
+        expect(result.status, result.stderr).toBe(0);
         expect(result.stderr).toBe("");
         expect(result.stdout).toBe(
           JSON.stringify({
@@ -436,12 +450,22 @@ describe("private runtime scavenger progress", () => {
             failedRemoved: false,
             failedQuarantine: true,
             authority: true,
-            retriedRemoved: true,
-            retriedQuarantine: false,
+            afterFailure: "disposed",
+            retriedRemoved: false,
+            retriedQuarantine: true,
+            retryJournalOutcome: "preserved",
+            startupAccepted: true,
             attempts: 1,
-            parent: false,
+            parent: true,
           }),
         );
+        const resolution = await resolvePreservedOwnerBackupStages(
+          runtimeRoot,
+          runtimeUrl,
+          cleanupJournalUrl,
+          testEnvironment(runtimeRoot),
+        );
+        expect(resolution).toEqual({ resolved: 1, remaining: 0 });
       } finally {
         rmSync(runtimeRoot, { recursive: true, force: true });
       }

@@ -66,6 +66,7 @@ import {
   recoverFairScavengerPartitions,
   requireScavengerQuarantineName,
   runOversizedScavenger,
+  resolvePreservedOwnerBackupStages,
   scavengerPayloadCount,
 } from "./support/scavenger-probes.ts";
 import {
@@ -979,8 +980,13 @@ describe("production process boundary launchers", { timeout: COLD_START_TEST_TIM
       const cleanupUrl = pathToFileURL(
         fileURLToPath(new URL("../src/private-runtime-cleanup.ts", import.meta.url)),
       ).href;
+      const cleanupJournalUrl = pathToFileURL(
+        fileURLToPath(
+          new URL("../../sytui-host-node/src/native-cleanup-journal-private.ts", import.meta.url),
+        ),
+      ).href;
       const source = [
-        'import { existsSync, readFileSync, readdirSync, rmSync } from "node:fs";',
+        'import { existsSync, readFileSync } from "node:fs";',
         `const { createPrivateRuntimeLease } = await import(${JSON.stringify(privateRuntimeUrl)});`,
         `const { closePrivateRuntimeQuarantine, createCleanupBudget, removePrivateRuntimeDirectory } = await import(${JSON.stringify(cleanupUrl)});`,
         "const lease = createPrivateRuntimeLease();",
@@ -990,11 +996,9 @@ describe("production process boundary launchers", { timeout: COLD_START_TEST_TIM
         "const sourceAfterFirst = existsSync(lease.directory);",
         "const firstQuarantine = first.quarantine;",
         "const second = firstQuarantine === null ? { removed: false, quarantine: null } : removePrivateRuntimeDirectory(lease.directory, lease, lease.lockDescriptor, createCleanupBudget(4096, 60_000), firstQuarantine, ownerBytes);",
-        "const result = { firstRemoved: first.removed, firstQuarantine: firstQuarantine !== null, firstMoved: firstQuarantine?.payloadMoved ?? false, sourceAfterFirst, secondRemoved: second.removed, secondQuarantine: second.quarantine !== null, sourceAfterSecond: existsSync(lease.directory) };",
+        "const result = { firstRemoved: first.removed, firstQuarantine: firstQuarantine !== null, firstMoved: firstQuarantine?.payloadMoved ?? false, sourceAfterFirst, secondRemoved: second.removed, secondQuarantine: second.quarantine !== null, secondMoved: second.quarantine?.payloadMoved ?? false, sourceAfterSecond: existsSync(lease.directory) };",
         "if (second.quarantine !== null) closePrivateRuntimeQuarantine(second.quarantine);",
-        "for (const name of readdirSync(process.env.SYTUI_TEST_PRIVATE_RUNTIME_ROOT ?? process.cwd())) if (name.startsWith(`sytui-node-worker-quarantine-${String(process.pid)}-`)) rmSync(`${process.env.SYTUI_TEST_PRIVATE_RUNTIME_ROOT ?? process.cwd()}/${name}`, { recursive: true, force: true });",
-        "rmSync(lease.directory, { recursive: true, force: true });",
-        "if (!result.firstQuarantine || result.firstRemoved || result.firstMoved || !result.sourceAfterFirst || !result.secondRemoved || result.secondQuarantine || result.sourceAfterSecond) process.exitCode = 72;",
+        "if (!result.firstQuarantine || result.firstRemoved || result.firstMoved || !result.sourceAfterFirst || result.secondRemoved || !result.secondQuarantine || !result.secondMoved || result.sourceAfterSecond) process.exitCode = 72;",
         "process.stdout.write(JSON.stringify(result));",
       ].join("\n");
       try {
@@ -1007,11 +1011,19 @@ describe("production process boundary launchers", { timeout: COLD_START_TEST_TIM
             firstQuarantine: true,
             firstMoved: false,
             sourceAfterFirst: true,
-            secondRemoved: true,
-            secondQuarantine: false,
+            secondRemoved: false,
+            secondQuarantine: true,
+            secondMoved: true,
             sourceAfterSecond: false,
           }),
         );
+        const resolution = await resolvePreservedOwnerBackupStages(
+          runtimeRoot,
+          privateRuntimeUrl,
+          cleanupJournalUrl,
+          probeEnvironment,
+        );
+        expect(resolution).toEqual({ resolved: 1, remaining: 0 });
       } finally {
         rmSync(runtimeRoot, { recursive: true, force: true });
       }
@@ -1637,6 +1649,11 @@ describe("production process boundary launchers", { timeout: COLD_START_TEST_TIM
       const privateRuntimeUrl = pathToFileURL(
         fileURLToPath(new URL("../src/private-runtime.ts", import.meta.url)),
       ).href;
+      const cleanupJournalUrl = pathToFileURL(
+        fileURLToPath(
+          new URL("../../sytui-host-node/src/native-cleanup-journal-private.ts", import.meta.url),
+        ),
+      ).href;
       await runWithTestOwnedDeadline(
         async () => {
           const orphanSource = [
@@ -1727,9 +1744,16 @@ describe("production process boundary launchers", { timeout: COLD_START_TEST_TIM
               runtimeRoot,
               quarantineName,
             );
-            expect(finalReclaim.quarantine, JSON.stringify(finalReclaim)).toBe(false);
-            expect(finalReclaim.payload).toBeNull();
+            expect(finalReclaim.quarantine, JSON.stringify(finalReclaim)).toBe(true);
+            expect(scavengerPayloadCount(finalReclaim)).toBe(0);
             expect(finalReclaim.later).toBe(false);
+            const resolution = await resolvePreservedOwnerBackupStages(
+              runtimeRoot,
+              privateRuntimeUrl,
+              cleanupJournalUrl,
+              probeEnvironment,
+            );
+            expect(resolution).toEqual({ resolved: 2, remaining: 0 });
           } finally {
             await terminateProbe(orphan);
             await terminateOptionalProbe(later);
@@ -1761,6 +1785,11 @@ describe("production process boundary launchers", { timeout: COLD_START_TEST_TIM
       ).href;
       const cleanupUrl = pathToFileURL(
         fileURLToPath(new URL("../src/private-runtime-cleanup.ts", import.meta.url)),
+      ).href;
+      const cleanupJournalUrl = pathToFileURL(
+        fileURLToPath(
+          new URL("../../sytui-host-node/src/native-cleanup-journal-private.ts", import.meta.url),
+        ),
       ).href;
       await runWithTestOwnedDeadline(
         async () => {
@@ -1834,7 +1863,17 @@ describe("production process boundary launchers", { timeout: COLD_START_TEST_TIM
               scannerSource,
               probeEnvironment,
             );
-            expect(remaining).toBe(0);
+            expect(remaining).toBe(3);
+            expect(
+              quarantines.map((name) => existsSync(join(runtimeRoot, name, "payload"))),
+            ).toEqual([false, false, false]);
+            const resolution = await resolvePreservedOwnerBackupStages(
+              runtimeRoot,
+              privateRuntimeUrl,
+              cleanupJournalUrl,
+              probeEnvironment,
+            );
+            expect(resolution).toEqual({ resolved: 3, remaining: 0 });
             expect(
               readdirSync(runtimeRoot).filter((name) => name.startsWith("sytui-node-worker-")),
             ).toEqual([]);
