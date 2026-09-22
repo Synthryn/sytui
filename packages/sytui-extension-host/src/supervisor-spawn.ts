@@ -1,3 +1,4 @@
+import { performance as monotonicPerformance } from "node:perf_hooks";
 import {
   componentFailure,
   componentSuccess,
@@ -39,7 +40,7 @@ import {
   verifyTrustedArtifact,
 } from "./supervisor-validation.ts";
 
-const SYSTEM_CLOCK: ComponentHostClock = { now: (): number => Date.now() };
+const SYSTEM_CLOCK: ComponentHostClock = { now: (): number => monotonicPerformance.now() };
 
 /**
  * Load one verified artifact in a host-owned process and return its opaque
@@ -165,9 +166,7 @@ function createAdmittedSupervisor(
   const trust = verifyTrustedArtifact(admission.manifest, trustedArtifact, currentPlatform);
   if (!trust.ok) return trust;
   const admissionOptions = admissionOptionsValue(admission);
-  const clock = admissionOptions.clock ?? {
-    now: (): number => admissionOptions.nowEpochMs ?? SYSTEM_CLOCK.now(),
-  };
+  const clock = admissionOptions.clock ?? SYSTEM_CLOCK;
   if (!sameTrustedArtifact(runnerHandle.artifact, trustedArtifact)) {
     return trustFailure(
       admission.manifest,
