@@ -8,6 +8,11 @@ nav = [
   { "Home" = "index.md" },
   { "Getting started" = [
     "getting-started/index.md",
+    "getting-started/first-app.md",
+    "getting-started/stateful-dashboard.md",
+    "getting-started/input-and-lifecycle.md",
+    "getting-started/styling.md",
+    "getting-started/testing.md",
   ] },
   { "Concepts" = [
     "concepts/index.md",
@@ -17,8 +22,15 @@ nav = [
   { "Guides" = [
     "guides/index.md",
     "guides/common-workflows.md",
+    "guides/showcase.md",
     "guides/opentui-migration.md",
+    "guides/responsive-layout.md",
     "guides/keyboard-pointer-responsive.md",
+    "guides/forms-editor.md",
+    "guides/navigation-overlays.md",
+    "guides/tables-virtualization.md",
+    "guides/themes-utilities.md",
+    "guides/testing.md",
     "guides/website-chat.md",
     "guides/agent-integration.md",
     "guides/web-interactive-composition.md",

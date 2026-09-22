@@ -17,6 +17,7 @@ Use the guide that matches the task in front of you:
 - **Migrate from OpenTUI:** use the [Core and React migration matrix](opentui-migration.md).
 - **Migrate Tailwind or CSS:** use [the bounded migration guide](tailwind-css-migration.md).
 - **Walk through a rich showcase:** use [the Tailwind showcase migration](tailwind-showcase.md).
+- **Run the component catalogue example:** use the [showcase run guide](showcase.md).
 - **Prove behavior:** use the [testing recipe](testing.md).
 
 The smallest public screen uses only the facade and catalogue:

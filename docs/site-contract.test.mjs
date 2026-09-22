@@ -13,6 +13,20 @@ const UI_THEME_FACADE_SOURCE = resolve(ROOT, "../packages/sytui-ui/src/theme.ts"
 const UI_THEME_PRESETS_SOURCE = resolve(ROOT, "../packages/sytui-ui/src/theme-resolution.ts");
 const HOST_FACADE_SOURCE = resolve(ROOT, "../packages/sytui-host-node/src/facade.ts");
 const REQUIRED = [
+  "getting-started/index.md",
+  "getting-started/first-app.md",
+  "getting-started/stateful-dashboard.md",
+  "getting-started/input-and-lifecycle.md",
+  "getting-started/styling.md",
+  "getting-started/testing.md",
+  "guides/common-workflows.md",
+  "guides/showcase.md",
+  "guides/responsive-layout.md",
+  "guides/forms-editor.md",
+  "guides/navigation-overlays.md",
+  "guides/tables-virtualization.md",
+  "guides/themes-utilities.md",
+  "guides/testing.md",
   "concepts/index.md",
   "concepts/terminal-model.md",
   "concepts/lifecycle.md",
@@ -32,7 +46,7 @@ function isWithin(root, path) {
   return relativePath === "" || (relativePath !== ".." && !relativePath.startsWith(`..${sep}`));
 }
 
-void test("ships the concepts and support pages", () => {
+void test("ships onboarding, primary recipes, concepts, and support pages", () => {
   for (const relativePath of REQUIRED) {
     assert.equal(existsSync(resolve(SITE, relativePath)), true, relativePath);
   }
@@ -75,7 +89,7 @@ void test("keeps site-relative Markdown links resolvable", () => {
   assert.deepEqual(broken, []);
 });
 
-void test("keeps concepts and support pages reachable from navigation", () => {
+void test("keeps onboarding, primary recipes, concepts, and support in navigation", () => {
   const source = readFileSync(ZENSICAL, "utf8");
   for (const relativePath of REQUIRED) {
     assert.match(source, new RegExp(`(?:["'])${relativePath.replaceAll("/", "\\/")}(?:["'])`, "u"));
@@ -134,27 +148,47 @@ void test("documents explicit NO_COLOR and terminal color negotiation", () => {
   assert.match(lifecycle, /terminal-model\.md#style-environment-and-no-color-negotiation/u);
 });
 
-void test("documents className monochrome cues and links the environment contract", () => {
+void test("keeps the first styling sample runnable and advanced guidance linked", () => {
   const source = readFileSync(resolve(SITE, "getting-started/styling.md"), "utf8");
   const responsive = readFileSync(resolve(SITE, "guides/keyboard-pointer-responsive.md"), "utf8");
-  assert.match(source, /`className` does not bypass terminal capability negotiation/u);
-  assert.match(source, /semantic `fg-\*`, `bg-\*`, and `border-\*` paint lowers/u);
-  assert.match(source, /`mouse:hover:inverse` is\s+pointer-only hover/u);
-  assert.match(source, /`focus:underline` is focus from any input modality/u);
-  assert.match(source, /`active:inverse active:underline` is the pressed state/u);
-  assert.match(source, /`disabled:dim disabled:fg-muted` marks an unavailable control/u);
-  assert.match(source, /only the emphasis cues\s+`inverse`, `underline`, and `dim` survive/u);
-  assert.match(source, /`fg-muted` lowers to the\s+terminal default/u);
-  assert.match(source, /\.\.\/concepts\/lifecycle\.md\)/u);
+  assert.match(source, /replace `src\/main\.tsx` with this sample and run `npm start`/u);
+  assert.match(source, /import \{ runApp, staticSource \} from "sytui"/u);
+  assert.match(source, /await runApp\(\{/u);
+  assert.match(source, /`className` accepts SyTUI's bounded terminal utility vocabulary/u);
+  assert.match(source, /\.\.\/reference\/tailwind-compatibility\.md/u);
   assert.match(
     source,
     /\.\.\/concepts\/terminal-model\.md#style-environment-and-no-color-negotiation/u,
   );
   assert.match(source, /\.\.\/guides\/themes-utilities\.md/u);
+  assert.match(source, /\.\.\/guides\/showcase\.md/u);
+  assert.doesNotMatch(
+    source,
+    /matching route witness|color evidence `Unknown`|`NO_COLOR` is absolute/u,
+  );
   assert.match(responsive, /20, 40, and 80 columns/u);
   assert.match(responsive, /mouse:hover:inverse/u);
   assert.match(responsive, /focus:underline/u);
   assert.match(responsive, /disabled:dim\s+disabled:fg-muted/u);
+});
+
+void test("identifies getting started as a checkout workflow", () => {
+  const source = readFileSync(resolve(SITE, "getting-started/index.md"), "utf8");
+  assert.match(source, /for a source checkout, not an npm registry install/u);
+  assert.match(source, /SyTUI packages are private and are not published to npm/u);
+  assert.match(source, /local packages built from a checkout/u);
+});
+
+void test("documents showcase prerequisites, run command, and visual target", () => {
+  const source = readFileSync(resolve(SITE, "guides/showcase.md"), "utf8");
+  assert.match(source, /source checkout,\s+not as\s+an installable npm package/u);
+  assert.match(source, /Node\.js `>=22 <25`, npm, and the repository's pinned Rust toolchain/u);
+  assert.match(
+    source,
+    /npm ci[\s\S]*npm run build[\s\S]*npm --prefix examples\/sytui-showcase run run/u,
+  );
+  assert.match(source, /`120x32`[\s\S]*`80x24`[\s\S]*`40x16`[\s\S]*`20x16`/u);
+  assert.match(source, /terminal-cell output; they do not claim pixel output/u);
 });
 
 void test("documents web-to-terminal and relationship authoring boundaries", () => {

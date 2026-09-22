@@ -36,6 +36,13 @@ const GUIDE_FILES = [
   "testing.md",
 ];
 const MARKDOWN_FILES = ["index.md", ...GUIDE_FILES];
+const COMPILE_DOCUMENTS = [
+  ...MARKDOWN_FILES.map((file) => ({ file: `guides/${file}`, path: resolve(GUIDE_ROOT, file) })),
+  {
+    file: "getting-started/styling.md",
+    path: resolve(SITE_ROOT, "getting-started/styling.md"),
+  },
+];
 const APPROVED_REPOSITORY_LINKS = new Set(["../../../packages/sytui/STABILITY.md"]);
 
 function isExternalLink(target) {
@@ -67,12 +74,15 @@ function recipeExtension(language) {
 }
 
 function compileCookbookRecipes(scratch) {
-  for (const guideFile of MARKDOWN_FILES) {
-    const document = readFileSync(resolve(GUIDE_ROOT, guideFile), "utf8");
+  for (const { file, path } of COMPILE_DOCUMENTS) {
+    const document = readFileSync(path, "utf8");
     const guideSnippets = snippets(document);
-    assert.ok(guideSnippets.length > 0, `${guideFile} has no TypeScript recipe`);
+    assert.ok(guideSnippets.length > 0, `${file} has no TypeScript recipe`);
     guideSnippets.forEach(({ language, source, index }) => {
-      const fixture = resolve(scratch, `${guideFile}-${index}.${recipeExtension(language)}`);
+      const fixture = resolve(
+        scratch,
+        `${file.replaceAll("/", "-")}-${index}.${recipeExtension(language)}`,
+      );
       writeFileSync(fixture, source, "utf8");
       const result = spawnSync(
         process.execPath,
@@ -106,7 +116,7 @@ function compileCookbookRecipes(scratch) {
       assert.equal(
         result.status,
         0,
-        `${guideFile} recipe ${index + 1} failed:\n${result.stdout}${result.stderr}`,
+        `${file} recipe ${index + 1} failed:\n${result.stdout}${result.stderr}`,
       );
     });
   }

@@ -11,7 +11,9 @@ await runApp({
 });
 ```
 
-Save this as `src/main.tsx` in the app created by the checkout install step.
+Save this as `src/main.tsx` in the app created by the
+[checkout bootstrap](index.md#install-from-this-checkout), then run `npm start`
+from that app directory.
 The two imports are the application boundary: `sytui` owns the lifecycle and
 `sytui/ui` supplies catalogue components. The JSX directive selects SyTUI's
 public JSX runtime; application code does not import an implementation package.

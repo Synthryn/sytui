@@ -1,5 +1,9 @@
 # Start here
 
+This onboarding path is for a source checkout, not an npm registry install.
+SyTUI packages are private and are not published to npm; a separate app needs
+local packages built from a checkout.
+
 Build a small terminal app from the checkout, then grow it into a stateful
 dashboard. Follow the pages in order:
 
