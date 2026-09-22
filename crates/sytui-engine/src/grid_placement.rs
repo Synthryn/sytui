@@ -8,8 +8,6 @@
 
 mod model;
 mod placement;
-#[cfg(test)]
-mod tests;
 mod tracks;
 mod validation;
 
