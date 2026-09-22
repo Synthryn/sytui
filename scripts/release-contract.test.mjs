@@ -555,12 +555,13 @@ void test("rejects no-op and partial critical release scripts", () => {
         "npm run catalogue:check && npm run protocol:check --workspace=@sytui/spec",
         "npm run protocol:check --workspace=@sytui/spec && npm run catalogue:check",
       );
+      const missingDependencyCheck = canonicalCheck.replace("npm run check:dependencies && ", "");
       const missingCheck = canonicalCheck.replace("npm run catalogue:check && ", "");
       const alteredCheck = canonicalCheck.replace(
         "npm run python:style-schema:check",
         "npm run python:style-schema:check --write",
       );
-      for (const check of [reorderedCheck, missingCheck, alteredCheck]) {
+      for (const check of [reorderedCheck, missingDependencyCheck, missingCheck, alteredCheck]) {
         rootManifest.scripts.check = check;
         writeFileSync(rootManifestPath, `${JSON.stringify(rootManifest)}\n`);
         assert.throws(

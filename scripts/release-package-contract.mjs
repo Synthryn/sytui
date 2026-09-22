@@ -22,7 +22,7 @@ const REQUIRED_ROOT_RELEASE_SCRIPTS = Object.freeze({
   "check:rust": "node scripts/check-rust.mjs",
   "check:removal": "node scripts/check-removal.mjs",
   check:
-    "npm run check:retained-host-removal && npm run catalogue:check && npm run protocol:check --workspace=@sytui/spec && npm run python:style-schema:check && npm run build && npm run typecheck && npm run lint && npm run format:check && npm run tailwind:property-order:check && npm run tailwind:property-order:validate && npm run test && npm run check:removal && npm run pack",
+    "npm run check:dependencies && npm run check:retained-host-removal && npm run catalogue:check && npm run protocol:check --workspace=@sytui/spec && npm run python:style-schema:check && npm run build && npm run typecheck && npm run lint && npm run format:check && npm run tailwind:property-order:check && npm run tailwind:property-order:validate && npm run test && npm run check:removal && npm run pack",
 });
 const REQUIRED_PACKAGE_RELEASE_SCRIPTS = Object.freeze({
   "@sytui/controllers": Object.freeze({
