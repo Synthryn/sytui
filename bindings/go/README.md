@@ -78,3 +78,26 @@ releases require a newer toolchain. The pin uses the stable `Screen`,
 the Rust-owned `accessibility:0.4` contract. They expose framework role,
 name, state, live-region, and retained text metadata only; they do not imply
 UIAutomation, AT-SPI, AccessKit, or screen-reader support from a terminal.
+
+## Canonical names and compatibility aliases
+
+Prefer `Runtime.Close` and `Session.Close` over `Release`; prefer
+`Session.SessionID` over `ID`, and `Session.Submit` over `SubmitBatch`.
+`NewCallbackRegistry`, `CallbackRegistry.Register`, `Enqueue`, and `Cancel` are
+the canonical callback names; `NewRegistry`, `RegisterCallback`,
+`EnqueueEvents`, and `Unregister` remain aliases. `CallbackHandle.Close` and
+`CallbackHandle.Dispose` alias `Cancel`.
+
+For tcell frames, prefer `NewTcellScreenAdapter`, `Commit`, `EncodeCellFrame`,
+and `DecodeCellFrame`; their aliases are `NewTcellAdapter`, `Submit`,
+`EncodeTcellFrame`, and `DecodeTcellFrame`. `TcellFrame`, `TcellFrameCell`, and
+`TcellCursor` are the canonical type names; `CellFrame`, `CellFrameCell`, and
+`CellFrameCursor` are aliases. `StyleParameterID` and `Handle` are canonical;
+`StyleParameterId` and `HostHandle` are aliases.
+
+Use `ModifierControl` and `MutationTagCallback` instead of `ModifierCtrl` and
+`MutationTagCallbackToken`. The canonical wire limits are `NativeWireMaxRecords`,
+`NativeWireMaxTextBytes`, `NativeWireMaxEventBytes`, and
+`NativeWireMaxDiagnosticBytes`. Their aliases are `MaxMutationRecords` and
+`MaxEventRecords`; `MaxMutationText` and `MaxEventTextBytes`; `MaxEventBytes`;
+and `MaxEventDiagnosticBytes`, respectively.

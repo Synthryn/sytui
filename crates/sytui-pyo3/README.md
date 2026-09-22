@@ -11,6 +11,10 @@ authority = session.snapshot()  # Rust-owned scene, focus, input, and semantics
 session.close()
 ```
 
+`Session.submit()` is the canonical name; `submit_batch()` remains an alias.
+Use `session.callbacks` as the canonical registry accessor;
+`session.callback_registry()` accesses the same underlying registry.
+
 `submit` accepts one complete SyTUI protocol mutation batch as `bytes`,
 `bytearray`, or a buffer-protocol object. Use `session.session_id()` when an
 encoder needs the protocol identity for its handles. The native runtime owns
@@ -51,6 +55,10 @@ The optional `sytui_reconciler` package is a small authoring proof. Components,
 state, and callbacks stay in Python; reconciliation emits the same bounded
 mutation bytes consumed by the native session. Layout, styles, input routing,
 and cell/frame behavior remain Rust-owned:
+
+Use `Element` and `Reconciler` as the canonical public type names. `Node` is a
+compatibility alias for `Element`, and `IncrementalComponentReconciler` is a
+compatibility alias for `Reconciler`.
 
 ```python
 from sytui_reconciler import Reconciler, State, input, small_scene, text, view
