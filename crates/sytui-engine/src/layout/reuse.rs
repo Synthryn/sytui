@@ -78,18 +78,6 @@ impl SolveContext<'_, '_> {
             let mut copied = *old;
             copied.source_order = self.placements.len();
             self.placements.push(copied);
-            let inherited_clip = previous
-                .inherited_clips
-                .get(&old.id)
-                .copied()
-                .ok_or_else(|| LayoutError::invalid("layout inherited clip is missing"))?;
-            self.inherited_clips.insert(old.id, inherited_clip);
-            let containing_block = previous
-                .containing_blocks
-                .get(&old.id)
-                .copied()
-                .ok_or_else(|| LayoutError::invalid("layout containing block is missing"))?;
-            self.containing_blocks.insert(old.id, containing_block);
         }
         self.work.reused_nodes = self.work.reused_nodes.saturating_add(expected_count);
         Ok(true)

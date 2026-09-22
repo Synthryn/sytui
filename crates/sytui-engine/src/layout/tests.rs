@@ -1,3 +1,5 @@
+use std::sync::Arc;
+
 use super::measurement::{IntrinsicConstraints, IntrinsicMeasurementKey};
 use super::rat::Rat;
 
@@ -13,6 +15,57 @@ fn collision_request(child_width: u32) -> LayoutRequest {
     child.height = LayoutLength::fixed(1);
     root.children.push(child);
     LayoutRequest::new(LayoutViewport { columns: 4, rows: 1 }, root)
+}
+
+#[test]
+fn stable_topology_reuses_path_and_range_metadata() {
+    let adapter = LayoutAdapter::new();
+    let mut cache = LayoutCache::new();
+    let initial = collision_request(1);
+    adapter.solve_incremental(&initial, &mut cache, &[1, 2]).expect("initial layout should solve");
+    let old_paths = Arc::clone(&cache.snapshot.as_ref().expect("initial snapshot").node_paths);
+    let old_ranges =
+        Arc::clone(&cache.snapshot.as_ref().expect("initial snapshot").placement_ranges);
+
+    let changed = collision_request(2);
+    let actual = adapter
+        .solve_incremental(&changed, &mut cache, &[1, 2])
+        .expect("incremental layout should solve");
+    let expected = LayoutAdapter::new().solve(&changed).expect("fresh layout should solve");
+
+    assert_eq!(actual, expected);
+    let snapshot = cache.snapshot.as_ref().expect("updated snapshot");
+    assert!(Arc::ptr_eq(&old_paths, &snapshot.node_paths));
+    assert!(Arc::ptr_eq(&old_ranges, &snapshot.placement_ranges));
+    assert_eq!(snapshot.inherited_clips.len(), 2);
+    assert_eq!(snapshot.containing_blocks.len(), 2);
+}
+
+#[test]
+fn structural_change_rebuilds_path_and_range_metadata() {
+    let adapter = LayoutAdapter::new();
+    let mut cache = LayoutCache::new();
+    let initial = collision_request(1);
+    adapter.solve_incremental(&initial, &mut cache, &[1, 2]).expect("initial layout should solve");
+    let old_paths = Arc::clone(&cache.snapshot.as_ref().expect("initial snapshot").node_paths);
+    let old_ranges =
+        Arc::clone(&cache.snapshot.as_ref().expect("initial snapshot").placement_ranges);
+
+    let mut changed = collision_request(1);
+    changed.root.children[0] = LayoutNode::new(3);
+    let actual = adapter
+        .solve_incremental(&changed, &mut cache, &[1, 3])
+        .expect("structural layout should solve");
+    let expected = LayoutAdapter::new().solve(&changed).expect("fresh layout should solve");
+
+    assert_eq!(actual, expected);
+    let snapshot = cache.snapshot.as_ref().expect("updated snapshot");
+    assert!(!Arc::ptr_eq(&old_paths, &snapshot.node_paths));
+    assert!(!Arc::ptr_eq(&old_ranges, &snapshot.placement_ranges));
+    assert_eq!(snapshot.inherited_clips.len(), 2);
+    assert_eq!(snapshot.containing_blocks.len(), 2);
+    assert!(!snapshot.inherited_clips.contains_key(&2));
+    assert!(snapshot.inherited_clips.contains_key(&3));
 }
 
 #[test]

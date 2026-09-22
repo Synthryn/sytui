@@ -1,5 +1,6 @@
 use std::cell::RefCell;
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Arc;
 
 use super::context::SolveContext;
 use super::limits::{
@@ -7,8 +8,8 @@ use super::limits::{
 };
 use super::measurement::{IntrinsicConstraints, IntrinsicMeasurementCache};
 use super::model::{
-    LayoutCondition, LayoutRect, LayoutRequest, LayoutResult, LayoutViewport, MAX_LAYOUT_DEPTH,
-    MAX_LAYOUT_DIMENSION, MAX_LAYOUT_NODES,
+    LayoutCondition, LayoutPlacement, LayoutRect, LayoutRequest, LayoutResult, LayoutViewport,
+    MAX_LAYOUT_DEPTH, MAX_LAYOUT_DIMENSION, MAX_LAYOUT_NODES,
 };
 use super::paths::{build_node_paths, build_placement_ranges};
 use super::rat::Rat;
@@ -157,7 +158,11 @@ impl LayoutAdapter {
         dirty_ids: &[u64],
         measurement_cache: &mut IntrinsicMeasurementCache,
     ) -> Result<LayoutResult, LayoutError> {
-        let (dirty_ids, validated_nodes) = self.validate_dirty_ids(request, dirty_ids)?;
+        let (dirty_ids, validated_nodes, stable_topology) = self.validate_dirty_ids(
+            request,
+            dirty_ids,
+            layout_cache.snapshot.as_ref().map(|snapshot| &snapshot.request.root),
+        )?;
         if dirty_ids.is_empty() {
             if let Some(result) = layout_cache.no_op_result_for_request(request, validated_nodes) {
                 return Ok(result);
@@ -165,6 +170,7 @@ impl LayoutAdapter {
         }
 
         let previous = layout_cache.snapshot.as_ref();
+        let reusable_metadata = if stable_topology { previous } else { None };
         let allow_reuse =
             previous.is_some_and(|snapshot| snapshot.request.viewport == request.viewport);
         let mut measurement_candidate = measurement_cache.clone();
@@ -178,17 +184,59 @@ impl LayoutAdapter {
         output.work.validated_nodes = output.work.validated_nodes.saturating_add(validated_nodes);
         output.work.snapshot_nodes = validated_nodes;
         output.work.result_copy_nodes = output.result.placements.len();
-        let snapshot = LayoutSnapshot {
-            request: request.clone(),
-            result: output.result.clone(),
-            fingerprints: output.fingerprints,
-            node_paths: build_node_paths(&request.root)?,
-            placement_ranges: build_placement_ranges(&request.root, &output.result.placements)?,
-            inherited_clips: output.inherited_clips,
-            containing_blocks: output.containing_blocks,
+        let node_paths = reusable_metadata.map_or_else(
+            || build_node_paths(&request.root).map(Arc::new),
+            |snapshot| Ok(Arc::clone(&snapshot.node_paths)),
+        )?;
+        let placement_ranges = reusable_metadata.map_or_else(
+            || build_placement_ranges(&request.root, &output.result.placements).map(Arc::new),
+            |snapshot| Ok(Arc::clone(&snapshot.placement_ranges)),
+        )?;
+        let rebuilt_metadata = if stable_topology {
+            None
+        } else {
+            Some((
+                complete_node_metadata(
+                    &output.result.placements,
+                    std::mem::take(&mut output.inherited_clips),
+                    previous.map(|snapshot| &snapshot.inherited_clips),
+                    "layout inherited clip is missing",
+                )?,
+                complete_node_metadata(
+                    &output.result.placements,
+                    std::mem::take(&mut output.containing_blocks),
+                    previous.map(|snapshot| &snapshot.containing_blocks),
+                    "layout containing block is missing",
+                )?,
+            ))
         };
+        if stable_topology {
+            let Some(snapshot) = layout_cache.snapshot.as_mut() else {
+                return Err(LayoutError::invalid("layout snapshot disappeared during solve"));
+            };
+            snapshot.request.clone_from(request);
+            snapshot.result.clone_from(&output.result);
+            snapshot.fingerprints = output.fingerprints;
+            snapshot.node_paths = node_paths;
+            snapshot.placement_ranges = placement_ranges;
+            // Stable topology means reused nodes remain present in these maps.
+            snapshot.inherited_clips.extend(output.inherited_clips);
+            snapshot.containing_blocks.extend(output.containing_blocks);
+        } else {
+            let Some((inherited_clips, containing_blocks)) = rebuilt_metadata else {
+                return Err(LayoutError::invalid("layout metadata was not rebuilt"));
+            };
+            layout_cache.snapshot = Some(LayoutSnapshot {
+                request: request.clone(),
+                result: output.result.clone(),
+                fingerprints: output.fingerprints,
+                node_paths,
+                placement_ranges,
+                inherited_clips,
+                containing_blocks,
+            });
+        }
         *measurement_cache = measurement_candidate;
-        layout_cache.snapshot = Some(snapshot);
         layout_cache.stats.record(output.work);
         Ok(output.result)
     }
@@ -197,13 +245,23 @@ impl LayoutAdapter {
         &self,
         request: &LayoutRequest,
         dirty_ids: &[u64],
-    ) -> Result<(BTreeSet<u64>, usize), LayoutError> {
+        previous_root: Option<&super::model::LayoutNode>,
+    ) -> Result<(BTreeSet<u64>, usize, bool), LayoutError> {
         self.limits.validate()?;
 
         let mut admitted_ids = BTreeSet::new();
-        let mut stack = vec![(&request.root, 0_usize)];
+        let mut stack = vec![(&request.root, previous_root, 0_usize)];
         let mut admitted_nodes = 0_usize;
-        while let Some((node, depth)) = stack.pop() {
+        // Stable preorder identities keep the prior path and placement-range maps valid.
+        let mut same_topology = previous_root.is_some();
+        while let Some((node, previous_node, depth)) = stack.pop() {
+            if previous_node.is_none_or(|previous_node| {
+                previous_node.id != node.id
+                    || previous_node.generation != node.generation
+                    || previous_node.children.len() != node.children.len()
+            }) {
+                same_topology = false;
+            }
             if depth >= self.limits.max_depth {
                 return Err(LayoutError::limit(
                     "layout depth",
@@ -248,8 +306,10 @@ impl LayoutAdapter {
                     self.limits.max_nodes,
                 ));
             }
-            for child in node.children.iter().rev() {
-                stack.push((child, child_depth));
+            for (index, child) in node.children.iter().enumerate().rev() {
+                let previous_child =
+                    previous_node.and_then(|previous_node| previous_node.children.get(index));
+                stack.push((child, previous_child, child_depth));
             }
         }
 
@@ -276,7 +336,7 @@ impl LayoutAdapter {
                 )));
             }
         }
-        Ok((ids, admitted_nodes))
+        Ok((ids, admitted_nodes, same_topology))
     }
 
     fn solve_internal(
@@ -353,6 +413,28 @@ impl LayoutAdapter {
             containing_blocks: context.containing_blocks,
         })
     }
+}
+
+fn complete_node_metadata<T: Copy>(
+    placements: &[LayoutPlacement],
+    computed: BTreeMap<u64, T>,
+    previous: Option<&BTreeMap<u64, T>>,
+    missing_message: &'static str,
+) -> Result<BTreeMap<u64, T>, LayoutError> {
+    let Some(previous) = previous else {
+        return Ok(computed);
+    };
+
+    let mut complete = BTreeMap::new();
+    for placement in placements.iter().filter(|placement| !placement.is_overlay) {
+        let value = computed
+            .get(&placement.id)
+            .or_else(|| previous.get(&placement.id))
+            .copied()
+            .ok_or_else(|| LayoutError::invalid(missing_message))?;
+        complete.insert(placement.id, value);
+    }
+    Ok(complete)
 }
 
 impl Default for LayoutAdapter {
