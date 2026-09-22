@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { createWriteStream, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
 import { join } from "node:path";
@@ -8,6 +9,11 @@ import { test } from "node:test";
 import { graphemeMetrics, graphemeSegments } from "@sytui/controllers";
 import { supportsCanonicalNodeVersion } from "../../../scripts/release-package-contract.mjs";
 import { isSuccessfulConptyExit } from "./packed-conpty-exit.mjs";
+import {
+  createPtyResizePipe,
+  expectAnsiVisibleText,
+  ptyResizeCommand,
+} from "./pty-resize-sync.mjs";
 
 const EXAMPLE_ROOT = fileURLToPath(new URL("..", import.meta.url));
 const DEMO = join(EXAMPLE_ROOT, "dist", "program.js");
@@ -156,6 +162,14 @@ const skipReason = supportedRuntime
   : `skipped: Node ${process.versions.node} is outside the supported range (>=22.22.1 <23)`;
 const physicalPtyGuardSkipReason =
   supportedRuntime && POSIX_PLATFORMS.has(process.platform) ? undefined : skipReason;
+const fallbackPtyRunner = expectPtyAvailable()
+  ? runWithExpect
+  : scriptPtyAvailable()
+    ? runWithScript
+    : null;
+const fallbackPtySkipReason =
+  physicalPtyGuardSkipReason ??
+  (fallbackPtyRunner === null ? "skipped: no isolated POSIX PTY fallback is available" : undefined);
 const nodePtySkipReason =
   physicalPtyGuardSkipReason ??
   (nodePty === null ? "skipped: node-pty cannot allocate a local PTY" : undefined);
@@ -255,6 +269,19 @@ for (const scenario of SCENARIOS) {
     },
   );
 }
+
+void test(
+  "isolated PTY fallback synchronizes repeated viewport changes with completed frames",
+  { skip: fallbackPtySkipReason, timeout: TIMEOUT_MS * 3 + 2_000 },
+  async () => {
+    const scenario = SCENARIOS[0];
+    assert.notEqual(scenario, undefined);
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      const result = await fallbackPtyRunner(scenario);
+      assertPtyResult(scenario, result);
+    }
+  },
+);
 
 void test(
   "renders the first public PTY frame at its non-default dimensions",
@@ -487,6 +514,8 @@ function assertPtyResult(scenario, result) {
   assert.match(visible, /sytui pty smoke/u);
   assert.match(visible, /viewport 80x24/u);
   assert.match(visible, /resize 40x8/u);
+  assert.match(visible, /resize 20x30/u);
+  assert.match(visible, /viewport 20x30/u);
   assert.ok((visible.match(/enter/gu)?.length ?? 0) >= 2, "input action did not reach the app");
   assert.ok(output.includes("\u001b[0;39;48;5;4m  "), "card padding was not background-filled");
   assert.ok(output.includes(ALT_SCREEN_SETUP), "missing alternate-screen setup");
@@ -790,15 +819,22 @@ async function loadNodePty() {
 
 function detectPtyPrimitive() {
   if (!POSIX_PLATFORMS.has(process.platform)) return null;
-  const expect = spawnSync("expect", ["-v"], { encoding: "utf8" });
-  if (!expect.error && expect.status === 0) return "expect";
+  if (expectPtyAvailable()) return "expect";
+  if (scriptPtyAvailable()) return "script";
+  return null;
+}
+
+function expectPtyAvailable() {
+  const result = spawnSync("expect", ["-v"], { encoding: "utf8" });
+  return !result.error && result.status === 0;
+}
+
+function scriptPtyAvailable() {
+  if (!POSIX_PLATFORMS.has(process.platform)) return false;
   const probeArguments =
     process.platform === "linux" ? ["-q", "-c", "true", "/dev/null"] : ["-q", "/dev/null", "true"];
-  const script = spawnSync("script", probeArguments, {
-    encoding: "utf8",
-  });
-  if (!script.error && script.status === 0) return "script";
-  return null;
+  const result = spawnSync("script", probeArguments, { encoding: "utf8" });
+  return !result.error && result.status === 0;
 }
 
 function unsupportedReason() {
@@ -842,7 +878,7 @@ function runWithNodePty(module, scenario) {
     }, TIMEOUT_MS);
     terminal.onData((chunk) => {
       output += chunk;
-      const visible = terminalVisible(output);
+      const visible = completedTerminalVisible(output);
       if (phase === "initial" && visible.includes("viewport 80x24")) {
         phase = "resize";
         terminal.resize(40, 8);
@@ -863,11 +899,14 @@ function runWithNodePty(module, scenario) {
             }, 200);
           }, 25);
         } else {
-          setTimeout(() => {
-            phase = "exit";
-            writeScenarioInput(terminal, scenario);
-          }, 25);
+          phase = "resize-again";
         }
+      } else if (phase === "resize-again" && visible.includes("keyboard enter")) {
+        phase = "resized-again";
+        terminal.resize(20, 30);
+      } else if (phase === "resized-again" && visible.includes("viewport 20x30")) {
+        phase = "exit";
+        writeScenarioInput(terminal, scenario);
       } else if (
         scenario.mode === "job-control" &&
         phase === "suspended" &&
@@ -875,7 +914,7 @@ function runWithNodePty(module, scenario) {
         countOccurrences(output, ALT_SCREEN_SETUP) > resumeAltBaseline
       ) {
         phase = "exit";
-        setTimeout(() => writeScenarioInput(terminal, scenario), 25);
+        writeScenarioInput(terminal, scenario);
       }
     });
     terminal.onExit(({ exitCode, signal }) => {
@@ -921,20 +960,22 @@ function runWithExpect(scenario) {
 }
 
 function runWithScript(scenario) {
+  const temporaryDirectory = mkdtempSync(join(tmpdir(), "sytui-pty-smoke-"));
+  const resizePipe = createPtyResizePipe(temporaryDirectory);
+  const resizeStream = createWriteStream(resizePipe);
   return new Promise((resolve) => {
-    const child = spawn("script", scriptArguments(scenario), {
+    const child = spawn("script", scriptArguments(scenario, resizePipe), {
       cwd: EXAMPLE_ROOT,
       env: { ...process.env, COLORTERM: "", NO_COLOR: "", TERM: "xterm-256color" },
       stdio: ["pipe", "pipe", "pipe"],
     });
     let stdout = "";
     let stderr = "";
-    const timers = [setTimeout(() => writeInput(child, "\r"), 450)];
-    for (const [index, chunk] of scenarioChunks(scenario).entries()) {
-      timers.push(setTimeout(() => writeInput(child, chunk), 900 + index * 25));
-    }
+    let phase = "first-frame";
     const settle = once((result) => {
-      clearPtyTimers([timeout, ...timers]);
+      clearTimeout(timeout);
+      resizeStream.destroy();
+      rmSync(temporaryDirectory, { force: true, recursive: true });
       completePtyPromise(resolve, { ...result, stderr, stdout });
     });
     const timeout = setTimeout(() => {
@@ -945,12 +986,32 @@ function runWithScript(scenario) {
     child.stderr.setEncoding("utf8");
     child.stdout.on("data", (chunk) => {
       stdout += chunk;
+      const visible = completedTerminalVisible(stdout);
+      if (phase === "first-frame" && visible.includes("viewport 80x24")) {
+        phase = "resize";
+        resizeStream.write("40 8\n");
+      } else if (phase === "resize" && visible.includes("viewport 40x8")) {
+        phase = "enter";
+        writeInput(child, "\r");
+      } else if (phase === "enter" && visible.includes("keyboard enter")) {
+        phase = "resize-again";
+        resizeStream.end("20 30\n");
+      } else if (phase === "resize-again" && visible.includes("viewport 20x30")) {
+        phase = "exit";
+        for (const input of scenarioChunks(scenario)) writeInput(child, input);
+      }
     });
     child.stderr.on("data", (chunk) => {
       stderr += chunk;
     });
     child.once("error", (error) => settle({ error }));
-    child.once("close", (status, signal) => settle({ status, signal }));
+    child.once("close", (status, signal) => {
+      if (phase !== "exit") {
+        settle({ error: new Error(`script PTY stopped during ${phase}`) });
+        return;
+      }
+      settle({ status, signal });
+    });
   });
 }
 
@@ -971,8 +1032,8 @@ function clearPtyTimers(timers) {
   for (const timer of timers) clearTimeout(timer);
 }
 
-function scriptArguments(scenario) {
-  const command = ptyShellCommand(scenario.mode);
+function scriptArguments(scenario, resizePipe) {
+  const command = ptyShellCommand(scenario.mode, resizePipe);
   if (process.platform === "linux") return ["-qefc", command, "/dev/null"];
   return ["-q", "/dev/null", "sh", "-c", command];
 }
@@ -982,14 +1043,26 @@ function writeInput(child, input) {
 }
 
 function expectScript(scenario) {
-  const inputCommands = scenarioChunks(scenario).map(
-    (chunk, index) => `after ${900 + index * 25} {send -- "${expectInput(chunk)}"}`,
-  );
+  const inputCommands = scenarioChunks(scenario).map((chunk) => `send -- "${expectInput(chunk)}"`);
   return [
     "set timeout 7",
     "log_user 1",
-    `spawn sh -c ${tclWord(ptyShellCommand(scenario.mode))}`,
-    'after 600 {send -- "\\r"}',
+    `spawn sh -c ${tclWord(ptyAppCommand(scenario.mode))}`,
+    "set spawn_tty $spawn_out(slave,name)",
+    "set app_pid [exp_pid -i $spawn_id]",
+    `expect -re {${expectAnsiVisibleText("viewport 80x24")}}`,
+    `expect -exact ${tclWord(FRAME_END)}`,
+    "exec stty rows 8 columns 40 < $spawn_tty",
+    "exec kill -WINCH $app_pid",
+    `expect -re {${expectAnsiVisibleText("viewport 40x8")}}`,
+    `expect -exact ${tclWord(FRAME_END)}`,
+    'send -- "\\r"',
+    `expect -re {${expectAnsiVisibleText("keyboard enter")}}`,
+    `expect -exact ${tclWord(FRAME_END)}`,
+    "exec stty rows 30 columns 20 < $spawn_tty",
+    "exec kill -WINCH $app_pid",
+    `expect -re {${expectAnsiVisibleText("viewport 20x30")}}`,
+    `expect -exact ${tclWord(FRAME_END)}`,
     ...inputCommands,
     "expect eof",
     "set status [wait]",
@@ -1015,11 +1088,20 @@ function expectInput(input) {
     .join("");
 }
 
-function ptyShellCommand(mode) {
+function ptyShellCommand(mode, resizePipe) {
+  return `${ptyResizeCommand(resizePipe, 2)} ${ptyAppCommand(mode)}`;
+}
+
+function ptyAppCommand(mode) {
   const commandArguments = [process.execPath, DEMO];
   if (mode !== "q") commandArguments.push(`--${mode}`);
   const command = commandArguments.map(shellWord).join(" ");
-  return `(sleep 0.75; stty rows 8 columns 40 </dev/tty; kill -WINCH $$) & exec ${command}`;
+  return `exec ${command}`;
+}
+
+function completedTerminalVisible(output) {
+  const end = output.lastIndexOf(FRAME_END);
+  return end < 0 ? "" : terminalVisible(output.slice(0, end + FRAME_END.length));
 }
 
 function stripTerminalBytes(value) {

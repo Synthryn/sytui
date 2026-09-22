@@ -1,11 +1,17 @@
 import assert from "node:assert/strict";
 import { execFile, spawn, spawnSync } from "node:child_process";
+import { createWriteStream } from "node:fs";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { promisify } from "node:util";
 import { fileURLToPath } from "node:url";
 import { packagedClosureArchives } from "../../../scripts/packaged-closure.mjs";
+import {
+  createPtyResizePipe,
+  expectAnsiVisibleText,
+  ptyResizeCommand,
+} from "./pty-resize-sync.mjs";
 
 const execFileAsync = promisify(execFile);
 const exampleDirectory = dirname(dirname(fileURLToPath(import.meta.url)));
@@ -14,6 +20,7 @@ const npmCommand = process.platform === "win32" ? "npm.cmd" : "npm";
 const ANSI_CSI = new RegExp(`${String.fromCodePoint(0x1b)}\\[[0-?]*[ -/]*[@-~]`, "gu");
 const ALT_SCREEN_SETUP = "\u001b[?1049h";
 const ALT_SCREEN_TEARDOWN = "\u001b[?1049l";
+const FRAME_END = "\u001b[?2026l";
 const CURSOR_HIDE = "\u001b[?25l";
 const CURSOR_SHOW = "\u001b[?25h";
 const MOUSE_SETUP = "\u001b[?1002h";
@@ -258,7 +265,7 @@ function runPackedNodePty(temporaryDirectory, installedProgram, runtimeCommand) 
     };
     terminal.onData((chunk) => {
       output += chunk;
-      const visible = stripTerminalBytes(output);
+      const visible = completedTerminalVisible(output);
       if (phase === "first-frame" && visible.includes("viewport 80x24")) {
         phase = "resized";
         terminal.resize(40, 8);
@@ -319,7 +326,9 @@ function runPackedExpect(temporaryDirectory, installedProgram, runtimeCommand) {
 }
 
 function runPackedScript(temporaryDirectory, installedProgram, runtimeCommand) {
-  const command = packedScriptCommand(runtimeCommand, installedProgram);
+  const resizePipe = createPtyResizePipe(temporaryDirectory);
+  const resizeStream = createWriteStream(resizePipe);
+  const command = packedScriptCommand(runtimeCommand, installedProgram, resizePipe);
   const argumentsForScript =
     process.platform === "linux"
       ? ["-qefc", command, "/dev/null"]
@@ -333,8 +342,6 @@ function runPackedScript(temporaryDirectory, installedProgram, runtimeCommand) {
     let output = "";
     let phase = "first-frame";
     let settled = false;
-    let inputTimer;
-    let exitTimer;
     const timeout = setTimeout(() => {
       child.kill("SIGKILL");
       settle(
@@ -347,8 +354,7 @@ function runPackedScript(temporaryDirectory, installedProgram, runtimeCommand) {
       if (settled) return;
       settled = true;
       clearTimeout(timeout);
-      if (inputTimer !== undefined) clearTimeout(inputTimer);
-      if (exitTimer !== undefined) clearTimeout(exitTimer);
+      resizeStream.destroy();
       if (error !== null) reject(error);
       else resolvePromise(value);
     };
@@ -356,21 +362,16 @@ function runPackedScript(temporaryDirectory, installedProgram, runtimeCommand) {
     child.stderr.setEncoding("utf8");
     child.stdout.on("data", (chunk) => {
       output += chunk;
-      const visible = stripTerminalBytes(output);
+      const visible = completedTerminalVisible(output);
       if (phase === "first-frame" && visible.includes("viewport 80x24")) {
         phase = "resized";
+        resizeStream.end("40 8\n");
       } else if (phase === "resized" && visible.includes("viewport 40x8")) {
         phase = "input";
-        inputTimer = setTimeout(() => {
-          inputTimer = undefined;
-          if (!settled && phase === "input" && !child.stdin.destroyed) child.stdin.write("\r");
-        }, 25);
+        if (!child.stdin.destroyed) child.stdin.write("\r");
       } else if (phase === "input" && (visible.match(/enter/gu)?.length ?? 0) >= 2) {
         phase = "exit";
-        exitTimer = setTimeout(() => {
-          exitTimer = undefined;
-          if (!settled && phase === "exit" && !child.stdin.destroyed) child.stdin.write("q");
-        }, 25);
+        if (!child.stdin.destroyed) child.stdin.write("q");
       }
     });
     child.stderr.on("data", (chunk) => {
@@ -410,11 +411,12 @@ function packedNodePtyCommand(runtimeCommand, installedProgram) {
   ].join("; ");
 }
 
-function packedScriptCommand(runtimeCommand, installedProgram) {
+function packedScriptCommand(runtimeCommand, installedProgram, resizePipe) {
   const program = `${shellWord(runtimeCommand)} ${shellWord(installedProgram)}`;
+  const resize = resizePipe === undefined ? "" : `${ptyResizeCommand(resizePipe, 1)} `;
   return [
     `before=$(stty -g)`,
-    `(sleep 1; stty rows 8 columns 40 </dev/tty; kill -WINCH $$) & ${program}`,
+    `${resize}${program}`,
     `status=$?`,
     `after=$(stty -g)`,
     `if [ "$before" = "$after" ]; then printf 'SYTUI_PACKED_RAW_RESTORED:yes\\n'; else printf 'SYTUI_PACKED_RAW_RESTORED:no\\n'; fi`,
@@ -428,8 +430,16 @@ function packedExpectScript(installedProgram, runtimeCommand) {
     "set timeout 7",
     "log_user 1",
     `spawn sh -c ${tclWord(command)}`,
-    'after 1400 {send -- "\\r"}',
-    'after 1800 {send -- "q"}',
+    "set spawn_tty $spawn_out(slave,name)",
+    `expect -re {${expectAnsiVisibleText("viewport 80x24")}}`,
+    `expect -exact ${tclWord(FRAME_END)}`,
+    "exec stty rows 8 columns 40 < $spawn_tty",
+    `expect -re {${expectAnsiVisibleText("viewport 40x8")}}`,
+    `expect -exact ${tclWord(FRAME_END)}`,
+    'send -- "\\r"',
+    `expect -re {${expectAnsiVisibleText("keyboard enter")}}`,
+    `expect -exact ${tclWord(FRAME_END)}`,
+    'send -- "q"',
     "expect eof",
     "set status [wait]",
     "exit [lindex $status 3]",
@@ -677,6 +687,11 @@ process.stdout.write(JSON.stringify(records));
 
 function stripTerminalBytes(value) {
   return value.replaceAll(ANSI_CSI, "").replaceAll("\r", "");
+}
+
+function completedTerminalVisible(output) {
+  const end = output.lastIndexOf(FRAME_END);
+  return end < 0 ? "" : stripTerminalBytes(output.slice(0, end + FRAME_END.length));
 }
 
 function ambientRoute() {
