@@ -133,12 +133,14 @@ evidence; it does not replace deterministic tests or packed imports.
 
 ## Framework adapter removal and first-party mappings
 
-The earlier private React, Vue, and Solid adapter packages were experiments,
-not supported application contracts. They have been removed from the package
-graph, lockfile, examples, and CI. There is no compatibility shim to install.
-Delete those dependencies, adapter-specific JSX transforms, renderer roots,
-and peer dependencies. Keep the application's state and domain services, and
-move only the view and interaction boundary.
+The earlier React, Vue, and Solid adapter packages were experiments, not
+supported application contracts. The private `@sytui/react` package remains in
+the workspace and lockfile for internal staging only; it is not public or
+supported. The Vue and Solid packages have been removed from the package graph,
+lockfile, examples, and CI. There is no supported compatibility shim to install.
+Remove adapter-specific JSX transforms, renderer roots, and peer dependencies.
+Keep the application's state and domain services, and move only the view and
+interaction boundary.
 
 | Former pattern                       | First-party TSX mapping                                                                      |
 | ------------------------------------ | -------------------------------------------------------------------------------------------- |
@@ -361,7 +363,7 @@ const processes = [
 
 export function Output(): UIElement {
   return (
-    <Panel label="output" className={cx("col gap-1", "overflow-scroll") ?? "col"}>
+    <Panel label="output" className={cx("col gap-1", "overflow-scroll")}>
       <Markdown controller={markdown} label="result" streaming />
       <Transcript controller={transcript} label="activity" />
       <DataGrid
