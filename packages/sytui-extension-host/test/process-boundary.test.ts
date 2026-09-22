@@ -114,7 +114,6 @@ const supportedNodeWorkerRuntime =
   (process.platform === "darwin" || process.platform === "linux") &&
   supportsCanonicalNodeVersion(process.versions.node);
 const OVERSIZED_RUNTIME_ENTRY_COUNT = Math.floor((PRIVATE_RUNTIME_SCAVENGE_MAX_WORK * 3) / 4);
-const OVERSIZED_RUNTIME_SCAVENGER_ATTEMPTS = 32;
 const processBoundaryAvailable =
   (linuxAvailability?.ok === true || darwinAvailability?.ok === true) &&
   process.platform !== "win32";
