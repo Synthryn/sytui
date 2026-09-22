@@ -60,11 +60,13 @@ const CARD_STYLE = Object.freeze({
 
 interface SmokeState {
   readonly keyboard: string;
+  readonly activation: string;
   readonly resize: string;
   readonly viewport: Readonly<{ readonly columns: number; readonly rows: number }>;
 }
 
 interface SmokeSource extends AppSource<SmokeState> {
+  recordActivation(route: "keyboard" | "pointer" | "programmatic"): void;
   recordKeyboard(key: string): void;
   recordResize(columns: number, rows: number): void;
 }
@@ -78,6 +80,7 @@ type SmokeExitMode = "q" | "ctrl-c" | "eof" | "probe" | "split" | "suspend" | "j
 export function createSmokeSource(): SmokeSource {
   let state: SmokeState = Object.freeze({
     keyboard: "waiting",
+    activation: "waiting",
     resize: "waiting",
     viewport: INITIAL_VIEWPORT,
   });
@@ -110,6 +113,7 @@ export function createSmokeSource(): SmokeSource {
       disposed = true;
       listeners.clear();
     },
+    recordActivation: (route) => update({ ...state, activation: route, viewport: state.viewport }),
     recordKeyboard: (key) => update({ ...state, keyboard: key, viewport: state.viewport }),
     recordResize: (columns, rows) => {
       const viewport = Object.freeze({ columns, rows });
@@ -131,23 +135,25 @@ function renderSmokeView(
         style: CARD_STYLE,
         children: [
           Text({ text: "sytui pty smoke", tone: "accent" }),
-          Text({ text: `keyboard ${state.keyboard}` }),
+          Text({
+            text: state.keyboard === "enter" ? "keyboard enter" : `keyboard ${state.keyboard}`,
+          }),
+          Text({ text: `activation ${state.activation}` }),
           Text({ text: `resize ${state.resize}` }),
           Text({ text: `viewport ${viewport.columns}x${viewport.rows}`, tone: "muted" }),
-          Text({ text: state.keyboard === "enter" ? "keyboard enter" : "", tone: "success" }),
           Button({
             id: 2n,
-            label: "acknowledge keyboard",
+            label: "acknowledge input",
             commandId: "pty.ack",
             bindings: [
               createActionBinding({
                 commandId: "pty.ack",
-                title: "acknowledge keyboard",
+                title: "acknowledge input",
                 keyboardRoutes: [{ keys: ["Enter"] }],
                 pointerRoutes: [{ gesture: "activate", button: "primary" }],
               }),
             ],
-            children: Text({ text: "[ press enter ]", tone: "success" }),
+            children: Text({ text: "[ enter / click ]", tone: "success" }),
           }),
         ],
       }),
@@ -181,7 +187,7 @@ export async function runSmokeApp(mode: SmokeExitMode = readExitMode()): Promise
   };
 
   const actions: SytuiActionHandlers = Object.freeze({
-    "pty.ack": () => source.recordKeyboard("enter"),
+    "pty.ack": (context) => source.recordActivation(context.inputRoute),
   });
   const appOptions = {
     source,

@@ -260,37 +260,81 @@ regular content visible and keep the Drawer closed and non-interactive. Test
 the Drawer menu name, focus order, and close route instead of asserting pixel
 coordinates.
 
-## Capture the actual PTY at 120 and 20 columns
+## Capture the actual PTY at 20, 80, and 120 columns
 
-Headless frames prove cell semantics, not terminal ownership. For a real
-capture, run the built app inside a POSIX PTY and set its dimensions before the
-app starts. `script` is available on macOS and most POSIX systems, but its
-flags differ:
-
-```sh
-# macOS / BSD script
-script -q /tmp/sytui-120x20.log sh -c 'stty cols 120 rows 20; node dist/app.js'
-script -q /tmp/sytui-20x20.log sh -c 'stty cols 20 rows 20; node dist/app.js'
-
-# util-linux script (Linux)
-script -qefc 'stty cols 120 rows 20; node dist/app.js' /tmp/sytui-120x20.log
-script -qefc 'stty cols 20 rows 20; node dist/app.js' /tmp/sytui-20x20.log
-```
-
-Check the app's own viewport marker in each log and exit through its normal
-command so terminal modes are restored. This is a PTY capture, not a pipe with
-`COLUMNS` and `LINES` environment variables. The repository smoke suite also
-exercises a real PTY and its resize/restore paths:
+Headless frames prove cell semantics, not terminal ownership. Use a real PTY
+for cell-sized screenshots and input replay. This recipe uses the existing
+VHS and FFmpeg tools; it adds no package dependency. Run from the repository
+root with Node 22 and the repository dependencies installed:
 
 ```sh
-npm run build
-npm --prefix examples/sytui-pty-smoke run test:node
+mise exec node@22.23.2 -- npm run build
+mise exec node@22.23.2 -- npm --prefix examples/sytui-pty-smoke run test:node
 ```
 
-If `script`, `expect`, and `node-pty` are unavailable, stop with a bounded
-diagnostic that names the missing PTY primitive and remedy; do not silently
-replace the check with piped output. Unsupported hosts can run the headless
-checks, then defer the physical capture to a declared POSIX or ConPTY runner.
+The PTY smoke test sends Enter and an SGR primary click to the same public
+button, asserts `activation keyboard` then `activation pointer`, and verifies
+terminal-mode restoration. Capture the three widths with VHS. VHS `Set Width`
+and `Set Height` are pixels; `stty` below sets and checks the actual PTY grid
+before the app starts. `env -u NO_COLOR` clears an inherited no-color override
+so the sample theme is visible; preserve `NO_COLOR=1` when testing that policy.
+Keep the grid check even if the font or padding changes.
+
+```sh
+capture_dir="$(mktemp -d "${TMPDIR:-/tmp}/sytui-pty-capture.XXXXXX")"
+demo="$PWD/examples/sytui-pty-smoke/dist/program.js"
+echo "Captures: $capture_dir"
+
+for columns in 20 80 120; do
+  gif="$capture_dir/sytui-$columns.gif"
+  cat >"$capture_dir/sytui-$columns.tape" <<EOF
+Require vhs
+Require ffmpeg
+Output "$gif"
+Set Shell "bash"
+Set FontFamily "JetBrainsMono Nerd Font"
+Set FontSize 18
+Set Width $((12 * columns + 32))
+Set Height 600
+Set Padding 16
+Set Framerate 30
+Set Theme "Catppuccin Mocha"
+Hide
+Set TypingSpeed 1ms
+Type "stty cols $columns rows 24; stty size | grep -qx '24 $columns' || exit 1; before=\$(stty -g); env -u NO_COLOR TERM=xterm-256color COLORTERM=truecolor mise exec node@22.23.2 -- node '$demo'; status=\$?; after=\$(stty -g); test \$before = \$after || { echo terminal_modes_were_not_restored >&2; exit 1; }; test \$status -eq 0 || exit \$status; echo SYTUI_PTY_MODES_RESTORED:yes"
+Enter
+Sleep 1s
+Show
+Enter
+Sleep 1s
+Type "q"
+Sleep 1s
+EOF
+  vhs "$capture_dir/sytui-$columns.tape"
+  ffmpeg -loglevel error -y -ss 0.25 -i "$gif" \
+    -frames:v 1 -update 1 "$capture_dir/sytui-$columns.png"
+done
+```
+
+The captured frame should show `activation keyboard` and its matching
+`viewport 20x24`, `viewport 80x24`, or `viewport 120x24` marker. Open all three
+PNGs and inspect their edges and state before using them as evidence. Keep
+captures under `/tmp`, not in the repository. Record the command, Git revision,
+Node/VHS versions, `TERM`, `COLORTERM`, whether `NO_COLOR` was unset, the
+`stty size` value, and the capture source. The separate PTY test sends a raw
+SGR primary click at the sample button (column 5, row 8; coordinates are
+1-based) and asserts `activation pointer`. This proves a VHS-rendered real-PTY
+cell view plus an independently asserted pointer route, not native
+terminal-emulator pixels, font rasterization, or window chrome. Use the
+application's normal `q` exit; do not interrupt it with Ctrl-C. The shell
+verifies that `stty -g` is unchanged after exit.
+
+For another app, replace `demo` with its built entry point and use a visible
+button coordinate plus an application state marker. Keep the repository PTY
+test (or an equivalent deterministic test) asserting keyboard and pointer
+state changes; a screenshot alone does not prove a click changed state. If VHS,
+FFmpeg, or a usable PTY is unavailable, stop with the missing prerequisite and
+remedy. Do not substitute piped output or claim native-emulator pixels.
 
 See [testing a terminal screen](testing.md) for the deterministic checks that
 should run before this physical capture and [troubleshooting](../support/troubleshooting.md)
