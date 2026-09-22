@@ -80,6 +80,49 @@ describe("versioned component catalogue", () => {
     expect(catalogueProps("Drawer")).toEqual(DRAWER_PROPS);
   });
 
+  it("publishes public primitive, header, and LogView alias metadata", () => {
+    expect(getCatalogueComponent("Spacer")).toMatchObject({
+      props: ["style", "className"],
+      examples: [{ props: { className: "grow" }, source: '<Spacer className="grow" />' }],
+      contract: { parts: ["root"], semantics: ["region"] },
+    });
+    expect(getCatalogueComponent("ScrollBarCorner")).toMatchObject({
+      props: ["semantics"],
+      contract: { parts: ["root"], semantics: ["separator"] },
+    });
+    expect(getCatalogueComponent("DataGridColumnHeader")).toMatchObject({
+      props: [
+        "column",
+        "viewportColumns",
+        "compact",
+        "disabled",
+        "focusable",
+        "resizeCommandId",
+        "resizeStep",
+        "label",
+      ],
+      examples: [
+        {
+          props: {
+            column: { id: "name", label: "Name", width: "content", resizable: true },
+            viewportColumns: 80,
+          },
+        },
+      ],
+      contract: {
+        parts: ["root", "content", "resizeHandle"],
+        semantics: ["columnheader", "separator"],
+      },
+    });
+
+    const logViewer = getCatalogueComponent("LogViewer");
+    expect(getCatalogueComponent("LogView")).toBe(logViewer);
+    expect(logViewer?.aliases).toContain("LogView");
+    expect(logViewer?.props).toContain("selectable");
+    expect(logViewer?.props).toContain("noColor");
+    expect(getCatalogueContract("LogView")).toEqual(getCatalogueContract("LogViewer"));
+  });
+
   it("keeps a deterministic revision and canonical integrity hash", () => {
     expect(CATALOGUE_REVISION).toMatch(/^\d+\.\d+$/u);
     expect(CATALOGUE_HASH).toMatch(/^[0-9a-f]{64}$/u);

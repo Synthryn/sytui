@@ -6,12 +6,12 @@
 
 LogViewer component.
 
-- **Catalogue revision:** `0.34`
+- **Catalogue revision:** `0.35`
 - **Group:** `content`
 
 ## Aliases
 
-- None
+- `LogView`
 
 ## Props
 
@@ -30,6 +30,7 @@ LogViewer component.
 - `selectedId`
 - `selectedIds`
 - `selectionAnchorId`
+- `selectable`
 - `search`
 - `query`
 - `caseSensitive`
@@ -38,6 +39,7 @@ LogViewer component.
 - `emptyLabel`
 - `loadingLabel`
 - `errorLabel`
+- `noColor`
 - `navigation`
 
 ## States
@@ -84,5 +86,8 @@ LogViewer component.
 Props:
 
 ```json
-{}
+{
+  "entries": [],
+  "columns": 80
+}
 ```

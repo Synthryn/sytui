@@ -222,6 +222,24 @@ describe("DataGrid column state", () => {
     expect(dataGridColumnRegions(resolved, 32_768).totalWidth).toBeLessThanOrEqual(3 * 512);
   });
 
+  it("keeps a compact header accessible at twenty columns", () => {
+    const column = resolveDataGridColumns(
+      [{ id: "name", label: "Name", width: 8, resizable: true }],
+      { viewportColumns: 40 },
+    )[0];
+    expect(column).toBeDefined();
+    const header = DataGridColumnHeader({ column, viewportColumns: 20 });
+
+    expect(header.children).toHaveLength(1);
+    expect(header.props.semantics).toMatchObject({ role: "columnheader", name: "Name" });
+    expect(projectUi(header).nodes.some((node) => node.semantics?.role === "columnheader")).toBe(
+      true,
+    );
+    expect(projectUi(header).nodes.some((node) => node.semantics?.role === "separator")).toBe(
+      false,
+    );
+  });
+
   it("keeps resize handles actionable while stacking a forced-cell header", () => {
     const layout = resolveDataGridColumns(
       [{ id: "name", label: "Name", width: 8, resizable: true }],

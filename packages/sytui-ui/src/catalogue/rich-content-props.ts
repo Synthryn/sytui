@@ -55,6 +55,7 @@ export const LOG_VIEWER_PROPS = [
   "selectedId",
   "selectedIds",
   "selectionAnchorId",
+  "selectable",
   "search",
   "query",
   "caseSensitive",
@@ -63,6 +64,7 @@ export const LOG_VIEWER_PROPS = [
   "emptyLabel",
   "loadingLabel",
   "errorLabel",
+  "noColor",
   "navigation",
 ] as const;
 export const LOG_VIEWER_EXAMPLE = Object.freeze({ entries: [], columns: 80 });

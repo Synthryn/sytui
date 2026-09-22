@@ -113,7 +113,17 @@ void test("compiles focused examples against public component roots", () => {
   const scratch = mkdtempSync(join(scratchRoot, "catalogue-examples-"));
   try {
     const focused = manifest.components.filter((entry) =>
-      ["AppShell", "Panel", "Button", "Composer", "Dialog", "Input"].includes(entry.name),
+      [
+        "AppShell",
+        "Panel",
+        "Button",
+        "Composer",
+        "Dialog",
+        "Input",
+        "DataGridColumnHeader",
+        "ScrollBarCorner",
+        "Spacer",
+      ].includes(entry.name),
     );
     for (const component of focused) {
       const source = component.examples[0]?.source;

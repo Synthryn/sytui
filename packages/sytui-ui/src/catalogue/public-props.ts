@@ -10,6 +10,9 @@ import type {
 } from "../component-types.ts";
 import type { RadioProps, SwitchProps } from "../controls.ts";
 import type { DataGridProps } from "../data-grid.ts";
+import type { LogViewerProps } from "../log-viewer.ts";
+import type { LOG_VIEWER_PROPS } from "./rich-content-props.ts";
+import type { DataGridColumnHeaderProps } from "../data-grid-column-header.ts";
 import type { MeterProps, PaginationProps, SpinnerProps } from "../catalogue-phase2.ts";
 import type { SecretInputProps } from "../secret-input.ts";
 import type { QRCodeProps } from "../qr-code.ts";
@@ -212,6 +215,17 @@ export const STATUS_STATE_PROPS = [
 ] as const;
 export const STATE_HELPER_PROPS = ["label", "message", "description", "partStyles"] as const;
 
+export const DATA_GRID_COLUMN_HEADER_PROPS = [
+  "column",
+  "viewportColumns",
+  "compact",
+  "disabled",
+  "focusable",
+  "resizeCommandId",
+  "resizeStep",
+  "label",
+] as const;
+
 export const DATA_GRID_PROPS = [
   "columns",
   "rows",
@@ -311,6 +325,8 @@ type PublicPropAssertions = [
   ExactComponentProps<LoadingStateProps, typeof STATE_HELPER_PROPS>,
   ExactComponentProps<FailureStateProps, typeof STATE_HELPER_PROPS>,
   ExactComponentProps<DataGridProps, typeof DATA_GRID_PROPS>,
+  ExactComponentProps<DataGridColumnHeaderProps, typeof DATA_GRID_COLUMN_HEADER_PROPS>,
+  ExactComponentProps<LogViewerProps, typeof LOG_VIEWER_PROPS>,
   ExactComponentProps<QRCodeProps, typeof QR_CODE_PROPS>,
   ExactComponentProps<AsciiHeadingProps, typeof ASCII_HEADING_PROPS>,
 ];

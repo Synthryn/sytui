@@ -4,6 +4,7 @@ import { VirtualizationController } from "@sytui/controllers";
 import { View, type UIElement } from "@sytui/jsx";
 import {
   ScrollBar,
+  ScrollBarCorner,
   createScrollBarGeometry,
   createScrollBarModel,
   createScrollBarPointerState,
@@ -33,6 +34,13 @@ function byName(element: UIElement, name: string): UIElement {
 }
 
 describe("ScrollBar geometry and lifecycle", () => {
+  it("exposes the decorative corner as a separator", () => {
+    expect(ScrollBarCorner({}).props.semantics).toMatchObject({
+      role: "separator",
+      name: "scrollbar corner",
+    });
+  });
+
   it("maps bounded content into a deterministic thumb", () => {
     expect(
       createScrollBarGeometry({ contentSize: 100, viewportSize: 10, offset: 45, trackSize: 20 }),

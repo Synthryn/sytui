@@ -26,14 +26,14 @@ import { Gauge } from "../gauge.ts";
 import { PromptCompletion, PromptHistory, PromptTools } from "../prompt-tools.ts";
 import { RichText } from "../rich-text.ts";
 import { ScrollArea } from "../scroll-area.ts";
-import { ScrollBar } from "../scrollbar.ts";
+import { ScrollBar, ScrollBarCorner } from "../scrollbar.ts";
 import { SecretInput } from "../secret-input.ts";
 import { SegmentedControl } from "../segmented-control.ts";
 import { Select } from "../select.ts";
 import { SplitPane } from "../split-pane.ts";
 import { ResizableRegion } from "../resizable-region.ts";
 import { Stack, Sidebar, Navbar, Focusable } from "../layout.ts";
-import { Box, Column, Overlay, Row } from "../layout-primitives.ts";
+import { Box, Column, Overlay, Row, Spacer } from "../layout-primitives.ts";
 import { Table } from "../table.ts";
 import { Tabs } from "../tabs.ts";
 import { ThemePicker, ThemePreview } from "../theme-picker.ts";
@@ -51,7 +51,7 @@ import {
   Spinner,
   Tooltip,
 } from "../catalogue-phase2.ts";
-import { component } from "./registry-support.ts";
+import { component, createCatalogueContract, definition, example } from "./registry-support.ts";
 import {
   APP_SHELL_DEFINITION,
   BUTTON_DEFINITION,
@@ -100,7 +100,7 @@ import {
 } from "./public-props.ts";
 import { synchronizedDefinitions } from "./synchronized-definitions.ts";
 import { agentDefinitions } from "./definitions-registration-agent.ts";
-import type { CatalogueDefinition } from "./registry-types.ts";
+import type { CatalogueContract, CatalogueDefinition } from "./registry-types.ts";
 import {
   collectionStates,
   contentStates,
@@ -122,6 +122,29 @@ import {
   sheetImplementation,
   virtualizedListImplementation,
 } from "./definitions-lookup.ts";
+const SPACER_PROPS = ["style", "className"] as const;
+const SPACER_EXAMPLE = Object.freeze({ className: "grow" });
+const SPACER_DEFINITION = definition(
+  Spacer,
+  "Spacer",
+  "layout",
+  "Spacer component.",
+  SPACER_PROPS,
+  ["default"],
+  [example(Spacer, "Spacer", '<Spacer className="grow" />', SPACER_EXAMPLE)],
+);
+const SCROLL_BAR_CORNER_PROPS = ["semantics"] as const;
+const SCROLL_BAR_CORNER_STATES = ["default"] as const;
+const SCROLL_BAR_CORNER_CONTRACT: CatalogueContract = {
+  ...createCatalogueContract(
+    "ScrollBarCorner",
+    "layout",
+    SCROLL_BAR_CORNER_PROPS,
+    SCROLL_BAR_CORNER_STATES,
+  ),
+  semantics: ["separator"],
+};
+
 export const DEFINITIONS: readonly CatalogueDefinition[] = Object.freeze([
   APP_SHELL_DEFINITION,
   component(CenteredStage, "CenteredStage", "layout", CENTERED_STAGE_PROPS, layoutStates, {
@@ -160,6 +183,7 @@ export const DEFINITIONS: readonly CatalogueDefinition[] = Object.freeze([
   component(Box, "Box", "layout", ["children", "label", "partStyles"], layoutStates, {
     children: sampleText,
   }),
+  SPACER_DEFINITION,
   component(Column, "Column", "layout", ["children", "gap", "partStyles"], layoutStates, {
     children: sampleText,
   }),
@@ -209,6 +233,18 @@ export const DEFINITIONS: readonly CatalogueDefinition[] = Object.freeze([
       trackSize: 10,
       visibility: "always",
     },
+  ),
+  component(
+    ScrollBarCorner,
+    "ScrollBarCorner",
+    "layout",
+    SCROLL_BAR_CORNER_PROPS,
+    SCROLL_BAR_CORNER_STATES,
+    {},
+    {},
+    [],
+    undefined,
+    SCROLL_BAR_CORNER_CONTRACT,
   ),
   component(
     SplitPane,

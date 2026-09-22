@@ -23,6 +23,15 @@ export function richContentDefinitions(states: readonly string[]): readonly Cata
       RICH_TEXT_BLOCK_EXAMPLE,
     ),
     component(Sparkline, "Sparkline", "content", SPARKLINE_PROPS, states, SPARKLINE_EXAMPLE),
-    component(LogViewer, "LogViewer", "content", LOG_VIEWER_PROPS, states, LOG_VIEWER_EXAMPLE),
+    component(
+      LogViewer,
+      "LogViewer",
+      "content",
+      LOG_VIEWER_PROPS,
+      states,
+      LOG_VIEWER_EXAMPLE,
+      LOG_VIEWER_EXAMPLE,
+      ["LogView"],
+    ),
   ];
 }

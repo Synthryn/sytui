@@ -40,6 +40,7 @@ const WIDGET_EXPORTS = Object.freeze([
   "Input",
   "KeyboardLegend",
   "List",
+  "LogView",
   "LogViewer",
   "LoadingState",
   "Markdown",
@@ -59,6 +60,7 @@ const WIDGET_EXPORTS = Object.freeze([
   "Row",
   "ResizableRegion",
   "ScrollArea",
+  "ScrollBarCorner",
   "SegmentedControl",
   "Select",
   "SecretInput",
@@ -144,6 +146,7 @@ test("compiled ui entrypoint exposes operational widgets and controllers", () =>
   for (const name of CHART_INTERACTION_EXPORTS) {
     assert.equal(typeof ui[name], "function", `missing compiled @sytui/ui export: ${name}`);
   }
+  assert.equal(ui.LogView, ui.LogViewer);
   assert.equal(typeof ui.createActionBinding, "function");
   assert.equal(typeof ui.createViewportElement, "function");
   assert.equal(typeof ui.createActionRegistry, "function");

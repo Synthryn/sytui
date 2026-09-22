@@ -6,7 +6,7 @@
 
 VirtualizedList component.
 
-- **Catalogue revision:** `0.34`
+- **Catalogue revision:** `0.35`
 - **Group:** `data`
 
 ## Aliases

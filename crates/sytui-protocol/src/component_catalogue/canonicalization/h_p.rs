@@ -249,7 +249,7 @@ pub(super) const ENTRIES: &[ComponentCatalogueMetadata] = &[
     },
     ComponentCatalogueMetadata {
         name: "LogViewer",
-        aliases: &[],
+        aliases: &["LogView"],
         group: "content",
         description: "LogViewer component.",
         props: &[
@@ -268,6 +268,7 @@ pub(super) const ENTRIES: &[ComponentCatalogueMetadata] = &[
             "selectedId",
             "selectedIds",
             "selectionAnchorId",
+            "selectable",
             "search",
             "query",
             "caseSensitive",
@@ -276,6 +277,7 @@ pub(super) const ENTRIES: &[ComponentCatalogueMetadata] = &[
             "emptyLabel",
             "loadingLabel",
             "errorLabel",
+            "noColor",
             "navigation",
         ],
         states: &["default", "empty", "truncated"],
@@ -291,7 +293,7 @@ pub(super) const ENTRIES: &[ComponentCatalogueMetadata] = &[
             id: "default",
             title: "LogViewer",
             source: "<LogViewer />",
-            props: "{}",
+            props: "{\"entries\":[],\"columns\":80}",
         }],
     },
     ComponentCatalogueMetadata {

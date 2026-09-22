@@ -26,11 +26,11 @@ const GENERATED_HEADER = `//! ${GENERATED_MARKER}\n`;
 // changing the public catalogue order.
 export const RUST_PARTITIONS = Object.freeze([
   Object.freeze({ file: "a_c.rs", start: 0, end: 22, first: "Accordion", last: "ContextMenu" }),
-  Object.freeze({ file: "d_g.rs", start: 22, end: 36, first: "DataGrid", last: "Grid" }),
-  Object.freeze({ file: "h_p.rs", start: 36, end: 52, first: "Image", last: "Pagination" }),
-  Object.freeze({ file: "p_r.rs", start: 52, end: 68, first: "Panel", last: "Row" }),
-  Object.freeze({ file: "s_s.rs", start: 68, end: 80, first: "ScrollArea", last: "Stack" }),
-  Object.freeze({ file: "t_w.rs", start: 80, end: 97, first: "StatusBar", last: "WhichKey" }),
+  Object.freeze({ file: "d_g.rs", start: 22, end: 37, first: "DataGrid", last: "Grid" }),
+  Object.freeze({ file: "h_p.rs", start: 37, end: 53, first: "Image", last: "Pagination" }),
+  Object.freeze({ file: "p_r.rs", start: 53, end: 69, first: "Panel", last: "Row" }),
+  Object.freeze({ file: "s_s.rs", start: 69, end: 83, first: "ScrollArea", last: "Stack" }),
+  Object.freeze({ file: "t_w.rs", start: 83, end: 100, first: "StatusBar", last: "WhichKey" }),
 ]);
 const TOP_LEVEL_KEYS = [
   "components",

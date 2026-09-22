@@ -8,8 +8,8 @@ and examples stay searchable and linkable without a second source of truth.
 
 ## Catalogue identity
 
-- **Revision:** `0.34`
-- **Hash:** `ed197331cff835149309f4272ffb7c1da28cf1ac5f7391df93d6e33c42855825`
+- **Revision:** `0.35`
+- **Hash:** `62fa221fa0368206536e59c81cb31ab45465833bf6a6fa401657b5351080f960`
 - **Source:** `spec/sytui/component-catalogue.json`
 
 ## Feedback
@@ -60,7 +60,9 @@ and examples stay searchable and linkable without a second source of truth.
 - [`Row`](row.md) - Row component.
 - [`ScrollArea`](scroll-area.md) - ScrollArea component.
 - [`ScrollBar`](scroll-bar.md) - ScrollBar component.
+- [`ScrollBarCorner`](scroll-bar-corner.md) - ScrollBarCorner component.
 - [`Sidebar`](sidebar.md) - Sidebar component.
+- [`Spacer`](spacer.md) - Spacer component.
 - [`SplitPane`](split-pane.md) - SplitPane component.
 - [`Stack`](stack.md) - Stack component.
 
@@ -123,6 +125,7 @@ and examples stay searchable and linkable without a second source of truth.
 ## Data
 
 - [`DataGrid`](data-grid.md) - DataGrid component.
+- [`DataGridColumnHeader`](data-grid-column-header.md) - DataGridColumnHeader component.
 - [`DocumentEditor`](document-editor.md) - DocumentEditor component.
 - [`VirtualizedList`](virtualized-list.md) - VirtualizedList component.
 

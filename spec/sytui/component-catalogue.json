@@ -1,9 +1,9 @@
 {
   "contractId": "sytui.component-catalogue",
-  "revision": "0.34",
+  "revision": "0.35",
   "hashAlgorithm": "sha256",
   "digestScope": "canonical-json-with-hash-omitted",
-  "hash": "ed197331cff835149309f4272ffb7c1da28cf1ac5f7391df93d6e33c42855825",
+  "hash": "62fa221fa0368206536e59c81cb31ab45465833bf6a6fa401657b5351080f960",
   "components": [
     {
       "name": "Accordion",
@@ -818,6 +818,47 @@
       ]
     },
     {
+      "name": "DataGridColumnHeader",
+      "aliases": [],
+      "group": "data",
+      "description": "DataGridColumnHeader component.",
+      "props": [
+        "column",
+        "viewportColumns",
+        "compact",
+        "disabled",
+        "focusable",
+        "resizeCommandId",
+        "resizeStep",
+        "label"
+      ],
+      "states": ["default", "focused", "disabled", "narrow"],
+      "parts": ["root", "content", "resizeHandle"],
+      "dataAttributes": ["data-part", "data-state", "data-focused", "data-disabled", "data-narrow"],
+      "events": ["focus", "blur", "change"],
+      "semantics": ["columnheader", "separator"],
+      "recipes": {
+        "default": null,
+        "precedence": ["defaultRecipe", "className", "style", "partStyles"]
+      },
+      "examples": [
+        {
+          "id": "default",
+          "props": {
+            "column": {
+              "id": "name",
+              "label": "Name",
+              "width": "content",
+              "resizable": true
+            },
+            "viewportColumns": 80
+          },
+          "source": "<DataGridColumnHeader column={{ id: \"name\", label: \"Name\", width: \"content\", resizable: true }} viewportColumns={80} />",
+          "title": "DataGridColumnHeader"
+        }
+      ]
+    },
+    {
       "name": "Dialog",
       "aliases": [],
       "group": "overlays",
@@ -1537,7 +1578,7 @@
     },
     {
       "name": "LogViewer",
-      "aliases": [],
+      "aliases": ["LogView"],
       "group": "content",
       "description": "LogViewer component.",
       "props": [
@@ -1556,6 +1597,7 @@
         "selectedId",
         "selectedIds",
         "selectionAnchorId",
+        "selectable",
         "search",
         "query",
         "caseSensitive",
@@ -1564,6 +1606,7 @@
         "emptyLabel",
         "loadingLabel",
         "errorLabel",
+        "noColor",
         "navigation"
       ],
       "states": ["default", "empty", "truncated"],
@@ -1578,7 +1621,10 @@
       "examples": [
         {
           "id": "default",
-          "props": {},
+          "props": {
+            "entries": [],
+            "columns": 80
+          },
           "source": "<LogViewer />",
           "title": "LogViewer"
         }
@@ -2436,6 +2482,30 @@
       ]
     },
     {
+      "name": "ScrollBarCorner",
+      "aliases": [],
+      "group": "layout",
+      "description": "ScrollBarCorner component.",
+      "props": ["semantics"],
+      "states": ["default"],
+      "parts": ["root"],
+      "dataAttributes": ["data-part", "data-state"],
+      "events": [],
+      "semantics": ["separator"],
+      "recipes": {
+        "default": null,
+        "precedence": ["defaultRecipe", "className", "style", "partStyles"]
+      },
+      "examples": [
+        {
+          "id": "default",
+          "props": {},
+          "source": "<ScrollBarCorner />",
+          "title": "ScrollBarCorner"
+        }
+      ]
+    },
+    {
       "name": "SecretInput",
       "aliases": [],
       "group": "forms",
@@ -2665,6 +2735,32 @@
           "props": {},
           "source": "<Slider />",
           "title": "Slider"
+        }
+      ]
+    },
+    {
+      "name": "Spacer",
+      "aliases": [],
+      "group": "layout",
+      "description": "Spacer component.",
+      "props": ["style", "className"],
+      "states": ["default"],
+      "parts": ["root"],
+      "dataAttributes": ["data-part", "data-state"],
+      "events": [],
+      "semantics": ["region"],
+      "recipes": {
+        "default": null,
+        "precedence": ["defaultRecipe", "className", "style", "partStyles"]
+      },
+      "examples": [
+        {
+          "id": "default",
+          "props": {
+            "className": "grow"
+          },
+          "source": "<Spacer className=\"grow\" />",
+          "title": "Spacer"
         }
       ]
     },
