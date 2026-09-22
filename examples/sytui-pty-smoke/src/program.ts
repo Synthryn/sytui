@@ -57,6 +57,14 @@ const CARD_STYLE = Object.freeze({
   }),
   paint: Object.freeze({ background: "card", foreground: "text" }),
 });
+const NARROW_CARD_STYLE = Object.freeze({
+  layout: Object.freeze({
+    ...CARD_STYLE.layout,
+    width: Object.freeze({ kind: "fraction" as const, weight: 1 }),
+    padding: 0,
+  }),
+  paint: CARD_STYLE.paint,
+});
 
 interface SmokeState {
   readonly keyboard: string;
@@ -132,7 +140,7 @@ function renderSmokeView(
     children: [
       Stack({
         id: "pty.card",
-        style: CARD_STYLE,
+        style: viewport.columns < 40 ? NARROW_CARD_STYLE : CARD_STYLE,
         children: [
           Text({ text: "sytui pty smoke", tone: "accent" }),
           Text({

@@ -401,6 +401,7 @@ void test(
     assertFrameDimensions(result.firstFrameModel, FIRST_FRAME_VIEWPORT, "first");
 
     const resizedText = result.resizedFrame.join("\n");
+    assert.match(resizedText, /activation waiting/u);
     assert.match(resizedText, /resize 20x30/u);
     assert.match(resizedText, /viewport 20x30/u);
     assertFrameDimensions(result.resizedFrameModel, RESIZED_VIEWPORT, "resized");
