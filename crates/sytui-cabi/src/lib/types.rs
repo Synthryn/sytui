@@ -85,7 +85,9 @@ pub struct SytuiEvent {
 
 /// Rust-owned event array returned by an event drain.
 ///
-/// Release it exactly once with [`sytui_event_drain_release`](crate::sytui_event_drain_release).
+/// Keep its pointer and length unchanged until releasing it exactly once with
+/// [`sytui_event_drain_release`](crate::sytui_event_drain_release), which clears
+/// both fields.
 #[repr(C)]
 #[derive(Debug)]
 pub struct SytuiEventDrain {
@@ -101,7 +103,9 @@ impl Default for SytuiEventDrain {
 
 /// Rust-owned output bytes returned by an output drain.
 ///
-/// Release it exactly once with [`sytui_output_release`](crate::sytui_output_release).
+/// Keep its pointer and length unchanged until releasing it exactly once with
+/// [`sytui_output_release`](crate::sytui_output_release), which clears the
+/// descriptor.
 #[repr(C)]
 #[derive(Debug)]
 pub struct SytuiOutput {
@@ -119,7 +123,9 @@ impl Default for SytuiOutput {
 }
 
 /// Rust-owned UTF-8 JSON authority snapshot returned by the observability
-/// APIs. Release it exactly once with [`sytui_snapshot_release`](crate::sytui_snapshot_release).
+/// APIs. Keep its pointer and length unchanged until releasing it exactly once
+/// with [`sytui_snapshot_release`](crate::sytui_snapshot_release), which clears
+/// both fields.
 #[repr(C)]
 #[derive(Debug)]
 pub struct SytuiSnapshot {

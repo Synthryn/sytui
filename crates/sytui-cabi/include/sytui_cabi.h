@@ -70,11 +70,17 @@ typedef struct SytuiEvent {
     uint64_t output_bytes;
 } SytuiEvent;
 
+/* Rust-owned result. Do not modify `events` or `len` before release; the
+ * returned array remains readable until sytui_event_drain_release clears the
+ * descriptor. */
 typedef struct SytuiEventDrain {
     SytuiEvent *events;
     uint32_t len;
 } SytuiEventDrain;
 
+/* Rust-owned result. Do not modify `bytes` or `len` before release; the
+ * returned bytes remain readable until sytui_output_release clears the
+ * descriptor. */
 typedef struct SytuiOutput {
     uint8_t *bytes;
     uint64_t len;
@@ -84,8 +90,9 @@ typedef struct SytuiOutput {
 } SytuiOutput;
 
 /* Rust-owned UTF-8 JSON authority snapshot returned by the read-only
- * observability APIs. Release it exactly once with
- * sytui_snapshot_release. */
+ * observability APIs. Do not modify `bytes` or `len` before release; the
+ * returned bytes remain readable until sytui_snapshot_release clears the
+ * descriptor. */
 typedef struct SytuiSnapshot {
     uint8_t *bytes;
     uint64_t len;

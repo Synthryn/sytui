@@ -83,6 +83,86 @@ fn release_snapshot(snapshot: &mut SytuiSnapshot, error: &mut SytuiError) {
     assert_eq!(unsafe { sytui_snapshot_release(snapshot, error) }, SYTUI_STATUS_OK);
 }
 
+#[test]
+fn release_rejects_inconsistent_descriptor_pointer_and_length() {
+    let mut error = SytuiError::default();
+
+    let mut events =
+        SytuiEventDrain { events: std::ptr::NonNull::<SytuiEvent>::dangling().as_ptr(), len: 0 };
+    // SAFETY: The descriptor and error are writable local storage. A non-null
+    // zero-length mismatch is rejected before the event pointer is accessed.
+    assert_eq!(
+        unsafe { sytui_event_drain_release(&mut events, &mut error) },
+        SYTUI_STATUS_INVALID_ARGUMENT
+    );
+    assert_eq!(events.len, 0);
+    assert!(!events.events.is_null());
+    events.events = ptr::null_mut();
+    events.len = 1;
+    // SAFETY: The descriptor and error are writable local storage. A null
+    // nonzero-length mismatch is rejected without freeing an allocation.
+    assert_eq!(
+        unsafe { sytui_event_drain_release(&mut events, &mut error) },
+        SYTUI_STATUS_INVALID_ARGUMENT
+    );
+    assert!(events.events.is_null());
+    assert_eq!(events.len, 1);
+    events.len = 0;
+    // SAFETY: The descriptor is now the empty null/zero representation.
+    assert_eq!(unsafe { sytui_event_drain_release(&mut events, &mut error) }, SYTUI_STATUS_OK);
+
+    let mut output = SytuiOutput {
+        bytes: std::ptr::NonNull::<u8>::dangling().as_ptr(),
+        len: 0,
+        ..SytuiOutput::default()
+    };
+    // SAFETY: The descriptor and error are writable local storage. A non-null
+    // zero-length mismatch is rejected before the byte pointer is accessed.
+    assert_eq!(
+        unsafe { sytui_output_release(&mut output, &mut error) },
+        SYTUI_STATUS_INVALID_ARGUMENT
+    );
+    assert_eq!(output.len, 0);
+    assert!(!output.bytes.is_null());
+    output.bytes = ptr::null_mut();
+    output.len = 1;
+    // SAFETY: The descriptor and error are writable local storage. A null
+    // nonzero-length mismatch is rejected without freeing an allocation.
+    assert_eq!(
+        unsafe { sytui_output_release(&mut output, &mut error) },
+        SYTUI_STATUS_INVALID_ARGUMENT
+    );
+    assert!(output.bytes.is_null());
+    assert_eq!(output.len, 1);
+    output.len = 0;
+    // SAFETY: The descriptor is now the empty null/zero representation.
+    assert_eq!(unsafe { sytui_output_release(&mut output, &mut error) }, SYTUI_STATUS_OK);
+
+    let mut snapshot =
+        SytuiSnapshot { bytes: std::ptr::NonNull::<u8>::dangling().as_ptr(), len: 0 };
+    // SAFETY: The descriptor and error are writable local storage. A non-null
+    // zero-length mismatch is rejected before the byte pointer is accessed.
+    assert_eq!(
+        unsafe { sytui_snapshot_release(&mut snapshot, &mut error) },
+        SYTUI_STATUS_INVALID_ARGUMENT
+    );
+    assert_eq!(snapshot.len, 0);
+    assert!(!snapshot.bytes.is_null());
+    snapshot.bytes = ptr::null_mut();
+    snapshot.len = 1;
+    // SAFETY: The descriptor and error are writable local storage. A null
+    // nonzero-length mismatch is rejected without freeing an allocation.
+    assert_eq!(
+        unsafe { sytui_snapshot_release(&mut snapshot, &mut error) },
+        SYTUI_STATUS_INVALID_ARGUMENT
+    );
+    assert!(snapshot.bytes.is_null());
+    assert_eq!(snapshot.len, 1);
+    snapshot.len = 0;
+    // SAFETY: The descriptor is now the empty null/zero representation.
+    assert_eq!(unsafe { sytui_snapshot_release(&mut snapshot, &mut error) }, SYTUI_STATUS_OK);
+}
+
 fn assert_session_focus(
     session: *mut SytuiSession,
     expected: Option<&str>,

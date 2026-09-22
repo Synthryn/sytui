@@ -307,8 +307,11 @@ fn manifest_ownership_and_exports_match_header_and_rust_surface() {
     assert!(HEADER.contains("batch` is borrowed for the duration"));
     assert!(HEADER.contains("event array is Rust-owned until sytui_event_drain_release"));
     assert!(HEADER.contains("output bytes are Rust-owned until sytui_output_release"));
+    assert!(HEADER.contains("Do not modify `events` or `len` before release"));
+    assert!(HEADER.contains("Do not modify `bytes` or `len` before release"));
+    assert!(HEADER.contains("returned bytes remain readable until sytui_snapshot_release"));
     assert!(README.contains("caller owns runtime and session pointer slots"));
-    assert!(README.contains("must be released with their matching release function"));
+    assert!(README.contains("do not modify the pointer or length fields in their"));
 
     let exports = root_object(&manifest)["exports"].as_array().expect("exports are an array");
     for export in exports {
