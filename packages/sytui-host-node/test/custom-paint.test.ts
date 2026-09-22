@@ -35,7 +35,7 @@ const pathNode: CustomPaintNodeInput = {
 };
 
 function createRegistry(): CustomPaintRegistry {
-  return createNativeCustomPaintRegistry({ runtimeVersion: "22.0.0" });
+  return createNativeCustomPaintRegistry({ runtimeVersion: "22.22.1" });
 }
 
 function registerPath(registry: CustomPaintRegistry): void {
@@ -49,7 +49,7 @@ function registerPath(registry: CustomPaintRegistry): void {
 }
 
 function createRawRegistry() {
-  const constructor = loadNativeBinding({ runtimeVersion: "22.0.0" }).NativeCustomPaintRegistry;
+  const constructor = loadNativeBinding({ runtimeVersion: "22.22.1" }).NativeCustomPaintRegistry;
   if (constructor === undefined) throw new Error("native custom PaintIR registry is unavailable");
   return new constructor();
 }
@@ -282,7 +282,7 @@ describe("native custom PaintIR registry", () => {
   });
 
   it("submits session-owned attach, replacement, and removal mutations", () => {
-    const session = createNativeSession({ headless: true, runtimeVersion: "22.0.0" });
+    const session = createNativeSession({ headless: true, runtimeVersion: "22.22.1" });
     try {
       session.commit(rootBatch(1));
       waitForCommit(session, "1");
@@ -341,8 +341,8 @@ describe("native custom PaintIR registry", () => {
   });
 
   it("rejects foreign, oversized, disposed, and unauthenticated mutation requests", () => {
-    const session = createNativeSession({ headless: true, runtimeVersion: "22.0.0" });
-    const foreignSession = createNativeSession({ headless: true, runtimeVersion: "22.0.0" });
+    const session = createNativeSession({ headless: true, runtimeVersion: "22.22.1" });
+    const foreignSession = createNativeSession({ headless: true, runtimeVersion: "22.22.1" });
     try {
       session.commit(rootBatch(1));
       waitForCommit(session, "1");

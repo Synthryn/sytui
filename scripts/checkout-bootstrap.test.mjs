@@ -3,6 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import test from "node:test";
+import { supportsCanonicalNodeVersion } from "./release-package-contract.mjs";
 import {
   LOCAL_PACKAGE_DIRECTORIES,
   parseArguments,
@@ -23,6 +24,14 @@ function fixture() {
   return root;
 }
 
+void test("matches the canonical Node engine boundary", () => {
+  assert.equal(supportsCanonicalNodeVersion("22.22.1"), true);
+  assert.equal(supportsCanonicalNodeVersion("22.23.2"), true);
+  for (const version of ["22.0.0", "22.21.1", "22.22.0", "23.0.0", "24.0.0"]) {
+    assert.equal(supportsCanonicalNodeVersion(version), false, version);
+  }
+});
+
 void test("runs the complete offline checkout bootstrap without a shell", () => {
   assert.equal(LOCAL_PACKAGE_DIRECTORIES.length, 10);
   const root = fixture();
@@ -34,7 +43,7 @@ void test("runs the complete offline checkout bootstrap without a shell", () => 
       root,
       appDirectory: appRoot,
       node: "node",
-      nodeVersion: "22.20.0",
+      nodeVersion: "22.22.1",
       npm: { command: "npm", args: [] },
       execute(command, args, options) {
         calls.push({ command, args, cwd: options.cwd });
@@ -77,11 +86,13 @@ void test("runs the complete offline checkout bootstrap without a shell", () => 
   }
 });
 
-void test("rejects an unsupported Node runtime before touching the checkout", () => {
-  assert.throws(
-    () => runCheckoutBootstrap({ nodeVersion: "26.0.0", execute: () => assert.fail() }),
-    /checkout bootstrap requires Node\.js >=22 <25/u,
-  );
+void test("rejects unsupported Node versions before touching the checkout", () => {
+  for (const nodeVersion of ["22.0.0", "22.22.0", "23.0.0", "24.0.0", "26.0.0"]) {
+    assert.throws(
+      () => runCheckoutBootstrap({ nodeVersion, execute: () => assert.fail() }),
+      /checkout bootstrap requires Node\.js >=22.22.1 <23/u,
+    );
+  }
 });
 
 void test("resolves the bundled npm CLI directly on Windows", () => {

@@ -153,8 +153,9 @@ caller-owned lifecycle choices.
 
 ## Node 22 startup and runtime checks
 
-Node `>=22 <25` is the supported range, with Node `22.23.2` as the validation
-baseline. If the app fails before rendering, check the runtime and packed
+Node `>=22.22.1 <23` is the supported range. Node `22.22.1` is the minimum
+because its `Intl.Segmenter` carries Unicode 17 data; CI also checks the corpus
+on Node `22.23.2`. If the app fails before rendering, check the runtime and packed
 native artifact before changing application code:
 
 ```sh

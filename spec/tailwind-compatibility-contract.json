@@ -1,6 +1,6 @@
 {
   "contractId": "sytui.tailwind.compatibility",
-  "revision": "0.15",
+  "revision": "0.16",
   "hashAlgorithm": "sha256",
   "artifacts": {
     "inventory": {
@@ -27,7 +27,7 @@
   "packageAgreement": {
     "bunEngine": ">=1.3 <2",
     "internalDependencyPins": "exact",
-    "nodeEngine": ">=22 <25",
+    "nodeEngine": ">=22.22.1 <23",
     "packageNames": [
       "sytui",
       "@sytui/controllers",
@@ -57,5 +57,5 @@
     "key": "contract-major-minor",
     "unknown": "fail-closed"
   },
-  "manifestDigest": "e72a00d29a9fece0722a2e081029fc8255ac8637ba59393fd3ae6cc3f9f1df59"
+  "manifestDigest": "dc1999f18e3fc1deef45b2a8550664f5f2e75526c7c560b18bceda61e9592683"
 }

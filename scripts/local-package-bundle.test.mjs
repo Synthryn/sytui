@@ -325,14 +325,16 @@ void test("fails closed with a stable native-artifact remedy", () => {
   }
 });
 
-void test("requires Node.js 22 exactly", () => {
+void test("requires the canonical Node 22 Unicode runtime", () => {
   const value = fixture();
   const output = join(value.outputRoot, "bundle");
   try {
-    assert.throws(
-      () => runLocalPackageBundle(options(value, output, { nodeVersion: "24.0.0" })),
-      /local package bundle requires Node\.js 22\.x/u,
-    );
+    for (const nodeVersion of ["22.0.0", "22.22.0", "23.0.0", "24.0.0"]) {
+      assert.throws(
+        () => runLocalPackageBundle(options(value, output, { nodeVersion })),
+        /local package bundle requires Node\.js >=22.22.1 <23/u,
+      );
+    }
     assert.equal(existsSync(output), false);
   } finally {
     rmSync(value.root, { force: true, recursive: true });

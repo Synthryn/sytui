@@ -1,4 +1,5 @@
 import { readFileSync } from "node:fs";
+import process from "node:process";
 
 import { describe, expect, it } from "vitest";
 
@@ -32,6 +33,13 @@ const vectors = corpus
   });
 
 describe("Unicode 17 grapheme contract", () => {
+  it("runs on a supported Node 22 runtime with Unicode 17 data", () => {
+    expect(process.versions.node).toMatch(
+      /^22\.(?:22\.(?:[1-9]\d*)|(?:2[3-9]|[3-9]\d|\d{3,})\.\d+)$/u,
+    );
+    expect(process.versions.unicode).toBe("17.0");
+  });
+
   it("matches the shared corpus used by the Rust engine", () => {
     vectors.forEach(({ value, expected }, index) => {
       expect(graphemeBoundaries(value), `Unicode grapheme vector ${index}`).toEqual(expected);

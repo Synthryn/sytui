@@ -13,6 +13,7 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { supportsCanonicalNodeVersion } from "./release-package-contract.mjs";
 
 import { captureRustCloseSnapshot, crossLanguageExitCode } from "./cross-language-exit-status.mjs";
 import {
@@ -32,7 +33,6 @@ const FACADE_CONTEXT_DIST_PATH = join(
   "dist",
   "native-facade-context.js",
 );
-const NODE_MAJOR = 22;
 const COMMAND_TIMEOUT_MS = 10 * 60 * 1000;
 const MAX_CORPUS_BYTES = 4 * 1024 * 1024;
 const MAX_ADAPTER_OUTPUT_BYTES = 8 * 1024 * 1024;
@@ -156,7 +156,7 @@ function probeNode(isolatedHome, sandbox) {
     language: "node",
     command: process.execPath,
     versionArgs: ["--version"],
-    versionCheck: (version) => versionMajor(version) === NODE_MAJOR,
+    versionCheck: (version) => supportsCanonicalNodeVersion(version.trim().replace(/^v/u, "")),
     args: [join(ROOT, "scripts", "cross-language-node.mjs")],
     cwd: ROOT,
     home: isolatedHome,
@@ -477,7 +477,7 @@ function captureRustSequence(batches, packages, stimulus = null) {
   }
   const session = packages.host.createNativeSession({
     headless: true,
-    runtimeVersion: "22.0.0",
+    runtimeVersion: "22.22.1",
   });
   let acknowledgement = null;
   try {
@@ -1167,11 +1167,6 @@ function decodeHex(hex) {
 
 function firstLine(value) {
   return value.trim().split(/\r?\n/u)[0] ?? "";
-}
-
-function versionMajor(version) {
-  const match = /^v?(\d+)/u.exec(version);
-  return match === null ? -1 : Number(match[1]);
 }
 
 function pythonVersion(version) {

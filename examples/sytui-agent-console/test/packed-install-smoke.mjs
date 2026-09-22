@@ -24,6 +24,10 @@ import {
   resolveNpmInvocation,
 } from "../../../scripts/packaged-closure.mjs";
 import { assertNativeAggregateCandidate } from "../../../scripts/release-check.mjs";
+import {
+  CANONICAL_NODE_ENGINE,
+  supportsCanonicalNodeVersion,
+} from "../../../scripts/release-package-contract.mjs";
 import { writeAggregateCandidate } from "../../../scripts/release-check-fixture.mjs";
 import {
   nativeBuildInputRecords,
@@ -964,9 +968,11 @@ async function assertNode22(nodeExecutable, environment) {
     env: environment,
     maxBuffer: 10_000,
   });
-  const version = result.stdout.trim();
-  if (!version.startsWith("v22.")) {
-    throw new Error(`packed external consumer requires Node.js 22.x; received ${version}`);
+  const version = result.stdout.trim().replace(/^v/u, "");
+  if (!supportsCanonicalNodeVersion(version)) {
+    throw new Error(
+      `packed external consumer requires Node.js ${CANONICAL_NODE_ENGINE}; received ${version}`,
+    );
   }
 }
 
@@ -1205,9 +1211,9 @@ async function main() {
   let installLockHash = "unknown";
   let retainTemporaryDirectory = false;
   try {
-    if (runtime.name === "Node" && !process.versions.node.startsWith("22.")) {
+    if (runtime.name === "Node" && !supportsCanonicalNodeVersion(process.versions.node)) {
       throw new Error(
-        `packed external consumer requires Node.js 22.x; received ${process.versions.node}`,
+        `packed external consumer requires Node.js ${CANONICAL_NODE_ENGINE}; received ${process.versions.node}`,
       );
     }
     const nodeExecutable = assertTrustedFile(runtime.command, runtime.name.toLowerCase());

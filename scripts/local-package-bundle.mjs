@@ -24,6 +24,10 @@ import {
 } from "../packages/sytui/scripts/pack-smoke-support.mjs";
 import { assertPackedArchive, runCommand } from "../packages/sytui/scripts/pack-check.mjs";
 import {
+  CANONICAL_NODE_ENGINE,
+  supportsCanonicalNodeVersion,
+} from "./release-package-contract.mjs";
+import {
   archiveDigestRecord,
   assertPackagedClosure,
   packEntry,
@@ -39,7 +43,6 @@ import {
 } from "./packaged-closure.mjs";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-const SUPPORTED_NODE_RANGE = "22.x";
 const HELP = `Usage: npm run bundle:local -- <directory>
 
 Materialize the built public SyTUI package closure into a new caller-owned directory.
@@ -47,16 +50,11 @@ The command is offline, does not build or publish packages, and requires a verif
 native artifact plus the repository-source sytui-secure-publish helper.
 `;
 
-function supportedNodeVersion(version) {
-  const major = Number.parseInt(String(version).split(".", 1)[0] ?? "", 10);
-  return major === 22;
-}
-
 function assertSupportedNode(version) {
-  if (supportedNodeVersion(version)) return;
+  if (supportsCanonicalNodeVersion(version)) return;
   throw new Error(
-    `local package bundle requires Node.js ${SUPPORTED_NODE_RANGE}; found ${String(version)}. ` +
-      "Use Node.js 22 and run the command again.",
+    `local package bundle requires Node.js ${CANONICAL_NODE_ENGINE}; found ${String(version)}. ` +
+      "Use Node.js 22.22.1 or a later Node.js 22 release and run the command again.",
   );
 }
 

@@ -15,7 +15,7 @@ runtime, and support details.
 
 ## Requirements
 
-- Node.js `>=22 <25`
+- Node.js `>=22.22.1 <23`
 - npm
 - A POSIX shell for the PTY smoke step in [Test behavior](testing.md)
 
@@ -41,7 +41,7 @@ Pass another empty directory when you want a different destination:
 npm run bootstrap -- ./my-terminal-app
 ```
 
-The bootstrap requires Node.js `>=22 <25`, npm, and an installed checkout
+The bootstrap requires Node.js `>=22.22.1 <23`, npm, and an installed checkout
 (`npm ci`). It refuses to overwrite a non-empty destination and reports the
 failed prerequisite or command when setup cannot continue. The starter command
 writes a strict project to the new directory. The pages that follow show the

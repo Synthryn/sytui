@@ -118,8 +118,9 @@ a checked-in dependency source tree for its build.
 `npm run runtime:smoke` packs the host, core, and spec packages, installs those
 tarballs in a temporary consumer, and runs the same packed import, Node-API
 ABI, session lifecycle, and loader-error assertions in the invoking runtime.
-The CI runtime cells currently cover Node `22.x` (the package range is
-`>=22 <25`) and Bun `1.3.x` (tested at `1.3.14`). Both cells load the same
+The CI runtime cells cover Node `22.22.1` (the package minimum), Unicode 17
+on Node `22.23.2`, and Bun `1.3.x` (tested at `1.3.14`). Both host-runtime
+cells load the same
 `dist/native/sytui-napi.node` artifact and call the same `create`,
 `NativeSession`, `dispose`, and `isDisposed` exports; Bun has no alternate
 loader, polling loop, download, or renderer fallback.
@@ -127,7 +128,8 @@ loader, polling loop, download, or renderer fallback.
 Other runtime or platform cells are unsupported until they have an artifact
 and smoke result. A missing or unloadable artifact fails closed with
 `SYTUI_NATIVE_ARTIFACT_MISSING` or `SYTUI_NATIVE_LOAD_FAILED`; use Node
-`22.x` or Bun `1.3.x`, rebuild the package, and rerun the smoke command rather
+`22.22.1` or later in the Node 22 line, or Bun `1.3.x`, rebuild the package,
+and rerun the smoke command rather
 than selecting a TypeScript rendering fallback.
 
 `createNativeMotionAuthoring()` exposes the bounded Rust motion compiler. Its

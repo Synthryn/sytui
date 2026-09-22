@@ -6,6 +6,10 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { resolveNpmInvocation } from "./packaged-closure.mjs";
+import {
+  CANONICAL_NODE_ENGINE,
+  supportsCanonicalNodeVersion,
+} from "./release-package-contract.mjs";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 export const LOCAL_PACKAGE_DIRECTORIES = Object.freeze([
@@ -20,7 +24,6 @@ export const LOCAL_PACKAGE_DIRECTORIES = Object.freeze([
   "sytui-testing",
   "sytui",
 ]);
-const SUPPORTED_NODE_RANGE = ">=22 <25";
 const DEFAULT_APP_DIRECTORY = "hello-sytui";
 const HELP = `Usage: npm run bootstrap -- [directory]
 
@@ -28,16 +31,11 @@ Build and install the private SyTUI package closure into a fresh local app.
 The default directory is ./hello-sytui. The package install is always offline.
 `;
 
-function supportedNodeVersion(version) {
-  const major = Number.parseInt(String(version).split(".", 1)[0] ?? "", 10);
-  return Number.isInteger(major) && major >= 22 && major < 25;
-}
-
 function assertSupportedNode(version) {
-  if (supportedNodeVersion(version)) return;
+  if (supportsCanonicalNodeVersion(version)) return;
   throw new Error(
-    `checkout bootstrap requires Node.js ${SUPPORTED_NODE_RANGE}; found ${String(version)}. ` +
-      "Use Node.js 22, 23, or 24 and run the command again.",
+    `checkout bootstrap requires Node.js ${CANONICAL_NODE_ENGINE}; found ${String(version)}. ` +
+      "Use Node.js 22.22.1 or a later Node.js 22 release and run the command again.",
   );
 }
 

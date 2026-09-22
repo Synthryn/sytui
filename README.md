@@ -33,7 +33,7 @@ the [architecture guide](docs/architecture.md#ownership-map).
 
 ## Requirements
 
-- Node.js 22 through 24
+- Node.js `>=22.22.1 <23` (Node 22 only)
 - npm
 - A POSIX shell for the PTY smoke example
 - Rust 1.85.0 and Cargo for native workspace checks and builds (optional for

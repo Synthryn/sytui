@@ -1,11 +1,17 @@
 import { mkdir, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import process from "node:process";
+import {
+  CANONICAL_NODE_ENGINE,
+  supportsCanonicalNodeVersion,
+} from "../../../scripts/release-package-contract.mjs";
 import { join, resolve } from "node:path";
 import { canSpawnPty, captureOverlayCase, loadNodePty, OVERLAY_CASES } from "./overlay-pty.mjs";
 
-if (!process.versions.node.startsWith("22.")) {
-  throw new Error(`overlay capture requires Node 22, got ${process.versions.node}`);
+if (!supportsCanonicalNodeVersion(process.versions.node)) {
+  throw new Error(
+    `overlay capture requires Node.js ${CANONICAL_NODE_ENGINE}; received ${process.versions.node}`,
+  );
 }
 await stat(new URL("../dist/index.js", import.meta.url));
 

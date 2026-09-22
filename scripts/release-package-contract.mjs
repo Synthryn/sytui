@@ -1,8 +1,18 @@
 import { lstatSync, readFileSync } from "node:fs";
 import { join, relative, sep } from "node:path";
 
-const CANONICAL_NODE_ENGINE = ">=22 <25";
+const CANONICAL_NODE_ENGINE = ">=22.22.1 <23";
 const CANONICAL_BUN_ENGINE = ">=1.3 <2";
+
+export function supportsCanonicalNodeVersion(version) {
+  const match = /^(\d+)\.(\d+)\.(\d+)$/u.exec(version);
+  if (match === null) return false;
+  const [, majorText, minorText, patchText] = match;
+  const major = Number(majorText);
+  const minor = Number(minorText);
+  const patch = Number(patchText);
+  return major === 22 && (minor > 22 || (minor === 22 && patch >= 1));
+}
 const REQUIRED_ROOT_RELEASE_SCRIPTS = Object.freeze({
   "check:dependencies":
     "node --test scripts/check-first-party-dependencies.test.mjs && node scripts/check-first-party-dependencies.mjs",

@@ -72,10 +72,10 @@ only genuine cell-surface admission failures expose a `CellSurface` category.
 The package manifests and the native artifact contract are the authority for
 runtime selection:
 
-| Runtime | Declared range                    | Validated release cell | Remedy outside the cell                                                                                                    |
-| ------- | --------------------------------- | ---------------------- | -------------------------------------------------------------------------------------------------------------------------- |
-| Node.js | `>=22 <25`                        | Node `22.23.2`         | Use a Node version in the declared range; use 22.23.2 for the validated baseline, then rebuild and rerun the packed smoke. |
-| Bun     | `>=1.3 <2` for `@sytui/host-node` | Bun `1.3.14`           | Use Bun 1.3.x with the same packed native artifact.                                                                        |
+| Runtime | Declared range                    | Validated release cell                        | Remedy outside the cell                                                              |
+| ------- | --------------------------------- | --------------------------------------------- | ------------------------------------------------------------------------------------ |
+| Node.js | `>=22.22.1 <23`                   | Node `22.22.1` minimum; `22.23.2` also tested | Use Node 22.22.1 or later in the 22.x line, then rebuild and rerun the packed smoke. |
+| Bun     | `>=1.3 <2` for `@sytui/host-node` | Bun `1.3.14`                                  | Use Bun 1.3.x with the same packed native artifact.                                  |
 
 Node is the required validation baseline for the TypeScript packages. Bun uses
 the same Node-API native boundary; it has no alternate loader, polling loop,
@@ -604,6 +604,6 @@ replace semantic or packed-consumer coverage.
 - [ ] Use semantic utilities, aliases, and state/capability variants for styling.
 - [ ] Cover keyboard, pointer, semantic, frame, narrow, and fallback behavior.
 - [ ] Pack and import the application with no workspace links or repository `dist` paths.
-- [ ] Validate Node `22.23.2` and Bun `1.3.14` where the host runtime is used.
+- [ ] Validate Node `22.22.1` (Unicode 17 minimum), Node `22.23.2`, and Bun `1.3.14` where the host runtime is used.
 - [ ] Treat unsupported runtime, platform, and artifact errors as actionable failures.
 - [ ] Run PTY checks separately; do not claim physical route or performance support without evidence.

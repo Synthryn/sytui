@@ -6,15 +6,20 @@ by the site.
 
 ## Current posture
 
-| Term             | Current claim                                                        |
-| ---------------- | -------------------------------------------------------------------- |
-| Channel          | `incubation-alpha` only                                              |
-| Package versions | `0.0.0`, with exact internal `0.0.0` pins                            |
-| Publication      | Private; manifests are `private: true`; no public registry artifact  |
-| Stable release   | None; no package is ready to be called stable                        |
-| Node baseline    | `>=22 <25`; Node 22 is the required validation baseline              |
-| Host Bun range   | `>=1.3 <2` where the host package's documented runtime proof applies |
-| Core contract    | `sytui.core:0.11`; independent of package build versions             |
+| Term             | Current claim                                                          |
+| ---------------- | ---------------------------------------------------------------------- |
+| Channel          | `incubation-alpha` only                                                |
+| Package versions | `0.0.0`, with exact internal `0.0.0` pins                              |
+| Publication      | Private; manifests are `private: true`; no public registry artifact    |
+| Stable release   | None; no package is ready to be called stable                          |
+| Node baseline    | `>=22.22.1 <23`; Node `22.22.1` is the minimum and Unicode 17 baseline |
+| Host Bun range   | `>=1.3 <2` where the host package's documented runtime proof applies   |
+| Core contract    | `sytui.core:0.11`; independent of package build versions               |
+
+The minimum is Node `22.22.1`: it embeds Unicode 17 data in `Intl.Segmenter`.
+Node `22.22.0` reports Unicode 16 and does not satisfy the shared grapheme
+contract. CI checks all 766 shared grapheme vectors at the minimum and at the
+current Node 22 validation cell.
 
 ## Support words
 

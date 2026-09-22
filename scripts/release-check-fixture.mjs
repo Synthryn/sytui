@@ -191,6 +191,7 @@ export function writeMinimalReleaseFixture() {
     "tailwind-compatibility-contract-0.12.json",
     "tailwind-compatibility-contract-0.13.json",
     "tailwind-compatibility-contract-0.14.json",
+    "tailwind-compatibility-contract-0.15.json",
     "tailwind-compatibility-revision-ledger.json",
     "tailwind-property-order.json",
     "tailwind-terminal-mapping.json",

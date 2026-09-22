@@ -4,7 +4,7 @@ SyTUI changes should be focused, type-safe, and covered by deterministic tests.
 
 ## Set up a checkout
 
-Use Node.js 22 through 24 and npm:
+Use Node.js `>=22.22.1 <23` and npm:
 
 ```sh
 npm ci

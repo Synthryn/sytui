@@ -8,6 +8,7 @@ import process from "node:process";
 import test from "node:test";
 
 import { createTerminalModel } from "../../../examples/sytui-showcase/test/terminal-model.mjs";
+import { supportsCanonicalNodeVersion } from "../../../scripts/release-package-contract.mjs";
 
 const COLUMNS = 80;
 const ROWS = 8;
@@ -16,7 +17,7 @@ const RECEIPT_PREFIX = "\u001b]9;sytui-native-selection:";
 const RECEIPT_SUFFIX = "\u0007";
 const CHILD = join(import.meta.dirname, "native-selection-pty-child.mjs");
 
-const supportedRuntime = process.versions.node.startsWith("22.");
+const supportedRuntime = supportsCanonicalNodeVersion(process.versions.node);
 const supportedPlatform = process.platform === "darwin" && process.arch === "arm64";
 const nodePtyResult = await loadNodePty();
 const nodePty = nodePtyResult.module;

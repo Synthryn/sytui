@@ -50,11 +50,11 @@ extension artifacts and policy.
 
 ## Runtime baseline
 
-- **Node:** Node 22 is the required validation baseline and is exercised by the
-  standalone CI check. Other versions may work, but are unsupported until
-  separately tested.
+- **Node:** `>=22.22.1 <23` is the supported range. Node `22.22.1` is the
+  minimum because its `Intl.Segmenter` carries Unicode 17 data required by the
+  shared grapheme contract; CI also tests Node `22.23.2`.
 - **Package policy:** every SyTUI manifest enforces `engines.node` as
-  `>=22 <25`.
+  `>=22.22.1 <23`.
 - **Runtime shape:** TypeScript packages target Node; `@sytui/host-node` also
   supports Bun `>=1.3 <2` through the same native artifact. Rust, Go, Wasm,
   native acceleration, and a native accessibility library are not requirements
@@ -182,7 +182,7 @@ packages are ready to publish.
   change.
 
 The release checks must verify that the package set remains private, all
-internal pins are exact, the Node engine range remains `>=22 <25`, and the
+internal pins are exact, the Node engine range remains `>=22.22.1 <23`, and the
 host's Bun engine range remains `>=1.3 <2` before considering promotion.
 
 ## Build, install, and run

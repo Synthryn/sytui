@@ -2,6 +2,10 @@ import assert from "node:assert/strict";
 import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import process from "node:process";
+import {
+  CANONICAL_NODE_ENGINE,
+  supportsCanonicalNodeVersion,
+} from "../../../scripts/release-package-contract.mjs";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
@@ -9,8 +13,10 @@ import { execFile } from "node:child_process";
 import { createTerminalModel } from "./terminal-model.mjs";
 import { assertRawAnsiBounds, OVERLAY_CASES } from "./overlay-pty.mjs";
 
-if (!process.versions.node.startsWith("22.")) {
-  throw new Error(`overlay capture requires Node 22, got ${process.versions.node}`);
+if (!supportsCanonicalNodeVersion(process.versions.node)) {
+  throw new Error(
+    `overlay capture requires Node.js ${CANONICAL_NODE_ENGINE}; received ${process.versions.node}`,
+  );
 }
 await stat(new URL("../dist/index.js", import.meta.url));
 

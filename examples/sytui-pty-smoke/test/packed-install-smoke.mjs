@@ -660,7 +660,7 @@ function packedNativeSelectionFailureProbe() {
   return `import { resolveNativeArtifactPath } from "@sytui/host-node";
 
 const cases = [
-  ["platform", { platform: "sunos", arch: "x64", runtime: "node", runtimeVersion: "22.0.0" }],
+  ["platform", { platform: "sunos", arch: "x64", runtime: "node", runtimeVersion: "22.22.1" }],
   ["api", { platform: process.platform, arch: process.arch, runtime: "node", runtimeVersion: "99.0.0" }],
 ];
 const records = [];

@@ -32,7 +32,7 @@ describe("native motion authoring adapter", () => {
   });
 
   it("admits canonical property references through the loaded native artifact", () => {
-    const authoring = createNativeMotionAuthoring({ runtimeVersion: "22.0.0" });
+    const authoring = createNativeMotionAuthoring({ runtimeVersion: "22.22.1" });
     const result = authoring.compile({
       transitions: [
         {
@@ -55,7 +55,7 @@ describe("native motion authoring adapter", () => {
   });
 
   it("rejects ambiguous references and numeric canonical value fields at the native boundary", () => {
-    const authoring = createNativeMotionAuthoring({ runtimeVersion: "22.0.0" });
+    const authoring = createNativeMotionAuthoring({ runtimeVersion: "22.22.1" });
     expect(() => {
       void Reflect.apply(authoring.compile, undefined, [
         { transitions: [{ properties: [{ id: 1, name: "opacity" }] }] },

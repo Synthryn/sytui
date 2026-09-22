@@ -26,15 +26,16 @@ surfaces, not a promise that every platform or terminal route is supported.
 
 ## Runtime baseline
 
-| Runtime                  | Declared range | Validated baseline |
-| ------------------------ | -------------- | ------------------ |
-| Node.js                  | `>=22 <25`     | Node `22.23.2`     |
-| Bun (`@sytui/host-node`) | `>=1.3 <2`     | Bun `1.3.14`       |
+| Runtime                  | Declared range  | Validated baseline |
+| ------------------------ | --------------- | ------------------ |
+| Node.js                  | `>=22.22.1 <23` | Node `22.23.2`     |
+| Bun (`@sytui/host-node`) | `>=1.3 <2`      | Bun `1.3.14`       |
 
-Node 22 is the required validation baseline for the TypeScript packages. Bun
-uses the same Node-API native boundary; it has no alternate loader, polling
-loop, renderer, or JavaScript fallback. An engine range is not evidence that
-an untested runtime or platform is release-supported.
+Node `22.22.1` is the minimum because controller grapheme editing follows the
+Unicode 17 data bundled by `Intl.Segmenter`; CI also runs that corpus on Node
+`22.23.2`. Bun uses the same Node-API native boundary; it has no alternate
+loader, polling loop, renderer, or JavaScript fallback. An engine range is not
+evidence that an untested runtime or platform is release-supported.
 
 ## Native artifact cells
 

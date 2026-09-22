@@ -42,7 +42,7 @@ const SPEC_MANIFEST = join(REPOSITORY_ROOT, "spec/sytui/manifest.json");
 const NATIVE_SLICE_MANIFEST = join(REPOSITORY_ROOT, "spec/sytui/native-slice-manifest.json");
 const NPM_COMMAND = process.platform === "win32" ? "npm.cmd" : "npm";
 const TAR_COMMAND = process.platform === "win32" ? "tar.exe" : "tar";
-const NODE_ENGINE = ">=22 <25";
+const NODE_ENGINE = ">=22.22.1 <23";
 const BUN_ENGINE = ">=1.3 <2";
 const EXPECTED_BUN_ASSETS = Object.freeze({
   "linux/amd64": "bun-linux-x64-musl-baseline.zip",
@@ -479,10 +479,10 @@ test("documents the current incubation-alpha contract", () => {
 
   assert.deepEqual(metadata.runtimeEvidence, {
     node: {
-      versions: ["22.x"],
+      versions: ["22.22.1", "22.23.2"],
       required: true,
       workflow: ".github/workflows/ci.yml",
-      job: "check",
+      job: "unicode-contract",
     },
     bun: {
       versions: ["1.3.x"],
@@ -543,12 +543,21 @@ test("documents the current incubation-alpha contract", () => {
 test("requires the declared Node evidence cell in standalone CI", () => {
   const workflow = readFileSync(CI_WORKFLOW, "utf8");
   const checkJob = workflowSection(workflow, "check", "docs");
-  assert.match(checkJob, /node-version: 22\s*$/mu);
+  assert.match(checkJob, /node-version: "22\.22\.1"\s*$/mu);
   assert.match(
     checkJob,
     /- name: Run checks\n        run: \|\n          unset CARGO_INCREMENTAL CARGO_NET_OFFLINE CARGO_TERM_COLOR\n          npm run check/u,
   );
   assert.doesNotMatch(checkJob, /CARGO_(?:INCREMENTAL|TERM_COLOR):/u);
+
+  const unicodeJob = workflowSection(workflow, "unicode-contract", "rust");
+  assert.match(unicodeJob, /node-version: \["22\.22\.1", "22\.23\.2"\]/u);
+  assert.match(unicodeJob, /node-version: \$\{\{ matrix\.node-version \}\}/u);
+  assert.match(unicodeJob, /npm run build:typescript/u);
+  assert.match(
+    unicodeJob,
+    /npm run test:fast --workspace=@sytui\/controllers -- test\/unicode-grapheme-contract\.test\.ts/u,
+  );
 });
 
 test("requires the aggregate gate to consume packed Node and Bun candidates", () => {

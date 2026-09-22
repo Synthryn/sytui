@@ -26,7 +26,7 @@ describe("native StyleIR registry adapter", () => {
   it("rejects legacy context identities and admits current value kinds natively", () => {
     const registry = createNativeStyleRegistry({
       namespace: "plugin.styles",
-      runtimeVersion: "22.0.0",
+      runtimeVersion: "22.22.1",
     });
     const legacy = registry.register({ namespace: "plugin.styles", revision: "0.1" });
     expect(legacy).toMatchObject({ ok: false, error: { class: "contract-mismatch" } });

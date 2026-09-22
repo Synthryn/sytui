@@ -5,7 +5,7 @@ TypeScript and JSX. It is not published to a registry and is not a production
 support promise yet. Use the local packed workflow below instead of asking npm
 to resolve `sytui@0.0.0` from the public registry.
 
-SyTUI requires Node `>=22 <25`. TypeScript and the Node host are the public
+SyTUI requires Node `>=22.22.1 <23`. TypeScript and the Node host are the public
 application path, while the host-native Rust renderer is the required runtime
 engine. Native contributors should use the pinned toolchain and locked
 workspace gate described below.

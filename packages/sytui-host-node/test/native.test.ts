@@ -117,7 +117,7 @@ function requiredNativeIdentity(
 function statefulArtifactOptions(artifactPath: string) {
   let reads = 0;
   const options = new Proxy(
-    { artifactPath, runtimeVersion: "22.3.0" },
+    { artifactPath, runtimeVersion: "22.22.1" },
     {
       get(target, property) {
         if (property === "artifactPath") {
@@ -692,7 +692,7 @@ describe("host native loader", () => {
   );
 
   it.runIf(process.platform !== "win32")("rejects a symlinked trust input before admission", () => {
-    const options = { runtimeVersion: "22.2.0" };
+    const options = { runtimeVersion: "22.22.1" };
     const artifactPath = resolveNativeArtifactPath(undefined, options);
     const attestationPath = `${artifactPath}.provenance.json`;
     const targetPath = `${attestationPath}.symlink-target-${process.pid}`;
@@ -716,7 +716,7 @@ describe("host native loader", () => {
       fs.renameSync(path, targetPath);
       try {
         fs.symlinkSync(targetPath, path);
-        expect(() => loadNativeBinding({ runtimeVersion: "22.2.0" })).toThrowError(
+        expect(() => loadNativeBinding({ runtimeVersion: "22.22.1" })).toThrowError(
           /symbolic link/u,
         );
       } finally {
@@ -727,7 +727,7 @@ describe("host native loader", () => {
   );
 
   it("reads artifactPath once for the cache key and admission", () => {
-    const artifactPath = resolveNativeArtifactPath(undefined, { runtimeVersion: "22.3.0" });
+    const artifactPath = resolveNativeArtifactPath(undefined, { runtimeVersion: "22.22.1" });
     const stateful = statefulArtifactOptions(artifactPath);
 
     expect(() => loadNativeBinding(stateful.options)).not.toThrow();
@@ -845,7 +845,7 @@ describe("host native loader", () => {
   it("reuses one admitted binding only for the same runtime request", () => {
     const first = loadNativeBinding({ runtimeVersion: "22.23.2" });
     expect(loadNativeBinding({ runtimeVersion: "22.23.2" })).toBe(first);
-    expect(loadNativeBinding({ runtimeVersion: "22.0.0" })).not.toBe(first);
+    expect(loadNativeBinding({ runtimeVersion: "22.22.1" })).not.toBe(first);
   });
 
   it("keeps cached binding reuse separate from fresh session state", () => {
@@ -1161,7 +1161,7 @@ describe("host native loader", () => {
         packageManifestPath,
         JSON.stringify({
           name: "@sytui/host-node",
-          engines: { node: ">=22 <25", bun: ">=1.3 <2" },
+          engines: { node: ">=22.22.1 <23", bun: ">=1.3 <2" },
         }),
       );
       expect(() =>

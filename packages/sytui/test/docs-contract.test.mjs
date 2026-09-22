@@ -111,7 +111,7 @@ test("keeps public documentation aligned with the facade contracts", () => {
   assert.match(migration, /disabledView\.node\?\.state\.disabled/u);
   assert.doesNotMatch(migration, /openedNode\s*=\s*context\.nodeId/u);
   assert.match(migration, /\| `@sytui\/controllers`\s+\|/u);
-  assert.match(migration, /Node\.js.*`>=22 <25`/su);
+  assert.match(migration, /Node\.js.*`>=22.22.1 <23`/su);
   assert.match(migration, /Bun.*`>=1\.3 <2`/su);
   assert.match(migration, /missing or corrupted artifact.*incompatible cell/su);
   assert.match(migration, new RegExp(`Node\\.js.*${facadeManifest.engines.node}`, "su"));

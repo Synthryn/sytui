@@ -8,8 +8,8 @@ subpaths are not a consumer integration contract.
 
 SyTUI is private incubation software. Package versions are `0.0.0`, the
 packages are not published to a registry, and the support matrix is not a
-stable-release promise. The supported development path is Node `>=22 <25` and
-TypeScript at the public boundary, with the host-native Rust renderer behind
+stable-release promise. The supported development path is Node `>=22.22.1 <23`
+and TypeScript at the public boundary, with the host-native Rust renderer behind
 the facade. There is no JavaScript renderer fallback.
 
 ## Entry points

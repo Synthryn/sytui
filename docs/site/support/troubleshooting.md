@@ -15,7 +15,7 @@ do not infer support from a terminal brand or a successful import alone.
 | `SYTUI_NATIVE_LOAD_FAILED`               | The binary, Node-API contract, or platform loader could not load it. | Verify runtime, platform cell, checksum, and provenance, then rebuild or install a complete archive. |
 | `SYTUI_NATIVE_ARTIFACT_INTEGRITY_FAILED` | The binary does not match its authenticated checksum.                | Discard the incomplete archive and create a fresh packed artifact.                                   |
 
-Use the declared validation cells: Node `22.23.2` or Bun `1.3.14`. Run the
+Use the declared validation cells: Node `22.22.1` (minimum), Node `22.23.2`, or Bun `1.3.14`. Run the
 smallest reproducible package proof from the repository checkout:
 
 ```sh
