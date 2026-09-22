@@ -64,7 +64,10 @@ pub use session::{
 #[cfg(feature = "standalone")]
 pub use session::{NativeReadyPublicationClock, NativeWorkerCompletionReceipt};
 #[cfg(all(test, feature = "napi"))]
-pub(crate) use session::{OutputFailureHook, RenderDelayHook, WakeDispatchHook};
+pub(crate) use session::{
+    OutputFailureHook, RenderDelayHook, WakeDispatchHook, WorkerOperationKind, WorkerPanicHook,
+    WorkerPanicPoint,
+};
 #[cfg(feature = "napi")]
 pub use style_registry::{
     NativeStyleColor, NativeStyleExtensionRange, NativeStyleInitialValue, NativeStyleLengthValue,

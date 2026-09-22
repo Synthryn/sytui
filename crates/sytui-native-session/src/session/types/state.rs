@@ -21,6 +21,7 @@ pub(crate) struct SessionState {
     pub(crate) in_flight: usize,
     pub(crate) in_flight_commits: usize,
     pub(crate) in_flight_input: usize,
+    pub(crate) in_flight_work: Option<InFlightWork>,
     pub(crate) event_limit: usize,
     pub(crate) input_parser: InputParser,
     pub(crate) assembler: Option<TerminalEventAssembler>,
@@ -71,6 +72,7 @@ impl SessionState {
             in_flight: 0,
             in_flight_commits: 0,
             in_flight_input: 0,
+            in_flight_work: None,
             event_limit: event_limit.max(1),
             input_parser: InputParser::new(),
             assembler,
@@ -112,6 +114,7 @@ impl SessionState {
         self.in_flight = 0;
         self.in_flight_commits = 0;
         self.in_flight_input = 0;
+        self.in_flight_work = None;
         self.input_parser.clear();
         self.assembler = None;
         self.last_frame_revision = None;

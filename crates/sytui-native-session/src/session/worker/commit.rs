@@ -3,8 +3,11 @@ use std::sync::{Arc, Condvar, Mutex, atomic::AtomicBool};
 use super::super::apply_pending_commit;
 #[cfg(feature = "standalone")]
 use super::super::types::WorkerCompletionReceiptState;
+#[cfg(test)]
+use super::super::types::WorkerPanicPoint;
 use super::super::types::{
     AppliedCommit, CompletedCommit, CompletedInput, OutputRecord, PendingCommit, SessionState,
+    WorkerOperationKind,
 };
 use super::super::{
     CellDimensions, CommittedFrameError, CompactNativeEvent, DEFAULT_OUTPUT_BYTES,
@@ -17,8 +20,8 @@ use super::clocks::{
 };
 use super::dispatch::WakeNotifier;
 use super::outcome::{
-    WorkerOutcome, commit_is_stale, finish_in_flight, publish_output_failure,
-    publish_worker_outcome, release_reserved_completed_event,
+    WorkerOutcome, commit_is_stale, finish_in_flight, mark_in_flight_published,
+    publish_output_failure, publish_worker_outcome, release_reserved_completed_event,
 };
 use super::runtime::WorkerRuntime;
 use super::witness::{refresh_completed_input_witness, refresh_pending_input_witness};
@@ -303,6 +306,8 @@ pub(crate) fn execute_commit(
         // The capacity check above may release the state lock while waiting;
         // reacquiring both locks in this order prevents a replacement from
         // rearming the same completion just before its worker wake.
+        #[cfg(test)]
+        notifier.panic_worker_at(WorkerOperationKind::Commit, WorkerPanicPoint::BeforePublication);
         let Ok(_dispatch) = notifier.dispatch.lock() else {
             release_reserved_completed_event(state, signal, completed_event_bytes);
             return;
@@ -344,6 +349,7 @@ pub(crate) fn execute_commit(
             resident_bytes: completed_event_bytes,
             applied_resident_bytes,
         });
+        mark_in_flight_published(&mut guard, false);
         #[cfg(feature = "standalone")]
         if let Some(trace) = completion.as_mut() {
             trace.finish(NativeWorkerCompletionPhase::QueuePublication);
@@ -362,6 +368,7 @@ pub(crate) fn execute_commit(
             if let Err(error) = guard.replace_last_applied_commit(next) {
                 guard.worker_failure = Some(error);
                 finish_in_flight(&mut guard, true, pending_resident_bytes, false);
+                guard.in_flight_work = None;
                 signal.notify_all();
                 return;
             }
@@ -428,19 +435,20 @@ pub(crate) fn execute_commit(
         runtime.input_dispatcher = input_dispatcher;
         runtime.focused_node = focused_node;
         finish_in_flight(&mut guard, true, pending_resident_bytes, false);
+        guard.in_flight_work = None;
         #[cfg(not(feature = "standalone"))]
         {
             drop(guard);
             signal.notify_all();
             if ready_edge {
-                let _ = notifier.dispatch_held();
+                let _ = notifier.dispatch_worker_held(WorkerOperationKind::Commit);
             }
         }
         #[cfg(feature = "standalone")]
         {
             drop(guard);
             if ready_edge {
-                let _ = notifier.dispatch_held();
+                let _ = notifier.dispatch_worker_held(WorkerOperationKind::Commit);
             }
             if let Some(trace) = completion.as_mut() {
                 let ready_publication_micros =
@@ -459,6 +467,8 @@ pub(crate) fn execute_commit(
             }
             signal.notify_all();
         }
+        #[cfg(test)]
+        notifier.panic_worker_at(WorkerOperationKind::Commit, WorkerPanicPoint::AfterPublication);
         return;
     }
 }

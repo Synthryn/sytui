@@ -10,7 +10,9 @@ use super::super::ThreadsafeFunctionCallMode;
 use super::super::semantic_observables::collect_scene_handles;
 #[cfg(test)]
 use super::super::types::WakeDispatchHook;
-use super::super::types::{WakeHandler, WakeHandlerInner};
+#[cfg(test)]
+use super::super::types::WorkerPanicPoint;
+use super::super::types::{WakeHandler, WakeHandlerInner, WorkerOperationKind};
 use super::super::{
     BoundedText, CallbackBinding, CallbackHandle, CallbackToken, CommandOutcome, DispatchOutcome,
     EventSequence, Rc, RefCell, SemanticDispatcher, ViewId, property_bounded_text, property_text,
@@ -30,9 +32,22 @@ pub(crate) struct WakeNotifier {
 
 impl WakeNotifier {
     pub(crate) fn dispatch_held(&self) -> BindingResult<()> {
+        self.dispatch_held_for(None)
+    }
+
+    pub(crate) fn dispatch_worker_held(&self, operation: WorkerOperationKind) -> BindingResult<()> {
+        self.dispatch_held_for(Some(operation))
+    }
+
+    fn dispatch_held_for(&self, operation: Option<WorkerOperationKind>) -> BindingResult<()> {
+        #[cfg(not(test))]
+        let _ = operation;
         #[cfg(test)]
         if let Some(hook) = self.hook.as_ref() {
             hook.wait_if_armed();
+            if let Some(operation) = operation {
+                hook.panic_worker_at(operation, WorkerPanicPoint::DuringWake);
+            }
         }
         let wake_handler = {
             let handler = self
@@ -56,6 +71,22 @@ impl WakeNotifier {
             }
         }
         Ok(())
+    }
+
+    pub(crate) fn pause_worker_before_execution(&self, operation: WorkerOperationKind) {
+        #[cfg(test)]
+        if let Some(hook) = self.hook.as_ref() {
+            hook.pause_worker_before_execution(operation);
+        }
+        #[cfg(not(test))]
+        let _ = operation;
+    }
+
+    #[cfg(test)]
+    pub(crate) fn panic_worker_at(&self, operation: WorkerOperationKind, point: WorkerPanicPoint) {
+        if let Some(hook) = self.hook.as_ref() {
+            hook.panic_worker_at(operation, point);
+        }
     }
 }
 

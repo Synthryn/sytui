@@ -1,8 +1,10 @@
 use std::sync::{Arc, Condvar, Mutex};
 
+#[cfg(test)]
+use super::super::types::WorkerPanicPoint;
 use super::super::types::{
-    CommitContext, CommitFailure, CompletedCommit, CompletedInput, PendingInput, PendingWork,
-    SessionState,
+    CommitContext, CommitFailure, CompletedCommit, CompletedInput, InFlightWork, PendingInput,
+    PendingWork, SessionState, WorkerOperationKind,
 };
 use super::dispatch::WakeNotifier;
 use super::witness::commit_order;
@@ -41,6 +43,17 @@ pub(crate) fn finish_in_flight(
         if let Err(error) = state.release_pending_work(resident_bytes) {
             state.worker_failure = Some(error);
         }
+    }
+}
+
+pub(crate) fn mark_in_flight_published(state: &mut SessionState, retain_pending: bool) {
+    match state.in_flight_work.as_mut() {
+        Some(InFlightWork::Commit { published, .. }) => *published = true,
+        Some(InFlightWork::Input { published, retain_pending: retained, .. }) => {
+            *published = true;
+            *retained = retain_pending;
+        }
+        None => {}
     }
 }
 
@@ -224,14 +237,13 @@ pub(crate) fn publish_worker_outcome(
             Some(resident_bytes),
         ),
     };
+    if work_kind.is_some() {
+        #[cfg(test)]
+        notifier.panic_worker_at(WorkerOperationKind::Commit, WorkerPanicPoint::BeforePublication);
+    }
     let Ok(_dispatch) = notifier.dispatch.lock() else { return };
     let ready_edge = {
         let Ok(mut guard) = state.lock() else { return };
-        if let Some(commit) = work_kind {
-            if let Some(resident_bytes) = resident_bytes {
-                finish_in_flight(&mut guard, commit, resident_bytes, false);
-            }
-        }
         if guard.disposed {
             signal.notify_all();
             return;
@@ -272,14 +284,117 @@ pub(crate) fn publish_worker_outcome(
             transaction,
             recovery_required: output_desynchronized && !full_frame,
         }));
+        if work_kind.is_some() {
+            mark_in_flight_published(&mut guard, false);
+            if let Some(resident_bytes) = resident_bytes {
+                finish_in_flight(&mut guard, true, resident_bytes, false);
+            }
+            guard.in_flight_work = None;
+        }
         guard.completed.extend(canceled_commits);
         guard.completed_input.extend(canceled_input);
         ready_edge
     };
+    if work_kind.is_some() {
+        #[cfg(test)]
+        notifier.panic_worker_at(WorkerOperationKind::Commit, WorkerPanicPoint::AfterPublication);
+    }
     signal.notify_all();
     if ready_edge {
-        let _ = notifier.dispatch_held();
+        if work_kind.is_some() {
+            let _ = notifier.dispatch_worker_held(WorkerOperationKind::Commit);
+        } else {
+            let _ = notifier.dispatch_held();
+        }
     }
+}
+
+pub(crate) fn publish_worker_panic(
+    state: &Arc<Mutex<SessionState>>,
+    signal: &Arc<Condvar>,
+    notifier: &WakeNotifier,
+    error: BindingError,
+) {
+    let Ok(_dispatch) = notifier.dispatch.lock() else { return };
+    {
+        let Ok(mut guard) = state.lock() else { return };
+        if guard.disposed {
+            signal.notify_all();
+            return;
+        }
+        let active_commit = match guard.in_flight_work.take() {
+            Some(InFlightWork::Commit { transaction, resident_bytes, published }) => {
+                finish_in_flight(&mut guard, true, resident_bytes, false);
+                (!published).then_some(transaction)
+            }
+            Some(InFlightWork::Input { identity, published, retain_pending }) => {
+                finish_in_flight(&mut guard, false, 0, !published || retain_pending);
+                if !published {
+                    guard.completed_input.push_back(CompletedInput::Unavailable(Box::new(
+                        identity.into_unavailable_pending(),
+                    )));
+                }
+                None
+            }
+            None => None,
+        };
+        guard.worker_failure = Some(error.clone());
+        let (canceled_commits, canceled_input) =
+            take_queued_worker_panic_outcomes(&mut guard, &error).unwrap_or_default();
+        if let Some(transaction) = active_commit {
+            guard.completed.push_back(CompletedCommit::Error(CommitFailure {
+                error: error.clone(),
+                transaction: Some(transaction),
+                recovery_required: false,
+            }));
+        }
+        #[cfg(feature = "standalone")]
+        for receipt in guard.worker_completion_receipts.values_mut() {
+            receipt.ready_signaled = true;
+        }
+        guard.completed.extend(canceled_commits);
+        guard.completed_input.extend(canceled_input);
+    }
+    signal.notify_all();
+    // A panic can interrupt the original ready-edge notification after the
+    // completion was published. Retry the wake so ready work remains observable.
+    let _ = notifier.dispatch_held();
+}
+
+fn take_queued_worker_panic_outcomes(
+    state: &mut SessionState,
+    error: &BindingError,
+) -> BindingResult<(Vec<CompletedCommit>, Vec<CompletedInput>)> {
+    let work = std::mem::take(&mut state.work);
+    let canceled_commit_bytes = work
+        .iter()
+        .filter_map(|work| match work {
+            PendingWork::Commit(pending) => Some(pending.resident_bytes),
+            PendingWork::Input(_) | PendingWork::Resize { .. } => None,
+        })
+        .try_fold(0usize, |total, resident_bytes| {
+            total.checked_add(resident_bytes).ok_or_else(|| {
+                BindingError::internal("native pending work resident-byte accounting overflowed")
+            })
+        })?;
+    state.release_pending_work(canceled_commit_bytes)?;
+    let mut canceled_commits = Vec::new();
+    let mut canceled_input = Vec::new();
+    for work in work {
+        match work {
+            PendingWork::Commit(pending) => {
+                canceled_commits.push(CompletedCommit::Error(CommitFailure {
+                    error: error.clone(),
+                    transaction: Some(pending.transaction),
+                    recovery_required: false,
+                }));
+            }
+            PendingWork::Input(pending) | PendingWork::Resize { pending, .. } => {
+                canceled_input.push(CompletedInput::Unavailable(Box::new(pending)));
+            }
+        }
+    }
+    Ok((canceled_commits, canceled_input))
 }
 
 pub(crate) fn publish_input_event(
@@ -287,7 +402,10 @@ pub(crate) fn publish_input_event(
     signal: &Arc<Condvar>,
     notifier: &WakeNotifier,
     pending: PendingInput,
+    operation: WorkerOperationKind,
 ) {
+    #[cfg(test)]
+    notifier.panic_worker_at(operation, WorkerPanicPoint::BeforePublication);
     let Ok(_dispatch) = notifier.dispatch.lock() else { return };
     let ready_edge = {
         let Ok(mut guard) = state.lock() else { return };
@@ -298,12 +416,16 @@ pub(crate) fn publish_input_event(
         }
         let ready_edge = !guard.has_ready_work();
         guard.completed_input.push_back(CompletedInput::Event(Box::new(pending)));
+        mark_in_flight_published(&mut guard, true);
         finish_in_flight(&mut guard, false, 0, true);
+        guard.in_flight_work = None;
         ready_edge
     };
+    #[cfg(test)]
+    notifier.panic_worker_at(operation, WorkerPanicPoint::AfterPublication);
     signal.notify_all();
     if ready_edge {
-        let _ = notifier.dispatch_held();
+        let _ = notifier.dispatch_worker_held(operation);
     }
 }
 
@@ -313,7 +435,10 @@ pub(crate) fn publish_input_error(
     notifier: &WakeNotifier,
     error: BindingError,
     resident_bytes: usize,
+    operation: WorkerOperationKind,
 ) {
+    #[cfg(test)]
+    notifier.panic_worker_at(operation, WorkerPanicPoint::BeforePublication);
     let Ok(_dispatch) = notifier.dispatch.lock() else { return };
     let ready_edge = {
         let Ok(mut guard) = state.lock() else { return };
@@ -324,12 +449,16 @@ pub(crate) fn publish_input_error(
         }
         let ready_edge = !guard.has_ready_work();
         guard.completed_input.push_back(CompletedInput::Error(error));
+        mark_in_flight_published(&mut guard, false);
         finish_in_flight(&mut guard, false, resident_bytes, false);
+        guard.in_flight_work = None;
         ready_edge
     };
+    #[cfg(test)]
+    notifier.panic_worker_at(operation, WorkerPanicPoint::AfterPublication);
     signal.notify_all();
     if ready_edge {
-        let _ = notifier.dispatch_held();
+        let _ = notifier.dispatch_worker_held(operation);
     }
 }
 
@@ -339,6 +468,7 @@ pub(crate) fn publish_input_worker_failure(
     notifier: &WakeNotifier,
     error: BindingError,
     resident_bytes: usize,
+    operation: WorkerOperationKind,
 ) {
     let Ok(_dispatch) = notifier.dispatch.lock() else { return };
     let ready_edge = {
@@ -348,8 +478,9 @@ pub(crate) fn publish_input_worker_failure(
             signal.notify_all();
             return;
         }
-        finish_in_flight(&mut guard, false, resident_bytes, false);
         if guard.worker_failure.is_some() {
+            finish_in_flight(&mut guard, false, resident_bytes, false);
+            guard.in_flight_work = None;
             signal.notify_all();
             return;
         }
@@ -364,12 +495,15 @@ pub(crate) fn publish_input_worker_failure(
                 }
             };
         guard.completed_input.push_back(CompletedInput::Error(error));
+        mark_in_flight_published(&mut guard, false);
+        finish_in_flight(&mut guard, false, resident_bytes, false);
         guard.completed.extend(canceled_commits);
         guard.completed_input.extend(canceled_input);
+        guard.in_flight_work = None;
         ready_edge
     };
     signal.notify_all();
     if ready_edge {
-        let _ = notifier.dispatch_held();
+        let _ = notifier.dispatch_worker_held(operation);
     }
 }

@@ -14,6 +14,8 @@ mod worker;
 pub(super) use types::CompletedCommit;
 #[cfg(all(feature = "standalone", test))]
 pub(super) use types::WorkerCompletionReceiptState;
+#[cfg(test)]
+pub(crate) use types::WorkerOperationKind;
 pub(super) use types::{
     AppliedCommit, AssembledInputRecord, DEFAULT_EVENT_LIMIT, DisposalGate, OutputProfileKind,
     ParsedOutputProfile, PendingCommit, SemanticEvent, SessionState, WORKER_SHUTDOWN_TIMEOUT,
@@ -24,6 +26,8 @@ pub use types::{
 };
 #[cfg(all(feature = "napi", test))]
 pub(super) use types::{DEFAULT_PENDING_WORK_BYTES, PendingWork};
+#[cfg(all(test, feature = "napi"))]
+pub(crate) use types::{WorkerPanicHook, WorkerPanicPoint};
 pub(super) use worker::{NativeInputDispatcher, WakeNotifier, WorkerHandle};
 #[cfg(feature = "standalone")]
 pub use worker::{NativeReadyPublicationClock, NativeWorkerCompletionReceipt};

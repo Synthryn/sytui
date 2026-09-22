@@ -63,6 +63,61 @@ pub(crate) enum DisposalPhase {
     Closed,
 }
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum WorkerOperationKind {
+    Commit,
+    Input,
+    Resize,
+}
+
+#[cfg(test)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum WorkerPanicPoint {
+    BeforePublication,
+    AfterPublication,
+    DuringWake,
+}
+
+#[cfg(test)]
+pub(crate) struct WorkerPanicHook {
+    pub(crate) operation: WorkerOperationKind,
+    pub(crate) point: WorkerPanicPoint,
+    armed: AtomicBool,
+    pause_armed: AtomicBool,
+    pub(crate) entered: Arc<std::sync::Barrier>,
+    pub(crate) release: Arc<std::sync::Barrier>,
+}
+
+#[cfg(test)]
+impl WorkerPanicHook {
+    pub(crate) fn new(operation: WorkerOperationKind, point: WorkerPanicPoint) -> Arc<Self> {
+        Arc::new(Self {
+            operation,
+            point,
+            armed: AtomicBool::new(true),
+            pause_armed: AtomicBool::new(true),
+            entered: Arc::new(std::sync::Barrier::new(2)),
+            release: Arc::new(std::sync::Barrier::new(2)),
+        })
+    }
+
+    pub(crate) fn pause_before_execution(&self, operation: WorkerOperationKind) {
+        if operation == self.operation && self.pause_armed.swap(false, Ordering::AcqRel) {
+            self.entered.wait();
+            self.release.wait();
+        }
+    }
+
+    pub(crate) fn panic_at(&self, operation: WorkerOperationKind, point: WorkerPanicPoint) {
+        if operation == self.operation
+            && point == self.point
+            && self.armed.swap(false, Ordering::AcqRel)
+        {
+            std::panic::panic_any("injected native worker publication panic");
+        }
+    }
+}
+
 #[derive(Debug)]
 pub(crate) struct DisposalState {
     pub(crate) phase: DisposalPhase,
@@ -198,6 +253,8 @@ pub(crate) struct WakeDispatchHook {
     pub(crate) armed: AtomicBool,
     pub(crate) entered: Arc<std::sync::Barrier>,
     pub(crate) release: Arc<std::sync::Barrier>,
+    #[cfg(test)]
+    pub(crate) worker_panic: Option<Arc<WorkerPanicHook>>,
 }
 
 #[cfg(test)]
@@ -206,6 +263,21 @@ impl WakeDispatchHook {
         if self.armed.swap(false, Ordering::AcqRel) {
             self.entered.wait();
             self.release.wait();
+        }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn pause_worker_before_execution(&self, operation: WorkerOperationKind) {
+        if let Some(hook) = self.worker_panic.as_ref() {
+            hook.pause_before_execution(operation);
+        }
+    }
+
+    #[cfg(test)]
+    #[cfg(test)]
+    pub(crate) fn panic_worker_at(&self, operation: WorkerOperationKind, point: WorkerPanicPoint) {
+        if let Some(hook) = self.worker_panic.as_ref() {
+            hook.panic_at(operation, point);
         }
     }
 }

@@ -3,7 +3,9 @@ use std::sync::{
     atomic::{AtomicBool, Ordering},
 };
 
-use super::super::types::{PendingWork, SessionState};
+use super::super::types::{
+    InFlightInputIdentity, InFlightWork, PendingWork, SessionState, WorkerOperationKind,
+};
 use super::commit::execute_commit;
 use super::dispatch::WakeNotifier;
 use super::input::{execute_input, execute_resize};
@@ -47,6 +49,23 @@ pub(crate) fn worker_loop(
                     guard.work.pop_front()
                 };
                 if let Some(work) = work {
+                    guard.in_flight_work = Some(match &work {
+                        PendingWork::Commit(pending) => InFlightWork::Commit {
+                            transaction: pending.transaction,
+                            resident_bytes: pending.resident_bytes,
+                            published: false,
+                        },
+                        PendingWork::Input(pending) => InFlightWork::Input {
+                            identity: InFlightInputIdentity::from_pending(pending),
+                            published: false,
+                            retain_pending: false,
+                        },
+                        PendingWork::Resize { pending, .. } => InFlightWork::Input {
+                            identity: InFlightInputIdentity::from_pending(pending),
+                            published: false,
+                            retain_pending: false,
+                        },
+                    });
                     guard.in_flight = guard.in_flight.saturating_add(1);
                     match work {
                         PendingWork::Commit(_) => {
@@ -115,6 +134,12 @@ pub(crate) fn worker_loop(
                 pending.pixel_authority_epoch
             }
         };
+        let operation_kind = match &work {
+            PendingWork::Commit(_) => WorkerOperationKind::Commit,
+            PendingWork::Input(_) => WorkerOperationKind::Input,
+            PendingWork::Resize { .. } => WorkerOperationKind::Resize,
+        };
+        notifier.pause_worker_before_execution(operation_kind);
         if let Err(error) = runtime.pixel_surfaces.clear_authority() {
             match work {
                 PendingWork::Commit(pending) => publish_worker_outcome(
@@ -135,6 +160,7 @@ pub(crate) fn worker_loop(
                         notifier,
                         error,
                         pending.resident_bytes,
+                        operation_kind,
                     );
                 }
             }

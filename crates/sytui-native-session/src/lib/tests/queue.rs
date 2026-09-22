@@ -417,6 +417,7 @@ fn blocked_dispatch_hook() -> Arc<crate::WakeDispatchHook> {
         armed: AtomicBool::new(true),
         entered: Arc::new(Barrier::new(2)),
         release: Arc::new(Barrier::new(2)),
+        worker_panic: None,
     })
 }
 

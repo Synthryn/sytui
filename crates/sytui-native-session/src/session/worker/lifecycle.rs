@@ -1,3 +1,4 @@
+use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::{
     Arc, Condvar, Mutex,
     atomic::{AtomicBool, Ordering},
@@ -13,13 +14,15 @@ use super::super::{JoinHandle, sync_channel};
 #[cfg(feature = "standalone")]
 use super::clocks::NativeReadyPublicationClock;
 use super::dispatch::WakeNotifier;
-use super::outcome::{WorkerOutcome, publish_worker_outcome};
+use super::outcome::{WorkerOutcome, publish_worker_outcome, publish_worker_panic};
 use super::runtime::WorkerRuntime;
 use super::scheduling::worker_loop;
 use crate::pixel_surface::PixelSurfaceLedger;
 use crate::terminal::{NativeTerminal, NativeTerminalMode};
 use crate::{BindingError, BindingResult};
 use sytui_terminal::InputParser;
+
+const WORKER_PANIC_MESSAGE: &str = "native session worker panicked";
 
 pub(crate) struct WorkerHandle {
     pub(crate) state: Arc<Mutex<SessionState>>,
@@ -102,7 +105,7 @@ impl WorkerHandle {
                     }
                     let restoration_owner = runtime.terminal.restoration_owner();
                     let _ = startup_sender.send(Ok(Arc::clone(&restoration_owner)));
-                    worker_loop(
+                    supervise_worker_loop(
                         &worker_state,
                         &worker_signal,
                         &worker_notifier,
@@ -215,7 +218,7 @@ impl WorkerHandle {
         if join.thread().id() == std::thread::current().id() {
             return Err(BindingError::internal("native session worker cannot join itself"));
         }
-        join.join().map_err(|_| BindingError::internal("native session worker panicked"))
+        join.join().map_err(|_| BindingError::internal(WORKER_PANIC_MESSAGE))
     }
 
     pub(crate) fn try_join_finished(&self) -> BindingResult<bool> {
@@ -234,8 +237,26 @@ impl WorkerHandle {
             .take()
             .ok_or_else(|| BindingError::internal("native session worker handle changed"))?;
         drop(join_slot);
-        join.join().map_err(|_| BindingError::internal("native session worker panicked"))?;
+        join.join().map_err(|_| BindingError::internal(WORKER_PANIC_MESSAGE))?;
         Ok(true)
+    }
+}
+
+fn supervise_worker_loop(
+    state: &Arc<Mutex<SessionState>>,
+    signal: &Arc<Condvar>,
+    notifier: &WakeNotifier,
+    runtime: WorkerRuntime,
+    cancel: &Arc<AtomicBool>,
+) {
+    let loop_result = catch_unwind(AssertUnwindSafe(|| {
+        worker_loop(state, signal, notifier, runtime, cancel);
+    }));
+    if loop_result.is_err() {
+        // Recover worker-owned poisoned locks to publish terminal failure.
+        state.clear_poison();
+        notifier.dispatch.clear_poison();
+        publish_worker_panic(state, signal, notifier, BindingError::internal(WORKER_PANIC_MESSAGE));
     }
 }
 
@@ -288,6 +309,7 @@ impl Drop for WorkerHandle {
 #[cfg(test)]
 pub(crate) struct RenderDelayHook {
     pub(crate) armed: AtomicBool,
+    pub(crate) panic_after_release: AtomicBool,
     pub(crate) entered: Arc<std::sync::Barrier>,
     pub(crate) release: Arc<std::sync::Barrier>,
 }
@@ -297,6 +319,7 @@ impl RenderDelayHook {
     pub(crate) fn new() -> Arc<Self> {
         Arc::new(Self {
             armed: AtomicBool::new(true),
+            panic_after_release: AtomicBool::new(false),
             entered: Arc::new(std::sync::Barrier::new(2)),
             release: Arc::new(std::sync::Barrier::new(2)),
         })

@@ -26,6 +26,64 @@ pub(crate) struct PendingInput {
     pub(crate) resident_bytes: usize,
 }
 
+#[derive(Debug)]
+pub(crate) enum InFlightWork {
+    // `published` changes under the session lock in the same section as the
+    // completion is queued, so panic recovery never duplicates a settled item.
+    Commit { transaction: u64, resident_bytes: usize, published: bool },
+    Input { identity: InFlightInputIdentity, published: bool, retain_pending: bool },
+}
+
+#[derive(Debug)]
+pub(crate) struct InFlightInputIdentity {
+    session_generation: u64,
+    route_generation: String,
+    sequence: u64,
+    admission_id: u64,
+    transaction: u64,
+    scene_revision: u64,
+    root_epoch: u64,
+    resident_bytes: usize,
+}
+
+impl InFlightInputIdentity {
+    pub(crate) fn from_pending(pending: &PendingInput) -> Self {
+        Self {
+            session_generation: pending.record.session_generation,
+            route_generation: pending.record.route_generation.clone(),
+            sequence: pending.sequence,
+            admission_id: pending.admission_id,
+            transaction: pending.transaction,
+            scene_revision: pending.context.scene_revision,
+            root_epoch: pending.context.root_epoch,
+            resident_bytes: pending.resident_bytes,
+        }
+    }
+
+    pub(crate) fn into_unavailable_pending(self) -> PendingInput {
+        PendingInput {
+            protocol_event: None,
+            record: TerminalInputEvent {
+                session_generation: self.session_generation,
+                route_generation: self.route_generation,
+                event: InputEvent::Eof,
+            },
+            sequence: self.sequence,
+            target: None,
+            hit_test: None,
+            admission_id: self.admission_id,
+            transaction: self.transaction,
+            context: CommitContext {
+                scene_revision: self.scene_revision,
+                root_epoch: self.root_epoch,
+                ..CommitContext::default()
+            },
+            pixel_authority_epoch: 0,
+            resident_bytes: self.resident_bytes,
+        }
+    }
+}
+
 #[derive(Debug, Clone)]
 pub(crate) struct AssembledInputRecord {
     pub(crate) protocol_event: Option<ProtocolSemanticEvent>,

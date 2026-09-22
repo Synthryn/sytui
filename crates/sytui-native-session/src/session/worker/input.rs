@@ -1,7 +1,7 @@
 use std::sync::{Arc, Condvar, Mutex};
 
 use super::super::semantic_observables::semantic_focusable_node;
-use super::super::types::{InputTarget, PendingInput, SessionState};
+use super::super::types::{InputTarget, PendingInput, SessionState, WorkerOperationKind};
 use super::super::{
     focusable_node, native_input_dispatch, native_input_observation, set_focus_observables,
 };
@@ -35,7 +35,14 @@ pub(crate) fn execute_input(
         ) {
             Ok(target) => pending.target = target,
             Err(error) => {
-                publish_input_error(state, signal, notifier, error, pending.resident_bytes);
+                publish_input_error(
+                    state,
+                    signal,
+                    notifier,
+                    error,
+                    pending.resident_bytes,
+                    WorkerOperationKind::Input,
+                );
                 return;
             }
         }
@@ -44,7 +51,14 @@ pub(crate) fn execute_input(
         Some(event) => match resolve_hit_test(&runtime.engine, event) {
             Ok(hit_test) => hit_test,
             Err(error) => {
-                publish_input_error(state, signal, notifier, error, pending.resident_bytes);
+                publish_input_error(
+                    state,
+                    signal,
+                    notifier,
+                    error,
+                    pending.resident_bytes,
+                    WorkerOperationKind::Input,
+                );
                 return;
             }
         },
@@ -67,7 +81,14 @@ pub(crate) fn execute_input(
     let dispatch = match native_input_dispatch(state, &runtime.input_dispatcher, &pending) {
         Ok(dispatch) => dispatch,
         Err(error) => {
-            publish_input_error(state, signal, notifier, error, pending.resident_bytes);
+            publish_input_error(
+                state,
+                signal,
+                notifier,
+                error,
+                pending.resident_bytes,
+                WorkerOperationKind::Input,
+            );
             return;
         }
     };
@@ -81,7 +102,7 @@ pub(crate) fn execute_input(
             }
         }
     }
-    publish_input_event(state, signal, notifier, pending);
+    publish_input_event(state, signal, notifier, pending, WorkerOperationKind::Input);
 }
 
 pub(crate) fn execute_resize(
@@ -94,12 +115,19 @@ pub(crate) fn execute_resize(
     rows: u16,
 ) {
     if let Err(error) = runtime.terminal.resize(columns, rows) {
-        publish_input_error(state, signal, notifier, error, pending.resident_bytes);
+        publish_input_error(
+            state,
+            signal,
+            notifier,
+            error,
+            pending.resident_bytes,
+            WorkerOperationKind::Resize,
+        );
         return;
     }
     runtime.frame_columns = columns;
     runtime.frame_rows = rows;
-    publish_input_event(state, signal, notifier, pending);
+    publish_input_event(state, signal, notifier, pending, WorkerOperationKind::Resize);
 }
 
 pub(crate) fn resolve_input_target(
