@@ -871,7 +871,7 @@ void test("preserves local Act Git source identity without credentials", () => {
   assert.doesNotMatch(actrc, /--bind|--volume/u);
   assert.match(
     workflow,
-    /uses: actions\/checkout@v4\n        with:\n          persist-credentials: false/u,
+    /uses: actions\/checkout@[0-9a-f]{40}(?: # v4\.2\.2)?\n        with:\n          persist-credentials: false/u,
   );
   assert.match(workflow, /Restore local isolated Git source identity/u);
   assert.match(workflow, /if \[\[ -e \.git \]\]; then[\s\S]*?rm \.git/u);
@@ -1144,4 +1144,69 @@ void test("ships every pinned producer identity in the native provenance schema"
       ]),
     ),
   );
+});
+
+void test("pins CI producer actions, sanitizer, and documentation dependencies", () => {
+  const workflow = readFileSync(join(ROOT, ".github/workflows/ci.yml"), "utf8");
+  const actionReferences = [...workflow.matchAll(/^\s+uses:\s+([^\s#]+)/gmu)].map(
+    (match) => match[1],
+  );
+  assert.ok(actionReferences.length > 0);
+  const rustToolchainSteps = workflow.match(/uses: dtolnay\/rust-toolchain@[0-9a-f]{40}/gu) ?? [];
+  const rustToolchainInputs =
+    workflow.match(/uses: dtolnay\/rust-toolchain@[0-9a-f]{40}\n\s+with:\n\s+toolchain:/gu) ?? [];
+  assert.equal(rustToolchainInputs.length, rustToolchainSteps.length);
+  for (const reference of actionReferences)
+    assert.match(reference, /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+@[0-9a-f]{40}$/u, reference);
+
+  const sanitizerStart = workflow.indexOf("\n  rust-sanitizer:\n");
+  const sanitizerEnd = workflow.indexOf("\n  host-runtime:\n", sanitizerStart);
+  assert.notEqual(sanitizerStart, -1);
+  assert.notEqual(sanitizerEnd, -1);
+  const sanitizerJob = workflow.slice(sanitizerStart, sanitizerEnd);
+  const nightly = sanitizerJob.match(/toolchain: (nightly-\d{4}-\d{2}-\d{2})/u)?.[1];
+  assert.ok(nightly);
+  assert.match(sanitizerJob, new RegExp(`cargo \\+${nightly} test`, "u"));
+
+  const docsStart = workflow.indexOf("\n  docs:\n");
+  const docsEnd = workflow.indexOf("\n  unicode-contract:\n", docsStart);
+  assert.notEqual(docsStart, -1);
+  assert.notEqual(docsEnd, -1);
+  const docsJob = workflow.slice(docsStart, docsEnd);
+  assert.match(docsJob, /python-version: "3\.12\.14"/u);
+  assert.match(docsJob, /pip install[^\n]*--require-hashes[^\n]*-r docs\/requirements\.txt/u);
+
+  const lock = readFileSync(join(ROOT, "docs/requirements.txt"), "utf8");
+  const directRequirements = readFileSync(join(ROOT, "docs/requirements.in"), "utf8")
+    .split(/\r?\n/u)
+    .map((line) => line.trim())
+    .filter((line) => line !== "" && !line.startsWith("#"));
+  for (const requirement of directRequirements) {
+    assert.match(requirement, /^[A-Za-z0-9_.-]+==[^\s]+$/u);
+    assert.equal(lock.split(/\r?\n/u).includes(`${requirement} \\`), true, requirement);
+  }
+  assert.match(lock, /uv pip compile --python-version 3\.12 --universal --generate-hashes/u);
+  assert.match(
+    lock,
+    /^zensical==0\.0\.59 \\\n(?:    --hash=sha256:[0-9a-f]{64} \\\n)+    --hash=sha256:[0-9a-f]{64}$/mu,
+  );
+  let entryCount = 0;
+  let hashCount = 0;
+  let inEntry = false;
+  for (const line of lock.split(/\r?\n/u)) {
+    if (line.trim() === "" || line.startsWith("#")) continue;
+    if (/^\s/u.test(line)) {
+      assert.equal(inEntry, true, line);
+      assert.match(line.trim(), /^--hash=sha256:[0-9a-f]{64}(?: \\)?$/u, line);
+      hashCount += 1;
+      continue;
+    }
+    if (inEntry) assert.ok(hashCount > 0);
+    assert.match(line, /^[A-Za-z0-9_.-]+==[^\s\\]+ \\$/u, line);
+    entryCount += 1;
+    inEntry = true;
+    hashCount = 0;
+  }
+  assert.ok(entryCount > 0);
+  assert.ok(hashCount > 0);
 });

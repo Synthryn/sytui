@@ -931,7 +931,7 @@ test("disables persisted checkout credentials for the aggregate release gate", (
   const aggregateJob = workflow.slice(start, end);
   assert.match(
     aggregateJob,
-    /- name: Check out source\s+uses: actions\/checkout@v4\s+with:\s+persist-credentials: false/u,
+    /- name: Check out source\s+uses: actions\/checkout@[0-9a-f]{40}(?: # v4\.2\.2)?\s+with:\s+persist-credentials: false/u,
   );
 });
 test("scans executable imports without matching generated source text", () => {
