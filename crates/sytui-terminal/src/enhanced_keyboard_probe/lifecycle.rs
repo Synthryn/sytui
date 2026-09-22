@@ -1,3 +1,4 @@
+use super::model::KeyboardProbeStage;
 use super::validation::same_generation;
 use super::*;
 

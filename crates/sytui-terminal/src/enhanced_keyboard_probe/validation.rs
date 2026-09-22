@@ -1,4 +1,5 @@
 use super::ids::KEYBOARD_PROBE_MATCHER_PREFIX;
+use super::model::{KeyboardProbeStage, PendingKeyboardReply};
 use super::*;
 
 impl EnhancedKeyboardProbe {
