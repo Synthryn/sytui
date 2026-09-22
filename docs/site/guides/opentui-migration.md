@@ -63,6 +63,85 @@ SyTUI details.
   [`ToastStack`](../reference/components/toast-stack.md) are in-terminal UI
   surfaces, not desktop notifications.
 
+### Host-owned Media handoff
+
+SyTUI does not discover graphics support, decode images, or emit a terminal
+image protocol. Bind a fresh route snapshot from the host that owns the active
+terminal session. This application-owned adapter supplies the current
+capabilities, a decimal session generation, and the host lease callback:
+
+```ts
+import {
+  createMediaCapabilityHandoff,
+  createMediaSource,
+  Media,
+  type MediaCapabilities,
+  type MediaHostLease,
+  type MediaRequest,
+} from "sytui/ui";
+
+type TerminalMediaRoute = {
+  readonly generation: string;
+  readonly capabilities: MediaCapabilities;
+  acquire(request: MediaRequest): MediaHostLease | null;
+};
+
+export function createBuildPreview(route: TerminalMediaRoute, pngBase64: string) {
+  const source = createMediaSource({ mimeType: "image/png", data: pngBase64 });
+  const bounds = { columns: 14, rows: 5 };
+  const cancellation = new AbortController();
+  const handoff = createMediaCapabilityHandoff({
+    capabilities: route.capabilities,
+    acquire: (request) => route.acquire(request),
+  });
+  const lease = handoff.acquire(source, bounds, route.generation, cancellation.signal);
+  const view = Media({
+    alt: "Build preview",
+    bounds,
+    capabilities: handoff.capabilities,
+    columns: 20,
+    fallback: "No preview",
+    generation: route.generation,
+    ...(lease === null ? {} : { lease }),
+    source,
+  });
+
+  return {
+    view,
+    cancel(): void {
+      cancellation.abort();
+    },
+    release(): void {
+      lease?.release();
+    },
+    dispose(): void {
+      handoff.dispose();
+    },
+  };
+}
+```
+
+`TerminalMediaRoute` is the application's adapter, not a SyTUI host API. Its
+capability snapshot and `acquire` callback must belong to the same active
+output route; use the current decimal session generation (for example, `"7"`)
+for both acquisition and rendering. It must be `"0"` or 1-20 digits without a
+leading zero. The host callback owns decoding and protocol output, must honor
+`request.signal` and `request.limits`, and returns a releaseable surface lease
+only when that output route supports `request.protocol`; otherwise return
+`null`. Pass the full image's standard base64 payload as `pngBase64`. A changed
+source, bounds, or session needs a new lease.
+
+For SSH, tmux without graphics passthrough, or any route without confirmed
+graphics support, report `{ images: false, profile: "cell" }`. The handoff then
+does not call `acquire`, and `Media` renders its bounded `fallback` text (the
+`alt` text by default). Do not infer graphics support from `TERM` or a terminal
+name. With no source or matching lease the cell fallback remains visible;
+`loading` and `error`/`errorLabel` select the loading and failure placeholders.
+Call `cancel()` to abort host work, `release()` after removing that surface, or
+`dispose()` when its owner closes. Disposal may throw `MediaCleanupError` with
+unresolved leases in its receipt; retain the returned preview and retry
+`dispose()` if the host can recover.
+
 These are candidate concepts, not drop-in replacements. The generated
 [`sytui/ui` catalogue] is authoritative for the current names and contracts;
 use its linked component pages rather than guessing from an OpenTUI class name.

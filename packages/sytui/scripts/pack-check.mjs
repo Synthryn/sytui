@@ -401,8 +401,21 @@ function takeoverContractCheckFor(target) {
   return "";
 }
 
+function mediaGuideTypeExample() {
+  const guide = readFileSync(
+    join(REPOSITORY_ROOT, "docs/site/guides/opentui-migration.md"),
+    "utf8",
+  );
+  const recipe = guide.match(
+    /^### Host-owned Media handoff\r?\n[\s\S]*?```ts\r?\n([\s\S]*?)\r?\n```/mu,
+  )?.[1];
+  if (recipe === undefined) throw new Error("OpenTUI guide has no typed Media handoff recipe");
+  return recipe;
+}
+
 function packedTypeExample(name) {
   if (name === "sytui") {
+    const mediaRecipe = mediaGuideTypeExample();
     return `
 import {
   createApp,
@@ -448,6 +461,7 @@ const starter = generateSytuiStarter;
 void app;
 void binding;
 void starter;
+${mediaRecipe}
 `;
   }
   if (name === "@sytui/controllers") {

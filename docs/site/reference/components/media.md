@@ -71,6 +71,10 @@ All components also accept the [shared UI props](index.md#shared-ui-props).
 - **Default:** None
 - **Precedence:** `defaultRecipe` -> `className` -> `style` -> `partStyles`
 
+## Cookbook
+
+See the [Media source and lease handoff cookbook](../../guides/opentui-migration.md#host-owned-media-handoff) for a complete public recipe.
+
 ## Examples
 
 ### Empty preview
