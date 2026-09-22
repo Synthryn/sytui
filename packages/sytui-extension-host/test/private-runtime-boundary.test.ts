@@ -1341,8 +1341,8 @@ describe("private runtime cleanup boundary", () => {
             "if (quarantine === null) process.exit(73);",
             "const rejected = phase === 'cleanup' ? !removal.removed : !retryFinish; const replacementSurvives = replacementKind === 'regular' ? readFileSync(stageEntryPath, 'utf8') === 'regular-replacement' : replacementKind === 'symlink' ? lstatSync(stageEntryPath).isSymbolicLink() && readlinkSync(stageEntryPath) === sentinelPath && readFileSync(sentinelPath, 'utf8') === 'sentinel-preserved' : lstatSync(stageEntryPath).ino === lstatSync(hardlinkSource).ino && lstatSync(hardlinkSource).nlink === 2; const originalSurvives = existsSync(savedOriginal) && Buffer.compare(readFileSync(savedOriginal), ownerBytes) === 0;",
             "fs.fstatSync = originalFstat; syncBuiltinESMExports(); unlinkSync(stageEntryPath); renameSync(savedOriginal, stageEntryPath);",
-            "const recovered = phase === 'cleanup' ? finishPrivateRuntimeQuarantine(quarantine, createCleanupBudget(4096, 60_000)) : unlinkQuarantineOwnerBackup(quarantine, createCleanupBudget(4096, 60_000));",
-            "const snapshot = { injected, rejected, replacementSurvives, originalSurvives, recovered, stageEntryRemains: existsSync(stageEntryPath), parentMissing: !existsSync(quarantine.parent), sentinel: readFileSync(sentinelPath, 'utf8'), hardlinkSourceExists: existsSync(hardlinkSource) };",
+            "const backupRecovered = unlinkQuarantineOwnerBackup(quarantine, createCleanupBudget(4096, 60_000)); const recovered = phase === 'cleanup' ? backupRecovered && finishPrivateRuntimeQuarantine(quarantine, createCleanupBudget(4096, 60_000)) : backupRecovered;",
+            "const snapshot = { injected, rejected, replacementSurvives, originalSurvives, backupRecovered, recovered, stageEntryRemains: existsSync(stageEntryPath), parentMissing: !existsSync(quarantine.parent), sentinel: readFileSync(sentinelPath, 'utf8'), hardlinkSourceExists: existsSync(hardlinkSource) };",
             "closePrivateRuntimeQuarantine(quarantine); rmSync(root, { recursive: true, force: true }); process.stdout.write(JSON.stringify(snapshot));",
           ].join("\n");
           try {
@@ -1363,6 +1363,7 @@ describe("private runtime cleanup boundary", () => {
                 rejected: true,
                 replacementSurvives: true,
                 originalSurvives: true,
+                backupRecovered: true,
                 recovered: true,
                 stageEntryRemains: false,
                 parentMissing: phase === "cleanup",
