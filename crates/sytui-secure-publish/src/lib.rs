@@ -25,6 +25,8 @@ pub struct ExpectedIdentity {
 pub enum RetirementOutcome {
     /// The source entry was moved into the requested stage.
     Retired { device: u64, inode: u64 },
+    /// A previously retired regular entry was removed from its attested parent.
+    Removed { device: u64, inode: u64 },
     /// The source entry was already absent.
     Missing,
     /// The filesystem condition may be retried without changing authority.
@@ -33,6 +35,37 @@ pub enum RetirementOutcome {
     Conflict { device: Option<u64>, inode: Option<u64> },
     /// The host does not provide the required no-replace primitive.
     Unsupported,
+}
+
+/// Remove one attested regular entry through its retained parent descriptor.
+/// The parent and root must be descriptor authorities (`/proc/self/fd/N` on
+/// Linux or a canonical path re-attested on macOS).
+pub fn remove_attested_entry(
+    parent: &std::path::Path,
+    name: &str,
+    identity: ExpectedIdentity,
+    links: u64,
+    parent_identity: ExpectedIdentity,
+    authority_root: &std::path::Path,
+    root_identity: ExpectedIdentity,
+) -> RetirementOutcome {
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
+    {
+        retirement_posix::remove_attested_entry(
+            parent,
+            name,
+            identity,
+            links,
+            parent_identity,
+            authority_root,
+            root_identity,
+        )
+    }
+    #[cfg(not(any(target_os = "macos", target_os = "linux")))]
+    {
+        let _ = (parent, name, identity, links, parent_identity, authority_root, root_identity);
+        RetirementOutcome::Unsupported
+    }
 }
 
 /// Move one attested entry into an attested stage without replacing a raced

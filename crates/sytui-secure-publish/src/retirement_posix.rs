@@ -7,7 +7,7 @@ use std::sync::Arc;
 
 use rustix::fd::OwnedFd;
 use rustix::fs::{
-    AtFlags, FileType, Mode, OFlags, RenameFlags, fstat, openat, renameat_with, statat,
+    AtFlags, FileType, Mode, OFlags, RenameFlags, fstat, openat, renameat_with, statat, unlinkat,
 };
 use rustix::io::Errno;
 
@@ -344,4 +344,111 @@ pub(crate) fn retire(
         }
         Err(error) => classify_retirement_error(error, Some(source)),
     }
+}
+
+pub(crate) fn remove_attested_entry(
+    parent_path: &Path,
+    name: &str,
+    expected_identity: ExpectedIdentity,
+    expected_links: u64,
+    parent_identity: ExpectedIdentity,
+    authority_root: &Path,
+    root_identity: ExpectedIdentity,
+) -> RetirementOutcome {
+    let name = match CString::new(name) {
+        Ok(name) if !name.as_bytes().is_empty() && !name.as_bytes().contains(&b'/') => name,
+        _ => return RetirementOutcome::Unsupported,
+    };
+    if expected_links == 0 {
+        return RetirementOutcome::Unsupported;
+    }
+    let root = match open_authority_root(authority_root, root_identity) {
+        Ok(root) => root,
+        Err(outcome) => return outcome,
+    };
+    let root_target = match authority_target(authority_root) {
+        Ok(target) => target,
+        Err(outcome) => return outcome,
+    };
+    let parent_target = match authority_target(parent_path) {
+        Ok(target) => target,
+        Err(outcome) => return outcome,
+    };
+    if !authority_is_below(&root_target, &parent_target) {
+        return RetirementOutcome::Unsupported;
+    }
+    if root.ensure().is_err() {
+        return RetirementOutcome::Retryable;
+    }
+    let parent = match open_retained_directory(parent_path, parent_identity) {
+        Ok(parent) => parent,
+        Err(outcome) => return outcome,
+    };
+    let before = match statat(parent.node.fd.as_ref(), &name, AtFlags::SYMLINK_NOFOLLOW) {
+        Ok(stat) => stat,
+        Err(error) => return classify_retirement_error(error, None),
+    };
+    let before_identity = Identity::from_stat(&before);
+    if before_identity.kind != FileType::RegularFile
+        || before_identity.device != expected_identity.device
+        || before_identity.inode != expected_identity.inode
+        || u64::from(before.st_nlink) != expected_links
+    {
+        return RetirementOutcome::Conflict {
+            device: Some(before_identity.device),
+            inode: Some(before_identity.inode),
+        };
+    }
+    let entry = match openat(
+        parent.node.fd.as_ref(),
+        &name,
+        OFlags::RDONLY | OFlags::CLOEXEC | OFlags::NOFOLLOW | OFlags::NONBLOCK,
+        Mode::empty(),
+    ) {
+        Ok(entry) => entry,
+        Err(error) => return classify_retirement_error(error, Some(before_identity)),
+    };
+    let opened = match fstat(&entry) {
+        Ok(stat) => stat,
+        Err(error) => return classify_retirement_error(error, Some(before_identity)),
+    };
+    let opened_identity = Identity::from_stat(&opened);
+    if opened_identity.kind != FileType::RegularFile
+        || opened_identity.device != expected_identity.device
+        || opened_identity.inode != expected_identity.inode
+        || u64::from(opened.st_nlink) != expected_links
+    {
+        return RetirementOutcome::Conflict {
+            device: Some(opened_identity.device),
+            inode: Some(opened_identity.inode),
+        };
+    }
+    let current = match statat(parent.node.fd.as_ref(), &name, AtFlags::SYMLINK_NOFOLLOW) {
+        Ok(stat) => stat,
+        Err(error) => return classify_retirement_error(error, Some(opened_identity)),
+    };
+    let current_identity = Identity::from_stat(&current);
+    if current_identity != opened_identity || u64::from(current.st_nlink) != expected_links {
+        return RetirementOutcome::Conflict {
+            device: Some(current_identity.device),
+            inode: Some(current_identity.inode),
+        };
+    }
+    if let Err(error) = unlinkat(parent.node.fd.as_ref(), &name, AtFlags::empty()) {
+        return classify_retirement_error(error, Some(opened_identity));
+    }
+    let removed = match fstat(&entry) {
+        Ok(stat) => stat,
+        Err(error) => return classify_retirement_error(error, Some(opened_identity)),
+    };
+    let removed_identity = Identity::from_stat(&removed);
+    if removed_identity != opened_identity
+        || u64::from(removed.st_nlink).checked_add(1) != Some(expected_links)
+    {
+        return RetirementOutcome::Conflict {
+            device: Some(removed_identity.device),
+            inode: Some(removed_identity.inode),
+        };
+    }
+    RetirementOutcome::Removed { device: removed_identity.device, inode: removed_identity.inode }
 }

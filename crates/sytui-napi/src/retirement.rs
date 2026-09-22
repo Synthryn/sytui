@@ -3,7 +3,7 @@
 use std::path::Path;
 
 use napi_derive::napi;
-use sytui_secure_publish::{ExpectedIdentity, RetirementOutcome, retire};
+use sytui_secure_publish::{ExpectedIdentity, RetirementOutcome, remove_attested_entry, retire};
 
 use crate::BindingError;
 
@@ -22,6 +22,22 @@ pub struct NativeRetirementRequest {
     pub parent_inode: String,
     pub stage_device: String,
     pub stage_inode: String,
+    pub authority_root: String,
+    pub root_device: String,
+    pub root_inode: String,
+}
+
+/// A request to remove one regular entry beneath a retained directory.
+#[derive(Debug)]
+#[napi(object)]
+pub struct NativeEntryRemovalRequest {
+    pub parent: String,
+    pub name: String,
+    pub device: String,
+    pub inode: String,
+    pub links: String,
+    pub parent_device: String,
+    pub parent_inode: String,
     pub authority_root: String,
     pub root_device: String,
     pub root_inode: String,
@@ -53,6 +69,11 @@ fn result(outcome: RetirementOutcome) -> NativeRetirementResult {
             device: Some(device.to_string()),
             inode: Some(inode.to_string()),
         },
+        RetirementOutcome::Removed { device, inode } => NativeRetirementResult {
+            outcome: String::from("removed"),
+            device: Some(device.to_string()),
+            inode: Some(inode.to_string()),
+        },
         RetirementOutcome::Missing => {
             NativeRetirementResult { outcome: String::from("missing"), device: None, inode: None }
         }
@@ -70,6 +91,26 @@ fn result(outcome: RetirementOutcome) -> NativeRetirementResult {
             inode: None,
         },
     }
+}
+
+/// Remove one attested regular entry via its retained parent descriptor.
+#[napi]
+pub fn remove_entry(request: NativeEntryRemovalRequest) -> napi::Result<NativeRetirementResult> {
+    let entry_identity = identity(&request.device, &request.inode, "entry")?;
+    let links = request.links.parse::<u64>().map_err(|_| {
+        BindingError::invalid_input("entry link count is not an unsigned 64-bit integer")
+    })?;
+    let parent_identity = identity(&request.parent_device, &request.parent_inode, "parent")?;
+    let root_identity = identity(&request.root_device, &request.root_inode, "root")?;
+    Ok(result(remove_attested_entry(
+        Path::new(&request.parent),
+        &request.name,
+        entry_identity,
+        links,
+        parent_identity,
+        Path::new(&request.authority_root),
+        root_identity,
+    )))
 }
 
 /// Retire one identity-bound entry with the host platform no-replace rename.

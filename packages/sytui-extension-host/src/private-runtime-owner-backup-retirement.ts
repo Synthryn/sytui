@@ -6,7 +6,6 @@ import {
   mkdtempSync,
   openSync,
   rmdirSync,
-  unlinkSync,
   type Stats,
 } from "node:fs";
 import { dirname, join } from "node:path";
@@ -33,7 +32,10 @@ import {
   reservePrivateRuntimeCleanupStage,
   rollbackPrivateRuntimeCleanupStage,
 } from "./private-runtime-cleanup-journal.ts";
-import { retirePrivateRuntimeEntry } from "./private-runtime-retirement.ts";
+import {
+  removePrivateRuntimeEntry,
+  retirePrivateRuntimeEntry,
+} from "./private-runtime-retirement.ts";
 
 interface OwnerBackupIdentity {
   readonly device: number;
@@ -255,6 +257,7 @@ function removeRetiredOwnerBackupStage(
   budget: CleanupBudget,
 ): boolean {
   let descriptor: number | null = null;
+  let stageDirectoryDescriptor: number | null = null;
   try {
     consumeCleanupBudget(budget);
     const stageStats = lstatSync(stageDirectory);
@@ -271,13 +274,24 @@ function removeRetiredOwnerBackupStage(
     if (entries.length !== 1 || entries[0] !== "entry") return false;
     const stageEntry = join(stageDirectory, "entry");
     consumeCleanupBudget(budget);
+    stageDirectoryDescriptor = openSync(
+      stageDirectory,
+      constants.O_RDONLY | (constants.O_DIRECTORY ?? 0) | PRIVATE_RUNTIME_NOFOLLOW,
+    );
+    const retainedStage = fstatSync(stageDirectoryDescriptor, { bigint: false });
+    if (
+      !isPrivateRuntimeDirectoryStats(retainedStage) ||
+      !samePrivateRuntimeIdentity(retainedStage, stageStats.dev, stageStats.ino)
+    )
+      return false;
+    consumeCleanupBudget(budget);
     descriptor = openSync(stageEntry, constants.O_RDONLY | PRIVATE_RUNTIME_NOFOLLOW);
     const stats = fstatSync(descriptor, { bigint: false });
     if (!isOwnerBackupStats(stats, identity)) return false;
     return removeRetiredOwnerBackupStageEntry(
       quarantine,
       stageDirectory,
-      null,
+      stageDirectoryDescriptor,
       stageStats,
       descriptor,
       identity,
@@ -288,6 +302,7 @@ function removeRetiredOwnerBackupStage(
     return false;
   } finally {
     if (descriptor !== null) closePrivateRuntimeDescriptor(descriptor);
+    if (stageDirectoryDescriptor !== null) closePrivateRuntimeDescriptor(stageDirectoryDescriptor);
   }
 }
 
@@ -315,7 +330,7 @@ function removeEmptyRetiredOwnerBackupStage(
 function removeRetiredOwnerBackupStageEntry(
   quarantine: PrivateRuntimeQuarantine,
   stageDirectory: string,
-  stageDirectoryDescriptor: number | null,
+  stageDirectoryDescriptor: number,
   stageStats: Stats,
   descriptor: number,
   identity: OwnerBackupIdentity,
@@ -326,27 +341,32 @@ function removeRetiredOwnerBackupStageEntry(
     const parentDescriptor = quarantine.parentDirectoryDescriptor;
     if (parentDescriptor === null || !matchesPrivateRuntimeQuarantineDescriptors(quarantine))
       return false;
-    const directoryStats =
-      stageDirectoryDescriptor === null
-        ? lstatSync(stageDirectory)
-        : fstatSync(stageDirectoryDescriptor, { bigint: false });
+    const directoryStats = fstatSync(stageDirectoryDescriptor, { bigint: false });
     if (
       !isPrivateRuntimeDirectoryStats(directoryStats) ||
       !samePrivateRuntimeIdentity(directoryStats, stageStats.dev, stageStats.ino)
     )
       return false;
     const stageEntry = join(stageDirectory, "entry");
-    consumeCleanupBudget(budget);
-    const current = lstatSync(stageEntry);
     const retained = fstatSync(descriptor, { bigint: false });
+    if (!isOwnerBackupStats(retained, identity) || retained.nlink < 1) return false;
+    consumeCleanupBudget(budget);
+    const removal = removePrivateRuntimeEntry(
+      stageEntry,
+      retained.dev,
+      retained.ino,
+      retained.nlink,
+      stageDirectoryDescriptor,
+      stageStats.dev,
+      stageStats.ino,
+      budget,
+    );
     if (
-      !isOwnerBackupStats(current, identity) ||
-      !isOwnerBackupStats(retained, identity) ||
-      !samePrivateRuntimeIdentity(current, retained.dev, retained.ino)
+      removal.outcome !== "removed" ||
+      removal.device !== BigInt(retained.dev) ||
+      removal.inode !== BigInt(retained.ino)
     )
       return false;
-    consumeCleanupBudget(budget);
-    unlinkSync(stageEntry);
     const removed = fstatSync(descriptor, { bigint: false });
     if (!isPrivateRuntimeLockStats(removed, true) || pathExists(stageEntry, budget)) return false;
     syncOwnerBackupDirectory(stageDirectory, stageDirectoryDescriptor, budget);

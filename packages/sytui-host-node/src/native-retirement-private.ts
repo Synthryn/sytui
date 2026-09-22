@@ -1,8 +1,13 @@
 import { loadNativeBinding } from "./native-loader.ts";
-import type { NativeRetirementRequest, NativeRetirementResult } from "./native-retirement-types.ts";
+import type {
+  NativeEntryRemovalRequest,
+  NativeRetirementRequest,
+  NativeRetirementResult,
+} from "./native-retirement-types.ts";
 
 export type {
   NativeRetirementOutcome,
+  NativeEntryRemovalRequest,
   NativeRetirementRequest,
   NativeRetirementResult,
 } from "./native-retirement-types.ts";
@@ -20,6 +25,17 @@ const unsupported = (): NativeRetirementResult => ({
 export function retireNativeRuntimeEntry(request: NativeRetirementRequest): NativeRetirementResult {
   try {
     return loadNativeBinding().retireEntry?.(request) ?? unsupported();
+  } catch {
+    return unsupported();
+  }
+}
+
+/** Remove an attested retired entry through the native retained-parent authority. */
+export function removeNativeRuntimeEntry(
+  request: NativeEntryRemovalRequest,
+): NativeRetirementResult {
+  try {
+    return loadNativeBinding().removeEntry?.(request) ?? unsupported();
   } catch {
     return unsupported();
   }

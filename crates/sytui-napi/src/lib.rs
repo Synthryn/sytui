@@ -51,7 +51,10 @@ pub use core::{
 
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 pub use cleanup_journal::{NativeCleanupJournalResult, NativeCleanupJournalTransaction};
-pub use retirement::{NativeRetirementRequest, NativeRetirementResult, retire_entry};
+pub use retirement::{
+    NativeEntryRemovalRequest, NativeRetirementRequest, NativeRetirementResult, remove_entry,
+    retire_entry,
+};
 
 use core::{CommitContext, NativePixelSurfaceAdmission, NativeSession as CoreNativeSession};
 

@@ -40,8 +40,12 @@ import {
   isNativeMotionAuthoring,
   type NativeMotionAuthoringHandle,
 } from "./native-motion-private.ts";
-import { loadedNativeRetirement } from "./native-retirement.ts";
-import type { NativeRetirementRequest, NativeRetirementResult } from "./native-retirement-types.ts";
+import { loadedNativeEntryRemoval, loadedNativeRetirement } from "./native-retirement.ts";
+import type {
+  NativeEntryRemovalRequest,
+  NativeRetirementRequest,
+  NativeRetirementResult,
+} from "./native-retirement-types.ts";
 import { loadedNativeCleanupJournal } from "./native-cleanup-journal.ts";
 import type { NativeCleanupJournalHandle } from "./native-cleanup-journal-types.ts";
 type NativeSessionConstructor = new () => unknown;
@@ -381,6 +385,17 @@ export function loadedNativeRetirementBinding(
   return nativeRetireEntry === undefined
     ? {}
     : { retireEntry: loadedNativeRetirement(nativeRetireEntry, artifactPath) };
+}
+
+export function loadedNativeEntryRemovalBinding(
+  nativeRemoveEntry: ((...args: readonly unknown[]) => unknown) | undefined,
+  artifactPath: string,
+): {
+  readonly removeEntry?: (request: NativeEntryRemovalRequest) => NativeRetirementResult;
+} {
+  return nativeRemoveEntry === undefined
+    ? {}
+    : { removeEntry: loadedNativeEntryRemoval(nativeRemoveEntry, artifactPath) };
 }
 
 export function loadedNativeCleanupJournalBinding(

@@ -215,6 +215,55 @@ fn retires_an_attested_entry_without_replacing_the_stage() {
     fs::remove_dir_all(root).expect("remove test directory");
 }
 
+#[test]
+fn removes_only_the_attested_regular_entry_from_its_parent() {
+    use std::os::unix::fs::MetadataExt;
+
+    let root = case_directory();
+    let parent = root.join("stage");
+    fs::create_dir(&parent).expect("create parent");
+    let entry = parent.join("entry");
+    let saved = parent.join("saved-original");
+    fs::write(&entry, b"attested").expect("write attested entry");
+    let parent_descriptor = File::open(&parent).expect("open parent");
+    let held_entry = File::open(&entry).expect("open attested entry");
+    let entry_metadata = fs::symlink_metadata(&entry).expect("read entry identity");
+    let parent_metadata = fs::metadata(&parent).expect("read parent identity");
+    let root_metadata = fs::metadata(&root).expect("read root identity");
+    let parent_authority = authority_path(&parent, parent_descriptor.as_raw_fd());
+    let expected_identity = sytui_secure_publish::ExpectedIdentity {
+        device: entry_metadata.dev(),
+        inode: entry_metadata.ino(),
+    };
+
+    fs::rename(&entry, &saved).expect("retain attested identity");
+    fs::write(&entry, b"replacement").expect("write raced replacement");
+    let replacement_metadata = fs::symlink_metadata(&entry).expect("read replacement identity");
+    assert_ne!(replacement_metadata.ino(), expected_identity.inode);
+
+    let outcome = sytui_secure_publish::remove_attested_entry(
+        &parent_authority,
+        "entry",
+        expected_identity,
+        u64::from(entry_metadata.nlink()),
+        sytui_secure_publish::ExpectedIdentity {
+            device: parent_metadata.dev(),
+            inode: parent_metadata.ino(),
+        },
+        &root,
+        sytui_secure_publish::ExpectedIdentity {
+            device: root_metadata.dev(),
+            inode: root_metadata.ino(),
+        },
+    );
+
+    assert!(matches!(outcome, sytui_secure_publish::RetirementOutcome::Conflict { .. }));
+    assert_eq!(fs::read(&entry).expect("replacement survives"), b"replacement");
+    assert_eq!(fs::read(&saved).expect("attested entry survives"), b"attested");
+    assert_eq!(held_entry.metadata().expect("read held entry").nlink(), 1);
+    fs::remove_dir_all(root).expect("remove test directory");
+}
+
 fn authority_path(path: &Path, fd: std::os::fd::RawFd) -> PathBuf {
     if cfg!(target_os = "linux") {
         PathBuf::from(format!("/proc/self/fd/{fd}"))
