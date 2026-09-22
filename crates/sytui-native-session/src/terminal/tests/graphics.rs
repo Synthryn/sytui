@@ -116,6 +116,16 @@ fn native_graphics_route_markers_are_explicit_and_do_not_infer_support() {
             true,
         ),
         (
+            NativeGraphicsRoute::from_environment(|name| name == "STY"),
+            TransferRoute::Multiplexer,
+            true,
+        ),
+        (
+            NativeGraphicsRoute::from_environment(|name| name == "STY" || name == "SSH_CONNECTION"),
+            TransferRoute::Multiplexer,
+            true,
+        ),
+        (
             NativeGraphicsRoute::from_environment(|name| {
                 name == "MOSH_CONNECTION" || name == "SSH_CONNECTION" || name == "TMUX"
             }),
@@ -129,6 +139,8 @@ fn native_graphics_route_markers_are_explicit_and_do_not_infer_support() {
         assert_eq!(route.allows_graphics_probe(), probes_allowed);
         let route_evidence = route.evidence(9);
         assert_eq!(route_evidence.evidence.session_generation, 9);
+        assert!(route_evidence.evidence.is_current(9));
+        assert!(!route_evidence.evidence.is_current(10));
         let generation = ProbeGeneration::new(9, route.generation_name()).expect("generation");
         assert!(
             !KittyGraphicsCapabilities::disabled(generation.clone(), route_evidence)
@@ -141,6 +153,35 @@ fn native_graphics_route_markers_are_explicit_and_do_not_infer_support() {
             "only an allowed, successful route probe may enable Kitty graphics"
         );
     }
+}
+
+#[test]
+fn stale_session_route_evidence_rejects_graphics_and_keeps_cell_output() {
+    use sytui_terminal::ProbeGeneration;
+
+    let mut terminal = NativeTerminal::new_injected(10, 5, 4 * 1024 * 1024).expect("terminal");
+    terminal
+        .install_trusted_graphics_for_test(7, "kitty", 10, 5, 8, 16, 80, 80)
+        .expect("current test evidence");
+    let next_generation = ProbeGeneration::new(8, "kitty").expect("next generation");
+    match &mut terminal.backend {
+        super::super::NativeTerminalBackend::Injected { session, .. } => {
+            session.reconnect_probes(next_generation, 0).expect("new session generation");
+        }
+        super::super::NativeTerminalBackend::Physical { .. } => unreachable!("injected session"),
+    }
+
+    terminal
+        .write_committed_graphics_frame(
+            b"cells",
+            Some(&committed_graphics_fixture(0)),
+            8,
+            &AtomicBool::new(false),
+        )
+        .expect("stale session evidence falls back to cells");
+
+    let output = terminal.take_output(usize::MAX).expect("cell output");
+    assert_eq!(output, b"cells");
 }
 
 #[test]
@@ -165,9 +206,11 @@ fn route_mismatch_rejects_native_graphics_and_keeps_cell_output() {
 }
 
 #[test]
-fn unproven_graphics_fall_back_to_cells_without_kitty_controls() {
+fn ssh_route_marker_alone_keeps_cell_output_without_kitty_controls() {
     let mut terminal =
         NativeTerminal::new_injected(10, 5, 4 * 1024 * 1024).expect("injected terminal");
+    terminal.graphics_route =
+        NativeGraphicsRoute::from_environment(|name| name == "SSH_CONNECTION");
     let plan = committed_graphics_fixture(0);
 
     terminal

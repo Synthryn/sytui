@@ -74,7 +74,7 @@ impl NativeGraphicsRoute {
     pub(super) fn from_environment(mut present: impl FnMut(&str) -> bool) -> Self {
         if ["MOSH_CONNECTION", "MOSH_IP", "MOSH_PORT"].into_iter().any(&mut present) {
             Self::Mosh
-        } else if ["TMUX", "ZELLIJ"].into_iter().any(&mut present) {
+        } else if ["TMUX", "ZELLIJ", "STY"].into_iter().any(&mut present) {
             Self::Multiplexer
         } else if ["SSH_CONNECTION", "SSH_CLIENT", "SSH_TTY"].into_iter().any(present) {
             Self::Ssh
