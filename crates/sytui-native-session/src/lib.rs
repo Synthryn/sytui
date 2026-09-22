@@ -87,4 +87,4 @@ pub use types::*;
 mod tests;
 
 #[cfg(all(test, feature = "napi"))]
-pub(crate) use tests::support::{TestErrorExt, TestValueExt};
+pub(crate) use tests::support::TestValueExt;

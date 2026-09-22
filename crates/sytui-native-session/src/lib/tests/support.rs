@@ -1,10 +1,12 @@
 use super::prelude::*;
 
 pub(crate) trait TestValueExt<T> {
+    #[track_caller]
     fn assert_value(self, message: &str) -> T;
 }
 
 impl<T, E: std::fmt::Debug> TestValueExt<T> for Result<T, E> {
+    #[track_caller]
     fn assert_value(self, message: &str) -> T {
         if let Err(error) = &self {
             assert!(self.is_ok(), "{message}: {error:?}");
@@ -17,6 +19,7 @@ impl<T, E: std::fmt::Debug> TestValueExt<T> for Result<T, E> {
 }
 
 impl<T> TestValueExt<T> for Option<T> {
+    #[track_caller]
     fn assert_value(self, message: &str) -> T {
         if self.is_none() {
             assert!(self.is_some(), "{message}");
@@ -29,10 +32,12 @@ impl<T> TestValueExt<T> for Option<T> {
 }
 
 pub(crate) trait TestErrorExt<E> {
+    #[track_caller]
     fn assert_error(self, message: &str) -> E;
 }
 
 impl<T: std::fmt::Debug, E> TestErrorExt<E> for Result<T, E> {
+    #[track_caller]
     fn assert_error(self, message: &str) -> E {
         if let Ok(value) = &self {
             assert!(self.is_err(), "{message}: {value:?}");
@@ -558,4 +563,73 @@ pub(super) fn run_bounded_interleaving(sequence: usize) {
         assert!(wake_a.load(Ordering::Acquire) >= expected_handler_wakes[0]);
         assert!(wake_b.load(Ordering::Acquire) >= expected_handler_wakes[1]);
     }
+}
+
+#[test]
+fn assertion_failure_reports_the_call_site() {
+    use std::{
+        panic::{self},
+        sync::{Arc, Mutex},
+        thread,
+    };
+
+    type PanicHook = Box<dyn Fn(&panic::PanicHookInfo<'_>) + Send + Sync + 'static>;
+    static PANIC_HOOK_LOCK: Mutex<()> = Mutex::new(());
+
+    let _hook_guard = PANIC_HOOK_LOCK.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    let previous_hook: Arc<Mutex<Option<PanicHook>>> =
+        Arc::new(Mutex::new(Some(panic::take_hook())));
+    let hook_for_other_threads = Arc::clone(&previous_hook);
+    let panic_record = Arc::new(Mutex::new(None));
+    let record_for_hook = Arc::clone(&panic_record);
+    let test_thread = thread::current().id();
+
+    panic::set_hook(Box::new(move |info| {
+        if thread::current().id() == test_thread {
+            if let Some(location) = info.location() {
+                let payload = info
+                    .payload()
+                    .downcast_ref::<String>()
+                    .cloned()
+                    .or_else(|| {
+                        info.payload().downcast_ref::<&str>().map(|message| (*message).to_owned())
+                    })
+                    .unwrap_or_else(|| "<non-string panic payload>".to_owned());
+                *record_for_hook.lock().unwrap_or_else(std::sync::PoisonError::into_inner) =
+                    Some((location.file().to_owned(), location.line(), payload));
+            }
+        } else if let Some(previous_hook) = hook_for_other_threads
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .as_ref()
+        {
+            previous_hook(info);
+        }
+    }));
+
+    let expected_file = file!();
+    let expected_line = line!() + 2;
+    let outcome = panic::catch_unwind(|| {
+        Result::<(), &str>::Err("forced debug value").assert_value("forced assertion failure");
+    });
+
+    drop(panic::take_hook());
+    let previous_hook =
+        previous_hook.lock().unwrap_or_else(std::sync::PoisonError::into_inner).take();
+    let hook_restored = if let Some(previous_hook) = previous_hook {
+        panic::set_hook(previous_hook);
+        true
+    } else {
+        false
+    };
+
+    assert!(outcome.is_err(), "forced assertion should panic");
+    assert!(hook_restored, "previous panic hook should be restored");
+    let record = panic_record.lock().unwrap_or_else(std::sync::PoisonError::into_inner).take();
+    assert!(record.is_some(), "assertion panic should report a source location");
+    let (file, line, message) = record.unwrap_or_default();
+    assert!(file.ends_with(expected_file), "unexpected panic file: {file}");
+    assert_eq!(line, expected_line, "panic should point to the assertion call");
+    assert!(message.contains("forced assertion failure"));
+    assert!(message.contains("forced debug value"));
 }
