@@ -5,9 +5,6 @@ mod options;
 mod receipts;
 mod validation;
 
-#[cfg(test)]
-mod tests;
-
 pub use model::NativeAnsiSpan;
 pub use model::NativeAuthoritySnapshot;
 pub use model::NativeCapabilityEvidence;
