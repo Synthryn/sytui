@@ -21,6 +21,7 @@ const NATIVE_SESSION_MANIFEST = join(REPOSITORY_ROOT, "crates/sytui-native-sessi
 const NATIVE_SESSION_SOURCE = join(REPOSITORY_ROOT, "crates/sytui-native-session/src/lib.rs");
 const NAPI_MANIFEST = join(REPOSITORY_ROOT, "crates/sytui-napi/Cargo.toml");
 const NAPI_SOURCE = join(REPOSITORY_ROOT, "crates/sytui-napi/src/lib.rs");
+const PROCESS_BOUNDARY_PHRASE = /fail-closed\s+OS\/process\s+boundary/u;
 const readDoc = (path) => readFileSync(join(PACKAGE_ROOT, path), "utf8");
 const specManifest = JSON.parse(
   readFileSync(join(PACKAGE_ROOT, "../../spec/sytui/manifest.json"), "utf8"),
@@ -34,6 +35,17 @@ const resolvesGettingStartedTarget = (siteRoot, target, crossTicketTargets) =>
     existsSync(join(REPOSITORY_ROOT, "docs/site", target)),
     crossTicketTargets.has(target),
   ].some(Boolean);
+
+test("requires the process-boundary phrase across Markdown whitespace", () => {
+  assert.match(
+    "Production admission requires fail-closed OS/process\nboundary.",
+    PROCESS_BOUNDARY_PHRASE,
+  );
+  assert.doesNotMatch(
+    "Production admission requires OS/process boundary.",
+    PROCESS_BOUNDARY_PHRASE,
+  );
+});
 
 test("keeps public documentation aligned with the facade contracts", () => {
   const readme = readDoc("README.md");
@@ -205,11 +217,7 @@ test("keeps public documentation aligned with the facade contracts", () => {
     ["product guide", productGuide],
     ["stability matrix", stability],
   ]) {
-    assert.match(
-      document,
-      /fail-closed OS\/process boundary/u,
-      `${label} omits the process boundary`,
-    );
+    assert.match(document, PROCESS_BOUNDARY_PHRASE, `${label} omits the process boundary`);
     assert.match(document, /Node built-in\s+imports/u, `${label} omits Node import denial`);
     assert.match(
       document,
