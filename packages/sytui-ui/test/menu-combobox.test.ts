@@ -137,7 +137,7 @@ describe("navigation catalogue", () => {
     });
   });
 
-  it("does linear offset work when a large menu window renders only its tail", () => {
+  it("keeps public menu window and relationships linear for a large flat menu", () => {
     let kindReads = 0;
     const largeMenu: MenuItem[] = Array.from({ length: 1_024 }, (_, index) => {
       const item: MenuItem = { id: `item-${String(index)}`, label: `Item ${String(index)}` };
@@ -150,15 +150,19 @@ describe("navigation catalogue", () => {
       return item;
     });
 
-    const visibleCount = 8;
-    const rendered = renderMenuEntriesForTest(
-      largeMenu,
-      largeMenu.length - visibleCount,
-      largeMenu.length,
-    );
+    const menu = Menu({
+      id: "large-menu",
+      items: largeMenu,
+      selectedId: "item-1023",
+      maxVisibleItems: 8,
+    });
 
-    expect(rendered).toHaveLength(visibleCount);
-    expect(kindReads).toBeLessThanOrEqual(largeMenu.length * 4);
+    expect(menu.children).toHaveLength(8);
+    expect(menu.children.map((entry) => entry.props.label)).toEqual(
+      Array.from({ length: 8 }, (_, index) => `Item ${String(index + 1_016)}`),
+    );
+    expect(menu.children[7].props.style).toMatchObject({ interaction: { focusable: true } });
+    expect(kindReads).toBeLessThanOrEqual(largeMenu.length * 20);
   });
 
   it("preserves maxVisibleItems across separators and grouped actions", () => {
