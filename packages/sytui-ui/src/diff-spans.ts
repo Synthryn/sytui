@@ -1,4 +1,4 @@
-import type { DiffSpan, DiffSpanKind } from "./diff.ts";
+import type { DiffSpan, DiffSpanKind } from "./diff-model.ts";
 
 export const MAX_DIFF_LINE_LENGTH = 16_384;
 export const MAX_DIFF_SPANS_PER_LINE = 512;

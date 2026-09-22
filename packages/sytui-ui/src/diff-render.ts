@@ -8,13 +8,13 @@ import {
   type UIElement,
   type UIKey,
 } from "@sytui/jsx";
-import {
-  MAX_DIFF_SEMANTIC_PREVIEW_LENGTH,
-  boundedText,
-  type DiffSpanKind,
-  type DiffLineKind,
-  type NormalizedDiffLine,
-} from "./diff.ts";
+import { MAX_DIFF_SEMANTIC_PREVIEW_LENGTH, boundedText } from "./diff-validation.ts";
+import type {
+  DiffSpanKind,
+  DiffLineKind,
+  DiffWidthMode,
+  NormalizedDiffLine,
+} from "./diff-model.ts";
 
 interface DiffDisplayRow {
   readonly id: UIKey;
@@ -22,7 +22,7 @@ interface DiffDisplayRow {
   readonly right?: NormalizedDiffLine;
 }
 
-export type DiffWidthMode = "minimal" | "compact" | "standard" | "wide";
+export type { DiffWidthMode } from "./diff-model.ts";
 
 const DIFF_SPAN_CLASS_NAMES: Readonly<Record<DiffSpanKind, StyleClassName>> = Object.freeze({
   equal: "fg-text",

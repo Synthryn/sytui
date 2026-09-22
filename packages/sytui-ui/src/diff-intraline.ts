@@ -1,7 +1,7 @@
 import type { UIKey } from "@sytui/jsx";
 import { graphemeSegments } from "@sytui/controllers";
 
-import type { DiffSpan, DiffSpanKind } from "./diff.ts";
+import type { DiffSpan, DiffSpanKind } from "./diff-model.ts";
 import { MAX_DIFF_LINE_LENGTH, MAX_DIFF_SPANS_PER_LINE, normalizeSpans } from "./diff-spans.ts";
 
 export const MAX_DIFF_INTRA_LINE_GRAPHEMES = 2_048;
