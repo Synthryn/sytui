@@ -10,7 +10,7 @@ use std::sync::Arc;
 
 use pyo3::{
     create_exception,
-    exceptions::{PyRuntimeError, PyTypeError},
+    exceptions::{PyAttributeError, PyRuntimeError, PyTypeError},
     prelude::*,
     pyclass::{PyTraverseError, PyVisit},
     types::{
@@ -31,6 +31,28 @@ pub use callbacks::{
 
 create_exception!(sytui, SytuiError, PyRuntimeError, "A SyTUI native runtime error.");
 
+#[pyfunction]
+fn sytui_error_code(error: &Bound<'_, PyAny>) -> PyResult<String> {
+    match error.getattr("_sytui_error_code") {
+        Ok(code) => code.extract(),
+        Err(attribute_error) if attribute_error.is_instance_of::<PyAttributeError>(error.py()) => {
+            Ok("runtime.unknown".to_owned())
+        }
+        Err(attribute_error) => Err(attribute_error),
+    }
+}
+
+pub(crate) fn sytui_error(code: &str, message: impl Into<String>) -> PyErr {
+    let message = message.into();
+    Python::attach(|py| {
+        let error = SytuiError::new_err(message);
+        match error.value(py).setattr("_sytui_error_code", code) {
+            Ok(()) => error,
+            Err(attribute_error) => attribute_error,
+        }
+    })
+}
+
 const MAX_BATCH_BYTES: usize = sytui_engine::MAX_RUNTIME_OUTPUT_BYTES;
 
 pub(crate) enum BatchBytes<'py> {
@@ -50,9 +72,10 @@ impl AsRef<[u8]> for BatchBytes<'_> {
 }
 
 fn oversized_bytes(actual: usize, maximum: usize, label: &str) -> PyErr {
-    SytuiError::new_err(format!(
-        "runtime.protocol: {label} exceeds {maximum}-byte limit (got {actual})"
-    ))
+    sytui_error(
+        "runtime.protocol",
+        format!("runtime.protocol: {label} exceeds {maximum}-byte limit (got {actual})"),
+    )
 }
 
 pub(crate) fn extract_bounded_bytes<'py>(
@@ -106,11 +129,11 @@ fn extract_batch<'py>(object: &'py Bound<'py, PyAny>) -> PyResult<BatchBytes<'py
     reason = "Result mapping owns the native error before Python conversion."
 )]
 fn runtime_error(error: RuntimeError) -> PyErr {
-    SytuiError::new_err(format!("{}: {}", error.code(), error))
+    sytui_error(error.code(), format!("{}: {}", error.code(), error))
 }
 
 fn closed_error() -> PyErr {
-    SytuiError::new_err("runtime.invalid_state: session is already closed")
+    sytui_error("runtime.invalid_state", "runtime.invalid_state: session is already closed")
 }
 
 /// Receipt returned after one complete mutation batch is accepted.
@@ -459,6 +482,9 @@ fn create_session(columns: u16, rows: u16) -> PyResult<Session> {
 #[pymodule]
 fn sytui(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add("SytuiError", m.py().get_type::<SytuiError>())?;
+    let getter = wrap_pyfunction!(sytui_error_code, m)?;
+    let code_property = m.py().import("builtins")?.getattr("property")?.call1((getter,))?;
+    m.getattr("SytuiError")?.setattr("code", code_property)?;
     m.add_class::<CommitReceipt>()?;
     m.add_class::<CommitEvent>()?;
     m.add_class::<CallbackEvent>()?;

@@ -1,5 +1,5 @@
 use super::{AsyncioScheduler, CallbackState, SharedCallbackState};
-use crate::SytuiError;
+use crate::sytui_error;
 use pyo3::{
     exceptions::{PyTypeError, PyValueError},
     prelude::*,
@@ -10,7 +10,9 @@ use std::{collections::BTreeMap, sync::MutexGuard, thread};
 use sytui_protocol::ProtocolError;
 
 pub(super) fn lock_state(state: &SharedCallbackState) -> PyResult<MutexGuard<'_, CallbackState>> {
-    state.lock().map_err(|_| SytuiError::new_err("callback registry lock is poisoned"))
+    state.lock().map_err(|_| {
+        sytui_error("callback.registry.lock_poisoned", "callback registry lock is poisoned")
+    })
 }
 
 pub(super) fn cancel_asyncio_handle(py: Python<'_>, handle: &Py<PyAny>) {
@@ -106,14 +108,19 @@ pub(super) fn ensure_owner(state: &CallbackState) -> PyResult<()> {
     if state.owner == thread::current().id() {
         Ok(())
     } else {
-        Err(SytuiError::new_err(
+        Err(sytui_error(
+            "callback.thread_mismatch",
             "callback dispatch must run on the registry's owning Python thread",
         ))
     }
 }
 
 pub(super) fn ensure_open(state: &CallbackState) -> PyResult<()> {
-    if state.closed { Err(SytuiError::new_err("callback registry is closed")) } else { Ok(()) }
+    if state.closed {
+        Err(sytui_error("callback.registry.closed", "callback registry is closed"))
+    } else {
+        Ok(())
+    }
 }
 
 pub(super) fn bounded_limit(value: usize, maximum: usize, name: &str) -> PyResult<usize> {
@@ -128,7 +135,10 @@ pub(super) fn bounded_limit(value: usize, maximum: usize, name: &str) -> PyResul
 pub(super) fn running_asyncio_loop(py: Python<'_>) -> PyResult<Py<PyAny>> {
     let asyncio = py.import("asyncio")?;
     let loop_object = asyncio.getattr("get_running_loop")?.call0().map_err(|_| {
-        SytuiError::new_err("runtime.asyncio: no running event loop; pass a running loop")
+        sytui_error(
+            "runtime.asyncio",
+            "runtime.asyncio: no running event loop; pass a running loop",
+        )
     })?;
     Ok(loop_object.unbind())
 }
@@ -138,16 +148,16 @@ pub(super) fn validate_asyncio_loop(py: Python<'_>, event_loop: &Py<PyAny>) -> P
     let is_closed = event_loop
         .call_method0("is_closed")
         .and_then(|value| value.extract::<bool>())
-        .map_err(|_| SytuiError::new_err("runtime.asyncio: incompatible event loop"))?;
+        .map_err(|_| sytui_error("runtime.asyncio", "runtime.asyncio: incompatible event loop"))?;
     if is_closed {
-        return Err(SytuiError::new_err("runtime.asyncio: event loop is closed"));
+        return Err(sytui_error("runtime.asyncio", "runtime.asyncio: event loop is closed"));
     }
     let is_running = event_loop
         .call_method0("is_running")
         .and_then(|value| value.extract::<bool>())
-        .map_err(|_| SytuiError::new_err("runtime.asyncio: incompatible event loop"))?;
+        .map_err(|_| sytui_error("runtime.asyncio", "runtime.asyncio: incompatible event loop"))?;
     if !is_running {
-        return Err(SytuiError::new_err("runtime.asyncio: event loop is not running"));
+        return Err(sytui_error("runtime.asyncio", "runtime.asyncio: event loop is not running"));
     }
     Ok(())
 }
@@ -194,7 +204,7 @@ pub(super) fn asyncio_schedule_error(
     } else {
         "runtime.asyncio: failed to schedule event drain"
     };
-    SytuiError::new_err(format!("{message}: {error}"))
+    sytui_error("runtime.asyncio", format!("{message}: {error}"))
 }
 
 pub(super) fn ensure_sync_callback(callback: &Bound<'_, PyAny>) -> PyResult<()> {
@@ -222,5 +232,5 @@ pub(super) fn close_awaitable(py: Python<'_>, result: &Bound<'_, PyAny>) -> PyRe
 }
 
 pub(super) fn event_error(error: ProtocolError) -> PyErr {
-    SytuiError::new_err(format!("event.protocol: {error}"))
+    sytui_error("event.protocol", format!("event.protocol: {error}"))
 }

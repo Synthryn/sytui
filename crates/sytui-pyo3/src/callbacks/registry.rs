@@ -5,7 +5,7 @@ use super::{
     clear_state_with_python, ensure_open, ensure_owner, ensure_sync_callback, lock_state,
     traverse_state,
 };
-use crate::SytuiError;
+use crate::sytui_error;
 use pyo3::{
     exceptions::{PyTypeError, PyValueError},
     prelude::*,
@@ -431,10 +431,9 @@ impl CallbackReservation {
     }
 
     fn commit_inner(&self) -> PyResult<CallbackHandle> {
-        let state = self
-            .state
-            .upgrade()
-            .ok_or_else(|| SytuiError::new_err("callback registry is already closed"))?;
+        let state = self.state.upgrade().ok_or_else(|| {
+            sytui_error("callback.registry.closed", "callback registry is already closed")
+        })?;
         commit_staged(&state, self.token, &self.registration)
     }
 }
@@ -555,25 +554,40 @@ fn commit_staged(
     ensure_owner(&state)?;
     ensure_open(&state)?;
     let Some(staged) = state.staged.remove(&token) else {
-        return Err(SytuiError::new_err("callback replacement is no longer staged"));
+        return Err(sytui_error(
+            "callback.replacement.not_staged",
+            "callback replacement is no longer staged",
+        ));
     };
     if !Arc::ptr_eq(&staged.registration, registration) {
         state.staged.insert(token, staged);
-        return Err(SytuiError::new_err("callback replacement handle is stale"));
+        return Err(sytui_error(
+            "callback.replacement.stale_handle",
+            "callback replacement handle is stale",
+        ));
     }
     let Some(old_registration) =
         state.entries.get(&staged.replaces_token).map(|entry| Arc::clone(&entry.registration))
     else {
         state.staged.insert(token, staged);
-        return Err(SytuiError::new_err("callback replacement target is no longer registered"));
+        return Err(sytui_error(
+            "callback.replacement.target_missing",
+            "callback replacement target is no longer registered",
+        ));
     };
     if !Arc::ptr_eq(&old_registration, &staged.replaces_registration) {
         state.staged.insert(token, staged);
-        return Err(SytuiError::new_err("callback replacement target is stale"));
+        return Err(sytui_error(
+            "callback.replacement.stale_target",
+            "callback replacement target is stale",
+        ));
     }
     if state.entries.contains_key(&token) {
         state.staged.insert(token, staged);
-        return Err(SytuiError::new_err("callback token is already registered"));
+        return Err(sytui_error(
+            "callback.token.duplicate",
+            "callback token is already registered",
+        ));
     }
     let old_entry = state.entries.remove(&staged.replaces_token);
     state.queue.retain(|work| work.token != staged.replaces_token);

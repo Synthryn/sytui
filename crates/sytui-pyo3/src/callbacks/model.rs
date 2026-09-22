@@ -1,5 +1,5 @@
 use super::CallbackTargetTuple;
-use crate::SytuiError;
+use crate::sytui_error;
 use pyo3::{exceptions::PyValueError, prelude::*};
 use std::{
     collections::{BTreeMap, VecDeque},
@@ -168,12 +168,12 @@ impl CallbackState {
     }
 
     pub(super) fn reserve_sequence(&mut self) -> PyResult<EventSequence> {
-        let sequence = EventSequence::new(self.next_sequence)
-            .map_err(|_| SytuiError::new_err("event sequence space is exhausted"))?;
-        self.next_sequence = self
-            .next_sequence
-            .checked_add(1)
-            .ok_or_else(|| SytuiError::new_err("event sequence space is exhausted"))?;
+        let sequence = EventSequence::new(self.next_sequence).map_err(|_| {
+            sytui_error("event.sequence_exhausted", "event sequence space is exhausted")
+        })?;
+        self.next_sequence = self.next_sequence.checked_add(1).ok_or_else(|| {
+            sytui_error("event.sequence_exhausted", "event sequence space is exhausted")
+        })?;
         Ok(sequence)
     }
 
