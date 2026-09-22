@@ -766,8 +766,8 @@ fn readiness_ack_preflights_tail_and_rejects_oversized_ranges_without_mutation()
         json!({
             "acknowledge": {
                 "cursor": "257",
-                "pageHash": page_hash.clone(),
-                "streamHash": stream_hash.clone(),
+                "pageHash": page_hash,
+                "streamHash": stream_hash,
             },
         }),
     )?;
