@@ -2427,6 +2427,7 @@ mod viewport_tests {
     fn admission_and_drains_remain_responsive_while_worker_render_is_delayed() {
         let hook = Arc::new(RenderDelayHook {
             armed: AtomicBool::new(true),
+            panic_after_release: AtomicBool::new(false),
             entered: Arc::new(Barrier::new(2)),
             release: Arc::new(Barrier::new(2)),
         });
