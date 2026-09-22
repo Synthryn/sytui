@@ -17,5 +17,5 @@ include!("stacking_model.rs");
 include!("stacking_lowering.rs");
 
 #[cfg(test)]
-#[path = "stacking_tests.rs"]
+#[path = "stacking_model/tests.rs"]
 mod tests;
