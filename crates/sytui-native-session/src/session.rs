@@ -98,7 +98,16 @@ use semantic_observables::{
     semantic_focusable_node, set_focus_observables,
 };
 
-use coordinator::*;
+#[cfg(test)]
+use coordinator::committed_focus;
+#[cfg(any(feature = "napi", test))]
+use coordinator::{WakeHandlerAbortError, abort_wake_handler};
+#[cfg(all(test, feature = "napi"))]
+use coordinator::{ansi_color_depth, effective_color_depth, style_cache_color_depth};
+use coordinator::{
+    apply_pending_commit, assemble_input, ensure_hit_witness, native_geometry_handle,
+    native_rounded_mask, same_geometry_target,
+};
 
 #[cfg(feature = "napi")]
 use crate::custom_paint::NativeCustomPaintMutation;
