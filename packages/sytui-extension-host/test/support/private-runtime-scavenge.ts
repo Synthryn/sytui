@@ -8,6 +8,8 @@ import {
   partitionForName,
 } from "../../src/private-runtime-scavenge-cursor.ts";
 
+export const FREEZE_CLEANUP_CLOCK_SOURCE = "process.hrtime.bigint = () => 1n;";
+
 export function createPartitionedRuntimeDirectories(
   root: string,
   count: number,

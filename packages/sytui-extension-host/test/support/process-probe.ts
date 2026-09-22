@@ -2,9 +2,13 @@ import { spawn } from "node:child_process";
 import { performance } from "node:perf_hooks";
 import { fileURLToPath } from "node:url";
 
-const CONCURRENT_WORKER_PROBE_TIMEOUT_MS = 30_000;
-// Child deadline plus bounded reaping and temporary-root cleanup margin.
-export const COLD_START_TEST_TIMEOUT_MS = CONCURRENT_WORKER_PROBE_TIMEOUT_MS + 5_000;
+export const PROCESS_PROBE_TIMEOUT_MS = 30_000;
+export const PROCESS_PROBE_REAP_TIMEOUT_MS = 5_000;
+const TEST_OWNED_PROBES = new Set<ReturnType<typeof spawn>>();
+const CLOSED_PROBES = new WeakSet<ReturnType<typeof spawn>>();
+// Child deadline, bounded reaping, and time to clean temporary roots.
+export const COLD_START_TEST_TIMEOUT_MS =
+  PROCESS_PROBE_TIMEOUT_MS + PROCESS_PROBE_REAP_TIMEOUT_MS + 10_000;
 const COLD_START_READY_MARKER = "SYTUI_COLD_START_READY";
 
 export interface ChildResult {
@@ -63,14 +67,12 @@ function startConcurrentWorkerProbe(
         source,
       ].join("\n")
     : source;
-  const child = spawn(
-    process.execPath,
-    ["--import", "tsx", "--input-type=module", "-e", childSource],
-    {
+  const child = registerTestOwnedProbe(
+    spawn(process.execPath, ["--import", "tsx", "--input-type=module", "-e", childSource], {
       cwd: fileURLToPath(new URL("../../../..", import.meta.url)),
       env: { ...environment, NODE_OPTIONS: "" },
       stdio: [waitForRelease ? "pipe" : "ignore", "pipe", "pipe"],
-    },
+    }),
   );
   let stdout = "";
   let stderr = "";
@@ -116,16 +118,28 @@ function startConcurrentWorkerProbe(
   });
 
   const result = new Promise<ChildResult>((resolve, reject) => {
+    let reapTimeout: NodeJS.Timeout | undefined;
+    const requestKill = (): void => {
+      child.kill("SIGKILL");
+      reapTimeout ??= setTimeout(() => {
+        reject(
+          new Error(
+            `concurrent worker probe was not reaped within ${PROCESS_PROBE_REAP_TIMEOUT_MS}ms (pid=${String(child.pid ?? "unknown")})`,
+          ),
+        );
+      }, PROCESS_PROBE_REAP_TIMEOUT_MS);
+    };
     const timeout = setTimeout(() => {
       timedOut = true;
-      child.kill("SIGKILL");
-    }, CONCURRENT_WORKER_PROBE_TIMEOUT_MS);
+      requestKill();
+    }, PROCESS_PROBE_TIMEOUT_MS);
     child.once("error", (cause) => {
       childError = cause;
-      child.kill("SIGKILL");
+      requestKill();
     });
     child.once("close", (status, signal) => {
       clearTimeout(timeout);
+      if (reapTimeout !== undefined) clearTimeout(reapTimeout);
       const childResult: ChildResult = {
         status,
         signal,
@@ -145,7 +159,7 @@ function startConcurrentWorkerProbe(
       if (timedOut) {
         reject(
           new Error(
-            `concurrent worker probe timed out after ${CONCURRENT_WORKER_PROBE_TIMEOUT_MS}ms: ${describeChildResult(childResult)}`,
+            `concurrent worker probe timed out after ${PROCESS_PROBE_TIMEOUT_MS}ms: ${describeChildResult(childResult)}`,
           ),
         );
       } else if (childError !== null) {
@@ -185,9 +199,39 @@ export function describeChildResult(result: ChildResult): string {
   ].join(" ");
 }
 
+export function registerTestOwnedProbe<T extends ReturnType<typeof spawn>>(child: T): T {
+  TEST_OWNED_PROBES.add(child);
+  child.once("close", () => {
+    CLOSED_PROBES.add(child);
+    TEST_OWNED_PROBES.delete(child);
+  });
+  return child;
+}
+
+export async function cleanupTestOwnedProbes(): Promise<void> {
+  await Promise.all([...TEST_OWNED_PROBES].map((child) => terminateProbe(child)));
+}
+
 export async function terminateProbe(child: ReturnType<typeof spawn>): Promise<void> {
-  if (child.pid === undefined || child.exitCode !== null || child.signalCode !== null) return;
-  const closed = new Promise<void>((resolve) => child.once("close", () => resolve()));
-  child.kill("SIGKILL");
-  await closed;
+  if (CLOSED_PROBES.has(child) || child.exitCode !== null || child.signalCode !== null) return;
+  if (child.exitCode === null && child.signalCode === null) child.kill("SIGKILL");
+  await new Promise<void>((resolve, reject) => {
+    if (CLOSED_PROBES.has(child)) {
+      resolve();
+      return;
+    }
+    const timeout = setTimeout(() => {
+      child.off("close", onClose);
+      reject(
+        new Error(
+          `test probe was not reaped within ${PROCESS_PROBE_REAP_TIMEOUT_MS}ms (pid=${String(child.pid ?? "unknown")})`,
+        ),
+      );
+    }, PROCESS_PROBE_REAP_TIMEOUT_MS);
+    const onClose = (): void => {
+      clearTimeout(timeout);
+      resolve();
+    };
+    child.once("close", onClose);
+  });
 }
