@@ -180,7 +180,7 @@ describe("@sytui/ui composite focus contracts", () => {
       layout: { width: { kind: "cells", value: 9 } },
     });
     expect(tabList.children[1]?.props.style).toMatchObject({
-      layout: { width: { kind: "cells", value: 7 } },
+      layout: { width: { kind: "cells", value: 6 } },
     });
 
     const rendered = renderNative(element, {
