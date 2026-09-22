@@ -149,6 +149,8 @@ pub(super) struct JournalPayload {
 pub(super) struct JournalEnvelope {
     pub(super) payload: JournalPayload,
     pub(super) checksum: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(super) preservation_checksum: Option<String>,
 }
 
 #[derive(Clone, Debug)]

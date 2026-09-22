@@ -5,8 +5,23 @@ use super::model::{
 };
 
 pub(super) fn payload_checksum(payload: &JournalPayload) -> Result<String, CleanupJournalOutcome> {
-    let bytes = serde_json::to_vec(payload).map_err(|_| CleanupJournalOutcome::Unknown)?;
+    // Keep the v1 checksum stable for readers that ignore additive stage fields.
+    let mut compatible = payload.clone();
+    for stage in &mut compatible.live {
+        stage.preserved = false;
+    }
+    let bytes = serde_json::to_vec(&compatible).map_err(|_| CleanupJournalOutcome::Unknown)?;
     Ok(format!("{:x}", Sha256::digest(bytes)))
+}
+
+pub(super) fn preservation_checksum(
+    payload: &JournalPayload,
+) -> Result<Option<String>, CleanupJournalOutcome> {
+    if !payload.live.iter().any(|stage| stage.preserved) {
+        return Ok(None);
+    }
+    let bytes = serde_json::to_vec(payload).map_err(|_| CleanupJournalOutcome::Unknown)?;
+    Ok(Some(format!("{:x}", Sha256::digest(bytes))))
 }
 
 pub(super) fn journal_slot_name(slot: usize) -> String {

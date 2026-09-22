@@ -13,7 +13,7 @@ use rustix::fs::{
 use rustix::io::{Errno, FdFlags, fcntl_getfd};
 use rustix::process::geteuid;
 
-use super::encoding::{journal_slot_name, lock_header, payload_checksum};
+use super::encoding::{journal_slot_name, lock_header, payload_checksum, preservation_checksum};
 use super::model::{
     BeginError, CleanupJournalOutcome, CleanupJournalResult, CleanupJournalTransaction,
     JOURNAL_MAX_BYTES, JOURNAL_SCHEMA, JOURNAL_SLOT_COUNT, JOURNAL_TEMP_PREFIX, JOURNAL_VERSION,
@@ -48,6 +48,7 @@ impl CleanupJournalTransaction {
         let envelope = JournalEnvelope {
             payload: self.journal.clone(),
             checksum: payload_checksum(&self.journal)?,
+            preservation_checksum: preservation_checksum(&self.journal)?,
         };
         let mut bytes =
             serde_json::to_vec(&envelope).map_err(|_| CleanupJournalOutcome::Unknown)?;
@@ -388,7 +389,9 @@ pub(super) fn read_slot(
         return Err(SlotProblem::RootMismatch);
     }
     let checksum = payload_checksum(&envelope.payload).map_err(|_| SlotProblem::Corrupt)?;
-    if checksum != envelope.checksum {
+    let preservation_checksum =
+        preservation_checksum(&envelope.payload).map_err(|_| SlotProblem::Corrupt)?;
+    if checksum != envelope.checksum || preservation_checksum != envelope.preservation_checksum {
         return Err(SlotProblem::Corrupt);
     }
     validate_journal(&envelope.payload)?;
