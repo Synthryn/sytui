@@ -28,6 +28,7 @@ export interface PrivateRuntimeRetirementAuthority {
   readonly path: string;
   readonly device: number;
   readonly inode: number;
+  readonly descriptor?: number;
 }
 
 /** Retire one attested entry with the native no-replace rename primitive. */
@@ -41,12 +42,19 @@ export function retirePrivateRuntimeEntry(
   stageParentInode: number,
   budget: CleanupBudget,
   authorityRoot: PrivateRuntimeRetirementAuthority | null = null,
+  sourceParentAuthority: PrivateRuntimeRetirementAuthority | null = null,
 ): PrivateRuntimeRetirement {
   let sourceParent: Authority | null = null;
   let stageParent: Authority | null = null;
   try {
     consumeCleanupBudget(budget);
-    sourceParent = openAuthority(dirname(source), null, budget);
+    sourceParent = openAuthority(
+      dirname(source),
+      sourceParentAuthority?.descriptor ?? null,
+      budget,
+      sourceParentAuthority?.device,
+      sourceParentAuthority?.inode,
+    );
     stageParent = openAuthority(
       dirname(stage),
       stageParentDescriptor,
