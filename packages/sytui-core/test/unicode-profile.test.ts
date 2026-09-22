@@ -38,6 +38,12 @@ describe("Unicode profile widths", () => {
     expect(unicodeProfileGraphemeWidths("각", DEFAULT_UNICODE_PROFILE)).toEqual([2]);
   });
 
+  it("does not carry emoji ZWJ presentation through a non-emoji grapheme extend", () => {
+    const value = "👶🏿̈‍👶🏿";
+    expect(unicodeProfileGraphemeWidths(value, DEFAULT_UNICODE_PROFILE)).toEqual([4]);
+    expect(unicodeProfileGraphemeWidths(value, "sytui-unicode-17-cjk-wide-v1")).toEqual([4]);
+  });
+
   it("uses native escaped widths for C0 and C1 controls", () => {
     expect(
       unicodeProfileGraphemeWidths("\u0000\u001b\u007f\u0080", DEFAULT_UNICODE_PROFILE),

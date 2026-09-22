@@ -51,6 +51,28 @@ describe("TextInputController multiline wrapping", () => {
     expect(controller.snapshot.value).toBe(value);
   });
 
+  it("wraps and reveals a ZWJ grapheme whose join is invalidated by a combining mark", () => {
+    const value = "x👶🏿̈‍👶🏿y";
+    const metrics = graphemeMetrics(value);
+    expect(metrics.widths).toEqual([1, 4, 1]);
+    expect(
+      visualLineRanges(value, metrics.boundaries, metrics.widths, 4).map((line) =>
+        value.slice(line.start, line.end),
+      ),
+    ).toEqual(["x", "👶🏿̈‍👶🏿", "y"]);
+
+    const controller = new TextInputController({
+      value,
+      multiline: true,
+      viewport: { width: 4, height: 2 },
+    });
+    expect(controller.snapshot).toMatchObject({
+      cursor: value.length,
+      caret: { line: 2, column: 1 },
+      viewport: { topLine: 1, width: 4, height: 2 },
+    });
+  });
+
   it("keeps hard newlines in the source while moving through soft rows", () => {
     const value = "abcdef\nxy";
     const controller = new TextInputController({

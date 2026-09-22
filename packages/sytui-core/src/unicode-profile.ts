@@ -26,6 +26,7 @@ export function isUnicodeProfileId(value: unknown): value is UnicodeProfileId {
 }
 
 // General_Category=Mark is too broad: spacing marks retain their native width.
+const GRAPHEME_EXTEND_PATTERN = /^\p{Grapheme_Extend}$/u;
 const ZERO_WIDTH_PATTERN = /^(?:\p{Grapheme_Extend}|\p{Default_Ignorable_Code_Point})$/u;
 
 interface UnicodeWidthState {
@@ -113,6 +114,9 @@ function updateUnicodeWidthState(
     }
   }
   if (isEmojiModifier(codePoint) && state.emojiPresentation) return;
+  if (codePoint !== 0x200d && GRAPHEME_EXTEND_PATTERN.test(String.fromCodePoint(codePoint))) {
+    state.emojiPresentation = false;
+  }
   state.width += characterWidth;
   if (codePoint === 0x200d) {
     state.pendingZwj = state.emojiPresentation;
